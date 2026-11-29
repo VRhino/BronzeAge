@@ -671,7 +671,7 @@ Todo lo que lleva el id de `origen` pasa a `destino`, en este orden de efectos:
   activa con ella (entonces queda `rota`). Todas las demás relaciones activas del origen (alianzas, guerras, vasallajes en que es vasalla) pasan a `rota`, **sin reputación**.
 - **Memoria:** la de `destino` y la del origen se funden (exploración por unión de bits; fichas e informes: gana la de `destino` si chocan, y se descartan las de plazas ya propias). La del origen se borra.
 - **Tecnología:** se borra la del origen; `primeros[tec].faccionId` apunta a `destino` si era el origen.
-- **Facciones:** el origen desaparece; `derrotadaPor` que apuntaba al origen apunta a `destino`; `destino.ciudadanosIds` = unión (sin repetir, el destino primero).
+- **Facciones:** el origen desaparece; `derrotadaPor` que apuntaba al origen apunta a `destino`, salvo la del propio destino, que deja de estar derrotada (no se está derrotada por una misma; desde el 2026-11-29: antes quedaba «derrotada por sí misma» y una relación posterior tumbaba el servidor); `destino.ciudadanosIds` = unión (sin repetir, el destino primero).
 - **Asentamientos, ejércitos, caravanas, rutas de la red, Aedas residentes, Miradas:** su `faccionId` pasa a `destino`. Las épicas cumplidas del origen se **suman** a las de `destino`.
 - **Propuestas** (anexión, fusión, relación) que nombraban al origen se descartan; las que otros hacen a `destino` siguen.
 - **No se tocan:** `solicitudesIds` del origen (desaparecen con él), `salidasFaccionPorHeroe`. La marca `capitalDeFaccionId` del origen **se borra** de sus plazas al pasar a `destino`.

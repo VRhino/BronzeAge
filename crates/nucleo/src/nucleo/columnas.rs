@@ -76,13 +76,20 @@ impl Nucleo {
     /// Las escuadras que lleva la columna, **en el orden en que entran en combate** (el de sus ids).
     pub fn escuadras_de_columna(&self, id: u64) -> Vec<&Escuadra> {
         let Some(e) = self.estado.ejercitos.get(&id) else { return vec![] };
-        e.columna.escuadras.iter().filter_map(|&s| self.escuadra(s).map(|(_, esc)| esc)).collect()
+        self.escuadras_a_bordo(e).collect()
+    }
+
+    /// Las escuadras de la columna buscadas entre sus participantes, no entre todos los héroes del mundo (hallazgo 48); una que no sea de ninguno, en todos.
+    fn escuadras_a_bordo<'a>(&'a self, e: &'a Ejercito) -> impl Iterator<Item = &'a Escuadra> + 'a {
+        e.columna.escuadras.iter().filter_map(move |&s| {
+            e.columna.participantes.iter().find_map(|p| self.heroe(p.heroe)?.heroe.escuadra(s)).or_else(|| self.escuadra(s).map(|(_, esc)| esc))
+        })
     }
 
     /// Soldados en pie que lleva la columna (los que comen y los que la hacen ver más lejos).
     pub fn soldados_de_columna(&self, id: u64) -> Option<i64> {
         let e = self.estado.ejercitos.get(&id)?;
-        Some(racion::soldados(e.columna.escuadras.iter().filter_map(|&s| self.escuadra(s).map(|(_, esc)| esc))))
+        Some(racion::soldados(self.escuadras_a_bordo(e)))
     }
 
     /// Trigo por minuto que come la columna ahora (milésimas), derivado de su composición y de si marcha.

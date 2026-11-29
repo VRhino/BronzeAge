@@ -91,6 +91,7 @@ impl Nucleo {
 
     /// El id de una Facción nueva: el siguiente a la mayor que se nombra en el mundo (las que nombró la administración sin crearlas también cuentan) o que desapareció en una anexión o una
     /// fusión (5F: un id no se vuelve a dar).
+    // shortcut: recorre héroes, plazas y relaciones en cada `CrearFaccion` y fusión (órdenes raras); un `mayor_faccion` en `Politica`, en la foto, si se vuelven frecuentes.
     pub(super) fn siguiente_faccion(&self) -> u32 {
         let mayor = crate::proyeccion::audiencia::facciones(&self.estado).last().copied().unwrap_or(0);
         mayor.max(self.estado.politica.mayor_desaparecida) + 1

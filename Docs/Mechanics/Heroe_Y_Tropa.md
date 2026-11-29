@@ -286,7 +286,7 @@ Es una comodidad: **no hay tope de loadouts** y **la misma escuadra puede estar 
 
 ## 7. Guarnición
 
-La guarnición de una plaza son las escuadras que sus residentes han entregado a la IA: defienden siempre, aun con su dueño herido o desconectado, y viven en el campamento (`enGuarnicion`).
+La guarnición de una plaza son las escuadras que sus residentes han entregado a la IA: defienden siempre, aun con su dueño herido o desconectado, y viven en el campamento (`enGuarnicion`). **Lo que el héroe dejó antes de visita en esa plaza (`Contenedor::Plaza`) también ocupa su cupo** al asignar desde dentro, como desde la puerta (2026-11-29): mudarse no lo mueve, y antes se podía llenar el cupo dos veces.
 
 **Cupo** (`cupoGuarnicion(plaza)`, **por héroe residente**, en puntos de Liderazgo):
 

@@ -607,7 +607,10 @@ fn la_distancia_a_la_capital_sube_el_mantenimiento_de_la_plaza_lejana() {
         let a = e.plaza(m, 0, "fundador");
         e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
         // Con 3 parcelas (sobrada), a 1.215 u de la capital (×5) cae en ruinas en dos días; con 4 (todo su espacio), aguanta.
-        let pb = comun::real::sitio_con_parcelas(&e.n, &m.0, 2, 1, 4);
+        // Junto al campamento más lejano del 0 (el 2 hasta el mundo `1f9707b5`, del 2026-11-29, que lo dejó a menos de 1.000 u).
+        let c0 = comun::real::campamento(&m.0, 0);
+        let lejos = (0..m.0.campamentos().len()).max_by_key(|&i| comun::real::campamento(&m.0, i).dist(c0)).unwrap();
+        let pb = comun::real::sitio_con_parcelas(&e.n, &m.0, lejos, 1, 4);
         let b = fundar(&mut e.n, "fundadora", 1, pb);
         let d = e.n.estado().asentamientos[&a].posicion.dist(e.n.estado().asentamientos[&b].posicion);
         assert!(d > 1_000_000, "a {d} milésimas");
@@ -649,6 +652,8 @@ fn cada_plaza_nace_con_un_nombre_libre_y_quien_reside_en_ella_lo_cambia() {
     // Como mucho 32 caracteres (no bytes) y único entre las plazas vivas, sin mirar tildes ni mayúsculas (5C-6).
     let renombrar = |e: &mut E, nombre: &str| e.ord("fundador", Comando::RenombrarAsentamiento { heroe: fundador, asentamiento: a, nombre: nombre.into() });
     assert_eq!(codigo(&renombrar(&mut e, &"x".repeat(33))), rechazos::ASENTAMIENTO_NOMBRE_LARGO);
+    assert_eq!(codigo(&renombrar(&mut e, "Ar\ngos")), rechazos::ASENTAMIENTO_NOMBRE_CONTROL);
+    assert_eq!(codigo(&renombrar(&mut e, "Argos\u{7}x")), rechazos::ASENTAMIENTO_NOMBRE_CONTROL);
     assert!(renombrar(&mut e, &"á".repeat(32)).aceptada(), "32 caracteres de dos bytes caben");
     let otra = nb.to_uppercase();
     assert_eq!(codigo(&renombrar(&mut e, &otra)), rechazos::ASENTAMIENTO_NOMBRE_DUPLICADO, "{otra}: el de B, en mayúsculas");

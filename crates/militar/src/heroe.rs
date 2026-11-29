@@ -195,10 +195,14 @@ impl Heroe {
     /// Reparte puntos de atributo (`fuerza, destreza, armadura, vitalidad`): cada punto suma 1. El tope de un atributo mira la suma con la base de la clase de su arma
     /// (Objetos_Del_Heroe §3.2). Todo o nada.
     pub fn repartir_atributos(&mut self, r: &Reglas, reparto: Atributos) -> Result<(), ErrorHeroe> {
-        let pedidos: i64 = como_lista(reparto).iter().sum();
         if como_lista(reparto).iter().any(|&p| p < 0) {
             return Err(ErrorHeroe::PuntosNegativos);
         }
+        // Ningún reparto pasa del tope de un atributo: así la suma y `base + puntos` no desbordan (revisión del 2026-11-29, hallazgo 41: con `i64::MAX` la suma daba la vuelta).
+        if como_lista(reparto).iter().any(|&p| p > r.heroe.tope_atributo) {
+            return Err(ErrorHeroe::TopeDeAtributo);
+        }
+        let pedidos: i64 = como_lista(reparto).iter().sum();
         if pedidos == 0 {
             return Err(ErrorHeroe::NingunPunto);
         }
@@ -456,6 +460,17 @@ mod pruebas {
         assert_eq!(h.repartir_atributos(&r, Atributos { destreza: -1, fuerza: 3, ..Default::default() }), Err(ErrorHeroe::PuntosNegativos));
         assert_eq!(h.repartir_atributos(&r, Atributos { armadura: 3, ..Default::default() }), Err(ErrorHeroe::PuntosInsuficientes { pedidos: 3, sin_gastar: 2 }));
         assert_eq!((h.puntos_repartidos.armadura, h.puntos_de_atributo), (0, 2), "un rechazo no deja rastro");
+    }
+
+    /// Hallazgo 41: un reparto enorme no desborda la suma ni el atributo: se rechaza por el tope y no deja rastro.
+    #[test]
+    fn un_reparto_enorme_se_rechaza_sin_desbordar() {
+        let r = r();
+        let mut h = heroe();
+        h.puntos_de_atributo = 1;
+        let enorme = Atributos { fuerza: i64::MAX, destreza: i64::MAX, armadura: 3, ..Default::default() };
+        assert_eq!(h.repartir_atributos(&r, enorme), Err(ErrorHeroe::TopeDeAtributo));
+        assert_eq!((h.puntos_repartidos, h.puntos_de_atributo), (Atributos::default(), 1));
     }
 
     /// Desde el 2026-11-12 el tope mira la suma con la base de la clase (Objetos_Del_Heroe §3.2): con la fuerza 3 de la espada, 96 puntos dan 99.

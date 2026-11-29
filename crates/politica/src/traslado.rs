@@ -50,6 +50,7 @@ pub fn planificar(p: &Politica, origen: FaccionId, destino: FaccionId) -> Plan {
             cambios.push(Cambio::Ciudadanos { nuevos });
         }
     }
+    // Entre ellas puede estar la del propio destino (lo derrotó el origen): `aplicar` la anula en vez de dejarlo «derrotado por sí mismo».
     cambios.extend(p.facciones.iter().filter(|f| f.derrota == Some(Derrota::Por(origen))).map(|f| Cambio::Derrota { faccion: f.id }));
     cambios.push(Cambio::Desaparece);
     Plan { origen, destino, cambios }
@@ -69,8 +70,10 @@ pub fn aplicar(p: &mut Politica, plan: &Plan) {
                 p.propuestas.quitar(*propuesta);
             }
             Cambio::Derrota { faccion } => {
+                // El destino que había derrotado el origen deja de estar derrotado: su vencedor es ahora él mismo (revisión del 2026-11-29, hallazgo 42: quedaba
+                // «derrotado por sí mismo» y un vasallaje posterior reventaba en `pasar_vasalla_conquistada`).
                 if let Some(f) = p.facciones.get_mut(*faccion) {
-                    f.derrota = Some(Derrota::Por(plan.destino));
+                    f.derrota = (*faccion != plan.destino).then_some(Derrota::Por(plan.destino));
                 }
             }
             Cambio::Desaparece => {
@@ -192,6 +195,16 @@ mod pruebas {
         assert_eq!((m.facciones.faccion_de(20), m.facciones.get(1).unwrap().rey), (Some(1), Some(10)), "A conserva su Rey");
         assert_eq!(m.facciones.get(7).unwrap().derrota, Some(Derrota::Por(1)));
         assert!(m.propuestas.get(30).is_none() && m.propuestas.get(31).is_some(), "lo que otros ofrecen al destino sigue");
+    }
+
+    #[test]
+    fn el_destino_derrotado_por_el_origen_deja_de_estar_derrotado() {
+        // Hallazgo 42: 1 derrotada por 2 y luego 1 absorbe a 2; 1 no puede quedar derrotada por sí misma.
+        let mut m = mundo(2);
+        m.facciones.registrar_derrota(1, Some(2));
+        let plan = anexionar(&mut m, 1, 2);
+        assert!(plan.cambios.contains(&Cambio::Derrota { faccion: 1 }));
+        assert_eq!(m.facciones.get(1).unwrap().derrota, None);
     }
 
     #[test]

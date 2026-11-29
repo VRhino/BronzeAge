@@ -229,7 +229,12 @@ fn cuotas_de_metales(m: &Mundo) -> R<()> {
         let mut hay = [0u32; 3];
         for n in m.nodos().iter().filter(|n| n.tipo == tipo) {
             let i = REPARTO.iter().position(|(a, _)| Some(*a) == n.anillo.as_deref());
-            hay[i.ok_or_else(|| ErrorMundo::AnilloInvalido { tipo: tipo.into(), id: n.id.clone(), anillo: n.anillo.clone() })?] += 1;
+            let i = i.ok_or_else(|| ErrorMundo::AnilloInvalido { tipo: tipo.into(), id: n.id.clone(), anillo: n.anillo.clone() })?;
+            // El anillo declarado es el del ráster en su posición: el reparto que se valida es el que se juega (hallazgo 55). REPARTO va en el orden del enum.
+            if n.posicion.and_then(|p| m.anillo_en(p.x, p.y)).map(|a| a as usize) != Some(i + 1) {
+                return Err(ErrorMundo::AnilloNoCoincide { tipo: tipo.into(), id: n.id.clone(), anillo: REPARTO[i].0 });
+            }
+            hay[i] += 1;
         }
         let esperado = cuotas(hay.iter().sum());
         for i in 0..3 {

@@ -1,6 +1,7 @@
 // Formas del río de la fase 5 (experimento/rios): meandros que migran y dejan brazos muertos, y ríos trenzados.
 import type { LagoZona, Point } from './tipos';
 import { potencia } from './potencia';
+import { createRng, derivarSeed } from './rng';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const suave = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
@@ -202,8 +203,8 @@ export function zonasTrenzadas(puntos: readonly Point[], valle: readonly number[
  * el brazo acabaría al otro lado del río). */
 export function brazosTrenzados(puntos: readonly Point[], ancho: readonly number[], i: number, j: number, semilla: number, aparteMinimo = 0): Point[][] {
   const T = TRENZAS, s = recorrido(puntos), xs = puntos.map(p => p.x), ys = puntos.map(p => p.y), brazos: Point[][] = [];
-  let azar = Math.abs(Math.sin(semilla * 12.9898) * 43758.5453) % 1;
-  const siguiente = () => (azar = (azar * 9301 + 49297) % 233280 / 233280);
+  // El azar del generador (hallazgo 53, 2026-11-29): el LCG de antes guardaba el valor ya dividido y se atascaba en 0,22.
+  const siguiente = createRng(derivarSeed(semilla, 'trenzas-1'));
   let k = i, lado = siguiente() < 0.5 ? 1 : -1;
   while (k < j) {
     const w = ancho[k]!, largo = w * (T.barra[0] + (T.barra[1] - T.barra[0]) * siguiente());

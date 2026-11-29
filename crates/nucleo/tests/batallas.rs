@@ -787,10 +787,9 @@ fn quien_no_llega_a_conectarse_sale_sin_castigo_la_revision_sube_y_sin_humanos_s
     let antes = rastro(&x.n);
     assert_eq!(sale(&mut x, "s3-otra-vez", salida("a1", 0, beto.1, MotivoSalida::NoConectado, false, vec![])).resultado, Resultado::SinCambios);
     assert_eq!(rastro(&x.n), antes);
-    // Quien salió no vuelve a entrar.
-    let gus = columna(&mut x.n, "gus", 3, c(10, 2));
-    assert!(x.n.aplicar_en(12 * MIN + 1, Peticion::nueva("gus", "u0", Comando::UnirseABatalla { heroe: beto.1, batalla: id, lado: None, escuadras: vec![] })).resultado != Resultado::Aceptada);
-    let _ = gus;
+    // Quien salió no vuelve a entrar: en una campal entre columnas ya no entra nadie de fuera, y eso se mira antes (hallazgo 45: antes se mandaba desde otra cuenta y
+    // se rechazaba por no ser suyo). «Ya salió» lo prueban `combate::ciclo` (`b.unirse` tras salir) y `bajarse` más abajo.
+    assert_eq!(codigo(&x.n.aplicar_en(12 * MIN + 1, Peticion::nueva("beto", "u0", Comando::UnirseABatalla { heroe: beto.1, batalla: id, lado: None, escuadras: vec![] }))), rechazos::BATALLA_NADIE_DE_FUERA);
     // La asignación vieja ya no vale; la nueva, con la revisión 1.
     assert_eq!(codigo(&msg(&mut x.n, 13 * MIN, "as-vieja", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion("a3", 0, &[ana.1]) })), rechazos::BATALLA_REVISION_VIEJA);
     assert!(msg(&mut x.n, 13 * MIN, "as-nueva", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion("a3", 1, &[ana.1]) }).aceptada());
@@ -2487,7 +2486,9 @@ fn ganar_el_saqueo_de_un_pueblo_cuya_madre_ya_es_tuya_no_saquea_nada() {
     en_curso(&mut e.n, saqueo, t + 3 * MIN, &[saqueador.1]);
     let r = resultado(&e.n, saqueo, Lado::Atacante, 4);
     assert!(aplicar(&mut e.n, t + 4 * MIN, "res2", saqueo, r).aceptada());
-    assert_eq!(e.n.pueblo(pueblo).unwrap().1.almacen, almacen, "no saquea su propio pueblo");
+    // El pueblo sigue extrayendo mientras dura: lo que tiene no baja (con el mundo de antes del 2026-11-29 su nodo no daba más y se comparaba igual).
+    let despues = &e.n.pueblo(pueblo).unwrap().1.almacen;
+    assert!(asentamiento::recurso::TODOS.iter().all(|&r| despues.cantidad(r) >= almacen.cantidad(r)), "no saquea su propio pueblo: {almacen:?} → {despues:?}");
     assert_eq!(e.carga(saqueador.0, Cobre), carro);
 }
 

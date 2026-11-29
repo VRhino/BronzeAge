@@ -502,9 +502,16 @@ fn la_cola_se_reordena_intercambiando_prioridades() {
 #[test]
 fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se_invalida() {
     let m = con_mundo!();
-    let mut n = nuevo(m);
-    let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
-    let id = fundar_en(&mut n, 0, "a", 1, p);
+    // El primer sitio, girando alrededor del campamento 0, con un yacimiento libre en la zona (con el mundo `1f9707b5`, del 2026-11-29, el de 0° no tiene ninguno).
+    let (mut n, id) = (0..360)
+        .step_by(15)
+        .find_map(|g| {
+            let mut n = nuevo(m);
+            let p = sitio(&n, &m.0, 0, 50_000, g, 1, true);
+            let id = fundar_en(&mut n, 0, "a", 1, p);
+            (!n.candidatos_de_pueblo(id).is_empty()).then_some((n, id))
+        })
+        .expect("un sitio con un yacimiento en la zona");
     let pb = sitio_rico(&n, &m.0, 3, 2);
     let otra = fundar_en(&mut n, 0, "b", 2, pb);
     // Sin Leñera no hay madera para el mantenimiento: la auto-construcción pausada, una parcela por la vía de administración y un
@@ -512,7 +519,8 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
     let parcela = n.aplicar_en(0, admin("parcela", Comando::ReclamarParcela { asentamiento: id }));
     assert!(parcela.aceptada(), "{parcela:?}");
-    let nodo = n.candidatos_de_pueblo(id).into_iter().find(|c| c.1 == Tipo::Cantera).expect("hay piedra en la zona").0;
+    let candidatos = n.candidatos_de_pueblo(id);
+    let nodo = candidatos.iter().find(|c| c.1 == Tipo::Cantera).unwrap_or(&candidatos[0]).0;
     assert!(n.aplicar_en(0, ana("cantera", Comando::MarcarPueblo { asentamiento: id, nodo })).aceptada());
     assert_eq!((n.estado().parcelas_ocupadas.len(), n.estado().nodos_reclamados.len()), (1, 1));
     let gen_antes = n.estado().generaciones.actual(id);

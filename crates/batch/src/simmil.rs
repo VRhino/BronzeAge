@@ -1389,6 +1389,9 @@ impl Sim<'_> {
             let r = self.con_gasto(t, i, p, "MovilizarEjercito", Comando::MovilizarEjercito { asentamiento: p, heroe, escuadras, carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
             let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) else { return };
             self.suya(t, i, "AdjuntarCaravana", Comando::AdjuntarCaravana { caravana, ejercito: c });
+            // Con la misma carga que la escoltada: sin ella el convoy llevaba la caravana vacía (hallazgo 57).
+            let cantidad = if self.tec.is_some() { tec::CARGA_DE_CARAVANA } else { CARGA_DE_CARAVANA };
+            self.suya(t, i, "CargarCaravana", Comando::CargarCaravana { ejercito: c, caravana, asentamiento: p, recurso: Recurso::Trigo, cantidad });
             for j in self.companeros_libres(t, i, p) {
                 if self.poder_de_columna(c) >= hace_falta {
                     break;
@@ -1801,8 +1804,9 @@ impl Sim<'_> {
         if !r.aceptada() {
             return;
         }
+        // La guerra que pedía el ataque tiene que haberse declarado (hallazgo 58).
         if let Some(e) = esperado {
-            self.pol_tras_guerra(version, Some(e));
+            self.pol_tras_guerra_obligada(version, Some(e));
         }
         self.medidas.ataques_solos += (solo && matches!(obj, ObjetivoAtaque::Campamento(_))) as u64;
         if let ObjetivoAtaque::Asentamiento(p) = obj {

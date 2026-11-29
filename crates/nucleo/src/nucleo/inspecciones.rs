@@ -39,11 +39,15 @@ impl Nucleo {
         }
         let (aqui, faccion) = (e.posicion_en(t), e.columna.faccion);
         let a_cubierto = || rechazo(rechazos::INSPECCION_A_CUBIERTO, "no está en el mapa: no se la puede mirar".into());
+        // Lo que no se ve desde la columna, o no existe, da siempre «fuera de vista», antes que nada que dependa del objetivo (decisión del autor del 2026-11-29, hallazgo 47).
+        let alcance = self.alcance_de_vista(id).unwrap_or(0);
+        let visto = |p: Punto| militar::persecucion::a_la_vista(aqui.dist(p), alcance);
+        let fuera = || rechazo(rechazos::INSPECCION_FUERA_DE_VISTA, "no lo ves desde tu columna".into());
 
         // Qué se mira: dónde está, si es de los suyos, lo que se ve y a quién se avisa.
         let (donde, propio, contenido, aviso) = match objetivo {
             Objetivo::Ejercito(x) => {
-                let o = self.estado.ejercitos.get(&x).ok_or_else(|| rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(x)))?;
+                let o = self.estado.ejercitos.get(&x).filter(|o| visto(o.posicion_en(t))).ok_or_else(fuera)?;
                 if !self.columna_en_el_mapa(o) {
                     return Err(a_cubierto());
                 }
@@ -55,6 +59,13 @@ impl Nucleo {
             Objetivo::Caravana(x) if self.estado.fundacion.caravanas.contains_key(&x) => {
                 use crate::estado_fundacion::{Origen, Situacion};
                 let k = &self.estado.fundacion.caravanas[&x];
+                let pos = match k.situacion {
+                    Situacion::Adjunta(c) => self.estado.ejercitos.get(&c).map_or(k.posicion_en(t), |o| o.posicion_en(t)),
+                    _ => k.posicion_en(t),
+                };
+                if !visto(pos) {
+                    return Err(fuera());
+                }
                 let donde = match k.situacion {
                     Situacion::Retornando(_) => k.posicion_en(t),
                     Situacion::Adjunta(c) => match self.estado.ejercitos.get(&c) {
@@ -72,7 +83,10 @@ impl Nucleo {
                 (donde, false, Contenido::Caravana { escoltada: matches!(k.situacion, Situacion::Adjunta(_)), recursos }, ("caravana.observada", None, plazas))
             }
             Objetivo::Caravana(x) => {
-                let k = self.estado.comercio.caravana(x).ok_or_else(|| rechazo(rechazos::CARAVANA_DESCONOCIDA, ids::caravana(x)))?;
+                let k = self.estado.comercio.caravana(x).ok_or_else(fuera)?;
+                if !visto(self.posicion_de_caravana(x, t).unwrap_or(k.posicion)) {
+                    return Err(fuera());
+                }
                 if !matches!(k.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando | EstadoCaravana::Adjunta) {
                     return Err(a_cubierto());
                 }
@@ -83,6 +97,9 @@ impl Nucleo {
                 (donde, false, Contenido::Caravana { escoltada: k.estado == EstadoCaravana::Adjunta || !k.escolta.is_empty(), recursos }, ("caravana.observada", None, vec![k.origen as u64]))
             }
             Objetivo::Asentamiento(x) => {
+                if !self.estado.asentamientos.get(&x).is_some_and(|a| visto(a.posicion)) {
+                    return Err(fuera());
+                }
                 let a = self.plaza_o_rechazo(x)?;
                 (a.posicion, faccion == Some(a.faccion), self.defensa_vista(x), ("asentamiento.observado", None, vec![x]))
             }

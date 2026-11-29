@@ -52,17 +52,43 @@ pub fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 /// Como [`sitio_rico`], con al menos `parcelas` parcelas libres en la zona del techo del nivel 1.
 #[allow(dead_code)]
 pub fn sitio_con_parcelas(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, parcelas: usize) -> Punto {
+    buscar_sitio(n, m, i, faccion, parcelas, false)
+}
+
+/// Como [`sitio_rico`], con un nodo de piedra a menos de 15 u que no esté junto a un río: el de las pruebas que levantan un pueblo de cantera (con el mundo `1f9707b5`,
+/// del 2026-11-29, el primer sitio rico del campamento 0 solo tiene uno en la orilla).
+#[allow(dead_code)]
+pub fn sitio_con_cantera(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
+    buscar_sitio(n, m, i, faccion, 3, true)
+}
+
+fn buscar_sitio(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, parcelas: usize, con_cantera: bool) -> Punto {
     let c = campamento(m, i);
     for r in (0..12).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
             let a = (g as f64).to_radians();
             let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
-            if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= parcelas) && abierto_al_este(m, p) {
+            if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= parcelas) && abierto_al_este(m, p) && (!con_cantera || cantera_cerca(m, p)) {
                 return p;
             }
         }
     }
     panic!("sin sitio rico cerca del campamento {i}");
+}
+
+/// ¿Hay un nodo de piedra a menos de 15 u de `p` y a más de 3 u de todo río (lo que pide el pueblo: su radio más la media anchura navegable, con holgura)?
+fn cantera_cerca(m: &Mundo, p: Punto) -> bool {
+    let rio_cerca = |q: Punto| {
+        m.rios().iter().any(|r| {
+            r.puntos.windows(2).any(|w| {
+                let (a, b) = (Punto::new(w[0].x, w[0].y), Punto::new(w[1].x, w[1].y));
+                let (dx, dy, px, py) = ((b.x - a.x) as f64, (b.y - a.y) as f64, (q.x - a.x) as f64, (q.y - a.y) as f64);
+                let t = ((px * dx + py * dy) / (dx * dx + dy * dy).max(1.0)).clamp(0.0, 1.0);
+                (px - t * dx).hypot(py - t * dy) < 3_000.0
+            })
+        })
+    };
+    m.nodos().iter().filter(|n| n.tipo == "piedra").filter_map(|n| n.posicion).map(|q| Punto::new(q.x, q.y)).any(|q| q.dist(p) < 15_000 && !rio_cerca(q))
 }
 
 /// ¿Hay tierra fuera del bosque cerrado a 30-80 u al este de `p` (a menos de 4 u de cada punto pedido) y lejos de todo campamento de mercenarios (20 u)? Con el

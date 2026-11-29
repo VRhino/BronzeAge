@@ -95,9 +95,10 @@ fn base() -> ArtefactoDeMundo {
     // Estaño: 20 → 1 / 5 / 14. Oro: 10 → empate de restos entre foco y frontera, gana foco: 1 / 2 / 7.
     let mut nodos = vec![nodo("ganado-0", "ganaderia", None, TIERRA.0, TIERRA.1)];
     for (tipo, reparto) in [("estano", [1, 5, 14]), ("oro", [1, 2, 7])] {
-        for (anillo, n) in ["foco", "frontera", "lejana"].into_iter().zip(reparto) {
+        // Cada uno en su anillo del ráster: a 50, unas 200 y más de 400 del campamento más cercano.
+        for ((anillo, (x0, y0)), n) in [("foco", (200_000, 250_000)), ("frontera", (200_000, 400_000)), ("lejana", (600_000, 600_000))].into_iter().zip(reparto) {
             for k in 0..n {
-                nodos.push(nodo(&format!("{tipo}-{anillo}-{k}"), tipo, Some(anillo), 600_000 + 8_000 * k, 600_000));
+                nodos.push(nodo(&format!("{tipo}-{anillo}-{k}"), tipo, Some(anillo), x0 + 8_000 * k, y0 + if tipo == "oro" { 16_000 } else { 0 }));
             }
         }
     }
@@ -388,14 +389,21 @@ fn nodo_sin_posicion() {
 #[test]
 fn estano_con_cuotas_erroneas() {
     // Un estaño de la lejana declarado en el foco: foco 2 / frontera 5 / lejana 13, no 1 / 5 / 14.
-    let e = error_de(|a| a.nodos.iter_mut().find(|n| n.id == "estano-lejana-0").unwrap().anillo = Some("foco".into()));
+    // (y llevado al foco del ráster, para que lo que falle sea la cuota y no la posición)
+    let e = error_de(|a| {
+        let n = a.nodos.iter_mut().find(|n| n.id == "estano-lejana-0").unwrap();
+        (n.anillo, n.posicion) = (Some("foco".into()), punto(260_000, 250_000));
+    });
     assert_eq!(e, ErrorMundo::CuotaPorAnillo { tipo: "estano", anillo: "foco", esperado: 1, obtenido: 2 });
 }
 
 #[test]
 fn oro_con_cuotas_erroneas() {
     // El empate de restos (10 nodos) lo gana el foco; si el foco queda vacío y la frontera tiene 3 no vale.
-    let e = error_de(|a| a.nodos.iter_mut().find(|n| n.id == "oro-foco-0").unwrap().anillo = Some("frontera".into()));
+    let e = error_de(|a| {
+        let n = a.nodos.iter_mut().find(|n| n.id == "oro-foco-0").unwrap();
+        (n.anillo, n.posicion) = (Some("frontera".into()), punto(300_000, 416_000));
+    });
     assert_eq!(e, ErrorMundo::CuotaPorAnillo { tipo: "oro", anillo: "foco", esperado: 1, obtenido: 0 });
 }
 
@@ -406,6 +414,13 @@ fn quitar_un_estano_cambia_el_total_y_las_cuotas() {
     // Quitar uno del foco deja 0/5/14: no coincide con 19 nodos (1/5/13).
     let e = error_de(|a| a.nodos.retain(|n| n.id != "estano-foco-0"));
     assert_eq!(e, ErrorMundo::CuotaPorAnillo { tipo: "estano", anillo: "foco", esperado: 1, obtenido: 0 });
+}
+
+#[test]
+fn anillo_de_metal_que_el_raster_no_confirma() {
+    // Hallazgo 55: un estaño del foco que acaba en la frontera del ráster.
+    let e = error_de(|a| a.nodos.iter_mut().find(|n| n.id == "estano-foco-0").unwrap().posicion = punto(200_000, 400_000));
+    assert_eq!(e, ErrorMundo::AnilloNoCoincide { tipo: "estano".into(), id: "estano-foco-0".into(), anillo: "foco" });
 }
 
 #[test]

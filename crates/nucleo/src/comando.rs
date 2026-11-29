@@ -1158,9 +1158,11 @@ impl Comando {
                     i.heroes.push(*heroe);
                 }
             }
-            Comando::EncargarCaravana { caravana, destino, .. } | Comando::CambiarEncargo { caravana, destino, .. } => {
+            // Las paradas extra también: como segunda parada no se pasa por una plaza asediada (hallazgo 51).
+            Comando::EncargarCaravana { caravana, destino, mas, .. } | Comando::CambiarEncargo { caravana, destino, mas, .. } => {
                 i.caravanas.push(*caravana);
                 i.asentamientos.push(*destino);
+                i.asentamientos.extend(mas.iter().map(|(plaza, _)| *plaza));
             }
             Comando::CancelarEncargo { caravana } | Comando::DetenerEncargo { caravana } => i.caravanas.push(*caravana),
             Comando::MoverCarro { de, a, .. } => i.caravanas.extend([*de, *a]),
@@ -1208,8 +1210,13 @@ impl Comando {
                 i.asentamientos.push(*asentamiento);
                 i.ejercitos.push(*ejercito);
             }
-            Comando::UnirseEnCampo { heroe, ejercito } | Comando::ResponderPeticionDeUnion { heroe, ejercito, .. } => {
+            Comando::UnirseEnCampo { heroe, ejercito } => {
                 i.heroes.push(*heroe);
+                i.ejercitos.push(*ejercito);
+            }
+            // El solicitante y su columna también: aceptar la funde (hallazgo 43).
+            Comando::ResponderPeticionDeUnion { heroe, ejercito, solicitante, .. } => {
+                i.heroes.extend([*heroe, *solicitante]);
                 i.ejercitos.push(*ejercito);
             }
             Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } => {
@@ -3638,6 +3645,8 @@ pub mod rechazos {
     pub const INSPECCION_PLAZA_PROPIA: &str = "inspeccion.plaza_propia";
     pub const INSPECCION_LEJOS: &str = "inspeccion.lejos";
     pub const INSPECCION_A_CUBIERTO: &str = "inspeccion.a_cubierto";
+    /// No se ve desde la columna del héroe, o no existe: los dos casos se contestan igual (decisión del autor del 2026-11-29).
+    pub const INSPECCION_FUERA_DE_VISTA: &str = "inspeccion.fuera_de_vista";
     // La intel de las tabernas (4H T3d; Niebla_De_Guerra §6).
     /// Quien compra intel tiene que ser ciudadano de una Facción (es para ella).
     pub const INTEL_SIN_FACCION: &str = "intel.sin_faccion";
@@ -3816,6 +3825,8 @@ pub mod rechazos {
     pub const ASENTAMIENTO_NOMBRE_LARGO: &str = "asentamiento.nombre_largo";
     /// Otra plaza viva ya se llama así (sin mirar tildes ni mayúsculas).
     pub const ASENTAMIENTO_NOMBRE_DUPLICADO: &str = "asentamiento.nombre_duplicado";
+    /// El nombre lleva caracteres de control (un salto de línea, una campana...).
+    pub const ASENTAMIENTO_NOMBRE_CONTROL: &str = "asentamiento.nombre_control";
     // El nombre de una caravana (pedido del autor del 2026-11-02).
     /// El nombre recortado de la caravana pasa de `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres (el mismo tope que el de las plazas; no tiene que ser único).
     pub const CARAVANA_NOMBRE_LARGO: &str = "caravana.nombre_largo";
@@ -4203,6 +4214,7 @@ mod pruebas {
         }
         // Aceptar una solicitud no se da mientras el solicitante combate: el candado lo nombra.
         assert_eq!(Comando::ResponderSolicitud { heroe: 2, faccion: 3, solicitante: 9, aceptar: true }.implicados().heroes, vec![2, 9]);
+        assert_eq!(Comando::ResponderPeticionDeUnion { heroe: 2, ejercito: 3, solicitante: 9, aceptar: true }.implicados().heroes, vec![2, 9]);
         assert_eq!(Comando::CrearFaccion { heroe: 2, nombre: "x".into(), sigilo: None }.tipo_creado(), Some(TipoCreado::Faccion));
     }
 
@@ -4503,5 +4515,8 @@ mod pruebas {
         let n = b.len();
         b[n - 10] = 9;
         assert!(Peticion::decodificar(&b).is_err());
+        // El candado mira también las paradas extra de un encargo (hallazgo 51).
+        let encargo = Comando::EncargarCaravana { caravana: 4, destino: 6, modo: Modo::Ruta, salir_en: None, en_origen: Parada::default(), en_destino: Parada::default(), mas: vec![(8, Parada::default())] };
+        assert_eq!(encargo.implicados().asentamientos, vec![6, 8]);
     }
 }

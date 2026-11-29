@@ -259,9 +259,14 @@ impl ReglasPueblos {
                 .expect("extractor.niveles")
                 .iter()
                 .map(|(k, v)| {
-                    let nivel_madre = v.get("nivelMadre").and_then(Value::as_u64).unwrap_or(1) as u32;
-                    let obra_minutos = v.get("obraMinutos").and_then(Value::as_i64).unwrap_or(0);
-                    (k.parse().expect("nivel"), NivelExtractor { factor: num(v, "factor") as i64, nivel_madre, coste: costo(v.get("coste")), obra_minutos })
+                    // El nivel 1 no tiene obra ni pide nivel a la madre; los demás los dicen, y una errata o un decimal no pasan como 1 o 0 (hallazgo 56).
+                    let (nivel_madre, obra_minutos) = if k == "1" {
+                        (1, 0)
+                    } else {
+                        let campo = |c: &str| v.get(c).and_then(Value::as_u64).unwrap_or_else(|| panic!("extractor.niveles.{k}.{c}: entero obligatorio"));
+                        (campo("nivelMadre") as u32, campo("obraMinutos") as i64)
+                    };
+                    (k.parse().expect("nivel"), NivelExtractor { factor: crate::catalogo::entero(num(v, "factor"), "extractor.niveles.factor"), nivel_madre, coste: costo(v.get("coste")), obra_minutos })
                 })
                 .collect(),
         };

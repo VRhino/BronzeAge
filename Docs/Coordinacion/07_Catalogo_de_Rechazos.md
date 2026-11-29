@@ -535,6 +535,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `inspeccion.plaza_propia` | `INSPECCION_PLAZA_PROPIA` | — |
 | `inspeccion.lejos` | `INSPECCION_LEJOS` | — |
 | `inspeccion.a_cubierto` | `INSPECCION_A_CUBIERTO` | — |
+| `inspeccion.fuera_de_vista` | `INSPECCION_FUERA_DE_VISTA` | No se ve desde la columna del héroe, o no existe: los dos casos se contestan igual (decisión del autor del 2026-11-29). |
 
 ### La intel de las tabernas (4H T3d; Niebla_De_Guerra §6)
 
@@ -663,6 +664,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `asentamiento.nombre_largo` | `ASENTAMIENTO_NOMBRE_LARGO` | El nombre recortado pasa de `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres. |
 | `asentamiento.nombre_duplicado` | `ASENTAMIENTO_NOMBRE_DUPLICADO` | Otra plaza viva ya se llama así (sin mirar tildes ni mayúsculas). |
+| `asentamiento.nombre_control` | `ASENTAMIENTO_NOMBRE_CONTROL` | El nombre lleva caracteres de control (un salto de línea, una campana...). |
 
 ### El nombre de una caravana (pedido del autor del 2026-11-02)
 

@@ -685,6 +685,19 @@ fn con_preguntar_la_peticion_vive_diez_segundos_y_el_silencio_es_un_no() {
 }
 
 #[test]
+fn una_columna_apartada_por_una_batalla_no_se_funde() {
+    // Hallazgo 43: aceptar la petición borraba la columna del solicitante aunque estuviera en batalla.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let ((a, ej, _), (b, per, _)) = ejercito_y_viajero(&mut e, Politica::Preguntar);
+    e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej });
+    let t = e.n.ahora();
+    assert!(e.n.columna_entra_en_batalla(t, per));
+    assert_eq!(e.rechazada("ana", Comando::ResponderPeticionDeUnion { heroe: a, ejercito: ej, solicitante: b, aceptar: true }), rechazos::COLUMNA_EN_BATALLA);
+    assert!(e.n.ejercito(per).is_some() && !e.ejercito(ej).columna.participa(b));
+}
+
+#[test]
 fn separarse_te_lleva_lo_tuyo_el_lider_cede_antes_y_el_mando_pasa_al_mas_antiguo() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);

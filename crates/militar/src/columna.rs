@@ -616,8 +616,8 @@ mod pruebas {
         assert_eq!(rechaza.unir_en_campo(&r, otra(), 0, 0, &soldados(TROPA)), Err(ErrorColumna::NoAdmite));
         let mut e = ejercito(7, &[1], 0, Politica::Aceptar);
         assert_eq!(e.validar_union_en_campo(&r, &e.clone(), 0), Err(ErrorColumna::YaVasEnEsaColumna));
-        assert_eq!(e.unir_en_campo(&r, otra(), 1_001, 0, &soldados(TROPA)), Err(ErrorColumna::Lejos), "a más de 1");
-        assert!(e.validar_union_en_campo(&r, &otra(), 1_000).is_ok(), "justo a 1 sí");
+        assert_eq!(e.unir_en_campo(&r, otra(), 2_001, 0, &soldados(TROPA)), Err(ErrorColumna::Lejos), "a más de 2");
+        assert!(e.validar_union_en_campo(&r, &otra(), 2_000).is_ok(), "justo a 2 sí");
         let mut ajena = otra();
         ajena.faccion = Some(2);
         assert_eq!(e.validar_union_en_campo(&r, &ajena, 0), Err(ErrorColumna::OtraFaccion), "ni siquiera un aliado");

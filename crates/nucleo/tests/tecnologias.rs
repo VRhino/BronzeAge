@@ -75,7 +75,7 @@ impl Escenario {
     }
 
     fn en(mut n: Nucleo, m: &M) -> Self {
-        let p = real::sitio_rico(&n, &m.0, 0, 1);
+        let p = real::sitio_con_cantera(&n, &m.0, 0, 1);
         let plaza = real::fundar(&mut n, "ana", 1, p);
         let rey = n.heroes().find(|h| h.cuenta == "ana").unwrap().heroe.id;
         assert_eq!(n.facciones().find(|f| f.id == 1).and_then(|f| f.rey), Some(rey));

@@ -15,7 +15,7 @@ import { fertilidadSuelo } from '../src/suelosRegional';
 import { distanciaCostaRegional, humedadRegionalEn, regionEn } from '../src/regional';
 import { fertilidadCebada, fertilidadOliva, fertilidadSesamo, fertilidadVid } from '../src/cultivos';
 import { muestrearRelieve, type MuestraRelieve } from '../src/muestras';
-import { FACTOR } from '../src/campamentos';
+import { FACTOR, anilloEn } from '../src/campamentos';
 import type { MundoGenerado, RioMundo } from '../src/mundoTipos';
 import type { Point } from '../src/tipos';
 import { readFileSync } from 'node:fs';
@@ -28,8 +28,10 @@ const medir = <T>(nombre: string, f: () => T): T => { const t = Date.now(); cons
 // —grafo, recursos, campamentos— se comprueba contra esa misma rejilla para que el servidor lo valide sin discrepancias.
 const lado = 4 * FACTOR, nx = Math.ceil(ancho / lado), ny = Math.ceil(alto / lado);
 const r = medir('relieve', () => generarRelieve(seed, ancho, alto));
+// La celda sale del punto ya redondeado a milésimas, como la mira el validador de Rust: sin redondear, un punto a 0,004 u del borde cambiaba de celda (hallazgo 54).
+const celdaMil = (u: number): number => Math.floor(Math.round((u * 1000) / FACTOR) / 4000);
 const transitableCelda = (p: Point): boolean => {
-  const cx = Math.floor(p.x / lado), cy = Math.floor(p.y / lado);
+  const cx = celdaMil(p.x), cy = celdaMil(p.y);
   if (cx < 0 || cy < 0 || cx >= nx || cy >= ny) return false;
   const i = cy * nx + cx;
   return bloqueoRios[i] === 0 && celdas.transitable[i] === 1;
@@ -61,6 +63,22 @@ const e = medir('campamentos, metales y parcelas', () => generarMundoEstrategico
 const recursos = medir('recursos', () => [...metalesARecursos(e.nodos), ...generarRecursosNoMetalicos(r, e.campamentos, e.nodos.map(n => n.posicion))]
   .map(x => ({ ...x, posicion: aCeldaTransitable(x.posicion) })));
 for (const c of e.campamentos) c.posicion = aCeldaTransitable(c.posicion);
+// El anillo de un metal se decidió antes de mover campamentos y nodos al centro de su celda; el validador lo mira en el ráster, que se calcula en el centro de la
+// celda con los campamentos ya movidos. El nodo que haya cambiado de anillo va a la celda transitable más cercana del suyo (hasta 6 celdas; hallazgo 55).
+const centroDeCelda = (p: Point): Point => ({ x: (celdaMil(p.x) + 0.5) * lado, y: (celdaMil(p.y) + 0.5) * lado });
+for (const x of recursos) {
+  if (!x.anillo) continue;
+  const suyo = (q: Point) => anilloEn(e.campamentos, centroDeCelda(q)).anillo === x.anillo;
+  if (suyo(x.posicion)) continue;
+  const cx = celdaMil(x.posicion.x), cy = celdaMil(x.posicion.y);
+  let mejor: Point | undefined, d = Infinity;
+  for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+    const q = { x: (cx + dx + 0.5) * lado, y: (cy + dy + 0.5) * lado }, dd = Math.hypot(q.x - x.posicion.x, q.y - x.posicion.y);
+    if (dd < d && transitableCelda(q) && suyo(q)) { d = dd; mejor = q; }
+  }
+  if (!mejor) throw new Error(`el nodo ${x.id} no tiene ninguna celda transitable de su anillo (${x.anillo}) a 6 celdas`);
+  x.posicion = mejor;
+}
 const apto = (p: Point) => evaluarTerreno(r.elevacion, p) !== 'agua' && esTransitable(r.elevacion, p) && r.conexion.tieneAcceso(p);
 const colocados = medir('bandidos y alijos', () => colocarBandidosYAlijos(seed, { ancho, alto }, e.campamentos, e.vetas, apto));
 const bandidos = colocados.bandidos.map(b => ({ ...b, posicion: aCeldaTransitable(b.posicion) }));

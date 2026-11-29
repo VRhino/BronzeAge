@@ -1203,6 +1203,36 @@ fn con_pueblo(m: &M, semilla: u64) -> (Esc, u64) {
     (e, pueblo)
 }
 
+/// Una columna personal de `cuenta`, ciudadana de `faccion`: su héroe nace en el campamento 0 y sale de él sin tropas (las de administración nacen ejército).
+fn columna_personal(n: &mut Nucleo, cuenta: &str, faccion: u32) -> (u64, u64) {
+    let t = n.ahora();
+    let pedir = |n: &mut Nucleo, id: &str, c: Comando| {
+        let r = n.aplicar_en(t, if id == "pf" { admin(id, c) } else { Peticion::nueva(cuenta, id, c) });
+        assert!(r.aceptada(), "{r:?}");
+        r.creadas.first().copied()
+    };
+    let h = pedir(n, "ph", Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).unwrap();
+    pedir(n, "pf", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
+    let col = pedir(n, "ps", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).unwrap();
+    assert_eq!(n.ejercito(col).unwrap().columna.tipo, militar::columna::TipoColumna::Personal);
+    (col, h)
+}
+
+#[test]
+fn una_columna_personal_no_asedia_ni_saquea_ni_combate_con_un_ejercito() {
+    // Hallazgo 44: COMBATE_SOLO_UN_EJERCITO y COMBATE_CLASE_DISTINTA no tenían ninguna prueba.
+    let m = con_mundo!();
+    let (mut e, pueblo) = con_pueblo(m, 7);
+    let (plaza, sitio) = (e.a, e.n.posicion_de_pueblo(pueblo).unwrap());
+    let ejercito = e.ejercito("beto", 2, sitio, &[Tropa::MiliciaLanceros]);
+    let (_, ivan) = columna_personal(&mut e.n, "ivan", 3);
+    let rastro0 = rastro(&e.n);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Asentamiento(plaza), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Pueblo(pueblo), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Ejercito(ejercito.0), true)), rechazos::COMBATE_CLASE_DISTINTA);
+    assert_eq!(rastro(&e.n), rastro0);
+}
+
 #[test]
 fn saquear_un_pueblo_se_lleva_lo_que_hay_por_encima_de_la_mitad_y_la_guarnicion_de_serie_se_repone_minero_a_minero() {
     let m = con_mundo!();

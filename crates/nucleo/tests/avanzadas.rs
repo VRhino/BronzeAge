@@ -441,7 +441,10 @@ fn colocar_se_rechaza_sin_rastro_y_en_su_orden() {
     let (_, h) = uno.colocador(dentro_de_zona);
     assert_eq!(uno.rechazada("ana", Comando::ColocarAvanzada { asentamiento: p1, heroe: h, posicion: dentro_de_zona }), rechazos::AVANZADA_NIVEL_INSUFICIENTE);
     // 5E-1: la coloca el Gobernador o el Maestro de Obras de la madre, residente (y desde el 2026-11-04, dentro); un ciudadano sin cargo, o un residente que no es el titular, no.
-    let (_, sin_cargo) = e.columna("ana", 1, pos);
+    // Dentro de la madre, para que el rechazo sea por el cargo y no por estar fuera (hallazgo 45).
+    let sin_cargo = e.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: sin_cargo, faccion: Some(1) });
+    e.ok("admin", Comando::ColocarHeroe { heroe: sin_cargo, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
     assert_eq!(e.rechazada("!ana", colocar(plaza, sin_cargo, pos)), rechazos::NO_AUTORIZADO, "un ciudadano de la madre sin cargo ya no la coloca");
     e.residir(sin_cargo);
     assert_eq!(e.rechazada("!ana", colocar(plaza, sin_cargo, pos)), rechazos::NO_AUTORIZADO, "residir no basta: hace falta el cargo");
@@ -1011,6 +1014,21 @@ fn un_ejercito_que_gana_a_un_fuerte_se_lleva_el_almacen_que_le_cabe_lo_deja_en_r
     assert_eq!(dato(h, "motivo"), 1, "por un ataque");
     assert_eq!(hechos(&e.n, "combate.avanzada_destruida").len(), 1);
     assert_eq!(hechos(&e.n, "avanzada.destruida").len(), 1);
+}
+
+#[test]
+fn una_columna_personal_no_ataca_una_avanzada() {
+    // Hallazgo 44: COMBATE_SOLO_UN_EJERCITO no tenía ninguna prueba. La columna personal sale del campamento 0, sin tropas: la clase se mira antes que el alcance.
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let (av, _, _) = e.atalaya();
+    e.guerra();
+    let h = e.ok("beto", Comando::CrearHeroe { cuenta: "beto".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(2) });
+    e.ok("beto", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
+    let rastro0 = rastro(&e.n);
+    assert_eq!(codigo(&e.atacar(h, ObjetivoAtaque::Avanzada(av))), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(rastro(&e.n), rastro0);
 }
 
 #[test]

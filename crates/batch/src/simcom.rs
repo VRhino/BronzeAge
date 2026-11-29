@@ -290,8 +290,8 @@ pub fn simular(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, con
     s.correr(paso_normal);
     let balance_minerales = s.balance_minerales();
     // El cobre se funde y los lingotes se gastan en mejoras (la de la Armería). El estaño también se funde (lingote de estaño, Fundición 2 con «aleación de bronce»): con los
-    // talleres de prueba a 5 min (2026-11-04) una Fundición llega a fundirlo en 12 días. Solo el hierro cuadra al milésimo.
-    s.violaciones.conservacion += balance_minerales.iter().filter(|(r, debe, hay)| !matches!(r, Recurso::Cobre | Recurso::Estano) && debe != hay).count() as u64;
+    // talleres de prueba a 5 min (2026-11-04) una Fundición llega a fundirlo en 12 días. Solo el hierro cuadra al milésimo; del cobre y del estaño, que no se cree (hallazgo 58).
+    s.violaciones.conservacion += balance_minerales.iter().filter(|(r, debe, hay)| if matches!(r, Recurso::Cobre | Recurso::Estano) { hay > debe } else { debe != hay }).count() as u64;
     s.violaciones.registro += s.vigia.huecos;
     let f = s.facciones.len() as u32;
     Corrida {
@@ -882,14 +882,11 @@ impl Sim<'_> {
         self.comprobar_periodico();
     }
 
-    /// Lo que hay de un recurso en todos los contenedores del mundo: almacenes, carros de las columnas, caravanas, almacenes personales y el carro que un héroe lleva
+    /// Lo que hay de un recurso en todos los contenedores del mundo: almacenes (también de pueblos y avanzadas), carros de las columnas, caravanas, almacenes personales y el carro que un héroe lleva
     /// sin columna (el de su residencia, Entrar con todo).
     fn en_el_mundo(&self, r: Recurso) -> i64 {
-        let e = self.n.estado();
-        e.asentamientos.values().map(|a| a.economia.almacen.disponible(r)).sum::<i64>()
-            + e.ejercitos.values().map(|c| c.columna.carga.get(&r).copied().unwrap_or(0)).sum::<i64>()
-            + e.comercio.flota.iter().map(|c| c.contenido.get(&r).copied().unwrap_or(0)).sum::<i64>()
-            + self.n.heroes().map(|h| h.almacen_personal.get(&r).copied().unwrap_or(0) + h.carro.get(&r).copied().unwrap_or(0)).sum::<i64>()
+        // Los de la auditoría militar, que cuentan también los almacenes de pueblos y avanzadas (hallazgo 58).
+        crate::auditmil::recursos(&self.n)[r.indice()]
     }
 
     /// Lo que hay de un mineral en el mundo contando lo ya fundido: la Fundición convierte el mineral en lingote sin tecnología (el cobre), y un

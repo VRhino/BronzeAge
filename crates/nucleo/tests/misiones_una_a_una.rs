@@ -752,7 +752,8 @@ fn f3_f4_fundar_dos_y_cinco_plazas() {
 fn f5_adoptar_una_tecnologia() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let a = x.plaza(m, "ana", 1, 0);
+    let p = real::sitio_con_cantera(&x.n, &m.0, 0, 1);
+    let a = real::fundar(&mut x.n, "ana", 1, p);
     let rey = x.rey("ana");
     x.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
     // La cantería aparece con una cantera activa, que ya solo es un pueblo extractor.

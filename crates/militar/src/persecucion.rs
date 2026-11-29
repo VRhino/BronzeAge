@@ -51,10 +51,14 @@ pub fn a_la_vista(distancia: Mil, alcance: Mil) -> bool {
 }
 
 /// `perseguir`: las condiciones para empezar, en este orden. `en_el_mapa`: la presa se puede ver y alcanzar (no está a cubierto). `distancia` es la
-/// de la presa a la columna en este instante y `alcance`, el de vista del perseguidor.
+/// de la presa a la columna en este instante y `alcance`, el de vista del perseguidor. Fuera de vista va justo después del héroe sano: lo que no se ve no
+/// dice nada de sí (decisión del autor del 2026-11-29).
 pub fn validar(perseguidor: &Perseguidor, presa: &Presa, en_el_mapa: bool, distancia: Mil, alcance: Mil) -> Result<(), ErrorPersecucion> {
     if !perseguidor.hay_heroe_sano {
         return Err(ErrorPersecucion::SinHeroeSano);
+    }
+    if !a_la_vista(distancia, alcance) {
+        return Err(ErrorPersecucion::FueraDeVista);
     }
     match *presa {
         Presa::Columna { tipo, hay_heroe_sano, propia_o_aliada } => {
@@ -82,9 +86,6 @@ pub fn validar(perseguidor: &Perseguidor, presa: &Presa, en_el_mapa: bool, dista
     }
     if !en_el_mapa {
         return Err(ErrorPersecucion::ACubierto);
-    }
-    if !a_la_vista(distancia, alcance) {
-        return Err(ErrorPersecucion::FueraDeVista);
     }
     Ok(())
 }
@@ -146,24 +147,28 @@ mod pruebas {
     fn una_presa_a_cubierto_no_se_persigue_aunque_este_cerca() {
         assert_eq!(validar(&YO, &ELLA, false, 0, 15_000), Err(ErrorPersecucion::ACubierto));
         assert_eq!(validar(&YO, &CARAVANA, false, 0, 15_000), Err(ErrorPersecucion::ACubierto));
-        // Lo que se comprueba antes (la clase, los tuyos) sigue mandando; la vista, después.
+        // Lo que se comprueba antes (la clase, los tuyos) sigue mandando sobre «a cubierto».
         let propia = Presa::Caravana { adjunta: false, propia_o_aliada: true };
         assert_eq!(validar(&YO, &propia, false, 0, 15_000), Err(ErrorPersecucion::PropiaOAliada));
-        assert_eq!(validar(&YO, &ELLA, false, 99_999, 15_000), Err(ErrorPersecucion::ACubierto));
     }
 
     #[test]
-    fn las_condiciones_se_comprueban_antes_de_la_vista() {
-        // Una presa propia que además está lejos se rechaza por lo primero, no por la distancia.
+    fn la_vista_se_comprueba_antes_que_nada_de_la_presa() {
+        // Decisión del autor del 2026-11-29 (hallazgo 47): lo que no se ve no dice si es propio, de otra clase, herido o a cubierto; solo manda antes el héroe sano.
         let propia = Presa::Caravana { adjunta: false, propia_o_aliada: true };
-        assert_eq!(validar(&YO, &propia, true, 99_999, 15_000), Err(ErrorPersecucion::PropiaOAliada));
+        let herida = Presa::Columna { tipo: TipoColumna::Personal, hay_heroe_sano: false, propia_o_aliada: false };
+        let ejercito = Presa::Columna { tipo: TipoColumna::Ejercito, hay_heroe_sano: true, propia_o_aliada: false };
+        for presa in [propia, herida, ejercito, ELLA] {
+            assert_eq!(validar(&YO, &presa, false, 99_999, 15_000), Err(ErrorPersecucion::FueraDeVista), "{presa:?}");
+        }
+        assert_eq!(validar(&Perseguidor { hay_heroe_sano: false, ..YO }, &ELLA, true, 99_999, 15_000), Err(ErrorPersecucion::SinHeroeSano));
     }
 
     #[test]
     fn se_alcanza_a_uno_si_la_presa_es_enemiga_y_perseguible() {
         let r = Reglas::cargar();
-        assert!(alcanzada(&r, &ELLA, 1_000));
-        assert!(!alcanzada(&r, &ELLA, 1_001));
+        assert!(alcanzada(&r, &ELLA, 2_000));
+        assert!(!alcanzada(&r, &ELLA, 2_001));
         assert!(alcanzada(&r, &CARAVANA, 0));
         assert!(!alcanzada(&r, &Presa::Caravana { adjunta: true, propia_o_aliada: false }, 0));
         assert!(!alcanzada(&r, &Presa::Columna { tipo: TipoColumna::Personal, hay_heroe_sano: false, propia_o_aliada: false }, 0), "una columna de heridos es intocable");

@@ -679,8 +679,8 @@ fn el_rumor_de_las_vetas_de_estano_explora_los_yacimientos_de_la_region_y_no_se_
     let despues = estano_de(&e, region);
     assert!(despues.iter().all(|&(_, explorado)| explorado), "todos los yacimientos de la región quedan explorados: {despues:?}");
     // Lo de otras regiones no: el rumor es de la región de la taberna.
-    let otra = e.n.estado().asentamientos[&e.p4].posicion;
-    let otra = m.0.region_en(otra.x, otra.y).unwrap();
+    // (otra región con estaño: la de la plaza 4 dejó de tenerlo con el mundo `1f9707b5`, del 2026-11-29)
+    let otra = (0..=u8::MAX).find(|&r| r != region && !estano_de(&e, r).is_empty()).expect("otra región con estaño");
     let fuera = estano_de(&e, otra);
     assert!(fuera.iter().any(|&(_, explorado)| !explorado), "el estaño de otra región sigue sin explorar: {fuera:?}");
     // Ya no hay nada nuevo que contar: se rechaza sin cobrar.

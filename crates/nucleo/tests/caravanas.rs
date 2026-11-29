@@ -1297,8 +1297,8 @@ fn dos_caravanas_que_se_cruzan_dejan_su_encuentro_y_una_en_batalla_no_cambia_mie
     assert!(t_enc > t0 && t_enc < fin_a.min(fin_b));
     assert!(ids == [ca as i64, cb as i64] || ids == [cb as i64, ca as i64], "{ids:?}");
     let separacion = |t| plan_a.posicion_en(t).unwrap().dist(plan_b.posicion_en(t).unwrap());
-    assert!(separacion(t_enc) <= 1_000 + 50, "en el instante del encuentro están a ≤ 1 unidad ({} milésimas)", separacion(t_enc));
-    assert!(separacion(t_enc - 1_000) > 900, "un segundo antes aún no");
+    assert!(separacion(t_enc) <= 2_000 + 50, "en el instante del encuentro están a ≤ 2 unidades ({} milésimas)", separacion(t_enc));
+    assert!(separacion(t_enc - 1_000) > 1_900, "un segundo antes aún no");
     // La batalla la decide el sistema militar: la caravana queda apartada, sin plan que cambie ni llegada, y vuelve donde estaba.
     let ahora = e.n.ahora();
     let fin_ca = fin_del_plan(&e, ca);
