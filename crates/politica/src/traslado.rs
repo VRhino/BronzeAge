@@ -89,6 +89,22 @@ pub fn aplicar(p: &mut Politica, plan: &Plan) {
     }
 }
 
+/// Borra la Facción `f` si se quedó sin ciudadanos y sin relaciones activas (decisión del autor del 2026-11-29: si no, crear y dejar Facciones las acumulaba
+/// para siempre). Sus propuestas se descartan y su id no se vuelve a dar (`mayor_desaparecida`). Que no tenga plazas lo mira el núcleo. Devuelve si la borró.
+pub fn disolver(p: &mut Politica, f: FaccionId) -> bool {
+    let Some(x) = p.facciones.get(f) else { return false };
+    if !x.ciudadanos.is_empty() || p.relaciones.activas().any(|r| r.incluye(f)) {
+        return false;
+    }
+    let propuestas: Vec<PropuestaId> = p.propuestas.iter().filter(|x| x.clase.nombra(f)).map(|x| x.id).collect();
+    for id in propuestas {
+        p.propuestas.quitar(id);
+    }
+    p.facciones.eliminar(f);
+    p.mayor_desaparecida = p.mayor_desaparecida.max(f);
+    true
+}
+
 /// `anexionar` (§6.1): A absorbe a B. A conserva nombre, Rey, Embajador, sigilo, experiencia (y reputación y tecnología, en el núcleo).
 pub fn anexionar(p: &mut Politica, absorbente: FaccionId, absorbida: FaccionId) -> Plan {
     let plan = planificar(p, absorbida, absorbente);

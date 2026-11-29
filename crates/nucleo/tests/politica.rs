@@ -203,7 +203,9 @@ fn crear_pedir_responder_nombrar_y_dejar_la_faccion_con_la_sucesion_del_trono() 
     assert_eq!(e.ord("bea", Comando::AsignarRey { heroe: bea, faccion: 1, designado: bea }).resultado, Resultado::SinCambios, "ya es el Rey");
     let abandonada = &e.hechos("faccion.abandonada")[0];
     assert_eq!((dato(abandonada, "faccion"), dato(abandonada, "heroe")), (1, ana as i64));
-    // La última que se va deja la Facción sin Rey; quien entra después es su Rey (5A-8).
+    // La última que se va deja la Facción sin Rey; quien entra después es su Rey (5A-8). Desde el 2026-11-29 solo si la Facción conserva una plaza o una relación: sin
+    // nada, se borra (`crear_y_dejar_una_faccion_sin_nada_la_borra`). Aquí, aliada de Tebas.
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: tebas, relacion: Some(nucleo::Relacion::Alianza) });
     e.ok("bea", Comando::DejarFaccion { heroe: bea });
     assert_eq!((e.faccion(1).rey, e.faccion(1).ciudadanos.len()), (None, 0));
     e.ok("cai", Comando::SolicitarIngreso { heroe: cai, faccion: 1 });
@@ -213,6 +215,22 @@ fn crear_pedir_responder_nombrar_y_dejar_la_faccion_con_la_sucesion_del_trono() 
     assert!(!e.hechos("cargo.embajador_asignado").is_empty());
     // Quien acaba de dejar su Facción crea otra al instante (2026-11-19).
     assert_eq!(e.crear("bea", bea, "Argos"), 3);
+}
+
+#[test]
+fn crear_y_dejar_una_faccion_sin_nada_la_borra() {
+    // Decisión del autor del 2026-11-29: la Facción que se queda sin ciudadanos, sin plazas y sin relaciones se borra con su tablón; su id no se vuelve a dar.
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let ana = e.heroe("ana");
+    let f = e.crear("ana", ana, "Micenas");
+    assert!(e.n.tablon_de(nucleo::misiones::Dueno::Faccion(f)).is_some());
+    e.ok("ana", Comando::DejarFaccion { heroe: ana });
+    assert!(e.n.faccion(f).is_none(), "se borra");
+    assert!(e.n.tablon_de(nucleo::misiones::Dueno::Faccion(f)).is_none(), "con su tablón");
+    assert_eq!(dato(&e.hechos("faccion.disuelta")[0], "faccion"), i64::from(f));
+    e.avanzar(DIA);
+    assert_eq!(e.crear("ana", ana, "Micenas"), f + 1, "su id no se vuelve a dar, y su nombre queda libre");
 }
 
 #[test]
@@ -501,7 +519,8 @@ fn la_politica_viaja_en_la_foto() {
     assert_eq!(&bytes[..5], b"BAN71");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.politica.clone(), s.hash()), (e.n.estado().politica.clone(), e.n.hash_estado()));
-    assert!(s.politica.facciones.iter().count() == 2 && s.militar.heroes.values().any(|h| h.residencia_cambiada_en.is_some()));
+    // Una sola: Micenas, que ana creó y dejó sin plaza ni relaciones, se borró (2026-11-29), y la foto lo conserva.
+    assert!(s.politica.facciones.iter().count() == 1 && s.militar.heroes.values().any(|h| h.residencia_cambiada_en.is_some()));
     // El nombre de la plaza y su marca de capital viajan en la foto y mueven el hash (5C).
     let plaza = *s.asentamientos.keys().next().unwrap();
     assert_eq!(s.asentamientos[&plaza].nombre, "Nueva Micenas");

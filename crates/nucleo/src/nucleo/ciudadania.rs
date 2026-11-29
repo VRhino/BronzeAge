@@ -97,6 +97,27 @@ impl Nucleo {
         mayor.max(self.estado.politica.mayor_desaparecida) + 1
     }
 
+    /// La Facción que se quedó sin ciudadanos, sin plazas y sin relaciones se borra con su tablón, su reputación, sus tecnologías y su memoria (decisión del autor del
+    /// 2026-11-29): crear y dejar Facciones las acumulaba para siempre, cada una con su tablón renovándose cada día.
+    fn disolver_si_vacia(&mut self, t: Instante, f: u32) {
+        if self.plazas_de(f).next().is_some() || !politica::traslado::disolver(&mut self.estado.politica, f) {
+            return;
+        }
+        self.tr.tocar(Clase::Faccion, u64::from(f));
+        self.estado.recurrentes.tablones.remove(&Dueno::Faccion(f));
+        if self.estado.comercio.reputacion.remove(&f).is_some() {
+            self.estado.generaciones.subir(crate::estado_comercio::entidad_reputacion(f));
+        }
+        self.estado.tecnologia.por_faccion.remove(&f);
+        let m = &mut self.estado.memoria;
+        m.exploracion.remove(&f);
+        m.fichas.remove(&f);
+        m.informes.remove(&f);
+        m.informes_region.retain(|&(x, _, _), _| x != f);
+        m.miradas.retain(|x| x.faccion != f);
+        self.emitir_propio(t, "faccion.disuelta", vec![], vec![("faccion", i64::from(f))]);
+    }
+
     /// Las Facciones a las que `heroe` ha pedido entrar: ganar una ciudadanía borra sus solicitudes en todas, y esas Facciones cambian.
     fn pedidas_por(&self, heroe: u64) -> Vec<u64> {
         self.facciones().filter(|f| f.solicitudes.contains(&heroe)).map(|f| u64::from(f.id)).collect()
@@ -296,6 +317,7 @@ impl Nucleo {
                 // Quien está dentro de un lugar cuya puerta ya no le admite sin la Facción sale expulsado al mapa, solo y con su carro (5B-1).
                 datos.extend(self.echar_si_ya_no_entra(t, *heroe, super::dentro::MOTIVO_PUERTA_CERRADA).map(|c| ("ejercito", c as i64)));
                 self.emitir_propio(t, "faccion.abandonada", vec![], datos);
+                self.disolver_si_vacia(t, salida.faccion);
                 Ok(vec![])
             }
             Comando::AsignarRey { heroe, faccion, designado } => {

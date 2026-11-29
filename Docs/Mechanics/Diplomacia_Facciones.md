@@ -88,6 +88,8 @@ su columna (si va solo) toma la Facción. Sin sigilo dado se le asigna `sigiloLi
 
 ### 3.3 Salir (`dejarFaccion`)
 
+**La Facción que se queda vacía y sin nada se borra** (decisión del autor del 2026-11-29): si al irse el último ciudadano no le quedan plazas ni relaciones activas, desaparece con su tablón, su reputación, sus tecnologías, su memoria de la niebla y las propuestas que la nombran (`faccion.disuelta { faccion }`); su id no se vuelve a dar (`mayorDesaparecida`) y su nombre queda libre. Sin eso, crear y dejar Facciones las acumulaba para siempre, cada una con su tablón renovándose cada día. La que conserva una plaza o alguna relación sigue existiendo sin nadie, y quien entra después es su Rey (5A-8).
+
 Sin parámetros: solo la propia. `quitarCiudadania`: lo quita de `ciudadanosIds`; si era el **Rey**, el trono pasa al **primero de `ciudadanosIds`** (`null` si no queda nadie); el Embajador se vacía si era el que
 se iba **o** si es el nuevo Rey. Además, si reside en una plaza, **deja la residencia** y sus cargos locales y la guarnición (§4.2); si reside en un campamento, sigue allí. Estampa `salidasFaccionPorHeroe` (el enfriamiento de ingreso, §3.2). Su columna
 (si va solo) queda sin Facción. No cuenta para el cooldown de residencia. Quien deja la residencia al irse pasa al **campamento de mercenarios más cercano a la plaza que deja** (§4.2, Doc 0, 5B-4), con sus escuadras y su almacén personal, sin viaje; si estaba dentro sigue de visita, y si la puerta ya no le admite sin la Facción sale expulsado al mapa solo, con su carro (5B-1) (el TypeScript lo dejaba sin residencia: divergencia, decisión 10 del plan del sistema 5). **Q7 (decisión del autor, 2026-10-24):** dejar la Facción yendo en un ejército **se rechaza siempre**, también si el ejército es de un solo héroe (5A-4, 2026-10-24), y en una convocatoria con otros héroes: primero se separa o lo deshace entrando en una plaza o campamento, y si es el Líder, cede antes el mando (un ejército es siempre de una sola Facción).
@@ -736,7 +738,7 @@ siguen, residen en campamentos y puede volver a fundar (al fundar, `derrotadaPor
 
 | Evento | Quién lo emite |
 |---|---|
-| `faccion.creada`, `faccion.solicitud_ingreso`, `faccion.ciudadania_union`, `faccion.solicitud_denegada`, `faccion.solicitud_cancelada` (2026-11-19), `faccion.abandonada`, `faccion.nivel_subio`, `faccion.capital_designada`, `faccion.admision_en_ataques` | comandos y tick |
+| `faccion.creada`, `faccion.solicitud_ingreso`, `faccion.ciudadania_union`, `faccion.solicitud_denegada`, `faccion.solicitud_cancelada` (2026-11-19), `faccion.abandonada`, `faccion.disuelta` (2026-11-29, §3.3), `faccion.nivel_subio`, `faccion.capital_designada`, `faccion.admision_en_ataques` | comandos y tick |
 | `faccion.prestigio` `{ faccion, ganado, total, motivo }` (`motivo`: 1 victoria, 2 conquista, 3 fundación, 4 ascenso, 5 comercio) | combates, batallas, conquistas, fundaciones, ascensos, trueques y órdenes de mercado (§3.5b) |
 | `cargo.rey_asignado`, `cargo.embajador_asignado`, `cargo.local_asignado` | comandos |
 | `ciudadania.residencia_cambiada`, `…_dejada`, `…_en_campamento` | comandos |
@@ -806,7 +808,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "diplomacia.fusion", "diplomacia.fusion_propuesta", "diplomacia.fusion_rechazada", "diplomacia.fusion_retirada", "diplomacia.guerra_declarada", "diplomacia.paz_firmada",
   "diplomacia.paz_propuesta", "diplomacia.rebelion_vasallo", "diplomacia.relacion_aceptada", "diplomacia.relacion_propuesta", "diplomacia.relacion_rechazada",
   "diplomacia.relacion_retirada", "diplomacia.relacion_rota", "diplomacia.tributo_pagado", "diplomacia.vasallo_conquistado", "diplomacia.vasallo_liberado",
-  "faccion.abandonada", "faccion.admision_en_ataques", "faccion.capital_designada", "faccion.ciudadania_union", "faccion.creada", "faccion.nivel_subio", "faccion.prestigio",
+  "faccion.abandonada", "faccion.admision_en_ataques", "faccion.capital_designada", "faccion.ciudadania_union", "faccion.creada", "faccion.disuelta", "faccion.nivel_subio", "faccion.prestigio",
   "faccion.solicitud_cancelada", "faccion.solicitud_denegada", "faccion.solicitud_ingreso", "titulo.cambia_manos", "titulo.nace"
 ]
 ```
