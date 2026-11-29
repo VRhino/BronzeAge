@@ -1481,6 +1481,10 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
         e.ok(cuenta, Comando::Guarnecer { asentamiento: b, heroe: h });
     }
     assert!(!e.n.en_el_mapa(visitante.0) && !e.n.en_el_mapa(tarde.0) && e.n.en_el_mapa(a_la_puerta.0));
+    // Una orden de mercado y un trueque de la plaza B, de antes del asedio (hallazgo 51: el candado mira también sus plazas).
+    e.dar(b, Recurso::Madera, 10_000);
+    let orden = e.ok("admin", Comando::ColocarOrdenMercado { asentamiento: b, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: Some(1_000) }).creadas[0];
+    let trueque = e.ok("admin", Comando::ProponerTrueque { a: e.a, b, lineas_a: vec![(Recurso::Madera, 1_000)], lineas_b: vec![(Recurso::Madera, 1_000)] }).creadas[0];
     e.n.avanzar_hasta(e.n.ahora() + MIN);
     let t = e.n.ahora();
     // Abre `atacar` (con la guerra declarada): una batalla de asedio con convocatoria, sin gastar una tirada ni resolver nada.
@@ -1503,6 +1507,9 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     let otro = e.ejercito("gus", 3, e.pos(b), &[Tropa::EspadachinesBronce]);
     assert_eq!(codigo(&e.atacar("gus", otro.1, ObjetivoAtaque::Asentamiento(b), true)), rechazos::BATALLA_BLOQUEADO, "una plaza que ya está en una batalla no se asedia otra vez");
     assert_eq!(codigo(&e.ord("ana", Comando::MarcharA { ejercito: ana.0, destino: e.pos(b) })), rechazos::BATALLA_BLOQUEADO);
+    for c in [Comando::CancelarOrdenMercado { orden }, Comando::AceptarTrueque { acuerdo: trueque }, Comando::RechazarTrueque { acuerdo: trueque }] {
+        assert_eq!(codigo(&e.ord("gus", c.clone())), rechazos::BATALLA_BLOQUEADO, "{c:?} toca la plaza asediada");
+    }
     // En la convocatoria no se publica ni se asigna.
     assert!(e.n.batallas_pendientes().is_empty() && e.n.ticket_publicado(id).is_none(), "el ticket no se publica durante la convocatoria");
     let revision = e.n.batalla(id).unwrap().ticket.revision;

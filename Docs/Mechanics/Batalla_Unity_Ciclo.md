@@ -164,7 +164,7 @@ tocaLoBloqueado:  (solo mira si hay alguna batalla en estado activo)
     – params.objetivo = {tipo, id} apunta a un ejercito / caravana / campamento bloqueado
 ```
 
-Mira los parámetros **por su nombre** (la convención de todo el registro): cubre los comandos que lleguen sin tocarlos uno a uno. **Marchar hacia** una plaza asediada sí se puede (se llega y se espera a la puerta, o se une uno a la batalla). Desde el 2026-11-29 (revisión del motor) las **paradas extra** de un encargo (`mas` de `encargarCaravana` y `cambiarEncargo`) cuentan como su destino, y `responderPeticionDeUnion` nombra también al **solicitante** (aceptar funde su columna; además, una columna `en_batalla` no se funde nunca: Movimiento_Ejercitos §10.2).
+Mira los parámetros **por su nombre** (la convención de todo el registro): cubre los comandos que lleguen sin tocarlos uno a uno. **Marchar hacia** una plaza asediada sí se puede (se llega y se espera a la puerta, o se une uno a la batalla). Desde el 2026-11-29 (revisión del motor) las **paradas extra** de un encargo (`mas` de `encargarCaravana` y `cambiarEncargo`) cuentan como su destino, `aceptarTrueque` y `rechazarTrueque` tocan las dos plazas del acuerdo y `cancelarOrdenMercado` la de la orden (como al proponerlo o colocarla; decisión del autor), y `responderPeticionDeUnion` nombra también al **solicitante** (aceptar funde su columna; además, una columna `en_batalla` no se funde nunca: Movimiento_Ejercitos §10.2).
 
 ### 5.1 Los que no llevan candado
 

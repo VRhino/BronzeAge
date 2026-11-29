@@ -335,6 +335,16 @@ impl Nucleo {
         let Implicados { heroes, ejercitos, caravanas, mut asentamientos, mut pueblos, mut avanzadas, campamentos } = p.comando.implicados();
         // Quien está dentro del lugar disputado y no se ha unido a la defensa solo puede salir (cuarta ronda): la orden de salir no toca el lugar ni cuenta el estar dentro; solo la detiene
         // combatir (quien se unió a la defensa no sale hasta que acaba).
+        // Aceptar o rechazar un trueque toca las dos plazas del acuerdo, y cancelar una orden de mercado, la suya: como al proponerlo o colocarla (decisión del
+        // autor del 2026-11-29, hallazgo 51).
+        let comercio = &self.estado.comercio;
+        match &p.comando {
+            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } => {
+                asentamientos.extend(comercio.posicion_acuerdo(*acuerdo).map(|i| &comercio.acuerdos[i]).into_iter().flat_map(|a| [a.a as u64, a.b as u64]));
+            }
+            Comando::CancelarOrdenMercado { orden } => asentamientos.extend(comercio.libro.buscar(*orden).map(|o| o.asentamiento as u64)),
+            _ => {}
+        }
         let salida = p.comando.es_salida_de_lugar();
         if salida {
             (asentamientos, pueblos, avanzadas) = Default::default();
