@@ -324,6 +324,12 @@ impl Nucleo {
     /// Abre (o crea) el almacén en `dir`, recupera el mundo (última foto + registro) y sigue escribiendo en él.
     /// Si el directorio está vacío arranca un mundo nuevo. Falla si el registro no se puede reproducir.
     pub fn con_persistencia(a: Arranque, dir: &Path, config: persistencia::Config) -> io::Result<Nucleo> {
+        Self::con_persistencia_y(a, dir, config, Vec::new())
+    }
+
+    /// [`Nucleo::con_persistencia`] con sus generadores registrados **antes** de repetir el registro: lo que emiten al muestrear (la visión) se rehace igual que
+    /// en el proceso vivo, con la misma versión y la misma crónica.
+    pub fn con_persistencia_y(a: Arranque, dir: &Path, config: persistencia::Config, generadores: Vec<Box<dyn GeneradorDeEventos>>) -> io::Result<Nucleo> {
         let almacen = Almacen::abrir(dir, config)?;
         let rec = almacen.recuperar()?;
         let foto_instante = rec.foto.as_ref().map(|f| f.instante);
@@ -335,6 +341,9 @@ impl Nucleo {
         // La crónica guardada llega hasta la versión de la foto; lo posterior lo vuelve a escribir la repetición del registro (Sistema 6 §5.3).
         let (diario, avisos_cronica) = Diario::abrir(&dir.join(cronica::DIRECTORIO), config.max_segmento, estado.version)?;
         let mut n = Self::construir(a, estado);
+        for g in generadores {
+            n.agregar_generador(g);
+        }
         n.cronica = Some(Vec::new());
         if !recuperado {
             n.sembrar_el_mundo();

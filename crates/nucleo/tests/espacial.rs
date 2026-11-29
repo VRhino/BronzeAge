@@ -72,3 +72,41 @@ fn mismo_resultado_al_repetir_y_la_visión_registra_el_primer_contacto() {
     // Radio de visión de 30 unidades: se ven a ≤ 30.000 de distancia, bastante antes del encuentro (309 s).
     assert!(c1.iter().all(|(t, _)| *t < 309_000 && *t > 0), "{c1:?}");
 }
+
+/// Revisión del 2026-11-29 (hallazgo 7): los primeros contactos viven en el estado (y en la foto) y el generador se registra antes de repetir el registro, así que un reinicio,
+/// tras una caída (repitiendo el registro) o tras una parada limpia (desde la foto), deja la misma versión y el mismo mundo y no repite ningún contacto.
+#[test]
+fn un_reinicio_no_repite_los_primeros_contactos_y_deja_la_misma_version() {
+    use persistencia::{Config, Sincronia};
+    let cfg = Config { max_segmento: 64 << 10, sincronia: Sincronia::Nunca, fotos_conservadas: 3 };
+    let abrir = |dir: &std::path::Path| {
+        let ar = Arranque { ajustes: Ajustes { muestreo_ms: 250, foto_cada: 0, latido_ms: 0, ..Ajustes::default() }, reglas: Reglas::default(), ..comun::arranque(comun::reticula(40, 5)) };
+        Nucleo::con_persistencia_y(ar, dir, cfg, vec![Box::new(GeneradorVision::nuevo())]).expect("abrir")
+    };
+    let contactos = |n: &Nucleo| n.cambios_desde(0).map_or(0, |c| c.flat_map(|cv| cv.eventos.iter()).filter(|e| e.codigo == "vision.contacto").count());
+    for limpia in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (version, hash) = {
+            let mut n = abrir(dir.path());
+            let a = n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 350_000).unwrap();
+            let b = n.crear_ejercito(0, "beto", 2, c(39, 2), 500, 350_000).unwrap();
+            assert!(n.aplicar_en(0, marchar("ana", "m1", a, c(39, 2))).aceptada());
+            assert!(n.aplicar_en(0, marchar("beto", "m2", b, c(0, 2))).aceptada());
+            n.avanzar_hasta(1_200_000);
+            assert_eq!(contactos(&n), 2, "cada Facción ve a la otra una vez");
+            assert_eq!(n.estado().contactos_vision.len(), 2);
+            if limpia {
+                n.apagar().unwrap();
+            } else {
+                n.esperar_fotos();
+            }
+            (n.version(), n.hash_estado())
+        }; // sin `apagar`: como una caída
+        let mut n = abrir(dir.path());
+        assert_eq!((n.version(), n.hash_estado()), (version, hash), "el mismo mundo (parada limpia: {limpia})");
+        let desde = n.version();
+        n.avanzar_hasta(2_400_000);
+        let nuevos = n.cambios_desde(desde).map_or(0, |c| c.flat_map(|cv| cv.eventos.iter()).filter(|e| e.codigo == "vision.contacto").count());
+        assert_eq!(nuevos, 0, "tras el reinicio no se repite ningún contacto (parada limpia: {limpia})");
+    }
+}

@@ -94,6 +94,8 @@ Una celda cuenta como vista cuando lo está **su centro** (la niebla se retira u
 
 > **Implementado en Rust (2026-10-22, fase 4F).** `GeneradorVision` suma como ojo a cada avanzada **operativa** (`Observador::fijo` con `VISION.avanzada` = 24 desde el 2026-11-05, antes 12 escrito en el código, igual en las tres etapas, `distancia ≤ radio`, no estricto): una obra pendiente, unas ruinas o una avanzada destruida no ven. Por lo demás la visión es la de siempre (el único hecho que emite sigue siendo `vision.contacto`). Desde P3 (2026-10-27) una columna que entró con todo en un lugar (fuera del mapa: ningún héroe a bordo) **no es un ojo ni un móvil** del muestreo: ni ve ni la ven hasta que vuelve al mapa. Falta la memoria de las avanzadas ajenas «como una ciudad» y el resto de la proyección.
 
+> **En el servidor desde el 2026-11-29** (revisión del motor, hallazgo 7, decisión del autor). Hasta entonces `GeneradorVision` solo corría en las pruebas y en la demo: el servidor no muestreaba nunca y ninguna Facción recibía `vision.contacto`. Ahora el servicio muestrea cada **250 ms de mundo** (`Ajustes::muestreo_ms`) con la visión registrada **antes** de repetir el registro al arrancar (`Nucleo::con_persistencia_y`), así que la repetición muestrea en los mismos instantes que el proceso vivo y deja la misma versión. Los pares `(Facción que ve, Facción vista)` que ya tuvieron su primer contacto están en el estado (`Estado::contactos_vision`, foto `BAN71`): un reinicio, tras una caída o tras una parada limpia, no repite ningún contacto. `vision.contacto` no entra en la crónica pública. Prueba: `crates/nucleo/tests/espacial.rs` (`un_reinicio_no_repite_los_primeros_contactos_y_deja_la_misma_version`).
+
 ## 3. Los ojos
 
 | Ojo | Alcance | Notas |

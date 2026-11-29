@@ -62,7 +62,9 @@ pub fn arranque_de(ruta: &Path, semilla: u64) -> io::Result<Artefacto> {
     let rutas = Arc::new(Rutas::desde_mundo(&m));
     let arranque = Arranque {
         reglas: Reglas::default(),
-        ajustes: Ajustes::default(),
+        // La visión muestreada cada 250 ms de mundo (`espacial::GeneradorVision`, el primer contacto entre Facciones; revisión del 2026-11-29: antes el servidor no
+        // muestreaba nunca). No puede cambiar entre un arranque y el siguiente: la repetición del registro muestrea en los mismos instantes.
+        ajustes: Ajustes { muestreo_ms: 250, ..Ajustes::default() },
         semilla,
         inicio: 0,
         rutas,
@@ -196,7 +198,8 @@ pub async fn arrancar(
     // Si muere el proceso no se pierde nada (lo escrito ya está en el sistema); en un corte de luz, lo de los últimos 50 ms (o, con el mundo
     // quieto, hasta el siguiente `Avance`, a lo sumo `latido_ms`).
     let persistencia = persistencia::Config { sincronia: persistencia::Sincronia::Intervalo(std::time::Duration::from_millis(50)), ..Default::default() };
-    let mut n = tokio::task::block_in_place(|| Nucleo::con_persistencia(arranque, &dir_mundo, persistencia))?;
+    let vision: Vec<Box<dyn nucleo::GeneradorDeEventos>> = vec![Box::new(nucleo::espacial::GeneradorVision::nuevo())];
+    let mut n = tokio::task::block_in_place(|| Nucleo::con_persistencia_y(arranque, &dir_mundo, persistencia, vision))?;
     // Lo que la recuperación tuvo que apartar (revisión del 2026-11-29): antes solo lo veían las pruebas y una pérdida pasaba en silencio.
     for a in n.avisos_de_recuperacion() {
         eprintln!("persistencia: AVISO al recuperar {}: {a:?}", dir_mundo.display());
