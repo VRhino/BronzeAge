@@ -130,6 +130,13 @@ impl Nucleo {
             let (codigo, mensaje) = columnas::rechazo_de_columna(e);
             Respuesta::rechazo(codigo, mensaje, v)
         })?;
+        // Si se va el Líder de una formación, el mando pasa como en una salida, mejor a uno conectado (`sucesor_automatico`); `separarse` solo sabe del más
+        // antiguo (revisión del motor, 2026-11-29).
+        if copia.lider != e.columna.lider {
+            if let Some(s) = self.sucesor_automatico(&e.columna, heroe) {
+                copia.lider = s;
+            }
+        }
         // Lo comprobado se hace de verdad: el ejército se queda con lo que quedó y el que se va nace donde estaba.
         let antes = self.velocidad_de_ejercito(id).unwrap_or(0);
         self.estado.siguiente_id += 1;
@@ -211,7 +218,8 @@ impl Nucleo {
                 }
                 let otra = e1.columna.clone();
                 let expira_en = self.estado.ejercitos.get_mut(ejercito).expect("existe").columna.pedir_union(&mr, &otra, distancia, t).map_err(de_columna)?;
-                self.estado.generaciones.subir(entidad_peticion_de_union(*heroe));
+                // La generación es solo del héroe: subirla al pedir o al contestar anulaba el aviso de caducidad de sus peticiones a otros destinos, que quedaban colgadas
+                // (hallazgo 62). El aviso ya solo quita la petición si está vencida, así que el de una renovada o contestada no hace nada.
                 self.programar_caducidad_de_peticion(*ejercito, *heroe, expira_en);
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 self.evento_de_columna("columna.union_pedida", t, *ejercito, vec![], vec![("heroe", *heroe as i64), ("expiraEn", expira_en)]);
@@ -235,7 +243,6 @@ impl Nucleo {
                     None
                 };
                 self.estado.ejercitos.get_mut(ejercito).expect("existe").columna.retirar_peticion(*heroe, *solicitante, t).expect("comprobado");
-                self.estado.generaciones.subir(entidad_peticion_de_union(*solicitante));
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 match propia {
                     Some(otra) => {

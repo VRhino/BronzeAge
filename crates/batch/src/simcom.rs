@@ -586,7 +586,7 @@ impl Sim<'_> {
         let ofrece = |c: &[i64; N], k: &[i64; N], r: Recurso| !BASICOS.contains(&r) && if MINERALES.contains(&r) { c[r.indice()] >= MINERAL_MIN } else { 100 * c[r.indice()] >= SOBRA_PCT * k[r.indice()] && k[r.indice()] > 0 };
         let quiere = |c: &[i64; N], k: &[i64; N], r: Recurso| !BASICOS.contains(&r) && if MINERALES.contains(&r) { c[r.indice()] < MINERAL_MIN } else { 100 * c[r.indice()] <= FALTA_PCT * k[r.indice()] && k[r.indice()] > 0 };
         // Lo que sobra por encima de la reserva (un mineral deja 5 u).
-        let libre = |c: &[i64; N], k: &[i64; N], r: Recurso| c[r.indice()] - if MINERALES.contains(&r) { 5_000 } else { k[r.indice()] * SOBRA_PCT / 100 };
+        let libre = |c: &[i64; N], k: &[i64; N], r: Recurso| c[r.indice()] - if MINERALES.contains(&r) { MINERAL_MIN } else { k[r.indice()] * SOBRA_PCT / 100 };
         for ro in TODOS.iter().copied().filter(|&r| ofrece(&ca, &ka, r) && quiere(&cb, &kb, r)) {
             let q_ro = libre(&ca, &ka, ro).clamp(0, OFERTA_MAX);
             if q_ro < 1_000 || kb[ro.indice()] - cb[ro.indice()] < q_ro {

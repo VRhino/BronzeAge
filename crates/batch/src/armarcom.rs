@@ -172,6 +172,8 @@ fn trueques(x: &Entrada) -> Vec<Metrica> {
 fn caravanas(x: &Entrada) -> Vec<Metrica> {
     let (c, v) = (x.corrida, &x.corrida.vigia);
     let e = c.nucleo.estado();
+    // El precio del buey sale de las reglas (era un 12 escrito a mano).
+    let oro_buey = e.reglas.economia.comercio.flota.buey.costo.iter().find(|(r, _)| *r == Recurso::Oro).map_or(0, |&(_, n)| n) as f64 / U;
     let lanzadas = n_hecho(x, "comercio.caravana_sale");
     let en_ruta = e.comercio.flota.iter().filter(|k| k.tipo == comercio::caravana::TipoCaravana::Comercial && matches!(k.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando | EstadoCaravana::Preparando)).count();
     let viajes: Vec<f64> = v.viajes.iter().map(|y| y.dura_ms as f64 / MIN).collect();
@@ -192,7 +194,7 @@ fn caravanas(x: &Entrada) -> Vec<Metrica> {
         metrica("valor_entregado", "Valor de lo entregado por las caravanas", "oro", INFO, Some(v.valor_entregado as f64 / U), "Comercio_Caravanas §3.1 (precio base, también el derivado de la receta de los manufacturados, C4)", "Suma del `valor` de cada `comercio.caravana_llega`: lo que llevaba a precio vigente, sobre lo que se calcula la comisión (entre plazas de la misma Facción, 3 %; entre Facciones, 8 %; las dos por hasta ×1,5 por distancia)."),
         metrica("comision_sobre_valor_pct", "Comisión acuñada sobre el valor entregado", "%", INFO, (v.valor_entregado > 0).then(|| 100.0 * v.comision as f64 / v.valor_entregado as f64), "Comercio_Caravanas §3.3 (tasas 3 % y 8 %, bonus por distancia ×1-1,5)", "Si las tasas se cobrasen enteras saldría entre el 3 % y el 12 %; por debajo, lo que falta es la comisión que no cupo en el oro del destino (o entregas dentro de la misma plaza, que no pagan)."),
         metrica("recargo_oro", "Recargo por mala reputación pagado", "oro", INFO, Some(v.recargo as f64 / U), "Comercio_Caravanas §3.3", "0 mientras ninguna Facción baje del umbral de reputación."),
-        metrica("animales_oro", "Oro destruido en animales", "oro", INFO, Some(v.animales_comprados as f64 * 12.0), "Comercio_Caravanas §5.3 (sumidero)", "Un buey cuesta 12 de oro: los animales comprados por las plazas."),
+        metrica("animales_oro", "Oro destruido en animales", "oro", INFO, Some(v.animales_comprados as f64 * oro_buey), "Comercio_Caravanas §5.3 (sumidero)", &format!("Un buey cuesta {oro_buey} de oro: los animales comprados por las plazas.")),
     ]
 }
 
@@ -202,7 +204,8 @@ fn peajes(x: &Entrada) -> Vec<Metrica> {
     let mayor = |m: &BTreeMap<u32, (u64, i64)>| (total > 0).then(|| 100.0 * m.values().map(|p| p.1).max().unwrap_or(0) as f64 / total as f64);
     vec![
         metrica("peajes_cobros", "Peajes cobrados", "peajes", INFO, Some(n_hecho(x, "comercio.peaje_paso")), "Comercio_Caravanas §7.3", "Un peaje por cada ciudad ajena que cruza la ruta (también de Facciones aliadas)."),
-        metrica("peajes_unidades", "Peajes: unidades cobradas", "unidades", INFO, Some(total as f64 / U), "Comercio_Caravanas §7.3", "El 2 % de lo que lleva la caravana en cada paso."),
+        metrica("peajes_unidades", "Peajes: unidades cobradas en especie", "unidades", INFO, Some(total as f64 / U), "Comercio_Caravanas §7.3", "El 2 % de lo que lleva la caravana en cada paso, cuando su capital no lo paga en oro."),
+        metrica("peajes_oro", "Peajes: oro pagado por las capitales", "oro", INFO, Some(v.peajes_oro as f64 / U), "Comercio_Caravanas §7.3", "La capital de quien pasa paga primero en oro; solo lo que no cubre sale de la carga."),
         metrica("peajes_pct_carga", "Peajes sobre la carga que sale", "%", max(10.0), (v.carga_entregada + total > 0).then(|| 100.0 * total as f64 / (v.carga_entregada + total) as f64), "Comercio_Caravanas §7.3", "Lo cobrado entre lo entregado más lo cobrado. Con una o dos ciudades ajenas por ruta es del 2 al 4 %."),
         metrica("peajes_facciones_pagan", "Facciones que pagan peaje", "Facciones", INFO, Some(v.peajes_pagados.len() as f64), "Comercio_Caravanas §7.3", "Facciones cuyas caravanas cruzaron una ciudad ajena."),
         metrica("peajes_facciones_cobran", "Facciones que cobran peaje", "Facciones", INFO, Some(v.peajes_cobrados.len() as f64), "Comercio_Caravanas §7.3", "Facciones con una ciudad cruzada por una caravana ajena."),
@@ -308,7 +311,7 @@ fn pueblos(x: &Entrada) -> Vec<Metrica> {
     let en_ventana: f64 = e.asentamientos.values().flat_map(|a| a.economia.ingresos_acarreo.iter()).filter(|i| i.hora > hora_fin - asentamiento::pueblos::HORAS_VENTANA).map(|i| i.cantidad as f64).sum::<f64>() / (asentamiento::pueblos::HORAS_VENTANA as f64 * 60.0);
     let nominal_hoy: f64 = {
         let base = e.reglas.economia.datos.catalogo.tipo(Tipo::Cantera).produccion.map_or(0, |p| p.1) as f64;
-        base * e.asentamientos.values().map(|a| c.nucleo.pueblos_de(a.id).iter().filter(|p| p.activo()).count()).sum::<usize>() as f64
+        base * e.asentamientos.values().map(|a| c.nucleo.pueblos_de(a.id).iter().filter(|p| p.activo() && !p.es_aldea()).count()).sum::<usize>() as f64
     };
     let marcar = x.corrida.ordenes.get("MarcarPueblo");
     let rechazos_marcar = marcar.map_or("ninguno".to_string(), |c| if c.rechazos.is_empty() { "ninguno".into() } else { c.rechazos.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ") });
@@ -575,11 +578,12 @@ fn mapa(x: &Entrada) -> Mapa {
     Mapa { ancho: u(x.geo.ancho), alto: u(x.geo.alto), fondo: fondo::fondo(&x.c.mundo), capas }
 }
 
-/// Anomalías automáticas: solo violaciones de invariante y de determinismo.
+/// Anomalías automáticas: solo violaciones de invariante y de determinismo. Por prefijo, como el militar: con la lista a mano se quedaban fuera `inv_fracciones` e
+/// `inv_fines` (revisión del motor, 2026-11-29).
 fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
-    ["inv_almacen", "inv_carga", "inv_trueque", "inv_sin_plan", "inv_cola", "inv_plaza_ociosa", "inv_minuto", "inv_registro", "inv_conservacion", "determinismo", "determinismo_normal"]
+    metricas
         .iter()
-        .filter_map(|id| metricas.iter().find(|m| m.id == *id))
+        .filter(|m| m.id.starts_with("inv_") || m.id.starts_with("determinismo"))
         .filter(|m| !matches!(informe::semaforo(m), informe::Semaforo::Verde | informe::Semaforo::Informativa | informe::Semaforo::SinDato))
         .map(|m| Anomalia {
             titulo: format!("Invariante incumplido: {}", m.nombre),

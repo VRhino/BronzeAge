@@ -15,7 +15,7 @@ import { fertilidadSuelo } from '../src/suelosRegional';
 import { distanciaCostaRegional, humedadRegionalEn, regionEn } from '../src/regional';
 import { fertilidadCebada, fertilidadOliva, fertilidadSesamo, fertilidadVid } from '../src/cultivos';
 import { muestrearRelieve, type MuestraRelieve } from '../src/muestras';
-import { FACTOR, anilloEn } from '../src/campamentos';
+import { ESTRATEGICAS, FACTOR, anilloEn } from '../src/campamentos';
 import type { MundoGenerado, RioMundo } from '../src/mundoTipos';
 import type { Point } from '../src/tipos';
 import { readFileSync } from 'node:fs';
@@ -37,14 +37,14 @@ const transitableCelda = (p: Point): boolean => {
   return bloqueoRios[i] === 0 && celdas.transitable[i] === 1;
 };
 /** Si la celda de `p` no es transitable, lo lleva al centro de la celda transitable más cercana (hasta 6 celdas). */
-const aCeldaTransitable = (p: Point): Point => {
-  if (transitableCelda(p)) return p;
+const aCeldaTransitable = (p: Point, vale: (q: Point) => boolean = () => true): Point => {
+  if (transitableCelda(p) && vale(p)) return p;
   const cx = Math.floor(p.x / lado), cy = Math.floor(p.y / lado);
   let mejor: Point | undefined, d = Infinity;
   for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
     const q = { x: (cx + dx + 0.5) * lado, y: (cy + dy + 0.5) * lado };
     const dd = Math.hypot(q.x - p.x, q.y - p.y);
-    if (dd < d && transitableCelda(q)) { d = dd; mejor = q; }
+    if (dd < d && transitableCelda(q) && vale(q)) { d = dd; mejor = q; }
   }
   if (!mejor) throw new Error(`Sin celda transitable cerca de (${p.x}, ${p.y})`);
   return mejor;
@@ -62,7 +62,10 @@ const e = medir('campamentos, metales y parcelas', () => generarMundoEstrategico
 // Desde el 2026-10-27 el mundo no tiene nodos de ganado: el ganado sale de los rebaños de las aldeas agrícolas (mecánicas 50 y 51).
 const recursos = medir('recursos', () => [...metalesARecursos(e.nodos), ...generarRecursosNoMetalicos(r, e.campamentos, e.nodos.map(n => n.posicion))]
   .map(x => ({ ...x, posicion: aCeldaTransitable(x.posicion) })));
-for (const c of e.campamentos) c.posicion = aCeldaTransitable(c.posicion);
+// Al moverlos al centro de una celda no pueden quedar a menos de la separación mínima (más 1 u por el redondeo): con la semilla 42 del 2026-11-29 dos quedaban
+// a 597 u y el validador rechazaba el mundo.
+const separacion = (ESTRATEGICAS.separacionCampamentos + 1) * FACTOR;
+for (const c of e.campamentos) c.posicion = aCeldaTransitable(c.posicion, q => e.campamentos.every(o => o === c || Math.hypot(o.posicion.x - q.x, o.posicion.y - q.y) >= separacion));
 // Dónde puede quedar un nodo, mirado con los campamentos ya movidos:
 //  - el anillo de un metal se decidió antes de mover campamentos y nodos al centro de su celda, y el validador lo mira en el ráster, que se calcula en el centro de la
 //    celda (hallazgo 55);

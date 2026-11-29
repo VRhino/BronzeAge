@@ -314,19 +314,18 @@ pub fn como_dueno(p: Peticion) -> Peticion {
     }
 }
 
-/// Andamiaje de las mecánicas 50 y 51: marca la aldea agrícola de la plaza en el sitio que propone el panel (`sitio_de_aldea`), lleva una columna de
-/// `cuenta` con todo el material y lo entrega. La obra queda en marcha; devuelve el pueblo.
 /// Marca un pueblo de cantera en el primer nodo de piedra que ofrece el panel de la plaza y le entrega los materiales con una columna de `cuenta`
-/// (desde el 2026-11-01 la Cantera ya no se construye en la plaza: la piedra sale de un pueblo extractor). Devuelve el pueblo, ya en obra.
+/// (desde el 2026-11-01 la Cantera ya no se construye en la plaza: la piedra sale de un pueblo extractor). Devuelve el pueblo, ya en obra. Los materiales los da
+/// la administración: la plaza no los paga.
 pub fn levantar_cantera(n: &mut Nucleo, cuenta: &str, plaza: u64) -> Option<u64> {
     let faccion = n.estado().asentamientos[&plaza].faccion;
     let nodo = n.candidatos_de_pueblo(plaza).into_iter().find(|c| c.1 == asentamiento::catalogo::Tipo::Cantera)?.0;
     let t = n.ahora();
-    let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("cantera-{plaza}"), Comando::MarcarPueblo { asentamiento: plaza, nodo }).de_admin());
+    let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("cantera-{plaza}-{nodo}"), Comando::MarcarPueblo { asentamiento: plaza, nodo }).de_admin());
     assert!(r.aceptada(), "el nodo del panel se acepta: {r:?}");
     let pueblo = r.creadas[0];
-    let sitio = n.posicion_de_pueblo(pueblo)?;
-    let col = n.crear_ejercito(t, cuenta, faccion, sitio, 500, 100_000).ok()?;
+    let sitio = n.posicion_de_pueblo(pueblo).expect("el pueblo recién marcado tiene sitio");
+    let col = n.crear_ejercito(t, cuenta, faccion, sitio, 500, 100_000).expect("la columna de materiales nace en el sitio del pueblo");
     for (recurso, cantidad) in n.pueblo(pueblo)?.1.falta() {
         let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("cantera-sum-{pueblo}-{recurso:?}"), Comando::DarSuministro { ejercito: col, recurso, cantidad }).de_admin());
         assert!(r.aceptada(), "{r:?}");
@@ -336,6 +335,8 @@ pub fn levantar_cantera(n: &mut Nucleo, cuenta: &str, plaza: u64) -> Option<u64>
     Some(pueblo)
 }
 
+/// Andamiaje de las mecánicas 50 y 51: marca la aldea agrícola de la plaza en el sitio que propone el panel (`sitio_de_aldea`), lleva una columna de
+/// `cuenta` con todo el material (lo da la administración: la plaza no lo paga) y lo entrega. La obra queda en marcha; devuelve el pueblo.
 pub fn levantar_aldea(n: &mut Nucleo, cuenta: &str, plaza: u64) -> Option<u64> {
     levantar_aldea_de(n, cuenta, plaza, Cultivo::Trigo)
 }
@@ -345,11 +346,11 @@ pub fn levantar_aldea_de(n: &mut Nucleo, cuenta: &str, plaza: u64, cultivo: Cult
     let faccion = n.estado().asentamientos[&plaza].faccion;
     let punto = n.sitio_de_aldea(plaza, cultivo)?;
     let t = n.ahora();
-    let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("aldea-{plaza}-{}", cultivo.nombre()), Comando::MarcarAldea { asentamiento: plaza, punto, cultivo }).de_admin());
+    let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("aldea-{plaza}-{}-{}-{}", cultivo.nombre(), punto.x, punto.y), Comando::MarcarAldea { asentamiento: plaza, punto, cultivo }).de_admin());
     assert!(r.aceptada(), "el sitio del panel se acepta: {r:?}");
     let pueblo = r.creadas[0];
-    let sitio = n.posicion_de_pueblo(pueblo)?;
-    let col = n.crear_ejercito(t, cuenta, faccion, sitio, 500, 100_000).ok()?;
+    let sitio = n.posicion_de_pueblo(pueblo).expect("el pueblo recién marcado tiene sitio");
+    let col = n.crear_ejercito(t, cuenta, faccion, sitio, 500, 100_000).expect("la columna de materiales nace en el sitio del pueblo");
     for (recurso, cantidad) in n.pueblo(pueblo)?.1.falta() {
         let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("aldea-sum-{pueblo}-{recurso:?}"), Comando::DarSuministro { ejercito: col, recurso, cantidad }).de_admin());
         assert!(r.aceptada(), "{r:?}");
@@ -384,8 +385,13 @@ pub fn tramo_libre(n: &Nucleo, plan: &base::Plan) -> Option<(Instante, Instante)
     let (desde, hasta) = (plan.inicio()?, plan.fin()?);
     let acosado = |t: Instante| plan.posicion_en(t).is_some_and(|p| campamentos.iter().any(|b| b.dist(p) <= radio));
     let fuera = |t: Instante| plan.posicion_en(t).is_some_and(|p| n.estado().asentamientos.values().all(|a| a.posicion.dist(p) > a.radio));
-    let fin = (desde..=hasta).step_by(10_000).find(|&t| acosado(t)).unwrap_or(hasta) - 10_000;
-    let inicio = (desde..fin).step_by(10_000).find(|&t| fuera(t))?;
+    let inicio = (desde..=hasta).step_by(10_000).find(|&t| fuera(t))?;
+    if (desde..inicio).step_by(10_000).any(acosado) {
+        return None;
+    }
+    // Acaba en el primer acoso o al volver a entrar en una zona (la de la plaza de destino): antes solo se miraba el primer instante y el punto del 60 % podía
+    // caer ya dentro de la zona de llegada (revisión del motor, 2026-11-29).
+    let fin = (inicio..=hasta).step_by(10_000).find(|&t| acosado(t) || !fuera(t)).unwrap_or(hasta) - 10_000;
     (inicio < fin).then_some((inicio, fin))
 }
 

@@ -350,7 +350,7 @@ impl Columna {
     ///
     /// - **Escuadras**: las `suyas`.
     /// - **Carro**: `min(un carro, ⌈total / participantes⌉)`, en **unidades enteras** (C3b), a prorrata por recurso y sin perder ni sumar nada: lo que el redondeo hacia
-    ///   abajo de cada recurso deja sin repartir se toma de unidad en unidad de los recursos en su orden, así que se lleva justo esa parte (el resto se queda en el ejército).
+    ///   abajo de cada recurso deja sin repartir se toma de unidad en unidad de los recursos en su orden, así que se lleva esa parte (algo menos solo si lo que queda son fracciones de menos de una unidad, que no se reparten; el resto se queda en el ejército).
     ///   La parte va hacia arriba para que quien se queda —el Líder, al desarmar— no pase de un carro por el redondeo (`batch militar`, 2026-10-24: se quedaba con 500,001).
     /// - **Víveres**: su parte igual: `víveres × su capacidad / la capacidad total`, en unidades enteras hacia abajo (EE-3).
     pub fn desgajar(&mut self, r: &Reglas, heroe: HeroeId, suyas: &[EscuadraId], id: ColumnaId, ahora: Instante, soldados_de: Soldados) -> Result<Columna, ErrorColumna> {

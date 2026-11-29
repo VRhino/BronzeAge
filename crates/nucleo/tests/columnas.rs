@@ -685,6 +685,22 @@ fn con_preguntar_la_peticion_vive_diez_segundos_y_el_silencio_es_un_no() {
 }
 
 #[test]
+fn dos_peticiones_del_mismo_heroe_caducan_cada_una_con_su_aviso() {
+    // Hallazgo 62: pedir a un segundo ejército anulaba el aviso de caducidad de la primera petición, que se quedaba colgada para siempre.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let ((_, ej, _), (b, _, _)) = ejercito_y_viajero(&mut e, Politica::Preguntar);
+    let (c, ic) = e.con_prestamo("carla", 0);
+    let ej2 = e.ok("carla", Comando::SalirDelCampamento { campamento: 0, heroe: c, escuadras: ic, carga: vec![], politica: Politica::Preguntar, caravana_fundacion: None }).creadas[0];
+    let t = e.n.ahora();
+    e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej });
+    e.ok_en(t + 3_000, "beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej2 });
+    e.n.avanzar_hasta(t + 20_000);
+    assert!(e.ejercito(ej).columna.peticiones.is_empty() && e.ejercito(ej2).columna.peticiones.is_empty(), "las dos caducan");
+    assert_eq!(hechos(&e.n, "columna.peticion_caducada").len(), 2);
+}
+
+#[test]
 fn una_columna_apartada_por_una_batalla_no_se_funde() {
     // Hallazgo 43: aceptar la petición borraba la columna del solicitante aunque estuviera en batalla.
     let m = con_mundo!();

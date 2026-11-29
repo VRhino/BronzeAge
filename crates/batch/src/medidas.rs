@@ -109,9 +109,10 @@ fn area(poligono: &[Punto]) -> f64 {
     suma.abs() / 2.0
 }
 
-/// % medio y máximo del área de la zona perdido por los recortes, frente al polígono de 48 lados sin recortar.
+/// % medio y máximo del área de la zona perdido por los recortes, frente al polígono sin recortar (`ZONA_INFLUENCIA.segmentosPoligono` lados).
 pub fn area_perdida(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, Option<f64>) {
-    let completo = |r: f64| 0.5 * 48.0 * r * r * (std::f64::consts::TAU / 48.0).sin();
+    let lados = asentamiento::datos::bloque("ZONA_INFLUENCIA")["segmentosPoligono"].as_f64().expect("ZONA_INFLUENCIA.segmentosPoligono");
+    let completo = |r: f64| 0.5 * lados * r * r * (std::f64::consts::TAU / lados).sin();
     let perdidas: Vec<f64> = plazas
         .iter()
         .filter(|p| p.radio > 0)

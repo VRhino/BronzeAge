@@ -182,7 +182,7 @@ fn celdas_de_pieza(r: &crate::geom::Rect) -> Vec<usize> {
     r.celdas().filter_map(idx).collect()
 }
 
-/// Desde fuera, sin cruzar `muro`, ¿se llega a alguna de `objetivo`? Las puertas se cruzan (no están en `muro`).
+/// Desde fuera, sin cruzar `muro`, ¿se llega a alguna de `objetivo`? Quien llama mete las puertas en `muro`: se mira el aislamiento con el recinto cerrado.
 fn se_llega_desde_fuera(muro: &[bool], objetivo: &[usize]) -> bool {
     let alcanzadas = inundar(borde(), |i| !muro[i]);
     objetivo.iter().any(|&i| alcanzadas[i])
@@ -285,7 +285,10 @@ pub fn trazar_recinto(ciudad: &Ciudad, p: &ParametrosMuralla, nivel: u8) -> Resu
         return Err(ErrorMuralla::NoSePuedeCerrar);
     }
     let mut cortados = limitar_puertas(&mut celdas, &base.suelo.red, &region, &muro, p.puertas_maximas, estrechadas, |c, k| valida(c, k, &region, &muro)).ok_or(ErrorMuralla::NoSePuedeCerrar)?;
-    enderezar_puertas(&mut celdas, &mut region, &mut muro, &mut cortados, &en_red, p.desplazamiento_maximo_puerta, valida);
+    // Enderezar no saca de la muralla ninguna pieza que ya encerraba (Murallas §3; revisión del motor, 2026-11-29: `valida` no lo miraba).
+    let encerradas: Vec<&Vec<usize>> = por_pieza.iter().filter(|cs| cs.iter().all(|&i| region[i])).collect();
+    let valida_al_enderezar = |c: &[CeldaMuro], k: &[usize], r: &[bool], m: &[bool]| valida(c, k, r, m) && encerradas.iter().all(|cs| cs.iter().all(|&i| r[i]));
+    enderezar_puertas(&mut celdas, &mut region, &mut muro, &mut cortados, &en_red, p.desplazamiento_maximo_puerta, valida_al_enderezar);
     let red_de_puertas = red_de_puertas(base, &celdas, &cortados, &region, &muro);
     let interior = Interior(region);
     marcar_torres(&mut celdas, &interior, p, nivel);
@@ -506,6 +509,12 @@ pub fn aberturas(celdas: &[CeldaMuro]) -> Vec<Vec<usize>> {
             }
         }
         grupo.sort_unstable();
+        // El anillo es circular y empieza en una puerta: una abertura que pasa por su inicio queda como `[0, n-2, n-1]`. Se gira para que empiece tras su mayor
+        // hueco y vaya en el orden del recorrido, que es lo que supone `estrechar_puertas` (revisión del motor, 2026-11-29: salían dos puertas sueltas).
+        let n = celdas.len();
+        let hueco = |i: usize| if i + 1 < grupo.len() { grupo[i + 1] - grupo[i] } else { grupo[0] + n - grupo[i] };
+        let giro = (0..grupo.len()).max_by_key(|&i| (hueco(i), std::cmp::Reverse(i))).map_or(0, |i| (i + 1) % grupo.len());
+        grupo.rotate_left(giro);
         grupos.push(grupo);
     }
     grupos
@@ -784,6 +793,18 @@ mod pruebas {
     const HORIZONTAL: Eje = ((1, 0), (0, 1));
 
     /// El dibujo del diseño: el muro se quiebra justo junto a la puerta (a su izquierda corre una fila más arriba) y queda `xxpxx`.
+    #[test]
+    fn una_abertura_que_pasa_por_el_inicio_del_anillo_va_en_el_orden_del_recorrido() {
+        // Revisión del motor, 2026-11-29: el anillo empieza en una puerta (c) y el resto de la abertura (c+1, c+2) se recorre al final. Ordenada por posición
+        // quedaba [c, c+2, c+1] y `estrechar_puertas` cerraba la del medio: dos puertas sueltas.
+        let c = |col: i32, clase| CeldaMuro { celda: Celda::new(col, 0), clase };
+        let mut anillo = vec![c(0, ClaseCelda::Puerta)];
+        anillo.extend((0..5).map(|k| CeldaMuro { celda: Celda::new(9, k), clase: ClaseCelda::Muro }));
+        anillo.extend([c(2, ClaseCelda::Puerta), c(1, ClaseCelda::Puerta)]);
+        let n = anillo.len();
+        assert_eq!(aberturas(&anillo), vec![vec![n - 2, n - 1, 0]]);
+    }
+
     #[test]
     fn el_quiebro_junto_a_la_puerta_se_endereza_en_xxpxx() {
         let region = region_de(-8..=8, -5..=3, |c, r| c >= 0 && r == -5);

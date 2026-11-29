@@ -327,12 +327,13 @@ export function generarHidrografiaRegional(seed: number, campo: CampoElevacion, 
     const ultimo = vertices.get(actual)!;
     if (ultimo.entradas.length > 1 && caudal.length > 1) caudal[caudal.length - 1] = caudal[caudal.length - 2]!;
     const suave = trazarCauce(celdas.map(centro), caudal), conMeandros = meandrear(suave.puntos, suave.caudal, altura);
+    // La semilla de cada zona trenzada es (tramo, zona): con `tramos.length * 7 + z`, un tramo de 8 zonas o más repetía la del siguiente (revisión del motor, 2026-11-29).
     const forma = migrar(conMeandros.puntos, { ...conMeandros, ancho: conMeandros.caudal.map(anchoDeCaudal) }, suave.puntos);
     const anchos = forma.caudal.map(anchoDeCaudal), trenzado = zonasTrenzadas(forma.puntos, forma.valle, anchos, forma.cinturon);
     tramos.push({ celdas, caudal, desde: k, hasta: actual, orden: v.orden, fin: ultimo.siguiente !== undefined ? 'limite' : ultimo.fin,
       terminaEnLago: ultimo.siguiente === undefined && ultimo.fin === 'lago', base: suave.puntos, trazado: forma.puntos, caudalTrazado: forma.caudal,
       cinturon: forma.cinturon, trenza: trenzado.peso, muertos: forma.brazos,
-      trenzas: trenzado.zonas.flatMap(([i, j], z) => brazosTrenzados(forma.puntos, anchos, i, j, tramos.length * 7 + z, celda * TRENZAS.aparteCeldas).map(brazo => ({ brazo, caudal: forma.caudal[i]! * TRENZAS.parte }))) });
+      trenzas: trenzado.zonas.flatMap(([i, j], z) => brazosTrenzados(forma.puntos, anchos, i, j, tramos.length * 65_536 + z, celda * TRENZAS.aparteCeldas).map(brazo => ({ brazo, caudal: forma.caudal[i]! * TRENZAS.parte }))) });
   }
   // 5. el tallado en la rejilla, de arriba abajo por la red: primero los llanos (vegas y lechos de grava), luego los cauces
   const enRejilla = (p: Point) => alturaFluvial(rejilla, p);

@@ -29,8 +29,9 @@ pub const CADA_MIN_ASCENSO: i64 = 60;
 /// Candidatos por ronda y rondas máximas para colocar una plaza (si ninguno es fundable, otra ronda).
 pub const CANDIDATOS: usize = 25;
 pub const MAX_RONDAS: usize = 40;
-/// Anillo de búsqueda alrededor del campamento (milésimas): 30-120 u.
-pub const ANILLO_CAMPAMENTO: (i64, i64) = (30_000, 120_000);
+/// Anillo de búsqueda alrededor del campamento (milésimas): el del batch de comercio (`sim::ANILLO_CAMPAMENTO`, 60-150 u). Desde las 60 u de la exclusión del campamento:
+/// empezaba en 30 y una parte del anillo era roja seguro (hallazgo 39, que solo se había arreglado en `sim.rs`).
+pub const ANILLO_CAMPAMENTO: (i64, i64) = crate::sim::ANILLO_CAMPAMENTO;
 /// El recinto que compromete el jugador: la empalizada (nivel 1), en cuanto el nivel operativo de la plaza lo permite (Murallas §4, gate de nivel 2), como el bot
 /// del TypeScript (`bots/cerebro/gobierno.ts:197`). La mejora a piedra pide el nivel 3, al que este batch no llega.
 pub const NIVEL_RECINTO: u8 = 1;
@@ -399,6 +400,10 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
             Evento::Ruinas { faltantes } => {
                 reg.ruinas.get_or_insert(minuto);
                 reg.ruinas_faltantes = faltantes;
+                // Como en el núcleo (`construccion.rs`), la plaza arruinada suelta sus parcelas y sus nodos (revisión del motor, 2026-11-29).
+                for d in reclamos.parcela.iter_mut().chain(reclamos.nodo.iter_mut()).filter(|d| **d == Some(indice)) {
+                    *d = None;
+                }
             }
             _ => {}
         }
@@ -460,7 +465,8 @@ fn comprobar_fuentes(villas: &[Villa], reclamos: &Reclamos, viol: &mut Violacion
     let mut vistas = HashSet::new();
     // Cada fuente con la plaza que la usa: los reclamos tienen que ser exactamente estos, no solo tantos como estos (revisión del 2026-11-29, hallazgo 39).
     let mut usadas = BTreeSet::new();
-    for (i, v) in villas.iter().enumerate() {
+    // Una plaza en ruinas ya soltó sus fuentes y no juega.
+    for (i, v) in villas.iter().enumerate().filter(|(_, v)| v.reg.ruinas.is_none()) {
         // El nodo del pueblo de cantera, como el de un edificio.
         for n in v.a.pueblos.iter().filter_map(|p| p.nodo()) {
             viol.duplicados += !vistas.insert((1u8, n)) as u64;

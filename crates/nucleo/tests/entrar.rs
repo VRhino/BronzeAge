@@ -423,6 +423,20 @@ fn el_residente_no_vacia_el_carro_al_entrar_el_carro_ocupa_su_capacidad_y_vaciar
 }
 
 #[test]
+fn un_id_de_plaza_de_mas_de_32_bits_se_rechaza_sin_rastro() {
+    // Hallazgo 61: `as-<2³² + plaza>` pasaba las comprobaciones como la plaza truncada y tumbaba el núcleo al recordar el interior.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let a = e.a;
+    let (ana, _) = e.con_milicia("ana");
+    let largo = a + (1u64 << 32);
+    assert_eq!(e.rechazada("ana", Comando::SalirAlMundo { asentamiento: largo, heroe: ana, escuadras: vec![], carga: vec![] }), rechazos::ASENTAMIENTO_DESCONOCIDO);
+    let movilizar = Comando::MovilizarEjercito { asentamiento: largo, heroe: ana, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar, caravana_fundacion: None };
+    assert_eq!(e.rechazada("ana", movilizar), rechazos::ASENTAMIENTO_DESCONOCIDO);
+}
+
+#[test]
 fn una_convocatoria_parte_con_el_carro_del_residente_y_con_la_columna_entera_del_visitante() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);

@@ -95,6 +95,8 @@ pub enum ErrorMercenarios {
     Repetida,
     YaPrestada,
     NadaQueReponer,
+    /// La escuadra que se repondría está reservada para una batalla (como al reponer en una plaza).
+    Reservada,
 }
 
 pub struct Campamento<'a> {
@@ -150,6 +152,10 @@ pub fn reclutar(r: &Reglas, campamento: Campamento, pedido: Pedido, nuevo_id: im
     let def = r.tropas.tropa(tropa);
     let existente = heroe.escuadra_de(tropa);
     if let Some(e) = existente {
+        // Como en una plaza (`reclutamiento.rs`): lo reservado para una batalla no se repone (revisión del motor, 2026-11-29).
+        if e.reserva_batalla.is_some() {
+            return Err(ErrorMercenarios::Reservada);
+        }
         let aqui = match e.contenedor {
             Contenedor::Campamento => true,
             Contenedor::Ejercito(c) => distancia_de_columna(c).is_some_and(|d| d <= r.movimiento.radio_puerta),
@@ -384,6 +390,16 @@ mod pruebas {
         assert_eq!(m.reclutas, Reclutas { poblacion: 75_000, en: 0 });
         let e = m.h.escuadra(50).unwrap();
         assert_eq!((e.cantidad, e.contenedor, e.plaza_origen, e.prestada), (25, Contenedor::Campamento, None, None));
+    }
+
+    #[test]
+    fn no_se_repone_una_escuadra_reservada_para_una_batalla() {
+        let mut m = mundo();
+        recluta(&mut m, Tropa::LancerosMimbre, 0).unwrap();
+        let e = m.h.escuadra_mut(50).unwrap();
+        e.cantidad = 15;
+        e.reserva_batalla = Some(7);
+        assert_eq!(recluta(&mut m, Tropa::LancerosMimbre, 0), Err(ErrorMercenarios::Reservada));
     }
 
     #[test]

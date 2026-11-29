@@ -83,6 +83,8 @@ export function migrar(puntos: readonly Point[], series: { caudal: readonly numb
     return { d, q };
   };
   const largoBase = recorrido(base).at(-1)!;
+  // ¿Se movió algún punto? Con «el mismo número de puntos» (tras remuestrear a otro paso) se podía tirar una migración hecha (revisión del motor, 2026-11-29).
+  let movido = false;
   for (let vuelta = 0; vuelta < M.vueltas; vuelta++) {
     const n = ps.length;
     if (recorrido(ps).at(-1)! >= M.sinuosidad * largoBase) break;
@@ -111,6 +113,7 @@ export function migrar(puntos: readonly Point[], series: { caudal: readonly numb
       let suma = 0, pesos = 0;
       for (let k = -radio; k <= radio; k++) { const j = i + k; if (j < 1 || j > n - 2) continue; suma += paso[j]! * campana[Math.abs(k)]!; pesos += campana[Math.abs(k)]!; }
       const mover = suma / pesos, w = ancho[i]!;
+      if (mover !== 0) movido = true;
       const a = ps[i - 1]!, b = ps[i + 1]!, tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1;
       nuevos[i] = { x: ps[i]!.x - (ty / l) * mover, y: ps[i]!.y + (tx / l) * mover };
       const { d, q } = alBase(nuevos[i]!, i / (n - 1)), tope = cinturon[i]! * M.holgura + w;
@@ -140,7 +143,7 @@ export function migrar(puntos: readonly Point[], series: { caudal: readonly numb
     r = remuestrear(nuevos, [caudal, valle, cinturon, ancho], anchoMedio * M.paso);
     ps = r.puntos; [caudal, valle, cinturon, ancho] = r.series as [number[], number[], number[], number[]];
   }
-  if (!cortes.length && ps.length === puntos.length) return sinCambio;
+  if (!cortes.length && !movido) return sinCambio;
   const fin = remuestrear(ps, [caudal, valle, cinturon], Math.max(10, Math.min(45, anchoMedio * 1.2)));
   // el cinturón que puede ocupar ya el río (lo que se aparta del trazado sin meandro como mucho): la vega lo cubre entero
   return { puntos: fin.puntos, caudal: fin.series[0]!, valle: fin.series[1]!, cinturon: fin.series[2]!.map(c => (c > 0 ? c * M.holgura + anchoMedio : 0)),

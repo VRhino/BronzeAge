@@ -211,7 +211,7 @@ Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por r
 ### 4.1 Proponer (`proponerTrueque`, comando del mismo nombre)
 
 Condiciones del motor: A ≠ B; los dos asentamientos existen; las líneas cumplen §2.1 y **ninguna pasa de 50.000 u.** (`comercio::trueque::TOPE_CANTIDAD`, regla del autor del 2026-11-29: lo más que puede llevar de una vez la flota de una plaza, 40 carros (18 del Mercado de nivel 3 y 22 del Albergue de nivel 3) × 800 del reforzado × 1,5 de «Carga Ampliada» = 48.000, redondeado; si no, `trueque.cantidad_excesiva`). El mismo tope vale para una orden de mercado (`orden.cantidad_excesiva`). Resultado: acuerdo `propuesto`, `expiraEn = ahora + TRUEQUE.plazoMinutosPorDefecto`, `id` con el siguiente
-contador de la sesión. **No se comprueba** ni Mercado, ni stock, ni relación política entre las Facciones, ni que sean de Facciones distintas: se puede proponer a cualquiera, y consigo mismo (entre dos
+contador de la sesión. **Una plaza tiene como mucho `TRUEQUE.maxPropuestosPorPlaza` (50) trueques propuestos sin contestar** (decisión del autor del 2026-11-29; `trueque.demasiados`): sin tope, un cargo o un bot que se repite llenaba el mundo de propuestas. **No se comprueba** ni Mercado, ni stock, ni relación política entre las Facciones, ni que sean de Facciones distintas: se puede proponer a cualquiera, y consigo mismo (entre dos
 plazas propias). Autoriza el comando: el Tesorero o el Gobernador del asentamiento A, residente y dentro (decidido el 2026-10-12; ver §11; el «basta residir» de TypeScript queda superado).
 
 ### 4.2 Contestar (`aceptarTrueque`, `rechazarTrueque`)
@@ -273,7 +273,8 @@ reparto aunque el Mercado ya no esté. El reparto **no compone** caravanas ni as
 ```json
 {
   "plazoMinutosPorDefecto": 1440,
-  "retencionTerminadosMinutos": 10080
+  "retencionTerminadosMinutos": 10080,
+  "maxPropuestosPorPlaza": 50
 }
 ```
 <!-- /parametros -->
@@ -939,9 +940,9 @@ Las caravanas comerciales **no rodean las plazas**: las atraviesan y paran en el
 
 Condiciones: el actor **reside** en el asentamiento; el asentamiento existe y tiene **Mercado activo**; `cantidad > 0`; si es `venta`, el almacén tiene hoy `≥ cantidad` de ese recurso. Resultado:
 `{id, tipo, recurso, cantidad, cantidadCumplida: 0, precioUnitario: precio dado ?? calcularPrecioReferencia, expiraEn: ahora + MERCADO.plazoOrdenMinutos, estado: activa}`.
+**Como mucho `MERCADO.maxActivasPorPlaza` (50) órdenes activas por plaza** (decisión del autor del 2026-11-29; `orden.demasiadas`): el libro y lo que lo recorre (el mostrador, las caravanas con encargo, el escaparate) crecían sin fin con un cargo que se repite.
 
-Lo que **no** hace: no reserva nada (ni la mercancía de una venta ni el oro de una compra), no valida el precio dado (cero o negativo se acepta y luego no se puede liquidar), no limita cuántas órdenes
-tiene una plaza, y no impide ordenar un recurso sin precio de referencia (el oro). Todo eso se comprueba **al liquidar**.
+Lo que **no** hace: no reserva nada (ni la mercancía de una venta ni el oro de una compra), no valida el precio dado (cero o negativo se acepta y luego no se puede liquidar), y no impide ordenar un recurso sin precio de referencia (el oro). Todo eso se comprueba **al liquidar**.
 
 ### 8.2 Caducidad e historial
 
@@ -988,7 +989,8 @@ de la sesión** (dentro, 2026-10-29), solo las **`activa`** (también las de la 
 ```json
 {
   "historialPorPlaza": 200,
-  "plazoOrdenMinutos": 200
+  "plazoOrdenMinutos": 200,
+  "maxActivasPorPlaza": 50
 }
 ```
 <!-- /parametros -->

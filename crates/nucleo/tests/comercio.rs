@@ -499,6 +499,23 @@ fn rareza_un_trueque_expirado_que_se_salda_pasa_a_cumplido_y_reparte_la_recompen
 // ───────────────────────────── 3. Órdenes de mercado y mostrador ─────────────────────────────
 
 #[test]
+fn una_plaza_tiene_como_mucho_50_ordenes_activas_y_50_trueques_propuestos() {
+    // Hallazgo 67 (decisión del autor del 2026-11-29): sin tope, un cargo o un bot que se repite llenaba el libro y la lista de acuerdos.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    e.dar(a, Madera, 100_000);
+    let venta = Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 1_000, precio: Some(2 * PUNTO) };
+    let trueque = Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 1_000)], lineas_b: vec![(Piedra, 1_000)] };
+    for _ in 0..50 {
+        e.ok("ana", venta.clone());
+        e.ok("ana", trueque.clone());
+    }
+    assert_eq!(e.rechazada("ana", venta), rechazos::ORDEN_DEMASIADAS);
+    assert_eq!(e.rechazada("ana", trueque), rechazos::TRUEQUE_DEMASIADOS);
+}
+
+#[test]
 fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     let m = con_mundo!();
     let mut e = escenario(m, 7, true);

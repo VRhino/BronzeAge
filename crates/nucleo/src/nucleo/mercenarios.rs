@@ -69,6 +69,7 @@ fn rechazo_de_leva(e: ErrorLeva) -> (&'static str, String) {
         ErrorLeva::Repetida => (MERCENARIOS_PRESTAMO_REPETIDA, "una tropa no puede repetirse en el préstamo".into()),
         ErrorLeva::YaPrestada => (MERCENARIOS_YA_PRESTADA, "esa tropa ya está prestada".into()),
         ErrorLeva::NadaQueReponer => (MERCENARIOS_NADA_QUE_REPONER, "no hay tropa prestada que reponer".into()),
+        ErrorLeva::Reservada => (RECLUTAMIENTO_RESERVADA, "la escuadra está reservada para una batalla".into()),
     }
 }
 
@@ -555,6 +556,8 @@ impl Nucleo {
                 }
                 // La escuadra nueva o repuesta que va en la columna cambia lo que come y a qué velocidad marcha.
                 if let Some(Contenedor::Ejercito(c)) = contenedor {
+                    // La escuadra nueva nace con la moral fija: se pone al día con el hambre de la columna, como al meter tropa por las demás vías (hallazgo 66).
+                    self.sincronizar_hambre(c, t);
                     self.recomponer_columna(c, t, velocidad_antes);
                 }
                 self.emitir_propio(

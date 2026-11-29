@@ -83,7 +83,12 @@ impl ReglasMuralla {
             franja_de_ronda: entero(b, "franjaDeRonda") as i32,
             paso_torres: por_nivel(&b["pasoTorres"], |v| numero(v) as i32),
             puertas_maximas: entero(b, "puertasMaximas") as usize,
-            ancho_maximo_puerta: entero(b, "anchoMaximoPuerta") as usize,
+            // Al menos 1: con 0 el trazado entraría en pánico al estrechar una puerta (revisión del motor, 2026-11-29).
+            ancho_maximo_puerta: {
+                let x = entero(b, "anchoMaximoPuerta");
+                assert!(x >= 1, "MURALLA.anchoMaximoPuerta ha de ser al menos 1: {x}");
+                x as usize
+            },
             desplazamiento_maximo_puerta: entero(b, "desplazamientoMaximoPuerta") as usize,
             puertas_normales: [0, 1].map(|i| b["puertasNormales"][i].as_u64().expect("puertasNormales: [mínimo, máximo]") as usize),
             arrabal_minimo: entero(b, "arrabalMinimo") as usize,

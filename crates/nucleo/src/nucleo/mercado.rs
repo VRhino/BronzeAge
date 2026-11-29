@@ -410,6 +410,11 @@ impl Nucleo {
                 let puede = self.autorizar_en_plaza(p, *a, None).is_ok();
                 let id = self.estado.comercio.siguiente_acuerdo;
                 let acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
+                // Un tope de propuestas vivas por plaza: sin él, un cargo o un bot que se repite llena el mundo de trueques (hallazgo 67).
+                let vivos = self.estado.comercio.acuerdos.iter().filter(|x| x.a == id32(*a) && x.estado == comercio::trueque::EstadoTrueque::Propuesto && t < x.expira_en).count();
+                if vivos >= cr.trueque.max_propuestos_por_plaza {
+                    return Err(rechazo(rechazos::TRUEQUE_DEMASIADOS, format!("la plaza ya tiene {vivos} trueques propuestos sin contestar")));
+                }
                 self.estado.comercio.siguiente_acuerdo += 1;
                 let expira = acuerdo.expira_en;
                 self.estado.comercio.acuerdos.push(acuerdo);
@@ -451,6 +456,11 @@ impl Nucleo {
                     let (c, m) = rechazo_de_orden(e);
                     rechazo(c, m.into())
                 })?;
+                // Un tope de órdenes activas por plaza (hallazgo 67).
+                let activas = self.estado.comercio.libro.ordenes.iter().filter(|o| o.asentamiento == id32(*asentamiento) && o.estado == EstadoOrden::Activa).count();
+                if activas >= cr.mercado.max_activas_por_plaza {
+                    return Err(rechazo(rechazos::ORDEN_DEMASIADAS, format!("la plaza ya tiene {activas} órdenes activas")));
+                }
                 self.estado.comercio.siguiente_orden += 1;
                 let expira = orden.expira_en;
                 self.estado.comercio.libro.colocar(orden);

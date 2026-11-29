@@ -285,7 +285,8 @@ impl Nucleo {
         let peajes = trazado.as_ref().map(|z| comercio::viaje::peajes_de_paradas(&z.paradas, comercio::viaje::longitud_ruta(&z.puntos))).unwrap_or_default();
         let mut carga_por_recurso = Mercancia::new();
         for &(r, n) in carga {
-            *carga_por_recurso.entry(r).or_insert(0) += n;
+            let x = carga_por_recurso.entry(r).or_insert(0);
+            *x = x.saturating_add(n);
         }
         let lanzamiento = Lanzamiento {
             destino: id32(destino),

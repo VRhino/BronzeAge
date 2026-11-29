@@ -171,7 +171,7 @@ impl Nucleo {
                         self.avance(t, Dueno::Heroe(*heroe), "uniones", 1);
                     }
                     Union::Pedida { expira_en } => {
-                        self.estado.generaciones.subir(entidad_peticion_de_convocatoria(*heroe));
+                        // Sin subir la generación, que es solo del héroe (hallazgo 62, como en `uniones.rs`).
                         let clave = self.estado.generaciones.clave(entidad_peticion_de_convocatoria(*heroe));
                         self.estado.cola.programar(expira_en, PRIO_LLEGADA, clave, Carga::Militar(SucesoMilitar::CaducaPeticionDeConvocatoria { convocatoria: *convocatoria }));
                         self.hecho_de_convocatoria(t, "convocatoria.union_pedida", del, vec![("convocatoria", *convocatoria as i64), ("heroe", *heroe as i64), ("expiraEn", expira_en)]);
@@ -193,7 +193,6 @@ impl Nucleo {
                 }
                 self.estado.militar.convocatorias.insert(*convocatoria, c);
                 self.tr.tocar(Clase::Convocatoria, *convocatoria);
-                self.estado.generaciones.subir(entidad_peticion_de_convocatoria(*solicitante));
                 let codigo = if *aceptar { "convocatoria.unido" } else { "convocatoria.union_rechazada" };
                 self.hecho_de_convocatoria(t, codigo, del, vec![("convocatoria", *convocatoria as i64), ("heroe", *solicitante as i64)]);
                 if *aceptar {

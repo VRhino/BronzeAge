@@ -778,6 +778,8 @@ impl Sim<'_> {
         })();
         let Ok(n) = rehecho else {
             self.militares.foto += 1;
+            // La carpeta de una foto fallida no la borra nadie al final (solo la de `dir_foto`).
+            let _ = std::fs::remove_dir_all(&dir);
             return;
         };
         let despues = n.hash_estado();
