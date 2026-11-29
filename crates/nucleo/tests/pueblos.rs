@@ -1400,6 +1400,14 @@ fn las_aldeas_van_por_anillos_las_del_cupo_del_nivel_1_hasta_30_u_y_la_siguiente
     let mut e = montar(m, 7, 2);
     let plaza = e.plaza;
     let centro = e.n.estado().asentamientos[&plaza].posicion;
+    // Cada punto que propone el panel sale de la tabla entera de seno y coseno, no de la de la máquina: el mismo en Windows y en Linux (revisión del 2026-11-29).
+    let separacion = e.n.estado().reglas.economia.datos.pueblos.aldea.separacion_a_plaza;
+    let en_la_tabla = |punto: Punto| {
+        (0..200).flat_map(|k| (0..24).map(move |g| (separacion + 500 + k * 500, g))).any(|(d, g)| {
+            let (co, se) = trazado::cos_sen_1000(g * 15);
+            punto == Punto::new(centro.x + d * i64::from(co) / 1000, centro.y + d * i64::from(se) / 1000)
+        })
+    };
     let mut puestas = vec![];
     for k in 1..=2 {
         let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay tierra fértil a 30 u o menos");
@@ -1416,6 +1424,8 @@ fn las_aldeas_van_por_anillos_las_del_cupo_del_nivel_1_hasta_30_u_y_la_siguiente
     assert!(d > 30_000 && d <= 50_000, "el panel propone el anillo del nivel 2: {d}");
     e.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
     assert_eq!(e.n.pueblos_de(plaza).iter().filter(|p| p.es_aldea()).count(), 3);
+    puestas.push(punto);
+    assert!(puestas.iter().all(|&p| en_la_tabla(p)), "{puestas:?}");
 }
 
 /// Los puntos transitables del entorno de `centro` (anillos de 0,5 u y 24 rumbos, desde 15,5 u, donde ya caben aldeas) cuya fertilidad en las capas de trigo y de vid (u8, en ese orden) cumple `vale`.
