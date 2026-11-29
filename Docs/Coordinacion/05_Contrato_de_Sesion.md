@@ -148,7 +148,7 @@ El mundo no tiene tick: `Reloj.mundo_ms` es el instante de mundo, `factor_milesi
 indica si está parado.
 
 1. En `Bienvenida` y en cada `Pong` el servidor manda su `Reloj`.
-2. El cliente manda `Ping{cliente_envio_ms}` al abrir y cada pocos segundos; el `Pong` devuelve el eco.
+2. El cliente manda `Ping{cliente_envio_ms}` al abrir y cada pocos segundos; el `Pong` devuelve el eco. Aparte, el servidor manda cada 10 s un ping **del WebSocket**, que el cliente contesta solo mientras lee el socket; si en 30 s no llega nada del cliente (ni una trama ni ese pong), la sesión se cierra como una caída (desde el 2026-11-29: `servidor::Config::latido_ws` y `timeout_inactividad`). Un cliente que deje de leer el socket más de 30 s pierde la sesión.
 3. Con `rtt = recepcion - cliente_envio_ms` estima `desfase = reloj.mundo_ms - (cliente_envio_ms + rtt/2)` y lo suaviza con el
    mínimo de las últimas muestras. La hora de mundo local es `reloj_local_monotono + desfase`.
 4. Con esa hora **el cliente evalúa los planes y los ritmos en cada fotograma**: `posicion(t)` interpola el `Plan`; una cantidad es
@@ -227,8 +227,9 @@ creadas[] = ReferenciaCreada { entidad: TipoEntidad, id }   (una clase de entida
 4. Para poder mandar deltas, el servidor conserva en memoria las deltas de cada ámbito durante un tiempo de retención y, más allá,
    las reconstruye del registro de eventos; si no puede, foto. **El servidor Rust (4H T6)** conserva las últimas **65.536 versiones** del registro de cambios del mundo
    (`Ajustes::retencion_cambios`): quien conserva una versión que el registro aún alcanza —la más vieja retenida incluida— reanuda por deltas; una anterior, foto. No las reconstruye del
-   registro de eventos, pero tras un reinicio el núcleo persistente repite su registro desde la última foto llevando a qué ámbito pertenece cada entidad (como el proceso vivo), así que una
-   versión posterior a esa foto también reanuda por deltas. Medido: 65.536 versiones son ≈ 7 h de mundo sin órdenes (450 columnas que marchan y 30 plazas: ≈ 160 versiones por minuto) y
+   registro de eventos, pero tras una **caída** el núcleo persistente repite su registro desde la última foto llevando a qué ámbito pertenece cada entidad (como el proceso vivo), así que una
+   versión posterior a esa foto también reanuda por deltas. Tras una **parada limpia** (Ctrl+C, SIGTERM o la línea `parar`), desde el 2026-11-29 (decisión del autor), el núcleo apaga con una foto y no
+   queda nada que repetir: quien vuelve recibe la foto entera de sus ámbitos. Así un despliegue con reglas nuevas nunca repite órdenes viejas con ellas. Medido: 65.536 versiones son ≈ 7 h de mundo sin órdenes (450 columnas que marchan y 30 plazas: ≈ 160 versiones por minuto) y
    ≈ 22 min con 500 jugadores que dan una orden cada 10 s (cada orden aceptada es una versión).
    **Un hecho no se cuenta dos veces**: al reanudar solo llegan los hechos de versiones posteriores a la **mayor** que el cliente declara en `versiones_conocidas` (un ámbito al día hasta `k`
    significa que estaba conectado cuando se repartió `k`, y entonces recibió sus hechos por el ámbito que los oía, aunque ya no lo tenga).

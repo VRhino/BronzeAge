@@ -115,8 +115,11 @@ function lanzar(b) {
       const fallidas = [...texto.matchAll(/^test (\S+) \.\.\. FAILED$/gm)].map((m) => m[1]);
       // Un binario que muere sin decir su resultado (pánico fuera de una prueba, señal...) cuenta como fallo.
       const roto = codigo !== 0 && fallan === 0;
-      if (roto) fallan = 1;
-      resolve({ clave: b.clave, log, ms, pasan, fallan, ignoradas, fallidas, roto, codigo: codigo ?? senal });
+      // La suite ya exige el mundo acordado: una prueba que dice que se omite por falta de mundo no lo encontró, y eso es un fallo (revisión del
+      // 2026-11-29: con dos artefactos en la carpeta, las de `batch` se omitían y contaban como bien).
+      const omitidas = (texto.match(/sin artefacto de mundo real: se omite/g) ?? []).length;
+      if (roto || omitidas) fallan = Math.max(fallan, roto ? 1 : omitidas);
+      resolve({ clave: b.clave, log, ms, pasan, fallan, ignoradas, fallidas, roto, omitidas, codigo: codigo ?? senal });
     });
   });
 }
@@ -152,7 +155,7 @@ console.log('');
 console.log(`— lentos: ${[...resultados].sort((a, b) => b.ms - a.ms).slice(0, 5).map((r) => `${r.clave} ${seg(r.ms)}`).join(' · ')}`);
 const malos = resultados.filter((r) => r.fallan);
 for (const r of malos) {
-  console.log(`✗ ${r.clave}${r.roto ? ` terminó con ${r.codigo} sin resultado` : ''} → ${path.relative(RAIZ, r.log)}`);
+  console.log(`✗ ${r.clave}${r.roto ? ` terminó con ${r.codigo} sin resultado` : ''}${r.omitidas ? ` ${r.omitidas} pruebas no encontraron el mundo` : ''} → ${path.relative(RAIZ, r.log)}`);
   for (const f of r.fallidas) console.log(`    ${f}`);
 }
 console.log(`FIN: ${suma('pasan')} bien, ${suma('fallan')} mal, ${suma('ignoradas')} ignoradas; ${binarios.length} binarios en ${min(total)}`);

@@ -49,7 +49,9 @@ pub fn asignar(r: &Reglas, heroe: &mut Heroe, plaza: AsentamientoId, cupo: i64, 
     if e.en_guarnicion {
         return Err(ErrorHeroe::YaEnGuarnicion);
     }
-    let ocupado = ocupada(r, heroe) + liderazgo::coste(r, e.tropa);
+    // Lo que dejó de visita en esta plaza también ocupa su cupo, como en la orden desde la puerta (hallazgo 46).
+    let de_visita = liderazgo::comprometido(r, heroe.escuadras.iter().filter(|x| x.contenedor == Contenedor::Plaza(plaza as u64)));
+    let ocupado = ocupada(r, heroe) + de_visita + liderazgo::coste(r, e.tropa);
     if ocupado > cupo {
         return Err(ErrorHeroe::SuperaElCupo { ocupado, cupo });
     }
@@ -127,6 +129,15 @@ mod pruebas {
         let r = r();
         let e = [edificio(1, Tipo::Barracon, 3, Estado::EnConstruccion), activo(2, Tipo::Barracon, 1), activo(3, Tipo::Barracon, 3), edificio(4, Tipo::GaleriaDeTiro, 2, Estado::EnCola)];
         assert_eq!(cupo(&r, &e, 0, 0), 7, "ni el que está en obra ni el segundo activo suman");
+    }
+
+    #[test]
+    fn lo_que_dejo_de_visita_en_la_plaza_ocupa_el_cupo() {
+        let r = r();
+        let mut h = heroe_en(5, &[Tropa::Honderos, Tropa::Arqueros]); // 14, 22
+        h.escuadras[1].contenedor = Contenedor::Plaza(5);
+        assert_eq!(asignar(&r, &mut h, 5, 30, 10), Err(ErrorHeroe::SuperaElCupo { ocupado: 36, cupo: 30 }));
+        assert_eq!(asignar(&r, &mut h, 5, 36, 10), Ok(()));
     }
 
     #[test]

@@ -45,8 +45,7 @@ fn sitio_en(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, region: u8, lejos: &[
     let c = comun::real::campamento(m, i);
     for r in (0..16).map(|k| 40_000 + k * 10_000) {
         for g in (0..360).step_by(10) {
-            let a = f64::from(g).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             let libre = n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde);
             if m.region_en(p.x, p.y) == Some(region) && libre && lejos.iter().all(|q| q.dist(p) >= 90_000) {
                 return p;
@@ -570,7 +569,9 @@ fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, a, None)), rechazos::NO_AUTORIZADO);
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, a, Some(PagarCon::Monedas))), rechazos::MERCENARIO_SIN_ALCANCE);
     let r = mc::dar(&mut e.n, "gob", firma(gob, a, None));
-    assert!(!r.aceptada() || mc::contrato(&e.n, a).is_some_and(|c| c.firmado_por == gob), "el Gobernador de la plaza también firma con su almacén: {r:?}");
+    // Revisión del 2026-11-29 (hallazgo 27): antes `!r.aceptada() || ..` pasaba también con la firma rechazada.
+    assert!(r.aceptada(), "el Gobernador de la plaza también firma con su almacén: {r:?}");
+    assert_eq!(mc::contrato(&e.n, a).map(|c| c.firmado_por), Some(gob));
     // En el campamento el almacén de la plaza no paga, y quien no está en el campamento ni en una plaza suya con Taberna no llega a la puerta.
     let (_, _, de_c) = campamentos_de_los_bots(&e);
     mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: civ, ubicacion: Ubicacion::Mercenarios(de_c) });
@@ -677,8 +678,8 @@ fn el_rumor_de_las_vetas_de_estano_explora_los_yacimientos_de_la_region_y_no_se_
     let despues = estano_de(&e, region);
     assert!(despues.iter().all(|&(_, explorado)| explorado), "todos los yacimientos de la región quedan explorados: {despues:?}");
     // Lo de otras regiones no: el rumor es de la región de la taberna.
-    let otra = e.n.estado().asentamientos[&e.p4].posicion;
-    let otra = m.0.region_en(otra.x, otra.y).unwrap();
+    // (otra región con estaño: la de la plaza 4 dejó de tenerlo con el mundo del 2026-11-29)
+    let otra = (0..=u8::MAX).find(|&r| r != region && !estano_de(&e, r).is_empty()).expect("otra región con estaño");
     let fuera = estano_de(&e, otra);
     assert!(fuera.iter().any(|&(_, explorado)| !explorado), "el estaño de otra región sigue sin explorar: {fuera:?}");
     // Ya no hay nada nuevo que contar: se rechaza sin cobrar.

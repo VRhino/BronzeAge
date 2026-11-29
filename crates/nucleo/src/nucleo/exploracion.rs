@@ -45,7 +45,7 @@ pub(crate) struct Fijo {
     pub radio: Mil,
 }
 
-/// Lado de las celdas del índice de sitios y ojos fijos (milésimas): no menor que el alcance de ningún ojo fijo (una plaza ve hasta 30).
+/// Lado de las celdas del índice de sitios y ojos fijos (milésimas). Los ojos fijos se buscan con el radio del mayor (la zona de una plaza llega a 90 u).
 const LADO: Mil = 32_000;
 
 /// Sitios por celda de [`LADO`]: para no recorrer el mapa entero cada vez que algo cambia.
@@ -87,6 +87,8 @@ pub(super) struct Ojos {
     hijos: BTreeMap<u64, Vec<Sitio>>,
     por_sitio: Rejilla,
     por_fijo: Rejilla,
+    /// El mayor radio que ha tenido un ojo fijo: hasta dónde buscar los que ven un punto (hallazgo 49). Solo crece.
+    radio_fijo: Mil,
 }
 
 impl Ojos {
@@ -107,6 +109,7 @@ impl Ojos {
         if let Some(o) = ahora {
             self.fijos.insert(s, o);
             self.por_fijo.poner(s, o.centro);
+            self.radio_fijo = self.radio_fijo.max(o.radio);
         }
     }
 
@@ -122,7 +125,8 @@ impl Ojos {
 
     /// Los ojos fijos que ven `p`.
     fn fijos_que_ven(&self, p: Punto) -> Vec<Fijo> {
-        self.por_fijo.en_caja(Punto::new(p.x - LADO, p.y - LADO), Punto::new(p.x + LADO, p.y + LADO)).map(|s| self.fijos[&s]).filter(|o| cerca(o.centro, p, o.radio)).collect()
+        let r = self.radio_fijo;
+        self.por_fijo.en_caja(Punto::new(p.x - r, p.y - r), Punto::new(p.x + r, p.y + r)).map(|s| self.fijos[&s]).filter(|o| cerca(o.centro, p, o.radio)).collect()
     }
 }
 
@@ -279,6 +283,7 @@ impl Nucleo {
             hijos: self.estado.asentamientos.keys().map(|&a| (a, self.hijos_de(a))).collect(),
             por_sitio: Rejilla::default(),
             por_fijo: Rejilla::default(),
+            radio_fijo: 0,
         };
         for a in self.estado.asentamientos.values() {
             self.sitios_con_datos(a).into_iter().for_each(|(s, d)| ojos.sitio(s, Some(d)));
@@ -513,5 +518,19 @@ impl Memoria {
     pub(crate) fn recordado(&self, f: u32) -> Vec<(Sitio, Punto, Instante)> {
         let fichas = self.fichas.get(&f).into_iter().flatten().map(|(&s, x)| (s, x.datos.posicion, x.conocido_en));
         fichas.chain(self.informes.get(&f).into_iter().flatten().map(|(&id, i)| (Sitio::Plaza(id), i.posicion, i.conocido_en))).collect()
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn un_ojo_fijo_grande_ve_lo_que_queda_lejos_de_su_celda() {
+        // Hallazgo 49: la búsqueda llegaba a 32 u, y la zona de una plaza grande llega a 90.
+        let mut o = Ojos { columnas: BTreeMap::new(), fijos: BTreeMap::new(), sitios: BTreeMap::new(), hijos: BTreeMap::new(), por_sitio: Rejilla::default(), por_fijo: Rejilla::default(), radio_fijo: 0 };
+        o.fijo(Sitio::Plaza(1), Some(Fijo { faccion: 1, centro: Punto::new(0, 0), radio: 90_000 }));
+        assert_eq!(o.fijos_que_ven(Punto::new(70_000, 0)).len(), 1);
+        assert!(o.fijos_que_ven(Punto::new(91_000, 0)).is_empty());
     }
 }

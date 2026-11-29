@@ -283,6 +283,8 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         _ => 0,
     };
     v.conservacion += TODOS.iter().filter(|&&rc| !CHATARRA.contains(&rc) && crece(rc) > permitido(rc)).count() as u64;
+    // `saqueado` es todo lo saqueado, no el rebaño: el ganado y la carne, juntos, no pasan de ahí (hallazgo 58).
+    v.conservacion += (crece(Recurso::Livestock).max(0) + crece(Recurso::Carne).max(0) > del_rebano) as u64;
     v.conservacion += (CHATARRA.iter().map(|&c| crece(c)).sum::<i64>() > suma("chatarra")) as u64;
 
     // El botín es lo que entró en el carro del atacante cuando gana una columna, una caravana o un campamento, y el carro no pasa de su capacidad.

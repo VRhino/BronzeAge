@@ -138,6 +138,8 @@ impl Nucleo {
         let defensores: Vec<u64> = lucharon.iter().map(|(h, _)| *h).collect();
         let robado = self.pierden_la_mitad_del_carro(&defensores);
 
+        // Sus convocatorias se disuelven antes de desalojar a nadie (hallazgo 33).
+        self.disolver_convocatorias_de_plaza(t, plaza);
         // 3. Los residentes y quien estaba dentro (Combate §9).
         let refugio_de = refugio(&self.estado.asentamientos.values().filter(|a| a.faccion == vieja && a.id != plaza).map(|a| (a.id as u32, a.posicion.dist(posicion))).collect::<Vec<_>>());
         // Un artefacto de mundo siempre trae campamentos de mercenarios; sin ellos nadie se queda sin casa porque no hay casa que dar.

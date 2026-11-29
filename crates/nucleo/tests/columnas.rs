@@ -10,29 +10,22 @@ use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use militar::columna::{Politica, TipoColumna};
 use militar::convocatoria::Lugar;
 use militar::racion::{self, Estado as Marcha};
 use nucleo::{rechazos, Ajustes, Arranque, Carga, Comando, Nucleo, Peticion, Reglas, Resultado, Respuesta, SucesoMilitar};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -61,8 +54,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -489,7 +481,7 @@ fn la_marcha_forzada_va_un_cincuenta_por_ciento_mas_deprisa_come_el_doble_solo_m
     assert!(e.ejercito(col).plan.fin().unwrap() < fin_normal);
     // Va en la foto.
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert!(vuelta.ejercitos[&col].columna.forzada, "la marcha forzada va en la foto");
     assert_eq!(vuelta.serializar(), bytes);
@@ -689,6 +681,35 @@ fn con_preguntar_la_peticion_vive_diez_segundos_y_el_silencio_es_un_no() {
     e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej });
     e.ok("ana", Comando::ResponderPeticionDeUnion { heroe: a, ejercito: ej, solicitante: b, aceptar: true });
     assert!(e.n.ejercito(per).is_none() && e.ejercito(ej).columna.participa(b));
+}
+
+#[test]
+fn dos_peticiones_del_mismo_heroe_caducan_cada_una_con_su_aviso() {
+    // Hallazgo 62: pedir a un segundo ejército anulaba el aviso de caducidad de la primera petición, que se quedaba colgada para siempre.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let ((_, ej, _), (b, _, _)) = ejercito_y_viajero(&mut e, Politica::Preguntar);
+    let (c, ic) = e.con_prestamo("carla", 0);
+    let ej2 = e.ok("carla", Comando::SalirDelCampamento { campamento: 0, heroe: c, escuadras: ic, carga: vec![], politica: Politica::Preguntar, caravana_fundacion: None }).creadas[0];
+    let t = e.n.ahora();
+    e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej });
+    e.ok_en(t + 3_000, "beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej2 });
+    e.n.avanzar_hasta(t + 20_000);
+    assert!(e.ejercito(ej).columna.peticiones.is_empty() && e.ejercito(ej2).columna.peticiones.is_empty(), "las dos caducan");
+    assert_eq!(hechos(&e.n, "columna.peticion_caducada").len(), 2);
+}
+
+#[test]
+fn una_columna_apartada_por_una_batalla_no_se_funde() {
+    // Hallazgo 43: aceptar la petición borraba la columna del solicitante aunque estuviera en batalla.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let ((a, ej, _), (b, per, _)) = ejercito_y_viajero(&mut e, Politica::Preguntar);
+    e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej });
+    let t = e.n.ahora();
+    assert!(e.n.columna_entra_en_batalla(t, per));
+    assert_eq!(e.rechazada("ana", Comando::ResponderPeticionDeUnion { heroe: a, ejercito: ej, solicitante: b, aceptar: true }), rechazos::COLUMNA_EN_BATALLA);
+    assert!(e.n.ejercito(per).is_some() && !e.ejercito(ej).columna.participa(b));
 }
 
 #[test]
@@ -1329,8 +1350,8 @@ fn una_columna_que_pasa_junto_a_una_plaza_la_rodea_en_vez_de_cruzarla() {
     // Dos puntos a lados opuestos de la plaza, a 6 u de su borde, entre los que la ruta sin estorbos la cruza.
     let lejos = radio + 6_000;
     let par = (0..16).map(|k| {
-        let ang = k as f64 * std::f64::consts::PI / 8.0;
-        let (dx, dy) = ((ang.cos() * lejos as f64) as i64, (ang.sin() * lejos as f64) as i64);
+        let d = comun::real::hacia(Punto::new(0, 0), lejos, k * 45 / 2);
+        let (dx, dy) = (d.x, d.y);
         (Punto::new(plaza.x - dx, plaza.y - dy), Punto::new(plaza.x + dx, plaza.y + dy))
     }).find(|&(o, d)| {
         let recta = e.n.rutas().ruta(o, d, &rutas::Opciones::de_columna());
@@ -1343,4 +1364,23 @@ fn una_columna_que_pasa_junto_a_una_plaza_la_rodea_en_vez_de_cruzarla() {
     assert!(!se_mete(&plan, plaza, radio), "la columna rodea la plaza: {:?}", plan.vertices.iter().map(|v| v.p).collect::<Vec<_>>());
     e.n.avanzar_hasta(plan.fin().unwrap());
     assert!(e.ejercito(col).posicion.dist(destino) <= 1, "y llega a donde iba");
+}
+
+/// Revisión del 2026-11-29 (hallazgo 88, decisión del autor): una formación que aún no es de tres cuenta como un ejército en preparación (Q7): quien va en ella no deja su Facción.
+/// Deshecha, ya puede.
+#[test]
+fn en_una_formacion_no_se_deja_la_faccion() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let (a, ia) = e.con_prestamo("ana", 0);
+    let (b, ib) = e.con_prestamo("beto", 0);
+    let personal = |e: &mut Escenario, cuenta, h, ids: &[u64]| e.ok(cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids.to_vec(), carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    let ca = personal(&mut e, "ana", a, &ia);
+    personal(&mut e, "beto", b, &ib);
+    e.ok("ana", Comando::OrganizarEjercito { heroe: a, politica: Politica::Aceptar });
+    e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ca });
+    assert_eq!(e.rechazada("beto", Comando::DejarFaccion { heroe: b }), rechazos::FACCION_EN_EJERCITO);
+    e.avanzar(10 * MIN);
+    assert!(!e.ejercito(ca).columna.es_formacion(), "se deshizo");
+    e.ok("beto", Comando::DejarFaccion { heroe: b });
 }

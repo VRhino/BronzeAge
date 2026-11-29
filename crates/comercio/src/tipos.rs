@@ -40,7 +40,8 @@ pub fn sumar(carga: &mut Carga, r: Recurso, n: Mil) {
 
 /// Total de unidades de una carga (suma sin ponderar por precio).
 pub fn total(carga: &Carga) -> Mil {
-    carga.values().sum()
+    // Saturada: la carga de una orden la manda el cliente, y dos líneas enormes desbordaban la suma antes de mirar si cabe (revisión del motor, 2026-11-29).
+    carga.values().fold(0, |s: Mil, &n| s.saturating_add(n))
 }
 
 /// Cantidad de un recurso en la carga (0 si no está).
@@ -51,6 +52,12 @@ pub fn de(carga: &Carga, r: Recurso) -> Mil {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_total_de_una_carga_enorme_satura_y_no_desborda() {
+        let c: Carga = [(Recurso::Madera, Mil::MAX), (Recurso::Piedra, Mil::MAX)].into_iter().collect();
+        assert_eq!(total(&c), Mil::MAX);
+    }
 
     #[test]
     fn la_carga_suma_y_ordena() {

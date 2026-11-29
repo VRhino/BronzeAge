@@ -30,7 +30,7 @@ use crate::comando::PagarCon;
 use asentamiento::datos::UNO;
 use asentamiento::Recurso;
 use comercio::evento::Evento as EventoComercio;
-use comercio::mercenarios::{comprar_residente, comprar_visitante, precio_unitario, ErrorMercenarios, StockCampamento};
+use comercio::mercenarios::{bienes_en_venta, comprar_residente, comprar_visitante, precio_unitario, ErrorMercenarios, StockCampamento};
 use comercio::{de, total, Carga as Mercancia};
 use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
@@ -69,6 +69,7 @@ fn rechazo_de_leva(e: ErrorLeva) -> (&'static str, String) {
         ErrorLeva::Repetida => (MERCENARIOS_PRESTAMO_REPETIDA, "una tropa no puede repetirse en el préstamo".into()),
         ErrorLeva::YaPrestada => (MERCENARIOS_YA_PRESTADA, "esa tropa ya está prestada".into()),
         ErrorLeva::NadaQueReponer => (MERCENARIOS_NADA_QUE_REPONER, "no hay tropa prestada que reponer".into()),
+        ErrorLeva::Reservada => (RECLUTAMIENTO_RESERVADA, "la escuadra está reservada para una batalla".into()),
     }
 }
 
@@ -222,7 +223,24 @@ impl Nucleo {
             return Ok((columna, capacidad, false));
         }
         let columna = self.columna_de(heroe).ok_or_else(|| Respuesta::rechazo(rechazos::HEROE_SIN_COLUMNA, "hace falta tu columna a la puerta del campamento", self.estado.version))?;
+        self.paga_el_lider(heroe, columna)?;
         Ok((Some(columna), self.capacidad_de_carga(columna).unwrap_or(0), true))
+    }
+
+    /// El carro es de la columna: con él paga solo su Líder (Campamentos_Mercenarios: «con `carro`, debe ser el Líder»; revisión del 2026-11-29, hallazgos 21, 77 y 78).
+    /// La guarda de todo lo que cobra del carro de una columna: el campamento, la taberna y los contratos.
+    pub(super) fn paga_el_lider(&self, heroe: u64, columna: u64) -> Result<(), Respuesta> {
+        if !self.manda_en_la_columna(heroe, columna) {
+            return Err(Respuesta::rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder de la columna paga con su carro", self.estado.version));
+        }
+        Ok(())
+    }
+
+    /// ¿Paga con el carro de `columna`? Su Líder; o cualquiera si el Líder es un héroe de campo (el andamiaje de administración, `CrearEjercito`, que no juega nadie) o de su
+    /// misma cuenta. Un héroe de otro jugador que va en ella, no (hallazgo 21).
+    fn manda_en_la_columna(&self, heroe: u64, columna: u64) -> bool {
+        let Some(lider) = self.estado.ejercitos.get(&columna).map(|e| e.columna.lider) else { return false };
+        lider == heroe || self.heroe(lider).is_some_and(|l| l.sintetico || self.heroe(heroe).is_some_and(|h| h.cuenta == l.cuenta))
     }
 
     /// El campamento donde está el héroe cuando la orden no lo dice (`comprar_en_campamento` y `repostar_en_campamento` sin `campamento_id`): aquel en el que está dentro
@@ -354,7 +372,8 @@ impl Nucleo {
                 }
                 let referencia = self.tabla_de_precios().precio(*recurso);
                 let precio = precio_unitario(&cr.mercenarios, referencia);
-                let stock = self.stock_de_campamento(*campamento).expect("el campamento existe").de(*recurso);
+                // Lo que no está en venta no se compra aunque un estado viejo lo tenga en el stock (§9.1).
+                let stock = if bienes_en_venta(&cr).contains(recurso) { self.stock_de_campamento(*campamento).expect("el campamento existe").de(*recurso) } else { 0 };
                 let residente = self.campamento_de_residencia(*heroe) == Some(*campamento);
                 // `carro`: `None` = el almacén personal (el del residente, por defecto); si no, el carro que lleva aquí (el del visitante, por defecto).
                 let carro = match pagar_con.unwrap_or(if residente { PagarCon::AlmacenPersonal } else { PagarCon::Carro }) {
@@ -486,6 +505,10 @@ impl Nucleo {
                 let lider_de = columna.filter(|c| self.estado.ejercitos.get(c).is_some_and(|e| e.columna.lider == *heroe));
                 let (oro_disponible, de_la_columna) = match (pagar_con, columna) {
                     (PagarCon::AlmacenPersonal, _) => (de(&self.heroe(*heroe).expect("existe").almacen_personal, Recurso::Oro), None),
+                    // A la puerta solo el Líder paga con el carro de la columna (hallazgo 21).
+                    (PagarCon::Carro, Some(c)) if !self.manda_en_la_columna(*heroe, c) && !self.heroe(*heroe).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Mercenarios(campamento)) => {
+                        return Err(rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, format!("a la puerta, solo el Líder de la columna {} paga con su carro", ids::ejercito(c))));
+                    }
                     (PagarCon::Carro, Some(c)) => (de(&self.estado.ejercitos[&c].columna.carga, Recurso::Oro), Some(c)),
                     (PagarCon::Carro, None) => return Err(rechazo(rechazos::HEROE_SIN_COLUMNA, "para pagar con el carro el héroe debe ir en una columna".into())),
                     (PagarCon::Monedas | PagarCon::AlmacenPlaza | PagarCon::FondoPlaza, _) => return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "las monedas, el almacén y el fondo de la plaza solo pagan contratos de mercenario".into())),
@@ -539,6 +562,8 @@ impl Nucleo {
                 }
                 // La escuadra nueva o repuesta que va en la columna cambia lo que come y a qué velocidad marcha.
                 if let Some(Contenedor::Ejercito(c)) = contenedor {
+                    // La escuadra nueva nace con la moral fija: se pone al día con el hambre de la columna, como al meter tropa por las demás vías (hallazgo 66).
+                    self.sincronizar_hambre(c, t);
                     self.recomponer_columna(c, t, velocidad_antes);
                 }
                 self.emitir_propio(
@@ -625,13 +650,15 @@ impl Nucleo {
 
     /// Anota lo comerciado entre Facciones en los contadores de reposición (§9.3) y, si cuenta, arma la reposición.
     pub(super) fn registrar_comercio_de_mercenarios(&mut self, entre_facciones: bool, carga: &Mercancia) {
+        // Lo de dentro de una Facción no cuenta y no cambia nada: no se marca ningún campamento (revisión del 2026-11-29, hallazgo 37).
+        if !entre_facciones || carga.is_empty() {
+            return;
+        }
         let rm = self.estado.reglas.economia.comercio.mercenarios.clone();
         self.estado.comercio.mercenarios.mercado.registrar_comercio(&rm, entre_facciones, carga);
         self.tocar_todos_los_campamentos();
-        if entre_facciones && !carga.is_empty() {
-            let t = self.estado.ahora;
-            self.armar_reposicion(t);
-        }
+        let t = self.estado.ahora;
+        self.armar_reposicion(t);
     }
 
     /// ¿Hay algo que reponer? Contadores de comercio sin aplicar, o una pila por debajo de su tope.
@@ -665,7 +692,7 @@ impl Nucleo {
         let n = self.geografia.as_ref().map_or(0, |g| g.mapa.campamentos.len() as u32);
         let m = &mut self.estado.comercio.mercenarios;
         let mut campamentos: Vec<StockCampamento> = (0..n).map(|i| m.stock.get(&i).cloned().unwrap_or_else(|| StockCampamento::nuevo(&cr))).collect();
-        if m.mercado.reponer(&cr.mercenarios, t, &mut campamentos) {
+        if m.mercado.reponer(&cr, t, &mut campamentos) {
             let inicial = StockCampamento::nuevo(&cr);
             for (i, s) in campamentos.into_iter().enumerate() {
                 if s == inicial {

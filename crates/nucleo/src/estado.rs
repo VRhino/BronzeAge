@@ -343,7 +343,9 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// BAN69: BAN68 con las paradas de la ruta compuesta en cada encargo (2026-11-23): `mas` y `tramo` tras `llego_en`. BAN68 y anteriores ya no se leen.
 /// BAN70: BAN69 con las procedencias de cada batalla (2026-11-26, entrada 78: el recorte del lugar), al final de cada batalla (`codec_batallas`). BAN69 y
 /// anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN70";
+/// BAN71: BAN70 con los primeros contactos de la visión (2026-11-29, revisión del motor, hallazgo 7): `Estado::contactos_vision`, tras los contratos. BAN70 y
+/// anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN71";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -1236,6 +1238,9 @@ pub struct Estado {
     pub recurrentes: crate::recurrentes::EstadoRecurrentes,
     /// Las ofertas del tablón, los contratos, las fichas de progresión, las esperas tras un despido y lo que aún se puede valorar (Mercenarios_Por_Contrato; BAN54).
     pub contratos: mercenarios::EstadoContratos,
+    /// Los pares `(Facción que ve, Facción vista)` que ya tuvieron su primer contacto (`vision.contacto`, Niebla_De_Guerra §3): lo lleva la visión muestreada
+    /// (`espacial::GeneradorVision`) y va en la foto, para que un reinicio no repita contactos (BAN71).
+    pub contactos_vision: BTreeSet<(u32, u32)>,
     pub generaciones: Generaciones,
     pub cola: Cola<Carga>,
     /// De cada actor, sus últimas `peticion_id` aceptadas en orden de llegada, con la versión que produjeron (a lo sumo `Reglas::limite_idempotencia`).
@@ -1283,6 +1288,7 @@ impl Estado {
             participacion: Default::default(),
             recurrentes,
             contratos: Default::default(),
+            contactos_vision: BTreeSet::new(),
             generaciones: Generaciones::nuevas(),
             cola: Cola::nueva(),
             vistos: BTreeMap::new(),
@@ -1463,6 +1469,11 @@ impl Estado {
         crate::participacion::escribir(&mut w, &self.participacion);
         crate::recurrentes::escribir(&mut w, &self.recurrentes);
         crate::codec_contratos::escribir(&mut w, &self.contratos);
+        w.u64(self.contactos_vision.len() as u64);
+        for &(a, b) in &self.contactos_vision {
+            w.u32(a);
+            w.u32(b);
+        }
 
         let gens = self.generaciones.volcar();
         w.u64(gens.len() as u64);
@@ -1565,10 +1576,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN70`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN71`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN70): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN71): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1701,6 +1712,9 @@ impl Estado {
         s.participacion = crate::participacion::leer(&mut r)?;
         s.recurrentes = crate::recurrentes::leer(&mut r, &s.reglas.economia.militar)?;
         s.contratos = crate::codec_contratos::leer(&mut r)?;
+        for _ in 0..r.cuenta()? {
+            s.contactos_vision.insert((r.u32()?, r.u32()?));
+        }
 
         let mut gens = Vec::new();
         for _ in 0..r.cuenta()? {

@@ -72,6 +72,11 @@ impl Nucleo {
     /// Dónde está un pueblo (la posición de su nodo en el mapa).
     pub fn posicion_de_pueblo(&self, id: u64) -> Option<Punto> {
         let (_, p) = self.pueblo(id)?;
+        self.posicion_del_pueblo(p)
+    }
+
+    /// Como [`Self::posicion_de_pueblo`], con el pueblo ya en la mano (sin buscarlo en todas las plazas).
+    pub fn posicion_del_pueblo(&self, p: &asentamiento::pueblos::Pueblo) -> Option<Punto> {
         crate::economia::posicion_de_pueblo(&self.geografia.as_ref()?.mapa.nodos, p)
     }
 
@@ -150,8 +155,9 @@ impl Nucleo {
             .take_while(|&d| d <= radio)
             .flat_map(|d| (0..24).map(move |g| (d, g)))
             .filter_map(|(d, g)| {
-                let ang = ((g * 15) as f64).to_radians();
-                let p = Punto::new(centro.x + (d as f64 * ang.cos()) as i64, centro.y + (d as f64 * ang.sin()) as i64);
+                // Con la tabla entera de seno y coseno, no con la de la máquina: el mismo punto en Windows y en Linux (revisión del 2026-11-29).
+                let (co, se) = trazado::cos_sen_1000(g * 15);
+                let p = Punto::new(centro.x + d * i64::from(co) / 1000, centro.y + d * i64::from(se) / 1000);
                 self.sitio_de_aldea_sin_ruta(plaza, p, cultivo).ok().filter(|&f| f >= minima).map(|f| (f, p))
             })
             .collect();

@@ -103,6 +103,24 @@ impl Nucleo {
         Ok(())
     }
 
+    /// Las convocatorias de una plaza que cambia de dueño o cae en ruinas se disuelven como si su Líder las cancelara (revisión del 2026-11-29, hallazgo 33): sus integrantes,
+    /// desalojados, ya no van en ninguna y pueden salir por su cuenta de su nueva residencia.
+    pub(super) fn disolver_convocatorias_de_plaza(&mut self, t: Instante, plaza: u64) {
+        let lugar = Lugar::Asentamiento(plaza as u32);
+        let ids: Vec<u64> = self.estado.militar.convocatorias.values().filter(|c| c.lugar == lugar).map(|c| c.id).collect();
+        for id in ids {
+            let Some(c) = self.estado.militar.convocatorias.remove(&id) else { continue };
+            let integrantes: Vec<u64> = c.integrantes.iter().map(|i| i.heroe).collect();
+            self.campana(t, &integrantes, Objetivo::Convocatoria(c.id));
+            self.tr.tocar(Clase::Convocatoria, c.id);
+            for x in &c.peticiones {
+                self.estado.generaciones.subir(entidad_peticion_de_convocatoria(x.heroe));
+            }
+            let avisados = integrantes.iter().filter(|&&h| h != c.lider).count();
+            self.hecho_de_convocatoria(t, "convocatoria.cancelada", (c.faccion, c.lugar), vec![("convocatoria", c.id as i64), ("lider", c.lider as i64), ("avisados", avisados as i64)]);
+        }
+    }
+
     /// Simula que el héroe saldría de su lugar con esta selección. No toca nada.
     fn comprobar_seleccion(&mut self, t: Instante, heroe: u64, lugar: Lugar, seleccion: &Seleccion) -> Result<(), Respuesta> {
         self.validar_salida(t, heroe, lugar, &seleccion.escuadras, &Self::lineas_de(&seleccion.carga), false, &mut Reservas::default()).map(|_| ())
@@ -153,7 +171,7 @@ impl Nucleo {
                         self.avance(t, Dueno::Heroe(*heroe), "uniones", 1);
                     }
                     Union::Pedida { expira_en } => {
-                        self.estado.generaciones.subir(entidad_peticion_de_convocatoria(*heroe));
+                        // Sin subir la generación, que es solo del héroe (hallazgo 62, como en `uniones.rs`).
                         let clave = self.estado.generaciones.clave(entidad_peticion_de_convocatoria(*heroe));
                         self.estado.cola.programar(expira_en, PRIO_LLEGADA, clave, Carga::Militar(SucesoMilitar::CaducaPeticionDeConvocatoria { convocatoria: *convocatoria }));
                         self.hecho_de_convocatoria(t, "convocatoria.union_pedida", del, vec![("convocatoria", *convocatoria as i64), ("heroe", *heroe as i64), ("expiraEn", expira_en)]);
@@ -175,7 +193,6 @@ impl Nucleo {
                 }
                 self.estado.militar.convocatorias.insert(*convocatoria, c);
                 self.tr.tocar(Clase::Convocatoria, *convocatoria);
-                self.estado.generaciones.subir(entidad_peticion_de_convocatoria(*solicitante));
                 let codigo = if *aceptar { "convocatoria.unido" } else { "convocatoria.union_rechazada" };
                 self.hecho_de_convocatoria(t, codigo, del, vec![("convocatoria", *convocatoria as i64), ("heroe", *solicitante as i64)]);
                 if *aceptar {

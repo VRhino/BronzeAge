@@ -13,28 +13,21 @@ use contrato::v1::{self as pb, mensaje_de_servidor as ms, orden, Resultado as R,
 use militar::catalogo::Tropa;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::economia::Mapa;
 use nucleo::proyeccion::ids;
 use nucleo::{Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas, Resultado, Respuesta};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: Instante = MS_POR_MINUTO;
 const HORA: Instante = 60 * MIN;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -70,7 +63,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`, lejos de la protección de un campamento de mercenarios (donde nadie combate).
 fn sitio_junto_a(n: &Nucleo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         let libre = |q: Punto| !n.en_proteccion_de_campamento(q);
         libre(p) && libre(Punto::new(p.x + 12_000, p.y)) && libre(Punto::new(p.x + 9_000, p.y))
             && n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada)

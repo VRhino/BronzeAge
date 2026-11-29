@@ -336,13 +336,22 @@ pub(super) struct Entrega {
 /// cambiado nada más suyo), y cómo quedan las plazas que el cliente tiene con su interior. Una entidad que ya no es del ámbito, o que ya no existe, sale con
 /// `QUITA`. La plaza de `ASENTAMIENTO` y las de `ADMIN` viajan como cambio parcial con máscara contra la que el cliente ya tiene ([`Sesion::plazas`]; si no
 /// se sabe, entera). Sin nada que contar no hay `Delta`: un cambio que no mueve nada de lo que ve el cliente (la ficha de la plaza sin cambios) no cuesta un mensaje.
-pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, cubo: Cubo<'_>) -> Entrega {
+/// Lo proyectado de las plazas en un reparto, para todas sus sesiones: la de una plaza solo depende de si quien mira es de su Facción (`plaza_propia` construye el interior
+/// entero), así que se proyecta una vez por `(plaza, pertenece, propia)` y no una por sesión (revisión del 2026-11-29, hallazgo 36).
+pub(super) type PlazasProyectadas = BTreeMap<(u64, bool, bool), Vec<pb::Cambio>>;
+
+pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, cubo: Cubo<'_>, proyectadas: &mut PlazasProyectadas) -> Entrega {
     let (mut plazas, mut cambios) = (Vec::new(), Vec::new());
     for (&(clase, id), &pertenece) in &cubo.entidades {
         if clase == Clase::Asentamiento && matches!(a, Ambito::Asentamiento(_) | Ambito::Admin) {
             let (cambio, despues) = interior::cambio_de_plaza(n, id, s.plazas.get(&id));
             cambios.extend(cambio);
             plazas.push((id, despues));
+            continue;
+        }
+        if clase == Clase::Asentamiento {
+            let propia = n.estado().asentamientos.get(&id).is_some_and(|x| propios::de_su_faccion(n, s.espectador(), x.faccion));
+            cambios.extend(proyectadas.entry((id, pertenece, propia)).or_insert_with(|| propios::cambios(n, s.espectador(), clase, id, pertenece)).iter().cloned());
             continue;
         }
         cambios.extend(propios::cambios(n, s.espectador(), clase, id, pertenece));
@@ -921,7 +930,8 @@ fn cambios_de_contadores(n: &Nucleo, s: &mut Sesion) -> Vec<pb::Cambio> {
 /// Los ids de los informes de inspección vigentes del héroe de la sesión `h` y de los de campo de su cuenta, que viajan en su `HEROE`.
 fn informes_vigentes(n: &Nucleo, h: u64) -> BTreeSet<String> {
     let Some(cuenta) = n.heroe(h).map(|x| x.cuenta.as_str()) else { return BTreeSet::new() };
-    let de_la_cuenta = n.estado().militar.heroes.values().filter(|x| x.cuenta == cuenta).map(|x| x.heroe.id);
+    // Por el índice de la cuenta (revisión del 2026-11-29: antes recorría todos los héroes del mundo por cada sesión y cada muestreo).
+    let de_la_cuenta = n.estado().militar.heroes_de_cuenta(cuenta).iter().copied();
     de_la_cuenta.flat_map(|x| n.informes_de_inspeccion(x).into_iter().map(move |i| propios::id_de_informe(x, i))).collect()
 }
 
@@ -997,8 +1007,10 @@ fn cambios_de_propias(n: &Nucleo, s: &mut Sesion, f: u32, proyectadas: &mut BTre
         s.propias.clear();
         return Vec::new();
     }
-    let campos: Vec<String> = ["version"].into_iter().chain(propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect();
-    let suyas: Vec<u64> = n.estado().asentamientos.values().filter(|a| a.faccion == f).map(|a| a.id).collect();
+    // Las plazas por el índice de la Facción, y los campos solo si hay algo que mandar (revisión del 2026-11-29: esto corre por cada sesión de Facción tras cada orden).
+    let mut suyas: Vec<u64> = n.plazas_de(f).map(|a| a.id).collect();
+    suyas.sort_unstable();
+    let mut campos: Option<Vec<String>> = None;
     s.propias.retain(|p, _| suyas.contains(p));
     let mut cambios = Vec::new();
     for p in suyas {
@@ -1022,7 +1034,7 @@ fn cambios_de_propias(n: &Nucleo, s: &mut Sesion, f: u32, proyectadas: &mut BTre
             id: crate::proyeccion::ids::asentamiento(p),
             datos: Some(pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Asentamiento(datos)) }),
             reemplaza: false,
-            campos: campos.clone(),
+            campos: campos.get_or_insert_with(|| ["version"].into_iter().chain(propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect()).clone(),
             ..Default::default()
         });
     }

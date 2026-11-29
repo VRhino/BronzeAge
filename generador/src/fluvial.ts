@@ -1,6 +1,7 @@
 // Formas del río de la fase 5 (experimento/rios): meandros que migran y dejan brazos muertos, y ríos trenzados.
 import type { LagoZona, Point } from './tipos';
 import { potencia } from './potencia';
+import { createRng, derivarSeed } from './rng';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const suave = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
@@ -82,6 +83,8 @@ export function migrar(puntos: readonly Point[], series: { caudal: readonly numb
     return { d, q };
   };
   const largoBase = recorrido(base).at(-1)!;
+  // ¿Se movió algún punto? Con «el mismo número de puntos» (tras remuestrear a otro paso) se podía tirar una migración hecha (revisión del motor, 2026-11-29).
+  let movido = false;
   for (let vuelta = 0; vuelta < M.vueltas; vuelta++) {
     const n = ps.length;
     if (recorrido(ps).at(-1)! >= M.sinuosidad * largoBase) break;
@@ -110,6 +113,7 @@ export function migrar(puntos: readonly Point[], series: { caudal: readonly numb
       let suma = 0, pesos = 0;
       for (let k = -radio; k <= radio; k++) { const j = i + k; if (j < 1 || j > n - 2) continue; suma += paso[j]! * campana[Math.abs(k)]!; pesos += campana[Math.abs(k)]!; }
       const mover = suma / pesos, w = ancho[i]!;
+      if (mover !== 0) movido = true;
       const a = ps[i - 1]!, b = ps[i + 1]!, tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1;
       nuevos[i] = { x: ps[i]!.x - (ty / l) * mover, y: ps[i]!.y + (tx / l) * mover };
       const { d, q } = alBase(nuevos[i]!, i / (n - 1)), tope = cinturon[i]! * M.holgura + w;
@@ -139,7 +143,7 @@ export function migrar(puntos: readonly Point[], series: { caudal: readonly numb
     r = remuestrear(nuevos, [caudal, valle, cinturon, ancho], anchoMedio * M.paso);
     ps = r.puntos; [caudal, valle, cinturon, ancho] = r.series as [number[], number[], number[], number[]];
   }
-  if (!cortes.length && ps.length === puntos.length) return sinCambio;
+  if (!cortes.length && !movido) return sinCambio;
   const fin = remuestrear(ps, [caudal, valle, cinturon], Math.max(10, Math.min(45, anchoMedio * 1.2)));
   // el cinturón que puede ocupar ya el río (lo que se aparta del trazado sin meandro como mucho): la vega lo cubre entero
   return { puntos: fin.puntos, caudal: fin.series[0]!, valle: fin.series[1]!, cinturon: fin.series[2]!.map(c => (c > 0 ? c * M.holgura + anchoMedio : 0)),
@@ -202,8 +206,8 @@ export function zonasTrenzadas(puntos: readonly Point[], valle: readonly number[
  * el brazo acabaría al otro lado del río). */
 export function brazosTrenzados(puntos: readonly Point[], ancho: readonly number[], i: number, j: number, semilla: number, aparteMinimo = 0): Point[][] {
   const T = TRENZAS, s = recorrido(puntos), xs = puntos.map(p => p.x), ys = puntos.map(p => p.y), brazos: Point[][] = [];
-  let azar = Math.abs(Math.sin(semilla * 12.9898) * 43758.5453) % 1;
-  const siguiente = () => (azar = (azar * 9301 + 49297) % 233280 / 233280);
+  // El azar del generador (hallazgo 53, 2026-11-29): el LCG de antes guardaba el valor ya dividido y se atascaba en 0,22.
+  const siguiente = createRng(derivarSeed(semilla, 'trenzas-1'));
   let k = i, lado = siguiente() < 0.5 ? 1 : -1;
   while (k < j) {
     const w = ancho[k]!, largo = w * (T.barra[0] + (T.barra[1] - T.barra[0]) * siguiente());

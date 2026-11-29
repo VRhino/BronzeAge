@@ -255,6 +255,26 @@ async fn desconexion_limpia() {
     esperar_sesiones(&nucleo, 0).await;
 }
 
+/// Revisión del 2026-11-29 (hallazgo 6): un cliente que deja de dar señales (aquí, que no lee y por tanto no contesta los pings) pierde la sesión como
+/// en una caída; uno que lee sigue dentro aunque no mande nada, porque contesta solo los pings del WebSocket.
+#[tokio::test]
+async fn una_conexion_muda_se_cierra_y_una_viva_sigue() {
+    let config = Config { latido_ws: Duration::from_millis(50), timeout_inactividad: Duration::from_millis(300), ..Config::default() };
+    let (srv, nucleo) = arrancar(config).await;
+    let (mut viva, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    let (muda, _) = ClientePrueba::entrar(srv.direccion, hola("ok:beto", TipoCliente::ClienteUnity)).await;
+    esperar_sesiones(&nucleo, 2).await;
+    // La viva lee (y así contesta los pings) durante el doble del plazo; la muda no lee nada.
+    let _ = tokio::time::timeout(Duration::from_millis(600), async {
+        while viva.recibir().await.is_some() {}
+    })
+    .await;
+    esperar_sesiones(&nucleo, 1).await;
+    viva.ping(1).await;
+    assert!(matches!(viva.esperar().await.cuerpo, Some(ms::Cuerpo::Pong(_))), "la que leía sigue abierta");
+    drop(muda);
+}
+
 #[tokio::test]
 async fn una_sola_sesion_por_cliente() {
     let (srv, nucleo) = arrancar(Config::default()).await;

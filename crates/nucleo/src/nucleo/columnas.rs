@@ -76,13 +76,20 @@ impl Nucleo {
     /// Las escuadras que lleva la columna, **en el orden en que entran en combate** (el de sus ids).
     pub fn escuadras_de_columna(&self, id: u64) -> Vec<&Escuadra> {
         let Some(e) = self.estado.ejercitos.get(&id) else { return vec![] };
-        e.columna.escuadras.iter().filter_map(|&s| self.escuadra(s).map(|(_, esc)| esc)).collect()
+        self.escuadras_a_bordo(e).collect()
+    }
+
+    /// Las escuadras de la columna buscadas entre sus participantes, no entre todos los héroes del mundo (hallazgo 48); una que no sea de ninguno, en todos.
+    fn escuadras_a_bordo<'a>(&'a self, e: &'a Ejercito) -> impl Iterator<Item = &'a Escuadra> + 'a {
+        e.columna.escuadras.iter().filter_map(move |&s| {
+            e.columna.participantes.iter().find_map(|p| self.heroe(p.heroe)?.heroe.escuadra(s)).or_else(|| self.escuadra(s).map(|(_, esc)| esc))
+        })
     }
 
     /// Soldados en pie que lleva la columna (los que comen y los que la hacen ver más lejos).
     pub fn soldados_de_columna(&self, id: u64) -> Option<i64> {
         let e = self.estado.ejercitos.get(&id)?;
-        Some(racion::soldados(e.columna.escuadras.iter().filter_map(|&s| self.escuadra(s).map(|(_, esc)| esc))))
+        Some(racion::soldados(self.escuadras_a_bordo(e)))
     }
 
     /// Trigo por minuto que come la columna ahora (milésimas), derivado de su composición y de si marcha.
@@ -353,9 +360,10 @@ impl Nucleo {
         }
     }
 
-    /// Venció el plazo de la formación sin llegar al mínimo: se deshace (cada uno vuelve a su columna personal con lo suyo).
+    /// Venció el plazo de la formación sin llegar al mínimo: se deshace (cada uno vuelve a su columna personal con lo suyo). En una batalla no: se deshace al salir de ella
+    /// ([`Self::reponer_columna`]), porque quien naciera fuera quedaría en el mapa mientras combate.
     fn caduca_formacion(&mut self, id: u64, t: Instante) {
-        if !self.estado.ejercitos.get(&id).is_some_and(|e| e.columna.formacion_vencida(t)) {
+        if !self.estado.ejercitos.get(&id).is_some_and(|e| !e.en_batalla && e.columna.formacion_vencida(t)) {
             return;
         }
         self.deshacer_formacion(id, t);
@@ -547,6 +555,8 @@ impl Nucleo {
             self.estado.cola.programar(t, PRIO_SALIDA, clave, Carga::SalidaDelMundo);
         }
         self.evento("ejercito.sale_de_batalla", t, id, Some(punto), vec![]);
+        // La formación cuyo plazo venció en la batalla se deshace ahora.
+        self.caduca_formacion(id, t);
         true
     }
 

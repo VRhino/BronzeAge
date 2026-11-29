@@ -176,8 +176,7 @@ fn motivo(h: &EventoNucleo) -> Option<&str> {
 fn bandidos(e: &mut E, m: &M, centro: Punto, nivel: u8) -> u64 {
     for radio in (0..40).map(|k| 4_000 + 2_000 * k) {
         for grado in (0..360).step_by(45) {
-            let a = f64::from(grado).to_radians();
-            let p = pisable(&m.0, Punto::new(centro.x + (radio as f64 * a.cos()) as i64, centro.y + (radio as f64 * a.sin()) as i64), 0, 0);
+            let p = pisable(&m.0, comun::real::hacia(centro, radio as i64, grado as i32), 0, 0);
             let r = mc::dar(&mut e.n, "admin", Comando::ColocarBandidos { posicion: p, nivel });
             if r.aceptada() {
                 return r.creadas[0];

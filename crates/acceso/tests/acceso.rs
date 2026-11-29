@@ -352,3 +352,20 @@ async fn sin_codigo_de_servidores_no_hay_cuentas_de_servidor_de_batalla() {
     let c = a.registrar("quien", "una clave larga", Some("x")).await.unwrap();
     assert!(c.bot && !c.servidor);
 }
+
+/// Revisión del 2026-11-29 (hallazgo 14): tras cinco claves malas seguidas para un nick desde una IP, las siguientes se frenan un minuto sin probar la
+/// clave (ni la buena); desde otra IP no, y pasado el minuto vuelve a entrar.
+#[tokio::test]
+async fn las_claves_malas_seguidas_frenan_el_login_un_minuto() {
+    let a = Acceso::en_memoria(Config { coste: Coste::PRUEBAS, ..Config::default() });
+    a.registrar("ana", "una clave larga", None).await.unwrap();
+    let (ip, otra) = (Some("10.0.0.1".parse().unwrap()), Some("10.0.0.2".parse().unwrap()));
+    let t = 1_000_000;
+    for _ in 0..acceso::FALLOS_ANTES_DEL_FRENO {
+        assert!(matches!(a.entrar_desde(ip, "ana", "mala mala mala", t).await, Err(ErrorLogin::Credenciales)));
+    }
+    assert!(matches!(a.entrar_desde(ip, "ana", "una clave larga", t).await, Err(ErrorLogin::Frenado)), "frenado aunque acierte");
+    assert!(a.entrar_desde(otra, "ana", "una clave larga", t).await.is_ok(), "otra IP no");
+    assert!(a.entrar_desde(ip, "ana", "una clave larga", t + acceso::FRENO_MS).await.is_ok(), "pasado el minuto entra");
+    assert!(matches!(a.entrar_desde(ip, "ana", "mala mala mala", t + acceso::FRENO_MS).await, Err(ErrorLogin::Credenciales)), "acertar borra la racha");
+}

@@ -203,7 +203,9 @@ fn crear_pedir_responder_nombrar_y_dejar_la_faccion_con_la_sucesion_del_trono() 
     assert_eq!(e.ord("bea", Comando::AsignarRey { heroe: bea, faccion: 1, designado: bea }).resultado, Resultado::SinCambios, "ya es el Rey");
     let abandonada = &e.hechos("faccion.abandonada")[0];
     assert_eq!((dato(abandonada, "faccion"), dato(abandonada, "heroe")), (1, ana as i64));
-    // La última que se va deja la Facción sin Rey; quien entra después es su Rey (5A-8).
+    // La última que se va deja la Facción sin Rey; quien entra después es su Rey (5A-8). Desde el 2026-11-29 solo si la Facción conserva una plaza o una relación: sin
+    // nada, se borra (`crear_y_dejar_una_faccion_sin_nada_la_borra`). Aquí, aliada de Tebas.
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: tebas, relacion: Some(nucleo::Relacion::Alianza) });
     e.ok("bea", Comando::DejarFaccion { heroe: bea });
     assert_eq!((e.faccion(1).rey, e.faccion(1).ciudadanos.len()), (None, 0));
     e.ok("cai", Comando::SolicitarIngreso { heroe: cai, faccion: 1 });
@@ -213,6 +215,22 @@ fn crear_pedir_responder_nombrar_y_dejar_la_faccion_con_la_sucesion_del_trono() 
     assert!(!e.hechos("cargo.embajador_asignado").is_empty());
     // Quien acaba de dejar su Facción crea otra al instante (2026-11-19).
     assert_eq!(e.crear("bea", bea, "Argos"), 3);
+}
+
+#[test]
+fn crear_y_dejar_una_faccion_sin_nada_la_borra() {
+    // Decisión del autor del 2026-11-29: la Facción que se queda sin ciudadanos, sin plazas y sin relaciones se borra con su tablón; su id no se vuelve a dar.
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let ana = e.heroe("ana");
+    let f = e.crear("ana", ana, "Micenas");
+    assert!(e.n.tablon_de(nucleo::misiones::Dueno::Faccion(f)).is_some());
+    e.ok("ana", Comando::DejarFaccion { heroe: ana });
+    assert!(e.n.faccion(f).is_none(), "se borra");
+    assert!(e.n.tablon_de(nucleo::misiones::Dueno::Faccion(f)).is_none(), "con su tablón");
+    assert_eq!(dato(&e.hechos("faccion.disuelta")[0], "faccion"), i64::from(f));
+    e.avanzar(DIA);
+    assert_eq!(e.crear("ana", ana, "Micenas"), f + 1, "su id no se vuelve a dar, y su nombre queda libre");
 }
 
 #[test]
@@ -498,10 +516,11 @@ fn la_politica_viaja_en_la_foto() {
     let e = guion(m, &|e, ms| e.avanzar(ms));
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.politica.clone(), s.hash()), (e.n.estado().politica.clone(), e.n.hash_estado()));
-    assert!(s.politica.facciones.iter().count() == 2 && s.militar.heroes.values().any(|h| h.residencia_cambiada_en.is_some()));
+    // Una sola: Micenas, que ana creó y dejó sin plaza ni relaciones, se borró (2026-11-29), y la foto lo conserva.
+    assert!(s.politica.facciones.iter().count() == 1 && s.militar.heroes.values().any(|h| h.residencia_cambiada_en.is_some()));
     // El nombre de la plaza y su marca de capital viajan en la foto y mueven el hash (5C).
     let plaza = *s.asentamientos.keys().next().unwrap();
     assert_eq!(s.asentamientos[&plaza].nombre, "Nueva Micenas");
@@ -607,7 +626,10 @@ fn la_distancia_a_la_capital_sube_el_mantenimiento_de_la_plaza_lejana() {
         let a = e.plaza(m, 0, "fundador");
         e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
         // Con 3 parcelas (sobrada), a 1.215 u de la capital (×5) cae en ruinas en dos días; con 4 (todo su espacio), aguanta.
-        let pb = comun::real::sitio_con_parcelas(&e.n, &m.0, 2, 1, 4);
+        // Junto al campamento más lejano del 0 (el 2 hasta el mundo del 2026-11-29, que lo dejó a menos de 1.000 u).
+        let c0 = comun::real::campamento(&m.0, 0);
+        let lejos = (0..m.0.campamentos().len()).max_by_key(|&i| comun::real::campamento(&m.0, i).dist(c0)).unwrap();
+        let pb = comun::real::sitio_con_parcelas(&e.n, &m.0, lejos, 1, 4);
         let b = fundar(&mut e.n, "fundadora", 1, pb);
         let d = e.n.estado().asentamientos[&a].posicion.dist(e.n.estado().asentamientos[&b].posicion);
         assert!(d > 1_000_000, "a {d} milésimas");
@@ -649,10 +671,29 @@ fn cada_plaza_nace_con_un_nombre_libre_y_quien_reside_en_ella_lo_cambia() {
     // Como mucho 32 caracteres (no bytes) y único entre las plazas vivas, sin mirar tildes ni mayúsculas (5C-6).
     let renombrar = |e: &mut E, nombre: &str| e.ord("fundador", Comando::RenombrarAsentamiento { heroe: fundador, asentamiento: a, nombre: nombre.into() });
     assert_eq!(codigo(&renombrar(&mut e, &"x".repeat(33))), rechazos::ASENTAMIENTO_NOMBRE_LARGO);
+    assert_eq!(codigo(&renombrar(&mut e, "Ar\ngos")), rechazos::ASENTAMIENTO_NOMBRE_CONTROL);
+    assert_eq!(codigo(&renombrar(&mut e, "Argos\u{7}x")), rechazos::ASENTAMIENTO_NOMBRE_CONTROL);
     assert!(renombrar(&mut e, &"á".repeat(32)).aceptada(), "32 caracteres de dos bytes caben");
     let otra = nb.to_uppercase();
     assert_eq!(codigo(&renombrar(&mut e, &otra)), rechazos::ASENTAMIENTO_NOMBRE_DUPLICADO, "{otra}: el de B, en mayúsculas");
     // Vacío: la plaza se queda sin nombre (y dos plazas sin nombre no chocan).
     e.ok("fundador", Comando::RenombrarAsentamiento { heroe: fundador, asentamiento: a, nombre: "   ".into() });
     assert_eq!(nucleo::proyeccion::ficha_de_asentamiento(&e.n.estado().asentamientos[&a], &[], None).nombre, None);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 91): la Facción que se borra devuelve sus Caravanas de Fundación (sin ciudadanos que cobren, lo que costaron se pierde); si quedara alguna con su
+/// bandera, atacarla la haría renacer al declararle la guerra.
+#[test]
+fn la_faccion_que_se_borra_no_deja_caravanas_de_fundacion_con_su_bandera() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let ana = e.heroe("ana");
+    let f = e.crear("ana", ana, "Micenas");
+    let col = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: ana, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
+    let suyas = |e: &E| e.n.estado().fundacion.caravanas.values().filter(|c| c.faccion == Some(f)).count();
+    assert_eq!(suyas(&e), 1);
+    e.ok("ana", Comando::DejarFaccion { heroe: ana });
+    assert!(e.n.faccion(f).is_none(), "se borra");
+    assert_eq!(suyas(&e), 0, "y su caravana con ella");
 }

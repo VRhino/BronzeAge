@@ -16,26 +16,19 @@ use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use militar::racion::{self, Estado as Marcha};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Carga, Comando, Nucleo, Peticion, Relacion, Reglas, Resultado, Respuesta, SucesoMilitar};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -66,15 +59,14 @@ fn campamento(m: &Mundo, i: usize) -> Punto {
 /// Un sitio verde con mucho bosque a 10 u cerca del campamento `i`: una plaza que no cae en ruinas por falta de madera.
 /// Algo de tierra fértil (77 o más) a menos de 6 u: sin ella la plaza no crece.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) && fertil(m, p) {
                 return p;
             }
@@ -430,6 +422,20 @@ fn el_residente_no_vacia_el_carro_al_entrar_el_carro_ocupa_su_capacidad_y_vaciar
 }
 
 #[test]
+fn un_id_de_plaza_de_mas_de_32_bits_se_rechaza_sin_rastro() {
+    // Hallazgo 61: `as-<2³² + plaza>` pasaba las comprobaciones como la plaza truncada y tumbaba el núcleo al recordar el interior.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let a = e.a;
+    let (ana, _) = e.con_milicia("ana");
+    let largo = a + (1u64 << 32);
+    assert_eq!(e.rechazada("ana", Comando::SalirAlMundo { asentamiento: largo, heroe: ana, escuadras: vec![], carga: vec![] }), rechazos::ASENTAMIENTO_DESCONOCIDO);
+    let movilizar = Comando::MovilizarEjercito { asentamiento: largo, heroe: ana, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar, caravana_fundacion: None };
+    assert_eq!(e.rechazada("ana", movilizar), rechazos::ASENTAMIENTO_DESCONOCIDO);
+}
+
+#[test]
 fn una_convocatoria_parte_con_el_carro_del_residente_y_con_la_columna_entera_del_visitante() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
@@ -556,7 +562,7 @@ fn una_foto_con_el_acceso_cambiado_se_recupera_y_la_anterior_se_rechaza() {
     e.avanzar(HORA);
     e.ok("admin", comun::acceso(e.a, false, true, true));
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.asentamientos[&e.a].puerta.cerrada_a, Some(politica::Grupos::de([politica::Grupo::Aliados])));
     assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes.clone(), e.n.estado().hash()));

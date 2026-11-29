@@ -275,7 +275,7 @@ fn persecuciones(x: &Entrada) -> Vec<Metrica> {
 fn economia(x: &Entrada) -> Vec<Metrica> {
     let m = &x.corrida.medidas;
     let gasto = |etiquetas: &[&str], r: Recurso| m.gasto.iter().filter(|((e, rc), _)| etiquetas.contains(e) && *rc == r).map(|(_, n)| n).sum::<i64>() as f64 / U;
-    let salidas = ["MovilizarEjercito", "SalirAlMundo", "ConvocarEjercito", "UnirseAEjercito", "Repostar"];
+    let salidas = ["MovilizarEjercito", "SalirAlMundo", "PartirConvocatoria", "UnirseAEjercito", "UnirseAlConvoy", "Repostar"];
     let equipo: Vec<String> = m.gasto.iter().filter(|((e, r), _)| *e == "ReclutarTropa" && *r != Recurso::Oro).map(|((_, r), n)| format!("{} {}", r.nombre(), r3(*n as f64 / U))).collect();
     vec![
         metrica("oro_reclutar", "Oro gastado en reclutar", "oro", INFO, Some(gasto(&["ReclutarTropa"], Recurso::Oro)), "Heroe_Y_Tropa §11 (oro por escalón)", &format!("Equipo gastado: {}.", if equipo.is_empty() { "nada".into() } else { equipo.join(", ") })),

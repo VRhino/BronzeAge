@@ -42,6 +42,15 @@ impl Nucleo {
         self.apuntar_renombre(t, heroe, d.renombre.grado_medalla[usize::from(grado) - 1]);
     }
 
+    /// Sumar soldados a la escuadra de `tropa` de `heroe` mientras está en una batalla los perdería: el resultado la deja con los supervivientes de los que entraron (revisión del
+    /// 2026-11-29, hallazgo 106). Quien suma lo comprueba antes con esto (`escuadra.en_batalla`).
+    pub(in crate::nucleo) fn escuadra_de_tropa_libre(&self, heroe: u64, tropa: Tropa) -> Result<(), Respuesta> {
+        match self.heroe(heroe).and_then(|h| h.heroe.escuadra_de(tropa)).is_some_and(|e| e.reserva_batalla.is_some()) {
+            true => Err(Respuesta::rechazo(rechazos::ESCUADRA_EN_BATALLA, "esa escuadra está en una batalla: no se le suman soldados hasta que acabe", self.estado.version)),
+            false => Ok(()),
+        }
+    }
+
     /// Suma `soldados` a la escuadra de `tropa` de `heroe`, sin pasar de los que lleva una completa: se la suma donde esté (una escuadra por tropa en toda la partida,
     /// Campamentos_Mercenarios §5.3) o, si no tiene, nace una nueva en su campamento (sin plaza de origen). Lo que sobra se pierde. Devuelve su id, si es nueva y cuántos soldados se
     /// sumaron de verdad. No usa `dar_escuadra`, que mete la nueva en la columna del héroe sin mirar el Liderazgo: el premio y la recompensa se reclaman también con la columna a la
@@ -92,6 +101,7 @@ impl Nucleo {
         if self.estado.contratos.fichas.get(&heroe).is_none_or(|f| f.premios == 0) {
             return Err(rechazo(MERCENARIO_SIN_PREMIO, "no tienes ninguna escuadra de premio por reclamar"));
         }
+        self.escuadra_de_tropa_libre(heroe, tropa)?;
         // Su campamento base: el de su contrato o, sin contrato, aquel donde reside.
         let base = self.estado.contratos.contratos.get(&heroe).map(|c| c.campamento_base).or_else(|| self.campamento_de_residencia(heroe));
         let campamento = base.ok_or_else(|| rechazo(MERCENARIOS_NO_RESIDES, "el premio se reclama en tu campamento base: el de tu contrato o, sin contrato, aquel donde resides"))?;
@@ -139,6 +149,22 @@ mod pruebas {
     /// Los hechos de ese código que ha dado la transición en curso, en orden.
     fn hechos<'a>(n: &'a Nucleo, codigo: &str) -> Vec<&'a EventoNucleo> {
         n.tr.eventos.iter().filter(|e| e.codigo == codigo).collect()
+    }
+
+    /// Revisión del 2026-11-29 (hallazgo 106): el premio no se suma a una escuadra que está en una batalla (el resultado la dejaría con los supervivientes de los que entraron y se
+    /// perderían los soldados y el premio). Se rechaza sin gastar el premio.
+    #[test]
+    fn el_premio_no_se_suma_a_una_escuadra_en_batalla() {
+        let mut n = nucleo_con_bot();
+        n.estado.contratos.fichas.get_mut(&BOT).unwrap().premios = 1;
+        let mr = n.estado.reglas.economia.militar.clone();
+        let mut s = Escuadra::nueva(&mr, 99, BOT, Tropa::MiliciaLanceros, 5, None, 0);
+        s.reserva_batalla = Some(1);
+        n.heroe_mut(BOT).heroe.escuadras.push(s);
+        let p = Peticion::nueva("bot", "p", Comando::ReclamarPremioDeRango { heroe: BOT, tropa: Tropa::MiliciaLanceros });
+        let r = n.reclamar_premio_de_rango(0, &p, BOT, Tropa::MiliciaLanceros).expect_err("en batalla");
+        assert!(matches!(r.resultado, crate::Resultado::Rechazada { codigo, .. } if codigo == rechazos::ESCUADRA_EN_BATALLA), "{r:?}");
+        assert_eq!(n.estado.contratos.fichas[&BOT].premios, 1, "el premio sigue sin gastar");
     }
 
     #[test]

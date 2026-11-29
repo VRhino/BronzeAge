@@ -108,6 +108,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `trueque.mismo_asentamiento` | `TRUEQUE_MISMO_ASENTAMIENTO` | — |
 | `trueque.lado_vacio` | `TRUEQUE_LADO_VACIO` | — |
 | `trueque.cantidad_no_positiva` | `TRUEQUE_CANTIDAD_NO_POSITIVA` | — |
+| `trueque.cantidad_excesiva` | `TRUEQUE_CANTIDAD_EXCESIVA` | Una línea pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`: lo más que lleva de una vez la flota de una plaza). |
+| `trueque.demasiados` | `TRUEQUE_DEMASIADOS` | La plaza ya tiene `TRUEQUE.maxPropuestosPorPlaza` trueques propuestos sin contestar. |
 | `trueque.recurso_repetido` | `TRUEQUE_RECURSO_REPETIDO` | — |
 | `trueque.no_esta_propuesto` | `TRUEQUE_NO_ESTA_PROPUESTO` | — |
 | `trueque.propuesta_vencida` | `TRUEQUE_PROPUESTA_VENCIDA` | — |
@@ -121,6 +123,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.desconocida` | `ORDEN_DESCONOCIDA` | — |
 | `orden.no_activa` | `ORDEN_NO_ACTIVA` | — |
 | `orden.cantidad_no_positiva` | `ORDEN_CANTIDAD_NO_POSITIVA` | — |
+| `orden.cantidad_excesiva` | `ORDEN_CANTIDAD_EXCESIVA` | La cantidad pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`). |
+| `orden.demasiadas` | `ORDEN_DEMASIADAS` | La plaza ya tiene `MERCADO.maxActivasPorPlaza` órdenes activas. |
 | `orden.sin_stock` | `ORDEN_SIN_STOCK` | — |
 | `mostrador.no_es_lider` | `MOSTRADOR_NO_ES_LIDER` | — |
 | `mostrador.orden_ajena` | `MOSTRADOR_ORDEN_AJENA` | — |
@@ -533,6 +537,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `inspeccion.plaza_propia` | `INSPECCION_PLAZA_PROPIA` | — |
 | `inspeccion.lejos` | `INSPECCION_LEJOS` | — |
 | `inspeccion.a_cubierto` | `INSPECCION_A_CUBIERTO` | — |
+| `inspeccion.fuera_de_vista` | `INSPECCION_FUERA_DE_VISTA` | No se ve desde la columna del héroe, o no existe: los dos casos se contestan igual (decisión del autor del 2026-11-29). |
 
 ### La intel de las tabernas (4H T3d; Niebla_De_Guerra §6)
 
@@ -605,6 +610,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `batalla.lado_distinto` | `BATALLA_LADO_DISTINTO` | Pidió un bando distinto del que le toca (el mensaje dice cuál). |
 | `batalla.no_puede_cancelar` | `BATALLA_NO_PUEDE_CANCELAR` | Solo quien la inició la cancela, y antes de que empiece la partida. |
 | `batalla.ya_empezada` | `BATALLA_YA_EMPEZADA` | `bajarse_de_batalla` con la partida ya empezada: se sale desde dentro y la salida la cuenta el servidor de batalla (2026-11-16). |
+| `batalla.obligada_a_pelear` | `BATALLA_OBLIGADA_A_PELEAR` | `bajarse_de_batalla` del defensor en campo abierto: la columna atacada está obligada a pelear (decisión del autor del 2026-11-29). |
 | `batalla.sin_elegir_escuadras` | `BATALLA_SIN_ELEGIR_ESCUADRAS` | `unirse_a_batalla` con escuadras elegidas fuera de su base: fuera de ella las elegidas son todas las que lleva (2026-11-16). |
 | `batalla.ya_asignada` | `BATALLA_YA_ASIGNADA` | Otro servidor la tiene: gana la primera asignación. |
 | `batalla.en_convocatoria` | `BATALLA_EN_CONVOCATORIA` | Un asedio en convocatoria no se publica ni se asigna. |
@@ -661,6 +667,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `asentamiento.nombre_largo` | `ASENTAMIENTO_NOMBRE_LARGO` | El nombre recortado pasa de `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres. |
 | `asentamiento.nombre_duplicado` | `ASENTAMIENTO_NOMBRE_DUPLICADO` | Otra plaza viva ya se llama así (sin mirar tildes ni mayúsculas). |
+| `asentamiento.nombre_control` | `ASENTAMIENTO_NOMBRE_CONTROL` | El nombre lleva caracteres de control (un salto de línea, una campana...). |
 
 ### El nombre de una caravana (pedido del autor del 2026-11-02)
 

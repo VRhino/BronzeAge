@@ -9,29 +9,22 @@ use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo};
 use asentamiento::Recurso::{self, *};
 use base::{Instante, Punto, MS_POR_MINUTO};
 use comercio::caravana::{EstadoCaravana, TipoCaravana};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::economia::Mapa;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use nucleo::{rechazos, Ajustes, Arranque, Carga, Comando, Nucleo, Peticion, Reglas, Resultado, Respuesta, SucesoMilitar};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -78,12 +71,12 @@ fn dato(h: &Hecho, clave: &str) -> i64 {
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`: una plaza que no cae en ruinas por falta de madera.
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 /// Un sitio fundable, verde y rico a `r` del punto `c` (o, si no hay, a 2, 4 o 6 u más: el nodo sigue en la zona inicial de 24 u).
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..4).flat_map(|k| (0..36).map(move |g| (r + k * 2_000, ((g * 10) as f64).to_radians()))).map(|(r, a)| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..4).flat_map(|k| (0..36).map(move |g| (r + k * 2_000, g * 10))).map(|(r, g)| comun::real::hacia(c, r, g)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
@@ -314,8 +307,7 @@ fn un_nodo_sin_ruta_por_tierra_hasta_la_madre_no_admite_pueblo() {
     let sin_ruta = |i: usize| {
         let nodo = mapa.nodos[i].pos;
         (13..=23).step_by(2).flat_map(|d| (0..24).map(move |g| (d * 1_000, g))).find_map(|(d, g)| {
-            let a = ((g * 15) as f64).to_radians();
-            let p = Punto::new(nodo.x + (d as f64 * a.cos()) as i64, nodo.y + (d as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(nodo, d as i64, (g * 15) as i32);
             (m.1.ruta(nodo, p, &rutas::Opciones::default()).is_none() && n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none())).then_some(p)
         })
     };
@@ -336,12 +328,12 @@ fn vale_desde_el_nivel_1_y_respeta_el_cupo_que_libera_destruirlo_a_mano() {
     let mut uno = montar(m, 7, 1);
     let (plaza, cobre) = (uno.plaza, uno.cobre);
     uno.ok("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: cobre });
-    if let Some(punto) = uno.n.sitio_de_aldea(plaza, Cultivo::Trigo) {
-        uno.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
-        if let Some(punto) = uno.n.sitio_de_aldea(plaza, Cultivo::Trigo) {
-            assert_eq!(uno.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo }), rechazos::PUEBLO_SIN_CUPO, "en el nivel 1 caben dos pueblos");
-        }
-    }
+    // Revisión del 2026-11-29 (hallazgo 38): antes, con `if let`, la aserción del cupo podía no ejecutarse nunca.
+    // Con el extractor y la aldea, el cupo del nivel 1 está lleno: otro nodo que el panel ofrecía antes de la aldea se rechaza por el cupo.
+    let punto = uno.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay sitio para la aldea");
+    let otro = uno.n.candidatos_de_pueblo(plaza).first().map(|c| c.0).expect("la zona ofrece otro nodo");
+    uno.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
+    assert_eq!(uno.rechazada("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: otro }), rechazos::PUEBLO_SIN_CUPO, "en el nivel 1 caben dos pueblos, la aldea incluida");
 
     // Una plaza con al menos otros dos nodos de pueblo a 12 u (la zona de nivel 2 llega a 15): con el relieve de 2026-10-30 no todos los sitios los tienen.
     let mapa = Mapa::de(&m.0);
@@ -1281,7 +1273,7 @@ fn una_foto_con_un_heroe_dentro_de_un_pueblo_se_recupera_y_la_anterior_se_rechaz
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 10_000 });
     e.ok("neu", Comando::EntrarEnPueblo { pueblo, heroe: h });
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Pueblo(pueblo));
     assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes.clone(), e.n.estado().hash()));
@@ -1315,7 +1307,7 @@ fn el_pueblo_ajeno_que_se_vio_en_obra_se_recuerda_en_obra_aunque_despues_se_term
     let EstadoPueblo::EnObra { completa_en } = e.pueblo(pueblo).estado else { panic!("debía estar en obra") };
     let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
     // Una columna de F2 lo ve en obra al pasar y se va lejos antes de que acabe.
-    let tierra = |r: i64| (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(sitio.x + (r as f64 * a.cos()) as i64, sitio.y + (r as f64 * a.sin()) as i64)).find(|q| m.0.transitable_en(q.x, q.y)).expect("tierra");
+    let tierra = |r: i64| (0..36).map(|g| comun::real::hacia(sitio, r, (g * 10) as i32)).find(|q| m.0.transitable_en(q.x, q.y)).expect("tierra");
     let (junto, lejos) = (tierra(10_000), tierra(60_000));
     let beto = e.columna("beto", 2, junto);
     e.avanzar(MIN);
@@ -1340,7 +1332,7 @@ fn el_pueblo_ajeno_se_recuerda_como_una_ciudad_y_se_olvida_cuando_se_vuelve_a_mi
     // Una columna de F2 (un héroe solo: ve 15) espera a 10 u del pueblo, fuera de lo que ocupa cualquier plaza (allí se quedaría en su contorno), y se va lejos.
     let plazas: Vec<(Punto, i64)> = e.n.estado().asentamientos.values().map(|a| (a.posicion, e.n.radio_de_plaza(a))).collect();
     let libre = |q: &Punto| plazas.iter().all(|&(c, r)| q.dist(c) > r + 1_000);
-    let tierra = |r: i64| (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(sitio.x + (r as f64 * a.cos()) as i64, sitio.y + (r as f64 * a.sin()) as i64)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
+    let tierra = |r: i64| (0..36).map(|g| comun::real::hacia(sitio, r, (g * 10) as i32)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
     let (junto, lejos) = (tierra(10_000), tierra(60_000));
     let col = e.columna("beto", 2, junto);
     e.avanzar(MIN);
@@ -1408,6 +1400,14 @@ fn las_aldeas_van_por_anillos_las_del_cupo_del_nivel_1_hasta_30_u_y_la_siguiente
     let mut e = montar(m, 7, 2);
     let plaza = e.plaza;
     let centro = e.n.estado().asentamientos[&plaza].posicion;
+    // Cada punto que propone el panel sale de la tabla entera de seno y coseno, no de la de la máquina: el mismo en Windows y en Linux (revisión del 2026-11-29).
+    let separacion = e.n.estado().reglas.economia.datos.pueblos.aldea.separacion_a_plaza;
+    let en_la_tabla = |punto: Punto| {
+        (0..200).flat_map(|k| (0..24).map(move |g| (separacion + 500 + k * 500, g))).any(|(d, g)| {
+            let (co, se) = trazado::cos_sen_1000(g * 15);
+            punto == Punto::new(centro.x + d * i64::from(co) / 1000, centro.y + d * i64::from(se) / 1000)
+        })
+    };
     let mut puestas = vec![];
     for k in 1..=2 {
         let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay tierra fértil a 30 u o menos");
@@ -1424,6 +1424,8 @@ fn las_aldeas_van_por_anillos_las_del_cupo_del_nivel_1_hasta_30_u_y_la_siguiente
     assert!(d > 30_000 && d <= 50_000, "el panel propone el anillo del nivel 2: {d}");
     e.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
     assert_eq!(e.n.pueblos_de(plaza).iter().filter(|p| p.es_aldea()).count(), 3);
+    puestas.push(punto);
+    assert!(puestas.iter().all(|&p| en_la_tabla(p)), "{puestas:?}");
 }
 
 /// Los puntos transitables del entorno de `centro` (anillos de 0,5 u y 24 rumbos, desde 15,5 u, donde ya caben aldeas) cuya fertilidad en las capas de trigo y de vid (u8, en ese orden) cumple `vale`.
@@ -1431,8 +1433,7 @@ fn puntos_con_capas(m: &Mundo, centro: Punto, vale: impl Fn(u8, u8) -> bool) -> 
     (0..24)
         .flat_map(|k| (0..30).map(move |g| (15_500 + k * 500, g)))
         .map(|(d, g)| {
-            let a = ((g * 15) as f64).to_radians();
-            Punto::new(centro.x + (d as f64 * a.cos()) as i64, centro.y + (d as f64 * a.sin()) as i64)
+            comun::real::hacia(centro, d as i64, (g * 15) as i32)
         })
         .filter(|q| m.transitable_en(q.x, q.y) && vale(m.fertilidad_en(q.x, q.y).unwrap_or(0), m.fertilidad_vid_en(q.x, q.y).unwrap_or(0)))
         .collect()
@@ -1444,8 +1445,7 @@ fn con_vid_y_oliva(m: &Mundo) -> impl Fn(Punto) -> bool + '_ {
     move |c| {
         let hay = |capa: fn(&Mundo, i64, i64) -> Option<u8>| {
             (0..24).flat_map(|k| (0..24).map(move |g| (15_500 + k * 450, g))).any(|(d, g)| {
-                let a = ((g * 15) as f64).to_radians();
-                let q = Punto::new(c.x + (d as f64 * a.cos()) as i64, c.y + (d as f64 * a.sin()) as i64);
+                let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
                 m.transitable_en(q.x, q.y) && capa(m, q.x, q.y).is_some_and(|f| f >= 77)
             })
         };
@@ -1558,8 +1558,7 @@ type Capa = fn(&Mundo, i64, i64) -> Option<u8>;
 fn con_capa(m: &Mundo, capa: Capa) -> impl Fn(Punto) -> bool + '_ {
     move |c| {
         (0..24).flat_map(|k| (0..24).map(move |g| (15_500 + k * 450, g))).any(|(d, g)| {
-            let a = ((g * 15) as f64).to_radians();
-            let q = Punto::new(c.x + (d as f64 * a.cos()) as i64, c.y + (d as f64 * a.sin()) as i64);
+            let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
             m.transitable_en(q.x, q.y) && capa(m, q.x, q.y).is_some_and(|f| f >= 77)
         })
     }
@@ -1657,8 +1656,7 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     let n = Nucleo::con_persistencia(Arranque { ajustes: ajustes.clone(), ..arranque(m, 7) }, dir.path(), Default::default()).unwrap();
     // Un sitio con tierra pobre en algún punto de su zona de nivel 2 (de 3,5 a 15 u), para probar el rechazo.
     let pobre_cerca = |c: Punto| (0..24).flat_map(|k| (0..24).map(move |g| (3_500 + k * 500, g))).any(|(d, g)| {
-        let a = ((g * 15) as f64).to_radians();
-        let q = Punto::new(c.x + (d as f64 * a.cos()) as i64, c.y + (d as f64 * a.sin()) as i64);
+        let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
         m.0.transitable_en(q.x, q.y) && m.0.fertilidad_en(q.x, q.y).is_some_and(|f| f <= 76)
     });
     let mut e = montar_donde(n, m, 2, pobre_cerca);
@@ -1668,8 +1666,7 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: Punto::new(centro.x + 1_000, centro.y), cultivo: Cultivo::Trigo }), rechazos::PUEBLO_DEMASIADO_CERCA);
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: Punto::new(centro.x + 400_000, centro.y), cultivo: Cultivo::Trigo }), rechazos::PUEBLO_FUERA_DE_LA_ZONA);
     let pobre = (0..24).flat_map(|k| (0..24).map(move |g| (3_500 + k * 500, g))).any(|(d, g)| {
-        let a = ((g * 15) as f64).to_radians();
-        let punto = Punto::new(centro.x + (d as f64 * a.cos()) as i64, centro.y + (d as f64 * a.sin()) as i64);
+        let punto = comun::real::hacia(centro, d as i64, (g * 15) as i32);
         // Solo donde el artefacto dice que la tierra es pobre: en uno fértil se marcaría la aldea.
         if !m.0.transitable_en(punto.x, punto.y) || m.0.fertilidad_en(punto.x, punto.y).is_none_or(|f| f > 76) {
             return false;
@@ -1924,6 +1921,29 @@ fn dentro_se_deja_en_el_almacen_local_solo_lo_que_produce_el_pueblo_y_se_carga_l
     assert_eq!((e.carga(c0)[&Cobre], e.pueblo(pueblo).almacen.cantidad(Cobre)), (capacidad - 1_000, 2_000), "a la puerta se deja");
 }
 
+/// Revisión del 2026-11-29 (hallazgo 1): el almacén del pueblo solo mueve unidades enteras y el carro gana o pierde lo mismo que él. Antes
+/// `CargarDePueblo { cantidad: 999 }` sacaba 0 del pueblo y metía 999 en el carro, y `DejarEnPueblo { cantidad: 1500 }` metía 1 y quitaba 1,5.
+#[test]
+fn cargar_y_dejar_en_un_pueblo_con_fracciones_no_crea_ni_destruye_mercancia() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let pueblo = e.pueblo_levantado();
+    let (c0, h0) = e.visita("ana", 1, pueblo);
+    e.ok("admin", Comando::DarSuministro { ejercito: c0, recurso: Cobre, cantidad: 3_000 });
+    e.ok("ana", Comando::EntrarEnPueblo { pueblo, heroe: h0 });
+    e.avanzar(0);
+    let suma = |e: &Escenario| e.carga(c0).get(&Cobre).copied().unwrap_or(0) + e.pueblo(pueblo).almacen.cantidad(Cobre);
+    let total = suma(&e);
+    e.ok("ana", Comando::DejarEnPueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 1_500 });
+    assert_eq!((e.carga(c0)[&Cobre], suma(&e)), (2_000, total), "deja una unidad y el carro pierde una");
+    let (v, hash) = (e.n.version(), e.n.hash_estado());
+    assert_eq!(e.rechazada("ana", Comando::CargarDePueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 999 }), rechazos::CANTIDAD_NO_POSITIVA);
+    assert_eq!(e.rechazada("ana", Comando::DejarEnPueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 999 }), rechazos::CANTIDAD_NO_POSITIVA);
+    assert_eq!((e.n.version(), e.n.hash_estado()), (v, hash), "menos de una unidad no deja rastro");
+    e.ok("ana", Comando::CargarDePueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 1_999 });
+    assert_eq!((e.carga(c0)[&Cobre], suma(&e)), (3_000, total), "carga una unidad y el carro gana una");
+}
+
 #[test]
 fn dentro_un_ciudadano_de_la_faccion_escolta_el_carro_de_acarreo_con_escuadras_de_su_columna_y_se_las_lleva_al_quitarla() {
     let m = con_mundo!();
@@ -1967,12 +1987,12 @@ fn el_gobernador_o_el_maestro_de_obras_de_la_madre_mejora_la_aldea_desde_dentro_
     let (_, mara) = e.visita("mara", 1, aldea);
     e.ok("admin", Comando::FijarResidencia { heroe: mara, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     let mejorar = Comando::MejorarAldea { pueblo: aldea };
-    assert!(!e.real("mara", mejorar.clone()).aceptada(), "sin cargo, no");
+    assert_eq!(codigo(&e.real("mara", mejorar.clone())), rechazos::NO_AUTORIZADO, "sin cargo, no");
     e.ok("mara", Comando::EntrarEnPueblo { pueblo: aldea, heroe: mara });
-    assert!(!e.real("mara", mejorar.clone()).aceptada(), "dentro y sin cargo, tampoco");
+    assert_eq!(codigo(&e.real("mara", mejorar.clone())), rechazos::NO_AUTORIZADO, "dentro y sin cargo, tampoco");
     e.ok("mara", Comando::SalirDePueblo { pueblo: aldea, heroe: mara });
     e.ok("admin", Comando::AsignarCargoLocal { heroe: mara, asentamiento: plaza, cargo: asentamiento::Cargo::MaestroObras, designado: mara });
-    assert!(!e.real("mara", mejorar.clone()).aceptada(), "con cargo pero fuera de la plaza y de la aldea, no");
+    assert_eq!(codigo(&e.real("mara", mejorar.clone())), rechazos::NO_AUTORIZADO, "con cargo pero fuera de la plaza y de la aldea, no");
     e.ok("mara", Comando::EntrarEnPueblo { pueblo: aldea, heroe: mara });
     let r = e.real("mara", mejorar);
     assert!(r.aceptada(), "{r:?}");
@@ -1992,25 +2012,16 @@ fn el_gobernador_o_el_maestro_de_obras_de_la_madre_mejora_la_aldea_desde_dentro_
 
 // ───────────────────────────── La orilla del río (ORILLA_RIO, 2026-11-18) ─────────────────────────────
 
-/// Un nodo de pueblo del artefacto real encima del agua dibujada (en una celda transitable a menos de 0,5 u del trazo de un río: la celda de al
-/// lado del cauce o el hueco de un vado) y un sitio fundable a 7-13 u con ruta hasta él.
-fn nodo_encima_del_rio(n: &Nucleo, m: &M, mapa: &Mapa) -> (u32, Punto) {
-    // Tan cerca del trazo que la maqueta del pueblo entraría en el cauce (con los ríos de cauce fino ya no hay nodos encima del agua dibujada).
-    let orilla = n.estado().reglas.economia.datos.orilla;
-    let encima = |i: &usize| {
-        let p = mapa.nodos[*i].pos;
-        let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
-        mapa.nodos[*i].tipo.es_de_pueblo() && m.0.transitable_en(p.x, p.y) && d < (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.pueblo) as f64
-    };
-    let sitio_cerca = |i: usize| {
-        let nodo = mapa.nodos[i].pos;
+/// Un punto en tierra transitable a 1 u del trazo de un río (junto a un vértice) y un sitio fundable a 7-13 u con ruta hasta él.
+fn punto_en_la_orilla(n: &Nucleo, m: &M) -> (Punto, Punto) {
+    let sitio_cerca = |q: Punto| {
         (7..=13).step_by(2).flat_map(|d| (0..24).map(move |g| (d * 1_000, g))).find_map(|(d, g)| {
-            let a = ((g * 15) as f64).to_radians();
-            let p = Punto::new(nodo.x + (d as f64 * a.cos()) as i64, nodo.y + (d as f64 * a.sin()) as i64);
-            (n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none()) && m.1.ruta(nodo, p, &rutas::Opciones::default()).is_some()).then_some(p)
+            let p = comun::real::hacia(q, d as i64, (g * 15) as i32);
+            (n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none()) && m.1.ruta(q, p, &rutas::Opciones::default()).is_some()).then_some(p)
         })
     };
-    (0..mapa.nodos.len()).filter(encima).find_map(|i| sitio_cerca(i).map(|p| (i as u32, p))).expect("algún nodo encima del río con un sitio fundable al lado")
+    let orillas = m.0.rios().iter().flat_map(|r| r.puntos.iter().step_by(25)).flat_map(|v| [(1_000, 0), (-1_000, 0), (0, 1_000), (0, -1_000)].map(|(dx, dy)| Punto::new(v.x + dx, v.y + dy)));
+    orillas.filter(|q| m.0.transitable_en(q.x, q.y)).find_map(|q| sitio_cerca(q).map(|p| (q, p))).expect("algún punto de orilla con un sitio fundable al lado")
 }
 
 #[test]
@@ -2020,21 +2031,31 @@ fn ni_el_pueblo_ni_la_aldea_se_marcan_donde_su_maqueta_quedaria_dentro_del_cauce
     let m = con_mundo!();
     let n = Nucleo::nuevo(arranque(m, 7));
     let mapa = Mapa::de(&m.0);
-    let (nodo, sitio) = nodo_encima_del_rio(&n, m, &mapa);
-    let mut e = montar_en(n, mapa, 2, nodo, sitio);
-    let (plaza, pos) = (e.plaza, e.mapa.nodos[nodo as usize].pos);
-    assert!(e.n.en_zona(plaza, pos), "el nodo cae en la zona");
-    assert!(!e.n.candidatos_de_pueblo(plaza).iter().any(|&(c, _)| c == nodo), "el panel no lo ofrece");
+    // Desde el 2026-11-29 el mundo no tiene nodos en la orilla (el generador los aparta y el validador los rechaza): el pueblo no se puede probar con uno real, y la
+    // red del motor (`candidatos_de_pueblo` y `MarcarPueblo`) queda para un mundo de antes.
+    let orilla = n.estado().reglas.economia.datos.orilla;
+    let en_la_orilla = |p: Punto| {
+        let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
+        d < (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.pueblo) as f64
+    };
+    assert!(!mapa.nodos.iter().any(|x| x.tipo.es_de_pueblo() && en_la_orilla(x.pos)), "ningún nodo de pueblo en la orilla");
+    let (pos, sitio) = punto_en_la_orilla(&n, m);
+    let cobre = (0..mapa.nodos.len()).find(|&i| mapa.nodos[i].tipo == Tipo::MinaCobre).expect("hay cobre en el mundo") as u32;
+    // De nivel 2 con la zona agrandada, como `montar_en_rejilla` (el cobre es uno cualquiera: no se usa).
+    let mut e = montar_en(n, mapa, 1, cobre, sitio);
+    let plaza = e.plaza;
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 2 });
+    for _ in 0..9 {
+        e.ok("admin", Comando::AgrandarZona { asentamiento: plaza });
+    }
+    assert!(e.n.en_zona(plaza, pos), "el punto cae en la zona");
     let rastro = e.n.hash_estado();
-    assert_eq!(e.rechazada("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo }), rechazos::PUEBLO_JUNTO_AL_RIO);
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: pos, cultivo: Cultivo::Trigo }), rechazos::PUEBLO_JUNTO_AL_RIO);
     assert_eq!(e.n.hash_estado(), rastro, "los rechazos no dejan rastro");
     // El sitio que propone el panel de la aldea queda con sus campos fuera del cauce.
-    let orilla = e.n.estado().reglas.economia.datos.orilla;
-    if let Some(p) = e.n.sitio_de_aldea(plaza, Cultivo::Trigo) {
-        let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
-        assert!(d >= (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.aldea) as f64, "a {d} del río");
-    }
+    let p = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("el panel propone un sitio");
+    let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
+    assert!(d >= (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.aldea) as f64, "a {d} del río");
 }
 
 // ───────────────────────────── Cancelar la obra de un pueblo o su mejora (2026-11-19) ─────────────────────────────

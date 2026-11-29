@@ -496,6 +496,10 @@ impl Nucleo {
     /// Una plaza cayó en ruinas: desaparece del estado y libera sus parcelas y nodos. Sube su generación (descarta el paso de minuto ya
     /// programado) y el evento `asentamiento.ruinas` ya se anotó.
     fn arruinar(&mut self, id: u64, t: Instante) {
+        if !self.estado.asentamientos.contains_key(&id) {
+            return;
+        }
+        self.disolver_convocatorias_de_plaza(t, id);
         let Some(a) = self.estado.asentamientos.remove(&id) else { return };
         let nivel_actual = a.nivel_actual();
         self.contar_alcanzado(Some(a.nivel()), None);
@@ -631,13 +635,22 @@ impl Nucleo {
         let mut sucesos: Vec<EventoEco> = vec![];
         match &p.comando {
             Comando::AnadirEdificio { tipo, .. } => {
+                // Buscar sitio marca anclas llenas y puede crear un ancla sobre la ciudad real antes de saber si cabe: si al final se rechaza, la plaza vuelve a como
+                // estaba (revisión del 2026-11-29, hallazgo 23, decisión del autor): una orden rechazada no deja rastro y la repetición del registro rehace la misma ciudad.
+                let antes = self.estado.asentamientos[&id].clone();
                 let (nuevo, eventos) = self
                     .con_exterior(id, t, |eco, x| {
                         let mut ev = vec![];
                         (eco.anadir_manual(t, x.reglas, x, *tipo, &mut ev), ev)
                     })
                     .expect("la plaza existe y hay mundo");
-                let eid = nuevo.map_err(rechazo_obra)?;
+                let eid = match nuevo {
+                    Ok(eid) => eid,
+                    Err(e) => {
+                        self.estado.asentamientos.insert(id, antes);
+                        return Err(rechazo_obra(e));
+                    }
+                };
                 creada = Some(eid as u64);
                 sucesos.extend(eventos); // las anclas que el trazado creó antes de colocarlo, la orden encolada y, si había cuadrilla, la obra iniciada
             }

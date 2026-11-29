@@ -29,8 +29,9 @@ pub const CADA_MIN_ASCENSO: i64 = 60;
 /// Candidatos por ronda y rondas máximas para colocar una plaza (si ninguno es fundable, otra ronda).
 pub const CANDIDATOS: usize = 25;
 pub const MAX_RONDAS: usize = 40;
-/// Anillo de búsqueda alrededor del campamento (milésimas): 30-120 u.
-pub const ANILLO_CAMPAMENTO: (i64, i64) = (30_000, 120_000);
+/// Anillo de búsqueda alrededor del campamento (milésimas): el del batch de comercio (`sim::ANILLO_CAMPAMENTO`, 60-150 u). Desde las 60 u de la exclusión del campamento:
+/// empezaba en 30 y una parte del anillo era roja seguro (hallazgo 39, que solo se había arreglado en `sim.rs`).
+pub const ANILLO_CAMPAMENTO: (i64, i64) = crate::sim::ANILLO_CAMPAMENTO;
 /// El recinto que compromete el jugador: la empalizada (nivel 1), en cuanto el nivel operativo de la plaza lo permite (Murallas §4, gate de nivel 2), como el bot
 /// del TypeScript (`bots/cerebro/gobierno.ts:197`). La mejora a piedra pide el nivel 3, al que este batch no llega.
 pub const NIVEL_RECINTO: u8 = 1;
@@ -195,13 +196,14 @@ fn terreno(m: &Mundo, p: Punto, pendiente: Mil) -> Terreno {
     }
 }
 
-/// Madera por minuto (milésimas) que daría el bosque a 10 u de `p` si se explotase entero: 5 × la suma de densidades de sus parcelas.
-fn madera_potencial(mapa: &Mapa, p: Punto) -> Mil {
-    5_000 * mapa.parcelas_en(p, mapa.reglas.techo(1)).iter().map(|&i| mapa.densidad_ppm[i as usize]).sum::<i64>() / 1_000_000
+/// Madera por minuto (milésimas) que daría el bosque a 10 u de `p` si se explotase entero: la producción base de la Leñera × la suma de densidades de sus parcelas,
+/// como `Nucleo::viabilidad` (revisión del 2026-11-29: aquí seguía el 5 de antes del 2026-11-01, y el núcleo usa la del catálogo, hoy 8).
+fn madera_potencial(mapa: &Mapa, base_lenera: Mil, p: Punto) -> Mil {
+    base_lenera * mapa.parcelas_en(p, mapa.reglas.techo(1)).iter().map(|&i| mapa.densidad_ppm[i as usize]).sum::<i64>() / 1_000_000
 }
 
 /// Reparte las plazas entre los campamentos por igual y elige el sitio de cada una (ver la cabecera del módulo).
-fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil) -> (Vec<(Punto, bool)>, u32) {
+fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil, base_lenera: Mil) -> (Vec<(Punto, bool)>, u32) {
     let mut rng = Rng::derivado(semilla, "poblacion");
     let r = &mapa.reglas;
     let dist = DistanciasDeFundacion { separacion_plazas: r.separacion_plazas, exclusion_campamento: r.exclusion_campamento, distancia_nodo: r.distancia_nodo };
@@ -219,7 +221,7 @@ fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil
                     continue;
                 }
                 // No se funda a ciegas (decidido el 2026-10-18): sin madera potencial suficiente a 10 u (`MADERA_MINIMA_POTENCIAL`) la plaza cae en ruinas.
-                if madera_potencial(mapa, p) < nucleo::economia::MADERA_MINIMA_POTENCIAL {
+                if madera_potencial(mapa, base_lenera, p) < nucleo::economia::MADERA_MINIMA_POTENCIAL {
                     continue;
                 }
                 let (parcelas, piedra) = (mapa.parcelas_en(p, r.radio_inicial).len(), mapa.piedra_en(p, r.radio_inicial).len());
@@ -398,6 +400,10 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
             Evento::Ruinas { faltantes } => {
                 reg.ruinas.get_or_insert(minuto);
                 reg.ruinas_faltantes = faltantes;
+                // Como en el núcleo (`construccion.rs`), la plaza arruinada suelta sus parcelas y sus nodos (revisión del motor, 2026-11-29).
+                for d in reclamos.parcela.iter_mut().chain(reclamos.nodo.iter_mut()).filter(|d| **d == Some(indice)) {
+                    *d = None;
+                }
             }
             _ => {}
         }
@@ -457,24 +463,31 @@ fn sincronizar_recintos(a: &Asentamiento, urbe: &mut Urbe) {
 /// Edificios con fuente de todas las plazas: ¿alguna parcela o nodo aparece dos veces? ¿Cuadran con los reclamos?
 fn comprobar_fuentes(villas: &[Villa], reclamos: &Reclamos, viol: &mut Violaciones) {
     let mut vistas = HashSet::new();
-    for v in villas {
+    // Cada fuente con la plaza que la usa: los reclamos tienen que ser exactamente estos, no solo tantos como estos (revisión del 2026-11-29, hallazgo 39).
+    let mut usadas = BTreeSet::new();
+    // Una plaza en ruinas ya soltó sus fuentes y no juega.
+    for (i, v) in villas.iter().enumerate().filter(|(_, v)| v.reg.ruinas.is_none()) {
         // El nodo del pueblo de cantera, como el de un edificio.
         for n in v.a.pueblos.iter().filter_map(|p| p.nodo()) {
             viol.duplicados += !vistas.insert((1u8, n)) as u64;
+            usadas.insert((1u8, n, i as u32));
         }
         for e in &v.a.edificios {
             if let Some(f) = e.fuente {
-                if !vistas.insert(match f {
+                let (tipo, id) = match f {
                     Fuente::Parcela(p) => (0u8, p),
                     Fuente::Nodo(n) => (1u8, n),
-                }) {
-                    viol.duplicados += 1;
-                }
+                };
+                viol.duplicados += !vistas.insert((tipo, id)) as u64;
+                usadas.insert((tipo, id, i as u32));
             }
         }
     }
-    let reclamados = reclamos.parcela.iter().flatten().count() + reclamos.nodo.iter().flatten().count();
-    viol.reclamos += reclamados.abs_diff(vistas.len()) as u64;
+    let reclamadas: BTreeSet<(u8, u32, u32)> = [(0u8, &reclamos.parcela), (1u8, &reclamos.nodo)]
+        .into_iter()
+        .flat_map(|(tipo, v)| v.iter().enumerate().filter_map(move |(id, dueno)| dueno.map(|d| (tipo, id as u32, d))))
+        .collect();
+    viol.reclamos += reclamadas.symmetric_difference(&usadas).count() as u64;
 }
 
 /// Semidiagonal de una huella en milésimas de unidad local (la de `trazado`, que no la exporta).
@@ -526,7 +539,8 @@ fn comprobar_ciudades(villas: &[Villa], re: &ReglasEconomia, out: &mut Violacion
 pub fn simular(mundo: &Mundo, mapa: &Arc<Mapa>, plazas: u32, dias: u32, semilla: u64, murallas: bool) -> Corrida {
     let re = ReglasEconomia::default();
     let reglas = &*re.datos;
-    let (puntos, sin_colocar) = colocar(mundo, mapa, plazas, semilla, reglas.pendiente_maxima_fundar);
+    let base_lenera = reglas.catalogo.tipo(Tipo::Lenera).produccion.map_or(0, |(_, b)| b);
+    let (puntos, sin_colocar) = colocar(mundo, mapa, plazas, semilla, reglas.pendiente_maxima_fundar, base_lenera);
     let dia_foto = dias.min(7);
     let mut villas: Vec<Villa> = puntos
         .into_iter()

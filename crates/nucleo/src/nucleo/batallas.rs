@@ -280,6 +280,11 @@ impl Nucleo {
         self.batallas_activas().any(|b| b.heroes_que_combaten().any(|h| h == heroe))
     }
 
+    /// ¿Tiene `heroe` alguna escuadra reservada para una batalla (la guarnición de una avanzada atacada, la escolta de una caravana en batalla), aunque él no combata?
+    pub(super) fn tropa_en_batalla(&self, heroe: u64) -> bool {
+        self.heroe(heroe).is_some_and(|h| h.heroe.escuadras.iter().any(|e| e.reserva_batalla.is_some()))
+    }
+
     /// El `battleId` del contrato de una batalla: un UUID determinista del id de la partida ([`Nucleo::id_de_partida`]) y del id de la batalla.
     pub fn uuid_de_batalla(&self, id: u64) -> String {
         uuid_de_batalla(&self.id_de_partida(), id)
@@ -335,6 +340,16 @@ impl Nucleo {
         let Implicados { heroes, ejercitos, caravanas, mut asentamientos, mut pueblos, mut avanzadas, campamentos } = p.comando.implicados();
         // Quien está dentro del lugar disputado y no se ha unido a la defensa solo puede salir (cuarta ronda): la orden de salir no toca el lugar ni cuenta el estar dentro; solo la detiene
         // combatir (quien se unió a la defensa no sale hasta que acaba).
+        // Aceptar o rechazar un trueque toca las dos plazas del acuerdo, y cancelar una orden de mercado, la suya: como al proponerlo o colocarla (decisión del
+        // autor del 2026-11-29, hallazgo 51).
+        let comercio = &self.estado.comercio;
+        match &p.comando {
+            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } => {
+                asentamientos.extend(comercio.posicion_acuerdo(*acuerdo).map(|i| &comercio.acuerdos[i]).into_iter().flat_map(|a| [a.a as u64, a.b as u64]));
+            }
+            Comando::CancelarOrdenMercado { orden } => asentamientos.extend(comercio.libro.buscar(*orden).map(|o| o.asentamiento as u64)),
+            _ => {}
+        }
         let salida = p.comando.es_salida_de_lugar();
         if salida {
             (asentamientos, pueblos, avanzadas) = Default::default();
@@ -598,6 +613,10 @@ impl Nucleo {
         }
         let ticket = Ticket { plaza: ap.plaza, ..Ticket::nuevo(&cr, ap.contexto, ap.atacante, ap.defensor) };
         let mut b = Batalla::abrir(&cr, id, ap.iniciada_por, ap.punto, ticket, ap.bloqueo, t);
+        // Nada del ticket está ya en otra batalla: quien llama lo comprueba con los candados (revisión del 2026-11-29, hallazgo 108: si no, la segunda batalla pisaría el candado de
+        // la primera y su resultado reviviría a los caídos de la otra).
+        debug_assert!(b.escuadras_con_candado().iter().all(|&s| self.escuadra(s).is_none_or(|(_, x)| x.reserva_batalla.is_none())), "una escuadra del ticket ya está en otra batalla");
+        debug_assert!(b.bloqueo.ejercitos.iter().all(|c| self.estado.ejercitos.get(c).is_none_or(|e| !e.en_batalla)), "una columna del ticket ya está en otra batalla");
         // Antes de apartar las columnas, que pierden su plan.
         b.procedencias = self.procedencias_de(t, &b);
         self.reservar(&b.escuadras_con_candado(), Some(id));
@@ -755,12 +774,18 @@ impl Nucleo {
     fn objetivos_atacados(&self, b: &Batalla) -> Vec<Objetivo> {
         match &b.ticket.contexto {
             Contexto::Asedio { asentamiento } => vec![Objetivo::Plaza(u64::from(*asentamiento))],
-            Contexto::CampoAbierto { .. } => self.columnas_del_bando(b, Lado::Defensor).into_iter().map(Objetivo::Ejercito).collect(),
+            Contexto::CampoAbierto { .. } => self.atacados_en_campo(&self.columnas_del_bando(b, Lado::Defensor)),
             Contexto::Caravana { caravanas, .. } => caravanas.iter().map(|k| Objetivo::Caravana(k.id)).collect(),
             Contexto::CampamentoBandidos { campamento, .. } => vec![Objetivo::Bandidos(u64::from(*campamento))],
             Contexto::SaqueoPueblo { pueblo, .. } => vec![Objetivo::Pueblo(*pueblo)],
             Contexto::Avanzada { avanzada, .. } => vec![Objetivo::Avanzada(*avanzada)],
         }
+    }
+
+    /// En campo abierto se ataca cada columna que defiende y las caravanas que lleva adjuntas (decisión del autor del 2026-11-29: quien las guarda, las defiende).
+    pub(super) fn atacados_en_campo(&self, columnas: &[u64]) -> Vec<Objetivo> {
+        let adjuntas = columnas.iter().flat_map(|c| self.estado.ejercitos[c].caravanas_adjuntas.iter().map(|&k| Objetivo::Caravana(k)));
+        columnas.iter().map(|&c| Objetivo::Ejercito(c)).chain(adjuntas).collect()
     }
 
     /// Las columnas de un bando que siguen en la batalla, en el orden del bloqueo: la primera es la que abrió o recibió el combate.
@@ -1086,6 +1111,13 @@ impl Nucleo {
     fn bajarse_de_batalla(&mut self, t: Instante, p: &Peticion, heroe: u64, id: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         self.autorizar_heroe(p, heroe, false)?;
+        // La columna atacada en campo abierto está obligada a pelear: no se baja (decisión del autor del 2026-11-29). En una campal no entra nadie de fuera, así que el
+        // bando defensor es la columna atacada.
+        if let Some(b) = self.batalla(id) {
+            if matches!(b.ticket.contexto, Contexto::CampoAbierto { .. }) && b.lado_de(heroe) == Some(Lado::Defensor) {
+                return Err(Respuesta::rechazo(rechazos::BATALLA_OBLIGADA_A_PELEAR, "la columna atacada en campo abierto está obligada a pelear: no se baja", v));
+            }
+        }
         let cr = self.estado.reglas.economia.combate.clone();
         let aplicada = self.batalla_mut(id)?.bajarse(&cr, t, heroe).map_err(|e| rechazo_de_batalla(e, v))?;
         self.tras_la_salida(t, id, heroe, aplicada);
@@ -1281,7 +1313,14 @@ impl Nucleo {
         self.participacion_de_batalla(t, &defendidas, &defendieron, &ganadores);
         // El ataque de una vez de los mercenarios (Mercenarios_Por_Contrato §6.3): lo cumplen los atacantes que participaron, gane quien gane; su renombre, quien ganó.
         let atacantes: Vec<u64> = self.participantes_del_lado(&b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
-        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defendieron, gana_atacante: res.ganador == Lado::Atacante, nivel_bandidos });
+        // Contra una caravana la defiende también su escolta cedida, que entra sin héroe: sus dueños cuentan como defensores para el renombre, como con números (decisión del autor del 2026-11-29).
+        let mut defensores = defendieron.clone();
+        if matches!(b.ticket.contexto, Contexto::Caravana { .. }) {
+            defensores.extend(b.ticket.defensor.sin_heroe.iter().filter_map(|e| e.dueno));
+            defensores.sort_unstable();
+            defensores.dedup();
+        }
+        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, gana_atacante: res.ganador == Lado::Atacante, nivel_bandidos });
         self.contar(t, logros);
         // Las misiones (Misiones §3): cada héroe que participó libró una batalla; los atacantes que la ganan a un campamento lo destruyen; un asedio se resiste o se conquista.
         let heroes: Vec<u64> = [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)).map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
@@ -1475,6 +1514,11 @@ impl Nucleo {
     /// experiencia de Facción la da `aplicar_resultado` (5C), y la de bandidos, la captura del campamento.
     fn consecuencias_de_batalla(&mut self, t: Instante, b: &Batalla, res: &ResultadoDeBatalla, efectos: &Efectos) {
         let (ganador, perdedor) = (res.ganador, res.ganador.otro());
+        // La plaza madre ya es del atacante (la conquistó otra batalla mientras esta duraba): su pueblo o su avanzada ya son suyos y no se saquean ni caen
+        // (revisión del 2026-11-29; el asedio ya lo miraba).
+        let ya_es_suya = |madre: Option<u64>| madre.and_then(|m| self.estado.asentamientos.get(&m)).is_some_and(|a| b.ticket.atacante.faccion == Some(a.faccion));
+        let avanzada_suya = matches!(b.ticket.contexto, Contexto::Avanzada { avanzada, .. } if ya_es_suya(self.avanzada(avanzada).and_then(|(m, _)| m)));
+        let pueblo_suyo = matches!(b.ticket.contexto, Contexto::SaqueoPueblo { pueblo, .. } if ya_es_suya(self.pueblo(pueblo).map(|(m, _)| m)));
         match &b.ticket.contexto {
             // Un asedio ganado por el atacante es una conquista: la plaza pasa a su Facción con el saqueo de siempre (sin Facción, no se conquista nada). Unity no
             // reporta daño: lo pone el saqueo. Ganado por el defensor, nada más (no hay pérdida de carro en un asedio).
@@ -1492,7 +1536,7 @@ impl Nucleo {
             }
             // Una avanzada atacada y ganada por el atacante cae como con números: se lleva el almacén que le quepa y queda destruida o en ruinas. Si ya no existe (su madre
             // cayó en ruinas durante la batalla) no queda nada que aplicar.
-            &Contexto::Avanzada { avanzada, .. } if ganador == Lado::Atacante => {
+            &Contexto::Avanzada { avanzada, .. } if ganador == Lado::Atacante && !avanzada_suya => {
                 if matches!(self.avanzada(avanzada), Some((Some(_), _))) {
                     self.castigo_a_los_defensores(b);
                 }
@@ -1501,12 +1545,16 @@ impl Nucleo {
             }
             Contexto::Avanzada { .. } => {}
             // Mundo abierto: el bando que pierde entrega la mitad de su carro, que se reparte entre las columnas del que gana, lo que quepa (contra una caravana o un
-            // campamento esa mitad no se la lleva nadie).
+            // campamento esa mitad no se la lleva nadie). En campo abierto, además, cada caravana adjunta del perdedor pierde la mitad de sus carros con su carga, como con números.
             Contexto::CampoAbierto { .. } | Contexto::Caravana { .. } | Contexto::CampamentoBandidos { .. } => {
+                let campal = matches!(b.ticket.contexto, Contexto::CampoAbierto { .. });
                 let mut robado = Mercancia::new();
                 for c in self.columnas_del_bando(b, perdedor) {
                     for (r, n) in self.perder_la_mitad_del_carro(c) {
                         sumar(&mut robado, r, n);
+                    }
+                    if campal {
+                        self.adjuntas_de_la_derrotada(t, c).iter().for_each(|(&r, &n)| sumar(&mut robado, r, n));
                     }
                 }
                 let ganadoras = self.columnas_del_bando(b, ganador);
@@ -1515,7 +1563,7 @@ impl Nucleo {
                     self.captura_de_batalla(t, b, efectos);
                 }
             }
-            &Contexto::SaqueoPueblo { pueblo, .. } if ganador == Lado::Atacante => {
+            &Contexto::SaqueoPueblo { pueblo, .. } if ganador == Lado::Atacante && !pueblo_suyo => {
                 if let Some((madre, _)) = self.pueblo(pueblo) {
                     let cr = self.estado.reglas.economia.combate.clone();
                     let columnas = self.columnas_del_bando(b, Lado::Atacante);
@@ -1570,6 +1618,17 @@ impl Nucleo {
                     let carros: Vec<usize> = efectos.carros_perdidos.iter().filter(|&&(k, _)| k == caravana).map(|&(_, i)| i).collect();
                     for (r, n) in self.caer_caravana(t, caravana, *modalidad, Some(&carros)).carga_perdida {
                         sumar(&mut perdida, r, n);
+                    }
+                }
+                // Un acoso que ganan los bandidos se lleva también la Caravana de Fundación adjunta a la columna, que Unity no se juega (como con números, `emboscar_columna`).
+                if b.iniciada_por == SIN_HEROE {
+                    for &columna in &b.bloqueo.ejercitos {
+                        if let Some(x) = self.estado.fundacion.de_columna(columna) {
+                            self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
+                            let antes = self.velocidad_antes(columna);
+                            self.caer_fundacion(t, x, *modalidad);
+                            self.recomponer_por_fundacion(columna, t, antes);
+                        }
                     }
                 }
                 self.repartir_en_columnas(&atacantes, &perdida);

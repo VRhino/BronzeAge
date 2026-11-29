@@ -131,7 +131,8 @@ pub struct Perdida {
 
 /// Las consecuencias para el dueño cuando **gana el atacante**. `carros` son los índices de los carros perdidos si los dice Unity; sin ellos
 /// (combate con números) se pierden los últimos `carros_a_perder` de la lista, los añadidos más tarde (Combate §7.1). En un **aguante nunca se
-/// pierde el último carro**: si se perderían todos, el primero de la lista se queda y lleva el 30 % que se salva.
+/// pierde el último carro con animal**: si se perderían todos los que tienen, se queda el primero de ellos (o, sin ninguno, el primero de la lista) y lleva el 30 % que
+/// se salva (desde el 2026-11-29; antes se quedaba el primero de la lista aunque no tuviera animal, y la caravana sin tracción no se movía).
 pub fn aplicar_al_dueno(r: &Reglas, flota: &ReglasFlota, caravana: &mut Caravana, modalidad: Modalidad, carros: Option<&[usize]>) -> Result<Perdida, ErrorCaravana> {
     let n = caravana.carros.len();
     let mut indices: Vec<usize> = match carros {
@@ -147,8 +148,11 @@ pub fn aplicar_al_dueno(r: &Reglas, flota: &ReglasFlota, caravana: &mut Caravana
             if indices.iter().enumerate().any(|(i, &x)| x >= n || indices[..i].contains(&x)) {
                 return Err(ErrorCaravana::CarroInexistente);
             }
-            if indices.len() == n {
-                indices.retain(|&x| x != 0);
+            let con_animal: Vec<usize> = (0..n).filter(|&k| caravana.carros[k].animal.is_some()).collect();
+            match con_animal.first() {
+                Some(&k) if con_animal.iter().all(|j| indices.contains(j)) => indices.retain(|&x| x != k),
+                None if indices.len() == n => indices.retain(|&x| x != 0),
+                _ => {}
             }
             let carga_perdida = caravana.perder_fraccion_de_carga(r.numericas.carga_perdida_aguante);
             let salvada = caravana.contenido.clone();
@@ -326,6 +330,17 @@ mod pruebas {
         let p = aplicar_al_dueno(r, &flota(), &mut c, Modalidad::Aguante, Some(&[2, 0, 1])).unwrap();
         assert_eq!((p.carros_perdidos, p.destruida), (2, false));
         assert_eq!((c.carros[0].tipo, c.contenido.get(&Madera)), (TipoCarro::Reforzado, Some(&300_000)));
+    }
+
+    /// Hallazgo 32: en un aguante se queda el primer carro con animal, no el primero de la lista (que puede no tenerlo).
+    #[test]
+    fn en_un_aguante_se_queda_el_primer_carro_con_animal() {
+        let r = r();
+        let mut c = caravana(2, &[(Madera, 1_000_000)]);
+        c.carros[0].animal = None;
+        let p = aplicar_al_dueno(r, &flota(), &mut c, Modalidad::Aguante, Some(&[0, 1])).unwrap();
+        assert_eq!((p.carros_perdidos, p.destruida, c.carros.len()), (1, false, 1));
+        assert!(c.carros[0].animal.is_some(), "se queda el que tira: {:?}", c.carros);
     }
 
     #[test]

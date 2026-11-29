@@ -7,7 +7,7 @@
 //! - `muestrear`: cada `Ajustes::muestreo_ms` de mundo (0 = nunca), para lo informativo (la visión cada 250 ms).
 //!
 //! Todo lo que haga debe ser **determinista** (misma entrada, misma salida): sus eventos entran en la cola y en las fotos.
-//! Su propio estado interno no entra en `hash_estado`; si afecta al juego debe poder reconstruirse de `Estado`: por eso, al
+//! Su propio estado interno no entra en `hash_estado`; si afecta al juego debe poder reconstruirse de `Estado` (o vivir en él, como los primeros contactos de la visión): por eso, al
 //! registrarlo, el núcleo le pasa los planes vigentes con `plan_vigente` (sin `Cx`: solo para rehacer su índice; los
 //! eventos que programó antes de una caída ya están en la cola recuperada).
 
@@ -70,6 +70,10 @@ impl Cx<'_> {
     /// Emite un hecho (crónica): se cierra en una versión nueva y llega a quien nombra (`EventoNucleo::completar`).
     pub fn emitir(&mut self, evento: EventoNucleo) {
         self.tr.emitir(self.estado, evento);
+    }
+    /// Los primeros contactos ya emitidos de la visión, que viven en el estado (y en la foto) para que un reinicio no los repita.
+    pub fn contactos_vision(&mut self) -> &mut std::collections::BTreeSet<(u32, u32)> {
+        &mut self.estado.contactos_vision
     }
 }
 

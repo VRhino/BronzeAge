@@ -787,10 +787,9 @@ fn quien_no_llega_a_conectarse_sale_sin_castigo_la_revision_sube_y_sin_humanos_s
     let antes = rastro(&x.n);
     assert_eq!(sale(&mut x, "s3-otra-vez", salida("a1", 0, beto.1, MotivoSalida::NoConectado, false, vec![])).resultado, Resultado::SinCambios);
     assert_eq!(rastro(&x.n), antes);
-    // Quien salió no vuelve a entrar.
-    let gus = columna(&mut x.n, "gus", 3, c(10, 2));
-    assert!(x.n.aplicar_en(12 * MIN + 1, Peticion::nueva("gus", "u0", Comando::UnirseABatalla { heroe: beto.1, batalla: id, lado: None, escuadras: vec![] })).resultado != Resultado::Aceptada);
-    let _ = gus;
+    // Quien salió no vuelve a entrar: en una campal entre columnas ya no entra nadie de fuera, y eso se mira antes (hallazgo 45: antes se mandaba desde otra cuenta y
+    // se rechazaba por no ser suyo). «Ya salió» lo prueban `combate::ciclo` (`b.unirse` tras salir) y `bajarse` más abajo.
+    assert_eq!(codigo(&x.n.aplicar_en(12 * MIN + 1, Peticion::nueva("beto", "u0", Comando::UnirseABatalla { heroe: beto.1, batalla: id, lado: None, escuadras: vec![] }))), rechazos::BATALLA_NADIE_DE_FUERA);
     // La asignación vieja ya no vale; la nueva, con la revisión 1.
     assert_eq!(codigo(&msg(&mut x.n, 13 * MIN, "as-vieja", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion("a3", 0, &[ana.1]) })), rechazos::BATALLA_REVISION_VIEJA);
     assert!(msg(&mut x.n, 13 * MIN, "as-nueva", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion("a3", 1, &[ana.1]) }).aceptada());
@@ -971,7 +970,7 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
 }
 
 #[test]
-fn en_una_batalla_campal_nadie_de_fuera_se_une_y_la_persecucion_pide_bando() {
+fn en_una_batalla_campal_nadie_de_fuera_se_une() {
     let (mut x, id) = batalla_abierta();
     let otra = columna(&mut x.n, "gus", 3, Punto::new(c(10, 2).x + 500, c(10, 2).y + 500));
     dar(&mut x.n, "dg", otra.1, Tropa::EspadachinesBronce);
@@ -1028,7 +1027,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
     let (n, id) = a_mitad();
     let reglas = reglas_unity();
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "hash-de-prueba").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.batallas, n.estado().batallas);
@@ -1253,22 +1252,15 @@ use asentamiento::Recurso::{self, *};
 use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -1301,8 +1293,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -1489,6 +1480,10 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
         e.ok(cuenta, Comando::Guarnecer { asentamiento: b, heroe: h });
     }
     assert!(!e.n.en_el_mapa(visitante.0) && !e.n.en_el_mapa(tarde.0) && e.n.en_el_mapa(a_la_puerta.0));
+    // Una orden de mercado y un trueque de la plaza B, de antes del asedio (hallazgo 51: el candado mira también sus plazas).
+    e.dar(b, Recurso::Madera, 10_000);
+    let orden = e.ok("admin", Comando::ColocarOrdenMercado { asentamiento: b, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: Some(1_000) }).creadas[0];
+    let trueque = e.ok("admin", Comando::ProponerTrueque { a: e.a, b, lineas_a: vec![(Recurso::Madera, 1_000)], lineas_b: vec![(Recurso::Madera, 1_000)] }).creadas[0];
     e.n.avanzar_hasta(e.n.ahora() + MIN);
     let t = e.n.ahora();
     // Abre `atacar` (con la guerra declarada): una batalla de asedio con convocatoria, sin gastar una tirada ni resolver nada.
@@ -1511,6 +1506,9 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     let otro = e.ejercito("gus", 3, e.pos(b), &[Tropa::EspadachinesBronce]);
     assert_eq!(codigo(&e.atacar("gus", otro.1, ObjetivoAtaque::Asentamiento(b), true)), rechazos::BATALLA_BLOQUEADO, "una plaza que ya está en una batalla no se asedia otra vez");
     assert_eq!(codigo(&e.ord("ana", Comando::MarcharA { ejercito: ana.0, destino: e.pos(b) })), rechazos::BATALLA_BLOQUEADO);
+    for c in [Comando::CancelarOrdenMercado { orden }, Comando::AceptarTrueque { acuerdo: trueque }, Comando::RechazarTrueque { acuerdo: trueque }] {
+        assert_eq!(codigo(&e.ord("gus", c.clone())), rechazos::BATALLA_BLOQUEADO, "{c:?} toca la plaza asediada");
+    }
     // En la convocatoria no se publica ni se asigna.
     assert!(e.n.batallas_pendientes().is_empty() && e.n.ticket_publicado(id).is_none(), "el ticket no se publica durante la convocatoria");
     let revision = e.n.batalla(id).unwrap().ticket.revision;
@@ -1558,7 +1556,12 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     // Asignada a los dos humanos del lado de los defensores y a ana, en curso y resultado: gana el atacante.
     let defensores = [beto, visitante.1, tarde.1];
     en_curso(&mut e.n, id, t + 50_000, &[ana.1, beto]);
-    let vivos0 = defensores.map(|h| e.n.heroe(h).unwrap().heroe.escuadras.iter().map(|s| s.cantidad).sum::<i64>());
+    // Lo que lleva cada defensor y cuántas de sus escuadras entran en la batalla (de cada una mueren 4).
+    let en_batalla: Vec<u64> = e.n.batalla(id).unwrap().escuadras_de().map(|s| s.id).collect();
+    let vivos0 = defensores.map(|h| {
+        let x = &e.n.heroe(h).unwrap().heroe.escuadras;
+        (x.iter().map(|s| s.cantidad).sum::<i64>(), x.iter().filter(|s| en_batalla.contains(&s.id)).count() as i64)
+    });
     let res = resultado(&e.n, id, Lado::Atacante, 4);
     assert_eq!(res.por_heroe.len(), 4, "ana, beto, carla (en el ticket) y dora (incorporada)");
     let faccion_vieja = e.n.estado().asentamientos[&b].faccion;
@@ -1572,9 +1575,13 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     assert_eq!((c.2.clone(), dato(c, "faccion"), dato(c, "faccionAnterior"), dato(c, "ejercito")), (vec![b], 1, 2, ana.0 as i64));
     // Los defensores: heridos (perdieron), desalojados con las escuadras que les quedaron; el residente a su nueva casa.
     assert!(defensores.iter().all(|&h| e.n.heroe_herido(h)) && !e.n.heroe_herido(ana.1));
-    assert!(matches!(e.n.heroe(beto).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(_)), "sale a la calle");
+    assert!(defensores.iter().all(|&h| matches!(e.n.heroe(h).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(_))), "salen a la calle");
     assert_eq!(e.n.heroe(beto).unwrap().heroe.residencia, Some(Residencia::Campamento(campamento_mas_cercano(&m.0, e.pos(b)))));
-    assert!(vivos0.iter().all(|&v| v > 0));
+    // Con las escuadras que les quedaron, medidas después del resultado (revisión del 2026-11-29, hallazgo 110: antes se medía antes de aplicarlo).
+    for (&h, &(antes, k)) in defensores.iter().zip(&vivos0) {
+        let ahora: i64 = e.n.heroe(h).unwrap().heroe.escuadras.iter().map(|s| s.cantidad).sum();
+        assert!(k > 0 && ahora == antes - 4 * k, "héroe {h}: {antes} − 4 × {k} ≠ {ahora}");
+    }
     assert_eq!(hechos(&e.n, "batalla.aplicada")[0].0, t + 5 * MIN);
     assert!(e.n.bloqueos().asentamientos.is_empty() && !e.n.ejercito(ana.0).unwrap().en_batalla && !e.n.ejercito(visitante.0).unwrap().en_batalla);
     // Una conquista nueva descarta los plazos de la anterior y la plaza ya no está bloqueada: sus órdenes vuelven.
@@ -2019,8 +2026,7 @@ fn tramo_sin_bandidos(e: &Esc) -> (Punto, Punto) {
     let centro = e.pos(e.a);
     for r in (80..=240).step_by(20).map(|k| k * 1_000) {
         for g in (0..360).step_by(15) {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(centro.x + (r as f64 * a.cos()) as i64, centro.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(centro, r as i64, g as i32);
             let (medio, fin) = (Punto::new(p.x + 30_000, p.y), Punto::new(p.x + 60_000, p.y));
             if [p, medio, fin].into_iter().all(libre) {
                 return (p, fin);
@@ -2084,7 +2090,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         assert_eq!(dato(&hechos(&e.n, "batalla.abierta")[0], "contexto"), 2);
         assert_eq!((e.n.caravana(ca).unwrap().estado, e.n.ejercito(col.0).unwrap().en_batalla), (EstadoCaravana::EnBatalla, true));
         let r = e.ord("ana", Comando::CancelarBatalla { heroe: col.1, batalla: id });
-        assert!(!r.aceptada(), "ni el defensor la cancela: {r:?}");
+        assert_eq!(codigo(&r), rechazos::BATALLA_NO_PUEDE_CANCELAR, "ni el defensor la cancela: {r:?}");
         let a = e.a;
         assert_eq!(codigo(&e.ord("ana", Comando::MarcharA { ejercito: col.0, destino: e.pos(a) })), rechazos::BATALLA_BLOQUEADO);
 
@@ -2201,7 +2207,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
 
         // La foto a mitad de la batalla lleva las dos caravanas y vuelve idéntica; la del formato anterior (una sola caravana) se rechaza con su motivo.
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN70");
+        assert_eq!(&bytes[..5], b"BAN71");
         let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes.clone(), e.n.estado().batallas.clone()));
 
@@ -2284,11 +2290,11 @@ fn el_acoso_de_bandidos_por_unity_da_el_mismo_hash_normal_acelerado_y_a_trozos_y
 
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
@@ -2465,6 +2471,41 @@ fn en_el_saqueo_de_un_pueblo_por_unity_de_oficio_solo_defienden_los_mineros_y_se
     assert_eq!(e.n.estado().asentamientos[&madre].faccion, 1);
 }
 
+/// Revisión del 2026-11-29 (hallazgo 16): si la plaza madre cae ante la Facción del saqueador mientras dura el saqueo de su pueblo, al ganarlo no saquea lo que
+/// ya es suyo (antes se llevaba el almacén de su propio pueblo y castigaba a sus defensores).
+#[test]
+fn ganar_el_saqueo_de_un_pueblo_cuya_madre_ya_es_tuya_no_saquea_nada() {
+    let m = con_mundo!();
+    let (mut e, madre, pueblo, sitio) = con_pueblo(m);
+    e.sin_proteccion();
+    let guardia = e.heroe_en(&m.0, "guardia", 1, madre);
+    e.defensor(guardia, &[Tropa::MiliciaLanceros]);
+    // Una convocatoria en la madre: al caer, se disuelve (hallazgo 33).
+    let convocatoria = e.ok("guardia", Comando::ConvocarEjercito { heroe: guardia, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar }).creadas[0];
+    let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let t = e.n.ahora();
+    assert!(e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(pueblo), true).aceptada());
+    let saqueo = e.n.batallas().next().unwrap().id;
+    let sitiador = e.ejercito("gus", 2, e.pos(madre), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let r = e.atacar("gus", sitiador.1, ObjetivoAtaque::Asentamiento(madre), false);
+    assert!(r.aceptada(), "{r:?}");
+    let asedio = e.n.batallas().map(|b| b.id).find(|&b| b != saqueo).expect("el asedio");
+    en_curso(&mut e.n, asedio, t + MIN, &[]);
+    let r = resultado(&e.n, asedio, Lado::Atacante, 4);
+    assert!(aplicar(&mut e.n, t + 2 * MIN, "res", asedio, r).aceptada());
+    assert_eq!(e.n.estado().asentamientos[&madre].faccion, 2, "la madre ya es de la Facción del saqueador");
+    assert!(!e.n.estado().militar.convocatorias.contains_key(&convocatoria), "la convocatoria de la plaza conquistada se disuelve");
+    let almacen = e.n.pueblo(pueblo).unwrap().1.almacen.clone();
+    let carro = e.carga(saqueador.0, Cobre);
+    en_curso(&mut e.n, saqueo, t + 3 * MIN, &[saqueador.1]);
+    let r = resultado(&e.n, saqueo, Lado::Atacante, 4);
+    assert!(aplicar(&mut e.n, t + 4 * MIN, "res2", saqueo, r).aceptada());
+    // El pueblo sigue extrayendo mientras dura: lo que tiene no baja (con el mundo de antes del 2026-11-29 su nodo no daba más y se comparaba igual).
+    let despues = &e.n.pueblo(pueblo).unwrap().1.almacen;
+    assert!(asentamiento::recurso::TODOS.iter().all(|&r| despues.cantidad(r) >= almacen.cantidad(r)), "no saquea su propio pueblo: {almacen:?} → {despues:?}");
+    assert_eq!(e.carga(saqueador.0, Cobre), carro);
+}
+
 // ───────────────────────────── La batalla bajo la niebla (4H T3d) ─────────────────────────────
 
 /// Un espectador que no es de ninguno de los dos bandos recibe la batalla por su `VISTA` si ve su punto (resumida: sin ticket ni token); quien no la ve, no. Quien combate la ve entera también en
@@ -2535,7 +2576,7 @@ fn bajarse(n: &mut Nucleo, t: Instante, actor: &str, id: &str, heroe: u64, batal
 }
 
 #[test]
-fn bajarse_antes_de_empezar_saca_al_heroe_sin_castigo_la_batalla_sigue_y_con_la_partida_en_curso_no_se_puede() {
+fn bajarse_antes_de_empezar_lo_comprueba_todo_la_columna_atacada_pelea_y_con_la_partida_en_curso_no_se_puede() {
     let (mut x, id) = batalla_abierta();
     let (ana, beto) = (x.ana, x.beto);
     let revision = x.n.batalla(id).unwrap().ticket.revision;
@@ -2549,28 +2590,13 @@ fn bajarse_antes_de_empezar_saca_al_heroe_sin_castigo_la_batalla_sigue_y_con_la_
     assert_eq!(codigo(&bajarse(&mut x.n, 12 * MIN, "gus", "b2", gus.1, id)), rechazos::BATALLA_NO_COMBATE, "no combate en ella");
     assert_eq!(rastro(&x.n), antes_gus);
     assert_ne!(antes, antes_gus);
-    // Beto se baja con la batalla asignada: vuelve a `convocando` sin asignación y con una revisión más; su columna queda libre y sus escuadras sin candado; nadie pierde nada.
-    let r = bajarse(&mut x.n, 12 * MIN, "beto", "b3", beto.1, id);
-    assert!(r.aceptada(), "{r:?}");
-    let b = x.n.batalla(id).unwrap();
-    assert_eq!((b.estado, b.ticket.revision, b.asignacion.is_none()), (EstadoBatalla::Convocando, 1, true));
-    assert!(b.salio(beto.1) && b.ticket.defensor.participantes.is_empty() && b.lado_de(beto.1).is_none());
-    assert_eq!(b.salida_de(beto.1).map(|s| (s.motivo, s.derrotado)), Some((MotivoSalida::Bajada, false)));
-    assert_eq!(hechos(&x.n, "batalla.revisada").len(), 1);
-    assert!(!x.n.ejercito(beto.0).unwrap().en_batalla && x.n.ejercito(ana.0).unwrap().en_batalla);
-    assert_eq!(candado(&x.n, beto.1, x.debil), None);
-    assert!(!x.n.heroe_herido(beto.1) && soldados(&x.n, beto.1, x.debil) == completa(Tropa::MiliciaLanceros));
-    assert_eq!(x.n.token_de_jugador(ana.1, id), nucleo::TokenDeJugador::SinToken, "la asignación anterior deja de valer");
-    // Otra vez: ya salió.
-    assert_eq!(codigo(&bajarse(&mut x.n, 12 * MIN, "beto", "b4", beto.1, id)), rechazos::BATALLA_YA_SALIO);
-    // Quien se baja la sigue viendo entera, con su salida, y no se le ofrece unirse.
-    let visor = nucleo::proyeccion::audiencia::heroe_de_sesion(x.n.estado(), "beto");
-    let vista = nucleo::proyeccion::propios::batalla(&x.n, x.n.batalla(id).unwrap(), nucleo::proyeccion::propios::Espectador::Heroe(visor));
-    assert!(vista.ticket.is_some() && vista.lado_para_unirse.is_none() && vista.lado_propio.is_none(), "{vista:?}");
-    let salida = vista.salida_propia.expect("su salida");
-    assert_eq!((salida.motivo, salida.derrotado, salida.en_ms), (contrato::v1::MotivoSalida::SalidaBajada as i32, false, 12 * MIN));
-    // Con la partida en curso ya no se baja nadie: se sale desde la batalla.
-    en_curso(&mut x.n, id, 13 * MIN, &[ana.1]);
+    // Beto es la columna atacada en campo abierto: está obligada a pelear y no se baja (decisión del autor del 2026-11-29; lo que pasa al bajarse lo prueba
+    // `si_se_baja_quien_la_inicio_la_hereda_otro_atacante…`, contra bandidos).
+    let antes = rastro(&x.n);
+    assert_eq!(codigo(&bajarse(&mut x.n, 12 * MIN, "beto", "b3", beto.1, id)), rechazos::BATALLA_OBLIGADA_A_PELEAR);
+    assert_eq!(rastro(&x.n), antes);
+    // Con la partida en curso ya no se baja nadie: se sale desde la batalla (la asignación `a1` ya está registrada).
+    assert!(msg(&mut x.n, 13 * MIN, "in", Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }).aceptada());
     assert_eq!(codigo(&bajarse(&mut x.n, 14 * MIN, "ana", "b5", ana.1, id)), rechazos::BATALLA_YA_EMPEZADA);
     assert_eq!(x.n.batalla(id).unwrap().estado, EstadoBatalla::EnCurso);
 }
@@ -2763,4 +2789,114 @@ fn fuera_de_su_base_las_elegidas_son_todas_las_que_lleva_aunque_ya_combata() {
     assert_eq!(codigo(&elige(&mut x, "e1", vec![fuerte[0]])), rechazos::BATALLA_SIN_ELEGIR_ESCUADRAS);
     assert_eq!(elige(&mut x, "e2", fuerte).resultado, Resultado::SinCambios);
     assert_eq!(x.n.batalla(id).unwrap().estado, EstadoBatalla::Asignada);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 87): con Unity, el ejército derrotado en campo abierto pierde también la mitad de los carros de cada caravana adjunta, como con números (Combate §5.4).
+#[test]
+fn con_unity_el_ejercito_derrotado_en_campo_abierto_pierde_la_mitad_de_los_carros_de_sus_caravanas_adjuntas() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let ca = e.caravana("ana", e.a, 2);
+    let (inicio, _) = tramo_sin_bandidos(&e);
+    let ana = e.ejercito("ana", 1, inicio, &[Tropa::MiliciaLanceros]);
+    e.ok("admin", Comando::AdjuntarCaravana { caravana: ca, ejercito: ana.0 });
+    let beto = e.ejercito("beto", 2, Punto::new(inicio.x + 1_000, inicio.y), &[Tropa::EspadachinesBronce]);
+    assert!(e.atacar("beto", beto.1, ObjetivoAtaque::Ejercito(ana.0), true).aceptada());
+    let id = e.n.batallas().next().expect("una batalla de Unity").id;
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[ana.1, beto.1]);
+    let res = resultado(&e.n, id, Lado::Atacante, 0);
+    assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
+    assert_eq!(e.n.caravana(ca).map(|k| k.carros.len()), Some(1), "la adjunta pierde la mitad de sus dos carros");
+    assert_eq!(hechos(&e.n, "ejercito.caravanas_perdidas").len(), 1);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 97): con Unity, el acoso que ganan los bandidos se lleva también la Caravana de Fundación adjunta, que la batalla no se juega, como con números.
+#[test]
+fn con_unity_el_acoso_que_ganan_los_bandidos_se_lleva_tambien_la_caravana_de_fundacion_adjunta() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let ca = e.caravana("ana", e.a, 1);
+    let (col, camp, _) = columna_hacia_bandidos(&mut e, &[ca], &[Tropa::EspadachinesBronce], 3);
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col.0 });
+    // Con la de Fundación la columna va a su paso: el cruce, con el plan nuevo.
+    let plan = e.n.ejercito(col.0).unwrap().plan.clone();
+    let donde = e.n.campamento_de_bandidos(camp).unwrap().posicion;
+    let llegada = llegada_al_radio(&plan, donde, e.n.ahora());
+    e.n.avanzar_hasta(llegada + 1_000);
+    let id = e.n.batallas().next().expect("una batalla de Unity").id;
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[col.1]);
+    let mut res = resultado(&e.n, id, Lado::Atacante, 5);
+    res.carros_perdidos = vec![format!("{ca}:0")];
+    assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
+    assert!(e.n.estado().fundacion.de_columna(col.0).is_none(), "los bandidos se la llevan");
+    assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 90): una formación a la que atacan y cuyo plazo vence en la batalla no se deshace en ella (quien naciera fuera quedaría en el mapa, atacable,
+/// mientras combate): se deshace al salir.
+#[test]
+fn una_formacion_cuyo_plazo_vence_en_una_batalla_no_se_deshace_hasta_que_sale_de_ella() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let (a, b) = (e.a, e.b);
+    let (dani, eli, zed) = (e.heroe_en(&m.0, "dani", 1, a), e.heroe_en(&m.0, "eli", 1, a), e.heroe_en(&m.0, "zed", 2, b));
+    let salir = |e: &mut Esc, cuenta: &str, plaza: u64, heroe: u64| {
+        let escuadras = e.defensor(heroe, &[Tropa::MiliciaLanceros]);
+        e.ok(cuenta, Comando::SalirAlMundo { asentamiento: plaza, heroe, escuadras, carga: vec![] }).creadas[0]
+    };
+    let cz = salir(&mut e, "zed", b, zed);
+    let cd = salir(&mut e, "dani", a, dani);
+    salir(&mut e, "eli", a, eli);
+    // Zed se acerca a la puerta de A, donde salieron dani y eli.
+    let junto = e.n.ejercito(cd).unwrap().posicion;
+    e.ok("zed", Comando::MarcharA { ejercito: cz, destino: Punto::new(junto.x + 1_000, junto.y) });
+    let fin = e.n.ejercito(cz).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(fin);
+    // Dani organiza, eli se une (dos: una formación) y zed les ataca.
+    e.ok("dani", Comando::OrganizarEjercito { heroe: dani, politica: militar::columna::Politica::Aceptar });
+    e.ok("eli", Comando::UnirseEnCampo { heroe: eli, ejercito: cd });
+    let vence = e.n.ejercito(cd).unwrap().columna.formacion_expira_en.expect("una formación");
+    assert!(e.atacar("zed", zed, ObjetivoAtaque::Ejercito(cd), true).aceptada());
+    let id = e.n.batallas().next().expect("una batalla de Unity").id;
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[dani, eli, zed]);
+    e.n.avanzar_hasta(vence + MIN);
+    assert_eq!((e.n.ejercito(cd).unwrap().columna.participantes.len(), e.n.heroe(eli).unwrap().columna), (2, Some(cd)), "en la batalla no se deshace");
+    let res = resultado(&e.n, id, Lado::Defensor, 0);
+    assert!(aplicar(&mut e.n, vence + 2 * MIN, "res", id, res).aceptada());
+    assert_ne!(e.n.heroe(eli).unwrap().columna, Some(cd), "al salir de la batalla, sí");
+    assert!(!e.n.ejercito(cd).unwrap().columna.es_formacion());
+}
+
+/// Revisión del 2026-11-29 (hallazgo 109): una persecución (dos columnas personales) se juega con Unity como `CampoAbierto { solitarios: true }`, y a ella solo se une una columna personal,
+/// eligiendo bando (Batalla_Unity_Ciclo §7).
+#[test]
+fn a_una_persecucion_solo_se_une_una_columna_personal_y_eligiendo_bando() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let (a, b) = (e.a, e.b);
+    let (dani, eli, zed) = (e.heroe_en(&m.0, "dani", 1, a), e.heroe_en(&m.0, "eli", 1, a), e.heroe_en(&m.0, "zed", 2, b));
+    let salir = |e: &mut Esc, cuenta: &str, plaza: u64, heroe: u64| {
+        let escuadras = e.defensor(heroe, &[Tropa::MiliciaLanceros]);
+        e.ok(cuenta, Comando::SalirAlMundo { asentamiento: plaza, heroe, escuadras, carga: vec![] }).creadas[0]
+    };
+    let cz = salir(&mut e, "zed", b, zed);
+    let cd = salir(&mut e, "dani", a, dani);
+    salir(&mut e, "eli", a, eli);
+    let junto = e.n.ejercito(cd).unwrap().posicion;
+    e.ok("zed", Comando::MarcharA { ejercito: cz, destino: Punto::new(junto.x + 1_000, junto.y) });
+    let fin = e.n.ejercito(cz).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(fin);
+    assert!(e.atacar("zed", zed, ObjetivoAtaque::Ejercito(cd), true).aceptada());
+    let id = e.n.batallas().next().expect("una batalla de Unity").id;
+    assert!(matches!(e.n.batalla(id).unwrap().ticket.contexto, combate::ciclo::Contexto::CampoAbierto { solitarios: true, .. }), "una persecución");
+    let unirse = |heroe, lado| Comando::UnirseABatalla { heroe, batalla: id, lado, escuadras: vec![] };
+    // Un ejército no se une, aunque elija bando.
+    let ej = e.ejercito("gus", 1, junto, &[Tropa::MiliciaLanceros]);
+    assert_eq!(codigo(&e.ord("gus", unirse(ej.1, Some(Lado::Defensor)))), rechazos::BATALLA_SOLO_PERSONALES);
+    // Una columna personal, sin bando no; eligiéndolo, sí.
+    assert_eq!(codigo(&e.ord("eli", unirse(eli, None))), rechazos::BATALLA_LADO_OBLIGATORIO);
+    assert!(e.ord("eli", unirse(eli, Some(Lado::Defensor))).aceptada());
 }

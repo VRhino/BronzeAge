@@ -104,6 +104,8 @@ pub struct ReglasTrueque {
     pub plazo: i64,
     /// Retención (ms) de un trueque terminado antes de podarlo.
     pub retencion_terminados: i64,
+    /// Trueques propuestos vivos que puede tener una plaza como proponente (decisión del autor del 2026-11-29).
+    pub max_propuestos_por_plaza: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,6 +183,8 @@ pub struct ReglasRed {
 pub struct ReglasMercado {
     pub historial_por_plaza: usize,
     pub plazo_orden: i64,
+    /// Órdenes de mercado activas que puede tener una plaza (decisión del autor del 2026-11-29).
+    pub max_activas_por_plaza: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -275,7 +279,7 @@ impl Reglas {
         let derivados = precios_derivados(&base, &asentamiento::Catalogo::de(&asentamiento::datos::bloque("EDIFICIO_CATALOGO")));
         let precio = ReglasPrecio { base, derivados, stock_objetivo_global: mil(num(&pr, "stockObjetivoGlobal")), factor_min: ppm(num(&pr, "factorMin")), factor_max: ppm(num(&pr, "factorMax")) };
         let t = b("TRUEQUE");
-        let trueque = ReglasTrueque { plazo: num(&t, "plazoMinutosPorDefecto") as i64 * MS_POR_MINUTO, retencion_terminados: num(&t, "retencionTerminadosMinutos") as i64 * MS_POR_MINUTO };
+        let trueque = ReglasTrueque { plazo: num(&t, "plazoMinutosPorDefecto") as i64 * MS_POR_MINUTO, retencion_terminados: num(&t, "retencionTerminadosMinutos") as i64 * MS_POR_MINUTO, max_propuestos_por_plaza: num(&t, "maxPropuestosPorPlaza") as usize };
         let a = b("ASIGNACION_CARAVANA");
         let asignacion = ReglasAsignacion {
             peso_urgencia_expiracion: ppm(num(&a, "pesoUrgenciaExpiracion")),
@@ -324,7 +328,7 @@ impl Reglas {
             logro_facciones: num(&rc, "logroFacciones") as u32,
         };
         let m = b("MERCADO");
-        let mercado = ReglasMercado { historial_por_plaza: num(&m, "historialPorPlaza") as usize, plazo_orden: num(&m, "plazoOrdenMinutos") as i64 * MS_POR_MINUTO };
+        let mercado = ReglasMercado { historial_por_plaza: num(&m, "historialPorPlaza") as usize, plazo_orden: num(&m, "plazoOrdenMinutos") as i64 * MS_POR_MINUTO, max_activas_por_plaza: num(&m, "maxActivasPorPlaza") as usize };
         let p = |k: &str| (num(&b("REPUTACION"), k) * PUNTO as f64).round() as i64;
         let reputacion = ReglasReputacion {
             decaimiento_por_minuto: p("decaimientoPorMinuto"),

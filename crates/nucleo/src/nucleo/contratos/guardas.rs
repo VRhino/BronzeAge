@@ -144,6 +144,10 @@ impl Nucleo {
             Comando::Atacar { heroe, objetivo, declara_guerra: false } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_ataque(*objetivo)),
             Comando::Perseguir { heroe, objetivo } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_persecucion(*objetivo)),
             Comando::UnirseAEjercito { heroe, ejercito, .. } | Comando::UnirseEnCampo { heroe, ejercito } => self.pide_orden(*heroe, TipoOrden::Unirse, Objetivo::Ejercito(*ejercito)),
+            // Al temporal lo aloja su campamento y al permanente lo muda el Rey o el Embajador (`mudar`): no cambia de residencia por su cuenta (Mercenarios_Por_Contrato §5; hallazgo 83).
+            Comando::CambiarResidencia { heroe, .. } | Comando::ResidirEnCampamento { heroe, .. } | Comando::DejarResidencia { heroe } => {
+                self.prohibido_al_marcado(*heroe, "un mercenario contratado no cambia de residencia por su cuenta")
+            }
             Comando::UnirseAConvocatoria { heroe, convocatoria, .. } if self.es_marcado(*heroe) => self.pide_orden(*heroe, TipoOrden::Unirse, Objetivo::Convocatoria(*convocatoria)),
             Comando::UnirseAConvocatoria { convocatoria, .. } => self.de_mercenarios(*convocatoria),
             Comando::UnirseABatalla { heroe, batalla, lado, .. } => self.pide_orden_en_batalla(t, *heroe, *batalla, *lado),
@@ -306,9 +310,6 @@ impl Nucleo {
             | Comando::DejarFaccion { .. }
             | Comando::AsignarRey { .. }
             | Comando::AsignarEmbajador { .. }
-            | Comando::CambiarResidencia { .. }
-            | Comando::ResidirEnCampamento { .. }
-            | Comando::DejarResidencia { .. }
             | Comando::DesignarCapital { .. }
             | Comando::RenombrarAsentamiento { .. }
             | Comando::ProponerRelacion { .. }

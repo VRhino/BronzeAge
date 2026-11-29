@@ -489,7 +489,7 @@ fn la_anexion_y_la_fusion_son_deterministas_y_los_titulos_viajan_en_la_foto_ban3
     assert!(normal.n.faccion(5).is_some_and(|f| f.nombre == "Tebas") && normal.n.titulos().len() == 3);
     let (reglas, hash) = (normal.n.estado().reglas.clone(), normal.n.mundo_hash().to_string());
     let bytes = normal.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!((s.politica.clone(), s.titulos_en, s.hash()), (normal.n.estado().politica.clone(), normal.n.estado().titulos_en, normal.n.hash_estado()));
     // Los títulos y su plazo mueven el hash.
@@ -531,4 +531,22 @@ fn coste_de_una_fusion_grande() {
     let c = e.n.faccion(4).unwrap();
     assert_eq!(c.ciudadanos.len() as u32, 2 * n + 2);
     eprintln!("fusión de {} columnas y {} ciudadanos: {:.2} ms", 2 * n + 2, c.ciudadanos.len(), dura.as_secs_f64() * 1e3);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 25): los ciudadanos de una Facción sin plazas que otra con plazas se anexiona reciben por cumplidas las misiones «con plaza»
+/// (H16-H18, Misiones §2), como quien entra en ella con una solicitud; antes se quedaban en H16 (aportar al Fondo), que ya no podían hacer.
+#[test]
+fn quien_llega_por_anexion_a_una_faccion_con_plaza_recibe_las_misiones_con_plaza() {
+    let m = con_mundo!();
+    let (mut e, _a, _b) = dos_plazas(m);
+    let pa = e.n.estado().asentamientos[&_a].posicion;
+    let (_, dora) = e.columna("dora", 3, Punto::new(pa.x + 5_000, pa.y));
+    let cumplida = |e: &E, id: &str| {
+        let r = &e.n.estado().reglas.economia.misiones;
+        e.n.misiones_de(nucleo::misiones::Dueno::Heroe(dora)).is_some_and(|x| x.cumplidas.iter().any(|&i| r.misiones[i as usize].id == id))
+    };
+    assert!(!cumplida(&e, "H16"), "su Facción no tiene plazas");
+    e.anexion("ana", 1, "dora", 3);
+    assert_eq!(e.n.heroe(dora).unwrap().faccion, Some(1));
+    assert!(["H16", "H17", "H18"].iter().all(|id| cumplida(&e, id)), "{:?}", e.n.misiones_de(nucleo::misiones::Dueno::Heroe(dora)));
 }

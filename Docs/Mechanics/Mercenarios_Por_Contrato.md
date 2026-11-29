@@ -28,6 +28,7 @@ guardas (`Diplomacia_Facciones.md`):
 - nunca es Rey: la sucesión y el caso «Facción sin nadie» lo saltan;
 - no tiene cargos: ni Embajador ni ninguno local (`mercenario.marcado`);
 - no deja la Facción por su cuenta (`DejarFaccion`: `mercenario.marcado`); sale cuando acaba el contrato (§7);
+- no cambia de residencia por su cuenta (`CambiarResidencia`, `ResidirEnCampamento` y `DejarResidencia`: `mercenario.prohibido`, desde el 2026-11-29): al temporal lo aloja su campamento y al permanente lo muda el Rey o el Embajador (`mudar`);
 - el directorio de Facciones cuenta solo a los ciudadanos **sin** marca (`sin_marca`), y una Facción cuyos ciudadanos sin marca se van todos pierde todos sus contratos (§7).
 
 El temporal **sigue residiendo en su campamento** y conserva lo que tiene allí; el permanente reside en la plaza que elige quien firma (§5).
@@ -153,7 +154,7 @@ distancia y sin cooldown. Si guardaba la plaza vieja, su `guardar` pasa a la nue
 
 **Prorrogar** (`prorrogar_contrato`). Alarga un **temporal** (`mercenario.tipo_de_contrato`) vigente de la Facción y sin fin aplazado (`mercenario.sin_contrato`) otro plazo de la tabla, sin cortes. Lo hace quien podría
 firmarlo hoy, **en persona**: en el campamento base del mercenario o con su columna a `radioPuerta` de la de él (`campamento.fuera_de_la_puerta`), pagando la tarifa de ese plazo
-con el rango de hoy. En el campamento base paga como al contratar (§5.1, `pagar_con`); junto a la columna del mercenario, con el carro de la suya (`heroe.sin_columna` si no va en
+con el rango de hoy. En el campamento base paga como al contratar (§5.1, `pagar_con`); junto a la columna del mercenario, con el carro de la suya, que solo usa su Líder (`columna.solo_el_lider`, desde el 2026-11-29, como en el campamento) (`heroe.sin_columna` si no va en
 una; `almacen_personal.fuera_de_tu_residencia` si pide el almacén personal). El renombre de ese plazo se suma al del contrato. Hecho `mercenarios.prorrogado` a la Facción y al mercenario.
 
 ### 6.3 El ciclo de una orden
@@ -232,7 +233,7 @@ Acaba por **plazo** (cita `Vence`), por **despido** o por lo que le pasa al mund
 | `plazo` | vence el temporal |
 | `despido` | `despedir_mercenario`: quien podría firmar hoy ese contrato, a distancia (`mercenario.sin_contrato`, `mercenario.sin_alcance`) |
 
-**En mitad de una batalla**, el fin se **aplaza** hasta que la batalla acaba; el primero que llega es el que se cumple. Despedir a quien ya tiene un fin aplazado no cambia nada.
+**En mitad de una batalla**, el fin se **aplaza** hasta que la batalla acaba; el primero que llega es el que se cumple. Desde el 2026-11-29 (decisión del autor) también si quien combate es su tropa y no él (la guarnición de una avanzada atacada, la escolta de una caravana en batalla): al acabar el contrato se mudaría con ella y la sacaría de la batalla. Despedir a quien ya tiene un fin aplazado no cambia nada.
 
 Al acabar: se separa de su convocatoria (si la lidera, se cancela) y de su ejército donde esté, cediendo antes el mando si es su Líder; sale de la Facción en el mismo instante y deja
 lo que la ciudadanía le daba (sus guarniciones de pueblo); el **permanente** vuelve a residir en su **campamento base**, sin cooldown, y el temporal sigue en el suyo; quien está
@@ -240,7 +241,7 @@ dentro de un lugar que ya no le admite sale al mapa con su carro. **Nunca se dev
 ficha (terminado o despido) y lo que toque de renombre (§8.2), y queda un `Terminado` que se puede valorar durante `valoracionHoras`. Hecho `mercenarios.terminado` con su motivo, a la
 Facción y al mercenario.
 
-Un **permanente sin plaza de su Facción donde residir** (la perdió y la Facción no tiene otra, o la administración lo mudó) vuelve a su campamento base **sin perder el contrato**. Si
+Un **permanente sin plaza de su Facción donde residir** (la perdió y la Facción no tiene otra, o la administración lo mudó) vuelve a su campamento base **sin perder el contrato**, una sola vez: ya allí no se le vuelve a mudar (2026-11-29: se le mudaba en cada versión y se le vaciaba la guarnición de avanzada). Si
 la Facción tiene otras plazas, la reubicación de siempre ya lo dejó en una.
 
 ## 8. Progresión
@@ -259,7 +260,7 @@ El renombre es la experiencia propia del mercenario, aparte del nivel del héroe
 |---|---|
 | Termina un temporal sin despido | el del plazo (`plazos[].renombre`), sumado por cada plazo firmado o prorrogado |
 | Gana el ataque de su orden `atacar` | `renombre.atacar` según el objetivo (bandidos, por nivel del campamento) |
-| Defiende el objetivo de su `guardar` en una batalla que el atacante no gana (también el acoso de bandidos a la caravana que guarda) | `renombre.defensaGanada` |
+| Defiende el objetivo de su `guardar` en una batalla que el atacante no gana (también el acoso de bandidos a la caravana que guarda). Desde el 2026-11-29 (decisión del autor), en campo abierto la caravana adjunta al ejército en que va cuenta como atacada con él, y la escolta cedida que defiende su caravana da este renombre a su dueño también con Unity, como con números | `renombre.defensaGanada` |
 | Llega a destino una caravana que guardaba yendo en su escolta cedida (entrega, acarreo o la parada de destino de un encargo; volver a casa no cuenta) | `renombre.escoltaLlegada` |
 | Cada grado nuevo de una medalla | `renombre.gradoMedalla` |
 
@@ -296,7 +297,7 @@ es igual para todos los héroes.
   campamento no tenga Centro Urbano (solo las tropas de la leva que ya tiene). Hecho `mercenarios.leva_recibida`. Encarece su tarifa, porque es tropa suya.
 - **Escuadra de premio** (`reclamar_premio_de_rango`). En su **campamento base** (el de su contrato o, sin contrato, aquel donde reside: `mercenarios.no_resides` si ninguno), dentro o
   con la columna a la puerta (`campamento.fuera_de_la_puerta`), cambia un premio (`mercenario.sin_premio`) por una escuadra completa y suya de una tropa de su licencia
-  (`mercenario.fuera_de_licencia`). Si ya tiene esa tropa se la reponen entera, donde esté; si ya está completa, el premio no se gasta (`mercenarios.al_tope`); si no la tiene, nace en
+  (`mercenario.fuera_de_licencia`). Si ya tiene esa tropa se la reponen entera, donde esté, salvo si está en una batalla (`escuadra.en_batalla`, 2026-11-29: el resultado la dejaría con los supervivientes de los que entraron y se perderían el premio y los soldados; lo mismo con la tropa de una recompensa); si ya está completa, el premio no se gasta (`mercenarios.al_tope`); si no la tiene, nace en
   el campamento. La orden devuelve la escuadra nueva. Hecho `mercenarios.premio_reclamado`.
 - **Licencia de reclutar.** En su campamento recluta, además de lo que el campamento ofrece a todos, las tropas **de su edificio militar** hasta el escalón de su rango **en cuanto
   alguien en el mundo ha descubierto su tecnología** (de arranque o con `campamento_libre_en`), sin esperar las 72 h ni a la mitad de las Facciones. No salta Eras y no cambia de

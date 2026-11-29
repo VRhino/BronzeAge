@@ -169,6 +169,11 @@ pub struct Config {
     pub timeout_hola: Duration,
     /// Tiempo máximo para escribir una trama a un cliente; si lo supera, la sesión se cierra (cliente lento).
     pub timeout_escritura: Duration,
+    /// Cada cuánto el servidor manda un ping del WebSocket a una sesión abierta (que el cliente contesta solo, con su pong).
+    pub latido_ws: Duration,
+    /// Si en este tiempo no llega nada del cliente (ni una trama ni un pong), la conexión está muerta y la sesión se cierra como una caída (revisión del
+    /// 2026-11-29: una conexión que moría sin cierre TCP dejaba al héroe «conectado» para siempre).
+    pub timeout_inactividad: Duration,
     /// Capacidad del canal núcleo → sesión.
     pub capacidad_difusion: usize,
     /// Tamaño máximo de una trama del cliente, ya descomprimida.
@@ -202,6 +207,8 @@ impl Default for Config {
             max_ordenes_pendientes: 64,
             timeout_hola: Duration::from_secs(5),
             timeout_escritura: Duration::from_secs(10),
+            latido_ws: Duration::from_secs(10),
+            timeout_inactividad: Duration::from_secs(30),
             capacidad_difusion: 1024,
             max_trama_cliente: 1 << 20,
             umbral_compresion: 256,

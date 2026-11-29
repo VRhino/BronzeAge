@@ -150,7 +150,8 @@ impl Batalla {
             return Err(TiempoAgotadoSinDefensor);
         }
         // 6. Duración.
-        if res.fin <= res.inicio || res.fin - res.inicio > self.ticket.duracion_maxima {
+        // Con la resta comprobada: el servidor de batalla manda los dos instantes tal cual (revisión del 2026-11-29, hallazgo 105).
+        if res.fin <= res.inicio || res.fin.checked_sub(res.inicio).is_none_or(|d| d > self.ticket.duracion_maxima) {
             return Err(Duracion);
         }
         // 7. Carros perdidos (solo en un asalto de caravana): posiciones de la lista, sin repetir.

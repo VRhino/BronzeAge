@@ -30,6 +30,8 @@ pub enum ErrorOrden {
     /// La plaza no tiene Mercado activo.
     SinMercado,
     CantidadNoPositiva,
+    /// Más de [`crate::trueque::TOPE_CANTIDAD`].
+    CantidadExcesiva,
     /// Una venta exige tener hoy `≥ cantidad` de ese recurso en el almacén.
     SinStock,
 }
@@ -76,6 +78,9 @@ impl OrdenMercado {
         let cantidad = base::entero(cantidad); // solo unidades enteras (C3b)
         if cantidad <= 0 {
             return Err(ErrorOrden::CantidadNoPositiva);
+        }
+        if cantidad > crate::trueque::TOPE_CANTIDAD {
+            return Err(ErrorOrden::CantidadExcesiva);
         }
         if tipo == TipoOrden::Venta && stock_actual < cantidad {
             return Err(ErrorOrden::SinStock);
@@ -203,6 +208,7 @@ mod pruebas {
         assert_eq!(c(TipoOrden::Compra, 10_000, 0, true, false).unwrap_err(), ErrorOrden::SinMercado);
         assert_eq!(c(TipoOrden::Compra, 0, 0, true, true).unwrap_err(), ErrorOrden::CantidadNoPositiva);
         assert_eq!(c(TipoOrden::Compra, 999, 0, true, true).unwrap_err(), ErrorOrden::CantidadNoPositiva, "menos de una unidad entera es nada (C3b)");
+        assert_eq!(c(TipoOrden::Compra, crate::trueque::TOPE_CANTIDAD + 1_000, 0, true, true).unwrap_err(), ErrorOrden::CantidadExcesiva);
         assert_eq!(c(TipoOrden::Venta, 10_000, 9_000, true, true).unwrap_err(), ErrorOrden::SinStock);
         assert!(c(TipoOrden::Venta, 10_000, 10_000, true, true).is_ok());
         assert_eq!(c(TipoOrden::Compra, 10_500, 0, true, true).unwrap().cantidad, 10_000, "la fracción se redondea hacia abajo");

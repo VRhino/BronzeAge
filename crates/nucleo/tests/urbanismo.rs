@@ -12,12 +12,12 @@ use asentamiento::obras::ErrorObra;
 use asentamiento::produccion::Fuentes;
 use asentamiento::recurso::TODOS;
 use base::{Instante, Mil, Punto, MS_POR_MINUTO};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::urbanismo::{SitiosUrbe, Urbe};
 use nucleo::{Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, ReglasEconomia};
 use rutas::Rutas;
 use std::collections::{HashSet, VecDeque};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use trazado::{Categoria, Celda, CeldaMuro, Ciudad, ClaseCelda, Recinto, Rol, CELDA_UL};
 
 const MIN: i64 = MS_POR_MINUTO;
@@ -257,6 +257,24 @@ fn los_puestos_del_mercado_nacen_gratis_y_activos_al_completarse_y_al_mejorar() 
     ciudad_y_economia_cuadran(&re, &a, urbe.ciudad());
 }
 
+/// Revisión del 2026-11-29 (hallazgo 24): un Mercado dañado (por una conquista) que termina su reparación no vuelve a levantar sus puestos, que siguen en la ciudad.
+#[test]
+fn reparar_un_mercado_danado_no_levanta_otra_vez_sus_puestos() {
+    let re = ReglasEconomia::default();
+    let (mut a, mut urbe) = plaza_rica(&re);
+    let mercado = con_ciudad(&re, &mut urbe, |x| a.anadir_manual(0, &re.datos, x, Tipo::Mercado, &mut vec![])).expect("el Mercado cabe");
+    avanzar(&re, &mut a, &mut urbe, 0, 481);
+    let puestos = |a: &Asentamiento| a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).count();
+    assert_eq!(puestos(&a), 5);
+    // La reparación: dañado y en obras, como lo deja la conquista cuando empieza a pagarse.
+    let e = a.edificios.iter_mut().find(|e| e.id == mercado).unwrap();
+    (e.estado, e.completa_en, e.danado) = (EstadoEdificio::EnConstruccion, Some(600 * MIN), true);
+    let ev = avanzar(&re, &mut a, &mut urbe, 481, 601);
+    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1 }), "se reparó");
+    assert_eq!(puestos(&a), 5, "los mismos puestos: {ev:?}");
+    assert!(!a.edificio(mercado).unwrap().danado);
+}
+
 #[test]
 fn un_puesto_sin_sitio_se_salta_en_silencio() {
     let re = ReglasEconomia::default();
@@ -428,7 +446,7 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     assert_eq!(urbe.ciudad().recintos(), &[Recinto { muros: vec![Celda::new(40, 40), Celda::new(41, 40)], puertas: vec![Celda::new(42, 40)], red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(42, 40), camino: false }], tras_pieza: 3, completo: true }]);
     s.asentamientos.insert(1, nucleo::Asentamiento { id: 1, faccion: 1, posicion: Punto::new(1000, 2000), fundado_en: 0, radio: 6_000, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores: Vec::new(), forja: nucleo::Forja::de_partida(&s.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
     let bytes = s.serializar();
-    assert_eq!(&bytes[..5], b"BAN70", "la foto es BAN67: ya no se admite ningún formato anterior");
+    assert_eq!(&bytes[..5], b"BAN71", "la foto es BAN67: ya no se admite ningún formato anterior");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.asentamientos, s.asentamientos);
@@ -466,16 +484,9 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -507,8 +518,7 @@ fn sitio_verde(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let p = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let q = Punto::new(p.x + (r as f64 * a.cos()) as i64, p.y + (r as f64 * a.sin()) as i64);
+            let q = comun::real::hacia(Punto::new(p.x, p.y), r as i64, g as i32);
             if n.viabilidad(q, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return q;
             }

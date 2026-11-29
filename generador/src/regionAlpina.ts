@@ -187,14 +187,17 @@ export function crearRegionAlpina(seed: number, regional: RelieveRegional, rios:
     const a = rio.puntos[i - 1]!, b = rio.puntos[i]!;
     if (Math.min(Math.hypot(a.x - centro.x, a.y - centro.y), Math.hypot(b.x - centro.x, b.y - centro.y)) > R * C.borde * 1.1) continue;
     // con el medio ancho del cauce: el valle y el dique se miden desde la orilla, con el fondo plano de orilla a orilla
-    const k = tramosRios.length / 5; tramosRios.push(a.x, a.y, b.x, b.y, Math.max(rio.anchos?.[i - 1] ?? 0, rio.anchos?.[i] ?? 0) / 2);
-    for (let y = Math.floor((Math.min(a.y, b.y) - alcanceRio) / celda); y <= Math.floor((Math.max(a.y, b.y) + alcanceRio) / celda); y++)
-      for (let x = Math.floor((Math.min(a.x, b.x) - alcanceRio) / celda); x <= Math.floor((Math.max(a.x, b.x) + alcanceRio) / celda); x++) (indiceRios[`${x},${y}`] ??= []).push(k);
+    const k = tramosRios.length / 5, medio = Math.max(rio.anchos?.[i - 1] ?? 0, rio.anchos?.[i] ?? 0) / 2; tramosRios.push(a.x, a.y, b.x, b.y, medio);
+    // el alcance se cuenta desde la orilla, como el peso del valle (hallazgo 59, 2026-11-29)
+    const alc = alcanceRio + medio;
+    for (let y = Math.floor((Math.min(a.y, b.y) - alc) / celda); y <= Math.floor((Math.max(a.y, b.y) + alc) / celda); y++)
+      for (let x = Math.floor((Math.min(a.x, b.x) - alc) / celda); x <= Math.floor((Math.max(a.x, b.x) + alc) / celda); x++) (indiceRios[`${x},${y}`] ??= []).push(k);
   }
   const onda = (u: number) => 1 / (u * U);
   return {
     revision: C.revision, centro, radio: R, altiplanos, sendas, indice, rios: tramosRios, indiceRios,
-    lagos: lagosR.filter(l => Math.hypot(l.x - centro.x, l.y - centro.y) < R * C.borde + l.r + C.margenLago * U),
+    // hasta donde llega el borde con su bamboleo (1,20·R), no solo hasta 1,12·R (hallazgo 59)
+    lagos: lagosR.filter(l => Math.hypot(l.x - centro.x, l.y - centro.y) < R * (C.borde + C.bambolear) + l.r + C.margenLago * U),
     crestas: generarCampoRuido(rng, { octavas: 4, frecuenciaBase: onda(C.ondaCrestas), lacunaridad: 2.1, persistencia: 0.5 }),
     borde: generarCampoRuido(rng, { octavas: 2, frecuenciaBase: onda(C.ondaBorde), lacunaridad: 2.03, persistencia: 0.5 }),
     lomas: generarCampoRuido(rng, { octavas: 2, frecuenciaBase: onda(C.ondaLomas), lacunaridad: 2.03, persistencia: 0.5 }),
@@ -212,6 +215,9 @@ function crestas(r: CampoRuido, p: Point): number {
   }
   return s / t;
 }
+
+/** El peso de la gaussiana del valle a 2,5 semianchos de la orilla, donde acaba el índice de ríos. */
+const CORTE_VALLE = Math.exp(-6.25);
 
 /** Cuánto pesa la región en `p` (0-1): 1 en el núcleo, 0 fuera del borde. */
 export function pesoAlpino(r: RegionAlpina, p: Point): number {
@@ -260,7 +266,8 @@ export function aplicarAlpina(r: RegionAlpina, p: Point, e: number): number {
     const ax = r.rios[5 * k]!, ay = r.rios[5 * k + 1]!, bx = r.rios[5 * k + 2]!, by = r.rios[5 * k + 3]!, dx = bx - ax, dy = by - ay;
     const l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / l)) : 0;
     const d2 = potencia(Math.max(0, Math.hypot(p.x - ax - t * dx, p.y - ay - t * dy) - r.rios[5 * k + 4]!), 2);
-    valle = Math.max(valle, Math.exp(-d2 / (semiancho * semiancho)));
+    // la gaussiana desplazada para valer 0 justo en el corte del índice (2,5 semianchos de la orilla): sin el escalón de 1 a 3 m (hallazgo 59)
+    valle = Math.max(valle, (Math.exp(-d2 / (semiancho * semiancho)) - CORTE_VALLE) / (1 - CORTE_VALLE));
     cauce = Math.min(cauce, d2);
   }
   for (const l of r.lagos) {

@@ -8,10 +8,10 @@ use asentamiento::Recurso;
 use base::{Instante, Punto, Rng, MS_POR_MINUTO};
 use comun::{c, marchar, nucleo};
 use militar::inspeccion::{Contenido, Objetivo};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Nucleo, Peticion, Relacion, Reglas, Resultado, Respuesta};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: Instante = MS_POR_MINUTO;
 
@@ -101,7 +101,7 @@ fn una_columna_acampada_tambien_se_encuentra_y_una_sola_vez() {
     n.avanzar_hasta(30 * MIN);
     let e: Vec<_> = hechos(&n, "ejercito.encuentro").into_iter().filter(|h| h.1.contains(&quieta) && h.1.contains(&a)).collect();
     assert_eq!(e.len(), 1, "{e:?}");
-    assert_eq!(e[0].0, (c(20, 2).x - c(0, 2).x - 1_000) * 2, "instante exacto: 2 ms por milésima a 500 mil/s");
+    assert_eq!(e[0].0, (c(20, 2).x - c(0, 2).x - 2_000) * 2, "instante exacto: 2 ms por milésima a 500 mil/s");
     // Un cambio de ritmo de la quieta (le llega carga) ni repite el encuentro ni lo pierde.
     let antes = hechos(&n, "ejercito.encuentro").len();
     assert!(n.aplicar_en(n.ahora(), admin("pv", Comando::DarSuministro { ejercito: quieta, recurso: Recurso::Trigo, cantidad: 1_000 })).aceptada());
@@ -306,15 +306,15 @@ fn perseguir_empieza_con_la_presa_a_la_vista_la_alcanza_en_un_instante_exacto_y_
     // Misma orden otra vez: sin cambios.
     assert_eq!(perseguir(&mut n, 0, "ana", "p2", p, Objetivo::Ejercito(q)).resultado, Resultado::SinCambios);
 
-    // Ella va a 1 u/s y él a 0,5: la ventaja de 8 unidades baja a 1 (`radioEncuentro`) en 14 s, y justo antes todavía la persigue.
-    n.avanzar_hasta(13_999);
+    // Ella va a 1 u/s y él a 0,5: la ventaja de 8 unidades baja a 2 (`radioEncuentro`, desde el 2026-11-29) en 12 s, y justo antes todavía la persigue.
+    n.avanzar_hasta(11_999);
     assert_eq!(n.persiguiendo(p), Some(Objetivo::Ejercito(q)));
-    n.avanzar_hasta(14_000);
+    n.avanzar_hasta(12_000);
     let alcance = hechos(&n, "columna.presa_alcanzada");
     assert_eq!(alcance.len(), 1, "{alcance:?}");
     let t = alcance[0].0;
-    assert_eq!((t, alcance[0].1.clone()), (14_000, vec![p, q]), "lo oyen las dos columnas");
-    assert!(distancia_en(&n, p, q, t) <= 1_000 + 1 && distancia_en(&n, p, q, t - 1) > 1_000 - 2, "a ≤ radioEncuentro exacto: {}", distancia_en(&n, p, q, t));
+    assert_eq!((t, alcance[0].1.clone()), (12_000, vec![p, q]), "lo oyen las dos columnas");
+    assert!(distancia_en(&n, p, q, t) <= 2_000 + 1 && distancia_en(&n, p, q, t - 1) > 2_000 - 2, "a ≤ radioEncuentro exacto: {}", distancia_en(&n, p, q, t));
     assert_eq!(n.persiguiendo(p), None, "alcanzar termina la persecución");
     assert!(n.perseguidores_de(Objetivo::Ejercito(q)).is_empty());
     // El encuentro hostil también deja su hecho (el mismo instante), pero ningún combate.
@@ -392,8 +392,9 @@ fn perseguir_se_rechaza_sin_vista_con_los_tuyos_y_con_lo_que_las_reglas_prohiben
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(lejos))), rechazos::PERSECUCION_FUERA_DE_VISTA, "a 32 unidades, con la vista en 15");
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(propia))), rechazos::PERSECUCION_PROPIA_O_ALIADA);
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(p))), rechazos::PERSECUCION_A_SI_MISMA);
-    assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(9_999))), rechazos::EJERCITO_DESCONOCIDO);
-    assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Caravana(9_999))), rechazos::CARAVANA_DESCONOCIDA);
+    // Lo que no existe se contesta como lo que no se ve (decisión del autor del 2026-11-29).
+    assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(9_999))), rechazos::PERSECUCION_FUERA_DE_VISTA);
+    assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Caravana(9_999))), rechazos::PERSECUCION_FUERA_DE_VISTA);
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Asentamiento(1))), rechazos::OBJETIVO_NO_SOPORTADO);
     assert_eq!(codigo(&orden(&mut n, "beto", Objetivo::Ejercito(q))), rechazos::NO_AUTORIZADO, "la columna no es de beto");
     assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "x", Comando::Perseguir { heroe: 99_999, objetivo: Objetivo::Ejercito(q) }))), rechazos::HEROE_DESCONOCIDO);
@@ -409,6 +410,22 @@ fn perseguir_se_rechaza_sin_vista_con_los_tuyos_y_con_lo_que_las_reglas_prohiben
     n.aplicar_en(1, admin("h2", Comando::HerirHeroe { heroe: hp }));
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(q))), rechazos::PERSECUCION_SIN_HEROE_SANO);
     assert!(n.persiguiendo(p).is_none() && n.perseguidores_de(Objetivo::Ejercito(q)).is_empty());
+}
+
+#[test]
+fn lo_que_no_se_ve_da_siempre_el_mismo_rechazo_al_perseguir_y_al_inspeccionar() {
+    // Hallazgo 47 (decisión del autor del 2026-11-29): bajo la niebla, una columna herida, una de los tuyos y un id que no existe se contestan igual.
+    let (mut n, p, _) = cazador_y_presa();
+    let herida = n.crear_ejercito(0, "gus", 3, c(5, 2), 500, 350_000).unwrap();
+    let hh = heroe(&n, herida);
+    assert!(n.aplicar_en(0, admin("h", Comando::HerirHeroe { heroe: hh })).aceptada());
+    let propia = n.crear_ejercito(0, "hugo", 1, c(5, 3), 500, 350_000).unwrap();
+    let (v, hash) = (n.version(), n.hash_estado());
+    for (i, objetivo) in [Objetivo::Ejercito(herida), Objetivo::Ejercito(propia), Objetivo::Ejercito(9_999)].into_iter().enumerate() {
+        assert_eq!(codigo(&perseguir(&mut n, 0, "ana", &format!("p{i}"), p, objetivo)), rechazos::PERSECUCION_FUERA_DE_VISTA, "{objetivo:?}");
+        assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", &format!("i{i}"), p, objetivo)), rechazos::INSPECCION_FUERA_DE_VISTA, "{objetivo:?}");
+    }
+    assert_eq!((n.version(), n.hash_estado()), (v, hash), "los rechazos no dejan rastro");
 }
 
 #[test]
@@ -517,7 +534,7 @@ fn la_foto_con_una_persecucion_viva_conserva_la_presa_los_informes_las_relacione
     let mut n = nucleo(40, 5);
     let (p, q) = persecucion_viva(&mut n);
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &comun::reglas(), "hash-de-prueba").expect("deserializa");
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.ejercitos[&p].persiguiendo, Some(q));
@@ -557,13 +574,15 @@ fn inspeccionar_guarda_un_informe_diez_minutos_avisa_al_observado_y_se_comprueba
     let a = n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 350_000).unwrap();
     let b = n.crear_ejercito(0, "beto", 2, c(1, 2), 500, 350_000).unwrap();
     let lejos = n.crear_ejercito(0, "gus", 3, c(2, 2), 500, 350_000).unwrap();
+    let a_la_vista = n.crear_ejercito(0, "hugo", 3, Punto::new(c(0, 2).x + 12_000, c(0, 2).y), 500, 350_000).unwrap();
     let (v, hash) = (n.version(), n.hash_estado());
-    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i1", a, Objetivo::Ejercito(lejos))), rechazos::INSPECCION_LEJOS, "a 16 unidades, con el anillo en 8");
+    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i1", a, Objetivo::Ejercito(a_la_vista))), rechazos::INSPECCION_LEJOS, "a 12 unidades, con el anillo en 8 y la vista en 15");
+    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i1b", a, Objetivo::Ejercito(lejos))), rechazos::INSPECCION_FUERA_DE_VISTA, "a 16 unidades, con la vista en 15");
     assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i2", a, Objetivo::Ejercito(a))), rechazos::INSPECCION_LA_TUYA);
     assert_eq!(codigo(&inspeccionar(&mut n, 0, "beto", "i3", a, Objetivo::Ejercito(b))), rechazos::NO_AUTORIZADO);
-    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i4", a, Objetivo::Ejercito(9_999))), rechazos::EJERCITO_DESCONOCIDO);
-    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i5", a, Objetivo::Caravana(9_999))), rechazos::CARAVANA_DESCONOCIDA);
-    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i6", a, Objetivo::Asentamiento(9_999))), rechazos::ASENTAMIENTO_DESCONOCIDO);
+    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i4", a, Objetivo::Ejercito(9_999))), rechazos::INSPECCION_FUERA_DE_VISTA);
+    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i5", a, Objetivo::Caravana(9_999))), rechazos::INSPECCION_FUERA_DE_VISTA);
+    assert_eq!(codigo(&inspeccionar(&mut n, 0, "ana", "i6", a, Objetivo::Asentamiento(9_999))), rechazos::INSPECCION_FUERA_DE_VISTA);
     assert_eq!((n.version(), n.hash_estado()), (v, hash), "los rechazos no dejan rastro");
 
     let ha = heroe(&n, a);
@@ -594,16 +613,9 @@ fn inspeccionar_guarda_un_informe_diez_minutos_avisa_al_observado_y_se_comprueba
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -635,8 +647,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let p = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let q = Punto::new(p.x + (r as f64 * a.cos()) as i64, p.y + (r as f64 * a.sin()) as i64);
+            let q = comun::real::hacia(Punto::new(p.x, p.y), r as i64, g as i32);
             if n.viabilidad(q, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return q;
             }
@@ -656,8 +667,7 @@ fn fundar(n: &mut Nucleo, t: Instante, dueno: &str, faccion: u32, p: Punto) -> u
 /// Una columna de otra Facción a unos 14 unidades de la plaza, a la que se puede ir por tierra: el primer ángulo con ruta.
 fn columna_cerca_de(n: &mut Nucleo, plaza: Punto, faccion: u32, cuenta: &str) -> u64 {
     for g in (0..360).step_by(15) {
-        let a = (g as f64).to_radians();
-        let p = Punto::new(plaza.x + (14_000.0 * a.cos()) as i64, plaza.y + (14_000.0 * a.sin()) as i64);
+        let p = comun::real::hacia(plaza, 14_000, g as i32);
         let id = n.crear_ejercito(0, cuenta, faccion, p, 500, 350_000).unwrap();
         if n.aplicar_en(0, marchar(cuenta, &format!("ruta-{id}"), id, plaza)).aceptada() {
             return id;

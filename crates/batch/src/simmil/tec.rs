@@ -867,9 +867,10 @@ impl Sim<'_> {
         let e = n.tecnologia();
         for c in DE_HECHOS {
             let i = c.indice();
-            x.v.doble += (e.contadores[i] - x.real_antes[i] != x.esperado[i] - x.esperado_antes[i]) as u64;
+            // Con `wrapping_sub`: un contador que baja es justo lo que se vigila, y no un pánico de la resta (revisión del motor, 2026-11-29).
+            x.v.doble += (e.contadores[i].wrapping_sub(x.real_antes[i]) != x.esperado[i].wrapping_sub(x.esperado_antes[i])) as u64;
         }
-        let tramo = |c: Contador| e.contadores[c.indice()] - x.real_antes[c.indice()];
+        let tramo = |c: Contador| e.contadores[c.indice()].wrapping_sub(x.real_antes[c.indice()]);
         x.v.doble += (tramo(Contador::BatallasConHoplitas) > tramo(Contador::BatallasLibradas)) as u64;
         x.v.doble += (tramo(Contador::AsediosResistidosConResidentes) > tramo(Contador::AsediosResistidosEnCombate)) as u64;
         (x.real_antes, x.esperado_antes) = (e.contadores, x.esperado);

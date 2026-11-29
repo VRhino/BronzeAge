@@ -269,6 +269,12 @@ fn nivel_interno(v: &Value) -> NivelInterno {
     }
 }
 
+/// Un parámetro que el motor guarda como entero: un decimal en el documento no se trunca en silencio (hallazgo 56).
+pub(crate) fn entero(x: f64, que: &str) -> i64 {
+    assert!(x.fract() == 0.0, "«{que}» ha de ser entero: {x}");
+    x as i64
+}
+
 const PRODUCCIONES: [(&str, Recurso); 8] = [
     ("produccionBaseTrigo", Recurso::Trigo),
     ("produccionBasePiedra", Recurso::Piedra),
@@ -293,6 +299,15 @@ impl Catalogo {
                 }
                 _ => vec![],
             };
+            // Un dato que está arriba y en el nivel 1 se lee de los dos sitios (el de arriba, para la producción y los trabajadores; el del nivel, para sus mejoras):
+            // tienen que decir lo mismo, o cambiar uno no haría nada (hallazgo 56, la Granja).
+            if let Some(n1) = v.get("niveles").and_then(|n| n.get("1")) {
+                for k in std::iter::once("trabajadoresRequeridos").chain(PRODUCCIONES.iter().map(|p| p.0)) {
+                    if let (Some(a), Some(b)) = (f(v, k), f(n1, k)) {
+                        assert_eq!(a, b, "«{clave}»: «{k}» dice {a} arriba y {b} en niveles.1");
+                    }
+                }
+            }
             let produccion = PRODUCCIONES.iter().find_map(|&(k, r)| f(v, k).map(|x| (r, mil(x))));
             tipos.insert(
                 tipo,
@@ -348,7 +363,7 @@ impl ReglasConstruccion {
                 transformacion: g(&s, "transformacion") as i64,
             },
             extraccion_maxima_por_tipo: g(&b("EXTRACCION_MAXIMOS"), "porTipo") as u32,
-            multiplicador_mejora_por_nivel: g(&b("MEJORA_EDIFICIO"), "multiplicadorPorNivel") as i64,
+            multiplicador_mejora_por_nivel: entero(g(&b("MEJORA_EDIFICIO"), "multiplicadorPorNivel"), "MEJORA_EDIFICIO.multiplicadorPorNivel"),
             unicos: lista_tipos(&b("EDIFICIOS_UNICOS")),
             con_niveles: lista_tipos(&b("EDIFICIOS_CON_NIVELES")),
             recurso_propio: b("RECURSO_PROPIO_DE_EDIFICIO")

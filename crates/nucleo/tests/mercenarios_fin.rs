@@ -520,6 +520,23 @@ fn la_plaza_veta_a_un_permanente_residente_y_este_vuelve_a_su_campamento_con_el_
     assert_eq!((veto.len(), veto[0].dato("heroe"), veto[0].dato("vetado")), (1, Some(bot as i64), Some(1)));
     // Vetarlo otra vez no cambia nada.
     mc::sin_cambios(&mut e.n, "fundador", vetar(bot));
+    // Y ya en su campamento base no se le vuelve a mudar en cada versión que toque una Facción (revisión del motor, 2026-11-29, hallazgo 76: le vaciaba la guarnición
+    // de avanzada y reenviaba la Facción entera).
+    let v = e.n.version();
+    mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
+    assert!(e.n.version() > v);
+    assert!(!e.n.cambios_desde(v).unwrap().any(|c| c.tocados.contiene(nucleo::Clase::Heroe, bot)), "no se le toca");
+}
+
+#[test]
+fn un_mercenario_contratado_no_cambia_de_residencia_por_su_cuenta() {
+    // Revisión del motor, 2026-11-29 (hallazgo 83): al permanente lo muda el Rey o el Embajador (`mudar`), y el temporal sigue en su campamento (§5).
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, plaza, bot) = (e.rey, e.plaza, e.bot("bot-1"));
+    mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
+    assert_eq!(mc::rechazo(&mut e.n, "bot-1", Comando::DejarResidencia { heroe: bot }), rechazos::MERCENARIO_PROHIBIDO);
+    assert_eq!(mc::rechazo(&mut e.n, "bot-1", Comando::ResidirEnCampamento { heroe: bot, campamento: 0 }), rechazos::MERCENARIO_PROHIBIDO);
 }
 
 #[test]
@@ -717,4 +734,21 @@ fn quien_esta_dentro_de_una_plaza_que_ya_no_le_admite_al_acabar_su_contrato_sale
     assert_eq!(h.heroe.residencia, Some(Residencia::Campamento(0)));
     assert!(matches!(h.heroe.presencia.ubicacion, Ubicacion::Columna(_)), "{:?}", h.heroe.presencia.ubicacion);
     assert_eq!(h.columna.and_then(|c| e.n.ejercito(c)).map(|c| (c.columna.faccion, c.columna.participantes.len())), Some((None, 1)));
+}
+
+/// Revisión del 2026-11-29 (hallazgo 92): si los últimos ciudadanos de una Facción sin plazas ni relaciones son mercenarios y sus contratos caen al irse el último sin marca, la Facción
+/// se queda sin nadie y se borra (Diplomacia_Facciones §3.3), como si se hubiera ido el último ciudadano.
+#[test]
+fn si_los_ultimos_en_irse_son_mercenarios_la_faccion_sin_nada_se_borra() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (ajena, rey3) = (e.ajena, e.rey_de_la_3());
+    let bot = e.bot("bot-1");
+    assert!(e.contratar(rey3, bot, Trabajo::Atacar, Objetivo::Plaza(ajena), Some(1)).aceptada());
+    // Sin la guerra, a la Facción 3 no le queda ninguna relación.
+    mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 3, b: 2, relacion: None });
+    mc::ok(&mut e.n, "rey3", Comando::DejarFaccion { heroe: rey3 });
+    assert_eq!(fines(&e.n), vec![(bot, "sin_ciudadanos".to_owned())]);
+    assert!(e.n.faccion(3).is_none(), "se borra");
+    assert_eq!(mc::hechos(&e.n, "faccion.disuelta").len(), 1);
 }

@@ -20,7 +20,8 @@ pub fn mundo() -> Option<&'static M> {
         // Solo el mundo acordado (2026-11-26): con otro, las pruebas sobre el mundo real dirían cosas distintas en cada máquina.
         let bueno = format!("mundo-{}.bin", hash_acordado());
         assert!(hay.contains(&bueno), "el artefacto de mundo no es el acordado ({bueno}, generador/mundo-acordado.json): hay {hay:?}. Regenéralo con la semilla acordada; si sale otro hash, esta máquina no da el mismo mundo");
-        let m = Mundo::cargar(&std::fs::read(dir.join(&bueno)).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
+        // Ya se sabe que está: un fallo al leerlo es un error, no «sin mundo» (que omitiría en silencio todas las pruebas del binario).
+        let m = Mundo::cargar(&std::fs::read(dir.join(&bueno)).expect("se lee el artefacto acordado"), &OpcionesValidacion::default()).expect("artefacto válido");
         let r = Arc::new(Rutas::desde_mundo(&m));
         Some((Arc::new(m), r))
     })
@@ -28,7 +29,7 @@ pub fn mundo() -> Option<&'static M> {
 }
 
 /// El hash del mundo acordado (`generador/mundo-acordado.json`).
-fn hash_acordado() -> String {
+pub fn hash_acordado() -> String {
     let texto = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/mundo-acordado.json")).expect("generador/mundo-acordado.json");
     let tras = &texto[texto.find("\"hash\"").expect("el acordado lleva «hash»") + 6..];
     let inicio = tras.find('"').expect("hash entre comillas") + 1;
@@ -52,17 +53,39 @@ pub fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 /// Como [`sitio_rico`], con al menos `parcelas` parcelas libres en la zona del techo del nivel 1.
 #[allow(dead_code)]
 pub fn sitio_con_parcelas(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, parcelas: usize) -> Punto {
+    buscar_sitio(n, m, i, faccion, parcelas, false)
+}
+
+/// Como [`sitio_rico`], con un nodo de piedra a menos de 15 u: el de las pruebas que levantan un pueblo de cantera (desde el 2026-11-29 el primer sitio rico del
+/// campamento 0 no tiene ninguno).
+#[allow(dead_code)]
+pub fn sitio_con_cantera(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
+    buscar_sitio(n, m, i, faccion, 3, true)
+}
+
+/// `c` desplazado `r` milésimas en la dirección `grados`, con la tabla entera de `trazado`: con `f64::cos`/`sin` el sitio que elige una prueba podía cambiar entre
+/// Windows y Linux (revisión del motor, 2026-11-29, hallazgo 85).
+pub fn hacia(c: Punto, r: Mil, grados: i32) -> Punto {
+    let (co, se) = trazado::cos_sen_1000(grados);
+    Punto::new(c.x + r * i64::from(co) / 1000, c.y + r * i64::from(se) / 1000)
+}
+
+fn buscar_sitio(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, parcelas: usize, con_cantera: bool) -> Punto {
     let c = campamento(m, i);
     for r in (0..12).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
-            if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= parcelas) && abierto_al_este(m, p) {
+            let p = hacia(c, r, g);
+            if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= parcelas) && abierto_al_este(m, p) && (!con_cantera || cantera_cerca(m, p)) {
                 return p;
             }
         }
     }
-    panic!("sin sitio rico cerca del campamento {i}");
+    panic!("sin sitio rico cerca del campamento {i} (con {parcelas} parcelas en el techo{})", if con_cantera { " y piedra a 15 u" } else { "" });
+}
+
+/// ¿Hay un nodo de piedra a menos de 15 u de `p`?
+fn cantera_cerca(m: &Mundo, p: Punto) -> bool {
+    m.nodos().iter().filter(|n| n.tipo == "piedra").filter_map(|n| n.posicion).any(|q| Punto::new(q.x, q.y).dist(p) < 15_000)
 }
 
 /// ¿Hay tierra fuera del bosque cerrado a 30-80 u al este de `p` (a menos de 4 u de cada punto pedido) y lejos de todo campamento de mercenarios (20 u)? Con el
@@ -89,10 +112,7 @@ fn cerca_de(centro: Punto, dx: Mil, dy: Mil, vale: impl Fn(&Punto) -> bool) -> P
     let p = Punto::new(centro.x + dx, centro.y + dy);
     (0..100i64)
         .flat_map(|r| (0..8i64).map(move |k| (r, k)))
-        .map(|(r, k)| {
-            let a = (k as f64 * 45.0).to_radians();
-            Punto::new(p.x + (r as f64 * 2_000.0 * a.cos()) as i64, p.y + (r as f64 * 2_000.0 * a.sin()) as i64)
-        })
+        .map(|(r, k)| hacia(p, r * 2_000, k as i32 * 45))
         .find(|q| vale(q))
         .expect("hay tierra cerca")
 }
@@ -103,8 +123,8 @@ fn cerca_de(centro: Punto, dx: Mil, dy: Mil, vale: impl Fn(&Punto) -> bool) -> P
 pub fn fundable_cerca(n: &Nucleo, centro: Punto, dx: Mil, dy: Mil, faccion: u32) -> Punto {
     let c = Punto::new(centro.x + dx, centro.y + dy);
     (0..=20)
-        .flat_map(|k| (0..if k == 0 { 1 } else { 36 }).map(move |g| (k * 2_000, ((g * 10) as f64).to_radians())))
-        .map(|(r, a)| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64))
+        .flat_map(|k| (0..if k == 0 { 1 } else { 36 }).map(move |g| (k * 2_000, g * 10)))
+        .map(|(r, g)| hacia(c, r, g))
         .find(|&p| n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none()))
         .expect("hay sitio fundable cerca")
 }
@@ -113,8 +133,10 @@ pub fn fundable_cerca(n: &Nucleo, centro: Punto, dx: Mil, dy: Mil, faccion: u32)
 pub fn fundar(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let t = n.ahora();
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
-    assert!(n.aplicar_en(t, Peticion::nueva("admin", &format!("caravana-{dueno}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
-    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("fundar-{dueno}"), Comando::Fundar { ejercito: e }));
+    // Con la columna en el id: con solo la cuenta, una segunda plaza de la misma cuenta daba `Duplicada` (revisión del motor, 2026-11-29).
+    let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("caravana-{dueno}-{e}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin());
+    assert!(r.aceptada(), "{r:?}");
+    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("fundar-{dueno}-{e}"), Comando::Fundar { ejercito: e }));
     assert!(r.aceptada(), "{r:?}");
     r.creadas[0]
 }

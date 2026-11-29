@@ -15,26 +15,19 @@ use comercio::orden_mercado::EstadoOrden;
 use comercio::precio::{comision_de_entrega, recargo_por_reputacion, ContextoComision};
 use comercio::trueque::EstadoTrueque;
 use comercio::{Carga as Mercancia, Lado};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, Resultado, Respuesta};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 const DIA: i64 = 24 * HORA;
 const PUNTO: i64 = 1_000_000;
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static (Arc<Mundo>, Arc<Rutas>)> {
-    static M: OnceLock<Option<(Arc<Mundo>, Arc<Rutas>)>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -65,8 +58,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -395,7 +387,7 @@ fn un_trueque_entre_plazas_de_la_misma_faccion_cobra_el_3_por_ciento_y_no_toca_l
     let valor = {
         e.n.tabla_de_precios().valor(&[(Madera, 300_000)].into_iter().collect())
     };
-    assert!(comision_1 < valor * 5 / 100 + 2, "{comision_1} {valor}");
+    assert!((comision_1 - valor * 3 / 100).abs() < 1_000, "el 3 %, en unidades enteras: {comision_1} {valor}");
     e.ok("admin", Comando::AdjuntarCaravana { caravana: cc, ejercito: col_en_a });
     e.ok("ana", Comando::EntregarDeCaravana { ejercito: col_en_a, caravana: cc, acuerdo: tr });
     assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Cumplido);
@@ -504,6 +496,23 @@ fn rareza_un_trueque_expirado_que_se_salda_pasa_a_cumplido_y_reparte_la_recompen
 }
 
 // ───────────────────────────── 3. Órdenes de mercado y mostrador ─────────────────────────────
+
+#[test]
+fn una_plaza_tiene_como_mucho_50_ordenes_activas_y_50_trueques_propuestos() {
+    // Hallazgo 67 (decisión del autor del 2026-11-29): sin tope, un cargo o un bot que se repite llenaba el libro y la lista de acuerdos.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    e.dar(a, Madera, 100_000);
+    let venta = Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 1_000, precio: Some(2 * PUNTO) };
+    let trueque = Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 1_000)], lineas_b: vec![(Piedra, 1_000)] };
+    for _ in 0..50 {
+        e.ok("ana", venta.clone());
+        e.ok("ana", trueque.clone());
+    }
+    assert_eq!(e.rechazada("ana", venta), rechazos::ORDEN_DEMASIADAS);
+    assert_eq!(e.rechazada("ana", trueque), rechazos::TRUEQUE_DEMASIADOS);
+}
 
 #[test]
 fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
@@ -1255,7 +1264,7 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let rep = reglas.economia.comercio.reputacion.clone();
     let base = estado_con_comercio();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.comercio, base.comercio);

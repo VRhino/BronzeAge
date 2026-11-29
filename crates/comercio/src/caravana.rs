@@ -959,7 +959,8 @@ impl Caravana {
 
     /// Hook del sistema militar (Doc 3.10, «los carros no cambian de manos en el mundo: solo la carga»): quita los carros `perdidos`
     /// (índices; con su animal) y la parte de la carga que viajaba en ellos, **proporcional a su capacidad** sobre la de todos los carros
-    /// con animal (hacia abajo; Comercio_Caravanas §15). Sin carros restantes, la caravana se destruye con toda su carga. El tope de lo que se
+    /// con animal (hacia abajo; Comercio_Caravanas §15). Una comercial sin ningún carro con animal (desde el 2026-11-29, decisión del autor) o sin carros, se destruye
+    /// con toda su carga: sin tracción no podía moverse y se quedaba con velocidad 0. El tope de lo que se
     /// lleva el atacante (lo que le quepa) lo aplica el sistema militar.
     pub fn aplicar_perdida_de_carros(&mut self, r: &ReglasFlota, perdidos: &[usize]) -> Result<PerdidaCarros, ErrorCaravana> {
         if perdidos.iter().enumerate().any(|(i, &p)| p >= self.carros.len() || perdidos[..i].contains(&p)) {
@@ -974,7 +975,7 @@ impl Caravana {
         for i in indices {
             self.carros.remove(i);
         }
-        let destruida = self.carros.is_empty();
+        let destruida = self.carros.is_empty() || (self.tipo == TipoCaravana::Comercial && self.carros_con_traccion().next().is_none());
         if destruida {
             perdido = std::mem::take(&mut self.contenido);
         } else if cap_total > 0 {
@@ -1739,6 +1740,18 @@ mod pruebas {
         let p = c.aplicar_perdida_de_carros(&r, &[0, 1]).unwrap();
         assert!(p.destruida, "sin carros la caravana se elimina");
         assert_eq!(p.carga_perdida[&Recurso::Madera], 500_000, "con toda su carga");
+        assert!(c.contenido.is_empty());
+    }
+
+    /// Hallazgo 32 (decisión del autor del 2026-11-29): una comercial que se queda solo con carros sin animal se destruye con su carga, como si no le quedara ninguno.
+    #[test]
+    fn sin_ningun_carro_con_animal_la_comercial_se_destruye() {
+        let r = r();
+        let mut c = con(&[(TipoCarro::Basico, None), (TipoCarro::Basico, Some(Animal::Buey))]);
+        c.contenido.insert(Recurso::Madera, 400_000);
+        let p = c.aplicar_perdida_de_carros(&r, &[1]).unwrap();
+        assert!(p.destruida, "le queda un carro, pero sin animal");
+        assert_eq!(p.carga_perdida[&Recurso::Madera], 400_000);
         assert!(c.contenido.is_empty());
     }
 

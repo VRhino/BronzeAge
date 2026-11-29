@@ -364,6 +364,11 @@ impl Nucleo {
         if !es_entidad_bandidos(camp) || !self.estado.combate.bandidos.contains_key(&idc) {
             return;
         }
+        // Un campamento que ya está en una batalla no acosa a nadie más (revisión del 2026-11-29): si cayera en la primera, la segunda se resolvería contra un
+        // campamento que ya no existe. A un jugador ya se le rechaza atacarlo (`batalla.bloqueado`).
+        if self.bloqueos().campamentos.contains(&(idc as _)) {
+            return;
+        }
         if es_entidad_caravana(presa) {
             let idk = crate::estado_comercio::id_de_entidad(presa);
             self.acosar(idc, idk, t);

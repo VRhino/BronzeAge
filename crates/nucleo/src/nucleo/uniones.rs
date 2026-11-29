@@ -130,6 +130,13 @@ impl Nucleo {
             let (codigo, mensaje) = columnas::rechazo_de_columna(e);
             Respuesta::rechazo(codigo, mensaje, v)
         })?;
+        // Si se va el Líder de una formación, el mando pasa como en una salida, mejor a uno conectado (`sucesor_automatico`); `separarse` solo sabe del más
+        // antiguo (revisión del motor, 2026-11-29).
+        if copia.lider != e.columna.lider {
+            if let Some(s) = self.sucesor_automatico(&e.columna, heroe) {
+                copia.lider = s;
+            }
+        }
         // Lo comprobado se hace de verdad: el ejército se queda con lo que quedó y el que se va nace donde estaba.
         let antes = self.velocidad_de_ejercito(id).unwrap_or(0);
         self.estado.siguiente_id += 1;
@@ -199,6 +206,10 @@ impl Nucleo {
                 let preguntar = objetivo.columna.politica == Politica::Preguntar;
                 objetivo.columna.validar_union_en_campo(&mr, &e1.columna, distancia).map_err(de_columna)?;
                 if !preguntar {
+                    // Una columna apartada por una batalla no se funde: la batalla quedaría sobre una columna borrada (hallazgo 43; un herido a bordo no la bloquea en el candado).
+                    if e1.en_batalla {
+                        return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna está apartada por una batalla".into()));
+                    }
                     let plazas = objetivo.columna.faccion.map_or(vec![], |_| vec![]);
                     self.fusionar_columna(t, *ejercito, propia).map_err(de_columna)?;
                     self.evento_de_columna("columna.union_en_campo", t, *ejercito, plazas, vec![("heroe", *heroe as i64), ("columna", propia as i64)]);
@@ -207,7 +218,8 @@ impl Nucleo {
                 }
                 let otra = e1.columna.clone();
                 let expira_en = self.estado.ejercitos.get_mut(ejercito).expect("existe").columna.pedir_union(&mr, &otra, distancia, t).map_err(de_columna)?;
-                self.estado.generaciones.subir(entidad_peticion_de_union(*heroe));
+                // La generación es solo del héroe: subirla al pedir o al contestar anulaba el aviso de caducidad de sus peticiones a otros destinos, que quedaban colgadas
+                // (hallazgo 62). El aviso ya solo quita la petición si está vencida, así que el de una renovada o contestada no hace nada.
                 self.programar_caducidad_de_peticion(*ejercito, *heroe, expira_en);
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 self.evento_de_columna("columna.union_pedida", t, *ejercito, vec![], vec![("heroe", *heroe as i64), ("expiraEn", expira_en)]);
@@ -222,13 +234,15 @@ impl Nucleo {
                 let propia = if *aceptar {
                     let otra = self.columna_del_heroe(*solicitante).filter(|o| self.heroe(*solicitante).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Columna(o.id)));
                     let otra = otra.ok_or_else(|| rechazo(rechazos::HEROE_SIN_COLUMNA, "el solicitante ya no va en una columna".into()))?;
+                    if otra.en_batalla {
+                        return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna del solicitante está apartada por una batalla".into()));
+                    }
                     copia.validar_union_en_campo(&mr, &otra.columna, otra.posicion_en(t).dist(e.posicion_en(t))).map_err(de_columna)?;
                     Some(otra.id)
                 } else {
                     None
                 };
                 self.estado.ejercitos.get_mut(ejercito).expect("existe").columna.retirar_peticion(*heroe, *solicitante, t).expect("comprobado");
-                self.estado.generaciones.subir(entidad_peticion_de_union(*solicitante));
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 match propia {
                     Some(otra) => {

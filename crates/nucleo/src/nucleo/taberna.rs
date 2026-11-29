@@ -124,7 +124,9 @@ impl Nucleo {
                 let bolsa = if h.heroe.residencia == Some(Residencia::Campamento(c)) {
                     Bolsa::AlmacenPersonal(heroe)
                 } else {
-                    Bolsa::Carro(self.estado.ejercito_de_heroe(heroe).ok_or_else(|| rechazo(rechazos::HEROE_SIN_COLUMNA, "de visita se paga con el carro de la columna: el héroe no va en ninguna".into()))?)
+                    let c = self.estado.ejercito_de_heroe(heroe).ok_or_else(|| rechazo(rechazos::HEROE_SIN_COLUMNA, "de visita se paga con el carro de la columna: el héroe no va en ninguna".into()))?;
+                    self.paga_el_lider(heroe, c)?;
+                    Bolsa::Carro(c)
                 };
                 Ok(Compra { faccion, origen, posicion: puerta, cupo: self.estado.reglas.economia.militar.intel.cupo_campamento, bolsa })
             }

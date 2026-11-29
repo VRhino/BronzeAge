@@ -588,10 +588,16 @@ impl Nucleo {
             e.llego_en = None;
         }
         self.instalar_plan(id, plan);
-        // La red de caminos guarda cada tramo como una ruta del origen de la caravana a la otra plaza del tramo (la Facción es la del origen).
+        // La red de caminos guarda cada tramo como una ruta por el par de plazas sin orden, con la Facción del origen de la caravana (decisión del autor del 2026-11-29: antes, del
+        // origen a la otra plaza, y en un circuito A → B → C → A el tramo B → C y el C → A se pisaban). El que toca el origen va del origen a la otra plaza, como las que se lanzan
+        // a mano: la ida y la vuelta son la misma ruta.
+        // shortcut: la ruta de un tramo entre dos paradas de fuera comparte clave con la que lance a mano la Facción de una de ellas a la otra y la sustituye; con la clave por Facción si llega a pesar.
         let otra = if hasta == origen { desde } else { hasta };
         self.emitir_comercio(t, EventoComercio::CaravanaSale { caravana: id }, vec![origen, otra], &[]);
-        self.registrar_ruta_en_red(origen, otra, &z.puntos, t, &[id]);
+        let (de, a) = if desde == origen || hasta == origen { (origen, otra) } else { (desde.min(hasta), desde.max(hasta)) };
+        if let Some(f) = faccion {
+            self.registrar_tramo_en_red(f, de, a, &z.puntos, t, &[id]);
+        }
     }
 
     /// Paso 7 · Terminar: la caravana queda `Disponible` en el origen sin encargo; su carga se vuelca en el almacén del origen (lo que no cabe se pierde), la escolta vuelve al campamento

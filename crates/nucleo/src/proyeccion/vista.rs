@@ -174,7 +174,9 @@ impl<'n> Mirada<'n> {
             .collect();
         let grupo: Vec<u32> = faccion.into_iter().chain(faccion.map(|f| aliados(n, f)).unwrap_or_default()).collect();
         let columnas: Vec<(&Ejercito, Punto)> = e.ejercitos.values().map(|x| (x, x.posicion_en(t))).collect();
-        let mut ojos: Vec<Ojo> = columnas.iter().filter(|(x, _)| propias.contains(&x.id) || x.columna.faccion.is_some_and(|f| grupo.contains(&f))).map(|&(x, p)| (p, n.radio_de_vista(x))).collect();
+        // Una columna que entró con todo en un lugar ni ve ni la ven hasta que vuelve al mapa (Niebla_De_Guerra §2.3; revisión del 2026-11-29, hallazgo 101).
+        let mut ojos: Vec<Ojo> =
+            columnas.iter().filter(|(x, _)| n.en_el_mapa(x.id) && (propias.contains(&x.id) || x.columna.faccion.is_some_and(|f| grupo.contains(&f)))).map(|&(x, p)| (p, n.radio_de_vista(x))).collect();
         for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion)) {
             ojos.push((a.posicion, a.radio));
             ojos.extend(a.economia.avanzadas.iter().filter(|v| v.operativa()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
@@ -231,7 +233,7 @@ impl<'n> Mirada<'n> {
         let ve = |p: Punto| ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r));
         let aedas = e.aedas.iter().map(|a| (a, a.plan.as_ref().and_then(|x| x.posicion_en(t)).unwrap_or(a.posicion))).filter(|&(_, p)| ve(p)).collect();
         let directorio = huella_del_directorio(n);
-        let vista_col = columnas.iter().map(|&(_, p)| ve(p)).collect();
+        let vista_col = columnas.iter().map(|&(x, p)| n.en_el_mapa(x.id) && ve(p)).collect();
         let ids_col = columnas.iter().map(|_| OnceLock::new()).collect();
         let (tramo_col, avistado_col) = (columnas.iter().map(|_| OnceLock::new()).collect(), columnas.iter().map(|_| OnceLock::new()).collect());
         Mirada {
@@ -331,7 +333,8 @@ impl<'n> Mirada<'n> {
             }
             let id = ids::caravana(c.id);
             let version = n.version_de(Clase::Caravana, c.id);
-            if de_la_faccion(Some(c.origen)) || de_la_faccion(c.destino) || propias_adjunta(e, c, &self.propias) {
+            // La que vuelve a casa lleva en `destino` la plaza de la que viene: no es de la Facción de esa plaza (revisión del 2026-11-29, hallazgo 102).
+            if de_la_faccion(Some(c.origen)) || (c.estado != EstadoCaravana::Retornando && de_la_faccion(c.destino)) || propias_adjunta(e, c, &self.propias) {
                 v.push(visible(pb::TipoEntidad::Caravana, id, Sello(version, 0), move || Some(Cuerpo::Caravana(propios::caravana(n, c)))));
                 continue;
             }
@@ -411,7 +414,7 @@ impl<'n> Mirada<'n> {
                 v.extend(self.ordenes_activas(a.id));
             }
             for p in &a.economia.pueblos {
-                let Some(pos) = n.posicion_de_pueblo(p.id) else { continue };
+                let Some(pos) = n.posicion_del_pueblo(p) else { continue };
                 let dentro = en_pueblo == Some(p.id) && p.activo();
                 if dentro || (rect.contiene(pos) && (duena || self.ve(pos))) {
                     vistos.insert(Sitio::Pueblo(p.id));
@@ -481,7 +484,14 @@ impl<'n> Mirada<'n> {
         let suyo = |c: u32| viewer.and_then(|h| n.heroe(h)).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Mercenarios(c) || h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c)));
         for (c, puerta) in n.puertas_de_campamentos() {
             if rect.contiene(puerta) && (suyo(c) || self.celdas.as_ref().is_some_and(|m| m.explorado_en(puerta))) {
-                v.push(visible(pb::TipoEntidad::CampamentoMercenarios, ids::campamento(c), Sello(n.version_de(Clase::Campamento, u64::from(c)), 0), move || interior::campamento(n, c).map(Cuerpo::CampamentoMercenarios)));
+                // Quién está dentro es de lo de dentro, como el tablón: de fuera no se ve (decisión del autor del 2026-11-29, hallazgo 104).
+                let de_fuera = move || {
+                    interior::campamento(n, c).map(|mut p| {
+                        (p.presentes_ids, p.residentes_ids, p.prestamos_ids) = (vec![], vec![], vec![]);
+                        Cuerpo::CampamentoMercenarios(p)
+                    })
+                };
+                v.push(visible(pb::TipoEntidad::CampamentoMercenarios, ids::campamento(c), Sello(n.version_de(Clase::Campamento, u64::from(c)), 0), de_fuera));
             }
         }
 

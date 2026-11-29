@@ -257,6 +257,11 @@ async fn los_mensajes_del_servidor_de_batalla_llegan_por_su_sesion_y_el_nucleo_l
     // La batalla abierta espera servidor: al conectar recibe su ticket.
     let pb::mensaje_para_servidor_de_batalla::Cuerpo::Ticket(t) = para_el_servidor(&mut svc).await else { panic!("se esperaba el ticket") };
     assert_eq!((t.battle_id.as_str(), t.ticket_revision), (uuid.as_str(), 0));
+    // Ni da órdenes: arbitra y no juega (revisión del 2026-11-29, hallazgo 107; con su cuenta podía crearse un héroe y arbitrar después su propia batalla).
+    let crear = orden::Cuerpo::CrearHeroe(pb::OrdenCrearHeroe { display_name: "Juez".into(), campamento_id: "camp-0".into(), class_definition_id: "espada_escudo_mediano".into(), genero: String::new(), avatar: None });
+    svc.enviar(orden_de("o-svc", crear)).await;
+    let r = resultado(&mut svc).await;
+    assert_eq!((r.resultado, r.rechazo.unwrap().codigo.as_str()), (pb::Resultado::OrdenRechazada as i32, "no_autorizado"));
     let inicio = |revision| de_batalla(Cuerpo::Inicio(pb::InicioBatalla { schema_version: 1, battle_id: uuid.clone(), ticket_revision: revision, intento_asignacion_id: "a1".into() }));
     let asignacion = de_batalla(Cuerpo::Asignacion(pb::BattleServerAssignment {
         schema_version: 1,

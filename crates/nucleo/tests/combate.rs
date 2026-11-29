@@ -504,7 +504,7 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     base.combate.encuentros.insert((1, 2), vec![300, 400]);
     base.combate.encuentros.insert((2, 5), vec![500]);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN70");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -548,26 +548,19 @@ use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{Ajustes, Arranque, Reglas};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const HORA: Instante = 60 * MIN;
 const DIA: Instante = 24 * HORA;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -1121,7 +1114,7 @@ fn si_la_caravana_resiste_el_atacante_pierde_el_25_por_ciento_y_sus_heroes_queda
     assert!(r.aceptada(), "{r:?}");
     let h = &hechos(&e.n, "combate.caravana_resiste")[0];
     assert_eq!((dato(h, "carros"), dato(h, "heridos"), dato(h, "botin")), (0, 1, 0));
-    assert!(dato(h, "defensa") >= 26_000 * 125 / 100 || dato(h, "aguante") == 0 || dato(h, "defensa") == 32_500, "la defensa base es 26 y con aguante 32,5: {h:?}");
+    assert_eq!((dato(h, "aguante"), dato(h, "defensa")), (1, 32_500), "la defensa base es 26 y con aguante 32,5: {h:?}");
     assert!(e.n.heroe_herido(solo.1));
     assert_eq!(e.n.tecnologia().contador(Contador::CaravanasDestruidasOCapturadas), 0, "la caravana que resiste no cuenta");
     let k = e.n.caravana(ca).unwrap();
@@ -1166,17 +1159,31 @@ use asentamiento::pueblos::EstadoPueblo;
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`.
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
 
 /// La plaza madre de «ana» (F1, nivel 2) con un pueblo de cobre levantado y activo, y su carro. `Esc.b` no se usa.
 fn con_pueblo(m: &M, semilla: u64) -> (Esc, u64) {
+    let (mut e, pueblo) = con_pueblo_marcado(m, semilla);
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let col = e.n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 100_000 });
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 12_000 });
+    e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo });
+    let EstadoPueblo::EnObra { completa_en } = e.n.pueblo(pueblo).unwrap().1.estado else { panic!("debía estar en obra") };
+    e.n.avanzar_hasta(completa_en + MIN);
+    assert!(e.n.pueblo(pueblo).unwrap().1.activo());
+    (e, pueblo)
+}
+
+/// Como [`con_pueblo`], con el pueblo solo marcado: una obra a la espera de sus materiales.
+fn con_pueblo_marcado(m: &M, semilla: u64) -> (Esc, u64) {
     // El almacén local de antes (500, el del carro): desde el 2026-11-05 mide 1.000 y su mitad protegida es justo lo que llena el carro, así que el pueblo apenas pasa de ella.
     let mut arr = arranque(m, semilla);
     std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).pueblos.capacidad_almacen = 500_000;
@@ -1199,15 +1206,49 @@ fn con_pueblo(m: &M, semilla: u64) -> (Esc, u64) {
         e.ok("admin", Comando::AgrandarZona { asentamiento: a });
     }
     let pueblo = e.ok("ana", Comando::MarcarPueblo { asentamiento: a, nodo: cobre }).creadas[0];
-    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
-    let col = e.n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
-    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 100_000 });
-    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 12_000 });
-    e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo });
-    let EstadoPueblo::EnObra { completa_en } = e.n.pueblo(pueblo).unwrap().1.estado else { panic!("debía estar en obra") };
-    e.n.avanzar_hasta(completa_en + MIN);
-    assert!(e.n.pueblo(pueblo).unwrap().1.activo());
     (e, pueblo)
+}
+
+/// Revisión del 2026-11-29 (hallazgo 110): un pueblo que aún es una obra no tiene almacén ni guarnición: no se ataca (`combate.pueblo_inactivo`), y el rechazo no deja rastro.
+#[test]
+fn un_pueblo_que_aun_es_una_obra_no_se_ataca() {
+    let m = con_mundo!();
+    let (mut e, pueblo) = con_pueblo_marcado(m, 7);
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::EspadachinesBronce]);
+    let rastro0 = rastro(&e.n);
+    assert_eq!(codigo(&e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(pueblo), true)), rechazos::COMBATE_PUEBLO_INACTIVO);
+    assert_eq!(rastro(&e.n), rastro0);
+}
+
+/// Una columna personal de `cuenta`, ciudadana de `faccion`: su héroe nace en el campamento 0 y sale de él sin tropas (las de administración nacen ejército).
+fn columna_personal(n: &mut Nucleo, cuenta: &str, faccion: u32) -> (u64, u64) {
+    let t = n.ahora();
+    let pedir = |n: &mut Nucleo, id: &str, c: Comando| {
+        let r = n.aplicar_en(t, if id == "pf" { admin(id, c) } else { Peticion::nueva(cuenta, id, c) });
+        assert!(r.aceptada(), "{r:?}");
+        r.creadas.first().copied()
+    };
+    let h = pedir(n, "ph", Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).unwrap();
+    pedir(n, "pf", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
+    let col = pedir(n, "ps", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).unwrap();
+    assert_eq!(n.ejercito(col).unwrap().columna.tipo, militar::columna::TipoColumna::Personal);
+    (col, h)
+}
+
+#[test]
+fn una_columna_personal_no_asedia_ni_saquea_ni_combate_con_un_ejercito() {
+    // Hallazgo 44: COMBATE_SOLO_UN_EJERCITO y COMBATE_CLASE_DISTINTA no tenían ninguna prueba.
+    let m = con_mundo!();
+    let (mut e, pueblo) = con_pueblo(m, 7);
+    let (plaza, sitio) = (e.a, e.n.posicion_de_pueblo(pueblo).unwrap());
+    let ejercito = e.ejercito("beto", 2, sitio, &[Tropa::MiliciaLanceros]);
+    let (_, ivan) = columna_personal(&mut e.n, "ivan", 3);
+    let rastro0 = rastro(&e.n);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Asentamiento(plaza), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Pueblo(pueblo), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Ejercito(ejercito.0), true)), rechazos::COMBATE_CLASE_DISTINTA);
+    assert_eq!(rastro(&e.n), rastro0);
 }
 
 #[test]

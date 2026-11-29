@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acceso"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "contrato",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "base",
  "serde_json",
@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "base"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "base64ct"
@@ -64,7 +64,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "batch"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "combate"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "comercio"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "lanzador"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "acceso",
  "base",
@@ -545,7 +545,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -574,7 +574,7 @@ checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
 
 [[package]]
 name = "mundo"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "contrato",
  "prost",
@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.63.0"
+version = "0.64.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -675,7 +675,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "politica"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -976,7 +976,7 @@ dependencies = [
 
 [[package]]
 name = "servicio"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "acceso",
  "asentamiento",
@@ -994,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "servidor"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base",
  "contrato",
@@ -1089,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "tecnologia"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -1178,7 +1178,7 @@ dependencies = [
 
 [[package]]
 name = "trazado"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base",
 ]

@@ -103,14 +103,6 @@ impl Nucleo {
         &self.estado.comercio.red
     }
 
-    /// La red tal como la verían las rutas de ahora: sin las caducadas (poda perezosa, sin tocar el estado).
-    fn red_vigente(&self) -> RedCaminos {
-        let mut red = self.estado.comercio.red.clone();
-        let (asentamientos, acarreo) = (&self.estado.asentamientos, &self.estado.comercio.rutas_acarreo);
-        red.podar(&self.estado.reglas.economia.comercio.red, self.estado.ahora, &|id| extremo_de_ruta(asentamientos, acarreo, id));
-        red
-    }
-
     /// Los pesos vigentes de la red (cuántas rutas pisan cada arista), sin las rutas caducadas.
     pub fn pesos_de_red(&self) -> std::collections::BTreeMap<Arista, u32> {
         comercio::red_caminos::pesos(self.rutas_vigentes())
@@ -125,9 +117,8 @@ impl Nucleo {
     /// `caminoCompartidoAbierto` (§7.4): ¿hay una arista fuera de toda zona que pisen ≥ 10 rutas de ≥ 3 Facciones? (el récord `caminos.compartidos`, el logro de
     /// `logistica_campana`, Era IV: `registrar_ruta_en_red`).
     pub fn camino_compartido_abierto(&self) -> bool {
-        let red = self.red_vigente();
         let discos: Vec<Disco> = self.discos().into_iter().map(|(_, d)| d).collect();
-        red.camino_compartido_abierto(&self.estado.reglas.economia.comercio.red, &|p| discos.iter().any(|d| territorio::en_zona(p, d, discos.iter())))
+        comercio::red_caminos::camino_compartido_abierto(self.rutas_vigentes(), &self.estado.reglas.economia.comercio.red, &|p| discos.iter().any(|d| territorio::en_zona(p, d, discos.iter())))
     }
 
     /// Las reglas militares que valen para la Facción `faccion` (sin Facción, las de todos): con su capacidad de víveres por héroe, ×1,5 con la Logística de campaña adoptada
@@ -305,6 +296,11 @@ impl Nucleo {
     /// camino. Las `excepto` (las que acaban de salir por esa ruta) no se rehacen.
     pub(super) fn registrar_ruta_en_red(&mut self, origen: u64, destino: u64, ruta: &[Punto], t: Instante, excepto: &[u64]) {
         let Some(faccion) = self.estado.asentamientos.get(&origen).map(|a| a.faccion) else { return };
+        self.registrar_tramo_en_red(faccion, origen, destino, ruta, t, excepto);
+    }
+
+    /// Como [`Self::registrar_ruta_en_red`], con la Facción dada: la del origen de la caravana, que no tiene por qué ser la de las plazas del tramo (un encargo).
+    pub(super) fn registrar_tramo_en_red(&mut self, faccion: u32, origen: u64, destino: u64, ruta: &[Punto], t: Instante, excepto: &[u64]) {
         self.podar_red(t);
         let cambio = self.estado.comercio.red.registrar_ruta(id32(origen), id32(destino), faccion, ruta, t);
         if cambio.pesos_cambiados {
@@ -680,7 +676,9 @@ impl Nucleo {
             _ => 0,
         };
         let existe = |id: u32| asentamientos.contains_key(&(id as u64));
-        let en_ruta = |acuerdo: u64, lado: Lado| flota.iter().any(|c| c.estado == EstadoCaravana::EnTransito && c.origen_acuerdo == Some((acuerdo, lado)));
+        // Los lados con cargamento en ruta, una pasada por la flota (revisión del 2026-11-29: antes se recorría la flota entera por cada lado de cada trueque del mundo).
+        let con_cargamento: std::collections::BTreeSet<(u64, Lado)> = flota.iter().filter(|c| c.estado == EstadoCaravana::EnTransito).filter_map(|c| c.origen_acuerdo).collect();
+        let en_ruta = |acuerdo: u64, lado: Lado| con_cargamento.contains(&(acuerdo, lado));
         let entorno = EntornoReparto { ahora: t, distancia: &distancia, existe: &existe, en_ruta: &en_ruta };
         lados_pendientes(&self.estado.reglas.economia.comercio.asignacion, &self.estado.comercio.acuerdos, &entorno).into_iter().filter(|p| p.origen as u64 == origen).collect()
     }
@@ -800,6 +798,29 @@ impl Nucleo {
         }
         c.pausada_desde = None;
         self.tr.tocar(Clase::Caravana, id);
+        // Si su destino cayó mientras combatía (ruina: ya no existe; conquista: su protección empezó después), la cascada de comercio no la vio (solo mira
+        // las que van `EnTransito`): vuelve a su origen como las demás, en vez de entregar al conquistador o perderse (revisión del motor, 2026-11-29, hallazgo 80).
+        let proteccion = self.estado.reglas.economia.combate.ocupacion.proteccion;
+        let destino = c.destino;
+        let cayo = match (c.estado, destino) {
+            (EstadoCaravana::EnTransito, Some(d)) if d != c.origen => {
+                self.estado.asentamientos.get(&(d as u64)).is_none_or(|a| a.protegida_hasta.is_some_and(|h| h - proteccion >= desde))
+            }
+            _ => false,
+        };
+        if cayo {
+            let d = destino.expect("va a algún sitio");
+            let c = &mut self.estado.comercio.flota[i];
+            (c.plan, c.posicion) = (None, aqui);
+            if self.estado.asentamientos.contains_key(&origen) {
+                self.regresar_caravana(t, id, d);
+            } else {
+                drop(self.perder_caravana(t, id));
+            }
+            self.emitir_propio(t, "comercio.caravana_sale_de_batalla", vec![origen], vec![("caravana", id as i64)]);
+            return true;
+        }
+        let c = &mut self.estado.comercio.flota[i];
         let plan = match (&c.plan, c.estado) {
             (Some(p), EstadoCaravana::EnTransito | EstadoCaravana::Retornando) => Some(pausar_plan(p, desde, t, aqui)),
             _ => None,

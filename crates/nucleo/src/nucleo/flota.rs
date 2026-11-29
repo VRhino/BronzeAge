@@ -285,7 +285,8 @@ impl Nucleo {
         let peajes = trazado.as_ref().map(|z| comercio::viaje::peajes_de_paradas(&z.paradas, comercio::viaje::longitud_ruta(&z.puntos))).unwrap_or_default();
         let mut carga_por_recurso = Mercancia::new();
         for &(r, n) in carga {
-            *carga_por_recurso.entry(r).or_insert(0) += n;
+            let x = carga_por_recurso.entry(r).or_insert(0);
+            *x = x.saturating_add(n);
         }
         let lanzamiento = Lanzamiento {
             destino: id32(destino),
@@ -546,7 +547,7 @@ impl Nucleo {
 
     /// Una en camino hacia la plaza que cae: da la vuelta con su carga por un plan nuevo desde donde está (sin atracción de la red ni peajes)
     /// y la vuelca en su origen al llegar. Sin camino por tierra se pierde.
-    fn regresar_caravana(&mut self, t: Instante, id: u64, ruina: u32) {
+    pub(super) fn regresar_caravana(&mut self, t: Instante, id: u64, ruina: u32) {
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         let (aqui, origen) = (c.posicion_en(t), c.origen as u64);
         let Some((plan, camino)) = self.plan_de_regreso(id, aqui, t) else { return drop(self.perder_caravana(t, id)) };

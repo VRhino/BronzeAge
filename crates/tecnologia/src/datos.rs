@@ -26,6 +26,12 @@ fn bloque(nombre: &str) -> Value {
     bloque_de(TECNOLOGIA_AEDAS, nombre).unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// Un parámetro que el motor guarda como entero: un decimal en el documento no se trunca en silencio (hallazgo 56).
+fn entero(x: f64, que: &str) -> i64 {
+    assert!(x.fract() == 0.0, "«{que}» ha de ser entero: {x}");
+    x as i64
+}
+
 fn num(v: &Value, ruta: &str) -> f64 {
     ruta.split('.').try_fold(v, |v, k| v.get(k)).and_then(Value::as_f64).unwrap_or_else(|| panic!("falta el número «{ruta}»"))
 }
@@ -361,13 +367,13 @@ impl Reglas {
                 cupo_por_nivel: (0..=nivel_maximo).map(|n| cupo.get(n.to_string()).and_then(Value::as_u64).unwrap_or(0) as u32).collect(),
                 llegada: minutos(&a, "residentes.llegadaMinutos"),
                 umbral_reputacion_baja: (num(&a, "residentes.umbralReputacionBaja") * PUNTO_REPUTACION as f64).round() as i64,
-                factor_llegada_reputacion_baja: num(&a, "residentes.factorLlegadaReputacionBaja") as i64,
+                factor_llegada_reputacion_baja: entero(num(&a, "residentes.factorLlegadaReputacionBaja"), "residentes.factorLlegadaReputacionBaja"),
                 bono_felicidad: ppm(num(&a, "residentes.bonoFelicidad")),
                 bono_nobleza: ppm(num(&a, "residentes.bonoNobleza")),
                 enfriamiento_epica: minutos(&a, "epica.enfriamientoMinutos"),
                 carga_minima_caravana: mil(num(&a, "epica.cargaMinimaCaravana")),
                 claves_recordadas: num(&a, "epica.clavesRecordadas") as usize,
-                factor_oro_venta: num(&a, "venta.factorOro") as i64,
+                factor_oro_venta: entero(num(&a, "venta.factorOro"), "venta.factorOro"),
                 orden_era_maximo_venta: num(&a, "venta.ordenEraMaximo") as u32,
             },
             campamento: ReglasCampamento {
@@ -428,10 +434,12 @@ impl Default for Reglas {
 }
 
 fn condicion(c: &Value, indice: &impl Fn(&str) -> TecId) -> Condicion {
-    let nivel = |k: &str| c.get(k).and_then(Value::as_u64).unwrap_or(1) as u8;
+    // Un nivel que no es un entero no pasa como 1 (hallazgo 56). Solo el de «edificio» puede faltar (cualquier nivel); los demás son obligatorios.
+    let leer = |k: &str| c.get(k).map(|x| x.as_u64().unwrap_or_else(|| panic!("«{k}» de la condición ha de ser entero: {x}")) as u8);
+    let nivel = |k: &str| leer(k).unwrap_or_else(|| panic!("«{k}» de la condición: obligatorio"));
     let cantidad = || c.get("cantidad").and_then(Value::as_u64).expect("«cantidad» de la condición") as u32;
     match texto(c, "tipo").as_str() {
-        "edificio" => Condicion::Edificio { tipo: edificio(&texto(c, "edificio")), nivel: nivel("nivelInterno") },
+        "edificio" => Condicion::Edificio { tipo: edificio(&texto(c, "edificio")), nivel: leer("nivelInterno").unwrap_or(1) },
         "tecnologia" => Condicion::Tecnologia(indice(&texto(c, "id"))),
         "recursoEnCapital" => Condicion::RecursoEnCapital(recurso(&texto(c, "recurso"))),
         "capitalEnNivel" => Condicion::CapitalEnNivel { nivel: nivel("nivel"), con: edificio(&texto(c, "conEdificio")) },

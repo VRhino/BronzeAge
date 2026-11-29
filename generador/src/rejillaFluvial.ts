@@ -124,7 +124,9 @@ export function erosionarCorriente(h: Float64Array, columnas: number, filas: num
     if (!d || vuelta % o.rehacerDesague === 0) d = desaguar(Float64Array.from(m, v => v / 1000), columnas, filas, fijo);
     for (let q = 0; q < n; q++) {
       const k = d.orden[q]!, r = d.receptor[k]!;
-      if (r < 0 || fijo[k]) continue;
+      // Solo baja: el receptor sale de la superficie rellena y en el fondo de una hoya está más alto en `m`; la media lo subía y rellenaba la hoya
+      // (Braun-Willett estándar; hallazgo 70, decisión del autor del 2026-11-29).
+      if (r < 0 || fijo[k] || m[k]! <= m[r]!) continue;
       const dist = Math.hypot((k % columnas) - (r % columnas), Math.floor(k / columnas) - Math.floor(r / columnas)) * celda;
       const F = (o.K * Math.sqrt(d.acumulacion[k]! * area)) / dist;
       m[k] = (m[k]! + F * m[r]!) / (1 + F);

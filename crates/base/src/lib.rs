@@ -37,8 +37,9 @@ impl Punto {
     }
     /// Distancia al cuadrado, sin desbordar (milésimas²).
     pub fn dist2(self, o: Punto) -> i128 {
-        let (dx, dy) = ((self.x - o.x) as i128, (self.y - o.y) as i128);
-        dx * dx + dy * dy
+        // La resta, ya en i128 (revisión del 2026-11-29, hallazgo 31): en i64 desbordaba con un punto extremo mandado por un cliente.
+        let (dx, dy) = (self.x as i128 - o.x as i128, self.y as i128 - o.y as i128);
+        dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
     }
     /// Distancia redondeada hacia abajo.
     pub fn dist(self, o: Punto) -> Mil {
@@ -282,6 +283,14 @@ mod tests {
             Vertice { p: Punto::new(10_000, 0), en: 11_000 },
             Vertice { p: Punto::new(10_000, 20_000), en: 31_000 },
         ])
+    }
+
+    /// Hallazgo 31: la distancia entre puntos extremos no desborda (la resta ya va en i128).
+    #[test]
+    fn la_distancia_entre_puntos_extremos_no_desborda() {
+        let (a, b) = (Punto::new(i64::MIN, 0), Punto::new(0, 0));
+        assert_eq!(a.dist2(b), (i64::MIN as i128).pow(2));
+        assert_eq!(Punto::new(i64::MIN, i64::MIN).dist2(Punto::new(i64::MAX, i64::MAX)), i128::MAX, "lo que no cabe en un i128 se queda en el máximo");
     }
 
     #[test]

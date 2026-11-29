@@ -62,6 +62,8 @@ export interface DetalleRelieve {
   lomas: CampoRuido;
   /** Tramos de río aplanados: ax, ay, bx, by y el medio ancho del cauce (el mayor de sus dos puntos; 0 sin anchos). */
   tramos: number[];
+  /** El mayor medio ancho de los tramos: lo que se suma al alcance al buscar en el índice, que cuenta desde el eje (revisión del motor, 2026-11-29). */
+  medioMaximo: number;
   indice: Record<string, number[]>;
   /** Pasos de las barreras aplanados: cx, cy, tx, ty, radio, ancho de la barrera. */
   pasos: number[];
@@ -90,7 +92,9 @@ export function crearDetalleRelieve(seed: number, rios: readonly RioZona[], barr
       for (let x = Math.floor(Math.min(a.x, b.x) / C.celdaRios); x <= Math.floor(Math.max(a.x, b.x) / C.celdaRios); x++) (indice[`${x},${y}`] ??= []).push(k);
   }
   const pasos = barreras.flatMap(b => b.pasos.flatMap(p => [p.centro.x, p.centro.y, p.tangente.x, p.tangente.y, p.radio, b.ancho]));
-  return { revision: C.revision, crestas, modulacion, colinas, lomas, tramos, indice, pasos, fuerza, ...(alpina ? { alpina } : {}) };
+  let medioMaximo = 0;
+  for (let k = 4; k < tramos.length; k += 5) medioMaximo = Math.max(medioMaximo, tramos[k]!);
+  return { revision: C.revision, crestas, modulacion, colinas, lomas, tramos, medioMaximo, indice, pasos, fuerza, ...(alpina ? { alpina } : {}) };
 }
 
 /** Cuánto de `p` es corredor de paso (0-1): 1 en el collado y el valle de aproximación del relieve regional, y una
@@ -125,7 +129,8 @@ function crestas(r: CampoRuido, p: Point): number {
  * del llano al macizo. Así el detalle no asoma dentro del cauce: su fondo queda plano de orilla a orilla. */
 function valle(d: DetalleRelieve, p: Point, macizo: number): number {
   const C = RELIEVE_DETALLE, semiancho = (C.valleLlano + (C.valleMacizo - C.valleLlano) * macizo) * C.escala * FACTOR;
-  const alcance = 2.5 * semiancho, r = Math.ceil(alcance / C.celdaRios), cx = Math.floor(p.x / C.celdaRios), cy = Math.floor(p.y / C.celdaRios);
+  // la distancia se mide desde la orilla: un tramo de eje más lejano que el alcance también cuenta (sin el medio ancho, un escalón de hasta 1 m)
+  const alcance = 2.5 * semiancho, r = Math.ceil((alcance + d.medioMaximo) / C.celdaRios), cx = Math.floor(p.x / C.celdaRios), cy = Math.floor(p.y / C.celdaRios);
   let d2 = alcance * alcance;
   for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) for (const k of d.indice[`${x},${y}`] ?? []) {
     const ax = d.tramos[5 * k]!, ay = d.tramos[5 * k + 1]!, bx = d.tramos[5 * k + 2]!, by = d.tramos[5 * k + 3]!, dx = bx - ax, dy = by - ay;

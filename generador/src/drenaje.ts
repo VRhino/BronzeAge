@@ -83,7 +83,9 @@ export function generarRiosPorDrenaje(rng: RandomFn, m: MallaDrenaje,
     const fondo = celdas.reduce((a, c) => (m.altura[c]! < m.altura[a]! ? c : a), celdas[0]!);
     const hondura = Math.max(...celdas.map((c) => lleno[c]! - m.altura[c]!));
     lagoDeHoya.push(hondura >= LAGO_POR_RELLENO.hondura && celdas.length >= LAGO_POR_RELLENO.celdas
-      ? opciones.lago(centro(m, fondo), m.altura[fondo]! + hondura) ?? null : null);
+      // El nivel es el relleno de su propio fondo: con la hondura máxima de la componente, dos hoyas que se tocan en diagonal daban un lago por encima del
+      // desagüe de la más baja (revisión del motor, 2026-11-29).
+      ? opciones.lago(centro(m, fondo), lleno[fondo]!) ?? null : null);
     return id;
   };
   const trazas: Traza[] = [], lagos: LagoZona[] = [], nacimientos: Point[] = [], ocupada = new Uint8Array(n);

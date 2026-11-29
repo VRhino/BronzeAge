@@ -1,24 +1,19 @@
 //! Mundo y territorio sobre el artefacto real (`generador/salida/mundo/mundo-*.bin`); se omiten si no está.
 //! Fundar, zonas que crecen y chocan, parcelas de bosque, y que todo sobreviva a una foto y a una repetición del registro.
 
+mod comun;
+
 use base::{Punto, MS_POR_MINUTO};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{rechazos, Arranque, Ajustes, Comando, Nucleo, Peticion, Reglas, Resultado};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static (Arc<Mundo>, Arc<Rutas>)> {
-    static M: OnceLock<Option<(Arc<Mundo>, Arc<Rutas>)>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -60,8 +55,7 @@ fn sitio(n: &Nucleo, m: &Mundo, i: usize, r: i64, grado0: i64, faccion: u32, exi
     let c = campamento(m, i);
     for r in (0..8).map(|k| r + k * 10_000) {
         for g in 0..360 {
-            let a = ((grado0 + g) as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, (grado0 + g) as i32);
             if let Some(v) = n.viabilidad(p, faccion) {
                 if v.motivo.is_none() && (!exigir_verde || v.color == territorio::Viabilidad::Verde) {
                     return p;
@@ -121,8 +115,7 @@ fn fundar_y_sus_rechazos() {
 
     // Cerca de una plaza (a 40: fuera de su zona inicial de 24 y a menos de la separación de 60, en el primer rumbo con suelo fundable; desde el 2026-11-23) y dentro de su zona (encima).
     let cerca = (0..36)
-        .map(|k| (k as f64 * 10.0).to_radians())
-        .map(|a| Punto::new(p.x + (40_000.0 * a.cos()) as i64, p.y + (40_000.0 * a.sin()) as i64))
+        .map(|k| comun::real::hacia(p, 40_000, k * 10))
         .find(|&q| n.viabilidad(q, 2).and_then(|v| v.motivo) == Some(territorio::Motivo::CercaDePlaza))
         .expect("algún rumbo con suelo a 40 de la plaza");
     for (nombre, q, esperado) in [("cerca", cerca, "fundacion.cerca_de_plaza"), ("encima", p, "fundacion.dentro_de_zona")] {
@@ -246,8 +239,7 @@ fn par(n: &mut Nucleo, m: &Mundo, d: i64, f: (u32, u32), t: i64) -> (u64, u64, P
     let pa = sitio(n, m, 2, 70_000, 0, f.0, false);
     let a = fundar_en(n, t, "pa", f.0, pa);
     for g in 0..360 {
-        let r = (g as f64).to_radians();
-        let pb = Punto::new(pa.x + (d as f64 * r.cos()) as i64, pa.y + (d as f64 * r.sin()) as i64);
+        let pb = comun::real::hacia(pa, d as i64, g as i32);
         if n.viabilidad(pb, f.1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && !v.condenada) {
             let b = fundar_en(n, t, "pb", f.1, pb);
             return (a, b, pa, pb);
@@ -427,8 +419,8 @@ fn no_se_funda_a_menos_de_diez_de_un_nodo() {
     // Un nodo con suelo fundable a 9 u y a 10 u (en el mismo rumbo, sin ningún otro nodo a menos de 10 de esos puntos).
     let (cerca, justo) = nodos
         .iter()
-        .flat_map(|&c| (0..36).map(move |g| (c, ((g * 10) as f64).to_radians())))
-        .map(|(c, a)| (Punto::new(c.x + (9_000.0 * a.cos()) as i64, c.y + (9_000.0 * a.sin()) as i64), Punto::new(c.x + (10_000.0 * a.cos()).ceil() as i64, c.y + (10_000.0 * a.sin()).ceil() as i64), c))
+        .flat_map(|&c| (0..36).map(move |g| (c, g * 10)))
+        .map(|(c, g)| (comun::real::hacia(c, 9_000, g), comun::real::hacia(c, 10_000, g), c))
         .find(|&(p, q, c)| {
             nodos.iter().filter(|&&o| o != c).all(|o| o.dist(p) >= 10_000 && o.dist(q) >= 10_000) && c.dist(q) >= 10_000
                 && n.viabilidad(q, 1).is_some_and(|v| v.motivo.is_none())

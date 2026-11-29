@@ -210,8 +210,8 @@ Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por r
 
 ### 4.1 Proponer (`proponerTrueque`, comando del mismo nombre)
 
-Condiciones del motor: A ≠ B; los dos asentamientos existen; las líneas cumplen §2.1. Resultado: acuerdo `propuesto`, `expiraEn = ahora + TRUEQUE.plazoMinutosPorDefecto`, `id` con el siguiente
-contador de la sesión. **No se comprueba** ni Mercado, ni stock, ni relación política entre las Facciones, ni que sean de Facciones distintas: se puede proponer a cualquiera, y consigo mismo (entre dos
+Condiciones del motor: A ≠ B; los dos asentamientos existen; las líneas cumplen §2.1 y **ninguna pasa de 50.000 u.** (`comercio::trueque::TOPE_CANTIDAD`, regla del autor del 2026-11-29: lo más que puede llevar de una vez la flota de una plaza, 40 carros (18 del Mercado de nivel 3 y 22 del Albergue de nivel 3) × 800 del reforzado × 1,5 de «Carga Ampliada» = 48.000, redondeado; si no, `trueque.cantidad_excesiva`). El mismo tope vale para una orden de mercado (`orden.cantidad_excesiva`). Resultado: acuerdo `propuesto`, `expiraEn = ahora + TRUEQUE.plazoMinutosPorDefecto`, `id` con el siguiente
+contador de la sesión. **Una plaza tiene como mucho `TRUEQUE.maxPropuestosPorPlaza` (50) trueques propuestos sin contestar** (decisión del autor del 2026-11-29; `trueque.demasiados`): sin tope, un cargo o un bot que se repite llenaba el mundo de propuestas. **No se comprueba** ni Mercado, ni stock, ni relación política entre las Facciones, ni que sean de Facciones distintas: se puede proponer a cualquiera, y consigo mismo (entre dos
 plazas propias). Autoriza el comando: el Tesorero o el Gobernador del asentamiento A, residente y dentro (decidido el 2026-10-12; ver §11; el «basta residir» de TypeScript queda superado).
 
 ### 4.2 Contestar (`aceptarTrueque`, `rechazarTrueque`)
@@ -273,7 +273,8 @@ reparto aunque el Mercado ya no esté. El reparto **no compone** caravanas ni as
 ```json
 {
   "plazoMinutosPorDefecto": 1440,
-  "retencionTerminadosMinutos": 10080
+  "retencionTerminadosMinutos": 10080,
+  "maxPropuestosPorPlaza": 50
 }
 ```
 <!-- /parametros -->
@@ -773,7 +774,7 @@ En la primera vuelta A no lleva nada y solo recoge. Lo que se deja no pasa de lo
 - **Dónde está.** `punta` dice si está en el origen o fuera, y `tramo` qué parada de fuera: 0 el destino, *k* la parada *k* de `mas`. `vueltas` sube en 1 cada vez que llega al origen.
 - **Lo que sobra sigue a bordo** de vuelta en vuelta. Al recoger solo toma lo que cabe en el hueco, así que la ruta no se atasca por ir llena: recoge menos.
 - **Tiempos:** los de cada parada (§5.8.5), con la parada mínima de 2 min.
-- **Peajes y escalas:** cada tramo se traza al salir (el primero, del origen, con la ruta comercial; los demás, con el A\* desde la parada en que está, con la Facción del origen) y cruza las plazas del camino como escalas (§7.5). La red de caminos guarda cada tramo como una ruta del origen a la otra plaza del tramo (§7.4).
+- **Peajes y escalas:** cada tramo se traza al salir (el primero, del origen, con la ruta comercial; los demás, con el A\* desde la parada en que está, con la Facción del origen) y cruza las plazas del camino como escalas (§7.5). La red de caminos guarda cada tramo como una ruta por el par de plazas sin orden, con la Facción del origen (§7.4): el que toca el origen, del origen a la otra plaza, así que la ida y la vuelta son la misma ruta; el que va entre dos paradas de fuera, entre las dos (decisión del autor del 2026-11-29: antes también del origen a la otra plaza, y en un circuito A → B → C → A el tramo B → C y el C → A se pisaban). Ese último comparte clave con la ruta que lance a mano la Facción de una de ellas a la otra, y la sustituye.
 - **Comisión.** En una **ruta**, ninguna parada propia cobra comisión: ir y venir entre plazas propias no acuña oro. En un **envío**, cada parada propia distinta del origen cobra la de una entrega (§5.8.6) por lo que entra. En las ajenas, la tasa del mostrador se queda en la plaza.
 - **Una parada que deja de valer** se **salta** y emite `comercio.parada_saltada` (`caravana`, `plaza`), lo oye el origen. Vale si existe y, en una ruta, si es de la Facción del origen o es una parada de plaza ajena (con líneas, y todas con precio: una parada propia no puede llevar precio, así que así se sabe que se dio como ajena; una sin líneas en una plaza que ya no es de la Facción se salta); en un envío, si existe. Se mira al salir de cada parada (se salta a la siguiente que valga) y al llegar a una (sale en el acto hacia la siguiente, sin estancia). Si al salir del origen no queda ninguna, el encargo termina `destino_perdido`. **Una parada que cae mientras la caravana va hacia ella** (en ruinas o conquistada) sigue las caídas de siempre (§10): la caravana vuelve a su origen.
 - **Cancelar** desde una parada de fuera, o de camino, la manda **ya al origen** por el camino más corto, sin pasar por las que faltan; al llegar termina. **Detener** acaba la vuelta en curso comerciando en las paradas que faltan, deja en el origen y termina `detenido`.
@@ -912,7 +913,7 @@ Las caravanas comerciales **no rodean las plazas**: las atraviesan y paran en el
 ### 7.4 La red de caminos (`engine/redCaminos.ts`)
 
 - **`registrarRuta`** (en cada lanzamiento): `id = "{origen}>{destino}"`; `aristas = aristasDeTrazado(ruta)` (las claves de cada par de puntos consecutivos, sin repetir); `ultimoLanzamiento = ahora`. La ruta
-  anterior del mismo par se **sustituye**; las aristas nuevas se añaden a `red.aristas`; las que la ruta nueva ya no pisa **siguen** en la red (como sendero).
+  anterior del mismo par se **sustituye**; las aristas nuevas se añaden a `red.aristas`; las que la ruta nueva ya no pisa **siguen** en la red (como sendero). Los pesos solo cambian si cambian las aristas que pisa, no su orden: la vuelta por el mismo camino no vacía la memoria de rutas de las caravanas (revisión del motor del 2026-11-29).
 - **`pesosDeRed`** = para cada arista, cuántas rutas vigentes la contienen (las de peso 0 no aparecen). **`aristasDeRed`** = todas las aristas, con o sin peso: sobre cualquiera la caravana avanza más rápido.
 - **`podarRutas`** (cuando se registra o se usa una ruta, y como evento periódico de baja frecuencia): quita las rutas con `ahora − ultimoLanzamiento ≥ caducidadMinutos` o con un extremo que ya no existe. Devuelve la **misma** red si no cambia
   nada (los derivados están cacheados por identidad del objeto).
@@ -939,9 +940,9 @@ Las caravanas comerciales **no rodean las plazas**: las atraviesan y paran en el
 
 Condiciones: el actor **reside** en el asentamiento; el asentamiento existe y tiene **Mercado activo**; `cantidad > 0`; si es `venta`, el almacén tiene hoy `≥ cantidad` de ese recurso. Resultado:
 `{id, tipo, recurso, cantidad, cantidadCumplida: 0, precioUnitario: precio dado ?? calcularPrecioReferencia, expiraEn: ahora + MERCADO.plazoOrdenMinutos, estado: activa}`.
+**Como mucho `MERCADO.maxActivasPorPlaza` (50) órdenes activas por plaza** (decisión del autor del 2026-11-29; `orden.demasiadas`): el libro y lo que lo recorre (el mostrador, las caravanas con encargo, el escaparate) crecían sin fin con un cargo que se repite.
 
-Lo que **no** hace: no reserva nada (ni la mercancía de una venta ni el oro de una compra), no valida el precio dado (cero o negativo se acepta y luego no se puede liquidar), no limita cuántas órdenes
-tiene una plaza, y no impide ordenar un recurso sin precio de referencia (el oro). Todo eso se comprueba **al liquidar**.
+Lo que **no** hace: no reserva nada (ni la mercancía de una venta ni el oro de una compra), no valida el precio dado (cero o negativo se acepta y luego no se puede liquidar), y no impide ordenar un recurso sin precio de referencia (el oro). Todo eso se comprueba **al liquidar**.
 
 ### 8.2 Caducidad e historial
 
@@ -988,7 +989,8 @@ de la sesión** (dentro, 2026-10-29), solo las **`activa`** (también las de la 
 ```json
 {
   "historialPorPlaza": 200,
-  "plazoOrdenMinutos": 200
+  "plazoOrdenMinutos": 200,
+  "maxActivasPorPlaza": 50
 }
 ```
 <!-- /parametros -->
@@ -1061,6 +1063,7 @@ Emite `mercenarios.repostado { campamentoId, heroeId, cantidad }` (la cantidad c
 - **Reposición** (`reponerMercados`, evento agendado): si `instante ≥ reponeEn`: para cada campamento, el stock arranca como el suyo **con las pilas devueltas a su tope**, y a cada bien con contador
   `> 0` y que **no sea una pila** se le suma `contador × proporcionRepone`, topado por `topePorBien`. Después los contadores vuelven a `{}` y `reponeEn = instante + cadaHoras × 60` min. Es una cita
   agendada: los demás ticks solo comparan un instante. El primer `reponeEn` es `creación + cadaHoras` horas.
+- **Solo lo que está en venta** (Rust, 2026-11-29): la reposición solo sube los bienes en venta (los de `PRECIO_BASE` sin `fueraDeVenta`, §9.1); un manufacturado o un cultivo comerciado entre Facciones cuenta en los contadores pero no aparece en los campamentos, y `ComprarEnCampamento` no vende lo que no esté en venta aunque un estado viejo lo tenga en el stock. Hasta entonces bastaba un trueque de armas o de uva entre dos Facciones para que cada campamento las vendiese.
 - **Rust, economía entera (2026-10-24, EE-5).** Lo que sube cada bien se anota **por comercio** al registrarlo: `proporcionRepone` de lo comerciado, en unidades enteras hacia abajo y **como mínimo una** (`MercadoMercenario::repone`, vuelve a `{}` con los contadores). Un trueque de 30 de estaño repone 1 (el 3 % sería 0,9) y uno de 60 de cobre, 1 (1,8).
 
 Las cifras de `MERCENARIOS.mercado` (`cadaHoras`, `proporcionRepone`, `topePorBien`, `stockInicial`, `pilas`, `cupoDiario`, `margen`) están en el bloque `MERCENARIOS` de `Tecnologia_Aedas.md`.
@@ -1068,6 +1071,8 @@ Las cifras de `MERCENARIOS.mercado` (`cadaHoras`, `proporcionRepone`, `topePorBi
 ## 10. Cuando una plaza cae en ruinas (`cerrarDependientesDeRuina`)
 
 > **Cambio de dueño por conquista (decidido el 2026-10-18; antes solo estaba escrito el caso de ruina).** La **flota** y los **pueblos extractores** de la plaza pasan al conquistador junto con su zona. Los trueques con la plaza conquistada se **anulan sin penalizar a nadie** (como en la ruina) y las caravanas que iban hacia ella **regresan con su carga**; las **aparcadas** en ella **se destruyen** (decidido el 2026-10-19). La fusión o anexión de Facciones a mitad de trueque queda por decidir con la política.
+
+**Una caravana en batalla** cuando cae su destino no la ve la cascada (solo mira las que van de camino): al salir de la batalla, si su destino ya no existe o se conquistó mientras combatía, vuelve a su origen como las demás, en vez de entregar al conquistador o perderse (desde el 2026-11-29).
 
 En el instante del evento de ruina (antes de cualquier evento de comercio del mismo instante, prioridad 5 frente a 6), para la plaza `R` destruida:
 
@@ -1099,7 +1104,7 @@ La red de caminos se poda sola al faltar un extremo (§7.4).
 | `colocarOrdenMercado` | Tesorero o Gobernador del asentamiento, residente y dentro |
 | `crearCaravana` | residente del asentamiento (las caravanas siguen abiertas a cualquier residente) |
 | `agregarCarroCaravana`, `comprarAnimalCaravana`, `reservarCaravana`, `cancelarCaravana`, `moverCarroCaravana`, `renombrarCaravana` (Rust) | residente del **origen** de la caravana |
-| `prepararCaravana`, `asignarEscolta`, `quitarEscolta` | el actor es el `heroeId` del comando **y** reside en el origen (desde el 2026-11-04, `asignarEscolta` y `quitarEscolta` también de visita dentro del origen siendo de su Facción, §5.5) |
+| `prepararCaravana`, `asignarEscolta`, `quitarEscolta` | el actor es el `heroeId` del comando **y** reside en el origen (desde el 2026-11-04, `asignarEscolta` y `quitarEscolta` también de visita dentro del origen siendo de su Facción, §5.5). `quitarEscolta` se puede dar además desde cualquier sitio: la escolta retirada sin estar en el origen vuelve al instante al campamento de la plaza donde reside el héroe (decisión del autor del 2026-11-29: es un teletransporte permitido) |
 | `encargarCaravana`, `cambiarEncargo`, `cancelarEncargo`, `detenerEncargo` | Rust, sin equivalente en TypeScript: el Gobernador, el Tesorero o el Maestro de Caravanas del **origen** de la caravana, residente y dentro (§5.8.3) |
 | `moverCargaCaravanaAparcada`, `enviarCaravanaAlOrigen` | el actor es el `heroeId`; residente del **origen** de la caravana y **presente** en la plaza que la hospeda |
 | `comerciarEnPlaza` | el actor es el `heroeId`; el motor exige columna propia en la puerta |
@@ -1229,6 +1234,8 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
 | Una foto con una caravana a mitad de encargo sigue el ciclo igual | `nucleo/tests/encargos.rs::recuperar_desde_foto_con_una_caravana_a_mitad_de_encargo_sigue_el_ciclo_igual` y `codec_comercio.rs` (`mod pruebas`) |
 
 ## 15. Casos límite y decisiones que parecen raras
+
+- **Una comercial sin ningún carro con animal se destruye** (decisión del autor del 2026-11-29): perder carros en una batalla que le deja solo carros sin animal es como perderlos todos; la caravana desaparece con su carga (`destruida`, §10). Hasta entonces sobrevivía con capacidad y velocidad 0, y su viaje siguiente duraba meses. En un aguante se queda el primer carro **con animal** (Combate §7.1).
 
 - **El recargo por reputación solo cuenta entre Facciones y paga lo que haya**: con el almacén de origen sin oro, el castigo se queda en lo que tenga (nunca negativo). El mostrador no lo lleva.
 - **Lo que no cabe en el almacén del destino se pierde, y el trueque lo da por entregado.** `agregarRecurso` topa por capacidad; `aplicarEntregaATrueque` abona lo que la caravana llevaba, no lo que entró.

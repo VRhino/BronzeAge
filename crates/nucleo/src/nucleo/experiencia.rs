@@ -219,10 +219,8 @@ impl Nucleo {
                 if self.estado.asentamientos[asentamiento].nombre == limpio {
                     return Err(Respuesta::sin_cambios(v));
                 }
-                let largo = self.estado.reglas.economia.datos.largo_maximo_nombre;
-                if limpio.chars().count() > largo {
-                    return Err(rechazo(rechazos::ASENTAMIENTO_NOMBRE_LARGO, format!("el nombre de una plaza tiene como mucho {largo} caracteres")));
-                }
+                // Como el de una Facción o un loadout: ni largo ni con caracteres de control, que llegarían al mapa y a la crónica de todos (hallazgo 52).
+                self.exigir_nombre_de_jugador(&limpio, "una plaza", rechazos::ASENTAMIENTO_NOMBRE_LARGO, rechazos::ASENTAMIENTO_NOMBRE_CONTROL)?;
                 let normal = politica::nombres::normalizar(&limpio);
                 if !limpio.is_empty() && self.estado.asentamientos.values().any(|o| o.id != *asentamiento && politica::nombres::normalizar(&o.nombre) == normal) {
                     return Err(rechazo(rechazos::ASENTAMIENTO_NOMBRE_DUPLICADO, "otra plaza ya se llama así".into()));
