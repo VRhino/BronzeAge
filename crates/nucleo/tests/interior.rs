@@ -51,8 +51,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, faccion: u32) -> Punto {
     let p0 = m.campamentos()[0].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(p0.x + (r as f64 * a.cos()) as i64, p0.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(Punto::new(p0.x, p0.y), r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -112,11 +111,11 @@ impl Aldea {
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`.
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }

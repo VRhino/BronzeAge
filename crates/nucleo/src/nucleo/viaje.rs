@@ -296,6 +296,11 @@ impl Nucleo {
     /// camino. Las `excepto` (las que acaban de salir por esa ruta) no se rehacen.
     pub(super) fn registrar_ruta_en_red(&mut self, origen: u64, destino: u64, ruta: &[Punto], t: Instante, excepto: &[u64]) {
         let Some(faccion) = self.estado.asentamientos.get(&origen).map(|a| a.faccion) else { return };
+        self.registrar_tramo_en_red(faccion, origen, destino, ruta, t, excepto);
+    }
+
+    /// Como [`Self::registrar_ruta_en_red`], con la Facción dada: la del origen de la caravana, que no tiene por qué ser la de las plazas del tramo (un encargo).
+    pub(super) fn registrar_tramo_en_red(&mut self, faccion: u32, origen: u64, destino: u64, ruta: &[Punto], t: Instante, excepto: &[u64]) {
         self.podar_red(t);
         let cambio = self.estado.comercio.red.registrar_ruta(id32(origen), id32(destino), faccion, ruta, t);
         if cambio.pesos_cambiados {

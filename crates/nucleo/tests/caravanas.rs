@@ -66,8 +66,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -962,8 +961,7 @@ fn sitio_cerca(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..10).map(|k| 40_000 + k * 6_000) {
         for g in (0..360).step_by(3) {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none()) {
                 return p;
             }
@@ -1694,4 +1692,43 @@ fn una_caravana_de_un_carro_lanzada_a_mano_sale_a_los_dos_minutos() {
     e.avanzar(1);
     assert_eq!(e.caravana_de(car).estado, EstadoCaravana::EnTransito);
     assert_eq!(hechos(&e.n, "comercio.caravana_sale").len(), 1);
+}
+
+#[test]
+fn la_caravana_que_combate_cuando_conquistan_su_destino_vuelve_a_casa_al_salir_de_la_batalla() {
+    // Revisión del motor, 2026-11-29 (hallazgo 99, la rama de conquista del 80): la que estaba en batalla cuando otra Facción conquista su destino no le entrega la carga al conquistador.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let (a, b) = (e.a, e.b);
+    if let Some(h) = e.n.protegida_hasta(a) {
+        e.avanzar_hasta(h.max(e.n.ahora()));
+    }
+    let cb = e.caravana("beto", b, 1, true);
+    e.dar(b, Cobre, 300_000);
+    let cobre_b0 = cantidad(&e.n, b, Cobre);
+    e.ok("beto", Comando::PrepararCaravana { caravana: cb, destino: a, carga: vec![(Cobre, 50_000)], salir_en: None, escolta: None });
+    e.avanzar(5 * MIN);
+    assert_eq!(e.caravana_de(cb).estado, EstadoCaravana::EnTransito);
+    let t = e.n.ahora();
+    assert!(e.n.caravana_entra_en_batalla(t, cb));
+    // La Facción 3 conquista A mientras tanto.
+    let p = pos(&e.n, a);
+    let col = e.n.crear_ejercito(t, "zed", 3, Punto::new(p.x + 1_000, p.y), 500, 350_000).unwrap();
+    let zed = e.n.ejercito(col).unwrap().columna.lider;
+    use militar::catalogo::Tropa;
+    for tropa in [Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto] {
+        e.ok("admin", Comando::DarEscuadra { heroe: zed, tropa, cantidad: militar::Reglas::cargar().tropas.tropa(tropa).unidades });
+    }
+    e.ok("zed", Comando::Atacar { heroe: zed, objetivo: nucleo::ObjetivoAtaque::Asentamiento(a), declara_guerra: true });
+    if let Some(h) = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max() {
+        e.avanzar_hasta(h);
+    }
+    assert_eq!(e.n.estado().asentamientos[&a].faccion, 3, "conquistada");
+    assert_eq!(e.caravana_de(cb).estado, EstadoCaravana::EnBatalla, "la cascada no la toca");
+    let t = e.n.ahora() + 1;
+    assert!(e.n.caravana_sale_de_batalla(t, cb));
+    assert_eq!(e.caravana_de(cb).estado, EstadoCaravana::Retornando, "vuelve a su origen con la carga");
+    let fin = fin_del_plan(&e, cb);
+    e.avanzar_hasta(fin);
+    assert_eq!(cantidad(&e.n, b, Cobre), cobre_b0, "la carga vuelve al almacén de B");
 }

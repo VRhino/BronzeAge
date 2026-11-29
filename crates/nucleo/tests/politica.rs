@@ -680,3 +680,20 @@ fn cada_plaza_nace_con_un_nombre_libre_y_quien_reside_en_ella_lo_cambia() {
     e.ok("fundador", Comando::RenombrarAsentamiento { heroe: fundador, asentamiento: a, nombre: "   ".into() });
     assert_eq!(nucleo::proyeccion::ficha_de_asentamiento(&e.n.estado().asentamientos[&a], &[], None).nombre, None);
 }
+
+/// Revisión del 2026-11-29 (hallazgo 91): la Facción que se borra devuelve sus Caravanas de Fundación (sin ciudadanos que cobren, lo que costaron se pierde); si quedara alguna con su
+/// bandera, atacarla la haría renacer al declararle la guerra.
+#[test]
+fn la_faccion_que_se_borra_no_deja_caravanas_de_fundacion_con_su_bandera() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let ana = e.heroe("ana");
+    let f = e.crear("ana", ana, "Micenas");
+    let col = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: ana, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
+    let suyas = |e: &E| e.n.estado().fundacion.caravanas.values().filter(|c| c.faccion == Some(f)).count();
+    assert_eq!(suyas(&e), 1);
+    e.ok("ana", Comando::DejarFaccion { heroe: ana });
+    assert!(e.n.faccion(f).is_none(), "se borra");
+    assert_eq!(suyas(&e), 0, "y su caravana con ella");
+}

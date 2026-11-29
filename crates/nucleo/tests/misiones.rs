@@ -50,8 +50,7 @@ fn sitio(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -119,8 +118,7 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_el_oro_una_vez() {
     // Marchar y llegar cumple H3.
     let c0 = campamento(&m.0, 0);
     let llega = (1..40).flat_map(|k| (0..8).map(move |g| (k, g))).any(|(k, g)| {
-        let a = (g as f64) * std::f64::consts::FRAC_PI_4;
-        let destino = Punto::new(c0.x + (k as f64 * 5_000.0 * a.cos()) as i64, c0.y + (k as f64 * 5_000.0 * a.sin()) as i64);
+        let destino = comun::real::hacia(c0, k * 5_000, g * 45);
         x.ord("ana", Comando::MarcharA { ejercito: col, destino }).aceptada()
     });
     assert!(llega, "hay algún destino por tierra cerca del campamento");

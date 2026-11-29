@@ -675,8 +675,7 @@ fn tramo_sin_bandidos(e: &Esc) -> (Punto, Punto) {
     let centro = e.pos(e.a);
     for r in (80..=240).step_by(20).map(|k| k * 1_000) {
         for g in (0..360).step_by(15) {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(centro.x + (r as f64 * a.cos()) as i64, centro.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(centro, r as i64, g as i32);
             let (medio, fin) = (Punto::new(p.x + 30_000, p.y), Punto::new(p.x + 60_000, p.y));
             if [p, medio, fin].into_iter().all(libre) {
                 return (p, fin);

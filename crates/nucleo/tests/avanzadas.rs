@@ -96,11 +96,11 @@ fn completa(tropa: Tropa) -> i64 {
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`, con `lejos` libres de la protección de un campamento de mercenarios (donde nadie combate).
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         // Las avanzadas se levantan a 16 u al este y al oeste (a 15 o más de la madre desde el 2026-11-23) y las columnas llegan 3 u más allá: tierra pisable
         // y fuera de la protección de los campamentos.
         let libre = |q: Punto| !n.en_proteccion_de_campamento(q) && m.transitable_en(q.x, q.y);
@@ -2291,9 +2291,9 @@ fn la_avanzada_operativa_ve_24_explora_su_disco_y_deja_de_ver_al_destruirla() {
     assert!(e.n.estado().memoria.exploracion[&1].explorado_en(Punto::new(pos.x + 22_000, pos.y)), "la avanzada explora su disco al quedar operativa");
     // La columna de Ana se va lejos: solo la plaza (su zona, 50 alrededor de su centro) y la avanzada (24, `VISION.avanzada` desde el 2026-11-05) ven por F1.
     // A 80 u de la plaza, hacia el oeste o lo más cerca de él que el mapa deje llegar por tierra.
-    let (cx, cy) = (e.centro.x as f64, e.centro.y as f64);
-    let llega = [180, 160, 200, 140, 220, 120, 240, 100, 260].into_iter().map(|g| (g as f64).to_radians()).any(|a| {
-        let destino = Punto::new((cx + 80_000.0 * a.cos()) as i64, (cy + 80_000.0 * a.sin()) as i64);
+    let centro = e.centro;
+    let llega = [180, 160, 200, 140, 220, 120, 240, 100, 260].into_iter().any(|g| {
+        let destino = comun::real::hacia(centro, 80_000, g);
         e.ord("ana", Comando::MarcharA { ejercito: col, destino }).aceptada()
     });
     assert!(llega, "algún sitio a 80 u de la plaza, al otro lado de la avanzada, al que se llega por tierra");
@@ -2334,4 +2334,27 @@ fn la_avanzada_no_se_coloca_donde_quedaria_dentro_del_cauce() {
     let pos = Punto::new(q.x, q.y);
     let (_, heroe) = e.colocador(e.sitio());
     assert_eq!(e.rechazada("ana", Comando::ColocarAvanzada { asentamiento: plaza, heroe, posicion: pos }), rechazos::AVANZADA_JUNTO_AL_RIO);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 89, decisión del autor: 5B-10 pasa a «no te mudas con tropa en una batalla»): quien guarnece una avanzada atacada no se muda mientras dura la
+/// batalla (su guarnición se iría con él a su campamento nuevo y se salvaría de quedar a 0), aunque él no combata ni su plaza esté en batalla.
+#[test]
+fn quien_guarnece_una_avanzada_atacada_no_se_muda_hasta_que_acaba_la_batalla() {
+    let m = con_mundo!();
+    let mut e = montar_con(Nucleo::nuevo(arranque_unity(m, 7)), m, 2);
+    let pos = e.sitio();
+    let (av, heroe, escuadra) = e.fuerte_guarnecido();
+    let (_, beto) = e.ejercito_fuerte(pos);
+    e.guerra();
+    humano(&mut e, beto);
+    assert!(e.atacar(beto, ObjetivoAtaque::Avanzada(av)).aceptada());
+    let id = e.n.batallas().next().unwrap().id;
+    assert_eq!(e.rechazada("ana", Comando::DejarResidencia { heroe }), rechazos::ESCUADRA_EN_BATALLA);
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[beto]);
+    let res = resultado(&e.n, id, Lado::Atacante, 2);
+    assert!(msg(&mut e.n, t + 5 * MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
+    let s = e.n.heroe(heroe).unwrap().heroe.escuadra(escuadra).unwrap();
+    assert_eq!((s.contenedor, s.cantidad), (Contenedor::Campamento, 0), "cae con la avanzada");
+    e.ok("ana", Comando::DejarResidencia { heroe });
 }

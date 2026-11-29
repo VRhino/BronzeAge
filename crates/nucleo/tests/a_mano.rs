@@ -193,6 +193,10 @@ fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_
     // Tampoco paga con ese carro en el campamento: ni compra ni recluta con el oro del Líder (revisión del 2026-11-29, hallazgo 21).
     assert_eq!(e.no("beto", Comando::ComprarEnCampamento { heroe: beto, campamento: 0, recurso: Cobre, cantidad: 1_000, pagar_con: Some(PagarCon::Carro) }), rechazos::COLUMNA_SOLO_EL_LIDER);
     assert_eq!(e.no("beto", Comando::ReclutarEnCampamento { heroe: beto, tropa: Tropa::MiliciaLanceros, pagar_con: PagarCon::Carro }), rechazos::COLUMNA_SOLO_EL_LIDER);
+    // Ni compra en la taberna del campamento, de visita, con el carro de la columna (hallazgo 99: la prueba que le faltaba al 78).
+    e.ok("admin", Comando::FijarResidencia { heroe: beto, residencia: None });
+    let mirada = Comando::ComprarMirada { heroe: beto, origen: nucleo::memoria::OrigenIntel::Campamento(0), centro: campamento(&m.0, 0) };
+    assert_eq!(e.no("beto", mirada), rechazos::COLUMNA_SOLO_EL_LIDER);
     assert_eq!(e.no("beto", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso: Oro, cantidad: 1_000 }), rechazos::NO_AUTORIZADO, "el héroe no es suyo");
 
     // Lejos de la puerta de su residencia, no; y sin residencia no hay almacén.

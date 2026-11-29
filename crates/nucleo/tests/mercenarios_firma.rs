@@ -685,3 +685,30 @@ fn lo_que_deja_la_firma_y_la_prorroga_da_la_vuelta_por_la_foto() {
     assert_eq!(vuelta.politica.facciones.marca_de(otro), Some(Marca::Permanente));
     assert_eq!(vuelta.serializar(), bytes);
 }
+
+/// Revisión del 2026-11-29 (hallazgo 99, la prueba que le faltaba al 77): junto a la columna del mercenario se prorroga con el carro de la propia, y ese carro solo lo usa su Líder.
+#[test]
+fn prorrogar_junto_al_mercenario_con_el_carro_de_una_columna_ajena_no_se_puede() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (bot, gob, plaza) = (e.bot("bot-1"), e.gobernador("gob"), e.plaza);
+    assert!(e.contratar(gob, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
+    // El mercenario sale de su campamento base y se aleja.
+    mc::ok(&mut e.n, "bot-1", Comando::SalirDelCampamento { campamento: 0, heroe: bot, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
+    let suya = e.n.heroe(bot).unwrap().columna.expect("en su columna");
+    let lejos = comun::real::pisable(&m.0, comun::real::campamento(&m.0, 0), 30_000, 0);
+    mc::ok(&mut e.n, "bot-1", Comando::MarcharA { ejercito: suya, destino: lejos });
+    let fin = e.n.ejercito(suya).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(fin);
+    let donde = e.n.ejercito(suya).unwrap().posicion_en(fin);
+    // El Gobernador se une a la columna de otro, que la lleva junto a la del mercenario.
+    let ciu = mc::heroe_en(&mut e.n, "ciu", 0, Controlador::Humano);
+    mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: ciu, faccion: Some(1) });
+    mc::ok(&mut e.n, "ciu", Comando::SalirDelCampamento { campamento: 0, heroe: ciu, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar, caravana_fundacion: None });
+    let otra = e.n.heroe(ciu).unwrap().columna.expect("en su columna");
+    mc::ok(&mut e.n, "gob", Comando::UnirseEnCampo { heroe: gob, ejercito: otra });
+    mc::ok(&mut e.n, "ciu", Comando::MarcharA { ejercito: otra, destino: base::Punto::new(donde.x + 500, donde.y) });
+    let fin = e.n.ejercito(otra).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(fin);
+    assert_eq!(mc::rechazo(&mut e.n, "gob", Comando::ProrrogarContrato { heroe: gob, mercenario: bot, plazo: 1, pagar_con: None }), rechazos::COLUMNA_SOLO_EL_LIDER);
+}

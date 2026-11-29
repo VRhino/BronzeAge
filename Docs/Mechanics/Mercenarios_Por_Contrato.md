@@ -233,7 +233,7 @@ Acaba por **plazo** (cita `Vence`), por **despido** o por lo que le pasa al mund
 | `plazo` | vence el temporal |
 | `despido` | `despedir_mercenario`: quien podría firmar hoy ese contrato, a distancia (`mercenario.sin_contrato`, `mercenario.sin_alcance`) |
 
-**En mitad de una batalla**, el fin se **aplaza** hasta que la batalla acaba; el primero que llega es el que se cumple. Despedir a quien ya tiene un fin aplazado no cambia nada.
+**En mitad de una batalla**, el fin se **aplaza** hasta que la batalla acaba; el primero que llega es el que se cumple. Desde el 2026-11-29 (decisión del autor) también si quien combate es su tropa y no él (la guarnición de una avanzada atacada, la escolta de una caravana en batalla): al acabar el contrato se mudaría con ella y la sacaría de la batalla. Despedir a quien ya tiene un fin aplazado no cambia nada.
 
 Al acabar: se separa de su convocatoria (si la lidera, se cancela) y de su ejército donde esté, cediendo antes el mando si es su Líder; sale de la Facción en el mismo instante y deja
 lo que la ciudadanía le daba (sus guarniciones de pueblo); el **permanente** vuelve a residir en su **campamento base**, sin cooldown, y el temporal sigue en el suyo; quien está
@@ -260,7 +260,7 @@ El renombre es la experiencia propia del mercenario, aparte del nivel del héroe
 |---|---|
 | Termina un temporal sin despido | el del plazo (`plazos[].renombre`), sumado por cada plazo firmado o prorrogado |
 | Gana el ataque de su orden `atacar` | `renombre.atacar` según el objetivo (bandidos, por nivel del campamento) |
-| Defiende el objetivo de su `guardar` en una batalla que el atacante no gana (también el acoso de bandidos a la caravana que guarda) | `renombre.defensaGanada` |
+| Defiende el objetivo de su `guardar` en una batalla que el atacante no gana (también el acoso de bandidos a la caravana que guarda). Desde el 2026-11-29 (decisión del autor), en campo abierto la caravana adjunta al ejército en que va cuenta como atacada con él, y la escolta cedida que defiende su caravana da este renombre a su dueño también con Unity, como con números | `renombre.defensaGanada` |
 | Llega a destino una caravana que guardaba yendo en su escolta cedida (entrega, acarreo o la parada de destino de un encargo; volver a casa no cuenta) | `renombre.escoltaLlegada` |
 | Cada grado nuevo de una medalla | `renombre.gradoMedalla` |
 

@@ -1293,8 +1293,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -2018,8 +2017,7 @@ fn tramo_sin_bandidos(e: &Esc) -> (Punto, Punto) {
     let centro = e.pos(e.a);
     for r in (80..=240).step_by(20).map(|k| k * 1_000) {
         for g in (0..360).step_by(15) {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(centro.x + (r as f64 * a.cos()) as i64, centro.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(centro, r as i64, g as i32);
             let (medio, fin) = (Punto::new(p.x + 30_000, p.y), Punto::new(p.x + 60_000, p.y));
             if [p, medio, fin].into_iter().all(libre) {
                 return (p, fin);
@@ -2283,11 +2281,11 @@ fn el_acoso_de_bandidos_por_unity_da_el_mismo_hash_normal_acelerado_y_a_trozos_y
 
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
@@ -2782,4 +2780,83 @@ fn fuera_de_su_base_las_elegidas_son_todas_las_que_lleva_aunque_ya_combata() {
     assert_eq!(codigo(&elige(&mut x, "e1", vec![fuerte[0]])), rechazos::BATALLA_SIN_ELEGIR_ESCUADRAS);
     assert_eq!(elige(&mut x, "e2", fuerte).resultado, Resultado::SinCambios);
     assert_eq!(x.n.batalla(id).unwrap().estado, EstadoBatalla::Asignada);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 87): con Unity, el ejército derrotado en campo abierto pierde también la mitad de los carros de cada caravana adjunta, como con números (Combate §5.4).
+#[test]
+fn con_unity_el_ejercito_derrotado_en_campo_abierto_pierde_la_mitad_de_los_carros_de_sus_caravanas_adjuntas() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let ca = e.caravana("ana", e.a, 2);
+    let (inicio, _) = tramo_sin_bandidos(&e);
+    let ana = e.ejercito("ana", 1, inicio, &[Tropa::MiliciaLanceros]);
+    e.ok("admin", Comando::AdjuntarCaravana { caravana: ca, ejercito: ana.0 });
+    let beto = e.ejercito("beto", 2, Punto::new(inicio.x + 1_000, inicio.y), &[Tropa::EspadachinesBronce]);
+    assert!(e.atacar("beto", beto.1, ObjetivoAtaque::Ejercito(ana.0), true).aceptada());
+    let id = e.n.batallas().next().expect("una batalla de Unity").id;
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[ana.1, beto.1]);
+    let res = resultado(&e.n, id, Lado::Atacante, 0);
+    assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
+    assert_eq!(e.n.caravana(ca).map(|k| k.carros.len()), Some(1), "la adjunta pierde la mitad de sus dos carros");
+    assert_eq!(hechos(&e.n, "ejercito.caravanas_perdidas").len(), 1);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 97): con Unity, el acoso que ganan los bandidos se lleva también la Caravana de Fundación adjunta, que la batalla no se juega, como con números.
+#[test]
+fn con_unity_el_acoso_que_ganan_los_bandidos_se_lleva_tambien_la_caravana_de_fundacion_adjunta() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let ca = e.caravana("ana", e.a, 1);
+    let (col, camp, _) = columna_hacia_bandidos(&mut e, &[ca], &[Tropa::EspadachinesBronce], 3);
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col.0 });
+    // Con la de Fundación la columna va a su paso: el cruce, con el plan nuevo.
+    let plan = e.n.ejercito(col.0).unwrap().plan.clone();
+    let donde = e.n.campamento_de_bandidos(camp).unwrap().posicion;
+    let llegada = llegada_al_radio(&plan, donde, e.n.ahora());
+    e.n.avanzar_hasta(llegada + 1_000);
+    let id = e.n.batallas().next().expect("una batalla de Unity").id;
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[col.1]);
+    let mut res = resultado(&e.n, id, Lado::Atacante, 5);
+    res.carros_perdidos = vec![format!("{ca}:0")];
+    assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
+    assert!(e.n.estado().fundacion.de_columna(col.0).is_none(), "los bandidos se la llevan");
+    assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 90): una formación a la que atacan y cuyo plazo vence en la batalla no se deshace en ella (quien naciera fuera quedaría en el mapa, atacable,
+/// mientras combate): se deshace al salir.
+#[test]
+fn una_formacion_cuyo_plazo_vence_en_una_batalla_no_se_deshace_hasta_que_sale_de_ella() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let (a, b) = (e.a, e.b);
+    let (dani, eli, zed) = (e.heroe_en(&m.0, "dani", 1, a), e.heroe_en(&m.0, "eli", 1, a), e.heroe_en(&m.0, "zed", 2, b));
+    let salir = |e: &mut Esc, cuenta: &str, plaza: u64, heroe: u64| {
+        let escuadras = e.defensor(heroe, &[Tropa::MiliciaLanceros]);
+        e.ok(cuenta, Comando::SalirAlMundo { asentamiento: plaza, heroe, escuadras, carga: vec![] }).creadas[0]
+    };
+    let cz = salir(&mut e, "zed", b, zed);
+    let cd = salir(&mut e, "dani", a, dani);
+    salir(&mut e, "eli", a, eli);
+    // Zed se acerca a la puerta de A, donde salieron dani y eli.
+    let junto = e.n.ejercito(cd).unwrap().posicion;
+    e.ok("zed", Comando::MarcharA { ejercito: cz, destino: Punto::new(junto.x + 1_000, junto.y) });
+    let fin = e.n.ejercito(cz).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(fin);
+    // Dani organiza, eli se une (dos: una formación) y zed les ataca.
+    e.ok("dani", Comando::OrganizarEjercito { heroe: dani, politica: militar::columna::Politica::Aceptar });
+    e.ok("eli", Comando::UnirseEnCampo { heroe: eli, ejercito: cd });
+    let vence = e.n.ejercito(cd).unwrap().columna.formacion_expira_en.expect("una formación");
+    assert!(e.atacar("zed", zed, ObjetivoAtaque::Ejercito(cd), true).aceptada());
+    let id = e.n.batallas().next().expect("una batalla de Unity").id;
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[dani, eli, zed]);
+    e.n.avanzar_hasta(vence + MIN);
+    assert_eq!((e.n.ejercito(cd).unwrap().columna.participantes.len(), e.n.heroe(eli).unwrap().columna), (2, Some(cd)), "en la batalla no se deshace");
+    let res = resultado(&e.n, id, Lado::Defensor, 0);
+    assert!(aplicar(&mut e.n, vence + 2 * MIN, "res", id, res).aceptada());
+    assert_ne!(e.n.heroe(eli).unwrap().columna, Some(cd), "al salir de la batalla, sí");
+    assert!(!e.n.ejercito(cd).unwrap().columna.es_formacion());
 }

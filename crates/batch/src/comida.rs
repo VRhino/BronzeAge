@@ -11,12 +11,12 @@ use asentamiento::pueblos::Pueblo;
 use asentamiento::Reglas;
 use informe::Metrica;
 
-/// Los talleres de la comida que se encargan, por orden: harina y pan del trigo, y queso de la leche. La bodega y la prensa piden los niveles 3 y 4 de la plaza,
-/// a los que estos batch no llegan, y aldeas de vid y de olivo.
-const TALLERES: [Tipo; 3] = [Tipo::Molino, Tipo::Horno, Tipo::Quesera];
+/// Los talleres de la comida que se encargan, por orden: harina y pan del trigo. La quesera no: desde el 2026-11-11 la leche solo sale de la aldea ganadera, que estos batch no
+/// marcan. La bodega y la prensa piden los niveles 3 y 4 de la plaza, a los que estos batch no llegan, y aldeas de vid y de olivo.
+const TALLERES: [Tipo; 2] = [Tipo::Molino, Tipo::Horno];
 
-/// El taller de la comida que toca encargar: con la aldea de trigo activa (de ella salen el trigo de más y la leche), el primero de [`TALLERES`] que la plaza
-/// no tiene y que su nivel ya permite.
+/// El taller de la comida que toca encargar: con la aldea de trigo activa (de ella sale el trigo de más), el primero de [`TALLERES`] que la plaza no tiene y que su nivel ya
+/// permite.
 pub fn taller_que_falta(a: &Asentamiento, r: &Reglas) -> Option<Tipo> {
     if !a.pueblos.iter().any(|p| p.es_aldea() && p.activo()) {
         return None;
@@ -36,14 +36,13 @@ pub fn aldea_que_sube<'a>(a: &'a Asentamiento, r: &Reglas) -> Option<&'a Pueblo>
 
 /// Las aldeas y los talleres de la comida de las plazas al final de la corrida.
 pub fn metricas<'a>(plazas: impl Iterator<Item = &'a Asentamiento>) -> Vec<Metrica> {
-    let (mut total, mut por_nivel, mut con_pan, mut queseras, mut bueyes) = (0, [0usize; 3], 0, 0, 0);
+    let (mut total, mut por_nivel, mut con_pan, mut bueyes) = (0, [0usize; 3], 0, 0);
     for a in plazas {
         total += 1;
         if let Some(n) = a.pueblos.iter().filter(|p| p.es_aldea() && p.activo()).map(|p| p.nivel).max() {
             por_nivel[(n as usize).clamp(1, 3) - 1] += 1;
         }
         con_pan += usize::from(a.edificios.activos(Tipo::Molino) > 0 && a.edificios.activos(Tipo::Horno) > 0);
-        queseras += usize::from(a.edificios.activos(Tipo::Quesera) > 0);
         bueyes += usize::from(a.edificios.iter().any(|e| e.tipo == Tipo::Molino && e.buey));
     }
     let con_aldea: usize = por_nivel.iter().sum();
@@ -66,7 +65,7 @@ pub fn metricas<'a>(plazas: impl Iterator<Item = &'a Asentamiento>) -> Vec<Metri
             INFO,
             pct(con_pan, total),
             "Economia_Construccion §5.3 y §9.2 (el pan da ×2 al crecimiento de los pesants)",
-            &format!("Se encargan a mano en cuanto la aldea está activa. Con quesera activa: {queseras}; molinos con buey: {bueyes}."),
+            &format!("Se encargan a mano en cuanto la aldea está activa. Molinos con buey: {bueyes}."),
         ),
     ]
 }

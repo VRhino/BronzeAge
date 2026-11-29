@@ -735,3 +735,20 @@ fn quien_esta_dentro_de_una_plaza_que_ya_no_le_admite_al_acabar_su_contrato_sale
     assert!(matches!(h.heroe.presencia.ubicacion, Ubicacion::Columna(_)), "{:?}", h.heroe.presencia.ubicacion);
     assert_eq!(h.columna.and_then(|c| e.n.ejercito(c)).map(|c| (c.columna.faccion, c.columna.participantes.len())), Some((None, 1)));
 }
+
+/// Revisión del 2026-11-29 (hallazgo 92): si los últimos ciudadanos de una Facción sin plazas ni relaciones son mercenarios y sus contratos caen al irse el último sin marca, la Facción
+/// se queda sin nadie y se borra (Diplomacia_Facciones §3.3), como si se hubiera ido el último ciudadano.
+#[test]
+fn si_los_ultimos_en_irse_son_mercenarios_la_faccion_sin_nada_se_borra() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (ajena, rey3) = (e.ajena, e.rey_de_la_3());
+    let bot = e.bot("bot-1");
+    assert!(e.contratar(rey3, bot, Trabajo::Atacar, Objetivo::Plaza(ajena), Some(1)).aceptada());
+    // Sin la guerra, a la Facción 3 no le queda ninguna relación.
+    mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 3, b: 2, relacion: None });
+    mc::ok(&mut e.n, "rey3", Comando::DejarFaccion { heroe: rey3 });
+    assert_eq!(fines(&e.n), vec![(bot, "sin_ciudadanos".to_owned())]);
+    assert!(e.n.faccion(3).is_none(), "se borra");
+    assert_eq!(mc::hechos(&e.n, "faccion.disuelta").len(), 1);
+}

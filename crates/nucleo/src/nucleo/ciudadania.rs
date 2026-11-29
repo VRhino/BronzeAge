@@ -98,8 +98,9 @@ impl Nucleo {
     }
 
     /// La Facción que se quedó sin ciudadanos, sin plazas y sin relaciones se borra con su tablón, su reputación, sus tecnologías y su memoria (decisión del autor del
-    /// 2026-11-29): crear y dejar Facciones las acumulaba para siempre, cada una con su tablón renovándose cada día.
-    fn disolver_si_vacia(&mut self, t: Instante, f: u32) {
+    /// 2026-11-29): crear y dejar Facciones las acumulaba para siempre, cada una con su tablón renovándose cada día. Sus Caravanas de Fundación se devuelven (sin ciudadanos que cobren,
+    /// lo que costaron se pierde): atacar una la haría renacer al declararle la guerra.
+    pub(super) fn disolver_si_vacia(&mut self, t: Instante, f: u32) {
         if self.plazas_de(f).next().is_some() || !politica::traslado::disolver(&mut self.estado.politica, f) {
             return;
         }
@@ -115,6 +116,17 @@ impl Nucleo {
         m.informes.remove(&f);
         m.informes_region.retain(|&(x, _, _), _| x != f);
         m.miradas.retain(|x| x.faccion != f);
+        let caravanas: Vec<(u64, Option<u64>)> = self.estado.fundacion.caravanas.values().filter(|c| c.faccion == Some(f)).map(|c| (c.id, match c.situacion {
+            crate::estado_fundacion::Situacion::Adjunta(e) => Some(e),
+            _ => None,
+        })).collect();
+        for (id, columna) in caravanas {
+            let antes = columna.map(|e| (e, self.velocidad_antes(e)));
+            self.devolver_fundacion(id, t, "fundacion.caravana_devuelta");
+            if let Some((e, antes)) = antes {
+                self.recomponer_por_fundacion(e, t, antes);
+            }
+        }
         self.emitir_propio(t, "faccion.disuelta", vec![], vec![("faccion", i64::from(f))]);
     }
 
@@ -162,7 +174,8 @@ impl Nucleo {
     /// 5B-2): se rechaza siempre, también en un ejército de un solo héroe o en una convocatoria en preparación sin otros (es de su Facción y, si se fuera, la convocaría un extranjero).
     fn en_ejercito(&self, heroe: u64) -> bool {
         let columna = self.estado.ejercito_de_heroe(heroe).and_then(|c| self.estado.ejercitos.get(&c));
-        columna.is_some_and(|e| e.columna.tipo == TipoColumna::Ejercito) || self.estado.militar.convocatoria_de(heroe).is_some()
+        // Una formación que aún no es de tres cuenta como un ejército en preparación (decisión del autor del 2026-11-29).
+        columna.is_some_and(|e| e.columna.tipo == TipoColumna::Ejercito || e.columna.es_formacion()) || self.estado.militar.convocatoria_de(heroe).is_some()
     }
 
     /// El campamento de mercenarios más cercano a `p` (empate: el de menor índice).
@@ -170,8 +183,12 @@ impl Nucleo {
         self.puertas_de_campamentos().min_by_key(|&(i, c)| (c.dist2(p), i)).map(|(i, _)| i)
     }
 
-    /// 5B-10 (2026-10-24): nadie se muda de una plaza en batalla (su campamento se iría con él), como nadie se muda a una.
+    /// 5B-10 (2026-10-24): nadie se muda de una plaza en batalla (su campamento se iría con él), como nadie se muda a una. Y desde el 2026-11-29 (decisión del autor), nadie se muda con
+    /// tropa en una batalla (la guarnición de una avanzada atacada, la escolta de una caravana en batalla): saldría de ella sin perder nada.
     fn sin_batalla_en_su_plaza(&self, heroe: u64) -> Result<(), Respuesta> {
+        if self.tropa_en_batalla(heroe) {
+            return Err(Respuesta::rechazo(rechazos::ESCUADRA_EN_BATALLA, "tienes tropa en una batalla: no te mudas hasta que acabe", self.estado.version));
+        }
         match self.heroe(heroe).and_then(|h| h.heroe.residencia) {
             Some(Residencia::Asentamiento(a)) if self.batallas_activas().next().is_some() && self.bloqueos().asentamientos.contains(&a) => {
                 Err(Respuesta::rechazo(rechazos::BATALLA_BLOQUEADO, "tu plaza está en una batalla: nadie se muda de ella hasta que acabe", self.estado.version))

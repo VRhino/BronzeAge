@@ -222,7 +222,8 @@ Residente de esa plaza; mismo bando; ejército **en la puerta** de la plaza; la 
 ### 10.4 Formar un ejército en campo
 - `organizarEjercito`: una columna personal sin formación y con **un** participante queda quieta con `formacion.expiraEn = ahora + FORMACION_EJERCITO.plazoMinutos`. Evento a esa caducidad.
 - `completarFormacion`: con ≥ `FORMACION_EJERCITO.minimo` (3) participantes pasa a `tipo: 'ejercito'` y pierde la marca.
-- Al vencer `expiraEn` sin llegar a 3, la formación se deshace (`columna.formacion_disuelta`).
+- Al vencer `expiraEn` sin llegar a 3, la formación se deshace (`columna.formacion_disuelta`). Si vence mientras la columna está en una batalla, se deshace al salir de ella (revisión del motor, 2026-11-29): quien naciera fuera quedaría en el mapa, atacable, mientras combate.
+- Quien va en una formación no deja su Facción ni pide el ingreso en otra (`faccion.en_ejercito`, Q7: decisión del autor del 2026-11-29): cuenta como un ejército en preparación.
 - `disolverFormacion` (también usada para **desarmar** un ejército que entra en un lugar): el Líder se queda con la columna (queda `personal`, política `rechazar`, sin peticiones **ni caravanas**) y cada otro nace como personal donde estaba, vía `desgajar`.
 - **`cancelarFormacion { heroeId }`**: solo el Líder de una formación; aplica el deshacer y emite `columna.formacion_disuelta`.
 

@@ -360,9 +360,10 @@ impl Nucleo {
         }
     }
 
-    /// Venció el plazo de la formación sin llegar al mínimo: se deshace (cada uno vuelve a su columna personal con lo suyo).
+    /// Venció el plazo de la formación sin llegar al mínimo: se deshace (cada uno vuelve a su columna personal con lo suyo). En una batalla no: se deshace al salir de ella
+    /// ([`Self::reponer_columna`]), porque quien naciera fuera quedaría en el mapa mientras combate.
     fn caduca_formacion(&mut self, id: u64, t: Instante) {
-        if !self.estado.ejercitos.get(&id).is_some_and(|e| e.columna.formacion_vencida(t)) {
+        if !self.estado.ejercitos.get(&id).is_some_and(|e| !e.en_batalla && e.columna.formacion_vencida(t)) {
             return;
         }
         self.deshacer_formacion(id, t);
@@ -554,6 +555,8 @@ impl Nucleo {
             self.estado.cola.programar(t, PRIO_SALIDA, clave, Carga::SalidaDelMundo);
         }
         self.evento("ejercito.sale_de_batalla", t, id, Some(punto), vec![]);
+        // La formación cuyo plazo venció en la batalla se deshace ahora.
+        self.caduca_formacion(id, t);
         true
     }
 

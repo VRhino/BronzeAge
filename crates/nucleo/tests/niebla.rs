@@ -59,8 +59,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 fn en_tierra(m: &Mundo, centro: Punto, dx: Mil, dy: Mil) -> Punto {
     let p = Punto::new(centro.x + dx, centro.y + dy);
     (0..20i64).flat_map(|r| (0..8i64).map(move |k| (r, k))).map(|(r, k)| {
-        let a = (k as f64 * 45.0).to_radians();
-        Punto::new(p.x + (r as f64 * 2_000.0 * a.cos()) as i64, p.y + (r as f64 * 2_000.0 * a.sin()) as i64)
+        comun::real::hacia(p, r as i64 * 2_000, (k * 45) as i32)
     }).find(|q| m.transitable_en(q.x, q.y)).expect("hay tierra cerca")
 }
 
@@ -126,8 +125,10 @@ fn de_paso(m: &M, sitio: Punto) -> (Punto, Punto) {
         ((sitio.x - a.x) as f64 - t * dx).hypot((sitio.y - a.y) as f64 - t * dy) <= 10_000.0
     };
     (0..24)
-        .map(|k| ((180 + k * 15) as f64).to_radians())
-        .map(|a| (en_tierra(&m.0, sitio, (-18.0 * U as f64 * -a.cos()) as i64, (18.0 * U as f64 * a.sin()) as i64), en_tierra(&m.0, sitio, (70.0 * U as f64 * -a.cos()) as i64, (-70.0 * U as f64 * a.sin()) as i64)))
+        .map(|k| {
+            let (d, h) = (comun::real::hacia(Punto::new(0, 0), 18 * U, 180 + k * 15), comun::real::hacia(Punto::new(0, 0), 70 * U, 180 + k * 15));
+            (en_tierra(&m.0, sitio, d.x, d.y), en_tierra(&m.0, sitio, -h.x, -h.y))
+        })
         .find(|&(desde, hasta)| desde.dist(sitio) > 16 * U && m.1.ruta(desde, hasta, &rutas::Opciones::de_columna()).is_some_and(|c| c.puntos.windows(2).any(|w| a_10(w[0], w[1]))))
         .expect("algún lado por el que la ruta pasa a la vista de la plaza")
 }
@@ -507,8 +508,7 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 5 });
     // La segunda plaza de F1, en el sitio fundable más cercano; las dos zonas crecen hasta solaparse.
     let sb = (60..120).flat_map(|r| (0..36).map(move |g| (r, g))).map(|(r, g)| {
-        let ang = ((g * 10) as f64).to_radians();
-        Punto::new(sa.x + (r as f64 * 1_000.0 * ang.cos()) as i64, sa.y + (r as f64 * 1_000.0 * ang.sin()) as i64)
+        comun::real::hacia(sa, r as i64 * 1_000, (g * 10) as i32)
     }).find(|&p| e.n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none())).expect("hay un sitio fundable cerca");
     let b = e.plaza("beto", 1, sb);
     for x in [a, b] {

@@ -647,8 +647,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let p = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let q = Punto::new(p.x + (r as f64 * a.cos()) as i64, p.y + (r as f64 * a.sin()) as i64);
+            let q = comun::real::hacia(Punto::new(p.x, p.y), r as i64, g as i32);
             if n.viabilidad(q, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return q;
             }
@@ -668,8 +667,7 @@ fn fundar(n: &mut Nucleo, t: Instante, dueno: &str, faccion: u32, p: Punto) -> u
 /// Una columna de otra Facción a unos 14 unidades de la plaza, a la que se puede ir por tierra: el primer ángulo con ruta.
 fn columna_cerca_de(n: &mut Nucleo, plaza: Punto, faccion: u32, cuenta: &str) -> u64 {
     for g in (0..360).step_by(15) {
-        let a = (g as f64).to_radians();
-        let p = Punto::new(plaza.x + (14_000.0 * a.cos()) as i64, plaza.y + (14_000.0 * a.sin()) as i64);
+        let p = comun::real::hacia(plaza, 14_000, g as i32);
         let id = n.crear_ejercito(0, cuenta, faccion, p, 500, 350_000).unwrap();
         if n.aplicar_en(0, marchar(cuenta, &format!("ruta-{id}"), id, plaza)).aceptada() {
             return id;

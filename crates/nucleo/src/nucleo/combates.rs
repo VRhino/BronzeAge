@@ -371,6 +371,7 @@ impl Nucleo {
         let hoplitas = super::logros::con_hoplitas(atac.escuadras.iter().chain(&def.escuadras).map(|s| s.tropa));
         let (participantes_a, participantes_d) = (Self::participantes_de(&self.estado.ejercitos[&id]), Self::participantes_de(&self.estado.ejercitos[&x]));
         let combatieron = [participantes_a.clone(), participantes_d.clone()].concat();
+        let atacados = self.atacados_en_campo(&[x]);
         let al_empezar = |x: &[Escuadra]| x.iter().map(|s| s.cantidad).collect::<Vec<i64>>();
         let (antes_a, antes_d) = (al_empezar(&atac.escuadras), al_empezar(&def.escuadras));
         if let Some((a, b)) = guerra {
@@ -443,14 +444,14 @@ impl Nucleo {
         // La participación (Participacion §2): la batalla ganada, a los del bando ganador.
         let ganadores = if informe.ganador == Lado::Atacante { &participantes_a } else { &participantes_d };
         self.participacion_de_batalla(t, &[], &[], ganadores);
-        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Ejercito(x)], atacantes: &participantes_a, defensores: &participantes_d, gana_atacante: informe.ganador == Lado::Atacante, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &participantes_a, defensores: &participantes_d, gana_atacante: informe.ganador == Lado::Atacante, nivel_bandidos: None });
         Ok(())
     }
 
     /// La columna derrotada con números lleva caravanas adjuntas: cada una pierde la mitad de sus carros, hacia arriba, con su carga (la que se queda sin carros
     /// desaparece), como en una disputa y como con Unity (decisión del autor, 2026-10-24; Combate §5). Avisa con `ejercito.caravanas_perdidas` y devuelve lo perdido,
     /// que es botín del vencedor.
-    fn adjuntas_de_la_derrotada(&mut self, t: Instante, columna: u64) -> Mercancia {
+    pub(super) fn adjuntas_de_la_derrotada(&mut self, t: Instante, columna: u64) -> Mercancia {
         let adjuntas = self.estado.ejercitos[&columna].caravanas_adjuntas.clone();
         let mut perdida = Mercancia::new();
         if adjuntas.is_empty() {

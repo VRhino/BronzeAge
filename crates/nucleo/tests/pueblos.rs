@@ -71,12 +71,12 @@ fn dato(h: &Hecho, clave: &str) -> i64 {
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`: una plaza que no cae en ruinas por falta de madera.
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 /// Un sitio fundable, verde y rico a `r` del punto `c` (o, si no hay, a 2, 4 o 6 u más: el nodo sigue en la zona inicial de 24 u).
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..4).flat_map(|k| (0..36).map(move |g| (r + k * 2_000, ((g * 10) as f64).to_radians()))).map(|(r, a)| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..4).flat_map(|k| (0..36).map(move |g| (r + k * 2_000, g * 10))).map(|(r, g)| comun::real::hacia(c, r, g)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
@@ -307,8 +307,7 @@ fn un_nodo_sin_ruta_por_tierra_hasta_la_madre_no_admite_pueblo() {
     let sin_ruta = |i: usize| {
         let nodo = mapa.nodos[i].pos;
         (13..=23).step_by(2).flat_map(|d| (0..24).map(move |g| (d * 1_000, g))).find_map(|(d, g)| {
-            let a = ((g * 15) as f64).to_radians();
-            let p = Punto::new(nodo.x + (d as f64 * a.cos()) as i64, nodo.y + (d as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(nodo, d as i64, (g * 15) as i32);
             (m.1.ruta(nodo, p, &rutas::Opciones::default()).is_none() && n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none())).then_some(p)
         })
     };
@@ -1308,7 +1307,7 @@ fn el_pueblo_ajeno_que_se_vio_en_obra_se_recuerda_en_obra_aunque_despues_se_term
     let EstadoPueblo::EnObra { completa_en } = e.pueblo(pueblo).estado else { panic!("debía estar en obra") };
     let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
     // Una columna de F2 lo ve en obra al pasar y se va lejos antes de que acabe.
-    let tierra = |r: i64| (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(sitio.x + (r as f64 * a.cos()) as i64, sitio.y + (r as f64 * a.sin()) as i64)).find(|q| m.0.transitable_en(q.x, q.y)).expect("tierra");
+    let tierra = |r: i64| (0..36).map(|g| comun::real::hacia(sitio, r, (g * 10) as i32)).find(|q| m.0.transitable_en(q.x, q.y)).expect("tierra");
     let (junto, lejos) = (tierra(10_000), tierra(60_000));
     let beto = e.columna("beto", 2, junto);
     e.avanzar(MIN);
@@ -1333,7 +1332,7 @@ fn el_pueblo_ajeno_se_recuerda_como_una_ciudad_y_se_olvida_cuando_se_vuelve_a_mi
     // Una columna de F2 (un héroe solo: ve 15) espera a 10 u del pueblo, fuera de lo que ocupa cualquier plaza (allí se quedaría en su contorno), y se va lejos.
     let plazas: Vec<(Punto, i64)> = e.n.estado().asentamientos.values().map(|a| (a.posicion, e.n.radio_de_plaza(a))).collect();
     let libre = |q: &Punto| plazas.iter().all(|&(c, r)| q.dist(c) > r + 1_000);
-    let tierra = |r: i64| (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(sitio.x + (r as f64 * a.cos()) as i64, sitio.y + (r as f64 * a.sin()) as i64)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
+    let tierra = |r: i64| (0..36).map(|g| comun::real::hacia(sitio, r, (g * 10) as i32)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
     let (junto, lejos) = (tierra(10_000), tierra(60_000));
     let col = e.columna("beto", 2, junto);
     e.avanzar(MIN);
@@ -1424,8 +1423,7 @@ fn puntos_con_capas(m: &Mundo, centro: Punto, vale: impl Fn(u8, u8) -> bool) -> 
     (0..24)
         .flat_map(|k| (0..30).map(move |g| (15_500 + k * 500, g)))
         .map(|(d, g)| {
-            let a = ((g * 15) as f64).to_radians();
-            Punto::new(centro.x + (d as f64 * a.cos()) as i64, centro.y + (d as f64 * a.sin()) as i64)
+            comun::real::hacia(centro, d as i64, (g * 15) as i32)
         })
         .filter(|q| m.transitable_en(q.x, q.y) && vale(m.fertilidad_en(q.x, q.y).unwrap_or(0), m.fertilidad_vid_en(q.x, q.y).unwrap_or(0)))
         .collect()
@@ -1437,8 +1435,7 @@ fn con_vid_y_oliva(m: &Mundo) -> impl Fn(Punto) -> bool + '_ {
     move |c| {
         let hay = |capa: fn(&Mundo, i64, i64) -> Option<u8>| {
             (0..24).flat_map(|k| (0..24).map(move |g| (15_500 + k * 450, g))).any(|(d, g)| {
-                let a = ((g * 15) as f64).to_radians();
-                let q = Punto::new(c.x + (d as f64 * a.cos()) as i64, c.y + (d as f64 * a.sin()) as i64);
+                let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
                 m.transitable_en(q.x, q.y) && capa(m, q.x, q.y).is_some_and(|f| f >= 77)
             })
         };
@@ -1551,8 +1548,7 @@ type Capa = fn(&Mundo, i64, i64) -> Option<u8>;
 fn con_capa(m: &Mundo, capa: Capa) -> impl Fn(Punto) -> bool + '_ {
     move |c| {
         (0..24).flat_map(|k| (0..24).map(move |g| (15_500 + k * 450, g))).any(|(d, g)| {
-            let a = ((g * 15) as f64).to_radians();
-            let q = Punto::new(c.x + (d as f64 * a.cos()) as i64, c.y + (d as f64 * a.sin()) as i64);
+            let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
             m.transitable_en(q.x, q.y) && capa(m, q.x, q.y).is_some_and(|f| f >= 77)
         })
     }
@@ -1650,8 +1646,7 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     let n = Nucleo::con_persistencia(Arranque { ajustes: ajustes.clone(), ..arranque(m, 7) }, dir.path(), Default::default()).unwrap();
     // Un sitio con tierra pobre en algún punto de su zona de nivel 2 (de 3,5 a 15 u), para probar el rechazo.
     let pobre_cerca = |c: Punto| (0..24).flat_map(|k| (0..24).map(move |g| (3_500 + k * 500, g))).any(|(d, g)| {
-        let a = ((g * 15) as f64).to_radians();
-        let q = Punto::new(c.x + (d as f64 * a.cos()) as i64, c.y + (d as f64 * a.sin()) as i64);
+        let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
         m.0.transitable_en(q.x, q.y) && m.0.fertilidad_en(q.x, q.y).is_some_and(|f| f <= 76)
     });
     let mut e = montar_donde(n, m, 2, pobre_cerca);
@@ -1661,8 +1656,7 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: Punto::new(centro.x + 1_000, centro.y), cultivo: Cultivo::Trigo }), rechazos::PUEBLO_DEMASIADO_CERCA);
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: Punto::new(centro.x + 400_000, centro.y), cultivo: Cultivo::Trigo }), rechazos::PUEBLO_FUERA_DE_LA_ZONA);
     let pobre = (0..24).flat_map(|k| (0..24).map(move |g| (3_500 + k * 500, g))).any(|(d, g)| {
-        let a = ((g * 15) as f64).to_radians();
-        let punto = Punto::new(centro.x + (d as f64 * a.cos()) as i64, centro.y + (d as f64 * a.sin()) as i64);
+        let punto = comun::real::hacia(centro, d as i64, (g * 15) as i32);
         // Solo donde el artefacto dice que la tierra es pobre: en uno fértil se marcaría la aldea.
         if !m.0.transitable_en(punto.x, punto.y) || m.0.fertilidad_en(punto.x, punto.y).is_none_or(|f| f > 76) {
             return false;
@@ -2012,8 +2006,7 @@ fn el_gobernador_o_el_maestro_de_obras_de_la_madre_mejora_la_aldea_desde_dentro_
 fn punto_en_la_orilla(n: &Nucleo, m: &M) -> (Punto, Punto) {
     let sitio_cerca = |q: Punto| {
         (7..=13).step_by(2).flat_map(|d| (0..24).map(move |g| (d * 1_000, g))).find_map(|(d, g)| {
-            let a = ((g * 15) as f64).to_radians();
-            let p = Punto::new(q.x + (d as f64 * a.cos()) as i64, q.y + (d as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(q, d as i64, (g * 15) as i32);
             (n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none()) && m.1.ruta(q, p, &rutas::Opciones::default()).is_some()).then_some(p)
         })
     };

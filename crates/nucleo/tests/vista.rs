@@ -56,8 +56,7 @@ fn en_tierra(m: &Mundo, centro: Punto, dx: Mil, dy: Mil) -> Punto {
     (0..100i64)
         .flat_map(|r| (0..8i64).map(move |k| (r, k)))
         .map(|(r, k)| {
-            let a = (k as f64 * 45.0).to_radians();
-            Punto::new(p.x + (r as f64 * 2_000.0 * a.cos()) as i64, p.y + (r as f64 * 2_000.0 * a.sin()) as i64)
+            comun::real::hacia(p, r as i64 * 2_000, (k * 45) as i32)
         })
         .find(|q| m.transitable_en(q.x, q.y))
         .expect("hay tierra cerca")

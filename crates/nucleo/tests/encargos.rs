@@ -349,6 +349,11 @@ fn una_ruta_compuesta_recorre_el_circuito_dejando_y_recogiendo_en_cada_parada_y_
     // El contrato lleva las paradas de después del destino y en qué tramo va.
     let vista = nucleo::proyeccion::propios::caravana(&e.n, e.k(car)).encargo.expect("con encargo");
     assert_eq!((vista.mas_paradas.len(), vista.mas_paradas[0].asentamiento_id.clone(), vista.tramo), (1, format!("as-{c}"), 0));
+    // La red de caminos guarda cada tramo por su cuenta (revisión del 2026-11-29, hallazgo 93): antes, B → C y C → A se pisaban bajo (A, C).
+    let tramos: Vec<(u64, u64)> = e.n.estado().comercio.red.rutas().map(|r| (u64::from(r.origen), u64::from(r.destino))).collect();
+    for tramo in [(a, b), (b, c), (a, c)] {
+        assert!(tramos.contains(&tramo), "{tramo:?} en {tramos:?}");
+    }
 }
 
 #[test]
@@ -408,6 +413,9 @@ fn una_ruta_entre_dos_plazas_propias_da_varias_vueltas_sin_comision() {
     assert_eq!((mundo_de(&e.n, Cobre), mundo_de(&e.n, Estano)), (cobre, estano), "{carga_total} a bordo");
     assert!(hechos(&e.n, "comercio.caravana_descarga").iter().all(|h| dato(h, "comision") == 0));
     assert!(hechos(&e.n, "comercio.caravana_llega").is_empty());
+    // La ida y la vuelta son una sola ruta de la red (revisión del 2026-11-29, hallazgo 93): el camino pesa uno, como el de una caravana lanzada a mano.
+    let tramos: Vec<(u64, u64)> = e.n.estado().comercio.red.rutas().map(|r| (u64::from(r.origen), u64::from(r.destino))).collect();
+    assert_eq!(tramos, vec![(a, b)]);
 }
 
 #[test]

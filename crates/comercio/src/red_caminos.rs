@@ -87,7 +87,13 @@ impl RedCaminos {
     pub fn registrar_ruta(&mut self, origen: AsentamientoId, destino: AsentamientoId, faccion: FaccionId, ruta: &[Punto], ahora: Instante) -> CambioRed {
         let aristas = aristas_de_trazado(ruta);
         let nuevas: Vec<Arista> = aristas.iter().filter(|a| !self.aristas.contains(a)).copied().collect();
-        let pesos_cambiados = self.rutas.get(&(origen, destino)).is_none_or(|x| x.aristas != aristas);
+        // Los pesos son la cuenta de aristas: la misma ruta recorrida al revés no los cambia (revisión del 2026-11-29, hallazgo 93).
+        let ordenadas = |v: &[Arista]| {
+            let mut v = v.to_vec();
+            v.sort_unstable();
+            v
+        };
+        let pesos_cambiados = self.rutas.get(&(origen, destino)).is_none_or(|x| ordenadas(&x.aristas) != ordenadas(&aristas));
         self.aristas.extend(aristas.iter().copied());
         self.rutas.insert((origen, destino), RutaComercial { origen, destino, faccion, aristas, ultimo_lanzamiento: ahora });
         CambioRed { nuevas, pesos_cambiados }
@@ -343,6 +349,16 @@ mod pruebas {
         // Reconstruirla desde sus piezas la deja igual.
         let copia = RedCaminos::desde_partes(red.aristas().copied(), red.rutas().cloned());
         assert_eq!(copia, red);
+    }
+
+    /// Revisión del 2026-11-29 (hallazgo 93): la vuelta por el mismo camino pisa las mismas aristas en el orden contrario y no cambia los pesos (antes los daba por cambiados y
+    /// vaciaba la memoria de rutas de todas las caravanas en cada tramo).
+    #[test]
+    fn la_misma_ruta_al_reves_no_cambia_los_pesos() {
+        let mut red = RedCaminos::default();
+        red.registrar_ruta(1, 2, 7, &[p(0, 0), p(10, 0), p(10, 10)], 0);
+        let vuelta = red.registrar_ruta(1, 2, 7, &[p(10, 10), p(10, 0), p(0, 0)], 9);
+        assert_eq!((vuelta.nuevas.len(), vuelta.pesos_cambiados), (0, false));
     }
 
     #[test]

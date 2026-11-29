@@ -189,8 +189,7 @@ fn h3_llegar_al_final_del_camino() {
     let col = x.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let c0 = campamento(&m.0, 0);
     let marcha = (1..40).flat_map(|k| (0..8).map(move |g| (k, g))).any(|(k, g)| {
-        let a = (g as f64) * std::f64::consts::FRAC_PI_4;
-        let destino = Punto::new(c0.x + (k as f64 * 5_000.0 * a.cos()) as i64, c0.y + (k as f64 * 5_000.0 * a.sin()) as i64);
+        let destino = comun::real::hacia(c0, k * 5_000, g * 45);
         x.ord("ana", Comando::MarcharA { ejercito: col, destino }).aceptada()
     });
     assert!(marcha, "hay algún destino por tierra cerca del campamento");

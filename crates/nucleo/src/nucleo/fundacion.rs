@@ -162,7 +162,7 @@ impl Nucleo {
     /// `devolverCaravana` (§7.1): la de una plaza devuelve lo que costó a su almacén, hasta donde quepa (lo demás se pierde); la de un campamento, al fondo de ese campamento a nombre de cada
     /// aportante que siga siendo ciudadano de su Facción (lo de los demás se pierde). Sin origen en pie, se pierde. `codigo` es el hecho (`fundacion.caravana_devuelta`, o
     /// `expansion.caravana_desarmada` si la desarma su titular).
-    fn devolver_fundacion(&mut self, id: u64, t: Instante, codigo: &'static str) {
+    pub(super) fn devolver_fundacion(&mut self, id: u64, t: Instante, codigo: &'static str) {
         let Some(c) = self.quitar_fundacion(id) else { return };
         match c.origen {
             Origen::Plaza(a) if self.estado.asentamientos.get(&a).is_some_and(|x| Some(x.faccion) == c.faccion) => {
