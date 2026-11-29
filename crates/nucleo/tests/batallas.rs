@@ -1253,22 +1253,15 @@ use asentamiento::Recurso::{self, *};
 use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -2084,7 +2077,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         assert_eq!(dato(&hechos(&e.n, "batalla.abierta")[0], "contexto"), 2);
         assert_eq!((e.n.caravana(ca).unwrap().estado, e.n.ejercito(col.0).unwrap().en_batalla), (EstadoCaravana::EnBatalla, true));
         let r = e.ord("ana", Comando::CancelarBatalla { heroe: col.1, batalla: id });
-        assert!(!r.aceptada(), "ni el defensor la cancela: {r:?}");
+        assert_eq!(codigo(&r), rechazos::BATALLA_NO_PUEDE_CANCELAR, "ni el defensor la cancela: {r:?}");
         let a = e.a;
         assert_eq!(codigo(&e.ord("ana", Comando::MarcharA { ejercito: col.0, destino: e.pos(a) })), rechazos::BATALLA_BLOQUEADO);
 
@@ -2474,6 +2467,8 @@ fn ganar_el_saqueo_de_un_pueblo_cuya_madre_ya_es_tuya_no_saquea_nada() {
     e.sin_proteccion();
     let guardia = e.heroe_en(&m.0, "guardia", 1, madre);
     e.defensor(guardia, &[Tropa::MiliciaLanceros]);
+    // Una convocatoria en la madre: al caer, se disuelve (hallazgo 33).
+    let convocatoria = e.ok("guardia", Comando::ConvocarEjercito { heroe: guardia, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar }).creadas[0];
     let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
     let t = e.n.ahora();
     assert!(e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(pueblo), true).aceptada());
@@ -2486,6 +2481,7 @@ fn ganar_el_saqueo_de_un_pueblo_cuya_madre_ya_es_tuya_no_saquea_nada() {
     let r = resultado(&e.n, asedio, Lado::Atacante, 4);
     assert!(aplicar(&mut e.n, t + 2 * MIN, "res", asedio, r).aceptada());
     assert_eq!(e.n.estado().asentamientos[&madre].faccion, 2, "la madre ya es de la Facción del saqueador");
+    assert!(!e.n.estado().militar.convocatorias.contains_key(&convocatoria), "la convocatoria de la plaza conquistada se disuelve");
     let almacen = e.n.pueblo(pueblo).unwrap().1.almacen.clone();
     let carro = e.carga(saqueador.0, Cobre);
     en_curso(&mut e.n, saqueo, t + 3 * MIN, &[saqueador.1]);

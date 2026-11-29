@@ -570,7 +570,9 @@ fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, a, None)), rechazos::NO_AUTORIZADO);
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, a, Some(PagarCon::Monedas))), rechazos::MERCENARIO_SIN_ALCANCE);
     let r = mc::dar(&mut e.n, "gob", firma(gob, a, None));
-    assert!(!r.aceptada() || mc::contrato(&e.n, a).is_some_and(|c| c.firmado_por == gob), "el Gobernador de la plaza también firma con su almacén: {r:?}");
+    // Revisión del 2026-11-29 (hallazgo 27): antes `!r.aceptada() || ..` pasaba también con la firma rechazada.
+    assert!(r.aceptada(), "el Gobernador de la plaza también firma con su almacén: {r:?}");
+    assert_eq!(mc::contrato(&e.n, a).map(|c| c.firmado_por), Some(gob));
     // En el campamento el almacén de la plaza no paga, y quien no está en el campamento ni en una plaza suya con Taberna no llega a la puerta.
     let (_, _, de_c) = campamentos_de_los_bots(&e);
     mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: civ, ubicacion: Ubicacion::Mercenarios(de_c) });

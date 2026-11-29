@@ -9,29 +9,22 @@ use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo};
 use asentamiento::Recurso::{self, *};
 use base::{Instante, Punto, MS_POR_MINUTO};
 use comercio::caravana::{EstadoCaravana, TipoCaravana};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::economia::Mapa;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use nucleo::{rechazos, Ajustes, Arranque, Carga, Comando, Nucleo, Peticion, Reglas, Resultado, Respuesta, SucesoMilitar};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -336,12 +329,12 @@ fn vale_desde_el_nivel_1_y_respeta_el_cupo_que_libera_destruirlo_a_mano() {
     let mut uno = montar(m, 7, 1);
     let (plaza, cobre) = (uno.plaza, uno.cobre);
     uno.ok("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: cobre });
-    if let Some(punto) = uno.n.sitio_de_aldea(plaza, Cultivo::Trigo) {
-        uno.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
-        if let Some(punto) = uno.n.sitio_de_aldea(plaza, Cultivo::Trigo) {
-            assert_eq!(uno.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo }), rechazos::PUEBLO_SIN_CUPO, "en el nivel 1 caben dos pueblos");
-        }
-    }
+    // Revisión del 2026-11-29 (hallazgo 38): antes, con `if let`, la aserción del cupo podía no ejecutarse nunca.
+    // Con el extractor y la aldea, el cupo del nivel 1 está lleno: otro nodo que el panel ofrecía antes de la aldea se rechaza por el cupo.
+    let punto = uno.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay sitio para la aldea");
+    let otro = uno.n.candidatos_de_pueblo(plaza).first().map(|c| c.0).expect("la zona ofrece otro nodo");
+    uno.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
+    assert_eq!(uno.rechazada("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: otro }), rechazos::PUEBLO_SIN_CUPO, "en el nivel 1 caben dos pueblos, la aldea incluida");
 
     // Una plaza con al menos otros dos nodos de pueblo a 12 u (la zona de nivel 2 llega a 15): con el relieve de 2026-10-30 no todos los sitios los tienen.
     let mapa = Mapa::de(&m.0);
@@ -1990,12 +1983,12 @@ fn el_gobernador_o_el_maestro_de_obras_de_la_madre_mejora_la_aldea_desde_dentro_
     let (_, mara) = e.visita("mara", 1, aldea);
     e.ok("admin", Comando::FijarResidencia { heroe: mara, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     let mejorar = Comando::MejorarAldea { pueblo: aldea };
-    assert!(!e.real("mara", mejorar.clone()).aceptada(), "sin cargo, no");
+    assert_eq!(codigo(&e.real("mara", mejorar.clone())), rechazos::NO_AUTORIZADO, "sin cargo, no");
     e.ok("mara", Comando::EntrarEnPueblo { pueblo: aldea, heroe: mara });
-    assert!(!e.real("mara", mejorar.clone()).aceptada(), "dentro y sin cargo, tampoco");
+    assert_eq!(codigo(&e.real("mara", mejorar.clone())), rechazos::NO_AUTORIZADO, "dentro y sin cargo, tampoco");
     e.ok("mara", Comando::SalirDePueblo { pueblo: aldea, heroe: mara });
     e.ok("admin", Comando::AsignarCargoLocal { heroe: mara, asentamiento: plaza, cargo: asentamiento::Cargo::MaestroObras, designado: mara });
-    assert!(!e.real("mara", mejorar.clone()).aceptada(), "con cargo pero fuera de la plaza y de la aldea, no");
+    assert_eq!(codigo(&e.real("mara", mejorar.clone())), rechazos::NO_AUTORIZADO, "con cargo pero fuera de la plaza y de la aldea, no");
     e.ok("mara", Comando::EntrarEnPueblo { pueblo: aldea, heroe: mara });
     let r = e.real("mara", mejorar);
     assert!(r.aceptada(), "{r:?}");

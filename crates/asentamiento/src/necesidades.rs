@@ -132,10 +132,10 @@ impl Asentamiento {
             }
         }
 
-        // Commit único: por score descendente (estable: a igual score, el orden de propuesta), mientras haya cupo de cola. Las
-        // reconstrucciones dañadas no cuentan contra el cupo (Doc 4.2).
+        // Commit único: por score descendente (estable: a igual score, el orden de propuesta), mientras haya cupo de cola. Cuentan todos los que están en cola,
+        // también las reparaciones dañadas que esperan con qué pagarse, como en la orden manual (Mechanics §6.2; decisión del autor del 2026-11-29, hallazgo 34).
         candidatos.sort_by_key(|c| std::cmp::Reverse(c.score));
-        let mut cupo = n.maximo_en_cola.saturating_sub(self.edificios.iter().filter(|e| e.estado == Estado::EnCola && !e.danado).count());
+        let mut cupo = n.maximo_en_cola.saturating_sub(self.edificios.en_cola());
         let mut comprometidos: Vec<Tipo> = vec![];
         for cand in candidatos {
             if cupo == 0 {

@@ -13,11 +13,11 @@ use contrato::v1 as pb;
 use militar::catalogo::Tropa;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::sesiones::resultado_orden;
 use nucleo::{rechazos, Ajustes, Arranque, Clase, Comando, Detalle, Nucleo, ObjetivoAtaque, Peticion, Relacion, Reglas, Resultado, TipoCreado};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
@@ -111,16 +111,9 @@ fn una_orden_rechazada_no_deja_marcas_aunque_pasara_por_la_entidad() {
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 fn campamento(m: &Mundo, i: usize) -> Punto {

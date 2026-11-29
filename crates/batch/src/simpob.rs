@@ -458,24 +458,30 @@ fn sincronizar_recintos(a: &Asentamiento, urbe: &mut Urbe) {
 /// Edificios con fuente de todas las plazas: ¿alguna parcela o nodo aparece dos veces? ¿Cuadran con los reclamos?
 fn comprobar_fuentes(villas: &[Villa], reclamos: &Reclamos, viol: &mut Violaciones) {
     let mut vistas = HashSet::new();
-    for v in villas {
+    // Cada fuente con la plaza que la usa: los reclamos tienen que ser exactamente estos, no solo tantos como estos (revisión del 2026-11-29, hallazgo 39).
+    let mut usadas = BTreeSet::new();
+    for (i, v) in villas.iter().enumerate() {
         // El nodo del pueblo de cantera, como el de un edificio.
         for n in v.a.pueblos.iter().filter_map(|p| p.nodo()) {
             viol.duplicados += !vistas.insert((1u8, n)) as u64;
+            usadas.insert((1u8, n, i as u32));
         }
         for e in &v.a.edificios {
             if let Some(f) = e.fuente {
-                if !vistas.insert(match f {
+                let (tipo, id) = match f {
                     Fuente::Parcela(p) => (0u8, p),
                     Fuente::Nodo(n) => (1u8, n),
-                }) {
-                    viol.duplicados += 1;
-                }
+                };
+                viol.duplicados += !vistas.insert((tipo, id)) as u64;
+                usadas.insert((tipo, id, i as u32));
             }
         }
     }
-    let reclamados = reclamos.parcela.iter().flatten().count() + reclamos.nodo.iter().flatten().count();
-    viol.reclamos += reclamados.abs_diff(vistas.len()) as u64;
+    let reclamadas: BTreeSet<(u8, u32, u32)> = [(0u8, &reclamos.parcela), (1u8, &reclamos.nodo)]
+        .into_iter()
+        .flat_map(|(tipo, v)| v.iter().enumerate().filter_map(move |(id, dueno)| dueno.map(|d| (tipo, id as u32, d))))
+        .collect();
+    viol.reclamos += reclamadas.symmetric_difference(&usadas).count() as u64;
 }
 
 /// Semidiagonal de una huella en milésimas de unidad local (la de `trazado`, que no la exporta).

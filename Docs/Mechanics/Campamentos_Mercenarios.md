@@ -54,7 +54,7 @@ ellas (§3) y el lugar donde se describe lo que aún no tenía documento: la **p
 | **Crear el héroe dentro**, residir, el huérfano que se acoge, ruina de una plaza | `Heroe_Y_Tropa.md` §3; [`Diplomacia_Facciones.md`](Diplomacia_Facciones.md) (residencia) |
 | **Entrar, salir**, salir con todo lo que se entró, `vaciarCarro`, ración gratis al salir | [`Presencia_Y_Convocatoria.md`](Presencia_Y_Convocatoria.md) §5; `Movimiento_Ejercitos.md` §3.3 |
 | **Repostar** víveres gratis (cualquiera) | `Comercio_Caravanas.md` §9.2b |
-| **Mercado** (qué vende, comprar, reponer), almacén personal | `Comercio_Caravanas.md` §9 |
+| **Mercado** (qué vende, comprar, reponer), almacén personal | `Comercio_Caravanas.md` §9 (a la puerta, pagar con el carro de la columna es solo de su **Líder**, también al reclutar y al firmar: `columna.solo_el_lider`, desde el 2026-11-29) |
 | **Refundar** (fondo, aportar, comprar la caravana) | `Fundacion_Y_Refundacion.md` §9 |
 | **Tecnología propia** del campamento (cuándo desbloquea cada una) | [`Tecnologia_Aedas.md`](Tecnologia_Aedas.md) |
 | **Aedas**, taberna e intel (Miradas, Informes) | `Tecnologia_Aedas.md`; [`Niebla_De_Guerra.md`](Niebla_De_Guerra.md) |

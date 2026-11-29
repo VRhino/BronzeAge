@@ -297,7 +297,7 @@ impl Actor {
                     self.mesa.recordar_foto(&self.nucleo, sesion, a);
                     (pb::DecisionReanudacion::ReanudaConFoto, Some(Difusion::Foto(f)))
                 }
-                (Some(&k), cubo) => match (cubo.and_then(|cubo| delta(&self.nucleo, s, a, k, v, cubo).delta), a) {
+                (Some(&k), cubo) => match (cubo.and_then(|cubo| delta(&self.nucleo, s, a, k, v, cubo, &mut Default::default()).delta), a) {
                     // Lo que no pasa por el registro (6G: los alijos de `HEROE`; en `ADMIN`, la tecnología con sus contadores y los Aedas itinerantes) va entero en la misma `Delta`.
                     (Some(mut d), _) => {
                         d.cambios.extend(self.mesa.fuera_del_registro(&self.nucleo, sesion, a));
@@ -459,10 +459,11 @@ impl Actor {
                 let mut cubos = self.mesa.repartir(&self.nucleo, registros.iter().copied(), None);
                 self.mesa.repartir_interior(&self.nucleo, &mut cubos);
                 let mut avances = Vec::new();
+                let mut proyectadas = ambitos::PlazasProyectadas::new();
                 for ((id, a), cubo) in cubos {
                     let Some(s) = self.mesa.get(id) else { continue };
                     let k = s.abiertos[&a];
-                    let Entrega { delta: d, plazas } = delta(&self.nucleo, s, a, k, hasta, cubo);
+                    let Entrega { delta: d, plazas } = delta(&self.nucleo, s, a, k, hasta, cubo, &mut proyectadas);
                     // Sin `Delta` el cliente sigue en la versión que tenía; la plaza que se recuerda sí avanza (su secuencia interior), para no compararla otra vez hasta el paso siguiente.
                     let version = if d.is_some() { hasta } else { k };
                     envios.extend(d.map(|d| (id, Difusion::Delta(d))));

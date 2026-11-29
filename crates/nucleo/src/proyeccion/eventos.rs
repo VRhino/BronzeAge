@@ -220,7 +220,7 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
     Some(match (codigo, de_batalla) {
         (_, Some("abierta")) => Tipado::BatallaAbierta(pb::BatallaAbierta {
             battle_id: battle_id(),
-            contexto: Some(batalla::contexto(n, &contexto_del_hecho(ev)?)),
+            contexto: Some(sin_carga(batalla::contexto(n, &contexto_del_hecho(ev)?))),
             punto: ev.punto.map(punto),
             iniciada_por: id("iniciador").map(ids::heroe),
             atacante_faccion_id: faccion("faccionAtacante"),
@@ -387,4 +387,34 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         ("alijo.abierto", _) => Tipado::AlijoAbierto(pb::AlijoAbierto { heroe_id: heroe("heroe"), alijo_id: texto_de(ev, "alijo")?, cantidad: dato("cantidad")?, cargado: dato("cargado")?, recurso: texto_de(ev, "recurso")? }),
         _ => return None,
     })
+}
+
+/// El contexto de `batalla.abierta` sin la carga de los carros de una caravana (revisión del 2026-11-29, hallazgo 22): el hecho lo oye toda la Facción de los dos
+/// bandos y la carga solo la ven los que combaten, en el ticket; los carros, con su id, se quedan.
+fn sin_carga(mut c: pb::ContextoEstrategico) -> pb::ContextoEstrategico {
+    if let Some(pb::contexto_estrategico::Tipo::Caravana(k)) = &mut c.tipo {
+        k.carros.iter_mut().chain(k.caravanas.iter_mut().flat_map(|x| x.carros.iter_mut())).for_each(|carro| carro.carga = None);
+    }
+    c
+}
+
+#[cfg(test)]
+mod pruebas_sin_carga {
+    use super::*;
+
+    /// Hallazgo 22: los carros de `batalla.abierta` llegan sin su carga, también los de cada caravana en juego.
+    #[test]
+    fn el_contexto_de_la_batalla_abierta_no_lleva_la_carga_de_los_carros() {
+        let carro = |id: &str| pb::CarroEnBatalla { carro_id: id.into(), carga: Some(pb::Cantidades { por_id: [("cobre".to_owned(), 5_000)].into_iter().collect() }) };
+        let c = pb::ContextoEstrategico {
+            tipo: Some(pb::contexto_estrategico::Tipo::Caravana(pb::ContextoCaravana {
+                carros: vec![carro("car-1:0")],
+                caravanas: vec![pb::CaravanaEnJuego { caravana_id: "car-1".into(), carros: vec![carro("car-1:0"), carro("car-1:1")] }],
+                ..Default::default()
+            })),
+        };
+        let Some(pb::contexto_estrategico::Tipo::Caravana(k)) = sin_carga(c).tipo else { panic!() };
+        assert_eq!(k.carros.len() + k.caravanas[0].carros.len(), 3, "los carros se quedan");
+        assert!(k.carros.iter().chain(&k.caravanas[0].carros).all(|x| x.carga.is_none()));
+    }
 }

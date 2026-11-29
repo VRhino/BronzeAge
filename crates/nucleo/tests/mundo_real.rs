@@ -1,15 +1,18 @@
 //! Con el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); se omite si no está.
 
+mod comun;
+
 use base::Punto;
 use mundo::{Mundo, OpcionesValidacion};
 use nucleo::{Arranque, Comando, Nucleo, Peticion, Reglas, Ajustes};
 use rutas::Rutas;
 use std::sync::Arc;
 
+/// Los bytes del mundo acordado (revisión del 2026-11-29, hallazgo 26: antes, el primer `mundo-*.bin` de la carpeta). `comun::real::mundo` se niega si hay otro.
 fn artefacto() -> Option<Vec<u8>> {
+    comun::real::mundo()?;
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-    let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-    std::fs::read(f.path()).ok()
+    std::fs::read(dir.join(format!("mundo-{}.bin", comun::real::hash_acordado()))).ok()
 }
 
 fn correr(m: &Mundo, rutas: &Arc<Rutas>) -> ([u8; 32], Vec<(Punto, Option<i64>)>) {

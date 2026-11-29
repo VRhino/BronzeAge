@@ -1,32 +1,27 @@
 //! Las misiones en el núcleo (mecánica 49, `Docs/Mechanics/Misiones.md`): las cadenas del héroe con sus avances en origen, los contadores de estado de la plaza, reclamar con sus
 //! rechazos y la foto. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
+mod comun;
+
 use asentamiento::catalogo::Tipo;
 use asentamiento::Recurso;
 use base::{Punto, MS_POR_MINUTO, UNIDAD};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::Controlador;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::misiones::{ClaseDueno, Dueno};
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas, Respuesta, Resultado};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const HORA: i64 = 60 * MS_POR_MINUTO;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {

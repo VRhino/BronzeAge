@@ -15,11 +15,11 @@ use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::economia::Mapa;
 use nucleo::{rechazos, Ajustes, Arranque, Carga, Comando, Nucleo, ObjetivoAtaque, Peticion, Relacion, Reglas, Resultado, Respuesta, SucesoCombate, SucesoMilitar};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
@@ -27,16 +27,9 @@ const DIA: i64 = 24 * HORA;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -1297,14 +1290,15 @@ fn si_el_defensor_gana_por_unity_la_avanzada_sigue_y_su_guarnicion_cobra_experie
     assert_eq!(e.avanzada(av).estado, EstadoAvanzada::Operativa);
     assert_eq!(e.avanzada(av).almacen, almacen, "el almacén no se toca");
     let serie = e.n.guarnicion_de_serie_de_avanzada(av);
-    assert!(serie.iter().all(|s| s.cantidad == completa(s.tropa) - 3 && s.experiencia > 0), "mueren 3 de cada una y ganan experiencia");
+    assert!(!serie.is_empty() && serie.iter().all(|s| s.cantidad == completa(s.tropa) - 3 && s.experiencia > 0), "mueren 3 de cada una y ganan experiencia: {serie:?}");
     assert_eq!(e.n.estado().combate.avanzadas[&av].repone_en, Some(fin + 6 * HORA / 125), "empieza su reposición gratuita, soldado a soldado");
     let s = e.n.heroe(heroe).unwrap().heroe.escuadra(escuadra).unwrap();
     assert_eq!((s.contenedor, s.cantidad, s.reserva_batalla), (Contenedor::Avanzada(av), completa(Tropa::MiliciaLanceros) - 3, None), "la de jugadores sigue en su puesto");
     assert!(e.n.heroe_herido(beto) || e.n.estado().militar.heroes[&beto].heroe.herido_hasta.is_some());
     assert_eq!(hechos(&e.n, "batalla.aplicada")[0].2, vec![plaza]);
     e.hasta(fin + 6 * HORA);
-    assert!(e.n.guarnicion_de_serie_de_avanzada(av).iter().all(|s| s.cantidad == completa(s.tropa)));
+    let serie = e.n.guarnicion_de_serie_de_avanzada(av);
+    assert!(!serie.is_empty() && serie.iter().all(|s| s.cantidad == completa(s.tropa)), "repuesta entera: {serie:?}");
 }
 
 #[test]
@@ -1323,7 +1317,8 @@ fn con_la_guarnicion_aniquilada_esperando_su_reposicion_el_siguiente_ataque_cae_
     // Unity da por muertos a todos los de la guarnición: gana la avanzada, pero se queda sin nadie en pie hasta que se reponga.
     let res = resultado(&e.n, id, Lado::Defensor, 999);
     assert!(msg(&mut e.n, t + MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
-    assert!(e.n.guarnicion_de_serie_de_avanzada(av).iter().all(|s| s.cantidad == 0));
+    let serie = e.n.guarnicion_de_serie_de_avanzada(av);
+    assert!(!serie.is_empty() && serie.iter().all(|s| s.cantidad == 0), "aniquilada pero en su puesto: {serie:?}");
     assert_eq!(e.avanzada(av).estado, EstadoAvanzada::Operativa);
     let (_, segundo) = e.ejercito_fuerte(pos);
     humano(&mut e, segundo);

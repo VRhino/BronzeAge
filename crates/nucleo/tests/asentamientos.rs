@@ -6,25 +6,18 @@ mod comun;
 use asentamiento::catalogo::Tipo;
 use asentamiento::{Cargo, Recurso};
 use base::{Instante, Punto, MS_POR_MINUTO};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, Resultado};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 const DIA: i64 = 24 * HORA;
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static (Arc<Mundo>, Arc<Rutas>)> {
-    static M: OnceLock<Option<(Arc<Mundo>, Arc<Rutas>)>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -176,7 +169,9 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     assert!(eco.poblacion.pesants > 20, "la población crece: {}", eco.poblacion.pesants);
     assert!(eco.almacen.cantidad(Recurso::Madera) >= 0);
     // Los pasos de minuto caen en `fundado_en + k·60 s`, mirando o no; lo que acaba no espera al paso: cae en el instante exacto que dijo al empezar.
-    for (en, ..) in eventos(&n, "construccion.necesidad_detectada") {
+    let necesidades = eventos(&n, "construccion.necesidad_detectada");
+    assert!(!necesidades.is_empty(), "alguna necesidad detectada que comprobar");
+    for (en, ..) in necesidades {
         assert_eq!((en - fundada) % MIN, 0, "necesidad_detectada en {en}");
     }
     let dato = |d: &[(&str, i64)], k: &str| d.iter().find(|(c, _)| *c == k).map(|&(_, v)| v);

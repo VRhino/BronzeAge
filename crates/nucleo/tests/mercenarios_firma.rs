@@ -145,7 +145,8 @@ fn solo_se_ofrece_un_bot_sin_faccion_que_reside_en_un_campamento_y_esta_dentro()
 
     // Ni la cuenta ajena lo ofrece.
     let ajeno = mc::heroe_en(&mut n, "bot-5", 0, Controlador::Bot);
-    assert!(!mc::dar(&mut n, "ana", oferta(ajeno)).aceptada() && !mc::ofrecido(&n, ajeno));
+    assert_eq!(mc::rechazo(&mut n, "ana", oferta(ajeno)), rechazos::NO_AUTORIZADO, "la cuenta ajena no lo ofrece");
+    assert!(!mc::ofrecido(&n, ajeno));
     assert!(n.estado().contratos.ofertas.is_empty());
 }
 

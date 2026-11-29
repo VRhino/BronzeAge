@@ -12,12 +12,12 @@ use asentamiento::obras::ErrorObra;
 use asentamiento::produccion::Fuentes;
 use asentamiento::recurso::TODOS;
 use base::{Instante, Mil, Punto, MS_POR_MINUTO};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::urbanismo::{SitiosUrbe, Urbe};
 use nucleo::{Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, ReglasEconomia};
 use rutas::Rutas;
 use std::collections::{HashSet, VecDeque};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use trazado::{Categoria, Celda, CeldaMuro, Ciudad, ClaseCelda, Recinto, Rol, CELDA_UL};
 
 const MIN: i64 = MS_POR_MINUTO;
@@ -257,6 +257,24 @@ fn los_puestos_del_mercado_nacen_gratis_y_activos_al_completarse_y_al_mejorar() 
     ciudad_y_economia_cuadran(&re, &a, urbe.ciudad());
 }
 
+/// Revisión del 2026-11-29 (hallazgo 24): un Mercado dañado (por una conquista) que termina su reparación no vuelve a levantar sus puestos, que siguen en la ciudad.
+#[test]
+fn reparar_un_mercado_danado_no_levanta_otra_vez_sus_puestos() {
+    let re = ReglasEconomia::default();
+    let (mut a, mut urbe) = plaza_rica(&re);
+    let mercado = con_ciudad(&re, &mut urbe, |x| a.anadir_manual(0, &re.datos, x, Tipo::Mercado, &mut vec![])).expect("el Mercado cabe");
+    avanzar(&re, &mut a, &mut urbe, 0, 481);
+    let puestos = |a: &Asentamiento| a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).count();
+    assert_eq!(puestos(&a), 5);
+    // La reparación: dañado y en obras, como lo deja la conquista cuando empieza a pagarse.
+    let e = a.edificios.iter_mut().find(|e| e.id == mercado).unwrap();
+    (e.estado, e.completa_en, e.danado) = (EstadoEdificio::EnConstruccion, Some(600 * MIN), true);
+    let ev = avanzar(&re, &mut a, &mut urbe, 481, 601);
+    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1 }), "se reparó");
+    assert_eq!(puestos(&a), 5, "los mismos puestos: {ev:?}");
+    assert!(!a.edificio(mercado).unwrap().danado);
+}
+
 #[test]
 fn un_puesto_sin_sitio_se_salta_en_silencio() {
     let re = ReglasEconomia::default();
@@ -466,16 +484,9 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {

@@ -290,7 +290,7 @@ Paso 1 — para cada edificio, en orden:
     en_construccion:  si completaEn existe e instante < completaEn → sigue.
                       si no (incl. completaEn ausente) → completa: evento construccion.edificio_completado; edificiosCompletados += 1;
                       capacidad de Almacén/Granero (+, nivel 1 si es nuevo; el que conserve si es reconstrucción);
-                      si es 'mercado': nacen los puestos del nivel 1 (§6.6);   resultado: activo, completaEn y danado borrados.
+                      si es 'mercado' y no era una reparación: nacen los puestos del nivel 1 (§6.6; los de un Mercado reparado siguen en la ciudad, 2026-11-29);   resultado: activo, completaEn y danado borrados.
     en_cola:          se trata en el Paso 2.
     activo:           produce (§5.2).
 Paso 2 — arranque de obra:
@@ -321,7 +321,7 @@ Consecuencias de orden que conviene saber (TypeScript):
 
 ### 6.2 Auto-construcción (`evaluarNecesidades`)
 
-Cada candidato recibe `score = base de su banda + urgencia(0–100, recortada) + bonus` y se compromete en orden de score descendente mientras haya cupo y fondos. Las bandas no se solapan
+Cada candidato recibe `score = base de su banda + urgencia(0–100, recortada) + bonus` y se compromete en orden de score descendente mientras haya cupo y fondos. El cupo cuenta **todos** los edificios `en_cola`, también los dañados que esperan su reparación, igual que la orden manual (§6.4; decisión del autor del 2026-11-29: hasta entonces la auto-construcción no contaba los dañados). Las bandas no se solapan
 (`SCORE_BANDAS`): supervivencia 10000 > extractorBase 5000 > crecimiento 1000 > manual 900 > transformación 500. **En Rust, desde el 2026-11-01, sin la banda `extractorBase`**: la auto-construcción ya no propone ningún extractor (la Cantera, la última que proponía, solo se explota con un pueblo extractor, §14), y con ella se fue el bloque `EXTRACTOR_DESEMPATE` (el bonus por minutos sin cupo).
 
 **Reglas generales de elegibilidad de cualquier candidato:**
@@ -391,7 +391,7 @@ La construcción **manual** y la mejora manual usan la reserva dinámica **sin**
 
 ### 6.4 Construcción manual (`anadirEdificioManualmente`)
 
-La pide un residente presente con el cargo `gobernador` o `maestroObras` (el motor solo exige que **alguien** tenga ese cargo; es el comando el que comprueba que el actor es ese titular). Cualquier tipo del catálogo menos el Centro Urbano y los puestos
+La pide un residente presente con el cargo `gobernador` o `maestroObras` (el motor solo exige que **alguien** tenga ese cargo; es el comando el que comprueba que el actor es ese titular). **Rechazada no deja rastro** (decisión del autor del 2026-11-29): buscar sitio puede marcar anclas llenas o crear un ancla antes de saber si cabe, y si la orden acaba rechazada (`obra.sin_sitio` u otra) la plaza vuelve a como estaba; el ancla que se conserva aunque el candidato no llegue a comprometerse es solo de la auto-construcción (§6.2). Cualquier tipo del catálogo menos el Centro Urbano y los puestos
 de Mercado. Validaciones, en orden:
 
 1. Hay alguien en ese cargo. 2. La Facción tiene la tecnología del tipo. 3. **La Maravilla pide el umbral de prestigio de la Facción** (`PRESTIGIO.maravilla`, Diplomacia_Facciones §3.5b), **en lugar de la Era** (`ordenEraMinimo` desaparece del catálogo y con él `obra.era_insuficiente`; antes pedía la Era V, que entonces no existía; desde el 2026-11-12 la Era V existe y la Maravilla sigue sin pedirla): `obra.prestigio_insuficiente`. 3a. **La estatua** solo se levanta en la **capital** de la Facción (`obra.solo_en_capital`) y tantas como umbrales de `PRESTIGIO.estatuas` alcanza su prestigio, contando las hechas y las que están en obra (`obra.prestigio_insuficiente`); es decorativa, de un solo nivel, y no está en `EDIFICIOS_UNICOS`. 3b. No es `centroUrbano` ni `puestoMercado`. 3c (Rust). No es un extractor de pueblo (Cantera ni minas: `obra.solo_por_pueblo`, la Cantera también la primera desde el 2026-11-01) ni el Corral (`obra.solo_en_aldea`).

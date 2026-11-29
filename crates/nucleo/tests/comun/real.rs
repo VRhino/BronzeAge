@@ -28,7 +28,7 @@ pub fn mundo() -> Option<&'static M> {
 }
 
 /// El hash del mundo acordado (`generador/mundo-acordado.json`).
-fn hash_acordado() -> String {
+pub fn hash_acordado() -> String {
     let texto = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/mundo-acordado.json")).expect("generador/mundo-acordado.json");
     let tras = &texto[texto.find("\"hash\"").expect("el acordado lleva «hash»") + 6..];
     let inicio = tras.find('"').expect("hash entre comillas") + 1;

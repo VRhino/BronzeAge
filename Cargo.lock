@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "base",
  "serde_json",
@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "base"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "base64ct"
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "combate"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -675,7 +675,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "politica"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "asentamiento",
  "base",

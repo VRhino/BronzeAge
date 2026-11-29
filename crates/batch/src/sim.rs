@@ -15,8 +15,10 @@ const HORA: i64 = 60 * MIN;
 // ── Supuestos del batch (hipótesis sintéticas, se anotan en `parametros` del informe) ──
 pub const NACEN_EN_HORAS: i64 = 48;
 pub const CANDIDATOS: usize = 25;
-pub const ANILLO_CAMPAMENTO: (i64, i64) = (30_000, 120_000);
-pub const ANILLO_PLAZA: (i64, i64) = (30_000, 70_000);
+/// Desde las 60 u de `FUNDACION.separacionPlazas` y `exclusionCampamento` (2026-11-23; revisión del 2026-11-29, hallazgo 39: empezaban en 30 y dos tercios del anillo
+/// alrededor de una plaza propia eran rojos seguro), con el mismo ancho que antes.
+pub const ANILLO_CAMPAMENTO: (i64, i64) = (60_000, 150_000);
+pub const ANILLO_PLAZA: (i64, i64) = (60_000, 100_000);
 pub const REINTENTO_MIN: i64 = 10;
 pub const MAX_REINTENTOS: u32 = 6;
 /// Nivel de la Facción (solo fija el cap de fundación; el nivel de cada plaza lo da la economía real del núcleo).

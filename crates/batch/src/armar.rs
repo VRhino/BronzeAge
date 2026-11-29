@@ -136,7 +136,7 @@ fn parametros(x: &Entrada) -> Vec<Parametro> {
         parametro("Cap de fundación por nivel de Facción", format!("{:?}", politica::Reglas::cargar().nivel.cap_fundacion)),
         parametro("Supuesto del batch: nacimientos", format!("repartidos al azar en las primeras {} h, en el campamento i mod n", sim::NACEN_EN_HORAS)),
         parametro("Supuesto del batch: columna", format!("velocidad {} u/min, víveres {}", sim::VELOCIDAD as f64 * 0.06, sim::VIVERES / 1000)),
-        parametro("Supuesto del batch: búsqueda de sitio", format!("{} candidatos; 30-120 u del campamento (expansión: 30-70 u de una plaza propia); se descartan los que el aviso de viabilidad da por condenados a ruina", sim::CANDIDATOS)),
+        parametro("Supuesto del batch: búsqueda de sitio", format!("{} candidatos; {}-{} u del campamento (expansión: {}-{} u de una plaza propia); se descartan los que el aviso de viabilidad da por condenados a ruina", sim::CANDIDATOS, sim::ANILLO_CAMPAMENTO.0 / 1000, sim::ANILLO_CAMPAMENTO.1 / 1000, sim::ANILLO_PLAZA.0 / 1000, sim::ANILLO_PLAZA.1 / 1000)),
         parametro("Supuesto del batch: reintento", format!("si todo es Rojo, a los {} min; máximo {} reintentos", sim::REINTENTO_MIN, sim::MAX_REINTENTOS)),
         parametro("Construcción, zona, nivel de plaza y parcelas de bosque", "la economía real del núcleo (crate `asentamiento`, un evento de un minuto por plaza): el batch no simula edificios, Leñeras ni niveles de plaza; solo funda y mide"),
         parametro("Supuesto del batch: ascenso", format!("el «jugador» sintético pide `SolicitarAscenso` a cada plaza viva cada {} min; lo concede o rechaza la economía real", sim::ASCENSO_CADA_MIN)),
@@ -152,8 +152,10 @@ fn invariantes(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     let (minima, ajenas) = md::separacion_y_zonas_ajenas(&x.corrida.nucleo, plazas);
     let excl = x.corrida.nucleo.estado().reglas.territorio.exclusion_campamento;
     let cerca = md::cerca_de_campamento(plazas, x.geo, excl);
+    // El umbral es el de las reglas (revisión del 2026-11-29, hallazgo 28: estaba escrito a mano en 30 u y la regla vale 60 desde el 2026-11-23).
+    let separacion = x.corrida.nucleo.estado().reglas.territorio.separacion_plazas as f64 / 1000.0;
     vec![
-        metrica("separacion_min", "Distancia mínima entre plazas", "u", min(30.0), minima, "Doc 1.0a (separación entre plazas)", "Mínimo sobre todos los pares de plazas al final de la simulación. Invariante: el núcleo rechaza fundar a menos de 30 u de otra plaza."),
+        metrica("separacion_min", "Distancia mínima entre plazas", "u", min(separacion), minima, "Doc 1.0a (separación entre plazas)", &format!("Mínimo sobre todos los pares de plazas al final de la simulación. Invariante: el núcleo rechaza fundar a menos de {separacion} u de otra plaza.")),
         metrica(
             "plazas_en_zona_ajena",
             "Plazas dentro de la zona de otra Facción",
@@ -163,7 +165,7 @@ fn invariantes(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
             "Doc 1.2 (no se funda dentro de una zona ajena)",
             "Comprobación a posteriori con las zonas reales del instante final (disco recortado por las fronteras, `Nucleo::en_zona`) de las plazas de OTRAS Facciones. El núcleo ya rechaza fundar dentro de una zona; si una plaza fundada antes queda luego bajo el disco de otra ajena, la frontera dura debe dejarla fuera de su zona real. Un valor distinto de 0 es un fallo de la frontera.",
         ),
-        metrica("plazas_cerca_campamento", "Plazas a menos de 20 u de un campamento de mercenarios", "plazas", max(0.0), Some(cerca as f64), "Doc 1.8 (exclusión junto al campamento)", "Plazas finales cuya distancia a algún campamento es menor que la exclusión (20 u). Invariante."),
+        metrica("plazas_cerca_campamento", &format!("Plazas a menos de {} u de un campamento de mercenarios", excl / 1000), "plazas", max(0.0), Some(cerca as f64), "Doc 1.8 (exclusión junto al campamento)", "Plazas finales cuya distancia a algún campamento es menor que la exclusión (20 u). Invariante."),
     ]
 }
 

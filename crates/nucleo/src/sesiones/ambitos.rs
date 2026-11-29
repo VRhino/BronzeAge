@@ -336,13 +336,22 @@ pub(super) struct Entrega {
 /// cambiado nada más suyo), y cómo quedan las plazas que el cliente tiene con su interior. Una entidad que ya no es del ámbito, o que ya no existe, sale con
 /// `QUITA`. La plaza de `ASENTAMIENTO` y las de `ADMIN` viajan como cambio parcial con máscara contra la que el cliente ya tiene ([`Sesion::plazas`]; si no
 /// se sabe, entera). Sin nada que contar no hay `Delta`: un cambio que no mueve nada de lo que ve el cliente (la ficha de la plaza sin cambios) no cuesta un mensaje.
-pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, cubo: Cubo<'_>) -> Entrega {
+/// Lo proyectado de las plazas en un reparto, para todas sus sesiones: la de una plaza solo depende de si quien mira es de su Facción (`plaza_propia` construye el interior
+/// entero), así que se proyecta una vez por `(plaza, pertenece, propia)` y no una por sesión (revisión del 2026-11-29, hallazgo 36).
+pub(super) type PlazasProyectadas = BTreeMap<(u64, bool, bool), Vec<pb::Cambio>>;
+
+pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, cubo: Cubo<'_>, proyectadas: &mut PlazasProyectadas) -> Entrega {
     let (mut plazas, mut cambios) = (Vec::new(), Vec::new());
     for (&(clase, id), &pertenece) in &cubo.entidades {
         if clase == Clase::Asentamiento && matches!(a, Ambito::Asentamiento(_) | Ambito::Admin) {
             let (cambio, despues) = interior::cambio_de_plaza(n, id, s.plazas.get(&id));
             cambios.extend(cambio);
             plazas.push((id, despues));
+            continue;
+        }
+        if clase == Clase::Asentamiento {
+            let propia = n.estado().asentamientos.get(&id).is_some_and(|x| propios::de_su_faccion(n, s.espectador(), x.faccion));
+            cambios.extend(proyectadas.entry((id, pertenece, propia)).or_insert_with(|| propios::cambios(n, s.espectador(), clase, id, pertenece)).iter().cloned());
             continue;
         }
         cambios.extend(propios::cambios(n, s.espectador(), clase, id, pertenece));

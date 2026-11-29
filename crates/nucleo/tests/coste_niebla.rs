@@ -2,19 +2,18 @@
 //! (cada orden y cada llegada tocan la columna y la hacen barrer lo andado). Solo usa la API del núcleo de antes de T3d, para medirse igual contra la base:
 //! `cargo test --release -p nucleo --test coste_niebla -- --ignored --nocapture`. Se omite sin el artefacto de mundo real.
 
+mod comun;
+
 use base::{Punto, Rng, MS_POR_MINUTO};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas};
 use rutas::Rutas;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<(Arc<Mundo>, Arc<Rutas>)> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-    let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-    let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-    let r = Arc::new(Rutas::desde_mundo(&m));
-    Some((Arc::new(m), r))
+    comun::real::mundo().cloned()
 }
 
 /// Un punto en tierra al azar dentro de `r` milésimas de `c`.

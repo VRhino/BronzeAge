@@ -729,10 +729,8 @@ impl Nucleo {
                 None
             }
             LadoDelFondo::Carro => {
-                let (columna, capacidad, a_la_puerta) = self.carro_en_campamento(heroe, campamento)?;
-                if a_la_puerta && columna.is_some_and(|c| self.estado.ejercitos[&c].columna.lider != heroe) {
-                    return Err(rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder de la columna mueve lo de su carro".into()));
-                }
+                // A la puerta, solo el Líder: lo mira `carro_en_campamento`.
+                let (columna, capacidad, _) = self.carro_en_campamento(heroe, campamento)?;
                 Some((columna, capacidad))
             }
         };

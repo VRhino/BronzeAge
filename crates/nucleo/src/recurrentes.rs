@@ -19,6 +19,8 @@ pub const DOC_RECURRENTES: &str = include_str!("../../../Docs/Mechanics/Misiones
 pub const DIA: Instante = 24 * 60 * 60 * 1_000;
 /// Una semana de mundo.
 pub const SEMANA: Instante = 7 * DIA;
+/// Lo que una misión vencida con algo cumplido sigue en el tablón para reclamarla (Misiones_Recurrentes §5): 7 días.
+pub const GRACIA_RECLAMAR: Instante = 7 * DIA;
 /// Los huecos de cada tablón: 7 diarias y 7 semanales (decisión del autor del 2026-10-28).
 pub const HUECOS: usize = 7;
 
@@ -433,7 +435,9 @@ impl EstadoRecurrentes {
                 m.vencer();
             }
         }
-        tablon.misiones.retain(|m| m.hasta > t || m.por_reclamar());
+        // Una vencida con algo por reclamar se queda hasta `GRACIA_RECLAMAR` tras vencer; después se va aunque no se reclame (decisión del autor del 2026-11-29,
+        // hallazgo 35: había misiones que nadie podía reclamar y no se iban nunca).
+        tablon.misiones.retain(|m| m.hasta > t || (m.por_reclamar() && t < m.hasta + GRACIA_RECLAMAR));
         let c = &self.catalogo;
         if semanal {
             tablon.diarias = c.resolver(ambito, Duracion::Dia, tablon.elegidas_diarias.as_deref());
@@ -645,6 +649,25 @@ mod pruebas {
         assert_eq!(EstadoRecurrentes::siguiente_dia(4 * DIA), 5 * DIA);
         assert_eq!(e.siguiente_semana(3 * DIA + 5_000), 10 * DIA);
         assert!(e.es_semanal(10 * DIA) && !e.es_semanal(9 * DIA));
+    }
+
+    /// Hallazgo 35 (decisión del autor del 2026-11-29): una vencida con algo cumplido se puede reclamar hasta 7 días después de vencer; luego se va aunque nadie la reclame.
+    #[test]
+    fn una_vencida_por_reclamar_se_queda_7_dias_y_luego_se_va() {
+        let e = EstadoRecurrentes::nuevo(Arc::new(Catalogo::cargar(&reglas())), 0);
+        let mut t = e.tablon_nuevo(Dueno::Asentamiento(3), 0).unwrap();
+        let i = t.misiones.iter().position(|m| matches!(m.progreso, Progreso::Individual(_))).expect("una individual");
+        if let Progreso::Individual(a) = &mut t.misiones[i].progreso {
+            a.insert(7, Aceptacion { contadores: BTreeMap::new(), situacion: Situacion::Cumplida });
+        }
+        let (id, hasta) = (t.misiones[i].def.id.clone(), t.misiones[i].hasta);
+        let sigue = |t: &Tablon| t.misiones.iter().any(|m| m.def.id == id && m.hasta == hasta);
+        e.renovar(Ambito::Asentamiento, &mut t, hasta);
+        assert!(sigue(&t), "recién vencida, se puede reclamar");
+        e.renovar(Ambito::Asentamiento, &mut t, hasta + GRACIA_RECLAMAR - DIA);
+        assert!(sigue(&t), "al sexto día, también");
+        e.renovar(Ambito::Asentamiento, &mut t, hasta + GRACIA_RECLAMAR);
+        assert!(!sigue(&t), "a los 7 días se va sin reclamar");
     }
 
     #[test]

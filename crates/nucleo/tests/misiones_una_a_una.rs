@@ -386,7 +386,8 @@ fn h13_repartir_los_puntos_de_atributo() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let h = x.heroe("ana", 0);
-    assert!(!x.ord("ana", Comando::RepartirPuntos { heroe: h, fuerza: 1, destreza: 0, armadura: 0, vitalidad: 0 }).aceptada());
+    let r = x.ord("ana", Comando::RepartirPuntos { heroe: h, fuerza: 1, destreza: 0, armadura: 0, vitalidad: 0 });
+    assert!(matches!(&r.resultado, nucleo::Resultado::Rechazada { codigo, .. } if *codigo == "heroe.puntos_insuficientes"), "{r:?}");
     assert!(!x.cumplida(Dueno::Heroe(h), "H13"));
 }
 
