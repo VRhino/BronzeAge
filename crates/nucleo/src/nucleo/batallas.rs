@@ -613,6 +613,10 @@ impl Nucleo {
         }
         let ticket = Ticket { plaza: ap.plaza, ..Ticket::nuevo(&cr, ap.contexto, ap.atacante, ap.defensor) };
         let mut b = Batalla::abrir(&cr, id, ap.iniciada_por, ap.punto, ticket, ap.bloqueo, t);
+        // Nada del ticket está ya en otra batalla: quien llama lo comprueba con los candados (revisión del 2026-11-29, hallazgo 108: si no, la segunda batalla pisaría el candado de
+        // la primera y su resultado reviviría a los caídos de la otra).
+        debug_assert!(b.escuadras_con_candado().iter().all(|&s| self.escuadra(s).is_none_or(|(_, x)| x.reserva_batalla.is_none())), "una escuadra del ticket ya está en otra batalla");
+        debug_assert!(b.bloqueo.ejercitos.iter().all(|c| self.estado.ejercitos.get(c).is_none_or(|e| !e.en_batalla)), "una columna del ticket ya está en otra batalla");
         // Antes de apartar las columnas, que pierden su plan.
         b.procedencias = self.procedencias_de(t, &b);
         self.reservar(&b.escuadras_con_candado(), Some(id));

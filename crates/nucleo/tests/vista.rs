@@ -787,3 +787,79 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_muralla_y_sus_obras_pero_no_su_col
     // Nada más del interior.
     assert!(a.almacen.is_empty() && a.poblacion.is_none() && a.cargos.is_none() && a.presentes_ids.is_empty() && a.politicas_activas.is_empty());
 }
+
+// ───────────────────────────── Revisión del 2026-11-29 (séptima parte) ─────────────────────────────
+
+/// Lo que la Facción `f` (o el héroe sin Facción) recibe en su VISTA, mirado por `quien`, en todo el mapa.
+fn mira_todo(n: &Nucleo, p: Perspectiva, quien: u64) -> BTreeMap<(i32, String), Cuerpo> {
+    Mirada::de(n, p).contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.clave.clone(), v.cuerpo()?))).collect()
+}
+
+/// Hallazgo 101: una columna ajena que entró con todo en un lugar ni se ve ni ve hasta que vuelve al mapa (Niebla_De_Guerra §2.3), aunque el sitio esté a la vista.
+#[test]
+fn la_columna_ajena_que_entro_en_un_lugar_no_sale_en_la_vista() {
+    let m = con_mundo!();
+    let mut x = escenario(m);
+    let (plaza, centro, ana) = (x.plaza, x.centro, x.ana);
+    let col = x.n.crear_ejercito(x.n.ahora(), "zoe", 2, Punto::new(centro.x + 2_000, centro.y), 500, 100_000).unwrap();
+    let zoe = x.n.ejercito(col).unwrap().columna.lider;
+    let clave = (TipoEntidad::Ejercito as i32, ids::ejercito(col));
+    assert!(mira_todo(&x.n, Perspectiva::Faccion(1), ana).contains_key(&clave), "en el mapa, junto a la plaza, se ve");
+    // Entra con todo en la plaza, que le abre la puerta.
+    x.ok("admin", comun::acceso(plaza, true, true, true));
+    x.ok("zoe", Comando::Guarnecer { asentamiento: plaza, heroe: zoe });
+    assert!(!x.n.en_el_mapa(col), "dentro, con su columna");
+    let vista = mira_todo(&x.n, Perspectiva::Faccion(1), ana);
+    assert!(!vista.contains_key(&clave), "dentro de la plaza, no (su héroe, de visita en la plaza de F1, sí lo ve F1 por su plaza)");
+}
+
+/// Hallazgo 104 (decisión del autor): el campamento de mercenarios se ve tal cual desde fuera, salvo quién está dentro, como el tablón.
+#[test]
+fn la_vista_del_campamento_no_dice_quien_esta_dentro() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let dora = x.dora;
+    let vista = mira_todo(&x.n, Perspectiva::Heroe(dora), dora);
+    let Some(Cuerpo::CampamentoMercenarios(c)) = vista.get(&(TipoEntidad::CampamentoMercenarios as i32, ids::campamento(0))) else { panic!("ve el campamento donde está") };
+    assert!(c.presentes_ids.is_empty() && c.residentes_ids.is_empty() && c.prestamos_ids.is_empty(), "{c:?}");
+}
+
+/// Hallazgo 102: la caravana ajena que vuelve a casa desde tu plaza lleva en `destino` tu plaza, pero no es tuya: fuera de la vista no se ve (antes llegaba entera, con su carga, su
+/// escolta y su plan hasta casa, a través de la niebla).
+#[test]
+fn la_caravana_ajena_que_vuelve_de_tu_plaza_no_se_ve_a_traves_de_la_niebla() {
+    use asentamiento::Recurso::{Cobre, Madera};
+    use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
+    let m = con_mundo!();
+    let mut x = escenario(m);
+    let (plaza, ana) = (x.plaza, x.ana);
+    let sitio = sitio_rico(&x.n, &m.0, 3, 2);
+    let col = x.n.crear_ejercito(x.n.ahora(), "bea", 2, sitio, 500, 100_000).unwrap();
+    x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
+    let suya = x.ok("bea", Comando::Fundar { ejercito: col }).creadas[0];
+    for p in [plaza, suya] {
+        x.ok("admin", Comando::DarRecursos { asentamiento: p, recurso: Madera, cantidad: 350_000 });
+        x.ok("admin", Comando::AnadirEdificio { asentamiento: p, tipo: asentamiento::catalogo::Tipo::Mercado });
+        x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: p, pausada: false });
+    }
+    let t = x.n.ahora() + 9 * 60 * MS_POR_MINUTO;
+    x.n.avanzar_hasta(t);
+    let k = x.ok("admin", Comando::CrearCaravana { asentamiento: suya }).creadas[0];
+    x.ok("admin", Comando::ReservarCaravana { caravana: k, reservada: true });
+    x.ok("admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
+    x.ok("admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    x.ok("admin", Comando::DarRecursos { asentamiento: suya, recurso: Cobre, cantidad: 100_000 });
+    x.ok("admin", Comando::PrepararCaravana { caravana: k, destino: plaza, carga: vec![(Cobre, 10_000)], salir_en: None, escolta: None });
+    for _ in 0..(3 * 24 * 6) {
+        if x.n.caravana(k).is_some_and(|c| c.estado == EstadoCaravana::Retornando) {
+            break;
+        }
+        let t = x.n.ahora() + 10 * MS_POR_MINUTO;
+        x.n.avanzar_hasta(t);
+    }
+    let plan = x.n.caravana(k).and_then(|c| c.plan.clone()).expect("vuelve a casa");
+    assert_eq!(x.n.caravana(k).unwrap().destino, Some(plaza as u32), "de vuelta, `destino` es la plaza de la que viene");
+    x.n.avanzar_hasta((plan.inicio().unwrap() + plan.fin().unwrap()) / 2);
+    assert_eq!(x.n.caravana(k).unwrap().estado, EstadoCaravana::Retornando);
+    assert!(!mira_todo(&x.n, Perspectiva::Faccion(1), ana).contains_key(&(TipoEntidad::Caravana as i32, ids::caravana(k))), "a medio camino de casa, F1 ya no la ve");
+}

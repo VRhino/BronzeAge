@@ -2053,10 +2053,9 @@ fn ni_el_pueblo_ni_la_aldea_se_marcan_donde_su_maqueta_quedaria_dentro_del_cauce
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: pos, cultivo: Cultivo::Trigo }), rechazos::PUEBLO_JUNTO_AL_RIO);
     assert_eq!(e.n.hash_estado(), rastro, "los rechazos no dejan rastro");
     // El sitio que propone el panel de la aldea queda con sus campos fuera del cauce.
-    if let Some(p) = e.n.sitio_de_aldea(plaza, Cultivo::Trigo) {
-        let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
-        assert!(d >= (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.aldea) as f64, "a {d} del río");
-    }
+    let p = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("el panel propone un sitio");
+    let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
+    assert!(d >= (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.aldea) as f64, "a {d} del río");
 }
 
 // ───────────────────────────── Cancelar la obra de un pueblo o su mejora (2026-11-19) ─────────────────────────────

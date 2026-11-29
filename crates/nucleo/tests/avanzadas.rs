@@ -1743,7 +1743,8 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     // Una escuadra en la guarnición de una avanzada también va y vuelve.
     let mut s = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     s.combate.avanzadas.get_mut(&9).unwrap().escuadras[0].contenedor = Contenedor::Avanzada(5);
-    assert_eq!(s.combate.avanzadas[&9].escuadras[0].contenedor, Contenedor::Avanzada(5));
+    let leido = nucleo::Estado::deserializar(&s.serializar(), &reglas, "h").unwrap();
+    assert_eq!(leido.combate.avanzadas[&9].escuadras[0].contenedor, Contenedor::Avanzada(5), "por la foto (revisión del 2026-11-29, hallazgo 110: antes no pasaba por ella)");
 }
 
 #[test]

@@ -106,6 +106,10 @@ impl Nucleo {
         if hn.heroe.residencia.is_none() {
             return Err(Respuesta::rechazo(rechazos::HEROE_SIN_RESIDENCIA, "sin residencia no hay almacén personal ni campamento donde dejar la recompensa", v));
         }
+        for &(tropa, _) in tropas {
+            self.escuadra_de_tropa_libre(heroe, tropa)?;
+        }
+        let hn = self.heroe(heroe).expect("existe");
         let lleva: Mil = hn.almacen_personal.values().sum();
         if lleva + entregas.iter().map(|&(_, n)| n).sum::<Mil>() > self.estado.reglas.economia.comercio.mercenarios.capacidad_almacen_personal {
             return Err(Respuesta::rechazo(rechazos::ALMACEN_PERSONAL_LLENO, "la recompensa no cabe en tu almacén personal", v));

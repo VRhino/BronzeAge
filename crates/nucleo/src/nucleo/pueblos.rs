@@ -72,6 +72,11 @@ impl Nucleo {
     /// Dónde está un pueblo (la posición de su nodo en el mapa).
     pub fn posicion_de_pueblo(&self, id: u64) -> Option<Punto> {
         let (_, p) = self.pueblo(id)?;
+        self.posicion_del_pueblo(p)
+    }
+
+    /// Como [`Self::posicion_de_pueblo`], con el pueblo ya en la mano (sin buscarlo en todas las plazas).
+    pub fn posicion_del_pueblo(&self, p: &asentamiento::pueblos::Pueblo) -> Option<Punto> {
         crate::economia::posicion_de_pueblo(&self.geografia.as_ref()?.mapa.nodos, p)
     }
 

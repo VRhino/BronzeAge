@@ -297,7 +297,7 @@ es igual para todos los héroes.
   campamento no tenga Centro Urbano (solo las tropas de la leva que ya tiene). Hecho `mercenarios.leva_recibida`. Encarece su tarifa, porque es tropa suya.
 - **Escuadra de premio** (`reclamar_premio_de_rango`). En su **campamento base** (el de su contrato o, sin contrato, aquel donde reside: `mercenarios.no_resides` si ninguno), dentro o
   con la columna a la puerta (`campamento.fuera_de_la_puerta`), cambia un premio (`mercenario.sin_premio`) por una escuadra completa y suya de una tropa de su licencia
-  (`mercenario.fuera_de_licencia`). Si ya tiene esa tropa se la reponen entera, donde esté; si ya está completa, el premio no se gasta (`mercenarios.al_tope`); si no la tiene, nace en
+  (`mercenario.fuera_de_licencia`). Si ya tiene esa tropa se la reponen entera, donde esté, salvo si está en una batalla (`escuadra.en_batalla`, 2026-11-29: el resultado la dejaría con los supervivientes de los que entraron y se perderían el premio y los soldados; lo mismo con la tropa de una recompensa); si ya está completa, el premio no se gasta (`mercenarios.al_tope`); si no la tiene, nace en
   el campamento. La orden devuelve la escuadra nueva. Hecho `mercenarios.premio_reclamado`.
 - **Licencia de reclutar.** En su campamento recluta, además de lo que el campamento ofrece a todos, las tropas **de su edificio militar** hasta el escalón de su rango **en cuanto
   alguien en el mundo ha descubierto su tecnología** (de arranque o con `campamento_libre_en`), sin esperar las 72 h ni a la mitad de las Facciones. No salta Eras y no cambia de

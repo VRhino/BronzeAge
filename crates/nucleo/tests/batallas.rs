@@ -970,7 +970,7 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
 }
 
 #[test]
-fn en_una_batalla_campal_nadie_de_fuera_se_une_y_la_persecucion_pide_bando() {
+fn en_una_batalla_campal_nadie_de_fuera_se_une() {
     let (mut x, id) = batalla_abierta();
     let otra = columna(&mut x.n, "gus", 3, Punto::new(c(10, 2).x + 500, c(10, 2).y + 500));
     dar(&mut x.n, "dg", otra.1, Tropa::EspadachinesBronce);
@@ -1556,7 +1556,12 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     // Asignada a los dos humanos del lado de los defensores y a ana, en curso y resultado: gana el atacante.
     let defensores = [beto, visitante.1, tarde.1];
     en_curso(&mut e.n, id, t + 50_000, &[ana.1, beto]);
-    let vivos0 = defensores.map(|h| e.n.heroe(h).unwrap().heroe.escuadras.iter().map(|s| s.cantidad).sum::<i64>());
+    // Lo que lleva cada defensor y cuántas de sus escuadras entran en la batalla (de cada una mueren 4).
+    let en_batalla: Vec<u64> = e.n.batalla(id).unwrap().escuadras_de().map(|s| s.id).collect();
+    let vivos0 = defensores.map(|h| {
+        let x = &e.n.heroe(h).unwrap().heroe.escuadras;
+        (x.iter().map(|s| s.cantidad).sum::<i64>(), x.iter().filter(|s| en_batalla.contains(&s.id)).count() as i64)
+    });
     let res = resultado(&e.n, id, Lado::Atacante, 4);
     assert_eq!(res.por_heroe.len(), 4, "ana, beto, carla (en el ticket) y dora (incorporada)");
     let faccion_vieja = e.n.estado().asentamientos[&b].faccion;
@@ -1570,9 +1575,13 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     assert_eq!((c.2.clone(), dato(c, "faccion"), dato(c, "faccionAnterior"), dato(c, "ejercito")), (vec![b], 1, 2, ana.0 as i64));
     // Los defensores: heridos (perdieron), desalojados con las escuadras que les quedaron; el residente a su nueva casa.
     assert!(defensores.iter().all(|&h| e.n.heroe_herido(h)) && !e.n.heroe_herido(ana.1));
-    assert!(matches!(e.n.heroe(beto).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(_)), "sale a la calle");
+    assert!(defensores.iter().all(|&h| matches!(e.n.heroe(h).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(_))), "salen a la calle");
     assert_eq!(e.n.heroe(beto).unwrap().heroe.residencia, Some(Residencia::Campamento(campamento_mas_cercano(&m.0, e.pos(b)))));
-    assert!(vivos0.iter().all(|&v| v > 0));
+    // Con las escuadras que les quedaron, medidas después del resultado (revisión del 2026-11-29, hallazgo 110: antes se medía antes de aplicarlo).
+    for (&h, &(antes, k)) in defensores.iter().zip(&vivos0) {
+        let ahora: i64 = e.n.heroe(h).unwrap().heroe.escuadras.iter().map(|s| s.cantidad).sum();
+        assert!(k > 0 && ahora == antes - 4 * k, "héroe {h}: {antes} − 4 × {k} ≠ {ahora}");
+    }
     assert_eq!(hechos(&e.n, "batalla.aplicada")[0].0, t + 5 * MIN);
     assert!(e.n.bloqueos().asentamientos.is_empty() && !e.n.ejercito(ana.0).unwrap().en_batalla && !e.n.ejercito(visitante.0).unwrap().en_batalla);
     // Una conquista nueva descarta los plazos de la anterior y la plaza ya no está bloqueada: sus órdenes vuelven.
@@ -2859,4 +2868,35 @@ fn una_formacion_cuyo_plazo_vence_en_una_batalla_no_se_deshace_hasta_que_sale_de
     assert!(aplicar(&mut e.n, vence + 2 * MIN, "res", id, res).aceptada());
     assert_ne!(e.n.heroe(eli).unwrap().columna, Some(cd), "al salir de la batalla, sí");
     assert!(!e.n.ejercito(cd).unwrap().columna.es_formacion());
+}
+
+/// Revisión del 2026-11-29 (hallazgo 109): una persecución (dos columnas personales) se juega con Unity como `CampoAbierto { solitarios: true }`, y a ella solo se une una columna personal,
+/// eligiendo bando (Batalla_Unity_Ciclo §7).
+#[test]
+fn a_una_persecucion_solo_se_une_una_columna_personal_y_eligiendo_bando() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let (a, b) = (e.a, e.b);
+    let (dani, eli, zed) = (e.heroe_en(&m.0, "dani", 1, a), e.heroe_en(&m.0, "eli", 1, a), e.heroe_en(&m.0, "zed", 2, b));
+    let salir = |e: &mut Esc, cuenta: &str, plaza: u64, heroe: u64| {
+        let escuadras = e.defensor(heroe, &[Tropa::MiliciaLanceros]);
+        e.ok(cuenta, Comando::SalirAlMundo { asentamiento: plaza, heroe, escuadras, carga: vec![] }).creadas[0]
+    };
+    let cz = salir(&mut e, "zed", b, zed);
+    let cd = salir(&mut e, "dani", a, dani);
+    salir(&mut e, "eli", a, eli);
+    let junto = e.n.ejercito(cd).unwrap().posicion;
+    e.ok("zed", Comando::MarcharA { ejercito: cz, destino: Punto::new(junto.x + 1_000, junto.y) });
+    let fin = e.n.ejercito(cz).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(fin);
+    assert!(e.atacar("zed", zed, ObjetivoAtaque::Ejercito(cd), true).aceptada());
+    let id = e.n.batallas().next().expect("una batalla de Unity").id;
+    assert!(matches!(e.n.batalla(id).unwrap().ticket.contexto, combate::ciclo::Contexto::CampoAbierto { solitarios: true, .. }), "una persecución");
+    let unirse = |heroe, lado| Comando::UnirseABatalla { heroe, batalla: id, lado, escuadras: vec![] };
+    // Un ejército no se une, aunque elija bando.
+    let ej = e.ejercito("gus", 1, junto, &[Tropa::MiliciaLanceros]);
+    assert_eq!(codigo(&e.ord("gus", unirse(ej.1, Some(Lado::Defensor)))), rechazos::BATALLA_SOLO_PERSONALES);
+    // Una columna personal, sin bando no; eligiéndolo, sí.
+    assert_eq!(codigo(&e.ord("eli", unirse(eli, None))), rechazos::BATALLA_LADO_OBLIGATORIO);
+    assert!(e.ord("eli", unirse(eli, Some(Lado::Defensor))).aceptada());
 }

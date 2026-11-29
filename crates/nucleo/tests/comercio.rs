@@ -387,7 +387,7 @@ fn un_trueque_entre_plazas_de_la_misma_faccion_cobra_el_3_por_ciento_y_no_toca_l
     let valor = {
         e.n.tabla_de_precios().valor(&[(Madera, 300_000)].into_iter().collect())
     };
-    assert!(comision_1 < valor * 5 / 100 + 2, "{comision_1} {valor}");
+    assert!((comision_1 - valor * 3 / 100).abs() < 1_000, "el 3 %, en unidades enteras: {comision_1} {valor}");
     e.ok("admin", Comando::AdjuntarCaravana { caravana: cc, ejercito: col_en_a });
     e.ok("ana", Comando::EntregarDeCaravana { ejercito: col_en_a, caravana: cc, acuerdo: tr });
     assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Cumplido);

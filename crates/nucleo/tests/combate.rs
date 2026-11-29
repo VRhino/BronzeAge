@@ -1114,7 +1114,7 @@ fn si_la_caravana_resiste_el_atacante_pierde_el_25_por_ciento_y_sus_heroes_queda
     assert!(r.aceptada(), "{r:?}");
     let h = &hechos(&e.n, "combate.caravana_resiste")[0];
     assert_eq!((dato(h, "carros"), dato(h, "heridos"), dato(h, "botin")), (0, 1, 0));
-    assert!(dato(h, "defensa") >= 26_000 * 125 / 100 || dato(h, "aguante") == 0 || dato(h, "defensa") == 32_500, "la defensa base es 26 y con aguante 32,5: {h:?}");
+    assert_eq!((dato(h, "aguante"), dato(h, "defensa")), (1, 32_500), "la defensa base es 26 y con aguante 32,5: {h:?}");
     assert!(e.n.heroe_herido(solo.1));
     assert_eq!(e.n.tecnologia().contador(Contador::CaravanasDestruidasOCapturadas), 0, "la caravana que resiste no cuenta");
     let k = e.n.caravana(ca).unwrap();
@@ -1170,6 +1170,20 @@ fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
 
 /// La plaza madre de «ana» (F1, nivel 2) con un pueblo de cobre levantado y activo, y su carro. `Esc.b` no se usa.
 fn con_pueblo(m: &M, semilla: u64) -> (Esc, u64) {
+    let (mut e, pueblo) = con_pueblo_marcado(m, semilla);
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let col = e.n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 100_000 });
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 12_000 });
+    e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo });
+    let EstadoPueblo::EnObra { completa_en } = e.n.pueblo(pueblo).unwrap().1.estado else { panic!("debía estar en obra") };
+    e.n.avanzar_hasta(completa_en + MIN);
+    assert!(e.n.pueblo(pueblo).unwrap().1.activo());
+    (e, pueblo)
+}
+
+/// Como [`con_pueblo`], con el pueblo solo marcado: una obra a la espera de sus materiales.
+fn con_pueblo_marcado(m: &M, semilla: u64) -> (Esc, u64) {
     // El almacén local de antes (500, el del carro): desde el 2026-11-05 mide 1.000 y su mitad protegida es justo lo que llena el carro, así que el pueblo apenas pasa de ella.
     let mut arr = arranque(m, semilla);
     std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).pueblos.capacidad_almacen = 500_000;
@@ -1192,15 +1206,19 @@ fn con_pueblo(m: &M, semilla: u64) -> (Esc, u64) {
         e.ok("admin", Comando::AgrandarZona { asentamiento: a });
     }
     let pueblo = e.ok("ana", Comando::MarcarPueblo { asentamiento: a, nodo: cobre }).creadas[0];
-    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
-    let col = e.n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
-    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 100_000 });
-    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 12_000 });
-    e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo });
-    let EstadoPueblo::EnObra { completa_en } = e.n.pueblo(pueblo).unwrap().1.estado else { panic!("debía estar en obra") };
-    e.n.avanzar_hasta(completa_en + MIN);
-    assert!(e.n.pueblo(pueblo).unwrap().1.activo());
     (e, pueblo)
+}
+
+/// Revisión del 2026-11-29 (hallazgo 110): un pueblo que aún es una obra no tiene almacén ni guarnición: no se ataca (`combate.pueblo_inactivo`), y el rechazo no deja rastro.
+#[test]
+fn un_pueblo_que_aun_es_una_obra_no_se_ataca() {
+    let m = con_mundo!();
+    let (mut e, pueblo) = con_pueblo_marcado(m, 7);
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::EspadachinesBronce]);
+    let rastro0 = rastro(&e.n);
+    assert_eq!(codigo(&e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(pueblo), true)), rechazos::COMBATE_PUEBLO_INACTIVO);
+    assert_eq!(rastro(&e.n), rastro0);
 }
 
 /// Una columna personal de `cuenta`, ciudadana de `faccion`: su héroe nace en el campamento 0 y sale de él sin tropas (las de administración nacen ejército).
