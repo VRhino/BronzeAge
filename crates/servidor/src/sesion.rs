@@ -159,13 +159,17 @@ struct Receptor {
     red: Arc<crate::MetricasRed>,
     /// La IP del otro extremo.
     ip: Option<IpAddr>,
+    /// Cuándo llegó lo último del cliente (una trama, un ping o un pong del WebSocket).
+    ultimo: Instant,
 }
 
 impl Receptor {
     /// Siguiente mensaje del cliente. Cancel-safe: solo espera en `stream.next()`.
     async fn siguiente(&mut self) -> Entrada {
         loop {
-            match self.stream.next().await {
+            let m = self.stream.next().await;
+            self.ultimo = Instant::now();
+            match m {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return Entrada::Cierre,
                 Some(Ok(Message::Binary(b))) => {
                     self.red.tramas_recibidas.fetch_add(1, Ordering::Relaxed);
@@ -230,6 +234,11 @@ impl Emisor {
     async fn cerrar(&mut self) {
         let _ = timeout(self.escritura, self.sink.close()).await;
     }
+    /// Un ping del WebSocket: el cliente lo contesta solo y su pong cuenta como señal de vida.
+    async fn ping(&mut self) -> bool {
+        let r = timeout(self.escritura, self.sink.send(Message::Ping(Vec::new().into()))).await;
+        self.a_tiempo(r)
+    }
 }
 
 // ───────────────────────────── Sesión ─────────────────────────────
@@ -270,7 +279,7 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         nivel: ctx.config.nivel_zstd,
         nombres: ctx.config.nombres.clone(),
     };
-    let mut rx = Receptor { stream, max: ctx.config.max_trama_cliente, red: ctx.config.red.clone(), ip };
+    let mut rx = Receptor { stream, max: ctx.config.max_trama_cliente, red: ctx.config.red.clone(), ip, ultimo: Instant::now() };
     let id = ctx.siguiente_id.fetch_add(1, Ordering::Relaxed);
     let (fin_tx, fin_rx) = watch::channel(false);
     let expulsar = Arc::new(Notify::new());
@@ -420,8 +429,15 @@ async fn bucle<A: Autenticador>(
     // Freno de la vista: `vista_libre` es el instante desde el que puede pasar otra al núcleo; una que llega antes se guarda en `vista_pendiente` (pisando la anterior) y sale al cumplirse el plazo.
     let mut vista_libre = Instant::now();
     let mut vista_pendiente: Option<Rectangulo> = None;
+    let mut latido = tokio::time::interval_at(Instant::now() + ctx.config.latido_ws, ctx.config.latido_ws);
     loop {
         tokio::select! {
+            _ = latido.tick() => {
+                // Sin noticias del cliente en `timeout_inactividad`: conexión muerta. Se cierra como una caída (`Cierre`), y el núcleo lo trata así.
+                if rx.ultimo.elapsed() >= ctx.config.timeout_inactividad || !em.ping().await {
+                    return;
+                }
+            }
             _ = sleep_until(vista_libre), if vista_pendiente.is_some() => {
                 let Some(rect) = vista_pendiente.take() else { continue };
                 vista_libre = Instant::now() + ctx.config.intervalo_vista;

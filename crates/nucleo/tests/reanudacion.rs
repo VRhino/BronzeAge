@@ -668,10 +668,11 @@ async fn version_esperada_obsoleta_se_rechaza_y_una_orden_repetida_no_se_aplica_
 
 // ───────────────────────────── 4. Tras un reinicio ─────────────────────────────
 
-/// Duda 5 de T3b (y 4 de T3c): el registro que el núcleo persistente repite al recuperarse lleva las pertenencias, así que quien conserva una versión de antes del reinicio (y no anterior a la última
-/// foto) reanuda por deltas todos sus ámbitos, y queda como con una foto nueva; antes, toda versión anterior a la recuperada pedía foto.
+/// Duda 5 de T3b (y 4 de T3c): el registro que el núcleo persistente repite al recuperarse lleva las pertenencias, así que tras una **caída** quien conserva una versión de antes (y no anterior a
+/// la última foto) reanuda por deltas. Tras una **parada limpia** (decisión del autor del 2026-11-29, revisión del motor, hallazgo 3) el núcleo apaga con una foto y no queda nada que repetir:
+/// quien vuelve recibe la foto entera de sus ámbitos, y queda igual que con una sesión nueva.
 #[tokio::test]
-async fn tras_un_reinicio_quien_conserva_una_version_de_antes_reanuda_por_deltas() {
+async fn tras_una_parada_limpia_quien_conserva_una_version_de_antes_recibe_la_foto_entera() {
     let m = con_mundo!();
     let dir = tempfile::tempdir().unwrap();
     let ajustes = Ajustes { foto_cada: 0, latido_ms: 0, ..Ajustes::default() };
@@ -703,7 +704,7 @@ async fn tras_un_reinicio_quien_conserva_una_version_de_antes_reanuda_por_deltas
     let (version, hash) = (vivo.version(), vivo.hash_estado());
     drop(vivo);
 
-    // Se recupera (sin foto: el registro entero) y ana vuelve con lo de a mitad.
+    // Se recupera (de la foto de la parada, sin nada que repetir) y ana vuelve con lo de a mitad.
     let recuperado = Nucleo::con_persistencia(arranque(m, 4, ajustes), dir.path(), Default::default()).expect("se recupera");
     assert!(recuperado.recuperado());
     assert_eq!((recuperado.version(), recuperado.hash_estado()), (version, hash), "el mismo mundo");
@@ -712,7 +713,7 @@ async fn tras_un_reinicio_quien_conserva_una_version_de_antes_reanuda_por_deltas
     c.cerrar().await;
     let (c, reanudada, _, b) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &de_antes).await;
     let decisiones: Vec<(String, i32)> = b.ambitos.iter().map(|x| (clave_de_ambito(&x.ambito), x.decision)).collect();
-    assert!(decisiones.iter().all(|(_, d)| *d == pb::DecisionReanudacion::ReanudaConDeltas as i32), "todo por deltas tras el reinicio: {decisiones:?}");
+    assert!(decisiones.iter().all(|(_, d)| *d == pb::DecisionReanudacion::ReanudaConFoto as i32), "todo con foto tras la parada limpia: {decisiones:?}");
     assert_eq!(reanudada.contenido(), nueva.contenido(), "reanudar tras el reinicio deja lo mismo que una foto nueva");
     c.cerrar().await;
     w.parar().await;

@@ -1475,6 +1475,11 @@ impl Nucleo {
     /// experiencia de Facción la da `aplicar_resultado` (5C), y la de bandidos, la captura del campamento.
     fn consecuencias_de_batalla(&mut self, t: Instante, b: &Batalla, res: &ResultadoDeBatalla, efectos: &Efectos) {
         let (ganador, perdedor) = (res.ganador, res.ganador.otro());
+        // La plaza madre ya es del atacante (la conquistó otra batalla mientras esta duraba): su pueblo o su avanzada ya son suyos y no se saquean ni caen
+        // (revisión del 2026-11-29; el asedio ya lo miraba).
+        let ya_es_suya = |madre: Option<u64>| madre.and_then(|m| self.estado.asentamientos.get(&m)).is_some_and(|a| b.ticket.atacante.faccion == Some(a.faccion));
+        let avanzada_suya = matches!(b.ticket.contexto, Contexto::Avanzada { avanzada, .. } if ya_es_suya(self.avanzada(avanzada).and_then(|(m, _)| m)));
+        let pueblo_suyo = matches!(b.ticket.contexto, Contexto::SaqueoPueblo { pueblo, .. } if ya_es_suya(self.pueblo(pueblo).map(|(m, _)| m)));
         match &b.ticket.contexto {
             // Un asedio ganado por el atacante es una conquista: la plaza pasa a su Facción con el saqueo de siempre (sin Facción, no se conquista nada). Unity no
             // reporta daño: lo pone el saqueo. Ganado por el defensor, nada más (no hay pérdida de carro en un asedio).
@@ -1492,7 +1497,7 @@ impl Nucleo {
             }
             // Una avanzada atacada y ganada por el atacante cae como con números: se lleva el almacén que le quepa y queda destruida o en ruinas. Si ya no existe (su madre
             // cayó en ruinas durante la batalla) no queda nada que aplicar.
-            &Contexto::Avanzada { avanzada, .. } if ganador == Lado::Atacante => {
+            &Contexto::Avanzada { avanzada, .. } if ganador == Lado::Atacante && !avanzada_suya => {
                 if matches!(self.avanzada(avanzada), Some((Some(_), _))) {
                     self.castigo_a_los_defensores(b);
                 }
@@ -1515,7 +1520,7 @@ impl Nucleo {
                     self.captura_de_batalla(t, b, efectos);
                 }
             }
-            &Contexto::SaqueoPueblo { pueblo, .. } if ganador == Lado::Atacante => {
+            &Contexto::SaqueoPueblo { pueblo, .. } if ganador == Lado::Atacante && !pueblo_suyo => {
                 if let Some((madre, _)) = self.pueblo(pueblo) {
                     let cr = self.estado.reglas.economia.combate.clone();
                     let columnas = self.columnas_del_bando(b, Lado::Atacante);

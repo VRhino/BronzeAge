@@ -103,14 +103,6 @@ impl Nucleo {
         &self.estado.comercio.red
     }
 
-    /// La red tal como la verían las rutas de ahora: sin las caducadas (poda perezosa, sin tocar el estado).
-    fn red_vigente(&self) -> RedCaminos {
-        let mut red = self.estado.comercio.red.clone();
-        let (asentamientos, acarreo) = (&self.estado.asentamientos, &self.estado.comercio.rutas_acarreo);
-        red.podar(&self.estado.reglas.economia.comercio.red, self.estado.ahora, &|id| extremo_de_ruta(asentamientos, acarreo, id));
-        red
-    }
-
     /// Los pesos vigentes de la red (cuántas rutas pisan cada arista), sin las rutas caducadas.
     pub fn pesos_de_red(&self) -> std::collections::BTreeMap<Arista, u32> {
         comercio::red_caminos::pesos(self.rutas_vigentes())
@@ -125,9 +117,8 @@ impl Nucleo {
     /// `caminoCompartidoAbierto` (§7.4): ¿hay una arista fuera de toda zona que pisen ≥ 10 rutas de ≥ 3 Facciones? (el récord `caminos.compartidos`, el logro de
     /// `logistica_campana`, Era IV: `registrar_ruta_en_red`).
     pub fn camino_compartido_abierto(&self) -> bool {
-        let red = self.red_vigente();
         let discos: Vec<Disco> = self.discos().into_iter().map(|(_, d)| d).collect();
-        red.camino_compartido_abierto(&self.estado.reglas.economia.comercio.red, &|p| discos.iter().any(|d| territorio::en_zona(p, d, discos.iter())))
+        comercio::red_caminos::camino_compartido_abierto(self.rutas_vigentes(), &self.estado.reglas.economia.comercio.red, &|p| discos.iter().any(|d| territorio::en_zona(p, d, discos.iter())))
     }
 
     /// Las reglas militares que valen para la Facción `faccion` (sin Facción, las de todos): con su capacidad de víveres por héroe, ×1,5 con la Logística de campaña adoptada
@@ -680,7 +671,9 @@ impl Nucleo {
             _ => 0,
         };
         let existe = |id: u32| asentamientos.contains_key(&(id as u64));
-        let en_ruta = |acuerdo: u64, lado: Lado| flota.iter().any(|c| c.estado == EstadoCaravana::EnTransito && c.origen_acuerdo == Some((acuerdo, lado)));
+        // Los lados con cargamento en ruta, una pasada por la flota (revisión del 2026-11-29: antes se recorría la flota entera por cada lado de cada trueque del mundo).
+        let con_cargamento: std::collections::BTreeSet<(u64, Lado)> = flota.iter().filter(|c| c.estado == EstadoCaravana::EnTransito).filter_map(|c| c.origen_acuerdo).collect();
+        let en_ruta = |acuerdo: u64, lado: Lado| con_cargamento.contains(&(acuerdo, lado));
         let entorno = EntornoReparto { ahora: t, distancia: &distancia, existe: &existe, en_ruta: &en_ruta };
         lados_pendientes(&self.estado.reglas.economia.comercio.asignacion, &self.estado.comercio.acuerdos, &entorno).into_iter().filter(|p| p.origen as u64 == origen).collect()
     }

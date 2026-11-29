@@ -1924,6 +1924,29 @@ fn dentro_se_deja_en_el_almacen_local_solo_lo_que_produce_el_pueblo_y_se_carga_l
     assert_eq!((e.carga(c0)[&Cobre], e.pueblo(pueblo).almacen.cantidad(Cobre)), (capacidad - 1_000, 2_000), "a la puerta se deja");
 }
 
+/// Revisión del 2026-11-29 (hallazgo 1): el almacén del pueblo solo mueve unidades enteras y el carro gana o pierde lo mismo que él. Antes
+/// `CargarDePueblo { cantidad: 999 }` sacaba 0 del pueblo y metía 999 en el carro, y `DejarEnPueblo { cantidad: 1500 }` metía 1 y quitaba 1,5.
+#[test]
+fn cargar_y_dejar_en_un_pueblo_con_fracciones_no_crea_ni_destruye_mercancia() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let pueblo = e.pueblo_levantado();
+    let (c0, h0) = e.visita("ana", 1, pueblo);
+    e.ok("admin", Comando::DarSuministro { ejercito: c0, recurso: Cobre, cantidad: 3_000 });
+    e.ok("ana", Comando::EntrarEnPueblo { pueblo, heroe: h0 });
+    e.avanzar(0);
+    let suma = |e: &Escenario| e.carga(c0).get(&Cobre).copied().unwrap_or(0) + e.pueblo(pueblo).almacen.cantidad(Cobre);
+    let total = suma(&e);
+    e.ok("ana", Comando::DejarEnPueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 1_500 });
+    assert_eq!((e.carga(c0)[&Cobre], suma(&e)), (2_000, total), "deja una unidad y el carro pierde una");
+    let (v, hash) = (e.n.version(), e.n.hash_estado());
+    assert_eq!(e.rechazada("ana", Comando::CargarDePueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 999 }), rechazos::CANTIDAD_NO_POSITIVA);
+    assert_eq!(e.rechazada("ana", Comando::DejarEnPueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 999 }), rechazos::CANTIDAD_NO_POSITIVA);
+    assert_eq!((e.n.version(), e.n.hash_estado()), (v, hash), "menos de una unidad no deja rastro");
+    e.ok("ana", Comando::CargarDePueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 1_999 });
+    assert_eq!((e.carga(c0)[&Cobre], suma(&e)), (3_000, total), "carga una unidad y el carro gana una");
+}
+
 #[test]
 fn dentro_un_ciudadano_de_la_faccion_escolta_el_carro_de_acarreo_con_escuadras_de_su_columna_y_se_las_lleva_al_quitarla() {
     let m = con_mundo!();

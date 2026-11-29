@@ -60,6 +60,7 @@ fn rechazo_de_trueque(e: ErrorTrueque) -> (&'static str, &'static str) {
         ErrorTrueque::MismoAsentamiento => (TRUEQUE_MISMO_ASENTAMIENTO, "un trueque necesita dos asentamientos distintos"),
         ErrorTrueque::LadoVacio => (TRUEQUE_LADO_VACIO, "cada lado del trueque necesita al menos una línea"),
         ErrorTrueque::CantidadNoPositiva => (TRUEQUE_CANTIDAD_NO_POSITIVA, "las cantidades del trueque deben ser mayores que cero"),
+        ErrorTrueque::CantidadExcesiva => (TRUEQUE_CANTIDAD_EXCESIVA, "ninguna línea del trueque puede pasar de 50.000: lo más que lleva de una vez la flota de una plaza"),
         ErrorTrueque::RecursoRepetido => (TRUEQUE_RECURSO_REPETIDO, "un lado del trueque no puede repetir recurso"),
         ErrorTrueque::NoAutorizado => (NO_AUTORIZADO, "el comercio de la plaza es de su Tesorero o su Gobernador, residente y dentro"),
         ErrorTrueque::NoEstaPropuesto => (TRUEQUE_NO_ESTA_PROPUESTO, "el trueque ya no está pendiente de respuesta"),
@@ -73,6 +74,7 @@ fn rechazo_de_orden(e: ErrorOrden) -> (&'static str, &'static str) {
         ErrorOrden::NoAutorizado => (NO_AUTORIZADO, "el Mercado de la plaza es de su Tesorero o su Gobernador, residente y dentro o con su columna a la puerta"),
         ErrorOrden::SinMercado => (MERCADO_SIN_MERCADO, "la plaza no tiene un Mercado activo"),
         ErrorOrden::CantidadNoPositiva => (ORDEN_CANTIDAD_NO_POSITIVA, "la cantidad debe ser mayor que cero"),
+        ErrorOrden::CantidadExcesiva => (ORDEN_CANTIDAD_EXCESIVA, "la cantidad no puede pasar de 50.000: lo más que lleva de una vez la flota de una plaza"),
         ErrorOrden::SinStock => (ORDEN_SIN_STOCK, "el almacén no tiene esa cantidad para vender"),
     }
 }

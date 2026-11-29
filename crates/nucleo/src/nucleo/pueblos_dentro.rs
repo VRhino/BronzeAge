@@ -213,8 +213,11 @@ impl Nucleo {
         if libre == 0 {
             return Err(rechazo(rechazos::CARRO_LLENO, "el carro de tu columna está lleno".into()));
         }
-        let n = cantidad.min(hay).min(libre);
-        self.almacen_de_pueblo(madre, pueblo).quitar(recurso, n);
+        // Solo unidades enteras, como el almacén (C3b): el carro gana lo que de verdad salió del pueblo.
+        if base::entero(cantidad.min(hay).min(libre)) <= 0 {
+            return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que cargar al menos una unidad entera".into()));
+        }
+        let n = self.almacen_de_pueblo(madre, pueblo).quitar(recurso, cantidad.min(hay).min(libre));
         *self.estado.ejercitos.get_mut(&cid).expect("existe").columna.carga.entry(recurso).or_insert(0) += n;
         self.tr.tocar(Clase::Ejercito, cid);
         self.tr.tocar(Clase::Pueblo, pueblo);
@@ -247,8 +250,11 @@ impl Nucleo {
         if libre == 0 {
             return Err(rechazo(rechazos::PUEBLO_ALMACEN_SIN_SITIO, "el almacén del pueblo está lleno".into()));
         }
-        let n = cantidad.min(lleva).min(libre);
-        self.almacen_de_pueblo(madre, pueblo).agregar(recurso, n);
+        // Solo unidades enteras, como el almacén (C3b): el carro pierde lo que de verdad entró en el pueblo.
+        if base::entero(cantidad.min(lleva).min(libre)) <= 0 {
+            return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que dejar al menos una unidad entera".into()));
+        }
+        let n = self.almacen_de_pueblo(madre, pueblo).agregar(recurso, cantidad.min(lleva).min(libre));
         let carga = &mut self.estado.ejercitos.get_mut(&cid).expect("existe").columna.carga;
         *carga.entry(recurso).or_insert(0) -= n;
         carga.retain(|_, x| *x > 0);

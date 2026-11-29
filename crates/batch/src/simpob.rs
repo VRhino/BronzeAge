@@ -195,13 +195,14 @@ fn terreno(m: &Mundo, p: Punto, pendiente: Mil) -> Terreno {
     }
 }
 
-/// Madera por minuto (milésimas) que daría el bosque a 10 u de `p` si se explotase entero: 5 × la suma de densidades de sus parcelas.
-fn madera_potencial(mapa: &Mapa, p: Punto) -> Mil {
-    5_000 * mapa.parcelas_en(p, mapa.reglas.techo(1)).iter().map(|&i| mapa.densidad_ppm[i as usize]).sum::<i64>() / 1_000_000
+/// Madera por minuto (milésimas) que daría el bosque a 10 u de `p` si se explotase entero: la producción base de la Leñera × la suma de densidades de sus parcelas,
+/// como `Nucleo::viabilidad` (revisión del 2026-11-29: aquí seguía el 5 de antes del 2026-11-01, y el núcleo usa la del catálogo, hoy 8).
+fn madera_potencial(mapa: &Mapa, base_lenera: Mil, p: Punto) -> Mil {
+    base_lenera * mapa.parcelas_en(p, mapa.reglas.techo(1)).iter().map(|&i| mapa.densidad_ppm[i as usize]).sum::<i64>() / 1_000_000
 }
 
 /// Reparte las plazas entre los campamentos por igual y elige el sitio de cada una (ver la cabecera del módulo).
-fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil) -> (Vec<(Punto, bool)>, u32) {
+fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil, base_lenera: Mil) -> (Vec<(Punto, bool)>, u32) {
     let mut rng = Rng::derivado(semilla, "poblacion");
     let r = &mapa.reglas;
     let dist = DistanciasDeFundacion { separacion_plazas: r.separacion_plazas, exclusion_campamento: r.exclusion_campamento, distancia_nodo: r.distancia_nodo };
@@ -219,7 +220,7 @@ fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil
                     continue;
                 }
                 // No se funda a ciegas (decidido el 2026-10-18): sin madera potencial suficiente a 10 u (`MADERA_MINIMA_POTENCIAL`) la plaza cae en ruinas.
-                if madera_potencial(mapa, p) < nucleo::economia::MADERA_MINIMA_POTENCIAL {
+                if madera_potencial(mapa, base_lenera, p) < nucleo::economia::MADERA_MINIMA_POTENCIAL {
                     continue;
                 }
                 let (parcelas, piedra) = (mapa.parcelas_en(p, r.radio_inicial).len(), mapa.piedra_en(p, r.radio_inicial).len());
@@ -526,7 +527,8 @@ fn comprobar_ciudades(villas: &[Villa], re: &ReglasEconomia, out: &mut Violacion
 pub fn simular(mundo: &Mundo, mapa: &Arc<Mapa>, plazas: u32, dias: u32, semilla: u64, murallas: bool) -> Corrida {
     let re = ReglasEconomia::default();
     let reglas = &*re.datos;
-    let (puntos, sin_colocar) = colocar(mundo, mapa, plazas, semilla, reglas.pendiente_maxima_fundar);
+    let base_lenera = reglas.catalogo.tipo(Tipo::Lenera).produccion.map_or(0, |(_, b)| b);
+    let (puntos, sin_colocar) = colocar(mundo, mapa, plazas, semilla, reglas.pendiente_maxima_fundar, base_lenera);
     let dia_foto = dias.min(7);
     let mut villas: Vec<Villa> = puntos
         .into_iter()

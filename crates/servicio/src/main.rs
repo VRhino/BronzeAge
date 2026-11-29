@@ -133,10 +133,22 @@ async fn correr() -> Result<(), String> {
     }
     tokio::select! {
         r = tokio::signal::ctrl_c() => r.map_err(|e| format!("señal: {e}"))?,
+        _ = sigterm() => {}
         _ = parar_por_la_entrada(&s.acceso) => {}
     }
     println!("parando...");
     let n = s.parar().await;
     println!("parado en la versión {}, instante {} ms", n.version(), n.ahora());
     Ok(())
+}
+
+/// SIGTERM, la que manda un despliegue (Render) para parar: también es una parada limpia, con su foto (revisión del 2026-11-29). En Windows no
+/// existe y no llega nunca.
+async fn sigterm() {
+    #[cfg(unix)]
+    if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        s.recv().await;
+        return;
+    }
+    std::future::pending::<()>().await
 }

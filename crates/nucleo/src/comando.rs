@@ -3181,6 +3181,8 @@ pub mod rechazos {
     pub const TRUEQUE_MISMO_ASENTAMIENTO: &str = "trueque.mismo_asentamiento";
     pub const TRUEQUE_LADO_VACIO: &str = "trueque.lado_vacio";
     pub const TRUEQUE_CANTIDAD_NO_POSITIVA: &str = "trueque.cantidad_no_positiva";
+    /// Una línea pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`: lo más que lleva de una vez la flota de una plaza).
+    pub const TRUEQUE_CANTIDAD_EXCESIVA: &str = "trueque.cantidad_excesiva";
     pub const TRUEQUE_RECURSO_REPETIDO: &str = "trueque.recurso_repetido";
     pub const TRUEQUE_NO_ESTA_PROPUESTO: &str = "trueque.no_esta_propuesto";
     pub const TRUEQUE_PROPUESTA_VENCIDA: &str = "trueque.propuesta_vencida";
@@ -3190,6 +3192,8 @@ pub mod rechazos {
     pub const ORDEN_DESCONOCIDA: &str = "orden.desconocida";
     pub const ORDEN_NO_ACTIVA: &str = "orden.no_activa";
     pub const ORDEN_CANTIDAD_NO_POSITIVA: &str = "orden.cantidad_no_positiva";
+    /// La cantidad pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`).
+    pub const ORDEN_CANTIDAD_EXCESIVA: &str = "orden.cantidad_excesiva";
     pub const ORDEN_SIN_STOCK: &str = "orden.sin_stock";
     pub const MOSTRADOR_NO_ES_LIDER: &str = "mostrador.no_es_lider";
     pub const MOSTRADOR_ORDEN_AJENA: &str = "mostrador.orden_ajena";

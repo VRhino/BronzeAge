@@ -108,6 +108,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `trueque.mismo_asentamiento` | `TRUEQUE_MISMO_ASENTAMIENTO` | — |
 | `trueque.lado_vacio` | `TRUEQUE_LADO_VACIO` | — |
 | `trueque.cantidad_no_positiva` | `TRUEQUE_CANTIDAD_NO_POSITIVA` | — |
+| `trueque.cantidad_excesiva` | `TRUEQUE_CANTIDAD_EXCESIVA` | Una línea pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`: lo más que lleva de una vez la flota de una plaza). |
 | `trueque.recurso_repetido` | `TRUEQUE_RECURSO_REPETIDO` | — |
 | `trueque.no_esta_propuesto` | `TRUEQUE_NO_ESTA_PROPUESTO` | — |
 | `trueque.propuesta_vencida` | `TRUEQUE_PROPUESTA_VENCIDA` | — |
@@ -121,6 +122,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.desconocida` | `ORDEN_DESCONOCIDA` | — |
 | `orden.no_activa` | `ORDEN_NO_ACTIVA` | — |
 | `orden.cantidad_no_positiva` | `ORDEN_CANTIDAD_NO_POSITIVA` | — |
+| `orden.cantidad_excesiva` | `ORDEN_CANTIDAD_EXCESIVA` | La cantidad pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`). |
 | `orden.sin_stock` | `ORDEN_SIN_STOCK` | — |
 | `mostrador.no_es_lider` | `MOSTRADOR_NO_ES_LIDER` | — |
 | `mostrador.orden_ajena` | `MOSTRADOR_ORDEN_AJENA` | — |

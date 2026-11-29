@@ -130,14 +130,22 @@ impl RedCaminos {
     /// `caminoCompartidoAbierto(red, zonas)`: ¿hay una arista, con su **punto medio fuera de toda zona**, que pisen `≥ logroRutas` rutas
     /// de `≥ logroFacciones` Facciones? Es la consulta del logro `logistica_campana` (Era IV, aún sin quien la llame).
     pub fn camino_compartido_abierto(&self, r: &ReglasRed, dentro_de_alguna_zona: &dyn Fn(Punto) -> bool) -> bool {
-        self.pesos().into_iter().filter(|&(_, p)| p >= r.logro_rutas).any(|(a, _)| {
-            if dentro_de_alguna_zona(punto_medio(&a)) {
-                return false;
-            }
-            let facciones: BTreeSet<FaccionId> = self.rutas.values().filter(|x| x.aristas.contains(&a)).map(|x| x.faccion).collect();
-            facciones.len() as u32 >= r.logro_facciones
-        })
+        camino_compartido_abierto(self.rutas.values(), r, dentro_de_alguna_zona)
     }
+}
+
+/// [`RedCaminos::camino_compartido_abierto`] sobre unas rutas cualesquiera (las vigentes, sin clonar la red): una sola pasada que cuenta, por arista, sus rutas y
+/// sus Facciones (revisión del 2026-11-29: antes recorría todas las rutas por cada arista con peso).
+pub fn camino_compartido_abierto<'a>(rutas: impl IntoIterator<Item = &'a RutaComercial>, r: &ReglasRed, dentro_de_alguna_zona: &dyn Fn(Punto) -> bool) -> bool {
+    let mut por_arista: BTreeMap<Arista, (u32, BTreeSet<FaccionId>)> = BTreeMap::new();
+    for x in rutas {
+        for a in &x.aristas {
+            let (n, f) = por_arista.entry(*a).or_default();
+            *n += 1;
+            f.insert(x.faccion);
+        }
+    }
+    por_arista.into_iter().any(|(a, (n, f))| n >= r.logro_rutas && f.len() as u32 >= r.logro_facciones && !dentro_de_alguna_zona(punto_medio(&a)))
 }
 
 impl RutaComercial {

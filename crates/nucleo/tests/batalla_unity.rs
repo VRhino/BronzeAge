@@ -779,6 +779,36 @@ async fn los_bandidos_que_acosan_a_una_columna_de_bots_juegan_una_batalla_sin_hu
     assert!(n.campamento_de_bandidos(campamento).is_none(), "y los bandidos que la emboscaron caen (2026-11-06)");
 }
 
+/// Revisión del 2026-11-29 (hallazgo 17): un campamento de bandidos que ya está en una batalla (aquí, atacado por otra columna) no acosa a la columna con caravanas que
+/// pasa por su radio; si cayera en la primera, la segunda se resolvería contra un campamento que ya no existe.
+#[test]
+fn un_campamento_de_bandidos_en_batalla_no_acosa_a_otra_columna() {
+    let m = con_mundo!();
+    let mut e = montar(m, true);
+    let caravana = e.caravana("fundador_a", e.a);
+    let (origen, fin_del_tramo) = tramo_sin_bandidos(&e);
+    let t = e.n.ahora();
+    let col = e.n.crear_ejercito(t, "ana", 1, origen, 500, 350_000).unwrap();
+    let h_ana = e.n.ejercito(col).unwrap().columna.lider;
+    e.ok("admin", Comando::DarEscuadra { heroe: h_ana, tropa: Tropa::EspadachinesBronce, cantidad: completa(Tropa::EspadachinesBronce) });
+    e.ok("admin", Comando::AdjuntarCaravana { caravana, ejercito: col });
+    e.ok("ana", Comando::MarcharA { ejercito: col, destino: fin_del_tramo });
+    let plan = e.n.ejercito(col).unwrap().plan.clone();
+    let (t0, fin) = (plan.inicio().unwrap(), plan.fin().unwrap());
+    let donde = plan.posicion_en(t0 + (fin - t0) * 4 / 10).unwrap();
+    let campamento = e.ok("admin", Comando::ColocarBandidos { posicion: donde, nivel: 3 }).creadas[0];
+    // Otra columna ataca el campamento antes: se abre una batalla de Unity sobre él.
+    let otra = e.n.crear_ejercito(e.n.ahora(), "beto", 2, donde, 500, 350_000).unwrap();
+    let h_beto = e.n.ejercito(otra).unwrap().columna.lider;
+    e.ok("admin", Comando::DarEscuadra { heroe: h_beto, tropa: Tropa::EspadachinesBronce, cantidad: completa(Tropa::EspadachinesBronce) });
+    e.ok("beto", Comando::Atacar { heroe: h_beto, objetivo: nucleo::ObjetivoAtaque::Campamento(campamento), declara_guerra: false });
+    assert_eq!(e.n.batallas().count(), 1);
+    let llegada = llegada_al_radio(&plan, donde, e.n.ahora());
+    e.n.avanzar_hasta(llegada + 5_000);
+    assert_eq!(e.n.batallas().count(), 1, "el campamento ocupado no abre otra batalla con la columna que pasa");
+    assert!(e.n.caravana(caravana).is_some());
+}
+
 // ───────────────────────────── La Caravana de Fundación que vuelve sola ─────────────────────────────
 
 /// Un héroe de la cuenta, ciudadano de F1, residente y dentro de la plaza A, con una escuadra de milicia en su campamento.

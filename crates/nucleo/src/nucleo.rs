@@ -209,7 +209,8 @@ fn hilo_de_persistencia(fotos: Fotos, mut diario: Option<Diario>, rx: mpsc::Rece
     fn con(diario: &mut Option<Diario>, op: impl FnOnce(&mut Diario) -> io::Result<()>) -> bool {
         let Some(d) = diario else { return false };
         let Err(e) = op(d) else { return true };
-        eprintln!("nucleo: la crónica no se puede escribir ({e}); no habrá más fotos hasta reiniciar");
+        // Sin huecos en la crónica (decisión del autor, confirmada el 2026-11-29): sin crónica no hay más fotos, y el aviso dice que hay que reiniciar.
+        eprintln!("nucleo: AVISO la crónica no se puede escribir ({e}): no habrá más fotos hasta reiniciar el servidor, y cuanto más se tarde más órdenes repetirá al arrancar. Reinícialo cuanto antes.");
         *diario = None;
         false
     }
@@ -1453,6 +1454,11 @@ impl Nucleo {
     pub fn foto_ahora(&mut self) {
         self.volcar_log();
         let Some(p) = &mut self.persist else { return };
+        // Antes de pedir la foto nueva se borran los segmentos que ya cubren las fotos escritas (revisión del 2026-11-29): antes solo se
+        // compactaba al apagar limpio y en semanas de partida el registro crecía sin tope. Solo mira fotos ya en disco y válidas.
+        if let Err(e) = p.almacen.compactar() {
+            eprintln!("nucleo: no se pudo compactar el registro: {e}");
+        }
         let secuencia = p.almacen.registro().siguiente_secuencia() - 1;
         let datos = self.estado.serializar();
         p.desde_foto = 0;
@@ -1481,6 +1487,8 @@ impl Nucleo {
         self.esperar_fotos();
         let Some(p) = &mut self.persist else { return Err(io::Error::other("el núcleo no tiene persistencia")) };
         p.almacen.registro().sincronizar()?;
+        // Con la foto de ahora ya en disco, lo anterior a ella no hace falta: se copia menos y el mundo se para menos tiempo.
+        p.almacen.compactar()?;
         copiar_carpeta(&p.dir, destino)
     }
 
@@ -1490,7 +1498,9 @@ impl Nucleo {
         if self.persist.as_ref().is_some_and(|p| p.ultimo_instante_log < t) {
             self.registrar(t, ENTRADA_AVANCE, Vec::new());
         }
-        self.volcar_log();
+        // Una foto al apagar (revisión del 2026-11-29): sin ella, el binario siguiente repetía hasta `foto_cada` entradas con sus reglas, y una
+        // orden que ahora se rechaza dejaba el servidor sin arrancar.
+        self.foto_ahora();
         self.esperar_fotos();
         if let Some(p) = &mut self.persist {
             p.almacen.registro().sincronizar()?;

@@ -2465,6 +2465,36 @@ fn en_el_saqueo_de_un_pueblo_por_unity_de_oficio_solo_defienden_los_mineros_y_se
     assert_eq!(e.n.estado().asentamientos[&madre].faccion, 1);
 }
 
+/// Revisión del 2026-11-29 (hallazgo 16): si la plaza madre cae ante la Facción del saqueador mientras dura el saqueo de su pueblo, al ganarlo no saquea lo que
+/// ya es suyo (antes se llevaba el almacén de su propio pueblo y castigaba a sus defensores).
+#[test]
+fn ganar_el_saqueo_de_un_pueblo_cuya_madre_ya_es_tuya_no_saquea_nada() {
+    let m = con_mundo!();
+    let (mut e, madre, pueblo, sitio) = con_pueblo(m);
+    e.sin_proteccion();
+    let guardia = e.heroe_en(&m.0, "guardia", 1, madre);
+    e.defensor(guardia, &[Tropa::MiliciaLanceros]);
+    let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let t = e.n.ahora();
+    assert!(e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(pueblo), true).aceptada());
+    let saqueo = e.n.batallas().next().unwrap().id;
+    let sitiador = e.ejercito("gus", 2, e.pos(madre), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let r = e.atacar("gus", sitiador.1, ObjetivoAtaque::Asentamiento(madre), false);
+    assert!(r.aceptada(), "{r:?}");
+    let asedio = e.n.batallas().map(|b| b.id).find(|&b| b != saqueo).expect("el asedio");
+    en_curso(&mut e.n, asedio, t + MIN, &[]);
+    let r = resultado(&e.n, asedio, Lado::Atacante, 4);
+    assert!(aplicar(&mut e.n, t + 2 * MIN, "res", asedio, r).aceptada());
+    assert_eq!(e.n.estado().asentamientos[&madre].faccion, 2, "la madre ya es de la Facción del saqueador");
+    let almacen = e.n.pueblo(pueblo).unwrap().1.almacen.clone();
+    let carro = e.carga(saqueador.0, Cobre);
+    en_curso(&mut e.n, saqueo, t + 3 * MIN, &[saqueador.1]);
+    let r = resultado(&e.n, saqueo, Lado::Atacante, 4);
+    assert!(aplicar(&mut e.n, t + 4 * MIN, "res2", saqueo, r).aceptada());
+    assert_eq!(e.n.pueblo(pueblo).unwrap().1.almacen, almacen, "no saquea su propio pueblo");
+    assert_eq!(e.carga(saqueador.0, Cobre), carro);
+}
+
 // ───────────────────────────── La batalla bajo la niebla (4H T3d) ─────────────────────────────
 
 /// Un espectador que no es de ninguno de los dos bandos recibe la batalla por su `VISTA` si ve su punto (resumida: sin ticket ni token); quien no la ve, no. Quien combate la ve entera también en

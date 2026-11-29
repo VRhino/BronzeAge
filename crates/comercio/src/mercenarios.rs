@@ -80,15 +80,19 @@ impl MercadoMercenario {
     /// `reponerMercados` (evento agendado a `repone_en`): para cada campamento, las pilas vuelven a su tope y cada bien comerciado que no sea
     /// una pila gana lo anotado en `repone` (por cada comercio, `proporcionRepone` de lo comerciado, como mínimo una unidad), topado por
     /// `topePorBien`. Después los contadores vuelven a `{}` y `repone_en = ahora + cadaHoras`. Devuelve `false` si aún no toca.
-    pub fn reponer(&mut self, r: &ReglasMercenarios, ahora: Instante, campamentos: &mut [StockCampamento]) -> bool {
+    pub fn reponer(&mut self, reglas: &Reglas, ahora: Instante, campamentos: &mut [StockCampamento]) -> bool {
+        let r = &reglas.mercenarios;
         if ahora < self.repone_en {
             return false;
         }
+        // Solo lo que está en venta (§9.1, revisión del 2026-11-29): un manufacturado o un cultivo comerciado entre Facciones cuenta, pero no
+        // se vende en los campamentos.
+        let en_venta = bienes_en_venta(reglas);
         for c in campamentos.iter_mut() {
             for (&b, &tope) in &r.pilas {
                 c.stock.insert(b, tope);
             }
-            for (&b, &sube) in self.repone.iter().filter(|(b, &n)| n > 0 && !r.pilas.contains_key(b)) {
+            for (&b, &sube) in self.repone.iter().filter(|(b, &n)| n > 0 && !r.pilas.contains_key(b) && en_venta.contains(b)) {
                 let nuevo = base::entero((c.de(b) + sube).min(r.tope_por_bien)); // existencias en unidades enteras (C3b)
                 c.stock.insert(b, nuevo);
             }
@@ -302,8 +306,8 @@ mod pruebas {
         m.registrar_comercio(&r.mercenarios, true, &[(Cobre, 1_000_000), (Madera, 500_000), (Hierro, 20_000_000)].into_iter().collect());
         // se comerciaron 1000 de cobre; la madera es pila: su contador no suma; el hierro, enorme: topa en 300
         let t = 3 * 3_600_000;
-        assert!(!m.reponer(&r.mercenarios, t - 1, &mut camps), "aún no toca");
-        assert!(m.reponer(&r.mercenarios, t + 5, &mut camps));
+        assert!(!m.reponer(&r, t - 1, &mut camps), "aún no toca");
+        assert!(m.reponer(&r, t + 5, &mut camps));
         assert_eq!(camps[0].de(Madera), 300_000, "la pila vuelve a su tope sin depender del comercio");
         assert_eq!(camps[0].de(Cobre), 100_000 + 30_000, "3 % de 1000 = 30");
         assert_eq!(camps[1].de(Cobre), 30_000);
@@ -311,6 +315,19 @@ mod pruebas {
         assert_eq!(camps[0].de(Estano), 100_000, "un bien que nadie comercia no se repone");
         assert!(m.contadores.is_empty() && m.repone.is_empty());
         assert_eq!(m.repone_en, t + 5 + 3 * 3_600_000);
+    }
+
+    /// Revisión del 2026-11-29 (hallazgo 8): lo comerciado que no está en venta (§9.1) no se repone en los campamentos.
+    #[test]
+    fn reponer_no_da_existencias_a_lo_que_no_esta_en_venta() {
+        let r = reglas();
+        assert!(!bienes_en_venta(&r).contains(&Uva));
+        let mut m = MercadoMercenario::nuevo(&r.mercenarios, 0);
+        let mut camps = vec![StockCampamento::nuevo(&r)];
+        m.registrar_comercio(&r.mercenarios, true, &[(Uva, 100_000), (Cobre, 100_000)].into_iter().collect());
+        assert!(m.reponer(&r, 3 * 3_600_000, &mut camps));
+        assert_eq!(camps[0].de(Uva), 0, "la uva se comercia pero no se vende aquí");
+        assert!(camps[0].de(Cobre) > 100_000, "el cobre sí se repone");
     }
 
     #[test]

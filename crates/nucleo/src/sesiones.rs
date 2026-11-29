@@ -429,7 +429,21 @@ impl Actor {
         match registros {
             Some(registros) => {
                 self.mesa.reasignar_heroes(&self.nucleo, registros.iter().copied());
-                if registros.iter().any(|cv| cambia_derechos(cv)) {
+                // Si la tanda solo tocó héroes (lo más común: un bot recluta, compra o se mueve), los derechos que cambian son los de las sesiones de esos héroes; los
+                // de las demás dependen de su propio héroe, de Facciones, plazas, campamentos y batallas (revisión del 2026-11-29: antes se recalculaban todas en
+                // cada orden). Un héroe que ya no existe no dice de quién era: entonces todas.
+                let solo_heroes = registros.iter().all(|cv| [Clase::Faccion, Clase::Asentamiento, Clase::Campamento, Clase::Batalla].into_iter().all(|c| cv.tocados.de(c).is_empty()));
+                let heroes: BTreeSet<u64> = registros.iter().flat_map(|cv| cv.tocados.de(Clase::Heroe).iter().copied()).collect();
+                let de_sesion: Option<BTreeSet<u64>> = solo_heroes
+                    .then(|| heroes.iter().map(|h| self.nucleo.estado().militar.heroes.get(h).and_then(|x| crate::proyeccion::audiencia::principal(self.nucleo.estado(), x))).collect::<Option<_>>())
+                    .flatten();
+                if let (true, Some(suyos)) = (registros.iter().any(|cv| cambia_derechos(cv)), &de_sesion) {
+                    let ids: Vec<SesionId> = self.mesa.sesiones().filter(|(_, s)| s.heroe.is_some_and(|h| suyos.contains(&h))).map(|(id, _)| id).collect();
+                    for id in ids {
+                        self.mesa.sincronizar(&self.nucleo, id, false, &mut envios);
+                    }
+                }
+                if de_sesion.is_none() && registros.iter().any(|cv| cambia_derechos(cv)) {
                     for id in self.mesa.ids() {
                         self.mesa.sincronizar(&self.nucleo, id, false, &mut envios);
                     }

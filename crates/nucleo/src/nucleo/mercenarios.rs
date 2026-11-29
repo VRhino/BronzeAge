@@ -30,7 +30,7 @@ use crate::comando::PagarCon;
 use asentamiento::datos::UNO;
 use asentamiento::Recurso;
 use comercio::evento::Evento as EventoComercio;
-use comercio::mercenarios::{comprar_residente, comprar_visitante, precio_unitario, ErrorMercenarios, StockCampamento};
+use comercio::mercenarios::{bienes_en_venta, comprar_residente, comprar_visitante, precio_unitario, ErrorMercenarios, StockCampamento};
 use comercio::{de, total, Carga as Mercancia};
 use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
@@ -354,7 +354,8 @@ impl Nucleo {
                 }
                 let referencia = self.tabla_de_precios().precio(*recurso);
                 let precio = precio_unitario(&cr.mercenarios, referencia);
-                let stock = self.stock_de_campamento(*campamento).expect("el campamento existe").de(*recurso);
+                // Lo que no está en venta no se compra aunque un estado viejo lo tenga en el stock (§9.1).
+                let stock = if bienes_en_venta(&cr).contains(recurso) { self.stock_de_campamento(*campamento).expect("el campamento existe").de(*recurso) } else { 0 };
                 let residente = self.campamento_de_residencia(*heroe) == Some(*campamento);
                 // `carro`: `None` = el almacén personal (el del residente, por defecto); si no, el carro que lleva aquí (el del visitante, por defecto).
                 let carro = match pagar_con.unwrap_or(if residente { PagarCon::AlmacenPersonal } else { PagarCon::Carro }) {
@@ -665,7 +666,7 @@ impl Nucleo {
         let n = self.geografia.as_ref().map_or(0, |g| g.mapa.campamentos.len() as u32);
         let m = &mut self.estado.comercio.mercenarios;
         let mut campamentos: Vec<StockCampamento> = (0..n).map(|i| m.stock.get(&i).cloned().unwrap_or_else(|| StockCampamento::nuevo(&cr))).collect();
-        if m.mercado.reponer(&cr.mercenarios, t, &mut campamentos) {
+        if m.mercado.reponer(&cr, t, &mut campamentos) {
             let inicial = StockCampamento::nuevo(&cr);
             for (i, s) in campamentos.into_iter().enumerate() {
                 if s == inicial {

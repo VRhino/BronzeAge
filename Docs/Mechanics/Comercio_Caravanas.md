@@ -210,7 +210,7 @@ Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por r
 
 ### 4.1 Proponer (`proponerTrueque`, comando del mismo nombre)
 
-Condiciones del motor: A ≠ B; los dos asentamientos existen; las líneas cumplen §2.1. Resultado: acuerdo `propuesto`, `expiraEn = ahora + TRUEQUE.plazoMinutosPorDefecto`, `id` con el siguiente
+Condiciones del motor: A ≠ B; los dos asentamientos existen; las líneas cumplen §2.1 y **ninguna pasa de 50.000 u.** (`comercio::trueque::TOPE_CANTIDAD`, regla del autor del 2026-11-29: lo más que puede llevar de una vez la flota de una plaza, 40 carros (18 del Mercado de nivel 3 y 22 del Albergue de nivel 3) × 800 del reforzado × 1,5 de «Carga Ampliada» = 48.000, redondeado; si no, `trueque.cantidad_excesiva`). El mismo tope vale para una orden de mercado (`orden.cantidad_excesiva`). Resultado: acuerdo `propuesto`, `expiraEn = ahora + TRUEQUE.plazoMinutosPorDefecto`, `id` con el siguiente
 contador de la sesión. **No se comprueba** ni Mercado, ni stock, ni relación política entre las Facciones, ni que sean de Facciones distintas: se puede proponer a cualquiera, y consigo mismo (entre dos
 plazas propias). Autoriza el comando: el Tesorero o el Gobernador del asentamiento A, residente y dentro (decidido el 2026-10-12; ver §11; el «basta residir» de TypeScript queda superado).
 
@@ -1061,6 +1061,7 @@ Emite `mercenarios.repostado { campamentoId, heroeId, cantidad }` (la cantidad c
 - **Reposición** (`reponerMercados`, evento agendado): si `instante ≥ reponeEn`: para cada campamento, el stock arranca como el suyo **con las pilas devueltas a su tope**, y a cada bien con contador
   `> 0` y que **no sea una pila** se le suma `contador × proporcionRepone`, topado por `topePorBien`. Después los contadores vuelven a `{}` y `reponeEn = instante + cadaHoras × 60` min. Es una cita
   agendada: los demás ticks solo comparan un instante. El primer `reponeEn` es `creación + cadaHoras` horas.
+- **Solo lo que está en venta** (Rust, 2026-11-29): la reposición solo sube los bienes en venta (los de `PRECIO_BASE` sin `fueraDeVenta`, §9.1); un manufacturado o un cultivo comerciado entre Facciones cuenta en los contadores pero no aparece en los campamentos, y `ComprarEnCampamento` no vende lo que no esté en venta aunque un estado viejo lo tenga en el stock. Hasta entonces bastaba un trueque de armas o de uva entre dos Facciones para que cada campamento las vendiese.
 - **Rust, economía entera (2026-10-24, EE-5).** Lo que sube cada bien se anota **por comercio** al registrarlo: `proporcionRepone` de lo comerciado, en unidades enteras hacia abajo y **como mínimo una** (`MercadoMercenario::repone`, vuelve a `{}` con los contadores). Un trueque de 30 de estaño repone 1 (el 3 % sería 0,9) y uno de 60 de cobre, 1 (1,8).
 
 Las cifras de `MERCENARIOS.mercado` (`cadaHoras`, `proporcionRepone`, `topePorBien`, `stockInicial`, `pilas`, `cupoDiario`, `margen`) están en el bloque `MERCENARIOS` de `Tecnologia_Aedas.md`.
