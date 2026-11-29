@@ -549,8 +549,10 @@ impl Acceso {
         let mut fallos = self.interior.fallos.lock().unwrap_or_else(|e| e.into_inner());
         match &r {
             Err(ErrorLogin::Credenciales) => {
-                // Las rachas viejas se olvidan; así el mapa no crece con el tiempo.
-                fallos.retain(|_, &mut (_, ultimo)| ahora - ultimo < FRENO_MS);
+                // Las rachas viejas se olvidan cuando el mapa crece (no en cada fallo: con una avalancha de nicks inventados eso sería cuadrático).
+                if fallos.len() >= 4096 {
+                    fallos.retain(|_, &mut (_, ultimo)| ahora - ultimo < FRENO_MS);
+                }
                 let f = fallos.entry(clave_freno).or_insert((0, ahora));
                 *f = (f.0 + 1, ahora);
             }

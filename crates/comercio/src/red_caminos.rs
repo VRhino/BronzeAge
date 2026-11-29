@@ -127,14 +127,11 @@ impl RedCaminos {
         pesos(self.rutas.values())
     }
 
-    /// `caminoCompartidoAbierto(red, zonas)`: ¿hay una arista, con su **punto medio fuera de toda zona**, que pisen `≥ logroRutas` rutas
-    /// de `≥ logroFacciones` Facciones? Es la consulta del logro `logistica_campana` (Era IV, aún sin quien la llame).
-    pub fn camino_compartido_abierto(&self, r: &ReglasRed, dentro_de_alguna_zona: &dyn Fn(Punto) -> bool) -> bool {
-        camino_compartido_abierto(self.rutas.values(), r, dentro_de_alguna_zona)
-    }
 }
 
-/// [`RedCaminos::camino_compartido_abierto`] sobre unas rutas cualesquiera (las vigentes, sin clonar la red): una sola pasada que cuenta, por arista, sus rutas y
+/// `caminoCompartidoAbierto(red, zonas)`: ¿hay una arista, con su **punto medio fuera de toda zona**, que pisen `≥ logroRutas` rutas
+/// de `≥ logroFacciones` Facciones? Es la consulta del logro `logistica_campana` (Era IV; la hace `Nucleo::registrar_ruta_en_red`).
+/// Va sobre unas rutas cualesquiera (las vigentes, sin clonar la red): una sola pasada que cuenta, por arista, sus rutas y
 /// sus Facciones (revisión del 2026-11-29: antes recorría todas las rutas por cada arista con peso).
 pub fn camino_compartido_abierto<'a>(rutas: impl IntoIterator<Item = &'a RutaComercial>, r: &ReglasRed, dentro_de_alguna_zona: &dyn Fn(Punto) -> bool) -> bool {
     let mut por_arista: BTreeMap<Arista, (u32, BTreeSet<FaccionId>)> = BTreeMap::new();
@@ -326,10 +323,10 @@ mod pruebas {
             }
             red
         };
-        assert!(montar(&[1, 2, 3], 10).camino_compartido_abierto(&r, &sin_zonas));
-        assert!(!montar(&[1, 2, 3], 9).camino_compartido_abierto(&r, &sin_zonas), "9 rutas no bastan");
-        assert!(!montar(&[1, 2], 12).camino_compartido_abierto(&r, &sin_zonas), "dos Facciones no bastan");
-        assert!(!montar(&[1, 2, 3], 10).camino_compartido_abierto(&r, &|punto| punto == p(105, 100)), "el punto medio está en una zona");
+        assert!(camino_compartido_abierto(montar(&[1, 2, 3], 10).rutas(), &r, &sin_zonas));
+        assert!(!camino_compartido_abierto(montar(&[1, 2, 3], 9).rutas(), &r, &sin_zonas), "9 rutas no bastan");
+        assert!(!camino_compartido_abierto(montar(&[1, 2], 12).rutas(), &r, &sin_zonas), "dos Facciones no bastan");
+        assert!(!camino_compartido_abierto(montar(&[1, 2, 3], 10).rutas(), &r, &|punto| punto == p(105, 100)), "el punto medio está en una zona");
     }
 
     #[test]
