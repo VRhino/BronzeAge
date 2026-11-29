@@ -168,5 +168,7 @@ pub fn oro_personal(n: &Nucleo, heroe: u64) -> Mil {
 /// Los hechos de ese código que ha dado el núcleo desde el principio (en uno recuperado de una foto, [`retocado`], desde la foto), en orden.
 pub fn hechos(n: &Nucleo, codigo: &str) -> Vec<EventoNucleo> {
     let desde = (0..=n.version()).find(|&v| n.cambios_desde(v).is_some()).expect("el registro de cambios llega a la versión de ahora");
+    // Lleno, el registro ya tiró versiones por la retención y se contaría de menos sin avisar (revisión del motor, 2026-11-29, hallazgo 86).
+    assert!(n.version() - desde < nucleo::Ajustes::default().retencion_cambios as u64, "el registro de cambios ya recortó versiones: se contaría de menos");
     n.cambios_desde(desde).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).cloned().collect()
 }

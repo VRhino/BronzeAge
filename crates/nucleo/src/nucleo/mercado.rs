@@ -600,10 +600,13 @@ impl Nucleo {
         let entre_facciones = duena.is_some();
         self.registrar_comercio_de_mercenarios(entre_facciones, &servido);
         for x in tratos {
-            // El prestigio del comercio por cada orden tomada de otra Facción, a la que toma y a la dueña de la plaza (tanda 69 §13).
-            if let Some(duena) = duena {
+            // El prestigio del comercio con otra Facción, a la que toma y a la dueña de la plaza (tanda 69 §13), por la cantidad servida: `comercio` por cada
+            // `comercioCadaUnidades` (decisión del autor del 2026-11-29; antes, una vez por toma, y partir una orden en tomas de una unidad lo multiplicaba).
+            let pr = &self.estado.reglas.economia.politica.prestigio;
+            let ganado = pr.comercio * (x.servido.cantidad / base::UNIDAD) / pr.comercio_cada_unidades;
+            if let (Some(duena), true) = (duena, ganado > 0) {
                 for f in [faccion, duena] {
-                    self.dar_prestigio(t, f, self.estado.reglas.economia.politica.prestigio.comercio, super::prestigio::motivo::COMERCIO);
+                    self.dar_prestigio(t, f, ganado, super::prestigio::motivo::COMERCIO);
                 }
             }
             let s = x.servido;

@@ -146,6 +146,8 @@ pub fn botines(n: &Nucleo) -> Vec<Botin> {
         otro => panic!("{otro:?}"),
     };
     let desde = (0..=n.version()).find(|&v| n.cambios_desde(v).is_some()).expect("el registro de cambios llega a la versión de ahora");
+    // Lleno, el registro ya tiró versiones por la retención y se contaría de menos sin avisar (revisión del motor, 2026-11-29, hallazgo 86).
+    assert!(n.version() - desde < nucleo::Ajustes::default().retencion_cambios as u64, "el registro de cambios ya recortó versiones: se contaría de menos");
     n.cambios_desde(desde)
         .unwrap()
         .flat_map(|c| c.eventos.iter())

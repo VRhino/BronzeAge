@@ -157,6 +157,7 @@ lado de un trueque entre Facciones distintas, y `bandidos` por campamento destru
   "fundacion": 20,
   "ascensoPorNivel": 10,
   "comercio": 2,
+  "comercioCadaUnidades": 500,
   "alianzas": {
     "base": 1,
     "unaMasCada": 100
@@ -179,7 +180,7 @@ El prestigio es un entero **de la Facción** (`Faccion.prestigio`, en la foto de
 | 2 | **Conquista** de una plaza, a la Facción conquistadora | `conquista` (50) |
 | 3 | **Fundación** de una plaza (también la primera de la Facción, a diferencia de la experiencia) | `fundacion` (20) |
 | 4 | **Subida de nivel** de una plaza | `ascensoPorNivel` × el nivel nuevo (10 × 3 = 30 al llegar al 3) |
-| 5 | **Comercio entre Facciones distintas**: un trueque que se cumple, a cada una de las dos, y **cada orden de mercado tomada** en una plaza de otra Facción (una vez por toma, a la que toma y a la dueña de la plaza; vale la del héroe en persona y la de una caravana con encargo) | `comercio` (2) |
+| 5 | **Comercio entre Facciones distintas**: un trueque que se cumple, a cada una de las dos, y **lo que se sirve de una orden de mercado** en una plaza de otra Facción, a la que toma y a la dueña de la plaza (vale la del héroe en persona y la de una caravana con encargo). Desde el 2026-11-29 (decisión del autor) va **por cantidad**: `comercio` por cada `comercioCadaUnidades` (500, un carro lleno) servidas en la toma, hacia abajo; servir entera una orden de 50.000 u da 200 a cada una. Antes era una vez por toma, y partir una orden en tomas de una unidad lo multiplicaba | `comercio` (2) por trueque; `comercio` × unidades / 500 por toma |
 
 Lo que lo usa son **umbrales**, sin gastarlo:
 

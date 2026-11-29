@@ -2569,7 +2569,7 @@ fn bajarse(n: &mut Nucleo, t: Instante, actor: &str, id: &str, heroe: u64, batal
 }
 
 #[test]
-fn bajarse_antes_de_empezar_saca_al_heroe_sin_castigo_la_batalla_sigue_y_con_la_partida_en_curso_no_se_puede() {
+fn bajarse_antes_de_empezar_lo_comprueba_todo_la_columna_atacada_pelea_y_con_la_partida_en_curso_no_se_puede() {
     let (mut x, id) = batalla_abierta();
     let (ana, beto) = (x.ana, x.beto);
     let revision = x.n.batalla(id).unwrap().ticket.revision;
@@ -2583,28 +2583,13 @@ fn bajarse_antes_de_empezar_saca_al_heroe_sin_castigo_la_batalla_sigue_y_con_la_
     assert_eq!(codigo(&bajarse(&mut x.n, 12 * MIN, "gus", "b2", gus.1, id)), rechazos::BATALLA_NO_COMBATE, "no combate en ella");
     assert_eq!(rastro(&x.n), antes_gus);
     assert_ne!(antes, antes_gus);
-    // Beto se baja con la batalla asignada: vuelve a `convocando` sin asignación y con una revisión más; su columna queda libre y sus escuadras sin candado; nadie pierde nada.
-    let r = bajarse(&mut x.n, 12 * MIN, "beto", "b3", beto.1, id);
-    assert!(r.aceptada(), "{r:?}");
-    let b = x.n.batalla(id).unwrap();
-    assert_eq!((b.estado, b.ticket.revision, b.asignacion.is_none()), (EstadoBatalla::Convocando, 1, true));
-    assert!(b.salio(beto.1) && b.ticket.defensor.participantes.is_empty() && b.lado_de(beto.1).is_none());
-    assert_eq!(b.salida_de(beto.1).map(|s| (s.motivo, s.derrotado)), Some((MotivoSalida::Bajada, false)));
-    assert_eq!(hechos(&x.n, "batalla.revisada").len(), 1);
-    assert!(!x.n.ejercito(beto.0).unwrap().en_batalla && x.n.ejercito(ana.0).unwrap().en_batalla);
-    assert_eq!(candado(&x.n, beto.1, x.debil), None);
-    assert!(!x.n.heroe_herido(beto.1) && soldados(&x.n, beto.1, x.debil) == completa(Tropa::MiliciaLanceros));
-    assert_eq!(x.n.token_de_jugador(ana.1, id), nucleo::TokenDeJugador::SinToken, "la asignación anterior deja de valer");
-    // Otra vez: ya salió.
-    assert_eq!(codigo(&bajarse(&mut x.n, 12 * MIN, "beto", "b4", beto.1, id)), rechazos::BATALLA_YA_SALIO);
-    // Quien se baja la sigue viendo entera, con su salida, y no se le ofrece unirse.
-    let visor = nucleo::proyeccion::audiencia::heroe_de_sesion(x.n.estado(), "beto");
-    let vista = nucleo::proyeccion::propios::batalla(&x.n, x.n.batalla(id).unwrap(), nucleo::proyeccion::propios::Espectador::Heroe(visor));
-    assert!(vista.ticket.is_some() && vista.lado_para_unirse.is_none() && vista.lado_propio.is_none(), "{vista:?}");
-    let salida = vista.salida_propia.expect("su salida");
-    assert_eq!((salida.motivo, salida.derrotado, salida.en_ms), (contrato::v1::MotivoSalida::SalidaBajada as i32, false, 12 * MIN));
-    // Con la partida en curso ya no se baja nadie: se sale desde la batalla.
-    en_curso(&mut x.n, id, 13 * MIN, &[ana.1]);
+    // Beto es la columna atacada en campo abierto: está obligada a pelear y no se baja (decisión del autor del 2026-11-29; lo que pasa al bajarse lo prueba
+    // `si_se_baja_quien_la_inicio_la_hereda_otro_atacante…`, contra bandidos).
+    let antes = rastro(&x.n);
+    assert_eq!(codigo(&bajarse(&mut x.n, 12 * MIN, "beto", "b3", beto.1, id)), rechazos::BATALLA_OBLIGADA_A_PELEAR);
+    assert_eq!(rastro(&x.n), antes);
+    // Con la partida en curso ya no se baja nadie: se sale desde la batalla (la asignación `a1` ya está registrada).
+    assert!(msg(&mut x.n, 13 * MIN, "in", Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }).aceptada());
     assert_eq!(codigo(&bajarse(&mut x.n, 14 * MIN, "ana", "b5", ana.1, id)), rechazos::BATALLA_YA_EMPEZADA);
     assert_eq!(x.n.batalla(id).unwrap().estado, EstadoBatalla::EnCurso);
 }

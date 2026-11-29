@@ -1096,6 +1096,13 @@ impl Nucleo {
     fn bajarse_de_batalla(&mut self, t: Instante, p: &Peticion, heroe: u64, id: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         self.autorizar_heroe(p, heroe, false)?;
+        // La columna atacada en campo abierto está obligada a pelear: no se baja (decisión del autor del 2026-11-29). En una campal no entra nadie de fuera, así que el
+        // bando defensor es la columna atacada.
+        if let Some(b) = self.batalla(id) {
+            if matches!(b.ticket.contexto, Contexto::CampoAbierto { .. }) && b.lado_de(heroe) == Some(Lado::Defensor) {
+                return Err(Respuesta::rechazo(rechazos::BATALLA_OBLIGADA_A_PELEAR, "la columna atacada en campo abierto está obligada a pelear: no se baja", v));
+            }
+        }
         let cr = self.estado.reglas.economia.combate.clone();
         let aplicada = self.batalla_mut(id)?.bajarse(&cr, t, heroe).map_err(|e| rechazo_de_batalla(e, v))?;
         self.tras_la_salida(t, id, heroe, aplicada);

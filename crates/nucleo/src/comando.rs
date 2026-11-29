@@ -3746,6 +3746,8 @@ pub mod rechazos {
     pub const BATALLA_NO_PUEDE_CANCELAR: &str = "batalla.no_puede_cancelar";
     /// `bajarse_de_batalla` con la partida ya empezada: se sale desde dentro y la salida la cuenta el servidor de batalla (2026-11-16).
     pub const BATALLA_YA_EMPEZADA: &str = "batalla.ya_empezada";
+    /// `bajarse_de_batalla` del defensor en campo abierto: la columna atacada está obligada a pelear (decisión del autor del 2026-11-29).
+    pub const BATALLA_OBLIGADA_A_PELEAR: &str = "batalla.obligada_a_pelear";
     /// `unirse_a_batalla` con escuadras elegidas fuera de su base: fuera de ella las elegidas son todas las que lleva (2026-11-16).
     pub const BATALLA_SIN_ELEGIR_ESCUADRAS: &str = "batalla.sin_elegir_escuadras";
     /// Otro servidor la tiene: gana la primera asignación.

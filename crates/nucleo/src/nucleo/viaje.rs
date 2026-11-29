@@ -793,6 +793,29 @@ impl Nucleo {
         }
         c.pausada_desde = None;
         self.tr.tocar(Clase::Caravana, id);
+        // Si su destino cayó mientras combatía (ruina: ya no existe; conquista: su protección empezó después), la cascada de comercio no la vio (solo mira
+        // las que van `EnTransito`): vuelve a su origen como las demás, en vez de entregar al conquistador o perderse (revisión del motor, 2026-11-29, hallazgo 80).
+        let proteccion = self.estado.reglas.economia.combate.ocupacion.proteccion;
+        let destino = c.destino;
+        let cayo = match (c.estado, destino) {
+            (EstadoCaravana::EnTransito, Some(d)) if d != c.origen => {
+                self.estado.asentamientos.get(&(d as u64)).is_none_or(|a| a.protegida_hasta.is_some_and(|h| h - proteccion >= desde))
+            }
+            _ => false,
+        };
+        if cayo {
+            let d = destino.expect("va a algún sitio");
+            let c = &mut self.estado.comercio.flota[i];
+            (c.plan, c.posicion) = (None, aqui);
+            if self.estado.asentamientos.contains_key(&origen) {
+                self.regresar_caravana(t, id, d);
+            } else {
+                drop(self.perder_caravana(t, id));
+            }
+            self.emitir_propio(t, "comercio.caravana_sale_de_batalla", vec![origen], vec![("caravana", id as i64)]);
+            return true;
+        }
+        let c = &mut self.estado.comercio.flota[i];
         let plan = match (&c.plan, c.estado) {
             (Some(p), EstadoCaravana::EnTransito | EstadoCaravana::Retornando) => Some(pausar_plan(p, desde, t, aqui)),
             _ => None,

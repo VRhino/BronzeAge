@@ -223,11 +223,17 @@ impl Nucleo {
             return Ok((columna, capacidad, false));
         }
         let columna = self.columna_de(heroe).ok_or_else(|| Respuesta::rechazo(rechazos::HEROE_SIN_COLUMNA, "hace falta tu columna a la puerta del campamento", self.estado.version))?;
-        // A la puerta el carro es de la columna: lo mueve solo su Líder (Campamentos_Mercenarios: «con `carro`, debe ser el Líder»; revisión del 2026-11-29, hallazgo 21).
-        if !self.manda_en_la_columna(heroe, columna) {
-            return Err(Respuesta::rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "a la puerta, solo el Líder de la columna paga con su carro", self.estado.version));
-        }
+        self.paga_el_lider(heroe, columna)?;
         Ok((Some(columna), self.capacidad_de_carga(columna).unwrap_or(0), true))
+    }
+
+    /// El carro es de la columna: con él paga solo su Líder (Campamentos_Mercenarios: «con `carro`, debe ser el Líder»; revisión del 2026-11-29, hallazgos 21, 77 y 78).
+    /// La guarda de todo lo que cobra del carro de una columna: el campamento, la taberna y los contratos.
+    pub(super) fn paga_el_lider(&self, heroe: u64, columna: u64) -> Result<(), Respuesta> {
+        if !self.manda_en_la_columna(heroe, columna) {
+            return Err(Respuesta::rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder de la columna paga con su carro", self.estado.version));
+        }
+        Ok(())
     }
 
     /// ¿Paga con el carro de `columna`? Su Líder; o cualquiera si el Líder es un héroe de campo (el andamiaje de administración, `CrearEjercito`, que no juega nadie) o de su

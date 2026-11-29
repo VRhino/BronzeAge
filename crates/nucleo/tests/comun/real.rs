@@ -63,12 +63,18 @@ pub fn sitio_con_cantera(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto
     buscar_sitio(n, m, i, faccion, 3, true)
 }
 
+/// `c` desplazado `r` milésimas en la dirección `grados`, con la tabla entera de `trazado`: con `f64::cos`/`sin` el sitio que elige una prueba podía cambiar entre
+/// Windows y Linux (revisión del motor, 2026-11-29, hallazgo 85).
+pub fn hacia(c: Punto, r: Mil, grados: i32) -> Punto {
+    let (co, se) = trazado::cos_sen_1000(grados);
+    Punto::new(c.x + r * i64::from(co) / 1000, c.y + r * i64::from(se) / 1000)
+}
+
 fn buscar_sitio(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, parcelas: usize, con_cantera: bool) -> Punto {
     let c = campamento(m, i);
     for r in (0..12).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = hacia(c, r, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= parcelas) && abierto_al_este(m, p) && (!con_cantera || cantera_cerca(m, p)) {
                 return p;
             }
@@ -106,10 +112,7 @@ fn cerca_de(centro: Punto, dx: Mil, dy: Mil, vale: impl Fn(&Punto) -> bool) -> P
     let p = Punto::new(centro.x + dx, centro.y + dy);
     (0..100i64)
         .flat_map(|r| (0..8i64).map(move |k| (r, k)))
-        .map(|(r, k)| {
-            let a = (k as f64 * 45.0).to_radians();
-            Punto::new(p.x + (r as f64 * 2_000.0 * a.cos()) as i64, p.y + (r as f64 * 2_000.0 * a.sin()) as i64)
-        })
+        .map(|(r, k)| hacia(p, r * 2_000, k as i32 * 45))
         .find(|q| vale(q))
         .expect("hay tierra cerca")
 }
@@ -120,8 +123,8 @@ fn cerca_de(centro: Punto, dx: Mil, dy: Mil, vale: impl Fn(&Punto) -> bool) -> P
 pub fn fundable_cerca(n: &Nucleo, centro: Punto, dx: Mil, dy: Mil, faccion: u32) -> Punto {
     let c = Punto::new(centro.x + dx, centro.y + dy);
     (0..=20)
-        .flat_map(|k| (0..if k == 0 { 1 } else { 36 }).map(move |g| (k * 2_000, ((g * 10) as f64).to_radians())))
-        .map(|(r, a)| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64))
+        .flat_map(|k| (0..if k == 0 { 1 } else { 36 }).map(move |g| (k * 2_000, g * 10)))
+        .map(|(r, g)| hacia(c, r, g))
         .find(|&p| n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none()))
         .expect("hay sitio fundable cerca")
 }

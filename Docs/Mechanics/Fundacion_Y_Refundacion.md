@@ -16,7 +16,7 @@ Cubre la **Caravana de Fundación** —la única forma de fundar un asentamiento
   - El campamento de mercenarios donde se compra: su colocación → [`Generacion_Del_Mundo.md`](Generacion_Del_Mundo.md) §11; su mercado y sus residentes → [`Comercio_Caravanas.md`](Comercio_Caravanas.md) §9. El almacén personal → `Movimiento_Ejercitos.md` §3.
   - Interceptar la caravana de fundación → [`Combate.md`](Combate.md) §7.1. Las demás caravanas (`comercial`) → `Comercio_Caravanas.md`.
 
-Corre por **eventos**: la caravana de fundación tiene un plan (vuelve sola, se desarma al llegar) y un evento de caducidad ([`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md)). Sin titular vuelve sola a su origen; si una plaza anfitriona cae, las caravanas aparcadas en ella se destruyen (Doc 3.13.7).
+Corre por **eventos**: la caravana de fundación tiene un plan (vuelve sola, se desarma al llegar) y un evento de caducidad ([`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md)). Sin titular vuelve sola a su origen, si sigue siendo de su Facción: si se conquistó, la caravana se pierde (`fundacion.caravana_perdida`) y lo que costó no va al conquistador, ni al volver ni al desarmarla (desde el 2026-11-29); si una plaza anfitriona cae, las caravanas aparcadas en ella se destruyen (Doc 3.13.7).
 
 ## 2. Modelo de datos
 

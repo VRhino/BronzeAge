@@ -71,7 +71,13 @@ impl Nucleo {
         for c in self.estado.contratos.contratos.values() {
             match self.fin_del_mundo(c) {
                 Some(fin) => acaban.push((c.mercenario, fin)),
-                None if c.trabajo == Trabajo::Permanente && !self.reside_en_plaza_de(c.mercenario, c.faccion) => a_casa.push((c.mercenario, c.campamento_base)),
+                // Solo si no vive ya allí: se le volvía a mudar en cada versión y se le vaciaba la guarnición de avanzada (revisión del motor, 2026-11-29, hallazgo 76).
+                None if c.trabajo == Trabajo::Permanente
+                    && !self.reside_en_plaza_de(c.mercenario, c.faccion)
+                    && self.heroe(c.mercenario).and_then(|h| h.heroe.residencia) != Some(Residencia::Campamento(c.campamento_base)) =>
+                {
+                    a_casa.push((c.mercenario, c.campamento_base))
+                }
                 None => {}
             }
         }

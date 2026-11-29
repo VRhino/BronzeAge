@@ -1072,6 +1072,8 @@ Las cifras de `MERCENARIOS.mercado` (`cadaHoras`, `proporcionRepone`, `topePorBi
 
 > **Cambio de dueño por conquista (decidido el 2026-10-18; antes solo estaba escrito el caso de ruina).** La **flota** y los **pueblos extractores** de la plaza pasan al conquistador junto con su zona. Los trueques con la plaza conquistada se **anulan sin penalizar a nadie** (como en la ruina) y las caravanas que iban hacia ella **regresan con su carga**; las **aparcadas** en ella **se destruyen** (decidido el 2026-10-19). La fusión o anexión de Facciones a mitad de trueque queda por decidir con la política.
 
+**Una caravana en batalla** cuando cae su destino no la ve la cascada (solo mira las que van de camino): al salir de la batalla, si su destino ya no existe o se conquistó mientras combatía, vuelve a su origen como las demás, en vez de entregar al conquistador o perderse (desde el 2026-11-29).
+
 En el instante del evento de ruina (antes de cualquier evento de comercio del mismo instante, prioridad 5 frente a 6), para la plaza `R` destruida:
 
 - Su **campamento de bandidos** (el que nació de esa plaza, `asentamientoId = R`) desaparece con el evento `bandidos.campamento_disperso { campamentoId, asentamientoArruinadoId }`. **Implementado en Rust (2026-10-23, 4H T5):** se emite (`campamento`, `asentamientoArruinado` y su sitio); lo oye la Facción de la plaza arruinada, como el resto de la cascada: el núcleo recuerda durante la transición de quién era la plaza que ya no está (`Transicion::arruinadas`).
@@ -1102,7 +1104,7 @@ La red de caminos se poda sola al faltar un extremo (§7.4).
 | `colocarOrdenMercado` | Tesorero o Gobernador del asentamiento, residente y dentro |
 | `crearCaravana` | residente del asentamiento (las caravanas siguen abiertas a cualquier residente) |
 | `agregarCarroCaravana`, `comprarAnimalCaravana`, `reservarCaravana`, `cancelarCaravana`, `moverCarroCaravana`, `renombrarCaravana` (Rust) | residente del **origen** de la caravana |
-| `prepararCaravana`, `asignarEscolta`, `quitarEscolta` | el actor es el `heroeId` del comando **y** reside en el origen (desde el 2026-11-04, `asignarEscolta` y `quitarEscolta` también de visita dentro del origen siendo de su Facción, §5.5) |
+| `prepararCaravana`, `asignarEscolta`, `quitarEscolta` | el actor es el `heroeId` del comando **y** reside en el origen (desde el 2026-11-04, `asignarEscolta` y `quitarEscolta` también de visita dentro del origen siendo de su Facción, §5.5). `quitarEscolta` se puede dar además desde cualquier sitio: la escolta retirada sin estar en el origen vuelve al instante al campamento de la plaza donde reside el héroe (decisión del autor del 2026-11-29: es un teletransporte permitido) |
 | `encargarCaravana`, `cambiarEncargo`, `cancelarEncargo`, `detenerEncargo` | Rust, sin equivalente en TypeScript: el Gobernador, el Tesorero o el Maestro de Caravanas del **origen** de la caravana, residente y dentro (§5.8.3) |
 | `moverCargaCaravanaAparcada`, `enviarCaravanaAlOrigen` | el actor es el `heroeId`; residente del **origen** de la caravana y **presente** en la plaza que la hospeda |
 | `comerciarEnPlaza` | el actor es el `heroeId`; el motor exige columna propia en la puerta |

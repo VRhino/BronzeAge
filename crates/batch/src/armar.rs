@@ -361,11 +361,11 @@ fn mapa(x: &Entrada, plazas: &[Plaza]) -> Mapa {
     }
 }
 
-/// Anomalías automáticas: solo violaciones de invariante (métricas 1, 2 y 3).
+/// Anomalías automáticas: las violaciones de invariante (métricas 1, 2 y 3) y el determinismo, como en los demás informes (revisión del motor, 2026-11-29, hallazgo 84).
 fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
-    ["separacion_min", "plazas_en_zona_ajena", "plazas_cerca_campamento"]
+    metricas
         .iter()
-        .filter_map(|id| metricas.iter().find(|m| m.id == *id))
+        .filter(|m| ["separacion_min", "plazas_en_zona_ajena", "plazas_cerca_campamento"].contains(&m.id.as_str()) || m.id.starts_with("determinismo"))
         .filter(|m| !matches!(informe::semaforo(m), Semaforo::Verde | Semaforo::Informativa | Semaforo::SinDato))
         .map(|m| Anomalia {
             titulo: format!("Invariante incumplido: {}", m.nombre),

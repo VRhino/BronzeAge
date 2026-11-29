@@ -1117,10 +1117,8 @@ impl Sim<'_> {
     fn sitio_de_avanzada(&self, p: u64) -> Option<Punto> {
         let a = &self.n.estado().asentamientos[&p];
         let minima = self.n.estado().reglas.economia.datos.avanzadas.distancia_a_la_madre + 2_000;
-        let r = (a.radio * 6 / 10).max(minima) as f64;
-        (0..8)
-            .map(|k| (k as f64 * 45.0).to_radians())
-            .map(|g| Punto::new(a.posicion.x + (r * g.cos()) as i64, a.posicion.y + (r * g.sin()) as i64))
+        let r = (a.radio * 6 / 10).max(minima);
+        (0..8).map(|k| hacia(a.posicion, r, k * 45))
             .find(|q| self.n.en_zona(p, *q) && self.c.mundo.transitable_en(q.x, q.y))
     }
 
@@ -1245,7 +1243,14 @@ impl Sim<'_> {
     fn partir(&mut self, t: Instante, i: usize, conv: u64) {
         let heroe = self.bots[i].heroe;
         self.bots[i].convocatoria = None;
-        let r = self.suya(t, i, "PartirConvocatoria", Comando::PartirConvocatoria { heroe, caravana_fundacion: None });
+        // Al partir es cuando el núcleo saca del almacén los víveres y la carga de todos (`aplicar_salida`): con el gasto apuntado (revisión del motor, 2026-11-29,
+        // hallazgo 79; antes se apuntaba al convocar, que no saca nada).
+        let lugar = self.n.estado().militar.convocatorias.get(&conv).map(|c| c.lugar);
+        let partir = Comando::PartirConvocatoria { heroe, caravana_fundacion: None };
+        let r = match lugar {
+            Some(militar::convocatoria::Lugar::Asentamiento(a)) => self.con_gasto(t, i, u64::from(a), "PartirConvocatoria", partir),
+            _ => self.suya(t, i, "PartirConvocatoria", partir),
+        };
         let batida = self.bots[i].batida.take();
         if let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) {
             // La batida va derecha a su campamento si sigue en pie y la columna lo gana con el margen; después vuelve a casa.
@@ -1595,10 +1600,10 @@ impl Sim<'_> {
                 let centro = enemiga.unwrap_or(casa);
                 self.bots[i].objetivos += 1;
                 for _ in 0..8 {
-                    let a = (self.rng.por_debajo(360) as f64).to_radians();
-                    let r = (RADIO_EXPLORACION / 2 + self.rng.por_debajo(RADIO_EXPLORACION as u64 / 2) as i64) as f64;
-                    let r = if enemiga.is_some() { r / 3.0 } else { r };
-                    let destino = Punto::new(centro.x + (r * a.cos()) as i64, centro.y + (r * a.sin()) as i64);
+                    let g = self.rng.por_debajo(360) as i32;
+                    let r = RADIO_EXPLORACION / 2 + self.rng.por_debajo(RADIO_EXPLORACION as u64 / 2) as i64;
+                    let r = if enemiga.is_some() { r / 3 } else { r };
+                    let destino = hacia(centro, r, g);
                     if self.c.mundo.transitable_en(destino.x, destino.y) {
                         return self.ir(t, i, c, destino, Meta::Explorar);
                     }
@@ -2163,4 +2168,11 @@ fn apuntar_reposicion(q: &mut VecDeque<(Instante, i64)>, antes: Option<(i64, boo
 /// Huella del estado final del núcleo.
 pub fn huella(c: &Corrida) -> [u8; 32] {
     c.nucleo.hash_estado()
+}
+
+/// `centro` desplazado `r` milésimas en la dirección `grados`, con la tabla entera de `trazado`: con `f64::cos`/`sin` de la biblioteca de cada sistema, el destino de
+/// un bot podía cambiar una milésima entre Windows y Linux, y con él toda la corrida (revisión del motor, 2026-11-29, hallazgo 85).
+fn hacia(centro: Punto, r: i64, grados: i32) -> Punto {
+    let (c, s) = trazado::cos_sen_1000(grados);
+    Punto::new(centro.x + r * i64::from(c) / 1000, centro.y + r * i64::from(s) / 1000)
 }

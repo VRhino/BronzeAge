@@ -101,9 +101,11 @@ impl Nucleo {
     }
 
     /// Dónde está la puerta del origen de la caravana: `None` si no tiene (la de la administración) o si la plaza ya no existe.
-    fn puerta_de_origen(&self, origen: Origen) -> Option<Punto> {
+    /// La puerta del origen de una caravana de la Facción `faccion`, si sigue en pie. Una plaza solo cuenta si sigue siendo de esa Facción: conquistada, la caravana
+    /// que volvía a ella le regalaba lo que costó al conquistador (revisión del motor, 2026-11-29, hallazgo 81).
+    fn puerta_de_origen(&self, origen: Origen, faccion: Option<u32>) -> Option<Punto> {
         match origen {
-            Origen::Plaza(a) => self.estado.asentamientos.get(&a).map(|a| a.posicion),
+            Origen::Plaza(a) => self.estado.asentamientos.get(&a).filter(|a| Some(a.faccion) == faccion).map(|a| a.posicion),
             Origen::Campamento(c) => self.puerta_de_campamento(c),
             Origen::Ninguno => None,
         }
@@ -163,7 +165,7 @@ impl Nucleo {
     fn devolver_fundacion(&mut self, id: u64, t: Instante, codigo: &'static str) {
         let Some(c) = self.quitar_fundacion(id) else { return };
         match c.origen {
-            Origen::Plaza(a) if self.estado.asentamientos.contains_key(&a) => {
+            Origen::Plaza(a) if self.estado.asentamientos.get(&a).is_some_and(|x| Some(x.faccion) == c.faccion) => {
                 let almacen = &mut self.estado.asentamientos.get_mut(&a).expect("existe").economia.almacen;
                 let devuelto: Mil = c.contenido.iter().map(|(&r, &n)| almacen.agregar(r, n)).sum();
                 self.tr.tocar(Clase::Asentamiento, a);
@@ -210,14 +212,14 @@ impl Nucleo {
             Situacion::Adjunta(e) => Some((e, self.velocidad_antes(e))),
             _ => None,
         };
-        let origen = c.origen;
+        let (origen, faccion) = (c.origen, c.faccion);
         let c = self.estado.fundacion.caravanas.get_mut(&id).expect("existe");
         // Deja la columna ya: lo que sigue (perderse, llegar o volver) no la lleva.
         (c.posicion, c.situacion) = (desde, if llevaba.is_some() { Situacion::Disponible } else { c.situacion.clone() });
         if let Some((e, antes)) = llevaba {
             self.recomponer_por_fundacion(e, t, antes);
         }
-        let Some(hasta) = self.puerta_de_origen(origen) else {
+        let Some(hasta) = self.puerta_de_origen(origen, faccion) else {
             let c = self.quitar_fundacion(id).expect("existe");
             return self.hecho_de_fundacion(t, "fundacion.caravana_perdida", &c, vec![], vec![]);
         };
@@ -302,14 +304,14 @@ impl Nucleo {
         if !vence {
             return;
         }
-        let origen = c.origen;
+        let (origen, faccion) = (c.origen, c.faccion);
         if let Situacion::Retornando(plan) = &c.situacion {
             let fin = plan.vertices.last().map(|v| v.p);
             if let Some(p) = fin {
                 self.estado.fundacion.caravanas.get_mut(&id).expect("existe").posicion = p;
             }
             // La que vuelve sola entra otra vez en su origen y espera dentro (decisión del autor del 2026-10-27), con su caducidad de nuevo; sin origen en pie, se pierde.
-            if let Some(puerta) = self.puerta_de_origen(origen) {
+            if let Some(puerta) = self.puerta_de_origen(origen, faccion) {
                 return self.entrar_en_su_origen(id, t, puerta);
             }
         }
@@ -461,7 +463,8 @@ impl Nucleo {
         let (Some(lugar), true) = (lugar, hn.columna == Some(ejercito)) else {
             return Err(Respuesta::rechazo(rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "la Caravana de Fundación solo se suelta dentro de su origen, la plaza o el campamento donde se enganchó", v));
         };
-        let puerta = self.puerta_de_origen(c.origen).expect("está dentro de su origen");
+        // Dentro de su origen, pero puede que ya no sea de su Facción (conquistado): ahí tampoco se suelta.
+        let puerta = self.puerta_de_origen(c.origen, c.faccion).ok_or_else(|| Respuesta::rechazo(rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "su plaza de origen ya no es de su Facción", v))?;
         let caduca_en = t + self.estado.reglas.economia.datos.caducidad_caravana;
         let antes = self.velocidad_antes(ejercito);
         let c = self.estado.fundacion.caravanas.get_mut(&caravana).expect("existe");

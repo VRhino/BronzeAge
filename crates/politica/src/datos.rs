@@ -78,6 +78,9 @@ pub struct ReglasPrestigio {
     /// Por subir una plaza de nivel: esto por el nivel nuevo.
     pub ascenso_por_nivel: i64,
     pub comercio: i64,
+    /// En una orden de mercado, `comercio` por cada tantas unidades servidas (un carro lleno, 500): por cantidad y no por toma, para que partir una orden en
+    /// tomas pequeñas no dé más prestigio que servirla de una vez (decisión del autor del 2026-11-29).
+    pub comercio_cada_unidades: i64,
     /// Alianzas activas a la vez: `alianzas_base` y una más cada `alianza_cada` de prestigio.
     pub alianzas_base: u32,
     pub alianza_cada: i64,
@@ -169,6 +172,7 @@ impl Reglas {
                     fundacion: entero("fundacion"),
                     ascenso_por_nivel: entero("ascensoPorNivel"),
                     comercio: entero("comercio"),
+                    comercio_cada_unidades: entero("comercioCadaUnidades"),
                     alianzas_base: entero("alianzas.base") as u32,
                     alianza_cada: entero("alianzas.unaMasCada"),
                     estatuas: lista_u32(&p["estatuas"]).into_iter().map(i64::from).collect(),

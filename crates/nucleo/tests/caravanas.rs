@@ -775,6 +775,32 @@ fn la_ruina_del_destino_hace_dar_la_vuelta_a_la_caravana_y_la_del_origen_la_pier
 }
 
 #[test]
+fn la_caravana_que_combate_cuando_cae_su_destino_vuelve_a_casa_al_salir_de_la_batalla() {
+    // Revisión del motor, 2026-11-29 (hallazgo 80): la cascada de la ruina solo mira las que van `EnTransito`; la que estaba en batalla reanudaba su viaje y se
+    // perdía al llegar a una plaza que ya no existe (o, en una conquista, entregaba al conquistador).
+    let m = con_mundo!();
+    let ruina = hora_de_la_ruina(m);
+    let (mut e, _, cb) = escenario_ruina(m);
+    let (a, b) = (e.a, e.b);
+    e.avanzar_hasta(ruina - 20 * MIN);
+    e.dar(b, Cobre, 300_000);
+    let cobre_b0 = cantidad(&e.n, b, Cobre);
+    e.ok("beto", Comando::PrepararCaravana { caravana: cb, destino: a, carga: vec![(Cobre, 50_000)], salir_en: None, escolta: None });
+    e.avanzar_hasta(ruina - 5 * MIN);
+    assert_eq!(e.caravana_de(cb).estado, EstadoCaravana::EnTransito);
+    let t = e.n.ahora();
+    assert!(e.n.caravana_entra_en_batalla(t, cb));
+    e.avanzar_hasta(ruina);
+    assert!(e.n.economia(a).is_none());
+    assert_eq!(e.caravana_de(cb).estado, EstadoCaravana::EnBatalla, "la cascada no la toca");
+    assert!(e.n.caravana_sale_de_batalla(ruina + 1, cb));
+    assert_eq!(e.caravana_de(cb).estado, EstadoCaravana::Retornando, "vuelve a su origen con la carga");
+    let fin = fin_del_plan(&e, cb);
+    e.avanzar_hasta(fin);
+    assert_eq!(cantidad(&e.n, b, Cobre), cobre_b0, "la carga vuelve al almacén de B");
+}
+
+#[test]
 fn la_caravana_adjunta_cuya_plaza_de_origen_cae_en_ruinas_se_pierde_con_ella_y_con_lo_que_la_columna_llevaba_en_sus_carros() {
     // P7 (calibración del batch político, 2026-10-25): antes la adjunta seguía enganchada para siempre, sin origen al que volver ni plaza donde soltarse.
     let m = con_mundo!();

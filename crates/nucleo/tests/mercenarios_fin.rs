@@ -520,6 +520,23 @@ fn la_plaza_veta_a_un_permanente_residente_y_este_vuelve_a_su_campamento_con_el_
     assert_eq!((veto.len(), veto[0].dato("heroe"), veto[0].dato("vetado")), (1, Some(bot as i64), Some(1)));
     // Vetarlo otra vez no cambia nada.
     mc::sin_cambios(&mut e.n, "fundador", vetar(bot));
+    // Y ya en su campamento base no se le vuelve a mudar en cada versión que toque una Facción (revisión del motor, 2026-11-29, hallazgo 76: le vaciaba la guarnición
+    // de avanzada y reenviaba la Facción entera).
+    let v = e.n.version();
+    mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
+    assert!(e.n.version() > v);
+    assert!(!e.n.cambios_desde(v).unwrap().any(|c| c.tocados.contiene(nucleo::Clase::Heroe, bot)), "no se le toca");
+}
+
+#[test]
+fn un_mercenario_contratado_no_cambia_de_residencia_por_su_cuenta() {
+    // Revisión del motor, 2026-11-29 (hallazgo 83): al permanente lo muda el Rey o el Embajador (`mudar`), y el temporal sigue en su campamento (§5).
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, plaza, bot) = (e.rey, e.plaza, e.bot("bot-1"));
+    mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
+    assert_eq!(mc::rechazo(&mut e.n, "bot-1", Comando::DejarResidencia { heroe: bot }), rechazos::MERCENARIO_PROHIBIDO);
+    assert_eq!(mc::rechazo(&mut e.n, "bot-1", Comando::ResidirEnCampamento { heroe: bot, campamento: 0 }), rechazos::MERCENARIO_PROHIBIDO);
 }
 
 #[test]

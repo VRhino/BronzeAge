@@ -547,7 +547,7 @@ impl Nucleo {
 
     /// Una en camino hacia la plaza que cae: da la vuelta con su carga por un plan nuevo desde donde está (sin atracción de la red ni peajes)
     /// y la vuelca en su origen al llegar. Sin camino por tierra se pierde.
-    fn regresar_caravana(&mut self, t: Instante, id: u64, ruina: u32) {
+    pub(super) fn regresar_caravana(&mut self, t: Instante, id: u64, ruina: u32) {
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         let (aqui, origen) = (c.posicion_en(t), c.origen as u64);
         let Some((plan, camino)) = self.plan_de_regreso(id, aqui, t) else { return drop(self.perder_caravana(t, id)) };
