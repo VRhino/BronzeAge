@@ -2008,25 +2008,17 @@ fn el_gobernador_o_el_maestro_de_obras_de_la_madre_mejora_la_aldea_desde_dentro_
 
 // ───────────────────────────── La orilla del río (ORILLA_RIO, 2026-11-18) ─────────────────────────────
 
-/// Un nodo de pueblo del artefacto real encima del agua dibujada (en una celda transitable a menos de 0,5 u del trazo de un río: la celda de al
-/// lado del cauce o el hueco de un vado) y un sitio fundable a 7-13 u con ruta hasta él.
-fn nodo_encima_del_rio(n: &Nucleo, m: &M, mapa: &Mapa) -> (u32, Punto) {
-    // Tan cerca del trazo que la maqueta del pueblo entraría en el cauce (con los ríos de cauce fino ya no hay nodos encima del agua dibujada).
-    let orilla = n.estado().reglas.economia.datos.orilla;
-    let encima = |i: &usize| {
-        let p = mapa.nodos[*i].pos;
-        let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
-        mapa.nodos[*i].tipo.es_de_pueblo() && m.0.transitable_en(p.x, p.y) && d < (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.pueblo) as f64
-    };
-    let sitio_cerca = |i: usize| {
-        let nodo = mapa.nodos[i].pos;
+/// Un punto en tierra transitable a 1 u del trazo de un río (junto a un vértice) y un sitio fundable a 7-13 u con ruta hasta él.
+fn punto_en_la_orilla(n: &Nucleo, m: &M) -> (Punto, Punto) {
+    let sitio_cerca = |q: Punto| {
         (7..=13).step_by(2).flat_map(|d| (0..24).map(move |g| (d * 1_000, g))).find_map(|(d, g)| {
             let a = ((g * 15) as f64).to_radians();
-            let p = Punto::new(nodo.x + (d as f64 * a.cos()) as i64, nodo.y + (d as f64 * a.sin()) as i64);
-            (n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none()) && m.1.ruta(nodo, p, &rutas::Opciones::default()).is_some()).then_some(p)
+            let p = Punto::new(q.x + (d as f64 * a.cos()) as i64, q.y + (d as f64 * a.sin()) as i64);
+            (n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none()) && m.1.ruta(q, p, &rutas::Opciones::default()).is_some()).then_some(p)
         })
     };
-    (0..mapa.nodos.len()).filter(encima).find_map(|i| sitio_cerca(i).map(|p| (i as u32, p))).expect("algún nodo encima del río con un sitio fundable al lado")
+    let orillas = m.0.rios().iter().flat_map(|r| r.puntos.iter().step_by(25)).flat_map(|v| [(1_000, 0), (-1_000, 0), (0, 1_000), (0, -1_000)].map(|(dx, dy)| Punto::new(v.x + dx, v.y + dy)));
+    orillas.filter(|q| m.0.transitable_en(q.x, q.y)).find_map(|q| sitio_cerca(q).map(|p| (q, p))).expect("algún punto de orilla con un sitio fundable al lado")
 }
 
 #[test]
@@ -2036,17 +2028,28 @@ fn ni_el_pueblo_ni_la_aldea_se_marcan_donde_su_maqueta_quedaria_dentro_del_cauce
     let m = con_mundo!();
     let n = Nucleo::nuevo(arranque(m, 7));
     let mapa = Mapa::de(&m.0);
-    let (nodo, sitio) = nodo_encima_del_rio(&n, m, &mapa);
-    let mut e = montar_en(n, mapa, 2, nodo, sitio);
-    let (plaza, pos) = (e.plaza, e.mapa.nodos[nodo as usize].pos);
-    assert!(e.n.en_zona(plaza, pos), "el nodo cae en la zona");
-    assert!(!e.n.candidatos_de_pueblo(plaza).iter().any(|&(c, _)| c == nodo), "el panel no lo ofrece");
+    // Desde el 2026-11-29 el mundo no tiene nodos en la orilla (el generador los aparta y el validador los rechaza): el pueblo no se puede probar con uno real, y la
+    // red del motor (`candidatos_de_pueblo` y `MarcarPueblo`) queda para un mundo de antes.
+    let orilla = n.estado().reglas.economia.datos.orilla;
+    let en_la_orilla = |p: Punto| {
+        let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
+        d < (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.pueblo) as f64
+    };
+    assert!(!mapa.nodos.iter().any(|x| x.tipo.es_de_pueblo() && en_la_orilla(x.pos)), "ningún nodo de pueblo en la orilla");
+    let (pos, sitio) = punto_en_la_orilla(&n, m);
+    let cobre = (0..mapa.nodos.len()).find(|&i| mapa.nodos[i].tipo == Tipo::MinaCobre).expect("hay cobre en el mundo") as u32;
+    // De nivel 2 con la zona agrandada, como `montar_en_rejilla` (el cobre es uno cualquiera: no se usa).
+    let mut e = montar_en(n, mapa, 1, cobre, sitio);
+    let plaza = e.plaza;
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 2 });
+    for _ in 0..9 {
+        e.ok("admin", Comando::AgrandarZona { asentamiento: plaza });
+    }
+    assert!(e.n.en_zona(plaza, pos), "el punto cae en la zona");
     let rastro = e.n.hash_estado();
-    assert_eq!(e.rechazada("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo }), rechazos::PUEBLO_JUNTO_AL_RIO);
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: pos, cultivo: Cultivo::Trigo }), rechazos::PUEBLO_JUNTO_AL_RIO);
     assert_eq!(e.n.hash_estado(), rastro, "los rechazos no dejan rastro");
     // El sitio que propone el panel de la aldea queda con sus campos fuera del cauce.
-    let orilla = e.n.estado().reglas.economia.datos.orilla;
     if let Some(p) = e.n.sitio_de_aldea(plaza, Cultivo::Trigo) {
         let (d, navegable) = comun::real::distancia_al_rio(&m.0, p);
         assert!(d >= (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.aldea) as f64, "a {d} del río");

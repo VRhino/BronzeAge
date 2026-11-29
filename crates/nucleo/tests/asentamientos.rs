@@ -502,7 +502,7 @@ fn la_cola_se_reordena_intercambiando_prioridades() {
 #[test]
 fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se_invalida() {
     let m = con_mundo!();
-    // El primer sitio, girando alrededor del campamento 0, con un yacimiento libre en la zona (con el mundo `1f9707b5`, del 2026-11-29, el de 0° no tiene ninguno).
+    // El primer sitio, girando alrededor del campamento 0, con un yacimiento libre en la zona (con el mundo del 2026-11-29 el de 0° no tiene ninguno).
     let (mut n, id) = (0..360)
         .step_by(15)
         .find_map(|g| {

@@ -417,6 +417,15 @@ fn quitar_un_estano_cambia_el_total_y_las_cuotas() {
 }
 
 #[test]
+fn un_nodo_en_la_orilla_de_un_rio_se_rechaza() {
+    // 2026-11-29: a menos de 2,8 u del trazo no se levanta el pueblo del nodo. Un río a 2 u del estaño lejano lo rechaza; a 3 u, no.
+    let rio = |y: i64| Rio { id: "rio-0".into(), puntos: vec![Punto { x: 590_000, y }, Punto { x: 610_000, y }], ..Default::default() };
+    let e = error_de(|a| a.rios.push(rio(602_000)));
+    assert_eq!(e, ErrorMundo::NodoEnLaOrilla { id: "estano-lejana-0".into(), posicion: (600_000, 600_000) });
+    assert!(cargar_con(|a| a.rios.push(rio(603_000))).is_ok());
+}
+
+#[test]
 fn anillo_de_metal_que_el_raster_no_confirma() {
     // Hallazgo 55: un estaño del foco que acaba en la frontera del ráster.
     let e = error_de(|a| a.nodos.iter_mut().find(|n| n.id == "estano-foco-0").unwrap().posicion = punto(200_000, 400_000));

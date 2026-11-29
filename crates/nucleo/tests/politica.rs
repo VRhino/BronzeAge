@@ -607,7 +607,7 @@ fn la_distancia_a_la_capital_sube_el_mantenimiento_de_la_plaza_lejana() {
         let a = e.plaza(m, 0, "fundador");
         e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
         // Con 3 parcelas (sobrada), a 1.215 u de la capital (×5) cae en ruinas en dos días; con 4 (todo su espacio), aguanta.
-        // Junto al campamento más lejano del 0 (el 2 hasta el mundo `1f9707b5`, del 2026-11-29, que lo dejó a menos de 1.000 u).
+        // Junto al campamento más lejano del 0 (el 2 hasta el mundo del 2026-11-29, que lo dejó a menos de 1.000 u).
         let c0 = comun::real::campamento(&m.0, 0);
         let lejos = (0..m.0.campamentos().len()).max_by_key(|&i| comun::real::campamento(&m.0, i).dist(c0)).unwrap();
         let pb = comun::real::sitio_con_parcelas(&e.n, &m.0, lejos, 1, 4);

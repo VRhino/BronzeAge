@@ -1351,11 +1351,12 @@ No hay divergencias abiertas. Resueltas el 2026-10-12 al escribir este documento
 
 ## Decisiones del autor del 2026-11-29 (revisión del motor, 53-55 y 59)
 
-El mundo acordado pasa a ser el `1f9707b5…` (`generador/mundo-acordado.json`; antes `df603e9d…`), por cuatro arreglos del generador y del validador:
+El mundo acordado pasa a ser el `6133fb86…` (`generador/mundo-acordado.json`; antes `df603e9d…`), por cinco arreglos del generador y del validador:
 
 - **Trenzas de los ríos** (`fluvial.ts`, `brazosTrenzados`): el azar es el del generador (`createRng(derivarSeed(semilla, 'trenzas-1'))`). El LCG de antes guardaba el valor ya dividido y se atascaba en 0,22: toda trenza arrancaba por el mismo lado, las barras medían lo mismo y la doble salía siempre.
 - **La celda de un punto** (`generar-mundo.ts`, `transitableCelda`): se calcula desde el punto ya redondeado a milésimas, como la mira el validador. Un punto a 0,004 u del borde podía cambiar de celda al redondear y caer en agua.
-- **El anillo de los metales** (`generar-mundo.ts`; `mundo/validar.rs`, `AnilloNoCoincide`): el validador exige que el anillo declarado de cada nodo de estaño y oro sea el del ráster en su posición, así que el reparto 5/25/70 que se valida es el que se juega. El generador fija el anillo antes de mover campamentos y nodos al centro de su celda; el nodo que con eso cambia de anillo (en la semilla 42 los había) va a la celda transitable más cercana del suyo, a 6 celdas como mucho.
+- **El anillo de los metales** (`generar-mundo.ts`; `mundo/validar.rs`, `AnilloNoCoincide`): el validador exige que el anillo declarado de cada nodo de estaño y oro sea el del ráster en su posición, así que el reparto 5/25/70 que se valida es el que se juega. El generador fija el anillo antes de mover campamentos y nodos al centro de su celda; el nodo que con eso cambia de anillo (en la semilla 42 los había) va a la celda transitable más cercana del suyo, a 6 celdas como mucho. Con la semilla 42, 14 nodos.
+- **Ningún nodo en la orilla de un río** (`generar-mundo.ts`; `mundo/validar.rs`, `NodoEnLaOrilla`): el nodo a menos de 3 u del trazo de un río (la media anchura del cauce navegable, 1,5 u, más el radio del pueblo, 1,27 u, con holgura) va a la celda transitable más cercana fuera de la orilla, y el validador rechaza un mundo con un nodo a menos de 2,8 u. Con la semilla 42 se movieron 34 de 2.127. Antes no se movían: el motor no dejaba levantar su pueblo, pero el aviso de viabilidad los contaba (Economia_Construccion §14.3).
 - **Valles alpinos** (`regionAlpina.ts`): ver la región alpina, más arriba.
 
 ## Decisiones del autor del 2026-10-27 (paridad con TypeScript)

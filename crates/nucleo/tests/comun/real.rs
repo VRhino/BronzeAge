@@ -55,8 +55,8 @@ pub fn sitio_con_parcelas(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, parcela
     buscar_sitio(n, m, i, faccion, parcelas, false)
 }
 
-/// Como [`sitio_rico`], con un nodo de piedra a menos de 15 u que no esté junto a un río: el de las pruebas que levantan un pueblo de cantera (con el mundo `1f9707b5`,
-/// del 2026-11-29, el primer sitio rico del campamento 0 solo tiene uno en la orilla).
+/// Como [`sitio_rico`], con un nodo de piedra a menos de 15 u: el de las pruebas que levantan un pueblo de cantera (desde el 2026-11-29 el primer sitio rico del
+/// campamento 0 no tiene ninguno).
 #[allow(dead_code)]
 pub fn sitio_con_cantera(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     buscar_sitio(n, m, i, faccion, 3, true)
@@ -76,19 +76,9 @@ fn buscar_sitio(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, parcelas: usize, 
     panic!("sin sitio rico cerca del campamento {i}");
 }
 
-/// ¿Hay un nodo de piedra a menos de 15 u de `p` y a más de 3 u de todo río (lo que pide el pueblo: su radio más la media anchura navegable, con holgura)?
+/// ¿Hay un nodo de piedra a menos de 15 u de `p`?
 fn cantera_cerca(m: &Mundo, p: Punto) -> bool {
-    let rio_cerca = |q: Punto| {
-        m.rios().iter().any(|r| {
-            r.puntos.windows(2).any(|w| {
-                let (a, b) = (Punto::new(w[0].x, w[0].y), Punto::new(w[1].x, w[1].y));
-                let (dx, dy, px, py) = ((b.x - a.x) as f64, (b.y - a.y) as f64, (q.x - a.x) as f64, (q.y - a.y) as f64);
-                let t = ((px * dx + py * dy) / (dx * dx + dy * dy).max(1.0)).clamp(0.0, 1.0);
-                (px - t * dx).hypot(py - t * dy) < 3_000.0
-            })
-        })
-    };
-    m.nodos().iter().filter(|n| n.tipo == "piedra").filter_map(|n| n.posicion).map(|q| Punto::new(q.x, q.y)).any(|q| q.dist(p) < 15_000 && !rio_cerca(q))
+    m.nodos().iter().filter(|n| n.tipo == "piedra").filter_map(|n| n.posicion).any(|q| Punto::new(q.x, q.y).dist(p) < 15_000)
 }
 
 /// ¿Hay tierra fuera del bosque cerrado a 30-80 u al este de `p` (a menos de 4 u de cada punto pedido) y lejos de todo campamento de mercenarios (20 u)? Con el
