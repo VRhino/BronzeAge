@@ -219,8 +219,11 @@ impl Espejo {
             println!("copia remota: la partida «{}» se borra ({} ficheros) para empezar «{p}»", guardada.as_deref().unwrap_or_default(), cortes.len());
             e.leer_indice()?;
         }
-        if let Some(p) = partida.filter(|p| guardada.as_deref() != Some(*p)) {
-            e.remoto.poner_control(PARTIDA, p, 0)?;
+        if let Some(p) = partida {
+            if guardada.as_deref() != Some(p) {
+                e.remoto.poner_control(PARTIDA, p, 0)?;
+            }
+            println!("copia remota: partida «{p}»{}", if guardada.is_none() { " (primera vez: solo se apunta el nombre)" } else { "" });
         }
         let apertura = match (local, e.conocido.is_empty()) {
             (false, true) => Apertura::Vacio,
