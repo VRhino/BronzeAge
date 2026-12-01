@@ -8,3 +8,4 @@ Diseños **cerrados con el autor pero sin implementar**. Aquí viven mientras no
 |---|---|---|
 | [`Informes_De_Taberna.md`](Informes_De_Taberna.md) | 2026-10-31 | `Mecanicas a desarrollar.md` 65 |
 | [`Sequito.md`](Sequito.md) | 2026-12-02 | `Mecanicas a desarrollar.md` 82 |
+| [`Consumo_Y_Saciedad.md`](Consumo_Y_Saciedad.md) | 2026-12-02 | `Mecanicas a desarrollar.md` 83 |
