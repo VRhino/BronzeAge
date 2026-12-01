@@ -398,14 +398,14 @@ mod pruebas {
     #[test]
     fn cada_receta_de_la_comida_convierte_su_materia_en_su_bien_con_la_mano_de_obra_entera() {
         let cat = Reglas::cargar().catalogo;
-        // (edificio, materia, bien, bien por minuto, materia por unidad). Cifras provisionales de la tanda 69: un nivel 1 cubre la ración (`BIENES_DE_CONSUMO`) de 100 cabezas de la clase
-        // que come el bien: pan 100 × 0,04 = 4; queso 100 × 0,02 = 2; vino y aceite 100 × 0,01 = 1; la harina, lo que gasta el horno (4). El molino y el horno gastan 1 por unidad; los demás, 2.
+        // (edificio, materia, bien, bien por minuto, materia por unidad). Producción de la entrada 83 §7: harina y pan 10, queso 5, vino y aceite 8.
+        // El molino y el horno gastan 1 por unidad; los demás, 2.
         let casos = [
-            (Tipo::Molino, Recurso::Trigo, Recurso::Harina, 4_000, 1_000),
-            (Tipo::Horno, Recurso::Harina, Recurso::Pan, 4_000, 1_000),
-            (Tipo::Quesera, Recurso::Leche, Recurso::Queso, 2_000, 2_000),
-            (Tipo::Bodega, Recurso::Uva, Recurso::Vino, 1_000, 2_000),
-            (Tipo::Prensa, Recurso::Aceituna, Recurso::Aceite, 1_000, 2_000),
+            (Tipo::Molino, Recurso::Trigo, Recurso::Harina, 10_000, 1_000),
+            (Tipo::Horno, Recurso::Harina, Recurso::Pan, 10_000, 1_000),
+            (Tipo::Quesera, Recurso::Leche, Recurso::Queso, 5_000, 2_000),
+            (Tipo::Bodega, Recurso::Uva, Recurso::Vino, 8_000, 2_000),
+            (Tipo::Prensa, Recurso::Aceituna, Recurso::Aceite, 8_000, 2_000),
         ];
         for (tipo, materia, bien, por_minuto, por_unidad) in casos {
             let mut a = Almacen::nuevo(400_000);
@@ -436,8 +436,8 @@ mod pruebas {
             let mut e = vec![Edificio { receta: Some(elegido), ..activo(1, tipo) }];
             let m = mano_de_obra(&cat, &e, 3, 3, 0);
             let hecho = recetas(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &[0; N]);
-            assert_eq!(hecho, vec![(bien, 1_000)], "{tipo:?} con {elegido:?}: una sola receta, 1 por minuto");
-            assert_eq!((a.cantidad(elegido), a.cantidad(otro)), (98_000, 100_000), "{tipo:?}: gasta su insumo y no toca el otro");
+            assert_eq!(hecho, vec![(bien, 8_000)], "{tipo:?} con {elegido:?}: una sola receta, 8 por minuto");
+            assert_eq!((a.cantidad(elegido), a.cantidad(otro)), (84_000, 100_000), "{tipo:?}: gasta su insumo y no toca el otro");
         }
     }
 
@@ -451,8 +451,8 @@ mod pruebas {
             let mut e = vec![activo(1, tipo)];
             assert_eq!(e[0].receta, None);
             let m = mano_de_obra(&cat, &e, 3, 3, 0);
-            assert_eq!(recetas(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &[0; N]), vec![(bien, 1_000)], "{tipo:?}");
-            assert_eq!((a.cantidad(primero), a.cantidad(segundo)), (98_000, 100_000), "{tipo:?}");
+            assert_eq!(recetas(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &[0; N]), vec![(bien, 8_000)], "{tipo:?}");
+            assert_eq!((a.cantidad(primero), a.cantidad(segundo)), (84_000, 100_000), "{tipo:?}");
         }
     }
 
@@ -466,7 +466,7 @@ mod pruebas {
         e[1].pausado_por_almacen = true;
         let m = mano_de_obra(&cat, &e, 3, 6, 0);
         let c = Contexto { recetas_paradas: &[2], ..ctx(&[], &[]) };
-        assert_eq!(recetas(&cat, &mut e, &mut a, &m, &c, &[0; N]), vec![(Recurso::Vino, 1_000)], "la cerveza, parada");
+        assert_eq!(recetas(&cat, &mut e, &mut a, &m, &c, &[0; N]), vec![(Recurso::Vino, 8_000)], "la cerveza, parada");
         assert_eq!((a.cantidad(Recurso::Cebada), e[1].pausado_por_almacen), (100_000, false));
     }
 
@@ -490,8 +490,8 @@ mod pruebas {
             recetas(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &[0; N]);
             (a.cantidad(Recurso::Harina), a.cantidad(Recurso::Trigo))
         };
-        assert_eq!(molino(false, 100_000), (4_000, 96_000), "sin buey, la receta: 4 de harina por minuto");
-        assert_eq!(molino(true, 100_000), (8_000, 92_000), "con buey (`factorBuey` 2), el doble de harina con el mismo trigo por unidad");
+        assert_eq!(molino(false, 100_000), (10_000, 90_000), "sin buey, la receta: 10 de harina por minuto");
+        assert_eq!(molino(true, 100_000), (20_000, 80_000), "con buey (`factorBuey` 2), el doble de harina con el mismo trigo por unidad");
         assert_eq!(molino(true, 6_000), (6_000, 0), "y sigue limitado por el trigo que hay");
     }
 

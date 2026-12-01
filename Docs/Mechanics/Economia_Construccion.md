@@ -1632,7 +1632,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "harina",
-            "produccionBase": 4,
+            "produccionBase": 10,
             "consumePorUnidad": {
               "trigo": 1
             }
@@ -1654,7 +1654,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "pan",
-            "produccionBase": 4,
+            "produccionBase": 10,
             "consumePorUnidad": {
               "harina": 1
             }
@@ -1676,7 +1676,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "queso",
-            "produccionBase": 2,
+            "produccionBase": 5,
             "consumePorUnidad": {
               "leche": 2
             }
@@ -1698,14 +1698,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "vino",
-            "produccionBase": 1,
+            "produccionBase": 8,
             "consumePorUnidad": {
               "uva": 2
             }
           },
           {
             "produce": "cerveza",
-            "produccionBase": 1,
+            "produccionBase": 8,
             "consumePorUnidad": {
               "cebada": 2
             }
@@ -1727,14 +1727,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "aceite",
-            "produccionBase": 1,
+            "produccionBase": 8,
             "consumePorUnidad": {
               "aceituna": 2
             }
           },
           {
             "produce": "aceiteSesamo",
-            "produccionBase": 1,
+            "produccionBase": 8,
             "consumePorUnidad": {
               "sesamo": 2
             }
