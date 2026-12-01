@@ -14,6 +14,7 @@
 //! | `BRONZEAGE_IPS_ADMIN` | IPs, separadas por comas, desde las que se puede administrar (WebSocket de `CLIENTE_ADMIN_WEB` y `/v1/admin/`) además de esta máquina; siempre hace falta además la cuenta admin | solo esta máquina |
 //! | `ALMACEN_URL` | una base libSQL (Turso, `libsql://…`) donde se copia la carpeta de datos cada pocos segundos y al parar, y de donde se baja al arrancar con la carpeta vacía (`servicio::espejo`): para alojar el servidor donde el disco no dura | — (solo disco) |
 //! | `ALMACEN_TOKEN` | el token de esa base | — |
+//! | `ALMACEN_PARTIDA` | el nombre de la partida de esa base: si cambia, al arrancar se borra la copia y se empieza de cero (la primera vez solo se apunta) | — |
 //! | `BRONZEAGE_LLAVE_ADMIN` | una llave (24 caracteres o más) con la que se administra desde cualquier IP: va en la cabecera `X-Llave-Admin` o en la consulta (`?llave=…`). Para un servidor detrás de un proxy, donde la IP que se ve es la del proxy. Siempre hace falta además la cuenta admin | — (solo por IP) |
 //! | `BRONZEAGE_ORIGENES` | nombres de máquina, separados por comas, desde los que una página puede llamar al servidor (además de esta máquina y de la IP del servidor) | — |
 //!
@@ -143,7 +144,10 @@ async fn correr() -> Result<(), String> {
     let espejo = match var("ALMACEN_URL") {
         Some(url) => {
             let d = datos.clone();
-            let (e, apertura) = tokio::task::block_in_place(|| servicio::espejo::Espejo::abrir(&d, Box::new(servicio::espejo::Turso::abrir(&url, var("ALMACEN_TOKEN"))?)))
+            let (e, apertura) = tokio::task::block_in_place(|| {
+                let remoto = Box::new(servicio::espejo::Turso::abrir(&url, var("ALMACEN_TOKEN"))?);
+                servicio::espejo::Espejo::abrir_con(&d, remoto, servicio::espejo::Plazos::default(), var("ALMACEN_PARTIDA").as_deref())
+            })
                 .map_err(|e| format!("copia remota (ALMACEN_URL): {e}"))?;
             println!(
                 "copia remota: {}",

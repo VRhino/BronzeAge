@@ -13,6 +13,8 @@
 //!   una copia atrasada y los dos escribirían en el remoto). El remoto lleva quién es el **dueño** de la partida, con un latido en cada vuelta. Quien arranca y encuentra un dueño
 //!   vivo se apunta como **aspirante** y espera; el dueño lo ve en su vuelta siguiente, avisa para que el servidor pare ([`EspejoVivo::relevo`]), hace su última copia y suelta la
 //!   partida; solo entonces el aspirante la baja y arranca. Un dueño sin latido desde hace [`Plazos::vida`] se da por muerto.
+//! - **Partida nueva por nombre.** El remoto guarda el nombre de la partida (la marca [`PARTIDA`]). Quien arranca con otro nombre, tras el relevo (cuando el viejo ya no escribe),
+//!   borra la copia y empieza de cero; sin marca, solo apunta el nombre. Así reiniciar es cambiar `ALMACEN_PARTIDA` y redesplegar.
 //!
 //! El remoto es un [`Remoto`]: [`Turso`] (libSQL por HTTP, el de producción) o [`EnMemoria`] (pruebas).
 
@@ -87,6 +89,8 @@ pub trait Remoto: Send {
 pub const DUENO: &str = "dueno";
 /// La marca de quien espera a que el dueño la suelte.
 pub const ASPIRANTE: &str = "aspirante";
+/// La marca con el nombre de la partida guardada (en el campo de la instancia).
+pub const PARTIDA: &str = "partida";
 
 /// Los tiempos del relevo entre instancias.
 #[derive(Clone, Copy, Debug)]
@@ -177,11 +181,12 @@ impl Espejo {
     /// Lee el índice del remoto y, si la carpeta no tiene partida y el remoto sí, la baja. Falla (sin tocar nada) si las dos partes tienen partidas distintas o si el remoto no
     /// contesta: arrancar sin él sería empezar una partida nueva y pisar la guardada.
     pub fn abrir(dir: impl AsRef<Path>, remoto: Box<dyn Remoto>) -> io::Result<(Espejo, Apertura)> {
-        Espejo::abrir_con(dir, remoto, Plazos::default())
+        Espejo::abrir_con(dir, remoto, Plazos::default(), None)
     }
 
-    /// [`Espejo::abrir`] con otros tiempos de relevo. Antes de leer nada espera a ser la dueña de la partida (ver la cabecera).
-    pub fn abrir_con(dir: impl AsRef<Path>, remoto: Box<dyn Remoto>, plazos: Plazos) -> io::Result<(Espejo, Apertura)> {
+    /// [`Espejo::abrir`] con otros tiempos de relevo y, si se da, el nombre de la partida: si el remoto guarda otro, su copia se borra y se empieza de cero (ver la cabecera).
+    /// Antes de leer nada espera a ser la dueña de la partida.
+    pub fn abrir_con(dir: impl AsRef<Path>, remoto: Box<dyn Remoto>, plazos: Plazos, partida: Option<&str>) -> io::Result<(Espejo, Apertura)> {
         let dir = dir.as_ref().to_path_buf();
         let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let instancia = format!("{nanos:x}-{:x}", std::process::id());
@@ -200,9 +205,23 @@ impl Espejo {
                 )));
             }
         }
+        let guardada = e.remoto.control()?.into_iter().find(|(k, _, _)| k == PARTIDA).map(|(_, nombre, _)| nombre);
+        let nueva = partida.filter(|p| guardada.as_deref().is_some_and(|g| g != *p));
+        if let (Some(p), true) = (nueva, local) {
+            return Err(io::Error::other(format!("ALMACEN_PARTIDA pasa a «{p}» pero la carpeta {} ya tiene partida; vacíala para empezar de cero", e.dir.display())));
+        }
         // Después, la partida: se espera a que la suelte quien la tenga y se vuelve a leer el índice, que ya lleva su última copia.
         e.tomar(plazos)?;
         e.leer_indice()?;
+        if let Some(p) = nueva {
+            let cortes: Vec<Cambio> = e.conocido.keys().map(|ruta| Cambio::Cortar { ruta: ruta.clone(), desde: 0 }).collect();
+            e.remoto.aplicar(&cortes)?;
+            println!("copia remota: la partida «{}» se borra ({} ficheros) para empezar «{p}»", guardada.as_deref().unwrap_or_default(), cortes.len());
+            e.leer_indice()?;
+        }
+        if let Some(p) = partida.filter(|p| guardada.as_deref() != Some(*p)) {
+            e.remoto.poner_control(PARTIDA, p, 0)?;
+        }
         let apertura = match (local, e.conocido.is_empty()) {
             (false, true) => Apertura::Vacio,
             (false, false) => Apertura::Bajada { ficheros: e.bajar()? },
@@ -783,12 +802,12 @@ mod pruebas {
         let remoto = EnMemoria::default();
         escribir(a.path(), "partida.id", b"p-1");
         escribir(a.path(), "mundo/registro-00000000000000000001.log", &ruido(TROZO, 8));
-        let (mut vieja, _) = Espejo::abrir_con(a.path(), Box::new(remoto.clone()), RAPIDO).unwrap();
+        let (mut vieja, _) = Espejo::abrir_con(a.path(), Box::new(remoto.clone()), RAPIDO, None).unwrap();
         vieja.sincronizar().unwrap();
         assert!(!vieja.relevo_pedido());
 
         let (r, dir_b) = (remoto.clone(), b.path().to_path_buf());
-        let nueva = std::thread::spawn(move || Espejo::abrir_con(dir_b, Box::new(r), RAPIDO).unwrap().1);
+        let nueva = std::thread::spawn(move || Espejo::abrir_con(dir_b, Box::new(r), RAPIDO, None).unwrap().1);
         while !remoto.marcas.lock().unwrap().contains_key(ASPIRANTE) {
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -819,15 +838,43 @@ mod pruebas {
     }
 
     #[test]
+    fn otro_nombre_de_partida_borra_la_copia_tras_el_relevo_y_el_mismo_la_conserva() {
+        let (a, b, c) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let remoto = EnMemoria::default();
+        escribir(a.path(), "partida.id", b"p-1");
+        // Sin marca, el nombre solo se apunta: la partida que ya había se queda.
+        let (mut vieja, _) = Espejo::abrir_con(a.path(), Box::new(remoto.clone()), RAPIDO, Some("uno")).unwrap();
+        vieja.sincronizar().unwrap();
+        assert_eq!(remoto.marcas.lock().unwrap()[PARTIDA].0, "uno");
+        vieja.soltar().unwrap();
+        let (mut misma, apertura) = Espejo::abrir_con(b.path(), Box::new(remoto.clone()), RAPIDO, Some("uno")).unwrap();
+        assert_eq!(apertura, Apertura::Bajada { ficheros: 1 });
+        // Con otro nombre se espera el relevo: lo que la vieja sube en su última copia también se borra.
+        let (r, dir_c) = (remoto.clone(), c.path().to_path_buf());
+        let nueva = std::thread::spawn(move || Espejo::abrir_con(dir_c, Box::new(r), RAPIDO, Some("dos")).unwrap().1);
+        while !remoto.marcas.lock().unwrap().contains_key(ASPIRANTE) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        escribir(b.path(), "acceso/cuentas.jsonl", b"{}\n");
+        misma.sincronizar().unwrap();
+        misma.soltar().unwrap();
+        assert_eq!(nueva.join().unwrap(), Apertura::Vacio);
+        assert!(remoto.trozos.lock().unwrap().is_empty());
+        assert_eq!(remoto.marcas.lock().unwrap()[PARTIDA].0, "dos");
+        // Con la carpeta llena y otro nombre no se arranca: no se borraría nada que valga.
+        assert!(Espejo::abrir_con(a.path(), Box::new(remoto), RAPIDO, Some("tres")).is_err());
+    }
+
+    #[test]
     fn el_espejo_vivo_avisa_del_relevo_y_suelta_al_parar() {
         let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let remoto = EnMemoria::default();
         escribir(a.path(), "partida.id", b"p-1");
-        let (e, _) = Espejo::abrir_con(a.path(), Box::new(remoto.clone()), RAPIDO).unwrap();
+        let (e, _) = Espejo::abrir_con(a.path(), Box::new(remoto.clone()), RAPIDO, None).unwrap();
         let vivo = EspejoVivo::lanzar(e, Duration::from_millis(20));
         let relevo = vivo.relevo();
         let (r, dir_b) = (remoto.clone(), b.path().to_path_buf());
-        let nueva = std::thread::spawn(move || Espejo::abrir_con(dir_b, Box::new(r), RAPIDO).unwrap().1);
+        let nueva = std::thread::spawn(move || Espejo::abrir_con(dir_b, Box::new(r), RAPIDO, None).unwrap().1);
         tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap().block_on(async {
             tokio::time::timeout(Duration::from_secs(10), relevo.notified()).await.expect("el aviso de relevo llega");
         });

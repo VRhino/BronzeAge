@@ -25,6 +25,7 @@ Memoria: el servidor con el mundo real ocupa unos 110 MB en reposo; el plan da 5
 |---|---|
 | `ALMACEN_URL` | la URL de la base: `turso db show <base> --url` (`libsql://…`) |
 | `ALMACEN_TOKEN` | `turso db tokens create <base>` |
+| `ALMACEN_PARTIDA` | el nombre de la partida, el que se quiera (por ejemplo `2026-12-01`). Cambiarlo y redesplegar empieza una partida nueva (ver abajo) |
 | `CODIGO_REGISTRO` | el código que se pasa a los jugadores; sin él, cualquiera se registra |
 | `CODIGO_REGISTRO_BOTS` | el de las cuentas de bot; sin él, no hay bots |
 | `CODIGO_REGISTRO_SERVIDORES` | el de la cuenta del lanzador de batallas; solo con `BRONZEAGE_BATALLAS_EN_UNITY=1` (Render no da UDP: los servidores de batalla irían en otra máquina) |
@@ -40,11 +41,11 @@ Con la partida nueva no hay administradores: el servidor imprime en el registro 
 
 ## Partida nueva
 
-Cuando un cambio del motor pide partida nueva, hay que vaciar la copia antes de desplegar (si no, el servidor la baja y sigue la vieja):
+Se cambia el valor de `ALMACEN_PARTIDA` en Environment y se guarda con «Save and deploy» (sin reconstruir) o se despliega un cambio del motor. El servidor nuevo, tras el relevo
+(cuando el viejo ya hizo su última copia y no escribe), ve que la base guarda otro nombre, borra la copia y arranca de cero. En el registro: `copia remota: la partida «…» se
+borra (N ficheros) para empezar «…»` y luego `copia remota: vacía, como la carpeta de datos: partida nueva`, con el código de administrador nuevo. Se borran también las cuentas.
 
-```bash
-turso db shell <base> "DELETE FROM espejo"
-```
+La primera vez que se pone la variable solo se apunta el nombre: la partida que hubiera sigue.
 
 Si la carpeta de datos de una máquina y la copia tienen partidas distintas, el servidor no arranca: no pisa una con otra.
 
