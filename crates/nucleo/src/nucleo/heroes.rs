@@ -767,6 +767,28 @@ impl Nucleo {
         }
     }
 
+    /// `heroe` acaba de cambiar de Facción: sus escuadras cedidas como escolta a caravanas cuyo origen ya no es de su Facción vuelven a su campamento, sin viaje, como la tropa
+    /// prestada al mudarse (2026-12-01: el mercenario que acababa su contrato seguía escoltando las caravanas de la Facción que dejó).
+    pub(super) fn escolta_tras_cambiar_de_faccion(&mut self, heroe: u64) {
+        let Some(h) = self.heroe(heroe) else { return };
+        let faccion = h.faccion;
+        let ajenas: Vec<(u64, u64)> = h
+            .heroe
+            .escuadras
+            .iter()
+            .filter_map(|e| if let Contenedor::Escolta(c) = e.contenedor { Some((e.id, c)) } else { None })
+            .filter(|&(_, c)| self.estado.comercio.caravana(c).and_then(|k| self.estado.asentamientos.get(&u64::from(k.origen))).is_none_or(|a| Some(a.faccion) != faccion))
+            .collect();
+        for (id, c) in ajenas {
+            self.heroe_mut(heroe).heroe.escuadra_mut(id).expect("es suya").contenedor = Contenedor::Campamento;
+            if let Some(i) = self.estado.comercio.posicion_caravana(c) {
+                self.estado.comercio.flota[i].escolta.retain(|x| x.id != id);
+                self.tr.tocar(Clase::Caravana, c);
+            }
+            self.tr.tocar(Clase::Heroe, heroe);
+        }
+    }
+
     // ───────────────────────────── Escolta de caravanas (Comercio_Caravanas §5.5) ─────────────────────────────
 
     /// `asignarEscolta`: el héroe reside en el origen de la caravana y cede escuadras suyas del campamento, fuera de la guarnición y con soldados;
