@@ -1132,7 +1132,7 @@ fn de_visita_en_una_plaza_de_su_faccion_guarnece_y_escolta_con_lo_que_trae_y_al_
     e.ok("dora", asignar(lenadores));
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(2) });
     assert_eq!(contenedor(&e, lenadores), Contenedor::Campamento, "vuelve, intacta, a su campamento");
-    e.ok("admin", Comando::QuitarEscolta { caravana: c, heroe: h, escuadras: None });
+    assert_eq!(contenedor(&e, milicia), Contenedor::Campamento, "y la escolta, también (2026-12-01)");
     assert_eq!(e.rechazada("dora", asignar(milicia)), rechazos::GUARNICION_FACCION_AJENA);
     let _ = ana;
 }

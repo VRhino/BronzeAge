@@ -161,8 +161,8 @@ una; `almacen_personal.fuera_de_tu_residencia` si pide el almacén personal). El
 
 Cada contrato tiene como mucho una orden vigente. Acaba de tres modos, y en los tres vuelve la **inicial** del contrato si aún vale:
 
-- **Cumplida**: un `atacar` es **un solo ataque**. Se cumple al resolverse la primera batalla en la que él ataca ese objetivo, gane o pierda (`tras_batalla`, llamada en los ocho
-  caminos que resuelven una batalla). Si la inicial es esa misma orden (el trabajo «Atacar un objetivo»), no vuelve: el mercenario queda sin orden hasta que le den otra.
+- **Cumplida**: un `atacar` es **un solo ataque**. Se cumple al resolverse la primera batalla en la que él ataca ese objetivo, gane o pierda (`tras_batalla`, llamada en los nueve
+  caminos que resuelven una batalla, con el acoso de bandidos a una caravana). Si la inicial es esa misma orden (el trabajo «Atacar un objetivo»), no vuelve: el mercenario queda sin orden hasta que le den otra.
 - **Caducada** (`mercenarios.orden_caducada` con su motivo): `plazo` (vence `ir_a` o `atacar` sin haber atacado), `objetivo` (desapareció o un `guardar`/`unirse` dejó de ser de la
   Facción), `paz` (la Facción ya no está en guerra con la que tenía el objetivo cuando se dio el `atacar`) o `salida` (estuvo dentro de lo que acompañaba y ya no lo está). Se mira al
   cerrar cada versión, solo para las órdenes cuyo objetivo o Facción tocó la transición (`vigilar_ordenes`).
@@ -236,7 +236,7 @@ Acaba por **plazo** (cita `Vence`), por **despido** o por lo que le pasa al mund
 **En mitad de una batalla**, el fin se **aplaza** hasta que la batalla acaba; el primero que llega es el que se cumple. Desde el 2026-11-29 (decisión del autor) también si quien combate es su tropa y no él (la guarnición de una avanzada atacada, la escolta de una caravana en batalla): al acabar el contrato se mudaría con ella y la sacaría de la batalla. Despedir a quien ya tiene un fin aplazado no cambia nada.
 
 Al acabar: se separa de su convocatoria (si la lidera, se cancela) y de su ejército donde esté, cediendo antes el mando si es su Líder; sale de la Facción en el mismo instante y deja
-lo que la ciudadanía le daba (sus guarniciones de pueblo); el **permanente** vuelve a residir en su **campamento base**, sin cooldown, y el temporal sigue en el suyo; quien está
+lo que la ciudadanía le daba (sus guarniciones de pueblo y, desde el 2026-12-01, la de avanzada y la escolta cedida a sus caravanas, que vuelven intactas a su campamento: el temporal que guardaba una avanzada la seguía guarneciendo sin Facción); el **permanente** vuelve a residir en su **campamento base**, sin cooldown, y el temporal sigue en el suyo; quien está
 dentro de un lugar que ya no le admite sale al mapa con su carro. **Nunca se devuelve nada.** Si el fin es un despido, empieza la espera de recontrato en esa Facción. Se apunta en su
 ficha (terminado o despido) y lo que toque de renombre (§8.2), y queda un `Terminado` que se puede valorar durante `valoracionHoras`. Hecho `mercenarios.terminado` con su motivo, a la
 Facción y al mercenario.

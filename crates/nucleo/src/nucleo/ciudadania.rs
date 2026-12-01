@@ -162,6 +162,10 @@ impl Nucleo {
         self.guarnicion_de_pueblos_tras_cambiar_de_faccion(heroe);
         // Y la que dejó de visita en plazas que ya no son de su Facción (2026-11-04).
         self.guarnicion_de_visita_tras_cambiar_de_faccion(heroe);
+        // Y la de avanzadas que ya no son de su Facción (2026-12-01).
+        self.guarnicion_de_avanzadas_tras_cambiar_de_faccion(heroe);
+        // Y la escolta que cedió a caravanas que ya no son de su Facción.
+        self.escolta_tras_cambiar_de_faccion(heroe);
         match residencia {
             Some(Residencia::Campamento(c)) => self.reprogramar_anillo(c, t),
             // Quien deja de ser de la Facción dueña de la plaza donde reside (la administración no le muda) deja sus cargos en ella (5E).

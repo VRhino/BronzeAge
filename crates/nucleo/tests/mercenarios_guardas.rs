@@ -455,6 +455,48 @@ fn guarnecer_una_avanzada_pide_guardarla_y_quien_la_guarda_no_necesita_residir_e
 }
 
 #[test]
+fn al_acabar_su_contrato_el_temporal_deja_la_avanzada_que_guarnecia_y_la_escolta_que_cedio() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (plaza, rey) = (e.plaza, e.rey);
+    let [k]: [u64; 1] = e.caravanas(1).try_into().unwrap();
+    let (avanzada, sitio) = e.atalaya();
+
+    // Uno guarnece la avanzada que guarda; el otro, alojado en la plaza por la administración como en la prueba de la escolta, cede su milicia a la caravana que escolta.
+    let guarda = e.contratado("bot-a", Trabajo::Defender, Objetivo::Avanzada(avanzada));
+    e.sale_y_llega("bot-a", guarda, sitio);
+    let de_guarda = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: guarda, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
+    mc::ok(&mut e.n, "bot-a", Comando::GuarnecerAvanzada { heroe: guarda, avanzada, escuadras: vec![de_guarda] });
+    let escolta = e.contratado("bot-b", Trabajo::Escoltar, Objetivo::Caravana(k));
+    mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: escolta, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
+    let de_escolta = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: escolta, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
+    mc::ok(&mut e.n, "bot-b", Comando::AsignarEscolta { caravana: k, heroe: escolta, escuadras: vec![de_escolta] });
+
+    // Sin Facción ya no guarnece nada de ella ni escolta sus caravanas: su tropa vuelve a su campamento.
+    for bot in [guarda, escolta] {
+        mc::ok(&mut e.n, "rey", Comando::DespedirMercenario { heroe: rey, mercenario: bot });
+        assert_eq!(e.n.heroe(bot).unwrap().faccion, None);
+    }
+    assert_eq!(e.n.heroe(guarda).unwrap().heroe.escuadra(de_guarda).unwrap().contenedor, Contenedor::Campamento, "la avanzada");
+    assert_eq!(e.n.heroe(escolta).unwrap().heroe.escuadra(de_escolta).unwrap().contenedor, Contenedor::Campamento, "la escolta");
+    assert!(e.n.estado().comercio.caravana(k).unwrap().escolta.iter().all(|x| x.id != de_escolta), "la caravana ya no la lleva");
+}
+
+#[test]
+fn la_orden_unirse_caduca_si_el_ejercito_deja_de_ser_de_la_faccion() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (ana, ej) = e.ejercito("ana");
+    let bot = e.contratado("bot-a", Trabajo::Acompanar, Objetivo::Ejercito(ej));
+    assert!(mc::contrato(&e.n, bot).unwrap().orden.is_some());
+    // La administración pasa a la Facción 2 a quien va solo en el ejército: el ejército pasa con él (Mechanics §6.3: «un unirse dejó de ser de la Facción»).
+    mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(2) });
+    assert_eq!(e.n.ejercito(ej).unwrap().columna.faccion, Some(2));
+    assert_eq!(mc::contrato(&e.n, bot).unwrap().orden, None, "ni la suya ni la inicial, que es la misma");
+    assert_eq!(mc::hechos(&e.n, "mercenarios.orden_caducada").len(), 1);
+}
+
+#[test]
 fn el_mando_de_un_ejercito_no_se_cede_a_un_mercenario_y_la_sucesion_automatica_lo_deja_para_el_final() {
     /// Lo que tarda en salir del mundo quien se desconecta.
     const SALE_A_LOS: i64 = 150_000;

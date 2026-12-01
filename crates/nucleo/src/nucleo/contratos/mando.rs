@@ -126,6 +126,7 @@ impl Nucleo {
             TipoOrden::IrA => None,
             TipoOrden::Guardar => (s.duena != Some(c.faccion)).then_some(Caducidad::ObjetivoPerdido),
             TipoOrden::Atacar => o.contra.filter(|&contra| self.estado.relacion(c.faccion, contra) != Some(Relacion::Guerra)).map(|_| Caducidad::Paz),
+            TipoOrden::Unirse if s.duena != Some(c.faccion) => Some(Caducidad::ObjetivoPerdido),
             TipoOrden::Unirse => (o.unido && !self.va_dentro_de(c.mercenario, &o.objetivo)).then_some(Caducidad::Salida),
         }
     }
