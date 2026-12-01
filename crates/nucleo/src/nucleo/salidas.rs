@@ -156,7 +156,8 @@ impl Nucleo {
         // La carga: no negativa, que quepa en el carro y que haya de sobra en el almacén (el trigo, sin bajar de la reserva). Solo unidades enteras (C3b): la
         // fracción de una línea se redondea hacia abajo.
         let pedido: Mercancia = carga.iter().map(|&(r, n)| (r, base::entero(n))).filter(|(_, n)| *n != 0).fold(Mercancia::new(), |mut m, (r, n)| {
-            *m.entry(r).or_insert(0) += n;
+            let x = m.entry(r).or_insert(0);
+            *x = x.saturating_add(n);
             m
         });
         if pedido.values().any(|&n| n < 0) {
@@ -254,7 +255,8 @@ impl Nucleo {
             hn.heroe.racion_en = Some(t);
         }
         let comida = if *racion_gratis { mr.logistica.capacidad_viveres } else { propios + trigo };
-        let posicion = self.puerta_de(*lugar).expect("el lugar existe");
+        // Nace en el contorno (2026-11-23), no en el centro.
+        let posicion = self.salida_de(*lugar).expect("el lugar existe");
         let columna = match (retoma, destino) {
             (Some(c0), Destino::Columna { tipo, politica }) => {
                 // Sale con la columna que trajo: tal cual (de visita) o con lo que se le suma (si la conservaba en su residencia).
@@ -275,7 +277,7 @@ impl Nucleo {
                 if !escuadras.is_empty() || !carga.is_empty() || comida > 0 {
                     self.tras_retomar(t, *c0, escuadras, carga, comida, TipoColumna::Personal, Politica::Rechazar);
                 }
-                self.fusionar_columna(t, base, *c0).expect("la convocatoria comprobó que se puede fundir");
+                self.fusionar_columna_desde(t, base, *c0, true).expect("la convocatoria comprobó que se puede fundir");
                 base
             }
             (None, Destino::Unirse(base)) => {
@@ -499,11 +501,15 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         match &p.comando {
             Comando::SalirAlMundo { asentamiento, heroe, escuadras, carga } => {
+                // Con el u64 que llega, antes de truncarlo a u32 para el `Lugar` (hallazgo 61: un id de más de 32 bits pasaba por otra plaza y tumbaba el núcleo).
+                self.plaza_o_rechazo(*asentamiento)?;
                 let creadas = self.salir_de_residencia(t, p, *heroe, Lugar::Asentamiento(*asentamiento as u32), escuadras, carga, false, Politica::Rechazar)?;
                 self.recordar_interior(t, *heroe, *asentamiento);
                 Ok(creadas)
             }
             Comando::MovilizarEjercito { asentamiento, heroe, escuadras, carga, politica, caravana_fundacion } => {
+                // Con el u64 que llega, antes de truncarlo a u32 para el `Lugar` (hallazgo 61: un id de más de 32 bits pasaba por otra plaza y tumbaba el núcleo).
+                self.plaza_o_rechazo(*asentamiento)?;
                 let creadas = self.salir_con_fundacion(t, p, *heroe, Lugar::Asentamiento(*asentamiento as u32), escuadras, carga, true, *politica, *caravana_fundacion)?;
                 self.recordar_interior(t, *heroe, *asentamiento);
                 Ok(creadas)
@@ -512,7 +518,8 @@ impl Nucleo {
                 self.salir_con_fundacion(t, p, *heroe, Lugar::Campamento(*campamento), escuadras, carga, false, *politica, *caravana_fundacion)
             }
             Comando::EntrarEnAsentamiento { asentamiento, heroe } => {
-                let plaza = self.plaza_o_rechazo(*asentamiento)?.posicion;
+                let plaza = self.plaza_o_rechazo(*asentamiento)?;
+                let (plaza, radio) = (plaza.posicion, self.radio_de_plaza(plaza));
                 self.autorizar_heroe(p, *heroe, false)?;
                 let (_, e) = self.columna_a_bordo(*heroe)?;
                 if e.columna.tipo != TipoColumna::Personal {
@@ -521,7 +528,7 @@ impl Nucleo {
                 if e.columna.es_formacion() {
                     return Err(rechazo(rechazos::COLUMNA_EN_FORMACION, "cancela antes la formación".into()));
                 }
-                if !p.admin && e.posicion_en(t).dist(plaza) > self.radio_puerta() {
+                if !p.admin && !self.a_la_puerta(plaza, radio, e.posicion_en(t)) {
                     return Err(rechazo(rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA, "la columna no está a la puerta de la plaza".into()));
                 }
                 if !self.puede_entrar_en_plaza(*heroe, *asentamiento) {
@@ -660,13 +667,14 @@ impl Nucleo {
     fn guarnecer(&mut self, t: Instante, p: &Peticion, asentamiento: u64, heroe: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
-        let posicion = self.plaza_o_rechazo(asentamiento)?.posicion;
+        let plaza = self.plaza_o_rechazo(asentamiento)?;
+        let (posicion, radio) = (plaza.posicion, self.radio_de_plaza(plaza));
         self.autorizar_heroe(p, heroe, false)?;
         let (id, e) = self.columna_a_bordo(heroe)?;
         if !Self::es_ejercito(e) {
             return Err(rechazo(rechazos::COLUMNA_NO_ES_EJERCITO, "solo un ejército guarnece: una columna personal entra con `entrarEnAsentamiento`".into()));
         }
-        if !p.admin && e.posicion_en(t).dist(posicion) > self.radio_puerta() {
+        if !p.admin && !self.a_la_puerta(posicion, radio, e.posicion_en(t)) {
             return Err(rechazo(rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA, "la columna no está a la puerta de la plaza".into()));
         }
         if e.columna.lider != heroe {
@@ -701,7 +709,7 @@ impl Nucleo {
         if !solo && e.columna.lider != heroe {
             return Err(rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder hace entrar al ejército".into()));
         }
-        if !p.admin && e.posicion_en(t).dist(puerta) > self.radio_puerta() {
+        if !p.admin && !self.a_la_puerta(puerta, self.radio_de_campamento(), e.posicion_en(t)) {
             return Err(rechazo(rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA, "la columna no está a la puerta del campamento".into()));
         }
         if solo {

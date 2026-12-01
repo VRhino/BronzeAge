@@ -91,9 +91,43 @@ impl Nucleo {
 
     /// El id de una Facción nueva: el siguiente a la mayor que se nombra en el mundo (las que nombró la administración sin crearlas también cuentan) o que desapareció en una anexión o una
     /// fusión (5F: un id no se vuelve a dar).
+    // shortcut: recorre héroes, plazas y relaciones en cada `CrearFaccion` y fusión (órdenes raras); un `mayor_faccion` en `Politica`, en la foto, si se vuelven frecuentes.
     pub(super) fn siguiente_faccion(&self) -> u32 {
         let mayor = crate::proyeccion::audiencia::facciones(&self.estado).last().copied().unwrap_or(0);
         mayor.max(self.estado.politica.mayor_desaparecida) + 1
+    }
+
+    /// La Facción que se quedó sin ciudadanos, sin plazas y sin relaciones se borra con su tablón, su reputación, sus tecnologías y su memoria (decisión del autor del
+    /// 2026-11-29): crear y dejar Facciones las acumulaba para siempre, cada una con su tablón renovándose cada día. Sus Caravanas de Fundación se devuelven (sin ciudadanos que cobren,
+    /// lo que costaron se pierde): atacar una la haría renacer al declararle la guerra.
+    pub(super) fn disolver_si_vacia(&mut self, t: Instante, f: u32) {
+        if self.plazas_de(f).next().is_some() || !politica::traslado::disolver(&mut self.estado.politica, f) {
+            return;
+        }
+        self.tr.tocar(Clase::Faccion, u64::from(f));
+        self.estado.recurrentes.tablones.remove(&Dueno::Faccion(f));
+        if self.estado.comercio.reputacion.remove(&f).is_some() {
+            self.estado.generaciones.subir(crate::estado_comercio::entidad_reputacion(f));
+        }
+        self.estado.tecnologia.por_faccion.remove(&f);
+        let m = &mut self.estado.memoria;
+        m.exploracion.remove(&f);
+        m.fichas.remove(&f);
+        m.informes.remove(&f);
+        m.informes_region.retain(|&(x, _, _), _| x != f);
+        m.miradas.retain(|x| x.faccion != f);
+        let caravanas: Vec<(u64, Option<u64>)> = self.estado.fundacion.caravanas.values().filter(|c| c.faccion == Some(f)).map(|c| (c.id, match c.situacion {
+            crate::estado_fundacion::Situacion::Adjunta(e) => Some(e),
+            _ => None,
+        })).collect();
+        for (id, columna) in caravanas {
+            let antes = columna.map(|e| (e, self.velocidad_antes(e)));
+            self.devolver_fundacion(id, t, "fundacion.caravana_devuelta");
+            if let Some((e, antes)) = antes {
+                self.recomponer_por_fundacion(e, t, antes);
+            }
+        }
+        self.emitir_propio(t, "faccion.disuelta", vec![], vec![("faccion", i64::from(f))]);
     }
 
     /// Las Facciones a las que `heroe` ha pedido entrar: ganar una ciudadanía borra sus solicitudes en todas, y esas Facciones cambian.
@@ -140,7 +174,8 @@ impl Nucleo {
     /// 5B-2): se rechaza siempre, también en un ejército de un solo héroe o en una convocatoria en preparación sin otros (es de su Facción y, si se fuera, la convocaría un extranjero).
     fn en_ejercito(&self, heroe: u64) -> bool {
         let columna = self.estado.ejercito_de_heroe(heroe).and_then(|c| self.estado.ejercitos.get(&c));
-        columna.is_some_and(|e| e.columna.tipo == TipoColumna::Ejercito) || self.estado.militar.convocatoria_de(heroe).is_some()
+        // Una formación que aún no es de tres cuenta como un ejército en preparación (decisión del autor del 2026-11-29).
+        columna.is_some_and(|e| e.columna.tipo == TipoColumna::Ejercito || e.columna.es_formacion()) || self.estado.militar.convocatoria_de(heroe).is_some()
     }
 
     /// El campamento de mercenarios más cercano a `p` (empate: el de menor índice).
@@ -148,8 +183,12 @@ impl Nucleo {
         self.puertas_de_campamentos().min_by_key(|&(i, c)| (c.dist2(p), i)).map(|(i, _)| i)
     }
 
-    /// 5B-10 (2026-10-24): nadie se muda de una plaza en batalla (su campamento se iría con él), como nadie se muda a una.
+    /// 5B-10 (2026-10-24): nadie se muda de una plaza en batalla (su campamento se iría con él), como nadie se muda a una. Y desde el 2026-11-29 (decisión del autor), nadie se muda con
+    /// tropa en una batalla (la guarnición de una avanzada atacada, la escolta de una caravana en batalla): saldría de ella sin perder nada.
     fn sin_batalla_en_su_plaza(&self, heroe: u64) -> Result<(), Respuesta> {
+        if self.tropa_en_batalla(heroe) {
+            return Err(Respuesta::rechazo(rechazos::ESCUADRA_EN_BATALLA, "tienes tropa en una batalla: no te mudas hasta que acabe", self.estado.version));
+        }
         match self.heroe(heroe).and_then(|h| h.heroe.residencia) {
             Some(Residencia::Asentamiento(a)) if self.batallas_activas().next().is_some() && self.bloqueos().asentamientos.contains(&a) => {
                 Err(Respuesta::rechazo(rechazos::BATALLA_BLOQUEADO, "tu plaza está en una batalla: nadie se muda de ella hasta que acabe", self.estado.version))
@@ -295,6 +334,7 @@ impl Nucleo {
                 // Quien está dentro de un lugar cuya puerta ya no le admite sin la Facción sale expulsado al mapa, solo y con su carro (5B-1).
                 datos.extend(self.echar_si_ya_no_entra(t, *heroe, super::dentro::MOTIVO_PUERTA_CERRADA).map(|c| ("ejercito", c as i64)));
                 self.emitir_propio(t, "faccion.abandonada", vec![], datos);
+                self.disolver_si_vacia(t, salida.faccion);
                 Ok(vec![])
             }
             Comando::AsignarRey { heroe, faccion, designado } => {

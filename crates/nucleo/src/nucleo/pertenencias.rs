@@ -91,10 +91,13 @@ impl Nucleo {
         // Una plaza que cambia de dueño o un héroe que deja de ser el de su sesión arrastran a otras clases enteras (las que nacen sin dependientes no cuentan).
         let antes_de = |c: Clase, id: u64| mapa.get(&(c, id)).map_or(&[][..], Vec::as_slice);
         let cambia = |clase: Clase, relevante: &dyn Fn(u64, &[Ambito]) -> bool| ahora.iter().any(|(&(c, id), a)| c == clase && a.as_slice() != antes_de(c, id) && relevante(id, antes_de(c, id)));
-        let con_dependientes = |_: u64, antes: &[Ambito]| !antes.is_empty();
         let cuenta_con_varios = |id: u64, antes: &[Ambito]| !antes.is_empty() || e.militar.heroes.get(&id).is_some_and(|h| e.militar.heroes.values().filter(|o| o.cuenta == h.cuenta).count() > 1);
         let mut revisar: BTreeSet<Clase> = BTreeSet::new();
-        if cambia(Clase::Asentamiento, &con_dependientes) {
+        // Lo que depende de una plaza solo depende de su Facción: un mercenario que recibe o deja su `guardar` cambia el ámbito de la plaza y no el de sus dependientes (revisión
+        // del 2026-11-29, hallazgo 94: antes recalculaba el mercado entero).
+        let dueno = |a: &[Ambito]| a.iter().filter(|x| matches!(x, Ambito::Faccion(_))).copied().collect::<Vec<_>>();
+        let cambia_de_dueno = ahora.iter().any(|(&(c, id), a)| c == Clase::Asentamiento && !antes_de(c, id).is_empty() && dueno(a) != dueno(antes_de(c, id)));
+        if cambia_de_dueno {
             revisar.extend([Clase::Pueblo, Clase::Avanzada, Clase::OrdenMercado, Clase::Acuerdo, Clase::Caravana]);
         }
         if cambia(Clase::Heroe, &cuenta_con_varios) {

@@ -307,6 +307,23 @@ fn con_caida(foto_cada: u64) {
     n.apagar().unwrap();
 }
 
+/// Revisión del 2026-11-29 (hallazgo 3): apagar deja una foto al día, así que al arrancar no se repite nada con el binario nuevo.
+#[test]
+fn apagar_deja_una_foto_y_nada_que_repetir() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let mut n = persistencia_en(dir.path(), 10_000);
+        let esc = Escenario { w: 30, h: 30, n: 10, semilla: 5 };
+        let ids = esc.crear(&mut n);
+        esc.ordenes(&mut n, &ids, 0, 40, &|n, t| n.avanzar_hasta(t));
+        n.apagar().unwrap();
+    }
+    let cfg = Config { max_segmento: 64 << 10, sincronia: Sincronia::Nunca, fotos_conservadas: 3 };
+    let rec = persistencia::Almacen::abrir(dir.path(), cfg).unwrap().recuperar().unwrap();
+    assert!(rec.foto.is_some(), "hay foto aunque no se llegó a `foto_cada`");
+    assert_eq!(rec.entradas_posteriores.count(), 0, "nada que repetir al arrancar");
+}
+
 #[test]
 fn recuperar_solo_con_el_registro() {
     con_caida(0);

@@ -101,9 +101,11 @@ impl Nucleo {
     }
 
     /// Dónde está la puerta del origen de la caravana: `None` si no tiene (la de la administración) o si la plaza ya no existe.
-    fn puerta_de_origen(&self, origen: Origen) -> Option<Punto> {
+    /// La puerta del origen de una caravana de la Facción `faccion`, si sigue en pie. Una plaza solo cuenta si sigue siendo de esa Facción: conquistada, la caravana
+    /// que volvía a ella le regalaba lo que costó al conquistador (revisión del motor, 2026-11-29, hallazgo 81).
+    fn puerta_de_origen(&self, origen: Origen, faccion: Option<u32>) -> Option<Punto> {
         match origen {
-            Origen::Plaza(a) => self.estado.asentamientos.get(&a).map(|a| a.posicion),
+            Origen::Plaza(a) => self.estado.asentamientos.get(&a).filter(|a| Some(a.faccion) == faccion).map(|a| a.posicion),
             Origen::Campamento(c) => self.puerta_de_campamento(c),
             Origen::Ninguno => None,
         }
@@ -160,10 +162,10 @@ impl Nucleo {
     /// `devolverCaravana` (§7.1): la de una plaza devuelve lo que costó a su almacén, hasta donde quepa (lo demás se pierde); la de un campamento, al fondo de ese campamento a nombre de cada
     /// aportante que siga siendo ciudadano de su Facción (lo de los demás se pierde). Sin origen en pie, se pierde. `codigo` es el hecho (`fundacion.caravana_devuelta`, o
     /// `expansion.caravana_desarmada` si la desarma su titular).
-    fn devolver_fundacion(&mut self, id: u64, t: Instante, codigo: &'static str) {
+    pub(super) fn devolver_fundacion(&mut self, id: u64, t: Instante, codigo: &'static str) {
         let Some(c) = self.quitar_fundacion(id) else { return };
         match c.origen {
-            Origen::Plaza(a) if self.estado.asentamientos.contains_key(&a) => {
+            Origen::Plaza(a) if self.estado.asentamientos.get(&a).is_some_and(|x| Some(x.faccion) == c.faccion) => {
                 let almacen = &mut self.estado.asentamientos.get_mut(&a).expect("existe").economia.almacen;
                 let devuelto: Mil = c.contenido.iter().map(|(&r, &n)| almacen.agregar(r, n)).sum();
                 self.tr.tocar(Clase::Asentamiento, a);
@@ -210,18 +212,18 @@ impl Nucleo {
             Situacion::Adjunta(e) => Some((e, self.velocidad_antes(e))),
             _ => None,
         };
-        let origen = c.origen;
+        let (origen, faccion) = (c.origen, c.faccion);
         let c = self.estado.fundacion.caravanas.get_mut(&id).expect("existe");
         // Deja la columna ya: lo que sigue (perderse, llegar o volver) no la lleva.
         (c.posicion, c.situacion) = (desde, if llevaba.is_some() { Situacion::Disponible } else { c.situacion.clone() });
         if let Some((e, antes)) = llevaba {
             self.recomponer_por_fundacion(e, t, antes);
         }
-        let Some(hasta) = self.puerta_de_origen(origen) else {
+        let Some(hasta) = self.puerta_de_origen(origen, faccion) else {
             let c = self.quitar_fundacion(id).expect("existe");
             return self.hecho_de_fundacion(t, "fundacion.caravana_perdida", &c, vec![], vec![]);
         };
-        let camino = if desde.dist(hasta) <= self.radio_puerta() { Some(None) } else { self.camino_sin_red(desde, hasta).map(Some) };
+        let camino = if self.a_la_puerta(hasta, self.radio_en(hasta), desde) { Some(None) } else { self.camino_sin_red(desde, hasta).map(Some) };
         match camino {
             None => {
                 let c = self.quitar_fundacion(id).expect("existe");
@@ -302,14 +304,14 @@ impl Nucleo {
         if !vence {
             return;
         }
-        let origen = c.origen;
+        let (origen, faccion) = (c.origen, c.faccion);
         if let Situacion::Retornando(plan) = &c.situacion {
             let fin = plan.vertices.last().map(|v| v.p);
             if let Some(p) = fin {
                 self.estado.fundacion.caravanas.get_mut(&id).expect("existe").posicion = p;
             }
             // La que vuelve sola entra otra vez en su origen y espera dentro (decisión del autor del 2026-10-27), con su caducidad de nuevo; sin origen en pie, se pierde.
-            if let Some(puerta) = self.puerta_de_origen(origen) {
+            if let Some(puerta) = self.puerta_de_origen(origen, faccion) {
                 return self.entrar_en_su_origen(id, t, puerta);
             }
         }
@@ -355,7 +357,7 @@ impl Nucleo {
         if e.columna.faccion != c.faccion {
             return Err(rechazo(rechazos::CARAVANA_FACCION_AJENA, "la caravana es de otra Facción"));
         }
-        if !p.admin && e.posicion_en(t).dist(c.posicion) > self.radio_puerta() {
+        if !p.admin && !self.a_la_puerta(c.posicion, self.radio_en(c.posicion), e.posicion_en(t)) {
             return Err(rechazo(rechazos::CARAVANA_FUERA_DE_LA_PUERTA, "el ejército no está a la puerta de donde está la caravana"));
         }
         // La lleva cualquier ejército de su Facción (decisión del autor del 2026-10-27): su titular sigue siéndolo si va en él; si no, lo pasa a ser el Líder que la engancha.
@@ -461,7 +463,8 @@ impl Nucleo {
         let (Some(lugar), true) = (lugar, hn.columna == Some(ejercito)) else {
             return Err(Respuesta::rechazo(rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "la Caravana de Fundación solo se suelta dentro de su origen, la plaza o el campamento donde se enganchó", v));
         };
-        let puerta = self.puerta_de_origen(c.origen).expect("está dentro de su origen");
+        // Dentro de su origen, pero puede que ya no sea de su Facción (conquistado): ahí tampoco se suelta.
+        let puerta = self.puerta_de_origen(c.origen, c.faccion).ok_or_else(|| Respuesta::rechazo(rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "su plaza de origen ya no es de su Facción", v))?;
         let caduca_en = t + self.estado.reglas.economia.datos.caducidad_caravana;
         let antes = self.velocidad_antes(ejercito);
         let c = self.estado.fundacion.caravanas.get_mut(&caravana).expect("existe");
@@ -573,7 +576,7 @@ impl Nucleo {
             Situacion::Retornando(_) => {}
         }
         let (dueno, donde) = (k.faccion, k.posicion_en(t));
-        let guerra = self.comprobar_agresion(&self.estado.ejercitos[&id], t, donde, dueno, declara_guerra)?;
+        let guerra = self.comprobar_agresion(&self.estado.ejercitos[&id], t, donde, 0, dueno, declara_guerra)?;
         let modalidad = asalto::modalidad_de(self.zona_en(donde, dueno));
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_fundacion(t, heroe, id, x, donde, modalidad);
@@ -729,10 +732,8 @@ impl Nucleo {
                 None
             }
             LadoDelFondo::Carro => {
-                let (columna, capacidad, a_la_puerta) = self.carro_en_campamento(heroe, campamento)?;
-                if a_la_puerta && columna.is_some_and(|c| self.estado.ejercitos[&c].columna.lider != heroe) {
-                    return Err(rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder de la columna mueve lo de su carro".into()));
-                }
+                // A la puerta, solo el Líder: lo mira `carro_en_campamento`.
+                let (columna, capacidad, _) = self.carro_en_campamento(heroe, campamento)?;
                 Some((columna, capacidad))
             }
         };

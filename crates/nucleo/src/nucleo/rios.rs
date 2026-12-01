@@ -11,8 +11,8 @@ use std::collections::HashMap;
 
 /// Lado de un cubo de la rejilla, en milésimas (16 u).
 const LADO_CUBO: Mil = 16_000;
-/// Lo más lejos que se pregunta (media anchura navegable más el radio más grande, con holgura), en milésimas.
-pub(crate) const ALCANCE: Mil = 8_000;
+/// Lo más lejos que se pregunta (media anchura navegable más el radio más grande, con holgura), en milésimas: la plaza pide 8 + 1,5 u (hallazgo 50).
+pub(crate) const ALCANCE: Mil = 10_000;
 
 #[derive(Clone, Copy, Debug)]
 struct Tramo {
@@ -76,6 +76,7 @@ impl Cauces {
     /// ¿Queda `p` a menos de la media anchura de algún río más `radio` de su trazo? `media` y `media_navegable` son las medias anchuras del
     /// cauce dibujado (`ORILLA_RIO`). Con `radio` + media anchura por encima de [`ALCANCE`] solo se miran los tramos hasta [`ALCANCE`].
     pub(crate) fn junto_al_rio(&self, p: Punto, radio: Mil, media: Mil, media_navegable: Mil) -> bool {
+        debug_assert!(radio + media.max(media_navegable) <= ALCANCE, "la rejilla de cauces no llega a {radio} + media anchura");
         let Some(ids) = self.cubos.get(&(cubo(p.x), cubo(p.y))) else { return false };
         ids.iter().any(|&i| {
             let t = self.tramos[i as usize];
@@ -92,6 +93,13 @@ mod tests {
     fn rio(puntos: &[(i64, i64)], navegable: bool) -> Cauces {
         let p: Vec<Punto> = puntos.iter().map(|&(x, y)| Punto::new(x, y)).collect();
         Cauces::de_tramos(p.windows(2).map(|w| Tramo { a: w[0], b: w[1], navegable }).collect())
+    }
+
+    #[test]
+    fn ve_un_rio_navegable_del_cubo_vecino_a_nueve_u() {
+        // Hallazgo 50: el margen de una plaza es 8 u más 1,5 u de media anchura navegable; el tramo está en el cubo de y < 16 u y el punto en el de encima.
+        let c = rio(&[(0, 7_500), (40_000, 7_500)], true);
+        assert!(c.junto_al_rio(Punto::new(20_000, 16_500), 8_000, 750, 1_500));
     }
 
     #[test]

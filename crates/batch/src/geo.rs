@@ -44,7 +44,8 @@ macro_rules! pt {
     };
 }
 
-/// Ruta del único artefacto `mundo-*.bin` de una carpeta.
+/// Ruta del artefacto `mundo-*.bin` de una carpeta: el único que haya o, si hay varios, el acordado (`mundo-acordado.json` dos carpetas arriba,
+/// el de `generador/salida/mundo`; revisión del 2026-11-29: con un segundo mundo generado por el panel, las pruebas de `batch` se omitían).
 pub fn artefacto_en(dir: &Path) -> Result<PathBuf, String> {
     let mut hallados: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("no se puede leer {}: {e}", dir.display()))?
@@ -56,7 +57,14 @@ pub fn artefacto_en(dir: &Path) -> Result<PathBuf, String> {
     match hallados.len() {
         1 => Ok(hallados.remove(0)),
         0 => Err(format!("no hay ningún mundo-*.bin en {}", dir.display())),
-        n => Err(format!("hay {n} artefactos en {}: indica uno con --mundo", dir.display())),
+        n => {
+            let acordado = std::fs::read_to_string(dir.join("../../mundo-acordado.json")).ok().and_then(|t| {
+                let tras = &t[t.find("\"hash\"")? + 6..];
+                let inicio = tras.find('"')? + 1;
+                Some(format!("mundo-{}.bin", &tras[inicio..inicio + tras[inicio..].find('"')?]))
+            });
+            hallados.into_iter().find(|p| acordado.as_deref().is_some_and(|a| p.file_name().is_some_and(|f| f == a))).ok_or_else(|| format!("hay {n} artefactos en {}: indica uno con --mundo", dir.display()))
+        }
     }
 }
 
@@ -116,4 +124,26 @@ pub fn anillo_de(campamentos: &[Punto], p: Punto) -> (usize, usize) {
         2
     };
     (anillo, i)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::artefacto_en;
+
+    /// Con dos artefactos en la carpeta se toma el acordado; sin acordado entre ellos, error (revisión del 2026-11-29).
+    #[test]
+    fn con_varios_artefactos_toma_el_acordado() {
+        let raiz = std::env::temp_dir().join(format!("batch-artefacto-{}", std::process::id()));
+        let dir = raiz.join("salida").join("mundo");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(raiz.join("mundo-acordado.json"), "{\n  \"semilla\": 42,\n  \"hash\": \"bbb\"\n}\n").unwrap();
+        for f in ["mundo-aaa.bin", "mundo-bbb.bin"] {
+            std::fs::write(dir.join(f), b"").unwrap();
+        }
+        assert_eq!(artefacto_en(&dir).unwrap().file_name().unwrap(), "mundo-bbb.bin");
+        std::fs::remove_file(dir.join("mundo-bbb.bin")).unwrap();
+        std::fs::write(dir.join("mundo-ccc.bin"), b"").unwrap();
+        assert!(artefacto_en(&dir).unwrap_err().contains("hay 2 artefactos"));
+        std::fs::remove_dir_all(&raiz).unwrap();
+    }
 }

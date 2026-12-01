@@ -47,6 +47,10 @@ pub enum ErrorMundo {
     NoTransitable { coleccion: &'static str, id: String, posicion: (i64, i64) },
     #[error("nodo de {tipo} «{id}»: anillo {anillo:?} ausente o desconocido (foco | frontera | lejana)")]
     AnilloInvalido { tipo: String, id: String, anillo: Option<String> },
+    #[error("nodo de {tipo} «{id}»: declara el anillo {anillo} y el ráster de anillos dice otro en su posición")]
+    AnilloNoCoincide { tipo: String, id: String, anillo: &'static str },
+    #[error("nodo «{id}» en {posicion:?}: en la orilla de un río, donde no se levanta su pueblo")]
+    NodoEnLaOrilla { id: String, posicion: (i64, i64) },
     #[error("cuota de {tipo} en el anillo {anillo}: se esperaban {esperado} nodos y hay {obtenido}")]
     CuotaPorAnillo { tipo: &'static str, anillo: &'static str, esperado: u32, obtenido: u32 },
     #[error("parcela «{id}»: el bosque «{bosque_id}» no existe")]

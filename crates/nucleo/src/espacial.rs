@@ -1,7 +1,6 @@
 //! Visión muestreada (`vision`): quién ve a quién. Es lo informativo del mundo reactivo —se muestrea, no hay evento exacto—; lo que cambia el juego
 //! (los encuentros y las persecuciones) son eventos exactos del núcleo, en `nucleo/espacio.rs`.
 
-use std::collections::BTreeSet;
 
 use crate::estado::EventoNucleo;
 use crate::estado_comercio::entidad_caravana;
@@ -13,11 +12,11 @@ use vision::{Donde, Movil, Muestra, Observador, Vision};
 pub const BANDERA_AEDAS: u32 = u32::MAX - 1;
 
 /// Visión muestreada (cada `Ajustes::muestreo_ms`, p. ej. 250 ms): quién ve a quién. Emite solo el **primer contacto**
-/// entre dos facciones; el detalle por columna es lo que alimentará los `Delta` del ámbito de vista.
+/// entre dos facciones; el detalle por columna es lo que alimentará los `Delta` del ámbito de vista. Los contactos ya emitidos están en el estado
+/// (`Estado::contactos_vision`, en la foto): tras un reinicio la primera muestra lo ve todo como recién entrado, y solo emite lo que no estaba.
 pub struct GeneradorVision {
     vision: Vision,
     previa: Muestra,
-    contactos: BTreeSet<(u32, u32)>,
     /// Diagnóstico: muestreos hechos y entradas/salidas de vista acumuladas.
     pub muestreos: u64,
     pub entradas: u64,
@@ -29,7 +28,6 @@ impl GeneradorVision {
         Self {
             vision: Vision::new(),
             previa: Muestra::default(),
-            contactos: BTreeSet::new(),
             muestreos: 0,
             entradas: 0,
             salidas: 0,
@@ -84,17 +82,21 @@ impl GeneradorDeEventos for GeneradorVision {
         let cambios = vision::diff(&self.previa, &muestra);
         self.muestreos += 1;
         let mut nuevos = Vec::new();
+        let mut contactos = estado.contactos_vision.clone();
         for (faccion, c) in &cambios.por_faccion {
             self.entradas += c.entran.len() as u64;
             self.salidas += c.salen.len() as u64;
             for &visto in &c.entran {
                 let Some(otro) = estado.ejercitos.get(&visto) else { continue };
-                if otro.bandera() != *faccion && self.contactos.insert((*faccion, otro.bandera())) {
+                if otro.bandera() != *faccion && contactos.insert((*faccion, otro.bandera())) {
                     nuevos.push((*faccion, otro.bandera(), visto));
                 }
             }
         }
         self.previa = muestra;
+        if !nuevos.is_empty() {
+            *cx.contactos_vision() = contactos;
+        }
         for (a, b, visto) in nuevos {
             // Lo oye la Facción que ve, no la vista (no sabe que la vieron): la columna vista va en los datos (`visto`), no en `ejercitos`.
             cx.emitir(EventoNucleo {

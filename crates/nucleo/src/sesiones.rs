@@ -297,7 +297,7 @@ impl Actor {
                     self.mesa.recordar_foto(&self.nucleo, sesion, a);
                     (pb::DecisionReanudacion::ReanudaConFoto, Some(Difusion::Foto(f)))
                 }
-                (Some(&k), cubo) => match (cubo.and_then(|cubo| delta(&self.nucleo, s, a, k, v, cubo).delta), a) {
+                (Some(&k), cubo) => match (cubo.and_then(|cubo| delta(&self.nucleo, s, a, k, v, cubo, &mut Default::default()).delta), a) {
                     // Lo que no pasa por el registro (6G: los alijos de `HEROE`; en `ADMIN`, la tecnología con sus contadores y los Aedas itinerantes) va entero en la misma `Delta`.
                     (Some(mut d), _) => {
                         d.cambios.extend(self.mesa.fuera_del_registro(&self.nucleo, sesion, a));
@@ -429,7 +429,21 @@ impl Actor {
         match registros {
             Some(registros) => {
                 self.mesa.reasignar_heroes(&self.nucleo, registros.iter().copied());
-                if registros.iter().any(|cv| cambia_derechos(cv)) {
+                // Si la tanda solo tocó héroes (lo más común: un bot recluta, compra o se mueve), los derechos que cambian son los de las sesiones de esos héroes; los
+                // de las demás dependen de su propio héroe, de Facciones, plazas, campamentos y batallas (revisión del 2026-11-29: antes se recalculaban todas en
+                // cada orden). Un héroe que ya no existe no dice de quién era: entonces todas.
+                let solo_heroes = registros.iter().all(|cv| [Clase::Faccion, Clase::Asentamiento, Clase::Campamento, Clase::Batalla].into_iter().all(|c| cv.tocados.de(c).is_empty()));
+                let heroes: BTreeSet<u64> = registros.iter().flat_map(|cv| cv.tocados.de(Clase::Heroe).iter().copied()).collect();
+                let de_sesion: Option<BTreeSet<u64>> = solo_heroes
+                    .then(|| heroes.iter().map(|h| self.nucleo.estado().militar.heroes.get(h).and_then(|x| crate::proyeccion::audiencia::principal(self.nucleo.estado(), x))).collect::<Option<_>>())
+                    .flatten();
+                if let (true, Some(suyos)) = (registros.iter().any(|cv| cambia_derechos(cv)), &de_sesion) {
+                    let ids: Vec<SesionId> = self.mesa.sesiones().filter(|(_, s)| s.heroe.is_some_and(|h| suyos.contains(&h))).map(|(id, _)| id).collect();
+                    for id in ids {
+                        self.mesa.sincronizar(&self.nucleo, id, false, &mut envios);
+                    }
+                }
+                if de_sesion.is_none() && registros.iter().any(|cv| cambia_derechos(cv)) {
                     for id in self.mesa.ids() {
                         self.mesa.sincronizar(&self.nucleo, id, false, &mut envios);
                     }
@@ -445,10 +459,11 @@ impl Actor {
                 let mut cubos = self.mesa.repartir(&self.nucleo, registros.iter().copied(), None);
                 self.mesa.repartir_interior(&self.nucleo, &mut cubos);
                 let mut avances = Vec::new();
+                let mut proyectadas = ambitos::PlazasProyectadas::new();
                 for ((id, a), cubo) in cubos {
                     let Some(s) = self.mesa.get(id) else { continue };
                     let k = s.abiertos[&a];
-                    let Entrega { delta: d, plazas } = delta(&self.nucleo, s, a, k, hasta, cubo);
+                    let Entrega { delta: d, plazas } = delta(&self.nucleo, s, a, k, hasta, cubo, &mut proyectadas);
                     // Sin `Delta` el cliente sigue en la versión que tenía; la plaza que se recuerda sí avanza (su secuencia interior), para no compararla otra vez hasta el paso siguiente.
                     let version = if d.is_some() { hasta } else { k };
                     envios.extend(d.map(|d| (id, Difusion::Delta(d))));
@@ -514,11 +529,16 @@ impl Actor {
     fn orden(&mut self, sesion: SesionId, orden: pb::Orden) {
         let Some(s) = self.mesa.get(sesion) else { return };
         let (cliente, admin, moderador, tx, bot) = (s.cliente.clone(), s.es_admin(), s.moderador, s.tx.clone(), s.rol == pb::TipoCliente::ClienteBot);
+        let servidor_de_batalla = s.rol == pb::TipoCliente::ClienteServidorBatalla;
         let id = orden.peticion_id.clone();
-        // El moderador ve la partida (el ámbito `ADMIN`) y no da órdenes (Proyecciones §2.2, 5E).
-        let traducida = match moderador {
-            true => Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el moderador ve la partida y no da órdenes", self.nucleo.version())),
-            false => ordenes::traducir(&self.nucleo, &orden, &cliente, admin, bot),
+        // El moderador ve la partida (el ámbito `ADMIN`) y no da órdenes (Proyecciones §2.2, 5E); el servidor de batalla arbitra y no juega (Batalla_Unity_Ciclo §8.8; revisión del
+        // 2026-11-29, hallazgo 107: con su cuenta podía crearse un héroe y arbitrar después su propia batalla).
+        let traducida = if moderador {
+            Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el moderador ve la partida y no da órdenes", self.nucleo.version()))
+        } else if servidor_de_batalla {
+            Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el servidor de batalla arbitra y no da órdenes", self.nucleo.version()))
+        } else {
+            ordenes::traducir(&self.nucleo, &orden, &cliente, admin, bot)
         };
         let respuesta = match traducida {
             Ok(p) => {

@@ -9,6 +9,7 @@ import { evaluarRelieveRegional } from './regional';
 import { FACTOR } from './campamentos';
 import { createRng, derivarSeed, type RandomFn } from './rng';
 import { evaluarRuido, generarCampoRuido, ruidoGradiente, type CampoRuido } from './ruido';
+import { potencia } from './potencia';
 
 /** Longitudes en unidades estratégicas (u); alturas en elevación (0-1, 1 = 1.000 m). */
 export const REGION_ALPINA = {
@@ -72,6 +73,7 @@ export interface RegionAlpina {
   sendas: Senda[];
   /** Índice de celdas: altiplanos y tramos de senda (senda, vértice) que tocan cada celda. */
   indice: Record<string, { a: number[]; s: number[] }>;
+  /** Tramos de río aplanados: ax, ay, bx, by y el medio ancho del cauce. */
   rios: number[];
   indiceRios: Record<string, number[]>;
   lagos: { x: number; y: number; r: number }[];
@@ -130,7 +132,7 @@ export function crearRegionAlpina(seed: number, regional: RelieveRegional, rios:
     const m = { x: (a.x + b.x) / 2 - (b.y - a.y) / l * desvio, y: (a.y + b.y) / 2 + (b.x - a.x) / l * desvio };
     const puntos = bezier(a, m, b, rng, Math.min(6 * U, l * 0.05));
     const collado = C.colladoMin + rng() * (C.colladoMax - C.colladoMin);
-    const cotas = puntos.map((_, k) => { const t = k / (puntos.length - 1); return a.piso + (b.piso - a.piso) * t + collado * Math.sin(Math.PI * t) ** 2; });
+    const cotas = puntos.map((_, k) => { const t = k / (puntos.length - 1); return a.piso + (b.piso - a.piso) * t + collado * potencia(Math.sin(Math.PI * t), 2); });
     sendas.push({ puntos: puntos.flatMap(p => [p.x, p.y]), cotas, fondo: C.fondoPaso * U, ladera: C.laderaPaso * U, entrada: false });
   };
   const enArbol = new Set<number>([0]);
@@ -184,14 +186,18 @@ export function crearRegionAlpina(seed: number, regional: RelieveRegional, rios:
   for (const rio of rios) for (let i = 1; i < rio.puntos.length; i++) {
     const a = rio.puntos[i - 1]!, b = rio.puntos[i]!;
     if (Math.min(Math.hypot(a.x - centro.x, a.y - centro.y), Math.hypot(b.x - centro.x, b.y - centro.y)) > R * C.borde * 1.1) continue;
-    const k = tramosRios.length / 4; tramosRios.push(a.x, a.y, b.x, b.y);
-    for (let y = Math.floor((Math.min(a.y, b.y) - alcanceRio) / celda); y <= Math.floor((Math.max(a.y, b.y) + alcanceRio) / celda); y++)
-      for (let x = Math.floor((Math.min(a.x, b.x) - alcanceRio) / celda); x <= Math.floor((Math.max(a.x, b.x) + alcanceRio) / celda); x++) (indiceRios[`${x},${y}`] ??= []).push(k);
+    // con el medio ancho del cauce: el valle y el dique se miden desde la orilla, con el fondo plano de orilla a orilla
+    const k = tramosRios.length / 5, medio = Math.max(rio.anchos?.[i - 1] ?? 0, rio.anchos?.[i] ?? 0) / 2; tramosRios.push(a.x, a.y, b.x, b.y, medio);
+    // el alcance se cuenta desde la orilla, como el peso del valle (hallazgo 59, 2026-11-29)
+    const alc = alcanceRio + medio;
+    for (let y = Math.floor((Math.min(a.y, b.y) - alc) / celda); y <= Math.floor((Math.max(a.y, b.y) + alc) / celda); y++)
+      for (let x = Math.floor((Math.min(a.x, b.x) - alc) / celda); x <= Math.floor((Math.max(a.x, b.x) + alc) / celda); x++) (indiceRios[`${x},${y}`] ??= []).push(k);
   }
   const onda = (u: number) => 1 / (u * U);
   return {
     revision: C.revision, centro, radio: R, altiplanos, sendas, indice, rios: tramosRios, indiceRios,
-    lagos: lagosR.filter(l => Math.hypot(l.x - centro.x, l.y - centro.y) < R * C.borde + l.r + C.margenLago * U),
+    // hasta donde llega el borde con su bamboleo (1,20·R), no solo hasta 1,12·R (hallazgo 59)
+    lagos: lagosR.filter(l => Math.hypot(l.x - centro.x, l.y - centro.y) < R * (C.borde + C.bambolear) + l.r + C.margenLago * U),
     crestas: generarCampoRuido(rng, { octavas: 4, frecuenciaBase: onda(C.ondaCrestas), lacunaridad: 2.1, persistencia: 0.5 }),
     borde: generarCampoRuido(rng, { octavas: 2, frecuenciaBase: onda(C.ondaBorde), lacunaridad: 2.03, persistencia: 0.5 }),
     lomas: generarCampoRuido(rng, { octavas: 2, frecuenciaBase: onda(C.ondaLomas), lacunaridad: 2.03, persistencia: 0.5 }),
@@ -210,6 +216,9 @@ function crestas(r: CampoRuido, p: Point): number {
   return s / t;
 }
 
+/** El peso de la gaussiana del valle a 2,5 semianchos de la orilla, donde acaba el índice de ríos. */
+const CORTE_VALLE = Math.exp(-6.25);
+
 /** Cuánto pesa la región en `p` (0-1): 1 en el núcleo, 0 fuera del borde. */
 export function pesoAlpino(r: RegionAlpina, p: Point): number {
   const C = REGION_ALPINA, d = Math.hypot(p.x - r.centro.x, p.y - r.centro.y) / r.radio;
@@ -225,7 +234,7 @@ export function aplicarAlpina(r: RegionAlpina, p: Point, e: number): number {
   // Montaña: un suelo que sube hacia el centro y crestas encima, con la subida desde fuera en el borde.
   const hacia = 1 - Math.min(1, Math.hypot(p.x - r.centro.x, p.y - r.centro.y) / (r.radio * C.nucleo));
   const q = Math.min(1, Math.max(0, (crestas(r.crestas, p) - 0.15) / 0.75));
-  let h = C.sueloBorde + (C.sueloCentro - C.sueloBorde) * hacia + C.alturaCrestas * q ** C.afilado;
+  let h = C.sueloBorde + (C.sueloCentro - C.sueloBorde) * hacia + C.alturaCrestas * potencia(q, C.afilado);
   // Pasos y valles de entrada: fondo casi plano con su perfil y laderas hasta la montaña.
   let entrada = 0;
   for (let k = 0; en && k < en.s.length; k += 2) {
@@ -234,7 +243,7 @@ export function aplicarAlpina(r: RegionAlpina, p: Point, e: number): number {
     const l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / l2)) : 0;
     const d = Math.hypot(p.x - ax - t * dx, p.y - ay - t * dy);
     if (d >= s.fondo + s.ladera) continue;
-    const g = (1 - suave((d - s.fondo) / s.ladera)) ** 1.6;
+    const g = potencia(1 - suave((d - s.fondo) / s.ladera), 1.6);
     let fondo = s.cotas[v - 1]! * (1 - t) + s.cotas[v]! * t;
     // Valle de entrada: el fondo baja del altiplano al terreno de fuera a la vez que la región se apaga, y corta lo que
     // haya en la subida (también una cordillera vieja).
@@ -254,10 +263,11 @@ export function aplicarAlpina(r: RegionAlpina, p: Point, e: number): number {
   let valle = 0, cauce = Infinity;
   const semiancho = C.valleRio * U, cx = Math.floor(p.x / celda), cy = Math.floor(p.y / celda);
   for (const k of r.indiceRios[`${cx},${cy}`] ?? []) {
-    const ax = r.rios[4 * k]!, ay = r.rios[4 * k + 1]!, bx = r.rios[4 * k + 2]!, by = r.rios[4 * k + 3]!, dx = bx - ax, dy = by - ay;
+    const ax = r.rios[5 * k]!, ay = r.rios[5 * k + 1]!, bx = r.rios[5 * k + 2]!, by = r.rios[5 * k + 3]!, dx = bx - ax, dy = by - ay;
     const l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / l)) : 0;
-    const d2 = (p.x - ax - t * dx) ** 2 + (p.y - ay - t * dy) ** 2;
-    valle = Math.max(valle, Math.exp(-d2 / (semiancho * semiancho)));
+    const d2 = potencia(Math.max(0, Math.hypot(p.x - ax - t * dx, p.y - ay - t * dy) - r.rios[5 * k + 4]!), 2);
+    // la gaussiana desplazada para valer 0 justo en el corte del índice (2,5 semianchos de la orilla): sin el escalón de 1 a 3 m (hallazgo 59)
+    valle = Math.max(valle, (Math.exp(-d2 / (semiancho * semiancho)) - CORTE_VALLE) / (1 - CORTE_VALLE));
     cauce = Math.min(cauce, d2);
   }
   for (const l of r.lagos) {
@@ -266,6 +276,6 @@ export function aplicarAlpina(r: RegionAlpina, p: Point, e: number): number {
   }
   if (valle > 0 && e < h) h += (e - h) * valle;
   // Si un altiplano o un paso queda por debajo de un río, el cauce conserva su cota (el río sigue bajando): un dique estrecho.
-  else if (cauce < Infinity && e > h) h += (e - h) * Math.exp(-cauce / (REGION_ALPINA.cauce * U) ** 2);
+  else if (cauce < Infinity && e > h) h += (e - h) * Math.exp(-cauce / potencia(REGION_ALPINA.cauce * U, 2));
   return e + (h - e) * Math.max(peso, entrada * Math.min(1, 3 * peso));
 }

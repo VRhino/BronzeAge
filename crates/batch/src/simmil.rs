@@ -142,7 +142,8 @@ enum Meta {
     Atacar(ObjetivoAtaque),
     Explorar,
     Pueblo(u64),
-    Avanzada(Punto),
+    /// Llevar los materiales a la avanzada (la marcó el Gobernador).
+    Avanzada(u64),
     Aparcar { caravana: u64, plaza: u64 },
     Casa,
 }
@@ -777,6 +778,8 @@ impl Sim<'_> {
         })();
         let Ok(n) = rehecho else {
             self.militares.foto += 1;
+            // La carpeta de una foto fallida no la borra nadie al final (solo la de `dir_foto`).
+            let _ = std::fs::remove_dir_all(&dir);
             return;
         };
         let despues = n.hash_estado();
@@ -1110,6 +1113,15 @@ impl Sim<'_> {
         }
     }
 
+    /// Dónde marcar la atalaya de `p`: a 0,6 del radio de su zona y nunca más cerca de la madre que `distanciaALaMadre` (2 u de margen), en la zona y en tierra.
+    fn sitio_de_avanzada(&self, p: u64) -> Option<Punto> {
+        let a = &self.n.estado().asentamientos[&p];
+        let minima = self.n.estado().reglas.economia.datos.avanzadas.distancia_a_la_madre + 2_000;
+        let r = (a.radio * 6 / 10).max(minima);
+        (0..8).map(|k| hacia(a.posicion, r, k * 45))
+            .find(|q| self.n.en_zona(p, *q) && self.c.mundo.transitable_en(q.x, q.y))
+    }
+
     /// ¿Es el héroe del bot `i` el Gobernador de `p`? Si la plaza no tiene, el Rey de su Facción le nombra (con la orden real, sin estar presente).
     fn gobierna(&mut self, t: Instante, i: usize, p: u64) -> bool {
         let heroe = self.bots[i].heroe;
@@ -1165,6 +1177,15 @@ impl Sim<'_> {
         }
         if let Some(pueblo) = sube {
             self.suya(t, i, "MejorarAldea", Comando::MejorarAldea { pueblo });
+        }
+        // Una atalaya, si la plaza tiene el nivel y aún no tiene ninguna: la marca el Gobernador desde dentro (desde el 2026-11-04 `ColocarAvanzada` es del Gobernador o del
+        // Maestro de Obras, residente y dentro; revisión del 2026-11-29, hallazgo 29: la mandaba el Intendente desde su columna y se rechazaba siempre). Los materiales
+        // los lleva el Intendente.
+        if nivel >= 2 && self.n.avanzadas_de(p).is_empty() {
+            if let Some(posicion) = self.sitio_de_avanzada(p) {
+                let heroe = self.bots[i].heroe;
+                self.suya(t, i, "ColocarAvanzada", Comando::ColocarAvanzada { asentamiento: p, heroe, posicion });
+            }
         }
         if let Some(tipo) = taller {
             self.suya(t, i, "AnadirEdificio(comida)", Comando::AnadirEdificio { asentamiento: p, tipo });
@@ -1222,7 +1243,14 @@ impl Sim<'_> {
     fn partir(&mut self, t: Instante, i: usize, conv: u64) {
         let heroe = self.bots[i].heroe;
         self.bots[i].convocatoria = None;
-        let r = self.suya(t, i, "PartirConvocatoria", Comando::PartirConvocatoria { heroe, caravana_fundacion: None });
+        // Al partir es cuando el núcleo saca del almacén los víveres y la carga de todos (`aplicar_salida`): con el gasto apuntado (revisión del motor, 2026-11-29,
+        // hallazgo 79; antes se apuntaba al convocar, que no saca nada).
+        let lugar = self.n.estado().militar.convocatorias.get(&conv).map(|c| c.lugar);
+        let partir = Comando::PartirConvocatoria { heroe, caravana_fundacion: None };
+        let r = match lugar {
+            Some(militar::convocatoria::Lugar::Asentamiento(a)) => self.con_gasto(t, i, u64::from(a), "PartirConvocatoria", partir),
+            _ => self.suya(t, i, "PartirConvocatoria", partir),
+        };
         let batida = self.bots[i].batida.take();
         if let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) {
             // La batida va derecha a su campamento si sigue en pie y la columna lo gana con el margen; después vuelve a casa.
@@ -1322,10 +1350,7 @@ impl Sim<'_> {
     /// El Intendente: materiales al pueblo, la avanzada, o una caravana (escoltada o adjunta).
     fn intendencia(&mut self, t: Instante, i: usize, p: u64) {
         let heroe = self.bots[i].heroe;
-        let (nivel, posicion, radio) = {
-            let a = &self.n.estado().asentamientos[&p];
-            (a.economia.nivel_actual(), a.posicion, a.radio)
-        };
+        let posicion = self.n.estado().asentamientos[&p].posicion;
         let capacidad = self.libre_en_el_carro(i);
         // 0. Los carros de los pueblos, que van y vienen solos entre el pueblo y la plaza.
         self.escoltar_carros(t, i, p);
@@ -1340,14 +1365,14 @@ impl Sim<'_> {
                 }
             }
         }
-        // 2. Una atalaya, si la plaza tiene el nivel y aún no tiene ninguna.
-        if nivel >= 2 && self.n.avanzadas_de(p).is_empty() {
-            let coste = vec![(Recurso::Madera, 200_000), (Recurso::Piedra, 100_000)];
-            let sitio = (0..8).map(|k| (k as f64 * 45.0).to_radians()).map(|a| Punto::new(posicion.x + (radio as f64 * 0.6 * a.cos()) as i64, posicion.y + (radio as f64 * 0.6 * a.sin()) as i64)).find(|q| self.n.en_zona(p, *q) && self.c.mundo.transitable_en(q.x, q.y));
-            if let Some(sitio) = sitio.filter(|_| self.cabe(p, &coste, capacidad) == coste) {
-                let r = self.con_gasto(t, i, p, "SalirAlMundo", Comando::SalirAlMundo { asentamiento: p, heroe, escuadras: vec![], carga: coste });
+        // 2. La atalaya que el Gobernador marcó y espera sus materiales.
+        let espera = self.n.avanzadas_de(p).iter().find_map(|a| a.obra.as_ref().map(|o| (a.id, a.posicion, o.falta())).filter(|(_, _, f)| !f.is_empty()));
+        if let Some((avanzada, sitio, falta)) = espera {
+            let carga = self.cabe(p, &falta, capacidad);
+            if !carga.is_empty() {
+                let r = self.con_gasto(t, i, p, "SalirAlMundo", Comando::SalirAlMundo { asentamiento: p, heroe, escuadras: vec![], carga });
                 if let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) {
-                    return self.ir(t, i, c, sitio, Meta::Avanzada(sitio));
+                    return self.ir(t, i, c, sitio, Meta::Avanzada(avanzada));
                 }
             }
         }
@@ -1371,6 +1396,9 @@ impl Sim<'_> {
             let r = self.con_gasto(t, i, p, "MovilizarEjercito", Comando::MovilizarEjercito { asentamiento: p, heroe, escuadras, carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
             let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) else { return };
             self.suya(t, i, "AdjuntarCaravana", Comando::AdjuntarCaravana { caravana, ejercito: c });
+            // Con la misma carga que la escoltada: sin ella el convoy llevaba la caravana vacía (hallazgo 57).
+            let cantidad = if self.tec.is_some() { tec::CARGA_DE_CARAVANA } else { CARGA_DE_CARAVANA };
+            self.suya(t, i, "CargarCaravana", Comando::CargarCaravana { ejercito: c, caravana, asentamiento: p, recurso: Recurso::Trigo, cantidad });
             for j in self.companeros_libres(t, i, p) {
                 if self.poder_de_columna(c) >= hace_falta {
                     break;
@@ -1572,10 +1600,10 @@ impl Sim<'_> {
                 let centro = enemiga.unwrap_or(casa);
                 self.bots[i].objetivos += 1;
                 for _ in 0..8 {
-                    let a = (self.rng.por_debajo(360) as f64).to_radians();
-                    let r = (RADIO_EXPLORACION / 2 + self.rng.por_debajo(RADIO_EXPLORACION as u64 / 2) as i64) as f64;
-                    let r = if enemiga.is_some() { r / 3.0 } else { r };
-                    let destino = Punto::new(centro.x + (r * a.cos()) as i64, centro.y + (r * a.sin()) as i64);
+                    let g = self.rng.por_debajo(360) as i32;
+                    let r = RADIO_EXPLORACION / 2 + self.rng.por_debajo(RADIO_EXPLORACION as u64 / 2) as i64;
+                    let r = if enemiga.is_some() { r / 3 } else { r };
+                    let destino = hacia(centro, r, g);
                     if self.c.mundo.transitable_en(destino.x, destino.y) {
                         return self.ir(t, i, c, destino, Meta::Explorar);
                     }
@@ -1660,13 +1688,8 @@ impl Sim<'_> {
                 self.suya(t, i, "EntregarMateriales", Comando::EntregarMateriales { ejercito: c, pueblo });
                 self.volver(t, i, c)
             }
-            Meta::Avanzada(sitio) => {
-                if let Some(p) = self.casa(i) {
-                    let r = self.suya(t, i, "ColocarAvanzada", Comando::ColocarAvanzada { asentamiento: p, heroe, posicion: sitio });
-                    if let Some(&avanzada) = r.creadas.first().filter(|_| r.aceptada()) {
-                        self.suya(t, i, "EntregarMaterialesAAvanzada", Comando::EntregarMaterialesAAvanzada { ejercito: c, avanzada });
-                    }
-                }
+            Meta::Avanzada(avanzada) => {
+                self.suya(t, i, "EntregarMaterialesAAvanzada", Comando::EntregarMaterialesAAvanzada { ejercito: c, avanzada });
                 self.volver(t, i, c)
             }
             Meta::Aparcar { caravana, plaza } => {
@@ -1788,8 +1811,9 @@ impl Sim<'_> {
         if !r.aceptada() {
             return;
         }
+        // La guerra que pedía el ataque tiene que haberse declarado (hallazgo 58).
         if let Some(e) = esperado {
-            self.pol_tras_guerra(version, Some(e));
+            self.pol_tras_guerra_obligada(version, Some(e));
         }
         self.medidas.ataques_solos += (solo && matches!(obj, ObjetivoAtaque::Campamento(_))) as u64;
         if let ObjetivoAtaque::Asentamiento(p) = obj {
@@ -2144,4 +2168,11 @@ fn apuntar_reposicion(q: &mut VecDeque<(Instante, i64)>, antes: Option<(i64, boo
 /// Huella del estado final del núcleo.
 pub fn huella(c: &Corrida) -> [u8; 32] {
     c.nucleo.hash_estado()
+}
+
+/// `centro` desplazado `r` milésimas en la dirección `grados`, con la tabla entera de `trazado`: con `f64::cos`/`sin` de la biblioteca de cada sistema, el destino de
+/// un bot podía cambiar una milésima entre Windows y Linux, y con él toda la corrida (revisión del motor, 2026-11-29, hallazgo 85).
+fn hacia(centro: Punto, r: i64, grados: i32) -> Punto {
+    let (c, s) = trazado::cos_sen_1000(grados);
+    Punto::new(centro.x + r * i64::from(c) / 1000, centro.y + r * i64::from(s) / 1000)
 }

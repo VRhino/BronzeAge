@@ -257,6 +257,9 @@ impl Nucleo {
         for &h in &nuevos {
             self.tras_cambiar_de_faccion(t, h, Some(origen));
         }
+        // Las misiones «con plaza» (H16-H18) se dan por cumplidas en cuanto la Facción tiene alguna (Misiones §2): también la que recibe ciudadanos o plazas
+        // en un traslado (revisión del 2026-11-29, hallazgo 25). No hace nada si el destino sigue sin plazas.
+        self.misiones_con_plaza_de_faccion(t, destino);
 
         // 4. Las columnas, las convocatorias, las Caravanas de Fundación y las rutas de la red.
         let columnas: Vec<u64> = self.estado.ejercitos.values().filter(|e| e.columna.faccion == Some(origen)).map(|e| e.id).collect();

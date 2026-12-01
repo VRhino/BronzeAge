@@ -6,25 +6,18 @@ mod comun;
 use asentamiento::catalogo::Tipo;
 use asentamiento::{Cargo, Recurso};
 use base::{Instante, Punto, MS_POR_MINUTO};
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, Resultado};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 const DIA: i64 = 24 * HORA;
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static (Arc<Mundo>, Arc<Rutas>)> {
-    static M: OnceLock<Option<(Arc<Mundo>, Arc<Rutas>)>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -76,8 +69,7 @@ fn sitio(n: &Nucleo, m: &Mundo, i: usize, r: i64, grado0: i64, faccion: u32, exi
     let c = campamento(m, i);
     for r in (0..8).map(|k| r + k * 10_000) {
         for g in 0..360 {
-            let a = ((grado0 + g) as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, (grado0 + g) as i32);
             if let Some(v) = n.viabilidad(p, faccion) {
                 if v.motivo.is_none() && (!exigir_verde || v.color == territorio::Viabilidad::Verde) {
                     return p;
@@ -93,8 +85,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -176,7 +167,9 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     assert!(eco.poblacion.pesants > 20, "la población crece: {}", eco.poblacion.pesants);
     assert!(eco.almacen.cantidad(Recurso::Madera) >= 0);
     // Los pasos de minuto caen en `fundado_en + k·60 s`, mirando o no; lo que acaba no espera al paso: cae en el instante exacto que dijo al empezar.
-    for (en, ..) in eventos(&n, "construccion.necesidad_detectada") {
+    let necesidades = eventos(&n, "construccion.necesidad_detectada");
+    assert!(!necesidades.is_empty(), "alguna necesidad detectada que comprobar");
+    for (en, ..) in necesidades {
         assert_eq!((en - fundada) % MIN, 0, "necesidad_detectada en {en}");
     }
     let dato = |d: &[(&str, i64)], k: &str| d.iter().find(|(c, _)| *c == k).map(|&(_, v)| v);
@@ -507,9 +500,16 @@ fn la_cola_se_reordena_intercambiando_prioridades() {
 #[test]
 fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se_invalida() {
     let m = con_mundo!();
-    let mut n = nuevo(m);
-    let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
-    let id = fundar_en(&mut n, 0, "a", 1, p);
+    // El primer sitio, girando alrededor del campamento 0, con un yacimiento libre en la zona (con el mundo del 2026-11-29 el de 0° no tiene ninguno).
+    let (mut n, id) = (0..360)
+        .step_by(15)
+        .find_map(|g| {
+            let mut n = nuevo(m);
+            let p = sitio(&n, &m.0, 0, 50_000, g, 1, true);
+            let id = fundar_en(&mut n, 0, "a", 1, p);
+            (!n.candidatos_de_pueblo(id).is_empty()).then_some((n, id))
+        })
+        .expect("un sitio con un yacimiento en la zona");
     let pb = sitio_rico(&n, &m.0, 3, 2);
     let otra = fundar_en(&mut n, 0, "b", 2, pb);
     // Sin Leñera no hay madera para el mantenimiento: la auto-construcción pausada, una parcela por la vía de administración y un
@@ -517,7 +517,8 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
     let parcela = n.aplicar_en(0, admin("parcela", Comando::ReclamarParcela { asentamiento: id }));
     assert!(parcela.aceptada(), "{parcela:?}");
-    let nodo = n.candidatos_de_pueblo(id).into_iter().find(|c| c.1 == Tipo::Cantera).expect("hay piedra en la zona").0;
+    let candidatos = n.candidatos_de_pueblo(id);
+    let nodo = candidatos.iter().find(|c| c.1 == Tipo::Cantera).unwrap_or(&candidatos[0]).0;
     assert!(n.aplicar_en(0, ana("cantera", Comando::MarcarPueblo { asentamiento: id, nodo })).aceptada());
     assert_eq!((n.estado().parcelas_ocupadas.len(), n.estado().nodos_reclamados.len()), (1, 1));
     let gen_antes = n.estado().generaciones.actual(id);
@@ -1068,7 +1069,7 @@ fn las_citas_de_fin_viajan_en_la_foto_y_cambian_el_hash() {
     let reglas = Reglas::default();
     let base = estado_con_una_plaza();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let con = |carga: Carga, prioridad: u8, en: Instante| {
         let mut s = Estado::deserializar(&bytes, &reglas, "h").unwrap();
         let clave = s.generaciones.clave(1);

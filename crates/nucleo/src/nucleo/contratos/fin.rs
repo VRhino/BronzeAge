@@ -71,7 +71,13 @@ impl Nucleo {
         for c in self.estado.contratos.contratos.values() {
             match self.fin_del_mundo(c) {
                 Some(fin) => acaban.push((c.mercenario, fin)),
-                None if c.trabajo == Trabajo::Permanente && !self.reside_en_plaza_de(c.mercenario, c.faccion) => a_casa.push((c.mercenario, c.campamento_base)),
+                // Solo si no vive ya allí: se le volvía a mudar en cada versión y se le vaciaba la guarnición de avanzada (revisión del motor, 2026-11-29, hallazgo 76).
+                None if c.trabajo == Trabajo::Permanente
+                    && !self.reside_en_plaza_de(c.mercenario, c.faccion)
+                    && self.heroe(c.mercenario).and_then(|h| h.heroe.residencia) != Some(Residencia::Campamento(c.campamento_base)) =>
+                {
+                    a_casa.push((c.mercenario, c.campamento_base))
+                }
                 None => {}
             }
         }
@@ -85,10 +91,10 @@ impl Nucleo {
         }
     }
 
-    /// Acaba el contrato de `mercenario` por `fin`, o lo aplaza si combate (§7, decisión C del diseño): el primer fin que llega es el que se cumple al acabar su batalla, y de eso se ocupa
-    /// [`Nucleo::vigilar_fines`]. El contrato ha de existir.
+    /// Acaba el contrato de `mercenario` por `fin`, o lo aplaza si combate él o su tropa (§7, decisión C del diseño; la tropa, decisión del autor del 2026-11-29): el primer fin que llega es el
+    /// que se cumple al acabar su batalla, y de eso se ocupa [`Nucleo::vigilar_fines`]. El contrato ha de existir.
     pub(super) fn terminar_contrato(&mut self, t: Instante, mercenario: u64, fin: Fin) {
-        if self.heroe_en_batalla(mercenario) {
+        if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien acaba tiene contrato");
             c.fin_aplazado.get_or_insert(fin);
             let faccion = c.faccion;
@@ -113,6 +119,8 @@ impl Nucleo {
         self.echar_si_ya_no_entra(t, mercenario, MOTIVO_PUERTA_CERRADA);
         let apuntado = self.apuntar_al_acabar(t, &c, fin);
         self.apuntar_fin(t, &c, fin, apuntado);
+        // Si era el último ciudadano de una Facción sin plazas ni relaciones, se borra (Diplomacia_Facciones §3.3).
+        self.disolver_si_vacia(t, c.faccion);
     }
 
     /// El fin que el mundo le ha puesto ya a `c`, si alguno: el aplazado cuya batalla acabó o, si no tiene, el primero de los que se dan ahora. De más grave a menos: el mercenario ya no es
@@ -120,7 +128,7 @@ impl Nucleo {
     fn fin_del_mundo(&self, c: &Contrato) -> Option<Fin> {
         let mercenario = c.mercenario;
         if let Some(fin) = c.fin_aplazado {
-            return (!self.heroe_en_batalla(mercenario)).then_some(fin);
+            return (!self.heroe_en_batalla(mercenario) && !self.tropa_en_batalla(mercenario)).then_some(fin);
         }
         let fs = &self.estado.politica.facciones;
         if fs.faccion_de(mercenario) != Some(c.faccion) || fs.marca_de(mercenario).is_none() {

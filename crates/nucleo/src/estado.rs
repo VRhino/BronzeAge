@@ -333,7 +333,19 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 ///
 /// BAN65: BAN64 con el estilo de época de cada plaza (2026-11-16, Tecnologia_Aedas §4.2): `Asentamiento::estilo`, la Era y el grado (dos `u8`) tras la forja. BAN64 y anteriores ya no se
 /// admiten.
-const MAGIA: &[u8; 5] = b"BAN65";
+///
+/// BAN66: BAN65 con la distancia mínima a un nodo al fundar en las reglas del territorio (2026-11-23, «Tamaños y distancias del mapa»): un `i64` tras
+/// `exclusion_campamento`. BAN65 y anteriores ya no se leen.
+/// BAN67: BAN66 con `Encargo::llego_en` (2026-11-23, «Tamaños y distancias del mapa», bloque E: la parada mínima), un `opt_i64` tras `detener`. BAN66 y
+/// anteriores ya no se leen.
+/// BAN68: BAN67 con las escalas de cada caravana (2026-11-23, bloque E: las plazas que atraviesa), tras sus peajes, y el suceso `EntradaEnPlaza`. BAN67 y
+/// anteriores ya no se leen.
+/// BAN69: BAN68 con las paradas de la ruta compuesta en cada encargo (2026-11-23): `mas` y `tramo` tras `llego_en`. BAN68 y anteriores ya no se leen.
+/// BAN70: BAN69 con las procedencias de cada batalla (2026-11-26, entrada 78: el recorte del lugar), al final de cada batalla (`codec_batallas`). BAN69 y
+/// anteriores ya no se leen.
+/// BAN71: BAN70 con los primeros contactos de la visión (2026-11-29, revisión del motor, hallazgo 7): `Estado::contactos_vision`, tras los contratos. BAN70 y
+/// anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN71";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -444,16 +456,18 @@ impl Eq for ReglasEconomia {}
 /// Mundo y territorio (Doc 1.0a, 1.2, 1.7, 1.9c). Distancias y radios en milésimas de unidad estratégica.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasTerritorio {
-    /// Radio con el que nace la zona de una plaza (`ZONA_INFLUENCIA.radioInicial`: 6).
+    /// Radio con el que nace la zona de una plaza (`ZONA_INFLUENCIA.radioInicial`: 24).
     pub radio_inicial: Mil,
-    /// Techo del radio por nivel del asentamiento (`ZONA_INFLUENCIA.radioMaximoPorNivel`: 10 / 15 / 20 / 25 / 30).
+    /// Techo del radio por nivel del asentamiento (`ZONA_INFLUENCIA.radioMaximoPorNivel`: 30 / 50 / 70 / 80 / 90).
     pub techos: Vec<Mil>,
-    /// Cuánto agranda la zona cada edificio completado (`crecimientoPorEdificioCompletado`: 1). La zona no crece con el tiempo.
+    /// Cuánto agranda la zona cada edificio completado (`crecimientoPorEdificioCompletado`: 2). La zona no crece con el tiempo.
     pub crecimiento_por_edificio: Mil,
-    /// Distancia mínima entre plazas, de centro a centro (`FUNDACION.separacionPlazas`: 30).
+    /// Distancia mínima entre plazas, de centro a centro (`FUNDACION.separacionPlazas`: 60).
     pub separacion_plazas: Mil,
-    /// Distancia mínima a un campamento de mercenarios para fundar (`radioExclusionFundar`: 20).
+    /// Distancia mínima a un campamento de mercenarios para fundar (`radioExclusionFundar`: 60).
     pub exclusion_campamento: Mil,
+    /// Distancia mínima del centro de una plaza nueva a cualquier nodo de recurso (`FUNDACION.distanciaMinimaANodo`: 12; desde el 2026-11-23).
+    pub distancia_nodo: Mil,
 }
 
 impl Default for ReglasTerritorio {
@@ -478,6 +492,7 @@ impl Default for ReglasTerritorio {
             crecimiento_por_edificio: u(&zona, "crecimientoPorEdificioCompletado"),
             separacion_plazas: u(&fundacion, "separacionPlazas"),
             exclusion_campamento: u(&mercenarios, "radioExclusionFundar"),
+            distancia_nodo: u(&fundacion, "distanciaMinimaANodo"),
         }
     }
 }
@@ -926,6 +941,11 @@ pub enum SucesoComercio {
     FinPasoEncargo,
     /// Pulso de un minuto de una caravana con encargo que espera existencias en su parada (la entidad es la caravana); se repite mientras falte algo.
     PulsoEncargo,
+    /// Acaba la estancia de una caravana dentro de una plaza (la entidad es la caravana; 2026-11-23): el carro de acarreo que descargó en su madre, o la caravana
+    /// que hizo escala en una plaza de paso, vuelve al mapa.
+    SalidaDeLaPlaza,
+    /// Una caravana comercial llega al contorno de una plaza de paso y entra en ella (la entidad es la caravana; bloque E, 2026-11-23): paga el peaje si es ajena y sale del mapa.
+    EntradaEnPlaza,
 }
 
 impl SucesoComercio {
@@ -933,8 +953,8 @@ impl SucesoComercio {
     /// de rango `r` deja pasar `r` veces a los eventos del mismo instante que ya estaban en la cola antes de ejecutarse.
     pub fn rango(self) -> u8 {
         match self {
-            SucesoComercio::LlegadaCaravana | SucesoComercio::PeajeCaravana => 0,
-            SucesoComercio::FinPreparacion | SucesoComercio::FinPasoEncargo => 1,
+            SucesoComercio::LlegadaCaravana | SucesoComercio::PeajeCaravana | SucesoComercio::EntradaEnPlaza => 0,
+            SucesoComercio::FinPreparacion | SucesoComercio::FinPasoEncargo | SucesoComercio::SalidaDeLaPlaza => 1,
             SucesoComercio::CaducaTrueque | SucesoComercio::CaducaOrden => 2,
             SucesoComercio::PulsoReparto | SucesoComercio::ReponeMercenarios | SucesoComercio::PulsoEncargo => 3,
         }
@@ -950,6 +970,8 @@ impl SucesoComercio {
             SucesoComercio::ReponeMercenarios => 6,
             SucesoComercio::FinPasoEncargo => 7,
             SucesoComercio::PulsoEncargo => 8,
+            SucesoComercio::SalidaDeLaPlaza => 9,
+            SucesoComercio::EntradaEnPlaza => 10,
         }
     }
     pub(crate) fn de_u8(i: u8) -> Option<Self> {
@@ -963,6 +985,8 @@ impl SucesoComercio {
             6 => Some(SucesoComercio::ReponeMercenarios),
             7 => Some(SucesoComercio::FinPasoEncargo),
             8 => Some(SucesoComercio::PulsoEncargo),
+            9 => Some(SucesoComercio::SalidaDeLaPlaza),
+            10 => Some(SucesoComercio::EntradaEnPlaza),
             _ => None,
         }
     }
@@ -1214,6 +1238,9 @@ pub struct Estado {
     pub recurrentes: crate::recurrentes::EstadoRecurrentes,
     /// Las ofertas del tablón, los contratos, las fichas de progresión, las esperas tras un despido y lo que aún se puede valorar (Mercenarios_Por_Contrato; BAN54).
     pub contratos: mercenarios::EstadoContratos,
+    /// Los pares `(Facción que ve, Facción vista)` que ya tuvieron su primer contacto (`vision.contacto`, Niebla_De_Guerra §3): lo lleva la visión muestreada
+    /// (`espacial::GeneradorVision`) y va en la foto, para que un reinicio no repita contactos (BAN71).
+    pub contactos_vision: BTreeSet<(u32, u32)>,
     pub generaciones: Generaciones,
     pub cola: Cola<Carga>,
     /// De cada actor, sus últimas `peticion_id` aceptadas en orden de llegada, con la versión que produjeron (a lo sumo `Reglas::limite_idempotencia`).
@@ -1261,6 +1288,7 @@ impl Estado {
             participacion: Default::default(),
             recurrentes,
             contratos: Default::default(),
+            contactos_vision: BTreeSet::new(),
             generaciones: Generaciones::nuevas(),
             cola: Cola::nueva(),
             vistos: BTreeMap::new(),
@@ -1345,6 +1373,7 @@ impl Estado {
         w.i64(t.crecimiento_por_edificio);
         w.i64(t.separacion_plazas);
         w.i64(t.exclusion_campamento);
+        w.i64(t.distancia_nodo);
         w.texto(r.economia.huella());
         w.u64(self.version);
         w.i64(self.ahora);
@@ -1440,6 +1469,11 @@ impl Estado {
         crate::participacion::escribir(&mut w, &self.participacion);
         crate::recurrentes::escribir(&mut w, &self.recurrentes);
         crate::codec_contratos::escribir(&mut w, &self.contratos);
+        w.u64(self.contactos_vision.len() as u64);
+        for &(a, b) in &self.contactos_vision {
+            w.u32(a);
+            w.u32(b);
+        }
 
         let gens = self.generaciones.volcar();
         w.u64(gens.len() as u64);
@@ -1542,10 +1576,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN65`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN71`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN65): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN71): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1560,8 +1594,8 @@ impl Estado {
                 for _ in 0..r.u32()? {
                     techos.push(r.i64()?);
                 }
-                let (crecimiento_por_edificio, separacion_plazas, exclusion_campamento) = (r.i64()?, r.i64()?, r.i64()?);
-                ReglasTerritorio { radio_inicial, techos, crecimiento_por_edificio, separacion_plazas, exclusion_campamento }
+                let (crecimiento_por_edificio, separacion_plazas, exclusion_campamento, distancia_nodo) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?);
+                ReglasTerritorio { radio_inicial, techos, crecimiento_por_edificio, separacion_plazas, exclusion_campamento, distancia_nodo }
             },
             economia: {
                 let huella = r.texto()?;
@@ -1678,6 +1712,9 @@ impl Estado {
         s.participacion = crate::participacion::leer(&mut r)?;
         s.recurrentes = crate::recurrentes::leer(&mut r, &s.reglas.economia.militar)?;
         s.contratos = crate::codec_contratos::leer(&mut r)?;
+        for _ in 0..r.cuenta()? {
+            s.contactos_vision.insert((r.u32()?, r.u32()?));
+        }
 
         let mut gens = Vec::new();
         for _ in 0..r.cuenta()? {

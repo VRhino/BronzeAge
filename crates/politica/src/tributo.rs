@@ -25,7 +25,8 @@ pub fn pago(cantidad_por_minuto: i64, plazas: u32, resto: i64, stock: i64, hueco
         return Pago { pagadas: 0, recibidas: 0, resto };
     }
     // Milésimas × 1000 = millonésimas; la división entre plazas redondea hacia abajo (nunca se crea de más).
-    let debido = resto + cantidad_por_minuto * 1_000 / plazas as i64;
+    // En i128 (revisión del 2026-11-29, hallazgo 30): un pacto enorme desbordaba aquí; lo que se paga lo topa el almacén y cabe de sobra en un i64.
+    let debido = (resto as i128 + cantidad_por_minuto as i128 * 1_000 / plazas as i128).min(i64::MAX as i128) as i64;
     let pagadas = (debido / UNIDAD).min(stock.max(0));
     Pago { pagadas, recibidas: pagadas.min(hueco.max(0)), resto: debido % UNIDAD }
 }
@@ -34,6 +35,14 @@ pub fn pago(cantidad_por_minuto: i64, plazas: u32, resto: i64, stock: i64, hueco
 mod pruebas {
     //! Casos de `typescript-final:src/engine/__tests__/{diplomaciaDecisiones,eventosDominioDiplomacia}.test.ts` (el tributo), ya en enteros.
     use super::*;
+
+    /// Hallazgo 30: un tributo enorme no desborda; se paga lo que haya y el resto no sale negativo.
+    #[test]
+    fn un_tributo_enorme_no_desborda() {
+        let p = pago(10_000_000_000_000_000, 1, 0, 100, 1_000);
+        assert_eq!((p.pagadas, p.recibidas), (100, 100));
+        assert!((0..UNIDAD).contains(&p.resto));
+    }
 
     #[test]
     fn pagan_todas_las_plazas_a_partes_iguales() {

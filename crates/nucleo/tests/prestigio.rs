@@ -450,9 +450,17 @@ fn un_trueque_cumplido_entre_facciones_distintas_suma_el_comercio_a_las_dos() {
 }
 
 #[test]
-fn tomar_una_orden_de_mercado_de_otra_faccion_suma_el_comercio_a_las_dos_y_de_la_propia_no_suma() {
+fn tomar_una_orden_de_mercado_de_otra_faccion_suma_el_comercio_por_cantidad_a_las_dos_y_de_la_propia_no_suma() {
+    // Por cantidad servida (decisión del autor del 2026-11-29): `comercio` por cada `comercioCadaUnidades`. Aquí, cada 10 u, para que quepa en un carro.
     let m = con_mundo!();
-    let mut e = montar_con_mercado(m, 7);
+    let mut reglas = sin_bandidos(comun::reglas());
+    Arc::make_mut(&mut reglas.economia.politica).prestigio.comercio_cada_unidades = 10;
+    let mut e = montar(m, reglas, 7, 3);
+    for plaza in [e.a, e.b] {
+        e.dar(plaza, Madera, 350_000);
+        e.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Mercado });
+    }
+    e.avanzar(9 * HORA);
     let a = e.a;
     e.dar(a, Madera, 100_000);
     let orden = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: Some(2_000_000) }).creadas[0];
@@ -461,12 +469,18 @@ fn tomar_una_orden_de_mercado_de_otra_faccion_suma_el_comercio_a_las_dos_y_de_la
     e.ok("admin", Comando::DarSuministro { ejercito: propia, recurso: Oro, cantidad: 300_000 });
     e.ok("ana", Comando::ComerciarEnPlaza { ejercito: propia, orden, cantidad: 10_000 });
     assert!(ganado(&e.n, motivo::COMERCIO).is_empty(), "de la propia Facción no suma");
-    // Una columna de beto (F2) toma otro poco: suma a la que toma y a la dueña de la plaza.
+    // Una columna de beto (F2) toma 20 u: 2 × 20 / 10 a la que toma y a la dueña de la plaza.
     let ajena = e.columna_en("beto", 2, a).0;
     e.ok("admin", Comando::DarSuministro { ejercito: ajena, recurso: Oro, cantidad: 300_000 });
     e.ok("beto", Comando::ComerciarEnPlaza { ejercito: ajena, orden, cantidad: 20_000 });
     let p = prestigio();
-    assert_eq!(ganado(&e.n, motivo::COMERCIO), vec![(2, p.comercio, p.fundacion + p.comercio), (1, p.comercio, p.fundacion + p.comercio)]);
+    let x = 2 * p.comercio;
+    assert_eq!(ganado(&e.n, motivo::COMERCIO), vec![(2, x, p.fundacion + x), (1, x, p.fundacion + x)]);
+    // Partida en tomas de una unidad no da más: cada toma pequeña no llega a las 10 u.
+    for _ in 0..5 {
+        e.ok("beto", Comando::ComerciarEnPlaza { ejercito: ajena, orden, cantidad: 1_000 });
+    }
+    assert_eq!(ganado(&e.n, motivo::COMERCIO).len(), 2, "las tomas de una unidad no suman");
 }
 
 // ───────────────────────────── 5. La Maravilla y las estatuas ─────────────────────────────

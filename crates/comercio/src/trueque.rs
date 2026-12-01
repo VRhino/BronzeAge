@@ -9,6 +9,12 @@ use asentamiento::datos::{razon, UNO};
 use asentamiento::Recurso;
 use base::{Instante, Mil};
 
+/// Tope de la cantidad de una línea de trueque y de una orden de mercado (regla del autor del 2026-11-29): lo más que puede llevar de una vez
+/// la flota de un asentamiento, redondeado hacia arriba. El cupo de carros es de la flota entera: 18 del Mercado de nivel 3 + 22 del Albergue
+/// de caravanas de nivel 3 = 40 carros; el más grande es el reforzado (800 u.) con buey (`factorCarga` 1), y «Carga Ampliada» lo multiplica
+/// por 1,5: 40 × 800 × 1,5 = 48.000 u. Se cierra en 50.000 u. Sin tope, una suma de líneas desborda el `i64` y tumba el núcleo.
+pub const TOPE_CANTIDAD: Mil = 50_000 * base::UNIDAD;
+
 /// Una línea de un lado: un recurso con lo pactado y lo ya entregado.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Linea {
@@ -57,6 +63,8 @@ pub enum ErrorTrueque {
     LadoVacio,
     /// Una cantidad ≤ 0.
     CantidadNoPositiva,
+    /// Una cantidad por encima de [`TOPE_CANTIDAD`].
+    CantidadExcesiva,
     /// Un lado repite recurso (se suman en una sola línea).
     RecursoRepetido,
     /// El actor no es Tesorero ni Gobernador del asentamiento que le toca (residente y dentro).
@@ -114,6 +122,9 @@ fn validar(lineas: &[(Recurso, Mil)]) -> Result<Vec<Linea>, ErrorTrueque> {
     for &(r, n) in lineas {
         if base::entero(n) <= 0 {
             return Err(ErrorTrueque::CantidadNoPositiva);
+        }
+        if n > TOPE_CANTIDAD {
+            return Err(ErrorTrueque::CantidadExcesiva);
         }
         if vistos.contains(&r) {
             return Err(ErrorTrueque::RecursoRepetido);
@@ -353,6 +364,9 @@ mod pruebas {
         assert_eq!(p(1, 2, &[(Madera, 1_000)], &[], true).unwrap_err(), ErrorTrueque::LadoVacio);
         assert_eq!(p(1, 2, &[(Madera, 0)], &[(Piedra, 1_000)], true).unwrap_err(), ErrorTrueque::CantidadNoPositiva);
         assert_eq!(p(1, 2, &[(Madera, 999)], &[(Piedra, 1_000)], true).unwrap_err(), ErrorTrueque::CantidadNoPositiva, "menos de una unidad entera es nada (C3b)");
+        assert!(p(1, 2, &[(Madera, TOPE_CANTIDAD)], &[(Piedra, 1_000)], true).is_ok(), "el tope entra");
+        assert_eq!(p(1, 2, &[(Madera, TOPE_CANTIDAD + 1_000)], &[(Piedra, 1_000)], true).unwrap_err(), ErrorTrueque::CantidadExcesiva);
+        assert_eq!(p(1, 2, &[(Madera, 1_000)], &[(Piedra, 9_000_000_000_000_000_000), (Cobre, 9_000_000_000_000_000_000)], true).unwrap_err(), ErrorTrueque::CantidadExcesiva, "lo que desbordaba la suma");
         assert_eq!(p(1, 2, &[(Madera, 5_000), (Madera, 5_000)], &[(Piedra, 1_000)], true).unwrap_err(), ErrorTrueque::RecursoRepetido);
         assert_eq!(p(1, 2, &[(Madera, 5_000)], &[(Piedra, 1_000)], false).unwrap_err(), ErrorTrueque::NoAutorizado);
         assert!(p(1, 2, &[(Madera, 5_000)], &[(Madera, 5_000)], true).is_ok(), "el mismo recurso en lados distintos vale; el oro también");

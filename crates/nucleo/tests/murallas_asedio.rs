@@ -9,10 +9,10 @@ use base::{Instante, Punto, MS_POR_MINUTO};
 use militar::catalogo::Tropa;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Carga, Comando, Nucleo, ObjetivoAtaque, Peticion, Reglas, ReglasEconomia, Resultado, Respuesta};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use trazado::ClaseCelda;
 
 const MIN: i64 = MS_POR_MINUTO;
@@ -21,16 +21,9 @@ const UNO: i64 = 1_000_000;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -68,8 +61,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -384,12 +376,17 @@ fn la_conquista_daña_un_30_por_ciento_el_anillo_completo_y_se_repara_sola_a_cos
     assert_eq!(codigo_de(&e.ord("ana", Comando::AbandonarRecinto { asentamiento: b, recinto: 1 })), rechazos::MURALLAS_YA_CERRADO);
     assert_eq!(codigo_de(&e.ord("ana", Comando::MejorarRecinto { asentamiento: b, cargo: Cargo::MaestroObras, recinto: 1 })), rechazos::MURALLAS_INCOMPLETO);
     // Se repara solo, una celda por cita, a costa de la plaza (el nuevo dueño), sin volver a anunciar el cierre.
-    // Se mide justo antes y en la cita: en los 15 minutos de antes las Leñeras producen más de lo que cuesta una celda.
+    // Se mide justo antes y en la cita: en los 15 minutos de antes las Leñeras producen más de lo que cuesta una celda. Con la zona de 24 u (2026-11-23) la plaza tiene
+    // más Leñeras y su paso de minuto, que cae en el mismo instante que la cita, también da madera: se descuenta lo que da un paso de minuto sin celda (el de justo antes).
+    e.hasta(t + 30_000 + 14 * MIN - 1);
+    let paso_antes = e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera);
+    e.hasta(t + 30_000 + 14 * MIN);
+    let produce = e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera) - paso_antes;
     e.hasta(t + 30_000 + 15 * MIN - 1);
     let madera = e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera);
     e.hasta(t + 30_000 + 15 * MIN);
     assert_eq!(e.recintos_de_b()[0].levantadas(), n - perdidas + 2, "la siguiente celda sale en su cita");
-    assert!(e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera) < madera, "la reparación cuesta materiales de la plaza");
+    assert!(e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera) < madera + produce, "la reparación cuesta materiales de la plaza");
     e.terminar(0);
     let rec = &e.recintos_de_b()[0];
     assert!(rec.completo() && rec.completado_en == completado_en && rec.siguiente_celda_en.is_none());

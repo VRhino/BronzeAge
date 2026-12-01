@@ -10,10 +10,10 @@ use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Nucleo, PagarCon, Peticion, Reglas, Resultado, Respuesta};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use contrato::v1 as pb;
 
 const MIN: i64 = MS_POR_MINUTO;
@@ -21,16 +21,9 @@ const HORA: i64 = 60 * MIN;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -67,8 +60,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -497,10 +489,9 @@ fn un_ciudadano_de_visita_recluta_escuadras_nuevas_a_su_columna_salvo_que_la_pla
 
 // ───────────────────────────── 3. Reclutar en un campamento de mercenarios ─────────────────────────────
 
-/// La huella del campamento (Generacion_Del_Mundo §11) y, con ella, su edificio militar: 0 Barracón, 1 Galería de tiro, 2 Caballerizas.
-fn edificio_militar(m: &Mundo, c: usize) -> i64 {
-    let p = campamento(m, c);
-    (p.x.div_euclid(1_000) * 31 + p.y.div_euclid(1_000) * 17 + c as i64).abs() % 3
+/// El edificio militar del campamento por su índice (Generacion_Del_Mundo §11, desde el 2026-11-26): 0 Barracón, 1 Galería de tiro, 2 Caballerizas.
+fn edificio_militar(_m: &Mundo, c: usize) -> i64 {
+    c as i64 % 3
 }
 
 #[test]
@@ -1047,6 +1038,7 @@ fn la_escolta_se_cede_con_la_caravana_parada_en_su_origen_y_vuelve_al_campamento
     e.ok("ana", asignar(c, &[milicia, lenadores]));
     e.avanzar(11 * MIN);
     e.ok("ana", Comando::PrepararCaravana { caravana: c, destino: b, carga: vec![(Cobre, 20_000)], salir_en: None, escolta: None });
+    e.avanzar(2 * MIN); // la preparación mínima, aunque sea de un carro (bloque E, 2026-11-23)
     assert_eq!(e.n.caravana(c).unwrap().estado, comercio::caravana::EstadoCaravana::EnTransito);
     let ida = e.n.caravana(c).unwrap().plan.as_ref().unwrap().fin().unwrap();
     e.n.avanzar_hasta(ida - 1);
@@ -1200,7 +1192,8 @@ fn de_la_puerta_de_una_plaza_de_su_faccion_se_guarnece_y_se_recoge_con_la_column
     let radio = e.n.estado().reglas.economia.militar.movimiento.radio_puerta;
     let puerta = e.n.estado().asentamientos[&a].posicion;
     let t = e.n.ahora();
-    let lejos = e.n.crear_ejercito(t, "leo", 1, Punto { x: puerta.x + 3 * radio, y: puerta.y }, 500, 100_000).unwrap();
+    let borde = e.n.radio_en(puerta);
+    let lejos = e.n.crear_ejercito(t, "leo", 1, Punto { x: puerta.x + borde + 3 * radio, y: puerta.y }, 500, 100_000).unwrap();
     let leo = e.n.ejercito(lejos).unwrap().columna.lider;
     let de_leo = e.ok("admin", Comando::DarEscuadra { heroe: leo, tropa: Tropa::Lenadores, cantidad: 10 }).creadas[0];
     assert_eq!(contenedor(&e, de_leo).contenedor, Contenedor::Ejercito(lejos));
@@ -1317,11 +1310,11 @@ fn al_arruinarse_la_plaza_sus_residentes_pasan_a_la_plaza_hermana_mas_cercana_o_
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`.
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
@@ -1334,7 +1327,7 @@ fn las_tecnologias_de_la_administracion_abren_las_obras_que_las_piden_y_un_heroe
     let mut n = Nucleo::nuevo(arranque(m, 7));
     let (hierro, sitio) = (0..mapa.nodos.len())
         .filter(|&i| mapa.nodos[i].tipo == Tipo::MinaHierro)
-        .find_map(|i| sitio_junto_a(&n, &m.0, mapa.nodos[i].pos, 6_000).map(|p| (i as u32, p)))
+        .find_map(|i| sitio_junto_a(&n, &m.0, mapa.nodos[i].pos, 13_000).map(|p| (i as u32, p)))
         .expect("hay un nodo de hierro junto a un sitio rico");
     let a = fundar(&mut n, 0, "a", "ana", 1, sitio);
     let mut e = Escenario { n, a, cuenta: 0 };
@@ -1446,7 +1439,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
     let reglas = Reglas::default();
     let base = estado_con_heroes();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.militar, base.militar, "incluido el índice de residentes, que se reconstruye");

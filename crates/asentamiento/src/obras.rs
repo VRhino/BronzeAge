@@ -77,12 +77,13 @@ impl Asentamiento {
             let e = &mut self.edificios[i];
             e.estado = Estado::Activo;
             e.completa_en = None;
-            e.danado = false;
+            // Una reparación (tras una conquista) no vuelve a levantar los puestos del Mercado: siguen en la ciudad (revisión del 2026-11-29, hallazgo 24).
+            let reparado = std::mem::take(&mut e.danado);
             let (id, tipo, nivel) = (e.id, e.tipo, e.nivel_interno);
             self.aplicar_capacidad(r, tipo, nivel, 1);
             self.completados_pendientes += 1;
             ev.push(Evento::EdificioCompletado { id, tipo, nivel });
-            if tipo == Tipo::Mercado {
+            if tipo == Tipo::Mercado && !reparado {
                 self.levantar_puestos(r, x, nivel, ev);
             }
         }

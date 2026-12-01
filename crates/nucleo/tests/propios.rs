@@ -18,7 +18,7 @@ use contrato::v1::{self as pb, entidad::Cuerpo, mensaje_de_servidor as ms, orden
 use militar::catalogo::Tropa;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::proyeccion::ambito::Ambito;
 use nucleo::proyeccion::ids;
 use nucleo::{Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas, Resultado};
@@ -26,22 +26,15 @@ use prost_types::{value::Kind, Struct, Value};
 use rutas::Rutas;
 use servidor::prueba::{hola, ClientePrueba};
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const HORA: Instante = 60 * MS_POR_MINUTO;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -65,7 +58,7 @@ fn campamento(m: &Mundo, i: usize) -> Punto {
 
 /// Algo de tierra fértil (77 o más) a menos de 6 u: sin ella la plaza no crece y no hay a quién reclutar.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 /// Un sitio verde y fértil con mucho bosque a 10 u o más del campamento `i`: una plaza que no cae en ruinas por falta de madera.
@@ -73,8 +66,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) && fertil(m, p) {
                 return p;
             }
@@ -820,7 +812,7 @@ async fn las_ordenes_de_mercado_los_trueques_y_las_relaciones_llegan_a_la_faccio
 
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`.
 fn sitio_junto_a(n: &Nucleo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada)
     })
 }
@@ -836,7 +828,7 @@ fn con_pueblo(m: &M) -> (Esc, u64, u64) {
     let mapa = nucleo::economia::Mapa::de(&m.0);
     let (cobre, sitio) = (0..mapa.nodos.len())
         .filter(|&i| mapa.nodos[i].tipo == Tipo::MinaCobre)
-        .find_map(|i| sitio_junto_a(&x.n, mapa.nodos[i].pos, 6_000).map(|p| (i as u32, p)))
+        .find_map(|i| sitio_junto_a(&x.n, mapa.nodos[i].pos, 13_000).map(|p| (i as u32, p)))
         .expect("hay un nodo de cobre junto a un sitio rico");
     let t = x.n.ahora();
     let columna = x.n.crear_ejercito(t, "ana", 1, sitio, 500, 100_000).unwrap();
@@ -863,7 +855,7 @@ fn con_pueblo(m: &M) -> (Esc, u64, u64) {
     assert!(x.n.pueblo(pueblo).unwrap().1.activo());
     let centro = x.n.estado().asentamientos[&a].posicion;
     let t = x.n.ahora();
-    let col = x.n.crear_ejercito(t, "ana", 1, Punto::new(centro.x + 8_000, centro.y), 500, 100_000).unwrap();
+    let col = x.n.crear_ejercito(t, "ana", 1, Punto::new(centro.x + 16_000, centro.y), 500, 100_000).unwrap();
     for (r, c) in [(Madera, 150_000), (Piedra, 150_000), (Oro, 50_000)] {
         x.ok("admin", Comando::DarSuministro { ejercito: col, recurso: r, cantidad: c });
     }
@@ -885,7 +877,7 @@ async fn los_pueblos_y_las_avanzadas_de_la_faccion_viajan_en_resumen_con_su_obra
     let heroe = ids::heroe(x.n.ejercito(col).unwrap().columna.lider);
     let gobernador = ids::heroe(x.n.estado().asentamientos[&x.a].cargos.titular(asentamiento::Cargo::Gobernador).expect("la madre tiene Gobernador"));
     let centro = x.n.estado().asentamientos[&x.a].posicion;
-    let sitio = Punto::new(centro.x + 8_000, centro.y);
+    let sitio = Punto::new(centro.x + 16_000, centro.y);
     let w = arrancar_con(x.n).await;
     let (mut ana, _, mensajes) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[])).await;
     let f1 = "FACCION:f-1";

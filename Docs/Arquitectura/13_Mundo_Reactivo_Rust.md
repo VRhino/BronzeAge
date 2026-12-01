@@ -5,7 +5,7 @@
 > `BronzeAgeFase0`. Problemas, decisiones y orden: [`Consideraciones/Reconstruccion_Definicion.md`](../../Consideraciones/Reconstruccion_Definicion.md).
 > Qué cambia para los clientes: [`typescript-final:Docs/Coordinacion/04_Migracion_Mundo_Reactivo.md`](../Coordinacion/04_Migracion_Mundo_Reactivo.md).
 >
-> **Estado (2026-10-26):** el núcleo (fase 5) y las reglas de los seis sistemas (fase 6) están hechos sobre este diseño, en la rama `claude/lucid-curran-6d6ffa`; ver [`Handoff_Fase6.md`](Handoff_Fase6.md), la entrada a la fase 7.
+> **Estado (2026-10-26):** el núcleo (fase 5) y las reglas de los seis sistemas (fase 6) están hechos sobre este diseño, en la rama `claude/lucid-curran-6d6ffa`; ver `Handoff_Fase6.md` (retirado el 2026-11-23; sigue en git), la entrada a la fase 7.
 >
 > Origen: conversación con el usuario (sesión «Cliente jugador», 2026-10-11) tras medir el movimiento del mapa con
 > el contrato 03. Con un tick de 500 ms (valor de prueba) basta interpolar un tick por detrás; con el tick real de
@@ -126,11 +126,12 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
 
 - **Event sourcing:** log de solo añadir (órdenes + resultados de workers) y una **foto periódica** del estado, hecha
   sin parar el núcleo (estructuras persistentes o clon rápido serializado por otro hilo).
-- **Arranque:** última foto + repetición del log. Como el estado es analítico, arrancar es cargar y repetir; **el reloj de mundo se congela mientras el servidor está apagado** (decisión del 2026-10-13, regla del autor del 2026-09-05): no hay eventos "vencidos" que procesar al volver.
+- **Parada limpia:** foto al apagar (2026-11-29, decisión del autor: un despliegue no repite órdenes viejas con reglas nuevas; a cambio, tras ella los clientes reciben foto, contrato 05 §7.4), y los segmentos del log que ya cubren las fotos se borran con cada foto. Con `Sincronia::Intervalo(50 ms)` en el servicio: un `fsync` cada 50 ms como mucho, no uno por orden.
+- **Arranque:** última foto + repetición del log. Lo que la recuperación tuvo que apartar (segmentos dañados, fotos corruptas, la crónica perdida) lo escribe el servicio al arrancar (`persistencia: AVISO …`). Como el estado es analítico, arrancar es cargar y repetir; **el reloj de mundo se congela mientras el servidor está apagado** (decisión del 2026-10-13, regla del autor del 2026-09-05): no hay eventos "vencidos" que procesar al volver.
 - **La crónica, aparte** (2026-10-25, sistema 6, 6C): las entradas públicas de la crónica son una salida determinista del mundo y se guardan enteras en un diario propio
   (`<partida>/cronica/`, `persistencia::Diario`), fuera de la foto y del hash. Las escribe por lotes el hilo de la persistencia (el de las fotos), siempre antes que la foto que las cubre; al arrancar
   se trunca a la versión de la foto y la repetición del log las vuelve a escribir. Si el diario falta habiendo foto (`Aviso::DiarioPerdido`) lo anterior no se recompone sin repetir desde el
-  principio; si no se puede escribir, el hilo deja de hacer fotos (al reiniciar se vuelve a una anterior y la repetición rehace lo que falte). Detalle en `Docs/Mechanics/Tecnologia_Aedas.md` §8.
+  principio; si no se puede escribir, el hilo deja de hacer fotos (al reiniciar se vuelve a una anterior y la repetición rehace lo que falte; sin huecos en la crónica, decisión del autor confirmada el 2026-11-29) y avisa en el registro del servidor de que hay que reiniciarlo. Detalle en `Docs/Mechanics/Tecnologia_Aedas.md` §8.
 
 ## 7. Escala orientativa (1.000 jugadores)
 
@@ -149,7 +150,7 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
    (hoy, desde la del inicio del tick). Cambia sutilmente el resultado de algunas jugadas; decisión de diseño.
 3. **Combate de Unity:** su ciclo (`BA-001`) ya es por eventos; encaja, pero el contrato de inicio/fin de batalla se
    revisa al migrar.
-4. **Bots** (`12_NPC_Fuera_Del_Motor.md`): siguen siendo clientes externos, sin privilegios, pero se reescriben en Rust
+4. **Bots** (`12_NPC_Fuera_Del_Motor.md` (retirado el 2026-11-23; sigue en git)): siguen siendo clientes externos, sin privilegios, pero se reescriben en Rust
    como servicio aparte que usa el contrato 05 igual que un jugador.
 5. **Herramientas de batch y balance** (`scripts/run-batch-sim.ts`, mediciones): necesitan un modo «acelerado» del
    reloj de mundo (procesar la cola sin esperar al reloj de pared).

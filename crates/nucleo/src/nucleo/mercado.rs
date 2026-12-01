@@ -60,6 +60,7 @@ fn rechazo_de_trueque(e: ErrorTrueque) -> (&'static str, &'static str) {
         ErrorTrueque::MismoAsentamiento => (TRUEQUE_MISMO_ASENTAMIENTO, "un trueque necesita dos asentamientos distintos"),
         ErrorTrueque::LadoVacio => (TRUEQUE_LADO_VACIO, "cada lado del trueque necesita al menos una línea"),
         ErrorTrueque::CantidadNoPositiva => (TRUEQUE_CANTIDAD_NO_POSITIVA, "las cantidades del trueque deben ser mayores que cero"),
+        ErrorTrueque::CantidadExcesiva => (TRUEQUE_CANTIDAD_EXCESIVA, "ninguna línea del trueque puede pasar de 50.000: lo más que lleva de una vez la flota de una plaza"),
         ErrorTrueque::RecursoRepetido => (TRUEQUE_RECURSO_REPETIDO, "un lado del trueque no puede repetir recurso"),
         ErrorTrueque::NoAutorizado => (NO_AUTORIZADO, "el comercio de la plaza es de su Tesorero o su Gobernador, residente y dentro"),
         ErrorTrueque::NoEstaPropuesto => (TRUEQUE_NO_ESTA_PROPUESTO, "el trueque ya no está pendiente de respuesta"),
@@ -73,6 +74,7 @@ fn rechazo_de_orden(e: ErrorOrden) -> (&'static str, &'static str) {
         ErrorOrden::NoAutorizado => (NO_AUTORIZADO, "el Mercado de la plaza es de su Tesorero o su Gobernador, residente y dentro o con su columna a la puerta"),
         ErrorOrden::SinMercado => (MERCADO_SIN_MERCADO, "la plaza no tiene un Mercado activo"),
         ErrorOrden::CantidadNoPositiva => (ORDEN_CANTIDAD_NO_POSITIVA, "la cantidad debe ser mayor que cero"),
+        ErrorOrden::CantidadExcesiva => (ORDEN_CANTIDAD_EXCESIVA, "la cantidad no puede pasar de 50.000: lo más que lleva de una vez la flota de una plaza"),
         ErrorOrden::SinStock => (ORDEN_SIN_STOCK, "el almacén no tiene esa cantidad para vender"),
     }
 }
@@ -166,8 +168,8 @@ fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
 }
 
 impl Nucleo {
-    /// Radio de la puerta de una plaza, de un pueblo, de una avanzada o de un campamento (`MOVIMIENTO.radioPuerta`: 2 tras la calibración de distancias,
-    /// Movimiento_Ejercitos §14).
+    /// Lo que se puede estar del **borde** de una plaza, un pueblo, una avanzada o un campamento para estar a su puerta (`MOVIMIENTO.radioPuerta`: 1 desde el
+    /// 2026-11-23, medido desde el contorno; antes 2 desde el centro; Movimiento_Ejercitos §14). Ver [`Nucleo::a_la_puerta`].
     pub(super) fn radio_puerta(&self) -> Mil {
         self.estado.reglas.economia.militar.movimiento.radio_puerta
     }
@@ -352,6 +354,8 @@ impl Nucleo {
             SucesoComercio::PeajeCaravana => self.peaje_de_caravana(id, t),
             SucesoComercio::PulsoReparto => self.pulso_de_reparto(id, t),
             SucesoComercio::FinPasoEncargo => self.fin_de_paso_de_encargo(id, t),
+            SucesoComercio::SalidaDeLaPlaza => self.salida_de_la_plaza(id, t),
+            SucesoComercio::EntradaEnPlaza => self.entrada_en_plaza(id, t),
             SucesoComercio::PulsoEncargo => self.pulso_de_encargo(id, t),
             SucesoComercio::ReponeMercenarios => self.repone_mercenarios(t),
         }
@@ -406,6 +410,11 @@ impl Nucleo {
                 let puede = self.autorizar_en_plaza(p, *a, None).is_ok();
                 let id = self.estado.comercio.siguiente_acuerdo;
                 let acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
+                // Un tope de propuestas vivas por plaza: sin él, un cargo o un bot que se repite llena el mundo de trueques (hallazgo 67).
+                let vivos = self.estado.comercio.acuerdos.iter().filter(|x| x.a == id32(*a) && x.estado == comercio::trueque::EstadoTrueque::Propuesto && t < x.expira_en).count();
+                if vivos >= cr.trueque.max_propuestos_por_plaza {
+                    return Err(rechazo(rechazos::TRUEQUE_DEMASIADOS, format!("la plaza ya tiene {vivos} trueques propuestos sin contestar")));
+                }
                 self.estado.comercio.siguiente_acuerdo += 1;
                 let expira = acuerdo.expira_en;
                 self.estado.comercio.acuerdos.push(acuerdo);
@@ -447,6 +456,11 @@ impl Nucleo {
                     let (c, m) = rechazo_de_orden(e);
                     rechazo(c, m.into())
                 })?;
+                // Un tope de órdenes activas por plaza (hallazgo 67).
+                let activas = self.estado.comercio.libro.ordenes.iter().filter(|o| o.asentamiento == id32(*asentamiento) && o.estado == EstadoOrden::Activa).count();
+                if activas >= cr.mercado.max_activas_por_plaza {
+                    return Err(rechazo(rechazos::ORDEN_DEMASIADAS, format!("la plaza ya tiene {activas} órdenes activas")));
+                }
                 self.estado.comercio.siguiente_orden += 1;
                 let expira = orden.expira_en;
                 self.estado.comercio.libro.colocar(orden);
@@ -521,7 +535,7 @@ impl Nucleo {
         let ctx = ContextoMostrador {
             ahora: t,
             es_lider,
-            en_puerta: pos_columna.dist(plaza.posicion) <= self.radio_puerta(),
+            en_puerta: self.en_la_puerta_de_plaza(plaza, pos_columna),
             mercado_activo: nivel_mercado(plaza).is_some(),
             misma_faccion: faccion_columna == plaza.faccion,
             factor_comision_externa: factor,
@@ -586,10 +600,13 @@ impl Nucleo {
         let entre_facciones = duena.is_some();
         self.registrar_comercio_de_mercenarios(entre_facciones, &servido);
         for x in tratos {
-            // El prestigio del comercio por cada orden tomada de otra Facción, a la que toma y a la dueña de la plaza (tanda 69 §13).
-            if let Some(duena) = duena {
+            // El prestigio del comercio con otra Facción, a la que toma y a la dueña de la plaza (tanda 69 §13), por la cantidad servida: `comercio` por cada
+            // `comercioCadaUnidades` (decisión del autor del 2026-11-29; antes, una vez por toma, y partir una orden en tomas de una unidad lo multiplicaba).
+            let pr = &self.estado.reglas.economia.politica.prestigio;
+            let ganado = pr.comercio * (x.servido.cantidad / base::UNIDAD) / pr.comercio_cada_unidades;
+            if let (Some(duena), true) = (duena, ganado > 0) {
                 for f in [faccion, duena] {
-                    self.dar_prestigio(t, f, self.estado.reglas.economia.politica.prestigio.comercio, super::prestigio::motivo::COMERCIO);
+                    self.dar_prestigio(t, f, ganado, super::prestigio::motivo::COMERCIO);
                 }
             }
             let s = x.servido;

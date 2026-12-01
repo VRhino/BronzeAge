@@ -483,31 +483,14 @@ impl Sim<'_> {
         }
     }
 
-    /// Lo que se suma de todo el mundo: recursos de plazas, pueblos, almacenes personales, carros, columnas, flota, Caravanas de Fundación y fondos; héroes, escuadras, soldados,
-    /// plazas y caravanas.
+    /// Lo que se suma de todo el mundo: los recursos y las escuadras que cuenta la auditoría militar (plazas, pueblos, avanzadas y huérfanas, carros, columnas, flota, almacenes
+    /// personales; las de los héroes, las guarniciones de serie y las de las avanzadas: hallazgo 58), más las Caravanas de Fundación y los fondos; héroes, plazas y caravanas.
     fn totales(&self) -> Totales {
         let e = self.n.estado();
-        let mut recursos = BTreeMap::new();
-        for a in e.asentamientos.values() {
-            let de = |alm: &asentamiento::almacen::Almacen| asentamiento::recurso::TODOS.iter().map(|&r| (r, alm.cantidad(r))).collect::<BTreeMap<_, _>>();
-            sumar(&mut recursos, &de(&a.economia.almacen));
-            for p in &a.economia.pueblos {
-                sumar(&mut recursos, &de(&p.almacen));
-            }
-        }
-        let (mut escuadras, mut soldados) = (0, 0);
-        for h in self.n.heroes() {
-            sumar(&mut recursos, &h.almacen_personal);
-            sumar(&mut recursos, &h.carro);
-            escuadras += h.heroe.escuadras.len();
-            soldados += h.heroe.escuadras.iter().map(|s| s.cantidad).sum::<i64>();
-        }
-        for c in e.ejercitos.values() {
-            sumar(&mut recursos, &c.columna.carga);
-        }
-        for k in &e.comercio.flota {
-            sumar(&mut recursos, &k.contenido);
-        }
+        let todos = auditmil::recursos(&self.n);
+        let mut recursos: BTreeMap<Recurso, i64> = asentamiento::recurso::TODOS.iter().map(|&r| (r, todos[r.indice()])).collect();
+        let esc = auditmil::escuadras(&self.n);
+        let (escuadras, soldados) = (esc.len(), esc.values().map(|s| s.cantidad).sum::<i64>());
         for k in e.fundacion.caravanas.values() {
             sumar(&mut recursos, &k.contenido);
         }
@@ -713,7 +696,7 @@ impl Sim<'_> {
     }
 
     /// Tras una orden aceptada que declara una guerra (`DeclararGuerra`, `RebelionVasallo`): tiene que haber un `diplomacia.guerra_declarada` coherente.
-    fn pol_tras_guerra_obligada(&mut self, version: u64, esperado: Option<(u32, u32, Vec<u32>)>) {
+    pub(super) fn pol_tras_guerra_obligada(&mut self, version: u64, esperado: Option<(u32, u32, Vec<u32>)>) {
         if self.pol_tras_guerra(version, esperado) == 0 {
             self.p().v.arrastre += 1;
         }

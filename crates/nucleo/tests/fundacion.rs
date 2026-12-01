@@ -390,7 +390,7 @@ fn sin_su_titular_vuelve_sola_otro_de_su_faccion_la_reclama_y_al_llegar_espera_d
     // A mitad de camino, la foto la guarda tal cual.
     let reglas = Reglas::default();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let s = Estado::deserializar(&bytes, &reglas, m.0.hash()).unwrap();
     assert_eq!((s.fundacion.clone(), s.hash()), (e.n.estado().fundacion.clone(), e.n.hash_estado()));
 
@@ -632,7 +632,8 @@ fn enemigo(e: &mut Esc, p: Punto) -> (u64, u64) {
     (col, zed)
 }
 
-/// Lanza la caravana de ana, la engancha a un ejército de beto en el que va ana, lo lleva a `dx` de la plaza y ana se separa: la caravana vuelve sola desde ahí.
+/// Lanza la caravana de ana, la engancha a un ejército de beto en el que va ana, lo lleva a `dx` del borde de la plaza (desde el 2026-11-23, que es donde está su puerta) y ana se
+/// separa: la caravana vuelve sola desde ahí.
 fn volviendo_desde(m: &M, dx: i64) -> (Esc, u64, u64, u64) {
     let ConPlaza { mut e, a, ana } = con_plaza(m);
     let k = e.ok("ana", Comando::LanzarCaravanaFundacion { heroe: ana, asentamiento: a }).creadas[0];
@@ -642,7 +643,8 @@ fn volviendo_desde(m: &M, dx: i64) -> (Esc, u64, u64, u64) {
     e.ok("ana", Comando::UnirseAEjercito { asentamiento: a, heroe: ana, ejercito: ej, escuadras: vec![suya], carga: vec![] });
     e.ok("beto", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
     let pos = e.n.estado().asentamientos[&a].posicion;
-    e.llevar("beto", ej, en_tierra(&m.0, pos, dx, 0));
+    let borde = e.n.radio_en(pos) * dx.signum();
+    e.llevar("beto", ej, en_tierra(&m.0, pos, dx + borde, 0));
     e.ok("ana", Comando::SepararseDelEjercito { heroe: ana });
     assert!(matches!(e.caravana(k).unwrap().situacion, SituacionFundacion::Retornando(_)));
     (e, a, ana, k)
@@ -1022,14 +1024,13 @@ fn no_se_funda_donde_la_ciudad_mas_grande_que_puede_tener_entraria_en_el_cauce()
     let m = con_mundo!();
     let mut n = Nucleo::nuevo(arranque(m));
     let orilla = n.estado().reglas.economia.datos.orilla;
-    // Alrededor de los nodos que el generador dejó encima del agua dibujada: cerca del trazo, sea la celda de al lado o el hueco de un vado.
+    // Alrededor de los primeros nodos que el generador dejó cerca del trazo: donde la ciudad más grande entraría en el cauce.
     let mut junto = None;
-    for i in comun::real::nodos_encima_del_rio(&m.0) {
+    for i in comun::real::nodos_junto_al_rio(&m.0, &orilla, orilla.plaza).into_iter().take(12) {
         let c = m.0.nodos()[i].posicion.unwrap();
         for d in (0..=8_000).step_by(1_000) {
             for g in 0..24 {
-                let a = ((g * 15) as f64).to_radians();
-                let p = Punto::new(c.x + (d as f64 * a.cos()) as i64, c.y + (d as f64 * a.sin()) as i64);
+                let p = comun::real::hacia(Punto::new(c.x, c.y), d as i64, (g * 15) as i32);
                 let Some(v) = n.viabilidad(p, 1) else { continue };
                 let (dist, navegable) = comun::real::distancia_al_rio(&m.0, p);
                 let limite = (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.plaza) as f64;
@@ -1047,4 +1048,33 @@ fn no_se_funda_donde_la_ciudad_mas_grande_que_puede_tener_entraria_en_el_cauce()
     let e = n.crear_ejercito(0, "ana", 1, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
     assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e }))), "fundacion.junto_al_rio");
+}
+
+/// Revisión del 2026-11-29 (hallazgo 99, la prueba que le faltaba al 81): la caravana enganchada cuyo origen conquistan no vuelve a él cuando su titular la deja (le regalaría lo que costó
+/// a quien la conquistó): sin origen de su Facción, se pierde.
+#[test]
+fn la_caravana_cuyo_origen_conquistan_no_vuelve_a_el_y_se_pierde() {
+    let m = con_mundo!();
+    let ConPlaza { mut e, a, ana } = con_plaza(m);
+    let k = e.ok("ana", Comando::LanzarCaravanaFundacion { heroe: ana, asentamiento: a }).creadas[0];
+    let beto = residente(&mut e, "beto", 1, a);
+    let ej = movilizar(&mut e, "beto", beto, a);
+    let suya = e.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: Tropa::MiliciaLanceros, cantidad: 10 }).creadas[0];
+    e.ok("ana", Comando::UnirseAEjercito { asentamiento: a, heroe: ana, ejercito: ej, escuadras: vec![suya], carga: vec![] });
+    e.ok("beto", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
+    let pos = e.n.estado().asentamientos[&a].posicion;
+    e.llevar("beto", ej, en_tierra(&m.0, pos, 60_000, 0));
+    // Pasa el día de protección y la Facción 2 conquista la plaza, sin nadie dentro.
+    e.avanzar(25 * HORA);
+    let (_, zed) = enemigo(&mut e, Punto::new(pos.x + 1_000, pos.y));
+    e.ok("zed", Comando::Atacar { heroe: zed, objetivo: ObjetivoAtaque::Asentamiento(a), declara_guerra: true });
+    if let Some(h) = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max() {
+        e.n.avanzar_hasta(h);
+    }
+    assert_eq!(e.n.estado().asentamientos[&a].faccion, 2, "conquistada");
+    assert!(e.caravana(k).is_some(), "la enganchada sigue con su columna");
+    e.ok("ana", Comando::SepararseDelEjercito { heroe: ana });
+    assert!(e.caravana(k).is_none(), "sin origen de su Facción no vuelve");
+    assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
+    assert!(hechos(&e.n, "fundacion.caravana_devuelta").is_empty());
 }

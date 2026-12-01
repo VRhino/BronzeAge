@@ -535,6 +535,8 @@ fn el_checklist_rechaza_cada_fallo_y_nunca_aplica_a_medias() {
     assert_eq!(rechazo(|r| r.razon = Razon::TiempoAgotado), TiempoAgotadoSinDefensor);
     assert_eq!(rechazo(|r| r.fin = r.inicio), Duracion);
     assert_eq!(rechazo(|r| r.fin = r.inicio + 15 * MIN + 1), Duracion);
+    // Unos instantes extremos no desbordan la resta (revisión del 2026-11-29, hallazgo 105): se rechazan.
+    assert_eq!(rechazo(|r| (r.inicio, r.fin) = (i64::MIN, 1)), Duracion);
 }
 
 #[test]

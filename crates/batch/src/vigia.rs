@@ -55,6 +55,8 @@ pub struct Vigia {
     /// Peajes por Facción que paga: (cobros, unidades).
     pub peajes_pagados: BTreeMap<u32, (u64, i64)>,
     pub peajes_cobrados: BTreeMap<u32, (u64, i64)>,
+    /// Oro pagado en peajes (la capital paga primero en oro, Comercio_Caravanas §7.3): aparte de las unidades en especie.
+    pub peajes_oro: i64,
     pub comision: i64,
     /// Valor (a precio vigente) de lo que llevaban las caravanas al llegar: la base de la comisión.
     pub valor_entregado: i64,
@@ -75,6 +77,9 @@ pub struct Vigia {
     /// Instante en que se marcó y se completó cada pueblo.
     pub pueblos_marcados: BTreeMap<u64, Instante>,
     pub pueblos_completados: BTreeMap<u64, Instante>,
+    /// Los carros de acarreo de esos pueblos en viaje. Solo los pueblos marcados con `pueblo.marcado`: la aldea agrícola se marca con `aldea.marcada` y
+    /// acaba con el mismo `pueblo.completado`, y mezclarla con las canteras daba métricas sin sentido (revisión del motor, 2026-11-29).
+    acarreo_de_pueblo: std::collections::BTreeSet<u64>,
     /// Plazas arruinadas (id → instante).
     pub ruinas: BTreeMap<u64, Instante>,
     /// Lo que compra a los mercenarios cada columna residente en un día, por recurso: lo que el cupo diario debe acotar.
@@ -152,7 +157,10 @@ impl Vigia {
             "comercio.caravana_animal_comprado" => self.animales_comprados += 1,
             "comercio.peaje_paso" => {
                 let unidades: i64 = datos.iter().filter(|(k, _)| !["caravana", "ciudad", "oroPagado"].contains(k)).map(|&(_, v)| v).sum();
-                let (origen, ciudad) = (self.en_ruta.get(&caravana).map(|x| x.1), plazas.first().copied());
+                // La ciudad cobradora viene en su dato: `plazas` son los oyentes en orden de id, y el primero solía ser la capital de quien paga (revisión del
+                // motor, 2026-11-29).
+                let (origen, ciudad) = (self.en_ruta.get(&caravana).map(|x| x.1), Some(dato(datos, "ciudad") as u64));
+                self.peajes_oro += dato(datos, "oroPagado");
                 if let Some(x) = self.en_ruta.get_mut(&caravana) {
                     x.3 += 1;
                 }
@@ -173,15 +181,20 @@ impl Vigia {
                 self.oro_de_compras += dato(datos, "oro");
             }
             "pueblo.marcado" => drop(self.pueblos_marcados.insert(dato(datos, "pueblo") as u64, t)),
-            "pueblo.completado" => drop(self.pueblos_completados.insert(dato(datos, "pueblo") as u64, t)),
+            "pueblo.completado" if self.pueblos_marcados.contains_key(&(dato(datos, "pueblo") as u64)) => drop(self.pueblos_completados.insert(dato(datos, "pueblo") as u64, t)),
             "acarreo.sale" => {
-                self.acarreo_sacado += dato(datos, "carga");
+                if self.pueblos_marcados.contains_key(&(dato(datos, "pueblo") as u64)) {
+                    self.acarreo_sacado += dato(datos, "carga");
+                    self.acarreo_de_pueblo.insert(caravana);
+                }
                 // El carro de acarreo paga peajes como una caravana más: su Facción es la de la madre.
                 self.en_ruta.insert(caravana, (t, plazas[0], plazas[0], 0));
             }
             "acarreo.llega" => {
-                self.acarreo_carga += dato(datos, "carga");
-                self.acarreo_perdido += dato(datos, "perdido");
+                if self.acarreo_de_pueblo.remove(&caravana) {
+                    self.acarreo_carga += dato(datos, "carga");
+                    self.acarreo_perdido += dato(datos, "perdido");
+                }
                 self.en_ruta.remove(&caravana);
             }
             "asentamiento.ruinas" => drop(self.ruinas.insert(plazas[0], t)),

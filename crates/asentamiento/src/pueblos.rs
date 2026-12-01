@@ -129,8 +129,11 @@ pub struct ReglasAldea {
     pub nivel_madre_minimo: u32,
     /// Fertilidad mínima del terreno en el punto (ppm).
     pub fertilidad_minima: i64,
-    /// Distancia mínima (milésimas de unidad) hasta cualquier otro pueblo.
-    pub separacion_minima: Mil,
+    /// Distancia mínima (milésimas de unidad) del punto al centro de toda plaza (`separacionAPlaza`: 15 u, la reserva de la plaza de nivel 5).
+    pub separacion_a_plaza: Mil,
+    /// Distancia mínima a todo otro pueblo, extractor o aldea, de cualquier Facción (`separacionAPueblo`: 7,5 u, dos aldeas de nivel 3).
+    /// Decisión del autor del 2026-11-23: antes un solo dato (`separacionMinima`, 3 u) hacía los dos trabajos.
+    pub separacion_a_pueblo: Mil,
     /// Guarnición de serie: granjeros sin dueño de la IA, fuera de cupo (se reponen al ritmo de los mineros).
     pub granjeros: u32,
     pub niveles: BTreeMap<u32, NivelAldea>,
@@ -210,7 +213,8 @@ impl ReglasPueblos {
         let aldea = ReglasAldea {
             nivel_madre_minimo: num(&b["nivelMadreMinimo"], "aldea") as u32,
             fertilidad_minima: ppm(num(a, "fertilidadMinima")),
-            separacion_minima: mil(num(a, "separacionMinima")),
+            separacion_a_plaza: mil(num(a, "separacionAPlaza")),
+            separacion_a_pueblo: mil(num(a, "separacionAPueblo")),
             granjeros: num(&a["granjeros"], "escuadra") as u32,
             niveles: a["niveles"]
                 .as_object()
@@ -255,9 +259,14 @@ impl ReglasPueblos {
                 .expect("extractor.niveles")
                 .iter()
                 .map(|(k, v)| {
-                    let nivel_madre = v.get("nivelMadre").and_then(Value::as_u64).unwrap_or(1) as u32;
-                    let obra_minutos = v.get("obraMinutos").and_then(Value::as_i64).unwrap_or(0);
-                    (k.parse().expect("nivel"), NivelExtractor { factor: num(v, "factor") as i64, nivel_madre, coste: costo(v.get("coste")), obra_minutos })
+                    // El nivel 1 no tiene obra ni pide nivel a la madre; los demás los dicen, y una errata o un decimal no pasan como 1 o 0 (hallazgo 56).
+                    let (nivel_madre, obra_minutos) = if k == "1" {
+                        (1, 0)
+                    } else {
+                        let campo = |c: &str| v.get(c).and_then(Value::as_u64).unwrap_or_else(|| panic!("extractor.niveles.{k}.{c}: entero obligatorio"));
+                        (campo("nivelMadre") as u32, campo("obraMinutos") as i64)
+                    };
+                    (k.parse().expect("nivel"), NivelExtractor { factor: crate::catalogo::entero(num(v, "factor"), "extractor.niveles.factor"), nivel_madre, coste: costo(v.get("coste")), obra_minutos })
                 })
                 .collect(),
         };
@@ -839,7 +848,7 @@ mod pruebas {
         assert_eq!(r.cupo_por_nivel.values().copied().collect::<Vec<_>>(), vec![2, 3, 4, 5, 6]);
         assert_eq!(r.coste_adicional, vec![(Recurso::Madera, 50_000)]);
         let a = &r.aldea;
-        assert_eq!((a.nivel_madre_minimo, a.fertilidad_minima, a.separacion_minima, a.granjeros, a.nivel_maximo()), (1, 300_000, 3_000, 30, 3));
+        assert_eq!((a.nivel_madre_minimo, a.fertilidad_minima, a.separacion_a_plaza, a.separacion_a_pueblo, a.granjeros, a.nivel_maximo()), (1, 300_000, 15_000, 7_500, 30, 3));
         assert_eq!(a.niveles.values().map(|n| (n.granjas, n.corrales)).collect::<Vec<_>>(), vec![(2, 1), (4, 2), (6, 3)]);
         // Tanda 69 §12: la vid desde el nivel 3 de la madre y la oliva desde el 4, las dos sin corrales; la cebada desde el 3 y el sésamo desde el 4
         // (2026-11-09). Desde el 2026-11-11 el trigo va sin corrales y la ganadera, desde el nivel 1, lleva corrales y ninguna granja.

@@ -23,6 +23,7 @@ use std::{
     fs::{self, File, OpenOptions},
     future::Future,
     io::{self, BufRead, BufReader, Write},
+    net::IpAddr,
     path::{Path, PathBuf},
     pin::Pin,
     sync::{Arc, Mutex},
@@ -148,7 +149,15 @@ pub enum ErrorLogin {
     Disco,
     /// Todos los turnos de Argon2 siguen ocupados pasada `Config::argon_espera` (503).
     Ocupado,
+    /// Demasiadas claves malas seguidas para ese nick desde esa IP (429): espera [`FRENO_MS`] sin probar la clave.
+    Frenado,
 }
+
+/// Claves malas seguidas que se admiten para un nick desde una IP antes de frenar (revisión del 2026-11-29: el login no tenía límite y se podía probar
+/// claves a fuerza bruta y llenar los turnos de Argon2).
+pub const FALLOS_ANTES_DEL_FRENO: u32 = 5;
+/// Lo que dura el freno, y lo que tarda en olvidarse una racha de fallos.
+pub const FRENO_MS: i64 = 60_000;
 
 /// Una cuenta.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -237,6 +246,9 @@ struct Interior {
     estado: Mutex<Estado>,
     /// Los turnos de Argon2: tantos como `Config::argon_a_la_vez`.
     argon: Arc<Semaphore>,
+    /// Las rachas de claves malas por IP y nick: `(fallos, instante del último)`. Con el servidor tras un proxy todas las IP son la suya y cuenta solo el nick.
+    // shortcut: frena por nick, no una avalancha repartida entre muchos nicks; si hace falta, un tope por IP cuando se sepa la IP real del cliente.
+    fallos: Mutex<HashMap<(Option<IpAddr>, String), (u32, i64)>>,
 }
 
 /// El servicio. Barato de clonar: lo comparten el [`Autenticador`] y el [`Http`] del servidor.
@@ -319,7 +331,7 @@ impl Acceso {
         let mut estado = Estado { codigo_registro: config.codigo_registro.clone(), ..Estado::default() };
         estado.preparar_codigo_admin();
         let argon = Arc::new(Semaphore::new(config.argon_a_la_vez.max(1)));
-        Self { interior: Arc::new(Interior { config, dir: None, estado: Mutex::new(estado), argon }) }
+        Self { interior: Arc::new(Interior { config, dir: None, estado: Mutex::new(estado), argon, fallos: Mutex::default() }) }
     }
 
     /// Abre (o crea) el servicio en `dir`: lee las cuentas y las sesiones aún vigentes y reescribe `sesiones.jsonl` sin las caducadas.
@@ -356,7 +368,7 @@ impl Acceso {
         let abrir = |f: &Path| OpenOptions::new().create(true).append(true).open(f);
         e.ficheros = Some(Ficheros { cuentas: abrir(&fc)?, sesiones: abrir(&fs_)? });
         let argon = Arc::new(Semaphore::new(config.argon_a_la_vez.max(1)));
-        Ok(Self { interior: Arc::new(Interior { config, dir: Some(dir.to_owned()), estado: Mutex::new(e), argon }) })
+        Ok(Self { interior: Arc::new(Interior { config, dir: Some(dir.to_owned()), estado: Mutex::new(e), argon, fallos: Mutex::default() }) })
     }
 
     fn estado(&self) -> std::sync::MutexGuard<'_, Estado> {
@@ -526,6 +538,33 @@ impl Acceso {
         self.entrar_en(nick, clave, ahora_ms()).await
     }
 
+    /// [`Acceso::entrar`] desde `ip`, con el freno de las claves malas: tras [`FALLOS_ANTES_DEL_FRENO`] seguidas para ese nick desde esa IP, las siguientes
+    /// se rechazan sin probar la clave hasta que pasen [`FRENO_MS`] desde la última.
+    pub async fn entrar_desde(&self, ip: Option<IpAddr>, nick: &str, clave: &str, ahora: i64) -> Result<Sesion, ErrorLogin> {
+        let clave_freno = (ip, normalizar(nick));
+        {
+            let fallos = self.interior.fallos.lock().unwrap_or_else(|e| e.into_inner());
+            if fallos.get(&clave_freno).is_some_and(|&(n, ultimo)| n >= FALLOS_ANTES_DEL_FRENO && ahora - ultimo < FRENO_MS) {
+                return Err(ErrorLogin::Frenado);
+            }
+        }
+        let r = self.entrar_en(nick, clave, ahora).await;
+        let mut fallos = self.interior.fallos.lock().unwrap_or_else(|e| e.into_inner());
+        match &r {
+            Err(ErrorLogin::Credenciales) => {
+                // Las rachas viejas se olvidan cuando el mapa crece (no en cada fallo: con una avalancha de nicks inventados eso sería cuadrático).
+                if fallos.len() >= 4096 {
+                    fallos.retain(|_, &mut (_, ultimo)| ahora - ultimo < FRENO_MS);
+                }
+                let f = fallos.entry(clave_freno).or_insert((0, ahora));
+                *f = (f.0 + 1, ahora);
+            }
+            Ok(_) => drop(fallos.remove(&clave_freno)),
+            Err(_) => {}
+        }
+        r
+    }
+
     /// [`Acceso::entrar`] con el instante dado (para las pruebas de caducidad).
     pub async fn entrar_en(&self, nick: &str, clave: &str, ahora: i64) -> Result<Sesion, ErrorLogin> {
         let cuenta = {
@@ -643,7 +682,7 @@ impl Acceso {
                 let (Some(nick), Some(clave)) = (texto(&v, "nick"), texto(&v, "clave")) else {
                     return error(400, "datos_invalidos", "faltan nick o clave");
                 };
-                match self.entrar(nick, clave).await {
+                match self.entrar_desde(p.ip, nick, clave, ahora_ms()).await {
                     Ok(s) => RespuestaHttp::json(
                         200,
                         json!({ "token": s.token, "cuenta_id": s.cuenta.id, "nick": s.cuenta.nick, "bot": s.cuenta.bot, "admin": s.cuenta.admin, "servidor": s.cuenta.servidor, "expira_ms": s.expira_ms }).to_string(),
@@ -651,6 +690,7 @@ impl Acceso {
                     Err(ErrorLogin::Credenciales) => error(401, "credenciales_invalidas", "nick o clave incorrectos"),
                     Err(ErrorLogin::Disco) => error(500, "interno", "no se pudo guardar la sesión"),
                     Err(ErrorLogin::Ocupado) => ocupado(),
+                    Err(ErrorLogin::Frenado) => error(429, "demasiados_intentos", "demasiadas claves incorrectas seguidas; espera un minuto"),
                 }
             }
             ("GET", "/v1/sesiones/actual") => match token_de(&p).and_then(|t| self.sesion(t, ahora_ms())) {

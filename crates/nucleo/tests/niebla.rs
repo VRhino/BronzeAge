@@ -7,13 +7,13 @@ mod comun;
 use base::{Instante, Mil, Plan, Punto, MS_POR_MINUTO};
 use contrato::v1::{self as pb, entidad::Cuerpo, TipoEntidad};
 use militar::heroe::Controlador;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::memoria::Sitio;
 use nucleo::proyeccion::vista::{Mirada, Perspectiva, Sello};
 use nucleo::{Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Relacion, Reglas, Resultado, Respuesta};
 use rutas::Rutas;
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use vision::{Mascara, Rect};
 
 const MIN: Instante = MS_POR_MINUTO;
@@ -21,16 +21,9 @@ const U: Mil = 1_000;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -66,8 +59,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 fn en_tierra(m: &Mundo, centro: Punto, dx: Mil, dy: Mil) -> Punto {
     let p = Punto::new(centro.x + dx, centro.y + dy);
     (0..20i64).flat_map(|r| (0..8i64).map(move |k| (r, k))).map(|(r, k)| {
-        let a = (k as f64 * 45.0).to_radians();
-        Punto::new(p.x + (r as f64 * 2_000.0 * a.cos()) as i64, p.y + (r as f64 * 2_000.0 * a.sin()) as i64)
+        comun::real::hacia(p, r as i64 * 2_000, (k * 45) as i32)
     }).find(|q| m.transitable_en(q.x, q.y)).expect("hay tierra cerca")
 }
 
@@ -122,7 +114,25 @@ impl Esc {
     }
 }
 
-/// El último instante de `[desde, hasta]` en que el plan estaba a `≤ radio` de `p`, muestreando cada 50 ms (la referencia de fuerza bruta).
+/// De dónde sale y adónde va la columna que pasa junto a la plaza de `sitio`: sale a 18 u (fuera de su vista de 15; en el primer punto en tierra), pasa a la
+/// vista y se va a 70 u al otro lado. El lado se busca (oeste primero) con la ruta por tierra hasta que pase a 10 u o menos de la plaza: según el mundo, el
+/// relieve puede hacer que la ruta la rodee lejos (con el del 2026-11-26, de 60 u al oeste a 70 al este pasaba a 24 u).
+fn de_paso(m: &M, sitio: Punto) -> (Punto, Punto) {
+    let a_10 = |a: Punto, b: Punto| {
+        let (dx, dy) = ((b.x - a.x) as f64, (b.y - a.y) as f64);
+        let l = dx * dx + dy * dy;
+        let t = if l == 0.0 { 0.0 } else { (((sitio.x - a.x) as f64 * dx + (sitio.y - a.y) as f64 * dy) / l).clamp(0.0, 1.0) };
+        ((sitio.x - a.x) as f64 - t * dx).hypot((sitio.y - a.y) as f64 - t * dy) <= 10_000.0
+    };
+    (0..24)
+        .map(|k| {
+            let (d, h) = (comun::real::hacia(Punto::new(0, 0), 18 * U, 180 + k * 15), comun::real::hacia(Punto::new(0, 0), 70 * U, 180 + k * 15));
+            (en_tierra(&m.0, sitio, d.x, d.y), en_tierra(&m.0, sitio, -h.x, -h.y))
+        })
+        .find(|&(desde, hasta)| desde.dist(sitio) > 16 * U && m.1.ruta(desde, hasta, &rutas::Opciones::de_columna()).is_some_and(|c| c.puntos.windows(2).any(|w| a_10(w[0], w[1]))))
+        .expect("algún lado por el que la ruta pasa a la vista de la plaza")
+}
+
 fn ultimo_visto(plan: &Plan, quieto: Punto, desde: Instante, hasta: Instante, p: Punto, radio: Mil) -> Option<Instante> {
     (0..=(hasta - desde) / 50).map(|k| hasta - k * 50).find(|&t| {
         let q = plan.posicion_en(t).unwrap_or(quieto);
@@ -205,10 +215,11 @@ fn la_ficha_de_una_plaza_ajena_es_lo_ultimo_que_se_vio_de_ella_y_cuando_y_nunca_
     let sitio = sitio_rico(&e.n, &m.0, 1, 2);
     let plaza = e.plaza("gus", 2, sitio);
     let nivel_antes = e.n.estado().asentamientos[&plaza].nivel();
-    // Una columna de F1 (un héroe solo: ve 15) pasa a unas 10 u de la plaza de F2 y se aleja.
-    let col = e.columna("ana", 1, en_tierra(&m.0, sitio, -60 * U, 10 * U));
+    // Una columna de F1 (un héroe solo: ve 15) pasa junto a la plaza de F2 ([`de_paso`]) y se aleja.
+    let (desde, hasta) = de_paso(m, sitio);
+    let col = e.columna("ana", 1, desde);
     e.avanzar(MIN);
-    let plan = e.marchar("ana", col, en_tierra(&m.0, sitio, 70 * U, 10 * U));
+    let plan = e.marchar("ana", col, hasta);
     let (t0, fin) = (plan.vertices[0].en, plan.fin().unwrap());
     let radio = e.n.alcance_de_vista(col).unwrap();
     let visto = ultimo_visto(&plan, plan.vertices[0].p, t0, fin, sitio, radio).expect("el camino pasa a la vista de la plaza");
@@ -400,11 +411,13 @@ fn partida(m: &M, sesiones: bool, trozos: i64) -> Nucleo {
     }
     let sitio = sitio_rico(&e.n, &m.0, 1, 2);
     e.plaza("gus", 2, sitio);
-    let col = e.columna("ana", 1, en_tierra(&m.0, sitio, -60 * U, 10 * U));
+    // Sale de un lado de la plaza y la primera marcha pasa a su vista ([`de_paso`]).
+    let (desde, hasta) = de_paso(m, sitio);
+    let col = e.columna("ana", 1, desde);
     let h = e.ok("eva", Comando::CrearHeroe { cuenta: "eva".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     let sola = e.ok("eva", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let p = e.n.ejercito(sola).unwrap().posicion;
-    for (k, destino) in [(0, en_tierra(&m.0, sitio, 70 * U, 10 * U)), (1, en_tierra(&m.0, sitio, 0, -40 * U)), (2, en_tierra(&m.0, sitio, -60 * U, 0))].into_iter() {
+    for (k, destino) in [(0, hasta), (1, en_tierra(&m.0, sitio, 0, -40 * U)), (2, en_tierra(&m.0, sitio, -60 * U, 0))].into_iter() {
         e.marchar("ana", col, destino);
         e.marchar("eva", sola, en_tierra(&m.0, p, (k + 1) * 20 * U, 0));
         let fin = e.n.ahora() + 10 * MIN;
@@ -428,7 +441,7 @@ fn la_memoria_es_la_misma_con_sesiones_y_sin_ellas_y_avanzando_a_trozos_y_viaja_
     assert!(mem.exploracion.contains_key(&1) && mem.fichas.contains_key(&1) && !mem.personal.is_empty() && !mem.vigias.is_empty(), "la partida graba de todo");
 
     let bytes = a.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = Estado::deserializar(&bytes, &reglas(), m.0.hash()).expect("la foto vuelve");
     assert_eq!(vuelta.memoria, *mem);
     assert_eq!(vuelta.serializar(), bytes);
@@ -443,8 +456,9 @@ fn recuperar_la_foto_y_el_registro_reproduce_la_memoria_aunque_las_columnas_ande
     let sitio = sitio_rico(&n, &m.0, 1, 2);
     let mut e = Esc { n, peticiones: 0 };
     e.plaza("gus", 2, sitio);
-    let col = e.columna("ana", 1, en_tierra(&m.0, sitio, -60 * U, 10 * U));
-    e.marchar("ana", col, en_tierra(&m.0, sitio, 70 * U, 10 * U));
+    let (desde, hasta) = de_paso(m, sitio);
+    let col = e.columna("ana", 1, desde);
+    e.marchar("ana", col, hasta);
     e.avanzar(2 * MIN);
     // A media marcha: lo andado no está grabado; tras recuperar, la columna sigue sin grabarlo y lo graba igual al tocarla.
     let mut n = e.n;
@@ -465,9 +479,10 @@ fn partida_hasta_estacionar(m: &M, sitio: Punto, col: u64) -> Nucleo {
     let arranque = Arranque { reglas: reglas(), ajustes: Ajustes { foto_cada: 3, ..Ajustes::default() }, semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
     let mut e = Esc { n: Nucleo::con_persistencia(arranque, dir.path(), Default::default()).unwrap(), peticiones: 0 };
     e.plaza("gus", 2, sitio);
-    let c = e.columna("ana", 1, en_tierra(&m.0, sitio, -60 * U, 10 * U));
+    let (desde, hasta) = de_paso(m, sitio);
+    let c = e.columna("ana", 1, desde);
     assert_eq!(c, col);
-    e.marchar("ana", col, en_tierra(&m.0, sitio, 70 * U, 10 * U));
+    e.marchar("ana", col, hasta);
     e.avanzar(2 * MIN);
     let t = e.n.ahora();
     assert!(e.n.aplicar_en(t, Peticion::nueva("ana", "parar", Comando::Estacionar { ejercito: col })).aceptada());
@@ -492,9 +507,8 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
     let a = e.plaza("ana", 1, sa);
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 5 });
     // La segunda plaza de F1, en el sitio fundable más cercano; las dos zonas crecen hasta solaparse.
-    let sb = (1..60).flat_map(|r| (0..36).map(move |g| (r, g))).map(|(r, g)| {
-        let ang = ((g * 10) as f64).to_radians();
-        Punto::new(sa.x + (r as f64 * 1_000.0 * ang.cos()) as i64, sa.y + (r as f64 * 1_000.0 * ang.sin()) as i64)
+    let sb = (60..120).flat_map(|r| (0..36).map(move |g| (r, g))).map(|(r, g)| {
+        comun::real::hacia(sa, r as i64 * 1_000, (g * 10) as i32)
     }).find(|&p| e.n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none())).expect("hay un sitio fundable cerca");
     let b = e.plaza("beto", 1, sb);
     for x in [a, b] {

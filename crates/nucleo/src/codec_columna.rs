@@ -6,8 +6,8 @@
 //! rechazar, 1 aceptar, 2 preguntar) · estado u8 (0 marchando, 1 estacionada, 2 apartada por una batalla) · participantes{n u64 · n × (héroe u64, unido_en i64)} ·
 //! peticiones{n u64 · n × (héroe u64, pedido_en i64, expira_en i64)} · formación_expira_en opt_i64 · escuadras{n u64 · n × u64} · carga{n u64 · n ×
 //! (recurso u8, cantidad i64)} · víveres{valor i64, t0 i64, por_minuto i64, máximo opt_i64, mínimo opt_i64} · posición{x i64, y i64} ·
-//! plan{generación u32 · n u32 · n × (punto, instante i64)} · velocidad_fija opt_i64 · caravana_fundación bool · caravanas_adjuntas{n u32 · n ×
-//! u64} · persiguiendo opt_u64 · en_batalla bool · plan_en_pausa{hay bool · desde i64 · velocidad i64 · plan{generación u32 · n u32 · n × (punto, instante i64)}} · versión u64`.
+//! plan{generación u32 · n u32 · n × (punto, instante i64)} · velocidad_fija opt_i64 · caravanas_adjuntas{n u32 · n ×
+//! u64} (el `bool` de la Caravana de Fundación que iba antes de las adjuntas se quitó en BAN31) · persiguiendo opt_u64 · en_batalla bool · plan_en_pausa{hay bool · desde i64 · velocidad i64 · plan{generación u32 · n u32 · n × (punto, instante i64)}} · versión u64`.
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_comercio::{carga_escribir, carga_leer};

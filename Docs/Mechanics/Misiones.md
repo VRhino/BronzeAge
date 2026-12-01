@@ -12,7 +12,7 @@
 
 ## 1. Alcance
 
-Las misiones guían al jugador al principio del juego para que descubra las mecánicas, con recompensa. Tienen tres dueños: el **héroe**, el **asentamiento** y la **Facción**. Valen igual para los bots (`12_NPC_Fuera_Del_Motor.md` §2), que las siguen como currículo.
+Las misiones guían al jugador al principio del juego para que descubra las mecánicas, con recompensa. Tienen tres dueños: el **héroe**, el **asentamiento** y la **Facción**. Valen igual para los bots (`12_NPC_Fuera_Del_Motor.md` (retirado el 2026-11-23; sigue en git) §2), que las siguen como currículo.
 
 ## 2. Modelo
 
@@ -20,7 +20,7 @@ Las misiones guían al jugador al principio del juego para que descubra las mec�
 - **Activa**: habilitada, no cumplida y con su previa cumplida (o sin previa). Todo dueño empieza con las primeras de cada cadena activas, también en una partida que ya estaba en marcha.
 - **Estado por dueño** (`Estado::misiones`): los contadores que necesita alguna misión **activa** (solo se cuenta mientras hay una activa que los use; un contador que ya no usa ninguna misión sin cumplir se borra), las cumplidas y las reclamadas. Un dueño sin entrada es un dueño nuevo: todo a 0 y nada cumplido.
 - **Cumplir** es fijo: una misión cumplida no se pierde aunque el estado cambie después. Al cumplirse sale el hecho `mision.cumplida` y se activan las que la tenían de previa; si ya cumplen, se cumplen en el mismo instante.
-- **Con plaza** (`"conPlaza": true`, solo en misiones de héroe; 2026-11-22): se da por **cumplida**, esté activa o no, en cuanto la Facción del héroe tiene alguna plaza: al entrar en una Facción que ya la tiene y cuando la suya funda o conquista la primera. Son H16 a H18 de «Tu primera plaza»: quien entra en una Facción con plaza ya no puede aportar al Fondo de refundación, comprar la caravana ni fundar la primera, y sus compañeros ya pasaron por ahí para guiarle (decisión del autor). Se reclaman como cualquier otra.
+- **Con plaza** (`"conPlaza": true`, solo en misiones de héroe; 2026-11-22): se da por **cumplida**, esté activa o no, en cuanto la Facción del héroe tiene alguna plaza: al entrar en una Facción que ya la tiene, cuando la suya funda o conquista la primera y, desde el 2026-11-29, cuando una anexión o una fusión le da plazas o le lleva a una Facción que las tiene. Son H16 a H18 de «Tu primera plaza»: quien entra en una Facción con plaza ya no puede aportar al Fondo de refundación, comprar la caravana ni fundar la primera, y sus compañeros ya pasaron por ahí para guiarle (decisión del autor). Se reclaman como cualquier otra.
 - **Reclamar** (`reclamarRecompensa`): la recompensa no se da sola; se pide con la orden, así un almacén lleno no se la come y el cliente tiene su momento. Se reclama una vez y se da entera o no se da (§4).
 
 ## 3. De dónde sale cada avance
@@ -218,4 +218,4 @@ Cada misión del bloque lleva su `id`, su `previa` (si es de una cadena), sus `c
 - **La tropa no rechaza por estar completa.** Si el héroe ya tiene la escuadra al tope, los soldados se pierden y el resto de la recompensa se cobra (decisión del 2026-11-01).
 - **Los objetos tampoco.** Con la mochila y el almacén de objetos llenos, lo que no cabe se pierde y lo dice `heroe.botin` en `perdido` (mecánica 70).
 - **La administración reclama sin héroe.** Una cadena de plaza reclamada por la administración sin héroe da todo lo demás pero la participación fija no se apunta a nadie.
-- **Foto anterior.** Las recompensas flexibles cambian la huella de las reglas: una foto anterior no carga y hace falta partida nueva. La foto es hoy BAN60 (las anteriores ya no se leen).
+- **Foto anterior.** Las recompensas flexibles cambian la huella de las reglas: una foto anterior no carga y hace falta partida nueva. La foto es hoy BAN69 (solo se lee el formato vigente).

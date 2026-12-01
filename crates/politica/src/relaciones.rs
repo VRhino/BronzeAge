@@ -298,6 +298,7 @@ impl Relaciones {
     }
 
     /// `ajustesPorGuerraTrasRomper`: declarar la guerra a una Facción con la que el atacante **rompió** una alianza hace menos de la ventana le cuesta reputación.
+    // shortcut: recorre toda la historia de relaciones en cada declaración de guerra (orden rara); un índice por par de la última alianza rota si la historia crece mucho.
     pub fn guerra_tras_romper(&self, rr: &ReglasReputacion, atacante: FaccionId, objetivo: FaccionId, ahora: Instante) -> Option<(FaccionId, Suceso)> {
         self.iter()
             .any(|r| {
@@ -421,7 +422,10 @@ impl Relaciones {
     /// Se acaba **cualquier** relación activa del par, no solo las guerras como en el TypeScript (5A-3, 2026-10-24): nunca quedan dos activas en el mismo par.
     pub fn pasar_vasalla_conquistada(&mut self, facciones: &Facciones, vasalla: FaccionId, ahora: Instante, nueva: RelacionId) -> Option<VasallaConquistada> {
         let Some(Derrota::Por(conquistadora)) = facciones.get(vasalla)?.derrota else { return None };
-        let v = self.activas().find(|r| r.tipo == TipoRelacion::Vasallaje && r.b == vasalla && r.a != conquistadora)?.clone();
+        if conquistadora == vasalla {
+            return None;
+        }
+        let v = self.vasallaje_de(vasalla).filter(|r| r.a != conquistadora)?.clone();
         if !facciones.existe(conquistadora) {
             return None;
         }
@@ -437,9 +441,8 @@ impl Relaciones {
     /// **Defender al vasallo** (`ajustesPorDefensaDeVasallo`, §5.9): por cada señora de `vasalla`, `DefenderVasallo` si algún héroe suyo defendió (`presentes`)
     /// y ganó el defensor; `NoDefenderVasallo` si no estuvo y ganó el atacante; nada en los otros casos.
     pub fn defensa_de_vasallo(&self, vasalla: FaccionId, presentes: &BTreeSet<FaccionId>, gano_el_defensor: bool) -> Vec<(FaccionId, Suceso)> {
-        let mut senoras: Vec<_> = self.activas().filter(|r| r.tipo == TipoRelacion::Vasallaje && r.b == vasalla).map(|r| r.a).collect();
-        senoras.sort();
-        senoras
+        // Una vasalla tiene como mucho una señora: la del índice (hallazgo 60).
+        self.senora_de(vasalla)
             .into_iter()
             .filter_map(|s| match (presentes.contains(&s), gano_el_defensor) {
                 (true, true) => Some((s, Suceso::DefenderVasallo)),

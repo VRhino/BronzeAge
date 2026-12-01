@@ -417,7 +417,9 @@ impl Nucleo {
         } else if pagar_con == Some(PagarCon::AlmacenPersonal) {
             return Err(rechazo(ALMACEN_PERSONAL_FUERA_DE_TU_RESIDENCIA, "el almacén personal está en el campamento donde se reside: junto al mercenario se paga con el carro"));
         } else {
-            Bolsa::Columna(self.columna_que_lleva(heroe).ok_or_else(|| rechazo(HEROE_SIN_COLUMNA, "se paga con el oro del carro de tu columna: no vas en ninguna"))?)
+            let c = self.columna_que_lleva(heroe).ok_or_else(|| rechazo(HEROE_SIN_COLUMNA, "se paga con el oro del carro de tu columna: no vas en ninguna"))?;
+            self.paga_el_lider(heroe, c)?;
+            Bolsa::Columna(c)
         };
         let (oro, monedas) = self.a_cobrar(heroe, bolsa, mercenario, Some(plazo), v)?;
 

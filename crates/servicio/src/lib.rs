@@ -63,7 +63,9 @@ pub fn arranque_de(ruta: &Path, semilla: u64) -> io::Result<Artefacto> {
     let rutas = Arc::new(Rutas::desde_mundo(&m));
     let arranque = Arranque {
         reglas: Reglas::default(),
-        ajustes: Ajustes::default(),
+        // La visión muestreada cada 250 ms de mundo (`espacial::GeneradorVision`, el primer contacto entre Facciones; revisión del 2026-11-29: antes el servidor no
+        // muestreaba nunca). No puede cambiar entre un arranque y el siguiente: la repetición del registro muestrea en los mismos instantes.
+        ajustes: Ajustes { muestreo_ms: 250, ..Ajustes::default() },
         semilla,
         inicio: 0,
         rutas,
@@ -81,11 +83,13 @@ pub struct Relieve {
 }
 
 /// El paquete de relieve que está junto al artefacto `ruta` (`relieve-<hash>.bin`, en la misma carpeta), validado contra el mundo del arranque.
-/// `Ok(None)` si no está: el servidor arranca igual y los clientes 3D se quedan sin la altura fina.
+/// `Ok(None)` si no está: el servidor arranca igual y los clientes 3D se quedan sin la altura fina. Validado, queda también en el mundo del arranque
+/// (`Mundo::poner_relieve`): de él sale el recorte del lugar de las batallas de Unity (entrada 78); sin él, los tickets van sin recorte.
 pub fn relieve_junto_a(ruta: &Path, arranque: &Arranque) -> Result<Option<Relieve>, ErrorRelieve> {
     let Some(m) = arranque.mundo.as_ref() else { return Ok(None) };
     let Ok(bytes) = std::fs::read(ruta.with_file_name(format!("relieve-{}.bin", m.hash()))) else { return Ok(None) };
     let hash = validar_relieve(&bytes, m.hash(), m.tamano())?;
+    m.poner_relieve(mundo::RelieveFino::desde(&bytes).map_err(|e| ErrorRelieve::Decodificacion(e.to_string()))?);
     Ok(Some(Relieve { hash, bytes: Arc::new(bytes) }))
 }
 
@@ -191,7 +195,16 @@ pub async fn arrancar(
     let datos_de_juego = datos::datos_de_juego(&arranque.reglas);
     let semilla = arranque.semilla;
     let dir_mundo = datos.join("mundo");
-    let mut n = tokio::task::block_in_place(|| Nucleo::con_persistencia(arranque, &dir_mundo, persistencia::Config::default()))?;
+    // Un `fsync` cada 50 ms como mucho en vez de uno por orden (revisión del 2026-11-29): el hilo del núcleo no espera al disco en cada orden.
+    // Si muere el proceso no se pierde nada (lo escrito ya está en el sistema); en un corte de luz, lo de los últimos 50 ms (o, con el mundo
+    // quieto, hasta el siguiente `Avance`, a lo sumo `latido_ms`).
+    let persistencia = persistencia::Config { sincronia: persistencia::Sincronia::Intervalo(std::time::Duration::from_millis(50)), ..Default::default() };
+    let vision: Vec<Box<dyn nucleo::GeneradorDeEventos>> = vec![Box::new(nucleo::espacial::GeneradorVision::nuevo())];
+    let mut n = tokio::task::block_in_place(|| Nucleo::con_persistencia_y(arranque, &dir_mundo, persistencia, vision))?;
+    // Lo que la recuperación tuvo que apartar (revisión del 2026-11-29): antes solo lo veían las pruebas y una pérdida pasaba en silencio.
+    for a in n.avisos_de_recuperacion() {
+        eprintln!("persistencia: AVISO al recuperar {}: {a:?}", dir_mundo.display());
+    }
     let id_partida = id_de_partida(datos, n.recuperado(), &n.id_de_partida())?;
     n.fijar_id_de_partida(id_partida.clone());
     let origenes = acceso.origenes.clone();

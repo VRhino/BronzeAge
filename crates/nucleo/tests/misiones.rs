@@ -1,32 +1,27 @@
 //! Las misiones en el núcleo (mecánica 49, `Docs/Mechanics/Misiones.md`): las cadenas del héroe con sus avances en origen, los contadores de estado de la plaza, reclamar con sus
 //! rechazos y la foto. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
+mod comun;
+
 use asentamiento::catalogo::Tipo;
 use asentamiento::Recurso;
 use base::{Punto, MS_POR_MINUTO, UNIDAD};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::Controlador;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::misiones::{ClaseDueno, Dueno};
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas, Respuesta, Resultado};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const HORA: i64 = 60 * MS_POR_MINUTO;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -55,8 +50,7 @@ fn sitio(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -124,8 +118,7 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_el_oro_una_vez() {
     // Marchar y llegar cumple H3.
     let c0 = campamento(&m.0, 0);
     let llega = (1..40).flat_map(|k| (0..8).map(move |g| (k, g))).any(|(k, g)| {
-        let a = (g as f64) * std::f64::consts::FRAC_PI_4;
-        let destino = Punto::new(c0.x + (k as f64 * 5_000.0 * a.cos()) as i64, c0.y + (k as f64 * 5_000.0 * a.sin()) as i64);
+        let destino = comun::real::hacia(c0, k * 5_000, g * 45);
         x.ord("ana", Comando::MarcharA { ejercito: col, destino }).aceptada()
     });
     assert!(llega, "hay algún destino por tierra cerca del campamento");
@@ -155,7 +148,7 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_el_oro_una_vez() {
     assert_eq!(vistas[1].condiciones[0].avance, 0, "el préstamo de antes no cuenta para H2");
     // La foto lleva las misiones (desde BAN46) y se lee igual.
     let bytes = x.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &x.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.misiones, x.n.estado().misiones);
     assert_eq!(vuelta.serializar(), bytes);

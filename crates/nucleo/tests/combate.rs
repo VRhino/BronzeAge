@@ -504,7 +504,7 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     base.combate.encuentros.insert((1, 2), vec![300, 400]);
     base.combate.encuentros.insert((2, 5), vec![500]);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -548,26 +548,19 @@ use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::{Ajustes, Arranque, Reglas};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const HORA: Instante = 60 * MIN;
 const DIA: Instante = 24 * HORA;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -835,7 +828,7 @@ fn un_asedio_que_gana_conquista_la_plaza_la_deja_protegida_y_ocupada_y_desaloja_
     assert_eq!(h.heroe.residencia, Some(Residencia::Campamento(campamento_mas_cercano(&m.0, s.e.pos(b)))));
     let Ubicacion::Columna(salida) = h.heroe.presencia.ubicacion else { panic!("sale a la calle: {:?}", h.heroe.presencia.ubicacion) };
     let col = s.e.n.ejercito(salida).unwrap();
-    assert_eq!((col.columna.faccion, col.columna.participantes.len(), col.posicion), (Some(2), 1, s.e.pos(b)));
+    assert_eq!((col.columna.faccion, col.columna.participantes.len(), col.posicion), (Some(2), 1, s.e.n.al_borde(s.e.pos(b))));
     assert_eq!(col.columna.escuadras.len(), 1);
     assert!(s.e.n.soldados_de_columna(salida).unwrap() > 0 && col.columna.carga.is_empty());
     assert_eq!(hechos(&s.e.n, "heroe.desalojado").len(), 2, "beto y el fundador, que reside en ella desde la fundación (5B)");
@@ -1061,17 +1054,19 @@ fn una_columna_con_caballeria_que_ataca_una_caravana_cuenta_una_persecucion() {
 #[test]
 fn una_caravana_atacada_fuera_de_toda_zona_es_una_disputa_de_carros_y_sin_carros_que_quedar_se_destruye() {
     let m = con_mundo!();
-    // Semilla 10: en ella los bandidos de la partida no acosan a la caravana a mitad de camino.
-    let mut e = montar_lejos(m, 10, true);
+    // Sin los bandidos que aparecen solos; los del artefacto pueden caer en el camino, así que se ataca en el tramo fuera de toda zona y antes de ellos.
+    let mut ar = arranque(m, 10);
+    ar.reglas = comun::sin_bandidos_que_aparecen(ar.reglas);
+    let mut e = montar_en(Nucleo::nuevo(ar), m, true, 3);
     let (a, b) = (e.a, e.b);
     let ca = e.caravana("ana", a, 2);
-    let t0 = e.lanzar(ca);
-    let fin = e.n.caravana(ca).unwrap().plan.as_ref().unwrap().fin().unwrap();
-    // A mitad de camino, lejos de las dos plazas, no hay zona de nadie.
-    e.n.avanzar_hasta(t0 + (fin - t0) / 2);
+    e.lanzar(ca);
+    let (desde, hasta) = comun::tramo_libre_de_la_caravana(&e.n, ca).expect("un tramo del viaje fuera de toda zona y sin bandidos");
+    // Lejos de las dos plazas, no hay zona de nadie.
+    e.n.avanzar_hasta((desde + hasta) / 2);
     let t = e.n.ahora();
     let donde = e.n.posicion_de_caravana(ca, t).unwrap();
-    assert_eq!(e.n.zona_de_caravana(ca, t), Some(combate::caravana::Zona::Ninguna), "a mitad de camino no hay zona de nadie");
+    assert_eq!(e.n.zona_de_caravana(ca, t), Some(combate::caravana::Zona::Ninguna), "fuera de las plazas no hay zona de nadie");
     let atacante = e.ejercito("beto", 2, donde, &[Tropa::ArquerosCompuesto]);
     let r = e.atacar("beto", atacante.1, ObjetivoAtaque::Caravana(ca), true);
     assert!(r.aceptada(), "{r:?}");
@@ -1081,18 +1076,17 @@ fn una_caravana_atacada_fuera_de_toda_zona_es_una_disputa_de_carros_y_sin_carros
     assert_eq!(k.carros.len(), 1, "pierde la mitad de los carros, con su animal");
     assert_eq!(k.contenido[&Cobre], 50_000, "y la carga que llevaba ese carro");
     assert_eq!(e.carga_de_columna(atacante.0, Cobre), 50_000);
-    // Una caravana de un solo carro lo pierde entero: desaparece (sin aguante no se salva nada) con un hecho de pérdida.
+    // Una caravana de un solo carro lo pierde entero: desaparece (sin aguante no se salva nada) con un hecho de pérdida. La plaza espera su `cooldownMinutos` para
+    // construir otra.
+    e.avanzar(e.n.estado().reglas.economia.comercio.flota.cooldown_creacion);
     let cb = e.caravana("ana", a, 1);
     e.dar(a, Cobre, 100_000);
     e.ok("ana", Comando::PrepararCaravana { caravana: cb, destino: b, carga: vec![(Cobre, 50_000)], salir_en: None, escolta: None });
-    let t1 = loop {
+    while e.n.caravana(cb).unwrap().estado != EstadoCaravana::EnTransito {
         e.avanzar(MIN);
-        if e.n.caravana(cb).unwrap().estado == EstadoCaravana::EnTransito {
-            break e.n.ahora();
-        }
-    };
-    let fin = e.n.caravana(cb).unwrap().plan.as_ref().unwrap().fin().unwrap();
-    e.n.avanzar_hasta(t1 + (fin - t1) / 2);
+    }
+    let (desde, hasta) = comun::tramo_libre_de_la_caravana(&e.n, cb).expect("un tramo del viaje fuera de toda zona y sin bandidos");
+    e.n.avanzar_hasta((desde + hasta) / 2);
     let donde = e.n.posicion_de_caravana(cb, e.n.ahora()).unwrap();
     let otro = e.ejercito("beto", 2, donde, &[Tropa::ArquerosCompuesto]);
     assert!(e.atacar("beto", otro.1, ObjetivoAtaque::Caravana(cb), false).aceptada(), "ya hay guerra");
@@ -1120,7 +1114,7 @@ fn si_la_caravana_resiste_el_atacante_pierde_el_25_por_ciento_y_sus_heroes_queda
     assert!(r.aceptada(), "{r:?}");
     let h = &hechos(&e.n, "combate.caravana_resiste")[0];
     assert_eq!((dato(h, "carros"), dato(h, "heridos"), dato(h, "botin")), (0, 1, 0));
-    assert!(dato(h, "defensa") >= 26_000 * 125 / 100 || dato(h, "aguante") == 0 || dato(h, "defensa") == 32_500, "la defensa base es 26 y con aguante 32,5: {h:?}");
+    assert_eq!((dato(h, "aguante"), dato(h, "defensa")), (1, 32_500), "la defensa base es 26 y con aguante 32,5: {h:?}");
     assert!(e.n.heroe_herido(solo.1));
     assert_eq!(e.n.tecnologia().contador(Contador::CaravanasDestruidasOCapturadas), 0, "la caravana que resiste no cuenta");
     let k = e.n.caravana(ca).unwrap();
@@ -1165,17 +1159,31 @@ use asentamiento::pueblos::EstadoPueblo;
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`.
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
 
 /// La plaza madre de «ana» (F1, nivel 2) con un pueblo de cobre levantado y activo, y su carro. `Esc.b` no se usa.
 fn con_pueblo(m: &M, semilla: u64) -> (Esc, u64) {
+    let (mut e, pueblo) = con_pueblo_marcado(m, semilla);
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let col = e.n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 100_000 });
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 12_000 });
+    e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo });
+    let EstadoPueblo::EnObra { completa_en } = e.n.pueblo(pueblo).unwrap().1.estado else { panic!("debía estar en obra") };
+    e.n.avanzar_hasta(completa_en + MIN);
+    assert!(e.n.pueblo(pueblo).unwrap().1.activo());
+    (e, pueblo)
+}
+
+/// Como [`con_pueblo`], con el pueblo solo marcado: una obra a la espera de sus materiales.
+fn con_pueblo_marcado(m: &M, semilla: u64) -> (Esc, u64) {
     // El almacén local de antes (500, el del carro): desde el 2026-11-05 mide 1.000 y su mitad protegida es justo lo que llena el carro, así que el pueblo apenas pasa de ella.
     let mut arr = arranque(m, semilla);
     std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).pueblos.capacidad_almacen = 500_000;
@@ -1186,7 +1194,7 @@ fn con_pueblo(m: &M, semilla: u64) -> (Esc, u64) {
     ricos.sort_by_key(|&i| std::cmp::Reverse(mapa.nodos[i].inicial));
     let (cobre, sitio) = ricos
         .into_iter()
-        .find_map(|i| sitio_junto_a(&n, &m.0, mapa.nodos[i].pos, 6_000).map(|p| (i as u32, p)))
+        .find_map(|i| sitio_junto_a(&n, &m.0, mapa.nodos[i].pos, 13_000).map(|p| (i as u32, p)))
         .expect("hay un nodo de cobre junto a un sitio rico");
     let a = fundar(&mut n, 0, "m", "ana", 1, sitio);
     let mut e = Esc { n, a, b: 0, cuenta: 0, fijo: None };
@@ -1198,15 +1206,49 @@ fn con_pueblo(m: &M, semilla: u64) -> (Esc, u64) {
         e.ok("admin", Comando::AgrandarZona { asentamiento: a });
     }
     let pueblo = e.ok("ana", Comando::MarcarPueblo { asentamiento: a, nodo: cobre }).creadas[0];
-    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
-    let col = e.n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
-    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 100_000 });
-    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 12_000 });
-    e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo });
-    let EstadoPueblo::EnObra { completa_en } = e.n.pueblo(pueblo).unwrap().1.estado else { panic!("debía estar en obra") };
-    e.n.avanzar_hasta(completa_en + MIN);
-    assert!(e.n.pueblo(pueblo).unwrap().1.activo());
     (e, pueblo)
+}
+
+/// Revisión del 2026-11-29 (hallazgo 110): un pueblo que aún es una obra no tiene almacén ni guarnición: no se ataca (`combate.pueblo_inactivo`), y el rechazo no deja rastro.
+#[test]
+fn un_pueblo_que_aun_es_una_obra_no_se_ataca() {
+    let m = con_mundo!();
+    let (mut e, pueblo) = con_pueblo_marcado(m, 7);
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::EspadachinesBronce]);
+    let rastro0 = rastro(&e.n);
+    assert_eq!(codigo(&e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(pueblo), true)), rechazos::COMBATE_PUEBLO_INACTIVO);
+    assert_eq!(rastro(&e.n), rastro0);
+}
+
+/// Una columna personal de `cuenta`, ciudadana de `faccion`: su héroe nace en el campamento 0 y sale de él sin tropas (las de administración nacen ejército).
+fn columna_personal(n: &mut Nucleo, cuenta: &str, faccion: u32) -> (u64, u64) {
+    let t = n.ahora();
+    let pedir = |n: &mut Nucleo, id: &str, c: Comando| {
+        let r = n.aplicar_en(t, if id == "pf" { admin(id, c) } else { Peticion::nueva(cuenta, id, c) });
+        assert!(r.aceptada(), "{r:?}");
+        r.creadas.first().copied()
+    };
+    let h = pedir(n, "ph", Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).unwrap();
+    pedir(n, "pf", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
+    let col = pedir(n, "ps", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).unwrap();
+    assert_eq!(n.ejercito(col).unwrap().columna.tipo, militar::columna::TipoColumna::Personal);
+    (col, h)
+}
+
+#[test]
+fn una_columna_personal_no_asedia_ni_saquea_ni_combate_con_un_ejercito() {
+    // Hallazgo 44: COMBATE_SOLO_UN_EJERCITO y COMBATE_CLASE_DISTINTA no tenían ninguna prueba.
+    let m = con_mundo!();
+    let (mut e, pueblo) = con_pueblo(m, 7);
+    let (plaza, sitio) = (e.a, e.n.posicion_de_pueblo(pueblo).unwrap());
+    let ejercito = e.ejercito("beto", 2, sitio, &[Tropa::MiliciaLanceros]);
+    let (_, ivan) = columna_personal(&mut e.n, "ivan", 3);
+    let rastro0 = rastro(&e.n);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Asentamiento(plaza), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Pueblo(pueblo), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Ejercito(ejercito.0), true)), rechazos::COMBATE_CLASE_DISTINTA);
+    assert_eq!(rastro(&e.n), rastro0);
 }
 
 #[test]
@@ -1589,14 +1631,12 @@ fn nadie_inicia_un_combate_junto_a_un_campamento_de_mercenarios() {
     assert_eq!(e.rechazada("admin", Comando::ColocarBandidos { posicion: e.pos(a), nivel: 1 }), rechazos::BANDIDOS_SOBRE_UNA_ZONA);
 }
 
-/// Un campamento de bandidos de ese nivel en la ruta de la caravana, al 40 %, fuera de toda zona. Devuelve su id y el instante exacto en que el plan de la
+/// Un campamento de bandidos de ese nivel en la ruta de la caravana, fuera de toda zona y antes de los que ya había ([`comun::tramo_libre`]). Devuelve su id y el instante exacto en que el plan de la
 /// caravana entra por primera vez a ≤ 7 u de él.
 fn bandidos_en_la_ruta(e: &mut Esc, caravana: u64, nivel: u8) -> (u64, Instante) {
-    let (t0, fin) = {
-        let p = e.n.caravana(caravana).unwrap().plan.as_ref().unwrap();
-        (p.inicio().unwrap(), p.fin().unwrap())
-    };
-    let donde = e.n.caravana(caravana).unwrap().plan.as_ref().unwrap().posicion_en(t0 + (fin - t0) * 4 / 10).unwrap();
+    // En el tramo del viaje fuera de toda zona y antes de los bandidos que ya hay (dónde caen depende del mundo).
+    let (desde, hasta) = comun::tramo_libre_de_la_caravana(&e.n, caravana).expect("un tramo del viaje fuera de toda zona y sin bandidos");
+    let donde = e.n.caravana(caravana).unwrap().plan.as_ref().unwrap().posicion_en(desde + (hasta - desde) * 6 / 10).unwrap();
     let id = e.ok("admin", Comando::ColocarBandidos { posicion: donde, nivel }).creadas[0];
     let radio = mc().bandidos.radio_ataque_caravana;
     let mut t = e.n.ahora();
@@ -1689,7 +1729,12 @@ fn una_caravana_que_cruza_el_radio_de_un_campamento_de_bandidos_es_acosada_en_es
 fn una_caravana_adjunta_a_un_ejercito_se_defiende_en_una_emboscada_con_bajas_y_si_gana_la_columna_el_campamento_cae() {
     let m = con_mundo!();
     for (tropas, cae) in [(&[Tropa::MiliciaLanceros][..], true), (&[Tropa::ArquerosCompuesto][..], false)] {
-        let mut e = montar_lejos(m, 7, true); // lejos, como en la anterior: el acoso es fuera de toda zona
+        // Lejos, como en la anterior: el acoso es fuera de toda zona. Sin los campamentos que levanta el sistema (anillo y por plaza): con las zonas de 24 u
+        // (2026-11-23) uno de ellos caía en el camino y emboscaba antes que el de la prueba.
+        let mut arr = arranque(m, 7);
+        let b = &mut std::sync::Arc::make_mut(&mut arr.reglas.economia.combate).bandidos;
+        (b.anillo_minimo, b.anillo_maximo, b.por_plaza) = (0, 0, 0);
+        let mut e = montar_en(Nucleo::nuevo(arr), m, true, 3);
         let (a, b) = (e.a, e.b);
         let ca = e.caravana("ana", a, 1);
         let col = e.ejercito("ana", 1, e.pos(a), tropas);
@@ -1698,13 +1743,12 @@ fn una_caravana_adjunta_a_un_ejercito_se_defiende_en_una_emboscada_con_bajas_y_s
         e.ok("admin", Comando::DarSuministro { ejercito: col.0, recurso: Madera, cantidad: lleno });
         let soldados0 = e.n.soldados_de_columna(col.0).unwrap();
         e.ok("ana", Comando::MarcharA { ejercito: col.0, destino: e.pos(b) });
-        let (t0, fin) = {
-            let p = &e.n.ejercito(col.0).unwrap().plan;
-            (p.inicio().unwrap(), p.fin().unwrap())
-        };
-        let donde = e.n.ejercito(col.0).unwrap().plan.posicion_en(t0 + (fin - t0) * 4 / 10).unwrap();
+        // En el tramo de la marcha fuera de toda zona y antes de los bandidos del artefacto (dónde caen depende del mundo).
+        let (desde, hasta) = comun::tramo_libre(&e.n, &e.n.ejercito(col.0).unwrap().plan).expect("un tramo de la marcha fuera de toda zona y sin bandidos");
+        let donde = e.n.ejercito(col.0).unwrap().plan.posicion_en(desde + (hasta - desde) * 6 / 10).unwrap();
         let mio = e.ok("admin", Comando::ColocarBandidos { posicion: donde, nivel: 3 }).creadas[0];
-        e.n.avanzar_hasta(fin);
+        // Hasta el final de ese tramo: pasado el suyo y antes de los demás.
+        e.n.avanzar_hasta(hasta);
         let suyos = |codigo: &str| -> Vec<Hecho> { hechos(&e.n, codigo).into_iter().filter(|h| dato(h, "campamento") == mio as i64).collect() };
         let (perdida, escapa) = (suyos("bandidos.caravana_interceptada"), suyos("bandidos.caravana_escapa"));
         assert_eq!((perdida.len(), escapa.len()), (cae as usize, !cae as usize), "{tropas:?}: {perdida:?} {escapa:?}");
@@ -2036,4 +2080,20 @@ fn tras_la_convocatoria(n: &mut Nucleo) {
     if let Some(h) = fin {
         n.avanzar_hasta(h);
     }
+}
+
+#[test]
+fn a_una_plaza_se_la_ataca_desde_su_borde() {
+    // Tamaños y distancias del mapa, bloque C (2026-11-23): `radioEncuentro` se mide desde el contorno de la plaza, no desde su centro.
+    let m = con_mundo!();
+    let mut s = asedio(m, 7, &[], &[Tropa::EspadachinesBronce]);
+    let b = s.e.b;
+    let (centro, radio) = (s.e.pos(b), s.e.n.radio_en(s.e.pos(b)));
+    let alcance = s.e.n.estado().reglas.economia.militar.logistica.radio_encuentro;
+    assert!(radio > 0);
+    // El ayudante pone la columna 1 u al este del punto que se le da.
+    let junto = s.e.ejercito("cai", 1, Punto::new(centro.x + radio + alcance - 1_000, centro.y), &[Tropa::EspadachinesBronce]);
+    let lejos = s.e.ejercito("dan", 1, Punto::new(centro.x + radio + alcance - 1_000 + 10, centro.y), &[Tropa::EspadachinesBronce]);
+    assert_eq!(codigo(&s.e.atacar("cai", junto.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::GUERRA_CONFIRMAR, "a su alcance del borde: solo falta la guerra");
+    assert_eq!(codigo(&s.e.atacar("dan", lejos.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::COMBATE_LEJOS, "un poco más allá, lejos");
 }

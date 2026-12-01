@@ -26,10 +26,17 @@ impl Nucleo {
     /// La columna `otra` entra en `base` con lo que lleva (escuadras, carro y víveres), `unidoEn = t`: sus héroes pasan a ir en `base` y `otra`
     /// desaparece. Devuelve si una formación llegó con esto al mínimo y pasó a ser un ejército. No toca nada si no se puede (§10.2).
     pub(super) fn fusionar_columna(&mut self, t: Instante, base: u64, otra: u64) -> Result<bool, ErrorColumna> {
+        self.fusionar_columna_desde(t, base, otra, false)
+    }
+
+    /// Como [`Nucleo::fusionar_columna`]; con `mismo_lugar`, `otra` sale del lugar del que sale `base` (la columna que el héroe trajo de visita o conservaba en su
+    /// residencia, al partir con el ejército) y no se mide la distancia: no está en el mapa, y su última posición es la puerta por la que entró, que en una plaza
+    /// grande puede quedar lejos de la salida del ejército (Tamaños y distancias del mapa, 2026-11-23).
+    pub(super) fn fusionar_columna_desde(&mut self, t: Instante, base: u64, otra: u64, mismo_lugar: bool) -> Result<bool, ErrorColumna> {
         let antes = self.velocidad_de_ejercito(base).unwrap_or(0);
         let oe = self.estado.ejercitos.get(&otra).ok_or(ErrorColumna::NoVaDentro)?;
         let mr = self.militar_de(oe.columna.faccion);
-        let distancia = oe.posicion_en(t).dist(self.estado.ejercitos[&base].posicion_en(t));
+        let distancia = if mismo_lugar { 0 } else { oe.posicion_en(t).dist(self.estado.ejercitos[&base].posicion_en(t)) };
         let (heroes_otra, escuadras_otra, columna_otra) = (Self::participantes_de(oe), oe.columna.escuadras.clone(), oe.columna.clone());
         let Estado { ejercitos, militar, .. } = &mut self.estado;
         let b = ejercitos.get_mut(&base).ok_or(ErrorColumna::NoVaDentro)?;
@@ -123,6 +130,13 @@ impl Nucleo {
             let (codigo, mensaje) = columnas::rechazo_de_columna(e);
             Respuesta::rechazo(codigo, mensaje, v)
         })?;
+        // Si se va el Líder de una formación, el mando pasa como en una salida, mejor a uno conectado (`sucesor_automatico`); `separarse` solo sabe del más
+        // antiguo (revisión del motor, 2026-11-29).
+        if copia.lider != e.columna.lider {
+            if let Some(s) = self.sucesor_automatico(&e.columna, heroe) {
+                copia.lider = s;
+            }
+        }
         // Lo comprobado se hace de verdad: el ejército se queda con lo que quedó y el que se va nace donde estaba.
         let antes = self.velocidad_de_ejercito(id).unwrap_or(0);
         self.estado.siguiente_id += 1;
@@ -158,7 +172,7 @@ impl Nucleo {
         match &p.comando {
             Comando::UnirseAEjercito { asentamiento, heroe, ejercito, escuadras, carga } => {
                 let plaza = self.plaza_o_rechazo(*asentamiento)?;
-                let (faccion, posicion) = (plaza.faccion, plaza.posicion);
+                let (faccion, posicion, radio) = (plaza.faccion, plaza.posicion, self.radio_de_plaza(plaza));
                 self.autorizar_heroe(p, *heroe, false)?;
                 self.sin_convocatoria(*heroe)?;
                 let e = self.estado.ejercitos.get(ejercito).ok_or_else(|| rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(*ejercito)))?;
@@ -168,7 +182,7 @@ impl Nucleo {
                 if e.columna.faccion != Some(faccion) {
                     return Err(de_columna(ErrorColumna::OtraFaccion));
                 }
-                if !p.admin && e.posicion_en(t).dist(posicion) > self.radio_puerta() {
+                if !p.admin && !self.a_la_puerta(posicion, radio, e.posicion_en(t)) {
                     return Err(rechazo(rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA, "el ejército no está a la puerta de la plaza".into()));
                 }
                 if !Self::es_ejercito(e) {
@@ -192,6 +206,10 @@ impl Nucleo {
                 let preguntar = objetivo.columna.politica == Politica::Preguntar;
                 objetivo.columna.validar_union_en_campo(&mr, &e1.columna, distancia).map_err(de_columna)?;
                 if !preguntar {
+                    // Una columna apartada por una batalla no se funde: la batalla quedaría sobre una columna borrada (hallazgo 43; un herido a bordo no la bloquea en el candado).
+                    if e1.en_batalla {
+                        return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna está apartada por una batalla".into()));
+                    }
                     let plazas = objetivo.columna.faccion.map_or(vec![], |_| vec![]);
                     self.fusionar_columna(t, *ejercito, propia).map_err(de_columna)?;
                     self.evento_de_columna("columna.union_en_campo", t, *ejercito, plazas, vec![("heroe", *heroe as i64), ("columna", propia as i64)]);
@@ -200,7 +218,8 @@ impl Nucleo {
                 }
                 let otra = e1.columna.clone();
                 let expira_en = self.estado.ejercitos.get_mut(ejercito).expect("existe").columna.pedir_union(&mr, &otra, distancia, t).map_err(de_columna)?;
-                self.estado.generaciones.subir(entidad_peticion_de_union(*heroe));
+                // La generación es solo del héroe: subirla al pedir o al contestar anulaba el aviso de caducidad de sus peticiones a otros destinos, que quedaban colgadas
+                // (hallazgo 62). El aviso ya solo quita la petición si está vencida, así que el de una renovada o contestada no hace nada.
                 self.programar_caducidad_de_peticion(*ejercito, *heroe, expira_en);
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 self.evento_de_columna("columna.union_pedida", t, *ejercito, vec![], vec![("heroe", *heroe as i64), ("expiraEn", expira_en)]);
@@ -215,13 +234,15 @@ impl Nucleo {
                 let propia = if *aceptar {
                     let otra = self.columna_del_heroe(*solicitante).filter(|o| self.heroe(*solicitante).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Columna(o.id)));
                     let otra = otra.ok_or_else(|| rechazo(rechazos::HEROE_SIN_COLUMNA, "el solicitante ya no va en una columna".into()))?;
+                    if otra.en_batalla {
+                        return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna del solicitante está apartada por una batalla".into()));
+                    }
                     copia.validar_union_en_campo(&mr, &otra.columna, otra.posicion_en(t).dist(e.posicion_en(t))).map_err(de_columna)?;
                     Some(otra.id)
                 } else {
                     None
                 };
                 self.estado.ejercitos.get_mut(ejercito).expect("existe").columna.retirar_peticion(*heroe, *solicitante, t).expect("comprobado");
-                self.estado.generaciones.subir(entidad_peticion_de_union(*solicitante));
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 match propia {
                     Some(otra) => {
@@ -287,13 +308,13 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let mr = self.estado.reglas.economia.militar.clone();
         let plaza = self.plaza_o_rechazo(asentamiento)?;
-        let (faccion, posicion) = (plaza.faccion, plaza.posicion);
+        let (faccion, posicion, radio) = (plaza.faccion, plaza.posicion, self.radio_de_plaza(plaza));
         self.autorizar_heroe(p, heroe, false)?;
         let (id, e) = self.columna_a_bordo(heroe)?;
         if e.columna.lider != heroe {
             return Err(rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder reposta".into()));
         }
-        if !p.admin && e.posicion_en(t).dist(posicion) > self.radio_puerta() {
+        if !p.admin && !self.a_la_puerta(posicion, radio, e.posicion_en(t)) {
             return Err(rechazo(rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA, "la columna no está a la puerta de la plaza".into()));
         }
         if e.columna.faccion != Some(faccion) && !self.abre_su_almacen_a(asentamiento, e.columna.faccion) {
@@ -374,8 +395,9 @@ impl Nucleo {
             return Some(dentro);
         }
         let aqui = self.columna_del_heroe(heroe)?.posicion_en(self.estado.ahora);
-        let plazas = self.estado.asentamientos.values().map(|a| (aqui.dist(a.posicion), 0, a.id, Ubicacion::Asentamiento(a.id as u32)));
-        let avanzadas = self.estado.asentamientos.values().flat_map(|a| &a.economia.avanzadas).filter(|v| v.operativa()).map(|v| (aqui.dist(v.posicion), 1, v.id, Ubicacion::Avanzada(v.id)));
+        // Desde el borde de cada una (2026-11-23).
+        let plazas = self.estado.asentamientos.values().map(|a| (Self::desde_el_borde(a.posicion, self.radio_de_plaza(a), aqui), 0, a.id, Ubicacion::Asentamiento(a.id as u32)));
+        let avanzadas = self.estado.asentamientos.values().flat_map(|a| &a.economia.avanzadas).filter(|v| v.operativa()).map(|v| (Self::desde_el_borde(v.posicion, self.radio_de_avanzada(v), aqui), 1, v.id, Ubicacion::Avanzada(v.id)));
         plazas.chain(avanzadas).filter(|&(d, ..)| d <= self.radio_puerta()).min_by_key(|&(d, rango, id, _)| (d, rango, id)).map(|(.., lugar)| lugar)
     }
 }

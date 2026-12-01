@@ -350,7 +350,7 @@ impl Columna {
     ///
     /// - **Escuadras**: las `suyas`.
     /// - **Carro**: `min(un carro, ⌈total / participantes⌉)`, en **unidades enteras** (C3b), a prorrata por recurso y sin perder ni sumar nada: lo que el redondeo hacia
-    ///   abajo de cada recurso deja sin repartir se toma de unidad en unidad de los recursos en su orden, así que se lleva justo esa parte (el resto se queda en el ejército).
+    ///   abajo de cada recurso deja sin repartir se toma de unidad en unidad de los recursos en su orden, así que se lleva esa parte (algo menos solo si lo que queda son fracciones de menos de una unidad, que no se reparten; el resto se queda en el ejército).
     ///   La parte va hacia arriba para que quien se queda —el Líder, al desarmar— no pase de un carro por el redondeo (`batch militar`, 2026-10-24: se quedaba con 500,001).
     /// - **Víveres**: su parte igual: `víveres × su capacidad / la capacidad total`, en unidades enteras hacia abajo (EE-3).
     pub fn desgajar(&mut self, r: &Reglas, heroe: HeroeId, suyas: &[EscuadraId], id: ColumnaId, ahora: Instante, soldados_de: Soldados) -> Result<Columna, ErrorColumna> {
@@ -616,8 +616,8 @@ mod pruebas {
         assert_eq!(rechaza.unir_en_campo(&r, otra(), 0, 0, &soldados(TROPA)), Err(ErrorColumna::NoAdmite));
         let mut e = ejercito(7, &[1], 0, Politica::Aceptar);
         assert_eq!(e.validar_union_en_campo(&r, &e.clone(), 0), Err(ErrorColumna::YaVasEnEsaColumna));
-        assert_eq!(e.unir_en_campo(&r, otra(), 1_001, 0, &soldados(TROPA)), Err(ErrorColumna::Lejos), "a más de 1");
-        assert!(e.validar_union_en_campo(&r, &otra(), 1_000).is_ok(), "justo a 1 sí");
+        assert_eq!(e.unir_en_campo(&r, otra(), 2_001, 0, &soldados(TROPA)), Err(ErrorColumna::Lejos), "a más de 2");
+        assert!(e.validar_union_en_campo(&r, &otra(), 2_000).is_ok(), "justo a 2 sí");
         let mut ajena = otra();
         ajena.faccion = Some(2);
         assert_eq!(e.validar_union_en_campo(&r, &ajena, 0), Err(ErrorColumna::OtraFaccion), "ni siquiera un aliado");

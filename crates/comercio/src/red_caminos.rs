@@ -87,7 +87,13 @@ impl RedCaminos {
     pub fn registrar_ruta(&mut self, origen: AsentamientoId, destino: AsentamientoId, faccion: FaccionId, ruta: &[Punto], ahora: Instante) -> CambioRed {
         let aristas = aristas_de_trazado(ruta);
         let nuevas: Vec<Arista> = aristas.iter().filter(|a| !self.aristas.contains(a)).copied().collect();
-        let pesos_cambiados = self.rutas.get(&(origen, destino)).is_none_or(|x| x.aristas != aristas);
+        // Los pesos son la cuenta de aristas: la misma ruta recorrida al revés no los cambia (revisión del 2026-11-29, hallazgo 93).
+        let ordenadas = |v: &[Arista]| {
+            let mut v = v.to_vec();
+            v.sort_unstable();
+            v
+        };
+        let pesos_cambiados = self.rutas.get(&(origen, destino)).is_none_or(|x| ordenadas(&x.aristas) != ordenadas(&aristas));
         self.aristas.extend(aristas.iter().copied());
         self.rutas.insert((origen, destino), RutaComercial { origen, destino, faccion, aristas, ultimo_lanzamiento: ahora });
         CambioRed { nuevas, pesos_cambiados }
@@ -127,17 +133,22 @@ impl RedCaminos {
         pesos(self.rutas.values())
     }
 
-    /// `caminoCompartidoAbierto(red, zonas)`: ¿hay una arista, con su **punto medio fuera de toda zona**, que pisen `≥ logroRutas` rutas
-    /// de `≥ logroFacciones` Facciones? Es la consulta del logro `logistica_campana` (Era IV, aún sin quien la llame).
-    pub fn camino_compartido_abierto(&self, r: &ReglasRed, dentro_de_alguna_zona: &dyn Fn(Punto) -> bool) -> bool {
-        self.pesos().into_iter().filter(|&(_, p)| p >= r.logro_rutas).any(|(a, _)| {
-            if dentro_de_alguna_zona(punto_medio(&a)) {
-                return false;
-            }
-            let facciones: BTreeSet<FaccionId> = self.rutas.values().filter(|x| x.aristas.contains(&a)).map(|x| x.faccion).collect();
-            facciones.len() as u32 >= r.logro_facciones
-        })
+}
+
+/// `caminoCompartidoAbierto(red, zonas)`: ¿hay una arista, con su **punto medio fuera de toda zona**, que pisen `≥ logroRutas` rutas
+/// de `≥ logroFacciones` Facciones? Es la consulta del logro `logistica_campana` (Era IV; la hace `Nucleo::registrar_ruta_en_red`).
+/// Va sobre unas rutas cualesquiera (las vigentes, sin clonar la red): una sola pasada que cuenta, por arista, sus rutas y
+/// sus Facciones (revisión del 2026-11-29: antes recorría todas las rutas por cada arista con peso).
+pub fn camino_compartido_abierto<'a>(rutas: impl IntoIterator<Item = &'a RutaComercial>, r: &ReglasRed, dentro_de_alguna_zona: &dyn Fn(Punto) -> bool) -> bool {
+    let mut por_arista: BTreeMap<Arista, (u32, BTreeSet<FaccionId>)> = BTreeMap::new();
+    for x in rutas {
+        for a in &x.aristas {
+            let (n, f) = por_arista.entry(*a).or_default();
+            *n += 1;
+            f.insert(x.faccion);
+        }
     }
+    por_arista.into_iter().any(|(a, (n, f))| n >= r.logro_rutas && f.len() as u32 >= r.logro_facciones && !dentro_de_alguna_zona(punto_medio(&a)))
 }
 
 impl RutaComercial {
@@ -318,10 +329,10 @@ mod pruebas {
             }
             red
         };
-        assert!(montar(&[1, 2, 3], 10).camino_compartido_abierto(&r, &sin_zonas));
-        assert!(!montar(&[1, 2, 3], 9).camino_compartido_abierto(&r, &sin_zonas), "9 rutas no bastan");
-        assert!(!montar(&[1, 2], 12).camino_compartido_abierto(&r, &sin_zonas), "dos Facciones no bastan");
-        assert!(!montar(&[1, 2, 3], 10).camino_compartido_abierto(&r, &|punto| punto == p(105, 100)), "el punto medio está en una zona");
+        assert!(camino_compartido_abierto(montar(&[1, 2, 3], 10).rutas(), &r, &sin_zonas));
+        assert!(!camino_compartido_abierto(montar(&[1, 2, 3], 9).rutas(), &r, &sin_zonas), "9 rutas no bastan");
+        assert!(!camino_compartido_abierto(montar(&[1, 2], 12).rutas(), &r, &sin_zonas), "dos Facciones no bastan");
+        assert!(!camino_compartido_abierto(montar(&[1, 2, 3], 10).rutas(), &r, &|punto| punto == p(105, 100)), "el punto medio está en una zona");
     }
 
     #[test]
@@ -338,6 +349,16 @@ mod pruebas {
         // Reconstruirla desde sus piezas la deja igual.
         let copia = RedCaminos::desde_partes(red.aristas().copied(), red.rutas().cloned());
         assert_eq!(copia, red);
+    }
+
+    /// Revisión del 2026-11-29 (hallazgo 93): la vuelta por el mismo camino pisa las mismas aristas en el orden contrario y no cambia los pesos (antes los daba por cambiados y
+    /// vaciaba la memoria de rutas de todas las caravanas en cada tramo).
+    #[test]
+    fn la_misma_ruta_al_reves_no_cambia_los_pesos() {
+        let mut red = RedCaminos::default();
+        red.registrar_ruta(1, 2, 7, &[p(0, 0), p(10, 0), p(10, 10)], 0);
+        let vuelta = red.registrar_ruta(1, 2, 7, &[p(10, 10), p(10, 0), p(0, 0)], 9);
+        assert_eq!((vuelta.nuevas.len(), vuelta.pesos_cambiados), (0, false));
     }
 
     #[test]

@@ -285,7 +285,8 @@ impl Nucleo {
         let peajes = trazado.as_ref().map(|z| comercio::viaje::peajes_de_paradas(&z.paradas, comercio::viaje::longitud_ruta(&z.puntos))).unwrap_or_default();
         let mut carga_por_recurso = Mercancia::new();
         for &(r, n) in carga {
-            *carga_por_recurso.entry(r).or_insert(0) += n;
+            let x = carga_por_recurso.entry(r).or_insert(0);
+            *x = x.saturating_add(n);
         }
         let lanzamiento = Lanzamiento {
             destino: id32(destino),
@@ -361,7 +362,7 @@ impl Nucleo {
         let (faccion_a, faccion_b) = (self.plaza_o_rechazo(a)?.faccion, self.plaza_o_rechazo(b)?.faccion);
         let lado = ac.lado_que_debe(faccion_columna, faccion_a, faccion_b).ok_or_else(|| rechazo(rechazos::ENTREGA_NO_DEBE, "tu Facción no debe nada a ese trueque".into()))?;
         let (origen, destino) = (ac.origen_de(lado) as u64, ac.destino_de(lado) as u64);
-        if posicion_columna.dist(self.plaza_o_rechazo(destino)?.posicion) > self.radio_puerta() {
+        if !self.en_la_puerta_de_plaza(self.plaza_o_rechazo(destino)?, posicion_columna) {
             return Err(rechazo(rechazos::ENTREGA_FUERA_DE_LA_PUERTA, "la columna no está en la puerta de la plaza que recibe".into()));
         }
         let entregable = ac.entregable(lado, &c.contenido);
@@ -546,7 +547,7 @@ impl Nucleo {
 
     /// Una en camino hacia la plaza que cae: da la vuelta con su carga por un plan nuevo desde donde está (sin atracción de la red ni peajes)
     /// y la vuelca en su origen al llegar. Sin camino por tierra se pierde.
-    fn regresar_caravana(&mut self, t: Instante, id: u64, ruina: u32) {
+    pub(super) fn regresar_caravana(&mut self, t: Instante, id: u64, ruina: u32) {
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         let (aqui, origen) = (c.posicion_en(t), c.origen as u64);
         let Some((plan, camino)) = self.plan_de_regreso(id, aqui, t) else { return drop(self.perder_caravana(t, id)) };

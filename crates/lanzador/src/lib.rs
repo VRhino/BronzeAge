@@ -60,6 +60,10 @@ pub struct Config {
     pub duracion_token: Duration,
     /// Lo que espera para volver a entrar en el motor tras perder la sesión.
     pub espera_reconexion: Duration,
+    /// Lo que se le deja a un proceso conectado más allá de la duración máxima de su batalla (`BattleRules.duracion_maxima_segundos`); pasado eso, lo para
+    /// (revisión del 2026-11-29: un Unity colgado, o que espera a jugadores de una batalla cancelada, se quedaba el puerto para siempre). Por defecto 15 min:
+    /// los 5 de `plazoInicioMinutos` y los 5 de `margenMinutos` con los que el núcleo la vence, y 5 más.
+    pub margen_proceso: Duration,
 }
 
 impl Config {
@@ -76,6 +80,7 @@ impl Config {
             espera_proceso: Duration::from_secs(120),
             duracion_token: Duration::from_secs(2 * 3600),
             espera_reconexion: Duration::from_secs(5),
+            margen_proceso: Duration::from_secs(15 * 60),
         }
     }
 }
@@ -208,6 +213,12 @@ struct Lanzador {
     informes: Option<mpsc::UnboundedSender<Informe>>,
     motor: Option<mpsc::Sender<MensajeDeServidorDeBatalla>>,
     batallas: BTreeMap<String, Batalla>,
+    /// Los tickets que llegaron sin puerto libre, en orden: se reclaman al quedar uno libre (revisión del 2026-11-29: antes se tiraban y el núcleo no los
+    /// volvía a mandar, así que la batalla vencía sin jugarse).
+    esperando: Vec<pb::BattleTicket>,
+    /// Lo que el proceso de una batalla ya terminada mandó al núcleo sin acuse (su resultado, con el motor caído): se repite al volver a entrar, como lo
+    /// de las batallas vivas.
+    huerfanos: Vec<MensajeDeServidorDeBatalla>,
 }
 
 impl Lanzador {
@@ -266,12 +277,14 @@ impl Lanzador {
             Some(b) => {
                 let asignacion = self.asignacion(&t, b.puerto);
                 let b = self.batallas.get_mut(&id).unwrap();
+                // La asignación vieja se queda en `sin_acuse`: su acuse llega antes que el de la nueva y la consume (los acuses van en orden).
                 (b.ticket, b.asignacion, b.aceptada) = (t, asignacion, false);
-                b.sin_acuse.retain(|m| !matches!(m.cuerpo, Some(de_srv::Cuerpo::Asignacion(_))));
                 self.reclamar(&id);
             }
             None => {
                 let Some(puerto) = self.puerto_libre() else {
+                    self.esperando.retain(|e| e.battle_id != id);
+                    self.esperando.push(t);
                     self.informar(Informe::SinPuerto { batalla: id });
                     return;
                 };
@@ -315,8 +328,18 @@ impl Lanzador {
         b.arrancado = true;
         let (matar, muerte) = oneshot::channel();
         b.matar = Some(matar);
+        let duracion = Duration::from_secs(b.ticket.reglas.as_ref().map_or(0, |r| u64::from(r.duracion_maxima_segundos)));
         let (config, eventos, id, puerto) = (self.config.clone(), self.eventos.clone(), id.to_owned(), b.puerto);
-        tokio::spawn(proceso(config, id, puerto, eventos, muerte));
+        let tope = duracion + config.margen_proceso;
+        tokio::spawn(proceso(config, id, puerto, tope, eventos, muerte));
+    }
+
+    /// Un puerto quedó libre: el primer ticket que esperaba lo reclama.
+    fn siguiente_esperando(&mut self) {
+        if !self.esperando.is_empty() && self.puerto_libre().is_some() {
+            let t = self.esperando.remove(0);
+            self.ticket(t);
+        }
     }
 
     fn acuse(&mut self, a: pb::AcuseBatalla) {
@@ -324,12 +347,23 @@ impl Lanzador {
         let resultado = Resultado::try_from(a.resultado).unwrap_or(Resultado::OrdenRechazada);
         let bien = matches!(resultado, Resultado::OrdenAceptada | Resultado::OrdenSinCambios | Resultado::OrdenDuplicada);
         let codigo = a.rechazo.as_ref().map(|r| r.codigo.clone());
-        let Some(b) = self.batallas.get_mut(&id) else { return };
-        if let Some(i) = b.sin_acuse.iter().position(|m| m.cuerpo.as_ref().is_some_and(|c| nombre(c) == a.mensaje)) {
+        let es = |m: &MensajeDeServidorDeBatalla| m.cuerpo.as_ref().is_some_and(|c| nombre(c) == a.mensaje && batalla_de(c) == id);
+        let Some(b) = self.batallas.get_mut(&id) else {
+            // De una batalla ya terminada: lo que quedaba por acusar.
+            if let Some(i) = self.huerfanos.iter().position(es) {
+                self.huerfanos.remove(i);
+                self.informar(Informe::Acuse { batalla: id, mensaje: a.mensaje, resultado, codigo });
+            }
+            return;
+        };
+        if let Some(i) = b.sin_acuse.iter().position(es) {
             b.sin_acuse.remove(i);
         }
+        // Si queda otra asignación sin acuse, este era el de una vieja (la de antes de subir la revisión): ni la acepta ni suelta la nueva.
+        let vieja = a.mensaje == "asignacion" && b.sin_acuse.iter().any(|m| matches!(m.cuerpo, Some(de_srv::Cuerpo::Asignacion(_))));
         self.informar(Informe::Acuse { batalla: id.clone(), mensaje: a.mensaje.clone(), resultado, codigo: codigo.clone() });
         match a.mensaje.as_str() {
+            "asignacion" if vieja => {}
             "asignacion" if bien => {
                 let b = self.batallas.get_mut(&id).unwrap();
                 if b.aceptada {
@@ -355,6 +389,7 @@ impl Lanzador {
                     let _ = m.send(());
                 }
                 self.informar(Informe::Rechazada { batalla: id, mensaje: a.mensaje, codigo: codigo.unwrap_or_default() });
+                self.siguiente_esperando();
             }
             "tokens" => {}
             _ => {
@@ -418,7 +453,10 @@ impl Lanzador {
             }
             DelProceso::Terminado(motivo) => {
                 let Some(b) = self.batallas.remove(&id) else { return };
+                // Lo que mandó y el núcleo aún no acusó (su resultado, con el motor caído) se sigue repitiendo; la asignación y los tokens ya no sirven.
+                self.huerfanos.extend(b.sin_acuse.into_iter().filter(|m| matches!(m.cuerpo, Some(de_srv::Cuerpo::Inicio(_) | de_srv::Cuerpo::Salida(_) | de_srv::Cuerpo::Resultado(_)))));
                 self.informar(Informe::Terminada { batalla: id, con_resultado: b.con_resultado, motivo });
+                self.siguiente_esperando();
             }
         }
     }
@@ -429,7 +467,7 @@ impl Lanzador {
                 self.motor = Some(tx);
                 self.informar(Informe::Conectado);
                 // Lo que se quedó sin acuse se repite: el núcleo contesta «sin cambios» a lo que ya había aplicado.
-                let pendientes: Vec<_> = self.batallas.values().flat_map(|b| b.sin_acuse.clone()).collect();
+                let pendientes: Vec<_> = self.huerfanos.iter().cloned().chain(self.batallas.values().flat_map(|b| b.sin_acuse.clone())).collect();
                 for m in pendientes {
                     self.al_motor(m);
                 }
@@ -441,6 +479,17 @@ impl Lanzador {
             Evento::Motor(c) => self.del_motor(*c),
             Evento::Proceso { batalla, que } => self.del_proceso(batalla, que),
         }
+    }
+}
+
+/// La batalla de un mensaje al núcleo.
+fn batalla_de(c: &de_srv::Cuerpo) -> &str {
+    match c {
+        de_srv::Cuerpo::Asignacion(x) => &x.battle_id,
+        de_srv::Cuerpo::Inicio(x) => &x.battle_id,
+        de_srv::Cuerpo::Salida(x) => &x.battle_id,
+        de_srv::Cuerpo::Resultado(x) => &x.battle_id,
+        de_srv::Cuerpo::Tokens(x) => &x.battle_id,
     }
 }
 
@@ -460,7 +509,7 @@ fn completar(esquema: &mut u32, batalla: &mut String, intento: Option<(&mut Stri
 }
 
 /// Arranca el proceso de una batalla y le atiende su socket hasta que termina (o hasta que el lanzador lo mata).
-async fn proceso(config: Config, id: String, puerto: u16, eventos: mpsc::UnboundedSender<Evento>, mut muerte: oneshot::Receiver<()>) {
+async fn proceso(config: Config, id: String, puerto: u16, tope: Duration, eventos: mpsc::UnboundedSender<Evento>, mut muerte: oneshot::Receiver<()>) {
     let avisar = |que| {
         let _ = eventos.send(Evento::Proceso { batalla: id.clone(), que });
     };
@@ -498,8 +547,11 @@ async fn proceso(config: Config, id: String, puerto: u16, eventos: mpsc::Unbound
         }
     });
     let mut lectura = BufReader::new(lectura);
+    let fin = tokio::time::sleep(tope);
+    tokio::pin!(fin);
     let motivo = loop {
         tokio::select! {
+            _ = &mut fin => break format!("pasó su tiempo ({} s)", tope.as_secs()),
             m = marco::leer::<MensajeDeServidorDeBatalla, _>(&mut lectura) => match m {
                 Ok(Some(m)) => avisar(DelProceso::Mensaje(Box::new(m))),
                 Ok(None) => break "cerró su socket".to_owned(),
@@ -524,7 +576,7 @@ async fn proceso(config: Config, id: String, puerto: u16, eventos: mpsc::Unbound
 pub async fn correr(config: Config, informes: Option<mpsc::UnboundedSender<Informe>>, parar: impl Future<Output = ()>) {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let sesion = tokio::spawn(motor::mantener(config.motor.clone(), config.nick.clone(), config.clave.clone(), config.codigo.clone(), config.espera_reconexion, tx.clone()));
-    let mut l = Lanzador { config, eventos: tx, informes, motor: None, batallas: BTreeMap::new() };
+    let mut l = Lanzador { config, eventos: tx, informes, motor: None, batallas: BTreeMap::new(), esperando: Vec::new(), huerfanos: Vec::new() };
     tokio::pin!(parar);
     loop {
         tokio::select! {
@@ -564,5 +616,70 @@ mod pruebas {
         assert_eq!(humanos(&t), vec!["heroe-1", "heroe-3"]);
         assert_eq!(azar(32).len(), 64);
         assert_ne!(azar(8), azar(8));
+    }
+
+    // Revisión del 2026-11-29 (hallazgos 4 y 15): el bucle del lanzador a mano, con un motor de mentira (un canal) y un proceso que no existe.
+
+    fn lanzador(puertos: Vec<u16>) -> (Lanzador, mpsc::Receiver<MensajeDeServidorDeBatalla>, mpsc::UnboundedReceiver<Informe>) {
+        let mut config = Config::nueva("127.0.0.1:1", "l", "c", "/no/existe/servidor-de-batalla");
+        config.puertos = puertos;
+        let (motor, rx_motor) = mpsc::channel(64);
+        let (informes, rx_informes) = mpsc::unbounded_channel();
+        let (eventos, _) = mpsc::unbounded_channel();
+        let l = Lanzador { config, eventos, informes: Some(informes), motor: Some(motor), batallas: BTreeMap::new(), esperando: Vec::new(), huerfanos: Vec::new() };
+        (l, rx_motor, rx_informes)
+    }
+
+    fn ticket(id: &str, revision: u32) -> pb::BattleTicket {
+        pb::BattleTicket { battle_id: id.into(), ticket_revision: revision, ..Default::default() }
+    }
+
+    fn acuse(id: &str, mensaje: &str, resultado: Resultado) -> pb::AcuseBatalla {
+        pb::AcuseBatalla { battle_id: id.into(), mensaje: mensaje.into(), resultado: resultado as i32, ..Default::default() }
+    }
+
+    fn informes(rx: &mut mpsc::UnboundedReceiver<Informe>) -> Vec<Informe> {
+        std::iter::from_fn(|| rx.try_recv().ok()).collect()
+    }
+
+    #[test]
+    fn un_ticket_sin_puerto_espera_y_se_reclama_al_quedar_uno_libre() {
+        let (mut l, _m, mut rx) = lanzador(vec![7777]);
+        l.ticket(ticket("a", 0));
+        l.ticket(ticket("b", 0));
+        assert!(informes(&mut rx).contains(&Informe::SinPuerto { batalla: "b".into() }));
+        l.del_proceso("a".into(), DelProceso::Terminado("salió".into()));
+        assert!(informes(&mut rx).iter().any(|i| matches!(i, Informe::Reclama { batalla, puerto: 7777, .. } if batalla == "b")), "b toma el puerto de a");
+        assert!(l.esperando.is_empty());
+    }
+
+    #[tokio::test]
+    async fn el_acuse_de_una_asignacion_vieja_no_suelta_la_nueva() {
+        let (mut l, _m, mut rx) = lanzador(vec![7777]);
+        l.ticket(ticket("a", 0));
+        l.ticket(ticket("a", 1));
+        l.acuse(acuse("a", "asignacion", Resultado::OrdenRechazada));
+        assert!(l.batallas.contains_key("a"), "el rechazo era de la revisión 0");
+        assert!(!informes(&mut rx).iter().any(|i| matches!(i, Informe::Rechazada { .. })));
+        l.acuse(acuse("a", "asignacion", Resultado::OrdenAceptada));
+        assert!(l.batallas["a"].aceptada, "la 1 sí la acepta");
+        assert!(informes(&mut rx).contains(&Informe::Asignada { batalla: "a".into(), revision: 1 }));
+    }
+
+    #[test]
+    fn el_resultado_sin_acuse_de_un_proceso_terminado_se_repite_al_volver_a_entrar() {
+        let (mut l, mut m, _rx) = lanzador(vec![7777]);
+        l.ticket(ticket("a", 0));
+        let resultado = pb::BattleResult { battle_id: "a".into(), ..Default::default() };
+        l.batallas.get_mut("a").unwrap().sin_acuse.push(MensajeDeServidorDeBatalla { cuerpo: Some(de_srv::Cuerpo::Resultado(resultado)) });
+        l.evento(Evento::MotorCaido("corte".into()));
+        l.del_proceso("a".into(), DelProceso::Terminado("salió".into()));
+        while m.try_recv().is_ok() {}
+        let (motor, mut nuevo) = mpsc::channel(64);
+        l.evento(Evento::MotorConectado(motor));
+        let repetidos: Vec<_> = std::iter::from_fn(|| nuevo.try_recv().ok()).filter_map(|x| x.cuerpo).map(|c| nombre(&c)).collect();
+        assert_eq!(repetidos, vec!["resultado"]);
+        l.acuse(acuse("a", "resultado", Resultado::OrdenAceptada));
+        assert!(l.huerfanos.is_empty(), "con su acuse deja de repetirse");
     }
 }

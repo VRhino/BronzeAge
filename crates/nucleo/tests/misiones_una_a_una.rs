@@ -189,8 +189,7 @@ fn h3_llegar_al_final_del_camino() {
     let col = x.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let c0 = campamento(&m.0, 0);
     let marcha = (1..40).flat_map(|k| (0..8).map(move |g| (k, g))).any(|(k, g)| {
-        let a = (g as f64) * std::f64::consts::FRAC_PI_4;
-        let destino = Punto::new(c0.x + (k as f64 * 5_000.0 * a.cos()) as i64, c0.y + (k as f64 * 5_000.0 * a.sin()) as i64);
+        let destino = comun::real::hacia(c0, k * 5_000, g * 45);
         x.ord("ana", Comando::MarcharA { ejercito: col, destino }).aceptada()
     });
     assert!(marcha, "hay algún destino por tierra cerca del campamento");
@@ -386,7 +385,8 @@ fn h13_repartir_los_puntos_de_atributo() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let h = x.heroe("ana", 0);
-    assert!(!x.ord("ana", Comando::RepartirPuntos { heroe: h, fuerza: 1, destreza: 0, armadura: 0, vitalidad: 0 }).aceptada());
+    let r = x.ord("ana", Comando::RepartirPuntos { heroe: h, fuerza: 1, destreza: 0, armadura: 0, vitalidad: 0 });
+    assert!(matches!(&r.resultado, nucleo::Resultado::Rechazada { codigo, .. } if *codigo == "heroe.puntos_insuficientes"), "{r:?}");
     assert!(!x.cumplida(Dueno::Heroe(h), "H13"));
 }
 
@@ -618,7 +618,7 @@ fn a8_completar_una_avanzada() {
     for _ in 0..9 {
         x.ok("admin", Comando::AgrandarZona { asentamiento: a });
     }
-    let sitio = real::en_tierra(&m.0, x.posicion(a), 8_000, 0);
+    let sitio = real::en_tierra(&m.0, x.posicion(a), 16_000, 0);
     let (col, h) = x.columna("ana", 1, sitio, 100_000);
     comun::coloca_avanzadas(&mut x.n, a, h);
     // La coloca la administración (desde el 2026-11-04 se coloca desde dentro de la madre; esta prueba mide la misión, no quién la coloca).
@@ -751,7 +751,8 @@ fn f3_f4_fundar_dos_y_cinco_plazas() {
 fn f5_adoptar_una_tecnologia() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let a = x.plaza(m, "ana", 1, 0);
+    let p = real::sitio_con_cantera(&x.n, &m.0, 0, 1);
+    let a = real::fundar(&mut x.n, "ana", 1, p);
     let rey = x.rey("ana");
     x.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
     // La cantería aparece con una cantera activa, que ya solo es un pueblo extractor.

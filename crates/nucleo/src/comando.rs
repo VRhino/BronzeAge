@@ -4,7 +4,7 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::estado::Clase;
 use crate::codec_economia::{cargo_a_u8, cargo_de_u8, recurso_a_u8, recurso_de_u8, tipo_a_u8, tipo_de_u8};
-use crate::codec_comercio::{animal_a_u8, animal_de_u8, modo_a_u8, modo_de_u8, parada_escribir, parada_leer, tipo_carro_a_u8, tipo_carro_de_u8};
+use crate::codec_comercio::{animal_a_u8, animal_de_u8, mas_escribir, mas_leer, modo_a_u8, modo_de_u8, parada_escribir, parada_leer, tipo_carro_a_u8, tipo_carro_de_u8};
 use crate::codec_batallas::{asignacion_escribir, asignacion_leer, resultado_escribir, resultado_leer, salida_escribir, salida_leer, tokens_escribir, tokens_leer};
 use crate::codec_columna::{politica_a_u8, politica_de_u8};
 use crate::codec_contratos;
@@ -593,12 +593,13 @@ pub enum Comando {
     // ── Los encargos de las caravanas: rutas y envíos automáticos (2026-10-31; Comercio_Caravanas §5.8). Códigos 195 a 197. ──
     /// El Maestro de Caravanas, el Tesorero o el Gobernador del origen de la caravana, residente y dentro, le da un encargo de transporte: una ruta entre dos plazas de su Facción o un
     /// envío de una ida y vuelta a cualquier plaza, con lo que deja y recoge en cada punta.
-    EncargarCaravana { caravana: u64, destino: u64, modo: Modo, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada },
+    /// `mas`: las paradas después del destino (la ruta compuesta, 2026-11-23), cada una con su plaza.
+    EncargarCaravana { caravana: u64, destino: u64, modo: Modo, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada, mas: Vec<(u64, Parada)> },
     /// Desde el Mercado de la plaza `asentamiento`, toma a distancia `cantidad` de la orden de mercado `orden` de otra plaza de una región con informe de órdenes vigente (tanda 69 §7): lanza
     /// un envío en una caravana libre de la plaza con un encargo de una línea con el precio de la orden como tope. Los mismos cargos que `EncargarCaravana`.
     TomarOrdenADistancia { asentamiento: u64, orden: u64, cantidad: Mil },
     /// Cambia el encargo de la caravana (el modo no cambia): vale para todo paso que aún no ha empezado; el destino solo cambia con la caravana esperando en su origen.
-    CambiarEncargo { caravana: u64, destino: u64, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada },
+    CambiarEncargo { caravana: u64, destino: u64, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada, mas: Vec<(u64, Parada)> },
     /// Cancela el encargo de la caravana.
     CancelarEncargo { caravana: u64 },
     /// Detiene la ruta de la caravana (2026-11-04, código 212): acaba la ida y vuelta en curso comerciando como siempre y, al descargar en el origen, se queda sin encargo. Esperando en su
@@ -1157,9 +1158,11 @@ impl Comando {
                     i.heroes.push(*heroe);
                 }
             }
-            Comando::EncargarCaravana { caravana, destino, .. } | Comando::CambiarEncargo { caravana, destino, .. } => {
+            // Las paradas extra también: como segunda parada no se pasa por una plaza asediada (hallazgo 51).
+            Comando::EncargarCaravana { caravana, destino, mas, .. } | Comando::CambiarEncargo { caravana, destino, mas, .. } => {
                 i.caravanas.push(*caravana);
                 i.asentamientos.push(*destino);
+                i.asentamientos.extend(mas.iter().map(|(plaza, _)| *plaza));
             }
             Comando::CancelarEncargo { caravana } | Comando::DetenerEncargo { caravana } => i.caravanas.push(*caravana),
             Comando::MoverCarro { de, a, .. } => i.caravanas.extend([*de, *a]),
@@ -1207,8 +1210,13 @@ impl Comando {
                 i.asentamientos.push(*asentamiento);
                 i.ejercitos.push(*ejercito);
             }
-            Comando::UnirseEnCampo { heroe, ejercito } | Comando::ResponderPeticionDeUnion { heroe, ejercito, .. } => {
+            Comando::UnirseEnCampo { heroe, ejercito } => {
                 i.heroes.push(*heroe);
+                i.ejercitos.push(*ejercito);
+            }
+            // El solicitante y su columna también: aceptar la funde (hallazgo 43).
+            Comando::ResponderPeticionDeUnion { heroe, ejercito, solicitante, .. } => {
+                i.heroes.extend([*heroe, *solicitante]);
                 i.ejercitos.push(*ejercito);
             }
             Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } => {
@@ -2419,7 +2427,7 @@ impl Peticion {
                 origen_escribir(&mut w, *origen);
                 w.u8(*tipo as u8);
             }
-            Comando::EncargarCaravana { caravana, destino, modo, salir_en, en_origen, en_destino } => {
+            Comando::EncargarCaravana { caravana, destino, modo, salir_en, en_origen, en_destino, mas } => {
                 w.u8(195);
                 w.u64(*caravana);
                 w.u64(*destino);
@@ -2427,14 +2435,16 @@ impl Peticion {
                 w.opt_i64(*salir_en);
                 parada_escribir(&mut w, en_origen);
                 parada_escribir(&mut w, en_destino);
+                mas_escribir(&mut w, mas);
             }
-            Comando::CambiarEncargo { caravana, destino, salir_en, en_origen, en_destino } => {
+            Comando::CambiarEncargo { caravana, destino, salir_en, en_origen, en_destino, mas } => {
                 w.u8(196);
                 w.u64(*caravana);
                 w.u64(*destino);
                 w.opt_i64(*salir_en);
                 parada_escribir(&mut w, en_origen);
                 parada_escribir(&mut w, en_destino);
+                mas_escribir(&mut w, mas);
             }
             Comando::CancelarEncargo { caravana } => {
                 w.u8(197);
@@ -3031,8 +3041,8 @@ impl Peticion {
             192 => Comando::CargarDePlaza { heroe: r.u64()?, asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             193 => Comando::DejarEnPlaza { heroe: r.u64()?, asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             194 => Comando::CerrarAlmacenACiudadanos { asentamiento: r.u64()?, cerrado: r.bool()? },
-            195 => Comando::EncargarCaravana { caravana: r.u64()?, destino: r.u64()?, modo: modo_de_u8(r.u8()?)?, salir_en: r.opt_i64()?, en_origen: parada_leer(&mut r)?, en_destino: parada_leer(&mut r)? },
-            196 => Comando::CambiarEncargo { caravana: r.u64()?, destino: r.u64()?, salir_en: r.opt_i64()?, en_origen: parada_leer(&mut r)?, en_destino: parada_leer(&mut r)? },
+            195 => Comando::EncargarCaravana { caravana: r.u64()?, destino: r.u64()?, modo: modo_de_u8(r.u8()?)?, salir_en: r.opt_i64()?, en_origen: parada_leer(&mut r)?, en_destino: parada_leer(&mut r)?, mas: mas_leer(&mut r)? },
+            196 => Comando::CambiarEncargo { caravana: r.u64()?, destino: r.u64()?, salir_en: r.opt_i64()?, en_origen: parada_leer(&mut r)?, en_destino: parada_leer(&mut r)?, mas: mas_leer(&mut r)? },
             197 => Comando::CancelarEncargo { caravana: r.u64()? },
             212 => Comando::DetenerEncargo { caravana: r.u64()? },
             213 => Comando::CancelarConstruccion { asentamiento: r.u64()?, edificio: r.u32()? },
@@ -3178,6 +3188,10 @@ pub mod rechazos {
     pub const TRUEQUE_MISMO_ASENTAMIENTO: &str = "trueque.mismo_asentamiento";
     pub const TRUEQUE_LADO_VACIO: &str = "trueque.lado_vacio";
     pub const TRUEQUE_CANTIDAD_NO_POSITIVA: &str = "trueque.cantidad_no_positiva";
+    /// Una línea pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`: lo más que lleva de una vez la flota de una plaza).
+    pub const TRUEQUE_CANTIDAD_EXCESIVA: &str = "trueque.cantidad_excesiva";
+    /// La plaza ya tiene `TRUEQUE.maxPropuestosPorPlaza` trueques propuestos sin contestar.
+    pub const TRUEQUE_DEMASIADOS: &str = "trueque.demasiados";
     pub const TRUEQUE_RECURSO_REPETIDO: &str = "trueque.recurso_repetido";
     pub const TRUEQUE_NO_ESTA_PROPUESTO: &str = "trueque.no_esta_propuesto";
     pub const TRUEQUE_PROPUESTA_VENCIDA: &str = "trueque.propuesta_vencida";
@@ -3187,6 +3201,10 @@ pub mod rechazos {
     pub const ORDEN_DESCONOCIDA: &str = "orden.desconocida";
     pub const ORDEN_NO_ACTIVA: &str = "orden.no_activa";
     pub const ORDEN_CANTIDAD_NO_POSITIVA: &str = "orden.cantidad_no_positiva";
+    /// La cantidad pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`).
+    pub const ORDEN_CANTIDAD_EXCESIVA: &str = "orden.cantidad_excesiva";
+    /// La plaza ya tiene `MERCADO.maxActivasPorPlaza` órdenes activas.
+    pub const ORDEN_DEMASIADAS: &str = "orden.demasiadas";
     pub const ORDEN_SIN_STOCK: &str = "orden.sin_stock";
     pub const MOSTRADOR_NO_ES_LIDER: &str = "mostrador.no_es_lider";
     pub const MOSTRADOR_ORDEN_AJENA: &str = "mostrador.orden_ajena";
@@ -3231,13 +3249,17 @@ pub mod rechazos {
     // Encargos de las caravanas (`ErrorEncargo` y lo que comprueba el núcleo; rutas de caravanas automáticas, 2026-10-31).
     /// El destino del encargo es el origen de la caravana.
     pub const ENCARGO_MISMO_ORIGEN: &str = "encargo.mismo_origen";
-    /// Una ruta permanente a una plaza que no es de la Facción del origen (a una ajena solo va un envío).
-    pub const ENCARGO_DESTINO_AJENO: &str = "encargo.destino_ajeno";
+    /// Más de cinco paradas en el circuito, el origen incluido (la ruta compuesta, 2026-11-23).
+    pub const ENCARGO_DEMASIADAS_PARADAS: &str = "encargo.demasiadas_paradas";
+    /// La misma plaza en dos paradas seguidas del circuito, contando el cierre (la última con el origen).
+    pub const ENCARGO_PARADA_REPETIDA: &str = "encargo.parada_repetida";
+    /// Una parada deja un recurso que ninguna parada del circuito recoge (ella incluida: el sobrante da la vuelta); el oro siempre vale.
+    pub const ENCARGO_DEJA_SIN_RECOGER: &str = "encargo.deja_sin_recoger";
     /// Una línea con cantidad o tope de menos de una unidad, un recurso repetido en la misma lista, precio en una plaza propia u oro en una ajena.
     pub const ENCARGO_LINEA_INVALIDA: &str = "encargo.linea_invalida";
     /// Una línea en una plaza ajena sin precio máximo (al recoger) o mínimo (al dejar), o con un precio que no es positivo.
     pub const ENCARGO_FALTA_PRECIO: &str = "encargo.falta_precio";
-    /// Lo que se recoge en una parada pasa de la capacidad de la caravana.
+    /// En algún tramo de una vuelta con todo lo pedido, lo que lleva pasa de la capacidad de la caravana.
     pub const ENCARGO_SUPERA_CAPACIDAD: &str = "encargo.supera_capacidad";
     /// La caravana ya tiene un encargo: se cambia o se cancela.
     pub const ENCARGO_YA_TIENE: &str = "encargo.ya_tiene";
@@ -3270,7 +3292,7 @@ pub mod rechazos {
     pub const PUEBLO_YA_TIENE_CARRO: &str = "pueblo.ya_tiene_carro";
     /// Aldea agrícola (§14.2): el punto no llega a la fertilidad mínima.
     pub const PUEBLO_FERTILIDAD_INSUFICIENTE: &str = "pueblo.fertilidad_insuficiente";
-    /// Aldea agrícola: el punto está demasiado cerca de otro pueblo.
+    /// Aldea agrícola: el punto está a menos de `separacionAPlaza` (15 u) del centro de una plaza o a menos de `separacionAPueblo` (7,5 u) de otro pueblo.
     pub const PUEBLO_DEMASIADO_CERCA: &str = "pueblo.demasiado_cerca";
     /// Aldea agrícola: el punto no cae en el anillo de la zona que toca a la siguiente aldea de la plaza (2026-11-01).
     pub const PUEBLO_FUERA_DE_SU_ANILLO: &str = "pueblo.fuera_de_su_anillo";
@@ -3298,9 +3320,9 @@ pub mod rechazos {
     pub const AVANZADA_NIVEL_INSUFICIENTE: &str = "avanzada.nivel_insuficiente";
     pub const AVANZADA_SIN_CUPO: &str = "avanzada.sin_cupo";
     pub const AVANZADA_FUERA_DE_LA_ZONA: &str = "avanzada.fuera_de_la_zona";
-    /// El sitio cae sobre la ciudad de la plaza madre (su radio es una décima del de su zona).
+    /// El sitio está a menos de `AVANZADAS.distanciaALaMadre` (15 u) del centro de la plaza madre.
     pub const AVANZADA_DENTRO_DEL_ASENTAMIENTO: &str = "avanzada.dentro_del_asentamiento";
-    /// El sitio pisa otra avanzada, un pueblo o un campamento (cada elemento del mapa mide 0,2).
+    /// El sitio pisa otra avanzada, un pueblo, una aldea o un campamento (con los radios de `TAMANOS_MAPA`; la avanzada reserva el de la ciudadela).
     pub const AVANZADA_PISA_OTRO_ELEMENTO: &str = "avanzada.pisa_otro_elemento";
     /// No hay una mejora ni una reparación que cancelar.
     pub const AVANZADA_NADA_QUE_CANCELAR: &str = "avanzada.nada_que_cancelar";
@@ -3627,6 +3649,8 @@ pub mod rechazos {
     pub const INSPECCION_PLAZA_PROPIA: &str = "inspeccion.plaza_propia";
     pub const INSPECCION_LEJOS: &str = "inspeccion.lejos";
     pub const INSPECCION_A_CUBIERTO: &str = "inspeccion.a_cubierto";
+    /// No se ve desde la columna del héroe, o no existe: los dos casos se contestan igual (decisión del autor del 2026-11-29).
+    pub const INSPECCION_FUERA_DE_VISTA: &str = "inspeccion.fuera_de_vista";
     // La intel de las tabernas (4H T3d; Niebla_De_Guerra §6).
     /// Quien compra intel tiene que ser ciudadano de una Facción (es para ella).
     pub const INTEL_SIN_FACCION: &str = "intel.sin_faccion";
@@ -3722,6 +3746,8 @@ pub mod rechazos {
     pub const BATALLA_NO_PUEDE_CANCELAR: &str = "batalla.no_puede_cancelar";
     /// `bajarse_de_batalla` con la partida ya empezada: se sale desde dentro y la salida la cuenta el servidor de batalla (2026-11-16).
     pub const BATALLA_YA_EMPEZADA: &str = "batalla.ya_empezada";
+    /// `bajarse_de_batalla` del defensor en campo abierto: la columna atacada está obligada a pelear (decisión del autor del 2026-11-29).
+    pub const BATALLA_OBLIGADA_A_PELEAR: &str = "batalla.obligada_a_pelear";
     /// `unirse_a_batalla` con escuadras elegidas fuera de su base: fuera de ella las elegidas son todas las que lleva (2026-11-16).
     pub const BATALLA_SIN_ELEGIR_ESCUADRAS: &str = "batalla.sin_elegir_escuadras";
     /// Otro servidor la tiene: gana la primera asignación.
@@ -3805,6 +3831,8 @@ pub mod rechazos {
     pub const ASENTAMIENTO_NOMBRE_LARGO: &str = "asentamiento.nombre_largo";
     /// Otra plaza viva ya se llama así (sin mirar tildes ni mayúsculas).
     pub const ASENTAMIENTO_NOMBRE_DUPLICADO: &str = "asentamiento.nombre_duplicado";
+    /// El nombre lleva caracteres de control (un salto de línea, una campana...).
+    pub const ASENTAMIENTO_NOMBRE_CONTROL: &str = "asentamiento.nombre_control";
     // El nombre de una caravana (pedido del autor del 2026-11-02).
     /// El nombre recortado de la caravana pasa de `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres (el mismo tope que el de las plazas; no tiene que ser único).
     pub const CARAVANA_NOMBRE_LARGO: &str = "caravana.nombre_largo";
@@ -4192,6 +4220,7 @@ mod pruebas {
         }
         // Aceptar una solicitud no se da mientras el solicitante combate: el candado lo nombra.
         assert_eq!(Comando::ResponderSolicitud { heroe: 2, faccion: 3, solicitante: 9, aceptar: true }.implicados().heroes, vec![2, 9]);
+        assert_eq!(Comando::ResponderPeticionDeUnion { heroe: 2, ejercito: 3, solicitante: 9, aceptar: true }.implicados().heroes, vec![2, 9]);
         assert_eq!(Comando::CrearFaccion { heroe: 2, nombre: "x".into(), sigilo: None }.tipo_creado(), Some(TipoCreado::Faccion));
     }
 
@@ -4387,9 +4416,10 @@ mod pruebas {
                     dejar: vec![LineaDejar { recurso: Recurso::Madera, tope: Some(30_000), precio_min: Some(1_500_000) }, LineaDejar { recurso: Recurso::Cobre, tope: None, precio_min: Some(4_000_000) }],
                     desechar_sobrante: true,
                 },
+                mas: vec![],
             },
-            Comando::EncargarCaravana { caravana: 4, destino: 6, modo: Modo::Ruta, salir_en: None, en_origen: Parada::default(), en_destino: Parada::default() },
-            Comando::CambiarEncargo { caravana: 4, destino: 7, salir_en: None, en_origen: Parada { dejar: vec![LineaDejar { recurso: Recurso::Piedra, tope: None, precio_min: None }], ..Parada::default() }, en_destino: Parada::default() },
+            Comando::EncargarCaravana { caravana: 4, destino: 6, modo: Modo::Ruta, salir_en: None, en_origen: Parada::default(), en_destino: Parada::default(), mas: vec![(8, Parada { recoger: vec![LineaRecoger { recurso: Recurso::Queso, cantidad: 2_000, precio_max: None }], ..Parada::default() })] },
+            Comando::CambiarEncargo { caravana: 4, destino: 7, salir_en: None, en_origen: Parada { dejar: vec![LineaDejar { recurso: Recurso::Piedra, tope: None, precio_min: None }], ..Parada::default() }, en_destino: Parada::default(), mas: vec![(9, Parada::default())] },
             Comando::CancelarEncargo { caravana: 4 },
             Comando::DetenerEncargo { caravana: 4 },
             Comando::TomarOrdenADistancia { asentamiento: 3, orden: 9, cantidad: 40_000 },
@@ -4491,5 +4521,8 @@ mod pruebas {
         let n = b.len();
         b[n - 10] = 9;
         assert!(Peticion::decodificar(&b).is_err());
+        // El candado mira también las paradas extra de un encargo (hallazgo 51).
+        let encargo = Comando::EncargarCaravana { caravana: 4, destino: 6, modo: Modo::Ruta, salir_en: None, en_origen: Parada::default(), en_destino: Parada::default(), mas: vec![(8, Parada::default())] };
+        assert_eq!(encargo.implicados().asentamientos, vec![6, 8]);
     }
 }

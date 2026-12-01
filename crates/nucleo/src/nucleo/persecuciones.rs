@@ -220,7 +220,8 @@ impl Nucleo {
             return Seguimiento::Quieto;
         }
         self.metricas.rutas_calculadas += 1;
-        match self.rutas.ruta_con(&mut self.escritorio, origen, destino, &Opciones::de_columna()) {
+        let opciones = self.opciones_de_columna();
+        match self.rutas.ruta_con(&mut self.escritorio, origen, destino, &opciones) {
             Some(c) if c.puntos.len() >= 2 => Seguimiento::Ruta(c),
             Some(_) => Seguimiento::Quieto,
             None => Seguimiento::Fin(Fin::Perdida),
@@ -296,37 +297,57 @@ impl Nucleo {
             return Ok(vec![]);
         };
 
+        let de_error = |er| {
+            let (c, m) = rechazo_de_persecucion(er);
+            rechazo(c, m)
+        };
+        let perseguidor = Perseguidor { tipo: e.columna.tipo, hay_heroe_sano: self.tiene_heroe_sano(e, t) };
+        if !perseguidor.hay_heroe_sano {
+            return Err(de_error(ErrorPersecucion::SinHeroeSano));
+        }
+        // Lo que no se ve desde la columna, o no existe, da siempre «fuera de vista», antes que nada que dependa de la presa: bajo la niebla no se delata qué hay
+        // detrás de un id (decisión del autor del 2026-11-29, hallazgo 47).
+        let (aqui, alcance) = (e.posicion_en(t), self.alcance_de_vista(id).unwrap_or(0));
+        let visto = |p: Punto| persecucion::a_la_vista(aqui.dist(p), alcance);
+        let fuera = || de_error(ErrorPersecucion::FueraDeVista);
+
         // Qué es la presa y dónde está.
         let (presa, info, en_el_mapa, donde) = match objetivo {
             Objetivo::Asentamiento(_) => return Err(rechazo(rechazos::OBJETIVO_NO_SOPORTADO, "a una plaza no se la persigue: se inspecciona o se asedia")),
             Objetivo::Ejercito(x) => {
-                let o = self.estado.ejercitos.get(&x).ok_or_else(|| Respuesta::rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(x), v))?;
+                let o = self.estado.ejercitos.get(&x).filter(|o| visto(o.posicion_en(t))).ok_or_else(fuera)?;
                 (x, self.presa_de(e.columna.faccion, x, t).expect("existe"), self.columna_en_el_mapa(o), o.posicion_en(t))
             }
             // La Caravana de Fundación se persigue como una caravana más mientras vuelve sola (paridad con el TypeScript, P2); adjunta, se persigue a su columna.
             Objetivo::Caravana(x) if self.estado.fundacion.caravanas.contains_key(&x) => {
                 let k = &self.estado.fundacion.caravanas[&x];
+                let pos = match k.situacion {
+                    SituacionFundacion::Adjunta(c) => self.estado.ejercitos.get(&c).map_or(k.posicion_en(t), |o| o.posicion_en(t)),
+                    _ => k.posicion_en(t),
+                };
+                if !visto(pos) {
+                    return Err(fuera());
+                }
                 if matches!(k.situacion, SituacionFundacion::Adjunta(_)) {
                     return Err(rechazo(rechazos::PERSECUCION_CARAVANA_ADJUNTA, "una caravana adjunta es parte de un ejército: se persigue al ejército"));
                 }
                 let entidad = entidad_fundacion(x);
-                (entidad, self.presa_de(e.columna.faccion, entidad, t).expect("existe"), matches!(k.situacion, SituacionFundacion::Retornando(_)), k.posicion_en(t))
+                (entidad, self.presa_de(e.columna.faccion, entidad, t).expect("existe"), matches!(k.situacion, SituacionFundacion::Retornando(_)), pos)
             }
             Objetivo::Caravana(x) => {
-                let k = self.estado.comercio.caravana(x).ok_or_else(|| Respuesta::rechazo(rechazos::CARAVANA_DESCONOCIDA, ids::caravana(x), v))?;
+                let k = self.estado.comercio.caravana(x).ok_or_else(fuera)?;
+                let donde = self.posicion_de_caravana(x, t).unwrap_or(k.posicion);
+                if !visto(donde) {
+                    return Err(fuera());
+                }
                 let entidad = entidad_caravana(x);
-                (entidad, self.presa_de(e.columna.faccion, entidad, t).expect("existe"), matches!(k.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando), self.posicion_de_caravana(x, t).unwrap_or(k.posicion))
+                (entidad, self.presa_de(e.columna.faccion, entidad, t).expect("existe"), matches!(k.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando), donde)
             }
-        };
-        let de_error = |er| {
-            let (c, m) = rechazo_de_persecucion(er);
-            rechazo(c, m)
         };
         if presa == id {
             return Err(de_error(ErrorPersecucion::ASiMisma));
         }
-        let (distancia, alcance) = (e.posicion_en(t).dist(donde), self.alcance_de_vista(id).unwrap_or(0));
-        let perseguidor = Perseguidor { tipo: e.columna.tipo, hay_heroe_sano: self.tiene_heroe_sano(e, t) };
+        let distancia = aqui.dist(donde);
         persecucion::validar(&perseguidor, &info, en_el_mapa, distancia, alcance).map_err(de_error)?;
         if e.persiguiendo == Some(presa) {
             return Err(Respuesta::sin_cambios(v));

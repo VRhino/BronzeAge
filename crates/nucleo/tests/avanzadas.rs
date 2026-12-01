@@ -15,11 +15,11 @@ use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::economia::Mapa;
 use nucleo::{rechazos, Ajustes, Arranque, Carga, Comando, Nucleo, ObjetivoAtaque, Peticion, Relacion, Reglas, Resultado, Respuesta, SucesoCombate, SucesoMilitar};
 use rutas::Rutas;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
@@ -27,16 +27,9 @@ const DIA: i64 = 24 * HORA;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -103,14 +96,15 @@ fn completa(tropa: Tropa) -> i64 {
 /// Un sitio fundable, verde y con mucho bosque, a `r` del punto `c`, con `lejos` libres de la protección de un campamento de mercenarios (donde nadie combate).
 /// Con tierra de cultivo en la zona inicial (algo de fertilidad a 6 u o menos): sin ella las Granjas no dan nada y la plaza se queda sin gente.
 fn fertil(m: &Mundo, p: Punto) -> bool {
-    (0..40).map(|i| (i as f64 / 40.0 * std::f64::consts::TAU, 6_000.0 * (i % 5) as f64 / 5.0)).any(|(a, r)| m.fertilidad_en(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64).is_some_and(|f| f >= 77))
+    (0..40).map(|i: i32| comun::real::hacia(p, 1_200 * i64::from(i % 5), i * 9)).any(|q| m.fertilidad_en(q.x, q.y).is_some_and(|f| f >= 77))
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| ((g * 10) as f64).to_radians()).map(|a| Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64)).find(|&p| {
-        // Las avanzadas se levantan a 9 y a 12 u al este: tierra pisable y fuera de la protección de los campamentos.
+    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
+        // Las avanzadas se levantan a 16 u al este y al oeste (a 15 o más de la madre desde el 2026-11-23) y las columnas llegan 3 u más allá: tierra pisable
+        // y fuera de la protección de los campamentos.
         let libre = |q: Punto| !n.en_proteccion_de_campamento(q) && m.transitable_en(q.x, q.y);
-        libre(p) && libre(Punto::new(p.x + 12_000, p.y)) && libre(Punto::new(p.x + 9_000, p.y))
+        libre(p) && [16_000, 17_000, 19_000, -16_000].iter().all(|&dx| libre(Punto::new(p.x + dx, p.y)))
             && n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
@@ -231,7 +225,7 @@ impl Esc {
     }
     /// El sitio de la primera avanzada: 8 u al este de la plaza (dentro de su zona de 15).
     fn sitio(&self) -> Punto {
-        Punto::new(self.centro.x + 8_000, self.centro.y)
+        Punto::new(self.centro.x + 16_000, self.centro.y)
     }
     fn avanzada(&self, id: u64) -> &asentamiento::avanzadas::Avanzada {
         self.n.avanzada(id).unwrap_or_else(|| panic!("no existe la avanzada {id}")).1
@@ -339,7 +333,7 @@ fn montar(m: &M, semilla: u64, nivel: u32) -> Esc {
 
 fn montar_con(mut n: Nucleo, m: &M, nivel: u32) -> Esc {
     let mapa = Mapa::de(&m.0);
-    let sitio = (0..mapa.nodos.len()).filter(|&i| mapa.nodos[i].tipo == Tipo::MinaCobre).find_map(|i| sitio_junto_a(&n, &m.0, mapa.nodos[i].pos, 6_000)).expect("hay un sitio rico, lejos de los campamentos");
+    let sitio = (0..mapa.nodos.len()).filter(|&i| mapa.nodos[i].tipo == Tipo::MinaCobre).find_map(|i| sitio_junto_a(&n, &m.0, mapa.nodos[i].pos, 13_000)).expect("hay un sitio rico, lejos de los campamentos");
     let e = n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
     let r = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e }));
@@ -434,30 +428,33 @@ fn colocar_se_rechaza_sin_rastro_y_en_su_orden() {
     assert_eq!(e.rechazada("!ana", colocar(plaza, 9_999, pos)), rechazos::HEROE_DESCONOCIDO);
     // La zona manda y el asentamiento no vale. (Desde el 2026-11-04 no hace falta la columna en el sitio: se coloca desde dentro de la madre.)
     let _ = heroe;
-    let lejos = Punto::new(e.centro.x + 35_000, e.centro.y);
+    let lejos = Punto::new(e.centro.x + 55_000, e.centro.y);
     let (_, h2) = e.colocador(lejos);
-    assert_eq!(e.rechazada("ana", colocar(plaza, h2, lejos)), rechazos::AVANZADA_FUERA_DE_LA_ZONA, "la zona de nivel 2 llega a 30 u (15 hasta el 2026-11-05)");
-    let dentro = Punto::new(e.centro.x + 1_599, e.centro.y);
+    assert_eq!(e.rechazada("ana", colocar(plaza, h2, lejos)), rechazos::AVANZADA_FUERA_DE_LA_ZONA, "la zona de nivel 2 llega a 50 u (desde el 2026-11-23; 30 hasta entonces)");
+    let dentro = Punto::new(e.centro.x + 14_999, e.centro.y);
     let (_, h3) = e.colocador(dentro);
-    assert_eq!(e.rechazada("ana", colocar(plaza, h3, dentro)), rechazos::AVANZADA_DENTRO_DEL_ASENTAMIENTO, "la ciudad mide una vigésima de la zona (1,5) y la avanzada pide su media anchura (0,1) más");
+    assert_eq!(e.rechazada("ana", colocar(plaza, h3, dentro)), rechazos::AVANZADA_DENTRO_DEL_ASENTAMIENTO, "a menos de 15 u del centro de la madre (desde el 2026-11-23)");
     // Con la plaza de nivel 1 no hay avanzadas.
     let mut uno = montar(m, 7, 1);
     let (p1, centro) = (uno.plaza, uno.centro);
-    let dentro_de_zona = Punto::new(centro.x + 4_000, centro.y);
+    let dentro_de_zona = Punto::new(centro.x + 20_000, centro.y);
     let (_, h) = uno.colocador(dentro_de_zona);
     assert_eq!(uno.rechazada("ana", Comando::ColocarAvanzada { asentamiento: p1, heroe: h, posicion: dentro_de_zona }), rechazos::AVANZADA_NIVEL_INSUFICIENTE);
     // 5E-1: la coloca el Gobernador o el Maestro de Obras de la madre, residente (y desde el 2026-11-04, dentro); un ciudadano sin cargo, o un residente que no es el titular, no.
-    let (_, sin_cargo) = e.columna("ana", 1, pos);
+    // Dentro de la madre, para que el rechazo sea por el cargo y no por estar fuera (hallazgo 45).
+    let sin_cargo = e.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: sin_cargo, faccion: Some(1) });
+    e.ok("admin", Comando::ColocarHeroe { heroe: sin_cargo, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
     assert_eq!(e.rechazada("!ana", colocar(plaza, sin_cargo, pos)), rechazos::NO_AUTORIZADO, "un ciudadano de la madre sin cargo ya no la coloca");
     e.residir(sin_cargo);
     assert_eq!(e.rechazada("!ana", colocar(plaza, sin_cargo, pos)), rechazos::NO_AUTORIZADO, "residir no basta: hace falta el cargo");
     // El cupo: dos en el nivel 2, contando las pendientes.
     e.maestro(heroe);
     e.ok("ana", colocar(plaza, heroe, pos));
-    let otro = Punto::new(e.centro.x - 8_000, e.centro.y);
+    let otro = Punto::new(e.centro.x - 16_000, e.centro.y);
     let (_, h4) = e.colocador(otro);
     e.ok("ana", colocar(plaza, h4, otro));
-    let tercero = Punto::new(e.centro.x, e.centro.y + 8_000);
+    let tercero = Punto::new(e.centro.x, e.centro.y + 16_000);
     let (_, h5) = e.colocador(tercero);
     assert_eq!(e.rechazada("ana", colocar(plaza, h5, tercero)), rechazos::AVANZADA_SIN_CUPO);
 }
@@ -468,29 +465,37 @@ fn colocar_respeta_la_ciudad_de_la_madre_y_no_pisa_otro_elemento_del_mapa() {
     let mut e = montar(m, 7, 2);
     let (plaza, centro) = (e.plaza, e.centro);
     let colocar = |heroe: u64, posicion: Punto| Comando::ColocarAvanzada { asentamiento: plaza, heroe, posicion };
-    // La ciudad mide una vigésima de la zona (desde el 2026-11-05; la de nivel 2 son 30: 1,5) y la avanzada pide además su media anchura (0,1): justo fuera de 1,6 sí cabe.
-    let primera = Punto::new(centro.x + 1_600, centro.y);
+    // A 15 u del centro de la madre (desde el 2026-11-23, sea cual sea su zona) sí cabe.
+    let primera = Punto::new(centro.x + 15_000, centro.y);
     let (_, h1) = e.colocador(primera);
     e.ok("ana", colocar(h1, primera));
-    // Otro elemento del mapa mide 0,2: a menos de eso de la primera se pisa (también con ella aún pendiente de materiales); a 0,2 justo, no.
-    let pisa = Punto::new(primera.x + 199, primera.y);
+    // Dos avanzadas reservan cada una lo que mide la ciudadela (2,28 u de radio desde el 2026-11-25): a menos de 4,56 de la primera se pisa (también con ella aún pendiente
+    // de materiales); a 4,56 justos, no.
+    let pisa = Punto::new(primera.x + 4_559, primera.y);
     let (_, h2) = e.colocador(pisa);
     assert_eq!(e.rechazada("ana", colocar(h2, pisa)), rechazos::AVANZADA_PISA_OTRO_ELEMENTO);
-    let cabe = Punto::new(primera.x + 200, primera.y);
+    let cabe = Punto::new(primera.x + 4_560, primera.y);
     let (_, h3) = e.colocador(cabe);
     e.ok("ana", colocar(h3, cabe));
     assert_eq!(e.n.avanzadas_de(plaza).len(), 2);
 
-    // Un pueblo extractor también es un elemento del mapa: sobre su nodo no se coloca, a 0,2 de él sí.
+    // Un pueblo extractor también es un elemento del mapa: mide 1,27 u y la avanzada reserva 2,28, así que a menos de 3,55 de su nodo no se coloca;
+    // a 3,55, por fuera (más lejos de la madre), sí.
     let mut e = montar(m, 7, 2);
     let plaza = e.plaza;
     let cobre = e.n.candidatos_de_pueblo(plaza).into_iter().find(|&(_, t)| t == Tipo::MinaCobre).expect("la plaza se fundó junto a una mina de cobre").0;
     let nodo = Mapa::de(&m.0).nodos[cobre as usize].pos;
     e.ok("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: cobre });
-    let encima = Punto::new(nodo.x + 100, nodo.y);
+    let centro = e.centro;
+    let hacia_fuera = |d: f64| {
+        let (dx, dy) = ((nodo.x - centro.x) as f64, (nodo.y - centro.y) as f64);
+        let l = (dx * dx + dy * dy).sqrt();
+        Punto::new(nodo.x + (d * dx / l).round() as i64, nodo.y + (d * dy / l).round() as i64)
+    };
+    let encima = hacia_fuera(3_540.0);
     let (_, h) = e.colocador(encima);
     assert_eq!(e.rechazada("ana", Comando::ColocarAvanzada { asentamiento: plaza, heroe: h, posicion: encima }), rechazos::AVANZADA_PISA_OTRO_ELEMENTO);
-    let al_lado = Punto::new(nodo.x + 200, nodo.y);
+    let al_lado = hacia_fuera(3_560.0);
     let (_, h) = e.colocador(al_lado);
     e.ok("ana", Comando::ColocarAvanzada { asentamiento: plaza, heroe: h, posicion: al_lado });
 }
@@ -693,7 +698,7 @@ fn cancelar_una_mejora_o_una_reparacion_pierde_lo_entregado_descarta_su_cita_y_d
     assert!(e.avanzada(av).en_ruinas(), "la reparación cancelada no acaba");
 
     // Perder la avanzada con la obra en marcha también descarta su cita: destruirla a mano, aquí.
-    let otro = Punto::new(e.centro.x - 8_000, e.centro.y);
+    let otro = Punto::new(e.centro.x - 16_000, e.centro.y);
     let (segunda, col2, h2) = e.colocar_en(otro);
     e.acabar_obra(segunda, col2);
     e.ok("ana", Comando::MejorarAvanzada { heroe: h2, avanzada: segunda });
@@ -853,7 +858,7 @@ fn desde_dentro_de_la_avanzada_se_guarnece_se_retira_se_deposita_se_reposta_y_se
     assert_eq!(e.ubicacion(heroe), Ubicacion::Avanzada(av), "todo sin salir");
 
     // Dentro de otra avanzada no vale: hace falta estar en esta, o con la columna a su puerta.
-    let lejos = Punto::new(e.centro.x - 8_000, e.centro.y);
+    let lejos = Punto::new(e.centro.x - 16_000, e.centro.y);
     let (otra, col2, h2) = e.colocar_en(lejos);
     e.acabar_obra(otra, col2);
     e.residir(h2);
@@ -1009,6 +1014,21 @@ fn un_ejercito_que_gana_a_un_fuerte_se_lleva_el_almacen_que_le_cabe_lo_deja_en_r
     assert_eq!(dato(h, "motivo"), 1, "por un ataque");
     assert_eq!(hechos(&e.n, "combate.avanzada_destruida").len(), 1);
     assert_eq!(hechos(&e.n, "avanzada.destruida").len(), 1);
+}
+
+#[test]
+fn una_columna_personal_no_ataca_una_avanzada() {
+    // Hallazgo 44: COMBATE_SOLO_UN_EJERCITO no tenía ninguna prueba. La columna personal sale del campamento 0, sin tropas: la clase se mira antes que el alcance.
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let (av, _, _) = e.atalaya();
+    e.guerra();
+    let h = e.ok("beto", Comando::CrearHeroe { cuenta: "beto".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(2) });
+    e.ok("beto", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
+    let rastro0 = rastro(&e.n);
+    assert_eq!(codigo(&e.atacar(h, ObjetivoAtaque::Avanzada(av))), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(rastro(&e.n), rastro0);
 }
 
 #[test]
@@ -1288,14 +1308,15 @@ fn si_el_defensor_gana_por_unity_la_avanzada_sigue_y_su_guarnicion_cobra_experie
     assert_eq!(e.avanzada(av).estado, EstadoAvanzada::Operativa);
     assert_eq!(e.avanzada(av).almacen, almacen, "el almacén no se toca");
     let serie = e.n.guarnicion_de_serie_de_avanzada(av);
-    assert!(serie.iter().all(|s| s.cantidad == completa(s.tropa) - 3 && s.experiencia > 0), "mueren 3 de cada una y ganan experiencia");
+    assert!(!serie.is_empty() && serie.iter().all(|s| s.cantidad == completa(s.tropa) - 3 && s.experiencia > 0), "mueren 3 de cada una y ganan experiencia: {serie:?}");
     assert_eq!(e.n.estado().combate.avanzadas[&av].repone_en, Some(fin + 6 * HORA / 125), "empieza su reposición gratuita, soldado a soldado");
     let s = e.n.heroe(heroe).unwrap().heroe.escuadra(escuadra).unwrap();
     assert_eq!((s.contenedor, s.cantidad, s.reserva_batalla), (Contenedor::Avanzada(av), completa(Tropa::MiliciaLanceros) - 3, None), "la de jugadores sigue en su puesto");
     assert!(e.n.heroe_herido(beto) || e.n.estado().militar.heroes[&beto].heroe.herido_hasta.is_some());
     assert_eq!(hechos(&e.n, "batalla.aplicada")[0].2, vec![plaza]);
     e.hasta(fin + 6 * HORA);
-    assert!(e.n.guarnicion_de_serie_de_avanzada(av).iter().all(|s| s.cantidad == completa(s.tropa)));
+    let serie = e.n.guarnicion_de_serie_de_avanzada(av);
+    assert!(!serie.is_empty() && serie.iter().all(|s| s.cantidad == completa(s.tropa)), "repuesta entera: {serie:?}");
 }
 
 #[test]
@@ -1314,7 +1335,8 @@ fn con_la_guarnicion_aniquilada_esperando_su_reposicion_el_siguiente_ataque_cae_
     // Unity da por muertos a todos los de la guarnición: gana la avanzada, pero se queda sin nadie en pie hasta que se reponga.
     let res = resultado(&e.n, id, Lado::Defensor, 999);
     assert!(msg(&mut e.n, t + MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
-    assert!(e.n.guarnicion_de_serie_de_avanzada(av).iter().all(|s| s.cantidad == 0));
+    let serie = e.n.guarnicion_de_serie_de_avanzada(av);
+    assert!(!serie.is_empty() && serie.iter().all(|s| s.cantidad == 0), "aniquilada pero en su puesto: {serie:?}");
     assert_eq!(e.avanzada(av).estado, EstadoAvanzada::Operativa);
     let (_, segundo) = e.ejercito_fuerte(pos);
     humano(&mut e, segundo);
@@ -1456,7 +1478,7 @@ fn si_la_madre_cae_en_ruinas_la_atalaya_y_el_fuerte_desaparecen_y_la_ciudadela_q
     e.residir(heroe);
     let escuadra = e.dar_escuadra(heroe, Tropa::MiliciaLanceros);
     e.ok("ana", Comando::GuarnecerAvanzada { heroe, avanzada: ciudadela, escuadras: vec![escuadra] });
-    let otra = Punto::new(centro.x - 8_000, centro.y);
+    let otra = Punto::new(centro.x - 16_000, centro.y);
     let (atalaya, col2, _) = e.colocar_en(otra);
     e.acabar_obra(atalaya, col2);
     // Sin auto-construcción ni madera que repongan el mantenimiento, la plaza acaba cayendo en ruinas.
@@ -1481,11 +1503,11 @@ fn si_la_madre_cae_en_ruinas_la_atalaya_y_el_fuerte_desaparecen_y_la_ciudadela_q
     assert_eq!(e.rechazada("ana", Comando::MejorarAvanzada { heroe, avanzada: ciudadela }), rechazos::AVANZADA_DESCONOCIDA);
     assert_eq!(e.rechazada("ana", Comando::GuarnecerAvanzada { heroe, avanzada: ciudadela, escuadras: vec![escuadra] }), rechazos::AVANZADA_DESCONOCIDA);
     let pos = e.n.posicion_de_avanzada(ciudadela).unwrap();
-    let (col_beto, beto) = e.atacante(Punto::new(pos.x + 1_000, pos.y), &[Tropa::EspadachinesBronce]);
+    let (col_beto, beto) = e.atacante(Punto::new(pos.x + 2_000, pos.y), &[Tropa::EspadachinesBronce]);
     e.guerra();
     assert_eq!(e.rechazada("beto", Comando::Atacar { heroe: beto, objetivo: ObjetivoAtaque::Avanzada(ciudadela), declara_guerra: false }), rechazos::COMBATE_AVANZADA_SIN_DUENO);
     // Pero se recuerdan como se vieron (Niebla_De_Guerra §4.1, decisión del autor del 2026-10-24): F2 pasa junto a ellas y su ficha dice ciudadela, de nadie, en ruinas.
-    e.ok("beto", Comando::MarcharA { ejercito: col_beto, destino: Punto::new(pos.x + 500, pos.y) });
+    e.ok("beto", Comando::MarcharA { ejercito: col_beto, destino: Punto::new(pos.x + 3_000, pos.y) });
     let ficha = e.n.estado().memoria.fichas[&2][&nucleo::memoria::Sitio::Avanzada(ciudadela)].clone();
     assert_eq!((ficha.datos.faccion, ficha.datos.nivel, ficha.datos.estado), (0, 3, nucleo::memoria::EstadoSitio::EnRuinas));
     // Quien tenga después esa zona la repara: una plaza nueva de Ana en el sitio de la antigua, de nivel 3, la adopta con su cupo.
@@ -1682,7 +1704,7 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     g.repone_en = Some(6_000);
     base.combate.avanzadas.insert(9, g);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -1721,7 +1743,8 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     // Una escuadra en la guarnición de una avanzada también va y vuelve.
     let mut s = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     s.combate.avanzadas.get_mut(&9).unwrap().escuadras[0].contenedor = Contenedor::Avanzada(5);
-    assert_eq!(s.combate.avanzadas[&9].escuadras[0].contenedor, Contenedor::Avanzada(5));
+    let leido = nucleo::Estado::deserializar(&s.serializar(), &reglas, "h").unwrap();
+    assert_eq!(leido.combate.avanzadas[&9].escuadras[0].contenedor, Contenedor::Avanzada(5), "por la foto (revisión del 2026-11-29, hallazgo 110: antes no pasaba por ella)");
 }
 
 #[test]
@@ -1750,7 +1773,7 @@ fn cada_campo_de_la_avanzada_de_una_plaza_cambia_el_hash() {
         assert!(vistos.insert(s.hash()), "el hash no cambió al tocar {nombre}");
     }
     // Una obra a medias (con lo entregado) viaja entera.
-    let pos = Punto::new(e.centro.x - 8_000, e.centro.y);
+    let pos = Punto::new(e.centro.x - 16_000, e.centro.y);
     let (otra_av, otra_col, _) = e.colocar_en(pos);
     e.ord("admin", Comando::DarSuministro { ejercito: otra_col, recurso: Madera, cantidad: 100_000 });
     e.ok("ana", Comando::EntregarMaterialesAAvanzada { ejercito: otra_col, avanzada: otra_av });
@@ -2007,7 +2030,7 @@ fn si_la_madre_es_conquistada_solo_sale_de_su_avanzada_quien_el_acceso_heredado_
     e.abrir_a_los_neutrales();
     let plaza = e.plaza;
     let (ciudadela, _, _) = e.avanzada_de(Etapa::Ciudadela);
-    let otra = Punto::new(e.centro.x - 8_000, e.centro.y);
+    let otra = Punto::new(e.centro.x - 16_000, e.centro.y);
     let (atalaya, col2, _) = e.colocar_en(otra);
     e.acabar_obra(atalaya, col2);
     let (c1, h1) = e.visita("uno", 3, &[]);
@@ -2234,7 +2257,7 @@ fn una_foto_con_un_heroe_dentro_de_una_avanzada_se_recupera_y_sigue_igual_que_el
         let mut e = montar_con(n, m, 2);
         let (av, col, h) = guion(&mut e);
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN65");
+        assert_eq!(&bytes[..5], b"BAN71");
         let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
         assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Avanzada(av));
         assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.estado().hash()));
@@ -2262,11 +2285,19 @@ fn la_avanzada_operativa_ve_24_explora_su_disco_y_deja_de_ver_al_destruirla() {
     use nucleo::proyeccion::vista::{Mirada, Perspectiva};
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);
-    let (av, col, heroe) = e.atalaya();
+    // Lejos de la madre, que ve su zona (50 en el nivel 2 desde el 2026-11-23): la atalaya a 40 u y las columnas que se miran, a más de 60 de la plaza.
+    let (av, col, heroe) = e.colocar_en(Punto::new(e.centro.x + 40_000, e.centro.y));
+    e.acabar_obra(av, col);
     let pos = e.avanzada(av).posicion;
     assert!(e.n.estado().memoria.exploracion[&1].explorado_en(Punto::new(pos.x + 22_000, pos.y)), "la avanzada explora su disco al quedar operativa");
-    // La columna de Ana se va lejos: solo la plaza (30 alrededor de su centro) y la avanzada (24, `VISION.avanzada` desde el 2026-11-05) ven por F1.
-    e.ok("ana", Comando::MarcharA { ejercito: col, destino: Punto::new(e.centro.x - 80_000, e.centro.y) });
+    // La columna de Ana se va lejos: solo la plaza (su zona, 50 alrededor de su centro) y la avanzada (24, `VISION.avanzada` desde el 2026-11-05) ven por F1.
+    // A 80 u de la plaza, hacia el oeste o lo más cerca de él que el mapa deje llegar por tierra.
+    let centro = e.centro;
+    let llega = [180, 160, 200, 140, 220, 120, 240, 100, 260].into_iter().any(|g| {
+        let destino = comun::real::hacia(centro, 80_000, g);
+        e.ord("ana", Comando::MarcharA { ejercito: col, destino }).aceptada()
+    });
+    assert!(llega, "algún sitio a 80 u de la plaza, al otro lado de la avanzada, al que se llega por tierra");
     let fin = e.n.ejercito(col).unwrap().plan.fin().unwrap();
     e.hasta(fin + MIN);
     let (cerca, lejos) = (e.columna("beto", 2, Punto::new(pos.x + 23_500, pos.y)).0, e.columna("gus", 3, Punto::new(pos.x + 25_000, pos.y)).0);
@@ -2296,11 +2327,35 @@ fn la_avanzada_no_se_coloca_donde_quedaria_dentro_del_cauce() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);
     let plaza = e.plaza;
-    // Un punto de tierra firme encima del agua dibujada (la celda de al lado del cauce o el hueco de un vado). La orilla se mira justo después de
-    // la tierra firme, antes que la zona.
-    let i = comun::real::nodos_encima_del_rio(&m.0)[0];
+    // Un punto de tierra firme tan cerca del trazo que la avanzada más grande entraría en el cauce. La orilla se mira justo después de la tierra firme,
+    // antes que la zona.
+    let orilla = e.n.estado().reglas.economia.datos.orilla;
+    let i = comun::real::nodos_junto_al_rio(&m.0, &orilla, orilla.avanzada)[0];
     let q = m.0.nodos()[i].posicion.unwrap();
     let pos = Punto::new(q.x, q.y);
     let (_, heroe) = e.colocador(e.sitio());
     assert_eq!(e.rechazada("ana", Comando::ColocarAvanzada { asentamiento: plaza, heroe, posicion: pos }), rechazos::AVANZADA_JUNTO_AL_RIO);
+}
+
+/// Revisión del 2026-11-29 (hallazgo 89, decisión del autor: 5B-10 pasa a «no te mudas con tropa en una batalla»): quien guarnece una avanzada atacada no se muda mientras dura la
+/// batalla (su guarnición se iría con él a su campamento nuevo y se salvaría de quedar a 0), aunque él no combata ni su plaza esté en batalla.
+#[test]
+fn quien_guarnece_una_avanzada_atacada_no_se_muda_hasta_que_acaba_la_batalla() {
+    let m = con_mundo!();
+    let mut e = montar_con(Nucleo::nuevo(arranque_unity(m, 7)), m, 2);
+    let pos = e.sitio();
+    let (av, heroe, escuadra) = e.fuerte_guarnecido();
+    let (_, beto) = e.ejercito_fuerte(pos);
+    e.guerra();
+    humano(&mut e, beto);
+    assert!(e.atacar(beto, ObjetivoAtaque::Avanzada(av)).aceptada());
+    let id = e.n.batallas().next().unwrap().id;
+    assert_eq!(e.rechazada("ana", Comando::DejarResidencia { heroe }), rechazos::ESCUADRA_EN_BATALLA);
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[beto]);
+    let res = resultado(&e.n, id, Lado::Atacante, 2);
+    assert!(msg(&mut e.n, t + 5 * MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
+    let s = e.n.heroe(heroe).unwrap().heroe.escuadra(escuadra).unwrap();
+    assert_eq!((s.contenedor, s.cantidad), (Contenedor::Campamento, 0), "cae con la avanzada");
+    e.ok("ana", Comando::DejarResidencia { heroe });
 }

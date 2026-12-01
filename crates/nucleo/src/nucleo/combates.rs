@@ -300,14 +300,16 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// Lo que toda agresión comprueba: el alcance (`radioEncuentro`), la protección de los campamentos y la guerra. Devuelve la guerra que hay que declarar
-    /// (entre las dos Facciones) si falta una y la orden la pide; no declara nada: eso se hace cuando todo lo demás ya vale.
-    pub(super) fn comprobar_agresion(&self, e: &Ejercito, t: Instante, donde: Punto, contra: Option<u32>, declara_guerra: bool) -> Result<Option<(u32, u32)>, Respuesta> {
+    /// Lo que toda agresión comprueba: el alcance (`radioEncuentro`, desde el borde de lo que ocupa el objetivo, de radio `huella`: 2026-11-23), la protección
+    /// de los campamentos y la guerra. Devuelve la guerra que hay que declarar (entre las dos Facciones) si falta una y la orden la pide; no declara nada: eso se
+    /// hace cuando todo lo demás ya vale.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn comprobar_agresion(&self, e: &Ejercito, t: Instante, donde: Punto, huella: Mil, contra: Option<u32>, declara_guerra: bool) -> Result<Option<(u32, u32)>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let aqui = e.posicion_en(t);
         let radio = self.estado.reglas.economia.militar.logistica.radio_encuentro;
-        if aqui.dist(donde) > radio {
+        if Self::desde_el_borde(donde, huella, aqui) > radio {
             return Err(rechazo(rechazos::COMBATE_LEJOS, format!("hay que estar a {radio} o menos para atacar")));
         }
         if self.en_proteccion_de_campamento(aqui) || self.en_proteccion_de_campamento(donde) {
@@ -356,7 +358,7 @@ impl Nucleo {
         if !self.tiene_heroe_sano(o, t) {
             return Err(rechazo(rechazos::COMBATE_SIN_HEROE_SANO, "esa columna solo lleva héroes heridos: no se la puede tocar"));
         }
-        let guerra = self.comprobar_agresion(e, t, o.posicion_en(t), o.columna.faccion, declara_guerra)?;
+        let guerra = self.comprobar_agresion(e, t, o.posicion_en(t), 0, o.columna.faccion, declara_guerra)?;
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_columna(t, heroe, id, x);
             self.abrir_batalla_de_ataque(t, ap, guerra);
@@ -369,6 +371,7 @@ impl Nucleo {
         let hoplitas = super::logros::con_hoplitas(atac.escuadras.iter().chain(&def.escuadras).map(|s| s.tropa));
         let (participantes_a, participantes_d) = (Self::participantes_de(&self.estado.ejercitos[&id]), Self::participantes_de(&self.estado.ejercitos[&x]));
         let combatieron = [participantes_a.clone(), participantes_d.clone()].concat();
+        let atacados = self.atacados_en_campo(&[x]);
         let al_empezar = |x: &[Escuadra]| x.iter().map(|s| s.cantidad).collect::<Vec<i64>>();
         let (antes_a, antes_d) = (al_empezar(&atac.escuadras), al_empezar(&def.escuadras));
         if let Some((a, b)) = guerra {
@@ -441,14 +444,14 @@ impl Nucleo {
         // La participación (Participacion §2): la batalla ganada, a los del bando ganador.
         let ganadores = if informe.ganador == Lado::Atacante { &participantes_a } else { &participantes_d };
         self.participacion_de_batalla(t, &[], &[], ganadores);
-        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Ejercito(x)], atacantes: &participantes_a, defensores: &participantes_d, gana_atacante: informe.ganador == Lado::Atacante, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &participantes_a, defensores: &participantes_d, gana_atacante: informe.ganador == Lado::Atacante, nivel_bandidos: None });
         Ok(())
     }
 
     /// La columna derrotada con números lleva caravanas adjuntas: cada una pierde la mitad de sus carros, hacia arriba, con su carga (la que se queda sin carros
     /// desaparece), como en una disputa y como con Unity (decisión del autor, 2026-10-24; Combate §5). Avisa con `ejercito.caravanas_perdidas` y devuelve lo perdido,
     /// que es botín del vencedor.
-    fn adjuntas_de_la_derrotada(&mut self, t: Instante, columna: u64) -> Mercancia {
+    pub(super) fn adjuntas_de_la_derrotada(&mut self, t: Instante, columna: u64) -> Mercancia {
         let adjuntas = self.estado.ejercitos[&columna].caravanas_adjuntas.clone();
         let mut perdida = Mercancia::new();
         if adjuntas.is_empty() {
@@ -485,7 +488,7 @@ impl Nucleo {
         }
         let (origen, dueno) = (k.origen as u64, self.estado.asentamientos.get(&(k.origen as u64)).map(|a| a.faccion));
         let donde = self.posicion_de_caravana(x, t).unwrap_or(k.posicion);
-        let guerra = self.comprobar_agresion(e, t, donde, dueno, declara_guerra)?;
+        let guerra = self.comprobar_agresion(e, t, donde, 0, dueno, declara_guerra)?;
 
         let modalidad = asalto::modalidad_de(self.zona_en(donde, dueno));
         if self.estado.reglas.batallas_en_unity {
@@ -589,7 +592,7 @@ impl Nucleo {
         let v = self.estado.version;
         let b = self.estado.combate.bandidos.get(&x).ok_or_else(|| Respuesta::rechazo(rechazos::CAMPAMENTO_DE_BANDIDOS_DESCONOCIDO, format!("bandidos-{x}"), v))?;
         let (nivel, donde, origen) = (b.nivel, b.posicion, b.origen);
-        self.comprobar_agresion(&self.estado.ejercitos[&id], t, donde, None, false)?;
+        self.comprobar_agresion(&self.estado.ejercitos[&id], t, donde, self.estado.reglas.economia.datos.tamanos.campamento_bandidos, None, false)?;
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_campamento(t, heroe, id, x);
             self.abrir_batalla_de_ataque(t, ap, None);
@@ -713,8 +716,8 @@ impl Nucleo {
         if plaza.faccion == yo {
             return Err(rechazo(rechazos::COMBATE_PLAZA_PROPIA, "no se asedia una plaza de tu Facción"));
         }
-        let (faccion_vieja, posicion) = (plaza.faccion, plaza.posicion);
-        let guerra = self.comprobar_agresion(e, t, posicion, Some(faccion_vieja), declara_guerra)?;
+        let (faccion_vieja, posicion, huella) = (plaza.faccion, plaza.posicion, self.radio_de_plaza(plaza));
+        let guerra = self.comprobar_agresion(e, t, posicion, huella, Some(faccion_vieja), declara_guerra)?;
         if esta_protegida(plaza.protegida_hasta, t) {
             return Err(rechazo(rechazos::COMBATE_PLAZA_PROTEGIDA, "esa plaza está protegida (recién fundada o conquistada): todavía no se la puede asediar"));
         }
@@ -836,7 +839,7 @@ impl Nucleo {
         }
         let donde = self.posicion_de_pueblo(x).ok_or_else(|| rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado"))?;
         let faccion_madre = self.estado.asentamientos[&madre].faccion;
-        let guerra = self.comprobar_agresion(e, t, donde, Some(faccion_madre), declara_guerra)?;
+        let guerra = self.comprobar_agresion(e, t, donde, self.radio_de_pueblo(pueblo), Some(faccion_madre), declara_guerra)?;
         let cr = self.estado.reglas.economia.combate.clone();
         let mut atac = self.tropa_de_columna(id, t, cr.batalla.capacidad_resto);
         if !atac.escuadras.iter().any(Escuadra::con_soldados) {

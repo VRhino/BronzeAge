@@ -45,8 +45,7 @@ fn sitio_en(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, region: u8, lejos: &[
     let c = comun::real::campamento(m, i);
     for r in (0..16).map(|k| 40_000 + k * 10_000) {
         for g in (0..360).step_by(10) {
-            let a = f64::from(g).to_radians();
-            let p = Punto::new(c.x + (r as f64 * a.cos()) as i64, c.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(c, r as i64, g as i32);
             let libre = n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde);
             if m.region_en(p.x, p.y) == Some(region) && libre && lejos.iter().all(|q| q.dist(p) >= 90_000) {
                 return p;
@@ -486,12 +485,22 @@ fn tomar_una_orden_de_compra_lleva_la_mercancia_de_la_plaza_la_vende_y_el_oro_en
 
 // ───────────────────────────── 4. Los mercenarios de la región ─────────────────────────────
 
-/// Tres bots ofrecidos: uno en el campamento 0 y otro en el 6 (de la región de `p1`), y otro en el 1 (de otra).
+/// Los campamentos de los bots de [`tres_bots`]: el 0, otro de la región de `p1` si el mundo tiene alguno (si no, el 0 otra vez: dos bots en el mismo campamento) y el
+/// primero de otra región. Se buscan en el mundo acordado, no se fijan a mano.
+fn campamentos_de_los_bots(e: &E) -> (u32, u32, u32) {
+    let m = comun::real::mundo().expect("hay mundo");
+    let region_de = |c: usize| m.0.region_en(comun::real::campamento(&m.0, c).x, comun::real::campamento(&m.0, c).y);
+    assert_eq!(region_de(0), Some(e.region), "el campamento 0 cae en la región de la plaza");
+    let total = m.0.campamentos().len();
+    let otro = (1..total).find(|&c| region_de(c) == Some(e.region)).unwrap_or(0);
+    let fuera = (1..total).find(|&c| region_de(c) != Some(e.region)).expect("un campamento de otra región");
+    (0, otro as u32, fuera as u32)
+}
+
+/// Tres bots ofrecidos: dos en campamentos de la región de `p1` y otro en uno de otra región ([`campamentos_de_los_bots`]).
 fn tres_bots(e: &mut E) -> (u64, u64, u64) {
-    let region_de = |c: usize| comun::real::mundo().and_then(|m| m.0.region_en(comun::real::campamento(&m.0, c).x, comun::real::campamento(&m.0, c).y));
-    assert_eq!((region_de(0), region_de(6)), (Some(e.region), Some(e.region)), "los campamentos 0 y 6 caen en la región de la plaza");
-    assert_ne!(region_de(1), Some(e.region), "el 1, en otra");
-    (mc::bot_ofrecido(&mut e.n, "bot-a", 0), mc::bot_ofrecido(&mut e.n, "bot-b", 6), mc::bot_ofrecido(&mut e.n, "bot-c", 1))
+    let (ca, cb, cc) = campamentos_de_los_bots(e);
+    (mc::bot_ofrecido(&mut e.n, "bot-a", ca), mc::bot_ofrecido(&mut e.n, "bot-b", cb), mc::bot_ofrecido(&mut e.n, "bot-c", cc))
 }
 
 #[test]
@@ -499,9 +508,10 @@ fn la_taberna_enseña_gratis_el_tablon_de_los_campamentos_de_su_region_y_una_pla
     let m = con_mundo!();
     let mut e = escenario(m, true);
     let (a, b, c) = tres_bots(&mut e);
+    let (_, cb, _) = campamentos_de_los_bots(&e);
     let plaza = interior::asentamiento(&e.n, e.p1).expect("la plaza existe");
     let ofertas: Vec<(&str, &str)> = plaza.mercenarios_region.iter().map(|o| (o.heroe_id.as_str(), o.campamento_id.as_str())).collect();
-    assert_eq!(ofertas, vec![(ids::heroe(a).as_str(), ids::campamento(0).as_str()), (ids::heroe(b).as_str(), ids::campamento(6).as_str())], "los de su región, por héroe; no el de otra");
+    assert_eq!(ofertas, vec![(ids::heroe(a).as_str(), ids::campamento(0).as_str()), (ids::heroe(b).as_str(), ids::campamento(cb).as_str())], "los de su región, por héroe; no el de otra");
     assert!(!ofertas.iter().any(|(h, _)| *h == ids::heroe(c)));
     assert!(plaza.mercenarios_region.iter().all(|o| !o.tarifas.is_empty() && o.ficha.is_some()), "con la forma del tablón del campamento");
     let del_campamento = interior::campamento_por_dentro(&e.n, 0, propios::Espectador::Admin).unwrap();
@@ -549,7 +559,7 @@ fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o
     let (a, _, c) = tres_bots(&mut e);
     let (p1, eva, civ, gob) = (e.p1, e.eva, e.civ, e.gob);
     let firma = |heroe, mercenario, pagar_con| Comando::ContratarMercenario { heroe, mercenario, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con };
-    assert_eq!(mc::rechazo(&mut e.n, "eva", firma(eva, c, None)), rechazos::MERCENARIO_FUERA_DE_LA_REGION, "el campamento 1 cae en otra región");
+    assert_eq!(mc::rechazo(&mut e.n, "eva", firma(eva, c, None)), rechazos::MERCENARIO_FUERA_DE_LA_REGION, "el campamento de `c` cae en otra región");
     assert_eq!(mc::rechazo(&mut e.n, "eva", firma(eva, c, Some(PagarCon::Monedas))), rechazos::MERCENARIO_FUERA_DE_LA_REGION);
     // Fuera del campamento solo valen el almacén de la plaza y las monedas.
     for forma in [PagarCon::AlmacenPersonal, PagarCon::Carro] {
@@ -559,9 +569,12 @@ fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, a, None)), rechazos::NO_AUTORIZADO);
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, a, Some(PagarCon::Monedas))), rechazos::MERCENARIO_SIN_ALCANCE);
     let r = mc::dar(&mut e.n, "gob", firma(gob, a, None));
-    assert!(!r.aceptada() || mc::contrato(&e.n, a).is_some_and(|c| c.firmado_por == gob), "el Gobernador de la plaza también firma con su almacén: {r:?}");
+    // Revisión del 2026-11-29 (hallazgo 27): antes `!r.aceptada() || ..` pasaba también con la firma rechazada.
+    assert!(r.aceptada(), "el Gobernador de la plaza también firma con su almacén: {r:?}");
+    assert_eq!(mc::contrato(&e.n, a).map(|c| c.firmado_por), Some(gob));
     // En el campamento el almacén de la plaza no paga, y quien no está en el campamento ni en una plaza suya con Taberna no llega a la puerta.
-    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: civ, ubicacion: Ubicacion::Mercenarios(1) });
+    let (_, _, de_c) = campamentos_de_los_bots(&e);
+    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: civ, ubicacion: Ubicacion::Mercenarios(de_c) });
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, c, Some(PagarCon::AlmacenPlaza))), rechazos::ORDEN_FORMA_INVALIDA);
     let mut sin = escenario(m, false);
     let (a, _, _) = tres_bots(&mut sin);
@@ -621,7 +634,8 @@ fn el_fondo_de_la_plaza_corto_quien_no_firma_por_la_plaza_el_campamento_y_la_pro
     assert_eq!((fondo(&e.n, p1), e.n.heroe(a).unwrap().heroe.monedas, mc::ofrecido(&e.n, a)), (monedas - 1, del_bot, true), "y no cambia nada");
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, a)), rechazos::NO_AUTORIZADO, "con el fondo firman el Rey, el Embajador o el Gobernador");
 
-    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: civ, ubicacion: Ubicacion::Mercenarios(1) });
+    let (_, _, de_c) = campamentos_de_los_bots(&e);
+    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: civ, ubicacion: Ubicacion::Mercenarios(de_c) });
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, c)), rechazos::ORDEN_FORMA_INVALIDA, "en el campamento el fondo de la plaza no paga");
 
     // Contratado con el almacén de la plaza, la prórroga es en persona, en su campamento base, y allí el fondo no la paga.
@@ -664,8 +678,8 @@ fn el_rumor_de_las_vetas_de_estano_explora_los_yacimientos_de_la_region_y_no_se_
     let despues = estano_de(&e, region);
     assert!(despues.iter().all(|&(_, explorado)| explorado), "todos los yacimientos de la región quedan explorados: {despues:?}");
     // Lo de otras regiones no: el rumor es de la región de la taberna.
-    let otra = e.n.estado().asentamientos[&e.p4].posicion;
-    let otra = m.0.region_en(otra.x, otra.y).unwrap();
+    // (otra región con estaño: la de la plaza 4 dejó de tenerlo con el mundo del 2026-11-29)
+    let otra = (0..=u8::MAX).find(|&r| r != region && !estano_de(&e, r).is_empty()).expect("otra región con estaño");
     let fuera = estano_de(&e, otra);
     assert!(fuera.iter().any(|&(_, explorado)| !explorado), "el estaño de otra región sigue sin explorar: {fuera:?}");
     // Ya no hay nada nuevo que contar: se rechaza sin cobrar.

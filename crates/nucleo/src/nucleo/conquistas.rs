@@ -138,6 +138,8 @@ impl Nucleo {
         let defensores: Vec<u64> = lucharon.iter().map(|(h, _)| *h).collect();
         let robado = self.pierden_la_mitad_del_carro(&defensores);
 
+        // Sus convocatorias se disuelven antes de desalojar a nadie (hallazgo 33).
+        self.disolver_convocatorias_de_plaza(t, plaza);
         // 3. Los residentes y quien estaba dentro (Combate §9).
         let refugio_de = refugio(&self.estado.asentamientos.values().filter(|a| a.faccion == vieja && a.id != plaza).map(|a| (a.id as u32, a.posicion.dist(posicion))).collect::<Vec<_>>());
         // Un artefacto de mundo siempre trae campamentos de mercenarios; sin ellos nadie se queda sin casa porque no hay casa que dar.
@@ -212,9 +214,11 @@ impl Nucleo {
         self.anotar_sucesos(plaza, t, &sucesos.unwrap_or_default());
     }
 
-    /// Quien estaba dentro y no trajo columna sale a la calle con todo lo suyo (Combate §9, Entrar con todo): nace una columna personal quieta en `posicion`, con el
+    /// Quien estaba dentro y no trajo columna sale a la calle con todo lo suyo (Combate §9, Entrar con todo): nace una columna personal quieta en el borde de lo que hay en `posicion`, con el
     /// carro que llevaba (el de su residencia), los víveres del héroe y las escuadras con que defendió y sobrevivieron. Devuelve su id.
     pub(super) fn columna_de_salida(&mut self, t: Instante, heroe: u64, posicion: Punto, faccion: Option<u32>, escuadras: &[u64]) -> u64 {
+        // En el contorno de lo que hay en `posicion` (2026-11-23), no en su centro.
+        let posicion = self.al_borde(posicion);
         let mr = self.militar_de(faccion);
         let id = self.nuevo_id();
         let hn = self.heroe_mut(heroe);

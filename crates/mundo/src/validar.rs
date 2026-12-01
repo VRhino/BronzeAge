@@ -78,7 +78,7 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
     }
     let mundo = Mundo {
         artefacto: a, columnas, filas, altura, terreno, fertilidad, fertilidad_vid, fertilidad_oliva, fertilidad_cebada, fertilidad_sesamo, region, humedad, densidad_bosque, anillos,
-        transitable, coste, vados,
+        transitable, coste, vados, relieve: Default::default(), mar: Default::default(),
     };
 
     // 4. Regiones y vectoriales.
@@ -88,6 +88,7 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
     en_tierra(&mundo)?;
     alijos(&mundo)?;
     cuotas_de_metales(&mundo)?;
+    nodos_fuera_de_la_orilla(&mundo)?;
     parcelas(&mundo, op.rp * 2 * MILESIMAS)?;
     campamentos(&mundo, op.separacion_campamentos * MILESIMAS)?;
     Ok(mundo)
@@ -229,7 +230,12 @@ fn cuotas_de_metales(m: &Mundo) -> R<()> {
         let mut hay = [0u32; 3];
         for n in m.nodos().iter().filter(|n| n.tipo == tipo) {
             let i = REPARTO.iter().position(|(a, _)| Some(*a) == n.anillo.as_deref());
-            hay[i.ok_or_else(|| ErrorMundo::AnilloInvalido { tipo: tipo.into(), id: n.id.clone(), anillo: n.anillo.clone() })?] += 1;
+            let i = i.ok_or_else(|| ErrorMundo::AnilloInvalido { tipo: tipo.into(), id: n.id.clone(), anillo: n.anillo.clone() })?;
+            // El anillo declarado es el del ráster en su posición: el reparto que se valida es el que se juega (hallazgo 55). REPARTO va en el orden del enum.
+            if n.posicion.and_then(|p| m.anillo_en(p.x, p.y)).map(|a| a as usize) != Some(i + 1) {
+                return Err(ErrorMundo::AnilloNoCoincide { tipo: tipo.into(), id: n.id.clone(), anillo: REPARTO[i].0 });
+            }
+            hay[i] += 1;
         }
         let esperado = cuotas(hay.iter().sum());
         for i in 0..3 {
@@ -239,6 +245,42 @@ fn cuotas_de_metales(m: &Mundo) -> R<()> {
         }
     }
     Ok(())
+}
+
+/// Lo más cerca del trazo de un río que puede quedar un nodo, en milésimas: lo que pide el motor para levantar su pueblo con el río navegable (`ORILLA_RIO`: 1,5 u de media
+/// anchura más 1,27 u del radio del pueblo de `TAMANOS_MAPA`), redondeado. El generador deja 3 u.
+pub(crate) const ORILLA_NODO: i64 = 2_800;
+
+/// Ningún nodo en la orilla de un río (2026-11-29): antes el motor los dejaba sin explotar y el aviso de viabilidad de una fundación los contaba. Los tramos van en una
+/// rejilla de [`TAMANO_CELDA`], ensanchados en [`ORILLA_NODO`]: cada nodo solo mira los de su celda.
+fn nodos_fuera_de_la_orilla(m: &Mundo) -> R<()> {
+    let lado = TAMANO_CELDA as i64;
+    let mut celdas: HashMap<(i64, i64), Vec<(Punto, Punto)>> = HashMap::new();
+    for r in m.rios() {
+        for w in r.puntos.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            for y in (a.y.min(b.y) - ORILLA_NODO).div_euclid(lado)..=(a.y.max(b.y) + ORILLA_NODO).div_euclid(lado) {
+                for x in (a.x.min(b.x) - ORILLA_NODO).div_euclid(lado)..=(a.x.max(b.x) + ORILLA_NODO).div_euclid(lado) {
+                    celdas.entry((x, y)).or_default().push((a, b));
+                }
+            }
+        }
+    }
+    for n in m.nodos() {
+        let Some(p) = n.posicion else { continue };
+        let cerca = celdas.get(&(p.x.div_euclid(lado), p.y.div_euclid(lado))).is_some_and(|v| v.iter().any(|&(a, b)| dist_a_tramo(p, a, b) < ORILLA_NODO as f64));
+        if cerca {
+            return Err(ErrorMundo::NodoEnLaOrilla { id: n.id.clone(), posicion: (p.x, p.y) });
+        }
+    }
+    Ok(())
+}
+
+fn dist_a_tramo(p: Punto, a: Punto, b: Punto) -> f64 {
+    let (dx, dy, px, py) = ((b.x - a.x) as f64, (b.y - a.y) as f64, (p.x - a.x) as f64, (p.y - a.y) as f64);
+    let l = dx * dx + dy * dy;
+    let t = if l > 0.0 { ((px * dx + py * dy) / l).clamp(0.0, 1.0) } else { 0.0 };
+    (px - t * dx).hypot(py - t * dy)
 }
 
 fn distancia(a: Punto, b: Punto) -> i64 {

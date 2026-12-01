@@ -109,9 +109,12 @@ impl Esc {
     }
     /// La columna marcha hasta `destino` y llega.
     fn llevar(&mut self, cuenta: &str, col: u64, destino: Punto) {
-        self.ok(cuenta, Comando::MarcharA { ejercito: col, destino });
-        let fin = self.n.ejercito(col).unwrap().plan.fin().unwrap();
-        self.n.avanzar_hasta(fin);
+        // Si ya está (en el contorno de la plaza a la que va), no cambia nada.
+        let r = self.ord(cuenta, Comando::MarcharA { ejercito: col, destino });
+        assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
+        if let Some(fin) = self.n.ejercito(col).unwrap().plan.fin() {
+            self.n.avanzar_hasta(fin);
+        }
     }
     fn dar(&mut self, plaza: u64, recurso: Recurso, cantidad: i64) {
         let r = self.ord("admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad });
@@ -187,6 +190,13 @@ fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_
     e.ok("beto", Comando::UnirseEnCampo { heroe: beto, ejercito: col });
     assert_eq!(e.n.heroe(beto).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(col));
     assert_eq!(e.no("beto", Comando::GuardarEnAlmacenPersonal { heroe: beto, recurso: Madera, cantidad: 1_000 }), rechazos::COLUMNA_SOLO_EL_LIDER);
+    // Tampoco paga con ese carro en el campamento: ni compra ni recluta con el oro del Líder (revisión del 2026-11-29, hallazgo 21).
+    assert_eq!(e.no("beto", Comando::ComprarEnCampamento { heroe: beto, campamento: 0, recurso: Cobre, cantidad: 1_000, pagar_con: Some(PagarCon::Carro) }), rechazos::COLUMNA_SOLO_EL_LIDER);
+    assert_eq!(e.no("beto", Comando::ReclutarEnCampamento { heroe: beto, tropa: Tropa::MiliciaLanceros, pagar_con: PagarCon::Carro }), rechazos::COLUMNA_SOLO_EL_LIDER);
+    // Ni compra en la taberna del campamento, de visita, con el carro de la columna (hallazgo 99: la prueba que le faltaba al 78).
+    e.ok("admin", Comando::FijarResidencia { heroe: beto, residencia: None });
+    let mirada = Comando::ComprarMirada { heroe: beto, origen: nucleo::memoria::OrigenIntel::Campamento(0), centro: campamento(&m.0, 0) };
+    assert_eq!(e.no("beto", mirada), rechazos::COLUMNA_SOLO_EL_LIDER);
     assert_eq!(e.no("beto", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso: Oro, cantidad: 1_000 }), rechazos::NO_AUTORIZADO, "el héroe no es suyo");
 
     // Lejos de la puerta de su residencia, no; y sin residencia no hay almacén.
@@ -459,7 +469,7 @@ fn renombrar_una_caravana_recorta_el_nombre_lo_proyecta_y_viaja_en_la_foto() {
     // Viaja en la foto (BAN55).
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!(s.comercio.flota.iter().find(|c| c.id == k).unwrap().nombre, "á".repeat(32));
     // Vacío: se queda sin nombre.

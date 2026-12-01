@@ -390,8 +390,7 @@ fn claro(e: &E, m: &M) -> Punto {
 fn bandidos(e: &mut E, m: &M, centro: Punto, nivel: u8) -> u64 {
     for radio in (0..40).map(|k| 4_000 + 2_000 * k) {
         for grado in (0..360).step_by(45) {
-            let a = f64::from(grado).to_radians();
-            let p = pisable(&m.0, Punto::new(centro.x + (radio as f64 * a.cos()) as i64, centro.y + (radio as f64 * a.sin()) as i64), 0, 0);
+            let p = pisable(&m.0, comun::real::hacia(centro, radio as i64, grado as i32), 0, 0);
             let r = mc::dar(&mut e.n, "admin", Comando::ColocarBandidos { posicion: p, nivel });
             if r.aceptada() {
                 return r.creadas[0];
@@ -658,6 +657,8 @@ fn una_caravana_que_llega_da_el_renombre_de_la_escolta_y_cuenta_buen_camino_a_qu
         assert_eq!(antes, d.plazo(7).unwrap().renombre);
 
         mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: ajena, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
+        let sale = e.n.ahora() + 2 * MIN; // la preparación mínima, aunque sea de un carro (bloque E, 2026-11-23)
+        e.n.avanzar_hasta(sale);
         let llegada = e.n.caravana(k).and_then(|c| c.plan.as_ref()?.fin()).expect("sale y viaja");
         e.n.avanzar_hasta(llegada - 1);
         assert_eq!(e.del_contrato(bot), antes, "mientras viaja no ha ganado nada");
@@ -898,4 +899,86 @@ fn con_servidores_de_batalla_el_ataque_da_su_renombre_al_aplicarse_el_resultado_
         let gana = ganador == Lado::Atacante;
         assert_eq!(e.del_contrato(bot), antes + if gana { d.renombre.atacar.ejercito } else { 0 }, "{ganador:?}");
     }
+}
+
+/// Revisión del 2026-11-29 (hallazgo 95, decisión del autor): quien guarda una caravana que va adjunta al ejército en que va la defiende al defender el ejército. Si le atacan y gana,
+/// cobra `defensaGanada` y cuenta Muralla, con números y con Unity.
+#[test]
+fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atacan_cobra_la_defensa() {
+    let m = con_mundo!();
+    for unity in [false, true] {
+        let mut e = E::sobre(m, mc::nucleo_con(m, |r| r.batallas_en_unity = unity));
+        mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
+        let rey = e.rey;
+        let k = caravana_para_comerciar(&mut e);
+        // El mercenario acompaña la convocatoria de capi con tropa fuerte; ya en el ejército, el Rey le manda guardar la caravana, que va adjunta.
+        let (lider, convocatoria) = convocatoria_de_capi(&mut e);
+        let bot = e.bot("bot-1");
+        e.contrata(rey, bot, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 7);
+        let fuertes = [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::MiliciaLanceros];
+        let escuadras: Vec<u64> = fuertes.iter().map(|&t| mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) }).creadas[0]).collect();
+        mc::ok(&mut e.n, "bot-1", Comando::UnirseAConvocatoria { heroe: bot, convocatoria, escuadras, carga: vec![] });
+        let columna = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
+        mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo: TipoOrden::Guardar, objetivo: Objetivo::Caravana(k) });
+        mc::ok(&mut e.n, "admin", Comando::AdjuntarCaravana { caravana: k, ejercito: columna });
+        let donde = claro(&e, m);
+        mc::ok(&mut e.n, "capi", Comando::MarcharA { ejercito: columna, destino: donde });
+        let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
+        e.n.avanzar_hasta(llegada);
+        let donde = e.n.ejercito(columna).unwrap().posicion_en(llegada);
+        // Un ejército débil de la Facción 2, con un humano al mando, le ataca.
+        let ejercito = e.n.crear_ejercito(e.n.ahora(), "beto", 2, Punto::new(donde.x + 1_000, donde.y), 500, 100_000).unwrap();
+        let rival = e.n.ejercito(ejercito).unwrap().columna.lider;
+        mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: rival, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
+        mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: rival, controlador: Controlador::Humano });
+        let (d, antes) = (e.datos(), e.del_contrato(bot));
+        assert_eq!(mc::contrato(&e.n, bot).and_then(|c| c.orden).map(|o| (o.tipo, o.objetivo)), Some((TipoOrden::Guardar, Objetivo::Caravana(k))));
+        mc::ok(&mut e.n, "beto", Comando::Atacar { heroe: rival, objetivo: ObjetivoAtaque::Ejercito(columna), declara_guerra: false });
+        if unity {
+            let id = e.n.batallas().next().expect("se abrió una batalla").id;
+            let t = e.n.ahora() + MIN;
+            let revision = e.n.batalla(id).unwrap().ticket.revision;
+            assert!(msg(&mut e.n, t, "as", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion(revision, &[rival]) }).aceptada());
+            assert!(msg(&mut e.n, t, "in", Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }).aceptada());
+            let res = resultado(&e.n, id, Lado::Defensor);
+            assert!(msg(&mut e.n, t + MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
+        }
+        assert!(e.n.heroe_herido(rival), "con Unity: {unity}; ganó el ejército que escolta");
+        assert_eq!((e.del_contrato(bot), medalla(&e.ficha(bot), Medalla::Muralla)), (antes + d.renombre.defensa_ganada, (1, 0)), "con Unity: {unity}");
+    }
+}
+
+/// Revisión del 2026-11-29 (hallazgo 96, decisión del autor): con Unity, la escolta cedida que defiende una caravana suelta y gana da a su dueño, si la guarda con su orden, el renombre
+/// de la defensa, como con números.
+#[test]
+fn con_unity_la_escolta_cedida_que_defiende_su_caravana_y_gana_cobra_la_defensa() {
+    let m = con_mundo!();
+    let mut e = E::sobre(m, mc::nucleo_con(m, |r| r.batallas_en_unity = true));
+    mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
+    let (rey, plaza, ajena) = (e.rey, e.plaza, e.ajena);
+    let k = caravana_para_comerciar(&mut e);
+    let bot = e.bot("bot-1");
+    e.contrata(rey, bot, Trabajo::Escoltar, Objetivo::Caravana(k), 7);
+    mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
+    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
+    let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
+    mc::ok(&mut e.n, "bot-1", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+    mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: ajena, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
+    let sale = e.n.ahora() + 2 * MIN;
+    e.n.avanzar_hasta(sale + 30 * MIN);
+    let donde = e.n.caravana(k).and_then(|c| c.plan.as_ref()?.posicion_en(e.n.ahora())).expect("viaja");
+    let ejercito = e.n.crear_ejercito(e.n.ahora(), "beto", 2, donde, 500, 100_000).unwrap();
+    let rival = e.n.ejercito(ejercito).unwrap().columna.lider;
+    mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: rival, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
+    mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: rival, controlador: Controlador::Humano });
+    let (d, antes) = (e.datos(), e.del_contrato(bot));
+    mc::ok(&mut e.n, "beto", Comando::Atacar { heroe: rival, objetivo: ObjetivoAtaque::Caravana(k), declara_guerra: false });
+    let id = e.n.batallas().next().expect("se abrió una batalla").id;
+    let t = e.n.ahora() + MIN;
+    let revision = e.n.batalla(id).unwrap().ticket.revision;
+    assert!(msg(&mut e.n, t, "as", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion(revision, &[rival]) }).aceptada());
+    assert!(msg(&mut e.n, t, "in", Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }).aceptada());
+    let res = resultado(&e.n, id, Lado::Defensor);
+    assert!(msg(&mut e.n, t + MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
+    assert_eq!((e.del_contrato(bot), medalla(&e.ficha(bot), Medalla::Muralla)), (antes + d.renombre.defensa_ganada, (1, 0)));
 }

@@ -56,7 +56,7 @@ pub const CLASES: [Clase; 15] = [
 
 /// El héroe de la sesión de una cuenta: el de verdad si lo hay y, si no, el primer héroe de campo.
 pub fn heroe_de_sesion(e: &Estado, cuenta: &str) -> Option<u64> {
-    e.militar.heroes.values().filter(|h| h.cuenta == cuenta).min_by_key(|h| (h.sintetico, h.heroe.id)).map(|h| h.heroe.id)
+    e.militar.heroes_de_cuenta(cuenta).iter().filter_map(|h| e.militar.heroes.get(h)).min_by_key(|h| (h.sintetico, h.heroe.id)).map(|h| h.heroe.id)
 }
 
 /// El héroe de la sesión de la cuenta de `h`. Un héroe de verdad lo es siempre; solo el de campo obliga a buscar.

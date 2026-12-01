@@ -19,29 +19,22 @@ use contrato::v1::{self as pb, entidad::Cuerpo, mensaje_de_cliente as mc, mensaj
 use militar::catalogo::Tropa;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use mundo::{Mundo, OpcionesValidacion};
+use mundo::Mundo;
 use nucleo::proyeccion::ids;
 use nucleo::{Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas, Resultado, Respuesta};
 use rutas::Rutas;
 use servidor::prueba::{hola, ClientePrueba};
 use std::collections::BTreeSet;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
+/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
-    static M: OnceLock<Option<M>> = OnceLock::new();
-    M.get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
-        let f = std::fs::read_dir(dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with("mundo-"))?;
-        let m = Mundo::cargar(&std::fs::read(f.path()).ok()?, &OpcionesValidacion::default()).expect("artefacto válido");
-        let r = Arc::new(Rutas::desde_mundo(&m));
-        Some((Arc::new(m), r))
-    })
-    .as_ref()
+    comun::real::mundo()
 }
 
 macro_rules! con_mundo {
@@ -682,8 +675,7 @@ fn tramo_sin_bandidos(e: &Esc) -> (Punto, Punto) {
     let centro = e.pos(e.a);
     for r in (80..=240).step_by(20).map(|k| k * 1_000) {
         for g in (0..360).step_by(15) {
-            let a = (g as f64).to_radians();
-            let p = Punto::new(centro.x + (r as f64 * a.cos()) as i64, centro.y + (r as f64 * a.sin()) as i64);
+            let p = comun::real::hacia(centro, r as i64, g as i32);
             let (medio, fin) = (Punto::new(p.x + 30_000, p.y), Punto::new(p.x + 60_000, p.y));
             if [p, medio, fin].into_iter().all(libre) {
                 return (p, fin);
@@ -777,6 +769,36 @@ async fn los_bandidos_que_acosan_a_una_columna_de_bots_juegan_una_batalla_sin_hu
     assert_eq!((b.iniciada_por, b.estado, b.ticket.atacante.faccion, b.bloqueo.campamento), (0, combate::ciclo::EstadoBatalla::Aplicada, None, Some(campamento as u32)), "nadie la inició");
     assert!(n.caravana(caravana).is_some(), "ganaron los defensores: la caravana sigue");
     assert!(n.campamento_de_bandidos(campamento).is_none(), "y los bandidos que la emboscaron caen (2026-11-06)");
+}
+
+/// Revisión del 2026-11-29 (hallazgo 17): un campamento de bandidos que ya está en una batalla (aquí, atacado por otra columna) no acosa a la columna con caravanas que
+/// pasa por su radio; si cayera en la primera, la segunda se resolvería contra un campamento que ya no existe.
+#[test]
+fn un_campamento_de_bandidos_en_batalla_no_acosa_a_otra_columna() {
+    let m = con_mundo!();
+    let mut e = montar(m, true);
+    let caravana = e.caravana("fundador_a", e.a);
+    let (origen, fin_del_tramo) = tramo_sin_bandidos(&e);
+    let t = e.n.ahora();
+    let col = e.n.crear_ejercito(t, "ana", 1, origen, 500, 350_000).unwrap();
+    let h_ana = e.n.ejercito(col).unwrap().columna.lider;
+    e.ok("admin", Comando::DarEscuadra { heroe: h_ana, tropa: Tropa::EspadachinesBronce, cantidad: completa(Tropa::EspadachinesBronce) });
+    e.ok("admin", Comando::AdjuntarCaravana { caravana, ejercito: col });
+    e.ok("ana", Comando::MarcharA { ejercito: col, destino: fin_del_tramo });
+    let plan = e.n.ejercito(col).unwrap().plan.clone();
+    let (t0, fin) = (plan.inicio().unwrap(), plan.fin().unwrap());
+    let donde = plan.posicion_en(t0 + (fin - t0) * 4 / 10).unwrap();
+    let campamento = e.ok("admin", Comando::ColocarBandidos { posicion: donde, nivel: 3 }).creadas[0];
+    // Otra columna ataca el campamento antes: se abre una batalla de Unity sobre él.
+    let otra = e.n.crear_ejercito(e.n.ahora(), "beto", 2, donde, 500, 350_000).unwrap();
+    let h_beto = e.n.ejercito(otra).unwrap().columna.lider;
+    e.ok("admin", Comando::DarEscuadra { heroe: h_beto, tropa: Tropa::EspadachinesBronce, cantidad: completa(Tropa::EspadachinesBronce) });
+    e.ok("beto", Comando::Atacar { heroe: h_beto, objetivo: nucleo::ObjetivoAtaque::Campamento(campamento), declara_guerra: false });
+    assert_eq!(e.n.batallas().count(), 1);
+    let llegada = llegada_al_radio(&plan, donde, e.n.ahora());
+    e.n.avanzar_hasta(llegada + 5_000);
+    assert_eq!(e.n.batallas().count(), 1, "el campamento ocupado no abre otra batalla con la columna que pasa");
+    assert!(e.n.caravana(caravana).is_some());
 }
 
 // ───────────────────────────── La Caravana de Fundación que vuelve sola ─────────────────────────────
@@ -989,7 +1011,7 @@ async fn quien_no_llega_a_conectarse_reabre_la_batalla_con_un_ticket_nuevo_para_
 /// La foto de un núcleo con un ticket de asedio congelado (plaza, edificios, recintos) y con un informe de inspección de una plaza vuelve igual; la de antes del cambio, no.
 fn la_foto_vuelve_igual(n: &Nucleo, m: &M) {
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN65");
+    assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(false), &m.0.hash().to_string()).expect("la foto vuelve");
     assert_eq!(vuelta.serializar(), bytes);
 }

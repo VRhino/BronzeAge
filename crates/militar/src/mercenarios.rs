@@ -95,6 +95,8 @@ pub enum ErrorMercenarios {
     Repetida,
     YaPrestada,
     NadaQueReponer,
+    /// La escuadra que se repondría está reservada para una batalla (como al reponer en una plaza).
+    Reservada,
 }
 
 pub struct Campamento<'a> {
@@ -150,6 +152,10 @@ pub fn reclutar(r: &Reglas, campamento: Campamento, pedido: Pedido, nuevo_id: im
     let def = r.tropas.tropa(tropa);
     let existente = heroe.escuadra_de(tropa);
     if let Some(e) = existente {
+        // Como en una plaza (`reclutamiento.rs`): lo reservado para una batalla no se repone (revisión del motor, 2026-11-29).
+        if e.reserva_batalla.is_some() {
+            return Err(ErrorMercenarios::Reservada);
+        }
         let aqui = match e.contenedor {
             Contenedor::Campamento => true,
             Contenedor::Ejercito(c) => distancia_de_columna(c).is_some_and(|d| d <= r.movimiento.radio_puerta),
@@ -387,6 +393,16 @@ mod pruebas {
     }
 
     #[test]
+    fn no_se_repone_una_escuadra_reservada_para_una_batalla() {
+        let mut m = mundo();
+        recluta(&mut m, Tropa::LancerosMimbre, 0).unwrap();
+        let e = m.h.escuadra_mut(50).unwrap();
+        e.cantidad = 15;
+        e.reserva_batalla = Some(7);
+        assert_eq!(recluta(&mut m, Tropa::LancerosMimbre, 0), Err(ErrorMercenarios::Reservada));
+    }
+
+    #[test]
     fn reponer_solo_cobra_lo_que_falta_y_no_mueve_la_escuadra() {
         let mut m = mundo();
         recluta(&mut m, Tropa::LancerosMimbre, 0).unwrap();
@@ -428,7 +444,7 @@ mod pruebas {
         m.h.escuadra_mut(50).unwrap().cantidad = 10;
         m.h.escuadra_mut(50).unwrap().contenedor = Contenedor::Ejercito(8);
         assert_eq!(recluta(&mut m, Tropa::Arqueros, 0), Err(ErrorMercenarios::YaLaTienesFuera(Contenedor::Ejercito(8))));
-        m.columnas = vec![(8, 1_999)];
+        m.columnas = vec![(8, 999)];
         assert_eq!(recluta(&mut m, Tropa::Arqueros, 0).map(|x| x.cantidad), Ok(10));
         m.h.escuadra_mut(50).unwrap().cantidad = 1;
         m.h.escuadra_mut(50).unwrap().contenedor = Contenedor::Escolta(2);
@@ -518,7 +534,7 @@ mod pruebas {
         h.escuadras[1].contenedor = Contenedor::Ejercito(8); // en una columna lejos
         h.escuadras[2].cantidad = 9;
         h.escuadras[2].contenedor = Contenedor::Ejercito(9); // en una columna a la puerta
-        let busca = |c: ColumnaId| if c == 9 { Some(2_000) } else { Some(2_001) };
+        let busca = |c: ColumnaId| if c == 9 { Some(1_000) } else { Some(1_001) };
         assert_eq!(reponer_prestamo(&r, &mut h, 3, &busca), Ok(2));
         assert_eq!((h.escuadras[0].cantidad, h.escuadras[1].cantidad, h.escuadras[2].cantidad), (30, 6, 25));
         assert_eq!(reponer_prestamo(&r, &mut h, 3, &busca), Err(ErrorMercenarios::NadaQueReponer));

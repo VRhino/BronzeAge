@@ -88,11 +88,13 @@ mod progresion;
 mod ciudadania;
 mod pueblos;
 mod pueblos_dentro;
+mod puerta;
 mod residentes;
 mod rios;
 mod salidas;
 mod taberna;
 mod logros;
+mod lugar;
 mod misiones;
 mod participacion;
 pub use participacion::Miembro;
@@ -207,7 +209,8 @@ fn hilo_de_persistencia(fotos: Fotos, mut diario: Option<Diario>, rx: mpsc::Rece
     fn con(diario: &mut Option<Diario>, op: impl FnOnce(&mut Diario) -> io::Result<()>) -> bool {
         let Some(d) = diario else { return false };
         let Err(e) = op(d) else { return true };
-        eprintln!("nucleo: la crónica no se puede escribir ({e}); no habrá más fotos hasta reiniciar");
+        // Sin huecos en la crónica (decisión del autor, confirmada el 2026-11-29): sin crónica no hay más fotos, y el aviso dice que hay que reiniciar.
+        eprintln!("nucleo: AVISO la crónica no se puede escribir ({e}): no habrá más fotos hasta reiniciar el servidor, y cuanto más se tarde más órdenes repetirá al arrancar. Reinícialo cuanto antes.");
         *diario = None;
         false
     }
@@ -321,6 +324,12 @@ impl Nucleo {
     /// Abre (o crea) el almacén en `dir`, recupera el mundo (última foto + registro) y sigue escribiendo en él.
     /// Si el directorio está vacío arranca un mundo nuevo. Falla si el registro no se puede reproducir.
     pub fn con_persistencia(a: Arranque, dir: &Path, config: persistencia::Config) -> io::Result<Nucleo> {
+        Self::con_persistencia_y(a, dir, config, Vec::new())
+    }
+
+    /// [`Nucleo::con_persistencia`] con sus generadores registrados **antes** de repetir el registro: lo que emiten al muestrear (la visión) se rehace igual que
+    /// en el proceso vivo, con la misma versión y la misma crónica.
+    pub fn con_persistencia_y(a: Arranque, dir: &Path, config: persistencia::Config, generadores: Vec<Box<dyn GeneradorDeEventos>>) -> io::Result<Nucleo> {
         let almacen = Almacen::abrir(dir, config)?;
         let rec = almacen.recuperar()?;
         let foto_instante = rec.foto.as_ref().map(|f| f.instante);
@@ -332,6 +341,9 @@ impl Nucleo {
         // La crónica guardada llega hasta la versión de la foto; lo posterior lo vuelve a escribir la repetición del registro (Sistema 6 §5.3).
         let (diario, avisos_cronica) = Diario::abrir(&dir.join(cronica::DIRECTORIO), config.max_segmento, estado.version)?;
         let mut n = Self::construir(a, estado);
+        for g in generadores {
+            n.agregar_generador(g);
+        }
         n.cronica = Some(Vec::new());
         if !recuperado {
             n.sembrar_el_mundo();
@@ -867,11 +879,12 @@ impl Nucleo {
         self.procesar_hasta(t);
         let mut vistos = std::collections::HashSet::new();
         let mut candidatas: Vec<(usize, PeticionRuta)> = Vec::new();
+        let de_columna = self.opciones_de_columna();
         for (i, p) in peticiones.iter().enumerate() {
             if let Comando::MarcharA { ejercito, destino } = &p.comando {
                 if let (Some(e), true) = (self.estado.ejercitos.get(ejercito), vistos.insert(*ejercito)) {
                     if self.estado.visto(&p.actor, &p.peticion_id).is_none() {
-                        candidatas.push((i, PeticionRuta { origen: e.posicion_en(t), destino: *destino, opciones: Opciones::de_columna() }));
+                        candidatas.push((i, PeticionRuta { origen: e.posicion_en(t), destino: self.destino_de_marcha(*destino), opciones: de_columna.clone() }));
                     }
                 }
             }
@@ -971,10 +984,14 @@ impl Nucleo {
                     return r;
                 }
                 let (id, origen, marchando, lider) = (e.id, e.posicion_en(t), e.marchando(), e.columna.lider);
+                // A un lugar del mapa (una plaza, un pueblo, una avanzada, un campamento) se llega a su contorno, por donde entra la ruta, y a un punto
+                // dentro de lo que ocupa, al punto del contorno más cercano (2026-11-23): la columna espera fuera.
                 let camino = precalculado.unwrap_or_else(|| {
                     self.metricas.rutas_calculadas += 1;
-                    self.rutas.ruta_con(&mut self.escritorio, origen, *destino, &Opciones::de_columna())
+                    let (hasta, opciones) = (self.destino_de_marcha(*destino), self.opciones_de_columna());
+                    self.rutas.ruta_con(&mut self.escritorio, origen, hasta, &opciones)
                 });
+                let camino = camino.map(|c| self.cortar_en_el_contorno(c, *destino));
                 let Some(camino) = camino else {
                     return Respuesta::rechazo(rechazos::RUTA_IMPOSIBLE, "no hay ruta por tierra hasta el destino", v);
                 };
@@ -1446,6 +1463,11 @@ impl Nucleo {
     pub fn foto_ahora(&mut self) {
         self.volcar_log();
         let Some(p) = &mut self.persist else { return };
+        // Antes de pedir la foto nueva se borran los segmentos que ya cubren las fotos escritas (revisión del 2026-11-29): antes solo se
+        // compactaba al apagar limpio y en semanas de partida el registro crecía sin tope. Solo mira fotos ya en disco y válidas.
+        if let Err(e) = p.almacen.compactar() {
+            eprintln!("nucleo: no se pudo compactar el registro: {e}");
+        }
         let secuencia = p.almacen.registro().siguiente_secuencia() - 1;
         let datos = self.estado.serializar();
         p.desde_foto = 0;
@@ -1474,6 +1496,8 @@ impl Nucleo {
         self.esperar_fotos();
         let Some(p) = &mut self.persist else { return Err(io::Error::other("el núcleo no tiene persistencia")) };
         p.almacen.registro().sincronizar()?;
+        // Con la foto de ahora ya en disco, lo anterior a ella no hace falta: se copia menos y el mundo se para menos tiempo.
+        p.almacen.compactar()?;
         copiar_carpeta(&p.dir, destino)
     }
 
@@ -1483,7 +1507,9 @@ impl Nucleo {
         if self.persist.as_ref().is_some_and(|p| p.ultimo_instante_log < t) {
             self.registrar(t, ENTRADA_AVANCE, Vec::new());
         }
-        self.volcar_log();
+        // Una foto al apagar (revisión del 2026-11-29): sin ella, el binario siguiente repetía hasta `foto_cada` entradas con sus reglas, y una
+        // orden que ahora se rechaza dejaba el servidor sin arrancar.
+        self.foto_ahora();
         self.esperar_fotos();
         if let Some(p) = &mut self.persist {
             p.almacen.registro().sincronizar()?;
