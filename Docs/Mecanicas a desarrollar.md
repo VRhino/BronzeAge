@@ -31,6 +31,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 76 | BOTS / ADMIN | Lo que piden la clase y los objetos del héroe a BotsBrain y al AdminClient (D21, 2026-11-12). Sección «76» | el motor rechaza un héroe sin clase |
 | 78 | BATALLA / MUNDO | Campo de batalla del lugar (diseño de Conquest del 2026-11-22, en `Docs/Design/Campo_De_Batalla_Del_Lugar.md` de Conquest; aquí solo lo que toca al motor): el mapa interior de la batalla sale del punto del mundo (relieve, río y vado, costa, bosque, caminos), con escala interna de 8 u por 600 m. El vado es el único paso y el único efecto nuevo. Sección «78» | el ticket trae `mapa_referencia{mapa_id, centro}`, pero Conquest lo ignora y carga siempre el mismo campo plano |
 | 81 | MILITAR / POLÍTICA | Conquista programada (propuesta del autor del 2026-11-28, sin cerrar): la guerra abierta sigue 24 h, pero una ciudad solo cambia de dueño por una campaña con campamento de asedio, declaración, 48 h de preaviso y batallas citadas en el calendario de las dos Facciones; con ella, Facciones de 30 a 100 miembros y de 1 a 10 ciudades fundables. Sección «81» | el asedio es un clic de `atacar`, 30 s de convocatoria y una batalla de 30 min a cualquier hora; la Facción no tiene tope de miembros |
+| 82 | MERCENARIOS / FACCIONES | Séquito (diseño cerrado con el autor el 2026-12-02, sobre su especificación «Squad System v1.0»): cada jugador lleva hasta cuatro mercenarios bot, contratados por él o cedidos por su Facción, con una carrera de Mando que abre las plazas; con él entran la prioridad humana en las batallas y el máximo de miembros por nivel de Facción (la tabla de la 81.1). Sección «82» | a un mercenario solo lo contrata y lo manda un cargo de la Facción; en una batalla entra el héroe de más nivel, sea bot o humano; una Facción no tiene máximo de miembros |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -304,6 +305,8 @@ El nivel de Facción (1 a 10) fija dos capacidades independientes: cuántos miem
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Miembros máximos | 30 | 30 | 45 | 60 | 75 | 80 | 85 | 90 | 95 | 100 |
 
+> **2026-12-02 (decisión del autor):** el máximo de miembros por nivel de esta tabla se implementa con el Séquito (entrada 82, `Docs/Disenos_Por_Implementar/Sequito.md` §6.1), sin esperar al resto de esta entrada. Las ciudades fundables siguen aquí.
+
 - **Conquistar no tiene límite fijo** y no da ni miembros ni capacidad de fundación. Perder ciudades tampoco quita plazas de miembro: una Facción de 100 que pierde 29 de 30 ciudades sigue teniendo 100 plazas, para que una derrota no deshaga la comunidad.
 - **El límite del territorio es emergente:** con 100 miembros y 30 ciudades tocan a 3,3 por ciudad. El coste de la expansión tiene que salir de los sistemas del juego (transporte, abastecimiento, guarniciones, administración, caravanas, fronteras), no de una bonificación o un castigo de combate.
 - **Reinos de todos los tamaños:** pequeños (30 a 45), potencias regionales (60 a 75) e imperios (80 a 100) son formas distintas de jugar, no clases. Las alianzas deben dejar que varios reinos pequeños compitan con una potencia sin fusionarse.
@@ -470,3 +473,22 @@ Añadidos al contrastarla (2026-11-28):
 ### 81.14 Otras opciones que se miraron (2026-11-28)
 
 Antes de la propuesta se compararon seis: ventana de vulnerabilidad elegida por el defensor; declarar y citarse; cerco sostenido y asalto; desgaste 24 h con asalto en ventana; días de guerra fijos para todo el servidor (el Attack Timer); y abrir el asalto solo con defensores conectados, descartada porque premia desconectarse. La propuesta del autor combina las cuatro primeras: cita con preaviso, dentro del calendario de las dos Facciones, con un campamento que hay que sostener y un desgaste con tope.
+
+## 82. Séquito: mercenarios al mando de un jugador (diseño cerrado el 2026-12-02)
+
+Diseño: [`Docs/Disenos_Por_Implementar/Sequito.md`](Disenos_Por_Implementar/Sequito.md). Parte de la especificación del autor «Squad System v1.0» (2026-12-01) y de sus decisiones al contrastarla con el motor (`main` tras el PR #57, núcleo 0.65.0). Amplía los mercenarios por contrato; no los sustituye.
+
+**Estado: diseño cerrado, sin implementar.** Nada de esto está en el canon ni en `Docs/Mechanics`. El cerebro de bots, las órdenes tácticas de Conquest y las interfaces van en sus frentes (diseño §9).
+
+Lo que toca al motor, en el orden acordado (un PR por paso, diseño §10):
+
+1. **Contrato personal** con una plaza de Séquito: contratante héroe (con Facción o sin ella), plazos de 1, 3 y 7 días, trabajo «servicio personal», órdenes del comandante (`unirse`, `guardar`, `ir_a`), entrar y guarnecer en la Facción del comandante sin ser ciudadano, guarda para que los cargos no ordenen a un integrante, y el cambio de Facción del comandante.
+2. **Mando**: XP, 50 niveles y plazas 2 a 4 (niveles 10, 25 y 50).
+3. **Batalla**: primero los humanos, luego los Séquitos por rondas, luego los demás bots en el orden de hoy; un bando sin humanos no cambia.
+4. **Máximo de miembros** por nivel de Facción (30 a 100) y **tope de permanentes** (15 a 50).
+5. **Cesión** de permanentes: pool, propuestas del Rey o el Embajador, aceptación, revocación y devolución.
+6. **Renovación** a distancia y automática, avisos, **lealtad** con sus descuentos y entrega de recursos del carro.
+7. El comandante de cada mercenario en el **ticket de batalla** (sube `contrato`).
+8. **Equipo y loadout** del mercenario elegidos por el comandante, con objetos en préstamo.
+
+Al implementar cada paso cambian `Mercenarios_Por_Contrato.md` (hoy dice que el mercenario personal está descartado, que no hay tope de permanentes y que prorrogar es en persona), `Diplomacia_Facciones.md` (máximo de miembros), `Combate.md` y `Batalla_Unity_Ciclo.md` (orden de entrada en batalla) y `Heroe_Y_Tropa.md` (Mando y equipo del Séquito). Los huecos de la entrada 68 siguen aparte.
