@@ -332,7 +332,6 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | Orden del contrato | Comando | Quién la da | Además (lo comprueba la orden, con su código) |
 |---|---|---|---|
 | `adjuntar_caravana` | `AdjuntarCaravana` | el Líder de la columna | a la puerta de la caravana |
-| `aparcar_caravana` | `AparcarCaravana` | el Líder de la columna | la caravana adjunta, con la columna dentro de la plaza (`caravana.soltar_solo_dentro`, como `soltar_caravana`) |
 | `cargar_caravana` | `CargarCaravana` | un participante de la columna | la caravana adjunta (`caravana.no_esta_adjunta`), a la puerta (`radioPuerta`) de una plaza de su Facción (`caravana.plaza_ajena`); hasta lo que le cabe (`caravana.sin_capacidad`) |
 | `comerciar_en_plaza` | `ComerciarEnPlaza` | el Líder de la columna | a la puerta de la plaza de la orden |
 | `depositar_en_avanzada` | `DepositarEnAvanzada` | un participante de la columna | a la puerta de la avanzada operativa, o un participante de la cuenta dentro de ella con la columna (2026-11-07) |
@@ -346,7 +345,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `elegir_tablon` | `ElegirTablon` | la cuenta del héroe, Gobernador de la plaza o Rey de la Facción | Misiones_Recurrentes §4 |
 | `fundar` | `Fundar` | el Líder de la columna | con la Caravana de Fundación (`fundacion.sin_caravana`) y Facción |
 | `marchar_a` | `MarcharA` | el Líder de la columna | a bordo, no desde dentro de un lugar (`heroe.dentro_de_un_lugar`), no una formación (`columna.en_formacion`) |
-| `soltar_caravana` | `SoltarCaravana` | el Líder de la columna | el héroe va en ella; la caravana adjunta, con la columna dentro de una plaza de su Facción (`caravana.soltar_solo_dentro`): queda aparcada |
+| `soltar_caravana` | `SoltarCaravana` | el Líder de la columna | el héroe va en ella; la caravana adjunta, con la columna dentro de una plaza de su Facción (`caravana.soltar_solo_dentro`): queda aparcada; en su origen vuelve a la flota, `disponible` (2026-12-02) |
 
 **La cuenta del héroe**
 

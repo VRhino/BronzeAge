@@ -812,7 +812,6 @@ impl Ctx<'_> {
             Cuerpo::EnviarCaravanaAlOrigen(o) => Comando::EnviarCaravanaAlOrigen { caravana: self.caravana(&o.caravana_id)? },
             Cuerpo::EntregarDeCaravana(o) => Comando::EntregarDeCaravana { ejercito: self.ejercito(&o.ejercito_id)?, caravana: self.caravana(&o.caravana_id)?, acuerdo: self.acuerdo(&o.acuerdo_id)? },
             Cuerpo::AdjuntarCaravana(o) => Comando::AdjuntarCaravana { caravana: self.caravana(&o.caravana_id)?, ejercito: self.ejercito(&o.ejercito_id)? },
-            Cuerpo::AparcarCaravana(o) => Comando::AparcarCaravana { caravana: self.caravana(&o.caravana_id)?, asentamiento: self.plaza(&o.asentamiento_id)? },
             Cuerpo::EncargarCaravana(o) => Comando::EncargarCaravana {
                 caravana: self.caravana(&o.caravana_id)?,
                 destino: self.plaza(&o.destino_asentamiento_id)?,

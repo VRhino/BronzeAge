@@ -213,7 +213,7 @@ pub fn transicion_valida(desde: EstadoCaravana, hasta: EstadoCaravana) -> bool {
             | (EnTransito, Retornando | EnBatalla | Esperando)
             | (Retornando, Disponible | EnBatalla | Esperando)
             | (Esperando, EnTransito | Retornando | Disponible)
-            | (Adjunta, Aparcada | Retornando | EnBatalla)
+            | (Adjunta, Aparcada | Retornando | EnBatalla | Disponible)
             | (Aparcada, Adjunta | Disponible | Retornando)
             | (EnBatalla, EnTransito | Retornando | Adjunta)
     )
@@ -843,6 +843,15 @@ impl Caravana {
     pub fn adjuntar(&mut self) -> Result<(), ErrorCaravana> {
         self.pasar(EstadoCaravana::Adjunta)?;
         self.anfitriona = None;
+        Ok(())
+    }
+
+    /// El ejército la deja en su origen (al entrar en él o al soltarla dentro, Movimiento_Ejercitos §9): vuelve a la flota, `Disponible` en `posicion_origen`.
+    /// La carga no se toca: la vuelca el núcleo.
+    pub fn volver_a_la_flota(&mut self, posicion_origen: Punto) -> Result<(), ErrorCaravana> {
+        self.pasar(EstadoCaravana::Disponible)?;
+        self.limpiar_viaje();
+        self.posicion = posicion_origen;
         Ok(())
     }
 
@@ -1947,7 +1956,9 @@ mod pruebas {
     fn la_tabla_de_transiciones_es_la_del_documento() {
         let todos = [Disponible, Preparando, EnTransito, Retornando, Aparcada, Adjunta, EnBatalla, Esperando];
         let validas: Vec<_> = todos.iter().flat_map(|&d| todos.iter().filter(move |&&h| transicion_valida(d, h)).map(move |&h| (d, h))).collect();
-        assert_eq!(validas.len(), 24);
+        assert_eq!(validas.len(), 25);
+        // El ejército la deja en su origen: vuelve a la flota (entrada 84, 2026-12-02).
+        assert!(transicion_valida(Adjunta, Disponible));
         // El ciclo completo del documento.
         for (d, h) in [(Disponible, Preparando), (Preparando, EnTransito), (EnTransito, Retornando), (Retornando, Disponible)] {
             assert!(transicion_valida(d, h));
