@@ -86,6 +86,7 @@ macro_rules! exterior {
             ciudadanos: 0,
             distancia_capital: 0,
             comida_guarnicion: vec![],
+            saciedad: UNO,
             felicidad_extra: UNO,
             nobleza_extra: UNO,
             recaudacion_extra: UNO,
@@ -368,10 +369,9 @@ fn pausar_la_auto_construccion_y_las_recetas_es_idempotente() {
 }
 
 #[test]
-fn pausar_el_consumo_vale_para_los_bienes_de_consumo_nunca_el_trigo_y_guarda_su_orden() {
+fn pausar_el_consumo_vale_para_los_bienes_de_consumo_el_trigo_incluido_y_guarda_su_orden() {
     let r = Reglas::cargar();
     let mut a = Asentamiento::fundar(&r, 0, &[], 3);
-    assert_eq!(a.pausar_consumo(&r, Recurso::Trigo, true), Err(()), "el trigo nunca se pausa");
     assert_eq!(a.pausar_consumo(&r, Recurso::Madera, true), Err(()), "la madera no es un bien de consumo");
     assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Ok(true));
     assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Ok(false), "ya estaba pausado");
@@ -380,6 +380,7 @@ fn pausar_el_consumo_vale_para_los_bienes_de_consumo_nunca_el_trigo_y_guarda_su_
     assert_eq!(a.consumo_pausado, orden, "en el orden de BIENES_DE_CONSUMO");
     assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, false), Ok(true));
     assert_eq!(a.consumo_pausado, vec![Recurso::Carne]);
+    assert_eq!(a.pausar_consumo(&r, Recurso::Trigo, true), Ok(true), "el trigo se pausa como los demás");
 }
 
 #[test]

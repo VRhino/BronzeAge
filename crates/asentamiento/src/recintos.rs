@@ -525,6 +525,7 @@ mod pruebas {
             ciudadanos: 1,
             distancia_capital: 0,
             comida_guarnicion: vec![],
+            saciedad: UNO,
             felicidad_extra: UNO,
             nobleza_extra: UNO,
             recaudacion_extra: UNO,

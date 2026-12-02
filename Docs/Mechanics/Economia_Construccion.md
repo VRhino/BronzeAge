@@ -2023,15 +2023,16 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 ```json
 {
   "bienes": {
-    "carne": { "clases": ["pesants", "artesanos", "nobleza"], "racion": 0.02, "modificador": 1.2 },
-    "pan": { "clases": ["pesants"], "racion": 0.04, "modificador": 2 },
-    "queso": { "clases": ["artesanos"], "racion": 0.02, "modificador": 1.5 },
-    "vino": { "clases": ["nobleza"], "racion": 0.01, "modificador": 1.5 },
-    "cerveza": { "clases": ["nobleza"], "racion": 0.01, "modificador": 1.25 },
-    "aceite": { "clases": ["nobleza"], "racion": 0.01, "modificador": 1.5 },
-    "aceiteSesamo": { "clases": ["nobleza"], "racion": 0.01, "modificador": 1.25 }
+    "trigo": { "categoria": "basico", "aporte": 0, "modificador": 1, "clases": [] },
+    "pan": { "categoria": "basico", "aporte": 0.15, "modificador": 2, "clases": ["pesants"] },
+    "carne": { "categoria": "basico", "aporte": 0.15, "modificador": 1.2, "clases": ["pesants", "artesanos", "nobleza"] },
+    "queso": { "categoria": "basico", "aporte": 0.15, "modificador": 1.5, "clases": ["artesanos"] },
+    "vino": { "categoria": "intermedio", "aporte": 0.3, "modificador": 1.5, "clases": ["nobleza"] },
+    "cerveza": { "categoria": "intermedio", "aporte": 0.3, "modificador": 1.25, "clases": ["nobleza"] },
+    "aceite": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.5, "clases": ["nobleza"] },
+    "aceiteSesamo": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.25, "clases": ["nobleza"] }
   },
-  "guarnicion": ["carne"]
+  "acompanamientoPorCabeza": 0.002
 }
 ```
 <!-- /parametros -->

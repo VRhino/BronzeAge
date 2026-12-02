@@ -22,7 +22,8 @@ use super::*;
 use crate::estado::PRIO_SALIDA;
 use crate::estado_militar::HeroeNucleo;
 use crate::nucleo::flota::rechazo_de_caravana;
-use asentamiento::datos::UNO;
+use asentamiento::datos::{razon, Categoria, UNO};
+use asentamiento::poblacion::repartir_entre_basicos;
 use asentamiento::Recurso;
 use comercio::caravana::{CandidataEscolta, Escuadra as EscuadraCedida, TipoCaravana};
 use comercio::evento::Evento as EventoComercio;
@@ -80,6 +81,12 @@ fn rechazo_de_reclutamiento(e: ErrorReclutamiento) -> (&'static str, String) {
 /// Facción donde no reside.
 fn come_de_la_plaza(e: &militar::escuadra::Escuadra) -> bool {
     matches!(e.contenedor, Contenedor::Campamento | Contenedor::Avanzada(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_))
+}
+
+/// Lo que toma la guarnición de los básicos no pausados con algo en `almacen` para cubrir `necesidad`: a partes iguales, con el relleno de los demás (Consumo_Y_Saciedad §5).
+fn comida_de_basicos(r: &asentamiento::datos::ReglasPoblacion, pausados: &[Recurso], almacen: &asentamiento::Almacen, necesidad: Mil) -> Vec<(Recurso, Mil)> {
+    let basicos = r.bienes.iter().filter(|b| b.categoria == Categoria::Basico && !pausados.contains(&b.recurso) && almacen.disponible(b.recurso) > 0);
+    repartir_entre_basicos(basicos, almacen, necesidad).into_iter().filter(|&(_, n)| n > 0).map(|(b, n)| (b.recurso, n)).collect()
 }
 
 impl Nucleo {
@@ -966,62 +973,41 @@ impl Nucleo {
 
     // ───────────────────────────── La ración de la guarnición ─────────────────────────────
 
-    /// Lo que comería la guarnición de la plaza en el próximo minuto (2026-11-19), por recurso, con las reglas de [`Nucleo::alimentar_guarnicion`] y sin tocar nada: de cada bien suyo
-    /// no pausado, su ración con lo que quede en el almacén después de `ya_comido` (lo de la población, que come antes); del trigo, lo que falte hasta la ración entera, aunque no lo
-    /// haya. Vacía sin soldados.
+    /// Lo que comería la guarnición de la plaza en el próximo minuto (2026-11-19), por recurso, con las reglas de [`Nucleo::alimentar_guarnicion`] y sin tocar nada: su ración
+    /// dividida por la saciedad de la plaza, de los básicos no pausados con lo que quede en el almacén después de `ya_comido` (lo de la población, que come antes). Vacía sin soldados.
     pub fn comida_de_guarnicion(&self, plaza: u64, ya_comido: &[(asentamiento::Recurso, Mil)]) -> Vec<(asentamiento::Recurso, Mil)> {
-        use asentamiento::Recurso;
         let (racion, _) = self.residentes_en_el_paso(plaza);
         let Some(a) = self.estado.asentamientos.get(&plaza).filter(|_| racion > 0) else { return vec![] };
-        let datos = &self.estado.reglas.economia.datos.poblacion;
-        let soldados = racion / self.estado.reglas.economia.militar.militar.racion_por_soldado.max(1);
-        let mut consumido = 0;
-        let mut out = vec![];
-        for r in datos.guarnicion.iter().copied().filter(|b| !a.economia.consumo_pausado.contains(b)) {
-            let pedido = datos.bienes.iter().find(|b| b.recurso == r).map_or(0, |b| asentamiento::datos::por(soldados * 1000, b.racion));
-            let queda = a.economia.almacen.disponible(r) - ya_comido.iter().filter(|(x, _)| *x == r).map(|(_, n)| n).sum::<Mil>();
-            let toma = pedido.min(racion - consumido).min(queda.max(0));
-            if toma > 0 {
-                out.push((r, toma));
-                consumido += toma;
-            }
+        let datos = &self.estado.reglas.economia.datos;
+        let mut queda = a.economia.almacen.clone();
+        for &(r, n) in ya_comido {
+            queda.consumir(r, n);
         }
-        if racion > consumido {
-            out.push((Recurso::Trigo, racion - consumido));
-        }
-        out
+        comida_de_basicos(&datos.poblacion, &a.economia.consumo_pausado, &queda, razon(racion, a.economia.saciedad(datos)))
     }
 
     /// La guarnición de la plaza come en el paso de su minuto, justo después de la población (Reloj_Y_Eventos §2: la población come antes que las
-    /// tropas): toma del almacén, hasta su ración, la de cada bien de `BIENES_DE_CONSUMO.guarnicion` (la carne, a la ración por cabeza del bloque) y el trigo
-    /// el resto, a la vez, como la población (2026-11-11); con la ración entera la moral de cada escuadra sube y, sin ella, baja; con la moral a 0
+    /// tropas): toma del almacén, de los básicos no pausados a partes iguales (los que faltan los ponen los demás), su ración dividida por la `saciedad` que la
+    /// población tuvo en este mismo paso (Consumo_Y_Saciedad §5), y sin acompañamiento; con la ración entera la moral de cada escuadra sube y, sin ella, baja; con la moral a 0
     /// desertan `ceil(5 %)` de los soldados. `racion` es la del `Exterior` del mismo paso (`residentes_en_el_paso`): una plaza sin residentes con tropa no hace nada. No programa ningún evento.
-    pub(super) fn alimentar_guarnicion(&mut self, plaza: u64, t: Instante, racion: Mil) {
+    pub(super) fn alimentar_guarnicion(&mut self, plaza: u64, t: Instante, racion: Mil, saciedad: i64) {
         if racion == 0 {
             return;
         }
         let mr = self.estado.reglas.economia.militar.clone();
-        let mut bienes = self.estado.reglas.economia.datos.poblacion.guarnicion.clone();
         let Estado { militar, asentamientos, reglas, .. } = &mut self.estado;
         let Some(a) = asentamientos.get_mut(&plaza) else { return };
-        // La carne pausada (`pausarConsumo`, 2026-11-10) tampoco la come la guarnición: se guarda entera.
-        bienes.retain(|b| !a.economia.consumo_pausado.contains(b));
-        let almacen = &mut a.economia.almacen;
-        // Como la población (2026-11-11, decisión del autor): cada bien de la guarnición tiene su ración por soldado (la de `BIENES_DE_CONSUMO`, la misma que por
-        // habitante) y se come a la vez que el trigo, que pone el resto de la ración; antes la guarnición comía toda la carne que podía y después trigo.
-        let soldados = racion / mr.militar.racion_por_soldado.max(1);
-        let raciones = &reglas.economia.datos.poblacion.bienes;
-        let pedido = |r: Recurso| if r == Recurso::Trigo { racion } else { raciones.iter().find(|b| b.recurso == r).map_or(0, |b| asentamiento::datos::por(soldados * 1000, b.racion)) };
+        let necesidad = razon(racion, saciedad);
         let mut consumido = 0;
-        for recurso in bienes.into_iter().chain([Recurso::Trigo]) {
-            let comido = almacen.consumir(recurso, pedido(recurso).min(racion - consumido)); // flujo por minuto: la fracción va al resto oculto
+        for (recurso, toma) in comida_de_basicos(&reglas.economia.datos.poblacion, &a.economia.consumo_pausado, &a.economia.almacen, necesidad) {
+            let comido = a.economia.almacen.consumir(recurso, toma); // flujo por minuto: la fracción va al resto oculto
             // Lo que come la guarnición es parte del paso de minuto: cuenta en la tendencia «+N/min» de cada recurso que come.
             a.economia.tendencia.almacen[recurso.indice()] -= comido;
             a.economia.tendencia.consumido[recurso.indice()] += comido;
             consumido += comido;
         }
         // La parte de la ración que se pudo dar (ppm): con ella entera la moral sube y con menos baja en proporción a lo que faltó.
-        let suministro = consumido * UNO / racion;
+        let suministro = razon(consumido, necesidad).min(UNO);
         let ids: Vec<u64> = militar.residentes_de(plaza).map(|h| h.heroe.id).collect();
         let mut deserciones = Vec::new();
         for id in ids {

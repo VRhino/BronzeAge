@@ -109,6 +109,8 @@ pub struct Exterior<'a> {
     pub distancia_capital: Mil,
     /// Lo que come la guarnición en un minuto, por recurso (otro sistema); entra en la reserva de comida.
     pub comida_guarnicion: Vec<(Recurso, Mil)>,
+    /// Salida de [`Asentamiento::avanzar_minuto`]: la saciedad con la que comió la población ese minuto (ppm), para que la guarnición divida por ella su ración.
+    pub saciedad: i64,
     /// Multiplicadores de otros sistemas (ocupación, Aedas), ppm; `UNO` si no hay.
     pub felicidad_extra: i64,
     pub nobleza_extra: i64,
@@ -427,6 +429,12 @@ impl Asentamiento {
         self.poblacion.comida_prevista(&r.poblacion, factor, &self.consumo_pausado, &self.almacen)
     }
 
+    /// La saciedad (ppm) con la que comería su población el próximo minuto, con el almacén de ahora: la que usa la previsión de la guarnición.
+    pub fn saciedad(&self, r: &Reglas) -> i64 {
+        let factor = self.politicas.factor(&r.politicas, "factorConsumoComida");
+        self.poblacion.saciedad(&r.poblacion, factor, &self.consumo_pausado, &self.almacen)
+    }
+
     /// Lo que reclutar mira de la plaza (Heroe_Y_Tropa §11): el pool de cada clase, el factor de «Leva Forzosa».
     pub fn resumen_de_reclutamiento(&self, r: &Reglas) -> ResumenReclutamiento {
         let (pesants, artesanos, nobleza) = self.poblacion.enteros();
@@ -476,7 +484,8 @@ impl Asentamiento {
         // 2. Comida y hambre, crecimiento y recaudación.
         let entorno = self.entorno_poblacion(r, x);
         let mut sucesos = vec![];
-        let modificadores = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
+        let (modificadores, saciedad) = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
+        x.saciedad = saciedad;
         self.poblacion.crecer(&r.poblacion, &entorno, modificadores, &mut sucesos);
         self.almacen.producir(Recurso::Oro, self.poblacion.recaudacion_por_minuto(&r.poblacion, &entorno));
         for s in sucesos {

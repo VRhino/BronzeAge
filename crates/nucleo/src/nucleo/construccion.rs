@@ -293,6 +293,7 @@ impl Nucleo {
                 ciudadanos,
                 distancia_capital,
                 comida_guarnicion,
+                saciedad: UNO,
                 // Una plaza ocupada tras una conquista crece y recauda a la fracción de la ocupación (Combate §8): su mantenimiento ya lo congela `ocupado`. Sus Aedas residentes suben la
                 // felicidad y la nobleza (6E), multiplicando lo de la ocupación (D11).
                 felicidad_extra: extra.0,
@@ -363,7 +364,7 @@ impl Nucleo {
         // La tendencia «+N/min» es lo que cambió el almacén y la población en el paso entero (el de la guarnición, que come después, se le suma en `alimentar_guarnicion`), y lo que
         // entró y salió de cada recurso por separado (mecánica 60).
         let racion = self.residentes_en_el_paso(id).0;
-        let Some(sucesos) = self.con_exterior(id, t, |eco, x| {
+        let Some((sucesos, saciedad)) = self.con_exterior(id, t, |eco, x| {
             let antes = Contadores::de(eco);
             eco.almacen.registrar_flujos();
             let sucesos = eco.avanzar_minuto(t, x);
@@ -371,7 +372,7 @@ impl Nucleo {
             eco.tendencia = Tendencia { producido: flujos.producido, consumido: flujos.consumido, produccion: flujos.produccion, ..Contadores::de(eco).tendencia(&antes) };
             // La advertencia de solvencia del nivel siguiente (2026-11-10), para la proyección: ya no bloquea la subida.
             eco.aviso_solvencia = AvisoSolvencia(eco.insolvencia_de_ascenso(t, x.reglas, x));
-            sucesos
+            (sucesos, x.saciedad)
         }) else {
             return;
         };
@@ -396,7 +397,7 @@ impl Nucleo {
         // Los pueblos sin carro lo reponen en cuanto la madre puede pagarlo (2026-10-27).
         self.reponer_carros(id, t);
         // La guarnición come después de la población (Reloj_Y_Eventos §2), la ración de este mismo paso.
-        self.alimentar_guarnicion(id, t, racion);
+        self.alimentar_guarnicion(id, t, racion, saciedad);
         // El tributo de la vasalla, al final de su paso, tras comer su guarnición, para que la plaza atienda antes lo suyo (Q3; regla por decisión del autor, 2026-10-25, 5D-3).
         // Las columnas personales de su Facción que están en su zona repostan de lo que le sobra, antes del tributo (2026-10-27).
         self.repostar_en_la_zona(id, t);
@@ -756,7 +757,7 @@ impl Nucleo {
             }
             Comando::PausarConsumo { recurso, pausado, .. } => {
                 match self.estado.asentamientos.get_mut(&id).expect("existe").economia.pausar_consumo(&datos, *recurso, *pausado) {
-                    Err(()) => return Err(rechazo(rechazos::CONSUMO_NO_SE_PAUSA, format!("{} no es un bien de consumo que se pueda pausar (el trigo nunca se pausa)", recurso.nombre()))),
+                    Err(()) => return Err(rechazo(rechazos::CONSUMO_NO_SE_PAUSA, format!("{} no es un bien de consumo que se pueda pausar", recurso.nombre()))),
                     Ok(false) => return Err(sin_cambios()),
                     Ok(true) => {}
                 }
