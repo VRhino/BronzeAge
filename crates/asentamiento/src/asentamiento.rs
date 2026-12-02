@@ -569,7 +569,7 @@ pub struct SitiosLibres;
 
 impl Sitios for SitiosLibres {
     fn proponer(&mut self, tipo: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
-        (!tipo.es_extractor() && tipo != Tipo::Lenera).then_some(None)
+        (!tipo.es_de_pueblo() && tipo != Tipo::Lenera).then_some(None)
     }
     fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
         Some(vec![])

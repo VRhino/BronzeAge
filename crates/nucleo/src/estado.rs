@@ -1662,11 +1662,6 @@ impl Estado {
             if !estilo.valido(&reglas.economia.tecnologia) {
                 return Err(ErrorFormato("estilo de época de una plaza imposible"));
             }
-            for e in &economia.edificios {
-                if let Some(asentamiento::edificio::Fuente::Nodo(n)) = e.fuente {
-                    s.nodos_reclamados.insert(n, id);
-                }
-            }
             for n in economia.pueblos.iter().filter_map(|p| p.nodo()) {
                 s.nodos_reclamados.insert(n, id);
             }

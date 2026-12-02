@@ -35,11 +35,6 @@ tipos! {
 }
 
 impl Tipo {
-    /// Extractores que ligan a un nodo finito del mapa (o, la Leñera, a una parcela de bosque).
-    pub fn es_extractor(self) -> bool {
-        matches!(self, Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro)
-    }
-
     /// Los extractores que solo se explotan con un pueblo extractor (Doc 4.2.2): los minerales y la Cantera (también la primera, desde
     /// el 2026-11-01: el pueblo extractor se funda desde el nivel 1). El Corral, la Leñera y la Granja nunca van por pueblo.
     pub fn es_de_pueblo(self) -> bool {
@@ -53,7 +48,7 @@ impl Tipo {
 
     /// Edificios que piden mano de obra de pesants (`trabajadoresRequeridosTotal`, §5.1).
     pub fn usa_pesants(self) -> bool {
-        self.es_extractor() || matches!(self, Tipo::Granja | Tipo::Lenera)
+        matches!(self, Tipo::Granja | Tipo::Lenera)
     }
 
     /// Talleres: los edificios con recetas (los cinco de la comida de la tanda 69 incluidos).

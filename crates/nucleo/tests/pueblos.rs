@@ -1272,6 +1272,7 @@ fn una_foto_con_un_heroe_dentro_de_un_pueblo_se_recupera_y_la_anterior_se_rechaz
     assert_eq!(&bytes[..5], b"BAN71");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Pueblo(pueblo));
+    assert_eq!(vuelta.nodos_reclamados.get(&e.cobre), Some(&e.plaza), "el nodo del pueblo se vuelve a reclamar al leer la foto");
     assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes.clone(), e.n.estado().hash()));
     // Foto + registro: se recupera con el héroe dentro y sigue igual que el que no se interrumpió.
     e.n.foto_ahora();

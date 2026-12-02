@@ -257,7 +257,7 @@ impl Nucleo {
         let mut a = self.estado.asentamientos.remove(&id)?;
         let (nivel_antes, nobleza_antes, alcanzado_antes, subida_antes) = (a.nivel_actual(), a.economia.poblacion.nobleza > 0, a.nivel(), a.economia.ascenso.map(|s| s.nivel_objetivo));
         let (r, contado) = {
-            let Estado { reglas, asentamientos, parcelas_ocupadas, nodos_reclamados, yacimientos, contactos, tecnologia, .. } = &mut self.estado;
+            let Estado { reglas, asentamientos, parcelas_ocupadas, yacimientos, contactos, tecnologia, .. } = &mut self.estado;
             let rt = &reglas.economia.tecnologia;
             let adoptadas = tecnologia.de(rt, a.faccion).adoptadas;
             let tiene_tecnologia = |t: &str| crate::estado::adopta(rt, adoptadas, t);
@@ -273,7 +273,6 @@ impl Nucleo {
                 urbe: &mut a.urbe,
                 urbanismo: &reglas.economia.urbanismo,
                 parcelas_ocupadas,
-                nodos_reclamados,
                 otras: asentamientos,
                 contactos,
                 vecinos: OnceCell::new(),
@@ -327,7 +326,7 @@ impl Nucleo {
         Some(r)
     }
 
-    /// Los hechos de los yacimientos que tocó el paso de la plaza `a`: `construccion.yacimiento_agotado` con el edificio (o el pueblo) que lo explota, y `mapa.yacimiento_regenerado`
+    /// Los hechos de los yacimientos que tocó el paso de la plaza `a`: `construccion.yacimiento_agotado` con el pueblo que lo explota, y `mapa.yacimiento_regenerado`
     /// (Economia_Construccion §5, Generacion_Del_Mundo §10.1). Los oye la Facción de la plaza.
     fn anotar_yacimientos(&mut self, a: &crate::estado::Asentamiento, t: Instante, agotados: &[u32], regenerados: &[u32]) {
         let Some(geo) = self.geografia.as_ref() else { return };
@@ -339,9 +338,7 @@ impl Nucleo {
         }
         for &nodo in agotados {
             let mut datos = vec![("nodo", nodo as i64), ("recurso", recurso(nodo))];
-            if let Some(e) = a.economia.edificios.iter().find(|e| e.fuente == Some(Fuente::Nodo(nodo))) {
-                datos.extend([("edificio", e.id as i64), ("tipo", tipo_a_u8(e.tipo) as i64)]);
-            } else if let Some(p) = a.economia.pueblos.iter().find(|p| p.nodo() == Some(nodo)) {
+            if let Some(p) = a.economia.pueblos.iter().find(|p| p.nodo() == Some(nodo)) {
                 datos.extend([("pueblo", p.id as i64), ("tipo", tipo_a_u8(p.tipo) as i64)]);
             }
             hechos.push(("construccion.yacimiento_agotado", datos));
@@ -533,11 +530,6 @@ impl Nucleo {
         for p in &a.parcelas {
             self.estado.parcelas_ocupadas.remove(p);
         }
-        for e in &a.economia.edificios {
-            if let Some(Fuente::Nodo(n)) = e.fuente {
-                self.estado.nodos_reclamados.remove(&n);
-            }
-        }
         // Los pueblos desaparecen con su madre (Doc 4.2.2); sus carros, que la tienen por origen, se pierden en la cascada de comercio. Con las avanzadas, la atalaya y el
         // fuerte desaparecen y la ciudadela queda como ruina sin dueño (Doc 5.17).
         for p in &a.economia.pueblos {
@@ -609,7 +601,7 @@ impl Nucleo {
             || politica::nivel::cupo_nivel(&self.estado.reglas.economia.politica.nivel, nivel_faccion, siguiente).is_none_or(|c| self.cupo_ocupado(id, a.faccion, siguiente) < c)
     }
 
-    /// Libera la parcela o el nodo que tenía tomado un edificio que desaparece de la cola.
+    /// Libera la parcela que tenía tomada un edificio que desaparece de la cola.
     fn liberar_fuente(&mut self, id: u64, fuente: Option<Fuente>) {
         match fuente {
             Some(Fuente::Parcela(p)) => {
@@ -617,9 +609,6 @@ impl Nucleo {
                 if let Some(a) = self.estado.asentamientos.get_mut(&id) {
                     a.parcelas.remove(&p);
                 }
-            }
-            Some(Fuente::Nodo(n)) => {
-                self.estado.nodos_reclamados.remove(&n);
             }
             None => {}
         }

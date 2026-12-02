@@ -613,9 +613,9 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
         let a = rica.asentamientos.get_mut(&1).unwrap();
         a.parcelas.insert(4);
         let e = &mut a.economia;
-        let mut ed = Edificio::nuevo(40, Tipo::Cantera, EstadoEdificio::EnConstruccion);
+        let mut ed = Edificio::nuevo(40, Tipo::Lenera, EstadoEdificio::EnConstruccion);
         ed.completa_en = Some(123_456);
-        ed.fuente = Some(Fuente::Nodo(8));
+        ed.fuente = Some(Fuente::Parcela(8));
         ed.mejora = Some(Mejora { nivel_objetivo: 2, completa_en: 99 });
         e.edificios.push(ed);
         e.politicas = asentamiento::Politicas::desde_activas(vec![Activa { id: "racionamiento".into(), cargo: Cargo::Sacerdote, expira_en: 777 }]);
@@ -633,7 +633,6 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let rica2 = Estado::deserializar(&rb, &reglas, "h").unwrap();
     assert_eq!(rica2.serializar(), rb);
     assert_eq!(rica2.asentamientos, rica.asentamientos);
-    assert_eq!(rica2.nodos_reclamados.get(&8), Some(&1), "los reclamos de nodos se reconstruyen de las fuentes de los edificios");
     assert_eq!(rica2.yacimientos, rica.yacimientos);
 
     // Cada campo de la economía (y del stock) cambia el hash.

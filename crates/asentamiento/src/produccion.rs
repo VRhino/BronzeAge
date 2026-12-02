@@ -106,15 +106,7 @@ pub fn extraer_y_cultivar(cat: &Catalogo, edificios: &mut [Edificio], almacen: &
                 e.pausado_por_almacen = entra < deseado;
                 sumar(Recurso::Madera, entra);
             }
-            _ => {
-                let (Some((recurso, base)), Some(Fuente::Nodo(nodo))) = (def.produccion, e.fuente) else { continue };
-                let deseado = por(por(base, mano.pesants), (ctx.factor_tecnologia)(recurso));
-                let pedido = deseado.min(almacen.hueco(recurso));
-                e.pausado_por_almacen = pedido < deseado;
-                almacen.apuntar_produccion(recurso, deseado - pedido);
-                let salido = if pedido > 0 { fuentes.extraer(nodo, pedido) } else { 0 };
-                sumar(recurso, almacen.producir(recurso, salido));
-            }
+            _ => {}
         }
     }
     producido
@@ -235,8 +227,8 @@ mod pruebas {
     #[test]
     fn la_mano_de_obra_es_una_demanda_agregada() {
         let cat = Reglas::cargar().catalogo;
-        // Granja (4) + Leñera (4) + Cantera (4) piden 12 pesants; con 6 el ratio es 0,5.
-        let e = vec![activo(1, Tipo::Granja), activo(2, Tipo::Lenera), activo(3, Tipo::Cantera), activo(4, Tipo::Vivienda)];
+        // Granja (4) + Leñera (4) + otra Granja (4) piden 12 pesants; con 6 el ratio es 0,5.
+        let e = vec![activo(1, Tipo::Granja), activo(2, Tipo::Lenera), activo(3, Tipo::Granja), activo(4, Tipo::Vivienda)];
         let m = mano_de_obra(&cat, &e, 6, 0, 0);
         assert_eq!((m.pesants, m.artesanos, m.requeridos_pesants), (500_000, UNO, 12_000));
         assert_eq!(mano_de_obra(&cat, &e, 20, 0, 0).pesants, UNO, "con pesants de sobra el ratio no pasa de 1");
@@ -258,50 +250,6 @@ mod pruebas {
         let c = Contexto { factor_trigo: 1_500_000, fertilidad: 500_000, ..ctx(&[], &[]) };
         extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
         assert_eq!(a.cantidad(Recurso::Trigo), 80_000 + 60_000, "80 × fertilidad 0,5 × Edicto 1,5");
-    }
-
-    #[test]
-    fn con_el_almacen_lleno_se_pausa_y_el_yacimiento_no_se_gasta() {
-        let cat = Reglas::cargar().catalogo;
-        let (mut a, mut w) = (Almacen::nuevo(400_000), Mundo::default());
-        w.stock.insert(7, 100_000);
-        let mut cantera = activo(1, Tipo::Cantera);
-        cantera.fuente = Some(Fuente::Nodo(7));
-        let mut e = vec![cantera];
-        let m = mano_de_obra(&cat, &e, 10, 0, 0);
-        a.poner(Recurso::Piedra, 395_000);
-        a.registrar_flujos();
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &mut w);
-        assert_eq!(a.cantidad(Recurso::Piedra), 400_000);
-        assert_eq!(w.stock[&7], 95_000, "solo se gastan los 5 que cabían, no los 10 que sacaría");
-        assert!(e[0].pausado_por_almacen);
-        let f = a.tomar_flujos();
-        assert_eq!((f.producido[Recurso::Piedra.indice()], f.produccion[Recurso::Piedra.indice()]), (5_000, 10_000), "entran 5; la cantera rinde 10 (lo demás se pierde)");
-        a.registrar_flujos();
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &mut w);
-        assert_eq!(w.stock[&7], 95_000, "lleno del todo: no extrae nada");
-        let f = a.tomar_flujos();
-        assert_eq!((f.producido[Recurso::Piedra.indice()], f.produccion[Recurso::Piedra.indice()]), (0, 10_000), "lleno del todo la producción sigue siendo la de la cantera");
-        a.quitar(Recurso::Piedra, 400_000);
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &mut w);
-        assert!(!e[0].pausado_por_almacen);
-        assert_eq!(a.cantidad(Recurso::Piedra), 10_000);
-    }
-
-    #[test]
-    fn la_cantera_se_limita_al_stock_del_nodo_y_la_tecnologia_la_multiplica() {
-        let cat = Reglas::cargar().catalogo;
-        let (mut a, mut w) = (Almacen::nuevo(400_000), Mundo::default());
-        w.stock.insert(1, 12_000);
-        let mut cantera = activo(1, Tipo::Cantera);
-        cantera.fuente = Some(Fuente::Nodo(1));
-        let mut e = vec![cantera];
-        let m = mano_de_obra(&cat, &e, 10, 0, 0);
-        let c = Contexto { factor_tecnologia: &|r| if r == Recurso::Piedra { 1_500_000 } else { UNO }, ..ctx(&[], &[]) };
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
-        assert_eq!(a.cantidad(Recurso::Piedra), 12_000, "pide 15 con canteria pero el nodo solo tiene 12");
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
-        assert_eq!(a.cantidad(Recurso::Piedra), 12_000, "nodo agotado: nada hasta que se regenere");
     }
 
     #[test]

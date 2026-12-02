@@ -86,7 +86,7 @@ pub fn posicion_de_pueblo(nodos: &[NodoMapa], p: &asentamiento::pueblos::Pueblo)
 
 /// Lo que la economía necesita del artefacto, inmutable.
 pub struct Mapa {
-    /// Piedra y minerales en una sola lista: `Fuente::Nodo(i)` indexa aquí.
+    /// Piedra y minerales en una sola lista: `Pueblo::nodo` indexa aquí.
     pub nodos: Vec<NodoMapa>,
     pub parcelas: Vec<Parcela>,
     /// Densidad de cada parcela en ppm (la del contrato son milésimas: ×1000).
@@ -281,7 +281,6 @@ pub(crate) struct SitiosPlaza<'a> {
     pub urbe: &'a mut Urbe,
     pub urbanismo: &'a Urbanismo,
     pub parcelas_ocupadas: &'a mut BTreeMap<u32, u64>,
-    pub nodos_reclamados: &'a mut BTreeMap<u32, u64>,
     /// Las demás plazas (la propia no está: el llamante la saca del mapa mientras avanza).
     pub otras: &'a BTreeMap<u64, Asentamiento>,
     pub contactos: &'a BTreeSet<(u64, u64)>,
@@ -324,9 +323,6 @@ impl Sitios for SitiosPlaza<'_> {
             Some(Fuente::Parcela(p)) => {
                 self.parcelas_ocupadas.insert(p, self.id);
                 self.parcelas.insert(p);
-            }
-            Some(Fuente::Nodo(n)) => {
-                self.nodos_reclamados.insert(n, self.id);
             }
             None => {}
         }

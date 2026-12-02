@@ -466,7 +466,7 @@ pub struct SitiosUrbe<'a> {
 
 impl Sitios for SitiosUrbe<'_> {
     fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
-        if tipo.es_extractor() || tipo == Tipo::Lenera {
+        if tipo.es_de_pueblo() || tipo == Tipo::Lenera {
             return None;
         }
         let (cabe, nuevas) = self.urbe.proponer(self.urbanismo, tipo, u, ids);
