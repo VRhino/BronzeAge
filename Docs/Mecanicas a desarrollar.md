@@ -31,7 +31,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 76 | BOTS / ADMIN | Lo que piden la clase y los objetos del héroe a BotsBrain y al AdminClient (D21, 2026-11-12). Sección «76» | el motor rechaza un héroe sin clase |
 | 78 | BATALLA / MUNDO | Campo de batalla del lugar (diseño de Conquest del 2026-11-22, en `Docs/Design/Campo_De_Batalla_Del_Lugar.md` de Conquest; aquí solo lo que toca al motor): el mapa interior de la batalla sale del punto del mundo (relieve, río y vado, costa, bosque, caminos), con escala interna de 8 u por 600 m. El vado es el único paso y el único efecto nuevo. Sección «78» | el ticket trae `mapa_referencia{mapa_id, centro}`, pero Conquest lo ignora y carga siempre el mismo campo plano |
 | 81 | MILITAR / POLÍTICA | Conquista programada (propuesta del autor del 2026-11-28, sin cerrar): la guerra abierta sigue 24 h, pero una ciudad solo cambia de dueño por una campaña con campamento de asedio, declaración, 48 h de preaviso y batallas citadas en el calendario de las dos Facciones; con ella, Facciones de 30 a 100 miembros y de 1 a 10 ciudades fundables. Sección «81» | el asedio es un clic de `atacar`, 30 s de convocatoria y una batalla de 30 min a cualquier hora; la Facción no tiene tope de miembros |
-| 82 | MERCENARIOS / FACCIONES | Séquito (diseño cerrado con el autor el 2026-12-02, sobre su especificación «Squad System v1.0»): cada jugador lleva hasta cuatro mercenarios bot, contratados por él o cedidos por su Facción, con una carrera de Mando que abre las plazas; con él entran la prioridad humana en las batallas y el máximo de miembros por nivel de Facción (la tabla de la 81.1). Sección «82» | a un mercenario solo lo contrata y lo manda un cargo de la Facción; en una batalla entra el héroe de más nivel, sea bot o humano; una Facción no tiene máximo de miembros |
+| 82 | MERCENARIOS / BOTS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): la conducta del bot a las órdenes de un comandante, las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, y da los permisos; nadie mueve aún a esos mercenarios ni hay pantallas |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -305,7 +305,7 @@ El nivel de Facción (1 a 10) fija dos capacidades independientes: cuántos miem
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Miembros máximos | 30 | 30 | 45 | 60 | 75 | 80 | 85 | 90 | 95 | 100 |
 
-> **2026-12-02 (decisión del autor):** el máximo de miembros por nivel de esta tabla se implementa con el Séquito (entrada 82, `Docs/Disenos_Por_Implementar/Sequito.md` §6.1), sin esperar al resto de esta entrada. Las ciudades fundables siguen aquí.
+> **2026-12-02 (decisión del autor):** el máximo de miembros por nivel de esta tabla está implementado desde el 2026-12-02, con el Séquito (`Mechanics/Diplomacia_Facciones.md`, `MAXIMO_MIEMBROS_POR_NIVEL`), sin esperar al resto de esta entrada. Las ciudades fundables siguen aquí.
 
 - **Conquistar no tiene límite fijo** y no da ni miembros ni capacidad de fundación. Perder ciudades tampoco quita plazas de miembro: una Facción de 100 que pierde 29 de 30 ciudades sigue teniendo 100 plazas, para que una derrota no deshaga la comunidad.
 - **El límite del territorio es emergente:** con 100 miembros y 30 ciudades tocan a 3,3 por ciudad. El coste de la expansión tiene que salir de los sistemas del juego (transporte, abastecimiento, guarniciones, administración, caravanas, fronteras), no de una bonificación o un castigo de combate.
@@ -474,21 +474,21 @@ Añadidos al contrastarla (2026-11-28):
 
 Antes de la propuesta se compararon seis: ventana de vulnerabilidad elegida por el defensor; declarar y citarse; cerco sostenido y asalto; desgaste 24 h con asalto en ventana; días de guerra fijos para todo el servidor (el Attack Timer); y abrir el asalto solo con defensores conectados, descartada porque premia desconectarse. La propuesta del autor combina las cuatro primeras: cita con preaviso, dentro del calendario de las dos Facciones, con un campamento que hay que sostener y un desgaste con tope.
 
-## 82. Séquito: mercenarios al mando de un jugador (diseño cerrado el 2026-12-02)
+## 82. Séquito: lo que queda fuera del motor
 
-Diseño: [`Docs/Disenos_Por_Implementar/Sequito.md`](Disenos_Por_Implementar/Sequito.md). Parte de la especificación del autor «Squad System v1.0» (2026-12-01) y de sus decisiones al contrastarla con el motor (`main` tras el PR #57, núcleo 0.65.0). Amplía los mercenarios por contrato; no los sustituye.
+El motor del Séquito se implementó entero el 2026-12-02 (canon: Doc 7.8; reglas: `Mechanics/Mercenarios_Por_Contrato.md` §3.4 a §3.7, §6.7, §8.4 y §8.5, `Diplomacia_Facciones.md` y `Combate.md` §3.1). Queda en otros frentes:
 
-**Estado: diseño cerrado, sin implementar.** Nada de esto está en el canon ni en `Docs/Mechanics`. El cerebro de bots, las órdenes tácticas de Conquest y las interfaces van en sus frentes (diseño §9).
+- **Cerebro de bots.** El motor no mueve a ningún mercenario: guarda la membresía y la orden vigente y da los permisos. Cómo el bot cumple las órdenes del comandante, vuelve a su campamento, se recupera y qué hace cuando el comandante se desconecta (quien acompañaba vuelve a base, el destacado sigue defendiendo, y al reconectar hay que convocarlo de nuevo, sin teletransporte) es conducta del bot. También lo es respetar lo que el comandante le fija de equipo y loadout (el motor ya rechaza cambiarlo).
+- **Conquest.** Cada mercenario es un héroe bot completo en la batalla. El jugador le da objetivos, no controla su cuerpo ni sus tropas: Seguir, Mantener posición, Atacar, Proteger y Reagruparse, a uno, a varios o a todo el Séquito. Si el comandante cae o se desconecta, la IA sigue hasta el final. El ticket ya dice el comandante de cada mercenario (`comandante_id`) y lleva al bando con humanos en el orden de entrada: la cola de Conquest ha de coger los primeros.
+- **Interfaces.** La pantalla del Séquito (Mando, plazas, integrantes, origen, lealtad, equipo, tropas, vencimiento, renovación, propuestas) y la de permanentes de la Facción (límite, pool, propuestas, asignaciones), en el cliente y en Unity.
 
-Lo que toca al motor, en el orden acordado (un PR por paso, diseño §10):
+**Fuera de ese desarrollo** (decisión del autor, 2026-12-02): temporadas, compañías independientes, mercenarios humanos, varios contratos a la vez, subcontratar, salarios diarios, inventario colectivo, especializaciones de Mando, prestar escuadras al mercenario, y el resto de la conquista programada (entrada 81), incluido su reparto de plazas de asedio, que partirá del orden de entrada en batalla.
 
-1. **Contrato personal** con una plaza de Séquito: contratante héroe (con Facción o sin ella), plazos de 1, 3 y 7 días, trabajo «servicio personal», órdenes del comandante (`unirse`, `guardar`, `ir_a`), entrar y guarnecer en la Facción del comandante sin ser ciudadano, guarda para que los cargos no ordenen a un integrante, y el cambio de Facción del comandante.
-2. **Mando**: XP, 50 niveles y plazas 2 a 4 (niveles 10, 25 y 50).
-3. **Batalla**: primero los humanos, luego los Séquitos por rondas, luego los demás bots en el orden de hoy; un bando sin humanos no cambia.
-4. **Máximo de miembros** por nivel de Facción (30 a 100) y **tope de permanentes** (15 a 50).
-5. **Cesión** de permanentes: pool, propuestas del Rey o el Embajador, aceptación, revocación y devolución.
-6. **Renovación** a distancia y automática, avisos, **lealtad** con sus descuentos y entrega de recursos del carro.
-7. El comandante de cada mercenario en el **ticket de batalla** (sube `contrato`).
-8. **Equipo y loadout** del mercenario elegidos por el comandante, con objetos en préstamo.
+**Riesgos anotados, sin medir:**
 
-Al implementar cada paso cambian `Mercenarios_Por_Contrato.md` (hoy dice que el mercenario personal está descartado, que no hay tope de permanentes y que prorrogar es en persona), `Diplomacia_Facciones.md` (máximo de miembros), `Combate.md` y `Batalla_Unity_Ciclo.md` (orden de entrada en batalla) y `Heroe_Y_Tropa.md` (Mando y equipo del Séquito). Los huecos de la entrada 68 siguen aparte.
+- **Campo abierto de un humano por bando.** Con tope de 5 y prioridad humana, dos comandantes completos que se cruzan juegan 1 humano y 4 bots contra lo mismo.
+- **El Liderazgo no se toca.** El Séquito multiplica por cinco la tropa que mueve un jugador; el único freno es la tarifa. A medir con el batch.
+- **Defensa mientras se duerme.** Los destacados siguen con el comandante desconectado; lo frena el cupo de guarnición.
+- **Escala.** Una Facción de 100 jugadores llega a 400 personales y 50 permanentes, y cada bot es un cliente conectado desde el cerebro de bots. No está medido cuántos aguanta.
+- **Oferta de mercenarios.** Cuatro por jugador pide cuatro bots libres por jugador en los tablones.
+- **El descuento de lealtad** se aplica sobre la tarifa en oro entero, hacia arriba: en un mercenario barato no se nota. A calibrar.
