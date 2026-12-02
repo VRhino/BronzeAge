@@ -19,6 +19,9 @@ Héroe que maneja un programa en vez de una persona (2026-10-04, D52-D58). Nace 
 ## Mercenario contratado
 Héroe bot que un cargo de una Facción humana contrata en el tablón de un campamento de mercenarios (Doc 7). Es **ciudadano con marca** (temporal o permanente) de esa Facción mientras dura el contrato: nunca Rey ni cargo, no deja la Facción por su cuenta y solo ataca o se une a un ejército con la orden que se lo permite.
 
+## Séquito
+Los hasta cuatro mercenarios bot que un **jugador** lleva a sus órdenes (Doc 7.8, 2026-12-02): contratados por él con un **contrato personal**, que paga él y no los hace miembros de su Facción, o **cedidos** por su Facción de entre sus permanentes. Solo les manda ese jugador, su **comandante**. Las plazas las abre su **Mando**, una carrera aparte del nivel del héroe (1 plaza, 2 con Mando 10, 3 con 25 y 4 con 50), y cada pareja de comandante y mercenario tiene su **lealtad**, que abarata sus contratos personales.
+
 ## Columna personal
 Un Héroe solo, moviéndose por el mapa. Nace cuando sale de su residencia por su cuenta (Doc 1.10), lleve tropas o no. Es la misma ENTIDAD que un Ejército en el motor, pero **no es un Ejército** a efectos de reglas: elige destino libremente y lo rectifica cuando quiera, no puede llevar caravanas adjuntas, y nadie puede unirse a ella: dos viajeros que se cruzan no forman un ejército por sí solos, aunque tres o más sí pueden organizar uno en campo (Doc 5.12.1, 5.14.4).
 
