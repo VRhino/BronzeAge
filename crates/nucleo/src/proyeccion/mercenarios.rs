@@ -4,7 +4,7 @@
 //! | Mensaje | Dónde |
 //! |---|---|
 //! | `Heroe.contrato` | solo en el `HEROE` del propio mercenario (y en `ADMIN`) |
-//! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`) |
+//! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`), su mochila, sus escuadras, su Liderazgo y dónde está ([`del_sequito`]) |
 //! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Faccion.contratos` (cedidos) |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
 //! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
@@ -123,8 +123,39 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         devolucion_aplazada: c.devolucion_aplazada,
         renovacion_automatica_dias: e.contratos.renovacion_auto.get(&c.mercenario).map(|&d| u32::from(d)),
         equipamiento: None,
+        mochila: vec![],
+        escuadras: vec![],
+        liderazgo: None,
+        ubicacion: None,
         equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.equipo.iter().map(|(h, p)| pb::EquipoFijado { hueco: h.id().to_owned(), prestada: *p == PiezaFijada::Prestada }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
+    }
+}
+
+/// El contrato del mercenario `m` como lo ve su comandante en `Heroe.sequito`, y solo ahí: con lo que lleva puesto, su mochila, sus escuadras, su Liderazgo y dónde está (§10), lo que necesita para
+/// equiparlo, fijar su loadout y saber si están juntos.
+fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
+    let e = n.estado();
+    let base = contrato(e, &e.contratos.contratos[&m]);
+    let Some(h) = n.heroe(m).map(|h| &h.heroe) else { return base };
+    let r = &e.reglas.economia.militar;
+    let activo = h.escuadras_del_loadout_activo();
+    let escuadra = |s: &militar::escuadra::Escuadra| pb::EscuadraDelSequito {
+        id: ids::escuadra(s.id),
+        tropa_id: s.tropa.nombre().to_owned(),
+        cantidad: s.cantidad.max(0) as u32,
+        nivel: u32::from(s.nivel),
+        prestada: s.prestada.is_some(),
+        liderazgo: militar::liderazgo::coste(r, s.tropa).max(0) as u32,
+        en_loadout_activo: activo.contains(&s.id),
+    };
+    pb::Contrato {
+        equipamiento: Some(super::propios::equipamiento(&r.objetos, &h.equipo)),
+        mochila: super::propios::inventario(&r.objetos, &h.mochila),
+        escuadras: h.escuadras.iter().map(escuadra).collect(),
+        liderazgo: Some(h.liderazgo_base.max(0) as u32),
+        ubicacion: Some(super::propios::ubicacion(h.presencia.ubicacion)),
+        ..base
     }
 }
 
@@ -171,7 +202,7 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
     let sequito = if propio { n.sequito_de(id) } else { vec![] };
     pb::Heroe {
         contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(|c| contrato(e, c)),
-        sequito: sequito.iter().map(|m| pb::Contrato { equipamiento: n.heroe(*m).map(|h| super::propios::equipamiento(&e.reglas.economia.militar.objetos, &h.heroe.equipo)), ..contrato(e, &e.contratos.contratos[m]) }).collect(),
+        sequito: sequito.iter().map(|&m| del_sequito(n, m)).collect(),
         cesiones: if propio { e.contratos.cesiones.iter().filter(|(_, c)| c.a == id).map(|(&m, c)| cesion(m, c)).collect() } else { vec![] },
         lealtades: sequito.iter().map(|&m| lealtad(e, id, m)).collect(),
         lealtad_con_comandante: e.contratos.contratos.get(&id).and_then(::mercenarios::Contrato::comandante).filter(|_| propio).map(|c| lealtad(e, c, id)),

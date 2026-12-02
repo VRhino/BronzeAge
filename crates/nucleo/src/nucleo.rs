@@ -689,6 +689,11 @@ impl Nucleo {
         // Las escuadras de un héroe tocado viajan con él.
         let escuadras: Vec<u64> = self.tr.tocados.de(Clase::Heroe).iter().filter_map(|h| self.estado.militar.heroes.get(h)).flat_map(|h| h.heroe.escuadras.iter().map(|e| e.id)).collect();
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
+        // El `HEROE` del comandante enseña lo de cada mercenario de su Séquito (`Heroe.sequito`): lo que toca al mercenario o a una de sus escuadras toca a su comandante.
+        let tocados = &self.tr.tocados;
+        let tocado = |m: u64| tocados.contiene(Clase::Heroe, m) || self.heroe(m).is_some_and(|h| h.heroe.escuadras.iter().any(|s| tocados.contiene(Clase::Escuadra, s.id)));
+        let comandantes: Vec<u64> = self.estado.contratos.contratos.values().filter_map(|c| c.comandante().filter(|_| tocado(c.mercenario))).collect();
+        self.tr.tocar_todos(Clase::Heroe, comandantes);
         self.auditar_cambios();
         if self.tr.tocados.esta_vacio() && self.tr.eventos.is_empty() && !forzar {
             return false;

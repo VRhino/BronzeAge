@@ -174,15 +174,13 @@ pub(super) fn equipamiento(cat: &objetos::Catalogo, e: &Equipo) -> pb::Equipamie
 }
 
 /// Las piezas de la mochila o del almacén de objetos, cada una con su casilla.
-fn inventario(cat: &objetos::Catalogo, i: &Inventario) -> Vec<pb::ItemInstancia> {
+pub(super) fn inventario(cat: &objetos::Catalogo, i: &Inventario) -> Vec<pb::ItemInstancia> {
     i.casillas.iter().map(|(&n, c)| pieza(cat, &c.pieza, c.cantidad, n)).collect()
 }
 
-/// El héroe propio, con su clase (la de su arma), sus atributos sumados, su mochila (`inventario`), su almacén de objetos y su equipo. DUDA: género y avatar por defecto hasta que
-/// Conquest publique su catálogo (decisión 4 del autor); la exploración personal, vacía.
-pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
-    let e = n.estado();
-    let ubicacion = match h.heroe.presencia.ubicacion {
+/// Dónde está un héroe (`UbicacionHeroe`).
+pub(super) fn ubicacion(u: Ubicacion) -> pb::UbicacionHeroe {
+    let donde = match u {
         Ubicacion::Asentamiento(a) => pb::ubicacion_heroe::Donde::AsentamientoId(ids::asentamiento(u64::from(a))),
         Ubicacion::Columna(c) => pb::ubicacion_heroe::Donde::EjercitoId(ids::ejercito(c)),
         Ubicacion::Mercenarios(c) => pb::ubicacion_heroe::Donde::CampamentoId(ids::campamento(c)),
@@ -190,6 +188,13 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         Ubicacion::Avanzada(a) => pb::ubicacion_heroe::Donde::AvanzadaId(ids::avanzada(a)),
         Ubicacion::Desconectado(p) => pb::ubicacion_heroe::Donde::DesconectadoEn(punto(p)),
     };
+    pb::UbicacionHeroe { donde: Some(donde) }
+}
+
+/// El héroe propio, con su clase (la de su arma), sus atributos sumados, su mochila (`inventario`), su almacén de objetos y su equipo. DUDA: género y avatar por defecto hasta que
+/// Conquest publique su catálogo (decisión 4 del autor); la exploración personal, vacía.
+pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
+    let e = n.estado();
     let r = &e.reglas.economia.militar;
     let loadouts = h
         .heroe
@@ -224,7 +229,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         puntos_de_atributo_sin_gastar: h.heroe.puntos_de_atributo.max(0) as u32,
         atributos_base: Some(atributos(r, &h.heroe)),
         liderazgo_base: h.heroe.liderazgo_base.max(0) as u32,
-        ubicacion: Some(pb::UbicacionHeroe { donde: Some(ubicacion) }),
+        ubicacion: Some(ubicacion(h.heroe.presencia.ubicacion)),
         almacen_personal: Some(carga(&h.almacen_personal)),
         capacidad_almacen_personal: n.estado().reglas.economia.comercio.mercenarios.capacidad_almacen_personal,
         cupo_campamento: (!h.cupo.comprado.is_empty()).then(|| pb::CupoCampamento {
