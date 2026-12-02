@@ -308,6 +308,8 @@ mod pruebas {
         assert_eq!(defender.objetivos, [ClaseObjetivo::Plaza, ClaseObjetivo::Pueblo, ClaseObjetivo::Avanzada]);
         assert_eq!((defender.inicial, defender.admite.clone()), (TipoOrden::Guardar, vec![Admite::GuardarObjetivo, Admite::IrA, Admite::AtacarEnRadio]));
         assert_eq!(d.trabajo(Trabajo::Permanente).objetivos, [ClaseObjetivo::Faccion]);
+        let personal = d.trabajo(Trabajo::ServicioPersonal);
+        assert_eq!((personal.objetivos.clone(), personal.inicial, personal.admite.clone()), (vec![ClaseObjetivo::Heroe], TipoOrden::Unirse, vec![Admite::Guardar, Admite::IrA, Admite::Unirse]), "sin atacar");
         assert!(Trabajo::TODOS.iter().all(|&t| d.trabajo(t).trabajo == t));
     }
 

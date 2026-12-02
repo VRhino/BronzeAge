@@ -3405,6 +3405,10 @@ pub mod rechazos {
     pub const MERCENARIO_NO_OFRECIDO: &str = "mercenario.no_ofrecido";
     /// Una Facción de bots no contrata mercenarios.
     pub const MERCENARIO_FACCION_DE_BOTS: &str = "mercenario.faccion_de_bots";
+    /// Solo un jugador contrata un Séquito: un bot no.
+    pub const MERCENARIO_SOLO_JUGADORES: &str = "mercenario.solo_jugadores";
+    /// El Séquito del comandante no tiene plaza libre para otro mercenario.
+    pub const MERCENARIO_SEQUITO_LLENO: &str = "mercenario.sequito_lleno";
     /// El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él; o la residencia del permanente no es una plaza de la Facción.
     pub const MERCENARIO_OBJETIVO_INVALIDO: &str = "mercenario.objetivo_invalido";
     /// Un temporal sin uno de los plazos de la tabla, o un permanente con plazo.

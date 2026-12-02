@@ -6,7 +6,7 @@
 //! aceptar las misiones del tablón (nunca), convocar (solo con una orden `atacar`, y a su convocatoria solo se unen mercenarios), y atacar, perseguir, unirse a un ejército, a una
 //! convocatoria o a una batalla, escoltar y guarnecer una avanzada (solo con la orden que se lo permite). Lo que no es una orden, o no cabe antes del despacho, vive en su sitio: la avanzada que se guarnece sin residir en su madre
 //! ([`Nucleo::guarda_la_avanzada`], que llama `avanzadas.rs`), la sucesión automática del Líder (`columnas.rs`) y la Participación (`participacion.rs`), que preguntan
-//! [`Nucleo::es_marcado`], y las misiones recurrentes (`recurrentes.rs`), que miran el contrato.
+//! [`Nucleo::es_marcado`], y las misiones recurrentes (`recurrentes.rs`), que miran el contrato. Quien va en un Séquito (`es_del_sequito`) tampoco recluta, carga, deja ni reposta en el almacén de una plaza.
 
 use super::*;
 use crate::comando::ObjetivoAtaque;
@@ -64,7 +64,7 @@ impl Nucleo {
             Objetivo::Caravana(x) => k.caravanas.contains(&x),
             Objetivo::Bandidos(x) => k.campamento.is_some_and(|c| u64::from(c) == x),
             Objetivo::Ejercito(x) => return k.ejercitos.contains(&x).then(|| self.ejercito(x)).flatten().and_then(|e| e.columna.participantes.iter().find_map(|p| b.lado_de(p.heroe))),
-            Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Punto(_) => false,
+            Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Heroe(_) | Objetivo::Punto(_) => false,
         };
         atacado.then_some(Lado::Defensor)
     }
@@ -88,10 +88,17 @@ impl Nucleo {
         self.es_marcado(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, mensaje, self.estado.version))
     }
 
+    /// Un mercenario de un Séquito no usa el almacén de las plazas de su comandante: recluta y repone en su campamento (`mercenario.prohibido`, Sequito.md §3.1).
+    fn sin_almacen_de_plaza(&self, heroe: u64) -> Option<Respuesta> {
+        self.es_del_sequito(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, "un mercenario de un Séquito no usa el almacén de las plazas: recluta y repone en su campamento", self.estado.version))
+    }
+
     /// Lo que un marcado solo hace con una orden `tipo` sobre `objetivo` (`mercenario.sin_orden`, §6.1).
     fn pide_orden(&self, heroe: u64, tipo: TipoOrden, objetivo: Objetivo) -> Option<Respuesta> {
         let contrato = self.estado.contratos.contratos.get(&heroe)?;
-        let permitido = contrato.orden.as_ref().is_some_and(|o| o.tipo == tipo && o.objetivo == objetivo);
+        // El Séquito se une a la columna de su comandante: `unirse` a él vale para el ejército o la convocatoria donde va (Sequito.md §3.2).
+        let con_su_comandante = |o: &Orden| matches!(o.objetivo, Objetivo::Heroe(h) if self.va_dentro_de(h, &objetivo));
+        let permitido = contrato.orden.as_ref().is_some_and(|o| o.tipo == tipo && (o.objetivo == objetivo || con_su_comandante(o)));
         (!permitido).then(|| self.rechazo_sin_orden())
     }
 
@@ -156,10 +163,11 @@ impl Nucleo {
             Comando::GuarnecerAvanzada { heroe, avanzada, .. } => self.pide_orden(*heroe, TipoOrden::Guardar, Objetivo::Avanzada(*avanzada)),
             Comando::CederLiderazgo { sucesor, .. } => self.es_marcado(*sucesor).then(|| Respuesta::rechazo(rechazos::MERCENARIO_MARCADO, "un mercenario contratado no recibe el mando de un ejército", self.estado.version)),
             // Con el almacén de la plaza cerrado a los ciudadanos, un marcado tampoco recluta ni repone en ella (decisión 24): la plaza decide cuánto gastan sin tener que vetarlos.
-            Comando::ReclutarTropa { asentamiento, heroe, .. } => {
+            Comando::ReclutarTropa { asentamiento, heroe, .. } => self.sin_almacen_de_plaza(*heroe).or_else(|| {
                 let cerrado = self.estado.asentamientos.get(asentamiento)?.almacen_cerrado_a_ciudadanos;
                 (cerrado && self.es_marcado(*heroe)).then(|| Respuesta::rechazo(rechazos::ALMACEN_CERRADO, "el Gobernador ha cerrado el almacén de la plaza a los ciudadanos, y un mercenario contratado lo es", self.estado.version))
-            }
+            }),
+            Comando::CargarDePlaza { heroe, .. } | Comando::DejarEnPlaza { heroe, .. } | Comando::Repostar { heroe, .. } => self.sin_almacen_de_plaza(*heroe),
             // Lo demás lo hace un mercenario como cualquier ciudadano de su Facción.
             Comando::CrearEjercito { .. }
             | Comando::MarcharA { .. }
@@ -255,7 +263,6 @@ impl Nucleo {
             | Comando::SepararseDelEjercito { .. }
             | Comando::OrganizarEjercito { .. }
             | Comando::CancelarFormacion { .. }
-            | Comando::Repostar { .. }
             | Comando::ResponderPeticionDeConvocatoria { .. }
             | Comando::CambiarSeleccionDeConvocatoria { .. }
             | Comando::SepararseDeConvocatoria { .. }
@@ -344,8 +351,6 @@ impl Nucleo {
             | Comando::RetirarDePueblo { .. }
             | Comando::CargarDePueblo { .. }
             | Comando::DejarEnPueblo { .. }
-            | Comando::CargarDePlaza { .. }
-            | Comando::DejarEnPlaza { .. }
             | Comando::CerrarAlmacenACiudadanos { .. }
             | Comando::CerrarReclutamientoACiudadanos { .. }
             | Comando::EncargarCaravana { .. }

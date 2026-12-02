@@ -114,6 +114,7 @@ pub fn orden_inicial(d: &Datos, c: &Contrato, residencia: Option<u64>, contra: O
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::tipos::{ClaseObjetivo, Contratante};
     use base::Punto;
 
     fn datos() -> Datos {
@@ -318,13 +319,13 @@ mod pruebas {
     fn contrato(trabajo: Trabajo, objetivo: Objetivo) -> Contrato {
         Contrato {
             mercenario: 9,
-            faccion: 1,
+            contratante: Contratante::Faccion(1),
             ambito: Ambito::Plaza(4),
             trabajo,
             objetivo,
             plazo: Some(3),
             firmado_por: 2,
-            puesto_firma: Puesto::Gobernador(4),
+            puesto_firma: Some(Puesto::Gobernador(4)),
             firmado_en: 100,
             vence: None,
             campamento_base: 0,
@@ -345,6 +346,15 @@ mod pruebas {
         assert_eq!(inicial(Trabajo::Acompanar, Objetivo::Convocatoria(2)), Some(dada(TipoOrden::Unirse, Objetivo::Convocatoria(2))), "sin haber estado dentro todavía");
         let ataque = Orden { vence: Some(t + d.plazo_orden), contra: Some(2), ..dada(TipoOrden::Atacar, Objetivo::Plaza(9)) };
         assert_eq!(inicial(Trabajo::Atacar, Objetivo::Plaza(9)), Some(ataque), "atacar caduca a las 24 h y recuerda de quién era el objetivo");
+        assert_eq!(inicial(Trabajo::ServicioPersonal, Objetivo::Heroe(2)), Some(dada(TipoOrden::Unirse, Objetivo::Heroe(2))), "acompañar a su comandante, sin haber estado dentro todavía");
+    }
+
+    #[test]
+    fn el_servicio_personal_es_temporal_y_nunca_permanente() {
+        let d = datos();
+        assert_eq!(renombre_del_plazo(&d, Trabajo::ServicioPersonal, Some(7)), Ok(d.plazo(7).expect("existe").renombre));
+        assert_eq!(renombre_del_plazo(&d, Trabajo::ServicioPersonal, None), Err(ErrorFirma::PlazoInvalido), "no hay permanente personal");
+        assert_eq!(d.trabajo(Trabajo::ServicioPersonal).objetivos, [ClaseObjetivo::Heroe]);
     }
 
     #[test]

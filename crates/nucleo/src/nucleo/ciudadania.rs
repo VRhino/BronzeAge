@@ -147,7 +147,7 @@ impl Nucleo {
     }
 
     /// Lo que arrastra que `heroe` cambie de Facción (la Facción ya lo sabe; `antes` es la de antes): su copia en el héroe, su columna si va solo (§3.1-§3.3; la de un ejército no cambia), la
-    /// demanda de bandidos del campamento donde reside y las dos Facciones en el registro de cambios.
+    /// demanda de bandidos del campamento donde reside, las dos Facciones en el registro de cambios y su Séquito, que le sigue.
     pub(super) fn tras_cambiar_de_faccion(&mut self, t: Instante, heroe: u64, antes: Option<u32>) {
         let ahora = self.estado.politica.facciones.faccion_de(heroe);
         self.tr.tocar_todos(Clase::Faccion, antes.into_iter().chain(ahora).map(u64::from));
@@ -172,6 +172,7 @@ impl Nucleo {
             Some(Residencia::Asentamiento(a)) if self.estado.asentamientos.get(&u64::from(a)).is_some_and(|x| Some(x.faccion) != ahora) => self.vaciar_cargos_de(heroe, u64::from(a)),
             Some(Residencia::Asentamiento(_)) | None => {}
         }
+        self.sequito_sigue_a_su_comandante(t, heroe);
     }
 
     /// ¿Va en un ejército (aunque sea solo) o en uno en preparación? Q7 y 5A-4: no deja la Facción. Regla (decisiones del autor del 2026-10-24, 5A-4 y

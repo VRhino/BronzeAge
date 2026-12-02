@@ -62,7 +62,7 @@ pub fn renombre_de_ataque(d: &Datos, objetivo: &Objetivo, nivel_bandidos: Option
         Objetivo::Pueblo(_) => cifras.pueblo,
         Objetivo::Avanzada(_) => cifras.avanzada,
         Objetivo::Plaza(_) => cifras.plaza,
-        Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Punto(_) => 0,
+        Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Heroe(_) | Objetivo::Punto(_) => 0,
     }
 }
 

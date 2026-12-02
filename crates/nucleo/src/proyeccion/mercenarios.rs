@@ -4,9 +4,10 @@
 //! | Mensaje | Dónde |
 //! |---|---|
 //! | `Heroe.contrato` | solo en el `HEROE` del propio mercenario (y en `ADMIN`) |
+//! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga |
 //! | `Heroe.ficha_mercenario` | entera en su `HEROE`; reducida (rango, renombre y grado de cada medalla) en el héroe público de la `VISTA` |
 //! | `Heroe.contratado` | pública: la marca, si tiene contrato |
-//! | `Faccion.contratos` | en la `FACCION` de la Facción (que un marcado no recibe) y en `ADMIN` |
+//! | `Faccion.contratos` | en la `FACCION` de la Facción (que un marcado no recibe) y en `ADMIN`; sin los Séquitos, que no son de la Facción |
 //! | `CampamentoMercenarios.tablon` | en el `CAMPAMENTO` (y en `ADMIN`), nunca en la `VISTA` |
 
 use super::ids;
@@ -23,6 +24,7 @@ pub(super) fn marca(m: Marca) -> &'static str {
     match m {
         Marca::Temporal => "temporal",
         Marca::Permanente => "permanente",
+        Marca::Sequito => "sequito",
     }
 }
 
@@ -38,6 +40,7 @@ fn objetivo(o: &Objetivo) -> pb::ObjetivoMercenario {
         Objetivo::Ejercito(id) => Tipo::EjercitoId(ids::ejercito(id)),
         Objetivo::Convocatoria(id) => Tipo::ConvocatoriaId(ids::convocatoria(id)),
         Objetivo::Faccion(id) => Tipo::FaccionId(ids::faccion(id)),
+        Objetivo::Heroe(id) => Tipo::HeroeId(ids::heroe(id)),
         Objetivo::Punto(p) => Tipo::Punto(super::punto(p)),
     };
     pb::ObjetivoMercenario { tipo: Some(tipo) }
@@ -90,7 +93,7 @@ fn fin(f: Fin) -> &'static str {
 fn contrato(c: &::mercenarios::Contrato) -> pb::Contrato {
     pb::Contrato {
         mercenario_id: ids::heroe(c.mercenario),
-        faccion_id: ids::faccion(c.faccion),
+        faccion_id: c.faccion().map(ids::faccion).unwrap_or_default(),
         asentamiento_id: match c.ambito {
             Ambito::Plaza(plaza) => Some(ids::asentamiento(plaza)),
             Ambito::Faccion => None,
@@ -99,13 +102,14 @@ fn contrato(c: &::mercenarios::Contrato) -> pb::Contrato {
         objetivo: Some(objetivo(&c.objetivo)),
         plazo_dias: c.plazo.map(u32::from),
         firmado_por_id: ids::heroe(c.firmado_por),
-        puesto_firma: puesto(c.puesto_firma),
+        puesto_firma: c.puesto_firma.map(puesto).unwrap_or_default(),
         firmado_en_ms: c.firmado_en,
         vence_en_ms: c.vence,
         campamento_base_id: ids::campamento(c.campamento_base),
         orden: c.orden.as_ref().map(orden),
         fin_aplazado: c.fin_aplazado.map(|f| fin(f).to_owned()),
         renombre: c.renombre,
+        comandante_id: c.comandante().map(ids::heroe),
     }
 }
 
@@ -145,6 +149,7 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
     let e = n.estado();
     pb::Heroe {
         contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(contrato),
+        sequito: if propio { n.sequito_de(id).iter().map(|m| contrato(&e.contratos.contratos[m])).collect() } else { vec![] },
         ficha_mercenario: e.contratos.fichas.get(&id).map(|f| ficha(&e.reglas.economia.contratos, f, propio)),
         contratado: e.politica.facciones.marca_de(id).map(|m| marca(m).to_owned()),
         ..Default::default()
@@ -154,7 +159,7 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
 /// Los contratos vigentes de la Facción `f`, por héroe: el de cada uno de sus marcados.
 pub(super) fn contratos_de(e: &Estado, f: u32) -> Vec<pb::Contrato> {
     let marcados = e.politica.facciones.get(f).into_iter().flat_map(|x| x.marcas.keys());
-    marcados.filter_map(|m| e.contratos.contratos.get(m)).map(contrato).collect()
+    marcados.filter_map(|m| e.contratos.contratos.get(m)).filter(|c| c.faccion().is_some()).map(contrato).collect()
 }
 
 /// El tablón del campamento `c` (§3 y §10): una oferta por cada bot ofrecido en él, con el campamento, su ficha entera, su tropa (la suya, no la prestada), si está herido y lo que cobra, en oro y en monedas, por cada plazo y por el

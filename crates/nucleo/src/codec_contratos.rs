@@ -2,21 +2,22 @@
 //! **entera** (sin `..`): si el crate `mercenarios` añade un campo, esto deja de compilar y obliga a decidir cómo se guarda.
 //!
 //! Formato (little endian, el de `codec`): `ofertas{n u64 · n × (héroe u64 · campamento u32 · desde i64)} · contratos{n u64 · n × contrato} · fichas{n u64 · n × (héroe u64 ·
-//! ficha)} · esperas{n u64 · n × (mercenario u64 · Facción u32 · hasta i64)} · terminados{n u64 · n × (mercenario u64 · Facción u32 · firmado_por u64 · renombre u32 ·
+//! ficha)} · esperas{n u64 · n × (mercenario u64 · contratante · hasta i64)} · terminados{n u64 · n × (mercenario u64 · contratante · firmado_por u64 · renombre u32 ·
 //! palabra bool · valorable_hasta i64 · valorado bool)}`.
 //!
-//! Un contrato: `mercenario u64 · Facción u32 · ámbito{u8: 0 Facción, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
-//! firmado_por u64 · puesto · firmado_en i64 · vence opt_i64 · campamento_base u32 · orden{bool · orden} · fin_aplazado{u8: 0 ninguno, 1 plazo, 2 despido, 3 plaza perdida,
-//! 4 sin ciudadanos, 5 Facción perdida} · renombre u32`.
+//! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
+//! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 Facción, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
+//! firmado_por u64 · puesto{bool · puesto: sin él, el contrato personal} · firmado_en i64 · vence opt_i64 · campamento_base u32 · orden{bool · orden} · fin_aplazado{u8: 0 ninguno,
+//! 1 plazo, 2 despido, 3 plaza perdida, 4 sin ciudadanos, 5 Facción perdida} · renombre u32`.
 //! Una orden: `tipo u8 (0 guardar, 1 ir_a, 2 atacar, 3 unirse) · objetivo · dada_por u64 · puesto{bool · puesto: sin él, la orden inicial del contrato} · dada_en i64 · vence opt_i64 ·
 //! contra opt_u64 · unido bool`.
-//! Un objetivo: `u8 (0 plaza, 1 pueblo, 2 avanzada, 3 caravana, 4 bandidos, 5 ejército, 6 convocatoria: · u64; 7 Facción · u32; 8 punto · punto)`.
+//! Un objetivo: `u8 (0 plaza, 1 pueblo, 2 avanzada, 3 caravana, 4 bandidos, 5 ejército, 6 convocatoria: · u64; 7 Facción · u32; 8 punto · punto; 9 héroe · u64)`.
 //! Un puesto: `u8 (0 Rey, 1 Embajador; 2 General, 3 Gobernador, 4 Maestro de Caravanas: · plaza u64)`.
 //! Una ficha: `renombre u32 · rango u8 · premios u8 · contadores{n u64 · n × (medalla u8 · u32)} · grados{n u64 · n × (medalla u8 · u8)} · historial{firmados, terminados,
 //! despidos, buenas, malas: 5 × u32} · leva_recibida bool`, con la medalla por su posición en `Medalla::TODAS`.
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
-use mercenarios::{Ambito, Contrato, EstadoContratos, Ficha, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
+use mercenarios::{Ambito, Contratante, Contrato, EstadoContratos, Ficha, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
 use std::collections::BTreeMap;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
@@ -35,15 +36,15 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
         ficha_escribir(w, f);
     }
     w.u64(esperas.len() as u64);
-    for (&(m, f), &hasta) in esperas {
+    for (&(m, c), &hasta) in esperas {
         w.u64(m);
-        w.u32(f);
+        contratante_escribir(w, c);
         w.i64(hasta);
     }
     w.u64(terminados.len() as u64);
-    for (&(m, f), &Terminado { firmado_por, renombre, palabra, valorable_hasta, valorado }) in terminados {
+    for (&(m, c), &Terminado { firmado_por, renombre, palabra, valorable_hasta, valorado }) in terminados {
         w.u64(m);
-        w.u32(f);
+        contratante_escribir(w, c);
         w.u64(firmado_por);
         w.u32(renombre);
         w.bool(palabra);
@@ -61,17 +62,38 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
         })
         .collect::<Result<_, ErrorFormato>>()?;
     let fichas = (0..r.cuenta()?).map(|_| Ok((r.u64()?, ficha_leer(r)?))).collect::<Result<_, ErrorFormato>>()?;
-    let esperas = (0..r.cuenta()?).map(|_| Ok(((r.u64()?, r.u32()?), r.i64()?))).collect::<Result<_, ErrorFormato>>()?;
+    let esperas = (0..r.cuenta()?).map(|_| Ok(((r.u64()?, contratante_leer(r)?), r.i64()?))).collect::<Result<_, ErrorFormato>>()?;
     let terminados = (0..r.cuenta()?)
-        .map(|_| Ok(((r.u64()?, r.u32()?), Terminado { firmado_por: r.u64()?, renombre: r.u32()?, palabra: r.bool()?, valorable_hasta: r.i64()?, valorado: r.bool()? })))
+        .map(|_| Ok(((r.u64()?, contratante_leer(r)?), Terminado { firmado_por: r.u64()?, renombre: r.u32()?, palabra: r.bool()?, valorable_hasta: r.i64()?, valorado: r.bool()? })))
         .collect::<Result<_, ErrorFormato>>()?;
     Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados })
 }
 
+fn contratante_escribir(w: &mut Escritor, c: Contratante) {
+    match c {
+        Contratante::Faccion(f) => {
+            w.u8(0);
+            w.u32(f);
+        }
+        Contratante::Heroe(h) => {
+            w.u8(1);
+            w.u64(h);
+        }
+    }
+}
+
+fn contratante_leer(r: &mut Lector) -> Result<Contratante, ErrorFormato> {
+    Ok(match r.u8()? {
+        0 => Contratante::Faccion(r.u32()?),
+        1 => Contratante::Heroe(r.u64()?),
+        _ => return Err(ErrorFormato("contratante de mercenario desconocido")),
+    })
+}
+
 fn contrato_escribir(w: &mut Escritor, c: &Contrato) {
-    let Contrato { mercenario, faccion, ambito, trabajo, objetivo, plazo, firmado_por, puesto_firma, firmado_en, vence, campamento_base, orden, fin_aplazado, renombre } = c;
+    let Contrato { mercenario, contratante, ambito, trabajo, objetivo, plazo, firmado_por, puesto_firma, firmado_en, vence, campamento_base, orden, fin_aplazado, renombre } = c;
     w.u64(*mercenario);
-    w.u32(*faccion);
+    contratante_escribir(w, *contratante);
     match ambito {
         Ambito::Faccion => w.u8(0),
         Ambito::Plaza(p) => {
@@ -86,7 +108,10 @@ fn contrato_escribir(w: &mut Escritor, c: &Contrato) {
         w.u8(*d);
     }
     w.u64(*firmado_por);
-    puesto_escribir(w, puesto_firma);
+    w.bool(puesto_firma.is_some());
+    if let Some(p) = puesto_firma {
+        puesto_escribir(w, p);
+    }
     w.i64(*firmado_en);
     w.opt_i64(*vence);
     w.u32(*campamento_base);
@@ -108,7 +133,7 @@ fn contrato_escribir(w: &mut Escritor, c: &Contrato) {
 fn contrato_leer(r: &mut Lector) -> Result<Contrato, ErrorFormato> {
     Ok(Contrato {
         mercenario: r.u64()?,
-        faccion: r.u32()?,
+        contratante: contratante_leer(r)?,
         ambito: match r.u8()? {
             0 => Ambito::Faccion,
             1 => Ambito::Plaza(r.u64()?),
@@ -118,7 +143,7 @@ fn contrato_leer(r: &mut Lector) -> Result<Contrato, ErrorFormato> {
         objetivo: objetivo_leer(r)?,
         plazo: if r.bool()? { Some(r.u8()?) } else { None },
         firmado_por: r.u64()?,
-        puesto_firma: puesto_leer(r)?,
+        puesto_firma: if r.bool()? { Some(puesto_leer(r)?) } else { None },
         firmado_en: r.i64()?,
         vence: r.opt_i64()?,
         campamento_base: r.u32()?,
@@ -206,6 +231,7 @@ pub(crate) fn objetivo_escribir(w: &mut Escritor, o: &Objetivo) {
             w.u32(f);
             return;
         }
+        Objetivo::Heroe(x) => (9, x),
         Objetivo::Punto(p) => {
             w.u8(8);
             w.punto(p);
@@ -227,6 +253,7 @@ pub(crate) fn objetivo_leer(r: &mut Lector) -> Result<Objetivo, ErrorFormato> {
         6 => Objetivo::Convocatoria(r.u64()?),
         7 => Objetivo::Faccion(r.u32()?),
         8 => Objetivo::Punto(r.punto()?),
+        9 => Objetivo::Heroe(r.u64()?),
         _ => return Err(ErrorFormato("objetivo de mercenario desconocido")),
     })
 }
@@ -313,13 +340,13 @@ mod pruebas {
         };
         let temporal = Contrato {
             mercenario: 8,
-            faccion: 1,
+            contratante: Contratante::Faccion(1),
             ambito: Ambito::Plaza(11),
             trabajo: Trabajo::Atacar,
             objetivo: Objetivo::Pueblo(40),
             plazo: Some(3),
             firmado_por: 2,
-            puesto_firma: Puesto::Gobernador(11),
+            puesto_firma: Some(Puesto::Gobernador(11)),
             firmado_en: 400,
             vence: Some(10_000),
             campamento_base: 3,
@@ -334,7 +361,7 @@ mod pruebas {
             trabajo: Trabajo::Permanente,
             objetivo: Objetivo::Faccion(1),
             plazo: None,
-            puesto_firma: Puesto::Embajador,
+            puesto_firma: Some(Puesto::Embajador),
             vence: None,
             orden: Some(ir_a),
             fin_aplazado: None,
@@ -346,8 +373,20 @@ mod pruebas {
             let mercenario = 20 + i as u64;
             e.contratos.insert(mercenario, Contrato { mercenario, orden: Some(Orden { puesto, ..orden }), ..temporal.clone() });
         }
+        // El contrato personal de un Séquito: contratante héroe, sin cargo, con su orden `unirse` a la columna del comandante.
+        let personal = Contrato {
+            mercenario: 10,
+            contratante: Contratante::Heroe(2),
+            ambito: Ambito::Faccion,
+            trabajo: Trabajo::ServicioPersonal,
+            objetivo: Objetivo::Heroe(2),
+            puesto_firma: None,
+            orden: Some(Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(2), puesto: None, vence: None, contra: None, unido: true, ..orden }),
+            ..temporal.clone()
+        };
         e.contratos.insert(8, temporal);
         e.contratos.insert(9, permanente);
+        e.contratos.insert(10, personal);
         let mut ficha = Ficha::nueva();
         ficha.renombre = 120;
         ficha.premios = 1;
@@ -356,10 +395,11 @@ mod pruebas {
         ficha.historial = Historial { firmados: 3, terminados: 2, despidos: 1, buenas: 1, malas: 0 };
         ficha.leva_recibida = true;
         e.fichas.insert(8, ficha);
-        e.esperas.insert((8, 2), 7_000);
+        e.esperas.insert((8, Contratante::Faccion(2)), 7_000);
+        e.esperas.insert((8, Contratante::Heroe(2)), 7_500);
         // Con y sin Palabra cumplida: cada valor de `palabra` y de `valorado` da la vuelta.
-        e.terminados.insert((8, 2), Terminado { firmado_por: 5, renombre: 10, palabra: true, valorable_hasta: 8_000, valorado: false });
-        e.terminados.insert((9, 2), Terminado { firmado_por: 5, renombre: 0, palabra: false, valorable_hasta: 9_000, valorado: true });
+        e.terminados.insert((8, Contratante::Faccion(2)), Terminado { firmado_por: 5, renombre: 10, palabra: true, valorable_hasta: 8_000, valorado: false });
+        e.terminados.insert((9, Contratante::Heroe(2)), Terminado { firmado_por: 5, renombre: 0, palabra: false, valorable_hasta: 9_000, valorado: true });
         let mut w = Escritor::default();
         escribir(&mut w, &e);
         let mut r = Lector::nuevo(&w.0);

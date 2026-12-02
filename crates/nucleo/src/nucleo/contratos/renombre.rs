@@ -36,9 +36,9 @@ impl Nucleo {
             self.apuntar_renombre(t, heroe, n);
         } else {
             c.renombre += n;
-            let faccion = c.faccion;
+            let contratante = c.contratante;
             self.tr.tocar(Clase::Heroe, heroe);
-            self.tr.tocar(Clase::Faccion, u64::from(faccion));
+            self.tocar_contratante(contratante);
         }
     }
 
@@ -126,7 +126,7 @@ impl Nucleo {
 
     // ───────────────────────────── La valoración ─────────────────────────────
 
-    /// `valorar_mercenario` (§8.2, duda 2): quien firmó un contrato o el Rey de su Facción lo valora mientras queda abierto, una sola vez. Una buena suma lo que añade `buenaPct` a lo apuntado
+    /// `valorar_mercenario` (§8.2, duda 2): quien firmó un contrato o el Rey de su Facción lo valora mientras queda abierto, una sola vez; el de un Séquito, su comandante (Sequito.md §3). Una buena suma lo que añade `buenaPct` a lo apuntado
     /// y cuenta Bien valorado; una mala le quita a la ficha lo que el contrato dejó de valer y la Palabra cumplida que contó, si la contó (el grado ganado se queda). Un despido apuntó
     /// 0: valorarlo no cambia el renombre.
     pub(super) fn valorar_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, buena: bool) -> Result<Vec<u64>, Respuesta> {
@@ -135,15 +135,17 @@ impl Nucleo {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         let faccion = self.heroe(heroe).and_then(|h| h.faccion);
-        let abierto = faccion.and_then(|f| Some((f, *self.estado.contratos.terminados.get(&(mercenario, f))?))).filter(|(_, x)| !x.valorado && t < x.valorable_hasta);
-        let (faccion, terminado) = abierto.ok_or_else(|| rechazo(MERCENARIO_SIN_VALORACION, "no hay un contrato de ese mercenario con tu Facción que valorar: no ha acabado, ya lo valoraron o se cerró el plazo"))?;
-        if terminado.firmado_por != heroe && self.faccion(faccion).is_none_or(|f| f.rey != Some(heroe)) {
+        let candidatos = [Some(Contratante::Heroe(heroe)), faccion.map(Contratante::Faccion)];
+        let abierto = candidatos.into_iter().flatten().find_map(|k| Some((k, *self.estado.contratos.terminados.get(&(mercenario, k))?)).filter(|(_, x)| !x.valorado && t < x.valorable_hasta));
+        let (contratante, terminado) = abierto.ok_or_else(|| rechazo(MERCENARIO_SIN_VALORACION, "no hay un contrato de ese mercenario contigo ni con tu Facción que valorar: no ha acabado, ya lo valoraron o se cerró el plazo"))?;
+        let es_su_rey = matches!(contratante, Contratante::Faccion(f) if self.faccion(f).is_some_and(|x| x.rey == Some(heroe)));
+        if terminado.firmado_por != heroe && !es_su_rey {
             return Err(rechazo(MERCENARIO_SIN_ALCANCE, "solo valora quien firmó el contrato o el Rey de la Facción"));
         }
 
         let d = &self.estado.reglas.economia.contratos;
         let (extra, quita) = (extra_por_buena(d, terminado.renombre), quita_por_mala(d, terminado.renombre));
-        self.estado.contratos.terminados.get_mut(&(mercenario, faccion)).expect("lo acabamos de leer").valorado = true;
+        self.estado.contratos.terminados.get_mut(&(mercenario, contratante)).expect("lo acabamos de leer").valorado = true;
         let renombre = if buena {
             self.ficha_mut(mercenario).historial.buenas += 1;
             self.apuntar_renombre(t, mercenario, extra);
@@ -159,8 +161,9 @@ impl Nucleo {
             }
             antes - ficha.renombre
         };
-        let datos = vec![("faccion", i64::from(faccion)), ("mercenario", mercenario as i64), ("valorador", heroe as i64), ("buena", i64::from(buena)), ("renombre", i64::from(renombre))];
-        self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario], facciones: vec![faccion], ..EventoNucleo::nuevo("mercenarios.valorado", t, datos) });
+        let datos = vec![Self::contratante_en_hecho(contratante), ("mercenario", mercenario as i64), ("valorador", heroe as i64), ("buena", i64::from(buena)), ("renombre", i64::from(renombre))];
+        let (heroes, facciones) = Self::oyen(mercenario, contratante);
+        self.tr.emitir(&self.estado, EventoNucleo { heroes, facciones, ..EventoNucleo::nuevo("mercenarios.valorado", t, datos) });
         Ok(vec![])
     }
 

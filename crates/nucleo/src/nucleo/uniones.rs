@@ -342,7 +342,7 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// Repostaje automático (Movimiento_Ejercitos §8, decisión del autor del 2026-10-27), en el paso de minuto de la plaza `plaza`: cada columna **personal** de su Facción que está en el
+    /// Repostaje automático (Movimiento_Ejercitos §8, decisión del autor del 2026-10-27), en el paso de minuto de la plaza `plaza`: cada columna **personal** de su Facción (la de un mercenario de un Séquito no) que está en el
     /// mapa dentro de su zona real y no tiene los víveres llenos recibe `factorRepostajeEnZona` veces lo que come en un minuto (en unidades enteras hacia arriba, al menos una), hasta su
     /// tope y solo de lo que a la plaza le sobra por encima de su reserva de trigo; sin sobra no reposta a nadie. Las columnas van por id. No se narra: es un goteo.
     pub(super) fn repostar_en_la_zona(&mut self, plaza: u64, t: Instante) {
@@ -352,7 +352,7 @@ impl Nucleo {
             .estado
             .ejercitos
             .values()
-            .filter(|e| e.columna.tipo == TipoColumna::Personal && e.columna.faccion == Some(yo.faccion) && !e.en_batalla && self.columna_en_el_mapa(e))
+            .filter(|e| e.columna.tipo == TipoColumna::Personal && e.columna.faccion == Some(yo.faccion) && !e.en_batalla && self.columna_en_el_mapa(e) && !self.es_del_sequito(e.columna.lider))
             .filter(|e| e.columna.viveres.maximo.unwrap_or(0) - e.columna.viveres.valor_en(t) >= base::UNIDAD)
             .filter(|e| territorio::en_zona(e.posicion_en(t), &yo, &vecinos))
             .map(|e| {

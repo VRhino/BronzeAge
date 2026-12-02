@@ -25,6 +25,8 @@ pub enum Derrota {
 pub enum Marca {
     Temporal,
     Permanente,
+    /// Un mercenario del Séquito de un ciudadano (Sequito.md §3.1): sigue a su comandante de Facción, con su bando y sus puertas, sin ser miembro de ella. Cuando el comandante cambia de Facción, la marca va con él.
+    Sequito,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

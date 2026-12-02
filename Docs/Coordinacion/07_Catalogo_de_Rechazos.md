@@ -321,6 +321,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.solo_bots` | `MERCENARIO_SOLO_BOTS` | Solo un héroe de bot se ofrece como mercenario. |
 | `mercenario.no_ofrecido` | `MERCENARIO_NO_OFRECIDO` | El héroe no está en el tablón de ningún campamento. |
 | `mercenario.faccion_de_bots` | `MERCENARIO_FACCION_DE_BOTS` | Una Facción de bots no contrata mercenarios. |
+| `mercenario.solo_jugadores` | `MERCENARIO_SOLO_JUGADORES` | Solo un jugador contrata un Séquito: un bot no. |
+| `mercenario.sequito_lleno` | `MERCENARIO_SEQUITO_LLENO` | El Séquito del comandante no tiene plaza libre para otro mercenario. |
 | `mercenario.objetivo_invalido` | `MERCENARIO_OBJETIVO_INVALIDO` | El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él; o la residencia del permanente no es una plaza de la Facción. |
 | `mercenario.plazo_invalido` | `MERCENARIO_PLAZO_INVALIDO` | Un temporal sin uno de los plazos de la tabla, o un permanente con plazo. |
 | `mercenario.sin_alcance` | `MERCENARIO_SIN_ALCANCE` | Ningún cargo de quien firma, ordena o valora le alcanza para ese contrato, esa orden o esa valoración. |

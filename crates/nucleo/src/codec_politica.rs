@@ -7,8 +7,8 @@
 //!
 //! Una facción: `id u32 · nombre texto · sigilo{forma, campo, emblema, color_primario, color_secundario, color_emblema, orla, color_orla: 8 × texto} · rey opt_u64 ·
 //! embajador opt_u64 · capital_designada_en opt_i64 · experiencia i64 · ciudadanos{n u64 · n × u64} (en orden de ingreso) · solicitudes{n u64 · n × u64} ·
-//! derrota{u8: 0 ninguna, 1 por una Facción (· u32), 2 colapso} · admite_otras_en_ataques bool · marcas{n u64 · n × (héroe u64 · marca u8: 0 temporal, 1 permanente)} ·
-//! prestigio i64` (las marcas, desde BAN54: los mercenarios por contrato; el prestigio, desde BAN59).
+//! derrota{u8: 0 ninguna, 1 por una Facción (· u32), 2 colapso} · admite_otras_en_ataques bool · marcas{n u64 · n × (héroe u64 · marca u8: 0 temporal, 1 permanente, 2 Séquito)} ·
+//! prestigio i64` (las marcas, desde BAN54: los mercenarios por contrato, y desde BAN72 la del Séquito; el prestigio, desde BAN59).
 //! Una relación: `id u64 · tipo u8 (0 vasallaje, 1 alianza, 2 guerra) · a u32 · b u32 · tributo · creada_en i64 · estado u8 (0 activa, 1 rota) · rota_por opt_u64 ·
 //! rota_en opt_i64 · paz_propuesta_por opt_u64`, con un tributo `hay bool · recurso u8 · cantidad_por_minuto i64`.
 //! Una propuesta: `id u64 · clase{u8: 0 relación (pacto u8: 0 alianza, 1 vasallaje · a u32 · b u32 · tributo), 1 anexión (absorbente u32 · absorbida u32), 2 fusión (a u32 · b u32 ·
@@ -80,6 +80,7 @@ fn faccion_escribir(w: &mut Escritor, f: &Faccion) {
         w.u8(match m {
             Marca::Temporal => 0,
             Marca::Permanente => 1,
+            Marca::Sequito => 2,
         });
     }
     w.i64(*prestigio);
@@ -115,6 +116,7 @@ fn marcas_leer(r: &mut Lector) -> Result<std::collections::BTreeMap<u64, Marca>,
             let m = match r.u8()? {
                 0 => Marca::Temporal,
                 1 => Marca::Permanente,
+                2 => Marca::Sequito,
                 _ => return Err(ErrorFormato("marca de ciudadanía desconocida")),
             };
             Ok((h, m))
@@ -279,6 +281,7 @@ mod pruebas {
         fs.asignar_embajador(1, 11).unwrap();
         fs.otorgar_marcado(1, 12, Marca::Temporal).unwrap();
         fs.otorgar_marcado(1, 13, Marca::Permanente).unwrap();
+        fs.otorgar_marcado(1, 14, Marca::Sequito).unwrap();
         fs.crear(&reglas, 2, 20, "Troya", None).unwrap();
         fs.solicitar(&reglas, 2, 30, false, 0).unwrap();
         fs.registrar_derrota(2, Some(1));

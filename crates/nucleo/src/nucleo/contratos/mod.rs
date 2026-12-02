@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::estado::{entidad_contrato, SucesoContrato, PRIO_CONTRATO};
-use ::mercenarios::{Objetivo, TipoOrden, Trabajo};
+use ::mercenarios::{Contratante, Contrato, Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 
 mod fin;
@@ -31,6 +31,7 @@ fn entidad_de(o: &Objetivo) -> Option<(Clase, u64)> {
         Objetivo::Ejercito(id) => (Clase::Ejercito, id),
         Objetivo::Convocatoria(id) => (Clase::Convocatoria, id),
         Objetivo::Faccion(id) => (Clase::Faccion, u64::from(id)),
+        Objetivo::Heroe(id) => (Clase::Heroe, id),
         Objetivo::Punto(_) => return None,
     })
 }
@@ -41,6 +42,53 @@ impl Nucleo {
     fn tocar_objetivo(&mut self, o: &Objetivo) {
         if let Some((clase, id)) = entidad_de(o) {
             self.tr.tocar(clase, id);
+        }
+    }
+
+    /// Los mercenarios del Séquito de `heroe`, por id (Sequito.md §3). Los que su contrato personal tiene vigentes, aunque su fin esté aplazado por una batalla.
+    pub fn sequito_de(&self, heroe: u64) -> Vec<u64> {
+        self.estado.contratos.contratos.values().filter(|c| c.comandante() == Some(heroe)).map(|c| c.mercenario).collect()
+    }
+
+    /// Cuántos mercenarios caben en el Séquito de `heroe`: una plaza (Sequito.md §3.1).
+    pub fn plazas_de_sequito(&self, _heroe: u64) -> usize {
+        1
+    }
+
+    /// ¿Va `heroe` en el Séquito de alguien? Un mercenario así no usa los almacenes de la plaza de su comandante (Sequito.md §3.2).
+    pub(in crate::nucleo) fn es_del_sequito(&self, heroe: u64) -> bool {
+        self.estado.contratos.contratos.get(&heroe).is_some_and(|c| c.comandante().is_some())
+    }
+
+    /// La Facción con la que se miden el contrato y sus órdenes: la que lo paga o, en el personal, la que tiene hoy su comandante.
+    pub(super) fn faccion_del_contrato(&self, c: &Contrato) -> Option<u32> {
+        match c.contratante {
+            Contratante::Faccion(f) => Some(f),
+            Contratante::Heroe(h) => self.heroe(h)?.faccion,
+        }
+    }
+
+    /// Toca a quien paga un contrato, que es lo que lee la proyección de él: la Facción, o el comandante.
+    fn tocar_contratante(&mut self, c: Contratante) {
+        match c {
+            Contratante::Faccion(f) => self.tr.tocar(Clase::Faccion, u64::from(f)),
+            Contratante::Heroe(h) => self.tr.tocar(Clase::Heroe, h),
+        }
+    }
+
+    /// Quién oye un hecho del contrato de `mercenario`: él y la Facción que lo paga o, en el personal, él y su comandante (Sequito.md §3.3: la Facción no se entera).
+    fn oyen(mercenario: u64, c: Contratante) -> (Vec<u64>, Vec<u32>) {
+        match c {
+            Contratante::Faccion(f) => (vec![mercenario], vec![f]),
+            Contratante::Heroe(h) => (vec![mercenario, h], vec![]),
+        }
+    }
+
+    /// La clave y el valor con que un hecho dice quién paga el contrato.
+    fn contratante_en_hecho(c: Contratante) -> (&'static str, i64) {
+        match c {
+            Contratante::Faccion(f) => ("faccion", i64::from(f)),
+            Contratante::Heroe(h) => ("comandante", h as i64),
         }
     }
 

@@ -188,7 +188,7 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
 name = "contrato"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -535,7 +535,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mercenarios"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.66.0"
+version = "0.67.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -675,7 +675,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "politica"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "asentamiento",
  "base",

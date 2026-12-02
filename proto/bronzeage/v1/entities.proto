@@ -84,27 +84,28 @@ message MiembroFaccion {
   optional string residencia_id = 2;   // la plaza (`as-N`) o el campamento (`camp-N`) donde reside; ausente sin residencia
   repeated string cargos = 3;          // `rey`, `embajador` y los locales de su plaza de residencia como `gobernador@as-3`
   uint64 participacion = 4;            // la suma de su participación en las plazas que son de la Facción hoy
-  optional string marca = 5;           // mercenario con contrato (Mercenarios_Por_Contrato §2): temporal | permanente; ausente en un ciudadano sin marca
+  optional string marca = 5;           // mercenario con contrato (Mercenarios_Por_Contrato §2): temporal | permanente | sequito; ausente en un ciudadano sin marca
 }
 
 // ───────────────────────────── Mercenarios por contrato (Mercenarios_Por_Contrato, 2026-11-01) ─────────────────────────────
 
-// Un contrato vigente: en `Faccion.contratos` (los de la Facción) y en el `Heroe.contrato` del propio mercenario.
+// Un contrato vigente: en `Faccion.contratos` (los de la Facción), en el `Heroe.contrato` del propio mercenario y, el de un Séquito, en `Heroe.sequito` de su comandante.
 message Contrato {
   string mercenario_id = 1;
-  string faccion_id = 2;
+  string faccion_id = 2;                 // vacío en un Séquito (`comandante_id`): lo paga un héroe, no una Facción
   optional string asentamiento_id = 3;   // de la plaza que lo firmó con un cargo local; ausente si es de la Facción (lo firmó el Rey o el Embajador)
-  string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente
+  string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente | servicio_personal
   ObjetivoMercenario objetivo = 5;
   optional uint32 plazo_dias = 6;        // ausente en el permanente
   string firmado_por_id = 7;
-  string puesto_firma = 8;               // rey | embajador | general@as-N | gobernador@as-N | maestroCaravanas@as-N
+  string puesto_firma = 8;               // rey | embajador | general@as-N | gobernador@as-N | maestroCaravanas@as-N; vacío en un Séquito, que firma el héroe sin cargo
   int64 firmado_en_ms = 9;
   optional int64 vence_en_ms = 10;       // fin del temporal (se alarga al prorrogar); ausente en el permanente
   string campamento_base_id = 11;        // el campamento de la firma, adonde vuelve el permanente al acabar
   optional OrdenMercenario orden = 12;   // ausente: espera donde está hasta otra orden
   optional string fin_aplazado = 13;     // plazo | despido | plaza_perdida | sin_ciudadanos | faccion_perdida: espera a que acabe su batalla
   uint32 renombre = 14;                  // ganado con este contrato y aún sin apuntar (el temporal lo apunta al acabar)
+  optional string comandante_id = 15;    // el héroe que lo paga, si es un Séquito (Sequito.md §3); ausente si lo paga una Facción
 }
 
 // La orden vigente de un mercenario (§6.3).
@@ -860,7 +861,7 @@ message Heroe {
   // Sus misiones (Misiones §5): solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated Mision misiones = 39;
   // Mercenarios por contrato (Mercenarios_Por_Contrato §10): su contrato vigente, solo en su propio `HEROE` (y en `ADMIN`); su ficha, entera en su `HEROE` y reducida en el héroe
-  // público; y `contratado`, público: temporal | permanente si tiene contrato. Un héroe que nunca se ofreció no lleva nada de esto.
+  // público; y `contratado`, público: temporal | permanente | sequito si tiene contrato. Un héroe que nunca se ofreció no lleva nada de esto.
   optional Contrato contrato = 40;
   optional FichaMercenario ficha_mercenario = 41;
   optional string contratado = 42;
@@ -870,6 +871,8 @@ message Heroe {
   // Su almacén de objetos (D22, 2026-11-12): las piezas que guarda en su residencia, cada una con su casilla (`casilla_inventario`), como la mochila en `inventario`.
   // Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated ItemInstancia almacen_objetos = 44;
+  // Su Séquito (Sequito.md §3): los contratos personales que paga, con su orden vigente y su vencimiento. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated Contrato sequito = 45;
 }
 
 // Una escuadra que un héroe ajeno lleva en su columna, tal como se ve (`HeroePublico.escuadrasQueLleva`).

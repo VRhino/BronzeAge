@@ -12,7 +12,7 @@ esa Facción: para un trabajo concreto (**temporal**) o para formar parte de su 
 jugador: el motor guarda el contrato, cobra la tarifa, aplica las guardas, da permisos con las órdenes y lleva la progresión, pero no comprueba si el bot cumple bien (para eso
 están la valoración y el historial, §8.2).
 
-Fuera de esto, y decidido por el autor: alquilar escuadras sin héroe, que un humano se ofrezca, el mercenario como héroe personal de otro. **Las Facciones de bots no contratan**, y el
+Fuera de esto, y decidido por el autor: alquilar escuadras sin héroe, que un humano se ofrezca, el mercenario como héroe personal de otro salvo el Séquito (§3.4). **Las Facciones de bots no contratan**, y el
 contrato es la única vía por la que un bot entra en una Facción humana (`SolicitarIngreso` se lo rechaza, `Diplomacia_Facciones.md` §3.2). La distinción entre bots libres y bots
 mercenarios es del cerebro de bots, no del motor: el motor solo sabe si un héroe es bot (`Controlador::Bot`) y si una Facción es de bots (su Rey lo es).
 
@@ -21,7 +21,7 @@ mercenarios es del cerebro de bots, no del motor: el motor solo sabe si un héro
 
 ## 2. Cómo pertenece a la Facción
 
-Todo mercenario contratado es **ciudadano** de la Facción con una marca, `temporal` o `permanente` (`politica::Marca`, en `Faccion::marcas`). Así su Facción
+Todo mercenario contratado es **ciudadano** de la Facción con una marca, `temporal` o `permanente` (`politica::Marca`, en `Faccion::marcas`); el servicio personal (§3.4) lleva la marca `sequito`, que no es ciudadanía (`Diplomacia_Facciones.md`). Así su Facción
 (`HeroeNucleo::faccion`) es la de quien le paga para todo lo que ya depende de ella: encuentros, bando en batalla, puertas, convocatorias, visión y misiones. La marca solo añade
 guardas (`Diplomacia_Facciones.md`):
 
@@ -73,6 +73,14 @@ su Facción) o bandidos u objetivo de una Facción en guerra (atacar).
 6. El objetivo existe y vale para el trabajo (`mercenario.objetivo_invalido`), y algún cargo del firmante alcanza (`mercenario.sin_alcance`).
 7. Lo que paga (el carro o el almacén personal, o las monedas del héroe) tiene la tarifa (`mercenarios.sin_oro`; con monedas, `heroe.sin_monedas`).
 
+### 3.4 Servicio personal (el Séquito)
+
+Un **héroe jugador** (no bot), con Facción o sin ella y con cargo o sin él, contrata un mercenario del tablón **para sí**: trabajo `servicio_personal`, objetivo `Heroe(él)` (otro objetivo, `mercenario.objetivo_invalido`), plazo de 1, 3 o 7 días (nunca permanente; `mercenario.plazo_invalido`). El contratante es el héroe (`Contratante::Heroe`); sus condiciones son las de §3.3 salvo la 1, la 6 y la espera, que es **por contratante** (`esperas` y `terminados`). Paga él mismo (§5.1): monedas, carro o almacén personal; desde la taberna de la plaza de su Facción solo con monedas (`almacenPlaza` o `fondoPlaza`, `orden.forma_invalida`). La tarifa del tablón es la de siempre.
+
+El mercenario entra en su **Séquito**, que tiene una plaza (`Nucleo::plazas_de_sequito`, siempre 1; `Nucleo::sequito_de(heroe)` da sus mercenarios): con el Séquito lleno, `mercenario.sequito_lleno`; un bot no contrata así (`mercenario.solo_jugadores`). Si el comandante tiene Facción, el mercenario recibe en ella la marca `sequito`: no es miembro, no tiene cargos, no alimenta la memoria de mapa de la Facción ni usa los almacenes de plaza (`mercenario.prohibido` al reclutar, cargar, dejar o repostar en ellos). Sin Facción no hay marca. Si el comandante cambia de Facción, el mercenario le sigue y sus `guardar` caducan; si la deja, pierde la marca.
+
+Solo el comandante ordena y despide (ningún cargo de la Facción ni la plaza): `unirse` a su columna (el contrato no caduca por ello), `guardar` de la plaza, pueblo, avanzada o caravana de su Facción y `ir_a`; `atacar` es `mercenario.orden_fuera_de_contrato`. Sin `puesto`, sin rango y sin `puesto_firma`. Despedir deja la espera de recontrato de 72 h con ese contratante; valorar es del comandante durante 72 h. El contrato no acaba por el fin del mundo ni por disolverse la Facción. Prorroga el comandante.
+
 ## 4. Los trabajos
 
 Tabla de datos que el motor lee (`TRABAJOS_MERCENARIOS`, §17): cada trabajo con las clases de objetivo que admite, su orden inicial y las órdenes que admite después (§6.4). Un
@@ -85,6 +93,7 @@ id que no es un `Trabajo` del motor hace fallar la carga; quién firma qué va e
 | `atacar` | temporal | un campamento de bandidos, o un ejército, una caravana, una plaza, un pueblo o una avanzada de una Facción en guerra con la suya |
 | `acompanar` | temporal | una convocatoria o un ejército de la Facción |
 | `permanente` | permanente | la Facción |
+| `servicio_personal` | temporal (1, 3 o 7 días) | el héroe que lo contrata (§3.4) |
 
 ## 5. Temporal y permanente
 
@@ -189,6 +198,8 @@ fila sobre el objetivo del contrato, salvo en el permanente, que es `guardar` de
 Fuera de su alcance, `mercenario.sin_alcance`. Una orden la sustituye quien tiene **igual o más rango** que el cargo con el que se dio (`mercenario.orden_de_mas_rango`); General y
 Gobernador tienen el mismo rango, así que manda la última. La orden inicial **no tiene rango**: la sustituye cualquier cargo que alcance al mercenario. La orden de quien deja el
 cargo sigue vigente con el cargo con el que se dio hasta que acaba.
+
+En el servicio personal (§3.4) ordena **solo el comandante**, sin cargo y sin rango (la orden la sustituye él siempre); ningún cargo de la Facción alcanza al mercenario de otro (`mercenario.sin_alcance`). Para `unirse` a su columna, el mercenario puede entrar en el ejército o la convocatoria donde va su comandante.
 
 **Ordenar** (`ordenar_mercenario`). Una orden lleva **de 1 a 16 mercenarios** sin repetir (`mercenario.lista_invalida`) y es la misma para todos; se da a distancia. Antes de tocar nada se comprueba cada uno: contrato
 vigente con la Facción de quien ordena (`mercenario.sin_contrato`), objetivo que existe y vale para la orden (`mercenario.objetivo_invalido`), alcance, trabajo que la admite y rango.
@@ -332,6 +343,7 @@ Logros con tres grados (bronce, plata, oro) que no se pierden; el grado nunca ba
 | Su `HEROE` | su contrato (`Heroe.contrato`, con la orden vigente), su ficha entera (con el renombre del siguiente rango, la cuenta de cada medalla y el umbral del grado siguiente, el historial y los premios), la Facción que le paga en su forma pública (nombre y sigilo, sin miembros, contratos, relaciones, propuestas ni tecnología) y lo **de esa Facción** a lo que apuntan su contrato o su orden: la plaza, el pueblo, la avanzada, la caravana, el ejército o la convocatoria. Le llega en cuanto firma o recibe la orden, y sale de su `HEROE` al acabar |
 | `FACCION` (los ciudadanos sin marca) | los contratos vigentes de la Facción (`Faccion.contratos`) y la marca de cada miembro; el cargo decide quién ordena, no quién ve |
 | El héroe público (`VISTA`) | la marca (`Heroe.contratado`) y la ficha reducida: rango, renombre y grado de cada medalla, nunca el historial ni el contrato |
+| Séquito | el comandante ve sus contratos de Séquito en `Heroe.sequito`; el mercenario ve a su comandante en `Contrato.comandante_id` (con `faccion_id` y `puesto_firma` vacíos); la marca `sequito` va en `Heroe.contratado`; los hechos personales los oyen los dos y no la Facción (clave `comandante` en lugar de `faccion`); `Faccion.contratos` no los lleva |
 | `CAMPAMENTO` (desde dentro) | el tablón: cada ofrecido con su ficha entera, su tropa (la suya, no la prestada), si está herido y la tarifa de cada plazo y del permanente |
 | `ASENTAMIENTO` (el interior de una plaza con Taberna activa) | `Asentamiento.mercenarios_region`: el tablón de **todos** los campamentos de la región de la plaza juntos, **gratis** y con la forma del anterior; cada oferta lleva el `campamento_id` donde se ofrece (`OfertaMercenario.campamento_id`, campo 7, que también va en el tablón del campamento). Sin Taberna activa el campo va vacío (`proyeccion/interior.rs`, `proyeccion/mercenarios.rs::tablon_de`) |
 | Nunca | quién le valoró ni para quién trabajó: el historial da cifras, no nombres |
@@ -363,15 +375,15 @@ firmar y sigue creciendo con sus ojos, y al irse no se lleva la de la Facción (
 | `ofertas` | por héroe: el campamento de su tablón y desde cuándo |
 | `contratos` | por héroe (un contrato por mercenario, sin id propio): el contrato vigente |
 | `fichas` | por héroe: la ficha de progresión; nace con su primer ofrecimiento y no se borra |
-| `esperas` | por (mercenario, Facción): hasta cuándo no se le puede recontratar tras un despido |
-| `terminados` | por (mercenario, Facción): el último contrato acabado mientras se puede valorar |
+| `esperas` | por (mercenario, contratante): hasta cuándo no se le puede recontratar tras un despido |
+| `terminados` | por (mercenario, contratante): el último contrato acabado mientras se puede valorar |
 
-**Contrato**: mercenario, Facción, ámbito (de la **Facción** si lo firmó el Rey o el Embajador; de la **plaza** si lo firmó un cargo local), trabajo, objetivo, plazo en días
-(ninguno en el permanente), quién lo firmó y con qué cargo (`puesto_firma`), cuándo, cuándo vence, campamento base (el de la firma), la orden vigente, el fin aplazado si lo hay y el
+**Contrato**: mercenario, contratante (`Contratante::Faccion(id)` o `Heroe(id)`; `Contrato::faccion()`, `comandante()` y `lo_paga()`), ámbito (de la **Facción** si lo firmó el Rey o el Embajador; de la **plaza** si lo firmó un cargo local), trabajo, objetivo, plazo en días
+(ninguno en el permanente), quién lo firmó y con qué cargo (`puesto_firma`, ninguno en el servicio personal), cuándo, cuándo vence, campamento base (el de la firma), la orden vigente, el fin aplazado si lo hay y el
 renombre que lleva acumulado (§8.2).
 
 **Objetivo**: `Plaza`, `Pueblo`, `Avanzada`, `Caravana` (una sola clase para caravana, carro de acarreo, encargo y ruta: en el motor todo eso es una caravana), `Bandidos`,
-`Ejercito`, `Convocatoria`, `Faccion` o `Punto`.
+`Ejercito`, `Convocatoria`, `Faccion`, `Heroe` o `Punto`.
 
 **Orden**: tipo (`guardar`, `ir_a`, `atacar`, `unirse`), objetivo, quién la dio, con qué cargo (`puesto`; ninguno en la orden inicial), cuándo, cuándo vence (`ir_a` y `atacar`), la
 Facción contra la que se dio un `atacar` (`contra`) y si el mercenario ya estuvo dentro de lo que acompaña (`unido`, en `unirse`).
@@ -402,7 +414,7 @@ Todas son de la cuenta del héroe. Ordenar, despedir y valorar **no llevan el ca
 premio devuelven las escuadras que crean. Los rechazos `mercenario.*` están en el catálogo 07.
 
 **Quién oye cada hecho**: `ofrecido`, `oferta_retirada`, `rango_subido`, `medalla`, `premio_reclamado` y `leva_recibida`, solo el mercenario; `ordenado`, `orden_cumplida`,
-`orden_caducada` y `mudado`, el mercenario y quien dio la orden; `contratado`, `prorrogado`, `terminado` y `valorado`, la Facción y el mercenario. Nada público salvo la ficha y la
+`orden_caducada` y `mudado`, el mercenario y quien dio la orden; `contratado`, `prorrogado`, `terminado` y `valorado`, la Facción y el mercenario (en el servicio personal, el comandante y el mercenario). Nada público salvo la ficha y la
 marca.
 
 ## 14. Fuera del motor y pendiente
@@ -484,7 +496,8 @@ Cada trabajo con las clases de objetivo que admite, su orden inicial y las órde
   { "id": "escoltar", "objetivos": ["caravana"], "inicial": "guardar", "admite": ["guardar_objetivo", "ir_a"] },
   { "id": "atacar", "objetivos": ["bandidos", "ejercito", "caravana", "plaza", "pueblo", "avanzada"], "inicial": "atacar", "admite": ["atacar", "ir_a"] },
   { "id": "acompanar", "objetivos": ["convocatoria", "ejercito"], "inicial": "unirse", "admite": ["unirse", "atacar", "ir_a", "guardar"] },
-  { "id": "permanente", "objetivos": ["faccion"], "inicial": "guardar", "admite": ["guardar", "ir_a", "atacar", "unirse"] }
+  { "id": "permanente", "objetivos": ["faccion"], "inicial": "guardar", "admite": ["guardar", "ir_a", "atacar", "unirse"] },
+  { "id": "servicio_personal", "objetivos": ["heroe"], "inicial": "unirse", "admite": ["guardar", "ir_a", "unirse"] }
 ]
 ```
 <!-- /parametros -->

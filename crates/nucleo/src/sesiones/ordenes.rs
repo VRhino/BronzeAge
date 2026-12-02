@@ -393,7 +393,7 @@ impl Ctx<'_> {
         p.map_or_else(|| self.forma("falta la posición"), |p| Ok(Punto::new(p.x, p.y)))
     }
 
-    /// `trabajo` de `contratar_mercenario`: `defender | escoltar | atacar | acompanar | permanente`.
+    /// `trabajo` de `contratar_mercenario`: `defender | escoltar | atacar | acompanar | permanente | servicio_personal`.
     fn trabajo(&self, s: &str) -> R<Trabajo> {
         Trabajo::TODOS.into_iter().find(|t| t.id() == s).map_or_else(|| self.forma(format!("trabajo de mercenario desconocido: {s}")), Ok)
     }
@@ -420,6 +420,7 @@ impl Ctx<'_> {
             Some(Tipo::EjercitoId(s)) => ObjetivoMercenario::Ejercito(self.ejercito(s)?),
             Some(Tipo::ConvocatoriaId(s)) => ObjetivoMercenario::Convocatoria(self.convocatoria(s)?),
             Some(Tipo::FaccionId(s)) => ObjetivoMercenario::Faccion(self.faccion(s)?),
+            Some(Tipo::HeroeId(s)) => ObjetivoMercenario::Heroe(self.heroe(s)?),
             Some(Tipo::Punto(p)) => ObjetivoMercenario::Punto(Punto::new(p.x, p.y)),
             None => return self.forma("la orden no trae objetivo"),
         })
