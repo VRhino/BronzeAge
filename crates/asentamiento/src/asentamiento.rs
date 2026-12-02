@@ -107,8 +107,8 @@ pub struct Exterior<'a> {
     pub ciudadanos: u32,
     /// Distancia a la capital de la Facción (milésimas de unidad de mapa); 0 si es la capital o no hay.
     pub distancia_capital: Mil,
-    /// Trigo por minuto de la ración de la guarnición (otro sistema); entra en el déficit y en la reserva de comida.
-    pub racion_guarnicion: Mil,
+    /// Lo que come la guarnición en un minuto, por recurso (otro sistema); entra en la reserva de comida.
+    pub comida_guarnicion: Vec<(Recurso, Mil)>,
     /// Multiplicadores de otros sistemas (ocupación, Aedas), ppm; `UNO` si no hay.
     pub felicidad_extra: i64,
     pub nobleza_extra: i64,
@@ -125,8 +125,6 @@ pub struct ResumenReclutamiento {
     pub disponibles: [i64; 3],
     /// `factorCostoReclutamiento` de las políticas (ppm; `UNO` si no hay «Leva Forzosa»).
     pub factor_costo: i64,
-    /// Trigo por minuto que come la población.
-    pub consumo_poblacion: Mil,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -414,10 +412,9 @@ impl Asentamiento {
     /// Reserva mínima de construcción (§6.3): lo que el mantenimiento y la comida van a cobrar en los próximos minutos. Con
     /// `con_manual`, más la reserva manual del Tesorero (solo el camino automático).
     pub fn reserva(&self, r: &Reglas, x: &Exterior, con_manual: bool) -> [Mil; N] {
-        let entorno = self.entorno_poblacion(r, x);
-        let comida = self.poblacion.consumo_por_minuto(&r.poblacion, &entorno) + x.racion_guarnicion;
+        let comida = [self.comida_de_poblacion(r), x.comida_guarnicion.clone()].concat();
         let c = &r.construccion;
-        let mut res = produccion::reserva_dinamica(&self.coste_mantenimiento(r, x.distancia_capital), comida, c.horizonte_mantenimiento_min, c.horizonte_comida_min);
+        let mut res = produccion::reserva_dinamica(&self.coste_mantenimiento(r, x.distancia_capital), &comida, c.horizonte_mantenimiento_min, c.horizonte_comida_min);
         if con_manual {
             res.iter_mut().zip(self.reserva_manual).for_each(|(a, m)| *a += m);
         }
@@ -430,15 +427,14 @@ impl Asentamiento {
         self.poblacion.comida_prevista(&r.poblacion, factor, &self.consumo_pausado, &self.almacen)
     }
 
-    /// Lo que reclutar mira de la plaza (Heroe_Y_Tropa §11): el pool de cada clase, el factor de «Leva Forzosa» y lo que come la población.
-    pub fn resumen_de_reclutamiento(&self, r: &Reglas, x: &Exterior) -> ResumenReclutamiento {
+    /// Lo que reclutar mira de la plaza (Heroe_Y_Tropa §11): el pool de cada clase, el factor de «Leva Forzosa».
+    pub fn resumen_de_reclutamiento(&self, r: &Reglas) -> ResumenReclutamiento {
         let (pesants, artesanos, nobleza) = self.poblacion.enteros();
         let mano = produccion::mano_de_obra(&r.catalogo, &self.edificios, pesants, artesanos, self.trabajadores_de_pueblos(r));
         let (pesants_libres, artesanos_libres) = produccion::disponibles_para_reclutar(&mano, pesants, artesanos);
         ResumenReclutamiento {
             disponibles: [pesants_libres, artesanos_libres, nobleza],
             factor_costo: self.politicas.factor(&r.politicas, "factorCostoReclutamiento"),
-            consumo_poblacion: self.poblacion.consumo_por_minuto(&r.poblacion, &self.entorno_poblacion(r, x)),
         }
     }
 

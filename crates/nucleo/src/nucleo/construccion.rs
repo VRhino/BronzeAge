@@ -215,11 +215,34 @@ impl Nucleo {
         self.residentes_en_el_paso(plaza).1
     }
 
+    /// Lo que comen en un minuto la población y la guarnición de la plaza (en ese orden), por recurso: sus previsiones.
+    pub(super) fn comida_de_plaza(&self, plaza: u64) -> (Vec<(Recurso, Mil)>, Vec<(Recurso, Mil)>) {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return (vec![], vec![]) };
+        let poblacion = a.economia.comida_de_poblacion(&self.estado.reglas.economia.datos);
+        let guarnicion = self.comida_de_guarnicion(plaza, &poblacion);
+        (poblacion, guarnicion)
+    }
+
+    /// El trigo que comen en un minuto la población (0 con el trigo pausado) y la guarnición de la plaza: la base de la reserva de trigo. Con `se_quedan`
+    /// (los soldados del campamento que seguirán en él, para una salida), el de la guarnición se escala a esos.
+    pub(super) fn trigo_que_come(&self, plaza: u64, se_quedan: Option<i64>) -> Mil {
+        let trigo = |lista: &[(Recurso, Mil)]| lista.iter().filter(|(r, _)| *r == Recurso::Trigo).map(|(_, n)| n).sum::<Mil>();
+        let (poblacion, guarnicion) = self.comida_de_plaza(plaza);
+        let hay = self.soldados_del_campamento(plaza);
+        let de_la_guarnicion = match se_quedan {
+            Some(quedan) if hay > 0 => trigo(&guarnicion) * quedan.clamp(0, hay) / hay,
+            _ => trigo(&guarnicion),
+        };
+        trigo(&poblacion) + de_la_guarnicion
+    }
+
     /// Saca la plaza del mapa mientras se trabaja con ella (así el resto de plazas se puede leer: las vecinas que recortan su zona),
     /// le monta el `Exterior` y ejecuta `f`. La vuelve a insertar siempre. `None` si no hay plaza o no hay mundo.
     pub(super) fn con_exterior<R>(&mut self, id: u64, t: Instante, f: impl FnOnce(&mut asentamiento::asentamiento::Asentamiento, &mut Exterior) -> R) -> Option<R> {
         let geo = self.geografia.as_ref()?;
         let (racion_guarnicion, ciudadanos) = self.residentes_en_el_paso(id);
+        // Lo que come la guarnición, para la reserva de comida; una plaza sin soldados no gasta la previsión de su población.
+        let comida_guarnicion = if racion_guarnicion > 0 { self.comida_de_plaza(id).1 } else { vec![] };
         // La capital de su Facción y el nivel de esta (5C), mirados antes de sacar la plaza del mapa.
         if !self.estado.asentamientos.contains_key(&id) {
             return None;
@@ -269,7 +292,7 @@ impl Nucleo {
                 faccion_tiene_gran_fundicion,
                 ciudadanos,
                 distancia_capital,
-                racion_guarnicion,
+                comida_guarnicion,
                 // Una plaza ocupada tras una conquista crece y recauda a la fracción de la ocupación (Combate §8): su mantenimiento ya lo congela `ocupado`. Sus Aedas residentes suben la
                 // felicidad y la nobleza (6E), multiplicando lo de la ocupación (D11).
                 felicidad_extra: extra.0,
@@ -339,7 +362,8 @@ impl Nucleo {
         self.refrescar_huella_de_plaza(id);
         // La tendencia «+N/min» es lo que cambió el almacén y la población en el paso entero (el de la guarnición, que come después, se le suma en `alimentar_guarnicion`), y lo que
         // entró y salió de cada recurso por separado (mecánica 60).
-        let Some((sucesos, racion)) = self.con_exterior(id, t, |eco, x| {
+        let racion = self.residentes_en_el_paso(id).0;
+        let Some(sucesos) = self.con_exterior(id, t, |eco, x| {
             let antes = Contadores::de(eco);
             eco.almacen.registrar_flujos();
             let sucesos = eco.avanzar_minuto(t, x);
@@ -347,7 +371,7 @@ impl Nucleo {
             eco.tendencia = Tendencia { producido: flujos.producido, consumido: flujos.consumido, produccion: flujos.produccion, ..Contadores::de(eco).tendencia(&antes) };
             // La advertencia de solvencia del nivel siguiente (2026-11-10), para la proyección: ya no bloquea la subida.
             eco.aviso_solvencia = AvisoSolvencia(eco.insolvencia_de_ascenso(t, x.reglas, x));
-            (sucesos, x.racion_guarnicion)
+            sucesos
         }) else {
             return;
         };

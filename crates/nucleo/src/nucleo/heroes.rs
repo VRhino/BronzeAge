@@ -507,10 +507,10 @@ impl Nucleo {
         }
         let tecnologia_adoptada = self.tiene_tecnologia(faccion, &mr.tropas.tropa(tropa).tecnologia);
         let columna = if reside { None } else { self.columna_que_lleva(heroe) };
-        let soldados = self.soldados_del_campamento(asentamiento);
+        let trigo_que_come = self.trigo_que_come(asentamiento, None);
         let radio = self.estado.asentamientos.get(&asentamiento).map_or(0, |a| self.radio_de_plaza(a));
         let resumen = self
-            .con_exterior(asentamiento, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas, x))
+            .con_exterior(asentamiento, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas))
             .ok_or_else(|| Respuesta::rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado", v))?;
         let Estado { militar, asentamientos, ejercitos, siguiente_id, .. } = &mut self.estado;
         let plaza = asentamientos.get_mut(&asentamiento).expect("existe");
@@ -524,8 +524,7 @@ impl Nucleo {
             poblacion: &mut eco.poblacion,
             disponibles: resumen.disponibles,
             factor_costo: resumen.factor_costo,
-            consumo_poblacion: resumen.consumo_poblacion,
-            soldados_en_el_campamento: soldados,
+            trigo_que_come,
         };
         let pedido = Pedido { heroe: &mut militar.heroes.get_mut(&heroe).expect("existe").heroe, tropa, permiso, reside, tecnologia_adoptada, distancia_de_columna: &distancia, columna };
         let hecho = reclutamiento::reclutar(

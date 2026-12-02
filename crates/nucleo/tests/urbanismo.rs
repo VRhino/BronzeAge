@@ -65,7 +65,7 @@ fn con_ciudad<R>(re: &ReglasEconomia, urbe: &mut Urbe, f: impl FnOnce(&mut Exter
         faccion_tiene_gran_fundicion: false,
         ciudadanos: 1,
         distancia_capital: 0,
-        racion_guarnicion: 0,
+        comida_guarnicion: vec![],
         felicidad_extra: UNO,
         nobleza_extra: UNO,
         recaudacion_extra: UNO,

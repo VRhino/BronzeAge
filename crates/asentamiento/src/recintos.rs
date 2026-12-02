@@ -524,7 +524,7 @@ mod pruebas {
             faccion_tiene_gran_fundicion: false,
             ciudadanos: 1,
             distancia_capital: 0,
-            racion_guarnicion: 0,
+            comida_guarnicion: vec![],
             felicidad_extra: UNO,
             nobleza_extra: UNO,
             recaudacion_extra: UNO,

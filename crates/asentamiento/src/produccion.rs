@@ -64,14 +64,17 @@ pub fn mano_de_obra(cat: &Catalogo, edificios: &[Edificio], pesants_enteros: i64
     Mano { pesants: ratio(pesants_enteros, requeridos_pesants), artesanos: ratio(artesanos_enteros, requeridos_artesanos), requeridos_pesants, requeridos_artesanos }
 }
 
-/// Reserva mínima: lo que el mantenimiento y la comida van a cobrar en los próximos minutos (§6.3). Una obra, un taller o una
+/// Reserva mínima: lo que el mantenimiento y la comida van a cobrar en los próximos minutos (§6.3); `comida` es lo que se comerá en un minuto de cada bien
+/// (población y guarnición, con el trigo ya contado solo si de verdad se come). Una obra, un taller o una
 /// mejora automáticos no pueden bajar un recurso de ahí. La reserva manual del Tesorero se suma aparte, solo en el camino automático.
-pub fn reserva_dinamica(coste_mantenimiento: &Costo, consumo_comida: Mil, horizonte_mantenimiento: i64, horizonte_comida: i64) -> [Mil; N] {
+pub fn reserva_dinamica(coste_mantenimiento: &Costo, comida: &[(Recurso, Mil)], horizonte_mantenimiento: i64, horizonte_comida: i64) -> [Mil; N] {
     let mut r = [0; N];
     for &(rec, n) in coste_mantenimiento {
         r[rec.indice()] += n * horizonte_mantenimiento;
     }
-    r[Recurso::Trigo.indice()] += consumo_comida * horizonte_comida;
+    for &(rec, n) in comida {
+        r[rec.indice()] += n * horizonte_comida;
+    }
     r
 }
 
@@ -497,8 +500,23 @@ mod pruebas {
 
     #[test]
     fn la_reserva_cubre_ocho_minutos_de_mantenimiento_y_de_comida() {
-        let r = reserva_dinamica(&vec![(Recurso::Madera, 1_650), (Recurso::Piedra, 3_300)], 2_000, 8, 8);
-        assert_eq!((r[Recurso::Madera.indice()], r[Recurso::Piedra.indice()], r[Recurso::Trigo.indice()], r[Recurso::Oro.indice()]), (13_200, 26_400, 16_000, 0));
+        let comida = [(Recurso::Carne, 1_000), (Recurso::Trigo, 2_000), (Recurso::Trigo, 500)];
+        let r = reserva_dinamica(&vec![(Recurso::Madera, 1_650), (Recurso::Piedra, 3_300)], &comida, 8, 8);
+        assert_eq!((r[Recurso::Madera.indice()], r[Recurso::Piedra.indice()], r[Recurso::Trigo.indice()], r[Recurso::Carne.indice()], r[Recurso::Oro.indice()]), (13_200, 26_400, 20_000, 8_000, 0));
+        assert_eq!(reserva_dinamica(&vec![], &[], 8, 8)[Recurso::Trigo.indice()], 0, "con el trigo pausado y sin guarnición no se reserva trigo");
+    }
+
+    #[test]
+    fn la_reserva_protege_cada_bien_que_se_come_y_nada_de_lo_pausado() {
+        use crate::poblacion::Poblacion;
+        let r = Reglas::cargar().poblacion;
+        let p = Poblacion { pesants: 200, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: 100_000, recuperando: false };
+        let mut almacen = Almacen::nuevo(10_000_000);
+        [(Recurso::Pan, 50_000), (Recurso::Carne, 50_000), (Recurso::Trigo, 50_000)].iter().for_each(|&(rec, n)| almacen.poner(rec, n));
+        let reserva = |pausados: &[Recurso]| reserva_dinamica(&vec![], &p.comida_prevista(&r, UNO, pausados, &almacen), 8, 8);
+        let (sin_pausar, sin_carne) = (reserva(&[]), reserva(&[Recurso::Carne]));
+        assert!(sin_pausar[Recurso::Carne.indice()] > 0 && sin_pausar[Recurso::Pan.indice()] > 0, "se reserva lo que se come de cada bien");
+        assert_eq!(sin_carne[Recurso::Carne.indice()], 0, "lo pausado no se reserva");
     }
 
     #[test]
