@@ -3273,7 +3273,7 @@ pub mod rechazos {
     // Pueblos extractores y obras de mapa (`ErrorPueblo` y lo que el núcleo comprueba sobre el mapa).
     pub const PUEBLO_DESCONOCIDO: &str = "pueblo.desconocido";
     pub const PUEBLO_NODO_DESCONOCIDO: &str = "pueblo.nodo_desconocido";
-    /// El nodo es de ganado (el ganado sale de los corrales de las aldeas agrícolas) o el tipo no va por pueblo.
+    /// El tipo del nodo no va por pueblo.
     pub const PUEBLO_NODO_NO_EXTRAIBLE: &str = "pueblo.nodo_no_extraible";
     pub const PUEBLO_NODO_OCUPADO: &str = "pueblo.nodo_ocupado";
     pub const PUEBLO_FUERA_DE_LA_ZONA: &str = "pueblo.fuera_de_la_zona";

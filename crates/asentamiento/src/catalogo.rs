@@ -37,7 +37,7 @@ tipos! {
 impl Tipo {
     /// Extractores que ligan a un nodo finito del mapa (o, la Leñera, a una parcela de bosque).
     pub fn es_extractor(self) -> bool {
-        matches!(self, Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro | Tipo::Corral)
+        matches!(self, Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro)
     }
 
     /// Los extractores que solo se explotan con un pueblo extractor (Doc 4.2.2): los minerales y la Cantera (también la primera, desde

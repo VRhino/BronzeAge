@@ -139,7 +139,7 @@ fn parametros(x: &Entrada) -> Vec<informe::Parametro> {
         parametro("Colocación", format!("hasta {} candidatos a {}-{} u de un campamento (plazas repartidas por igual entre los {}), el primero Verde o el mejor Ámbar, descartando los sitios sin ninguna parcela de bosque a 10 u o menos (la plaza caería en ruinas: P1, 2026-10-18); hasta {} rondas si ninguno es fundable", sp::CANDIDATOS, sp::ANILLO_CAMPAMENTO.0 / 1000, sp::ANILLO_CAMPAMENTO.1 / 1000, x.mapa.campamentos.len(), sp::MAX_RONDAS)),
         parametro("Materiales iniciales", "FUNDACION.materialesIniciales (madera 50, piedra 20, trigo 100, oro 100) y 3 Viviendas iniciales"),
         parametro("Zona de cada plaza", format!("disco de {} al fundar, +{} por edificio completado, techos por nivel alcanzado {} u; SIN recorte por vecinas", u(t.radio_inicial), u(t.crecimiento_por_edificio), techos)),
-        parametro("Regeneración de nodos", format!("minerales a los {} min, ganado a los {} min (REGENERACION_NODOS)", crate::economia::REGENERA_MINERAL_MIN, crate::economia::REGENERA_GANADO_MIN)),
+        parametro("Regeneración de nodos", format!("{} min (REGENERACION_NODOS)", crate::economia::REGENERA_MINERAL_MIN)),
         parametro("Exterior", "fertilidad 1,0; sin tecnologías; nivel de Facción 1; 1 ciudadano; capital sin distancia; sin guarnición; factores extra 1,0; Era I (los recintos de muralla son de la economía de la plaza)"),
         parametro("Política del jugador", format!("cada {} min pide la subida de nivel si nada la bloquea{}; no activa políticas ni da otras órdenes manuales", sp::CADA_MIN_ASCENSO, if x.e.murallas { " y, sin recintos y con el nivel operativo que pide la empalizada (2), la compromete (la primera celda se levanta en el paso de ese mismo minuto)" } else { "; sin murallas (`--murallas 0`)" })),
         parametro("Cupo de Facción", format!("nivel 2: {:?} plazas con Facción de nivel 1 (cupo ocupado siempre 0: una plaza por Facción)", politica::nivel::cupo_nivel(&politica::Reglas::cargar().nivel, 1, 2))),
@@ -512,7 +512,7 @@ fn rendimiento(x: &Entrada) -> Vec<Metrica> {
         metrica("pared_total", "Tiempo de pared total del escenario", "s", max(120.0), Some(x.pared_total.as_secs_f64()), "Fase 6 (rendimiento)", "Colocación de las plazas, simulación y comprobación de determinismo."),
         metrica("pasos", "Pasos simulados (plaza·minuto)", "pasos", INFO, Some(c.pasos as f64), "Fase 6 (rendimiento)", "Llamadas a `avanzar_minuto` (las plazas en ruinas dejan de contar)."),
         metrica("us_por_paso", "Tiempo por paso", "µs", INFO, us, "Fase 6 (rendimiento)", "Solo el bucle de simulación, sin colocar las plazas ni repetir para el determinismo."),
-        metrica("agotamientos", "Veces que se agotó un nodo", "agotamientos", INFO, Some(c.recursos.agotamientos as f64), "Economia_Construccion §5.2 (regeneración)", "Nodos de piedra o ganado que llegaron a 0 y esperaron su regeneración."),
+        metrica("agotamientos", "Veces que se agotó un nodo", "agotamientos", INFO, Some(c.recursos.agotamientos as f64), "Economia_Construccion §5.2 (regeneración)", "Nodos de piedra o mineral que llegaron a 0 y esperaron su regeneración."),
         metrica("sin_colocar", "Plazas que no encontraron punto fundable", "plazas", INFO, Some(c.sin_colocar as f64), "Doc 1.2", "Plazas pedidas que agotaron las rondas de candidatos sin hallar ninguno que pasara `validar`."),
     ]
 }
@@ -578,7 +578,7 @@ fn grafico_sin_sitio(x: &Entrada) -> Grafico {
         tipo: TipoGrafico::Barras,
         eje_x: "extractor ligado a un yacimiento".into(),
         eje_y: "plazas".into(),
-        series: vec![serie("Leñera sin parcela", k(0)), serie("Pueblo de cantera sin nodo", k(1)), serie("Corral sin ganado", k(2))],
+        series: vec![serie("Leñera sin parcela", k(0)), serie("Pueblo de cantera sin nodo", k(1))],
     }
 }
 

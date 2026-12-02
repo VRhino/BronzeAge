@@ -1190,7 +1190,7 @@ pub struct Estado {
     pub asentamientos: BTreeMap<u64, Asentamiento>,
     /// Parcela de bosque (índice del artefacto) → asentamiento que la explota.
     pub parcelas_ocupadas: BTreeMap<u32, u64>,
-    /// Nodo de piedra, mineral o ganado (índice de `economia::Mapa::nodos`) → asentamiento que lo explota (con un edificio o con un pueblo
+    /// Nodo de piedra o mineral (índice de `economia::Mapa::nodos`) → asentamiento que lo explota (con un edificio o con un pueblo
     /// extractor). Se reconstruye de las fuentes de los edificios y de los pueblos, igual que `parcelas_ocupadas` de las parcelas.
     pub nodos_reclamados: BTreeMap<u32, u64>,
     /// Stock de los nodos que alguien ha tocado (los demás tienen su cantidad inicial).

@@ -1,4 +1,4 @@
-//! La economía de las plazas sobre el mundo real: los nodos de piedra y de ganado con su stock finito, las parcelas de bosque y los
+//! La economía de las plazas sobre el mundo real: los nodos de piedra y de mineral con su stock finito, las parcelas de bosque y los
 //! adaptadores que ponen al [`asentamiento::asentamiento::Asentamiento`] sobre ellos. Lo comparten el núcleo y el batch de población.
 //!
 //! - [`Mapa`]: lo inmutable del artefacto (posiciones, cantidades, densidades) con una rejilla para buscar por radio, y la elección de
@@ -29,8 +29,7 @@ use crate::urbanismo::{Urbanismo, Urbe};
 
 /// Lado de la celda de la rejilla de búsqueda (milésimas): 10 unidades.
 const CELDA: i64 = 10_000;
-/// Regeneración de un nodo agotado (`REGENERACION_NODOS`): el ganado a los 3 minutos, los minerales a los 10.
-pub const REGENERA_GANADO_MIN: i64 = 3;
+/// Regeneración de un nodo agotado (`REGENERACION_NODOS`): 10 minutos.
 pub const REGENERA_MINERAL_MIN: i64 = 10;
 
 /// Puntos indexados por celda para preguntar «los que caen en este disco». La usan también los alijos (`nucleo/alijos.rs`).
@@ -72,7 +71,7 @@ impl Rejilla {
 /// Un nodo finito del mapa.
 pub struct NodoMapa {
     pub pos: Punto,
-    /// El extractor que lo explota: `Cantera` (piedra), `Corral` (ganado) o una mina (oro, cobre, estaño o hierro: solo con un pueblo extractor).
+    /// El extractor que lo explota: `Cantera` (piedra) o una mina (oro, cobre, estaño o hierro: solo con un pueblo extractor).
     pub tipo: Tipo,
     pub inicial: Mil,
 }
@@ -87,7 +86,7 @@ pub fn posicion_de_pueblo(nodos: &[NodoMapa], p: &asentamiento::pueblos::Pueblo)
 
 /// Lo que la economía necesita del artefacto, inmutable.
 pub struct Mapa {
-    /// Piedra, ganado y minerales en una sola lista: `Fuente::Nodo(i)` indexa aquí.
+    /// Piedra y minerales en una sola lista: `Fuente::Nodo(i)` indexa aquí.
     pub nodos: Vec<NodoMapa>,
     pub parcelas: Vec<Parcela>,
     /// Densidad de cada parcela en ppm (la del contrato son milésimas: ×1000).
@@ -97,7 +96,6 @@ pub struct Mapa {
     pub alto: i64,
     rej_parcelas: Rejilla,
     rej_piedra: Rejilla,
-    rej_ganado: Rejilla,
     rej_minerales: Rejilla,
 }
 
@@ -117,7 +115,6 @@ impl Mapa {
             .filter_map(|n| {
                 let tipo = match n.tipo.as_str() {
                     "piedra" => Tipo::Cantera,
-                    "livestock" => Tipo::Corral,
                     "oro" => Tipo::Mina,
                     "cobre" => Tipo::MinaCobre,
                     "estano" => Tipo::MinaEstano,
@@ -136,11 +133,10 @@ impl Mapa {
         let densidad_ppm = parcelas.iter().map(|p| p.densidad as i64 * 1000).collect();
         let de_tipo = |t: Tipo| nodos.iter().enumerate().filter(move |(_, n)| n.tipo == t).map(|(i, n)| (i as u32, n.pos)).collect::<Vec<_>>();
         let rej_piedra = Rejilla::nueva(ancho, alto, de_tipo(Tipo::Cantera).into_iter());
-        let rej_ganado = Rejilla::nueva(ancho, alto, de_tipo(Tipo::Corral).into_iter());
         let minerales = nodos.iter().enumerate().filter(|(_, n)| n.tipo.es_de_pueblo() && n.tipo != Tipo::Cantera).map(|(i, n)| (i as u32, n.pos));
         let rej_minerales = Rejilla::nueva(ancho, alto, minerales);
         let rej_parcelas = Rejilla::nueva(ancho, alto, parcelas.iter().enumerate().map(|(i, p)| (i as u32, p.centro)));
-        Arc::new(Mapa { nodos, parcelas, densidad_ppm, campamentos, ancho, alto, rej_parcelas, rej_piedra, rej_ganado, rej_minerales })
+        Arc::new(Mapa { nodos, parcelas, densidad_ppm, campamentos, ancho, alto, rej_parcelas, rej_piedra, rej_minerales })
     }
 
     pub fn parcelas_en(&self, centro: Punto, radio: Mil) -> Vec<u32> {
@@ -149,10 +145,6 @@ impl Mapa {
 
     pub fn piedra_en(&self, centro: Punto, radio: Mil) -> Vec<u32> {
         self.rej_piedra.en_disco(centro, radio, |i| self.nodos[i as usize].pos)
-    }
-
-    pub fn ganado_en(&self, centro: Punto, radio: Mil) -> Vec<u32> {
-        self.rej_ganado.en_disco(centro, radio, |i| self.nodos[i as usize].pos)
     }
 
     pub fn minerales_en(&self, centro: Punto, radio: Mil) -> Vec<u32> {
@@ -170,28 +162,21 @@ impl Mapa {
         territorio::elegir_parcela(&ps, centro, |i| libre(locales[i as usize]), |c| c.dist2(centro) <= r2 && en_zona(c)).map(|i| locales[i as usize])
     }
 
-    fn mas_cercano(&self, candidatos: Vec<u32>, centro: Punto, libre: &dyn Fn(u32) -> bool, en_zona: &dyn Fn(Punto) -> bool) -> Option<u32> {
-        candidatos.into_iter().filter(|&n| libre(n) && en_zona(self.nodos[n as usize].pos)).min_by_key(|&n| (self.nodos[n as usize].pos.dist2(centro), n))
-    }
-
     /// Dónde puede ir un edificio de esa plaza (el contrato de `Sitios::proponer`, sin tomar nada):
-    /// Leñera → parcela de bosque libre en la zona; Corral → el nodo de ganado libre más cercano en la zona; Cantera y
+    /// Leñera → parcela de bosque libre en la zona; Cantera y
     /// minas → `None` (van por pueblo extractor, Doc 4.2.2); el resto, `Some(None)`: este método solo conoce los yacimientos, y que
     /// el edificio **quepa en la ciudad** lo decide el trazado urbano ([`crate::urbanismo::Urbe`]) en las plazas del núcleo; el batch de
     /// población no lo usa y deja que siempre quepa. `en_zona` recorta el disco `(centro, radio)` por las fronteras con otras Facciones.
-    #[allow(clippy::too_many_arguments)]
     pub fn proponer(
         &self,
         tipo: Tipo,
         centro: Punto,
         radio: Mil,
         parcela_libre: &dyn Fn(u32) -> bool,
-        nodo_libre: &dyn Fn(u32) -> bool,
         en_zona: &dyn Fn(Punto) -> bool,
     ) -> Option<Option<Fuente>> {
         match tipo {
             Tipo::Lenera => self.parcela(centro, radio, parcela_libre, en_zona).map(|p| Some(Fuente::Parcela(p))),
-            Tipo::Corral => self.mas_cercano(self.ganado_en(centro, radio), centro, nodo_libre, en_zona).map(|n| Some(Fuente::Nodo(n))),
             // Van por pueblo extractor (Doc 4.2.2), no por la ciudad.
             Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro => None,
             // Sin yacimiento: el sitio lo decide la ciudad de la plaza, no el mapa.
@@ -209,8 +194,8 @@ pub struct StockNodo {
 }
 
 /// Cooldown de regeneración de un nodo de ese tipo, en ms.
-pub fn regeneracion_ms(tipo: Tipo) -> i64 {
-    MS_POR_MINUTO * if tipo == Tipo::Corral { REGENERA_GANADO_MIN } else { REGENERA_MINERAL_MIN }
+pub fn regeneracion_ms() -> i64 {
+    MS_POR_MINUTO * REGENERA_MINERAL_MIN
 }
 
 impl StockNodo {
@@ -264,7 +249,7 @@ impl Fuentes for FuentesMundo<'_> {
         let Some(n) = self.mapa.nodos.get(nodo as usize) else { return 0 };
         let stock = self.nodos.entry(nodo).or_insert_with(|| StockNodo::nuevo(n.inicial));
         let vacio = stock.stock == 0;
-        let (salido, agotado) = stock.extraer(n.inicial, regeneracion_ms(n.tipo), self.ahora, pedido);
+        let (salido, agotado) = stock.extraer(n.inicial, regeneracion_ms(), self.ahora, pedido);
         // Un nodo vacío del que vuelve a salir algo se regeneró en esta misma extracción.
         if vacio && salido > 0 {
             self.regenerados.push(nodo);
@@ -319,14 +304,14 @@ impl SitiosPlaza<'_> {
 
 impl Sitios for SitiosPlaza<'_> {
     /// Hay sitio si lo hay en el mapa (los que ligan a un yacimiento) y en la ciudad (caché). Se mira antes el mapa, que es barato: una
-    /// Leñera sin parcela libre o un Corral sin ganado no tienen sitio, y no hace falta barrer la ciudad para saberlo.
+    /// Leñera sin parcela libre no tiene sitio, y no hace falta barrer la ciudad para saberlo.
     fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
         let yo = self.yo;
         // Solo los tipos que ligan a un yacimiento miran la geometría de la zona.
-        let ligado = matches!(tipo, Tipo::Lenera | Tipo::Cantera | Tipo::Corral);
+        let ligado = matches!(tipo, Tipo::Lenera | Tipo::Cantera);
         let vecinos: &[Disco] = if ligado { self.vecinos() } else { &[] };
-        let (po, nr) = (&*self.parcelas_ocupadas, &*self.nodos_reclamados);
-        let fuente = self.mapa.proponer(tipo, yo.centro, yo.radio, &|i| !po.contains_key(&i), &|n| !nr.contains_key(&n), &|c| territorio::en_zona(c, &yo, vecinos))?;
+        let po = &*self.parcelas_ocupadas;
+        let fuente = self.mapa.proponer(tipo, yo.centro, yo.radio, &|i| !po.contains_key(&i), &|c| territorio::en_zona(c, &yo, vecinos))?;
         let (cabe, nuevas) = self.urbe.proponer(self.urbanismo, tipo, u, ids);
         anclas.extend(nuevas);
         cabe.then_some(fuente)
@@ -382,7 +367,7 @@ mod pruebas {
         assert_eq!(paso(0, 6_000), (6_000, vec![], vec![]));
         assert_eq!(paso(MS_POR_MINUTO, 6_000), (4_000, vec![0], vec![]), "se agota con lo que quedaba");
         assert_eq!(paso(2 * MS_POR_MINUTO, 6_000), (0, vec![], vec![]), "vacío durante su cooldown: nada que anotar");
-        let vuelve = MS_POR_MINUTO + regeneracion_ms(Tipo::Cantera);
+        let vuelve = MS_POR_MINUTO + regeneracion_ms();
         assert_eq!(paso(vuelve, 6_000), (6_000, vec![], vec![0]), "pasado el cooldown vuelve entero y se anota");
         assert_eq!(paso(vuelve + MS_POR_MINUTO, 10_000), (4_000, vec![0], vec![]));
     }

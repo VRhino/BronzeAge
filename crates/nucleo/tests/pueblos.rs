@@ -287,13 +287,9 @@ fn una_obra_de_mapa_se_marca_ocupa_cupo_y_no_pasa_por_la_cola_ni_cuesta_nada_a_l
     let h = hechos(&e.n, "pueblo.marcado");
     assert_eq!((h.len(), dato(&h[0], "pueblo"), dato(&h[0], "nodo")), (1, id as i64, cobre as i64));
 
-    // Un nodo ocupado, uno que no existe, uno de ganado y uno fuera de la zona se rechazan.
+    // Un nodo ocupado, uno que no existe y uno fuera de la zona se rechazan.
     assert_eq!(e.rechazada("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: cobre }), rechazos::PUEBLO_NODO_OCUPADO);
     assert_eq!(e.rechazada("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: u32::MAX }), rechazos::PUEBLO_NODO_DESCONOCIDO);
-    // Los mundos de antes de las aldeas agrícolas (2026-10-27) aún traen nodos de ganado: no admiten pueblo.
-    if let Some(ganado) = (0..e.mapa.nodos.len()).find(|&i| e.mapa.nodos[i].tipo == Tipo::Corral) {
-        assert_eq!(e.rechazada("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: ganado as u32 }), rechazos::PUEBLO_NODO_NO_EXTRAIBLE);
-    }
     let lejos = (0..e.mapa.nodos.len()).find(|&i| e.mapa.nodos[i].tipo == Tipo::MinaEstano && !e.n.en_zona(plaza, e.mapa.nodos[i].pos)).unwrap() as u32;
     assert_eq!(e.rechazada("ana", Comando::MarcarPueblo { asentamiento: plaza, nodo: lejos }), rechazos::PUEBLO_FUERA_DE_LA_ZONA);
 }

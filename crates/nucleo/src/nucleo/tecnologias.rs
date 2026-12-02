@@ -82,7 +82,7 @@ impl VistaFaccion for VistaDeFaccion<'_> {
         let (mapa, catalogo) = (&g.mapa, &self.n.estado.reglas.economia.datos.catalogo);
         let de_ese_recurso = |&i: &u32| catalogo.tipo(mapa.nodos[i as usize].tipo).produccion.is_some_and(|(x, _)| x == r);
         self.n.plazas_de(self.faccion).any(|a| {
-            let cerca = [mapa.piedra_en(a.posicion, a.radio), mapa.ganado_en(a.posicion, a.radio), mapa.minerales_en(a.posicion, a.radio)];
+            let cerca = [mapa.piedra_en(a.posicion, a.radio), mapa.minerales_en(a.posicion, a.radio)];
             cerca.iter().flatten().filter(|i| de_ese_recurso(i)).any(|&i| self.n.en_zona(a.id, mapa.nodos[i as usize].pos))
         })
     }
