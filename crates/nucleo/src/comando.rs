@@ -4397,7 +4397,7 @@ mod pruebas {
             Comando::GuarnecerPueblo { heroe: 2, pueblo: 9, escuadras: vec![4, 5] },
             Comando::RetirarDePueblo { heroe: 2, pueblo: 9, escuadras: vec![4] },
             Comando::CargarDePueblo { heroe: 2, pueblo: 9, recurso: Recurso::Trigo, cantidad: 20_000 },
-            Comando::DejarEnPueblo { heroe: 2, pueblo: 9, recurso: Recurso::Livestock, cantidad: 5_000 },
+            Comando::DejarEnPueblo { heroe: 2, pueblo: 9, recurso: Recurso::Piel, cantidad: 5_000 },
             Comando::CargarDePlaza { heroe: 2, asentamiento: 5, recurso: Recurso::Madera, cantidad: 20_000 },
             Comando::DejarEnPlaza { heroe: 2, asentamiento: 5, recurso: Recurso::Oro, cantidad: 3_000 },
             Comando::CerrarAlmacenACiudadanos { asentamiento: 5, cerrado: true },

@@ -265,7 +265,7 @@ mod pruebas {
     fn el_campamento_nace_con_stock_inicial_y_pilas() {
         let r = reglas();
         let c = StockCampamento::nuevo(&r);
-        assert_eq!((c.de(Cobre), c.de(Estano), c.de(Hierro), c.de(Livestock)), (100_000, 100_000, 100_000, 100_000));
+        assert_eq!((c.de(Cobre), c.de(Estano), c.de(Hierro), c.de(Piel)), (100_000, 100_000, 100_000, 100_000));
         assert_eq!((c.de(Madera), c.de(Piedra), c.de(Trigo)), (300_000, 60_000, 300_000), "las pilas sustituyen al stock inicial");
         assert_eq!(c.de(Oro), 0, "el oro no está en venta");
         assert_eq!(bienes_en_venta(&r).len(), 7);

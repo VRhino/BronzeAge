@@ -116,7 +116,7 @@ mod pruebas {
         let mut dest = alm(&[]);
         let armas = entregar(&r, &carga(&[(Recurso::ArmaMadera, 10_000)]), &mut dest, None, &datos(&p, false, false, 0, 0));
         assert_eq!((armas.valor, armas.comision), (20_000, 2_000));
-        let ganado = entregar(&r, &carga(&[(Recurso::Livestock, 10_000)]), &mut dest, None, &datos(&p, false, false, 0, 0));
+        let ganado = entregar(&r, &carga(&[(Recurso::Piel, 10_000)]), &mut dest, None, &datos(&p, false, false, 0, 0));
         assert_eq!((ganado.valor, ganado.comision), (20_000, 2_000));
         assert_eq!(dest.cantidad(Recurso::Oro), 4_000);
     }

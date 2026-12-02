@@ -853,7 +853,6 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 30
     },
     "tiempoConstruccionMinutos": 240,
-    "produccionBaseLivestock": 3,
     "trabajadoresRequeridos": 4
   },
   "granFundicion": {
@@ -1018,7 +1017,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cuero",
             "produccionBase": 8,
             "consumePorUnidad": {
-              "livestock": 0.5
+              "piel": 0.5
             }
           }
         ]
@@ -1035,7 +1034,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cuero",
             "produccionBase": 12,
             "consumePorUnidad": {
-              "livestock": 0.3333333333333333
+              "piel": 0.3333333333333333
             }
           },
           {
@@ -1059,7 +1058,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cuero",
             "produccionBase": 6,
             "consumePorUnidad": {
-              "livestock": 0.25
+              "piel": 0.25
             }
           },
           {
@@ -1613,7 +1612,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "oro": 500,
       "cobre": 300,
       "estano": 200,
-      "livestock": 200
+      "piel": 200
     },
     "tiempoConstruccionMinutos": 40320,
     "requisitoNivelAsentamientoConstruccion": 5
@@ -2540,7 +2539,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
       "oliva": { "produce": "aceituna", "nivelMadre": 4, "corrales": false },
       "cebada": { "produce": "cebada", "nivelMadre": 3, "corrales": false },
       "sesamo": { "produce": "sesamo", "nivelMadre": 4, "corrales": false },
-      "ganado": { "produce": "livestock", "nivelMadre": 1, "corrales": true, "granjas": false }
+      "ganado": { "produce": "piel", "nivelMadre": 1, "corrales": true, "granjas": false }
     }
   }
 }
@@ -2554,10 +2553,10 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "topePorCorral": 40,
     "pieDeCriaPorCorral": 20,
     "crecimientoPorHora": 0.15,
-    "lechePorCabezaYHora": 3,
+    "lechePorCabezaYHora": 6,
     "productos": {
-      "livestock": 60,
-      "carne": 60
+      "piel": 60,
+      "carne": 120
     }
   }
 }

@@ -1635,7 +1635,7 @@ fn la_aldea_de_vid_da_uva_no_tiene_corrales_y_su_carro_lleva_uva() {
     e.avanzar(3 * MIN);
     let p = e.pueblo(id);
     assert!(p.almacen.cantidad(Uva) > 0, "sus granjas dan uva");
-    assert_eq!((p.almacen.cantidad(Trigo), p.almacen.cantidad(Livestock), p.almacen.cantidad(Leche)), (0, 0, 0));
+    assert_eq!((p.almacen.cantidad(Trigo), p.almacen.cantidad(Piel), p.almacen.cantidad(Leche)), (0, 0, 0));
     assert_eq!(p.recursos(&e.n.estado().reglas.economia.datos), vec![Uva]);
     let vista = nucleo::proyeccion::propios::pueblo(&e.n, plaza, p);
     assert_eq!(vista.almacen_por_recurso.keys().map(String::as_str).collect::<Vec<_>>(), vec!["uva"]);
@@ -1698,13 +1698,13 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     let Some(contrato::v1::entidad::Cuerpo::Pueblo(fuera)) = nucleo::proyeccion::vista::pueblo_desde_dentro(&e.n, plaza, id, false) else { panic!("la aldea se ve desde dentro") };
     assert_eq!((fuera.rebano_especie.as_deref(), fuera.rebano_cabezas, fuera.nivel_aldea, fuera.almacen_por_recurso.is_empty()), (Some("vacuno"), p.rebano.as_ref().map(|r| r.cabezas), None, true));
 
-    // El carro de la de trigo sale con trigo y el de la ganadera con la leche del rebaño y, cuando este pasa del pie de cría, también con ganado y
+    // El carro de la de trigo sale con trigo y el de la ganadera con la leche del rebaño y, cuando este pasa del pie de cría, también con piel y
     // carne; los cuatro entran en el almacén de la madre.
     let limite = e.n.ahora() + 12 * HORA;
     let trae = |e: &Escenario, r: Recurso| e.n.economia(plaza).unwrap().ingresos_acarreo.iter().any(|i| i.recurso == r);
-    while !([Trigo, Livestock, Carne, Leche].iter().all(|&r| trae(&e, r))) {
+    while !([Trigo, Piel, Carne, Leche].iter().all(|&r| trae(&e, r))) {
         e.avanzar(10 * MIN);
-        assert!(e.n.ahora() < limite, "el carro debería haber traído trigo, ganado, carne y leche: {:?}", e.n.economia(plaza).unwrap().ingresos_acarreo);
+        assert!(e.n.ahora() < limite, "el carro debería haber traído trigo, piel, carne y leche: {:?}", e.n.economia(plaza).unwrap().ingresos_acarreo);
     }
 
     // Sube de nivel con otra obra de mapa: sigue produciendo mientras espera los materiales.

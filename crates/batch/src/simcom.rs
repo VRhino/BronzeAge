@@ -119,7 +119,7 @@ pub struct Muestra {
     pub llenado: [i64; 5],
 }
 
-pub const LLENADO: [Recurso; 5] = [Recurso::Madera, Recurso::Piedra, Recurso::Trigo, Recurso::Livestock, Recurso::Oro];
+pub const LLENADO: [Recurso; 5] = [Recurso::Madera, Recurso::Piedra, Recurso::Trigo, Recurso::Piel, Recurso::Oro];
 
 pub const ESTADOS: [(EstadoCaravana, &str); 7] = [
     (EstadoCaravana::Disponible, "disponible"),
