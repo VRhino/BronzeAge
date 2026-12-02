@@ -68,7 +68,7 @@ su Facción) o bandidos u objetivo de una Facción en guerra (atacar).
    personal solo en el campamento donde reside (`almacen_personal.fuera_de_tu_residencia`) y el carro, el que lleva allí (`heroe.sin_columna` si no trae ninguno). No hace falta estar
    dentro de ninguna plaza. **O desde la taberna de una plaza** (siguiente nota).
 
-> **Implementado en Rust (2026-11-08, tanda 69):** si el firmante no está en el campamento, puede contratar desde **dentro de una plaza de su Facción con Taberna activa** (`Nucleo::bolsa_de_firma`, `nucleo/contratos/firma.rs`), sin ir al campamento, siempre que el campamento del mercenario caiga en la **región del relieve de la plaza** (`Nucleo::campamentos_de_la_region`; si no, `mercenario.fuera_de_la_region`). Fuera del campamento y sin esa plaza, sigue siendo `campamento.fuera_de_la_puerta`. Desde la plaza solo se paga con el **almacén de la plaza** (`pagar_con` = `almacenPlaza`, y es lo que se toma si no lleva `pagar_con`), con el **fondo de la plaza** (`fondoPlaza`, 2026-11-12; §5.1) o con **monedas**; con `almacenPersonal` o `carro`, `campamento.fuera_de_la_puerta`. Con el almacén o el fondo de la plaza firma solo el Rey, el Embajador o el Gobernador (la misma condición que la intel de la taberna; otro cargo, `no_autorizado`); con monedas firma el cargo que alcance el trabajo, como siempre (§3.2). El resto de condiciones (de 4 a 7) son las de siempre. Prorrogar sigue siendo en persona: `almacenPlaza` o `fondoPlaza` en `prorrogar_contrato` es `orden.forma_invalida`. Ver el tablón de la región es gratis (§10).
+> **Implementado en Rust (2026-11-08, tanda 69):** si el firmante no está en el campamento, puede contratar desde **dentro de una plaza de su Facción con Taberna activa** (`Nucleo::bolsa_de_firma`, `nucleo/contratos/firma.rs`), sin ir al campamento, siempre que el campamento del mercenario caiga en la **región del relieve de la plaza** (`Nucleo::campamentos_de_la_region`; si no, `mercenario.fuera_de_la_region`). Fuera del campamento y sin esa plaza, sigue siendo `campamento.fuera_de_la_puerta`. Desde la plaza solo se paga con el **almacén de la plaza** (`pagar_con` = `almacenPlaza`, y es lo que se toma si no lleva `pagar_con`), con el **fondo de la plaza** (`fondoPlaza`, 2026-11-12; §5.1) o con **monedas**; con `almacenPersonal` o `carro`, `campamento.fuera_de_la_puerta`. Con el almacén o el fondo de la plaza firma solo el Rey, el Embajador o el Gobernador (la misma condición que la intel de la taberna; otro cargo, `no_autorizado`); con monedas firma el cargo que alcance el trabajo, como siempre (§3.2). El resto de condiciones (de 4 a 7) son las de siempre. Prorrogar sigue siendo en persona (el contrato personal también a distancia, §3.5): `almacenPlaza` o `fondoPlaza` en `prorrogar_contrato` es `orden.forma_invalida`. Ver el tablón de la región es gratis (§10).
 4. No hay espera de recontrato de esa Facción con él (`mercenario.recontrato_en_espera`, `esperaRecontratoHoras` tras un despido).
 5. El plazo es uno de la tabla en el temporal y ninguno en el permanente (`mercenario.plazo_invalido`); el permanente lleva una plaza de residencia de la Facción y el temporal ninguna
    (`mercenario.objetivo_invalido`).
@@ -77,17 +77,29 @@ su Facción) o bandidos u objetivo de una Facción en guerra (atacar).
 
 ### 3.4 Servicio personal (el Séquito)
 
-Un **héroe jugador** (no bot), con Facción o sin ella y con cargo o sin él, contrata un mercenario del tablón **para sí**: trabajo `servicio_personal`, objetivo `Heroe(él)` (otro objetivo, `mercenario.objetivo_invalido`), plazo de 1, 3 o 7 días (nunca permanente; `mercenario.plazo_invalido`). El contratante es el héroe (`Contratante::Heroe`); sus condiciones son las de §3.3 salvo la 1, la 6 y la espera, que es **por contratante** (`esperas` y `terminados`). Paga él mismo (§5.1): monedas, carro o almacén personal; desde la taberna de la plaza de su Facción solo con monedas (`almacenPlaza` o `fondoPlaza`, `orden.forma_invalida`). La tarifa del tablón es la de siempre.
+Un **héroe jugador** (no bot), con Facción o sin ella y con cargo o sin él, contrata un mercenario del tablón **para sí**: trabajo `servicio_personal`, objetivo `Heroe(él)` (otro objetivo, `mercenario.objetivo_invalido`), plazo de 1, 3 o 7 días (nunca permanente; `mercenario.plazo_invalido`). El contratante es el héroe (`Contratante::Heroe`); sus condiciones son las de §3.3 salvo la 1, la 6 y la espera, que es **por contratante** (`esperas` y `terminados`). Paga él mismo (§5.1): monedas, carro o almacén personal; desde la taberna de la plaza de su Facción solo con monedas (`almacenPlaza` o `fondoPlaza`, `orden.forma_invalida`). La tarifa del tablón es la de siempre, menos el descuento por lealtad de esa pareja (§8.5).
 
 El mercenario entra en su **Séquito**, que tiene las plazas que abre su Mando (§8.4; `Nucleo::plazas_de_sequito`; `Nucleo::sequito_de(heroe)` da sus mercenarios): con el Séquito lleno, `mercenario.sequito_lleno`; un bot no contrata así (`mercenario.solo_jugadores`). Si el comandante tiene Facción, el mercenario recibe en ella la marca `sequito`: no es miembro, no tiene cargos, no alimenta la memoria de mapa de la Facción ni usa los almacenes de plaza (`mercenario.prohibido` al reclutar, cargar, dejar o repostar en ellos). Sin Facción no hay marca; lo público (`Heroe.contratado`) dice `sequito` por el contrato, con o sin ella. Tampoco usa los almacenes de la Facción en pueblos y avanzadas ni en sus caravanas: `cargar_de_pueblo`, `dejar_en_pueblo`, `repostar_en_avanzada`, `depositar_en_avanzada` y `cargar_caravana` son `mercenario.prohibido`, como los de la plaza; comerciar en un mercado y entregar materiales a una obra no se vetan (es comercio y aportación, con lo suyo). No cuenta en las misiones colectivas de la Facción ni de la plaza, ni gana Participación, y no recibe la `FACCION` de su comandante. Si el comandante cambia de Facción, el mercenario le sigue y sus `guardar` caducan; si la deja, pierde la marca.
 
 Un permanente de la Facción puede además llegar al Séquito **cedido** (§6.7); las plazas son las mismas.
 
-Solo el comandante ordena y despide (ningún cargo de la Facción ni la plaza): `unirse` a su columna (el contrato no caduca por ello), `guardar` de la plaza, pueblo, avanzada o caravana de su Facción y `ir_a`; `atacar` es `mercenario.orden_fuera_de_contrato`. Sin `puesto`, sin rango y sin `puesto_firma`. Despedir deja la espera de recontrato de 72 h con ese contratante; valorar es del comandante durante 72 h. El contrato no acaba por el fin del mundo ni por disolverse la Facción. Prorroga el comandante. Si el comandante deja de ser jugador (`FijarControlador` a `Bot`, el único modo en que deja de serlo: un héroe no se borra), el contrato acaba en ese instante por `plazo`, sin espera ni penalización.
+Solo el comandante ordena y despide (ningún cargo de la Facción ni la plaza): `unirse` a su columna (el contrato no caduca por ello), `guardar` de la plaza, pueblo, avanzada o caravana de su Facción y `ir_a`; `atacar` es `mercenario.orden_fuera_de_contrato`. Sin `puesto`, sin rango y sin `puesto_firma`. Despedir deja la espera de recontrato de 72 h con ese contratante; valorar es del comandante durante 72 h. El contrato no acaba por el fin del mundo ni por disolverse la Facción. Prorroga el comandante (§3.5). Si el comandante deja de ser jugador (`FijarControlador` a `Bot`, el único modo en que deja de serlo: un héroe no se borra), el contrato acaba en ese instante por `plazo`, sin espera ni penalización.
 
 **Viajar y combatir.** Comandante y mercenario van en una columna normal: el mercenario entra con `unirse_en_campo` a la columna del comandante (ejército), y los víveres y el carro son comunes y la velocidad la del más lento. Sin Facción, las columnas no se juntan, salvo esta: quien se une ha de ser del Séquito de un participante de la columna a la que se une (`columna.otra_faccion` si no). Lo que puede hacer la columna es lo de cualquier ejército (un ejército de dos héroes ataca columnas, caravanas, bandidos, pueblos, avanzadas y plazas; el mínimo de tres es solo el de una formación en campo): una sin Facción no conquista (`combate.sin_faccion`). El mercenario no ataca por su cuenta.
 
 **Orden de prioridad.** El comandante fija el orden de su Séquito con `priorizar_sequito` (`PriorizarSequito`, comando 239): la lista de sus mercenarios, de la primera prioridad a la última, **entera y sin repetidos** (si no, `mercenario.lista_invalida`; un bot, `mercenario.solo_jugadores`; la orden es de la cuenta del héroe, otra cuenta, `no_autorizado`). Repetir el orden vigente no cambia nada. Vale desde ya y no toca una batalla ya abierta, por eso no lleva el candado de batalla. Lo que no nombra (los que entren después) va detrás, por id, y sin fijar nada el orden es el de id. Sale en `Heroe.sequito` en ese orden y en `Nucleo::sequito_de`; vive en `EstadoContratos.prioridad_sequito` (por comandante) y viaja en la foto. No da hecho: el comandante lo ve en su héroe. Decide quién entra antes en una batalla con más héroes que plazas (`Combate.md` §3.1).
+
+### 3.5 Renovar el contrato personal
+
+**A distancia.** El comandante renueva su contrato personal con `prorrogar_contrato` (§6.2) en persona o desde donde esté: a distancia, solo con sus monedas (`pagar_con` `monedas`, que es lo que se toma si no lleva `pagar_con`; con otra forma de pago, `campamento.fuera_de_la_puerta`). Renovar antes de tiempo añade el plazo al vencimiento que ya había. El contrato de una Facción se prorroga solo en persona, como siempre.
+
+**Renovación automática** (`configurar_renovacion`, comando 245). Opcional y apagada de serie, por mercenario: el comandante la activa con un plazo de la tabla (`mercenario.plazo_invalido` si no es uno) o la apaga sin plazo; solo sobre su contrato personal vigente (`mercenario.sin_contrato`); repetir el estado vigente no cambia nada. Al vencer el plazo, si el comandante tiene en monedas la tarifa de ese plazo (con el descuento de lealtad de hoy) el contrato se renueva solo, como una prórroga pagada con sus monedas; si no le alcanzan, vence sin más. Un contrato con el fin aplazado por una batalla no se renueva. La renovación automática acaba con el contrato y sale en `Contrato.renovacion_automatica_dias`.
+
+**Avisos.** Al comandante, `avisosHoras` (§17: 24 h y 1 h) antes del vencimiento del contrato personal, con el hecho `mercenarios.aviso_vencimiento`. Se programan en la cola con `SucesoContrato::Aviso` al firmar y al renovar; un aviso cuyo instante ya pasó al programarlo no se da, y el que quedó viejo porque el vencimiento se movió con una renovación se reconoce porque ya no falta lo que dice y no hace nada: cada vencimiento avisa una vez por cada hora.
+
+### 3.6 Entregar recursos al Séquito
+
+`entregar_al_mercenario` (comando 246): el comandante pasa `cantidad` de un `recurso` de su carro al **almacén personal** del mercenario, el mismo donde entra el oro del contrato. Solo a un mercenario de su Séquito, personal o cedido (`mercenario.sin_contrato` si no lo es, también el permanente de la Facción que nadie ha cedido), y **estando juntos**: en la misma columna, con las columnas a la puerta una de otra (`radioPuerta`) o los dos dentro del mismo lugar (plaza, campamento, pueblo o avanzada); si no, `campamento.fuera_de_la_puerta`. Sale del carro que el comandante lleva (el de su columna, y entonces entrega su Líder, `columna.solo_el_lider`; dentro de su residencia, el que conserva o el que trajo). La cantidad es de unidades enteras y positiva (`cantidad.no_positiva`) y se entrega **entera o nada**: si el carro no lleva tanto, `carro.no_lleva`; si no cabe en el almacén personal (`capacidadAlmacenPersonal`), `almacen_personal.lleno`, y no se pierde nada. Lleva el candado de batalla: nada se entrega mientras el comandante o el mercenario combaten. Hecho `mercenarios.recursos_entregados` `{ comandante, mercenario, recurso, cantidad }`, a los dos.
 
 ## 4. Los trabajos
 
@@ -172,7 +184,7 @@ distancia y sin cooldown. Si guardaba la plaza vieja, su `guardar` pasa a la nue
 **Mudar a un cedido** (§6.7) es `mercenario.cedido`.
 
 **Prorrogar** (`prorrogar_contrato`). Alarga un **temporal** (`mercenario.tipo_de_contrato`) vigente de la Facción y sin fin aplazado (`mercenario.sin_contrato`) otro plazo de la tabla, sin cortes. Lo hace quien podría
-firmarlo hoy, **en persona**: en el campamento base del mercenario o con su columna a `radioPuerta` de la de él (`campamento.fuera_de_la_puerta`), pagando la tarifa de ese plazo
+firmarlo hoy, **en persona** (el contrato personal, también a distancia con monedas: §3.5): en el campamento base del mercenario o con su columna a `radioPuerta` de la de él (`campamento.fuera_de_la_puerta`), pagando la tarifa de ese plazo
 con el rango de hoy. En el campamento base paga como al contratar (§5.1, `pagar_con`); junto a la columna del mercenario, con el carro de la suya, que solo usa su Líder (`columna.solo_el_lider`, desde el 2026-11-29, como en el campamento) (`heroe.sin_columna` si no va en
 una; `almacen_personal.fuera_de_tu_residencia` si pide el almacén personal). El renombre de ese plazo se suma al del contrato. Hecho `mercenarios.prorrogado` a la Facción y al mercenario.
 
@@ -361,6 +373,30 @@ El **Mando** es la carrera del héroe jugador que lleva un Séquito (§3.4), de 
 
 Condiciones: el comandante (el de `Contrato::comandante()`) y al menos un mercenario de su Séquito han de estar entre los héroes de su bando que participaron en la batalla; no se multiplica por el número de mercenarios; la derrota conserva la XP base. La batalla se cuenta una vez, al resolverse (`tras_batalla`), y la escolta y la defensa en los mismos momentos que dan renombre (`escolta_llega`, `defensaGanada`; la escolta no pide que el comandante esté en ella). Un comandante desconectado (`presencia.fuera` o con la salida del mundo pedida) no gana nada. Hechos `mercenarios.mando_xp` (la XP ganada, el total, el nivel y los mercenarios del Séquito que participaron) y, si cruza un nivel, `mercenarios.mando_nivel` (el nivel y las plazas), que oye solo el comandante.
 
+### 8.5 Lealtad
+
+Cada pareja de comandante y mercenario tiene su lealtad, de 0 a `tope` (100), en `EstadoContratos::lealtad`. Empieza en 0, se conserva al acabar el contrato, no baja por inactividad y vale también para los cedidos (se cuenta siempre por `Contrato::comandante()`). No cambia atributos, Liderazgo ni reclutamiento, y la medalla «Leal» (§9) es otra cosa. Cifras en `LEALTAD_SEQUITO` (§17; `mercenarios::lealtad`, `ReglasLealtad`).
+
+| Qué pasa | Lealtad |
+|---|---:|
+| Día de servicio activo: un día en que la pareja ganó XP de Mando (§8.4), una vez al día | `diaDeServicio` (+1) |
+| Victoria conjunta: la batalla que gana el bando en que están el comandante y el mercenario (y por tanto da XP de Mando), hasta `victoriasPorDia` (3) al día | `victoria` (+2) |
+| Renovación del contrato personal, a mano o automática (§3.5), hasta `renovacionesPorDia` (1) al día | `renovacion` (+2) |
+| Despido de un contrato personal, cuando se cumple (con una batalla en marcha, al acabar ella) | −`despidoAnticipado` (10), sin bajar de 0 |
+| Derrota, inactividad, devolución al pool, vencimiento | 0 |
+
+«Día» es el día del mundo de las misiones recurrentes (`recurrentes::DIA`, de 00:00 a 00:00). Como la XP de Mando, la lealtad solo se gana con el comandante conectado.
+
+| Lealtad | Descuento en el contrato personal |
+|---|---:|
+| 0 a 24 | 0 % |
+| 25 a 49 | 5 % |
+| 50 a 74 | 10 % |
+| 75 a 99 | 15 % |
+| 100 | 20 % |
+
+El descuento rebaja la tarifa en oro del contrato personal y de su renovación entre esa pareja (a oro entero, hacia arriba; las monedas salen de ese oro) y nunca la de una Facción. El comandante ve su lealtad con cada mercenario de su Séquito y el descuento que da en `Heroe.lealtades`, y el mercenario la suya con su comandante en `Heroe.lealtad_con_comandante`; el tablón sigue enseñando la tarifa sin descuento.
+
 ## 9. Medallas
 
 Logros con tres grados (bronce, plata, oro) que no se pierden; el grado nunca baja y cada grado nuevo da su renombre la primera vez. Tabla `MEDALLAS_MERCENARIOS` (§17). Hecho
@@ -387,7 +423,7 @@ Logros con tres grados (bronce, plata, oro) que no se pierden; el grado nunca ba
 | `FACCION` (los ciudadanos sin marca) | los contratos vigentes de la Facción (`Faccion.contratos`) y la marca de cada miembro; el cargo decide quién ordena, no quién ve |
 | El héroe público (`VISTA`) | la marca (`Heroe.contratado`) y la ficha reducida: rango, renombre y grado de cada medalla, nunca el historial ni el contrato |
 | Cesión | el contrato de un cedido va en `Faccion.contratos` con `comandante_id` (lo ven los miembros) y, mientras la cesión espera su aplazamiento, `devolucion_aplazada`; el cedido lo lleva también en `Heroe.sequito` de su comandante y la propuesta pendiente (`PropuestaCesion`: mercenario, comandante, quién la hizo, cuándo vence, si ya se aceptó) en `Heroe.cesiones` de a quien se propuso y, en `Contrato.cesion`, en el contrato del mercenario |
-| Séquito | el comandante ve sus contratos de Séquito en `Heroe.sequito`, en su orden de prioridad; el mercenario ve a su comandante en `Contrato.comandante_id` (con `faccion_id` y `puesto_firma` vacíos); la marca `sequito` va en `Heroe.contratado`; los hechos personales los oyen los dos y no la Facción (clave `comandante` en lugar de `faccion`); `Faccion.contratos` no los lleva; su Mando (`Heroe.mando`: XP, nivel y plazas) va solo en su `HEROE` (y en `ADMIN`) |
+| Séquito | el comandante ve sus contratos de Séquito en `Heroe.sequito`, en su orden de prioridad; el mercenario ve a su comandante en `Contrato.comandante_id` (con `faccion_id` y `puesto_firma` vacíos); la marca `sequito` va en `Heroe.contratado`; los hechos personales los oyen los dos y no la Facción (clave `comandante` en lugar de `faccion`); `Faccion.contratos` no los lleva; su Mando (`Heroe.mando`: XP, nivel y plazas) va solo en su `HEROE` (y en `ADMIN`); su lealtad con cada integrante (`Heroe.lealtades`), la del mercenario con su comandante (`Heroe.lealtad_con_comandante`) y si la renovación automática está activa (`Contrato.renovacion_automatica_dias`) van también solo en esos `HEROE` |
 | `CAMPAMENTO` (desde dentro) | el tablón: cada ofrecido con su ficha entera, su tropa (la suya, no la prestada), si está herido y la tarifa de cada plazo y del permanente |
 | `ASENTAMIENTO` (el interior de una plaza con Taberna activa) | `Asentamiento.mercenarios_region`: el tablón de **todos** los campamentos de la región de la plaza juntos, **gratis** y con la forma del anterior; cada oferta lleva el `campamento_id` donde se ofrece (`OfertaMercenario.campamento_id`, campo 7, que también va en el tablón del campamento). Sin Taberna activa el campo va vacío (`proyeccion/interior.rs`, `proyeccion/mercenarios.rs::tablon_de`) |
 | Nunca | quién le valoró ni para quién trabajó: el historial da cifras, no nombres |
@@ -423,6 +459,8 @@ firmar y sigue creciendo con sus ojos, y al irse no se lleva la de la Facción (
 | `terminados` | por (mercenario, contratante): el último contrato acabado mientras se puede valorar |
 | `cesiones` | por mercenario: la propuesta de cesión abierta (`Cesion`: a quién, quién la hizo, hasta cuándo y si ya se aceptó con la plaza reservada) |
 | `mando` | por comandante: su XP de Mando (§8.4); nace con la primera que gana y no baja |
+| `lealtad` | por (comandante, mercenario): su lealtad (§8.5) y lo ganado hoy para los topes diarios (`Lealtad`); nace con la primera que se gana y se conserva al acabar el contrato |
+| `renovacion_auto` | por mercenario con contrato personal: los días del plazo con que se renueva solo (§3.5); sin entrada, apagada; acaba con el contrato |
 
 **Contrato**: mercenario, contratante (`Contratante::Faccion(id)` o `Heroe(id)`; `Contrato::faccion()`, `comandante()` y `lo_paga()`), ámbito (de la **Facción** si lo firmó el Rey o el Embajador; de la **plaza** si lo firmó un cargo local), trabajo, objetivo, plazo en días
 (ninguno en el permanente), quién lo firmó y con qué cargo (`puesto_firma`, ninguno en el servicio personal), cuándo, cuándo vence, campamento base (el de la firma), la orden vigente, el fin aplazado si lo hay, el renombre que lleva acumulado (§8.2), a quién está cedido (`cedido_a`; `comandante()` lo da) y si su devolución está aplazada por una batalla. En un contrato de Facción, `comandante()` es ese héroe.
@@ -438,7 +476,7 @@ ya recibió su leva propia.
 
 **Terminado**: quién firmó, el renombre que se apuntó al acabar, hasta cuándo se puede valorar, si ya se valoró y si ese contrato contó Palabra cumplida.
 
-Los plazos van en la cola (`Carga::Contrato`): el vencimiento del contrato (`Vence`), el de la orden (`VenceOrden`) y las citas de la medalla Leal (`Leal`) y el vencimiento de una propuesta de cesión (`VenceCesion`). Una cita que quedó vieja
+Los plazos van en la cola (`Carga::Contrato`): el vencimiento del contrato (`Vence`), el de la orden (`VenceOrden`) y las citas de la medalla Leal (`Leal`) y el vencimiento de una propuesta de cesión (`VenceCesion`) y los avisos de vencimiento del contrato personal (`Aviso`). Una cita que quedó vieja
 (contrato prorrogado, orden sustituida, contrato acabado) se reconoce porque su instante ya no es el guardado y no hace nada.
 
 ## 13. Órdenes, rechazos y hechos
@@ -457,12 +495,14 @@ Los plazos van en la cola (`Carga::Contrato`): el vencimiento del contrato (`Ven
 | `proponer_cesion` (240) | 240 `ProponerCesion` (mercenario, a) | Rey o Embajador |
 | `responder_cesion` (241) | 241 `ResponderCesion` (mercenario, acepta) | a quien se propuso |
 | `acabar_cesion` (242) | 242 `AcabarCesion` (mercenario) | Rey, Embajador o el comandante |
+| `configurar_renovacion` (245) | 245 `ConfigurarRenovacion` (mercenario, plazo?) | el comandante (§3.5) |
+| `entregar_al_mercenario` (246) | 246 `EntregarAlMercenario` (mercenario, recurso, cantidad) | el comandante (§3.6) |
 
-Todas son de la cuenta del héroe. Ordenar, despedir, valorar y las tres de la cesión **no llevan el candado de batalla** (despedir a quien combate se acepta y el fin se aplaza). Ofrecerse y reclamar el
+Todas son de la cuenta del héroe. Ordenar, despedir, valorar, las tres de la cesión y configurar la renovación **no llevan el candado de batalla** (entregar sí) (despedir a quien combate se acepta y el fin se aplaza). Ofrecerse y reclamar el
 premio devuelven las escuadras que crean. Los rechazos `mercenario.*` están en el catálogo 07.
 
 **Quién oye cada hecho**: `ofrecido`, `oferta_retirada`, `rango_subido`, `medalla`, `premio_reclamado` y `leva_recibida`, solo el mercenario; `ordenado`, `orden_cumplida`,
-`orden_caducada` y `mudado`, el mercenario y quien dio la orden; los de la cesión (§6.7), el mercenario, su comandante y quien la propuso o, en `cedido` y `cesion_acabada`, la Facción; `contratado`, `prorrogado`, `terminado` y `valorado`, la Facción y el mercenario (en el servicio personal, el comandante y el mercenario). Nada público salvo la ficha y la
+`orden_caducada` y `mudado`, el mercenario y quien dio la orden; los de la cesión (§6.7), el mercenario, su comandante y quien la propuso o, en `cedido` y `cesion_acabada`, la Facción; `contratado`, `prorrogado`, `terminado` y `valorado`, la Facción y el mercenario (en el servicio personal, el comandante y el mercenario); `aviso_vencimiento`, solo el comandante; `recursos_entregados`, el comandante y el mercenario. Nada público salvo la ficha y la
 marca.
 
 ## 14. Fuera del motor y pendiente
@@ -596,6 +636,30 @@ El Mando del comandante (§8.4): `plazas` da las plazas del Séquito desde cada 
 ```
 <!-- /parametros -->
 
+La lealtad (§8.5): `avisosHoras` son las horas antes del vencimiento del contrato personal en que se avisa (§3.5), de más a menos; `tope` la lealtad máxima; `diaDeServicio`, `victoria` y `renovacion` lo que suma cada cosa, con `victoriasPorDia` y `renovacionesPorDia` como tope diario; `despidoAnticipado` lo que resta un despido; `tramos` el descuento en % desde cada lealtad (el primero, desde 0).
+
+<!-- parametros:LEALTAD_SEQUITO -->
+```json
+{
+  "avisosHoras": [24, 1],
+  "tope": 100,
+  "diaDeServicio": 1,
+  "victoria": 2,
+  "victoriasPorDia": 3,
+  "renovacion": 2,
+  "renovacionesPorDia": 1,
+  "despidoAnticipado": 10,
+  "tramos": [
+    { "desde": 0, "descuentoPct": 0 },
+    { "desde": 25, "descuentoPct": 5 },
+    { "desde": 50, "descuentoPct": 10 },
+    { "desde": 75, "descuentoPct": 15 },
+    { "desde": 100, "descuentoPct": 20 }
+  ]
+}
+```
+<!-- /parametros -->
+
 ## 18. Catálogo de hechos
 
 <!-- eventos -->
@@ -603,6 +667,6 @@ El Mando del comandante (§8.4): `plazas` da las plazas del Séquito desde cada 
 ["mercenarios.ofrecido", "mercenarios.oferta_retirada", "mercenarios.contratado", "mercenarios.prorrogado", "mercenarios.ordenado", "mercenarios.orden_cumplida",
  "mercenarios.orden_caducada", "mercenarios.mudado", "mercenarios.terminado", "mercenarios.valorado", "mercenarios.rango_subido", "mercenarios.medalla",
  "mercenarios.premio_reclamado", "mercenarios.leva_recibida", "mercenarios.cesion_propuesta", "mercenarios.cesion_respondida", "mercenarios.cesion_caducada",
- "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel"]
+ "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel", "mercenarios.aviso_vencimiento", "mercenarios.recursos_entregados"]
 ```
 <!-- /eventos -->

@@ -3,7 +3,7 @@
 //!
 //! Formato (little endian, el de `codec`): `ofertas{n u64 · n × (héroe u64 · campamento u32 · desde i64)} · contratos{n u64 · n × contrato} · fichas{n u64 · n × (héroe u64 ·
 //! ficha)} · esperas{n u64 · n × (mercenario u64 · contratante · hasta i64)} · terminados{n u64 · n × (mercenario u64 · contratante · firmado_por u64 · renombre u32 ·
-//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)}`.
+//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)} · lealtad{n u64 · n × (comandante u64 · mercenario u64 · valor u8 · dia i64 · servicio bool · victorias u8 · renovaciones u8)} · renovacion_auto{n u64 · n × (mercenario u64 · días u8)}`.
 //!
 //! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
 //! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 Facción, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
@@ -17,11 +17,12 @@
 //! despidos, buenas, malas: 5 × u32} · leva_recibida bool`, con la medalla por su posición en `Medalla::TODAS`.
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
+use mercenarios::lealtad::Lealtad;
 use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
 use std::collections::BTreeMap;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
-    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito } = e;
+    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto } = e;
     w.u64(ofertas.len() as u64);
     for (&h, &Oferta { campamento, desde }) in ofertas {
         w.u64(h);
@@ -70,6 +71,21 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
         w.u64(lista.len() as u64);
         lista.iter().for_each(|&m| w.u64(m));
     }
+    w.u64(lealtad.len() as u64);
+    for (&(c, m), &Lealtad { valor, dia, servicio, victorias, renovaciones }) in lealtad {
+        w.u64(c);
+        w.u64(m);
+        w.u8(valor);
+        w.i64(dia);
+        w.bool(servicio);
+        w.u8(victorias);
+        w.u8(renovaciones);
+    }
+    w.u64(renovacion_auto.len() as u64);
+    for (&m, &dias) in renovacion_auto {
+        w.u64(m);
+        w.u8(dias);
+    }
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
@@ -88,7 +104,11 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
     let cesiones = (0..r.cuenta()?).map(|_| Ok((r.u64()?, Cesion { a: r.u64()?, por: r.u64()?, hasta: r.i64()?, aceptada: r.bool()? }))).collect::<Result<_, ErrorFormato>>()?;
     let mando = (0..r.cuenta()?).map(|_| Ok((r.u64()?, r.u32()?))).collect::<Result<_, ErrorFormato>>()?;
     let prioridad_sequito = (0..r.cuenta()?).map(|_| Ok((r.u64()?, (0..r.cuenta()?).map(|_| r.u64()).collect::<Result<_, ErrorFormato>>()?))).collect::<Result<_, ErrorFormato>>()?;
-    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito })
+    let lealtad = (0..r.cuenta()?)
+        .map(|_| Ok(((r.u64()?, r.u64()?), Lealtad { valor: r.u8()?, dia: r.i64()?, servicio: r.bool()?, victorias: r.u8()?, renovaciones: r.u8()? })))
+        .collect::<Result<_, ErrorFormato>>()?;
+    let renovacion_auto = (0..r.cuenta()?).map(|_| Ok((r.u64()?, r.u8()?))).collect::<Result<_, ErrorFormato>>()?;
+    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto })
 }
 
 fn contratante_escribir(w: &mut Escritor, c: Contratante) {
@@ -435,6 +455,10 @@ mod pruebas {
         e.terminados.insert((9, Contratante::Heroe(2)), Terminado { firmado_por: 5, renombre: 0, palabra: false, valorable_hasta: 9_000, valorado: true });
         e.mando.insert(2, 1_620);
         e.mando.insert(5, 7);
+        // La lealtad con lo ganado hoy (cada contador y cada booleano) y la renovación automática de un contrato personal.
+        e.lealtad.insert((2, 10), Lealtad { valor: 37, dia: 4, servicio: true, victorias: 2, renovaciones: 1 });
+        e.lealtad.insert((2, 8), Lealtad::default());
+        e.renovacion_auto.insert(10, 7);
         let mut w = Escritor::default();
         escribir(&mut w, &e);
         let mut r = Lector::nuevo(&w.0);

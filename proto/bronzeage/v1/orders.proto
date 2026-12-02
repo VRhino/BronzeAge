@@ -839,7 +839,7 @@ message OrdenContratarMercenario {
 }
 
 // Quien podría firmarlo hoy alarga el contrato temporal `plazo_dias` (1 | 3 | 7) pagando la tarifa de ese plazo, en persona: en el campamento del mercenario o con su columna a
-// `radioPuerta` de la de él (§6.2).
+// `radioPuerta` de la de él (§6.2). El contrato personal de un Séquito se renueva también a distancia, solo con `monedas` (§3.5).
 message OrdenProrrogarContrato {
   string mercenario_id = 1;
   uint32 plazo_dias = 2;
@@ -898,6 +898,21 @@ message OrdenResponderCesion {
 // El Rey o el Embajador revocan la cesión de un permanente, o su comandante lo devuelve: vuelve al pool, sin despido. Si combate, cuando acabe la batalla.
 message OrdenAcabarCesion {
   string mercenario_id = 1;
+}
+
+// El comandante enciende la renovación automática del contrato personal de un mercenario de su Séquito con ese plazo (1 | 3 | 7 días), o la apaga sin plazo (Mercenarios_Por_Contrato §3.5):
+// al vencer, si tiene en monedas la tarifa, el contrato se renueva solo; si no, vence sin más.
+message OrdenConfigurarRenovacion {
+  string mercenario_id = 1;
+  optional uint32 plazo_dias = 2;
+}
+
+// El comandante entrega recursos de su carro al almacén personal de un mercenario de su Séquito (personal o cedido), estando juntos: en la misma columna, con las columnas a la puerta una de otra
+// o dentro del mismo lugar (Mercenarios_Por_Contrato §3.6). Se entrega entero o no se entrega nada.
+message OrdenEntregarAlMercenario {
+  string mercenario_id = 1;
+  string recurso = 2;  // id de catálogo
+  sint64 cantidad = 3;
 }
 
 // Cerrar sesión desde el cliente (decisión del autor del 2026-11-02): el héroe sale del mundo YA, sin los 2:30 de `desconectarse` y aunque le
@@ -1521,5 +1536,7 @@ message Orden {
     OrdenProponerCesion proponer_cesion = 205;
     OrdenResponderCesion responder_cesion = 206;
     OrdenAcabarCesion acabar_cesion = 207;
+    OrdenConfigurarRenovacion configurar_renovacion = 208;
+    OrdenEntregarAlMercenario entregar_al_mercenario = 209;
   }
 }

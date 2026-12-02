@@ -1,6 +1,7 @@
 //! Los tipos de los contratos de mercenarios (diseño §4 a §9): el contrato y su orden, la ficha de progresión, las ofertas del tablón y lo que el núcleo averigua del
 //! mundo para validar una firma u orden ([`Situacion`]). Los guarda el núcleo tal cual en [`EstadoContratos`].
 
+use crate::lealtad::Lealtad;
 use base::{Instante, Punto};
 use std::collections::BTreeMap;
 
@@ -383,4 +384,8 @@ pub struct EstadoContratos {
     pub mando: BTreeMap<u64, u32>,
     /// Por comandante: el orden en que fijó los mercenarios de su Séquito (Sequito.md §5). Sin él, o para los que no nombra, van por id.
     pub prioridad_sequito: BTreeMap<u64, Vec<u64>>,
+    /// Por (comandante, mercenario): su lealtad (§8.5). Se conserva al acabar el contrato y no baja por inactividad.
+    pub lealtad: BTreeMap<(u64, u64), Lealtad>,
+    /// Por mercenario con contrato personal: los días del plazo con que se renueva solo al vencer (§3.5). Apagada, sin entrada.
+    pub renovacion_auto: BTreeMap<u64, u8>,
 }

@@ -1,4 +1,4 @@
-//! Las cifras de los contratos. Fuente única: los bloques `MERCENARIOS_CONTRATO`, `TRABAJOS_MERCENARIOS`, `MEDALLAS_MERCENARIOS` y `MANDO_SEQUITO` de
+//! Las cifras de los contratos. Fuente única: los bloques `MERCENARIOS_CONTRATO`, `TRABAJOS_MERCENARIOS`, `MEDALLAS_MERCENARIOS`, `MANDO_SEQUITO` y `LEALTAD_SEQUITO` de
 //! `Docs/Mechanics/Mercenarios_Por_Contrato.md`, incrustados en el binario. El oro y las distancias pasan a milésimas; las horas, a milisegundos de mundo; los porcentajes
 //! se quedan en enteros. Un id que no casa con su enum, o rangos y plazos fuera de orden, hacen fallar la carga.
 
@@ -83,6 +83,22 @@ pub struct ReglasMando {
     pub xp: XpMando,
 }
 
+/// La lealtad de cada pareja de comandante y mercenario (§8.5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReglasLealtad {
+    /// Cuánto antes del vencimiento del contrato personal se avisa al comandante (ms), de más a menos.
+    pub avisos: Vec<Instante>,
+    pub tope: u8,
+    pub dia_de_servicio: u8,
+    pub victoria: u8,
+    pub victorias_por_dia: u8,
+    pub renovacion: u8,
+    pub renovaciones_por_dia: u8,
+    pub despido_anticipado: u8,
+    /// (lealtad desde la que rige, descuento en %), en orden creciente: el primero es la lealtad 0.
+    pub tramos: Vec<(u8, u8)>,
+}
+
 /// Una orden que admite un trabajo después de la inicial (§6.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admite {
@@ -151,6 +167,7 @@ pub struct Datos {
     /// Umbrales de bronce, plata y oro, en el orden de [`Medalla::TODAS`].
     pub medallas: Vec<[u32; 3]>,
     pub mando: ReglasMando,
+    pub lealtad: ReglasLealtad,
 }
 
 fn campo<'a>(v: &'a Value, ruta: &str) -> Result<&'a Value, String> {
@@ -242,6 +259,7 @@ impl Datos {
             trabajos: trabajos(&bloque_de(doc, "TRABAJOS_MERCENARIOS")?)?,
             medallas: medallas(&bloque_de(doc, "MEDALLAS_MERCENARIOS")?)?,
             mando: mando(&bloque_de(doc, "MANDO_SEQUITO")?)?,
+            lealtad: lealtad(&bloque_de(doc, "LEALTAD_SEQUITO")?)?,
         })
     }
 
@@ -314,6 +332,37 @@ fn mando(v: &Value) -> Result<ReglasMando, String> {
             bandidos: xp("bandidos")?,
             victoria_bandidos: xp("victoriaBandidos")?,
         },
+    })
+}
+
+/// La lealtad: los avisos de más a menos horas y los tramos desde la lealtad 0, crecientes y sin pasar del tope; un descuento nunca pasa del 100 %.
+fn lealtad(v: &Value) -> Result<ReglasLealtad, String> {
+    let byte = |k: &str| u8::try_from(entero(v, k)?).map_err(|_| format!("«{k}» pasa de 255"));
+    let avisos = lista(v, "avisosHoras")?
+        .iter()
+        .map(|h| h.as_u64().filter(|&h| h > 0).map(|h| h as Instante * MS_POR_HORA).ok_or("avisosHoras: una cifra no es un entero positivo"))
+        .collect::<Result<Vec<_>, _>>()?;
+    if avisos.windows(2).any(|w| w[0] <= w[1]) {
+        return Err("los avisos han de ir de más a menos horas".into());
+    }
+    let tope = byte("tope")?;
+    let tramos = lista(v, "tramos")?
+        .iter()
+        .map(|t| Ok((u8::try_from(entero(t, "desde")?).map_err(|_| "tramo de lealtad fuera de rango")?, u8::try_from(entero(t, "descuentoPct")?).map_err(|_| "descuento fuera de rango")?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    if tramos.first().is_none_or(|t| t.0 != 0) || !creciente(&tramos.iter().map(|t| u32::from(t.0)).collect::<Vec<_>>()) || tramos.last().is_some_and(|t| t.0 > tope) || tramos.iter().any(|t| t.1 > 100) {
+        return Err("los tramos de lealtad han de empezar en 0, crecer sin pasar del tope y descontar como mucho el 100 %".into());
+    }
+    Ok(ReglasLealtad {
+        avisos,
+        tope,
+        dia_de_servicio: byte("diaDeServicio")?,
+        victoria: byte("victoria")?,
+        victorias_por_dia: byte("victoriasPorDia")?,
+        renovacion: byte("renovacion")?,
+        renovaciones_por_dia: byte("renovacionesPorDia")?,
+        despido_anticipado: byte("despidoAnticipado")?,
+        tramos,
     })
 }
 

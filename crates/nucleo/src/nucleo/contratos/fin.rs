@@ -54,9 +54,10 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// Vence el plazo de `mercenario` (`SucesoContrato::Vence`): si su contrato sigue venciendo en `t`, acaba por plazo; si se prorrogó o ya acabó, esta cita quedó vieja.
+    /// Vence el plazo de `mercenario` (`SucesoContrato::Vence`): si su contrato sigue venciendo en `t`, se renueva solo si tiene la renovación automática y fondos (§3.5) y, si no, acaba por plazo;
+    /// si se prorrogó o ya acabó, esta cita quedó vieja.
     pub(super) fn vence_contrato(&mut self, mercenario: u64, t: Instante) {
-        if self.estado.contratos.contratos.get(&mercenario).is_some_and(|c| c.vence == Some(t)) {
+        if self.estado.contratos.contratos.get(&mercenario).is_some_and(|c| c.vence == Some(t)) && !self.renovar_solo(t, mercenario) {
             self.terminar_contrato(t, mercenario, Fin::Plazo);
         }
     }
@@ -105,6 +106,10 @@ impl Nucleo {
             return;
         }
         let c = self.estado.contratos.contratos.remove(&mercenario).expect("quien acaba tiene contrato");
+        self.estado.contratos.renovacion_auto.remove(&mercenario);
+        if let (Fin::Despido, Contratante::Heroe(comandante)) = (fin, c.contratante) {
+            self.lealtad_por_despido(comandante, mercenario);
+        }
         c.orden.iter().map(|o| o.objetivo).chain([c.objetivo]).for_each(|o| self.tocar_objetivo(&o));
         self.tocar_contratante(c.contratante, c.cedido_a);
         // Una cesión sin contestar muere con el contrato: lo que le propusieron al comandante ya no existe.

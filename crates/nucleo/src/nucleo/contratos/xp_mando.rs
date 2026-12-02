@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::estado::Dato;
+use ::mercenarios::lealtad::Suma;
 use ::mercenarios::mando::ClaseBatalla;
 use std::collections::BTreeMap;
 
@@ -44,7 +45,7 @@ impl Nucleo {
             }
             for (comandante, (mercenarios, guardaba)) in presentes {
                 let xp = datos.mando.xp_de_batalla(clase, gana) + if guardaba { datos.mando.xp.defensa } else { 0 };
-                self.ganar_mando(t, comandante, xp, &mercenarios);
+                self.ganar_mando(t, comandante, xp, &mercenarios, gana);
             }
         }
     }
@@ -59,12 +60,13 @@ impl Nucleo {
             }
         }
         for (comandante, mercenarios) in por_comandante {
-            self.ganar_mando(t, comandante, xp, &mercenarios);
+            self.ganar_mando(t, comandante, xp, &mercenarios, false);
         }
     }
 
-    /// Suma `xp` al Mando de `comandante`, si está conectado, y lo cuenta: lo ganado y, si cruza un nivel, el nivel nuevo con las plazas que abre.
-    fn ganar_mando(&mut self, t: Instante, comandante: u64, xp: u32, mercenarios: &[u64]) {
+    /// Suma `xp` al Mando de `comandante`, si está conectado, y lo cuenta: lo ganado y, si cruza un nivel, el nivel nuevo con las plazas que abre. Cada pareja con un mercenario que la ganó
+    /// suma además su lealtad (§8.5): el día de servicio y, si su bando ganó la batalla (`victoria`), la victoria conjunta.
+    fn ganar_mando(&mut self, t: Instante, comandante: u64, xp: u32, mercenarios: &[u64], victoria: bool) {
         if !self.conectado(comandante) {
             return;
         }
@@ -74,6 +76,12 @@ impl Nucleo {
         let (nivel_antes, nivel, plazas) = (mando.nivel(antes), mando.nivel(total), mando.plazas_de(mando.nivel(total)));
         self.estado.contratos.mando.insert(comandante, total);
         self.tr.tocar(Clase::Heroe, comandante);
+        for &m in mercenarios {
+            self.sumar_lealtad(t, comandante, m, Suma::DiaDeServicio);
+            if victoria {
+                self.sumar_lealtad(t, comandante, m, Suma::Victoria);
+            }
+        }
         let datos = vec![("comandante", comandante as i64), ("xp", i64::from(xp)), ("total", i64::from(total)), ("nivel", i64::from(nivel))];
         let nombres = Dato::Lista(mercenarios.iter().map(|&m| Dato::Numero(m as i64)).collect());
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![comandante], valores: vec![("mercenarios", nombres)], ..EventoNucleo::nuevo("mercenarios.mando_xp", t, datos) });

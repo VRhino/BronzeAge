@@ -1187,6 +1187,8 @@ impl Nucleo {
             | Comando::ProponerCesion { .. }
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }
+            | Comando::ConfigurarRenovacion { .. }
+            | Comando::EntregarAlMercenario { .. }
             | Comando::ReclamarPremioDeRango { .. } => match self.ejecutar_contratos(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

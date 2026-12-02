@@ -648,6 +648,10 @@ pub enum Comando {
     ResponderCesion { heroe: u64, mercenario: u64, acepta: bool },
     /// El Rey o el Embajador revocan la cesión de un permanente, o su comandante lo devuelve: vuelve al pool (código 242).
     AcabarCesion { heroe: u64, mercenario: u64 },
+    /// El comandante enciende la renovación automática del contrato personal de `mercenario` con ese plazo en días, o la apaga sin él (Mercenarios_Por_Contrato §3.5; código 245).
+    ConfigurarRenovacion { heroe: u64, mercenario: u64, plazo: Option<u8> },
+    /// El comandante entrega `cantidad` de `recurso` de su carro al almacén personal de `mercenario`, de su Séquito, estando juntos (Mercenarios_Por_Contrato §3.6; código 246).
+    EntregarAlMercenario { heroe: u64, mercenario: u64, recurso: Recurso, cantidad: Mil },
 }
 
 /// El prefijo del actor de los mensajes del servidor de batalla: `batalla-servidor:<id>` (§8).
@@ -891,6 +895,8 @@ impl Comando {
             | Comando::ProponerCesion { .. }
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }
+            | Comando::ConfigurarRenovacion { .. }
+            | Comando::EntregarAlMercenario { .. }
             | Comando::ReclamarPremioDeRango { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
@@ -1032,6 +1038,7 @@ impl Comando {
                 | Comando::ProponerCesion { .. }
                 | Comando::ResponderCesion { .. }
                 | Comando::AcabarCesion { .. }
+                | Comando::ConfigurarRenovacion { .. }
                 | Comando::RegistrarAsignacion { .. }
                 | Comando::ConfirmarInicio { .. }
                 | Comando::RegistrarTokens { .. }
@@ -1338,7 +1345,9 @@ impl Comando {
             | Comando::ValorarMercenario { heroe, mercenario, .. }
             | Comando::ProponerCesion { heroe, mercenario, .. }
             | Comando::ResponderCesion { heroe, mercenario, .. }
-            | Comando::AcabarCesion { heroe, mercenario } => i.heroes.extend([*heroe, *mercenario]),
+            | Comando::AcabarCesion { heroe, mercenario }
+            | Comando::ConfigurarRenovacion { heroe, mercenario, .. }
+            | Comando::EntregarAlMercenario { heroe, mercenario, .. } => i.heroes.extend([*heroe, *mercenario]),
             Comando::ContratarMercenario { heroe, mercenario, residencia, .. } => {
                 i.heroes.extend([*heroe, *mercenario]);
                 i.asentamientos.extend(*residencia);
@@ -2552,6 +2561,22 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u64(*mercenario);
             }
+            Comando::ConfigurarRenovacion { heroe, mercenario, plazo } => {
+                w.u8(245);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.bool(plazo.is_some());
+                if let Some(dias) = plazo {
+                    w.u8(*dias);
+                }
+            }
+            Comando::EntregarAlMercenario { heroe, mercenario, recurso, cantidad } => {
+                w.u8(246);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.u8(recurso_a_u8(*recurso));
+                w.i64(*cantidad);
+            }
             Comando::AdoptarTecnologia { heroe, faccion, tecnologia } => {
                 w.u8(175);
                 w.u64(*heroe);
@@ -3116,6 +3141,8 @@ impl Peticion {
             240 => Comando::ProponerCesion { heroe: r.u64()?, mercenario: r.u64()?, a: r.u64()? },
             241 => Comando::ResponderCesion { heroe: r.u64()?, mercenario: r.u64()?, acepta: r.bool()? },
             242 => Comando::AcabarCesion { heroe: r.u64()?, mercenario: r.u64()? },
+            245 => Comando::ConfigurarRenovacion { heroe: r.u64()?, mercenario: r.u64()?, plazo: if r.bool()? { Some(r.u8()?) } else { None } },
+            246 => Comando::EntregarAlMercenario { heroe: r.u64()?, mercenario: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             207 => Comando::CerrarSesion { heroe: r.u64()? },
             208 => Comando::ComprarEnCampamento { heroe: r.u64()?, campamento: r.u32()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, pagar_con: Some(pagar_con_de_u8(r.u8()?)?) },
             209 => Comando::RenombrarCaravana { caravana: r.u64()?, nombre: r.texto()? },
@@ -4509,6 +4536,9 @@ mod pruebas {
             Comando::ResponderCesion { heroe: 5, mercenario: 8, acepta: true },
             Comando::ResponderCesion { heroe: 5, mercenario: 8, acepta: false },
             Comando::AcabarCesion { heroe: 2, mercenario: 8 },
+            Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: Some(3) },
+            Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: None },
+            Comando::EntregarAlMercenario { heroe: 2, mercenario: 8, recurso: Recurso::Oro, cantidad: 30_000 },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Ejercito(9), declara_guerra: false },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Caravana(4), declara_guerra: true },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Campamento(1), declara_guerra: false },

@@ -120,7 +120,14 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         comandante_id: c.comandante().map(ids::heroe),
         cesion: e.contratos.cesiones.get(&c.mercenario).map(|x| cesion(c.mercenario, x)),
         devolucion_aplazada: c.devolucion_aplazada,
+        renovacion_automatica_dias: e.contratos.renovacion_auto.get(&c.mercenario).map(|&d| u32::from(d)),
     }
+}
+
+/// La lealtad de la pareja (`comandante`, `mercenario`) y el descuento que da hoy (§8.5).
+fn lealtad(e: &Estado, comandante: u64, mercenario: u64) -> pb::LealtadSequito {
+    let valor = e.contratos.lealtad.get(&(comandante, mercenario)).map_or(0, |l| l.valor);
+    pb::LealtadSequito { mercenario_id: ids::heroe(mercenario), comandante_id: ids::heroe(comandante), valor: u32::from(valor), descuento_pct: e.reglas.economia.contratos.lealtad.descuento_pct(valor) }
 }
 
 /// La ficha de progresión (§8 y §9). `completa` es la de su `HEROE` y la del tablón: con el renombre del siguiente rango, las ocho medallas con su cuenta y el umbral del grado siguiente, el historial
@@ -161,6 +168,8 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
         contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(|c| contrato(e, c)),
         sequito: if propio { n.sequito_de(id).iter().map(|m| contrato(e, &e.contratos.contratos[m])).collect() } else { vec![] },
         cesiones: if propio { e.contratos.cesiones.iter().filter(|(_, c)| c.a == id).map(|(&m, c)| cesion(m, c)).collect() } else { vec![] },
+        lealtades: if propio { n.sequito_de(id).into_iter().map(|m| lealtad(e, id, m)).collect() } else { vec![] },
+        lealtad_con_comandante: e.contratos.contratos.get(&id).and_then(::mercenarios::Contrato::comandante).filter(|_| propio).map(|c| lealtad(e, c, id)),
         mando: n.heroe(id).filter(|h| propio && h.heroe.controlador != Controlador::Bot).map(|_| {
             let xp = e.contratos.mando.get(&id).copied().unwrap_or(0);
             pb::Mando { xp, nivel: u32::from(e.reglas.economia.contratos.mando.nivel(xp)), plazas: n.plazas_de_sequito(id) as u32 }

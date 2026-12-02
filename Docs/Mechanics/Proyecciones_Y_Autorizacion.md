@@ -436,7 +436,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `ofrecerse_como_mercenario` | `OfrecerseComoMercenario` | la cuenta del héroe | bot (`mercenario.solo_bots`), sin Facción (`faccion.ya_pertenece`), residente de un campamento (`mercenarios.no_resides`) y dentro (`campamento.fuera_de_la_puerta`) (Mercenarios_Por_Contrato §3) |
 | `retirar_oferta` | `RetirarOferta` | la cuenta del héroe | sin oferta, `sin_cambios` (Mercenarios_Por_Contrato §3) |
 | `contratar_mercenario` | `ContratarMercenario` | la cuenta del héroe | con un cargo que alcance (`mercenario.sin_alcance`), Facción que no es de bots (`mercenario.faccion_de_bots`), mercenario ofrecido (`mercenario.no_ofrecido`), en su campamento (`campamento.fuera_de_la_puerta`), plazo y objetivo válidos, la tarifa en el carro o, en el campamento donde reside, en el almacén personal (`pagar_con`; `almacen_personal.fuera_de_tu_residencia`, `heroe.sin_columna`, `mercenarios.sin_oro`) (Mercenarios_Por_Contrato §3 a §5) |
-| `prorrogar_contrato` | `ProrrogarContrato` | la cuenta del héroe | contrato temporal con su Facción, quien podría firmarlo hoy, en persona y con el oro (Mercenarios_Por_Contrato §6.2) |
+| `prorrogar_contrato` | `ProrrogarContrato` | la cuenta del héroe | contrato temporal con su Facción, quien podría firmarlo hoy, en persona y con el oro; el contrato personal, también a distancia con monedas (Mercenarios_Por_Contrato §6.2 y §3.5) |
 | `ordenar_mercenario` | `OrdenarMercenario` | la cuenta del héroe | de 1 a 16 mercenarios con contrato con su Facción (`mercenario.lista_invalida`), un cargo que alcance y una orden que admita su trabajo (Mercenarios_Por_Contrato §6) |
 | `mudar_mercenario` | `MudarMercenario` | la cuenta del héroe | Rey o Embajador, un permanente (`mercenario.tipo_de_contrato`) y una plaza de la Facción (Mercenarios_Por_Contrato §6.2) |
 | `priorizar_sequito` | `PriorizarSequito` | la cuenta del héroe | solo el comandante jugador y con su Séquito entero, sin repetidos (`mercenario.lista_invalida`, `mercenario.solo_jugadores`; Mercenarios_Por_Contrato §3.4) |
@@ -446,6 +446,8 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `proponer_cesion` | `ProponerCesion` | la cuenta del héroe | Rey o Embajador, un permanente del pool y un ciudadano jugador de la Facción (Mercenarios_Por_Contrato §6.7) |
 | `responder_cesion` | `ResponderCesion` | la cuenta del héroe | a quien se propuso, con plaza libre en su Séquito si acepta (Mercenarios_Por_Contrato §6.7) |
 | `acabar_cesion` | `AcabarCesion` | la cuenta del héroe | Rey, Embajador o el comandante del cedido; en batalla se aplaza (Mercenarios_Por_Contrato §6.7) |
+| `configurar_renovacion` | `ConfigurarRenovacion` | la cuenta del héroe | solo el comandante y sobre su contrato personal vigente (`mercenario.sin_contrato`), con un plazo de la tabla (`mercenario.plazo_invalido`) o sin él para apagarla (Mercenarios_Por_Contrato §3.5) |
+| `entregar_al_mercenario` | `EntregarAlMercenario` | la cuenta del héroe | solo el comandante del mercenario, personal o cedido (`mercenario.sin_contrato`), juntos (`campamento.fuera_de_la_puerta`) y con candado de batalla (Mercenarios_Por_Contrato §3.6) |
 | `salir_del_campamento` | `SalirDelCampamento` | la cuenta del héroe | desde el campamento donde está |
 | `separarse_de_convocatoria` | `SepararseDeConvocatoria` | la cuenta del héroe | integrante |
 | `separarse_del_ejercito` | `SepararseDelEjercito` | la cuenta del héroe | participante |

@@ -14,6 +14,7 @@ use crate::codec_contratos::trabajo_a_u8;
 use crate::comando::PagarCon;
 use crate::estado_militar::Relacion;
 use ::mercenarios::contrato::{ambito_de, duracion, objetivo_valido, orden_inicial, puesto_para_firmar, renombre_del_plazo, tarifa, tarifa_en_monedas, ErrorFirma};
+use ::mercenarios::lealtad::{con_descuento, Suma};
 use ::mercenarios::{Ambito, Contrato, Ficha, Oferta, Puesto, Situacion};
 use asentamiento::datos::UNO;
 use asentamiento::{Cargo, Recurso};
@@ -170,9 +171,10 @@ impl Nucleo {
 
     /// Lo que hay que pagar por `mercenario` a `plazo` (la tarifa de hoy) con la `bolsa` de `heroe`, quien firma, como `(oro, monedas)` (uno de los dos es 0): la tarifa en oro, o la
     /// tarifa en monedas si paga con las suyas o con el fondo de la plaza. Si no tiene bastante, el rechazo `mercenarios.sin_oro` o, con monedas, `heroe.sin_monedas` (`mercenarios.sin_fondo`
-    /// con el fondo), de la versión `v`.
-    fn a_cobrar(&self, heroe: u64, bolsa: Bolsa, mercenario: u64, plazo: Option<u8>, v: u64) -> Result<(Mil, i64), Respuesta> {
+    /// con el fondo), de la versión `v`. En un contrato `personal` la tarifa lleva el descuento de lealtad de la pareja (§8.5).
+    pub(super) fn a_cobrar(&self, heroe: u64, bolsa: Bolsa, mercenario: u64, plazo: Option<u8>, personal: bool, v: u64) -> Result<(Mil, i64), Respuesta> {
         let oro = self.tarifa_de(mercenario, plazo);
+        let oro = if personal { con_descuento(oro, self.descuento_de_lealtad(heroe, mercenario)) } else { oro };
         let monedas = tarifa_en_monedas(&self.estado.reglas.economia.contratos, oro);
         let h = self.heroe(heroe).expect("quien firma existe");
         let (hay, donde) = match bolsa {
@@ -202,7 +204,7 @@ impl Nucleo {
 
     /// Cobra de la `bolsa` de `heroe`, quien firma, el `(oro, monedas)` de [`Nucleo::a_cobrar`]. El oro se ingresa en el almacén personal de `mercenario` hasta donde quepa y el resto
     /// desaparece (decisión 9 del plan); las monedas, del héroe o del fondo de la plaza, pasan a las del mercenario.
-    fn pagar(&mut self, heroe: u64, bolsa: Bolsa, mercenario: u64, (oro, monedas): (Mil, i64)) {
+    pub(super) fn pagar(&mut self, heroe: u64, bolsa: Bolsa, mercenario: u64, (oro, monedas): (Mil, i64)) {
         let de_donde = match bolsa {
             Bolsa::Monedas => {
                 self.heroe_mut(heroe).heroe.monedas -= monedas;
@@ -374,7 +376,7 @@ impl Nucleo {
             Contratante::Heroe(_) => return Err(rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el Séquito sirve a su comandante: el objetivo es quien contrata")),
         };
         // La tarifa, con el oro de donde paga.
-        let (oro, monedas) = self.a_cobrar(heroe, bolsa, mercenario, plazo, v)?;
+        let (oro, monedas) = self.a_cobrar(heroe, bolsa, mercenario, plazo, trabajo == Trabajo::ServicioPersonal, v)?;
 
         self.pagar(heroe, bolsa, mercenario, (oro, monedas));
         self.estado.contratos.ofertas.remove(&mercenario);
@@ -413,6 +415,9 @@ impl Nucleo {
         contrato.orden = orden_inicial(&d, &contrato, residencia, duena, t);
         if let Some(vence) = contrato.vence {
             self.citar_contrato(mercenario, SucesoContrato::Vence, vence);
+            if contrato.es_personal() {
+                self.citar_avisos(mercenario, vence, t);
+            }
         }
         if let Some(vence) = contrato.orden.and_then(|o| o.vence) {
             self.citar_contrato(mercenario, SucesoContrato::VenceOrden, vence);
@@ -439,8 +444,17 @@ impl Nucleo {
         Ok(vec![])
     }
 
+    /// ¿Van `a` y `b` en columnas, la misma o dos a la puerta una de otra (`radioPuerta`)?
+    pub(super) fn columnas_juntas(&self, a: u64, b: u64, t: Instante) -> bool {
+        match (self.columna_del_heroe(a), self.columna_del_heroe(b)) {
+            (Some(a), Some(b)) => a.posicion_en(t).dist(b.posicion_en(t)) <= self.radio_puerta(),
+            _ => false,
+        }
+    }
+
     /// `prorrogar_contrato` (§6.2): quien podría firmar hoy el contrato temporal lo alarga `plazo` días, en persona y pagando la tarifa de ese plazo con el rango de hoy: en el campamento
-    /// base, como al contratar; con su columna junto a la del mercenario, con el carro de su columna.
+    /// base, como al contratar; con su columna junto a la del mercenario, con el carro de su columna. El contrato personal de un Séquito también se renueva a distancia, solo con las
+    /// monedas del comandante (§3.5).
     pub(super) fn prorrogar_contrato(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, plazo: u8, pagar_con: Option<PagarCon>) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -457,15 +471,15 @@ impl Nucleo {
             let s = self.situacion(c.faccion(), &c.objetivo).ok_or_else(|| rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el objetivo del contrato ya no existe"))?;
             puesto_para_firmar(c.trabajo, &c.objetivo, &s, &self.puestos_de(heroe), heroe).map_err(|e| rechazo_de_firma(e, v))?;
         }
-        // En persona: en su campamento base o con la columna junto a la del mercenario.
-        let junto_a_el = match (self.columna_del_heroe(heroe), self.columna_del_heroe(mercenario)) {
-            (Some(a), Some(b)) => a.posicion_en(t).dist(b.posicion_en(t)) <= self.radio_puerta(),
-            _ => false,
-        };
+        // En persona: en su campamento base o con la columna junto a la del mercenario; el contrato personal, también a distancia con monedas.
+        let junto_a_el = self.columnas_juntas(heroe, mercenario, t);
         let en_el_campamento = self.esta_en_el_campamento(heroe, c.campamento_base, t);
-        if !junto_a_el && !en_el_campamento {
-            return Err(rechazo(CAMPAMENTO_FUERA_DE_LA_PUERTA, "prorrogar es en persona: en el campamento base del mercenario o con tu columna junto a la suya"));
+        let en_persona = junto_a_el || en_el_campamento;
+        let a_distancia = !en_persona && c.es_personal() && pagar_con.is_none_or(|forma| forma == PagarCon::Monedas);
+        if !en_persona && !a_distancia {
+            return Err(rechazo(CAMPAMENTO_FUERA_DE_LA_PUERTA, "prorrogar es en persona: en el campamento base del mercenario o con tu columna junto a la suya; un contrato personal, a distancia, solo con tus monedas"));
         }
+        let pagar_con = if a_distancia { Some(PagarCon::Monedas) } else { pagar_con };
         let renombre = renombre_del_plazo(&d, c.trabajo, Some(plazo)).map_err(|e| rechazo_de_firma(e, v))?;
         let bolsa = if matches!(pagar_con, Some(PagarCon::AlmacenPlaza | PagarCon::FondoPlaza)) {
             return Err(rechazo(ORDEN_FORMA_INVALIDA, "prorrogar es en persona: ni el almacén ni el fondo de la plaza pagan una prórroga"));
@@ -480,25 +494,36 @@ impl Nucleo {
             self.paga_el_lider(heroe, c)?;
             Bolsa::Columna(c)
         };
-        let (oro, monedas) = self.a_cobrar(heroe, bolsa, mercenario, Some(plazo), v)?;
+        let cobro = self.a_cobrar(heroe, bolsa, mercenario, Some(plazo), c.es_personal(), v)?;
 
-        self.pagar(heroe, bolsa, mercenario, (oro, monedas));
+        self.pagar(heroe, bolsa, mercenario, cobro);
+        self.alargar_contrato(t, &c, heroe, plazo, renombre, cobro);
+        Ok(vec![])
+    }
+
+    /// Alarga `c`, ya cobrado, `plazo` días sobre el vencimiento que tenía, suma el renombre del plazo y lo cuenta (`mercenarios.prorrogado`). En un contrato personal reprograma los avisos
+    /// y suma lealtad a la pareja (§3.5, §8.5). Lo comparten la prórroga que da el comandante y la renovación automática.
+    pub(super) fn alargar_contrato(&mut self, t: Instante, c: &Contrato, firmante: u64, plazo: u8, renombre: u32, (oro, monedas): (Mil, i64)) {
+        let mercenario = c.mercenario;
         let vence = c.vence.expect("un temporal tiene vencimiento") + duracion(plazo);
         let guardado = self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer");
         guardado.vence = Some(vence);
         guardado.renombre += renombre;
         self.citar_contrato(mercenario, SucesoContrato::Vence, vence);
+        if let Contratante::Heroe(comandante) = c.contratante {
+            self.citar_avisos(mercenario, vence, t);
+            self.sumar_lealtad(t, comandante, mercenario, Suma::Renovacion);
+        }
         self.tocar_contratante(c.contratante, c.cedido_a);
-        let datos = vec![Self::contratante_en_hecho(c.contratante), ("mercenario", mercenario as i64), ("firmante", heroe as i64), ("plazo", i64::from(plazo)), ("oro", oro), ("monedas", monedas)];
+        let datos = vec![Self::contratante_en_hecho(c.contratante), ("mercenario", mercenario as i64), ("firmante", firmante as i64), ("plazo", i64::from(plazo)), ("oro", oro), ("monedas", monedas)];
         let (heroes, facciones) = Self::oyen(mercenario, c.contratante);
         self.tr.emitir(&self.estado, EventoNucleo { heroes, facciones, ..EventoNucleo::nuevo("mercenarios.prorrogado", t, datos) });
-        Ok(vec![])
     }
 }
 
 /// De dónde sale el pago de una firma o de una prórroga.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Bolsa {
+pub(super) enum Bolsa {
     /// El carro de una columna: la que lleva a la puerta o dentro del campamento, o la que guarda en el campamento donde reside.
     Columna(u64),
     /// El carro del héroe dentro del campamento donde reside, sin columna.

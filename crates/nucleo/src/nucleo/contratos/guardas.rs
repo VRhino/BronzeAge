@@ -379,7 +379,9 @@ impl Nucleo {
             | Comando::ReclamarPremioDeRango { .. }
             | Comando::ProponerCesion { .. }
             | Comando::ResponderCesion { .. }
-            | Comando::AcabarCesion { .. } => None,
+            | Comando::AcabarCesion { .. }
+            | Comando::ConfigurarRenovacion { .. }
+            | Comando::EntregarAlMercenario { .. } => None,
         }
     }
 }
