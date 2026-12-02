@@ -223,7 +223,6 @@ fn los_dorados_de_4h_dicen_lo_que_deben() {
         otro => panic!("{nombre}: {otro:?}"),
     };
     assert!(matches!(orden_de("orden_cancelar_orden_mercado"), O::CancelarOrdenMercado(o) if o.orden_id == "ord-9"));
-    assert!(matches!(orden_de("orden_aparcar_caravana"), O::AparcarCaravana(o) if (o.caravana_id.as_str(), o.asentamiento_id.as_str()) == ("car-4", "as-3")));
     assert!(matches!(orden_de("orden_retirar_de_avanzada"), O::RetirarDeAvanzada(o) if o.escuadron_ids == ["esc-9"]));
     assert!(matches!(orden_de("orden_depositar_en_avanzada"), O::DepositarEnAvanzada(o) if o.cantidad == 5_000));
     assert!(matches!(orden_de("orden_vaciar_carro"), O::VaciarCarro(o) if o.heroe_id == "heroe-3"));

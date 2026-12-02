@@ -444,14 +444,12 @@ fn una_caravana_adjunta_tambien_lleva_materiales() {
     e.ok("ana", Comando::AnadirCarro { caravana: car, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 0, animal: comercio::caravana::Animal::Buey });
     e.ok("ana", Comando::ReservarCaravana { caravana: car, reservada: true });
-    // La columna la engancha, entra en la plaza y la deja aparcada para cargarla del almacén; luego la vuelve a enganchar.
+    // La columna la engancha y la carga del almacén a la puerta de la plaza.
     let pos = e.n.estado().asentamientos[&plaza].posicion;
     let col = e.columna("ana", 1, Punto::new(pos.x + 1_000, pos.y));
     e.ok("ana", Comando::AdjuntarCaravana { caravana: car, ejercito: col });
-    e.ok("admin", Comando::AparcarCaravana { caravana: car, asentamiento: plaza }); // la administración la deja dentro (5G-a-5: solo se aparca dentro)
-    e.ok("ana", Comando::MoverCargaAparcada { caravana: car, recurso: Madera, cantidad: 100_000, cargar: true });
-    e.ok("ana", Comando::MoverCargaAparcada { caravana: car, recurso: Oro, cantidad: 12_000, cargar: true });
-    e.ok("ana", Comando::AdjuntarCaravana { caravana: car, ejercito: col });
+    e.ok("ana", Comando::CargarCaravana { ejercito: col, caravana: car, asentamiento: plaza, recurso: Madera, cantidad: 100_000 });
+    e.ok("ana", Comando::CargarCaravana { ejercito: col, caravana: car, asentamiento: plaza, recurso: Oro, cantidad: 12_000 });
     // Marca el pueblo; la columna marcha a su puerta y entrega lo que lleva en la caravana (su carro está vacío).
     let id = e.marcar();
     let sitio = e.n.posicion_de_pueblo(id).unwrap();

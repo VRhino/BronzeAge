@@ -1154,8 +1154,7 @@ impl Nucleo {
             | Comando::MoverCargaAparcada { .. }
             | Comando::EnviarCaravanaAlOrigen { .. }
             | Comando::EntregarDeCaravana { .. }
-            | Comando::AdjuntarCaravana { .. }
-            | Comando::AparcarCaravana { .. } => match self.ejecutar_flota(t, p) {
+            | Comando::AdjuntarCaravana { .. } => match self.ejecutar_flota(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
                 Err(r) => return r,

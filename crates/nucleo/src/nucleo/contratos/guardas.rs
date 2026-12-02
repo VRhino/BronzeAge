@@ -204,7 +204,6 @@ impl Nucleo {
             | Comando::EntregarDeCaravana { .. }
             | Comando::DarRecursos { .. }
             | Comando::DarSuministro { .. }
-            | Comando::AparcarCaravana { .. }
             | Comando::ComprarEnCampamento { .. }
             | Comando::RepostarEnCampamento { .. }
             | Comando::FijarResidencia { .. }

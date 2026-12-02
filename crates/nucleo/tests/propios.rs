@@ -700,24 +700,19 @@ async fn una_caravana_es_del_heroe_mientras_la_escolta_o_va_en_su_columna_y_de_l
     let de_beto = pendiente(&mut beto).await;
     assert_eq!(caravanas(nuevas(deltas_de(&de_beto, faccion)[0]))[0].estado, pb::EstadoCaravana::CaravanaAdjunta as i32);
 
-    // Se aparca solo dentro de la plaza (decisión del autor 5G-a-5): entra con todo y la columna sigue, dentro, para llevar la caravana.
+    // Entra en su plaza y la caravana, que es de ella, vuelve a la flota (entrada 84, 2026-12-02): deja el ámbito del héroe y la columna, sin caravanas, se deshace.
     let guarnecer = orden::Cuerpo::Guarnecer(pb::OrdenGuarnecer { asentamiento_id: as_a.clone(), heroe_id: h_ana.clone() });
     let (previos, r) = dar_todo(&mut ana, "k4b", guarnecer).await;
     aceptada(&r);
+    let q: Vec<_> = deltas_de(&previos, &ambito_h).iter().flat_map(|d| quitas(d)).collect();
+    assert!(q.contains(&(TipoEntidad::Caravana, caravana.clone())), "de vuelta en la flota, la caravana deja su ámbito: {q:?}");
+    assert!(q.contains(&(TipoEntidad::Ejercito, columna.clone())), "y la columna de la residente se deshace: {q:?}");
     for d in deltas_de(&previos, &ambito_h) {
         vista.aplicar(d);
     }
-    pendiente(&mut beto).await;
-    let aparcar = orden::Cuerpo::AparcarCaravana(pb::OrdenAparcarCaravana { caravana_id: caravana.clone(), asentamiento_id: as_a });
-    let (previos, r) = dar_todo(&mut ana, "k5", aparcar).await;
-    aceptada(&r);
-    let d = deltas_de(&previos, &ambito_h)[0];
-    let q = quitas(d);
-    assert!(q.contains(&(TipoEntidad::Caravana, caravana.clone())), "aparcada, la caravana deja su ámbito: {q:?}");
-    assert!(q.contains(&(TipoEntidad::Ejercito, columna.clone())), "y la columna que la residente conservaba para llevarla se deshace: {q:?}");
-    vista.aplicar(d);
     let de_beto = pendiente(&mut beto).await;
-    assert_eq!(caravanas(nuevas(deltas_de(&de_beto, faccion)[0]))[0].estado, pb::EstadoCaravana::CaravanaAparcada as i32, "y es de la Facción, aparcada");
+    let estados: Vec<i32> = deltas_de(&de_beto, faccion).iter().flat_map(|d| caravanas(nuevas(d))).map(|k| k.estado).collect();
+    assert_eq!(estados.last(), Some(&(pb::EstadoCaravana::CaravanaDisponible as i32)), "y es de la Facción, disponible");
     assert!(deltas_de(&pendiente(&mut dora).await, &ambito_h).is_empty());
 
     // Lo que ana reconstruyó con la foto y los deltas es lo que hay.

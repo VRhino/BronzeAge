@@ -1693,7 +1693,7 @@ impl Sim<'_> {
                 self.volver(t, i, c)
             }
             Meta::Aparcar { caravana, plaza } => {
-                // Solo se aparca dentro de la plaza (decisión del autor, 2026-10-24): el ejército entra con todo en la plaza hermana, la aparca, la manda a su origen y sale con lo suyo.
+                // Solo se suelta dentro de la plaza (decisión del autor, 2026-10-24): el ejército entra con todo en la plaza hermana, la suelta (queda aparcada), la manda a su origen y sale con lo suyo.
                 // Si la plaza ya no es de su Facción o la caravana ya no va con él (la perdió por el camino), no hay nada que aparcar.
                 // La hermana, y el origen de la caravana, siguen siendo de su Facción (en el batch político una plaza puede caer en ruinas o cambiar de Facción por el camino), y la
                 // hermana no es ya su casa (la ruina de la suya le reubica en ella). Ni la hermana ni él están en una batalla (puede llegar a una hermana asediada).
@@ -1705,7 +1705,7 @@ impl Sim<'_> {
                 let b = self.n.bloqueos();
                 let sin_batalla = !b.asentamientos.contains(&(plaza as u32)) && !b.ejercitos.contains(&c) && !b.heroes.contains(&heroe);
                 if de_los_suyos && la_lleva && sin_batalla && self.esperada(t, i, "GuarnecerHermana", Comando::Guarnecer { asentamiento: plaza, heroe }).aceptada() {
-                    if self.esperada(t, i, "AparcarCaravana", Comando::AparcarCaravana { caravana, asentamiento: plaza }).aceptada() {
+                    if self.esperada(t, i, "SoltarCaravana", Comando::SoltarCaravana { ejercito: c, caravana, heroe }).aceptada() {
                         // Lo que lleva lo deja en la hermana: vacía vuelve a su origen al instante (`EnviarCaravanaAlOrigen`), en vez de cruzar sola el campo de los bandidos. Lo que
                         // no quepa en el almacén de la hermana vuelve con ella, viajando.
                         let lleva: Vec<(Recurso, i64)> = self.n.caravana(caravana).map(|k| k.contenido.iter().map(|(&r, &q)| (r, q)).collect()).unwrap_or_default();
