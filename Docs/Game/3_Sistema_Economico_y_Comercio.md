@@ -169,7 +169,7 @@ está en las piezas, que se construyen y compran **sobre una caravana concreta**
 **El buey se paga en ORO, no en madera.** La fundación entrega 100 oro (`FUNDACION.materialesIniciales`) y la
 recaudación de oro por población (3.1 / Doc 4.1) lo repone aunque no haya mina, así que un asentamiento nuevo
 se paga su primera caravana (20 madera + 12 oro) con lo de fundar. Buey barato para que sea una decisión de
-*cuántas* caravanas montar, no un muro. Los animales solo se compran: el livestock del Corral (Doc 1.4) es un
+*cuántas* caravanas montar, no un muro. Los animales solo se compran: el rebaño del Corral (Doc 1.4), del que salen la carne, la piel y la leche, es un
 recurso distinto.
 
 **El Mercado NO regala ninguna caravana.** Con los 100 oro de fundación cubriendo el arranque, una caravana

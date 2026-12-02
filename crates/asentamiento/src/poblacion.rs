@@ -133,11 +133,6 @@ impl Poblacion {
         (self.pesants, self.artesanos, self.nobleza)
     }
 
-    /// Lo que pide toda la población en un minuto sin contar la saciedad (milésimas): `N0`.
-    pub fn consumo_por_minuto(&self, r: &ReglasPoblacion, e: &Entorno) -> Mil {
-        por(por(self.total() * 1000, r.consumo_por_habitante), e.factor_consumo)
-    }
-
     /// Lo que la población comería en el próximo minuto (milésimas por recurso), con las reglas de [`Poblacion::nutrir`] y sin tocar nada: de cada bien de consumo que no esté en
     /// `pausados`, lo que tomaría con lo que hay en `almacen`. `factor_consumo` es el de las políticas (ppm). Solo los recursos con algo.
     pub fn comida_prevista(&self, r: &ReglasPoblacion, factor_consumo: i64, pausados: &[Recurso], almacen: &Almacen) -> Vec<(Recurso, Mil)> {
@@ -352,10 +347,8 @@ mod pruebas {
     fn el_consumo_es_una_decima_por_habitante_y_el_racionamiento_lo_baja() {
         let r = Reglas::cargar().poblacion;
         let p = Poblacion::nueva(&r);
-        let mut e = entorno();
-        assert_eq!(p.consumo_por_minuto(&r, &e), 2_000, "20 habitantes × 0,1");
-        e.factor_consumo = 800_000;
-        assert_eq!(p.consumo_por_minuto(&r, &e), 1_600);
+        assert_eq!(p.comida_prevista(&r, UNO, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, 2_000)], "20 habitantes × 0,1, solo de trigo");
+        assert_eq!(p.comida_prevista(&r, 800_000, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, 1_600)]);
     }
 
     #[test]
