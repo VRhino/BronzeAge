@@ -120,6 +120,9 @@ message Contrato {
   optional PropuestaCesion cesion = 16;  // su propuesta de cesión abierta, o aceptada y esperando a que acabe su batalla (Sequito.md §6.3); la ven los miembros en `Faccion.contratos`
   bool devolucion_aplazada = 17;         // un cedido cuya cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe su batalla
   optional uint32 renovacion_automatica_dias = 18; // el plazo con que se renueva solo al vencer el contrato personal (Mercenarios_Por_Contrato §3.5); ausente: apagada
+  optional Equipamiento equipamiento = 21;   // lo que lleva puesto el mercenario: solo en `Heroe.sequito`, para su comandante (el mercenario lo ve en su `Heroe.equipamiento`)
+  repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
+  optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
 }
 
 // La lealtad de una pareja de comandante y mercenario (Mercenarios_Por_Contrato §8.5) y el descuento que da hoy en el contrato personal.
@@ -128,6 +131,12 @@ message LealtadSequito {
   string comandante_id = 2;
   uint32 valor = 3;                      // de 0 a 100
   uint32 descuento_pct = 4;
+}
+
+// Un hueco del equipo de un mercenario del Séquito fijado por su comandante: el mercenario no lo cambia hasta que el comandante lo suelte o acabe el contrato.
+message EquipoFijado {
+  string hueco = 1;                      // arma | casco | torso | guantes | pantalones | botas | montura
+  bool prestada = 2;                     // la pieza es del comandante: vuelve a su almacén de objetos cuando acaba el contrato personal o el cedido vuelve al pool
 }
 
 // Una propuesta de cesión de un permanente del pool a un ciudadano (Sequito.md §6.3): dura 48 h; aceptada con el mercenario en batalla, reserva la plaza y se cumple al acabar.

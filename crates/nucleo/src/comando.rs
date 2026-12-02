@@ -652,6 +652,15 @@ pub enum Comando {
     ConfigurarRenovacion { heroe: u64, mercenario: u64, plazo: Option<u8> },
     /// El comandante entrega `cantidad` de `recurso` de su carro al almacén personal de `mercenario`, de su Séquito, estando juntos (Mercenarios_Por_Contrato §3.6; código 246).
     EntregarAlMercenario { heroe: u64, mercenario: u64, recurso: Recurso, cantidad: Mil },
+    /// El comandante pone una pieza a un mercenario de su Séquito, juntos en una plaza, un pueblo o un campamento, y fija ese hueco (Mercenarios_Por_Contrato §3.7; código 250): la de la casilla
+    /// `casilla` de la mochila del mercenario o, con `prestada`, de la del comandante, en préstamo.
+    EquiparAMercenario { heroe: u64, mercenario: u64, casilla: u32, prestada: bool },
+    /// El comandante elige el loadout de un mercenario de su Séquito entre las escuadras que éste ya tiene y lo fija (código 251).
+    FijarLoadoutDeMercenario { heroe: u64, mercenario: u64, escuadras: Vec<u64> },
+    /// El comandante suelta un hueco del equipo del mercenario: la pieza prestada vuelve a su almacén de objetos (código 252).
+    SoltarEquipoDeMercenario { heroe: u64, mercenario: u64, hueco: Hueco },
+    /// El comandante suelta el loadout del mercenario (código 253).
+    SoltarLoadoutDeMercenario { heroe: u64, mercenario: u64 },
 }
 
 /// El prefijo del actor de los mensajes del servidor de batalla: `batalla-servidor:<id>` (§8).
@@ -897,6 +906,10 @@ impl Comando {
             | Comando::AcabarCesion { .. }
             | Comando::ConfigurarRenovacion { .. }
             | Comando::EntregarAlMercenario { .. }
+            | Comando::EquiparAMercenario { .. }
+            | Comando::FijarLoadoutDeMercenario { .. }
+            | Comando::SoltarEquipoDeMercenario { .. }
+            | Comando::SoltarLoadoutDeMercenario { .. }
             | Comando::ReclamarPremioDeRango { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
@@ -1347,7 +1360,11 @@ impl Comando {
             | Comando::ResponderCesion { heroe, mercenario, .. }
             | Comando::AcabarCesion { heroe, mercenario }
             | Comando::ConfigurarRenovacion { heroe, mercenario, .. }
-            | Comando::EntregarAlMercenario { heroe, mercenario, .. } => i.heroes.extend([*heroe, *mercenario]),
+            | Comando::EntregarAlMercenario { heroe, mercenario, .. }
+            | Comando::EquiparAMercenario { heroe, mercenario, .. }
+            | Comando::FijarLoadoutDeMercenario { heroe, mercenario, .. }
+            | Comando::SoltarEquipoDeMercenario { heroe, mercenario, .. }
+            | Comando::SoltarLoadoutDeMercenario { heroe, mercenario } => i.heroes.extend([*heroe, *mercenario]),
             Comando::ContratarMercenario { heroe, mercenario, residencia, .. } => {
                 i.heroes.extend([*heroe, *mercenario]);
                 i.asentamientos.extend(*residencia);
@@ -2577,6 +2594,30 @@ impl Peticion {
                 w.u8(recurso_a_u8(*recurso));
                 w.i64(*cantidad);
             }
+            Comando::EquiparAMercenario { heroe, mercenario, casilla, prestada } => {
+                w.u8(250);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.u32(*casilla);
+                w.bool(*prestada);
+            }
+            Comando::FijarLoadoutDeMercenario { heroe, mercenario, escuadras } => {
+                w.u8(251);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                lista_u64(&mut w, escuadras);
+            }
+            Comando::SoltarEquipoDeMercenario { heroe, mercenario, hueco } => {
+                w.u8(252);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.u8(hueco_a_u8(*hueco));
+            }
+            Comando::SoltarLoadoutDeMercenario { heroe, mercenario } => {
+                w.u8(253);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+            }
             Comando::AdoptarTecnologia { heroe, faccion, tecnologia } => {
                 w.u8(175);
                 w.u64(*heroe);
@@ -3143,6 +3184,10 @@ impl Peticion {
             242 => Comando::AcabarCesion { heroe: r.u64()?, mercenario: r.u64()? },
             245 => Comando::ConfigurarRenovacion { heroe: r.u64()?, mercenario: r.u64()?, plazo: if r.bool()? { Some(r.u8()?) } else { None } },
             246 => Comando::EntregarAlMercenario { heroe: r.u64()?, mercenario: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
+            250 => Comando::EquiparAMercenario { heroe: r.u64()?, mercenario: r.u64()?, casilla: r.u32()?, prestada: r.bool()? },
+            251 => Comando::FijarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
+            252 => Comando::SoltarEquipoDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, hueco: hueco_de_u8(r.u8()?)? },
+            253 => Comando::SoltarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()? },
             207 => Comando::CerrarSesion { heroe: r.u64()? },
             208 => Comando::ComprarEnCampamento { heroe: r.u64()?, campamento: r.u32()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, pagar_con: Some(pagar_con_de_u8(r.u8()?)?) },
             209 => Comando::RenombrarCaravana { caravana: r.u64()?, nombre: r.texto()? },
@@ -3523,6 +3568,10 @@ pub mod rechazos {
     pub const MERCENARIO_CEDIDO: &str = "mercenario.cedido";
     /// No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Sequito §6.3).
     pub const MERCENARIO_SIN_CESION: &str = "mercenario.sin_cesion";
+    /// Lo que el comandante fijó del equipo o del loadout de un mercenario de su Séquito no lo cambia el mercenario, ni lo desplaza el comandante sin soltarlo antes (Mercenarios_Por_Contrato §3.7).
+    pub const MERCENARIO_FIJADO: &str = "mercenario.fijado";
+    /// El comandante y el mercenario no están juntos dentro de una misma plaza, pueblo o campamento (Mercenarios_Por_Contrato §3.7).
+    pub const MERCENARIO_NO_JUNTOS: &str = "mercenario.no_juntos";
     // Reclutar en una plaza (`ErrorReclutamiento`), en el orden en que se comprueban.
     pub const RECLUTAMIENTO_NO_PUEDES: &str = "reclutamiento.no_puedes";
     pub const RECLUTAMIENTO_SIN_TECNOLOGIA: &str = "reclutamiento.sin_tecnologia";
@@ -4539,6 +4588,11 @@ mod pruebas {
             Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: Some(3) },
             Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: None },
             Comando::EntregarAlMercenario { heroe: 2, mercenario: 8, recurso: Recurso::Oro, cantidad: 30_000 },
+            Comando::EquiparAMercenario { heroe: 2, mercenario: 8, casilla: 5, prestada: false },
+            Comando::EquiparAMercenario { heroe: 2, mercenario: 8, casilla: 0, prestada: true },
+            Comando::FijarLoadoutDeMercenario { heroe: 2, mercenario: 8, escuadras: vec![21, 20] },
+            Comando::SoltarEquipoDeMercenario { heroe: 2, mercenario: 8, hueco: Hueco::Botas },
+            Comando::SoltarLoadoutDeMercenario { heroe: 2, mercenario: 8 },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Ejercito(9), declara_guerra: false },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Caravana(4), declara_guerra: true },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Campamento(1), declara_guerra: false },

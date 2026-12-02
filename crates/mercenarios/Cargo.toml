@@ -8,4 +8,5 @@ description = "Mercenarios por contrato (entrada 48, Mechanics/Mercenarios_Por_C
 base = { path = "../base" }
 asentamiento = { path = "../asentamiento" }
 militar = { path = "../militar" }
+objetos = { path = "../objetos" }
 serde_json = "1"

@@ -112,6 +112,9 @@ impl Nucleo {
         }
         c.orden.iter().map(|o| o.objetivo).chain([c.objetivo]).for_each(|o| self.tocar_objetivo(&o));
         self.tocar_contratante(c.contratante, c.cedido_a);
+        if let Some(comandante) = c.comandante() {
+            self.soltar_lo_fijado(t, mercenario, comandante);
+        }
         // Una cesión sin contestar muere con el contrato: lo que le propusieron al comandante ya no existe.
         if let Some(cesion) = self.estado.contratos.cesiones.remove(&mercenario) {
             self.tr.tocar(Clase::Heroe, cesion.a);

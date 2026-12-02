@@ -343,6 +343,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.tope_permanentes` | `MERCENARIO_TOPE_PERMANENTES` | La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Sequito §6.2). |
 | `mercenario.cedido` | `MERCENARIO_CEDIDO` | El permanente ya está cedido a un Séquito o tiene una propuesta de cesión abierta: no se le propone otra ni lo muda un cargo (Sequito §6.3). |
 | `mercenario.sin_cesion` | `MERCENARIO_SIN_CESION` | No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Sequito §6.3). |
+| `mercenario.fijado` | `MERCENARIO_FIJADO` | Lo que el comandante fijó del equipo o del loadout de un mercenario de su Séquito no lo cambia el mercenario, ni lo desplaza el comandante sin soltarlo antes (Mercenarios_Por_Contrato §3.7). |
+| `mercenario.no_juntos` | `MERCENARIO_NO_JUNTOS` | El comandante y el mercenario no están juntos dentro de una misma plaza, pueblo o campamento (Mercenarios_Por_Contrato §3.7). |
 
 ### Reclutar en una plaza (`ErrorReclutamiento`), en el orden en que se comprueban
 

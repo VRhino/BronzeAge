@@ -3,7 +3,7 @@
 //!
 //! Formato (little endian, el de `codec`): `ofertas{n u64 · n × (héroe u64 · campamento u32 · desde i64)} · contratos{n u64 · n × contrato} · fichas{n u64 · n × (héroe u64 ·
 //! ficha)} · esperas{n u64 · n × (mercenario u64 · contratante · hasta i64)} · terminados{n u64 · n × (mercenario u64 · contratante · firmado_por u64 · renombre u32 ·
-//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)} · lealtad{n u64 · n × (comandante u64 · mercenario u64 · valor u8 · dia i64 · servicio bool · victorias u8 · renovaciones u8)} · renovacion_auto{n u64 · n × (mercenario u64 · días u8)}`.
+//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)} · lealtad{n u64 · n × (comandante u64 · mercenario u64 · valor u8 · dia i64 · servicio bool · victorias u8 · renovaciones u8)} · renovacion_auto{n u64 · n × (mercenario u64 · días u8)} · fijado{n u64 · n × (mercenario u64 · equipo{m u64 · m × (hueco u8 (el de `codec_militar::hueco_a_u8`) · prestada bool)} · loadout opt_u64 · arma_propia{presente bool · pieza si lo está (la de `codec_militar`)})}`.
 //!
 //! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
 //! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 Facción, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
@@ -17,12 +17,13 @@
 //! despidos, buenas, malas: 5 × u32} · leva_recibida bool`, con la medalla por su posición en `Medalla::TODAS`.
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
+use crate::codec_militar::{hueco_a_u8, hueco_de_u8, pieza_escribir, pieza_leer};
 use mercenarios::lealtad::Lealtad;
-use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
+use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha, Fijado, Fin, Historial, Medalla, Objetivo, Oferta, Orden, PiezaFijada, Puesto, Terminado, TipoOrden, Trabajo};
 use std::collections::BTreeMap;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
-    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto } = e;
+    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto, fijado } = e;
     w.u64(ofertas.len() as u64);
     for (&h, &Oferta { campamento, desde }) in ofertas {
         w.u64(h);
@@ -86,6 +87,20 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
         w.u64(m);
         w.u8(dias);
     }
+    w.u64(fijado.len() as u64);
+    for (&m, Fijado { equipo, loadout, arma_propia }) in fijado {
+        w.u64(m);
+        w.u64(equipo.len() as u64);
+        for (&hueco, &pieza) in equipo {
+            w.u8(hueco_a_u8(hueco));
+            w.bool(pieza == PiezaFijada::Prestada);
+        }
+        w.opt_u64(*loadout);
+        w.bool(arma_propia.is_some());
+        if let Some(p) = arma_propia {
+            pieza_escribir(w, p);
+        }
+    }
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
@@ -108,7 +123,16 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
         .map(|_| Ok(((r.u64()?, r.u64()?), Lealtad { valor: r.u8()?, dia: r.i64()?, servicio: r.bool()?, victorias: r.u8()?, renovaciones: r.u8()? })))
         .collect::<Result<_, ErrorFormato>>()?;
     let renovacion_auto = (0..r.cuenta()?).map(|_| Ok((r.u64()?, r.u8()?))).collect::<Result<_, ErrorFormato>>()?;
-    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto })
+    let fijado = (0..r.cuenta()?)
+        .map(|_| {
+            let m = r.u64()?;
+            let equipo = (0..r.cuenta()?).map(|_| Ok((hueco_de_u8(r.u8()?)?, if r.bool()? { PiezaFijada::Prestada } else { PiezaFijada::Suya }))).collect::<Result<_, ErrorFormato>>()?;
+            let loadout = r.opt_u64()?;
+            let arma_propia = if r.bool()? { Some(pieza_leer(r)?) } else { None };
+            Ok((m, Fijado { equipo, loadout, arma_propia }))
+        })
+        .collect::<Result<_, ErrorFormato>>()?;
+    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto, fijado })
 }
 
 fn contratante_escribir(w: &mut Escritor, c: Contratante) {
@@ -369,6 +393,8 @@ fn ficha_leer(r: &mut Lector) -> Result<Ficha, ErrorFormato> {
 mod pruebas {
     use super::*;
     use base::Punto;
+    use objetos::datos::Hueco;
+    use objetos::Pieza;
 
     #[test]
     fn los_contratos_dan_la_vuelta_enteros() {
@@ -459,6 +485,9 @@ mod pruebas {
         e.lealtad.insert((2, 10), Lealtad { valor: 37, dia: 4, servicio: true, victorias: 2, renovaciones: 1 });
         e.lealtad.insert((2, 8), Lealtad::default());
         e.renovacion_auto.insert(10, 7);
+        // Lo que el comandante fijó: un hueco propio y otro prestado con loadout, y solo un loadout.
+        e.fijado.insert(10, Fijado { equipo: [(Hueco::Casco, PiezaFijada::Prestada), (Hueco::Arma, PiezaFijada::Prestada)].into(), loadout: Some(77), arma_propia: Some(Pieza::del_catalogo("dagas_cobre")) });
+        e.fijado.insert(11, Fijado { equipo: BTreeMap::new(), loadout: Some(78), arma_propia: None });
         let mut w = Escritor::default();
         escribir(&mut w, &e);
         let mut r = Lector::nuevo(&w.0);

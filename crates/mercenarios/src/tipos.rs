@@ -3,6 +3,8 @@
 
 use crate::lealtad::Lealtad;
 use base::{Instante, Punto};
+use objetos::datos::Hueco;
+use objetos::Pieza;
 use std::collections::BTreeMap;
 
 /// Los trabajos de la tabla `TRABAJOS_MERCENARIOS` (§4). Un id de la tabla que no es uno de estos hace fallar la carga.
@@ -338,6 +340,25 @@ pub struct Cesion {
     pub aceptada: bool,
 }
 
+/// De quién es la pieza de un hueco de equipo que fijó el comandante (Mercenarios_Por_Contrato §3.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PiezaFijada {
+    /// Del mercenario: la tenía ya, y el comandante la puso en ese hueco.
+    Suya,
+    /// Del comandante, en préstamo: vuelve a su almacén de objetos cuando acaba el contrato personal o el cedido vuelve al pool.
+    Prestada,
+}
+
+/// Lo que el comandante tiene fijado del equipo y del loadout de un mercenario de su Séquito: el mercenario no lo cambia hasta que el comandante lo suelte o acabe el contrato.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fijado {
+    pub equipo: BTreeMap<Hueco, PiezaFijada>,
+    /// El loadout (el id de uno de los del mercenario) que el comandante eligió: el activo mientras esté fijado.
+    pub loadout: Option<u64>,
+    /// El arma del mercenario mientras lleva una prestada: guardada aparte (no está en su mochila, así que no se vende ni se pasa) y puesta de nuevo al acabar el préstamo. Solo con el arma fijada como prestada.
+    pub arma_propia: Option<Pieza>,
+}
+
 /// Un contrato acabado que aún se puede valorar (§8.2, duda 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminado {
@@ -388,4 +409,6 @@ pub struct EstadoContratos {
     pub lealtad: BTreeMap<(u64, u64), Lealtad>,
     /// Por mercenario con contrato personal: los días del plazo con que se renueva solo al vencer (§3.5). Apagada, sin entrada.
     pub renovacion_auto: BTreeMap<u64, u8>,
+    /// Por mercenario: lo que su comandante tiene fijado de su equipo y su loadout (Mercenarios_Por_Contrato §3.7). Sin entrada, nada.
+    pub fijado: BTreeMap<u64, Fijado>,
 }

@@ -1,6 +1,6 @@
 //! Los mercenarios por contrato dentro del núcleo (entrada 48, `Docs/Mechanics/Mercenarios_Por_Contrato.md`). Las reglas puras (tarifa, quién firma, qué orden se admite, rangos y
-//! medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de los quince comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
-//! traslado a hechos. Cada fichero es una parte: `firma` (ofrecerse, contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `cesion` (ceder un
+//! medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de los diecinueve comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
+//! traslado a hechos. Cada fichero es una parte: `firma` (ofrecerse, contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `equipo` (el equipo y el loadout que elige el comandante), `cesion` (ceder un
 //! permanente del pool a un Séquito), `tropa` (rango, premio y leva propia), `renombre` (hechos que lo dan, valoración y Leal), `xp_mando` (la XP de Mando del comandante), `lealtad` (la de cada pareja de comandante y mercenario),
 //! `renovacion` (la automática del contrato personal y sus avisos) y `guardas` (lo que un marcado no hace).
 //!
@@ -13,6 +13,7 @@ use militar::catalogo::Tropa;
 
 mod cesion;
 mod entrega;
+mod equipo;
 mod fin;
 mod firma;
 mod guardas;
@@ -112,7 +113,7 @@ impl Nucleo {
         }
     }
 
-    /// Despacha los quince comandos de los contratos, cada uno a la función de su parte.
+    /// Despacha los diecinueve comandos de los contratos, cada uno a la función de su parte.
     pub(super) fn ejecutar_contratos(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
             Comando::OfrecerseComoMercenario { heroe } => self.ofrecerse_como_mercenario(t, p, *heroe),
@@ -132,6 +133,10 @@ impl Nucleo {
             Comando::AcabarCesion { heroe, mercenario } => self.acabar_cesion(t, p, *heroe, *mercenario),
             Comando::ConfigurarRenovacion { heroe, mercenario, plazo } => self.configurar_renovacion(p, *heroe, *mercenario, *plazo),
             Comando::EntregarAlMercenario { heroe, mercenario, recurso, cantidad } => self.entregar_al_mercenario(t, p, *heroe, *mercenario, *recurso, *cantidad),
+            Comando::EquiparAMercenario { heroe, mercenario, casilla, prestada } => self.equipar_a_mercenario(t, p, *heroe, *mercenario, *casilla, *prestada),
+            Comando::FijarLoadoutDeMercenario { heroe, mercenario, escuadras } => self.fijar_loadout_de_mercenario(t, p, *heroe, *mercenario, escuadras),
+            Comando::SoltarEquipoDeMercenario { heroe, mercenario, hueco } => self.soltar_equipo_de_mercenario(t, p, *heroe, *mercenario, *hueco),
+            Comando::SoltarLoadoutDeMercenario { heroe, mercenario } => self.soltar_loadout_de_mercenario(t, p, *heroe, *mercenario),
             _ => unreachable!("solo se llama con órdenes de los contratos de mercenarios"),
         }
     }

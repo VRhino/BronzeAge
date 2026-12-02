@@ -4,7 +4,8 @@
 //! | Mensaje | Dónde |
 //! |---|---|
 //! | `Heroe.contrato` | solo en el `HEROE` del propio mercenario (y en `ADMIN`) |
-//! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido |
+//! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`) |
+//! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Faccion.contratos` (cedidos) |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
 //! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
 //! | `Heroe.ficha_mercenario` | entera en su `HEROE`; reducida (rango, renombre y grado de cada medalla) en el héroe público de la `VISTA` |
@@ -16,7 +17,7 @@ use super::ids;
 use crate::estado::Estado;
 use crate::nucleo::Nucleo;
 use ::mercenarios::contrato::tarifa_en_monedas;
-use ::mercenarios::{Ambito, Cesion, Datos, Ficha, Fin, Medalla, Objetivo, Orden, Puesto, TipoOrden};
+use ::mercenarios::{Ambito, Cesion, Datos, Ficha, Fin, Medalla, Objetivo, Orden, PiezaFijada, Puesto, TipoOrden};
 use asentamiento::Cargo;
 use contrato::v1 as pb;
 use militar::heroe::Controlador;
@@ -121,6 +122,9 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         cesion: e.contratos.cesiones.get(&c.mercenario).map(|x| cesion(c.mercenario, x)),
         devolucion_aplazada: c.devolucion_aplazada,
         renovacion_automatica_dias: e.contratos.renovacion_auto.get(&c.mercenario).map(|&d| u32::from(d)),
+        equipamiento: None,
+        equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.equipo.iter().map(|(h, p)| pb::EquipoFijado { hueco: h.id().to_owned(), prestada: *p == PiezaFijada::Prestada }).collect()).unwrap_or_default(),
+        loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
     }
 }
 
@@ -166,7 +170,7 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
     let e = n.estado();
     pb::Heroe {
         contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(|c| contrato(e, c)),
-        sequito: if propio { n.sequito_de(id).iter().map(|m| contrato(e, &e.contratos.contratos[m])).collect() } else { vec![] },
+        sequito: if propio { n.sequito_de(id).iter().map(|m| pb::Contrato { equipamiento: n.heroe(*m).map(|h| super::propios::equipamiento(&e.reglas.economia.militar.objetos, &h.heroe.equipo)), ..contrato(e, &e.contratos.contratos[m]) }).collect() } else { vec![] },
         cesiones: if propio { e.contratos.cesiones.iter().filter(|(_, c)| c.a == id).map(|(&m, c)| cesion(m, c)).collect() } else { vec![] },
         lealtades: if propio { n.sequito_de(id).into_iter().map(|m| lealtad(e, id, m)).collect() } else { vec![] },
         lealtad_con_comandante: e.contratos.contratos.get(&id).and_then(::mercenarios::Contrato::comandante).filter(|_| propio).map(|c| lealtad(e, c, id)),

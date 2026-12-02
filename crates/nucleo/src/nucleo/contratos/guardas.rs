@@ -147,6 +147,7 @@ impl Nucleo {
             Comando::DeclararGuerra { heroe, .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no declara la guerra"),
             Comando::ConvocarEjercito { heroe, .. } => self.convoca_para_atacar(*heroe),
             Comando::AceptarMision { heroe, dueno: Dueno::Faccion(_) | Dueno::Asentamiento(_), .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no acepta las misiones del tablón de la Facción ni de la plaza"),
+            Comando::EquiparObjeto { .. } | Comando::DesequiparObjeto { .. } | Comando::GuardarLoadout { .. } | Comando::BorrarLoadout { .. } => self.rechazo_si_fijado(&p.comando),
             Comando::Atacar { heroe, declara_guerra: true, .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no declara la guerra: solo ataca con la guerra ya declarada"),
             Comando::Atacar { heroe, objetivo, declara_guerra: false } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_ataque(*objetivo)),
             Comando::Perseguir { heroe, objetivo } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_persecucion(*objetivo)),
@@ -238,13 +239,9 @@ impl Nucleo {
             | Comando::ReclutarEnCampamento { .. }
             | Comando::PedirPrestamo { .. }
             | Comando::ReponerPrestamo { .. }
-            | Comando::GuardarLoadout { .. }
-            | Comando::BorrarLoadout { .. }
             | Comando::RepartirPuntos { .. }
             | Comando::OrdenarEscuadras { .. }
             | Comando::ElegirFormacion { .. }
-            | Comando::EquiparObjeto { .. }
-            | Comando::DesequiparObjeto { .. }
             | Comando::GuardarObjeto { .. }
             | Comando::SacarObjeto { .. }
             | Comando::ComprarObjeto { .. }
@@ -381,7 +378,11 @@ impl Nucleo {
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }
             | Comando::ConfigurarRenovacion { .. }
-            | Comando::EntregarAlMercenario { .. } => None,
+            | Comando::EntregarAlMercenario { .. }
+            | Comando::EquiparAMercenario { .. }
+            | Comando::FijarLoadoutDeMercenario { .. }
+            | Comando::SoltarEquipoDeMercenario { .. }
+            | Comando::SoltarLoadoutDeMercenario { .. } => None,
         }
     }
 }

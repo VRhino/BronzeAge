@@ -37,7 +37,7 @@ use militar::presencia::{Conexion, Salida, Ubicacion};
 use militar::racion;
 use militar::reclutamiento::{self, ErrorReclutamiento, Pedido, Plaza};
 
-fn rechazo_de_heroe(e: ErrorHeroe) -> (&'static str, String) {
+pub(super) fn rechazo_de_heroe(e: ErrorHeroe) -> (&'static str, String) {
     use rechazos::*;
     match e {
         ErrorHeroe::ClaseDesconocida => (HEROE_CLASE_DESCONOCIDA, "la clase no es una de CLASES_HEROE".into()),

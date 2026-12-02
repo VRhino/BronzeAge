@@ -90,7 +90,7 @@ fn por_dano_leer(r: &mut Lector) -> Result<PorDano, ErrorFormato> {
     Ok(PorDano { perforante: r.i64()?, cortante: r.i64()?, contundente: r.i64()? })
 }
 
-fn pieza_escribir(w: &mut Escritor, p: &Pieza) {
+pub(crate) fn pieza_escribir(w: &mut Escritor, p: &Pieza) {
     let Pieza { objeto, forjada } = p;
     w.texto(objeto);
     w.bool(forjada.is_some());
@@ -113,7 +113,7 @@ fn pieza_escribir(w: &mut Escritor, p: &Pieza) {
     }
 }
 
-fn pieza_leer(r: &mut Lector) -> Result<Pieza, ErrorFormato> {
+pub(crate) fn pieza_leer(r: &mut Lector) -> Result<Pieza, ErrorFormato> {
     let objeto = r.texto()?;
     let forjada = if r.bool()? {
         let id = r.u64()?;

@@ -135,6 +135,7 @@ impl Nucleo {
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer").devolucion_aplazada = true;
         } else {
+            self.soltar_lo_fijado(t, mercenario, comandante);
             let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer");
             (c.cedido_a, c.devolucion_aplazada) = (None, false);
             self.reiniciar_orden(t, mercenario);

@@ -915,6 +915,31 @@ message OrdenEntregarAlMercenario {
   sint64 cantidad = 3;
 }
 
+// El comandante pone una pieza a un mercenario de su Séquito (Mercenarios_Por_Contrato §3.7), juntos en una plaza, un pueblo o un campamento: la de una casilla de la mochila del
+// mercenario o, con `prestada`, de la suya. Fija ese hueco.
+message OrdenEquiparAMercenario {
+  string mercenario_id = 1;
+  uint32 casilla = 2;
+  bool prestada = 3;
+}
+
+// El comandante elige el loadout de un mercenario de su Séquito entre las escuadras que éste ya tiene y lo fija.
+message OrdenFijarLoadoutDeMercenario {
+  string mercenario_id = 1;
+  repeated string squad_ids = 2;
+}
+
+// El comandante suelta un hueco del equipo del mercenario (casco | torso | guantes | pantalones | botas | montura | arma): una pieza prestada vuelve a su almacén de objetos.
+message OrdenSoltarEquipoDeMercenario {
+  string mercenario_id = 1;
+  string hueco = 2;
+}
+
+// El comandante suelta el loadout que fijó del mercenario.
+message OrdenSoltarLoadoutDeMercenario {
+  string mercenario_id = 1;
+}
+
 // Cerrar sesión desde el cliente (decisión del autor del 2026-11-02): el héroe sale del mundo YA, sin los 2:30 de `desconectarse` y aunque le
 // persigan; si combate, sale en cuanto acaba la batalla. Lo que se lleva y dónde reaparece, como en `desconectarse`. El cliente la manda antes de
 // cerrar el socket; al volver a abrirlo el servidor lo conecta.
@@ -1538,5 +1563,9 @@ message Orden {
     OrdenAcabarCesion acabar_cesion = 207;
     OrdenConfigurarRenovacion configurar_renovacion = 208;
     OrdenEntregarAlMercenario entregar_al_mercenario = 209;
+    OrdenEquiparAMercenario equipar_a_mercenario = 213;
+    OrdenFijarLoadoutDeMercenario fijar_loadout_de_mercenario = 214;
+    OrdenSoltarEquipoDeMercenario soltar_equipo_de_mercenario = 215;
+    OrdenSoltarLoadoutDeMercenario soltar_loadout_de_mercenario = 216;
   }
 }
