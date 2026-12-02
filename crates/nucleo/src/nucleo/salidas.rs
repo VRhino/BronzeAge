@@ -66,8 +66,6 @@ pub(super) struct PlanDeSalida {
 pub(super) struct Reservas {
     /// El almacén de la plaza tal como lo dejan las salidas anteriores.
     almacen: Option<Almacen>,
-    /// Soldados que ya habrían salido del campamento de la plaza.
-    soldados: i64,
 }
 
 /// Cómo termina una salida: columna nueva o suma a la del Líder (partir una convocatoria).
@@ -121,7 +119,6 @@ impl Nucleo {
 
         // Las escuadras: existen, son suyas, están en su campamento, con soldados, fuera de la guarnición y sin candado de batalla.
         let mut vistas = std::collections::BTreeSet::new();
-        let mut soldados = 0;
         for &id in elegidas {
             let e = hn.heroe.escuadra(id).ok_or_else(|| rechazo(rechazos::ESCUADRA_AJENA, format!("la escuadra {id} no es tuya")))?;
             if !vistas.insert(id) {
@@ -139,7 +136,6 @@ impl Nucleo {
             if e.reserva_batalla.is_some() {
                 return Err(rechazo(rechazos::ESCUADRA_EN_BATALLA, format!("la escuadra {id} está reservada para una batalla")));
             }
-            soldados += e.cantidad;
         }
         if elegidas.is_empty() && exigir_escuadras {
             return Err(rechazo(rechazos::SALIDA_SIN_ESCUADRAS, "hay que llevarse al menos una escuadra".into()));
@@ -172,8 +168,7 @@ impl Nucleo {
         match lugar {
             Lugar::Asentamiento(a) => {
                 let a = a as u64;
-                let restantes = self.soldados_del_campamento(a) - reservas.soldados - soldados;
-                let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(a, Some(restantes)), 0);
+                let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(a));
                 let almacen = reservas.almacen.get_or_insert_with(|| self.estado.asentamientos[&a].economia.almacen.clone());
                 for (&r, &n) in &pedido {
                     let de_sobra = almacen.cantidad(r) - if r == Recurso::Trigo { reserva } else { 0 };
@@ -187,7 +182,6 @@ impl Nucleo {
                 // Los víveres se llenan después de la carga y con la tropa ya fuera; si la plaza iba justa se sale con menos, no se bloquea.
                 let trigo = base::entero((mr.logistica.capacidad_viveres - propios).max(0).min((almacen.cantidad(Recurso::Trigo) - reserva).max(0)));
                 almacen.quitar(Recurso::Trigo, trigo);
-                reservas.soldados += soldados;
                 Ok(PlanDeSalida { heroe, lugar, escuadras: elegidas.to_vec(), carga: pedido, trigo, racion_gratis: false, retoma: columna, liderazgo })
             }
             Lugar::Campamento(_) => {

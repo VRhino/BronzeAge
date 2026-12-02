@@ -31,7 +31,7 @@ use crate::economia::{FuentesMundo, SitiosPlaza};
 use crate::estado::{SucesoCombate, PRIO_ASENTAMIENTO, PRIO_CADUCA_POLITICA, PRIO_FIN_DE_OBRAS};
 use crate::estado_combate::entidad_obra_de_avanzada;
 use base::MS_POR_MINUTO;
-use asentamiento::asentamiento::{AvisoSolvencia, Evento as EventoEco, Exterior, Tendencia};
+use asentamiento::asentamiento::{con_lo_comido, AvisoSolvencia, Evento as EventoEco, Exterior, Tendencia};
 use asentamiento::ascenso::Bloqueo;
 use asentamiento::catalogo::Tipo;
 use asentamiento::datos::UNO;
@@ -215,25 +215,21 @@ impl Nucleo {
         self.residentes_en_el_paso(plaza).1
     }
 
-    /// Lo que comen en un minuto la población y la guarnición de la plaza (en ese orden), por recurso: sus previsiones.
+    /// Lo que comen en un minuto la población y la guarnición de la plaza (en ese orden), por recurso, para las reservas de comida: de cada uno, lo más entre su previsión y lo
+    /// que comió de verdad el último paso (2026-12-02, [`asentamiento::asentamiento::con_lo_comido`]).
     pub(super) fn comida_de_plaza(&self, plaza: u64) -> (Vec<(Recurso, Mil)>, Vec<(Recurso, Mil)>) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return (vec![], vec![]) };
         let poblacion = a.economia.comida_de_poblacion(&self.estado.reglas.economia.datos);
         let guarnicion = self.comida_de_guarnicion(plaza, &poblacion);
-        (poblacion, guarnicion)
+        let t = &a.economia.tendencia;
+        (con_lo_comido(poblacion, &t.comida_poblacion), con_lo_comido(guarnicion, &t.comida_guarnicion))
     }
 
-    /// El trigo que comen en un minuto la población (0 con el trigo pausado) y la guarnición de la plaza: la base de la reserva de trigo. Con `se_quedan`
-    /// (los soldados del campamento que seguirán en él, para una salida), el de la guarnición se escala a esos.
-    pub(super) fn trigo_que_come(&self, plaza: u64, se_quedan: Option<i64>) -> Mil {
-        let trigo = |lista: &[(Recurso, Mil)]| lista.iter().filter(|(r, _)| *r == Recurso::Trigo).map(|(_, n)| n).sum::<Mil>();
+    /// El trigo que comen en un minuto la población (0 con el trigo pausado) y la guarnición de la plaza: la base de la reserva de trigo de los víveres y los carros. La tropa
+    /// que sale de la base del héroe no era guarnición (2026-12-02): no cambia lo que come la plaza.
+    pub(super) fn trigo_que_come(&self, plaza: u64) -> Mil {
         let (poblacion, guarnicion) = self.comida_de_plaza(plaza);
-        let hay = self.soldados_del_campamento(plaza);
-        let de_la_guarnicion = match se_quedan {
-            Some(quedan) if hay > 0 => trigo(&guarnicion) * quedan.clamp(0, hay) / hay,
-            _ => trigo(&guarnicion),
-        };
-        trigo(&poblacion) + de_la_guarnicion
+        poblacion.iter().chain(&guarnicion).filter(|(r, _)| *r == Recurso::Trigo).map(|(_, n)| n).sum()
     }
 
     /// Saca la plaza del mapa mientras se trabaja con ella (así el resto de plazas se puede leer: las vecinas que recortan su zona),
@@ -292,7 +288,7 @@ impl Nucleo {
                 ciudadanos,
                 distancia_capital,
                 comida_guarnicion,
-                saciedad: UNO,
+                nutrido: Default::default(),
                 // Una plaza ocupada tras una conquista crece y recauda a la fracción de la ocupación (Combate §8): su mantenimiento ya lo congela `ocupado`. Sus Aedas residentes suben la
                 // felicidad y la nobleza (6E), multiplicando lo de la ocupación (D11).
                 felicidad_extra: extra.0,
@@ -366,10 +362,14 @@ impl Nucleo {
             eco.almacen.registrar_flujos();
             let sucesos = eco.avanzar_minuto(t, x);
             let flujos = eco.almacen.tomar_flujos();
-            eco.tendencia = Tendencia { producido: flujos.producido, consumido: flujos.consumido, produccion: flujos.produccion, ..Contadores::de(eco).tendencia(&antes) };
+            // Lo que comió de verdad la población, su necesidad y su saciedad (2026-12-02); lo de la guarnición lo pone `alimentar_guarnicion`.
+            let mut comida_poblacion = [0; asentamiento::recurso::N];
+            x.nutrido.comido.iter().for_each(|&(r, n)| comida_poblacion[r.indice()] += n);
+            let (necesidad_poblacion, saciedad) = (x.nutrido.necesidad, x.nutrido.saciedad);
+            eco.tendencia = Tendencia { producido: flujos.producido, consumido: flujos.consumido, produccion: flujos.produccion, comida_poblacion, necesidad_poblacion, saciedad, ..Contadores::de(eco).tendencia(&antes) };
             // La advertencia de solvencia del nivel siguiente (2026-11-10), para la proyección: ya no bloquea la subida.
             eco.aviso_solvencia = AvisoSolvencia(eco.insolvencia_de_ascenso(t, x.reglas, x));
-            (sucesos, x.saciedad)
+            (sucesos, x.nutrido.saciedad)
         }) else {
             return;
         };

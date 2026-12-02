@@ -1072,6 +1072,9 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
     let e = n.estado();
     let recurso = p.recurso(&e.reglas.economia.datos);
     let guarnicion = e.combate.guarniciones.get(&p.id);
+    // Lo que rinde por minuto, quepa o no en su almacén (2026-12-02, decisión del autor): hasta entonces iba a 0 en los pueblos.
+    let rinde = produccion_de_pueblo(n, madre, p);
+    let existencia_de = |r: Recurso| pb::Existencia { produccion_por_minuto: rinde.iter().filter(|&&(x, _)| x == r).map(|&(_, v)| v).sum(), ..existencia(&p.almacen, r, None) };
     pb::Pueblo {
         id: ids::pueblo(p.id),
         version: n.version_de(Clase::Pueblo, p.id),
@@ -1079,7 +1082,7 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         nodo_id: p.nodo().map(ids::nodo).unwrap_or_default(),
         tipo_extractor: p.nombre_de_tipo().into(),
         posicion: n.posicion_de_pueblo(p.id).map(punto),
-        almacen_local: Some(existencia(&p.almacen, recurso, None)),
+        almacen_local: Some(existencia_de(recurso)),
         carro_acarreo_id: p.carro.map(ids::caravana),
         guarnicion_escuadron_id: guarnicion.map(|g| ids::escuadra(g.escuadra.id)),
         guarnicion_repone_en_ms: guarnicion.and_then(|g| g.repone_en),
@@ -1096,7 +1099,7 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
             asentamiento::pueblos::Sitio::Nodo(_) => None,
         },
         almacen_por_recurso: if p.es_aldea() {
-            p.recursos(&e.reglas.economia.datos).into_iter().map(|r| (r.nombre().to_owned(), existencia(&p.almacen, r, None))).collect()
+            p.recursos(&e.reglas.economia.datos).into_iter().map(|r| (r.nombre().to_owned(), existencia_de(r))).collect()
         } else {
             Default::default()
         },
@@ -1112,12 +1115,21 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
     }
 }
 
+/// Lo que rinde ahora por minuto el pueblo `p` de la plaza `madre` ([`asentamiento::pueblos::Pueblo::produccion`]), con la mano de obra de la plaza y la tecnología de su Facción.
+fn produccion_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Vec<(Recurso, Mil)> {
+    let e = n.estado();
+    let Some(a) = e.asentamientos.get(&madre) else { return vec![] };
+    let rt = &e.reglas.economia.tecnologia;
+    let adoptadas = e.tecnologia.de(rt, a.faccion).adoptadas;
+    a.economia.produccion_de_pueblo(&e.reglas.economia.datos, p, &|r| tecnologia::adopcion::factor_produccion(rt, adoptadas, r))
+}
+
 fn requerido(costo: &[(Recurso, Mil)]) -> pb::Cantidades {
     cantidades(costo.iter().copied())
 }
 
-/// La obra de un pueblo que aún no está activo, o la subida de nivel de un pueblo activo (aldea o, desde el 2026-11-10, extractor; las dos con `OBRA_MEJORA_ALDEA`) (`None`: activo y sin subida). DUDA: una vez que arranca
-/// (`EnObra`) el núcleo ya no guarda lo pedido y lo entregado: salen vacíos y queda `termina_en_ms`.
+/// La obra de un pueblo que aún no está activo, o la subida de nivel de un pueblo activo (aldea o, desde el 2026-11-10, extractor; las dos con `OBRA_MEJORA_ALDEA`) (`None`: activo y sin subida). Una vez que arranca
+/// (`EnObra`) el núcleo ya no guarda lo pedido y lo entregado: desde el 2026-12-02 lo pedido sale de las reglas y lo entregado es todo, con `termina_en_ms`.
 pub fn obra_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Option<pb::ObraDeMapa> {
     let (estado, tipo, destino) = match (&p.estado, &p.mejora) {
         (EstadoPueblo::Activo, Some(m)) => (m, pb::TipoObra::ObraMejoraAldea, Some(ids::pueblo(p.id))),
@@ -1126,7 +1138,11 @@ pub fn obra_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Option<pb::ObraDeMa
     };
     let (req, ent, termina) = match estado {
         EstadoPueblo::Pendiente { requerido: r, entregado } => (r.clone(), entregado.clone(), None),
-        EstadoPueblo::EnObra { completa_en } => (Vec::new(), Vec::new(), Some(*completa_en)),
+        EstadoPueblo::EnObra { completa_en } => {
+            let r = &n.estado().reglas.economia;
+            let pedido = asentamiento::asentamiento::Asentamiento::costo_de_obra(&r.datos, p, &comercio::acarreo::coste_reposicion(&r.comercio.flota));
+            (pedido.clone(), pedido, Some(*completa_en))
+        }
         EstadoPueblo::Activo => (Vec::new(), Vec::new(), None),
     };
     Some(pb::ObraDeMapa {
@@ -1297,7 +1313,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 19] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 22] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1317,11 +1333,14 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 19] = [
     "consumo_pausado",
     "comida_poblacion",
     "comida_guarnicion",
+    "necesidad_poblacion",
+    "necesidad_guarnicion",
+    "saciedad",
 ];
 
 /// La plaza propia vista desde fuera por un héroe de su Facción: la `ficha` (con cargos y fundadores) más su secuencia interior, la población, el almacén con su tendencia, el medidor de
 /// mantenimiento, la nutrición, los edificios (estado, nivel, obra y mejora), el ascenso, quiénes residen, la guarnición con el dueño de cada tropa y su cupo, si la auto-construcción
-/// está apagada, para el Mercado desde la puerta (2026-11-10), las políticas activas y cuándo se creó la última caravana, la advertencia de solvencia del nivel siguiente, los bienes de consumo pausados (2026-11-10) y lo que comen la población y la guarnición (2026-11-19): [`CAMPOS_DE_PLAZA_PROPIA`], tal como los da el interior. Sin el trazado, los recintos, quién está dentro, las aparcadas ni las misiones: eso sigue siendo de dentro.
+/// está apagada, para el Mercado desde la puerta (2026-11-10), las políticas activas y cuándo se creó la última caravana, la advertencia de solvencia del nivel siguiente, los bienes de consumo pausados (2026-11-10) y lo que comen la población y la guarnición (2026-11-19), con su necesidad y la saciedad (2026-12-02): [`CAMPOS_DE_PLAZA_PROPIA`], tal como los da el interior. Sin el trazado, los recintos, quién está dentro, las aparcadas ni las misiones: eso sigue siendo de dentro.
 pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentamiento {
     let Some(i) = super::interior::asentamiento(n, id) else { return ficha };
     pb::Asentamiento {
@@ -1344,6 +1363,9 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         consumo_pausado: i.consumo_pausado,
         comida_poblacion: i.comida_poblacion,
         comida_guarnicion: i.comida_guarnicion,
+        necesidad_poblacion: i.necesidad_poblacion,
+        necesidad_guarnicion: i.necesidad_guarnicion,
+        saciedad: i.saciedad,
         estilo_epoca: i.estilo_epoca,
         ..ficha
     }

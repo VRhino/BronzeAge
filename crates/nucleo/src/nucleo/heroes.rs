@@ -73,14 +73,20 @@ fn rechazo_de_reclutamiento(e: ErrorReclutamiento) -> (&'static str, String) {
         ErrorReclutamiento::SinPoblacion { hacen_falta, disponibles, .. } => (RECLUTAMIENTO_SIN_POBLACION, format!("hacen falta {hacen_falta} y solo hay {disponibles} que no se necesiten para producir")),
         ErrorReclutamiento::SinEdificio => (RECLUTAMIENTO_SIN_EDIFICIO, "falta el edificio activo de ese nivel".into()),
         ErrorReclutamiento::SinRecursos => (RECLUTAMIENTO_SIN_RECURSOS, "el almacén no cubre el coste".into()),
-        ErrorReclutamiento::SinReservaDeTrigo { hacen_falta, hay } => (RECLUTAMIENTO_SIN_RESERVA_DE_TRIGO, format!("el trigo debe cubrir la reserva de {hacen_falta} y hay {hay}")),
     }
 }
 
-/// ¿Come esta escuadra del almacén de la plaza donde reside su héroe? La del campamento, la que guarnece una avanzada de la plaza, un pueblo o una plaza de su
-/// Facción donde no reside.
-fn come_de_la_plaza(e: &militar::escuadra::Escuadra) -> bool {
-    matches!(e.contenedor, Contenedor::Campamento | Contenedor::Avanzada(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_))
+/// ¿Es esta escuadra de la guarnición de la plaza `plaza` (con su economía `eco`) y come de su almacén? Solo come la guarnición real (2026-12-02, decisión del autor; hasta
+/// entonces comía todo el campamento, de la plaza donde reside el héroe): la de un residente que la puso en la guarnición (`reside`: su héroe reside en ella), la que dejó de
+/// visita uno de su Facción y la que guarnece uno de sus pueblos, aldeas o avanzadas. La tropa en la base del héroe sin guarnición no come ni pasa hambre.
+fn come_de_la_plaza(e: &militar::escuadra::Escuadra, plaza: u64, reside: bool, eco: &asentamiento::asentamiento::Asentamiento) -> bool {
+    match e.contenedor {
+        Contenedor::Campamento => reside && e.en_guarnicion,
+        Contenedor::Plaza(x) => x == plaza,
+        Contenedor::Pueblo(p) => eco.pueblo(p).is_some(),
+        Contenedor::Avanzada(v) => eco.avanzadas.iter().any(|a| a.id == v),
+        Contenedor::Ejercito(_) | Contenedor::Escolta(_) | Contenedor::Fuera => false,
+    }
 }
 
 /// Lo que toma la guarnición de los básicos no pausados con algo en `almacen` para cubrir `necesidad`: a partes iguales, con el relleno de los demás (Consumo_Y_Saciedad §5).
@@ -124,20 +130,25 @@ impl Nucleo {
         Some(guarnicion::cupo(&self.estado.reglas.economia.militar, &eco.edificios, asentamiento::recintos::nivel_del_mejor_completo(&eco.recintos), extra))
     }
 
-    /// Soldados en pie del campamento de la plaza: las escuadras en el campamento de los héroes que residen en ella y las que dejaron en la guarnición de sus avanzadas
-    /// (lo que come de su almacén).
-    pub fn soldados_del_campamento(&self, plaza: u64) -> i64 {
-        self.estado.militar.residentes_de(plaza).flat_map(|h| h.heroe.escuadras.iter()).filter(|e| come_de_la_plaza(e)).map(|e| e.cantidad.max(0)).sum()
+    /// Las escuadras que comen del almacén de la plaza ([`come_de_la_plaza`]), con el héroe de cada una.
+    // shortcut: recorre todos los héroes en cada paso de minuto de cada plaza; un índice de guarniciones por plaza cuando los héroes pasen de unos miles.
+    fn comensales(&self, plaza: u64) -> Vec<(u64, &militar::escuadra::Escuadra)> {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return vec![] };
+        let casa = Some(Residencia::Asentamiento(plaza as u32));
+        self.heroes().flat_map(|h| h.heroe.escuadras.iter().filter(move |e| come_de_la_plaza(e, plaza, h.heroe.residencia == casa, &a.economia)).map(move |e| (h.heroe.id, e))).collect()
     }
 
-    /// Lo que el paso de minuto de la plaza toma de sus residentes, con una sola consulta al índice (el paso es caliente): el trigo por minuto que come su guarnición (ración entera, sin
-    /// participantes) y sus ciudadanos para la nobleza (Q8: todos los residentes). Una plaza sin residentes cuesta una consulta.
+    /// Soldados en pie de la guarnición de la plaza: los que comen de su almacén ([`come_de_la_plaza`]).
+    pub fn soldados_de_guarnicion(&self, plaza: u64) -> i64 {
+        self.comensales(plaza).iter().map(|(_, e)| e.cantidad.max(0)).sum()
+    }
+
+    /// Lo que el paso de minuto de la plaza toma de su guarnición y de sus residentes: el trigo por minuto que come su guarnición (ración entera, sin participantes) y sus
+    /// ciudadanos para la nobleza (Q8: todos los residentes).
     pub(super) fn residentes_en_el_paso(&self, plaza: u64) -> (Mil, u32) {
-        let m = &self.estado.militar;
-        let Some(ids) = m.residentes.get(&plaza) else { return (0, 0) };
-        let soldados: i64 = ids.iter().filter_map(|h| m.heroes.get(h)).flat_map(|h| &h.heroe.escuadras).filter(|e| come_de_la_plaza(e)).map(|e| e.cantidad.max(0)).sum();
+        let soldados = self.soldados_de_guarnicion(plaza);
         let racion = if soldados == 0 { 0 } else { racion::racion_guarnicion(&self.estado.reglas.economia.militar, soldados) };
-        (racion, politica::residencia::ciudadanos_para_nobleza(ids.len()))
+        (racion, politica::residencia::ciudadanos_para_nobleza(self.estado.militar.residentes.get(&plaza).map_or(0, |ids| ids.len())))
     }
 
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -492,7 +503,7 @@ impl Nucleo {
     }
 
     /// `reclutarTropa` (Heroe_Y_Tropa §11): la cadena de condiciones de `militar::reclutamiento` contra la plaza real. El resumen de la plaza (pool
-    /// por clase, «Leva Forzosa», lo que come la población) sale de su economía; los soldados del campamento, de sus residentes.
+    /// por clase y «Leva Forzosa») sale de su economía. Desde el 2026-12-02 no pide reserva de trigo: la tropa nueva va a la base del héroe, que no come de la plaza.
     fn reclutar_en_plaza(&mut self, t: Instante, p: &Peticion, asentamiento: u64, heroe: u64, tropa: Tropa) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let mr = self.estado.reglas.economia.militar.clone();
@@ -514,7 +525,6 @@ impl Nucleo {
         }
         let tecnologia_adoptada = self.tiene_tecnologia(faccion, &mr.tropas.tropa(tropa).tecnologia);
         let columna = if reside { None } else { self.columna_que_lleva(heroe) };
-        let trigo_que_come = self.trigo_que_come(asentamiento, None);
         let radio = self.estado.asentamientos.get(&asentamiento).map_or(0, |a| self.radio_de_plaza(a));
         let resumen = self
             .con_exterior(asentamiento, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas))
@@ -531,7 +541,6 @@ impl Nucleo {
             poblacion: &mut eco.poblacion,
             disponibles: resumen.disponibles,
             factor_costo: resumen.factor_costo,
-            trigo_que_come,
         };
         let pedido = Pedido { heroe: &mut militar.heroes.get_mut(&heroe).expect("existe").heroe, tropa, permiso, reside, tecnologia_adoptada, distancia_de_columna: &distancia, columna };
         let hecho = reclutamiento::reclutar(
@@ -989,30 +998,32 @@ impl Nucleo {
     /// La guarnición de la plaza come en el paso de su minuto, justo después de la población (Reloj_Y_Eventos §2: la población come antes que las
     /// tropas): toma del almacén, de los básicos no pausados a partes iguales (los que faltan los ponen los demás), su ración dividida por la `saciedad` que la
     /// población tuvo en este mismo paso (Consumo_Y_Saciedad §5), y sin acompañamiento; con la ración entera la moral de cada escuadra sube y, sin ella, baja; con la moral a 0
-    /// desertan `ceil(5 %)` de los soldados. `racion` es la del `Exterior` del mismo paso (`residentes_en_el_paso`): una plaza sin residentes con tropa no hace nada. No programa ningún evento.
+    /// desertan `ceil(5 %)` de los soldados. `racion` es la del `Exterior` del mismo paso (`residentes_en_el_paso`): una plaza sin guarnición no hace nada. Comen sus [`Nucleo::comensales`] (2026-12-02). No programa ningún evento.
     pub(super) fn alimentar_guarnicion(&mut self, plaza: u64, t: Instante, racion: Mil, saciedad: i64) {
         if racion == 0 {
             return;
         }
         let mr = self.estado.reglas.economia.militar.clone();
+        let comensales: Vec<(u64, u64)> = self.comensales(plaza).iter().map(|&(h, e)| (h, e.id)).collect();
         let Estado { militar, asentamientos, reglas, .. } = &mut self.estado;
         let Some(a) = asentamientos.get_mut(&plaza) else { return };
         let necesidad = razon(racion, saciedad);
+        a.economia.tendencia.necesidad_guarnicion = necesidad;
         let mut consumido = 0;
         for (recurso, toma) in comida_de_basicos(&reglas.economia.datos.poblacion, &a.economia.consumo_pausado, &a.economia.almacen, necesidad) {
             let comido = a.economia.almacen.consumir(recurso, toma); // flujo por minuto: la fracción va al resto oculto
             // Lo que come la guarnición es parte del paso de minuto: cuenta en la tendencia «+N/min» de cada recurso que come.
             a.economia.tendencia.almacen[recurso.indice()] -= comido;
             a.economia.tendencia.consumido[recurso.indice()] += comido;
+            a.economia.tendencia.comida_guarnicion[recurso.indice()] += comido;
             consumido += comido;
         }
         // La parte de la ración que se pudo dar (ppm): con ella entera la moral sube y con menos baja en proporción a lo que faltó.
         let suministro = razon(consumido, necesidad).min(UNO);
-        let ids: Vec<u64> = militar.residentes_de(plaza).map(|h| h.heroe.id).collect();
         let mut deserciones = Vec::new();
-        for id in ids {
+        for (id, escuadra) in comensales {
             self.tr.tocar(Clase::Heroe, id);
-            for e in militar.heroes.get_mut(&id).expect("existe").heroe.escuadras.iter_mut().filter(|e| come_de_la_plaza(e) && e.cantidad > 0) {
+            for e in militar.heroes.get_mut(&id).expect("existe").heroe.escuadras.iter_mut().filter(|e| e.id == escuadra && e.cantidad > 0) {
                 e.paso_de_hambre(&mr, t, suministro);
                 let desertores = e.desertar(&mr, t);
                 if desertores > 0 {

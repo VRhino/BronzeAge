@@ -245,7 +245,7 @@ fn el_visitante_entra_con_todo_come_de_sus_viveres_y_sale_con_todo() {
     let (b, ids) = e.con_prestamo("beto", 1);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: b, recurso: Oro, cantidad: 30_000 });
     let cb = e.viaja_a_la_plaza("beto", b, &ids, &[(Oro, 20_000)], Politica::Rechazar);
-    let soldados_de_la_plaza = e.n.soldados_del_campamento(a);
+    let soldados_de_la_plaza = e.n.soldados_de_guarnicion(a);
     let carga0 = e.ejercito(cb).columna.carga.clone();
     let viveres0 = e.viveres(cb);
     let llego = e.ejercito(cb).posicion;
@@ -257,7 +257,7 @@ fn el_visitante_entra_con_todo_come_de_sus_viveres_y_sale_con_todo() {
     assert!(!e.n.en_el_mapa(cb), "dentro no está en el mapa: nadie la ve ni la ataca");
     assert_eq!((e.ejercito(cb).columna.escuadras.clone(), e.ejercito(cb).columna.carga.clone(), e.viveres(cb)), (ids.clone(), carga0.clone(), viveres0));
     assert!(ids.iter().all(|&s| e.escuadra(b, s).contenedor == Contenedor::Ejercito(cb)), "la tropa sigue en su columna: no pasa a ninguna guarnición");
-    assert_eq!(e.n.soldados_del_campamento(a), soldados_de_la_plaza, "la plaza no cuenta a la tropa de su visita");
+    assert_eq!(e.n.soldados_de_guarnicion(a), soldados_de_la_plaza, "la plaza no cuenta a la tropa de su visita");
 
     // Come de sus víveres, como un ejército acampado.
     let consumo = e.n.consumo_de_columna(cb).unwrap();
@@ -266,7 +266,7 @@ fn el_visitante_entra_con_todo_come_de_sus_viveres_y_sale_con_todo() {
     let t0 = e.viveres(cb);
     e.avanzar(2 * HORA);
     assert!(e.viveres(cb) < t0 && (t0 - e.viveres(cb) - consumo * 120).abs() <= 2, "gastó lo de dos horas de acampada: {} frente a {}", t0 - e.viveres(cb), consumo * 120);
-    assert_eq!(e.n.soldados_del_campamento(a), soldados_de_la_plaza, "y la plaza sigue sin contarla");
+    assert_eq!(e.n.soldados_de_guarnicion(a), soldados_de_la_plaza, "y la plaza sigue sin contarla");
     let dentro = e.viveres(cb);
 
     // Sale con todo lo que entró.
@@ -562,7 +562,7 @@ fn una_foto_con_el_acceso_cambiado_se_recupera_y_la_anterior_se_rechaza() {
     e.avanzar(HORA);
     e.ok("admin", comun::acceso(e.a, false, true, true));
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN72");
+    assert_eq!(&bytes[..5], b"BAN73");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.asentamientos[&e.a].puerta.cerrada_a, Some(politica::Grupos::de([politica::Grupo::Aliados])));
     assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes.clone(), e.n.estado().hash()));

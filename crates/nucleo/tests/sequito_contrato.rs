@@ -823,7 +823,7 @@ fn el_sequito_vivo_da_la_vuelta_por_la_foto_y_conserva_marca_orden_y_espera() {
     assert!(e.despedir(otro, despedido).aceptada());
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN72");
+    assert_eq!(&bytes[..5], b"BAN73");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos, e.n.estado().contratos);

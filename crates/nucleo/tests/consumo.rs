@@ -18,7 +18,7 @@ const HORA: i64 = 60 * MIN;
 /// Ración de trigo por soldado y minuto de la prueba (la de las pruebas de guarnición de `heroes.rs`): con la de serie la Granja llenaba el almacén.
 const RACION: Mil = 4_000;
 
-/// Una plaza de «ana» con 55 soldados en guarnición (la milicia y los leñadores que reclutó su héroe), un día después de fundarse.
+/// Una plaza de «ana» con 30 soldados en guarnición (los leñadores que reclutó su héroe y puso en la guarnición) y 25 de milicia en la base del héroe, que no comen.
 fn plaza_con_guarnicion(m: &M) -> (Nucleo, u64) {
     let mut reglas = Reglas::default();
     // Sin acoso ni anillo de bandidos: esto mide otra cosa.
@@ -42,8 +42,17 @@ fn plaza_con_guarnicion(m: &M) -> (Nucleo, u64) {
     orden(&mut n, Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
     orden(&mut n, Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(a as u32)) });
     orden(&mut n, Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(a as u32) });
+    // Solo come la guarnición (2026-12-02): con un Barracón (cupo de 7 por héroe) los leñadores pasan de la base del héroe a la guarnición; la milicia se queda en la base y no come.
+    orden(&mut n, Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
+    orden(&mut n, Comando::DarRecursos { asentamiento: a, recurso: Madera, cantidad: 1_000_000 });
+    orden(&mut n, Comando::AnadirEdificio { asentamiento: a, tipo: asentamiento::catalogo::Tipo::Barracon });
+    while !n.economia(a).unwrap().edificios.iter().any(|x| x.tipo == asentamiento::catalogo::Tipo::Barracon && x.activo()) {
+        let t = n.ahora();
+        n.avanzar_hasta(t + HORA);
+    }
+    let lenadores = orden(&mut n, Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
     orden(&mut n, Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros });
-    orden(&mut n, Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores });
+    orden(&mut n, Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
     (n, a)
 }
 
@@ -64,8 +73,8 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
     dar(&mut con, a, Carne, 1_000_000);
     dar(&mut sin, a, Trigo, 7_000_000);
     dar(&mut con, a, Trigo, 7_000_000);
-    let soldados = con.soldados_del_campamento(a);
-    assert_eq!(soldados, 55);
+    let soldados = con.soldados_de_guarnicion(a);
+    assert_eq!(soldados, 30, "la milicia de la base del héroe no es guarnición");
     let racion = soldados * RACION;
     let reglas = Reglas::default();
     let habitantes = con.economia(a).unwrap().poblacion.total();
@@ -84,6 +93,13 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
     assert!((tc.consumido[Trigo.indice()] + comida_de_carne - (poblacion + guarnicion)).abs() <= 2, "y la otra mitad, de trigo");
     assert_eq!(carne_antes - con.economia(a).unwrap().almacen.disponible(Carne), comida_de_carne, "y sale del almacén");
     assert_eq!(tc.almacen[Carne.indice()], -comida_de_carne, "la tendencia de la carne es lo que se come");
+    // 2026-12-02: la tendencia guarda lo que comió cada uno, su necesidad y la saciedad, y la plaza lo enseña tal cual.
+    assert_eq!((tc.necesidad_poblacion, tc.necesidad_guarnicion, tc.saciedad), (poblacion, guarnicion, saciedad));
+    assert_eq!(tc.comida_poblacion[Carne.indice()] + tc.comida_guarnicion[Carne.indice()], comida_de_carne, "lo comido, repartido entre población y guarnición");
+    assert_eq!(tc.comida_poblacion[Trigo.indice()] + tc.comida_guarnicion[Trigo.indice()], tc.consumido[Trigo.indice()]);
+    let dentro = nucleo::proyeccion::interior::asentamiento(&con, a).unwrap();
+    assert_eq!((dentro.necesidad_poblacion, dentro.necesidad_guarnicion, dentro.saciedad), (poblacion, guarnicion, saciedad));
+    assert_eq!(dentro.comida_guarnicion.unwrap().por_id.values().sum::<i64>(), tc.comida_guarnicion.iter().sum::<i64>(), "lo que comió de verdad, no la previsión");
 }
 
 /// 2026-11-10 (decisión del autor): con la carne pausada (`pausarConsumo`, del Gobernador o el Tesorero) ni la población ni la guarnición la comen: se queda entera en el almacén y el
@@ -166,7 +182,7 @@ fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
         assert_eq!(n.economia(a).unwrap().consumo_pausado, vec![Trigo]);
     }
     dar(&mut con_carne, a, Carne, 1_000_000);
-    let racion = con_carne.soldados_del_campamento(a) * RACION;
+    let racion = con_carne.soldados_de_guarnicion(a) * RACION;
     let habitantes = con_carne.economia(a).unwrap().poblacion.total();
     let base = por(habitantes * 1000, Reglas::default().economia.datos.poblacion.consumo_por_habitante);
     let nutricion = sin_nada.economia(a).unwrap().poblacion.nutricion;

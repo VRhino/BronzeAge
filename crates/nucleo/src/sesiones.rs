@@ -320,6 +320,17 @@ impl Actor {
                             (pb::DecisionReanudacion::ReanudaConDeltas, Some(Difusion::Delta(d)))
                         }
                     }
+                    // Nada del registro que el cliente vea, pero un hecho sumó a los contadores de los logros desde su versión (2026-12-02: una batalla ajena no toca su `HEROE`): lo de
+                    // fuera del registro.
+                    (None, _) if k < self.nucleo.contadores_en() => {
+                        let fuera = self.mesa.fuera_del_registro(&self.nucleo, sesion, a);
+                        if fuera.is_empty() {
+                            (pb::DecisionReanudacion::ReanudaSinNovedad, None)
+                        } else {
+                            let d = pb::Delta { ambito: Some(a.a_contrato(&|b| self.nucleo.uuid_de_batalla(b))), desde: k, hasta: v, cambios: fuera, eventos: Vec::new(), niebla: None };
+                            (pb::DecisionReanudacion::ReanudaConDeltas, Some(Difusion::Delta(d)))
+                        }
+                    }
                     // Lo tocado no cambió nada que el cliente vea (la ficha de la plaza sin cambios): nada que mandar. Sin novedad, el mundo no se movió: lo de fuera del registro se da por sabido.
                     (None, _) => {
                         self.mesa.recordar_foto(&self.nucleo, sesion, a);

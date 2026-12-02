@@ -82,6 +82,18 @@ fn mueren(clase: &mut i64, resto: &mut Mil, fraccion: i64) -> i64 {
     muertos
 }
 
+/// Lo que dejó un minuto de [`Poblacion::nutrir`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Nutrido {
+    /// El modificador de crecimiento de cada clase (ppm) para [`Poblacion::crecer`].
+    pub modificadores: [Mil; 3],
+    /// La saciedad con la que comió (ppm, `UNO` o más), que la guarnición de la plaza necesita.
+    pub saciedad: i64,
+    /// Lo que necesitaba comer, ya dividido por la saciedad, y lo que comió de verdad de cada bien (solo los que tuvieron algo), 2026-12-02: el cliente enseña cifras reales.
+    pub necesidad: Mil,
+    pub comido: Vec<(Recurso, Mil)>,
+}
+
 /// Tope de iteraciones del punto fijo de la saciedad (la sucesión crece y está acotada: en la práctica converge en menos de cinco).
 const ITERACIONES_DE_SACIEDAD: usize = 8;
 
@@ -182,15 +194,20 @@ impl Poblacion {
     /// Un minuto de comida y hambre (`avanzarNutricionPoblacion`). La población come del `almacen` con las reglas de [`Poblacion::comida`] (saciedad, acompañamiento y básicos a
     /// partes iguales), salvo los `pausados` (2026-11-10: no se comen, como si no quedaran); sin trigo no hay red: lo que no cubra el resto es hambre.
     /// Devuelve el modificador de crecimiento de cada clase (ppm) para [`Poblacion::crecer`]: de cada bien, `1 + (M − 1) × cobertura` para las clases que lo reciben, y todos
-    /// multiplicados; sin bienes, `UNO`; y la saciedad del minuto, que la guarnición de la plaza necesita. Con la nutrición en el umbral (0) la plaza entra en recuperación y muere
-    /// la fracción de cada clase; al llegar a 100 la recuperación termina.
-    pub fn nutrir(&mut self, r: &ReglasPoblacion, e: &Entorno, pausados: &[Recurso], almacen: &mut Almacen, sucesos: &mut Vec<Suceso>) -> ([Mil; 3], i64) {
+    /// multiplicados; sin bienes, `UNO`; la saciedad del minuto, que la guarnición de la plaza necesita; y la necesidad y lo comido ([`Nutrido`]). Con la nutrición en el umbral (0)
+    /// la plaza entra en recuperación y muere la fracción de cada clase; al llegar a 100 la recuperación termina.
+    pub fn nutrir(&mut self, r: &ReglasPoblacion, e: &Entorno, pausados: &[Recurso], almacen: &mut Almacen, sucesos: &mut Vec<Suceso>) -> Nutrido {
         let h = &r.hambre;
         let comida = self.comida(r, e.factor_consumo, pausados, almacen);
         let mut modificadores = [UNO; 3];
         let mut comido = 0;
+        let mut por_bien = vec![];
         for toma in &comida.tomas {
-            comido += almacen.consumir(toma.bien.recurso, toma.comido);
+            let n = almacen.consumir(toma.bien.recurso, toma.comido);
+            if n > 0 {
+                por_bien.push((toma.bien.recurso, n));
+            }
+            comido += n;
             for clase in (0..3).filter(|&c| toma.bien.clases[c]) {
                 modificadores[clase] = por(modificadores[clase], UNO + por(toma.bien.modificador - UNO, toma.cobertura));
             }
@@ -212,7 +229,7 @@ impl Poblacion {
         } else if self.nutricion >= 100_000 {
             self.recuperando = false;
         }
-        (modificadores, comida.saciedad)
+        Nutrido { modificadores, saciedad: comida.saciedad, necesidad: comida.necesidad, comido: por_bien }
     }
 
     /// Un minuto de crecimiento (`crecerPoblacion`): las tres clases a la vez, con el techo del nivel repartido en proporción. La tasa se
@@ -330,12 +347,17 @@ mod pruebas {
             let antes = almacen.clone();
             let prevista = p.comida_prevista(&r, UNO, &pausados, &almacen);
             let saciedad = p.saciedad(&r, UNO, &pausados, &almacen);
-            let (_, s) = p.clone().nutrir(&r, &entorno(), &pausados, &mut almacen, &mut vec![]);
+            let n = p.clone().nutrir(&r, &entorno(), &pausados, &mut almacen, &mut vec![]);
+            let s = n.saciedad;
             let mut comido: Vec<(Recurso, Mil)> = r.bienes.iter().map(|b| (b.recurso, antes.disponible(b.recurso) - almacen.disponible(b.recurso))).filter(|&(_, n)| n > 0).collect();
             let mut a = prevista.clone();
             a.sort();
             comido.sort();
             assert_eq!(a, comido, "con {pausados:?} pausados");
+            let mut dicho = n.comido.clone();
+            dicho.sort();
+            assert_eq!(dicho, comido, "lo comido que devuelve es lo que salió del almacén");
+            assert!(n.necesidad > 0 && n.necesidad <= comido.iter().map(|&(_, x)| x).sum::<Mil>(), "con todo de sobra come su necesidad entera");
             assert_eq!(saciedad, s);
             assert!(pausados.iter().all(|x| prevista.iter().all(|(y, _)| y != x)), "lo pausado no se come");
         }
@@ -385,7 +407,7 @@ mod pruebas {
         let r = Reglas::cargar().poblacion;
         let (mut p, e, mut s) = (Poblacion::nueva(&r), entorno(), vec![]);
         for _ in 0..4 {
-            assert_eq!(p.nutrir(&r, &e, &[], &mut trigo(0), &mut s).0, SIN_BIENES);
+            assert_eq!(p.nutrir(&r, &e, &[], &mut trigo(0), &mut s).modificadores, SIN_BIENES);
         }
         assert!(s.is_empty() && !p.recuperando, "con nutrición 20 todavía no muere nadie ni hay recuperación");
         p.nutrir(&r, &e, &[], &mut trigo(0), &mut s);
@@ -482,7 +504,7 @@ mod pruebas {
         ];
         for (bienes, saciedad) in filas {
             let mut a = con_de_sobra(bienes);
-            let (_, s) = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+            let s = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).saciedad;
             assert_eq!(s, saciedad, "con {bienes:?}");
             let comido: Mil = bienes.iter().map(|&b| 10_000_000 - a.disponible(b)).sum();
             assert_eq!(comido, razon(100_000, saciedad), "come la necesidad base entre la saciedad con {bienes:?}");
@@ -495,7 +517,7 @@ mod pruebas {
         // Con vino (2 por cada 1000 habitantes y minuto, entre la saciedad 1,3) y 3 básicos de sobra: S = 1 + 0,3 (vino) + 0,15 (carne) + 0,15 (pan).
         let p = con(1000, 0, 0, 100_000);
         let mut a = con_de_sobra(&[Trigo, Carne, Pan, Vino]);
-        let (_, s) = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+        let s = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).saciedad;
         assert_eq!(s, 1_600_000);
         let comido = |x| 10_000_000 - a.disponible(x);
         assert_eq!(comido(Vino), razon(2_000, s));
@@ -510,7 +532,7 @@ mod pruebas {
         // El trigo tiene 10 de los 25,6 de su parte: carne y pan ponen cada uno la mitad de lo que falta. Con carne y pan, S = 1,3 y la necesidad, 76.923.
         let mut a = con_bienes(&[(Trigo, 10_000), (Carne, 10_000_000), (Pan, 10_000_000)]);
         let prevista = p.comida_prevista(&r, UNO, &[], &a);
-        let (_, s) = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+        let s = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).saciedad;
         assert_eq!(s, 1_300_000);
         let toma = |x| prevista.iter().find(|t| t.0 == x).map_or(0, |t| t.1);
         assert_eq!(toma(Trigo), 10_000, "se lleva todo lo que tiene");
@@ -525,7 +547,7 @@ mod pruebas {
         // La nobleza pide vino a 2 por 1000 habitantes y minuto entre la saciedad; hay solo 1 de vino en el almacén: cobertura = 1 / (2 / S), y S = 1 + 0,3 × cobertura (punto fijo).
         let mut p = con(0, 0, 1000, 100_000);
         let mut a = con_bienes(&[(Trigo, 10_000_000), (Vino, 1_000)]);
-        let (m, s) = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+        let Nutrido { modificadores: m, saciedad: s, .. } = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
         let cobertura = razon(1_000, razon(2_000, s));
         assert!((500_000..700_000).contains(&cobertura), "algo más de la mitad, porque la saciedad baja la parte: {cobertura}");
         assert!((s - (UNO + por(300_000, cobertura))).abs() <= 2, "la saciedad es el punto fijo: {s}");
@@ -538,11 +560,11 @@ mod pruebas {
         let r = Reglas::cargar().poblacion;
         let mut p = con(100, 100, 100, 100_000);
         let mut a = con_de_sobra(&[Trigo, Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo]);
-        let (m, _) = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+        let m = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).modificadores;
         assert_eq!(m, [2_400_000, 1_800_000, 4_218_750], "pesants pan ×2 y carne ×1,2; artesanos queso ×1,5 y carne; nobleza carne, vino, cerveza y los dos aceites");
         // Pausado el sésamo, la nobleza no recibe su ×1,25 y el bien se queda entero.
         let mut b = con_de_sobra(&[Trigo, Carne, Aceite, AceiteSesamo]);
-        let (m, _) = con(0, 0, 100, 100_000).nutrir(&r, &entorno(), &[AceiteSesamo], &mut b, &mut vec![]);
+        let m = con(0, 0, 100, 100_000).nutrir(&r, &entorno(), &[AceiteSesamo], &mut b, &mut vec![]).modificadores;
         assert_eq!(m, [1_200_000, 1_200_000, 1_800_000], "carne ×1,2 para las tres clases; la nobleza, además, aceite ×1,5");
         assert_eq!(b.disponible(AceiteSesamo), 10_000_000);
     }
@@ -551,7 +573,7 @@ mod pruebas {
     fn con_el_trigo_pausado_y_nada_mas_la_plaza_pasa_hambre_y_con_otros_basicos_no() {
         let r = Reglas::cargar().poblacion;
         let (mut p, mut a) = (con(400, 0, 0, 100_000), con_de_sobra(&[Trigo]));
-        let (m, s) = p.nutrir(&r, &entorno(), &[Trigo], &mut a, &mut vec![]);
+        let Nutrido { modificadores: m, saciedad: s, .. } = p.nutrir(&r, &entorno(), &[Trigo], &mut a, &mut vec![]);
         assert_eq!((m, s, a.disponible(Trigo)), (SIN_BIENES, UNO, 10_000_000), "no se come el trigo pausado");
         assert_eq!(p.nutricion, 100_000 - r.hambre.degradacion_sin_comida, "sin red: suministro 0");
         // Con pan y carne el grueso se reparte entre los dos y no pasa hambre.
@@ -560,7 +582,7 @@ mod pruebas {
         assert_eq!(q.nutricion, 90_000 + r.hambre.regeneracion_por_minuto);
         // Con solo carne y a medias de lo que necesita, la nutrición baja en proporción a lo que falta: 20 de los 40 · 1/1,15 (S: la carne cubre toda su parte, 0,15) = 34,8.
         let (mut t, mut c) = (con(400, 0, 0, 100_000), con_bienes(&[(Carne, 20_000)]));
-        let (_, s) = t.nutrir(&r, &entorno(), &[Trigo], &mut c, &mut vec![]);
+        let s = t.nutrir(&r, &entorno(), &[Trigo], &mut c, &mut vec![]).saciedad;
         assert_eq!(c.disponible(Carne), 0);
         assert_eq!(t.nutricion, 100_000 - por(r.hambre.degradacion_sin_comida, UNO - razon(20_000, razon(40_000, s))));
     }

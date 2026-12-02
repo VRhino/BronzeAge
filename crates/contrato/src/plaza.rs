@@ -99,4 +99,7 @@ campos_de_la_plaza!(
     estilo_epoca,
     comida_poblacion,
     comida_guarnicion,
+    necesidad_poblacion,
+    necesidad_guarnicion,
+    saciedad,
 );
