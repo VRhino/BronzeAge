@@ -1,4 +1,4 @@
-//! Quién entra en la batalla y el comandante en el ticket, pasos 3 y 7 del Séquito (entrada 82; Sequito.md §5 y §9, Combate §3.1, Batalla_Unity_Ciclo §3): con más héroes que plazas entran
+//! Quién entra en la batalla y el comandante en el ticket (entrada 82; Combate §3.1, Batalla_Unity_Ciclo §4): con más héroes que plazas entran
 //! primero los humanos, luego los mercenarios de los Séquitos por rondas (uno por comandante presente, en la prioridad que cada uno fijó) y al final los demás bots; un bando sin humanos se
 //! ordena como siempre. El comando `priorizar_sequito` fija esa prioridad. La ordenación es pura (`combate::seleccion`) y se prueba con datos; las pruebas sobre el mundo real (artefacto
 //! `generador/salida/mundo/mundo-*.bin`; se omiten si no está) montan un combate con números en campo abierto y la batalla de Unity.

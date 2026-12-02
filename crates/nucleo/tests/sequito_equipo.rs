@@ -1,4 +1,4 @@
-//! El equipo y el loadout del mercenario elegidos por su comandante, paso 8 (entrada 82; Sequito.md §8 y Mercenarios_Por_Contrato §3.7): poner piezas del mercenario o prestadas, juntos en un
+//! El equipo y el loadout del mercenario elegidos por su comandante (entrada 82; Mercenarios_Por_Contrato §3.7): poner piezas del mercenario o prestadas, juntos en un
 //! lugar y sin tropa en batalla; elegir su loadout; lo fijado que el mercenario no cambia; soltarlo; la devolución de lo prestado al acabar el contrato o al volver al pool; y lo que ven el
 //! comandante y el mercenario. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 

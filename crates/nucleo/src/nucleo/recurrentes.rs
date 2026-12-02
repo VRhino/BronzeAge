@@ -102,7 +102,7 @@ impl Nucleo {
             return;
         }
         let contrato = self.estado.contratos.contratos.get(&h);
-        // El mercenario personal no es de la Facción de su comandante ni de ninguna plaza: no cuenta como miembro en sus misiones colectivas (Sequito.md §3.1).
+        // El mercenario personal no es de la Facción de su comandante ni de ninguna plaza: no cuenta como miembro en sus misiones colectivas (Mercenarios_Por_Contrato §3.4).
         if contrato.is_some_and(|c| c.es_personal()) {
             return;
         }

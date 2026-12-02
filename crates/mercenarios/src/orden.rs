@@ -28,7 +28,7 @@ fn objetivo_valido(faccion: u32, tipo: TipoOrden, objetivo: &Objetivo, s: &Situa
     }
 }
 
-/// ¿Vale el objetivo para lo que el comandante `comandante`, de la Facción `faccion` si tiene una, ordena a un integrante de su Séquito? (Sequito.md §3.2) Sin cargos ni rango: la da él y nadie más.
+/// ¿Vale el objetivo para lo que el comandante `comandante`, de la Facción `faccion` si tiene una, ordena a un integrante de su Séquito? (Mercenarios_Por_Contrato §3.4) Sin cargos ni rango: la da él y nadie más.
 /// `guardar` pide algo de su Facción, y sin Facción no hay nada que guardar; `unirse` es a su propia columna. `atacar` no es del Séquito: lo rechaza el trabajo (`admite`).
 pub fn comandante_ordena(faccion: Option<u32>, comandante: u64, tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion) -> Result<(), ErrorOrden> {
     let vale = match (tipo, objetivo) {
@@ -67,7 +67,7 @@ fn puede_dar(puesto: Puesto, tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion
 /// El puesto de más rango de `puestos` que alcanza a este mercenario y puede dar esta orden (§6.5). Antes mira que el objetivo valga para la orden (§6.1).
 /// `residencia`: la plaza donde reside el mercenario, si reside en una. `ordenante`: quien da la orden y tiene esos `puestos`.
 pub fn puesto_para_ordenar(c: &Contrato, residencia: Option<u64>, puestos: &[Puesto], tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion, ordenante: u64) -> Result<Puesto, ErrorOrden> {
-    // Ningún cargo alcanza a un integrante de un Séquito, ni siquiera al cedido (Sequito.md §3.2): solo le ordena su comandante.
+    // Ningún cargo alcanza a un integrante de un Séquito, ni siquiera al cedido (Mercenarios_Por_Contrato §3.4): solo le ordena su comandante.
     let faccion = c.faccion().filter(|_| c.comandante().is_none()).ok_or(ErrorOrden::SinAlcance)?;
     if !objetivo_valido(faccion, tipo, objetivo, s) {
         return Err(ErrorOrden::ObjetivoInvalido);
@@ -78,7 +78,7 @@ pub fn puesto_para_ordenar(c: &Contrato, residencia: Option<u64>, puestos: &[Pue
 /// ¿Admite el trabajo del contrato esta orden? (§6.4, tabla TRABAJOS_MERCENARIOS).
 /// `distancia`: del objetivo de la orden al del contrato, para `atacar_en_radio`; sin ella, esa orden no se admite.
 pub fn admite(d: &Datos, c: &Contrato, tipo: TipoOrden, objetivo: &Objetivo, distancia: Option<Mil>) -> Result<(), ErrorOrden> {
-    // Un cedido solo ataca yendo en la columna de su comandante, como un personal (Sequito.md §3.2 y §6.3), aunque su trabajo, el permanente, admita `atacar`.
+    // Un cedido solo ataca yendo en la columna de su comandante, como un personal (Mercenarios_Por_Contrato §3.4 y §6.7), aunque su trabajo, el permanente, admita `atacar`.
     if c.cedido_a.is_some() && tipo == TipoOrden::Atacar {
         return Err(ErrorOrden::FueraDeContrato);
     }

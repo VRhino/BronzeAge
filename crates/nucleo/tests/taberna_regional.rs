@@ -583,7 +583,7 @@ fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o
     assert_eq!(mc::rechazo(&mut sin.n, "eva", c), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA, "una plaza sin Taberna no sirve");
 }
 
-/// Un jugador, aunque no tenga cargo, contrata desde la taberna de su plaza el servicio personal de un bot de la región (Sequito.md §3): paga con sus monedas, que es lo que se usa sin
+/// Un jugador, aunque no tenga cargo, contrata desde la taberna de su plaza el servicio personal de un bot de la región (Mercenarios_Por_Contrato §3.4): paga con sus monedas, que es lo que se usa sin
 /// `pagar_con`, y nunca con el almacén ni el fondo de la plaza, aunque sea el Rey y pudiera pagar con ellos una firma de la Facción.
 #[test]
 fn desde_la_taberna_un_jugador_contrata_su_sequito_con_sus_monedas_y_nunca_con_la_plaza() {

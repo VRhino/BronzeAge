@@ -634,7 +634,7 @@ pub enum Comando {
     OrdenarMercenario { heroe: u64, mercenarios: Vec<u64>, tipo: TipoOrden, objetivo: ObjetivoMercenario },
     /// El Rey o el Embajador cambian a un permanente a otra plaza de la Facción, sin cooldown (§6.2).
     MudarMercenario { heroe: u64, mercenario: u64, plaza: u64 },
-    /// El comandante fija el orden de su Séquito: su lista entera, sin repetidos, de la primera prioridad a la última (Sequito.md §5).
+    /// El comandante fija el orden de su Séquito: su lista entera, sin repetidos, de la primera prioridad a la última (Mercenarios_Por_Contrato §3.4).
     PriorizarSequito { heroe: u64, mercenarios: Vec<u64> },
     /// Quien podría firmar el contrato lo acaba antes de tiempo (§6.2, §7).
     DespedirMercenario { heroe: u64, mercenario: u64 },
@@ -642,7 +642,7 @@ pub enum Comando {
     ValorarMercenario { heroe: u64, mercenario: u64, buena: bool },
     /// El mercenario reclama en su campamento base una escuadra de premio de rango de `tropa` (§8.3).
     ReclamarPremioDeRango { heroe: u64, tropa: Tropa },
-    /// El Rey o el Embajador proponen a `a`, un ciudadano jugador de la Facción, ceder a su Séquito un permanente del pool (Sequito.md §6.3; código 240). La propuesta dura 48 h.
+    /// El Rey o el Embajador proponen a `a`, un ciudadano jugador de la Facción, ceder a su Séquito un permanente del pool (Mercenarios_Por_Contrato §6.7; código 240). La propuesta dura 48 h.
     ProponerCesion { heroe: u64, mercenario: u64, a: u64 },
     /// El ciudadano a quien se propuso la cesión la acepta o la rechaza (código 241).
     ResponderCesion { heroe: u64, mercenario: u64, acepta: bool },
@@ -3562,11 +3562,11 @@ pub mod rechazos {
     pub const MERCENARIO_FUERA_DE_LICENCIA: &str = "mercenario.fuera_de_licencia";
     /// Desde la taberna solo se contrata a los mercenarios de los campamentos de su región (tanda 69 §8).
     pub const MERCENARIO_FUERA_DE_LA_REGION: &str = "mercenario.fuera_de_la_region";
-    /// La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Sequito §6.2).
+    /// La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Diplomacia_Facciones §3.5).
     pub const MERCENARIO_TOPE_PERMANENTES: &str = "mercenario.tope_permanentes";
-    /// El permanente ya está cedido a un Séquito o tiene una propuesta de cesión abierta: no se le propone otra ni lo muda un cargo (Sequito §6.3).
+    /// El permanente ya está cedido a un Séquito o tiene una propuesta de cesión abierta: no se le propone otra ni lo muda un cargo (Mercenarios_Por_Contrato §6.7).
     pub const MERCENARIO_CEDIDO: &str = "mercenario.cedido";
-    /// No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Sequito §6.3).
+    /// No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Mercenarios_Por_Contrato §6.7).
     pub const MERCENARIO_SIN_CESION: &str = "mercenario.sin_cesion";
     /// Lo que el comandante fijó del equipo o del loadout de un mercenario de su Séquito no lo cambia el mercenario, ni lo desplaza el comandante sin soltarlo antes (Mercenarios_Por_Contrato §3.7).
     pub const MERCENARIO_FIJADO: &str = "mercenario.fijado";
@@ -3937,7 +3937,7 @@ pub mod rechazos {
     pub const FACCION_SIN_REY: &str = "faccion.sin_rey";
     /// Un héroe humano pide entrar (o se acepta su solicitud) en una Facción de bots, la que tiene un Rey bot (2026-11-01).
     pub const FACCION_DE_BOTS: &str = "faccion.de_bots";
-    /// Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Sequito §6.1).
+    /// Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Diplomacia_Facciones §3.5).
     pub const FACCION_LLENA: &str = "faccion.llena";
     /// Un héroe bot pide entrar (o se acepta su solicitud) en una Facción cuyo Rey no es bot (2026-11-01).
     pub const FACCION_NO_ES_DE_BOTS: &str = "faccion.no_es_de_bots";

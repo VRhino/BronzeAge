@@ -1,4 +1,4 @@
-//! El Mando del comandante, paso 2 del Séquito (entrada 82; Mercenarios_Por_Contrato §8.4): la XP que gana por las batallas, los asedios, las defensas y las escoltas en que participan él y
+//! El Mando del comandante (entrada 82; Mercenarios_Por_Contrato §8.4): la XP que gana por las batallas, los asedios, las defensas y las escoltas en que participan él y
 //! algún mercenario de su Séquito, la curva de niveles, las plazas que abre, lo que ve el jugador y la foto. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las
 //! pruebas se omiten si no está.
 

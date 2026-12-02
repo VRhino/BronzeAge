@@ -16,7 +16,7 @@ impl Nucleo {
         self.estado.contratos.contratos.get(&mercenario).and_then(Contrato::comandante)
     }
 
-    /// ¿Está conectado `heroe`? Con la salida del mundo ya pedida (la gracia de la caída) o fuera del mundo, no (Sequito.md §3.3).
+    /// ¿Está conectado `heroe`? Con la salida del mundo ya pedida (la gracia de la caída) o fuera del mundo, no (Mercenarios_Por_Contrato §3.4).
     fn conectado(&self, heroe: u64) -> bool {
         self.heroe(heroe).is_some_and(|h| !h.heroe.presencia.fuera && h.heroe.presencia.desconecta_en.is_none())
     }

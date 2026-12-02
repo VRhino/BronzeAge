@@ -88,7 +88,7 @@ impl Nucleo {
         self.es_marcado(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, mensaje, self.estado.version))
     }
 
-    /// Un mercenario personal no saca ni mete en los almacenes de la Facción de su comandante (plaza, pueblo, avanzada): recluta y repone en su campamento (`mercenario.prohibido`, Sequito.md §3.1).
+    /// Un mercenario personal no saca ni mete en los almacenes de la Facción de su comandante (plaza, pueblo, avanzada): recluta y repone en su campamento (`mercenario.prohibido`, Mercenarios_Por_Contrato §3.4).
     fn sin_almacen_de_la_faccion(&self, heroe: u64) -> Option<Respuesta> {
         self.es_personal(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, "un mercenario personal no usa los almacenes de la Facción: recluta y repone en su campamento", self.estado.version))
     }
@@ -96,7 +96,7 @@ impl Nucleo {
     /// Lo que un marcado solo hace con una orden `tipo` sobre `objetivo` (`mercenario.sin_orden`, §6.1).
     fn pide_orden(&self, heroe: u64, tipo: TipoOrden, objetivo: Objetivo) -> Option<Respuesta> {
         let contrato = self.estado.contratos.contratos.get(&heroe)?;
-        // El Séquito se une a la columna de su comandante: `unirse` a él vale para el ejército o la convocatoria donde va (Sequito.md §3.2).
+        // El Séquito se une a la columna de su comandante: `unirse` a él vale para el ejército o la convocatoria donde va (Mercenarios_Por_Contrato §3.4).
         let con_su_comandante = |o: &Orden| matches!(o.objetivo, Objetivo::Heroe(h) if self.va_dentro_de(h, &objetivo));
         let permitido = contrato.orden.as_ref().is_some_and(|o| o.tipo == tipo && (o.objetivo == objetivo || con_su_comandante(o)));
         (!permitido).then(|| self.rechazo_sin_orden())

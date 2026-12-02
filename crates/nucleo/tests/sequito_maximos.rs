@@ -1,4 +1,4 @@
-//! Máximo de miembros por nivel de Facción y tope de permanentes (Sequito §6.1 y §6.2, paso 4): con la Facción llena no se acepta otro ingreso (y sí al subir de nivel), los mercenarios no
+//! Máximo de miembros por nivel de Facción y tope de permanentes (entrada 82; Diplomacia_Facciones §3.5): con la Facción llena no se acepta otro ingreso (y sí al subir de nivel), los mercenarios no
 //! ocupan plaza de jugador, nadie sale por estar por encima, el permanente que pasa del tope se rechaza (el temporal no), y la Facción propia y el directorio dicen los máximos. Sobre el artefacto
 //! de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 

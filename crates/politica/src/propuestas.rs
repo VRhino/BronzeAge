@@ -85,7 +85,7 @@ pub enum ErrorPropuesta {
     TopeAlianzas(FaccionId),
     /// Ya hay una pendiente de esa clase entre las dos.
     YaPendiente,
-    /// La Facción resultante pasaría del máximo de miembros de su nivel (Sequito §6.1).
+    /// La Facción resultante pasaría del máximo de miembros de su nivel (Diplomacia_Facciones §3.5).
     Llena,
     NoExiste,
     Caducada,
@@ -208,7 +208,7 @@ fn experiencia_de_la_fusion(fs: &Facciones, a: FaccionId, b: FaccionId) -> Mil {
     fs.get(a).zip(fs.get(b)).map_or(0, |(x, y)| x.experiencia.max(y.experiencia))
 }
 
-/// Que los ciudadanos sin marca de `a` y de `b` juntos caben en el máximo del nivel que da `experiencia`, la de la Facción que queda (Sequito §6.1). Se mira al proponer y, de nuevo, al aceptar.
+/// Que los ciudadanos sin marca de `a` y de `b` juntos caben en el máximo del nivel que da `experiencia`, la de la Facción que queda (Diplomacia_Facciones §3.5). Se mira al proponer y, de nuevo, al aceptar.
 fn exigir_que_caben(fs: &Facciones, r: &Reglas, a: FaccionId, b: FaccionId, experiencia: Mil) -> Result<(), ErrorPropuesta> {
     let juntos = fs.get(a).zip(fs.get(b)).map_or(0, |(x, y)| x.sin_marca().count() + y.sin_marca().count());
     if juntos > crate::nivel::maximo_miembros(&r.nivel, crate::nivel::nivel(&r.nivel, experiencia)) as usize {

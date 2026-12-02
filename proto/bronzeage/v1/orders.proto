@@ -861,7 +861,7 @@ message OrdenMudarMercenario {
   string asentamiento_id = 2;
 }
 
-// El comandante fija el orden de su Séquito (Sequito §5): su lista entera, sin repetidos, de la primera prioridad a la última. Decide quién entra antes en una batalla con más héroes
+// El comandante fija el orden de su Séquito (Mercenarios_Por_Contrato §3.4): su lista entera, sin repetidos, de la primera prioridad a la última. Decide quién entra antes en una batalla con más héroes
 // que plazas.
 message OrdenPriorizarSequito {
   repeated string mercenario_ids = 1;
@@ -883,7 +883,7 @@ message OrdenReclamarPremioDeRango {
   string tropa_id = 1;
 }
 
-// El Rey o el Embajador proponen ceder un permanente del pool a un ciudadano jugador de su Facción (Sequito.md §6.3). La propuesta dura 48 h.
+// El Rey o el Embajador proponen ceder un permanente del pool a un ciudadano jugador de su Facción (Mercenarios_Por_Contrato §6.7). La propuesta dura 48 h.
 message OrdenProponerCesion {
   string mercenario_id = 1;
   string comandante_id = 2;              // a quien se cede: el futuro comandante

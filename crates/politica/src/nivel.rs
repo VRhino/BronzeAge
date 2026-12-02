@@ -65,12 +65,12 @@ pub fn cap_fundacion(r: &ReglasNivel, nivel: u32) -> u32 {
     por_nivel(&r.cap_fundacion, nivel)
 }
 
-/// Cuántos ciudadanos sin marca caben en una Facción de ese nivel (`MAXIMO_MIEMBROS_POR_NIVEL`, Sequito §6.1).
+/// Cuántos ciudadanos sin marca caben en una Facción de ese nivel (`MAXIMO_MIEMBROS_POR_NIVEL`, Diplomacia_Facciones §3.5).
 pub fn maximo_miembros(r: &ReglasNivel, nivel: u32) -> u32 {
     por_nivel(&r.maximo_miembros, nivel)
 }
 
-/// Cuántos contratos permanentes caben en una Facción de ese nivel: `base + ⌊(miembros máximos − miembrosBase) × porMiembroSobreBase⌋` (`TOPE_PERMANENTES`, Sequito §6.2).
+/// Cuántos contratos permanentes caben en una Facción de ese nivel: `base + ⌊(miembros máximos − miembrosBase) × porMiembroSobreBase⌋` (`TOPE_PERMANENTES`, Diplomacia_Facciones §3.5).
 pub fn maximo_permanentes(r: &ReglasNivel, nivel: u32) -> u32 {
     let de_mas = i64::from(maximo_miembros(r, nivel).saturating_sub(r.permanentes_miembros_base));
     r.permanentes_base + (de_mas * r.permanentes_por_miembro / 1_000_000) as u32

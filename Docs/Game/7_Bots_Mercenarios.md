@@ -119,3 +119,9 @@ contratos personales entre esos dos: 5 % desde 25, 10 % desde 50, 15 % desde 75 
 
 **Recursos.** Cada mercenario lleva lo suyo y repone su tropa con sus reglas de siempre. El comandante puede **entregarle recursos** de su carro, que pasan al almacén personal del
 mercenario, solo estando los dos juntos: en la misma columna, con las columnas pegadas o dentro del mismo sitio.
+
+**Equipo y loadout.** El comandante elige lo que lleva cada mercenario de su Séquito, estando los dos juntos dentro de una plaza, un pueblo o un campamento. Le pone piezas de la
+mochila del propio mercenario o le **presta** las suyas (cualquiera de los siete huecos, también el arma: la del mercenario se guarda aparte y vuelve a su mano al acabar el préstamo),
+con las mismas condiciones de clase, fuerza y nivel de equiparse un héroe. Elige también su **loadout** entre las escuadras que el mercenario ya tiene; las tropas no se prestan. Lo
+que el comandante elige queda **fijado**: el mercenario no lo cambia hasta que el comandante lo suelta o acaba el contrato, y lo demás lo sigue eligiendo él. Cuando acaba el contrato
+personal o el cedido vuelve a la Facción, lo prestado vuelve al almacén de objetos del comandante.

@@ -1,4 +1,4 @@
-//! La cesión de un permanente del pool al Séquito de un ciudadano (Mercenarios_Por_Contrato §6.7; Sequito.md §6.3).
+//! La cesión de un permanente del pool al Séquito de un ciudadano (Mercenarios_Por_Contrato §6.7).
 //!
 //! # El ciclo
 //! El pool son los permanentes de la Facción sin ceder: no es un lugar, y mientras están en él siguen a las órdenes de los cargos. El Rey o el Embajador proponen ceder uno a un ciudadano
@@ -38,7 +38,7 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { heroes, ..EventoNucleo::nuevo(codigo, t, datos) });
     }
 
-    /// `proponer_cesion` (Sequito.md §6.3): el Rey o el Embajador proponen ceder un permanente del pool de su Facción a `a`, un ciudadano jugador de ella, que puede ser el mismo. El mercenario sigue
+    /// `proponer_cesion` (Mercenarios_Por_Contrato §6.7): el Rey o el Embajador proponen ceder un permanente del pool de su Facción a `a`, un ciudadano jugador de ella, que puede ser el mismo. El mercenario sigue
     /// trabajando y no se reserva plaza. Un permanente con una propuesta abierta o ya cedido no admite otra.
     pub(super) fn proponer_cesion(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, a: u64) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;

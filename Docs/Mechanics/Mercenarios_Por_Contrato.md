@@ -2,8 +2,13 @@
 
 > **Implementado en Rust el 2026-11-01 (entrada 48).** Reglas puras en el crate `crates/mercenarios` (`tipos.rs`, `datos.rs`, `contrato.rs`, `orden.rs`, `progresion.rs`); la marca de
 > ciudadanía en `crates/politica`; el mundo en `crates/nucleo/src/nucleo/contratos/` (`firma`, `mando`, `fin`, `guardas`, `tropa`, `renombre`); lo que ve cada uno en
-> `crates/nucleo/src/proyeccion/mercenarios.rs` y `audiencia.rs`. Foto **BAN54** (hoy BAN69; solo se lee el formato vigente). El canon está en [`Docs/Game/7_Bots_Mercenarios.md`](../Game/7_Bots_Mercenarios.md).
+> `crates/nucleo/src/proyeccion/mercenarios.rs` y `audiencia.rs`. Foto **BAN54** (hoy BAN72; solo se lee el formato vigente). El canon está en [`Docs/Game/7_Bots_Mercenarios.md`](../Game/7_Bots_Mercenarios.md).
 > Todas las cifras son borradores que se calibran con bots (fase 7).
+>
+> **Implementado en Rust el 2026-12-02 (entrada 82): el Séquito.** El servicio personal de un héroe jugador (§3.4), su renovación y sus avisos (§3.5), la entrega de recursos (§3.6), el equipo y
+> el loadout que elige el comandante (§3.7), la cesión de un permanente (§6.7), el Mando (§8.4) y la lealtad (§8.5). Reglas puras en `crates/mercenarios` (`mando.rs`, `lealtad.rs`) y el mundo en
+> `crates/nucleo/src/nucleo/contratos/` (`cesion`, `xp_mando`, `lealtad`, `renovacion`, `entrega`, `equipo`). El orden de entrada en batalla está en [`Combate.md`](Combate.md) §3.1, el comandante
+> en el ticket en [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §4 y el máximo de miembros y el tope de permanentes en [`Diplomacia_Facciones.md`](Diplomacia_Facciones.md) §3.5. Foto **BAN72**.
 
 ## 1. Qué es
 
@@ -17,7 +22,7 @@ contrato es la única vía por la que un bot entra en una Facción humana (`Soli
 mercenarios es del cerebro de bots, no del motor: el motor solo sabe si un héroe es bot (`Controlador::Bot`) y si una Facción es de bots (su Rey lo es).
 
 - **Verificado contra:** la rama del hilo de mercenarios, 2026-11-01.
-- **Pruebas:** `crates/nucleo/tests/mercenarios_{firma,guardas,mando,fin,tropa,renombre,vistas,foto}.rs` y las internas de cada crate.
+- **Pruebas:** `crates/nucleo/tests/mercenarios_{firma,guardas,mando,fin,tropa,renombre,vistas,foto}.rs`, `crates/nucleo/tests/sequito_{contrato,mando,batalla,maximos,cesion,lealtad,recursos,equipo}.rs` y las internas de cada crate.
 
 ## 2. Cómo pertenece a la Facción
 

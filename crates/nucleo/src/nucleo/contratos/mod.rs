@@ -52,7 +52,7 @@ impl Nucleo {
         }
     }
 
-    /// Los mercenarios del Séquito de `heroe` (Sequito.md §3): los de su contrato personal y los permanentes que su Facción le ha cedido (§6.3), aunque su fin o su devolución estén
+    /// Los mercenarios del Séquito de `heroe` (Mercenarios_Por_Contrato §3.4): los de su contrato personal y los permanentes que su Facción le ha cedido (§6.3), aunque su fin o su devolución estén
     /// aplazados por una batalla. En el orden de prioridad que fijó (`priorizar_sequito`) y, los que no nombra, por id detrás.
     pub fn sequito_de(&self, heroe: u64) -> Vec<u64> {
         let prioridad = self.estado.contratos.prioridad_sequito.get(&heroe);
@@ -73,7 +73,7 @@ impl Nucleo {
         mando.plazas_de(mando.nivel(self.estado.contratos.mando.get(&heroe).copied().unwrap_or(0)))
     }
 
-    /// ¿Es `heroe` un mercenario personal de alguien? No usa los almacenes de la plaza de su comandante (Sequito.md §3.1); el cedido sí, como el permanente que es.
+    /// ¿Es `heroe` un mercenario personal de alguien? No usa los almacenes de la plaza de su comandante (Mercenarios_Por_Contrato §3.4); el cedido sí, como el permanente que es.
     pub(in crate::nucleo) fn es_personal(&self, heroe: u64) -> bool {
         self.estado.contratos.contratos.get(&heroe).is_some_and(Contrato::es_personal)
     }
@@ -97,7 +97,7 @@ impl Nucleo {
         }
     }
 
-    /// Quién oye un hecho del contrato de `mercenario`: él y la Facción que lo paga o, en el personal, él y su comandante (Sequito.md §3.3: la Facción no se entera).
+    /// Quién oye un hecho del contrato de `mercenario`: él y la Facción que lo paga o, en el personal, él y su comandante (Mercenarios_Por_Contrato §3.4: la Facción no se entera).
     fn oyen(mercenario: u64, c: Contratante) -> (Vec<u64>, Vec<u32>) {
         match c {
             Contratante::Faccion(f) => (vec![mercenario], vec![f]),

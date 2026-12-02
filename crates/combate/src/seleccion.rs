@@ -42,7 +42,7 @@ pub fn tope(r: &Reglas, asedio: bool) -> usize {
 }
 
 /// `alTopeDeBatalla`: los `tope` mejores, por nivel descendente, luego poder descendente, luego id ascendente. Con algún humano entre los candidatos, ese orden se mantiene
-/// dentro de cada grupo pero van antes los humanos, luego los mercenarios de los Séquitos y al final los demás bots (Sequito.md §5; [`humanos_primero`]).
+/// dentro de cada grupo pero van antes los humanos, luego los mercenarios de los Séquitos y al final los demás bots (Combate §3.1; [`humanos_primero`]).
 pub fn seleccionar(candidatos: &[Candidato], tope: usize) -> Seleccion {
     let mut entran = orden_de_entrada(candidatos);
     let apartados = entran.split_off(tope.min(entran.len()));

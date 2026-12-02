@@ -133,7 +133,7 @@ impl Ojos {
 fn andante(e: &Ejercito, facciones: &Facciones) -> Andante {
     let puntos: Vec<Vertice> = e.plan.vertices.iter().copied().chain(std::iter::once(Vertice { p: e.posicion, en: 0 })).collect();
     let heroes: Vec<u64> = e.columna.participantes.iter().map(|p| p.heroe).collect();
-    // La columna de un mercenario de un Séquito, solo, no lleva la bandera de la Facción de su comandante: lo que ve no es de ella (Sequito.md §3.1).
+    // La columna de un mercenario de un Séquito, solo, no lleva la bandera de la Facción de su comandante: lo que ve no es de ella (Mercenarios_Por_Contrato §3.4).
     let faccion = e.columna.faccion.filter(|_| !heroes.iter().all(|&h| facciones.marca_de(h) == Some(Marca::Sequito)));
     Andante { faccion, marcados: heroes.iter().copied().filter(|&h| facciones.marca_de(h).is_some()).collect(), heroes, plan: e.plan.clone(), quieto: e.posicion, caja: caja(&puntos, 0) }
 }

@@ -126,7 +126,7 @@ impl Nucleo {
 
     // ───────────────────────────── La valoración ─────────────────────────────
 
-    /// `valorar_mercenario` (§8.2, duda 2): quien firmó un contrato o el Rey de su Facción lo valora mientras queda abierto, una sola vez; el de un Séquito, su comandante (Sequito.md §3). Una buena suma lo que añade `buenaPct` a lo apuntado
+    /// `valorar_mercenario` (§8.2, duda 2): quien firmó un contrato o el Rey de su Facción lo valora mientras queda abierto, una sola vez; el de un Séquito, su comandante (Mercenarios_Por_Contrato §3.4). Una buena suma lo que añade `buenaPct` a lo apuntado
     /// y cuenta Bien valorado; una mala le quita a la ficha lo que el contrato dejó de valer y la Palabra cumplida que contó, si la contó (el grado ganado se queda). Un despido apuntó
     /// 0: valorarlo no cambia el renombre.
     pub(super) fn valorar_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, buena: bool) -> Result<Vec<u64>, Respuesta> {

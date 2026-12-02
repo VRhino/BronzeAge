@@ -53,7 +53,7 @@ enum Caducidad {
     Paz,
     /// Estuvo dentro de lo que acompañaba (`unirse`) y ya no lo está.
     Salida,
-    /// Su cesión a un Séquito empieza o acaba: las órdenes de antes se cancelan (Sequito.md §6.3).
+    /// Su cesión a un Séquito empieza o acaba: las órdenes de antes se cancelan (Mercenarios_Por_Contrato §6.7).
     Cesion,
 }
 
@@ -188,7 +188,7 @@ impl Nucleo {
         self.fijar_orden(mercenario, inicial);
     }
 
-    /// Cancela la orden vigente de `mercenario` porque su cesión empieza o acaba (Sequito.md §6.3) y le da la inicial de su contrato como es ahora: `unirse` a su comandante si está cedido, `guardar`
+    /// Cancela la orden vigente de `mercenario` porque su cesión empieza o acaba (Mercenarios_Por_Contrato §6.7) y le da la inicial de su contrato como es ahora: `unirse` a su comandante si está cedido, `guardar`
     /// la plaza donde reside si vuelve al pool. Sin orden vigente, solo le da esa inicial.
     pub(super) fn reiniciar_orden(&mut self, t: Instante, mercenario: u64) {
         if self.orden_de(mercenario).is_some() {
@@ -202,7 +202,7 @@ impl Nucleo {
     // ───────────────────────────── Órdenes ─────────────────────────────
 
     /// `ordenar_mercenario` (§6.1, §6.5; decisión 23 del plan): un cargo da la misma orden a entre 1 y 16 mercenarios de su Facción, a distancia. A los de su Séquito, solo el comandante, sin cargo ni rango
-    /// (Sequito.md §3.2): su orden la sustituye siempre la suya. Se comprueba cada uno con las reglas de
+    /// (Mercenarios_Por_Contrato §3.4): su orden la sustituye siempre la suya. Se comprueba cada uno con las reglas de
     /// siempre antes de tocar nada: si uno falla no entra ninguna y el rechazo lo nombra. Quien ya tiene esa misma orden (tipo y objetivo) se queda como está; si la tienen todos, no cambia nada.
     pub(super) fn ordenar_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenarios: &[u64], tipo: TipoOrden, objetivo: Objetivo) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
@@ -293,7 +293,7 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `priorizar_sequito` (Sequito.md §5): el comandante fija el orden de su Séquito, que decide quién de los suyos entra primero en una batalla con más héroes que plazas. La lista
+    /// `priorizar_sequito` (Mercenarios_Por_Contrato §3.4): el comandante fija el orden de su Séquito, que decide quién de los suyos entra primero en una batalla con más héroes que plazas. La lista
     /// es el Séquito entero, sin repetidos; vale desde ya y no toca las batallas que ya empezaron.
     pub(super) fn priorizar_sequito(&mut self, p: &Peticion, heroe: u64, mercenarios: &[u64]) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;

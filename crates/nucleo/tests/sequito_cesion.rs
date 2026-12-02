@@ -1,4 +1,4 @@
-//! La cesión de un permanente del pool al Séquito de un ciudadano, paso 5 (entrada 82; Sequito.md §6.3 y Mercenarios_Por_Contrato §6.7): quién propone y a quién, la propuesta de 48 h,
+//! La cesión de un permanente del pool al Séquito de un ciudadano (entrada 82; Mercenarios_Por_Contrato §6.7): quién propone y a quién, la propuesta de 48 h,
 //! aceptar (gratis, con plaza libre, cancela las órdenes, se aplaza en batalla) o rechazar, quién manda al cedido, revocar y devolver sin espera, el comandante que deja la Facción, el cambio de Rey,
 //! el fin del contrato permanente, lo que ven los miembros y la foto. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 

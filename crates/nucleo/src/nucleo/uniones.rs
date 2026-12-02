@@ -150,7 +150,7 @@ impl Nucleo {
     }
 
     /// Sin Facción no hay compañeros de columna, salvo el Séquito: `otra` solo se une a `base` si todos los suyos son mercenarios de un comandante que va en `base`
-    /// (Sequito.md §3.3: el mercenario de quien no tiene Facción «solo le acompaña»).
+    /// (Mercenarios_Por_Contrato §3.4: el mercenario de quien no tiene Facción «solo le acompaña»).
     fn sin_faccion_solo_su_sequito(&self, base: &Ejercito, otra: &Ejercito) -> Result<(), ErrorColumna> {
         let comandantes = Self::participantes_de(base);
         let es_su_sequito = |h: &u64| self.estado.contratos.contratos.get(h).and_then(|c| c.comandante()).is_some_and(|c| comandantes.contains(&c));

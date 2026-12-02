@@ -1,4 +1,4 @@
-//! Renovación a distancia y automática, avisos y lealtad con sus descuentos, paso 6 del Séquito (entrada 82; Mercenarios_Por_Contrato §3.5 y §8.5): el comandante renueva su contrato
+//! Renovación a distancia y automática, avisos y lealtad con sus descuentos (entrada 82; Mercenarios_Por_Contrato §3.5 y §8.5): el comandante renueva su contrato
 //! personal en persona o a distancia, lo deja renovarse solo, se le avisa antes del vencimiento, y cada pareja de comandante y mercenario gana lealtad, que se conserva y rebaja el contrato
 //! personal. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 

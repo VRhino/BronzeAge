@@ -340,9 +340,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.sin_premio` | `MERCENARIO_SIN_PREMIO` | No le queda ninguna escuadra de premio de rango por reclamar. |
 | `mercenario.fuera_de_licencia` | `MERCENARIO_FUERA_DE_LICENCIA` | La tropa está por encima del escalón que permite su rango, o no es de su leva propia ni la recluta su campamento. |
 | `mercenario.fuera_de_la_region` | `MERCENARIO_FUERA_DE_LA_REGION` | Desde la taberna solo se contrata a los mercenarios de los campamentos de su región (tanda 69 §8). |
-| `mercenario.tope_permanentes` | `MERCENARIO_TOPE_PERMANENTES` | La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Sequito §6.2). |
-| `mercenario.cedido` | `MERCENARIO_CEDIDO` | El permanente ya está cedido a un Séquito o tiene una propuesta de cesión abierta: no se le propone otra ni lo muda un cargo (Sequito §6.3). |
-| `mercenario.sin_cesion` | `MERCENARIO_SIN_CESION` | No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Sequito §6.3). |
+| `mercenario.tope_permanentes` | `MERCENARIO_TOPE_PERMANENTES` | La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Diplomacia_Facciones §3.5). |
+| `mercenario.cedido` | `MERCENARIO_CEDIDO` | El permanente ya está cedido a un Séquito o tiene una propuesta de cesión abierta: no se le propone otra ni lo muda un cargo (Mercenarios_Por_Contrato §6.7). |
+| `mercenario.sin_cesion` | `MERCENARIO_SIN_CESION` | No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Mercenarios_Por_Contrato §6.7). |
 | `mercenario.fijado` | `MERCENARIO_FIJADO` | Lo que el comandante fijó del equipo o del loadout de un mercenario de su Séquito no lo cambia el mercenario, ni lo desplaza el comandante sin soltarlo antes (Mercenarios_Por_Contrato §3.7). |
 | `mercenario.no_juntos` | `MERCENARIO_NO_JUNTOS` | El comandante y el mercenario no están juntos dentro de una misma plaza, pueblo o campamento (Mercenarios_Por_Contrato §3.7). |
 
@@ -651,7 +651,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `faccion.no_ciudadano` | `FACCION_NO_CIUDADANO` | El designado para Rey o Embajador no es ciudadano de la Facción. |
 | `faccion.sin_rey` | `FACCION_SIN_REY` | Nombrar Embajador en una Facción sin Rey. |
 | `faccion.de_bots` | `FACCION_DE_BOTS` | Un héroe humano pide entrar (o se acepta su solicitud) en una Facción de bots, la que tiene un Rey bot (2026-11-01). |
-| `faccion.llena` | `FACCION_LLENA` | Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Sequito §6.1). |
+| `faccion.llena` | `FACCION_LLENA` | Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Diplomacia_Facciones §3.5). |
 | `faccion.no_es_de_bots` | `FACCION_NO_ES_DE_BOTS` | Un héroe bot pide entrar (o se acepta su solicitud) en una Facción cuyo Rey no es bot (2026-11-01). |
 | `faccion.mercenario_ofrecido` | `FACCION_MERCENARIO_OFRECIDO` | Pide entrar en una Facción (o crearla) quien está en el tablón de un campamento como mercenario: primero retira su oferta. |
 | `residencia.cooldown` | `RESIDENCIA_COOLDOWN` | Cambió de residencia hace menos de `CIUDADANIA.cooldownCambioResidenciaDias`. |

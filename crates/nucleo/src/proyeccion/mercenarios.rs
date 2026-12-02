@@ -93,7 +93,7 @@ fn fin(f: Fin) -> &'static str {
     }
 }
 
-/// Una propuesta de cesión de `mercenario` (Sequito.md §6.3).
+/// Una propuesta de cesión de `mercenario` (Mercenarios_Por_Contrato §6.7).
 fn cesion(mercenario: u64, c: &Cesion) -> pb::PropuestaCesion {
     pb::PropuestaCesion { mercenario_id: ids::heroe(mercenario), comandante_id: ids::heroe(c.a), propuesta_por_id: ids::heroe(c.por), vence_en_ms: c.hasta, aceptada: c.aceptada }
 }

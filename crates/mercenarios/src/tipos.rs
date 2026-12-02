@@ -15,7 +15,7 @@ pub enum Trabajo {
     Atacar,
     Acompanar,
     Permanente,
-    /// El contrato personal de un héroe jugador, que entra en su Séquito (Sequito.md §3): su objetivo es el propio comandante.
+    /// El contrato personal de un héroe jugador, que entra en su Séquito (Mercenarios_Por_Contrato §3.4): su objetivo es el propio comandante.
     ServicioPersonal,
 }
 
@@ -186,7 +186,7 @@ pub enum Fin {
     FaccionPerdida,
 }
 
-/// Quién paga un contrato y quién le manda: una Facción, con sus cargos, o el héroe jugador que lo contrató para sí y lo lleva en su Séquito (Sequito.md §3). La espera de recontrato y la
+/// Quién paga un contrato y quién le manda: una Facción, con sus cargos, o el héroe jugador que lo contrató para sí y lo lleva en su Séquito (Mercenarios_Por_Contrato §3.4). La espera de recontrato y la
 /// valoración son de cada contratante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Contratante {
@@ -219,7 +219,7 @@ pub struct Contrato {
     pub fin_aplazado: Option<Fin>,
     /// Renombre ganado con este contrato y aún sin apuntar (el del temporal se apunta al acabar).
     pub renombre: u32,
-    /// El comandante a cuyo Séquito está cedido este permanente de la Facción (Sequito.md §6.3): el contrato sigue siendo de la Facción, pero solo le ordena él.
+    /// El comandante a cuyo Séquito está cedido este permanente de la Facción (Mercenarios_Por_Contrato §6.7): el contrato sigue siendo de la Facción, pero solo le ordena él.
     pub cedido_a: Option<u64>,
     /// La cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe la batalla del cedido.
     pub devolucion_aplazada: bool,
@@ -328,7 +328,7 @@ pub struct Oferta {
     pub desde: Instante,
 }
 
-/// Una propuesta de cesión de un permanente del pool a un ciudadano (Sequito.md §6.3). Dura hasta `hasta`; aceptada con el mercenario en batalla, reserva la plaza del comandante y se cumple al acabar.
+/// Una propuesta de cesión de un permanente del pool a un ciudadano (Mercenarios_Por_Contrato §6.7). Dura hasta `hasta`; aceptada con el mercenario en batalla, reserva la plaza del comandante y se cumple al acabar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cesion {
     /// A quién se propone ceder: el futuro comandante.
@@ -403,7 +403,7 @@ pub struct EstadoContratos {
     pub cesiones: BTreeMap<u64, Cesion>,
     /// Por comandante: su XP de Mando (§8.4), desde la primera que gana. Nunca baja.
     pub mando: BTreeMap<u64, u32>,
-    /// Por comandante: el orden en que fijó los mercenarios de su Séquito (Sequito.md §5). Sin él, o para los que no nombra, van por id.
+    /// Por comandante: el orden en que fijó los mercenarios de su Séquito (Mercenarios_Por_Contrato §3.4). Sin él, o para los que no nombra, van por id.
     pub prioridad_sequito: BTreeMap<u64, Vec<u64>>,
     /// Por (comandante, mercenario): su lealtad (§8.5). Se conserva al acabar el contrato y no baja por inactividad.
     pub lealtad: BTreeMap<(u64, u64), Lealtad>,

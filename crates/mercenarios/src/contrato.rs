@@ -94,7 +94,7 @@ pub fn duracion(dias: u8) -> Instante {
 }
 
 /// La orden inicial del contrato `c` (§6.3, §6.4): la que dice su fila de `TRABAJOS_MERCENARIOS` sobre su objetivo, dada por quien lo firmó en `t`, sin puesto: no tiene rango. La del permanente es `guardar`
-/// de la plaza donde reside (`residencia`), no de su objetivo, y sin plaza no tiene ninguna; la del cedido es la de un personal, `unirse` a su comandante (Sequito.md §6.3). `contra` es la Facción dueña del objetivo en `t`, que solo guarda un `atacar`;
+/// de la plaza donde reside (`residencia`), no de su objetivo, y sin plaza no tiene ninguna; la del cedido es la de un personal, `unirse` a su comandante (Mercenarios_Por_Contrato §6.7). `contra` es la Facción dueña del objetivo en `t`, que solo guarda un `atacar`;
 /// `ir_a` y `atacar` caducan a las `plazoOrdenHoras` (decisión 6 del plan).
 pub fn orden_inicial(d: &Datos, c: &Contrato, residencia: Option<u64>, contra: Option<u32>, t: Instante) -> Option<Orden> {
     let (tipo, objetivo) = match c.cedido_a {

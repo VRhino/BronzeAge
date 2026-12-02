@@ -1,4 +1,4 @@
-//! La entrega de recursos del comandante a su Séquito, paso 6 del Séquito (entrada 82; Mercenarios_Por_Contrato §3.6): del carro del comandante al almacén personal de un mercenario
+//! La entrega de recursos del comandante a su Séquito (entrada 82; Mercenarios_Por_Contrato §3.6): del carro del comandante al almacén personal de un mercenario
 //! suyo (personal o cedido), estando juntos (en la misma columna, con las columnas a la puerta una de otra o dentro del mismo lugar), entera o nada. Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 

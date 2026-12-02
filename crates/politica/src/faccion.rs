@@ -25,7 +25,7 @@ pub enum Derrota {
 pub enum Marca {
     Temporal,
     Permanente,
-    /// Un mercenario del Séquito de un ciudadano (Sequito.md §3.1): sigue a su comandante de Facción, con su bando y sus puertas, sin ser miembro de ella. Cuando el comandante cambia de Facción, la marca va con él.
+    /// Un mercenario del Séquito de un ciudadano (Mercenarios_Por_Contrato §3.4): sigue a su comandante de Facción, con su bando y sus puertas, sin ser miembro de ella. Cuando el comandante cambia de Facción, la marca va con él.
     Sequito,
 }
 
@@ -72,12 +72,12 @@ impl Faccion {
         self.marcas.values().filter(|&&m| m == Marca::Permanente).count()
     }
 
-    /// Sin plaza para otro miembro: los ciudadanos sin marca han llegado al máximo de su nivel (Sequito §6.1). Por encima también lo está, y nadie sale por eso.
+    /// Sin plaza para otro miembro: los ciudadanos sin marca han llegado al máximo de su nivel (Diplomacia_Facciones §3.5). Por encima también lo está, y nadie sale por eso.
     pub fn llena(&self, r: &Reglas) -> bool {
         self.sin_marca().count() >= nivel::maximo_miembros(&r.nivel, self.nivel(r)) as usize
     }
 
-    /// Sin sitio para otro permanente: ya tiene los de su nivel o más (Sequito §6.2).
+    /// Sin sitio para otro permanente: ya tiene los de su nivel o más (Diplomacia_Facciones §3.5).
     pub fn sin_sitio_de_permanente(&self, r: &Reglas) -> bool {
         self.permanentes() >= nivel::maximo_permanentes(&r.nivel, self.nivel(r)) as usize
     }
@@ -106,7 +106,7 @@ pub enum ErrorFaccion {
     NoCiudadano,
     /// La Facción no tiene Rey (para designar Embajador).
     SinRey,
-    /// La Facción no admite más miembros (pedir o aceptar el ingreso): tiene los que caben en su nivel (Sequito §6.1).
+    /// La Facción no admite más miembros (pedir o aceptar el ingreso): tiene los que caben en su nivel (Diplomacia_Facciones §3.5).
     Llena,
     /// Es un mercenario contratado (marcado): no deja la Facción por su cuenta ni puede ser Rey ni Embajador.
     Marcado,

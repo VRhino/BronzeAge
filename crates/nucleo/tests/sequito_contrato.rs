@@ -1,4 +1,4 @@
-//! El contrato personal del Séquito, paso 1 (entrada 82; Sequito.md §1 a §3 y Mercenarios_Por_Contrato §3a): un héroe jugador, con o sin Facción y con o sin cargo, contrata a un bot del tablón
+//! El contrato personal del Séquito (entrada 82; Mercenarios_Por_Contrato §3.4): un héroe jugador, con o sin Facción y con o sin cargo, contrata a un bot del tablón
 //! para sí, con su dinero, y entra en su Séquito, que tiene una plaza. No es ciudadano (lleva la marca `sequito` mientras su comandante tiene Facción), solo le ordena su comandante, le sigue si
 //! cambia de Facción, no usa los almacenes de las plazas ni da memoria de mapa a la Facción, y su espera de recontrato y su valoración son por contratante. Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
@@ -37,7 +37,7 @@ macro_rules! con_mundo {
     };
 }
 
-/// Lo que vale por nivel un héroe sin tropa, en oro: la tarifa de la Facción, la misma del tablón (Sequito.md §3, multiplicador 1,0).
+/// Lo que vale por nivel un héroe sin tropa, en oro: la tarifa de la Facción, la misma del tablón (Mercenarios_Por_Contrato §3.4, multiplicador 1,0).
 const UN_DIA: i64 = 1_000;
 const TRES_DIAS: i64 = 2_000;
 const SIETE_DIAS: i64 = 4_000;

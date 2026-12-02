@@ -246,7 +246,7 @@ impl Nucleo {
         *m = m.saturating_add(monedas);
     }
 
-    /// Su comandante acaba de cambiar de Facción (`tras_cambiar_de_faccion`): su Séquito personal le sigue con su contrato (Sequito.md §3.3). La marca `sequito` pasa a la nueva Facción, o desaparece si
+    /// Su comandante acaba de cambiar de Facción (`tras_cambiar_de_faccion`): su Séquito personal le sigue con su contrato (Mercenarios_Por_Contrato §3.4). La marca `sequito` pasa a la nueva Facción, o desaparece si
     /// se queda sin ella, y las órdenes de guardar de la vieja caducan porque ya no son de la Facción de quien manda. Un cedido no: su contrato es de la Facción que el comandante deja, y vuelve al pool (§6.3).
     pub(in crate::nucleo) fn sequito_sigue_a_su_comandante(&mut self, t: Instante, comandante: u64) {
         let nueva = self.estado.politica.facciones.faccion_de(comandante);
@@ -314,7 +314,7 @@ impl Nucleo {
     /// `contratar_mercenario` (§3, §5): un cargo de una Facción humana contrata, en persona y pagando con el oro de su carro o de su almacén personal, o con sus monedas ([`Nucleo::bolsa_en_campamento`]), a
     /// un bot del tablón de un campamento. El mercenario
     /// entra en la Facción con su marca, con la orden inicial de su trabajo; el permanente pasa a residir en la plaza `residencia`, sin cooldown. Un jugador, con o sin Facción o cargo,
-    /// contrata para sí con `servicio_personal` sobre sí mismo (Sequito.md §3): entra en su Séquito, con la marca `sequito` en su Facción si tiene una, y su orden inicial es `unirse` a él.
+    /// contrata para sí con `servicio_personal` sobre sí mismo (Mercenarios_Por_Contrato §3.4): entra en su Séquito, con la marca `sequito` en su Facción si tiene una, y su orden inicial es `unirse` a él.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn contratar_mercenario(
         &mut self,
