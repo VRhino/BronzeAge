@@ -640,6 +640,12 @@ pub enum Comando {
     ValorarMercenario { heroe: u64, mercenario: u64, buena: bool },
     /// El mercenario reclama en su campamento base una escuadra de premio de rango de `tropa` (§8.3).
     ReclamarPremioDeRango { heroe: u64, tropa: Tropa },
+    /// El Rey o el Embajador proponen a `a`, un ciudadano jugador de la Facción, ceder a su Séquito un permanente del pool (Sequito.md §6.3; código 240). La propuesta dura 48 h.
+    ProponerCesion { heroe: u64, mercenario: u64, a: u64 },
+    /// El ciudadano a quien se propuso la cesión la acepta o la rechaza (código 241).
+    ResponderCesion { heroe: u64, mercenario: u64, acepta: bool },
+    /// El Rey o el Embajador revocan la cesión de un permanente, o su comandante lo devuelve: vuelve al pool (código 242).
+    AcabarCesion { heroe: u64, mercenario: u64 },
 }
 
 /// El prefijo del actor de los mensajes del servidor de batalla: `batalla-servidor:<id>` (§8).
@@ -879,6 +885,9 @@ impl Comando {
             | Comando::MudarMercenario { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
+            | Comando::ProponerCesion { .. }
+            | Comando::ResponderCesion { .. }
+            | Comando::AcabarCesion { .. }
             | Comando::ReclamarPremioDeRango { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
@@ -1016,6 +1025,9 @@ impl Comando {
                 | Comando::OrdenarMercenario { .. }
                 | Comando::DespedirMercenario { .. }
                 | Comando::ValorarMercenario { .. }
+                | Comando::ProponerCesion { .. }
+                | Comando::ResponderCesion { .. }
+                | Comando::AcabarCesion { .. }
                 | Comando::RegistrarAsignacion { .. }
                 | Comando::ConfirmarInicio { .. }
                 | Comando::RegistrarTokens { .. }
@@ -1317,7 +1329,12 @@ impl Comando {
                 i.asentamientos.push(*asentamiento)
             }
             Comando::OfrecerseComoMercenario { heroe } | Comando::RetirarOferta { heroe } | Comando::ReclamarPremioDeRango { heroe, .. } => i.heroes.push(*heroe),
-            Comando::ProrrogarContrato { heroe, mercenario, .. } | Comando::DespedirMercenario { heroe, mercenario } | Comando::ValorarMercenario { heroe, mercenario, .. } => i.heroes.extend([*heroe, *mercenario]),
+            Comando::ProrrogarContrato { heroe, mercenario, .. }
+            | Comando::DespedirMercenario { heroe, mercenario }
+            | Comando::ValorarMercenario { heroe, mercenario, .. }
+            | Comando::ProponerCesion { heroe, mercenario, .. }
+            | Comando::ResponderCesion { heroe, mercenario, .. }
+            | Comando::AcabarCesion { heroe, mercenario } => i.heroes.extend([*heroe, *mercenario]),
             Comando::ContratarMercenario { heroe, mercenario, residencia, .. } => {
                 i.heroes.extend([*heroe, *mercenario]);
                 i.asentamientos.extend(*residencia);
@@ -2509,6 +2526,23 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u8(tropa_a_u8(*tropa));
             }
+            Comando::ProponerCesion { heroe, mercenario, a } => {
+                w.u8(240);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.u64(*a);
+            }
+            Comando::ResponderCesion { heroe, mercenario, acepta } => {
+                w.u8(241);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.bool(*acepta);
+            }
+            Comando::AcabarCesion { heroe, mercenario } => {
+                w.u8(242);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+            }
             Comando::AdoptarTecnologia { heroe, faccion, tecnologia } => {
                 w.u8(175);
                 w.u64(*heroe);
@@ -3069,6 +3103,9 @@ impl Peticion {
             204 => Comando::DespedirMercenario { heroe: r.u64()?, mercenario: r.u64()? },
             205 => Comando::ValorarMercenario { heroe: r.u64()?, mercenario: r.u64()?, buena: r.bool()? },
             206 => Comando::ReclamarPremioDeRango { heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
+            240 => Comando::ProponerCesion { heroe: r.u64()?, mercenario: r.u64()?, a: r.u64()? },
+            241 => Comando::ResponderCesion { heroe: r.u64()?, mercenario: r.u64()?, acepta: r.bool()? },
+            242 => Comando::AcabarCesion { heroe: r.u64()?, mercenario: r.u64()? },
             207 => Comando::CerrarSesion { heroe: r.u64()? },
             208 => Comando::ComprarEnCampamento { heroe: r.u64()?, campamento: r.u32()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, pagar_con: Some(pagar_con_de_u8(r.u8()?)?) },
             209 => Comando::RenombrarCaravana { caravana: r.u64()?, nombre: r.texto()? },
@@ -3445,6 +3482,10 @@ pub mod rechazos {
     pub const MERCENARIO_FUERA_DE_LA_REGION: &str = "mercenario.fuera_de_la_region";
     /// La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Sequito §6.2).
     pub const MERCENARIO_TOPE_PERMANENTES: &str = "mercenario.tope_permanentes";
+    /// El permanente ya está cedido a un Séquito o tiene una propuesta de cesión abierta: no se le propone otra ni lo muda un cargo (Sequito §6.3).
+    pub const MERCENARIO_CEDIDO: &str = "mercenario.cedido";
+    /// No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Sequito §6.3).
+    pub const MERCENARIO_SIN_CESION: &str = "mercenario.sin_cesion";
     // Reclutar en una plaza (`ErrorReclutamiento`), en el orden en que se comprueban.
     pub const RECLUTAMIENTO_NO_PUEDES: &str = "reclutamiento.no_puedes";
     pub const RECLUTAMIENTO_SIN_TECNOLOGIA: &str = "reclutamiento.sin_tecnologia";
@@ -4453,6 +4494,10 @@ mod pruebas {
             Comando::DespedirMercenario { heroe: 2, mercenario: 8 },
             Comando::ValorarMercenario { heroe: 2, mercenario: 8, buena: false },
             Comando::ReclamarPremioDeRango { heroe: 8, tropa: Tropa::Arqueros },
+            Comando::ProponerCesion { heroe: 2, mercenario: 8, a: 5 },
+            Comando::ResponderCesion { heroe: 5, mercenario: 8, acepta: true },
+            Comando::ResponderCesion { heroe: 5, mercenario: 8, acepta: false },
+            Comando::AcabarCesion { heroe: 2, mercenario: 8 },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Ejercito(9), declara_guerra: false },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Caravana(4), declara_guerra: true },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Campamento(1), declara_guerra: false },

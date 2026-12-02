@@ -32,7 +32,7 @@ fn motivo(fin: Fin) -> &'static str {
 }
 
 impl Nucleo {
-    /// `despedir_mercenario` (§7): quien podría firmar hoy ese contrato lo da por acabado, a distancia y sin devolver nada; el de un Séquito, solo su comandante. Despedir a quien combate se acepta y el fin espera a que acabe su
+    /// `despedir_mercenario` (§7): quien podría firmar hoy ese contrato lo da por acabado, a distancia y sin devolver nada; el de un Séquito personal, solo su comandante, y el cedido, la Facción (el comandante lo devuelve al pool con `acabar_cesion`). Despedir a quien combate se acepta y el fin espera a que acabe su
     /// batalla; despedir a quien ya tiene un fin aplazado no cambia nada.
     pub(super) fn despedir_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
@@ -99,14 +99,18 @@ impl Nucleo {
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien acaba tiene contrato");
             c.fin_aplazado.get_or_insert(fin);
-            let contratante = c.contratante;
+            let (contratante, cedido_a) = (c.contratante, c.cedido_a);
             self.tr.tocar(Clase::Heroe, mercenario);
-            self.tocar_contratante(contratante);
+            self.tocar_contratante(contratante, cedido_a);
             return;
         }
         let c = self.estado.contratos.contratos.remove(&mercenario).expect("quien acaba tiene contrato");
         c.orden.iter().map(|o| o.objetivo).chain([c.objetivo]).for_each(|o| self.tocar_objetivo(&o));
-        self.tocar_contratante(c.contratante);
+        self.tocar_contratante(c.contratante, c.cedido_a);
+        // Una cesión sin contestar muere con el contrato: lo que le propusieron al comandante ya no existe.
+        if let Some(cesion) = self.estado.contratos.cesiones.remove(&mercenario) {
+            self.tr.tocar(Clase::Heroe, cesion.a);
+        }
         self.separar_de_su_columna(t, mercenario);
         // Sale de la Facción en el mismo instante. Si ya no es ciudadano marcado de ella (la administración, una anexión o una fusión) no hay de qué sacarlo, pero su copia en el héroe sí
         // se pone al día: el traslado de una Facción no la toca en los marcados.
@@ -203,7 +207,9 @@ impl Nucleo {
         self.tr.tocar(Clase::Heroe, c.mercenario);
         let datos = vec![Self::contratante_en_hecho(c.contratante), ("mercenario", c.mercenario as i64), ("trabajo", i64::from(trabajo_a_u8(c.trabajo)))];
         let valores = vec![("motivo", Dato::Texto(motivo(fin).into()))];
-        let (heroes, facciones) = Self::oyen(c.mercenario, c.contratante);
+        let (mut heroes, facciones) = Self::oyen(c.mercenario, c.contratante);
+        // El comandante al que estaba cedido también se entera de que sale de su Séquito.
+        heroes.extend(c.cedido_a);
         self.tr.emitir(&self.estado, EventoNucleo { heroes, facciones, valores, ..EventoNucleo::nuevo("mercenarios.terminado", t, datos) });
     }
 }

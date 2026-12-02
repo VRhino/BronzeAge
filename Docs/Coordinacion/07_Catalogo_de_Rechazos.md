@@ -341,6 +341,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.fuera_de_licencia` | `MERCENARIO_FUERA_DE_LICENCIA` | La tropa está por encima del escalón que permite su rango, o no es de su leva propia ni la recluta su campamento. |
 | `mercenario.fuera_de_la_region` | `MERCENARIO_FUERA_DE_LA_REGION` | Desde la taberna solo se contrata a los mercenarios de los campamentos de su región (tanda 69 §8). |
 | `mercenario.tope_permanentes` | `MERCENARIO_TOPE_PERMANENTES` | La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Sequito §6.2). |
+| `mercenario.cedido` | `MERCENARIO_CEDIDO` | El permanente ya está cedido a un Séquito o tiene una propuesta de cesión abierta: no se le propone otra ni lo muda un cargo (Sequito §6.3). |
+| `mercenario.sin_cesion` | `MERCENARIO_SIN_CESION` | No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Sequito §6.3). |
 
 ### Reclutar en una plaza (`ErrorReclutamiento`), en el orden en que se comprueban
 

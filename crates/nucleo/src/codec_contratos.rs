@@ -3,12 +3,12 @@
 //!
 //! Formato (little endian, el de `codec`): `ofertas{n u64 · n × (héroe u64 · campamento u32 · desde i64)} · contratos{n u64 · n × contrato} · fichas{n u64 · n × (héroe u64 ·
 //! ficha)} · esperas{n u64 · n × (mercenario u64 · contratante · hasta i64)} · terminados{n u64 · n × (mercenario u64 · contratante · firmado_por u64 · renombre u32 ·
-//! palabra bool · valorable_hasta i64 · valorado bool)}`.
+//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)}`.
 //!
 //! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
 //! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 Facción, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
 //! firmado_por u64 · puesto{bool · puesto: sin él, el contrato personal} · firmado_en i64 · vence opt_i64 · campamento_base u32 · orden{bool · orden} · fin_aplazado{u8: 0 ninguno,
-//! 1 plazo, 2 despido, 3 plaza perdida, 4 sin ciudadanos, 5 Facción perdida} · renombre u32`.
+//! 1 plazo, 2 despido, 3 plaza perdida, 4 sin ciudadanos, 5 Facción perdida} · renombre u32 · cedido_a opt_u64 · devolucion_aplazada bool`.
 //! Una orden: `tipo u8 (0 guardar, 1 ir_a, 2 atacar, 3 unirse) · objetivo · dada_por u64 · puesto{bool · puesto: sin él, la orden inicial del contrato} · dada_en i64 · vence opt_i64 ·
 //! contra opt_u64 · unido bool`.
 //! Un objetivo: `u8 (0 plaza, 1 pueblo, 2 avanzada, 3 caravana, 4 bandidos, 5 ejército, 6 convocatoria: · u64; 7 Facción · u32; 8 punto · punto; 9 héroe · u64)`.
@@ -17,11 +17,11 @@
 //! despidos, buenas, malas: 5 × u32} · leva_recibida bool`, con la medalla por su posición en `Medalla::TODAS`.
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
-use mercenarios::{Ambito, Contratante, Contrato, EstadoContratos, Ficha, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
+use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
 use std::collections::BTreeMap;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
-    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados } = e;
+    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones } = e;
     w.u64(ofertas.len() as u64);
     for (&h, &Oferta { campamento, desde }) in ofertas {
         w.u64(h);
@@ -51,6 +51,14 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
         w.i64(valorable_hasta);
         w.bool(valorado);
     }
+    w.u64(cesiones.len() as u64);
+    for (&m, &Cesion { a, por, hasta, aceptada }) in cesiones {
+        w.u64(m);
+        w.u64(a);
+        w.u64(por);
+        w.i64(hasta);
+        w.bool(aceptada);
+    }
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
@@ -66,7 +74,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
     let terminados = (0..r.cuenta()?)
         .map(|_| Ok(((r.u64()?, contratante_leer(r)?), Terminado { firmado_por: r.u64()?, renombre: r.u32()?, palabra: r.bool()?, valorable_hasta: r.i64()?, valorado: r.bool()? })))
         .collect::<Result<_, ErrorFormato>>()?;
-    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados })
+    let cesiones = (0..r.cuenta()?).map(|_| Ok((r.u64()?, Cesion { a: r.u64()?, por: r.u64()?, hasta: r.i64()?, aceptada: r.bool()? }))).collect::<Result<_, ErrorFormato>>()?;
+    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones })
 }
 
 fn contratante_escribir(w: &mut Escritor, c: Contratante) {
@@ -91,7 +100,7 @@ fn contratante_leer(r: &mut Lector) -> Result<Contratante, ErrorFormato> {
 }
 
 fn contrato_escribir(w: &mut Escritor, c: &Contrato) {
-    let Contrato { mercenario, contratante, ambito, trabajo, objetivo, plazo, firmado_por, puesto_firma, firmado_en, vence, campamento_base, orden, fin_aplazado, renombre } = c;
+    let Contrato { mercenario, contratante, ambito, trabajo, objetivo, plazo, firmado_por, puesto_firma, firmado_en, vence, campamento_base, orden, fin_aplazado, renombre, cedido_a, devolucion_aplazada } = c;
     w.u64(*mercenario);
     contratante_escribir(w, *contratante);
     match ambito {
@@ -128,6 +137,8 @@ fn contrato_escribir(w: &mut Escritor, c: &Contrato) {
         Some(Fin::FaccionPerdida) => 5,
     });
     w.u32(*renombre);
+    w.opt_u64(*cedido_a);
+    w.bool(*devolucion_aplazada);
 }
 
 fn contrato_leer(r: &mut Lector) -> Result<Contrato, ErrorFormato> {
@@ -158,6 +169,8 @@ fn contrato_leer(r: &mut Lector) -> Result<Contrato, ErrorFormato> {
             _ => return Err(ErrorFormato("fin de contrato desconocido")),
         },
         renombre: r.u32()?,
+        cedido_a: r.opt_u64()?,
+        devolucion_aplazada: r.bool()?,
     })
 }
 
@@ -353,6 +366,8 @@ mod pruebas {
             orden: Some(orden),
             fin_aplazado: Some(Fin::Despido),
             renombre: 25,
+            cedido_a: None,
+            devolucion_aplazada: false,
         };
         let ir_a = Orden { tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(Punto { x: 1_500, y: -2_000 }), vence: None, contra: None, unido: true, puesto: Some(Puesto::Rey), ..orden };
         let permanente = Contrato {
@@ -384,9 +399,14 @@ mod pruebas {
             orden: Some(Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(2), puesto: None, vence: None, contra: None, unido: true, ..orden }),
             ..temporal.clone()
         };
+        // Un permanente cedido, con su devolución esperando a que acabe su batalla, y otro del pool con una propuesta abierta y otra aceptada.
+        let cedido = Contrato { mercenario: 11, cedido_a: Some(2), devolucion_aplazada: true, ..permanente.clone() };
         e.contratos.insert(8, temporal);
         e.contratos.insert(9, permanente);
         e.contratos.insert(10, personal);
+        e.contratos.insert(11, cedido);
+        e.cesiones.insert(9, Cesion { a: 2, por: 5, hasta: 50_000, aceptada: false });
+        e.cesiones.insert(12, Cesion { a: 3, por: 5, hasta: 60_000, aceptada: true });
         let mut ficha = Ficha::nueva();
         ficha.renombre = 120;
         ficha.premios = 1;

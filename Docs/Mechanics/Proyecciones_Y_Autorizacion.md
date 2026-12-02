@@ -442,6 +442,9 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `despedir_mercenario` | `DespedirMercenario` | la cuenta del héroe | quien podría firmar el contrato; si combate, el fin se aplaza (Mercenarios_Por_Contrato §7) |
 | `valorar_mercenario` | `ValorarMercenario` | la cuenta del héroe | quien lo firmó o el Rey, con un contrato acabado sin valorar y en plazo (`mercenario.sin_valoracion`) (Mercenarios_Por_Contrato §8.2) |
 | `reclamar_premio_de_rango` | `ReclamarPremioDeRango` | la cuenta del héroe | con un premio pendiente (`mercenario.sin_premio`), una tropa de su licencia (`mercenario.fuera_de_licencia`), en su campamento base (Mercenarios_Por_Contrato §8.3) |
+| `proponer_cesion` | `ProponerCesion` | la cuenta del héroe | Rey o Embajador, un permanente del pool y un ciudadano jugador de la Facción (Mercenarios_Por_Contrato §6.7) |
+| `responder_cesion` | `ResponderCesion` | la cuenta del héroe | a quien se propuso, con plaza libre en su Séquito si acepta (Mercenarios_Por_Contrato §6.7) |
+| `acabar_cesion` | `AcabarCesion` | la cuenta del héroe | Rey, Embajador o el comandante del cedido; en batalla se aplaza (Mercenarios_Por_Contrato §6.7) |
 | `salir_del_campamento` | `SalirDelCampamento` | la cuenta del héroe | desde el campamento donde está |
 | `separarse_de_convocatoria` | `SepararseDeConvocatoria` | la cuenta del héroe | integrante |
 | `separarse_del_ejercito` | `SepararseDelEjercito` | la cuenta del héroe | participante |

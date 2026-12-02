@@ -103,7 +103,7 @@ message MiembroFaccion {
 // Un contrato vigente: en `Faccion.contratos` (los de la Facción), en el `Heroe.contrato` del propio mercenario y, el de un Séquito, en `Heroe.sequito` de su comandante.
 message Contrato {
   string mercenario_id = 1;
-  string faccion_id = 2;                 // vacío en un Séquito (`comandante_id`): lo paga un héroe, no una Facción
+  string faccion_id = 2;                 // vacío en un Séquito personal (`comandante_id`): lo paga un héroe, no una Facción; lo lleva el permanente cedido, que sigue siendo de la Facción
   optional string asentamiento_id = 3;   // de la plaza que lo firmó con un cargo local; ausente si es de la Facción (lo firmó el Rey o el Embajador)
   string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente | servicio_personal
   ObjetivoMercenario objetivo = 5;
@@ -116,7 +116,18 @@ message Contrato {
   optional OrdenMercenario orden = 12;   // ausente: espera donde está hasta otra orden
   optional string fin_aplazado = 13;     // plazo | despido | plaza_perdida | sin_ciudadanos | faccion_perdida: espera a que acabe su batalla
   uint32 renombre = 14;                  // ganado con este contrato y aún sin apuntar (el temporal lo apunta al acabar)
-  optional string comandante_id = 15;    // el héroe que lo paga, si es un Séquito (Sequito.md §3); ausente si lo paga una Facción
+  optional string comandante_id = 15;    // el comandante de su Séquito (Sequito.md §3): el héroe que lo paga o, con `faccion_id`, aquel a quien la Facción lo cedió; ausente en el pool y en los temporales
+  optional PropuestaCesion cesion = 16;  // su propuesta de cesión abierta, o aceptada y esperando a que acabe su batalla (Sequito.md §6.3); la ven los miembros en `Faccion.contratos`
+  bool devolucion_aplazada = 17;         // un cedido cuya cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe su batalla
+}
+
+// Una propuesta de cesión de un permanente del pool a un ciudadano (Sequito.md §6.3): dura 48 h; aceptada con el mercenario en batalla, reserva la plaza y se cumple al acabar.
+message PropuestaCesion {
+  string mercenario_id = 1;
+  string comandante_id = 2;              // a quien se propone ceder
+  string propuesta_por_id = 3;           // el Rey o el Embajador que la propuso
+  int64 vence_en_ms = 4;
+  bool aceptada = 5;
 }
 
 // La orden vigente de un mercenario (§6.3).
@@ -884,6 +895,8 @@ message Heroe {
   repeated ItemInstancia almacen_objetos = 44;
   // Su Séquito (Sequito.md §3): los contratos personales que paga, con su orden vigente y su vencimiento. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated Contrato sequito = 45;
+  // Las propuestas de cesión que le han hecho, a contestar o ya aceptadas y esperando a que acabe la batalla del mercenario (Sequito.md §6.3). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated PropuestaCesion cesiones = 49;
 }
 
 // Una escuadra que un héroe ajeno lleva en su columna, tal como se ve (`HeroePublico.escuadrasQueLleva`).

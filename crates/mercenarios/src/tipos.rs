@@ -216,6 +216,10 @@ pub struct Contrato {
     pub fin_aplazado: Option<Fin>,
     /// Renombre ganado con este contrato y aún sin apuntar (el del temporal se apunta al acabar).
     pub renombre: u32,
+    /// El comandante a cuyo Séquito está cedido este permanente de la Facción (Sequito.md §6.3): el contrato sigue siendo de la Facción, pero solo le ordena él.
+    pub cedido_a: Option<u64>,
+    /// La cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe la batalla del cedido.
+    pub devolucion_aplazada: bool,
 }
 
 impl Contrato {
@@ -227,12 +231,17 @@ impl Contrato {
         }
     }
 
-    /// Su comandante, si el mercenario va en un Séquito.
+    /// Su comandante, si el mercenario va en un Séquito: el que lo paga, si es personal, o aquel a quien la Facción lo cedió.
     pub fn comandante(&self) -> Option<u64> {
         match self.contratante {
             Contratante::Heroe(h) => Some(h),
-            Contratante::Faccion(_) => None,
+            Contratante::Faccion(_) => self.cedido_a,
         }
+    }
+
+    /// ¿Lo paga su comandante (un Séquito personal) y no una Facción? El cedido no: sigue siendo un permanente de la Facción.
+    pub fn es_personal(&self) -> bool {
+        matches!(self.contratante, Contratante::Heroe(_))
     }
 
     /// ¿Lo paga `heroe`, que es de la Facción `faccion` si tiene una? Un contrato de Facción lo paga cualquiera de ella (sus cargos); uno personal, solo su comandante.
@@ -316,6 +325,18 @@ pub struct Oferta {
     pub desde: Instante,
 }
 
+/// Una propuesta de cesión de un permanente del pool a un ciudadano (Sequito.md §6.3). Dura hasta `hasta`; aceptada con el mercenario en batalla, reserva la plaza del comandante y se cumple al acabar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cesion {
+    /// A quién se propone ceder: el futuro comandante.
+    pub a: u64,
+    /// Quién la propuso: el Rey o el Embajador de entonces.
+    pub por: u64,
+    pub hasta: Instante,
+    /// Ya la aceptó `a`: la plaza está reservada y no caduca.
+    pub aceptada: bool,
+}
+
 /// Un contrato acabado que aún se puede valorar (§8.2, duda 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminado {
@@ -356,4 +377,6 @@ pub struct EstadoContratos {
     pub esperas: BTreeMap<(u64, Contratante), Instante>,
     /// (mercenario, contratante) → el último contrato acabado, mientras se puede valorar.
     pub terminados: BTreeMap<(u64, Contratante), Terminado>,
+    /// Por mercenario: su propuesta de cesión abierta, como mucho una.
+    pub cesiones: BTreeMap<u64, Cesion>,
 }

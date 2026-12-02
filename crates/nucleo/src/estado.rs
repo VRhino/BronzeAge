@@ -738,6 +738,8 @@ pub enum SucesoContrato {
     VenceOrden,
     /// Un umbral de la medalla Leal de un permanente, contado desde su firma.
     Leal,
+    /// El plazo de la propuesta de cesión abierta del mercenario (`Cesion::hasta`).
+    VenceCesion,
 }
 
 /// Qué cita de una tecnología descubierta vence (Tecnologia_Aedas §5 y §6.1). Se programan las dos al registrarse su descubridora (`primeros`), por cualquier vía, y cada una vence una vez.
@@ -1547,6 +1549,7 @@ impl Estado {
                         SucesoContrato::Vence => 0,
                         SucesoContrato::VenceOrden => 1,
                         SucesoContrato::Leal => 2,
+                        SucesoContrato::VenceCesion => 3,
                     });
                 }
                 Carga::Externa { generador, tipo, a, b } => {
@@ -1751,6 +1754,7 @@ impl Estado {
                     0 => SucesoContrato::Vence,
                     1 => SucesoContrato::VenceOrden,
                     2 => SucesoContrato::Leal,
+                    3 => SucesoContrato::VenceCesion,
                     _ => return Err(ErrorFormato("plazo de contrato desconocido")),
                 }),
                 2 => Carga::Externa { generador: r.u16()?, tipo: r.u16()?, a: r.u64()?, b: r.u64()? },

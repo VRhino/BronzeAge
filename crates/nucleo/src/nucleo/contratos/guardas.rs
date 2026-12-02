@@ -6,7 +6,7 @@
 //! aceptar las misiones del tablón (nunca), convocar (solo con una orden `atacar`, y a su convocatoria solo se unen mercenarios), y atacar, perseguir, unirse a un ejército, a una
 //! convocatoria o a una batalla, escoltar y guarnecer una avanzada (solo con la orden que se lo permite). Lo que no es una orden, o no cabe antes del despacho, vive en su sitio: la avanzada que se guarnece sin residir en su madre
 //! ([`Nucleo::guarda_la_avanzada`], que llama `avanzadas.rs`), la sucesión automática del Líder (`columnas.rs`) y la Participación (`participacion.rs`), que preguntan
-//! [`Nucleo::es_marcado`], y las misiones recurrentes (`recurrentes.rs`), que miran el contrato. Quien va en un Séquito (`es_del_sequito`) tampoco recluta, carga, deja ni reposta en el almacén de una plaza.
+//! [`Nucleo::es_marcado`], y las misiones recurrentes (`recurrentes.rs`), que miran el contrato. Un mercenario personal (`es_personal`) tampoco recluta, carga, deja ni reposta en el almacén de una plaza; el cedido sí, como el permanente que es.
 
 use super::*;
 use crate::comando::ObjetivoAtaque;
@@ -88,9 +88,9 @@ impl Nucleo {
         self.es_marcado(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, mensaje, self.estado.version))
     }
 
-    /// Un mercenario de un Séquito no saca ni mete en los almacenes de la Facción de su comandante (plaza, pueblo, avanzada): recluta y repone en su campamento (`mercenario.prohibido`, Sequito.md §3.1).
+    /// Un mercenario personal no saca ni mete en los almacenes de la Facción de su comandante (plaza, pueblo, avanzada): recluta y repone en su campamento (`mercenario.prohibido`, Sequito.md §3.1).
     fn sin_almacen_de_la_faccion(&self, heroe: u64) -> Option<Respuesta> {
-        self.es_del_sequito(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, "un mercenario de un Séquito no usa el almacén de las plazas: recluta y repone en su campamento", self.estado.version))
+        self.es_personal(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, "un mercenario personal no usa los almacenes de la Facción: recluta y repone en su campamento", self.estado.version))
     }
 
     /// Lo que un marcado solo hace con una orden `tipo` sobre `objetivo` (`mercenario.sin_orden`, §6.1).
@@ -375,7 +375,10 @@ impl Nucleo {
             | Comando::MudarMercenario { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
-            | Comando::ReclamarPremioDeRango { .. } => None,
+            | Comando::ReclamarPremioDeRango { .. }
+            | Comando::ProponerCesion { .. }
+            | Comando::ResponderCesion { .. }
+            | Comando::AcabarCesion { .. } => None,
         }
     }
 }

@@ -244,11 +244,15 @@ impl Nucleo {
         *m = m.saturating_add(monedas);
     }
 
-    /// Su comandante acaba de cambiar de Facción (`tras_cambiar_de_faccion`): su Séquito le sigue con su contrato (Sequito.md §3.3). La marca `sequito` pasa a la nueva Facción, o desaparece si
-    /// se queda sin ella, y las órdenes de guardar de la vieja caducan porque ya no son de la Facción de quien manda.
+    /// Su comandante acaba de cambiar de Facción (`tras_cambiar_de_faccion`): su Séquito personal le sigue con su contrato (Sequito.md §3.3). La marca `sequito` pasa a la nueva Facción, o desaparece si
+    /// se queda sin ella, y las órdenes de guardar de la vieja caducan porque ya no son de la Facción de quien manda. Un cedido no: su contrato es de la Facción que el comandante deja, y vuelve al pool (§6.3).
     pub(in crate::nucleo) fn sequito_sigue_a_su_comandante(&mut self, t: Instante, comandante: u64) {
         let nueva = self.estado.politica.facciones.faccion_de(comandante);
         for mercenario in self.sequito_de(comandante) {
+            if self.estado.contratos.contratos[&mercenario].faccion().is_some_and(|f| Some(f) != nueva) {
+                self.devolver_al_pool(t, mercenario);
+                continue;
+            }
             let fs = &mut self.estado.politica.facciones;
             let antes = fs.faccion_de(mercenario);
             if antes == nueva {
@@ -337,7 +341,7 @@ impl Nucleo {
         match contratante {
             Contratante::Faccion(f) if self.es_faccion_de_bots(f) => return Err(rechazo(MERCENARIO_FACCION_DE_BOTS, "las Facciones de bots no contratan")),
             Contratante::Heroe(_) if self.es_bot(heroe) => return Err(rechazo(MERCENARIO_SOLO_JUGADORES, "un bot no contrata un Séquito")),
-            Contratante::Heroe(_) if self.sequito_de(heroe).len() >= self.plazas_de_sequito(heroe) => return Err(rechazo(MERCENARIO_SEQUITO_LLENO, "tu Séquito no tiene plaza libre")),
+            Contratante::Heroe(_) if self.sequito_lleno(heroe) => return Err(rechazo(MERCENARIO_SEQUITO_LLENO, "tu Séquito no tiene plaza libre")),
             _ => {}
         }
         let oferta = *self.estado.contratos.ofertas.get(&mercenario).ok_or_else(|| rechazo(MERCENARIO_NO_OFRECIDO, "ese héroe no está en el tablón de ningún campamento"))?;
@@ -403,6 +407,8 @@ impl Nucleo {
             orden: None,
             fin_aplazado: None,
             renombre,
+            cedido_a: None,
+            devolucion_aplazada: false,
         };
         contrato.orden = orden_inicial(&d, &contrato, residencia, duena, t);
         if let Some(vence) = contrato.vence {
@@ -412,7 +418,7 @@ impl Nucleo {
             self.citar_contrato(mercenario, SucesoContrato::VenceOrden, vence);
         }
         contrato.orden.iter().map(|o| o.objetivo).chain([objetivo]).for_each(|o| self.tocar_objetivo(&o));
-        self.tocar_contratante(contratante);
+        self.tocar_contratante(contratante, None);
         self.estado.contratos.contratos.insert(mercenario, contrato);
         self.estado.contratos.fichas.get_mut(&mercenario).expect("la ficha nace con el primer ofrecimiento").historial.firmados += 1;
         if trabajo == Trabajo::Permanente {
@@ -482,7 +488,7 @@ impl Nucleo {
         guardado.vence = Some(vence);
         guardado.renombre += renombre;
         self.citar_contrato(mercenario, SucesoContrato::Vence, vence);
-        self.tocar_contratante(c.contratante);
+        self.tocar_contratante(c.contratante, c.cedido_a);
         let datos = vec![Self::contratante_en_hecho(c.contratante), ("mercenario", mercenario as i64), ("firmante", heroe as i64), ("plazo", i64::from(plazo)), ("oro", oro), ("monedas", monedas)];
         let (heroes, facciones) = Self::oyen(mercenario, c.contratante);
         self.tr.emitir(&self.estado, EventoNucleo { heroes, facciones, ..EventoNucleo::nuevo("mercenarios.prorrogado", t, datos) });

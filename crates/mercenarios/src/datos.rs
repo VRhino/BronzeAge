@@ -113,6 +113,8 @@ pub struct Datos {
     pub espera_recontrato: Instante,
     /// Cuánto tiempo se puede valorar un contrato acabado (ms).
     pub valoracion: Instante,
+    /// Cuánto dura una propuesta de cesión sin contestar (ms).
+    pub plazo_cesion: Instante,
     pub renombre: ReglasRenombre,
     pub buena_pct: u32,
     pub mala_pct: u32,
@@ -205,6 +207,7 @@ impl Datos {
             plazo_orden: horas("plazoOrdenHoras")?,
             espera_recontrato: horas("esperaRecontratoHoras")?,
             valoracion: horas("valoracionHoras")?,
+            plazo_cesion: horas("plazoCesionHoras")?,
             renombre,
             buena_pct: entero(&c, "valoracion.buenaPct")?,
             mala_pct: entero(&c, "valoracion.malaPct")?,
@@ -298,6 +301,7 @@ mod pruebas {
         assert_eq!(d.oro_por_nivel, 20_000);
         assert_eq!(d.radio_defensa, 20_000);
         assert_eq!(d.plazo_orden, 24 * MS_POR_HORA);
+        assert_eq!(d.plazo_cesion, 48 * MS_POR_HORA);
         assert_eq!(d.rangos.len(), 5);
         assert_eq!((d.rangos[2].id.as_str(), d.rangos[2].renombre, d.rangos[2].escalon, d.rangos[2].tarifa_pct), ("capitan", 300, 3, 150));
         assert_eq!(d.leva_propia, [Tropa::MiliciaLanceros, Tropa::Granjeros, Tropa::Mineros, Tropa::Lenadores]);

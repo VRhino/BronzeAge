@@ -877,6 +877,23 @@ message OrdenReclamarPremioDeRango {
   string tropa_id = 1;
 }
 
+// El Rey o el Embajador proponen ceder un permanente del pool a un ciudadano jugador de su Facción (Sequito.md §6.3). La propuesta dura 48 h.
+message OrdenProponerCesion {
+  string mercenario_id = 1;
+  string comandante_id = 2;              // a quien se cede: el futuro comandante
+}
+
+// El ciudadano a quien se propuso una cesión la acepta (gratis, con una plaza libre en su Séquito) o la rechaza.
+message OrdenResponderCesion {
+  string mercenario_id = 1;
+  bool acepta = 2;
+}
+
+// El Rey o el Embajador revocan la cesión de un permanente, o su comandante lo devuelve: vuelve al pool, sin despido. Si combate, cuando acabe la batalla.
+message OrdenAcabarCesion {
+  string mercenario_id = 1;
+}
+
 // Cerrar sesión desde el cliente (decisión del autor del 2026-11-02): el héroe sale del mundo YA, sin los 2:30 de `desconectarse` y aunque le
 // persigan; si combate, sale en cuanto acaba la batalla. Lo que se lleva y dónde reaparece, como en `desconectarse`. El cliente la manda antes de
 // cerrar el socket; al volver a abrirlo el servidor lo conecta.
@@ -1494,5 +1511,8 @@ message Orden {
     OrdenBajarseDeBatalla bajarse_de_batalla = 201;
     OrdenElegirEscuadrasDeBatalla elegir_escuadras_de_batalla = 202;
     OrdenCancelarSolicitud cancelar_solicitud = 203;
+    OrdenProponerCesion proponer_cesion = 240;
+    OrdenResponderCesion responder_cesion = 241;
+    OrdenAcabarCesion acabar_cesion = 242;
   }
 }

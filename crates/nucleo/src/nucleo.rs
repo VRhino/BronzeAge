@@ -1183,6 +1183,9 @@ impl Nucleo {
             | Comando::MudarMercenario { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
+            | Comando::ProponerCesion { .. }
+            | Comando::ResponderCesion { .. }
+            | Comando::AcabarCesion { .. }
             | Comando::ReclamarPremioDeRango { .. } => match self.ejecutar_contratos(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

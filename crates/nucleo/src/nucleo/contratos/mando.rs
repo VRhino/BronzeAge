@@ -53,6 +53,8 @@ enum Caducidad {
     Paz,
     /// Estuvo dentro de lo que acompañaba (`unirse`) y ya no lo está.
     Salida,
+    /// Su cesión a un Séquito empieza o acaba: las órdenes de antes se cancelan (Sequito.md §6.3).
+    Cesion,
 }
 
 impl Caducidad {
@@ -63,6 +65,7 @@ impl Caducidad {
             Caducidad::ObjetivoPerdido => "objetivo",
             Caducidad::Paz => "paz",
             Caducidad::Salida => "salida",
+            Caducidad::Cesion => "cesion",
         }
     }
 }
@@ -157,12 +160,12 @@ impl Nucleo {
         let orden = orden.map(|o| Orden { unido: o.unido || (o.tipo == TipoOrden::Unirse && self.va_dentro_de(mercenario, &o.objetivo)), ..o });
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien recibe o pierde una orden tiene contrato");
         let anterior = std::mem::replace(&mut c.orden, orden);
-        let contratante = c.contratante;
+        let (contratante, cedido_a) = (c.contratante, c.cedido_a);
         if let Some(vence) = orden.and_then(|o| o.vence) {
             self.citar_contrato(mercenario, SucesoContrato::VenceOrden, vence);
         }
         self.tr.tocar(Clase::Heroe, mercenario);
-        self.tocar_contratante(contratante);
+        self.tocar_contratante(contratante, cedido_a);
         anterior.into_iter().chain(orden).for_each(|o| self.tocar_objetivo(&o.objetivo));
     }
 
@@ -183,6 +186,17 @@ impl Nucleo {
             Cierre::Caducada(motivo) => self.hecho_de_orden(t, "mercenarios.orden_caducada", mercenario, &cerrada, vec![("motivo", Dato::Texto(motivo.id().into()))]),
         }
         self.fijar_orden(mercenario, inicial);
+    }
+
+    /// Cancela la orden vigente de `mercenario` porque su cesión empieza o acaba (Sequito.md §6.3) y le da la inicial de su contrato como es ahora: `unirse` a su comandante si está cedido, `guardar`
+    /// la plaza donde reside si vuelve al pool. Sin orden vigente, solo le da esa inicial.
+    pub(super) fn reiniciar_orden(&mut self, t: Instante, mercenario: u64) {
+        if self.orden_de(mercenario).is_some() {
+            self.cerrar_orden(t, mercenario, Cierre::Caducada(Caducidad::Cesion));
+        } else {
+            let inicial = self.inicial_de(&self.estado.contratos.contratos[&mercenario], t);
+            self.fijar_orden(mercenario, inicial);
+        }
     }
 
     // ───────────────────────────── Órdenes ─────────────────────────────
@@ -211,9 +225,11 @@ impl Nucleo {
             };
             let c = self.estado.contratos.contratos.get(&m).filter(|c| c.lo_paga(heroe, faccion)).ok_or_else(|| nombra(MERCENARIO_SIN_CONTRATO, "no tiene un contrato vigente contigo ni con tu Facción"))?;
             let s = situacion.as_ref().ok_or_else(|| nombra(MERCENARIO_OBJETIVO_INVALIDO, "el objetivo no existe"))?;
-            let puesto = match c.contratante {
-                Contratante::Faccion(_) => Some(puesto_para_ordenar(c, self.plaza_de_residencia(m), &puestos, tipo, &objetivo, s, heroe).map_err(de_orden)?),
-                Contratante::Heroe(_) => comandante_ordena(faccion, heroe, tipo, &objetivo, s).map_err(de_orden).map(|()| None)?,
+            // A quien va en un Séquito, también al cedido, solo le ordena su comandante; a los demás, un cargo (y a un cedido, ninguno le alcanza).
+            let puesto = if c.comandante() == Some(heroe) {
+                comandante_ordena(faccion, heroe, tipo, &objetivo, s).map_err(de_orden).map(|()| None)?
+            } else {
+                Some(puesto_para_ordenar(c, self.plaza_de_residencia(m), &puestos, tipo, &objetivo, s, heroe).map_err(de_orden)?)
             };
             // Desde el borde de la zona si el objetivo del contrato es una plaza (decisión del autor del 2026-11-23: con la zona de 24 a 90 u, medido
             // desde el centro no alcanzaba nunca a unos bandidos, que no se levantan dentro de una zona); desde su punto, si es otra cosa.
@@ -255,6 +271,9 @@ impl Nucleo {
         }
         if c.trabajo != Trabajo::Permanente {
             return Err(rechazo(MERCENARIO_TIPO_DE_CONTRATO, "solo se muda a un permanente: el temporal sigue en su campamento"));
+        }
+        if c.cedido_a.is_some() {
+            return Err(rechazo(MERCENARIO_CEDIDO, "está cedido a un Séquito: para mudarlo hay que revocar antes la cesión"));
         }
         if self.estado.asentamientos.get(&plaza).is_none_or(|a| Some(a.faccion) != c.faccion()) {
             return Err(rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el permanente reside en una plaza de la Facción"));
@@ -324,15 +343,15 @@ impl Nucleo {
                 cambia = true;
             }
             if cambia {
-                cambiados.push((c.mercenario, c.contratante));
+                cambiados.push((c.mercenario, c.contratante, c.cedido_a));
             }
         }
         if !cambiados.is_empty() {
             self.tocar_objetivo(&ahora);
         }
-        for (mercenario, contratante) in cambiados {
+        for (mercenario, contratante, cedido_a) in cambiados {
             self.tr.tocar(Clase::Heroe, mercenario);
-            self.tocar_contratante(contratante);
+            self.tocar_contratante(contratante, cedido_a);
         }
     }
 

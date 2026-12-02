@@ -67,8 +67,8 @@ fn puede_dar(puesto: Puesto, tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion
 /// El puesto de más rango de `puestos` que alcanza a este mercenario y puede dar esta orden (§6.5). Antes mira que el objetivo valga para la orden (§6.1).
 /// `residencia`: la plaza donde reside el mercenario, si reside en una. `ordenante`: quien da la orden y tiene esos `puestos`.
 pub fn puesto_para_ordenar(c: &Contrato, residencia: Option<u64>, puestos: &[Puesto], tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion, ordenante: u64) -> Result<Puesto, ErrorOrden> {
-    // Ningún cargo alcanza a un integrante de un Séquito (Sequito.md §3.2): solo le ordena su comandante.
-    let faccion = c.faccion().ok_or(ErrorOrden::SinAlcance)?;
+    // Ningún cargo alcanza a un integrante de un Séquito, ni siquiera al cedido (Sequito.md §3.2): solo le ordena su comandante.
+    let faccion = c.faccion().filter(|_| c.comandante().is_none()).ok_or(ErrorOrden::SinAlcance)?;
     if !objetivo_valido(faccion, tipo, objetivo, s) {
         return Err(ErrorOrden::ObjetivoInvalido);
     }
@@ -78,6 +78,10 @@ pub fn puesto_para_ordenar(c: &Contrato, residencia: Option<u64>, puestos: &[Pue
 /// ¿Admite el trabajo del contrato esta orden? (§6.4, tabla TRABAJOS_MERCENARIOS).
 /// `distancia`: del objetivo de la orden al del contrato, para `atacar_en_radio`; sin ella, esa orden no se admite.
 pub fn admite(d: &Datos, c: &Contrato, tipo: TipoOrden, objetivo: &Objetivo, distancia: Option<Mil>) -> Result<(), ErrorOrden> {
+    // Un cedido solo ataca yendo en la columna de su comandante, como un personal (Sequito.md §3.2 y §6.3), aunque su trabajo, el permanente, admita `atacar`.
+    if c.cedido_a.is_some() && tipo == TipoOrden::Atacar {
+        return Err(ErrorOrden::FueraDeContrato);
+    }
     let vale = |a: &Admite| match a {
         Admite::Guardar => tipo == TipoOrden::Guardar,
         Admite::GuardarObjetivo => tipo == TipoOrden::Guardar && *objetivo == c.objetivo,
@@ -133,6 +137,8 @@ mod pruebas {
             orden: None,
             fin_aplazado: None,
             renombre: 0,
+            cedido_a: None,
+            devolucion_aplazada: false,
         }
     }
 
@@ -434,6 +440,40 @@ mod pruebas {
     /// Un integrante del Séquito del héroe `YO`.
     fn del_sequito() -> Contrato {
         Contrato { contratante: Contratante::Heroe(YO), puesto_firma: None, ..contrato(Trabajo::ServicioPersonal, Objetivo::Heroe(YO), Ambito::Faccion) }
+    }
+
+    /// Un permanente de la Facción cedido al Séquito del héroe `YO`.
+    fn cedido() -> Contrato {
+        Contrato { cedido_a: Some(YO), ..permanente() }
+    }
+
+    #[test]
+    fn ningun_cargo_alcanza_a_un_cedido_ni_siquiera_el_rey_y_si_a_un_permanente_del_pool() {
+        for puesto in [Puesto::Rey, Puesto::Embajador, Puesto::General(P), Puesto::Gobernador(P), Puesto::MaestroCaravanas(P)] {
+            assert_eq!(puesto_para_ordenar(&cedido(), Some(P), &[puesto], TipoOrden::IrA, &punto(), &Situacion::default(), OTRO), Err(ErrorOrden::SinAlcance), "{puesto:?}");
+        }
+        assert_eq!(puesto_para_ordenar(&permanente(), Some(P), &[Puesto::Rey], TipoOrden::IrA, &punto(), &Situacion::default(), OTRO), Ok(Puesto::Rey), "en el pool, como siempre");
+    }
+
+    #[test]
+    fn el_comandante_es_quien_paga_al_personal_o_aquel_a_quien_se_cedio_al_cedido() {
+        let (personal, cedido, del_pool) = (del_sequito(), cedido(), permanente());
+        assert_eq!((personal.comandante(), cedido.comandante(), del_pool.comandante()), (Some(YO), Some(YO), None));
+        assert_eq!((personal.es_personal(), cedido.es_personal(), del_pool.es_personal()), (true, false, false));
+        assert_eq!((personal.faccion(), cedido.faccion(), del_pool.faccion()), (None, Some(NUESTRA), Some(NUESTRA)), "el cedido sigue siendo de la Facción");
+        assert!(cedido.lo_paga(OTRO, Some(NUESTRA)) && !cedido.lo_paga(OTRO, Some(AJENA)), "lo paga la Facción, no el comandante");
+    }
+
+    #[test]
+    fn un_cedido_admite_lo_de_un_personal_y_nunca_atacar_aunque_su_trabajo_lo_admita() {
+        let d = Datos::cargar();
+        assert_eq!(admite(&d, &permanente(), TipoOrden::Atacar, &Objetivo::Bandidos(1), None), Ok(()), "el del pool ataca");
+        assert_eq!(admite(&d, &cedido(), TipoOrden::Atacar, &Objetivo::Bandidos(1), None), Err(ErrorOrden::FueraDeContrato));
+        for (tipo, objetivo) in [(TipoOrden::Guardar, Objetivo::Plaza(1)), (TipoOrden::IrA, punto()), (TipoOrden::Unirse, Objetivo::Heroe(YO))] {
+            assert_eq!(admite(&d, &cedido(), tipo, &objetivo, None), Ok(()), "{tipo:?}");
+        }
+        // Y el comandante le da las mismas órdenes que a un personal.
+        assert_eq!(comandante_ordena(Some(NUESTRA), YO, TipoOrden::Unirse, &Objetivo::Heroe(YO), &Situacion::default()), Ok(()));
     }
 
     #[test]

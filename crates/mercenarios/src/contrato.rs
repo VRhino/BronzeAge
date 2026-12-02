@@ -94,11 +94,13 @@ pub fn duracion(dias: u8) -> Instante {
 }
 
 /// La orden inicial del contrato `c` (§6.3, §6.4): la que dice su fila de `TRABAJOS_MERCENARIOS` sobre su objetivo, dada por quien lo firmó en `t`, sin puesto: no tiene rango. La del permanente es `guardar`
-/// de la plaza donde reside (`residencia`), no de su objetivo, y sin plaza no tiene ninguna. `contra` es la Facción dueña del objetivo en `t`, que solo guarda un `atacar`;
+/// de la plaza donde reside (`residencia`), no de su objetivo, y sin plaza no tiene ninguna; la del cedido es la de un personal, `unirse` a su comandante (Sequito.md §6.3). `contra` es la Facción dueña del objetivo en `t`, que solo guarda un `atacar`;
 /// `ir_a` y `atacar` caducan a las `plazoOrdenHoras` (decisión 6 del plan).
 pub fn orden_inicial(d: &Datos, c: &Contrato, residencia: Option<u64>, contra: Option<u32>, t: Instante) -> Option<Orden> {
-    let tipo = d.trabajo(c.trabajo).inicial;
-    let objetivo = if c.trabajo == Trabajo::Permanente { Objetivo::Plaza(residencia?) } else { c.objetivo };
+    let (tipo, objetivo) = match c.cedido_a {
+        Some(comandante) => (TipoOrden::Unirse, Objetivo::Heroe(comandante)),
+        None => (d.trabajo(c.trabajo).inicial, if c.trabajo == Trabajo::Permanente { Objetivo::Plaza(residencia?) } else { c.objetivo }),
+    };
     Some(Orden {
         tipo,
         objetivo,
@@ -332,6 +334,8 @@ mod pruebas {
             orden: None,
             fin_aplazado: None,
             renombre: 0,
+            cedido_a: None,
+            devolucion_aplazada: false,
         }
     }
 
@@ -355,6 +359,17 @@ mod pruebas {
         assert_eq!(renombre_del_plazo(&d, Trabajo::ServicioPersonal, Some(7)), Ok(d.plazo(7).expect("existe").renombre));
         assert_eq!(renombre_del_plazo(&d, Trabajo::ServicioPersonal, None), Err(ErrorFirma::PlazoInvalido), "no hay permanente personal");
         assert_eq!(d.trabajo(Trabajo::ServicioPersonal).objetivos, [ClaseObjetivo::Heroe]);
+    }
+
+    #[test]
+    fn el_cedido_empieza_acompanando_a_su_comandante_y_al_volver_al_pool_guarda_su_plaza() {
+        let d = datos();
+        let mut c = contrato(Trabajo::Permanente, Objetivo::Faccion(1));
+        c.cedido_a = Some(7);
+        let orden = orden_inicial(&d, &c, None, None, 5_000).expect("el cedido no necesita plaza");
+        assert_eq!((orden.tipo, orden.objetivo, orden.vence, orden.puesto), (TipoOrden::Unirse, Objetivo::Heroe(7), None, None));
+        c.cedido_a = None;
+        assert_eq!(orden_inicial(&d, &c, Some(6), None, 5_000).map(|o| (o.tipo, o.objetivo)), Some((TipoOrden::Guardar, Objetivo::Plaza(6))));
     }
 
     #[test]

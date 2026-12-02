@@ -969,10 +969,14 @@ impl Nucleo {
             return Err(sin_cambios(v));
         }
         self.heroe_mut(heroe).heroe.controlador = controlador;
-        // Un bot no tiene Séquito (Sequito.md §3.1): el de quien deja de ser jugador acaba como si venciera, sin espera ni penalización.
+        // Un bot no tiene Séquito (Sequito.md §3.1): el personal de quien deja de ser jugador acaba como si venciera, sin espera ni penalización, y el cedido vuelve al pool.
         if controlador == Controlador::Bot {
             for mercenario in self.sequito_de(heroe) {
-                self.terminar_contrato(self.estado.ahora, mercenario, ::mercenarios::Fin::Plazo);
+                if self.es_personal(mercenario) {
+                    self.terminar_contrato(self.estado.ahora, mercenario, ::mercenarios::Fin::Plazo);
+                } else {
+                    self.devolver_al_pool(self.estado.ahora, mercenario);
+                }
             }
         }
         // Si es el Rey, cambia si su Facción es de bots (`es_bot` de la Facción).

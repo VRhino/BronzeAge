@@ -1,7 +1,7 @@
 //! Los mercenarios por contrato dentro del núcleo (entrada 48, `Docs/Mechanics/Mercenarios_Por_Contrato.md`). Las reglas puras (tarifa, quién firma, qué orden se admite, rangos y
-//! medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de los nueve comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
-//! traslado a hechos. Cada fichero es una parte: `firma` (ofrecerse, contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `tropa` (rango, premio
-//! y leva propia), `renombre` (hechos que lo dan, valoración y Leal) y `guardas` (lo que un marcado no hace).
+//! medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de los doce comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
+//! traslado a hechos. Cada fichero es una parte: `firma` (ofrecerse, contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `cesion` (ceder un
+//! permanente del pool a un Séquito), `tropa` (rango, premio y leva propia), `renombre` (hechos que lo dan, valoración y Leal) y `guardas` (lo que un marcado no hace).
 //!
 //! Lo que se llama desde fuera de `contratos/` es `pub(in crate::nucleo)`; lo que solo usan sus ficheros entre sí, `pub(super)`.
 
@@ -10,6 +10,7 @@ use crate::estado::{entidad_contrato, SucesoContrato, PRIO_CONTRATO};
 use ::mercenarios::{Contratante, Contrato, Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 
+mod cesion;
 mod fin;
 mod firma;
 mod guardas;
@@ -45,7 +46,7 @@ impl Nucleo {
         }
     }
 
-    /// Los mercenarios del Séquito de `heroe`, por id (Sequito.md §3). Los que su contrato personal tiene vigentes, aunque su fin esté aplazado por una batalla.
+    /// Los mercenarios del Séquito de `heroe`, por id (Sequito.md §3): los de su contrato personal y los permanentes que su Facción le ha cedido (§6.3), aunque su fin o su devolución estén aplazados por una batalla.
     pub fn sequito_de(&self, heroe: u64) -> Vec<u64> {
         self.estado.contratos.contratos.values().filter(|c| c.comandante() == Some(heroe)).map(|c| c.mercenario).collect()
     }
@@ -55,9 +56,9 @@ impl Nucleo {
         1
     }
 
-    /// ¿Va `heroe` en el Séquito de alguien? Un mercenario así no usa los almacenes de la plaza de su comandante (Sequito.md §3.2).
-    pub(in crate::nucleo) fn es_del_sequito(&self, heroe: u64) -> bool {
-        self.estado.contratos.contratos.get(&heroe).is_some_and(|c| c.comandante().is_some())
+    /// ¿Es `heroe` un mercenario personal de alguien? No usa los almacenes de la plaza de su comandante (Sequito.md §3.1); el cedido sí, como el permanente que es.
+    pub(in crate::nucleo) fn es_personal(&self, heroe: u64) -> bool {
+        self.estado.contratos.contratos.get(&heroe).is_some_and(Contrato::es_personal)
     }
 
     /// La Facción con la que se miden el contrato y sus órdenes: la que lo paga o, en el personal, la que tiene hoy su comandante.
@@ -68,11 +69,14 @@ impl Nucleo {
         }
     }
 
-    /// Toca a quien paga un contrato, que es lo que lee la proyección de él: la Facción, o el comandante.
-    fn tocar_contratante(&mut self, c: Contratante) {
+    /// Toca a quien paga un contrato, que es lo que lee la proyección de él: la Facción, o el comandante. Un cedido (`cedido_a`) lo paga la Facción, pero lo lleva en su Séquito su comandante.
+    fn tocar_contratante(&mut self, c: Contratante, cedido_a: Option<u64>) {
         match c {
             Contratante::Faccion(f) => self.tr.tocar(Clase::Faccion, u64::from(f)),
             Contratante::Heroe(h) => self.tr.tocar(Clase::Heroe, h),
+        }
+        if let Some(h) = cedido_a {
+            self.tr.tocar(Clase::Heroe, h);
         }
     }
 
@@ -92,7 +96,7 @@ impl Nucleo {
         }
     }
 
-    /// Despacha los nueve comandos de los contratos, cada uno a la función de su parte.
+    /// Despacha los doce comandos de los contratos, cada uno a la función de su parte.
     pub(super) fn ejecutar_contratos(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
             Comando::OfrecerseComoMercenario { heroe } => self.ofrecerse_como_mercenario(t, p, *heroe),
@@ -106,6 +110,9 @@ impl Nucleo {
             Comando::DespedirMercenario { heroe, mercenario } => self.despedir_mercenario(t, p, *heroe, *mercenario),
             Comando::ValorarMercenario { heroe, mercenario, buena } => self.valorar_mercenario(t, p, *heroe, *mercenario, *buena),
             Comando::ReclamarPremioDeRango { heroe, tropa } => self.reclamar_premio_de_rango(t, p, *heroe, *tropa),
+            Comando::ProponerCesion { heroe, mercenario, a } => self.proponer_cesion(t, p, *heroe, *mercenario, *a),
+            Comando::ResponderCesion { heroe, mercenario, acepta } => self.responder_cesion(t, p, *heroe, *mercenario, *acepta),
+            Comando::AcabarCesion { heroe, mercenario } => self.acabar_cesion(t, p, *heroe, *mercenario),
             _ => unreachable!("solo se llama con órdenes de los contratos de mercenarios"),
         }
     }
@@ -117,6 +124,7 @@ impl Nucleo {
         }
         self.vigilar_ordenes(t);
         self.vigilar_fines(t);
+        self.vigilar_cesiones(t);
     }
 
     /// Pone en la cola un plazo del contrato de `mercenario` para el instante `en` (decisión 17 del plan). No sube generaciones: la cita que quede vieja (un contrato
@@ -132,6 +140,7 @@ impl Nucleo {
             SucesoContrato::Vence => self.vence_contrato(mercenario, t),
             SucesoContrato::VenceOrden => self.vence_orden(mercenario, t),
             SucesoContrato::Leal => self.cita_leal(mercenario, t),
+            SucesoContrato::VenceCesion => self.vence_cesion(mercenario, t),
         }
     }
 }
