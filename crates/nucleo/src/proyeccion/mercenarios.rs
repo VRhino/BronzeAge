@@ -168,11 +168,12 @@ fn ficha(d: &Datos, f: &Ficha, completa: bool) -> pb::FichaMercenario {
 /// el héroe `propio` (`HEROE` y `ADMIN`) y no el público de la `VISTA`, su contrato y la ficha entera.
 pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
     let e = n.estado();
+    let sequito = if propio { n.sequito_de(id) } else { vec![] };
     pb::Heroe {
         contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(|c| contrato(e, c)),
-        sequito: if propio { n.sequito_de(id).iter().map(|m| pb::Contrato { equipamiento: n.heroe(*m).map(|h| super::propios::equipamiento(&e.reglas.economia.militar.objetos, &h.heroe.equipo)), ..contrato(e, &e.contratos.contratos[m]) }).collect() } else { vec![] },
+        sequito: sequito.iter().map(|m| pb::Contrato { equipamiento: n.heroe(*m).map(|h| super::propios::equipamiento(&e.reglas.economia.militar.objetos, &h.heroe.equipo)), ..contrato(e, &e.contratos.contratos[m]) }).collect(),
         cesiones: if propio { e.contratos.cesiones.iter().filter(|(_, c)| c.a == id).map(|(&m, c)| cesion(m, c)).collect() } else { vec![] },
-        lealtades: if propio { n.sequito_de(id).into_iter().map(|m| lealtad(e, id, m)).collect() } else { vec![] },
+        lealtades: sequito.iter().map(|&m| lealtad(e, id, m)).collect(),
         lealtad_con_comandante: e.contratos.contratos.get(&id).and_then(::mercenarios::Contrato::comandante).filter(|_| propio).map(|c| lealtad(e, c, id)),
         mando: n.heroe(id).filter(|h| propio && h.heroe.controlador != Controlador::Bot).map(|_| {
             let xp = e.contratos.mando.get(&id).copied().unwrap_or(0);

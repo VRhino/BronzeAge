@@ -17,12 +17,9 @@ impl Nucleo {
     /// `mercenarios.recursos_entregados` a los dos.
     pub(super) fn entregar_al_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, recurso: Recurso, cantidad: Mil) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
-        self.autorizar_heroe(p, heroe, false)?;
+        self.exigir_en_su_sequito(p, heroe, mercenario)?;
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
-        if self.estado.contratos.contratos.get(&mercenario).and_then(|c| c.comandante()) != Some(heroe) {
-            return Err(rechazo(MERCENARIO_SIN_CONTRATO, "ese mercenario no está en tu Séquito"));
-        }
         let pedido = entero(cantidad);
         if pedido <= 0 {
             return Err(rechazo(CANTIDAD_NO_POSITIVA, "hay que entregar al menos una unidad"));

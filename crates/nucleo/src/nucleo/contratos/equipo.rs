@@ -30,7 +30,7 @@ impl Nucleo {
     // ───────────────────────────── Ayudas ─────────────────────────────
 
     /// Autoriza al comandante `heroe` y exige que `mercenario` vaya en su Séquito, personal o cedido.
-    fn exigir_en_su_sequito(&self, p: &Peticion, heroe: u64, mercenario: u64) -> Result<(), Respuesta> {
+    pub(super) fn exigir_en_su_sequito(&self, p: &Peticion, heroe: u64, mercenario: u64) -> Result<(), Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
         match self.estado.contratos.contratos.get(&mercenario) {
             Some(c) if c.comandante() == Some(heroe) => Ok(()),
