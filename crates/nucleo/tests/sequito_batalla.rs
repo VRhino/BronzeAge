@@ -207,6 +207,19 @@ impl E {
         escuadra
     }
 
+    /// La columna se aleja del campamento y un ejército de la Facción 2 le sale al paso. Devuelve el héroe enemigo.
+    fn enemigo_al_paso(&mut self, m: &M, columna: u64) -> u64 {
+        let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
+        let cuenta = self.cuenta(self.n.ejercito(columna).unwrap().columna.lider);
+        mc::ok(&mut self.n, &cuenta, Comando::MarcharA { ejercito: columna, destino: lejos });
+        let t = self.n.ahora();
+        let atacante = self.n.crear_ejercito(t, "otro", 2, Punto::new(lejos.x + 1_000, lejos.y), 500, 350_000).unwrap();
+        let lider = self.n.ejercito(atacante).unwrap().columna.lider;
+        mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: lider, tropa: Tropa::EspadachinesBronce, cantidad: militar::Reglas::cargar().tropas.tropa(Tropa::EspadachinesBronce).unidades });
+        self.n.avanzar_hasta(t + 10 * MIN);
+        lider
+    }
+
     /// `heroe` sale con su escuadra y se une a la columna `columna` (un mercenario del Séquito ya lleva de inicio la orden de unirse a su comandante).
     fn unir(&mut self, heroe: u64, tropa: Tropa, columna: u64) -> u64 {
         let escuadra = self.salir(heroe, tropa, Politica::Rechazar);
@@ -249,15 +262,8 @@ fn al_cruce(mut e: E, m: &M, humanos: [u64; 3], mercenarios: Vec<u64>, suelto: O
     if let Some(suelto) = suelto {
         escuadras.push((suelto, e.unir(suelto, Tropa::EspadachinesBronce, columna)));
     }
-    // Se alejan del campamento y el enemigo les sale al paso.
-    let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
-    mc::ok(&mut e.n, "a", Comando::MarcharA { ejercito: columna, destino: lejos });
-    let t = e.n.ahora();
-    let atacante = e.n.crear_ejercito(t, "otro", 2, Punto::new(lejos.x + 1_000, lejos.y), 500, 350_000).unwrap();
-    let lider = e.n.ejercito(atacante).unwrap().columna.lider;
-    mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa: Tropa::EspadachinesBronce, cantidad: militar::Reglas::cargar().tropas.tropa(Tropa::EspadachinesBronce).unidades });
-    e.n.avanzar_hasta(t + 10 * MIN);
-    (e.n, Cruce { humanos, mercenarios, escuadras, columna, atacante: lider })
+    let atacante = e.enemigo_al_paso(m, columna);
+    (e.n, Cruce { humanos, mercenarios, escuadras, columna, atacante })
 }
 
 /// Quiénes de la columna combatieron al atacarla el ejército enemigo en `n` (los que cambiaron de escuadra), por id.
@@ -441,4 +447,39 @@ fn el_ticket_dice_el_comandante_de_cada_mercenario_y_la_composicion_se_cierra_al
     let b = e.n.batalla(id).unwrap();
     assert_eq!(b.ticket.defensor.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), vec![cmd, merc]);
     assert!(b.incorporaciones.is_empty());
+}
+
+/// Los héroes del bando defensor en el ticket de la batalla que abre el ataque de `atacante` a `columna`, en su orden.
+fn defensores_del_ticket(n: &mut Nucleo, atacante: u64, columna: u64) -> Vec<u64> {
+    mc::ok(n, "otro", Comando::Atacar { heroe: atacante, objetivo: ObjetivoAtaque::Ejercito(columna), declara_guerra: false });
+    n.batallas().next().expect("se abrió una batalla").ticket.defensor.participantes.iter().map(|p| p.heroe).collect()
+}
+
+#[test]
+fn el_ticket_de_unity_lleva_al_bando_con_humanos_en_el_orden_de_entrada() {
+    // La columna va a, b, c, sus mercenarios y el bot suelto; «c» tiene más nivel y pasa a ser el primero de los jugadores, y su mercenario, el primero de la ronda.
+    let m = con_mundo!();
+    let mut e = E::nuevo(m, |r| r.batallas_en_unity = true);
+    let humanos = ["a", "b", "c"].map(|c| e.comandante(c));
+    let mercenarios = humanos.map(|h| e.con_mercenario(h)).to_vec();
+    let suelto = mc::firmante(&mut e.n, "suelto", 1, 0, mc::ORO, Controlador::Bot);
+    let (n, c) = al_cruce(e, m, humanos, mercenarios, Some(suelto));
+    let [a, b, cc] = c.humanos;
+    let (mut n, _dir) = mc::retocado(m, &n, |estado| estado.militar.heroes.get_mut(&cc).unwrap().heroe.nivel = 5);
+    assert_eq!(n.ejercito(c.columna).unwrap().columna.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), [vec![a, b, cc], c.mercenarios.clone(), vec![suelto]].concat());
+    assert_eq!(defensores_del_ticket(&mut n, c.atacante, c.columna), vec![cc, a, b, c.mercenarios[2], c.mercenarios[0], c.mercenarios[1], suelto]);
+}
+
+#[test]
+fn el_ticket_de_unity_de_un_bando_sin_humanos_va_como_venia() {
+    // Dos bots en una columna: el segundo tiene más nivel, y aun así el ticket los lleva en el orden de la columna.
+    let m = con_mundo!();
+    let mut e = E::nuevo(m, |r| r.batallas_en_unity = true);
+    let [uno, otro] = ["uno", "otro-bot"].map(|c| mc::firmante(&mut e.n, c, 1, 0, mc::ORO, Controlador::Bot));
+    e.salir(uno, Tropa::MiliciaLanceros, Politica::Aceptar);
+    let columna = e.n.heroe(uno).unwrap().columna.unwrap();
+    e.unir(otro, Tropa::EspadachinesBronce, columna);
+    let atacante = e.enemigo_al_paso(m, columna);
+    let (mut n, _dir) = mc::retocado(m, &e.n, |estado| estado.militar.heroes.get_mut(&otro).unwrap().heroe.nivel = 5);
+    assert_eq!(defensores_del_ticket(&mut n, atacante, columna), vec![uno, otro]);
 }

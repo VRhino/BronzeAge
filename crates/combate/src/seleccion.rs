@@ -44,13 +44,20 @@ pub fn tope(r: &Reglas, asedio: bool) -> usize {
 /// `alTopeDeBatalla`: los `tope` mejores, por nivel descendente, luego poder descendente, luego id ascendente. Con algún humano entre los candidatos, ese orden se mantiene
 /// dentro de cada grupo pero van antes los humanos, luego los mercenarios de los Séquitos y al final los demás bots (Sequito.md §5; [`humanos_primero`]).
 pub fn seleccionar(candidatos: &[Candidato], tope: usize) -> Seleccion {
+    let mut entran = orden_de_entrada(candidatos);
+    let apartados = entran.split_off(tope.min(entran.len()));
+    Seleccion { entran, apartados }
+}
+
+/// Los candidatos en el orden en que entran: el de [`seleccionar`] sin recortar. Es también el orden de los participantes de un bando con humanos en el ticket de una batalla de
+/// Unity, que no recorta: su cola coge los primeros (Batalla_Unity_Ciclo §3).
+pub fn orden_de_entrada(candidatos: &[Candidato]) -> Vec<HeroeId> {
     let mut v = candidatos.to_vec();
     v.sort_by(|a, b| b.nivel.cmp(&a.nivel).then(b.poder.cmp(&a.poder)).then(a.heroe.cmp(&b.heroe)));
     if v.iter().any(|c| c.humano) {
         v = humanos_primero(v);
     }
-    let apartados = v.split_off(tope.min(v.len()));
-    Seleccion { entran: v.iter().map(|c| c.heroe).collect(), apartados: apartados.iter().map(|c| c.heroe).collect() }
+    v.iter().map(|c| c.heroe).collect()
 }
 
 /// Reordena candidatos ya ordenados por nivel, poder e id: los humanos; los mercenarios cuyo comandante humano está entre ellos, por rondas (en cada una, uno por

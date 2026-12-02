@@ -49,6 +49,7 @@ use combate::caravana::Modalidad;
 use combate::ciclo::{bloqueos_de, uuid_de_batalla, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Efectos, Resultado as ResultadoDeBatalla};
+use combate::seleccion::{orden_de_entrada, Candidato};
 use combate::union::{lado_para_unirse, Donde, ErrorUnion, Reparto};
 use militar::columna::TipoColumna;
 use militar::escuadra::{Contenedor, Escuadra};
@@ -610,6 +611,18 @@ impl Nucleo {
         for bando in [&mut ap.atacante, &mut ap.defensor] {
             let sin_heroe = std::mem::take(&mut bando.sin_heroe);
             bando.sin_heroe = sin_heroe.into_iter().map(|e| self.con_formaciones(e)).collect();
+        }
+        // Un bando con humanos va al ticket en el orden de entrada (Combate §3.1), el que vale al abrir: Unity no recorta y su cola coge los primeros. Sin humanos, como venía.
+        for bando in [&mut ap.atacante, &mut ap.defensor] {
+            if bando.participantes.iter().any(|p| p.controlador == Controlador::Humano) {
+                let candidato = |p: &Participante| {
+                    let h = &self.heroe(p.heroe)?.heroe;
+                    let suyas: Vec<&Escuadra> = h.escuadras.iter().filter(|s| p.escuadras.iter().any(|e| e.id == s.id)).collect();
+                    Some(Candidato::de(&cr, h, &suyas, self.puesto_en_sequito(h.id)))
+                };
+                let orden = orden_de_entrada(&bando.participantes.iter().filter_map(candidato).collect::<Vec<_>>());
+                bando.participantes.sort_by_key(|p| orden.iter().position(|&h| h == p.heroe));
+            }
         }
         let ticket = Ticket { plaza: ap.plaza, ..Ticket::nuevo(&cr, ap.contexto, ap.atacante, ap.defensor) };
         let mut b = Batalla::abrir(&cr, id, ap.iniciada_por, ap.punto, ticket, ap.bloqueo, t);
