@@ -156,7 +156,7 @@ impl Peso {
 }
 
 /// Los siete huecos del equipo del héroe (Objetos_Del_Heroe §3.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hueco {
     Arma,
     Casco,
@@ -170,6 +170,19 @@ pub enum Hueco {
 impl Hueco {
     /// Los cinco de la armadura, en el orden del equipo.
     pub const ARMADURA: [Hueco; 5] = [Hueco::Casco, Hueco::Torso, Hueco::Guantes, Hueco::Pantalones, Hueco::Botas];
+
+    /// Su nombre en las órdenes y en los hechos.
+    pub fn id(self) -> &'static str {
+        match self {
+            Hueco::Arma => "arma",
+            Hueco::Casco => "casco",
+            Hueco::Torso => "torso",
+            Hueco::Guantes => "guantes",
+            Hueco::Pantalones => "pantalones",
+            Hueco::Botas => "botas",
+            Hueco::Montura => "montura",
+        }
+    }
 
     fn de_armadura(n: &str) -> Hueco {
         match n {

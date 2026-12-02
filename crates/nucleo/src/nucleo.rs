@@ -1188,8 +1188,18 @@ impl Nucleo {
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
             | Comando::MudarMercenario { .. }
+            | Comando::PriorizarSequito { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
+            | Comando::ProponerCesion { .. }
+            | Comando::ResponderCesion { .. }
+            | Comando::AcabarCesion { .. }
+            | Comando::ConfigurarRenovacion { .. }
+            | Comando::EntregarAlMercenario { .. }
+            | Comando::EquiparAMercenario { .. }
+            | Comando::FijarLoadoutDeMercenario { .. }
+            | Comando::SoltarEquipoDeMercenario { .. }
+            | Comando::SoltarLoadoutDeMercenario { .. }
             | Comando::ReclamarPremioDeRango { .. } => match self.ejecutar_contratos(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

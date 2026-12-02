@@ -24,7 +24,7 @@ pub(super) fn rechazo_de_inventario(e: ErrorInventario, lleno: &'static str) -> 
     }
 }
 
-fn rechazo_de_equipo(e: ErrorEquipo) -> (&'static str, &'static str) {
+pub(super) fn rechazo_de_equipo(e: ErrorEquipo) -> (&'static str, &'static str) {
     use rechazos::*;
     match e {
         ErrorEquipo::Inventario(e) => rechazo_de_inventario(e, MOCHILA_LLENA),
@@ -47,12 +47,14 @@ impl Nucleo {
                 self.exigir_lugar_de_equipar(p, *heroe)?;
                 let h = &mut self.heroe_mut(*heroe).heroe;
                 h.equipo.equipar(&mut h.mochila, &mr.objetos, *casilla).map_err(|e| rechazo(rechazo_de_equipo(e)))?;
+                self.tocar_comandante_de(*heroe);
                 self.emitir_propio(t, "heroe.equipo_cambiado", vec![], vec![("heroe", *heroe as i64)]);
             }
             Comando::DesequiparObjeto { heroe, hueco } => {
                 self.exigir_lugar_de_equipar(p, *heroe)?;
                 let h = &mut self.heroe_mut(*heroe).heroe;
                 h.equipo.quitar(&mut h.mochila, &mr.objetos, *hueco).map_err(|e| rechazo(rechazo_de_equipo(e)))?;
+                self.tocar_comandante_de(*heroe);
                 self.emitir_propio(t, "heroe.equipo_cambiado", vec![], vec![("heroe", *heroe as i64)]);
             }
             Comando::GuardarObjeto { heroe, casilla, cantidad } => {
@@ -73,6 +75,11 @@ impl Nucleo {
     /// D2: dentro de una plaza, un pueblo o un campamento, y sin ninguna escuadra reservada para una batalla.
     pub(super) fn exigir_lugar_de_equipar(&self, p: &Peticion, heroe: u64) -> Result<(), Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
+        self.lugar_de_equipar(heroe)
+    }
+
+    /// Lo de [`Nucleo::exigir_lugar_de_equipar`] que no depende de quién da la orden: el lugar y las escuadras reservadas del héroe.
+    pub(in crate::nucleo) fn lugar_de_equipar(&self, heroe: u64) -> Result<(), Respuesta> {
         let (v, h) = (self.estado.version, &self.heroe(heroe).expect("existe").heroe);
         match h.presencia.ubicacion {
             Ubicacion::Asentamiento(_) | Ubicacion::Pueblo(_) | Ubicacion::Mercenarios(_) => {}

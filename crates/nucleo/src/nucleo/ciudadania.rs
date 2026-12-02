@@ -61,6 +61,7 @@ fn rechazo_de_faccion(e: ErrorFaccion) -> (&'static str, String) {
         ErrorFaccion::EnEjercito => (FACCION_EN_EJERCITO, "va en un ejército o en un ejército en preparación: primero se separa (y si es el Líder, cede antes el mando)".into()),
         ErrorFaccion::NoCiudadano => (FACCION_NO_CIUDADANO, "el designado no es ciudadano de la Facción".into()),
         ErrorFaccion::SinRey => (FACCION_SIN_REY, "la Facción no tiene Rey".into()),
+        ErrorFaccion::Llena => (FACCION_LLENA, "la Facción tiene ya los miembros que caben en su nivel".into()),
         ErrorFaccion::Marcado => (MERCENARIO_MARCADO, "es un mercenario con contrato: ni deja la Facción por su cuenta ni recibe el trono ni la embajada".into()),
     }
 }
@@ -147,7 +148,7 @@ impl Nucleo {
     }
 
     /// Lo que arrastra que `heroe` cambie de Facción (la Facción ya lo sabe; `antes` es la de antes): su copia en el héroe, su columna si va solo (§3.1-§3.3; la de un ejército no cambia), la
-    /// demanda de bandidos del campamento donde reside y las dos Facciones en el registro de cambios.
+    /// demanda de bandidos del campamento donde reside, las dos Facciones en el registro de cambios y su Séquito, que le sigue.
     pub(super) fn tras_cambiar_de_faccion(&mut self, t: Instante, heroe: u64, antes: Option<u32>) {
         let ahora = self.estado.politica.facciones.faccion_de(heroe);
         self.tr.tocar_todos(Clase::Faccion, antes.into_iter().chain(ahora).map(u64::from));
@@ -172,6 +173,7 @@ impl Nucleo {
             Some(Residencia::Asentamiento(a)) if self.estado.asentamientos.get(&u64::from(a)).is_some_and(|x| Some(x.faccion) != ahora) => self.vaciar_cargos_de(heroe, u64::from(a)),
             Some(Residencia::Asentamiento(_)) | None => {}
         }
+        self.sequito_sigue_a_su_comandante(t, heroe);
     }
 
     /// ¿Va en un ejército (aunque sea solo) o en uno en preparación? Q7 y 5A-4: no deja la Facción. Regla (decisiones del autor del 2026-10-24, 5A-4 y
@@ -299,7 +301,7 @@ impl Nucleo {
                     self.misma_clase_que_la_faccion(*solicitante, *faccion)?;
                 }
                 let (pidio, en_ejercito) = (self.pedidas_por(*solicitante), self.en_ejercito(*solicitante));
-                self.estado.politica.facciones.responder(*faccion, *solicitante, *aceptar, en_ejercito).map_err(de_faccion)?;
+                self.estado.politica.facciones.responder(&r, *faccion, *solicitante, *aceptar, en_ejercito).map_err(de_faccion)?;
                 self.tr.tocar_todos(Clase::Faccion, pidio);
                 let codigo = if *aceptar {
                     self.tras_cambiar_de_faccion(t, *solicitante, None);

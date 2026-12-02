@@ -15,7 +15,7 @@ use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use comun::mercenarios as mc;
 use comun::real::{campamento, fundar, pisable, sitio_rico, M};
 use mercenarios::contrato::duracion;
-use mercenarios::{Ficha, Medalla, Objetivo, Terminado, TipoOrden, Trabajo};
+use mercenarios::{Contratante, Ficha, Medalla, Objetivo, Terminado, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
@@ -128,7 +128,7 @@ impl E {
 
     /// Lo que queda por valorar de su contrato con la Facción 1.
     fn terminado(&self, mercenario: u64) -> Terminado {
-        self.n.estado().contratos.terminados[&(mercenario, 1)]
+        self.n.estado().contratos.terminados[&(mercenario, Contratante::Faccion(1))]
     }
 
     /// Los datos de las reglas de los contratos.

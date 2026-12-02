@@ -21,7 +21,7 @@ use crate::memoria::{DatosSitio, EstadoSitio, Ficha, Memoria, Sitio, Vigia};
 use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada};
 use base::Vertice;
 use militar::columna;
-use politica::Facciones;
+use politica::{Facciones, Marca};
 use std::collections::BTreeSet;
 use vision::{recorrido, ultima_vez};
 
@@ -133,7 +133,9 @@ impl Ojos {
 fn andante(e: &Ejercito, facciones: &Facciones) -> Andante {
     let puntos: Vec<Vertice> = e.plan.vertices.iter().copied().chain(std::iter::once(Vertice { p: e.posicion, en: 0 })).collect();
     let heroes: Vec<u64> = e.columna.participantes.iter().map(|p| p.heroe).collect();
-    Andante { faccion: e.columna.faccion, marcados: heroes.iter().copied().filter(|&h| facciones.marca_de(h).is_some()).collect(), heroes, plan: e.plan.clone(), quieto: e.posicion, caja: caja(&puntos, 0) }
+    // La columna de un mercenario de un Séquito, solo, no lleva la bandera de la Facción de su comandante: lo que ve no es de ella (Mercenarios_Por_Contrato §3.4).
+    let faccion = e.columna.faccion.filter(|_| !heroes.iter().all(|&h| facciones.marca_de(h) == Some(Marca::Sequito)));
+    Andante { faccion, marcados: heroes.iter().copied().filter(|&h| facciones.marca_de(h).is_some()).collect(), heroes, plan: e.plan.clone(), quieto: e.posicion, caja: caja(&puntos, 0) }
 }
 
 /// ¿Está `p` en la caja agrandada por `radio`?
@@ -394,7 +396,8 @@ impl Nucleo {
                 // Sin bandera, cada héroe lo guarda en su Facción si la tiene y si no en lo suyo (§4.2).
                 None => {
                     for &h in &ojo.heroes {
-                        let m = match self.estado.militar.heroes.get(&h).and_then(|x| x.faccion) {
+                        let de_la_faccion = self.estado.militar.heroes.get(&h).and_then(|x| x.faccion).filter(|_| self.estado.politica.facciones.marca_de(h) != Some(Marca::Sequito));
+                        let m = match de_la_faccion {
                             Some(f) => mem.exploracion.entry(f).or_insert_with(vacia),
                             None => mem.personal.entry(h).or_insert_with(vacia),
                         };

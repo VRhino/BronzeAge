@@ -13,7 +13,7 @@ use combate::resultado::{Razon, Resultado as ResultadoDeBatalla, ResultadoEscuad
 use comun::mercenarios as mc;
 use comun::real::{campamento, fundar, pisable, sitio_rico, M};
 use mercenarios::contrato::duracion;
-use mercenarios::{Fin, Objetivo, Terminado, Trabajo};
+use mercenarios::{Contratante, Fin, Objetivo, Terminado, Trabajo};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
@@ -191,7 +191,7 @@ fn al_vencer_el_plazo_el_temporal_sale_de_la_faccion_y_sigue_en_su_campamento() 
     assert_eq!((f.historial.firmados, f.historial.terminados, f.historial.despidos), (1, 1, 0));
     assert!(e.n.estado().contratos.esperas.is_empty());
     let valoracion = e.n.estado().reglas.economia.contratos.valoracion;
-    assert_eq!(e.n.estado().contratos.terminados[&(bot, 1)], Terminado { firmado_por: gob, renombre: c.renombre, palabra: true, valorable_hasta: vence + valoracion, valorado: false });
+    assert_eq!(e.n.estado().contratos.terminados[&(bot, Contratante::Faccion(1))], Terminado { firmado_por: gob, renombre: c.renombre, palabra: true, valorable_hasta: vence + valoracion, valorado: false });
     // El hecho llega a la Facción y al mercenario, con su motivo.
     let hechos = mc::hechos(&e.n, "mercenarios.terminado");
     assert_eq!(hechos.len(), 1);
@@ -247,8 +247,8 @@ fn despedir_acaba_el_contrato_sin_devolver_oro_y_no_se_recontrata_hasta_que_pasa
     // La espera de recontrato corre desde el despido, solo con esa Facción, y el contrato queda por valorar con lo que apuntó el despido: nada.
     let d = &e.n.estado().reglas.economia.contratos;
     let (espera, valoracion) = (d.espera_recontrato, d.valoracion);
-    assert_eq!(e.n.estado().contratos.esperas.iter().map(|(&k, &v)| (k, v)).collect::<Vec<_>>(), vec![((bot, 1), t + espera)]);
-    assert_eq!(e.n.estado().contratos.terminados[&(bot, 1)], Terminado { firmado_por: rey, renombre: 0, palabra: false, valorable_hasta: t + valoracion, valorado: false });
+    assert_eq!(e.n.estado().contratos.esperas.iter().map(|(&k, &v)| (k, v)).collect::<Vec<_>>(), vec![((bot, Contratante::Faccion(1)), t + espera)]);
+    assert_eq!(e.n.estado().contratos.terminados[&(bot, Contratante::Faccion(1))], Terminado { firmado_por: rey, renombre: 0, palabra: false, valorable_hasta: t + valoracion, valorado: false });
     let h = mc::hechos(&e.n, "mercenarios.terminado");
     assert_eq!((h.len(), h[0].en, h[0].heroes.clone(), h[0].facciones.clone(), motivo(&h[0])), (1, t, vec![bot], vec![1], "despido"));
     assert_eq!((mc::oro_personal(&e.n, bot), mc::oro_del_carro(&e.n, rey)), (paga, carro), "no se devuelve nada");
@@ -276,8 +276,8 @@ fn el_despedido_lo_contrata_de_inmediato_otra_faccion_y_el_fin_da_la_vuelta_por_
     // La espera es de la Facción que despidió: la 3 lo contrata ahora mismo.
     assert!(e.contratar(rey3, bot, Trabajo::Atacar, Objetivo::Plaza(ajena), Some(1)).aceptada());
     let c = mc::contrato(&e.n, bot).unwrap();
-    assert_eq!((c.faccion, e.n.heroe(bot).unwrap().faccion), (3, Some(3)));
-    assert_eq!(e.n.estado().contratos.esperas.keys().copied().collect::<Vec<_>>(), vec![(bot, 1)], "la espera con la Facción 1 sigue en pie");
+    assert_eq!((c.faccion(), e.n.heroe(bot).unwrap().faccion), (Some(3), Some(3)));
+    assert_eq!(e.n.estado().contratos.esperas.keys().copied().collect::<Vec<_>>(), vec![(bot, Contratante::Faccion(1))], "la espera con la Facción 1 sigue en pie");
 
     let bytes = e.n.estado().serializar();
     let vuelta = nucleo::Estado::deserializar(&bytes, &e.n.estado().reglas, m.0.hash()).expect("la foto vuelve");
@@ -361,7 +361,7 @@ fn despedir_a_quien_combate_se_acepta_y_el_contrato_acaba_al_cerrarse_su_batalla
     assert_eq!(fines(&e.n), vec![(bot, "despido".to_owned())]);
     assert_eq!(mc::hechos(&e.n, "mercenarios.terminado")[0].en, t);
     let espera = e.n.estado().reglas.economia.contratos.espera_recontrato;
-    assert_eq!(e.n.estado().contratos.esperas.get(&(bot, 1)), Some(&(t + espera)));
+    assert_eq!(e.n.estado().contratos.esperas.get(&(bot, Contratante::Faccion(1))), Some(&(t + espera)));
     assert_eq!(e.n.estado().contratos.fichas[&bot].historial.despidos, 1);
 }
 
@@ -659,7 +659,7 @@ fn si_la_administracion_le_cambia_la_faccion_al_marcado_el_contrato_acaba_y_no_s
     // Es un fin de la Facción, no un despido: sin espera de recontrato, con lo suyo por valorar.
     assert_eq!(fines(&e.n), vec![(sin_faccion, "faccion_perdida".to_owned()), (de_otra, "faccion_perdida".to_owned())]);
     let (esperas, terminados) = (&e.n.estado().contratos.esperas, &e.n.estado().contratos.terminados);
-    assert!(esperas.is_empty() && terminados.contains_key(&(sin_faccion, 1)) && terminados.contains_key(&(de_otra, 1)));
+    assert!(esperas.is_empty() && terminados.contains_key(&(sin_faccion, Contratante::Faccion(1))) && terminados.contains_key(&(de_otra, Contratante::Faccion(1))));
     let f = &e.n.estado().contratos.fichas[&de_otra];
     assert_eq!((f.historial.terminados, f.historial.despidos), (1, 0));
 }
@@ -689,7 +689,7 @@ fn una_anexion_acaba_los_contratos_de_la_faccion_absorbida_y_no_los_de_la_que_ab
     // El permanente reside en su campamento base, no en una plaza que ya no es de su Facción.
     assert_eq!(e.n.heroe(permanente).unwrap().heroe.residencia, Some(Residencia::Campamento(0)));
     // El de la Facción que absorbe sigue con su contrato y su marca.
-    assert!(mc::contrato(&e.n, de_la_3).is_some_and(|c| c.faccion == 3));
+    assert!(mc::contrato(&e.n, de_la_3).is_some_and(|c| c.faccion() == Some(3)));
     assert_eq!((e.n.estado().politica.facciones.marca_de(de_la_3), e.n.heroe(de_la_3).unwrap().faccion), (Some(Marca::Temporal), Some(3)));
 }
 

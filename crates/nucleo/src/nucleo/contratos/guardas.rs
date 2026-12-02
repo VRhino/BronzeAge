@@ -6,7 +6,7 @@
 //! aceptar las misiones del tablón (nunca), convocar (solo con una orden `atacar`, y a su convocatoria solo se unen mercenarios), y atacar, perseguir, unirse a un ejército, a una
 //! convocatoria o a una batalla, escoltar y guarnecer una avanzada (solo con la orden que se lo permite). Lo que no es una orden, o no cabe antes del despacho, vive en su sitio: la avanzada que se guarnece sin residir en su madre
 //! ([`Nucleo::guarda_la_avanzada`], que llama `avanzadas.rs`), la sucesión automática del Líder (`columnas.rs`) y la Participación (`participacion.rs`), que preguntan
-//! [`Nucleo::es_marcado`], y las misiones recurrentes (`recurrentes.rs`), que miran el contrato.
+//! [`Nucleo::es_marcado`], y las misiones recurrentes (`recurrentes.rs`), que miran el contrato. Un mercenario personal (`es_personal`) tampoco recluta, carga, deja ni reposta en el almacén de una plaza; el cedido sí, como el permanente que es.
 
 use super::*;
 use crate::comando::ObjetivoAtaque;
@@ -64,7 +64,7 @@ impl Nucleo {
             Objetivo::Caravana(x) => k.caravanas.contains(&x),
             Objetivo::Bandidos(x) => k.campamento.is_some_and(|c| u64::from(c) == x),
             Objetivo::Ejercito(x) => return k.ejercitos.contains(&x).then(|| self.ejercito(x)).flatten().and_then(|e| e.columna.participantes.iter().find_map(|p| b.lado_de(p.heroe))),
-            Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Punto(_) => false,
+            Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Heroe(_) | Objetivo::Punto(_) => false,
         };
         atacado.then_some(Lado::Defensor)
     }
@@ -88,10 +88,17 @@ impl Nucleo {
         self.es_marcado(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, mensaje, self.estado.version))
     }
 
+    /// Un mercenario personal no saca ni mete en los almacenes de la Facción de su comandante (plaza, pueblo, avanzada): recluta y repone en su campamento (`mercenario.prohibido`, Mercenarios_Por_Contrato §3.4).
+    fn sin_almacen_de_la_faccion(&self, heroe: u64) -> Option<Respuesta> {
+        self.es_personal(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, "un mercenario personal no usa los almacenes de la Facción: recluta y repone en su campamento", self.estado.version))
+    }
+
     /// Lo que un marcado solo hace con una orden `tipo` sobre `objetivo` (`mercenario.sin_orden`, §6.1).
     fn pide_orden(&self, heroe: u64, tipo: TipoOrden, objetivo: Objetivo) -> Option<Respuesta> {
         let contrato = self.estado.contratos.contratos.get(&heroe)?;
-        let permitido = contrato.orden.as_ref().is_some_and(|o| o.tipo == tipo && o.objetivo == objetivo);
+        // El Séquito se une a la columna de su comandante: `unirse` a él vale para el ejército o la convocatoria donde va (Mercenarios_Por_Contrato §3.4).
+        let con_su_comandante = |o: &Orden| matches!(o.objetivo, Objetivo::Heroe(h) if self.va_dentro_de(h, &objetivo));
+        let permitido = contrato.orden.as_ref().is_some_and(|o| o.tipo == tipo && (o.objetivo == objetivo || con_su_comandante(o)));
         (!permitido).then(|| self.rechazo_sin_orden())
     }
 
@@ -140,6 +147,7 @@ impl Nucleo {
             Comando::DeclararGuerra { heroe, .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no declara la guerra"),
             Comando::ConvocarEjercito { heroe, .. } => self.convoca_para_atacar(*heroe),
             Comando::AceptarMision { heroe, dueno: Dueno::Faccion(_) | Dueno::Asentamiento(_), .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no acepta las misiones del tablón de la Facción ni de la plaza"),
+            Comando::EquiparObjeto { .. } | Comando::DesequiparObjeto { .. } | Comando::GuardarLoadout { .. } | Comando::BorrarLoadout { .. } => self.rechazo_si_fijado(&p.comando),
             Comando::Atacar { heroe, declara_guerra: true, .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no declara la guerra: solo ataca con la guerra ya declarada"),
             Comando::Atacar { heroe, objetivo, declara_guerra: false } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_ataque(*objetivo)),
             Comando::Perseguir { heroe, objetivo } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_persecucion(*objetivo)),
@@ -156,9 +164,20 @@ impl Nucleo {
             Comando::GuarnecerAvanzada { heroe, avanzada, .. } => self.pide_orden(*heroe, TipoOrden::Guardar, Objetivo::Avanzada(*avanzada)),
             Comando::CederLiderazgo { sucesor, .. } => self.es_marcado(*sucesor).then(|| Respuesta::rechazo(rechazos::MERCENARIO_MARCADO, "un mercenario contratado no recibe el mando de un ejército", self.estado.version)),
             // Con el almacén de la plaza cerrado a los ciudadanos, un marcado tampoco recluta ni repone en ella (decisión 24): la plaza decide cuánto gastan sin tener que vetarlos.
-            Comando::ReclutarTropa { asentamiento, heroe, .. } => {
+            Comando::ReclutarTropa { asentamiento, heroe, .. } => self.sin_almacen_de_la_faccion(*heroe).or_else(|| {
                 let cerrado = self.estado.asentamientos.get(asentamiento)?.almacen_cerrado_a_ciudadanos;
                 (cerrado && self.es_marcado(*heroe)).then(|| Respuesta::rechazo(rechazos::ALMACEN_CERRADO, "el Gobernador ha cerrado el almacén de la plaza a los ciudadanos, y un mercenario contratado lo es", self.estado.version))
+            }),
+            Comando::CargarDePlaza { heroe, .. }
+            | Comando::DejarEnPlaza { heroe, .. }
+            | Comando::Repostar { heroe, .. }
+            | Comando::CargarDePueblo { heroe, .. }
+            | Comando::DejarEnPueblo { heroe, .. }
+            | Comando::RepostarEnAvanzada { heroe, .. } => self.sin_almacen_de_la_faccion(*heroe),
+            // Las de una columna las da cualquiera de sus participantes: el que las pide es el de la cuenta que las da.
+            Comando::CargarCaravana { ejercito, .. } | Comando::DepositarEnAvanzada { ejercito, .. } => {
+                let quien = self.ejercito(*ejercito)?.columna.participantes.iter().map(|x| x.heroe).find(|&h| self.cuenta_de(h) == Some(p.actor.as_str()))?;
+                self.sin_almacen_de_la_faccion(quien)
             }
             // Lo demás lo hace un mercenario como cualquier ciudadano de su Facción.
             Comando::CrearEjercito { .. }
@@ -219,13 +238,9 @@ impl Nucleo {
             | Comando::ReclutarEnCampamento { .. }
             | Comando::PedirPrestamo { .. }
             | Comando::ReponerPrestamo { .. }
-            | Comando::GuardarLoadout { .. }
-            | Comando::BorrarLoadout { .. }
             | Comando::RepartirPuntos { .. }
             | Comando::OrdenarEscuadras { .. }
             | Comando::ElegirFormacion { .. }
-            | Comando::EquiparObjeto { .. }
-            | Comando::DesequiparObjeto { .. }
             | Comando::GuardarObjeto { .. }
             | Comando::SacarObjeto { .. }
             | Comando::ComprarObjeto { .. }
@@ -254,7 +269,6 @@ impl Nucleo {
             | Comando::SepararseDelEjercito { .. }
             | Comando::OrganizarEjercito { .. }
             | Comando::CancelarFormacion { .. }
-            | Comando::Repostar { .. }
             | Comando::ResponderPeticionDeConvocatoria { .. }
             | Comando::CambiarSeleccionDeConvocatoria { .. }
             | Comando::SepararseDeConvocatoria { .. }
@@ -284,8 +298,6 @@ impl Nucleo {
             | Comando::DestruirAvanzada { .. }
             | Comando::ElegirTropaDeAvanzada { .. }
             | Comando::RetirarDeAvanzada { .. }
-            | Comando::RepostarEnAvanzada { .. }
-            | Comando::DepositarEnAvanzada { .. }
             | Comando::CancelarObraDeAvanzada { .. }
             | Comando::VaciarCarro { .. }
             | Comando::EntrarEnPueblo { .. }
@@ -301,7 +313,6 @@ impl Nucleo {
             | Comando::ComprarRumor { .. }
             | Comando::GuardarEnAlmacenPersonal { .. }
             | Comando::SacarDelAlmacenPersonal { .. }
-            | Comando::CargarCaravana { .. }
             | Comando::ReclamarCaravana { .. }
             | Comando::SoltarCaravana { .. }
             | Comando::ResponderSolicitud { .. }
@@ -341,10 +352,6 @@ impl Nucleo {
             | Comando::FijarCatalogoMisiones { .. }
             | Comando::GuarnecerPueblo { .. }
             | Comando::RetirarDePueblo { .. }
-            | Comando::CargarDePueblo { .. }
-            | Comando::DejarEnPueblo { .. }
-            | Comando::CargarDePlaza { .. }
-            | Comando::DejarEnPlaza { .. }
             | Comando::CerrarAlmacenACiudadanos { .. }
             | Comando::CerrarReclutamientoACiudadanos { .. }
             | Comando::EncargarCaravana { .. }
@@ -362,9 +369,19 @@ impl Nucleo {
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
             | Comando::MudarMercenario { .. }
+            | Comando::PriorizarSequito { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
-            | Comando::ReclamarPremioDeRango { .. } => None,
+            | Comando::ReclamarPremioDeRango { .. }
+            | Comando::ProponerCesion { .. }
+            | Comando::ResponderCesion { .. }
+            | Comando::AcabarCesion { .. }
+            | Comando::ConfigurarRenovacion { .. }
+            | Comando::EntregarAlMercenario { .. }
+            | Comando::EquiparAMercenario { .. }
+            | Comando::FijarLoadoutDeMercenario { .. }
+            | Comando::SoltarEquipoDeMercenario { .. }
+            | Comando::SoltarLoadoutDeMercenario { .. } => None,
         }
     }
 }

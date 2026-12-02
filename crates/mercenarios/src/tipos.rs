@@ -1,7 +1,10 @@
 //! Los tipos de los contratos de mercenarios (diseño §4 a §9): el contrato y su orden, la ficha de progresión, las ofertas del tablón y lo que el núcleo averigua del
 //! mundo para validar una firma u orden ([`Situacion`]). Los guarda el núcleo tal cual en [`EstadoContratos`].
 
+use crate::lealtad::Lealtad;
 use base::{Instante, Punto};
+use objetos::datos::Hueco;
+use objetos::Pieza;
 use std::collections::BTreeMap;
 
 /// Los trabajos de la tabla `TRABAJOS_MERCENARIOS` (§4). Un id de la tabla que no es uno de estos hace fallar la carga.
@@ -12,10 +15,12 @@ pub enum Trabajo {
     Atacar,
     Acompanar,
     Permanente,
+    /// El contrato personal de un héroe jugador, que entra en su Séquito (Mercenarios_Por_Contrato §3.4): su objetivo es el propio comandante.
+    ServicioPersonal,
 }
 
 impl Trabajo {
-    pub const TODOS: [Trabajo; 5] = [Trabajo::Defender, Trabajo::Escoltar, Trabajo::Atacar, Trabajo::Acompanar, Trabajo::Permanente];
+    pub const TODOS: [Trabajo; 6] = [Trabajo::Defender, Trabajo::Escoltar, Trabajo::Atacar, Trabajo::Acompanar, Trabajo::Permanente, Trabajo::ServicioPersonal];
 
     /// El id de la tabla de datos.
     pub fn id(self) -> &'static str {
@@ -25,6 +30,7 @@ impl Trabajo {
             Trabajo::Atacar => "atacar",
             Trabajo::Acompanar => "acompanar",
             Trabajo::Permanente => "permanente",
+            Trabajo::ServicioPersonal => "servicio_personal",
         }
     }
 }
@@ -41,6 +47,8 @@ pub enum Objetivo {
     Ejercito(u64),
     Convocatoria(u64),
     Faccion(u32),
+    /// Un héroe: el comandante de un servicio personal y lo que acompaña quien le sirve (`unirse` a su columna).
+    Heroe(u64),
     /// Solo para `ir_a`.
     Punto(Punto),
 }
@@ -56,6 +64,7 @@ pub enum ClaseObjetivo {
     Ejercito,
     Convocatoria,
     Faccion,
+    Heroe,
     Punto,
 }
 
@@ -71,6 +80,7 @@ impl ClaseObjetivo {
             "ejercito" => ClaseObjetivo::Ejercito,
             "convocatoria" => ClaseObjetivo::Convocatoria,
             "faccion" => ClaseObjetivo::Faccion,
+            "heroe" => ClaseObjetivo::Heroe,
             "punto" => ClaseObjetivo::Punto,
             _ => return None,
         })
@@ -88,6 +98,7 @@ impl Objetivo {
             Objetivo::Ejercito(_) => ClaseObjetivo::Ejercito,
             Objetivo::Convocatoria(_) => ClaseObjetivo::Convocatoria,
             Objetivo::Faccion(_) => ClaseObjetivo::Faccion,
+            Objetivo::Heroe(_) => ClaseObjetivo::Heroe,
             Objetivo::Punto(_) => ClaseObjetivo::Punto,
         }
     }
@@ -143,7 +154,8 @@ pub struct Orden {
     pub tipo: TipoOrden,
     pub objetivo: Objetivo,
     pub dada_por: u64,
-    /// El cargo con el que se dio. `None` es la orden inicial del contrato, que no tiene rango: la sustituye cualquier cargo que alcance al mercenario (`dada_por` sigue siendo quien firmó).
+    /// El cargo con el que se dio. `None` es la orden inicial del contrato, que no tiene rango: la sustituye cualquier cargo que alcance al mercenario (`dada_por` sigue siendo quien firmó). También
+    /// van sin cargo las del comandante a su Séquito, que no tienen rango: solo él las da.
     pub puesto: Option<Puesto>,
     pub dada_en: Instante,
     /// `ir_a` y `atacar`: caducan al llegar este instante (`plazoOrdenHoras`).
@@ -174,18 +186,28 @@ pub enum Fin {
     FaccionPerdida,
 }
 
+/// Quién paga un contrato y quién le manda: una Facción, con sus cargos, o el héroe jugador que lo contrató para sí y lo lleva en su Séquito (Mercenarios_Por_Contrato §3.4). La espera de recontrato y la
+/// valoración son de cada contratante.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Contratante {
+    Faccion(u32),
+    Heroe(u64),
+}
+
 /// Un contrato vigente. Hay uno como mucho por mercenario y su clave es el id del héroe (decisión 1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contrato {
     pub mercenario: u64,
-    pub faccion: u32,
+    pub contratante: Contratante,
+    /// En el contrato personal es `Faccion`: no es de ninguna plaza.
     pub ambito: Ambito,
     pub trabajo: Trabajo,
     pub objetivo: Objetivo,
     /// Días de mundo; `None` en el permanente.
     pub plazo: Option<u8>,
     pub firmado_por: u64,
-    pub puesto_firma: Puesto,
+    /// El cargo con el que se firmó; `None` en el contrato personal, que firma el héroe sin cargo.
+    pub puesto_firma: Option<Puesto>,
     pub firmado_en: Instante,
     /// Fin del plazo del temporal (se alarga al prorrogar); `None` en el permanente.
     pub vence: Option<Instante>,
@@ -197,6 +219,41 @@ pub struct Contrato {
     pub fin_aplazado: Option<Fin>,
     /// Renombre ganado con este contrato y aún sin apuntar (el del temporal se apunta al acabar).
     pub renombre: u32,
+    /// El comandante a cuyo Séquito está cedido este permanente de la Facción (Mercenarios_Por_Contrato §6.7): el contrato sigue siendo de la Facción, pero solo le ordena él.
+    pub cedido_a: Option<u64>,
+    /// La cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe la batalla del cedido.
+    pub devolucion_aplazada: bool,
+}
+
+impl Contrato {
+    /// La Facción que lo paga, si es de una Facción.
+    pub fn faccion(&self) -> Option<u32> {
+        match self.contratante {
+            Contratante::Faccion(f) => Some(f),
+            Contratante::Heroe(_) => None,
+        }
+    }
+
+    /// Su comandante, si el mercenario va en un Séquito: el que lo paga, si es personal, o aquel a quien la Facción lo cedió.
+    pub fn comandante(&self) -> Option<u64> {
+        match self.contratante {
+            Contratante::Heroe(h) => Some(h),
+            Contratante::Faccion(_) => self.cedido_a,
+        }
+    }
+
+    /// ¿Lo paga su comandante (un Séquito personal) y no una Facción? El cedido no: sigue siendo un permanente de la Facción.
+    pub fn es_personal(&self) -> bool {
+        matches!(self.contratante, Contratante::Heroe(_))
+    }
+
+    /// ¿Lo paga `heroe`, que es de la Facción `faccion` si tiene una? Un contrato de Facción lo paga cualquiera de ella (sus cargos); uno personal, solo su comandante.
+    pub fn lo_paga(&self, heroe: u64, faccion: Option<u32>) -> bool {
+        match self.contratante {
+            Contratante::Faccion(f) => faccion == Some(f),
+            Contratante::Heroe(h) => h == heroe,
+        }
+    }
 }
 
 /// Las medallas (§9).
@@ -271,6 +328,37 @@ pub struct Oferta {
     pub desde: Instante,
 }
 
+/// Una propuesta de cesión de un permanente del pool a un ciudadano (Mercenarios_Por_Contrato §6.7). Dura hasta `hasta`; aceptada con el mercenario en batalla, reserva la plaza del comandante y se cumple al acabar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cesion {
+    /// A quién se propone ceder: el futuro comandante.
+    pub a: u64,
+    /// Quién la propuso: el Rey o el Embajador de entonces.
+    pub por: u64,
+    pub hasta: Instante,
+    /// Ya la aceptó `a`: la plaza está reservada y no caduca.
+    pub aceptada: bool,
+}
+
+/// De quién es la pieza de un hueco de equipo que fijó el comandante (Mercenarios_Por_Contrato §3.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PiezaFijada {
+    /// Del mercenario: la tenía ya, y el comandante la puso en ese hueco.
+    Suya,
+    /// Del comandante, en préstamo: vuelve a su almacén de objetos cuando acaba el contrato personal o el cedido vuelve al pool.
+    Prestada,
+}
+
+/// Lo que el comandante tiene fijado del equipo y del loadout de un mercenario de su Séquito: el mercenario no lo cambia hasta que el comandante lo suelte o acabe el contrato.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fijado {
+    pub equipo: BTreeMap<Hueco, PiezaFijada>,
+    /// El loadout (el id de uno de los del mercenario) que el comandante eligió: el activo mientras esté fijado.
+    pub loadout: Option<u64>,
+    /// El arma del mercenario mientras lleva una prestada: guardada aparte (no está en su mochila, así que no se vende ni se pasa) y puesta de nuevo al acabar el préstamo. Solo con el arma fijada como prestada.
+    pub arma_propia: Option<Pieza>,
+}
+
 /// Un contrato acabado que aún se puede valorar (§8.2, duda 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminado {
@@ -307,8 +395,20 @@ pub struct EstadoContratos {
     pub contratos: BTreeMap<u64, Contrato>,
     /// Por héroe; nace al primer ofrecimiento.
     pub fichas: BTreeMap<u64, Ficha>,
-    /// (mercenario, Facción) → hasta cuándo no se le puede recontratar tras un despido.
-    pub esperas: BTreeMap<(u64, u32), Instante>,
-    /// (mercenario, Facción) → el último contrato acabado, mientras se puede valorar.
-    pub terminados: BTreeMap<(u64, u32), Terminado>,
+    /// (mercenario, contratante) → hasta cuándo no se le puede recontratar tras un despido.
+    pub esperas: BTreeMap<(u64, Contratante), Instante>,
+    /// (mercenario, contratante) → el último contrato acabado, mientras se puede valorar.
+    pub terminados: BTreeMap<(u64, Contratante), Terminado>,
+    /// Por mercenario: su propuesta de cesión abierta, como mucho una.
+    pub cesiones: BTreeMap<u64, Cesion>,
+    /// Por comandante: su XP de Mando (§8.4), desde la primera que gana. Nunca baja.
+    pub mando: BTreeMap<u64, u32>,
+    /// Por comandante: el orden en que fijó los mercenarios de su Séquito (Mercenarios_Por_Contrato §3.4). Sin él, o para los que no nombra, van por id.
+    pub prioridad_sequito: BTreeMap<u64, Vec<u64>>,
+    /// Por (comandante, mercenario): su lealtad (§8.5). Se conserva al acabar el contrato y no baja por inactividad.
+    pub lealtad: BTreeMap<(u64, u64), Lealtad>,
+    /// Por mercenario con contrato personal: los días del plazo con que se renueva solo al vencer (§3.5). Apagada, sin entrada.
+    pub renovacion_auto: BTreeMap<u64, u8>,
+    /// Por mercenario: lo que su comandante tiene fijado de su equipo y su loadout (Mercenarios_Por_Contrato §3.7). Sin entrada, nada.
+    pub fijado: BTreeMap<u64, Fijado>,
 }

@@ -540,7 +540,7 @@ fn contratar_desde_la_taberna_paga_el_almacen_de_la_plaza_o_las_monedas_y_el_mer
     mc::ok(&mut e.n, "eva", firma(a, None));
     assert_eq!((antes - e.oro(p1), mc::oro_personal(&e.n, a) - del_bot, e.n.heroe(eva).unwrap().heroe.monedas), (oro_a, oro_a, monedas), "paga la plaza, no las monedas del héroe");
     let contrato = mc::contrato(&e.n, a).expect("contratado");
-    assert_eq!((contrato.faccion, contrato.firmado_por), (1, eva));
+    assert_eq!((contrato.faccion(), contrato.firmado_por), (Some(1), eva));
     assert!(contrato.orden.is_some(), "se pone en camino solo, con la orden de su trabajo");
     assert!(!mc::ofrecido(&e.n, a), "sale del tablón");
     assert!(interior::asentamiento(&e.n, p1).unwrap().mercenarios_region.iter().all(|o| o.heroe_id != ids::heroe(a)));
@@ -581,6 +581,36 @@ fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o
     let (p1, eva) = (sin.p1, sin.eva);
     let c = Comando::ContratarMercenario { heroe: eva, mercenario: a, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con: None };
     assert_eq!(mc::rechazo(&mut sin.n, "eva", c), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA, "una plaza sin Taberna no sirve");
+}
+
+/// Un jugador, aunque no tenga cargo, contrata desde la taberna de su plaza el servicio personal de un bot de la región (Mercenarios_Por_Contrato §3.4): paga con sus monedas, que es lo que se usa sin
+/// `pagar_con`, y nunca con el almacén ni el fondo de la plaza, aunque sea el Rey y pudiera pagar con ellos una firma de la Facción.
+#[test]
+fn desde_la_taberna_un_jugador_contrata_su_sequito_con_sus_monedas_y_nunca_con_la_plaza() {
+    let m = con_mundo!();
+    let mut e = escenario(m, true);
+    let (a, b, c) = tres_bots(&mut e);
+    let (p1, eva, civ) = (e.p1, e.eva, e.civ);
+    let personal = |heroe, mercenario, pagar_con| Comando::ContratarMercenario { heroe, mercenario, trabajo: mercenarios::Trabajo::ServicioPersonal, objetivo: Objetivo::Heroe(heroe), plazo: Some(1), residencia: None, pagar_con };
+    // Ni el almacén ni el fondo de la plaza pagan un Séquito, ni el Rey, que con ellos firma lo de la Facción; ni se llega al campamento con la forma de pago de la puerta.
+    for forma in [PagarCon::AlmacenPlaza, PagarCon::FondoPlaza] {
+        assert_eq!(mc::rechazo(&mut e.n, "eva", personal(eva, a, Some(forma))), rechazos::ORDEN_FORMA_INVALIDA, "{forma:?}");
+    }
+    for forma in [PagarCon::AlmacenPersonal, PagarCon::Carro] {
+        assert_eq!(mc::rechazo(&mut e.n, "civ", personal(civ, a, Some(forma))), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA, "{forma:?}");
+    }
+    assert_eq!(mc::rechazo(&mut e.n, "civ", personal(civ, c, None)), rechazos::MERCENARIO_FUERA_DE_LA_REGION, "el campamento de `c` cae en otra región");
+
+    // Sin cargo y sin `pagar_con`: sus monedas, que pasan a las del mercenario; la plaza no paga nada.
+    let (_, monedas_a) = tarifa_de_un_dia(&e, a);
+    let (antes, del_bot, suyas) = (e.oro(p1), e.n.heroe(a).unwrap().heroe.monedas, e.n.heroe(civ).unwrap().heroe.monedas);
+    mc::ok(&mut e.n, "civ", personal(civ, a, None));
+    assert_eq!((e.oro(p1), e.n.heroe(a).unwrap().heroe.monedas - del_bot, suyas - e.n.heroe(civ).unwrap().heroe.monedas), (antes, monedas_a, monedas_a));
+    let contrato = mc::contrato(&e.n, a).expect("contratado");
+    assert_eq!((contrato.comandante(), contrato.faccion(), contrato.firmado_por), (Some(civ), None, civ));
+    assert_eq!(e.n.sequito_de(civ), vec![a]);
+    // El Séquito tiene una plaza.
+    assert_eq!(mc::rechazo(&mut e.n, "civ", personal(civ, b, None)), rechazos::MERCENARIO_SEQUITO_LLENO);
 }
 
 /// La tarifa de un día de `heroe` en el tablón de la taberna de `p1`, en oro y en monedas.

@@ -185,9 +185,9 @@ fn el_gobernador_contrata_la_defensa_de_su_plaza_y_paga_con_el_oro_de_su_carro()
     assert!(!mc::ofrecido(&e.n, bot));
     // El contrato, con su primera orden: guardar la plaza, dada por quien firmó.
     let c = mc::contrato(&e.n, bot).expect("tiene contrato");
-    assert_eq!((c.mercenario, c.faccion, c.ambito), (bot, 1, Ambito::Plaza(plaza)));
+    assert_eq!((c.mercenario, c.faccion(), c.ambito), (bot, Some(1), Ambito::Plaza(plaza)));
     assert_eq!((c.trabajo, c.objetivo, c.plazo), (Trabajo::Defender, Objetivo::Plaza(plaza), Some(3)));
-    assert_eq!((c.firmado_por, c.puesto_firma, c.firmado_en), (gob, Puesto::Gobernador(plaza), t));
+    assert_eq!((c.firmado_por, c.puesto_firma, c.firmado_en), (gob, Some(Puesto::Gobernador(plaza)), t));
     assert_eq!((c.vence, c.campamento_base, c.fin_aplazado, c.renombre), (Some(t + duracion(3)), 0, None, 25));
     let o = c.orden.expect("nace con orden");
     assert_eq!((o.tipo, o.objetivo, o.dada_por, o.puesto, o.dada_en), (TipoOrden::Guardar, Objetivo::Plaza(plaza), gob, None, t));
@@ -219,7 +219,7 @@ fn el_rey_contrata_un_permanente_que_pasa_a_residir_en_la_plaza_y_su_orden_es_gu
     assert!(!mc::ofrecido(&e.n, bot));
     let c = mc::contrato(&e.n, bot).unwrap();
     assert_eq!((c.ambito, c.trabajo, c.objetivo, c.plazo, c.vence), (Ambito::Faccion, Trabajo::Permanente, Objetivo::Faccion(1), None, None));
-    assert_eq!((c.firmado_por, c.puesto_firma, c.firmado_en, c.renombre), (rey, Puesto::Rey, t, 0));
+    assert_eq!((c.firmado_por, c.puesto_firma, c.firmado_en, c.renombre), (rey, Some(Puesto::Rey), t, 0));
     let o = c.orden.unwrap();
     assert_eq!((o.tipo, o.objetivo, o.dada_por, o.puesto, o.vence), (TipoOrden::Guardar, Objetivo::Plaza(plaza), rey, None, None));
     // Un permanente no se prorroga.
@@ -294,7 +294,7 @@ fn el_rey_ataca_una_plaza_en_guerra_y_su_orden_inicial_caduca_y_recuerda_a_quien
     let t = e.n.ahora();
     assert!(e.contratar(rey, bot, Trabajo::Atacar, Objetivo::Plaza(ajena), Some(1)).aceptada());
     let c = mc::contrato(&e.n, bot).unwrap();
-    assert_eq!((c.ambito, c.puesto_firma, c.renombre), (Ambito::Faccion, Puesto::Rey, 10));
+    assert_eq!((c.ambito, c.puesto_firma, c.renombre), (Ambito::Faccion, Some(Puesto::Rey), 10));
     let o = c.orden.unwrap();
     assert_eq!((o.tipo, o.objetivo, o.dada_por, o.contra), (TipoOrden::Atacar, Objetivo::Plaza(ajena), rey, Some(2)));
     assert_eq!(o.vence, Some(t + e.n.estado().reglas.economia.contratos.plazo_orden));
@@ -346,14 +346,14 @@ fn el_general_defiende_su_plaza_y_ataca_a_un_enemigo_en_guerra_pero_no_firma_un_
 
     assert!(e.contratar(general, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
     let c = mc::contrato(&e.n, bot).unwrap();
-    assert_eq!((c.firmado_por, c.puesto_firma, c.ambito), (general, Puesto::General(plaza), Ambito::Plaza(plaza)));
+    assert_eq!((c.firmado_por, c.puesto_firma, c.ambito), (general, Some(Puesto::General(plaza)), Ambito::Plaza(plaza)));
     // Ataca a un enemigo en guerra, no a una Facción en paz; el permanente no es suyo.
     assert_eq!(e.rechazado(general, otro, Trabajo::Atacar, Objetivo::Plaza(ajena), Some(1)), rechazos::MERCENARIO_OBJETIVO_INVALIDO, "en paz no se ataca");
     mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
     assert_eq!(mc::contratar_rechazado(&mut e.n, general, otro, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)), rechazos::MERCENARIO_SIN_ALCANCE);
     assert!(e.contratar(general, otro, Trabajo::Atacar, Objetivo::Plaza(ajena), Some(1)).aceptada());
     let c = mc::contrato(&e.n, otro).unwrap();
-    assert_eq!((c.puesto_firma, c.ambito, c.orden.unwrap().contra), (Puesto::General(plaza), Ambito::Plaza(plaza), Some(2)));
+    assert_eq!((c.puesto_firma, c.ambito, c.orden.unwrap().contra), (Some(Puesto::General(plaza)), Ambito::Plaza(plaza), Some(2)));
 }
 
 #[test]

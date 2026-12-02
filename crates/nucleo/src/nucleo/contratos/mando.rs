@@ -21,7 +21,7 @@ use crate::codec_contratos::tipo_orden_a_u8;
 use crate::estado::Dato;
 use crate::estado_militar::Relacion;
 use ::mercenarios::contrato::orden_inicial;
-use ::mercenarios::orden::{admite, puesto_para_ordenar, sustituye, ErrorOrden};
+use ::mercenarios::orden::{admite, comandante_ordena, puesto_para_ordenar, sustituye, ErrorOrden};
 use ::mercenarios::{Contrato, Orden, Puesto};
 use militar::heroe::Residencia;
 use std::collections::BTreeSet;
@@ -53,6 +53,8 @@ enum Caducidad {
     Paz,
     /// Estuvo dentro de lo que acompañaba (`unirse`) y ya no lo está.
     Salida,
+    /// Su cesión a un Séquito empieza o acaba: las órdenes de antes se cancelan (Mercenarios_Por_Contrato §6.7).
+    Cesion,
 }
 
 impl Caducidad {
@@ -63,6 +65,7 @@ impl Caducidad {
             Caducidad::ObjetivoPerdido => "objetivo",
             Caducidad::Paz => "paz",
             Caducidad::Salida => "salida",
+            Caducidad::Cesion => "cesion",
         }
     }
 }
@@ -98,7 +101,7 @@ impl Nucleo {
             Objetivo::Bandidos(id) => self.campamento_de_bandidos(id).map(|b| b.posicion),
             Objetivo::Ejercito(id) => self.ejercito(id).map(|e| e.posicion_en(t)),
             Objetivo::Punto(p) => Some(p),
-            Objetivo::Convocatoria(_) | Objetivo::Faccion(_) => None,
+            Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Heroe(_) => None,
         }
     }
 
@@ -111,7 +114,7 @@ impl Nucleo {
     }
 
     /// ¿Va `heroe` dentro de ese ejército o de esa convocatoria? (`unirse`, §6.1)
-    fn va_dentro_de(&self, heroe: u64, objetivo: &Objetivo) -> bool {
+    pub(super) fn va_dentro_de(&self, heroe: u64, objetivo: &Objetivo) -> bool {
         match *objetivo {
             Objetivo::Ejercito(id) => self.ejercito(id).is_some_and(|e| e.columna.participa(heroe)),
             Objetivo::Convocatoria(id) => self.convocatoria(id).is_some_and(|c| c.integrantes.iter().any(|i| i.heroe == heroe)),
@@ -121,27 +124,32 @@ impl Nucleo {
 
     /// Por qué ya no vale la orden `o` del contrato `c`, si ya no vale (§6.3). El plazo no está aquí: lo cumple su cita.
     fn caducidad_de(&self, c: &Contrato, o: &Orden) -> Option<Caducidad> {
-        let Some(s) = self.situacion(c.faccion, &o.objetivo) else { return Some(Caducidad::ObjetivoPerdido) };
+        // La Facción del contrato o, en el Séquito, la de su comandante hoy: sin ella no hay nada que guardar.
+        let faccion = self.faccion_del_contrato(c);
+        let Some(s) = self.situacion(faccion, &o.objetivo) else { return Some(Caducidad::ObjetivoPerdido) };
+        let ya_no_es_suyo = faccion.is_none_or(|f| s.duena != Some(f));
         match o.tipo {
             TipoOrden::IrA => None,
-            TipoOrden::Guardar => (s.duena != Some(c.faccion)).then_some(Caducidad::ObjetivoPerdido),
-            TipoOrden::Atacar => o.contra.filter(|&contra| self.estado.relacion(c.faccion, contra) != Some(Relacion::Guerra)).map(|_| Caducidad::Paz),
-            TipoOrden::Unirse if s.duena != Some(c.faccion) => Some(Caducidad::ObjetivoPerdido),
+            TipoOrden::Guardar => ya_no_es_suyo.then_some(Caducidad::ObjetivoPerdido),
+            TipoOrden::Atacar => o.contra.filter(|&contra| faccion.is_none_or(|f| self.estado.relacion(f, contra) != Some(Relacion::Guerra))).map(|_| Caducidad::Paz),
+            // Acompañar a su comandante no caduca: va donde él va.
+            TipoOrden::Unirse if matches!(o.objetivo, Objetivo::Heroe(_)) => None,
+            TipoOrden::Unirse if ya_no_es_suyo => Some(Caducidad::ObjetivoPerdido),
             TipoOrden::Unirse => (o.unido && !self.va_dentro_de(c.mercenario, &o.objetivo)).then_some(Caducidad::Salida),
         }
     }
 
     /// La orden inicial del contrato `c` tal como se daría en `t` (§6.3), si todavía vale: su objetivo existe y no habría caducado nada más darla.
     fn inicial_de(&self, c: &Contrato, t: Instante) -> Option<Orden> {
-        let contra = self.situacion(c.faccion, &c.objetivo)?.duena;
+        let contra = self.situacion(self.faccion_del_contrato(c), &c.objetivo)?.duena;
         let orden = orden_inicial(&self.estado.reglas.economia.contratos, c, self.plaza_de_residencia(c.mercenario), contra, t)?;
         self.caducidad_de(c, &orden).is_none().then_some(orden)
     }
 
-    /// ¿Tocó la transición que se cierra la Facción del contrato o lo que nombra la orden? Solo entonces puede haber cambiado algo para ella.
-    fn tocada(&self, faccion: u32, o: &Orden) -> bool {
+    /// ¿Tocó la transición que se cierra la Facción del contrato (la de su comandante, en el Séquito) o lo que nombra la orden? Solo entonces puede haber cambiado algo para ella.
+    fn tocada(&self, c: &Contrato, o: &Orden) -> bool {
         let tocados = &self.tr.tocados;
-        tocados.contiene(Clase::Faccion, u64::from(faccion)) || entidad_de(&o.objetivo).is_some_and(|(clase, id)| tocados.contiene(clase, id))
+        self.faccion_del_contrato(c).is_some_and(|f| tocados.contiene(Clase::Faccion, u64::from(f))) || entidad_de(&o.objetivo).is_some_and(|(clase, id)| tocados.contiene(clase, id))
     }
 
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -152,12 +160,12 @@ impl Nucleo {
         let orden = orden.map(|o| Orden { unido: o.unido || (o.tipo == TipoOrden::Unirse && self.va_dentro_de(mercenario, &o.objetivo)), ..o });
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien recibe o pierde una orden tiene contrato");
         let anterior = std::mem::replace(&mut c.orden, orden);
-        let faccion = c.faccion;
+        let (contratante, cedido_a) = (c.contratante, c.cedido_a);
         if let Some(vence) = orden.and_then(|o| o.vence) {
             self.citar_contrato(mercenario, SucesoContrato::VenceOrden, vence);
         }
         self.tr.tocar(Clase::Heroe, mercenario);
-        self.tr.tocar(Clase::Faccion, u64::from(faccion));
+        self.tocar_contratante(contratante, cedido_a);
         anterior.into_iter().chain(orden).for_each(|o| self.tocar_objetivo(&o.objetivo));
     }
 
@@ -180,9 +188,21 @@ impl Nucleo {
         self.fijar_orden(mercenario, inicial);
     }
 
+    /// Cancela la orden vigente de `mercenario` porque su cesión empieza o acaba (Mercenarios_Por_Contrato §6.7) y le da la inicial de su contrato como es ahora: `unirse` a su comandante si está cedido, `guardar`
+    /// la plaza donde reside si vuelve al pool. Sin orden vigente, solo le da esa inicial.
+    pub(super) fn reiniciar_orden(&mut self, t: Instante, mercenario: u64) {
+        if self.orden_de(mercenario).is_some() {
+            self.cerrar_orden(t, mercenario, Cierre::Caducada(Caducidad::Cesion));
+        } else {
+            let inicial = self.inicial_de(&self.estado.contratos.contratos[&mercenario], t);
+            self.fijar_orden(mercenario, inicial);
+        }
+    }
+
     // ───────────────────────────── Órdenes ─────────────────────────────
 
-    /// `ordenar_mercenario` (§6.1, §6.5; decisión 23 del plan): un cargo da la misma orden a entre 1 y 16 mercenarios de su Facción, a distancia. Se comprueba cada uno con las reglas de
+    /// `ordenar_mercenario` (§6.1, §6.5; decisión 23 del plan): un cargo da la misma orden a entre 1 y 16 mercenarios de su Facción, a distancia. A los de su Séquito, solo el comandante, sin cargo ni rango
+    /// (Mercenarios_Por_Contrato §3.4): su orden la sustituye siempre la suya. Se comprueba cada uno con las reglas de
     /// siempre antes de tocar nada: si uno falla no entra ninguna y el rechazo lo nombra. Quien ya tiene esa misma orden (tipo y objetivo) se queda como está; si la tienen todos, no cambia nada.
     pub(super) fn ordenar_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenarios: &[u64], tipo: TipoOrden, objetivo: Objetivo) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
@@ -194,7 +214,7 @@ impl Nucleo {
         let d = self.estado.reglas.economia.contratos.clone();
         let faccion = self.heroe(heroe).and_then(|h| h.faccion);
         let puestos = self.puestos_de(heroe);
-        let situacion = faccion.and_then(|f| self.situacion(f, &objetivo));
+        let situacion = self.situacion(faccion, &objetivo);
         let donde = self.posicion_de(&objetivo, t);
         let mut nuevos = Vec::new();
         for &m in mercenarios {
@@ -203,9 +223,14 @@ impl Nucleo {
                 let (codigo, mensaje) = rechazo_de_orden(e);
                 nombra(codigo, mensaje)
             };
-            let c = self.estado.contratos.contratos.get(&m).filter(|c| Some(c.faccion) == faccion).ok_or_else(|| nombra(MERCENARIO_SIN_CONTRATO, "no tiene un contrato vigente con tu Facción"))?;
+            let c = self.estado.contratos.contratos.get(&m).filter(|c| c.lo_paga(heroe, faccion)).ok_or_else(|| nombra(MERCENARIO_SIN_CONTRATO, "no tiene un contrato vigente contigo ni con tu Facción"))?;
             let s = situacion.as_ref().ok_or_else(|| nombra(MERCENARIO_OBJETIVO_INVALIDO, "el objetivo no existe"))?;
-            let puesto = puesto_para_ordenar(c, self.plaza_de_residencia(m), &puestos, tipo, &objetivo, s, heroe).map_err(de_orden)?;
+            // A quien va en un Séquito, también al cedido, solo le ordena su comandante; a los demás, un cargo (y a un cedido, ninguno le alcanza).
+            let puesto = if c.comandante() == Some(heroe) {
+                comandante_ordena(faccion, heroe, tipo, &objetivo, s).map_err(de_orden).map(|()| None)?
+            } else {
+                Some(puesto_para_ordenar(c, self.plaza_de_residencia(m), &puestos, tipo, &objetivo, s, heroe).map_err(de_orden)?)
+            };
             // Desde el borde de la zona si el objetivo del contrato es una plaza (decisión del autor del 2026-11-23: con la zona de 24 a 90 u, medido
             // desde el centro no alcanzaba nunca a unos bandidos, que no se levantan dentro de una zona); desde su punto, si es otra cosa.
             let borde = match c.objetivo { Objetivo::Plaza(id) => self.estado.asentamientos.get(&id).map_or(0, |a| a.radio), _ => 0 };
@@ -214,7 +239,7 @@ impl Nucleo {
             if c.orden.is_some_and(|o| o.tipo == tipo && o.objetivo == objetivo) {
                 continue;
             }
-            if !sustituye(c.orden.as_ref(), puesto) {
+            if !puesto.is_none_or(|p| sustituye(c.orden.as_ref(), p)) {
                 return Err(nombra(MERCENARIO_ORDEN_DE_MAS_RANGO, "su orden vigente la dio un cargo de más rango que el tuyo"));
             }
             nuevos.push((m, puesto));
@@ -226,7 +251,7 @@ impl Nucleo {
         let contra = situacion.and_then(|s| s.duena).filter(|_| tipo == TipoOrden::Atacar);
         let vence = matches!(tipo, TipoOrden::IrA | TipoOrden::Atacar).then_some(t + d.plazo_orden);
         for (m, puesto) in nuevos {
-            let orden = Orden { tipo, objetivo, dada_por: heroe, puesto: Some(puesto), dada_en: t, vence, contra, unido: false };
+            let orden = Orden { tipo, objetivo, dada_por: heroe, puesto, dada_en: t, vence, contra, unido: false };
             self.fijar_orden(m, Some(orden));
             self.hecho_de_orden(t, "mercenarios.ordenado", m, &orden, vec![]);
         }
@@ -240,14 +265,17 @@ impl Nucleo {
         let v = self.estado.version;
         let rechazo = |codigo: &'static str, mensaje: &str| Respuesta::rechazo(codigo, mensaje, v);
         let faccion = self.heroe(heroe).and_then(|h| h.faccion);
-        let c = self.estado.contratos.contratos.get(&mercenario).filter(|c| Some(c.faccion) == faccion).ok_or_else(|| rechazo(MERCENARIO_SIN_CONTRATO, "ese mercenario no tiene un contrato vigente con tu Facción"))?;
+        let c = self.estado.contratos.contratos.get(&mercenario).filter(|c| c.lo_paga(heroe, faccion)).ok_or_else(|| rechazo(MERCENARIO_SIN_CONTRATO, "ese mercenario no tiene un contrato vigente contigo ni con tu Facción"))?;
         if !self.puestos_de(heroe).iter().any(|x| matches!(x, Puesto::Rey | Puesto::Embajador)) {
             return Err(rechazo(MERCENARIO_SIN_ALCANCE, "solo el Rey o el Embajador mudan a un permanente"));
         }
         if c.trabajo != Trabajo::Permanente {
             return Err(rechazo(MERCENARIO_TIPO_DE_CONTRATO, "solo se muda a un permanente: el temporal sigue en su campamento"));
         }
-        if self.estado.asentamientos.get(&plaza).is_none_or(|a| a.faccion != c.faccion) {
+        if c.cedido_a.is_some() {
+            return Err(rechazo(MERCENARIO_CEDIDO, "está cedido a un Séquito: para mudarlo hay que revocar antes la cesión"));
+        }
+        if self.estado.asentamientos.get(&plaza).is_none_or(|a| Some(a.faccion) != c.faccion()) {
             return Err(rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el permanente reside en una plaza de la Facción"));
         }
         let vieja = self.plaza_de_residencia(mercenario);
@@ -265,12 +293,37 @@ impl Nucleo {
         Ok(vec![])
     }
 
+    /// `priorizar_sequito` (Mercenarios_Por_Contrato §3.4): el comandante fija el orden de su Séquito, que decide quién de los suyos entra primero en una batalla con más héroes que plazas. La lista
+    /// es el Séquito entero, sin repetidos; vale desde ya y no toca las batallas que ya empezaron.
+    pub(super) fn priorizar_sequito(&mut self, p: &Peticion, heroe: u64, mercenarios: &[u64]) -> Result<Vec<u64>, Respuesta> {
+        use rechazos::*;
+        self.autorizar_heroe(p, heroe, false)?;
+        let v = self.estado.version;
+        if self.es_bot(heroe) {
+            return Err(Respuesta::rechazo(MERCENARIO_SOLO_JUGADORES, "un bot no tiene un Séquito", v));
+        }
+        let actual = self.sequito_de(heroe);
+        let (mut pedida, mut propia) = (mercenarios.to_vec(), actual.clone());
+        pedida.sort_unstable();
+        propia.sort_unstable();
+        if pedida.is_empty() || pedida != propia {
+            return Err(Respuesta::rechazo(MERCENARIO_LISTA_INVALIDA, "la lista ha de ser tu Séquito entero, sin repetidos", v));
+        }
+        if actual == mercenarios {
+            return Err(Respuesta::sin_cambios(v));
+        }
+        self.estado.contratos.prioridad_sequito.insert(heroe, mercenarios.to_vec());
+        self.tr.tocar(Clase::Heroe, heroe);
+        Ok(vec![])
+    }
+
     // ───────────────────────────── El ciclo de la orden ─────────────────────────────
 
-    /// Tras resolverse una batalla (decisión 19 del plan): el renombre que da ([`Nucleo::renombre_de_batalla`], antes de cerrar las órdenes, que son lo que lo explica) y, para cada mercenario
+    /// Tras resolverse una batalla (decisión 19 del plan): el renombre que da ([`Nucleo::renombre_de_batalla`], antes de cerrar las órdenes, que son lo que lo explica), la XP de Mando de los comandantes ([`Nucleo::mando_de_batalla`]) y, para cada mercenario
     /// que atacó alguno de los objetivos de su orden `atacar`, cumplirla, gane o pierda. Un ataque es una sola vez (decisión 6).
     pub(in crate::nucleo) fn tras_batalla(&mut self, t: Instante, d: &Desenlace) {
         self.renombre_de_batalla(t, d);
+        self.mando_de_batalla(t, d);
         for &h in d.atacantes {
             let cumple = self.estado.contratos.contratos.get(&h).and_then(|c| c.orden).is_some_and(|o| o.tipo == TipoOrden::Atacar && d.atacados.contains(&o.objetivo));
             if cumple {
@@ -282,15 +335,20 @@ impl Nucleo {
     /// Al cerrar cada versión (decisión 18 del plan): las órdenes de las que la transición tocó su objetivo o su Facción pueden haber caducado (§6.3). Una `unirse` cuyo mercenario ya va
     /// dentro lo apunta (`unido`), porque desde entonces salir la hace caducar.
     pub(super) fn vigilar_ordenes(&mut self, t: Instante) {
-        let tocadas: Vec<u64> = self.estado.contratos.contratos.values().filter(|c| c.orden.is_some_and(|o| self.tocada(c.faccion, &o))).map(|c| c.mercenario).collect();
+        let tocadas: Vec<u64> = self.estado.contratos.contratos.values().filter(|c| c.orden.is_some_and(|o| self.tocada(c, &o))).map(|c| c.mercenario).collect();
         for m in tocadas {
-            let c = &self.estado.contratos.contratos[&m];
-            let o = c.orden.expect("se recogió con orden y solo esta vuelta la cambia");
-            match self.caducidad_de(c, &o) {
-                Some(motivo) => self.cerrar_orden(t, m, Cierre::Caducada(motivo)),
-                None if o.tipo == TipoOrden::Unirse && !o.unido && self.va_dentro_de(m, &o.objetivo) => self.fijar_orden(m, Some(Orden { unido: true, ..o })),
-                None => {}
-            }
+            self.vigilar_orden(t, m);
+        }
+    }
+
+    /// Mira si la orden vigente de `mercenario` ha caducado y, si es una `unirse` y ya va dentro, lo apunta. También la llama el Séquito cuando su comandante cambia de Facción.
+    pub(super) fn vigilar_orden(&mut self, t: Instante, mercenario: u64) {
+        let c = &self.estado.contratos.contratos[&mercenario];
+        let Some(o) = c.orden else { return };
+        match self.caducidad_de(c, &o) {
+            Some(motivo) => self.cerrar_orden(t, mercenario, Cierre::Caducada(motivo)),
+            None if o.tipo == TipoOrden::Unirse && !o.unido && self.va_dentro_de(mercenario, &o.objetivo) => self.fijar_orden(mercenario, Some(Orden { unido: true, ..o })),
+            None => {}
         }
     }
 
@@ -310,15 +368,15 @@ impl Nucleo {
                 cambia = true;
             }
             if cambia {
-                cambiados.push((c.mercenario, c.faccion));
+                cambiados.push((c.mercenario, c.contratante, c.cedido_a));
             }
         }
         if !cambiados.is_empty() {
             self.tocar_objetivo(&ahora);
         }
-        for (mercenario, faccion) in cambiados {
+        for (mercenario, contratante, cedido_a) in cambiados {
             self.tr.tocar(Clase::Heroe, mercenario);
-            self.tr.tocar(Clase::Faccion, u64::from(faccion));
+            self.tocar_contratante(contratante, cedido_a);
         }
     }
 

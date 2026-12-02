@@ -1,4 +1,4 @@
-//! Las cifras de los contratos. Fuente única: los bloques `MERCENARIOS_CONTRATO`, `TRABAJOS_MERCENARIOS` y `MEDALLAS_MERCENARIOS` de
+//! Las cifras de los contratos. Fuente única: los bloques `MERCENARIOS_CONTRATO`, `TRABAJOS_MERCENARIOS`, `MEDALLAS_MERCENARIOS`, `MANDO_SEQUITO` y `LEALTAD_SEQUITO` de
 //! `Docs/Mechanics/Mercenarios_Por_Contrato.md`, incrustados en el binario. El oro y las distancias pasan a milésimas; las horas, a milisegundos de mundo; los porcentajes
 //! se quedan en enteros. Un id que no casa con su enum, o rangos y plazos fuera de orden, hacen fallar la carga.
 
@@ -58,6 +58,47 @@ pub struct ReglasRenombre {
     pub grado_medalla: [u32; 3],
 }
 
+/// La XP de Mando de cada actividad (§8.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct XpMando {
+    pub batalla: u32,
+    pub victoria_batalla: u32,
+    pub asedio: u32,
+    pub victoria_asedio: u32,
+    pub defensa: u32,
+    pub escolta: u32,
+    pub bandidos: u32,
+    pub victoria_bandidos: u32,
+}
+
+/// La carrera de Mando del comandante (§8.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReglasMando {
+    /// (nivel desde el que rige, plazas del Séquito), en orden creciente: el primero es el nivel 1 y el último, el tope.
+    pub plazas: Vec<(u8, u8)>,
+    /// Lo que cuesta pasar del nivel 1 al 2.
+    pub coste_base: u32,
+    /// Lo que sube ese coste por cada nivel más.
+    pub coste_por_nivel: u32,
+    pub xp: XpMando,
+}
+
+/// La lealtad de cada pareja de comandante y mercenario (§8.5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReglasLealtad {
+    /// Cuánto antes del vencimiento del contrato personal se avisa al comandante (ms), de más a menos.
+    pub avisos: Vec<Instante>,
+    pub tope: u8,
+    pub dia_de_servicio: u8,
+    pub victoria: u8,
+    pub victorias_por_dia: u8,
+    pub renovacion: u8,
+    pub renovaciones_por_dia: u8,
+    pub despido_anticipado: u8,
+    /// (lealtad desde la que rige, descuento en %), en orden creciente: el primero es la lealtad 0.
+    pub tramos: Vec<(u8, u8)>,
+}
+
 /// Una orden que admite un trabajo después de la inicial (§6.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admite {
@@ -113,6 +154,8 @@ pub struct Datos {
     pub espera_recontrato: Instante,
     /// Cuánto tiempo se puede valorar un contrato acabado (ms).
     pub valoracion: Instante,
+    /// Cuánto dura una propuesta de cesión sin contestar (ms).
+    pub plazo_cesion: Instante,
     pub renombre: ReglasRenombre,
     pub buena_pct: u32,
     pub mala_pct: u32,
@@ -123,6 +166,8 @@ pub struct Datos {
     pub trabajos: Vec<FilaTrabajo>,
     /// Umbrales de bronce, plata y oro, en el orden de [`Medalla::TODAS`].
     pub medallas: Vec<[u32; 3]>,
+    pub mando: ReglasMando,
+    pub lealtad: ReglasLealtad,
 }
 
 fn campo<'a>(v: &'a Value, ruta: &str) -> Result<&'a Value, String> {
@@ -205,6 +250,7 @@ impl Datos {
             plazo_orden: horas("plazoOrdenHoras")?,
             espera_recontrato: horas("esperaRecontratoHoras")?,
             valoracion: horas("valoracionHoras")?,
+            plazo_cesion: horas("plazoCesionHoras")?,
             renombre,
             buena_pct: entero(&c, "valoracion.buenaPct")?,
             mala_pct: entero(&c, "valoracion.malaPct")?,
@@ -212,6 +258,8 @@ impl Datos {
             leva_propia,
             trabajos: trabajos(&bloque_de(doc, "TRABAJOS_MERCENARIOS")?)?,
             medallas: medallas(&bloque_de(doc, "MEDALLAS_MERCENARIOS")?)?,
+            mando: mando(&bloque_de(doc, "MANDO_SEQUITO")?)?,
+            lealtad: lealtad(&bloque_de(doc, "LEALTAD_SEQUITO")?)?,
         })
     }
 
@@ -260,6 +308,64 @@ fn trabajos(v: &Value) -> Result<Vec<FilaTrabajo>, String> {
         })
 }
 
+/// El Mando: los niveles que abren plaza han de empezar en el 1 y crecer, y las plazas, crecer también.
+fn mando(v: &Value) -> Result<ReglasMando, String> {
+    let plazas = lista(v, "plazas")?
+        .iter()
+        .map(|p| Ok((u8::try_from(entero(p, "nivel")?).map_err(|_| "nivel de Mando fuera de rango")?, u8::try_from(entero(p, "plazas")?).map_err(|_| "plazas de Séquito fuera de rango")?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    if plazas.first().is_none_or(|p| p.0 != 1 || p.1 == 0) || !creciente(&plazas.iter().map(|p| u32::from(p.0)).collect::<Vec<_>>()) || !creciente(&plazas.iter().map(|p| u32::from(p.1)).collect::<Vec<_>>()) {
+        return Err("las plazas del Mando han de empezar en el nivel 1 con alguna plaza y crecer con el nivel".into());
+    }
+    let xp = |k: &str| entero(v, &format!("xp.{k}"));
+    Ok(ReglasMando {
+        plazas,
+        coste_base: entero(v, "costeBase")?,
+        coste_por_nivel: entero(v, "costePorNivel")?,
+        xp: XpMando {
+            batalla: xp("batalla")?,
+            victoria_batalla: xp("victoriaBatalla")?,
+            asedio: xp("asedio")?,
+            victoria_asedio: xp("victoriaAsedio")?,
+            defensa: xp("defensa")?,
+            escolta: xp("escolta")?,
+            bandidos: xp("bandidos")?,
+            victoria_bandidos: xp("victoriaBandidos")?,
+        },
+    })
+}
+
+/// La lealtad: los avisos de más a menos horas y los tramos desde la lealtad 0, crecientes y sin pasar del tope; un descuento nunca pasa del 100 %.
+fn lealtad(v: &Value) -> Result<ReglasLealtad, String> {
+    let byte = |k: &str| u8::try_from(entero(v, k)?).map_err(|_| format!("«{k}» pasa de 255"));
+    let avisos = lista(v, "avisosHoras")?
+        .iter()
+        .map(|h| h.as_u64().filter(|&h| h > 0).map(|h| h as Instante * MS_POR_HORA).ok_or("avisosHoras: una cifra no es un entero positivo"))
+        .collect::<Result<Vec<_>, _>>()?;
+    if avisos.windows(2).any(|w| w[0] <= w[1]) {
+        return Err("los avisos han de ir de más a menos horas".into());
+    }
+    let tope = byte("tope")?;
+    let tramos = lista(v, "tramos")?
+        .iter()
+        .map(|t| Ok((u8::try_from(entero(t, "desde")?).map_err(|_| "tramo de lealtad fuera de rango")?, u8::try_from(entero(t, "descuentoPct")?).map_err(|_| "descuento fuera de rango")?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    if tramos.first().is_none_or(|t| t.0 != 0) || !creciente(&tramos.iter().map(|t| u32::from(t.0)).collect::<Vec<_>>()) || tramos.last().is_some_and(|t| t.0 > tope) || tramos.iter().any(|t| t.1 > 100) {
+        return Err("los tramos de lealtad han de empezar en 0, crecer sin pasar del tope y descontar como mucho el 100 %".into());
+    }
+    Ok(ReglasLealtad {
+        avisos,
+        tope,
+        dia_de_servicio: byte("diaDeServicio")?,
+        victoria: byte("victoria")?,
+        victorias_por_dia: byte("victoriasPorDia")?,
+        renovacion: byte("renovacion")?,
+        renovaciones_por_dia: byte("renovacionesPorDia")?,
+        despido_anticipado: byte("despidoAnticipado")?,
+        tramos,
+    })
+}
+
 /// Los umbrales de cada medalla, en el orden del enum, crecientes; las mismas reglas de ids que los trabajos.
 fn medallas(v: &Value) -> Result<Vec<[u32; 3]>, String> {
     let filas = v.as_array().ok_or("MEDALLAS_MERCENARIOS no es una lista")?;
@@ -298,6 +404,7 @@ mod pruebas {
         assert_eq!(d.oro_por_nivel, 20_000);
         assert_eq!(d.radio_defensa, 20_000);
         assert_eq!(d.plazo_orden, 24 * MS_POR_HORA);
+        assert_eq!(d.plazo_cesion, 48 * MS_POR_HORA);
         assert_eq!(d.rangos.len(), 5);
         assert_eq!((d.rangos[2].id.as_str(), d.rangos[2].renombre, d.rangos[2].escalon, d.rangos[2].tarifa_pct), ("capitan", 300, 3, 150));
         assert_eq!(d.leva_propia, [Tropa::MiliciaLanceros, Tropa::Granjeros, Tropa::Mineros, Tropa::Lenadores]);
@@ -308,6 +415,8 @@ mod pruebas {
         assert_eq!(defender.objetivos, [ClaseObjetivo::Plaza, ClaseObjetivo::Pueblo, ClaseObjetivo::Avanzada]);
         assert_eq!((defender.inicial, defender.admite.clone()), (TipoOrden::Guardar, vec![Admite::GuardarObjetivo, Admite::IrA, Admite::AtacarEnRadio]));
         assert_eq!(d.trabajo(Trabajo::Permanente).objetivos, [ClaseObjetivo::Faccion]);
+        let personal = d.trabajo(Trabajo::ServicioPersonal);
+        assert_eq!((personal.objetivos.clone(), personal.inicial, personal.admite.clone()), (vec![ClaseObjetivo::Heroe], TipoOrden::Unirse, vec![Admite::Guardar, Admite::IrA, Admite::Unirse]), "sin atacar");
         assert!(Trabajo::TODOS.iter().all(|&t| d.trabajo(t).trabajo == t));
     }
 

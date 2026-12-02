@@ -4,18 +4,23 @@
 //! | Mensaje | Dónde |
 //! |---|---|
 //! | `Heroe.contrato` | solo en el `HEROE` del propio mercenario (y en `ADMIN`) |
+//! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`) |
+//! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Faccion.contratos` (cedidos) |
+//! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
+//! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
 //! | `Heroe.ficha_mercenario` | entera en su `HEROE`; reducida (rango, renombre y grado de cada medalla) en el héroe público de la `VISTA` |
 //! | `Heroe.contratado` | pública: la marca, si tiene contrato |
-//! | `Faccion.contratos` | en la `FACCION` de la Facción (que un marcado no recibe) y en `ADMIN` |
+//! | `Faccion.contratos` | en la `FACCION` de la Facción (que un marcado no recibe) y en `ADMIN`; sin los Séquitos personales, que no son de la Facción, y con los cedidos, que sí (quién tiene cedido a quién) |
 //! | `CampamentoMercenarios.tablon` | en el `CAMPAMENTO` (y en `ADMIN`), nunca en la `VISTA` |
 
 use super::ids;
 use crate::estado::Estado;
 use crate::nucleo::Nucleo;
 use ::mercenarios::contrato::tarifa_en_monedas;
-use ::mercenarios::{Ambito, Datos, Ficha, Fin, Medalla, Objetivo, Orden, Puesto, TipoOrden};
+use ::mercenarios::{Ambito, Cesion, Datos, Ficha, Fin, Medalla, Objetivo, Orden, PiezaFijada, Puesto, TipoOrden};
 use asentamiento::Cargo;
 use contrato::v1 as pb;
+use militar::heroe::Controlador;
 use politica::Marca;
 
 /// La marca de ciudadanía como la lleva el contrato (`MiembroFaccion.marca`, `Heroe.contratado`).
@@ -23,6 +28,7 @@ pub(super) fn marca(m: Marca) -> &'static str {
     match m {
         Marca::Temporal => "temporal",
         Marca::Permanente => "permanente",
+        Marca::Sequito => "sequito",
     }
 }
 
@@ -38,6 +44,7 @@ fn objetivo(o: &Objetivo) -> pb::ObjetivoMercenario {
         Objetivo::Ejercito(id) => Tipo::EjercitoId(ids::ejercito(id)),
         Objetivo::Convocatoria(id) => Tipo::ConvocatoriaId(ids::convocatoria(id)),
         Objetivo::Faccion(id) => Tipo::FaccionId(ids::faccion(id)),
+        Objetivo::Heroe(id) => Tipo::HeroeId(ids::heroe(id)),
         Objetivo::Punto(p) => Tipo::Punto(super::punto(p)),
     };
     pb::ObjetivoMercenario { tipo: Some(tipo) }
@@ -86,11 +93,16 @@ fn fin(f: Fin) -> &'static str {
     }
 }
 
-/// Un contrato vigente (§5): lo que lleva `Heroe.contrato` y `Faccion.contratos`.
-fn contrato(c: &::mercenarios::Contrato) -> pb::Contrato {
+/// Una propuesta de cesión de `mercenario` (Mercenarios_Por_Contrato §6.7).
+fn cesion(mercenario: u64, c: &Cesion) -> pb::PropuestaCesion {
+    pb::PropuestaCesion { mercenario_id: ids::heroe(mercenario), comandante_id: ids::heroe(c.a), propuesta_por_id: ids::heroe(c.por), vence_en_ms: c.hasta, aceptada: c.aceptada }
+}
+
+/// Un contrato vigente (§5): lo que lleva `Heroe.contrato` y `Faccion.contratos`, con su propuesta de cesión si la tiene.
+fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
     pb::Contrato {
         mercenario_id: ids::heroe(c.mercenario),
-        faccion_id: ids::faccion(c.faccion),
+        faccion_id: c.faccion().map(ids::faccion).unwrap_or_default(),
         asentamiento_id: match c.ambito {
             Ambito::Plaza(plaza) => Some(ids::asentamiento(plaza)),
             Ambito::Faccion => None,
@@ -99,14 +111,27 @@ fn contrato(c: &::mercenarios::Contrato) -> pb::Contrato {
         objetivo: Some(objetivo(&c.objetivo)),
         plazo_dias: c.plazo.map(u32::from),
         firmado_por_id: ids::heroe(c.firmado_por),
-        puesto_firma: puesto(c.puesto_firma),
+        puesto_firma: c.puesto_firma.map(puesto).unwrap_or_default(),
         firmado_en_ms: c.firmado_en,
         vence_en_ms: c.vence,
         campamento_base_id: ids::campamento(c.campamento_base),
         orden: c.orden.as_ref().map(orden),
         fin_aplazado: c.fin_aplazado.map(|f| fin(f).to_owned()),
         renombre: c.renombre,
+        comandante_id: c.comandante().map(ids::heroe),
+        cesion: e.contratos.cesiones.get(&c.mercenario).map(|x| cesion(c.mercenario, x)),
+        devolucion_aplazada: c.devolucion_aplazada,
+        renovacion_automatica_dias: e.contratos.renovacion_auto.get(&c.mercenario).map(|&d| u32::from(d)),
+        equipamiento: None,
+        equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.equipo.iter().map(|(h, p)| pb::EquipoFijado { hueco: h.id().to_owned(), prestada: *p == PiezaFijada::Prestada }).collect()).unwrap_or_default(),
+        loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
     }
+}
+
+/// La lealtad de la pareja (`comandante`, `mercenario`) y el descuento que da hoy (§8.5).
+fn lealtad(e: &Estado, comandante: u64, mercenario: u64) -> pb::LealtadSequito {
+    let valor = e.contratos.lealtad.get(&(comandante, mercenario)).map_or(0, |l| l.valor);
+    pb::LealtadSequito { mercenario_id: ids::heroe(mercenario), comandante_id: ids::heroe(comandante), valor: u32::from(valor), descuento_pct: e.reglas.economia.contratos.lealtad.descuento_pct(valor) }
 }
 
 /// La ficha de progresión (§8 y §9). `completa` es la de su `HEROE` y la del tablón: con el renombre del siguiente rango, las ocho medallas con su cuenta y el umbral del grado siguiente, el historial
@@ -143,10 +168,20 @@ fn ficha(d: &Datos, f: &Ficha, completa: bool) -> pb::FichaMercenario {
 /// el héroe `propio` (`HEROE` y `ADMIN`) y no el público de la `VISTA`, su contrato y la ficha entera.
 pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
     let e = n.estado();
+    let sequito = if propio { n.sequito_de(id) } else { vec![] };
     pb::Heroe {
-        contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(contrato),
+        contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(|c| contrato(e, c)),
+        sequito: sequito.iter().map(|m| pb::Contrato { equipamiento: n.heroe(*m).map(|h| super::propios::equipamiento(&e.reglas.economia.militar.objetos, &h.heroe.equipo)), ..contrato(e, &e.contratos.contratos[m]) }).collect(),
+        cesiones: if propio { e.contratos.cesiones.iter().filter(|(_, c)| c.a == id).map(|(&m, c)| cesion(m, c)).collect() } else { vec![] },
+        lealtades: sequito.iter().map(|&m| lealtad(e, id, m)).collect(),
+        lealtad_con_comandante: e.contratos.contratos.get(&id).and_then(::mercenarios::Contrato::comandante).filter(|_| propio).map(|c| lealtad(e, c, id)),
+        mando: n.heroe(id).filter(|h| propio && h.heroe.controlador != Controlador::Bot).map(|_| {
+            let xp = e.contratos.mando.get(&id).copied().unwrap_or(0);
+            pb::Mando { xp, nivel: u32::from(e.reglas.economia.contratos.mando.nivel(xp)), plazas: n.plazas_de_sequito(id) as u32 }
+        }),
         ficha_mercenario: e.contratos.fichas.get(&id).map(|f| ficha(&e.reglas.economia.contratos, f, propio)),
-        contratado: e.politica.facciones.marca_de(id).map(|m| marca(m).to_owned()),
+        // Sale del contrato y no de la marca: el Séquito de quien no tiene Facción no la lleva.
+        contratado: e.contratos.contratos.get(&id).and_then(|c| if c.es_personal() { Some("sequito") } else { e.politica.facciones.marca_de(id).map(marca) }).map(str::to_owned),
         ..Default::default()
     }
 }
@@ -154,7 +189,7 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
 /// Los contratos vigentes de la Facción `f`, por héroe: el de cada uno de sus marcados.
 pub(super) fn contratos_de(e: &Estado, f: u32) -> Vec<pb::Contrato> {
     let marcados = e.politica.facciones.get(f).into_iter().flat_map(|x| x.marcas.keys());
-    marcados.filter_map(|m| e.contratos.contratos.get(m)).map(contrato).collect()
+    marcados.filter_map(|m| e.contratos.contratos.get(m)).filter(|c| c.faccion().is_some()).map(|c| contrato(e, c)).collect()
 }
 
 /// El tablón del campamento `c` (§3 y §10): una oferta por cada bot ofrecido en él, con el campamento, su ficha entera, su tropa (la suya, no la prestada), si está herido y lo que cobra, en oro y en monedas, por cada plazo y por el

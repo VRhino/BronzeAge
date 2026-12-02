@@ -136,6 +136,7 @@ message ObjetivoMercenario {
     string convocatoria_id = 7;
     string faccion_id = 8;
     Punto punto = 9;
+    string heroe_id = 10;     // `servicio_personal` y su `unirse`: el comandante
   }
 }
 

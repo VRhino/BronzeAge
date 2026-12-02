@@ -58,7 +58,7 @@ fn de_propuesta(e: ErrorPropuesta) -> (&'static str, &'static str) {
         ErrorPropuesta::Caducada => (DIPLOMACIA_PROPUESTA_CADUCADA, "la propuesta caducó"),
         ErrorPropuesta::BatallaAbierta => (DIPLOMACIA_BATALLA_ABIERTA, "alguna de las dos combate en una batalla abierta: se contesta cuando termine"),
         // Las de la anexión y la fusión (5F) no salen de una propuesta de relación.
-        ErrorPropuesta::NoExiste | ErrorPropuesta::ReyNoValido | ErrorPropuesta::NombreVacio | ErrorPropuesta::NombreDuplicado | ErrorPropuesta::ProponenteYaNoEsRey => {
+        ErrorPropuesta::NoExiste | ErrorPropuesta::Llena | ErrorPropuesta::ReyNoValido | ErrorPropuesta::NombreVacio | ErrorPropuesta::NombreDuplicado | ErrorPropuesta::ProponenteYaNoEsRey => {
             (DIPLOMACIA_PROPUESTA_DESCONOCIDA, "esa propuesta de relación no existe")
         }
     }
