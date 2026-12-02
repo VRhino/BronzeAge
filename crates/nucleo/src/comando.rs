@@ -194,9 +194,6 @@ pub enum Comando {
     /// Engancha una caravana `disponible` o `aparcada` a una columna de su Facción que está a la puerta de la plaza donde la caravana está
     /// (Movimiento_Ejercitos §9). La columna pasa a viajar a la velocidad de su elemento más lento y la caravana va con ella.
     AdjuntarCaravana { caravana: u64, ejercito: u64 },
-    /// Deja la caravana adjunta aparcada en una plaza de su Facción, con la columna dentro de ella (Doc 3.13.7; Movimiento_Ejercitos §9 y §11; a la puerta no, decisión del autor
-    /// 5G-a-5). Es una orden explícita: entrar en un lugar no aparca las caravanas, entran con la columna.
-    AparcarCaravana { caravana: u64, asentamiento: u64 },
     // ── Mercado de los campamentos de mercenarios (Comercio_Caravanas §9). `campamento` es el índice del artefacto de mundo; el héroe debe estar
     //    dentro del campamento o con su columna a la puerta. ──
     /// Compra `cantidad` (se sirven unidades enteras) de un bien. Un héroe residente compra con cupo diario y, por defecto, paga de su almacén personal y
@@ -472,7 +469,8 @@ pub enum Comando {
     CargarCaravana { ejercito: u64, caravana: u64, asentamiento: u64, recurso: Recurso, cantidad: Mil },
     /// En mundo abierto, el héroe reclama para su columna la Caravana de Fundación que vuelve sola a su origen (y su columna personal pasa a ser un ejército con `politica`).
     ReclamarCaravana { heroe: u64, caravana: u64, politica: Politica },
-    /// Suelta la caravana adjunta dentro de la plaza en la que entró la columna: queda aparcada allí, como con `AparcarCaravana`. A la puerta o en mundo abierto, no.
+    /// Suelta la caravana adjunta dentro de la plaza en la que entró la columna: queda aparcada allí o, en su origen, vuelve a la flota. A la puerta o en mundo abierto, no.
+    /// Hace lo que hacía `AparcarCaravana` (40), retirada el 2026-12-02.
     SoltarCaravana { ejercito: u64, caravana: u64, heroe: u64 },
     // ── Política: la Facción, la ciudadanía y la residencia (sistema 5, tanda 5B; Diplomacia_Facciones §3-§4). Las da la cuenta del héroe que las nombra (el de la cuenta, si la orden
     //    del contrato no lo nombra); responder solicitudes y nombrar Embajador, además, el Rey de la Facción; nombrar Rey, uno de sus ciudadanos (con Rey, solo él). ──
@@ -987,7 +985,6 @@ impl Comando {
             | Comando::Fundar { .. }
             | Comando::ComerciarEnPlaza { .. }
             | Comando::AdjuntarCaravana { .. }
-            | Comando::AparcarCaravana { .. }
             | Comando::SoltarCaravana { .. } => LiderDeLaColumna,
             Comando::EntregarDeCaravana { .. }
             | Comando::EntregarMateriales { .. }
@@ -1138,10 +1135,6 @@ impl Comando {
             | Comando::SalirDeAvanzada { avanzada, heroe } => {
                 i.heroes.push(*heroe);
                 i.avanzadas.push(*avanzada);
-            }
-            Comando::AparcarCaravana { caravana, asentamiento } => {
-                i.caravanas.push(*caravana);
-                i.asentamientos.push(*asentamiento);
             }
             Comando::CargarCaravana { ejercito, caravana, asentamiento, .. } => {
                 i.ejercitos.push(*ejercito);
@@ -1830,11 +1823,6 @@ impl Peticion {
                 w.u8(39);
                 w.u64(*caravana);
                 w.u64(*ejercito);
-            }
-            Comando::AparcarCaravana { caravana, asentamiento } => {
-                w.u8(40);
-                w.u64(*caravana);
-                w.u64(*asentamiento);
             }
             Comando::ComprarEnCampamento { heroe, campamento, recurso, cantidad, pagar_con } => {
                 // Sin lado, el código de siempre (41); con lado, el 208 (2026-11-02), que lo añade al final.
@@ -2955,7 +2943,7 @@ impl Peticion {
             37 => Comando::DarRecursos { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             38 => Comando::DarSuministro { ejercito: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             39 => Comando::AdjuntarCaravana { caravana: r.u64()?, ejercito: r.u64()? },
-            40 => Comando::AparcarCaravana { caravana: r.u64()?, asentamiento: r.u64()? },
+            40 => return Err(ErrorFormato("comando retirado: el 40 era `AparcarCaravana`, que hace `SoltarCaravana` (2026-12-02)")),
             41 => Comando::ComprarEnCampamento { heroe: r.u64()?, campamento: r.u32()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, pagar_con: None },
             42 => Comando::RepostarEnCampamento { heroe: r.u64()?, campamento: r.u32()? },
             43 => Comando::FijarResidencia { heroe: r.u64()?, residencia: residencia_leer(&mut r)? },
@@ -4259,6 +4247,18 @@ mod pruebas {
         assert!(e.0.contains("FijarAcceso"), "{}", e.0);
     }
 
+    /// 2026-12-02: el 40 era `AparcarCaravana`, que hace `SoltarCaravana`; una petición vieja con él ya no se lee.
+    #[test]
+    fn aparcar_caravana_ya_no_se_lee_del_registro() {
+        let b = Peticion::nueva("ana", "p", Comando::VaciarCarro { heroe: 2 }).codificar();
+        let mut viejo = b[..b.len() - 9].to_vec();
+        viejo.push(40);
+        viejo.extend(1u64.to_le_bytes());
+        viejo.extend(3u64.to_le_bytes());
+        let e = Peticion::decodificar(&viejo).err().expect("el 40 está retirado");
+        assert!(e.0.contains("AparcarCaravana"), "{}", e.0);
+    }
+
     #[test]
     fn las_ordenes_de_economia_dan_la_vuelta_por_el_registro() {
         let comandos = vec![
@@ -4310,7 +4310,6 @@ mod pruebas {
             Comando::DarRecursos { asentamiento: 3, recurso: Recurso::Oro, cantidad: 1_000 },
             Comando::DarSuministro { ejercito: 2, recurso: Recurso::Oro, cantidad: 1_000 },
             Comando::AdjuntarCaravana { caravana: 1, ejercito: 2 },
-            Comando::AparcarCaravana { caravana: 1, asentamiento: 3 },
             Comando::ComprarEnCampamento { heroe: 2, campamento: 7, recurso: Recurso::Cobre, cantidad: 5_000, pagar_con: None },
             Comando::ComprarEnCampamento { heroe: 2, campamento: 7, recurso: Recurso::Madera, cantidad: 3_000, pagar_con: Some(PagarCon::Carro) },
             Comando::RepostarEnCampamento { heroe: 2, campamento: 7 },

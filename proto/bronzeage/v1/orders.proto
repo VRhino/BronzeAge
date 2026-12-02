@@ -1292,12 +1292,6 @@ message OrdenCancelarOrdenMercado {
   string orden_id = 1;
 }
 
-// Deja la caravana adjunta aparcada en una plaza de su Facción, con la columna a su puerta o dentro de ella.
-message OrdenAparcarCaravana {
-  string caravana_id = 1;
-  string asentamiento_id = 2;
-}
-
 // Recoge de la guarnición de la avanzada escuadras del héroe (con su columna a la puerta).
 message OrdenRetirarDeAvanzada {
   string heroe_id = 1;
@@ -1499,7 +1493,7 @@ message Orden {
     OrdenVetarJugador vetar_jugador = 144;
     // 4H (aditivas):
     OrdenCancelarOrdenMercado cancelar_orden_mercado = 145;
-    OrdenAparcarCaravana aparcar_caravana = 146;
+    // 146 era `aparcar_caravana`: retirada el 2026-12-02, la hace `soltar_caravana` (reservado abajo).
     OrdenRetirarDeAvanzada retirar_de_avanzada = 147;
     OrdenDepositarEnAvanzada depositar_en_avanzada = 148;
     OrdenVaciarCarro vaciar_carro = 149;
@@ -1568,4 +1562,6 @@ message Orden {
     OrdenSoltarEquipoDeMercenario soltar_equipo_de_mercenario = 215;
     OrdenSoltarLoadoutDeMercenario soltar_loadout_de_mercenario = 216;
   }
+  reserved 146;
+  reserved "aparcar_caravana";
 }

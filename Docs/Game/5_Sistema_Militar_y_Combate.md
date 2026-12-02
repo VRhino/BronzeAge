@@ -738,7 +738,7 @@ Un ejército en la puerta de **una plaza que le abre su puerta** (`guarnecer`: l
 - **Lo ordena su Líder** y se **desarma** en la puerta: cada héroe queda en una Columna personal con su parte del carro (a prorrata, como al separarse) y su parte igual de los víveres del ejército y entra como lo haría solo.
 - **Los que residen allí entran normal**: la tropa vuelve al campamento y el carro **se queda con ellos** (entrar no lo vacía; una orden lo pasa al almacén personal, hasta el tope, y lo que no cabe se queda en el carro; 2026-10-22).
 - **Los que no residen entran de visita, con todo**: dentro del lugar, con su columna entera, que sale con ellos. Una puerta cerrada les alcanza como a cualquiera.
-- **Caravanas adjuntas**: entran **todas**, de cualquier origen, y salen con él (2026-10-22); no se aparcan, siguen con la columna del Líder. Aparcar una caravana en su plaza (Doc 3.13.7) es una orden explícita.
+- **Caravanas adjuntas**: entran **todas**, de cualquier origen (2026-10-22). Las de la propia plaza vuelven a su flota al entrar, disponibles y con su carga en el almacén (2026-12-02); las de otra plaza no se aparcan, siguen con la columna del Líder y salen con él. Dejar una de ellas aparcada en la plaza (Doc 3.13.7) es una orden explícita: soltarla dentro.
 - Los víveres son de cada héroe y se quedan con él.
 
 Esto sustituye la regla del 2026-09-14 de guarnecer solo si todos los del ejército residían en la plaza.

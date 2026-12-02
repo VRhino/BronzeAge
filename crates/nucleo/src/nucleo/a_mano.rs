@@ -337,8 +337,8 @@ impl Nucleo {
     }
 
     /// `soltarCaravana` (Movimiento_Ejercitos §9, canon 3.13.7): solo **dentro** de una plaza, la plaza dentro de la cual está la columna (entró con todo y el héroe que la orden nombra está
-    /// dentro con ella). Fuera, a la puerta o en mundo abierto, se rechaza (decisión del autor 5G-a-5). La caravana queda aparcada allí como con `aparcarCaravana` (en una plaza de su
-    /// Facción; la carga sigue a los carros) y, si era la última y la columna es la que un residente conserva en su residencia para llevarla, la columna se deshace como al entrar sin
+    /// dentro con ella). Fuera, a la puerta o en mundo abierto, se rechaza (decisión del autor 5G-a-5). La caravana queda aparcada allí (en una plaza de su Facción; la carga sigue a los
+    /// carros; en su origen vuelve a la flota, entrada 84 de 2026-12-02) y, si era la última y la columna es la que un residente conserva en su residencia para llevarla, la columna se deshace como al entrar sin
     /// caravanas.
     fn soltar_caravana(&mut self, t: Instante, p: &Peticion, ejercito: u64, caravana: u64, heroe: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
@@ -368,7 +368,25 @@ impl Nucleo {
             Ubicacion::Asentamiento(a) if hn.columna == Some(ejercito) => u64::from(a),
             _ => return Err(rechazo(rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "una caravana solo se suelta dentro de una plaza: hay que entrar antes".into())),
         };
-        self.aparcar_caravana(t, p, caravana, plaza, "ejercito.caravana_soltada", &[("heroe", heroe as i64)])?;
+        let origen = self.estado.comercio.caravana(caravana).expect("existe").origen as u64;
+        if self.estado.asentamientos.get(&origen).map(|o| o.faccion) != Some(self.plaza_o_rechazo(plaza)?.faccion) {
+            return Err(rechazo(rechazos::CARAVANA_PLAZA_AJENA, "una caravana solo se suelta en una plaza de su Facción".into()));
+        }
+        // Quién de la columna está dentro de la plaza con ella (la columna entra con su gente y ya no está en el mapa).
+        let dentro: Vec<u64> = e
+            .columna
+            .participantes
+            .iter()
+            .map(|x| x.heroe)
+            .filter(|&h| self.heroe(h).is_some_and(|hn| hn.columna == Some(ejercito) && hn.heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32)))
+            .collect();
+        self.dejar_caravana(t, ejercito, caravana, plaza, "ejercito.caravana_soltada", &[("heroe", heroe as i64)])?;
+        let e = &self.estado.ejercitos[&ejercito];
+        if let ([h], true) = (dentro.as_slice(), e.caravanas_adjuntas.is_empty() && e.columna.participantes.len() == 1) {
+            if self.heroe(*h).is_some_and(|hn| hn.heroe.residencia == Some(Residencia::Asentamiento(plaza as u32))) {
+                self.recoger_en_residencia(t, *h, ejercito, Ubicacion::Asentamiento(plaza as u32));
+            }
+        }
         Ok(vec![])
     }
 }
