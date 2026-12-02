@@ -149,6 +149,17 @@ impl Nucleo {
         Ok(nuevo)
     }
 
+    /// Sin Facción no hay compañeros de columna, salvo el Séquito: `otra` solo se une a `base` si todos los suyos son mercenarios de un comandante que va en `base`
+    /// (Sequito.md §3.3: el mercenario de quien no tiene Facción «solo le acompaña»).
+    fn sin_faccion_solo_su_sequito(&self, base: &Ejercito, otra: &Ejercito) -> Result<(), ErrorColumna> {
+        let comandantes = Self::participantes_de(base);
+        let es_su_sequito = |h: &u64| self.estado.contratos.contratos.get(h).and_then(|c| c.comandante()).is_some_and(|c| comandantes.contains(&c));
+        if base.columna.faccion.is_none() && !Self::participantes_de(otra).iter().all(es_su_sequito) {
+            return Err(ErrorColumna::OtraFaccion);
+        }
+        Ok(())
+    }
+
     /// `cederLiderazgo`: el Líder `anterior` de la columna `id` pasa el mando a `sucesor`. Lo hace la orden y lo hace el fin del contrato de un mercenario que lidera un ejército.
     pub(super) fn ceder_el_mando(&mut self, t: Instante, id: u64, anterior: u64, sucesor: u64) -> Result<(), ErrorColumna> {
         self.estado.ejercitos.get_mut(&id).expect("existe").columna.ceder_liderazgo(anterior, sucesor)?;
@@ -205,6 +216,7 @@ impl Nucleo {
                 let distancia = e1.posicion_en(t).dist(objetivo.posicion_en(t));
                 let preguntar = objetivo.columna.politica == Politica::Preguntar;
                 objetivo.columna.validar_union_en_campo(&mr, &e1.columna, distancia).map_err(de_columna)?;
+                self.sin_faccion_solo_su_sequito(objetivo, e1).map_err(de_columna)?;
                 if !preguntar {
                     // Una columna apartada por una batalla no se funde: la batalla quedaría sobre una columna borrada (hallazgo 43; un herido a bordo no la bloquea en el candado).
                     if e1.en_batalla {
@@ -238,6 +250,7 @@ impl Nucleo {
                         return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna del solicitante está apartada por una batalla".into()));
                     }
                     copia.validar_union_en_campo(&mr, &otra.columna, otra.posicion_en(t).dist(e.posicion_en(t))).map_err(de_columna)?;
+                    self.sin_faccion_solo_su_sequito(e, otra).map_err(de_columna)?;
                     Some(otra.id)
                 } else {
                     None

@@ -151,7 +151,8 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
         contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(contrato),
         sequito: if propio { n.sequito_de(id).iter().map(|m| contrato(&e.contratos.contratos[m])).collect() } else { vec![] },
         ficha_mercenario: e.contratos.fichas.get(&id).map(|f| ficha(&e.reglas.economia.contratos, f, propio)),
-        contratado: e.politica.facciones.marca_de(id).map(|m| marca(m).to_owned()),
+        // Sale del contrato y no de la marca: el Séquito de quien no tiene Facción no la lleva.
+        contratado: e.contratos.contratos.get(&id).and_then(|c| if c.comandante().is_some() { Some("sequito") } else { e.politica.facciones.marca_de(id).map(marca) }).map(str::to_owned),
         ..Default::default()
     }
 }

@@ -95,7 +95,7 @@ impl Nucleo {
 
     /// Acaba el contrato de `mercenario` por `fin`, o lo aplaza si combate él o su tropa (§7, decisión C del diseño; la tropa, decisión del autor del 2026-11-29): el primer fin que llega es el
     /// que se cumple al acabar su batalla, y de eso se ocupa [`Nucleo::vigilar_fines`]. El contrato ha de existir.
-    pub(super) fn terminar_contrato(&mut self, t: Instante, mercenario: u64, fin: Fin) {
+    pub(in crate::nucleo) fn terminar_contrato(&mut self, t: Instante, mercenario: u64, fin: Fin) {
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien acaba tiene contrato");
             c.fin_aplazado.get_or_insert(fin);

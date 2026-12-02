@@ -610,6 +610,166 @@ fn comandante_y_mercenario_viajan_en_una_columna_comun_y_con_el_comandante_herid
     assert_eq!(mc::hechos(&e.n, "mercenarios.terminado").iter().map(motivo).collect::<Vec<_>>(), vec!["plazo"]);
 }
 
+#[test]
+fn un_comandante_sin_faccion_y_su_mercenario_viajan_en_una_columna_con_lo_comun_y_atacan_juntos_a_los_bandidos() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (cmd, bot) = (e.sin_faccion("sin"), e.bot("bot-sin"));
+    assert!(e.personal(cmd, bot, Some(3)).aceptada());
+    let reglas = militar::Reglas::cargar();
+    let (lanceros, arqueros) = (Tropa::MiliciaLanceros, Tropa::ArquerosCompuesto);
+    mc::ok(&mut e.n, "sin", Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
+    let de_cmd = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: cmd, tropa: lanceros, cantidad: reglas.tropas.tropa(lanceros).unidades }).creadas[0];
+    let del_bot = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: arqueros, cantidad: reglas.tropas.tropa(arqueros).unidades }).creadas[0];
+    mc::ok(&mut e.n, "sin", Comando::SalirDelCampamento { campamento: 0, heroe: cmd, escuadras: vec![de_cmd], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
+    mc::ok(&mut e.n, "bot-sin", Comando::SalirDelCampamento { campamento: 0, heroe: bot, escuadras: vec![del_bot], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
+    let (columna, del_mercenario) = (e.n.heroe(cmd).unwrap().columna.unwrap(), e.n.heroe(bot).unwrap().columna.unwrap());
+    let (v_cmd, v_bot) = (e.n.velocidad_de_ejercito(columna).unwrap(), e.n.velocidad_de_ejercito(del_mercenario).unwrap());
+    let antes = |n: &Nucleo, c: u64| {
+        let col = &n.ejercito(c).unwrap().columna;
+        (col.viveres.valor_en(n.ahora()), col.carga.get(&asentamiento::Recurso::Oro).copied().unwrap_or(0))
+    };
+    let (viveres, oro) = (antes(&e.n, columna), antes(&e.n, del_mercenario));
+    assert_ne!(v_cmd, v_bot, "dos velocidades distintas para ver cuál manda");
+
+    // Quien no es su mercenario no entra en la columna de un comandante sin Facción: sin Facción no hay compañeros, salvo el Séquito.
+    let libre = mc::heroe_en(&mut e.n, "libre", 0, Controlador::Humano);
+    let del_libre = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: libre, tropa: lanceros, cantidad: reglas.tropas.tropa(lanceros).unidades }).creadas[0];
+    mc::ok(&mut e.n, "libre", Comando::SalirDelCampamento { campamento: 0, heroe: libre, escuadras: vec![del_libre], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
+    assert_eq!(mc::rechazo(&mut e.n, "libre", Comando::UnirseEnCampo { heroe: libre, ejercito: columna }), rechazos::COLUMNA_OTRA_FACCION);
+    // Y el mercenario solo entra con la orden de acompañarle (la inicial; con otra, no).
+    let punto = pisable(&m.0, campamento(&m.0, 0), 10_000, 0);
+    assert!(e.ordenar(cmd, &[bot], TipoOrden::IrA, Objetivo::Punto(punto)).aceptada());
+    assert_eq!(mc::rechazo(&mut e.n, "bot-sin", Comando::UnirseEnCampo { heroe: bot, ejercito: columna }), rechazos::MERCENARIO_SIN_ORDEN);
+    assert!(e.ordenar(cmd, &[bot], TipoOrden::Unirse, Objetivo::Heroe(cmd)).aceptada());
+    mc::ok(&mut e.n, "bot-sin", Comando::UnirseEnCampo { heroe: bot, ejercito: columna });
+
+    let c = &e.n.ejercito(columna).unwrap().columna;
+    assert_eq!((c.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), c.faccion), (vec![cmd, bot], None));
+    assert_eq!(antes(&e.n, columna), (viveres.0 + oro.0, viveres.1 + oro.1), "los víveres y el carro son comunes");
+    assert_eq!(e.n.velocidad_de_ejercito(columna), Some(v_cmd.min(v_bot)), "la del más lento");
+
+    // Combaten juntos: un campamento de bandidos al lado, que cae, y el botín de monedas es de los dos.
+    let (monedas_cmd, monedas_bot) = (e.n.heroe(cmd).unwrap().heroe.monedas, e.n.heroe(bot).unwrap().heroe.monedas);
+    let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
+    mc::ok(&mut e.n, "sin", Comando::MarcharA { ejercito: columna, destino: lejos });
+    e.n.avanzar_hasta(e.n.ahora() + 120 * MIN);
+    let aqui = e.n.ejercito(columna).unwrap().posicion_en(e.n.ahora());
+    let b = mc::ok(&mut e.n, "admin", Comando::ColocarBandidos { posicion: Punto::new(aqui.x + 1_000, aqui.y), nivel: 1 }).creadas[0];
+    mc::ok(&mut e.n, "sin", Comando::Atacar { heroe: cmd, objetivo: ObjetivoAtaque::Campamento(b), declara_guerra: false });
+    assert!(e.n.campamento_de_bandidos(b).is_none(), "el campamento cae");
+    assert!(e.n.heroe(cmd).unwrap().heroe.monedas > monedas_cmd && e.n.heroe(bot).unwrap().heroe.monedas > monedas_bot, "los dos combatieron");
+}
+
+/// Comandante y mercenario salen del campamento 0 y el mercenario se une a la columna del comandante, que acepta a todos: devuelve su id.
+fn salen_juntos(e: &mut E, cmd: u64, bot: u64) -> u64 {
+    let (cuenta, de_bot) = (e.cuenta(cmd), e.cuenta(bot));
+    let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
+    mc::ok(&mut e.n, &cuenta, Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
+    let de_cmd = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: cmd, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
+    let del_bot = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
+    mc::ok(&mut e.n, &cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: cmd, escuadras: vec![de_cmd], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
+    mc::ok(&mut e.n, &de_bot, Comando::SalirDelCampamento { campamento: 0, heroe: bot, escuadras: vec![del_bot], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
+    let columna = e.n.heroe(cmd).unwrap().columna.unwrap();
+    mc::ok(&mut e.n, &de_bot, Comando::UnirseEnCampo { heroe: bot, ejercito: columna });
+    columna
+}
+
+#[test]
+fn el_del_sequito_no_saca_ni_mete_en_los_almacenes_de_la_faccion_ni_en_los_de_sus_pueblos_y_avanzadas_y_su_comandante_si() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (cmd, bot) = e.con_sequito("cmd", 3);
+    let columna = salen_juntos(&mut e, cmd, bot);
+    let (plaza, trigo, mil) = (e.plaza, asentamiento::Recurso::Trigo, 1_000);
+    let ordenes = [
+        Comando::CargarDePlaza { heroe: bot, asentamiento: plaza, recurso: trigo, cantidad: mil },
+        Comando::DejarEnPlaza { heroe: bot, asentamiento: plaza, recurso: trigo, cantidad: mil },
+        Comando::Repostar { heroe: bot, asentamiento: plaza },
+        Comando::CargarDePueblo { heroe: bot, pueblo: 9_999, recurso: trigo, cantidad: mil },
+        Comando::DejarEnPueblo { heroe: bot, pueblo: 9_999, recurso: trigo, cantidad: mil },
+        Comando::RepostarEnAvanzada { heroe: bot, avanzada: 9_999 },
+        Comando::CargarCaravana { ejercito: columna, caravana: 9_999, asentamiento: plaza, recurso: trigo, cantidad: mil },
+        Comando::DepositarEnAvanzada { ejercito: columna, avanzada: 9_999, recurso: trigo, cantidad: mil },
+    ];
+    let de_bot = e.cuenta(bot);
+    for o in ordenes {
+        assert_eq!(mc::rechazo(&mut e.n, &de_bot, o.clone()), rechazos::MERCENARIO_PROHIBIDO, "{o:?}");
+    }
+    // Lo mismo, de quien no es del Séquito: lo que falla es que no existen (el pueblo, la avanzada), no que se lo prohíban.
+    for o in [
+        Comando::CargarDePueblo { heroe: cmd, pueblo: 9_999, recurso: trigo, cantidad: mil },
+        Comando::DejarEnPueblo { heroe: cmd, pueblo: 9_999, recurso: trigo, cantidad: mil },
+        Comando::RepostarEnAvanzada { heroe: cmd, avanzada: 9_999 },
+        Comando::CargarCaravana { ejercito: columna, caravana: 9_999, asentamiento: plaza, recurso: trigo, cantidad: mil },
+        Comando::DepositarEnAvanzada { ejercito: columna, avanzada: 9_999, recurso: trigo, cantidad: mil },
+    ] {
+        assert_ne!(mc::rechazo(&mut e.n, "cmd", o.clone()), rechazos::MERCENARIO_PROHIBIDO, "{o:?}");
+    }
+}
+
+#[test]
+fn si_el_comandante_deja_de_ser_jugador_su_sequito_acaba_como_si_venciera_sin_espera() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (cmd, bot) = e.con_sequito("cmd", 3);
+    mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: cmd, controlador: Controlador::Bot });
+    libre(&e, bot);
+    assert!(e.n.sequito_de(cmd).is_empty());
+    assert_eq!(mc::hechos(&e.n, "mercenarios.terminado").iter().map(motivo).collect::<Vec<_>>(), vec!["plazo"]);
+    // Sin espera de recontrato: si vuelve a ser jugador y el bot se ofrece de nuevo, lo contrata en el acto.
+    mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: cmd, controlador: Controlador::Humano });
+    mc::ok(&mut e.n, "bot-cmd", Comando::OfrecerseComoMercenario { heroe: bot });
+    assert!(e.personal(cmd, bot, Some(1)).aceptada());
+}
+
+const CATALOGO: &str = r#"{
+  "asentamiento": [
+    {"id":"I1","duracion":"dia","tipo":"individual","limiteSemanal":3,"condiciones":{"salidas":1},"participacion":1,"recompensas":[{"tipo":"xp","cantidad":1}],"titulo":"t","texto":"t","explicacion":"e"}
+  ],
+  "faccion": [
+    {"id":"FG","duracion":"semana","tipo":"grupal","condiciones":{"salidas":9},"xp":1,"titulo":"t","texto":"t","explicacion":"e"}
+  ]
+}"#;
+
+#[test]
+fn el_del_sequito_no_cuenta_en_las_misiones_colectivas_de_la_faccion_de_su_comandante() {
+    let m = con_mundo!();
+    let mut e = E::sobre(m, mc::nucleo_con(m, |r| r.economia.recurrentes = std::sync::Arc::new(nucleo::recurrentes::Catalogo::desde_texto(CATALOGO, &[], &r.economia.militar).unwrap())));
+    let (cmd, bot) = e.con_sequito("cmd", 3);
+    salen_juntos(&mut e, cmd, bot);
+    let Some(nucleo::recurrentes::Progreso::Grupal { aportes, .. }) = e.n.tablon_de(nucleo::misiones::Dueno::Faccion(1)).unwrap().misiones.iter().find(|m| m.def.id == "FG").map(|m| m.progreso.clone()) else { panic!("la grupal de la Facción") };
+    assert!(aportes.contains_key(&cmd) && !aportes.contains_key(&bot), "{aportes:?}: sale el comandante y cuenta; sale su mercenario y no");
+}
+
+#[test]
+fn lo_publico_dice_sequito_aunque_el_comandante_no_tenga_faccion() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (cmd, bot) = (e.sin_faccion("sin"), e.bot("bot-sin"));
+    assert!(e.personal(cmd, bot, Some(3)).aceptada());
+    assert_eq!((e.marca(bot), vista::heroe_publico(&e.n, bot).contratado.as_deref()), (None, Some("sequito")), "sale del contrato, no de la marca");
+    assert_eq!(vista::heroe_publico(&e.n, cmd).contratado, None, "el comandante no es mercenario");
+}
+
+#[tokio::test]
+async fn la_sesion_del_del_sequito_abre_su_heroe_y_no_la_faccion_de_su_comandante() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (cmd, bot) = e.con_sequito("cmd", 3);
+    let w = comun::sesion::arrancar_con(e.n).await;
+    let mut abiertos = Vec::new();
+    for cuenta in ["cmd", "bot-cmd"] {
+        let (c, b, _) = w.conectar(servidor::prueba::hola(&format!("ok:{cuenta}"), contrato::v1::TipoCliente::ClienteBot)).await;
+        abiertos.push(b.ambitos.iter().map(|a| contrato::almacen::clave_de_ambito(&a.ambito)).collect::<Vec<_>>());
+        c.cerrar().await;
+    }
+    let faccion = "FACCION:";
+    assert!(abiertos[0].iter().any(|k| k.starts_with(faccion)), "el comandante sí recibe la suya: {:?}", abiertos[0]);
+    assert!(abiertos[1].iter().all(|k| !k.starts_with(faccion)) && abiertos[1].contains(&format!("HEROE:{}", ids::heroe(bot))), "{:?} ({cmd})", abiertos[1]);
+    w.parar().await;
+}
+
 // ───────────────────────────── 7. Lo que se ve y la foto ─────────────────────────────
 
 fn su_heroe(n: &Nucleo, quien: u64, id: u64) -> pb::Heroe {

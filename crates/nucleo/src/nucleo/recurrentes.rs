@@ -102,6 +102,10 @@ impl Nucleo {
             return;
         }
         let contrato = self.estado.contratos.contratos.get(&h);
+        // El Séquito no es de la Facción de su comandante ni de ninguna plaza: no cuenta como miembro en sus misiones colectivas (Sequito.md §3.1).
+        if contrato.is_some_and(|c| c.comandante().is_some()) {
+            return;
+        }
         let (marcado, de_su_plaza) = (contrato.is_some(), contrato.and_then(|c| if let ::mercenarios::Ambito::Plaza(a) = c.ambito { Some(Dueno::Asentamiento(a)) } else { None }));
         let mut duenos = Vec::new();
         if let Some(Residencia::Asentamiento(a)) = self.heroe(h).and_then(|x| x.heroe.residencia) {

@@ -88,8 +88,8 @@ impl Nucleo {
         self.es_marcado(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, mensaje, self.estado.version))
     }
 
-    /// Un mercenario de un Séquito no usa el almacén de las plazas de su comandante: recluta y repone en su campamento (`mercenario.prohibido`, Sequito.md §3.1).
-    fn sin_almacen_de_plaza(&self, heroe: u64) -> Option<Respuesta> {
+    /// Un mercenario de un Séquito no saca ni mete en los almacenes de la Facción de su comandante (plaza, pueblo, avanzada): recluta y repone en su campamento (`mercenario.prohibido`, Sequito.md §3.1).
+    fn sin_almacen_de_la_faccion(&self, heroe: u64) -> Option<Respuesta> {
         self.es_del_sequito(heroe).then(|| Respuesta::rechazo(rechazos::MERCENARIO_PROHIBIDO, "un mercenario de un Séquito no usa el almacén de las plazas: recluta y repone en su campamento", self.estado.version))
     }
 
@@ -163,11 +163,21 @@ impl Nucleo {
             Comando::GuarnecerAvanzada { heroe, avanzada, .. } => self.pide_orden(*heroe, TipoOrden::Guardar, Objetivo::Avanzada(*avanzada)),
             Comando::CederLiderazgo { sucesor, .. } => self.es_marcado(*sucesor).then(|| Respuesta::rechazo(rechazos::MERCENARIO_MARCADO, "un mercenario contratado no recibe el mando de un ejército", self.estado.version)),
             // Con el almacén de la plaza cerrado a los ciudadanos, un marcado tampoco recluta ni repone en ella (decisión 24): la plaza decide cuánto gastan sin tener que vetarlos.
-            Comando::ReclutarTropa { asentamiento, heroe, .. } => self.sin_almacen_de_plaza(*heroe).or_else(|| {
+            Comando::ReclutarTropa { asentamiento, heroe, .. } => self.sin_almacen_de_la_faccion(*heroe).or_else(|| {
                 let cerrado = self.estado.asentamientos.get(asentamiento)?.almacen_cerrado_a_ciudadanos;
                 (cerrado && self.es_marcado(*heroe)).then(|| Respuesta::rechazo(rechazos::ALMACEN_CERRADO, "el Gobernador ha cerrado el almacén de la plaza a los ciudadanos, y un mercenario contratado lo es", self.estado.version))
             }),
-            Comando::CargarDePlaza { heroe, .. } | Comando::DejarEnPlaza { heroe, .. } | Comando::Repostar { heroe, .. } => self.sin_almacen_de_plaza(*heroe),
+            Comando::CargarDePlaza { heroe, .. }
+            | Comando::DejarEnPlaza { heroe, .. }
+            | Comando::Repostar { heroe, .. }
+            | Comando::CargarDePueblo { heroe, .. }
+            | Comando::DejarEnPueblo { heroe, .. }
+            | Comando::RepostarEnAvanzada { heroe, .. } => self.sin_almacen_de_la_faccion(*heroe),
+            // Las de una columna las da cualquiera de sus participantes: el que las pide es el de la cuenta que las da.
+            Comando::CargarCaravana { ejercito, .. } | Comando::DepositarEnAvanzada { ejercito, .. } => {
+                let quien = self.ejercito(*ejercito)?.columna.participantes.iter().map(|x| x.heroe).find(|&h| self.cuenta_de(h) == Some(p.actor.as_str()))?;
+                self.sin_almacen_de_la_faccion(quien)
+            }
             // Lo demás lo hace un mercenario como cualquier ciudadano de su Facción.
             Comando::CrearEjercito { .. }
             | Comando::MarcharA { .. }
@@ -292,8 +302,6 @@ impl Nucleo {
             | Comando::DestruirAvanzada { .. }
             | Comando::ElegirTropaDeAvanzada { .. }
             | Comando::RetirarDeAvanzada { .. }
-            | Comando::RepostarEnAvanzada { .. }
-            | Comando::DepositarEnAvanzada { .. }
             | Comando::CancelarObraDeAvanzada { .. }
             | Comando::VaciarCarro { .. }
             | Comando::EntrarEnPueblo { .. }
@@ -309,7 +317,6 @@ impl Nucleo {
             | Comando::ComprarRumor { .. }
             | Comando::GuardarEnAlmacenPersonal { .. }
             | Comando::SacarDelAlmacenPersonal { .. }
-            | Comando::CargarCaravana { .. }
             | Comando::ReclamarCaravana { .. }
             | Comando::SoltarCaravana { .. }
             | Comando::ResponderSolicitud { .. }
@@ -349,8 +356,6 @@ impl Nucleo {
             | Comando::FijarCatalogoMisiones { .. }
             | Comando::GuarnecerPueblo { .. }
             | Comando::RetirarDePueblo { .. }
-            | Comando::CargarDePueblo { .. }
-            | Comando::DejarEnPueblo { .. }
             | Comando::CerrarAlmacenACiudadanos { .. }
             | Comando::CerrarReclutamientoACiudadanos { .. }
             | Comando::EncargarCaravana { .. }

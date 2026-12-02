@@ -200,7 +200,7 @@ impl Columna {
     // ───────────────────────────── Unirse ─────────────────────────────
 
     /// Las condiciones de unirse en campo (Doc 5.14.1), aparte porque también las comprueba quien solo pide unirse: la columna no admite si
-    /// rechaza; es un ejército o una formación; la que se une es personal y sin formación; las dos de la misma Facción (no vacía); y a
+    /// rechaza; es un ejército o una formación; la que se une es personal y sin formación; las dos de la misma Facción (sin Facción, las dos sin ella: el núcleo solo lo deja al Séquito de un comandante sin Facción); y a
     /// ≤ `radioEncuentro` (`distancia`).
     pub fn validar_union_en_campo(&self, r: &Reglas, otra: &Columna, distancia: Mil) -> Result<(), ErrorColumna> {
         if self.id == otra.id {
@@ -215,7 +215,7 @@ impl Columna {
         if otra.tipo != TipoColumna::Personal || otra.es_formacion() {
             return Err(ErrorColumna::SoloUnaPersonal);
         }
-        if self.faccion.is_none() || self.faccion != otra.faccion {
+        if self.faccion != otra.faccion {
             return Err(ErrorColumna::OtraFaccion);
         }
         if distancia > r.logistica.radio_encuentro {
@@ -623,8 +623,9 @@ mod pruebas {
         assert_eq!(e.validar_union_en_campo(&r, &ajena, 0), Err(ErrorColumna::OtraFaccion), "ni siquiera un aliado");
         let mut sin_bandera = otra();
         sin_bandera.faccion = None;
+        assert_eq!(e.validar_union_en_campo(&r, &sin_bandera, 0), Err(ErrorColumna::OtraFaccion), "una sin Facción y otra con ella");
         e.faccion = None;
-        assert_eq!(e.validar_union_en_campo(&r, &sin_bandera, 0), Err(ErrorColumna::OtraFaccion), "sin Facción no hay compañeros");
+        assert!(e.validar_union_en_campo(&r, &sin_bandera, 0).is_ok(), "las dos sin Facción: lo acota el núcleo");
         e.faccion = Some(1);
         let mut otro_ejercito = otra();
         otro_ejercito.tipo = TipoColumna::Ejercito;
