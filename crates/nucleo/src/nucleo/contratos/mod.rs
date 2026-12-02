@@ -1,5 +1,5 @@
 //! Los mercenarios por contrato dentro del núcleo (entrada 48, `Docs/Mechanics/Mercenarios_Por_Contrato.md`). Las reglas puras (tarifa, quién firma, qué orden se admite, rangos y
-//! medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de los doce comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
+//! medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de los trece comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
 //! traslado a hechos. Cada fichero es una parte: `firma` (ofrecerse, contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `cesion` (ceder un
 //! permanente del pool a un Séquito), `tropa` (rango, premio y leva propia), `renombre` (hechos que lo dan, valoración y Leal), `xp_mando` (la XP de Mando del comandante) y `guardas` (lo que un marcado no hace).
 //!
@@ -47,9 +47,19 @@ impl Nucleo {
         }
     }
 
-    /// Los mercenarios del Séquito de `heroe`, por id (Sequito.md §3): los de su contrato personal y los permanentes que su Facción le ha cedido (§6.3), aunque su fin o su devolución estén aplazados por una batalla.
+    /// Los mercenarios del Séquito de `heroe` (Sequito.md §3): los de su contrato personal y los permanentes que su Facción le ha cedido (§6.3), aunque su fin o su devolución estén
+    /// aplazados por una batalla. En el orden de prioridad que fijó (`priorizar_sequito`) y, los que no nombra, por id detrás.
     pub fn sequito_de(&self, heroe: u64) -> Vec<u64> {
-        self.estado.contratos.contratos.values().filter(|c| c.comandante() == Some(heroe)).map(|c| c.mercenario).collect()
+        let prioridad = self.estado.contratos.prioridad_sequito.get(&heroe);
+        let mut v: Vec<u64> = self.estado.contratos.contratos.values().filter(|c| c.comandante() == Some(heroe)).map(|c| c.mercenario).collect();
+        v.sort_by_key(|m| prioridad.and_then(|p| p.iter().position(|x| x == m)).unwrap_or(usize::MAX));
+        v
+    }
+
+    /// Su comandante y su puesto en la prioridad de su Séquito, si `heroe` va en uno: lo que decide el orden de entrada en una batalla.
+    pub(in crate::nucleo) fn puesto_en_sequito(&self, heroe: u64) -> Option<(u64, usize)> {
+        let comandante = self.estado.contratos.contratos.get(&heroe)?.comandante()?;
+        Some((comandante, self.sequito_de(comandante).iter().position(|&m| m == heroe)?))
     }
 
     /// Cuántos mercenarios caben en el Séquito de `heroe`: las plazas que abre su Mando (Mercenarios_Por_Contrato §8.4).
@@ -98,7 +108,7 @@ impl Nucleo {
         }
     }
 
-    /// Despacha los doce comandos de los contratos, cada uno a la función de su parte.
+    /// Despacha los trece comandos de los contratos, cada uno a la función de su parte.
     pub(super) fn ejecutar_contratos(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
             Comando::OfrecerseComoMercenario { heroe } => self.ofrecerse_como_mercenario(t, p, *heroe),
@@ -109,6 +119,7 @@ impl Nucleo {
             Comando::ProrrogarContrato { heroe, mercenario, plazo, pagar_con } => self.prorrogar_contrato(t, p, *heroe, *mercenario, *plazo, *pagar_con),
             Comando::OrdenarMercenario { heroe, mercenarios, tipo, objetivo } => self.ordenar_mercenario(t, p, *heroe, mercenarios, *tipo, *objetivo),
             Comando::MudarMercenario { heroe, mercenario, plaza } => self.mudar_mercenario(t, p, *heroe, *mercenario, *plaza),
+            Comando::PriorizarSequito { heroe, mercenarios } => self.priorizar_sequito(p, *heroe, mercenarios),
             Comando::DespedirMercenario { heroe, mercenario } => self.despedir_mercenario(t, p, *heroe, *mercenario),
             Comando::ValorarMercenario { heroe, mercenario, buena } => self.valorar_mercenario(t, p, *heroe, *mercenario, *buena),
             Comando::ReclamarPremioDeRango { heroe, tropa } => self.reclamar_premio_de_rango(t, p, *heroe, *tropa),

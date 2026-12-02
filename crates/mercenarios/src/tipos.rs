@@ -381,4 +381,6 @@ pub struct EstadoContratos {
     pub cesiones: BTreeMap<u64, Cesion>,
     /// Por comandante: su XP de Mando (§8.4), desde la primera que gana. Nunca baja.
     pub mando: BTreeMap<u64, u32>,
+    /// Por comandante: el orden en que fijó los mercenarios de su Séquito (Sequito.md §5). Sin él, o para los que no nombra, van por id.
+    pub prioridad_sequito: BTreeMap<u64, Vec<u64>>,
 }

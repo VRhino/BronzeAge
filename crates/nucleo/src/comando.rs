@@ -634,6 +634,8 @@ pub enum Comando {
     OrdenarMercenario { heroe: u64, mercenarios: Vec<u64>, tipo: TipoOrden, objetivo: ObjetivoMercenario },
     /// El Rey o el Embajador cambian a un permanente a otra plaza de la Facción, sin cooldown (§6.2).
     MudarMercenario { heroe: u64, mercenario: u64, plaza: u64 },
+    /// El comandante fija el orden de su Séquito: su lista entera, sin repetidos, de la primera prioridad a la última (Sequito.md §5).
+    PriorizarSequito { heroe: u64, mercenarios: Vec<u64> },
     /// Quien podría firmar el contrato lo acaba antes de tiempo (§6.2, §7).
     DespedirMercenario { heroe: u64, mercenario: u64 },
     /// Quien firmó un contrato ya acabado, o el Rey, lo valora bien o mal mientras dura el plazo de valoración (§8.2).
@@ -883,6 +885,7 @@ impl Comando {
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
             | Comando::MudarMercenario { .. }
+            | Comando::PriorizarSequito { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
             | Comando::ProponerCesion { .. }
@@ -1011,7 +1014,7 @@ impl Comando {
 
     /// ¿Lleva el candado de batalla? Todos los comandos salvo los que actúan sobre la propia batalla, conectarse, desconectarse y cerrar sesión (cerrar el cliente en
     /// plena batalla tiene que anotarse, y volver a conectarse anular esa petición, §5.1), los mensajes del servidor de batalla, que no pasan por el registro de
-    /// comandos de jugador, y ordenar, despedir y valorar a un mercenario (Mercenarios_Por_Contrato §7: despedir a quien combate se acepta y el fin se aplaza).
+    /// comandos de jugador, y ordenar, despedir y valorar a un mercenario (Mercenarios_Por_Contrato §7: despedir a quien combate se acepta y el fin se aplaza) y priorizar el Séquito (no toca una batalla ya abierta).
     pub(crate) fn lleva_candado(&self) -> bool {
         !matches!(
             self,
@@ -1023,6 +1026,7 @@ impl Comando {
                 | Comando::Desconectarse { .. }
                 | Comando::CerrarSesion { .. }
                 | Comando::OrdenarMercenario { .. }
+                | Comando::PriorizarSequito { .. }
                 | Comando::DespedirMercenario { .. }
                 | Comando::ValorarMercenario { .. }
                 | Comando::ProponerCesion { .. }
@@ -1343,7 +1347,7 @@ impl Comando {
                 i.heroes.extend([*heroe, *mercenario]);
                 i.asentamientos.push(*plaza);
             }
-            Comando::OrdenarMercenario { heroe, mercenarios, .. } => {
+            Comando::OrdenarMercenario { heroe, mercenarios, .. } | Comando::PriorizarSequito { heroe, mercenarios } => {
                 i.heroes.push(*heroe);
                 i.heroes.extend(mercenarios);
             }
@@ -2504,6 +2508,11 @@ impl Peticion {
                 w.u8(codec_contratos::tipo_orden_a_u8(*tipo));
                 codec_contratos::objetivo_escribir(&mut w, objetivo);
             }
+            Comando::PriorizarSequito { heroe, mercenarios } => {
+                w.u8(239);
+                w.u64(*heroe);
+                lista_u64(&mut w, mercenarios);
+            }
             Comando::MudarMercenario { heroe, mercenario, plaza } => {
                 w.u8(203);
                 w.u64(*heroe);
@@ -3013,6 +3022,7 @@ impl Peticion {
             }
             129 => Comando::SolicitarIngreso { heroe: r.u64()?, faccion: r.u32()? },
             238 => Comando::CancelarSolicitud { heroe: r.u64()?, faccion: r.u32()? },
+            239 => Comando::PriorizarSequito { heroe: r.u64()?, mercenarios: leer_lista_u64(&mut r)? },
             130 => Comando::ResponderSolicitud { heroe: r.u64()?, faccion: r.u32()?, solicitante: r.u64()?, aceptar: r.bool()? },
             131 => Comando::DejarFaccion { heroe: r.u64()? },
             132 => Comando::AsignarRey { heroe: r.u64()?, faccion: r.u32()?, designado: r.u64()? },
@@ -3464,7 +3474,7 @@ pub mod rechazos {
     pub const MERCENARIO_ORDEN_FUERA_DE_CONTRATO: &str = "mercenario.orden_fuera_de_contrato";
     /// Ya tiene una orden de un cargo de más rango que el de quien ordena.
     pub const MERCENARIO_ORDEN_DE_MAS_RANGO: &str = "mercenario.orden_de_mas_rango";
-    /// La lista de mercenarios de una orden está vacía, pasa de 16 o repite alguno.
+    /// La lista de mercenarios de una orden está vacía, pasa de 16 o repite alguno; o la de `priorizar_sequito` no es el Séquito entero del comandante.
     pub const MERCENARIO_LISTA_INVALIDA: &str = "mercenario.lista_invalida";
     /// Algo que un marcado no hace nunca (declarar la guerra, aceptar misiones del tablón de la Facción o de la plaza).
     pub const MERCENARIO_PROHIBIDO: &str = "mercenario.prohibido";
@@ -4491,6 +4501,7 @@ mod pruebas {
             Comando::OrdenarMercenario { heroe: 2, mercenarios: vec![8, 9], tipo: TipoOrden::IrA, objetivo: ObjetivoMercenario::Punto(Punto::new(-5, 9_000)) },
             Comando::OrdenarMercenario { heroe: 2, mercenarios: vec![8], tipo: TipoOrden::Unirse, objetivo: ObjetivoMercenario::Convocatoria(12) },
             Comando::MudarMercenario { heroe: 2, mercenario: 8, plaza: 6 },
+            Comando::PriorizarSequito { heroe: 2, mercenarios: vec![9, 8] },
             Comando::DespedirMercenario { heroe: 2, mercenario: 8 },
             Comando::ValorarMercenario { heroe: 2, mercenario: 8, buena: false },
             Comando::ReclamarPremioDeRango { heroe: 8, tropa: Tropa::Arqueros },

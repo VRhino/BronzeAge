@@ -467,6 +467,7 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             Comando::OrdenarMercenario { heroe: 7, mercenarios: vec![9, 10], tipo: TipoOrden::IrA, objetivo: ObjetivoMercenario::Punto(Punto::new(1_500, -2_000)) },
         ),
         (orden!(MudarMercenario, OrdenMudarMercenario, mercenario_id: s("heroe-9"), asentamiento_id: s("as-4")), Comando::MudarMercenario { heroe: 7, mercenario: 9, plaza: 4 }),
+        (orden!(PriorizarSequito, OrdenPriorizarSequito, mercenario_ids: v(&["heroe-10", "heroe-9"])), Comando::PriorizarSequito { heroe: 7, mercenarios: vec![10, 9] }),
         (orden!(DespedirMercenario, OrdenDespedirMercenario, mercenario_id: s("heroe-9")), Comando::DespedirMercenario { heroe: 7, mercenario: 9 }),
         (orden!(ValorarMercenario, OrdenValorarMercenario, mercenario_id: s("heroe-9"), buena: true), Comando::ValorarMercenario { heroe: 7, mercenario: 9, buena: true }),
         (orden!(ReclamarPremioDeRango, OrdenReclamarPremioDeRango, tropa_id: s("arqueros")), Comando::ReclamarPremioDeRango { heroe: 7, tropa: Tropa::Arqueros }),
@@ -787,7 +788,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let de_administracion: BTreeSet<String> = ordenes_de_administracion().iter().map(|(_, c)| nombre(c)).collect();
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (227, 199, 23, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (228, 200, 23, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -799,7 +800,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (197, 197), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (198, 198), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 /// El nombre de una orden en el contrato (el campo del `oneof`): la variante de `Cuerpo` en serpiente (`MarcharA` → `marchar_a`).
@@ -882,5 +883,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 199 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 200 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
 }

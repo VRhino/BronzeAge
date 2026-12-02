@@ -439,6 +439,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `prorrogar_contrato` | `ProrrogarContrato` | la cuenta del héroe | contrato temporal con su Facción, quien podría firmarlo hoy, en persona y con el oro (Mercenarios_Por_Contrato §6.2) |
 | `ordenar_mercenario` | `OrdenarMercenario` | la cuenta del héroe | de 1 a 16 mercenarios con contrato con su Facción (`mercenario.lista_invalida`), un cargo que alcance y una orden que admita su trabajo (Mercenarios_Por_Contrato §6) |
 | `mudar_mercenario` | `MudarMercenario` | la cuenta del héroe | Rey o Embajador, un permanente (`mercenario.tipo_de_contrato`) y una plaza de la Facción (Mercenarios_Por_Contrato §6.2) |
+| `priorizar_sequito` | `PriorizarSequito` | la cuenta del héroe | solo el comandante jugador y con su Séquito entero, sin repetidos (`mercenario.lista_invalida`, `mercenario.solo_jugadores`; Mercenarios_Por_Contrato §3.4) |
 | `despedir_mercenario` | `DespedirMercenario` | la cuenta del héroe | quien podría firmar el contrato; si combate, el fin se aplaza (Mercenarios_Por_Contrato §7) |
 | `valorar_mercenario` | `ValorarMercenario` | la cuenta del héroe | quien lo firmó o el Rey, con un contrato acabado sin valorar y en plazo (`mercenario.sin_valoracion`) (Mercenarios_Por_Contrato §8.2) |
 | `reclamar_premio_de_rango` | `ReclamarPremioDeRango` | la cuenta del héroe | con un premio pendiente (`mercenario.sin_premio`), una tropa de su licencia (`mercenario.fuera_de_licencia`), en su campamento base (Mercenarios_Por_Contrato §8.3) |

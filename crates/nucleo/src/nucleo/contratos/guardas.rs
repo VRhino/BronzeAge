@@ -373,6 +373,7 @@ impl Nucleo {
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
             | Comando::MudarMercenario { .. }
+            | Comando::PriorizarSequito { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
             | Comando::ReclamarPremioDeRango { .. }

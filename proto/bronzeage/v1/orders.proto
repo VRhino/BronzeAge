@@ -861,6 +861,12 @@ message OrdenMudarMercenario {
   string asentamiento_id = 2;
 }
 
+// El comandante fija el orden de su Séquito (Sequito §5): su lista entera, sin repetidos, de la primera prioridad a la última. Decide quién entra antes en una batalla con más héroes
+// que plazas.
+message OrdenPriorizarSequito {
+  repeated string mercenario_ids = 1;
+}
+
 // Quien podría firmar el contrato lo acaba antes de tiempo (§6.2 y §7). Si combate, el fin espera a que acabe su batalla.
 message OrdenDespedirMercenario {
   string mercenario_id = 1;
@@ -1511,8 +1517,9 @@ message Orden {
     OrdenBajarseDeBatalla bajarse_de_batalla = 201;
     OrdenElegirEscuadrasDeBatalla elegir_escuadras_de_batalla = 202;
     OrdenCancelarSolicitud cancelar_solicitud = 203;
-    OrdenProponerCesion proponer_cesion = 240;
-    OrdenResponderCesion responder_cesion = 241;
-    OrdenAcabarCesion acabar_cesion = 242;
+    OrdenPriorizarSequito priorizar_sequito = 204;
+    OrdenProponerCesion proponer_cesion = 205;
+    OrdenResponderCesion responder_cesion = 206;
+    OrdenAcabarCesion acabar_cesion = 207;
   }
 }

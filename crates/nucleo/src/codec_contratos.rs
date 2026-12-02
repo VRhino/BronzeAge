@@ -3,7 +3,7 @@
 //!
 //! Formato (little endian, el de `codec`): `ofertas{n u64 · n × (héroe u64 · campamento u32 · desde i64)} · contratos{n u64 · n × contrato} · fichas{n u64 · n × (héroe u64 ·
 //! ficha)} · esperas{n u64 · n × (mercenario u64 · contratante · hasta i64)} · terminados{n u64 · n × (mercenario u64 · contratante · firmado_por u64 · renombre u32 ·
-//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)}`.
+//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)}`.
 //!
 //! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
 //! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 Facción, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
@@ -21,7 +21,7 @@ use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha,
 use std::collections::BTreeMap;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
-    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando } = e;
+    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito } = e;
     w.u64(ofertas.len() as u64);
     for (&h, &Oferta { campamento, desde }) in ofertas {
         w.u64(h);
@@ -64,6 +64,12 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
         w.u64(h);
         w.u32(xp);
     }
+    w.u64(prioridad_sequito.len() as u64);
+    for (&h, lista) in prioridad_sequito {
+        w.u64(h);
+        w.u64(lista.len() as u64);
+        lista.iter().for_each(|&m| w.u64(m));
+    }
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
@@ -81,7 +87,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
         .collect::<Result<_, ErrorFormato>>()?;
     let cesiones = (0..r.cuenta()?).map(|_| Ok((r.u64()?, Cesion { a: r.u64()?, por: r.u64()?, hasta: r.i64()?, aceptada: r.bool()? }))).collect::<Result<_, ErrorFormato>>()?;
     let mando = (0..r.cuenta()?).map(|_| Ok((r.u64()?, r.u32()?))).collect::<Result<_, ErrorFormato>>()?;
-    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando })
+    let prioridad_sequito = (0..r.cuenta()?).map(|_| Ok((r.u64()?, (0..r.cuenta()?).map(|_| r.u64()).collect::<Result<_, ErrorFormato>>()?))).collect::<Result<_, ErrorFormato>>()?;
+    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito })
 }
 
 fn contratante_escribir(w: &mut Escritor, c: Contratante) {

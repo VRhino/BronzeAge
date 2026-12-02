@@ -125,7 +125,7 @@ impl Nucleo {
 
     // ───────────────────────────── Ayudas ─────────────────────────────
 
-    /// Los héroes sanos de la columna que entran en la batalla (como mucho `tope`, los de más nivel y escuadras más fuertes) con sus escuadras, en el orden en
+    /// Los héroes sanos de la columna que entran en la batalla (como mucho `tope`: los de más nivel y escuadras más fuertes y, si hay humanos, ellos primero y sus Séquitos después; `seleccionar`) con sus escuadras, en el orden en
     /// que la columna las lleva. Las de un herido no combaten y las de los apartados vuelven intactas (no están en la copia).
     pub(super) fn tropa_de_columna(&self, id: u64, t: Instante, tope: usize) -> Tropa {
         self.tropa_de_columnas(&[id], t, tope)
@@ -141,7 +141,7 @@ impl Nucleo {
             .filter(|(_, h)| !h.heroe.esta_herido(t))
             .map(|(id, h)| {
                 let suyas: Vec<&Escuadra> = h.heroe.escuadras.iter().filter(|s| s.contenedor == Contenedor::Ejercito(id)).collect();
-                Candidato::de(cr, &h.heroe, &suyas)
+                Candidato::de(cr, &h.heroe, &suyas, self.puesto_en_sequito(h.heroe.id))
             })
             .collect();
         let entran = seleccionar(&candidatos, tope).entran;
@@ -660,7 +660,7 @@ impl Nucleo {
 
         let residentes: Vec<&HeroeNucleo> = self.estado.militar.residentes_de(plaza).collect();
         let mut escuadras: Vec<Escuadra> = self.escuadras_de_guarnicion(plaza).into_iter().filter(en_pie).cloned().collect();
-        let candidatos: Vec<Candidato> = residentes.iter().filter(|h| h.heroe.presencia.ubicacion == dentro && sana_y_conectada(h)).map(|h| Candidato::de(cr, &h.heroe, &loadout_en_el_campamento(h))).collect();
+        let candidatos: Vec<Candidato> = residentes.iter().filter(|h| h.heroe.presencia.ubicacion == dentro && sana_y_conectada(h)).map(|h| Candidato::de(cr, &h.heroe, &loadout_en_el_campamento(h), self.puesto_en_sequito(h.heroe.id))).collect();
         let residentes_que_entran = seleccionar(&candidatos, tope).entran;
         let mut lucharon: Vec<(u64, Vec<u64>)> = vec![];
         for &h in &residentes_que_entran {
@@ -687,7 +687,7 @@ impl Nucleo {
         } else {
             let propio = |h: &HeroeNucleo| residentes_de.is_some_and(|p| h.heroe.residencia == Some(militar::heroe::Residencia::Asentamiento(p)));
             let sano_y_conectado = |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera;
-            self.heroes().filter(|h| !propio(h) && h.heroe.presencia.ubicacion == dentro && sano_y_conectado(h) && self.estado.defiende_a(faccion, h.faccion)).map(|h| Candidato::de(cr, &h.heroe, &de_su_columna(h))).collect()
+            self.heroes().filter(|h| !propio(h) && h.heroe.presencia.ubicacion == dentro && sano_y_conectado(h) && self.estado.defiende_a(faccion, h.faccion)).map(|h| Candidato::de(cr, &h.heroe, &de_su_columna(h), self.puesto_en_sequito(h.heroe.id))).collect()
         };
         let (mut escuadras, mut lucharon) = (vec![], vec![]);
         let heroes = seleccionar(&candidatos, cupo).entran;

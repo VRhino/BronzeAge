@@ -141,6 +141,9 @@ message BattleParticipantSnapshot {
   repeated SquadSnapshot escuadras = 5;
   // 2026-11-15: el sigilo bajo el que lucha, para pintar su estandarte: el de su Facción o, sin Facción, el reservado `neutro` de `CATALOGO_SIGILO`.
   Sigilo sigilo = 6;
+  // Sequito §9: el comandante de un mercenario de Séquito (id del héroe jugador a cuyas órdenes va); ausente si no lo es. Se pone siempre que el héroe sea de un Séquito, vaya o no
+  // su comandante en esta batalla: Conquest mira si ese héroe es participante.
+  optional string comandante_id = 7;
 }
 
 // Un bando. Sin Facción ni héroes (los bandidos, que no son bots ni jugadores) es válido: `faccion_id` ausente, `participantes` vacío y, en su lugar,
