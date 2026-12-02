@@ -492,3 +492,11 @@ Lo que toca al motor, en el orden acordado (un PR por paso, diseño §10):
 8. **Equipo y loadout** del mercenario elegidos por el comandante, con objetos en préstamo.
 
 Al implementar cada paso cambian `Mercenarios_Por_Contrato.md` (hoy dice que el mercenario personal está descartado, que no hay tope de permanentes y que prorrogar es en persona), `Diplomacia_Facciones.md` (máximo de miembros), `Combate.md` y `Batalla_Unity_Ciclo.md` (orden de entrada en batalla) y `Heroe_Y_Tropa.md` (Mando y equipo del Séquito). Los huecos de la entrada 68 siguen aparte.
+
+## 84. La caravana se desengancha al volver a su plaza (diseño cerrado el 2026-12-02)
+
+Diseño: [`Docs/Disenos_Por_Implementar/Caravana_Al_Volver.md`](Disenos_Por_Implementar/Caravana_Al_Volver.md). Nace de un fallo del autor jugando con el cliente 0.235: la caravana que enganchó y cargó al salir siguió «Con un ejército» tras volver y entrar en su plaza, sin forma de soltarla desde dentro.
+
+**Estado: diseño cerrado, sin implementar.** Nada de esto está en el canon ni en `Docs/Mechanics`, que siguen diciendo que al entrar las caravanas siguen con el Líder (decisión del 2026-10-22).
+
+Cuando un ejército entra en una plaza y se desarma, cada caravana comercial adjunta cuyo origen es esa plaza se desengancha y queda `disponible` en ella. Su carga va al almacén y lo que no cabe se queda dentro de la caravana; lo que la columna ya no puede llevar sin sus carros también va al almacén. Soltarla a mano en su origen hace lo mismo. Las de otro origen, la Caravana de Fundación y entrar en un pueblo o una avanzada de la plaza no cambian.
