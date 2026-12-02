@@ -3,7 +3,7 @@
 //!
 //! Formato (little endian, el de `codec`): `ofertas{n u64 · n × (héroe u64 · campamento u32 · desde i64)} · contratos{n u64 · n × contrato} · fichas{n u64 · n × (héroe u64 ·
 //! ficha)} · esperas{n u64 · n × (mercenario u64 · contratante · hasta i64)} · terminados{n u64 · n × (mercenario u64 · contratante · firmado_por u64 · renombre u32 ·
-//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)}`.
+//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)}`.
 //!
 //! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
 //! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 Facción, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
@@ -21,7 +21,7 @@ use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha,
 use std::collections::BTreeMap;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
-    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones } = e;
+    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando } = e;
     w.u64(ofertas.len() as u64);
     for (&h, &Oferta { campamento, desde }) in ofertas {
         w.u64(h);
@@ -59,6 +59,11 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
         w.i64(hasta);
         w.bool(aceptada);
     }
+    w.u64(mando.len() as u64);
+    for (&h, &xp) in mando {
+        w.u64(h);
+        w.u32(xp);
+    }
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
@@ -75,7 +80,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
         .map(|_| Ok(((r.u64()?, contratante_leer(r)?), Terminado { firmado_por: r.u64()?, renombre: r.u32()?, palabra: r.bool()?, valorable_hasta: r.i64()?, valorado: r.bool()? })))
         .collect::<Result<_, ErrorFormato>>()?;
     let cesiones = (0..r.cuenta()?).map(|_| Ok((r.u64()?, Cesion { a: r.u64()?, por: r.u64()?, hasta: r.i64()?, aceptada: r.bool()? }))).collect::<Result<_, ErrorFormato>>()?;
-    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones })
+    let mando = (0..r.cuenta()?).map(|_| Ok((r.u64()?, r.u32()?))).collect::<Result<_, ErrorFormato>>()?;
+    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando })
 }
 
 fn contratante_escribir(w: &mut Escritor, c: Contratante) {
@@ -420,6 +426,8 @@ mod pruebas {
         // Con y sin Palabra cumplida: cada valor de `palabra` y de `valorado` da la vuelta.
         e.terminados.insert((8, Contratante::Faccion(2)), Terminado { firmado_por: 5, renombre: 10, palabra: true, valorable_hasta: 8_000, valorado: false });
         e.terminados.insert((9, Contratante::Heroe(2)), Terminado { firmado_por: 5, renombre: 0, palabra: false, valorable_hasta: 9_000, valorado: true });
+        e.mando.insert(2, 1_620);
+        e.mando.insert(5, 7);
         let mut w = Escritor::default();
         escribir(&mut w, &e);
         let mut r = Lector::nuevo(&w.0);

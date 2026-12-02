@@ -1,7 +1,7 @@
 //! Los mercenarios por contrato dentro del núcleo (entrada 48, `Docs/Mechanics/Mercenarios_Por_Contrato.md`). Las reglas puras (tarifa, quién firma, qué orden se admite, rangos y
 //! medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de los doce comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
 //! traslado a hechos. Cada fichero es una parte: `firma` (ofrecerse, contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `cesion` (ceder un
-//! permanente del pool a un Séquito), `tropa` (rango, premio y leva propia), `renombre` (hechos que lo dan, valoración y Leal) y `guardas` (lo que un marcado no hace).
+//! permanente del pool a un Séquito), `tropa` (rango, premio y leva propia), `renombre` (hechos que lo dan, valoración y Leal), `xp_mando` (la XP de Mando del comandante) y `guardas` (lo que un marcado no hace).
 //!
 //! Lo que se llama desde fuera de `contratos/` es `pub(in crate::nucleo)`; lo que solo usan sus ficheros entre sí, `pub(super)`.
 
@@ -17,6 +17,7 @@ mod guardas;
 mod mando;
 mod renombre;
 mod tropa;
+mod xp_mando;
 
 pub(in crate::nucleo) use mando::Desenlace;
 
@@ -51,9 +52,10 @@ impl Nucleo {
         self.estado.contratos.contratos.values().filter(|c| c.comandante() == Some(heroe)).map(|c| c.mercenario).collect()
     }
 
-    /// Cuántos mercenarios caben en el Séquito de `heroe`: una plaza (Sequito.md §3.1).
-    pub fn plazas_de_sequito(&self, _heroe: u64) -> usize {
-        1
+    /// Cuántos mercenarios caben en el Séquito de `heroe`: las plazas que abre su Mando (Mercenarios_Por_Contrato §8.4).
+    pub fn plazas_de_sequito(&self, heroe: u64) -> usize {
+        let mando = &self.estado.reglas.economia.contratos.mando;
+        mando.plazas_de(mando.nivel(self.estado.contratos.mando.get(&heroe).copied().unwrap_or(0)))
     }
 
     /// ¿Es `heroe` un mercenario personal de alguien? No usa los almacenes de la plaza de su comandante (Sequito.md §3.1); el cedido sí, como el permanente que es.

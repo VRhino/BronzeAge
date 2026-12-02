@@ -895,8 +895,17 @@ message Heroe {
   repeated ItemInstancia almacen_objetos = 44;
   // Su Séquito (Sequito.md §3): los contratos personales que paga, con su orden vigente y su vencimiento. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated Contrato sequito = 45;
+  // Su Mando (Mercenarios_Por_Contrato §8.4): la XP de la carrera del comandante, su nivel y las plazas de Séquito que abre. Solo en el héroe propio de un jugador (`HEROE`) y en `ADMIN`.
+  optional Mando mando = 46;
   // Las propuestas de cesión que le han hecho, a contestar o ya aceptadas y esperando a que acabe la batalla del mercenario (Sequito.md §6.3). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated PropuestaCesion cesiones = 49;
+}
+
+// El Mando de un comandante (`Heroe.mando`).
+message Mando {
+  uint32 xp = 1;       // XP acumulada; nunca baja
+  uint32 nivel = 2;    // de 1 a 50
+  uint32 plazas = 3;   // las del Séquito que abre ese nivel
 }
 
 // Una escuadra que un héroe ajeno lleva en su columna, tal como se ve (`HeroePublico.escuadrasQueLleva`).

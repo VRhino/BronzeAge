@@ -79,9 +79,9 @@ su Facción) o bandidos u objetivo de una Facción en guerra (atacar).
 
 Un **héroe jugador** (no bot), con Facción o sin ella y con cargo o sin él, contrata un mercenario del tablón **para sí**: trabajo `servicio_personal`, objetivo `Heroe(él)` (otro objetivo, `mercenario.objetivo_invalido`), plazo de 1, 3 o 7 días (nunca permanente; `mercenario.plazo_invalido`). El contratante es el héroe (`Contratante::Heroe`); sus condiciones son las de §3.3 salvo la 1, la 6 y la espera, que es **por contratante** (`esperas` y `terminados`). Paga él mismo (§5.1): monedas, carro o almacén personal; desde la taberna de la plaza de su Facción solo con monedas (`almacenPlaza` o `fondoPlaza`, `orden.forma_invalida`). La tarifa del tablón es la de siempre.
 
-El mercenario entra en su **Séquito**, que tiene una plaza (`Nucleo::plazas_de_sequito`, siempre 1; `Nucleo::sequito_de(heroe)` da sus mercenarios): con el Séquito lleno, `mercenario.sequito_lleno`; un bot no contrata así (`mercenario.solo_jugadores`). Si el comandante tiene Facción, el mercenario recibe en ella la marca `sequito`: no es miembro, no tiene cargos, no alimenta la memoria de mapa de la Facción ni usa los almacenes de plaza (`mercenario.prohibido` al reclutar, cargar, dejar o repostar en ellos). Sin Facción no hay marca; lo público (`Heroe.contratado`) dice `sequito` por el contrato, con o sin ella. Tampoco usa los almacenes de la Facción en pueblos y avanzadas ni en sus caravanas: `cargar_de_pueblo`, `dejar_en_pueblo`, `repostar_en_avanzada`, `depositar_en_avanzada` y `cargar_caravana` son `mercenario.prohibido`, como los de la plaza; comerciar en un mercado y entregar materiales a una obra no se vetan (es comercio y aportación, con lo suyo). No cuenta en las misiones colectivas de la Facción ni de la plaza, ni gana Participación, y no recibe la `FACCION` de su comandante. Si el comandante cambia de Facción, el mercenario le sigue y sus `guardar` caducan; si la deja, pierde la marca.
+El mercenario entra en su **Séquito**, que tiene las plazas que abre su Mando (§8.4; `Nucleo::plazas_de_sequito`; `Nucleo::sequito_de(heroe)` da sus mercenarios): con el Séquito lleno, `mercenario.sequito_lleno`; un bot no contrata así (`mercenario.solo_jugadores`). Si el comandante tiene Facción, el mercenario recibe en ella la marca `sequito`: no es miembro, no tiene cargos, no alimenta la memoria de mapa de la Facción ni usa los almacenes de plaza (`mercenario.prohibido` al reclutar, cargar, dejar o repostar en ellos). Sin Facción no hay marca; lo público (`Heroe.contratado`) dice `sequito` por el contrato, con o sin ella. Tampoco usa los almacenes de la Facción en pueblos y avanzadas ni en sus caravanas: `cargar_de_pueblo`, `dejar_en_pueblo`, `repostar_en_avanzada`, `depositar_en_avanzada` y `cargar_caravana` son `mercenario.prohibido`, como los de la plaza; comerciar en un mercado y entregar materiales a una obra no se vetan (es comercio y aportación, con lo suyo). No cuenta en las misiones colectivas de la Facción ni de la plaza, ni gana Participación, y no recibe la `FACCION` de su comandante. Si el comandante cambia de Facción, el mercenario le sigue y sus `guardar` caducan; si la deja, pierde la marca.
 
-Un permanente de la Facción puede además llegar al Séquito **cedido** (§6.7); la plaza es la misma.
+Un permanente de la Facción puede además llegar al Séquito **cedido** (§6.7); las plazas son las mismas.
 
 Solo el comandante ordena y despide (ningún cargo de la Facción ni la plaza): `unirse` a su columna (el contrato no caduca por ello), `guardar` de la plaza, pueblo, avanzada o caravana de su Facción y `ir_a`; `atacar` es `mercenario.orden_fuera_de_contrato`. Sin `puesto`, sin rango y sin `puesto_firma`. Despedir deja la espera de recontrato de 72 h con ese contratante; valorar es del comandante durante 72 h. El contrato no acaba por el fin del mundo ni por disolverse la Facción. Prorroga el comandante. Si el comandante deja de ser jugador (`FijarControlador` a `Bot`, el único modo en que deja de serlo: un héroe no se borra), el contrato acaba en ese instante por `plazo`, sin espera ni penalización.
 
@@ -344,6 +344,21 @@ es igual para todos los héroes.
   (o V en el rango 5), una medalla grande del héroe y un cofre de monturas. Va a su mochila y, si no cabe, a su almacén de objetos; si tampoco, se pierde (D17 y D22), y lo cuenta
   el hecho `heroe.botin` (origen `mercenario`), que oye solo él. Los rangos 2 y 3 no tienen tabla.
 
+### 8.4 Mando del comandante
+
+El **Mando** es la carrera del héroe jugador que lleva un Séquito (§3.4), de 1 a 50, aparte del nivel del héroe, de su Liderazgo y del renombre de sus mercenarios. **Solo abre plazas del Séquito** y nunca baja. Se guarda como su XP de Mando (`EstadoContratos::mando`) y el nivel y las plazas se calculan de ella (`mercenarios::datos::ReglasMando`, bloque `MANDO_SEQUITO`, §17): pasar del nivel n al siguiente cuesta `costeBase + costePorNivel × (n − 1)`, y llegar al nivel n, `10 × (n − 1) × (n + 8)` con las cifras de hoy (el 10 → 1.620, el 25 → 7.920, el 50 → 28.420). Plazas: 1 en el nivel 1, 2 en el 10, 3 en el 25 y 4 en el 50.
+
+| Actividad | XP |
+|---|---:|
+| Batalla contra otra Facción | `batalla` (+ `victoriaBatalla` si gana su bando) |
+| Asedio (la batalla es contra una plaza) | `asedio` (+ `victoriaAsedio`); no suma la de batalla |
+| Batalla contra bandidos (un campamento, o su emboscada o su acoso a una caravana) | `bandidos` (+ `victoriaBandidos`) |
+| Defensa efectiva: defender con `guardar` lo atacado y no perder | `defensa`, además de la de la batalla |
+| Escolta que llega a destino con `guardar` de su caravana | `escolta` |
+| Entrenar, moverse, dar órdenes, contratar o estar desconectado | 0 |
+
+Condiciones: el comandante (el de `Contrato::comandante()`) y al menos un mercenario de su Séquito han de estar entre los héroes de su bando que participaron en la batalla; no se multiplica por el número de mercenarios; la derrota conserva la XP base. La batalla se cuenta una vez, al resolverse (`tras_batalla`), y la escolta y la defensa en los mismos momentos que dan renombre (`escolta_llega`, `defensaGanada`; la escolta no pide que el comandante esté en ella). Un comandante desconectado (`presencia.fuera` o con la salida del mundo pedida) no gana nada. Hechos `mercenarios.mando_xp` (la XP ganada, el total, el nivel y los mercenarios del Séquito que participaron) y, si cruza un nivel, `mercenarios.mando_nivel` (el nivel y las plazas), que oye solo el comandante.
+
 ## 9. Medallas
 
 Logros con tres grados (bronce, plata, oro) que no se pierden; el grado nunca baja y cada grado nuevo da su renombre la primera vez. Tabla `MEDALLAS_MERCENARIOS` (§17). Hecho
@@ -370,7 +385,7 @@ Logros con tres grados (bronce, plata, oro) que no se pierden; el grado nunca ba
 | `FACCION` (los ciudadanos sin marca) | los contratos vigentes de la Facción (`Faccion.contratos`) y la marca de cada miembro; el cargo decide quién ordena, no quién ve |
 | El héroe público (`VISTA`) | la marca (`Heroe.contratado`) y la ficha reducida: rango, renombre y grado de cada medalla, nunca el historial ni el contrato |
 | Cesión | el contrato de un cedido va en `Faccion.contratos` con `comandante_id` (lo ven los miembros) y, mientras la cesión espera su aplazamiento, `devolucion_aplazada`; el cedido lo lleva también en `Heroe.sequito` de su comandante y la propuesta pendiente (`PropuestaCesion`: mercenario, comandante, quién la hizo, cuándo vence, si ya se aceptó) en `Heroe.cesiones` de a quien se propuso y, en `Contrato.cesion`, en el contrato del mercenario |
-| Séquito | el comandante ve sus contratos de Séquito en `Heroe.sequito`; el mercenario ve a su comandante en `Contrato.comandante_id` (con `faccion_id` y `puesto_firma` vacíos); la marca `sequito` va en `Heroe.contratado`; los hechos personales los oyen los dos y no la Facción (clave `comandante` en lugar de `faccion`); `Faccion.contratos` no los lleva |
+| Séquito | el comandante ve sus contratos de Séquito en `Heroe.sequito`; el mercenario ve a su comandante en `Contrato.comandante_id` (con `faccion_id` y `puesto_firma` vacíos); la marca `sequito` va en `Heroe.contratado`; los hechos personales los oyen los dos y no la Facción (clave `comandante` en lugar de `faccion`); `Faccion.contratos` no los lleva; su Mando (`Heroe.mando`: XP, nivel y plazas) va solo en su `HEROE` (y en `ADMIN`) |
 | `CAMPAMENTO` (desde dentro) | el tablón: cada ofrecido con su ficha entera, su tropa (la suya, no la prestada), si está herido y la tarifa de cada plazo y del permanente |
 | `ASENTAMIENTO` (el interior de una plaza con Taberna activa) | `Asentamiento.mercenarios_region`: el tablón de **todos** los campamentos de la región de la plaza juntos, **gratis** y con la forma del anterior; cada oferta lleva el `campamento_id` donde se ofrece (`OfertaMercenario.campamento_id`, campo 7, que también va en el tablón del campamento). Sin Taberna activa el campo va vacío (`proyeccion/interior.rs`, `proyeccion/mercenarios.rs::tablon_de`) |
 | Nunca | quién le valoró ni para quién trabajó: el historial da cifras, no nombres |
@@ -405,6 +420,7 @@ firmar y sigue creciendo con sus ojos, y al irse no se lleva la de la Facción (
 | `esperas` | por (mercenario, contratante): hasta cuándo no se le puede recontratar tras un despido |
 | `terminados` | por (mercenario, contratante): el último contrato acabado mientras se puede valorar |
 | `cesiones` | por mercenario: la propuesta de cesión abierta (`Cesion`: a quién, quién la hizo, hasta cuándo y si ya se aceptó con la plaza reservada) |
+| `mando` | por comandante: su XP de Mando (§8.4); nace con la primera que gana y no baja |
 
 **Contrato**: mercenario, contratante (`Contratante::Faccion(id)` o `Heroe(id)`; `Contrato::faccion()`, `comandante()` y `lo_paga()`), ámbito (de la **Facción** si lo firmó el Rey o el Embajador; de la **plaza** si lo firmó un cargo local), trabajo, objetivo, plazo en días
 (ninguno en el permanente), quién lo firmó y con qué cargo (`puesto_firma`, ninguno en el servicio personal), cuándo, cuándo vence, campamento base (el de la firma), la orden vigente, el fin aplazado si lo hay, el renombre que lleva acumulado (§8.2), a quién está cedido (`cedido_a`; `comandante()` lo da) y si su devolución está aplazada por una batalla. En un contrato de Facción, `comandante()` es ese héroe.
@@ -475,7 +491,7 @@ marca.
 - El renombre y los contadores de medalla nunca bajan de 0; el rango, los grados y los premios ganados nunca bajan.
 - Ningún recorrido de los contratos ocurre sin que la transición haya tocado lo que puede cambiarlos (`vigilar_ordenes`, `vigilar_fines`); la audiencia de una entidad mira solo los
   marcados de la Facción dueña.
-- Pruebas: `crates/nucleo/tests/mercenarios_*.rs` (sobre el artefacto de mundo real) y las internas de `crates/mercenarios`.
+- Pruebas: `crates/nucleo/tests/mercenarios_*.rs` y `sequito_*.rs` (sobre el artefacto de mundo real; el Mando, en `sequito_mando.rs`) y las internas de `crates/mercenarios`.
 
 ## 17. Parámetros
 
@@ -551,6 +567,33 @@ Las medallas, con los umbrales de bronce, plata y oro de su contador (cada medal
 ```
 <!-- /parametros -->
 
+El Mando del comandante (§8.4): `plazas` da las plazas del Séquito desde cada nivel (el último nivel es el tope), `costeBase` y `costePorNivel` la curva y `xp` lo que da cada actividad.
+
+<!-- parametros:MANDO_SEQUITO -->
+```json
+{
+  "plazas": [
+    { "nivel": 1, "plazas": 1 },
+    { "nivel": 10, "plazas": 2 },
+    { "nivel": 25, "plazas": 3 },
+    { "nivel": 50, "plazas": 4 }
+  ],
+  "costeBase": 100,
+  "costePorNivel": 20,
+  "xp": {
+    "batalla": 100,
+    "victoriaBatalla": 50,
+    "asedio": 200,
+    "victoriaAsedio": 100,
+    "defensa": 100,
+    "escolta": 75,
+    "bandidos": 25,
+    "victoriaBandidos": 10
+  }
+}
+```
+<!-- /parametros -->
+
 ## 18. Catálogo de hechos
 
 <!-- eventos -->
@@ -558,6 +601,6 @@ Las medallas, con los umbrales de bronce, plata y oro de su contador (cada medal
 ["mercenarios.ofrecido", "mercenarios.oferta_retirada", "mercenarios.contratado", "mercenarios.prorrogado", "mercenarios.ordenado", "mercenarios.orden_cumplida",
  "mercenarios.orden_caducada", "mercenarios.mudado", "mercenarios.terminado", "mercenarios.valorado", "mercenarios.rango_subido", "mercenarios.medalla",
  "mercenarios.premio_reclamado", "mercenarios.leva_recibida", "mercenarios.cesion_propuesta", "mercenarios.cesion_respondida", "mercenarios.cesion_caducada",
- "mercenarios.cedido", "mercenarios.cesion_acabada"]
+ "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel"]
 ```
 <!-- /eventos -->

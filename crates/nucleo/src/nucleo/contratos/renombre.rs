@@ -43,7 +43,7 @@ impl Nucleo {
     }
 
     /// ¿Tiene `heroe` vigente la orden `tipo` sobre `objetivo`?
-    fn ordenado(&self, heroe: u64, tipo: TipoOrden, objetivo: &Objetivo) -> bool {
+    pub(super) fn ordenado(&self, heroe: u64, tipo: TipoOrden, objetivo: &Objetivo) -> bool {
         self.orden_de(heroe).is_some_and(|o| o.tipo == tipo && o.objetivo == *objetivo)
     }
 
@@ -90,12 +90,12 @@ impl Nucleo {
         let cedidas: Vec<Escuadra> = k.escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s.clone())).collect();
         let escolta = self.heroes_de_escolta(&cedidas);
         let llegada = self.estado.reglas.economia.contratos.renombre.escolta_llegada;
-        for h in escolta {
-            if self.ordenado(h, TipoOrden::Guardar, &Objetivo::Caravana(caravana)) {
-                self.ganar(t, h, llegada);
-                self.apuntar_medalla(t, h, Medalla::BuenCamino, 1);
-            }
+        let guardaban: Vec<u64> = escolta.into_iter().filter(|&h| self.ordenado(h, TipoOrden::Guardar, &Objetivo::Caravana(caravana))).collect();
+        for &h in &guardaban {
+            self.ganar(t, h, llegada);
+            self.apuntar_medalla(t, h, Medalla::BuenCamino, 1);
         }
+        self.mando_de_escolta(t, &guardaban);
     }
 
     /// Un ejército se deshace (se desarma a la puerta de un lugar o se queda sin nadie) o una convocatoria se cancela (`objetivo`): cada uno de `siguieron` que lo acompañaba con su orden

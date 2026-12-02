@@ -1,4 +1,4 @@
-//! Las cifras de los contratos. Fuente única: los bloques `MERCENARIOS_CONTRATO`, `TRABAJOS_MERCENARIOS` y `MEDALLAS_MERCENARIOS` de
+//! Las cifras de los contratos. Fuente única: los bloques `MERCENARIOS_CONTRATO`, `TRABAJOS_MERCENARIOS`, `MEDALLAS_MERCENARIOS` y `MANDO_SEQUITO` de
 //! `Docs/Mechanics/Mercenarios_Por_Contrato.md`, incrustados en el binario. El oro y las distancias pasan a milésimas; las horas, a milisegundos de mundo; los porcentajes
 //! se quedan en enteros. Un id que no casa con su enum, o rangos y plazos fuera de orden, hacen fallar la carga.
 
@@ -56,6 +56,31 @@ pub struct ReglasRenombre {
     pub escolta_llegada: u32,
     /// Por grado nuevo de una medalla: bronce, plata y oro.
     pub grado_medalla: [u32; 3],
+}
+
+/// La XP de Mando de cada actividad (§8.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct XpMando {
+    pub batalla: u32,
+    pub victoria_batalla: u32,
+    pub asedio: u32,
+    pub victoria_asedio: u32,
+    pub defensa: u32,
+    pub escolta: u32,
+    pub bandidos: u32,
+    pub victoria_bandidos: u32,
+}
+
+/// La carrera de Mando del comandante (§8.4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReglasMando {
+    /// (nivel desde el que rige, plazas del Séquito), en orden creciente: el primero es el nivel 1 y el último, el tope.
+    pub plazas: Vec<(u8, u8)>,
+    /// Lo que cuesta pasar del nivel 1 al 2.
+    pub coste_base: u32,
+    /// Lo que sube ese coste por cada nivel más.
+    pub coste_por_nivel: u32,
+    pub xp: XpMando,
 }
 
 /// Una orden que admite un trabajo después de la inicial (§6.4).
@@ -125,6 +150,7 @@ pub struct Datos {
     pub trabajos: Vec<FilaTrabajo>,
     /// Umbrales de bronce, plata y oro, en el orden de [`Medalla::TODAS`].
     pub medallas: Vec<[u32; 3]>,
+    pub mando: ReglasMando,
 }
 
 fn campo<'a>(v: &'a Value, ruta: &str) -> Result<&'a Value, String> {
@@ -215,6 +241,7 @@ impl Datos {
             leva_propia,
             trabajos: trabajos(&bloque_de(doc, "TRABAJOS_MERCENARIOS")?)?,
             medallas: medallas(&bloque_de(doc, "MEDALLAS_MERCENARIOS")?)?,
+            mando: mando(&bloque_de(doc, "MANDO_SEQUITO")?)?,
         })
     }
 
@@ -261,6 +288,33 @@ fn trabajos(v: &Value) -> Result<Vec<FilaTrabajo>, String> {
             Some(id) => Err(format!("«{id}» no es un trabajo")),
             None => Ok(v),
         })
+}
+
+/// El Mando: los niveles que abren plaza han de empezar en el 1 y crecer, y las plazas, crecer también.
+fn mando(v: &Value) -> Result<ReglasMando, String> {
+    let plazas = lista(v, "plazas")?
+        .iter()
+        .map(|p| Ok((u8::try_from(entero(p, "nivel")?).map_err(|_| "nivel de Mando fuera de rango")?, u8::try_from(entero(p, "plazas")?).map_err(|_| "plazas de Séquito fuera de rango")?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    if plazas.first().is_none_or(|p| p.0 != 1 || p.1 == 0) || !creciente(&plazas.iter().map(|p| u32::from(p.0)).collect::<Vec<_>>()) || !creciente(&plazas.iter().map(|p| u32::from(p.1)).collect::<Vec<_>>()) {
+        return Err("las plazas del Mando han de empezar en el nivel 1 con alguna plaza y crecer con el nivel".into());
+    }
+    let xp = |k: &str| entero(v, &format!("xp.{k}"));
+    Ok(ReglasMando {
+        plazas,
+        coste_base: entero(v, "costeBase")?,
+        coste_por_nivel: entero(v, "costePorNivel")?,
+        xp: XpMando {
+            batalla: xp("batalla")?,
+            victoria_batalla: xp("victoriaBatalla")?,
+            asedio: xp("asedio")?,
+            victoria_asedio: xp("victoriaAsedio")?,
+            defensa: xp("defensa")?,
+            escolta: xp("escolta")?,
+            bandidos: xp("bandidos")?,
+            victoria_bandidos: xp("victoriaBandidos")?,
+        },
+    })
 }
 
 /// Los umbrales de cada medalla, en el orden del enum, crecientes; las mismas reglas de ids que los trabajos.

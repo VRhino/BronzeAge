@@ -379,4 +379,6 @@ pub struct EstadoContratos {
     pub terminados: BTreeMap<(u64, Contratante), Terminado>,
     /// Por mercenario: su propuesta de cesión abierta, como mucho una.
     pub cesiones: BTreeMap<u64, Cesion>,
+    /// Por comandante: su XP de Mando (§8.4), desde la primera que gana. Nunca baja.
+    pub mando: BTreeMap<u64, u32>,
 }

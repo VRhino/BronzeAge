@@ -295,10 +295,11 @@ impl Nucleo {
 
     // ───────────────────────────── El ciclo de la orden ─────────────────────────────
 
-    /// Tras resolverse una batalla (decisión 19 del plan): el renombre que da ([`Nucleo::renombre_de_batalla`], antes de cerrar las órdenes, que son lo que lo explica) y, para cada mercenario
+    /// Tras resolverse una batalla (decisión 19 del plan): el renombre que da ([`Nucleo::renombre_de_batalla`], antes de cerrar las órdenes, que son lo que lo explica), la XP de Mando de los comandantes ([`Nucleo::mando_de_batalla`]) y, para cada mercenario
     /// que atacó alguno de los objetivos de su orden `atacar`, cumplirla, gane o pierda. Un ataque es una sola vez (decisión 6).
     pub(in crate::nucleo) fn tras_batalla(&mut self, t: Instante, d: &Desenlace) {
         self.renombre_de_batalla(t, d);
+        self.mando_de_batalla(t, d);
         for &h in d.atacantes {
             let cumple = self.estado.contratos.contratos.get(&h).and_then(|c| c.orden).is_some_and(|o| o.tipo == TipoOrden::Atacar && d.atacados.contains(&o.objetivo));
             if cumple {

@@ -6,6 +6,7 @@
 //! | `Heroe.contrato` | solo en el `HEROE` del propio mercenario (y en `ADMIN`) |
 //! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
+//! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
 //! | `Heroe.ficha_mercenario` | entera en su `HEROE`; reducida (rango, renombre y grado de cada medalla) en el héroe público de la `VISTA` |
 //! | `Heroe.contratado` | pública: la marca, si tiene contrato |
 //! | `Faccion.contratos` | en la `FACCION` de la Facción (que un marcado no recibe) y en `ADMIN`; sin los Séquitos personales, que no son de la Facción, y con los cedidos, que sí (quién tiene cedido a quién) |
@@ -18,6 +19,7 @@ use ::mercenarios::contrato::tarifa_en_monedas;
 use ::mercenarios::{Ambito, Cesion, Datos, Ficha, Fin, Medalla, Objetivo, Orden, Puesto, TipoOrden};
 use asentamiento::Cargo;
 use contrato::v1 as pb;
+use militar::heroe::Controlador;
 use politica::Marca;
 
 /// La marca de ciudadanía como la lleva el contrato (`MiembroFaccion.marca`, `Heroe.contratado`).
@@ -159,6 +161,10 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
         contrato: e.contratos.contratos.get(&id).filter(|_| propio).map(|c| contrato(e, c)),
         sequito: if propio { n.sequito_de(id).iter().map(|m| contrato(e, &e.contratos.contratos[m])).collect() } else { vec![] },
         cesiones: if propio { e.contratos.cesiones.iter().filter(|(_, c)| c.a == id).map(|(&m, c)| cesion(m, c)).collect() } else { vec![] },
+        mando: n.heroe(id).filter(|h| propio && h.heroe.controlador != Controlador::Bot).map(|_| {
+            let xp = e.contratos.mando.get(&id).copied().unwrap_or(0);
+            pb::Mando { xp, nivel: u32::from(e.reglas.economia.contratos.mando.nivel(xp)), plazas: n.plazas_de_sequito(id) as u32 }
+        }),
         ficha_mercenario: e.contratos.fichas.get(&id).map(|f| ficha(&e.reglas.economia.contratos, f, propio)),
         // Sale del contrato y no de la marca: el Séquito de quien no tiene Facción no la lleva.
         contratado: e.contratos.contratos.get(&id).and_then(|c| if c.es_personal() { Some("sequito") } else { e.politica.facciones.marca_de(id).map(marca) }).map(str::to_owned),
