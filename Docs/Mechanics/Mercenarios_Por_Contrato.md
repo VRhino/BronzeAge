@@ -364,7 +364,7 @@ firmar y sigue creciendo con sus ojos, y al irse no se lleva la de la Facción (
 - **Vetos**: la plaza puede vetar a un permanente que reside en ella; vetarlo le quita esa residencia y vuelve a su campamento base **sin perder el contrato**.
 - **Herido**: se le puede contratar herido (el tablón lo muestra) y el plazo corre igual.
 - **Leva prestada**: puede pedirla como cualquier residente; no cuenta para la tarifa ni para nada de lo anterior.
-- **Muchos permanentes en una plaza** (decisión del autor): no hay tope por Facción y cuentan como residentes para la nobleza; lo que frena es el precio (`permanentePct`).
+- **Muchos permanentes** (decisión del autor): cuentan como residentes para la nobleza; lo que frena es el precio (`permanentePct`) y el **tope de permanentes de la Facción** según su nivel (`Diplomacia_Facciones.md` §3.5, `TOPE_PERMANENTES`: de 15 a 50): firmar otro con el tope alcanzado o superado es `mercenario.tope_permanentes` (no cuentan los temporales; una Facción por encima no despide a nadie).
 
 ## 12. El modelo en el motor
 

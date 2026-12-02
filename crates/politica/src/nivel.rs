@@ -65,6 +65,17 @@ pub fn cap_fundacion(r: &ReglasNivel, nivel: u32) -> u32 {
     por_nivel(&r.cap_fundacion, nivel)
 }
 
+/// Cuántos ciudadanos sin marca caben en una Facción de ese nivel (`MAXIMO_MIEMBROS_POR_NIVEL`, Sequito §6.1).
+pub fn maximo_miembros(r: &ReglasNivel, nivel: u32) -> u32 {
+    por_nivel(&r.maximo_miembros, nivel)
+}
+
+/// Cuántos contratos permanentes caben en una Facción de ese nivel: `base + ⌊(miembros máximos − miembrosBase) × porMiembroSobreBase⌋` (`TOPE_PERMANENTES`, Sequito §6.2).
+pub fn maximo_permanentes(r: &ReglasNivel, nivel: u32) -> u32 {
+    let de_mas = i64::from(maximo_miembros(r, nivel).saturating_sub(r.permanentes_miembros_base));
+    r.permanentes_base + (de_mas * r.permanentes_por_miembro / 1_000_000) as u32
+}
+
 /// `calcularCupoNivel`: cuántas plazas de la Facción pueden estar en el nivel `objetivo` (2 a 5) a la vez; el nivel 1 no tiene cupo (`None`). Los niveles 4 y 5, desde el
 /// 2026-11-04 (decisión del autor: como mucho tres plazas en el 4 y una en el 5).
 pub fn cupo_nivel(r: &ReglasNivel, nivel_faccion: u32, objetivo: u32) -> Option<u32> {
@@ -139,6 +150,14 @@ mod pruebas {
         assert_eq!(xp_de(&r, Hecho::TruequeCumplido), 2_000);
         assert_eq!(xp_de(&r, Hecho::EdificioCompletado), 1_000);
         assert_eq!(xp_de(&r, Hecho::Conquista), 10_000);
+    }
+
+    #[test]
+    fn maximos_de_miembros_y_de_permanentes_por_nivel() {
+        let r = r();
+        assert_eq!((1..=10).map(|n| maximo_miembros(&r, n)).collect::<Vec<_>>(), vec![30, 30, 45, 60, 75, 80, 85, 90, 95, 100]);
+        assert_eq!((1..=10).map(|n| maximo_permanentes(&r, n)).collect::<Vec<_>>(), vec![15, 15, 22, 30, 37, 40, 42, 45, 47, 50], "15 + ⌊(máximo − 30) × 0,5⌋");
+        assert_eq!((maximo_miembros(&r, 0), maximo_miembros(&r, 12)), (30, 100), "fuera de 1..=10 se queda en el extremo");
     }
 
     #[test]

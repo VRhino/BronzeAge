@@ -350,6 +350,9 @@ impl Nucleo {
         }
         // El plazo y la residencia casan con el trabajo.
         let renombre = renombre_del_plazo(&d, trabajo, plazo).map_err(|e| rechazo_de_firma(e, v))?;
+        if trabajo == Trabajo::Permanente && de_heroe.and_then(|f| self.faccion(f)).is_some_and(|f| f.sin_sitio_de_permanente(&self.estado.reglas.economia.politica)) {
+            return Err(rechazo(MERCENARIO_TOPE_PERMANENTES, "la Facción ya tiene los permanentes que admite su nivel"));
+        }
         let residencia = match (trabajo, residencia) {
             (Trabajo::Permanente, Some(plaza)) if self.estado.asentamientos.get(&plaza).is_some_and(|a| de_heroe == Some(a.faccion)) => Some(plaza),
             (Trabajo::Permanente, _) => return Err(rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el permanente reside en una plaza de la Facción")),

@@ -62,6 +62,12 @@ pub struct ReglasNivel {
     pub ratio_combate_digno: i64,
     /// `CAP_FUNDACION_POR_NIVEL`: plazas que la Facción puede fundar en total, por nivel 1..=10.
     pub cap_fundacion: Vec<u32>,
+    /// `MAXIMO_MIEMBROS_POR_NIVEL`: ciudadanos sin marca que caben en la Facción, por nivel 1..=10.
+    pub maximo_miembros: Vec<u32>,
+    /// `TOPE_PERMANENTES`: `base` permanentes con `miembros_base` miembros máximos y, por cada miembro máximo de más, `por_miembro` (ppm) permanente más, hacia abajo.
+    pub permanentes_base: u32,
+    pub permanentes_miembros_base: u32,
+    pub permanentes_por_miembro: i64,
     /// `CUPO_NIVEL_ASENTAMIENTO.maxNivel2|maxNivel3|maxNivel4|maxNivel5`, por nivel de Facción 1..=10.
     pub cupo_nivel2: Vec<u32>,
     pub cupo_nivel3: Vec<u32>,
@@ -126,6 +132,7 @@ impl Reglas {
         let ciudadania = bloque("CIUDADANIA");
         let nivel = bloque("NIVEL_FACCION");
         let cupo = bloque("CUPO_NIVEL_ASENTAMIENTO");
+        let tope = bloque("TOPE_PERMANENTES");
         let xp = |k: &str| mil(num(&nivel, &format!("xp.{k}")));
         let puerta = bloque("PUERTA")["cerradaAPorDefecto"]
             .as_array()
@@ -158,6 +165,10 @@ impl Reglas {
                 nivel_sin_xp_bandidos: num(&nivel, "nivelSinXpBandidos") as u32,
                 ratio_combate_digno: ppm(num(&nivel, "ratioCombateDigno")),
                 cap_fundacion: lista_u32(&bloque("CAP_FUNDACION_POR_NIVEL")),
+                maximo_miembros: lista_u32(&bloque("MAXIMO_MIEMBROS_POR_NIVEL")),
+                permanentes_base: num(&tope, "base") as u32,
+                permanentes_miembros_base: num(&tope, "miembrosBase") as u32,
+                permanentes_por_miembro: ppm(num(&tope, "porMiembroSobreBase")),
                 cupo_nivel2: lista_u32(&cupo["maxNivel2"]),
                 cupo_nivel3: lista_u32(&cupo["maxNivel3"]),
                 cupo_nivel4: lista_u32(&cupo["maxNivel4"]),
@@ -211,6 +222,8 @@ mod pruebas {
         );
         assert_eq!((n.nivel_sin_xp_bandidos, n.ratio_combate_digno), (5, 500_000));
         assert_eq!(n.cap_fundacion, vec![1, 2, 3, 3, 4, 5, 5, 6, 6, 7]);
+        assert_eq!(n.maximo_miembros, vec![30, 30, 45, 60, 75, 80, 85, 90, 95, 100]);
+        assert_eq!((n.permanentes_base, n.permanentes_miembros_base, n.permanentes_por_miembro), (15, 30, 500_000));
         assert_eq!(n.cupo_nivel2, vec![1, 1, 2, 2, 3, 3, 3, 4, 4, 5], "P4: dos tercios de las plazas");
         assert_eq!(n.cupo_nivel3, vec![0, 0, 1, 1, 1, 2, 2, 2, 2, 3]);
         assert_eq!(n.cupo_nivel4, vec![0, 0, 0, 0, 1, 1, 2, 2, 3, 3], "2026-11-04: como mucho tres plazas en nivel 4");

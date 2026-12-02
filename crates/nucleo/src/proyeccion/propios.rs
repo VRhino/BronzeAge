@@ -814,6 +814,12 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         contratos: mercenarios::contratos_de(e, f),
         cap_fundacion: Some(pb::CapFundacion { cap: cupos.cap, plazas: cupos.plazas, caravanas: cupos.caravanas }),
         cupos_de_nivel: cupos.niveles.into_iter().map(|(nivel, cupo, ocupadas)| pb::CupoDeNivel { nivel, cupo, ocupadas }).collect(),
+        capacidad: Some(pb::CapacidadDeFaccion {
+            miembros: x.sin_marca().count() as u32,
+            miembros_maximo: politica::nivel::maximo_miembros(&e.reglas.economia.politica.nivel, base.nivel),
+            permanentes: x.permanentes() as u32,
+            permanentes_maximo: politica::nivel::maximo_permanentes(&e.reglas.economia.politica.nivel, base.nivel),
+        }),
         ..base
     }
 }
@@ -861,6 +867,7 @@ pub fn directorio_facciones(n: &Nucleo) -> pb::DirectorioFacciones {
             nivel: n.nivel_de_faccion(x.id),
             // Los mercenarios con contrato no cuentan (Mercenarios_Por_Contrato §10).
             ciudadanos: x.sin_marca().count() as u32,
+            ciudadanos_maximo: politica::nivel::maximo_miembros(&n.estado().reglas.economia.politica.nivel, n.nivel_de_faccion(x.id)),
             derrotada: x.derrota.is_some(),
             es_bot: n.es_faccion_de_bots(x.id),
         })
@@ -871,7 +878,7 @@ pub fn directorio_facciones(n: &Nucleo) -> pb::DirectorioFacciones {
 /// La forma pública de otra Facción (5H, `VISTA`; Proyecciones §6: «facciones: públicas en la ficción»): la Facción sin su experiencia, su capital ni cuándo la designó (dónde está su capital es
 /// de la niebla). Regla (decisión del autor del 2026-10-26): de una Facción ajena se ve **solo el nivel**, sin la experiencia exacta ni la capital (el TypeScript la mandaba entera).
 pub fn faccion_publica(n: &Nucleo, f: u32) -> pb::Faccion {
-    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, contratos: vec![], cap_fundacion: None, cupos_de_nivel: vec![], informes_region: vec![], ..faccion(n, f) }
+    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, contratos: vec![], cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], ..faccion(n, f) }
 }
 
 /// Las tecnologías de la Facción (6G, `Estado::tecnologia`; Proyecciones §6.3: las de un rival no viajan nunca): las aparecidas y las reveladas por su id, las adoptadas con las de arranque

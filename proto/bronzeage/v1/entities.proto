@@ -60,6 +60,17 @@ message Faccion {
   uint32 tope_alianzas = 25;
   // Los informes de región que compró en sus tabernas y aún no puede repetir (tanda 69 §7): solo en la Facción propia (`FACCION`) y en `ADMIN`; vacío en la forma pública.
   repeated InformeRegion informes_region = 26;
+  // Sus miembros y permanentes con el máximo de su nivel (Sequito §6.1 y §6.2): solo en la Facción propia (`FACCION`) y en `ADMIN`; ausente en la forma pública.
+  optional CapacidadDeFaccion capacidad = 27;
+}
+
+// Cuántos miembros (ciudadanos sin marca) y cuántos permanentes tiene la Facción y cuántos admite su nivel. Con `miembros >= miembros_maximo` no se acepta otro ingreso; con
+// `permanentes >= permanentes_maximo` no se firma otro permanente. Por encima del máximo no se echa a nadie.
+message CapacidadDeFaccion {
+  uint32 miembros = 1;
+  uint32 miembros_maximo = 2;
+  uint32 permanentes = 3;
+  uint32 permanentes_maximo = 4;
 }
 
 // El cap de fundación de la Facción (Diplomacia §3.5, `CAP_FUNDACION_POR_NIVEL` por su nivel): lo gastan sus plazas de hoy (fundadas o no) y sus Caravanas de Fundación vivas. Con
@@ -1310,6 +1321,7 @@ message FaccionDelDirectorio {
   uint32 ciudadanos = 5;                 // cuántos
   bool derrotada = 6;
   bool es_bot = 7;                       // su Rey es un bot (2026-11-01), como `Faccion.es_bot`
+  uint32 ciudadanos_maximo = 8;          // cuántos admite su nivel (Sequito §6.1): con `ciudadanos >= ciudadanos_maximo` no acepta más ingresos
 }
 
 // Estado global de tecnología (Eras I a V).

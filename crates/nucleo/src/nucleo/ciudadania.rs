@@ -61,6 +61,7 @@ fn rechazo_de_faccion(e: ErrorFaccion) -> (&'static str, String) {
         ErrorFaccion::EnEjercito => (FACCION_EN_EJERCITO, "va en un ejército o en un ejército en preparación: primero se separa (y si es el Líder, cede antes el mando)".into()),
         ErrorFaccion::NoCiudadano => (FACCION_NO_CIUDADANO, "el designado no es ciudadano de la Facción".into()),
         ErrorFaccion::SinRey => (FACCION_SIN_REY, "la Facción no tiene Rey".into()),
+        ErrorFaccion::Llena => (FACCION_LLENA, "la Facción tiene ya los miembros que caben en su nivel".into()),
         ErrorFaccion::Marcado => (MERCENARIO_MARCADO, "es un mercenario con contrato: ni deja la Facción por su cuenta ni recibe el trono ni la embajada".into()),
     }
 }
@@ -300,7 +301,7 @@ impl Nucleo {
                     self.misma_clase_que_la_faccion(*solicitante, *faccion)?;
                 }
                 let (pidio, en_ejercito) = (self.pedidas_por(*solicitante), self.en_ejercito(*solicitante));
-                self.estado.politica.facciones.responder(*faccion, *solicitante, *aceptar, en_ejercito).map_err(de_faccion)?;
+                self.estado.politica.facciones.responder(&r, *faccion, *solicitante, *aceptar, en_ejercito).map_err(de_faccion)?;
                 self.tr.tocar_todos(Clase::Faccion, pidio);
                 let codigo = if *aceptar {
                     self.tras_cambiar_de_faccion(t, *solicitante, None);

@@ -3443,6 +3443,8 @@ pub mod rechazos {
     pub const MERCENARIO_FUERA_DE_LICENCIA: &str = "mercenario.fuera_de_licencia";
     /// Desde la taberna solo se contrata a los mercenarios de los campamentos de su región (tanda 69 §8).
     pub const MERCENARIO_FUERA_DE_LA_REGION: &str = "mercenario.fuera_de_la_region";
+    /// La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Sequito §6.2).
+    pub const MERCENARIO_TOPE_PERMANENTES: &str = "mercenario.tope_permanentes";
     // Reclutar en una plaza (`ErrorReclutamiento`), en el orden en que se comprueban.
     pub const RECLUTAMIENTO_NO_PUEDES: &str = "reclutamiento.no_puedes";
     pub const RECLUTAMIENTO_SIN_TECNOLOGIA: &str = "reclutamiento.sin_tecnologia";
@@ -3808,6 +3810,8 @@ pub mod rechazos {
     pub const FACCION_SIN_REY: &str = "faccion.sin_rey";
     /// Un héroe humano pide entrar (o se acepta su solicitud) en una Facción de bots, la que tiene un Rey bot (2026-11-01).
     pub const FACCION_DE_BOTS: &str = "faccion.de_bots";
+    /// Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Sequito §6.1).
+    pub const FACCION_LLENA: &str = "faccion.llena";
     /// Un héroe bot pide entrar (o se acepta su solicitud) en una Facción cuyo Rey no es bot (2026-11-01).
     pub const FACCION_NO_ES_DE_BOTS: &str = "faccion.no_es_de_bots";
     /// Pide entrar en una Facción (o crearla) quien está en el tablón de un campamento como mercenario: primero retira su oferta.

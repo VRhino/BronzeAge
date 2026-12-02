@@ -66,6 +66,21 @@ impl Faccion {
     pub fn sin_marca(&self) -> impl Iterator<Item = HeroeId> + '_ {
         self.ciudadanos.iter().copied().filter(|h| !self.marcas.contains_key(h))
     }
+
+    /// Los contratos permanentes de la Facción (los temporales no cuentan).
+    pub fn permanentes(&self) -> usize {
+        self.marcas.values().filter(|&&m| m == Marca::Permanente).count()
+    }
+
+    /// Sin plaza para otro miembro: los ciudadanos sin marca han llegado al máximo de su nivel (Sequito §6.1). Por encima también lo está, y nadie sale por eso.
+    pub fn llena(&self, r: &Reglas) -> bool {
+        self.sin_marca().count() >= nivel::maximo_miembros(&r.nivel, self.nivel(r)) as usize
+    }
+
+    /// Sin sitio para otro permanente: ya tiene los de su nivel o más (Sequito §6.2).
+    pub fn sin_sitio_de_permanente(&self, r: &Reglas) -> bool {
+        self.permanentes() >= nivel::maximo_permanentes(&r.nivel, self.nivel(r)) as usize
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +106,8 @@ pub enum ErrorFaccion {
     NoCiudadano,
     /// La Facción no tiene Rey (para designar Embajador).
     SinRey,
+    /// La Facción no admite más miembros (pedir o aceptar el ingreso): tiene los que caben en su nivel (Sequito §6.1).
+    Llena,
     /// Es un mercenario contratado (marcado): no deja la Facción por su cuenta ni puede ser Rey ni Embajador.
     Marcado,
 }
@@ -248,6 +265,9 @@ impl Facciones {
         if f.solicitudes.contains(&h) {
             return Ok(false);
         }
+        if f.llena(r) {
+            return Err(ErrorFaccion::Llena);
+        }
         f.solicitudes.push(h);
         Ok(true)
     }
@@ -265,14 +285,17 @@ impl Facciones {
 
     /// `responderSolicitud` (§3.2): aceptar lo hace ciudadano (al final de la lista) y lo quita de **todas** las listas; denegar solo lo quita de esta.
     /// Aceptar no da residencia (el núcleo funde su memoria y su columna toma la Facción). 5B-6 (2026-10-24): aceptar a quien va en un ejército (`en_ejercito`) se rechaza;
-    /// denegarlo, no.
-    pub fn responder(&mut self, faccion: FaccionId, h: HeroeId, aceptar: bool, en_ejercito: bool) -> Result<(), ErrorFaccion> {
+    /// denegarlo, no. Con la Facción llena (`Llena`) tampoco se acepta: la solicitud sigue en la lista.
+    pub fn responder(&mut self, r: &Reglas, faccion: FaccionId, h: HeroeId, aceptar: bool, en_ejercito: bool) -> Result<(), ErrorFaccion> {
         let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
         if !f.solicitudes.contains(&h) {
             return Err(ErrorFaccion::NoHaPedido);
         }
         if aceptar && en_ejercito {
             return Err(ErrorFaccion::EnEjercito);
+        }
+        if aceptar && f.llena(r) {
+            return Err(ErrorFaccion::Llena);
         }
         if !aceptar {
             f.solicitudes.retain(|&x| x != h);
@@ -599,8 +622,51 @@ pub(crate) mod pruebas {
         assert_eq!(fs.solicitar(&r(), 9, 21, false, 0), Err(ErrorFaccion::NoExiste));
         // 5B-6: en un ejército ni se pide ni se acepta; denegar sí.
         assert_eq!(fs.solicitar(&r(), 1, 22, true, 0), Err(ErrorFaccion::EnEjercito));
-        assert_eq!(fs.responder(1, 20, true, true), Err(ErrorFaccion::EnEjercito));
-        assert_eq!(fs.responder(1, 20, false, true), Ok(()));
+        assert_eq!(fs.responder(&r(), 1, 20, true, true), Err(ErrorFaccion::EnEjercito));
+        assert_eq!(fs.responder(&r(), 1, 20, false, true), Ok(()));
+    }
+
+    #[test]
+    fn con_la_faccion_llena_no_se_acepta_a_nadie_y_los_marcados_no_ocupan_plaza() {
+        let mut fs = Facciones::default();
+        let ciudadanos: Vec<HeroeId> = (11..=38).collect();
+        con_faccion(&mut fs, 1, "Micenas", 10, &ciudadanos);
+        // Piden con sitio (29 de 30) y entre tanto se llena.
+        fs.solicitar(&r(), 1, 200, false, 0).unwrap();
+        fs.solicitar(&r(), 1, 201, false, 0).unwrap();
+        fs.otorgar(1, 39).unwrap();
+        // Treinta sin marca (el máximo del nivel 1) y tres mercenarios: la Facción está llena y los marcados no cuentan.
+        (100..103).for_each(|m| fs.otorgar_marcado(1, m, if m == 100 { Marca::Permanente } else { Marca::Temporal }).unwrap());
+        assert_eq!(fs.get(1).unwrap().sin_marca().count(), 30);
+        assert_eq!(fs.solicitar(&r(), 1, 202, false, 0), Err(ErrorFaccion::Llena), "llena, ni se pide");
+        assert_eq!(fs.solicitar(&r(), 1, 200, false, 0), Ok(false), "pedir de nuevo lo que ya estaba pedido no cambia nada");
+        assert_eq!(fs.responder(&r(), 1, 200, true, false), Err(ErrorFaccion::Llena));
+        assert_eq!(fs.get(1).unwrap().solicitudes, vec![200, 201], "la solicitud sigue ahí");
+        assert_eq!(fs.responder(&r(), 1, 200, false, false), Ok(()), "denegar sí");
+        // Con un hueco (sale un ciudadano sin marca), entra; el mercenario que sale no lo abre.
+        assert!(fs.quitar(100).is_some());
+        assert_eq!(fs.responder(&r(), 1, 201, true, false), Err(ErrorFaccion::Llena), "un marcado que se va no abre plaza");
+        assert!(fs.quitar(39).is_some());
+        assert_eq!(fs.responder(&r(), 1, 201, true, false), Ok(()));
+        // Por encima del máximo (la administración lo permite) nadie sale y no entra más.
+        fs.otorgar(1, 202).unwrap();
+        assert_eq!(fs.get(1).unwrap().sin_marca().count(), 31);
+        assert!(fs.get(1).unwrap().llena(&r()));
+    }
+
+    #[test]
+    fn sin_sitio_de_permanente_cuenta_solo_los_permanentes() {
+        let mut fs = Facciones::default();
+        con_faccion(&mut fs, 1, "Micenas", 10, &[]);
+        (100..115).for_each(|m| fs.otorgar_marcado(1, m, Marca::Temporal).unwrap());
+        assert!(!fs.get(1).unwrap().sin_sitio_de_permanente(&r()), "los temporales no cuentan");
+        (200..214).for_each(|m| fs.otorgar_marcado(1, m, Marca::Permanente).unwrap());
+        assert!(!fs.get(1).unwrap().sin_sitio_de_permanente(&r()), "14 de 15");
+        fs.otorgar_marcado(1, 214, Marca::Permanente).unwrap();
+        assert!(fs.get(1).unwrap().sin_sitio_de_permanente(&r()), "15 de 15 en el nivel 1");
+        fs.otorgar_marcado(1, 215, Marca::Permanente).unwrap();
+        assert!(fs.get(1).unwrap().sin_sitio_de_permanente(&r()), "por encima también, y nadie se despide");
+        assert_eq!(fs.get(1).unwrap().permanentes(), 16);
     }
 
     #[test]
@@ -611,13 +677,13 @@ pub(crate) mod pruebas {
         fs.solicitar(&r(), 1, 20, false, 0).unwrap();
         fs.solicitar(&r(), 2, 20, false, 0).unwrap();
         fs.solicitar(&r(), 1, 21, false, 0).unwrap();
-        fs.responder(1, 21, false, false).unwrap();
+        fs.responder(&r(), 1, 21, false, false).unwrap();
         assert_eq!(fs.get(1).unwrap().solicitudes, vec![20]);
         assert_eq!(fs.faccion_de(21), None);
-        fs.responder(1, 20, true, false).unwrap();
+        fs.responder(&r(), 1, 20, true, false).unwrap();
         assert_eq!(fs.get(1).unwrap().ciudadanos, vec![10, 20]);
         assert!(fs.get(1).unwrap().solicitudes.is_empty() && fs.get(2).unwrap().solicitudes.is_empty());
-        assert_eq!(fs.responder(2, 20, true, false), Err(ErrorFaccion::NoHaPedido));
+        assert_eq!(fs.responder(&r(), 2, 20, true, false), Err(ErrorFaccion::NoHaPedido));
     }
 
     #[test]

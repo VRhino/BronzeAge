@@ -7,7 +7,7 @@ use crate::relaciones::{ErrorDiplomacia, Relaciones, TipoRelacion, Tributo};
 use crate::tipos::{FaccionId, HeroeId, PropuestaId, RelacionId};
 use crate::datos::ReglasPrestigio;
 use crate::{Politica, Reglas};
-use base::Instante;
+use base::{Instante, Mil};
 use comercio::datos::ReglasReputacion;
 use std::collections::BTreeMap;
 
@@ -85,6 +85,8 @@ pub enum ErrorPropuesta {
     TopeAlianzas(FaccionId),
     /// Ya hay una pendiente de esa clase entre las dos.
     YaPendiente,
+    /// La Facción resultante pasaría del máximo de miembros de su nivel (Sequito §6.1).
+    Llena,
     NoExiste,
     Caducada,
     /// Alguna de las dos tiene una batalla abierta: no se acepta hasta que termine.
@@ -201,6 +203,20 @@ fn exigir_tope_de_alianzas(fs: &Facciones, rs: &Relaciones, pr: &ReglasPrestigio
     }
 }
 
+/// La experiencia con la que nace la Facción de una fusión: la mayor de las dos (`traslado::fusionar`).
+fn experiencia_de_la_fusion(fs: &Facciones, a: FaccionId, b: FaccionId) -> Mil {
+    fs.get(a).zip(fs.get(b)).map_or(0, |(x, y)| x.experiencia.max(y.experiencia))
+}
+
+/// Que los ciudadanos sin marca de `a` y de `b` juntos caben en el máximo del nivel que da `experiencia`, la de la Facción que queda (Sequito §6.1). Se mira al proponer y, de nuevo, al aceptar.
+fn exigir_que_caben(fs: &Facciones, r: &Reglas, a: FaccionId, b: FaccionId, experiencia: Mil) -> Result<(), ErrorPropuesta> {
+    let juntos = fs.get(a).zip(fs.get(b)).map_or(0, |(x, y)| x.sin_marca().count() + y.sin_marca().count());
+    if juntos > crate::nivel::maximo_miembros(&r.nivel, crate::nivel::nivel(&r.nivel, experiencia)) as usize {
+        return Err(ErrorPropuesta::Llena);
+    }
+    Ok(())
+}
+
 /// `exigirAnexionPosible` (§6.1): distintas, existen, la absorbida tiene Rey y no es vasalla de una tercera (si su señora es la absorbente, vale).
 pub fn exigir_anexion_posible(fs: &Facciones, rs: &Relaciones, absorbente: FaccionId, absorbida: FaccionId) -> Result<(), ErrorPropuesta> {
     distintas_y_existentes(fs, absorbente, absorbida)?;
@@ -276,15 +292,17 @@ impl Politica {
     /// `proponerAnexion`: posible ahora y sin otra pendiente de anexión entre las dos. Caduca a `ANEXION.caducidadDias`.
     pub fn proponer_anexion(&mut self, r: &Reglas, id: PropuestaId, absorbente: FaccionId, absorbida: FaccionId, por: HeroeId, ahora: Instante) -> Result<&Propuesta, ErrorPropuesta> {
         exigir_anexion_posible(&self.facciones, &self.relaciones, absorbente, absorbida)?;
+        exigir_que_caben(&self.facciones, r, absorbente, absorbida, self.facciones.get(absorbente).map_or(0, |f| f.experiencia))?;
         self.propuestas.anadir(Propuesta { id, clase: Clase::Anexion { absorbente, absorbida }, propuesta_por: por, creada_en: ahora, expira_en: ahora + r.caducidad_anexion }, ahora)
     }
 
     /// `responderAnexion`: vigente; rechazar la quita; aceptar revalida, sin batallas abiertas, y la quita. No se vuelve a mirar que quien propuso conserve la
     /// autoridad. El traslado (`traslado::anexionar`) va después.
-    pub fn responder_anexion(&mut self, id: PropuestaId, aceptar: bool, batalla_abierta: bool, ahora: Instante) -> Result<Option<Union>, ErrorPropuesta> {
+    pub fn responder_anexion(&mut self, r: &Reglas, id: PropuestaId, aceptar: bool, batalla_abierta: bool, ahora: Instante) -> Result<Option<Union>, ErrorPropuesta> {
         let Clase::Anexion { absorbente, absorbida } = self.propuestas.vigente(id, ahora)?.clase else { return Err(ErrorPropuesta::NoExiste) };
         if aceptar {
             exigir_anexion_posible(&self.facciones, &self.relaciones, absorbente, absorbida)?;
+            exigir_que_caben(&self.facciones, r, absorbente, absorbida, self.facciones.get(absorbente).map_or(0, |f| f.experiencia))?;
             if batalla_abierta {
                 return Err(ErrorPropuesta::BatallaAbierta);
             }
@@ -297,17 +315,19 @@ impl Politica {
     #[allow(clippy::too_many_arguments)]
     pub fn proponer_fusion(&mut self, r: &Reglas, id: PropuestaId, a: FaccionId, b: FaccionId, nombre: &str, rey: HeroeId, ahora: Instante) -> Result<&Propuesta, ErrorPropuesta> {
         let nombre = exigir_fusion_posible(&self.facciones, &self.relaciones, a, b, nombre, rey)?;
+        exigir_que_caben(&self.facciones, r, a, b, experiencia_de_la_fusion(&self.facciones, a, b))?;
         let por = self.facciones.get(a).and_then(|f| f.rey).expect("con Rey");
         self.propuestas.anadir(Propuesta { id, clase: Clase::Fusion { a, b, nombre, rey }, propuesta_por: por, creada_en: ahora, expira_en: ahora + r.caducidad_fusion }, ahora)
     }
 
     /// `responderFusion`: vigente; rechazar la quita; aceptar revalida todo, que el Rey de A siga siendo quien la propuso y que no haya batalla abierta, y la quita.
     /// El nacimiento de C y los traslados (`traslado::fusionar`) van después.
-    pub fn responder_fusion(&mut self, id: PropuestaId, aceptar: bool, batalla_abierta: bool, ahora: Instante) -> Result<Option<Union>, ErrorPropuesta> {
+    pub fn responder_fusion(&mut self, r: &Reglas, id: PropuestaId, aceptar: bool, batalla_abierta: bool, ahora: Instante) -> Result<Option<Union>, ErrorPropuesta> {
         let p = self.propuestas.vigente(id, ahora)?.clone();
         let Clase::Fusion { a, b, nombre, rey } = p.clase else { return Err(ErrorPropuesta::NoExiste) };
         if aceptar {
             exigir_fusion_posible(&self.facciones, &self.relaciones, a, b, &nombre, rey)?;
+            exigir_que_caben(&self.facciones, r, a, b, experiencia_de_la_fusion(&self.facciones, a, b))?;
             if self.facciones.get(a).and_then(|f| f.rey) != Some(p.propuesta_por) {
                 return Err(ErrorPropuesta::ProponenteYaNoEsRey);
             }
@@ -442,9 +462,35 @@ mod pruebas {
         assert_eq!(m.proponer_anexion(&r, 1, 1, 2, 10, 0).unwrap_err(), ErrorPropuesta::VasallaDeTercera(2));
         assert!(m.proponer_anexion(&r, 1, 3, 2, 30, 0).is_ok(), "su propia señora sí puede absorberla");
         assert_eq!(m.proponer_anexion(&r, 2, 2, 3, 20, 0).unwrap_err(), ErrorPropuesta::YaPendiente);
-        assert_eq!(m.responder_anexion(1, true, true, 0), Err(ErrorPropuesta::BatallaAbierta));
-        assert_eq!(m.responder_anexion(1, true, false, DIA), Ok(Some(Union::Anexion { absorbente: 3, absorbida: 2 })));
+        assert_eq!(m.responder_anexion(&Reglas::default(), 1, true, true, 0), Err(ErrorPropuesta::BatallaAbierta));
+        assert_eq!(m.responder_anexion(&Reglas::default(), 1, true, false, DIA), Ok(Some(Union::Anexion { absorbente: 3, absorbida: 2 })));
         assert!(m.propuestas.get(1).is_none());
+    }
+
+    #[test]
+    fn la_anexion_y_la_fusion_piden_que_los_ciudadanos_sin_marca_quepan_en_la_que_queda() {
+        let r = Reglas::default();
+        let mut m = mundo(2);
+        (100..120).for_each(|h| m.facciones.otorgar(1, h).unwrap());
+        (200..210).for_each(|h| m.facciones.otorgar(2, h).unwrap());
+        // 21 + 11 = 32 > 30 en el nivel 1. Un marcado de la otra no cuenta.
+        m.facciones.otorgar_marcado(2, 300, crate::faccion::Marca::Permanente).unwrap();
+        assert_eq!(m.proponer_anexion(&r, 1, 1, 2, 10, 0).unwrap_err(), ErrorPropuesta::Llena);
+        assert_eq!(m.proponer_fusion(&r, 1, 1, 2, "Delta", 10, 0).unwrap_err(), ErrorPropuesta::Llena);
+        (200..202).for_each(|h| assert!(m.facciones.quitar(h).is_some()));
+        assert!(m.proponer_anexion(&r, 1, 1, 2, 10, 0).is_ok(), "21 + 9 = 30: cabe justo");
+        // Al aceptar se vuelve a mirar.
+        m.facciones.otorgar(2, 201).unwrap();
+        assert_eq!(m.responder_anexion(&r, 1, true, false, 0), Err(ErrorPropuesta::Llena));
+        assert!(m.propuestas.get(1).is_some(), "la propuesta sigue");
+        m.facciones.quitar(201);
+        assert!(m.responder_anexion(&r, 1, true, false, 0).is_ok());
+        // La fusión toma el nivel mayor de las dos: con la 2 en el nivel 3 (45) caben 21 + 10 = 31.
+        let mut m = mundo(2);
+        (100..120).for_each(|h| m.facciones.otorgar(1, h).unwrap());
+        (200..210).for_each(|h| m.facciones.otorgar(2, h).unwrap());
+        m.facciones.fijar_experiencia(2, crate::nivel::experiencia_minima(&r.nivel, 3));
+        assert!(m.proponer_fusion(&r, 1, 1, 2, "Delta", 10, 0).is_ok());
     }
 
     #[test]
@@ -467,9 +513,9 @@ mod pruebas {
         let p = m.proponer_fusion(&r, 1, 1, 2, " Delta ", 20, 0).unwrap();
         assert_eq!((p.propuesta_por, p.clase.clone()), (10, Clase::Fusion { a: 1, b: 2, nombre: "Delta".into(), rey: 20 }));
         m.facciones.asignar_rey(1, 11).unwrap();
-        assert_eq!(m.responder_fusion(1, true, false, 0), Err(ErrorPropuesta::ProponenteYaNoEsRey));
+        assert_eq!(m.responder_fusion(&Reglas::default(), 1, true, false, 0), Err(ErrorPropuesta::ProponenteYaNoEsRey));
         m.facciones.asignar_rey(1, 10).unwrap();
-        assert_eq!(m.responder_fusion(1, true, false, 0), Ok(Some(Union::Fusion { a: 1, b: 2, nombre: "Delta".into(), rey: 20 })));
+        assert_eq!(m.responder_fusion(&Reglas::default(), 1, true, false, 0), Ok(Some(Union::Fusion { a: 1, b: 2, nombre: "Delta".into(), rey: 20 })));
     }
 
     #[test]
@@ -479,6 +525,6 @@ mod pruebas {
         m.proponer_relacion(&r, &rr, 1, Pacto::Alianza, 1, 2, None, 10, 0, 0).unwrap();
         assert!(m.proponer_anexion(&r, 2, 1, 2, 10, 0).is_ok());
         assert!(m.proponer_fusion(&r, 3, 2, 1, "Delta", 20, 0).is_ok());
-        assert_eq!(m.responder_anexion(1, true, false, 0), Err(ErrorPropuesta::NoExiste), "la 1 es de relación");
+        assert_eq!(m.responder_anexion(&Reglas::default(), 1, true, false, 0), Err(ErrorPropuesta::NoExiste), "la 1 es de relación");
     }
 }
