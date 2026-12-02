@@ -109,8 +109,9 @@ pub struct Exterior<'a> {
     pub distancia_capital: Mil,
     /// Lo que come la guarnición en un minuto, por recurso (otro sistema); entra en la reserva de comida.
     pub comida_guarnicion: Vec<(Recurso, Mil)>,
-    /// Salida de [`Asentamiento::avanzar_minuto`]: la saciedad con la que comió la población ese minuto (ppm), para que la guarnición divida por ella su ración.
-    pub saciedad: i64,
+    /// Salida de [`Asentamiento::avanzar_minuto`]: cómo comió la población ese minuto; la guarnición divide su ración por su saciedad, y la necesidad y lo comido van a la
+    /// [`Tendencia`] (2026-12-02).
+    pub nutrido: poblacion::Nutrido,
     /// Multiplicadores de otros sistemas (ocupación, Aedas), ppm; `UNO` si no hay.
     pub felicidad_extra: i64,
     pub nobleza_extra: i64,
@@ -220,18 +221,48 @@ pub struct Tendencia {
     /// foto: tras recuperar vale 0 hasta el siguiente paso (la proyección enseña entonces `producido`), y por eso no cuenta en la igualdad (como los flujos del
     /// almacén).
     pub produccion: [Mil; N],
+    /// Lo que comieron de verdad en el paso la población y su guarnición, por recurso; lo que necesitaban, ya divididos por la saciedad; y la saciedad con la que comió
+    /// la población (2026-12-02). Son las cifras de comida que enseña el cliente y la base de la reserva de comida ([`con_lo_comido`]). Van en la foto (BAN72) y en la
+    /// igualdad. Lo de la guarnición lo escribe quien la alimenta.
+    pub comida_poblacion: [Mil; N],
+    pub comida_guarnicion: [Mil; N],
+    pub necesidad_poblacion: Mil,
+    pub necesidad_guarnicion: Mil,
+    pub saciedad: i64,
+}
+
+/// Lo que se come por minuto para la reserva de comida (§6.3, 2026-12-02): de cada recurso, lo más entre `prevista` (con el almacén de ahora) y lo que se comió de verdad el
+/// último paso (`comido`, de la [`Tendencia`]). Se come después de producir y de los talleres: con el almacén vacío la previsión sola no protegía nada.
+pub fn con_lo_comido(prevista: Vec<(Recurso, Mil)>, comido: &[Mil; N]) -> Vec<(Recurso, Mil)> {
+    let mut v = *comido;
+    for (r, n) in prevista {
+        v[r.indice()] = v[r.indice()].max(n);
+    }
+    crate::recurso::TODOS.into_iter().zip(v).filter(|&(_, n)| n > 0).collect()
 }
 
 // A mano: `Default` no está derivado para las listas de más de 32 elementos.
 impl Default for Tendencia {
     fn default() -> Self {
-        Tendencia { almacen: [0; N], poblacion: [0; 3], producido: [0; N], consumido: [0; N], produccion: [0; N] }
+        Tendencia {
+            almacen: [0; N],
+            poblacion: [0; 3],
+            producido: [0; N],
+            consumido: [0; N],
+            produccion: [0; N],
+            comida_poblacion: [0; N],
+            comida_guarnicion: [0; N],
+            necesidad_poblacion: 0,
+            necesidad_guarnicion: 0,
+            saciedad: 0,
+        }
     }
 }
 
 impl PartialEq for Tendencia {
     fn eq(&self, o: &Self) -> bool {
         (self.almacen, self.poblacion, self.producido, self.consumido) == (o.almacen, o.poblacion, o.producido, o.consumido)
+            && (self.comida_poblacion, self.comida_guarnicion, self.necesidad_poblacion, self.necesidad_guarnicion, self.saciedad) == (o.comida_poblacion, o.comida_guarnicion, o.necesidad_poblacion, o.necesidad_guarnicion, o.saciedad)
     }
 }
 
@@ -411,10 +442,10 @@ impl Asentamiento {
         }
     }
 
-    /// Reserva mínima de construcción (§6.3): lo que el mantenimiento y la comida van a cobrar en los próximos minutos. Con
-    /// `con_manual`, más la reserva manual del Tesorero (solo el camino automático).
+    /// Reserva mínima de construcción (§6.3): lo que el mantenimiento y la comida van a cobrar en los próximos minutos (la comida, [`con_lo_comido`]; la de la guarnición
+    /// ya llega así en el `Exterior`). Con `con_manual`, más la reserva manual del Tesorero (solo el camino automático).
     pub fn reserva(&self, r: &Reglas, x: &Exterior, con_manual: bool) -> [Mil; N] {
-        let comida = [self.comida_de_poblacion(r), x.comida_guarnicion.clone()].concat();
+        let comida = [con_lo_comido(self.comida_de_poblacion(r), &self.tendencia.comida_poblacion), x.comida_guarnicion.clone()].concat();
         let c = &r.construccion;
         let mut res = produccion::reserva_dinamica(&self.coste_mantenimiento(r, x.distancia_capital), &comida, c.horizonte_mantenimiento_min, c.horizonte_comida_min);
         if con_manual {
@@ -484,9 +515,8 @@ impl Asentamiento {
         // 2. Comida y hambre, crecimiento y recaudación.
         let entorno = self.entorno_poblacion(r, x);
         let mut sucesos = vec![];
-        let (modificadores, saciedad) = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
-        x.saciedad = saciedad;
-        self.poblacion.crecer(&r.poblacion, &entorno, modificadores, &mut sucesos);
+        x.nutrido = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
+        self.poblacion.crecer(&r.poblacion, &entorno, x.nutrido.modificadores, &mut sucesos);
         self.almacen.producir(Recurso::Oro, self.poblacion.recaudacion_por_minuto(&r.poblacion, &entorno));
         for s in sucesos {
             ev.push(match s {

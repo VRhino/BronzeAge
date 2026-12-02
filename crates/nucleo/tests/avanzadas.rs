@@ -769,14 +769,14 @@ fn guarnecer_deja_escuadras_en_la_avanzada_dentro_del_cupo_comen_de_la_madre_y_s
     let v = e.dar_escuadra(visitante, Tropa::MiliciaLanceros);
     assert_eq!(e.rechazada("ana", Comando::GuarnecerAvanzada { heroe: visitante, avanzada: av, escuadras: vec![v] }), rechazos::AVANZADA_NO_RESIDES, "solo los residentes de la madre");
 
-    let soldados = e.n.soldados_del_campamento(plaza);
+    let soldados = e.n.soldados_de_guarnicion(plaza);
     let antes = e.n.velocidad_de_ejercito(col).unwrap();
     e.ok("ana", guarnecer(vec![a]));
     let s = e.n.heroe(heroe).unwrap().heroe.escuadra(a).unwrap().clone();
     assert_eq!(s.contenedor, Contenedor::Avanzada(av));
     assert!(!e.n.ejercito(col).unwrap().columna.escuadras.contains(&a) && e.n.ejercito(col).unwrap().columna.escuadras.contains(&b));
     assert_eq!(e.n.guarnicion_de_jugadores_de_avanzada(av).len(), 1);
-    assert_eq!(e.n.soldados_del_campamento(plaza), soldados + completa(Tropa::MiliciaLanceros), "come del trigo de la madre, como su campamento");
+    assert_eq!(e.n.soldados_de_guarnicion(plaza), soldados + completa(Tropa::MiliciaLanceros), "come del trigo de la madre, como su campamento");
     assert!(e.n.velocidad_de_ejercito(col).unwrap() >= antes, "la columna deja de cargar con esa escuadra");
     assert_eq!(e.rechazada("ana", guarnecer(vec![b])), rechazos::GUARNICION_SUPERA_EL_CUPO, "el cupo ya está lleno");
     assert_eq!(dato(&hechos(&e.n, "avanzada.guarnecida")[0], "liderazgo"), 14);
@@ -789,7 +789,7 @@ fn guarnecer_deja_escuadras_en_la_avanzada_dentro_del_cupo_comen_de_la_madre_y_s
     e.ok("ana", Comando::RetirarDeAvanzada { heroe, avanzada: av, escuadras: vec![a] });
     assert_eq!(e.n.heroe(heroe).unwrap().heroe.escuadra(a).unwrap().contenedor, Contenedor::Ejercito(col));
     assert!(e.n.ejercito(col).unwrap().columna.escuadras.contains(&a) && e.n.guarnicion_de_jugadores_de_avanzada(av).is_empty());
-    assert_eq!(e.n.soldados_del_campamento(plaza), soldados);
+    assert_eq!(e.n.soldados_de_guarnicion(plaza), soldados);
     // Al mudarse de residencia la guarnición vuelve sola al campamento, intacta.
     e.ok("ana", guarnecer(vec![a]));
     e.ok("admin", Comando::FijarResidencia { heroe, residencia: None });
@@ -1704,7 +1704,7 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     g.repone_en = Some(6_000);
     base.combate.avanzadas.insert(9, g);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN72");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -2257,7 +2257,7 @@ fn una_foto_con_un_heroe_dentro_de_una_avanzada_se_recupera_y_sigue_igual_que_el
         let mut e = montar_con(n, m, 2);
         let (av, col, h) = guion(&mut e);
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN71");
+        assert_eq!(&bytes[..5], b"BAN72");
         let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
         assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Avanzada(av));
         assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.estado().hash()));

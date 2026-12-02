@@ -5,7 +5,7 @@
 //! población{pesants, artesanos, nobleza: i64 (habitantes enteros) · restos 3 × i64 (milésimas de habitante, uno por clase) · nutrición i64 · recuperando bool} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · políticas{n u64 ·
 //! n × (id texto, cargo u8, expira_en i64)} · edificios{n u64 · n × edificio} · pueblos{n u64 · n × pueblo} · avanzadas{n u64 · n × avanzada} · recintos{n u64 · n × recinto} · ingresos_acarreo{n u64 · n × (recurso u8, hora i64, cantidad i64)} · siguiente_edificio u32 · ascenso{opt: nivel_objetivo u32,
 //! iniciado_en i64, completa_en i64} · recetas_pausadas{n u64 · n × recurso u8} · consumo_pausado{n u64 · n × recurso u8} (BAN61) · auto_pausada bool · reserva_manual N × i64 · ocupado
-//! bool · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48).
+//! bool · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
 //! Un edificio: `id u32 · tipo u8 · estado u8 · completa_en opt_i64 · prioridad i64 · nivel_interno u8 · mejora{bool, nivel u8,
 //! completa_en i64} · danado bool · fuente{u8: 0 ninguna, 1 nodo, 2 parcela; u32} · pausado_por_almacen bool · buey bool · receta{bool, recurso u8}` (BAN60: la receta activa de la bodega y la prensa).
 //! Un pueblo: `id u64 · tipo u8 · sitio{u8: 0 nodo → u32; 1 punto → punto, fertilidad i64, cultivo u8} · nivel u32 · estado{u8: 0 pendiente → requerido y entregado, cada uno
@@ -405,6 +405,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     tendencia.almacen.iter().for_each(|&x| w.i64(x));
     tendencia.poblacion.iter().for_each(|&x| w.i64(x));
     tendencia.producido.iter().chain(&tendencia.consumido).for_each(|&x| w.i64(x));
+    tendencia.comida_poblacion.iter().chain(&tendencia.comida_guarnicion).for_each(|&x| w.i64(x));
+    [tendencia.necesidad_poblacion, tendencia.necesidad_guarnicion, tendencia.saciedad].iter().for_each(|&x| w.i64(x));
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
@@ -510,6 +512,10 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
             for x in t.producido.iter_mut().chain(&mut t.consumido) {
                 *x = r.i64()?;
             }
+            for x in t.comida_poblacion.iter_mut().chain(&mut t.comida_guarnicion) {
+                *x = r.i64()?;
+            }
+            (t.necesidad_poblacion, t.necesidad_guarnicion, t.saciedad) = (r.i64()?, r.i64()?, r.i64()?);
             t
         },
         aviso_solvencia: Default::default(),

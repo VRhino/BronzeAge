@@ -3437,7 +3437,6 @@ pub mod rechazos {
     pub const RECLUTAMIENTO_SIN_POBLACION: &str = "reclutamiento.sin_poblacion";
     pub const RECLUTAMIENTO_SIN_EDIFICIO: &str = "reclutamiento.sin_edificio";
     pub const RECLUTAMIENTO_SIN_RECURSOS: &str = "reclutamiento.sin_recursos";
-    pub const RECLUTAMIENTO_SIN_RESERVA_DE_TRIGO: &str = "reclutamiento.sin_reserva_de_trigo";
     // El héroe, sus puntos, loadouts, escuadras y guarnición (`ErrorHeroe`).
     pub const HEROE_YA_EXISTE: &str = "heroe.ya_existe";
     /// El nombre del héroe está vacío, empieza o acaba en espacio, pasa de 24 caracteres o lleva caracteres de control.

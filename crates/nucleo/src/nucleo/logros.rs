@@ -123,6 +123,7 @@ impl Nucleo {
         }
         let r = self.estado.reglas.economia.tecnologia.clone();
         let fijados = self.estado.tecnologia.aplicar(&r, &d, t);
+        self.contadores_en = self.estado.version + 1;
         self.tras_logros(t, &fijados);
     }
 
@@ -130,6 +131,7 @@ impl Nucleo {
     pub(super) fn subir_record(&mut self, t: Instante, c: Contador, valor: u64) {
         let r = self.estado.reglas.economia.tecnologia.clone();
         let fijados = self.estado.tecnologia.subir_record(&r, c, valor, t);
+        self.contadores_en = self.estado.version + 1;
         self.tras_logros(t, &fijados);
     }
 

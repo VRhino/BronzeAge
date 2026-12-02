@@ -324,7 +324,7 @@ impl Nucleo {
         if cap - llevaba < base::UNIDAD {
             return Err(rechazo(rechazos::COLUMNA_VIVERES_LLENOS, "los víveres ya están llenos".into()));
         }
-        let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(asentamiento, None), 0);
+        let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(asentamiento));
         let de_sobra = (self.estado.asentamientos[&asentamiento].economia.almacen.cantidad(Recurso::Trigo) - reserva).max(0);
         if de_sobra == 0 {
             return Err(rechazo(rechazos::REPOSTAR_SIN_EXISTENCIAS, "la plaza no tiene trigo de sobra: solo queda la reserva".into()));
@@ -364,7 +364,7 @@ impl Nucleo {
             return;
         }
         let mr = self.estado.reglas.economia.militar.clone();
-        let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(plaza, None), 0);
+        let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(plaza));
         let mut de_sobra = (self.estado.asentamientos[&plaza].economia.almacen.cantidad(Recurso::Trigo) - reserva).max(0);
         let mut total = 0;
         for (id, oferta) in candidatas {
