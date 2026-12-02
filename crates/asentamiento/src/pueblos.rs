@@ -337,6 +337,37 @@ impl Pueblo {
         self.estado == EstadoPueblo::Activo
     }
 
+    /// Lo que rinde el pueblo activo por minuto, **quepa o no** en su almacén (2026-12-02, decisión del autor: con el almacén lleno se enseña lo que dan sus edificios),
+    /// con la mano de obra de pesants `mano` de su madre (ppm). El extractor, su producción base por el factor de su nivel; la aldea, la cosecha de sus granjas; los
+    /// corrales, la leche de las cabezas vivas y, de la piel y la carne, la media de lo que crece el rebaño (el sacrificio llega a golpes de una cabeza entera). Es lo que
+    /// usa [`Asentamiento::extraer_pueblos`] y lo que enseña la proyección.
+    pub fn produccion(&self, r: &Reglas, mano: i64, factor_trigo: i64, factor_tecnologia: &dyn Fn(Recurso) -> i64) -> Vec<(Recurso, Mil)> {
+        if !self.activo() {
+            return vec![];
+        }
+        match self.sitio {
+            Sitio::Nodo(_) => {
+                let Some((recurso, base)) = r.catalogo.tipo(self.tipo).produccion else { return vec![] };
+                // El nivel del extractor multiplica su producción base (10 / 20 / 30 en las minas, 2026-11-10).
+                let base = base * r.pueblos.extractor.nivel(self.nivel).factor;
+                vec![(recurso, por(por(base, mano), factor_tecnologia(recurso)))]
+            }
+            Sitio::Punto { fertilidad, cultivo, .. } => {
+                let a = &r.pueblos.aldea;
+                let granja = r.catalogo.tipo(Tipo::Granja).nivel(1).map_or(0, |x| x.produccion_base_trigo);
+                let cosecha = por(por(por(granja * i64::from(a.granjas(cultivo, self.nivel)), fertilidad), mano), factor_trigo);
+                let mut v = if cosecha > 0 { vec![(a.cultivo(cultivo).produce, cosecha)] } else { vec![] };
+                if let Some(reb) = &self.rebano {
+                    let (esp, factor) = (a.especie(&reb.especie), factor_tecnologia(Recurso::Piel));
+                    v.push((Recurso::Leche, leche(reb.cabezas, esp, mano, factor)));
+                    let crece = crecimiento(reb.cabezas, esp, mano, factor);
+                    v.extend(esp.productos.iter().map(|&(x, n)| (x, n * crece / 1000)));
+                }
+                v
+            }
+        }
+    }
+
     /// ¿Es una aldea agrícola?
     pub fn es_aldea(&self) -> bool {
         matches!(self.sitio, Sitio::Punto { .. })
@@ -484,9 +515,8 @@ pub enum ErrorPueblo {
 /// leche primero. Con el almacén lleno no entra nada y el rebaño sigue creciendo hasta el tope.
 fn criar(reb: &mut Rebano, esp: &Especie, corrales: i64, mano: i64, factor: i64, almacen: &mut Almacen, hueco: Mil) {
     let (tope, pie) = (esp.tope_por_corral * corrales, esp.pie_por_corral * corrales);
-    let crece = por(por(por(reb.cabezas, esp.crecimiento_por_hora), mano), factor) / 60;
-    reb.cabezas = (reb.cabezas + crece).min(tope);
-    let leche = (por(por(por(reb.cabezas, esp.leche_por_cabeza_y_hora), mano), factor) / 60).min(hueco);
+    reb.cabezas = (reb.cabezas + crecimiento(reb.cabezas, esp, mano, factor)).min(tope);
+    let leche = leche(reb.cabezas, esp, mano, factor).min(hueco);
     almacen.producir(Recurso::Leche, leche);
     let hueco = hueco - leche;
     let por_cabeza: Mil = esp.productos.iter().map(|&(_, n)| n).sum();
@@ -499,6 +529,16 @@ fn criar(reb: &mut Rebano, esp: &Especie, corrales: i64, mano: i64, factor: i64,
             almacen.producir(x, n * k);
         }
     }
+}
+
+/// Lo que crece en un minuto un rebaño de `cabezas` (milésimas de cabeza): `crecimientoPorHora / 60` de ellas, por la mano de obra y el factor de tecnología.
+fn crecimiento(cabezas: Mil, esp: &Especie, mano: i64, factor: i64) -> Mil {
+    por(por(por(cabezas, esp.crecimiento_por_hora), mano), factor) / 60
+}
+
+/// La leche de un minuto de `cabezas` vivas: `lechePorCabezaYHora / 60` cada una, por la mano de obra y el factor de tecnología.
+fn leche(cabezas: Mil, esp: &Especie, mano: i64, factor: i64) -> Mil {
+    por(por(por(cabezas, esp.leche_por_cabeza_y_hora), mano), factor) / 60
 }
 
 /// Suma de costes por recurso, ordenada.
@@ -526,6 +566,14 @@ impl Asentamiento {
         r.pueblos.cupo_por_nivel.range(..=self.nivel_actual()).next_back().map_or(0, |(_, &c)| c)
     }
 
+    /// Lo que rinde ahora por minuto el pueblo `p` de la plaza ([`Pueblo::produccion`]), con la mano de obra de pesants de la plaza y el «Edicto de Cosecha»
+    /// de sus políticas, como en el paso de minuto; `factor_tecnologia` es el de las adoptadas de su Facción.
+    pub fn produccion_de_pueblo(&self, r: &Reglas, p: &Pueblo, factor_tecnologia: &dyn Fn(Recurso) -> i64) -> Vec<(Recurso, Mil)> {
+        let (pesants, artesanos, _) = self.poblacion.enteros();
+        let mano = crate::produccion::mano_de_obra(&r.catalogo, &self.edificios, pesants, artesanos, self.trabajadores_de_pueblos(r));
+        p.produccion(r, mano.pesants, self.politicas.factor(&r.politicas, "factorProduccionTrigo"), factor_tecnologia)
+    }
+
     /// Aldeas agrícolas activas de la plaza (la misión A1 las cuenta).
     pub fn aldeas_activas(&self) -> u32 {
         self.pueblos.iter().filter(|p| p.es_aldea() && p.activo()).count() as u32
@@ -539,6 +587,17 @@ impl Asentamiento {
     /// Lo que cuesta levantar una aldea agrícola: su nivel 1, el coste adicional y el carro con su buey.
     pub fn costo_de_aldea(r: &Reglas, carro: &Costo) -> Costo {
         sumar(&[&r.pueblos.aldea.nivel(1).coste, &r.pueblos.coste_adicional, carro])
+    }
+
+    /// Lo que pidió la obra del pueblo `p` (la suya o la de su subida de nivel), sacado de las reglas: en cuanto arranca (`EnObra`) ya no se guarda
+    /// y el cliente sigue enseñando los materiales (2026-12-02). `carro`, como al marcarla.
+    pub fn costo_de_obra(r: &Reglas, p: &Pueblo, carro: &Costo) -> Costo {
+        match (p.activo(), p.es_aldea()) {
+            (false, false) => Self::costo_de_pueblo(r, p.tipo, carro),
+            (false, true) => Self::costo_de_aldea(r, carro),
+            (true, true) => r.pueblos.aldea.nivel(p.nivel + 1).coste.clone(),
+            (true, false) => r.pueblos.extractor.nivel(p.nivel + 1).coste.clone(),
+        }
     }
 
     /// Pueblos activos (aldeas agrícolas y extractores): cuentan como un edificio activo más al pagar el mantenimiento de la madre, y el gate del nivel 2 pide uno
@@ -722,25 +781,23 @@ impl Asentamiento {
         for p in self.pueblos.iter_mut().filter(|p| p.activo()) {
             let lleno = match p.sitio {
                 Sitio::Nodo(nodo) => {
-                    let Some((recurso, base)) = r.catalogo.tipo(p.tipo).produccion else { continue };
-                    // El nivel del extractor multiplica su producción base (10 / 20 / 30 en las minas, 2026-11-10).
-                    let base = base * r.pueblos.extractor.nivel(p.nivel).factor;
-                    let deseado = por(por(base, mano.pesants), (ctx.factor_tecnologia)(recurso));
+                    let Some(&(recurso, deseado)) = p.produccion(r, mano.pesants, ctx.factor_trigo, ctx.factor_tecnologia).first() else { continue };
                     let pedido = deseado.min(p.almacen.hueco(recurso));
                     let salido = if pedido > 0 { fuentes.extraer(nodo, pedido) } else { 0 };
                     p.almacen.producir(recurso, salido);
                     p.almacen.hueco(recurso) == 0
                 }
-                Sitio::Punto { fertilidad, cultivo, .. } => {
+                Sitio::Punto { cultivo, .. } => {
                     let a = &r.pueblos.aldea;
-                    let granja = r.catalogo.tipo(Tipo::Granja).nivel(1).map_or(0, |x| x.produccion_base_trigo);
-                    let cosecha = por(por(por(granja * i64::from(a.granjas(cultivo, p.nivel)), fertilidad), mano.pesants), ctx.factor_trigo);
+                    let produce = a.cultivo(cultivo).produce;
+                    // La cosecha de sus granjas va la primera de lo que rinde (la ganadera no tiene granjas y su piel es del rebaño).
+                    let cosecha = if a.granjas(cultivo, p.nivel) > 0 { p.produccion(r, mano.pesants, ctx.factor_trigo, ctx.factor_tecnologia).first().map_or(0, |&(_, n)| n) } else { 0 };
                     // El almacén local de la aldea es uno para todo lo que produce: lo que ya hay de un recurso quita sitio a los demás.
                     let recursos = p.recursos(r);
                     let hueco = |al: &Almacen| (r.pueblos.capacidad_almacen - recursos.iter().map(|&x| al.disponible(x)).sum::<Mil>()).max(0);
                     let entra = cosecha.min(hueco(&p.almacen));
                     if entra > 0 {
-                        p.almacen.producir(a.cultivo(cultivo).produce, entra);
+                        p.almacen.producir(produce, entra);
                     }
                     let libre = hueco(&p.almacen);
                     if let Some(reb) = &mut p.rebano {
@@ -849,7 +906,7 @@ mod pruebas {
         assert_eq!(r.coste_adicional, vec![(Recurso::Madera, 50_000)]);
         let a = &r.aldea;
         assert_eq!((a.nivel_madre_minimo, a.fertilidad_minima, a.separacion_a_plaza, a.separacion_a_pueblo, a.granjeros, a.nivel_maximo()), (1, 300_000, 15_000, 7_500, 30, 3));
-        assert_eq!(a.niveles.values().map(|n| (n.granjas, n.corrales)).collect::<Vec<_>>(), vec![(2, 1), (4, 2), (6, 3)]);
+        assert_eq!(a.niveles.values().map(|n| (n.granjas, n.corrales)).collect::<Vec<_>>(), vec![(2, 1), (4, 2), (6, 4)], "la ganadera, con 4 corrales en el nivel 3 desde el 2026-12-02");
         // Tanda 69 §12: la vid desde el nivel 3 de la madre y la oliva desde el 4, las dos sin corrales; la cebada desde el 3 y el sésamo desde el 4
         // (2026-11-09). Desde el 2026-11-11 el trigo va sin corrales y la ganadera, desde el nivel 1, lleva corrales y ninguna granja.
         let cultivo = |c: Cultivo| (a.cultivos[&c].produce, a.cultivos[&c].nivel_madre, a.cultivos[&c].corrales, a.cultivos[&c].granjas);
@@ -925,6 +982,7 @@ mod pruebas {
         assert_eq!(t, vec![(Recurso::Madera, 40_000), (Recurso::Oro, 12_000)]);
         let fin = 2_000 + 360 * MS_POR_MINUTO;
         assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "6 h de obra de mina de cobre");
+        assert_eq!(Asentamiento::costo_de_obra(&r, a.pueblo(1).unwrap(), &carro()), vec![(Recurso::Madera, 100_000), (Recurso::Oro, 12_000)], "en obra, lo pedido sale de las reglas");
         assert!(ev.contains(&Evento::PuebloObraIniciada { id: 1, completa_en: fin }));
         assert_eq!(a.entregar_a_pueblo(3_000, &r, 1, &[(Recurso::Madera, 1)], &mut ev), Err(ErrorPueblo::NoEstaPendiente));
         // No acaba antes de su hora; en el paso que la alcanza, queda activo.
@@ -1090,10 +1148,10 @@ mod pruebas {
         assert_eq!(p.rebano.as_ref().unwrap().cabezas, 20_050, "20 cabezas × 15 % por hora = 0,05 por minuto");
         // La leche sale del rebaño vivo, sin sacrificar: `cabezas × lechePorCabezaYHora / 60` por minuto, con la fracción en el resto del almacén.
         let leche = r.pueblos.aldea.especie("vacuno").leche_por_cabeza_y_hora;
-        assert_eq!(leche, 6 * UNO, "6 de leche por cabeza y hora");
+        assert_eq!(leche, 12 * UNO, "12 de leche por cabeza y hora desde el 2026-12-02");
         assert_eq!(p.almacen.disponible(Recurso::Leche), por(20_050, leche) / 60);
         assert!(w.0.is_empty(), "no toca ningún nodo");
-        // A los 20 minutos hay una cabeza entera por encima del pie: se sacrifica y da 60 de piel y 120 de carne.
+        // A los 20 minutos hay una cabeza entera por encima del pie: se sacrifica y da 60 de piel y 240 de carne.
         let mut minutos = 1;
         while a.pueblos[0].almacen.cantidad(Recurso::Piel) == 0 {
             a.pueblos[0].almacen = Almacen::nuevo(r.pueblos.capacidad_almacen);
@@ -1101,7 +1159,7 @@ mod pruebas {
             minutos += 1;
         }
         assert_eq!((minutos, a.pueblos[0].almacen.cantidad(Recurso::Piel), a.pueblos[0].rebano.as_ref().unwrap().cabezas), (20, 60_000, 20_016), "el rebaño crece sobre lo que ya creció");
-        assert_eq!(a.pueblos[0].almacen.cantidad(Recurso::Carne), 120_000, "la carne sale al sacrificar, junto a la piel: 120 por cabeza (ESPECIES)");
+        assert_eq!(a.pueblos[0].almacen.cantidad(Recurso::Carne), 240_000, "la carne sale al sacrificar, junto a la piel: 240 por cabeza (ESPECIES, desde el 2026-12-02)");
         assert_eq!(a.pueblos[0].carga_del_carro(&r, 500_000)[0].0, Recurso::Piel, "el carro empieza por la piel");
     }
 
@@ -1135,6 +1193,33 @@ mod pruebas {
         }
         assert_eq!(v.recursos(&r), vec![Recurso::Uva]);
         assert_eq!(v.carga_del_carro(&r, 500_000), vec![(Recurso::Uva, 10_000)]);
+    }
+
+    #[test]
+    fn lo_que_rinde_un_pueblo_por_minuto_no_para_con_el_almacen_lleno_y_la_ganadera_da_la_media_de_su_rebano() {
+        let r = Reglas::cargar();
+        let sin_tec = |_: Recurso| UNO;
+        // El extractor: 10 de cobre por minuto con la mano de obra completa, también con el almacén lleno (lo que dan sus edificios, 2026-12-02).
+        let mut a = con_pueblo_activo(&r);
+        let mano = mano_de_obra(&r.catalogo, &a.edificios, 20, 0, a.trabajadores_de_pueblos(&r));
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, &sin_tec), vec![(Recurso::Cobre, 10_000)]);
+        a.pueblos[0].almacen.producir(Recurso::Cobre, 1_000_000);
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, &sin_tec), vec![(Recurso::Cobre, 10_000)], "lleno, sigue diciendo lo que da");
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants / 2, UNO, &sin_tec), vec![(Recurso::Cobre, 5_000)], "con media mano de obra, la mitad");
+        // La ganadera: la leche de sus 20 cabezas y, de la piel y la carne, lo que crece el rebaño (0,05 cabezas por minuto) por lo que da cada cabeza.
+        let mut g = con_aldea(&r, Cultivo::Ganado);
+        g.pueblos[0].estado = EstadoPueblo::Activo;
+        g.pueblos[0].rebano = Some(Rebano { especie: "vacuno".into(), cabezas: 20_000 });
+        let mano = mano_de_obra(&r.catalogo, &g.edificios, 40, 0, g.trabajadores_de_pueblos(&r));
+        let rinde = g.pueblos[0].produccion(&r, mano.pesants, UNO, &sin_tec);
+        assert_eq!(rinde, vec![(Recurso::Leche, 4_000), (Recurso::Carne, 12_000), (Recurso::Piel, 3_000)], "20 × 12 / 60 de leche; 0,05 × 60 de piel y 0,05 × 240 de carne");
+        // Lo mismo que entra en su almacén al extraer (la leche, en el mismo minuto).
+        let (mut w, mut ev) = (Mundo::default(), vec![]);
+        g.extraer_pueblos(&r, &mano, &ctx(), &mut w, &mut ev);
+        assert_eq!(g.pueblos[0].almacen.disponible(Recurso::Leche), por(20_050, 12 * UNO) / 60, "la extracción usa las cabezas tras crecer");
+        // Un pueblo que aún es obra no rinde nada.
+        g.pueblos[0].estado = EstadoPueblo::EnObra { completa_en: 1 };
+        assert!(g.pueblos[0].produccion(&r, mano.pesants, UNO, &sin_tec).is_empty());
     }
 
     #[test]
@@ -1227,6 +1312,7 @@ mod pruebas {
         let t = 1_000 * MS_POR_MINUTO;
         a.entregar_a_pueblo(t, &r, 1, &[(Recurso::Madera, 180_000), (Recurso::Piedra, 60_000)], &mut ev).unwrap();
         assert_eq!(a.pueblo(1).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 120 * MS_POR_MINUTO }));
+        assert_eq!(Asentamiento::costo_de_obra(&r, a.pueblo(1).unwrap(), &carro()), vec![(Recurso::Madera, 180_000), (Recurso::Piedra, 60_000)], "la del nivel 2");
         a.completar_pueblos(t + 119 * MS_POR_MINUTO, &r, &mut ev);
         assert_eq!(a.pueblo(1).unwrap().nivel, 1);
         a.completar_pueblos(t + 120 * MS_POR_MINUTO, &r, &mut ev);
@@ -1293,7 +1379,7 @@ mod pruebas {
         a.completar_pueblos(240 * MS_POR_MINUTO, &r, &mut ev);
         assert_eq!(a.pueblo(1).unwrap().rebano, Some(Rebano { especie: "vacuno".into(), cabezas: 20_000 }), "20 por corral, 1 corral");
         // Caben 6 cabezas en los carros: quiere 10 (la mitad de 20) y se lleva 6, con su carne y su piel.
-        assert_eq!(a.saquear_rebano(&r, 1, |_| 6), (6, vec![(Recurso::Carne, 720_000), (Recurso::Piel, 360_000)]), "120 de carne y 60 de piel por cabeza");
+        assert_eq!(a.saquear_rebano(&r, 1, |_| 6), (6, vec![(Recurso::Carne, 1_440_000), (Recurso::Piel, 360_000)]), "240 de carne y 60 de piel por cabeza");
         assert_eq!(a.pueblo(1).unwrap().rebano.as_ref().unwrap().cabezas, 14_000);
         assert_eq!(a.saquear_rebano(&r, 1, |_| 100).0, 7, "la mitad de 14");
         assert_eq!(a.saquear_rebano(&r, 99, |_| 100), (0, vec![]), "sin rebaño no hay nada que llevarse");

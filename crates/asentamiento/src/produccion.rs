@@ -350,9 +350,9 @@ mod pruebas {
     fn cada_receta_de_la_comida_convierte_su_materia_en_su_bien_con_la_mano_de_obra_entera() {
         let cat = Reglas::cargar().catalogo;
         // (edificio, materia, bien, bien por minuto, materia por unidad). Producción de la entrada 83 §7: harina y pan 10, queso 5, vino y aceite 8.
-        // El molino y el horno gastan 1 por unidad; los demás, 2.
+        // El molino gasta medio trigo por harina (1 trigo da 2 harinas, 2026-12-02); el horno, 1 por unidad; los demás, 2.
         let casos = [
-            (Tipo::Molino, Recurso::Trigo, Recurso::Harina, 10_000, 1_000),
+            (Tipo::Molino, Recurso::Trigo, Recurso::Harina, 10_000, 500),
             (Tipo::Horno, Recurso::Harina, Recurso::Pan, 10_000, 1_000),
             (Tipo::Quesera, Recurso::Leche, Recurso::Queso, 5_000, 2_000),
             (Tipo::Bodega, Recurso::Uva, Recurso::Vino, 8_000, 2_000),
@@ -441,9 +441,9 @@ mod pruebas {
             recetas(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &[0; N]);
             (a.cantidad(Recurso::Harina), a.cantidad(Recurso::Trigo))
         };
-        assert_eq!(molino(false, 100_000), (10_000, 90_000), "sin buey, la receta: 10 de harina por minuto");
-        assert_eq!(molino(true, 100_000), (20_000, 80_000), "con buey (`factorBuey` 2), el doble de harina con el mismo trigo por unidad");
-        assert_eq!(molino(true, 6_000), (6_000, 0), "y sigue limitado por el trigo que hay");
+        assert_eq!(molino(false, 100_000), (10_000, 95_000), "sin buey, la receta: 10 de harina por minuto, con medio trigo cada una");
+        assert_eq!(molino(true, 100_000), (20_000, 90_000), "con buey (`factorBuey` 2), el doble de harina con el mismo trigo por unidad");
+        assert_eq!(molino(true, 6_000), (12_000, 0), "y sigue limitado por el trigo que hay");
     }
 
     #[test]
@@ -465,6 +465,23 @@ mod pruebas {
         let (sin_pausar, sin_carne) = (reserva(&[]), reserva(&[Recurso::Carne]));
         assert!(sin_pausar[Recurso::Carne.indice()] > 0 && sin_pausar[Recurso::Pan.indice()] > 0, "se reserva lo que se come de cada bien");
         assert_eq!(sin_carne[Recurso::Carne.indice()], 0, "lo pausado no se reserva");
+    }
+
+    /// 2026-12-02: se come después de producir y de los talleres, así que con el almacén vacío la previsión es 0 y no protegía nada; la reserva toma lo más entre la previsión
+    /// y lo que se comió de verdad el último paso.
+    #[test]
+    fn con_el_almacen_vacio_la_reserva_protege_lo_que_se_comio_el_ultimo_minuto() {
+        use crate::asentamiento::con_lo_comido;
+        let mut comido = [0; N];
+        (comido[Recurso::Trigo.indice()], comido[Recurso::Carne.indice()]) = (60_000, 5_000);
+        let comida = con_lo_comido(vec![], &comido);
+        assert_eq!((comida.len(), comida.contains(&(Recurso::Trigo, 60_000)), comida.contains(&(Recurso::Carne, 5_000))), (2, true, true), "solo lo que se comió");
+        assert_eq!(reserva_dinamica(&vec![], &comida, 8, 8)[Recurso::Trigo.indice()], 480_000, "8 minutos de lo que comió");
+        let mut con_prevision = con_lo_comido(vec![(Recurso::Trigo, 90_000), (Recurso::Carne, 1_000), (Recurso::Pan, 2_000)], &comido);
+        con_prevision.sort();
+        let mut esperado = vec![(Recurso::Trigo, 90_000), (Recurso::Carne, 5_000), (Recurso::Pan, 2_000)];
+        esperado.sort();
+        assert_eq!(con_prevision, esperado, "con previsión, lo más de las dos en cada recurso");
     }
 
     #[test]

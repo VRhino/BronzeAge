@@ -289,6 +289,9 @@ pub struct Nucleo {
     cache: viaje::CacheViaje,
     /// El espacio del mundo (rejilla de encuentros y perseguidores): se reconstruye del estado, no entra en el hash ni en las fotos.
     espacio: espacio::Espacio,
+    /// La versión que trae la última suma de un hecho a los contadores de los logros (`contar`, `subir_record`): suben sin tocar nada del `HEROE`, y quien reanuda desde antes los recibe
+    /// (2026-12-02). No se persiste: tras parar, quien reanuda desde antes recibe la foto.
+    contadores_en: u64,
     /// Las columnas que están rehaciendo su plan por una persecución en este instante (para no repetir una en la misma cascada). Vacío entre órdenes.
     siguiendo: Vec<u64>,
     /// Las batallas que salieron del estado al cumplir su retención y aún no recogió quien las persiste (`tomar_batallas_retiradas`): no entra en el hash ni
@@ -429,6 +432,7 @@ impl Nucleo {
             recuperado: false,
             cache: viaje::CacheViaje::default(),
             espacio: espacio::Espacio::nuevo(),
+            contadores_en: 0,
             siguiendo: Vec::new(),
             retiradas: Vec::new(),
             id_partida: None,
@@ -466,6 +470,10 @@ impl Nucleo {
     }
     pub fn version(&self) -> u64 {
         self.estado.version
+    }
+    /// La versión que trae la última suma de un hecho a los contadores de los logros (0: ninguna desde que arrancó).
+    pub fn contadores_en(&self) -> u64 {
+        self.contadores_en
     }
     pub fn mundo_hash(&self) -> &str {
         &self.mundo_hash

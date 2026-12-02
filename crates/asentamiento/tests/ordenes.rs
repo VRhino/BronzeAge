@@ -86,7 +86,7 @@ macro_rules! exterior {
             ciudadanos: 0,
             distancia_capital: 0,
             comida_guarnicion: vec![],
-            saciedad: UNO,
+            nutrido: Default::default(),
             felicidad_extra: UNO,
             nobleza_extra: UNO,
             recaudacion_extra: UNO,

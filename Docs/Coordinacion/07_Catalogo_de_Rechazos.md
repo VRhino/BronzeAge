@@ -352,7 +352,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `reclutamiento.sin_poblacion` | `RECLUTAMIENTO_SIN_POBLACION` | — |
 | `reclutamiento.sin_edificio` | `RECLUTAMIENTO_SIN_EDIFICIO` | — |
 | `reclutamiento.sin_recursos` | `RECLUTAMIENTO_SIN_RECURSOS` | — |
-| `reclutamiento.sin_reserva_de_trigo` | `RECLUTAMIENTO_SIN_RESERVA_DE_TRIGO` | — |
 
 ### El héroe, sus puntos, loadouts, escuadras y guarnición (`ErrorHeroe`)
 

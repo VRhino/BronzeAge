@@ -218,11 +218,20 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.auto_construccion_pausada = eco.auto_pausada;
     p.recetas_pausadas = eco.recetas_pausadas.iter().map(|r| r.nombre().to_owned()).collect();
     p.consumo_pausado = eco.consumo_pausado.iter().map(|r| r.nombre().to_owned()).collect();
-    // Lo que come por minuto (2026-11-19): la población y, aparte, la guarnición (el campamento de sus residentes), que come después de ella.
-    let poblacion = eco.comida_de_poblacion(datos);
-    let guarnicion = n.comida_de_guarnicion(id, &poblacion);
+    // Lo que come por minuto (2026-11-19): la población y, aparte, la guarnición (el campamento de sus residentes), que come después de ella. Desde el 2026-12-02, lo que comieron de
+    // verdad en el último paso, con su necesidad y la saciedad; antes del primer paso (la saciedad aún a 0), la previsión con el almacén de ahora.
+    let t = &eco.tendencia;
+    let comido = |v| asentamiento::asentamiento::con_lo_comido(vec![], v);
+    let (poblacion, guarnicion) = if t.saciedad > 0 {
+        (comido(&t.comida_poblacion), comido(&t.comida_guarnicion))
+    } else {
+        let poblacion = eco.comida_de_poblacion(datos);
+        let guarnicion = n.comida_de_guarnicion(id, &poblacion);
+        (poblacion, guarnicion)
+    };
     p.comida_poblacion = Some(cantidades(poblacion));
     p.comida_guarnicion = Some(cantidades(guarnicion));
+    (p.necesidad_poblacion, p.necesidad_guarnicion, p.saciedad) = (t.necesidad_poblacion, t.necesidad_guarnicion, t.saciedad);
     p.reserva_manual = Some(cantidades(TODOS.iter().copied().zip(eco.reserva_manual).filter(|&(_, v)| v != 0)));
     p.misiones = super::propios::misiones(n, crate::misiones::Dueno::Asentamiento(id));
     p.tablon = super::propios::tablon(n, crate::misiones::Dueno::Asentamiento(id));

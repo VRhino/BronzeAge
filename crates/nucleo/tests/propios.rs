@@ -884,6 +884,7 @@ async fn los_pueblos_y_las_avanzadas_de_la_faccion_viajan_en_resumen_con_su_obra
     let p = pueblos(&foto.entidades);
     assert_eq!((p.len(), p[0].id.as_str(), p[0].asentamiento_madre_id.as_str(), p[0].tipo_extractor.as_str(), p[0].carro_acarreo_id.clone()), (1, pueblo_id.as_str(), as_a.as_str(), "minaCobre", Some(ids::caravana(carro))));
     assert!(p[0].posicion.is_some() && p[0].almacen_local.as_ref().unwrap().capacidad > 0);
+    assert!(p[0].almacen_local.as_ref().unwrap().produccion_por_minuto > 0, "el pueblo activo dice lo que rinde por minuto");
     let k = caravanas(&foto.entidades);
     assert_eq!((k.len(), k[0].tipo, k[0].pueblo_id.clone()), (1, pb::TipoCaravana::CaravanaDeAcarreo as i32, Some(pueblo_id.clone())));
     assert!(obras(&foto.entidades).is_empty() && avanzadas(&foto.entidades).is_empty());

@@ -280,7 +280,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         ciudadanos: 1,
         distancia_capital: 0,
         comida_guarnicion: vec![],
-        saciedad: UNO,
+        nutrido: Default::default(),
         felicidad_extra: UNO,
         nobleza_extra: UNO,
         recaudacion_extra: UNO,
