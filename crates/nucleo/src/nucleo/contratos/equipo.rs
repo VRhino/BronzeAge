@@ -86,13 +86,6 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario, comandante], valores, ..EventoNucleo::nuevo("mercenarios.prestamo_devuelto", t, datos) });
     }
 
-    /// El comandante de `mercenario`, si va en un Séquito: se toca cuando cambia lo que su `HEROE` enseña del equipo del mercenario.
-    pub(in crate::nucleo) fn tocar_comandante_de(&mut self, mercenario: u64) {
-        if let Some(comandante) = self.estado.contratos.contratos.get(&mercenario).and_then(Contrato::comandante) {
-            self.tr.tocar(Clase::Heroe, comandante);
-        }
-    }
-
     // ───────────────────────────── Órdenes del comandante ─────────────────────────────
 
     /// `equipar_a_mercenario` (§3.7): el comandante, junto al mercenario en una plaza, un pueblo o un campamento y sin tropa de ninguno de los dos en batalla, le pone la pieza de la casilla `casilla` de la

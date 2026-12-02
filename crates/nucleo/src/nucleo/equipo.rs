@@ -47,14 +47,12 @@ impl Nucleo {
                 self.exigir_lugar_de_equipar(p, *heroe)?;
                 let h = &mut self.heroe_mut(*heroe).heroe;
                 h.equipo.equipar(&mut h.mochila, &mr.objetos, *casilla).map_err(|e| rechazo(rechazo_de_equipo(e)))?;
-                self.tocar_comandante_de(*heroe);
                 self.emitir_propio(t, "heroe.equipo_cambiado", vec![], vec![("heroe", *heroe as i64)]);
             }
             Comando::DesequiparObjeto { heroe, hueco } => {
                 self.exigir_lugar_de_equipar(p, *heroe)?;
                 let h = &mut self.heroe_mut(*heroe).heroe;
                 h.equipo.quitar(&mut h.mochila, &mr.objetos, *hueco).map_err(|e| rechazo(rechazo_de_equipo(e)))?;
-                self.tocar_comandante_de(*heroe);
                 self.emitir_propio(t, "heroe.equipo_cambiado", vec![], vec![("heroe", *heroe as i64)]);
             }
             Comando::GuardarObjeto { heroe, casilla, cantidad } => {

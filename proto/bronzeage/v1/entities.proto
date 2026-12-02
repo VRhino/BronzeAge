@@ -100,7 +100,7 @@ message MiembroFaccion {
 
 // ───────────────────────────── Mercenarios por contrato (Mercenarios_Por_Contrato, 2026-11-01) ─────────────────────────────
 
-// Un contrato vigente: en `Faccion.contratos` (los de la Facción), en el `Heroe.contrato` del propio mercenario y, el de un Séquito, en `Heroe.sequito` de su comandante.
+// Un contrato vigente: en `Faccion.contratos` (los de la Facción), en el `Heroe.contrato` del propio mercenario y, el de un Séquito, en `Heroe.sequito` de su comandante (con lo que solo él ve del mercenario).
 message Contrato {
   string mercenario_id = 1;
   string faccion_id = 2;                 // vacío en un Séquito personal (`comandante_id`): lo paga un héroe, no una Facción; lo lleva el permanente cedido, que sigue siendo de la Facción
@@ -123,6 +123,22 @@ message Contrato {
   optional Equipamiento equipamiento = 21;   // lo que lleva puesto el mercenario: solo en `Heroe.sequito`, para su comandante (el mercenario lo ve en su `Heroe.equipamiento`)
   repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
   optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
+  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Faccion.contratos` ni en el `Heroe.contrato` del mercenario.
+  repeated ItemInstancia mochila = 24;       // su mochila, cada pieza con su casilla (la de `equipar_a_mercenario` sin `prestada`)
+  repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
+  optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
+  optional UbicacionHeroe ubicacion = 27;    // dónde está
+}
+
+// Una escuadra de un mercenario del Séquito, como la ve su comandante (`Contrato.escuadras`).
+message EscuadraDelSequito {
+  string id = 1;
+  string tropa_id = 2;
+  uint32 cantidad = 3;
+  uint32 nivel = 4;
+  bool prestada = 5;                     // prestada por un campamento
+  uint32 liderazgo = 6;                  // lo que gasta de su Liderazgo
+  bool en_loadout_activo = 7;
 }
 
 // La lealtad de una pareja de comandante y mercenario (Mercenarios_Por_Contrato §8.5) y el descuento que da hoy en el contrato personal.
