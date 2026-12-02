@@ -11,7 +11,7 @@
 //! población queda quieta, y si la nutrición vuelve a 0 vuelve la mortalidad.
 
 use crate::almacen::Almacen;
-use crate::datos::{por, razon, BienDeConsumo, ReglasPoblacion, UNO};
+use crate::datos::{por, razon, BienDeConsumo, Categoria, ReglasPoblacion, UNO};
 use crate::recurso::Recurso;
 use base::Mil;
 
@@ -82,6 +82,42 @@ fn mueren(clase: &mut i64, resto: &mut Mil, fraccion: i64) -> i64 {
     muertos
 }
 
+/// Tope de iteraciones del punto fijo de la saciedad (la sucesión crece y está acotada: en la práctica converge en menos de cinco).
+const ITERACIONES_DE_SACIEDAD: usize = 8;
+
+/// Lo que se come de un bien en un minuto y cuánto de su parte nominal es (ppm, de 0 a `UNO`).
+struct Toma<'a> {
+    bien: &'a BienDeConsumo,
+    comido: Mil,
+    cobertura: i64,
+}
+
+/// La comida de un minuto: su saciedad, la necesidad ya dividida por ella (`N`) y lo que se toma de cada bien con algo en el almacén.
+struct Comida<'a> {
+    saciedad: i64,
+    necesidad: Mil,
+    tomas: Vec<Toma<'a>>,
+}
+
+/// `min(1, comido / parte)`; sin parte, nada cubierto.
+fn cobertura(comido: Mil, parte: Mil) -> i64 {
+    if parte > 0 { razon(comido, parte).min(UNO) } else { 0 }
+}
+
+/// Reparte `cantidad` a partes iguales entre estos bienes básicos, tomándolos de `almacen`; lo que uno no tiene lo ponen los demás (relleno por agua: de menor a mayor
+/// disponible, cada uno toma `min(disponible, lo que queda / los que quedan)`). Devuelve lo que toma cada uno, en el orden dado.
+pub fn repartir_entre_basicos<'a>(basicos: impl Iterator<Item = &'a BienDeConsumo>, almacen: &Almacen, cantidad: Mil) -> Vec<(&'a BienDeConsumo, Mil)> {
+    let mut tomas: Vec<(&BienDeConsumo, Mil)> = basicos.map(|b| (b, 0)).collect();
+    let mut orden: Vec<usize> = (0..tomas.len()).collect();
+    orden.sort_by_key(|&i| (almacen.disponible(tomas[i].0.recurso), i));
+    let mut queda = cantidad;
+    for (puestos, &i) in (1..=orden.len()).rev().zip(&orden) {
+        tomas[i].1 = (queda / puestos as i64).min(almacen.disponible(tomas[i].0.recurso).max(0));
+        queda -= tomas[i].1;
+    }
+    tomas
+}
+
 impl Poblacion {
     pub fn nueva(r: &ReglasPoblacion) -> Self {
         Self { pesants: r.pesants_inicial / 1000, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: r.hambre.nutricion_inicial, recuperando: false }
@@ -97,67 +133,69 @@ impl Poblacion {
         (self.pesants, self.artesanos, self.nobleza)
     }
 
-    /// Trigo que come toda la población en un minuto (milésimas), sin importar la clase.
-    pub fn consumo_por_minuto(&self, r: &ReglasPoblacion, e: &Entorno) -> Mil {
-        por(por(self.total() * 1000, r.consumo_por_habitante), e.factor_consumo)
-    }
-
-    /// Lo que pide cada clase de un bien en un minuto (milésimas): sus habitantes por la ración del bien, y por el consumo de las políticas. Cero
-    /// si la clase no lo come.
-    fn pedido_de_bien(&self, bien: &BienDeConsumo, e: &Entorno) -> [Mil; 3] {
-        let habitantes = [self.pesants, self.artesanos, self.nobleza];
-        std::array::from_fn(|c| if bien.clases[c] { por(por(habitantes[c] * 1000, bien.racion), e.factor_consumo) } else { 0 })
-    }
-
-    /// Lo que la población comería en el próximo minuto (milésimas por recurso, 2026-11-19: «cuánto come su población»), con las reglas de [`Poblacion::nutrir`] y sin
-    /// tocar nada: de cada bien de consumo que no esté en `pausados`, lo que tomaría con lo que hay en `almacen`; del trigo, lo que falta hasta la necesidad entera, aunque
-    /// no lo haya. `factor_consumo` es el de las políticas (ppm). Solo los recursos con algo, en el orden de los bienes y el trigo al final.
+    /// Lo que la población comería en el próximo minuto (milésimas por recurso), con las reglas de [`Poblacion::nutrir`] y sin tocar nada: de cada bien de consumo que no esté en
+    /// `pausados`, lo que tomaría con lo que hay en `almacen`. `factor_consumo` es el de las políticas (ppm). Solo los recursos con algo.
     pub fn comida_prevista(&self, r: &ReglasPoblacion, factor_consumo: i64, pausados: &[Recurso], almacen: &Almacen) -> Vec<(Recurso, Mil)> {
-        let habitantes = [self.pesants, self.artesanos, self.nobleza];
-        let necesidad = por(por(self.total() * 1000, r.consumo_por_habitante), factor_consumo);
-        let mut comido = 0;
-        let mut out = Vec::new();
-        for bien in r.bienes.iter().filter(|b| !pausados.contains(&b.recurso)) {
-            let pedido: Mil = (0..3).filter(|&c| bien.clases[c]).map(|c| por(por(habitantes[c] * 1000, bien.racion), factor_consumo)).sum();
-            let toma = pedido.min(almacen.disponible(bien.recurso).max(0));
-            if toma > 0 {
-                out.push((bien.recurso, toma));
-                comido += toma;
-            }
-        }
-        let trigo = (necesidad - comido).max(0);
-        if trigo > 0 {
-            out.push((Recurso::Trigo, trigo));
-        }
-        out
+        self.comida(r, factor_consumo, pausados, almacen).tomas.iter().filter(|t| t.comido > 0).map(|t| (t.bien.recurso, t.comido)).collect()
     }
 
-    /// Un minuto de comida y hambre (`avanzarNutricionPoblacion`). Cada clase toma del `almacen` los bienes de `BIENES_DE_CONSUMO` que come, hasta su
-    /// ración (un bien que no llega para todas se reparte en proporción a lo que pide cada una), salvo los `pausados` (2026-11-10: no se comen, como si no
-    /// quedaran); lo que falte hasta la necesidad lo pone el trigo.
-    /// Devuelve el modificador de crecimiento de cada clase (ppm) para [`Poblacion::crecer`]: de cada bien, `1 + (M − 1) × comido / ración`, y todos
-    /// multiplicados; sin bienes, `UNO`. Con la nutrición en el umbral (0) la plaza entra en recuperación y muere la fracción de cada clase; al
-    /// llegar a 100 la recuperación termina.
-    pub fn nutrir(&mut self, r: &ReglasPoblacion, e: &Entorno, pausados: &[Recurso], almacen: &mut Almacen, sucesos: &mut Vec<Suceso>) -> [Mil; 3] {
+    /// La saciedad (ppm, `UNO` o más) con la que comería la población el próximo minuto: la que [`Poblacion::nutrir`] usará con este almacén.
+    pub fn saciedad(&self, r: &ReglasPoblacion, factor_consumo: i64, pausados: &[Recurso], almacen: &Almacen) -> i64 {
+        self.comida(r, factor_consumo, pausados, almacen).saciedad
+    }
+
+    /// La comida de un minuto con el almacén tal cual está (Consumo_Y_Saciedad §3): la saciedad por punto fijo y lo que se come con ella.
+    fn comida<'a>(&self, r: &'a ReglasPoblacion, factor_consumo: i64, pausados: &[Recurso], almacen: &Almacen) -> Comida<'a> {
+        let base = por(por(self.total() * 1000, r.consumo_por_habitante), factor_consumo);
+        let acompanamiento = por(por(self.total() * 1000, r.acompanamiento_por_cabeza), factor_consumo);
+        let candidatos: Vec<&BienDeConsumo> = r.bienes.iter().filter(|b| !pausados.contains(&b.recurso) && almacen.disponible(b.recurso) > 0).collect();
+        let con = |saciedad: i64| {
+            let necesidad = razon(base, saciedad);
+            let parte = razon(acompanamiento, saciedad);
+            let mut tomas: Vec<Toma> = candidatos
+                .iter()
+                .filter(|b| b.categoria != Categoria::Basico)
+                .map(|&bien| {
+                    let comido = parte.min(almacen.disponible(bien.recurso));
+                    Toma { bien, comido, cobertura: cobertura(comido, parte) }
+                })
+                .collect();
+            let grueso = (necesidad - tomas.iter().map(|t| t.comido).sum::<Mil>()).max(0);
+            let basicos = repartir_entre_basicos(candidatos.iter().copied().filter(|b| b.categoria == Categoria::Basico), almacen, grueso);
+            let parte_basico = grueso / basicos.len().max(1) as i64;
+            tomas.extend(basicos.into_iter().map(|(bien, comido)| Toma { bien, comido, cobertura: cobertura(comido, parte_basico) }));
+            (necesidad, tomas)
+        };
+        let mut saciedad = UNO;
+        let (mut necesidad, mut tomas) = con(saciedad);
+        for _ in 0..ITERACIONES_DE_SACIEDAD {
+            let nueva = UNO + tomas.iter().map(|t| por(t.bien.aporte, t.cobertura)).sum::<i64>();
+            if nueva == saciedad {
+                break;
+            }
+            saciedad = nueva;
+            (necesidad, tomas) = con(saciedad);
+        }
+        Comida { saciedad, necesidad, tomas }
+    }
+
+    /// Un minuto de comida y hambre (`avanzarNutricionPoblacion`). La población come del `almacen` con las reglas de [`Poblacion::comida`] (saciedad, acompañamiento y básicos a
+    /// partes iguales), salvo los `pausados` (2026-11-10: no se comen, como si no quedaran); sin trigo no hay red: lo que no cubra el resto es hambre.
+    /// Devuelve el modificador de crecimiento de cada clase (ppm) para [`Poblacion::crecer`]: de cada bien, `1 + (M − 1) × cobertura` para las clases que lo reciben, y todos
+    /// multiplicados; sin bienes, `UNO`; y la saciedad del minuto, que la guarnición de la plaza necesita. Con la nutrición en el umbral (0) la plaza entra en recuperación y muere
+    /// la fracción de cada clase; al llegar a 100 la recuperación termina.
+    pub fn nutrir(&mut self, r: &ReglasPoblacion, e: &Entorno, pausados: &[Recurso], almacen: &mut Almacen, sucesos: &mut Vec<Suceso>) -> ([Mil; 3], i64) {
         let h = &r.hambre;
-        let consumo = self.consumo_por_minuto(r, e);
+        let comida = self.comida(r, e.factor_consumo, pausados, almacen);
         let mut modificadores = [UNO; 3];
         let mut comido = 0;
-        for bien in r.bienes.iter().filter(|b| !pausados.contains(&b.recurso)) {
-            let pedido = self.pedido_de_bien(bien, e);
-            let total: Mil = pedido.iter().sum();
-            if total == 0 {
-                continue;
-            }
-            let cobertura = razon(almacen.disponible(bien.recurso), total).min(UNO);
-            let por_clase = pedido.map(|p| por(p, cobertura));
-            comido += almacen.consumir(bien.recurso, por_clase.iter().sum());
-            for clase in (0..3).filter(|&c| pedido[c] > 0) {
-                modificadores[clase] = por(modificadores[clase], UNO + por(bien.modificador - UNO, razon(por_clase[clase], pedido[clase])));
+        for toma in &comida.tomas {
+            comido += almacen.consumir(toma.bien.recurso, toma.comido);
+            for clase in (0..3).filter(|&c| toma.bien.clases[c]) {
+                modificadores[clase] = por(modificadores[clase], UNO + por(toma.bien.modificador - UNO, toma.cobertura));
             }
         }
-        comido += almacen.consumir(Recurso::Trigo, (consumo - comido).max(0));
-        let suministro = if consumo > 0 { razon(comido, consumo).min(UNO) } else { UNO };
+        let suministro = if comida.necesidad > 0 { razon(comido, comida.necesidad).min(UNO) } else { UNO };
         self.nutricion = if suministro >= UNO {
             (self.nutricion + h.regeneracion_por_minuto).min(100_000)
         } else {
@@ -174,7 +212,7 @@ impl Poblacion {
         } else if self.nutricion >= 100_000 {
             self.recuperando = false;
         }
-        modificadores
+        (modificadores, comida.saciedad)
     }
 
     /// Un minuto de crecimiento (`crecerPoblacion`): las tres clases a la vez, con el techo del nivel repartido en proporción. La tasa se
@@ -283,36 +321,34 @@ mod pruebas {
     }
 
     #[test]
-    fn la_comida_prevista_es_lo_que_come_el_minuto_siguiente_y_sin_trigo_dice_lo_que_falta() {
+    fn la_comida_prevista_y_la_saciedad_son_las_que_luego_usa_nutrir_y_lo_pausado_no_se_come() {
         let r = Reglas::cargar().poblacion;
         let p = con(200, 60, 10, 100_000);
-        let todo: Vec<(Recurso, Mil)> = r.bienes.iter().map(|b| (b.recurso, 3_000)).chain([(Recurso::Trigo, 1_000_000)]).collect();
-        for pausados in [vec![], vec![r.bienes[0].recurso]] {
+        let todo: Vec<(Recurso, Mil)> = r.bienes.iter().map(|b| (b.recurso, 30_000)).collect();
+        for pausados in [vec![], vec![Recurso::Carne], vec![Recurso::Trigo, Recurso::Vino]] {
             let mut almacen = con_bienes(&todo);
             let antes = almacen.clone();
             let prevista = p.comida_prevista(&r, UNO, &pausados, &almacen);
-            p.clone().nutrir(&r, &entorno(), &pausados, &mut almacen, &mut vec![]);
-            let comido: Vec<(Recurso, Mil)> = r.bienes.iter().map(|b| b.recurso).chain([Recurso::Trigo]).map(|x| (x, antes.disponible(x) - almacen.disponible(x))).filter(|&(_, n)| n > 0).collect();
+            let saciedad = p.saciedad(&r, UNO, &pausados, &almacen);
+            let (_, s) = p.clone().nutrir(&r, &entorno(), &pausados, &mut almacen, &mut vec![]);
+            let mut comido: Vec<(Recurso, Mil)> = r.bienes.iter().map(|b| (b.recurso, antes.disponible(b.recurso) - almacen.disponible(b.recurso))).filter(|&(_, n)| n > 0).collect();
             let mut a = prevista.clone();
             a.sort();
-            let mut b = comido;
-            b.sort();
-            assert_eq!(a, b, "con {pausados:?} pausados");
+            comido.sort();
+            assert_eq!(a, comido, "con {pausados:?} pausados");
+            assert_eq!(saciedad, s);
             assert!(pausados.iter().all(|x| prevista.iter().all(|(y, _)| y != x)), "lo pausado no se come");
         }
-        // Sin nada en el almacén: todo en trigo, aunque no lo haya (pasaría hambre).
-        let vacio = con_bienes(&[]);
-        assert_eq!(p.comida_prevista(&r, UNO, &[], &vacio), vec![(Recurso::Trigo, p.consumo_por_minuto(&r, &entorno()))]);
+        // Sin nada en el almacén no se come nada: ya no hay trigo que rellene lo que falta.
+        assert!(p.comida_prevista(&r, UNO, &[], &con_bienes(&[])).is_empty());
     }
 
     #[test]
     fn el_consumo_es_una_decima_por_habitante_y_el_racionamiento_lo_baja() {
         let r = Reglas::cargar().poblacion;
         let p = Poblacion::nueva(&r);
-        let mut e = entorno();
-        assert_eq!(p.consumo_por_minuto(&r, &e), 2_000, "20 habitantes × 0,1");
-        e.factor_consumo = 800_000;
-        assert_eq!(p.consumo_por_minuto(&r, &e), 1_600);
+        assert_eq!(p.comida_prevista(&r, UNO, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, 2_000)], "20 habitantes × 0,1, solo de trigo");
+        assert_eq!(p.comida_prevista(&r, 800_000, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, 1_600)]);
     }
 
     #[test]
@@ -349,7 +385,7 @@ mod pruebas {
         let r = Reglas::cargar().poblacion;
         let (mut p, e, mut s) = (Poblacion::nueva(&r), entorno(), vec![]);
         for _ in 0..4 {
-            assert_eq!(p.nutrir(&r, &e, &[], &mut trigo(0), &mut s), SIN_BIENES);
+            assert_eq!(p.nutrir(&r, &e, &[], &mut trigo(0), &mut s).0, SIN_BIENES);
         }
         assert!(s.is_empty() && !p.recuperando, "con nutrición 20 todavía no muere nadie ni hay recuperación");
         p.nutrir(&r, &e, &[], &mut trigo(0), &mut s);
@@ -425,122 +461,108 @@ mod pruebas {
         assert!(continua(&p) > antes);
     }
 
-    /// Ración de un bien por cabeza y minuto y su modificador, del bloque `BIENES_DE_CONSUMO` (ppm).
-    fn bien(r: &ReglasPoblacion, recurso: Recurso) -> (i64, i64) {
-        let b = r.bienes.iter().find(|b| b.recurso == recurso).expect("el bien está en BIENES_DE_CONSUMO");
-        (b.racion, b.modificador)
+    /// Un almacén con 10.000 unidades de cada uno de estos bienes: de sobra para cualquier ejemplo.
+    fn con_de_sobra(bienes: &[Recurso]) -> Almacen {
+        con_bienes(&bienes.iter().map(|&b| (b, 10_000_000)).collect::<Vec<_>>())
+    }
+
+    use Recurso::{Aceite, AceiteSesamo, Carne, Cerveza, Pan, Queso, Trigo, Vino};
+
+    #[test]
+    fn la_saciedad_de_los_ejemplos_del_diseno_con_cada_bien_a_su_parte_entera() {
+        // 1000 pesants necesitan 100 por minuto sin saciedad (100_000 milésimas). Cada fila: lo que hay en el almacén, la saciedad y el % de la necesidad base que se come.
+        let r = Reglas::cargar().poblacion;
+        let p = con(1000, 0, 0, 100_000);
+        let filas: [(&[Recurso], i64); 5] = [
+            (&[Trigo], UNO),
+            (&[Trigo, Carne], 1_150_000),
+            (&[Trigo, Carne, Pan, Queso], 1_450_000),
+            (&[Trigo, Carne, Pan, Queso, Vino, Cerveza], 2_050_000),
+            (&[Trigo, Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo], 3_050_000),
+        ];
+        for (bienes, saciedad) in filas {
+            let mut a = con_de_sobra(bienes);
+            let (_, s) = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+            assert_eq!(s, saciedad, "con {bienes:?}");
+            let comido: Mil = bienes.iter().map(|&b| 10_000_000 - a.disponible(b)).sum();
+            assert_eq!(comido, razon(100_000, saciedad), "come la necesidad base entre la saciedad con {bienes:?}");
+        }
     }
 
     #[test]
-    fn el_ejemplo_del_diseno_400_pesants_con_8_de_pan_comen_8_de_pan_8_de_carne_y_24_de_trigo_y_crecen_por_1_8() {
+    fn el_acompanamiento_come_su_parte_y_el_grueso_se_reparte_a_partes_iguales_entre_los_basicos() {
         let r = Reglas::cargar().poblacion;
-        let mut p = con(400, 0, 0, 100_000);
-        let mut a = con_bienes(&[(Recurso::Pan, 8_000), (Recurso::Carne, 100_000), (Recurso::Trigo, 100_000)]);
-        // Necesidad 400 × 0,1 = 40; piden pan 400 × 0,04 = 16 (llega la mitad: ×1,5) y carne 400 × 0,02 = 8 (entera: ×1,2). Lo que falta, 40 − 8 − 8, es trigo.
-        assert_eq!(bien(&r, Recurso::Pan), (40_000, 2_000_000), "las cifras del ejemplo son las del bloque");
-        let m = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
-        assert_eq!(m, [1_800_000, UNO, UNO]);
-        assert_eq!([Recurso::Pan, Recurso::Carne, Recurso::Trigo].map(|x| a.disponible(x)), [0, 92_000, 76_000]);
-        assert_eq!(p.nutricion, 100_000, "con la necesidad cubierta no hay hambre");
+        // Con vino (2 por cada 1000 habitantes y minuto, entre la saciedad 1,3) y 3 básicos de sobra: S = 1 + 0,3 (vino) + 0,15 (carne) + 0,15 (pan).
+        let p = con(1000, 0, 0, 100_000);
+        let mut a = con_de_sobra(&[Trigo, Carne, Pan, Vino]);
+        let (_, s) = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+        assert_eq!(s, 1_600_000);
+        let comido = |x| 10_000_000 - a.disponible(x);
+        assert_eq!(comido(Vino), razon(2_000, s));
+        let grueso = razon(100_000, s) - comido(Vino);
+        assert!([Trigo, Carne, Pan].iter().all(|&b| (comido(b) - grueso / 3).abs() <= 2), "un tercio del grueso cada uno: {grueso}");
     }
 
     #[test]
-    fn un_bien_pausado_no_se_come_no_da_su_modificador_y_el_trigo_pone_lo_que_falta() {
+    fn un_basico_que_no_llega_a_su_parte_lo_ponen_los_demas() {
         let r = Reglas::cargar().poblacion;
-        // El ejemplo del diseño con la carne pausada (2026-11-10): solo el pan (media ración, ×1,5) y el trigo hasta los 40 de necesidad.
-        let mut p = con(400, 0, 0, 100_000);
-        let mut a = con_bienes(&[(Recurso::Pan, 8_000), (Recurso::Carne, 100_000), (Recurso::Trigo, 100_000)]);
-        let m = p.nutrir(&r, &entorno(), &[Recurso::Carne], &mut a, &mut vec![]);
-        assert_eq!(m, [1_500_000, UNO, UNO], "sin el ×1,2 de la carne");
-        assert_eq!([Recurso::Pan, Recurso::Carne, Recurso::Trigo].map(|x| a.disponible(x)), [0, 100_000, 68_000], "la carne se queda entera en el almacén");
-        assert_eq!(p.nutricion, 100_000, "el trigo cubre la necesidad");
+        let p = con(1000, 0, 0, 100_000);
+        // El trigo tiene 10 de los 25,6 de su parte: carne y pan ponen cada uno la mitad de lo que falta. Con carne y pan, S = 1,3 y la necesidad, 76.923.
+        let mut a = con_bienes(&[(Trigo, 10_000), (Carne, 10_000_000), (Pan, 10_000_000)]);
+        let prevista = p.comida_prevista(&r, UNO, &[], &a);
+        let (_, s) = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+        assert_eq!(s, 1_300_000);
+        let toma = |x| prevista.iter().find(|t| t.0 == x).map_or(0, |t| t.1);
+        assert_eq!(toma(Trigo), 10_000, "se lleva todo lo que tiene");
+        assert_eq!(toma(Carne) + toma(Pan), 76_923 - 10_000, "lo que falta hasta la necesidad");
+        assert!((toma(Carne) - toma(Pan)).abs() <= 1, "a partes iguales entre los dos que tienen");
+        assert_eq!(a.disponible(Trigo), 0);
     }
 
     #[test]
-    fn un_bien_que_no_llega_para_dos_clases_se_reparte_en_proporcion_a_lo_que_pide_cada_una() {
+    fn una_cobertura_a_medias_da_medio_aporte_y_medio_salto_de_crecimiento() {
         let r = Reglas::cargar().poblacion;
-        // La carne la comen todas las clases: piden 400 × 0,02 = 8 los pesants y 100 × 0,02 = 2 los artesanos; con 5 en el almacén cubre la mitad a cada una.
-        let mut p = con(400, 100, 0, 100_000);
-        let mut a = con_bienes(&[(Recurso::Carne, 5_000), (Recurso::Trigo, 100_000)]);
-        let m = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
-        assert_eq!(m, [1_100_000, 1_100_000, UNO], "carne ×1,2 a media ración es ×1,1 para las dos");
-        assert_eq!((a.disponible(Recurso::Carne), a.disponible(Recurso::Trigo)), (0, 55_000), "500 × 0,1 = 50 de necesidad: 5 de carne y 45 de trigo");
+        // La nobleza pide vino a 2 por 1000 habitantes y minuto entre la saciedad; hay solo 1 de vino en el almacén: cobertura = 1 / (2 / S), y S = 1 + 0,3 × cobertura (punto fijo).
+        let mut p = con(0, 0, 1000, 100_000);
+        let mut a = con_bienes(&[(Trigo, 10_000_000), (Vino, 1_000)]);
+        let (m, s) = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+        let cobertura = razon(1_000, razon(2_000, s));
+        assert!((500_000..700_000).contains(&cobertura), "algo más de la mitad, porque la saciedad baja la parte: {cobertura}");
+        assert!((s - (UNO + por(300_000, cobertura))).abs() <= 2, "la saciedad es el punto fijo: {s}");
+        assert!((m[2] - (UNO + por(500_000, cobertura))).abs() <= 2, "vino ×1,5 con su cobertura: {}", m[2]);
+        assert_eq!(a.disponible(Vino), 0, "se come lo que hay");
     }
 
     #[test]
-    fn la_nobleza_con_vino_y_aceite_a_racion_entera_multiplica_1_5_por_1_5() {
+    fn los_modificadores_con_cada_bien_a_su_parte_entera_van_a_las_clases_de_siempre() {
         let r = Reglas::cargar().poblacion;
-        let mut p = con(0, 0, 100, 100_000);
-        let mut a = con_bienes(&[(Recurso::Vino, 100_000), (Recurso::Aceite, 100_000), (Recurso::Trigo, 100_000)]);
-        let m = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
-        assert_eq!(m, [UNO, UNO, 2_250_000]);
-        // 100 nobles × 0,01 de cada uno: 1 de vino, 1 de aceite y 8 de trigo hasta los 10 de necesidad.
-        assert_eq!([Recurso::Vino, Recurso::Aceite, Recurso::Trigo].map(|x| a.disponible(x)), [99_000, 99_000, 92_000]);
+        let mut p = con(100, 100, 100, 100_000);
+        let mut a = con_de_sobra(&[Trigo, Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo]);
+        let (m, _) = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+        assert_eq!(m, [2_400_000, 1_800_000, 4_218_750], "pesants pan ×2 y carne ×1,2; artesanos queso ×1,5 y carne; nobleza carne, vino, cerveza y los dos aceites");
+        // Pausado el sésamo, la nobleza no recibe su ×1,25 y el bien se queda entero.
+        let mut b = con_de_sobra(&[Trigo, Carne, Aceite, AceiteSesamo]);
+        let (m, _) = con(0, 0, 100, 100_000).nutrir(&r, &entorno(), &[AceiteSesamo], &mut b, &mut vec![]);
+        assert_eq!(m, [1_200_000, 1_200_000, 1_800_000], "carne ×1,2 para las tres clases; la nobleza, además, aceite ×1,5");
+        assert_eq!(b.disponible(AceiteSesamo), 10_000_000);
     }
 
     #[test]
-    fn la_nobleza_come_cerveza_a_una_centesima_por_cabeza_y_la_racion_entera_multiplica_1_25() {
+    fn con_el_trigo_pausado_y_nada_mas_la_plaza_pasa_hambre_y_con_otros_basicos_no() {
         let r = Reglas::cargar().poblacion;
-        assert_eq!(bien(&r, Recurso::Cerveza), (10_000, 1_250_000), "ración 0,01 y modificador 1,25 (BIENES_DE_CONSUMO)");
-        let mut p = con(0, 0, 100, 100_000);
-        let mut a = con_bienes(&[(Recurso::Cerveza, 100_000), (Recurso::Trigo, 100_000)]);
-        let m = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
-        assert_eq!(m, [UNO, UNO, 1_250_000]);
-        assert_eq!((a.disponible(Recurso::Cerveza), a.disponible(Recurso::Trigo)), (99_000, 91_000), "100 nobles × 0,01 = 1 de cerveza; hasta los 10 de necesidad, 9 de trigo");
-        // A media ración el modificador llega a la mitad de su ventaja: ×1,125.
-        let mut q = con(0, 0, 200, 100_000); // piden 2 de cerveza y hay 1 (el almacén da unidades enteras)
-        let mut b = con_bienes(&[(Recurso::Cerveza, 1_000), (Recurso::Trigo, 100_000)]);
-        assert_eq!(q.nutrir(&r, &entorno(), &[], &mut b, &mut vec![]), [UNO, UNO, 1_125_000]);
-    }
-
-    #[test]
-    fn vino_cerveza_y_aceite_se_combinan_multiplicando_sus_modificadores() {
-        let r = Reglas::cargar().poblacion;
-        let mut p = con(0, 0, 100, 100_000);
-        let mut a = con_bienes(&[(Recurso::Vino, 100_000), (Recurso::Cerveza, 100_000), (Recurso::Aceite, 100_000), (Recurso::Trigo, 100_000)]);
-        let m = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
-        assert_eq!(m, [UNO, UNO, 2_812_500], "1,5 × 1,25 × 1,5, la misma regla que con vino y aceite");
-        assert_eq!([Recurso::Vino, Recurso::Cerveza, Recurso::Aceite].map(|x| a.disponible(x)), [99_000; 3]);
-    }
-
-    #[test]
-    fn la_nobleza_come_aceite_de_sesamo_a_una_centesima_por_cabeza_y_la_racion_entera_multiplica_1_25() {
-        // Economia_Construccion §9.2 y D9: como la cerveza junto al vino.
-        let r = Reglas::cargar().poblacion;
-        assert_eq!(bien(&r, Recurso::AceiteSesamo), (10_000, 1_250_000), "ración 0,01 y modificador 1,25 (BIENES_DE_CONSUMO)");
-        let mut p = con(0, 0, 100, 100_000);
-        let mut a = con_bienes(&[(Recurso::AceiteSesamo, 100_000), (Recurso::Trigo, 100_000)]);
-        assert_eq!(p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]), [UNO, UNO, 1_250_000]);
-        assert_eq!((a.disponible(Recurso::AceiteSesamo), a.disponible(Recurso::Trigo)), (99_000, 91_000), "1 de aceite de sésamo y 9 de trigo");
-    }
-
-    #[test]
-    fn con_los_dos_aceites_la_nobleza_suma_los_dos_modificadores() {
-        let r = Reglas::cargar().poblacion;
-        let mut p = con(0, 0, 100, 100_000);
-        let mut a = con_bienes(&[(Recurso::Aceite, 100_000), (Recurso::AceiteSesamo, 100_000), (Recurso::Trigo, 100_000)]);
-        assert_eq!(p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]), [UNO, UNO, 1_875_000], "1,5 × 1,25, como el vino y la cerveza");
-        assert_eq!([Recurso::Aceite, Recurso::AceiteSesamo, Recurso::Trigo].map(|x| a.disponible(x)), [99_000, 99_000, 92_000]);
-    }
-
-    #[test]
-    fn con_el_aceite_de_sesamo_pausado_la_nobleza_solo_toma_el_de_oliva() {
-        let r = Reglas::cargar().poblacion;
-        let mut p = con(0, 0, 100, 100_000);
-        let mut a = con_bienes(&[(Recurso::Aceite, 100_000), (Recurso::AceiteSesamo, 100_000), (Recurso::Trigo, 100_000)]);
-        assert_eq!(p.nutrir(&r, &entorno(), &[Recurso::AceiteSesamo], &mut a, &mut vec![]), [UNO, UNO, 1_500_000], "sin el ×1,25 del sésamo");
-        assert_eq!([Recurso::Aceite, Recurso::AceiteSesamo, Recurso::Trigo].map(|x| a.disponible(x)), [99_000, 100_000, 91_000], "el de sésamo se queda entero");
-    }
-
-    #[test]
-    fn con_bienes_pero_sin_trigo_la_nutricion_baja_en_proporcion_a_lo_que_falta() {
-        let r = Reglas::cargar().poblacion;
-        let mut p = con(400, 0, 0, 100_000);
-        let mut a = con_bienes(&[(Recurso::Pan, 100_000), (Recurso::Carne, 100_000)]);
-        // Comen 16 de pan y 8 de carne de los 40 que necesitan: el suministro es 0,6 y falta el 0,4.
-        let m = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
-        assert_eq!(m, [2_400_000, UNO, UNO], "pan ×2 entero por carne ×1,2");
-        assert_eq!(p.nutricion, 100_000 - por(r.hambre.degradacion_sin_comida, 400_000));
+        let (mut p, mut a) = (con(400, 0, 0, 100_000), con_de_sobra(&[Trigo]));
+        let (m, s) = p.nutrir(&r, &entorno(), &[Trigo], &mut a, &mut vec![]);
+        assert_eq!((m, s, a.disponible(Trigo)), (SIN_BIENES, UNO, 10_000_000), "no se come el trigo pausado");
+        assert_eq!(p.nutricion, 100_000 - r.hambre.degradacion_sin_comida, "sin red: suministro 0");
+        // Con pan y carne el grueso se reparte entre los dos y no pasa hambre.
+        let (mut q, mut b) = (con(400, 0, 0, 90_000), con_de_sobra(&[Trigo, Pan, Carne]));
+        q.nutrir(&r, &entorno(), &[Trigo], &mut b, &mut vec![]);
+        assert_eq!(q.nutricion, 90_000 + r.hambre.regeneracion_por_minuto);
+        // Con solo carne y a medias de lo que necesita, la nutrición baja en proporción a lo que falta: 20 de los 40 · 1/1,15 (S: la carne cubre toda su parte, 0,15) = 34,8.
+        let (mut t, mut c) = (con(400, 0, 0, 100_000), con_bienes(&[(Carne, 20_000)]));
+        let (_, s) = t.nutrir(&r, &entorno(), &[Trigo], &mut c, &mut vec![]);
+        assert_eq!(c.disponible(Carne), 0);
+        assert_eq!(t.nutricion, 100_000 - por(r.hambre.degradacion_sin_comida, UNO - razon(20_000, razon(40_000, s))));
     }
 
     #[test]

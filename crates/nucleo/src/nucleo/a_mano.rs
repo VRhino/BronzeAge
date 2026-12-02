@@ -193,8 +193,7 @@ impl Nucleo {
             // El trigo, sin bajar de la reserva de la plaza (la de la salida: lo que come su población y su campamento).
             let reserva = if recurso == Recurso::Trigo {
                 let mr = self.estado.reglas.economia.militar.clone();
-                let consumo = self.con_exterior(plaza, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas, x).consumo_poblacion).unwrap_or(0);
-                militar::reclutamiento::reserva_de_trigo(&mr, consumo, self.soldados_del_campamento(plaza))
+                militar::reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(plaza, None), 0)
             } else {
                 0
             };

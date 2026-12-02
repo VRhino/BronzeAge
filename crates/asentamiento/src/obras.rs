@@ -413,7 +413,7 @@ impl Asentamiento {
         true
     }
 
-    /// `pausarConsumo` (2026-11-10): pausa o reanuda el consumo de un bien de `BIENES_DE_CONSUMO` (el trigo no está y nunca se pausa). `Err(())` si el bien no se pausa;
+    /// `pausarConsumo` (2026-11-10): pausa o reanuda el consumo de un bien de `BIENES_DE_CONSUMO` (el trigo incluido, desde Consumo_Y_Saciedad §4). `Err(())` si el bien no se pausa;
     /// `Ok(false)` si ya estaba así. La lista queda en el orden del bloque.
     pub fn pausar_consumo(&mut self, r: &Reglas, recurso: Recurso, pausado: bool) -> Result<bool, ()> {
         if !r.poblacion.bienes.iter().any(|b| b.recurso == recurso) {

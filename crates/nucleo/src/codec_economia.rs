@@ -328,10 +328,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.bool(*danado);
         match fuente {
             None => w.u8(0),
-            Some(Fuente::Nodo(n)) => {
-                w.u8(1);
-                w.u32(*n);
-            }
+            // La etiqueta 1 fue la del nodo de un edificio (ya no existe): queda sin usar y se rechaza al leer.
             Some(Fuente::Parcela(p)) => {
                 w.u8(2);
                 w.u32(*p);
@@ -435,7 +432,6 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         let danado = r.bool()?;
         let fuente = match r.u8()? {
             0 => None,
-            1 => Some(Fuente::Nodo(r.u32()?)),
             2 => Some(Fuente::Parcela(r.u32()?)),
             _ => return Err(ErrorFormato("fuente de edificio desconocida")),
         };

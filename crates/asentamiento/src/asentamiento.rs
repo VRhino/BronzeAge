@@ -107,8 +107,10 @@ pub struct Exterior<'a> {
     pub ciudadanos: u32,
     /// Distancia a la capital de la Facción (milésimas de unidad de mapa); 0 si es la capital o no hay.
     pub distancia_capital: Mil,
-    /// Trigo por minuto de la ración de la guarnición (otro sistema); entra en el déficit y en la reserva de comida.
-    pub racion_guarnicion: Mil,
+    /// Lo que come la guarnición en un minuto, por recurso (otro sistema); entra en la reserva de comida.
+    pub comida_guarnicion: Vec<(Recurso, Mil)>,
+    /// Salida de [`Asentamiento::avanzar_minuto`]: la saciedad con la que comió la población ese minuto (ppm), para que la guarnición divida por ella su ración.
+    pub saciedad: i64,
     /// Multiplicadores de otros sistemas (ocupación, Aedas), ppm; `UNO` si no hay.
     pub felicidad_extra: i64,
     pub nobleza_extra: i64,
@@ -125,8 +127,6 @@ pub struct ResumenReclutamiento {
     pub disponibles: [i64; 3],
     /// `factorCostoReclutamiento` de las políticas (ppm; `UNO` si no hay «Leva Forzosa»).
     pub factor_costo: i64,
-    /// Trigo por minuto que come la población.
-    pub consumo_poblacion: Mil,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -414,10 +414,9 @@ impl Asentamiento {
     /// Reserva mínima de construcción (§6.3): lo que el mantenimiento y la comida van a cobrar en los próximos minutos. Con
     /// `con_manual`, más la reserva manual del Tesorero (solo el camino automático).
     pub fn reserva(&self, r: &Reglas, x: &Exterior, con_manual: bool) -> [Mil; N] {
-        let entorno = self.entorno_poblacion(r, x);
-        let comida = self.poblacion.consumo_por_minuto(&r.poblacion, &entorno) + x.racion_guarnicion;
+        let comida = [self.comida_de_poblacion(r), x.comida_guarnicion.clone()].concat();
         let c = &r.construccion;
-        let mut res = produccion::reserva_dinamica(&self.coste_mantenimiento(r, x.distancia_capital), comida, c.horizonte_mantenimiento_min, c.horizonte_comida_min);
+        let mut res = produccion::reserva_dinamica(&self.coste_mantenimiento(r, x.distancia_capital), &comida, c.horizonte_mantenimiento_min, c.horizonte_comida_min);
         if con_manual {
             res.iter_mut().zip(self.reserva_manual).for_each(|(a, m)| *a += m);
         }
@@ -430,15 +429,20 @@ impl Asentamiento {
         self.poblacion.comida_prevista(&r.poblacion, factor, &self.consumo_pausado, &self.almacen)
     }
 
-    /// Lo que reclutar mira de la plaza (Heroe_Y_Tropa §11): el pool de cada clase, el factor de «Leva Forzosa» y lo que come la población.
-    pub fn resumen_de_reclutamiento(&self, r: &Reglas, x: &Exterior) -> ResumenReclutamiento {
+    /// La saciedad (ppm) con la que comería su población el próximo minuto, con el almacén de ahora: la que usa la previsión de la guarnición.
+    pub fn saciedad(&self, r: &Reglas) -> i64 {
+        let factor = self.politicas.factor(&r.politicas, "factorConsumoComida");
+        self.poblacion.saciedad(&r.poblacion, factor, &self.consumo_pausado, &self.almacen)
+    }
+
+    /// Lo que reclutar mira de la plaza (Heroe_Y_Tropa §11): el pool de cada clase, el factor de «Leva Forzosa».
+    pub fn resumen_de_reclutamiento(&self, r: &Reglas) -> ResumenReclutamiento {
         let (pesants, artesanos, nobleza) = self.poblacion.enteros();
         let mano = produccion::mano_de_obra(&r.catalogo, &self.edificios, pesants, artesanos, self.trabajadores_de_pueblos(r));
         let (pesants_libres, artesanos_libres) = produccion::disponibles_para_reclutar(&mano, pesants, artesanos);
         ResumenReclutamiento {
             disponibles: [pesants_libres, artesanos_libres, nobleza],
             factor_costo: self.politicas.factor(&r.politicas, "factorCostoReclutamiento"),
-            consumo_poblacion: self.poblacion.consumo_por_minuto(&r.poblacion, &self.entorno_poblacion(r, x)),
         }
     }
 
@@ -480,7 +484,8 @@ impl Asentamiento {
         // 2. Comida y hambre, crecimiento y recaudación.
         let entorno = self.entorno_poblacion(r, x);
         let mut sucesos = vec![];
-        let modificadores = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
+        let (modificadores, saciedad) = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
+        x.saciedad = saciedad;
         self.poblacion.crecer(&r.poblacion, &entorno, modificadores, &mut sucesos);
         self.almacen.producir(Recurso::Oro, self.poblacion.recaudacion_por_minuto(&r.poblacion, &entorno));
         for s in sucesos {
@@ -564,7 +569,7 @@ pub struct SitiosLibres;
 
 impl Sitios for SitiosLibres {
     fn proponer(&mut self, tipo: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
-        (!tipo.es_extractor() && tipo != Tipo::Lenera).then_some(None)
+        (!tipo.es_de_pueblo() && tipo != Tipo::Lenera).then_some(None)
     }
     fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
         Some(vec![])

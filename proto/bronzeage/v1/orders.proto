@@ -86,7 +86,8 @@ message OrdenAlternarReceta {
 }
 
 // El Gobernador o el Tesorero pausa (o reanuda) el consumo de un bien de consumo en la plaza (2026-11-10): pausado, la población no lo come (pierde su empuje al
-// crecimiento) y la guarnición no come la carne; se acumula en el almacén para venderlo. Vale para carne, pan, queso, vino, cerveza, aceite (de oliva) y aceite de sésamo; el trigo nunca se pausa.
+// crecimiento) ni la guarnición; se acumula en el almacén para venderlo. Vale para trigo (desde el 2026-12-02: queda para los víveres; sin red, si lo demás no llega hay hambre), carne,
+// pan, queso, vino, cerveza, aceite (de oliva) y aceite de sésamo.
 // Rechazos: `consumo.no_se_pausa`. Sin cambios: `SIN_CAMBIOS`.
 message OrdenPausarConsumo {
   string asentamiento_id = 1;

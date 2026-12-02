@@ -109,22 +109,31 @@ pub struct ReglasPoblacion {
     pub impuesto_pesants: i64,
     pub impuesto_artesanos: i64,
     pub impuesto_nobleza: i64,
-    /// `BIENES_DE_CONSUMO.bienes`: los bienes de comida que cada clase toma antes que el trigo (tanda 69 §9), en el orden del bloque.
+    /// `BIENES_DE_CONSUMO.bienes`: los bienes de comida, el trigo incluido (Consumo_Y_Saciedad §2), en el orden del bloque.
     pub bienes: Vec<BienDeConsumo>,
-    /// `BIENES_DE_CONSUMO.guarnicion`: lo único que come la guarnición además del trigo (no crece, así que los demás bienes no le dan nada).
-    pub guarnicion: Vec<Recurso>,
+    /// `BIENES_DE_CONSUMO.acompanamientoPorCabeza`: lo que pide cada intermedio o lujo por habitante y minuto (ppm de unidad).
+    pub acompanamiento_por_cabeza: i64,
 }
 
-/// Un bien de comida de `BIENES_DE_CONSUMO` (tanda 69 §9): alimenta 1 a 1, como el trigo, y con la ración entera da su modificador de
-/// crecimiento a las clases que lo comen.
+/// La categoría de un bien de consumo (Consumo_Y_Saciedad §2): los básicos reparten el grueso de la comida y los demás la acompañan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Categoria {
+    Basico,
+    Intermedio,
+    Lujo,
+}
+
+/// Un bien de comida de `BIENES_DE_CONSUMO` (Consumo_Y_Saciedad §2): todas las clases lo comen; sube la saciedad con su `aporte` y da su modificador de
+/// crecimiento a las `clases` que lo reciben.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BienDeConsumo {
     pub recurso: Recurso,
-    /// Qué clases lo comen: pesants, artesanos y nobleza, en ese orden.
+    pub categoria: Categoria,
+    /// Lo que suma a la saciedad con su parte entera comida (ppm).
+    pub aporte: i64,
+    /// Qué clases reciben su modificador de crecimiento: pesants, artesanos y nobleza, en ese orden.
     pub clases: [bool; 3],
-    /// Por cabeza y minuto (ppm de unidad, como `consumo_por_habitante`).
-    pub racion: i64,
-    /// El factor de crecimiento con la ración entera (ppm: ×2 es 2.000.000).
+    /// El factor de crecimiento con su parte entera (ppm: ×2 es 2.000.000).
     pub modificador: i64,
 }
 
@@ -140,7 +149,13 @@ impl BienDeConsumo {
                 let mut clases = [false; 3];
                 v["clases"].as_array().expect("clases").iter().for_each(|c| clases[clase(c)] = true);
                 let recurso = Recurso::desde_nombre(k).unwrap_or_else(|| panic!("recurso «{k}» en BIENES_DE_CONSUMO"));
-                BienDeConsumo { recurso, clases, racion: ppm(num(v, "racion")), modificador: ppm(num(v, "modificador")) }
+                let categoria = match v["categoria"].as_str() {
+                    Some("basico") => Categoria::Basico,
+                    Some("intermedio") => Categoria::Intermedio,
+                    Some("lujo") => Categoria::Lujo,
+                    c => panic!("categoría {c:?} en BIENES_DE_CONSUMO"),
+                };
+                BienDeConsumo { recurso, categoria, aporte: ppm(num(v, "aporte")), clases, modificador: ppm(num(v, "modificador")) }
             })
             .collect()
     }
@@ -354,7 +369,7 @@ impl Reglas {
             impuesto_artesanos: ppm(num(&i, "tasaArtesanos")),
             impuesto_nobleza: ppm(num(&i, "tasaNobleza")),
             bienes: BienDeConsumo::de(&c),
-            guarnicion: c["guarnicion"].as_array().expect("guarnicion").iter().map(|v| v.as_str().and_then(Recurso::desde_nombre).expect("recurso de la guarnición")).collect(),
+            acompanamiento_por_cabeza: ppm(num(&c, "acompanamientoPorCabeza")),
         };
 
         let pol = b("POLITICAS");
@@ -480,15 +495,14 @@ mod pruebas {
         assert_eq!((p.hambre.nutricion_inicial, p.hambre.regeneracion_por_minuto, p.hambre.degradacion_sin_comida), (100_000, 5_000, 20_000));
         assert_eq!((p.hambre.factor_crecimiento_minimo, p.hambre.muerte_por_minuto, p.hambre.muerte_nobleza_por_minuto), (200_000, 50_000, 10_000));
         assert_eq!((p.impuesto_pesants, p.impuesto_artesanos, p.impuesto_nobleza), (4_000, 15_000, 60_000));
-        // Tanda 69 §9: el pan solo para los pesants (0,04 y ×2), la carne para todos (0,02 y ×1,2); la guarnición, solo carne.
+        // Consumo_Y_Saciedad §2: los ocho bienes, el trigo con ellos; el aporte sube con la categoría y el modificador solo llega a las clases de siempre.
         let bien = |r: Recurso| p.bienes.iter().find(|b| b.recurso == r).unwrap();
-        assert_eq!(bien(Recurso::Pan), &BienDeConsumo { recurso: Recurso::Pan, clases: [true, false, false], racion: 40_000, modificador: 2_000_000 });
-        assert_eq!(bien(Recurso::Carne), &BienDeConsumo { recurso: Recurso::Carne, clases: [true; 3], racion: 20_000, modificador: 1_200_000 });
-        assert_eq!((bien(Recurso::Queso).clases, bien(Recurso::Vino).clases, bien(Recurso::Aceite).racion), ([false, true, false], [false, false, true], 10_000));
-        // La cerveza (2026-11-09): de la nobleza, con la ración del vino y ×1,25.
-        assert_eq!(bien(Recurso::Cerveza), &BienDeConsumo { recurso: Recurso::Cerveza, clases: [false, false, true], racion: 10_000, modificador: 1_250_000 });
-        // Con el aceite de sésamo (Economia_Construccion §9.2), siete bienes.
-        assert_eq!((p.bienes.len(), &p.guarnicion[..]), (7, &[Recurso::Carne][..]));
+        assert_eq!(bien(Recurso::Pan), &BienDeConsumo { recurso: Recurso::Pan, categoria: Categoria::Basico, aporte: 150_000, clases: [true, false, false], modificador: 2_000_000 });
+        assert_eq!(bien(Recurso::Carne), &BienDeConsumo { recurso: Recurso::Carne, categoria: Categoria::Basico, aporte: 150_000, clases: [true; 3], modificador: 1_200_000 });
+        assert_eq!(bien(Recurso::Trigo), &BienDeConsumo { recurso: Recurso::Trigo, categoria: Categoria::Basico, aporte: 0, clases: [false; 3], modificador: UNO });
+        assert_eq!((bien(Recurso::Queso).clases, bien(Recurso::Vino).clases, bien(Recurso::Aceite).aporte), ([false, true, false], [false, false, true], 500_000));
+        assert_eq!((bien(Recurso::Cerveza).categoria, bien(Recurso::Cerveza).aporte, bien(Recurso::AceiteSesamo).categoria), (Categoria::Intermedio, 300_000, Categoria::Lujo));
+        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 2_000));
         assert_eq!(r.capacidad_inicial, 800_000, "almacenes al doble desde el 2026-11-05");
         assert_eq!(r.politicas.catalogo.len(), 16);
         assert_eq!(r.politicas.slots["gobernador"].maximo, 5);

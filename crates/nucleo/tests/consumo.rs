@@ -1,9 +1,10 @@
-//! El consumo mezclado de bienes en el núcleo (tanda 69 §9): la guarnición come primero los bienes de `BIENES_DE_CONSUMO.guarnicion` (la carne) y después
-//! trigo hasta su ración, y lo que come cuenta en la tendencia «+N/min» de cada recurso, como el trigo. Sobre el artefacto de mundo real
+//! El consumo de las plazas con saciedad en el núcleo (Consumo_Y_Saciedad §2-§6): la población y, después, la guarnición comen de los básicos a partes iguales, la ración de
+//! la guarnición dividida por la saciedad de la plaza, y lo que comen cuenta en la tendencia «+N/min» de cada recurso. Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
 mod comun;
 use asentamiento::Recurso::{self, *};
+use asentamiento::datos::{por, razon, UNO};
 use base::{Mil, MS_POR_MINUTO};
 use comun::real::{fundar, mundo, sitio_rico, M};
 use militar::catalogo::Tropa;
@@ -53,49 +54,40 @@ fn dar(n: &mut Nucleo, plaza: u64, recurso: Recurso, cantidad: Mil) {
 }
 
 #[test]
-fn la_guarnicion_come_su_racion_de_carne_a_la_vez_que_el_trigo_y_la_tendencia_lo_refleja() {
+fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basicos() {
     let Some(m) = mundo() else {
         eprintln!("sin artefacto de mundo real: se omite");
         return;
     };
-    // Dos mundos idénticos hasta que a uno se le da carne (50 unidades: para unos minutos de guarnición y población).
+    // Dos mundos idénticos hasta que a uno se le da carne: con trigo y carne la saciedad es 1,15; solo con trigo, 1.
     let ((mut sin, a), (mut con, _)) = (plaza_con_guarnicion(m), plaza_con_guarnicion(m));
-    dar(&mut con, a, Carne, 50_000);
-    // Con el trigo a 2/3 (2026-11-11) la Granja sola deja el almacén casi vacío tras un día: trigo de sobra para los dos mundos.
+    dar(&mut con, a, Carne, 1_000_000);
     dar(&mut sin, a, Trigo, 7_000_000);
     dar(&mut con, a, Trigo, 7_000_000);
     let soldados = con.soldados_del_campamento(a);
     assert_eq!(soldados, 55);
     let racion = soldados * RACION;
-    // La población, que come antes, también toma carne (todas las clases la comen): su parte es sus habitantes por la ración del bloque BIENES_DE_CONSUMO.
     let reglas = Reglas::default();
-    let racion_de_carne = reglas.economia.datos.poblacion.bienes.iter().find(|b| b.recurso == Carne).expect("la carne está en BIENES_DE_CONSUMO").racion;
     let habitantes = con.economia(a).unwrap().poblacion.total();
+    let base = por(habitantes * 1000, reglas.economia.datos.poblacion.consumo_por_habitante);
     let (t, carne_antes) = (con.ahora(), con.economia(a).unwrap().almacen.disponible(Carne));
     sin.avanzar_hasta(t + MIN);
     con.avanzar_hasta(t + MIN);
     let (ts, tc) = (sin.economia(a).unwrap().tendencia, con.economia(a).unwrap().tendencia);
+    // Sin saciedad: población y guarnición comen su necesidad entera, toda de trigo.
+    assert_eq!(ts.consumido[Trigo.indice()], base + racion);
+    // Con la carne, la saciedad es 1,15: la población y la guarnición comen una parte menos, mitad trigo y mitad carne (los dos básicos de la plaza).
+    let saciedad = UNO + 150_000;
+    let (poblacion, guarnicion) = (razon(base, saciedad), razon(racion, saciedad));
     let comida_de_carne = tc.consumido[Carne.indice()];
-    // Como la población (2026-11-11): la guarnición come la ración de carne por cabeza del bloque y el trigo pone el resto de su ración, a la vez (antes comía toda
-    // la carne que podía y después trigo); la población lo suyo, con el factor de consumo de la política vigente (el de serie: 1).
-    assert!(soldados * racion_de_carne / 1000 < racion, "la carne es solo una parte de la ración");
-    assert_eq!(comida_de_carne, soldados * racion_de_carne / 1000 + habitantes * racion_de_carne / 1000, "la guarnición toma su ración de carne, y la población la suya");
-    assert!(tc.consumido[Trigo.indice()] > 0, "y el trigo se come a la vez");
+    assert!((comida_de_carne - (poblacion + guarnicion) / 2).abs() <= 2, "mitad de lo que comen, de carne: {comida_de_carne}");
+    assert!((tc.consumido[Trigo.indice()] + comida_de_carne - (poblacion + guarnicion)).abs() <= 2, "y la otra mitad, de trigo");
     assert_eq!(carne_antes - con.economia(a).unwrap().almacen.disponible(Carne), comida_de_carne, "y sale del almacén");
     assert_eq!(tc.almacen[Carne.indice()], -comida_de_carne, "la tendencia de la carne es lo que se come");
-    // Lo que se come de carne no se come de trigo, uno a uno: la guarnición y la población.
-    assert_eq!(ts.consumido[Trigo.indice()] - tc.consumido[Trigo.indice()], comida_de_carne);
-    assert_eq!(tc.almacen[Trigo.indice()] - ts.almacen[Trigo.indice()], comida_de_carne, "y la tendencia del trigo sube lo mismo");
-    // Cuando la carne se acaba, la guarnición sigue comiendo su ración, ya toda de trigo: no pasa hambre.
-    con.avanzar_hasta(t + 15 * MIN);
-    let e = con.economia(a).unwrap();
-    assert_eq!(e.almacen.disponible(Carne), 0, "se comió toda");
-    assert_eq!(e.tendencia.consumido[Carne.indice()], 0);
-    assert!(e.tendencia.consumido[Trigo.indice()] >= racion, "sin carne, el trigo pone la ración de la guarnición");
 }
 
 /// 2026-11-10 (decisión del autor): con la carne pausada (`pausarConsumo`, del Gobernador o el Tesorero) ni la población ni la guarnición la comen: se queda entera en el almacén y el
-/// trigo pone lo que falta, igual que en el mundo sin carne. Reanudarla la devuelve a la mesa. El trigo nunca se pausa, y lo pausado se ve dentro y en la plaza propia.
+/// trigo pone lo que falta, igual que en el mundo sin carne. Reanudarla la devuelve a la mesa. Lo que no es un bien de consumo no se pausa, y lo pausado se ve dentro y en la plaza propia.
 #[test]
 fn con_la_carne_pausada_ni_la_poblacion_ni_la_guarnicion_la_comen_y_el_trigo_pone_lo_que_falta() {
     let Some(m) = mundo() else {
@@ -112,10 +104,8 @@ fn con_la_carne_pausada_ni_la_poblacion_ni_la_guarnicion_la_comen_y_el_trigo_pon
     let r = orden(&mut pausada, "p1", pausar(Carne, true));
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(orden(&mut pausada, "p2", pausar(Carne, true)).resultado, nucleo::Resultado::SinCambios, "ya estaba pausada");
-    for (id, recurso) in [("p3", Trigo), ("p4", Madera)] {
-        let r = orden(&mut pausada, id, pausar(recurso, true));
-        assert!(format!("{:?}", r.resultado).contains(nucleo::rechazos::CONSUMO_NO_SE_PAUSA), "{recurso:?} no se pausa: {r:?}");
-    }
+    let r = orden(&mut pausada, "p3", pausar(Madera, true));
+    assert!(format!("{:?}", r.resultado).contains(nucleo::rechazos::CONSUMO_NO_SE_PAUSA), "la madera no se pausa: {r:?}");
     assert_eq!(pausada.economia(a).unwrap().consumo_pausado, vec![Carne]);
     let dentro = nucleo::proyeccion::interior::asentamiento(&pausada, a).unwrap();
     assert_eq!(dentro.consumo_pausado, vec!["carne".to_owned()], "se ve dentro");
@@ -157,4 +147,39 @@ fn el_aceite_de_sesamo_se_pausa_y_se_reanuda_como_los_demas_bienes() {
     assert_eq!(nucleo::proyeccion::interior::asentamiento(&n, a).unwrap().consumo_pausado, vec!["aceiteSesamo".to_owned()]);
     assert!(pausar(&mut n, "s2", false).aceptada());
     assert!(n.economia(a).unwrap().consumo_pausado.is_empty());
+}
+
+/// Consumo_Y_Saciedad §4: el trigo se pausa como los demás bienes y entonces ni la población ni la guarnición lo comen; con otro básico se alimentan de él y sin nada más
+/// la plaza pasa hambre (sin red).
+#[test]
+fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
+    let Some(m) = mundo() else {
+        eprintln!("sin artefacto de mundo real: se omite");
+        return;
+    };
+    let ((mut con_carne, a), (mut sin_nada, _)) = (plaza_con_guarnicion(m), plaza_con_guarnicion(m));
+    for n in [&mut con_carne, &mut sin_nada] {
+        dar(n, a, Trigo, 7_000_000);
+        let t = n.ahora();
+        let r = n.aplicar_en(t, Peticion::nueva("admin", "pt", Comando::PausarConsumo { asentamiento: a, recurso: Trigo, pausado: true }).de_admin());
+        assert!(r.aceptada(), "{r:?}");
+        assert_eq!(n.economia(a).unwrap().consumo_pausado, vec![Trigo]);
+    }
+    dar(&mut con_carne, a, Carne, 1_000_000);
+    let racion = con_carne.soldados_del_campamento(a) * RACION;
+    let habitantes = con_carne.economia(a).unwrap().poblacion.total();
+    let base = por(habitantes * 1000, Reglas::default().economia.datos.poblacion.consumo_por_habitante);
+    let nutricion = sin_nada.economia(a).unwrap().poblacion.nutricion;
+    let t = con_carne.ahora();
+    con_carne.avanzar_hasta(t + MIN);
+    sin_nada.avanzar_hasta(t + MIN);
+    // Solo con carne: único básico, la saciedad es 1,15 y ella pone toda la comida.
+    let tc = con_carne.economia(a).unwrap().tendencia;
+    assert_eq!(tc.consumido[Trigo.indice()], 0, "el trigo pausado no se toca");
+    let esperado = razon(base, UNO + 150_000) + razon(racion, UNO + 150_000);
+    assert!((tc.consumido[Carne.indice()] - esperado).abs() <= 2, "la carne pone toda la comida: {} frente a {esperado}", tc.consumido[Carne.indice()]);
+    // Sin nada más que comer, la población pasa hambre aunque el almacén tenga trigo.
+    let e = sin_nada.economia(a).unwrap();
+    assert_eq!(e.tendencia.consumido[Trigo.indice()], 0);
+    assert!(e.poblacion.nutricion < nutricion, "sin red: la nutrición baja ({} de {nutricion})", e.poblacion.nutricion);
 }

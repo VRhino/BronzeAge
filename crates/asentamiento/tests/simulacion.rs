@@ -45,17 +45,15 @@ impl Fuentes for Mundo {
     }
 }
 
-/// Un bosque con 6 parcelas y un nodo de ganado (el de piedra, el 1, es del pueblo de cantera); todo lo demás cabe siempre.
+/// Un bosque con 6 parcelas (el nodo de piedra, el 1, es del pueblo de cantera); todo lo demás cabe siempre.
 struct Terreno {
     parcelas_libres: Vec<u32>,
-    corral_libre: bool,
 }
 
 impl Sitios for Terreno {
     fn proponer(&mut self, tipo: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
         match tipo {
             Tipo::Lenera => self.parcelas_libres.first().map(|&p| Some(Fuente::Parcela(p))),
-            Tipo::Corral => self.corral_libre.then_some(Some(Fuente::Nodo(2))),
             Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro => None,
             _ => Some(None),
         }
@@ -63,7 +61,6 @@ impl Sitios for Terreno {
     fn tomar(&mut self, _: u32, tipo: Tipo, fuente: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
         match (tipo, fuente) {
             (Tipo::Lenera, Some(Fuente::Parcela(p))) => self.parcelas_libres.retain(|&x| x != p),
-            (Tipo::Corral, _) => self.corral_libre = false,
             _ => {}
         }
         Some(vec![])
@@ -84,8 +81,8 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
         a.edificios.retain(|e| e.tipo != Tipo::Granja);
         a.auto_pausada = true;
     }
-    let mut mundo = Mundo { stock: HashMap::from([(1, (1_000_000, 1_000_000)), (2, (30_000, 30_000))]), vacio_desde: HashMap::new(), ahora: 0 };
-    let mut terreno = Terreno { parcelas_libres: (0..6).collect(), corral_libre: true };
+    let mut mundo = Mundo { stock: HashMap::from([(1, (1_000_000, 1_000_000))]), vacio_desde: HashMap::new(), ahora: 0 };
+    let mut terreno = Terreno { parcelas_libres: (0..6).collect() };
     let sin_tecnologia = |_: &str| false;
     let sin_bonus = |_: Recurso| UNO;
     let mut eventos = vec![];
@@ -110,7 +107,8 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
             faccion_tiene_gran_fundicion: false,
             ciudadanos: 1,
             distancia_capital: 0,
-            racion_guarnicion: 0,
+            comida_guarnicion: vec![],
+            saciedad: UNO,
             felicidad_extra: UNO,
             nobleza_extra: UNO,
             recaudacion_extra: UNO,
@@ -210,7 +208,7 @@ fn sin_trigo_ni_granja_la_gente_muere_y_la_nutricion_llega_a_cero() {
 
 /// Un minuto de una plaza en un mundo sin yacimientos ni sitios (solo importa la comida y el hambre).
 fn paso_de_hambre(a: &mut Asentamiento, reglas: &Reglas, minuto: i64) -> Vec<Evento> {
-    let (mut mundo, mut terreno) = (Mundo { stock: HashMap::new(), vacio_desde: HashMap::new(), ahora: 0 }, Terreno { parcelas_libres: vec![], corral_libre: false });
+    let (mut mundo, mut terreno) = (Mundo { stock: HashMap::new(), vacio_desde: HashMap::new(), ahora: 0 }, Terreno { parcelas_libres: vec![] });
     let (sin_tecnologia, sin_bonus) = (|_: &str| false, |_: Recurso| UNO);
     let mut x = Exterior {
         reglas,
@@ -226,7 +224,8 @@ fn paso_de_hambre(a: &mut Asentamiento, reglas: &Reglas, minuto: i64) -> Vec<Eve
         faccion_tiene_gran_fundicion: false,
         ciudadanos: 1,
         distancia_capital: 0,
-        racion_guarnicion: 0,
+        comida_guarnicion: vec![],
+        saciedad: UNO,
         felicidad_extra: UNO,
         nobleza_extra: UNO,
         recaudacion_extra: UNO,
@@ -323,7 +322,7 @@ fn el_paso_de_minuto_le_dice_al_mundo_lo_que_fabrican_las_recetas_de_bronce() {
         a.almacen.poner(insumo, 300_000);
     }
     let mut taller = Taller::default();
-    let mut terreno = Terreno { parcelas_libres: vec![], corral_libre: false };
+    let mut terreno = Terreno { parcelas_libres: vec![] };
     let (con_todo, sin_bonus) = (|_: &str| true, |_: Recurso| UNO);
     let mut x = Exterior {
         reglas: &reglas,
@@ -339,7 +338,8 @@ fn el_paso_de_minuto_le_dice_al_mundo_lo_que_fabrican_las_recetas_de_bronce() {
         faccion_tiene_gran_fundicion: false,
         ciudadanos: 1,
         distancia_capital: 0,
-        racion_guarnicion: 0,
+        comida_guarnicion: vec![],
+        saciedad: UNO,
         felicidad_extra: UNO,
         nobleza_extra: UNO,
         recaudacion_extra: UNO,

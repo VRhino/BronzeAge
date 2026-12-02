@@ -35,11 +35,6 @@ tipos! {
 }
 
 impl Tipo {
-    /// Extractores que ligan a un nodo finito del mapa (o, la Leñera, a una parcela de bosque).
-    pub fn es_extractor(self) -> bool {
-        matches!(self, Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro | Tipo::Corral)
-    }
-
     /// Los extractores que solo se explotan con un pueblo extractor (Doc 4.2.2): los minerales y la Cantera (también la primera, desde
     /// el 2026-11-01: el pueblo extractor se funda desde el nivel 1). El Corral, la Leñera y la Granja nunca van por pueblo.
     pub fn es_de_pueblo(self) -> bool {
@@ -53,7 +48,7 @@ impl Tipo {
 
     /// Edificios que piden mano de obra de pesants (`trabajadoresRequeridosTotal`, §5.1).
     pub fn usa_pesants(self) -> bool {
-        self.es_extractor() || matches!(self, Tipo::Granja | Tipo::Lenera)
+        matches!(self, Tipo::Granja | Tipo::Lenera)
     }
 
     /// Talleres: los edificios con recetas (los cinco de la comida de la tanda 69 incluidos).
@@ -275,7 +270,7 @@ pub(crate) fn entero(x: f64, que: &str) -> i64 {
     x as i64
 }
 
-const PRODUCCIONES: [(&str, Recurso); 8] = [
+const PRODUCCIONES: [(&str, Recurso); 7] = [
     ("produccionBaseTrigo", Recurso::Trigo),
     ("produccionBasePiedra", Recurso::Piedra),
     ("produccionBaseMadera", Recurso::Madera),
@@ -283,7 +278,6 @@ const PRODUCCIONES: [(&str, Recurso); 8] = [
     ("produccionBaseCobre", Recurso::Cobre),
     ("produccionBaseEstano", Recurso::Estano),
     ("produccionBaseHierro", Recurso::Hierro),
-    ("produccionBaseLivestock", Recurso::Livestock),
 ];
 
 impl Catalogo {
@@ -427,6 +421,11 @@ mod pruebas {
         assert_eq!(c.tipo(Tipo::Cantera).produccion, Some((Recurso::Piedra, 10_000)));
         assert_eq!(c.tipo(Tipo::Lenera).produccion, Some((Recurso::Madera, 8_000)));
         assert_eq!(c.tipo(Tipo::Mercado).nivel(3).unwrap().cupo_carros, 18);
+        // El ganado ya no es recurso: la Curtiduría cura piel (a la misma proporción de siempre) y la Maravilla pide 200 de piel.
+        let cuero = c.tipo(Tipo::Curtiduria).nivel(1).unwrap().recetas.iter().find(|r| r.produce == Recurso::Cuero).unwrap();
+        assert_eq!(cuero.consume_por_unidad, vec![(Recurso::Piel, 500)]);
+        assert!(c.tipo(Tipo::Maravilla).costo.contains(&(Recurso::Piel, 200_000)));
+        assert_eq!(c.tipo(Tipo::Corral).produccion, None, "el Corral ya no extrae ganado de un nodo");
         assert!(c.tipo(Tipo::CentroUrbano).costo.is_empty());
         assert_eq!(c.tipo(Tipo::Molino).factor_buey, 2_000_000, "`factorBuey` 2 en el molino");
         assert!(TIPOS.iter().filter(|&&t| t != Tipo::Molino).all(|&t| c.tipo(t).factor_buey == UNO), "los demás no tienen buey");

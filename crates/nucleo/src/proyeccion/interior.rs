@@ -96,10 +96,7 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         } as i32,
         completa_en_ms: b.completa_en.filter(|_| b.estado == EstadoEdificio::EnConstruccion),
         ambito: pb::AmbitoEdificio::Asentamiento as i32,
-        fuente_id: b.fuente.map(|f| match f {
-            Fuente::Nodo(x) => ids::nodo(x),
-            Fuente::Parcela(x) => ids::parcela(x),
-        }),
+        fuente_id: b.fuente.map(|Fuente::Parcela(x)| ids::parcela(x)),
         nivel_interno: Some(u32::from(b.nivel_interno)),
         mejora: b.mejora.map(|m| pb::MejoraEnCurso { nivel_objetivo: u32::from(m.nivel_objetivo), completa_en_ms: m.completa_en }),
         rotado: pieza.is_some_and(|x| x.rotado),

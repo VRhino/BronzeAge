@@ -172,9 +172,8 @@ impl Nucleo {
         match lugar {
             Lugar::Asentamiento(a) => {
                 let a = a as u64;
-                let consumo = self.con_exterior(a, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas, x).consumo_poblacion).ok_or_else(|| rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado".into()))?;
                 let restantes = self.soldados_del_campamento(a) - reservas.soldados - soldados;
-                let reserva = reclutamiento::reserva_de_trigo(&mr, consumo, restantes);
+                let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(a, Some(restantes)), 0);
                 let almacen = reservas.almacen.get_or_insert_with(|| self.estado.asentamientos[&a].economia.almacen.clone());
                 for (&r, &n) in &pedido {
                     let de_sobra = almacen.cantidad(r) - if r == Recurso::Trigo { reserva } else { 0 };
