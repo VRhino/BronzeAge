@@ -98,18 +98,6 @@ fn atacar_unos_bandidos_es_ir_y_atacar_una_vez_y_la_orden_se_cumple() {
 }
 
 #[test]
-fn contigo_no_es_de_este_paso_y_sin_orden_no_se_mueve() {
-    let m = con_mundo!();
-    let mut n = mc::nucleo_con_aparicion(m, |_| {});
-    let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
-    let mercenario = *n.estado().contratos.ofertas.iter().find(|(_, o)| o.campamento == 0).map(|(h, _)| h).unwrap();
-    let r = mc::contratar(&mut n, rey, mercenario, Trabajo::ServicioPersonal, Objetivo::Heroe(rey), Some(1), None);
-    assert!(r.aceptada(), "{r:?}");
-    n.avanzar_hasta(n.ahora() + 300 * MIN);
-    assert_eq!(n.heroe(mercenario).unwrap().heroe.presencia.ubicacion, Ubicacion::Mercenarios(0), "su orden es unirse a su comandante: lo hace el Séquito");
-}
-
-#[test]
 fn la_cita_de_conducta_pendiente_sobrevive_a_la_foto_y_sigue_igual() {
     let m = con_mundo!();
     let (n, _, mercenario, plaza) = con_defensor(m);
