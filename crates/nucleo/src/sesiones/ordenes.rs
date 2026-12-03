@@ -958,6 +958,8 @@ impl Ctx<'_> {
             Cuerpo::EquiparAMercenario(o) => Comando::EquiparAMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, casilla: o.casilla },
             Cuerpo::FijarLoadoutDeMercenario(o) => Comando::FijarLoadoutDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, escuadras: self.escuadras(&o.squad_ids)? },
             Cuerpo::SoltarEquipoDeMercenario(o) => Comando::SoltarEquipoDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, hueco: self.hueco(&o.hueco)? },
+            Cuerpo::AnadirAlEjercito(o) => Comando::AnadirAlEjercito { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
+            Cuerpo::QuitarDelEjercito(o) => Comando::QuitarDelEjercito { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
             Cuerpo::RecogerDeLaConsigna(o) => Comando::RecogerDeLaConsigna { heroe: self.mi_heroe()?, casilla: o.casilla },
             Cuerpo::SoltarLoadoutDeMercenario(o) => Comando::SoltarLoadoutDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
             Cuerpo::ElegirTablon(o) => Comando::ElegirTablon { heroe: self.mi_heroe()?, dueno: self.dueno_de_mision(&o.dueno_id)?, diarias: o.diarias_ids.clone(), semanales: o.semanales_ids.clone() },

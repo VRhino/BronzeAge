@@ -452,6 +452,8 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `soltar_equipo_de_mercenario` | `SoltarEquipoDeMercenario` | la cuenta del héroe | el comandante de ese mercenario; una pieza prestada vuelve a su almacén de objetos (soltar el arma devuelve la del mercenario, y si eso movería otro hueco fijado, `mercenario.fijado`); soltar lo que no está fijado no cambia nada (Mercenarios_Por_Contrato §3.7) |
 | `soltar_loadout_de_mercenario` | `SoltarLoadoutDeMercenario` | la cuenta del héroe | el comandante de ese mercenario; sin loadout fijado no cambia nada (Mercenarios_Por_Contrato §3.7) |
 | `recoger_de_la_consigna` | `RecogerDeLaConsigna` | la cuenta del héroe | la pieza de esa casilla de su consigna (`consigna.sin_pieza`), con sitio en su mochila (`mochila.llena`) |
+| `anadir_al_ejercito` | `AnadirAlEjercito` | la cuenta del héroe | un miembro de su Séquito presente en el lugar donde prepara su ejército (`mercenario.sin_contrato`, `sequito.sin_ejercito`, `sequito.no_esta_presente`) |
+| `quitar_del_ejercito` | `QuitarDelEjercito` | la cuenta del héroe | un miembro de su Séquito que añadió al ejército (`mercenario.sin_contrato`, `sequito.no_va_en_el_ejercito`) |
 | `salir_del_campamento` | `SalirDelCampamento` | la cuenta del héroe | desde el campamento donde está |
 | `separarse_de_convocatoria` | `SepararseDeConvocatoria` | la cuenta del héroe | integrante |
 | `separarse_del_ejercito` | `SepararseDelEjercito` | la cuenta del héroe | participante |
