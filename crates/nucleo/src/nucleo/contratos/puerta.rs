@@ -12,7 +12,7 @@ use asentamiento::datos::UNO;
 use base::UNIDAD;
 use asentamiento::Cargo;
 use militar::heroe::Residencia;
-use objetos::datos::Hueco;
+use objetos::datos::{Atributos, Hueco};
 use militar::mercenarios::precio;
 
 /// Lo que una batalla resuelta dice a los mercenarios (decisión 19 del plan): a las órdenes de mando, todo lo que se atacó en ella (en campo abierto, cada columna defensora) y quiénes lo
@@ -58,6 +58,13 @@ impl Nucleo {
     pub(in crate::nucleo) fn equipo_propio_al_subir_de_nivel(&mut self, t: Instante, heroe: u64, niveles: u32) {
         if self.es_mercenario(heroe) {
             (0..niveles).for_each(|_| self.mejorar_equipo_propio(t, heroe));
+        }
+    }
+
+    /// `heroe` ha subido de nivel: si es un mercenario, sus puntos de atributo se reparten solos (sin contrato) o esperan a quien manda (con él).
+    pub(in crate::nucleo) fn puntos_de_mercenario_al_subir_de_nivel(&mut self, heroe: u64) {
+        if self.es_mercenario(heroe) {
+            self.puntos_al_subir_de_nivel(heroe);
         }
     }
 
@@ -197,6 +204,10 @@ impl Nucleo {
             Comando::ElegirPremioDeTropa { heroe, mercenario, tropa } => self.elegir_premio_de_tropa(t, p, *heroe, *mercenario, *tropa),
             Comando::Juramentar { heroe, mercenario, pagar_con } => self.juramentar(t, p, *heroe, *mercenario, *pagar_con),
             Comando::ConfigurarRenovacion { heroe, mercenario, plazo } => self.configurar_renovacion(p, *heroe, *mercenario, *plazo),
+            Comando::ElegirPiezaDeMercenario { heroe, mercenario, hueco } => self.elegir_pieza_de_mercenario(t, p, *heroe, *mercenario, *hueco),
+            Comando::RepartirPuntosDeMercenario { heroe, mercenario, fuerza, destreza, armadura, vitalidad } => {
+                self.repartir_puntos_de_mercenario(t, p, *heroe, *mercenario, Atributos { fuerza: *fuerza, destreza: *destreza, armadura: *armadura, vitalidad: *vitalidad })
+            }
             _ => unreachable!("solo se llama con órdenes de los contratos de mercenarios"),
         }
     }
@@ -219,6 +230,7 @@ impl Nucleo {
             SucesoContrato::Aviso => self.aviso_de_vencimiento(mercenario, t),
             SucesoContrato::Volver => self.volver_a_casa(t, mercenario),
             SucesoContrato::Conducta => self.conducta_de(t, mercenario),
+            SucesoContrato::VenceEleccion => self.vence_eleccion(mercenario, t),
             SucesoContrato::VenceCesion | SucesoContrato::Seguir => unreachable!("la cita de una cesión o de seguir al comandante la despacha el Séquito"),
         }
     }

@@ -189,6 +189,8 @@ pub struct Datos {
     pub niveles_de_tier: Vec<u32>,
     /// Cuánto tarda en decidirse la pieza que se elige al completar un contrato: pasado el plazo se pone sola la del peor hueco (`equipoPropio.eleccionHoras`, ms).
     pub eleccion_pieza: Instante,
+    /// Cuántas piezas, de huecos distintos, se ofrecen al elegir (`equipoPropio.eleccionPiezas`).
+    pub eleccion_piezas: usize,
     /// Cómo se reparten solos los puntos de atributo de un mercenario, por id de la clase de su arma: el peso de cada atributo, en el orden fuerza, destreza, armadura, vitalidad (`repartoAtributos`).
     pub reparto_atributos: BTreeMap<String, [u32; 4]>,
     pub aparicion: ReglasAparicion,
@@ -304,6 +306,7 @@ impl Datos {
             leva_propia,
             niveles_de_tier,
             eleccion_pieza: horas("equipoPropio.eleccionHoras")?,
+            eleccion_piezas: entero(&c, "equipoPropio.eleccionPiezas")? as usize,
             reparto_atributos: reparto_atributos(&c)?,
             aparicion: aparicion(&c)?,
             reintento_contigo: Instante::from(entero(&c, "contigo.reintentoMinutos")?) * MS_POR_MINUTO,

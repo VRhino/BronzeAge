@@ -118,6 +118,7 @@ impl Nucleo {
         c.prioridad_sequito.values_mut().for_each(|l| l.retain(|&m| m != heroe));
         c.renovacion_auto.remove(&heroe);
         c.fijado.remove(&heroe);
+        let decide = c.elecciones.remove(&heroe).map(|e| e.decide);
         let m = &mut self.estado.militar;
         m.heroes.remove(&heroe);
         m.por_cuenta.entry(String::new()).or_default().retain(|&h| h != heroe);
@@ -133,6 +134,7 @@ impl Nucleo {
         self.estado.generaciones.subir(heroe);
         self.estado.generaciones.subir(entidad_contrato(heroe));
         self.tr.tocar(Clase::Heroe, heroe);
+        decide.iter().for_each(|&h| self.tr.tocar(Clase::Heroe, h));
         self.tr.tocar(Clase::Campamento, campamento);
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
     }

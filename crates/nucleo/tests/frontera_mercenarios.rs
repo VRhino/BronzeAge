@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Los campos de `EstadoContratos`: lo que no se lee desde fuera.
-const CAMPOS: [&str; 12] = ["ofertas", "contratos", "fichas", "esperas", "terminados", "cesiones", "mando", "prioridad_sequito", "lealtad", "renovacion_auto", "fijado", "contigo"];
+const CAMPOS: [&str; 13] = ["ofertas", "contratos", "fichas", "esperas", "terminados", "cesiones", "mando", "prioridad_sequito", "lealtad", "renovacion_auto", "fijado", "contigo", "elecciones"];
 
 fn fuentes(dir: &Path, v: &mut Vec<PathBuf>) {
     for e in fs::read_dir(dir).unwrap() {

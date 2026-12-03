@@ -1201,7 +1201,9 @@ impl Nucleo {
             | Comando::ValorarMercenario { .. }
             | Comando::ConfigurarRenovacion { .. }
             | Comando::Juramentar { .. }
-            | Comando::ElegirPremioDeTropa { .. } => match self.ejecutar_contratos(t, p) {
+            | Comando::ElegirPremioDeTropa { .. }
+            | Comando::ElegirPiezaDeMercenario { .. }
+            | Comando::RepartirPuntosDeMercenario { .. } => match self.ejecutar_contratos(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },

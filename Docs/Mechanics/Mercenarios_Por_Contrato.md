@@ -598,7 +598,7 @@ Las tarifas son porcentajes enteros del valor del mercenario (20 de oro por nive
     { "id": "senor_de_la_guerra", "renombre": 1500, "escalon": 5, "tarifaPct": 220 }
   ],
   "levaPropia": ["milicia_lanceros", "granjeros", "mineros", "lenadores"],
-  "equipoPropio": { "nivelesDeTier": [10, 20, 30, 40], "eleccionHoras": 72 },
+  "equipoPropio": { "nivelesDeTier": [10, 20, 30, 40], "eleccionHoras": 72, "eleccionPiezas": 3 },
   "repartoAtributos": {
     "lanza_escudo_redondo": { "fuerza": 2, "destreza": 1, "armadura": 3, "vitalidad": 2 },
     "espada_escudo_mediano": { "fuerza": 3, "destreza": 2, "armadura": 2, "vitalidad": 2 },

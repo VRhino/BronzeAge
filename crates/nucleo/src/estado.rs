@@ -750,6 +750,8 @@ pub enum SucesoContrato {
     Conducta,
     /// El mercenario del motor con la orden «Contigo» no ha podido seguir a su comandante, o va de camino: reintenta, o comprueba que ha llegado (`Contigo::cita` guarda el instante vigente).
     Seguir,
+    /// El plazo de la pieza que quien manda está eligiendo (`Eleccion::vence`): pasado, se pone sola la del peor hueco.
+    VenceEleccion,
 }
 
 /// Qué cita de una tecnología descubierta vence (Tecnologia_Aedas §5 y §6.1). Se programan las dos al registrarse su descubridora (`primeros`), por cualquier vía, y cada una vence una vez.
@@ -1564,6 +1566,7 @@ impl Estado {
                         SucesoContrato::Volver => 5,
                         SucesoContrato::Conducta => 6,
                         SucesoContrato::Seguir => 7,
+                        SucesoContrato::VenceEleccion => 8,
                     });
                 }
                 Carga::Externa { generador, tipo, a, b } => {
@@ -1773,6 +1776,7 @@ impl Estado {
                     5 => SucesoContrato::Volver,
                     6 => SucesoContrato::Conducta,
                     7 => SucesoContrato::Seguir,
+                    8 => SucesoContrato::VenceEleccion,
                     _ => return Err(ErrorFormato("plazo de contrato desconocido")),
                 }),
                 2 => Carga::Externa { generador: r.u16()?, tipo: r.u16()?, a: r.u64()?, b: r.u64()? },

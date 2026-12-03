@@ -49,6 +49,7 @@ impl Nucleo {
             let nivel = h.heroe.nivel;
             self.emitir_propio(t, "heroe.nivel_subio", vec![], vec![("heroe", heroe as i64), ("nivel", i64::from(nivel))]);
             self.equipo_propio_al_subir_de_nivel(t, heroe, nivel - antes);
+            self.puntos_de_mercenario_al_subir_de_nivel(heroe);
         }
     }
 

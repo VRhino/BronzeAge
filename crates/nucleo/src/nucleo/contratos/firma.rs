@@ -298,6 +298,8 @@ impl Nucleo {
         let (oro, monedas) = self.a_cobrar(heroe, bolsa, mercenario, plazo, trabajo == Trabajo::ServicioPersonal, v)?;
 
         self.pagar(heroe, bolsa, (oro, monedas));
+        // Una pieza que esperaba su elección se pone sola con la del peor hueco: el nuevo contrato la deja sin dueño.
+        self.resolver_eleccion(t, mercenario, None);
         self.reponer_tropa(t, mercenario);
         self.estado.contratos.ofertas.remove(&mercenario);
         self.tr.tocar(Clase::Campamento, u64::from(oferta.campamento));

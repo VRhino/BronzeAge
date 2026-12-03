@@ -302,6 +302,6 @@ mod pruebas {
     fn cada_clase_del_reparto_pesa_algun_atributo() {
         let d = Datos::cargar();
         assert!(d.reparto_atributos.values().all(|p| p.iter().any(|&x| x > 0)));
-        assert_eq!(d.eleccion_pieza, 72 * 60 * 60 * 1000);
+        assert_eq!((d.eleccion_pieza, d.eleccion_piezas), (72 * 60 * 60 * 1000, 3));
     }
 }

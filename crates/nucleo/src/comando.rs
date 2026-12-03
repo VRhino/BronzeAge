@@ -665,6 +665,10 @@ pub enum Comando {
     AnadirAlEjercito { heroe: u64, mercenario: u64 },
     /// El comandante quita del ejército que prepara a un miembro de su Séquito: sale de la convocatoria y vuelve a su orden anterior (código 162).
     QuitarDelEjercito { heroe: u64, mercenario: u64 },
+    /// Quien manda a un mercenario que acaba de completar un contrato elige, de las tres piezas que se le ofrecen, la del hueco `hueco`; las otras se descartan (Mercenarios_Por_Contrato §3.7; código 164).
+    ElegirPiezaDeMercenario { heroe: u64, mercenario: u64, hueco: Hueco },
+    /// Quien manda a un mercenario con contrato reparte puntos de atributo de los que ha ganado a su servicio, con las mismas reglas que `RepartirPuntos` (código 165).
+    RepartirPuntosDeMercenario { heroe: u64, mercenario: u64, fuerza: i64, destreza: i64, armadura: i64, vitalidad: i64 },
 }
 
 /// El prefijo del actor de los mensajes del servidor de batalla: `batalla-servidor:<id>` (§8).
@@ -917,7 +921,9 @@ impl Comando {
             | Comando::RecogerDeLaConsigna { .. }
             | Comando::AnadirAlEjercito { .. }
             | Comando::QuitarDelEjercito { .. }
-            | Comando::ElegirPremioDeTropa { .. } => CuentaDelHeroe,
+            | Comando::ElegirPremioDeTropa { .. }
+            | Comando::ElegirPiezaDeMercenario { .. }
+            | Comando::RepartirPuntosDeMercenario { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::DesignarCapital { .. }
@@ -1369,7 +1375,9 @@ impl Comando {
             | Comando::SoltarEquipoDeMercenario { heroe, mercenario, .. }
             | Comando::SoltarLoadoutDeMercenario { heroe, mercenario }
             | Comando::AnadirAlEjercito { heroe, mercenario }
-            | Comando::QuitarDelEjercito { heroe, mercenario } => i.heroes.extend([*heroe, *mercenario]),
+            | Comando::QuitarDelEjercito { heroe, mercenario }
+            | Comando::ElegirPiezaDeMercenario { heroe, mercenario, .. }
+            | Comando::RepartirPuntosDeMercenario { heroe, mercenario, .. } => i.heroes.extend([*heroe, *mercenario]),
             Comando::ContratarMercenario { heroe, mercenario, residencia, .. } => {
                 i.heroes.extend([*heroe, *mercenario]);
                 i.asentamientos.extend(*residencia);
@@ -2635,6 +2643,18 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u64(*mercenario);
             }
+            Comando::ElegirPiezaDeMercenario { heroe, mercenario, hueco } => {
+                w.u8(164);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.u8(hueco_a_u8(*hueco));
+            }
+            Comando::RepartirPuntosDeMercenario { heroe, mercenario, fuerza, destreza, armadura, vitalidad } => {
+                w.u8(165);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                [fuerza, destreza, armadura, vitalidad].into_iter().for_each(|&p| w.i64(p));
+            }
             Comando::AdoptarTecnologia { heroe, faccion, tecnologia } => {
                 w.u8(175);
                 w.u64(*heroe);
@@ -3208,6 +3228,8 @@ impl Peticion {
             254 => Comando::RecogerDeLaConsigna { heroe: r.u64()?, casilla: r.u32()? },
             161 => Comando::AnadirAlEjercito { heroe: r.u64()?, mercenario: r.u64()? },
             162 => Comando::QuitarDelEjercito { heroe: r.u64()?, mercenario: r.u64()? },
+            164 => Comando::ElegirPiezaDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, hueco: hueco_de_u8(r.u8()?)? },
+            165 => Comando::RepartirPuntosDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, fuerza: r.i64()?, destreza: r.i64()?, armadura: r.i64()?, vitalidad: r.i64()? },
             207 => Comando::CerrarSesion { heroe: r.u64()? },
             208 => Comando::ComprarEnCampamento { heroe: r.u64()?, campamento: r.u32()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, pagar_con: Some(pagar_con_de_u8(r.u8()?)?) },
             209 => Comando::RenombrarCaravana { caravana: r.u64()?, nombre: r.texto()? },
@@ -3602,6 +3624,10 @@ pub mod rechazos {
     pub const SEQUITO_NO_ESTA_PRESENTE: &str = "sequito.no_esta_presente";
     /// El mercenario no fue añadido por su comandante al ejército que prepara.
     pub const SEQUITO_NO_VA_EN_EL_EJERCITO: &str = "sequito.no_va_en_el_ejercito";
+    /// No hay una pieza pendiente de elegir por ti para ese mercenario, o ya no tienes cargo para elegirla.
+    pub const MERCENARIO_SIN_ELECCION: &str = "mercenario.sin_eleccion";
+    /// El hueco elegido no es el de ninguna de las piezas que se ofrecen.
+    pub const MERCENARIO_PIEZA_INVALIDA: &str = "mercenario.pieza_invalida";
     /// No hay pieza en esa casilla de la consigna del héroe.
     pub const CONSIGNA_SIN_PIEZA: &str = "consigna.sin_pieza";
     // Reclutar en una plaza (`ErrorReclutamiento`), en el orden en que se comprueban.
@@ -4639,6 +4665,8 @@ mod pruebas {
             Comando::RecogerDeLaConsigna { heroe: 2, casilla: 4 },
             Comando::AnadirAlEjercito { heroe: 2, mercenario: 8 },
             Comando::QuitarDelEjercito { heroe: 2, mercenario: 8 },
+            Comando::ElegirPiezaDeMercenario { heroe: 2, mercenario: 8, hueco: Hueco::Torso },
+            Comando::RepartirPuntosDeMercenario { heroe: 2, mercenario: 8, fuerza: 3, destreza: 0, armadura: 1, vitalidad: 2 },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Ejercito(9), declara_guerra: false },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Caravana(4), declara_guerra: true },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Campamento(1), declara_guerra: false },
