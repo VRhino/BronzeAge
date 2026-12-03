@@ -1,4 +1,4 @@
-//! El rango y la tropa del mercenario (entrada 48; Mercenarios_Por_Contrato §8.1 y §8.3): la leva propia que recibe el bot la primera vez que se ofrece, la tropa que se repone al firmar y al prorrogar y la licencia que ya no deja reclutar.
+//! El rango y la tropa del mercenario (entrada 48; Mercenarios_Por_Contrato §8.1 y §8.3): la leva propia con que nace el mercenario, la tropa que se repone al firmar y al prorrogar y la licencia que ya no deja reclutar.
 //! Los premios de tropa de cada rango, en `mercenarios_premios.rs`. Ningún comando da todavía renombre: el rango se pone con `mc::retocado`, que pasa el estado por la foto. Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
@@ -71,16 +71,13 @@ fn reclutar(bot: u64, tropa: Tropa) -> Comando {
 // ───────────────────────────── La leva propia ─────────────────────────────
 
 #[test]
-fn la_leva_propia_llega_al_primer_ofrecimiento_y_no_al_segundo() {
+fn la_leva_propia_llega_al_nacer_y_no_se_pierde_al_mudarse() {
     let m = con_mundo!();
     let mut n = mc::nucleo_con_leva(m);
-    let bot = mc::heroe_en(&mut n, "bot-1", 0, Controlador::Bot);
-    assert!(escuadras(&n, bot).is_empty());
+    let bot = mc::mercenario_ofrecido(&mut n, "bot-1", 0);
 
-    let r = mc::ok(&mut n, "admin", Comando::OfrecerseComoMercenario { heroe: bot });
-    // Una escuadra completa de cada tropa de la leva, suya (no prestada, ni de ninguna plaza) y en su campamento; la orden las devuelve.
+    // Una escuadra completa de cada tropa de la leva, suya (no prestada, ni de ninguna plaza) y en su campamento.
     assert_eq!(escuadras(&n, bot), LEVA.map(|t| (t, completa(t))));
-    assert_eq!(r.creadas, n.heroe(bot).unwrap().heroe.escuadras.iter().map(|e| e.id).collect::<Vec<_>>());
     for e in &n.heroe(bot).unwrap().heroe.escuadras {
         assert_eq!((e.contenedor, e.prestada, e.plaza_origen, e.nivel), (Contenedor::Campamento, None, None, 1), "{:?}", e.tropa);
     }
@@ -89,35 +86,12 @@ fn la_leva_propia_llega_al_primer_ofrecimiento_y_no_al_segundo() {
     assert_eq!((hechos.len(), hechos[0].dato("heroe"), hechos[0].dato("escuadras")), (1, Some(bot as i64), Some(4)));
     assert_eq!((hechos[0].heroes.clone(), hechos[0].facciones.clone()), (vec![bot], vec![]), "lo oye el mercenario");
 
-    // Retirarse y volver a ofrecerse no da otra: es una sola vez.
-    mc::ok(&mut n, "admin", Comando::RetirarOferta { heroe: bot });
-    assert!(mc::ok(&mut n, "admin", Comando::OfrecerseComoMercenario { heroe: bot }).creadas.is_empty());
-    assert_eq!(escuadras(&n, bot), LEVA.map(|t| (t, completa(t))));
-    assert_eq!(mc::hechos(&n, "mercenarios.leva_recibida").len(), 1);
-
     // No es prestada: al mudarse de residencia se queda con ella (la tropa prestada se retira).
     mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
     let sitio = sitio_rico(&n, &m.0, 3, 1);
     let plaza = fundar(&mut n, "fundador", 1, sitio);
     mc::ok(&mut n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     assert_eq!(escuadras(&n, bot), LEVA.map(|t| (t, completa(t))));
-}
-
-#[test]
-fn quien_ya_tenia_una_escuadra_de_la_leva_la_recibe_completa_y_no_otra_mas() {
-    let m = con_mundo!();
-    let mut n = mc::nucleo_con_leva(m);
-    let bot = mc::heroe_en(&mut n, "bot-1", 0, Controlador::Bot);
-    mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::Granjeros, cantidad: 10 });
-
-    mc::ok(&mut n, "admin", Comando::OfrecerseComoMercenario { heroe: bot });
-    // Una escuadra por tropa en toda la partida: la que tenía se completa, y solo las otras tres son nuevas.
-    let mut tropas = escuadras(&n, bot);
-    tropas.sort();
-    let mut esperadas = LEVA.map(|t| (t, completa(t)));
-    esperadas.sort();
-    assert_eq!(tropas, esperadas);
-    assert_eq!(mc::hechos(&n, "mercenarios.leva_recibida")[0].dato("escuadras"), Some(3));
 }
 
 #[test]
