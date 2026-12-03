@@ -20,8 +20,7 @@
 //! al menos la mitad de las Facciones vivas. No se guardan: se miran al reclutar y al proyectar.
 //!
 //! # El mercenario por contrato
-//! Quien tiene ficha de mercenario (Mercenarios_Por_Contrato §8.3) recluta además las tropas de su licencia en cuanto alguien descubrió su tecnología, y repone
-//! pagando las escuadras de su leva propia aunque el campamento no tenga Centro Urbano. Lo mira `tropas_que_ofrece_a` al reclutar.
+//! No recluta ni repone pagando (2026-12-03): lo que el campamento ofrece a todos es lo único que ofrece. La licencia de rango solo dice qué tropas puede elegir como premio (`tropas_de_licencia`).
 
 use super::*;
 use crate::estado::SucesoComercio;
@@ -174,13 +173,13 @@ impl Nucleo {
         move |tecnologia| crate::estado::adopta(&self.estado.reglas.economia.tecnologia, libres, tecnologia)
     }
 
-    /// ¿La ha descubierto alguien, o es de arranque? Lo que abre la licencia de reclutar de un mercenario sin esperar las 72 h ni a la mitad de las Facciones (Mercenarios_Por_Contrato §8.3).
+    /// ¿La ha descubierto alguien, o es de arranque? Lo que abre la licencia de un mercenario sin esperar las 72 h ni a la mitad de las Facciones (Mercenarios_Por_Contrato §8.3).
     fn tecnologia_descubierta(&self) -> impl Fn(&str) -> bool + '_ {
         let r = &self.estado.reglas.economia.tecnologia;
         move |tecnologia| r.buscar(tecnologia).is_some_and(|t| r.def(t).de_arranque || self.estado.tecnologia.campamento_libre_en(r, t).is_some())
     }
 
-    /// Las tropas de la licencia de reclutar de `heroe` en `campamento` (Mercenarios_Por_Contrato §8.3): las de su edificio militar, a su nivel, hasta el escalón de su licencia y con la
+    /// Las tropas de la licencia de `heroe` en `campamento`, las que puede elegir como premio de rango (Mercenarios_Por_Contrato §8.3): las de su edificio militar, a su nivel, hasta el escalón de su licencia y con la
     /// tecnología descubierta por cualquier Facción. No salta Eras ni cambia de edificio. Vacío sin ficha o sin licencia.
     pub(in crate::nucleo) fn tropas_de_licencia(&self, heroe: u64, campamento: u32) -> Vec<Tropa> {
         let escalon = self.escalon_de_licencia(heroe);
@@ -190,18 +189,6 @@ impl Nucleo {
         let edificio = self.edificio_militar(campamento).expect("el campamento existe");
         let mr = &self.estado.reglas.economia.militar;
         leva::tropas_del_campamento(mr, &[edificio], &self.tecnologia_descubierta()).into_iter().filter(|&t| mr.tropas.tropa(t).escalon <= escalon).collect()
-    }
-
-    /// Las tropas que `campamento` ofrece a `heroe` al reclutar: las de [`Nucleo::tropas_del_campamento`] y, si es un mercenario, las de su licencia ([`Nucleo::tropas_de_licencia`]) y las de su
-    /// leva propia que ya tiene, para reponerlas pagando (el campamento no tiene Centro Urbano, donde se recluta la leva).
-    fn tropas_que_ofrece_a(&self, heroe: u64, campamento: u32) -> Vec<Tropa> {
-        let mut ofrece = self.tropas_del_campamento(campamento).expect("el campamento existe");
-        let leva_propia = self.leva_propia_recibida(heroe);
-        let h = &self.heroe(heroe).expect("existe").heroe;
-        let propias = self.estado.reglas.economia.contratos.leva_propia.iter().copied().filter(|&t| leva_propia && h.escuadra_de(t).is_some());
-        let mas: Vec<Tropa> = self.tropas_de_licencia(heroe, campamento).into_iter().chain(propias).filter(|t| !ofrece.contains(t)).collect();
-        ofrece.extend(mas);
-        ofrece
     }
 
     /// ¿Está el héroe en el campamento? Dentro, o con su columna a la puerta.
@@ -514,7 +501,7 @@ impl Nucleo {
                     (PagarCon::Monedas | PagarCon::AlmacenPlaza | PagarCon::FondoPlaza, _) => return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "las monedas, el almacén y el fondo de la plaza solo pagan contratos de mercenario".into())),
                 };
                 let (factor_reputacion, sin_asentamientos) = self.condiciones_de_recluta(*heroe, t);
-                let ofrece = self.tropas_que_ofrece_a(*heroe, campamento);
+                let ofrece = self.tropas_del_campamento(campamento).expect("el campamento existe");
                 let mut reclutas = self.reclutas_de(campamento);
                 let (puerta, radio) = (self.puerta_de_campamento(campamento).expect("existe"), self.radio_de_campamento());
                 let Estado { militar, ejercitos, siguiente_id, .. } = &mut self.estado;

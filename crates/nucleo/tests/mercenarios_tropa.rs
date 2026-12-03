@@ -1,10 +1,9 @@
-//! El rango y la tropa del mercenario (entrada 48; Mercenarios_Por_Contrato §8.1 y §8.3): la leva propia que recibe el bot la primera vez que se ofrece y que repone pagando, la escuadra de
-//! premio de cada rango y la licencia de reclutar. Ningún comando da todavía renombre: el rango se pone con `mc::retocado`, que pasa el estado por la foto. Sobre el artefacto de mundo real
+//! El rango y la tropa del mercenario (entrada 48; Mercenarios_Por_Contrato §8.1 y §8.3): la leva propia que recibe el bot la primera vez que se ofrece, la tropa que se repone al firmar y al prorrogar, la escuadra de
+//! premio de cada rango y la licencia. Ningún comando da todavía renombre: el rango se pone con `mc::retocado`, que pasa el estado por la foto. Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
 mod comun;
 
-use asentamiento::datos::UNO;
 use asentamiento::{Recurso, Tipo};
 use base::{Instante, MS_POR_MINUTO};
 use comun::mercenarios as mc;
@@ -14,7 +13,6 @@ use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
-use militar::mercenarios::precio;
 use militar::presencia::Ubicacion;
 use nucleo::{rechazos, Comando, Nucleo, PagarCon};
 use tempfile::TempDir;
@@ -134,39 +132,57 @@ fn quien_ya_tenia_una_escuadra_de_la_leva_la_recibe_completa_y_no_otra_mas() {
 }
 
 #[test]
-fn la_leva_propia_se_repone_pagando_en_el_campamento_aunque_no_tenga_centro_urbano() {
+fn la_leva_propia_ya_no_se_repone_pagando_en_el_campamento() {
     let m = con_mundo!();
     let mut n = mc::nucleo_con_leva(m);
-    let (bot, otro_bot) = (mc::bot_ofrecido(&mut n, "bot-1", 0), mc::bot_ofrecido(&mut n, "bot-2", 0));
+    let bot = mc::bot_ofrecido(&mut n, "bot-1", 0);
     assert!(!n.tropas_del_campamento(0).unwrap().contains(&Tropa::Granjeros), "el campamento no la ofrece");
-    // Una escuadra de granjeros herida y a otra le faltan todos los soldados de leñadores (se perdió): la leva se recibe una sola vez.
     let (mut n, _dir) = mc::retocado(m, &n, |e| {
-        let escuadras = &mut e.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras;
-        escuadras.iter_mut().find(|s| s.tropa == Tropa::Granjeros).unwrap().cantidad = 12;
-        escuadras.retain(|s| s.tropa != Tropa::Lenadores);
+        e.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras.iter_mut().find(|s| s.tropa == Tropa::Granjeros).unwrap().cantidad = 12;
     });
     mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: bot, recurso: Recurso::Oro, cantidad: 100_000 });
-    let mr = militar::Reglas::cargar();
-    let coste = precio(&mr, mr.tropas.tropa(Tropa::Granjeros), 18, UNO, false);
     let reclutas = n.reclutas_de_campamento(0).unwrap();
+    // Sin pagar la leva propia no se repone, aunque tenga el oro: el mercenario no recluta.
+    assert_eq!(mc::rechazo(&mut n, "bot-1", reclutar(bot, Tropa::Granjeros)), rechazos::MERCENARIOS_TROPA_NO_DISPONIBLE);
+    assert_eq!((escuadras(&n, bot).iter().find(|e| e.0 == Tropa::Granjeros).copied(), mc::oro_personal(&n, bot), n.reclutas_de_campamento(0)), (Some((Tropa::Granjeros, 12)), 100_000, Some(reclutas)));
+}
 
-    mc::ok(&mut n, "bot-1", reclutar(bot, Tropa::Granjeros));
-    assert_eq!(escuadras(&n, bot).iter().find(|e| e.0 == Tropa::Granjeros), Some(&(Tropa::Granjeros, 30)));
-    assert_eq!(mc::oro_personal(&n, bot), 100_000 - coste);
-    assert_eq!(n.reclutas_de_campamento(0), Some(reclutas - 18_000));
-    let hecho = &mc::hechos(&n, "mercenarios.reclutado")[0];
-    assert_eq!((hecho.dato("cantidad"), hecho.dato("oro"), hecho.dato("nueva")), (Some(18), Some(coste), Some(0)));
-    // Completa, ya no hay qué reponer.
-    assert_eq!(mc::rechazo(&mut n, "bot-1", reclutar(bot, Tropa::Granjeros)), rechazos::MERCENARIOS_AL_TOPE);
-    // Solo se repone lo que se tiene: la leva no se compra otra vez ni se recibe otra vez, y quien no es mercenario no la repone.
-    assert_eq!(mc::rechazo(&mut n, "bot-1", reclutar(bot, Tropa::Lenadores)), rechazos::MERCENARIOS_TROPA_NO_DISPONIBLE);
-    mc::ok(&mut n, "bot-1", Comando::RetirarOferta { heroe: bot });
-    mc::ok(&mut n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
-    assert!(escuadras(&n, bot).iter().all(|e| e.0 != Tropa::Lenadores));
-    mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: otro_bot, recurso: Recurso::Oro, cantidad: 100_000 });
-    let ajeno = mc::heroe_en(&mut n, "bot-3", 0, Controlador::Bot);
-    mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: ajeno, tropa: Tropa::Granjeros, cantidad: 10 });
-    assert_eq!(mc::rechazo(&mut n, "bot-3", reclutar(ajeno, Tropa::Granjeros)), rechazos::MERCENARIOS_TROPA_NO_DISPONIBLE);
+// ───────────────────────────── Reponer la tropa ─────────────────────────────
+
+/// Un comandante con Facción y monedas, un bot ofrecido con la leva propia herida (granjeros 12 y mineros 3), una escuadra prestada por un campamento y herida (lanceros, 5) y otra propia en batalla
+/// (leñadores, 4): al firmar le reponen gratis las dos propias que no combaten, y las otras dos se quedan como están.
+#[test]
+fn al_firmar_y_al_prorrogar_el_mercenario_llega_con_su_tropa_propia_completa_gratis() {
+    let m = con_mundo!();
+    let mut n = mc::nucleo_con_leva(m);
+    let (bot, cmd) = (mc::bot_ofrecido(&mut n, "bot-1", 0), mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano));
+    let (mut n, _dir) = mc::retocado(m, &n, |e| {
+        let escuadras = &mut e.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras;
+        for (tropa, cantidad) in [(Tropa::Granjeros, 12), (Tropa::Mineros, 3), (Tropa::MiliciaLanceros, 5), (Tropa::Lenadores, 4)] {
+            let s = escuadras.iter_mut().find(|s| s.tropa == tropa).unwrap();
+            s.cantidad = cantidad;
+            match tropa {
+                Tropa::MiliciaLanceros => s.prestada = Some(0),
+                Tropa::Lenadores => s.reserva_batalla = Some(1),
+                _ => {}
+            }
+        }
+    });
+    mc::ok(&mut n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 10_000 });
+    let (monedas, almacen) = (n.heroe(cmd).unwrap().heroe.monedas, mc::oro_personal(&n, bot));
+    mc::ok(&mut n, "cmd", Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, objetivo: Objetivo::Heroe(cmd), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::Monedas) });
+    let por_tropa = |n: &Nucleo, t: Tropa| escuadras(n, bot).into_iter().find(|e| e.0 == t).unwrap().1;
+    assert_eq!([Tropa::Granjeros, Tropa::Mineros].map(|t| por_tropa(&n, t)), [completa(Tropa::Granjeros), completa(Tropa::Mineros)], "las propias, completas");
+    assert_eq!([Tropa::MiliciaLanceros, Tropa::Lenadores].map(|t| por_tropa(&n, t)), [5, 4], "ni la prestada ni la que está en una batalla");
+    assert_eq!((mc::oro_personal(&n, bot), n.heroe(bot).unwrap().heroe.monedas > 0), (almacen, true), "gratis");
+    assert!(n.heroe(cmd).unwrap().heroe.monedas < monedas);
+
+    // Al prorrogar llega completo otra vez.
+    let (mut n, _dir) = mc::retocado(m, &n, |e| {
+        e.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras.iter_mut().find(|s| s.tropa == Tropa::Granjeros).unwrap().cantidad = 1;
+    });
+    mc::ok(&mut n, "cmd", Comando::ProrrogarContrato { heroe: cmd, mercenario: bot, plazo: 1, pagar_con: Some(PagarCon::Monedas) });
+    assert_eq!(por_tropa(&n, Tropa::Granjeros), completa(Tropa::Granjeros));
 }
 
 // ───────────────────────────── La escuadra de premio ─────────────────────────────
@@ -266,10 +282,10 @@ fn el_permanente_reclama_su_premio_en_el_campamento_de_su_contrato_aunque_resida
     assert_eq!(escuadras(&n, bot), vec![(Tropa::LancerosMimbre, completa(Tropa::LancerosMimbre))]);
 }
 
-// ───────────────────────────── La licencia de reclutar ─────────────────────────────
+// ───────────────────────────── La licencia ya no deja reclutar ─────────────────────────────
 
 #[test]
-fn la_licencia_deja_reclutar_una_tropa_descubierta_hace_una_hora_hasta_su_escalon() {
+fn la_licencia_ya_no_deja_reclutar_solo_elegir_el_premio() {
     let m = con_mundo!();
     let mut n = mc::nucleo(m);
     let camp = barracon(&n, m);
@@ -283,22 +299,13 @@ fn la_licencia_deja_reclutar_una_tropa_descubierta_hace_una_hora_hasta_su_escalo
     descubierta(&mut n, "aleacion_bronce");
     let descubiertas = n.ahora();
     n.avanzar_hasta(descubiertas + HORA);
-    assert!(![Tropa::LancerosMimbre, Tropa::EspadachinesBronce].iter().any(|t| n.tropas_del_campamento(camp).unwrap().contains(t)), "el campamento no las ofrece aún");
 
+    // Con licencia de rango 2 o 3 no reclutan lo que su licencia abriría: el campamento no se lo ofrece.
     let no = rechazos::MERCENARIOS_TROPA_NO_DISPONIBLE;
-    assert_eq!(mc::rechazo(&mut n, "bot-1", reclutar(sin_rango, Tropa::LancerosMimbre)), no, "sin licencia, no");
-    // Rango 2: escalón 2. Los lanceros sí; los espadachines (escalón 3), no; ni los de una tecnología que nadie descubrió, ni los de otro edificio.
-    mc::ok(&mut n, "bot-2", reclutar(lanza, Tropa::LancerosMimbre));
-    assert_eq!(escuadras(&n, lanza), vec![(Tropa::LancerosMimbre, completa(Tropa::LancerosMimbre))]);
-    for tropa in [Tropa::EspadachinesBronce, Tropa::EspadachinesCobre, Tropa::Honderos] {
-        assert_eq!(mc::rechazo(&mut n, "bot-2", reclutar(lanza, tropa)), no, "{tropa:?}");
-    }
-    // Rango 3: escalón 3.
-    mc::ok(&mut n, "bot-3", reclutar(capitan, Tropa::EspadachinesBronce));
-    assert_eq!(escuadras(&n, capitan), vec![(Tropa::EspadachinesBronce, completa(Tropa::EspadachinesBronce))]);
-    assert_eq!(mc::rechazo(&mut n, "bot-3", reclutar(capitan, Tropa::EspadachinesCobre)), no, "la Era no se salta: nadie descubrió su tecnología");
-
-    // A las 72 horas el campamento abre la tecnología a todos y el que no tenía licencia ya recluta.
+    assert_eq!(mc::rechazo(&mut n, "bot-2", reclutar(lanza, Tropa::LancerosMimbre)), no);
+    assert_eq!(mc::rechazo(&mut n, "bot-3", reclutar(capitan, Tropa::EspadachinesBronce)), no);
+    assert!(escuadras(&n, lanza).is_empty() && escuadras(&n, capitan).is_empty());
+    // A las 72 horas el campamento abre la tecnología a todos, como a cualquier residente.
     n.avanzar_hasta(descubiertas + 72 * HORA);
     mc::ok(&mut n, "bot-1", reclutar(sin_rango, Tropa::LancerosMimbre));
 }

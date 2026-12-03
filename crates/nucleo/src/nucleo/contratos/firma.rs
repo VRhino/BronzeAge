@@ -303,6 +303,7 @@ impl Nucleo {
         let (oro, monedas) = self.a_cobrar(heroe, bolsa, mercenario, plazo, trabajo == Trabajo::ServicioPersonal, v)?;
 
         self.pagar(heroe, bolsa, (oro, monedas));
+        self.reponer_tropa(t, mercenario);
         self.estado.contratos.ofertas.remove(&mercenario);
         self.tr.tocar(Clase::Campamento, u64::from(oferta.campamento));
         let marca = match trabajo {
@@ -427,6 +428,7 @@ impl Nucleo {
         let guardado = self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer");
         guardado.vence = Some(vence);
         guardado.renombre += renombre;
+        self.reponer_tropa(t, mercenario);
         self.citar_contrato(mercenario, SucesoContrato::Vence, vence);
         if let Contratante::Heroe(comandante) = c.contratante {
             self.citar_avisos(mercenario, vence, t);

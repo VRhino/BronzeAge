@@ -52,11 +52,6 @@ impl Nucleo {
         self.estado.contratos.fichas.contains_key(&heroe)
     }
 
-    /// ¿Tiene `mercenario` recibida ya su leva propia (Mercenarios_Por_Contrato §8.3)?
-    pub(in crate::nucleo) fn leva_propia_recibida(&self, mercenario: u64) -> bool {
-        self.estado.contratos.fichas.get(&mercenario).is_some_and(|f| f.leva_recibida)
-    }
-
     /// El escalón máximo de la licencia de reclutar de `heroe`, que sigue al rango de su ficha (Mercenarios_Por_Contrato §8.3). 0: sin ficha o sin licencia.
     pub(in crate::nucleo) fn escalon_de_licencia(&self, heroe: u64) -> u8 {
         self.estado.contratos.fichas.get(&heroe).map_or(0, |f| f.licencia(&self.estado.reglas.economia.contratos))
