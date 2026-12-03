@@ -139,7 +139,7 @@ fn estadisticas(c: &Cifras) -> Vec<pb::Estadistica> {
 
 /// Una pieza en el contrato (`ItemInstancia`): el id del catálogo, el tipo y el precio de su ficha, cuántas y en qué casilla; solo una forjada lleva su id propio (`obj-N`) y sus
 /// cifras (D13). La puesta va con la casilla 0, que no significa nada.
-fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: u32) -> pb::ItemInstancia {
+pub(super) fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: u32) -> pb::ItemInstancia {
     let ficha = cat.objetos.get(&p.objeto).expect("toda pieza que se guarda es del catálogo (la comprueban meter y equipar)");
     let tipo = match ficha.tipo {
         Tipo::Arma { .. } => "arma",

@@ -132,7 +132,21 @@ message Contrato {
   bool juramentado = 31;                     // el comandante lo juramentó: el contrato personal no vence nunca (`vence_en_ms` ausente) y solo acaba por despido
   optional string convocatoria_id = 32;      // solo en el Séquito: la convocatoria (ejército en preparación) en la que va ahora el mercenario, si va en alguna
   bool disponible_para_ejercito = 33;        // solo en el Séquito: su comandante prepara un ejército, el mercenario está dentro de su lugar y no va en ninguno: se le puede añadir
+  uint32 puntos_por_repartir = 34;          // los puntos de atributo que ha ganado a su servicio y quien manda aún no ha repartido (`repartir_puntos_de_mercenario`); solo en mercenarios del motor, 0 si no
   reserved 24;                               // antes `mochila`: desde el 2026-12-03 el mercenario no tiene mochila
+}
+
+// Una pieza que se ofrece al elegir (`EleccionPieza.candidatas`): el hueco al que iría y la pieza con sus cifras.
+message PiezaCandidata {
+  string hueco = 1;
+  ItemInstancia pieza = 2;
+}
+
+// Una pieza pendiente de elegir tras completar un contrato (Mercenarios_Por_Contrato §3.7): la elige quien manda al mercenario con `elegir_pieza_de_mercenario` hasta `vence_en_ms`; pasado, se pone la primera.
+message EleccionPieza {
+  string mercenario_id = 1;
+  int64 vence_en_ms = 2;
+  repeated PiezaCandidata candidatas = 3;   // del hueco que va peor al que va mejor
 }
 
 // Una escuadra de un mercenario del Séquito, como la ve su comandante (`Contrato.escuadras`).
@@ -955,6 +969,8 @@ message Heroe {
   optional LealtadSequito lealtad_con_comandante = 48;
   // Su consigna (2026-12-03): las piezas prestadas a un mercenario que no cupieron en su mochila al volver; se recogen con `recoger_de_la_consigna` (`casilla_inventario` es el índice). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated ItemInstancia consigna = 50;
+  // Las piezas que le toca elegir a un mercenario que acaba de completar un contrato a su servicio (o a su firma). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated EleccionPieza elecciones_pieza = 51;
 }
 
 // El Mando de un comandante (`Heroe.mando`).

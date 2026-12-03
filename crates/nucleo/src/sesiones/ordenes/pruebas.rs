@@ -480,6 +480,11 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(EquiparAMercenario, OrdenEquiparAMercenario, mercenario_id: s("heroe-9"), casilla: 3), Comando::EquiparAMercenario { heroe: 7, mercenario: 9, casilla: 3 }),
         (orden!(FijarLoadoutDeMercenario, OrdenFijarLoadoutDeMercenario, mercenario_id: s("heroe-9"), squad_ids: v(&["esc-2", "esc-1"])), Comando::FijarLoadoutDeMercenario { heroe: 7, mercenario: 9, escuadras: vec![2, 1] }),
         (orden!(SoltarEquipoDeMercenario, OrdenSoltarEquipoDeMercenario, mercenario_id: s("heroe-9"), hueco: s("casco")), Comando::SoltarEquipoDeMercenario { heroe: 7, mercenario: 9, hueco: objetos::datos::Hueco::Casco }),
+        (orden!(ElegirPiezaDeMercenario, OrdenElegirPiezaDeMercenario, mercenario_id: s("heroe-9"), hueco: s("torso")), Comando::ElegirPiezaDeMercenario { heroe: 7, mercenario: 9, hueco: objetos::datos::Hueco::Torso }),
+        (
+            orden!(RepartirPuntosDeMercenario, OrdenRepartirPuntosDeMercenario, mercenario_id: s("heroe-9"), atributos: Some(pb::orden_repartir_puntos::Atributos { fuerza: Some(2), vitalidad: Some(1), ..Default::default() })),
+            Comando::RepartirPuntosDeMercenario { heroe: 7, mercenario: 9, fuerza: 2, destreza: 0, armadura: 0, vitalidad: 1 },
+        ),
         (orden!(SoltarLoadoutDeMercenario, OrdenSoltarLoadoutDeMercenario, mercenario_id: s("heroe-9")), Comando::SoltarLoadoutDeMercenario { heroe: 7, mercenario: 9 }),
         (orden!(AnadirAlEjercito, OrdenAnadirAlEjercito, mercenario_id: s("heroe-9")), Comando::AnadirAlEjercito { heroe: 7, mercenario: 9 }),
         (orden!(QuitarDelEjercito, OrdenQuitarDelEjercito, mercenario_id: s("heroe-9")), Comando::QuitarDelEjercito { heroe: 7, mercenario: 9 }),

@@ -1078,6 +1078,18 @@ message OrdenRepararAvanzada {
   string avanzada_id = 2;
 }
 
+// Quien manda a un mercenario que acaba de completar un contrato elige, de las tres piezas que se le ofrecen (`Heroe.elecciones_pieza`), la del `hueco` (arma | casco | torso | guantes | pantalones | botas | montura).
+message OrdenElegirPiezaDeMercenario {
+  string mercenario_id = 1;
+  string hueco = 2;
+}
+
+// Quien manda a un mercenario con contrato reparte los puntos de atributo que ha ganado a su servicio (`Contrato.puntos_por_repartir`), con las reglas de `OrdenRepartirPuntos`.
+message OrdenRepartirPuntosDeMercenario {
+  string mercenario_id = 1;
+  OrdenRepartirPuntos.Atributos atributos = 2;
+}
+
 message OrdenRepartirPuntos {
   message Atributos {
     optional int64 fuerza = 1;
@@ -1579,6 +1591,8 @@ message Orden {
     OrdenQuitarDelEjercito quitar_del_ejercito = 222;
     OrdenElegirPremioDeTropa elegir_premio_de_tropa = 230;
     OrdenJuramentarMercenario juramentar_mercenario = 231;
+    OrdenElegirPiezaDeMercenario elegir_pieza_de_mercenario = 225;
+    OrdenRepartirPuntosDeMercenario repartir_puntos_de_mercenario = 226;
   }
   reserved 146;
   reserved "aparcar_caravana";

@@ -7,6 +7,8 @@
 //! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`), sus escuadras, su Liderazgo y dónde está ([`del_sequito`]) |
 //! | `Contrato.convocatoria_id`, `Contrato.disponible_para_ejercito` | solo en el `Heroe.sequito` del comandante: en qué ejército en preparación va el mercenario y si se le puede añadir al que prepara su comandante («Tu Séquito» al salir al mundo) |
 //! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Asentamiento.contratos` (cedidos) |
+//! | `Heroe.elecciones_pieza` | solo en el `HEROE` de quien decide (y en `ADMIN`): las piezas que ha de elegir tras completar un contrato, con sus cifras |
+//! | `Contrato.puntos_por_repartir` | donde va el contrato: los puntos de atributo que quien manda aún no ha repartido |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
 //! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
 //! | `Heroe.ficha_mercenario` | entera en su `HEROE`; reducida (rango, renombre y grado de cada medalla) en el héroe público de la `VISTA` |
@@ -136,6 +138,7 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         disponible_para_ejercito: false,
         equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.prestadas.keys().map(|h| pb::EquipoFijado { hueco: h.id().to_owned() }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
+        puntos_por_repartir: e.militar.heroes.get(&c.mercenario).filter(|h| h.del_motor()).map_or(0, |h| h.heroe.puntos_de_atributo.max(0) as u32),
     }
 }
 
@@ -168,6 +171,14 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
         disponible_para_ejercito: va_en.is_none() && prepara.is_some_and(|c| lugar_de(h.presencia.ubicacion) == Some(c.lugar)),
         ..base
     }
+}
+
+/// Las piezas que `heroe` ha de elegir tras completar un contrato (Mercenarios_Por_Contrato §3.7), por mercenario.
+fn elecciones(e: &Estado, heroe: u64) -> Vec<pb::EleccionPieza> {
+    let cat = &e.reglas.economia.militar.objetos;
+    let candidata = |(hueco, pieza): &(objetos::datos::Hueco, objetos::Pieza)| pb::PiezaCandidata { hueco: hueco.id().to_owned(), pieza: Some(super::propios::pieza(cat, pieza, 1, 0)) };
+    let suyas = e.contratos.elecciones.iter().filter(|(_, x)| x.decide == heroe);
+    suyas.map(|(&m, x)| pb::EleccionPieza { mercenario_id: ids::heroe(m), vence_en_ms: x.vence, candidatas: x.candidatas.iter().map(candidata).collect() }).collect()
 }
 
 /// La lealtad de la pareja (`comandante`, `mercenario`) y el descuento que da hoy (§8.5).
@@ -221,6 +232,7 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
             let xp = e.contratos.mando.get(&id).copied().unwrap_or(0);
             pb::Mando { xp, nivel: u32::from(e.reglas.economia.contratos.mando.nivel(xp)), plazas: n.plazas_de_sequito(id) as u32 }
         }),
+        elecciones_pieza: if propio { elecciones(e, id) } else { vec![] },
         ficha_mercenario: e.contratos.fichas.get(&id).map(|f| ficha(&e.reglas.economia.contratos, f, propio)),
         // Sale del contrato y no de la marca: el Séquito de quien no tiene Facción no la lleva.
         contratado: e.contratos.contratos.get(&id).and_then(|c| if c.es_personal() { Some("sequito") } else { e.politica.facciones.marca_de(id).map(marca) }).map(str::to_owned),
