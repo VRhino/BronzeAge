@@ -18,16 +18,23 @@ fn valor(cat: &Catalogo, p: &Pieza) -> (u8, i64) {
     (ficha.tier.unwrap_or(0), total)
 }
 
-/// El hueco de `equipo` que va peor: el de menor tier, luego el de menor calidad (lo que valen sus cifras sobre las de catálogo de su objeto) y, si empatan, el primero del orden del equipo
+/// Los huecos de `equipo` del que va peor al que va mejor: por menor tier, luego por menor calidad (lo que valen sus cifras sobre las de catálogo de su objeto) y, si empatan, por el orden del equipo
 /// ([`Hueco::TODOS`]). Un hueco vacío va peor que cualquiera.
-pub fn peor_hueco(cat: &Catalogo, equipo: &Equipo) -> Hueco {
+pub fn huecos_por_peor(cat: &Catalogo, equipo: &Equipo) -> Vec<Hueco> {
     let rango = |h: Hueco| {
         let Some(p) = equipo.pieza_en(h) else { return (0, 0) };
         let (tier, total) = valor(cat, p);
         let base = cat.objetos[&p.objeto].de_combate().map_or(0, |c| c.cifras.total());
         (tier, if base > 0 { total * 1000 / base } else { 1000 })
     };
-    Hueco::TODOS.into_iter().min_by_key(|&h| rango(h)).expect("el equipo tiene siete huecos")
+    let mut huecos = Hueco::TODOS.to_vec();
+    huecos.sort_by_key(|&h| rango(h));
+    huecos
+}
+
+/// El hueco de `equipo` que va peor: el primero de [`huecos_por_peor`].
+pub fn peor_hueco(cat: &Catalogo, equipo: &Equipo) -> Hueco {
+    huecos_por_peor(cat, equipo)[0]
 }
 
 /// La pieza que se le da a `equipo` para `hueco` con el tier `tier`: un arma de su clase o una armadura del peso de su juego de inicio, forjada con el id propio `id` y la calidad tirada con `rng`, o,
@@ -92,6 +99,9 @@ mod pruebas {
         assert_eq!(peor_hueco(&cat, &e), Hueco::Guantes);
         e.guantes = Some(forjada(&cat, "guantes_media_cobre", 100));
         assert_eq!(peor_hueco(&cat, &e), Hueco::Arma, "con la misma calidad, el primero del orden");
+        e.guantes = Some(forjada(&cat, "guantes_media_cobre", 90));
+        e.botas = Some(forjada(&cat, "botas_media_cobre", 95));
+        assert_eq!(huecos_por_peor(&cat, &e)[..3], [Hueco::Guantes, Hueco::Botas, Hueco::Arma], "de peor a mejor: por calidad y, a igual, por el orden del equipo");
     }
 
     #[test]
