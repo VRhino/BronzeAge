@@ -78,6 +78,19 @@ fn entrar_juntos(n: &mut Nucleo, rey: u64, mercenario: u64) {
     assert_eq!((donde(n, rey), donde(n, mercenario)), (Ubicacion::Mercenarios(0), Ubicacion::Mercenarios(0)), "el mercenario entró con su comandante");
 }
 
+/// El Rey marcha con su mercenario (en su columna) hasta la plaza de su Facción y entran los dos. Devuelve la plaza.
+fn a_la_plaza(n: &mut Nucleo, rey: u64, mercenario: u64) -> u64 {
+    let (plaza, destino) = n.estado().asentamientos.values().find(|a| a.faccion == 1).map(|a| (a.id, a.posicion)).expect("la plaza del Rey");
+    let columna = n.estado().ejercito_de_heroe(rey).expect("va en su columna");
+    mc::ok(n, "rey", Comando::MarcharA { ejercito: columna, destino });
+    let llegada = n.ejercito(columna).unwrap().plan.fin().expect("marcha");
+    n.avanzar_hasta(llegada);
+    mc::ok(n, "rey", Comando::Guarnecer { asentamiento: plaza, heroe: rey });
+    n.avanzar_hasta(n.ahora() + MIN);
+    assert_eq!((donde(n, rey), donde(n, mercenario)), (Ubicacion::Asentamiento(plaza as u32), Ubicacion::Asentamiento(plaza as u32)), "el mercenario entró con su comandante");
+    plaza
+}
+
 #[test]
 fn al_contratarlo_con_contigo_sale_del_campamento_y_se_suma_a_la_columna_de_su_comandante() {
     let m = con_mundo!();
@@ -143,9 +156,9 @@ fn entra_solo_en_el_ejercito_que_su_comandante_prepara() {
 fn el_comandante_anade_y_quita_a_un_mercenario_que_vuelve_a_su_orden_anterior() {
     let m = con_mundo!();
     let (mut n, rey, mercenario) = con_rey_y_mercenario(m);
-    entrar_juntos(&mut n, rey, mercenario);
-    let punto = lejos(m);
-    ordenar(&mut n, rey, mercenario, TipoOrden::IrA, punto);
+    let plaza = a_la_plaza(&mut n, rey, mercenario);
+    let guardar = Objetivo::Plaza(plaza);
+    ordenar(&mut n, rey, mercenario, TipoOrden::Guardar, guardar);
     mc::ok(&mut n, "rey", Comando::ConvocarEjercito { heroe: rey, escuadras: vec![], carga: vec![], politica: Politica::Preguntar });
     assert!(n.estado().militar.convocatoria_de(mercenario).is_none(), "con otra orden no entra solo");
     mc::ok(&mut n, "rey", Comando::AnadirAlEjercito { heroe: rey, mercenario });
@@ -154,7 +167,7 @@ fn el_comandante_anade_y_quita_a_un_mercenario_que_vuelve_a_su_orden_anterior() 
     assert_eq!(mc::hechos(&n, "sequito.anadido_al_ejercito").len(), 1);
     mc::ok(&mut n, "rey", Comando::QuitarDelEjercito { heroe: rey, mercenario });
     assert!(n.estado().militar.convocatoria_de(mercenario).is_none());
-    assert_eq!(orden_de(&n, mercenario), Some((TipoOrden::IrA, punto)), "vuelve a la que tenía");
+    assert_eq!(orden_de(&n, mercenario), Some((TipoOrden::Guardar, guardar)), "vuelve a la que tenía");
     assert_eq!(mc::hechos(&n, "sequito.quitado_del_ejercito").len(), 1);
     n.avanzar_hasta(n.ahora() + MIN);
     assert!(n.estado().militar.convocatoria_de(mercenario).is_none(), "y no vuelve a entrar");
@@ -198,9 +211,8 @@ fn su_sequito(n: &Nucleo, comandante: u64) -> Vec<pb::Contrato> {
 fn el_sequito_dice_quien_va_en_el_ejercito_y_a_quien_se_puede_anadir() {
     let m = con_mundo!();
     let (mut n, rey, mercenario) = con_rey_y_mercenario(m);
-    entrar_juntos(&mut n, rey, mercenario);
-    let punto = lejos(m);
-    ordenar(&mut n, rey, mercenario, TipoOrden::IrA, punto);
+    let plaza = a_la_plaza(&mut n, rey, mercenario);
+    ordenar(&mut n, rey, mercenario, TipoOrden::Guardar, Objetivo::Plaza(plaza));
     assert_eq!((su_sequito(&n, rey)[0].convocatoria_id.clone(), su_sequito(&n, rey)[0].disponible_para_ejercito), (None, false), "sin ejército en preparación no hay a quién añadir");
     let id = mc::ok(&mut n, "rey", Comando::ConvocarEjercito { heroe: rey, escuadras: vec![], carga: vec![], politica: Politica::Preguntar }).creadas[0];
     assert_eq!((su_sequito(&n, rey)[0].convocatoria_id.clone(), su_sequito(&n, rey)[0].disponible_para_ejercito), (None, true), "presente y disponible");
