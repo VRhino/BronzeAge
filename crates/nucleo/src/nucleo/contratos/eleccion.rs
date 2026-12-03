@@ -1,6 +1,6 @@
 //! Lo que decide quien manda a un mercenario (diseño «mercenarios al motor», paso 8): la pieza de 1 entre 3 al completar un contrato y los puntos de atributo ganados a su servicio.
 //!
-//! Manda su comandante (contrato personal o cedido) o, en un contrato de plaza, quien lo firmó mientras siga teniendo cargo sobre esa plaza ([`Nucleo::quien_manda`]); si no hay nadie, se aplica lo automático.
+//! Manda su comandante (contrato personal o cedido) o, en un contrato de plaza, quien lo firmó mientras siga teniendo cargo sobre esa plaza ([`Nucleo::quien_decide`]); si no hay nadie, se aplica lo automático.
 //!
 //! # La pieza
 //! Al completar el contrato (`Fin::Plazo`) se ofrecen hasta `eleccionPiezas` piezas de huecos distintos ([`Nucleo::piezas_a_elegir`]). Quien manda tiene `eleccionHoras` para elegir una
@@ -21,7 +21,7 @@ use objetos::datos::{Atributos, Hueco};
 
 impl Nucleo {
     /// Quien manda en `c`: su comandante o, sin él, quien lo firmó si existe y aún tiene cargo sobre su plaza.
-    pub(super) fn quien_manda(&self, c: &Contrato) -> Option<u64> {
+    pub(super) fn quien_decide(&self, c: &Contrato) -> Option<u64> {
         c.comandante().or_else(|| Some(c.firmado_por).filter(|&f| self.heroe(f).is_some() && gestiona(&self.puestos_de(f), c)))
     }
 
@@ -32,7 +32,7 @@ impl Nucleo {
         let mercenario = c.mercenario;
         let candidatas = self.piezas_a_elegir(mercenario);
         let Some((hueco, pieza)) = candidatas.first().cloned() else { return };
-        let Some(decide) = self.quien_manda(c) else { return self.poner_si_es_mejor(t, mercenario, hueco, pieza) };
+        let Some(decide) = self.quien_decide(c) else { return self.poner_si_es_mejor(t, mercenario, hueco, pieza) };
         let vence = t + self.estado.reglas.economia.contratos.eleccion_pieza;
         let plaza = match c.ambito {
             Ambito::Plaza(plaza) if c.comandante().is_none() => Some(plaza),
@@ -88,7 +88,7 @@ impl Nucleo {
     pub(super) fn repartir_puntos_de_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, reparto: Atributos) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
-        let manda = self.es_del_motor(mercenario) && self.estado.contratos.contratos.get(&mercenario).and_then(|c| self.quien_manda(c)) == Some(heroe);
+        let manda = self.es_del_motor(mercenario) && self.estado.contratos.contratos.get(&mercenario).and_then(|c| self.quien_decide(c)) == Some(heroe);
         if !manda {
             return Err(Respuesta::rechazo(MERCENARIO_SIN_CONTRATO, "ese mercenario no tiene un contrato vigente que mandes tú", self.estado.version));
         }
@@ -185,6 +185,8 @@ mod pruebas {
                 renombre: 0,
                 cedido_a: None,
                 devolucion_aplazada: false,
+                retenido_hasta: None,
+                juramentado: false,
             },
         );
         let falta = n.heroe(MERC).unwrap().heroe.falta_para_subir(&n.estado.reglas.economia.militar);
