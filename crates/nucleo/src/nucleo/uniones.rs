@@ -33,6 +33,15 @@ impl Nucleo {
     /// residencia, al partir con el ejército) y no se mide la distancia: no está en el mapa, y su última posición es la puerta por la que entró, que en una plaza
     /// grande puede quedar lejos de la salida del ejército (Tamaños y distancias del mapa, 2026-11-23).
     pub(super) fn fusionar_columna_desde(&mut self, t: Instante, base: u64, otra: u64, mismo_lugar: bool) -> Result<bool, ErrorColumna> {
+        self.fusionar_columnas(t, base, otra, mismo_lugar, false)
+    }
+
+    /// Como [`Nucleo::fusionar_columna`] para el Séquito de quien va en `base` (`Columna::unir_sequito`): sin mirar la política, el tipo ni la distancia, que mira quien llama.
+    pub(super) fn fusionar_sequito(&mut self, t: Instante, base: u64, otra: u64) -> Result<bool, ErrorColumna> {
+        self.fusionar_columnas(t, base, otra, true, true)
+    }
+
+    fn fusionar_columnas(&mut self, t: Instante, base: u64, otra: u64, mismo_lugar: bool, sequito: bool) -> Result<bool, ErrorColumna> {
         let antes = self.velocidad_de_ejercito(base).unwrap_or(0);
         let oe = self.estado.ejercitos.get(&otra).ok_or(ErrorColumna::NoVaDentro)?;
         let mr = self.militar_de(oe.columna.faccion);
@@ -42,7 +51,8 @@ impl Nucleo {
         let b = ejercitos.get_mut(&base).ok_or(ErrorColumna::NoVaDentro)?;
         let mut heroes = Self::participantes_de(b);
         heroes.extend(&heroes_otra);
-        let completa = b.columna.unir_en_campo(&mr, columna_otra, distancia, t, &|ids| militar.soldados_de(&heroes, ids))?;
+        let soldados = &|ids: &[u64]| militar.soldados_de(&heroes, ids);
+        let completa = if sequito { b.columna.unir_sequito(&mr, columna_otra, t, soldados)? } else { b.columna.unir_en_campo(&mr, columna_otra, distancia, t, soldados)? };
         let oe = ejercitos.remove(&otra).expect("existe");
         let b = ejercitos.get_mut(&base).expect("existe");
         b.caravanas_adjuntas.extend(oe.caravanas_adjuntas);
