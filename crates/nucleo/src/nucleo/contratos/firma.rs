@@ -87,6 +87,7 @@ impl Nucleo {
             PagarCon::AlmacenPlaza | PagarCon::FondoPlaza => {
                 Err(Respuesta::rechazo(rechazos::ORDEN_FORMA_INVALIDA, "el almacén y el fondo de la plaza solo pagan desde dentro de su taberna, no en el campamento", self.estado.version))
             }
+            PagarCon::Vale => Err(Respuesta::rechazo(rechazos::ORDEN_FORMA_INVALIDA, "el vale solo paga la firma de un contrato", self.estado.version)),
             PagarCon::Carro => Ok(match self.carro_en_campamento(heroe, campamento)?.0 {
                 Some(columna) => Bolsa::Columna(columna),
                 None => Bolsa::CarroPropio,
@@ -120,7 +121,7 @@ impl Nucleo {
             PagarCon::AlmacenPlaza if firma_por_la_plaza() => Ok(Bolsa::AlmacenPlaza(plaza)),
             PagarCon::FondoPlaza if firma_por_la_plaza() => Ok(Bolsa::FondoPlaza(plaza)),
             PagarCon::AlmacenPlaza | PagarCon::FondoPlaza => Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "con el almacén o el fondo de la plaza firma el Rey, el Embajador o el Gobernador, dentro de ella", v)),
-            PagarCon::AlmacenPersonal | PagarCon::Carro => Err(fuera_de_la_puerta()),
+            PagarCon::AlmacenPersonal | PagarCon::Carro | PagarCon::Vale => Err(fuera_de_la_puerta()),
         }
     }
 
@@ -155,6 +156,19 @@ impl Nucleo {
             return Err(Respuesta::rechazo(rechazos::MERCENARIOS_SIN_ORO, format!("la tarifa es de {} de oro y {donde} {}", oro / UNIDAD, hay / UNIDAD), v));
         }
         Ok((oro, 0))
+    }
+
+    /// Gasta de la mochila de `heroe` un vale de contrato de `plazo` días (Objetos_Del_Heroe §3.5): sin él, o con otro plazo, `mercenario.sin_vale`.
+    fn gastar_vale(&mut self, heroe: u64, plazo: Option<u8>, v: u64) -> Result<(), Respuesta> {
+        let cat = &self.estado.reglas.economia.militar.objetos;
+        let casilla = plazo.and_then(|dias| {
+            let h = self.heroe(heroe)?;
+            h.heroe.mochila.casillas.iter().find(|(_, c)| cat.objetos.get(&c.pieza.objeto).is_some_and(|f| f.tipo == objetos::datos::Tipo::Vale(dias))).map(|(&n, _)| n)
+        });
+        let casilla = casilla.ok_or_else(|| Respuesta::rechazo(rechazos::MERCENARIO_SIN_VALE, "no llevas en la mochila un vale de contrato de esos días", v))?;
+        self.tr.tocar(Clase::Heroe, heroe);
+        self.heroe_mut(heroe).heroe.mochila.sacar(casilla, 1).expect("la casilla tiene el vale");
+        Ok(())
     }
 
     /// Cobra de la `bolsa` de `heroe`, quien firma, el `(oro, monedas)` de [`Nucleo::a_cobrar`]. Lo pagado desaparece: el mercenario no recibe nada (Mercenarios_Por_Contrato §5.1, 2026-12-03).
@@ -226,7 +240,9 @@ impl Nucleo {
         if self.heroe(mercenario).is_some_and(|h| h.faccion.is_some()) {
             return Err(rechazo(FACCION_YA_PERTENECE, "el mercenario ya es ciudadano de una Facción"));
         }
-        let bolsa = self.bolsa_de_firma(t, heroe, oferta.campamento, pagar_con, trabajo == Trabajo::ServicioPersonal)?;
+        // Con vale, el sitio se mira como si pagara con sus monedas (vale en cualquier sitio donde se firma); el vale se comprueba y se gasta más abajo, sin tarifa.
+        let con_vale = pagar_con == Some(PagarCon::Vale);
+        let bolsa = self.bolsa_de_firma(t, heroe, oferta.campamento, if con_vale { Some(PagarCon::Monedas) } else { pagar_con }, trabajo == Trabajo::ServicioPersonal)?;
         if self.estado.contratos.esperas.get(&(mercenario, contratante)).is_some_and(|&hasta| t < hasta) {
             return Err(rechazo(MERCENARIO_RECONTRATO_EN_ESPERA, "se le despidió hace poco: aún no se le puede recontratar"));
         }
@@ -260,10 +276,16 @@ impl Nucleo {
                 ambito_de(puesto, donde_reside).map_err(|e| rechazo_de_firma(e, v))?
             }
         };
-        // La tarifa, con el oro de donde paga.
-        let (oro, monedas) = self.a_cobrar(heroe, bolsa, mercenario, plazo, trabajo == Trabajo::ServicioPersonal, v)?;
-
-        self.pagar(heroe, bolsa, (oro, monedas));
+        // La tarifa, con el oro de donde paga; o el vale de esos días, que la paga entera y solo vale si es el propio héroe quien paga (Mercenarios_Por_Contrato §5.1).
+        let (oro, monedas) = if con_vale {
+            self.gastar_vale(heroe, plazo, v)?;
+            (0, 0)
+        } else {
+            let cobro = self.a_cobrar(heroe, bolsa, mercenario, plazo, trabajo == Trabajo::ServicioPersonal, v)?;
+            self.pagar(heroe, bolsa, cobro);
+            cobro
+        };
+        self.avance(t, crate::misiones::Dueno::Heroe(heroe), "contratos", 1);
         // Una pieza que esperaba su elección se pone sola con la del peor hueco: el nuevo contrato la deja sin dueño.
         self.resolver_eleccion(t, mercenario, None);
         self.reponer_tropa(t, mercenario);
@@ -350,8 +372,8 @@ impl Nucleo {
             return Err(rechazo(CAMPAMENTO_FUERA_DE_LA_PUERTA, "prorrogar es en persona: en el campamento base del mercenario o con tu columna junto a la suya; un contrato personal, a distancia, solo con tus monedas"));
         }
         let pagar_con = if a_distancia { Some(PagarCon::Monedas) } else { pagar_con };
-        if matches!(pagar_con, Some(PagarCon::AlmacenPlaza | PagarCon::FondoPlaza)) {
-            Err(rechazo(ORDEN_FORMA_INVALIDA, "prorrogar es en persona: ni el almacén ni el fondo de la plaza pagan una prórroga"))
+        if matches!(pagar_con, Some(PagarCon::AlmacenPlaza | PagarCon::FondoPlaza | PagarCon::Vale)) {
+            Err(rechazo(ORDEN_FORMA_INVALIDA, "prorrogar es en persona: ni el almacén ni el fondo de la plaza ni el vale pagan una prórroga"))
         } else if pagar_con == Some(PagarCon::Monedas) {
             Ok(Bolsa::Monedas)
         } else if en_el_campamento {

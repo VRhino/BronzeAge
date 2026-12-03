@@ -873,7 +873,7 @@ fn f12_empezar_una_epica() {
 
 /// Las misiones que prueba este archivo, una a una: todo el catálogo. Una misión nueva sin su prueba aquí la hace fallar.
 const PROBADAS: &[&str] = &[
-    "H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
+    "H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18", "H19", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
     "F9", "F10", "F11", "F12",
 ];
 

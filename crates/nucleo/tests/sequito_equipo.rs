@@ -56,6 +56,7 @@ impl E {
             let cat = s.reglas.economia.militar.objetos.clone();
             for (h, piezas) in [(bot, del_bot), (cmd, del_cmd)] {
                 let mochila = &mut s.militar.heroes.get_mut(&h).unwrap().heroe.mochila;
+                mochila.casillas.clear();
                 piezas.iter().for_each(|p| mochila.meter(&cat, Pieza::del_catalogo(p), 1).unwrap());
             }
         });
@@ -465,7 +466,7 @@ fn el_cedido_que_vuelve_al_pool_devuelve_lo_prestado_y_deja_de_tener_nada_fijado
     assert!(h.equipo.casco.is_none());
     assert_eq!(h.equipo.arma, Pieza::del_catalogo("espada_escudo_mediano_cobre"), "recupera su arma");
     let mochila: Vec<_> = n.heroe(cmd).unwrap().heroe.mochila.casillas.values().map(|c| c.pieza.objeto.clone()).collect();
-    assert_eq!(mochila, ["casco_pesada_cobre", "dagas_cobre"], "primero la armadura y al final el arma");
+    assert_eq!(mochila, ["vale_contrato_7d", "casco_pesada_cobre", "dagas_cobre"], "el vale con el que nace, luego la armadura y al final el arma");
 }
 
 // ───────────────────────────── 5. Lo que se ve y la foto ─────────────────────────────

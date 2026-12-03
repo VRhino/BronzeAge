@@ -282,20 +282,20 @@ fn el_heroe_nace_con_su_clase_y_su_equipo_y_cambia_de_equipo_y_guarda_objetos_po
         let cuenta = format!("c{i}");
         let h = e.ok("admin", con_clase(&cuenta, clase)).creadas[0];
         let hn = &e.n.heroe(h).unwrap().heroe;
-        assert_eq!((&hn.equipo, hn.clase(&mr), hn.mochila.casillas.len(), hn.almacen_objetos.casillas.len()), (&ficha.inicial, clase.as_str(), 0, 0), "{clase}: el equipo inicial puesto, la mochila y el almacén vacíos");
+        assert_eq!((&hn.equipo, hn.clase(&mr), hn.mochila.casillas.len(), hn.almacen_objetos.casillas.len()), (&ficha.inicial, clase.as_str(), 1, 0), "{clase}: el equipo inicial puesto, el vale de contrato en la mochila y el almacén vacío");
     }
 
     // ana, en el campamento donde reside: se quita la montura y el torso a la mochila, se pone el torso otra vez, guarda la montura en el almacén de objetos y la saca.
     let h = e.heroe("ana", 0);
     e.ok("ana", Comando::DesequiparObjeto { heroe: h, hueco: objetos::datos::Hueco::Montura });
     e.ok("ana", Comando::DesequiparObjeto { heroe: h, hueco: objetos::datos::Hueco::Torso });
-    e.ok("ana", Comando::EquiparObjeto { heroe: h, casilla: 1 });
-    e.ok("ana", Comando::GuardarObjeto { heroe: h, casilla: 0, cantidad: 1 });
+    e.ok("ana", Comando::EquiparObjeto { heroe: h, casilla: 2 });
+    e.ok("ana", Comando::GuardarObjeto { heroe: h, casilla: 1, cantidad: 1 });
     let hn = &e.n.heroe(h).unwrap().heroe;
-    assert_eq!((hn.equipo.montura.is_none(), hn.equipo.torso.is_some(), hn.mochila.casillas.len(), hn.almacen_objetos.casillas[&0].pieza.objeto.as_str()), (true, true, 0, "montura_tiro"));
+    assert_eq!((hn.equipo.montura.is_none(), hn.equipo.torso.is_some(), hn.mochila.casillas.len(), hn.almacen_objetos.casillas[&0].pieza.objeto.as_str()), (true, true, 1, "montura_tiro"), "en la mochila solo queda el vale");
     assert_eq!(hechos(&e.n, "heroe.equipo_cambiado").iter().map(|x| dato(x, "heroe")).collect::<Vec<_>>(), vec![h as i64; 3], "guardar y sacar no cambian el equipo");
     let propio = nucleo::proyeccion::propios::heroe(&e.n, e.n.heroe(h).unwrap());
-    assert_eq!((propio.inventario.len(), propio.almacen_objetos.iter().map(|p| (p.item_definition_id.as_str(), p.tipo.as_str(), p.casilla_inventario, p.precio)).collect::<Vec<_>>()), (0, vec![("montura_tiro", "montura", 0, 300)]));
+    assert_eq!((propio.inventario.len(), propio.almacen_objetos.iter().map(|p| (p.item_definition_id.as_str(), p.tipo.as_str(), p.casilla_inventario, p.precio)).collect::<Vec<_>>()), (1, vec![("montura_tiro", "montura", 0, 300)]));
     // En una plaza donde no reside se equipa, pero el almacén de objetos está en su residencia.
     let a = e.a as u32;
     e.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(a) });
@@ -303,7 +303,7 @@ fn el_heroe_nace_con_su_clase_y_su_equipo_y_cambia_de_equipo_y_guarda_objetos_po
     e.ok("ana", Comando::DesequiparObjeto { heroe: h, hueco: objetos::datos::Hueco::Botas });
     e.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Mercenarios(0) });
     e.ok("ana", Comando::SacarObjeto { heroe: h, casilla: 0, cantidad: 1 });
-    assert_eq!(e.n.heroe(h).unwrap().heroe.mochila.casillas.values().map(|c| c.pieza.objeto.as_str()).collect::<Vec<_>>(), ["botas_media_inicio", "montura_tiro"]);
+    assert_eq!(e.n.heroe(h).unwrap().heroe.mochila.casillas.values().map(|c| c.pieza.objeto.as_str()).collect::<Vec<_>>(), ["vale_contrato_7d", "botas_media_inicio", "montura_tiro"]);
 }
 
 /// 2026-11-19: cada campamento de mercenarios tiene una Armería de nivel 1, solo tienda: sin Facción no abre ningún metal (vende el tier I y las monturas) y no forja. La tienda ya no vende
@@ -355,15 +355,15 @@ fn en_la_armeria_se_compra_se_vende_se_forja_y_se_usa_por_orden() {
     assert!(activa(&e), "la Armería acaba por levantarse");
     e.ok("ana", comprar("montura_estepa"));
     assert_eq!(e.n.heroe(h).unwrap().heroe.monedas, 1_500 - 600);
-    e.ok("ana", Comando::VenderObjeto { heroe: h, casilla: 0, cantidad: 1 });
+    e.ok("ana", Comando::VenderObjeto { heroe: h, casilla: 1, cantidad: 1 });
     assert_eq!(e.n.heroe(h).unwrap().heroe.monedas, 1_500 - 600 + 300, "a la mitad");
     assert_eq!((hechos(&e.n, "heroe.objeto_comprado").len(), hechos(&e.n, "heroe.objeto_vendido").len()), (1, 1));
     assert_eq!(e.rechazada("ana", Comando::ForjarObjeto { heroe: h, objeto: "dagas_cobre".into() }), rechazos::ARMERIA_SIN_TECNOLOGIA);
     e.ok("admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec!["metalurgia_cobre".into()] });
     assert_eq!(e.rechazada("ana", Comando::ForjarObjeto { heroe: h, objeto: "dagas_cobre".into() }), rechazos::FORJA_SIN_PLANO);
     e.ok("ana", Comando::DesequiparObjeto { heroe: h, hueco: objetos::datos::Hueco::Montura });
-    assert_eq!(e.rechazada("ana", Comando::UsarObjeto { heroe: h, casilla: 0, escuadra: None }), rechazos::OBJETO_NO_SE_USA, "la montura no se usa: se equipa");
-    assert_eq!(e.rechazada("ana", Comando::UsarObjeto { heroe: h, casilla: 1, escuadra: None }), rechazos::INVENTARIO_CASILLA_VACIA);
+    assert_eq!(e.rechazada("ana", Comando::UsarObjeto { heroe: h, casilla: 1, escuadra: None }), rechazos::OBJETO_NO_SE_USA, "la montura no se usa: se equipa");
+    assert_eq!(e.rechazada("ana", Comando::UsarObjeto { heroe: h, casilla: 2, escuadra: None }), rechazos::INVENTARIO_CASILLA_VACIA);
 
     // La forja en cualquier plaza (Heroe_Y_Tropa §4.6): beto, sin Facción y de visita, es neutral; de partida la forja está cerrada a los de fuera.
     let beto = e.heroe("beto", 0);

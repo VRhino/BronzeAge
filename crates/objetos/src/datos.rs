@@ -231,6 +231,8 @@ pub enum Tipo {
     /// Planos y crisoles, para la forja.
     Material,
     Consumible(Consumo),
+    /// Un vale de contrato (`vale`, `dias`): se entrega al nacer o como premio y paga la firma de un contrato de mercenario de esos días (`pagar_con: vale`); no se usa, no se vende ni se equipa.
+    Vale(u8),
 }
 
 /// La ficha de un objeto del catálogo.
@@ -252,7 +254,7 @@ impl Ficha {
     pub(crate) fn de_combate(&self) -> Option<&DeCombate> {
         match &self.tipo {
             Tipo::Arma { combate, .. } | Tipo::Armadura { combate, .. } => Some(combate),
-            Tipo::Montura | Tipo::Material | Tipo::Consumible(_) => None,
+            Tipo::Montura | Tipo::Material | Tipo::Consumible(_) | Tipo::Vale(_) => None,
         }
     }
 }
@@ -429,6 +431,7 @@ fn ficha(o: &Value, metales: &BTreeMap<String, Option<String>>) -> Ficha {
         }
         "montura" => Tipo::Montura,
         "material" => Tipo::Material,
+        "vale" => Tipo::Vale(u8::try_from(entero(o, "dias")).unwrap_or_else(|_| panic!("{}: «dias» cabe en un byte", texto(o, "id")))),
         "consumible" => {
             let e = campo(o, "efecto");
             Tipo::Consumible(match (e.get("experienciaTropa"), e.get("experienciaHeroePct"), e.get("monturaDe")) {
@@ -570,6 +573,8 @@ mod pruebas {
         assert_eq!(cuenta(&|t| *t == Tipo::Montura), 5);
         assert_eq!(cuenta(&|t| *t == Tipo::Material), 5, "el crisol y los planos II a V");
         assert_eq!(cuenta(&|t| matches!(t, Tipo::Consumible(_))), 9, "ocho medallas y el cofre");
+        assert_eq!(c.objetos["vale_contrato_7d"].tipo, Tipo::Vale(7));
+        assert_eq!(cuenta(&|t| matches!(t, Tipo::Vale(_))), 1, "el vale de contrato de 7 días");
         assert_eq!(c.clases.len(), 5);
         assert_eq!((c.metales.len(), &c.metales["inicio"], c.metales["acero"].as_deref()), (8, &None, Some("acero_templado")), "el de inicio no pide tecnología");
         assert_eq!((c.venta_pct, c.tienda_hasta_tier, c.casillas_mochila, c.casillas_almacen), (50, 2, 72, 144));

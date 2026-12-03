@@ -176,11 +176,11 @@ async fn un_jugador_nuevo_crea_su_heroe_pide_tropa_sale_del_campamento_y_marcha_
     // El equipo y el almacén de objetos (2026-11-12): se quita la montura, la guarda en su almacén de objetos (reside en el campamento) y un hueco que no existe no se traduce.
     let (_, r) = dar(&mut carla, "o2a", orden::Cuerpo::DesequiparObjeto(pb::OrdenDesequiparObjeto { hueco: s("montura") })).await;
     aceptada(&r);
-    let (_, r) = dar(&mut carla, "o2b", orden::Cuerpo::GuardarObjeto(pb::OrdenGuardarObjeto { casilla: 0, cantidad: 1 })).await;
+    let (_, r) = dar(&mut carla, "o2b", orden::Cuerpo::GuardarObjeto(pb::OrdenGuardarObjeto { casilla: 1, cantidad: 1 })).await;
     aceptada(&r);
     let (_, r) = dar(&mut carla, "o2c", orden::Cuerpo::SacarObjeto(pb::OrdenSacarObjeto { casilla: 0, cantidad: 1 })).await;
     aceptada(&r);
-    let (_, r) = dar(&mut carla, "o2d", orden::Cuerpo::EquiparObjeto(pb::OrdenEquiparObjeto { casilla: 0 })).await;
+    let (_, r) = dar(&mut carla, "o2d", orden::Cuerpo::EquiparObjeto(pb::OrdenEquiparObjeto { casilla: 1 })).await;
     aceptada(&r);
     let (_, r) = dar(&mut carla, "o2e", orden::Cuerpo::DesequiparObjeto(pb::OrdenDesequiparObjeto { hueco: s("anillo") })).await;
     assert_eq!(rechazo(&r), "orden.forma_invalida");
