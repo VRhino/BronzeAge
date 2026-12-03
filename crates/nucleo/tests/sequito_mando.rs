@@ -106,18 +106,19 @@ impl E {
         mc::ok(&mut self.n, &cuenta, Comando::OrdenarMercenario { heroe: cmd, mercenarios: vec![bot], tipo, objetivo });
     }
 
-    /// El comandante sale de su campamento al mando de una columna con una escuadra de lanceros y los mercenarios que van salen, con la suya, y se unen a ella. Devuelve la columna.
+    /// El comandante sale de su campamento al mando de una columna con una escuadra de lanceros y los mercenarios «Contigo» salen con él, con la suya, y se unen a ella solos. Devuelve la columna.
     fn salen(&mut self, cuenta: &str, cmd: u64, bots: &[u64]) -> u64 {
         let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
         mc::ok(&mut self.n, cuenta, Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
         let de_cmd = mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: cmd, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
+        for &bot in bots {
+            mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: lanceros });
+        }
         mc::ok(&mut self.n, cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: cmd, escuadras: vec![de_cmd], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
         let columna = self.n.heroe(cmd).unwrap().columna.unwrap();
+        self.n.avanzar_hasta(self.n.ahora());
         for &bot in bots {
-            let del_bot = mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
-            let suya = self.n.heroe(bot).unwrap().cuenta.clone();
-            mc::ok(&mut self.n, &suya, Comando::SalirDelCampamento { campamento: 0, heroe: bot, escuadras: vec![del_bot], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
-            mc::ok(&mut self.n, &suya, Comando::UnirseEnCampo { heroe: bot, ejercito: columna });
+            assert_eq!(self.n.heroe(bot).unwrap().columna, Some(columna), "el motor lleva al mercenario con su comandante");
         }
         columna
     }
@@ -244,11 +245,16 @@ fn una_batalla_contra_otra_faccion_da_cien_y_cincuenta_mas_si_gana_y_la_derrota_
 #[test]
 fn sin_un_mercenario_del_sequito_en_la_batalla_o_sin_el_comandante_no_hay_xp() {
     let m = con_mundo!();
-    // Sin ningún mercenario en la batalla (se queda en su campamento), y con el mercenario pero con el comandante herido, que no entra.
+    // Sin ningún mercenario en la batalla (va a guardar la plaza), y con el mercenario pero con el comandante herido, que no entra.
     for herido in [false, true] {
         let mut e = E::nuevo(m, true);
         let (cmd, bot) = e.con_sequito("cmd");
         let van = [bot];
+        if !herido {
+            // Sin ir con él: el mercenario guarda la plaza y no sale con la columna.
+            let plaza = e.plaza;
+            e.ordenar(cmd, bot, TipoOrden::Guardar, Objetivo::Plaza(plaza));
+        }
         let id = abrir_campo(&mut e, m, "cmd", cmd, if herido { &van } else { &[] }, |n| {
             if herido {
                 mc::ok(n, "admin", Comando::HerirHeroe { heroe: cmd });
@@ -354,7 +360,11 @@ fn a_la_plaza(e: &mut E, heroe: u64, plaza: u64) {
     mc::ok(&mut e.n, &cuenta, Comando::MarcharA { ejercito: columna, destino });
     let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
     e.n.avanzar_hasta(llegada + 1_000);
-    mc::ok(&mut e.n, &cuenta, Comando::EntrarEnAsentamiento { asentamiento: plaza, heroe });
+    if e.n.ejercito(columna).unwrap().columna.participantes.len() > 1 {
+        mc::ok(&mut e.n, &cuenta, Comando::Guarnecer { asentamiento: plaza, heroe });
+    } else {
+        mc::ok(&mut e.n, &cuenta, Comando::EntrarEnAsentamiento { asentamiento: plaza, heroe });
+    }
 }
 
 #[test]
@@ -374,9 +384,9 @@ fn defender_la_plaza_con_guardar_suma_la_defensa_al_asedio_y_sin_guardar_o_sin_g
         e.n.avanzar_hasta(e.n.protegida_hasta(plaza).expect("la fundación la protege"));
         mc::ok(&mut e.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Trigo, cantidad: 500_000 });
         // Cada uno sale con una escuadra de lanceros, va a la plaza y entra: defienden como visitantes de la Facción.
-        for h in [cmd, bot] {
-            a_la_plaza(&mut e, h, plaza);
-        }
+        // El mercenario sale con su escuadra y el motor lo lleva con su comandante: entran juntos.
+        mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: completa(Tropa::MiliciaLanceros) });
+        a_la_plaza(&mut e, cmd, plaza);
         let dentro = |e: &E, h: u64| e.n.heroe(h).unwrap().heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32);
         assert!(dentro(&e, cmd) && dentro(&e, bot), "los dos están dentro");
         if guarda {
@@ -461,14 +471,29 @@ fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_co
         let (cmd, bot) = e.con_sequito("cmd");
         let (plaza, ajena) = (e.plaza, e.ajena);
         let k = caravana_para_comerciar(&mut e);
+        // Con orden de guardar la caravana, o yendo a la plaza (que no es escoltar).
+        let punto = e.n.estado().asentamientos[&plaza].posicion;
         if guarda {
             e.ordenar(cmd, bot, TipoOrden::Guardar, Objetivo::Caravana(k));
+        } else {
+            e.ordenar(cmd, bot, TipoOrden::IrA, Objetivo::Punto(punto));
         }
         mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
+        // Lo que el motor lo hubiera sacado a hacer, vuelve a la puerta para colocarlo en la plaza.
+        if let Some(columna) = e.n.estado().ejercito_de_heroe(bot) {
+            if e.n.ejercito(columna).unwrap().columna.participantes.len() > 1 {
+                mc::ok(&mut e.n, "admin", Comando::SepararseDelEjercito { heroe: bot });
+            }
+            mc::ok(&mut e.n, "admin", Comando::EntrarEnCampamento { campamento: 0, heroe: bot });
+        }
         mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
-        let r = mc::dar(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
-        assert_eq!(r.aceptada(), guarda, "{r:?}");
+        // La guarda mira la orden antes que la autorización (la administración no la pasa): sin orden de guardar la caravana lo dice, y con ella solo falta ser quien manda.
+        let codigo = mc::rechazo(&mut e.n, "cmd", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+        assert_eq!(codigo, if guarda { "no_autorizado" } else { rechazos::MERCENARIO_SIN_ORDEN });
+        if guarda {
+            mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+        }
         mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: ajena, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
         let sale = e.n.ahora() + 2 * MIN;
         e.n.avanzar_hasta(sale);
