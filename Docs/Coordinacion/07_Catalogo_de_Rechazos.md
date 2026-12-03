@@ -348,6 +348,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `sequito.sin_ejercito` | `SEQUITO_SIN_EJERCITO` | El comandante no prepara ningún ejército (no va en una convocatoria) al que añadir a su Séquito. |
 | `sequito.no_esta_presente` | `SEQUITO_NO_ESTA_PRESENTE` | El mercenario no está dentro del lugar donde el comandante prepara su ejército. |
 | `sequito.no_va_en_el_ejercito` | `SEQUITO_NO_VA_EN_EL_EJERCITO` | El mercenario no fue añadido por su comandante al ejército que prepara. |
+| `sequito.no_estan_juntos` | `SEQUITO_NO_ESTAN_JUNTOS` | El comandante y el mercenario no están los dos dentro de la residencia del comandante: reponer su tropa se paga estando juntos en su plaza o su campamento. |
+| `sequito.nada_que_reponer` | `SEQUITO_NADA_QUE_REPONER` | No hay nada que reponer: la tropa del mercenario está completa, en batalla, prestada o fuera, o la escuadra pedida no es de las que se pueden reponer. |
 | `mercenario.sin_eleccion` | `MERCENARIO_SIN_ELECCION` | No hay una pieza pendiente de elegir por ti para ese mercenario, o ya no tienes cargo para elegirla. |
 | `mercenario.pieza_invalida` | `MERCENARIO_PIEZA_INVALIDA` | El hueco elegido no es el de ninguna de las piezas que se ofrecen. |
 | `consigna.sin_pieza` | `CONSIGNA_SIN_PIEZA` | No hay pieza en esa casilla de la consigna del héroe. |

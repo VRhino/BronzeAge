@@ -153,7 +153,7 @@ pieza gana al completar un contrato, qué tropa elige con un premio, cómo repar
 
 ## 7.10 Sin economía propia
 
-Un mercenario **no tiene economía propia** (decisión del autor, 2026-12-03): repone su tropa gratis en su campamento, no recluta, su paga desaparece (7.3), no tiene almacén personal ni mochila (solo los huecos de armadura,
+Un mercenario **no tiene economía propia** (decisión del autor, 2026-12-03): repone su tropa gratis en su campamento (y, si va en un Séquito, su comandante puede pagar con sus monedas para reponerla estando los dos en la residencia del comandante), no recluta, su paga desaparece (7.3), no tiene almacén personal ni mochila (solo los huecos de armadura,
 armas y montura), no consume víveres mientras está solo, y lo que un jugador le pone es un préstamo (7.8). Su equipo propio crece por su trabajo: empieza en el escalón más bajo (**tier I**) y, al subir de nivel
 o al **completar un contrato** (no con un despido; uno de un día cuenta como uno de siete), recibe una pieza forjada para su peor hueco, del **tier** que permita su nivel (II desde el nivel 10, III desde el 20, IV desde el 30, V desde el 40) y la
 Era, solo si es mejor que lo que lleva. Al completar un contrato, **quien manda elige una de tres piezas** (de huecos distintos) en tres días; si no, se pone la del hueco que va peor. La montura mejora, pero no se forja.

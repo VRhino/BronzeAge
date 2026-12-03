@@ -10,6 +10,7 @@
 //! | `Heroe.elecciones_pieza` | solo en el `HEROE` de quien decide (y en `ADMIN`): las piezas que ha de elegir tras completar un contrato, con sus cifras |
 //! | `Contrato.puntos_por_repartir` | donde va el contrato: los puntos de atributo que quien manda aún no ha repartido |
 //! | `Contrato.tarifas` | solo en el `Heroe.sequito` del comandante, en un contrato personal sin juramentar: lo que cuesta hoy renovarlo por cada plazo y juramentarlo, con su descuento de lealtad |
+//! | `EscuadraDelSequito.precio_reponer`, `Contrato.precio_reponer_todo` | solo en el `Heroe.sequito` del comandante, y solo mientras puede reponer (los dos dentro de su residencia): lo que cuesta completar cada escuadra y todas juntas |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
 //! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
 //! | `Heroe.ficha_mercenario` | entera en su `HEROE`; reducida (rango, renombre y grado de cada medalla) en el héroe público de la `VISTA` |
@@ -139,6 +140,7 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         convocatoria_id: None,
         disponible_para_ejercito: false,
         tarifas: vec![],
+        precio_reponer_todo: None,
         equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.prestadas.keys().map(|h| pb::EquipoFijado { hueco: h.id().to_owned() }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
         puntos_por_repartir: e.militar.heroes.get(&c.mercenario).map_or(0, |h| h.heroe.puntos_de_atributo.max(0) as u32),
@@ -155,6 +157,7 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
     let activo = h.escuadras_del_loadout_activo();
     let va_en = e.militar.convocatoria_de(m);
     let prepara = e.contratos.contratos[&m].comandante().and_then(|c| e.militar.convocatoria_de(c));
+    let precios = e.contratos.contratos[&m].comandante().map(|c| n.precios_de_reponer(c, m)).unwrap_or_default();
     let escuadra = |s: &militar::escuadra::Escuadra| pb::EscuadraDelSequito {
         id: ids::escuadra(s.id),
         tropa_id: s.tropa.nombre().to_owned(),
@@ -163,6 +166,8 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
         prestada: s.prestada.is_some(),
         liderazgo: militar::liderazgo::coste(r, s.tropa).max(0) as u32,
         en_loadout_activo: activo.contains(&s.id),
+        unidades: r.tropas.tropa(s.tropa).unidades.max(0) as u32,
+        precio_reponer: precios.iter().find(|p| p.0 == s.id).map(|p| p.1),
     };
     let c = &e.contratos.contratos[&m];
     let tarifas = match c.comandante() {
@@ -179,6 +184,7 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
     };
     pb::Contrato {
         tarifas,
+        precio_reponer_todo: (!precios.is_empty()).then(|| precios.iter().map(|p| p.1).sum()),
         tropas_de_premio: n.tropas_de_premio(m).into_iter().map(|t| t.nombre().to_owned()).collect(),
         equipamiento: Some(super::propios::equipamiento(&r.objetos, &h.equipo)),
         escuadras: h.escuadras.iter().map(escuadra).collect(),

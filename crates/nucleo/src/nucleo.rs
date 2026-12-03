@@ -1215,6 +1215,7 @@ impl Nucleo {
             | Comando::SoltarLoadoutDeMercenario { .. }
             | Comando::RecogerDeLaConsigna { .. }
             | Comando::AnadirAlEjercito { .. }
+            | Comando::ReponerMercenario { .. }
             | Comando::QuitarDelEjercito { .. } => match self.ejecutar_sequito(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

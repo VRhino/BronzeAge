@@ -105,6 +105,12 @@ pub fn tarifa_en_monedas(d: &Datos, oro: Mil) -> i64 {
     oro / UNIDAD * i64::from(d.monedas_por_oro)
 }
 
+/// Lo que cuesta, en monedas del comandante, reponer `faltan` soldados a una escuadra propia de una tropa de ese `escalon` (1 a 5) de un mercenario de su Séquito (§3.6): `reposicion.monedasPorSoldado` de
+/// su escalón por cada uno, sin descuento.
+pub fn precio_reponer(d: &Datos, escalon: u8, faltan: i64) -> i64 {
+    faltan * i64::from(d.reposicion_por_soldado[usize::from(escalon) - 1])
+}
+
 /// La duración de un plazo de `dias` días de mundo, en milisegundos.
 pub fn duracion(dias: u8) -> Instante {
     Instante::from(dias) * 24 * 60 * MS_POR_MINUTO
@@ -153,6 +159,14 @@ mod pruebas {
     /// Lo que firma `puesto` solo, sin más cargos, siendo el héroe 7 quien firma.
     fn firma(puesto: Puesto, trabajo: Trabajo, objetivo: Objetivo, s: &Situacion) -> Result<Puesto, ErrorFirma> {
         puesto_para_firmar(trabajo, &objetivo, s, &[puesto], 7)
+    }
+
+    /// Los ejemplos del diseño (Reposición pagada del Séquito §3), con la escuadra vacía: granjeros, milicia de lanceros, espartiatas, hequetai.
+    #[test]
+    fn reponer_cuesta_lo_de_su_escalon_por_cada_soldado_que_falta() {
+        let d = datos();
+        assert_eq!([precio_reponer(&d, 1, 30), precio_reponer(&d, 2, 25), precio_reponer(&d, 4, 16), precio_reponer(&d, 5, 18)], [90, 175, 320, 540]);
+        assert_eq!(precio_reponer(&d, 3, 0), 0);
     }
 
     #[test]

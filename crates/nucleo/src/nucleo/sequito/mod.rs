@@ -13,6 +13,7 @@ mod cesion;
 mod contigo;
 mod equipo;
 pub(in crate::nucleo) mod puerta;
+mod reposicion;
 mod xp_mando;
 
 impl Nucleo {

@@ -9,7 +9,9 @@ use comun::real::{fundar, sitio_rico, M};
 use contrato::v1::{self as pb, entidad::Cuerpo};
 use mercenarios::{Objetivo, Trabajo};
 use militar::catalogo::Tropa;
+use militar::columna::Politica;
 use militar::heroe::Controlador;
+use militar::presencia::Ubicacion;
 use nucleo::proyeccion::ambito::Ambito;
 use nucleo::proyeccion::propios::{self, Espectador};
 use nucleo::proyeccion::{audiencia, ids, vista};
@@ -152,4 +154,79 @@ fn lo_que_cambia_del_mercenario_le_llega_al_comandante() {
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: personal, tropa: Tropa::MiliciaLanceros, cantidad: lanceros });
     assert!(e.n.version_de(Clase::Heroe, cmd) > antes, "el HEROE del comandante se vuelve a mandar");
     assert_eq!(e.del_sequito(personal).unwrap().escuadras.len(), 2);
+}
+
+/// El comandante entra en su campamento, donde ya está su mercenario personal, y a las dos escuadras de este le faltan tres y dos soldados. Devuelve lo que cuesta cada una, en monedas, por la tabla de las reglas.
+fn con_faltas(m: &M, e: &mut E) -> [i64; 2] {
+    mc::ok(&mut e.n, "cmd", Comando::EntrarEnCampamento { campamento: 0, heroe: e.cmd });
+    let (personal, tropa) = (e.personal, Tropa::MiliciaLanceros);
+    let r = militar::Reglas::cargar();
+    mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: personal, tropa, cantidad: r.tropas.tropa(tropa).unidades });
+    let faltas = [3, 2];
+    let (n, dir) = mc::retocado(m, &e.n, |s| {
+        for (escuadra, faltan) in s.militar.heroes.get_mut(&personal).unwrap().heroe.escuadras.iter_mut().zip(faltas) {
+            escuadra.cantidad -= faltan;
+        }
+    });
+    (e.n, e._dir) = (n, dir);
+    let por_soldado = i64::from(e.n.estado().reglas.economia.contratos.reposicion_por_soldado[usize::from(r.tropas.tropa(tropa).escalon) - 1]);
+    faltas.map(|f| f * por_soldado)
+}
+
+#[test]
+fn el_comandante_ve_lo_que_cuesta_reponer_cada_escuadra_y_todas_juntas_cuando_los_dos_estan_en_su_campamento() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let precios = con_faltas(m, &mut e);
+    assert!(precios.iter().all(|&p| p > 0));
+    let p = e.del_sequito(e.personal).unwrap();
+    let unidades = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades as u32;
+    assert_eq!(p.escuadras.iter().map(|s| (s.unidades, s.precio_reponer)).collect::<Vec<_>>(), precios.map(|x| (unidades, Some(x))));
+    assert_eq!(p.precio_reponer_todo, Some(precios.iter().sum()));
+    // El cedido reside en la plaza, no en el campamento del comandante: no se le repone nada.
+    assert_eq!(e.del_sequito(e.cedido).unwrap().precio_reponer_todo, None);
+}
+
+#[test]
+fn el_precio_se_va_cuando_uno_de_los_dos_sale_y_vuelve_al_entrar_y_el_comandante_lo_recibe() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    con_faltas(m, &mut e);
+    let (cmd, personal) = (e.cmd, e.personal);
+    let con_precio = |e: &E| e.del_sequito(personal).unwrap().precio_reponer_todo.is_some();
+    assert!(con_precio(&e));
+    // El comandante sale y su mercenario lo sigue (su orden es acompañarlo): al salir se le toca y el precio se va; al volver a entrar, vuelve.
+    let antes = e.n.version_de(Clase::Heroe, cmd);
+    mc::ok(&mut e.n, "cmd", Comando::SalirDelCampamento { campamento: 0, heroe: cmd, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
+    assert!(e.n.version_de(Clase::Heroe, cmd) > antes, "el HEROE del comandante se vuelve a mandar al salir");
+    assert!(!con_precio(&e), "fuera del campamento no hay precio");
+    let antes = e.n.version_de(Clase::Heroe, cmd);
+    mc::ok(&mut e.n, "cmd", Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
+    assert!(e.n.version_de(Clase::Heroe, cmd) > antes, "y al volver a entrar");
+    assert!(con_precio(&e));
+    // Con el mercenario en otra parte tampoco hay precio.
+    let (n, dir) = mc::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&personal).unwrap().heroe.presencia.ubicacion = Ubicacion::Desconectado(Default::default()));
+    (e.n, e._dir) = (n, dir);
+    assert!(!con_precio(&e));
+}
+
+#[test]
+fn nadie_mas_ve_el_precio_de_reponer() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    con_faltas(m, &mut e);
+    let con_precio = |c: &pb::Contrato| c.precio_reponer_todo.is_some() || c.escuadras.iter().any(|s| s.precio_reponer.is_some());
+    assert!(con_precio(&e.del_sequito(e.personal).unwrap()));
+    for mercenario in [e.personal, e.cedido] {
+        let suyo = e.su_heroe(mercenario).contrato.expect("su contrato");
+        assert!(!con_precio(&suyo), "ni el propio mercenario: {suyo:?}");
+        assert!(vista::heroe_publico(&e.n, mercenario).contrato.is_none());
+    }
+    for quien in [e.rey, e.cmd, e.otro] {
+        assert!(e.plaza_de(quien).contratos.iter().all(|c| !con_precio(c)), "ni la plaza ni la Facción");
+    }
+    for quien in [e.rey, e.otro] {
+        assert!(e.su_heroe(quien).sequito.is_empty());
+    }
+    assert!(vista::heroe_publico(&e.n, e.cmd).sequito.is_empty());
 }

@@ -645,6 +645,8 @@ pub enum Comando {
     AcabarCesion { heroe: u64, mercenario: u64 },
     /// El comandante juramenta a un mercenario de su contrato personal (no a un cedido): con lealtad 100 y pagando una vez la tarifa de 30 días, el contrato no vence nunca (Mercenarios_Por_Contrato §3.5; código 244). Paga como `ProrrogarContrato`.
     Juramentar { heroe: u64, mercenario: u64, pagar_con: Option<PagarCon> },
+    /// El comandante paga con sus monedas para dejar completas las escuadras propias de un mercenario de su Séquito, todas o solo `escuadra`, estando los dos dentro de su residencia (Mercenarios_Por_Contrato §3.6; código 247).
+    ReponerMercenario { heroe: u64, mercenario: u64, escuadra: Option<u64> },
     /// El comandante enciende la renovación automática del contrato personal de `mercenario` con ese plazo en días, o la apaga sin él (Mercenarios_Por_Contrato §3.5; código 245).
     ConfigurarRenovacion { heroe: u64, mercenario: u64, plazo: Option<u8> },
     /// El comandante presta a un mercenario de su Séquito, juntos en una plaza, un pueblo o un campamento, la pieza de la casilla `casilla` de su mochila y fija ese hueco (Mercenarios_Por_Contrato §3.7; código 250).
@@ -908,6 +910,7 @@ impl Comando {
             | Comando::AcabarCesion { .. }
             | Comando::ConfigurarRenovacion { .. }
             | Comando::Juramentar { .. }
+            | Comando::ReponerMercenario { .. }
             | Comando::EquiparAMercenario { .. }
             | Comando::FijarLoadoutDeMercenario { .. }
             | Comando::SoltarEquipoDeMercenario { .. }
@@ -1363,6 +1366,7 @@ impl Comando {
             | Comando::ConfigurarRenovacion { heroe, mercenario, .. }
             | Comando::ElegirPremioDeTropa { heroe, mercenario, .. }
             | Comando::Juramentar { heroe, mercenario, .. }
+            | Comando::ReponerMercenario { heroe, mercenario, .. }
             | Comando::EquiparAMercenario { heroe, mercenario, .. }
             | Comando::FijarLoadoutDeMercenario { heroe, mercenario, .. }
             | Comando::SoltarEquipoDeMercenario { heroe, mercenario, .. }
@@ -2588,6 +2592,15 @@ impl Peticion {
                     w.u8(*pagar_con as u8);
                 }
             }
+            Comando::ReponerMercenario { heroe, mercenario, escuadra } => {
+                w.u8(247);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.bool(escuadra.is_some());
+                if let Some(escuadra) = escuadra {
+                    w.u64(*escuadra);
+                }
+            }
             Comando::ConfigurarRenovacion { heroe, mercenario, plazo } => {
                 w.u8(245);
                 w.u64(*heroe);
@@ -3211,6 +3224,7 @@ impl Peticion {
             242 => Comando::AcabarCesion { heroe: r.u64()?, mercenario: r.u64()? },
             243 => Comando::ElegirPremioDeTropa { heroe: r.u64()?, mercenario: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
             244 => Comando::Juramentar { heroe: r.u64()?, mercenario: r.u64()?, pagar_con: if r.bool()? { Some(pagar_con_de_u8(r.u8()?)?) } else { None } },
+            247 => Comando::ReponerMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadra: if r.bool()? { Some(r.u64()?) } else { None } },
             245 => Comando::ConfigurarRenovacion { heroe: r.u64()?, mercenario: r.u64()?, plazo: if r.bool()? { Some(r.u8()?) } else { None } },
             250 => Comando::EquiparAMercenario { heroe: r.u64()?, mercenario: r.u64()?, casilla: r.u32()? },
             251 => Comando::FijarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
@@ -3611,6 +3625,10 @@ pub mod rechazos {
     pub const SEQUITO_NO_ESTA_PRESENTE: &str = "sequito.no_esta_presente";
     /// El mercenario no fue añadido por su comandante al ejército que prepara.
     pub const SEQUITO_NO_VA_EN_EL_EJERCITO: &str = "sequito.no_va_en_el_ejercito";
+    /// El comandante y el mercenario no están los dos dentro de la residencia del comandante: reponer su tropa se paga estando juntos en su plaza o su campamento.
+    pub const SEQUITO_NO_ESTAN_JUNTOS: &str = "sequito.no_estan_juntos";
+    /// No hay nada que reponer: la tropa del mercenario está completa, en batalla, prestada o fuera, o la escuadra pedida no es de las que se pueden reponer.
+    pub const SEQUITO_NADA_QUE_REPONER: &str = "sequito.nada_que_reponer";
     /// No hay una pieza pendiente de elegir por ti para ese mercenario, o ya no tienes cargo para elegirla.
     pub const MERCENARIO_SIN_ELECCION: &str = "mercenario.sin_eleccion";
     /// El hueco elegido no es el de ninguna de las piezas que se ofrecen.
@@ -4652,6 +4670,8 @@ mod pruebas {
             Comando::AcabarCesion { heroe: 2, mercenario: 8 },
             Comando::Juramentar { heroe: 2, mercenario: 8, pagar_con: None },
             Comando::Juramentar { heroe: 2, mercenario: 8, pagar_con: Some(PagarCon::Monedas) },
+            Comando::ReponerMercenario { heroe: 2, mercenario: 8, escuadra: None },
+            Comando::ReponerMercenario { heroe: 2, mercenario: 8, escuadra: Some(21) },
             Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: Some(3) },
             Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: None },
             Comando::EquiparAMercenario { heroe: 2, mercenario: 8, casilla: 5 },
