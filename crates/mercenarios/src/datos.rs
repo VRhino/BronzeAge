@@ -165,6 +165,8 @@ pub struct Datos {
     pub radio_defensa: Mil,
     /// Plazo de `ir_a` y `atacar` (ms).
     pub plazo_orden: Instante,
+    /// Cada cuánto reintenta cumplir su orden el mercenario del motor cuando un paso no se pudo dar o su objetivo se mueve (ms).
+    pub reintento_conducta: Instante,
     /// Tras un despido, hasta cuándo no se recontrata en la misma Facción (ms).
     pub espera_recontrato: Instante,
     /// Cuánto tiempo se puede valorar un contrato acabado (ms).
@@ -273,6 +275,7 @@ impl Datos {
             oro_por_nivel: mil(f64::from(entero(&c, "oroPorNivelHeroe")?)),
             radio_defensa: mil(f64::from(entero(&c, "radioDefensa")?)),
             plazo_orden: horas("plazoOrdenHoras")?,
+            reintento_conducta: Instante::from(entero(&c, "reintentoConductaMinutos")?) * MS_POR_MINUTO,
             espera_recontrato: horas("esperaRecontratoHoras")?,
             valoracion: horas("valoracionHoras")?,
             plazo_cesion: horas("plazoCesionHoras")?,
@@ -446,6 +449,7 @@ mod pruebas {
         assert_eq!(d.oro_por_nivel, 20_000);
         assert_eq!(d.radio_defensa, 20_000);
         assert_eq!(d.plazo_orden, 24 * MS_POR_HORA);
+        assert_eq!(d.reintento_conducta, 10 * MS_POR_MINUTO);
         assert_eq!(d.plazo_cesion, 48 * MS_POR_HORA);
         assert_eq!(d.rangos.len(), 5);
         assert_eq!((d.rangos[2].id.as_str(), d.rangos[2].renombre, d.rangos[2].escalon, d.rangos[2].tarifa_pct), ("capitan", 300, 3, 150));

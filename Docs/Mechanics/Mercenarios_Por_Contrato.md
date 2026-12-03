@@ -578,6 +578,7 @@ Las tarifas son porcentajes enteros del valor del mercenario (20 de oro por nive
   "oroPorNivelHeroe": 20,
   "radioDefensa": 20,
   "plazoOrdenHoras": 24,
+  "reintentoConductaMinutos": 10,
   "esperaRecontratoHoras": 72,
   "valoracionHoras": 72,
   "plazoCesionHoras": 48,
