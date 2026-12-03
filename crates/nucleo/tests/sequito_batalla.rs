@@ -17,7 +17,7 @@ use nucleo::proyeccion::propios::{self, Espectador};
 use nucleo::proyeccion::{batalla, ids};
 use combate::resolucion::Lado;
 use contrato::v1::{self as pb, entidad::Cuerpo};
-use nucleo::{rechazos, Clase, Comando, Estado, Nucleo, ObjetivoAtaque};
+use nucleo::{rechazos, Clase, Comando, Estado, Nucleo, ObjetivoAtaque, PagarCon};
 
 const MIN: Instante = MS_POR_MINUTO;
 
@@ -180,7 +180,7 @@ impl E {
         mc::firmante(&mut self.n, cuenta, 1, 0, mc::ORO, Controlador::Humano)
     }
 
-    /// El jugador `cmd` contrata a un bot nuevo a siete días para su Séquito.
+    /// El jugador `cmd` contrata a un mercenario nuevo a siete días para su Séquito.
     fn con_mercenario(&mut self, cmd: u64) -> u64 {
         let cuenta = self.n.heroe(cmd).unwrap().cuenta.clone();
         let nombre = format!("bot-{cuenta}-{}", self.n.sequito_de(cmd).len());
@@ -190,8 +190,25 @@ impl E {
         bot
     }
 
+    /// Como [`E::con_mercenario`], pero con una escuadra de espadachines: el motor lo lleva «Contigo» a la columna de su comandante, con su escuadra, y devuelve (mercenario, escuadra).
+    fn con_mercenario_de_campo(&mut self, cmd: u64) -> (u64, u64) {
+        let cuenta = self.n.heroe(cmd).unwrap().cuenta.clone();
+        let nombre = format!("bot-{cuenta}-{}", self.n.sequito_de(cmd).len());
+        let bot = mc::mercenario_ofrecido(&mut self.n, &nombre, 0);
+        let unidades = militar::Reglas::cargar().tropas.tropa(Tropa::EspadachinesBronce).unidades;
+        let escuadra = mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::EspadachinesBronce, cantidad: unidades }).creadas[0];
+        // Quien va en la columna de otro no paga con su carro: paga con monedas.
+        mc::ok(&mut self.n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 1_000_000 });
+        let r = mc::dar(&mut self.n, &cuenta, Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, objetivo: Objetivo::Heroe(cmd), plazo: Some(7), residencia: None, pagar_con: Some(PagarCon::Monedas) });
+        assert!(r.aceptada(), "{r:?}");
+        self.n.avanzar_hasta(self.n.ahora());
+        (bot, escuadra)
+    }
+
+    /// La cuenta de `h`; un mercenario no la tiene y quien lo mueve es la administración.
     fn cuenta(&self, h: u64) -> String {
-        self.n.heroe(h).expect("existe").cuenta.clone()
+        let cuenta = self.n.heroe(h).expect("existe").cuenta.clone();
+        if cuenta.is_empty() { "admin".to_owned() } else { cuenta }
     }
 
     /// Da a `heroe` una escuadra de `tropa` y la saca del campamento 0 en su propia columna.
@@ -220,7 +237,7 @@ impl E {
         lider
     }
 
-    /// `heroe` sale con su escuadra y se une a la columna `columna` (un mercenario del Séquito ya lleva de inicio la orden de unirse a su comandante).
+    /// `heroe` (jugador o bot) sale con su escuadra y se une a la columna `columna`.
     fn unir(&mut self, heroe: u64, tropa: Tropa, columna: u64) -> u64 {
         let escuadra = self.salir(heroe, tropa, Politica::Rechazar);
         let cuenta = self.cuenta(heroe);
@@ -242,13 +259,13 @@ struct Cruce {
 fn cruce(m: &M) -> (Nucleo, Cruce) {
     let mut e = E::nuevo(m, |_| {});
     let humanos = ["a", "b", "c"].map(|c| e.comandante(c));
-    let mercenarios = humanos.map(|h| e.con_mercenario(h)).to_vec();
     let suelto = mc::firmante(&mut e.n, "suelto", 1, 0, mc::ORO, Controlador::Bot);
-    al_cruce(e, m, humanos, mercenarios, Some(suelto))
+    al_cruce(e, m, humanos, &humanos, Some(suelto), |_, _| {})
 }
 
-/// Los jugadores `humanos` en una columna con sus `mercenarios` y el bot `suelto`, lejos del campamento y con el ejército enemigo al lado.
-fn al_cruce(mut e: E, m: &M, humanos: [u64; 3], mercenarios: Vec<u64>, suelto: Option<u64>) -> (Nucleo, Cruce) {
+/// Los jugadores `humanos` en una columna con los mercenarios que contratan sus `duenos` (uno por mercenario, en ese orden) y el bot `suelto`, lejos del campamento y con el ejército enemigo al
+/// lado. Los mercenarios se contratan con la columna ya formada y el motor los une a ella; `tras_contratar` ve el núcleo y los mercenarios antes de que se aleje.
+fn al_cruce(mut e: E, m: &M, humanos: [u64; 3], duenos: &[u64], suelto: Option<u64>, tras_contratar: impl FnOnce(&mut Nucleo, &[u64])) -> (Nucleo, Cruce) {
     // El jugador «a» abre la columna, con la tropa más débil; los demás se le unen.
     let primera = e.salir(humanos[0], Tropa::MiliciaLanceros, Politica::Aceptar);
     let columna = e.n.heroe(humanos[0]).unwrap().columna.unwrap();
@@ -256,9 +273,13 @@ fn al_cruce(mut e: E, m: &M, humanos: [u64; 3], mercenarios: Vec<u64>, suelto: O
     for &h in &humanos[1..] {
         escuadras.push((h, e.unir(h, Tropa::MiliciaLanceros, columna)));
     }
-    for &bot in &mercenarios {
-        escuadras.push((bot, e.unir(bot, Tropa::EspadachinesBronce, columna)));
+    let mut mercenarios = vec![];
+    for &dueno in duenos {
+        let (bot, escuadra) = e.con_mercenario_de_campo(dueno);
+        escuadras.push((bot, escuadra));
+        mercenarios.push(bot);
     }
+    tras_contratar(&mut e.n, &mercenarios);
     if let Some(suelto) = suelto {
         escuadras.push((suelto, e.unir(suelto, Tropa::EspadachinesBronce, columna)));
     }
@@ -311,11 +332,12 @@ fn con_dos_mercenarios_entra_el_que_su_comandante_puso_primero() {
             estado.contratos.mando.insert(a, 1_620);
         });
         e.n = n;
-        let (uno, otro, de_b) = (e.con_mercenario(a), e.con_mercenario(a), e.con_mercenario(b));
-        if el_segundo_primero {
-            assert!(priorizar(&mut e.n, a, &[otro, uno]).aceptada());
-        }
-        let (mut n, c) = al_cruce(e, m, humanos, vec![uno, otro, de_b], None);
+        let (mut n, c) = al_cruce(e, m, humanos, &[a, a, b], None, |n, mercenarios| {
+            if el_segundo_primero {
+                assert!(priorizar(n, a, &[mercenarios[1], mercenarios[0]]).aceptada());
+            }
+        });
+        let (uno, otro, de_b) = (c.mercenarios[0], c.mercenarios[1], c.mercenarios[2]);
         let mut esperados = humanos.to_vec();
         esperados.extend([if el_segundo_primero { otro } else { uno }, de_b]);
         esperados.sort_unstable();
@@ -384,7 +406,8 @@ fn la_lista_ha_de_ser_el_sequito_entero_sin_repetidos_y_solo_la_fija_su_comandan
     // Quien no es comandante (sin Séquito) no fija nada, ni siquiera con la lista de otro; un bot, tampoco; ni se fija el Séquito de otro.
     assert_eq!(priorizar_rechazado(&mut n, otro, otro, &[a, b, c]), rechazos::MERCENARIO_LISTA_INVALIDA);
     assert_eq!(priorizar_rechazado(&mut n, otro, otro, &[]), rechazos::MERCENARIO_LISTA_INVALIDA);
-    assert_eq!(priorizar_rechazado(&mut n, a, a, &[a]), rechazos::MERCENARIO_SOLO_JUGADORES);
+    let bot = mc::firmante(&mut n, "bot-libre", 1, 0, mc::ORO, Controlador::Bot);
+    assert_eq!(priorizar_rechazado(&mut n, bot, bot, &[a]), rechazos::MERCENARIO_SOLO_JUGADORES);
     assert_eq!(priorizar_rechazado(&mut n, otro, cmd, &[c, b, a]), rechazos::NO_AUTORIZADO);
     assert_eq!(n.sequito_de(cmd), vec![a, b, c], "ningún rechazo toca el orden");
 }
@@ -411,11 +434,10 @@ fn el_ticket_dice_el_comandante_de_cada_mercenario_y_la_composicion_se_cierra_al
     let m = con_mundo!();
     let mut e = E::nuevo(m, |r| r.batallas_en_unity = true);
     let cmd = e.comandante("a");
-    let merc = e.con_mercenario(cmd);
     let tardio = e.comandante("tardio");
     e.salir(cmd, Tropa::MiliciaLanceros, Politica::Aceptar);
     let columna = e.n.heroe(cmd).unwrap().columna.unwrap();
-    e.unir(merc, Tropa::EspadachinesBronce, columna);
+    let (merc, _) = e.con_mercenario_de_campo(cmd);
     e.salir(tardio, Tropa::MiliciaLanceros, Politica::Aceptar);
     let columna_tardia = e.n.heroe(tardio).unwrap().columna.unwrap();
     let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
@@ -461,9 +483,8 @@ fn el_ticket_de_unity_lleva_al_bando_con_humanos_en_el_orden_de_entrada() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, |r| r.batallas_en_unity = true);
     let humanos = ["a", "b", "c"].map(|c| e.comandante(c));
-    let mercenarios = humanos.map(|h| e.con_mercenario(h)).to_vec();
     let suelto = mc::firmante(&mut e.n, "suelto", 1, 0, mc::ORO, Controlador::Bot);
-    let (n, c) = al_cruce(e, m, humanos, mercenarios, Some(suelto));
+    let (n, c) = al_cruce(e, m, humanos, &humanos, Some(suelto), |_, _| {});
     let [a, b, cc] = c.humanos;
     let (mut n, _dir) = mc::retocado(m, &n, |estado| estado.militar.heroes.get_mut(&cc).unwrap().heroe.nivel = 5);
     assert_eq!(n.ejercito(c.columna).unwrap().columna.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), [vec![a, b, cc], c.mercenarios.clone(), vec![suelto]].concat());

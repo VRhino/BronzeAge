@@ -70,8 +70,10 @@ impl E {
         bot
     }
 
+    /// La cuenta de `h`; un mercenario no la tiene y quien lo mueve es la administración.
     fn cuenta(&self, h: u64) -> String {
-        self.n.heroe(h).expect("existe").cuenta.clone()
+        let cuenta = self.n.heroe(h).expect("existe").cuenta.clone();
+        if cuenta.is_empty() { "admin".to_owned() } else { cuenta }
     }
 
     fn proponer(&mut self, quien: u64, bot: u64, a: u64) -> Respuesta {
