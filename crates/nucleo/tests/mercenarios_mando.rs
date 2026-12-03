@@ -53,6 +53,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
         let plaza = fundar(&mut n, "fundador", 1, sa);
+        mc::residir_en(&mut n, rey, plaza);
         let ajena = fundar(&mut n, "gus", 2, sb);
         let fundador = n.faccion(1).and_then(|f| f.ciudadanos.iter().copied().find(|&h| h != rey)).expect("el fundador es ciudadano");
         // El fundador ya está dentro con su ejército: la columna que funda entra en la plaza (Fundacion_Y_Refundacion §5.5).
@@ -281,11 +282,13 @@ fn con_un_mercenario_fuera_de_alcance_la_orden_no_entra_para_ninguno_y_el_rechaz
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, gob, plaza) = (e.rey, e.gobernador("gob"), e.plaza);
+    let otra = e.otra_plaza(m);
     let (a, b, fuera) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"));
-    // Los dos primeros, de la plaza (los firma el Gobernador); el tercero, de la Facción (lo firma el Rey): el Gobernador no lo alcanza.
+    // Los dos primeros, de la plaza (los firma el Gobernador); el tercero, de la otra plaza (lo firma el Rey, que reside en ella): el Gobernador no lo alcanza.
     assert!(e.contratar(gob, a, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
     assert!(e.contratar(gob, b, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
-    assert!(e.contratar(rey, fuera, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
+    mc::residir_en(&mut e.n, rey, otra);
+    assert!(e.contratar(rey, fuera, Trabajo::Defender, Objetivo::Plaza(otra), Some(1)).aceptada());
     let antes = [e.orden(a), e.orden(b), e.orden(fuera)];
 
     let (codigo, mensaje) = e.rechazada(gob, &[a, fuera, b], TipoOrden::IrA, punto(m, 30));
@@ -359,6 +362,9 @@ fn ordenar_pide_un_contrato_con_la_faccion_de_quien_ordena_y_un_objetivo_que_exi
     assert!(e.contratar(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
     // La Facción 3 contrata a su mercenario: acompañar a un ejército suyo.
     let rey3 = mc::firmante(&mut e.n, "rey-3", 3, 0, mc::ORO, Controlador::Humano);
+    let sitio3 = sitio_rico(&e.n, &m.0, 1, 3);
+    let plaza3 = fundar(&mut e.n, "fundador-3", 3, sitio3);
+    mc::residir_en(&mut e.n, rey3, plaza3);
     let aqui = campamento(&m.0, 1);
     let suyo = e.n.crear_ejercito(e.n.ahora(), "capi-3", 3, aqui, 500, 100_000).unwrap();
     assert!(mc::contratar(&mut e.n, rey3, de_otra, Trabajo::Acompanar, Objetivo::Ejercito(suyo), Some(1), None).aceptada());
@@ -392,10 +398,12 @@ fn el_alcance_de_cada_cargo_sigue_la_tabla_de_la_seccion_6_5() {
     let general = e.con_cargo("gen", Cargo::General);
     let maestro = e.con_cargo("maestro", Cargo::MaestroCaravanas);
     let sin_cargo = e.ciudadano("ana");
-    let (de_la_plaza, de_la_faccion, permanente) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"));
-    // Un defensor de la plaza (lo firma el General: contrato de la plaza), otro de la Facción (lo firma el Rey) y un permanente que reside en la plaza.
+    let (de_la_plaza, de_la_otra, permanente) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"));
+    // Un defensor de la plaza (lo firma el General), otro de la otra plaza (lo firma el Rey cuando reside en ella) y un permanente que reside en la plaza.
     assert!(e.contratar(general, de_la_plaza, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
-    assert!(e.contratar(rey, de_la_faccion, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
+    mc::residir_en(&mut e.n, rey, otra);
+    assert!(e.contratar(rey, de_la_otra, Trabajo::Defender, Objetivo::Plaza(otra), Some(1)).aceptada());
+    mc::residir_en(&mut e.n, rey, plaza);
     e.permanente(permanente, plaza);
     mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
     let (sin_alcance, fuera) = (rechazos::MERCENARIO_SIN_ALCANCE, rechazos::MERCENARIO_ORDEN_FUERA_DE_CONTRATO);
@@ -403,9 +411,9 @@ fn el_alcance_de_cada_cargo_sigue_la_tabla_de_la_seccion_6_5() {
 
     // Quien no tiene cargo, nada.
     assert_eq!(e.codigo(sin_cargo, &[de_la_plaza], ir_a, punto(m, 30)), sin_alcance);
-    // El General y el Gobernador no alcanzan a un contrato de la Facción, aunque defienda su plaza...
+    // El General y el Gobernador no alcanzan a un contrato de otra plaza...
     for quien in [general, fundador] {
-        assert_eq!(e.codigo(quien, &[de_la_faccion], ir_a, punto(m, 30)), sin_alcance, "un contrato de la Facción es del Rey");
+        assert_eq!(e.codigo(quien, &[de_la_otra], ir_a, punto(m, 30)), sin_alcance, "un contrato de otra plaza es de sus cargos y del Rey");
     }
     // ...ni, con un permanente que reside en su plaza, a guardar una plaza que no es la suya.
     for quien in [general, fundador] {
@@ -420,11 +428,11 @@ fn el_alcance_de_cada_cargo_sigue_la_tabla_de_la_seccion_6_5() {
     assert_eq!(e.orden(de_la_plaza).map(|o| (o.tipo, o.puesto)), Some((atacar, Some(Puesto::Gobernador(plaza)))));
     e.ordena(general, &[de_la_plaza], guardar, Objetivo::Plaza(plaza));
     // El Maestro de caravanas solo alcanza a los escoltas: ni un defensor ni un permanente.
-    for destino in [de_la_plaza, de_la_faccion, permanente] {
+    for destino in [de_la_plaza, de_la_otra, permanente] {
         assert_eq!(e.codigo(maestro, &[destino], ir_a, punto(m, 30)), sin_alcance);
     }
     // El Rey, a todos.
-    e.ordena(rey, &[de_la_plaza, de_la_faccion, permanente], ir_a, punto(m, 30));
+    e.ordena(rey, &[de_la_plaza, de_la_otra, permanente], ir_a, punto(m, 30));
     assert_eq!(mc::hechos(&e.n, "mercenarios.ordenado").len(), 2 + 3);
 }
 

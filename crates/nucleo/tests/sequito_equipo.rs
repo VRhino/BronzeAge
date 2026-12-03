@@ -467,6 +467,7 @@ fn el_cedido_que_vuelve_al_pool_devuelve_lo_prestado_y_deja_de_tener_nada_fijado
     let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
     let sitio = sitio_rico(&n, &m.0, 3, 1);
     let plaza = fundar(&mut n, "fundador", 1, sitio);
+    mc::residir_en(&mut n, rey, plaza);
     let perm = mc::bot_ofrecido(&mut n, "perm", 0);
     assert!(mc::contratar(&mut n, rey, perm, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
     let cmd = mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano);

@@ -23,7 +23,7 @@ use crate::estado::Dato;
 use crate::estado_militar::Relacion;
 use ::mercenarios::contrato::orden_inicial;
 use ::mercenarios::orden::{admite, comandante_ordena, puesto_para_ordenar, sustituye, ErrorOrden};
-use ::mercenarios::{Contrato, Orden, Puesto};
+use ::mercenarios::{Ambito, Contrato, Orden, Puesto};
 use militar::heroe::Residencia;
 use std::collections::BTreeSet;
 
@@ -94,7 +94,7 @@ impl Nucleo {
     }
 
     /// La plaza donde reside `heroe`, si reside en una.
-    fn plaza_de_residencia(&self, heroe: u64) -> Option<u64> {
+    pub(super) fn plaza_de_residencia(&self, heroe: u64) -> Option<u64> {
         match self.heroe(heroe)?.heroe.residencia {
             Some(Residencia::Asentamiento(a)) => Some(u64::from(a)),
             _ => None,
@@ -148,12 +148,12 @@ impl Nucleo {
         let orden = orden.map(|o| Orden { unido: o.unido || (o.tipo == TipoOrden::Unirse && self.va_dentro_de(mercenario, &o.objetivo)), ..o });
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien recibe o pierde una orden tiene contrato");
         let anterior = std::mem::replace(&mut c.orden, orden);
-        let (contratante, cedido_a) = (c.contratante, c.cedido_a);
+        let (contratante, ambito, cedido_a) = (c.contratante, c.ambito, c.cedido_a);
         if let Some(vence) = orden.and_then(|o| o.vence) {
             self.citar_contrato(mercenario, SucesoContrato::VenceOrden, vence);
         }
         self.tr.tocar(Clase::Heroe, mercenario);
-        self.tocar_contratante(contratante, cedido_a);
+        self.tocar_contratante(ambito, contratante, cedido_a);
         anterior.into_iter().chain(orden).for_each(|o| self.tocar_objetivo(&o.objetivo));
     }
 
@@ -217,7 +217,7 @@ impl Nucleo {
             let puesto = if c.comandante() == Some(heroe) {
                 comandante_ordena(faccion, heroe, tipo, &objetivo, s).map_err(de_orden).map(|()| None)?
             } else {
-                Some(puesto_para_ordenar(c, self.plaza_de_residencia(m), &puestos, tipo, &objetivo, s, heroe).map_err(de_orden)?)
+                Some(puesto_para_ordenar(c, &puestos, tipo, &objetivo, s, heroe).map_err(de_orden)?)
             };
             // Desde el borde de la zona si el objetivo del contrato es una plaza (decisión del autor del 2026-11-23: con la zona de 24 a 90 u, medido
             // desde el centro no alcanzaba nunca a unos bandidos, que no se levantan dentro de una zona); desde su punto, si es otra cosa.
@@ -266,19 +266,34 @@ impl Nucleo {
         if self.estado.asentamientos.get(&plaza).is_none_or(|a| Some(a.faccion) != c.faccion()) {
             return Err(rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el permanente reside en una plaza de la Facción"));
         }
-        let vieja = self.plaza_de_residencia(mercenario);
-        if vieja == Some(plaza) {
+        if self.plaza_de_residencia(mercenario) == Some(plaza) && c.ambito == Ambito::Plaza(plaza) {
             return Err(Respuesta::sin_cambios(v));
         }
-        let guardaba_la_vieja = c.orden.filter(|o| o.tipo == TipoOrden::Guardar && vieja.is_some_and(|a| o.objetivo == Objetivo::Plaza(a)));
 
-        self.mudar_de_residencia(mercenario, Some(Residencia::Asentamiento(plaza as u32)));
-        if let Some(o) = guardaba_la_vieja {
-            self.fijar_orden(mercenario, Some(Orden { objetivo: Objetivo::Plaza(plaza), ..o }));
-        }
+        self.trasladar_permanente(mercenario, plaza);
         let datos = vec![("mercenario", mercenario as i64), ("ordenante", heroe as i64), ("plaza", plaza as i64)];
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario, heroe], ..EventoNucleo::nuevo("mercenarios.mudado", t, datos) });
         Ok(vec![])
+    }
+
+    /// Traspasa al permanente `mercenario` a la plaza `plaza`, que ha de ser de su Facción: pasa a residir en ella y su contrato, a colgar de ella. Si guardaba la plaza donde residía, su `guardar` pasa a la nueva.
+    /// Lo hacen `mudar_mercenario` y, cuando cae la plaza de la que colgaba, el fin del mundo (`vigilar_fines`).
+    pub(super) fn trasladar_permanente(&mut self, mercenario: u64, plaza: u64) {
+        let c = &self.estado.contratos.contratos[&mercenario];
+        let vieja = self.plaza_de_residencia(mercenario);
+        let guardaba_la_vieja = c.orden.filter(|o| o.tipo == TipoOrden::Guardar && vieja.is_some_and(|a| o.objetivo == Objetivo::Plaza(a)));
+        let (contratante, ambito, cedido_a) = (c.contratante, c.ambito, c.cedido_a);
+
+        if vieja != Some(plaza) {
+            self.mudar_de_residencia(mercenario, Some(Residencia::Asentamiento(plaza as u32)));
+        }
+        self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer").ambito = Ambito::Plaza(plaza);
+        // Tanto la plaza de la que colgaba como la nueva cambian su pool.
+        self.tocar_contratante(ambito, contratante, cedido_a);
+        self.tocar_contratante(Ambito::Plaza(plaza), contratante, cedido_a);
+        if let Some(o) = guardaba_la_vieja {
+            self.fijar_orden(mercenario, Some(Orden { objetivo: Objetivo::Plaza(plaza), ..o }));
+        }
     }
 
     // ───────────────────────────── El ciclo de la orden ─────────────────────────────
@@ -330,15 +345,15 @@ impl Nucleo {
                 cambia = true;
             }
             if cambia {
-                cambiados.push((c.mercenario, c.contratante, c.cedido_a));
+                cambiados.push((c.mercenario, c.ambito, c.contratante, c.cedido_a));
             }
         }
         if !cambiados.is_empty() {
             self.tocar_objetivo(&ahora);
         }
-        for (mercenario, contratante, cedido_a) in cambiados {
+        for (mercenario, ambito, contratante, cedido_a) in cambiados {
             self.tr.tocar(Clase::Heroe, mercenario);
-            self.tocar_contratante(contratante, cedido_a);
+            self.tocar_contratante(ambito, contratante, cedido_a);
         }
     }
 

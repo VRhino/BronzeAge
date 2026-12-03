@@ -36,6 +36,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let sitio = sitio_rico(&n, &m.0, 3, 1);
         let plaza = fundar(&mut n, "fundador", 1, sitio);
+        mc::residir_en(&mut n, rey, plaza);
         E { n, rey, plaza }
     }
 

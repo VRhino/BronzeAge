@@ -55,6 +55,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let sitio = sitio_rico(&n, &m.0, 0, 1);
         let plaza = fundar(&mut n, "fundador", 1, sitio);
+        mc::residir_en(&mut n, rey, plaza);
         let sitio = sitio_rico(&n, &m.0, 0, 2);
         let ajena = fundar(&mut n, "gus", 2, sitio);
         E { n, rey, plaza, ajena }
@@ -645,7 +646,7 @@ fn un_marcado_no_avanza_las_misiones_individuales_y_cuenta_en_las_grupales_de_su
     let r = mc::contratar(&mut e.n, gob, bot2, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None);
     assert!(r.aceptada(), "{r:?}");
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot2, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
-    // «bot-3» lo contrata el Rey, y no reside en la plaza: es solo de la Facción.
+    // «bot-3» lo contrata el Rey, que reside en la plaza: su contrato también es de ella, aunque el mercenario no resida allí.
     let bot3 = e.contratado("bot-3", Trabajo::Defender, Objetivo::Plaza(plaza));
     let individual = |e: &E| match &e.n.tablon_de(pa).unwrap().misiones.iter().find(|m| m.def.id == "I1").unwrap().progreso {
         Progreso::Individual(a) => a[&bot].situacion,
@@ -659,7 +660,7 @@ fn un_marcado_no_avanza_las_misiones_individuales_y_cuenta_en_las_grupales_de_su
     }
     assert_eq!(individual(&e), Situacion::Aceptada, "la individual no avanza con un mercenario, aunque la aceptara antes");
     // La grupal de la plaza cuenta a los que tienen la plaza por contrato o por residencia, a cada uno una vez; la de la Facción, a los tres.
-    assert_eq!(aportes(&e.n, pa, "G1"), BTreeMap::from([(bot, 1), (bot2, 1)]));
+    assert_eq!(aportes(&e.n, pa, "G1"), BTreeMap::from([(bot, 1), (bot2, 1), (bot3, 1)]));
     let de_la_faccion = aportes(&e.n, f1, "FG");
     assert_eq!([bot, bot2, bot3].map(|h| de_la_faccion.get(&h).copied()), [Some(1); 3]);
 }

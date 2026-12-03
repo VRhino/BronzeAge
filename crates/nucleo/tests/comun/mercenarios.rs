@@ -132,6 +132,11 @@ pub fn con_cargo(n: &mut Nucleo, cuenta: &str, quien: u64, plaza: u64, cargo: Ca
     ok(n, cuenta, Comando::AsignarCargoLocal { heroe: quien, asentamiento: plaza, cargo, designado });
 }
 
+/// `heroe` pasa a residir en la plaza `plaza` (la administración lo muda): el Rey y el Embajador firman los contratos por la plaza donde residen (Mercenarios_Por_Contrato §2).
+pub fn residir_en(n: &mut Nucleo, heroe: u64, plaza: u64) {
+    ok(n, "admin", Comando::FijarResidencia { heroe, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
+}
+
 /// La orden de contratar de `heroe` (que la da su cuenta): devuelve la respuesta tal cual, para comprobar el código o la aceptación.
 pub fn contratar(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, objetivo: Objetivo, plazo: Option<u8>, residencia: Option<u64>) -> Respuesta {
     let cuenta = n.heroe(heroe).expect("el firmante existe").cuenta.clone();

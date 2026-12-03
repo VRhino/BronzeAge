@@ -3520,6 +3520,8 @@ pub mod rechazos {
     pub const MERCENARIO_OBJETIVO_INVALIDO: &str = "mercenario.objetivo_invalido";
     /// Un temporal sin uno de los plazos de la tabla, o un permanente con plazo.
     pub const MERCENARIO_PLAZO_INVALIDO: &str = "mercenario.plazo_invalido";
+    /// `contratar_mercenario` del Rey o el Embajador sin residir en una plaza de su Facción: el contrato no tendría de qué plaza colgar (Mercenarios_Por_Contrato §2).
+    pub const MERCENARIOS_SIN_PLAZA: &str = "mercenarios.sin_plaza";
     /// Ningún cargo de quien firma, ordena o valora le alcanza para ese contrato, esa orden o esa valoración.
     pub const MERCENARIO_SIN_ALCANCE: &str = "mercenario.sin_alcance";
     /// La Facción lo despidió hace menos de `esperaRecontratoHoras`.

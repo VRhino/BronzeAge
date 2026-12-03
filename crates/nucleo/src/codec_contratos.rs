@@ -6,7 +6,7 @@
 //! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)} · lealtad{n u64 · n × (comandante u64 · mercenario u64 · valor u8 · dia i64 · servicio bool · victorias u8 · renovaciones u8)} · renovacion_auto{n u64 · n × (mercenario u64 · días u8)} · fijado{n u64 · n × (mercenario u64 · equipo{m u64 · m × (hueco u8 (el de `codec_militar::hueco_a_u8`) · prestada bool)} · loadout opt_u64 · arma_propia{presente bool · pieza si lo está (la de `codec_militar`)})}`.
 //!
 //! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
-//! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 Facción, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
+//! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 personal, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
 //! firmado_por u64 · puesto{bool · puesto: sin él, el contrato personal} · firmado_en i64 · vence opt_i64 · campamento_base u32 · orden{bool · orden} · fin_aplazado{u8: 0 ninguno,
 //! 1 plazo, 2 despido, 3 plaza perdida, 4 sin ciudadanos, 5 Facción perdida} · renombre u32 · cedido_a opt_u64 · devolucion_aplazada bool`.
 //! Una orden: `tipo u8 (0 guardar, 1 ir_a, 2 atacar, 3 unirse) · objetivo · dada_por u64 · puesto{bool · puesto: sin él, la orden inicial del contrato} · dada_en i64 · vence opt_i64 ·
@@ -161,7 +161,7 @@ fn contrato_escribir(w: &mut Escritor, c: &Contrato) {
     w.u64(*mercenario);
     contratante_escribir(w, *contratante);
     match ambito {
-        Ambito::Faccion => w.u8(0),
+        Ambito::Personal => w.u8(0),
         Ambito::Plaza(p) => {
             w.u8(1);
             w.u64(*p);
@@ -203,7 +203,7 @@ fn contrato_leer(r: &mut Lector) -> Result<Contrato, ErrorFormato> {
         mercenario: r.u64()?,
         contratante: contratante_leer(r)?,
         ambito: match r.u8()? {
-            0 => Ambito::Faccion,
+            0 => Ambito::Personal,
             1 => Ambito::Plaza(r.u64()?),
             _ => return Err(ErrorFormato("ámbito de contrato desconocido")),
         },
@@ -431,7 +431,7 @@ mod pruebas {
         let ir_a = Orden { tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(Punto { x: 1_500, y: -2_000 }), vence: None, contra: None, unido: true, puesto: Some(Puesto::Rey), ..orden };
         let permanente = Contrato {
             mercenario: 9,
-            ambito: Ambito::Faccion,
+            ambito: Ambito::Plaza(12),
             trabajo: Trabajo::Permanente,
             objetivo: Objetivo::Faccion(1),
             plazo: None,
@@ -451,7 +451,7 @@ mod pruebas {
         let personal = Contrato {
             mercenario: 10,
             contratante: Contratante::Heroe(2),
-            ambito: Ambito::Faccion,
+            ambito: Ambito::Personal,
             trabajo: Trabajo::ServicioPersonal,
             objetivo: Objetivo::Heroe(2),
             puesto_firma: None,

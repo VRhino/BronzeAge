@@ -20,7 +20,7 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
         Contrato {
             mercenario: 20,
             contratante: Contratante::Faccion(1),
-            ambito: Ambito::Faccion,
+            ambito: Ambito::Plaza(4),
             trabajo: Trabajo::Permanente,
             objetivo: Objetivo::Faccion(1),
             plazo: None,
@@ -43,7 +43,7 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
         Contrato {
             mercenario: 21,
             contratante: Contratante::Heroe(10),
-            ambito: Ambito::Faccion,
+            ambito: Ambito::Personal,
             trabajo: Trabajo::ServicioPersonal,
             objetivo: Objetivo::Heroe(10),
             plazo: Some(3),

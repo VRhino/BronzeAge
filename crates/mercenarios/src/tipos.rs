@@ -166,11 +166,12 @@ pub struct Orden {
     pub unido: bool,
 }
 
-/// De quién es un contrato (§5): de la Facción si lo firmó el Rey o el Embajador; de la plaza si lo firmó un cargo local de ella.
+/// De quién es un contrato (§5): de una plaza (de la del cargo local que lo firmó o, si lo firmó el Rey o el Embajador, de aquella donde reside quien firma; la del permanente, donde
+/// reside) o, si es el servicio personal de un Séquito, de su comandante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ambito {
-    Faccion,
     Plaza(u64),
+    Personal,
 }
 
 /// Por qué acabó un contrato (§7).
@@ -199,7 +200,7 @@ pub enum Contratante {
 pub struct Contrato {
     pub mercenario: u64,
     pub contratante: Contratante,
-    /// En el contrato personal es `Faccion`: no es de ninguna plaza.
+    /// El contrato personal es `Personal`: no es de ninguna plaza.
     pub ambito: Ambito,
     pub trabajo: Trabajo,
     pub objetivo: Objetivo,

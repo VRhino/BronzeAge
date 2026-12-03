@@ -39,11 +39,11 @@ impl Nucleo {
         self.estado.contratos.contratos.get(&heroe).is_some_and(Contrato::es_personal)
     }
 
-    /// La plaza donde `heroe` tiene su contrato, si es un mercenario de ámbito plaza.
+    /// La plaza de la que cuelga el contrato de `heroe`, si tiene uno que no es personal.
     pub(in crate::nucleo) fn plaza_de_contrato(&self, heroe: u64) -> Option<u64> {
         match self.estado.contratos.contratos.get(&heroe)?.ambito {
             Ambito::Plaza(a) => Some(a),
-            _ => None,
+            Ambito::Personal => None,
         }
     }
 

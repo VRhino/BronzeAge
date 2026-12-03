@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::estado::SucesoContrato;
-use ::mercenarios::{Contrato, Objetivo, TipoOrden, Trabajo};
+use ::mercenarios::{Objetivo, TipoOrden, Trabajo};
 
 mod cesion;
 mod entrega;

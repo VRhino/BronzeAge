@@ -51,6 +51,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
         let plaza = fundar(&mut n, "fundador", 1, sa);
+        mc::residir_en(&mut n, rey, plaza);
         let ajena = fundar(&mut n, "gus", 2, sb);
         E { n, rey, plaza, ajena }
     }
@@ -524,9 +525,9 @@ fn los_miembros_ven_quien_tiene_cedido_a_quien_y_el_destinatario_ve_su_propuesta
     let (rey, cmd, otro) = (e.rey, e.ciudadano("cmd"), e.ciudadano("otro"));
     let (perm, pendiente) = (e.permanente("bot-1"), e.permanente("bot-2"));
     assert!(e.proponer(rey, pendiente, otro).aceptada());
-    let faccion_de = |e: &E, quien: u64| match propios::proyectar(&e.n, Espectador::Heroe(Some(quien)), Clase::Faccion, 1).existen.into_iter().next() {
-        Some((_, _, Cuerpo::Faccion(f))) => f,
-        otro => panic!("se esperaba la Facción: {otro:?}"),
+    let plaza_de = |e: &E, quien: u64| match propios::proyectar(&e.n, Espectador::Heroe(Some(quien)), Clase::Asentamiento, e.plaza).existen.into_iter().next() {
+        Some((_, _, Cuerpo::Asentamiento(a))) => a,
+        otro => panic!("se esperaba la plaza: {otro:?}"),
     };
     let heroe_de = |e: &E, quien: u64| match propios::proyectar(&e.n, Espectador::Heroe(Some(quien)), Clase::Heroe, quien).existen.into_iter().next() {
         Some((_, _, Cuerpo::Heroe(h))) => h,
@@ -536,10 +537,10 @@ fn los_miembros_ven_quien_tiene_cedido_a_quien_y_el_destinatario_ve_su_propuesta
     let p = &heroe_de(&e, otro).cesiones;
     assert_eq!((p.len(), p[0].mercenario_id.as_str(), p[0].comandante_id.as_str(), p[0].aceptada), (1, ids::heroe(pendiente).as_str(), ids::heroe(otro).as_str(), false));
     assert!(heroe_de(&e, cmd).cesiones.is_empty());
-    // Cedido, lo ve cualquier miembro en los contratos de la Facción, con su comandante.
+    // Cedido, lo ve cualquier miembro en los contratos de su plaza, con su comandante.
     e.ceder(perm, cmd);
     for quien in [rey, cmd, otro] {
-        let f = faccion_de(&e, quien);
+        let f = plaza_de(&e, quien);
         let c = f.contratos.iter().find(|c| c.mercenario_id == ids::heroe(perm)).expect("el contrato del cedido");
         assert_eq!((c.comandante_id.as_deref(), c.trabajo.as_str()), (Some(ids::heroe(cmd).as_str()), "permanente"));
         let libre = f.contratos.iter().find(|c| c.mercenario_id == ids::heroe(pendiente)).expect("el del pool");

@@ -33,6 +33,7 @@ macro_rules! con_mundo {
 struct E {
     n: Nucleo,
     rey: u64,
+    plaza: u64,
     cmd: u64,
     otro: u64,
     personal: u64,
@@ -46,6 +47,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let sitio = sitio_rico(&n, &m.0, 3, 1);
         let plaza = fundar(&mut n, "fundador", 1, sitio);
+        mc::residir_en(&mut n, rey, plaza);
         let (cmd, otro) = (mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano), mc::firmante(&mut n, "otro", 1, 0, mc::ORO, Controlador::Humano));
         let cedido = mc::bot_ofrecido(&mut n, "bot-1", 0);
         assert!(mc::contratar(&mut n, rey, cedido, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
@@ -61,7 +63,7 @@ impl E {
             s.militar.heroes.get_mut(&personal).unwrap().heroe.mochila.meter(&cat, Pieza::del_catalogo("casco_pesada_cobre"), 1).unwrap();
         });
         assert!(mc::contratar(&mut n, cmd, personal, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
-        E { n, rey, cmd, otro, personal, cedido, _dir }
+        E { n, rey, plaza, cmd, otro, personal, cedido, _dir }
     }
 
     fn su_heroe(&self, id: u64) -> pb::Heroe {
@@ -71,10 +73,11 @@ impl E {
         }
     }
 
-    fn faccion_de(&self, quien: u64) -> pb::Faccion {
-        match propios::proyectar(&self.n, Espectador::Heroe(Some(quien)), Clase::Faccion, 1).existen.into_iter().next() {
-            Some((_, _, Cuerpo::Faccion(f))) => f,
-            otro => panic!("se esperaba la Facción: {otro:?}"),
+    /// La plaza de la Facción como la recibe `quien`, un ciudadano suyo: con el pool de mercenarios que cuelgan de ella.
+    fn plaza_de(&self, quien: u64) -> pb::Asentamiento {
+        match propios::proyectar(&self.n, Espectador::Heroe(Some(quien)), Clase::Asentamiento, self.plaza).existen.into_iter().next() {
+            Some((_, _, Cuerpo::Asentamiento(a))) => a,
+            otro => panic!("se esperaba la plaza: {otro:?}"),
         }
     }
 
@@ -118,12 +121,12 @@ fn nadie_mas_ve_lo_del_mercenario_ni_el_propio_mercenario_ni_la_faccion_ni_otro_
         assert!(!con_detalle(&suyo), "el mercenario no lo recibe en su contrato: {suyo:?}");
         assert!(vista::heroe_publico(&e.n, mercenario).contrato.is_none());
     }
-    // El cedido va en los contratos de la Facción, que ven todos los miembros: sin nada de esto.
+    // El cedido va en los contratos de su plaza, que ven todos los miembros: sin nada de esto.
     for quien in [e.rey, e.cmd, e.otro] {
-        let f = e.faccion_de(quien);
-        let c = f.contratos.iter().find(|c| c.mercenario_id == ids::heroe(e.cedido)).expect("el contrato del cedido");
-        assert!(!con_detalle(c), "la Facción no lo recibe: {c:?}");
-        assert!(f.contratos.iter().all(|c| c.mercenario_id != ids::heroe(e.personal)), "el personal no es de la Facción");
+        let p = e.plaza_de(quien);
+        let c = p.contratos.iter().find(|c| c.mercenario_id == ids::heroe(e.cedido)).expect("el contrato del cedido");
+        assert!(!con_detalle(c), "la plaza no lo recibe: {c:?}");
+        assert!(p.contratos.iter().all(|c| c.mercenario_id != ids::heroe(e.personal)), "el personal no es de ninguna plaza");
     }
     for quien in [e.rey, e.otro] {
         assert!(e.su_heroe(quien).sequito.is_empty());
@@ -138,7 +141,7 @@ fn al_acabar_el_contrato_o_la_cesion_deja_de_verlo() {
     let (cmd, personal, cedido) = (e.cmd, e.personal, e.cedido);
     mc::ok(&mut e.n, "cmd", Comando::AcabarCesion { heroe: cmd, mercenario: cedido });
     assert!(e.del_sequito(cedido).is_none());
-    assert!(e.faccion_de(cmd).contratos.iter().all(|c| !con_detalle(c)));
+    assert!(e.plaza_de(cmd).contratos.iter().all(|c| !con_detalle(c)));
     mc::ok(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: cmd, mercenario: personal });
     assert!(e.su_heroe(cmd).sequito.is_empty());
 }

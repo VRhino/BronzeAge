@@ -58,6 +58,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
         let plaza = fundar(&mut n, "fundador", 1, sa);
+        mc::residir_en(&mut n, rey, plaza);
         let ajena = fundar(&mut n, "gus", 2, sb);
         E { n, rey, plaza, ajena }
     }
@@ -90,6 +91,14 @@ impl E {
         let ahora = self.n.ahora();
         self.n.avanzar_hasta((ahora / MS_POR_MINUTO + 1) * MS_POR_MINUTO + 1_000);
         self
+    }
+}
+
+/// La plaza `id` como la recibe `quien` en su `FACCION` si es ciudadano, o desde fuera (`None`) si no lo es.
+fn plaza_propia(n: &Nucleo, quien: Option<u64>, id: u64) -> pb::Asentamiento {
+    match propios::proyectar(n, Espectador::Heroe(quien), Clase::Asentamiento, id).existen.into_iter().next() {
+        Some((_, _, Cuerpo::Asentamiento(a))) => a,
+        otro => panic!("se esperaba la plaza: {otro:?}"),
     }
 }
 
@@ -204,20 +213,25 @@ fn los_ciudadanos_ven_los_contratos_de_la_faccion_y_la_marca_de_cada_miembro() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (temporal, permanente, rey, plaza_id) = (e.bot("bot-1"), e.bot("bot-2"), e.rey, e.plaza);
-    assert!(propios::faccion(&e.n, 1).contratos.is_empty());
+    assert!(interior::asentamiento(&e.n, plaza_id).unwrap().contratos.is_empty());
     e.contratar(temporal, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(3));
     e.contratar(permanente, Trabajo::Permanente, Objetivo::Faccion(1), None);
 
+    // Los contratos cuelgan de la plaza: los ve quien está dentro (el interior), el ciudadano de fuera (su plaza propia) y la administración.
     let f = propios::faccion(&e.n, 1);
-    let contratos: Vec<(String, &str, Option<u32>)> = f.contratos.iter().map(|c| (c.mercenario_id.clone(), c.trabajo.as_str(), c.plazo_dias)).collect();
-    assert_eq!(contratos, [(ids::heroe(temporal), "defender", Some(3)), (ids::heroe(permanente), "permanente", None)]);
-    assert_eq!(f.contratos[1].asentamiento_id, None, "el permanente es de la Facción entera, no de una plaza");
+    let de_la_plaza = [interior::asentamiento(&e.n, plaza_id).unwrap(), plaza_propia(&e.n, Some(rey), plaza_id)];
+    for a in &de_la_plaza {
+        let contratos: Vec<(String, &str, Option<u32>)> = a.contratos.iter().map(|c| (c.mercenario_id.clone(), c.trabajo.as_str(), c.plazo_dias)).collect();
+        assert_eq!(contratos, [(ids::heroe(temporal), "defender", Some(3)), (ids::heroe(permanente), "permanente", None)]);
+        assert!(a.contratos.iter().all(|c| c.asentamiento_id.as_deref() == Some(ids::asentamiento(plaza_id).as_str())), "los dos cuelgan de la plaza, ninguno de la Facción entera");
+    }
     let marca = |h: u64| f.miembros.iter().find(|x| x.heroe_id == ids::heroe(h)).unwrap_or_else(|| panic!("{h} es miembro")).marca.as_deref();
     assert_eq!((marca(temporal), marca(permanente), marca(rey)), (Some("temporal"), Some("permanente"), None));
 
-    // De otra Facción se ve su forma pública: ni miembros ni contratos.
-    let publica = propios::faccion_publica(&e.n, 1);
-    assert!(publica.contratos.is_empty() && publica.miembros.is_empty());
+    // De otra Facción se ve su forma pública (ni miembros) y su plaza sin el pool, que ni siquiera lo llevan los ciudadanos marcados.
+    assert!(propios::faccion_publica(&e.n, 1).miembros.is_empty());
+    assert!(plaza_propia(&e.n, None, plaza_id).contratos.is_empty(), "desde fuera de la Facción, nada");
+    assert!(plaza_propia(&e.n, Some(temporal), plaza_id).contratos.is_empty(), "un marcado no es ciudadano de la plaza propia");
 }
 
 #[test]
@@ -230,10 +244,10 @@ fn un_marcado_recibe_la_faccion_de_quien_le_paga_en_su_forma_publica_y_un_ciudad
     let cuerpos = |quien| propios::proyectar(&e.n, Espectador::Heroe(Some(quien)), Clase::Faccion, 1).existen.into_iter().map(|(_, _, c)| c).collect::<Vec<_>>();
     let marcado = cuerpos(bot);
     let [Cuerpo::Faccion(f)] = marcado.as_slice() else { panic!("al marcado solo le llega la Facción: {marcado:?}") };
-    assert!(f.contratos.is_empty() && f.miembros.is_empty(), "sin los contratos de los demás ni la lista de miembros");
+    assert!(f.miembros.is_empty(), "sin la lista de miembros");
 
     let ciudadano = cuerpos(rey);
-    assert!(matches!(ciudadano.as_slice(), [Cuerpo::Faccion(f), Cuerpo::Tecnologias(_)] if f.contratos.len() == 1), "{ciudadano:?}");
+    assert!(matches!(ciudadano.as_slice(), [Cuerpo::Faccion(f), Cuerpo::Tecnologias(_)] if f.miembros.len() == 3), "{ciudadano:?}");
 }
 
 #[test]
@@ -478,6 +492,10 @@ fn la_faccion<'a>(cuerpos: &[&'a Cuerpo]) -> &'a pb::Faccion {
     cuerpos.iter().find_map(|c| if let Cuerpo::Faccion(f) = c { Some(f) } else { None }).expect("la Facción")
 }
 
+fn la_plaza<'a>(cuerpos: &[&'a Cuerpo], id: &str) -> &'a pb::Asentamiento {
+    cuerpos.iter().find_map(|c| if let Cuerpo::Asentamiento(a) = c { Some(a).filter(|a| a.id == id) } else { None }).unwrap_or_else(|| panic!("la plaza {id}"))
+}
+
 fn el_tablon<'a>(cuerpos: &[&'a Cuerpo]) -> &'a [pb::OfertaMercenario] {
     cuerpos.iter().find_map(|c| if let Cuerpo::CampamentoMercenarios(x) = c { Some(x.tablon.as_slice()) } else { None }).expect("el campamento")
 }
@@ -501,7 +519,7 @@ async fn el_marcado_abre_su_heroe_y_el_campamento_pero_no_su_faccion_y_su_vista_
     assert!(h.ficha_mercenario.as_ref().is_some_and(|f| f.historial.is_some()), "su ficha entera");
     assert!(suyo.iter().any(|c| matches!(c, Cuerpo::Asentamiento(a) if a.id == as_)), "y la plaza que defiende, por su HEROE");
     let f = la_faccion(&suyo);
-    assert_eq!((f.id.as_str(), f.contratos.len(), f.miembros.len()), ("f-1", 0, 0), "la Facción, en su forma pública");
+    assert_eq!((f.id.as_str(), f.miembros.len()), ("f-1", 0), "la Facción, en su forma pública");
     assert!(!suyo.iter().any(|c| matches!(c, Cuerpo::Tecnologias(_))));
     // El tablón del campamento ya no lo lleva a él.
     let tablon: Vec<&str> = el_tablon(&cuerpos(foto_de(&mensajes[1]))).iter().map(|o| o.heroe_id.as_str()).collect();
@@ -518,7 +536,7 @@ async fn el_marcado_abre_su_heroe_y_el_campamento_pero_no_su_faccion_y_su_vista_
     assert_eq!(etiquetas(&mensajes), [format!("foto HEROE:{h_rey}"), "foto FACCION:f-1".to_owned(), format!("foto CAMPAMENTO:{camp}")]);
     let cuerpos_de_faccion = cuerpos(foto_de(&mensajes[1]));
     let f = la_faccion(&cuerpos_de_faccion);
-    assert_eq!(f.contratos.iter().map(|c| c.mercenario_id.as_str()).collect::<Vec<_>>(), [h_bot.as_str()]);
+    assert_eq!(la_plaza(&cuerpos_de_faccion, &as_).contratos.iter().map(|c| c.mercenario_id.as_str()).collect::<Vec<_>>(), [h_bot.as_str()], "el contrato, en su plaza");
     assert_eq!(f.miembros.iter().find(|x| x.heroe_id == h_bot).and_then(|x| x.marca.as_deref()), Some("temporal"));
     assert!(cuerpos_de_faccion.iter().any(|c| matches!(c, Cuerpo::Tecnologias(_))));
     w.parar().await;
@@ -550,10 +568,10 @@ async fn al_firmar_el_mercenario_recibe_su_contrato_por_su_heroe_y_la_faccion_el
     let (previos, r) = dar_todo(&mut rey, "firma", firma).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
 
-    // La Facción recibe el contrato y la marca, y el hecho de la firma.
+    // La Facción recibe el contrato en su plaza y la marca, y el hecho de la firma.
     let faccion = actualizado(&previos, "FACCION:f-1");
     let f = la_faccion(&faccion);
-    assert_eq!(f.contratos.iter().map(|c| c.mercenario_id.as_str()).collect::<Vec<_>>(), [h_bot.as_str()]);
+    assert_eq!(la_plaza(&faccion, &ids::asentamiento(plaza_id)).contratos.iter().map(|c| c.mercenario_id.as_str()).collect::<Vec<_>>(), [h_bot.as_str()]);
     assert_eq!(f.miembros.iter().find(|x| x.heroe_id == h_bot).and_then(|x| x.marca.as_deref()), Some("temporal"));
     assert_eq!(hechos(&previos, "FACCION:f-1"), ["mercenarios.contratado"]);
     assert!(etiquetas(&previos).contains(&format!("delta HEROE:{h_rey}")), "el Rey, además, pagó con el carro");

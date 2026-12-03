@@ -5,12 +5,12 @@
 //! |---|---|
 //! | `Heroe.contrato` | solo en el `HEROE` del propio mercenario (y en `ADMIN`) |
 //! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`), su mochila, sus escuadras, su Liderazgo y dónde está ([`del_sequito`]) |
-//! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Faccion.contratos` (cedidos) |
+//! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Asentamiento.contratos` (cedidos) |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
 //! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
 //! | `Heroe.ficha_mercenario` | entera en su `HEROE`; reducida (rango, renombre y grado de cada medalla) en el héroe público de la `VISTA` |
 //! | `Heroe.contratado` | pública: la marca, si tiene contrato |
-//! | `Faccion.contratos` | en la `FACCION` de la Facción (que un marcado no recibe) y en `ADMIN`; sin los Séquitos personales, que no son de la Facción, y con los cedidos, que sí (quién tiene cedido a quién) |
+//! | `Asentamiento.contratos` | en el interior de la plaza de la que cuelgan, en la plaza propia de la `FACCION` (que un marcado no recibe) y en `ADMIN`; sin los Séquitos personales, que no son de ninguna plaza, y con los cedidos, que sí (quién tiene cedido a quién) |
 //! | `CampamentoMercenarios.tablon` | en el `CAMPAMENTO` (y en `ADMIN`), nunca en la `VISTA` |
 
 use super::ids;
@@ -98,14 +98,14 @@ fn cesion(mercenario: u64, c: &Cesion) -> pb::PropuestaCesion {
     pb::PropuestaCesion { mercenario_id: ids::heroe(mercenario), comandante_id: ids::heroe(c.a), propuesta_por_id: ids::heroe(c.por), vence_en_ms: c.hasta, aceptada: c.aceptada }
 }
 
-/// Un contrato vigente (§5): lo que lleva `Heroe.contrato` y `Faccion.contratos`, con su propuesta de cesión si la tiene.
+/// Un contrato vigente (§5): lo que lleva `Heroe.contrato` y `Asentamiento.contratos`, con su propuesta de cesión si la tiene.
 fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
     pb::Contrato {
         mercenario_id: ids::heroe(c.mercenario),
         faccion_id: c.faccion().map(ids::faccion).unwrap_or_default(),
         asentamiento_id: match c.ambito {
             Ambito::Plaza(plaza) => Some(ids::asentamiento(plaza)),
-            Ambito::Faccion => None,
+            Ambito::Personal => None,
         },
         trabajo: c.trabajo.id().to_owned(),
         objetivo: Some(objetivo(&c.objetivo)),
@@ -217,10 +217,10 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
     }
 }
 
-/// Los contratos vigentes de la Facción `f`, por héroe: el de cada uno de sus marcados.
-pub(super) fn contratos_de(e: &Estado, f: u32) -> Vec<pb::Contrato> {
-    let marcados = e.politica.facciones.get(f).into_iter().flat_map(|x| x.marcas.keys());
-    marcados.filter_map(|m| e.contratos.contratos.get(m)).filter(|c| c.faccion().is_some()).map(|c| contrato(e, c)).collect()
+/// Los contratos vigentes que cuelgan de la plaza `plaza`, por héroe: los temporales y los permanentes de su pool, cedidos incluidos. Los Séquitos personales no cuelgan de ninguna.
+// shortcut: recorre todos los contratos por cada plaza que se proyecta; con miles de contratos, indexarlos por plaza en `EstadoContratos`.
+pub(super) fn contratos_de(e: &Estado, plaza: u64) -> Vec<pb::Contrato> {
+    e.contratos.contratos.values().filter(|c| c.ambito == Ambito::Plaza(plaza)).map(|c| contrato(e, c)).collect()
 }
 
 /// El tablón del campamento `c` (§3 y §10): una oferta por cada bot ofrecido en él, con el campamento, su ficha entera, su tropa (la suya, no la prestada), si está herido y lo que cobra, en oro y en monedas, por cada plazo y por el

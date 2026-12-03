@@ -137,6 +137,7 @@ fn escenario_con(m: &M, taberna: bool, mercado_en_p1: bool) -> E {
         admin(&mut n, Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
     }
     mc::con_cargo(&mut n, "eva", eva, p1, Cargo::Gobernador, gob);
+    mc::residir_en(&mut n, eva, p1);
     for h in [eva, gob, civ] {
         admin(&mut n, Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(p1 as u32) });
     }

@@ -102,4 +102,5 @@ campos_de_la_plaza!(
     necesidad_poblacion,
     necesidad_guarnicion,
     saciedad,
+    contratos,
 );

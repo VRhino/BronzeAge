@@ -60,6 +60,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
         let plaza = fundar(&mut n, "fundador", 1, sa);
+        mc::residir_en(&mut n, rey, plaza);
         let ajena = fundar(&mut n, "gus", 2, sb);
         E { n, rey, plaza, ajena }
     }
@@ -167,7 +168,7 @@ fn un_jugador_sin_cargo_contrata_para_si_y_el_mercenario_entra_en_su_sequito_sin
     // El contrato es suyo, sin cargo ni plaza: el objetivo es él y la orden inicial, acompañarle.
     let c = mc::contrato(&e.n, bot).expect("contratado");
     assert_eq!((c.contratante, c.comandante(), c.faccion(), c.trabajo, c.objetivo, c.plazo), (Contratante::Heroe(cmd), Some(cmd), None, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(3)));
-    assert_eq!((c.firmado_por, c.puesto_firma, c.ambito, c.vence), (cmd, None, Ambito::Faccion, Some(t + duracion(3))));
+    assert_eq!((c.firmado_por, c.puesto_firma, c.ambito, c.vence), (cmd, None, Ambito::Personal, Some(t + duracion(3))));
     let o = c.orden.expect("nace con orden");
     assert_eq!((o.tipo, o.objetivo, o.dada_por, o.puesto, o.vence), (TipoOrden::Unirse, Objetivo::Heroe(cmd), cmd, None, None));
     // Entra en su Séquito, que tiene una plaza y ya está llena.
@@ -804,8 +805,8 @@ fn el_comandante_ve_su_sequito_el_mercenario_ve_a_su_comandante_y_la_faccion_no_
     // El público ve la marca, no el contrato; y la Facción no lo lista ni lo cuenta como miembro.
     assert_eq!(vista::heroe_publico(&e.n, bot).contratado.as_deref(), Some("sequito"));
     assert!(vista::heroe_publico(&e.n, bot).contrato.is_none() && vista::heroe_publico(&e.n, bot).sequito.is_empty());
+    assert!(interior::asentamiento(&e.n, e.plaza).unwrap().contratos.is_empty(), "el Séquito no es de ninguna plaza");
     let f = propios::faccion(&e.n, 1);
-    assert!(f.contratos.is_empty(), "el Séquito no es de la Facción");
     assert!(f.miembros.iter().all(|x| x.heroe_id != ids::heroe(bot)));
     let rey = e.rey;
     assert!(su_heroe(&e.n, rey, rey).sequito.is_empty(), "cada uno ve el suyo");

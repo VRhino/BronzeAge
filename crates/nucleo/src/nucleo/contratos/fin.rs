@@ -15,7 +15,7 @@ use super::*;
 use crate::codec_contratos::trabajo_a_u8;
 use crate::estado::Dato;
 use crate::nucleo::dentro::MOTIVO_PUERTA_CERRADA;
-use ::mercenarios::contrato::puesto_para_firmar;
+use ::mercenarios::contrato::gestiona;
 use ::mercenarios::{Ambito, Contrato, Fin, Terminado};
 use militar::columna::TipoColumna;
 use militar::heroe::Residencia;
@@ -42,10 +42,8 @@ impl Nucleo {
         let faccion = self.heroe(heroe).and_then(|h| h.faccion);
         let c = self.estado.contratos.contratos.get(&mercenario).filter(|c| c.lo_paga(heroe, faccion));
         let c = c.ok_or_else(|| rechazo(MERCENARIO_SIN_CONTRATO, "ese mercenario no tiene un contrato vigente contigo ni con tu Facción"))?;
-        if c.faccion().is_some() {
-            // Un objetivo que ya no existe no tiene nada que averiguar: entonces solo el Rey y el Embajador alcanzan el contrato.
-            let s = self.situacion(c.faccion(), &c.objetivo).unwrap_or_default();
-            puesto_para_firmar(c.trabajo, &c.objetivo, &s, &self.puestos_de(heroe), heroe).map_err(|_| rechazo(MERCENARIO_SIN_ALCANCE, "ninguno de tus cargos podría firmar hoy ese contrato"))?;
+        if c.faccion().is_some() && !gestiona(&self.puestos_de(heroe), c) {
+            return Err(rechazo(MERCENARIO_SIN_ALCANCE, "solo el Rey, el Embajador y los cargos de la plaza del contrato lo despiden"));
         }
         if c.fin_aplazado.is_some() {
             return Err(Respuesta::sin_cambios(v));
@@ -70,10 +68,14 @@ impl Nucleo {
         if [Clase::Faccion, Clase::Asentamiento, Clase::Batalla].into_iter().all(|c| tocados.de(c).is_empty()) {
             return;
         }
-        let (mut acaban, mut a_casa) = (Vec::new(), Vec::new());
+        let (mut acaban, mut a_la_capital, mut a_casa) = (Vec::new(), Vec::new(), Vec::new());
         for c in self.estado.contratos.contratos.values() {
             match self.fin_del_mundo(c) {
                 Some(fin) => acaban.push((c.mercenario, fin)),
+                // Su plaza cayó y la Facción conserva otra (si no, `fin_del_mundo` ya lo acabó): el permanente pasa a su capital.
+                None if c.trabajo == Trabajo::Permanente && c.fin_aplazado.is_none() && c.faccion().is_some_and(|f| self.plaza_caida(c, f)) => {
+                    a_la_capital.extend(c.faccion().and_then(|f| self.capital_de(f)).map(|capital| (c.mercenario, capital)))
+                }
                 // Solo si no vive ya allí: se le volvía a mudar en cada versión y se le vaciaba la guarnición de avanzada (revisión del motor, 2026-11-29, hallazgo 76).
                 None if c.trabajo == Trabajo::Permanente
                     && c.faccion().is_some_and(|f| !self.reside_en_plaza_de(c.mercenario, f))
@@ -86,6 +88,9 @@ impl Nucleo {
         }
         for (mercenario, fin) in acaban {
             self.terminar_contrato(t, mercenario, fin);
+        }
+        for (mercenario, capital) in a_la_capital {
+            self.trasladar_permanente(mercenario, capital);
         }
         // Sin plaza de su Facción donde residir (la perdió, la Facción se quedó sin plazas, la administración lo mudó) vuelve a su campamento base sin perder el contrato (§7). Si la Facción tiene
         // otras plazas, la reubicación de siempre (`reubicar_residentes`) ya lo dejó en una y no llega aquí.
@@ -100,9 +105,9 @@ impl Nucleo {
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien acaba tiene contrato");
             c.fin_aplazado.get_or_insert(fin);
-            let (contratante, cedido_a) = (c.contratante, c.cedido_a);
+            let (contratante, ambito, cedido_a) = (c.contratante, c.ambito, c.cedido_a);
             self.tr.tocar(Clase::Heroe, mercenario);
-            self.tocar_contratante(contratante, cedido_a);
+            self.tocar_contratante(ambito, contratante, cedido_a);
             return;
         }
         let c = self.estado.contratos.contratos.remove(&mercenario).expect("quien acaba tiene contrato");
@@ -111,7 +116,7 @@ impl Nucleo {
             self.lealtad_por_despido(comandante, mercenario);
         }
         c.orden.iter().map(|o| o.objetivo).chain([c.objetivo]).for_each(|o| self.tocar_objetivo(&o));
-        self.tocar_contratante(c.contratante, c.cedido_a);
+        self.tocar_contratante(c.ambito, c.contratante, c.cedido_a);
         if let Some(comandante) = c.comandante() {
             // shortcut: el fin del contrato llama al Séquito para devolver lo prestado, en mitad de su secuencia (el orden de los hechos y de los «tocar» importa); invertirlo pide un gancho en cada camino que acaba un contrato, y se hará cuando el Séquito pueda acabar solo con el contrato (paso 3 del diseño).
             self.soltar_lo_fijado_al_acabar(t, mercenario, comandante);
@@ -128,8 +133,10 @@ impl Nucleo {
             self.estado.politica.facciones.quitar(mercenario);
         }
         self.tras_cambiar_de_faccion(t, mercenario, antes);
-        // Sin ciudadanía no se reside en una plaza: el permanente vuelve a su campamento base, sin cooldown; el temporal sigue donde reside, que es un campamento.
-        if self.heroe(mercenario).is_some_and(|h| matches!(h.heroe.residencia, Some(Residencia::Asentamiento(_)))) {
+        // Sin ciudadanía no se reside en una plaza: el permanente vuelve a su campamento base, sin cooldown (también el que una plaza perdida dejó en el campamento más cercano); el temporal
+        // sigue donde reside, que es un campamento.
+        let base = Some(Residencia::Campamento(c.campamento_base));
+        if self.heroe(mercenario).is_some_and(|h| matches!(h.heroe.residencia, Some(Residencia::Asentamiento(_))) || (c.trabajo == Trabajo::Permanente && h.heroe.residencia != base)) {
             self.mudar_de_residencia(mercenario, Some(Residencia::Campamento(c.campamento_base)));
         }
         // Y quien está dentro de una plaza, un pueblo o una avanzada que ya no le admite sale al mapa solo, con su carro (5B-1).
@@ -155,12 +162,16 @@ impl Nucleo {
         if fs.faccion_de(mercenario) != Some(faccion) || fs.marca_de(mercenario).is_none() {
             return Some(Fin::FaccionPerdida);
         }
-        if let Ambito::Plaza(plaza) = c.ambito {
-            if self.estado.asentamientos.get(&plaza).is_none_or(|a| a.faccion != faccion) {
-                return Some(Fin::PlazaPerdida);
-            }
+        // Con su plaza caída, el temporal acaba y el permanente pasa a la capital: solo acaba si la Facción se quedó sin plazas.
+        if self.plaza_caida(c, faccion) && (c.trabajo != Trabajo::Permanente || self.capital_de(faccion).is_none()) {
+            return Some(Fin::PlazaPerdida);
         }
         fs.get(faccion).is_some_and(|f| f.sin_marca().next().is_none()).then_some(Fin::SinCiudadanos)
+    }
+
+    /// ¿Cayó la plaza de la que cuelga `c`, de la Facción `faccion`? Se perdió, se destruyó o cambió de dueño.
+    fn plaza_caida(&self, c: &Contrato, faccion: u32) -> bool {
+        matches!(c.ambito, Ambito::Plaza(plaza) if self.estado.asentamientos.get(&plaza).is_none_or(|a| a.faccion != faccion))
     }
 
     /// ¿Reside `heroe` en una plaza de la Facción `faccion`?

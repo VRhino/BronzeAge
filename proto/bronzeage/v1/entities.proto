@@ -48,9 +48,7 @@ message Faccion {
   optional Tablon tablon = 19;
   // Si es una Facción de bots: su Rey es un héroe bot (2026-11-01). Público. Sin Rey, falso. Un jugador no entra en una de bots ni un bot en una que no lo es.
   bool es_bot = 20;
-  // Sus contratos de mercenarios vigentes (Mercenarios_Por_Contrato §10): solo en la Facción propia (`FACCION`, que un mercenario con marca no recibe) y en `ADMIN`; vacío en la forma
-  // pública.
-  repeated Contrato contratos = 21;
+  reserved 21;                         // antes `contratos`: desde el paso 2 de los mercenarios al motor un contrato es de una plaza (`Asentamiento.contratos`) o personal, nunca de la Facción entera
   // Su cap de fundación con lo que lo gasta, y sus cupos de plazas por nivel (2 a 5) con las que los ocupan (2026-11-04, para la ventana de Facción): solo en la Facción propia
   // (`FACCION`, que un mercenario con marca no recibe) y en `ADMIN`; ausente y vacío en la forma pública.
   optional CapFundacion cap_fundacion = 22;
@@ -100,11 +98,11 @@ message MiembroFaccion {
 
 // ───────────────────────────── Mercenarios por contrato (Mercenarios_Por_Contrato, 2026-11-01) ─────────────────────────────
 
-// Un contrato vigente: en `Faccion.contratos` (los de la Facción), en el `Heroe.contrato` del propio mercenario y, el de un Séquito, en `Heroe.sequito` de su comandante (con lo que solo él ve del mercenario).
+// Un contrato vigente: en `Asentamiento.contratos` (los de la plaza), en el `Heroe.contrato` del propio mercenario y, el de un Séquito, en `Heroe.sequito` de su comandante (con lo que solo él ve del mercenario).
 message Contrato {
   string mercenario_id = 1;
   string faccion_id = 2;                 // vacío en un Séquito personal (`comandante_id`): lo paga un héroe, no una Facción; lo lleva el permanente cedido, que sigue siendo de la Facción
-  optional string asentamiento_id = 3;   // de la plaza que lo firmó con un cargo local; ausente si es de la Facción (lo firmó el Rey o el Embajador)
+  optional string asentamiento_id = 3;   // la plaza de la que cuelga: la del cargo local que lo firmó o, si lo firmó el Rey o el Embajador, donde reside quien firma (la del permanente, donde reside); ausente en un Séquito personal
   string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente | servicio_personal
   ObjetivoMercenario objetivo = 5;
   optional uint32 plazo_dias = 6;        // ausente en el permanente
@@ -117,13 +115,13 @@ message Contrato {
   optional string fin_aplazado = 13;     // plazo | despido | plaza_perdida | sin_ciudadanos | faccion_perdida: espera a que acabe su batalla
   uint32 renombre = 14;                  // ganado con este contrato y aún sin apuntar (el temporal lo apunta al acabar)
   optional string comandante_id = 15;    // el comandante de su Séquito (Mercenarios_Por_Contrato §3.4): el héroe que lo paga o, con `faccion_id`, aquel a quien la Facción lo cedió; ausente en el pool y en los temporales
-  optional PropuestaCesion cesion = 16;  // su propuesta de cesión abierta, o aceptada y esperando a que acabe su batalla (Mercenarios_Por_Contrato §6.7); la ven los miembros en `Faccion.contratos`
+  optional PropuestaCesion cesion = 16;  // su propuesta de cesión abierta, o aceptada y esperando a que acabe su batalla (Mercenarios_Por_Contrato §6.7); la ven los miembros en `Asentamiento.contratos`
   bool devolucion_aplazada = 17;         // un cedido cuya cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe su batalla
   optional uint32 renovacion_automatica_dias = 18; // el plazo con que se renueva solo al vencer el contrato personal (Mercenarios_Por_Contrato §3.5); ausente: apagada
   optional Equipamiento equipamiento = 21;   // lo que lleva puesto el mercenario: solo en `Heroe.sequito`, para su comandante (el mercenario lo ve en su `Heroe.equipamiento`)
   repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
   optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
-  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Faccion.contratos` ni en el `Heroe.contrato` del mercenario.
+  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario.
   repeated ItemInstancia mochila = 24;       // su mochila, cada pieza con su casilla (la de `equipar_a_mercenario` sin `prestada`)
   repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
   optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
@@ -634,6 +632,9 @@ message Asentamiento {
   // 2026-12-02: la saciedad con la que comió la población en el último paso de minuto, en ppm (1 000 000 sin acompañamiento; más cuanto mejor come). 0 antes del primer
   // paso. Interior, plaza propia y `ADMIN`.
   sint64 saciedad = 63;
+  // Paso 2 de los mercenarios al motor: los contratos de mercenarios que cuelgan de la plaza (Mercenarios_Por_Contrato §2 y §10), el pool de la plaza: los temporales y los permanentes, cedidos incluidos (quién tiene
+  // cedido a quién). Sin los Séquitos personales, que no son de ninguna plaza. Interior, plaza propia (`FACCION`, que un mercenario con marca no recibe) y `ADMIN`.
+  repeated Contrato contratos = 64;
 }
 
 // El estilo de época (Tecnologia_Aedas §4.2): `era`, el orden de la Era (1 a 5) más alta de la que la Facción tiene adoptada alguna tecnología, y `grado`, cuántas de esa

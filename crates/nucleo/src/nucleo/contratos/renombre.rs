@@ -37,9 +37,9 @@ impl Nucleo {
             self.apuntar_renombre(t, heroe, n);
         } else {
             c.renombre += n;
-            let (contratante, cedido_a) = (c.contratante, c.cedido_a);
+            let (contratante, ambito, cedido_a) = (c.contratante, c.ambito, c.cedido_a);
             self.tr.tocar(Clase::Heroe, heroe);
-            self.tocar_contratante(contratante, cedido_a);
+            self.tocar_contratante(ambito, contratante, cedido_a);
         }
     }
 

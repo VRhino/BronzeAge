@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::estado::SucesoContrato;
-use ::mercenarios::{Contratante, Contrato, Objetivo, TipoOrden, Trabajo};
+use ::mercenarios::{Ambito, Contratante, Contrato, Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 
 mod fin;
@@ -55,11 +55,14 @@ impl Nucleo {
         }
     }
 
-    /// Toca a quien paga un contrato, que es lo que lee la proyección de él: la Facción, o el comandante. Un cedido (`cedido_a`) lo paga la Facción, pero lo lleva en su Séquito su comandante.
-    fn tocar_contratante(&mut self, c: Contratante, cedido_a: Option<u64>) {
-        match c {
-            Contratante::Faccion(f) => self.tr.tocar(Clase::Faccion, u64::from(f)),
-            Contratante::Heroe(h) => self.tr.tocar(Clase::Heroe, h),
+    /// Toca a quien lee la proyección de un contrato: la plaza de la que cuelga (su pool, `Asentamiento.contratos`) y, si lo paga un héroe, el comandante. Un cedido (`cedido_a`) cuelga de una plaza, pero
+    /// lo lleva en su Séquito su comandante.
+    fn tocar_contratante(&mut self, ambito: Ambito, c: Contratante, cedido_a: Option<u64>) {
+        if let Ambito::Plaza(plaza) = ambito {
+            self.tr.tocar(Clase::Asentamiento, plaza);
+        }
+        if let Contratante::Heroe(h) = c {
+            self.tr.tocar(Clase::Heroe, h);
         }
         if let Some(h) = cedido_a {
             self.tr.tocar(Clase::Heroe, h);

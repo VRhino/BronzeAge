@@ -14,16 +14,21 @@
 //! cedido a quién.
 
 use super::*;
-use ::mercenarios::{Cesion, Puesto};
+use ::mercenarios::{Ambito, Cesion, Puesto};
 
 impl Nucleo {
-    /// Toca lo que lee la proyección de una propuesta: el mercenario, su Facción (que ve el pool en sus contratos) y a quien se propuso (que la ve entre las suyas).
+    /// Toca la plaza de la que cuelga el contrato de `mercenario`: su pool lleva las propuestas de cesión y quién tiene cedido a quién.
+    fn tocar_plaza_del_contrato(&mut self, mercenario: u64) {
+        if let Some(Ambito::Plaza(plaza)) = self.estado.contratos.contratos.get(&mercenario).map(|c| c.ambito) {
+            self.tr.tocar(Clase::Asentamiento, plaza);
+        }
+    }
+
+    /// Toca lo que lee la proyección de una propuesta: el mercenario, su plaza (que ve el pool en sus contratos) y a quien se propuso (que la ve entre las suyas).
     fn tocar_cesion(&mut self, mercenario: u64, a: u64) {
         self.tr.tocar(Clase::Heroe, mercenario);
         self.tr.tocar(Clase::Heroe, a);
-        if let Some(f) = self.estado.contratos.contratos.get(&mercenario).and_then(Contrato::faccion) {
-            self.tr.tocar(Clase::Faccion, u64::from(f));
-        }
+        self.tocar_plaza_del_contrato(mercenario);
     }
 
     /// Un hecho de una cesión: lo oyen `heroes` y la Facción que nombre `datos` con la clave `faccion`, y lleva al mercenario, al comandante y lo que añada `datos`.
@@ -137,7 +142,7 @@ impl Nucleo {
         }
         self.tr.tocar(Clase::Heroe, mercenario);
         self.tr.tocar(Clase::Heroe, comandante);
-        self.tr.tocar(Clase::Faccion, u64::from(f));
+        self.tocar_plaza_del_contrato(mercenario);
     }
 
     /// Hace efectiva la cesión aceptada de `mercenario`: queda cedido, se cancelan sus órdenes de antes y empieza acompañando a su comandante.
