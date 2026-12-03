@@ -618,7 +618,7 @@ fn la_lealtad_se_conserva_al_acabar_el_contrato_y_rebaja_si_el_jugador_lo_contra
     assert!(mc::contrato(&e.n, bot).is_none());
     assert_eq!(e.lealtad(cmd, bot), 100, "vencer no la toca");
     // De vuelta en el tablón, contratarlo otra vez cuesta el 80 % de la tarifa de siempre.
-    mc::ok(&mut e.n, "bot-cmd", Comando::OfrecerseComoMercenario { heroe: bot });
+    mc::ok(&mut e.n, "admin", Comando::OfrecerseComoMercenario { heroe: bot });
     let otro = e.comandante("otro");
     e.fijar_monedas(m, &[(cmd, 100_000), (otro, 100_000)]);
     let (con, sin) = (gasto_de_contratar(&mut e, cmd, bot, 7), {

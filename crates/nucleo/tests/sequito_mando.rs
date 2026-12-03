@@ -467,7 +467,7 @@ fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_co
         mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
         mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
-        let r = mc::dar(&mut e.n, "bot-cmd", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+        let r = mc::dar(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
         assert_eq!(r.aceptada(), guarda, "{r:?}");
         mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: ajena, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
         let sale = e.n.ahora() + 2 * MIN;

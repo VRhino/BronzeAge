@@ -333,7 +333,7 @@ fn una_mala_valoracion_de_un_contrato_sin_palabra_cumplida_no_toca_esa_medalla()
     // Un contrato que cuenta Palabra cumplida, y otro (de un despido) que no.
     e.contrata(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), 1);
     e.hasta_el_fin(bot);
-    mc::ok(&mut e.n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
+    mc::ok(&mut e.n, "admin", Comando::OfrecerseComoMercenario { heroe: bot });
     e.contrata(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), 1);
     e.despide(rey, bot);
     assert_eq!((medalla(&e.ficha(bot), Medalla::PalabraCumplida), e.terminado(bot).palabra), ((1, 1), false));
@@ -407,9 +407,9 @@ fn enviar_a_atacar(e: &mut E, m: &M, objetivo: Objetivo, tropas: &[Tropa], desti
     let (rey, bot) = (e.rey, e.bot("bot-1"));
     e.contrata(rey, bot, Trabajo::Atacar, objetivo, 7);
     let escuadras: Vec<u64> = tropas.iter().map(|&t| mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) }).creadas[0]).collect();
-    mc::ok(&mut e.n, "bot-1", Comando::ConvocarEjercito { heroe: bot, escuadras, carga: vec![], politica: Politica::Aceptar });
-    let columna = mc::ok(&mut e.n, "bot-1", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None }).creadas[0];
-    mc::ok(&mut e.n, "bot-1", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, destino, 1_000, 0) });
+    mc::ok(&mut e.n, "admin", Comando::ConvocarEjercito { heroe: bot, escuadras, carga: vec![], politica: Politica::Aceptar });
+    let columna = mc::ok(&mut e.n, "admin", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None }).creadas[0];
+    mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, destino, 1_000, 0) });
     let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
     e.n.avanzar_hasta(llegada);
     bot
@@ -429,7 +429,7 @@ fn destruir_unos_bandidos_da_el_renombre_de_su_nivel_y_cuenta_cazador_y_perder_n
         let (d, antes) = (e.datos(), e.del_contrato(bot));
         assert_eq!(e.n.estado().contratos.contratos[&bot].orden.map(|o| o.tipo), Some(TipoOrden::Atacar));
 
-        let r = mc::dar(&mut e.n, "bot-1", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Campamento(campamento), declara_guerra: false });
+        let r = mc::dar(&mut e.n, "admin", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Campamento(campamento), declara_guerra: false });
         assert!(r.aceptada(), "{r:?}");
         assert_eq!(e.n.campamento_de_bandidos(campamento).is_none(), destruye, "nivel {nivel}");
         let f = e.ficha(bot);
@@ -457,7 +457,7 @@ fn tomar_una_plaza_con_la_orden_atacar_da_el_renombre_de_su_clase_y_cuenta_asalt
     let (d, antes) = (e.datos(), e.del_contrato(bot));
 
     // Nadie defiende la plaza con soldados: el asedio la toma al acabar su convocatoria.
-    mc::ok(&mut e.n, "bot-1", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Asentamiento(ajena), declara_guerra: false });
+    mc::ok(&mut e.n, "admin", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Asentamiento(ajena), declara_guerra: false });
     let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
     assert_eq!(e.del_contrato(bot), antes, "mientras se asedia no ha ganado nada");
     e.n.avanzar_hasta(convocatoria);
@@ -600,7 +600,7 @@ fn un_permanente_despedido_y_vuelto_a_firmar_no_cuenta_los_dias_del_contrato_ant
     e.n.avanzar_hasta(primero + duracion(2));
     e.despide(rey, bot);
     e.n.avanzar_hasta(primero + duracion(2) + e.datos().espera_recontrato);
-    mc::ok(&mut e.n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
+    mc::ok(&mut e.n, "admin", Comando::OfrecerseComoMercenario { heroe: bot });
     e.permanente(bot);
     let segundo = firmado_en(&e, bot);
     e.n.avanzar_hasta(primero + siete + 1);
@@ -645,7 +645,7 @@ fn una_caravana_que_llega_da_el_renombre_de_la_escolta_y_cuenta_buen_camino_a_qu
         mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
         mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
-        mc::ok(&mut e.n, "bot-1", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+        mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
         if cambia_de_orden {
             let destino = Objetivo::Punto(pisable(&m.0, campamento(&m.0, 0), 30_000, 0));
             mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo: TipoOrden::IrA, objetivo: destino });
@@ -700,7 +700,7 @@ fn cancelar_una_convocatoria_cuenta_campana_a_quien_la_acompanaba_desde_dentro_y
     // «dentro» se une y sigue; «salio» se une y se va antes del final; «fuera» nunca entra.
     se_une(&mut e, "bot-1", dentro, convocatoria);
     se_une(&mut e, "bot-3", salio, convocatoria);
-    mc::ok(&mut e.n, "bot-3", Comando::SepararseDeConvocatoria { heroe: salio });
+    mc::ok(&mut e.n, "admin", Comando::SepararseDeConvocatoria { heroe: salio });
     assert!(medallas_dadas(&e.n).is_empty());
 
     mc::ok(&mut e.n, "capi", Comando::CancelarConvocatoria { heroe: lider });
@@ -735,7 +735,7 @@ fn disolverse_un_ejercito_cuenta_campana_al_mercenario_que_lo_acompano_hasta_el_
     assert_eq!(medalla(&e.ficha(bot), Medalla::Campana), (0, 0));
 
     // Se desconecta él, solo: el ejército se disuelve y, con él, la campaña acaba.
-    mc::ok(&mut e.n, "bot-1", Comando::Desconectarse { heroe: bot });
+    mc::ok(&mut e.n, "admin", Comando::Desconectarse { heroe: bot });
     e.n.avanzar_hasta(t + 2 * SALE_A_LOS);
     assert!(e.n.ejercito(ejercito).is_none(), "se disolvió");
     assert_eq!(medalla(&e.ficha(bot), Medalla::Campana), (1, 1));
@@ -755,7 +755,7 @@ fn desarmar_un_ejercito_a_la_puerta_de_un_lugar_cuenta_campana_a_quien_lo_acompa
     }
     let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
     // «bot-2» se separa antes de acabar: su orden caduca y no sigue hasta el final.
-    mc::ok(&mut e.n, "bot-2", Comando::SepararseDelEjercito { heroe: otro });
+    mc::ok(&mut e.n, "admin", Comando::SepararseDelEjercito { heroe: otro });
 
     // El Líder lo lleva a la puerta del campamento y entra: el ejército se desarma y la campaña acaba.
     mc::ok(&mut e.n, "capi", Comando::EntrarEnCampamento { campamento: 0, heroe: lider });
@@ -774,7 +774,7 @@ fn convoca_para_atacar(e: &mut E, plazo: u8) -> (u64, u64) {
     let bot = e.bot("bot-1");
     e.contrata(rey, bot, Trabajo::Atacar, Objetivo::Plaza(ajena), plazo);
     let escuadra = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: completa(Tropa::MiliciaLanceros) }).creadas[0];
-    let convocatoria = mc::ok(&mut e.n, "bot-1", Comando::ConvocarEjercito { heroe: bot, escuadras: vec![escuadra], carga: vec![], politica: Politica::Aceptar }).creadas[0];
+    let convocatoria = mc::ok(&mut e.n, "admin", Comando::ConvocarEjercito { heroe: bot, escuadras: vec![escuadra], carga: vec![], politica: Politica::Aceptar }).creadas[0];
     assert!(e.n.convocatoria(convocatoria).is_some_and(|c| c.lider == bot));
     (bot, convocatoria)
 }
@@ -882,7 +882,7 @@ fn con_servidores_de_batalla_el_ataque_da_su_renombre_al_aplicarse_el_resultado_
         mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: rival, controlador: Controlador::Humano });
         let (d, antes) = (e.datos(), e.del_contrato(bot));
 
-        mc::ok(&mut e.n, "bot-1", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Ejercito(ejercito), declara_guerra: false });
+        mc::ok(&mut e.n, "admin", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Ejercito(ejercito), declara_guerra: false });
         let id = e.n.batallas().next().expect("se abrió una batalla").id;
         assert_eq!(e.del_contrato(bot), antes, "mientras se juega no ha ganado nada");
         let t = e.n.ahora() + MIN;
@@ -914,7 +914,7 @@ fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atac
         e.contrata(rey, bot, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 7);
         let fuertes = [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::MiliciaLanceros];
         let escuadras: Vec<u64> = fuertes.iter().map(|&t| mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) }).creadas[0]).collect();
-        mc::ok(&mut e.n, "bot-1", Comando::UnirseAConvocatoria { heroe: bot, convocatoria, escuadras, carga: vec![] });
+        mc::ok(&mut e.n, "admin", Comando::UnirseAConvocatoria { heroe: bot, convocatoria, escuadras, carga: vec![] });
         let columna = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
         mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo: TipoOrden::Guardar, objetivo: Objetivo::Caravana(k) });
         mc::ok(&mut e.n, "admin", Comando::AdjuntarCaravana { caravana: k, ejercito: columna });
@@ -959,7 +959,7 @@ fn con_unity_la_escolta_cedida_que_defiende_su_caravana_y_gana_cobra_la_defensa(
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
     let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
-    mc::ok(&mut e.n, "bot-1", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+    mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
     mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: ajena, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
     let sale = e.n.ahora() + 2 * MIN;
     e.n.avanzar_hasta(sale + 30 * MIN);

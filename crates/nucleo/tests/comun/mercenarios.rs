@@ -81,15 +81,21 @@ pub fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut Estado)) -> (Nucleo
 pub fn dar(n: &mut Nucleo, actor: &str, c: Comando) -> Respuesta {
     static PETICIONES: AtomicU64 = AtomicU64::new(0);
     let id = format!("mc-{}", PETICIONES.fetch_add(1, Ordering::Relaxed));
+    let firmado = if let Comando::ContratarMercenario { mercenario, .. } = &c { Some(*mercenario) } else { None };
     let p = Peticion::nueva(actor, &id, c);
     let t = n.ahora();
-    n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p })
+    let r = n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p });
+    if let Some(mercenario) = firmado.filter(|_| r.aceptada()) {
+        recoger(n, mercenario);
+    }
+    r
 }
 
 /// Da la orden y exige que se acepte: devuelve su respuesta (con las entidades que `creadas`).
 pub fn ok(n: &mut Nucleo, actor: &str, c: Comando) -> Respuesta {
+    let d = format!("{c:?}");
     let r = dar(n, actor, c);
-    assert!(r.aceptada(), "{r:?}");
+    assert!(r.aceptada(), "{d} {r:?}");
     r
 }
 
@@ -171,6 +177,22 @@ pub fn contratar(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, 
     dar(n, &cuenta, Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con: None })
 }
 
+/// Al firmarse un contrato el motor cita al mercenario y éste sale solo del campamento a cumplir su orden (o se une a la columna que acompaña). Para que una prueba lo encuentre donde estaba
+/// (dentro, con su tropa), la administración lo separa de esa columna y lo vuelve a meter en el campamento 0 (el de todas estas pruebas) en el mismo instante, a la puerta. Mientras no
+/// pase el tiempo, el motor no lo saca otra vez.
+pub fn recoger(n: &mut Nucleo, mercenario: u64) {
+    n.avanzar_hasta(n.ahora());
+    // Quien acompaña a una columna se une a ella al instante, y si lo separan vuelve: ése se queda donde el motor lo pone.
+    if contrato(n, mercenario).and_then(|c| c.orden).is_some_and(|o| o.tipo == mercenarios::TipoOrden::Unirse) {
+        return;
+    }
+    let Some(columna) = n.estado().ejercito_de_heroe(mercenario) else { return };
+    if n.ejercito(columna).is_some_and(|e| e.columna.participantes.len() > 1) {
+        ok(n, "admin", Comando::SepararseDelEjercito { heroe: mercenario });
+    }
+    ok(n, "admin", Comando::EntrarEnCampamento { campamento: 0, heroe: mercenario });
+}
+
 /// Como [`contratar`], pero exige que se rechace sin dejar rastro y devuelve el código.
 pub fn contratar_rechazado(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, objetivo: Objetivo, plazo: Option<u8>, residencia: Option<u64>) -> &'static str {
     let cuenta = n.heroe(heroe).expect("el firmante existe").cuenta.clone();
@@ -180,6 +202,16 @@ pub fn contratar_rechazado(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo:
 /// El contrato vigente del mercenario, si lo tiene.
 pub fn contrato(n: &Nucleo, mercenario: u64) -> Option<Contrato> {
     n.estado().contratos.contratos.get(&mercenario).cloned()
+}
+
+/// Deja que el motor devuelva a `heroe` a su campamento y lo ofrezca de nuevo (al acabar un contrato lo hace solo): avanza el reloj lo justo, hasta seis horas, y exige que esté en el tablón.
+pub fn espera_a_que_se_ofrezca(n: &mut Nucleo, heroe: u64) {
+    let tope = n.ahora() + 6 * 60 * base::MS_POR_MINUTO;
+    n.avanzar_hasta(n.ahora());
+    while !ofrecido(n, heroe) && n.ahora() < tope {
+        n.avanzar_hasta(n.ahora() + base::MS_POR_MINUTO);
+    }
+    assert!(ofrecido(n, heroe), "el motor lo ofrece de nuevo");
 }
 
 /// ¿Está el héroe en un tablón?

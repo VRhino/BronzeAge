@@ -724,19 +724,19 @@ fn unirse_se_apunta_al_verle_dentro_y_caduca_si_sale_o_si_la_convocatoria_se_can
     e.n.avanzar_hasta(e.n.ahora() + 2 * plazo_orden(&e.n));
     assert_eq!(e.orden(bot), Some(inicial));
     let unirse = Comando::UnirseAConvocatoria { heroe: bot, convocatoria: conv, escuadras: vec![], carga: vec![] };
-    mc::ok(&mut e.n, "bot-1", unirse.clone());
+    mc::ok(&mut e.n, "admin", unirse.clone());
     assert_eq!(e.orden(bot), Some(Orden { unido: true, ..inicial }));
     assert!(mc::hechos(&e.n, "mercenarios.orden_caducada").is_empty());
 
     // Si sale, caduca; la inicial vuelve, otra vez sin haber entrado.
-    mc::ok(&mut e.n, "bot-1", Comando::SepararseDeConvocatoria { heroe: bot });
+    mc::ok(&mut e.n, "admin", Comando::SepararseDeConvocatoria { heroe: bot });
     assert_eq!(e.orden(bot), Some(Orden { dada_en: e.n.ahora(), ..inicial }));
     let h = mc::hechos(&e.n, "mercenarios.orden_caducada");
     assert_eq!((h.len(), motivo(&h[0]), h[0].dato("tipo")), (1, Some("salida"), Some(UNIRSE)));
     solo_ellos(&h[0], bot, rey);
 
     // Entra otra vez, y el Líder cancela la convocatoria: el objetivo desaparece, y como la inicial era ese objetivo, queda sin orden.
-    mc::ok(&mut e.n, "bot-1", unirse);
+    mc::ok(&mut e.n, "admin", unirse);
     assert_eq!(e.orden(bot).map(|o| o.unido), Some(true));
     mc::ok(&mut e.n, "capi", Comando::CancelarConvocatoria { heroe: lider });
     assert_eq!(e.orden(bot), None);
@@ -758,7 +758,7 @@ fn si_la_convocatoria_parte_el_contrato_y_la_orden_unirse_siguen_con_el_ejercito
     for b in [dentro, fuera] {
         assert!(e.contratar(rey, b, Trabajo::Acompanar, Objetivo::Convocatoria(conv), Some(7)).aceptada());
     }
-    mc::ok(&mut e.n, "bot-1", Comando::UnirseAConvocatoria { heroe: dentro, convocatoria: conv, escuadras: vec![], carga: vec![] });
+    mc::ok(&mut e.n, "admin", Comando::UnirseAConvocatoria { heroe: dentro, convocatoria: conv, escuadras: vec![], carga: vec![] });
     let (antes_dentro, antes_fuera) = (e.orden(dentro).unwrap(), e.orden(fuera).unwrap());
     assert_eq!((antes_dentro.unido, antes_fuera.unido), (true, false));
 
@@ -773,7 +773,7 @@ fn si_la_convocatoria_parte_el_contrato_y_la_orden_unirse_siguen_con_el_ejercito
     assert!(e.n.ejercito(ejercito).is_some_and(|x| x.columna.participa(dentro)), "«dentro» partió con él");
 
     // Al separarse después del ejército, la orden caduca por salida y vuelve la inicial, que acompaña al ejército y espera a que vuelva a entrar.
-    mc::ok(&mut e.n, "bot-1", Comando::SepararseDelEjercito { heroe: dentro });
+    mc::ok(&mut e.n, "admin", Comando::SepararseDelEjercito { heroe: dentro });
     let h = mc::hechos(&e.n, "mercenarios.orden_caducada");
     assert_eq!((h.len(), motivo(&h[0]), h[0].dato("tipo")), (1, Some("salida"), Some(UNIRSE)));
     solo_ellos(&h[0], dentro, rey);
@@ -797,9 +797,9 @@ fn enviar_a_atacar(e: &mut E, m: &M, objetivo: Objetivo, tropas: &[Tropa], desti
     let (rey, bot) = (e.rey, e.bot("bot-1"));
     assert!(e.contratar(rey, bot, Trabajo::Atacar, objetivo, Some(7)).aceptada());
     let escuadras: Vec<u64> = tropas.iter().map(|&t| mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) }).creadas[0]).collect();
-    mc::ok(&mut e.n, "bot-1", Comando::ConvocarEjercito { heroe: bot, escuadras, carga: vec![], politica: Politica::Aceptar });
-    let columna = mc::ok(&mut e.n, "bot-1", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None }).creadas[0];
-    mc::ok(&mut e.n, "bot-1", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, destino, 1_000, 0) });
+    mc::ok(&mut e.n, "admin", Comando::ConvocarEjercito { heroe: bot, escuadras, carga: vec![], politica: Politica::Aceptar });
+    let columna = mc::ok(&mut e.n, "admin", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None }).creadas[0];
+    mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, destino, 1_000, 0) });
     let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
     e.n.avanzar_hasta(llegada);
     bot
@@ -829,7 +829,7 @@ impl Choque {
 
     /// El mercenario ataca al ejército con su cuenta.
     fn atacar(&mut self) -> Respuesta {
-        mc::dar(&mut self.e.n, "bot-1", Comando::Atacar { heroe: self.bot, objetivo: ObjetivoAtaque::Ejercito(self.ejercito), declara_guerra: false })
+        mc::dar(&mut self.e.n, "admin", Comando::Atacar { heroe: self.bot, objetivo: ObjetivoAtaque::Ejercito(self.ejercito), declara_guerra: false })
     }
 
     /// Pasa el tiempo que tardan en curarse los heridos.
@@ -900,7 +900,7 @@ fn un_ataque_a_un_campamento_de_bandidos_cumple_la_orden_se_destruya_o_no() {
         let orden = e.orden(bot).unwrap();
         assert_eq!((orden.tipo, orden.objetivo, orden.contra), (TipoOrden::Atacar, Objetivo::Bandidos(bandidos), None), "los bandidos no son de nadie");
 
-        let r = mc::dar(&mut e.n, "bot-1", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Campamento(bandidos), declara_guerra: false });
+        let r = mc::dar(&mut e.n, "admin", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Campamento(bandidos), declara_guerra: false });
         assert!(r.aceptada(), "{r:?}");
         assert_eq!(e.n.campamento_de_bandidos(bandidos).is_none(), destruye);
         assert_eq!(mc::hechos(&e.n, "combate.campamento_destruido").len(), usize::from(destruye));

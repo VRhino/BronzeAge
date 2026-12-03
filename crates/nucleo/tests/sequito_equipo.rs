@@ -172,7 +172,7 @@ fn el_arma_prestada_de_la_misma_clase_guarda_la_del_mercenario_hasta_soltarla() 
     assert_eq!((e.mochila(e.cmd), e.fijado().prestadas[&Hueco::Arma].clone()), (vec!["espada_escudo_mediano_cobre".to_owned()], Some(Pieza::del_catalogo(&propia))));
     // El mercenario no la cambia por otra.
     let bot = e.bot;
-    assert_eq!(mc::rechazo(&mut e.n, "bot", Comando::EquiparObjeto { heroe: bot, casilla: 0 }), rechazos::MERCENARIO_FIJADO);
+    assert_eq!(mc::rechazo(&mut e.n, "admin", Comando::EquiparObjeto { heroe: bot, casilla: 0 }), rechazos::MERCENARIO_FIJADO);
     // Soltarla devuelve la prestada al comandante y su arma a la mano.
     assert!(e.soltar(Hueco::Arma).aceptada());
     assert_eq!((e.lleva(bot, Hueco::Arma), e.fijado()), (Some(propia), Fijado::default()));
@@ -356,21 +356,21 @@ fn lo_fijado_no_lo_cambia_el_mercenario_y_lo_demas_lo_sigue_eligiendo() {
     assert!(e.fijar_loadout(&[esc]).aceptada());
     let (bot, fijo) = (e.bot, e.fijado().loadout.unwrap());
     // Quitar o cambiar un hueco fijado, o sacarlo con un arma que no admite su peso.
-    assert_eq!(mc::rechazo(&mut e.n, "bot", Comando::DesequiparObjeto { heroe: bot, hueco: Hueco::Casco }), rechazos::MERCENARIO_FIJADO);
-    assert_eq!(mc::rechazo(&mut e.n, "bot", Comando::DesequiparObjeto { heroe: bot, hueco: Hueco::Torso }), rechazos::MERCENARIO_FIJADO);
+    assert_eq!(mc::rechazo(&mut e.n, "admin", Comando::DesequiparObjeto { heroe: bot, hueco: Hueco::Casco }), rechazos::MERCENARIO_FIJADO);
+    assert_eq!(mc::rechazo(&mut e.n, "admin", Comando::DesequiparObjeto { heroe: bot, hueco: Hueco::Torso }), rechazos::MERCENARIO_FIJADO);
     let casilla_de = |e: &E, o: &str| e.n.heroe(bot).unwrap().heroe.mochila.casillas.iter().find(|(_, c)| c.pieza.objeto == o).map(|(&n, _)| n).unwrap();
     let dagas = casilla_de(&e, "dagas_cobre");
-    assert_eq!(mc::rechazo(&mut e.n, "bot", Comando::EquiparObjeto { heroe: bot, casilla: dagas }), rechazos::MERCENARIO_FIJADO);
+    assert_eq!(mc::rechazo(&mut e.n, "admin", Comando::EquiparObjeto { heroe: bot, casilla: dagas }), rechazos::MERCENARIO_FIJADO);
     // El loadout fijado: ni reescribirlo, ni borrarlo, ni activar otro.
     let guardar = |loadout, activo| Comando::GuardarLoadout { heroe: bot, loadout, nombre: "mio".into(), escuadras: vec![], activo };
-    assert_eq!(mc::rechazo(&mut e.n, "bot", guardar(Some(fijo), None)), rechazos::MERCENARIO_FIJADO);
-    assert_eq!(mc::rechazo(&mut e.n, "bot", guardar(None, Some(true))), rechazos::MERCENARIO_FIJADO);
-    assert_eq!(mc::rechazo(&mut e.n, "bot", Comando::BorrarLoadout { heroe: bot, loadout: fijo }), rechazos::MERCENARIO_FIJADO);
+    assert_eq!(mc::rechazo(&mut e.n, "admin", guardar(Some(fijo), None)), rechazos::MERCENARIO_FIJADO);
+    assert_eq!(mc::rechazo(&mut e.n, "admin", guardar(None, Some(true))), rechazos::MERCENARIO_FIJADO);
+    assert_eq!(mc::rechazo(&mut e.n, "admin", Comando::BorrarLoadout { heroe: bot, loadout: fijo }), rechazos::MERCENARIO_FIJADO);
     // Lo que no fijó, lo elige como hoy: la montura y un loadout nuevo sin activar.
     let montura = casilla_de(&e, "montura_estepa");
-    mc::ok(&mut e.n, "bot", Comando::EquiparObjeto { heroe: bot, casilla: montura });
-    mc::ok(&mut e.n, "bot", Comando::DesequiparObjeto { heroe: bot, hueco: Hueco::Montura });
-    mc::ok(&mut e.n, "bot", guardar(None, None));
+    mc::ok(&mut e.n, "admin", Comando::EquiparObjeto { heroe: bot, casilla: montura });
+    mc::ok(&mut e.n, "admin", Comando::DesequiparObjeto { heroe: bot, hueco: Hueco::Montura });
+    mc::ok(&mut e.n, "admin", guardar(None, None));
     assert_eq!(e.lleva(bot, Hueco::Casco).as_deref(), Some("casco_pesada_cobre"), "lo prestado sigue puesto");
 }
 
@@ -388,16 +388,16 @@ fn soltar_devuelve_la_eleccion_al_mercenario_y_lo_prestado_al_comandante() {
     // Un hueco con su pieza propia apartada: vuelve la suya, la prestada a la mochila del comandante, y el mercenario ya lo cambia.
     assert!(e.soltar(Hueco::Torso).aceptada());
     assert_eq!((e.lleva(bot, Hueco::Torso).as_deref(), e.mochila(cmd)), (Some("torso_media_inicio"), vec!["torso_pesada_cobre".to_owned()]));
-    mc::ok(&mut e.n, "bot", Comando::DesequiparObjeto { heroe: bot, hueco: Hueco::Torso });
+    mc::ok(&mut e.n, "admin", Comando::DesequiparObjeto { heroe: bot, hueco: Hueco::Torso });
     // Uno vacío de antes: queda vacío.
     assert!(e.soltar(Hueco::Casco).aceptada());
     assert_eq!((e.lleva(bot, Hueco::Casco), e.mochila(cmd).len()), (None, 2));
     // El loadout: suelta y el mercenario lo borra.
     let fijo = e.fijado().loadout.unwrap();
-    assert_eq!(mc::rechazo(&mut e.n, "bot", Comando::BorrarLoadout { heroe: bot, loadout: fijo }), rechazos::MERCENARIO_FIJADO);
+    assert_eq!(mc::rechazo(&mut e.n, "admin", Comando::BorrarLoadout { heroe: bot, loadout: fijo }), rechazos::MERCENARIO_FIJADO);
     assert!(mc::dar(&mut e.n, "cmd", Comando::SoltarLoadoutDeMercenario { heroe: cmd, mercenario: bot }).aceptada());
     mc::sin_cambios(&mut e.n, "cmd", Comando::SoltarLoadoutDeMercenario { heroe: cmd, mercenario: bot });
-    mc::ok(&mut e.n, "bot", Comando::BorrarLoadout { heroe: bot, loadout: fijo });
+    mc::ok(&mut e.n, "admin", Comando::BorrarLoadout { heroe: bot, loadout: fijo });
     assert_eq!(e.fijado(), Fijado::default());
     assert!(e.n.estado().contratos.fijado.is_empty(), "sin nada fijado no queda entrada");
 }
@@ -524,7 +524,7 @@ fn el_comandante_ve_lo_que_lleva_lo_fijado_y_el_mercenario_lo_que_tiene_fijado()
     let bot = e.bot;
     e.retocar(m, |s| s.militar.heroes.get_mut(&bot).unwrap().heroe.mochila.meter(&s.reglas.economia.militar.objetos.clone(), Pieza::del_catalogo("montura_estepa"), 1).unwrap());
     let casilla = e.n.heroe(bot).unwrap().heroe.mochila.casillas.iter().find(|(_, c)| c.pieza.objeto == "montura_estepa").map(|(&n, _)| n).unwrap();
-    mc::ok(&mut e.n, "bot", Comando::EquiparObjeto { heroe: bot, casilla });
+    mc::ok(&mut e.n, "admin", Comando::EquiparObjeto { heroe: bot, casilla });
     let eq = su_heroe(&e.n, e.cmd).sequito[0].equipamiento.clone().unwrap();
     assert_eq!(eq.montura.unwrap().item_definition_id, "montura_estepa");
 }

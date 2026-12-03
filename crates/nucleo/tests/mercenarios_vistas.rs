@@ -405,11 +405,11 @@ fn la_memoria_personal_del_marcado_no_pasa_a_la_faccion_y_sigue_creciendo_con_su
 
     // Sin bandera, lo que ve un bot es solo suyo: sale, anda 40 u al este, vuelve y se ofrece.
     let bot = mc::heroe_en(&mut e.n, "bot-1", 0, Controlador::Bot);
-    mc::salir_con_oro(&mut e.n, "bot-1", bot, 0, 0);
+    mc::salir_con_oro(&mut e.n, "admin", bot, 0, 0);
     andar(&mut e.n, "bot-1", bot, este);
     andar(&mut e.n, "bot-1", bot, puerta);
-    mc::ok(&mut e.n, "bot-1", Comando::EntrarEnCampamento { campamento: 0, heroe: bot });
-    mc::ok(&mut e.n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
+    mc::ok(&mut e.n, "admin", Comando::EntrarEnCampamento { campamento: 0, heroe: bot });
+    mc::ok(&mut e.n, "admin", Comando::OfrecerseComoMercenario { heroe: bot });
     assert!(suya(&e.n, bot, este) && !sabe(&e.n, 1, este) && !sabe(&e.n, 1, lejos));
 
     // Al firmar, su memoria personal no pasa a la de la Facción (a un ciudadano sí, al entrar en ella) y sigue siendo suya.
@@ -418,7 +418,7 @@ fn la_memoria_personal_del_marcado_no_pasa_a_la_faccion_y_sigue_creciendo_con_su
     assert!(!sabe(&e.n, 1, este), "y no se lo da a la Facción");
 
     // Marcado, sus ojos alimentan las dos: la columna con la que sale lleva la bandera de quien le paga y lo que ve es de ella y también suyo.
-    mc::salir_con_oro(&mut e.n, "bot-1", bot, 0, 0);
+    mc::salir_con_oro(&mut e.n, "admin", bot, 0, 0);
     let columna = e.n.estado().ejercito_de_heroe(bot).expect("sale en su columna");
     assert_eq!(e.n.ejercito(columna).unwrap().columna.faccion, Some(1));
     assert!(!suya(&e.n, bot, lejos));

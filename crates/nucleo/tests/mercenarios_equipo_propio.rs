@@ -56,7 +56,7 @@ impl E {
 
     /// Usa una medalla grande (la mitad de la experiencia que pide el nivel).
     fn medalla(&mut self) {
-        mc::ok(&mut self.n, "bot", Comando::UsarObjeto { heroe: self.bot, casilla: 0, escuadra: None });
+        mc::ok(&mut self.n, "admin", Comando::UsarObjeto { heroe: self.bot, casilla: 0, escuadra: None });
     }
 
     fn lleva(&self, hueco: Hueco) -> Option<Pieza> {
