@@ -147,6 +147,7 @@ pub(super) fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: 
         Tipo::Montura => "montura",
         Tipo::Material => "material",
         Tipo::Consumible(_) => "consumible",
+        Tipo::Vale(_) => "vale",
     };
     pb::ItemInstancia {
         item_definition_id: p.objeto.clone(),

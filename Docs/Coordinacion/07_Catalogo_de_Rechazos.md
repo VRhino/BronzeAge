@@ -326,6 +326,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.plazo_invalido` | `MERCENARIO_PLAZO_INVALIDO` | Un temporal sin uno de los plazos de la tabla, o un permanente con plazo. |
 | `mercenarios.sin_plaza` | `MERCENARIOS_SIN_PLAZA` | `contratar_mercenario` del Rey o el Embajador sin residir en una plaza de su Facción: el contrato no tendría de qué plaza colgar (Mercenarios_Por_Contrato §2). |
 | `mercenario.sin_alcance` | `MERCENARIO_SIN_ALCANCE` | Ningún cargo de quien firma, ordena o valora le alcanza para ese contrato, esa orden o esa valoración. |
+| `mercenario.sin_vale` | `MERCENARIO_SIN_VALE` | Se paga con un vale y no hay uno de esos días en la mochila, o el contrato no es de esos días. |
 | `mercenario.recontrato_en_espera` | `MERCENARIO_RECONTRATO_EN_ESPERA` | La Facción lo despidió hace menos de `esperaRecontratoHoras`. |
 | `mercenario.sin_contrato` | `MERCENARIO_SIN_CONTRATO` | No tiene contrato vigente con la Facción de quien lo pide. |
 | `mercenario.tipo_de_contrato` | `MERCENARIO_TIPO_DE_CONTRATO` | Lo pedido no vale para su tipo de contrato (prorrogar un permanente, mudar a un temporal). |

@@ -31,7 +31,7 @@ pub fn comprar(mochila: &mut Inventario, cat: &Catalogo, objeto: &str, monedas: 
     let tecnologia = match &ficha.tipo {
         Tipo::Arma { combate, .. } | Tipo::Armadura { combate, .. } => combate.tecnologia.as_deref(),
         Tipo::Montura => None,
-        Tipo::Material | Tipo::Consumible(_) => return Err(ErrorTienda::NoSeVende),
+        Tipo::Material | Tipo::Consumible(_) | Tipo::Vale(_) => return Err(ErrorTienda::NoSeVende),
     };
     if !ficha.en_tienda || ficha.tier.is_none_or(|t| t > cat.tienda_hasta_tier) {
         return Err(ErrorTienda::NoSeVende);

@@ -276,6 +276,9 @@ impl Nucleo {
                 // Un jugador humano que entra al mundo trae mercenarios a su campamento; un bot, no (el controlador lo fija la sesión según la cuenta).
                 if *controlador == militar::heroe::Controlador::Humano {
                     self.entra_un_jugador_humano(t, *campamento);
+                    // Su primer contrato de mercenario de 7 días sale gratis: un vale en la mochila (Objetos_Del_Heroe §3.5).
+                    let h = &mut self.heroe_mut(id).heroe;
+                    objetos::entregar(&mut h.mochila, &mut h.almacen_objetos, &mr.objetos, objetos::Pieza::del_catalogo("vale_contrato_7d"), 1).expect("el vale está en el catálogo");
                 }
                 Ok(vec![id])
             }

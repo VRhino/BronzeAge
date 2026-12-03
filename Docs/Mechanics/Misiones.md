@@ -43,6 +43,7 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 | `entregas` | héroe | entrega materiales a la obra de un pueblo o de una avanzada |
 | `atributos` | héroe | reparte puntos de atributo |
 | `aportes` | héroe | unidades que aporta al Fondo de refundación de un campamento (`aportarARefundacion`); retirar no descuenta |
+| `contratos` | héroe | firma un contrato de mercenario (`contratarMercenario`, con cualquier forma de pago, vale incluido); prórrogas y juramentos no cuentan |
 | `caravanas` | héroe | se compra una Caravana de Fundación en un campamento (`comprarCaravanaDeRefundacion`): quien la compra y cada héroe que puso algo en ella |
 | `mercado`, `barracon` | asentamiento | **estado**: 1 si tiene ese edificio activo |
 | `nivel` | asentamiento | **estado**: el nivel de la plaza |
@@ -168,7 +169,8 @@ Cada misión del bloque lleva su `id`, su `previa` (si es de una cadena), sus `c
     { "id": "H15", "previa": "H14", "condiciones": { "bandidos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }, { "tipo": "recurso", "recurso": "trigo", "cantidad": 5 }] },
     { "id": "H16", "conPlaza": true, "previa": "H15", "condiciones": { "aportes": 20 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
     { "id": "H17", "conPlaza": true, "previa": "H16", "condiciones": { "caravanas": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
-    { "id": "H18", "conPlaza": true, "previa": "H17", "condiciones": { "fundaciones": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_mediana", "cantidad": 3 }, { "tipo": "objeto", "objeto": "medalla_tropa_mediana", "cantidad": 3 }] }
+    { "id": "H18", "conPlaza": true, "previa": "H17", "condiciones": { "fundaciones": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_mediana", "cantidad": 3 }, { "tipo": "objeto", "objeto": "medalla_tropa_mediana", "cantidad": 3 }] },
+    { "id": "H19", "condiciones": { "contratos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "vale_contrato_7d", "cantidad": 1 }] }
   ],
   "asentamiento": [
     { "id": "A1", "condiciones": { "aldeas": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "trigo", "cantidad": 300 }] },

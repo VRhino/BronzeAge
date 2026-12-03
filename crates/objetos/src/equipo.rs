@@ -113,7 +113,7 @@ impl Equipo {
             Tipo::Arma { .. } => Ok(Hueco::Arma),
             Tipo::Armadura { hueco, .. } => Ok(*hueco),
             Tipo::Montura => Ok(Hueco::Montura),
-            Tipo::Material | Tipo::Consumible(_) => Err(ErrorEquipo::NoEquipable),
+            Tipo::Material | Tipo::Consumible(_) | Tipo::Vale(_) => Err(ErrorEquipo::NoEquipable),
         }
     }
 
@@ -181,7 +181,7 @@ impl Equipo {
                     m.meter(cat, vieja, 1)?;
                 }
             }
-            Tipo::Material | Tipo::Consumible(_) => return Err(ErrorEquipo::NoEquipable),
+            Tipo::Material | Tipo::Consumible(_) | Tipo::Vale(_) => return Err(ErrorEquipo::NoEquipable),
         }
         Ok(())
     }

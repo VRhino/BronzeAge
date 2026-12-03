@@ -81,6 +81,8 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
 
 **Usar** uno de una casilla gasta una unidad y devuelve su efecto, que aplica quien llama: la experiencia de una medalla de tropa, el porcentaje de la experiencia del nivel de una medalla del héroe o la montura que sale del cofre, con una tirada en milésimas por sus probabilidades. Se rechaza lo que no es consumible. Si el efecto cabe (una escuadra en el nivel máximo no usa una medalla de tropa) lo comprueba quien llama antes.
 
+**El vale de contrato** (`vale_contrato_7d`, tipo `vale` con sus `dias`; 2026-12-03) no es consumible: no se usa, ni se vende, ni se equipa. Paga entera la firma de un contrato de mercenario de esos días (`pagar_con = vale`, Mercenarios_Por_Contrato §5.1). Todo héroe humano nace con uno en la mochila y la misión H19 (Misiones) da otro (con la mochila llena, el premio va al almacén de objetos, y el vale solo paga desde la mochila).
+
 ### 3.6 Botín
 
 **Tirar una tabla**: cada entrada fija se tira por su lado, con una tirada en milésimas (también la que sale siempre), y las de `soloSiGana` solo cuentan para el que gana; cada `unoDe` da uno, siempre, con una sola tirada. Sale una lista de objetos y cantidades, en el orden de la tabla. Qué tabla toca y adónde va lo que sale (la mochila y, si no cabe, el almacén de objetos; D17) lo decide quien llama.
@@ -285,7 +287,8 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
     {"id": "medalla_heroe_pequena", "nombre": "Medalla del héroe pequeña", "tipo": "consumible", "tier": null, "apilable": true, "precio": 20, "efecto": {"experienciaHeroePct": 10}},
     {"id": "medalla_heroe_mediana", "nombre": "Medalla del héroe mediana", "tipo": "consumible", "tier": null, "apilable": true, "precio": 40, "efecto": {"experienciaHeroePct": 25}},
     {"id": "medalla_heroe_grande", "nombre": "Medalla del héroe grande", "tipo": "consumible", "tier": null, "apilable": true, "precio": 80, "efecto": {"experienciaHeroePct": 50}},
-    {"id": "cofre_monturas", "nombre": "Cofre de monturas", "tipo": "consumible", "tier": null, "apilable": true, "precio": 100, "efecto": {"monturaDe": [{"objeto": "montura_escita", "probabilidad": 0.7}, {"objeto": "montura_tesalia", "probabilidad": 0.25}, {"objeto": "montura_nisea", "probabilidad": 0.05}]}}
+    {"id": "cofre_monturas", "nombre": "Cofre de monturas", "tipo": "consumible", "tier": null, "apilable": true, "precio": 100, "efecto": {"monturaDe": [{"objeto": "montura_escita", "probabilidad": 0.7}, {"objeto": "montura_tesalia", "probabilidad": 0.25}, {"objeto": "montura_nisea", "probabilidad": 0.05}]}},
+    {"id": "vale_contrato_7d", "nombre": "Vale de contrato de 7 días", "tipo": "vale", "dias": 7, "tier": null, "apilable": true, "precio": 0}
   ]
 }
 ```

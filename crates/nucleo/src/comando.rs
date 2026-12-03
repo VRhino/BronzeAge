@@ -1463,6 +1463,8 @@ pub enum PagarCon {
     AlmacenPlaza,
     /// El fondo de monedas de la plaza donde está la taberna, el del impuesto de su forja (Mercenarios_Por_Contrato §5.1): como [`PagarCon::AlmacenPlaza`], pero a la tarifa en monedas.
     FondoPlaza,
+    /// El vale de contrato de 7 días de su mochila (Objetos_Del_Heroe §3.5): solo al firmar un contrato de mercenario de 7 días, que no cuesta nada.
+    Vale,
 }
 
 /// De dónde sale o adónde va lo del fondo de refundación (Fundacion_Y_Refundacion §9.1, D39): el almacén personal (en el campamento donde se reside) o el carro (el que lleva dentro, o el
@@ -1499,6 +1501,7 @@ fn pagar_con_de_u8(i: u8) -> Result<PagarCon, ErrorFormato> {
         2 => Ok(PagarCon::Monedas),
         3 => Ok(PagarCon::AlmacenPlaza),
         4 => Ok(PagarCon::FondoPlaza),
+        5 => Ok(PagarCon::Vale),
         _ => Err(ErrorFormato("forma de pago desconocida")),
     }
 }
@@ -3564,6 +3567,8 @@ pub mod rechazos {
     pub const MERCENARIOS_SIN_PLAZA: &str = "mercenarios.sin_plaza";
     /// Ningún cargo de quien firma, ordena o valora le alcanza para ese contrato, esa orden o esa valoración.
     pub const MERCENARIO_SIN_ALCANCE: &str = "mercenario.sin_alcance";
+    /// Se paga con un vale y no hay uno de esos días en la mochila, o el contrato no es de esos días.
+    pub const MERCENARIO_SIN_VALE: &str = "mercenario.sin_vale";
     /// La Facción lo despidió hace menos de `esperaRecontratoHoras`.
     pub const MERCENARIO_RECONTRATO_EN_ESPERA: &str = "mercenario.recontrato_en_espera";
     /// No tiene contrato vigente con la Facción de quien lo pide.
@@ -4632,6 +4637,7 @@ mod pruebas {
             Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::Monedas) },
             Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::AlmacenPlaza) },
             Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::FondoPlaza) },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(7), residencia: None, pagar_con: Some(PagarCon::Vale) },
             Comando::ProrrogarContrato { heroe: 2, mercenario: 8, plazo: 1, pagar_con: Some(PagarCon::Monedas) },
             Comando::OrdenarMercenario { heroe: 2, mercenarios: vec![8, 9], tipo: TipoOrden::IrA, objetivo: ObjetivoMercenario::Punto(Punto::new(-5, 9_000)) },
             Comando::OrdenarMercenario { heroe: 2, mercenarios: vec![8], tipo: TipoOrden::Unirse, objetivo: ObjetivoMercenario::Convocatoria(12) },

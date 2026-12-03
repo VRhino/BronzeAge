@@ -173,11 +173,11 @@ fn lo_prestado_no_cuenta_como_suyo_la_pieza_nueva_va_a_lo_apartado_y_vuelve_con_
         let cmd = *s.militar.heroes_de_cuenta("cmd").first().unwrap();
         s.militar.heroes.get_mut(&cmd).unwrap().heroe.mochila.meter(&cat, Pieza::del_catalogo("casco_media_recluta"), 1).unwrap();
     });
-    mc::ok(&mut e.n, "cmd", Comando::EquiparAMercenario { heroe: e.cmd, mercenario: e.bot, casilla: 0 });
+    mc::ok(&mut e.n, "cmd", Comando::EquiparAMercenario { heroe: e.cmd, mercenario: e.bot, casilla: 1 });
     e.medalla();
     e.medalla();
     assert_eq!((e.lleva(Hueco::Casco).unwrap().objeto, e.forjadas()), ("casco_media_recluta".to_owned(), vec![]), "lo prestado sigue puesto");
     mc::ok(&mut e.n, "cmd", Comando::SoltarEquipoDeMercenario { heroe: e.cmd, mercenario: e.bot, hueco: Hueco::Casco });
     assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())], "al soltar se pone la propia, la nueva");
-    assert_eq!(e.n.heroe(e.cmd).unwrap().heroe.mochila.casillas.values().map(|c| c.pieza.objeto.as_str()).collect::<Vec<_>>(), ["casco_media_recluta"]);
+    assert_eq!(e.n.heroe(e.cmd).unwrap().heroe.mochila.casillas.values().map(|c| c.pieza.objeto.as_str()).collect::<Vec<_>>(), ["vale_contrato_7d", "casco_media_recluta"]);
 }

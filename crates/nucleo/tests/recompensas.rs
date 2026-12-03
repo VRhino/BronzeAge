@@ -408,7 +408,7 @@ fn una_mision_personal_da_objetos_a_la_mochila_de_quien_la_cobra() {
     let objetos = vec![("medalla_heroe_grande".to_owned(), 2), ("dagas_cobre".to_owned(), 1)];
     assert_eq!(comun::botines(&x.n), vec![comun::Botin { heroe: h, origen: "mision".into(), mochila: objetos.clone(), almacen: vec![], perdido: vec![] }]);
     let mochila = &x.n.heroe(h).unwrap().heroe.mochila;
-    assert_eq!(mochila.casillas.values().map(|c| (c.pieza.objeto.clone(), c.cantidad)).collect::<Vec<_>>(), objetos);
+    assert_eq!(mochila.casillas.values().map(|c| (c.pieza.objeto.clone(), c.cantidad)).collect::<Vec<_>>(), [vec![("vale_contrato_7d".to_owned(), 1)], objetos.clone()].concat(), "el vale con el que nace va delante");
     assert_eq!(lo_dado(&x.reclamadas()[0]), (vec![], vec![]));
 }
 
