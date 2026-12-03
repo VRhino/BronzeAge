@@ -422,7 +422,7 @@ fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_lee_el_formato_vigente() {
     let hash = e.n.estado().mundo_hash.clone();
     // Solo se lee el formato vigente (BAN74): cualquier otro se rechaza sin mirar el resto, y lo que no empieza por «BAN» no es una foto del núcleo.
     let mut vieja = e.n.estado().serializar();
-    for magia in [b"BAN10", b"BAN27", b"BAN51", b"BAN61", b"BAN62", b"BAN63", b"BAN64", b"BAN65", b"BAN66", b"BAN67", b"BAN68", b"BAN69", b"BAN70", b"BAN71", b"BAN72", b"BAN74"] {
+    for magia in [b"BAN10", b"BAN27", b"BAN51", b"BAN61", b"BAN62", b"BAN63", b"BAN64", b"BAN65", b"BAN66", b"BAN67", b"BAN68", b"BAN69", b"BAN70", b"BAN71", b"BAN72", b"BAN73"] {
         vieja[..5].copy_from_slice(magia);
         assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m.contains("BAN74") && m.contains("ya no se admite")), "{}", String::from_utf8_lossy(magia));
     }
