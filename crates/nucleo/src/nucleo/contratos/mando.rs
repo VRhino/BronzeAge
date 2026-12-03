@@ -144,7 +144,7 @@ impl Nucleo {
 
     /// Deja `orden` como la vigente de `mercenario` (o ninguna) con su plazo en la cola, y toca lo que lee la proyección: su héroe, su Facción y lo que nombran la orden que deja y la nueva. Una `unirse` nace con `unido` si el
     /// mercenario ya va dentro de lo que acompaña. La cita que quedó vieja se ignora al vencer porque su instante ya no es el guardado.
-    fn fijar_orden(&mut self, mercenario: u64, orden: Option<Orden>) {
+    pub(super) fn fijar_orden(&mut self, mercenario: u64, orden: Option<Orden>) {
         let orden = orden.map(|o| Orden { unido: o.unido || (o.tipo == TipoOrden::Unirse && self.va_dentro_de(mercenario, &o.objetivo)), ..o });
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien recibe o pierde una orden tiene contrato");
         let anterior = std::mem::replace(&mut c.orden, orden);
@@ -159,7 +159,7 @@ impl Nucleo {
     }
 
     /// Un hecho sobre la orden `o` de `mercenario`: lo oyen él y quien la dio.
-    fn hecho_de_orden(&mut self, t: Instante, codigo: &'static str, mercenario: u64, o: &Orden, valores: Vec<(&'static str, Dato)>) {
+    pub(super) fn hecho_de_orden(&mut self, t: Instante, codigo: &'static str, mercenario: u64, o: &Orden, valores: Vec<(&'static str, Dato)>) {
         let datos = vec![("mercenario", mercenario as i64), ("ordenante", o.dada_por as i64), ("tipo", i64::from(tipo_orden_a_u8(o.tipo)))];
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario, o.dada_por], valores, ..EventoNucleo::nuevo(codigo, t, datos) });
     }

@@ -7,7 +7,7 @@ use super::*;
 use crate::estado::{entidad_contrato, PRIO_CONTRATO};
 use ::mercenarios::contrato::tarifa;
 use ::mercenarios::lealtad::Suma;
-use ::mercenarios::{Ambito, Fin, Medalla, Puesto};
+use ::mercenarios::{Ambito, Fin, Medalla, Orden, Puesto};
 use asentamiento::datos::UNO;
 use base::UNIDAD;
 use asentamiento::Cargo;
@@ -265,6 +265,15 @@ impl Nucleo {
     /// ¿Tiene `heroe` vigente la orden `tipo` sobre `objetivo`?
     pub(in crate::nucleo) fn ordenado(&self, heroe: u64, tipo: TipoOrden, objetivo: &Objetivo) -> bool {
         self.orden_de(heroe).is_some_and(|o| o.tipo == tipo && o.objetivo == *objetivo)
+    }
+
+    /// Su comandante deja a `mercenario` de su Séquito con `orden` (`None`: sin ninguna), sin pasar por `ordenar_mercenario`: lo hacen las órdenes de añadir al ejército que prepara y de quitarlo, y
+    /// cuentan el hecho `mercenarios.ordenado` si hay orden (lo hace `fijar_orden`).
+    pub(in crate::nucleo) fn fijar_orden_del_comandante(&mut self, t: Instante, mercenario: u64, orden: Option<Orden>) {
+        self.fijar_orden(mercenario, orden);
+        if let Some(o) = orden {
+            self.hecho_de_orden(t, "mercenarios.ordenado", mercenario, &o, vec![]);
+        }
     }
 
     /// Cancela la orden de `mercenario` porque su cesión empieza o acaba y le da la inicial de su contrato como es ahora (lo hace `reiniciar_orden`).

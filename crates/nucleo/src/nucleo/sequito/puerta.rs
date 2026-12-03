@@ -105,13 +105,15 @@ impl Nucleo {
             return;
         }
         self.vigilar_cesiones(t);
+        self.vigilar_contigo(t);
     }
 
-    /// Vence la propuesta de cesión de `mercenario` (`SucesoContrato::VenceCesion`).
+    /// Vence la propuesta de cesión de `mercenario` (`SucesoContrato::VenceCesion`) o su cita de seguir a su comandante (`SucesoContrato::Seguir`).
     pub(in crate::nucleo) fn suceso_de_sequito(&mut self, mercenario: u64, suceso: SucesoContrato, t: Instante) {
         match suceso {
             SucesoContrato::VenceCesion => self.vence_cesion(mercenario, t),
-            _ => unreachable!("solo se llama con la cita de una cesión"),
+            SucesoContrato::Seguir => self.cita_de_seguir(mercenario, t),
+            _ => unreachable!("solo se llama con la cita de una cesión o de seguir al comandante"),
         }
     }
 

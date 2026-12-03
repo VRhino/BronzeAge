@@ -10,6 +10,7 @@ use crate::estado::SucesoContrato;
 use ::mercenarios::{Objetivo, TipoOrden, Trabajo};
 
 mod cesion;
+mod contigo;
 mod equipo;
 pub(in crate::nucleo) mod puerta;
 mod xp_mando;
