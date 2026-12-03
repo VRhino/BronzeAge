@@ -595,6 +595,11 @@ impl Nucleo {
         self.comprobar_agresion(&self.estado.ejercitos[&id], t, donde, self.estado.reglas.economia.datos.tamanos.campamento_bandidos, None, false)?;
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_campamento(t, heroe, id, x);
+            // Contra un campamento entran como mucho los héroes de un bando (5): una columna con más no lo ataca (diseño del autor, 2026-11-30).
+            let tope = self.estado.reglas.economia.combate.batalla.capacidad_resto;
+            if ap.atacante.participantes.len() > tope {
+                return Err(Respuesta::rechazo(rechazos::BATALLA_LADO_LLENO, format!("contra un campamento de bandidos atacan {tope} héroes como mucho"), v));
+            }
             self.abrir_batalla_de_ataque(t, ap, None);
             return Ok(());
         }

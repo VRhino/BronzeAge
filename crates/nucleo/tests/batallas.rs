@@ -875,11 +875,13 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     let mut x = contra_bandidos();
     let (ana, id) = (x.ana, x.id);
     let b = x.n.batalla(id).unwrap();
-    // El ticket: los bandidos son una escuadra de milicia sin dueño ni Facción, con las unidades de su nivel; nadie ayuda a los bandidos.
+    // El ticket: los bandidos son las escuadras de su nivel (el 2: cinco), sin dueño ni Facción y cada una con su tropa completa; nadie ayuda a los bandidos.
     assert!(matches!(b.ticket.contexto, combate::ciclo::Contexto::CampamentoBandidos { campamento, .. } if u64::from(campamento) == x.campamento));
     assert_eq!((b.ticket.defensor.faccion, b.ticket.defensor.participantes.len()), (None, 0));
+    let tropas: Vec<Tropa> = b.ticket.defensor.sin_heroe.iter().map(|e| e.tropa).collect();
+    assert_eq!(tropas, combate::Reglas::cargar().bandidos.niveles[1].escuadras);
     let bandidos = &b.ticket.defensor.sin_heroe[0];
-    assert_eq!((bandidos.tropa, bandidos.dueno, bandidos.efectivos), (Tropa::MiliciaLanceros, None, combate::Reglas::cargar().bandidos.niveles[1].unidades));
+    assert_eq!((bandidos.dueno, bandidos.efectivos), (None, militar::Reglas::cargar().tropas.tropa(bandidos.tropa).unidades));
     assert!(bandidos.id > ana.1, "tiene un id de la partida, que no es de ningún héroe");
     assert_eq!(b.bloqueo.campamento, Some(x.campamento as u32));
     assert_eq!(hechos(&x.n, "evento_pve.abierta").len(), 1);
@@ -957,7 +959,8 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     let botines = comun::botines(&x.n);
     assert!(botines.iter().all(|b| b.origen == "bandidos") && !botines.is_empty(), "{botines:?}");
     // Y los de las Eras IV y V (Tecnologia_Aedas §2.1): el bando atacante lleva cinco héroes, y entre ellos el Rey de su Facción.
-    let logros = vec![(Contador::BandidosCampamentosDestruidos, 1), (Contador::BatallasLibradas, 1), (Contador::BatallasConTresHeroes, 1), (Contador::BatallasConRey, 1)];
+    // (con las escuadras de su nivel, los bandidos son más: ganarles cuenta como batalla ganada en inferioridad)
+    let logros = vec![(Contador::BandidosCampamentosDestruidos, 1), (Contador::BatallasLibradas, 1), (Contador::BatallasConTresHeroes, 1), (Contador::BatallasGanadasEnInferioridad, 1), (Contador::BatallasConRey, 1)];
     assert_eq!(comun::logros_de_hechos(&x.n), logros, "el campamento destruido por Unity cuenta (6B)");
     // Solo la experiencia de bandidos (1 ÷ nivel 1) para la Facción atacante, no la de la batalla: el mismo premio que con números (5C-4).
     assert_eq!((x.n.faccion(1).map(|f| f.experiencia), x.n.faccion(3).map_or(0, |f| f.experiencia)), (Some(1_000), 0));
