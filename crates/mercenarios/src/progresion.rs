@@ -1,4 +1,4 @@
-//! La progresión del mercenario sobre su [`Ficha`](crate::Ficha) (diseño §8.2, §8.3 y §9): renombre, rangos y premios, medallas, licencia de reclutar y valoración.
+//! La progresión del mercenario sobre su [`Ficha`](crate::Ficha) (diseño §8.2, §8.3 y §9): renombre, rangos y premios, medallas, licencia y valoración.
 
 use crate::datos::Datos;
 use crate::tipos::{Ficha, Medalla, Objetivo};
@@ -40,7 +40,7 @@ impl Ficha {
         Some(alcanzado)
     }
 
-    /// Escalón máximo de su licencia de reclutar, que sigue al rango alcanzado (§8.3). 0: sin licencia.
+    /// Escalón máximo de su licencia, que sigue al rango alcanzado (§8.3). 0: sin licencia.
     pub fn licencia(&self, d: &Datos) -> u8 {
         usize::from(self.rango).checked_sub(1).and_then(|i| d.rangos.get(i)).map_or(0, |fila| fila.escalon)
     }

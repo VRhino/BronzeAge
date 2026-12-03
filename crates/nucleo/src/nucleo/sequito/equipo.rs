@@ -20,6 +20,7 @@ use crate::estado::Dato;
 use crate::nucleo::equipo::{rechazo_de_equipo, rechazo_de_inventario};
 use crate::nucleo::heroes::rechazo_de_heroe;
 use ::mercenarios::Fijado;
+use std::collections::btree_map::Entry;
 use militar::heroe::DatosLoadout;
 use objetos::datos::Hueco;
 use objetos::equipo::ErrorEquipo;
@@ -113,11 +114,12 @@ impl Nucleo {
         }
         let mut fijado = self.estado.contratos.fijado.get(&mercenario).cloned().unwrap_or_default();
         // Lo que había en un hueco ya prestado es la pieza prestada antes: vuelve a su dueño; en uno libre, es la del mercenario: se aparta.
-        let devuelta = if fijado.prestadas.contains_key(&hueco) {
-            antes
-        } else {
-            fijado.prestadas.insert(hueco, antes);
-            None
+        let devuelta = match fijado.prestadas.entry(hueco) {
+            Entry::Occupied(_) => antes,
+            Entry::Vacant(libre) => {
+                libre.insert(antes);
+                None
+            }
         };
 
         self.heroe_mut(mercenario).heroe.equipo = equipo;

@@ -656,7 +656,7 @@ pub enum Comando {
     SoltarEquipoDeMercenario { heroe: u64, mercenario: u64, hueco: Hueco },
     /// El comandante suelta el loadout del mercenario (código 253).
     SoltarLoadoutDeMercenario { heroe: u64, mercenario: u64 },
-    /// El héroe pasa a su mochila la pieza de la casilla `casilla` de su consigna: lo prestado a un mercenario que no cupo en su mochila al volver (código 254).
+    /// El héroe pasa a su mochila la pieza de la casilla `casilla` de su consigna: lo prestado a un mercenario que no cupo en su mochila al volver (código 254, el último libre del byte: los 260–269 reservados no caben en él).
     RecogerDeLaConsigna { heroe: u64, casilla: u32 },
 }
 
