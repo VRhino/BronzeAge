@@ -45,7 +45,7 @@ impl Nucleo {
 
     /// El bando en que está `objetivo` en la batalla `b`, si es parte de ella: lo que se ataca (una plaza, un pueblo, una avanzada, una caravana, unos bandidos) está en el bando que
     /// defiende, y una columna en el de sus héroes.
-    fn lado_del_objetivo(&self, b: &Batalla, objetivo: &Objetivo) -> Option<Lado> {
+    pub(super) fn lado_del_objetivo(&self, b: &Batalla, objetivo: &Objetivo) -> Option<Lado> {
         let k = &b.bloqueo;
         let atacado = match *objetivo {
             Objetivo::Plaza(x) => k.asentamiento.is_some_and(|a| u64::from(a) == x),

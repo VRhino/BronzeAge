@@ -345,6 +345,7 @@ impl Nucleo {
         contrato.orden.iter().map(|o| o.objetivo).chain([objetivo]).for_each(|o| self.tocar_objetivo(&o));
         self.tocar_contratante(contrato.ambito, contratante, None);
         self.estado.contratos.contratos.insert(mercenario, contrato);
+        self.despertar_mercenario(mercenario);
         self.estado.contratos.fichas.get_mut(&mercenario).expect("la ficha nace con el primer ofrecimiento").historial.firmados += 1;
         if trabajo == Trabajo::Permanente {
             self.citar_leal(mercenario, t);

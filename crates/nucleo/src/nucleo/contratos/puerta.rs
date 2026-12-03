@@ -130,6 +130,22 @@ impl Nucleo {
         self.nacen_por_humano(t, campamento)
     }
 
+    /// Las columnas de `heroes` acaban de parar (llegan o dejan de perseguir): los mercenarios del motor de entre ellos dan su siguiente paso (lo hace `despertar_mercenarios`).
+    pub(in crate::nucleo) fn columna_para(&mut self, heroes: &[u64]) {
+        self.despertar_mercenarios(heroes)
+    }
+
+    /// Se abre la batalla `batalla`: quienes guardan lo que se ataca en ella pueden unirse a defenderlo (lo hace `despertar_a_los_que_guardan`).
+    pub(in crate::nucleo) fn batalla_abierta(&mut self, batalla: u64) {
+        self.despertar_a_los_que_guardan(batalla)
+    }
+
+    /// Acaba una batalla: quienes combatieron en ella, si son mercenarios del motor, dan su siguiente paso.
+    pub(in crate::nucleo) fn conducta_tras_batalla(&mut self, d: &Desenlace) {
+        let heroes: Vec<u64> = d.atacantes.iter().chain(d.defensores).copied().collect();
+        self.despertar_mercenarios(&heroes)
+    }
+
     /// Acaba el contrato de `mercenario` por `fin`, o lo aplaza si combate él o su tropa (lo hace `terminar_o_aplazar`). El contrato ha de existir.
     pub(in crate::nucleo) fn terminar_contrato(&mut self, t: Instante, mercenario: u64, fin: Fin) {
         self.terminar_o_aplazar(t, mercenario, fin)
@@ -196,6 +212,7 @@ impl Nucleo {
             SucesoContrato::Leal => self.cita_leal(mercenario, t),
             SucesoContrato::Aviso => self.aviso_de_vencimiento(mercenario, t),
             SucesoContrato::Volver => self.volver_a_casa(t, mercenario),
+            SucesoContrato::Conducta => self.conducta_de(t, mercenario),
             SucesoContrato::VenceCesion => unreachable!("la cita de una cesión la despacha el Séquito"),
         }
     }

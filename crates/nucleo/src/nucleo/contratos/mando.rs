@@ -155,6 +155,7 @@ impl Nucleo {
         self.tr.tocar(Clase::Heroe, mercenario);
         self.tocar_contratante(ambito, contratante, cedido_a);
         anterior.into_iter().chain(orden).for_each(|o| self.tocar_objetivo(&o.objetivo));
+        self.despertar_mercenario(mercenario);
     }
 
     /// Un hecho sobre la orden `o` de `mercenario`: lo oyen él y quien la dio.
@@ -352,6 +353,7 @@ impl Nucleo {
             self.tocar_objetivo(&ahora);
         }
         for (mercenario, ambito, contratante, cedido_a) in cambiados {
+            self.despertar_mercenario(mercenario);
             self.tr.tocar(Clase::Heroe, mercenario);
             self.tocar_contratante(ambito, contratante, cedido_a);
         }

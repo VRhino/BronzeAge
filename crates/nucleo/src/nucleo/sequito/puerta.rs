@@ -52,6 +52,7 @@ impl Nucleo {
         self.renombre_tras_batalla(t, d);
         self.mando_de_batalla(t, d);
         self.cumplir_ordenes_tras_batalla(t, d);
+        self.conducta_tras_batalla(d);
     }
 
     /// La caravana `caravana` llega a su destino: lo que gana su escolta ([`Nucleo::renombre_tras_escolta`]) y la XP de Mando de los comandantes de quienes la guardaban.

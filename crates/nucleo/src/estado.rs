@@ -746,6 +746,8 @@ pub enum SucesoContrato {
     Aviso,
     /// El mercenario del motor sin contrato aún no está en su campamento: reintenta volver, o comprueba que ha llegado.
     Volver,
+    /// El mercenario del motor da el paso que toca para cumplir su orden: lo despierta una orden nueva, la llegada de su columna, el fin de una batalla suya o un reintento.
+    Conducta,
 }
 
 /// Qué cita de una tecnología descubierta vence (Tecnologia_Aedas §5 y §6.1). Se programan las dos al registrarse su descubridora (`primeros`), por cualquier vía, y cada una vence una vez.
@@ -1558,6 +1560,7 @@ impl Estado {
                         SucesoContrato::VenceCesion => 3,
                         SucesoContrato::Aviso => 4,
                         SucesoContrato::Volver => 5,
+                        SucesoContrato::Conducta => 6,
                     });
                 }
                 Carga::Externa { generador, tipo, a, b } => {
@@ -1765,6 +1768,7 @@ impl Estado {
                     3 => SucesoContrato::VenceCesion,
                     4 => SucesoContrato::Aviso,
                     5 => SucesoContrato::Volver,
+                    6 => SucesoContrato::Conducta,
                     _ => return Err(ErrorFormato("plazo de contrato desconocido")),
                 }),
                 2 => Carga::Externa { generador: r.u16()?, tipo: r.u16()?, a: r.u64()?, b: r.u64()? },

@@ -157,7 +157,7 @@ impl Nucleo {
     pub(super) fn autorizar_heroe(&self, p: &Peticion, id: u64, aunque_este_fuera: bool) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let h = self.heroe(id).ok_or_else(|| Respuesta::rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(id), v))?;
-        if !p.admin && (h.cuenta != p.actor || h.del_motor()) {
+        if !p.admin && (h.cuenta != p.actor || (h.del_motor() && !self.motor_manda)) {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el héroe no es tuyo", v));
         }
         if h.heroe.presencia.fuera && !aunque_este_fuera {

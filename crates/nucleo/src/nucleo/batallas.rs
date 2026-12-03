@@ -644,6 +644,7 @@ impl Nucleo {
         self.tocar_lo_disputado(id);
         self.programar_batalla(id);
         self.hecho_de_batalla(t, id, Hecho::Abierta, None);
+        self.batalla_abierta(id);
         id
     }
 

@@ -308,6 +308,8 @@ pub struct Nucleo {
     aparicion_pendiente: std::collections::BTreeSet<u32>,
     /// Los hechos de épica de la transición en curso (`residentes`, 6E: se anotan donde ocurren y se procesan al cerrar la versión). Vacío entre transiciones: no se persiste.
     hechos_epicos: Vec<tecnologia::epicas::Hecho>,
+    /// Mientras es `true`, quien da la orden es el motor y no un jugador: obedece a los mercenarios que él mueve (`autorizar_heroe`; la conducta de `contratos/conducta.rs`). Solo `true` dentro de esa función. No se persiste.
+    motor_manda: bool,
     /// Las plazas con un Aeda itinerante parado en las que la transición en curso pudo dejar algo por revelar (6D, `aedas`: llegó, la plaza cambió de dueño o los Aedas conocieron algo nuevo):
     /// se revela al cerrar la versión. Vacío entre transiciones: no se persiste.
     revelar_pendiente: std::collections::BTreeSet<u64>,
@@ -440,6 +442,7 @@ impl Nucleo {
             uniones_de_memoria: Vec::new(),
             aparicion_pendiente: Default::default(),
             hechos_epicos: Vec::new(),
+            motor_manda: false,
             revelar_pendiente: Default::default(),
             cronica: None,
         };
@@ -841,6 +844,7 @@ impl Nucleo {
         self.evento("ejercito.llega", t, id, Some(ultimo.p), vec![]);
         let heroes: Vec<u64> = self.estado.ejercitos.get(&id).map(|e| e.columna.participantes.iter().map(|p| p.heroe).collect()).unwrap_or_default();
         self.avance_de_heroes(t, &heroes, "llegadas", 1);
+        self.columna_para(&heroes);
     }
 
     fn umbral(&mut self, id: u64, objetivo: Mil, t: Instante) {
