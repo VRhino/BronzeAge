@@ -99,6 +99,21 @@ pub struct ReglasLealtad {
     pub tramos: Vec<(u8, u8)>,
 }
 
+/// Cuántos mercenarios del motor nacen y cómo se llaman (`aparicion`, diseño «mercenarios al motor» paso 4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReglasAparicion {
+    /// Ofrecidos que ha de tener cada campamento: si baja, nace uno hasta volver a él.
+    pub minimo: u32,
+    /// Ofrecidos que admite un campamento: si pasa, se retira el menos apto.
+    pub maximo: u32,
+    /// Los que nacen de más en el campamento donde nace cada jugador humano.
+    pub por_humano: u32,
+    /// Cada cuánto reintenta volver a su campamento el mercenario cuyo viaje se frustró (ms).
+    pub reintento_vuelta: Instante,
+    /// De donde salen los nombres de quien nace.
+    pub nombres: Vec<String>,
+}
+
 /// Una orden que admite un trabajo después de la inicial (§6.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admite {
@@ -164,6 +179,7 @@ pub struct Datos {
     pub leva_propia: Vec<Tropa>,
     /// El nivel del héroe desde el que su equipo propio puede ser del tier II, III, IV y V (`equipoPropio.nivelesDeTier`): por debajo del primero, tier I.
     pub niveles_de_tier: Vec<u32>,
+    pub aparicion: ReglasAparicion,
     /// Una fila por trabajo, en el orden de [`Trabajo::TODOS`].
     pub trabajos: Vec<FilaTrabajo>,
     /// Umbrales de bronce, plata y oro, en el orden de [`Medalla::TODAS`].
@@ -266,6 +282,7 @@ impl Datos {
             rangos,
             leva_propia,
             niveles_de_tier,
+            aparicion: aparicion(&c)?,
             trabajos: trabajos(&bloque_de(doc, "TRABAJOS_MERCENARIOS")?)?,
             medallas: medallas(&bloque_de(doc, "MEDALLAS_MERCENARIOS")?)?,
             mando: mando(&bloque_de(doc, "MANDO_SEQUITO")?)?,
@@ -292,6 +309,16 @@ impl Datos {
     pub fn umbrales(&self, m: Medalla) -> [u32; 3] {
         self.medallas[m as usize]
     }
+}
+
+/// La aparición: el máximo no baja del mínimo ni es cero, y hay con qué nombrar a quien nace.
+fn aparicion(c: &Value) -> Result<ReglasAparicion, String> {
+    let nombres = lista(c, "aparicion.nombres")?.iter().map(|n| n.as_str().map(str::to_owned).ok_or("aparicion.nombres: un nombre no es un texto")).collect::<Result<Vec<_>, _>>()?;
+    let (minimo, maximo) = (entero(c, "aparicion.minimoPorCampamento")?, entero(c, "aparicion.maximoPorCampamento")?);
+    if nombres.is_empty() || maximo == 0 || minimo > maximo {
+        return Err("aparicion: hace falta algún nombre y un máximo que no baje del mínimo".into());
+    }
+    Ok(ReglasAparicion { minimo, maximo, por_humano: entero(c, "aparicion.porJugadorHumano")?, reintento_vuelta: Instante::from(entero(c, "aparicion.reintentoVueltaMinutos")?) * MS_POR_MINUTO, nombres })
 }
 
 /// Una fila por trabajo, en el orden del enum: un id desconocido, uno repetido o uno que falta hacen fallar la carga.
@@ -425,6 +452,9 @@ mod pruebas {
         assert_eq!(d.leva_propia, [Tropa::MiliciaLanceros, Tropa::Granjeros, Tropa::Mineros, Tropa::Lenadores]);
         assert_eq!(d.niveles_de_tier, [10, 20, 30, 40], "tier II desde el 10, III desde el 20, IV desde el 30 y V desde el 40");
         assert_eq!([1, 9, 10, 19, 20, 30, 39, 40, 99].map(|n| d.tier_de_nivel(n)), [1, 1, 2, 2, 3, 4, 4, 5, 5]);
+        let a = &d.aparicion;
+        assert_eq!((a.minimo, a.maximo, a.por_humano, a.reintento_vuelta), (3, 100, 1, 30 * MS_POR_MINUTO));
+        assert!(a.nombres.len() > 3);
         assert_eq!(d.renombre.atacar.plaza, 30);
         assert_eq!(d.renombre.grado_medalla, [10, 30, 80]);
         assert_eq!(d.umbrales(Medalla::Leal), [7, 30, 90]);
@@ -458,5 +488,11 @@ mod pruebas {
         assert!(Datos::desde(&con("\"id\": \"a_sueldo\", \"renombre\": 0", "\"id\": \"a_sueldo\", \"renombre\": 5")).is_err());
         assert!(Datos::desde(&con("{ \"dias\": 3,", "{ \"dias\": 1,")).is_err());
         assert!(Datos::desde(&con("[7, 30, 90]", "[7, 3, 90]")).is_err());
+    }
+
+    #[test]
+    fn la_aparicion_pide_nombres_y_un_maximo_que_no_baje_del_minimo() {
+        assert!(Datos::desde(&con("\"maximoPorCampamento\": 100", "\"maximoPorCampamento\": 2")).is_err());
+        assert!(Datos::desde(&con("\"nombres\": [\"Arkan\",", "\"nombres\": [],\"x\": [\"Arkan\",")).is_err());
     }
 }
