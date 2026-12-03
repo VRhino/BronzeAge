@@ -354,6 +354,8 @@ fn el_comandante_que_deja_la_faccion_o_sale_de_ella_devuelve_al_cedido_al_pool()
     e.ceder(a, cmd);
     e.ceder(b, otro);
     let cuenta = e.cuenta(cmd);
+    // El cedido va con su comandante en su columna: entran al campamento antes de dejar la Facción.
+    mc::ok(&mut e.n, &cuenta, Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
     mc::ok(&mut e.n, &cuenta, Comando::DejarFaccion { heroe: cmd });
     en_el_pool(&e, a);
     assert!(e.n.sequito_de(cmd).is_empty());
@@ -455,11 +457,28 @@ fn en_batalla(e: &mut E, m: &M, perm: u64) -> u64 {
     let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
     let escuadra = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: perm, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: perm, residencia: Some(Residencia::Campamento(0)) });
-    let cuenta = e.cuenta(perm);
-    mc::ok(&mut e.n, &cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: perm, escuadras: vec![escuadra], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
-    let columna = e.n.heroe(perm).unwrap().columna.unwrap();
     let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
-    mc::ok(&mut e.n, &cuenta, Comando::MarcharA { ejercito: columna, destino: lejos });
+    let columna = match e.comandante_y_orden(perm).0 {
+        // Cedido, va con la columna de su comandante, que sale de marcha.
+        Some(_) => {
+            let columna = e.n.estado().ejercito_de_heroe(perm).expect("va con su comandante");
+            mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: lejos });
+            columna
+        }
+        // En el pool, el Rey lo manda lejos (sin orden el motor lo devolvería a su campamento), el motor lo saca y la administración lo vuelve a poner a la puerta para salir como ejército.
+        None => {
+            let rey = e.rey;
+            let r = e.ordenar(rey, perm, TipoOrden::IrA, Objetivo::Punto(lejos));
+            assert!(r.aceptada(), "{r:?}");
+            mc::recoger(&mut e.n, perm);
+            mc::ok(&mut e.n, "admin", Comando::SalirDelCampamento { campamento: 0, heroe: perm, escuadras: vec![escuadra], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
+            let columna = e.n.heroe(perm).unwrap().columna.unwrap();
+            mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: lejos });
+            columna
+        }
+    };
+    let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(llegada);
     let t = e.n.ahora();
     let atacante = e.n.crear_ejercito(t, "otro", 2, Punto::new(lejos.x + 1_000, lejos.y), 500, 350_000).unwrap();
     let lider = e.n.ejercito(atacante).unwrap().columna.lider;
