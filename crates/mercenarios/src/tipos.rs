@@ -341,23 +341,14 @@ pub struct Cesion {
     pub aceptada: bool,
 }
 
-/// De quién es la pieza de un hueco de equipo que fijó el comandante (Mercenarios_Por_Contrato §3.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PiezaFijada {
-    /// Del mercenario: la tenía ya, y el comandante la puso en ese hueco.
-    Suya,
-    /// Del comandante, en préstamo: vuelve a su almacén de objetos cuando acaba el contrato personal o el cedido vuelve al pool.
-    Prestada,
-}
-
 /// Lo que el comandante tiene fijado del equipo y del loadout de un mercenario de su Séquito: el mercenario no lo cambia hasta que el comandante lo suelte o acabe el contrato.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fijado {
-    pub equipo: BTreeMap<Hueco, PiezaFijada>,
+    /// Los huecos con una pieza prestada del comandante (Mercenarios_Por_Contrato §3.7), cada uno con la pieza propia del mercenario que estaba ahí (`None`: el hueco estaba vacío): guardada aparte,
+    /// sin mochila donde perderse, y puesta de nuevo al acabar el préstamo.
+    pub prestadas: BTreeMap<Hueco, Option<Pieza>>,
     /// El loadout (el id de uno de los del mercenario) que el comandante eligió: el activo mientras esté fijado.
     pub loadout: Option<u64>,
-    /// El arma del mercenario mientras lleva una prestada: guardada aparte (no está en su mochila, así que no se vende ni se pasa) y puesta de nuevo al acabar el préstamo. Solo con el arma fijada como prestada.
-    pub arma_propia: Option<Pieza>,
 }
 
 /// Un contrato acabado que aún se puede valorar (§8.2, duda 2).

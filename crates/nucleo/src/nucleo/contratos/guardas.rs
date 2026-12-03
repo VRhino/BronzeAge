@@ -373,7 +373,8 @@ impl Nucleo {
             | Comando::EquiparAMercenario { .. }
             | Comando::FijarLoadoutDeMercenario { .. }
             | Comando::SoltarEquipoDeMercenario { .. }
-            | Comando::SoltarLoadoutDeMercenario { .. } => None,
+            | Comando::SoltarLoadoutDeMercenario { .. }
+            | Comando::RecogerDeLaConsigna { .. } => None,
         }
     }
 }

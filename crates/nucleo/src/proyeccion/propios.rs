@@ -247,6 +247,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         loadouts,
         inventario: inventario(&r.objetos, &h.heroe.mochila),
         almacen_objetos: inventario(&r.objetos, &h.heroe.almacen_objetos),
+        consigna: h.heroe.consigna.iter().zip(0..).map(|(p, n)| pieza(&r.objetos, p, 1, n)).collect(),
         equipamiento: Some(equipamiento(&r.objetos, &h.heroe.equipo)),
         monedas: h.heroe.monedas.max(0) as u64,
         cupo_guarnicion: u32::try_from(cupo_guarnicion).unwrap_or(0),

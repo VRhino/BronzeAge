@@ -19,7 +19,7 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_militar::{hueco_a_u8, hueco_de_u8, pieza_escribir, pieza_leer};
 use mercenarios::lealtad::Lealtad;
-use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha, Fijado, Fin, Historial, Medalla, Objetivo, Oferta, Orden, PiezaFijada, Puesto, Terminado, TipoOrden, Trabajo};
+use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha, Fijado, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
 use std::collections::BTreeMap;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
@@ -88,18 +88,17 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
         w.u8(dias);
     }
     w.u64(fijado.len() as u64);
-    for (&m, Fijado { equipo, loadout, arma_propia }) in fijado {
+    for (&m, Fijado { prestadas, loadout }) in fijado {
         w.u64(m);
-        w.u64(equipo.len() as u64);
-        for (&hueco, &pieza) in equipo {
+        w.u64(prestadas.len() as u64);
+        for (&hueco, propia) in prestadas {
             w.u8(hueco_a_u8(hueco));
-            w.bool(pieza == PiezaFijada::Prestada);
+            w.bool(propia.is_some());
+            if let Some(p) = propia {
+                pieza_escribir(w, p);
+            }
         }
         w.opt_u64(*loadout);
-        w.bool(arma_propia.is_some());
-        if let Some(p) = arma_propia {
-            pieza_escribir(w, p);
-        }
     }
 }
 
@@ -126,10 +125,10 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
     let fijado = (0..r.cuenta()?)
         .map(|_| {
             let m = r.u64()?;
-            let equipo = (0..r.cuenta()?).map(|_| Ok((hueco_de_u8(r.u8()?)?, if r.bool()? { PiezaFijada::Prestada } else { PiezaFijada::Suya }))).collect::<Result<_, ErrorFormato>>()?;
-            let loadout = r.opt_u64()?;
-            let arma_propia = if r.bool()? { Some(pieza_leer(r)?) } else { None };
-            Ok((m, Fijado { equipo, loadout, arma_propia }))
+            let prestadas = (0..r.cuenta()?)
+                .map(|_| Ok((hueco_de_u8(r.u8()?)?, if r.bool()? { Some(pieza_leer(r)?) } else { None })))
+                .collect::<Result<_, ErrorFormato>>()?;
+            Ok((m, Fijado { prestadas, loadout: r.opt_u64()? }))
         })
         .collect::<Result<_, ErrorFormato>>()?;
     Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto, fijado })
@@ -485,9 +484,9 @@ mod pruebas {
         e.lealtad.insert((2, 10), Lealtad { valor: 37, dia: 4, servicio: true, victorias: 2, renovaciones: 1 });
         e.lealtad.insert((2, 8), Lealtad::default());
         e.renovacion_auto.insert(10, 7);
-        // Lo que el comandante fijó: un hueco propio y otro prestado con loadout, y solo un loadout.
-        e.fijado.insert(10, Fijado { equipo: [(Hueco::Casco, PiezaFijada::Prestada), (Hueco::Arma, PiezaFijada::Prestada)].into(), loadout: Some(77), arma_propia: Some(Pieza::del_catalogo("dagas_cobre")) });
-        e.fijado.insert(11, Fijado { equipo: BTreeMap::new(), loadout: Some(78), arma_propia: None });
+        // Lo que el comandante fijó: un hueco prestado vacío y un arma prestada con su propia apartada, con loadout, y solo un loadout.
+        e.fijado.insert(10, Fijado { prestadas: [(Hueco::Casco, None), (Hueco::Arma, Some(Pieza::del_catalogo("dagas_cobre")))].into(), loadout: Some(77) });
+        e.fijado.insert(11, Fijado { prestadas: BTreeMap::new(), loadout: Some(78) });
         let mut w = Escritor::default();
         escribir(&mut w, &e);
         let mut r = Lector::nuevo(&w.0);

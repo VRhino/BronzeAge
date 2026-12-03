@@ -17,7 +17,7 @@ use super::ids;
 use crate::estado::Estado;
 use crate::nucleo::Nucleo;
 use ::mercenarios::contrato::tarifa_en_monedas;
-use ::mercenarios::{Ambito, Cesion, Datos, Ficha, Fin, Medalla, Objetivo, Orden, PiezaFijada, Puesto, TipoOrden};
+use ::mercenarios::{Ambito, Cesion, Datos, Ficha, Fin, Medalla, Objetivo, Orden, Puesto, TipoOrden};
 use asentamiento::Cargo;
 use contrato::v1 as pb;
 use militar::heroe::Controlador;
@@ -126,7 +126,7 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         escuadras: vec![],
         liderazgo: None,
         ubicacion: None,
-        equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.equipo.iter().map(|(h, p)| pb::EquipoFijado { hueco: h.id().to_owned(), prestada: *p == PiezaFijada::Prestada }).collect()).unwrap_or_default(),
+        equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.prestadas.keys().map(|h| pb::EquipoFijado { hueco: h.id().to_owned() }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
     }
 }

@@ -150,7 +150,7 @@ message LealtadSequito {
 // Un hueco del equipo de un mercenario del Séquito fijado por su comandante: el mercenario no lo cambia hasta que el comandante lo suelte o acabe el contrato.
 message EquipoFijado {
   string hueco = 1;                      // arma | casco | torso | guantes | pantalones | botas | montura
-  bool prestada = 2;                     // la pieza es del comandante: vuelve a su almacén de objetos cuando acaba el contrato personal o el cedido vuelve al pool
+  reserved 2;                            // antes `prestada`: desde el 2026-12-03 toda pieza que fija el comandante es suya y en préstamo
 }
 
 // Una propuesta de cesión de un permanente del pool a un ciudadano (Mercenarios_Por_Contrato §6.7): dura 48 h; aceptada con el mercenario en batalla, reserva la plaza y se cumple al acabar.
@@ -946,6 +946,8 @@ message Heroe {
   repeated LealtadSequito lealtades = 47;
   // La del mercenario con su comandante, si va en un Séquito. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional LealtadSequito lealtad_con_comandante = 48;
+  // Su consigna (2026-12-03): las piezas prestadas a un mercenario que no cupieron en su mochila al volver; se recogen con `recoger_de_la_consigna` (`casilla_inventario` es el índice). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated ItemInstancia consigna = 50;
 }
 
 // El Mando de un comandante (`Heroe.mando`).

@@ -135,6 +135,11 @@ impl Equipo {
         self.ranura(hueco)?.take()
     }
 
+    /// Pone `pieza` en el hueco de armadura o de montura `hueco` sin mirar la clase (es la que el héroe ya llevaba allí) y devuelve lo que había; con el arma no hace nada.
+    pub fn restaurar(&mut self, hueco: Hueco, pieza: Option<Pieza>) -> Option<Pieza> {
+        std::mem::replace(self.ranura(hueco)?, pieza)
+    }
+
     /// Pone `pieza` (que ya no está en ninguna mochila) con las reglas de [`Equipo::equipar`], sobre copias de quien llama.
     /// Con `arma_vieja`, el arma que sale se deja ahí en vez de ir a la mochila.
     fn poner(&mut self, m: &mut Inventario, cat: &Catalogo, pieza: Pieza, arma_vieja: Option<&mut Option<Pieza>>) -> Result<(), ErrorEquipo> {
@@ -205,6 +210,19 @@ mod pruebas {
 
     fn objetos(m: &Inventario) -> Vec<&str> {
         m.casillas.values().map(|c| c.pieza.objeto.as_str()).collect()
+    }
+
+    #[test]
+    fn restaurar_pone_la_pieza_sin_mirar_la_clase_devuelve_lo_que_habia_y_no_toca_el_arma() {
+        let cat = Catalogo::default();
+        let mut e = Equipo::inicial(&cat, "espada_escudo_mediano").unwrap();
+        let torso = e.torso.clone();
+        assert_eq!(e.restaurar(Hueco::Torso, None), torso);
+        assert_eq!(e.restaurar(Hueco::Casco, Some(Pieza::del_catalogo("casco_ligera_cobre"))), None, "la espada no admite la ligera y se pone igual");
+        assert_eq!(e.casco, Some(Pieza::del_catalogo("casco_ligera_cobre")));
+        let arma = e.arma.clone();
+        assert_eq!(e.restaurar(Hueco::Arma, None), None);
+        assert_eq!(e.arma, arma);
     }
 
     #[test]

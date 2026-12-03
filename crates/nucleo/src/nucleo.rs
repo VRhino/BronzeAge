@@ -1207,7 +1207,8 @@ impl Nucleo {
             | Comando::EquiparAMercenario { .. }
             | Comando::FijarLoadoutDeMercenario { .. }
             | Comando::SoltarEquipoDeMercenario { .. }
-            | Comando::SoltarLoadoutDeMercenario { .. } => match self.ejecutar_sequito(t, p) {
+            | Comando::SoltarLoadoutDeMercenario { .. }
+            | Comando::RecogerDeLaConsigna { .. } => match self.ejecutar_sequito(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
