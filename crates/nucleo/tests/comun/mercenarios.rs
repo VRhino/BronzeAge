@@ -24,7 +24,7 @@ pub fn nucleo(m: &M) -> Nucleo {
 
 /// Como [`nucleo`], con las reglas que `ajustar` cambie: un catálogo de misiones recurrentes propio, las batallas en Unity...
 pub fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
-    let mut reglas = reglas_sin_estorbos();
+    let mut reglas = super::sin_aparicion(reglas_sin_estorbos());
     Arc::make_mut(&mut reglas.economia.contratos).leva_propia.clear();
     ajustar(&mut reglas);
     Nucleo::nuevo(arranque(m, reglas))
@@ -32,7 +32,14 @@ pub fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
 
 /// Como [`nucleo`], con la leva propia de las reglas: un bot que se ofrece por primera vez recibe sus cuatro escuadras (y su tarifa las cuenta).
 pub fn nucleo_con_leva(m: &M) -> Nucleo {
-    Nucleo::nuevo(arranque(m, reglas_sin_estorbos()))
+    Nucleo::nuevo(arranque(m, super::sin_aparicion(reglas_sin_estorbos())))
+}
+
+/// Como [`nucleo`], pero con los mercenarios del motor de las reglas (mínimo por campamento, uno por humano, máximo, y la leva propia de cada uno), que `ajustar` puede cambiar.
+pub fn nucleo_con_aparicion(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
+    let mut reglas = reglas_sin_estorbos();
+    ajustar(&mut reglas);
+    Nucleo::nuevo(arranque(m, reglas))
 }
 
 fn reglas_sin_estorbos() -> Reglas {

@@ -89,6 +89,7 @@ impl Nucleo {
         for c in 0..n {
             self.programar_anillo(c, t);
         }
+        self.arranca_la_partida(t);
     }
 
     /// Pone un campamento de bandidos en el mapa: entra en la rejilla y programa el acoso a las caravanas que ya pasan por su radio.
@@ -179,9 +180,9 @@ impl Nucleo {
         }
     }
 
-    /// Cuentan los residentes cuya Facción no tiene plazas o que no tienen Facción: son los que necesitan bandidos que los acosen.
+    /// Cuentan los residentes cuya Facción no tiene plazas o que no tienen Facción: son los que necesitan bandidos que los acosen. Los mercenarios del motor no: no son jugadores.
     fn residentes_sin_plaza(&self, c: u32) -> i64 {
-        self.heroes().filter(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c)) && self.sin_plaza(h)).count() as i64
+        self.heroes().filter(|h| !h.del_motor() && h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c)) && self.sin_plaza(h)).count() as i64
     }
 
     /// ¿Es un héroe **sin plaza**? Reside en un campamento de mercenarios y su Facción no tiene plazas, o no tiene Facción: el mismo criterio que la demanda

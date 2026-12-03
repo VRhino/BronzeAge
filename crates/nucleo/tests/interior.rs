@@ -141,7 +141,7 @@ fn aldea_con(m: &M, Opc { dir, pueblo, sin_tropa }: Opc) -> Aldea {
     let b = &mut Arc::make_mut(&mut reglas.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
     let ajustes = Ajustes { foto_cada: 0, latido_ms: 0, ..Ajustes::default() };
-    let arranque = Arranque { reglas, ajustes, semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
+    let arranque = Arranque { reglas: comun::sin_aparicion(reglas), ajustes, semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
     let n = match dir {
         Some(d) => Nucleo::con_persistencia(arranque, d, Default::default()).expect("el almacén se abre"),
         None => Nucleo::nuevo(arranque),

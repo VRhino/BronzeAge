@@ -43,7 +43,7 @@ fn sin_bandidos() -> Reglas {
     let mut r = Reglas::default();
     let b = &mut std::sync::Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
-    r
+    comun::sin_aparicion(r)
 }
 
 fn arranque(m: &M, semilla: u64) -> Arranque {

@@ -49,7 +49,7 @@ fn reglas(rico: bool, ajustar: fn(&mut asentamiento::Reglas)) -> Reglas {
     let mut r = Reglas { economia, ..Reglas::default() };
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
-    r
+    comun::sin_aparicion(r)
 }
 
 fn arranque(m: &M, semilla: u64, rico: bool) -> Arranque {

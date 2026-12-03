@@ -151,6 +151,8 @@ impl Nucleo {
         if let Some(faccion) = c.faccion() {
             self.disolver_si_vacia(t, faccion);
         }
+        // Un mercenario del motor vuelve a su campamento base, sea cual sea el fin (los de BotsBrain se mueven solos).
+        self.volver_a_casa(t, mercenario);
     }
 
     /// El fin que el mundo le ha puesto ya a `c`, si alguno: el aplazado cuya batalla acabó o, si no tiene, el primero de los que se dan ahora. De más grave a menos: el mercenario ya no es

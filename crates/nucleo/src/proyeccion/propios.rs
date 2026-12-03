@@ -218,7 +218,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     pb::Heroe {
         id: ids::heroe(h.heroe.id),
         version: n.version_de(Clase::Heroe, h.heroe.id),
-        jugador_id: (!h.sintetico).then(|| h.cuenta.clone()),
+        jugador_id: (!h.sintetico && !h.del_motor()).then(|| h.cuenta.clone()),
         es_bot: h.heroe.controlador == militar::heroe::Controlador::Bot,
         display_name: nombre_de_heroe(n, h.heroe.id),
         class_definition_id: h.heroe.clase(r).to_owned(),

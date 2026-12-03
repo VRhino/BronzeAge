@@ -14,7 +14,7 @@ use crate::comando::PagarCon;
 use crate::estado_militar::Relacion;
 use ::mercenarios::contrato::{ambito_de, duracion, gestiona, objetivo_valido, orden_inicial, puesto_para_firmar, renombre_del_plazo, tarifa_en_monedas, ErrorFirma};
 use ::mercenarios::lealtad::{con_descuento, Suma};
-use ::mercenarios::{Ambito, Contrato, Ficha, Oferta, Situacion};
+use ::mercenarios::{Ambito, Contrato, Situacion};
 use asentamiento::Recurso;
 use base::UNIDAD;
 use comercio::de;
@@ -207,12 +207,7 @@ impl Nucleo {
         if self.estado.contratos.ofertas.contains_key(&heroe) {
             return Err(Respuesta::sin_cambios(v));
         }
-        self.estado.contratos.ofertas.insert(heroe, Oferta { campamento, desde: t });
-        self.estado.contratos.fichas.entry(heroe).or_insert_with(Ficha::nueva);
-        self.tr.tocar(Clase::Heroe, heroe);
-        self.tr.tocar(Clase::Campamento, u64::from(campamento));
-        self.emitir_nombrando(t, "mercenarios.ofrecido", vec![], vec![heroe], vec![("heroe", heroe as i64), ("campamento", i64::from(campamento))]);
-        Ok(self.dar_leva_propia(t, heroe))
+        Ok(self.ofrecer(t, heroe, campamento))
     }
 
     /// `retirar_oferta`: el héroe se quita del tablón.
@@ -366,6 +361,8 @@ impl Nucleo {
         ];
         let (heroes, facciones) = Self::oyen(mercenario, contratante);
         self.tr.emitir(&self.estado, EventoNucleo { heroes, facciones, ..EventoNucleo::nuevo("mercenarios.contratado", t, datos) });
+        // Uno menos en el tablón: si baja del mínimo, nace otro.
+        self.reponer_ofrecidos(t, oferta.campamento);
         Ok(vec![])
     }
 

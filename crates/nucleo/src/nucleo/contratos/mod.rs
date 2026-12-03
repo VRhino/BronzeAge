@@ -1,7 +1,7 @@
 //! Los contratos de mercenarios dentro del núcleo (entrada 48, `Docs/Mechanics/Mercenarios_Por_Contrato.md`), el bloque de abajo: el contrato, la tarifa, la firma y el fin. Las reglas puras (tarifa, quién firma,
 //! qué orden se admite, rangos y medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de sus comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
 //! traslado a hechos. Cada fichero es una parte: `firma` (ofrecerse, contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `equipo_propio` (la pieza que gana por nivel y al completar un contrato), `tropa` (rango, premio y leva propia),
-//! `renombre` (hechos que lo dan, valoración y Leal), `lealtad` (la de cada pareja de comandante y mercenario), `renovacion` (la automática del contrato personal y sus avisos) y `guardas` (lo que un marcado no hace).
+//! `renombre` (hechos que lo dan, valoración y Leal), `lealtad` (la de cada pareja de comandante y mercenario), `renovacion` (la automática del contrato personal y sus avisos), `guardas` (lo que un marcado no hace) y `aparicion` (los mercenarios que crea y mueve el motor, sin cuenta).
 //!
 //! Encima está `sequito/` (el Séquito del héroe), que usa a este bloque y nunca al revés. Del resto del núcleo, y de `sequito/`, a este bloque solo se entra por [`puerta`]: es el único fichero con
 //! funciones visibles fuera de `contratos/`; en los demás, lo que usan sus ficheros entre sí es `pub(super)`. Nadie de fuera lee `EstadoContratos` (`tests/frontera_mercenarios.rs`).
@@ -11,6 +11,7 @@ use crate::estado::SucesoContrato;
 use ::mercenarios::{Ambito, Contratante, Contrato, Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 
+mod aparicion;
 mod equipo_propio;
 mod fin;
 mod firma;

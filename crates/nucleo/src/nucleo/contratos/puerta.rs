@@ -115,7 +115,19 @@ impl Nucleo {
         self.tr.tocar(Clase::Heroe, heroe);
         self.tr.tocar(Clase::Campamento, u64::from(oferta.campamento));
         self.emitir_nombrando(t, "mercenarios.oferta_retirada", vec![], vec![heroe], vec![("heroe", heroe as i64), ("campamento", i64::from(oferta.campamento))]);
+        self.reponer_ofrecidos(t, oferta.campamento);
         true
+    }
+
+    /// La partida nace: cada campamento del artefacto tiene sus ofrecidos (lo hace `sembrar_mercenarios`).
+    pub(in crate::nucleo) fn arranca_la_partida(&mut self, t: Instante) {
+        self.sembrar_mercenarios(t)
+    }
+
+    /// Un jugador humano entra al mundo por primera vez, naciendo en el campamento `campamento`: en él nacen más mercenarios (lo hace `nacen_por_humano`). Los bots no cuentan: lo decide quien llama, que
+    /// ve el controlador del héroe.
+    pub(in crate::nucleo) fn entra_un_jugador_humano(&mut self, t: Instante, campamento: u32) {
+        self.nacen_por_humano(t, campamento)
     }
 
     /// Acaba el contrato de `mercenario` por `fin`, o lo aplaza si combate él o su tropa (lo hace `terminar_o_aplazar`). El contrato ha de existir.
@@ -183,6 +195,7 @@ impl Nucleo {
             SucesoContrato::VenceOrden => self.vence_orden(mercenario, t),
             SucesoContrato::Leal => self.cita_leal(mercenario, t),
             SucesoContrato::Aviso => self.aviso_de_vencimiento(mercenario, t),
+            SucesoContrato::Volver => self.volver_a_casa(t, mercenario),
             SucesoContrato::VenceCesion => unreachable!("la cita de una cesión la despacha el Séquito"),
         }
     }

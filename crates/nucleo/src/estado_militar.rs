@@ -96,6 +96,11 @@ pub struct EdificioRecordado {
 }
 
 impl HeroeNucleo {
+    /// ¿Lo crea y lo mueve el motor, sin cuenta ni jugador detrás? Un mercenario del motor no tiene cuenta; todo héroe de verdad la tiene.
+    pub fn del_motor(&self) -> bool {
+        self.cuenta.is_empty()
+    }
+
     /// Un héroe sin columna, sin almacén personal, sin cupo gastado y sin informes.
     pub fn nuevo(heroe: Heroe, cuenta: &str, faccion: Option<u32>) -> Self {
         Self {

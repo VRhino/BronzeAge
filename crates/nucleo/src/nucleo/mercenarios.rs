@@ -128,10 +128,10 @@ impl Nucleo {
     }
 
     /// Los campamentos donde un jugador sin héroe puede nacer (`Bienvenida.campamentos_para_elegir`): de cada uno del artefacto, su índice, su puerta, su origen y cuántos héroes residen
-    /// en él y cuántos lo eligieron para nacer.
+    /// en él (sin contar a los mercenarios del motor) y cuántos lo eligieron para nacer.
     pub fn campamentos_para_elegir(&self) -> Vec<(u32, Punto, u32, usize, u32)> {
         let Some(g) = self.geografia.as_ref() else { return Vec::new() };
-        let residentes = |c: u32| self.heroes().filter(|h| h.heroe.residencia == Some(Residencia::Campamento(c))).count();
+        let residentes = |c: u32| self.heroes().filter(|h| !h.del_motor() && h.heroe.residencia == Some(Residencia::Campamento(c))).count();
         g.campamentos_del_artefacto().into_iter().zip(0u32..).map(|((puerta, origen), c)| (c, puerta, origen, residentes(c), self.eligieron_como_inicial(c))).collect()
     }
 
