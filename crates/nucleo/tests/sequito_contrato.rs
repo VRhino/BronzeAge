@@ -37,10 +37,10 @@ macro_rules! con_mundo {
     };
 }
 
-/// Lo que vale por nivel un héroe sin tropa, en oro: la tarifa de la Facción, la misma del tablón (Mercenarios_Por_Contrato §3.4, multiplicador 1,0).
-const UN_DIA: i64 = 1_000;
-const TRES_DIAS: i64 = 2_000;
-const SIETE_DIAS: i64 = 4_000;
+/// Lo que vale por nivel un héroe sin tropa, con su equipo propio de tier I a precio de catálogo, en oro: la tarifa de la Facción, la misma del tablón (Mercenarios_Por_Contrato §3.4, multiplicador 1,0).
+const UN_DIA: i64 = 2_000;
+const TRES_DIAS: i64 = 3_000;
+const SIETE_DIAS: i64 = 6_000;
 
 /// La Facción 1 (humana) con su Rey «rey», que espera con 500 de oro en el carro de su columna a la puerta del campamento 0; su plaza, junto al campamento 3, y la plaza de la Facción 2 (de «gus»).
 /// Los comandantes y los mercenarios los pone cada prueba.

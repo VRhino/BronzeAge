@@ -14,7 +14,7 @@ use militar::escuadra::Escuadra;
 use militar::heroe::Controlador;
 use militar::presencia::Ubicacion;
 use nucleo::proyeccion::propios::{self, Espectador};
-use nucleo::{rechazos, Clase, Comando, Dato, EventoNucleo, Nucleo};
+use nucleo::{rechazos, Clase, Comando, Dato, EventoNucleo, Nucleo, PagarCon};
 use objetos::datos::Hueco;
 use objetos::{Inventario, Pieza};
 use std::sync::Arc;
@@ -275,6 +275,25 @@ fn solo_el_comandante_y_juntos_en_un_lugar_sin_tropa_en_batalla() {
     });
     assert_eq!(e.equipar_rechazado(0), rechazos::EQUIPO_EN_BATALLA);
     assert_eq!(e.fijado(), Fijado::default(), "ningún rechazo fija nada");
+}
+
+#[test]
+fn la_tarifa_cuenta_el_equipo_propio_del_mercenario_y_no_lo_prestado() {
+    let m = con_mundo!();
+    let coste_de_prorrogar = |prestar: bool| {
+        let mut e = E::nuevo(m, &[], &["montura_nisea"]);
+        let cmd = e.cmd;
+        mc::ok(&mut e.n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 100_000 });
+        if prestar {
+            assert!(e.equipar(0).aceptada());
+        }
+        let antes = e.n.heroe(cmd).unwrap().heroe.monedas;
+        mc::ok(&mut e.n, "cmd", Comando::ProrrogarContrato { heroe: cmd, mercenario: e.bot, plazo: 1, pagar_con: Some(PagarCon::Monedas) });
+        antes - e.n.heroe(cmd).unwrap().heroe.monedas
+    };
+    let (sin_prestar, prestada) = (coste_de_prorrogar(false), coste_de_prorrogar(true));
+    assert!(sin_prestar > 0);
+    assert_eq!(prestada, sin_prestar, "la montura de 21 de oro prestada no sube la tarifa: cuenta la suya, apartada");
 }
 
 // ───────────────────────────── 2. Tropas ─────────────────────────────

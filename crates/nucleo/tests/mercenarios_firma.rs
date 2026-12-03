@@ -28,12 +28,12 @@ macro_rules! con_mundo {
     };
 }
 
-/// Lo que vale por nivel un héroe sin tropa, en oro, y la fracción del plazo, con la cuarta parte de `factorOroPct` (tanda 69): con el héroe de nivel 1 y rango «a sueldo», 1 día son
-/// ⌈20 × 15 % × 25 %⌉ = 1 de oro, 3 días ⌈20 × 35 % × 25 %⌉ = 2, 7 días ⌈20 × 70 % × 25 %⌉ = 4 y el permanente 20 × 500 % × 25 % = 25.
-const UN_DIA: Mil = 1_000;
-const TRES_DIAS: Mil = 2_000;
-const SIETE_DIAS: Mil = 4_000;
-const PERMANENTE: Mil = 25_000;
+/// Lo que vale por nivel un héroe sin tropa, en oro, más su equipo propio de tier I a precio de catálogo (14 de oro con unos céntimos), y la fracción del plazo, con la cuarta parte de
+/// `factorOroPct` (tanda 69): con el héroe de nivel 1 y rango «a sueldo», 1 día son ⌈(20 + 14,4) × 15 % × 25 %⌉ = 2 de oro, 3 días 3, 7 días 6 y el permanente (20 + 14,4) × 500 % × 25 % ≈ 43.
+const UN_DIA: Mil = 2_000;
+const TRES_DIAS: Mil = 3_000;
+const SIETE_DIAS: Mil = 6_000;
+const PERMANENTE: Mil = 43_000;
 
 /// La Facción 1 (humana) con su Rey «rey», que espera con 500 de oro en el carro de su columna a la puerta del campamento 0; su plaza, fundada por «fundador» (Gobernador de oficio, fuera,
 /// en su columna), y la plaza de la Facción 2 (de «gus»). Los mercenarios y los demás firmantes los pone cada prueba.
@@ -440,10 +440,15 @@ fn la_tarifa_suma_lo_que_costaria_reclutar_su_tropa() {
     let tropa = militar::catalogo::Tropa::MiliciaLanceros;
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa, cantidad: 10 });
     let mr = &e.n.estado().reglas.economia.militar;
-    let valor_tropa = militar::mercenarios::precio(mr, mr.tropas.tropa(tropa), 10, asentamiento::datos::UNO, false);
+    // La tarifa cuenta la escuadra completa (se repone al firmar), no los 10 soldados que tiene.
+    let valor_tropa = militar::mercenarios::precio(mr, mr.tropas.tropa(tropa), mr.tropas.tropa(tropa).unidades, asentamiento::datos::UNO, false);
     assert!(valor_tropa > 0);
-    // (20 de oro por nivel + la tropa) × 35 % de tres días × 25 % de `factorOroPct`, redondeado hacia arriba a oro entero.
-    let esperado = ((20_000 + valor_tropa) * 35 * 25 + 9_999_999) / 10_000_000 * 1_000;
+    let equipo = e.n.heroe(bot).unwrap().heroe.equipo.clone();
+    let monedas_del_equipo: i64 = objetos::datos::Hueco::TODOS.iter().filter_map(|&h| equipo.pieza_en(h)).map(|p| mr.objetos.objetos[&p.objeto].precio).sum();
+    assert!(monedas_del_equipo > 0);
+    let valor_equipo = monedas_del_equipo * 1_000 / i64::from(e.n.estado().reglas.economia.contratos.monedas_por_oro);
+    // (20 de oro por nivel + la tropa completa + su equipo a precio de catálogo) × 35 % de tres días × 25 % de `factorOroPct`, redondeado hacia arriba a oro entero.
+    let esperado = ((20_000 + valor_tropa + valor_equipo) * 35 * 25 + 9_999_999) / 10_000_000 * 1_000;
     let carro = mc::oro_del_carro(&e.n, rey);
     assert!(e.contratar(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3)).aceptada());
     assert_eq!(carro - mc::oro_del_carro(&e.n, rey), esperado);
@@ -656,17 +661,17 @@ fn sin_monedas_bastantes_no_se_contrata_ni_se_prorroga_y_no_deja_rastro() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, plaza) = (e.rey, e.plaza);
-    let (bots, ultimo) = ([e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3")], e.bot("bot-4"));
+    let (bots, ultimo) = ([e.bot("bot-1"), e.bot("bot-2")], e.bot("bot-3"));
     let por_oro = i64::from(e.n.estado().reglas.economia.contratos.monedas_por_oro);
     let (inicial, siete_dias) = (militar::Reglas::cargar().heroe.monedas_iniciales, SIETE_DIAS / base::UNIDAD * por_oro);
-    // Con las monedas de salida (`HEROE.monedasIniciales`) caben tres contratos de siete días y no un cuarto; el permanente (25 de oro) no cabe ni uno, aunque el carro lleve oro de sobra.
-    assert!(3 * siete_dias <= inicial && inicial < 4 * siete_dias && PERMANENTE / base::UNIDAD * por_oro > inicial && mc::oro_del_carro(&e.n, rey) > PERMANENTE);
+    // Con las monedas de salida (`HEROE.monedasIniciales`) caben dos contratos de siete días y no un tercero; el permanente (43 de oro) no cabe ni uno, aunque el carro lleve oro de sobra.
+    assert!(2 * siete_dias <= inicial && inicial < 3 * siete_dias && PERMANENTE / base::UNIDAD * por_oro > inicial && mc::oro_del_carro(&e.n, rey) > PERMANENTE);
     let con_monedas = |mercenario, trabajo, objetivo, plazo, residencia| Comando::ContratarMercenario { heroe: rey, mercenario, trabajo, objetivo, plazo, residencia, pagar_con: Some(PagarCon::Monedas) };
     assert_eq!(mc::rechazo(&mut e.n, "rey", con_monedas(ultimo, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza))), rechazos::HEROE_SIN_MONEDAS);
     for bot in bots {
         mc::ok(&mut e.n, "rey", con_monedas(bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None));
     }
-    assert_eq!(monedas(&e.n, rey), inicial - 3 * siete_dias);
+    assert_eq!(monedas(&e.n, rey), inicial - 2 * siete_dias);
     // Le quedan menos monedas que siete días: ni contratar a otro ni prorrogar uno por siete días, y el rechazo no deja rastro (`mc::rechazo` lo comprueba).
     assert_eq!(mc::rechazo(&mut e.n, "rey", con_monedas(ultimo, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None)), rechazos::HEROE_SIN_MONEDAS);
     let prorroga = Comando::ProrrogarContrato { heroe: rey, mercenario: bots[0], plazo: 7, pagar_con: Some(PagarCon::Monedas) };

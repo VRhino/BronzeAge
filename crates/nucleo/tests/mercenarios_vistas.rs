@@ -39,9 +39,9 @@ macro_rules! con_mundo {
 
 const U: Mil = 1_000;
 
-/// Lo que vale por nivel un héroe sin tropa, en oro, y la fracción del plazo: con el héroe de nivel 1 y rango «a sueldo», 1 día son 3 de oro (15 % de 20), 3 días 7 (35 %), 7 días 14 (70 %) y
-/// el permanente 100 (500 %).
-const TARIFAS_SIN_TROPA: [(Option<u32>, Mil); 4] = [(Some(1), 1_000), (Some(3), 2_000), (Some(7), 4_000), (None, 25_000)];
+/// Lo que vale un héroe de nivel 1 sin tropa (20 de oro por nivel más su equipo propio de tier I a precio de catálogo) y la fracción del plazo: con rango «a sueldo», 1 día son 2 de oro, 3 días 3, 7 días 6 y
+/// el permanente 43.
+const TARIFAS_SIN_TROPA: [(Option<u32>, Mil); 4] = [(Some(1), 2_000), (Some(3), 3_000), (Some(7), 6_000), (None, 43_000)];
 
 /// La Facción 1 (humana) con su Rey «rey», que espera con 500 de oro en el carro de su columna a la puerta del campamento 0; su plaza, fundada por «fundador», y la plaza de la Facción 2 (de «gus»).
 /// Los mercenarios los pone cada prueba.
@@ -361,7 +361,7 @@ fn el_tablon_cobra_lo_que_dice_y_el_contratado_sale_de_el() {
     assert_eq!(carro - mc::oro_del_carro(&e.n, rey), tres_dias, "la firma cobra la tarifa del tablón");
     let carro = mc::oro_del_carro(&e.n, rey);
     e.contratar(permanente, Trabajo::Permanente, Objetivo::Faccion(1), None);
-    assert_eq!((carro - mc::oro_del_carro(&e.n, rey), para_siempre), (25_000, 25_000));
+    assert_eq!((carro - mc::oro_del_carro(&e.n, rey), para_siempre), (43_000, 43_000));
 
     assert!(tablon(&e.n, 0, Espectador::Admin).is_empty(), "el contratado ya no está ofrecido");
 }

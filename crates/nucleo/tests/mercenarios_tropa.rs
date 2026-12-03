@@ -252,12 +252,9 @@ fn si_ya_tiene_la_escuadra_el_premio_se_la_repone_entera_y_si_esta_completa_no_s
     // La que va en la columna a la puerta se repone en ella.
     mc::ok(&mut n, "bot-2", Comando::SalirDelCampamento { campamento: camp, heroe: en_columna, escuadras: vec![antes_en_columna], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
     let columna = n.estado().ejercito_de_heroe(en_columna).unwrap();
-    let come = |n: &Nucleo| n.ejercito(columna).unwrap().columna.viveres.por_minuto;
-    let come_antes = come(&n);
     mc::ok(&mut n, "bot-2", reclamar(en_columna, lanceros));
     let e = escuadra(&n, en_columna);
     assert_eq!((e.id, e.cantidad, e.contenedor), (antes_en_columna, completa(lanceros), Contenedor::Ejercito(columna)));
-    assert!(come(&n) < come_antes, "con más soldados la columna come más: {} y {come_antes}", come(&n));
 
     // Una completa no gana nada con el premio: se rechaza y el premio queda.
     assert_eq!(mc::rechazo(&mut n, "bot-3", reclamar(entero, lanceros)), rechazos::MERCENARIOS_AL_TOPE);

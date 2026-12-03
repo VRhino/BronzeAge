@@ -277,7 +277,7 @@ fn a_distancia_el_contrato_personal_se_renueva_con_monedas_y_nunca_con_el_carro_
         assert!(r.aceptada(), "{forma:?}: {r:?}");
     }
     assert_eq!(e.vence(bot), vence + 2 * duracion(1));
-    assert_eq!(antes - e.monedas(cmd), 2 * (1_000 / UNIDAD) * monedas_por_oro(&e.n), "dos días a un día de oro cada uno, en monedas");
+    assert_eq!(antes - e.monedas(cmd), 2 * (2_000 / UNIDAD) * monedas_por_oro(&e.n), "dos días a dos de oro cada uno, en monedas");
     assert_eq!(mc::oro_del_carro(&e.n, cmd), carro, "el carro no se toca");
     assert_eq!(mc::hechos(&e.n, "mercenarios.prorrogado").len(), 2);
 }
@@ -327,7 +327,7 @@ fn solo_el_comandante_y_solo_sobre_su_contrato_personal_configura_la_renovacion(
 fn al_vencer_se_renueva_sola_si_hay_monedas_y_si_no_el_contrato_vence_sin_mas() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, false);
-    let por_dia = (1_000 / UNIDAD) * monedas_por_oro(&e.n);
+    let por_dia = (2_000 / UNIDAD) * monedas_por_oro(&e.n);
     // Con monedas para una sola renovación, sin ninguna, y con monedas pero con la renovación apagada.
     let ((a, bot_a), (b, bot_b), (c, bot_c)) = (e.con_sequito("a", 1), e.con_sequito("b", 1), e.con_sequito("c", 1));
     e.fijar_monedas(m, &[(a, por_dia + por_dia / 2), (b, 0), (c, 10 * por_dia)]);

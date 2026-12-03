@@ -168,6 +168,9 @@ pub enum Hueco {
 }
 
 impl Hueco {
+    /// Los siete, en el orden del equipo.
+    pub const TODOS: [Hueco; 7] = [Hueco::Arma, Hueco::Casco, Hueco::Torso, Hueco::Guantes, Hueco::Pantalones, Hueco::Botas, Hueco::Montura];
+
     /// Los cinco de la armadura, en el orden del equipo.
     pub const ARMADURA: [Hueco; 5] = [Hueco::Casco, Hueco::Torso, Hueco::Guantes, Hueco::Pantalones, Hueco::Botas];
 

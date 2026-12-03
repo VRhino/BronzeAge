@@ -79,15 +79,15 @@ pub fn gestiona(puestos: &[Puesto], c: &Contrato) -> bool {
     })
 }
 
-/// Lo que cuesta un contrato (duda 1 del plan, §5): ⌈(oroPorNivelHeroe × nivel + valor_tropa) × pct del plazo (o `permanentePct`) × tarifaPct del rango × factorOroPct⌉, en oro entero.
-/// `plazo` son los días de un temporal, o `None` en el permanente; `valor_tropa` es lo que costaría hoy reclutar la tropa del mercenario, en milésimas de oro; `rango`, el de su
+/// Lo que cuesta un contrato (duda 1 del plan, §5): ⌈(oroPorNivelHeroe × nivel + valor_propio) × pct del plazo (o `permanentePct`) × tarifaPct del rango × factorOroPct⌉, en oro entero.
+/// `plazo` son los días de un temporal, o `None` en el permanente; `valor_propio` es lo que costaría hoy reclutar su tropa propia completa más lo que vale su equipo propio, en milésimas de oro; `rango`, el de su
 /// ficha (1 a 5, §8.3).
-pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u8, valor_tropa: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
+pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u8, valor_propio: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
     let pct_del_plazo = match plazo {
         Some(dias) => d.plazo(dias).ok_or(ErrorFirma::PlazoInvalido)?.tarifa_pct,
         None => d.permanente_pct,
     };
-    let valor = d.oro_por_nivel * Mil::from(nivel) + valor_tropa;
+    let valor = d.oro_por_nivel * Mil::from(nivel) + valor_propio;
     let pct_del_rango = d.rangos[usize::from(rango) - 1].tarifa_pct;
     // Los tres porcentajes son centésimas, y el oro se cobra en unidades enteras, hacia arriba.
     let divisor = 100 * 100 * 100 * UNIDAD;

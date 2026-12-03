@@ -9,8 +9,10 @@ use ::mercenarios::contrato::tarifa;
 use ::mercenarios::lealtad::Suma;
 use ::mercenarios::{Ambito, Fin, Medalla, Puesto};
 use asentamiento::datos::UNO;
+use base::UNIDAD;
 use asentamiento::Cargo;
 use militar::heroe::Residencia;
+use objetos::datos::Hueco;
 use militar::mercenarios::precio;
 
 /// Lo que una batalla resuelta dice a los mercenarios (decisión 19 del plan): a las órdenes de mando, todo lo que se atacó en ella (en campo abierto, cada columna defensora) y quiénes lo
@@ -79,15 +81,25 @@ impl Nucleo {
     }
 
     /// Lo que cobra hoy el tablón por contratar a `mercenario`: `plazo` son los días de un temporal, o `None` el permanente. Su valor es 20 de oro por nivel más lo que costaría
-    /// reclutar hoy cada escuadra suya, no prestada, con los soldados que tiene, sin recargo de reputación ni descuento (duda 1 del plan); lo demás lo hace
-    /// [`::mercenarios::contrato::tarifa`]. El plazo ha de ser uno de la tabla.
+    /// reclutar hoy cada escuadra suya, no prestada, **completa** (la tropa se le repone al firmar), sin recargo de reputación ni descuento (duda 1 del plan), más el precio de catálogo
+    /// de su equipo propio (lo que lleva puesto y es suyo, y lo suyo que apartó un préstamo; no lo prestado); lo demás lo hace [`::mercenarios::contrato::tarifa`]. El plazo ha de ser uno de la tabla.
     pub(crate) fn tarifa_de(&self, mercenario: u64, plazo: Option<u8>) -> Mil {
         let e = &self.estado.reglas.economia;
         let h = &self.heroe(mercenario).expect("el mercenario existe").heroe;
-        let valor_tropa = h.escuadras.iter().filter(|s| s.prestada.is_none()).map(|s| precio(&e.militar, e.militar.tropas.tropa(s.tropa), s.cantidad, UNO, false)).sum();
+        let tropa: Mil = h.escuadras.iter().filter(|s| s.prestada.is_none()).map(|s| precio(&e.militar, e.militar.tropas.tropa(s.tropa), e.militar.tropas.tropa(s.tropa).unidades, UNO, false)).sum();
+        let prestadas = self.estado.contratos.fijado.get(&mercenario).map(|f| &f.prestadas);
+        let equipo_en_monedas: i64 = Hueco::TODOS
+            .iter()
+            .filter_map(|&hueco| match prestadas.and_then(|p| p.get(&hueco)) {
+                Some(apartada) => apartada.as_ref(),
+                None => h.equipo.pieza_en(hueco),
+            })
+            .map(|p| e.militar.objetos.objetos[&p.objeto].precio)
+            .sum();
+        let valor_propio = tropa + equipo_en_monedas * UNIDAD / i64::from(e.contratos.monedas_por_oro);
         // Sin ficha todavía, el rango es el primero.
         let rango = self.estado.contratos.fichas.get(&mercenario).map_or(1, |f| f.rango);
-        tarifa(&e.contratos, plazo, u8::try_from(h.nivel).unwrap_or(u8::MAX), valor_tropa, rango).expect("el plazo es uno de la tabla")
+        tarifa(&e.contratos, plazo, u8::try_from(h.nivel).unwrap_or(u8::MAX), valor_propio, rango).expect("el plazo es uno de la tabla")
     }
 
     /// Quita la oferta de `heroe` del tablón y se lo cuenta, si la tenía. La retira él, o se retira sola al mudarse de residencia (§3).
