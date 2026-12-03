@@ -4316,7 +4316,7 @@ mod pruebas {
             let mut viejo = b[..b.len() - 9].to_vec();
             viejo.push(codigo);
             viejo.extend(3u64.to_le_bytes());
-            let e = Peticion::decodificar(&viejo).err().expect("el comando está retirado");
+            let e = Peticion::decodificar(&viejo).expect_err("el comando está retirado");
             assert!(e.0.contains("OfrecerseComoMercenario"), "{}", e.0);
         }
     }

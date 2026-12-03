@@ -553,7 +553,7 @@ async fn al_firmar_la_faccion_recibe_el_contrato_y_el_tablon_pierde_la_oferta() 
 
     // Quien mira el tablón desde dentro lo ve sin él.
     let visto = pendiente(&mut beto).await;
-    assert_eq!(suyos(el_tablon(&actualizado(&visto, &format!("CAMPAMENTO:{}", ids::campamento(0))))), [h_otro.clone()]);
+    assert_eq!(suyos(el_tablon(&actualizado(&visto, &format!("CAMPAMENTO:{}", ids::campamento(0))))), std::slice::from_ref(&h_otro));
     assert!(hechos(&visto, &format!("HEROE:{}", ids::heroe(dentro))).is_empty());
     w.parar().await;
 }
