@@ -333,7 +333,7 @@ fn una_mala_valoracion_de_un_contrato_sin_palabra_cumplida_no_toca_esa_medalla()
     // Un contrato que cuenta Palabra cumplida, y otro (de un despido) que no.
     e.contrata(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), 1);
     e.hasta_el_fin(bot);
-    mc::ok(&mut e.n, "admin", Comando::OfrecerseComoMercenario { heroe: bot });
+    mc::espera_a_que_se_ofrezca(&mut e.n, bot);
     e.contrata(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), 1);
     e.despide(rey, bot);
     assert_eq!((medalla(&e.ficha(bot), Medalla::PalabraCumplida), e.terminado(bot).palabra), ((1, 1), false));
@@ -600,7 +600,7 @@ fn un_permanente_despedido_y_vuelto_a_firmar_no_cuenta_los_dias_del_contrato_ant
     e.n.avanzar_hasta(primero + duracion(2));
     e.despide(rey, bot);
     e.n.avanzar_hasta(primero + duracion(2) + e.datos().espera_recontrato);
-    mc::ok(&mut e.n, "admin", Comando::OfrecerseComoMercenario { heroe: bot });
+    mc::espera_a_que_se_ofrezca(&mut e.n, bot);
     e.permanente(bot);
     let segundo = firmado_en(&e, bot);
     e.n.avanzar_hasta(primero + siete + 1);
