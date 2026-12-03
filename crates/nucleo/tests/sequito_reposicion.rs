@@ -10,7 +10,10 @@ use mercenarios::{Objetivo, Trabajo};
 use militar::catalogo::Tropa;
 use militar::heroe::Controlador;
 use militar::presencia::Ubicacion;
-use nucleo::{rechazos, Comando, Dato, Estado, Nucleo};
+use contrato::v1::entidad::Cuerpo;
+use nucleo::proyeccion::ids;
+use nucleo::proyeccion::propios::{self, Espectador};
+use nucleo::{rechazos, Clase, Comando, Dato, Estado, Nucleo};
 
 macro_rules! con_mundo {
     () => {
@@ -165,4 +168,42 @@ fn sin_monedas_para_el_total_no_repone_ninguna() {
     let antes = e.faltas();
     assert_eq!(e.rechazo(None), rechazos::HEROE_SIN_MONEDAS);
     assert_eq!((e.monedas(), e.faltas()), (total - 1, antes));
+}
+
+/// El comandante reside en una plaza y su mercenario lo visita con su columna: se repone lo que va en ella, y nada de lo que dejó en su campamento base. La columna es la de verdad (sale con su
+/// comandante, que lo acompaña); la plaza y la residencia se ponen a mano, que la regla solo mira que los dos estén dentro de aquella donde reside el comandante.
+#[test]
+fn de_visita_en_su_plaza_repone_lo_que_va_en_su_columna() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let politica = militar::columna::Politica::Rechazar;
+    mc::ok(&mut e.n, "cmd", Comando::SalirDelCampamento { campamento: 0, heroe: e.cmd, escuadras: vec![], carga: vec![], politica, caravana_fundacion: None });
+    let columna = e.n.estado().ejercito_de_heroe(e.bot).expect("sale con su comandante");
+    let en_la_columna = |e: &E| -> Vec<u64> {
+        let h = &e.n.heroe(e.bot).unwrap().heroe;
+        h.escuadras.iter().filter(|x| x.contenedor == militar::escuadra::Contenedor::Ejercito(columna)).map(|x| x.id).collect()
+    };
+    let suyas = en_la_columna(&e);
+    let (con_el, en_casa): (Vec<_>, Vec<_>) = e.faltas().into_iter().partition(|f| suyas.contains(&f.0));
+    assert!(!con_el.is_empty(), "lleva tropa con faltas en la columna: {:?}", e.faltas());
+    e.retocar(m, |s, _, cmd, bot| {
+        let plaza = 1;
+        let c = &mut s.militar.heroes.get_mut(&cmd).unwrap().heroe;
+        (c.residencia, c.presencia.ubicacion) = (Some(militar::heroe::Residencia::Asentamiento(plaza)), Ubicacion::Asentamiento(plaza));
+        s.militar.heroes.get_mut(&bot).unwrap().heroe.presencia.ubicacion = Ubicacion::Asentamiento(plaza);
+    });
+    let total: i64 = con_el.iter().map(|f| f.2).sum();
+    let heroe = match propios::proyectar(&e.n, Espectador::Heroe(Some(e.cmd)), Clase::Heroe, e.cmd).existen.into_iter().next() {
+        Some((_, _, Cuerpo::Heroe(h))) => h,
+        otro => panic!("se esperaba el héroe: {otro:?}"),
+    };
+    let contrato = heroe.sequito.into_iter().find(|c| c.mercenario_id == ids::heroe(e.bot)).expect("va en su Séquito");
+    let precios: Vec<_> = contrato.escuadras.iter().filter_map(|s| Some((s.id.clone(), s.precio_reponer?))).collect();
+    let esperados: Vec<_> = con_el.iter().map(|f| (ids::escuadra(f.0), f.2)).collect();
+    assert_eq!((precios, contrato.precio_reponer_todo), (esperados, Some(total)), "la vista enseña solo el precio de lo que va en su columna");
+    assert!(e.reponer(None).aceptada());
+    assert_eq!(e.monedas(), MONEDAS - total);
+    let despues = e.faltas();
+    assert!(despues.iter().filter(|f| suyas.contains(&f.0)).all(|f| f.1 == 0), "lo de su columna queda completo");
+    assert_eq!(despues.into_iter().filter(|f| !suyas.contains(&f.0)).collect::<Vec<_>>(), en_casa, "lo que está en su campamento base no se toca");
 }
