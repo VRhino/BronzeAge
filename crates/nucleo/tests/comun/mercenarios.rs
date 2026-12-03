@@ -7,7 +7,10 @@ use base::Mil;
 use mercenarios::{Contrato, Objetivo, Trabajo};
 use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
-use nucleo::{Ajustes, Arranque, Comando, Estado, EventoNucleo, Nucleo, Peticion, Reglas, Respuesta, Resultado};
+use contrato::v1::entidad::Cuerpo;
+use nucleo::proyeccion::ids;
+use nucleo::proyeccion::propios::{self, Espectador};
+use nucleo::{Ajustes, Arranque, Clase, Comando, Estado, EventoNucleo, Nucleo, Peticion, Reglas, Respuesta, Resultado};
 use persistencia::{Almacen, Config, Foto, Sincronia};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -125,6 +128,14 @@ pub fn mercenario_ofrecido(n: &mut Nucleo, cuenta: &str, campamento: u32) -> u64
     let nuevos: Vec<u64> = n.estado().contratos.ofertas.iter().filter(|(h, o)| o.campamento == campamento && !antes.contains(h)).map(|(&h, _)| h).collect();
     assert_eq!(nuevos.len(), 1, "al llegar un humano nace un mercenario (¿`porJugadorHumano` de las reglas?): {nuevos:?}");
     nuevos[0]
+}
+
+/// Lo que cobra hoy el tablón por contratar a `mercenario`, ofrecido en el campamento `campamento` (oro en milésimas): `plazo` son los días de un temporal, o `None` el permanente. Lo que vale su
+/// equipo propio, y con él su tarifa, depende de la clase con la que nace.
+pub fn tarifa(n: &Nucleo, campamento: u32, mercenario: u64, plazo: Option<u8>) -> Mil {
+    let Some((_, _, Cuerpo::CampamentoMercenarios(c))) = propios::proyectar(n, Espectador::Admin, Clase::Campamento, u64::from(campamento)).existen.into_iter().next() else { panic!("se esperaba el campamento") };
+    let oferta = c.tablon.iter().find(|o| o.heroe_id == ids::heroe(mercenario)).expect("el mercenario está en el tablón");
+    oferta.tarifas.iter().find(|t| t.plazo_dias == plazo.map(u32::from)).expect("la tarifa de ese plazo").oro
 }
 
 /// Un héroe de la cuenta `cuenta` y la Facción `faccion` que sale del campamento `campamento` con `oro` en el carro de su columna, que queda a la puerta: puede firmar allí.

@@ -1,4 +1,4 @@
-//! Ofrecerse, contratar y prorrogar (BAN54, entrada 48; Mercenarios_Por_Contrato §3 a §6.2): el bot residente y dentro de su campamento se pone en el tablón y se quita; un cargo de una Facción
+//! Contratar y prorrogar (BAN54, entrada 48; Mercenarios_Por_Contrato §3 a §6.2): un cargo de una Facción
 //! humana, en persona y con el oro de su carro, lo contrata (el Rey y el Embajador todo; el Gobernador y el General su plaza; quien no tiene cargo, nada) y lo prorroga. Lo que cada firma deja en el estado
 //! (la marca de ciudadanía, el contrato con su orden inicial, el pago en el almacén del mercenario, los hechos) y que cada rechazo no deja rastro. Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
@@ -12,7 +12,6 @@ use comun::real::{fundar, sitio_rico, M};
 use mercenarios::contrato::duracion;
 use mercenarios::{Ambito, Objetivo, Puesto, TipoOrden, Trabajo};
 use militar::heroe::{Controlador, Residencia};
-use militar::presencia::Ubicacion;
 use nucleo::{rechazos, Comando, Nucleo, PagarCon, Relacion};
 use politica::Marca;
 
@@ -92,71 +91,6 @@ impl E {
 }
 
 #[test]
-fn un_bot_residente_y_dentro_se_ofrece_en_el_tablon_y_se_retira() {
-    let m = con_mundo!();
-    let mut n = mc::nucleo(m);
-    let bot = mc::heroe_en(&mut n, "bot-1", 2, Controlador::Bot);
-    assert!(!mc::ofrecido(&n, bot) && !n.estado().contratos.fichas.contains_key(&bot));
-
-    mc::ok(&mut n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
-    let oferta = n.estado().contratos.ofertas[&bot];
-    assert_eq!((oferta.campamento, oferta.desde), (2, n.ahora()));
-    assert!(n.estado().contratos.fichas.contains_key(&bot), "la ficha nace con el primer ofrecimiento");
-    let hechos = mc::hechos(&n, "mercenarios.ofrecido");
-    assert_eq!((hechos.len(), hechos[0].dato("heroe"), hechos[0].dato("campamento")), (1, Some(bot as i64), Some(2)));
-    assert_eq!(hechos[0].heroes, vec![bot], "lo oye el héroe");
-
-    // Ofrecerse otra vez no cambia nada.
-    mc::sin_cambios(&mut n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
-
-    mc::ok(&mut n, "bot-1", Comando::RetirarOferta { heroe: bot });
-    assert!(!mc::ofrecido(&n, bot));
-    assert!(n.estado().contratos.fichas.contains_key(&bot), "la ficha es del héroe, no de la oferta");
-    let hechos = mc::hechos(&n, "mercenarios.oferta_retirada");
-    assert_eq!((hechos.len(), hechos[0].dato("heroe"), hechos[0].dato("campamento")), (1, Some(bot as i64), Some(2)));
-    assert_eq!(hechos[0].heroes, vec![bot], "lo oye el héroe");
-    mc::sin_cambios(&mut n, "bot-1", Comando::RetirarOferta { heroe: bot });
-
-    // Y puede volver a ofrecerse.
-    mc::ok(&mut n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
-    assert!(mc::ofrecido(&n, bot));
-    assert_eq!(mc::hechos(&n, "mercenarios.ofrecido").len(), 2);
-}
-
-#[test]
-fn solo_se_ofrece_un_bot_sin_faccion_que_reside_en_un_campamento_y_esta_dentro() {
-    let m = con_mundo!();
-    let mut n = mc::nucleo(m);
-    let oferta = |h: u64| Comando::OfrecerseComoMercenario { heroe: h };
-
-    let humano = mc::heroe_en(&mut n, "ana", 0, Controlador::Humano);
-    assert_eq!(mc::rechazo(&mut n, "ana", oferta(humano)), rechazos::MERCENARIO_SOLO_BOTS);
-
-    let con_faccion = mc::heroe_en(&mut n, "bot-1", 0, Controlador::Bot);
-    mc::ok(&mut n, "admin", Comando::FijarFaccionDeHeroe { heroe: con_faccion, faccion: Some(1) });
-    assert_eq!(mc::rechazo(&mut n, "bot-1", oferta(con_faccion)), rechazos::FACCION_YA_PERTENECE);
-
-    let sin_casa = mc::heroe_en(&mut n, "bot-2", 0, Controlador::Bot);
-    mc::ok(&mut n, "admin", Comando::FijarResidencia { heroe: sin_casa, residencia: None });
-    assert_eq!(mc::rechazo(&mut n, "bot-2", oferta(sin_casa)), rechazos::MERCENARIOS_NO_RESIDES);
-
-    let fuera = mc::heroe_en(&mut n, "bot-3", 0, Controlador::Bot);
-    mc::salir_con_oro(&mut n, "bot-3", fuera, 0, 0);
-    assert_eq!(mc::rechazo(&mut n, "bot-3", oferta(fuera)), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA);
-
-    // Dentro, pero de otro campamento que el suyo.
-    let de_visita = mc::heroe_en(&mut n, "bot-4", 0, Controlador::Bot);
-    mc::ok(&mut n, "admin", Comando::ColocarHeroe { heroe: de_visita, ubicacion: Ubicacion::Mercenarios(1) });
-    assert_eq!(mc::rechazo(&mut n, "bot-4", oferta(de_visita)), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA);
-
-    // Ni la cuenta ajena lo ofrece.
-    let ajeno = mc::heroe_en(&mut n, "bot-5", 0, Controlador::Bot);
-    assert_eq!(mc::rechazo(&mut n, "ana", oferta(ajeno)), rechazos::NO_AUTORIZADO, "la cuenta ajena no lo ofrece");
-    assert!(!mc::ofrecido(&n, ajeno));
-    assert!(n.estado().contratos.ofertas.is_empty());
-}
-
-#[test]
 fn la_oferta_se_retira_sola_cuando_el_bot_se_muda_de_residencia() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
@@ -212,11 +146,11 @@ fn el_rey_contrata_un_permanente_que_pasa_a_residir_en_la_plaza_y_su_orden_es_gu
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, rey, plaza) = (e.bot("bot-1"), e.rey, e.plaza);
-    let (t, carro) = (e.n.ahora(), mc::oro_del_carro(&e.n, rey));
+    let (t, carro, permanente) = (e.n.ahora(), mc::oro_del_carro(&e.n, rey), mc::tarifa(&e.n, 0, bot, None));
 
     mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
 
-    assert_eq!(mc::oro_del_carro(&e.n, rey), carro - PERMANENTE);
+    assert_eq!(mc::oro_del_carro(&e.n, rey), carro - permanente);
     assert_eq!(mc::oro_personal(&e.n, bot), 0, "lo pagado desaparece");
     let h = e.n.heroe(bot).unwrap();
     assert_eq!((h.faccion, h.heroe.residencia), (Some(1), Some(Residencia::Asentamiento(plaza as u32))), "reside en la plaza");
@@ -461,9 +395,8 @@ fn lo_pagado_desaparece_y_el_mercenario_no_recibe_nada_ni_con_almacen_ni_con_mon
     let mut e = E::nuevo(m);
     let (rey, plaza) = (e.rey, e.plaza);
     // Un bot con 1 de oro en su almacén: la tarifa de 3 días (2 de oro) no le llega ni en parte.
-    let bot = mc::heroe_en(&mut e.n, "bot-1", 0, Controlador::Bot);
+    let bot = e.bot("bot-1");
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: bot, recurso: Recurso::Oro, cantidad: UN_DIA });
-    mc::ok(&mut e.n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
     let (carro, monedas) = (mc::oro_del_carro(&e.n, rey), e.n.heroe(bot).unwrap().heroe.monedas);
     assert!(e.contratar(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3)).aceptada());
     assert_eq!((mc::oro_personal(&e.n, bot), e.n.heroe(bot).unwrap().heroe.monedas), (UN_DIA, monedas));
@@ -703,14 +636,13 @@ fn prorrogar_junto_al_mercenario_con_el_carro_de_una_columna_ajena_no_se_puede()
     let mut e = E::nuevo(m);
     let (bot, gob, plaza) = (e.bot("bot-1"), e.gobernador("gob"), e.plaza);
     assert!(e.contratar(gob, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
-    // El mercenario sale de su campamento base y se aleja.
-    mc::ok(&mut e.n, "bot-1", Comando::SalirDelCampamento { campamento: 0, heroe: bot, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
-    let suya = e.n.heroe(bot).unwrap().columna.expect("en su columna");
+    // El mercenario sale de su campamento base y se aleja: va a un punto lejano que le ordena su firmante.
     let lejos = comun::real::pisable(&m.0, comun::real::campamento(&m.0, 0), 30_000, 0);
-    mc::ok(&mut e.n, "bot-1", Comando::MarcharA { ejercito: suya, destino: lejos });
-    let fin = e.n.ejercito(suya).unwrap().plan.fin().expect("marcha");
-    e.n.avanzar_hasta(fin);
-    let donde = e.n.ejercito(suya).unwrap().posicion_en(fin);
+    mc::ok(&mut e.n, "gob", Comando::OrdenarMercenario { heroe: gob, mercenarios: vec![bot], tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(lejos) });
+    let llega = e.n.ahora() + 180 * base::MS_POR_MINUTO;
+    e.n.avanzar_hasta(llega);
+    let suya = e.n.heroe(bot).unwrap().columna.expect("en su columna");
+    let donde = e.n.ejercito(suya).unwrap().posicion_en(llega);
     // El Gobernador se une a la columna de otro, que la lleva junto a la del mercenario.
     let ciu = mc::heroe_en(&mut e.n, "ciu", 0, Controlador::Humano);
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: ciu, faccion: Some(1) });
