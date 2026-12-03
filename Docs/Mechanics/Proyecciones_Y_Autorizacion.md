@@ -454,6 +454,8 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `recoger_de_la_consigna` | `RecogerDeLaConsigna` | la cuenta del héroe | la pieza de esa casilla de su consigna (`consigna.sin_pieza`), con sitio en su mochila (`mochila.llena`) |
 | `anadir_al_ejercito` | `AnadirAlEjercito` | la cuenta del héroe | un miembro de su Séquito presente en el lugar donde prepara su ejército (`mercenario.sin_contrato`, `sequito.sin_ejercito`, `sequito.no_esta_presente`) |
 | `quitar_del_ejercito` | `QuitarDelEjercito` | la cuenta del héroe | un miembro de su Séquito que añadió al ejército (`mercenario.sin_contrato`, `sequito.no_va_en_el_ejercito`) |
+| `elegir_pieza_de_mercenario` | `ElegirPiezaDeMercenario` | la cuenta del héroe | quien manda al mercenario al completar su contrato: una pieza de las que se le ofrecen (`mercenario.sin_eleccion`, `mercenario.pieza_invalida`) |
+| `repartir_puntos_de_mercenario` | `RepartirPuntosDeMercenario` | la cuenta del héroe | quien manda a un mercenario del motor con contrato (`mercenario.sin_contrato`), con las reglas de `repartir_puntos` |
 | `salir_del_campamento` | `SalirDelCampamento` | la cuenta del héroe | desde el campamento donde está |
 | `separarse_de_convocatoria` | `SepararseDeConvocatoria` | la cuenta del héroe | integrante |
 | `separarse_del_ejercito` | `SepararseDelEjercito` | la cuenta del héroe | participante |
