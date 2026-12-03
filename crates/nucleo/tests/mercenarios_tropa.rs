@@ -124,7 +124,7 @@ fn quien_ya_tenia_una_escuadra_de_la_leva_la_recibe_completa_y_no_otra_mas() {
 fn la_leva_propia_ya_no_se_repone_pagando_en_el_campamento() {
     let m = con_mundo!();
     let mut n = mc::nucleo_con_leva(m);
-    let bot = mc::bot_ofrecido(&mut n, "bot-1", 0);
+    let bot = mc::mercenario_ofrecido(&mut n, "bot-1", 0);
     assert!(!n.tropas_del_campamento(0).unwrap().contains(&Tropa::Granjeros), "el campamento no la ofrece");
     let (mut n, _dir) = mc::retocado(m, &n, |e| {
         e.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras.iter_mut().find(|s| s.tropa == Tropa::Granjeros).unwrap().cantidad = 12;
@@ -144,7 +144,7 @@ fn la_leva_propia_ya_no_se_repone_pagando_en_el_campamento() {
 fn al_firmar_y_al_prorrogar_el_mercenario_llega_con_su_tropa_propia_completa_gratis() {
     let m = con_mundo!();
     let mut n = mc::nucleo_con_leva(m);
-    let (bot, cmd) = (mc::bot_ofrecido(&mut n, "bot-1", 0), mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano));
+    let (bot, cmd) = (mc::mercenario_ofrecido(&mut n, "bot-1", 0), mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano));
     let (mut n, _dir) = mc::retocado(m, &n, |e| {
         let escuadras = &mut e.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras;
         for (tropa, cantidad) in [(Tropa::Granjeros, 12), (Tropa::Mineros, 3), (Tropa::MiliciaLanceros, 5), (Tropa::Lenadores, 4)] {
@@ -181,7 +181,7 @@ fn la_licencia_ya_no_deja_reclutar() {
     let m = con_mundo!();
     let mut n = mc::nucleo(m);
     let camp = barracon(&n, m);
-    let (sin_rango, lanza, capitan) = (mc::bot_ofrecido(&mut n, "bot-1", camp), mc::bot_ofrecido(&mut n, "bot-2", camp), mc::bot_ofrecido(&mut n, "bot-3", camp));
+    let (sin_rango, lanza, capitan) = (mc::mercenario_ofrecido(&mut n, "bot-1", camp), mc::mercenario_ofrecido(&mut n, "bot-2", camp), mc::mercenario_ofrecido(&mut n, "bot-3", camp));
     let (mut n, _dir) = con_rango(m, &n, &[(lanza, 2), (capitan, 3)]);
     for bot in [sin_rango, lanza, capitan] {
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: bot, recurso: Recurso::Oro, cantidad: 900_000 });

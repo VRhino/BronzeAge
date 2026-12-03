@@ -46,7 +46,7 @@ impl E {
         let plaza = fundar(&mut n, "fundador", 1, sitio);
         mc::residir_en(&mut n, rey, plaza);
         let cmd = mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano);
-        let bot = mc::bot_ofrecido(&mut n, "bot", 0);
+        let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
         assert!(mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
         let (n, dir) = mc::retocado(m, &n, |e| {
             e.militar.heroes.get_mut(&cmd).unwrap().heroe.monedas = monedas;
@@ -133,7 +133,7 @@ fn un_contrato_de_plaza_acaba_al_vencer_sin_retencion() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, 100, 0);
     let (rey, plaza) = (e.rey, e.plaza);
-    let otro = mc::bot_ofrecido(&mut e.n, "bot-2", 0);
+    let otro = mc::mercenario_ofrecido(&mut e.n, "bot-2", 0);
     assert!(mc::contratar(&mut e.n, rey, otro, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None).aceptada());
     let vence = mc::contrato(&e.n, otro).unwrap().vence.unwrap();
     e.n.avanzar_hasta(vence);

@@ -63,7 +63,7 @@ impl E {
 
     /// Un mercenario que el Rey contrata siete días para ese trabajo: sigue en su campamento, dentro, con la orden inicial del trabajo.
     fn contratado(&mut self, cuenta: &str, trabajo: Trabajo, objetivo: Objetivo) -> u64 {
-        let bot = mc::bot_ofrecido(&mut self.n, cuenta, 0);
+        let bot = mc::mercenario_ofrecido(&mut self.n, cuenta, 0);
         let r = mc::contratar(&mut self.n, self.rey, bot, trabajo, objetivo, Some(7), None);
         assert!(r.aceptada(), "{trabajo:?} {objetivo:?}: {r:?}");
         bot
@@ -191,7 +191,7 @@ impl E {
 fn un_ofrecido_no_crea_faccion_ni_pide_ingreso_ni_funda_y_al_retirar_la_oferta_vuelve_a_ser_libre() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let bot = mc::bot_ofrecido(&mut e.n, "bot-1", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-1", 0);
     let crear = Comando::CrearFaccion { heroe: bot, nombre: "Libres".into(), sigilo: None };
     let pedir = Comando::SolicitarIngreso { heroe: bot, faccion: 1 };
     // Fundar lo hace desde su columna, con una Caravana de Fundación: sale del campamento (la oferta sigue puesta) y la recibe.
@@ -312,7 +312,7 @@ fn unirse_a_un_ejercito_o_a_una_convocatoria_pide_la_orden_unirse_de_ese_y_de_ni
     assert!(e.n.ejercito(ej1).unwrap().columna.participa(bot));
 
     // Un permanente que guarda su plaza no se une a un ejército desde ella.
-    let perm = mc::bot_ofrecido(&mut e.n, "bot-2", 0);
+    let perm = mc::mercenario_ofrecido(&mut e.n, "bot-2", 0);
     mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: perm, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
     let unirse = Comando::UnirseAEjercito { asentamiento: plaza, heroe: perm, ejercito: ej2, escuadras: vec![], carga: vec![] };
     assert_eq!(mc::rechazo(&mut e.n, "bot-2", unirse), sin_orden);
@@ -339,7 +339,7 @@ fn unirse_a_una_batalla_en_defensa_pide_guardar_lo_que_se_defiende_o_atacar_a_qu
     let (x, lider) = e.sitiador("gus", 2, puerta);
     let (otro, _) = e.sitiador("hugo", 2, puerta);
     let (_, de_ana) = e.ejercito("ana");
-    let guarda = mc::bot_ofrecido(&mut e.n, "bot-g", 0);
+    let guarda = mc::mercenario_ofrecido(&mut e.n, "bot-g", 0);
     let r = mc::contratar(&mut e.n, e.rey, guarda, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
     assert!(r.aceptada(), "{r:?}");
     let caza = e.contratado("bot-c", Trabajo::Atacar, Objetivo::Ejercito(x));
@@ -438,7 +438,7 @@ fn guarnecer_una_avanzada_pide_guardarla_y_quien_la_guarda_no_necesita_residir_e
 
     // Un mercenario de la plaza que la guarda, uno que reside en ella pero guarda otra cosa y un ciudadano suyo que no reside: todos a la puerta de la avanzada con una milicia.
     let guarda = e.contratado("bot-a", Trabajo::Defender, Objetivo::Avanzada(avanzada));
-    let residente = mc::bot_ofrecido(&mut e.n, "bot-b", 0);
+    let residente = mc::mercenario_ofrecido(&mut e.n, "bot-b", 0);
     mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: residente, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
     let visitante = e.ciudadano("carla");
     let mut milicias = vec![];
@@ -549,7 +549,7 @@ fn un_marcado_no_recluta_en_una_plaza_con_el_almacen_cerrado_a_ciudadanos_y_un_c
     // La plaza necesita gente que no produzca para reclutar: unos días.
     e.hasta(e.n.ahora() + 48 * 60 * MS_POR_MINUTO);
     // Un permanente de la plaza y un ciudadano suyo, los dos residentes y dentro.
-    let bot = mc::bot_ofrecido(&mut e.n, "bot-1", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-1", 0);
     mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
     let carla = e.ciudadano("carla");
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: carla, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
@@ -573,7 +573,7 @@ fn la_politica_no_da_a_un_marcado_trono_embajada_ni_cargo_ni_le_deja_irse_y_la_s
     // Quien fundó la plaza ingresó antes que nadie: sale de la Facción para que, tras el Rey, el orden de ingreso sea el del mercenario y el de carla.
     let fundador = e.n.faccion(1).unwrap().ciudadanos[1];
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: fundador, faccion: None });
-    let bot = mc::bot_ofrecido(&mut e.n, "bot-1", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-1", 0);
     mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
     let carla = e.ciudadano("carla");
     assert_eq!(e.n.faccion(1).unwrap().ciudadanos, vec![rey, bot, carla]);
@@ -642,7 +642,7 @@ fn un_marcado_no_avanza_las_misiones_individuales_y_cuenta_en_las_grupales_de_su
     let r = mc::contratar(&mut e.n, gob, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None);
     assert!(r.aceptada(), "{r:?}");
     // «bot-2» tiene el mismo contrato de la plaza y además reside en ella: la plaza del contrato y la de su residencia son la misma.
-    let bot2 = mc::bot_ofrecido(&mut e.n, "bot-2", 0);
+    let bot2 = mc::mercenario_ofrecido(&mut e.n, "bot-2", 0);
     let r = mc::contratar(&mut e.n, gob, bot2, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None);
     assert!(r.aceptada(), "{r:?}");
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot2, residencia: Some(Residencia::Asentamiento(plaza as u32)) });

@@ -3,8 +3,8 @@
 //! uno) y las citas de la cola (`SucesoContrato::Volver`); no hay bucle que los recorra.
 //!
 //! # Cuántos
-//! Cada campamento tiene como mínimo `minimoPorCampamento` ofrecidos (los de BotsBrain cuentan igual): al arrancar la partida y siempre que uno deje el tablón nace otro hasta volver a él. Por cada
-//! jugador humano que entra al mundo nacen además `porJugadorHumano` en su campamento. Con más de `maximoPorCampamento` se retira el menos apto de los del motor (`conducta::sobran`), que
+//! Cada campamento tiene como mínimo `minimoPorCampamento` ofrecidos: al arrancar la partida y siempre que uno deje el tablón nace otro hasta volver a él. Por cada
+//! jugador humano que entra al mundo nacen además `porJugadorHumano` en su campamento. Con más de `maximoPorCampamento` se retira el menos apto (`conducta::sobran`), que
 //! desaparece del mundo con todo lo suyo.
 //!
 //! # Volver
@@ -21,11 +21,6 @@ use militar::presencia::Ubicacion;
 
 impl Nucleo {
     // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// ¿Es un mercenario del motor, sin cuenta?
-    pub(super) fn es_del_motor(&self, heroe: u64) -> bool {
-        self.heroe(heroe).is_some_and(HeroeNucleo::del_motor)
-    }
 
     /// Los ofrecidos del tablón de `campamento`, por id.
     fn ofrecidos_de(&self, campamento: u32) -> Vec<u64> {
@@ -81,7 +76,7 @@ impl Nucleo {
 
     // ───────────────────────────── Retirar ─────────────────────────────
 
-    /// Si el tablón de `campamento` pasa del máximo, se retira el menos apto de los del motor (los de BotsBrain no se tocan: son de una cuenta).
+    /// Si el tablón de `campamento` pasa del máximo, se retira el menos apto.
     pub(super) fn limitar_ofrecidos(&mut self, t: Instante, campamento: u32) {
         let maximo = self.estado.reglas.economia.contratos.aparicion.maximo as usize;
         let ofrecidos = self.ofrecidos_de(campamento);
@@ -89,21 +84,20 @@ impl Nucleo {
         if pasan == 0 {
             return;
         }
-        let del_motor: Vec<Aptitud> = ofrecidos
+        let aptitudes: Vec<Aptitud> = ofrecidos
             .into_iter()
-            .filter(|&h| self.es_del_motor(h))
             .map(|h| {
-                let hn = self.heroe(h).expect("ofrecido y del motor");
+                let hn = self.heroe(h).expect("ofrecido existe");
                 let tropa = hn.heroe.escuadras.iter().filter(|e| e.prestada.is_none()).map(|e| e.cantidad).sum();
                 Aptitud { heroe: h, nivel: hn.heroe.nivel, tropa, renombre: self.estado.contratos.fichas.get(&h).map_or(0, |f| f.renombre) }
             })
             .collect();
-        for h in sobran(&del_motor, del_motor.len().saturating_sub(pasan)) {
+        for h in sobran(&aptitudes, aptitudes.len().saturating_sub(pasan)) {
             self.retirar_del_mundo(t, h);
         }
     }
 
-    /// Un mercenario del motor, ofrecido y dentro de su campamento, desaparece del mundo con su ficha, su renombre, sus medallas, su tropa y todo lo que el estado guarda de él.
+    /// Un mercenario ofrecido y dentro de su campamento desaparece del mundo con su ficha, su renombre, sus medallas, su tropa y todo lo que el estado guarda de él.
     fn retirar_del_mundo(&mut self, t: Instante, heroe: u64) {
         let oferta = self.estado.contratos.ofertas.remove(&heroe).expect("solo se retira a un ofrecido");
         let campamento = u64::from(oferta.campamento);
@@ -141,8 +135,7 @@ impl Nucleo {
 
     // ───────────────────────────── Esperar y volver ─────────────────────────────
 
-    /// Pone a `heroe` en el tablón de `campamento` y, la primera vez, le da su ficha y su leva propia (§3.1, §8.3): devuelve sus escuadras nuevas. Lo comparten la orden de las cuentas de bots y el
-    /// mercenario del motor. Con el tablón por encima del máximo, se retira al menos apto de los del motor.
+    /// Pone a `heroe` en el tablón de `campamento` y, la primera vez, le da su ficha y su leva propia (§3.1, §8.3): devuelve sus escuadras nuevas. Con el tablón por encima del máximo, se retira al menos apto.
     pub(super) fn ofrecer(&mut self, t: Instante, heroe: u64, campamento: u32) -> Vec<u64> {
         self.estado.contratos.ofertas.insert(heroe, Oferta { campamento, desde: t });
         self.estado.contratos.fichas.entry(heroe).or_insert_with(::mercenarios::Ficha::nueva);
@@ -161,10 +154,10 @@ impl Nucleo {
         self.ofrecer(t, heroe, campamento);
     }
 
-    /// Lo que hace un mercenario del motor sin contrato que aún no está ofrecido en su campamento base: si ya está dentro, se ofrece; si no, sale de donde esté y viaja a su puerta, y a la llegada entra y
+    /// Lo que hace un mercenario sin contrato que aún no está ofrecido en su campamento base: si ya está dentro, se ofrece; si no, sale de donde esté y viaja a su puerta, y a la llegada entra y
     /// se ofrece. Lo despierta el fin de su contrato y la cita `Volver`. Una cita vieja (ya ofrecido, con otro contrato, desaparecido) no hace nada. Si no puede ahora, reintenta con una cita.
     pub(super) fn volver_a_casa(&mut self, t: Instante, mercenario: u64) {
-        if !self.es_del_motor(mercenario) || self.estado.contratos.contratos.contains_key(&mercenario) || self.estado.contratos.ofertas.contains_key(&mercenario) {
+        if self.estado.contratos.contratos.contains_key(&mercenario) || self.estado.contratos.ofertas.contains_key(&mercenario) {
             return;
         }
         let Some(base) = self.campamento_de_residencia(mercenario) else { return };

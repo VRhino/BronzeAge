@@ -78,7 +78,7 @@ impl E {
     }
 
     fn bot(&mut self, cuenta: &str) -> u64 {
-        mc::bot_ofrecido(&mut self.n, cuenta, 0)
+        mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
     /// `cmd` contrata, con su cuenta, el servicio personal de `bot` siete días.

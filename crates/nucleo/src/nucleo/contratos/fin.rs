@@ -175,7 +175,7 @@ impl Nucleo {
         if let Some(faccion) = c.faccion() {
             self.disolver_si_vacia(t, faccion);
         }
-        // Un mercenario del motor vuelve a su campamento base, sea cual sea el fin (los de BotsBrain se mueven solos).
+        // Vuelve a su campamento base, sea cual sea el fin.
         self.volver_a_casa(t, mercenario);
     }
 

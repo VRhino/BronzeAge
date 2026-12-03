@@ -38,7 +38,7 @@ impl E {
         let mut n = mc::nucleo(m);
         let cmd = mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano);
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: cmd, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });
-        let bot = mc::bot_ofrecido(&mut n, "bot", 0);
+        let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
         let r = mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(plazo), None);
         assert!(r.aceptada(), "{r:?}");
         let (n, _dir) = mc::retocado(m, &n, |s| {

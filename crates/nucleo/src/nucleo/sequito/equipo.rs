@@ -7,9 +7,9 @@
 //! la prestada desplaza queda apartada en `Fijado::prestadas`, y un arma que sacaría armaduras del mercenario se rechaza.
 //!
 //! # Lo fijado
-//! Cada hueco que presta el comandante y el loadout que elige quedan fijados en `EstadoContratos::fijado`: el mercenario no los cambia ([`Nucleo::rechazo_si_fijado`], desde `guardas`) hasta que el
-//! comandante los suelte o acabe el contrato. Lo que no fijó lo sigue eligiendo el mercenario. Una pieza prestada nunca sale del hueco por otra vía: el mercenario no puede quitarla ni cambiarla (con
-//! la pieza en su equipo no hay casilla desde la que venderla, forjarla o pasarla a otro héroe), ni un arma nueva que cambie su clase la desplaza.
+//! Cada hueco que presta el comandante y el loadout que elige quedan fijados en `EstadoContratos::fijado` hasta que el comandante los suelte o acabe el contrato. Lo que no fijó lo sigue llevando el
+//! mercenario como lo gana (`equipo_propio`). Una pieza prestada nunca sale del hueco por otra vía: el mercenario no tiene mochila ni casilla desde la que venderla, forjarla o pasarla a otro héroe,
+//! y un arma nueva que cambie su clase no la desplaza.
 //!
 //! # La devolución
 //! Las piezas prestadas vuelven a la mochila del comandante cuando acaba el contrato personal (por cualquier causa) o el cedido vuelve al pool ([`Nucleo::soltar_lo_fijado`]), y cuando las suelta el
@@ -262,30 +262,5 @@ impl Nucleo {
         h.consigna.remove(i);
         self.tr.tocar(Clase::Heroe, heroe);
         Ok(vec![])
-    }
-
-    // ───────────────────────────── Lo que el mercenario no cambia ─────────────────────────────
-
-    /// Lo que un mercenario con algo fijado por su comandante no hace por su cuenta (`mercenario.fijado`): quitar o cambiar un hueco fijado (también el arma que sacaría una armadura fijada
-    /// porque su clase no la admite), y guardar o borrar el loadout fijado o activar otro. Lo demás lo hace como siempre. Lo llama `rechazo_por_sequito`.
-    pub(super) fn rechazo_si_fijado(&self, comando: &Comando) -> Option<Respuesta> {
-        let (heroe, mover) = match comando {
-            Comando::EquiparObjeto { heroe, .. } | Comando::DesequiparObjeto { heroe, .. } | Comando::GuardarLoadout { heroe, .. } | Comando::BorrarLoadout { heroe, .. } => (*heroe, comando),
-            _ => return None,
-        };
-        let fijado = self.estado.contratos.fijado.get(&heroe)?;
-        let h = &self.heroe(heroe)?.heroe;
-        let toca = match mover {
-            Comando::EquiparObjeto { casilla, .. } => {
-                // Se prueba el cambio en copias: si la orden no vale, la rechaza la orden misma.
-                let (mut e, mut m) = (h.equipo.clone(), h.mochila.clone());
-                e.equipar(&mut m, &self.estado.reglas.economia.militar.objetos, *casilla).is_ok() && fijado.prestadas.keys().any(|&k| e.pieza_en(k) != h.equipo.pieza_en(k))
-            }
-            Comando::DesequiparObjeto { hueco, .. } => fijado.prestadas.contains_key(hueco),
-            Comando::GuardarLoadout { loadout, activo, .. } => fijado.loadout.is_some() && (*loadout == fijado.loadout || *activo == Some(true)),
-            Comando::BorrarLoadout { loadout, .. } => Some(*loadout) == fijado.loadout,
-            _ => unreachable!("solo se mira con los comandos de arriba"),
-        };
-        toca.then(|| Respuesta::rechazo(rechazos::MERCENARIO_FIJADO, "tu comandante tiene eso fijado: no lo cambias hasta que lo suelte o acabe el contrato", self.estado.version))
     }
 }

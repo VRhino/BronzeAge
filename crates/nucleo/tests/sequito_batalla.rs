@@ -184,7 +184,7 @@ impl E {
     fn con_mercenario(&mut self, cmd: u64) -> u64 {
         let cuenta = self.n.heroe(cmd).unwrap().cuenta.clone();
         let nombre = format!("bot-{cuenta}-{}", self.n.sequito_de(cmd).len());
-        let bot = mc::bot_ofrecido(&mut self.n, &nombre, 0);
+        let bot = mc::mercenario_ofrecido(&mut self.n, &nombre, 0);
         let r = mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(7), None);
         assert!(r.aceptada(), "{r:?}");
         bot
@@ -377,7 +377,7 @@ fn la_lista_ha_de_ser_el_sequito_entero_sin_repetidos_y_solo_la_fija_su_comandan
     let m = con_mundo!();
     let (mut n, _dir, cmd, [a, b, c]) = con_tres(m);
     let otro = mc::firmante(&mut n, "otro", 1, 0, mc::ORO, Controlador::Humano);
-    let ajeno = mc::bot_ofrecido(&mut n, "ajeno", 0);
+    let ajeno = mc::mercenario_ofrecido(&mut n, "ajeno", 0);
     for lista in [vec![a, b], vec![], vec![a, b, c, ajeno], vec![a, b, ajeno], vec![a, a, b], vec![a, b, c, c], vec![a, b, c, otro]] {
         assert_eq!(priorizar_rechazado(&mut n, cmd, cmd, &lista), rechazos::MERCENARIO_LISTA_INVALIDA, "{lista:?}");
     }

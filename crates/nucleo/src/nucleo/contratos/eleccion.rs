@@ -9,7 +9,7 @@
 //!
 //! # Los puntos
 //! Los puntos que gana bajo contrato esperan en su héroe a que quien manda los reparta (`repartir_puntos_de_mercenario`, con las reglas de `repartir_puntos`). Los que queden al terminar el contrato, por
-//! el fin que sea, y los que gane sin contrato se reparten solos según su clase (`repartoAtributos`, [`::mercenarios::progresion::orden_de_reparto`]). Solo los mercenarios del motor: los de una cuenta de bot los reparte su cuenta.
+//! el fin que sea, y los que gane sin contrato se reparten solos según su clase (`repartoAtributos`, [`::mercenarios::progresion::orden_de_reparto`]).
 
 use super::*;
 use crate::estado::Dato;
@@ -84,11 +84,11 @@ impl Nucleo {
 
     // ───────────────────────────── Los puntos ─────────────────────────────
 
-    /// `repartir_puntos_de_mercenario`: quien manda reparte puntos de atributo de un mercenario del motor con contrato, con las reglas de `repartir_puntos`.
+    /// `repartir_puntos_de_mercenario`: quien manda reparte puntos de atributo de un mercenario con contrato, con las reglas de `repartir_puntos`.
     pub(super) fn repartir_puntos_de_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, reparto: Atributos) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
-        let manda = self.es_del_motor(mercenario) && self.estado.contratos.contratos.get(&mercenario).and_then(|c| self.quien_decide(c)) == Some(heroe);
+        let manda = self.estado.contratos.contratos.get(&mercenario).and_then(|c| self.quien_decide(c)) == Some(heroe);
         if !manda {
             return Err(Respuesta::rechazo(MERCENARIO_SIN_CONTRATO, "ese mercenario no tiene un contrato vigente que mandes tú", self.estado.version));
         }
@@ -106,11 +106,8 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// Reparte solos los puntos sin gastar de un mercenario del motor según su clase: de uno en uno, al atributo que más le toca y, si ese ya está en el tope, al siguiente. Lo que no quepa en ninguno se queda.
+    /// Reparte solos los puntos sin gastar de un mercenario según su clase: de uno en uno, al atributo que más le toca y, si ese ya está en el tope, al siguiente. Lo que no quepa en ninguno se queda.
     pub(super) fn repartir_puntos_solo(&mut self, mercenario: u64) {
-        if !self.es_del_motor(mercenario) {
-            return;
-        }
         let Estado { militar, reglas, .. } = &mut self.estado;
         let (mr, d) = (&reglas.economia.militar, &reglas.economia.contratos);
         let h = &mut militar.heroes.get_mut(&mercenario).expect("existe").heroe;

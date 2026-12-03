@@ -187,42 +187,8 @@ impl Nucleo {
 
     // ───────────────────────────── Órdenes ─────────────────────────────
 
-    /// `ofrecerse_como_mercenario` (§3): un bot sin Facción, residente de un campamento y dentro de él, se pone en su tablón. La primera vez nace su ficha y recibe su leva propia (§8.3): devuelve sus escuadras nuevas.
-    pub(super) fn ofrecerse_como_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64) -> Result<Vec<u64>, Respuesta> {
-        use rechazos::*;
-        self.autorizar_heroe(p, heroe, false)?;
-        let v = self.estado.version;
-        let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
-        let h = self.heroe(heroe).expect("autorizado");
-        if !self.es_bot(heroe) {
-            return Err(rechazo(MERCENARIO_SOLO_BOTS, "solo un bot se ofrece como mercenario"));
-        }
-        if h.faccion.is_some() {
-            return Err(rechazo(FACCION_YA_PERTENECE, "un mercenario ofrecido no tiene Facción"));
-        }
-        let campamento = self.campamento_de_residencia(heroe).ok_or_else(|| rechazo(MERCENARIOS_NO_RESIDES, "solo se ofrece quien reside en un campamento"))?;
-        if h.heroe.presencia.ubicacion != Ubicacion::Mercenarios(campamento) {
-            return Err(rechazo(CAMPAMENTO_FUERA_DE_LA_PUERTA, "hay que estar dentro del campamento donde se reside para ofrecerse en su tablón"));
-        }
-        if self.estado.contratos.ofertas.contains_key(&heroe) {
-            return Err(Respuesta::sin_cambios(v));
-        }
-        Ok(self.ofrecer(t, heroe, campamento))
-    }
-
-    /// `retirar_oferta`: el héroe se quita del tablón.
-    pub(super) fn retirar_oferta(&mut self, t: Instante, p: &Peticion, heroe: u64) -> Result<Vec<u64>, Respuesta> {
-        self.autorizar_heroe(p, heroe, false)?;
-        if self.quitar_oferta(t, heroe) {
-            Ok(vec![])
-        } else {
-            Err(Respuesta::sin_cambios(self.estado.version))
-        }
-    }
-
     /// `contratar_mercenario` (§3, §5): un cargo de una Facción humana contrata, en persona y pagando con el oro de su carro o de su almacén personal, o con sus monedas ([`Nucleo::bolsa_en_campamento`]), a
-    /// un bot del tablón de un campamento. El mercenario
-    /// entra en la Facción con su marca, con la orden inicial de su trabajo; el permanente pasa a residir en la plaza `residencia`, sin cooldown. Un jugador, con o sin Facción o cargo,
+    /// un mercenario del tablón de un campamento. El mercenario entra en la Facción con su marca, con la orden inicial de su trabajo; el permanente pasa a residir en la plaza `residencia`, sin cooldown. Un jugador, con o sin Facción o cargo,
     /// contrata para sí con `servicio_personal` sobre sí mismo (Mercenarios_Por_Contrato §3.4): entra en su Séquito, con la marca `sequito` en su Facción si tiene una, y su orden inicial es `unirse` a él.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn contratar_mercenario(

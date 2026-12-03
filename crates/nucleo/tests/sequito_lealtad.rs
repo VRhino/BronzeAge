@@ -66,7 +66,7 @@ impl E {
 
     /// Un bot en el tablón del campamento 0.
     fn bot(&mut self, cuenta: &str) -> u64 {
-        mc::bot_ofrecido(&mut self.n, cuenta, 0)
+        mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
     fn cuenta(&self, h: u64) -> String {

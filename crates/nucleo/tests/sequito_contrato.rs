@@ -67,7 +67,7 @@ impl E {
 
     /// Un bot en el tablón del campamento 0.
     fn bot(&mut self, cuenta: &str) -> u64 {
-        mc::bot_ofrecido(&mut self.n, cuenta, 0)
+        mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
     /// Un ciudadano de la Facción 1, sin cargo, con 500 de oro en el carro a la puerta del campamento 0: un comandante con Facción.

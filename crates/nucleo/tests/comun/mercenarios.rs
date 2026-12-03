@@ -1,5 +1,5 @@
-//! Ayudas de las pruebas de los mercenarios por contrato (entrada 48): dar órdenes con un id de petición propio, bots en el tablón de un campamento, firmantes con su cargo y su oro en el carro,
-//! y leer lo que queda en el estado. Sobre el artefacto de mundo real (`super::real`); solo usan la API pública del núcleo.
+//! Ayudas de las pruebas de los mercenarios por contrato (entrada 48): dar órdenes con un id de petición propio, mercenarios del motor en el tablón de un campamento, firmantes con su cargo y su oro
+//! en el carro, y leer lo que queda en el estado. Sobre el artefacto de mundo real (`super::real`); solo usan la API pública del núcleo.
 
 use super::real::M;
 use asentamiento::{Cargo, Recurso};
@@ -16,23 +16,24 @@ use tempfile::TempDir;
 /// El oro con el que sale un firmante de su campamento si la prueba no dice otra cosa: 500 de oro.
 pub const ORO: Mil = 500_000;
 
-/// El núcleo de las pruebas de mercenarios sobre el mundo real: sin anillo de bandidos en los campamentos (ni caravanas atacadas) para que nadie estorbe en la puerta, y sin leva propia
-/// (`levaPropia` vacío) para que un bot recién ofrecido no tenga tropa y su tarifa sea la de su nivel solo. La leva propia, con [`nucleo_con_leva`].
+/// El núcleo de las pruebas de mercenarios sobre el mundo real: sin anillo de bandidos en los campamentos (ni caravanas atacadas) para que nadie estorbe en la puerta, sin mercenarios al
+/// arrancar (los que haga falta los trae [`mercenario_ofrecido`], como un jugador humano que llega) y sin leva propia (`levaPropia` vacío) para que un mercenario recién nacido no tenga tropa
+/// y su tarifa sea la de su nivel solo. La leva propia, con [`nucleo_con_leva`]; los mercenarios de las reglas, con [`nucleo_con_aparicion`].
 pub fn nucleo(m: &M) -> Nucleo {
     nucleo_con(m, |_| {})
 }
 
 /// Como [`nucleo`], con las reglas que `ajustar` cambie: un catálogo de misiones recurrentes propio, las batallas en Unity...
 pub fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
-    let mut reglas = super::sin_aparicion(reglas_sin_estorbos());
+    let mut reglas = con_llegadas(reglas_sin_estorbos());
     Arc::make_mut(&mut reglas.economia.contratos).leva_propia.clear();
     ajustar(&mut reglas);
     Nucleo::nuevo(arranque(m, reglas))
 }
 
-/// Como [`nucleo`], con la leva propia de las reglas: un bot que se ofrece por primera vez recibe sus cuatro escuadras (y su tarifa las cuenta).
+/// Como [`nucleo`], con la leva propia de las reglas: el mercenario que nace recibe sus cuatro escuadras (y su tarifa las cuenta).
 pub fn nucleo_con_leva(m: &M) -> Nucleo {
-    Nucleo::nuevo(arranque(m, super::sin_aparicion(reglas_sin_estorbos())))
+    Nucleo::nuevo(arranque(m, con_llegadas(reglas_sin_estorbos())))
 }
 
 /// Como [`nucleo`], pero con los mercenarios del motor de las reglas (mínimo por campamento, uno por humano, máximo, y la leva propia de cada uno), que `ajustar` puede cambiar.
@@ -40,6 +41,13 @@ pub fn nucleo_con_aparicion(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo 
     let mut reglas = reglas_sin_estorbos();
     ajustar(&mut reglas);
     Nucleo::nuevo(arranque(m, reglas))
+}
+
+/// Las reglas sin mínimo por campamento y con un mercenario por cada jugador humano que llega: nacen los que cada prueba trae, y solo esos.
+fn con_llegadas(mut reglas: Reglas) -> Reglas {
+    let a = &mut Arc::make_mut(&mut reglas.economia.contratos).aparicion;
+    (a.minimo, a.por_humano) = (0, 1);
+    reglas
 }
 
 fn reglas_sin_estorbos() -> Reglas {
@@ -110,11 +118,13 @@ pub fn heroe_en(n: &mut Nucleo, cuenta: &str, campamento: u32, controlador: Cont
     ok(n, actor, Comando::CrearHeroe { cuenta: cuenta.into(), campamento, controlador, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0]
 }
 
-/// Un bot de la cuenta `cuenta` que reside en el campamento `campamento`, sin Facción, dentro de él y ya ofrecido en su tablón. Devuelve su id.
-pub fn bot_ofrecido(n: &mut Nucleo, cuenta: &str, campamento: u32) -> u64 {
-    let bot = heroe_en(n, cuenta, campamento, Controlador::Bot);
-    ok(n, cuenta, Comando::OfrecerseComoMercenario { heroe: bot });
-    bot
+/// Un mercenario del motor ofrecido en el tablón del campamento `campamento`, el que nace al llegar a él el jugador humano `cuenta` (que queda ahí, como cualquier héroe). Devuelve su id.
+pub fn mercenario_ofrecido(n: &mut Nucleo, cuenta: &str, campamento: u32) -> u64 {
+    let antes: Vec<u64> = n.estado().contratos.ofertas.keys().copied().collect();
+    heroe_en(n, cuenta, campamento, Controlador::Humano);
+    let nuevos: Vec<u64> = n.estado().contratos.ofertas.iter().filter(|(h, o)| o.campamento == campamento && !antes.contains(h)).map(|(&h, _)| h).collect();
+    assert_eq!(nuevos.len(), 1, "al llegar un humano nace un mercenario (¿`porJugadorHumano` de las reglas?): {nuevos:?}");
+    nuevos[0]
 }
 
 /// Un héroe de la cuenta `cuenta` y la Facción `faccion` que sale del campamento `campamento` con `oro` en el carro de su columna, que queda a la puerta: puede firmar allí.

@@ -617,11 +617,7 @@ pub enum Comando {
     EmpezarEpica { heroe: u64, asentamiento: u64, aeda: u32, tecnologia: u8 },
     /// El Aeda residente `aeda-r<aeda>` de la plaza abandona la épica que canta y pierde lo avanzado.
     AbandonarEpica { heroe: u64, asentamiento: u64, aeda: u32 },
-    // ── Mercenarios por contrato (entrada 48, Mercenarios_Por_Contrato). Códigos 198 a 206. ──
-    /// El héroe bot, sin Facción, residente y dentro de su campamento, se pone en el tablón del campamento como mercenario (§3).
-    OfrecerseComoMercenario { heroe: u64 },
-    /// El héroe quita su oferta del tablón.
-    RetirarOferta { heroe: u64 },
+    // ── Mercenarios por contrato (entrada 48, Mercenarios_Por_Contrato). Códigos 200 a 206 (el 198 y el 199 se retiraron el 2026-12-03). ──
     /// El Rey, el Embajador o un cargo local, en el campamento del mercenario, lo contrata para `trabajo` sobre `objetivo`: temporal con `plazo` días, o permanente (sin plazo)
     /// residiendo en la plaza `residencia` (§3 a §5). Paga con `pagar_con` (2026-11-03; código 210): el almacén personal, en el campamento donde reside, el carro que lleva o, desde la tanda 69, sus monedas (a la tarifa en monedas). Sin él, el
     /// carro de la columna que lleva y, dentro del campamento donde reside sin columna, el almacén personal.
@@ -900,8 +896,6 @@ impl Comando {
             | Comando::DejarEnPueblo { .. }
             | Comando::CargarDePlaza { .. }
             | Comando::DejarEnPlaza { .. }
-            | Comando::OfrecerseComoMercenario { .. }
-            | Comando::RetirarOferta { .. }
             | Comando::ContratarMercenario { .. }
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
@@ -1028,7 +1022,6 @@ impl Comando {
             | Comando::ReclutarEnCampamento { .. }
             | Comando::PedirPrestamo { .. }
             | Comando::DarEscuadra { .. }
-            | Comando::OfrecerseComoMercenario { .. }
             | Comando::ElegirPremioDeTropa { .. } => Escuadra,
             Comando::GuardarLoadout { .. } => Loadout,
             Comando::UnirseABatalla { batalla, .. } => Incorporacion { batalla: *batalla },
@@ -1360,7 +1353,7 @@ impl Comando {
             | Comando::ConfigurarForja { asentamiento, .. } => {
                 i.asentamientos.push(*asentamiento)
             }
-            Comando::OfrecerseComoMercenario { heroe } | Comando::RetirarOferta { heroe } | Comando::RecogerDeLaConsigna { heroe, .. } => i.heroes.push(*heroe),
+            Comando::RecogerDeLaConsigna { heroe, .. } => i.heroes.push(*heroe),
             Comando::ProrrogarContrato { heroe, mercenario, .. }
             | Comando::DespedirMercenario { heroe, mercenario }
             | Comando::ValorarMercenario { heroe, mercenario, .. }
@@ -2509,10 +2502,6 @@ impl Peticion {
                 w.u8(212);
                 w.u64(*caravana);
             }
-            Comando::OfrecerseComoMercenario { heroe } | Comando::RetirarOferta { heroe } => {
-                w.u8(if matches!(self.comando, Comando::OfrecerseComoMercenario { .. }) { 198 } else { 199 });
-                w.u64(*heroe);
-            }
             Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con } => {
                 // Sin `pagar_con`, el 200 de siempre; con él (2026-11-03), el 210, que lo lleva al final.
                 w.u8(if pagar_con.is_some() { 210 } else { 200 });
@@ -3198,8 +3187,7 @@ impl Peticion {
             218 => Comando::CerrarReclutamientoACiudadanos { asentamiento: r.u64()?, cerrado: r.bool()? },
             219 => Comando::PausarConsumo { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, pausado: r.bool()? },
             220 => Comando::ComprarRumor { heroe: r.u64()?, origen: origen_leer(&mut r)?, tipo: tipo_rumor_leer(&mut r)? },
-            198 => Comando::OfrecerseComoMercenario { heroe: r.u64()? },
-            199 => Comando::RetirarOferta { heroe: r.u64()? },
+            198 | 199 => return Err(ErrorFormato("comando retirado: el 198 y el 199 eran `OfrecerseComoMercenario` y `RetirarOferta`; los mercenarios ya no tienen cuenta (2026-12-03)")),
             200 | 210 => Comando::ContratarMercenario {
                 heroe: r.u64()?,
                 mercenario: r.u64()?,
@@ -3560,8 +3548,6 @@ pub mod rechazos {
     pub const MERCENARIOS_YA_PRESTADA: &str = "mercenarios.ya_prestada";
     pub const MERCENARIOS_NADA_QUE_REPONER: &str = "mercenarios.nada_que_reponer";
     // Mercenarios por contrato (entrada 48, Mercenarios_Por_Contrato).
-    /// Solo un héroe de bot se ofrece como mercenario.
-    pub const MERCENARIO_SOLO_BOTS: &str = "mercenario.solo_bots";
     /// El héroe no está en el tablón de ningún campamento.
     pub const MERCENARIO_NO_OFRECIDO: &str = "mercenario.no_ofrecido";
     /// Una Facción de bots no contrata mercenarios.
@@ -3592,10 +3578,6 @@ pub mod rechazos {
     pub const MERCENARIO_ORDEN_DE_MAS_RANGO: &str = "mercenario.orden_de_mas_rango";
     /// La lista de mercenarios de una orden está vacía, pasa de 16 o repite alguno; o la de `priorizar_sequito` no es el Séquito entero del comandante.
     pub const MERCENARIO_LISTA_INVALIDA: &str = "mercenario.lista_invalida";
-    /// Algo que un marcado no hace nunca (declarar la guerra, aceptar misiones del tablón de la Facción o de la plaza).
-    pub const MERCENARIO_PROHIBIDO: &str = "mercenario.prohibido";
-    /// A la convocatoria de un mercenario solo se unen mercenarios de su Facción con la orden de unirse a ella, nunca un ciudadano sin marca.
-    pub const MERCENARIO_CONVOCATORIA_DE_MERCENARIOS: &str = "mercenario.convocatoria_de_mercenarios";
     /// El héroe es un mercenario con marca: no deja la Facción por su cuenta ni recibe cargos, trono ni mando.
     pub const MERCENARIO_MARCADO: &str = "mercenario.marcado";
     /// No hay contrato terminado de ese mercenario con la Facción que se pueda valorar: no lo hubo, ya se valoró o pasó el plazo.
@@ -3998,8 +3980,6 @@ pub mod rechazos {
     pub const FACCION_LLENA: &str = "faccion.llena";
     /// Un héroe bot pide entrar (o se acepta su solicitud) en una Facción cuyo Rey no es bot (2026-11-01).
     pub const FACCION_NO_ES_DE_BOTS: &str = "faccion.no_es_de_bots";
-    /// Pide entrar en una Facción (o crearla) quien está en el tablón de un campamento como mercenario: primero retira su oferta.
-    pub const FACCION_MERCENARIO_OFRECIDO: &str = "faccion.mercenario_ofrecido";
     /// Cambió de residencia hace menos de `CIUDADANIA.cooldownCambioResidenciaDias`.
     pub const RESIDENCIA_COOLDOWN: &str = "residencia.cooldown";
     /// Solo se reside en una plaza de la propia Facción.
@@ -4328,6 +4308,19 @@ mod pruebas {
         assert!(e.0.contains("AparcarCaravana"), "{}", e.0);
     }
 
+    /// 2026-12-03: el 198 y el 199 eran `OfrecerseComoMercenario` y `RetirarOferta`; los mercenarios ya no tienen cuenta y una petición vieja con ellos ya no se lee.
+    #[test]
+    fn ofrecerse_y_retirar_oferta_ya_no_se_leen_del_registro() {
+        let b = Peticion::nueva("ana", "p", Comando::VaciarCarro { heroe: 2 }).codificar();
+        for codigo in [198, 199] {
+            let mut viejo = b[..b.len() - 9].to_vec();
+            viejo.push(codigo);
+            viejo.extend(3u64.to_le_bytes());
+            let e = Peticion::decodificar(&viejo).err().expect("el comando está retirado");
+            assert!(e.0.contains("OfrecerseComoMercenario"), "{}", e.0);
+        }
+    }
+
     #[test]
     fn las_ordenes_de_economia_dan_la_vuelta_por_el_registro() {
         let comandos = vec![
@@ -4630,8 +4623,6 @@ mod pruebas {
             Comando::ComprarTecnologiaAeda { heroe: 2, asentamiento: 5, tecnologia: 2 },
             Comando::EmpezarEpica { heroe: 2, asentamiento: 3, aeda: 4, tecnologia: 5 },
             Comando::AbandonarEpica { heroe: 2, asentamiento: 3, aeda: 4 },
-            Comando::OfrecerseComoMercenario { heroe: 2 },
-            Comando::RetirarOferta { heroe: 2 },
             Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Atacar, objetivo: ObjetivoMercenario::Bandidos(3), plazo: Some(3), residencia: None, pagar_con: None },
             Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Permanente, objetivo: ObjetivoMercenario::Faccion(1), plazo: None, residencia: Some(5), pagar_con: None },
             Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::AlmacenPersonal) },

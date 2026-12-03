@@ -138,7 +138,7 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         disponible_para_ejercito: false,
         equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.prestadas.keys().map(|h| pb::EquipoFijado { hueco: h.id().to_owned() }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
-        puntos_por_repartir: e.militar.heroes.get(&c.mercenario).filter(|h| h.del_motor()).map_or(0, |h| h.heroe.puntos_de_atributo.max(0) as u32),
+        puntos_por_repartir: e.militar.heroes.get(&c.mercenario).map_or(0, |h| h.heroe.puntos_de_atributo.max(0) as u32),
     }
 }
 
@@ -248,7 +248,7 @@ pub(super) fn contratos_de(n: &Nucleo, plaza: u64) -> Vec<pb::Contrato> {
     de_la_plaza.map(|c| pb::Contrato { tropas_de_premio: n.tropas_de_premio(c.mercenario).into_iter().map(|t| t.nombre().to_owned()).collect(), ..contrato(e, c) }).collect()
 }
 
-/// El tablón del campamento `c` (§3 y §10): una oferta por cada bot ofrecido en él, con el campamento, su ficha entera, su tropa (la suya, no la prestada), si está herido y lo que cobra, en oro y en monedas, por cada plazo y por el
+/// El tablón del campamento `c` (§3 y §10): una oferta por cada mercenario ofrecido en él, con el campamento, su ficha entera, su tropa (la suya, no la prestada), si está herido y lo que cobra, en oro y en monedas, por cada plazo y por el
 /// permanente, que es lo que cobraría la firma de hoy ([`Nucleo::tarifa_de`]). Por orden de héroe.
 pub(super) fn tablon(n: &Nucleo, c: u32) -> Vec<pb::OfertaMercenario> {
     tablon_de(n, &[c])

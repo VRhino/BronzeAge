@@ -57,7 +57,7 @@ impl E {
 
     /// Un mercenario de bot ofrecido, contratado por el Rey para su servicio personal a un día, y puesto en el nivel 10 (tier II) para que haya piezas que ofrecerle.
     fn personal_de_nivel_10(&mut self, m: &M) -> u64 {
-        let bot = mc::bot_ofrecido(&mut self.n, "bot", 0);
+        let bot = mc::mercenario_ofrecido(&mut self.n, "bot", 0);
         let r = mc::contratar(&mut self.n, self.rey, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(self.rey), Some(1), None);
         assert!(r.aceptada(), "{r:?}");
         self.retocar(m, |s| s.militar.heroes.get_mut(&bot).unwrap().heroe.nivel = 10);
@@ -158,7 +158,7 @@ fn solo_elige_quien_manda_y_con_una_de_las_piezas_que_se_ofrecen() {
 fn en_un_contrato_de_plaza_decide_quien_lo_firmo_si_conserva_el_cargo_y_si_no_se_aplica_la_automatica() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, mc::nucleo(m));
-    let bot = mc::bot_ofrecido(&mut e.n, "bot", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot", 0);
     let r = mc::contratar(&mut e.n, e.rey, bot, Trabajo::Defender, Objetivo::Plaza(e.plaza), Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     let plaza = e.plaza;
@@ -171,7 +171,7 @@ fn en_un_contrato_de_plaza_decide_quien_lo_firmo_si_conserva_el_cargo_y_si_no_se
     e.retocar(m, |s| s.contratos.elecciones.get_mut(&bot).unwrap().decide = ciudadano);
     assert_eq!(mc::rechazo(&mut e.n, "ciudadano", Comando::ElegirPiezaDeMercenario { heroe: ciudadano, mercenario: bot, hueco: Hueco::Casco }), rechazos::MERCENARIO_SIN_ELECCION);
     // Y si el firmante ya no tiene cargo al acabar el contrato, se aplica la automática en el acto.
-    let otro = mc::bot_ofrecido(&mut e.n, "bot2", 0);
+    let otro = mc::mercenario_ofrecido(&mut e.n, "bot2", 0);
     let r = mc::contratar(&mut e.n, e.rey, otro, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     e.retocar(m, |s| {
@@ -187,7 +187,7 @@ fn en_un_contrato_de_plaza_decide_quien_lo_firmo_si_conserva_el_cargo_y_si_no_se
 fn si_vuelve_a_ser_contratado_antes_de_elegir_se_pone_la_automatica_en_ese_momento() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, mc::nucleo(m));
-    let bot = mc::bot_ofrecido(&mut e.n, "bot", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot", 0);
     let rey = e.rey;
     let pieza = Pieza::del_catalogo("casco_media_cobre");
     let candidatas = vec![(Hueco::Casco, pieza.clone())];

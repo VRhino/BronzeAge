@@ -46,7 +46,7 @@ impl E {
         let plaza = fundar(&mut n, "fundador", 1, sitio);
         mc::residir_en(&mut n, rey, plaza);
         let cmd = mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano);
-        let bot = mc::bot_ofrecido(&mut n, "bot", 0);
+        let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
         assert!(mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
         let mut e = E { n, rey, cmd, bot, _dirs: vec![] };
         e.retocar(m, |s, cmd, bot| {
@@ -178,12 +178,12 @@ fn quien_no_es_su_comandante_ni_tiene_contrato_no_juramenta_y_un_cedido_tampoco(
     let (rey, cmd, bot) = (e.rey, e.cmd, e.bot);
     assert_eq!(mc::rechazo(&mut e.n, "rey", Comando::Juramentar { heroe: rey, mercenario: bot, pagar_con: None }), rechazos::MERCENARIO_SIN_CONTRATO);
     assert_eq!(mc::rechazo(&mut e.n, "rey", Comando::Juramentar { heroe: cmd, mercenario: bot, pagar_con: None }), rechazos::NO_AUTORIZADO);
-    let libre = mc::bot_ofrecido(&mut e.n, "bot-libre", 0);
+    let libre = mc::mercenario_ofrecido(&mut e.n, "bot-libre", 0);
     assert_eq!(mc::rechazo(&mut e.n, "cmd", Comando::Juramentar { heroe: cmd, mercenario: libre, pagar_con: None }), rechazos::MERCENARIO_SIN_CONTRATO);
 
     // Un permanente de la Facción cedido al comandante: es suyo para mandarlo, pero no para juramentarlo.
     let plaza = e.n.estado().asentamientos.keys().next().copied().expect("hay plaza");
-    let perm = mc::bot_ofrecido(&mut e.n, "bot-perm", 0);
+    let perm = mc::mercenario_ofrecido(&mut e.n, "bot-perm", 0);
     mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
     assert!(mc::contratar(&mut e.n, rey, perm, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
     e.retocar(m, |s, cmd, _| {

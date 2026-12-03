@@ -318,7 +318,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 
 | Código | Constante | Qué dice |
 |---|---|---|
-| `mercenario.solo_bots` | `MERCENARIO_SOLO_BOTS` | Solo un héroe de bot se ofrece como mercenario. |
 | `mercenario.no_ofrecido` | `MERCENARIO_NO_OFRECIDO` | El héroe no está en el tablón de ningún campamento. |
 | `mercenario.faccion_de_bots` | `MERCENARIO_FACCION_DE_BOTS` | Una Facción de bots no contrata mercenarios. |
 | `mercenario.solo_jugadores` | `MERCENARIO_SOLO_JUGADORES` | Solo un jugador contrata un Séquito: un bot no. |
@@ -334,8 +333,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.orden_fuera_de_contrato` | `MERCENARIO_ORDEN_FUERA_DE_CONTRATO` | La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato. |
 | `mercenario.orden_de_mas_rango` | `MERCENARIO_ORDEN_DE_MAS_RANGO` | Ya tiene una orden de un cargo de más rango que el de quien ordena. |
 | `mercenario.lista_invalida` | `MERCENARIO_LISTA_INVALIDA` | La lista de mercenarios de una orden está vacía, pasa de 16 o repite alguno; o la de `priorizar_sequito` no es el Séquito entero del comandante. |
-| `mercenario.prohibido` | `MERCENARIO_PROHIBIDO` | Algo que un marcado no hace nunca (declarar la guerra, aceptar misiones del tablón de la Facción o de la plaza). |
-| `mercenario.convocatoria_de_mercenarios` | `MERCENARIO_CONVOCATORIA_DE_MERCENARIOS` | A la convocatoria de un mercenario solo se unen mercenarios de su Facción con la orden de unirse a ella, nunca un ciudadano sin marca. |
 | `mercenario.marcado` | `MERCENARIO_MARCADO` | El héroe es un mercenario con marca: no deja la Facción por su cuenta ni recibe cargos, trono ni mando. |
 | `mercenario.sin_valoracion` | `MERCENARIO_SIN_VALORACION` | No hay contrato terminado de ese mercenario con la Facción que se pueda valorar: no lo hubo, ya se valoró o pasó el plazo. |
 | `mercenario.sin_lealtad` | `MERCENARIO_SIN_LEALTAD` | La lealtad de la pareja no está en el tope: no se juramenta. |
@@ -660,7 +657,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `faccion.de_bots` | `FACCION_DE_BOTS` | Un héroe humano pide entrar (o se acepta su solicitud) en una Facción de bots, la que tiene un Rey bot (2026-11-01). |
 | `faccion.llena` | `FACCION_LLENA` | Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Diplomacia_Facciones §3.5). |
 | `faccion.no_es_de_bots` | `FACCION_NO_ES_DE_BOTS` | Un héroe bot pide entrar (o se acepta su solicitud) en una Facción cuyo Rey no es bot (2026-11-01). |
-| `faccion.mercenario_ofrecido` | `FACCION_MERCENARIO_OFRECIDO` | Pide entrar en una Facción (o crearla) quien está en el tablón de un campamento como mercenario: primero retira su oferta. |
 | `residencia.cooldown` | `RESIDENCIA_COOLDOWN` | Cambió de residencia hace menos de `CIUDADANIA.cooldownCambioResidenciaDias`. |
 | `residencia.plaza_ajena` | `RESIDENCIA_PLAZA_AJENA` | Solo se reside en una plaza de la propia Facción. |
 | `residencia.ya_reside` | `RESIDENCIA_YA_RESIDE` | — |

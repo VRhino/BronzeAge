@@ -326,7 +326,7 @@ impl Ficha {
     }
 }
 
-/// Un bot ofrecido en el tablón de un campamento (§3).
+/// Un mercenario ofrecido en el tablón de un campamento (§3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Oferta {
     pub campamento: u32,

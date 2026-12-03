@@ -36,14 +36,6 @@ impl Nucleo {
         self.sequito_de(heroe).len() + reservadas >= self.plazas_de_sequito(heroe)
     }
 
-    /// Lo que fija un comandante en el equipo y el loadout de su Séquito, y el mercenario no cambia por su cuenta (`mercenario.fijado`): se mira justo después de `rechazo_por_contrato`.
-    pub(in crate::nucleo) fn rechazo_por_sequito(&self, p: &Peticion) -> Option<Respuesta> {
-        if p.admin {
-            return None;
-        }
-        self.rechazo_si_fijado(&p.comando)
-    }
-
     // ───────────────────────────── Avisos del mundo ─────────────────────────────
 
     /// Tras resolverse una batalla (decisión 19 del plan): el renombre que da ([`Nucleo::renombre_de_batalla`], antes de cerrar las órdenes, que son lo que lo explica), la XP de Mando de los comandantes

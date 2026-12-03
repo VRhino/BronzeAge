@@ -39,14 +39,14 @@ enum Salida {
 impl Nucleo {
     // ───────────────────────────── Despertar ─────────────────────────────
 
-    /// Despierta a `mercenario` para que cumpla su orden: una cita ya, que se cumple cuando acaba lo que está pasando. Los de una cuenta de bots no: los mueve su bot.
+    /// Despierta a `mercenario` para que cumpla su orden: una cita ya, que se cumple cuando acaba lo que está pasando.
     pub(super) fn despertar_mercenario(&mut self, mercenario: u64) {
-        if self.es_del_motor(mercenario) && self.estado.contratos.contratos.contains_key(&mercenario) {
+        if self.estado.contratos.contratos.contains_key(&mercenario) {
             self.citar_contrato(mercenario, SucesoContrato::Conducta, self.estado.ahora);
         }
     }
 
-    /// Despierta a quienes de `heroes` son mercenarios del motor con contrato: lo que los avisos de la puerta cuentan (llega una columna, acaba una batalla, se abre otra).
+    /// Despierta a quienes de `heroes` son mercenarios con contrato: lo que los avisos de la puerta cuentan (llega una columna, acaba una batalla, se abre otra).
     pub(super) fn despertar_mercenarios(&mut self, heroes: &[u64]) {
         heroes.iter().for_each(|&h| self.despertar_mercenario(h));
     }
@@ -67,9 +67,9 @@ impl Nucleo {
 
     // ───────────────────────────── La cita ─────────────────────────────
 
-    /// Llega una cita de conducta: da el paso que toca a `mercenario` para cumplir su orden vigente. Una cita vieja (sin contrato, sin orden, de uno de una cuenta de bots) no hace nada.
+    /// Llega una cita de conducta: da el paso que toca a `mercenario` para cumplir su orden vigente. Una cita vieja (sin contrato, sin orden) no hace nada.
     pub(super) fn conducta_de(&mut self, t: Instante, mercenario: u64) {
-        let Some(orden) = self.orden_de(mercenario).copied().filter(|_| self.es_del_motor(mercenario)) else { return };
+        let Some(orden) = self.orden_de(mercenario).copied() else { return };
         let reintento = t + self.estado.reglas.economia.contratos.reintento_conducta;
         // Una batalla en curso lo aparta: al acabar lo despierta `tras_batalla`, y por si acaso reintenta.
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {

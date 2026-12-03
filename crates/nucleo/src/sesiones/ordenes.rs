@@ -927,8 +927,6 @@ impl Ctx<'_> {
             Cuerpo::CerrarReclutamientoACiudadanos(o) => Comando::CerrarReclutamientoACiudadanos { asentamiento: self.plaza(&o.asentamiento_id)?, cerrado: o.cerrado },
 
             // ── Mercenarios por contrato (entrada 48) ──
-            Cuerpo::OfrecerseComoMercenario(_) => Comando::OfrecerseComoMercenario { heroe: self.mi_heroe()? },
-            Cuerpo::RetirarOferta(_) => Comando::RetirarOferta { heroe: self.mi_heroe()? },
             Cuerpo::ContratarMercenario(o) => Comando::ContratarMercenario {
                 heroe: self.mi_heroe()?,
                 mercenario: self.heroe(&o.mercenario_id)?,

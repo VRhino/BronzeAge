@@ -48,11 +48,11 @@ impl E {
         let plaza = fundar(&mut n, "fundador", 1, sitio);
         mc::residir_en(&mut n, rey, plaza);
         let (cmd, otro) = (mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano), mc::firmante(&mut n, "otro", 1, 0, mc::ORO, Controlador::Humano));
-        let cedido = mc::bot_ofrecido(&mut n, "bot-1", 0);
+        let cedido = mc::mercenario_ofrecido(&mut n, "bot-1", 0);
         assert!(mc::contratar(&mut n, rey, cedido, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
         mc::ok(&mut n, "rey", Comando::ProponerCesion { heroe: rey, mercenario: cedido, a: cmd });
         mc::ok(&mut n, "cmd", Comando::ResponderCesion { heroe: cmd, mercenario: cedido, acepta: true });
-        let personal = mc::bot_ofrecido(&mut n, "bot-2", 0);
+        let personal = mc::mercenario_ofrecido(&mut n, "bot-2", 0);
         let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
         mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: personal, tropa: Tropa::MiliciaLanceros, cantidad: lanceros });
         // Con Mando para dos plazas.

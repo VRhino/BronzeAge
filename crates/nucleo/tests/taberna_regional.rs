@@ -501,7 +501,7 @@ fn campamentos_de_los_bots(e: &E) -> (u32, u32, u32) {
 /// Tres bots ofrecidos: dos en campamentos de la región de `p1` y otro en uno de otra región ([`campamentos_de_los_bots`]).
 fn tres_bots(e: &mut E) -> (u64, u64, u64) {
     let (ca, cb, cc) = campamentos_de_los_bots(e);
-    (mc::bot_ofrecido(&mut e.n, "bot-a", ca), mc::bot_ofrecido(&mut e.n, "bot-b", cb), mc::bot_ofrecido(&mut e.n, "bot-c", cc))
+    (mc::mercenario_ofrecido(&mut e.n, "bot-a", ca), mc::mercenario_ofrecido(&mut e.n, "bot-b", cb), mc::mercenario_ofrecido(&mut e.n, "bot-c", cc))
 }
 
 #[test]

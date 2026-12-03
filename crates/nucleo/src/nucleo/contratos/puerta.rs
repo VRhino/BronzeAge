@@ -73,11 +73,6 @@ impl Nucleo {
         self.es_mercenario(heroe) && !self.es_marcado(heroe)
     }
 
-    /// El escalón máximo de la licencia (hasta qué tropa puede elegir quien lo manda con un premio) de `heroe`, que sigue al rango de su ficha (Mercenarios_Por_Contrato §8.3). 0: sin ficha o sin licencia.
-    pub(in crate::nucleo) fn escalon_de_licencia(&self, heroe: u64) -> u8 {
-        self.estado.contratos.fichas.get(&heroe).map_or(0, |f| f.licencia(&self.estado.reglas.economia.contratos))
-    }
-
     /// Las tropas que `mercenario` puede elegir hoy con un premio de tropa, para la vista de quien lo manda (lo hace `tropas_de_premio_de`).
     pub(crate) fn tropas_de_premio(&self, mercenario: u64) -> Vec<Tropa> {
         self.tropas_de_premio_de(mercenario)
@@ -121,7 +116,7 @@ impl Nucleo {
         tarifa(&e.contratos, plazo, u8::try_from(h.nivel).unwrap_or(u8::MAX), valor_propio, rango).expect("el plazo es uno de la tabla")
     }
 
-    /// Quita la oferta de `heroe` del tablón y se lo cuenta, si la tenía. La retira él, o se retira sola al mudarse de residencia (§3).
+    /// Quita la oferta de `heroe` del tablón y se lo cuenta, si la tenía. Se retira sola al mudarse de residencia (§3).
     pub(in crate::nucleo) fn quitar_oferta(&mut self, t: Instante, heroe: u64) -> bool {
         let Some(oferta) = self.estado.contratos.ofertas.remove(&heroe) else { return false };
         self.tr.tocar(Clase::Heroe, heroe);
@@ -196,8 +191,6 @@ impl Nucleo {
     /// Despacha los comandos de los contratos, cada uno a la función de su parte. Los del Séquito los despacha `ejecutar_sequito`.
     pub(in crate::nucleo) fn ejecutar_contratos(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
-            Comando::OfrecerseComoMercenario { heroe } => self.ofrecerse_como_mercenario(t, p, *heroe),
-            Comando::RetirarOferta { heroe } => self.retirar_oferta(t, p, *heroe),
             Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con } => {
                 self.contratar_mercenario(t, p, *heroe, *mercenario, *trabajo, *objetivo, *plazo, *residencia, *pagar_con)
             }

@@ -31,7 +31,7 @@ fn consumo_al_salir(n: &mut Nucleo, cuenta: &str, heroe: u64) -> i64 {
 fn un_mercenario_sin_contrato_no_consume_viveres_y_con_contrato_si() {
     let m = con_mundo!();
     let mut n = mc::nucleo(m);
-    let (libre, contratado, cmd) = (mc::bot_ofrecido(&mut n, "bot-1", 0), mc::bot_ofrecido(&mut n, "bot-2", 0), mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano));
+    let (libre, contratado, cmd) = (mc::mercenario_ofrecido(&mut n, "bot-1", 0), mc::mercenario_ofrecido(&mut n, "bot-2", 0), mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano));
     let humano = mc::heroe_en(&mut n, "otro", 0, Controlador::Humano);
     mc::ok(&mut n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 10_000 });
     mc::ok(&mut n, "cmd", Comando::ContratarMercenario { heroe: cmd, mercenario: contratado, trabajo: mercenarios::Trabajo::ServicioPersonal, objetivo: mercenarios::Objetivo::Heroe(cmd), plazo: Some(1), residencia: None, pagar_con: Some(nucleo::PagarCon::Monedas) });

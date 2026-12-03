@@ -49,7 +49,7 @@ impl E {
         let mut n = mc::nucleo_con(m, ajustar);
         let cmd = mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano);
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: cmd, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });
-        let bot = mc::bot_ofrecido(&mut n, "bot", 0);
+        let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
         let r = mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None);
         assert!(r.aceptada(), "{r:?}");
         let (n, _dir) = mc::retocado(m, &n, |s| {
@@ -479,7 +479,7 @@ fn el_cedido_que_vuelve_al_pool_devuelve_lo_prestado_y_deja_de_tener_nada_fijado
     let sitio = sitio_rico(&n, &m.0, 3, 1);
     let plaza = fundar(&mut n, "fundador", 1, sitio);
     mc::residir_en(&mut n, rey, plaza);
-    let perm = mc::bot_ofrecido(&mut n, "perm", 0);
+    let perm = mc::mercenario_ofrecido(&mut n, "perm", 0);
     assert!(mc::contratar(&mut n, rey, perm, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
     let cmd = mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano);
     mc::ok(&mut n, "rey", Comando::ProponerCesion { heroe: rey, mercenario: perm, a: cmd });

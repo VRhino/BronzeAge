@@ -65,7 +65,7 @@ impl E {
 
     /// Un bot en el tablón del campamento 0.
     fn bot(&mut self, cuenta: &str) -> u64 {
-        mc::bot_ofrecido(&mut self.n, cuenta, 0)
+        mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
     /// Un Gobernador de la plaza de la Facción 1, nombrado por el Rey, a la puerta del campamento 0 con 500 de oro.
@@ -315,7 +315,7 @@ fn la_entidad_del_objetivo_del_contrato_y_de_la_orden_llega_al_heroe_del_mercena
 fn el_tablon_lleva_a_cada_ofrecido_del_campamento_con_su_ficha_su_tropa_su_herida_y_una_tarifa_por_plazo() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let (con_tropa, sin_tropa, en_otro) = (e.bot("bot-1"), e.bot("bot-2"), mc::bot_ofrecido(&mut e.n, "bot-3", 1));
+    let (con_tropa, sin_tropa, en_otro) = (e.bot("bot-1"), e.bot("bot-2"), mc::mercenario_ofrecido(&mut e.n, "bot-3", 1));
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: con_tropa, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
     mc::ok(&mut e.n, "admin", Comando::HerirHeroe { heroe: con_tropa });
     let herido_hasta = e.n.heroe(con_tropa).unwrap().heroe.herido_hasta;

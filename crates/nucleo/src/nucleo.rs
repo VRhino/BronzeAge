@@ -970,7 +970,7 @@ impl Nucleo {
         if let Some(r) = self.rechazo_por_batalla(t, p) {
             return r;
         }
-        if let Some(r) = self.rechazo_por_contrato(t, p).or_else(|| self.rechazo_por_sequito(p)) {
+        if let Some(r) = self.rechazo_por_contrato(t, p) {
             return r;
         }
         match &p.comando {
@@ -1191,9 +1191,7 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
-            Comando::OfrecerseComoMercenario { .. }
-            | Comando::RetirarOferta { .. }
-            | Comando::ContratarMercenario { .. }
+            Comando::ContratarMercenario { .. }
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
             | Comando::MudarMercenario { .. }

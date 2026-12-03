@@ -84,7 +84,7 @@ impl E {
 
     /// El Rey contrata un permanente nuevo (un bot en el tablón).
     fn permanente(&mut self, cuenta: &str) -> nucleo::Respuesta {
-        let bot = mc::bot_ofrecido(&mut self.n, cuenta, 0);
+        let bot = mc::mercenario_ofrecido(&mut self.n, cuenta, 0);
         let comando = Comando::ContratarMercenario { heroe: self.rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(self.plaza), pagar_con: Some(PagarCon::Monedas) };
         mc::dar(&mut self.n, "rey", comando)
     }
@@ -132,7 +132,7 @@ fn los_mercenarios_no_ocupan_plaza_de_jugador() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     e.llenar(29);
-    let (temporal, permanente) = (mc::bot_ofrecido(&mut e.n, "bot-t", 0), mc::bot_ofrecido(&mut e.n, "bot-p", 0));
+    let (temporal, permanente) = (mc::mercenario_ofrecido(&mut e.n, "bot-t", 0), mc::mercenario_ofrecido(&mut e.n, "bot-p", 0));
     let (rey, plaza) = (e.rey, e.plaza);
     mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: temporal, trabajo: Trabajo::Defender, objetivo: Objetivo::Plaza(plaza), plazo: Some(1), residencia: None, pagar_con: None });
     mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: permanente, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
@@ -184,7 +184,7 @@ fn el_permanente_que_pasa_del_tope_se_rechaza_pero_un_temporal_no() {
     assert_eq!((propia.permanentes, propia.permanentes_maximo), (15, 15));
 
     // El número 16 no cabe en el nivel 1; un temporal sí.
-    let bot = mc::bot_ofrecido(&mut e.n, "bot-15", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-15", 0);
     let c = mc::contratar_rechazado(&mut e.n, rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
     assert_eq!(c, rechazos::MERCENARIO_TOPE_PERMANENTES);
     let r = mc::contratar(&mut e.n, rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None);
@@ -200,7 +200,7 @@ fn el_permanente_que_pasa_del_tope_se_rechaza_pero_un_temporal_no() {
     // Por encima del tope (el nivel baja) no se despide a nadie y no cabe otro.
     e.nivel(1);
     assert_eq!(e.permanentes(), 16, "nadie se despide");
-    let otro = mc::bot_ofrecido(&mut e.n, "bot-17", 0);
+    let otro = mc::mercenario_ofrecido(&mut e.n, "bot-17", 0);
     assert_eq!(mc::contratar_rechazado(&mut e.n, rey, otro, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)), rechazos::MERCENARIO_TOPE_PERMANENTES);
 }
 

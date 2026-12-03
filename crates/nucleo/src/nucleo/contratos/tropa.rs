@@ -127,6 +127,11 @@ impl Nucleo {
         }
     }
 
+    /// El escalón máximo de la licencia (hasta qué tropa puede elegir quien lo manda con un premio) de `heroe`, que sigue al rango de su ficha (Mercenarios_Por_Contrato §8.3). 0: sin ficha o sin licencia.
+    fn escalon_de_licencia(&self, heroe: u64) -> u8 {
+        self.estado.contratos.fichas.get(&heroe).map_or(0, |f| f.licencia(&self.estado.reglas.economia.contratos))
+    }
+
     /// Las tropas que `mercenario` puede elegir hoy con un premio: las entrenables en la plaza de quien lo manda hasta el escalón de su rango. Vacío sin contrato, sin premios o sin plaza.
     pub(super) fn tropas_de_premio_de(&self, mercenario: u64) -> Vec<Tropa> {
         let Some(c) = self.estado.contratos.contratos.get(&mercenario) else { return Vec::new() };

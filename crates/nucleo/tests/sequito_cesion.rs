@@ -63,7 +63,7 @@ impl E {
 
     /// Un permanente de la Facción 1, contratado por el Rey: sigue en el pool.
     fn permanente(&mut self, cuenta: &str) -> u64 {
-        let bot = mc::bot_ofrecido(&mut self.n, cuenta, 0);
+        let bot = mc::mercenario_ofrecido(&mut self.n, cuenta, 0);
         let (rey, plaza) = (self.rey, self.plaza);
         let r = mc::contratar(&mut self.n, rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
         assert!(r.aceptada(), "{r:?}");
@@ -149,9 +149,9 @@ fn solo_el_rey_o_el_embajador_proponen_ceder_un_permanente_del_pool_a_un_ciudada
     let sin_faccion = mc::heroe_en(&mut e.n, "sin", 0, Controlador::Humano);
     mc::con_cargo(&mut e.n, "rey", rey, plaza, asentamiento::Cargo::Gobernador, gob);
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: emb });
-    let (perm, otro, temporal) = (e.permanente("bot-1"), e.permanente("bot-2"), mc::bot_ofrecido(&mut e.n, "bot-t", 0));
+    let (perm, otro, temporal) = (e.permanente("bot-1"), e.permanente("bot-2"), mc::mercenario_ofrecido(&mut e.n, "bot-t", 0));
     assert!(mc::contratar(&mut e.n, rey, temporal, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3), None).aceptada());
-    let bot_ciudadano = mc::bot_ofrecido(&mut e.n, "bot-c", 0);
+    let bot_ciudadano = mc::mercenario_ofrecido(&mut e.n, "bot-c", 0);
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: bot_ciudadano, faccion: Some(1) });
 
     // Quién propone: ni un Gobernador ni un ciudadano sin cargo; el Rey y el Embajador, sí.
@@ -259,7 +259,7 @@ fn aceptar_es_gratis_cancela_las_ordenes_de_antes_y_el_cedido_cuenta_una_vez_en_
     let cuenta = e.cuenta(cmd);
     assert_eq!(mc::rechazo(&mut e.n, &cuenta, Comando::ResponderCesion { heroe: cmd, mercenario: otro, acepta: true }), rechazos::MERCENARIO_SEQUITO_LLENO);
     assert_eq!(e.propuestas(), 1, "la propuesta sigue abierta");
-    let bot = mc::bot_ofrecido(&mut e.n, "bot-p", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-p", 0);
     assert_eq!(mc::contratar_rechazado(&mut e.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None), rechazos::MERCENARIO_SEQUITO_LLENO);
 }
 
@@ -268,7 +268,7 @@ fn con_la_plaza_ocupada_por_un_personal_no_se_acepta_y_con_el_cedido_dentro_no_s
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, cmd) = (e.rey, e.ciudadano("cmd"));
-    let (personal, perm) = (mc::bot_ofrecido(&mut e.n, "bot-p", 0), e.permanente("bot-1"));
+    let (personal, perm) = (mc::mercenario_ofrecido(&mut e.n, "bot-p", 0), e.permanente("bot-1"));
     assert!(mc::contratar(&mut e.n, cmd, personal, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
     assert!(e.proponer(rey, perm, cmd).aceptada(), "proponer no mira la plaza");
     let cuenta = e.cuenta(cmd);
@@ -485,7 +485,7 @@ fn aceptar_en_batalla_reserva_la_plaza_y_la_cesion_se_hace_al_acabar() {
     assert!(e.n.estado().contratos.cesiones[&perm].aceptada);
     assert!(e.n.sequito_de(cmd).is_empty());
     assert_eq!(mc::hechos(&e.n, "mercenarios.cesion_respondida")[0].dato("reservada"), Some(1));
-    let bot = mc::bot_ofrecido(&mut e.n, "bot-p", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-p", 0);
     assert_eq!(mc::contratar_rechazado(&mut e.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None), rechazos::MERCENARIO_SEQUITO_LLENO);
     // Al cerrarse la batalla se hace.
     cerrar_batalla(&mut e.n, batalla);

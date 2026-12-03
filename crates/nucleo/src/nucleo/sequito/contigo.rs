@@ -14,7 +14,7 @@
 //!
 //! # Qué lo despierta
 //! Al cerrar cada versión ([`Nucleo::vigilar_contigo`]) se mira a los «Contigo» de los que la transición tocó al mercenario, a su comandante, a la columna del comandante o a su convocatoria: dar o cambiar
-//! la orden a «Contigo» toca al mercenario, así que también despierta. Solo se mueve a los mercenarios del motor (sin cuenta): los de una cuenta de bots se mueven con sus órdenes.
+//! la orden a «Contigo» toca al mercenario, así que también despierta.
 //!
 //! # Añadir y quitar
 //! `anadir_al_ejercito` y `quitar_del_ejercito` son del comandante sobre un miembro de su Séquito presente en el lugar donde prepara su ejército, aunque su orden no sea «Contigo»: al añadirlo se le da esa orden
@@ -43,12 +43,12 @@ enum Junto {
 impl Nucleo {
     // ───────────────────────────── Consultas ─────────────────────────────
 
-    /// El comandante de `mercenario` si es un mercenario del motor con la orden «Contigo» vigente.
+    /// El comandante de `mercenario` si tiene la orden «Contigo» vigente.
     fn comandante_contigo(&self, mercenario: u64) -> Option<u64> {
         let c = self.estado.contratos.contratos.get(&mercenario)?;
         let comandante = c.comandante()?;
         let contigo = c.orden.is_some_and(|o| o.tipo == TipoOrden::Unirse && o.objetivo == Objetivo::Heroe(comandante));
-        (contigo && self.heroe(mercenario).is_some_and(HeroeNucleo::del_motor)).then_some(comandante)
+        contigo.then_some(comandante)
     }
 
     fn ubicacion_de(&self, heroe: u64) -> Option<Ubicacion> {

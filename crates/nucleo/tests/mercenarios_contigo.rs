@@ -225,7 +225,7 @@ fn el_mercenario_de_una_cuenta_de_bots_no_lo_mueve_el_motor() {
     let m = con_mundo!();
     let (mut n, rey, del_motor) = con_rey_y_mercenario(m);
     mc::ok(&mut n, "rey", Comando::DespedirMercenario { heroe: rey, mercenario: del_motor });
-    let bot = mc::bot_ofrecido(&mut n, "bots", 0);
+    let bot = mc::mercenario_ofrecido(&mut n, "bots", 0);
     let r = mc::contratar(&mut n, rey, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(rey), Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     n.avanzar_hasta(n.ahora() + 60 * MIN);
