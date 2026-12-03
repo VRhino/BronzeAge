@@ -149,6 +149,8 @@ fn al_completar_el_contrato_por_plazo_recibe_una_pieza_de_igual_modo_un_dia_que_
         e.n.avanzar_hasta(vence - 1);
         assert_eq!(e.forjadas(), vec![], "aún no ha completado el contrato");
         e.n.avanzar_hasta(vence);
+        assert_eq!(e.forjadas(), vec![], "retenido: aún no ha completado el contrato");
+        e.n.avanzar_hasta(mc::contrato(&e.n, e.bot).unwrap().retenido_hasta.expect("retenido"));
         assert!(mc::contrato(&e.n, e.bot).is_none());
         assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())], "una pieza, sean 1 o 7 días ({plazo})");
     }

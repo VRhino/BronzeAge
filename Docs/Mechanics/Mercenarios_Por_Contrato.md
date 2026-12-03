@@ -682,6 +682,7 @@ La lealtad (§8.5): `avisosHoras` son las horas antes del vencimiento del contra
   "renovacion": 2,
   "renovacionesPorDia": 1,
   "despidoAnticipado": 10,
+  "retencionHoras": { "minima": 6, "maxima": 48 },
   "tramos": [
     { "desde": 0, "descuentoPct": 0 },
     { "desde": 25, "descuentoPct": 5 },
@@ -701,6 +702,6 @@ La lealtad (§8.5): `avisosHoras` son las horas antes del vencimiento del contra
  "mercenarios.orden_caducada", "mercenarios.mudado", "mercenarios.terminado", "mercenarios.valorado", "mercenarios.rango_subido", "mercenarios.medalla",
  "mercenarios.premio_reclamado", "mercenarios.leva_recibida", "mercenarios.cesion_propuesta", "mercenarios.cesion_respondida", "mercenarios.cesion_caducada",
  "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel", "mercenarios.aviso_vencimiento",
- "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta"]
+ "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta", "mercenarios.retenido"]
 ```
 <!-- /eventos -->

@@ -122,6 +122,7 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         cesion: e.contratos.cesiones.get(&c.mercenario).map(|x| cesion(c.mercenario, x)),
         devolucion_aplazada: c.devolucion_aplazada,
         renovacion_automatica_dias: e.contratos.renovacion_auto.get(&c.mercenario).map(|&d| u32::from(d)),
+        retenido_hasta_ms: c.retenido_hasta,
         premios: e.contratos.fichas.get(&c.mercenario).map_or(0, |f| u32::from(f.premios)),
         tropas_de_premio: vec![],
         equipamiento: None,

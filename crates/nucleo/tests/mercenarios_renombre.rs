@@ -537,7 +537,7 @@ fn el_renombre_que_apunta_el_contrato_sube_de_rango_y_da_el_premio_de_ese_rango(
     let f = e.ficha(bot);
     let del_plazo = d.plazo(3).unwrap().renombre;
     assert_eq!(f.renombre, d.rangos[1].renombre - 10 + del_plazo + d.renombre.grado_medalla[0]);
-    assert_eq!((f.rango, f.premios), (2, 1), "cruzó el rango 2 con el renombre del contrato y ganó su escuadra de premio");
+    assert_eq!((f.rango, f.premios), (2, 2), "cruzó el rango 2 con el renombre del contrato (un premio) y la Palabra cumplida de bronce le dio otro");
     let h = mc::hechos(&e.n, "mercenarios.rango_subido");
     assert_eq!((h.len(), h[0].dato("rango"), h[0].heroes.clone()), (1, Some(2), vec![bot]));
 }

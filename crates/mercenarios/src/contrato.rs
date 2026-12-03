@@ -365,6 +365,7 @@ mod pruebas {
             renombre: 0,
             cedido_a: None,
             devolucion_aplazada: false,
+            retenido_hasta: None,
         }
     }
 

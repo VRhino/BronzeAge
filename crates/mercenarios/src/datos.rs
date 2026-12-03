@@ -95,6 +95,8 @@ pub struct ReglasLealtad {
     pub renovacion: u8,
     pub renovaciones_por_dia: u8,
     pub despido_anticipado: u8,
+    /// Lo que se queda retenido un mercenario al vencer su contrato personal, de la lealtad mínima a la máxima (ms): `retencionHoras.minima` y `retencionHoras.maxima`.
+    pub retencion: (Instante, Instante),
     /// (lealtad desde la que rige, descuento en %), en orden creciente: el primero es la lealtad 0.
     pub tramos: Vec<(u8, u8)>,
 }
@@ -398,6 +400,10 @@ fn lealtad(v: &Value) -> Result<ReglasLealtad, String> {
     if tramos.first().is_none_or(|t| t.0 != 0) || !creciente(&tramos.iter().map(|t| u32::from(t.0)).collect::<Vec<_>>()) || tramos.last().is_some_and(|t| t.0 > tope) || tramos.iter().any(|t| t.1 > 100) {
         return Err("los tramos de lealtad han de empezar en 0, crecer sin pasar del tope y descontar como mucho el 100 %".into());
     }
+    let (minima, maxima) = (entero(v, "retencionHoras.minima")?, entero(v, "retencionHoras.maxima")?);
+    if minima > maxima || tope == 0 {
+        return Err("la retención ha de ir de la mínima a la máxima, y la lealtad ha de tener tope".into());
+    }
     Ok(ReglasLealtad {
         avisos,
         tope,
@@ -407,6 +413,7 @@ fn lealtad(v: &Value) -> Result<ReglasLealtad, String> {
         renovacion: byte("renovacion")?,
         renovaciones_por_dia: byte("renovacionesPorDia")?,
         despido_anticipado: byte("despidoAnticipado")?,
+        retencion: (Instante::from(minima) * MS_POR_HORA, Instante::from(maxima) * MS_POR_HORA),
         tramos,
     })
 }

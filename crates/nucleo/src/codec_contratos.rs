@@ -8,7 +8,7 @@
 //! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
 //! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 personal, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
 //! firmado_por u64 · puesto{bool · puesto: sin él, el contrato personal} · firmado_en i64 · vence opt_i64 · campamento_base u32 · orden{bool · orden} · fin_aplazado{u8: 0 ninguno,
-//! 1 plazo, 2 despido, 3 plaza perdida, 4 sin ciudadanos, 5 Facción perdida} · renombre u32 · cedido_a opt_u64 · devolucion_aplazada bool`.
+//! 1 plazo, 2 despido, 3 plaza perdida, 4 sin ciudadanos, 5 Facción perdida} · renombre u32 · cedido_a opt_u64 · devolucion_aplazada bool · retenido_hasta opt_i64`.
 //! Una orden: `tipo u8 (0 guardar, 1 ir_a, 2 atacar, 3 unirse) · objetivo · dada_por u64 · puesto{bool · puesto: sin él, la orden inicial del contrato} · dada_en i64 · vence opt_i64 ·
 //! contra opt_u64 · unido bool`.
 //! Un objetivo: `u8 (0 plaza, 1 pueblo, 2 avanzada, 3 caravana, 4 bandidos, 5 ejército, 6 convocatoria: · u64; 7 Facción · u32; 8 punto · punto; 9 héroe · u64)`.
@@ -156,7 +156,7 @@ fn contratante_leer(r: &mut Lector) -> Result<Contratante, ErrorFormato> {
 }
 
 fn contrato_escribir(w: &mut Escritor, c: &Contrato) {
-    let Contrato { mercenario, contratante, ambito, trabajo, objetivo, plazo, firmado_por, puesto_firma, firmado_en, vence, campamento_base, orden, fin_aplazado, renombre, cedido_a, devolucion_aplazada } = c;
+    let Contrato { mercenario, contratante, ambito, trabajo, objetivo, plazo, firmado_por, puesto_firma, firmado_en, vence, campamento_base, orden, fin_aplazado, renombre, cedido_a, devolucion_aplazada, retenido_hasta } = c;
     w.u64(*mercenario);
     contratante_escribir(w, *contratante);
     match ambito {
@@ -195,6 +195,7 @@ fn contrato_escribir(w: &mut Escritor, c: &Contrato) {
     w.u32(*renombre);
     w.opt_u64(*cedido_a);
     w.bool(*devolucion_aplazada);
+    w.opt_i64(*retenido_hasta);
 }
 
 fn contrato_leer(r: &mut Lector) -> Result<Contrato, ErrorFormato> {
@@ -227,6 +228,7 @@ fn contrato_leer(r: &mut Lector) -> Result<Contrato, ErrorFormato> {
         renombre: r.u32()?,
         cedido_a: r.opt_u64()?,
         devolucion_aplazada: r.bool()?,
+        retenido_hasta: r.opt_i64()?,
     })
 }
 
@@ -426,6 +428,7 @@ mod pruebas {
             renombre: 25,
             cedido_a: None,
             devolucion_aplazada: false,
+            retenido_hasta: None,
         };
         let ir_a = Orden { tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(Punto { x: 1_500, y: -2_000 }), vence: None, contra: None, unido: true, puesto: Some(Puesto::Rey), ..orden };
         let permanente = Contrato {
@@ -454,6 +457,7 @@ mod pruebas {
             trabajo: Trabajo::ServicioPersonal,
             objetivo: Objetivo::Heroe(2),
             puesto_firma: None,
+            retenido_hasta: Some(12_000),
             orden: Some(Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(2), puesto: None, vence: None, contra: None, unido: true, ..orden }),
             ..temporal.clone()
         };

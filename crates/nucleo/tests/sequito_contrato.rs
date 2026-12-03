@@ -12,7 +12,7 @@ use combate::resultado::{Razon, Resultado as ResultadoDeBatalla, ResultadoEscuad
 use comun::mercenarios as mc;
 use comun::real::{campamento, fundar, pisable, sitio_rico, M};
 use mercenarios::contrato::duracion;
-use mercenarios::{Ambito, Contratante, Fin, Objetivo, TipoOrden, Trabajo};
+use mercenarios::{Ambito, Contratante, Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::Controlador;
@@ -443,6 +443,8 @@ fn despedir_abre_la_espera_solo_para_su_comandante_y_valorar_es_suyo_durante_72_
     // Valoración: el comandante, una sola vez y dentro de las 72 h; ni la Facción ni otro.
     let (cmd2, bot2) = e.con_sequito("cmd2", 1);
     e.n.avanzar_hasta(mc::contrato(&e.n, bot2).unwrap().vence.unwrap());
+    // Vence el plazo: se queda retenido, y al acabar la retención el contrato termina por plazo.
+    e.n.avanzar_hasta(mc::contrato(&e.n, bot2).unwrap().retenido_hasta.expect("retenido"));
     libre(&e, bot2);
     assert_eq!(mc::hechos(&e.n, "mercenarios.terminado").iter().filter(|h| motivo(h) == "plazo" && h.dato("comandante") == Some(cmd2 as i64)).count(), 1);
     let t_fin = e.n.ahora();
@@ -458,6 +460,7 @@ fn despedir_abre_la_espera_solo_para_su_comandante_y_valorar_es_suyo_durante_72_
     // Fuera de las 72 h ya no.
     let (cmd3, bot3) = e.con_sequito("cmd3", 1);
     e.n.avanzar_hasta(mc::contrato(&e.n, bot3).unwrap().vence.unwrap());
+    e.n.avanzar_hasta(mc::contrato(&e.n, bot3).unwrap().retenido_hasta.expect("retenido"));
     e.n.avanzar_hasta(e.n.ahora() + valoracion);
     assert_eq!(mc::rechazo(&mut e.n, "cmd3", Comando::ValorarMercenario { heroe: cmd3, mercenario: bot3, buena: true }), rechazos::MERCENARIO_SIN_VALORACION);
 }
@@ -601,11 +604,14 @@ fn comandante_y_mercenario_viajan_en_una_columna_comun_y_con_el_comandante_herid
     let combaten: Vec<u64> = e.n.batalla(batalla).unwrap().heroes_que_combaten().collect();
     assert!(combaten.contains(&bot) && !combaten.contains(&cmd), "{combaten:?}: los sanos entran y el comandante herido no");
 
-    // El plazo vence en mitad de la batalla: el fin se aplaza hasta que acaba y entonces se cumple.
+    // El plazo vence en mitad de la batalla: el contrato personal sigue retenido, sin acabar, y al acabar la batalla también; acaba al pasar la retención.
     e.n.avanzar_hasta(mc::contrato(&e.n, bot).unwrap().vence.unwrap() + 1_000);
-    assert_eq!(mc::contrato(&e.n, bot).map(|c| c.fin_aplazado), Some(Some(Fin::Plazo)));
+    let hasta = mc::contrato(&e.n, bot).unwrap().retenido_hasta.expect("retenido");
+    assert_eq!(mc::contrato(&e.n, bot).map(|c| c.fin_aplazado), Some(None));
     assert_eq!((e.marca(bot), e.n.sequito_de(cmd)), (Some(Marca::Sequito), vec![bot]));
     cerrar_batalla(&mut e.n, batalla);
+    assert!(mc::contrato(&e.n, bot).is_some());
+    e.n.avanzar_hasta(hasta);
     libre(&e, bot);
     assert!(e.n.sequito_de(cmd).is_empty());
     assert_eq!(mc::hechos(&e.n, "mercenarios.terminado").iter().map(motivo).collect::<Vec<_>>(), vec!["plazo"]);

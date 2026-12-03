@@ -331,6 +331,7 @@ impl Nucleo {
             renombre,
             cedido_a: None,
             devolucion_aplazada: false,
+            retenido_hasta: None,
         };
         contrato.orden = orden_inicial(&d, &contrato, residencia, duena, t);
         if let Some(vence) = contrato.vence {
@@ -419,12 +420,14 @@ impl Nucleo {
     }
 
     /// Alarga `c`, ya cobrado, `plazo` días sobre el vencimiento que tenía, suma el renombre del plazo y lo cuenta (`mercenarios.prorrogado`). En un contrato personal reprograma los avisos
-    /// y suma lealtad a la pareja (§3.5, §8.5). Lo comparten la prórroga que da el comandante y la renovación automática.
+    /// y suma lealtad a la pareja (§3.5, §8.5); si estaba retenido, deja de estarlo. Lo comparten la prórroga que da el comandante y la renovación automática.
     pub(super) fn alargar_contrato(&mut self, t: Instante, c: &Contrato, firmante: u64, plazo: u8, renombre: u32, (oro, monedas): (Mil, i64)) {
         let mercenario = c.mercenario;
-        let vence = c.vence.expect("un temporal tiene vencimiento") + duracion(plazo);
+        // Retenido, ya había vencido: el plazo nuevo cuenta desde hoy.
+        let vence = c.retenido_hasta.map_or(c.vence.expect("un temporal tiene vencimiento"), |_| t) + duracion(plazo);
         let guardado = self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer");
         guardado.vence = Some(vence);
+        guardado.retenido_hasta = None;
         guardado.renombre += renombre;
         self.reponer_tropa(t, mercenario);
         self.citar_contrato(mercenario, SucesoContrato::Vence, vence);

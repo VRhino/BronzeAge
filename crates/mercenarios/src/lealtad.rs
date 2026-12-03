@@ -2,7 +2,7 @@
 //! sobre [`ReglasLealtad`](crate::datos::ReglasLealtad); el núcleo decide cuándo ocurre cada cosa.
 
 use crate::datos::ReglasLealtad;
-use base::{Mil, UNIDAD};
+use base::{Instante, Mil, UNIDAD};
 
 /// Lo que suma lealtad (§8.5). El despido, que la resta, es [`Lealtad::perder_por_despido`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +61,12 @@ impl ReglasLealtad {
     pub fn descuento_pct(&self, valor: u8) -> u32 {
         self.tramos.iter().take_while(|t| t.0 <= valor).last().map_or(0, |t| u32::from(t.1))
     }
+
+    /// Cuánto se queda retenido un mercenario al vencer su contrato personal con esa lealtad: de la mínima (lealtad 0) a la máxima (el tope), lineal y en enteros.
+    pub fn retencion(&self, valor: u8) -> Instante {
+        let (minima, maxima) = self.retencion;
+        minima + (maxima - minima) * Instante::from(valor.min(self.tope)) / Instante::from(self.tope)
+    }
 }
 
 /// Lo que queda de `oro`, la tarifa en oro entero de un contrato, con el descuento de `pct` %: siempre en oro entero, hacia arriba (como la tarifa).
@@ -75,6 +81,17 @@ mod pruebas {
     use crate::Datos;
 
     const DIA: i64 = 20_000;
+
+    #[test]
+    fn la_retencion_va_de_la_minima_a_la_maxima_en_lineal_y_en_enteros() {
+        let r = Datos::cargar().lealtad;
+        const H: i64 = 3_600_000;
+        assert_eq!((r.retencion(0), r.retencion(r.tope)), (6 * H, 48 * H), "de 6 h con la lealtad mínima a 48 h con la máxima");
+        assert_eq!(r.retencion(50), 27 * H, "a mitad de camino, la mitad");
+        assert_eq!(r.retencion(1), 6 * H + 42 * H / 100, "un punto de lealtad, un centésimo del tramo");
+        assert!((0..r.tope).all(|v| r.retencion(v) < r.retencion(v + 1)), "crece con la lealtad");
+        assert_eq!(r.retencion(u8::MAX), 48 * H, "no pasa del tope");
+    }
 
     #[test]
     fn los_tramos_dan_el_descuento_de_la_tabla_en_cada_borde() {

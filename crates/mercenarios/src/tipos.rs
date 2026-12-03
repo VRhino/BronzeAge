@@ -224,6 +224,8 @@ pub struct Contrato {
     pub cedido_a: Option<u64>,
     /// La cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe la batalla del cedido.
     pub devolucion_aplazada: bool,
+    /// Venció el plazo del contrato personal y el mercenario sigue en el Séquito, retenido, hasta este instante: su comandante aún puede renovarlo (Mercenarios_Por_Contrato §3.5).
+    pub retenido_hasta: Option<Instante>,
 }
 
 impl Contrato {

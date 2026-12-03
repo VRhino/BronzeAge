@@ -52,12 +52,34 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// Vence el plazo de `mercenario` (`SucesoContrato::Vence`): si su contrato sigue venciendo en `t`, se renueva solo si tiene la renovación automática y fondos (§3.5) y, si no, acaba por plazo;
-    /// si se prorrogó o ya acabó, esta cita quedó vieja.
+    /// Vence el plazo de `mercenario` (`SucesoContrato::Vence`): si su contrato sigue venciendo en `t`, se renueva solo si tiene la renovación automática y fondos (§3.5); si no, el personal se queda
+    /// retenido junto a su comandante ([`Nucleo::retener`]) y el resto acaba por plazo. Si ya estaba retenido y se le acaba el tiempo, acaba por plazo; si se prorrogó o ya acabó, esta cita quedó vieja.
     pub(super) fn vence_contrato(&mut self, mercenario: u64, t: Instante) {
-        if self.estado.contratos.contratos.get(&mercenario).is_some_and(|c| c.vence == Some(t)) && !self.renovar_solo(t, mercenario) {
+        let Some((retenido_hasta, vence, retiene)) = self.estado.contratos.contratos.get(&mercenario).map(|c| (c.retenido_hasta, c.vence, c.es_personal() && c.fin_aplazado.is_none())) else { return };
+        if retenido_hasta == Some(t) {
             self.terminar_contrato(t, mercenario, Fin::Plazo);
+        } else if retenido_hasta.is_none() && vence == Some(t) && !self.renovar_solo(t, mercenario) {
+            if retiene {
+                self.retener(t, mercenario);
+            } else {
+                self.terminar_contrato(t, mercenario, Fin::Plazo);
+            }
         }
+    }
+
+    /// El contrato personal de `mercenario` venció sin renovación: se queda en el Séquito, obedeciendo y ocupando su plaza, tanto tiempo como dice la lealtad de la pareja (de 6 h a 48 h). Su comandante
+    /// aún puede renovarlo; si pasa el tiempo, acaba por plazo. Quien ya tiene un fin aplazado por una batalla no se retiene: acaba como siempre.
+    fn retener(&mut self, t: Instante, mercenario: u64) {
+        let c = &self.estado.contratos.contratos[&mercenario];
+        let (comandante, ambito, contratante, cedido_a) = (c.comandante().expect("el personal tiene comandante"), c.ambito, c.contratante, c.cedido_a);
+        let valor = self.estado.contratos.lealtad.get(&(comandante, mercenario)).map_or(0, |l| l.valor);
+        let hasta = t + self.estado.reglas.economia.contratos.lealtad.retencion(valor);
+        self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer").retenido_hasta = Some(hasta);
+        self.citar_contrato(mercenario, SucesoContrato::Vence, hasta);
+        self.tocar_contratante(ambito, contratante, cedido_a);
+        self.tr.tocar(Clase::Heroe, mercenario);
+        let datos = vec![("comandante", comandante as i64), ("mercenario", mercenario as i64), ("hasta", hasta)];
+        self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario, comandante], ..EventoNucleo::nuevo("mercenarios.retenido", t, datos) });
     }
 
     /// Los contratos que el mundo acaba (§7, decisión 18 del plan), al cerrar cada versión. Un contrato solo cambia de fin por lo que toca a una Facción (su ciudadanía, la residencia de un
