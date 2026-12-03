@@ -188,6 +188,11 @@ impl Nucleo {
         self.sumar_a_la_escuadra(t, heroe, tropa, soldados)
     }
 
+    /// Las escuadras con las que sale `heroe` de su campamento (lo hace `escuadras_de_salida`): las de su loadout fijado o las que caben en su Liderazgo.
+    pub(in crate::nucleo) fn escuadras_al_salir(&self, heroe: u64) -> Vec<u64> {
+        self.escuadras_de_salida(heroe)
+    }
+
     /// Despacha los comandos de los contratos, cada uno a la función de su parte. Los del Séquito los despacha `ejecutar_sequito`.
     pub(in crate::nucleo) fn ejecutar_contratos(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {

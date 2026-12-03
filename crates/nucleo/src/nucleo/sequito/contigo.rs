@@ -22,13 +22,10 @@
 
 use super::*;
 use crate::estado::SucesoContrato;
-use ::mercenarios::conducta::{que_lleva, Candidata};
 use ::mercenarios::{Contigo, Objetivo, Orden, TipoOrden};
 use militar::columna::{Politica, TipoColumna};
 use militar::convocatoria::{lugar_de, Lugar};
-use militar::escuadra::Contenedor;
 use militar::heroe::Residencia;
-use militar::liderazgo;
 use militar::presencia::Ubicacion;
 
 use crate::nucleo::salidas::{Destino, Reservas};
@@ -81,17 +78,7 @@ impl Nucleo {
     /// Las escuadras con las que sale `heroe` del lugar `lugar` con su comandante: las de su campamento que caben en su Liderazgo o las de su loadout fijado (`conducta::que_lleva`). De visita, ninguna: su tropa ya
     /// va en su columna.
     fn escuadras_con_su_comandante(&self, heroe: u64, lugar: Lugar) -> Vec<u64> {
-        let Some(hn) = self.heroe(heroe).filter(|_| self.reside_en(heroe, lugar)) else { return Vec::new() };
-        let mr = self.militar_de(hn.faccion);
-        let candidatas: Vec<Candidata> = hn
-            .heroe
-            .escuadras
-            .iter()
-            .filter(|e| e.contenedor == Contenedor::Campamento && e.cantidad > 0 && !e.en_guarnicion && e.reserva_batalla.is_none())
-            .map(|e| Candidata { id: e.id, escalon: mr.tropas.tropa(e.tropa).escalon, cantidad: e.cantidad, coste: liderazgo::coste(&mr, e.tropa) })
-            .collect();
-        let fijado = self.estado.contratos.fijado.get(&heroe).and_then(|f| f.loadout).and_then(|id| hn.heroe.loadouts.iter().find(|l| l.id == id));
-        que_lleva(&candidatas, hn.heroe.liderazgo_base, fijado.map(|l| l.escuadras.as_slice()))
+        if self.reside_en(heroe, lugar) { self.escuadras_al_salir(heroe) } else { Vec::new() }
     }
 
     // ───────────────────────────── Despertar ─────────────────────────────

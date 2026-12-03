@@ -15,7 +15,7 @@
 use super::*;
 use crate::comando::ObjetivoAtaque;
 use combate::resolucion::Lado;
-use ::mercenarios::conducta::{paso, Paso, Sitio, Vista};
+use ::mercenarios::conducta::{paso, que_lleva, Candidata, Paso, Sitio, Vista};
 use ::mercenarios::{Orden, TipoOrden};
 use militar::columna::{Politica, TipoColumna};
 use militar::convocatoria::{lugar_de, Lugar};
@@ -25,7 +25,6 @@ use militar::inspeccion::Objetivo as Perseguido;
 use militar::liderazgo;
 use militar::persecucion::a_la_vista;
 use militar::presencia::Ubicacion;
-use std::cmp::Reverse;
 
 /// Los pasos seguidos que da como mucho un mismo aviso: salir y entrar cambian dónde está y piden volver a mirar.
 const PASOS_POR_AVISO: usize = 4;
@@ -153,27 +152,20 @@ impl Nucleo {
         hn.heroe.escuadras.iter().filter(|e| e.contenedor == Contenedor::Campamento && e.cantidad > 0 && !e.en_guarnicion && e.reserva_batalla.is_none()).map(|e| e.id).collect()
     }
 
-    /// Con las que sale al mapa: todas las suyas que caben en su Liderazgo, las de más coste primero (decisión mía: el bot las elegía por su poder), o las de su loadout fijado si su comandante le fijó uno.
-    fn escuadras_de_salida(&self, mercenario: u64) -> Vec<u64> {
+    /// Con las que sale al mapa: las de su loadout fijado si su comandante le fijó uno o, si no, las que caben en su Liderazgo (`conducta::que_lleva`).
+    pub(super) fn escuadras_de_salida(&self, mercenario: u64) -> Vec<u64> {
         let Some(hn) = self.heroe(mercenario) else { return vec![] };
-        let libres = self.escuadras_en_el_campamento(mercenario);
-        let fijado = self.estado.contratos.fijado.get(&mercenario).and_then(|f| f.loadout).and_then(|id| hn.heroe.loadouts.iter().find(|l| l.id == id));
-        if let Some(l) = fijado {
-            return libres.into_iter().filter(|e| l.escuadras.contains(e)).collect();
-        }
         let mr = self.militar_de(hn.faccion);
-        let mut con_coste: Vec<(i64, u64)> = libres.into_iter().filter_map(|id| Some((liderazgo::coste(&mr, hn.heroe.escuadra(id)?.tropa), id))).collect();
-        con_coste.sort_by_key(|&(coste, id)| (Reverse(coste), id));
-        let mut usado = 0;
-        con_coste
+        let candidatas: Vec<Candidata> = self
+            .escuadras_en_el_campamento(mercenario)
             .into_iter()
-            .filter(|&(coste, _)| {
-                let cabe = usado + coste <= hn.heroe.liderazgo_base;
-                usado += i64::from(cabe) * coste;
-                cabe
+            .filter_map(|id| {
+                let e = hn.heroe.escuadra(id)?;
+                Some(Candidata { id, escalon: mr.tropas.tropa(e.tropa).escalon, cantidad: e.cantidad, coste: liderazgo::coste(&mr, e.tropa) })
             })
-            .map(|(_, id)| id)
-            .collect()
+            .collect();
+        let fijado = self.estado.contratos.fijado.get(&mercenario).and_then(|f| f.loadout).and_then(|id| hn.heroe.loadouts.iter().find(|l| l.id == id));
+        que_lleva(&candidatas, hn.heroe.liderazgo_base, fijado.map(|l| l.escuadras.as_slice()))
     }
 
     /// Las escuadras que lleva en su columna: las que deja en una guarnición.
