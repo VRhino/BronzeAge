@@ -5,7 +5,6 @@
 //! Los hechos de la ficha (`rango_subido`, `medalla`, `premio_reclamado`, `leva_recibida`) los oye solo el mercenario: su ficha es pública en su héroe, pero lo que la hizo crecer no (§10).
 
 use super::*;
-use crate::nucleo::botin_de_objetos::Fuente;
 use crate::codec_militar::tropa_a_u8;
 use crate::estado::Dato;
 use ::mercenarios::{Ficha, Medalla};
@@ -23,13 +22,11 @@ impl Nucleo {
         self.estado.contratos.fichas.get_mut(&heroe).expect("la ficha nace con el primer ofrecimiento")
     }
 
-    /// Suma renombre a la ficha de `heroe` (§8.3). Por cada rango nuevo la ficha suma su escuadra de premio y se cuenta `mercenarios.rango_subido`; el 4 y el 5 dan además su
-    /// tabla de objetos (`BOTIN_OBJETOS.rangoMercenario`, entrada 68), a su mochila.
+    /// Suma renombre a la ficha de `heroe` (§8.3). Por cada rango nuevo la ficha suma su escuadra de premio y se cuenta `mercenarios.rango_subido`.
     pub(super) fn apuntar_renombre(&mut self, t: Instante, heroe: u64, n: u32) {
         let d = self.estado.reglas.economia.contratos.clone();
         for rango in self.ficha_mut(heroe).sumar_renombre(&d, n) {
             self.emitir_nombrando(t, "mercenarios.rango_subido", vec![], vec![heroe], vec![("heroe", heroe as i64), ("rango", i64::from(rango))]);
-            self.botin_de_objetos(t, heroe, Fuente::Mercenario(rango));
         }
     }
 
@@ -165,6 +162,15 @@ mod pruebas {
         let r = n.reclamar_premio_de_rango(0, &p, BOT, Tropa::MiliciaLanceros).expect_err("en batalla");
         assert!(matches!(r.resultado, crate::Resultado::Rechazada { codigo, .. } if codigo == rechazos::ESCUADRA_EN_BATALLA), "{r:?}");
         assert_eq!(n.estado.contratos.fichas[&BOT].premios, 1, "el premio sigue sin gastar");
+    }
+
+    /// Un mercenario no tiene mochila ni almacén de objetos (2026-12-03): el botín de objetos no le llega.
+    #[test]
+    fn un_mercenario_no_recibe_botin_de_objetos() {
+        let mut n = nucleo_con_bot();
+        n.botin_de_objetos(0, BOT, crate::nucleo::botin_de_objetos::Fuente::Alijo);
+        let h = &n.heroe(BOT).unwrap().heroe;
+        assert!(hechos(&n, "heroe.botin").is_empty() && h.mochila.casillas.is_empty() && h.almacen_objetos.casillas.is_empty());
     }
 
     #[test]

@@ -6,8 +6,7 @@
 //! pagar en cambio con sus monedas, a la tarifa en monedas (la de oro × `monedasPorOro`), en cualquier sitio.
 //! También se contrata desde la taberna de una plaza de su Facción (tanda 69 §8), sin ir al campamento, si éste cae en la región de la plaza: paga el almacén de la plaza, y firma entonces el
 //! Rey, el Embajador o el Gobernador, o con sus monedas. Los mismos firman también con el fondo de monedas de la plaza, el del impuesto de su forja (§5.1). Prorrogar sigue siendo en persona.
-//! No elige con qué cargo: las reglas puras toman el de más rango que pueda firmar ese trabajo sobre ese objetivo. El pago en oro entra en el almacén personal del mercenario hasta llenarlo y
-//! lo que no cabe desaparece: es un sumidero, y nunca bloquea una firma (decisión 9 del plan); las monedas pagadas pasan a las del mercenario.
+//! No elige con qué cargo: las reglas puras toman el de más rango que pueda firmar ese trabajo sobre ese objetivo. Lo pagado, oro o monedas, desaparece: no llega al mercenario.
 
 use super::*;
 use crate::codec_contratos::trabajo_a_u8;
@@ -18,7 +17,7 @@ use ::mercenarios::lealtad::{con_descuento, Suma};
 use ::mercenarios::{Ambito, Contrato, Ficha, Oferta, Situacion};
 use asentamiento::Recurso;
 use base::UNIDAD;
-use comercio::{de, total};
+use comercio::de;
 use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
 use politica::Marca;
@@ -158,23 +157,22 @@ impl Nucleo {
         Ok((oro, 0))
     }
 
-    /// Cobra de la `bolsa` de `heroe`, quien firma, el `(oro, monedas)` de [`Nucleo::a_cobrar`]. El oro se ingresa en el almacén personal de `mercenario` hasta donde quepa y el resto
-    /// desaparece (decisión 9 del plan); las monedas, del héroe o del fondo de la plaza, pasan a las del mercenario.
-    pub(super) fn pagar(&mut self, heroe: u64, bolsa: Bolsa, mercenario: u64, (oro, monedas): (Mil, i64)) {
+    /// Cobra de la `bolsa` de `heroe`, quien firma, el `(oro, monedas)` de [`Nucleo::a_cobrar`]. Lo pagado desaparece: el mercenario no recibe nada (Mercenarios_Por_Contrato §5.1, 2026-12-03).
+    pub(super) fn pagar(&mut self, heroe: u64, bolsa: Bolsa, (oro, monedas): (Mil, i64)) {
         let de_donde = match bolsa {
             Bolsa::Monedas => {
                 self.heroe_mut(heroe).heroe.monedas -= monedas;
-                return self.ingresar_monedas_al_mercenario(mercenario, monedas);
+                return;
             }
             Bolsa::FondoPlaza(plaza) => {
                 self.estado.asentamientos.get_mut(&plaza).expect("la plaza del fondo existe").forja.fondo -= monedas;
                 self.tr.tocar(Clase::Asentamiento, plaza);
-                return self.ingresar_monedas_al_mercenario(mercenario, monedas);
+                return;
             }
             Bolsa::AlmacenPlaza(plaza) => {
                 self.estado.asentamientos.get_mut(&plaza).expect("la plaza del almacén existe").economia.almacen.quitar(Recurso::Oro, oro);
                 self.tr.tocar(Clase::Asentamiento, plaza);
-                return self.ingresar_al_mercenario(mercenario, oro);
+                return;
             }
             Bolsa::Columna(c) => {
                 self.tr.tocar(Clase::Ejercito, c);
@@ -185,21 +183,6 @@ impl Nucleo {
         };
         *de_donde.entry(Recurso::Oro).or_insert(0) -= oro;
         de_donde.retain(|_, n| *n > 0);
-        self.ingresar_al_mercenario(mercenario, oro);
-    }
-
-    /// El oro pagado entra en el almacén personal de `mercenario` hasta donde quepa; el resto desaparece (decisión 9 del plan).
-    fn ingresar_al_mercenario(&mut self, mercenario: u64, oro: Mil) {
-        let capacidad = self.estado.reglas.economia.comercio.mercenarios.capacidad_almacen_personal;
-        let almacen = &mut self.heroe_mut(mercenario).almacen_personal;
-        let cabe = base::entero((capacidad - total(almacen)).clamp(0, oro));
-        *almacen.entry(Recurso::Oro).or_insert(0) += cabe;
-    }
-
-    /// Las monedas pagadas pasan a las del mercenario.
-    fn ingresar_monedas_al_mercenario(&mut self, mercenario: u64, monedas: i64) {
-        let m = &mut self.heroe_mut(mercenario).heroe.monedas;
-        *m = m.saturating_add(monedas);
     }
 
     // ───────────────────────────── Órdenes ─────────────────────────────
@@ -319,7 +302,7 @@ impl Nucleo {
         // La tarifa, con el oro de donde paga.
         let (oro, monedas) = self.a_cobrar(heroe, bolsa, mercenario, plazo, trabajo == Trabajo::ServicioPersonal, v)?;
 
-        self.pagar(heroe, bolsa, mercenario, (oro, monedas));
+        self.pagar(heroe, bolsa, (oro, monedas));
         self.estado.contratos.ofertas.remove(&mercenario);
         self.tr.tocar(Clase::Campamento, u64::from(oferta.campamento));
         let marca = match trabajo {
@@ -431,7 +414,7 @@ impl Nucleo {
         };
         let cobro = self.a_cobrar(heroe, bolsa, mercenario, Some(plazo), c.es_personal(), v)?;
 
-        self.pagar(heroe, bolsa, mercenario, cobro);
+        self.pagar(heroe, bolsa, cobro);
         self.alargar_contrato(t, &c, heroe, plazo, renombre, cobro);
         Ok(vec![])
     }

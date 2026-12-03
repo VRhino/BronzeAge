@@ -5,6 +5,7 @@
 mod comun;
 use asentamiento::Recurso;
 use base::{MS_POR_MINUTO, UNIDAD};
+use comun::mercenarios as mc;
 use comun::real::{self, sitio_rico, M};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
@@ -244,6 +245,21 @@ fn reclamar_es_todo_o_nada_si_no_caben_juntos_el_oro_y_el_recurso_no_se_da_nada_
     assert_eq!((x.personal(h, Recurso::Oro), x.personal(h, Recurso::Madera)), (300 * UNIDAD, 300 * UNIDAD));
     assert_eq!((x.experiencia(1) - xp, x.participacion(a, h) - participacion), (2 * UNIDAD, 10));
     assert_eq!(x.situacion(pa, "IT", h), Situacion::Reclamada);
+}
+
+/// Un mercenario no tiene almacén personal (2026-12-03): de la recompensa solo le llega la tropa.
+#[test]
+fn un_mercenario_reclama_la_recompensa_pero_el_oro_y_los_recursos_no_le_llegan() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let (h, _) = x.saliendo("ana", None);
+    let (n, _dir) = mc::retocado(m, &x.n, |s| {
+        s.contratos.fichas.insert(h, mercenarios::Ficha::nueva());
+    });
+    x.n = n;
+    x.ok("ana", reclamar(h, Dueno::Heroe(h), "HCOMPLETA"));
+    assert_eq!((x.personal(h, Recurso::Oro), x.personal(h, Recurso::Madera)), (0, 0));
+    assert_eq!(x.escuadra(h, Tropa::Honderos).cantidad, 2, "la tropa sí");
 }
 
 #[test]

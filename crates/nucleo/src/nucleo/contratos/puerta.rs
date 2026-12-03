@@ -47,6 +47,11 @@ impl Nucleo {
         }
     }
 
+    /// ¿Tiene `heroe` ficha de mercenario, ofrecido o contratado? Un mercenario no tiene mochila ni almacén personal donde recibir botín ni recompensas (Mercenarios_Por_Contrato §3.6, 2026-12-03).
+    pub(in crate::nucleo) fn es_mercenario(&self, heroe: u64) -> bool {
+        self.estado.contratos.fichas.contains_key(&heroe)
+    }
+
     /// ¿Tiene `mercenario` recibida ya su leva propia (Mercenarios_Por_Contrato §8.3)?
     pub(in crate::nucleo) fn leva_propia_recibida(&self, mercenario: u64) -> bool {
         self.estado.contratos.fichas.get(&mercenario).is_some_and(|f| f.leva_recibida)

@@ -181,9 +181,9 @@ fn el_gobernador_contrata_la_defensa_de_su_plaza_y_paga_con_el_oro_de_su_carro()
     let r = e.contratar(gob, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3));
     assert!(r.aceptada(), "{r:?}");
 
-    // Paga la tarifa del carro, que entra en el almacén del mercenario.
+    // Paga la tarifa del carro y lo pagado desaparece: no entra en el almacén del mercenario.
     assert_eq!(mc::oro_del_carro(&e.n, gob), carro - TRES_DIAS);
-    assert_eq!(mc::oro_personal(&e.n, bot), TRES_DIAS);
+    assert_eq!(mc::oro_personal(&e.n, bot), 0);
     // Entra en la Facción con su marca y sale del tablón; sigue residiendo en su campamento.
     let h = e.n.heroe(bot).unwrap();
     assert_eq!((h.faccion, h.heroe.residencia), (Some(1), Some(Residencia::Campamento(0))));
@@ -217,7 +217,7 @@ fn el_rey_contrata_un_permanente_que_pasa_a_residir_en_la_plaza_y_su_orden_es_gu
     mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
 
     assert_eq!(mc::oro_del_carro(&e.n, rey), carro - PERMANENTE);
-    assert_eq!(mc::oro_personal(&e.n, bot), PERMANENTE);
+    assert_eq!(mc::oro_personal(&e.n, bot), 0, "lo pagado desaparece");
     let h = e.n.heroe(bot).unwrap();
     assert_eq!((h.faccion, h.heroe.residencia), (Some(1), Some(Residencia::Asentamiento(plaza as u32))), "reside en la plaza");
     assert_eq!(h.residencia_cambiada_en, None, "sin cooldown");
@@ -451,26 +451,18 @@ fn la_tarifa_suma_lo_que_costaria_reclutar_su_tropa() {
 }
 
 #[test]
-fn lo_que_no_cabe_en_el_almacen_del_mercenario_desaparece_y_no_impide_la_firma() {
+fn lo_pagado_desaparece_y_el_mercenario_no_recibe_nada_ni_con_almacen_ni_con_monedas() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, plaza) = (e.rey, e.plaza);
-    let capacidad = e.n.estado().reglas.economia.comercio.mercenarios.capacidad_almacen_personal;
-    // Un bot con el almacén casi lleno: cabe 1 de oro más y la tarifa es de 2.
+    // Un bot con 1 de oro en su almacén: la tarifa de 3 días (2 de oro) no le llega ni en parte.
     let bot = mc::heroe_en(&mut e.n, "bot-1", 0, Controlador::Bot);
-    mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: bot, recurso: Recurso::Oro, cantidad: capacidad - UN_DIA });
+    mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: bot, recurso: Recurso::Oro, cantidad: UN_DIA });
     mc::ok(&mut e.n, "bot-1", Comando::OfrecerseComoMercenario { heroe: bot });
-    let carro = mc::oro_del_carro(&e.n, rey);
+    let (carro, monedas) = (mc::oro_del_carro(&e.n, rey), e.n.heroe(bot).unwrap().heroe.monedas);
     assert!(e.contratar(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3)).aceptada());
-    assert_eq!(mc::oro_personal(&e.n, bot), capacidad, "se llena y no pasa de ahí");
+    assert_eq!((mc::oro_personal(&e.n, bot), e.n.heroe(bot).unwrap().heroe.monedas), (UN_DIA, monedas));
     assert_eq!(mc::oro_del_carro(&e.n, rey), carro - TRES_DIAS, "el firmante paga la tarifa entera");
-    // Con el almacén lleno, el pago desaparece del todo.
-    let otro = mc::heroe_en(&mut e.n, "bot-2", 0, Controlador::Bot);
-    mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: otro, recurso: Recurso::Oro, cantidad: capacidad });
-    mc::ok(&mut e.n, "bot-2", Comando::OfrecerseComoMercenario { heroe: otro });
-    let carro = mc::oro_del_carro(&e.n, rey);
-    assert!(e.contratar(rey, otro, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
-    assert_eq!((mc::oro_personal(&e.n, otro), mc::oro_del_carro(&e.n, rey)), (capacidad, carro - UN_DIA));
 }
 
 #[test]
@@ -487,7 +479,7 @@ fn prorrogar_alarga_el_contrato_cobra_la_tarifa_del_plazo_y_suma_renombre() {
     assert_eq!(c.vence, Some(c0.vence.unwrap() + duracion(3)), "se suma al vencimiento, no a hoy");
     assert_eq!(c.renombre, c0.renombre + 25);
     assert_eq!((c.plazo, c.firmado_en, c.firmado_por, c.orden), (c0.plazo, c0.firmado_en, c0.firmado_por, c0.orden), "lo demás no cambia");
-    assert_eq!((mc::oro_del_carro(&e.n, gob), mc::oro_personal(&e.n, bot)), (carro - TRES_DIAS, personal + TRES_DIAS));
+    assert_eq!((mc::oro_del_carro(&e.n, gob), mc::oro_personal(&e.n, bot)), (carro - TRES_DIAS, personal));
     let h = mc::hechos(&e.n, "mercenarios.prorrogado");
     assert_eq!((h.len(), h[0].heroes.clone(), h[0].facciones.clone()), (1, vec![bot], vec![1]));
     assert_eq!((h[0].dato("plazo"), h[0].dato("oro"), h[0].dato("firmante")), (Some(3), Some(TRES_DIAS), Some(gob as i64)));
@@ -556,10 +548,10 @@ fn dentro_del_campamento_donde_reside_se_paga_con_el_almacen_personal_o_con_el_c
         pagar_con,
     };
 
-    // Sin decir con qué, paga con el almacén personal, y el pago entra en el del mercenario.
+    // Sin decir con qué, paga con el almacén personal, y el pago no llega al del mercenario.
     mc::ok(&mut e.n, "cmd", contratar(uno, 1, None));
     assert_eq!((mc::oro_personal(&e.n, rey), oro_del_carro_propio(&e.n, rey)), (personal - UN_DIA, carro));
-    assert_eq!(mc::oro_personal(&e.n, uno), UN_DIA);
+    assert_eq!(mc::oro_personal(&e.n, uno), 0);
     assert_eq!(mc::hechos(&e.n, "mercenarios.contratado")[0].dato("oro"), Some(UN_DIA));
     // Su Séquito tiene una sola plaza: lo despide para firmar el siguiente.
     mc::ok(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: rey, mercenario: uno });
@@ -569,7 +561,7 @@ fn dentro_del_campamento_donde_reside_se_paga_con_el_almacen_personal_o_con_el_c
     // Con el carro que trajo al entrar, sí.
     mc::ok(&mut e.n, "cmd", contratar(dos, 1, Some(PagarCon::Carro)));
     assert_eq!((mc::oro_personal(&e.n, rey), oro_del_carro_propio(&e.n, rey)), (personal - UN_DIA, carro - UN_DIA));
-    assert_eq!(mc::oro_personal(&e.n, dos), UN_DIA);
+    assert_eq!(mc::oro_personal(&e.n, dos), 0);
     mc::ok(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: rey, mercenario: dos });
     // Y el almacén personal pedido a propósito, en cuanto vuelve a tener oro bastante.
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: rey, recurso: Recurso::Oro, cantidad: TRES_DIAS });
@@ -637,7 +629,7 @@ fn monedas(n: &Nucleo, heroe: u64) -> i64 {
 }
 
 #[test]
-fn el_contrato_pagado_en_monedas_las_saca_del_firmante_y_las_lleva_al_mercenario() {
+fn el_contrato_pagado_en_monedas_las_saca_del_firmante_y_no_llegan_al_mercenario() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, rey, plaza) = (e.bot("bot-1"), e.rey, e.plaza);
@@ -647,7 +639,7 @@ fn el_contrato_pagado_en_monedas_las_saca_del_firmante_y_las_lleva_al_mercenario
     let (del_rey, del_bot, carro) = (monedas(&e.n, rey), monedas(&e.n, bot), mc::oro_del_carro(&e.n, rey));
     let c = Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Defender, objetivo: Objetivo::Plaza(plaza), plazo: Some(3), residencia: None, pagar_con: Some(PagarCon::Monedas) };
     mc::ok(&mut e.n, "rey", c);
-    assert_eq!((monedas(&e.n, rey), monedas(&e.n, bot)), (del_rey - tarifa, del_bot + tarifa));
+    assert_eq!((monedas(&e.n, rey), monedas(&e.n, bot)), (del_rey - tarifa, del_bot));
     assert_eq!(mc::oro_del_carro(&e.n, rey), carro, "el oro no se toca");
     assert_eq!(mc::oro_personal(&e.n, bot), 0, "ni el almacén del mercenario");
     let h = &mc::hechos(&e.n, "mercenarios.contratado")[0];
@@ -656,7 +648,7 @@ fn el_contrato_pagado_en_monedas_las_saca_del_firmante_y_las_lleva_al_mercenario
     // Prorrogar también admite las monedas, junto al mercenario o a la puerta, y cobra la tarifa del plazo.
     let (del_rey, del_bot) = (monedas(&e.n, rey), monedas(&e.n, bot));
     mc::ok(&mut e.n, "rey", Comando::ProrrogarContrato { heroe: rey, mercenario: bot, plazo: 7, pagar_con: Some(PagarCon::Monedas) });
-    assert_eq!((monedas(&e.n, rey), monedas(&e.n, bot), mc::oro_del_carro(&e.n, rey)), (del_rey - SIETE_DIAS / base::UNIDAD * por_oro, del_bot + SIETE_DIAS / base::UNIDAD * por_oro, carro));
+    assert_eq!((monedas(&e.n, rey), monedas(&e.n, bot), mc::oro_del_carro(&e.n, rey)), (del_rey - SIETE_DIAS / base::UNIDAD * por_oro, del_bot, carro));
 }
 
 #[test]

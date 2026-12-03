@@ -279,8 +279,6 @@ pub struct Botin {
     pub mision_diaria: Tabla,
     /// Un alijo abierto.
     pub alijo: Tabla,
-    /// El premio de rango de un mercenario, por rango (4 y 5).
-    pub rango_mercenario: BTreeMap<u8, Tabla>,
 }
 
 /// La forja en las plazas (`OBJETOS.forja`; Objetos_Del_Heroe §2 y §3.4).
@@ -485,7 +483,6 @@ impl Catalogo {
             unity: tabla(campo(&bo, "unity"), &objetos),
             mision_diaria: tabla(campo(&bo, "misionDiaria"), &objetos),
             alijo: tabla(campo(&bo, "alijo"), &objetos),
-            rango_mercenario: por_nivel(campo(&bo, "rangoMercenario"), &objetos),
         };
         let forja = ReglasForja::leer(campo(&ob, "forja"), &objetos);
         Catalogo {
@@ -585,7 +582,7 @@ mod pruebas {
         assert_eq!(c.botin.unity.0[5], Entrada::Fija { objeto: "plano_5".into(), cantidad: 1, probabilidad: 2, solo_si_gana: false }, "0,002 es la más pequeña");
         assert_eq!(c.botin.alijo.0[1], Entrada::UnoDe(vec![("plano_3".into(), 700), ("plano_4".into(), 300)]));
         assert_eq!(c.objetos["cofre_monturas"].tipo, Tipo::Consumible(Consumo::MonturaDe(vec![("montura_escita".into(), 700), ("montura_tesalia".into(), 250), ("montura_nisea".into(), 50)])));
-        assert_eq!((c.botin.bandidos.keys().copied().collect::<Vec<_>>(), c.botin.rango_mercenario.keys().copied().collect::<Vec<_>>()), (vec![1, 2, 3], vec![4, 5]));
+        assert_eq!(c.botin.bandidos.keys().copied().collect::<Vec<_>>(), vec![1, 2, 3]);
     }
 
     #[test]

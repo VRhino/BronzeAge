@@ -648,8 +648,6 @@ pub enum Comando {
     AcabarCesion { heroe: u64, mercenario: u64 },
     /// El comandante enciende la renovación automática del contrato personal de `mercenario` con ese plazo en días, o la apaga sin él (Mercenarios_Por_Contrato §3.5; código 245).
     ConfigurarRenovacion { heroe: u64, mercenario: u64, plazo: Option<u8> },
-    /// El comandante entrega `cantidad` de `recurso` de su carro al almacén personal de `mercenario`, de su Séquito, estando juntos (Mercenarios_Por_Contrato §3.6; código 246).
-    EntregarAlMercenario { heroe: u64, mercenario: u64, recurso: Recurso, cantidad: Mil },
     /// El comandante pone una pieza a un mercenario de su Séquito, juntos en una plaza, un pueblo o un campamento, y fija ese hueco (Mercenarios_Por_Contrato §3.7; código 250): la de la casilla
     /// `casilla` de la mochila del mercenario o, con `prestada`, de la del comandante, en préstamo.
     EquiparAMercenario { heroe: u64, mercenario: u64, casilla: u32, prestada: bool },
@@ -903,7 +901,6 @@ impl Comando {
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }
             | Comando::ConfigurarRenovacion { .. }
-            | Comando::EntregarAlMercenario { .. }
             | Comando::EquiparAMercenario { .. }
             | Comando::FijarLoadoutDeMercenario { .. }
             | Comando::SoltarEquipoDeMercenario { .. }
@@ -1353,7 +1350,6 @@ impl Comando {
             | Comando::ResponderCesion { heroe, mercenario, .. }
             | Comando::AcabarCesion { heroe, mercenario }
             | Comando::ConfigurarRenovacion { heroe, mercenario, .. }
-            | Comando::EntregarAlMercenario { heroe, mercenario, .. }
             | Comando::EquiparAMercenario { heroe, mercenario, .. }
             | Comando::FijarLoadoutDeMercenario { heroe, mercenario, .. }
             | Comando::SoltarEquipoDeMercenario { heroe, mercenario, .. }
@@ -2575,13 +2571,6 @@ impl Peticion {
                     w.u8(*dias);
                 }
             }
-            Comando::EntregarAlMercenario { heroe, mercenario, recurso, cantidad } => {
-                w.u8(246);
-                w.u64(*heroe);
-                w.u64(*mercenario);
-                w.u8(recurso_a_u8(*recurso));
-                w.i64(*cantidad);
-            }
             Comando::EquiparAMercenario { heroe, mercenario, casilla, prestada } => {
                 w.u8(250);
                 w.u64(*heroe);
@@ -3171,7 +3160,6 @@ impl Peticion {
             241 => Comando::ResponderCesion { heroe: r.u64()?, mercenario: r.u64()?, acepta: r.bool()? },
             242 => Comando::AcabarCesion { heroe: r.u64()?, mercenario: r.u64()? },
             245 => Comando::ConfigurarRenovacion { heroe: r.u64()?, mercenario: r.u64()?, plazo: if r.bool()? { Some(r.u8()?) } else { None } },
-            246 => Comando::EntregarAlMercenario { heroe: r.u64()?, mercenario: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             250 => Comando::EquiparAMercenario { heroe: r.u64()?, mercenario: r.u64()?, casilla: r.u32()?, prestada: r.bool()? },
             251 => Comando::FijarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
             252 => Comando::SoltarEquipoDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, hueco: hueco_de_u8(r.u8()?)? },
@@ -4587,7 +4575,6 @@ mod pruebas {
             Comando::AcabarCesion { heroe: 2, mercenario: 8 },
             Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: Some(3) },
             Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: None },
-            Comando::EntregarAlMercenario { heroe: 2, mercenario: 8, recurso: Recurso::Oro, cantidad: 30_000 },
             Comando::EquiparAMercenario { heroe: 2, mercenario: 8, casilla: 5, prestada: false },
             Comando::EquiparAMercenario { heroe: 2, mercenario: 8, casilla: 0, prestada: true },
             Comando::FijarLoadoutDeMercenario { heroe: 2, mercenario: 8, escuadras: vec![21, 20] },

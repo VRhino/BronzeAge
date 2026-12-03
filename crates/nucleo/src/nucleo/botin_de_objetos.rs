@@ -4,7 +4,7 @@
 //! llegó y qué fue a la mochila, qué al almacén y qué se perdió. Lo oye solo el héroe.
 //!
 //! Las fuentes: una batalla de Unity (cada héroe que participó), un campamento de bandidos destruido (dentro de las completas de la ventana del héroe), una diaria
-//! individual del tablón, un alijo, el rango 4 y el 5 de un mercenario y el objeto de la recompensa de una misión personal (este, sin tabla).
+//! individual del tablón, un alijo y el objeto de la recompensa de una misión personal (este, sin tabla).
 
 use super::*;
 use crate::estado::Dato;
@@ -21,8 +21,6 @@ pub(super) enum Fuente {
     Diaria,
     /// Un alijo abierto, a quien lo abre.
     Alijo,
-    /// El rango que alcanza un mercenario: solo el 4 y el 5 tienen tabla (Mercenarios_Por_Contrato §8.3).
-    Mercenario(u8),
 }
 
 impl Fuente {
@@ -33,7 +31,6 @@ impl Fuente {
             Fuente::Bandidos(_) => "bandidos",
             Fuente::Diaria => "diaria",
             Fuente::Alijo => "alijo",
-            Fuente::Mercenario(_) => "mercenario",
         }
     }
 }
@@ -49,7 +46,6 @@ impl Nucleo {
             Fuente::Bandidos(nivel) => (b.bandidos.get(&nivel), false),
             Fuente::Diaria => (Some(&b.mision_diaria), false),
             Fuente::Alijo => (Some(&b.alijo), false),
-            Fuente::Mercenario(rango) => (b.rango_mercenario.get(&rango), false),
         };
         let Some(tabla) = tabla.filter(|_| self.heroe(heroe).is_some()) else { return };
         let sale = tabla.tirar(gana, &mut self.estado.rng);
@@ -57,9 +53,9 @@ impl Nucleo {
     }
 
     /// Entrega a `heroe` cada objeto de `objetos` (id del catálogo y cantidad; D17 y D22): a la mochila, si no cabe al almacén de objetos y si tampoco, se pierde. Emite
-    /// `heroe.botin` con `origen` y las tres listas (`[objeto, cantidad]`), si llega algo.
+    /// `heroe.botin` con `origen` y las tres listas (`[objeto, cantidad]`), si llega algo. Un mercenario no recibe nada: no tiene mochila ni almacén de objetos.
     pub(super) fn entregar_objetos(&mut self, t: Instante, heroe: u64, origen: &'static str, objetos: Vec<(String, u32)>) {
-        if objetos.is_empty() || self.heroe(heroe).is_none() {
+        if objetos.is_empty() || self.heroe(heroe).is_none() || self.es_mercenario(heroe) {
             return;
         }
         let mr = self.estado.reglas.economia.militar.clone();
@@ -147,8 +143,6 @@ mod pruebas {
             (Fuente::Bandidos(3), Some(&b.bandidos[&3]), "bandidos"),
             (Fuente::Diaria, Some(&b.mision_diaria), "diaria"),
             (Fuente::Alijo, Some(&b.alijo), "alijo"),
-            (Fuente::Mercenario(5), Some(&b.rango_mercenario[&5]), "mercenario"),
-            (Fuente::Mercenario(3), None, "mercenario"),
             (Fuente::Bandidos(9), None, "bandidos"),
         ];
         let mut esperado = Vec::new();

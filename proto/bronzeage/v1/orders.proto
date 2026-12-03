@@ -907,14 +907,6 @@ message OrdenConfigurarRenovacion {
   optional uint32 plazo_dias = 2;
 }
 
-// El comandante entrega recursos de su carro al almacén personal de un mercenario de su Séquito (personal o cedido), estando juntos: en la misma columna, con las columnas a la puerta una de otra
-// o dentro del mismo lugar (Mercenarios_Por_Contrato §3.6). Se entrega entero o no se entrega nada.
-message OrdenEntregarAlMercenario {
-  string mercenario_id = 1;
-  string recurso = 2;  // id de catálogo
-  sint64 cantidad = 3;
-}
-
 // El comandante pone una pieza a un mercenario de su Séquito (Mercenarios_Por_Contrato §3.7), juntos en una plaza, un pueblo o un campamento: la de una casilla de la mochila del
 // mercenario o, con `prestada`, de la suya. Fija ese hueco.
 message OrdenEquiparAMercenario {
@@ -1556,7 +1548,6 @@ message Orden {
     OrdenResponderCesion responder_cesion = 206;
     OrdenAcabarCesion acabar_cesion = 207;
     OrdenConfigurarRenovacion configurar_renovacion = 208;
-    OrdenEntregarAlMercenario entregar_al_mercenario = 209;
     OrdenEquiparAMercenario equipar_a_mercenario = 213;
     OrdenFijarLoadoutDeMercenario fijar_loadout_de_mercenario = 214;
     OrdenSoltarEquipoDeMercenario soltar_equipo_de_mercenario = 215;
@@ -1564,4 +1555,6 @@ message Orden {
   }
   reserved 146;
   reserved "aparcar_caravana";
+  reserved 209;                          // antes `entregar_al_mercenario`: desde el 2026-12-03 el mercenario no tiene almacén personal
+  reserved "entregar_al_mercenario";
 }

@@ -174,8 +174,8 @@ fn un_jugador_sin_cargo_contrata_para_si_y_el_mercenario_entra_en_su_sequito_sin
     // Entra en su Séquito, que tiene una plaza y ya está llena.
     assert_eq!((e.n.sequito_de(cmd), e.n.plazas_de_sequito(cmd)), (vec![bot], 1));
     assert!(!mc::ofrecido(&e.n, bot));
-    // Paga él, con el oro de su carro, y el oro entra en el almacén del mercenario.
-    assert_eq!((carro - mc::oro_del_carro(&e.n, cmd), mc::oro_personal(&e.n, bot)), (tarifa, tarifa));
+    // Paga él, con el oro de su carro, y el oro desaparece: no entra en el almacén del mercenario.
+    assert_eq!((carro - mc::oro_del_carro(&e.n, cmd), mc::oro_personal(&e.n, bot)), (tarifa, 0));
     // Marca `sequito` en la Facción de su comandante, que no lo cuenta como ciudadano ni como miembro y no le da cargos.
     assert_eq!((e.marca(bot), e.faccion_de(bot)), (Some(Marca::Sequito), Some(1)));
     let f = e.n.faccion(1).expect("la Facción 1");
@@ -202,10 +202,10 @@ fn el_jugador_paga_con_monedas_o_con_su_almacen_personal_y_nunca_con_el_almacen_
     for forma in [nucleo::PagarCon::AlmacenPlaza, nucleo::PagarCon::FondoPlaza] {
         assert_eq!(mc::rechazo(&mut e.n, "carro", pago(cmd, a, Some(forma))), rechazos::ORDEN_FORMA_INVALIDA, "{forma:?}");
     }
-    // Con monedas: salen de él y pasan a las del mercenario; el carro no se toca.
+    // Con monedas: salen de él y no llegan al mercenario; el carro no se toca.
     let (suyas, del_bot, carro) = (monedas(&e.n, con_monedas), monedas(&e.n, a), mc::oro_del_carro(&e.n, con_monedas));
     mc::ok(&mut e.n, "monedas", pago(con_monedas, a, Some(nucleo::PagarCon::Monedas)));
-    assert_eq!((suyas - monedas(&e.n, con_monedas), monedas(&e.n, a) - del_bot, mc::oro_del_carro(&e.n, con_monedas)), (UN_DIA / base::UNIDAD * por_oro, UN_DIA / base::UNIDAD * por_oro, carro));
+    assert_eq!((suyas - monedas(&e.n, con_monedas), monedas(&e.n, a) - del_bot, mc::oro_del_carro(&e.n, con_monedas)), (UN_DIA / base::UNIDAD * por_oro, 0, carro));
     // Con el almacén personal, dentro de su campamento: entra y vuelve a salir con su oro.
     mc::ok(&mut e.n, "almacen", Comando::EntrarEnCampamento { campamento: 0, heroe: con_almacen });
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: con_almacen, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });

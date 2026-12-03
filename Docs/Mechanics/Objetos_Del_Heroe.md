@@ -351,19 +351,7 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
     {"objeto": "crisol", "cantidad": 3, "probabilidad": 1, "soloSiGana": false},
     {"unoDe": [{"objeto": "plano_3", "probabilidad": 0.7}, {"objeto": "plano_4", "probabilidad": 0.3}]},
     {"objeto": "medalla_tropa_grande", "cantidad": 1, "probabilidad": 1, "soloSiGana": false}
-  ],
-  "rangoMercenario": {
-    "4": [
-      {"objeto": "plano_4", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},
-      {"objeto": "medalla_heroe_grande", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},
-      {"objeto": "cofre_monturas", "cantidad": 1, "probabilidad": 1, "soloSiGana": false}
-    ],
-    "5": [
-      {"objeto": "plano_5", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},
-      {"objeto": "medalla_heroe_grande", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},
-      {"objeto": "cofre_monturas", "cantidad": 1, "probabilidad": 1, "soloSiGana": false}
-    ]
-  }
+  ]
 }
 ```
 <!-- /parametros -->

@@ -1204,7 +1204,6 @@ impl Nucleo {
             | Comando::ProponerCesion { .. }
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }
-            | Comando::EntregarAlMercenario { .. }
             | Comando::EquiparAMercenario { .. }
             | Comando::FijarLoadoutDeMercenario { .. }
             | Comando::SoltarEquipoDeMercenario { .. }

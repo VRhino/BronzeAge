@@ -40,7 +40,7 @@ impl Nucleo {
         let Contratante::Heroe(comandante) = c.contratante else { return false };
         let Ok(renombre) = renombre_del_plazo(&self.estado.reglas.economia.contratos, c.trabajo, Some(plazo)) else { return false };
         let Ok(cobro) = self.a_cobrar(comandante, Bolsa::Monedas, mercenario, Some(plazo), true, self.estado.version) else { return false };
-        self.pagar(comandante, Bolsa::Monedas, mercenario, cobro);
+        self.pagar(comandante, Bolsa::Monedas, cobro);
         self.alargar_contrato(t, &c, comandante, plazo, renombre, cobro);
         true
     }

@@ -128,7 +128,6 @@ impl Nucleo {
             Comando::ProponerCesion { heroe, mercenario, a } => self.proponer_cesion(t, p, *heroe, *mercenario, *a),
             Comando::ResponderCesion { heroe, mercenario, acepta } => self.responder_cesion(t, p, *heroe, *mercenario, *acepta),
             Comando::AcabarCesion { heroe, mercenario } => self.acabar_cesion(t, p, *heroe, *mercenario),
-            Comando::EntregarAlMercenario { heroe, mercenario, recurso, cantidad } => self.entregar_al_mercenario(t, p, *heroe, *mercenario, *recurso, *cantidad),
             Comando::EquiparAMercenario { heroe, mercenario, casilla, prestada } => self.equipar_a_mercenario(t, p, *heroe, *mercenario, *casilla, *prestada),
             Comando::FijarLoadoutDeMercenario { heroe, mercenario, escuadras } => self.fijar_loadout_de_mercenario(t, p, *heroe, *mercenario, escuadras),
             Comando::SoltarEquipoDeMercenario { heroe, mercenario, hueco } => self.soltar_equipo_de_mercenario(t, p, *heroe, *mercenario, *hueco),

@@ -1,4 +1,4 @@
-//! Lo que el comandante ve de cada mercenario de su Séquito para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): su mochila, sus escuadras, su Liderazgo y
+//! Lo que el comandante ve de cada mercenario de su Séquito para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): sus escuadras, su Liderazgo y
 //! dónde está, solo en el `Heroe.sequito` del comandante. Que no le llega a nadie más (ni al mercenario, ni a la Facción, ni a otro ciudadano, ni a la `VISTA`), que se va con el contrato o la cesión
 //! y que lo que cambia del mercenario le llega al comandante. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
@@ -14,7 +14,6 @@ use nucleo::proyeccion::ambito::Ambito;
 use nucleo::proyeccion::propios::{self, Espectador};
 use nucleo::proyeccion::{audiencia, ids, vista};
 use nucleo::{Clase, Comando, Nucleo};
-use objetos::Pieza;
 
 macro_rules! con_mundo {
     () => {
@@ -28,7 +27,7 @@ macro_rules! con_mundo {
     };
 }
 
-/// La Facción 1 con su Rey y dos ciudadanos, «cmd» y «otro», a la puerta del campamento 0. «cmd» tiene en su Séquito un personal (`personal`, con una pieza en la mochila y una escuadra) y un
+/// La Facción 1 con su Rey y dos ciudadanos, «cmd» y «otro», a la puerta del campamento 0. «cmd» tiene en su Séquito un personal (`personal`, con una escuadra) y un
 /// permanente cedido (`cedido`).
 struct E {
     n: Nucleo,
@@ -59,8 +58,6 @@ impl E {
         // Con Mando para dos plazas.
         let (mut n, _dir) = mc::retocado(m, &n, |s| {
             s.contratos.mando.insert(cmd, 1_620);
-            let cat = s.reglas.economia.militar.objetos.clone();
-            s.militar.heroes.get_mut(&personal).unwrap().heroe.mochila.meter(&cat, Pieza::del_catalogo("casco_pesada_cobre"), 1).unwrap();
         });
         assert!(mc::contratar(&mut n, cmd, personal, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
         E { n, rey, plaza, cmd, otro, personal, cedido, _dir }
@@ -89,21 +86,20 @@ impl E {
 
 /// ¿Lleva el contrato algo de lo que solo ve el comandante?
 fn con_detalle(c: &pb::Contrato) -> bool {
-    !c.mochila.is_empty() || !c.escuadras.is_empty() || c.liderazgo.is_some() || c.ubicacion.is_some() || c.equipamiento.is_some()
+    !c.escuadras.is_empty() || c.liderazgo.is_some() || c.ubicacion.is_some() || c.equipamiento.is_some()
 }
 
 #[test]
-fn el_comandante_ve_la_mochila_las_escuadras_el_liderazgo_y_donde_esta_cada_mercenario_de_su_sequito() {
+fn el_comandante_ve_las_escuadras_el_liderazgo_y_donde_esta_cada_mercenario_de_su_sequito() {
     let m = con_mundo!();
     let e = E::nuevo(m);
     for mercenario in [e.personal, e.cedido] {
         let c = e.del_sequito(mercenario).expect("va en su Séquito");
         let suyo = e.su_heroe(mercenario);
-        assert_eq!((&c.mochila, c.liderazgo, &c.ubicacion), (&suyo.inventario, Some(suyo.liderazgo_base), &suyo.ubicacion));
+        assert_eq!((c.liderazgo, &c.ubicacion), (Some(suyo.liderazgo_base), &suyo.ubicacion));
         assert_eq!(c.escuadras.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), suyo.escuadrones_ids);
     }
     let c = e.del_sequito(e.personal).unwrap();
-    assert_eq!(c.mochila.iter().map(|p| p.item_definition_id.as_str()).collect::<Vec<_>>(), vec!["casco_pesada_cobre"]);
     let r = militar::Reglas::cargar();
     let s = &c.escuadras[0];
     let esperada = (Tropa::MiliciaLanceros.nombre(), r.tropas.tropa(Tropa::MiliciaLanceros).unidades as u32, false, militar::liderazgo::coste(&r, Tropa::MiliciaLanceros) as u32, false);

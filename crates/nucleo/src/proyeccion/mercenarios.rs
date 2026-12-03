@@ -4,7 +4,7 @@
 //! | Mensaje | Dónde |
 //! |---|---|
 //! | `Heroe.contrato` | solo en el `HEROE` del propio mercenario (y en `ADMIN`) |
-//! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`), su mochila, sus escuadras, su Liderazgo y dónde está ([`del_sequito`]) |
+//! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`), sus escuadras, su Liderazgo y dónde está ([`del_sequito`]) |
 //! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Asentamiento.contratos` (cedidos) |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
 //! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
@@ -123,7 +123,6 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         devolucion_aplazada: c.devolucion_aplazada,
         renovacion_automatica_dias: e.contratos.renovacion_auto.get(&c.mercenario).map(|&d| u32::from(d)),
         equipamiento: None,
-        mochila: vec![],
         escuadras: vec![],
         liderazgo: None,
         ubicacion: None,
@@ -132,7 +131,7 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
     }
 }
 
-/// El contrato del mercenario `m` como lo ve su comandante en `Heroe.sequito`, y solo ahí: con lo que lleva puesto, su mochila, sus escuadras, su Liderazgo y dónde está (§10), lo que necesita para
+/// El contrato del mercenario `m` como lo ve su comandante en `Heroe.sequito`, y solo ahí: con lo que lleva puesto, sus escuadras, su Liderazgo y dónde está (§10), lo que necesita para
 /// equiparlo, fijar su loadout y saber si están juntos.
 fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
     let e = n.estado();
@@ -151,7 +150,6 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
     };
     pb::Contrato {
         equipamiento: Some(super::propios::equipamiento(&r.objetos, &h.equipo)),
-        mochila: super::propios::inventario(&r.objetos, &h.mochila),
         escuadras: h.escuadras.iter().map(escuadra).collect(),
         liderazgo: Some(h.liderazgo_base.max(0) as u32),
         ubicacion: Some(super::propios::ubicacion(h.presencia.ubicacion)),

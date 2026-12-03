@@ -122,10 +122,10 @@ message Contrato {
   repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
   optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
   // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario.
-  repeated ItemInstancia mochila = 24;       // su mochila, cada pieza con su casilla (la de `equipar_a_mercenario` sin `prestada`)
   repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
   optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
   optional UbicacionHeroe ubicacion = 27;    // dónde está
+  reserved 24;                               // antes `mochila`: desde el 2026-12-03 el mercenario no tiene mochila
 }
 
 // Una escuadra de un mercenario del Séquito, como la ve su comandante (`Contrato.escuadras`).
