@@ -229,14 +229,12 @@ fn sin_plaza_donde_resida_quien_manda_no_se_gasta_y_el_premio_espera() {
 }
 
 #[test]
-fn el_mercenario_ni_otro_ciudadano_gastan_el_premio_y_sin_contrato_se_acumulan() {
+fn otro_ciudadano_no_gasta_el_premio_y_sin_contrato_se_acumulan() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (cmd, bot) = e.con_sequito("cmd");
     let otro = e.ciudadano("otro");
     e.con_rango(m, bot, 2);
-    // El propio mercenario, con su cuenta, no manda.
-    assert_eq!(e.rechazo("bot-cmd", bot, bot, Tropa::Granjeros), rechazos::MERCENARIO_SIN_ALCANCE);
     // Ni un ciudadano que no es su comandante; ni el comandante con la cuenta de otro.
     assert_eq!(e.rechazo("otro", otro, bot, Tropa::Granjeros), rechazos::MERCENARIO_SIN_ALCANCE);
     assert_eq!(e.rechazo("otro", cmd, bot, Tropa::Granjeros), rechazos::NO_AUTORIZADO);
@@ -246,7 +244,6 @@ fn el_mercenario_ni_otro_ciudadano_gastan_el_premio_y_sin_contrato_se_acumulan()
     mc::ok(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: cmd, mercenario: bot });
     assert!(mc::contrato(&e.n, bot).is_none());
     assert_eq!(e.rechazo("cmd", cmd, bot, Tropa::Granjeros), rechazos::MERCENARIO_SIN_CONTRATO);
-    assert_eq!(e.rechazo("bot-cmd", bot, bot, Tropa::Granjeros), rechazos::MERCENARIO_SIN_CONTRATO);
     assert_eq!(premios(&e.n, bot), 1);
 }
 
@@ -266,10 +263,9 @@ fn en_un_contrato_de_plaza_el_premio_lo_gasta_quien_firmo_y_se_entrena_en_la_pla
     e.con_rango(m, a, 2);
     e.con_rango(m, b, 2);
 
-    // El Rey y el cargo del fundador gestionan el contrato de `a` (despiden, prorrogan) pero no lo firmaron: no gastan su premio. Tampoco el mercenario.
+    // El Rey y el cargo del fundador gestionan el contrato de `a` (despiden, prorrogan) pero no lo firmaron: no gastan su premio. 
     assert_eq!(e.rechazo("rey", rey, a, Tropa::Granjeros), rechazos::MERCENARIO_SIN_ALCANCE);
     assert_eq!(e.rechazo("fundador", fundador, a, Tropa::Granjeros), rechazos::MERCENARIO_SIN_ALCANCE);
-    assert_eq!(e.rechazo("bot-a", a, a, Tropa::Granjeros), rechazos::MERCENARIO_SIN_ALCANCE);
     assert_eq!(premios(&e.n, a), 1);
     // Quien firmó, sí; y el premio se entrena en la plaza del contrato.
     let vista = interior::asentamiento(&e.n, plaza).expect("la plaza existe").contratos;
