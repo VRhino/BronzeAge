@@ -1,4 +1,4 @@
-//! Ofrecerse en el tablón de un campamento, contratar y prorrogar (Mercenarios_Por_Contrato §1 a §3, §5 y §6.2). Tarea T1 del plan.
+//! Contratar y prorrogar a un mercenario ofrecido en el tablón de un campamento (Mercenarios_Por_Contrato §1 a §3, §5 y §6.2). Tarea T1 del plan.
 //!
 //! # Quién firma
 //! Firma el titular de un cargo ([`Nucleo::puestos_de`]) en persona: en el campamento del mercenario, dentro o con su columna a la puerta. Paga con el oro del carro de su columna o,
