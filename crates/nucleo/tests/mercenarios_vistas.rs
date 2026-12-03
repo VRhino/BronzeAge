@@ -347,6 +347,31 @@ fn el_tablon_lleva_a_cada_ofrecido_del_campamento_con_su_ficha_su_tropa_su_herid
     assert!(a.tarifas.iter().zip(&b.tarifas).all(|(con, sin)| con.oro > sin.oro), "la tropa se paga: {:?}", tarifas(a));
 }
 
+/// El tablón enseña lo que lleva puesto cada ofrecido, y cambiarse de equipo sube la versión del campamento: quien está dentro lo recibe sin quedarse con lo viejo.
+#[test]
+fn el_tablon_lleva_lo_que_tiene_puesto_el_ofrecido_y_se_pone_al_dia_cuando_se_cambia() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let bot = e.bot("bot-1");
+    let montura = |n: &Nucleo| tablon(n, 0, Espectador::Admin).into_iter().find(|o| o.heroe_id == ids::heroe(bot)).and_then(|o| o.equipamiento).expect("con su equipo").montura.map(|p| p.item_definition_id);
+    let suya = e.n.heroe(bot).unwrap().heroe.equipo.montura.clone().expect("nace con montura").objeto;
+    assert_eq!(montura(&e.n), Some(suya.clone()));
+    assert!(tablon(&e.n, 0, Espectador::Admin).iter().all(|o| o.equipamiento.as_ref().is_some_and(|x| x.arma.is_some())), "el arma, siempre");
+
+    // Se la quita: el tablón lo dice y el campamento sube de versión, así que se le vuelve a mandar a quien está dentro.
+    let antes = e.n.version_de(Clase::Campamento, 0);
+    mc::ok(&mut e.n, "admin", Comando::DesequiparObjeto { heroe: bot, hueco: objetos::datos::Hueco::Montura });
+    assert_eq!(montura(&e.n), None);
+    let quitada = e.n.version_de(Clase::Campamento, 0);
+    assert!(quitada > antes, "el tablón no se queda viejo");
+
+    // Y se la vuelve a poner desde la mochila.
+    let casilla = *e.n.heroe(bot).unwrap().heroe.mochila.casillas.iter().find(|(_, c)| c.pieza.objeto == suya).expect("en la mochila").0;
+    mc::ok(&mut e.n, "admin", Comando::EquiparObjeto { heroe: bot, casilla });
+    assert_eq!(montura(&e.n), Some(suya));
+    assert!(e.n.version_de(Clase::Campamento, 0) > quitada);
+}
+
 #[test]
 fn el_tablon_cobra_lo_que_dice_y_el_contratado_sale_de_el() {
     let m = con_mundo!();

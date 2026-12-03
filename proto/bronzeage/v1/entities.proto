@@ -242,6 +242,7 @@ message OfertaMercenario {
   optional int64 herido_hasta_ms = 5;
   repeated TarifaMercenario tarifas = 6;
   string campamento_id = 7;  // el campamento del tablón donde se ofrece: en el tablón de la región de una plaza vienen los de varios
+  Equipamiento equipamiento = 8;  // lo que lleva puesto: los siete huecos, lo mismo que es público en el héroe de la `VISTA`, sin mochila ni atributos
 }
 
 enum EstadoMision {
