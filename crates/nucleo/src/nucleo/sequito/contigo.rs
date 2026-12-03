@@ -262,16 +262,28 @@ impl Nucleo {
             return false;
         }
         let entra = match sitio {
-            Ubicacion::Asentamiento(a) => self.puede_entrar_en_plaza(mercenario, u64::from(a)).then(|| self.entrar_en_plaza(t, mercenario, u64::from(a))),
-            Ubicacion::Mercenarios(c) => Some(self.entrar_en_campamento(t, mercenario, c)),
-            Ubicacion::Pueblo(x) if self.pueblo(x).is_some_and(|(_, p)| p.activo()) && self.puede_entrar_en_pueblo(mercenario, x) == Some(true) => Some(self.quedar_dentro_de_visita(t, mercenario, propia, sitio)),
-            Ubicacion::Avanzada(x) if self.avanzada(x).is_some_and(|(_, v)| v.operativa()) && self.puede_entrar_en_avanzada(mercenario, x) == Some(true) => Some(self.quedar_dentro_de_visita(t, mercenario, propia, sitio)),
-            _ => None,
+            Ubicacion::Asentamiento(a) if self.puede_entrar_en_plaza(mercenario, u64::from(a)) => {
+                self.entrar_en_plaza(t, mercenario, u64::from(a));
+                true
+            }
+            Ubicacion::Mercenarios(c) => {
+                self.entrar_en_campamento(t, mercenario, c);
+                true
+            }
+            Ubicacion::Pueblo(x) if self.pueblo(x).is_some_and(|(_, p)| p.activo()) && self.puede_entrar_en_pueblo(mercenario, x) == Some(true) => {
+                self.quedar_dentro_de_visita(t, mercenario, propia, sitio);
+                true
+            }
+            Ubicacion::Avanzada(x) if self.avanzada(x).is_some_and(|(_, v)| v.operativa()) && self.puede_entrar_en_avanzada(mercenario, x) == Some(true) => {
+                self.quedar_dentro_de_visita(t, mercenario, propia, sitio);
+                true
+            }
+            _ => false,
         };
-        if entra.is_some() {
+        if entra {
             self.emitir_nombrando(t, "sequito.sigue", vec![], vec![comandante, mercenario], vec![("mercenario", mercenario as i64), ("comandante", comandante as i64), ("ejercito", 0)]);
         }
-        entra.is_some()
+        entra
     }
 
     // ───────────────────────────── La convocatoria ─────────────────────────────
