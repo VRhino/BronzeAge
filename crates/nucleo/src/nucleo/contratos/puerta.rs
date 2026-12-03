@@ -36,6 +36,13 @@ impl Nucleo {
         self.estado.contratos.contratos.contains_key(&heroe)
     }
 
+    /// Marca el tablón donde está ofrecido `heroe`, si lo está: lo que enseña de él (su ficha, lo que lleva puesto) cambió.
+    pub(in crate::nucleo) fn tocar_tablon_de(&mut self, heroe: u64) {
+        if let Some(oferta) = self.estado.contratos.ofertas.get(&heroe) {
+            self.tr.tocar(Clase::Campamento, u64::from(oferta.campamento));
+        }
+    }
+
     /// ¿Es `heroe` un mercenario personal de alguien? No usa los almacenes de la plaza de su comandante (Mercenarios_Por_Contrato §3.4); el cedido sí, como el permanente que es.
     pub(in crate::nucleo) fn es_personal(&self, heroe: u64) -> bool {
         self.estado.contratos.contratos.get(&heroe).is_some_and(Contrato::es_personal)

@@ -82,6 +82,7 @@ impl Nucleo {
             }
         }
         self.tr.tocar(Clase::Heroe, mercenario);
+        self.tocar_tablon_de(mercenario);
         let oyen: Vec<u64> = [Some(mercenario), self.estado.contratos.contratos.get(&mercenario).and_then(Contrato::comandante)].into_iter().flatten().collect();
         oyen.iter().for_each(|&h| self.tr.tocar(Clase::Heroe, h));
         self.emitir_nombrando(t, "heroe.equipo_cambiado", vec![], oyen, vec![("heroe", mercenario as i64)]);

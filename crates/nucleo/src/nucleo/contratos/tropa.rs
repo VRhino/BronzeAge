@@ -17,9 +17,7 @@ impl Nucleo {
     /// La ficha de `heroe`, que se va a cambiar: la ven él y el tablón donde esté ofrecido. Nace con el primer ofrecimiento, y nadie gana renombre ni reclama nada sin haberse ofrecido.
     pub(super) fn ficha_mut(&mut self, heroe: u64) -> &mut Ficha {
         self.tr.tocar(Clase::Heroe, heroe);
-        if let Some(oferta) = self.estado.contratos.ofertas.get(&heroe) {
-            self.tr.tocar(Clase::Campamento, u64::from(oferta.campamento));
-        }
+        self.tocar_tablon_de(heroe);
         self.estado.contratos.fichas.get_mut(&heroe).expect("la ficha nace con el primer ofrecimiento")
     }
 
@@ -307,6 +305,16 @@ mod pruebas {
 
         n.estado.contratos.ofertas.insert(BOT, ::mercenarios::Oferta { campamento: 3, desde: 0 });
         n.apuntar_medalla(0, BOT, Medalla::Leal, 1);
+        assert!(n.tr.tocados.contiene(Clase::Campamento, 3));
+    }
+
+    /// El tablón enseña lo que lleva puesto: la pieza propia que gana un ofrecido al subir de nivel también lo marca.
+    #[test]
+    fn la_pieza_propia_que_gana_un_ofrecido_marca_su_tablon() {
+        let mut n = nucleo_con_bot();
+        n.estado.contratos.ofertas.insert(BOT, ::mercenarios::Oferta { campamento: 3, desde: 0 });
+        n.poner_si_es_mejor(0, BOT, objetos::datos::Hueco::Casco, objetos::Pieza::del_catalogo("casco_ligera_cobre"));
+        assert!(n.estado.militar.heroes[&BOT].heroe.equipo.casco.is_some(), "se la pone");
         assert!(n.tr.tocados.contiene(Clase::Campamento, 3));
     }
 }
