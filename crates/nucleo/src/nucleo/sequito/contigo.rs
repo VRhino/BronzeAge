@@ -287,8 +287,10 @@ impl Nucleo {
         if self.ubicacion_de(mercenario).and_then(lugar_de) != Some(lugar) {
             return Err(Respuesta::rechazo(rechazos::SEQUITO_NO_ESTA_PRESENTE, "ese mercenario no está en el lugar donde preparas tu ejército", v));
         }
-        let escuadras = self.escuadras_con_su_comandante(mercenario, lugar);
-        self.unir_sequito_a_convocatoria(t, mercenario, id, &escuadras)?;
+        if self.estado.militar.convocatoria_de(mercenario).map(|c| c.id) != Some(id) {
+            let escuadras = self.escuadras_con_su_comandante(mercenario, lugar);
+            self.unir_sequito_a_convocatoria(t, mercenario, id, &escuadras)?;
+        }
         let actual = self.estado.contratos.contratos.get(&mercenario).and_then(|c| c.orden);
         let contigo = Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(heroe), dada_por: heroe, puesto: None, dada_en: t, vence: None, contra: None, unido: false };
         let ya_contigo = actual.is_some_and(|o| (o.tipo, o.objetivo) == (contigo.tipo, contigo.objetivo));
