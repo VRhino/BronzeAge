@@ -6,16 +6,12 @@
 
 use super::*;
 use crate::estado::Dato;
+use crate::nucleo::contratos::puerta::Desenlace;
 use ::mercenarios::lealtad::Suma;
 use ::mercenarios::mando::ClaseBatalla;
 use std::collections::BTreeMap;
 
 impl Nucleo {
-    /// El comandante del Séquito en que va `mercenario`, si va en uno.
-    fn comandante_de(&self, mercenario: u64) -> Option<u64> {
-        self.estado.contratos.contratos.get(&mercenario).and_then(Contrato::comandante)
-    }
-
     /// ¿Está conectado `heroe`? Con la salida del mundo ya pedida (la gracia de la caída) o fuera del mundo, no (Mercenarios_Por_Contrato §3.4).
     fn conectado(&self, heroe: u64) -> bool {
         self.heroe(heroe).is_some_and(|h| !h.heroe.presencia.fuera && h.heroe.presencia.desconecta_en.is_none())
@@ -37,7 +33,7 @@ impl Nucleo {
             // Cada comandante presente con los mercenarios de su Séquito que lo estaban, y si alguno guardaba lo atacado.
             let mut presentes: BTreeMap<u64, (Vec<u64>, bool)> = BTreeMap::new();
             for &m in heroes {
-                let Some(comandante) = self.comandante_de(m).filter(|c| heroes.contains(c)) else { continue };
+                let Some(comandante) = self.estado.comandante_de(m).filter(|c| heroes.contains(c)) else { continue };
                 let guardaba = defiende && gana && d.atacados.iter().any(|o| self.ordenado(m, TipoOrden::Guardar, o));
                 let (mercenarios, guardan) = presentes.entry(comandante).or_default();
                 mercenarios.push(m);
@@ -55,7 +51,7 @@ impl Nucleo {
         let xp = self.estado.reglas.economia.contratos.mando.xp.escolta;
         let mut por_comandante: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
         for &m in guardaban {
-            if let Some(comandante) = self.comandante_de(m) {
+            if let Some(comandante) = self.estado.comandante_de(m) {
                 por_comandante.entry(comandante).or_default().push(m);
             }
         }
@@ -77,9 +73,9 @@ impl Nucleo {
         self.estado.contratos.mando.insert(comandante, total);
         self.tr.tocar(Clase::Heroe, comandante);
         for &m in mercenarios {
-            self.sumar_lealtad(t, comandante, m, Suma::DiaDeServicio);
+            self.sumar_lealtad_de_pareja(t, comandante, m, Suma::DiaDeServicio);
             if victoria {
-                self.sumar_lealtad(t, comandante, m, Suma::Victoria);
+                self.sumar_lealtad_de_pareja(t, comandante, m, Suma::Victoria);
             }
         }
         let datos = vec![("comandante", comandante as i64), ("xp", i64::from(xp)), ("total", i64::from(total)), ("nivel", i64::from(nivel))];

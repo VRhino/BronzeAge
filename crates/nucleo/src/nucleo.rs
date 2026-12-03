@@ -92,6 +92,7 @@ mod puerta;
 mod residentes;
 mod rios;
 mod salidas;
+mod sequito;
 mod taberna;
 mod logros;
 mod lugar;
@@ -645,6 +646,7 @@ impl Nucleo {
             Carga::Tecnologia(suceso) => self.cita_de_tecnologia(suceso, t),
             Carga::Aeda => self.aeda_vence(id, t),
             Carga::Residentes => self.cita_de_residentes(id, t),
+            Carga::Contrato(crate::estado::SucesoContrato::VenceCesion) => self.suceso_de_sequito(crate::estado_comercio::id_de_entidad(id), crate::estado::SucesoContrato::VenceCesion, t),
             Carga::Contrato(suceso) => self.suceso_de_contrato(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Encuentro { otra, otra_generacion } => self.encuentro_vence(id, otra, otra_generacion, t),
             Carga::Externa { generador, tipo, a, b } => {
@@ -682,6 +684,7 @@ impl Nucleo {
         self.vigilar_fundaciones(t);
         // Lo que la transición cambió en el mundo puede cumplir o anular la orden de un mercenario o acabar su contrato (Mercenarios_Por_Contrato §6.3 y §7).
         self.vigilar_contratos(t);
+        self.vigilar_sequito(t);
         // Quien entra, sale, se muda o aparca marca el interior de su plaza (solo con sesiones).
         self.marcar_interiores();
         // Una relación que nace o acaba cambia la Liga de todas las Facciones de la de sus dos extremos (5H: viaja en cada Facción).
@@ -690,10 +693,7 @@ impl Nucleo {
         let escuadras: Vec<u64> = self.tr.tocados.de(Clase::Heroe).iter().filter_map(|h| self.estado.militar.heroes.get(h)).flat_map(|h| h.heroe.escuadras.iter().map(|e| e.id)).collect();
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
         // El `HEROE` del comandante enseña lo de cada mercenario de su Séquito (`Heroe.sequito`): lo que toca al mercenario o a una de sus escuadras toca a su comandante.
-        let tocados = &self.tr.tocados;
-        let tocado = |m: u64| tocados.contiene(Clase::Heroe, m) || self.heroe(m).is_some_and(|h| h.heroe.escuadras.iter().any(|s| tocados.contiene(Clase::Escuadra, s.id)));
-        let comandantes: Vec<u64> = self.estado.contratos.contratos.values().filter_map(|c| c.comandante().filter(|_| tocado(c.mercenario))).collect();
-        self.tr.tocar_todos(Clase::Heroe, comandantes);
+        self.tocar_comandantes();
         self.auditar_cambios();
         if self.tr.tocados.esta_vacio() && self.tr.eventos.is_empty() && !forzar {
             return false;
@@ -966,7 +966,7 @@ impl Nucleo {
         if let Some(r) = self.rechazo_por_batalla(t, p) {
             return r;
         }
-        if let Some(r) = self.rechazo_por_contrato(t, p) {
+        if let Some(r) = self.rechazo_por_contrato(t, p).or_else(|| self.rechazo_por_sequito(p)) {
             return r;
         }
         match &p.comando {
@@ -1193,19 +1193,22 @@ impl Nucleo {
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
             | Comando::MudarMercenario { .. }
-            | Comando::PriorizarSequito { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
+            | Comando::ConfigurarRenovacion { .. }
+            | Comando::ReclamarPremioDeRango { .. } => match self.ejecutar_contratos(t, p) {
+                Ok(ids) => creadas.extend(ids),
+                Err(r) => return r,
+            },
+            Comando::PriorizarSequito { .. }
             | Comando::ProponerCesion { .. }
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }
-            | Comando::ConfigurarRenovacion { .. }
             | Comando::EntregarAlMercenario { .. }
             | Comando::EquiparAMercenario { .. }
             | Comando::FijarLoadoutDeMercenario { .. }
             | Comando::SoltarEquipoDeMercenario { .. }
-            | Comando::SoltarLoadoutDeMercenario { .. }
-            | Comando::ReclamarPremioDeRango { .. } => match self.ejecutar_contratos(t, p) {
+            | Comando::SoltarLoadoutDeMercenario { .. } => match self.ejecutar_sequito(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },

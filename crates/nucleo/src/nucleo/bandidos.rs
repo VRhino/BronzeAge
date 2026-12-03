@@ -31,7 +31,7 @@
 //! —suelta, con escolta de tropa cedida o sin ella, o adjunta a una columna sin héroes sanos— se resuelve **siempre con números**, haya servidores o no. Un campamento no vuelve a
 //! acosar a la misma columna mientras se conserve su batalla ([`Nucleo::acoso_ya_jugado`]).
 
-use super::contratos::Desenlace;
+use super::contratos::puerta::Desenlace;
 use super::*;
 use super::botin_de_objetos::Fuente;
 use crate::estado::{SucesoCombate, PRIO_BANDIDOS};

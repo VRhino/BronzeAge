@@ -13,15 +13,13 @@ use super::*;
 use crate::codec_contratos::trabajo_a_u8;
 use crate::comando::PagarCon;
 use crate::estado_militar::Relacion;
-use ::mercenarios::contrato::{ambito_de, duracion, objetivo_valido, orden_inicial, puesto_para_firmar, renombre_del_plazo, tarifa, tarifa_en_monedas, ErrorFirma};
+use ::mercenarios::contrato::{ambito_de, duracion, objetivo_valido, orden_inicial, puesto_para_firmar, renombre_del_plazo, tarifa_en_monedas, ErrorFirma};
 use ::mercenarios::lealtad::{con_descuento, Suma};
-use ::mercenarios::{Ambito, Contrato, Ficha, Oferta, Puesto, Situacion};
-use asentamiento::datos::UNO;
-use asentamiento::{Cargo, Recurso};
+use ::mercenarios::{Ambito, Contrato, Ficha, Oferta, Situacion};
+use asentamiento::Recurso;
 use base::UNIDAD;
 use comercio::{de, total};
 use militar::heroe::Residencia;
-use militar::mercenarios::precio;
 use militar::presencia::Ubicacion;
 use politica::Marca;
 
@@ -70,50 +68,7 @@ impl Nucleo {
         }
     }
 
-    /// Los cargos con los que `heroe` firma u ordena (§3, §6.5), de más rango a menos: el trono y la embajada de su Facción y, si reside en una plaza suya, los cargos locales que
-    /// ocupa en ella. Un marcado no tiene ninguno.
-    pub(super) fn puestos_de(&self, heroe: u64) -> Vec<Puesto> {
-        let Some(h) = self.heroe(heroe) else { return Vec::new() };
-        let Some(f) = h.faccion.and_then(|f| self.faccion(f)) else { return Vec::new() };
-        let mut puestos = Vec::new();
-        if f.rey == Some(heroe) {
-            puestos.push(Puesto::Rey);
-        }
-        if f.embajador == Some(heroe) {
-            puestos.push(Puesto::Embajador);
-        }
-        if let Some(Residencia::Asentamiento(a)) = h.heroe.residencia {
-            let id = u64::from(a);
-            if let Some(plaza) = self.estado.asentamientos.get(&id).filter(|p| p.faccion == f.id) {
-                let locales = [(Cargo::General, Puesto::General(id)), (Cargo::Gobernador, Puesto::Gobernador(id)), (Cargo::MaestroCaravanas, Puesto::MaestroCaravanas(id))];
-                puestos.extend(locales.into_iter().filter(|&(cargo, _)| plaza.cargos.es_titular(cargo, heroe)).map(|(_, puesto)| puesto));
-            }
-        }
-        puestos
-    }
-
-    /// Lo que cobra hoy el tablón por contratar a `mercenario`: `plazo` son los días de un temporal, o `None` el permanente. Su valor es 20 de oro por nivel más lo que costaría
-    /// reclutar hoy cada escuadra suya, no prestada, con los soldados que tiene, sin recargo de reputación ni descuento (duda 1 del plan); lo demás lo hace
-    /// [`::mercenarios::contrato::tarifa`]. El plazo ha de ser uno de la tabla.
-    pub(crate) fn tarifa_de(&self, mercenario: u64, plazo: Option<u8>) -> Mil {
-        let e = &self.estado.reglas.economia;
-        let h = &self.heroe(mercenario).expect("el mercenario existe").heroe;
-        let valor_tropa = h.escuadras.iter().filter(|s| s.prestada.is_none()).map(|s| precio(&e.militar, e.militar.tropas.tropa(s.tropa), s.cantidad, UNO, false)).sum();
-        // Sin ficha todavía, el rango es el primero.
-        let rango = self.estado.contratos.fichas.get(&mercenario).map_or(1, |f| f.rango);
-        tarifa(&e.contratos, plazo, u8::try_from(h.nivel).unwrap_or(u8::MAX), valor_tropa, rango).expect("el plazo es uno de la tabla")
-    }
-
     // ───────────────────────────── Ayudas ─────────────────────────────
-
-    /// Quita la oferta de `heroe` del tablón y se lo cuenta, si la tenía. La retira él, o se retira sola al mudarse de residencia (§3).
-    pub(in crate::nucleo) fn quitar_oferta(&mut self, t: Instante, heroe: u64) -> bool {
-        let Some(oferta) = self.estado.contratos.ofertas.remove(&heroe) else { return false };
-        self.tr.tocar(Clase::Heroe, heroe);
-        self.tr.tocar(Clase::Campamento, u64::from(oferta.campamento));
-        self.emitir_nombrando(t, "mercenarios.oferta_retirada", vec![], vec![heroe], vec![("heroe", heroe as i64), ("campamento", i64::from(oferta.campamento))]);
-        true
-    }
 
     /// De dónde paga `heroe` en el campamento `campamento` (el del tablón al contratar, el base al prorrogar), donde ya se sabe que está: `pagar_con` o, sin él, el carro de la columna
     /// que lleva si va en una y, si no (dentro del campamento donde reside), su almacén personal. El almacén personal solo vale en el campamento donde reside
@@ -246,31 +201,6 @@ impl Nucleo {
         *m = m.saturating_add(monedas);
     }
 
-    /// Su comandante acaba de cambiar de Facción (`tras_cambiar_de_faccion`): su Séquito personal le sigue con su contrato (Mercenarios_Por_Contrato §3.4). La marca `sequito` pasa a la nueva Facción, o desaparece si
-    /// se queda sin ella, y las órdenes de guardar de la vieja caducan porque ya no son de la Facción de quien manda. Un cedido no: su contrato es de la Facción que el comandante deja, y vuelve al pool (§6.3).
-    pub(in crate::nucleo) fn sequito_sigue_a_su_comandante(&mut self, t: Instante, comandante: u64) {
-        let nueva = self.estado.politica.facciones.faccion_de(comandante);
-        for mercenario in self.sequito_de(comandante) {
-            if self.estado.contratos.contratos[&mercenario].faccion().is_some_and(|f| Some(f) != nueva) {
-                self.devolver_al_pool(t, mercenario);
-                continue;
-            }
-            let fs = &mut self.estado.politica.facciones;
-            let antes = fs.faccion_de(mercenario);
-            if antes == nueva {
-                continue;
-            }
-            if fs.marca_de(mercenario).is_some() {
-                fs.quitar(mercenario);
-            }
-            if let Some(f) = nueva {
-                fs.otorgar_marcado(f, mercenario, Marca::Sequito).expect("el mercenario ya no tiene Facción y la del comandante existe");
-            }
-            self.tras_cambiar_de_faccion(t, mercenario, antes);
-            self.vigilar_orden(t, mercenario);
-        }
-    }
-
     // ───────────────────────────── Órdenes ─────────────────────────────
 
     /// `ofrecerse_como_mercenario` (§3): un bot sin Facción, residente de un campamento y dentro de él, se pone en su tablón. La primera vez nace su ficha y recibe su leva propia (§8.3): devuelve sus escuadras nuevas.
@@ -343,6 +273,7 @@ impl Nucleo {
         match contratante {
             Contratante::Faccion(f) if self.es_faccion_de_bots(f) => return Err(rechazo(MERCENARIO_FACCION_DE_BOTS, "las Facciones de bots no contratan")),
             Contratante::Heroe(_) if self.es_bot(heroe) => return Err(rechazo(MERCENARIO_SOLO_JUGADORES, "un bot no contrata un Séquito")),
+            // shortcut: la firma de un Séquito pregunta al Séquito si queda plaza; invertirlo pide que contratar pase por él con el dato ya calculado, y se hará cuando el Séquito sea el que contrate (paso 2 del diseño).
             Contratante::Heroe(_) if self.sequito_lleno(heroe) => return Err(rechazo(MERCENARIO_SEQUITO_LLENO, "tu Séquito no tiene plaza libre")),
             _ => {}
         }
@@ -442,14 +373,6 @@ impl Nucleo {
         let (heroes, facciones) = Self::oyen(mercenario, contratante);
         self.tr.emitir(&self.estado, EventoNucleo { heroes, facciones, ..EventoNucleo::nuevo("mercenarios.contratado", t, datos) });
         Ok(vec![])
-    }
-
-    /// ¿Van `a` y `b` en columnas, la misma o dos a la puerta una de otra (`radioPuerta`)?
-    pub(super) fn columnas_juntas(&self, a: u64, b: u64, t: Instante) -> bool {
-        match (self.columna_del_heroe(a), self.columna_del_heroe(b)) {
-            (Some(a), Some(b)) => a.posicion_en(t).dist(b.posicion_en(t)) <= self.radio_puerta(),
-            _ => false,
-        }
     }
 
     /// `prorrogar_contrato` (§6.2): quien podría firmar hoy el contrato temporal lo alarga `plazo` días, en persona y pagando la tarifa de ese plazo con el rango de hoy: en el campamento

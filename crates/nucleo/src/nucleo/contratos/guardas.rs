@@ -38,19 +38,9 @@ fn objetivo_de_persecucion(o: Perseguido) -> Objetivo {
 impl Nucleo {
     // ───────────────────────────── Consultas ─────────────────────────────
 
-    /// ¿Es `heroe` un mercenario contratado, un ciudadano con marca? Su contrato y su marca nacen y acaban juntos, y el contrato es lo que se mira en cada orden: un mapa pequeño.
-    pub(in crate::nucleo) fn es_marcado(&self, heroe: u64) -> bool {
-        self.estado.contratos.contratos.contains_key(&heroe)
-    }
-
     /// La orden vigente de `heroe`, si es un mercenario contratado y tiene una.
     pub(super) fn orden_de(&self, heroe: u64) -> Option<&Orden> {
         self.estado.contratos.contratos.get(&heroe)?.orden.as_ref()
-    }
-
-    /// ¿Tiene `heroe` vigente un `guardar` de esta avanzada? Es la única excepción a `avanzada.no_resides` (§6.1): quien la guarda guarnece sin residir en su plaza madre.
-    pub(in crate::nucleo) fn guarda_la_avanzada(&self, heroe: u64, avanzada: u64) -> bool {
-        self.orden_de(heroe).is_some_and(|o| o.tipo == TipoOrden::Guardar && o.objetivo == Objetivo::Avanzada(avanzada))
     }
 
     /// El bando en que está `objetivo` en la batalla `b`, si es parte de ella: lo que se ataca (una plaza, un pueblo, una avanzada, una caravana, unos bandidos) está en el bando que
@@ -136,7 +126,7 @@ impl Nucleo {
     /// Se mira justo después de `rechazo_por_batalla`, antes de despachar cualquier orden. El héroe que se mira es el que nombra la orden, el Líder de la columna en las que nombran
     /// una columna y, al ceder el liderazgo, el sucesor. Se sale pronto cuando no hay contratos ni ofertas y, en cada orden, cuando ese héroe no tiene contrato ni oferta: esto se llama
     /// en todas las órdenes de la partida.
-    pub(in crate::nucleo) fn rechazo_por_contrato(&self, t: Instante, p: &Peticion) -> Option<Respuesta> {
+    pub(super) fn rechazo_de_guardas(&self, t: Instante, p: &Peticion) -> Option<Respuesta> {
         let c = &self.estado.contratos;
         if p.admin || (c.contratos.is_empty() && c.ofertas.is_empty()) {
             return None;
@@ -147,7 +137,6 @@ impl Nucleo {
             Comando::DeclararGuerra { heroe, .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no declara la guerra"),
             Comando::ConvocarEjercito { heroe, .. } => self.convoca_para_atacar(*heroe),
             Comando::AceptarMision { heroe, dueno: Dueno::Faccion(_) | Dueno::Asentamiento(_), .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no acepta las misiones del tablón de la Facción ni de la plaza"),
-            Comando::EquiparObjeto { .. } | Comando::DesequiparObjeto { .. } | Comando::GuardarLoadout { .. } | Comando::BorrarLoadout { .. } => self.rechazo_si_fijado(&p.comando),
             Comando::Atacar { heroe, declara_guerra: true, .. } => self.prohibido_al_marcado(*heroe, "un mercenario contratado no declara la guerra: solo ataca con la guerra ya declarada"),
             Comando::Atacar { heroe, objetivo, declara_guerra: false } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_ataque(*objetivo)),
             Comando::Perseguir { heroe, objetivo } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_persecucion(*objetivo)),
@@ -179,8 +168,12 @@ impl Nucleo {
                 let quien = self.ejercito(*ejercito)?.columna.participantes.iter().map(|x| x.heroe).find(|&h| self.cuenta_de(h) == Some(p.actor.as_str()))?;
                 self.sin_almacen_de_la_faccion(quien)
             }
-            // Lo demás lo hace un mercenario como cualquier ciudadano de su Facción.
-            Comando::CrearEjercito { .. }
+            // Lo que fija un comandante en el equipo y el loadout de su Séquito lo mira el Séquito (`Nucleo::rechazo_por_sequito`); lo demás lo hace un mercenario como cualquier ciudadano de su Facción.
+            Comando::EquiparObjeto { .. }
+            | Comando::DesequiparObjeto { .. }
+            | Comando::GuardarLoadout { .. }
+            | Comando::BorrarLoadout { .. }
+            | Comando::CrearEjercito { .. }
             | Comando::MarcharA { .. }
             | Comando::Estacionar { .. }
             | Comando::MarchaForzada { .. }

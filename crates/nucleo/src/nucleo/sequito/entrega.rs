@@ -1,6 +1,5 @@
 //! La entrega de recursos del comandante a su Séquito (Mercenarios_Por_Contrato §3.6): del carro del comandante al almacén personal del mercenario, estando juntos.
 
-use super::firma::Bolsa;
 use super::*;
 use crate::codec_economia::recurso_a_u8;
 use crate::nucleo::a_mano::quitar;
@@ -27,10 +26,7 @@ impl Nucleo {
         if !self.estan_juntos(heroe, mercenario, t) {
             return Err(rechazo(CAMPAMENTO_FUERA_DE_LA_PUERTA, "entregar es en persona: en la misma columna, con las columnas a la puerta una de otra o dentro del mismo lugar"));
         }
-        let columna = match self.carro_del_comandante(heroe)? {
-            Bolsa::Columna(c) => Some(c),
-            _ => None,
-        };
+        let columna = self.carro_del_comandante(heroe)?;
         let carro = columna.map_or(&self.heroe(heroe).expect("existe").carro, |c| &self.estado.ejercitos[&c].columna.carga);
         if de(carro, recurso) < pedido {
             return Err(rechazo(CARRO_NO_LLEVA, &format!("el carro no lleva {} {}", pedido / UNIDAD, recurso.nombre())));
@@ -62,7 +58,7 @@ impl Nucleo {
     }
 
     /// De dónde entrega `heroe`: el carro de la columna en que va o que trajo de visita (con su Líder) y, dentro del lugar donde reside, el que conserva o el que trajo ([`Nucleo::carro_dentro`]).
-    fn carro_del_comandante(&self, heroe: u64) -> Result<Bolsa, Respuesta> {
+    fn carro_del_comandante(&self, heroe: u64) -> Result<Option<u64>, Respuesta> {
         let Some(h) = self.heroe(heroe) else { unreachable!("quien entrega existe") };
         let residencia = match h.heroe.presencia.ubicacion {
             Ubicacion::Asentamiento(a) => Some(Residencia::Asentamiento(a)),
@@ -77,6 +73,6 @@ impl Nucleo {
                 Some(c)
             }
         };
-        Ok(columna.map_or(Bolsa::CarroPropio, Bolsa::Columna))
+        Ok(columna)
     }
 }

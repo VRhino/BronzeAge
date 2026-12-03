@@ -271,7 +271,7 @@ impl Nucleo {
     // ───────────────────────────── Lo que el mercenario no cambia ─────────────────────────────
 
     /// Lo que un mercenario con algo fijado por su comandante no hace por su cuenta (`mercenario.fijado`): quitar o cambiar un hueco fijado (también el arma que sacaría una armadura fijada
-    /// porque su clase no la admite), y guardar o borrar el loadout fijado o activar otro. Lo demás lo hace como siempre. Lo llama `rechazo_por_contrato`.
+    /// porque su clase no la admite), y guardar o borrar el loadout fijado o activar otro. Lo demás lo hace como siempre. Lo llama `rechazo_por_sequito`.
     pub(super) fn rechazo_si_fijado(&self, comando: &Comando) -> Option<Respuesta> {
         let (heroe, mover) = match comando {
             Comando::EquiparObjeto { heroe, .. } | Comando::DesequiparObjeto { heroe, .. } | Comando::GuardarLoadout { heroe, .. } | Comando::BorrarLoadout { heroe, .. } => (*heroe, comando),

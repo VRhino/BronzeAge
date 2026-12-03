@@ -96,7 +96,7 @@ impl Nucleo {
 
     /// Acaba el contrato de `mercenario` por `fin`, o lo aplaza si combate él o su tropa (§7, decisión C del diseño; la tropa, decisión del autor del 2026-11-29): el primer fin que llega es el
     /// que se cumple al acabar su batalla, y de eso se ocupa [`Nucleo::vigilar_fines`]. El contrato ha de existir.
-    pub(in crate::nucleo) fn terminar_contrato(&mut self, t: Instante, mercenario: u64, fin: Fin) {
+    pub(super) fn terminar_o_aplazar(&mut self, t: Instante, mercenario: u64, fin: Fin) {
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien acaba tiene contrato");
             c.fin_aplazado.get_or_insert(fin);
@@ -113,7 +113,8 @@ impl Nucleo {
         c.orden.iter().map(|o| o.objetivo).chain([c.objetivo]).for_each(|o| self.tocar_objetivo(&o));
         self.tocar_contratante(c.contratante, c.cedido_a);
         if let Some(comandante) = c.comandante() {
-            self.soltar_lo_fijado(t, mercenario, comandante);
+            // shortcut: el fin del contrato llama al Séquito para devolver lo prestado, en mitad de su secuencia (el orden de los hechos y de los «tocar» importa); invertirlo pide un gancho en cada camino que acaba un contrato, y se hará cuando el Séquito pueda acabar solo con el contrato (paso 3 del diseño).
+            self.soltar_lo_fijado_al_acabar(t, mercenario, comandante);
         }
         // Una cesión sin contestar muere con el contrato: lo que le propusieron al comandante ya no existe.
         if let Some(cesion) = self.estado.contratos.cesiones.remove(&mercenario) {
@@ -160,12 +161,6 @@ impl Nucleo {
             }
         }
         fs.get(faccion).is_some_and(|f| f.sin_marca().next().is_none()).then_some(Fin::SinCiudadanos)
-    }
-
-    /// El campamento base de `heroe` si tiene un contrato permanente vigente. Lo pregunta el veto de una plaza (Mercenarios_Por_Contrato §11): vetar a un permanente que reside en ella le
-    /// quita esa residencia y lo manda allí, sin perder el contrato.
-    pub(in crate::nucleo) fn base_del_permanente(&self, heroe: u64) -> Option<u32> {
-        self.estado.contratos.contratos.get(&heroe).filter(|c| c.trabajo == Trabajo::Permanente).map(|c| c.campamento_base)
     }
 
     /// ¿Reside `heroe` en una plaza de la Facción `faccion`?

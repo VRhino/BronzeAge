@@ -183,7 +183,7 @@ impl Nucleo {
     /// Las tropas de la licencia de reclutar de `heroe` en `campamento` (Mercenarios_Por_Contrato §8.3): las de su edificio militar, a su nivel, hasta el escalón de su licencia y con la
     /// tecnología descubierta por cualquier Facción. No salta Eras ni cambia de edificio. Vacío sin ficha o sin licencia.
     pub(in crate::nucleo) fn tropas_de_licencia(&self, heroe: u64, campamento: u32) -> Vec<Tropa> {
-        let escalon = self.estado.contratos.fichas.get(&heroe).map_or(0, |f| f.licencia(&self.estado.reglas.economia.contratos));
+        let escalon = self.escalon_de_licencia(heroe);
         if escalon == 0 {
             return Vec::new();
         }
@@ -196,7 +196,7 @@ impl Nucleo {
     /// leva propia que ya tiene, para reponerlas pagando (el campamento no tiene Centro Urbano, donde se recluta la leva).
     fn tropas_que_ofrece_a(&self, heroe: u64, campamento: u32) -> Vec<Tropa> {
         let mut ofrece = self.tropas_del_campamento(campamento).expect("el campamento existe");
-        let leva_propia = self.estado.contratos.fichas.get(&heroe).is_some_and(|f| f.leva_recibida);
+        let leva_propia = self.leva_propia_recibida(heroe);
         let h = &self.heroe(heroe).expect("existe").heroe;
         let propias = self.estado.reglas.economia.contratos.leva_propia.iter().copied().filter(|&t| leva_propia && h.escuadra_de(t).is_some());
         let mas: Vec<Tropa> = self.tropas_de_licencia(heroe, campamento).into_iter().chain(propias).filter(|t| !ofrece.contains(t)).collect();

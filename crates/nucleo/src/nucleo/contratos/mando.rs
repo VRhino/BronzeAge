@@ -16,6 +16,7 @@
 //! Los hechos de una orden (`ordenado`, `orden_cumplida`, `orden_caducada`) y `mudado` los oyen el mercenario y quien la dio, y nadie más (decisión 20 del plan): por eso no llevan claves
 //! que nombren Facción, columna o `heroe` (esas las completa [`EventoNucleo`] por su cuenta).
 
+use super::puerta::Desenlace;
 use super::*;
 use crate::codec_contratos::tipo_orden_a_u8;
 use crate::estado::Dato;
@@ -28,19 +29,6 @@ use std::collections::BTreeSet;
 
 /// Cuántos mercenarios lleva como mucho una misma orden (decisión 23 del plan).
 const MAXIMO_POR_ORDEN: usize = 16;
-
-/// Lo que una batalla resuelta dice a los mercenarios (decisión 19 del plan): a las órdenes de mando, todo lo que se atacó en ella (en campo abierto, cada columna defensora) y quiénes lo
-/// atacaron; al renombre, además, quiénes lo defendían, quién ganó y, contra unos bandidos, su nivel.
-pub(in crate::nucleo) struct Desenlace<'a> {
-    pub atacados: &'a [Objetivo],
-    pub atacantes: &'a [u64],
-    /// Los héroes del bando que defendía lo atacado. Contra unos bandidos, ninguno.
-    pub defensores: &'a [u64],
-    /// ¿Ganó el bando atacante? El renombre de atacar solo llega si gana (decisión del autor del 2026-11-01), y el de defender solo si no.
-    pub gana_atacante: bool,
-    /// El nivel de los bandidos atacados, si lo eran: da el renombre de destruirlos.
-    pub nivel_bandidos: Option<u8>,
-}
 
 /// Por qué caduca una orden (hecho `mercenarios.orden_caducada`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -293,37 +281,11 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `priorizar_sequito` (Mercenarios_Por_Contrato §3.4): el comandante fija el orden de su Séquito, que decide quién de los suyos entra primero en una batalla con más héroes que plazas. La lista
-    /// es el Séquito entero, sin repetidos; vale desde ya y no toca las batallas que ya empezaron.
-    pub(super) fn priorizar_sequito(&mut self, p: &Peticion, heroe: u64, mercenarios: &[u64]) -> Result<Vec<u64>, Respuesta> {
-        use rechazos::*;
-        self.autorizar_heroe(p, heroe, false)?;
-        let v = self.estado.version;
-        if self.es_bot(heroe) {
-            return Err(Respuesta::rechazo(MERCENARIO_SOLO_JUGADORES, "un bot no tiene un Séquito", v));
-        }
-        let actual = self.sequito_de(heroe);
-        let (mut pedida, mut propia) = (mercenarios.to_vec(), actual.clone());
-        pedida.sort_unstable();
-        propia.sort_unstable();
-        if pedida.is_empty() || pedida != propia {
-            return Err(Respuesta::rechazo(MERCENARIO_LISTA_INVALIDA, "la lista ha de ser tu Séquito entero, sin repetidos", v));
-        }
-        if actual == mercenarios {
-            return Err(Respuesta::sin_cambios(v));
-        }
-        self.estado.contratos.prioridad_sequito.insert(heroe, mercenarios.to_vec());
-        self.tr.tocar(Clase::Heroe, heroe);
-        Ok(vec![])
-    }
-
     // ───────────────────────────── El ciclo de la orden ─────────────────────────────
 
-    /// Tras resolverse una batalla (decisión 19 del plan): el renombre que da ([`Nucleo::renombre_de_batalla`], antes de cerrar las órdenes, que son lo que lo explica), la XP de Mando de los comandantes ([`Nucleo::mando_de_batalla`]) y, para cada mercenario
-    /// que atacó alguno de los objetivos de su orden `atacar`, cumplirla, gane o pierda. Un ataque es una sola vez (decisión 6).
-    pub(in crate::nucleo) fn tras_batalla(&mut self, t: Instante, d: &Desenlace) {
-        self.renombre_de_batalla(t, d);
-        self.mando_de_batalla(t, d);
+    /// Tras resolverse una batalla (decisión 19 del plan), para cada mercenario que atacó alguno de los objetivos de su orden `atacar`, cumplirla, gane o pierda. Un ataque es una sola vez (decisión 6). Antes
+    /// vienen el renombre que da la batalla ([`Nucleo::renombre_de_batalla`], que es lo que explican las órdenes) y la XP de Mando de los comandantes, que es del Séquito: los tres pasos los encadena [`Nucleo::tras_batalla`].
+    pub(super) fn cumplir_ataques(&mut self, t: Instante, d: &Desenlace) {
         for &h in d.atacantes {
             let cumple = self.estado.contratos.contratos.get(&h).and_then(|c| c.orden).is_some_and(|o| o.tipo == TipoOrden::Atacar && d.atacados.contains(&o.objetivo));
             if cumple {
@@ -354,7 +316,7 @@ impl Nucleo {
 
     /// Una convocatoria parte y el ejército que nace (`ejercito`) es aquello que acompañaban (§6.3): los contratos de acompañarla y las órdenes `unirse` a ella pasan a ser del ejército,
     /// y las órdenes conservan si el mercenario ya estaba dentro. Solo caducan si la convocatoria se cancela.
-    pub(in crate::nucleo) fn convocatoria_parte(&mut self, convocatoria: u64, ejercito: u64) {
+    pub(super) fn pasar_a_ejercito(&mut self, convocatoria: u64, ejercito: u64) {
         let (antes, ahora) = (Objetivo::Convocatoria(convocatoria), Objetivo::Ejercito(ejercito));
         let mut cambiados = Vec::new();
         for c in self.estado.contratos.contratos.values_mut() {

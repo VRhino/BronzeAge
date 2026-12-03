@@ -72,7 +72,7 @@ fn participante(n: &Nucleo, p: &Participante) -> pb::BattleParticipantSnapshot {
         }),
         escuadras: p.escuadras.iter().map(|e| escuadra(n, e)).collect(),
         sigilo: Some(sigilo_de(n, p.faccion)),
-        comandante_id: n.estado().contratos.contratos.get(&p.heroe).and_then(|c| c.comandante()).map(ids::heroe),
+        comandante_id: n.estado().comandante_de(p.heroe).map(ids::heroe),
     }
 }
 

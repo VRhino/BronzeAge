@@ -9,12 +9,13 @@
 //! # Quién gana qué
 //! Solo un marcado, y por lo que hace con la orden que tiene. Al resolverse una batalla ([`Nucleo::renombre_de_batalla`], que llama `tras_batalla` antes de cerrar las órdenes):
 //! quien ataca con su orden `atacar` y gana el ataque, el renombre de lo atacado; quien destruye unos bandidos, Cazador de bandidos (con o sin esa orden); quien defiende con su orden
-//! `guardar` lo atacado y lo defiende, `defensaGanada` y Muralla. Al llegar una caravana a su destino ([`Nucleo::escolta_llega`]), quien la escoltaba con su orden `guardar`: `escoltaLlegada` y
+//! `guardar` lo atacado y lo defiende, `defensaGanada` y Muralla. Al llegar una caravana a su destino ([`Nucleo::ganar_por_escolta`]), quien la escoltaba con su orden `guardar`: `escoltaLlegada` y
 //! Buen camino. Quien acompañaba a un ejército o a una convocatoria con su orden `unirse` y siguió hasta que se deshizo o se canceló ([`Nucleo::campana`]), Campaña. Y el permanente cuenta
 //! los días que lleva firmado ([`Nucleo::cita_leal`]), con una cita en la cola por cada umbral de Leal.
 //!
 //! Los hechos de rango y de medalla los cuentan `apuntar_renombre` y `apuntar_medalla`; el único hecho propio es `mercenarios.valorado`.
 
+use super::puerta::Desenlace;
 use super::*;
 use ::mercenarios::contrato::duracion;
 use ::mercenarios::progresion::{extra_por_buena, quita_por_mala, renombre_de_ataque};
@@ -40,11 +41,6 @@ impl Nucleo {
             self.tr.tocar(Clase::Heroe, heroe);
             self.tocar_contratante(contratante, cedido_a);
         }
-    }
-
-    /// ¿Tiene `heroe` vigente la orden `tipo` sobre `objetivo`?
-    pub(super) fn ordenado(&self, heroe: u64, tipo: TipoOrden, objetivo: &Objetivo) -> bool {
-        self.orden_de(heroe).is_some_and(|o| o.tipo == tipo && o.objetivo == *objetivo)
     }
 
     // ───────────────────────────── Los hechos ─────────────────────────────
@@ -84,9 +80,9 @@ impl Nucleo {
     }
 
     /// La caravana `caravana` llega a su destino (§8.2 y §9): quienes la escoltan con su orden `guardar` de ella ganan `escoltaLlegada` y cuentan Buen camino. Escoltan los héroes de las
-    /// escuadras que le han cedido; la que va adjunta a una columna no viaja sola y no llega.
-    pub(in crate::nucleo) fn escolta_llega(&mut self, t: Instante, caravana: u64) {
-        let Some(k) = self.estado.comercio.caravana(caravana) else { return };
+    /// escuadras que le han cedido; la que va adjunta a una columna no viaja sola y no llega. Devuelve a quienes la guardaban: la XP de Mando de sus comandantes es del Séquito.
+    pub(super) fn ganar_por_escolta(&mut self, t: Instante, caravana: u64) -> Vec<u64> {
+        let Some(k) = self.estado.comercio.caravana(caravana) else { return Vec::new() };
         let cedidas: Vec<Escuadra> = k.escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s.clone())).collect();
         let escolta = self.heroes_de_escolta(&cedidas);
         let llegada = self.estado.reglas.economia.contratos.renombre.escolta_llegada;
@@ -95,17 +91,7 @@ impl Nucleo {
             self.ganar(t, h, llegada);
             self.apuntar_medalla(t, h, Medalla::BuenCamino, 1);
         }
-        self.mando_de_escolta(t, &guardaban);
-    }
-
-    /// Un ejército se deshace (se desarma a la puerta de un lugar o se queda sin nadie) o una convocatoria se cancela (`objetivo`): cada uno de `siguieron` que lo acompañaba con su orden
-    /// `unirse` y estuvo dentro cuenta una Campaña (§9). Se llama antes de que la orden se cierre: si hubiera salido antes, ya habría caducado (`unido` es que estuvo dentro).
-    pub(in crate::nucleo) fn campana(&mut self, t: Instante, siguieron: &[u64], objetivo: Objetivo) {
-        for &h in siguieron {
-            if self.orden_de(h).is_some_and(|o| o.tipo == TipoOrden::Unirse && o.objetivo == objetivo && o.unido) {
-                self.apuntar_medalla(t, h, Medalla::Campana, 1);
-            }
-        }
+        guardaban
     }
 
     // ───────────────────────────── El fin del contrato ─────────────────────────────

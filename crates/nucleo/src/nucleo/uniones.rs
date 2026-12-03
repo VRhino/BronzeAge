@@ -153,7 +153,7 @@ impl Nucleo {
     /// (Mercenarios_Por_Contrato §3.4: el mercenario de quien no tiene Facción «solo le acompaña»).
     fn sin_faccion_solo_su_sequito(&self, base: &Ejercito, otra: &Ejercito) -> Result<(), ErrorColumna> {
         let comandantes = Self::participantes_de(base);
-        let es_su_sequito = |h: &u64| self.estado.contratos.contratos.get(h).and_then(|c| c.comandante()).is_some_and(|c| comandantes.contains(&c));
+        let es_su_sequito = |h: &u64| self.estado.comandante_de(*h).is_some_and(|c| comandantes.contains(&c));
         if base.columna.faccion.is_none() && !Self::participantes_de(otra).iter().all(es_su_sequito) {
             return Err(ErrorColumna::OtraFaccion);
         }

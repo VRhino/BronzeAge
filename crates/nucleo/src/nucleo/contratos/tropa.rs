@@ -44,7 +44,7 @@ impl Nucleo {
 
     /// Sumar soldados a la escuadra de `tropa` de `heroe` mientras está en una batalla los perdería: el resultado la deja con los supervivientes de los que entraron (revisión del
     /// 2026-11-29, hallazgo 106). Quien suma lo comprueba antes con esto (`escuadra.en_batalla`).
-    pub(in crate::nucleo) fn escuadra_de_tropa_libre(&self, heroe: u64, tropa: Tropa) -> Result<(), Respuesta> {
+    pub(super) fn escuadra_libre_de_batalla(&self, heroe: u64, tropa: Tropa) -> Result<(), Respuesta> {
         match self.heroe(heroe).and_then(|h| h.heroe.escuadra_de(tropa)).is_some_and(|e| e.reserva_batalla.is_some()) {
             true => Err(Respuesta::rechazo(rechazos::ESCUADRA_EN_BATALLA, "esa escuadra está en una batalla: no se le suman soldados hasta que acabe", self.estado.version)),
             false => Ok(()),
@@ -55,7 +55,7 @@ impl Nucleo {
     /// Campamentos_Mercenarios §5.3) o, si no tiene, nace una nueva en su campamento (sin plaza de origen). Lo que sobra se pierde. Devuelve su id, si es nueva y cuántos soldados se
     /// sumaron de verdad. No usa `dar_escuadra`, que mete la nueva en la columna del héroe sin mirar el Liderazgo: el premio y la recompensa se reclaman también con la columna a la
     /// puerta, y unirla a ella es cosa suya, con su Liderazgo.
-    pub(in crate::nucleo) fn sumar_soldados(&mut self, t: Instante, heroe: u64, tropa: Tropa, soldados: i64) -> (u64, bool, i64) {
+    pub(super) fn sumar_a_la_escuadra(&mut self, t: Instante, heroe: u64, tropa: Tropa, soldados: i64) -> (u64, bool, i64) {
         let mr = self.estado.reglas.economia.militar.clone();
         let completa = mr.tropas.tropa(tropa).unidades;
         let Some((id, contenedor, cantidad)) = self.heroe(heroe).expect("el héroe existe").heroe.escuadra_de(tropa).map(|e| (e.id, e.contenedor, e.cantidad)) else {
