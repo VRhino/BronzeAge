@@ -193,18 +193,31 @@ impl Nucleo {
 
     /// Lo que decide el consumo de una columna ha cambiado (quién va, cuánta tropa en pie): se vuelve a anotar desde `t` sin saltos.
     pub(super) fn reanclar_consumo(&mut self, id: u64, t: Instante) {
+        let solos = self.va_solo_un_mercenario(id);
         let Estado { ejercitos, militar, reglas, .. } = &mut self.estado;
         let Some(e) = ejercitos.get_mut(&id) else { return };
         let heroes = Self::participantes_de(e);
         e.columna.reanclar_consumo(&reglas.economia.militar, t, &|ids| militar.soldados_de(&heroes, ids));
+        if solos {
+            racion::anotar_consumo(&mut e.columna.viveres, t, 0);
+        }
+    }
+
+    /// ¿Van en la columna solo mercenarios sin contrato? Un mercenario solo no consume víveres (Mercenarios_Por_Contrato §8.3, 2026-12-03): ni él ni su tropa.
+    fn va_solo_un_mercenario(&self, id: u64) -> bool {
+        self.estado.ejercitos.get(&id).is_some_and(|e| !e.columna.participantes.is_empty() && e.columna.participantes.iter().all(|p| self.es_mercenario_solo(p.heroe)))
     }
 
     /// La columna marcha o acampa desde `t`.
     pub(super) fn poner_marcha(&mut self, id: u64, t: Instante, estado: EstadoMarcha) {
+        let solos = self.va_solo_un_mercenario(id);
         let Estado { ejercitos, militar, reglas, .. } = &mut self.estado;
         let Some(e) = ejercitos.get_mut(&id) else { return };
         let heroes = Self::participantes_de(e);
         e.columna.poner_estado(&reglas.economia.militar, t, estado, &|ids| militar.soldados_de(&heroes, ids));
+        if solos {
+            racion::anotar_consumo(&mut e.columna.viveres, t, 0);
+        }
     }
 
     /// Anota en cada escuadra de la columna si come (su moral sube) o pasa hambre (baja), según tenga o no víveres en `t`. No toca nada si ya estaba así.
@@ -260,6 +273,9 @@ impl Nucleo {
         self.estado.ejercitos.insert(id, e);
         self.poner_escuadras_en(&heroes, &escuadras, Contenedor::Ejercito(id), t);
         self.tr.tocar(Clase::Ejercito, id);
+        if self.va_solo_un_mercenario(id) {
+            self.reanclar_consumo(id, t);
+        }
         // Nace con la generación de su id (sin subirla): aún no hay nada programado que invalidar.
         self.sincronizar_hambre(id, t);
         self.programar_ejercito(id, t);
