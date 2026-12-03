@@ -1,7 +1,7 @@
 # 7. Mercenarios
 
 > Implementado el 2026-11-01 (entrada 48). El cómo exacto (fórmulas, orden de las comprobaciones, rechazos, hechos y cifras) está en
-> [`Docs/Mechanics/Mercenarios_Por_Contrato.md`](../Mechanics/Mercenarios_Por_Contrato.md), que manda si los dos se contradicen. Todas las cifras son borradores que se calibran con bots. El **Séquito** (7.8) se implementó el 2026-12-02 (entrada 82). **Desde el 2026-12-03 (entrada 84) los mercenarios son del motor**: los crea y los mueve el juego, y nadie se ofrece ni los lleva (7.1, 7.9). (El nombre del fichero, «Bots mercenarios», es el de antes de ese cambio.)
+> [`Docs/Mechanics/Mercenarios_Por_Contrato.md`](../Mechanics/Mercenarios_Por_Contrato.md), que manda si los dos se contradicen. Todas las cifras son borradores que se calibran con bots. El **Séquito** (7.8) se implementó el 2026-12-02 (entrada 82). **Desde el 2026-12-03 (entrada 85) los mercenarios son del motor**: los crea y los mueve el juego, y nadie se ofrece ni los lleva (7.1, 7.9). (El nombre del fichero, «Bots mercenarios», es el de antes de ese cambio.)
 
 ## 7.1 Qué es y para qué sirve
 

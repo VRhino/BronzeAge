@@ -9,7 +9,7 @@
 > [`Combate.md`](Combate.md) §3.1, el comandante en el ticket en [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §4 y el máximo de miembros y el tope de permanentes en
 > [`Diplomacia_Facciones.md`](Diplomacia_Facciones.md) §3.5.
 >
-> **Implementado en Rust el 2026-12-03 (entrada 84): los mercenarios son del motor.** Decisión del autor del 2026-12-03 («mercenarios al motor»): **ningún jugador ni cuenta se ofrece, ni lleva a un
+> **Implementado en Rust el 2026-12-03 (entrada 85): los mercenarios son del motor.** Decisión del autor del 2026-12-03 («mercenarios al motor»): **ningún jugador ni cuenta se ofrece, ni lleva a un
 > mercenario**. Los crea y los mueve el motor (§3.1, §6.8), sin cuenta y sin bucle que los piense: los despiertan los avisos de la puerta y unas citas de la cola. Con ello cambian cinco cosas. (1) La
 > frontera: `nucleo/contratos/` (el contrato, la tarifa, la firma y el fin) y, encima, `nucleo/sequito/` (el Séquito del héroe), cada uno con una sola puerta (`puerta.rs`) y una prueba de guarda
 > (`tests/frontera_mercenarios.rs`). (2) Los contratos son **de plaza o personales**: ya no hay contrato de Facción entera (§2, §5). (3) El mercenario **no tiene economía propia**: repone la tropa gratis,

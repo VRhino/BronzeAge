@@ -31,8 +31,8 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 76 | BOTS / ADMIN | Lo que piden la clase y los objetos del héroe a BotsBrain y al AdminClient (D21, 2026-11-12). Sección «76» | el motor rechaza un héroe sin clase |
 | 78 | BATALLA / MUNDO | Campo de batalla del lugar (diseño de Conquest del 2026-11-22, en `Docs/Design/Campo_De_Batalla_Del_Lugar.md` de Conquest; aquí solo lo que toca al motor): el mapa interior de la batalla sale del punto del mundo (relieve, río y vado, costa, bosque, caminos), con escala interna de 8 u por 600 m. El vado es el único paso y el único efecto nuevo. Sección «78» | el ticket trae `mapa_referencia{mapa_id, centro}`, pero Conquest lo ignora y carga siempre el mismo campo plano |
 | 81 | MILITAR / POLÍTICA | Conquista programada (propuesta del autor del 2026-11-28, sin cerrar): la guerra abierta sigue 24 h, pero una ciudad solo cambia de dueño por una campaña con campamento de asedio, declaración, 48 h de preaviso y batallas citadas en el calendario de las dos Facciones; con ella, Facciones de 30 a 100 miembros y de 1 a 10 ciudades fundables. Sección «81» | el asedio es un clic de `atacar`, 30 s de convocatoria y una batalla de 30 min a cualquier hora; la Facción no tiene tope de miembros |
-| 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 84: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
-| 84 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «84» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 84) y Doc 7 |
+| 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 85: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
+| 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -478,7 +478,7 @@ Antes de la propuesta se compararon seis: ventana de vulnerabilidad elegida por 
 
 El motor del Séquito se implementó entero el 2026-12-02 (canon: Doc 7.8; reglas: `Mechanics/Mercenarios_Por_Contrato.md` §3.4 a §3.7, §6.7, §8.4 y §8.5, `Diplomacia_Facciones.md` y `Combate.md` §3.1). Queda en otros frentes:
 
-- **Conducta del mercenario.** Hecha en el motor el 2026-12-03 (entrada 84, `Mechanics/Mercenarios_Por_Contrato.md` §6.8): el motor cumple las órdenes del comandante, vuelve al campamento y se recupera. Ya no hay «cerebro de bots» de mercenarios.
+- **Conducta del mercenario.** Hecha en el motor el 2026-12-03 (entrada 85, `Mechanics/Mercenarios_Por_Contrato.md` §6.8): el motor cumple las órdenes del comandante, vuelve al campamento y se recupera. Ya no hay «cerebro de bots» de mercenarios.
 - **Conquest.** Cada mercenario es un héroe bot completo en la batalla. El jugador le da objetivos, no controla su cuerpo ni sus tropas: Seguir, Mantener posición, Atacar, Proteger y Reagruparse, a uno, a varios o a todo el Séquito. Si el comandante cae o se desconecta, la IA sigue hasta el final. El ticket ya dice el comandante de cada mercenario (`comandante_id`) y lleva al bando con humanos en el orden de entrada: la cola de Conquest ha de coger los primeros.
 - **Interfaces.** La pantalla del Séquito (Mando, plazas, integrantes, origen, lealtad, equipo, tropas, vencimiento, renovación, propuestas) y la de permanentes de la Facción (límite, pool, propuestas, asignaciones), en el cliente y en Unity.
 
@@ -493,9 +493,9 @@ El motor del Séquito se implementó entero el 2026-12-02 (canon: Doc 7.8; regla
 - **Oferta de mercenarios.** El motor ofrece 3 por campamento más 1 por jugador humano nacido en él (tope 100); no está medido si basta.
 - **El descuento de lealtad** se aplica sobre la tarifa en oro entero, hacia arriba: en un mercenario barato no se nota. A calibrar.
 
-## 84. Mercenarios del motor: lo que queda fuera (2026-12-03)
+## 85. Mercenarios del motor: lo que queda fuera (2026-12-03)
 
-Los mercenarios los crea y mueve el motor (`Mechanics/Mercenarios_Por_Contrato.md`, entrada 84; Doc 7). Ninguna cuenta se ofrece como mercenario y el proceso de bots mercenarios desaparece. Queda fuera del motor:
+Los mercenarios los crea y mueve el motor (`Mechanics/Mercenarios_Por_Contrato.md`, entrada 85; Doc 7). Ninguna cuenta se ofrece como mercenario y el proceso de bots mercenarios desaparece. Queda fuera del motor:
 
 - **Cliente y Unity.** Quitar del cliente cualquier pantalla o llamada de ofrecerse o retirar la oferta, la mochila, el almacén y la paga del mercenario, y los rangos 4 y 5 de objetos; mostrar la consigna del comandante (`Heroe.consigna`), la elección de pieza al acabar el contrato (`Heroe.elecciones_pieza`) y los premios de tropa.
 - **Conquest.** Igual que en la sección «82»: órdenes tácticas al Séquito en la batalla.
