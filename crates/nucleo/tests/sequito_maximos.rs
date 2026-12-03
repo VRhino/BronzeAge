@@ -9,7 +9,7 @@ use comun::real::{fundar, sitio_rico, M};
 use mercenarios::{Objetivo, Trabajo};
 use militar::heroe::Controlador;
 use nucleo::proyeccion::propios;
-use nucleo::{rechazos, Comando, Nucleo};
+use nucleo::{rechazos, Comando, Nucleo, PagarCon};
 
 macro_rules! con_mundo {
     () => {
@@ -34,6 +34,8 @@ impl E {
     fn nuevo(m: &M) -> Self {
         let mut n = mc::nucleo(m);
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
+        // La tarifa cuenta la tropa y el equipo propio completos: 15 permanentes piden más que el carro, y los contratos se pagan con monedas.
+        mc::ok(&mut n, "admin", Comando::DarMonedas { heroe: rey, cantidad: 1_000_000 });
         let sitio = sitio_rico(&n, &m.0, 3, 1);
         let plaza = fundar(&mut n, "fundador", 1, sitio);
         mc::residir_en(&mut n, rey, plaza);
@@ -83,7 +85,8 @@ impl E {
     /// El Rey contrata un permanente nuevo (un bot en el tablón).
     fn permanente(&mut self, cuenta: &str) -> nucleo::Respuesta {
         let bot = mc::bot_ofrecido(&mut self.n, cuenta, 0);
-        mc::contratar(&mut self.n, self.rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(self.plaza))
+        let comando = Comando::ContratarMercenario { heroe: self.rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(self.plaza), pagar_con: Some(PagarCon::Monedas) };
+        mc::dar(&mut self.n, "rey", comando)
     }
 
     fn permanentes(&self) -> usize {
