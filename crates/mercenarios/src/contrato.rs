@@ -73,9 +73,14 @@ pub fn ambito_de(puesto: Puesto, residencia: Option<u64>) -> Result<Ambito, Erro
 
 /// ¿Puede alguno de estos `puestos` despedir o prorrogar el contrato `c`? (§6.2, §7) El Rey y el Embajador, el de cualquier contrato de su Facción; un cargo local, solo los de su plaza.
 pub fn gestiona(puestos: &[Puesto], c: &Contrato) -> bool {
+    gestiona_ambito(puestos, c.ambito)
+}
+
+/// Lo mismo que [`gestiona`] para un contrato que ya no existe y solo deja su ámbito.
+pub fn gestiona_ambito(puestos: &[Puesto], ambito: Ambito) -> bool {
     puestos.iter().any(|p| match *p {
         Puesto::Rey | Puesto::Embajador => true,
-        Puesto::General(plaza) | Puesto::Gobernador(plaza) | Puesto::MaestroCaravanas(plaza) => c.ambito == Ambito::Plaza(plaza),
+        Puesto::General(plaza) | Puesto::Gobernador(plaza) | Puesto::MaestroCaravanas(plaza) => ambito == Ambito::Plaza(plaza),
     })
 }
 

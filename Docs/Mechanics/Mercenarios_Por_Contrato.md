@@ -598,7 +598,14 @@ Las tarifas son porcentajes enteros del valor del mercenario (20 de oro por nive
     { "id": "senor_de_la_guerra", "renombre": 1500, "escalon": 5, "tarifaPct": 220 }
   ],
   "levaPropia": ["milicia_lanceros", "granjeros", "mineros", "lenadores"],
-  "equipoPropio": { "nivelesDeTier": [10, 20, 30, 40] },
+  "equipoPropio": { "nivelesDeTier": [10, 20, 30, 40], "eleccionHoras": 72 },
+  "repartoAtributos": {
+    "lanza_escudo_redondo": { "fuerza": 2, "destreza": 1, "armadura": 3, "vitalidad": 2 },
+    "espada_escudo_mediano": { "fuerza": 3, "destreza": 2, "armadura": 2, "vitalidad": 2 },
+    "arco_lanza": { "fuerza": 1, "destreza": 4, "armadura": 1, "vitalidad": 2 },
+    "hacha_dos_manos": { "fuerza": 4, "destreza": 1, "armadura": 1, "vitalidad": 3 },
+    "dagas": { "fuerza": 3, "destreza": 4, "armadura": 0, "vitalidad": 2 }
+  },
   "aparicion": {
     "minimoPorCampamento": 3,
     "maximoPorCampamento": 100,
@@ -705,6 +712,7 @@ La lealtad (§8.5): `avisosHoras` son las horas antes del vencimiento del contra
  "mercenarios.premio_reclamado", "mercenarios.leva_recibida", "mercenarios.cesion_propuesta", "mercenarios.cesion_respondida", "mercenarios.cesion_caducada",
  "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel", "mercenarios.aviso_vencimiento",
  "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta", "mercenarios.retenido", "mercenarios.juramentado",
- "sequito.sigue", "sequito.anadido_al_ejercito", "sequito.quitado_del_ejercito"]
+ "sequito.sigue", "sequito.anadido_al_ejercito", "sequito.quitado_del_ejercito",
+ "mercenarios.eleccion_pieza", "mercenarios.pieza_elegida", "mercenarios.puntos_repartidos"]
 ```
 <!-- /eventos -->

@@ -79,6 +79,16 @@ pub fn quita_por_mala(d: &Datos, apuntado: u32) -> u32 {
     apuntado * 100u32.saturating_sub(d.mala_pct) / 100
 }
 
+/// A qué atributos va el siguiente punto de un mercenario que se reparte solo, del que más toca al que menos: el orden fuerza, destreza, armadura, vitalidad (0 a 3) por
+/// `pesos / (puntos ya repartidos + 1)` de mayor a menor, de modo que a la larga los puntos siguen la proporción de los pesos; a igual cociente, el primero del orden. Un atributo de peso 0 no entra.
+/// Quien llama prueba el primero y, si no cabe (el tope de un atributo), el siguiente.
+pub fn orden_de_reparto(pesos: [u32; 4], repartidos: [i64; 4]) -> Vec<usize> {
+    let mut atributos: Vec<usize> = (0..4).filter(|&a| pesos[a] > 0).collect();
+    // Se compara `pesos[a] / (repartidos[a] + 1)` con el de `b` multiplicando en cruz: enteros, sin redondeos.
+    atributos.sort_by(|&a, &b| (i64::from(pesos[b]) * (repartidos[a] + 1)).cmp(&(i64::from(pesos[a]) * (repartidos[b] + 1))));
+    atributos
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -274,5 +284,24 @@ mod pruebas {
         // Una «mala» nunca suma, ni siquiera con un porcentaje por encima del 100 %.
         assert_eq!(quita_por_mala(&con(150), 25), 0);
         assert_eq!(quita_por_mala(&con(0), 0), 0);
+    }
+
+    #[test]
+    fn el_reparto_solo_sigue_la_proporcion_de_los_pesos_sin_darle_nada_a_un_peso_cero() {
+        let pesos = [3, 1, 0, 2];
+        let mut repartidos = [0i64; 4];
+        for _ in 0..12 {
+            repartidos[orden_de_reparto(pesos, repartidos)[0]] += 1;
+        }
+        assert_eq!(repartidos, [6, 2, 0, 4], "doce puntos en proporción 3:1:0:2");
+        assert_eq!(orden_de_reparto([1, 1, 1, 1], [0; 4]), [0, 1, 2, 3], "a igual cociente, el orden de los atributos");
+        assert_eq!(orden_de_reparto([1, 1, 0, 0], [5, 0, 0, 0]), [1, 0], "el que va por detrás pasa delante");
+    }
+
+    #[test]
+    fn cada_clase_del_reparto_pesa_algun_atributo() {
+        let d = Datos::cargar();
+        assert!(d.reparto_atributos.values().all(|p| p.iter().any(|&x| x > 0)));
+        assert_eq!(d.eleccion_pieza, 72 * 60 * 60 * 1000);
     }
 }

@@ -7,6 +7,7 @@ use asentamiento::datos::{bloque_de, mil, texto_de_parametros_de};
 use base::{Instante, Mil, MS_POR_MINUTO};
 use militar::catalogo::Tropa;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 pub const DOC: &str = include_str!("../../../Docs/Mechanics/Mercenarios_Por_Contrato.md");
 
@@ -186,6 +187,10 @@ pub struct Datos {
     pub leva_propia: Vec<Tropa>,
     /// El nivel del héroe desde el que su equipo propio puede ser del tier II, III, IV y V (`equipoPropio.nivelesDeTier`): por debajo del primero, tier I.
     pub niveles_de_tier: Vec<u32>,
+    /// Cuánto tarda en decidirse la pieza que se elige al completar un contrato: pasado el plazo se pone sola la del peor hueco (`equipoPropio.eleccionHoras`, ms).
+    pub eleccion_pieza: Instante,
+    /// Cómo se reparten solos los puntos de atributo de un mercenario, por id de la clase de su arma: el peso de cada atributo, en el orden fuerza, destreza, armadura, vitalidad (`repartoAtributos`).
+    pub reparto_atributos: BTreeMap<String, [u32; 4]>,
     pub aparicion: ReglasAparicion,
     /// Cada cuánto reintenta seguir a su comandante el mercenario «Contigo» que no pudo (`contigo.reintentoMinutos`, ms).
     pub reintento_contigo: Instante,
@@ -298,6 +303,8 @@ impl Datos {
             rangos,
             leva_propia,
             niveles_de_tier,
+            eleccion_pieza: horas("equipoPropio.eleccionHoras")?,
+            reparto_atributos: reparto_atributos(&c)?,
             aparicion: aparicion(&c)?,
             reintento_contigo: Instante::from(entero(&c, "contigo.reintentoMinutos")?) * MS_POR_MINUTO,
             trabajos: trabajos(&bloque_de(doc, "TRABAJOS_MERCENARIOS")?)?,
@@ -326,6 +333,22 @@ impl Datos {
     pub fn umbrales(&self, m: Medalla) -> [u32; 3] {
         self.medallas[m as usize]
     }
+}
+
+/// El reparto de atributos por clase: cada una pesa algún atributo (si no, no habría a dónde mandar un punto).
+fn reparto_atributos(c: &Value) -> Result<BTreeMap<String, [u32; 4]>, String> {
+    let clases = campo(c, "repartoAtributos")?.as_object().ok_or("«repartoAtributos» no es un objeto")?;
+    clases
+        .iter()
+        .map(|(clase, v)| {
+            let peso = |k: &str| entero(v, k);
+            let pesos = [peso("fuerza")?, peso("destreza")?, peso("armadura")?, peso("vitalidad")?];
+            if pesos.iter().all(|&p| p == 0) {
+                return Err(format!("repartoAtributos.{clase}: algún atributo ha de pesar"));
+            }
+            Ok((clase.clone(), pesos))
+        })
+        .collect()
 }
 
 /// La aparición: el máximo no baja del mínimo ni es cero, y hay con qué nombrar a quien nace.

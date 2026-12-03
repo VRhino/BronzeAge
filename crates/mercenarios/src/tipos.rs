@@ -367,6 +367,18 @@ pub struct Contigo {
     pub cita: Option<Instante>,
 }
 
+/// La pieza a elegir al completar un contrato (Mercenarios_Por_Contrato §3.7): una de las `candidatas`, de huecos distintos y del peor al mejor, la elige quien manda hasta `vence`; si no, se pone la primera, la del peor hueco.
+/// Sobrevive al contrato, que ya acabó, por eso guarda quién decide.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Eleccion {
+    /// Quien manda al acabar el contrato: su comandante o, en un contrato de plaza, quien lo firmó.
+    pub decide: u64,
+    /// La plaza del contrato, si decide quien lo firmó: ha de seguir teniendo cargo sobre ella (`gestiona_ambito`) para elegir.
+    pub plaza: Option<u64>,
+    pub candidatas: Vec<(Hueco, Pieza)>,
+    pub vence: Instante,
+}
+
 /// Un contrato acabado que aún se puede valorar (§8.2, duda 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminado {
@@ -421,4 +433,6 @@ pub struct EstadoContratos {
     pub fijado: BTreeMap<u64, Fijado>,
     /// Por mercenario del Séquito con la orden «Contigo»: lo que el motor recuerda para que siga a su comandante. Sin entrada, nada.
     pub contigo: BTreeMap<u64, Contigo>,
+    /// Por mercenario: la pieza que quien manda está eligiendo tras completar un contrato. Sin entrada, nada.
+    pub elecciones: BTreeMap<u64, Eleccion>,
 }
