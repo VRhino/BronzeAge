@@ -402,17 +402,18 @@ fn bandidos(e: &mut E, m: &M, centro: Punto, nivel: u8) -> u64 {
 }
 
 /// El Rey contrata siete días a un mercenario («bot-1») para atacar `objetivo`; éste trae después sus tropas (para no encarecer la tarifa), forma su ejército con una convocatoria de uno
-/// (un ejército solo combate con otro ejército), parte y marcha hasta junto a `destino`. Devuelve su id.
-fn enviar_a_atacar(e: &mut E, m: &M, objetivo: Objetivo, tropas: &[Tropa], destino: Punto) -> u64 {
+/// (un ejército solo combate con otro ejército), parte y marcha hasta junto a `destino`, donde el motor ataca por la orden. Devuelve su id y el renombre de su contrato al firmar.
+fn enviar_a_atacar(e: &mut E, m: &M, objetivo: Objetivo, tropas: &[Tropa], destino: Punto) -> (u64, u32) {
     let (rey, bot) = (e.rey, e.bot("bot-1"));
     e.contrata(rey, bot, Trabajo::Atacar, objetivo, 7);
+    let antes = e.del_contrato(bot);
     let escuadras: Vec<u64> = tropas.iter().map(|&t| mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) }).creadas[0]).collect();
     mc::ok(&mut e.n, "admin", Comando::ConvocarEjercito { heroe: bot, escuadras, carga: vec![], politica: Politica::Aceptar });
     let columna = mc::ok(&mut e.n, "admin", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None }).creadas[0];
     mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, destino, 1_000, 0) });
     let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
     e.n.avanzar_hasta(llegada);
-    bot
+    (bot, antes)
 }
 
 #[test]
@@ -425,12 +426,8 @@ fn destruir_unos_bandidos_da_el_renombre_de_su_nivel_y_cuenta_cazador_y_perder_n
         let donde = claro(&e, m);
         let campamento = bandidos(&mut e, m, donde, nivel);
         let sitio = e.n.campamento_de_bandidos(campamento).unwrap().posicion;
-        let bot = enviar_a_atacar(&mut e, m, Objetivo::Bandidos(campamento), tropas, sitio);
-        let (d, antes) = (e.datos(), e.del_contrato(bot));
-        assert_eq!(e.n.estado().contratos.contratos[&bot].orden.map(|o| o.tipo), Some(TipoOrden::Atacar));
-
-        let r = mc::dar(&mut e.n, "admin", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Campamento(campamento), declara_guerra: false });
-        assert!(r.aceptada(), "{r:?}");
+        let (bot, antes) = enviar_a_atacar(&mut e, m, Objetivo::Bandidos(campamento), tropas, sitio);
+        let d = e.datos();
         assert_eq!(e.n.campamento_de_bandidos(campamento).is_none(), destruye, "nivel {nivel}");
         let f = e.ficha(bot);
         if destruye {
@@ -453,11 +450,10 @@ fn tomar_una_plaza_con_la_orden_atacar_da_el_renombre_de_su_clase_y_cuenta_asalt
     mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
     e.n.avanzar_hasta(e.n.protegida_hasta(ajena).expect("la fundación la protege"));
     let sitio = e.n.estado().asentamientos[&ajena].posicion;
-    let bot = enviar_a_atacar(&mut e, m, Objetivo::Plaza(ajena), &[Tropa::MiliciaLanceros], sitio);
-    let (d, antes) = (e.datos(), e.del_contrato(bot));
+    let (bot, antes) = enviar_a_atacar(&mut e, m, Objetivo::Plaza(ajena), &[Tropa::MiliciaLanceros], sitio);
+    let d = e.datos();
 
-    // Nadie defiende la plaza con soldados: el asedio la toma al acabar su convocatoria.
-    mc::ok(&mut e.n, "admin", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Asentamiento(ajena), declara_guerra: false });
+    // Nadie defiende la plaza con soldados: el asedio, que abre el motor al llegar, la toma al acabar su convocatoria.
     let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
     assert_eq!(e.del_contrato(bot), antes, "mientras se asedia no ha ganado nada");
     e.n.avanzar_hasta(convocatoria);
@@ -682,10 +678,6 @@ fn convocatoria_de_capi(e: &mut E) -> (u64, u64) {
     (lider, convocatoria)
 }
 
-/// El mercenario que sirve a la cuenta «bot-k» se une, con su cuenta, a esa convocatoria.
-fn se_une(e: &mut E, cuenta: &str, bot: u64, convocatoria: u64) {
-    mc::ok(&mut e.n, cuenta, Comando::UnirseAConvocatoria { heroe: bot, convocatoria, escuadras: vec![], carga: vec![] });
-}
 
 #[test]
 fn cancelar_una_convocatoria_cuenta_campana_a_quien_la_acompanaba_desde_dentro_y_a_nadie_mas() {
@@ -697,10 +689,12 @@ fn cancelar_una_convocatoria_cuenta_campana_a_quien_la_acompanaba_desde_dentro_y
     for b in [dentro, fuera, salio] {
         e.contrata(rey, b, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 7);
     }
-    // «dentro» se une y sigue; «salio» se une y se va antes del final; «fuera» nunca entra.
-    se_une(&mut e, "bot-1", dentro, convocatoria);
-    se_une(&mut e, "bot-3", salio, convocatoria);
-    mc::ok(&mut e.n, "admin", Comando::SepararseDeConvocatoria { heroe: salio });
+    // El motor los une a los tres al firmar. «dentro» sigue; «salio» y «fuera» reciben otra orden y se van antes del final (el motor no los vuelve a unir).
+    let aparte = claro(&e, m);
+    mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![salio, fuera], tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(aparte) });
+    for b in [salio, fuera] {
+        mc::ok(&mut e.n, "admin", Comando::SepararseDeConvocatoria { heroe: b });
+    }
     assert!(medallas_dadas(&e.n).is_empty());
 
     mc::ok(&mut e.n, "capi", Comando::CancelarConvocatoria { heroe: lider });
@@ -722,7 +716,6 @@ fn disolverse_un_ejercito_cuenta_campana_al_mercenario_que_lo_acompano_hasta_el_
     let (lider, convocatoria) = convocatoria_de_capi(&mut e);
     let bot = e.bot("bot-1");
     e.contrata(rey, bot, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 7);
-    se_une(&mut e, "bot-1", bot, convocatoria);
     // Parte: el contrato y la orden siguen, ahora sobre el ejército.
     let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
     assert_eq!(mc::contrato(&e.n, bot).map(|c| c.objetivo), Some(Objetivo::Ejercito(ejercito)));
@@ -749,12 +742,13 @@ fn desarmar_un_ejercito_a_la_puerta_de_un_lugar_cuenta_campana_a_quien_lo_acompa
     let rey = e.rey;
     let (lider, convocatoria) = convocatoria_de_capi(&mut e);
     let (bot, otro) = (e.bot("bot-1"), e.bot("bot-2"));
-    for (cuenta, b) in [("bot-1", bot), ("bot-2", otro)] {
+    for b in [bot, otro] {
         e.contrata(rey, b, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 7);
-        se_une(&mut e, cuenta, b, convocatoria);
     }
     let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
-    // «bot-2» se separa antes de acabar: su orden caduca y no sigue hasta el final.
+    // «bot-2» recibe otra orden y se separa antes de acabar: no sigue hasta el final.
+    let aparte = claro(&e, m);
+    mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![otro], tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(aparte) });
     mc::ok(&mut e.n, "admin", Comando::SepararseDelEjercito { heroe: otro });
 
     // El Líder lo lleva a la puerta del campamento y entra: el ejército se desarma y la campaña acaba.
@@ -789,7 +783,6 @@ fn si_acaba_el_contrato_de_quien_lidera_una_convocatoria_esta_se_cancela_y_quien
         let (lider, convocatoria) = convoca_para_atacar(&mut e, 3);
         let acompanante = e.bot("bot-2");
         e.contrata(rey, acompanante, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 7);
-        se_une(&mut e, "bot-2", acompanante, convocatoria);
         assert_eq!(e.n.convocatoria(convocatoria).map(|c| c.integrantes.len()), Some(2));
 
         if despido {
@@ -816,7 +809,6 @@ fn si_acaba_el_contrato_de_quien_iba_en_una_convocatoria_solo_se_separa_de_ella(
     let (lider, convocatoria) = convocatoria_de_capi(&mut e);
     let bot = e.bot("bot-1");
     e.contrata(rey, bot, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 7);
-    se_une(&mut e, "bot-1", bot, convocatoria);
     e.despide(rey, bot);
     // La convocatoria sigue, con su Líder, y no se cuenta Campaña: quien se va antes del final no la hizo.
     assert!(e.n.convocatoria(convocatoria).is_some_and(|c| c.lider == lider && c.integrantes.iter().all(|i| i.heroe != bot)));
@@ -878,11 +870,10 @@ fn con_servidores_de_batalla_el_ataque_da_su_renombre_al_aplicarse_el_resultado_
         let ejercito = e.n.crear_ejercito(e.n.ahora(), "beto", 2, donde, 500, 100_000).unwrap();
         let rival = e.n.ejercito(ejercito).unwrap().columna.lider;
         mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: rival, tropa: Tropa::MiliciaLanceros, cantidad: completa(Tropa::MiliciaLanceros) });
-        let bot = enviar_a_atacar(&mut e, m, Objetivo::Ejercito(ejercito), &[Tropa::EspadachinesBronce], donde);
         mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: rival, controlador: Controlador::Humano });
-        let (d, antes) = (e.datos(), e.del_contrato(bot));
+        let (bot, antes) = enviar_a_atacar(&mut e, m, Objetivo::Ejercito(ejercito), &[Tropa::EspadachinesBronce], donde);
+        let d = e.datos();
 
-        mc::ok(&mut e.n, "admin", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Ejercito(ejercito), declara_guerra: false });
         let id = e.n.batallas().next().expect("se abrió una batalla").id;
         assert_eq!(e.del_contrato(bot), antes, "mientras se juega no ha ganado nada");
         let t = e.n.ahora() + MIN;
@@ -911,10 +902,12 @@ fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atac
         // El mercenario acompaña la convocatoria de capi con tropa fuerte; ya en el ejército, el Rey le manda guardar la caravana, que va adjunta.
         let (lider, convocatoria) = convocatoria_de_capi(&mut e);
         let bot = e.bot("bot-1");
-        e.contrata(rey, bot, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 7);
         let fuertes = [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::MiliciaLanceros];
-        let escuadras: Vec<u64> = fuertes.iter().map(|&t| mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) }).creadas[0]).collect();
-        mc::ok(&mut e.n, "admin", Comando::UnirseAConvocatoria { heroe: bot, convocatoria, escuadras, carga: vec![] });
+        for &t in &fuertes {
+            mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) });
+        }
+        // El motor lo une a la convocatoria al firmar, con la tropa que tiene en su campamento; con ella la tarifa sube, y lo que lleva el Rey solo da para tres días.
+        e.contrata(rey, bot, Trabajo::Acompanar, Objetivo::Convocatoria(convocatoria), 3);
         let columna = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
         mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo: TipoOrden::Guardar, objetivo: Objetivo::Caravana(k) });
         mc::ok(&mut e.n, "admin", Comando::AdjuntarCaravana { caravana: k, ejercito: columna });
