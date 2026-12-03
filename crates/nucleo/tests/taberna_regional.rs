@@ -511,7 +511,9 @@ fn la_taberna_enseña_gratis_el_tablon_de_los_campamentos_de_su_region_y_una_pla
     let (a, b, c) = tres_bots(&mut e);
     let (_, cb, _) = campamentos_de_los_bots(&e);
     let plaza = interior::asentamiento(&e.n, e.p1).expect("la plaza existe");
-    let ofertas: Vec<(&str, &str)> = plaza.mercenarios_region.iter().map(|o| (o.heroe_id.as_str(), o.campamento_id.as_str())).collect();
+    // Los que nacen con cada jugador también se ofrecen: aquí solo cuentan los tres.
+    let tres = [a, b, c].map(ids::heroe);
+    let ofertas: Vec<(&str, &str)> = plaza.mercenarios_region.iter().filter(|o| tres.contains(&o.heroe_id)).map(|o| (o.heroe_id.as_str(), o.campamento_id.as_str())).collect();
     assert_eq!(ofertas, vec![(ids::heroe(a).as_str(), ids::campamento(0).as_str()), (ids::heroe(b).as_str(), ids::campamento(cb).as_str())], "los de su región, por héroe; no el de otra");
     assert!(!ofertas.iter().any(|(h, _)| *h == ids::heroe(c)));
     assert!(plaza.mercenarios_region.iter().all(|o| !o.tarifas.is_empty() && o.ficha.is_some()), "con la forma del tablón del campamento");
