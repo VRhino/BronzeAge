@@ -150,11 +150,12 @@ fn al_completar_el_contrato_por_plazo_recibe_una_pieza_de_igual_modo_un_dia_que_
         assert_eq!(e.forjadas(), vec![], "aún no ha completado el contrato");
         e.n.avanzar_hasta(vence);
         assert_eq!(e.forjadas(), vec![], "retenido: aún no ha completado el contrato");
-        e.n.avanzar_hasta(mc::contrato(&e.n, e.bot).unwrap().retenido_hasta.expect("retenido"));
+        let acaba = mc::contrato(&e.n, e.bot).unwrap().retenido_hasta.expect("retenido");
+        e.n.avanzar_hasta(acaba);
         assert!(mc::contrato(&e.n, e.bot).is_none());
         // Quien manda tiene 72 h para elegir una de tres (`mercenarios_decide.rs`); sin elegir, se pone la del peor hueco.
         assert_eq!(e.forjadas(), vec![], "la pieza espera a que quien manda elija");
-        e.n.avanzar_hasta(vence + 72 * 3_600_000);
+        e.n.avanzar_hasta(acaba + 72 * 3_600_000);
         assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())], "una pieza, sean 1 o 7 días ({plazo})");
     }
     let mut e = E::nuevo(m, 10, 0, 5, 7, |_, _| {});

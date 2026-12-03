@@ -67,8 +67,12 @@ impl E {
     fn completar(&mut self, bot: u64) -> Instante {
         let vence = mc::contrato(&self.n, bot).unwrap().vence.unwrap();
         self.n.avanzar_hasta(vence);
+        // El personal queda retenido junto a su comandante antes de acabar (§3.5): el contrato se completa al acabar la retención.
+        let acaba = mc::contrato(&self.n, bot).and_then(|c| c.retenido_hasta).unwrap_or(vence);
+        assert!(acaba == vence || self.eleccion(bot).is_none(), "retenido, aún no ha completado el contrato: no se ofrece nada");
+        self.n.avanzar_hasta(acaba);
         assert!(mc::contrato(&self.n, bot).is_none());
-        vence
+        acaba
     }
 
     fn eleccion(&self, bot: u64) -> Option<Eleccion> {
@@ -86,9 +90,9 @@ fn al_completar_el_contrato_se_ofrecen_tres_piezas_de_huecos_distintos_a_su_coma
     let m = con_mundo!();
     let mut e = E::nuevo(m, mc::nucleo(m));
     let bot = e.personal_de_nivel_10(m);
-    let vence = e.completar(bot);
+    let acaba = e.completar(bot);
     let el = e.eleccion(bot).expect("elección pendiente");
-    assert_eq!((el.decide, el.plaza, el.vence, el.candidatas.len()), (e.rey, None, vence + HORAS_72, 3));
+    assert_eq!((el.decide, el.plaza, el.vence, el.candidatas.len()), (e.rey, None, acaba + HORAS_72, 3));
     let huecos: Vec<Hueco> = el.candidatas.iter().map(|(h, _)| *h).collect();
     assert_eq!(huecos[0], Hueco::Casco, "la primera es la del peor hueco: el casco vacío");
     assert!(huecos.iter().enumerate().all(|(i, h)| !huecos[..i].contains(h)), "huecos distintos: {huecos:?}");
