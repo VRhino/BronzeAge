@@ -27,6 +27,7 @@ const MIN: Instante = MS_POR_MINUTO;
 
 /// El Rey de la Facción 1 con su plaza, la plaza de la Facción 2 y, del campamento 0, un mercenario del motor contratado un día para defender la plaza.
 fn con_defensor(m: &M) -> (Nucleo, u64, u64, u64) {
+    mc::motor_libre();
     let mut n = mc::nucleo_con_aparicion(m, |_| {});
     let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
     let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));

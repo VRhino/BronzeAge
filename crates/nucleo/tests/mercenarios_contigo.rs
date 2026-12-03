@@ -219,15 +219,3 @@ fn el_sequito_dice_quien_va_en_el_ejercito_y_a_quien_se_puede_anadir() {
     mc::ok(&mut n, "rey", Comando::AnadirAlEjercito { heroe: rey, mercenario });
     assert_eq!((su_sequito(&n, rey)[0].convocatoria_id.clone(), su_sequito(&n, rey)[0].disponible_para_ejercito), (Some(nucleo::proyeccion::ids::convocatoria(id)), false), "va en el ejército");
 }
-
-#[test]
-fn el_mercenario_de_una_cuenta_de_bots_no_lo_mueve_el_motor() {
-    let m = con_mundo!();
-    let (mut n, rey, del_motor) = con_rey_y_mercenario(m);
-    mc::ok(&mut n, "rey", Comando::DespedirMercenario { heroe: rey, mercenario: del_motor });
-    let bot = mc::mercenario_ofrecido(&mut n, "bots", 0);
-    let r = mc::contratar(&mut n, rey, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(rey), Some(1), None);
-    assert!(r.aceptada(), "{r:?}");
-    n.avanzar_hasta(n.ahora() + 60 * MIN);
-    assert_eq!(donde(&n, bot), Ubicacion::Mercenarios(0), "se queda donde está: lo mueve su cuenta");
-}

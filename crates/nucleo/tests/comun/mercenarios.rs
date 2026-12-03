@@ -177,10 +177,23 @@ pub fn contratar(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, 
     dar(n, &cuenta, Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con: None })
 }
 
+thread_local! {
+    static MOTOR_LIBRE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A partir de aquí, en este hilo (una prueba), el motor lleva al mercenario recién contratado a donde le toca, sin que [`recoger`] lo devuelva a su campamento: para las pruebas que miran
+/// justo esa conducta.
+pub fn motor_libre() {
+    MOTOR_LIBRE.set(true);
+}
+
 /// Al firmarse un contrato el motor cita al mercenario y éste sale solo del campamento a cumplir su orden (o se une a la columna que acompaña). Para que una prueba lo encuentre donde estaba
 /// (dentro, con su tropa), la administración lo separa de esa columna y lo vuelve a meter en el campamento 0 (el de todas estas pruebas) en el mismo instante, a la puerta. Mientras no
 /// pase el tiempo, el motor no lo saca otra vez.
 pub fn recoger(n: &mut Nucleo, mercenario: u64) {
+    if MOTOR_LIBRE.get() {
+        return;
+    }
     n.avanzar_hasta(n.ahora());
     // Quien acompaña a una columna se une a ella al instante, y si lo separan vuelve: ése se queda donde el motor lo pone.
     if contrato(n, mercenario).and_then(|c| c.orden).is_some_and(|o| o.tipo == mercenarios::TipoOrden::Unirse) {
