@@ -715,3 +715,37 @@ fn la_lealtad_y_la_renovacion_automatica_con_sus_avisos_dan_la_vuelta_por_la_fot
     n.avanzar_hasta(vence - HORA);
     assert_eq!(mc::hechos(&n, "mercenarios.aviso_vencimiento").len(), 2);
 }
+
+/// 2026-12-03: el comandante ve en su Séquito lo que le cuesta hoy renovar cada plazo y juramentar, con su descuento de lealtad, y es lo que paga.
+#[test]
+fn el_sequito_lleva_el_precio_de_renovar_y_juramentar_con_el_descuento_y_es_lo_que_se_cobra() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m, false);
+    // Lo que cobra en el tablón, antes de contratarlo.
+    let (cmd, bot) = (e.comandante("cmd"), e.bot("bot-cmd"));
+    e.con_tropa(bot);
+    let d = e.n.estado().reglas.economia.contratos.clone();
+    let dias: Vec<u8> = d.plazos.iter().map(|p| p.dias).chain([d.juramento_dias]).collect();
+    let sin: Vec<i64> = d.plazos.iter().map(|p| mc::tarifa(&e.n, 0, bot, Some(p.dias))).collect();
+    assert!(e.personal(cmd, bot, 3).aceptada());
+    e.lealtad_de(m, &[(cmd, bot, 50)]);
+    e.fijar_monedas(m, &[(cmd, 100_000)]);
+    let tarifas = heroe_de(&e.n, Espectador::Heroe(Some(cmd)), cmd).sequito[0].tarifas.clone();
+    assert_eq!(tarifas.iter().map(|t| t.plazo_dias.unwrap() as u8).collect::<Vec<_>>(), dias, "cada plazo de la tabla y el juramento");
+    for (t, &sin) in tarifas.iter().zip(&sin) {
+        assert_eq!(t.oro, con_descuento(sin, 10), "lealtad 50: un 10 %");
+        assert_eq!(t.monedas, t.oro / UNIDAD * monedas_por_oro(&e.n));
+    }
+    // Renovar tres días cuesta lo que dice la de tres días.
+    let antes = e.monedas(cmd);
+    assert!(e.prorrogar(cmd, bot, 3, Some(PagarCon::Monedas)).aceptada());
+    let tres = tarifas.iter().find(|t| t.plazo_dias == Some(3)).unwrap();
+    assert_eq!(antes - e.monedas(cmd), tres.monedas);
+    // Con la lealtad al tope, juramentar cuesta lo que dice la del juramento; y juramentado, ya no hay nada que renovar.
+    e.lealtad_de(m, &[(cmd, bot, 100)]);
+    let tarifas = heroe_de(&e.n, Espectador::Heroe(Some(cmd)), cmd).sequito[0].tarifas.clone();
+    let antes = e.monedas(cmd);
+    mc::ok(&mut e.n, "cmd", Comando::Juramentar { heroe: cmd, mercenario: bot, pagar_con: Some(PagarCon::Monedas) });
+    assert_eq!(antes - e.monedas(cmd), tarifas.last().unwrap().monedas);
+    assert!(heroe_de(&e.n, Espectador::Heroe(Some(cmd)), cmd).sequito[0].tarifas.is_empty());
+}

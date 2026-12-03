@@ -133,6 +133,9 @@ message Contrato {
   optional string convocatoria_id = 32;      // solo en el Séquito: la convocatoria (ejército en preparación) en la que va ahora el mercenario, si va en alguna
   bool disponible_para_ejercito = 33;        // solo en el Séquito: su comandante prepara un ejército, el mercenario está dentro de su lugar y no va en ninguno: se le puede añadir
   uint32 puntos_por_repartir = 34;          // los puntos de atributo que ha ganado a su servicio y quien manda aún no ha repartido (`repartir_puntos_de_mercenario`); solo en mercenarios del motor, 0 si no
+  // Solo en el `Heroe.sequito`, en un contrato personal sin juramentar: lo que cuesta hoy renovarlo por cada plazo de la tabla y juramentarlo (`plazo_dias` = `juramentoDias`), con el descuento de
+  // lealtad de la pareja. Es la cifra de la última vez que cambió el Séquito: lo que se cobra lo calcula el motor al renovar.
+  repeated TarifaMercenario tarifas = 35;
   reserved 24;                               // antes `mochila`: desde el 2026-12-03 el mercenario no tiene mochila
 }
 

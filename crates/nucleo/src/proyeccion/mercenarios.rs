@@ -9,6 +9,7 @@
 //! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Asentamiento.contratos` (cedidos) |
 //! | `Heroe.elecciones_pieza` | solo en el `HEROE` de quien decide (y en `ADMIN`): las piezas que ha de elegir tras completar un contrato, con sus cifras |
 //! | `Contrato.puntos_por_repartir` | donde va el contrato: los puntos de atributo que quien manda aún no ha repartido |
+//! | `Contrato.tarifas` | solo en el `Heroe.sequito` del comandante, en un contrato personal sin juramentar: lo que cuesta hoy renovarlo por cada plazo y juramentarlo, con su descuento de lealtad |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
 //! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
 //! | `Heroe.ficha_mercenario` | entera en su `HEROE`; reducida (rango, renombre y grado de cada medalla) en el héroe público de la `VISTA` |
@@ -20,6 +21,7 @@ use super::ids;
 use crate::estado::Estado;
 use crate::nucleo::Nucleo;
 use ::mercenarios::contrato::tarifa_en_monedas;
+use ::mercenarios::lealtad::con_descuento;
 use ::mercenarios::{Ambito, Cesion, Datos, Ficha, Fin, Medalla, Objetivo, Orden, Puesto, TipoOrden};
 use asentamiento::Cargo;
 use contrato::v1 as pb;
@@ -136,6 +138,7 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         ubicacion: None,
         convocatoria_id: None,
         disponible_para_ejercito: false,
+        tarifas: vec![],
         equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.prestadas.keys().map(|h| pb::EquipoFijado { hueco: h.id().to_owned() }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
         puntos_por_repartir: e.militar.heroes.get(&c.mercenario).map_or(0, |h| h.heroe.puntos_de_atributo.max(0) as u32),
@@ -161,7 +164,21 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
         liderazgo: militar::liderazgo::coste(r, s.tropa).max(0) as u32,
         en_loadout_activo: activo.contains(&s.id),
     };
+    let c = &e.contratos.contratos[&m];
+    let tarifas = match c.comandante() {
+        Some(cmd) if c.es_personal() && !c.juramentado => {
+            let d = &e.reglas.economia.contratos;
+            let descuento = lealtad(e, cmd, m).descuento_pct;
+            let tarifa = |dias: u8| {
+                let oro = con_descuento(n.tarifa_de(m, Some(dias)), descuento);
+                pb::TarifaMercenario { plazo_dias: Some(u32::from(dias)), oro, monedas: tarifa_en_monedas(d, oro) }
+            };
+            d.plazos.iter().map(|p| p.dias).chain([d.juramento_dias]).map(tarifa).collect()
+        }
+        _ => vec![],
+    };
     pb::Contrato {
+        tarifas,
         tropas_de_premio: n.tropas_de_premio(m).into_iter().map(|t| t.nombre().to_owned()).collect(),
         equipamiento: Some(super::propios::equipamiento(&r.objetos, &h.equipo)),
         escuadras: h.escuadras.iter().map(escuadra).collect(),
