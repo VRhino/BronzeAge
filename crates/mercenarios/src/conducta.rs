@@ -1,5 +1,5 @@
 //! La conducta del mercenario que crea el motor, sin cuenta ni jugador detrás (Mercenarios_Por_Contrato §3.1; diseño «mercenarios al motor», paso 4): funciones puras que deciden y
-//! que el núcleo aplica. Cuántos faltan en un tablón para llegar al mínimo, quién sobra cuando pasa del máximo, el nombre de quien nace y qué paso toca para cumplir su orden (`paso`).
+//! que el núcleo aplica. Cuántos faltan en un tablón para llegar al mínimo, quién sobra cuando pasa del máximo, el nombre de quien nace qué paso toca para cumplir su orden (`paso`) y qué tropa lleva al salir con su comandante (`que_lleva`).
 
 use crate::tipos::{Objetivo, TipoOrden};
 
@@ -131,6 +131,40 @@ pub fn paso(v: &Vista) -> Paso {
         (Unirse, Ejercito(_)) => hasta_el_alcance(Paso::Unirse),
         _ => Paso::Nada,
     }
+}
+
+/// Una escuadra que un mercenario puede sacar de su campamento: lo que hace falta para elegir con cuáles sale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Candidata {
+    pub id: u64,
+    /// El escalón de su tropa: lo que más pesa al elegir.
+    pub escalon: u8,
+    pub cantidad: i64,
+    /// Lo que gasta de su Liderazgo.
+    pub coste: i64,
+}
+
+/// Las escuadras con las que sale un mercenario del Séquito con su comandante («Contigo»): las de su loadout fijado (`fijado`: sus ids, en su orden) que puede sacar o, sin él, las que quepan en su
+/// `liderazgo`, de más escalón a menos, a igual escalón las de más soldados y luego las de id menor. Se llena sin pasarse: una que no cabe no corta a las de detrás.
+// shortcut: voraz, no la mejor combinación posible; basta mientras el coste va por escalón y el poder sube con él, y se mejora si un Liderazgo justo deja huecos que se noten.
+pub fn que_lleva(candidatas: &[Candidata], liderazgo: i64, fijado: Option<&[u64]>) -> Vec<u64> {
+    if let Some(ids) = fijado {
+        return ids.iter().copied().filter(|id| candidatas.iter().any(|c| c.id == *id)).collect();
+    }
+    let mut por_valor = candidatas.to_vec();
+    por_valor.sort_by_key(|c| (std::cmp::Reverse(c.escalon), std::cmp::Reverse(c.cantidad), c.id));
+    let mut gastado = 0;
+    por_valor
+        .iter()
+        .filter(|c| {
+            let cabe = gastado + c.coste <= liderazgo;
+            if cabe {
+                gastado += c.coste;
+            }
+            cabe
+        })
+        .map(|c| c.id)
+        .collect()
 }
 
 #[cfg(test)]
@@ -268,5 +302,28 @@ mod pruebas {
         assert_eq!(nombre(&lista, 3, |_| false), "Brena", "da la vuelta a la lista");
         assert_eq!(nombre(&lista, 0, |x| x == "Aldric"), "Aldric 2");
         assert_eq!(nombre(&lista, 0, |x| x == "Aldric" || x == "Aldric 2"), "Aldric 3");
+    }
+
+    fn candidata(id: u64, escalon: u8, cantidad: i64, coste: i64) -> Candidata {
+        Candidata { id, escalon, cantidad, coste }
+    }
+
+    #[test]
+    fn lleva_lo_mejor_que_cabe_en_su_liderazgo_y_lo_que_no_cabe_no_corta_a_las_de_detras() {
+        // Costes 10, 6, 4 y 3; liderazgo 14: la de más escalón (10), no cabe la de 6 (16), sí la de 4 (14) y ya no la de 3.
+        let c = [candidata(1, 1, 30, 3), candidata(2, 3, 20, 10), candidata(3, 2, 25, 6), candidata(4, 2, 10, 4)];
+        assert_eq!(que_lleva(&c, 14, None), [2, 4]);
+        assert_eq!(que_lleva(&c, 100, None), [2, 3, 4, 1], "con Liderazgo de sobra, todas, de más escalón a menos");
+        assert_eq!(que_lleva(&c, 2, None), Vec::<u64>::new(), "ninguna cabe");
+        // A igual escalón, la de más soldados y, a igual, la de id menor.
+        let iguales = [candidata(9, 2, 10, 4), candidata(5, 2, 10, 4), candidata(7, 2, 12, 4)];
+        assert_eq!(que_lleva(&iguales, 8, None), [7, 5]);
+    }
+
+    #[test]
+    fn con_su_loadout_fijado_lleva_las_de_ese_loadout_en_su_orden_las_que_pueda_sacar() {
+        let c = [candidata(1, 1, 30, 3), candidata(2, 3, 20, 10), candidata(3, 2, 25, 6)];
+        assert_eq!(que_lleva(&c, 1, Some(&[3, 1, 8])), [3, 1], "el Liderazgo ya lo comprobó quien lo fijó; la 8 ya no está en el campamento");
+        assert_eq!(que_lleva(&c, 100, Some(&[])), Vec::<u64>::new(), "un loadout fijado vacío no lleva nada");
     }
 }

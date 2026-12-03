@@ -748,6 +748,8 @@ pub enum SucesoContrato {
     Volver,
     /// El mercenario del motor da el paso que toca para cumplir su orden: lo despierta una orden nueva, la llegada de su columna, el fin de una batalla suya o un reintento.
     Conducta,
+    /// El mercenario del motor con la orden «Contigo» no ha podido seguir a su comandante, o va de camino: reintenta, o comprueba que ha llegado (`Contigo::cita` guarda el instante vigente).
+    Seguir,
 }
 
 /// Qué cita de una tecnología descubierta vence (Tecnologia_Aedas §5 y §6.1). Se programan las dos al registrarse su descubridora (`primeros`), por cualquier vía, y cada una vence una vez.
@@ -1561,6 +1563,7 @@ impl Estado {
                         SucesoContrato::Aviso => 4,
                         SucesoContrato::Volver => 5,
                         SucesoContrato::Conducta => 6,
+                        SucesoContrato::Seguir => 7,
                     });
                 }
                 Carga::Externa { generador, tipo, a, b } => {
@@ -1769,6 +1772,7 @@ impl Estado {
                     4 => SucesoContrato::Aviso,
                     5 => SucesoContrato::Volver,
                     6 => SucesoContrato::Conducta,
+                    7 => SucesoContrato::Seguir,
                     _ => return Err(ErrorFormato("plazo de contrato desconocido")),
                 }),
                 2 => Carga::Externa { generador: r.u16()?, tipo: r.u16()?, a: r.u64()?, b: r.u64()? },

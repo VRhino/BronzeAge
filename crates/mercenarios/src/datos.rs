@@ -187,6 +187,8 @@ pub struct Datos {
     /// El nivel del héroe desde el que su equipo propio puede ser del tier II, III, IV y V (`equipoPropio.nivelesDeTier`): por debajo del primero, tier I.
     pub niveles_de_tier: Vec<u32>,
     pub aparicion: ReglasAparicion,
+    /// Cada cuánto reintenta seguir a su comandante el mercenario «Contigo» que no pudo (`contigo.reintentoMinutos`, ms).
+    pub reintento_contigo: Instante,
     /// Una fila por trabajo, en el orden de [`Trabajo::TODOS`].
     pub trabajos: Vec<FilaTrabajo>,
     /// Umbrales de bronce, plata y oro, en el orden de [`Medalla::TODAS`].
@@ -297,6 +299,7 @@ impl Datos {
             leva_propia,
             niveles_de_tier,
             aparicion: aparicion(&c)?,
+            reintento_contigo: Instante::from(entero(&c, "contigo.reintentoMinutos")?) * MS_POR_MINUTO,
             trabajos: trabajos(&bloque_de(doc, "TRABAJOS_MERCENARIOS")?)?,
             medallas: medallas(&bloque_de(doc, "MEDALLAS_MERCENARIOS")?)?,
             mando: mando(&bloque_de(doc, "MANDO_SEQUITO")?)?,
@@ -475,6 +478,7 @@ mod pruebas {
         let a = &d.aparicion;
         assert_eq!((a.minimo, a.maximo, a.por_humano, a.reintento_vuelta), (3, 100, 1, 30 * MS_POR_MINUTO));
         assert!(a.nombres.len() > 3);
+        assert_eq!(d.reintento_contigo, 10 * MS_POR_MINUTO);
         assert_eq!(d.renombre.atacar.plaza, 30);
         assert_eq!(d.renombre.grado_medalla, [10, 30, 80]);
         assert_eq!(d.umbrales(Medalla::Leal), [7, 30, 90]);

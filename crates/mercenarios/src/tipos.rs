@@ -355,6 +355,18 @@ pub struct Fijado {
     pub loadout: Option<u64>,
 }
 
+/// Lo que el motor recuerda de un mercenario del Séquito con la orden «Contigo» (`unirse` a su comandante): si su comandante lo añadió al ejército que prepara y con qué orden estaba antes, y el instante de su
+/// cita pendiente para reintentar seguirle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Contigo {
+    /// Su comandante lo añadió al ejército en preparación: al quitarlo vuelve a `previa`.
+    pub anadido: bool,
+    /// La orden que tenía cuando lo añadieron (`None`: ninguna); solo vale con `anadido`.
+    pub previa: Option<Orden>,
+    /// El instante de su única cita de seguimiento pendiente (`SucesoContrato::Seguir`): una cita con otro instante es vieja y se ignora.
+    pub cita: Option<Instante>,
+}
+
 /// Un contrato acabado que aún se puede valorar (§8.2, duda 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Terminado {
@@ -407,4 +419,6 @@ pub struct EstadoContratos {
     pub renovacion_auto: BTreeMap<u64, u8>,
     /// Por mercenario: lo que su comandante tiene fijado de su equipo y su loadout (Mercenarios_Por_Contrato §3.7). Sin entrada, nada.
     pub fijado: BTreeMap<u64, Fijado>,
+    /// Por mercenario del Séquito con la orden «Contigo»: lo que el motor recuerda para que siga a su comandante. Sin entrada, nada.
+    pub contigo: BTreeMap<u64, Contigo>,
 }

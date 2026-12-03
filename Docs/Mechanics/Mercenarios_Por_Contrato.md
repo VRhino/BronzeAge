@@ -605,7 +605,8 @@ Las tarifas son porcentajes enteros del valor del mercenario (20 de oro por nive
     "porJugadorHumano": 1,
     "reintentoVueltaMinutos": 30,
     "nombres": ["Arkan", "Brenn", "Cador", "Dessa", "Eryx", "Faulk", "Gorm", "Hesta", "Ilar", "Jorvik", "Kaelen", "Lysa", "Marek", "Nera", "Orin", "Perta", "Quill", "Rhona", "Soren", "Talia", "Ulric", "Vessa", "Wulf", "Yara"]
-  }
+  },
+  "contigo": { "reintentoMinutos": 10 }
 }
 ```
 <!-- /parametros -->
@@ -703,6 +704,7 @@ La lealtad (§8.5): `avisosHoras` son las horas antes del vencimiento del contra
  "mercenarios.orden_caducada", "mercenarios.mudado", "mercenarios.terminado", "mercenarios.valorado", "mercenarios.rango_subido", "mercenarios.medalla",
  "mercenarios.premio_reclamado", "mercenarios.leva_recibida", "mercenarios.cesion_propuesta", "mercenarios.cesion_respondida", "mercenarios.cesion_caducada",
  "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel", "mercenarios.aviso_vencimiento",
- "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta", "mercenarios.retenido", "mercenarios.juramentado"]
+ "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta", "mercenarios.retenido", "mercenarios.juramentado",
+ "sequito.sigue", "sequito.anadido_al_ejercito", "sequito.quitado_del_ejercito"]
 ```
 <!-- /eventos -->

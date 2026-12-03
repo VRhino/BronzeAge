@@ -3,7 +3,7 @@
 //!
 //! Formato (little endian, el de `codec`): `ofertas{n u64 · n × (héroe u64 · campamento u32 · desde i64)} · contratos{n u64 · n × contrato} · fichas{n u64 · n × (héroe u64 ·
 //! ficha)} · esperas{n u64 · n × (mercenario u64 · contratante · hasta i64)} · terminados{n u64 · n × (mercenario u64 · contratante · firmado_por u64 · renombre u32 ·
-//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)} · lealtad{n u64 · n × (comandante u64 · mercenario u64 · valor u8 · dia i64 · servicio bool · victorias u8 · renovaciones u8)} · renovacion_auto{n u64 · n × (mercenario u64 · días u8)} · fijado{n u64 · n × (mercenario u64 · prestadas{m u64 · m × (hueco u8 (el de `codec_militar::hueco_a_u8`) · propia{presente bool · pieza si lo está (la de `codec_militar`)})} · loadout opt_u64)}`.
+//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)} · lealtad{n u64 · n × (comandante u64 · mercenario u64 · valor u8 · dia i64 · servicio bool · victorias u8 · renovaciones u8)} · renovacion_auto{n u64 · n × (mercenario u64 · días u8)} · fijado{n u64 · n × (mercenario u64 · prestadas{m u64 · m × (hueco u8 (el de `codec_militar::hueco_a_u8`) · propia{presente bool · pieza si lo está (la de `codec_militar`)})} · loadout opt_u64)} · contigo{n u64 · n × (mercenario u64 · anadido bool · previa{bool · orden} · cita opt_i64)}`.
 //!
 //! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
 //! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 personal, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS) · objetivo · plazo{bool · u8} ·
@@ -19,11 +19,11 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_militar::{hueco_a_u8, hueco_de_u8, pieza_escribir, pieza_leer};
 use mercenarios::lealtad::Lealtad;
-use mercenarios::{Ambito, Cesion, Contratante, Contrato, EstadoContratos, Ficha, Fijado, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
+use mercenarios::{Ambito, Cesion, Contigo, Contratante, Contrato, EstadoContratos, Ficha, Fijado, Fin, Historial, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
 use std::collections::BTreeMap;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
-    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto, fijado } = e;
+    let EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto, fijado, contigo } = e;
     w.u64(ofertas.len() as u64);
     for (&h, &Oferta { campamento, desde }) in ofertas {
         w.u64(h);
@@ -100,6 +100,16 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoContratos) {
         }
         w.opt_u64(*loadout);
     }
+    w.u64(contigo.len() as u64);
+    for (&m, &Contigo { anadido, previa, cita }) in contigo {
+        w.u64(m);
+        w.bool(anadido);
+        w.bool(previa.is_some());
+        if let Some(o) = &previa {
+            orden_escribir(w, o);
+        }
+        w.opt_i64(cita);
+    }
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
@@ -131,7 +141,10 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoContratos, ErrorFormato> {
             Ok((m, Fijado { prestadas, loadout: r.opt_u64()? }))
         })
         .collect::<Result<_, ErrorFormato>>()?;
-    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto, fijado })
+    let contigo = (0..r.cuenta()?)
+        .map(|_| Ok((r.u64()?, Contigo { anadido: r.bool()?, previa: if r.bool()? { Some(orden_leer(r)?) } else { None }, cita: r.opt_i64()? })))
+        .collect::<Result<_, ErrorFormato>>()?;
+    Ok(EstadoContratos { ofertas, contratos, fichas, esperas, terminados, cesiones, mando, prioridad_sequito, lealtad, renovacion_auto, fijado, contigo })
 }
 
 fn contratante_escribir(w: &mut Escritor, c: Contratante) {
@@ -495,6 +508,9 @@ mod pruebas {
         // Lo que el comandante fijó: un hueco prestado vacío y un arma prestada con su propia apartada, con loadout, y solo un loadout.
         e.fijado.insert(10, Fijado { prestadas: [(Hueco::Casco, None), (Hueco::Arma, Some(Pieza::del_catalogo("dagas_cobre")))].into(), loadout: Some(77) });
         e.fijado.insert(11, Fijado { prestadas: BTreeMap::new(), loadout: Some(78) });
+        // Lo de «Contigo»: uno añadido al ejército con su orden de antes y su cita, y otro solo con la cita.
+        e.contigo.insert(10, Contigo { anadido: true, previa: Some(Orden { tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(Punto::new(-5, 9_000)), ..orden }), cita: Some(9_500) });
+        e.contigo.insert(11, Contigo { anadido: false, previa: None, cita: Some(9_600) });
         let mut w = Escritor::default();
         escribir(&mut w, &e);
         let mut r = Lector::nuevo(&w.0);

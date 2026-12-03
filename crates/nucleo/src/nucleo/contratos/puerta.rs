@@ -210,7 +210,7 @@ impl Nucleo {
         self.vigilar_fines(t);
     }
 
-    /// Vence un plazo del contrato de `mercenario` (`Carga::Contrato`). La cita de una cesión (`VenceCesion`) es del Séquito: no llega aquí.
+    /// Vence un plazo del contrato de `mercenario` (`Carga::Contrato`). La cita de una cesión (`VenceCesion`) y la de seguir al comandante (`Seguir`) son del Séquito: no llegan aquí.
     pub(in crate::nucleo) fn suceso_de_contrato(&mut self, mercenario: u64, suceso: SucesoContrato, t: Instante) {
         match suceso {
             SucesoContrato::Vence => self.vence_contrato(mercenario, t),
@@ -219,7 +219,7 @@ impl Nucleo {
             SucesoContrato::Aviso => self.aviso_de_vencimiento(mercenario, t),
             SucesoContrato::Volver => self.volver_a_casa(t, mercenario),
             SucesoContrato::Conducta => self.conducta_de(t, mercenario),
-            SucesoContrato::VenceCesion => unreachable!("la cita de una cesión la despacha el Séquito"),
+            SucesoContrato::VenceCesion | SucesoContrato::Seguir => unreachable!("la cita de una cesión o de seguir al comandante la despacha el Séquito"),
         }
     }
 
