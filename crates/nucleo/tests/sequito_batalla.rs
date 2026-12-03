@@ -418,7 +418,7 @@ fn el_orden_de_prioridad_da_la_vuelta_por_la_foto() {
     let (mut n, _dir, cmd, [a, b, c]) = con_tres(m);
     assert!(priorizar(&mut n, cmd, &[b, c, a]).aceptada());
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN73");
+    assert_eq!(&bytes[..5], b"BAN74");
     let vuelta = Estado::deserializar(&bytes, &n.estado().reglas.clone(), n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos, n.estado().contratos);
     assert_eq!(vuelta.contratos.prioridad_sequito[&cmd], vec![b, c, a]);

@@ -601,7 +601,7 @@ fn el_mando_da_la_vuelta_por_la_foto() {
     batalla_de_campo(&mut e, m, "otro", otro, &[bot], Lado::Defensor);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN73");
+    assert_eq!(&bytes[..5], b"BAN74");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.mando, e.n.estado().contratos.mando);

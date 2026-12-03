@@ -317,8 +317,7 @@ impl Nucleo {
         })
     }
 
-    /// La escolta de `caravana`: quien reside en su plaza de origen y está dentro cede su tropa; los demás la llevan con su ejército, que se organiza antes si va en una columna personal. Decisión mía: el bot
-    /// hacía lo mismo, y la escolta solo se cede o engancha con la caravana parada en su origen (`Disponible`).
+    /// La escolta de `caravana`: quien reside en su plaza de origen y está dentro cede su tropa; los demás la llevan con su ejército, que se organiza antes si va en una columna personal. La escolta solo se cede o engancha con la caravana parada en su origen (`Disponible`).
     fn comando_de_escoltar(&self, mercenario: u64, caravana: u64) -> Option<Comando> {
         let heroe = mercenario;
         if matches!(self.heroe(mercenario)?.heroe.presencia.ubicacion, Ubicacion::Asentamiento(_)) {

@@ -191,17 +191,7 @@ impl Nucleo {
             return self.llega_a_su_base(t, mercenario, base);
         }
         let puerta = self.puerta_de_campamento(base).expect("su campamento base existe");
-        let origen = self.estado.ejercitos[&id].posicion_en(t);
-        self.metricas.rutas_calculadas += 1;
-        let (hasta, opciones) = (self.destino_de_marcha(puerta), self.opciones_de_columna());
-        match self.rutas.ruta_con(&mut self.escritorio, origen, hasta, &opciones).map(|c| self.cortar_en_el_contorno(c, puerta)) {
-            Some(camino) if camino.puntos.len() >= 2 => {
-                self.fijar_persecucion(id, None);
-                self.poner_ruta(id, t, camino);
-                let llega_en = self.estado.ejercitos[&id].plan.vertices.last().map_or(reintento, |v| v.en);
-                self.citar_contrato(mercenario, SucesoContrato::Volver, llega_en);
-            }
-            _ => self.citar_contrato(mercenario, SucesoContrato::Volver, reintento),
-        }
+        let llega_en = self.marchar_hacia(t, id, puerta).unwrap_or(reintento);
+        self.citar_contrato(mercenario, SucesoContrato::Volver, llega_en);
     }
 }

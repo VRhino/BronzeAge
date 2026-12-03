@@ -33,7 +33,7 @@ Fuera de esto, y decidido por el autor: alquilar escuadras sin héroe, que un hu
 y los contratos de Facción entera. **Las Facciones de bots no contratan**, y el contrato es la única vía por la que un mercenario entra en una Facción humana (`SolicitarIngreso` se lo rechaza,
 `Diplomacia_Facciones.md` §3.2). El motor sabe si un héroe es un mercenario suyo (`HeroeNucleo::del_motor`) y si una Facción es de bots (su Rey lo es).
 
-- **Verificado contra:** la rama `ag/docs`, 2026-12-03.
+- **Verificado contra:** el código del 2026-12-03 (los mercenarios al motor).
 - **Pruebas:** `crates/nucleo/tests/mercenarios_{firma,guardas,mando,fin,tropa,renombre,vistas,foto,plaza,aparicion,conducta,contigo,equipo_propio,decide,juramento,retencion,premios,sin_economia}.rs`,
   `crates/nucleo/tests/sequito_{contrato,mando,batalla,maximos,cesion,lealtad,equipo,detalle}.rs`, `crates/nucleo/tests/frontera_mercenarios.rs` y las internas de cada crate.
 

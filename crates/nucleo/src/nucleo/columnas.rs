@@ -119,6 +119,22 @@ impl Nucleo {
         self.estado.militar.convocatorias.values().filter(|c| c.lugar == lugar).collect()
     }
 
+    /// Marcha la columna `columna` hacia `destino` y devuelve cuándo llega, o `None` si no hay ruta por tierra.
+    // shortcut: va al punto donde está ahora su destino y, al llegar, mira otra vez; si el destino es una columna que sigue caminando a su velocidad no la alcanza hasta que pare. Interceptarla
+    // (`encuentros::interceptar`, como las persecuciones) se hará si se nota.
+    pub(super) fn marchar_hacia(&mut self, t: Instante, columna: u64, destino: Punto) -> Option<Instante> {
+        let origen = self.estado.ejercitos[&columna].posicion_en(t);
+        self.metricas.rutas_calculadas += 1;
+        let (hasta, opciones) = (self.destino_de_marcha(destino), self.opciones_de_columna());
+        let camino = self.rutas.ruta_con(&mut self.escritorio, origen, hasta, &opciones).map(|c| self.cortar_en_el_contorno(c, destino))?;
+        if camino.puntos.len() < 2 {
+            return None;
+        }
+        self.fijar_persecucion(columna, None);
+        self.poner_ruta(columna, t, camino);
+        self.estado.ejercitos[&columna].plan.fin()
+    }
+
     // ───────────────────────────── Ayudas ─────────────────────────────
 
     pub(super) fn nuevo_id(&mut self) -> u64 {
