@@ -1,5 +1,5 @@
-//! El rango y la tropa del mercenario (entrada 48; Mercenarios_Por_Contrato §8.1 y §8.3): la leva propia que recibe el bot la primera vez que se ofrece, la tropa que se repone al firmar y al prorrogar, la escuadra de
-//! premio de cada rango y la licencia. Ningún comando da todavía renombre: el rango se pone con `mc::retocado`, que pasa el estado por la foto. Sobre el artefacto de mundo real
+//! El rango y la tropa del mercenario (entrada 48; Mercenarios_Por_Contrato §8.1 y §8.3): la leva propia que recibe el bot la primera vez que se ofrece, la tropa que se repone al firmar y al prorrogar y la licencia que ya no deja reclutar.
+//! Los premios de tropa de cada rango, en `mercenarios_premios.rs`. Ningún comando da todavía renombre: el rango se pone con `mc::retocado`, que pasa el estado por la foto. Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
 mod comun;
@@ -10,10 +10,8 @@ use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
 use mercenarios::{Objetivo, Trabajo};
 use militar::catalogo::Tropa;
-use militar::columna::Politica;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
-use militar::presencia::Ubicacion;
 use nucleo::{rechazos, Comando, Nucleo, PagarCon};
 use tempfile::TempDir;
 
@@ -37,11 +35,6 @@ const LEVA: [Tropa; 4] = [Tropa::MiliciaLanceros, Tropa::Granjeros, Tropa::Miner
 /// Un campamento cuyo edificio militar es el barracón (donde se reclutan los lanceros de mimbre y los espadachines).
 fn barracon(n: &Nucleo, m: &M) -> u32 {
     (0..m.0.campamentos().len() as u32).find(|&c| n.edificio_militar(c) == Some(Tipo::Barracon)).expect("el mundo tiene un campamento con barracón")
-}
-
-/// Un campamento que no es el `c`.
-fn otro(m: &M, c: u32) -> u32 {
-    (0..m.0.campamentos().len() as u32).find(|&x| x != c).expect("el mundo tiene más de un campamento")
 }
 
 /// Las escuadras del héroe como `(tropa, soldados)`, en orden de creación.
@@ -73,10 +66,6 @@ fn con_rango(m: &M, n: &Nucleo, bots: &[(u64, u8)]) -> (Nucleo, TempDir) {
 /// El bot reclutando `tropa` con el oro de su almacén personal.
 fn reclutar(bot: u64, tropa: Tropa) -> Comando {
     Comando::ReclutarEnCampamento { heroe: bot, tropa, pagar_con: PagarCon::AlmacenPersonal }
-}
-
-fn reclamar(bot: u64, tropa: Tropa) -> Comando {
-    Comando::ReclamarPremioDeRango { heroe: bot, tropa }
 }
 
 // ───────────────────────────── La leva propia ─────────────────────────────
@@ -185,104 +174,10 @@ fn al_firmar_y_al_prorrogar_el_mercenario_llega_con_su_tropa_propia_completa_gra
     assert_eq!(por_tropa(&n, Tropa::Granjeros), completa(Tropa::Granjeros));
 }
 
-// ───────────────────────────── La escuadra de premio ─────────────────────────────
-
-#[test]
-fn el_premio_se_reclama_con_premio_en_el_campamento_base_y_con_una_tropa_de_la_licencia() {
-    let m = con_mundo!();
-    let mut n = mc::nucleo(m);
-    let camp = barracon(&n, m);
-    let bot = mc::bot_ofrecido(&mut n, "bot-1", camp);
-    // Sin rango no hay premio.
-    assert_eq!(mc::rechazo(&mut n, "bot-1", reclamar(bot, Tropa::LancerosMimbre)), rechazos::MERCENARIO_SIN_PREMIO);
-    descubierta(&mut n, "escudos_ligeros");
-    descubierta(&mut n, "aleacion_bronce");
-    let (mut n, _dir) = con_rango(m, &n, &[(bot, 2)]);
-    assert_eq!(n.estado().contratos.fichas[&bot].premios, 1);
-
-    // Fuera de su campamento base no se reclama.
-    let lejos = otro(m, camp);
-    mc::ok(&mut n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Mercenarios(lejos) });
-    assert_eq!(mc::rechazo(&mut n, "bot-1", reclamar(bot, Tropa::LancerosMimbre)), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA);
-    mc::ok(&mut n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Mercenarios(camp) });
-
-    // Ni una tropa que su licencia no abre: la de otro edificio, la de su edificio y escalón cuya tecnología nadie descubrió, la de su edificio y tecnología descubierta pero de un escalón
-    // por encima del suyo (rango 2: escalón 2) y la de la leva, que no es de ningún edificio del campamento.
-    let fuera = rechazos::MERCENARIO_FUERA_DE_LICENCIA;
-    for tropa in [Tropa::Honderos, Tropa::EspadachinesCobre, Tropa::EspadachinesBronce, Tropa::MiliciaLanceros] {
-        assert_eq!(mc::rechazo(&mut n, "bot-1", reclamar(bot, tropa)), fuera, "{tropa:?}");
-    }
-
-    // Con la columna a la puerta basta: una escuadra completa y suya, nacida en el campamento, y el premio gastado.
-    mc::salir_con_oro(&mut n, "bot-1", bot, camp, 0);
-    let r = mc::ok(&mut n, "bot-1", reclamar(bot, Tropa::LancerosMimbre));
-    assert_eq!(escuadras(&n, bot), vec![(Tropa::LancerosMimbre, completa(Tropa::LancerosMimbre))]);
-    let e = &n.heroe(bot).unwrap().heroe.escuadras[0];
-    assert_eq!(r.creadas, vec![e.id], "la orden devuelve la escuadra nueva");
-    assert_eq!((e.contenedor, e.prestada, e.plaza_origen), (Contenedor::Campamento, None, None));
-    assert_eq!(n.estado().contratos.fichas[&bot].premios, 0);
-    let hecho = &mc::hechos(&n, "mercenarios.premio_reclamado")[0];
-    assert_eq!((hecho.heroes.clone(), hecho.facciones.clone()), (vec![bot], vec![]), "lo oye el mercenario");
-    assert_eq!((hecho.dato("campamento"), hecho.dato("escuadra"), hecho.dato("nueva")), (Some(i64::from(camp)), Some(e.id as i64), Some(1)));
-    assert_eq!(mc::rechazo(&mut n, "bot-1", reclamar(bot, Tropa::LancerosMimbre)), rechazos::MERCENARIO_SIN_PREMIO);
-}
-
-#[test]
-fn si_ya_tiene_la_escuadra_el_premio_se_la_repone_entera_y_si_esta_completa_no_se_gasta() {
-    let m = con_mundo!();
-    let mut n = mc::nucleo(m);
-    let camp = barracon(&n, m);
-    let lanceros = Tropa::LancerosMimbre;
-    let (herido, en_columna, entero) = (mc::bot_ofrecido(&mut n, "bot-1", camp), mc::bot_ofrecido(&mut n, "bot-2", camp), mc::bot_ofrecido(&mut n, "bot-3", camp));
-    for (bot, soldados) in [(herido, 10), (en_columna, 10), (entero, completa(lanceros))] {
-        mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: bot, tropa: lanceros, cantidad: soldados });
-    }
-    descubierta(&mut n, "escudos_ligeros");
-    let (mut n, _dir) = con_rango(m, &n, &[(herido, 2), (en_columna, 2), (entero, 2)]);
-    let escuadra = |n: &Nucleo, bot| n.heroe(bot).unwrap().heroe.escuadras[0].clone();
-    let (antes_herido, antes_en_columna) = (escuadra(&n, herido).id, escuadra(&n, en_columna).id);
-
-    // La que está en el campamento se repone en él.
-    assert!(mc::ok(&mut n, "bot-1", reclamar(herido, lanceros)).creadas.is_empty(), "no crea ninguna");
-    let e = escuadra(&n, herido);
-    assert_eq!((n.heroe(herido).unwrap().heroe.escuadras.len(), e.id, e.cantidad, e.contenedor), (1, antes_herido, completa(lanceros), Contenedor::Campamento), "la misma escuadra, entera");
-    assert_eq!(n.estado().contratos.fichas[&herido].premios, 0);
-    assert_eq!(mc::hechos(&n, "mercenarios.premio_reclamado")[0].dato("nueva"), Some(0));
-
-    // La que va en la columna a la puerta se repone en ella.
-    mc::ok(&mut n, "bot-2", Comando::SalirDelCampamento { campamento: camp, heroe: en_columna, escuadras: vec![antes_en_columna], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
-    let columna = n.estado().ejercito_de_heroe(en_columna).unwrap();
-    mc::ok(&mut n, "bot-2", reclamar(en_columna, lanceros));
-    let e = escuadra(&n, en_columna);
-    assert_eq!((e.id, e.cantidad, e.contenedor), (antes_en_columna, completa(lanceros), Contenedor::Ejercito(columna)));
-
-    // Una completa no gana nada con el premio: se rechaza y el premio queda.
-    assert_eq!(mc::rechazo(&mut n, "bot-3", reclamar(entero, lanceros)), rechazos::MERCENARIOS_AL_TOPE);
-    assert_eq!(n.estado().contratos.fichas[&entero].premios, 1);
-}
-
-#[test]
-fn el_permanente_reclama_su_premio_en_el_campamento_de_su_contrato_aunque_resida_en_una_plaza() {
-    let m = con_mundo!();
-    let mut n = mc::nucleo(m);
-    let camp = barracon(&n, m);
-    let rey = mc::firmante(&mut n, "rey", 1, camp, mc::ORO, Controlador::Humano);
-    let sitio = sitio_rico(&n, &m.0, 3, 1);
-    let plaza = fundar(&mut n, "fundador", 1, sitio);
-    let bot = mc::bot_ofrecido(&mut n, "bot-1", camp);
-    assert!(mc::contratar(&mut n, rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
-    assert_eq!(n.heroe(bot).unwrap().heroe.residencia, Some(Residencia::Asentamiento(plaza as u32)));
-    descubierta(&mut n, "escudos_ligeros");
-    let (mut n, _dir) = con_rango(m, &n, &[(bot, 2)]);
-
-    mc::ok(&mut n, "bot-1", reclamar(bot, Tropa::LancerosMimbre));
-    assert_eq!(escuadras(&n, bot), vec![(Tropa::LancerosMimbre, completa(Tropa::LancerosMimbre))]);
-}
-
 // ───────────────────────────── La licencia ya no deja reclutar ─────────────────────────────
 
 #[test]
-fn la_licencia_ya_no_deja_reclutar_solo_elegir_el_premio() {
+fn la_licencia_ya_no_deja_reclutar() {
     let m = con_mundo!();
     let mut n = mc::nucleo(m);
     let camp = barracon(&n, m);

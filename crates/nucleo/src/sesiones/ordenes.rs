@@ -949,7 +949,7 @@ impl Ctx<'_> {
             Cuerpo::PriorizarSequito(o) => Comando::PriorizarSequito { heroe: self.mi_heroe()?, mercenarios: o.mercenario_ids.iter().map(|s| self.heroe(s)).collect::<R<_>>()? },
             Cuerpo::DespedirMercenario(o) => Comando::DespedirMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
             Cuerpo::ValorarMercenario(o) => Comando::ValorarMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, buena: o.buena },
-            Cuerpo::ReclamarPremioDeRango(o) => Comando::ReclamarPremioDeRango { heroe: self.mi_heroe()?, tropa: self.tropa(&o.tropa_id)? },
+            Cuerpo::ElegirPremioDeTropa(o) => Comando::ElegirPremioDeTropa { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, tropa: self.tropa(&o.tropa_id)? },
             Cuerpo::ProponerCesion(o) => Comando::ProponerCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, a: self.heroe(&o.comandante_id)? },
             Cuerpo::ResponderCesion(o) => Comando::ResponderCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, acepta: o.acepta },
             Cuerpo::AcabarCesion(o) => Comando::AcabarCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },

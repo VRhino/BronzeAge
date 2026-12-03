@@ -239,7 +239,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     if n.tiene_taberna_activa(id) {
         p.mercenarios_region = super::mercenarios::tablon_de(n, &n.campamentos_de_la_region(id));
     }
-    p.contratos = super::mercenarios::contratos_de(e, id);
+    p.contratos = super::mercenarios::contratos_de(n, id);
     p.participacion = n.participacion_en(id).map_or_else(Default::default, |m| m.iter().map(|(&h, &puntos)| (ids::heroe(h), puntos)).collect());
     Some(p)
 }

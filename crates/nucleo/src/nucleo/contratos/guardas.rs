@@ -365,7 +365,7 @@ impl Nucleo {
             | Comando::PriorizarSequito { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
-            | Comando::ReclamarPremioDeRango { .. }
+            | Comando::ElegirPremioDeTropa { .. }
             | Comando::ProponerCesion { .. }
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }

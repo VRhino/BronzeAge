@@ -1200,7 +1200,7 @@ impl Nucleo {
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
             | Comando::ConfigurarRenovacion { .. }
-            | Comando::ReclamarPremioDeRango { .. } => match self.ejecutar_contratos(t, p) {
+            | Comando::ElegirPremioDeTropa { .. } => match self.ejecutar_contratos(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },

@@ -122,6 +122,8 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         cesion: e.contratos.cesiones.get(&c.mercenario).map(|x| cesion(c.mercenario, x)),
         devolucion_aplazada: c.devolucion_aplazada,
         renovacion_automatica_dias: e.contratos.renovacion_auto.get(&c.mercenario).map(|&d| u32::from(d)),
+        premios: e.contratos.fichas.get(&c.mercenario).map_or(0, |f| u32::from(f.premios)),
+        tropas_de_premio: vec![],
         equipamiento: None,
         escuadras: vec![],
         liderazgo: None,
@@ -149,6 +151,7 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
         en_loadout_activo: activo.contains(&s.id),
     };
     pb::Contrato {
+        tropas_de_premio: n.tropas_de_premio(m).into_iter().map(|t| t.nombre().to_owned()).collect(),
         equipamiento: Some(super::propios::equipamiento(&r.objetos, &h.equipo)),
         escuadras: h.escuadras.iter().map(escuadra).collect(),
         liderazgo: Some(h.liderazgo_base.max(0) as u32),
@@ -217,8 +220,10 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
 
 /// Los contratos vigentes que cuelgan de la plaza `plaza`, por héroe: los temporales y los permanentes de su pool, cedidos incluidos. Los Séquitos personales no cuelgan de ninguna.
 // shortcut: recorre todos los contratos por cada plaza que se proyecta; con miles de contratos, indexarlos por plaza en `EstadoContratos`.
-pub(super) fn contratos_de(e: &Estado, plaza: u64) -> Vec<pb::Contrato> {
-    e.contratos.contratos.values().filter(|c| c.ambito == Ambito::Plaza(plaza)).map(|c| contrato(e, c)).collect()
+pub(super) fn contratos_de(n: &Nucleo, plaza: u64) -> Vec<pb::Contrato> {
+    let e = n.estado();
+    let de_la_plaza = e.contratos.contratos.values().filter(|c| c.ambito == Ambito::Plaza(plaza));
+    de_la_plaza.map(|c| pb::Contrato { tropas_de_premio: n.tropas_de_premio(c.mercenario).into_iter().map(|t| t.nombre().to_owned()).collect(), ..contrato(e, c) }).collect()
 }
 
 /// El tablón del campamento `c` (§3 y §10): una oferta por cada bot ofrecido en él, con el campamento, su ficha entera, su tropa (la suya, no la prestada), si está herido y lo que cobra, en oro y en monedas, por cada plazo y por el

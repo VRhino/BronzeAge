@@ -1,13 +1,15 @@
-//! El rango y la tropa del mercenario: apuntar renombre y medallas en su ficha, la leva propia y la escuadra de premio (Mercenarios_Por_Contrato §8.1 a §8.3). Tarea T8 del plan.
+//! El rango y la tropa del mercenario: apuntar renombre y medallas en su ficha, la leva propia y el premio de tropa que gasta quien manda (Mercenarios_Por_Contrato §8.1 a §8.3). Tarea T8 del plan.
 //!
 //! # Lo que ve cada uno
-//! Los hechos de la ficha (`rango_subido`, `medalla`, `premio_reclamado`, `leva_recibida`) los oye solo el mercenario: su ficha es pública en su héroe, pero lo que la hizo crecer no (§10).
+//! Los hechos de la ficha (`rango_subido`, `medalla`, `leva_recibida`) los oye solo el mercenario (el `premio_reclamado`, también quien manda): su ficha es pública en su héroe, pero lo que la hizo crecer no (§10).
 
 use super::*;
 use crate::codec_militar::tropa_a_u8;
 use crate::estado::Dato;
 use ::mercenarios::{Ficha, Medalla};
 use militar::escuadra::{Contenedor, Escuadra};
+use militar::heroe::Residencia;
+use militar::reclutamiento::edificio_basta;
 
 impl Nucleo {
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -21,11 +23,12 @@ impl Nucleo {
         self.estado.contratos.fichas.get_mut(&heroe).expect("la ficha nace con el primer ofrecimiento")
     }
 
-    /// Suma renombre a la ficha de `heroe` (§8.3). Por cada rango nuevo la ficha suma su escuadra de premio y se cuenta `mercenarios.rango_subido`.
+    /// Suma renombre a la ficha de `heroe` (§8.3). Por cada rango nuevo la ficha suma su premio de tropa y se cuenta `mercenarios.rango_subido`.
     pub(super) fn apuntar_renombre(&mut self, t: Instante, heroe: u64, n: u32) {
         let d = self.estado.reglas.economia.contratos.clone();
         for rango in self.ficha_mut(heroe).sumar_renombre(&d, n) {
             self.emitir_nombrando(t, "mercenarios.rango_subido", vec![], vec![heroe], vec![("heroe", heroe as i64), ("rango", i64::from(rango))]);
+            self.tocar_contrato_de(heroe);
         }
     }
 
@@ -35,6 +38,7 @@ impl Nucleo {
         let Some(grado) = self.ficha_mut(heroe).contar(&d, m, n) else { return };
         let valores = vec![("medalla", Dato::Texto(m.id().to_owned()))];
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![heroe], valores, ..EventoNucleo::nuevo("mercenarios.medalla", t, vec![("heroe", heroe as i64), ("grado", i64::from(grado))]) });
+        self.tocar_contrato_de(heroe);
         self.apuntar_renombre(t, heroe, d.renombre.grado_medalla[usize::from(grado) - 1]);
     }
 
@@ -98,36 +102,77 @@ impl Nucleo {
         self.tr.tocar(Clase::Heroe, mercenario);
     }
 
-    /// `reclamar_premio_de_rango` (§8.3): `heroe` cambia una escuadra de premio por una completa y suya de `tropa`, que ha de ser de su licencia, en su campamento base, dentro o con la
-    /// columna a la puerta. Si ya tiene escuadra de esa tropa se la reponen entera; si no, nace una nueva en el campamento, y la devuelve.
-    pub(super) fn reclamar_premio_de_rango(&mut self, t: Instante, p: &Peticion, heroe: u64, tropa: Tropa) -> Result<Vec<u64>, Respuesta> {
+    /// Quien manda a quien tiene este contrato (Mercenarios_Por_Contrato §8.3, diseño «mercenarios al motor» §6): su comandante, en el personal y el cedido, o quien firmó el de plaza.
+    fn quien_manda(c: &Contrato) -> u64 {
+        c.comandante().unwrap_or(c.firmado_por)
+    }
+
+    /// Las tropas que se pueden entrenar hoy en `plaza` hasta el escalón `escalon`: las de un edificio suyo activo y del nivel que piden (`edificio_basta`) y cuya tecnología ha adoptado su Facción.
+    /// Mira la infraestructura y no las existencias de hoy: el premio no le cuesta nada a la plaza.
+    fn tropas_entrenables(&self, plaza: u64, escalon: u8) -> Vec<Tropa> {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return Vec::new() };
+        let mr = &self.estado.reglas.economia.militar;
+        mr.tropas.iter().filter(|d| d.escalon <= escalon && edificio_basta(d, &a.economia.edificios) && self.tiene_tecnologia(a.faccion, &d.tecnologia)).map(|d| d.tropa).collect()
+    }
+
+    /// La plaza donde se entrena el premio de `c`: aquella donde reside su comandante (en el personal y el cedido) o aquella de la que cuelga el de plaza. Sin ella no se gasta.
+    fn plaza_de_premio(&self, c: &Contrato) -> Option<u64> {
+        match (c.comandante(), c.ambito) {
+            (Some(comandante), _) => match self.heroe(comandante)?.heroe.residencia {
+                Some(Residencia::Asentamiento(a)) => Some(u64::from(a)),
+                Some(Residencia::Campamento(_)) | None => None,
+            },
+            (None, Ambito::Plaza(plaza)) => Some(plaza),
+            (None, Ambito::Personal) => None,
+        }
+    }
+
+    /// Las tropas que `mercenario` puede elegir hoy con un premio: las entrenables en la plaza de quien lo manda hasta el escalón de su rango. Vacío sin contrato, sin premios o sin plaza.
+    pub(super) fn tropas_de_premio_de(&self, mercenario: u64) -> Vec<Tropa> {
+        let Some(c) = self.estado.contratos.contratos.get(&mercenario) else { return Vec::new() };
+        match self.plaza_de_premio(c) {
+            Some(plaza) if self.estado.contratos.fichas.get(&mercenario).is_some_and(|f| f.premios > 0) => self.tropas_entrenables(plaza, self.escalon_de_licencia(mercenario)),
+            _ => Vec::new(),
+        }
+    }
+
+    /// `elegir_premio_de_tropa` (§8.3): quien manda a `mercenario` cambia uno de sus premios por una escuadra completa y suya de `tropa`, que se pueda entrenar hoy en su plaza y no pase del escalón de su
+    /// rango. Si ya tiene escuadra de esa tropa se la reponen entera; si no, nace una nueva en su campamento, y la devuelve. Sin contrato los premios no se gastan.
+    pub(super) fn elegir_premio_de_tropa(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, tropa: Tropa) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
-        if self.estado.contratos.fichas.get(&heroe).is_none_or(|f| f.premios == 0) {
-            return Err(rechazo(MERCENARIO_SIN_PREMIO, "no tienes ninguna escuadra de premio por reclamar"));
+        let c = self.estado.contratos.contratos.get(&mercenario).ok_or_else(|| rechazo(MERCENARIO_SIN_CONTRATO, "sin contrato los premios no se gastan: se acumulan"))?;
+        if Self::quien_manda(c) != heroe {
+            return Err(rechazo(MERCENARIO_SIN_ALCANCE, "el premio lo gasta quien lo manda: su comandante o quien firmó su contrato"));
         }
-        self.escuadra_de_tropa_libre(heroe, tropa)?;
-        // Su campamento base: el de su contrato o, sin contrato, aquel donde reside.
-        let base = self.estado.contratos.contratos.get(&heroe).map(|c| c.campamento_base).or_else(|| self.campamento_de_residencia(heroe));
-        let campamento = base.ok_or_else(|| rechazo(MERCENARIOS_NO_RESIDES, "el premio se reclama en tu campamento base: el de tu contrato o, sin contrato, aquel donde resides"))?;
-        if !self.esta_en_el_campamento(heroe, campamento, t) {
-            return Err(rechazo(CAMPAMENTO_FUERA_DE_LA_PUERTA, "el premio se reclama dentro de tu campamento base o con tu columna a su puerta"));
+        if self.estado.contratos.fichas.get(&mercenario).is_none_or(|f| f.premios == 0) {
+            return Err(rechazo(MERCENARIO_SIN_PREMIO, "no tiene ningún premio de tropa por gastar"));
         }
-        if !self.tropas_de_licencia(heroe, campamento).contains(&tropa) {
-            return Err(rechazo(MERCENARIO_FUERA_DE_LICENCIA, "esa tropa no es de tu licencia: tu edificio y tu rango la abren, y alguien ha de haber descubierto su tecnología"));
+        let plaza = self.plaza_de_premio(c).ok_or_else(|| rechazo(MERCENARIOS_SIN_PLAZA, "el premio se entrena en la plaza de quien manda: hace falta una donde resida o de la que cuelgue el contrato"))?;
+        if !self.tropas_entrenables(plaza, self.escalon_de_licencia(mercenario)).contains(&tropa) {
+            return Err(rechazo(MERCENARIO_FUERA_DE_LICENCIA, "esa tropa no se puede entrenar hoy en la plaza de quien manda, o pasa del escalón de su rango"));
         }
+        self.escuadra_de_tropa_libre(mercenario, tropa)?;
         let completa = self.estado.reglas.economia.militar.tropas.tropa(tropa).unidades;
-        if self.heroe(heroe).expect("autorizado").heroe.escuadra_de(tropa).is_some_and(|e| e.cantidad >= completa) {
+        if self.heroe(mercenario).expect("tiene contrato").heroe.escuadra_de(tropa).is_some_and(|e| e.cantidad >= completa) {
             return Err(rechazo(MERCENARIOS_AL_TOPE, "esa escuadra ya está completa: el premio no le añadiría nada"));
         }
 
-        let (escuadra, nueva, _) = self.sumar_soldados(t, heroe, tropa, completa);
-        self.ficha_mut(heroe).premios -= 1;
-        let datos = vec![("heroe", heroe as i64), ("campamento", i64::from(campamento)), ("tropa", i64::from(tropa_a_u8(tropa))), ("escuadra", escuadra as i64), ("nueva", i64::from(nueva))];
-        self.emitir_nombrando(t, "mercenarios.premio_reclamado", vec![], vec![heroe], datos);
+        let (escuadra, nueva, _) = self.sumar_soldados(t, mercenario, tropa, completa);
+        self.ficha_mut(mercenario).premios -= 1;
+        self.tocar_contrato_de(mercenario);
+        let datos = vec![("heroe", mercenario as i64), ("manda", heroe as i64), ("plaza", plaza as i64), ("tropa", i64::from(tropa_a_u8(tropa))), ("escuadra", escuadra as i64), ("nueva", i64::from(nueva))];
+        self.emitir_nombrando(t, "mercenarios.premio_reclamado", vec![], vec![mercenario, heroe], datos);
         Ok(if nueva { vec![escuadra] } else { vec![] })
+    }
+
+    /// Toca a quien lee el contrato de `mercenario`, si tiene uno: lo que lleva su vista (los premios de su ficha) cambió.
+    pub(super) fn tocar_contrato_de(&mut self, mercenario: u64) {
+        if let Some(&Contrato { ambito, contratante, cedido_a, .. }) = self.estado.contratos.contratos.get(&mercenario) {
+            self.tocar_contratante(ambito, contratante, cedido_a);
+        }
     }
 }
 
@@ -158,20 +203,18 @@ mod pruebas {
         n.tr.eventos.iter().filter(|e| e.codigo == codigo).collect()
     }
 
-    /// Revisión del 2026-11-29 (hallazgo 106): el premio no se suma a una escuadra que está en una batalla (el resultado la dejaría con los supervivientes de los que entraron y se
-    /// perderían los soldados y el premio). Se rechaza sin gastar el premio.
+    /// Revisión del 2026-11-29 (hallazgo 106): no se suman soldados a una escuadra que está en una batalla (el resultado la dejaría con los supervivientes de los que entraron y se perderían los soldados
+    /// y el premio). `elegir_premio_de_tropa` lo comprueba antes de gastar el premio.
     #[test]
-    fn el_premio_no_se_suma_a_una_escuadra_en_batalla() {
+    fn no_se_suman_soldados_a_una_escuadra_en_batalla() {
         let mut n = nucleo_con_bot();
-        n.estado.contratos.fichas.get_mut(&BOT).unwrap().premios = 1;
         let mr = n.estado.reglas.economia.militar.clone();
         let mut s = Escuadra::nueva(&mr, 99, BOT, Tropa::MiliciaLanceros, 5, None, 0);
         s.reserva_batalla = Some(1);
         n.heroe_mut(BOT).heroe.escuadras.push(s);
-        let p = Peticion::nueva("bot", "p", Comando::ReclamarPremioDeRango { heroe: BOT, tropa: Tropa::MiliciaLanceros });
-        let r = n.reclamar_premio_de_rango(0, &p, BOT, Tropa::MiliciaLanceros).expect_err("en batalla");
+        let r = n.escuadra_libre_de_batalla(BOT, Tropa::MiliciaLanceros).expect_err("en batalla");
         assert!(matches!(r.resultado, crate::Resultado::Rechazada { codigo, .. } if codigo == rechazos::ESCUADRA_EN_BATALLA), "{r:?}");
-        assert_eq!(n.estado.contratos.fichas[&BOT].premios, 1, "el premio sigue sin gastar");
+        assert!(n.escuadra_libre_de_batalla(BOT, Tropa::Granjeros).is_ok());
     }
 
     /// Un mercenario no tiene mochila ni almacén de objetos (2026-12-03): el botín de objetos no le llega.
@@ -247,7 +290,7 @@ mod pruebas {
 
         n.apuntar_medalla(0, BOT, Medalla::PalabraCumplida, 1);
         let ficha = &n.estado.contratos.fichas[&BOT];
-        assert_eq!((ficha.rango, ficha.premios), (2, 1), "el renombre del bronce lo lleva al rango 2");
+        assert_eq!((ficha.rango, ficha.premios), (2, 2), "el renombre del bronce lo lleva al rango 2: un premio por el rango y otro por el grado");
         assert_eq!(hechos(&n, "mercenarios.rango_subido").len(), 1);
     }
 

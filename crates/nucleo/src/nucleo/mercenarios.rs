@@ -20,7 +20,7 @@
 //! al menos la mitad de las Facciones vivas. No se guardan: se miran al reclutar y al proyectar.
 //!
 //! # El mercenario por contrato
-//! No recluta ni repone pagando (2026-12-03): lo que el campamento ofrece a todos es lo único que ofrece. La licencia de rango solo dice qué tropas puede elegir como premio (`tropas_de_licencia`).
+//! No recluta ni repone pagando (2026-12-03): lo que el campamento ofrece a todos es lo único que ofrece. Lo que gana de tropa es un premio que gasta quien lo manda (`contratos::tropa`).
 
 use super::*;
 use crate::estado::SucesoComercio;
@@ -171,24 +171,6 @@ impl Nucleo {
     fn tecnologia_del_campamento(&self) -> impl Fn(&str) -> bool + '_ {
         let libres = self.tecnologias_de_los_campamentos();
         move |tecnologia| crate::estado::adopta(&self.estado.reglas.economia.tecnologia, libres, tecnologia)
-    }
-
-    /// ¿La ha descubierto alguien, o es de arranque? Lo que abre la licencia de un mercenario sin esperar las 72 h ni a la mitad de las Facciones (Mercenarios_Por_Contrato §8.3).
-    fn tecnologia_descubierta(&self) -> impl Fn(&str) -> bool + '_ {
-        let r = &self.estado.reglas.economia.tecnologia;
-        move |tecnologia| r.buscar(tecnologia).is_some_and(|t| r.def(t).de_arranque || self.estado.tecnologia.campamento_libre_en(r, t).is_some())
-    }
-
-    /// Las tropas de la licencia de `heroe` en `campamento`, las que puede elegir como premio de rango (Mercenarios_Por_Contrato §8.3): las de su edificio militar, a su nivel, hasta el escalón de su licencia y con la
-    /// tecnología descubierta por cualquier Facción. No salta Eras ni cambia de edificio. Vacío sin ficha o sin licencia.
-    pub(in crate::nucleo) fn tropas_de_licencia(&self, heroe: u64, campamento: u32) -> Vec<Tropa> {
-        let escalon = self.escalon_de_licencia(heroe);
-        if escalon == 0 {
-            return Vec::new();
-        }
-        let edificio = self.edificio_militar(campamento).expect("el campamento existe");
-        let mr = &self.estado.reglas.economia.militar;
-        leva::tropas_del_campamento(mr, &[edificio], &self.tecnologia_descubierta()).into_iter().filter(|&t| mr.tropas.tropa(t).escalon <= escalon).collect()
     }
 
     /// ¿Está el héroe en el campamento? Dentro, o con su columna a la puerta.

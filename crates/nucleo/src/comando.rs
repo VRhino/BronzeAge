@@ -638,8 +638,9 @@ pub enum Comando {
     DespedirMercenario { heroe: u64, mercenario: u64 },
     /// Quien firmó un contrato ya acabado, o el Rey, lo valora bien o mal mientras dura el plazo de valoración (§8.2).
     ValorarMercenario { heroe: u64, mercenario: u64, buena: bool },
-    /// El mercenario reclama en su campamento base una escuadra de premio de rango de `tropa` (§8.3).
-    ReclamarPremioDeRango { heroe: u64, tropa: Tropa },
+    /// Quien manda a `mercenario` (su comandante, o quien firmó su contrato de plaza) gasta uno de sus premios de tropa en una escuadra completa de `tropa`, entre las que se entrenan hoy en su plaza y hasta
+    /// el escalón del rango del mercenario (§8.3; código 243).
+    ElegirPremioDeTropa { heroe: u64, mercenario: u64, tropa: Tropa },
     /// El Rey o el Embajador proponen a `a`, un ciudadano jugador de la Facción, ceder a su Séquito un permanente del pool (Mercenarios_Por_Contrato §6.7; código 240). La propuesta dura 48 h.
     ProponerCesion { heroe: u64, mercenario: u64, a: u64 },
     /// El ciudadano a quien se propuso la cesión la acepta o la rechaza (código 241).
@@ -907,7 +908,7 @@ impl Comando {
             | Comando::SoltarEquipoDeMercenario { .. }
             | Comando::SoltarLoadoutDeMercenario { .. }
             | Comando::RecogerDeLaConsigna { .. }
-            | Comando::ReclamarPremioDeRango { .. } => CuentaDelHeroe,
+            | Comando::ElegirPremioDeTropa { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::DesignarCapital { .. }
@@ -1013,7 +1014,7 @@ impl Comando {
             | Comando::PedirPrestamo { .. }
             | Comando::DarEscuadra { .. }
             | Comando::OfrecerseComoMercenario { .. }
-            | Comando::ReclamarPremioDeRango { .. } => Escuadra,
+            | Comando::ElegirPremioDeTropa { .. } => Escuadra,
             Comando::GuardarLoadout { .. } => Loadout,
             Comando::UnirseABatalla { batalla, .. } => Incorporacion { batalla: *batalla },
             Comando::ConvocarEjercito { .. } => Convocatoria,
@@ -1344,7 +1345,7 @@ impl Comando {
             | Comando::ConfigurarForja { asentamiento, .. } => {
                 i.asentamientos.push(*asentamiento)
             }
-            Comando::OfrecerseComoMercenario { heroe } | Comando::RetirarOferta { heroe } | Comando::ReclamarPremioDeRango { heroe, .. } | Comando::RecogerDeLaConsigna { heroe, .. } => i.heroes.push(*heroe),
+            Comando::OfrecerseComoMercenario { heroe } | Comando::RetirarOferta { heroe } | Comando::RecogerDeLaConsigna { heroe, .. } => i.heroes.push(*heroe),
             Comando::ProrrogarContrato { heroe, mercenario, .. }
             | Comando::DespedirMercenario { heroe, mercenario }
             | Comando::ValorarMercenario { heroe, mercenario, .. }
@@ -1352,6 +1353,7 @@ impl Comando {
             | Comando::ResponderCesion { heroe, mercenario, .. }
             | Comando::AcabarCesion { heroe, mercenario }
             | Comando::ConfigurarRenovacion { heroe, mercenario, .. }
+            | Comando::ElegirPremioDeTropa { heroe, mercenario, .. }
             | Comando::EquiparAMercenario { heroe, mercenario, .. }
             | Comando::FijarLoadoutDeMercenario { heroe, mercenario, .. }
             | Comando::SoltarEquipoDeMercenario { heroe, mercenario, .. }
@@ -2542,9 +2544,10 @@ impl Peticion {
                 w.u64(*mercenario);
                 w.bool(*buena);
             }
-            Comando::ReclamarPremioDeRango { heroe, tropa } => {
-                w.u8(206);
+            Comando::ElegirPremioDeTropa { heroe, mercenario, tropa } => {
+                w.u8(243);
                 w.u64(*heroe);
+                w.u64(*mercenario);
                 w.u8(tropa_a_u8(*tropa));
             }
             Comando::ProponerCesion { heroe, mercenario, a } => {
@@ -3161,10 +3164,10 @@ impl Peticion {
             203 => Comando::MudarMercenario { heroe: r.u64()?, mercenario: r.u64()?, plaza: r.u64()? },
             204 => Comando::DespedirMercenario { heroe: r.u64()?, mercenario: r.u64()? },
             205 => Comando::ValorarMercenario { heroe: r.u64()?, mercenario: r.u64()?, buena: r.bool()? },
-            206 => Comando::ReclamarPremioDeRango { heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
             240 => Comando::ProponerCesion { heroe: r.u64()?, mercenario: r.u64()?, a: r.u64()? },
             241 => Comando::ResponderCesion { heroe: r.u64()?, mercenario: r.u64()?, acepta: r.bool()? },
             242 => Comando::AcabarCesion { heroe: r.u64()?, mercenario: r.u64()? },
+            243 => Comando::ElegirPremioDeTropa { heroe: r.u64()?, mercenario: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
             245 => Comando::ConfigurarRenovacion { heroe: r.u64()?, mercenario: r.u64()?, plazo: if r.bool()? { Some(r.u8()?) } else { None } },
             250 => Comando::EquiparAMercenario { heroe: r.u64()?, mercenario: r.u64()?, casilla: r.u32()? },
             251 => Comando::FijarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
@@ -3541,9 +3544,9 @@ pub mod rechazos {
     pub const MERCENARIO_MARCADO: &str = "mercenario.marcado";
     /// No hay contrato terminado de ese mercenario con la Facción que se pueda valorar: no lo hubo, ya se valoró o pasó el plazo.
     pub const MERCENARIO_SIN_VALORACION: &str = "mercenario.sin_valoracion";
-    /// No le queda ninguna escuadra de premio de rango por reclamar.
+    /// No le queda ningún premio de tropa por gastar.
     pub const MERCENARIO_SIN_PREMIO: &str = "mercenario.sin_premio";
-    /// La tropa está por encima del escalón que permite su rango, o no es de su leva propia ni la recluta su campamento.
+    /// La tropa está por encima del escalón que permite su rango, o no se puede entrenar hoy en la plaza de quien manda.
     pub const MERCENARIO_FUERA_DE_LICENCIA: &str = "mercenario.fuera_de_licencia";
     /// Desde la taberna solo se contrata a los mercenarios de los campamentos de su región (tanda 69 §8).
     pub const MERCENARIO_FUERA_DE_LA_REGION: &str = "mercenario.fuera_de_la_region";
@@ -4577,7 +4580,7 @@ mod pruebas {
             Comando::PriorizarSequito { heroe: 2, mercenarios: vec![9, 8] },
             Comando::DespedirMercenario { heroe: 2, mercenario: 8 },
             Comando::ValorarMercenario { heroe: 2, mercenario: 8, buena: false },
-            Comando::ReclamarPremioDeRango { heroe: 8, tropa: Tropa::Arqueros },
+            Comando::ElegirPremioDeTropa { heroe: 2, mercenario: 8, tropa: Tropa::Arqueros },
             Comando::ProponerCesion { heroe: 2, mercenario: 8, a: 5 },
             Comando::ResponderCesion { heroe: 5, mercenario: 8, acepta: true },
             Comando::ResponderCesion { heroe: 5, mercenario: 8, acepta: false },

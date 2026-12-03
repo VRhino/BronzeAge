@@ -305,7 +305,7 @@ pub struct Ficha {
     pub renombre: u32,
     /// El rango más alto alcanzado (1 a 5); no baja aunque baje el renombre.
     pub rango: u8,
-    /// Escuadras de premio sin reclamar.
+    /// Premios de tropa sin gastar: uno por rango alcanzado y uno por grado nuevo de medalla, acumulables.
     pub premios: u8,
     pub contadores: BTreeMap<Medalla, u32>,
     /// 1 bronce, 2 plata, 3 oro; nunca baja.

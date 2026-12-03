@@ -27,16 +27,18 @@ impl Ficha {
     }
 
     /// Suma `n` al contador de la medalla y devuelve el grado nuevo (1 bronce, 2 plata, 3 oro) si cruza un umbral (§9). Si cruza varios de golpe, solo el más alto. El grado
-    /// nunca baja, aunque el contador baje, y no se repite: un grado ya ganado no vuelve a devolverse.
+    /// nunca baja, aunque el contador baje, y no se repite: un grado ya ganado no vuelve a devolverse. Cada grado nuevo suma un premio de tropa, como cada rango (si cruza varios de golpe, uno por cada uno).
     pub fn contar(&mut self, d: &Datos, m: Medalla, n: u32) -> Option<u8> {
         let cuenta = self.contadores.entry(m).or_default();
         *cuenta = cuenta.saturating_add(n);
         let cuenta = *cuenta;
         let alcanzado = (1..=3).zip(d.umbrales(m)).take_while(|&(_, umbral)| umbral <= cuenta).map(|(grado, _)| grado).last()?;
-        if alcanzado <= self.grados.get(&m).copied().unwrap_or(0) {
+        let antes = self.grados.get(&m).copied().unwrap_or(0);
+        if alcanzado <= antes {
             return None;
         }
         self.grados.insert(m, alcanzado);
+        self.premios += alcanzado - antes;
         Some(alcanzado)
     }
 
@@ -157,6 +159,27 @@ mod pruebas {
         assert_eq!(f.contar(&d, Medalla::Muralla, bronce + 1), Some(1));
         assert_eq!(f.contar(&d, Medalla::Muralla, oro), Some(3));
         assert_eq!(f.grados[&Medalla::Muralla], 3);
+        assert_eq!(f.premios, 3, "un premio por cada grado ganado, también los dos que saltó de golpe");
+    }
+
+    #[test]
+    fn cada_grado_nuevo_de_medalla_da_un_premio_acumulable_con_los_de_rango_y_repetir_no_da_otro() {
+        let d = Datos::cargar();
+        let [bronce, plata, _] = d.umbrales(Medalla::Leal);
+        let mut f = Ficha::nueva();
+        f.sumar_renombre(&d, umbral_de_rango(&d, 2));
+        assert_eq!(f.premios, 1);
+        assert_eq!(f.contar(&d, Medalla::Leal, bronce - 1), None);
+        assert_eq!(f.premios, 1, "sin cruzar el umbral no hay premio");
+        assert_eq!(f.contar(&d, Medalla::Leal, 1), Some(1));
+        assert_eq!(f.premios, 2);
+        assert_eq!(f.contar(&d, Medalla::Leal, 1), None);
+        assert_eq!(f.premios, 2, "seguir en el mismo grado no repite el premio");
+        assert_eq!(f.contar(&d, Medalla::Leal, plata), Some(2));
+        assert_eq!(f.premios, 3);
+        f.contadores.insert(Medalla::Leal, 0);
+        assert_eq!(f.contar(&d, Medalla::Leal, bronce), None);
+        assert_eq!(f.premios, 3, "un grado ya ganado no vuelve a dar premio");
     }
 
     #[test]

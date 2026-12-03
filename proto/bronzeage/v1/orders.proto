@@ -878,9 +878,11 @@ message OrdenValorarMercenario {
   bool buena = 2;
 }
 
-// El mercenario reclama en su campamento base una escuadra de premio de rango de una tropa de su licencia (§8.3).
-message OrdenReclamarPremioDeRango {
-  string tropa_id = 1;
+// Quien manda a un mercenario (su comandante, o quien firmó su contrato de plaza) gasta uno de sus premios de tropa en una escuadra completa de `tropa_id`: una de las que se entrenan hoy en su plaza,
+// hasta el escalón del rango del mercenario (§8.3).
+message OrdenElegirPremioDeTropa {
+  string mercenario_id = 1;
+  string tropa_id = 2;
 }
 
 // El Rey o el Embajador proponen ceder un permanente del pool a un ciudadano jugador de su Facción (Mercenarios_Por_Contrato §6.7). La propuesta dura 48 h.
@@ -1522,7 +1524,6 @@ message Orden {
     OrdenMudarMercenario mudar_mercenario = 176;
     OrdenDespedirMercenario despedir_mercenario = 177;
     OrdenValorarMercenario valorar_mercenario = 178;
-    OrdenReclamarPremioDeRango reclamar_premio_de_rango = 179;
     OrdenCerrarSesion cerrar_sesion = 180;
     OrdenRenombrarCaravana renombrar_caravana = 181;
     OrdenDetenerEncargo detener_encargo = 182;
@@ -1557,9 +1558,12 @@ message Orden {
     OrdenSoltarEquipoDeMercenario soltar_equipo_de_mercenario = 215;
     OrdenSoltarLoadoutDeMercenario soltar_loadout_de_mercenario = 216;
     OrdenRecogerDeLaConsigna recoger_de_la_consigna = 220;
+    OrdenElegirPremioDeTropa elegir_premio_de_tropa = 230;
   }
   reserved 146;
   reserved "aparcar_caravana";
   reserved 209;                          // antes `entregar_al_mercenario`: desde el 2026-12-03 el mercenario no tiene almacén personal
   reserved "entregar_al_mercenario";
+  reserved 179;                          // antes `reclamar_premio_de_rango`: desde el 2026-12-03 los premios de tropa los gasta quien manda al mercenario (`elegir_premio_de_tropa`)
+  reserved "reclamar_premio_de_rango";
 }

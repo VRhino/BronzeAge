@@ -125,6 +125,9 @@ message Contrato {
   repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
   optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
   optional UbicacionHeroe ubicacion = 27;    // dónde está
+  // Los premios de tropa del mercenario (Mercenarios_Por_Contrato §8.3): los gasta quien lo manda con `elegir_premio_de_tropa`.
+  uint32 premios = 28;                       // los que tiene sin gastar (los mismos de su `FichaMercenario.premios`)
+  repeated string tropas_de_premio = 29;     // las que puede elegir hoy (las que se entrenan en la plaza de quien lo manda, hasta el escalón de su rango); solo en `Heroe.sequito` y en `Asentamiento.contratos`, y vacío sin premios
   reserved 24;                               // antes `mochila`: desde el 2026-12-03 el mercenario no tiene mochila
 }
 
@@ -199,7 +202,7 @@ message FichaMercenario {
   optional uint32 renombre_siguiente_rango = 4;
   repeated MedallaMercenario medallas = 5;
   optional HistorialMercenario historial = 6;
-  uint32 premios = 7;                    // escuadras de premio de rango sin reclamar
+  uint32 premios = 7;                    // premios de tropa sin gastar: uno por rango y uno por grado de medalla
 }
 
 // Lo que cobra hoy un mercenario por un plazo, o por el permanente (`plazo_dias` ausente), en milésimas de oro (§3, duda 1 del plan), o su equivalente en monedas del héroe (tanda 69).

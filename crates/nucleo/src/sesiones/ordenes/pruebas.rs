@@ -469,7 +469,7 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(PriorizarSequito, OrdenPriorizarSequito, mercenario_ids: v(&["heroe-10", "heroe-9"])), Comando::PriorizarSequito { heroe: 7, mercenarios: vec![10, 9] }),
         (orden!(DespedirMercenario, OrdenDespedirMercenario, mercenario_id: s("heroe-9")), Comando::DespedirMercenario { heroe: 7, mercenario: 9 }),
         (orden!(ValorarMercenario, OrdenValorarMercenario, mercenario_id: s("heroe-9"), buena: true), Comando::ValorarMercenario { heroe: 7, mercenario: 9, buena: true }),
-        (orden!(ReclamarPremioDeRango, OrdenReclamarPremioDeRango, tropa_id: s("arqueros")), Comando::ReclamarPremioDeRango { heroe: 7, tropa: Tropa::Arqueros }),
+        (orden!(ElegirPremioDeTropa, OrdenElegirPremioDeTropa, mercenario_id: s("heroe-9"), tropa_id: s("arqueros")), Comando::ElegirPremioDeTropa { heroe: 7, mercenario: 9, tropa: Tropa::Arqueros }),
         (orden!(ProponerCesion, OrdenProponerCesion, mercenario_id: s("heroe-9"), comandante_id: s("heroe-5")), Comando::ProponerCesion { heroe: 7, mercenario: 9, a: 5 }),
         (orden!(ResponderCesion, OrdenResponderCesion, mercenario_id: s("heroe-9"), acepta: true), Comando::ResponderCesion { heroe: 7, mercenario: 9, acepta: true }),
         (orden!(AcabarCesion, OrdenAcabarCesion, mercenario_id: s("heroe-9")), Comando::AcabarCesion { heroe: 7, mercenario: 9 }),
@@ -763,7 +763,7 @@ fn un_id_sin_la_forma_de_su_entidad_o_un_valor_fuera_de_su_catalogo_se_rechazan_
         (orden!(ContratarMercenario, OrdenContratarMercenario, mercenario_id: s("heroe-9"), trabajo: s("defender"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::PuebloId(s("pueblo-4"))) }), pagar_con: Some(s("tesoro"))), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(OrdenarMercenario, OrdenOrdenarMercenario, mercenario_ids: v(&["heroe-9"]), tipo: s("huir"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::AsentamientoId(s("as-3"))) })), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(OrdenarMercenario, OrdenOrdenarMercenario, mercenario_ids: v(&["heroe-9", "esc-2"]), tipo: s("guardar"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::AsentamientoId(s("as-3"))) })), rechazos::HEROE_DESCONOCIDO),
-        (orden!(ReclamarPremioDeRango, OrdenReclamarPremioDeRango, tropa_id: s("dragones")), rechazos::ORDEN_FORMA_INVALIDA),
+        (orden!(ElegirPremioDeTropa, OrdenElegirPremioDeTropa, mercenario_id: s("heroe-9"), tropa_id: s("dragones")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(MarcarAldea, OrdenMarcarAldea, asentamiento_id: s("as-3"), heroe_id: h(), punto: pb_punto(1_000, 2_000), cultivo: Some(s("lino"))), rechazos::ORDEN_FORMA_INVALIDA),
     ];
     for (cuerpo, codigo) in casos {

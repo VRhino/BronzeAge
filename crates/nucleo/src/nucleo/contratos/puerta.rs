@@ -66,9 +66,14 @@ impl Nucleo {
         self.es_mercenario(heroe) && !self.es_marcado(heroe)
     }
 
-    /// El escalón máximo de la licencia (qué tropas puede elegir como premio) de `heroe`, que sigue al rango de su ficha (Mercenarios_Por_Contrato §8.3). 0: sin ficha o sin licencia.
+    /// El escalón máximo de la licencia (hasta qué tropa puede elegir quien lo manda con un premio) de `heroe`, que sigue al rango de su ficha (Mercenarios_Por_Contrato §8.3). 0: sin ficha o sin licencia.
     pub(in crate::nucleo) fn escalon_de_licencia(&self, heroe: u64) -> u8 {
         self.estado.contratos.fichas.get(&heroe).map_or(0, |f| f.licencia(&self.estado.reglas.economia.contratos))
+    }
+
+    /// Las tropas que `mercenario` puede elegir hoy con un premio de tropa, para la vista de quien lo manda (lo hace `tropas_de_premio_de`).
+    pub(crate) fn tropas_de_premio(&self, mercenario: u64) -> Vec<Tropa> {
+        self.tropas_de_premio_de(mercenario)
     }
 
     /// ¿Tiene `heroe` vigente un `guardar` de esta avanzada? Es la única excepción a `avanzada.no_resides` (§6.1): quien la guarda guarnece sin residir en su plaza madre.
@@ -189,7 +194,7 @@ impl Nucleo {
             Comando::MudarMercenario { heroe, mercenario, plaza } => self.mudar_mercenario(t, p, *heroe, *mercenario, *plaza),
             Comando::DespedirMercenario { heroe, mercenario } => self.despedir_mercenario(t, p, *heroe, *mercenario),
             Comando::ValorarMercenario { heroe, mercenario, buena } => self.valorar_mercenario(t, p, *heroe, *mercenario, *buena),
-            Comando::ReclamarPremioDeRango { heroe, tropa } => self.reclamar_premio_de_rango(t, p, *heroe, *tropa),
+            Comando::ElegirPremioDeTropa { heroe, mercenario, tropa } => self.elegir_premio_de_tropa(t, p, *heroe, *mercenario, *tropa),
             Comando::ConfigurarRenovacion { heroe, mercenario, plazo } => self.configurar_renovacion(p, *heroe, *mercenario, *plazo),
             _ => unreachable!("solo se llama con órdenes de los contratos de mercenarios"),
         }
