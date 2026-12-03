@@ -43,7 +43,7 @@ fn sin_bandidos() -> Reglas {
     let mut r = Reglas::default();
     let b = &mut std::sync::Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
-    r
+    comun::sin_aparicion(r)
 }
 
 fn arranque(m: &M, semilla: u64) -> Arranque {
@@ -1464,7 +1464,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
     let reglas = Reglas::default();
     let base = estado_con_heroes();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN73");
+    assert_eq!(&bytes[..5], b"BAN74");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.militar, base.militar, "incluido el índice de residentes, que se reconstruye");

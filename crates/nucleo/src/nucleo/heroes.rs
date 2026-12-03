@@ -157,7 +157,7 @@ impl Nucleo {
     pub(super) fn autorizar_heroe(&self, p: &Peticion, id: u64, aunque_este_fuera: bool) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let h = self.heroe(id).ok_or_else(|| Respuesta::rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(id), v))?;
-        if !p.admin && h.cuenta != p.actor {
+        if !p.admin && (h.cuenta != p.actor || (h.del_motor() && !self.motor_manda)) {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el héroe no es tuyo", v));
         }
         if h.heroe.presencia.fuera && !aunque_este_fuera {
@@ -273,6 +273,10 @@ impl Nucleo {
                 // Un residente nuevo, sin Facción: pide bandidos en el anillo de su campamento.
                 self.reprogramar_anillo(*campamento, t);
                 self.emitir_propio(t, "heroe.creado", vec![], vec![("heroe", id as i64), ("campamento", *campamento as i64)]);
+                // Un jugador humano que entra al mundo trae mercenarios a su campamento; un bot, no (el controlador lo fija la sesión según la cuenta).
+                if *controlador == militar::heroe::Controlador::Humano {
+                    self.entra_un_jugador_humano(t, *campamento);
+                }
                 Ok(vec![id])
             }
             Comando::ReclutarTropa { asentamiento, heroe, tropa } => self.reclutar_en_plaza(t, p, *asentamiento, *heroe, *tropa),

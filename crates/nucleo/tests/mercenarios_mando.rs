@@ -16,7 +16,7 @@ use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
 use nucleo::proyeccion::ids;
-use nucleo::{rechazos, Comando, Dato, EventoNucleo, Nucleo, ObjetivoAtaque, Peticion, Relacion, Respuesta, Resultado};
+use nucleo::{rechazos, Comando, Dato, EventoNucleo, Nucleo, Peticion, Relacion, Respuesta, Resultado};
 
 macro_rules! con_mundo {
     () => {
@@ -53,6 +53,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
         let plaza = fundar(&mut n, "fundador", 1, sa);
+        mc::residir_en(&mut n, rey, plaza);
         let ajena = fundar(&mut n, "gus", 2, sb);
         let fundador = n.faccion(1).and_then(|f| f.ciudadanos.iter().copied().find(|&h| h != rey)).expect("el fundador es ciudadano");
         // El fundador ya está dentro con su ejército: la columna que funda entra en la plaza (Fundacion_Y_Refundacion §5.5).
@@ -68,7 +69,7 @@ impl E {
 
     /// Un bot en el tablón del campamento 0.
     fn bot(&mut self, cuenta: &str) -> u64 {
-        mc::bot_ofrecido(&mut self.n, cuenta, 0)
+        mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
     /// Un ciudadano de la Facción 1 con 500 de oro en el carro a la puerta del campamento 0, sin cargo.
@@ -281,11 +282,13 @@ fn con_un_mercenario_fuera_de_alcance_la_orden_no_entra_para_ninguno_y_el_rechaz
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, gob, plaza) = (e.rey, e.gobernador("gob"), e.plaza);
+    let otra = e.otra_plaza(m);
     let (a, b, fuera) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"));
-    // Los dos primeros, de la plaza (los firma el Gobernador); el tercero, de la Facción (lo firma el Rey): el Gobernador no lo alcanza.
+    // Los dos primeros, de la plaza (los firma el Gobernador); el tercero, de la otra plaza (lo firma el Rey, que reside en ella): el Gobernador no lo alcanza.
     assert!(e.contratar(gob, a, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
     assert!(e.contratar(gob, b, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
-    assert!(e.contratar(rey, fuera, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
+    mc::residir_en(&mut e.n, rey, otra);
+    assert!(e.contratar(rey, fuera, Trabajo::Defender, Objetivo::Plaza(otra), Some(1)).aceptada());
     let antes = [e.orden(a), e.orden(b), e.orden(fuera)];
 
     let (codigo, mensaje) = e.rechazada(gob, &[a, fuera, b], TipoOrden::IrA, punto(m, 30));
@@ -359,6 +362,9 @@ fn ordenar_pide_un_contrato_con_la_faccion_de_quien_ordena_y_un_objetivo_que_exi
     assert!(e.contratar(rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
     // La Facción 3 contrata a su mercenario: acompañar a un ejército suyo.
     let rey3 = mc::firmante(&mut e.n, "rey-3", 3, 0, mc::ORO, Controlador::Humano);
+    let sitio3 = sitio_rico(&e.n, &m.0, 1, 3);
+    let plaza3 = fundar(&mut e.n, "fundador-3", 3, sitio3);
+    mc::residir_en(&mut e.n, rey3, plaza3);
     let aqui = campamento(&m.0, 1);
     let suyo = e.n.crear_ejercito(e.n.ahora(), "capi-3", 3, aqui, 500, 100_000).unwrap();
     assert!(mc::contratar(&mut e.n, rey3, de_otra, Trabajo::Acompanar, Objetivo::Ejercito(suyo), Some(1), None).aceptada());
@@ -392,10 +398,12 @@ fn el_alcance_de_cada_cargo_sigue_la_tabla_de_la_seccion_6_5() {
     let general = e.con_cargo("gen", Cargo::General);
     let maestro = e.con_cargo("maestro", Cargo::MaestroCaravanas);
     let sin_cargo = e.ciudadano("ana");
-    let (de_la_plaza, de_la_faccion, permanente) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"));
-    // Un defensor de la plaza (lo firma el General: contrato de la plaza), otro de la Facción (lo firma el Rey) y un permanente que reside en la plaza.
+    let (de_la_plaza, de_la_otra, permanente) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"));
+    // Un defensor de la plaza (lo firma el General), otro de la otra plaza (lo firma el Rey cuando reside en ella) y un permanente que reside en la plaza.
     assert!(e.contratar(general, de_la_plaza, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
-    assert!(e.contratar(rey, de_la_faccion, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1)).aceptada());
+    mc::residir_en(&mut e.n, rey, otra);
+    assert!(e.contratar(rey, de_la_otra, Trabajo::Defender, Objetivo::Plaza(otra), Some(1)).aceptada());
+    mc::residir_en(&mut e.n, rey, plaza);
     e.permanente(permanente, plaza);
     mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
     let (sin_alcance, fuera) = (rechazos::MERCENARIO_SIN_ALCANCE, rechazos::MERCENARIO_ORDEN_FUERA_DE_CONTRATO);
@@ -403,9 +411,9 @@ fn el_alcance_de_cada_cargo_sigue_la_tabla_de_la_seccion_6_5() {
 
     // Quien no tiene cargo, nada.
     assert_eq!(e.codigo(sin_cargo, &[de_la_plaza], ir_a, punto(m, 30)), sin_alcance);
-    // El General y el Gobernador no alcanzan a un contrato de la Facción, aunque defienda su plaza...
+    // El General y el Gobernador no alcanzan a un contrato de otra plaza...
     for quien in [general, fundador] {
-        assert_eq!(e.codigo(quien, &[de_la_faccion], ir_a, punto(m, 30)), sin_alcance, "un contrato de la Facción es del Rey");
+        assert_eq!(e.codigo(quien, &[de_la_otra], ir_a, punto(m, 30)), sin_alcance, "un contrato de otra plaza es de sus cargos y del Rey");
     }
     // ...ni, con un permanente que reside en su plaza, a guardar una plaza que no es la suya.
     for quien in [general, fundador] {
@@ -420,11 +428,11 @@ fn el_alcance_de_cada_cargo_sigue_la_tabla_de_la_seccion_6_5() {
     assert_eq!(e.orden(de_la_plaza).map(|o| (o.tipo, o.puesto)), Some((atacar, Some(Puesto::Gobernador(plaza)))));
     e.ordena(general, &[de_la_plaza], guardar, Objetivo::Plaza(plaza));
     // El Maestro de caravanas solo alcanza a los escoltas: ni un defensor ni un permanente.
-    for destino in [de_la_plaza, de_la_faccion, permanente] {
+    for destino in [de_la_plaza, de_la_otra, permanente] {
         assert_eq!(e.codigo(maestro, &[destino], ir_a, punto(m, 30)), sin_alcance);
     }
     // El Rey, a todos.
-    e.ordena(rey, &[de_la_plaza, de_la_faccion, permanente], ir_a, punto(m, 30));
+    e.ordena(rey, &[de_la_plaza, de_la_otra, permanente], ir_a, punto(m, 30));
     assert_eq!(mc::hechos(&e.n, "mercenarios.ordenado").len(), 2 + 3);
 }
 
@@ -710,26 +718,20 @@ fn unirse_se_apunta_al_verle_dentro_y_caduca_si_sale_o_si_la_convocatoria_se_can
     let conv = convocar(&mut e);
     assert!(e.contratar(rey, bot, Trabajo::Acompanar, Objetivo::Convocatoria(conv), Some(7)).aceptada());
     let inicial = e.orden(bot).unwrap();
-    assert_eq!((inicial.tipo, inicial.objetivo, inicial.dada_por, inicial.vence, inicial.unido), (TipoOrden::Unirse, Objetivo::Convocatoria(conv), rey, None, false));
-
-    // Mientras no entre, la orden espera sin caducar; al verle dentro se apunta.
-    e.n.avanzar_hasta(e.n.ahora() + 2 * plazo_orden(&e.n));
-    assert_eq!(e.orden(bot), Some(inicial));
-    let unirse = Comando::UnirseAConvocatoria { heroe: bot, convocatoria: conv, escuadras: vec![], carga: vec![] };
-    mc::ok(&mut e.n, "bot-1", unirse.clone());
-    assert_eq!(e.orden(bot), Some(Orden { unido: true, ..inicial }));
+    // El motor lo ha unido a la convocatoria al firmar: la orden se apunta al verle dentro.
+    assert_eq!((inicial.tipo, inicial.objetivo, inicial.dada_por, inicial.vence, inicial.unido), (TipoOrden::Unirse, Objetivo::Convocatoria(conv), rey, None, true));
+    assert!(e.n.convocatoria(conv).unwrap().integrantes.iter().any(|i| i.heroe == bot));
     assert!(mc::hechos(&e.n, "mercenarios.orden_caducada").is_empty());
 
-    // Si sale, caduca; la inicial vuelve, otra vez sin haber entrado.
-    mc::ok(&mut e.n, "bot-1", Comando::SepararseDeConvocatoria { heroe: bot });
-    assert_eq!(e.orden(bot), Some(Orden { dada_en: e.n.ahora(), ..inicial }));
+    // Si sale, la orden caduca; la inicial vuelve, y el motor lo une otra vez.
+    mc::ok(&mut e.n, "admin", Comando::SepararseDeConvocatoria { heroe: bot });
     let h = mc::hechos(&e.n, "mercenarios.orden_caducada");
     assert_eq!((h.len(), motivo(&h[0]), h[0].dato("tipo")), (1, Some("salida"), Some(UNIRSE)));
     solo_ellos(&h[0], bot, rey);
+    e.n.avanzar_hasta(e.n.ahora());
+    assert_eq!(e.orden(bot).map(|o| (o.objetivo, o.unido)), Some((Objetivo::Convocatoria(conv), true)));
 
-    // Entra otra vez, y el Líder cancela la convocatoria: el objetivo desaparece, y como la inicial era ese objetivo, queda sin orden.
-    mc::ok(&mut e.n, "bot-1", unirse);
-    assert_eq!(e.orden(bot).map(|o| o.unido), Some(true));
+    // El Líder cancela la convocatoria: el objetivo desaparece, y como la inicial era ese objetivo, queda sin orden.
     mc::ok(&mut e.n, "capi", Comando::CancelarConvocatoria { heroe: lider });
     assert_eq!(e.orden(bot), None);
     let h = mc::hechos(&e.n, "mercenarios.orden_caducada");
@@ -741,36 +743,31 @@ fn unirse_se_apunta_al_verle_dentro_y_caduca_si_sale_o_si_la_convocatoria_se_can
 fn si_la_convocatoria_parte_el_contrato_y_la_orden_unirse_siguen_con_el_ejercito_nuevo_hasta_que_sale() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let (rey, dentro, fuera) = (e.rey, e.bot("bot-1"), e.bot("bot-2"));
+    let (rey, dentro) = (e.rey, e.bot("bot-1"));
     let lider = mc::heroe_en(&mut e.n, "capi", 0, Controlador::Humano);
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: lider, faccion: Some(1) });
     let escuadra = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa: Tropa::MiliciaLanceros, cantidad: 10 }).creadas[0];
     let conv = mc::ok(&mut e.n, "capi", Comando::ConvocarEjercito { heroe: lider, escuadras: vec![escuadra], carga: vec![], politica: Politica::Aceptar }).creadas[0];
-    // Los dos acompañan a la convocatoria; «dentro» se apunta antes de que parta y «fuera» no.
-    for b in [dentro, fuera] {
-        assert!(e.contratar(rey, b, Trabajo::Acompanar, Objetivo::Convocatoria(conv), Some(7)).aceptada());
-    }
-    mc::ok(&mut e.n, "bot-1", Comando::UnirseAConvocatoria { heroe: dentro, convocatoria: conv, escuadras: vec![], carga: vec![] });
-    let (antes_dentro, antes_fuera) = (e.orden(dentro).unwrap(), e.orden(fuera).unwrap());
-    assert_eq!((antes_dentro.unido, antes_fuera.unido), (true, false));
+    // Acompaña a la convocatoria y el motor lo apunta antes de que parta.
+    assert!(e.contratar(rey, dentro, Trabajo::Acompanar, Objetivo::Convocatoria(conv), Some(7)).aceptada());
+    let antes_dentro = e.orden(dentro).unwrap();
+    assert!(antes_dentro.unido);
 
     // La convocatoria parte: el ejército que nace es aquello que acompañaban. Siguen el contrato y la orden, ahora sobre él, y la orden conserva si ya estaba dentro; no caduca nada.
     let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
     let nuevo = Objetivo::Ejercito(ejercito);
-    for b in [dentro, fuera] {
-        assert_eq!(mc::contrato(&e.n, b).map(|c| (c.trabajo, c.objetivo)), Some((Trabajo::Acompanar, nuevo)), "el contrato sigue, sobre el ejército");
-    }
-    assert_eq!((e.orden(dentro), e.orden(fuera)), (Some(Orden { objetivo: nuevo, ..antes_dentro }), Some(Orden { objetivo: nuevo, ..antes_fuera })));
+    assert_eq!(mc::contrato(&e.n, dentro).map(|c| (c.trabajo, c.objetivo)), Some((Trabajo::Acompanar, nuevo)), "el contrato sigue, sobre el ejército");
+    assert_eq!(e.orden(dentro), Some(Orden { objetivo: nuevo, ..antes_dentro }));
     assert!(mc::hechos(&e.n, "mercenarios.orden_caducada").is_empty());
     assert!(e.n.ejercito(ejercito).is_some_and(|x| x.columna.participa(dentro)), "«dentro» partió con él");
 
-    // Al separarse después del ejército, la orden caduca por salida y vuelve la inicial, que acompaña al ejército y espera a que vuelva a entrar.
-    mc::ok(&mut e.n, "bot-1", Comando::SepararseDelEjercito { heroe: dentro });
+    // Al separarse después del ejército, la orden caduca por salida y vuelve la inicial, que acompaña al ejército.
+    mc::ok(&mut e.n, "admin", Comando::SepararseDelEjercito { heroe: dentro });
     let h = mc::hechos(&e.n, "mercenarios.orden_caducada");
     assert_eq!((h.len(), motivo(&h[0]), h[0].dato("tipo")), (1, Some("salida"), Some(UNIRSE)));
     solo_ellos(&h[0], dentro, rey);
-    assert_eq!(e.orden(dentro), Some(Orden { objetivo: nuevo, dada_en: e.n.ahora(), unido: false, ..antes_dentro }));
-    assert_eq!(e.orden(fuera), Some(Orden { objetivo: nuevo, ..antes_fuera }), "quien no había entrado no sale");
+    e.n.avanzar_hasta(e.n.ahora());
+    assert_eq!(e.orden(dentro), Some(Orden { objetivo: nuevo, dada_en: e.n.ahora(), unido: true, ..antes_dentro }), "la inicial vuelve y el motor lo une otra vez");
 }
 
 /// Los soldados de una escuadra completa de esa tropa.
@@ -789,9 +786,9 @@ fn enviar_a_atacar(e: &mut E, m: &M, objetivo: Objetivo, tropas: &[Tropa], desti
     let (rey, bot) = (e.rey, e.bot("bot-1"));
     assert!(e.contratar(rey, bot, Trabajo::Atacar, objetivo, Some(7)).aceptada());
     let escuadras: Vec<u64> = tropas.iter().map(|&t| mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) }).creadas[0]).collect();
-    mc::ok(&mut e.n, "bot-1", Comando::ConvocarEjercito { heroe: bot, escuadras, carga: vec![], politica: Politica::Aceptar });
-    let columna = mc::ok(&mut e.n, "bot-1", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None }).creadas[0];
-    mc::ok(&mut e.n, "bot-1", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, destino, 1_000, 0) });
+    mc::ok(&mut e.n, "admin", Comando::ConvocarEjercito { heroe: bot, escuadras, carga: vec![], politica: Politica::Aceptar });
+    let columna = mc::ok(&mut e.n, "admin", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None }).creadas[0];
+    mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, destino, 1_000, 0) });
     let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
     e.n.avanzar_hasta(llegada);
     bot
@@ -807,7 +804,7 @@ struct Choque {
 }
 
 impl Choque {
-    fn nuevo(mut e: E, m: &M, mercenario: &[Tropa], rival: &[Tropa]) -> Self {
+    fn nuevo(mut e: E, m: &M, mercenario: &[Tropa], rival: &[Tropa], rival_humano: bool) -> Self {
         mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
         let donde = claro(&e, m);
         let ejercito = e.n.crear_ejercito(e.n.ahora(), "beto", 2, donde, 500, 100_000).unwrap();
@@ -815,13 +812,16 @@ impl Choque {
         for &t in rival {
             mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: rival_h, tropa: t, cantidad: completa(t) });
         }
+        if rival_humano {
+            mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: rival_h, controlador: Controlador::Humano });
+        }
         let bot = enviar_a_atacar(&mut e, m, Objetivo::Ejercito(ejercito), mercenario, donde);
         Choque { e, bot, ejercito, rival: rival_h }
     }
 
-    /// El mercenario ataca al ejército con su cuenta.
-    fn atacar(&mut self) -> Respuesta {
-        mc::dar(&mut self.e.n, "bot-1", Comando::Atacar { heroe: self.bot, objetivo: ObjetivoAtaque::Ejercito(self.ejercito), declara_guerra: false })
+    /// Deja que el motor haga lo que le toca con la orden vigente: ataca al llegar o a la primera cita.
+    fn deja_actuar(&mut self) {
+        self.e.n.avanzar_hasta(self.e.n.ahora());
     }
 
     /// Pasa el tiempo que tardan en curarse los heridos.
@@ -847,14 +847,9 @@ fn un_atacar_se_cumple_con_el_primer_ataque_gane_o_pierda_y_no_se_repite_sin_una
     let m = con_mundo!();
     // Contra un ejército sin tropa gana el mercenario; contra uno de tres escuadras, con una sola de lanceros, pierde.
     for (rival, pierde) in [(vec![], false), (vec![Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce], true)] {
-        let mut c = Choque::nuevo(E::nuevo(m), m, &[Tropa::MiliciaLanceros], &rival);
+        let mut c = Choque::nuevo(E::nuevo(m), m, &[Tropa::MiliciaLanceros], &rival, false);
         let (bot, rey, ejercito) = (c.bot, c.e.rey, c.ejercito);
-        let t = c.e.n.ahora();
-        let inicial = Orden { tipo: TipoOrden::Atacar, objetivo: Objetivo::Ejercito(ejercito), dada_por: rey, puesto: None, dada_en: t, vence: Some(t + plazo_orden(&c.e.n)), contra: Some(2), unido: false };
-        assert_eq!(c.e.orden(bot).map(|o| Orden { dada_en: t, vence: inicial.vence, ..o }), Some(inicial));
-
-        let r = c.atacar();
-        assert!(r.aceptada(), "{r:?}");
+        // El motor ataca al llegar, y con eso se cumple la orden, gane o pierda.
         assert_eq!(c.herido(), pierde, "quien pierde queda herido");
         assert_eq!(c.cumplidas(), 1, "{rival:?}");
         let h = mc::hechos(&c.e.n, "mercenarios.orden_cumplida");
@@ -863,17 +858,14 @@ fn un_atacar_se_cumple_con_el_primer_ataque_gane_o_pierda_y_no_se_repite_sin_una
         assert_eq!(c.e.orden(bot), None);
         assert!(mc::hechos(&c.e.n, "mercenarios.orden_caducada").is_empty());
 
-        // Atacar otra vez, sin orden, ni se puede (la guarda del contrato) ni cumple nada.
+        // Sin orden no ataca otra vez ni cumple nada.
         c.curar();
-        let r = c.atacar();
-        assert!(matches!(r.resultado, Resultado::Rechazada { codigo, .. } if codigo == rechazos::MERCENARIO_SIN_ORDEN), "{r:?}");
+        c.deja_actuar();
         assert_eq!((c.cumplidas(), c.e.orden(bot)), (1, None));
         // Con una orden nueva, el ataque siguiente la cumple.
         c.curar();
         c.e.ordena(rey, &[bot], TipoOrden::Atacar, Objetivo::Ejercito(ejercito));
-        assert_eq!(c.e.orden(bot).map(|o| o.contra), Some(Some(2)));
-        let r = c.atacar();
-        assert!(r.aceptada(), "{r:?}");
+        c.deja_actuar();
         assert_eq!((c.cumplidas(), c.e.orden(bot)), (2, None));
     }
 }
@@ -889,11 +881,7 @@ fn un_ataque_a_un_campamento_de_bandidos_cumple_la_orden_se_destruya_o_no() {
         let bandidos = bandidos(&mut e, m, donde, nivel);
         let sitio = e.n.campamento_de_bandidos(bandidos).unwrap().posicion;
         let bot = enviar_a_atacar(&mut e, m, Objetivo::Bandidos(bandidos), &[Tropa::MiliciaLanceros], sitio);
-        let orden = e.orden(bot).unwrap();
-        assert_eq!((orden.tipo, orden.objetivo, orden.contra), (TipoOrden::Atacar, Objetivo::Bandidos(bandidos), None), "los bandidos no son de nadie");
-
-        let r = mc::dar(&mut e.n, "bot-1", Comando::Atacar { heroe: bot, objetivo: ObjetivoAtaque::Campamento(bandidos), declara_guerra: false });
-        assert!(r.aceptada(), "{r:?}");
+        // El motor ataca al llegar.
         assert_eq!(e.n.campamento_de_bandidos(bandidos).is_none(), destruye);
         assert_eq!(mc::hechos(&e.n, "combate.campamento_destruido").len(), usize::from(destruye));
         let h = mc::hechos(&e.n, "mercenarios.orden_cumplida");
@@ -981,12 +969,10 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
 fn con_servidores_de_batalla_el_ataque_se_cumple_al_aplicarse_el_resultado_gane_quien_gane() {
     let m = con_mundo!();
     for ganador in [Lado::Atacante, Lado::Defensor] {
-        let mut c = Choque::nuevo(E::sobre(mc::nucleo_con(m, |r| r.batallas_en_unity = true), m), m, &[Tropa::EspadachinesBronce], &[Tropa::MiliciaLanceros]);
+        let mut c = Choque::nuevo(E::sobre(mc::nucleo_con(m, |r| r.batallas_en_unity = true), m), m, &[Tropa::EspadachinesBronce], &[Tropa::MiliciaLanceros], true);
         let (bot, rey, rival) = (c.bot, c.e.rey, c.rival);
         // Con un humano entre los que combaten, atacar abre una batalla en lugar de tirar con números.
-        mc::ok(&mut c.e.n, "admin", Comando::FijarControlador { heroe: rival, controlador: Controlador::Humano });
-        let r = c.atacar();
-        assert!(r.aceptada(), "{r:?}");
+        c.deja_actuar();
         let id = c.e.n.batallas().next().expect("se abrió una batalla").id;
         assert_eq!(c.cumplidas(), 0, "mientras se juega, la orden sigue");
         assert_eq!(c.e.que_hace(bot), Some((TipoOrden::Atacar, Objetivo::Ejercito(c.ejercito))));

@@ -166,11 +166,12 @@ pub struct Orden {
     pub unido: bool,
 }
 
-/// De quién es un contrato (§5): de la Facción si lo firmó el Rey o el Embajador; de la plaza si lo firmó un cargo local de ella.
+/// De quién es un contrato (§5): de una plaza (de la del cargo local que lo firmó o, si lo firmó el Rey o el Embajador, de aquella donde reside quien firma; la del permanente, donde
+/// reside) o, si es el servicio personal de un Séquito, de su comandante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ambito {
-    Faccion,
     Plaza(u64),
+    Personal,
 }
 
 /// Por qué acabó un contrato (§7).
@@ -199,7 +200,7 @@ pub enum Contratante {
 pub struct Contrato {
     pub mercenario: u64,
     pub contratante: Contratante,
-    /// En el contrato personal es `Faccion`: no es de ninguna plaza.
+    /// El contrato personal es `Personal`: no es de ninguna plaza.
     pub ambito: Ambito,
     pub trabajo: Trabajo,
     pub objetivo: Objetivo,
@@ -223,6 +224,10 @@ pub struct Contrato {
     pub cedido_a: Option<u64>,
     /// La cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe la batalla del cedido.
     pub devolucion_aplazada: bool,
+    /// Venció el plazo del contrato personal y el mercenario sigue en el Séquito, retenido, hasta este instante: su comandante aún puede renovarlo (Mercenarios_Por_Contrato §3.5).
+    pub retenido_hasta: Option<Instante>,
+    /// El comandante lo juramentó (Mercenarios_Por_Contrato §3.5): el contrato personal no vence nunca (`vence` ausente, sin avisos, renovación ni retención) y solo acaba por despido o por lo que le pasa al mundo.
+    pub juramentado: bool,
 }
 
 impl Contrato {
@@ -304,7 +309,7 @@ pub struct Ficha {
     pub renombre: u32,
     /// El rango más alto alcanzado (1 a 5); no baja aunque baje el renombre.
     pub rango: u8,
-    /// Escuadras de premio sin reclamar.
+    /// Premios de tropa sin gastar: uno por rango alcanzado y uno por grado nuevo de medalla, acumulables.
     pub premios: u8,
     pub contadores: BTreeMap<Medalla, u32>,
     /// 1 bronce, 2 plata, 3 oro; nunca baja.
@@ -321,7 +326,7 @@ impl Ficha {
     }
 }
 
-/// Un bot ofrecido en el tablón de un campamento (§3).
+/// Un mercenario ofrecido en el tablón de un campamento (§3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Oferta {
     pub campamento: u32,
@@ -340,23 +345,38 @@ pub struct Cesion {
     pub aceptada: bool,
 }
 
-/// De quién es la pieza de un hueco de equipo que fijó el comandante (Mercenarios_Por_Contrato §3.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PiezaFijada {
-    /// Del mercenario: la tenía ya, y el comandante la puso en ese hueco.
-    Suya,
-    /// Del comandante, en préstamo: vuelve a su almacén de objetos cuando acaba el contrato personal o el cedido vuelve al pool.
-    Prestada,
-}
-
 /// Lo que el comandante tiene fijado del equipo y del loadout de un mercenario de su Séquito: el mercenario no lo cambia hasta que el comandante lo suelte o acabe el contrato.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fijado {
-    pub equipo: BTreeMap<Hueco, PiezaFijada>,
+    /// Los huecos con una pieza prestada del comandante (Mercenarios_Por_Contrato §3.7), cada uno con la pieza propia del mercenario que estaba ahí (`None`: el hueco estaba vacío): guardada aparte,
+    /// sin mochila donde perderse, y puesta de nuevo al acabar el préstamo.
+    pub prestadas: BTreeMap<Hueco, Option<Pieza>>,
     /// El loadout (el id de uno de los del mercenario) que el comandante eligió: el activo mientras esté fijado.
     pub loadout: Option<u64>,
-    /// El arma del mercenario mientras lleva una prestada: guardada aparte (no está en su mochila, así que no se vende ni se pasa) y puesta de nuevo al acabar el préstamo. Solo con el arma fijada como prestada.
-    pub arma_propia: Option<Pieza>,
+}
+
+/// Lo que el motor recuerda de un mercenario del Séquito con la orden «Contigo» (`unirse` a su comandante): si su comandante lo añadió al ejército que prepara y con qué orden estaba antes, y el instante de su
+/// cita pendiente para reintentar seguirle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Contigo {
+    /// Su comandante lo añadió al ejército en preparación: al quitarlo vuelve a `previa`.
+    pub anadido: bool,
+    /// La orden que tenía cuando lo añadieron (`None`: ninguna); solo vale con `anadido`.
+    pub previa: Option<Orden>,
+    /// El instante de su única cita de seguimiento pendiente (`SucesoContrato::Seguir`): una cita con otro instante es vieja y se ignora.
+    pub cita: Option<Instante>,
+}
+
+/// La pieza a elegir al completar un contrato (Mercenarios_Por_Contrato §3.7): una de las `candidatas`, de huecos distintos y del peor al mejor, la elige quien manda hasta `vence`; si no, se pone la primera, la del peor hueco.
+/// Sobrevive al contrato, que ya acabó, por eso guarda quién decide.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Eleccion {
+    /// Quien manda al acabar el contrato: su comandante o, en un contrato de plaza, quien lo firmó.
+    pub decide: u64,
+    /// La plaza del contrato, si decide quien lo firmó: ha de seguir teniendo cargo sobre ella (`gestiona_ambito`) para elegir.
+    pub plaza: Option<u64>,
+    pub candidatas: Vec<(Hueco, Pieza)>,
+    pub vence: Instante,
 }
 
 /// Un contrato acabado que aún se puede valorar (§8.2, duda 2).
@@ -411,4 +431,8 @@ pub struct EstadoContratos {
     pub renovacion_auto: BTreeMap<u64, u8>,
     /// Por mercenario: lo que su comandante tiene fijado de su equipo y su loadout (Mercenarios_Por_Contrato §3.7). Sin entrada, nada.
     pub fijado: BTreeMap<u64, Fijado>,
+    /// Por mercenario del Séquito con la orden «Contigo»: lo que el motor recuerda para que siga a su comandante. Sin entrada, nada.
+    pub contigo: BTreeMap<u64, Contigo>,
+    /// Por mercenario: la pieza que quien manda está eligiendo tras completar un contrato. Sin entrada, nada.
+    pub elecciones: BTreeMap<u64, Eleccion>,
 }

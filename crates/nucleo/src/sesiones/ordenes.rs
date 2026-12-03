@@ -478,6 +478,11 @@ impl Ctx<'_> {
                 let a = o.atributos.unwrap_or_default();
                 Comando::RepartirPuntos { heroe: self.mi_heroe()?, fuerza: a.fuerza.unwrap_or(0), destreza: a.destreza.unwrap_or(0), armadura: a.armadura.unwrap_or(0), vitalidad: a.vitalidad.unwrap_or(0) }
             }
+            Cuerpo::ElegirPiezaDeMercenario(o) => Comando::ElegirPiezaDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, hueco: self.hueco(&o.hueco)? },
+            Cuerpo::RepartirPuntosDeMercenario(o) => {
+                let a = o.atributos.unwrap_or_default();
+                Comando::RepartirPuntosDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, fuerza: a.fuerza.unwrap_or(0), destreza: a.destreza.unwrap_or(0), armadura: a.armadura.unwrap_or(0), vitalidad: a.vitalidad.unwrap_or(0) }
+            }
             Cuerpo::OrdenarEscuadras(o) => Comando::OrdenarEscuadras { heroe: self.mi_heroe()?, escuadras: self.escuadras(&o.escuadron_ids)? },
             Cuerpo::ElegirFormacion(o) => Comando::ElegirFormacion { heroe: self.mi_heroe()?, escuadra: self.escuadra(&o.escuadron_id)?, formacion: o.formacion.clone() },
             Cuerpo::EquiparObjeto(o) => Comando::EquiparObjeto { heroe: self.mi_heroe()?, casilla: o.casilla },
@@ -922,8 +927,6 @@ impl Ctx<'_> {
             Cuerpo::CerrarReclutamientoACiudadanos(o) => Comando::CerrarReclutamientoACiudadanos { asentamiento: self.plaza(&o.asentamiento_id)?, cerrado: o.cerrado },
 
             // ── Mercenarios por contrato (entrada 48) ──
-            Cuerpo::OfrecerseComoMercenario(_) => Comando::OfrecerseComoMercenario { heroe: self.mi_heroe()? },
-            Cuerpo::RetirarOferta(_) => Comando::RetirarOferta { heroe: self.mi_heroe()? },
             Cuerpo::ContratarMercenario(o) => Comando::ContratarMercenario {
                 heroe: self.mi_heroe()?,
                 mercenario: self.heroe(&o.mercenario_id)?,
@@ -949,15 +952,18 @@ impl Ctx<'_> {
             Cuerpo::PriorizarSequito(o) => Comando::PriorizarSequito { heroe: self.mi_heroe()?, mercenarios: o.mercenario_ids.iter().map(|s| self.heroe(s)).collect::<R<_>>()? },
             Cuerpo::DespedirMercenario(o) => Comando::DespedirMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
             Cuerpo::ValorarMercenario(o) => Comando::ValorarMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, buena: o.buena },
-            Cuerpo::ReclamarPremioDeRango(o) => Comando::ReclamarPremioDeRango { heroe: self.mi_heroe()?, tropa: self.tropa(&o.tropa_id)? },
+            Cuerpo::ElegirPremioDeTropa(o) => Comando::ElegirPremioDeTropa { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, tropa: self.tropa(&o.tropa_id)? },
             Cuerpo::ProponerCesion(o) => Comando::ProponerCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, a: self.heroe(&o.comandante_id)? },
             Cuerpo::ResponderCesion(o) => Comando::ResponderCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, acepta: o.acepta },
             Cuerpo::AcabarCesion(o) => Comando::AcabarCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
-            Cuerpo::EntregarAlMercenario(o) => Comando::EntregarAlMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad },
+            Cuerpo::JuramentarMercenario(o) => Comando::Juramentar { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, pagar_con: self.pagar_con_de_contrato(o.pagar_con.as_deref())? },
             Cuerpo::ConfigurarRenovacion(o) => Comando::ConfigurarRenovacion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, plazo: o.plazo_dias.map(|n| self.dias(n)).transpose()? },
-            Cuerpo::EquiparAMercenario(o) => Comando::EquiparAMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, casilla: o.casilla, prestada: o.prestada },
+            Cuerpo::EquiparAMercenario(o) => Comando::EquiparAMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, casilla: o.casilla },
             Cuerpo::FijarLoadoutDeMercenario(o) => Comando::FijarLoadoutDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, escuadras: self.escuadras(&o.squad_ids)? },
             Cuerpo::SoltarEquipoDeMercenario(o) => Comando::SoltarEquipoDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, hueco: self.hueco(&o.hueco)? },
+            Cuerpo::AnadirAlEjercito(o) => Comando::AnadirAlEjercito { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
+            Cuerpo::QuitarDelEjercito(o) => Comando::QuitarDelEjercito { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
+            Cuerpo::RecogerDeLaConsigna(o) => Comando::RecogerDeLaConsigna { heroe: self.mi_heroe()?, casilla: o.casilla },
             Cuerpo::SoltarLoadoutDeMercenario(o) => Comando::SoltarLoadoutDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
             Cuerpo::ElegirTablon(o) => Comando::ElegirTablon { heroe: self.mi_heroe()?, dueno: self.dueno_de_mision(&o.dueno_id)?, diarias: o.diarias_ids.clone(), semanales: o.semanales_ids.clone() },
             Cuerpo::ComprarMirada(o) => Comando::ComprarMirada { heroe: self.mi_heroe()?, origen: self.origen_de_intel(o.origen.as_ref().map(|x| (x.tipo.as_str(), x.id.as_str())))?, centro: self.punto(o.centro.as_ref())? },

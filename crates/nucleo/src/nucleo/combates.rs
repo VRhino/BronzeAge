@@ -27,7 +27,7 @@
 //! administración hasta el sistema político, sin arrastre). Una columna sin Facción ni exige ni declara guerra: no hay a quién.
 
 use super::bandidos::datos_del_botin;
-use super::contratos::Desenlace;
+use super::contratos::puerta::Desenlace;
 use super::persecuciones::Fin;
 use super::*;
 use crate::comando::{Detalle, ObjetivoAtaque};

@@ -51,6 +51,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
         let plaza = fundar(&mut n, "fundador", 1, sa);
+        mc::residir_en(&mut n, rey, plaza);
         let ajena = fundar(&mut n, "gus", 2, sb);
         E { n, rey, plaza, ajena }
     }
@@ -62,15 +63,17 @@ impl E {
 
     /// Un permanente de la Facción 1, contratado por el Rey: sigue en el pool.
     fn permanente(&mut self, cuenta: &str) -> u64 {
-        let bot = mc::bot_ofrecido(&mut self.n, cuenta, 0);
+        let bot = mc::mercenario_ofrecido(&mut self.n, cuenta, 0);
         let (rey, plaza) = (self.rey, self.plaza);
         let r = mc::contratar(&mut self.n, rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
         assert!(r.aceptada(), "{r:?}");
         bot
     }
 
+    /// La cuenta de `h`; un mercenario no la tiene y quien lo mueve es la administración.
     fn cuenta(&self, h: u64) -> String {
-        self.n.heroe(h).expect("existe").cuenta.clone()
+        let cuenta = self.n.heroe(h).expect("existe").cuenta.clone();
+        if cuenta.is_empty() { "admin".to_owned() } else { cuenta }
     }
 
     fn proponer(&mut self, quien: u64, bot: u64, a: u64) -> Respuesta {
@@ -148,9 +151,9 @@ fn solo_el_rey_o_el_embajador_proponen_ceder_un_permanente_del_pool_a_un_ciudada
     let sin_faccion = mc::heroe_en(&mut e.n, "sin", 0, Controlador::Humano);
     mc::con_cargo(&mut e.n, "rey", rey, plaza, asentamiento::Cargo::Gobernador, gob);
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: emb });
-    let (perm, otro, temporal) = (e.permanente("bot-1"), e.permanente("bot-2"), mc::bot_ofrecido(&mut e.n, "bot-t", 0));
+    let (perm, otro, temporal) = (e.permanente("bot-1"), e.permanente("bot-2"), mc::mercenario_ofrecido(&mut e.n, "bot-t", 0));
     assert!(mc::contratar(&mut e.n, rey, temporal, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3), None).aceptada());
-    let bot_ciudadano = mc::bot_ofrecido(&mut e.n, "bot-c", 0);
+    let bot_ciudadano = mc::mercenario_ofrecido(&mut e.n, "bot-c", 0);
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: bot_ciudadano, faccion: Some(1) });
 
     // Quién propone: ni un Gobernador ni un ciudadano sin cargo; el Rey y el Embajador, sí.
@@ -258,7 +261,7 @@ fn aceptar_es_gratis_cancela_las_ordenes_de_antes_y_el_cedido_cuenta_una_vez_en_
     let cuenta = e.cuenta(cmd);
     assert_eq!(mc::rechazo(&mut e.n, &cuenta, Comando::ResponderCesion { heroe: cmd, mercenario: otro, acepta: true }), rechazos::MERCENARIO_SEQUITO_LLENO);
     assert_eq!(e.propuestas(), 1, "la propuesta sigue abierta");
-    let bot = mc::bot_ofrecido(&mut e.n, "bot-p", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-p", 0);
     assert_eq!(mc::contratar_rechazado(&mut e.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None), rechazos::MERCENARIO_SEQUITO_LLENO);
 }
 
@@ -267,7 +270,7 @@ fn con_la_plaza_ocupada_por_un_personal_no_se_acepta_y_con_el_cedido_dentro_no_s
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, cmd) = (e.rey, e.ciudadano("cmd"));
-    let (personal, perm) = (mc::bot_ofrecido(&mut e.n, "bot-p", 0), e.permanente("bot-1"));
+    let (personal, perm) = (mc::mercenario_ofrecido(&mut e.n, "bot-p", 0), e.permanente("bot-1"));
     assert!(mc::contratar(&mut e.n, cmd, personal, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
     assert!(e.proponer(rey, perm, cmd).aceptada(), "proponer no mira la plaza");
     let cuenta = e.cuenta(cmd);
@@ -351,6 +354,8 @@ fn el_comandante_que_deja_la_faccion_o_sale_de_ella_devuelve_al_cedido_al_pool()
     e.ceder(a, cmd);
     e.ceder(b, otro);
     let cuenta = e.cuenta(cmd);
+    // El cedido va con su comandante en su columna: entran al campamento antes de dejar la Facción.
+    mc::ok(&mut e.n, &cuenta, Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
     mc::ok(&mut e.n, &cuenta, Comando::DejarFaccion { heroe: cmd });
     en_el_pool(&e, a);
     assert!(e.n.sequito_de(cmd).is_empty());
@@ -452,11 +457,28 @@ fn en_batalla(e: &mut E, m: &M, perm: u64) -> u64 {
     let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
     let escuadra = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: perm, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: perm, residencia: Some(Residencia::Campamento(0)) });
-    let cuenta = e.cuenta(perm);
-    mc::ok(&mut e.n, &cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: perm, escuadras: vec![escuadra], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
-    let columna = e.n.heroe(perm).unwrap().columna.unwrap();
     let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
-    mc::ok(&mut e.n, &cuenta, Comando::MarcharA { ejercito: columna, destino: lejos });
+    let columna = match e.comandante_y_orden(perm).0 {
+        // Cedido, va con la columna de su comandante, que sale de marcha.
+        Some(_) => {
+            let columna = e.n.estado().ejercito_de_heroe(perm).expect("va con su comandante");
+            mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: lejos });
+            columna
+        }
+        // En el pool, el Rey lo manda lejos (sin orden el motor lo devolvería a su campamento), el motor lo saca y la administración lo vuelve a poner a la puerta para salir como ejército.
+        None => {
+            let rey = e.rey;
+            let r = e.ordenar(rey, perm, TipoOrden::IrA, Objetivo::Punto(lejos));
+            assert!(r.aceptada(), "{r:?}");
+            mc::recoger(&mut e.n, perm);
+            mc::ok(&mut e.n, "admin", Comando::SalirDelCampamento { campamento: 0, heroe: perm, escuadras: vec![escuadra], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
+            let columna = e.n.heroe(perm).unwrap().columna.unwrap();
+            mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: lejos });
+            columna
+        }
+    };
+    let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(llegada);
     let t = e.n.ahora();
     let atacante = e.n.crear_ejercito(t, "otro", 2, Punto::new(lejos.x + 1_000, lejos.y), 500, 350_000).unwrap();
     let lider = e.n.ejercito(atacante).unwrap().columna.lider;
@@ -484,7 +506,7 @@ fn aceptar_en_batalla_reserva_la_plaza_y_la_cesion_se_hace_al_acabar() {
     assert!(e.n.estado().contratos.cesiones[&perm].aceptada);
     assert!(e.n.sequito_de(cmd).is_empty());
     assert_eq!(mc::hechos(&e.n, "mercenarios.cesion_respondida")[0].dato("reservada"), Some(1));
-    let bot = mc::bot_ofrecido(&mut e.n, "bot-p", 0);
+    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-p", 0);
     assert_eq!(mc::contratar_rechazado(&mut e.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None), rechazos::MERCENARIO_SEQUITO_LLENO);
     // Al cerrarse la batalla se hace.
     cerrar_batalla(&mut e.n, batalla);
@@ -524,9 +546,9 @@ fn los_miembros_ven_quien_tiene_cedido_a_quien_y_el_destinatario_ve_su_propuesta
     let (rey, cmd, otro) = (e.rey, e.ciudadano("cmd"), e.ciudadano("otro"));
     let (perm, pendiente) = (e.permanente("bot-1"), e.permanente("bot-2"));
     assert!(e.proponer(rey, pendiente, otro).aceptada());
-    let faccion_de = |e: &E, quien: u64| match propios::proyectar(&e.n, Espectador::Heroe(Some(quien)), Clase::Faccion, 1).existen.into_iter().next() {
-        Some((_, _, Cuerpo::Faccion(f))) => f,
-        otro => panic!("se esperaba la Facción: {otro:?}"),
+    let plaza_de = |e: &E, quien: u64| match propios::proyectar(&e.n, Espectador::Heroe(Some(quien)), Clase::Asentamiento, e.plaza).existen.into_iter().next() {
+        Some((_, _, Cuerpo::Asentamiento(a))) => a,
+        otro => panic!("se esperaba la plaza: {otro:?}"),
     };
     let heroe_de = |e: &E, quien: u64| match propios::proyectar(&e.n, Espectador::Heroe(Some(quien)), Clase::Heroe, quien).existen.into_iter().next() {
         Some((_, _, Cuerpo::Heroe(h))) => h,
@@ -536,10 +558,10 @@ fn los_miembros_ven_quien_tiene_cedido_a_quien_y_el_destinatario_ve_su_propuesta
     let p = &heroe_de(&e, otro).cesiones;
     assert_eq!((p.len(), p[0].mercenario_id.as_str(), p[0].comandante_id.as_str(), p[0].aceptada), (1, ids::heroe(pendiente).as_str(), ids::heroe(otro).as_str(), false));
     assert!(heroe_de(&e, cmd).cesiones.is_empty());
-    // Cedido, lo ve cualquier miembro en los contratos de la Facción, con su comandante.
+    // Cedido, lo ve cualquier miembro en los contratos de su plaza, con su comandante.
     e.ceder(perm, cmd);
     for quien in [rey, cmd, otro] {
-        let f = faccion_de(&e, quien);
+        let f = plaza_de(&e, quien);
         let c = f.contratos.iter().find(|c| c.mercenario_id == ids::heroe(perm)).expect("el contrato del cedido");
         assert_eq!((c.comandante_id.as_deref(), c.trabajo.as_str()), (Some(ids::heroe(cmd).as_str()), "permanente"));
         let libre = f.contratos.iter().find(|c| c.mercenario_id == ids::heroe(pendiente)).expect("el del pool");
@@ -559,7 +581,7 @@ fn la_cesion_y_la_propuesta_dan_la_vuelta_por_la_foto() {
     e.ceder(cedido, cmd);
     assert!(e.proponer(rey, pendiente, otro).aceptada());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN73");
+    assert_eq!(&bytes[..5], b"BAN74");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos, e.n.estado().contratos);

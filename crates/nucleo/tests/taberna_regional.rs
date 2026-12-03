@@ -137,6 +137,7 @@ fn escenario_con(m: &M, taberna: bool, mercado_en_p1: bool) -> E {
         admin(&mut n, Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
     }
     mc::con_cargo(&mut n, "eva", eva, p1, Cargo::Gobernador, gob);
+    mc::residir_en(&mut n, eva, p1);
     for h in [eva, gob, civ] {
         admin(&mut n, Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(p1 as u32) });
     }
@@ -500,7 +501,7 @@ fn campamentos_de_los_bots(e: &E) -> (u32, u32, u32) {
 /// Tres bots ofrecidos: dos en campamentos de la región de `p1` y otro en uno de otra región ([`campamentos_de_los_bots`]).
 fn tres_bots(e: &mut E) -> (u64, u64, u64) {
     let (ca, cb, cc) = campamentos_de_los_bots(e);
-    (mc::bot_ofrecido(&mut e.n, "bot-a", ca), mc::bot_ofrecido(&mut e.n, "bot-b", cb), mc::bot_ofrecido(&mut e.n, "bot-c", cc))
+    (mc::mercenario_ofrecido(&mut e.n, "bot-a", ca), mc::mercenario_ofrecido(&mut e.n, "bot-b", cb), mc::mercenario_ofrecido(&mut e.n, "bot-c", cc))
 }
 
 #[test]
@@ -510,7 +511,9 @@ fn la_taberna_enseña_gratis_el_tablon_de_los_campamentos_de_su_region_y_una_pla
     let (a, b, c) = tres_bots(&mut e);
     let (_, cb, _) = campamentos_de_los_bots(&e);
     let plaza = interior::asentamiento(&e.n, e.p1).expect("la plaza existe");
-    let ofertas: Vec<(&str, &str)> = plaza.mercenarios_region.iter().map(|o| (o.heroe_id.as_str(), o.campamento_id.as_str())).collect();
+    // Los que nacen con cada jugador también se ofrecen: aquí solo cuentan los tres.
+    let tres = [a, b, c].map(ids::heroe);
+    let ofertas: Vec<(&str, &str)> = plaza.mercenarios_region.iter().filter(|o| tres.contains(&o.heroe_id)).map(|o| (o.heroe_id.as_str(), o.campamento_id.as_str())).collect();
     assert_eq!(ofertas, vec![(ids::heroe(a).as_str(), ids::campamento(0).as_str()), (ids::heroe(b).as_str(), ids::campamento(cb).as_str())], "los de su región, por héroe; no el de otra");
     assert!(!ofertas.iter().any(|(h, _)| *h == ids::heroe(c)));
     assert!(plaza.mercenarios_region.iter().all(|o| !o.tarifas.is_empty() && o.ficha.is_some()), "con la forma del tablón del campamento");
@@ -534,22 +537,22 @@ fn contratar_desde_la_taberna_paga_el_almacen_de_la_plaza_o_las_monedas_y_el_mer
     let tarifa = |heroe: u64| plaza.mercenarios_region.iter().find(|o| o.heroe_id == ids::heroe(heroe)).unwrap().tarifas.iter().find(|t| t.plazo_dias == Some(1)).map(|t| (t.oro, t.monedas)).unwrap();
     let firma = |mercenario, pagar_con| Comando::ContratarMercenario { heroe: eva, mercenario, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con };
 
-    // Sin `pagar_con`, el almacén de la plaza: el oro sale de él y va al almacén personal del mercenario.
+    // Sin `pagar_con`, el almacén de la plaza: el oro sale de él y no llega al almacén personal del mercenario.
     let (oro_a, _) = tarifa(a);
     let (antes, del_bot, monedas) = (e.oro(p1), mc::oro_personal(&e.n, a), e.n.heroe(eva).unwrap().heroe.monedas);
     mc::ok(&mut e.n, "eva", firma(a, None));
-    assert_eq!((antes - e.oro(p1), mc::oro_personal(&e.n, a) - del_bot, e.n.heroe(eva).unwrap().heroe.monedas), (oro_a, oro_a, monedas), "paga la plaza, no las monedas del héroe");
+    assert_eq!((antes - e.oro(p1), mc::oro_personal(&e.n, a) - del_bot, e.n.heroe(eva).unwrap().heroe.monedas), (oro_a, 0, monedas), "paga la plaza, no las monedas del héroe");
     let contrato = mc::contrato(&e.n, a).expect("contratado");
     assert_eq!((contrato.faccion(), contrato.firmado_por), (Some(1), eva));
     assert!(contrato.orden.is_some(), "se pone en camino solo, con la orden de su trabajo");
     assert!(!mc::ofrecido(&e.n, a), "sale del tablón");
     assert!(interior::asentamiento(&e.n, p1).unwrap().mercenarios_region.iter().all(|o| o.heroe_id != ids::heroe(a)));
 
-    // Con monedas: salen del héroe y van a las del mercenario; el almacén de la plaza no se toca.
+    // Con monedas: salen del héroe y no llegan al mercenario; el almacén de la plaza no se toca.
     let (_, monedas_b) = tarifa(b);
     let (antes, del_bot, monedas) = (e.oro(p1), e.n.heroe(b).unwrap().heroe.monedas, e.n.heroe(eva).unwrap().heroe.monedas);
     mc::ok(&mut e.n, "eva", firma(b, Some(PagarCon::Monedas)));
-    assert_eq!((e.oro(p1), e.n.heroe(b).unwrap().heroe.monedas - del_bot, monedas - e.n.heroe(eva).unwrap().heroe.monedas), (antes, monedas_b, monedas_b));
+    assert_eq!((e.oro(p1), e.n.heroe(b).unwrap().heroe.monedas - del_bot, monedas - e.n.heroe(eva).unwrap().heroe.monedas), (antes, 0, monedas_b));
 }
 
 #[test]
@@ -601,11 +604,11 @@ fn desde_la_taberna_un_jugador_contrata_su_sequito_con_sus_monedas_y_nunca_con_l
     }
     assert_eq!(mc::rechazo(&mut e.n, "civ", personal(civ, c, None)), rechazos::MERCENARIO_FUERA_DE_LA_REGION, "el campamento de `c` cae en otra región");
 
-    // Sin cargo y sin `pagar_con`: sus monedas, que pasan a las del mercenario; la plaza no paga nada.
+    // Sin cargo y sin `pagar_con`: sus monedas, que no llegan al mercenario; la plaza no paga nada.
     let (_, monedas_a) = tarifa_de_un_dia(&e, a);
     let (antes, del_bot, suyas) = (e.oro(p1), e.n.heroe(a).unwrap().heroe.monedas, e.n.heroe(civ).unwrap().heroe.monedas);
     mc::ok(&mut e.n, "civ", personal(civ, a, None));
-    assert_eq!((e.oro(p1), e.n.heroe(a).unwrap().heroe.monedas - del_bot, suyas - e.n.heroe(civ).unwrap().heroe.monedas), (antes, monedas_a, monedas_a));
+    assert_eq!((e.oro(p1), e.n.heroe(a).unwrap().heroe.monedas - del_bot, suyas - e.n.heroe(civ).unwrap().heroe.monedas), (antes, 0, monedas_a));
     let contrato = mc::contrato(&e.n, a).expect("contratado");
     assert_eq!((contrato.comandante(), contrato.faccion(), contrato.firmado_por), (Some(civ), None, civ));
     assert_eq!(e.n.sequito_de(civ), vec![a]);
@@ -625,9 +628,9 @@ fn fondo(n: &Nucleo, plaza: u64) -> i64 {
 }
 
 /// Con `pagar_con = fondoPlaza` (Mercenarios_Por_Contrato §5.1) el Rey paga desde la taberna la tarifa en monedas con el fondo de la plaza, que se llena a mano (ninguna forja ha pagado aún impuesto
-/// aquí): las monedas salen del fondo y pasan a las del mercenario, y ni el almacén de la plaza ni las monedas del héroe se tocan.
+/// aquí): las monedas salen del fondo y no llegan al mercenario, y ni el almacén de la plaza ni las monedas del héroe se tocan.
 #[test]
-fn con_el_fondo_de_la_plaza_se_paga_desde_la_taberna_la_tarifa_en_monedas_y_pasan_al_mercenario() {
+fn con_el_fondo_de_la_plaza_se_paga_desde_la_taberna_la_tarifa_en_monedas_y_no_llegan_al_mercenario() {
     let m = con_mundo!();
     let mut e = escenario(m, true);
     let (a, _, _) = tres_bots(&mut e);
@@ -639,7 +642,7 @@ fn con_el_fondo_de_la_plaza_se_paga_desde_la_taberna_la_tarifa_en_monedas_y_pasa
     let (oro, del_bot, de_eva) = (e.oro(p1), e.n.heroe(a).unwrap().heroe.monedas, e.n.heroe(eva).unwrap().heroe.monedas);
     mc::ok(&mut e.n, "eva", firma);
     assert_eq!(fondo(&e.n, p1), 7, "la tarifa en monedas sale del fondo");
-    assert_eq!(e.n.heroe(a).unwrap().heroe.monedas - del_bot, monedas, "y pasa a las monedas del mercenario");
+    assert_eq!(e.n.heroe(a).unwrap().heroe.monedas - del_bot, 0, "y no pasa a las monedas del mercenario");
     assert_eq!((e.oro(p1), mc::oro_personal(&e.n, a), e.n.heroe(eva).unwrap().heroe.monedas), (oro, 0, de_eva), "ni el almacén de la plaza, ni oro al mercenario, ni las monedas del Rey");
     assert_eq!(mc::contrato(&e.n, a).map(|c| c.firmado_por), Some(eva));
     let h = mc::hechos(&e.n, "mercenarios.contratado");

@@ -102,6 +102,16 @@ pub enum Cifras {
 }
 
 impl Cifras {
+    /// La suma de todas sus cifras: con qué se compara una pieza con otra del mismo hueco y la misma clase (la calidad la multiplica entera).
+    pub fn total(&self) -> i64 {
+        let atributos = |a: &Atributos| a.fuerza + a.destreza + a.armadura + a.vitalidad;
+        let por_dano = |d: &PorDano| d.perforante + d.cortante + d.contundente;
+        match self {
+            Cifras::Arma { atributos: a, dano, penetracion } => atributos(a) + por_dano(dano) + por_dano(penetracion),
+            Cifras::Armadura { atributos: a, defensa, salud } => atributos(a) + por_dano(defensa) + salud,
+        }
+    }
+
     /// Todas las cifras multiplicadas por la calidad (%) y redondeadas: las de una pieza forjada.
     pub(crate) fn por_calidad(self, pct: i64) -> Cifras {
         match self {
@@ -168,6 +178,9 @@ pub enum Hueco {
 }
 
 impl Hueco {
+    /// Los siete, en el orden del equipo.
+    pub const TODOS: [Hueco; 7] = [Hueco::Arma, Hueco::Casco, Hueco::Torso, Hueco::Guantes, Hueco::Pantalones, Hueco::Botas, Hueco::Montura];
+
     /// Los cinco de la armadura, en el orden del equipo.
     pub const ARMADURA: [Hueco; 5] = [Hueco::Casco, Hueco::Torso, Hueco::Guantes, Hueco::Pantalones, Hueco::Botas];
 
@@ -250,6 +263,8 @@ pub struct Clase {
     /// Los pesos de armadura que admite (Objetos_Del_Heroe §3.2).
     pub armaduras: BTreeSet<Peso>,
     pub atributos_base: Atributos,
+    /// El peso de su juego de armadura de inicio (`armaduraInicial`): el de las piezas que se le forjan sin que las elija.
+    pub armadura_inicial: Peso,
     /// El equipo con el que nace un héroe de esta clase: su arma de inicio, el juego de inicio de `armaduraInicial` sin casco y la montura de tier I
     /// (Objetos_Del_Heroe §3.2).
     pub inicial: Equipo,
@@ -279,8 +294,6 @@ pub struct Botin {
     pub mision_diaria: Tabla,
     /// Un alijo abierto.
     pub alijo: Tabla,
-    /// El premio de rango de un mercenario, por rango (4 y 5).
-    pub rango_mercenario: BTreeMap<u8, Tabla>,
 }
 
 /// La forja en las plazas (`OBJETOS.forja`; Objetos_Del_Heroe §2 y §3.4).
@@ -306,6 +319,11 @@ fn por_tier(v: &Value, k: &str) -> BTreeMap<u8, i64> {
 }
 
 impl ReglasForja {
+    /// El tier más alto que se forja con el mundo en la Era de orden `era` (`eraPorTier`; Objetos_Del_Heroe §3.4): el de más arriba entre los de la tabla de impuestos, sin saltarse ninguno cerrado.
+    pub fn tier_maximo(&self, era: u32) -> u8 {
+        self.impuesto_por_tier.keys().copied().take_while(|t| self.era_por_tier.get(t).is_none_or(|&pide| u32::from(pide) <= era)).last().unwrap_or(1)
+    }
+
     fn leer(v: &Value, objetos: &BTreeMap<String, Ficha>) -> Self {
         let recargos_pct: Vec<u32> = lista(v, "recargosPct").iter().map(|x| x.as_u64().and_then(|x| u32::try_from(x).ok()).expect("un recargo es un entero")).collect();
         assert!(recargos_pct.first() == Some(&0) && recargos_pct.windows(2).all(|w| w[0] < w[1]), "«recargosPct» empieza en 0 y crece: {recargos_pct:?}");
@@ -472,7 +490,7 @@ impl Catalogo {
             };
             let inicial = Equipo { arma: Pieza::del_catalogo(armas[0]), casco: None, torso: pieza(Hueco::Torso), guantes: pieza(Hueco::Guantes), pantalones: pieza(Hueco::Pantalones), botas: pieza(Hueco::Botas), montura: Some(montura.clone()) };
             let armaduras = lista(c, "armaduras").iter().map(|p| Peso::desde_nombre(p.as_str().expect("un peso es un texto"))).collect();
-            let clase = Clase { armaduras, atributos_base: Atributos::de(campo(c, "atributosBase")), inicial };
+            let clase = Clase { armaduras, atributos_base: Atributos::de(campo(c, "atributosBase")), armadura_inicial: peso, inicial };
             assert!(clases.insert(id.clone(), clase).is_none(), "la clase «{id}» está dos veces");
         }
         for (id, f) in &objetos {
@@ -485,7 +503,6 @@ impl Catalogo {
             unity: tabla(campo(&bo, "unity"), &objetos),
             mision_diaria: tabla(campo(&bo, "misionDiaria"), &objetos),
             alijo: tabla(campo(&bo, "alijo"), &objetos),
-            rango_mercenario: por_nivel(campo(&bo, "rangoMercenario"), &objetos),
         };
         let forja = ReglasForja::leer(campo(&ob, "forja"), &objetos);
         Catalogo {
@@ -585,7 +602,7 @@ mod pruebas {
         assert_eq!(c.botin.unity.0[5], Entrada::Fija { objeto: "plano_5".into(), cantidad: 1, probabilidad: 2, solo_si_gana: false }, "0,002 es la más pequeña");
         assert_eq!(c.botin.alijo.0[1], Entrada::UnoDe(vec![("plano_3".into(), 700), ("plano_4".into(), 300)]));
         assert_eq!(c.objetos["cofre_monturas"].tipo, Tipo::Consumible(Consumo::MonturaDe(vec![("montura_escita".into(), 700), ("montura_tesalia".into(), 250), ("montura_nisea".into(), 50)])));
-        assert_eq!((c.botin.bandidos.keys().copied().collect::<Vec<_>>(), c.botin.rango_mercenario.keys().copied().collect::<Vec<_>>()), (vec![1, 2, 3], vec![4, 5]));
+        assert_eq!(c.botin.bandidos.keys().copied().collect::<Vec<_>>(), vec![1, 2, 3]);
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! Ayudas de las pruebas de los mercenarios por contrato (entrada 48): dar órdenes con un id de petición propio, bots en el tablón de un campamento, firmantes con su cargo y su oro en el carro,
-//! y leer lo que queda en el estado. Sobre el artefacto de mundo real (`super::real`); solo usan la API pública del núcleo.
+//! Ayudas de las pruebas de los mercenarios por contrato (entrada 48): dar órdenes con un id de petición propio, mercenarios del motor en el tablón de un campamento, firmantes con su cargo y su oro
+//! en el carro, y leer lo que queda en el estado. Sobre el artefacto de mundo real (`super::real`); solo usan la API pública del núcleo.
 
 use super::real::M;
 use asentamiento::{Cargo, Recurso};
@@ -7,7 +7,10 @@ use base::Mil;
 use mercenarios::{Contrato, Objetivo, Trabajo};
 use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
-use nucleo::{Ajustes, Arranque, Comando, Estado, EventoNucleo, Nucleo, Peticion, Reglas, Respuesta, Resultado};
+use contrato::v1::entidad::Cuerpo;
+use nucleo::proyeccion::ids;
+use nucleo::proyeccion::propios::{self, Espectador};
+use nucleo::{Ajustes, Arranque, Clase, Comando, Estado, EventoNucleo, Nucleo, Peticion, Reglas, Respuesta, Resultado};
 use persistencia::{Almacen, Config, Foto, Sincronia};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -16,23 +19,38 @@ use tempfile::TempDir;
 /// El oro con el que sale un firmante de su campamento si la prueba no dice otra cosa: 500 de oro.
 pub const ORO: Mil = 500_000;
 
-/// El núcleo de las pruebas de mercenarios sobre el mundo real: sin anillo de bandidos en los campamentos (ni caravanas atacadas) para que nadie estorbe en la puerta, y sin leva propia
-/// (`levaPropia` vacío) para que un bot recién ofrecido no tenga tropa y su tarifa sea la de su nivel solo. La leva propia, con [`nucleo_con_leva`].
+/// El núcleo de las pruebas de mercenarios sobre el mundo real: sin anillo de bandidos en los campamentos (ni caravanas atacadas) para que nadie estorbe en la puerta, sin mercenarios al
+/// arrancar (los que haga falta los trae [`mercenario_ofrecido`], como un jugador humano que llega) y sin leva propia (`levaPropia` vacío) para que un mercenario recién nacido no tenga tropa
+/// y su tarifa sea la de su nivel solo. La leva propia, con [`nucleo_con_leva`]; los mercenarios de las reglas, con [`nucleo_con_aparicion`].
 pub fn nucleo(m: &M) -> Nucleo {
     nucleo_con(m, |_| {})
 }
 
 /// Como [`nucleo`], con las reglas que `ajustar` cambie: un catálogo de misiones recurrentes propio, las batallas en Unity...
 pub fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
-    let mut reglas = reglas_sin_estorbos();
+    let mut reglas = con_llegadas(reglas_sin_estorbos());
     Arc::make_mut(&mut reglas.economia.contratos).leva_propia.clear();
     ajustar(&mut reglas);
     Nucleo::nuevo(arranque(m, reglas))
 }
 
-/// Como [`nucleo`], con la leva propia de las reglas: un bot que se ofrece por primera vez recibe sus cuatro escuadras (y su tarifa las cuenta).
+/// Como [`nucleo`], con la leva propia de las reglas: el mercenario que nace recibe sus cuatro escuadras (y su tarifa las cuenta).
 pub fn nucleo_con_leva(m: &M) -> Nucleo {
-    Nucleo::nuevo(arranque(m, reglas_sin_estorbos()))
+    Nucleo::nuevo(arranque(m, con_llegadas(reglas_sin_estorbos())))
+}
+
+/// Como [`nucleo`], pero con los mercenarios del motor de las reglas (mínimo por campamento, uno por humano, máximo, y la leva propia de cada uno), que `ajustar` puede cambiar.
+pub fn nucleo_con_aparicion(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
+    let mut reglas = reglas_sin_estorbos();
+    ajustar(&mut reglas);
+    Nucleo::nuevo(arranque(m, reglas))
+}
+
+/// Las reglas sin mínimo por campamento y con un mercenario por cada jugador humano que llega: nacen los que cada prueba trae, y solo esos.
+fn con_llegadas(mut reglas: Reglas) -> Reglas {
+    let a = &mut Arc::make_mut(&mut reglas.economia.contratos).aparicion;
+    (a.minimo, a.por_humano) = (0, 1);
+    reglas
 }
 
 fn reglas_sin_estorbos() -> Reglas {
@@ -63,15 +81,21 @@ pub fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut Estado)) -> (Nucleo
 pub fn dar(n: &mut Nucleo, actor: &str, c: Comando) -> Respuesta {
     static PETICIONES: AtomicU64 = AtomicU64::new(0);
     let id = format!("mc-{}", PETICIONES.fetch_add(1, Ordering::Relaxed));
+    let firmado = if let Comando::ContratarMercenario { mercenario, .. } = &c { Some(*mercenario) } else { None };
     let p = Peticion::nueva(actor, &id, c);
     let t = n.ahora();
-    n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p })
+    let r = n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p });
+    if let Some(mercenario) = firmado.filter(|_| r.aceptada()) {
+        recoger(n, mercenario);
+    }
+    r
 }
 
 /// Da la orden y exige que se acepte: devuelve su respuesta (con las entidades que `creadas`).
 pub fn ok(n: &mut Nucleo, actor: &str, c: Comando) -> Respuesta {
+    let d = format!("{c:?}");
     let r = dar(n, actor, c);
-    assert!(r.aceptada(), "{r:?}");
+    assert!(r.aceptada(), "{d} {r:?}");
     r
 }
 
@@ -103,11 +127,21 @@ pub fn heroe_en(n: &mut Nucleo, cuenta: &str, campamento: u32, controlador: Cont
     ok(n, actor, Comando::CrearHeroe { cuenta: cuenta.into(), campamento, controlador, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0]
 }
 
-/// Un bot de la cuenta `cuenta` que reside en el campamento `campamento`, sin Facción, dentro de él y ya ofrecido en su tablón. Devuelve su id.
-pub fn bot_ofrecido(n: &mut Nucleo, cuenta: &str, campamento: u32) -> u64 {
-    let bot = heroe_en(n, cuenta, campamento, Controlador::Bot);
-    ok(n, cuenta, Comando::OfrecerseComoMercenario { heroe: bot });
-    bot
+/// Un mercenario del motor ofrecido en el tablón del campamento `campamento`, el que nace al llegar a él el jugador humano `cuenta` (que queda ahí, como cualquier héroe). Devuelve su id.
+pub fn mercenario_ofrecido(n: &mut Nucleo, cuenta: &str, campamento: u32) -> u64 {
+    let antes: Vec<u64> = n.estado().contratos.ofertas.keys().copied().collect();
+    heroe_en(n, cuenta, campamento, Controlador::Humano);
+    let nuevos: Vec<u64> = n.estado().contratos.ofertas.iter().filter(|(h, o)| o.campamento == campamento && !antes.contains(h)).map(|(&h, _)| h).collect();
+    assert_eq!(nuevos.len(), 1, "al llegar un humano nace un mercenario (¿`porJugadorHumano` de las reglas?): {nuevos:?}");
+    nuevos[0]
+}
+
+/// Lo que cobra hoy el tablón por contratar a `mercenario`, ofrecido en el campamento `campamento` (oro en milésimas): `plazo` son los días de un temporal, o `None` el permanente. Lo que vale su
+/// equipo propio, y con él su tarifa, depende de la clase con la que nace.
+pub fn tarifa(n: &Nucleo, campamento: u32, mercenario: u64, plazo: Option<u8>) -> Mil {
+    let Some((_, _, Cuerpo::CampamentoMercenarios(c))) = propios::proyectar(n, Espectador::Admin, Clase::Campamento, u64::from(campamento)).existen.into_iter().next() else { panic!("se esperaba el campamento") };
+    let oferta = c.tablon.iter().find(|o| o.heroe_id == ids::heroe(mercenario)).expect("el mercenario está en el tablón");
+    oferta.tarifas.iter().find(|t| t.plazo_dias == plazo.map(u32::from)).expect("la tarifa de ese plazo").oro
 }
 
 /// Un héroe de la cuenta `cuenta` y la Facción `faccion` que sale del campamento `campamento` con `oro` en el carro de su columna, que queda a la puerta: puede firmar allí.
@@ -132,10 +166,44 @@ pub fn con_cargo(n: &mut Nucleo, cuenta: &str, quien: u64, plaza: u64, cargo: Ca
     ok(n, cuenta, Comando::AsignarCargoLocal { heroe: quien, asentamiento: plaza, cargo, designado });
 }
 
+/// `heroe` pasa a residir en la plaza `plaza` (la administración lo muda): el Rey y el Embajador firman los contratos por la plaza donde residen (Mercenarios_Por_Contrato §2).
+pub fn residir_en(n: &mut Nucleo, heroe: u64, plaza: u64) {
+    ok(n, "admin", Comando::FijarResidencia { heroe, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
+}
+
 /// La orden de contratar de `heroe` (que la da su cuenta): devuelve la respuesta tal cual, para comprobar el código o la aceptación.
 pub fn contratar(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, objetivo: Objetivo, plazo: Option<u8>, residencia: Option<u64>) -> Respuesta {
     let cuenta = n.heroe(heroe).expect("el firmante existe").cuenta.clone();
     dar(n, &cuenta, Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con: None })
+}
+
+thread_local! {
+    static MOTOR_LIBRE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A partir de aquí, en este hilo (una prueba), el motor lleva al mercenario recién contratado a donde le toca, sin que [`recoger`] lo devuelva a su campamento: para las pruebas que miran
+/// justo esa conducta.
+pub fn motor_libre() {
+    MOTOR_LIBRE.set(true);
+}
+
+/// Al firmarse un contrato el motor cita al mercenario y éste sale solo del campamento a cumplir su orden (o se une a la columna que acompaña). Para que una prueba lo encuentre donde estaba
+/// (dentro, con su tropa), la administración lo separa de esa columna y lo vuelve a meter en el campamento 0 (el de todas estas pruebas) en el mismo instante, a la puerta. Mientras no
+/// pase el tiempo, el motor no lo saca otra vez.
+pub fn recoger(n: &mut Nucleo, mercenario: u64) {
+    if MOTOR_LIBRE.get() {
+        return;
+    }
+    n.avanzar_hasta(n.ahora());
+    // Quien acompaña a una columna se une a ella al instante, y si lo separan vuelve: ése se queda donde el motor lo pone.
+    if contrato(n, mercenario).and_then(|c| c.orden).is_some_and(|o| o.tipo == mercenarios::TipoOrden::Unirse) {
+        return;
+    }
+    let Some(columna) = n.estado().ejercito_de_heroe(mercenario) else { return };
+    if n.ejercito(columna).is_some_and(|e| e.columna.participantes.len() > 1) {
+        ok(n, "admin", Comando::SepararseDelEjercito { heroe: mercenario });
+    }
+    ok(n, "admin", Comando::EntrarEnCampamento { campamento: 0, heroe: mercenario });
 }
 
 /// Como [`contratar`], pero exige que se rechace sin dejar rastro y devuelve el código.
@@ -147,6 +215,16 @@ pub fn contratar_rechazado(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo:
 /// El contrato vigente del mercenario, si lo tiene.
 pub fn contrato(n: &Nucleo, mercenario: u64) -> Option<Contrato> {
     n.estado().contratos.contratos.get(&mercenario).cloned()
+}
+
+/// Deja que el motor devuelva a `heroe` a su campamento y lo ofrezca de nuevo (al acabar un contrato lo hace solo): avanza el reloj lo justo, hasta seis horas, y exige que esté en el tablón.
+pub fn espera_a_que_se_ofrezca(n: &mut Nucleo, heroe: u64) {
+    let tope = n.ahora() + 6 * 60 * base::MS_POR_MINUTO;
+    n.avanzar_hasta(n.ahora());
+    while !ofrecido(n, heroe) && n.ahora() < tope {
+        n.avanzar_hasta(n.ahora() + base::MS_POR_MINUTO);
+    }
+    assert!(ofrecido(n, heroe), "el motor lo ofrece de nuevo");
 }
 
 /// ¿Está el héroe en un tablón?

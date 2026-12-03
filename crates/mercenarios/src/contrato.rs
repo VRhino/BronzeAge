@@ -14,6 +14,8 @@ pub enum ErrorFirma {
     PlazoInvalido,
     /// Ninguno de los cargos de quien firma puede firmar ese trabajo sobre ese objetivo.
     SinAlcance,
+    /// Firma el Rey o el Embajador y no reside en una plaza de su Facción: el contrato no tendría de qué plaza colgar.
+    SinPlaza,
 }
 
 /// ¿Vale `objetivo` para `trabajo` de la Facción `faccion`? La clase la dice la tabla de trabajos (§4); además, defender, escoltar, acompañar y el permanente piden algo de la propia
@@ -60,23 +62,38 @@ fn puede_firmar(puesto: Puesto, trabajo: Trabajo, objetivo: &Objetivo, s: &Situa
     }
 }
 
-/// De quién es el contrato que firma ese puesto (§5): de la Facción si lo firma el Rey o el Embajador; de la plaza, si lo firma un cargo local.
-pub fn ambito_de(puesto: Puesto) -> Ambito {
+/// De quién es el contrato que firma ese puesto (§5): de la plaza del cargo local; si lo firma el Rey o el Embajador, de la plaza donde reside quien firma (`residencia`, solo si es de su
+/// Facción).
+pub fn ambito_de(puesto: Puesto, residencia: Option<u64>) -> Result<Ambito, ErrorFirma> {
     match puesto {
-        Puesto::Rey | Puesto::Embajador => Ambito::Faccion,
-        Puesto::General(p) | Puesto::Gobernador(p) | Puesto::MaestroCaravanas(p) => Ambito::Plaza(p),
+        Puesto::Rey | Puesto::Embajador => residencia.map(Ambito::Plaza).ok_or(ErrorFirma::SinPlaza),
+        Puesto::General(p) | Puesto::Gobernador(p) | Puesto::MaestroCaravanas(p) => Ok(Ambito::Plaza(p)),
     }
 }
 
-/// Lo que cuesta un contrato (duda 1 del plan, §5): ⌈(oroPorNivelHeroe × nivel + valor_tropa) × pct del plazo (o `permanentePct`) × tarifaPct del rango × factorOroPct⌉, en oro entero.
-/// `plazo` son los días de un temporal, o `None` en el permanente; `valor_tropa` es lo que costaría hoy reclutar la tropa del mercenario, en milésimas de oro; `rango`, el de su
+/// ¿Puede alguno de estos `puestos` despedir o prorrogar el contrato `c`? (§6.2, §7) El Rey y el Embajador, el de cualquier contrato de su Facción; un cargo local, solo los de su plaza.
+pub fn gestiona(puestos: &[Puesto], c: &Contrato) -> bool {
+    gestiona_ambito(puestos, c.ambito)
+}
+
+/// Lo mismo que [`gestiona`] para un contrato que ya no existe y solo deja su ámbito.
+pub fn gestiona_ambito(puestos: &[Puesto], ambito: Ambito) -> bool {
+    puestos.iter().any(|p| match *p {
+        Puesto::Rey | Puesto::Embajador => true,
+        Puesto::General(plaza) | Puesto::Gobernador(plaza) | Puesto::MaestroCaravanas(plaza) => ambito == Ambito::Plaza(plaza),
+    })
+}
+
+/// Lo que cuesta un contrato (duda 1 del plan, §5): ⌈(oroPorNivelHeroe × nivel + valor_propio) × pct del plazo (o `permanentePct`) × tarifaPct del rango × factorOroPct⌉, en oro entero.
+/// `plazo` son los días de un temporal, los del juramento (`juramentoDias`) o `None` en el permanente; `valor_propio` es lo que costaría hoy reclutar su tropa propia completa más lo que vale su equipo propio, en milésimas de oro; `rango`, el de su
 /// ficha (1 a 5, §8.3).
-pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u8, valor_tropa: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
+pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u8, valor_propio: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
     let pct_del_plazo = match plazo {
+        Some(dias) if dias == d.juramento_dias => d.juramento_pct,
         Some(dias) => d.plazo(dias).ok_or(ErrorFirma::PlazoInvalido)?.tarifa_pct,
         None => d.permanente_pct,
     };
-    let valor = d.oro_por_nivel * Mil::from(nivel) + valor_tropa;
+    let valor = d.oro_por_nivel * Mil::from(nivel) + valor_propio;
     let pct_del_rango = d.rangos[usize::from(rango) - 1].tarifa_pct;
     // Los tres porcentajes son centésimas, y el oro se cobra en unidades enteras, hacia arriba.
     let divisor = 100 * 100 * 100 * UNIDAD;
@@ -293,6 +310,10 @@ mod pruebas {
         assert_eq!(tarifa(&d, Some(3), 1, 1_000, 1), Ok(2_000));
         assert_eq!(tarifa(&d, Some(3), 1, 4_000, 1), Ok(3_000));
         assert_eq!(tarifa(&d, Some(2), 1, 0, 1), Err(ErrorFirma::PlazoInvalido));
+        // El juramento, con el porcentaje de sus 30 días: 20 × 200 % × 25 % = 10.
+        assert_eq!((d.juramento_dias, d.juramento_pct), (30, 200));
+        assert_eq!(tarifa(&d, Some(d.juramento_dias), 1, 0, 1), Ok(10_000));
+        assert!(d.plazo(d.juramento_dias).is_none(), "no es un plazo que se contrate");
     }
 
     #[test]
@@ -304,12 +325,30 @@ mod pruebas {
     }
 
     #[test]
-    fn el_contrato_es_de_la_faccion_si_lo_firma_el_rey_o_el_embajador_y_de_la_plaza_si_lo_firma_un_cargo_local() {
-        assert_eq!(ambito_de(Puesto::Rey), Ambito::Faccion);
-        assert_eq!(ambito_de(Puesto::Embajador), Ambito::Faccion);
-        assert_eq!(ambito_de(Puesto::General(4)), Ambito::Plaza(4));
-        assert_eq!(ambito_de(Puesto::Gobernador(5)), Ambito::Plaza(5));
-        assert_eq!(ambito_de(Puesto::MaestroCaravanas(6)), Ambito::Plaza(6));
+    fn el_contrato_es_de_la_plaza_del_cargo_local_o_de_la_de_residencia_del_rey_y_del_embajador() {
+        assert_eq!(ambito_de(Puesto::Rey, Some(3)), Ok(Ambito::Plaza(3)));
+        assert_eq!(ambito_de(Puesto::Embajador, Some(3)), Ok(Ambito::Plaza(3)));
+        assert_eq!(ambito_de(Puesto::Rey, None), Err(ErrorFirma::SinPlaza), "el Rey sin plaza donde residir no firma");
+        assert_eq!(ambito_de(Puesto::Embajador, None), Err(ErrorFirma::SinPlaza));
+        // El cargo local firma por su plaza, resida donde resida.
+        assert_eq!(ambito_de(Puesto::General(4), Some(9)), Ok(Ambito::Plaza(4)));
+        assert_eq!(ambito_de(Puesto::Gobernador(5), None), Ok(Ambito::Plaza(5)));
+        assert_eq!(ambito_de(Puesto::MaestroCaravanas(6), None), Ok(Ambito::Plaza(6)));
+    }
+
+    #[test]
+    fn despide_y_prorroga_el_rey_el_embajador_y_los_cargos_de_la_plaza_del_contrato_y_nadie_mas() {
+        let c = contrato(Trabajo::Permanente, Objetivo::Faccion(1));
+        assert!(gestiona(&[Puesto::Rey], &c));
+        assert!(gestiona(&[Puesto::Embajador], &c));
+        for puesto in [Puesto::General(4), Puesto::Gobernador(4), Puesto::MaestroCaravanas(4)] {
+            assert!(gestiona(&[puesto], &c), "{puesto:?}: es de su plaza, sea cual sea el trabajo");
+        }
+        for puesto in [Puesto::General(5), Puesto::Gobernador(5), Puesto::MaestroCaravanas(5)] {
+            assert!(!gestiona(&[puesto], &c), "{puesto:?}: el contrato es de otra plaza");
+        }
+        assert!(!gestiona(&[], &c), "sin cargos");
+        assert!(gestiona(&[Puesto::General(5), Puesto::Embajador], &c), "basta uno");
     }
 
     #[test]
@@ -336,6 +375,8 @@ mod pruebas {
             renombre: 0,
             cedido_a: None,
             devolucion_aplazada: false,
+            retenido_hasta: None,
+            juramentado: false,
         }
     }
 

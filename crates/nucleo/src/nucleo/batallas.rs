@@ -36,7 +36,7 @@
 //! de §8.5) antes de tocar nada.
 
 use super::combates::{de_su_columna, loadout_en_el_campamento};
-use super::contratos::Desenlace;
+use super::contratos::puerta::Desenlace;
 use super::*;
 use super::botin_de_objetos::Fuente;
 use crate::comando::Implicados;
@@ -644,6 +644,7 @@ impl Nucleo {
         self.tocar_lo_disputado(id);
         self.programar_batalla(id);
         self.hecho_de_batalla(t, id, Hecho::Abierta, None);
+        self.batalla_abierta(id);
         id
     }
 

@@ -14,22 +14,21 @@
 //! cedido a quién.
 
 use super::*;
-use ::mercenarios::{Cesion, Puesto};
+use ::mercenarios::{Ambito, Cesion, Puesto};
 
 impl Nucleo {
-    /// ¿No cabe otro mercenario en el Séquito de `heroe`? Cuenta a los suyos y las plazas que reservan las cesiones ya aceptadas que esperan a que acabe una batalla.
-    pub(super) fn sequito_lleno(&self, heroe: u64) -> bool {
-        let reservadas = self.estado.contratos.cesiones.values().filter(|c| c.aceptada && c.a == heroe).count();
-        self.sequito_de(heroe).len() + reservadas >= self.plazas_de_sequito(heroe)
+    /// Toca la plaza de la que cuelga el contrato de `mercenario`: su pool lleva las propuestas de cesión y quién tiene cedido a quién.
+    fn tocar_plaza_del_contrato(&mut self, mercenario: u64) {
+        if let Some(Ambito::Plaza(plaza)) = self.estado.contratos.contratos.get(&mercenario).map(|c| c.ambito) {
+            self.tr.tocar(Clase::Asentamiento, plaza);
+        }
     }
 
-    /// Toca lo que lee la proyección de una propuesta: el mercenario, su Facción (que ve el pool en sus contratos) y a quien se propuso (que la ve entre las suyas).
+    /// Toca lo que lee la proyección de una propuesta: el mercenario, su plaza (que ve el pool en sus contratos) y a quien se propuso (que la ve entre las suyas).
     fn tocar_cesion(&mut self, mercenario: u64, a: u64) {
         self.tr.tocar(Clase::Heroe, mercenario);
         self.tr.tocar(Clase::Heroe, a);
-        if let Some(f) = self.estado.contratos.contratos.get(&mercenario).and_then(Contrato::faccion) {
-            self.tr.tocar(Clase::Faccion, u64::from(f));
-        }
+        self.tocar_plaza_del_contrato(mercenario);
     }
 
     /// Un hecho de una cesión: lo oyen `heroes` y la Facción que nombre `datos` con la clave `faccion`, y lleva al mercenario, al comandante y lo que añada `datos`.
@@ -129,7 +128,7 @@ impl Nucleo {
 
     /// El cedido `mercenario` vuelve al pool, o lo aplaza hasta que acabe su batalla (`devolucion_aplazada`; lo cumple [`Nucleo::vigilar_cesiones`]). Sus órdenes se cancelan y recupera la inicial de su
     /// contrato de permanente. Ni es un despido ni abre la espera de recontrato. El contrato ha de existir y estar cedido.
-    pub(in crate::nucleo) fn devolver_al_pool(&mut self, t: Instante, mercenario: u64) {
+    pub(super) fn devolver_o_aplazar(&mut self, t: Instante, mercenario: u64) {
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien se devuelve tiene contrato");
         let (comandante, f) = (c.cedido_a.expect("quien se devuelve está cedido"), c.faccion().expect("un cedido es de una Facción"));
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
@@ -138,12 +137,12 @@ impl Nucleo {
             self.soltar_lo_fijado(t, mercenario, comandante);
             let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer");
             (c.cedido_a, c.devolucion_aplazada) = (None, false);
-            self.reiniciar_orden(t, mercenario);
+            self.reiniciar_orden_del_cedido(t, mercenario);
             self.hecho_de_cesion(t, "mercenarios.cesion_acabada", mercenario, comandante, vec![mercenario, comandante], vec![("faccion", i64::from(f))]);
         }
         self.tr.tocar(Clase::Heroe, mercenario);
         self.tr.tocar(Clase::Heroe, comandante);
-        self.tr.tocar(Clase::Faccion, u64::from(f));
+        self.tocar_plaza_del_contrato(mercenario);
     }
 
     /// Hace efectiva la cesión aceptada de `mercenario`: queda cedido, se cancelan sus órdenes de antes y empieza acompañando a su comandante.
@@ -152,7 +151,7 @@ impl Nucleo {
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien se cede tiene contrato");
         c.cedido_a = Some(a);
         let f = c.faccion().expect("un permanente es de una Facción");
-        self.reiniciar_orden(t, mercenario);
+        self.reiniciar_orden_del_cedido(t, mercenario);
         self.tocar_cesion(mercenario, a);
         self.hecho_de_cesion(t, "mercenarios.cedido", mercenario, a, vec![mercenario, a], vec![("faccion", i64::from(f))]);
     }

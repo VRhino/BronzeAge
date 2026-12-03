@@ -20,7 +20,7 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
         Contrato {
             mercenario: 20,
             contratante: Contratante::Faccion(1),
-            ambito: Ambito::Faccion,
+            ambito: Ambito::Plaza(4),
             trabajo: Trabajo::Permanente,
             objetivo: Objetivo::Faccion(1),
             plazo: None,
@@ -34,6 +34,8 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
             renombre: 0,
             cedido_a: None,
             devolucion_aplazada: false,
+            retenido_hasta: None,
+            juramentado: false,
         },
     );
     // Un Séquito: lo paga el héroe 10, sin cargo, con la orden de acompañarle.
@@ -43,7 +45,7 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
         Contrato {
             mercenario: 21,
             contratante: Contratante::Heroe(10),
-            ambito: Ambito::Faccion,
+            ambito: Ambito::Personal,
             trabajo: Trabajo::ServicioPersonal,
             objetivo: Objetivo::Heroe(10),
             plazo: Some(3),
@@ -57,6 +59,8 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
             renombre: 0,
             cedido_a: None,
             devolucion_aplazada: false,
+            retenido_hasta: None,
+            juramentado: false,
         },
     );
     let mut ficha = Ficha::nueva();
@@ -68,7 +72,7 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
     s.contratos.terminados.insert((22, Contratante::Heroe(10)), Terminado { firmado_por: 10, renombre: 0, palabra: false, valorable_hasta: 9_500, valorado: false });
 
     let bytes = s.serializar();
-    assert_eq!(&bytes[..5], b"BAN73");
+    assert_eq!(&bytes[..5], b"BAN74");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.contratos, s.contratos);
     assert_eq!(vuelta.politica, s.politica);

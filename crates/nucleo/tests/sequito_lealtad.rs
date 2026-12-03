@@ -13,7 +13,7 @@ use comun::real::{campamento, fundar, pisable, sitio_rico, M};
 use contrato::v1::{self as pb, entidad::Cuerpo};
 use mercenarios::contrato::duracion;
 use mercenarios::lealtad::{con_descuento, Lealtad};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::{Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::Controlador;
@@ -53,6 +53,7 @@ impl E {
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
         let plaza = fundar(&mut n, "fundador", 1, sa);
+        mc::residir_en(&mut n, rey, plaza);
         fundar(&mut n, "gus", 2, sb);
         mc::ok(&mut n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
         E { n, rey, plaza, _dirs: vec![] }
@@ -65,11 +66,13 @@ impl E {
 
     /// Un bot en el tablón del campamento 0.
     fn bot(&mut self, cuenta: &str) -> u64 {
-        mc::bot_ofrecido(&mut self.n, cuenta, 0)
+        mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
+    /// La cuenta de `h`; un mercenario no la tiene y quien lo mueve es la administración.
     fn cuenta(&self, h: u64) -> String {
-        self.n.heroe(h).expect("existe").cuenta.clone()
+        let cuenta = self.n.heroe(h).expect("existe").cuenta.clone();
+        if cuenta.is_empty() { "admin".to_owned() } else { cuenta }
     }
 
     /// `cmd` contrata, con su cuenta, el servicio personal de `bot` a `plazo` días.
@@ -148,19 +151,20 @@ impl E {
         mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad });
     }
 
-    /// El comandante sale de su campamento al mando de una columna con una escuadra de lanceros y los mercenarios que van salen, con la suya, y se unen a ella. Devuelve la columna.
+    /// El comandante sale de su campamento al mando de una columna con una escuadra de lanceros y los mercenarios «Contigo» se unen a ella solos. Devuelve la columna.
     fn salen(&mut self, m: &M, cmd: u64, bots: &[u64]) -> u64 {
         let cuenta = self.cuenta(cmd);
         let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
         mc::ok(&mut self.n, &cuenta, Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
         let de_cmd = mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: cmd, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
+        for &bot in bots {
+            mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: lanceros });
+        }
         mc::ok(&mut self.n, &cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: cmd, escuadras: vec![de_cmd], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
         let columna = self.n.heroe(cmd).unwrap().columna.unwrap();
+        self.n.avanzar_hasta(self.n.ahora());
         for &bot in bots {
-            let del_bot = mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
-            let suya = self.cuenta(bot);
-            mc::ok(&mut self.n, &suya, Comando::SalirDelCampamento { campamento: 0, heroe: bot, escuadras: vec![del_bot], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
-            mc::ok(&mut self.n, &suya, Comando::UnirseEnCampo { heroe: bot, ejercito: columna });
+            assert_eq!(self.n.heroe(bot).unwrap().columna, Some(columna), "el motor lleva al mercenario con su comandante");
         }
         // Junto a un campamento de mercenarios nadie inicia un combate: la columna se aleja.
         self.lejos(m, cmd);
@@ -254,6 +258,9 @@ fn a_distancia_el_contrato_personal_se_renueva_con_monedas_y_nunca_con_el_carro_
     let (rey, plaza, otro) = (e.rey, e.plaza, e.bot("bot-rey"));
     let r = mc::contratar(&mut e.n, rey, otro, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3), None);
     assert!(r.aceptada(), "{r:?}");
+    // El del Séquito espera en la puerta del campamento (con «Contigo» iría con su comandante).
+    mc::ok(&mut e.n, "cmd", Comando::OrdenarMercenario { heroe: cmd, mercenarios: vec![bot], tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(campamento(&m.0, 0)) });
+    mc::recoger(&mut e.n, bot);
     e.lejos(m, cmd);
     e.lejos(m, rey);
     e.fijar_monedas(m, &[(rey, 1_000), (cmd, 0)]);
@@ -276,7 +283,7 @@ fn a_distancia_el_contrato_personal_se_renueva_con_monedas_y_nunca_con_el_carro_
         assert!(r.aceptada(), "{forma:?}: {r:?}");
     }
     assert_eq!(e.vence(bot), vence + 2 * duracion(1));
-    assert_eq!(antes - e.monedas(cmd), 2 * (1_000 / UNIDAD) * monedas_por_oro(&e.n), "dos días a un día de oro cada uno, en monedas");
+    assert_eq!(antes - e.monedas(cmd), 2 * (2_000 / UNIDAD) * monedas_por_oro(&e.n), "dos días a dos de oro cada uno, en monedas");
     assert_eq!(mc::oro_del_carro(&e.n, cmd), carro, "el carro no se toca");
     assert_eq!(mc::hechos(&e.n, "mercenarios.prorrogado").len(), 2);
 }
@@ -326,7 +333,7 @@ fn solo_el_comandante_y_solo_sobre_su_contrato_personal_configura_la_renovacion(
 fn al_vencer_se_renueva_sola_si_hay_monedas_y_si_no_el_contrato_vence_sin_mas() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, false);
-    let por_dia = (1_000 / UNIDAD) * monedas_por_oro(&e.n);
+    let por_dia = (2_000 / UNIDAD) * monedas_por_oro(&e.n);
     // Con monedas para una sola renovación, sin ninguna, y con monedas pero con la renovación apagada.
     let ((a, bot_a), (b, bot_b), (c, bot_c)) = (e.con_sequito("a", 1), e.con_sequito("b", 1), e.con_sequito("c", 1));
     e.fijar_monedas(m, &[(a, por_dia + por_dia / 2), (b, 0), (c, 10 * por_dia)]);
@@ -341,17 +348,20 @@ fn al_vencer_se_renueva_sola_si_hay_monedas_y_si_no_el_contrato_vence_sin_mas() 
     e.n.avanzar_hasta(primero);
     assert_eq!(e.vence(bot_a), vence[0] + duracion(1), "se renueva sola un día más");
     assert_eq!(e.monedas(a), por_dia / 2, "paga la tarifa del plazo con sus monedas");
-    assert!(mc::contrato(&e.n, bot_b).is_none() && mc::contrato(&e.n, bot_c).is_none(), "sin fondos o sin la renovación encendida, vence sin más");
+    let retenido = |b: u64| mc::contrato(&e.n, b).is_some_and(|c| c.retenido_hasta.is_some());
+    assert!(retenido(bot_b) && retenido(bot_c), "sin fondos o sin la renovación encendida no se renueva: queda retenido (§3.5)");
     assert_eq!(e.monedas(c), 10 * por_dia, "la apagada no cobra");
     let h = &mc::hechos(&e.n, "mercenarios.prorrogado")[0];
     assert_eq!((h.dato("comandante"), h.dato("mercenario"), h.dato("firmante"), h.dato("plazo")), (Some(a as i64), Some(bot_a as i64), Some(a as i64), Some(1)));
+    // Con poca lealtad la retención dura poco más de 6 h: medio día después b y c ya han acabado.
+    e.n.avanzar_hasta(primero + 12 * HORA);
     let terminados = mc::hechos(&e.n, "mercenarios.terminado");
     assert_eq!(terminados.len(), 2, "b y c");
     assert!(terminados.iter().all(|t| t.valores.iter().any(|(k, v)| *k == "motivo" && matches!(v, nucleo::Dato::Texto(s) if s == "plazo"))));
     assert!(e.n.estado().contratos.renovacion_auto.contains_key(&bot_a) && !e.n.estado().contratos.renovacion_auto.contains_key(&bot_b), "la renovación acaba con el contrato");
 
-    // Al día siguiente a ya no tiene monedas para otra: vence.
-    e.n.avanzar_hasta(vence[0] + duracion(1));
+    // Al día siguiente a ya no tiene monedas para otra: vence y, pasada la retención, acaba.
+    e.n.avanzar_hasta(vence[0] + duracion(1) + 48 * HORA);
     assert!(mc::contrato(&e.n, bot_a).is_none());
     assert!(e.n.estado().contratos.renovacion_auto.is_empty());
 }
@@ -375,7 +385,8 @@ fn se_avisa_al_comandante_24_horas_y_1_hora_antes_del_vencimiento_y_nadie_mas_se
     assert_eq!((h[0].heroes.clone(), h[0].facciones.clone()), (vec![cmd], vec![]), "solo el comandante");
     e.n.avanzar_hasta(vence - HORA);
     assert_eq!(avisos(&e).iter().map(|h| h.dato("horas")).collect::<Vec<_>>(), [Some(24), Some(1)]);
-    e.n.avanzar_hasta(vence);
+    // Vencido, queda retenido como mucho 48 h y después acaba.
+    e.n.avanzar_hasta(vence + 48 * HORA);
     assert!(mc::contrato(&e.n, bot).is_none());
     assert_eq!(avisos(&e).len(), 2, "tras el vencimiento no hay más");
 }
@@ -548,17 +559,16 @@ fn el_descuento_sigue_los_tramos_de_la_tabla_en_el_contrato_personal() {
             (cmd, bot)
         })
         .collect();
+    // Cada mercenario nace con su clase y su tarifa: el descuento se mide sobre la suya, en oro entero hacia arriba.
+    let bases: Vec<i64> = parejas.iter().map(|&(_, bot)| (mc::tarifa(&e.n, 0, bot, Some(7)) + UNIDAD - 1) / UNIDAD).collect();
+    assert!(bases.iter().all(|&b| b >= 20), "con tropa, la tarifa de siete días es de {bases:?} de oro: el descuento se nota");
     e.lealtad_de(m, &parejas.iter().zip(&tramos).map(|(&(c, b), &(valor, _))| (c, b, valor)).collect::<Vec<_>>());
     e.fijar_monedas(m, &parejas.iter().map(|&(c, _)| (c, 100_000)).collect::<Vec<_>>());
     let pagos: Vec<i64> = parejas.iter().map(|&(cmd, bot)| gasto_de_contratar(&mut e, cmd, bot, 7)).collect();
-    let base = pagos[0] / monedas_por_oro(&e.n);
-    assert!(base >= 20, "con tropa, la tarifa de siete días es de {base} de oro: el descuento se nota");
-    for (pago, &(valor, descuento)) in pagos.iter().zip(&tramos) {
+    for ((pago, &(valor, descuento)), base) in pagos.iter().zip(&tramos).zip(&bases) {
         let esperado = (base * (100 - descuento) + 99) / 100;
         assert_eq!(*pago, esperado * monedas_por_oro(&e.n), "lealtad {valor}: {descuento} % de {base}");
     }
-    assert!(pagos[2] < pagos[1] && pagos[8] < pagos[7], "el 5 % y el 20 % de verdad rebajan");
-    assert_eq!(pagos[0], pagos[1], "de 0 a 24 no hay descuento");
 }
 
 #[test]
@@ -568,9 +578,15 @@ fn el_descuento_no_toca_a_la_faccion_y_si_a_la_renovacion_a_mano_y_a_la_automati
     let (rey, plaza) = (e.rey, e.plaza);
     // Dos bots iguales para el Rey (lealtad 100 con uno, 0 con otro) y dos comandantes (lealtad 100 y 0) con su bot cada uno.
     let (leal, normal) = (e.bot("bot-leal"), e.bot("bot-normal"));
-    let ((c100, b100), (c0, b0)) = (e.con_sequito("c100", 1), e.con_sequito("c0", 1));
+    let (c100, b100, c0, b0) = (e.comandante("c100"), e.bot("bot-c100"), e.comandante("c0"), e.bot("bot-c0"));
     for b in [leal, normal, b100, b0] {
         e.con_tropa(b);
+    }
+    // Cada mercenario nace con su clase y su tarifa: lo que se compara es contra la suya.
+    let tarifas: Vec<i64> = [leal, normal, b100, b0].iter().map(|&b| mc::tarifa(&e.n, 0, b, Some(7))).collect();
+    for (c, b) in [(c100, b100), (c0, b0)] {
+        let r = e.personal(c, b, 1);
+        assert!(r.aceptada(), "{r:?}");
     }
     e.lealtad_de(m, &[(rey, leal, 100), (c100, b100, 100)]);
     e.fijar_monedas(m, &[(c100, 100_000), (c0, 100_000)]);
@@ -580,16 +596,16 @@ fn el_descuento_no_toca_a_la_faccion_y_si_a_la_renovacion_a_mano_y_a_la_automati
     assert!(mc::contratar(&mut e.n, rey, leal, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None).aceptada());
     let (gasto_leal, carro) = (carro - mc::oro_del_carro(&e.n, rey), mc::oro_del_carro(&e.n, rey));
     assert!(mc::contratar(&mut e.n, rey, normal, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None).aceptada());
-    assert_eq!(gasto_leal, carro - mc::oro_del_carro(&e.n, rey), "la Facción no tiene descuento");
+    assert_eq!((gasto_leal, carro - mc::oro_del_carro(&e.n, rey)), (tarifas[0], tarifas[1]), "la Facción no tiene descuento");
 
     // Renovar a mano siete días: con lealtad 100, un 20 % menos (hacia arriba, a oro entero).
     let (antes_100, antes_0) = (e.monedas(c100), e.monedas(c0));
     let monedas = Some(PagarCon::Monedas);
     assert!(e.prorrogar(c100, b100, 7, monedas).aceptada() && e.prorrogar(c0, b0, 7, monedas).aceptada());
     let (pago_100, pago_0) = (antes_100 - e.monedas(c100), antes_0 - e.monedas(c0));
-    let oro_0 = pago_0 / monedas_por_oro(&e.n);
+    let (oro_100, oro_0) = ((tarifas[2] + UNIDAD - 1) / UNIDAD, (tarifas[3] + UNIDAD - 1) / UNIDAD);
     assert!(oro_0 >= 20);
-    assert_eq!((pago_100, pago_0), ((oro_0 * 80 + 99) / 100 * monedas_por_oro(&e.n), oro_0 * monedas_por_oro(&e.n)));
+    assert_eq!((pago_100, pago_0), ((oro_100 * 80 + 99) / 100 * monedas_por_oro(&e.n), oro_0 * monedas_por_oro(&e.n)));
 
     // La automática al vencer paga con el mismo descuento.
     for (c, b) in [(c100, b100), (c0, b0)] {
@@ -608,11 +624,12 @@ fn la_lealtad_se_conserva_al_acabar_el_contrato_y_rebaja_si_el_jugador_lo_contra
     let (cmd, bot) = e.con_sequito("cmd", 1);
     e.con_tropa(bot);
     e.lealtad_de(m, &[(cmd, bot, 100)]);
-    e.n.avanzar_hasta(e.vence(bot));
+    // Con lealtad 100 queda retenido 48 h antes de acabar.
+    e.n.avanzar_hasta(e.vence(bot) + 48 * HORA);
     assert!(mc::contrato(&e.n, bot).is_none());
     assert_eq!(e.lealtad(cmd, bot), 100, "vencer no la toca");
     // De vuelta en el tablón, contratarlo otra vez cuesta el 80 % de la tarifa de siempre.
-    mc::ok(&mut e.n, "bot-cmd", Comando::OfrecerseComoMercenario { heroe: bot });
+    mc::espera_a_que_se_ofrezca(&mut e.n, bot);
     let otro = e.comandante("otro");
     e.fijar_monedas(m, &[(cmd, 100_000), (otro, 100_000)]);
     let (con, sin) = (gasto_de_contratar(&mut e, cmd, bot, 7), {
@@ -685,7 +702,7 @@ fn la_lealtad_y_la_renovacion_automatica_con_sus_avisos_dan_la_vuelta_por_la_fot
     assert!(e.n.estado().contratos.lealtad[&(cmd, bot)].servicio);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN73");
+    assert_eq!(&bytes[..5], b"BAN74");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.lealtad, e.n.estado().contratos.lealtad);

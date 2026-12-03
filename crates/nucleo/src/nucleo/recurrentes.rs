@@ -95,18 +95,17 @@ impl Nucleo {
     // ───────────────────────────── Avanzar ─────────────────────────────
 
     /// Lo que hizo el héroe `h` (un contador del héroe o de la participación, §7), en el tablón de la plaza donde reside y en el de su Facción: a sus individuales aceptadas y a las grupales.
-    /// Un mercenario contratado (marcado) no avanza las individuales y cuenta para las grupales de su Facción, de la plaza donde reside y de la plaza de su contrato, si es de ámbito
-    /// plaza, sin contar dos veces la misma (Mercenarios_Por_Contrato §11, decisión 15).
+    /// Un mercenario contratado (marcado) no avanza las individuales y cuenta para las grupales de su Facción, de la plaza donde reside y de la plaza de su contrato, sin contar dos
+    /// veces la misma (Mercenarios_Por_Contrato §11, decisión 15).
     pub(super) fn avance_recurrente(&mut self, t: Instante, h: u64, contador: &str, n: u64) {
         if n == 0 || !CONTADORES.contains(&contador) || self.estado.recurrentes.tablones.is_empty() {
             return;
         }
-        let contrato = self.estado.contratos.contratos.get(&h);
         // El mercenario personal no es de la Facción de su comandante ni de ninguna plaza: no cuenta como miembro en sus misiones colectivas (Mercenarios_Por_Contrato §3.4).
-        if contrato.is_some_and(|c| c.es_personal()) {
+        if self.es_personal(h) {
             return;
         }
-        let (marcado, de_su_plaza) = (contrato.is_some(), contrato.and_then(|c| if let ::mercenarios::Ambito::Plaza(a) = c.ambito { Some(Dueno::Asentamiento(a)) } else { None }));
+        let (marcado, de_su_plaza) = (self.es_marcado(h), self.plaza_de_contrato(h).map(Dueno::Asentamiento));
         let mut duenos = Vec::new();
         if let Some(Residencia::Asentamiento(a)) = self.heroe(h).and_then(|x| x.heroe.residencia) {
             duenos.push(Dueno::Asentamiento(u64::from(a)));

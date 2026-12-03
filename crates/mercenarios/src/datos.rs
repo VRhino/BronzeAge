@@ -7,6 +7,7 @@ use asentamiento::datos::{bloque_de, mil, texto_de_parametros_de};
 use base::{Instante, Mil, MS_POR_MINUTO};
 use militar::catalogo::Tropa;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 pub const DOC: &str = include_str!("../../../Docs/Mechanics/Mercenarios_Por_Contrato.md");
 
@@ -32,7 +33,7 @@ pub struct Rango {
     pub id: String,
     /// Renombre con el que se alcanza.
     pub renombre: u32,
-    /// Escalón máximo de su licencia de reclutar (0: sin licencia).
+    /// Escalón máximo de su licencia, la que limita el premio de rango (0: sin licencia).
     pub escalon: u8,
     /// Multiplicador de su tarifa.
     pub tarifa_pct: u32,
@@ -95,8 +96,25 @@ pub struct ReglasLealtad {
     pub renovacion: u8,
     pub renovaciones_por_dia: u8,
     pub despido_anticipado: u8,
+    /// Lo que se queda retenido un mercenario al vencer su contrato personal, de la lealtad mínima a la máxima (ms): `retencionHoras.minima` y `retencionHoras.maxima`.
+    pub retencion: (Instante, Instante),
     /// (lealtad desde la que rige, descuento en %), en orden creciente: el primero es la lealtad 0.
     pub tramos: Vec<(u8, u8)>,
+}
+
+/// Cuántos mercenarios del motor nacen y cómo se llaman (`aparicion`, diseño «mercenarios al motor» paso 4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReglasAparicion {
+    /// Ofrecidos que ha de tener cada campamento: si baja, nace uno hasta volver a él.
+    pub minimo: u32,
+    /// Ofrecidos que admite un campamento: si pasa, se retira el menos apto.
+    pub maximo: u32,
+    /// Los que nacen de más en el campamento donde nace cada jugador humano.
+    pub por_humano: u32,
+    /// Cada cuánto reintenta volver a su campamento el mercenario cuyo viaje se frustró (ms).
+    pub reintento_vuelta: Instante,
+    /// De donde salen los nombres de quien nace.
+    pub nombres: Vec<String>,
 }
 
 /// Una orden que admite un trabajo después de la inicial (§6.4).
@@ -140,6 +158,9 @@ pub struct Datos {
     /// En orden de días creciente.
     pub plazos: Vec<Plazo>,
     pub permanente_pct: u32,
+    /// Los días del plazo cuya tarifa se paga una vez al juramentar (`juramento.dias`: no es un plazo de la tabla, no se contrata ni se prorroga) y su porcentaje del valor del mercenario (`juramento.tarifaPct`).
+    pub juramento_dias: u8,
+    pub juramento_pct: u32,
     /// La parte de la tarifa que se cobra en oro (`factorOroPct`, tanda 69: un cuarto).
     pub factor_oro_pct: u32,
     /// Cuántas monedas del héroe vale un oro, para la tarifa en monedas (`monedasPorOro`, tanda 69).
@@ -150,6 +171,8 @@ pub struct Datos {
     pub radio_defensa: Mil,
     /// Plazo de `ir_a` y `atacar` (ms).
     pub plazo_orden: Instante,
+    /// Cada cuánto reintenta cumplir su orden el mercenario del motor cuando un paso no se pudo dar o su objetivo se mueve (ms).
+    pub reintento_conducta: Instante,
     /// Tras un despido, hasta cuándo no se recontrata en la misma Facción (ms).
     pub espera_recontrato: Instante,
     /// Cuánto tiempo se puede valorar un contrato acabado (ms).
@@ -162,6 +185,17 @@ pub struct Datos {
     /// En orden de renombre creciente, el primero con 0.
     pub rangos: Vec<Rango>,
     pub leva_propia: Vec<Tropa>,
+    /// El nivel del héroe desde el que su equipo propio puede ser del tier II, III, IV y V (`equipoPropio.nivelesDeTier`): por debajo del primero, tier I.
+    pub niveles_de_tier: Vec<u32>,
+    /// Cuánto tarda en decidirse la pieza que se elige al completar un contrato: pasado el plazo se pone sola la del peor hueco (`equipoPropio.eleccionHoras`, ms).
+    pub eleccion_pieza: Instante,
+    /// Cuántas piezas, de huecos distintos, se ofrecen al elegir (`equipoPropio.eleccionPiezas`).
+    pub eleccion_piezas: usize,
+    /// Cómo se reparten solos los puntos de atributo de un mercenario, por id de la clase de su arma: el peso de cada atributo, en el orden fuerza, destreza, armadura, vitalidad (`repartoAtributos`).
+    pub reparto_atributos: BTreeMap<String, [u32; 4]>,
+    pub aparicion: ReglasAparicion,
+    /// Cada cuánto reintenta seguir a su comandante el mercenario «Contigo» que no pudo (`contigo.reintentoMinutos`, ms).
+    pub reintento_contigo: Instante,
     /// Una fila por trabajo, en el orden de [`Trabajo::TODOS`].
     pub trabajos: Vec<FilaTrabajo>,
     /// Umbrales de bronce, plata y oro, en el orden de [`Medalla::TODAS`].
@@ -225,6 +259,13 @@ impl Datos {
             .iter()
             .map(|t| t.as_str().and_then(Tropa::desde_nombre).ok_or_else(|| format!("levaPropia: «{t}» no es una tropa")))
             .collect::<Result<Vec<_>, String>>()?;
+        let niveles_de_tier = lista(&c, "equipoPropio.nivelesDeTier")?
+            .iter()
+            .map(|n| n.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| "equipoPropio.nivelesDeTier lleva algo que no es un entero".to_owned()))
+            .collect::<Result<Vec<_>, String>>()?;
+        if !creciente(&niveles_de_tier) {
+            return Err("equipoPropio.nivelesDeTier ha de ir en orden creciente".into());
+        }
         let ataque = |k: &str| entero(&c, &format!("renombre.atacar.{k}"));
         let renombre = ReglasRenombre {
             atacar: RenombreAtaque {
@@ -239,15 +280,22 @@ impl Datos {
             escolta_llegada: entero(&c, "renombre.escoltaLlegada")?,
             grado_medalla: tres(&c, "renombre.gradoMedalla")?,
         };
+        let juramento_dias = entero(&c, "juramento.dias")?;
+        if plazos.iter().any(|p| u32::from(p.dias) == juramento_dias) {
+            return Err("el plazo del juramento no puede ser uno de los de la tabla".into());
+        }
         let horas = |k: &str| entero(&c, k).map(|h| Instante::from(h) * MS_POR_HORA);
         Ok(Datos {
             plazos,
             permanente_pct: entero(&c, "permanentePct")?,
+            juramento_dias: u8::try_from(juramento_dias).map_err(|_| "juramento de más de 255 días")?,
+            juramento_pct: entero(&c, "juramento.tarifaPct")?,
             factor_oro_pct: entero(&c, "factorOroPct")?,
             monedas_por_oro: entero(&c, "monedasPorOro")?,
             oro_por_nivel: mil(f64::from(entero(&c, "oroPorNivelHeroe")?)),
             radio_defensa: mil(f64::from(entero(&c, "radioDefensa")?)),
             plazo_orden: horas("plazoOrdenHoras")?,
+            reintento_conducta: Instante::from(entero(&c, "reintentoConductaMinutos")?) * MS_POR_MINUTO,
             espera_recontrato: horas("esperaRecontratoHoras")?,
             valoracion: horas("valoracionHoras")?,
             plazo_cesion: horas("plazoCesionHoras")?,
@@ -256,6 +304,12 @@ impl Datos {
             mala_pct: entero(&c, "valoracion.malaPct")?,
             rangos,
             leva_propia,
+            niveles_de_tier,
+            eleccion_pieza: horas("equipoPropio.eleccionHoras")?,
+            eleccion_piezas: entero(&c, "equipoPropio.eleccionPiezas")? as usize,
+            reparto_atributos: reparto_atributos(&c)?,
+            aparicion: aparicion(&c)?,
+            reintento_contigo: Instante::from(entero(&c, "contigo.reintentoMinutos")?) * MS_POR_MINUTO,
             trabajos: trabajos(&bloque_de(doc, "TRABAJOS_MERCENARIOS")?)?,
             medallas: medallas(&bloque_de(doc, "MEDALLAS_MERCENARIOS")?)?,
             mando: mando(&bloque_de(doc, "MANDO_SEQUITO")?)?,
@@ -273,10 +327,41 @@ impl Datos {
         self.plazos.iter().find(|p| p.dias == dias)
     }
 
+    /// El tier más alto que su equipo propio puede tener a ese nivel del héroe (Mercenarios_Por_Contrato §3.7): I por debajo del primer umbral de `equipoPropio.nivelesDeTier`, y uno más por cada umbral alcanzado.
+    pub fn tier_de_nivel(&self, nivel: u32) -> u8 {
+        1 + u8::try_from(self.niveles_de_tier.iter().filter(|&&n| nivel >= n).count()).expect("pocos umbrales")
+    }
+
     /// Los umbrales de bronce, plata y oro de una medalla.
     pub fn umbrales(&self, m: Medalla) -> [u32; 3] {
         self.medallas[m as usize]
     }
+}
+
+/// El reparto de atributos por clase: cada una pesa algún atributo (si no, no habría a dónde mandar un punto).
+fn reparto_atributos(c: &Value) -> Result<BTreeMap<String, [u32; 4]>, String> {
+    let clases = campo(c, "repartoAtributos")?.as_object().ok_or("«repartoAtributos» no es un objeto")?;
+    clases
+        .iter()
+        .map(|(clase, v)| {
+            let peso = |k: &str| entero(v, k);
+            let pesos = [peso("fuerza")?, peso("destreza")?, peso("armadura")?, peso("vitalidad")?];
+            if pesos.iter().all(|&p| p == 0) {
+                return Err(format!("repartoAtributos.{clase}: algún atributo ha de pesar"));
+            }
+            Ok((clase.clone(), pesos))
+        })
+        .collect()
+}
+
+/// La aparición: el máximo no baja del mínimo ni es cero, y hay con qué nombrar a quien nace.
+fn aparicion(c: &Value) -> Result<ReglasAparicion, String> {
+    let nombres = lista(c, "aparicion.nombres")?.iter().map(|n| n.as_str().map(str::to_owned).ok_or("aparicion.nombres: un nombre no es un texto")).collect::<Result<Vec<_>, _>>()?;
+    let (minimo, maximo) = (entero(c, "aparicion.minimoPorCampamento")?, entero(c, "aparicion.maximoPorCampamento")?);
+    if nombres.is_empty() || maximo == 0 || minimo > maximo {
+        return Err("aparicion: hace falta algún nombre y un máximo que no baje del mínimo".into());
+    }
+    Ok(ReglasAparicion { minimo, maximo, por_humano: entero(c, "aparicion.porJugadorHumano")?, reintento_vuelta: Instante::from(entero(c, "aparicion.reintentoVueltaMinutos")?) * MS_POR_MINUTO, nombres })
 }
 
 /// Una fila por trabajo, en el orden del enum: un id desconocido, uno repetido o uno que falta hacen fallar la carga.
@@ -353,6 +438,10 @@ fn lealtad(v: &Value) -> Result<ReglasLealtad, String> {
     if tramos.first().is_none_or(|t| t.0 != 0) || !creciente(&tramos.iter().map(|t| u32::from(t.0)).collect::<Vec<_>>()) || tramos.last().is_some_and(|t| t.0 > tope) || tramos.iter().any(|t| t.1 > 100) {
         return Err("los tramos de lealtad han de empezar en 0, crecer sin pasar del tope y descontar como mucho el 100 %".into());
     }
+    let (minima, maxima) = (entero(v, "retencionHoras.minima")?, entero(v, "retencionHoras.maxima")?);
+    if minima > maxima || tope == 0 {
+        return Err("la retención ha de ir de la mínima a la máxima, y la lealtad ha de tener tope".into());
+    }
     Ok(ReglasLealtad {
         avisos,
         tope,
@@ -362,6 +451,7 @@ fn lealtad(v: &Value) -> Result<ReglasLealtad, String> {
         renovacion: byte("renovacion")?,
         renovaciones_por_dia: byte("renovacionesPorDia")?,
         despido_anticipado: byte("despidoAnticipado")?,
+        retencion: (Instante::from(minima) * MS_POR_HORA, Instante::from(maxima) * MS_POR_HORA),
         tramos,
     })
 }
@@ -404,10 +494,17 @@ mod pruebas {
         assert_eq!(d.oro_por_nivel, 20_000);
         assert_eq!(d.radio_defensa, 20_000);
         assert_eq!(d.plazo_orden, 24 * MS_POR_HORA);
+        assert_eq!(d.reintento_conducta, 10 * MS_POR_MINUTO);
         assert_eq!(d.plazo_cesion, 48 * MS_POR_HORA);
         assert_eq!(d.rangos.len(), 5);
         assert_eq!((d.rangos[2].id.as_str(), d.rangos[2].renombre, d.rangos[2].escalon, d.rangos[2].tarifa_pct), ("capitan", 300, 3, 150));
         assert_eq!(d.leva_propia, [Tropa::MiliciaLanceros, Tropa::Granjeros, Tropa::Mineros, Tropa::Lenadores]);
+        assert_eq!(d.niveles_de_tier, [10, 20, 30, 40], "tier II desde el 10, III desde el 20, IV desde el 30 y V desde el 40");
+        assert_eq!([1, 9, 10, 19, 20, 30, 39, 40, 99].map(|n| d.tier_de_nivel(n)), [1, 1, 2, 2, 3, 4, 4, 5, 5]);
+        let a = &d.aparicion;
+        assert_eq!((a.minimo, a.maximo, a.por_humano, a.reintento_vuelta), (3, 100, 1, 30 * MS_POR_MINUTO));
+        assert!(a.nombres.len() > 3);
+        assert_eq!(d.reintento_contigo, 10 * MS_POR_MINUTO);
         assert_eq!(d.renombre.atacar.plaza, 30);
         assert_eq!(d.renombre.grado_medalla, [10, 30, 80]);
         assert_eq!(d.umbrales(Medalla::Leal), [7, 30, 90]);
@@ -441,5 +538,11 @@ mod pruebas {
         assert!(Datos::desde(&con("\"id\": \"a_sueldo\", \"renombre\": 0", "\"id\": \"a_sueldo\", \"renombre\": 5")).is_err());
         assert!(Datos::desde(&con("{ \"dias\": 3,", "{ \"dias\": 1,")).is_err());
         assert!(Datos::desde(&con("[7, 30, 90]", "[7, 3, 90]")).is_err());
+    }
+
+    #[test]
+    fn la_aparicion_pide_nombres_y_un_maximo_que_no_baje_del_minimo() {
+        assert!(Datos::desde(&con("\"maximoPorCampamento\": 100", "\"maximoPorCampamento\": 2")).is_err());
+        assert!(Datos::desde(&con("\"nombres\": [\"Arkan\",", "\"nombres\": [],\"x\": [\"Arkan\",")).is_err());
     }
 }

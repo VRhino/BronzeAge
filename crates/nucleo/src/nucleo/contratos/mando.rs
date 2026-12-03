@@ -16,31 +16,19 @@
 //! Los hechos de una orden (`ordenado`, `orden_cumplida`, `orden_caducada`) y `mudado` los oyen el mercenario y quien la dio, y nadie más (decisión 20 del plan): por eso no llevan claves
 //! que nombren Facción, columna o `heroe` (esas las completa [`EventoNucleo`] por su cuenta).
 
+use super::puerta::Desenlace;
 use super::*;
 use crate::codec_contratos::tipo_orden_a_u8;
 use crate::estado::Dato;
 use crate::estado_militar::Relacion;
 use ::mercenarios::contrato::orden_inicial;
 use ::mercenarios::orden::{admite, comandante_ordena, puesto_para_ordenar, sustituye, ErrorOrden};
-use ::mercenarios::{Contrato, Orden, Puesto};
+use ::mercenarios::{Ambito, Contrato, Orden, Puesto};
 use militar::heroe::Residencia;
 use std::collections::BTreeSet;
 
 /// Cuántos mercenarios lleva como mucho una misma orden (decisión 23 del plan).
 const MAXIMO_POR_ORDEN: usize = 16;
-
-/// Lo que una batalla resuelta dice a los mercenarios (decisión 19 del plan): a las órdenes de mando, todo lo que se atacó en ella (en campo abierto, cada columna defensora) y quiénes lo
-/// atacaron; al renombre, además, quiénes lo defendían, quién ganó y, contra unos bandidos, su nivel.
-pub(in crate::nucleo) struct Desenlace<'a> {
-    pub atacados: &'a [Objetivo],
-    pub atacantes: &'a [u64],
-    /// Los héroes del bando que defendía lo atacado. Contra unos bandidos, ninguno.
-    pub defensores: &'a [u64],
-    /// ¿Ganó el bando atacante? El renombre de atacar solo llega si gana (decisión del autor del 2026-11-01), y el de defender solo si no.
-    pub gana_atacante: bool,
-    /// El nivel de los bandidos atacados, si lo eran: da el renombre de destruirlos.
-    pub nivel_bandidos: Option<u8>,
-}
 
 /// Por qué caduca una orden (hecho `mercenarios.orden_caducada`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,7 +94,7 @@ impl Nucleo {
     }
 
     /// La plaza donde reside `heroe`, si reside en una.
-    fn plaza_de_residencia(&self, heroe: u64) -> Option<u64> {
+    pub(super) fn plaza_de_residencia(&self, heroe: u64) -> Option<u64> {
         match self.heroe(heroe)?.heroe.residencia {
             Some(Residencia::Asentamiento(a)) => Some(u64::from(a)),
             _ => None,
@@ -156,21 +144,22 @@ impl Nucleo {
 
     /// Deja `orden` como la vigente de `mercenario` (o ninguna) con su plazo en la cola, y toca lo que lee la proyección: su héroe, su Facción y lo que nombran la orden que deja y la nueva. Una `unirse` nace con `unido` si el
     /// mercenario ya va dentro de lo que acompaña. La cita que quedó vieja se ignora al vencer porque su instante ya no es el guardado.
-    fn fijar_orden(&mut self, mercenario: u64, orden: Option<Orden>) {
+    pub(super) fn fijar_orden(&mut self, mercenario: u64, orden: Option<Orden>) {
         let orden = orden.map(|o| Orden { unido: o.unido || (o.tipo == TipoOrden::Unirse && self.va_dentro_de(mercenario, &o.objetivo)), ..o });
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien recibe o pierde una orden tiene contrato");
         let anterior = std::mem::replace(&mut c.orden, orden);
-        let (contratante, cedido_a) = (c.contratante, c.cedido_a);
+        let (contratante, ambito, cedido_a) = (c.contratante, c.ambito, c.cedido_a);
         if let Some(vence) = orden.and_then(|o| o.vence) {
             self.citar_contrato(mercenario, SucesoContrato::VenceOrden, vence);
         }
         self.tr.tocar(Clase::Heroe, mercenario);
-        self.tocar_contratante(contratante, cedido_a);
+        self.tocar_contratante(ambito, contratante, cedido_a);
         anterior.into_iter().chain(orden).for_each(|o| self.tocar_objetivo(&o.objetivo));
+        self.despertar_mercenario(mercenario);
     }
 
     /// Un hecho sobre la orden `o` de `mercenario`: lo oyen él y quien la dio.
-    fn hecho_de_orden(&mut self, t: Instante, codigo: &'static str, mercenario: u64, o: &Orden, valores: Vec<(&'static str, Dato)>) {
+    pub(super) fn hecho_de_orden(&mut self, t: Instante, codigo: &'static str, mercenario: u64, o: &Orden, valores: Vec<(&'static str, Dato)>) {
         let datos = vec![("mercenario", mercenario as i64), ("ordenante", o.dada_por as i64), ("tipo", i64::from(tipo_orden_a_u8(o.tipo)))];
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario, o.dada_por], valores, ..EventoNucleo::nuevo(codigo, t, datos) });
     }
@@ -229,7 +218,7 @@ impl Nucleo {
             let puesto = if c.comandante() == Some(heroe) {
                 comandante_ordena(faccion, heroe, tipo, &objetivo, s).map_err(de_orden).map(|()| None)?
             } else {
-                Some(puesto_para_ordenar(c, self.plaza_de_residencia(m), &puestos, tipo, &objetivo, s, heroe).map_err(de_orden)?)
+                Some(puesto_para_ordenar(c, &puestos, tipo, &objetivo, s, heroe).map_err(de_orden)?)
             };
             // Desde el borde de la zona si el objetivo del contrato es una plaza (decisión del autor del 2026-11-23: con la zona de 24 a 90 u, medido
             // desde el centro no alcanzaba nunca a unos bandidos, que no se levantan dentro de una zona); desde su punto, si es otra cosa.
@@ -278,52 +267,41 @@ impl Nucleo {
         if self.estado.asentamientos.get(&plaza).is_none_or(|a| Some(a.faccion) != c.faccion()) {
             return Err(rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el permanente reside en una plaza de la Facción"));
         }
-        let vieja = self.plaza_de_residencia(mercenario);
-        if vieja == Some(plaza) {
+        if self.plaza_de_residencia(mercenario) == Some(plaza) && c.ambito == Ambito::Plaza(plaza) {
             return Err(Respuesta::sin_cambios(v));
         }
-        let guardaba_la_vieja = c.orden.filter(|o| o.tipo == TipoOrden::Guardar && vieja.is_some_and(|a| o.objetivo == Objetivo::Plaza(a)));
 
-        self.mudar_de_residencia(mercenario, Some(Residencia::Asentamiento(plaza as u32)));
-        if let Some(o) = guardaba_la_vieja {
-            self.fijar_orden(mercenario, Some(Orden { objetivo: Objetivo::Plaza(plaza), ..o }));
-        }
+        self.trasladar_permanente(mercenario, plaza);
         let datos = vec![("mercenario", mercenario as i64), ("ordenante", heroe as i64), ("plaza", plaza as i64)];
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario, heroe], ..EventoNucleo::nuevo("mercenarios.mudado", t, datos) });
         Ok(vec![])
     }
 
-    /// `priorizar_sequito` (Mercenarios_Por_Contrato §3.4): el comandante fija el orden de su Séquito, que decide quién de los suyos entra primero en una batalla con más héroes que plazas. La lista
-    /// es el Séquito entero, sin repetidos; vale desde ya y no toca las batallas que ya empezaron.
-    pub(super) fn priorizar_sequito(&mut self, p: &Peticion, heroe: u64, mercenarios: &[u64]) -> Result<Vec<u64>, Respuesta> {
-        use rechazos::*;
-        self.autorizar_heroe(p, heroe, false)?;
-        let v = self.estado.version;
-        if self.es_bot(heroe) {
-            return Err(Respuesta::rechazo(MERCENARIO_SOLO_JUGADORES, "un bot no tiene un Séquito", v));
+    /// Traspasa al permanente `mercenario` a la plaza `plaza`, que ha de ser de su Facción: pasa a residir en ella y su contrato, a colgar de ella. Si guardaba la plaza donde residía, su `guardar` pasa a la nueva.
+    /// Lo hacen `mudar_mercenario` y, cuando cae la plaza de la que colgaba, el fin del mundo (`vigilar_fines`).
+    pub(super) fn trasladar_permanente(&mut self, mercenario: u64, plaza: u64) {
+        let c = &self.estado.contratos.contratos[&mercenario];
+        let vieja = self.plaza_de_residencia(mercenario);
+        let guardaba_la_vieja = c.orden.filter(|o| o.tipo == TipoOrden::Guardar && vieja.is_some_and(|a| o.objetivo == Objetivo::Plaza(a)));
+        let (contratante, ambito, cedido_a) = (c.contratante, c.ambito, c.cedido_a);
+
+        if vieja != Some(plaza) {
+            self.mudar_de_residencia(mercenario, Some(Residencia::Asentamiento(plaza as u32)));
         }
-        let actual = self.sequito_de(heroe);
-        let (mut pedida, mut propia) = (mercenarios.to_vec(), actual.clone());
-        pedida.sort_unstable();
-        propia.sort_unstable();
-        if pedida.is_empty() || pedida != propia {
-            return Err(Respuesta::rechazo(MERCENARIO_LISTA_INVALIDA, "la lista ha de ser tu Séquito entero, sin repetidos", v));
+        self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer").ambito = Ambito::Plaza(plaza);
+        // Tanto la plaza de la que colgaba como la nueva cambian su pool.
+        self.tocar_contratante(ambito, contratante, cedido_a);
+        self.tocar_contratante(Ambito::Plaza(plaza), contratante, cedido_a);
+        if let Some(o) = guardaba_la_vieja {
+            self.fijar_orden(mercenario, Some(Orden { objetivo: Objetivo::Plaza(plaza), ..o }));
         }
-        if actual == mercenarios {
-            return Err(Respuesta::sin_cambios(v));
-        }
-        self.estado.contratos.prioridad_sequito.insert(heroe, mercenarios.to_vec());
-        self.tr.tocar(Clase::Heroe, heroe);
-        Ok(vec![])
     }
 
     // ───────────────────────────── El ciclo de la orden ─────────────────────────────
 
-    /// Tras resolverse una batalla (decisión 19 del plan): el renombre que da ([`Nucleo::renombre_de_batalla`], antes de cerrar las órdenes, que son lo que lo explica), la XP de Mando de los comandantes ([`Nucleo::mando_de_batalla`]) y, para cada mercenario
-    /// que atacó alguno de los objetivos de su orden `atacar`, cumplirla, gane o pierda. Un ataque es una sola vez (decisión 6).
-    pub(in crate::nucleo) fn tras_batalla(&mut self, t: Instante, d: &Desenlace) {
-        self.renombre_de_batalla(t, d);
-        self.mando_de_batalla(t, d);
+    /// Tras resolverse una batalla (decisión 19 del plan), para cada mercenario que atacó alguno de los objetivos de su orden `atacar`, cumplirla, gane o pierda. Un ataque es una sola vez (decisión 6). Antes
+    /// vienen el renombre que da la batalla ([`Nucleo::renombre_de_batalla`], que es lo que explican las órdenes) y la XP de Mando de los comandantes, que es del Séquito: los tres pasos los encadena [`Nucleo::tras_batalla`].
+    pub(super) fn cumplir_ataques(&mut self, t: Instante, d: &Desenlace) {
         for &h in d.atacantes {
             let cumple = self.estado.contratos.contratos.get(&h).and_then(|c| c.orden).is_some_and(|o| o.tipo == TipoOrden::Atacar && d.atacados.contains(&o.objetivo));
             if cumple {
@@ -354,7 +332,7 @@ impl Nucleo {
 
     /// Una convocatoria parte y el ejército que nace (`ejercito`) es aquello que acompañaban (§6.3): los contratos de acompañarla y las órdenes `unirse` a ella pasan a ser del ejército,
     /// y las órdenes conservan si el mercenario ya estaba dentro. Solo caducan si la convocatoria se cancela.
-    pub(in crate::nucleo) fn convocatoria_parte(&mut self, convocatoria: u64, ejercito: u64) {
+    pub(super) fn pasar_a_ejercito(&mut self, convocatoria: u64, ejercito: u64) {
         let (antes, ahora) = (Objetivo::Convocatoria(convocatoria), Objetivo::Ejercito(ejercito));
         let mut cambiados = Vec::new();
         for c in self.estado.contratos.contratos.values_mut() {
@@ -368,15 +346,16 @@ impl Nucleo {
                 cambia = true;
             }
             if cambia {
-                cambiados.push((c.mercenario, c.contratante, c.cedido_a));
+                cambiados.push((c.mercenario, c.ambito, c.contratante, c.cedido_a));
             }
         }
         if !cambiados.is_empty() {
             self.tocar_objetivo(&ahora);
         }
-        for (mercenario, contratante, cedido_a) in cambiados {
+        for (mercenario, ambito, contratante, cedido_a) in cambiados {
+            self.despertar_mercenario(mercenario);
             self.tr.tocar(Clase::Heroe, mercenario);
-            self.tocar_contratante(contratante, cedido_a);
+            self.tocar_contratante(ambito, contratante, cedido_a);
         }
     }
 

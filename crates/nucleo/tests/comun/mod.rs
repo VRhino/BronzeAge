@@ -173,6 +173,14 @@ pub fn con_liderazgo_de_tope(mut r: Reglas) -> Reglas {
     r
 }
 
+/// Las reglas sin que nazcan mercenarios del motor (ni el mínimo por campamento ni uno por humano que entra): para las pruebas que miden otra cosa y cuentan héroes o ids.
+/// Las de `mercenarios_aparicion.rs` miden justo eso y no la usan.
+pub fn sin_aparicion(mut r: Reglas) -> Reglas {
+    let a = &mut Arc::make_mut(&mut r.economia.contratos).aparicion;
+    (a.minimo, a.por_humano) = (0, 0);
+    r
+}
+
 /// Las reglas de `arranque`.
 pub fn reglas() -> Reglas {
     Reglas { viveres_bajos_pct: 1, ..Reglas::default() }

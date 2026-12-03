@@ -349,7 +349,9 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// (`codec_economia`). BAN71 y anteriores ya no se leen.
 /// BAN73: BAN72 con el Séquito (2026-12-02, entrada 82): el contrato lleva su contratante (Facción o héroe), el cargo con que se firmó es opcional y la espera de recontrato y lo valorable se
 /// guardan por contratante; la marca `sequito` y el objetivo `heroe` son nuevos. BAN72 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN73";
+/// BAN74: BAN73 con los mercenarios del motor (2026-12-03, entrada 85): el contrato es de plaza o personal y lleva sus premios, su retención y su juramento; se guardan la consigna, las
+/// elecciones de pieza y los «Contigo», y el héroe sin cuenta es del motor. BAN73 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN74";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -744,6 +746,14 @@ pub enum SucesoContrato {
     VenceCesion,
     /// Un aviso al comandante de que su contrato personal vence en las horas de `avisosHoras`; se reconoce por lo que falta para `Contrato::vence`.
     Aviso,
+    /// El mercenario del motor sin contrato aún no está en su campamento: reintenta volver, o comprueba que ha llegado.
+    Volver,
+    /// El mercenario del motor da el paso que toca para cumplir su orden: lo despierta una orden nueva, la llegada de su columna, el fin de una batalla suya o un reintento.
+    Conducta,
+    /// El mercenario del motor con la orden «Contigo» no ha podido seguir a su comandante, o va de camino: reintenta, o comprueba que ha llegado (`Contigo::cita` guarda el instante vigente).
+    Seguir,
+    /// El plazo de la pieza que quien manda está eligiendo (`Eleccion::vence`): pasado, se pone sola la del peor hueco.
+    VenceEleccion,
 }
 
 /// Qué cita de una tecnología descubierta vence (Tecnologia_Aedas §5 y §6.1). Se programan las dos al registrarse su descubridora (`primeros`), por cualquier vía, y cada una vence una vez.
@@ -1555,6 +1565,10 @@ impl Estado {
                         SucesoContrato::Leal => 2,
                         SucesoContrato::VenceCesion => 3,
                         SucesoContrato::Aviso => 4,
+                        SucesoContrato::Volver => 5,
+                        SucesoContrato::Conducta => 6,
+                        SucesoContrato::Seguir => 7,
+                        SucesoContrato::VenceEleccion => 8,
                     });
                 }
                 Carga::Externa { generador, tipo, a, b } => {
@@ -1586,10 +1600,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN73`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN74`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN73): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN74): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1761,6 +1775,10 @@ impl Estado {
                     2 => SucesoContrato::Leal,
                     3 => SucesoContrato::VenceCesion,
                     4 => SucesoContrato::Aviso,
+                    5 => SucesoContrato::Volver,
+                    6 => SucesoContrato::Conducta,
+                    7 => SucesoContrato::Seguir,
+                    8 => SucesoContrato::VenceEleccion,
                     _ => return Err(ErrorFormato("plazo de contrato desconocido")),
                 }),
                 2 => Carga::Externa { generador: r.u16()?, tipo: r.u16()?, a: r.u64()?, b: r.u64()? },

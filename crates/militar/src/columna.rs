@@ -229,13 +229,34 @@ impl Columna {
     /// y llega al mínimo, pasa a ser un ejército (`true`).
     pub fn unir_en_campo(&mut self, r: &Reglas, otra: Columna, distancia: Mil, ahora: Instante, soldados_de: Soldados) -> Result<bool, ErrorColumna> {
         self.validar_union_en_campo(r, &otra, distancia)?;
+        Ok(self.absorber(r, otra, ahora, soldados_de))
+    }
+
+    /// Como [`Columna::unir_en_campo`], para el Séquito de quien va en la columna (Mercenarios_Por_Contrato §3.4): el mercenario va donde va su comandante, así que no se mira la política, el tipo ni la
+    /// distancia (quien llama sabe que están juntos), y una columna personal con compañía pasa a ser un ejército. La Facción y que `otra` sea personal y sin formación sí.
+    pub fn unir_sequito(&mut self, r: &Reglas, otra: Columna, ahora: Instante, soldados_de: Soldados) -> Result<bool, ErrorColumna> {
+        if self.id == otra.id {
+            return Err(ErrorColumna::YaVasEnEsaColumna);
+        }
+        if otra.tipo != TipoColumna::Personal || otra.es_formacion() {
+            return Err(ErrorColumna::SoloUnaPersonal);
+        }
+        if self.faccion != otra.faccion {
+            return Err(ErrorColumna::OtraFaccion);
+        }
+        self.tipo = TipoColumna::Ejercito;
+        Ok(self.absorber(r, otra, ahora, soldados_de))
+    }
+
+    /// La columna `otra` entra en esta con lo que lleva: lo común de unirse en campo y de sumarse el Séquito. Devuelve si una formación llegó con esto al mínimo.
+    fn absorber(&mut self, r: &Reglas, otra: Columna, ahora: Instante, soldados_de: Soldados) -> bool {
         let viveres = self.viveres.valor_en(ahora) + otra.viveres.valor_en(ahora);
         self.peticiones.retain(|p| !otra.participa(p.heroe));
         self.participantes.extend(otra.participantes.iter().map(|p| Participante { unido_en: ahora, ..*p }));
         self.escuadras.extend(otra.escuadras);
         sumar_cargas(&mut self.carga, otra.carga);
         self.fijar_viveres(r, ahora, viveres, soldados_de);
-        Ok(self.completar_formacion(r))
+        self.completar_formacion(r)
     }
 
     /// Unirse pasando el ejército por tu plaza (`unirseAEjercito`, §10.1): el héroe aporta las escuadras que saca de su campamento, su carga
@@ -606,6 +627,27 @@ mod pruebas {
         assert!(e.viveres.valor_en(5 * MIN) > 490_000 && e.viveres.valor_en(5 * MIN) < 500_000);
         assert_eq!(e.viveres.por_minuto, -racion::racion_columna(&r, 63, 2, Estado::Estacionada));
         assert_eq!(e.tipo, TipoColumna::Ejercito, "un ejército sigue siéndolo");
+    }
+
+    #[test]
+    fn el_sequito_se_suma_aunque_la_columna_rechace_o_sea_personal_y_la_vuelve_ejercito() {
+        let r = r();
+        let sol = personal(8, 8, &[2], 100_000);
+        let mut propia = personal(7, 7, &[1], 100_000);
+        assert_eq!(propia.unir_en_campo(&r, sol.clone(), 0, 0, &soldados(TROPA)), Err(ErrorColumna::NoAdmite), "por la vía de siempre, una personal no admite a nadie");
+        assert_eq!(propia.unir_sequito(&r, sol.clone(), MIN, &soldados(TROPA)), Ok(false));
+        assert_eq!((propia.tipo, propia.politica), (TipoColumna::Ejercito, Politica::Rechazar), "pasa a ser un ejército que sigue sin admitir a nadie más");
+        assert_eq!(propia.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), vec![7, 8]);
+        assert_eq!(propia.escuadras, vec![1, 2]);
+        let mut rechaza = ejercito(7, &[1], 0, Politica::Rechazar);
+        assert_eq!(rechaza.unir_sequito(&r, sol.clone(), 0, &soldados(TROPA)), Ok(false), "un ejército que rechaza admite a su Séquito");
+        assert_eq!(rechaza.unir_sequito(&r, rechaza.clone(), 0, &soldados(TROPA)), Err(ErrorColumna::YaVasEnEsaColumna));
+        let mut ajena = sol.clone();
+        ajena.faccion = Some(2);
+        assert_eq!(rechaza.unir_sequito(&r, ajena, 0, &soldados(TROPA)), Err(ErrorColumna::OtraFaccion), "la Facción sí se mira");
+        let mut otro_ejercito = ejercito(9, &[3], 0, Politica::Aceptar);
+        otro_ejercito.id = 101;
+        assert_eq!(rechaza.unir_sequito(&r, otro_ejercito, 0, &soldados(TROPA)), Err(ErrorColumna::SoloUnaPersonal), "solo se suma una columna personal");
     }
 
     #[test]

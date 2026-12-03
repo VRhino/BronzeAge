@@ -36,7 +36,7 @@
 //! el edificio, la elección sigue.
 
 use super::combates::{caidos, DefensoresDeDentro};
-use super::contratos::Desenlace;
+use super::contratos::puerta::Desenlace;
 use super::dentro::{MOTIVO_DESTRUIDO, MOTIVO_RUINA};
 use super::*;
 use crate::estado::{SucesoCombate, PRIO_ASENTAMIENTO, PRIO_UMBRAL};

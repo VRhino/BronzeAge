@@ -8,7 +8,7 @@
 //! Un héroe: `id u64 · cuenta texto · facción opt_u64 · controlador u8 (0 humano, 1 bot) · liderazgo_base i64 · presencia{ubicación ·
 //! desconecta_en opt_i64 · fuera bool} · residencia{u8: 0 ninguna, 1 plaza, 2 campamento · u32} · nivel u32 · experiencia i64 (acumulada,
 //! en milésimas) · puntos de atributo i64 · puntos repartidos{atributos} · equipo · mochila{inventario} · almacén de objetos{inventario} (BAN63: los puntos repartidos en lugar de los
-//! atributos, y el equipo, la mochila y el almacén de objetos, D16 y D22) · loadouts{n u64 · n × (id u64, nombre texto,
+//! atributos, y el equipo, la mochila y el almacén de objetos, D16 y D22) · consigna{n u64 · n × pieza} (2026-12-03) · loadouts{n u64 · n × (id u64, nombre texto,
 //! escuadras{n u64 · n × u64}, activo bool)} (BAN63: sin los puntos de perk, los perks ni los perks del loadout, D15) · monedas i64 ·
 //! herido_hasta opt_i64 · víveres i64 · ración_en opt_i64 · almacén personal{carga} · cupo{día i64 · carga} · columna opt_u64 · carro{carga} · sintético bool ·
 //! informes{n u64 · n × informe} · plazas recordadas{n u64 · n × (plaza u32 · visto_en i64 · almacén{carga} · cola{n u64 · n × (id u32 · tipo u8 · nivel u8 · completa_en opt_i64)} ·
@@ -346,7 +346,7 @@ fn lista_u32_leer(r: &mut Lector) -> Result<Vec<u32>, ErrorFormato> {
 
 fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
     let HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos } = h;
-    let Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras } = heroe;
+    let Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, consigna, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras } = heroe;
     w.u64(*id);
     w.texto(cuenta);
     w.opt_u64(faccion.map(u64::from));
@@ -364,6 +364,8 @@ fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
     equipo_escribir(w, equipo);
     inventario_escribir(w, mochila);
     inventario_escribir(w, almacen_objetos);
+    w.u64(consigna.len() as u64);
+    consigna.iter().for_each(|p| pieza_escribir(w, p));
     w.u64(loadouts.len() as u64);
     for Loadout { id, nombre, escuadras, activo } in loadouts {
         w.u64(*id);
@@ -411,6 +413,7 @@ fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     let residencia = residencia_leer(r)?;
     let (nivel, experiencia, puntos_de_atributo) = (r.u32()?, r.i64()?, r.i64()?);
     let (puntos_repartidos, equipo, mochila, almacen_objetos) = (atributos_leer(r)?, equipo_leer(r)?, inventario_leer(r)?, inventario_leer(r)?);
+    let consigna = (0..r.cuenta()?).map(|_| pieza_leer(r)).collect::<Result<_, _>>()?;
     let mut loadouts = Vec::new();
     for _ in 0..r.cuenta()? {
         loadouts.push(Loadout { id: r.u64()?, nombre: r.texto()?, escuadras: lista_u64_leer(r)?, activo: r.bool()? });
@@ -432,7 +435,7 @@ fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         escuadras.push(escuadra_leer(r)?);
     }
-    let heroe = Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras };
+    let heroe = Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, consigna, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras };
     Ok(HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos })
 }
 

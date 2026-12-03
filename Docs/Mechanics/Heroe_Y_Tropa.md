@@ -1,6 +1,6 @@
 # El héroe y su tropa
 
-> **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §8.3).** El bot mercenario recibe, la primera vez que se ofrece, una escuadra completa y **suya** de cada tropa de la leva (`levaPropia`), que gana experiencia, no se pierde al mudarse y repone pagando en su campamento; y, por cada rango nuevo, una **escuadra de premio** que reclama en su campamento base con una tropa de su licencia (si ya la tiene, se la reponen entera). Una escuadra por tropa en toda la partida, como siempre. **El Liderazgo no cambia con el rango.**
+> **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §8.3).** El mercenario, que crea y mueve el motor, recibe al nacer una escuadra completa y **suya** de cada tropa de la leva (`levaPropia`), que gana experiencia, no se pierde al mudarse y se repone **gratis** al firmar o renovar el contrato y al volver a su campamento (2026-12-03); y, por cada rango nuevo y por cada grado nuevo de una medalla, un **premio de tropa** que gasta **quien lo manda** (su comandante o el firmante del contrato de plaza) con `elegir_premio_de_tropa`, eligiendo una tropa que se entrene hoy en su plaza hasta el escalón de su rango (si ya la tiene, se la reponen entera). Una escuadra por tropa en toda la partida, como siempre. Un mercenario **no tiene mochila ni almacén de objetos ni monedas**: solo los huecos de armadura, armas y montura (su equipo propio sube con su trabajo y lo que le presta su comandante es un préstamo; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3.6 y §3.7). **El Liderazgo no cambia con el rango.**
 
 ## 1. Alcance y fuentes
 
@@ -201,7 +201,7 @@ Sin plaza (globales del héroe):
 | `heroe.objeto_vendido` | `venderObjeto` (§4.6) | `{ heroe, plaza, cantidad, cobro, objeto }`; en un campamento, `campamento` en vez de `plaza` |
 | `heroe.objeto_forjado` | `forjarObjeto` (§4.6) | `{ heroe, plaza, pieza (el N de obj-N), calidad (en %), impuesto (monedas), objeto }` |
 | `heroe.objeto_usado` | `usarObjeto` (§4.6) | `{ heroe, objeto }`, con `escuadra` si es una medalla de tropa y `montura` y `destino` (`mochila` \| `almacen` \| `perdido`, textos) si es el cofre |
-| `heroe.botin` | (el botín: Unity, bandidos, diaria, alijo, mercenario, misión) | `{ heroe, origen, mochila, almacen, perdido }`, listas de `[objeto, cantidad]` ([`Objetos_Del_Heroe.md`](Objetos_Del_Heroe.md) §3.7) |
+| `heroe.botin` | (el botín: Unity, bandidos, diaria, alijo, misión) | `{ heroe, origen, mochila, almacen, perdido }`, listas de `[objeto, cantidad]` ([`Objetos_Del_Heroe.md`](Objetos_Del_Heroe.md) §3.7) |
 | `heroe.almacen_personal` | `guardarEnAlmacenPersonal` / `sacarDelAlmacenPersonal` | `{ heroeId, recurso, cantidad (lo movido), sentido: guarda \| saca }` |
 | `heroe.viveres` | `pasarAViveres` | `{ heroeId, cantidad (lo movido) }` |
 

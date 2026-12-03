@@ -139,7 +139,7 @@ fn estadisticas(c: &Cifras) -> Vec<pb::Estadistica> {
 
 /// Una pieza en el contrato (`ItemInstancia`): el id del catálogo, el tipo y el precio de su ficha, cuántas y en qué casilla; solo una forjada lleva su id propio (`obj-N`) y sus
 /// cifras (D13). La puesta va con la casilla 0, que no significa nada.
-fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: u32) -> pb::ItemInstancia {
+pub(super) fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: u32) -> pb::ItemInstancia {
     let ficha = cat.objetos.get(&p.objeto).expect("toda pieza que se guarda es del catálogo (la comprueban meter y equipar)");
     let tipo = match ficha.tipo {
         Tipo::Arma { .. } => "arma",
@@ -218,7 +218,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     pb::Heroe {
         id: ids::heroe(h.heroe.id),
         version: n.version_de(Clase::Heroe, h.heroe.id),
-        jugador_id: (!h.sintetico).then(|| h.cuenta.clone()),
+        jugador_id: (!h.sintetico && !h.del_motor()).then(|| h.cuenta.clone()),
         es_bot: h.heroe.controlador == militar::heroe::Controlador::Bot,
         display_name: nombre_de_heroe(n, h.heroe.id),
         class_definition_id: h.heroe.clase(r).to_owned(),
@@ -247,6 +247,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         loadouts,
         inventario: inventario(&r.objetos, &h.heroe.mochila),
         almacen_objetos: inventario(&r.objetos, &h.heroe.almacen_objetos),
+        consigna: h.heroe.consigna.iter().zip(0..).map(|(p, n)| pieza(&r.objetos, p, 1, n)).collect(),
         equipamiento: Some(equipamiento(&r.objetos, &h.heroe.equipo)),
         monedas: h.heroe.monedas.max(0) as u64,
         cupo_guarnicion: u32::try_from(cupo_guarnicion).unwrap_or(0),
@@ -816,7 +817,6 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()) }).collect(),
         tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
         es_bot: n.es_faccion_de_bots(f),
-        contratos: mercenarios::contratos_de(e, f),
         cap_fundacion: Some(pb::CapFundacion { cap: cupos.cap, plazas: cupos.plazas, caravanas: cupos.caravanas }),
         cupos_de_nivel: cupos.niveles.into_iter().map(|(nivel, cupo, ocupadas)| pb::CupoDeNivel { nivel, cupo, ocupadas }).collect(),
         capacidad: Some(pb::CapacidadDeFaccion {
@@ -883,7 +883,7 @@ pub fn directorio_facciones(n: &Nucleo) -> pb::DirectorioFacciones {
 /// La forma pública de otra Facción (5H, `VISTA`; Proyecciones §6: «facciones: públicas en la ficción»): la Facción sin su experiencia, su capital ni cuándo la designó (dónde está su capital es
 /// de la niebla). Regla (decisión del autor del 2026-10-26): de una Facción ajena se ve **solo el nivel**, sin la experiencia exacta ni la capital (el TypeScript la mandaba entera).
 pub fn faccion_publica(n: &Nucleo, f: u32) -> pb::Faccion {
-    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, contratos: vec![], cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], ..faccion(n, f) }
+    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], ..faccion(n, f) }
 }
 
 /// Las tecnologías de la Facción (6G, `Estado::tecnologia`; Proyecciones §6.3: las de un rival no viajan nunca): las aparecidas y las reveladas por su id, las adoptadas con las de arranque
@@ -1371,6 +1371,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         necesidad_poblacion: i.necesidad_poblacion,
         necesidad_guarnicion: i.necesidad_guarnicion,
         saciedad: i.saciedad,
+        contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         ..ficha
     }
