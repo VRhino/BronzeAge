@@ -342,17 +342,20 @@ fn al_vencer_se_renueva_sola_si_hay_monedas_y_si_no_el_contrato_vence_sin_mas() 
     e.n.avanzar_hasta(primero);
     assert_eq!(e.vence(bot_a), vence[0] + duracion(1), "se renueva sola un día más");
     assert_eq!(e.monedas(a), por_dia / 2, "paga la tarifa del plazo con sus monedas");
-    assert!(mc::contrato(&e.n, bot_b).is_none() && mc::contrato(&e.n, bot_c).is_none(), "sin fondos o sin la renovación encendida, vence sin más");
+    let retenido = |b: u64| mc::contrato(&e.n, b).is_some_and(|c| c.retenido_hasta.is_some());
+    assert!(retenido(bot_b) && retenido(bot_c), "sin fondos o sin la renovación encendida no se renueva: queda retenido (§3.5)");
     assert_eq!(e.monedas(c), 10 * por_dia, "la apagada no cobra");
     let h = &mc::hechos(&e.n, "mercenarios.prorrogado")[0];
     assert_eq!((h.dato("comandante"), h.dato("mercenario"), h.dato("firmante"), h.dato("plazo")), (Some(a as i64), Some(bot_a as i64), Some(a as i64), Some(1)));
+    // Con poca lealtad la retención dura poco más de 6 h: medio día después b y c ya han acabado.
+    e.n.avanzar_hasta(primero + 12 * HORA);
     let terminados = mc::hechos(&e.n, "mercenarios.terminado");
     assert_eq!(terminados.len(), 2, "b y c");
     assert!(terminados.iter().all(|t| t.valores.iter().any(|(k, v)| *k == "motivo" && matches!(v, nucleo::Dato::Texto(s) if s == "plazo"))));
     assert!(e.n.estado().contratos.renovacion_auto.contains_key(&bot_a) && !e.n.estado().contratos.renovacion_auto.contains_key(&bot_b), "la renovación acaba con el contrato");
 
-    // Al día siguiente a ya no tiene monedas para otra: vence.
-    e.n.avanzar_hasta(vence[0] + duracion(1));
+    // Al día siguiente a ya no tiene monedas para otra: vence y, pasada la retención, acaba.
+    e.n.avanzar_hasta(vence[0] + duracion(1) + 48 * HORA);
     assert!(mc::contrato(&e.n, bot_a).is_none());
     assert!(e.n.estado().contratos.renovacion_auto.is_empty());
 }
@@ -376,7 +379,8 @@ fn se_avisa_al_comandante_24_horas_y_1_hora_antes_del_vencimiento_y_nadie_mas_se
     assert_eq!((h[0].heroes.clone(), h[0].facciones.clone()), (vec![cmd], vec![]), "solo el comandante");
     e.n.avanzar_hasta(vence - HORA);
     assert_eq!(avisos(&e).iter().map(|h| h.dato("horas")).collect::<Vec<_>>(), [Some(24), Some(1)]);
-    e.n.avanzar_hasta(vence);
+    // Vencido, queda retenido como mucho 48 h y después acaba.
+    e.n.avanzar_hasta(vence + 48 * HORA);
     assert!(mc::contrato(&e.n, bot).is_none());
     assert_eq!(avisos(&e).len(), 2, "tras el vencimiento no hay más");
 }
@@ -609,7 +613,8 @@ fn la_lealtad_se_conserva_al_acabar_el_contrato_y_rebaja_si_el_jugador_lo_contra
     let (cmd, bot) = e.con_sequito("cmd", 1);
     e.con_tropa(bot);
     e.lealtad_de(m, &[(cmd, bot, 100)]);
-    e.n.avanzar_hasta(e.vence(bot));
+    // Con lealtad 100 queda retenido 48 h antes de acabar.
+    e.n.avanzar_hasta(e.vence(bot) + 48 * HORA);
     assert!(mc::contrato(&e.n, bot).is_none());
     assert_eq!(e.lealtad(cmd, bot), 100, "vencer no la toca");
     // De vuelta en el tablón, contratarlo otra vez cuesta el 80 % de la tarifa de siempre.
