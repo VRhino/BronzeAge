@@ -116,6 +116,11 @@ impl Nucleo {
         for mercenario in a_mirar {
             self.seguir_al_comandante(t, mercenario);
         }
+        // Quién va en el ejército que se prepara y quién se puede añadir van en el `Heroe.sequito` del comandante: si algún ejército cambió, se le vuelve a enseñar.
+        if !self.tr.tocados.de(Clase::Convocatoria).is_empty() {
+            let comandantes: Vec<u64> = self.estado.contratos.contratos.values().filter_map(::mercenarios::Contrato::comandante).collect();
+            comandantes.into_iter().for_each(|c| self.tr.tocar(Clase::Heroe, c));
+        }
     }
 
     /// La cita `Seguir` de `mercenario` vence: si es la vigente, vuelve a mirar dónde está su comandante.

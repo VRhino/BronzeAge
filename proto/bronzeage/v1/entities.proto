@@ -130,6 +130,8 @@ message Contrato {
   repeated string tropas_de_premio = 29;     // las que puede elegir hoy (las que se entrenan en la plaza de quien lo manda, hasta el escalón de su rango); solo en `Heroe.sequito` y en `Asentamiento.contratos`, y vacío sin premios
   optional int64 retenido_hasta_ms = 30;     // venció su contrato personal y sigue en el Séquito hasta este instante: el comandante aún puede renovarlo (`vence_en_ms` es el vencimiento ya pasado)
   bool juramentado = 31;                     // el comandante lo juramentó: el contrato personal no vence nunca (`vence_en_ms` ausente) y solo acaba por despido
+  optional string convocatoria_id = 32;      // solo en el Séquito: la convocatoria (ejército en preparación) en la que va ahora el mercenario, si va en alguna
+  bool disponible_para_ejercito = 33;        // solo en el Séquito: su comandante prepara un ejército, el mercenario está dentro de su lugar y no va en ninguno: se le puede añadir
   reserved 24;                               // antes `mochila`: desde el 2026-12-03 el mercenario no tiene mochila
 }
 

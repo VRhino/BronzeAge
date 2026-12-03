@@ -5,6 +5,7 @@
 //! |---|---|
 //! | `Heroe.contrato` | solo en el `HEROE` del propio mercenario (y en `ADMIN`) |
 //! | `Heroe.sequito` | solo en el `HEROE` del comandante (y en `ADMIN`): los contratos personales que paga y los permanentes que su Facción le ha cedido, cada uno con lo que el mercenario lleva puesto (`Contrato.equipamiento`), sus escuadras, su Liderazgo y dónde está ([`del_sequito`]) |
+//! | `Contrato.convocatoria_id`, `Contrato.disponible_para_ejercito` | solo en el `Heroe.sequito` del comandante: en qué ejército en preparación va el mercenario y si se le puede añadir al que prepara su comandante («Tu Séquito» al salir al mundo) |
 //! | `Contrato.equipo_fijado`, `Contrato.loadout_fijado_id` | lo que el comandante tiene fijado del equipo y el loadout del mercenario: en su `Heroe.contrato`, en el `Heroe.sequito` del comandante y en `Asentamiento.contratos` (cedidos) |
 //! | `Heroe.cesiones` | solo en el `HEROE` de a quien se propuso (y en `ADMIN`): las propuestas de cesión que le han hecho |
 //! | `Heroe.mando` | solo en el `HEROE` de un jugador (y en `ADMIN`): su XP de Mando, su nivel y las plazas de su Séquito |
@@ -20,6 +21,7 @@ use ::mercenarios::contrato::tarifa_en_monedas;
 use ::mercenarios::{Ambito, Cesion, Datos, Ficha, Fin, Medalla, Objetivo, Orden, Puesto, TipoOrden};
 use asentamiento::Cargo;
 use contrato::v1 as pb;
+use militar::convocatoria::lugar_de;
 use militar::heroe::Controlador;
 use politica::Marca;
 
@@ -130,6 +132,8 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         escuadras: vec![],
         liderazgo: None,
         ubicacion: None,
+        convocatoria_id: None,
+        disponible_para_ejercito: false,
         equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.prestadas.keys().map(|h| pb::EquipoFijado { hueco: h.id().to_owned() }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
     }
@@ -143,6 +147,8 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
     let Some(h) = n.heroe(m).map(|h| &h.heroe) else { return base };
     let r = &e.reglas.economia.militar;
     let activo = h.escuadras_del_loadout_activo();
+    let va_en = e.militar.convocatoria_de(m);
+    let prepara = e.contratos.contratos[&m].comandante().and_then(|c| e.militar.convocatoria_de(c));
     let escuadra = |s: &militar::escuadra::Escuadra| pb::EscuadraDelSequito {
         id: ids::escuadra(s.id),
         tropa_id: s.tropa.nombre().to_owned(),
@@ -158,6 +164,8 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
         escuadras: h.escuadras.iter().map(escuadra).collect(),
         liderazgo: Some(h.liderazgo_base.max(0) as u32),
         ubicacion: Some(super::propios::ubicacion(h.presencia.ubicacion)),
+        convocatoria_id: va_en.map(|c| ids::convocatoria(c.id)),
+        disponible_para_ejercito: va_en.is_none() && prepara.is_some_and(|c| lugar_de(h.presencia.ubicacion) == Some(c.lugar)),
         ..base
     }
 }
