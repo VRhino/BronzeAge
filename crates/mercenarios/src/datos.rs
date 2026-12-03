@@ -32,7 +32,7 @@ pub struct Rango {
     pub id: String,
     /// Renombre con el que se alcanza.
     pub renombre: u32,
-    /// Escalón máximo de su licencia de reclutar (0: sin licencia).
+    /// Escalón máximo de su licencia, la que limita el premio de rango (0: sin licencia).
     pub escalon: u8,
     /// Multiplicador de su tarifa.
     pub tarifa_pct: u32,
@@ -162,6 +162,8 @@ pub struct Datos {
     /// En orden de renombre creciente, el primero con 0.
     pub rangos: Vec<Rango>,
     pub leva_propia: Vec<Tropa>,
+    /// El nivel del héroe desde el que su equipo propio puede ser del tier II, III, IV y V (`equipoPropio.nivelesDeTier`): por debajo del primero, tier I.
+    pub niveles_de_tier: Vec<u32>,
     /// Una fila por trabajo, en el orden de [`Trabajo::TODOS`].
     pub trabajos: Vec<FilaTrabajo>,
     /// Umbrales de bronce, plata y oro, en el orden de [`Medalla::TODAS`].
@@ -225,6 +227,13 @@ impl Datos {
             .iter()
             .map(|t| t.as_str().and_then(Tropa::desde_nombre).ok_or_else(|| format!("levaPropia: «{t}» no es una tropa")))
             .collect::<Result<Vec<_>, String>>()?;
+        let niveles_de_tier = lista(&c, "equipoPropio.nivelesDeTier")?
+            .iter()
+            .map(|n| n.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| "equipoPropio.nivelesDeTier lleva algo que no es un entero".to_owned()))
+            .collect::<Result<Vec<_>, String>>()?;
+        if !creciente(&niveles_de_tier) {
+            return Err("equipoPropio.nivelesDeTier ha de ir en orden creciente".into());
+        }
         let ataque = |k: &str| entero(&c, &format!("renombre.atacar.{k}"));
         let renombre = ReglasRenombre {
             atacar: RenombreAtaque {
@@ -256,6 +265,7 @@ impl Datos {
             mala_pct: entero(&c, "valoracion.malaPct")?,
             rangos,
             leva_propia,
+            niveles_de_tier,
             trabajos: trabajos(&bloque_de(doc, "TRABAJOS_MERCENARIOS")?)?,
             medallas: medallas(&bloque_de(doc, "MEDALLAS_MERCENARIOS")?)?,
             mando: mando(&bloque_de(doc, "MANDO_SEQUITO")?)?,
@@ -271,6 +281,11 @@ impl Datos {
     /// El plazo temporal de esos días, si existe.
     pub fn plazo(&self, dias: u8) -> Option<&Plazo> {
         self.plazos.iter().find(|p| p.dias == dias)
+    }
+
+    /// El tier más alto que su equipo propio puede tener a ese nivel del héroe (Mercenarios_Por_Contrato §3.7): I por debajo del primer umbral de `equipoPropio.nivelesDeTier`, y uno más por cada umbral alcanzado.
+    pub fn tier_de_nivel(&self, nivel: u32) -> u8 {
+        1 + u8::try_from(self.niveles_de_tier.iter().filter(|&&n| nivel >= n).count()).expect("pocos umbrales")
     }
 
     /// Los umbrales de bronce, plata y oro de una medalla.
@@ -408,6 +423,8 @@ mod pruebas {
         assert_eq!(d.rangos.len(), 5);
         assert_eq!((d.rangos[2].id.as_str(), d.rangos[2].renombre, d.rangos[2].escalon, d.rangos[2].tarifa_pct), ("capitan", 300, 3, 150));
         assert_eq!(d.leva_propia, [Tropa::MiliciaLanceros, Tropa::Granjeros, Tropa::Mineros, Tropa::Lenadores]);
+        assert_eq!(d.niveles_de_tier, [10, 20, 30, 40], "tier II desde el 10, III desde el 20, IV desde el 30 y V desde el 40");
+        assert_eq!([1, 9, 10, 19, 20, 30, 39, 40, 99].map(|n| d.tier_de_nivel(n)), [1, 1, 2, 2, 3, 4, 4, 5, 5]);
         assert_eq!(d.renombre.atacar.plaza, 30);
         assert_eq!(d.renombre.grado_medalla, [10, 30, 80]);
         assert_eq!(d.umbrales(Medalla::Leal), [7, 30, 90]);

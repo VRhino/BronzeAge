@@ -102,6 +102,16 @@ pub enum Cifras {
 }
 
 impl Cifras {
+    /// La suma de todas sus cifras: con qué se compara una pieza con otra del mismo hueco y la misma clase (la calidad la multiplica entera).
+    pub fn total(&self) -> i64 {
+        let atributos = |a: &Atributos| a.fuerza + a.destreza + a.armadura + a.vitalidad;
+        let por_dano = |d: &PorDano| d.perforante + d.cortante + d.contundente;
+        match self {
+            Cifras::Arma { atributos: a, dano, penetracion } => atributos(a) + por_dano(dano) + por_dano(penetracion),
+            Cifras::Armadura { atributos: a, defensa, salud } => atributos(a) + por_dano(defensa) + salud,
+        }
+    }
+
     /// Todas las cifras multiplicadas por la calidad (%) y redondeadas: las de una pieza forjada.
     pub(crate) fn por_calidad(self, pct: i64) -> Cifras {
         match self {
@@ -253,6 +263,8 @@ pub struct Clase {
     /// Los pesos de armadura que admite (Objetos_Del_Heroe §3.2).
     pub armaduras: BTreeSet<Peso>,
     pub atributos_base: Atributos,
+    /// El peso de su juego de armadura de inicio (`armaduraInicial`): el de las piezas que se le forjan sin que las elija.
+    pub armadura_inicial: Peso,
     /// El equipo con el que nace un héroe de esta clase: su arma de inicio, el juego de inicio de `armaduraInicial` sin casco y la montura de tier I
     /// (Objetos_Del_Heroe §3.2).
     pub inicial: Equipo,
@@ -307,6 +319,11 @@ fn por_tier(v: &Value, k: &str) -> BTreeMap<u8, i64> {
 }
 
 impl ReglasForja {
+    /// El tier más alto que se forja con el mundo en la Era de orden `era` (`eraPorTier`; Objetos_Del_Heroe §3.4): el de más arriba entre los de la tabla de impuestos, sin saltarse ninguno cerrado.
+    pub fn tier_maximo(&self, era: u32) -> u8 {
+        self.impuesto_por_tier.keys().copied().take_while(|t| self.era_por_tier.get(t).is_none_or(|&pide| u32::from(pide) <= era)).last().unwrap_or(1)
+    }
+
     fn leer(v: &Value, objetos: &BTreeMap<String, Ficha>) -> Self {
         let recargos_pct: Vec<u32> = lista(v, "recargosPct").iter().map(|x| x.as_u64().and_then(|x| u32::try_from(x).ok()).expect("un recargo es un entero")).collect();
         assert!(recargos_pct.first() == Some(&0) && recargos_pct.windows(2).all(|w| w[0] < w[1]), "«recargosPct» empieza en 0 y crece: {recargos_pct:?}");
@@ -473,7 +490,7 @@ impl Catalogo {
             };
             let inicial = Equipo { arma: Pieza::del_catalogo(armas[0]), casco: None, torso: pieza(Hueco::Torso), guantes: pieza(Hueco::Guantes), pantalones: pieza(Hueco::Pantalones), botas: pieza(Hueco::Botas), montura: Some(montura.clone()) };
             let armaduras = lista(c, "armaduras").iter().map(|p| Peso::desde_nombre(p.as_str().expect("un peso es un texto"))).collect();
-            let clase = Clase { armaduras, atributos_base: Atributos::de(campo(c, "atributosBase")), inicial };
+            let clase = Clase { armaduras, atributos_base: Atributos::de(campo(c, "atributosBase")), armadura_inicial: peso, inicial };
             assert!(clases.insert(id.clone(), clase).is_none(), "la clase «{id}» está dos veces");
         }
         for (id, f) in &objetos {

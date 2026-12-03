@@ -121,6 +121,10 @@ impl Nucleo {
             // shortcut: el fin del contrato llama al Séquito para devolver lo prestado, en mitad de su secuencia (el orden de los hechos y de los «tocar» importa); invertirlo pide un gancho en cada camino que acaba un contrato, y se hará cuando el Séquito pueda acabar solo con el contrato (paso 3 del diseño).
             self.soltar_lo_fijado_al_acabar(t, mercenario, comandante);
         }
+        // Completarlo (vencer el plazo, no despido ni lo que lo acaba desde el mundo) vale una pieza de equipo propio, con lo prestado ya devuelto.
+        if fin == Fin::Plazo {
+            self.mejorar_equipo_propio(t, mercenario);
+        }
         // Una cesión sin contestar muere con el contrato: lo que le propusieron al comandante ya no existe.
         if let Some(cesion) = self.estado.contratos.cesiones.remove(&mercenario) {
             self.tr.tocar(Clase::Heroe, cesion.a);

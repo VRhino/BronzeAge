@@ -7,7 +7,7 @@
 //!   salida anticipada no da nada.
 //! - **Ejército permanente** (`bonusExperiencia`): las escuadras de los héroes de una Facción que la tiene ganan un 10 % más. El héroe, no.
 //! - **`escuadras.veteranas`**: suma 1 cada vez que una escuadra cruza el nivel 5, también con una medalla de tropa ([`Nucleo::sumar_experiencia_de_escuadra`]).
-//! - El héroe que sube de nivel emite `heroe.nivel_subio` con su nivel nuevo.
+//! - El héroe que sube de nivel emite `heroe.nivel_subio` con su nivel nuevo; si es un mercenario, gana además una pieza de equipo propio por nivel.
 
 use super::*;
 use asentamiento::datos::{por, UNO};
@@ -44,9 +44,11 @@ impl Nucleo {
     pub(super) fn experiencia_de_heroe(&mut self, t: Instante, heroe: u64, ganada: Mil) {
         let Some(h) = self.estado.militar.heroes.get_mut(&heroe) else { return };
         self.tr.tocar(Clase::Heroe, heroe);
+        let antes = h.heroe.nivel;
         if h.heroe.con_experiencia(&self.estado.reglas.economia.militar, ganada) {
-            let nivel = i64::from(h.heroe.nivel);
-            self.emitir_propio(t, "heroe.nivel_subio", vec![], vec![("heroe", heroe as i64), ("nivel", nivel)]);
+            let nivel = h.heroe.nivel;
+            self.emitir_propio(t, "heroe.nivel_subio", vec![], vec![("heroe", heroe as i64), ("nivel", i64::from(nivel))]);
+            self.equipo_propio_al_subir_de_nivel(t, heroe, nivel - antes);
         }
     }
 

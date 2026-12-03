@@ -54,12 +54,19 @@ impl Nucleo {
         self.estado.contratos.fichas.contains_key(&heroe)
     }
 
+    /// `heroe` ha subido `niveles` de nivel: si es un mercenario, gana una pieza de equipo propio por cada uno (lo hace `mejorar_equipo_propio`).
+    pub(in crate::nucleo) fn equipo_propio_al_subir_de_nivel(&mut self, t: Instante, heroe: u64, niveles: u32) {
+        if self.es_mercenario(heroe) {
+            (0..niveles).for_each(|_| self.mejorar_equipo_propio(t, heroe));
+        }
+    }
+
     /// ¿Es `heroe` un mercenario sin contrato (ofrecido o libre)? No consume víveres (Mercenarios_Por_Contrato §8.3, 2026-12-03).
     pub(in crate::nucleo) fn es_mercenario_solo(&self, heroe: u64) -> bool {
         self.es_mercenario(heroe) && !self.es_marcado(heroe)
     }
 
-    /// El escalón máximo de la licencia de reclutar de `heroe`, que sigue al rango de su ficha (Mercenarios_Por_Contrato §8.3). 0: sin ficha o sin licencia.
+    /// El escalón máximo de la licencia (qué tropas puede elegir como premio) de `heroe`, que sigue al rango de su ficha (Mercenarios_Por_Contrato §8.3). 0: sin ficha o sin licencia.
     pub(in crate::nucleo) fn escalon_de_licencia(&self, heroe: u64) -> u8 {
         self.estado.contratos.fichas.get(&heroe).map_or(0, |f| f.licencia(&self.estado.reglas.economia.contratos))
     }
