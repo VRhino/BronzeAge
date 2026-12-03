@@ -23,7 +23,7 @@
 use super::*;
 use crate::estado::SucesoContrato;
 use ::mercenarios::conducta::{que_lleva, Candidata};
-use ::mercenarios::{Contigo, Objetivo, TipoOrden};
+use ::mercenarios::{Contigo, Objetivo, Orden, TipoOrden};
 use militar::columna::{Politica, TipoColumna};
 use militar::convocatoria::{lugar_de, Lugar};
 use militar::escuadra::Contenedor;
@@ -270,6 +270,50 @@ impl Nucleo {
     }
 
     // ───────────────────────────── La convocatoria ─────────────────────────────
+
+    /// `anadirAlEjercito`: `heroe` añade al ejército que prepara a `mercenario` de su Séquito, presente en el lugar de la convocatoria, aunque su orden no sea «Contigo»: entra con la tropa que cabe, pasa a tener esa orden
+    /// y se recuerda la que tenía para devolvérsela al quitarlo.
+    pub(super) fn anadir_al_ejercito(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64) -> Result<Vec<u64>, Respuesta> {
+        self.exigir_en_su_sequito(p, heroe, mercenario)?;
+        let v = self.estado.version;
+        let Some((id, lugar)) = self.estado.militar.convocatoria_de(heroe).map(|c| (c.id, c.lugar)) else {
+            return Err(Respuesta::rechazo(rechazos::SEQUITO_SIN_EJERCITO, "no preparas ningún ejército", v));
+        };
+        if self.ubicacion_de(mercenario).and_then(lugar_de) != Some(lugar) {
+            return Err(Respuesta::rechazo(rechazos::SEQUITO_NO_ESTA_PRESENTE, "ese mercenario no está en el lugar donde preparas tu ejército", v));
+        }
+        let escuadras = self.escuadras_con_su_comandante(mercenario, lugar);
+        self.unir_sequito_a_convocatoria(t, mercenario, id, &escuadras)?;
+        let actual = self.estado.contratos.contratos.get(&mercenario).and_then(|c| c.orden);
+        let contigo = Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(heroe), dada_por: heroe, puesto: None, dada_en: t, vence: None, contra: None, unido: false };
+        let ya_contigo = actual.is_some_and(|o| (o.tipo, o.objetivo) == (contigo.tipo, contigo.objetivo));
+        let c = self.estado.contratos.contigo.entry(mercenario).or_default();
+        (c.anadido, c.previa) = (true, actual.filter(|_| !ya_contigo));
+        if !ya_contigo {
+            self.fijar_orden_del_comandante(t, mercenario, Some(contigo));
+        }
+        self.emitir_nombrando(t, "sequito.anadido_al_ejercito", vec![], vec![heroe, mercenario], vec![("mercenario", mercenario as i64), ("comandante", heroe as i64), ("convocatoria", id as i64)]);
+        Ok(vec![])
+    }
+
+    /// `quitarDelEjercito`: `heroe` quita de la convocatoria que prepara a `mercenario`, al que había añadido: sale de ella y, si sigue con la orden «Contigo», vuelve a la que tenía antes (o a ninguna).
+    pub(super) fn quitar_del_ejercito(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64) -> Result<Vec<u64>, Respuesta> {
+        self.exigir_en_su_sequito(p, heroe, mercenario)?;
+        let Some(contigo) = self.estado.contratos.contigo.get(&mercenario).copied().filter(|c| c.anadido) else {
+            return Err(Respuesta::rechazo(rechazos::SEQUITO_NO_VA_EN_EL_EJERCITO, "ese mercenario no lo añadiste a tu ejército", self.estado.version));
+        };
+        if self.estado.militar.convocatoria_de(mercenario).is_some() {
+            self.separar_de_convocatoria(t, mercenario)?;
+        }
+        self.estado.contratos.contigo.insert(mercenario, Contigo { anadido: false, previa: None, ..contigo });
+        self.apuntar_cita(mercenario, contigo.cita);
+        let sigue_contigo = self.estado.contratos.contratos.get(&mercenario).and_then(|c| c.orden).is_some_and(|o| (o.tipo, o.objetivo) == (TipoOrden::Unirse, Objetivo::Heroe(heroe)));
+        if sigue_contigo {
+            self.fijar_orden_del_comandante(t, mercenario, contigo.previa);
+        }
+        self.emitir_nombrando(t, "sequito.quitado_del_ejercito", vec![], vec![heroe, mercenario], vec![("mercenario", mercenario as i64), ("comandante", heroe as i64)]);
+        Ok(vec![])
+    }
 
     /// Con su comandante en una convocatoria, `mercenario` entra en ella si está dentro de su lugar, con la tropa que cabe en su Liderazgo; y si su comandante ya no va en la que él iba, sale de ella.
     fn acompanar_su_convocatoria(&mut self, t: Instante, mercenario: u64, comandante: u64) {

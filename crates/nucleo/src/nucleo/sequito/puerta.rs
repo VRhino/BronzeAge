@@ -136,6 +136,8 @@ impl Nucleo {
             Comando::SoltarEquipoDeMercenario { heroe, mercenario, hueco } => self.soltar_equipo_de_mercenario(t, p, *heroe, *mercenario, *hueco),
             Comando::SoltarLoadoutDeMercenario { heroe, mercenario } => self.soltar_loadout_de_mercenario(t, p, *heroe, *mercenario),
             Comando::RecogerDeLaConsigna { heroe, casilla } => self.recoger_de_la_consigna(p, *heroe, *casilla),
+            Comando::AnadirAlEjercito { heroe, mercenario } => self.anadir_al_ejercito(t, p, *heroe, *mercenario),
+            Comando::QuitarDelEjercito { heroe, mercenario } => self.quitar_del_ejercito(t, p, *heroe, *mercenario),
             _ => unreachable!("solo se llama con órdenes del Séquito"),
         }
     }

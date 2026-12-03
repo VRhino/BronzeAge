@@ -220,6 +220,7 @@ impl Nucleo {
     /// Acaba lo que `comandante` tenía fijado de `mercenario` porque su contrato personal acaba o el cedido vuelve al pool: las piezas prestadas vuelven a su mochila (a su consigna si no caben; también si el
     /// comandante ya no es jugador), el mercenario se pone de nuevo las suyas y lo fijado deja de estarlo. Sin nada fijado, no hace nada.
     pub(super) fn soltar_lo_fijado(&mut self, t: Instante, mercenario: u64, comandante: u64) {
+        self.estado.contratos.contigo.remove(&mercenario);
         let Some(fijado) = self.estado.contratos.fijado.remove(&mercenario) else { return };
         let mr = self.estado.reglas.economia.militar.clone();
         // Primero las armaduras y la montura y al final el arma: así la clase de la suya se mide contra lo que de verdad le queda puesto.

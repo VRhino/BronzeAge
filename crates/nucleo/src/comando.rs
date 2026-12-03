@@ -661,6 +661,10 @@ pub enum Comando {
     SoltarLoadoutDeMercenario { heroe: u64, mercenario: u64 },
     /// El héroe pasa a su mochila la pieza de la casilla `casilla` de su consigna: lo prestado a un mercenario que no cupo en su mochila al volver (código 254, el último libre del byte: los 260–269 reservados no caben en él).
     RecogerDeLaConsigna { heroe: u64, casilla: u32 },
+    /// El comandante añade al ejército que prepara (su convocatoria) a un miembro de su Séquito que está dentro de su lugar, aunque su orden no sea «Contigo»: pasa a tenerla y entra (código 161).
+    AnadirAlEjercito { heroe: u64, mercenario: u64 },
+    /// El comandante quita del ejército que prepara a un miembro de su Séquito: sale de la convocatoria y vuelve a su orden anterior (código 162).
+    QuitarDelEjercito { heroe: u64, mercenario: u64 },
 }
 
 /// El prefijo del actor de los mensajes del servidor de batalla: `batalla-servidor:<id>` (§8).
@@ -911,6 +915,8 @@ impl Comando {
             | Comando::SoltarEquipoDeMercenario { .. }
             | Comando::SoltarLoadoutDeMercenario { .. }
             | Comando::RecogerDeLaConsigna { .. }
+            | Comando::AnadirAlEjercito { .. }
+            | Comando::QuitarDelEjercito { .. }
             | Comando::ElegirPremioDeTropa { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
@@ -1361,7 +1367,9 @@ impl Comando {
             | Comando::EquiparAMercenario { heroe, mercenario, .. }
             | Comando::FijarLoadoutDeMercenario { heroe, mercenario, .. }
             | Comando::SoltarEquipoDeMercenario { heroe, mercenario, .. }
-            | Comando::SoltarLoadoutDeMercenario { heroe, mercenario } => i.heroes.extend([*heroe, *mercenario]),
+            | Comando::SoltarLoadoutDeMercenario { heroe, mercenario }
+            | Comando::AnadirAlEjercito { heroe, mercenario }
+            | Comando::QuitarDelEjercito { heroe, mercenario } => i.heroes.extend([*heroe, *mercenario]),
             Comando::ContratarMercenario { heroe, mercenario, residencia, .. } => {
                 i.heroes.extend([*heroe, *mercenario]);
                 i.asentamientos.extend(*residencia);
@@ -2617,6 +2625,16 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u32(*casilla);
             }
+            Comando::AnadirAlEjercito { heroe, mercenario } => {
+                w.u8(161);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+            }
+            Comando::QuitarDelEjercito { heroe, mercenario } => {
+                w.u8(162);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+            }
             Comando::AdoptarTecnologia { heroe, faccion, tecnologia } => {
                 w.u8(175);
                 w.u64(*heroe);
@@ -3188,6 +3206,8 @@ impl Peticion {
             252 => Comando::SoltarEquipoDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, hueco: hueco_de_u8(r.u8()?)? },
             253 => Comando::SoltarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()? },
             254 => Comando::RecogerDeLaConsigna { heroe: r.u64()?, casilla: r.u32()? },
+            161 => Comando::AnadirAlEjercito { heroe: r.u64()?, mercenario: r.u64()? },
+            162 => Comando::QuitarDelEjercito { heroe: r.u64()?, mercenario: r.u64()? },
             207 => Comando::CerrarSesion { heroe: r.u64()? },
             208 => Comando::ComprarEnCampamento { heroe: r.u64()?, campamento: r.u32()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, pagar_con: Some(pagar_con_de_u8(r.u8()?)?) },
             209 => Comando::RenombrarCaravana { caravana: r.u64()?, nombre: r.texto()? },
@@ -3576,6 +3596,12 @@ pub mod rechazos {
     pub const MERCENARIO_FIJADO: &str = "mercenario.fijado";
     /// El comandante y el mercenario no están juntos dentro de una misma plaza, pueblo o campamento (Mercenarios_Por_Contrato §3.7).
     pub const MERCENARIO_NO_JUNTOS: &str = "mercenario.no_juntos";
+    /// El comandante no prepara ningún ejército (no va en una convocatoria) al que añadir a su Séquito.
+    pub const SEQUITO_SIN_EJERCITO: &str = "sequito.sin_ejercito";
+    /// El mercenario no está dentro del lugar donde el comandante prepara su ejército.
+    pub const SEQUITO_NO_ESTA_PRESENTE: &str = "sequito.no_esta_presente";
+    /// El mercenario no fue añadido por su comandante al ejército que prepara.
+    pub const SEQUITO_NO_VA_EN_EL_EJERCITO: &str = "sequito.no_va_en_el_ejercito";
     /// No hay pieza en esa casilla de la consigna del héroe.
     pub const CONSIGNA_SIN_PIEZA: &str = "consigna.sin_pieza";
     // Reclutar en una plaza (`ErrorReclutamiento`), en el orden en que se comprueban.
@@ -4611,6 +4637,8 @@ mod pruebas {
             Comando::SoltarEquipoDeMercenario { heroe: 2, mercenario: 8, hueco: Hueco::Botas },
             Comando::SoltarLoadoutDeMercenario { heroe: 2, mercenario: 8 },
             Comando::RecogerDeLaConsigna { heroe: 2, casilla: 4 },
+            Comando::AnadirAlEjercito { heroe: 2, mercenario: 8 },
+            Comando::QuitarDelEjercito { heroe: 2, mercenario: 8 },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Ejercito(9), declara_guerra: false },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Caravana(4), declara_guerra: true },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Campamento(1), declara_guerra: false },
