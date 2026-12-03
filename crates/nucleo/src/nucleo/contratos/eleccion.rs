@@ -136,3 +136,63 @@ impl Nucleo {
         self.tocar_contratante(ambito, contratante, cedido_a);
     }
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::estado_militar::HeroeNucleo;
+    use crate::{Ajustes, Arranque, Reglas};
+    use ::mercenarios::{Ficha, Objetivo, Trabajo};
+    use contrato::v1::GrafoNavegacion;
+    use militar::heroe::{Controlador, Heroe};
+    use rutas::Rutas;
+    use std::sync::Arc;
+
+    const MERC: u64 = 7;
+
+    /// Un mercenario del motor (sin cuenta) de clase «dagas» (pesos 3, 4, 0, 2), con ficha.
+    fn nucleo_con_mercenario() -> Nucleo {
+        let reglas = Reglas::default();
+        let rutas = Arc::new(Rutas::desde_grafo(&GrafoNavegacion::default()));
+        let mut n = Nucleo::nuevo(Arranque { reglas: reglas.clone(), ajustes: Ajustes::default(), semilla: 1, inicio: 0, rutas, mundo_hash: "h".into(), mundo: None });
+        n.estado.militar.insertar(HeroeNucleo::nuevo(Heroe::nuevo(&reglas.economia.militar, MERC, Controlador::Bot, 0, 1, "dagas").expect("una clase del catálogo"), "", None));
+        n.estado.contratos.fichas.insert(MERC, Ficha::nueva());
+        n
+    }
+
+    #[test]
+    fn sin_contrato_los_puntos_que_gana_al_subir_se_reparten_solos_y_con_contrato_esperan() {
+        let mut n = nucleo_con_mercenario();
+        n.experiencia_de_heroe(0, MERC, 3_000);
+        let h = &n.heroe(MERC).unwrap().heroe;
+        assert_eq!((h.nivel, h.puntos_de_atributo, h.puntos_repartidos.destreza), (2, 0, 1), "el de más peso (destreza) se lleva el primero");
+        n.estado.contratos.contratos.insert(
+            MERC,
+            Contrato {
+                mercenario: MERC,
+                contratante: Contratante::Heroe(1),
+                ambito: Ambito::Personal,
+                trabajo: Trabajo::ServicioPersonal,
+                objetivo: Objetivo::Heroe(1),
+                plazo: Some(1),
+                firmado_por: 1,
+                puesto_firma: None,
+                firmado_en: 0,
+                vence: None,
+                campamento_base: 0,
+                orden: None,
+                fin_aplazado: None,
+                renombre: 0,
+                cedido_a: None,
+                devolucion_aplazada: false,
+            },
+        );
+        let falta = n.heroe(MERC).unwrap().heroe.falta_para_subir(&n.estado.reglas.economia.militar);
+        n.experiencia_de_heroe(0, MERC, falta);
+        let h = &n.heroe(MERC).unwrap().heroe;
+        assert_eq!((h.nivel, h.puntos_de_atributo, h.puntos_repartidos.destreza), (3, 1, 1), "bajo contrato espera a quien manda");
+        n.repartir_puntos_solo(MERC);
+        let h = &n.heroe(MERC).unwrap().heroe;
+        assert_eq!((h.puntos_de_atributo, h.puntos_repartidos.fuerza, h.puntos_repartidos.destreza), (0, 1, 1), "con destreza 1, 3/1 de fuerza gana a 4/2");
+    }
+}
