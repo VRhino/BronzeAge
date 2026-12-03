@@ -161,6 +161,8 @@ pub struct Datos {
     /// Los días del plazo cuya tarifa se paga una vez al juramentar (`juramento.dias`: no es un plazo de la tabla, no se contrata ni se prorroga) y su porcentaje del valor del mercenario (`juramento.tarifaPct`).
     pub juramento_dias: u8,
     pub juramento_pct: u32,
+    /// Las monedas que paga el comandante por cada soldado que repone a una escuadra propia de un mercenario de su Séquito, por escalón de la tropa, del 1 al 5 (`reposicion.monedasPorSoldado`, §3.6).
+    pub reposicion_por_soldado: [u32; 5],
     /// La parte de la tarifa que se cobra en oro (`factorOroPct`, tanda 69: un cuarto).
     pub factor_oro_pct: u32,
     /// Cuántas monedas del héroe vale un oro, para la tarifa en monedas (`monedasPorOro`, tanda 69).
@@ -220,10 +222,10 @@ fn lista<'a>(v: &'a Value, ruta: &str) -> Result<&'a Vec<Value>, String> {
     campo(v, ruta)?.as_array().ok_or_else(|| format!("«{ruta}» no es una lista"))
 }
 
-fn tres(v: &Value, ruta: &str) -> Result<[u32; 3], String> {
+fn cifras<const N: usize>(v: &Value, ruta: &str) -> Result<[u32; N], String> {
     let l = lista(v, ruta)?;
     let n: Vec<u32> = l.iter().map(|x| x.as_u64().and_then(|x| u32::try_from(x).ok()).ok_or_else(|| format!("«{ruta}» lleva algo que no es un entero"))).collect::<Result<_, _>>()?;
-    n.try_into().map_err(|_| format!("«{ruta}» no tiene tres cifras"))
+    n.try_into().map_err(|_| format!("«{ruta}» no tiene {N} cifras"))
 }
 
 fn creciente(n: &[u32]) -> bool {
@@ -278,7 +280,7 @@ impl Datos {
             },
             defensa_ganada: entero(&c, "renombre.defensaGanada")?,
             escolta_llegada: entero(&c, "renombre.escoltaLlegada")?,
-            grado_medalla: tres(&c, "renombre.gradoMedalla")?,
+            grado_medalla: cifras(&c, "renombre.gradoMedalla")?,
         };
         let juramento_dias = entero(&c, "juramento.dias")?;
         if plazos.iter().any(|p| u32::from(p.dias) == juramento_dias) {
@@ -290,6 +292,7 @@ impl Datos {
             permanente_pct: entero(&c, "permanentePct")?,
             juramento_dias: u8::try_from(juramento_dias).map_err(|_| "juramento de más de 255 días")?,
             juramento_pct: entero(&c, "juramento.tarifaPct")?,
+            reposicion_por_soldado: cifras(&c, "reposicion.monedasPorSoldado")?,
             factor_oro_pct: entero(&c, "factorOroPct")?,
             monedas_por_oro: entero(&c, "monedasPorOro")?,
             oro_por_nivel: mil(f64::from(entero(&c, "oroPorNivelHeroe")?)),
@@ -470,7 +473,7 @@ fn medallas(v: &Value) -> Result<Vec<[u32; 3]>, String> {
             if de_m.next().is_some() {
                 return Err(format!("la medalla «{}» está dos veces", m.id()));
             }
-            let u = tres(f, "umbrales")?;
+            let u = cifras(f, "umbrales")?;
             if !creciente(&u) || u[0] == 0 {
                 return Err(format!("los umbrales de «{}» han de ser positivos y crecientes", m.id()));
             }
@@ -490,6 +493,7 @@ mod pruebas {
         assert_eq!(d.plazo(3).map(|p| (p.tarifa_pct, p.renombre)), Some((35, 25)));
         assert_eq!(d.plazo(2), None);
         assert_eq!(d.permanente_pct, 500);
+        assert_eq!(d.reposicion_por_soldado, [3, 7, 12, 20, 30]);
         assert_eq!((d.factor_oro_pct, d.monedas_por_oro), (25, 100), "un cuarto del oro, o 100 monedas por oro (tanda 69)");
         assert_eq!(d.oro_por_nivel, 20_000);
         assert_eq!(d.radio_defensa, 20_000);

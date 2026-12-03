@@ -904,6 +904,13 @@ message OrdenJuramentarMercenario {
   optional string pagar_con = 2;
 }
 
+// El comandante paga con sus monedas para dejar completas las escuadras propias de un mercenario de su Séquito, estando los dos dentro de su residencia (su plaza o su campamento; Mercenarios_Por_Contrato
+// §3.6). Con `escuadra_id` repone solo esa escuadra; sin él, todas las que se pueden reponer. Es todo o nada: si no le alcanzan las monedas para lo pedido, no repone ninguna.
+message OrdenReponerMercenario {
+  string mercenario_id = 1;
+  optional string escuadra_id = 2;
+}
+
 // El comandante enciende la renovación automática del contrato personal de un mercenario de su Séquito con ese plazo (1 | 3 | 7 días), o la apaga sin plazo (Mercenarios_Por_Contrato §3.5):
 // al vencer, si tiene en monedas la tarifa, el contrato se renueva solo; si no, vence sin más.
 message OrdenConfigurarRenovacion {
@@ -1584,6 +1591,7 @@ message Orden {
     OrdenQuitarDelEjercito quitar_del_ejercito = 222;
     OrdenElegirPremioDeTropa elegir_premio_de_tropa = 230;
     OrdenJuramentarMercenario juramentar_mercenario = 231;
+    OrdenReponerMercenario reponer_mercenario = 232;
     OrdenElegirPiezaDeMercenario elegir_pieza_de_mercenario = 225;
     OrdenRepartirPuntosDeMercenario repartir_puntos_de_mercenario = 226;
   }

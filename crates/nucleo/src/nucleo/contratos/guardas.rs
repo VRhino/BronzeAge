@@ -328,6 +328,7 @@ impl Nucleo {
             | Comando::SoltarLoadoutDeMercenario { .. }
             | Comando::RecogerDeLaConsigna { .. }
             | Comando::AnadirAlEjercito { .. }
+            | Comando::ReponerMercenario { .. }
             | Comando::QuitarDelEjercito { .. }
             | Comando::ElegirPiezaDeMercenario { .. }
             | Comando::RepartirPuntosDeMercenario { .. } => None,

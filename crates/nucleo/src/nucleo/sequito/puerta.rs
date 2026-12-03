@@ -24,6 +24,11 @@ impl Nucleo {
         Some((comandante, self.sequito_de(comandante).iter().position(|&m| m == heroe)?))
     }
 
+    /// Lo que cuesta ahora, en monedas, reponer cada escuadra de `mercenario` que `comandante` puede reponer (Mercenarios_Por_Contrato §3.6), por id de escuadra: lo que enseña su `Heroe.sequito`.
+    pub(crate) fn precios_de_reponer(&self, comandante: u64, mercenario: u64) -> Vec<(u64, i64)> {
+        self.reponibles(comandante, mercenario).into_iter().map(|r| (r.escuadra, r.precio)).collect()
+    }
+
     /// Cuántos mercenarios caben en el Séquito de `heroe`: las plazas que abre su Mando (Mercenarios_Por_Contrato §8.4).
     pub fn plazas_de_sequito(&self, heroe: u64) -> usize {
         let mando = &self.estado.reglas.economia.contratos.mando;
@@ -130,6 +135,7 @@ impl Nucleo {
             Comando::RecogerDeLaConsigna { heroe, casilla } => self.recoger_de_la_consigna(p, *heroe, *casilla),
             Comando::AnadirAlEjercito { heroe, mercenario } => self.anadir_al_ejercito(t, p, *heroe, *mercenario),
             Comando::QuitarDelEjercito { heroe, mercenario } => self.quitar_del_ejercito(t, p, *heroe, *mercenario),
+            Comando::ReponerMercenario { heroe, mercenario, escuadra } => self.reponer_mercenario(t, p, *heroe, *mercenario, *escuadra),
             _ => unreachable!("solo se llama con órdenes del Séquito"),
         }
     }

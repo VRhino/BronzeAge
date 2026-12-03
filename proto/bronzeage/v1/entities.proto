@@ -136,6 +136,7 @@ message Contrato {
   // Solo en el `Heroe.sequito`, en un contrato personal sin juramentar: lo que cuesta hoy renovarlo por cada plazo de la tabla y juramentarlo (`plazo_dias` = `juramentoDias`), con el descuento de
   // lealtad de la pareja. Es la cifra de la última vez que cambió el Séquito: lo que se cobra lo calcula el motor al renovar.
   repeated TarifaMercenario tarifas = 35;
+  optional sint64 precio_reponer_todo = 36;  // solo en el `Heroe.sequito`: las monedas que cuesta completar todas las escuadras reponibles ahora; ausente si no hay ninguna
   reserved 24;                               // antes `mochila`: desde el 2026-12-03 el mercenario no tiene mochila
 }
 
@@ -161,6 +162,8 @@ message EscuadraDelSequito {
   bool prestada = 5;                     // prestada por un campamento
   uint32 liderazgo = 6;                  // lo que gasta de su Liderazgo
   bool en_loadout_activo = 7;
+  uint32 unidades = 8;                   // los soldados de la escuadra completa (`cantidad` sobre `unidades`)
+  optional sint64 precio_reponer = 9;    // monedas que cuesta completarla ahora; solo si su comandante puede reponerla (`reponer_mercenario`)
 }
 
 // La lealtad de una pareja de comandante y mercenario (Mercenarios_Por_Contrato §8.5) y el descuento que da hoy en el contrato personal.

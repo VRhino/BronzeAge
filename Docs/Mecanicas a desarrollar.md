@@ -499,7 +499,3 @@ Los mercenarios los crea y mueve el motor (`Mechanics/Mercenarios_Por_Contrato.m
 
 - **Cliente y Unity.** Quitar del cliente cualquier pantalla o llamada de ofrecerse o retirar la oferta, la mochila, el almacén y la paga del mercenario, y los rangos 4 y 5 de objetos; mostrar la consigna del comandante (`Heroe.consigna`), la elección de pieza al acabar el contrato (`Heroe.elecciones_pieza`) y los premios de tropa.
 - **Conquest.** Igual que en la sección «82»: órdenes tácticas al Séquito en la batalla.
-
-## 86. Reposición pagada del Séquito (2026-12-03)
-
-Diseño cerrado, sin implementar: [`Disenos_Por_Implementar/Reposicion_Pagada_Sequito.md`](Disenos_Por_Implementar/Reposicion_Pagada_Sequito.md). El comandante paga monedas (tabla por escalón) para completar las escuadras propias de su mercenario cuando están los dos dentro de su residencia; el motor expone los precios en `Heroe.sequito`. Se desarrolla en el PC del autor.
