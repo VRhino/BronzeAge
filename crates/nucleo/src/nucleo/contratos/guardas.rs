@@ -370,6 +370,7 @@ impl Nucleo {
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }
             | Comando::ConfigurarRenovacion { .. }
+            | Comando::Juramentar { .. }
             | Comando::EquiparAMercenario { .. }
             | Comando::FijarLoadoutDeMercenario { .. }
             | Comando::SoltarEquipoDeMercenario { .. }

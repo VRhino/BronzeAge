@@ -332,6 +332,7 @@ impl Nucleo {
             cedido_a: None,
             devolucion_aplazada: false,
             retenido_hasta: None,
+            juramentado: false,
         };
         contrato.orden = orden_inicial(&d, &contrato, residencia, duena, t);
         if let Some(vence) = contrato.vence {
@@ -368,6 +369,34 @@ impl Nucleo {
         Ok(vec![])
     }
 
+    /// De dónde paga `heroe` una prórroga o un juramento del contrato `c` (§6.2): en persona, en el campamento base del mercenario o con su columna junto a la suya; el contrato personal, también a
+    /// distancia, solo con las monedas del comandante. Ni el almacén ni el fondo de la plaza pagan.
+    pub(super) fn bolsa_de_renovacion(&self, t: Instante, heroe: u64, c: &Contrato, pagar_con: Option<PagarCon>) -> Result<Bolsa, Respuesta> {
+        use rechazos::*;
+        let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, self.estado.version);
+        let junto_a_el = self.columnas_juntas(heroe, c.mercenario, t);
+        let en_el_campamento = self.esta_en_el_campamento(heroe, c.campamento_base, t);
+        let en_persona = junto_a_el || en_el_campamento;
+        let a_distancia = !en_persona && c.es_personal() && pagar_con.is_none_or(|forma| forma == PagarCon::Monedas);
+        if !en_persona && !a_distancia {
+            return Err(rechazo(CAMPAMENTO_FUERA_DE_LA_PUERTA, "prorrogar es en persona: en el campamento base del mercenario o con tu columna junto a la suya; un contrato personal, a distancia, solo con tus monedas"));
+        }
+        let pagar_con = if a_distancia { Some(PagarCon::Monedas) } else { pagar_con };
+        if matches!(pagar_con, Some(PagarCon::AlmacenPlaza | PagarCon::FondoPlaza)) {
+            return Err(rechazo(ORDEN_FORMA_INVALIDA, "prorrogar es en persona: ni el almacén ni el fondo de la plaza pagan una prórroga"));
+        } else if pagar_con == Some(PagarCon::Monedas) {
+            Ok(Bolsa::Monedas)
+        } else if en_el_campamento {
+            self.bolsa_en_campamento(heroe, c.campamento_base, pagar_con)
+        } else if pagar_con == Some(PagarCon::AlmacenPersonal) {
+            Err(rechazo(ALMACEN_PERSONAL_FUERA_DE_TU_RESIDENCIA, "el almacén personal está en el campamento donde se reside: junto al mercenario se paga con el carro"))
+        } else {
+            let columna = self.columna_que_lleva(heroe).ok_or_else(|| rechazo(HEROE_SIN_COLUMNA, "se paga con el oro del carro de tu columna: no vas en ninguna"))?;
+            self.paga_el_lider(heroe, columna)?;
+            Ok(Bolsa::Columna(columna))
+        }
+    }
+
     /// `prorrogar_contrato` (§6.2): quien podría firmar hoy el contrato temporal lo alarga `plazo` días, en persona y pagando la tarifa de ese plazo con el rango de hoy: en el campamento
     /// base, como al contratar; con su columna junto a la del mercenario, con el carro de su columna. El contrato personal de un Séquito también se renueva a distancia, solo con las
     /// monedas del comandante (§3.5).
@@ -380,8 +409,8 @@ impl Nucleo {
         let faccion = self.heroe(heroe).and_then(|h| h.faccion);
         let c = self.estado.contratos.contratos.get(&mercenario).filter(|c| c.lo_paga(heroe, faccion) && c.fin_aplazado.is_none());
         let c = c.cloned().ok_or_else(|| rechazo(MERCENARIO_SIN_CONTRATO, "ese mercenario no tiene un contrato vigente contigo ni con tu Facción"))?;
-        if c.trabajo == Trabajo::Permanente {
-            return Err(rechazo(MERCENARIO_TIPO_DE_CONTRATO, "solo se prorroga un contrato temporal"));
+        if c.trabajo == Trabajo::Permanente || c.juramentado {
+            return Err(rechazo(MERCENARIO_TIPO_DE_CONTRATO, "solo se prorroga un contrato temporal: el permanente y el juramentado no vencen"));
         }
         if c.faccion().is_some() {
             self.situacion(c.faccion(), &c.objetivo).ok_or_else(|| rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el objetivo del contrato ya no existe"))?;
@@ -389,29 +418,8 @@ impl Nucleo {
                 return Err(rechazo(MERCENARIO_SIN_ALCANCE, "solo el Rey, el Embajador y los cargos de la plaza del contrato lo prorrogan"));
             }
         }
-        // En persona: en su campamento base o con la columna junto a la del mercenario; el contrato personal, también a distancia con monedas.
-        let junto_a_el = self.columnas_juntas(heroe, mercenario, t);
-        let en_el_campamento = self.esta_en_el_campamento(heroe, c.campamento_base, t);
-        let en_persona = junto_a_el || en_el_campamento;
-        let a_distancia = !en_persona && c.es_personal() && pagar_con.is_none_or(|forma| forma == PagarCon::Monedas);
-        if !en_persona && !a_distancia {
-            return Err(rechazo(CAMPAMENTO_FUERA_DE_LA_PUERTA, "prorrogar es en persona: en el campamento base del mercenario o con tu columna junto a la suya; un contrato personal, a distancia, solo con tus monedas"));
-        }
-        let pagar_con = if a_distancia { Some(PagarCon::Monedas) } else { pagar_con };
         let renombre = renombre_del_plazo(&d, c.trabajo, Some(plazo)).map_err(|e| rechazo_de_firma(e, v))?;
-        let bolsa = if matches!(pagar_con, Some(PagarCon::AlmacenPlaza | PagarCon::FondoPlaza)) {
-            return Err(rechazo(ORDEN_FORMA_INVALIDA, "prorrogar es en persona: ni el almacén ni el fondo de la plaza pagan una prórroga"));
-        } else if pagar_con == Some(PagarCon::Monedas) {
-            Bolsa::Monedas
-        } else if en_el_campamento {
-            self.bolsa_en_campamento(heroe, c.campamento_base, pagar_con)?
-        } else if pagar_con == Some(PagarCon::AlmacenPersonal) {
-            return Err(rechazo(ALMACEN_PERSONAL_FUERA_DE_TU_RESIDENCIA, "el almacén personal está en el campamento donde se reside: junto al mercenario se paga con el carro"));
-        } else {
-            let c = self.columna_que_lleva(heroe).ok_or_else(|| rechazo(HEROE_SIN_COLUMNA, "se paga con el oro del carro de tu columna: no vas en ninguna"))?;
-            self.paga_el_lider(heroe, c)?;
-            Bolsa::Columna(c)
-        };
+        let bolsa = self.bolsa_de_renovacion(t, heroe, &c, pagar_con)?;
         let cobro = self.a_cobrar(heroe, bolsa, mercenario, Some(plazo), c.es_personal(), v)?;
 
         self.pagar(heroe, bolsa, cobro);

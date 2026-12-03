@@ -573,6 +573,7 @@ Las tarifas son porcentajes enteros del valor del mercenario (20 de oro por nive
     { "dias": 7, "tarifaPct": 70, "renombre": 50 }
   ],
   "permanentePct": 500,
+  "juramento": { "dias": 30, "tarifaPct": 200 },
   "factorOroPct": 25,
   "monedasPorOro": 100,
   "oroPorNivelHeroe": 20,
@@ -702,6 +703,6 @@ La lealtad (§8.5): `avisosHoras` son las horas antes del vencimiento del contra
  "mercenarios.orden_caducada", "mercenarios.mudado", "mercenarios.terminado", "mercenarios.valorado", "mercenarios.rango_subido", "mercenarios.medalla",
  "mercenarios.premio_reclamado", "mercenarios.leva_recibida", "mercenarios.cesion_propuesta", "mercenarios.cesion_respondida", "mercenarios.cesion_caducada",
  "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel", "mercenarios.aviso_vencimiento",
- "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta", "mercenarios.retenido"]
+ "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta", "mercenarios.retenido", "mercenarios.juramentado"]
 ```
 <!-- /eventos -->

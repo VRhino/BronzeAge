@@ -226,6 +226,8 @@ pub struct Contrato {
     pub devolucion_aplazada: bool,
     /// Venció el plazo del contrato personal y el mercenario sigue en el Séquito, retenido, hasta este instante: su comandante aún puede renovarlo (Mercenarios_Por_Contrato §3.5).
     pub retenido_hasta: Option<Instante>,
+    /// El comandante lo juramentó (Mercenarios_Por_Contrato §3.5): el contrato personal no vence nunca (`vence` ausente, sin avisos, renovación ni retención) y solo acaba por despido o por lo que le pasa al mundo.
+    pub juramentado: bool,
 }
 
 impl Contrato {

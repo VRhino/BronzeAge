@@ -195,6 +195,7 @@ impl Nucleo {
             Comando::DespedirMercenario { heroe, mercenario } => self.despedir_mercenario(t, p, *heroe, *mercenario),
             Comando::ValorarMercenario { heroe, mercenario, buena } => self.valorar_mercenario(t, p, *heroe, *mercenario, *buena),
             Comando::ElegirPremioDeTropa { heroe, mercenario, tropa } => self.elegir_premio_de_tropa(t, p, *heroe, *mercenario, *tropa),
+            Comando::Juramentar { heroe, mercenario, pagar_con } => self.juramentar(t, p, *heroe, *mercenario, *pagar_con),
             Comando::ConfigurarRenovacion { heroe, mercenario, plazo } => self.configurar_renovacion(p, *heroe, *mercenario, *plazo),
             _ => unreachable!("solo se llama con órdenes de los contratos de mercenarios"),
         }

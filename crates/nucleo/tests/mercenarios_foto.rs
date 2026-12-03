@@ -35,6 +35,7 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
             cedido_a: None,
             devolucion_aplazada: false,
             retenido_hasta: None,
+            juramentado: false,
         },
     );
     // Un Séquito: lo paga el héroe 10, sin cargo, con la orden de acompañarle.
@@ -59,6 +60,7 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
             cedido_a: None,
             devolucion_aplazada: false,
             retenido_hasta: None,
+            juramentado: false,
         },
     );
     let mut ficha = Ficha::nueva();

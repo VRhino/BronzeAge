@@ -140,6 +140,7 @@ mod pruebas {
             cedido_a: None,
             devolucion_aplazada: false,
             retenido_hasta: None,
+            juramentado: false,
         }
     }
 

@@ -157,6 +157,9 @@ pub struct Datos {
     /// En orden de días creciente.
     pub plazos: Vec<Plazo>,
     pub permanente_pct: u32,
+    /// Los días del plazo cuya tarifa se paga una vez al juramentar (`juramento.dias`: no es un plazo de la tabla, no se contrata ni se prorroga) y su porcentaje del valor del mercenario (`juramento.tarifaPct`).
+    pub juramento_dias: u8,
+    pub juramento_pct: u32,
     /// La parte de la tarifa que se cobra en oro (`factorOroPct`, tanda 69: un cuarto).
     pub factor_oro_pct: u32,
     /// Cuántas monedas del héroe vale un oro, para la tarifa en monedas (`monedasPorOro`, tanda 69).
@@ -268,10 +271,16 @@ impl Datos {
             escolta_llegada: entero(&c, "renombre.escoltaLlegada")?,
             grado_medalla: tres(&c, "renombre.gradoMedalla")?,
         };
+        let juramento_dias = entero(&c, "juramento.dias")?;
+        if plazos.iter().any(|p| u32::from(p.dias) == juramento_dias) {
+            return Err("el plazo del juramento no puede ser uno de los de la tabla".into());
+        }
         let horas = |k: &str| entero(&c, k).map(|h| Instante::from(h) * MS_POR_HORA);
         Ok(Datos {
             plazos,
             permanente_pct: entero(&c, "permanentePct")?,
+            juramento_dias: u8::try_from(juramento_dias).map_err(|_| "juramento de más de 255 días")?,
+            juramento_pct: entero(&c, "juramento.tarifaPct")?,
             factor_oro_pct: entero(&c, "factorOroPct")?,
             monedas_por_oro: entero(&c, "monedasPorOro")?,
             oro_por_nivel: mil(f64::from(entero(&c, "oroPorNivelHeroe")?)),

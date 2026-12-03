@@ -902,6 +902,13 @@ message OrdenAcabarCesion {
   string mercenario_id = 1;
 }
 
+// El comandante juramenta a un mercenario de su contrato personal (no a un cedido): con lealtad 100 y pagando una vez la tarifa de 30 días, el contrato no vence nunca y solo acaba por despido
+// (Mercenarios_Por_Contrato §3.5). `pagar_con` como en `OrdenProrrogarContrato`.
+message OrdenJuramentarMercenario {
+  string mercenario_id = 1;
+  optional string pagar_con = 2;
+}
+
 // El comandante enciende la renovación automática del contrato personal de un mercenario de su Séquito con ese plazo (1 | 3 | 7 días), o la apaga sin plazo (Mercenarios_Por_Contrato §3.5):
 // al vencer, si tiene en monedas la tarifa, el contrato se renueva solo; si no, vence sin más.
 message OrdenConfigurarRenovacion {
@@ -1559,6 +1566,7 @@ message Orden {
     OrdenSoltarLoadoutDeMercenario soltar_loadout_de_mercenario = 216;
     OrdenRecogerDeLaConsigna recoger_de_la_consigna = 220;
     OrdenElegirPremioDeTropa elegir_premio_de_tropa = 230;
+    OrdenJuramentarMercenario juramentar_mercenario = 231;
   }
   reserved 146;
   reserved "aparcar_caravana";

@@ -647,6 +647,8 @@ pub enum Comando {
     ResponderCesion { heroe: u64, mercenario: u64, acepta: bool },
     /// El Rey o el Embajador revocan la cesión de un permanente, o su comandante lo devuelve: vuelve al pool (código 242).
     AcabarCesion { heroe: u64, mercenario: u64 },
+    /// El comandante juramenta a un mercenario de su contrato personal (no a un cedido): con lealtad 100 y pagando una vez la tarifa de 30 días, el contrato no vence nunca (Mercenarios_Por_Contrato §3.5; código 244). Paga como `ProrrogarContrato`.
+    Juramentar { heroe: u64, mercenario: u64, pagar_con: Option<PagarCon> },
     /// El comandante enciende la renovación automática del contrato personal de `mercenario` con ese plazo en días, o la apaga sin él (Mercenarios_Por_Contrato §3.5; código 245).
     ConfigurarRenovacion { heroe: u64, mercenario: u64, plazo: Option<u8> },
     /// El comandante presta a un mercenario de su Séquito, juntos en una plaza, un pueblo o un campamento, la pieza de la casilla `casilla` de su mochila y fija ese hueco (Mercenarios_Por_Contrato §3.7; código 250).
@@ -903,6 +905,7 @@ impl Comando {
             | Comando::ResponderCesion { .. }
             | Comando::AcabarCesion { .. }
             | Comando::ConfigurarRenovacion { .. }
+            | Comando::Juramentar { .. }
             | Comando::EquiparAMercenario { .. }
             | Comando::FijarLoadoutDeMercenario { .. }
             | Comando::SoltarEquipoDeMercenario { .. }
@@ -1354,6 +1357,7 @@ impl Comando {
             | Comando::AcabarCesion { heroe, mercenario }
             | Comando::ConfigurarRenovacion { heroe, mercenario, .. }
             | Comando::ElegirPremioDeTropa { heroe, mercenario, .. }
+            | Comando::Juramentar { heroe, mercenario, .. }
             | Comando::EquiparAMercenario { heroe, mercenario, .. }
             | Comando::FijarLoadoutDeMercenario { heroe, mercenario, .. }
             | Comando::SoltarEquipoDeMercenario { heroe, mercenario, .. }
@@ -2567,6 +2571,15 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u64(*mercenario);
             }
+            Comando::Juramentar { heroe, mercenario, pagar_con } => {
+                w.u8(244);
+                w.u64(*heroe);
+                w.u64(*mercenario);
+                w.bool(pagar_con.is_some());
+                if let Some(pagar_con) = pagar_con {
+                    w.u8(*pagar_con as u8);
+                }
+            }
             Comando::ConfigurarRenovacion { heroe, mercenario, plazo } => {
                 w.u8(245);
                 w.u64(*heroe);
@@ -3168,6 +3181,7 @@ impl Peticion {
             241 => Comando::ResponderCesion { heroe: r.u64()?, mercenario: r.u64()?, acepta: r.bool()? },
             242 => Comando::AcabarCesion { heroe: r.u64()?, mercenario: r.u64()? },
             243 => Comando::ElegirPremioDeTropa { heroe: r.u64()?, mercenario: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
+            244 => Comando::Juramentar { heroe: r.u64()?, mercenario: r.u64()?, pagar_con: if r.bool()? { Some(pagar_con_de_u8(r.u8()?)?) } else { None } },
             245 => Comando::ConfigurarRenovacion { heroe: r.u64()?, mercenario: r.u64()?, plazo: if r.bool()? { Some(r.u8()?) } else { None } },
             250 => Comando::EquiparAMercenario { heroe: r.u64()?, mercenario: r.u64()?, casilla: r.u32()? },
             251 => Comando::FijarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
@@ -3544,6 +3558,8 @@ pub mod rechazos {
     pub const MERCENARIO_MARCADO: &str = "mercenario.marcado";
     /// No hay contrato terminado de ese mercenario con la Facción que se pueda valorar: no lo hubo, ya se valoró o pasó el plazo.
     pub const MERCENARIO_SIN_VALORACION: &str = "mercenario.sin_valoracion";
+    /// La lealtad de la pareja no está en el tope: no se juramenta.
+    pub const MERCENARIO_SIN_LEALTAD: &str = "mercenario.sin_lealtad";
     /// No le queda ningún premio de tropa por gastar.
     pub const MERCENARIO_SIN_PREMIO: &str = "mercenario.sin_premio";
     /// La tropa está por encima del escalón que permite su rango, o no se puede entrenar hoy en la plaza de quien manda.
@@ -4585,6 +4601,8 @@ mod pruebas {
             Comando::ResponderCesion { heroe: 5, mercenario: 8, acepta: true },
             Comando::ResponderCesion { heroe: 5, mercenario: 8, acepta: false },
             Comando::AcabarCesion { heroe: 2, mercenario: 8 },
+            Comando::Juramentar { heroe: 2, mercenario: 8, pagar_con: None },
+            Comando::Juramentar { heroe: 2, mercenario: 8, pagar_con: Some(PagarCon::Monedas) },
             Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: Some(3) },
             Comando::ConfigurarRenovacion { heroe: 2, mercenario: 8, plazo: None },
             Comando::EquiparAMercenario { heroe: 2, mercenario: 8, casilla: 5 },

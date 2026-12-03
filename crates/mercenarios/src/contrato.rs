@@ -80,10 +80,11 @@ pub fn gestiona(puestos: &[Puesto], c: &Contrato) -> bool {
 }
 
 /// Lo que cuesta un contrato (duda 1 del plan, §5): ⌈(oroPorNivelHeroe × nivel + valor_propio) × pct del plazo (o `permanentePct`) × tarifaPct del rango × factorOroPct⌉, en oro entero.
-/// `plazo` son los días de un temporal, o `None` en el permanente; `valor_propio` es lo que costaría hoy reclutar su tropa propia completa más lo que vale su equipo propio, en milésimas de oro; `rango`, el de su
+/// `plazo` son los días de un temporal, los del juramento (`juramentoDias`) o `None` en el permanente; `valor_propio` es lo que costaría hoy reclutar su tropa propia completa más lo que vale su equipo propio, en milésimas de oro; `rango`, el de su
 /// ficha (1 a 5, §8.3).
 pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u8, valor_propio: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
     let pct_del_plazo = match plazo {
+        Some(dias) if dias == d.juramento_dias => d.juramento_pct,
         Some(dias) => d.plazo(dias).ok_or(ErrorFirma::PlazoInvalido)?.tarifa_pct,
         None => d.permanente_pct,
     };
@@ -304,6 +305,10 @@ mod pruebas {
         assert_eq!(tarifa(&d, Some(3), 1, 1_000, 1), Ok(2_000));
         assert_eq!(tarifa(&d, Some(3), 1, 4_000, 1), Ok(3_000));
         assert_eq!(tarifa(&d, Some(2), 1, 0, 1), Err(ErrorFirma::PlazoInvalido));
+        // El juramento, con el porcentaje de sus 30 días: 20 × 200 % × 25 % = 10.
+        assert_eq!((d.juramento_dias, d.juramento_pct), (30, 200));
+        assert_eq!(tarifa(&d, Some(d.juramento_dias), 1, 0, 1), Ok(10_000));
+        assert!(d.plazo(d.juramento_dias).is_none(), "no es un plazo que se contrate");
     }
 
     #[test]
@@ -366,6 +371,7 @@ mod pruebas {
             cedido_a: None,
             devolucion_aplazada: false,
             retenido_hasta: None,
+            juramentado: false,
         }
     }
 

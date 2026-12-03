@@ -953,6 +953,7 @@ impl Ctx<'_> {
             Cuerpo::ProponerCesion(o) => Comando::ProponerCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, a: self.heroe(&o.comandante_id)? },
             Cuerpo::ResponderCesion(o) => Comando::ResponderCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, acepta: o.acepta },
             Cuerpo::AcabarCesion(o) => Comando::AcabarCesion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
+            Cuerpo::JuramentarMercenario(o) => Comando::Juramentar { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, pagar_con: self.pagar_con_de_contrato(o.pagar_con.as_deref())? },
             Cuerpo::ConfigurarRenovacion(o) => Comando::ConfigurarRenovacion { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, plazo: o.plazo_dias.map(|n| self.dias(n)).transpose()? },
             Cuerpo::EquiparAMercenario(o) => Comando::EquiparAMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, casilla: o.casilla },
             Cuerpo::FijarLoadoutDeMercenario(o) => Comando::FijarLoadoutDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, escuadras: self.escuadras(&o.squad_ids)? },
