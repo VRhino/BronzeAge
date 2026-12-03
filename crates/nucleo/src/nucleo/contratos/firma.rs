@@ -383,7 +383,7 @@ impl Nucleo {
         }
         let pagar_con = if a_distancia { Some(PagarCon::Monedas) } else { pagar_con };
         if matches!(pagar_con, Some(PagarCon::AlmacenPlaza | PagarCon::FondoPlaza)) {
-            return Err(rechazo(ORDEN_FORMA_INVALIDA, "prorrogar es en persona: ni el almacén ni el fondo de la plaza pagan una prórroga"));
+            Err(rechazo(ORDEN_FORMA_INVALIDA, "prorrogar es en persona: ni el almacén ni el fondo de la plaza pagan una prórroga"))
         } else if pagar_con == Some(PagarCon::Monedas) {
             Ok(Bolsa::Monedas)
         } else if en_el_campamento {

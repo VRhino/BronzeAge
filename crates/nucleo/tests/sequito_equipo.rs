@@ -231,7 +231,7 @@ fn al_acabar_el_contrato_el_mercenario_recupera_su_arma_y_el_comandante_la_suya(
         let cmd = e.cmd;
         match como {
             0 => assert!(mc::dar(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: cmd, mercenario: e.bot }).aceptada()),
-            1 => e.n.avanzar_hasta(e.n.ahora() + 25 * 60 * MS_POR_MINUTO),
+            1 => e.n.avanzar_hasta(e.n.ahora() + 73 * 60 * MS_POR_MINUTO),
             _ => drop(mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: cmd, controlador: Controlador::Bot })),
         }
         assert!(mc::contrato(&e.n, e.bot).is_none());
@@ -429,8 +429,8 @@ fn al_despedirlo_y_al_vencer_el_contrato_lo_prestado_vuelve_a_la_mochila_del_com
     assert!(mc::contrato(&e.n, e.bot).is_none());
     devuelto_a_la_mochila(&e);
     let mut e = con_prestamo(m);
-    e.n.avanzar_hasta(e.n.ahora() + 25 * 60 * MS_POR_MINUTO);
-    assert!(mc::contrato(&e.n, e.bot).is_none(), "venció el plazo de un día");
+    e.n.avanzar_hasta(e.n.ahora() + 73 * 60 * MS_POR_MINUTO);
+    assert!(mc::contrato(&e.n, e.bot).is_none(), "venció el plazo de un día y acabó la retención");
     devuelto_a_la_mochila(&e);
 }
 
