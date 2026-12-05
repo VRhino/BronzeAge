@@ -243,7 +243,7 @@ atacan ni se les ataca, no combaten y no se capturan ni se retienen. Son de dos 
 #### Épica
 
 Un residente desbloquea tecnología con una **épica por capítulos** que sustituye al **hito** de la Facción —nunca al
-logro del servidor—. El Rey, el Gobernador o el Sacerdote de la plaza, presente, elige una tecnología para un Aeda
+logro del servidor—. El Rey o el Gobernador de la plaza, presente, elige una tecnología para un Aeda
 (`empezarEpica`) o la abandona perdiendo lo avanzado (`abandonarEpica`).
 
 - **Qué tecnologías**: las que tienen el logro del servidor cumplido, la Era abierta y aún no han aparecido a la Facción;

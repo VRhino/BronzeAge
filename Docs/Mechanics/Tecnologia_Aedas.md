@@ -286,7 +286,7 @@ A lo sumo **llega uno por plaza y evaluación**; si sigue habiendo cupo, la espe
 
 ### 7.2 Épicas
 
-`empezarEpica(plaza, aedaId, tecnologiaId)` (Rey, Gobernador o Sacerdote de la plaza, presentes) exige, en orden: el Aeda vive en esa plaza; la tecnología tiene épica (`EPICAS`); el Aeda es de la Facción dueña actual; el Aeda no canta ya otra épica; el **logro** del servidor de esa tecnología está cumplido;
+`empezarEpica(plaza, aedaId, tecnologiaId)` (Rey o Gobernador de la plaza, presentes) exige, en orden: el Aeda vive en esa plaza; la tecnología tiene épica (`EPICAS`); el Aeda es de la Facción dueña actual; el Aeda no canta ya otra épica; el **logro** del servidor de esa tecnología está cumplido;
 su Era ha empezado; **no ha aparecido** a la Facción; y ningún otro Aeda de la Facción canta ya su épica. Crea `epica = { tecnologiaId, capitulo: 0, hechos: 0, claves: [] }` (evento `aedas.epica_empieza`). No cuesta oro. Una épica puede empezar aunque la tecnología solo esté revelada, o ni eso.
 `abandonarEpica` borra la épica en curso y todo lo avanzado (`aedas.epica_abandonada`).
 
@@ -351,7 +351,7 @@ La variante de una frase es determinista: `hash(clave) mod nº de opciones`, con
 |---|---|---|
 | `adoptarTecnologia { faccionId, tecnologiaId }` | el **Rey** de la Facción | §4. `tecnologia.adoptada` |
 | `comprarTecnologiaAeda { asentamientoId, tecnologiaId }` | el **Rey** o el **Gobernador** de la plaza, **presente** en ella | §6.4. Error si no hay Aeda detenido en la plaza |
-| `empezarEpica { asentamientoId, aedaId, tecnologiaId }` | Rey, Gobernador o **Sacerdote** de la plaza, presente | §7.2 |
+| `empezarEpica { asentamientoId, aedaId, tecnologiaId }` | Rey o Gobernador de la plaza, presente | §7.2 |
 | `abandonarEpica { asentamientoId, aedaId }` | ídem | §7.2 |
 
 ## 10. Qué ve el jugador de su tecnología

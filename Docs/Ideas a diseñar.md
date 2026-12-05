@@ -136,7 +136,7 @@ Salen del triaje de los cabos sueltos políticos (2026-10-06). Ninguno tiene có
   curva. Pende de la Era V (pospuesta).
 - **Redistribución de Vivienda**: una política que cambie la proporción fija 15/5 de Pesants/Artesanos de cada
   Vivienda. Falta si desplaza cupo de una clase a otra o añade cupo extra, sus valores y de qué cargo es (Maestro de
-  Obras o Sacerdote).
+  Obras; el Sacerdote desapareció el 2026-12-05).
 - **Una política que sume un Aeda residente al cupo** (Doc 6.7, antes «las políticas podrán sumar uno», Doc 4.4): no hay
   tal política en Doc 4.4 ni regla en `Tecnologia_Aedas.md`; aparcada el 2026-10-25 (contradicción C5 del sistema 6).
 

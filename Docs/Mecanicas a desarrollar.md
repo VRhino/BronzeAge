@@ -500,6 +500,12 @@ Los mercenarios los crea y mueve el motor (`Mechanics/Mercenarios_Por_Contrato.m
 - **Cliente y Unity.** Quitar del cliente cualquier pantalla o llamada de ofrecerse o retirar la oferta, la mochila, el almacén y la paga del mercenario, y los rangos 4 y 5 de objetos; mostrar la consigna del comandante (`Heroe.consigna`), la elección de pieza al acabar el contrato (`Heroe.elecciones_pieza`) y los premios de tropa.
 - **Conquest.** Igual que en la sección «82»: órdenes tácticas al Séquito en la batalla.
 
-## 86. Comida y logística v2.1 (2026-12-05)
+## 86. Comida y logística v2.1: lo que queda fuera del motor (2026-12-05)
 
-Diseño cerrado con el autor el 2026-12-05 y en implementación: [`Disenos_Por_Implementar/Comida_Y_Logistica.md`](Disenos_Por_Implementar/Comida_Y_Logistica.md). Reescala la comida ÷10 (con excepciones para ganadería, cultivos comerciales y talleres), añade cuatro políticas alimentarias permanentes con enfriamiento de 24 h, cinco estados alimentarios sobre una ventana de 15 minutos, efectos de la nutrición en talleres no alimentarios y recaudación, mortalidad y recuperación nuevas, víveres de campaña ÷10, acarreo de pueblos por volumen o tiempo, y retira el cargo de Sacerdote con sus políticas. Pide partida nueva.
+El motor ya lo tiene todo (`Mechanics/Economia_Construccion.md` §9.2, `Comercio_Caravanas.md` §12, `Movimiento_Ejercitos.md` §6): la comida ÷10, las políticas alimentarias con su enfriamiento, los estados alimentarios, la nutrición con sus efectos en talleres y recaudación, la mortalidad y la recuperación a 40, los víveres de campaña ÷10, el acarreo por volumen o tiempo y la retirada del Sacerdote. Queda:
+
+- **Cliente de jugador (TypeScript).** El selector de políticas alimentarias (la orden `elegir_politica_alimentaria`, 233, con su enfriamiento y el rechazo `economia.politica_alimentaria_en_enfriamiento`), la barra de nutrición con su estado y su tramo, y el panel de comida; las tendencias por alimento y la autonomía estimada (sin ingresos y con el balance local); y pintar los campos 65 a 76 de `Asentamiento`. Quitar el Sacerdote de todo lo que lo nombre.
+- **Contrato.** `consumptionTotal` y `satietyMultiplier` del diseño no están en `Asentamiento`: hoy el cliente tiene `comida_poblacion`, `necesidad_poblacion` y `saciedad` (59 a 63), y decide si le bastan o si se piden.
+- **BotsBrain y AdminClient.** Sin el cargo de Sacerdote (ni su Racionamiento ni su Culto a la Fertilidad).
+- **Conquest.** Si lee los cargos de la plaza, el campo `sacerdote_id` ya no existe (reservado en `Cargos`).
+- **Auditoría de precios base y de los requisitos de ascenso** (incluidos los 1000 de cada bien de lujo del nivel 5): evaluar con la comida ÷10 y proponer aparte si hay desbalance; no se cambió nada en esta tanda.
