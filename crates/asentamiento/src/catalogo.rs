@@ -59,7 +59,7 @@ impl Tipo {
         )
     }
 
-    /// Los cinco talleres de la comida: no los toca el factor de nutrición (Comida_Y_Logistica §8).
+    /// Los cinco talleres de la comida: no los toca el factor de nutrición (Economia_Construccion §9.2).
     pub fn de_comida(self) -> bool {
         matches!(self, Tipo::Molino | Tipo::Horno | Tipo::Quesera | Tipo::Bodega | Tipo::Prensa)
     }

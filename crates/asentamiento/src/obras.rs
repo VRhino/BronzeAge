@@ -433,7 +433,7 @@ impl Asentamiento {
         Ok(true)
     }
 
-    /// Elige la política alimentaria (Comida_Y_Logistica §6). Tras cada cambio hay que esperar `POLITICAS_ALIMENTARIAS.enfriamientoMinutos` antes del siguiente; el primero
+    /// Elige la política alimentaria (Economia_Construccion §9.2). Tras cada cambio hay que esperar `POLITICAS_ALIMENTARIAS.enfriamientoMinutos` antes del siguiente; el primero
     /// de una plaza fundada o conquistada es libre. `Err` lleva el instante en que se podrá cambiar; `Ok(false)` es la política que ya tenía (no toca el plazo).
     pub fn elegir_politica_alimentaria(&mut self, r: &Reglas, ahora: Instante, politica: PoliticaAlimentaria) -> Result<bool, Instante> {
         if politica == self.politica_alimentaria {

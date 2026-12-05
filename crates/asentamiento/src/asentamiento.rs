@@ -308,7 +308,7 @@ pub struct Asentamiento {
     /// Los bienes de consumo cuyo consumo pausó el Gobernador o el Tesorero (`pausarConsumo`, 2026-11-10): la población no los come (y pierde su empuje al crecimiento) y la
     /// guarnición no come la carne, así que se acumulan para venderlos. Nunca el trigo. En el orden de `BIENES_DE_CONSUMO`.
     pub consumo_pausado: Vec<Recurso>,
-    /// La política alimentaria de la plaza (Comida_Y_Logistica §6): Normal hasta que alguien la cambie y otra vez Normal tras una conquista.
+    /// La política alimentaria de la plaza (Economia_Construccion §9.2): Normal hasta que alguien la cambie y otra vez Normal tras una conquista.
     pub politica_alimentaria: PoliticaAlimentaria,
     /// El instante del último cambio de política; `None` en una plaza recién fundada o conquistada, cuyo primer cambio es libre.
     pub politica_alimentaria_cambiada_en: Option<Instante>,

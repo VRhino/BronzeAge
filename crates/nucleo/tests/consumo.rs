@@ -201,7 +201,7 @@ fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
     assert_eq!(cobertura, 0, "sin red: no come nada y su cobertura instantánea es 0");
 }
 
-/// Comida_Y_Logistica §13: la plaza enseña, a quien ve la nutrición, su política y desde cuándo se puede cambiar, el estado alimentario, las coberturas, el tramo de nutrición, la mortalidad,
+/// Economia_Construccion §9.2: la plaza enseña, a quien ve la nutrición, su política y desde cuándo se puede cambiar, el estado alimentario, las coberturas, el tramo de nutrición, la mortalidad,
 /// el umbral de recuperación y los multiplicadores. Con Austeridad la recaudación es 0,9 por la del tramo de nutrición; la plaza propia (`FACCION`) lo lleva igual.
 #[test]
 fn la_plaza_enseña_su_politica_alimentaria_su_estado_y_sus_multiplicadores() {

@@ -117,7 +117,7 @@ pub struct BandaNutricion {
     pub factor_recaudacion: i64,
 }
 
-/// `ESTADO_ALIMENTARIO` y `POLITICAS_ALIMENTARIAS` (Comida_Y_Logistica §5 a §8).
+/// `ESTADO_ALIMENTARIO` y `POLITICAS_ALIMENTARIAS` (Economia_Construccion §9.2).
 #[derive(Clone, Debug)]
 pub struct ReglasAlimentarias {
     /// Minutos de la ventana de cobertura.
@@ -211,7 +211,7 @@ pub struct Politica {
     pub id: String,
     pub cargo: String,
     pub nombre: String,
-    /// Factores multiplicativos (`factorConsumoComida`…), en ppm.
+    /// Factores multiplicativos (`factorProduccionTrigo`…), en ppm.
     pub factores: BTreeMap<String, i64>,
     /// Aditivos (`cupoCaravanaExtra`…).
     pub sumas: BTreeMap<String, i64>,
@@ -564,7 +564,7 @@ mod pruebas {
         assert_eq!((p.hambre.nutricion_inicial, p.hambre.umbral_recuperacion, p.hambre.umbral_cobertura_mortalidad), (100_000, 40_000, 350_000));
         assert_eq!((p.hambre.factor_crecimiento_minimo, p.hambre.muerte_por_minuto, p.hambre.muerte_nobleza_por_minuto), (200_000, 500, 100));
         assert_eq!((p.impuesto_pesants, p.impuesto_artesanos, p.impuesto_nobleza), (4_000, 15_000, 60_000));
-        // Comida_Y_Logistica §5 a §9: política, estado y nutrición.
+        // Economia_Construccion §9.2: política, estado y nutrición.
         let a = &p.alimentaria;
         assert_eq!((a.ventana, a.tolerancia, a.cobertura_maxima, a.enfriamiento_minutos), (15, 1_000, 1_100_000, 1440));
         assert_eq!(a.raciones, [1_100_000, UNO, 850_000, 650_000]);

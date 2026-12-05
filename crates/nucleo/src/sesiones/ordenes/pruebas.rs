@@ -862,7 +862,7 @@ fn quien(a: crate::comando::Autoriza) -> &'static str {
         AsignaCargoLocal => "el Rey (Gobernador) o el Gobernador, residente y dentro (los demás)",
         FijaPuerta => "el Gobernador, residente y dentro, o el Rey de la Facción",
         CompraIntel => "la cuenta del héroe; en una plaza, dentro y Rey, Embajador o Gobernador",
-        DirigeAedas => "el Rey de la dueña, el Gobernador o el Sacerdote de la plaza, dentro",
+        DirigeAedas => "el Rey de la dueña o el Gobernador de la plaza, dentro",
         CompraTecnologiaAeda => "la cuenta del héroe, dentro de la plaza y Rey o Gobernador",
         LiderDeLaColumna => "el Líder de la columna",
         ReclamaMision => "la cuenta del héroe: la suya, de su plaza si es su Gobernador (o residente sin Gobernador), de su Facción si es su Rey",

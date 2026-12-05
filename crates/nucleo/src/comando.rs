@@ -142,7 +142,7 @@ pub enum Comando {
     /// Pausa o reanuda el consumo de un bien de comida en la plaza (2026-11-10): con él pausado, ni la población ni la guarnición lo comen, y se puede guardar para venderlo. Solo los
     /// bienes de `BIENES_DE_CONSUMO` (nunca el trigo). El Gobernador o el Tesorero.
     PausarConsumo { asentamiento: u64, recurso: Recurso, pausado: bool },
-    /// Elige la política alimentaria de la plaza (Comida_Y_Logistica §6). Tras cada cambio hay que esperar el enfriamiento; la misma política es `SinCambios`. El Gobernador o el Tesorero.
+    /// Elige la política alimentaria de la plaza (Economia_Construccion §9.2). Tras cada cambio hay que esperar el enfriamiento; la misma política es `SinCambios`. El Gobernador o el Tesorero.
     ElegirPoliticaAlimentaria { asentamiento: u64, politica: PoliticaAlimentaria },
     /// Reserva manual del Tesorero para un recurso (milésimas; se recorta al máximo).
     CalibrarReserva { asentamiento: u64, recurso: Recurso, valor: Mil },
@@ -4117,7 +4117,7 @@ pub mod rechazos {
     pub const CARGO_NO_CIUDADANO: &str = "cargo.no_ciudadano";
     /// El designado para un cargo local no reside en la plaza (Q4: solo se designa a quien reside).
     pub const CARGO_NO_RESIDE: &str = "cargo.no_reside";
-    /// Tesorero, General, Maestro de Obras y Sacerdote se designan cuando la plaza ya tiene Gobernador.
+    /// Tesorero, General y Maestro de Obras se designan cuando la plaza ya tiene Gobernador.
     pub const CARGO_SIN_GOBERNADOR: &str = "cargo.sin_gobernador";
     /// A un residente de la plaza no se le veta (sería el exilio).
     pub const PUERTA_RESIDENTE: &str = "puerta.residente";

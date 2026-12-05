@@ -114,7 +114,7 @@ impl Politicas {
         self.activas.iter().map(|x| x.expira_en).min()
     }
 
-    /// Producto en ppm del factor `nombre` (`factorConsumoComida`…) entre las activas; `UNO` si ninguna lo trae.
+    /// Producto en ppm del factor `nombre` (`factorProduccionTrigo`…) entre las activas; `UNO` si ninguna lo trae.
     pub fn factor(&self, r: &ReglasPoliticas, nombre: &str) -> i64 {
         self.activas
             .iter()

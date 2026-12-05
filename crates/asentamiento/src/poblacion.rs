@@ -6,7 +6,7 @@
 //! cambiado, así que con 10 habitantes y un 5 % por minuto muere una persona cada dos minutos. Cada paso es de **un minuto de mundo** y solo
 //! usa enteros, así que dos máquinas dan el mismo resultado sin tirada.
 //!
-//! **Hambre** (Comida_Y_Logistica §5 a §9): la política alimentaria fija la ración, la cobertura media de los últimos minutos fija el estado
+//! **Hambre** (Economia_Construccion §9.2): la política alimentaria fija la ración, la cobertura media de los últimos minutos fija el estado
 //! alimentario y este mueve la nutrición. Con la nutrición en 0 no crece ninguna clase; solo hay mortalidad si además el estado medio es hambruna
 //! y la cobertura instantánea es baja. Al tocar 0 la plaza entra en **recuperación** y no vuelve a crecer hasta recuperar la nutrición que fija
 //! `hambre.umbralRecuperacion`.
@@ -34,7 +34,7 @@ pub struct Poblacion {
     pub historial: Vec<(Mil, Mil)>,
 }
 
-/// La política alimentaria de una plaza (Comida_Y_Logistica §6). El orden es el de `POLITICAS_ALIMENTARIAS.politicas`.
+/// La política alimentaria de una plaza (Economia_Construccion §9.2). El orden es el de `POLITICAS_ALIMENTARIAS.politicas`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PoliticaAlimentaria {
     Bonanza,
@@ -53,7 +53,7 @@ impl PoliticaAlimentaria {
     }
 }
 
-/// El estado alimentario por cobertura media (Comida_Y_Logistica §7). El orden es el de `ESTADO_ALIMENTARIO.estados`, del mejor al peor.
+/// El estado alimentario por cobertura media (Economia_Construccion §9.2). El orden es el de `ESTADO_ALIMENTARIO.estados`, del mejor al peor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EstadoAlimentario {
     Bien,
