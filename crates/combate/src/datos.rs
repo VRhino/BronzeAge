@@ -95,8 +95,10 @@ pub struct ReglasBatalla {
 pub struct NivelBandidos {
     pub poder: Mil,
     pub unidades: i64,
-    /// Madera, piedra y trigo (de cada uno, milésimas) para cada héroe que lo destruye (`botinPorHeroe`, tanda 69).
+    /// Madera y piedra (de cada uno, milésimas) para cada héroe que lo destruye (`botinPorHeroe`, tanda 69).
     pub botin_por_heroe: Mil,
+    /// Trigo (milésimas) para cada héroe que lo destruye (`trigoPorHeroe`, comida ÷10 del 2026-12-05).
+    pub trigo_por_heroe: Mil,
     /// Monedas para cada héroe que lo destruye (`monedasPorHeroe`, tanda 69).
     pub monedas_por_heroe: i64,
     /// Probabilidad de que un campamento nuevo sea de este nivel (ppm).
@@ -265,6 +267,7 @@ fn nivel_de_bandidos(b: &Value, nivel: &str) -> NivelBandidos {
         poder: mil(num(n, "poder")),
         unidades: entero(n, "unidades"),
         botin_por_heroe: mil(num(n, "botinPorHeroe")),
+        trigo_por_heroe: mil(num(n, "trigoPorHeroe")),
         monedas_por_heroe: entero(n, "monedasPorHeroe"),
         peso: ppm(num(n, "peso")),
     }
@@ -407,7 +410,7 @@ mod pruebas {
         assert_eq!(b.niveles.clone().map(|n| (n.poder, n.unidades, n.peso)), [(20_000, 10, 500_000), (60_000, 30, 300_000), (120_000, 60, 200_000)]);
         let rend = Rendimientos { ventana: 24 * 60 * MS_POR_MINUTO, completas: 8, caida_por_cada: 150_000, solo_experiencia_desde: 14 };
         assert_eq!(b.rendimientos, rend);
-        assert_eq!(b.niveles.clone().map(|n| (n.botin_por_heroe, n.monedas_por_heroe)), [(5_000, 50), (7_000, 75), (10_000, 100)], "tanda 69");
+        assert_eq!(b.niveles.clone().map(|n| (n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe)), [(5_000, 1_000, 50), (7_000, 1_000, 75), (10_000, 1_000, 100)], "tanda 69; trigo ÷10 el 2026-12-05");
         assert_eq!(r().monedas, ReglasMonedas { ganador: 500, perdedor: 150, rendimientos: rend }, "las monedas de combate decrecen como el botín (D8)");
         assert_eq!((b.bandidos_por_residente, b.anillo_minimo, b.anillo_maximo, b.reaparicion_anillo), (4, 5, 10, 10 * MS_POR_MINUTO), "4 por residente, de 5 a 10 (2026-11-03)");
         assert_eq!((b.por_plaza, b.respawn), (10, 120 * MS_POR_MINUTO), "10 por plaza, de golpe cada 2 h (2026-11-02)");

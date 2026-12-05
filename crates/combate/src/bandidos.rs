@@ -194,17 +194,17 @@ pub fn factor_de_rendimiento(r: &Rendimientos, recientes: &mut Vec<Instante>, ah
     }
 }
 
-/// El botín de un campamento destruido para **un** héroe, con los rendimientos decrecientes (una sola llamada por héroe y campamento): madera, piedra y
-/// trigo del nivel (`botinPorHeroe`, de cada uno) y sus monedas (`monedasPorHeroe`), todo con el mismo factor. `recientes` son los instantes en que ese
+/// El botín de un campamento destruido para **un** héroe, con los rendimientos decrecientes (una sola llamada por héroe y campamento): madera y piedra
+/// del nivel (`botinPorHeroe`, de cada uno), su trigo (`trigoPorHeroe`) y sus monedas (`monedasPorHeroe`), todo con el mismo factor. `recientes` son los instantes en que ese
 /// héroe destruyó campamentos.
 pub fn botin_de_bandidos(r: &Reglas, recientes: &mut Vec<Instante>, nivel: u8, ahora: Instante) -> (Carga, i64) {
     let factor = factor_de_rendimiento(&r.bandidos.rendimientos, recientes, ahora) as i128;
     let n = nivel_de(r, nivel);
     // En unidades enteras, hacia abajo (C3b): nunca se crea de más.
-    let cada_recurso = base::entero((n.botin_por_heroe as i128 * factor / UNO as i128) as Mil);
+    let con_factor = |x: Mil| base::entero((x as i128 * factor / UNO as i128) as Mil);
     let mut recursos = Carga::new();
-    for recurso in [Recurso::Madera, Recurso::Piedra, Recurso::Trigo] {
-        sumar(&mut recursos, recurso, cada_recurso);
+    for (recurso, cantidad) in [(Recurso::Madera, n.botin_por_heroe), (Recurso::Piedra, n.botin_por_heroe), (Recurso::Trigo, n.trigo_por_heroe)] {
+        sumar(&mut recursos, recurso, con_factor(cantidad));
     }
     (recursos, (n.monedas_por_heroe as i128 * factor / UNO as i128) as i64)
 }
@@ -432,11 +432,11 @@ mod pruebas {
         let r = r();
         let mut hist = vec![];
         let botines: Vec<(Carga, i64)> = (0..15).map(|i| botin_de_bandidos(r, &mut hist, 3, i * 1000)).collect();
-        let (unidades, monedas) = (nivel_de(r, 3).botin_por_heroe, nivel_de(r, 3).monedas_por_heroe);
+        let (unidades, trigo, monedas) = (nivel_de(r, 3).botin_por_heroe, nivel_de(r, 3).trigo_por_heroe, nivel_de(r, 3).monedas_por_heroe);
         for (i, (recursos, mon)) in botines.iter().enumerate() {
             let n = i as i64 + 1;
-            let cada = base::entero(esperado(r, n, unidades));
-            let quiero: Carga = [Recurso::Madera, Recurso::Piedra, Recurso::Trigo].into_iter().filter(|_| cada > 0).map(|x| (x, cada)).collect();
+            let (cada, de_trigo) = (base::entero(esperado(r, n, unidades)), base::entero(esperado(r, n, trigo)));
+            let quiero: Carga = [(Recurso::Madera, cada), (Recurso::Piedra, cada), (Recurso::Trigo, de_trigo)].into_iter().filter(|&(_, x)| x > 0).collect();
             assert_eq!((recursos, *mon), (&quiero, esperado(r, n, monedas)), "la vez {n}");
         }
         assert_eq!(botines[7].0[&Recurso::Madera], unidades, "la octava aún es completa");
@@ -467,8 +467,8 @@ mod pruebas {
         let r = r();
         for (nivel, unidades, monedas) in [(1, 5_000, 50), (2, 7_000, 75), (3, 10_000, 100)] {
             let (recursos, mon) = botin_de_bandidos(r, &mut vec![], nivel, 0);
-            let quiero: Carga = [Recurso::Madera, Recurso::Piedra, Recurso::Trigo].into_iter().map(|x| (x, unidades)).collect();
-            assert_eq!((recursos, mon), (quiero, monedas), "nivel {nivel}: 5/7/10 de cada uno y 50/75/100 monedas (Generacion_Del_Mundo §13)");
+            let quiero: Carga = [(Recurso::Madera, unidades), (Recurso::Piedra, unidades), (Recurso::Trigo, 1_000)].into_iter().collect();
+            assert_eq!((recursos, mon), (quiero, monedas), "nivel {nivel}: 5/7/10 de madera y de piedra, 1 de trigo y 50/75/100 monedas (Generacion_Del_Mundo §13)");
         }
         assert!(!botin_de_bandidos(r, &mut vec![], 3, 0).0.contains_key(&Recurso::Oro));
     }

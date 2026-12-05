@@ -1,5 +1,5 @@
 {
   "semilla": 42,
-  "hash": "7b019a0c261bb6fd38dea627031f5c7eaae876bffa11dc0ce4428aca4c152d2e",
+  "hash": "c52c4bc469dd0896ec076083b9238b18dc3d615b63e708d23d443f6163f15618",
   "porque": "El mundo con el que pasan las pruebas del motor y que se publica. Ha de salir igual en cualquier máquina y con cualquier Node; si un cambio del generador lo cambia a propósito, el hash nuevo va aquí en el mismo commit (2026-11-26)."
 }

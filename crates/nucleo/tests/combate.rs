@@ -382,13 +382,13 @@ fn atacar_un_campamento_de_bandidos_no_exige_guerra_gasta_una_tirada_y_su_oro_va
     let h = &hechos(&n, "combate.campamento_destruido")[0];
     assert_eq!((dato(h, "campamento"), dato(h, "nivel"), dato(h, "heridos")), (b as i64, 2, 0));
     assert!(n.campamento_de_bandidos(b).is_none(), "el campamento cae");
-    // Nivel 2 (Generacion_Del_Mundo §13): 7 de madera, de piedra y de trigo, y 75 monedas para el héroe.
+    // Nivel 2 (Generacion_Del_Mundo §13): 7 de madera y de piedra, 1 de trigo y 75 monedas para el héroe.
     let r = combate::Reglas::cargar();
     let nivel2 = &r.bandidos.niveles[1];
     let carga = &n.estado().ejercitos[&ana.0].columna.carga;
-    assert_eq!([Madera, Piedra, Trigo].map(|x| carga[&x]), [nivel2.botin_por_heroe; 3], "el botín por héroe del nivel 2");
+    assert_eq!([Madera, Piedra, Trigo].map(|x| carga[&x]), [nivel2.botin_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe], "el botín por héroe del nivel 2");
     assert!(!carga.contains_key(&Oro), "los bandidos ya no dan oro");
-    assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(h, k)), [nivel2.botin_por_heroe; 3]);
+    assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(h, k)), [nivel2.botin_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe]);
     assert_eq!((dato(h, "monedas"), n.heroe(ana.1).unwrap().heroe.monedas), (nivel2.monedas_por_heroe, militar::Reglas::cargar().heroe.monedas_iniciales + nivel2.monedas_por_heroe));
     assert_eq!(comun::logros_de_hechos(&n), vec![(Contador::BandidosCampamentosDestruidos, 1)], "el logro cuenta el campamento destruido (6B)");
     assert_eq!(n.cosas_en_el_espacio(), 1, "ya no está en el espacio");
@@ -1541,7 +1541,7 @@ fn el_botin_de_los_bandidos_del_anillo_solo_lo_cobra_un_heroe_sin_plaza() {
     let reglas = combate::Reglas::cargar();
     let del_nivel = |nivel: u8| {
         let n = &reglas.bandidos.niveles[nivel as usize - 1];
-        [n.botin_por_heroe, n.botin_por_heroe, n.botin_por_heroe, n.monedas_por_heroe]
+        [n.botin_por_heroe, n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe]
     };
     // Con plaza: de la Facción 1, que tiene la plaza A, y residente en ella.
     let con = e.ejercito("ana", 1, b1.posicion, &tropas);

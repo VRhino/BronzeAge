@@ -585,16 +585,17 @@ fn una_faccion_sin_plazas_refunda_con_la_madera_la_piedra_y_el_trigo_de_los_band
     assert!(e.ok("ana", Comando::Atacar { heroe: ana, objetivo: ObjetivoAtaque::Campamento(bandidos.id), declara_guerra: false }).aceptada());
     let ganado: [i64; 3] = std::array::from_fn(|i| carro(&e, botin[i]) - antes[i]);
     let destruido = hechos(&e.n, "combate.campamento_destruido");
-    let unidades_de_nivel = combate::Reglas::cargar().bandidos.niveles[bandidos.nivel as usize - 1].botin_por_heroe;
-    assert_eq!(ganado, [unidades_de_nivel; 3], "sin plaza, el anillo paga madera, piedra y trigo del nivel (Cal-5)");
+    let nivel = &combate::Reglas::cargar().bandidos.niveles[bandidos.nivel as usize - 1];
+    let del_nivel = [nivel.botin_por_heroe, nivel.botin_por_heroe, nivel.trigo_por_heroe];
+    assert_eq!(ganado, del_nivel, "sin plaza, el anillo paga madera, piedra y trigo del nivel (Cal-5)");
     assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(destruido.last().unwrap(), k)), ganado);
     assert!(dato(destruido.last().unwrap(), "monedas") > 0 && e.n.heroe(ana).unwrap().heroe.monedas > militar::Reglas::cargar().heroe.monedas_iniciales);
 
     // Vuelve a la puerta del campamento y lo aporta desde el carro (es la Líder); beto pone el resto desde su almacén.
     e.llevar("ana", ej, campamento(&m.0, 0));
-    for r in botin {
+    for (r, n) in botin.into_iter().zip(del_nivel) {
         e.ok("ana", Comando::AportarARefundacion { heroe: ana, recurso: r, cantidad: carro(&e, r), lado: LadoDelFondo::Carro });
-        assert_eq!((carro(&e, r), e.fondo(0, ana, r)), (0, unidades_de_nivel), "del carro al fondo, entero");
+        assert_eq!((carro(&e, r), e.fondo(0, ana, r)), (0, n), "del carro al fondo, entero");
     }
     let costo = e.n.costo_refundacion();
     for (&r, &n) in &costo {
@@ -606,7 +607,7 @@ fn una_faccion_sin_plazas_refunda_con_la_madera_la_piedra_y_el_trigo_de_los_band
     }
     // Compra, la engancha a su ejército a la puerta y funda lejos del campamento.
     let k = e.ok("ana", Comando::ComprarCaravanaDeRefundacion { heroe: ana }).creadas[0];
-    assert_eq!(botin.map(|r| e.caravana(k).unwrap().aportes[&ana].get(&r).copied()), botin.map(|r| Some(unidades_de_nivel.min(costo[&r]))), "sus recursos de bandidos, primero (hasta lo que pide el coste)");
+    assert_eq!(botin.map(|r| e.caravana(k).unwrap().aportes[&ana].get(&r).copied()), std::array::from_fn::<_, 3, _>(|i| Some(del_nivel[i].min(costo[&botin[i]]))), "sus recursos de bandidos, primero (hasta lo que pide el coste)");
     e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
     let sitio = sitio_rico(&e.n, &m.0, 0, f);
     e.llevar("ana", ej, sitio);

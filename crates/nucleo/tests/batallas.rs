@@ -949,8 +949,8 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     use asentamiento::Recurso::{Madera, Oro, Piedra, Trigo};
     let carga = |col: u64, r| x.n.ejercito(col).unwrap().columna.carga.get(&r).copied().unwrap_or(0);
     let total = |r| [ana.0, otra.0].into_iter().chain(mas.iter().take(3).map(|m| m.0)).map(|col| carga(col, r)).sum::<i64>();
-    let por_heroe = combate::Reglas::cargar().bandidos.niveles[1].botin_por_heroe;
-    assert_eq!([Madera, Piedra, Trigo].map(total), [5 * por_heroe; 3], "madera, piedra y trigo del nivel 2 por héroe, repartidos por rondas entre las cinco columnas");
+    let nivel = &combate::Reglas::cargar().bandidos.niveles[1];
+    assert_eq!([Madera, Piedra, Trigo].map(total), [5 * nivel.botin_por_heroe, 5 * nivel.botin_por_heroe, 5 * nivel.trigo_por_heroe], "madera, piedra y trigo del nivel 2 por héroe, repartidos por rondas entre las cinco columnas");
     assert_eq!(total(Oro), 0, "los bandidos ya no dan oro");
     assert_eq!(hechos(&x.n, "evento_pve.aplicada").len(), 1);
     // Los objetos: la tabla de bandidos de su nivel, a cada héroe, como con números; la tabla `unity` no se tira contra bandidos (decisión del autor del 2026-11-12).
@@ -2105,7 +2105,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
         let ej = e.n.ejercito(col.0).unwrap();
         assert!(!ej.en_batalla && ej.marchando(), "la columna retoma su camino");
-        // Si gana la columna, el campamento nivel 3 le paga a su héroe madera, piedra y trigo (`botinPorHeroe`) al carro.
+        // Si gana la columna, el campamento nivel 3 le paga a su héroe madera y piedra (`botinPorHeroe`) y trigo (`trigoPorHeroe`) al carro.
         let premio = combate::Reglas::cargar().bandidos.niveles[2].botin_por_heroe;
         assert_eq!(e.carga(col.0, Madera), if gana_el_bandido { 21_000 } else { 41_000 + premio }, "el bando que pierde entrega la mitad de su carro; los bandidos no tienen columna que lo cargue");
         if gana_el_bandido {
