@@ -232,6 +232,18 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.comida_poblacion = Some(cantidades(poblacion));
     p.comida_guarnicion = Some(cantidades(guarnicion));
     (p.necesidad_poblacion, p.necesidad_guarnicion, p.saciedad) = (t.necesidad_poblacion, t.necesidad_guarnicion, t.saciedad);
+    let (pob, alim) = (&eco.poblacion, &datos.poblacion.alimentaria);
+    p.politica_alimentaria = eco.politica_alimentaria.nombre().to_owned();
+    p.politica_alimentaria_libre_desde_ms = eco.politica_alimentaria_cambiada_en.map(|t| t + alim.enfriamiento_minutos * base::MS_POR_MINUTO);
+    p.estado_alimentario = pob.estado(alim).nombre().to_owned();
+    (p.cobertura_instantanea, p.cobertura_media) = (pob.cobertura_instantanea(alim), pob.cobertura_media());
+    p.tramo_nutricion_desde = pob.banda(alim).nutricion_desde;
+    p.mortalidad_activa = pob.mortalidad_activa(&datos.poblacion);
+    p.umbral_recuperacion = datos.poblacion.hambre.umbral_recuperacion;
+    p.bonus_bonanza = pob.bonus_bonanza(alim, eco.politica_alimentaria);
+    p.multiplicador_crecimiento = asentamiento::datos::por(pob.factor_crecimiento_estado(alim), p.bonus_bonanza);
+    p.multiplicador_talleres = pob.banda(alim).factor_produccion;
+    p.multiplicador_recaudacion = pob.factor_recaudacion(alim, eco.politica_alimentaria);
     p.reserva_manual = Some(cantidades(TODOS.iter().copied().zip(eco.reserva_manual).filter(|&(_, v)| v != 0)));
     p.misiones = super::propios::misiones(n, crate::misiones::Dueno::Asentamiento(id));
     p.tablon = super::propios::tablon(n, crate::misiones::Dueno::Asentamiento(id));

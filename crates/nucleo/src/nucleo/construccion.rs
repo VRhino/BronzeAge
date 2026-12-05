@@ -26,6 +26,7 @@
 //! que tiene cada cliente; el contador `version` y el hash del mundo no dependen de si alguien escucha.
 
 use super::*;
+use crate::comando::Detalle;
 use crate::codec_economia::{recurso_a_u8, tipo_a_u8};
 use crate::economia::{FuentesMundo, SitiosPlaza};
 use crate::estado::{SucesoCombate, PRIO_ASENTAMIENTO, PRIO_CADUCA_POLITICA, PRIO_FIN_DE_OBRAS};
@@ -630,6 +631,7 @@ impl Nucleo {
         | Comando::AlternarAutoConstruccion { asentamiento, .. }
         | Comando::AlternarReceta { asentamiento, .. }
         | Comando::PausarConsumo { asentamiento, .. }
+        | Comando::ElegirPoliticaAlimentaria { asentamiento, .. }
         | Comando::CalibrarReserva { asentamiento, .. }
         | Comando::SolicitarAscenso { asentamiento }
         | Comando::ActivarPolitica { asentamiento, .. }) = &p.comando
@@ -751,6 +753,17 @@ impl Nucleo {
                     Ok(true) => {}
                 }
                 self.emitir_propio(t, "consumo.pausado", vec![id], vec![("recurso", recurso_a_u8(*recurso) as i64), ("pausado", *pausado as i64)]);
+            }
+            Comando::ElegirPoliticaAlimentaria { politica, .. } => {
+                match self.estado.asentamientos.get_mut(&id).expect("existe").economia.elegir_politica_alimentaria(&datos, t, *politica) {
+                    Err(libre_desde) => {
+                        let m = format!("la política alimentaria se cambió hace poco: se podrá cambiar a partir del instante {libre_desde}");
+                        return Err(Respuesta::rechazo_con(rechazos::POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO, m, v, Some(Detalle::DisponibleEn { instante: libre_desde })));
+                    }
+                    Ok(false) => return Err(sin_cambios()),
+                    Ok(true) => {}
+                }
+                self.emitir_propio(t, "consumo.politica_alimentaria", vec![id], vec![("politica", *politica as i64)]);
             }
             Comando::CalibrarReserva { recurso, valor, .. } => {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;

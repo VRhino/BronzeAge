@@ -545,7 +545,7 @@ message Poblacion {
   Ritmo pesants = 1;
   Ritmo artesanos = 2;
   Ritmo nobleza = 3;
-  // La plaza tocó nutrición 0 y no vuelve a crecer hasta recuperar 100 (D8, economía por minuto): la marca de recuperación, que el cliente rotula junto a la nutrición. Es estado de juego (no se deduce de la nutrición).
+  // La plaza tocó nutrición 0 y no vuelve a crecer hasta recuperar `umbral_recuperacion` (40; Comida_Y_Logistica §8): la marca de recuperación, que el cliente rotula junto a la nutrición. Es estado de juego (no se deduce de la nutrición).
   bool en_recuperacion = 4;
 }
 
@@ -664,6 +664,29 @@ message Asentamiento {
   // Paso 2 de los mercenarios al motor: los contratos de mercenarios que cuelgan de la plaza (Mercenarios_Por_Contrato §2 y §10), el pool de la plaza: los temporales y los permanentes, cedidos incluidos (quién tiene
   // cedido a quién). Sin los Séquitos personales, que no son de ninguna plaza. Interior, plaza propia (`FACCION`, que un mercenario con marca no recibe) y `ADMIN`.
   repeated Contrato contratos = 64;
+  // Comida_Y_Logistica §6, §7 y §13 (2026-12-05). Todo lo que sigue (hasta `multiplicador_recaudacion`) va a quien ve la nutrición: interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  // La política alimentaria de la plaza: id de `POLITICAS_ALIMENTARIAS` (bonanza | normal | austeridad | racionamiento).
+  string politica_alimentaria = 65;
+  // El instante (ms de mundo) desde el que se podrá cambiar la política (el del último cambio más el enfriamiento; `elegir_politica_alimentaria` rechaza antes con `economia.politica_alimentaria_en_enfriamiento`).
+  // Ausente si la plaza nunca la cambió (el primer cambio es libre); si ya pasó, está libre.
+  optional int64 politica_alimentaria_libre_desde_ms = 66;
+  // El estado alimentario por cobertura media: id de `ESTADO_ALIMENTARIO` (bien | leve | moderada | grave | hambruna).
+  string estado_alimentario = 67;
+  // La cobertura del último minuto (acotada por `coberturaInstantaneaMaxima`) y la media de la ventana, en ppm (1 000 000 = 100 %).
+  sint64 cobertura_instantanea = 68;
+  sint64 cobertura_media = 69;
+  // El tramo de nutrición en el que está la plaza: su cota inferior (`bandasNutricion.nutricionDesde`, en milésimas).
+  sint64 tramo_nutricion_desde = 70;
+  // Si ahora muere gente de hambre (nutrición 0, hambruna media y cobertura instantánea baja).
+  bool mortalidad_activa = 71;
+  // La nutrición (milésimas) que hay que recuperar tras tocar 0 para volver a crecer (`hambre.umbralRecuperacion`); la marca de que sigue pendiente es `poblacion.en_recuperacion`.
+  sint64 umbral_recuperacion = 72;
+  // Los multiplicadores en ppm (1 000 000 = ×1): el bonus de crecimiento de Bonanza efectivo (1 000 000 si no lo concede); el de crecimiento del estado por el de Bonanza; el de los talleres no alimentarios
+  // (el tramo de nutrición); y el de la recaudación (el tramo por el de la política, Austeridad).
+  sint64 bonus_bonanza = 73;
+  sint64 multiplicador_crecimiento = 74;
+  sint64 multiplicador_talleres = 75;
+  sint64 multiplicador_recaudacion = 76;
 }
 
 // El estilo de época (Tecnologia_Aedas §4.2): `era`, el orden de la Era (1 a 5) más alta de la que la Facción tiene adoptada alguna tecnología, y `grado`, cuántas de esa

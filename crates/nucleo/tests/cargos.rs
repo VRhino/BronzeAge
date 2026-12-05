@@ -6,11 +6,12 @@
 mod comun;
 
 use asentamiento::catalogo::Tipo;
+use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::{Cargo, Recurso};
 use comun::real::{fundar, sitio_rico, M};
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use nucleo::{rechazos, Ajustes, Arranque, Comando, ErrorFormato, Estado, Nucleo, Peticion, Reglas, Relacion, Respuesta, Resultado};
+use nucleo::{rechazos, Ajustes, Arranque, Comando, Detalle, ErrorFormato, Estado, Nucleo, Peticion, Reglas, Relacion, Respuesta, Resultado};
 use politica::{Grupo, Grupos};
 
 macro_rules! con_mundo {
@@ -236,6 +237,36 @@ fn la_matriz_pide_el_titular_del_cargo_que_resida_y_este_dentro() {
     e.salir("ana", ana);
     assert_eq!(e.no("ana", obra.clone()), rechazos::NO_AUTORIZADO);
     e.ok("admin", obra);
+}
+
+/// Comida_Y_Logistica §6: la política alimentaria la elige el Gobernador o el Tesorero (como `PausarConsumo`), no otro cargo; tras un cambio hay que esperar 1440 min y el rechazo dice
+/// cuándo se podrá; la misma política no cambia nada ni gasta el plazo.
+#[test]
+fn la_politica_alimentaria_la_eligen_el_gobernador_o_el_tesorero_con_enfriamiento_de_24_horas() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, ana, bea, eli, plaza) = (e.rey, e.ana, e.bea, e.eli, e.plaza);
+    assert!(e.asignar("rey", rey, Cargo::Gobernador, ana).aceptada());
+    assert!(e.asignar("ana", ana, Cargo::Tesorero, bea).aceptada());
+    assert!(e.asignar("ana", ana, Cargo::MaestroObras, eli).aceptada());
+    let elegir = |politica| Comando::ElegirPoliticaAlimentaria { asentamiento: plaza, politica };
+    assert_eq!(e.no("eli", elegir(PoliticaAlimentaria::Austeridad)), rechazos::NO_AUTORIZADO, "el Maestro de Obras no");
+    assert_eq!(e.n.economia(plaza).unwrap().politica_alimentaria, PoliticaAlimentaria::Normal);
+    assert_eq!(e.ord("ana", elegir(PoliticaAlimentaria::Normal)).resultado, Resultado::SinCambios, "la misma: sin cambio y sin plazo");
+    e.ok("ana", elegir(PoliticaAlimentaria::Austeridad));
+    let t0 = e.n.ahora();
+    let eco = e.n.economia(plaza).unwrap();
+    assert_eq!((eco.politica_alimentaria, eco.politica_alimentaria_cambiada_en), (PoliticaAlimentaria::Austeridad, Some(t0)));
+
+    // Dentro del plazo, el Tesorero también se topa con él, y el rechazo lleva el instante.
+    let libre = t0 + 1440 * 60_000;
+    e.n.avanzar_hasta(libre - 60_000);
+    let r = e.ord("bea", elegir(PoliticaAlimentaria::Racionamiento));
+    assert!(matches!(&r.resultado, Resultado::Rechazada { codigo: rechazos::POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO, detalle: Some(Detalle::DisponibleEn { instante }), .. } if *instante == libre), "{r:?}");
+    assert_eq!(e.n.economia(plaza).unwrap().politica_alimentaria, PoliticaAlimentaria::Austeridad);
+    e.n.avanzar_hasta(libre);
+    e.ok("bea", elegir(PoliticaAlimentaria::Racionamiento));
+    assert_eq!(e.n.economia(plaza).unwrap().politica_alimentaria, PoliticaAlimentaria::Racionamiento);
 }
 
 /// Acciones a la puerta (decisión del autor del 2026-11-10): el mercado interno y la flota de la plaza se mandan también con la columna a su puerta, sin entrar; con la misma matriz (residir y

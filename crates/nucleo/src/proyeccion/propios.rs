@@ -1319,7 +1319,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 22] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 34] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1342,6 +1342,18 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 22] = [
     "necesidad_poblacion",
     "necesidad_guarnicion",
     "saciedad",
+    "politica_alimentaria",
+    "politica_alimentaria_libre_desde_ms",
+    "estado_alimentario",
+    "cobertura_instantanea",
+    "cobertura_media",
+    "tramo_nutricion_desde",
+    "mortalidad_activa",
+    "umbral_recuperacion",
+    "bonus_bonanza",
+    "multiplicador_crecimiento",
+    "multiplicador_talleres",
+    "multiplicador_recaudacion",
 ];
 
 /// La plaza propia vista desde fuera por un héroe de su Facción: la `ficha` (con cargos y fundadores) más su secuencia interior, la población, el almacén con su tendencia, el medidor de
@@ -1372,6 +1384,18 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         necesidad_poblacion: i.necesidad_poblacion,
         necesidad_guarnicion: i.necesidad_guarnicion,
         saciedad: i.saciedad,
+        politica_alimentaria: i.politica_alimentaria,
+        politica_alimentaria_libre_desde_ms: i.politica_alimentaria_libre_desde_ms,
+        estado_alimentario: i.estado_alimentario,
+        cobertura_instantanea: i.cobertura_instantanea,
+        cobertura_media: i.cobertura_media,
+        tramo_nutricion_desde: i.tramo_nutricion_desde,
+        mortalidad_activa: i.mortalidad_activa,
+        umbral_recuperacion: i.umbral_recuperacion,
+        bonus_bonanza: i.bonus_bonanza,
+        multiplicador_crecimiento: i.multiplicador_crecimiento,
+        multiplicador_talleres: i.multiplicador_talleres,
+        multiplicador_recaudacion: i.multiplicador_recaudacion,
         contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         ..ficha

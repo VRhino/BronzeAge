@@ -16,6 +16,7 @@ use crate::comando::{rechazos, AccionReloj, Comando, LadoDelFondo, ObjetivoAtaqu
 use crate::estado_militar::{Aspecto, Relacion};
 use crate::nucleo::Nucleo;
 use crate::proyeccion::ids;
+use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::{Cargo, Recurso, Tipo};
 use base::{Mil, Punto};
@@ -308,6 +309,10 @@ impl Ctx<'_> {
 
     fn cargo(&self, s: &str) -> R<Cargo> {
         Cargo::desde_clave(s).map_or_else(|| self.forma(format!("cargo desconocido: {s}")), Ok)
+    }
+
+    fn politica_alimentaria(&self, s: &str) -> R<PoliticaAlimentaria> {
+        PoliticaAlimentaria::TODAS.into_iter().find(|p| p.nombre() == s).map_or_else(|| self.forma(format!("política alimentaria desconocida: {s}")), Ok)
     }
 
     fn politica(&self, s: &str) -> R<Politica> {
@@ -757,6 +762,7 @@ impl Ctx<'_> {
             Cuerpo::AlternarAutoConstruccion(o) => Comando::AlternarAutoConstruccion { asentamiento: self.plaza(&o.asentamiento_id)?, pausada: o.pausada },
             Cuerpo::AlternarReceta(o) => Comando::AlternarReceta { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, pausada: o.pausada },
             Cuerpo::PausarConsumo(o) => Comando::PausarConsumo { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, pausado: o.pausado },
+            Cuerpo::ElegirPoliticaAlimentaria(o) => Comando::ElegirPoliticaAlimentaria { asentamiento: self.plaza(&o.asentamiento_id)?, politica: self.politica_alimentaria(&o.politica)? },
             Cuerpo::CalibrarReservaManual(o) => Comando::CalibrarReserva { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, valor: o.valor },
             Cuerpo::SolicitarAscenso(o) => Comando::SolicitarAscenso { asentamiento: self.plaza(&o.asentamiento_id)? },
             Cuerpo::ActivarPolitica(o) => Comando::ActivarPolitica { asentamiento: self.plaza(&o.asentamiento_id)?, politica: o.politica_id.clone(), cargo: self.cargo(&o.cargo)? },

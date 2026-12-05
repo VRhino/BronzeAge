@@ -89,6 +89,7 @@ pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut As
     a.auto_pausada = false;
     a.recetas_pausadas.clear();
     a.consumo_pausado.clear();
+    a.restablecer_politica_alimentaria();
     a.medidor.valor = economia.mantenimiento.medidor_inicial;
     a.ocupado = true;
     Conquistada {
@@ -292,6 +293,15 @@ mod pruebas {
         assert!(a.ocupado);
         assert_eq!(c.protegida_hasta, 3 * MS_POR_MINUTO + 1440 * MS_POR_MINUTO);
         assert_eq!(c.ocupacion_hasta, 3 * MS_POR_MINUTO + 90 * MS_POR_MINUTO);
+    }
+
+    #[test]
+    fn la_conquista_devuelve_la_politica_alimentaria_a_normal_y_borra_el_plazo() {
+        use asentamiento::poblacion::PoliticaAlimentaria::{Normal, Racionamiento};
+        let mut a = plaza(&[Tipo::CentroUrbano]);
+        assert_eq!(a.elegir_politica_alimentaria(economia(), 5, Racionamiento), Ok(true));
+        aplicar_conquista(r(), economia(), &mut a, 10);
+        assert_eq!((a.politica_alimentaria, a.politica_alimentaria_cambiada_en), (Normal, None));
     }
 
     #[test]
