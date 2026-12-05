@@ -475,22 +475,16 @@ impl Nucleo {
         EscuadraEnBatalla::sin_dueno(SIN_ID, militar::Tropa::MiliciaLanceros, unidades)
     }
 
-    /// Contra un campamento de bandidos defienden las escuadras de su nivel (`CAMPAMENTOS_BANDIDOS.niveles.N.escuadras`), cada una con su tropa completa,
-    /// sin dueño ni Facción y en el orden de los datos, que es el de las marcas de la plantilla del campamento en Conquest (diseño del autor, 2026-11-30).
+    /// Contra un campamento de bandidos el bando defensor va vacío: el ticket solo dice que es un campamento y de qué nivel (`ContextoCampamentoBandidos.nivel`,
+    /// en la proyección), y lo que hay dentro —sus escuadras, sus banderas y dónde forman— lo pone Conquest con la plantilla de ese nivel (autor, 2026-12-03).
     pub(super) fn apertura_de_campamento(&self, t: Instante, heroe: u64, id: u64, x: u64) -> Apertura {
         let c = &self.estado.combate.bandidos[&x];
-        let tropas = &self.estado.reglas.economia.militar.tropas;
-        let escuadras = combate::bandidos::nivel_de(&self.estado.reglas.economia.combate, c.nivel)
-            .escuadras
-            .iter()
-            .map(|&tropa| EscuadraEnBatalla::sin_dueno(SIN_ID, tropa, tropas.tropa(tropa).unidades))
-            .collect();
         Apertura {
             contexto: Contexto::CampamentoBandidos { campamento: x as u32, punto: c.posicion },
             punto: c.posicion,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
-            defensor: BandoDeTicket::nuevo(None, vec![], escuadras),
+            defensor: BandoDeTicket::nuevo(None, vec![], vec![]),
             bloqueo: Bloqueo { ejercitos: vec![id], campamento: Some(x as u32), ..Default::default() },
             plaza: None,
         }

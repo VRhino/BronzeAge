@@ -101,9 +101,6 @@ pub struct NivelBandidos {
     pub monedas_por_heroe: i64,
     /// Probabilidad de que un campamento nuevo sea de este nivel (ppm).
     pub peso: i64,
-    /// Las escuadras que lo defienden en una batalla de Unity, cada una con su tropa completa y su capitán de la IA, en el orden de las marcas de la
-    /// plantilla del campamento en Conquest (`escuadras`; diseño del autor, 2026-11-30).
-    pub escuadras: Vec<Tropa>,
 }
 
 /// Rendimientos decrecientes de algo que se cobra muchas veces (D22, D26, D27): en la `ventana`, completo las primeras `completas` veces, luego
@@ -270,12 +267,6 @@ fn nivel_de_bandidos(b: &Value, nivel: &str) -> NivelBandidos {
         botin_por_heroe: mil(num(n, "botinPorHeroe")),
         monedas_por_heroe: entero(n, "monedasPorHeroe"),
         peso: ppm(num(n, "peso")),
-        escuadras: n["escuadras"]
-            .as_array()
-            .expect("escuadras de un nivel de bandidos")
-            .iter()
-            .map(|t| t.as_str().and_then(Tropa::desde_nombre).unwrap_or_else(|| panic!("tropa de bandidos desconocida: {t}")))
-            .collect(),
     }
 }
 
@@ -421,7 +412,6 @@ mod pruebas {
         assert_eq!((b.bandidos_por_residente, b.anillo_minimo, b.anillo_maximo, b.reaparicion_anillo), (4, 5, 10, 10 * MS_POR_MINUTO), "4 por residente, de 5 a 10 (2026-11-03)");
         assert_eq!((b.por_plaza, b.respawn), (10, 120 * MS_POR_MINUTO), "10 por plaza, de golpe cada 2 h (2026-11-02)");
         assert_eq!(b.niveles.iter().map(|n| n.peso).sum::<i64>(), UNO, "los pesos suman 1");
-        assert_eq!(b.niveles.clone().map(|n| n.escuadras.len()), [3, 5, 10], "las escuadras de cada nivel en Unity (2026-11-30)");
     }
 
     #[test]

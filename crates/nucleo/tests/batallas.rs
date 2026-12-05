@@ -875,14 +875,12 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     let mut x = contra_bandidos();
     let (ana, id) = (x.ana, x.id);
     let b = x.n.batalla(id).unwrap();
-    // El ticket: los bandidos son las escuadras de su nivel (el 2: cinco), sin dueño ni Facción y cada una con su tropa completa; nadie ayuda a los bandidos.
+    // El ticket: un campamento de bandidos y su nivel, sin defensores (lo que hay dentro lo pone Conquest con su plantilla; 2026-12-03); nadie ayuda a los bandidos.
     assert!(matches!(b.ticket.contexto, combate::ciclo::Contexto::CampamentoBandidos { campamento, .. } if u64::from(campamento) == x.campamento));
-    assert_eq!((b.ticket.defensor.faccion, b.ticket.defensor.participantes.len()), (None, 0));
-    let tropas: Vec<Tropa> = b.ticket.defensor.sin_heroe.iter().map(|e| e.tropa).collect();
-    assert_eq!(tropas, combate::Reglas::cargar().bandidos.niveles[1].escuadras);
-    let bandidos = &b.ticket.defensor.sin_heroe[0];
-    assert_eq!((bandidos.dueno, bandidos.efectivos), (None, militar::Reglas::cargar().tropas.tropa(bandidos.tropa).unidades));
-    assert!(bandidos.id > ana.1, "tiene un id de la partida, que no es de ningún héroe");
+    assert_eq!((b.ticket.defensor.faccion, b.ticket.defensor.participantes.len(), b.ticket.defensor.sin_heroe.len()), (None, 0, 0));
+    let publicado = nucleo::proyeccion::batalla::ticket(&x.n, b);
+    let Some(contrato::v1::contexto_estrategico::Tipo::CampamentoBandidos(ctx)) = publicado.contexto_estrategico.and_then(|c| c.tipo) else { panic!("contexto de bandidos") };
+    assert_eq!(ctx.nivel, 2, "el nivel del campamento va en el contexto");
     assert_eq!(b.bloqueo.campamento, Some(x.campamento as u32));
     assert_eq!(hechos(&x.n, "evento_pve.abierta").len(), 1);
     assert!(hechos(&x.n, "batalla.abierta").is_empty(), "contra bandidos el prefijo es evento_pve.");
@@ -959,8 +957,7 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     let botines = comun::botines(&x.n);
     assert!(botines.iter().all(|b| b.origen == "bandidos") && !botines.is_empty(), "{botines:?}");
     // Y los de las Eras IV y V (Tecnologia_Aedas §2.1): el bando atacante lleva cinco héroes, y entre ellos el Rey de su Facción.
-    // (con las escuadras de su nivel, los bandidos son más: ganarles cuenta como batalla ganada en inferioridad)
-    let logros = vec![(Contador::BandidosCampamentosDestruidos, 1), (Contador::BatallasLibradas, 1), (Contador::BatallasConTresHeroes, 1), (Contador::BatallasGanadasEnInferioridad, 1), (Contador::BatallasConRey, 1)];
+    let logros = vec![(Contador::BandidosCampamentosDestruidos, 1), (Contador::BatallasLibradas, 1), (Contador::BatallasConTresHeroes, 1), (Contador::BatallasConRey, 1)];
     assert_eq!(comun::logros_de_hechos(&x.n), logros, "el campamento destruido por Unity cuenta (6B)");
     // Solo la experiencia de bandidos (1 ÷ nivel 1) para la Facción atacante, no la de la batalla: el mismo premio que con números (5C-4).
     assert_eq!((x.n.faccion(1).map(|f| f.experiencia), x.n.faccion(3).map_or(0, |f| f.experiencia)), (Some(1_000), 0));
@@ -1060,7 +1057,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
         ("escuadra.formacion", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].formacion = 3)),
         ("escuadra.formaciones", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].formaciones ^= 0b10)),
         ("plaza", batalla(|b| b.ticket.plaza = Some(combate::ciclo::PlazaCongelada { layout_version: 3, unidades_por_celda: 3, edificios: vec![], recintos: vec![] }))),
-        ("sin_heroe", batalla(|b| b.ticket.defensor.sin_heroe[0].efectivos -= 1)),
+        ("sin_heroe", batalla(|b| b.ticket.defensor.sin_heroe.push(combate::ciclo::EscuadraEnBatalla::sin_dueno(99, Tropa::Granjeros, 10)))),
         ("incorporacion.lado", batalla(|b| b.incorporaciones[0].lado = Lado::Defensor)),
         ("incorporacion.secuencia", batalla(|b| b.incorporaciones[0].secuencia += 1)),
         ("salidas", batalla(|b| b.salidas.push(combate::ciclo::Salida { heroe: 1, motivo: MotivoSalida::Abandono, derrotado: true, en: 3 }))),

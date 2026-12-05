@@ -1226,24 +1226,21 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "unidades": 10,
       "botinPorHeroe": 5,
       "monedasPorHeroe": 50,
-      "peso": 0.5,
-      "escuadras": ["granjeros", "granjeros", "granjeros"]
+      "peso": 0.5
     },
     "2": {
       "poder": 60,
       "unidades": 30,
       "botinPorHeroe": 7,
       "monedasPorHeroe": 75,
-      "peso": 0.3,
-      "escuadras": ["granjeros", "lenadores", "mineros", "milicia_lanceros", "milicia_lanceros"]
+      "peso": 0.3
     },
     "3": {
       "poder": 120,
       "unidades": 60,
       "botinPorHeroe": 10,
       "monedasPorHeroe": 100,
-      "peso": 0.2,
-      "escuadras": ["milicia_lanceros", "milicia_lanceros", "honderos", "milicia_lanceros", "milicia_lanceros", "honderos", "milicia_lanceros", "milicia_lanceros", "milicia_lanceros", "honderos"]
+      "peso": 0.2
     }
   },
   "rendimientos": {
@@ -1275,7 +1272,6 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 > **2026-11-02 (decisión del autor):** `porPlaza` **10** (antes uno por plaza, sin parámetro) y `respawnMinutos` de 360 a **120** (2 h): la oleada repone de golpe los que falten a la plaza (§13 A).
 >
 > **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 **de cada uno** de madera, piedra y trigo) y `monedasPorHeroe` (50 / 75 / 100 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplican a los dos. Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
-> **2026-12-03 (batalla de bandidos en Unity, diseño del autor del 2026-11-30):** cada nivel lleva `escuadras`, las que lo defienden en una batalla de Unity (`Batalla_Unity_Ciclo.md`, contexto `campamento_bandidos`): el 1, tres de granjeros; el 2, granjeros, leñadores, mineros y dos de milicia; el 3, siete de milicia y tres de honderos, en el orden de las marcas de la plantilla del campamento en Conquest. Cada una va con su tropa completa (`unidades` del catálogo) y un capitán de la IA. `unidades` y `poder` siguen siendo los del combate con números y el acoso.
 
 ## 15. Invariantes
 

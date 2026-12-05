@@ -131,7 +131,12 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
                 caravanas: caravanas.iter().map(en_juego).collect(),
             })
         }
-        Contexto::CampamentoBandidos { campamento, punto: p } => Tipo::CampamentoBandidos(pb::ContextoCampamentoBandidos { campamento_id: ids::bandidos(u64::from(*campamento)), punto: Some(punto(*p)) }),
+        // (el nivel, del campamento, que sigue en pie mientras dura la batalla)
+        Contexto::CampamentoBandidos { campamento, punto: p } => Tipo::CampamentoBandidos(pb::ContextoCampamentoBandidos {
+            campamento_id: ids::bandidos(u64::from(*campamento)),
+            punto: Some(punto(*p)),
+            nivel: n.campamento_de_bandidos(u64::from(*campamento)).map_or(0, |c| u32::from(c.nivel)),
+        }),
         Contexto::SaqueoPueblo { pueblo, punto: p } => {
             // Lo que el pueblo no deja llevarse: la fracción protegida de la capacidad de su almacén, del recurso que extrae.
             let e = n.estado();
