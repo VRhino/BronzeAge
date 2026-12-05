@@ -183,6 +183,8 @@ pub struct Caravana {
     pub encargo: Option<Encargo>,
     /// Su nombre (`renombrarCaravana`, 2026-11-02); vacío = sin nombre (se muestra su id). Es presentación: no cambia nada del juego.
     pub nombre: String,
+    /// Solo el carro de acarreo: el instante de su última salida, o de cuando quedó disponible por primera vez (de ahí cuenta la espera de `ACARREO`).
+    pub ultima_salida: Instante,
 }
 
 impl ReglasFlota {
@@ -326,6 +328,7 @@ impl Caravana {
             de_campamento: false,
             encargo: None,
             nombre: String::new(),
+            ultima_salida: 0,
         }
     }
 

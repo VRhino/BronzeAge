@@ -385,7 +385,7 @@ impl Nucleo {
                 _ => {}
             }
         }
-        // El carro en casa sale en cuanto el almacén local tiene para llenarlo, no solo al llenarse ese almacén: desde el 2026-11-05 (almacenes al doble, carros igual) el
+        // El carro en casa sale en cuanto el almacén local tiene para llenarlo o ha pasado la espera de `ACARREO` (aquí, cada minuto), no solo al llenarse ese almacén: desde el 2026-11-05 (almacenes al doble, carros igual) el
         // almacén local es mayor que el carro y guarda lo que se extrae mientras el carro va y viene.
         let con_carro: Vec<u64> = self.estado.asentamientos[&id].economia.pueblos.iter().filter(|p| p.carro.is_some()).map(|p| p.id).collect();
         for pueblo in con_carro {

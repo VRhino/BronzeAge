@@ -151,6 +151,8 @@ pub struct ReglasFlota {
     /// `CARAVANA_PREPARACION.minimoMinutos` (ms): ninguna caravana lanzada a mano sale antes (2026-11-23, «Tamaños y distancias del mapa», bloque E).
     pub preparacion_minima: i64,
     pub max_programacion: i64,
+    /// `ACARREO.esperaMinutos` (ms): el carro de acarreo sale con lo que haya si lleva tanto en casa o desde su última salida.
+    pub espera_acarreo: i64,
     /// Liderazgo de escolta por caja de Mercado (nivel interno 1, 2, 3).
     pub liderazgo_por_nivel_mercado: Vec<i64>,
     pub militar: DefCategoria,
@@ -307,6 +309,7 @@ impl Reglas {
             k_preparacion_por_carro: num(&prep, "kPorCarro") as i64 * MS_POR_MINUTO,
             preparacion_minima: num(&prep, "minimoMinutos") as i64 * MS_POR_MINUTO,
             max_programacion: num(&prep, "maxProgramacionDias") as i64 * 24 * 60 * MS_POR_MINUTO,
+            espera_acarreo: num(&b("ACARREO"), "esperaMinutos") as i64 * MS_POR_MINUTO,
             liderazgo_por_nivel_mercado: esc["liderazgoPorNivelMercado"].as_array().expect("liderazgoPorNivelMercado").iter().map(|x| x.as_i64().expect("liderazgo")).collect(),
             militar: categoria("militar"),
             construccion: categoria("construccion"),

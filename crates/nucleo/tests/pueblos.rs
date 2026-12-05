@@ -464,7 +464,7 @@ fn una_caravana_adjunta_tambien_lleva_materiales() {
 // ───────────────────────────── 3. Extraer, llenar y acarrear ─────────────────────────────
 
 #[test]
-fn el_pueblo_extrae_contra_su_almacen_y_el_carro_sale_lleno_vuelca_en_la_madre_y_vuelve_vacio() {
+fn el_pueblo_extrae_contra_su_almacen_y_el_carro_sale_a_la_espera_vuelca_en_la_madre_y_vuelve_vacio() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);
     let (plaza, cobre) = (e.plaza, e.cobre);
@@ -489,8 +489,9 @@ fn el_pueblo_extrae_contra_su_almacen_y_el_carro_sale_lleno_vuelca_en_la_madre_y
     assert_eq!(e.pueblo(id).nodo(), Some(cobre));
     let sale = hechos(&e.n, "acarreo.sale");
     let (sale_en, carga) = (sale[0].0, dato(&sale[0], "carga"));
-    assert_eq!(carga, 500_000, "solo sale con el carro lleno");
-    // Desde el 2026-11-05 el almacén local (1.000) es el doble que el carro: sale en cuanto tiene para llenarlo, sin esperar a que se llene el almacén.
+    // Con lo poco que da el nodo no llena el carro: sale a los 30 minutos de estar disponible (ACARREO.esperaMinutos) con lo que haya.
+    assert_eq!(sale_en - activo_desde, 30 * MIN);
+    assert!(0 < carga && carga < 500_000, "{carga}");
     assert!(hechos(&e.n, "pueblo.almacen_lleno").iter().all(|h| h.0 > sale_en), "sale antes de que se llene el almacén local");
     // El viaje es el de una caravana: plan por el mapa real a 24 u/min (el buey) hasta la plaza madre, sin la ventaja del camino aunque su ruta
     // ya esté en la red (decisión del autor del 2026-10-29: con ella iba al doble).
@@ -506,13 +507,13 @@ fn el_pueblo_extrae_contra_su_almacen_y_el_carro_sale_lleno_vuelca_en_la_madre_y
     assert!(e.n.red_de_caminos().ruta(plaza as u32, id as u32).is_some(), "su ruta está en la red de caminos");
     assert!((llega_en - sale_en - esperado).abs() < 1_000, "tarda lo que su ruta a 24 u/min: {} frente a {}", llega_en - sale_en, esperado);
     // El almacén de la madre admite 800 de cada recurso (desde el 2026-11-05): cabe todo.
-    assert_eq!((ingresado, perdido), (500_000, 0));
+    assert_eq!((ingresado, perdido), (carga, 0));
     // Lo que el carro vuelca en la madre no se cuenta otra vez: el contador es lo que salió del nodo, en los carros y en el almacén del pueblo.
     let salido: i64 = hechos(&e.n, "acarreo.sale").iter().map(|h| dato(h, "carga")).sum::<i64>() + e.pueblo(id).almacen.cantidad(Cobre);
     assert_eq!(extraido(&e) as i64 * 1_000, salido);
     // La ventana de la solvencia guarda lo que traía el carro, también lo que no cupo (2026-11-01), en la hora de la llegada.
     let eco = e.n.economia(plaza).unwrap();
-    assert_eq!(eco.ingresos_acarreo, vec![IngresoAcarreo { recurso: Cobre, hora: llega_en / HORA, cantidad: 500_000 }]);
+    assert_eq!(eco.ingresos_acarreo, vec![IngresoAcarreo { recurso: Cobre, hora: llega_en / HORA, cantidad: carga }]);
     let vuelve = hechos(&e.n, "acarreo.vuelve");
     // Dentro de la madre descarga 2 min (un carro a `tiempoDescarga`, nunca menos de `paradaMinimaMinutos`) y vuelve vacío por la misma ruta, en el mismo tiempo.
     assert_eq!((dato(&vuelve[0], "caravana"), vuelve[0].0 - llega_en), (carro as i64, llega_en - sale_en + 2 * MIN), "descarga 2 min y vuelve en lo que tardó");
@@ -521,7 +522,7 @@ fn el_pueblo_extrae_contra_su_almacen_y_el_carro_sale_lleno_vuelca_en_la_madre_y
     assert!((c.posicion.dist(sitio) - e.n.radio_en(sitio)).abs() <= 2, "vuelve al borde de su pueblo, donde entra");
     assert!(e.n.caravana(carro).unwrap().contenido.is_empty());
     // Con el carro en casa y el almacén vacío, todo vuelve a empezar; mientras tanto, el almacén de la madre guarda lo que entró.
-    assert!(e.almacen(Cobre) >= 400_000 || hechos(&e.n, "acarreo.sale").len() > 1);
+    assert!(e.almacen(Cobre) >= carga || hechos(&e.n, "acarreo.sale").len() > 1);
 }
 
 #[test]
@@ -540,10 +541,52 @@ fn con_el_almacen_de_la_madre_lleno_el_acarreo_se_pierde_pero_cuenta_para_la_sol
         e.n.avanzar_hasta(t);
     }
     let llega = &hechos(&e.n, "acarreo.llega")[0];
-    assert_eq!((dato(llega, "carga"), dato(llega, "perdido")), (0, 500_000), "todo se pierde contra un almacén lleno");
+    let perdido = dato(llega, "perdido");
+    assert_eq!((dato(llega, "carga"), perdido > 0), (0, true), "todo se pierde contra un almacén lleno");
     // Lo que trae el carro cuenta para la solvencia aunque no quepa (decisión del autor del 2026-11-01; antes, solo lo que cupo).
     let traido: i64 = e.n.economia(plaza).unwrap().ingresos_acarreo.iter().map(|i| i.cantidad).sum();
-    assert_eq!(traido, 500_000, "la plaza con el almacén lleno sigue siendo solvente con su pueblo");
+    assert_eq!(traido, perdido, "la plaza con el almacén lleno sigue siendo solvente con su pueblo");
+    assert!(e.pueblo(id).carro.is_some());
+}
+
+#[test]
+fn con_poco_en_el_almacen_el_carro_no_sale_antes_de_30_minutos_y_el_que_se_repone_cuenta_desde_que_esta_en_casa() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let id = e.pueblo_levantado();
+    let desde = hechos(&e.n, "pueblo.completado")[0].0;
+    let carro = e.pueblo(id).carro.unwrap();
+    assert_eq!(e.n.caravana(carro).unwrap().ultima_salida, desde, "el carro nuevo cuenta desde que está disponible");
+    e.n.avanzar_hasta(desde + 30 * MIN - 1);
+    assert!(e.pueblo(id).almacen.cantidad(Cobre) > 0 && hechos(&e.n, "acarreo.sale").is_empty(), "con algo pero sin llenar no sale antes");
+    e.n.avanzar_hasta(desde + 30 * MIN);
+    let sale = hechos(&e.n, "acarreo.sale");
+    assert_eq!((sale.len(), sale[0].0), (1, desde + 30 * MIN));
+    assert_eq!(e.n.caravana(carro).unwrap().ultima_salida, desde + 30 * MIN, "cada salida reinicia la cuenta");
+    // La foto guarda el instante.
+    let vuelta = nucleo::Estado::deserializar(&e.n.estado().serializar(), &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
+    assert_eq!(vuelta.comercio.flota, e.n.estado().comercio.flota);
+    // El carro repuesto empieza su cuenta al reponerse.
+    let t = e.n.ahora();
+    assert!(e.n.aplicar_perdida_de_carros(t, carro, &[0]).unwrap().destruida);
+    e.avanzar(MIN);
+    let nuevo = e.pueblo(id).carro.expect("repuesto");
+    assert_eq!(e.n.caravana(nuevo).unwrap().ultima_salida, t + MIN, "desde el minuto en que la madre lo repuso");
+}
+
+#[test]
+fn si_la_espera_vence_con_el_carro_fuera_sale_al_volver_y_nunca_sale_vacio() {
+    let m = con_mundo!();
+    let mut a = arranque(m, 7);
+    // Con una espera de 1 minuto vence siempre durante el viaje (la descarga en la madre ya dura 2).
+    std::sync::Arc::make_mut(&mut a.reglas.economia.comercio).flota.espera_acarreo = MIN;
+    let mut e = montar_con(Nucleo::nuevo(a), m, 2);
+    let id = e.pueblo_levantado();
+    e.avanzar(3 * HORA);
+    let (sale, vuelve) = (hechos(&e.n, "acarreo.sale"), hechos(&e.n, "acarreo.vuelve"));
+    assert!(vuelve.len() >= 2 && sale.len() > vuelve.len() - 1, "{} salidas, {} vueltas", sale.len(), vuelve.len());
+    assert_eq!(sale[1].0, vuelve[0].0, "la espera venció fuera: sale en cuanto vuelve");
+    assert!(sale.iter().all(|h| dato(h, "carga") > 0), "nunca sale vacío");
     assert!(e.pueblo(id).carro.is_some());
 }
 
