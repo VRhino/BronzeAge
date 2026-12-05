@@ -1187,6 +1187,8 @@ fn con_pueblo_marcado(m: &M, semilla: u64) -> (Esc, u64) {
     // El almacén local de antes (500, el del carro): desde el 2026-11-05 mide 1.000 y su mitad protegida es justo lo que llena el carro, así que el pueblo apenas pasa de ella.
     let mut arr = arranque(m, semilla);
     std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).pueblos.capacidad_almacen = 500_000;
+    // El saqueo se mide con el almacén por encima de su mitad: el carro sale solo lleno, sin la salida a los 30 minutos (2026-12-05).
+    std::sync::Arc::make_mut(&mut arr.reglas.economia.comercio).flota.espera_acarreo = i64::MAX;
     let mut n = Nucleo::nuevo(arr);
     let mapa = nucleo::economia::Mapa::de(&m.0);
     // El nodo más rico que tenga un sitio al lado: los de poca reserva se vacían en la primera hora y el pueblo no llega a la mitad de su almacén.
