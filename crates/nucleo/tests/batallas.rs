@@ -875,12 +875,12 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     let mut x = contra_bandidos();
     let (ana, id) = (x.ana, x.id);
     let b = x.n.batalla(id).unwrap();
-    // El ticket: los bandidos son una escuadra de milicia sin dueño ni Facción, con las unidades de su nivel; nadie ayuda a los bandidos.
+    // El ticket: un campamento de bandidos y su nivel, sin defensores (lo que hay dentro lo pone Conquest con su plantilla; 2026-12-03); nadie ayuda a los bandidos.
     assert!(matches!(b.ticket.contexto, combate::ciclo::Contexto::CampamentoBandidos { campamento, .. } if u64::from(campamento) == x.campamento));
-    assert_eq!((b.ticket.defensor.faccion, b.ticket.defensor.participantes.len()), (None, 0));
-    let bandidos = &b.ticket.defensor.sin_heroe[0];
-    assert_eq!((bandidos.tropa, bandidos.dueno, bandidos.efectivos), (Tropa::MiliciaLanceros, None, combate::Reglas::cargar().bandidos.niveles[1].unidades));
-    assert!(bandidos.id > ana.1, "tiene un id de la partida, que no es de ningún héroe");
+    assert_eq!((b.ticket.defensor.faccion, b.ticket.defensor.participantes.len(), b.ticket.defensor.sin_heroe.len()), (None, 0, 0));
+    let publicado = nucleo::proyeccion::batalla::ticket(&x.n, b);
+    let Some(contrato::v1::contexto_estrategico::Tipo::CampamentoBandidos(ctx)) = publicado.contexto_estrategico.and_then(|c| c.tipo) else { panic!("contexto de bandidos") };
+    assert_eq!(ctx.nivel, 2, "el nivel del campamento va en el contexto");
     assert_eq!(b.bloqueo.campamento, Some(x.campamento as u32));
     assert_eq!(hechos(&x.n, "evento_pve.abierta").len(), 1);
     assert!(hechos(&x.n, "batalla.abierta").is_empty(), "contra bandidos el prefijo es evento_pve.");
@@ -1057,7 +1057,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
         ("escuadra.formacion", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].formacion = 3)),
         ("escuadra.formaciones", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].formaciones ^= 0b10)),
         ("plaza", batalla(|b| b.ticket.plaza = Some(combate::ciclo::PlazaCongelada { layout_version: 3, unidades_por_celda: 3, edificios: vec![], recintos: vec![] }))),
-        ("sin_heroe", batalla(|b| b.ticket.defensor.sin_heroe[0].efectivos -= 1)),
+        ("sin_heroe", batalla(|b| b.ticket.defensor.sin_heroe.push(combate::ciclo::EscuadraEnBatalla::sin_dueno(99, Tropa::Granjeros, 10)))),
         ("incorporacion.lado", batalla(|b| b.incorporaciones[0].lado = Lado::Defensor)),
         ("incorporacion.secuencia", batalla(|b| b.incorporaciones[0].secuencia += 1)),
         ("salidas", batalla(|b| b.salidas.push(combate::ciclo::Salida { heroe: 1, motivo: MotivoSalida::Abandono, derrotado: true, en: 3 }))),

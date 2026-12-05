@@ -147,7 +147,7 @@ pub(super) struct Apertura {
     contexto: Contexto,
     punto: Punto,
     iniciada_por: u64,
-    atacante: BandoDeTicket,
+    pub(super) atacante: BandoDeTicket,
     defensor: BandoDeTicket,
     bloqueo: Bloqueo,
     /// Solo un asedio: la plaza como está al abrir.
@@ -468,14 +468,15 @@ impl Nucleo {
         }
     }
 
-    /// La escuadra de milicia con las unidades del nivel de un campamento de bandidos, sin dueño ni Facción.
+    /// La escuadra de milicia con las unidades del nivel de un campamento de bandidos, sin dueño ni Facción: la del acoso a una columna.
     fn bandidos_en_batalla(&self, campamento: u64) -> EscuadraEnBatalla {
         let nivel = self.estado.combate.bandidos[&campamento].nivel;
         let unidades = combate::bandidos::nivel_de(&self.estado.reglas.economia.combate, nivel).unidades;
         EscuadraEnBatalla::sin_dueno(SIN_ID, militar::Tropa::MiliciaLanceros, unidades)
     }
 
-    /// Contra un campamento de bandidos defiende una escuadra de milicia con las unidades de su nivel, sin dueño ni Facción.
+    /// Contra un campamento de bandidos el bando defensor va vacío: el ticket solo dice que es un campamento y de qué nivel (`ContextoCampamentoBandidos.nivel`,
+    /// en la proyección), y lo que hay dentro —sus escuadras, sus banderas y dónde forman— lo pone Conquest con la plantilla de ese nivel (autor, 2026-12-03).
     pub(super) fn apertura_de_campamento(&self, t: Instante, heroe: u64, id: u64, x: u64) -> Apertura {
         let c = &self.estado.combate.bandidos[&x];
         Apertura {
@@ -483,7 +484,7 @@ impl Nucleo {
             punto: c.posicion,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
-            defensor: BandoDeTicket::nuevo(None, vec![], vec![self.bandidos_en_batalla(x)]),
+            defensor: BandoDeTicket::nuevo(None, vec![], vec![]),
             bloqueo: Bloqueo { ejercitos: vec![id], campamento: Some(x as u32), ..Default::default() },
             plaza: None,
         }
@@ -648,7 +649,7 @@ impl Nucleo {
         id
     }
 
-    /// De dónde llegaba cada bando (atacante, defensor) al abrir, para el recorte del lugar (entrada 78). Solo campo abierto y caravana; lo que no se mueve
+    /// De dónde llegaba cada bando (atacante, defensor) al abrir, para el recorte del lugar (entrada 78). Campo abierto, caravana y el atacante de un campamento de bandidos; lo que no se mueve
     /// sobre un plan (un campamento de bandidos, una caravana parada) no tiene procedencia.
     fn procedencias_de(&self, t: Instante, b: &Batalla) -> [Option<Punto>; 2] {
         let columna = |id: Option<&u64>| id.and_then(|id| self.estado.ejercitos.get(id)).and_then(|e| super::lugar::procedencia_en(&e.plan, t));
@@ -666,6 +667,8 @@ impl Nucleo {
         let (ej, ka) = (&b.bloqueo.ejercitos, &b.bloqueo.caravanas);
         match b.ticket.contexto {
             Contexto::CampoAbierto { .. } => [columna(ej.first()), columna(ej.get(1))],
+            // Contra un campamento: el atacante llega por su plan; el campamento no se mueve (va en el centro del campo, en Conquest).
+            Contexto::CampamentoBandidos { .. } => [columna(ej.first()), None],
             // El acoso: atacan los bandidos de un campamento y defiende la columna.
             Contexto::Caravana { .. } if b.bloqueo.campamento.is_some() => [None, columna(ej.first())],
             Contexto::Caravana { .. } => [columna(ej.first()), caravana(ka.first())],

@@ -72,6 +72,9 @@ message ContextoCaravana {
 message ContextoCampamentoBandidos {
   string campamento_id = 1;
   Punto punto = 2;
+  // 2026-12-03: el nivel del campamento (1..3). Lo que hay dentro (escuadras, banderas, dónde forman) lo pone Conquest con la plantilla de ese nivel;
+  // el motor no manda defensores. 0 si el campamento ya no existe (una batalla cerrada).
+  uint32 nivel = 3;
 }
 
 // Saqueo de un pueblo extractor: nunca de conquista; el pueblo protege el 50 % de su capacidad.
