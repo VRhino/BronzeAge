@@ -366,11 +366,11 @@ mod pruebas {
     }
 
     #[test]
-    fn el_consumo_es_una_decima_por_habitante_y_el_racionamiento_lo_baja() {
+    fn el_consumo_es_una_centesima_por_habitante_y_el_racionamiento_lo_baja() {
         let r = Reglas::cargar().poblacion;
         let p = Poblacion::nueva(&r);
-        assert_eq!(p.comida_prevista(&r, UNO, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, 2_000)], "20 habitantes × 0,1, solo de trigo");
-        assert_eq!(p.comida_prevista(&r, 800_000, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, 1_600)]);
+        assert_eq!(p.comida_prevista(&r, UNO, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, 200)], "20 habitantes × 0,01, solo de trigo");
+        assert_eq!(p.comida_prevista(&r, 800_000, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, 160)]);
     }
 
     #[test]
@@ -392,14 +392,14 @@ mod pruebas {
 
     #[test]
     fn el_primer_ritmo_es_el_de_siempre_y_el_resto_guarda_lo_que_no_llega_a_persona() {
-        // 20 pesants, tasa 0,12 × comida 1 × espacio (1 − 20/150) = 0,104 → +2,08 por minuto: entran 2 y quedan 0,08.
+        // 20 pesants, tasa 0,024 × comida 1 × espacio (1 − 20/150) = 0,0208 → +0,416 por minuto: no entra nadie y queda 0,416 de resto.
         let r = Reglas::cargar().poblacion;
         let (mut p, e) = (Poblacion::nueva(&r), entorno());
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);
-        assert_eq!((p.pesants, p.restos[0]), (22, 80));
-        // El segundo minuto crece sobre 22,08 (con su resto), no sobre 22: +2,26 y el resto pasa a 0,34.
+        assert_eq!((p.pesants, p.restos[0]), (20, 416));
+        // El segundo minuto crece sobre 20,416 (con su resto), no sobre 20: +0,423 y el resto pasa a 0,839.
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);
-        assert_eq!((p.pesants, p.restos[0]), (24, 340));
+        assert_eq!((p.pesants, p.restos[0]), (20, 839));
     }
 
     #[test]
@@ -492,9 +492,9 @@ mod pruebas {
 
     #[test]
     fn la_saciedad_de_los_ejemplos_del_diseno_con_cada_bien_a_su_parte_entera() {
-        // 1000 pesants necesitan 100 por minuto sin saciedad (100_000 milésimas). Cada fila: lo que hay en el almacén, la saciedad y el % de la necesidad base que se come.
+        // 10.000 pesants necesitan 100 por minuto sin saciedad (100_000 milésimas). Cada fila: lo que hay en el almacén, la saciedad y el % de la necesidad base que se come.
         let r = Reglas::cargar().poblacion;
-        let p = con(1000, 0, 0, 100_000);
+        let p = con(10_000, 0, 0, 100_000);
         let filas: [(&[Recurso], i64); 5] = [
             (&[Trigo], UNO),
             (&[Trigo, Carne], 1_150_000),
@@ -514,8 +514,8 @@ mod pruebas {
     #[test]
     fn el_acompanamiento_come_su_parte_y_el_grueso_se_reparte_a_partes_iguales_entre_los_basicos() {
         let r = Reglas::cargar().poblacion;
-        // Con vino (2 por cada 1000 habitantes y minuto, entre la saciedad 1,3) y 3 básicos de sobra: S = 1 + 0,3 (vino) + 0,15 (carne) + 0,15 (pan).
-        let p = con(1000, 0, 0, 100_000);
+        // Con vino (2 por cada 10.000 habitantes y minuto, entre la saciedad 1,3) y 3 básicos de sobra: S = 1 + 0,3 (vino) + 0,15 (carne) + 0,15 (pan).
+        let p = con(10_000, 0, 0, 100_000);
         let mut a = con_de_sobra(&[Trigo, Carne, Pan, Vino]);
         let s = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).saciedad;
         assert_eq!(s, 1_600_000);
@@ -528,7 +528,7 @@ mod pruebas {
     #[test]
     fn un_basico_que_no_llega_a_su_parte_lo_ponen_los_demas() {
         let r = Reglas::cargar().poblacion;
-        let p = con(1000, 0, 0, 100_000);
+        let p = con(10_000, 0, 0, 100_000);
         // El trigo tiene 10 de los 25,6 de su parte: carne y pan ponen cada uno la mitad de lo que falta. Con carne y pan, S = 1,3 y la necesidad, 76.923.
         let mut a = con_bienes(&[(Trigo, 10_000), (Carne, 10_000_000), (Pan, 10_000_000)]);
         let prevista = p.comida_prevista(&r, UNO, &[], &a);
@@ -544,8 +544,8 @@ mod pruebas {
     #[test]
     fn una_cobertura_a_medias_da_medio_aporte_y_medio_salto_de_crecimiento() {
         let r = Reglas::cargar().poblacion;
-        // La nobleza pide vino a 2 por 1000 habitantes y minuto entre la saciedad; hay solo 1 de vino en el almacén: cobertura = 1 / (2 / S), y S = 1 + 0,3 × cobertura (punto fijo).
-        let mut p = con(0, 0, 1000, 100_000);
+        // La nobleza pide vino a 2 por 10.000 habitantes y minuto entre la saciedad; hay solo 1 de vino en el almacén: cobertura = 1 / (2 / S), y S = 1 + 0,3 × cobertura (punto fijo).
+        let mut p = con(0, 0, 10_000, 100_000);
         let mut a = con_bienes(&[(Trigo, 10_000_000), (Vino, 1_000)]);
         let Nutrido { modificadores: m, saciedad: s, .. } = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
         let cobertura = razon(1_000, razon(2_000, s));
@@ -572,16 +572,16 @@ mod pruebas {
     #[test]
     fn con_el_trigo_pausado_y_nada_mas_la_plaza_pasa_hambre_y_con_otros_basicos_no() {
         let r = Reglas::cargar().poblacion;
-        let (mut p, mut a) = (con(400, 0, 0, 100_000), con_de_sobra(&[Trigo]));
+        let (mut p, mut a) = (con(4_000, 0, 0, 100_000), con_de_sobra(&[Trigo]));
         let Nutrido { modificadores: m, saciedad: s, .. } = p.nutrir(&r, &entorno(), &[Trigo], &mut a, &mut vec![]);
         assert_eq!((m, s, a.disponible(Trigo)), (SIN_BIENES, UNO, 10_000_000), "no se come el trigo pausado");
         assert_eq!(p.nutricion, 100_000 - r.hambre.degradacion_sin_comida, "sin red: suministro 0");
         // Con pan y carne el grueso se reparte entre los dos y no pasa hambre.
-        let (mut q, mut b) = (con(400, 0, 0, 90_000), con_de_sobra(&[Trigo, Pan, Carne]));
+        let (mut q, mut b) = (con(4_000, 0, 0, 90_000), con_de_sobra(&[Trigo, Pan, Carne]));
         q.nutrir(&r, &entorno(), &[Trigo], &mut b, &mut vec![]);
         assert_eq!(q.nutricion, 90_000 + r.hambre.regeneracion_por_minuto);
         // Con solo carne y a medias de lo que necesita, la nutrición baja en proporción a lo que falta: 20 de los 40 · 1/1,15 (S: la carne cubre toda su parte, 0,15) = 34,8.
-        let (mut t, mut c) = (con(400, 0, 0, 100_000), con_bienes(&[(Carne, 20_000)]));
+        let (mut t, mut c) = (con(4_000, 0, 0, 100_000), con_bienes(&[(Carne, 20_000)]));
         let s = t.nutrir(&r, &entorno(), &[Trigo], &mut c, &mut vec![]).saciedad;
         assert_eq!(c.disponible(Carne), 0);
         assert_eq!(t.nutricion, 100_000 - por(r.hambre.degradacion_sin_comida, UNO - razon(20_000, razon(40_000, s))));
@@ -596,8 +596,8 @@ mod pruebas {
             p.crecer(&r, &e, [m, UNO, UNO], &mut vec![]);
             continua(&p) - 20_000
         };
-        assert_eq!(crecimiento(UNO), 2_080);
-        assert_eq!(crecimiento(1_800_000), 3_744, "2,08 × 1,8");
+        assert_eq!(crecimiento(UNO), 416);
+        assert_eq!(crecimiento(1_800_000), 749, "0,416 × 1,8");
     }
 
     #[test]
@@ -609,8 +609,8 @@ mod pruebas {
             p.crecer(&r, &e, SIN_BIENES, &mut vec![]);
             continua(&p) - 20_000
         };
-        assert_eq!(crecimiento(100_000), 2_080);
-        assert_eq!(crecimiento(1), 2_080 / 5, "con la nutrición apenas por encima de 0 el factor es 0,2");
+        assert_eq!(crecimiento(100_000), 416);
+        assert_eq!(crecimiento(1), 83, "con la nutrición apenas por encima de 0 el factor es 0,2");
         assert!(crecimiento(50_000) > crecimiento(1) && crecimiento(50_000) < crecimiento(100_000));
     }
 
@@ -639,8 +639,9 @@ mod pruebas {
         let r = Reglas::cargar().poblacion;
         let (mut p, mut e) = (Poblacion::nueva(&r), entorno());
         e.techo = 21_000;
+        p.restos[0] = 900;
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);
-        assert_eq!(continua(&p), 21_000, "el bruto de 2,08 se recorta a lo que cabe bajo el techo");
+        assert_eq!(continua(&p), 21_000, "el bruto de 0,416 sobre 20,9 se recorta a lo que cabe bajo el techo");
         assert_eq!((p.pesants, p.restos[0]), (21, 0), "y la persona entera entra");
         e.techo = 10_000;
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);

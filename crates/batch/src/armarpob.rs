@@ -137,7 +137,7 @@ fn parametros(x: &Entrada) -> Vec<informe::Parametro> {
         parametro("Hash del mundo", x.c.mundo.hash()),
         parametro("Escenario", "todas las plazas fundadas a la vez (t = 0), cada una de una Facción distinta; un bucle global por minuto avanza todas (competencia por nodos y parcelas)"),
         parametro("Colocación", format!("hasta {} candidatos a {}-{} u de un campamento (plazas repartidas por igual entre los {}), el primero Verde o el mejor Ámbar, descartando los sitios sin ninguna parcela de bosque a 10 u o menos (la plaza caería en ruinas: P1, 2026-10-18); hasta {} rondas si ninguno es fundable", sp::CANDIDATOS, sp::ANILLO_CAMPAMENTO.0 / 1000, sp::ANILLO_CAMPAMENTO.1 / 1000, x.mapa.campamentos.len(), sp::MAX_RONDAS)),
-        parametro("Materiales iniciales", "FUNDACION.materialesIniciales (madera 50, piedra 20, trigo 100, oro 100) y 3 Viviendas iniciales"),
+        parametro("Materiales iniciales", "FUNDACION.materialesIniciales (madera 50, piedra 20, trigo 10, oro 100) y 3 Viviendas iniciales"),
         parametro("Zona de cada plaza", format!("disco de {} al fundar, +{} por edificio completado, techos por nivel alcanzado {} u; SIN recorte por vecinas", u(t.radio_inicial), u(t.crecimiento_por_edificio), techos)),
         parametro("Regeneración de nodos", format!("{} min (REGENERACION_NODOS)", crate::economia::REGENERA_MINERAL_MIN)),
         parametro("Exterior", "fertilidad 1,0; sin tecnologías; nivel de Facción 1; 1 ciudadano; capital sin distancia; sin guarnición; factores extra 1,0; Era I (los recintos de muralla son de la economía de la plaza)"),

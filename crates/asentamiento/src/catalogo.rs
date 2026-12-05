@@ -405,9 +405,9 @@ mod pruebas {
         let granja = c.tipo(Tipo::Granja);
         // El arranque rápido (2026-10-28): Vivienda 10, Granja 5 y Leñera 2 minutos a nivel 1.
         assert_eq!((granja.trabajadores, granja.tiempo_minutos, c.tipo(Tipo::Lenera).tiempo_minutos), (4_000, 5, 2));
-        // La Granja no sube de nivel y da 80 de trigo por minuto, 2/3 de los 120 de antes (2026-11-11, decisión del autor).
+        // La Granja no sube de nivel y da 8 de trigo por minuto (÷10 desde el 2026-12-05, Comida y logística; 80 desde el 2026-11-11, decisión del autor).
         let trigo: Vec<Mil> = granja.niveles.iter().map(|n| n.produccion_base_trigo).collect();
-        assert_eq!(trigo, vec![80_000], "un solo nivel, 80 por minuto");
+        assert_eq!(trigo, vec![8_000], "un solo nivel, 8 por minuto");
         assert_eq!(c.tipo(Tipo::Almacen).capacidad_por_recurso, 600_000, "almacenes al doble desde el 2026-11-05");
         assert_eq!(c.tipo(Tipo::Palacio).nivel(3).unwrap().capacidad_nobles, 400_000);
         assert_eq!(c.tipo(Tipo::Granero).nivel(4).unwrap().capacidad_trigo, 12_000_000);

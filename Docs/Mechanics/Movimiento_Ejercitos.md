@@ -322,7 +322,7 @@ El bloque `LIDERAZGO` vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12 (
 ```json
 {
   "capacidadCarroPorJugador": 500,
-  "capacidadViveresPorHeroe": 350,
+  "capacidadViveresPorHeroe": 35,
   "factorConsumoEnMarcha": 0.25,
   "factorConsumoEstacionado": 0.1,
   "umbralNarrarReposte": 0.5,
@@ -366,7 +366,7 @@ El bloque `LIDERAZGO` vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12 (
 ```json
 {
   "velocidadJugador": 66,
-  "consumoPorParticipante": 0.5,
+  "consumoPorParticipante": 0.05,
   "radioPuerta": 1,
   "vidaPeticionUnionSegundos": 10,
   "radioInspeccion": 8,

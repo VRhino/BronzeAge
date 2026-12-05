@@ -278,7 +278,7 @@ Si tras caer la plaza la Facción perdedora **no conserva ningún asentamiento**
 <!-- parametros:MILITAR -->
 ```json
 {
-  "racionPorSoldadoPorMinuto": 0.15,
+  "racionPorSoldadoPorMinuto": 0.015,
   "regeneracionMoralPorMinuto": 5,
   "degradacionMoralSinRacion": 20,
   "desercionFraccionPorMinutoSinMoral": 0.05,

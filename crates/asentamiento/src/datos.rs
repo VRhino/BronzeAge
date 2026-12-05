@@ -490,8 +490,8 @@ mod pruebas {
     fn las_reglas_cargan_con_las_cifras_de_mechanics() {
         let r = Reglas::cargar();
         let p = &r.poblacion;
-        assert_eq!((p.pesants_inicial, p.tasa_pesants, p.tasa_artesanos, p.tasa_nobleza), (20_000, 120_000, 150_000, 10_000));
-        assert_eq!((p.consumo_por_habitante, p.min_ciudadanos_nobleza), (100_000, 3));
+        assert_eq!((p.pesants_inicial, p.tasa_pesants, p.tasa_artesanos, p.tasa_nobleza), (20_000, 24_000, 30_000, 2_000));
+        assert_eq!((p.consumo_por_habitante, p.min_ciudadanos_nobleza), (10_000, 3));
         assert_eq!((p.hambre.nutricion_inicial, p.hambre.regeneracion_por_minuto, p.hambre.degradacion_sin_comida), (100_000, 5_000, 20_000));
         assert_eq!((p.hambre.factor_crecimiento_minimo, p.hambre.muerte_por_minuto, p.hambre.muerte_nobleza_por_minuto), (200_000, 50_000, 10_000));
         assert_eq!((p.impuesto_pesants, p.impuesto_artesanos, p.impuesto_nobleza), (4_000, 15_000, 60_000));
@@ -502,7 +502,7 @@ mod pruebas {
         assert_eq!(bien(Recurso::Trigo), &BienDeConsumo { recurso: Recurso::Trigo, categoria: Categoria::Basico, aporte: 0, clases: [false; 3], modificador: UNO });
         assert_eq!((bien(Recurso::Queso).clases, bien(Recurso::Vino).clases, bien(Recurso::Aceite).aporte), ([false, true, false], [false, false, true], 500_000));
         assert_eq!((bien(Recurso::Cerveza).categoria, bien(Recurso::Cerveza).aporte, bien(Recurso::AceiteSesamo).categoria), (Categoria::Intermedio, 300_000, Categoria::Lujo));
-        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 2_000));
+        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 200));
         assert_eq!(r.capacidad_inicial, 800_000, "almacenes al doble desde el 2026-11-05");
         assert_eq!(r.politicas.catalogo.len(), 14);
         assert_eq!(r.politicas.slots["gobernador"].maximo, 5);

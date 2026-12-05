@@ -176,7 +176,7 @@ fn escenario_con(m: &M, unity: bool) -> Esc {
         // Una Vivienda más: holgura de población para reclutar sea cual sea lo que la zona pone a producir.
         x.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Vivienda });
     }
-    let t = x.n.ahora() + 9 * HORA;
+    let t = x.n.ahora() + 16 * HORA;
     x.n.avanzar_hasta(t);
     for plaza in [x.a, x.b] {
         x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });

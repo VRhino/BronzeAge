@@ -203,7 +203,7 @@ fn h4_repostar_en_una_plaza() {
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
     x.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Recurso::Trigo, cantidad: 1_000_000 });
-    let (_, h) = x.columna("ana", 1, x.posicion(a), 50_000);
+    let (_, h) = x.columna("ana", 1, x.posicion(a), 5_000);
     x.cumple(Dueno::Heroe(h), "H4", |x| {
         x.ok("ana", Comando::Repostar { heroe: h, asentamiento: a });
     });

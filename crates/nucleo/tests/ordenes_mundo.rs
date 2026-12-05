@@ -99,7 +99,7 @@ impl Prep {
     /// Una columna de administración de la cuenta (con su héroe de campo): (columna, héroe).
     fn columna(&mut self, cuenta: &str, faccion: u32, p: Punto) -> (u64, u64) {
         let t = self.n.ahora();
-        let id = self.n.crear_ejercito(t, cuenta, faccion, p, 500, 100_000).unwrap();
+        let id = self.n.crear_ejercito(t, cuenta, faccion, p, 500, 10_000).unwrap();
         (id, self.n.ejercito(id).unwrap().columna.lider)
     }
     /// Funda una plaza de la cuenta en `p` con una columna de fundación, y la cuenta tiene en ella un Gobernador de oficio (5E: sus órdenes de plaza pasan la matriz real).

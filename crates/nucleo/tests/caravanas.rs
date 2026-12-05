@@ -1081,8 +1081,8 @@ fn el_mercado_de_mercenarios_vende_reposta_y_se_repone_solo_si_algo_cambio() {
     let antes = e.n.estado().ejercitos[&col].columna.viveres.valor_en(e.n.ahora());
     e.ok("ana", Comando::RepostarEnCampamento { heroe: ana, campamento: 0 });
     let r = hechos(&e.n, "mercenarios.repostado");
-    assert_eq!((r.len(), dato(&r[0], "cantidad")), (1, 700_000 - antes));
-    assert_eq!(e.n.estado().ejercitos[&col].columna.viveres.valor_en(e.n.ahora()), 700_000);
+    assert_eq!((r.len(), dato(&r[0], "cantidad")), (1, 70_000 - antes));
+    assert_eq!(e.n.estado().ejercitos[&col].columna.viveres.valor_en(e.n.ahora()), 70_000);
     assert_eq!(e.rechazada("ana", Comando::RepostarEnCampamento { heroe: ana, campamento: 0 }), rechazos::MERCENARIOS_VIVERES_LLENOS);
     assert_eq!(e.n.stock_de_campamento(0).unwrap(), stock0);
 

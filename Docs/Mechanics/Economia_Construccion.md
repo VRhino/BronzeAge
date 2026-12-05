@@ -777,13 +777,13 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 30
     },
     "tiempoConstruccionMinutos": 5,
-    "produccionBaseTrigo": 80,
+    "produccionBaseTrigo": 8,
     "trabajadoresRequeridos": 4,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 4,
         "recetas": [],
-        "produccionBaseTrigo": 80,
+        "produccionBaseTrigo": 8,
         "tamano": {
           "ancho": 2,
           "alto": 2
@@ -1673,7 +1673,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "harina",
-            "produccionBase": 10,
+            "produccionBase": 4,
             "consumePorUnidad": {
               "trigo": 0.5
             }
@@ -1695,7 +1695,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "pan",
-            "produccionBase": 10,
+            "produccionBase": 4,
             "consumePorUnidad": {
               "harina": 1
             }
@@ -1717,7 +1717,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "queso",
-            "produccionBase": 5,
+            "produccionBase": 4,
             "consumePorUnidad": {
               "leche": 2
             }
@@ -1739,14 +1739,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "vino",
-            "produccionBase": 8,
+            "produccionBase": 1,
             "consumePorUnidad": {
               "uva": 2
             }
           },
           {
             "produce": "cerveza",
-            "produccionBase": 8,
+            "produccionBase": 1,
             "consumePorUnidad": {
               "cebada": 2
             }
@@ -1768,14 +1768,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "aceite",
-            "produccionBase": 8,
+            "produccionBase": 1,
             "consumePorUnidad": {
               "aceituna": 2
             }
           },
           {
             "produce": "aceiteSesamo",
-            "produccionBase": 8,
+            "produccionBase": 1,
             "consumePorUnidad": {
               "sesamo": 2
             }
@@ -1979,7 +1979,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "materialesIniciales": {
     "madera": 50,
     "piedra": 20,
-    "trigo": 100,
+    "trigo": 10,
     "oro": 100
   },
   "viviendasIniciales": 3,
@@ -2033,16 +2033,16 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 {
   "pesants": {
     "inicial": 20,
-    "tasaCrecimientoBase": 0.12
+    "tasaCrecimientoBase": 0.024
   },
   "artesanos": {
-    "tasaCrecimientoBase": 0.15
+    "tasaCrecimientoBase": 0.03
   },
   "nobleza": {
     "minCiudadanos": 3,
-    "tasaCrecimientoBase": 0.01
+    "tasaCrecimientoBase": 0.002
   },
-  "consumoComidaPorHabitante": 0.1,
+  "consumoComidaPorHabitante": 0.01,
   "hambre": {
     "nutricionInicial": 100,
     "regeneracionPorMinuto": 5,
@@ -2073,7 +2073,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
     "aceite": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.5, "clases": ["nobleza"] },
     "aceiteSesamo": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.25, "clases": ["nobleza"] }
   },
-  "acompanamientoPorCabeza": 0.002
+  "acompanamientoPorCabeza": 0.0002
 }
 ```
 <!-- /parametros -->
@@ -2565,11 +2565,11 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "especieInicial": "vacuno",
     "saqueoRebano": 0.5,
     "cultivos": {
-      "trigo": { "produce": "trigo", "nivelMadre": 1, "corrales": false },
-      "vid": { "produce": "uva", "nivelMadre": 3, "corrales": false },
-      "oliva": { "produce": "aceituna", "nivelMadre": 4, "corrales": false },
-      "cebada": { "produce": "cebada", "nivelMadre": 3, "corrales": false },
-      "sesamo": { "produce": "sesamo", "nivelMadre": 4, "corrales": false },
+      "trigo": { "produce": "trigo", "nivelMadre": 1, "corrales": false, "produccion": 8 },
+      "vid": { "produce": "uva", "nivelMadre": 3, "corrales": false, "produccion": 2 },
+      "oliva": { "produce": "aceituna", "nivelMadre": 4, "corrales": false, "produccion": 1 },
+      "cebada": { "produce": "cebada", "nivelMadre": 3, "corrales": false, "produccion": 2 },
+      "sesamo": { "produce": "sesamo", "nivelMadre": 4, "corrales": false, "produccion": 1 },
       "ganado": { "produce": "piel", "nivelMadre": 1, "corrales": true, "granjas": false }
     }
   }
@@ -2584,10 +2584,10 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "topePorCorral": 40,
     "pieDeCriaPorCorral": 20,
     "crecimientoPorHora": 0.15,
-    "lechePorCabezaYHora": 12,
+    "lechePorCabezaYHora": 6,
     "productos": {
       "piel": 60,
-      "carne": 240
+      "carne": 60
     }
   }
 }

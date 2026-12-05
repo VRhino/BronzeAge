@@ -74,8 +74,8 @@ impl Escenario {
         (0..self.n)
             .map(|i| {
                 let p = c(rng.por_debajo(self.w as u64) as i64, rng.por_debajo(self.h as u64) as i64);
-                // Una columna come 125 por minuto en marcha y el aviso salta a 3.500: unas se quedan sin víveres y otras cruzan el aviso.
-                let viveres = if i % 2 == 0 { 20 + rng.por_debajo(300) as i64 } else { 3_550 + rng.por_debajo(700) as i64 };
+                // Una columna come 13 por minuto en marcha y el aviso salta a 350: unas se quedan sin víveres y otras cruzan el aviso.
+                let viveres = if i % 2 == 0 { 2 + rng.por_debajo(30) as i64 } else { 355 + rng.por_debajo(70) as i64 };
                 nucleo
                     .crear_ejercito(0, &format!("c{}", i % 7), (i % 4) as u32, p, 2_000 + rng.por_debajo(4_000) as i64, viveres)
                     .expect("alta")

@@ -192,7 +192,7 @@ impl Esc {
     /// Una columna de `faccion` en `p` (un ejército de un héroe): (columna, héroe).
     fn columna(&mut self, dueno: &str, faccion: u32, p: Punto) -> (u64, u64) {
         let t = self.n.ahora();
-        let id = self.n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
+        let id = self.n.crear_ejercito(t, dueno, faccion, p, 500, 10_000).unwrap();
         (id, self.n.ejercito(id).unwrap().columna.lider)
     }
     fn dar_escuadra(&mut self, heroe: u64, tropa: Tropa) -> u64 {

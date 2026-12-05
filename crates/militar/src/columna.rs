@@ -539,13 +539,13 @@ mod pruebas {
 
     #[test]
     fn sale_quieta_con_un_participante_y_su_consumo_de_acampada() {
-        let c = ejercito(7, &[1, 2], 350_000, Politica::Aceptar);
+        let c = ejercito(7, &[1, 2], 35_000, Politica::Aceptar);
         assert_eq!((c.tipo, c.lider, c.estado), (TipoColumna::Ejercito, 7, Estado::Estacionada));
         assert_eq!(c.participantes, vec![Participante { heroe: 7, unido_en: 0 }]);
-        // (45 soldados × 0,15 + 0,5) × 0,25 × 0,1 = 0,18125 → 181 milésimas por minuto.
-        assert_eq!(c.viveres.por_minuto, -181);
-        assert_eq!(c.viveres.valor_en(0), 350_000);
-        assert_eq!(c.viveres.maximo, Some(350_000));
+        // (45 soldados × 0,015 + 0,05) × 0,25 × 0,1 = 0,018125 → 18 milésimas por minuto.
+        assert_eq!(c.viveres.por_minuto, -18);
+        assert_eq!(c.viveres.valor_en(0), 35_000);
+        assert_eq!(c.viveres.maximo, Some(35_000));
     }
 
     #[test]
@@ -559,10 +559,10 @@ mod pruebas {
     #[test]
     fn marchar_cambia_el_consumo_sin_saltos_en_los_viveres() {
         let r = r();
-        let mut c = ejercito(7, &[1, 2], 350_000, Politica::Aceptar);
+        let mut c = ejercito(7, &[1, 2], 35_000, Politica::Aceptar);
         c.poner_estado(&r, 10 * MIN, Estado::Marchando, &soldados(TROPA));
-        assert_eq!(c.viveres.valor_en(10 * MIN), 350_000 - 1_810, "diez minutos acampada");
-        assert_eq!(c.viveres.por_minuto, -1_813, "en marcha es diez veces más: ≈ 1,8 por minuto");
+        assert_eq!(c.viveres.valor_en(10 * MIN), 35_000 - 180, "diez minutos acampada");
+        assert_eq!(c.viveres.por_minuto, -181, "en marcha es diez veces más: ≈ 0,18 por minuto");
         let fin = racion::se_acaban_en(&c.viveres, 10 * MIN).unwrap();
         assert_eq!(c.viveres.valor_en(fin), 0);
         assert!(c.viveres.valor_en(fin - 1) > 0, "se acaba en el primer instante con 0");
@@ -616,15 +616,15 @@ mod pruebas {
     #[test]
     fn unirse_en_campo_aporta_escuadras_carro_y_viveres_y_fecha_la_entrada() {
         let r = r();
-        let mut e = ejercito(7, &[1], 200_000, Politica::Aceptar);
-        let otra = personal(8, 8, &[2, 3], 300_000);
+        let mut e = ejercito(7, &[1], 20_000, Politica::Aceptar);
+        let otra = personal(8, 8, &[2, 3], 30_000);
         assert_eq!(e.unir_en_campo(&r, otra, 1_000, 5 * MIN, &soldados(TROPA)), Ok(false));
         assert_eq!(e.participantes, vec![Participante { heroe: 7, unido_en: 0 }, Participante { heroe: 8, unido_en: 5 * MIN }]);
         assert_eq!(e.escuadras, vec![1, 2, 3]);
         assert_eq!(e.carga[&Recurso::Trigo], 60_000, "la columna que se une no traía carga");
-        // Víveres: 200 − 5 min de acampada del ejército + 300, con la capacidad de dos héroes; el consumo, el de 63 soldados y 2 héroes.
-        assert_eq!(e.viveres.maximo, Some(700_000));
-        assert!(e.viveres.valor_en(5 * MIN) > 490_000 && e.viveres.valor_en(5 * MIN) < 500_000);
+        // Víveres: 20 − 5 min de acampada del ejército + 30, con la capacidad de dos héroes; el consumo, el de 63 soldados y 2 héroes.
+        assert_eq!(e.viveres.maximo, Some(70_000));
+        assert!(e.viveres.valor_en(5 * MIN) > 49_000 && e.viveres.valor_en(5 * MIN) < 50_000);
         assert_eq!(e.viveres.por_minuto, -racion::racion_columna(&r, 63, 2, Estado::Estacionada));
         assert_eq!(e.tipo, TipoColumna::Ejercito, "un ejército sigue siéndolo");
     }
@@ -680,11 +680,11 @@ mod pruebas {
     #[test]
     fn unirse_en_la_plaza_suma_un_participante_o_refuerza_al_que_ya_va() {
         let r = r();
-        let mut e = ejercito(7, &[1], 100_000, Politica::Aceptar);
-        assert_eq!(e.unirse_en_plaza(&r, 8, &[2], carga(0, 20_000), 350_000, 2 * MIN, &soldados(TROPA)), Ok(()));
+        let mut e = ejercito(7, &[1], 10_000, Politica::Aceptar);
+        assert_eq!(e.unirse_en_plaza(&r, 8, &[2], carga(0, 20_000), 35_000, 2 * MIN, &soldados(TROPA)), Ok(()));
         assert_eq!(e.participantes.len(), 2);
         assert_eq!((e.escuadras.clone(), e.carga[&Recurso::Madera]), (vec![1, 2], 50_000));
-        assert_eq!(e.viveres.maximo, Some(700_000));
+        assert_eq!(e.viveres.maximo, Some(70_000));
         // Reforzar: el mismo héroe suma tropa sin ser dos participantes.
         assert_eq!(e.unirse_en_plaza(&r, 8, &[3], Carga::new(), 0, 3 * MIN, &soldados(TROPA)), Ok(()));
         assert_eq!((e.participantes.len(), e.escuadras.clone()), (2, vec![1, 2, 3]));
@@ -747,9 +747,9 @@ mod pruebas {
 
     fn con_tres(r: &Reglas) -> Columna {
         // 7 (Líder, desde 0), 8 (desde 5), 9 (desde 9); escuadras 1 (de 7), 2 (de 8), 3 y 4 (de 9); 90 trigo y 30 madera; 600 de víveres.
-        let mut e = Columna::salir(r, 100, Some(1), 7, TipoColumna::Ejercito, Politica::Aceptar, vec![1], carga(90_000, 30_000), 350_000, 0, &soldados(TROPA));
-        e.unirse_en_plaza(r, 8, &[2], Carga::new(), 350_000, 5 * MIN, &soldados(TROPA)).unwrap();
-        e.unirse_en_plaza(r, 9, &[3, 4], Carga::new(), 350_000, 9 * MIN, &soldados(TROPA)).unwrap();
+        let mut e = Columna::salir(r, 100, Some(1), 7, TipoColumna::Ejercito, Politica::Aceptar, vec![1], carga(90_000, 30_000), 10_300, 0, &soldados(TROPA));
+        e.unirse_en_plaza(r, 8, &[2], Carga::new(), 10_300, 5 * MIN, &soldados(TROPA)).unwrap();
+        e.unirse_en_plaza(r, 9, &[3, 4], Carga::new(), 10_300, 9 * MIN, &soldados(TROPA)).unwrap();
         e
     }
 
@@ -768,7 +768,7 @@ mod pruebas {
         // Víveres: un tercio, con la capacidad de un héroe; el resto se queda con la capacidad de los dos que quedan.
         assert_eq!(nueva.viveres.valor_en(10 * MIN), base::entero(antes / 3), "en unidades enteras (EE-3)");
         assert_eq!(e.viveres.valor_en(10 * MIN), antes - base::entero(antes / 3), "el resto oculto se queda");
-        assert_eq!((nueva.viveres.maximo, e.viveres.maximo), (Some(350_000), Some(700_000)));
+        assert_eq!((nueva.viveres.maximo, e.viveres.maximo), (Some(35_000), Some(70_000)));
         // Los consumos reflejan la nueva composición.
         assert_eq!(nueva.viveres.por_minuto, -racion::racion_columna(&r, 30, 1, Estado::Estacionada));
         assert_eq!(e.viveres.por_minuto, -racion::racion_columna(&r, 45, 2, Estado::Estacionada));

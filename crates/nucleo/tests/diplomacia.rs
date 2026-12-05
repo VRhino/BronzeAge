@@ -382,7 +382,7 @@ fn una_plaza_aliada_abre_su_almacen_para_repostar_si_lo_permite() {
     e.ok("admin", Comando::DarRecursos { asentamiento: b, recurso: asentamiento::Recurso::Trigo, cantidad: 2_000_000 });
     let pb = e.n.estado().asentamientos[&b].posicion;
     let t = e.n.ahora();
-    let seca = e.n.crear_ejercito(t, "carla", 1, pb, 500, 50_000).unwrap();
+    let seca = e.n.crear_ejercito(t, "carla", 1, pb, 500, 5_000).unwrap();
     let lider = e.n.ejercito(seca).unwrap().columna.lider;
     let repostar = Comando::Repostar { heroe: lider, asentamiento: b };
     assert_eq!(codigo(&e.ord("carla", repostar.clone())), rechazos::REPOSTAR_PLAZA_CERRADA, "por defecto, solo la propia");
@@ -392,7 +392,7 @@ fn una_plaza_aliada_abre_su_almacen_para_repostar_si_lo_permite() {
     assert_eq!(e.ord("beto", Comando::AlternarReabastecerAliados { asentamiento: b, permitido: true }).resultado, Resultado::SinCambios);
     assert_eq!(e.hechos("logistica.reabastecer_aliados").len(), 1);
     e.ok("carla", repostar.clone());
-    assert_eq!(e.n.ejercito(seca).unwrap().columna.viveres.valor_en(e.n.ahora()), 350_000);
+    assert_eq!(e.n.ejercito(seca).unwrap().columna.viveres.valor_en(e.n.ahora()), 35_000);
     // Una Facción neutral no reposta aunque esté abierta a los aliados.
     let t = e.n.ahora();
     let otra = e.n.crear_ejercito(t, "gus", 3, pb, 500, 50_000).unwrap();
