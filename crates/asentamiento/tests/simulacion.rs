@@ -251,38 +251,53 @@ fn el_molino_y_el_horno_no_traen_artesanos_y_la_quesera_si() {
 }
 
 #[test]
-fn tras_tocar_cero_de_nutricion_la_plaza_no_crece_hasta_recuperar_cien() {
+fn tras_tocar_cero_de_nutricion_la_plaza_no_crece_hasta_recuperar_cuarenta() {
     let reglas = Reglas::cargar();
     let mut a = Asentamiento::fundar(&reglas, 0, &[(Recurso::Oro, 100_000)], 3);
     a.edificios.retain(|e| e.tipo != Tipo::Granja);
     a.auto_pausada = true;
-    // Sin trigo la nutrición baja 20 por minuto (y mientras sea positiva la plaza todavía crece, frenada). En el quinto toca 0: entra en
-    // recuperación, no crece y muere el 5 % de los pesants (entre 20 y 39: una persona).
-    let mut ev = vec![];
-    for m in 1..=4 {
-        ev.extend(paso_de_hambre(&mut a, &reglas, m));
+    // Sin trigo la cobertura media cae y la hambruna gasta la nutrición (unos 720 minutos). Al tocar 0 entra en recuperación.
+    let mut minuto = 0;
+    while !a.poblacion.recuperando {
+        minuto += 1;
+        assert!(minuto < 1000, "la nutrición {} no llega a 0", a.poblacion.nutricion);
+        paso_de_hambre(&mut a, &reglas, minuto);
     }
-    let antes = a.poblacion.pesants;
-    assert!((20..40).contains(&antes) && !a.poblacion.recuperando && ev.is_empty(), "{antes} {ev:?}");
-    ev = paso_de_hambre(&mut a, &reglas, 5);
-    assert_eq!((a.poblacion.nutricion, a.poblacion.recuperando, a.poblacion.pesants), (0, true, antes - 1));
-    assert!(ev.contains(&Evento::Hambruna { pesants: 1, artesanos: 0, nobleza: 0 }), "{ev:?}");
+    assert_eq!(a.poblacion.nutricion, 0);
 
-    // Llega la comida: la nutrición sube 5 por minuto (20 minutos hasta 100) y en todo ese tiempo la población queda quieta.
+    // Llega la comida: el primer minuto la cobertura instantánea basta para que no muera nadie más, la media tarda 15 minutos en llegar al 100 % y entonces la
+    // nutrición sube 0,25 por minuto hasta 40; en todo ese tiempo la población queda quieta.
     a.almacen.poner(Recurso::Trigo, 1_000_000);
     let quietos = a.poblacion.pesants;
-    for m in 6..=24 {
-        let ev = paso_de_hambre(&mut a, &reglas, m);
-        assert!(!ev.iter().any(|e| matches!(e, Evento::Hambruna { .. })), "con nutrición positiva no muere nadie");
-        assert_eq!((a.poblacion.pesants, a.poblacion.recuperando), (quietos, true), "minuto {m}, nutrición {}", a.poblacion.nutricion);
+    while a.poblacion.recuperando {
+        minuto += 1;
+        assert!(minuto < 1400, "la nutrición {} no llega a 40", a.poblacion.nutricion);
+        let ev = paso_de_hambre(&mut a, &reglas, minuto);
+        assert!(!ev.iter().any(|e| matches!(e, Evento::Hambruna { .. })), "con la cobertura instantánea completa no muere nadie");
+        assert_eq!(a.poblacion.pesants, quietos, "minuto {minuto}, nutrición {}", a.poblacion.nutricion);
     }
-    // El minuto 25 completa los 100 y la plaza vuelve a crecer en ese mismo paso; unos minutos después hay más gente.
-    paso_de_hambre(&mut a, &reglas, 25);
-    assert_eq!((a.poblacion.nutricion, a.poblacion.recuperando), (100_000, false));
-    for m in 26..=30 {
-        paso_de_hambre(&mut a, &reglas, m);
+    assert_eq!(a.poblacion.nutricion, reglas.poblacion.hambre.umbral_recuperacion);
+    for _ in 0..30 {
+        minuto += 1;
+        paso_de_hambre(&mut a, &reglas, minuto);
     }
     assert!(a.poblacion.pesants > quietos, "crece de nuevo: {} frente a {quietos}", a.poblacion.pesants);
+}
+
+#[test]
+fn la_nutricion_baja_lo_que_fabrican_los_talleres_de_la_plaza() {
+    let reglas = Reglas::cargar();
+    let fabricado = |nutricion: Mil| {
+        let mut a = Asentamiento::fundar(&reglas, 0, &[(Recurso::Trigo, 100_000)], 3);
+        a.auto_pausada = true;
+        a.edificios.push(asentamiento::edificio::Edificio::nuevo(90, Tipo::Fundicion, asentamiento::edificio::Estado::Activo));
+        (a.poblacion.artesanos, a.poblacion.nutricion) = (50, nutricion);
+        a.almacen.poner(Recurso::Cobre, 300_000);
+        paso_de_hambre(&mut a, &reglas, 1);
+        a.almacen.disponible(Recurso::LingoteCobre)
+    };
+    // La banda [0, 20) multiplica por 0,75 el techo de 5 lingotes por minuto.
+    assert_eq!((fabricado(100_000), fabricado(10_000)), (5_000, 3_750));
 }
 
 /// Un mundo que anota lo que le dicen que se fabricó (`Fuentes::fabricado`, los logros `fabricado.*` del sistema 6).

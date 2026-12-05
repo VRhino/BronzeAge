@@ -23,7 +23,7 @@ fn alta(n: &mut Nucleo, dueno: &str, p: Punto, velocidad: i64, viveres: i64) -> 
 #[test]
 fn marcha_y_llegada_exactas() {
     let mut n = nucleo(12, 12);
-    let id = alta(&mut n, "ana", c(1, 1), 4_000, 350_000); // 8.000 milésimas = 2.000 ms
+    let id = alta(&mut n, "ana", c(1, 1), 4_000, 35_000); // 8.000 milésimas = 2.000 ms
     assert_eq!(n.version(), 1, "el alta es la versión 1");
     let r = n.aplicar_en(0, marchar("ana", "m1", id, c(9, 1)));
     assert!(r.aceptada());
@@ -43,8 +43,8 @@ fn marcha_y_llegada_exactas() {
     assert_eq!(eventos(&n), vec![("jugador.marcha_fijada".to_string(), 0, id), ("ejercito.llega".to_string(), 16_000, id)], "la orden cuenta la marcha y el reloj la llegada");
     // Los víveres pasaron a ritmo de acampada en el instante de la llegada, sin saltos.
     let v = e.columna.viveres;
-    assert_eq!((v.t0, v.por_minuto), (16_000, -13), "acampada, un héroe solo come 0,5 × ¼ × ⅒ por minuto");
-    assert_eq!(v.valor_en(16_000), Ritmo { valor_en_t0: 350_000, t0: 0, por_minuto: -125, maximo: None, minimo: None }.valor_en(16_000), "en marcha come 0,5 × ¼ por minuto");
+    assert_eq!((v.t0, v.por_minuto), (16_000, -1), "acampada, un héroe solo come 0,05 × ¼ × ⅒ = 1,25 por minuto, que redondea a 1");
+    assert_eq!(v.valor_en(16_000), Ritmo { valor_en_t0: 35_000, t0: 0, por_minuto: -13, maximo: None, minimo: None }.valor_en(16_000), "en marcha come 0,05 × ¼ = 12,5 por minuto, que redondea a 13");
 }
 
 #[test]
@@ -91,21 +91,21 @@ fn estacionar_detiene_donde_esta() {
 #[test]
 fn los_viveres_son_un_ritmo_con_eventos_de_umbral() {
     let mut ar = arranque(reticula(60, 4));
-    ar.reglas.viveres_bajos_pct = 1; // aviso a 3,5 unidades (el 1 % de los 350 que caben en un héroe)
+    ar.reglas.viveres_bajos_pct = 1; // aviso a 0,35 unidades (el 1 % de las 35 que caben en un héroe)
     let mut n = Nucleo::nuevo(ar);
-    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 100, 5_000).unwrap(); // 5 unidades de víveres, 80 s por espaciado
+    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 100, 500).unwrap(); // 0,5 unidades de víveres, 80 s por espaciado
     let r = n.aplicar_en(0, marchar("ana", "m1", id, c(50, 1)));
     assert!(r.aceptada());
     let plan = n.estado().ejercitos[&id].plan.clone();
-    let ritmo = Ritmo { valor_en_t0: 5_000, t0: 0, por_minuto: -125, maximo: Some(350_000), minimo: Some(0) };
-    let (bajo, cero) = (ritmo.instante_de_valor(3_500, 0).unwrap(), ritmo.instante_de_valor(0, 0).unwrap());
+    let ritmo = Ritmo { valor_en_t0: 500, t0: 0, por_minuto: -13, maximo: Some(35_000), minimo: Some(0) };
+    let (bajo, cero) = (ritmo.instante_de_valor(350, 0).unwrap(), ritmo.instante_de_valor(0, 0).unwrap());
     assert!(cero < plan.fin().unwrap(), "se queda sin víveres antes de llegar");
 
     n.avanzar_hasta(bajo - 1);
     // Lo que hace el reloj: sin el hecho de la orden de marchar.
     let del_reloj = |n: &Nucleo| eventos(n).into_iter().filter(|e| e.0 != "jugador.marcha_fijada").collect::<Vec<_>>();
     assert!(del_reloj(&n).is_empty(), "nada ocurre entre eventos: solo hay que evaluar la fórmula");
-    assert_eq!(n.estado().ejercitos[&id].columna.viveres.valor_en(bajo - 1), 3_501);
+    assert_eq!(n.estado().ejercitos[&id].columna.viveres.valor_en(bajo - 1), 351);
     n.avanzar_hasta(bajo);
     assert_eq!(del_reloj(&n), vec![("ejercito.viveres_bajos".to_string(), bajo, id)]);
     n.avanzar_hasta(cero);
@@ -432,11 +432,11 @@ fn el_orden_de_los_eventos_del_mismo_instante_respeta_la_prioridad() {
     let mut ar = arranque(reticula(12, 12));
     ar.reglas.viveres_bajos_pct = 0;
     let mut n = Nucleo::nuevo(ar);
-    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 1_000, 50).unwrap(); // 50 milésimas de víveres a 125 por minuto: se acaban a los 24 s; el plan de 3 espaciados a 1 u/s dura 24 s
+    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 400, 13).unwrap(); // 13 milésimas de víveres a 13 por minuto: se acaban a los 60 s; el plan de 3 espaciados a 0,4 u/s dura 60 s
     n.aplicar_en(0, marchar("ana", "m1", id, c(4, 1)));
-    assert_eq!(n.estado().ejercitos[&id].plan.fin(), Some(24_000));
-    n.avanzar_hasta(30_000);
-    assert_eq!(eventos(&n).iter().map(|e| (e.0.as_str(), e.1)).collect::<Vec<_>>(), [("jugador.marcha_fijada", 0), ("ejercito.sin_viveres", 24_000), ("ejercito.llega", 24_000)]);
+    assert_eq!(n.estado().ejercitos[&id].plan.fin(), Some(60_000));
+    n.avanzar_hasta(70_000);
+    assert_eq!(eventos(&n).iter().map(|e| (e.0.as_str(), e.1)).collect::<Vec<_>>(), [("jugador.marcha_fijada", 0), ("ejercito.sin_viveres", 60_000), ("ejercito.llega", 60_000)]);
     assert_eq!(n.estado().ejercitos[&id].posicion, c(4, 1));
 }
 

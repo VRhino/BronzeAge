@@ -3,7 +3,7 @@
 El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`RechazoOrden.codigo` de `ResultadoOrden`, contrato 05 §6) o un mensaje del servidor de batalla (`AcuseBatalla.rechazo`). Decisión 7 de la fase 4H (`4H_Contraste_y_Plan.md` (retirado el 2026-11-23; sigue en git) §5): **un cliente decide por el código, nunca por el texto**, que es solo para personas y puede cambiar. Un código de esta lista no cambia de significado ni se reutiliza; uno que deje de usarse se marca aquí como retirado en lugar de borrarse.
 
 - **De dónde sale.** El bloque de abajo se escribe a partir del módulo `rechazos` de `crates/nucleo/src/comando.rs` (una constante por código, agrupadas por los comentarios del módulo, con lo que dice cada una). La prueba `cada_rechazo_del_nucleo_esta_en_el_catalogo_de_rechazos` (`crates/nucleo/tests/catalogo.rs`) falla si un rechazo del núcleo no está aquí, si aquí sobra alguno o si cambió lo que dice; `BRONZEAGE_REGENERAR=1 cargo test -p nucleo --test catalogo` lo reescribe. Todo rechazo del núcleo es una de estas constantes: un literal `"familia.nombre"` suelto en el código lo detecta la prueba del catálogo de eventos de la misma fuente.
-- **Detalle.** Algunos llevan además `RechazoOrden.detalle` (`google.protobuf.Struct`) con lo que el cliente necesita para actuar: hoy solo `guerra.confirmar` (`{ objetivo: "f-N", facciones: [...] }`, contrato 05 §6).
+- **Detalle.** Algunos llevan además `RechazoOrden.detalle` (`google.protobuf.Struct`) con lo que el cliente necesita para actuar: hoy `guerra.confirmar` (`{ objetivo: "f-N", facciones: [...] }`, contrato 05 §6) y `economia.politica_alimentaria_en_enfriamiento` (`{ disponible_en: <ms> }`).
 - **Qué no está aquí.** Los errores de la sesión, que no son rechazos de una orden sino del protocolo (`ErrorSesion`: `hola.repetido`, `partida_no_disponible`, `acceso.*`...), y los códigos de `Aviso` (`reloj.cambiado`, `vista.invalida`, `vista.sin_derecho`): están en el contrato 05 (§2, §4 y §11). Tampoco los hechos de dominio, que tienen su propio catálogo en cada documento de `Docs/Mechanics` (bloques `<!-- eventos -->`).
 - **Duplicadas.** Una orden repetida con la misma `peticion_id` no es un rechazo: vuelve como `ORDEN_DUPLICADA` con la versión de entonces (contrato 05 §6).
 
@@ -77,6 +77,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `receta.desconocida` | `RECETA_DESCONOCIDA` | Ese insumo no es de ninguna receta del edificio. |
 | `receta.tope_por_plaza` | `RECETA_TOPE_POR_PLAZA` | La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`). |
 | `consumo.no_se_pausa` | `CONSUMO_NO_SE_PAUSA` | Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02). |
+| `economia.politica_alimentaria_en_enfriamiento` | `POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO` | La política alimentaria se cambió hace menos del enfriamiento (`POLITICAS_ALIMENTARIAS.enfriamientoMinutos`): el `detalle` lleva el instante en que se podrá (`disponible_en`). |
 
 ### Ascenso (`Bloqueo`): el rechazo lleva el código del primero y todos en el mensaje
 
@@ -741,7 +742,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `cargo.no_ciudadano` | `CARGO_NO_CIUDADANO` | El designado para un cargo local no es ciudadano de la Facción dueña de la plaza. |
 | `cargo.no_reside` | `CARGO_NO_RESIDE` | El designado para un cargo local no reside en la plaza (Q4: solo se designa a quien reside). |
-| `cargo.sin_gobernador` | `CARGO_SIN_GOBERNADOR` | Tesorero, General, Maestro de Obras y Sacerdote se designan cuando la plaza ya tiene Gobernador. |
+| `cargo.sin_gobernador` | `CARGO_SIN_GOBERNADOR` | Tesorero, General y Maestro de Obras se designan cuando la plaza ya tiene Gobernador. |
 | `puerta.residente` | `PUERTA_RESIDENTE` | A un residente de la plaza no se le veta (sería el exilio). |
 
 ### Los alijos (sistema 6, tanda 6F; Generacion_Del_Mundo §12)

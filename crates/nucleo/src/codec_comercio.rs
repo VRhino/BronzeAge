@@ -15,7 +15,7 @@
 //! posición · ruta{n u64 · n × punto} · costes{n u64 · n × i64} · plan{bool · generación u32 · n u32 · n × (punto, instante i64)} · peajes{n u64 · n × (ciudad u32,
 //! progreso i64)} · escalas{n u64 · n × (plaza u32, entra i64, sale i64)} (BAN68) · origen_acuerdo{bool · id u64 · lado u8} · prepara_hasta opt_i64 · escolta{n u64 · n × (id u64, héroe u64, liderazgo
 //! i64)} · reservada_manual bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64 · de_campamento bool · encargo{bool · modo u8 ·
-//! destino u32 · salir_en opt_i64 · parada del origen · parada del destino · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64 · detener bool (estos dos desde BAN56) · llego_en opt_i64 (BAN67) · mas{n u64 · n × (plaza u32, parada)} · tramo u8 (BAN69)} (BAN52) · nombre texto (BAN55)`.
+//! destino u32 · salir_en opt_i64 · parada del origen · parada del destino · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64 · detener bool (estos dos desde BAN56) · llego_en opt_i64 (BAN67) · mas{n u64 · n × (plaza u32, parada)} · tramo u8 (BAN69)} (BAN52) · nombre texto (BAN55) · ultima_salida i64`.
 //! Una parada: `recoger{n u64 · n × (recurso u8, cantidad i64, precio_max opt_i64)} · esperar_existencias bool · dejar{n u64 · n × (recurso u8, tope opt_i64,
 //! precio_min opt_i64)} · desechar_sobrante bool`.
 
@@ -299,6 +299,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         de_campamento,
         encargo,
         nombre,
+        ultima_salida,
     } = c;
     w.u64(*id);
     w.u8(tipo_caravana_a_u8(*tipo));
@@ -367,6 +368,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         None => w.bool(false),
     }
     w.texto(nombre);
+    w.i64(*ultima_salida);
 }
 
 pub(crate) fn modo_a_u8(m: Modo) -> u8 {
@@ -548,6 +550,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
     let (pausada_desde, de_campamento) = (r.opt_i64()?, r.bool()?);
     let encargo = if r.bool()? { Some(encargo_leer(r)?) } else { None };
     let nombre = r.texto()?;
+    let ultima_salida = r.i64()?;
     Ok(Caravana {
         id,
         tipo,
@@ -572,6 +575,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         de_campamento,
         encargo,
         nombre,
+        ultima_salida,
     })
 }
 

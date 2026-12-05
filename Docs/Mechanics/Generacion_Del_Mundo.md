@@ -913,7 +913,7 @@ Así la banda lejana cae en los huecos entre campamentos, y cada alijo tiene su 
 se carga **en el carro de la columna** con `cargarBotin` (`min(capacidad − lo que ya lleva, oro)`; lo que no cabe **se pierde**). El alijo **no desaparece**: es **por héroe** (cada uno lo abre una vez; nadie se lo quita a otro). Verlo: `alijosALaVista` (columna a `≤ VISION.jugadorSolo`, sin abrir).
 Evento `alijo.abierto { heroeId, alijoId, oro }`.
 
-> **En la reconstrucción los alijos los pone el artefacto** (C6 del plan del sistema 6; `generador/src/contenidoVivo.ts`): uno lejano junto a cada veta de estaño y oro (`alijo-<veta>`) y, por cada campamento de mercenarios, 3 a 20-40 u y 2 a 40-90 u (`alijo-<campamento>-<n>`), con ese campamento como el más cercano. **Cada alijo trae una sola cosa** (decisión del autor del 2026-10-28; antes, solo oro: 3 / 5 / 11): oro, madera, piedra o trigo, las cuatro con la misma probabilidad, con su propio generador derivado (`contenido-alijos-1`), así que el contenido no mueve las posiciones. Cuánto, por banda (cercano / medio / lejano): oro **15 / 25 / 55**; madera, piedra o trigo **5 / 10 / 15**. En el artefacto, `Alijo.recurso` y `Alijo.cantidad` (milésimas). El bloque `ALIJOS` de abajo dice lo mismo (sus `bandas`, con `oro` y `recurso`, y `contenido`); no lo lee nadie: el generador lleva las mismas cifras en `PARAMETROS_CONTENIDO`. El artefacto real de hoy (semilla 42, `43ccdaa2…`) trae 55: 9 de oro, 14 de madera, 20 de piedra y 12 de trigo.
+> **En la reconstrucción los alijos los pone el artefacto** (C6 del plan del sistema 6; `generador/src/contenidoVivo.ts`): uno lejano junto a cada veta de estaño y oro (`alijo-<veta>`) y, por cada campamento de mercenarios, 3 a 20-40 u y 2 a 40-90 u (`alijo-<campamento>-<n>`), con ese campamento como el más cercano. **Cada alijo trae una sola cosa** (decisión del autor del 2026-10-28; antes, solo oro: 3 / 5 / 11): oro, madera, piedra o trigo, las cuatro con la misma probabilidad, con su propio generador derivado (`contenido-alijos-1`), así que el contenido no mueve las posiciones. Cuánto, por banda (cercano / medio / lejano): oro **15 / 25 / 55**; madera o piedra **5 / 10 / 15**; trigo **1 / 1 / 2** (la comida ÷10 del 2026-12-05, redondeada hacia arriba para no dejar alijos vacíos). En el artefacto, `Alijo.recurso` y `Alijo.cantidad` (milésimas). El bloque `ALIJOS` de abajo dice lo mismo (sus `bandas`, con `oro`, `recurso` y `trigo`, y `contenido`); no lo lee nadie: el generador lleva las mismas cifras en `PARAMETROS_CONTENIDO`. El artefacto real de hoy (semilla 42) es el del mundo acordado (`c52c4bc4…`, §Decisiones del autor del 2026-12-05).
 >
 > **Implementado en Rust (2026-10-25, sistema 6, tanda 6F).** Las reglas puras están en `tecnologia::alijos` (6A: `a_la_vista`, `abrir`) y el núcleo en `crates/nucleo/src/nucleo/alijos.rs`: los alijos del artefacto con una rejilla de 10 u (la de la economía) en la geografía del núcleo, que no es estado; cada héroe guarda los que abrió por índice del artefacto (`HeroeNucleo::alijos_abiertos`, foto `BAN36`). `AbrirAlijo { heroe, alijo }` (174; contrato `abrir_alijo` con el héroe de la cuenta y el id del artefacto): en este orden, `alijo.desconocido`, `alijo.no_puedes_buscar` (el héroe es de una Facción con alguna plaza), `alijo.ya_abierto` y `alijo.lejos` (su columna no está en el mapa o está a más de `radioPuerta` del alijo; dentro de un lugar no se abre). Lo que trae (oro, madera, piedra o trigo; desde el 2026-10-28), **en unidades enteras hacia abajo** (C3b), va al carro de la columna con `cargar_botin_en`: lo que no cabe **se pierde** y el alijo queda abierto igual, también con el carro lleno (decisión 10 del plan); en una columna con varios héroes cada uno abre el suyo y lo que trae va al carro común. El hecho es `alijo.abierto { heroe, alijo (id del artefacto), recurso, cantidad, cargado }` (hasta el 2026-10-28, `oro` en lugar de `recurso` y `cantidad`), solo para el héroe que lo abre (no lo oyen los demás de su columna). «A la vista» es la consulta `Nucleo::alijos_a_la_vista` (columna en el mapa a `VISION.jugadorSolo`, sin abrir, solo si puede buscar); su proyección en `HEROE` es de 6G. Sin tick: nada programa eventos. `Heroe.alijos_abiertos` viaja en `HEROE` y `ADMIN` con los ids del artefacto.
 >
@@ -1194,21 +1194,24 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "hasta": 40,
       "cuantos": 3,
       "oro": 15,
-      "recurso": 5
+      "recurso": 5,
+      "trigo": 1
     },
     {
       "desde": 40,
       "hasta": 90,
       "cuantos": 2,
       "oro": 25,
-      "recurso": 10
+      "recurso": 10,
+      "trigo": 1
     },
     {
       "desde": 250,
       "hasta": 300,
       "cuantos": 1,
       "oro": 55,
-      "recurso": 15
+      "recurso": 15,
+      "trigo": 2
     }
   ],
   "contenido": ["oro", "madera", "piedra", "trigo"],
@@ -1225,6 +1228,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "poder": 20,
       "unidades": 10,
       "botinPorHeroe": 5,
+      "trigoPorHeroe": 1,
       "monedasPorHeroe": 50,
       "peso": 0.5
     },
@@ -1232,6 +1236,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "poder": 60,
       "unidades": 30,
       "botinPorHeroe": 7,
+      "trigoPorHeroe": 1,
       "monedasPorHeroe": 75,
       "peso": 0.3
     },
@@ -1239,6 +1244,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "poder": 120,
       "unidades": 60,
       "botinPorHeroe": 10,
+      "trigoPorHeroe": 1,
       "monedasPorHeroe": 100,
       "peso": 0.2
     }
@@ -1271,7 +1277,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 >
 > **2026-11-02 (decisión del autor):** `porPlaza` **10** (antes uno por plaza, sin parámetro) y `respawnMinutos` de 360 a **120** (2 h): la oleada repone de golpe los que falten a la plaza (§13 A).
 >
-> **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 **de cada uno** de madera, piedra y trigo) y `monedasPorHeroe` (50 / 75 / 100 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplican a los dos. Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
+> **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 **de cada uno** de madera y piedra), `trigoPorHeroe` (1 / 1 / 1 de trigo desde el 2026-12-05: la comida ÷10, redondeada hacia arriba) y `monedasPorHeroe` (50 / 75 / 100 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplican a los dos. Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
 
 ## 15. Invariantes
 
@@ -1329,6 +1335,10 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 ## 17. Divergencias
 
 No hay divergencias abiertas. Resueltas el 2026-10-12 al escribir este documento: se borró del canon la sección de chokepoints (1.5, sin renumerar) y la línea del spawn de jugadores; la regeneración del ganado se documenta como 3 frente a 10 minutos; se aceptó que un bosque admita 2 o 3 Leñeras (nunca 1) y se actualizaron los comentarios de calibración; la tabla de oro por nivel del canon 1.9 se corrigió a 30/33/36.
+
+## Decisiones del autor del 2026-12-05 (comida ÷10)
+
+El mundo acordado pasa a ser el `c52c4bc4…` (`generador/mundo-acordado.json`; antes `7b019a0c…`): solo cambia lo que traen los alijos de trigo, **1 / 1 / 2** por banda en lugar de 5 / 10 / 15 (`PARAMETROS_CONTENIDO`, campo `trigo`), con la comida ÷10 de la entrada 86. Las posiciones y el resto del contenido no se mueven (el contenido sale de su propio generador).
 
 ## Decisiones del autor del 2026-11-29 (revisión del motor, 53-55 y 59)
 

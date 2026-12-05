@@ -13,7 +13,7 @@ pub enum ErrorCargo {
     NoCiudadano,
     /// Q4: el designado no reside en la plaza.
     NoReside,
-    /// Para designar Tesorero, General, Maestro de Obras o Sacerdote hace falta Gobernador.
+    /// Para designar Tesorero, General, Maestro de Obras o Maestro de Caravanas hace falta Gobernador.
     SinGobernador,
     /// El designado es un mercenario contratado (marcado): no tiene cargos (entrada 48).
     Marcado,

@@ -257,7 +257,7 @@ mod pruebas {
         Mundo {
             edificios: vec![edificio(0, Tipo::CentroUrbano, 1), edificio(1, Tipo::Barracon, 2), edificio(2, Tipo::GaleriaDeTiro, 1), edificio(3, Tipo::Caballerizas, 2)],
             almacen,
-            poblacion: Poblacion { pesants: 200, artesanos: 100, nobleza: 50, restos: [0; 3], nutricion: 100_000, recuperando: false },
+            poblacion: Poblacion { pesants: 200, artesanos: 100, nobleza: 50, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![] },
             heroe,
             disponibles: [200, 100, 50],
             factor_costo: UNO,

@@ -68,7 +68,7 @@ fn los_dorados_de_4h_dicen_lo_que_deben() {
     assert_eq!(a.version_interior, 361);
     assert_eq!((a.edificios[0].prioridad, a.edificios[1].mejora.as_ref().unwrap().nivel_objetivo), (Some(120), 3));
     assert_eq!((a.guarnicion_ids.len(), a.cupo_guarnicion, a.presentes_ids.len(), a.caravanas_aparcadas_ids.len(), a.flota_ids.len()), (2, 24, 2, 1, 2));
-    assert_eq!((a.politicas_activas[0].cargo.as_str(), a.ascenso.unwrap().nivel_objetivo), ("sacerdote", 3));
+    assert_eq!((a.politicas_activas[0].cargo.as_str(), a.ascenso.unwrap().nivel_objetivo), ("maestroObras", 3));
     // El paso de minuto manda solo lo que cambia, con su máscara.
     let ms::Cuerpo::Delta(d) = de_servidor("delta_paso_de_minuto") else { panic!() };
     assert!(!d.cambios[0].reemplaza);

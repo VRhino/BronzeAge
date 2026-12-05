@@ -148,6 +148,7 @@ impl Nucleo {
             | Comando::AlternarAutoConstruccion { .. }
             | Comando::AlternarReceta { .. }
             | Comando::PausarConsumo { .. }
+            | Comando::ElegirPoliticaAlimentaria { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
             | Comando::ActivarPolitica { .. }

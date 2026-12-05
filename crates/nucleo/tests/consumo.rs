@@ -5,6 +5,7 @@
 mod comun;
 use asentamiento::Recurso::{self, *};
 use asentamiento::datos::{por, razon, UNO};
+use asentamiento::poblacion::PoliticaAlimentaria;
 use base::{Mil, MS_POR_MINUTO};
 use comun::real::{fundar, mundo, sitio_rico, M};
 use militar::catalogo::Tropa;
@@ -185,7 +186,6 @@ fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
     let racion = con_carne.soldados_de_guarnicion(a) * RACION;
     let habitantes = con_carne.economia(a).unwrap().poblacion.total();
     let base = por(habitantes * 1000, Reglas::default().economia.datos.poblacion.consumo_por_habitante);
-    let nutricion = sin_nada.economia(a).unwrap().poblacion.nutricion;
     let t = con_carne.ahora();
     con_carne.avanzar_hasta(t + MIN);
     sin_nada.avanzar_hasta(t + MIN);
@@ -197,5 +197,33 @@ fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
     // Sin nada más que comer, la población pasa hambre aunque el almacén tenga trigo.
     let e = sin_nada.economia(a).unwrap();
     assert_eq!(e.tendencia.consumido[Trigo.indice()], 0);
-    assert!(e.poblacion.nutricion < nutricion, "sin red: la nutrición baja ({} de {nutricion})", e.poblacion.nutricion);
+    let cobertura = e.poblacion.cobertura_instantanea(&Reglas::default().economia.datos.poblacion.alimentaria);
+    assert_eq!(cobertura, 0, "sin red: no come nada y su cobertura instantánea es 0");
+}
+
+/// Economia_Construccion §9.2: la plaza enseña, a quien ve la nutrición, su política y desde cuándo se puede cambiar, el estado alimentario, las coberturas, el tramo de nutrición, la mortalidad,
+/// el umbral de recuperación y los multiplicadores. Con Austeridad la recaudación es 0,9 por la del tramo de nutrición; la plaza propia (`FACCION`) lo lleva igual.
+#[test]
+fn la_plaza_enseña_su_politica_alimentaria_su_estado_y_sus_multiplicadores() {
+    let Some(m) = mundo() else {
+        eprintln!("sin artefacto de mundo real: se omite");
+        return;
+    };
+    let (mut n, a) = plaza_con_guarnicion(m);
+    let antes = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap();
+    assert_eq!((antes.politica_alimentaria.as_str(), antes.politica_alimentaria_libre_desde_ms, antes.umbral_recuperacion), ("normal", None, 40_000));
+    let t = n.ahora();
+    let r = n.aplicar_en(t, Peticion::nueva("admin", "pol", Comando::ElegirPoliticaAlimentaria { asentamiento: a, politica: PoliticaAlimentaria::Austeridad }).de_admin());
+    assert!(r.aceptada(), "{r:?}");
+    n.avanzar_hasta(t + MIN);
+    let p = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap();
+    assert_eq!((p.politica_alimentaria.as_str(), p.politica_alimentaria_libre_desde_ms), ("austeridad", Some(t + 1440 * MIN)));
+    let (tramo, talleres) = (p.tramo_nutricion_desde, p.multiplicador_talleres);
+    assert_eq!((tramo, talleres, p.bonus_bonanza, p.mortalidad_activa, p.umbral_recuperacion), (80_000, UNO, UNO, false, 40_000), "nutrición plena: primer tramo, sin Bonanza ni hambre");
+    assert_eq!(p.multiplicador_recaudacion, por(UNO, 900_000), "Austeridad: 0,9 de la recaudación del tramo");
+    assert_eq!(p.estado_alimentario, "leve", "la cobertura de Austeridad (85 %) es escasez leve");
+    assert!((p.cobertura_instantanea - 850_000).abs() < 1_000, "{p:?}");
+    assert_eq!(p.multiplicador_crecimiento, 500_000, "escasez leve: crece a la mitad, sin Bonanza");
+    let propia = nucleo::proyeccion::propios::plaza_propia(&n, a, Default::default());
+    assert_eq!((propia.politica_alimentaria, propia.multiplicador_recaudacion, propia.estado_alimentario), (p.politica_alimentaria, p.multiplicador_recaudacion, p.estado_alimentario));
 }

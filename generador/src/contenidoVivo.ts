@@ -13,8 +13,8 @@ import type { AlijoMundo, BandidosMundo } from './mundoTipos';
  *   cercano y fuera de su protección. Sus bandidos no salen de aquí: los crea el motor en su anillo (12-25, según la demanda;
  *   decisión del autor del 2026-10-28, `CAMPAMENTOS_BANDIDOS.anillo`).
  * - Cada alijo trae una sola cosa, al azar y con la misma probabilidad: oro o uno de los recursos de fundar (madera, piedra,
- *   trigo). Las cantidades van por banda, cercano / medio / lejano: oro 15 / 25 / 55 y recurso 5 / 10 / 15 (decisión del
- *   autor del 2026-10-28; antes era solo oro 3 / 5 / 11).
+ *   trigo). Las cantidades van por banda, cercano / medio / lejano: oro 15 / 25 / 55, madera o piedra 5 / 10 / 15 (decisión del
+ *   autor del 2026-10-28; antes era solo oro 3 / 5 / 11) y trigo 1 / 1 / 2 (la comida ÷10 del 2026-12-05, redondeada hacia arriba).
  */
 export const PARAMETROS_CONTENIDO = {
   /** Nivel al azar de un campamento de bandidos (pesos de `CAMPAMENTOS_BANDIDOS.niveles`). */
@@ -24,11 +24,11 @@ export const PARAMETROS_CONTENIDO = {
     /** Del centro de la veta; si no cabe, se ensancha por pasos hasta el radio de la veta. */
     bandidos: [{ min: 3, max: 8 }, { min: 0, max: 15 }, { min: 0, max: 30 }],
     alijo: [{ min: 10, max: 25 }, { min: 8, max: 30 }],
-    contenido: { oro: 55, recurso: 15 },
+    contenido: { oro: 55, recurso: 15, trigo: 2 },
   },
   alijosCercanos: [
-    { desde: 20, hasta: 40, cuantos: 3, contenido: { oro: 15, recurso: 5 } },
-    { desde: 40, hasta: 90, cuantos: 2, contenido: { oro: 25, recurso: 10 } },
+    { desde: 20, hasta: 40, cuantos: 3, contenido: { oro: 15, recurso: 5, trigo: 1 } },
+    { desde: 40, hasta: 90, cuantos: 2, contenido: { oro: 25, recurso: 10, trigo: 1 } },
   ],
   /** Lo que puede traer un alijo, todo con la misma probabilidad. */
   recursosAlijo: ['oro', 'madera', 'piedra', 'trigo'] as const,
@@ -52,9 +52,9 @@ export function colocarBandidosYAlijos(
   const rng = createRng(derivarSeed(seed, 'contenido-vivo-1'));
   // El contenido sale de su propio generador: no mueve la tirada de las posiciones.
   const rngContenido = createRng(derivarSeed(seed, 'contenido-alijos-1'));
-  const contenido = (c: { oro: number; recurso: number }): Pick<AlijoMundo, 'recurso' | 'cantidad'> => {
+  const contenido = (c: { oro: number; recurso: number; trigo: number }): Pick<AlijoMundo, 'recurso' | 'cantidad'> => {
     const recurso = P.recursosAlijo[Math.floor(rngContenido() * P.recursosAlijo.length)]!;
-    return { recurso, cantidad: recurso === 'oro' ? c.oro : c.recurso };
+    return { recurso, cantidad: recurso === 'oro' || recurso === 'trigo' ? c[recurso] : c.recurso };
   };
   const bandidos: BandidosMundo[] = [];
   const alijos: AlijoMundo[] = [];

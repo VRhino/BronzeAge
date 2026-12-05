@@ -4,6 +4,7 @@
 //! Los decimales de los datos (0,12, 1,5…) se convierten una sola vez, al cargar, a enteros: **ppm** (millonésimas) para tasas y
 //! factores, **milésimas** (`Mil`) para cantidades. Después todo es aritmética entera.
 
+use crate::poblacion::{EstadoAlimentario, PoliticaAlimentaria};
 use crate::recurso::Recurso;
 use base::Mil;
 use serde_json::Value;
@@ -86,13 +87,56 @@ pub fn razon(a: i64, b: i64) -> i64 {
 pub struct Hambre {
     /// 0..100 en milésimas.
     pub nutricion_inicial: Mil,
-    pub regeneracion_por_minuto: Mil,
-    pub degradacion_sin_comida: Mil,
+    /// Nutrición (milésimas) a la que termina la recuperación tras tocar 0.
+    pub umbral_recuperacion: Mil,
     pub factor_crecimiento_minimo: i64,
     pub umbral_muerte: Mil,
+    /// Cobertura instantánea (ppm) por debajo de la cual, con nutrición 0 y hambruna media, hay mortalidad.
+    pub umbral_cobertura_mortalidad: i64,
     /// Fracción de pesants y artesanos que muere por minuto con hambre sostenida (ppm).
     pub muerte_por_minuto: i64,
     pub muerte_nobleza_por_minuto: i64,
+}
+
+/// Lo que fija un estado alimentario (`ESTADO_ALIMENTARIO.estados`).
+#[derive(Clone, Copy, Debug)]
+pub struct DatosEstado {
+    /// Cobertura media mínima (ppm) para estar en este estado.
+    pub cobertura_desde: i64,
+    /// Nutrición que gana o pierde por minuto (milésimas).
+    pub nutricion_por_minuto: Mil,
+    /// Multiplicador del crecimiento (ppm).
+    pub factor_crecimiento: i64,
+}
+
+/// Un tramo de nutrición (`ESTADO_ALIMENTARIO.bandasNutricion`): sus factores sobre los talleres no alimentarios y la recaudación (ppm).
+#[derive(Clone, Copy, Debug)]
+pub struct BandaNutricion {
+    pub nutricion_desde: Mil,
+    pub factor_produccion: i64,
+    pub factor_recaudacion: i64,
+}
+
+/// `ESTADO_ALIMENTARIO` y `POLITICAS_ALIMENTARIAS` (Economia_Construccion §9.2).
+#[derive(Clone, Debug)]
+pub struct ReglasAlimentarias {
+    /// Minutos de la ventana de cobertura.
+    pub ventana: usize,
+    /// Tolerancia (ppm) de toda comparación de cobertura.
+    pub tolerancia: i64,
+    /// Tope de la cobertura instantánea (ppm).
+    pub cobertura_maxima: i64,
+    /// Un estado por [`EstadoAlimentario`], en su orden.
+    pub estados: [DatosEstado; 5],
+    /// De mayor a menor nutrición.
+    pub bandas: Vec<BandaNutricion>,
+    pub enfriamiento_minutos: i64,
+    /// Ración (ppm) y factor de recaudación (ppm) por [`PoliticaAlimentaria`], en su orden.
+    pub raciones: [i64; 4],
+    pub factores_recaudacion: [i64; 4],
+    /// Cobertura instantánea y media (ppm) que da el bonus de Bonanza, y el bonus (ppm).
+    pub bonanza_cobertura_minima: i64,
+    pub bonanza_factor: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -105,6 +149,7 @@ pub struct ReglasPoblacion {
     /// Trigo por habitante y minuto (ppm de unidad).
     pub consumo_por_habitante: i64,
     pub hambre: Hambre,
+    pub alimentaria: ReglasAlimentarias,
     /// Oro por habitante y minuto (ppm), por clase.
     pub impuesto_pesants: i64,
     pub impuesto_artesanos: i64,
@@ -166,7 +211,7 @@ pub struct Politica {
     pub id: String,
     pub cargo: String,
     pub nombre: String,
-    /// Factores multiplicativos (`factorConsumoComida`…), en ppm.
+    /// Factores multiplicativos (`factorProduccionTrigo`…), en ppm.
     pub factores: BTreeMap<String, i64>,
     /// Aditivos (`cupoCaravanaExtra`…).
     pub sumas: BTreeMap<String, i64>,
@@ -350,12 +395,35 @@ impl Reglas {
         let (p, i, h, c) = (b("POBLACION"), b("IMPUESTOS"), b("POBLACION"), b("BIENES_DE_CONSUMO"));
         let hambre = Hambre {
             nutricion_inicial: mil(num(&h, "hambre.nutricionInicial")),
-            regeneracion_por_minuto: mil(num(&h, "hambre.regeneracionPorMinuto")),
-            degradacion_sin_comida: mil(num(&h, "hambre.degradacionSinComida")),
+            umbral_recuperacion: mil(num(&h, "hambre.umbralRecuperacion")),
             factor_crecimiento_minimo: ppm(num(&h, "hambre.factorCrecimientoMinimo")),
             umbral_muerte: mil(num(&h, "hambre.umbralMuertePorHambre")),
+            umbral_cobertura_mortalidad: ppm(num(&h, "hambre.umbralCoberturaMortalidad")),
             muerte_por_minuto: ppm(num(&h, "hambre.fraccionMuertePorMinutoHambre")),
             muerte_nobleza_por_minuto: ppm(num(&h, "hambre.fraccionMuertePorMinutoHambreNobleza")),
+        };
+        let (ea, pa) = (b("ESTADO_ALIMENTARIO"), b("POLITICAS_ALIMENTARIAS"));
+        let estado = |e: EstadoAlimentario| {
+            let d = ea["estados"].as_array().and_then(|l| l.iter().find(|d| d["id"] == e.nombre())).unwrap_or_else(|| panic!("falta el estado «{}»", e.nombre()));
+            DatosEstado { cobertura_desde: ppm(num(d, "coberturaDesde")), nutricion_por_minuto: mil(num(d, "nutricionPorMinuto")), factor_crecimiento: ppm(num(d, "factorCrecimiento")) }
+        };
+        let politica = |p: PoliticaAlimentaria, campo: &str| ppm(num(&pa, &format!("politicas.{}.{campo}", p.nombre())));
+        let alimentaria = ReglasAlimentarias {
+            ventana: num(&ea, "ventanaCoberturaMinutos") as usize,
+            tolerancia: ppm(num(&ea, "toleranciaCobertura")),
+            cobertura_maxima: ppm(num(&ea, "coberturaInstantaneaMaxima")),
+            estados: EstadoAlimentario::TODOS.map(estado),
+            bandas: ea["bandasNutricion"]
+                .as_array()
+                .expect("bandasNutricion")
+                .iter()
+                .map(|d| BandaNutricion { nutricion_desde: mil(num(d, "nutricionDesde")), factor_produccion: ppm(num(d, "factorProduccion")), factor_recaudacion: ppm(num(d, "factorRecaudacion")) })
+                .collect(),
+            enfriamiento_minutos: num(&pa, "enfriamientoMinutos") as i64,
+            raciones: PoliticaAlimentaria::TODAS.map(|p| politica(p, "racion")),
+            factores_recaudacion: PoliticaAlimentaria::TODAS.map(|p| politica(p, "factorRecaudacion")),
+            bonanza_cobertura_minima: ppm(num(&pa, "bonanza.coberturaMinima")),
+            bonanza_factor: ppm(num(&pa, "bonanza.factorCrecimiento")),
         };
         let poblacion = ReglasPoblacion {
             pesants_inicial: mil(num(&p, "pesants.inicial")),
@@ -365,6 +433,7 @@ impl Reglas {
             min_ciudadanos_nobleza: num(&p, "nobleza.minCiudadanos") as u32,
             consumo_por_habitante: ppm(num(&p, "consumoComidaPorHabitante")),
             hambre,
+            alimentaria,
             impuesto_pesants: ppm(num(&i, "tasaPesants")),
             impuesto_artesanos: ppm(num(&i, "tasaArtesanos")),
             impuesto_nobleza: ppm(num(&i, "tasaNobleza")),
@@ -490,11 +559,19 @@ mod pruebas {
     fn las_reglas_cargan_con_las_cifras_de_mechanics() {
         let r = Reglas::cargar();
         let p = &r.poblacion;
-        assert_eq!((p.pesants_inicial, p.tasa_pesants, p.tasa_artesanos, p.tasa_nobleza), (20_000, 120_000, 150_000, 10_000));
-        assert_eq!((p.consumo_por_habitante, p.min_ciudadanos_nobleza), (100_000, 3));
-        assert_eq!((p.hambre.nutricion_inicial, p.hambre.regeneracion_por_minuto, p.hambre.degradacion_sin_comida), (100_000, 5_000, 20_000));
-        assert_eq!((p.hambre.factor_crecimiento_minimo, p.hambre.muerte_por_minuto, p.hambre.muerte_nobleza_por_minuto), (200_000, 50_000, 10_000));
+        assert_eq!((p.pesants_inicial, p.tasa_pesants, p.tasa_artesanos, p.tasa_nobleza), (20_000, 24_000, 30_000, 2_000));
+        assert_eq!((p.consumo_por_habitante, p.min_ciudadanos_nobleza), (10_000, 3));
+        assert_eq!((p.hambre.nutricion_inicial, p.hambre.umbral_recuperacion, p.hambre.umbral_cobertura_mortalidad), (100_000, 40_000, 350_000));
+        assert_eq!((p.hambre.factor_crecimiento_minimo, p.hambre.muerte_por_minuto, p.hambre.muerte_nobleza_por_minuto), (200_000, 500, 100));
         assert_eq!((p.impuesto_pesants, p.impuesto_artesanos, p.impuesto_nobleza), (4_000, 15_000, 60_000));
+        // Economia_Construccion §9.2: política, estado y nutrición.
+        let a = &p.alimentaria;
+        assert_eq!((a.ventana, a.tolerancia, a.cobertura_maxima, a.enfriamiento_minutos), (15, 1_000, 1_100_000, 1440));
+        assert_eq!(a.raciones, [1_100_000, UNO, 850_000, 650_000]);
+        assert_eq!(a.factores_recaudacion, [UNO, UNO, 900_000, UNO]);
+        assert_eq!(a.estados.map(|e| (e.cobertura_desde, e.nutricion_por_minuto, e.factor_crecimiento)), [(UNO, 250, UNO), (850_000, 0, 500_000), (650_000, -20, 0), (350_000, -60, 0), (0, -140, 0)]);
+        assert_eq!((a.bandas.len(), a.bandas[2].nutricion_desde, a.bandas[4].factor_recaudacion), (5, 40_000, 650_000));
+        assert_eq!((a.bonanza_cobertura_minima, a.bonanza_factor), (1_100_000, 1_250_000));
         // Consumo_Y_Saciedad §2: los ocho bienes, el trigo con ellos; el aporte sube con la categoría y el modificador solo llega a las clases de siempre.
         let bien = |r: Recurso| p.bienes.iter().find(|b| b.recurso == r).unwrap();
         assert_eq!(bien(Recurso::Pan), &BienDeConsumo { recurso: Recurso::Pan, categoria: Categoria::Basico, aporte: 150_000, clases: [true, false, false], modificador: 2_000_000 });
@@ -502,12 +579,11 @@ mod pruebas {
         assert_eq!(bien(Recurso::Trigo), &BienDeConsumo { recurso: Recurso::Trigo, categoria: Categoria::Basico, aporte: 0, clases: [false; 3], modificador: UNO });
         assert_eq!((bien(Recurso::Queso).clases, bien(Recurso::Vino).clases, bien(Recurso::Aceite).aporte), ([false, true, false], [false, false, true], 500_000));
         assert_eq!((bien(Recurso::Cerveza).categoria, bien(Recurso::Cerveza).aporte, bien(Recurso::AceiteSesamo).categoria), (Categoria::Intermedio, 300_000, Categoria::Lujo));
-        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 2_000));
+        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 200));
         assert_eq!(r.capacidad_inicial, 800_000, "almacenes al doble desde el 2026-11-05");
-        assert_eq!(r.politicas.catalogo.len(), 16);
+        assert_eq!(r.politicas.catalogo.len(), 14);
         assert_eq!(r.politicas.slots["gobernador"].maximo, 5);
-        let racion = r.politicas.catalogo.iter().find(|p| p.id == "racionamiento").unwrap();
-        assert_eq!(racion.factores["factorConsumoComida"], 800_000);
+        assert!(!r.politicas.slots.contains_key("sacerdote") && r.politicas.catalogo.iter().all(|p| p.cargo != "sacerdote"));
         let flota = r.politicas.catalogo.iter().find(|p| p.id == "cupo_caravana_extra").unwrap();
         assert_eq!(flota.sumas["cupoCaravanaExtra"], 1);
     }

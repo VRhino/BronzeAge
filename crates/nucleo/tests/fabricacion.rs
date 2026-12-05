@@ -80,12 +80,12 @@ impl Taller {
         }
     }
 
-    /// (lo contado en `equipoBronce` y en `armaduraBronce`, en milésimas con el resto; lo que hay de las cuatro piezas y de la armadura en el almacén).
+    /// (lo contado en `equipoBronce` y en `armaduraBronce`, en milésimas con el resto; lo que hay de las cuatro piezas y de la armadura en el almacén, con su resto oculto).
     fn medida(&self) -> (u64, u64, i64, i64) {
         let e = self.n.tecnologia();
         let mil = |c: Contador| e.contador(c) * 1000 + e.restos[c.indice()];
         let a = &self.n.economia(self.plaza).unwrap().almacen;
-        (mil(Contador::FabricadoEquipoBronce), mil(Contador::FabricadoArmaduraBronce), BRONCE.iter().map(|&r| a.cantidad(r)).sum(), a.cantidad(Recurso::ArmaduraBronce))
+        (mil(Contador::FabricadoEquipoBronce), mil(Contador::FabricadoArmaduraBronce), BRONCE.iter().map(|&r| a.disponible(r)).sum(), a.disponible(Recurso::ArmaduraBronce))
     }
 }
 

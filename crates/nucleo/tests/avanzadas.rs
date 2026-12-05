@@ -192,7 +192,7 @@ impl Esc {
     /// Una columna de `faccion` en `p` (un ejército de un héroe): (columna, héroe).
     fn columna(&mut self, dueno: &str, faccion: u32, p: Punto) -> (u64, u64) {
         let t = self.n.ahora();
-        let id = self.n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
+        let id = self.n.crear_ejercito(t, dueno, faccion, p, 500, 10_000).unwrap();
         (id, self.n.ejercito(id).unwrap().columna.lider)
     }
     fn dar_escuadra(&mut self, heroe: u64, tropa: Tropa) -> u64 {
@@ -1704,7 +1704,7 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     g.repone_en = Some(6_000);
     base.combate.avanzadas.insert(9, g);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN74");
+    assert_eq!(&bytes[..5], b"BAN75");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -2257,7 +2257,7 @@ fn una_foto_con_un_heroe_dentro_de_una_avanzada_se_recupera_y_sigue_igual_que_el
         let mut e = montar_con(n, m, 2);
         let (av, col, h) = guion(&mut e);
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN74");
+        assert_eq!(&bytes[..5], b"BAN75");
         let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
         assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Avanzada(av));
         assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.estado().hash()));

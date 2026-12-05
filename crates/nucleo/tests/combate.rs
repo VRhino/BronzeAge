@@ -382,13 +382,13 @@ fn atacar_un_campamento_de_bandidos_no_exige_guerra_gasta_una_tirada_y_su_oro_va
     let h = &hechos(&n, "combate.campamento_destruido")[0];
     assert_eq!((dato(h, "campamento"), dato(h, "nivel"), dato(h, "heridos")), (b as i64, 2, 0));
     assert!(n.campamento_de_bandidos(b).is_none(), "el campamento cae");
-    // Nivel 2 (Generacion_Del_Mundo §13): 7 de madera, de piedra y de trigo, y 75 monedas para el héroe.
+    // Nivel 2 (Generacion_Del_Mundo §13): 7 de madera y de piedra, 1 de trigo y 75 monedas para el héroe.
     let r = combate::Reglas::cargar();
     let nivel2 = &r.bandidos.niveles[1];
     let carga = &n.estado().ejercitos[&ana.0].columna.carga;
-    assert_eq!([Madera, Piedra, Trigo].map(|x| carga[&x]), [nivel2.botin_por_heroe; 3], "el botín por héroe del nivel 2");
+    assert_eq!([Madera, Piedra, Trigo].map(|x| carga[&x]), [nivel2.botin_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe], "el botín por héroe del nivel 2");
     assert!(!carga.contains_key(&Oro), "los bandidos ya no dan oro");
-    assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(h, k)), [nivel2.botin_por_heroe; 3]);
+    assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(h, k)), [nivel2.botin_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe]);
     assert_eq!((dato(h, "monedas"), n.heroe(ana.1).unwrap().heroe.monedas), (nivel2.monedas_por_heroe, militar::Reglas::cargar().heroe.monedas_iniciales + nivel2.monedas_por_heroe));
     assert_eq!(comun::logros_de_hechos(&n), vec![(Contador::BandidosCampamentosDestruidos, 1)], "el logro cuenta el campamento destruido (6B)");
     assert_eq!(n.cosas_en_el_espacio(), 1, "ya no está en el espacio");
@@ -504,7 +504,7 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     base.combate.encuentros.insert((1, 2), vec![300, 400]);
     base.combate.encuentros.insert((2, 5), vec![500]);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN74");
+    assert_eq!(&bytes[..5], b"BAN75");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -1187,6 +1187,8 @@ fn con_pueblo_marcado(m: &M, semilla: u64) -> (Esc, u64) {
     // El almacén local de antes (500, el del carro): desde el 2026-11-05 mide 1.000 y su mitad protegida es justo lo que llena el carro, así que el pueblo apenas pasa de ella.
     let mut arr = arranque(m, semilla);
     std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).pueblos.capacidad_almacen = 500_000;
+    // El saqueo se mide con el almacén por encima de su mitad: el carro sale solo lleno, sin la salida a los 30 minutos (2026-12-05).
+    std::sync::Arc::make_mut(&mut arr.reglas.economia.comercio).flota.espera_acarreo = i64::MAX;
     let mut n = Nucleo::nuevo(arr);
     let mapa = nucleo::economia::Mapa::de(&m.0);
     // El nodo más rico que tenga un sitio al lado: los de poca reserva se vacían en la primera hora y el pueblo no llega a la mitad de su almacén.
@@ -1539,7 +1541,7 @@ fn el_botin_de_los_bandidos_del_anillo_solo_lo_cobra_un_heroe_sin_plaza() {
     let reglas = combate::Reglas::cargar();
     let del_nivel = |nivel: u8| {
         let n = &reglas.bandidos.niveles[nivel as usize - 1];
-        [n.botin_por_heroe, n.botin_por_heroe, n.botin_por_heroe, n.monedas_por_heroe]
+        [n.botin_por_heroe, n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe]
     };
     // Con plaza: de la Facción 1, que tiene la plaza A, y residente en ella.
     let con = e.ejercito("ana", 1, b1.posicion, &tropas);

@@ -625,7 +625,7 @@ async fn desde_fuera_quien_es_de_su_faccion_ve_el_almacen_y_lo_de_dentro_de_su_p
     }
     assert_eq!(x.n.estado().asentamientos[&plaza].faccion, 1);
     // Una política activa: viaja también en la plaza propia (2026-11-10, el Mercado desde la puerta).
-    x.ok("admin", Comando::ActivarPolitica { asentamiento: plaza, politica: "racionamiento".into(), cargo: asentamiento::Cargo::Sacerdote });
+    x.ok("admin", Comando::ActivarPolitica { asentamiento: plaza, politica: "aranceles".into(), cargo: asentamiento::Cargo::Tesorero });
     let paso = proximo_paso(&x.n, plaza);
     let w = arrancar_con(x.n).await;
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
@@ -805,11 +805,11 @@ async fn la_politica_la_guarnicion_el_visitante_y_el_acceso_que_expulsa_viajan_a
     let (mut beto, _, _) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
 
     // Una política: activa con su cargo, su inicio y su caducidad; caduca en su instante exacto.
-    let (_, r) = ana.dar("p1", orden::Cuerpo::ActivarPolitica(pb::OrdenActivarPolitica { asentamiento_id: as_.clone(), cargo: s("gobernador"), politica_id: s("racionamiento") })).await;
+    let (_, r) = ana.dar("p1", orden::Cuerpo::ActivarPolitica(pb::OrdenActivarPolitica { asentamiento_id: as_.clone(), cargo: s("gobernador"), politica_id: s("aranceles") })).await;
     aceptada(&r);
     ana.al_dia().await;
     let pol = ana.plaza.politicas_activas[0].clone();
-    assert_eq!((pol.politica_id.as_str(), pol.cargo.as_str()), ("racionamiento", "gobernador"));
+    assert_eq!((pol.politica_id.as_str(), pol.cargo.as_str()), ("aranceles", "gobernador"));
     assert_eq!(pol.expira_en_ms - pol.activada_en_ms, 150 * MIN, "la duración de la política");
     avanzar_hasta(&mut admin_c, "p2a", pol.expira_en_ms - 1).await;
     ana.al_dia().await;

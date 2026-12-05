@@ -440,8 +440,8 @@ mod pruebas {
     #[test]
     fn la_logistica_de_campana_da_a_su_faccion_un_50_por_ciento_mas_de_viveres_por_heroe() {
         let r = Reglas::cargar();
-        assert_eq!(r.de_faccion(|t| t == "logistica_campana").logistica.capacidad_viveres, 525_000);
-        assert_eq!(r.de_faccion(|t| t == "cuerpo_oficiales").logistica.capacidad_viveres, 350_000, "otra tecnología no");
+        assert_eq!(r.de_faccion(|t| t == "logistica_campana").logistica.capacidad_viveres, 52_500);
+        assert_eq!(r.de_faccion(|t| t == "cuerpo_oficiales").logistica.capacidad_viveres, 35_000, "otra tecnología no");
         assert_eq!(r.de_faccion(|t| t == "logistica_campana").logistica.capacidad_carro, r.logistica.capacidad_carro, "solo los víveres");
     }
 
@@ -458,11 +458,11 @@ mod pruebas {
         assert_eq!(r.reclutamiento.oro_por_escalon, [1_000, 2_000, 4_000, 7_000, 11_000]);
         assert_eq!((r.reclutamiento.oro_por_caballo, r.reclutamiento.horizonte_comida), (5_000, 8));
         // Calibración de distancias (Movimiento_Ejercitos §14): los bloques ya traen lo vigente.
-        assert_eq!((r.logistica.capacidad_carro, r.logistica.capacidad_viveres, r.logistica.radio_encuentro), (500_000, 350_000, 2_000));
+        assert_eq!((r.logistica.capacidad_carro, r.logistica.capacidad_viveres, r.logistica.radio_encuentro), (500_000, 35_000, 2_000));
         assert_eq!((r.logistica.umbral_narrar_reposte, r.logistica.factor_repostaje_en_zona), (500_000, 1_250_000));
         assert_eq!((r.logistica.factor_marcha, r.logistica.factor_estacionado), (250_000, 100_000));
         assert_eq!(r.logistica.bonus_viveres, BonusViveres { tecnologia: "logistica_campana".into(), factor: 1_500_000 });
-        assert_eq!((r.movimiento.velocidad_jugador, r.movimiento.consumo_por_participante, r.movimiento.radio_puerta), (66_000, 500, 1_000));
+        assert_eq!((r.movimiento.velocidad_jugador, r.movimiento.consumo_por_participante, r.movimiento.radio_puerta), (66_000, 50, 1_000));
         assert_eq!((r.movimiento.vida_peticion_union, r.movimiento.radio_inspeccion, r.inspeccion.informe), (10_000, 8_000, 10 * MS_POR_MINUTO));
         assert_eq!((r.formacion.minimo, r.formacion.plazo), (3, 10 * MS_POR_MINUTO));
         assert_eq!((r.vision.ejercito, r.vision.jugador_solo), (30_000, 15_000));
@@ -474,7 +474,7 @@ mod pruebas {
     #[test]
     fn la_ficha_militar_de_las_escuadras() {
         let m = Reglas::cargar().militar;
-        assert_eq!((m.racion_por_soldado, m.regeneracion_moral, m.degradacion_moral), (150, 5_000, 20_000));
+        assert_eq!((m.racion_por_soldado, m.regeneracion_moral, m.degradacion_moral), (15, 5_000, 20_000));
         assert_eq!((m.desercion, m.bonus_poder_por_nivel, m.nivel_maximo), (50_000, 30_000, 10));
         assert_eq!(m.experiencia_para_subir, vec![10_000, 25_000, 50_000, 100_000, 150_000, 200_000, 250_000, 275_000, 315_000], "la curva de 1.375 (Heroe_Y_Tropa §10.2)");
         assert_eq!((m.experiencia_unity_victoria, m.experiencia_unity_derrota), (4_000, 2_000));

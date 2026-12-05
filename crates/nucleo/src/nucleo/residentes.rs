@@ -10,7 +10,7 @@
 //! (`aedas.residente_llega`, `aeda-rN`) se olvida la espera y, si aún cabe otro, empieza otra. Sin cupo libre no hay cita: una plaza sin cupo no tiene nada en la cola.
 //!
 //! # Las épicas
-//! `EmpezarEpica` (177) y `AbandonarEpica` (178), con `dirigeAedas` (el Rey de la dueña, el Gobernador o el Sacerdote de la plaza, dentro). Los hechos inspiradores se anotan **tipados en la
+//! `EmpezarEpica` (177) y `AbandonarEpica` (178), con `dirigeAedas` (el Rey de la dueña o el Gobernador de la plaza, dentro). Los hechos inspiradores se anotan **tipados en la
 //! transición** donde ocurren (`Nucleo::hechos_epicos`: la defensa y la conquista del asedio con números y de Unity, el encuentro y el campo abierto de Unity, la obra y el ascenso de la plaza, la
 //! adopción y la caravana comercial que llega con carga ≥ `cargaMinimaCaravana`) y se procesan al cerrar la versión (`avanzar_epicas`), antes de la aparición por hito: a lo sumo uno por Aeda y
 //! versión, con el enfriamiento y las claves del crate. Al cerrar el último capítulo la tecnología aparece sin hito (con las citas de su descubrimiento si es la primera del mundo), la Facción suma

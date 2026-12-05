@@ -426,7 +426,7 @@ impl Nucleo {
         }
         let id = self.estado.comercio.siguiente_caravana;
         self.estado.comercio.siguiente_caravana += 1;
-        self.estado.comercio.flota.push(acarreo::nuevo_carro(id, id32(plaza), posicion));
+        self.estado.comercio.flota.push(acarreo::nuevo_carro(id, id32(plaza), posicion, t));
         self.tr.tocar(Clase::Caravana, id);
         self.enlazar_carro(plaza, pueblo, id);
     }
@@ -436,7 +436,7 @@ impl Nucleo {
         let (id, posicion) = (self.estado.comercio.siguiente_caravana, self.posicion_de_pueblo(pueblo).expect("sobre un nodo"));
         let flota = &self.estado.reglas.economia.comercio.flota;
         let almacen = &mut self.estado.asentamientos.get_mut(&plaza).expect("existe").economia.almacen;
-        let carro = acarreo::reponer(flota, almacen, id, id32(plaza), posicion)?;
+        let carro = acarreo::reponer(flota, almacen, id, id32(plaza), posicion, t)?;
         self.estado.comercio.siguiente_caravana += 1;
         self.estado.comercio.flota.push(carro);
         self.tr.tocar(Clase::Caravana, id);
@@ -472,9 +472,9 @@ impl Nucleo {
         self.tr.tocar(Clase::Asentamiento, plaza);
     }
 
-    /// El carro del pueblo sale hacia la madre **si está en casa y el almacén local está lleno** (nada recurre por pueblo ocioso: se llama cuando
-    /// el almacén se llena, cuando el carro vuelve y cuando se repone). Lleva la capacidad entera, por la ruta fija pueblo → madre (fundarlo ya exige
-    /// que la haya: `pueblo.sin_ruta`).
+    /// El carro del pueblo sale hacia la madre **si está en casa, hay algo en el almacén local y este llena el carro o ya pasó la espera de
+    /// `ACARREO`** (se llama en cada paso de minuto de la madre, cuando el carro vuelve, cuando se repone y cuando alguien deja en el pueblo).
+    /// Lleva lo que haya hasta la capacidad, por la ruta fija pueblo → madre (fundarlo ya exige que la haya: `pueblo.sin_ruta`).
     pub(super) fn salir_acarreo(&mut self, plaza: u64, pueblo: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
         let Some(pu) = a.economia.pueblo(pueblo) else { return };
@@ -482,10 +482,10 @@ impl Nucleo {
         let flota = self.estado.reglas.economia.comercio.flota.clone();
         let datos = &self.estado.reglas.economia.datos;
         let Some(c) = self.estado.comercio.caravana(carro) else { return };
-        if !acarreo::debe_salir(c, &flota, pu.existencias(datos)) {
+        if !acarreo::debe_salir(c, &flota, pu.existencias(datos), t) {
             return;
         }
-        // Lo que se lleva: la capacidad entera, de su recurso o, en la aldea, de lo que tenga de cada uno de los suyos (por el orden de `Pueblo::recursos`).
+        // Lo que se lleva: hasta la capacidad, de su recurso o, en la aldea, de lo que tenga de cada uno de los suyos (por el orden de `Pueblo::recursos`).
         let carga: Mercancia = pu.carga_del_carro(datos, acarreo::capacidad(&flota)).into_iter().collect();
         let (pos_madre, faccion) = (a.posicion, a.faccion);
         let (r_pueblo, r_madre) = (self.radio_de_pueblo(pu), self.radio_de_plaza(a));
@@ -504,7 +504,7 @@ impl Nucleo {
         let i = self.estado.comercio.posicion_caravana(carro).expect("existe");
         let plan = self.plan_de(&self.estado.comercio.flota[i], &tz.puntos, &tz.costes, t);
         let peajes = peajes_de_paradas(&tz.paradas, longitud_ruta(&tz.puntos));
-        acarreo::salir(&mut self.estado.comercio.flota[i], id32(plaza), carga, tz.puntos, tz.costes, peajes, plan.clone()).expect("el carro está en casa");
+        acarreo::salir(&mut self.estado.comercio.flota[i], t, id32(plaza), carga, tz.puntos, tz.costes, peajes, plan.clone()).expect("el carro está en casa");
         self.instalar_plan(carro, plan);
         // Cada salida renueva la ruta en la red de caminos (como el lanzamiento de una ruta comercial: no caduca mientras el carro la recorre).
         self.registrar_ruta_en_red(plaza, pueblo, &puntos, t, &[carro]);
@@ -550,7 +550,7 @@ impl Nucleo {
         self.emitir_propio(t, "acarreo.llega", vec![madre], vec![("caravana", carro as i64), ("carga", ingresado), ("perdido", total(contenido) - ingresado)]);
     }
 
-    /// El carro volvió al pueblo: queda listo y, si el almacén ya está lleno otra vez, sale de nuevo.
+    /// El carro volvió al pueblo: queda listo y, si el almacén ya llena el carro o ya pasó la espera, sale de nuevo.
     pub(super) fn acarreo_en_casa(&mut self, t: Instante, madre: u64, carro: u64) {
         let Some(pueblo) = self.estado.asentamientos.get(&madre).and_then(|a| a.economia.pueblos.iter().find(|p| p.carro == Some(carro))).map(|p| p.id) else { return };
         self.emitir_propio(t, "acarreo.vuelve", vec![madre], vec![("pueblo", pueblo as i64), ("caravana", carro as i64)]);

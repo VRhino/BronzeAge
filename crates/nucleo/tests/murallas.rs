@@ -652,7 +652,7 @@ fn los_rechazos_tienen_su_codigo_y_no_dejan_rastro() {
     // En el orden en que se comprueban: la plaza, la autorización, el cargo, el nivel de recinto, el nivel de plaza.
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: 9_999, cargo: Cargo::Gobernador, nivel: 1 }), rechazos::ASENTAMIENTO_DESCONOCIDO);
     assert_eq!(e.rechazada("beto", comprometer(Cargo::Gobernador, 1)), rechazos::NO_AUTORIZADO);
-    for cargo in [Cargo::Tesorero, Cargo::General, Cargo::Sacerdote] {
+    for cargo in [Cargo::Tesorero, Cargo::General] {
         assert_eq!(e.rechazada("ana", comprometer(cargo, 1)), rechazos::MURALLAS_SIN_CARGO, "{cargo:?}");
         assert_eq!(e.rechazada("ana", Comando::MejorarRecinto { asentamiento: a, cargo, recinto: 1 }), rechazos::MURALLAS_SIN_CARGO);
     }
@@ -705,7 +705,7 @@ fn la_foto_a_mitad_de_obra_conserva_la_cita() {
 
     let reglas = reglas(true, |_| {});
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN74");
+    assert_eq!(&bytes[..5], b"BAN75");
     let vuelta = Estado::deserializar(&bytes, &reglas, &m.0.hash().to_string()).unwrap();
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.asentamientos, e.n.estado().asentamientos);

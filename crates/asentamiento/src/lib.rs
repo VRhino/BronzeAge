@@ -27,6 +27,6 @@ pub mod recurso;
 pub use almacen::Almacen;
 pub use catalogo::{Catalogo, Tipo};
 pub use datos::Reglas;
-pub use poblacion::{Entorno, Poblacion, Suceso};
+pub use poblacion::{EstadoAlimentario, Entorno, Poblacion, PoliticaAlimentaria, Suceso};
 pub use politicas::{Activador, Cargo, Politicas};
 pub use recurso::{Costo, Recurso};

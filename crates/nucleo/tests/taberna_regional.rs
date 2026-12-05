@@ -172,7 +172,8 @@ impl E {
     /// Coloca en la plaza `plaza` una orden de venta o de compra de `cantidad` del recurso a un oro por unidad y devuelve su id (la de venta, con el stock que pide).
     fn orden(&mut self, plaza: u64, venta: bool, recurso: Recurso, cantidad: i64) -> u64 {
         if venta {
-            mc::ok(&mut self.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad });
+            // Sin cambios si el almacén ya está lleno de ese recurso (el consumo de trigo ya no lo vacía): el stock está igual.
+            mc::dar(&mut self.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad });
         }
         mc::ok(&mut self.n, "admin", Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(UN_ORO) }).creadas[0]
     }

@@ -76,7 +76,6 @@ El tipo de unidad reclutable depende de las **cuatro puertas** (Doc 6.1): la Era
 - Carpintero: astas de lanza, ejes de carro de guerra, estructuras de escudo.
 - Constructores: mantenimiento de murallas y defensas pasivas.
 - Maestro de Armas: entrena y mejora estadísticas de tropas.
-- Sacerdote (ya es cargo de jugador, no NPC nuevo): buff de área.
 
 **Edificios** (catálogo completo con costos/recetas en Doc 4.2.1, rediseño Fase 0):
 - Centro Urbano: reclutamiento de la defensa mínima (Milicia de lanceros, ver roster 5.8). La tropa de entrada no depende del Barracón, que exige nivel 2 (Doc 4.2.1), sino del único edificio que nace `activo` con el asentamiento, sin cola de construcción ni requisito: todo asentamiento puede defenderse desde el primer minuto, aunque sea con la unidad más débil del roster.
@@ -567,7 +566,7 @@ Cada héroe lleva tres cosas distintas, y no se mezclan:
 - **Del carro a los víveres, nunca al revés.** El Líder de la columna puede pasar trigo del carro a los víveres, hasta llenarlos (`pasarAViveres`): en una columna personal, a los suyos; en un ejército, a **los víveres del ejército**. Así se come el trigo saqueado o el que traen las caravanas adjuntas.
 - **Los víveres del ejército.** En un ejército los víveres dejan de ser de cada héroe: el ejército tiene **unos víveres propios**, cuya capacidad es la suma de la de sus héroes y que **es lo único que se ve** mientras marchan juntos. De ahí come todo el ejército (soldados y héroes) al moverse y al acampar, y ahí entra todo lo que se repone.
   - **Al unirse**, el héroe aporta sus víveres y su capacidad.
-  - **Al separarse, o al desarmarse el ejército** (5.14.2, 5.14.5), cada héroe se lleva **una parte igual**: víveres del ejército × su capacidad / la capacidad total (con todos a 350, el montón entre el número de héroes).
+  - **Al separarse, o al desarmarse el ejército** (5.14.2, 5.14.5), cada héroe se lleva **una parte igual**: víveres del ejército × su capacidad / la capacidad total (con todos a 35, el montón entre el número de héroes).
 - **Capacidad del carro**: **FIJA e igual para todos los Héroes** — es un carro, no una abstracción proporcional a lo que llevas. Se **suma** al formar ejército: un ejército de cuatro lleva cuatro carros.
 - **Llenar los víveres**: al salir o al unirse, cada Héroe **toma del asentamiento** hasta llenarlos. Si el almacén no llega, se sale con menos autonomía; no se bloquea la salida. Sacar un ejército **cuesta stock real** al asentamiento. Quien sale de su campamento de mercenarios los llena con la ración gratis (Doc 1.9b).
 - **Repostar** es llenar los víveres en ruta. Hay dos formas, según quién:
@@ -586,7 +585,7 @@ La capacidad de los víveres **no es un número elegido, es una consecuencia**. 
 
 > **Un jugador solo, con sus víveres, tiene que poder recorrer al menos un cuarto del mapa ida y vuelta con la comida que lleva.**
 
-Sobre el mapa de 2.667×2.000 eso son unas 1.333 unidades de recorrido, 44 minutos a velocidad ligera (30). La tropa prestada completa de un campamento (85 soldados, Doc 1.9b) más su héroe comen en marcha `(85 × 0.15 + 0.5) × 0.25 ≈ 3,3` por minuto: 146 en ese trayecto. Los **350** de víveres por héroe se fijaron con el consumo a la mitad y se dejan así: hoy dan el doble de autonomía de la que exige la regla (a recalibrar con batch).
+Sobre el mapa de 2.667×2.000 eso son unas 1.333 unidades de recorrido, 44 minutos a velocidad ligera (30). La tropa prestada completa de un campamento (85 soldados, Doc 1.9b) más su héroe comen en marcha `(85 × 0.015 + 0.05) × 0.25 ≈ 0,33` por minuto: unos 14,6 en ese trayecto. Los **35** de víveres por héroe (la ración, el consumo por participante y la capacidad bajaron a la décima parte el 2026-12-05, así que la autonomía en minutos es la de antes) dan el doble de autonomía de la que exige la regla (a recalibrar con batch).
 
 Como la autonomía se mide en **ticks** y no en distancia, **la velocidad pasa a ser también un atributo logístico**: un ejército rápido cubre más mapa con la misma comida. Un ejército pesado tiene la mitad de alcance con el mismo carro — y por eso necesita caravanas.
 

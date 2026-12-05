@@ -135,9 +135,9 @@ impl<V: Vista> Actor<'_, V> {
         self.residente(origen) && self.presente(aparcada_en)
     }
 
-    /// `dirigeAedas(A)` = presente ∧ (Rey de la dueña ∨ Gobernador ∨ Sacerdote titular); no exige residir. Plaza inexistente: verdadero.
+    /// `dirigeAedas(A)` = presente ∧ (Rey de la dueña ∨ Gobernador); no exige residir. Plaza inexistente: verdadero.
     pub fn dirige_aedas(&self, a: AsentamientoId) -> bool {
-        self.vista.duena(a).is_none_or(|f| self.presente(a) && (self.rey(f) || self.titular(a, Cargo::Gobernador) || self.titular(a, Cargo::Sacerdote)))
+        self.vista.duena(a).is_none_or(|f| self.presente(a) && (self.rey(f) || self.titular(a, Cargo::Gobernador)))
     }
 
     /// `compraIntel` en una plaza = presente ∧ (Rey o Embajador de la dueña ∨ Gobernador titular). En un campamento, verdadero (lo mira la orden).

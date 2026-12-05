@@ -44,7 +44,7 @@ message OrdenAceptarTrueque {
 
 message OrdenActivarPolitica {
   string asentamiento_id = 1;
-  string cargo = 2;  // gobernador | tesorero | general | maestroObras | sacerdote
+  string cargo = 2;  // gobernador | tesorero | general | maestroObras
   string politica_id = 3;
 }
 
@@ -95,6 +95,13 @@ message OrdenPausarConsumo {
   bool pausado = 3;
 }
 
+// El Gobernador o el Tesorero elige la política alimentaria de la plaza (Comida_Y_Logistica §6). Tras cada cambio hay que esperar el enfriamiento (24 h de mundo); el primero de una plaza es libre.
+// Rechazos: `economia.politica_alimentaria_en_enfriamiento` (con `detalle` `{ disponible_en: <ms> }`). Sin cambios: `SIN_CAMBIOS` (ya tiene esa política; no gasta el plazo).
+message OrdenElegirPoliticaAlimentaria {
+  string asentamiento_id = 1;
+  string politica = 2;  // bonanza | normal | austeridad | racionamiento
+}
+
 message OrdenAnadirEdificioManualmente {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -109,7 +116,7 @@ message OrdenAportarARefundacion {
 
 message OrdenAsignarCargoLocal {
   string asentamiento_id = 1;
-  string cargo = 2;  // gobernador | tesorero | general | maestroObras | sacerdote | maestroCaravanas
+  string cargo = 2;  // gobernador | tesorero | general | maestroObras | maestroCaravanas
   string heroe_id = 3;
 }
 
@@ -1592,6 +1599,7 @@ message Orden {
     OrdenElegirPremioDeTropa elegir_premio_de_tropa = 230;
     OrdenJuramentarMercenario juramentar_mercenario = 231;
     OrdenReponerMercenario reponer_mercenario = 232;
+    OrdenElegirPoliticaAlimentaria elegir_politica_alimentaria = 233;
     OrdenElegirPiezaDeMercenario elegir_pieza_de_mercenario = 225;
     OrdenRepartirPuntosDeMercenario repartir_puntos_de_mercenario = 226;
   }

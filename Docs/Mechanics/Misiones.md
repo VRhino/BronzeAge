@@ -8,7 +8,7 @@
 
 > **Recompensas flexibles (2026-11-01, en Rust; mecánica 66).** Cada misión da una **recompensa fija**, que marca su tipo (participación en una de plaza, experiencia de Facción en una de Facción, ninguna en una de héroe), y una **lista libre** de recursos, oro, experiencia y tropa (§4). Antes cada cadena daba una sola cosa: oro la de héroe, recursos la de plaza y experiencia la de Facción. Las cadenas de plaza A1-A11 dan ahora también 10 de participación. Cambia la huella de las reglas: una foto anterior no carga y hace falta partida nueva (§8). Código: `crates/nucleo/src/recompensas.rs` (leer y validar) y `crates/nucleo/src/nucleo/recompensas.rs` (el reparto al reclamar).
 
-> **Cadena «Tu primera plaza» (2026-11-22).** Tras el playtest del 22 (los jugadores nuevos no encontraban cómo fundar), H14 a H18 llevan al héroe por el camino de la refundación desde un campamento: Facción, bandidos, aportar 20 al Fondo, comprar la Caravana de Fundación y fundar. Las recompensas son medallas, tres de cada (decisión del autor del 22 a las 11:54), y 5 de trigo, a propósito pequeñas para no quitar la pelea con los bandidos (decisión del autor). Contadores nuevos del héroe: `aportes`, `caravanas` y `fundaciones` (antes solo de Facción). Quien entra en una Facción que ya tiene plaza recibe H16 a H18 por cumplidas (`conPlaza`, §2). Cambia la huella de las reglas: hace falta partida nueva.
+> **Cadena «Tu primera plaza» (2026-11-22).** Tras el playtest del 22 (los jugadores nuevos no encontraban cómo fundar), H14 a H18 llevan al héroe por el camino de la refundación desde un campamento: Facción, bandidos, aportar 20 al Fondo, comprar la Caravana de Fundación y fundar. Las recompensas son medallas, tres de cada (decisión del autor del 22 a las 11:54), y 1 de trigo (5 hasta el 2026-12-05), a propósito pequeñas para no quitar la pelea con los bandidos (decisión del autor). Contadores nuevos del héroe: `aportes`, `caravanas` y `fundaciones` (antes solo de Facción). Quien entra en una Facción que ya tiene plaza recibe H16 a H18 por cumplidas (`conPlaza`, §2). Cambia la huella de las reglas: hace falta partida nueva.
 
 ## 1. Alcance
 
@@ -166,19 +166,19 @@ Cada misión del bloque lleva su `id`, su `previa` (si es de una cadena), sus `c
     { "id": "H12", "previa": "H5", "condiciones": { "entregas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 20 }] },
     { "id": "H13", "condiciones": { "atributos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H14", "condiciones": { "ciudadania": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }] },
-    { "id": "H15", "previa": "H14", "condiciones": { "bandidos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }, { "tipo": "recurso", "recurso": "trigo", "cantidad": 5 }] },
+    { "id": "H15", "previa": "H14", "condiciones": { "bandidos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }, { "tipo": "recurso", "recurso": "trigo", "cantidad": 1 }] },
     { "id": "H16", "conPlaza": true, "previa": "H15", "condiciones": { "aportes": 20 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
     { "id": "H17", "conPlaza": true, "previa": "H16", "condiciones": { "caravanas": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
     { "id": "H18", "conPlaza": true, "previa": "H17", "condiciones": { "fundaciones": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_mediana", "cantidad": 3 }, { "tipo": "objeto", "objeto": "medalla_tropa_mediana", "cantidad": 3 }] },
     { "id": "H19", "condiciones": { "contratos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "vale_contrato_7d", "cantidad": 1 }] }
   ],
   "asentamiento": [
-    { "id": "A1", "condiciones": { "aldeas": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "trigo", "cantidad": 300 }] },
+    { "id": "A1", "condiciones": { "aldeas": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "trigo", "cantidad": 30 }] },
     { "id": "A2", "condiciones": { "mercado": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "madera", "cantidad": 200 }] },
     { "id": "A3", "condiciones": { "barracon": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "madera", "cantidad": 200 }, { "tipo": "recurso", "recurso": "piedra", "cantidad": 100 }] },
     { "id": "A4", "previa": "A2", "condiciones": { "nivel": 2 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "piedra", "cantidad": 300 }] },
     { "id": "A5", "previa": "A4", "condiciones": { "pueblos": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "madera", "cantidad": 300 }] },
-    { "id": "A6", "previa": "A4", "condiciones": { "artesanos": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "trigo", "cantidad": 300 }] },
+    { "id": "A6", "previa": "A4", "condiciones": { "artesanos": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "trigo", "cantidad": 30 }] },
     { "id": "A7", "previa": "A4", "condiciones": { "recintos": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "piedra", "cantidad": 400 }] },
     { "id": "A8", "previa": "A5", "condiciones": { "avanzadas": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "madera", "cantidad": 400 }] },
     { "id": "A9", "previa": "A6", "condiciones": { "nivel": 3 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "piedra", "cantidad": 500 }] },

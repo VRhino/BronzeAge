@@ -13,6 +13,7 @@ use crate::codec_militar::{controlador_a_u8, controlador_de_u8, hueco_a_u8, huec
 use crate::estado_militar::{Aspecto, Relacion};
 pub use crate::memoria::{OrigenIntel, TipoInformeRegion, TipoRumor};
 use crate::memoria::{tipo_informe_region_leer, tipo_rumor_leer};
+use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::{Cargo, Recurso, Tipo};
 use base::{Instante, Mil, Punto};
@@ -141,6 +142,8 @@ pub enum Comando {
     /// Pausa o reanuda el consumo de un bien de comida en la plaza (2026-11-10): con él pausado, ni la población ni la guarnición lo comen, y se puede guardar para venderlo. Solo los
     /// bienes de `BIENES_DE_CONSUMO` (nunca el trigo). El Gobernador o el Tesorero.
     PausarConsumo { asentamiento: u64, recurso: Recurso, pausado: bool },
+    /// Elige la política alimentaria de la plaza (Economia_Construccion §9.2). Tras cada cambio hay que esperar el enfriamiento; la misma política es `SinCambios`. El Gobernador o el Tesorero.
+    ElegirPoliticaAlimentaria { asentamiento: u64, politica: PoliticaAlimentaria },
     /// Reserva manual del Tesorero para un recurso (milésimas; se recorta al máximo).
     CalibrarReserva { asentamiento: u64, recurso: Recurso, valor: Mil },
     /// Pide la subida al nivel siguiente (obra de ascenso).
@@ -612,7 +615,7 @@ pub enum Comando {
     /// la plaza (el doble del oro de la tarifa de su Era) y le aparece a la Facción dueña sin pasar por su hito, nunca sin su logro.
     ComprarTecnologiaAeda { heroe: u64, asentamiento: u64, tecnologia: u8 },
     // ── Las épicas de los Aedas residentes (sistema 6, tanda 6E; Tecnologia_Aedas §7.2). Códigos 177 y 178 (el 176 es de 6D). ──
-    /// El Aeda residente `aeda-r<aeda>` de la plaza empieza la épica de la tecnología `tecnologia` (índice del catálogo). La dirige el Rey de la dueña, el Gobernador o el Sacerdote de la plaza,
+    /// El Aeda residente `aeda-r<aeda>` de la plaza empieza la épica de la tecnología `tecnologia` (índice del catálogo). La dirige el Rey de la dueña o el Gobernador de la plaza,
     /// presentes (`dirigeAedas`).
     EmpezarEpica { heroe: u64, asentamiento: u64, aeda: u32, tecnologia: u8 },
     /// El Aeda residente `aeda-r<aeda>` de la plaza abandona la épica que canta y pierde lo avanzado.
@@ -727,7 +730,7 @@ pub enum Autoriza {
     CompraIntel,
     /// `comprarTecnologiaAeda`: la cuenta del héroe, dentro de la plaza y Rey de su Facción o su Gobernador.
     CompraTecnologiaAeda,
-    /// `dirigeAedas`: la cuenta del héroe, dentro de la plaza y Rey de su Facción dueña, su Gobernador o su Sacerdote (no exige residir; Proyecciones §4.3).
+    /// `dirigeAedas`: la cuenta del héroe, dentro de la plaza y Rey de su Facción dueña, o su Gobernador (no exige residir; Proyecciones §4.3).
     DirigeAedas,
     /// La cuenta del Líder de la columna.
     LiderDeLaColumna,
@@ -971,7 +974,8 @@ impl Comando {
             | Comando::CancelarOrdenMercado { .. }
             | Comando::AlternarReabastecerAliados { .. }
             | Comando::ConfigurarForja { .. }
-            | Comando::PausarConsumo { .. } => Cargo(GOBERNADOR_O_TESORERO),
+            | Comando::PausarConsumo { .. }
+            | Comando::ElegirPoliticaAlimentaria { .. } => Cargo(GOBERNADOR_O_TESORERO),
             Comando::CerrarReclutamientoACiudadanos { .. } => Cargo(GOBERNADOR_O_GENERAL),
             Comando::EncargarCaravana { .. } | Comando::CambiarEncargo { .. } | Comando::CancelarEncargo { .. } | Comando::DetenerEncargo { .. } | Comando::TomarOrdenADistancia { .. } => Cargo(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
             Comando::CrearCaravana { .. }
@@ -1221,6 +1225,7 @@ impl Comando {
             | Comando::AlternarAutoConstruccion { asentamiento, .. }
             | Comando::AlternarReceta { asentamiento, .. }
             | Comando::PausarConsumo { asentamiento, .. }
+            | Comando::ElegirPoliticaAlimentaria { asentamiento, .. }
             | Comando::CalibrarReserva { asentamiento, .. }
             | Comando::SolicitarAscenso { asentamiento }
             | Comando::ActivarPolitica { asentamiento, .. }
@@ -2476,6 +2481,11 @@ impl Peticion {
                 w.u8(recurso_a_u8(*recurso));
                 w.bool(*pausado);
             }
+            Comando::ElegirPoliticaAlimentaria { asentamiento, politica } => {
+                w.u8(255);
+                w.u64(*asentamiento);
+                w.u8(*politica as u8);
+            }
             Comando::ComprarRumor { heroe, origen, tipo } => {
                 w.u8(220);
                 w.u64(*heroe);
@@ -3202,6 +3212,10 @@ impl Peticion {
             217 => Comando::ElegirReceta { asentamiento: r.u64()?, edificio: r.u32()?, insumo: recurso_de_u8(r.u8()?)? },
             218 => Comando::CerrarReclutamientoACiudadanos { asentamiento: r.u64()?, cerrado: r.bool()? },
             219 => Comando::PausarConsumo { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, pausado: r.bool()? },
+            255 => Comando::ElegirPoliticaAlimentaria {
+                asentamiento: r.u64()?,
+                politica: *PoliticaAlimentaria::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("política alimentaria desconocida"))?,
+            },
             220 => Comando::ComprarRumor { heroe: r.u64()?, origen: origen_leer(&mut r)?, tipo: tipo_rumor_leer(&mut r)? },
             198 | 199 => return Err(ErrorFormato("comando retirado: el 198 y el 199 eran `OfrecerseComoMercenario` y `RetirarOferta`; los mercenarios ya no tienen cuenta (2026-12-03)")),
             200 | 210 => Comando::ContratarMercenario {
@@ -3335,6 +3349,8 @@ pub mod rechazos {
     pub const RECETA_TOPE_POR_PLAZA: &str = "receta.tope_por_plaza";
     /// Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02).
     pub const CONSUMO_NO_SE_PAUSA: &str = "consumo.no_se_pausa";
+    /// La política alimentaria se cambió hace menos del enfriamiento (`POLITICAS_ALIMENTARIAS.enfriamientoMinutos`): el `detalle` lleva el instante en que se podrá (`disponible_en`).
+    pub const POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO: &str = "economia.politica_alimentaria_en_enfriamiento";
     // Ascenso (`Bloqueo`): el rechazo lleva el código del primero y todos en el mensaje.
     pub const ASCENSO_NIVEL_MAXIMO: &str = "ascenso.nivel_maximo";
     pub const ASCENSO_EN_CURSO: &str = "ascenso.en_curso";
@@ -4101,7 +4117,7 @@ pub mod rechazos {
     pub const CARGO_NO_CIUDADANO: &str = "cargo.no_ciudadano";
     /// El designado para un cargo local no reside en la plaza (Q4: solo se designa a quien reside).
     pub const CARGO_NO_RESIDE: &str = "cargo.no_reside";
-    /// Tesorero, General, Maestro de Obras y Sacerdote se designan cuando la plaza ya tiene Gobernador.
+    /// Tesorero, General y Maestro de Obras se designan cuando la plaza ya tiene Gobernador.
     pub const CARGO_SIN_GOBERNADOR: &str = "cargo.sin_gobernador";
     /// A un residente de la plaza no se le veta (sería el exilio).
     pub const PUERTA_RESIDENTE: &str = "puerta.residente";
@@ -4194,6 +4210,8 @@ pub enum Detalle {
     Guerra { objetivo: u32, arrastre: Vec<u32> },
     /// `refundacion.fondo_corto` (fase 7, a petición del frente de bots): lo que le falta al fondo de la Facción para el coste, por recurso, en milésimas.
     Faltan { recursos: Vec<(Recurso, Mil)> },
+    /// `economia.politica_alimentaria_en_enfriamiento`: el instante desde el que se podrá cambiar la política.
+    DisponibleEn { instante: Instante },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4358,7 +4376,7 @@ mod pruebas {
             Comando::AlternarReceta { asentamiento: 3, recurso: Recurso::LingoteBronce, pausada: false },
             Comando::CalibrarReserva { asentamiento: 3, recurso: Recurso::Madera, valor: 12_345 },
             Comando::SolicitarAscenso { asentamiento: 3 },
-            Comando::ActivarPolitica { asentamiento: 3, politica: "racionamiento".into(), cargo: Cargo::Sacerdote },
+            Comando::ActivarPolitica { asentamiento: 3, politica: "aranceles".into(), cargo: Cargo::Tesorero },
         ];
         for c in comandos {
             let p = Peticion { actor: "ana".into(), admin: false, peticion_id: "x".into(), version_esperada: Some(9), comando: c };
@@ -4622,6 +4640,7 @@ mod pruebas {
             Comando::CerrarAlmacenACiudadanos { asentamiento: 5, cerrado: true },
             Comando::CerrarReclutamientoACiudadanos { asentamiento: 5, cerrado: true },
             Comando::PausarConsumo { asentamiento: 5, recurso: Recurso::Carne, pausado: true },
+            Comando::ElegirPoliticaAlimentaria { asentamiento: 5, politica: PoliticaAlimentaria::Racionamiento },
             Comando::ComprarRumor { heroe: 2, origen: OrigenIntel::Campamento(1), tipo: TipoRumor::VetasEstano },
             Comando::EncargarCaravana {
                 caravana: 4,

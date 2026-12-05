@@ -235,7 +235,7 @@ fn salir_al_mundo_valida_en_orden_carga_el_carro_llena_los_viveres_y_un_rechazo_
     assert_eq!(madera0 - e.almacen(Madera), 30_000, "la carga sale del almacén");
     let llenado = trigo0 - e.almacen(Trigo);
     assert_eq!(e.viveres(col), llenado, "los víveres se llenan de la plaza sin bajar de su reserva");
-    assert!(llenado > 0 && llenado <= 350_000);
+    assert!(llenado > 0 && llenado <= 35_000);
     assert_eq!(e.escuadra(h, milicia).contenedor, Contenedor::Ejercito(col));
     let hn = e.n.heroe(h).unwrap();
     assert_eq!((hn.columna, hn.heroe.presencia.ubicacion, hn.heroe.viveres), (Some(col), Ubicacion::Columna(col), 0));
@@ -262,7 +262,7 @@ fn con_la_logistica_de_campana_cada_heroe_de_la_faccion_lleva_un_cincuenta_por_c
     // Con la Logística de campaña adoptada (Movimiento_Ejercitos §6.1: `LOGISTICA.bonusViveres`), la capacidad por héroe de la Facción es ×1,5.
     e.ok("admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec!["logistica_campana".into()] });
     let col = e.ok("beto", salir(despues)).creadas[0];
-    assert_eq!(e.ejercito(col).columna.viveres.maximo, Some(525_000));
+    assert_eq!(e.ejercito(col).columna.viveres.maximo, Some(52_500));
 }
 
 /// Al salir al mundo desde su plaza el héroe se queda con la foto de su interior (Niebla_De_Guerra §4.5), ya sin la tropa ni la carga que se lleva: el almacén, la cola (lo que no está activo) y
@@ -367,13 +367,13 @@ fn el_hambre_de_una_columna_baja_la_moral_y_la_tropa_deserta_en_su_fase_hasta_qu
     let salir = Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids.clone(), carga: vec![(Trigo, 100_000)], politica: Politica::Rechazar, caravana_fundacion: None };
     let col = e.ok("ana", salir).creadas[0];
     // La ración gratis del campamento llena los víveres y estampa la ración; la carga sale del almacén personal.
-    assert_eq!(e.viveres(col), 350_000);
+    assert_eq!(e.viveres(col), 35_000);
     assert_eq!(e.n.heroe(h).unwrap().heroe.racion_en, Some(t0));
     assert!(e.n.heroe(h).unwrap().almacen_personal.is_empty());
     assert_eq!(e.ejercito(col).columna.carga[&Trigo], 100_000);
-    // 60 soldados y un héroe, acampados: (60 × 0,15 + 0,5) × ¼ × ⅒.
+    // 60 soldados y un héroe, acampados: (60 × 0,015 + 0,05) × ¼ × ⅒.
     let consumo = racion::racion_columna(&mr(), 60, 1, Marcha::Estacionada);
-    assert_eq!(consumo, 238);
+    assert_eq!(consumo, 24);
     assert_eq!(e.n.consumo_de_columna(col), Some(consumo));
     let cero = e.ejercito(col).columna.viveres.instante_de_valor(0, t0).unwrap();
 
@@ -481,7 +481,7 @@ fn la_marcha_forzada_va_un_cincuenta_por_ciento_mas_deprisa_come_el_doble_solo_m
     assert!(e.ejercito(col).plan.fin().unwrap() < fin_normal);
     // Va en la foto.
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN74");
+    assert_eq!(&bytes[..5], b"BAN75");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert!(vuelta.ejercitos[&col].columna.forzada, "la marcha forzada va en la foto");
     assert_eq!(vuelta.serializar(), bytes);
@@ -519,7 +519,7 @@ fn entrar_en_la_propia_residencia_deja_el_carro_con_el_heroe_y_en_otra_plaza_la_
 
     // Volver a salir: los víveres que lleva el héroe y el carro que trajo pasan a la columna nueva.
     let col2 = e.ok("ana", Comando::SalirAlMundo { asentamiento: a, heroe: h, escuadras: vec![], carga: vec![] }).creadas[0];
-    assert!(e.viveres(col2) >= viveres.min(350_000));
+    assert!(e.viveres(col2) >= viveres.min(35_000));
     assert_eq!((e.ejercito(col2).columna.carga[&Madera], e.n.heroe(h).unwrap().carro.is_empty()), (40_000, true), "sale con el carro que trajo");
     // Entrar de nuevo y vaciarlo con la orden explícita: el almacén personal lo recibe.
     e.ok("ana", entrar.clone());
@@ -576,7 +576,7 @@ fn salir_del_campamento_da_la_racion_gratis_cada_media_hora_y_entrar_en_el_deja_
     // Con política distinta de rechazar sale como ejército; el almacén personal pierde lo cargado.
     assert_eq!((e.ejercito(col).columna.tipo, e.ejercito(col).columna.politica), (TipoColumna::Ejercito, Politica::Aceptar));
     assert_eq!(e.n.heroe(h).unwrap().almacen_personal[&Oro], 30_000);
-    assert_eq!((e.viveres(col), e.ejercito(col).posicion), (350_000, e.n.al_borde(campamento(&m.0, 0))));
+    assert_eq!((e.viveres(col), e.ejercito(col).posicion), (35_000, e.n.al_borde(campamento(&m.0, 0))));
     assert_eq!(hechos(&e.n, "jugador.sale_de_campamento").len(), 1);
 
     // Entrar de nuevo en su campamento: la tropa vuelve a él y los víveres siguen con el héroe, pero el carro NO se vuelca en el almacén personal: se queda con él
@@ -584,11 +584,11 @@ fn salir_del_campamento_da_la_racion_gratis_cada_media_hora_y_entrar_en_el_deja_
     e.ok("ana", Comando::EntrarEnCampamento { campamento: 0, heroe: h });
     assert!(e.n.ejercito(col).is_none());
     let hn = e.n.heroe(h).unwrap();
-    assert_eq!((hn.almacen_personal[&Oro], hn.carro[&Oro], hn.heroe.viveres, hn.heroe.presencia.ubicacion, hn.columna), (30_000, 20_000, 350_000, Ubicacion::Mercenarios(0), None));
+    assert_eq!((hn.almacen_personal[&Oro], hn.carro[&Oro], hn.heroe.viveres, hn.heroe.presencia.ubicacion, hn.columna), (30_000, 20_000, 35_000, Ubicacion::Mercenarios(0), None));
     assert_eq!(e.escuadra(h, ids[0]).contenedor, Contenedor::Campamento);
     // La ración gratis es cada 30 minutos y no se acumula: si no ha pasado el plazo, sale con los víveres que lleva (los del héroe) y con el carro que trajo.
     let col2 = e.ok("ana", salir(&ids, &[], Politica::Rechazar)).creadas[0];
-    assert_eq!((e.viveres(col2), e.ejercito(col2).columna.carga[&Oro]), (350_000, 20_000), "los víveres que traía el héroe y el carro con el que entró");
+    assert_eq!((e.viveres(col2), e.ejercito(col2).columna.carga[&Oro]), (35_000, 20_000), "los víveres que traía el héroe y el carro con el que entró");
     assert_eq!(e.n.heroe(h).unwrap().heroe.racion_en, Some(t), "la ración no se renovó: no pasaron 30 minutos");
 
     // Lo que no cabe en el almacén personal se queda en el carro, que sale con el héroe: el almacén queda a 10 000 de su tope (2 000 000 desde el 2026-11-05) y el carro lleva 20 000.
@@ -637,7 +637,7 @@ fn unirse_en_campo_funde_la_columna_con_lo_que_lleva_y_cada_condicion_tiene_su_r
     assert!(e.n.ejercito(per).is_none(), "la columna que se une desaparece");
     let c = &e.ejercito(ej).columna;
     assert_eq!((c.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), c.escuadras.clone()), (vec![a, b], [ia.clone(), ib.clone()].concat()));
-    assert_eq!(c.viveres.maximo, Some(700_000), "la capacidad es la suma de la de sus héroes");
+    assert_eq!(c.viveres.maximo, Some(70_000), "la capacidad es la suma de la de sus héroes");
     assert_eq!(e.viveres(ej), v0 + v1);
     assert_eq!(e.n.consumo_de_columna(ej), Some(racion::racion_columna(&mr(), 120, 2, Marcha::Estacionada)));
     assert_eq!(e.n.capacidad_de_carga(ej), Some(1_000_000), "un carro por héroe");
@@ -731,11 +731,11 @@ fn separarse_te_lleva_lo_tuyo_el_lider_cede_antes_y_el_mando_pasa_al_mas_antiguo
     let n = e.ejercito(nueva);
     assert_eq!((n.columna.tipo, n.columna.lider, n.columna.politica, n.posicion), (TipoColumna::Personal, b, Politica::Rechazar, e.ejercito(ej).posicion));
     assert_eq!(n.columna.escuadras, ib, "se lleva sus escuadras");
-    assert_eq!(n.columna.viveres.maximo, Some(350_000));
+    assert_eq!(n.columna.viveres.maximo, Some(35_000));
     // Su parte igual de los víveres: víveres × su capacidad / la capacidad total, en unidades enteras hacia abajo (EE-3); el resto oculto se queda.
     assert_eq!(e.viveres(nueva), base::entero(antes_viveres / 2));
-    assert_eq!(e.viveres(ej), antes_viveres - base::entero(antes_viveres / 2));
-    assert_eq!(e.ejercito(ej).columna.viveres.maximo, Some(350_000));
+    assert_eq!(e.viveres(ej), (antes_viveres - base::entero(antes_viveres / 2)).min(35_000), "topado a la capacidad de uno");
+    assert_eq!(e.ejercito(ej).columna.viveres.maximo, Some(35_000));
     assert_eq!(e.n.consumo_de_columna(ej), Some(racion::racion_columna(&mr(), 60, 1, Marcha::Estacionada)));
     assert_eq!(e.ejercito(ej).columna.tipo, TipoColumna::Ejercito, "un ejército reducido a uno sigue siéndolo");
     assert_eq!(e.rechazada("ana", Comando::SepararseDelEjercito { heroe: a }), rechazos::COLUMNA_EL_LIDER_NO_PUEDE);
@@ -838,7 +838,7 @@ fn quien_se_desconecta_en_campo_se_lleva_lo_suyo_el_mando_pasa_al_mas_antiguo_y_
     assert!(hn.heroe.viveres > 0);
     let c = &e.ejercito(ej).columna;
     assert_eq!((c.lider, c.participantes.len(), c.tipo), (b, 1, TipoColumna::Ejercito));
-    assert_eq!(c.viveres.maximo, Some(350_000));
+    assert_eq!(c.viveres.maximo, Some(35_000));
     assert_eq!(hechos(&e.n, "columna.liderazgo_cedido").len(), 1);
     // Fuera del mundo solo se puede conectar.
     assert_eq!(e.rechazada("ana", Comando::Desconectarse { heroe: a }), rechazos::HEROE_FUERA_DEL_MUNDO);
@@ -942,7 +942,7 @@ fn unirse_a_un_ejercito_desde_la_plaza_saca_tropa_fresca_y_la_politica_rechazar_
     e.ok("carla", unirse(c, &[milicia_c]));
     let col = &e.ejercito(ej).columna;
     assert_eq!((col.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), col.escuadras.clone()), (vec![a, c], vec![milicia, milicia_c]));
-    assert_eq!(col.viveres.maximo, Some(700_000));
+    assert_eq!(col.viveres.maximo, Some(70_000));
     assert!(e.viveres(ej) > viveres0, "el que se une trae sus víveres, llenados de la plaza");
     assert_eq!(e.escuadra(c, milicia_c).contenedor, Contenedor::Ejercito(ej));
     assert_eq!(e.n.heroe(c).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(ej));
@@ -969,22 +969,22 @@ fn repostar_llena_los_viveres_en_una_plaza_propia_sin_bajar_de_su_reserva_y_solo
     let repostar = Comando::Repostar { heroe: a, asentamiento: pl };
     e.avanzar(5 * HORA);
     let llevaba = e.viveres(col);
-    assert!(llevaba < 350_000 && llevaba > 175_000);
+    assert!(llevaba < 35_000 && llevaba > 17_500);
     assert_eq!(e.rechazada("beto", repostar.clone()), rechazos::NO_AUTORIZADO);
     assert_eq!(e.rechazada("ana", Comando::Repostar { heroe: a, asentamiento: 9_999 }), rechazos::ASENTAMIENTO_DESCONOCIDO);
     let trigo0 = e.almacen(Trigo);
     e.ok("ana", repostar.clone());
     // Del almacén sale trigo en unidades enteras (C3b): los víveres quedan a menos de una unidad del tope, y eso ya es estar llenos.
-    assert!(e.viveres(col) > 349_000 && e.viveres(col) <= 350_000, "{}", e.viveres(col));
+    assert!(e.viveres(col) > 34_000 && e.viveres(col) <= 35_000, "{}", e.viveres(col));
     assert_eq!(trigo0 - e.almacen(Trigo), e.viveres(col) - llevaba, "sale del almacén de la plaza");
     assert_eq!((trigo0 - e.almacen(Trigo)) % 1_000, 0, "en unidades enteras");
     assert!(hechos(&e.n, "ejercito.reabastecido").is_empty(), "el goteo no es noticia");
     assert_eq!(e.rechazada("ana", repostar), rechazos::COLUMNA_VIVERES_LLENOS);
-    // Con casi nada, sí: una columna de administración con 50 de víveres.
-    let seca = e.n.crear_ejercito(e.n.ahora(), "carla", 1, e.plaza(), 500, 50_000).unwrap();
+    // Con casi nada, sí: una columna de administración con 5 de víveres.
+    let seca = e.n.crear_ejercito(e.n.ahora(), "carla", 1, e.plaza(), 500, 5_000).unwrap();
     let lider = e.ejercito(seca).columna.lider;
     e.ok("carla", Comando::Repostar { heroe: lider, asentamiento: pl });
-    assert_eq!(e.viveres(seca), 350_000);
+    assert_eq!(e.viveres(seca), 35_000);
     assert_eq!(hechos(&e.n, "ejercito.reabastecido").len(), 1);
 }
 
@@ -1003,17 +1003,17 @@ fn una_columna_personal_de_la_faccion_reposta_sola_en_la_zona_de_lo_que_sobra_y_
     let destino = comun::real::en_tierra(&m.0, centro, 150_000, 0);
     e.ok("beto", Comando::MarcharA { ejercito: fuera, destino });
     // Un ejército de la Facción en la zona no reposta solo (lo hace con la orden), aunque lleve poco.
-    let ejercito = e.n.crear_ejercito(e.n.ahora(), "carla", 1, Punto::new(centro.x + 1_000, centro.y), 500, 50_000).unwrap();
+    let ejercito = e.n.crear_ejercito(e.n.ahora(), "carla", 1, Punto::new(centro.x + 1_000, centro.y), 500, 5_000).unwrap();
     assert_eq!(e.ejercito(ejercito).columna.tipo, TipoColumna::Ejercito);
     let tope = e.ejercito(quieta).columna.viveres.maximo.unwrap();
     e.avanzar(10 * HORA);
     assert!(!e.n.en_zona(pl, e.ejercito(fuera).posicion_en(e.n.ahora())), "la otra acabó fuera de la zona");
     let come = -e.ejercito(quieta).columna.viveres.por_minuto;
-    assert!(come * 600 > 50_000, "en diez horas se comería más de 50 unidades: {come}");
+    assert!(come * 600 > 5_000, "en diez horas se comería más de 5 unidades: {come}");
     // La de la zona recibe cada minuto 1,25 veces lo que come (en unidades enteras hacia arriba): sigue casi llena. La de fuera y el ejército, no.
     assert!(tope - e.viveres(quieta) < 2_000, "{} de {tope}", e.viveres(quieta));
-    assert!(tope - e.viveres(fuera) > 40_000, "{} de {tope}", e.viveres(fuera));
-    assert!(e.viveres(ejercito) < 50_000);
+    assert!(tope - e.viveres(fuera) > 4_000, "{} de {tope}", e.viveres(fuera));
+    assert!(e.viveres(ejercito) < 5_000);
     assert!(hechos(&e.n, "ejercito.reabastecido").is_empty(), "el goteo no es noticia");
 }
 
@@ -1141,7 +1141,7 @@ fn partir_es_todo_o_nada_y_sale_un_ejercito_con_lo_que_cada_uno_eligio() {
     assert!(e.n.convocatoria(conv).is_none());
     assert_eq!(e.n.heroe(a).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(col));
     assert_eq!(hechos(&e.n, "convocatoria.partio").len(), 1);
-    assert_eq!(e.ejercito(col).columna.viveres.maximo, Some(350_000));
+    assert_eq!(e.ejercito(col).columna.viveres.maximo, Some(35_000));
     assert_eq!(e.rechazada("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None }), rechazos::CONVOCATORIA_NO_ESTAS);
 }
 

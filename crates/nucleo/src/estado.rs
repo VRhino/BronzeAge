@@ -351,7 +351,9 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// guardan por contratante; la marca `sequito` y el objetivo `heroe` son nuevos. BAN72 y anteriores ya no se leen.
 /// BAN74: BAN73 con los mercenarios del motor (2026-12-03, entrada 85): el contrato es de plaza o personal y lleva sus premios, su retención y su juramento; se guardan la consigna, las
 /// elecciones de pieza y los «Contigo», y el héroe sin cuenta es del motor. BAN73 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN74";
+/// BAN75: BAN74 con la comida y logística v2.1 (2026-12-05, entrada 86): cada plaza guarda su política alimentaria con el instante del último cambio y la ventana de
+/// cobertura de 15 minutos; el carro de acarreo guarda su última salida; los cargos ya no llevan Sacerdote. BAN74 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN75";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -1600,10 +1602,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN74`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN75`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN74): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN75): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
