@@ -2045,13 +2045,52 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "consumoComidaPorHabitante": 0.01,
   "hambre": {
     "nutricionInicial": 100,
-    "regeneracionPorMinuto": 5,
-    "degradacionSinComida": 20,
+    "umbralRecuperacion": 40,
     "factorCrecimientoMinimo": 0.2,
     "umbralMuertePorHambre": 0,
-    "fraccionMuertePorMinutoHambre": 0.05,
-    "fraccionMuertePorMinutoHambreNobleza": 0.01
+    "umbralCoberturaMortalidad": 0.35,
+    "fraccionMuertePorMinutoHambre": 0.0005,
+    "fraccionMuertePorMinutoHambreNobleza": 0.0001
   }
+}
+```
+<!-- /parametros -->
+
+<!-- parametros:ESTADO_ALIMENTARIO -->
+```json
+{
+  "ventanaCoberturaMinutos": 15,
+  "toleranciaCobertura": 0.001,
+  "coberturaInstantaneaMaxima": 1.1,
+  "estados": [
+    { "id": "bien", "coberturaDesde": 1, "nutricionPorMinuto": 0.25, "factorCrecimiento": 1 },
+    { "id": "leve", "coberturaDesde": 0.85, "nutricionPorMinuto": 0, "factorCrecimiento": 0.5 },
+    { "id": "moderada", "coberturaDesde": 0.65, "nutricionPorMinuto": -0.02, "factorCrecimiento": 0 },
+    { "id": "grave", "coberturaDesde": 0.35, "nutricionPorMinuto": -0.06, "factorCrecimiento": 0 },
+    { "id": "hambruna", "coberturaDesde": 0, "nutricionPorMinuto": -0.14, "factorCrecimiento": 0 }
+  ],
+  "bandasNutricion": [
+    { "nutricionDesde": 80, "factorProduccion": 1, "factorRecaudacion": 1 },
+    { "nutricionDesde": 60, "factorProduccion": 0.95, "factorRecaudacion": 0.95 },
+    { "nutricionDesde": 40, "factorProduccion": 0.9, "factorRecaudacion": 0.9 },
+    { "nutricionDesde": 20, "factorProduccion": 0.85, "factorRecaudacion": 0.8 },
+    { "nutricionDesde": 0, "factorProduccion": 0.75, "factorRecaudacion": 0.65 }
+  ]
+}
+```
+<!-- /parametros -->
+
+<!-- parametros:POLITICAS_ALIMENTARIAS -->
+```json
+{
+  "enfriamientoMinutos": 1440,
+  "politicas": {
+    "bonanza": { "racion": 1.1, "factorRecaudacion": 1 },
+    "normal": { "racion": 1, "factorRecaudacion": 1 },
+    "austeridad": { "racion": 0.85, "factorRecaudacion": 0.9 },
+    "racionamiento": { "racion": 0.65, "factorRecaudacion": 1 }
+  },
+  "bonanza": { "coberturaMinima": 1.1, "factorCrecimiento": 1.25 }
 }
 ```
 <!-- /parametros -->

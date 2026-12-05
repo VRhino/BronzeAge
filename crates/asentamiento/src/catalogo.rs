@@ -59,6 +59,11 @@ impl Tipo {
         )
     }
 
+    /// Los cinco talleres de la comida: no los toca el factor de nutrición (Comida_Y_Logistica §8).
+    pub fn de_comida(self) -> bool {
+        matches!(self, Tipo::Molino | Tipo::Horno | Tipo::Quesera | Tipo::Bodega | Tipo::Prensa)
+    }
+
     /// Bodega y prensa (2026-11-09): trabajan una sola receta a la vez, la de su insumo activo (`TALLERES_DE_UNA_RECETA`).
     pub fn de_una_receta(self) -> bool {
         matches!(self, Tipo::Bodega | Tipo::Prensa)

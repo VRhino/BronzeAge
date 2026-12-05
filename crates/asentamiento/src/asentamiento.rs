@@ -14,7 +14,7 @@ use crate::catalogo::Tipo;
 use crate::datos::{por, Reglas};
 use crate::edificio::{Edificio, Edificios, Estado, Fuente};
 use crate::mantenimiento::{self, Medidor};
-use crate::poblacion::{self, Entorno, Poblacion};
+use crate::poblacion::{self, Entorno, Poblacion, PoliticaAlimentaria};
 use crate::politicas::Politicas;
 use crate::produccion::{self, Fuentes};
 use crate::recintos::{self, Recinto};
@@ -308,6 +308,10 @@ pub struct Asentamiento {
     /// Los bienes de consumo cuyo consumo pausó el Gobernador o el Tesorero (`pausarConsumo`, 2026-11-10): la población no los come (y pierde su empuje al crecimiento) y la
     /// guarnición no come la carne, así que se acumulan para venderlos. Nunca el trigo. En el orden de `BIENES_DE_CONSUMO`.
     pub consumo_pausado: Vec<Recurso>,
+    /// La política alimentaria de la plaza (Comida_Y_Logistica §6): Normal hasta que alguien la cambie y otra vez Normal tras una conquista.
+    pub politica_alimentaria: PoliticaAlimentaria,
+    /// El instante del último cambio de política; `None` en una plaza recién fundada o conquistada, cuyo primer cambio es libre.
+    pub politica_alimentaria_cambiada_en: Option<Instante>,
     pub auto_pausada: bool,
     /// Reserva manual del Tesorero por recurso (milésimas); solo cuenta en el camino automático.
     pub reserva_manual: [Mil; N],
@@ -353,6 +357,8 @@ impl Asentamiento {
             ascenso: None,
             recetas_pausadas: vec![],
             consumo_pausado: vec![],
+            politica_alimentaria: PoliticaAlimentaria::Normal,
+            politica_alimentaria_cambiada_en: None,
             auto_pausada: false,
             reserva_manual: [0; N],
             ocupado: false,
@@ -435,9 +441,9 @@ impl Asentamiento {
             hay_transformacion: self.edificios.iter().any(|e| e.activo() && e.tipo.pide_artesanos()),
             hay_palacio: self.edificios.activos(Tipo::Palacio) > 0,
             ciudadanos: x.ciudadanos,
-            factor_consumo: self.politicas.factor(pol, "factorConsumoComida"),
+            politica: self.politica_alimentaria,
             felicidad: por(self.politicas.factor(pol, "factorCrecimientoPoblacion"), x.felicidad_extra),
-            factor_nobleza: por(self.politicas.factor(pol, "factorCrecimientoNobleza"), x.nobleza_extra),
+            factor_nobleza: x.nobleza_extra,
             factor_recaudacion: por(self.politicas.factor(pol, "factorRecaudacion"), x.recaudacion_extra),
         }
     }
@@ -454,16 +460,14 @@ impl Asentamiento {
         res
     }
 
-    /// Lo que su población comería en el próximo minuto, por recurso (2026-11-19; [`Poblacion::comida_prevista`]), con el consumo de sus políticas y sus bienes pausados.
+    /// Lo que su población comería en el próximo minuto, por recurso (2026-11-19; [`Poblacion::comida_prevista`]), con la ración de su política alimentaria y sus bienes pausados.
     pub fn comida_de_poblacion(&self, r: &Reglas) -> Vec<(Recurso, Mil)> {
-        let factor = self.politicas.factor(&r.politicas, "factorConsumoComida");
-        self.poblacion.comida_prevista(&r.poblacion, factor, &self.consumo_pausado, &self.almacen)
+        self.poblacion.comida_prevista(&r.poblacion, self.politica_alimentaria, &self.consumo_pausado, &self.almacen)
     }
 
     /// La saciedad (ppm) con la que comería su población el próximo minuto, con el almacén de ahora: la que usa la previsión de la guarnición.
     pub fn saciedad(&self, r: &Reglas) -> i64 {
-        let factor = self.politicas.factor(&r.politicas, "factorConsumoComida");
-        self.poblacion.saciedad(&r.poblacion, factor, &self.consumo_pausado, &self.almacen)
+        self.poblacion.saciedad(&r.poblacion, self.politica_alimentaria, &self.consumo_pausado, &self.almacen)
     }
 
     /// Lo que reclutar mira de la plaza (Heroe_Y_Tropa §11): el pool de cada clase, el factor de «Leva Forzosa».
@@ -496,7 +500,7 @@ impl Asentamiento {
         let reserva_auto = self.reserva(r, x, true);
         let pausadas = self.recetas_pausadas.clone();
         let paradas = self.recetas_paradas(r);
-        let ctx = produccion::Contexto { fertilidad: x.fertilidad, factor_trigo: self.politicas.factor(&r.politicas, "factorProduccionTrigo"), factor_talleres: self.politicas.factor(&r.politicas, "factorProduccionTalleres"), factor_tecnologia: x.factor_tecnologia, tiene_tecnologia: x.tiene_tecnologia, recetas_pausadas: &pausadas, recetas_paradas: &paradas };
+        let ctx = produccion::Contexto { fertilidad: x.fertilidad, factor_trigo: self.politicas.factor(&r.politicas, "factorProduccionTrigo"), factor_talleres: self.politicas.factor(&r.politicas, "factorProduccionTalleres"), factor_tecnologia: x.factor_tecnologia, tiene_tecnologia: x.tiene_tecnologia, recetas_pausadas: &pausadas, recetas_paradas: &paradas, factor_nutricion: self.poblacion.banda(&r.poblacion.alimentaria).factor_produccion };
         produccion::extraer_y_cultivar(&r.catalogo, &mut self.edificios, &mut self.almacen, &mano, &ctx, x.fuentes);
         self.extraer_pueblos(r, &mano, &ctx, x.fuentes, &mut ev);
         for (recurso, n) in produccion::recetas(&r.catalogo, &mut self.edificios, &mut self.almacen, &mano, &ctx, &reserva_auto) {

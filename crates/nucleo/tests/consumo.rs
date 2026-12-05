@@ -185,7 +185,6 @@ fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
     let racion = con_carne.soldados_de_guarnicion(a) * RACION;
     let habitantes = con_carne.economia(a).unwrap().poblacion.total();
     let base = por(habitantes * 1000, Reglas::default().economia.datos.poblacion.consumo_por_habitante);
-    let nutricion = sin_nada.economia(a).unwrap().poblacion.nutricion;
     let t = con_carne.ahora();
     con_carne.avanzar_hasta(t + MIN);
     sin_nada.avanzar_hasta(t + MIN);
@@ -197,5 +196,6 @@ fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
     // Sin nada más que comer, la población pasa hambre aunque el almacén tenga trigo.
     let e = sin_nada.economia(a).unwrap();
     assert_eq!(e.tendencia.consumido[Trigo.indice()], 0);
-    assert!(e.poblacion.nutricion < nutricion, "sin red: la nutrición baja ({} de {nutricion})", e.poblacion.nutricion);
+    let cobertura = e.poblacion.cobertura_instantanea(&Reglas::default().economia.datos.poblacion.alimentaria);
+    assert_eq!(cobertura, 0, "sin red: no come nada y su cobertura instantánea es 0");
 }

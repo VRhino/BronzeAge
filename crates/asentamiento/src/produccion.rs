@@ -30,6 +30,8 @@ pub struct Contexto<'a> {
     pub factor_trigo: i64,
     /// `factorProduccionTalleres` (Barrios Gremiales ×1,1), ppm.
     pub factor_talleres: i64,
+    /// Factor de la nutrición acumulada (ppm) sobre los talleres que no son de comida.
+    pub factor_nutricion: i64,
     /// Producto de los `bonusProduccion.factor` de las tecnologías adoptadas para ese recurso (ppm; `canteria` ×1,5 la piedra).
     pub factor_tecnologia: &'a dyn Fn(Recurso) -> i64,
     /// ¿La Facción tiene adoptada esa tecnología?
@@ -142,7 +144,8 @@ pub fn recetas(cat: &Catalogo, edificios: &mut [Edificio], almacen: &mut Almacen
             {
                 continue;
             }
-            let mut cantidad = por(por(por(rc.produccion_base, ratio), ctx.factor_talleres), factor_buey);
+            let factor_nutricion = if e.tipo.de_comida() { UNO } else { ctx.factor_nutricion };
+            let mut cantidad = por(por(por(por(rc.produccion_base, ratio), ctx.factor_talleres), factor_buey), factor_nutricion);
             for &(insumo, por_unidad) in &rc.consume_por_unidad {
                 let disponible = (almacen.disponible(insumo) - reserva[insumo.indice()]).max(0);
                 cantidad = cantidad.min(disponible * 1000 / por_unidad.max(1));
@@ -213,6 +216,7 @@ mod pruebas {
             fertilidad: UNO,
             factor_trigo: UNO,
             factor_talleres: UNO,
+            factor_nutricion: UNO,
             factor_tecnologia: &|_| UNO,
             tiene_tecnologia: Box::leak(Box::new(move |t: &str| tecnologias.contains(&t))),
             recetas_pausadas: pausadas,
@@ -288,6 +292,27 @@ mod pruebas {
         let antes = a.cantidad(Recurso::LingoteCobre);
         recetas(&cat, &mut e, &mut a, &m, &c, &reserva);
         assert_eq!((a.cantidad(Recurso::Cobre), a.cantidad(Recurso::LingoteCobre) - antes), (18_000, 1_000));
+    }
+
+    #[test]
+    fn el_factor_de_nutricion_baja_la_produccion_y_los_insumos_de_los_talleres_que_no_son_de_comida() {
+        let cat = Reglas::cargar().catalogo;
+        let c = Contexto { factor_nutricion: 750_000, ..ctx(&[], &[]) };
+        // La Fundición (no es de comida) produce el 75 % del techo de 5 lingotes y gasta el 75 % de los 10 de cobre.
+        let (mut a, mut e) = (Almacen::nuevo(400_000), vec![activo(1, Tipo::Fundicion)]);
+        a.poner(Recurso::Cobre, 100_000);
+        let mano = mano_de_obra(&cat, &e, 0, 4, 0);
+        recetas(&cat, &mut e, &mut a, &mano, &c, &[0; N]);
+        assert_eq!((a.disponible(Recurso::LingoteCobre), a.disponible(Recurso::Cobre)), (3_750, 92_500));
+        // El Molino sí es de comida: no lo toca.
+        let (mut b, mut m) = (Almacen::nuevo(400_000), vec![activo(1, Tipo::Molino)]);
+        b.poner(Recurso::Trigo, 100_000);
+        let mano = mano_de_obra(&cat, &m, 20, 0, 0);
+        recetas(&cat, &mut m, &mut b, &mano, &c, &[0; N]);
+        let mut z = Almacen::nuevo(400_000);
+        z.poner(Recurso::Trigo, 100_000);
+        recetas(&cat, &mut m, &mut z, &mano, &ctx(&[], &[]), &[0; N]);
+        assert!(b.disponible(Recurso::Harina) > 0 && b.disponible(Recurso::Harina) == z.disponible(Recurso::Harina), "igual con y sin el factor");
     }
 
     #[test]
@@ -458,10 +483,10 @@ mod pruebas {
     fn la_reserva_protege_cada_bien_que_se_come_y_nada_de_lo_pausado() {
         use crate::poblacion::Poblacion;
         let r = Reglas::cargar().poblacion;
-        let p = Poblacion { pesants: 200, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: 100_000, recuperando: false };
+        let p = Poblacion { pesants: 200, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![] };
         let mut almacen = Almacen::nuevo(10_000_000);
         [(Recurso::Pan, 50_000), (Recurso::Carne, 50_000), (Recurso::Trigo, 50_000)].iter().for_each(|&(rec, n)| almacen.poner(rec, n));
-        let reserva = |pausados: &[Recurso]| reserva_dinamica(&vec![], &p.comida_prevista(&r, UNO, pausados, &almacen), 8, 8);
+        let reserva = |pausados: &[Recurso]| reserva_dinamica(&vec![], &p.comida_prevista(&r, crate::poblacion::PoliticaAlimentaria::Normal, pausados, &almacen), 8, 8);
         let (sin_pausar, sin_carne) = (reserva(&[]), reserva(&[Recurso::Carne]));
         assert!(sin_pausar[Recurso::Carne.indice()] > 0 && sin_pausar[Recurso::Pan.indice()] > 0, "se reserva lo que se come de cada bien");
         assert_eq!(sin_carne[Recurso::Carne.indice()], 0, "lo pausado no se reserva");

@@ -880,7 +880,7 @@ mod pruebas {
     }
 
     fn ctx<'a>() -> Contexto<'a> {
-        Contexto { fertilidad: UNO, factor_trigo: UNO, factor_talleres: UNO, factor_tecnologia: &|_| UNO, tiene_tecnologia: &|_| true, recetas_pausadas: &[], recetas_paradas: &[] }
+        Contexto { fertilidad: UNO, factor_trigo: UNO, factor_talleres: UNO, factor_nutricion: UNO, factor_tecnologia: &|_| UNO, tiene_tecnologia: &|_| true, recetas_pausadas: &[], recetas_paradas: &[] }
     }
 
     fn carro() -> Costo {

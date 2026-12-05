@@ -9,6 +9,7 @@ use asentamiento::obras::ErrorObra;
 use asentamiento::produccion::Fuentes;
 use asentamiento::pueblos::{EstadoPueblo, Pueblo, Sitio};
 use asentamiento::recurso::Recurso;
+use asentamiento::poblacion::PoliticaAlimentaria::{Austeridad, Bonanza, Normal, Racionamiento};
 use asentamiento::Almacen;
 use base::{Mil, MS_POR_MINUTO};
 
@@ -389,6 +390,37 @@ fn el_aceite_de_sesamo_se_pausa_como_los_demas_bienes_de_consumo() {
     let mut a = Asentamiento::fundar(&r, 0, &[], 3);
     assert_eq!(a.pausar_consumo(&r, Recurso::AceiteSesamo, true), Ok(true));
     assert_eq!(a.consumo_pausado, vec![Recurso::AceiteSesamo]);
+}
+
+#[test]
+fn la_politica_alimentaria_se_cambia_con_enfriamiento_de_24_horas_sin_salida_de_emergencia_y_la_conquista_lo_borra() {
+    let r = Reglas::cargar();
+    let mut a = Asentamiento::fundar(&r, 0, &[], 3);
+    let min = |m: i64| m * MS_POR_MINUTO;
+    assert_eq!(r.poblacion.alimentaria.enfriamiento_minutos, 1440);
+    assert_eq!(a.elegir_politica_alimentaria(&r, min(5), Normal), Ok(false), "ya es Normal: no cambia ni empieza plazo");
+    assert_eq!(a.politica_alimentaria_cambiada_en, None);
+    assert_eq!(a.elegir_politica_alimentaria(&r, min(10), Austeridad), Ok(true), "el primer cambio de una plaza recién fundada es libre");
+    assert_eq!(a.elegir_politica_alimentaria(&r, min(10 + 1439), Normal), Err(min(10 + 1440)), "a los 1439 minutos, no; dice cuándo");
+    assert_eq!(a.elegir_politica_alimentaria(&r, min(10 + 1439), Bonanza), Err(min(10 + 1440)), "vale para las cuatro, y no hay vuelta anticipada a Normal");
+    assert_eq!(a.politica_alimentaria, Austeridad);
+    assert_eq!(a.elegir_politica_alimentaria(&r, min(10 + 1440), Normal), Ok(true), "a los 1440, sí");
+    assert_eq!(a.elegir_politica_alimentaria(&r, min(10 + 1440 + 1439), Racionamiento), Err(min(10 + 2 * 1440)), "cada cambio abre un plazo nuevo");
+    a.elegir_politica_alimentaria(&r, min(10 + 2 * 1440), Racionamiento).unwrap();
+    a.restablecer_politica_alimentaria();
+    assert_eq!((a.politica_alimentaria, a.politica_alimentaria_cambiada_en), (Normal, None));
+    assert_eq!(a.elegir_politica_alimentaria(&r, min(10 + 2 * 1440 + 1), Bonanza), Ok(true), "la conquista borra el plazo");
+}
+
+#[test]
+fn la_politica_alimentaria_de_la_plaza_fija_su_racion() {
+    let r = Reglas::cargar();
+    let mut a = Asentamiento::fundar(&r, 0, &[(Recurso::Trigo, 100_000)], 3);
+    let n = asentamiento::datos::por(20_000, r.poblacion.consumo_por_habitante);
+    assert_eq!(a.comida_de_poblacion(&r), vec![(Recurso::Trigo, n)]);
+    a.elegir_politica_alimentaria(&r, 0, Racionamiento).unwrap();
+    let t = a.comida_de_poblacion(&r)[0].1;
+    assert!(t >= asentamiento::datos::por(n, 650_000) && t <= asentamiento::datos::por(n, 650_000) + 1, "0,65 de la necesidad, hacia arriba: {t} de {n}");
 }
 
 #[test]
