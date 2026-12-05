@@ -612,7 +612,7 @@ pub enum Comando {
     /// la plaza (el doble del oro de la tarifa de su Era) y le aparece a la Facción dueña sin pasar por su hito, nunca sin su logro.
     ComprarTecnologiaAeda { heroe: u64, asentamiento: u64, tecnologia: u8 },
     // ── Las épicas de los Aedas residentes (sistema 6, tanda 6E; Tecnologia_Aedas §7.2). Códigos 177 y 178 (el 176 es de 6D). ──
-    /// El Aeda residente `aeda-r<aeda>` de la plaza empieza la épica de la tecnología `tecnologia` (índice del catálogo). La dirige el Rey de la dueña, el Gobernador o el Sacerdote de la plaza,
+    /// El Aeda residente `aeda-r<aeda>` de la plaza empieza la épica de la tecnología `tecnologia` (índice del catálogo). La dirige el Rey de la dueña o el Gobernador de la plaza,
     /// presentes (`dirigeAedas`).
     EmpezarEpica { heroe: u64, asentamiento: u64, aeda: u32, tecnologia: u8 },
     /// El Aeda residente `aeda-r<aeda>` de la plaza abandona la épica que canta y pierde lo avanzado.
@@ -727,7 +727,7 @@ pub enum Autoriza {
     CompraIntel,
     /// `comprarTecnologiaAeda`: la cuenta del héroe, dentro de la plaza y Rey de su Facción o su Gobernador.
     CompraTecnologiaAeda,
-    /// `dirigeAedas`: la cuenta del héroe, dentro de la plaza y Rey de su Facción dueña, su Gobernador o su Sacerdote (no exige residir; Proyecciones §4.3).
+    /// `dirigeAedas`: la cuenta del héroe, dentro de la plaza y Rey de su Facción dueña, o su Gobernador (no exige residir; Proyecciones §4.3).
     DirigeAedas,
     /// La cuenta del Líder de la columna.
     LiderDeLaColumna,
@@ -4358,7 +4358,7 @@ mod pruebas {
             Comando::AlternarReceta { asentamiento: 3, recurso: Recurso::LingoteBronce, pausada: false },
             Comando::CalibrarReserva { asentamiento: 3, recurso: Recurso::Madera, valor: 12_345 },
             Comando::SolicitarAscenso { asentamiento: 3 },
-            Comando::ActivarPolitica { asentamiento: 3, politica: "racionamiento".into(), cargo: Cargo::Sacerdote },
+            Comando::ActivarPolitica { asentamiento: 3, politica: "aranceles".into(), cargo: Cargo::Tesorero },
         ];
         for c in comandos {
             let p = Peticion { actor: "ana".into(), admin: false, peticion_id: "x".into(), version_esperada: Some(9), comando: c };

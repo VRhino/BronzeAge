@@ -775,7 +775,7 @@ fn f6_activar_una_politica() {
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
     x.cumple(Dueno::Faccion(1), "F6", |x| {
-        x.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "racionamiento".into(), cargo: asentamiento::Cargo::Sacerdote });
+        x.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "aranceles".into(), cargo: asentamiento::Cargo::Tesorero });
     });
 }
 

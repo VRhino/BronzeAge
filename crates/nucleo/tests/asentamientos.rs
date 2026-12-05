@@ -253,7 +253,7 @@ fn correr_con(m: &M, semilla: u64, sesiones: bool, avanzar: &dyn Fn(&mut Nucleo,
         }
         if hora == 5 {
             n.aplicar_en(t, ana("viv", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::Vivienda }));
-            n.aplicar_en(t, ana("rac", Comando::ActivarPolitica { asentamiento: b, politica: "racionamiento".into(), cargo: Cargo::Sacerdote }));
+            n.aplicar_en(t, ana("rac", Comando::ActivarPolitica { asentamiento: b, politica: "aranceles".into(), cargo: Cargo::Tesorero }));
         }
         if hora == 30 {
             n.aplicar_en(t, ana("res", Comando::CalibrarReserva { asentamiento: b, recurso: Recurso::Madera, valor: 20_000 }));
@@ -439,10 +439,10 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     // Políticas.
     let pol = |i: &str, pol: &str, cargo| ana(i, Comando::ActivarPolitica { asentamiento: id, politica: pol.into(), cargo });
     assert_eq!(codigo(&n.aplicar_en(t, pol("p1", "no_existe", Cargo::Gobernador))), rechazos::POLITICA_DESCONOCIDA);
-    assert_eq!(codigo(&n.aplicar_en(t, pol("p2", "via_rapida", Cargo::Sacerdote))), rechazos::POLITICA_FUERA_DE_POOL);
-    assert!(n.aplicar_en(t, pol("p3", "racionamiento", Cargo::Sacerdote)).aceptada());
-    assert_eq!(codigo(&n.aplicar_en(t, pol("p4", "racionamiento", Cargo::Sacerdote))), rechazos::POLITICA_YA_ACTIVA);
-    assert_eq!(codigo(&n.aplicar_en(t, pol("p5", "culto_fertilidad", Cargo::Sacerdote))), rechazos::POLITICA_SIN_SLOT);
+    assert_eq!(codigo(&n.aplicar_en(t, pol("p2", "comercio_abierto", Cargo::MaestroObras))), rechazos::POLITICA_FUERA_DE_POOL);
+    assert!(n.aplicar_en(t, pol("p3", "via_rapida", Cargo::MaestroObras)).aceptada());
+    assert_eq!(codigo(&n.aplicar_en(t, pol("p4", "via_rapida", Cargo::MaestroObras))), rechazos::POLITICA_YA_ACTIVA);
+    assert_eq!(codigo(&n.aplicar_en(t, pol("p5", "postura_defensiva", Cargo::MaestroObras))), rechazos::POLITICA_SIN_SLOT);
     assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
     // Caduca sola a su hora exacta (150 min de la duración por defecto), con su cita en la cola.
     n.avanzar_hasta(150 * MIN - 1);
@@ -618,7 +618,7 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
         ed.fuente = Some(Fuente::Parcela(8));
         ed.mejora = Some(Mejora { nivel_objetivo: 2, completa_en: 99 });
         e.edificios.push(ed);
-        e.politicas = asentamiento::Politicas::desde_activas(vec![Activa { id: "racionamiento".into(), cargo: Cargo::Sacerdote, expira_en: 777 }]);
+        e.politicas = asentamiento::Politicas::desde_activas(vec![Activa { id: "aranceles".into(), cargo: Cargo::Tesorero, expira_en: 777 }]);
         e.ascenso = Some(Ascenso { nivel_objetivo: 2, iniciado_en: 5, completa_en: 6 });
         e.recetas_pausadas = vec![Recurso::Cuero, Recurso::ArmaBronce];
         e.consumo_pausado = vec![Recurso::Carne, Recurso::Vino];
@@ -912,7 +912,7 @@ fn una_mejora_y_una_politica_acaban_en_su_milisegundo() {
     assert!(n.economia(id).unwrap().edificio(granja).unwrap().activo());
     let r = n.aplicar_en(clic, ana("mej", Comando::MejorarEdificio { asentamiento: id, edificio: granja }));
     assert!(r.aceptada(), "{r:?}");
-    let r = n.aplicar_en(clic + 7, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "racionamiento".into(), cargo: Cargo::Sacerdote }));
+    let r = n.aplicar_en(clic + 7, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "aranceles".into(), cargo: Cargo::Tesorero }));
     assert!(r.aceptada(), "{r:?}");
     let eco = n.economia(id).unwrap();
     let fin_mejora = eco.edificio(granja).unwrap().mejora.expect("mejorando").completa_en;
@@ -965,7 +965,7 @@ fn una_ruina_descarta_las_citas_de_la_plaza() {
     let clic = caida - 2 * MIN;
     n.avanzar_hasta(clic);
     assert!(n.economia(id).is_some(), "todavía en pie");
-    let r = n.aplicar_en(clic, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "racionamiento".into(), cargo: Cargo::Sacerdote }));
+    let r = n.aplicar_en(clic, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "aranceles".into(), cargo: Cargo::Tesorero }));
     assert!(r.aceptada(), "{r:?}");
     let expira = clic + 150 * MIN;
     las_citas_cuadran(&n, id);
@@ -996,7 +996,7 @@ fn la_foto_a_mitad_de_obra_conserva_las_citas_y_recuperar_no_cambia_el_mundo() {
         for k in 0..3 {
             assert!(n.aplicar_en(4 * MIN + 55, ana(&format!("v{k}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda })).aceptada());
         }
-        assert!(n.aplicar_en(4 * MIN + 56, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "racionamiento".into(), cargo: Cargo::Sacerdote })).aceptada());
+        assert!(n.aplicar_en(4 * MIN + 56, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "aranceles".into(), cargo: Cargo::Tesorero })).aceptada());
         id
     };
     let sin_parar = {
@@ -1042,7 +1042,7 @@ fn con_ordenes_fuera_de_minuto_el_modo_normal_el_acelerado_y_a_trozos_dan_el_mis
                 n.aplicar_en(t + 9, ana(&format!("viv-{hora}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda }));
             }
             if hora == 5 {
-                n.aplicar_en(t + 11, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "racionamiento".into(), cargo: Cargo::Sacerdote }));
+                n.aplicar_en(t + 11, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "aranceles".into(), cargo: Cargo::Tesorero }));
             }
         }
         avanzar(&mut n, 2 * DIA + 2 * HORA);

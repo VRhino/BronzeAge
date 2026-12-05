@@ -652,7 +652,7 @@ fn los_rechazos_tienen_su_codigo_y_no_dejan_rastro() {
     // En el orden en que se comprueban: la plaza, la autorización, el cargo, el nivel de recinto, el nivel de plaza.
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: 9_999, cargo: Cargo::Gobernador, nivel: 1 }), rechazos::ASENTAMIENTO_DESCONOCIDO);
     assert_eq!(e.rechazada("beto", comprometer(Cargo::Gobernador, 1)), rechazos::NO_AUTORIZADO);
-    for cargo in [Cargo::Tesorero, Cargo::General, Cargo::Sacerdote] {
+    for cargo in [Cargo::Tesorero, Cargo::General] {
         assert_eq!(e.rechazada("ana", comprometer(cargo, 1)), rechazos::MURALLAS_SIN_CARGO, "{cargo:?}");
         assert_eq!(e.rechazada("ana", Comando::MejorarRecinto { asentamiento: a, cargo, recinto: 1 }), rechazos::MURALLAS_SIN_CARGO);
     }

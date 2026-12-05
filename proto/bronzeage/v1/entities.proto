@@ -308,7 +308,7 @@ message DefinicionMisionRecurrente {
   DuracionMision duracion = 2;
   TipoMision tipo = 3;
   uint32 limite_semanal = 4;               // individual: aceptaciones por semana en el tablón, entre todos (0 en una grupal)
-  optional string cargo = 5;               // solo la acepta su titular: gobernador, tesorero, general, maestroObras, sacerdote, maestroCaravanas; rey, embajador
+  optional string cargo = 5;               // solo la acepta su titular: gobernador, tesorero, general, maestroObras, maestroCaravanas; rey, embajador
   repeated CondicionMision condiciones = 6; // con `avance` 0
   sint64 experiencia = 7;                  // la recompensa fija de una de Facción: experiencia, en milésimas
   uint64 participacion = 8;                // la recompensa fija de una de plaza: la del héroe (individual) o la que se reparte (grupal)
@@ -510,14 +510,15 @@ message Cargos {
   optional string tesorero_id = 2;
   optional string general_id = 3;
   optional string maestro_obras_id = 4;
-  optional string sacerdote_id = 5;
+  reserved 5;                              // antes `sacerdote_id`: el cargo de Sacerdote desapareció (Comida y logística v2.1, §6.1)
+  reserved "sacerdote_id";
   optional string maestro_caravanas_id = 6;  // da, cambia y cancela los encargos de las caravanas de la plaza (2026-10-31)
 }
 
 message PoliticaActiva {
   string id = 1;
   string politica_id = 2;
-  string cargo = 3;                      // gobernador | tesorero | general | maestroObras | sacerdote | maestroCaravanas
+  string cargo = 3;                      // gobernador | tesorero | general | maestroObras | maestroCaravanas
   int64 activada_en_ms = 4;
   int64 expira_en_ms = 5;
 }

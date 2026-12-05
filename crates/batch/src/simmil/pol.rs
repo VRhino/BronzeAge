@@ -4,7 +4,7 @@
 //! # Lo que cambia frente al batch militar
 //! - **Las Facciones nacen con `CrearFaccion`**: un héroe del campamento de su primera plaza la crea y es su Rey; se muda a esa plaza (`CambiarResidencia`).
 //! - **Los cuatro héroes de cada plaza** piden el ingreso (`SolicitarIngreso`), el Rey los acepta (`ResponderSolicitud`) y se mudan (`CambiarResidencia`). El Rey nombra al Guardián
-//!   Gobernador, y este al Intendente Tesorero, al Capitán General, a sí mismo Maestro de Obras y al Cazador Sacerdote; el Rey nombra Embajador al Intendente de su primera plaza.
+//!   Gobernador, y este al Intendente Tesorero, al Capitán General y a sí mismo Maestro de Obras; el Rey nombra Embajador al Intendente de su primera plaza.
 //! - **No hay parejas aliadas de salida**: cada `DIPLOMACIA_H` horas el Rey (o, la mitad de las veces que la orden lo deja, el Embajador) de cada Facción contesta las solicitudes
 //!   y las propuestas que le llegan, firma la paz, se rebela si es vasalla y más fuerte que su señora, designa capital cuando una plaza suya tiene Palacio, y toma como mucho una
 //!   iniciativa: declarar la guerra (las belicosas, contra quien tiene un título o la vecina más cercana), proponer alianza, vasallaje (con tributo) o fusión, anexionarse a una
@@ -381,7 +381,7 @@ impl Sim<'_> {
         if self.n.estado().asentamientos[&plaza].cargos.titular(Cargo::Gobernador) != Some(gobernador) {
             return;
         }
-        for (cargo, rol) in [(Cargo::Tesorero, Rol::Intendente), (Cargo::General, Rol::Capitan), (Cargo::MaestroObras, Rol::Guardian), (Cargo::Sacerdote, Rol::Cazador)] {
+        for (cargo, rol) in [(Cargo::Tesorero, Rol::Intendente), (Cargo::General, Rol::Capitan), (Cargo::MaestroObras, Rol::Guardian)] {
             if let Some(j) = de(self, rol) {
                 let designado = self.bots[j].heroe;
                 self.esperada(t, g, "AsignarCargoLocal", Comando::AsignarCargoLocal { heroe: gobernador, asentamiento: plaza, cargo, designado });
@@ -743,7 +743,7 @@ impl Sim<'_> {
         }
         // Los cargos que quedaron vacíos (una conquista, una mudanza): a residentes de la plaza, el bot del papel que toca primero.
         let residentes: Vec<u64> = self.n.estado().militar.residentes_de(p).filter(|h| h.faccion == Some(f)).map(|h| h.heroe.id).collect();
-        for (cargo, rol) in [(Cargo::Tesorero, Rol::Intendente), (Cargo::General, Rol::Capitan), (Cargo::MaestroObras, Rol::Guardian), (Cargo::Sacerdote, Rol::Cazador)] {
+        for (cargo, rol) in [(Cargo::Tesorero, Rol::Intendente), (Cargo::General, Rol::Capitan), (Cargo::MaestroObras, Rol::Guardian)] {
             if cargos.ocupado(cargo) || residentes.is_empty() {
                 continue;
             }

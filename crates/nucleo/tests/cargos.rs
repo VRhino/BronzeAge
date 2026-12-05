@@ -163,7 +163,7 @@ fn al_gobernador_lo_nombra_el_rey_sin_estar_presente_y_a_los_demas_el_gobernador
 
     // La Gobernadora, dentro, designa al resto; uno puede tener varios cargos.
     assert!(e.asignar("ana", ana, Cargo::Tesorero, bea).aceptada());
-    assert!(e.asignar("ana", ana, Cargo::Sacerdote, ana).aceptada());
+    assert!(e.asignar("ana", ana, Cargo::General, ana).aceptada());
     assert_eq!(codigo(&e.asignar("bea", bea, Cargo::MaestroObras, eli)), rechazos::NO_AUTORIZADO, "el Tesorero no designa");
     // Fuera de la plaza no gobierna: la presencia ejerce.
     e.salir("ana", ana);
@@ -173,14 +173,14 @@ fn al_gobernador_lo_nombra_el_rey_sin_estar_presente_y_a_los_demas_el_gobernador
     assert!(e.asignar("ana", ana, Cargo::MaestroObras, eli).aceptada());
     // El Rey nombra a otra Gobernadora: sustituye a la anterior, que se queda con lo demás.
     assert!(e.asignar("rey", rey, Cargo::Gobernador, bea).aceptada());
-    assert_eq!((e.titular(Cargo::Gobernador), e.titular(Cargo::Sacerdote)), (Some(bea), Some(ana)));
+    assert_eq!((e.titular(Cargo::Gobernador), e.titular(Cargo::General)), (Some(bea), Some(ana)));
     // Desde fuera, la ficha de la plaza propia (`FACCION`) lleva sus cargos; el interior (`ASENTAMIENTO`), también.
     use nucleo::proyeccion::{ids, interior, propios};
     let ficha = propios::proyectar(&e.n, propios::Espectador::Heroe(Some(rey)), nucleo::Clase::Asentamiento, e.plaza).existen.remove(0).2;
     let contrato::v1::entidad::Cuerpo::Asentamiento(ficha) = ficha else { panic!("la ficha de la plaza") };
     let cargos = ficha.cargos.expect("la ficha lleva los cargos");
-    assert_eq!((cargos.gobernador_id, cargos.tesorero_id, cargos.maestro_obras_id, cargos.sacerdote_id, cargos.general_id), (Some(ids::heroe(bea)), Some(ids::heroe(bea)), Some(ids::heroe(eli)), Some(ids::heroe(ana)), None));
-    assert_eq!(interior::asentamiento(&e.n, e.plaza).and_then(|p| p.cargos), Some(contrato::v1::Cargos { gobernador_id: Some(ids::heroe(bea)), tesorero_id: Some(ids::heroe(bea)), maestro_obras_id: Some(ids::heroe(eli)), sacerdote_id: Some(ids::heroe(ana)), general_id: None, maestro_caravanas_id: None }));
+    assert_eq!((cargos.gobernador_id, cargos.tesorero_id, cargos.maestro_obras_id, cargos.general_id), (Some(ids::heroe(bea)), Some(ids::heroe(bea)), Some(ids::heroe(eli)), Some(ids::heroe(ana))));
+    assert_eq!(interior::asentamiento(&e.n, e.plaza).and_then(|p| p.cargos), Some(contrato::v1::Cargos { gobernador_id: Some(ids::heroe(bea)), tesorero_id: Some(ids::heroe(bea)), maestro_obras_id: Some(ids::heroe(eli)), general_id: Some(ids::heroe(ana)), maestro_caravanas_id: None }));
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn la_matriz_pide_el_titular_del_cargo_que_resida_y_este_dentro() {
     assert_eq!(e.no("eli", Comando::SolicitarAscenso { asentamiento: plaza }), rechazos::NO_AUTORIZADO);
     assert_ne!(e.no("ana", Comando::SolicitarAscenso { asentamiento: plaza }), rechazos::NO_AUTORIZADO, "la Gobernadora lo pide (y lo rechaza la economía)");
     // El cargo que nombra la orden: el de quien la da; que sirva para la acción lo mira la orden.
-    assert_eq!(e.no("ana", Comando::ActivarPolitica { asentamiento: plaza, politica: "racionamiento".into(), cargo: Cargo::Sacerdote }), rechazos::NO_AUTORIZADO, "no es la Sacerdotisa");
+    assert_eq!(e.no("ana", Comando::ActivarPolitica { asentamiento: plaza, politica: "comercio_abierto".into(), cargo: Cargo::Tesorero }), rechazos::NO_AUTORIZADO, "no es la Tesorera");
     assert_eq!(e.no("bea", Comando::ComprometerRecinto { asentamiento: plaza, cargo: Cargo::Tesorero, nivel: 1 }), rechazos::MURALLAS_SIN_CARGO, "es el Tesorero, pero el Tesorero no encarga murallas");
     // Una caravana: la crea y la manda quien reside y está dentro, tenga cargo o no.
     assert_ne!(e.no("bea", Comando::CrearCaravana { asentamiento: plaza }), rechazos::NO_AUTORIZADO, "residente dentro: lo que falte es el Mercado");
@@ -383,7 +383,7 @@ fn el_maestro_de_caravanas_lo_nombra_el_gobernador_y_no_tiene_huecos_de_politica
     assert_eq!(e.titular(Cargo::MaestroCaravanas), Some(eli));
     // Sin huecos de políticas: ninguna política de ningún pool es suya.
     let plaza = e.plaza;
-    for politica in ["via_rapida", "racionamiento"] {
+    for politica in ["via_rapida", "comercio_abierto"] {
         assert_eq!(e.no("eli", Comando::ActivarPolitica { asentamiento: plaza, politica: politica.into(), cargo: Cargo::MaestroCaravanas }), rechazos::POLITICA_FUERA_DE_POOL);
     }
 }

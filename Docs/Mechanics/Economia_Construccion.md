@@ -2254,10 +2254,6 @@ El bloque `CUPO_NIVEL_ASENTAMIENTO` vive en [`Diplomacia_Facciones.md`](Diplomac
     "maestroObras": {
       "base": 1,
       "maximo": 1
-    },
-    "sacerdote": {
-      "base": 1,
-      "maximo": 1
     }
   },
   "nivelFaccionPorSlotExtraGobernador": 3,
@@ -2270,18 +2266,6 @@ El bloque `CUPO_NIVEL_ASENTAMIENTO` vive en [`Diplomacia_Facciones.md`](Diplomac
 <!-- parametros:POLITICA_CATALOGO -->
 ```json
 [
-  {
-    "id": "racionamiento",
-    "cargo": "sacerdote",
-    "nombre": "Racionamiento",
-    "factorConsumoComida": 0.8
-  },
-  {
-    "id": "culto_fertilidad",
-    "cargo": "sacerdote",
-    "nombre": "Culto a la Fertilidad",
-    "factorCrecimientoNobleza": 1.5
-  },
   {
     "id": "via_rapida",
     "cargo": "maestroObras",

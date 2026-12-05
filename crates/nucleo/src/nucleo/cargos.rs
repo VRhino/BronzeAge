@@ -278,7 +278,7 @@ fn quien_la_da(a: Autoriza) -> &'static str {
         Autoriza::AsignaCargoLocal => "al Gobernador lo nombra el Rey; a los demás, el Gobernador, dentro de la plaza",
         Autoriza::FijaPuerta => "ser su Gobernador, dentro de la plaza, o el Rey de su Facción",
         Autoriza::CompraIntel => "estar dentro y ser el Rey, el Embajador o el Gobernador",
-        Autoriza::DirigeAedas => "estar dentro y ser el Rey de su Facción, su Gobernador o su Sacerdote",
+        Autoriza::DirigeAedas => "estar dentro y ser el Rey de su Facción o su Gobernador",
         Autoriza::CompraTecnologiaAeda => "estar dentro y ser el Rey o el Gobernador",
         _ => "otra cosa",
     }

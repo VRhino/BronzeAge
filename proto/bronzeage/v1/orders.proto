@@ -44,7 +44,7 @@ message OrdenAceptarTrueque {
 
 message OrdenActivarPolitica {
   string asentamiento_id = 1;
-  string cargo = 2;  // gobernador | tesorero | general | maestroObras | sacerdote
+  string cargo = 2;  // gobernador | tesorero | general | maestroObras
   string politica_id = 3;
 }
 
@@ -109,7 +109,7 @@ message OrdenAportarARefundacion {
 
 message OrdenAsignarCargoLocal {
   string asentamiento_id = 1;
-  string cargo = 2;  // gobernador | tesorero | general | maestroObras | sacerdote | maestroCaravanas
+  string cargo = 2;  // gobernador | tesorero | general | maestroObras | maestroCaravanas
   string heroe_id = 3;
 }
 

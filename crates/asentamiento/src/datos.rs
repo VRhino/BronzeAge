@@ -504,10 +504,9 @@ mod pruebas {
         assert_eq!((bien(Recurso::Cerveza).categoria, bien(Recurso::Cerveza).aporte, bien(Recurso::AceiteSesamo).categoria), (Categoria::Intermedio, 300_000, Categoria::Lujo));
         assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 2_000));
         assert_eq!(r.capacidad_inicial, 800_000, "almacenes al doble desde el 2026-11-05");
-        assert_eq!(r.politicas.catalogo.len(), 16);
+        assert_eq!(r.politicas.catalogo.len(), 14);
         assert_eq!(r.politicas.slots["gobernador"].maximo, 5);
-        let racion = r.politicas.catalogo.iter().find(|p| p.id == "racionamiento").unwrap();
-        assert_eq!(racion.factores["factorConsumoComida"], 800_000);
+        assert!(!r.politicas.slots.contains_key("sacerdote") && r.politicas.catalogo.iter().all(|p| p.cargo != "sacerdote"));
         let flota = r.politicas.catalogo.iter().find(|p| p.id == "cupo_caravana_extra").unwrap();
         assert_eq!(flota.sumas["cupoCaravanaExtra"], 1);
     }
