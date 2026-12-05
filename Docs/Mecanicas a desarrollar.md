@@ -499,3 +499,7 @@ Los mercenarios los crea y mueve el motor (`Mechanics/Mercenarios_Por_Contrato.m
 
 - **Cliente y Unity.** Quitar del cliente cualquier pantalla o llamada de ofrecerse o retirar la oferta, la mochila, el almacén y la paga del mercenario, y los rangos 4 y 5 de objetos; mostrar la consigna del comandante (`Heroe.consigna`), la elección de pieza al acabar el contrato (`Heroe.elecciones_pieza`) y los premios de tropa.
 - **Conquest.** Igual que en la sección «82»: órdenes tácticas al Séquito en la batalla.
+
+## 86. Comida y logística v2.1 (2026-12-05)
+
+Diseño cerrado con el autor el 2026-12-05 y en implementación: [`Disenos_Por_Implementar/Comida_Y_Logistica.md`](Disenos_Por_Implementar/Comida_Y_Logistica.md). Reescala la comida ÷10 (con excepciones para ganadería, cultivos comerciales y talleres), añade cuatro políticas alimentarias permanentes con enfriamiento de 24 h, cinco estados alimentarios sobre una ventana de 15 minutos, efectos de la nutrición en talleres no alimentarios y recaudación, mortalidad y recuperación nuevas, víveres de campaña ÷10, acarreo de pueblos por volumen o tiempo, y retira el cargo de Sacerdote con sus políticas. Pide partida nueva.
