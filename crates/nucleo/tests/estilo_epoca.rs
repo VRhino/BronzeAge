@@ -121,9 +121,9 @@ fn nace_con_el_de_su_faccion_y_la_orden_de_adoptar_sube_cada_plaza_a_su_maximo()
     let b = e.fundar(m, "bea", 1);
     assert_eq!((e.estilo(a), e.estilo(b)), (est(2, 2), Estilo::BASE));
     // El Rey, en la capital (la fundó y está dentro), adopta una con la tarifa de su Era: cada plaza toma el máximo entre el suyo y el de la Facción.
-    let x = e.de_la_era(2)[0].clone();
+    // Una sin tecnologías previas en su hito (desde el 2026-12-07 adoptar las exige).
     let r = e.n.estado().reglas.economia.tecnologia.clone();
-    let x = r.buscar(&x).unwrap();
+    let x = e.de_la_era(2).iter().map(|id| r.buscar(id).unwrap()).find(|&t| tecnologia::adopcion::previas_adoptadas(&r, t, r.de_arranque)).unwrap();
     for &(recurso, cantidad) in r.tarifa(x) {
         e.ok("admin", Comando::DarRecursos { asentamiento: a, recurso, cantidad });
     }

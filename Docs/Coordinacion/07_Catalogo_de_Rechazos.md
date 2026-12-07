@@ -759,6 +759,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | Código | Constante | Qué dice |
 |---|---|---|
 | `tecnologia.no_aparecida` | `TECNOLOGIA_NO_APARECIDA` | La tecnología aún no le ha aparecido a la Facción (ni por su hito ni por un Aeda). |
+| `tecnologia.falta_previa` | `TECNOLOGIA_FALTA_PREVIA` | La Facción no ha adoptado alguna tecnología previa de su hito (aunque le haya aparecido por un Aeda). |
 | `tecnologia.ya_adoptada` | `TECNOLOGIA_YA_ADOPTADA` | La Facción ya la tiene adoptada (también las de arranque). |
 | `tecnologia.sin_capital` | `TECNOLOGIA_SIN_CAPITAL` | La Facción no tiene capital: no le queda ninguna plaza. |
 | `tecnologia.rey_fuera_de_la_capital` | `TECNOLOGIA_REY_FUERA_DE_LA_CAPITAL` | El Rey tiene que estar dentro de la capital efectiva de su Facción. |
@@ -772,6 +773,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `aedas.era_no_vendible` | `AEDAS_ERA_NO_VENDIBLE` | Los Aedas solo venden las tecnologías de las Eras hasta `AEDAS.venta.ordenEraMaximo`. |
 | `aedas.no_la_conoce` | `AEDAS_NO_LA_CONOCE` | El Aeda aún no la conoce: sin logro cumplido, sin descubridora, antes del retraso de conocimiento o de una Era que no ha empezado. |
 | `aedas.ya_aparecida` | `AEDAS_YA_APARECIDA` | A la Facción ya le ha aparecido. |
+| `aedas.falta_previa` | `AEDAS_FALTA_PREVIA` | La Facción no ha adoptado alguna tecnología previa de su hito: el Aeda se salta el resto del hito, esa no. |
 | `aedas.sin_oro` | `AEDAS_SIN_ORO` | El almacén de la plaza no tiene el oro del precio. |
 
 ### Las épicas de los Aedas residentes (sistema 6, tanda 6E; Tecnologia_Aedas §7.2, en el orden del TypeScript)

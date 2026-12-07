@@ -453,11 +453,12 @@ impl Nucleo {
     /// dentro, fuera del mapa.
     pub(super) fn entrar_en_plaza(&mut self, t: Instante, heroe: u64, plaza: u64) {
         let columna = self.estado.ejercito_de_heroe(heroe).expect("va en una columna");
-        // Las caravanas de esta plaza vuelven a su flota al entrar en ella (entrada 84, 2026-12-02); las de otra siguen con la columna.
+        // Las caravanas de esta plaza vuelven a su flota al entrar en ella (entrada 84, 2026-12-02), y la de Fundación queda suelta en ella (2026-12-07); las de otra siguen con la columna.
         let en_casa: Vec<u64> = self.estado.ejercitos[&columna].caravanas_adjuntas.iter().copied().filter(|&c| self.estado.comercio.caravana(c).is_some_and(|k| k.origen as u64 == plaza && k.estado == EstadoCaravana::Adjunta)).collect();
         for c in en_casa {
             self.dejar_caravana(t, columna, c, plaza, "ejercito.caravana_en_casa", &[("heroe", heroe as i64)]).expect("una adjunta vuelve a la flota");
         }
+        self.soltar_fundacion_en_casa(t, columna, plaza, heroe);
         let reside = self.heroe(heroe).expect("existe").heroe.residencia == Some(Residencia::Asentamiento(plaza as u32));
         let dentro = Ubicacion::Asentamiento(plaza as u32);
         if reside {

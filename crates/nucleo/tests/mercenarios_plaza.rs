@@ -9,7 +9,11 @@ use asentamiento::Cargo;
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
 use mercenarios::{Ambito, Objetivo, TipoOrden, Trabajo};
+use asentamiento::Recurso;
+use militar::catalogo::Tropa;
+use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
+use militar::presencia::Ubicacion;
 use nucleo::proyeccion::{ids, interior};
 use nucleo::{rechazos, Comando, Nucleo};
 
@@ -165,4 +169,43 @@ fn ordenan_a_un_contrato_de_plaza_sus_cargos_el_rey_y_el_embajador_y_despiden_y_
     mc::ok(&mut e.n, "gen", Comando::ProrrogarContrato { heroe: general, mercenario: bot, plazo: 1, pagar_con: None });
     mc::ok(&mut e.n, "emb", despedir(embajador));
     assert!(mc::contrato(&e.n, bot).is_none(), "despedido");
+}
+
+/// Playtest del 2026-12-07: el permanente que va en un ejército y entra donde reside no se queda su parte del carro común (no tiene almacén ni carro propio donde dejarla): va al almacén
+/// de la plaza de su contrato.
+#[test]
+fn al_desarmar_la_parte_del_carro_del_permanente_va_al_almacen_de_su_plaza() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, plaza) = (e.rey, e.plaza);
+    let bot = e.bot("bot-a");
+    let r = mc::contratar(&mut e.n, rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
+    assert!(r.aceptada(), "{r:?}");
+    let dentro = Ubicacion::Asentamiento(plaza as u32);
+    mc::ok(&mut e.n, "rey", Comando::EntrarEnCampamento { campamento: 0, heroe: rey });
+    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: rey, ubicacion: dentro });
+    let esc = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: rey, tropa: Tropa::MiliciaLanceros, cantidad: 10 }).creadas[0];
+    mc::ok(&mut e.n, "rey", Comando::MovilizarEjercito { asentamiento: plaza, heroe: rey, escuadras: vec![esc], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
+    let ej = e.n.estado().ejercito_de_heroe(rey).expect("su columna");
+    // ColocarHeroe no mueve su posición en el mapa: la columna sale donde estaba; la lleva a la puerta.
+    let destino = e.n.estado().asentamientos[&plaza].posicion;
+    mc::ok(&mut e.n, "rey", Comando::MarcharA { ejercito: ej, destino });
+    let llegada = e.n.ejercito(ej).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(llegada);
+    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: dentro });
+    let suya = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 10 }).creadas[0];
+    mc::ok(&mut e.n, "admin", Comando::UnirseAEjercito { asentamiento: plaza, heroe: bot, ejercito: ej, escuadras: vec![suya], carga: vec![] });
+    mc::ok(&mut e.n, "admin", Comando::DarSuministro { ejercito: ej, recurso: Recurso::Cobre, cantidad: 600_000 });
+    let cobre = |n: &Nucleo| n.estado().asentamientos[&plaza].economia.almacen.cantidad(Recurso::Cobre);
+    let antes = cobre(&e.n);
+    let llevaba = e.n.ejercito(ej).unwrap().columna.carga[&Recurso::Cobre];
+    mc::ok(&mut e.n, "rey", Comando::Guarnecer { asentamiento: plaza, heroe: rey });
+    assert_eq!(e.n.heroe(bot).unwrap().heroe.presencia.ubicacion, dentro, "entró en su residencia");
+    let hn = e.n.heroe(bot).unwrap();
+    let suyo: i64 = hn.carro.values().sum::<i64>() + hn.columna.map_or(0, |c| e.n.ejercito(c).unwrap().columna.carga.values().sum());
+    assert_eq!(suyo, 0, "el permanente no se queda nada");
+    let hr = e.n.heroe(rey).unwrap();
+    let del_rey = hr.carro.get(&Recurso::Cobre).copied().unwrap_or(0) + hr.columna.map_or(0, |c| e.n.ejercito(c).unwrap().columna.carga.get(&Recurso::Cobre).copied().unwrap_or(0));
+    let al_almacen = cobre(&e.n) - antes;
+    assert!(al_almacen > 0 && al_almacen + del_rey == llevaba, "su parte, al almacén de su plaza, sin perder nada: {al_almacen} + {del_rey}");
 }

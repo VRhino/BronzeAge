@@ -36,6 +36,7 @@ fn rechazo_de_venta(e: ErrorVenta) -> (&'static str, &'static str) {
         ErrorVenta::EraNoVendible => (AEDAS_ERA_NO_VENDIBLE, "los Aedas no venden tecnologías de esa Era"),
         ErrorVenta::NoLaConoce => (AEDAS_NO_LA_CONOCE, "el Aeda aún no la conoce"),
         ErrorVenta::YaAparecida => (AEDAS_YA_APARECIDA, "a la Facción ya le ha aparecido"),
+        ErrorVenta::FaltaPrevia => (AEDAS_FALTA_PREVIA, "la Facción no ha adoptado una tecnología previa de su hito"),
         ErrorVenta::SinOro => (AEDAS_SIN_ORO, "el almacén de la plaza no tiene el oro del precio"),
     }
 }

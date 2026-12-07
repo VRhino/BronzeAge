@@ -4133,6 +4133,8 @@ pub mod rechazos {
     // La adopción de una tecnología (sistema 6, tanda 6C; Tecnologia_Aedas §4).
     /// La tecnología aún no le ha aparecido a la Facción (ni por su hito ni por un Aeda).
     pub const TECNOLOGIA_NO_APARECIDA: &str = "tecnologia.no_aparecida";
+    /// La Facción no ha adoptado alguna tecnología previa de su hito (aunque le haya aparecido por un Aeda).
+    pub const TECNOLOGIA_FALTA_PREVIA: &str = "tecnologia.falta_previa";
     /// La Facción ya la tiene adoptada (también las de arranque).
     pub const TECNOLOGIA_YA_ADOPTADA: &str = "tecnologia.ya_adoptada";
     /// La Facción no tiene capital: no le queda ninguna plaza.
@@ -4150,6 +4152,8 @@ pub mod rechazos {
     pub const AEDAS_NO_LA_CONOCE: &str = "aedas.no_la_conoce";
     /// A la Facción ya le ha aparecido.
     pub const AEDAS_YA_APARECIDA: &str = "aedas.ya_aparecida";
+    /// La Facción no ha adoptado alguna tecnología previa de su hito: el Aeda se salta el resto del hito, esa no.
+    pub const AEDAS_FALTA_PREVIA: &str = "aedas.falta_previa";
     /// El almacén de la plaza no tiene el oro del precio.
     pub const AEDAS_SIN_ORO: &str = "aedas.sin_oro";
     // Las épicas de los Aedas residentes (sistema 6, tanda 6E; Tecnologia_Aedas §7.2, en el orden del TypeScript).

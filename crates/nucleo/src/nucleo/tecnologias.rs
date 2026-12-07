@@ -119,6 +119,7 @@ fn rechazo_de_adopcion(e: ErrorAdopcion) -> (&'static str, &'static str) {
         ErrorAdopcion::ReyFueraDeLaCapital => (TECNOLOGIA_REY_FUERA_DE_LA_CAPITAL, "el Rey tiene que estar dentro de la capital"),
         ErrorAdopcion::YaAdoptada => (TECNOLOGIA_YA_ADOPTADA, "la Facción ya la tiene adoptada"),
         ErrorAdopcion::NoAparecida => (TECNOLOGIA_NO_APARECIDA, "a la Facción aún no le ha aparecido"),
+        ErrorAdopcion::FaltaPrevia => (TECNOLOGIA_FALTA_PREVIA, "la Facción no ha adoptado una tecnología previa de su hito"),
         ErrorAdopcion::SinTarifa => (TECNOLOGIA_SIN_TARIFA, "el almacén de la capital no tiene la tarifa de su Era"),
     }
 }

@@ -219,3 +219,21 @@ fn el_sequito_dice_quien_va_en_el_ejercito_y_a_quien_se_puede_anadir() {
     mc::ok(&mut n, "rey", Comando::AnadirAlEjercito { heroe: rey, mercenario });
     assert_eq!((su_sequito(&n, rey)[0].convocatoria_id.clone(), su_sequito(&n, rey)[0].disponible_para_ejercito), (Some(nucleo::proyeccion::ids::convocatoria(id)), false), "va en el ejército");
 }
+
+/// Playtest del 2026-12-07: al desarmarse el ejército, la parte del carro común del mercenario del Séquito no se queda con él (no tiene almacén donde dejarla): va a su comandante.
+/// Aquí entra de visita, como el Séquito hoy en la plaza de su comandante.
+#[test]
+fn al_desarmar_la_parte_del_carro_del_mercenario_del_sequito_va_a_su_comandante() {
+    let m = con_mundo!();
+    let (mut n, rey, mercenario) = con_rey_y_mercenario(m);
+    let columna = n.estado().ejercito_de_heroe(rey).unwrap();
+    mc::ok(&mut n, "admin", Comando::DarSuministro { ejercito: columna, recurso: asentamiento::Recurso::Madera, cantidad: 600_000 });
+    let llevaba: i64 = n.ejercito(columna).unwrap().columna.carga.values().sum();
+    a_la_plaza(&mut n, rey, mercenario);
+    let carro = |n: &Nucleo, h: u64| -> i64 {
+        let hn = n.heroe(h).unwrap();
+        hn.carro.values().sum::<i64>() + hn.columna.map_or(0, |c| n.ejercito(c).unwrap().columna.carga.values().sum())
+    };
+    assert_eq!(carro(&n, mercenario), 0, "el mercenario no se queda nada");
+    assert_eq!(carro(&n, rey), llevaba, "su comandante lo tiene todo");
+}

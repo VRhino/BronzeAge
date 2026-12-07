@@ -505,7 +505,7 @@ mod pruebas {
         let ids: Vec<&str> = r.por_plazas.iter().map(|t| r.def(t).id.as_str()).collect();
         assert_eq!(ids, ["metalurgia_cobre", "aleacion_bronce", "escudos_ligeros", "cria_caballar", "ejercito_permanente", "cuerpo_oficiales", "infanteria_profesional", "hostigadores_profesionales", "carga_caballeria", "reforma_macedonica", "formacion_cuna", "companeros_reales", "acero_templado"]);
         let bronce = r.def(r.buscar("aleacion_bronce").unwrap());
-        assert_eq!(bronce.hito, vec![Condicion::Edificio { tipo: Tipo::Fundicion, nivel: 2 }, Condicion::RecursoEnCapital(Recurso::Estano)]);
+        assert_eq!(bronce.hito, vec![Condicion::Tecnologia(r.buscar("metalurgia_cobre").unwrap()), Condicion::Edificio { tipo: Tipo::Fundicion, nivel: 2 }, Condicion::RecursoEnCapital(Recurso::Estano)]);
         let civicas = r.def(r.buscar("instituciones_civicas").unwrap());
         assert_eq!(civicas.hito, vec![Condicion::CapitalEnNivel { nivel: 3, con: Tipo::Mercado }]);
         assert_eq!(r.de_arranque, [r.buscar("leva_comunal").unwrap(), r.buscar("hostigamiento_tribal").unwrap()].into_iter().collect());

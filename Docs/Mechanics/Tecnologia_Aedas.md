@@ -163,13 +163,15 @@ La pide el **Rey**, estando en la **capital**, y la paga el almacén de la capit
 
 ```
 exige: la tecnología existe;  la Facción tiene Rey;  tiene capital (encontrarCapital);  el Rey está en la capital (estaEnAsentamiento);
-       no está ya adoptada;  está APARECIDA;  la capital tiene la tarifa de la Era de la tecnología (TARIFA_ADOPCION[era])
+       no está ya adoptada;  está APARECIDA;  tiene ADOPTADAS las tecnologías de su hito (las previas);  la capital tiene la tarifa de la Era de la tecnología (TARIFA_ADOPCION[era])
 efecto: adoptadas += id;  capital.almacen −= tarifa;  evento tecnologia.adoptada { faccionId, tecnologiaId, capitalId } atribuido a la capital
 ```
 
+**Las previas no se saltan** (playtest del 2026-12-07): las tecnologías del hito (`tecnologia {id}`) han de estar adoptadas también cuando la tecnología apareció por un Aeda o por una épica, que se saltan el hito; si no, `tecnologia.falta_previa`. Son las líneas del árbol de tecnologías del cliente.
+
 Vale en todos los asentamientos de la Facción. **No hay descuento** por llegar tarde ni por la vía (hito, Aeda, épica): todos pagan la misma tarifa.
 
-> **Implementado en Rust (2026-10-25, 6C):** la orden `AdoptarTecnologia` (comando 175, `adoptar_tecnologia` del contrato; la tecnología por su id del catálogo) la da la cuenta del Rey de la Facción (`ReyDeLaFaccion`), y la Facción tiene que existir. Rechazos finos en el orden de arriba: `tecnologia.desconocida`, `tecnologia.sin_capital` (sin capital efectiva), `tecnologia.rey_fuera_de_la_capital` (el Rey no está **dentro** de ella), `tecnologia.ya_adoptada` (también las de arranque), `tecnologia.no_aparecida` y `tecnologia.sin_tarifa` (no se cobra nada). La tarifa sale del almacén de la capital en unidades enteras. `tecnologia.adoptada { faccion, capital; tecnologia }` es privado, atribuido a la capital; deja el hecho de épica `adopcion` para 6E. El `bonusProduccion` de las adoptadas (§4.1: `canteria` ×1,5 la piedra) es el `factor_tecnologia` del paso de minuto de cada plaza y de sus pueblos, en ppm, aplicado al ritmo antes del resto oculto.
+> **Implementado en Rust (2026-10-25, 6C):** la orden `AdoptarTecnologia` (comando 175, `adoptar_tecnologia` del contrato; la tecnología por su id del catálogo) la da la cuenta del Rey de la Facción (`ReyDeLaFaccion`), y la Facción tiene que existir. Rechazos finos en el orden de arriba: `tecnologia.desconocida`, `tecnologia.sin_capital` (sin capital efectiva), `tecnologia.rey_fuera_de_la_capital` (el Rey no está **dentro** de ella), `tecnologia.ya_adoptada` (también las de arranque), `tecnologia.no_aparecida`, `tecnologia.falta_previa` (alguna tecnología del hito sin adoptar, 2026-12-07) y `tecnologia.sin_tarifa` (no se cobra nada). La tarifa sale del almacén de la capital en unidades enteras. `tecnologia.adoptada { faccion, capital; tecnologia }` es privado, atribuido a la capital; deja el hecho de épica `adopcion` para 6E. El `bonusProduccion` de las adoptadas (§4.1: `canteria` ×1,5 la piedra) es el `factor_tecnologia` del paso de minuto de cada plaza y de sus pueblos, en ppm, aplicado al ritmo antes del resto oculto.
 
 ### 4.1 Qué gatea una tecnología
 
@@ -258,9 +260,9 @@ En cada evaluación, por cada Aeda **detenido en una plaza** cuya Facción exist
 
 ### 6.4 Vender (`venderTecnologia`, comando `comprarTecnologiaAeda`)
 
-Hay un Aeda detenido en la plaza (`aedaEn`). Validaciones, en orden: la tecnología existe; su Era es vendible (`orden ≤ AEDAS.venta.ordenEraMaximo`); el Aeda la **conoce**; no está ya aparecida;
+Hay un Aeda detenido en la plaza (`aedaEn`). Validaciones, en orden: la tecnología existe; su Era es vendible (`orden ≤ AEDAS.venta.ordenEraMaximo`); el Aeda la **conoce**; no está ya aparecida; la Facción tiene **adoptadas** las tecnologías de su hito (`aedas.falta_previa`; 2026-12-07);
 el almacén de **la plaza** tiene el oro: `precio = TARIFA_ADOPCION[era].oro × AEDAS.venta.factorOro`.
-Efecto: la plaza paga; la tecnología pasa a **aparecida** (no a adoptada: adoptarla se paga igual, §4); evento `aedas.venta` (privado). **Se salta el hito, nunca el logro del servidor.**
+Efecto: la plaza paga; la tecnología pasa a **aparecida** (no a adoptada: adoptarla se paga igual, §4); evento `aedas.venta` (privado). **Se salta el hito salvo sus tecnologías previas, nunca el logro del servidor.**
 
 ## 7. Aedas residentes
 
@@ -610,6 +612,10 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     },
     "hito": [
       {
+        "tipo": "tecnologia",
+        "id": "metalurgia_cobre"
+      },
+      {
         "tipo": "edificio",
         "edificio": "fundicion",
         "nivelInterno": 2
@@ -731,6 +737,10 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     },
     "hito": [
       {
+        "tipo": "tecnologia",
+        "id": "aleacion_bronce"
+      },
+      {
         "tipo": "edificio",
         "edificio": "armeria",
         "nivelInterno": 3
@@ -766,6 +776,10 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "hito": [
       {
         "tipo": "tecnologia",
+        "id": "armamento_palacial"
+      },
+      {
+        "tipo": "tecnologia",
         "id": "bronce_calidad_militar"
       },
       {
@@ -799,6 +813,14 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     },
     "hito": [
       {
+        "tipo": "tecnologia",
+        "id": "arqueria_palacial"
+      },
+      {
+        "tipo": "tecnologia",
+        "id": "aleacion_bronce"
+      },
+      {
         "tipo": "edificio",
         "edificio": "carpinteria",
         "nivelInterno": 2
@@ -818,6 +840,10 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
       "umbral": 1800
     },
     "hito": [
+      {
+        "tipo": "tecnologia",
+        "id": "cria_caballar"
+      },
       {
         "tipo": "edificio",
         "edificio": "caballerizas"
@@ -921,6 +947,10 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     },
     "hito": [
       {
+        "tipo": "tecnologia",
+        "id": "arco_compuesto"
+      },
+      {
         "tipo": "edificio",
         "edificio": "galeriaDeTiro",
         "nivelInterno": 3
@@ -935,6 +965,10 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
       "umbral": 1380000
     },
     "hito": [
+      {
+        "tipo": "tecnologia",
+        "id": "forja_hierro_temprana"
+      },
       {
         "tipo": "edificio",
         "edificio": "fundicion",
@@ -955,6 +989,10 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     },
     "hito": [
       {
+        "tipo": "tecnologia",
+        "id": "bronce_calidad_militar"
+      },
+      {
         "tipo": "edificio",
         "edificio": "armeria",
         "nivelInterno": 3
@@ -969,6 +1007,14 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
       "umbral": 1700
     },
     "hito": [
+      {
+        "tipo": "tecnologia",
+        "id": "forja_hierro_temprana"
+      },
+      {
+        "tipo": "tecnologia",
+        "id": "equitacion_militar"
+      },
       {
         "tipo": "edificio",
         "edificio": "caballerizas",
@@ -2242,7 +2288,7 @@ Divergencia aprobada del TS (Q4 del autor, 2026-10-24): los reclutas de un campa
 
 > **Implementado en Rust (2026-10-25, 6C): la aparición, la adopción, los campamentos y las citas de cada descubrimiento** (`crates/nucleo/src/nucleo/tecnologias.rs`, foto `BAN38`). La aparición se evalúa por disparadores al cerrar la versión (§3), la adopción es la orden `AdoptarTecnologia` (175, §4), el `factor_tecnologia` del paso de minuto aplica el `bonusProduccion` de las adoptadas (§4.1), el campamento desbloquea por `primeros` + 72 h o por la mitad de las vivas con ella adoptada (§5), y cada tecnología descubierta deja dos citas de prioridad 10 (conocimiento y campamento) que vencen una vez. Los tres públicos de esta tanda entran en la crónica (§8). Sin tick ni muestreo: nada más programa eventos por la tecnología.
 
-> **Implementado en Rust (2026-10-25, 6D): los Aedas itinerantes** (`crates/nucleo/src/nucleo/aedas.rs`, foto `BAN39`). `Estado::aedas` guarda cada `aeda-N` (posición, plaza en la que está parado y hasta cuándo, destino con su plan, `recientes`); cada uno tiene **un solo evento** en la cola (`Carga::Aeda`, prioridad 10): su llegada o el fin de su estancia, que solo se invalida cuando le cierran la puerta o desaparece su plaza o su destino. El viaje es un plan por la red de caminos (el A* de las caravanas con la atracción de la red, y los tramos de camino más rápidos) a `itinerantes.velocidad`; sin camino a ninguna candidata, otra estancia. El objetivo (§6.2) se mira al cambiar las Facciones vivas o al abrirse una puerta; nunca bajan. La puerta con el grupo `aedas` es la de 5E, con la regla de Q5 (§6.2). Revelan (§6.3) al llegar o nacer, al cambiar de dueño la plaza y cuando los Aedas conocen algo nuevo (en el mismo instante en que lo cantan: la cita de conocimiento, un logro que se fija, una Era que empieza); la revelación se hace al cerrar la versión, con lo que acaba de aparecer ya aparecido, y `faltan` son los índices del hito. La compra es la orden `ComprarTecnologiaAeda` (176, §6.4): el Rey o el Gobernador dentro de la plaza, con los rechazos finos `aedas.no_hay_aeda`, `aedas.era_no_vendible`, `aedas.no_la_conoce`, `aedas.ya_aparecida` y `aedas.sin_oro`; paga el almacén de la plaza en unidades enteras y vende a su Facción dueña. En la visión se muestrean como móviles de nadie; no entran en la rejilla de encuentros. Su proyección (`AedaItinerante` en `VISTA`) es de 6G.
+> **Implementado en Rust (2026-10-25, 6D): los Aedas itinerantes** (`crates/nucleo/src/nucleo/aedas.rs`, foto `BAN39`). `Estado::aedas` guarda cada `aeda-N` (posición, plaza en la que está parado y hasta cuándo, destino con su plan, `recientes`); cada uno tiene **un solo evento** en la cola (`Carga::Aeda`, prioridad 10): su llegada o el fin de su estancia, que solo se invalida cuando le cierran la puerta o desaparece su plaza o su destino. El viaje es un plan por la red de caminos (el A* de las caravanas con la atracción de la red, y los tramos de camino más rápidos) a `itinerantes.velocidad`; sin camino a ninguna candidata, otra estancia. El objetivo (§6.2) se mira al cambiar las Facciones vivas o al abrirse una puerta; nunca bajan. La puerta con el grupo `aedas` es la de 5E, con la regla de Q5 (§6.2). Revelan (§6.3) al llegar o nacer, al cambiar de dueño la plaza y cuando los Aedas conocen algo nuevo (en el mismo instante en que lo cantan: la cita de conocimiento, un logro que se fija, una Era que empieza); la revelación se hace al cerrar la versión, con lo que acaba de aparecer ya aparecido, y `faltan` son los índices del hito. La compra es la orden `ComprarTecnologiaAeda` (176, §6.4): el Rey o el Gobernador dentro de la plaza, con los rechazos finos `aedas.no_hay_aeda`, `aedas.era_no_vendible`, `aedas.no_la_conoce`, `aedas.ya_aparecida`, `aedas.falta_previa` (2026-12-07) y `aedas.sin_oro`; paga el almacén de la plaza en unidades enteras y vende a su Facción dueña. En la visión se muestrean como móviles de nadie; no entran en la rejilla de encuentros. Su proyección (`AedaItinerante` en `VISTA`) es de 6G.
 
 > **Implementado en Rust (2026-10-25, 6G): el contrato y las proyecciones** (sin cambio de foto; esquema aditivo; `Sistema6_Contraste_y_Plan.md` (retirado el 2026-11-23; sigue en git), «Avance de 6G»). Lo que ve cada uno (Proyecciones §6.3, decisión Q6): la Facción, sus tecnologías enteras en `FACCION` (`TecnologiasFaccion`: aparecidas, adoptadas, reveladas con su descubridora y qué condiciones del hito cumple ya, y las épicas que un Aeda suyo podría empezar) y sus Aedas residentes con su épica (`AedaResidente`); todo jugador, la forma pública del estado del mundo en `HEROE` (`EstadoTecnologia`: la Era, desde cuándo, los logros cumplidos como «`contador` llegó a `umbral`» sin la tecnología que abren, lo cantado con su descubridora y, desde el 2026-11-06, los contadores en curso: ver la nota de abajo); los Aedas itinerantes que ve, redactados en `VISTA`; el héroe que puede buscar alijos, los que tiene a la vista en `HEROE`; la administración, todo (los contadores, los logros y las descubridoras por tecnología, las claves de las épicas, los itinerantes enteros). Los quince códigos de este documento llevan desde 6G su mensaje tipado (diez mensajes, contrato 05 §8) y los cuatro públicos (`tecnologia.logro`, `era.comienza`, `aedas.canta_descubrimiento`, `aedas.epica_cumplida`) llegan a todo `HEROE` con su `cronica.entrada`, también en las páginas de la crónica.
 
