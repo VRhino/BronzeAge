@@ -184,9 +184,14 @@ impl Cliente {
                         let clave = (c.entidad, c.id.clone());
                         if c.tipo == pb::TipoCambio::CambioQuita as i32 {
                             assert!(self.entidades.remove(&clave).is_some(), "QUITA de lo que el cliente no tenía: {clave:?}");
-                        } else {
-                            assert!(c.reemplaza, "en la vista todo viaja completo");
+                        } else if c.reemplaza {
                             self.entidades.insert(clave, c.datos.clone().and_then(|e| e.cuerpo).expect("ACTUALIZA con datos"));
+                        } else {
+                            // En la vista solo el campamento viaja parcial: sin su planta, sobre el que el cliente tiene (2026-12-07).
+                            let (Some(Cuerpo::CampamentoMercenarios(destino)), Some(Cuerpo::CampamentoMercenarios(parcial))) = (self.entidades.get_mut(&clave), c.datos.as_ref().and_then(|e| e.cuerpo.as_ref())) else {
+                                panic!("en la vista solo el campamento viaja parcial, y sobre uno que el cliente tiene: {clave:?}")
+                            };
+                            contrato::campamento::aplicar(destino, parcial, &c.campos);
                         }
                     }
                     if let Some(x) = &d.niebla {
@@ -507,7 +512,9 @@ async fn sin_faccion_la_vista_es_la_del_heroe_con_su_niebla_personal_y_al_recone
     // Sale al mapa y anda: su niebla personal crece, y es suya (ninguna Facción la tiene).
     let (previos, r) = dar_todo(&mut dora_c, "salir", orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: ids::campamento(0), heroe_id: ids::heroe(dora), ..Default::default() })).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
-    de_dora.aplicar(&previos, &vista_dora);
+    // El campamento que deja cambia (quién está dentro) y vuelve a su vista sin la planta, que ya tiene (2026-12-07).
+    let campamento = de_dora.aplicar(&previos, &vista_dora).into_iter().flat_map(|d| &d.cambios).find(|c| c.id == ids::campamento(0)).expect("el campamento vuelve a su vista");
+    assert!(!campamento.reemplaza && !campamento.campos.iter().any(|c| c == "planta"), "{:?}", campamento.campos);
     let col = r.creadas.first().map(|c| c.id.clone()).expect("su columna");
     let puerta = m.0.campamentos()[0].posicion.unwrap();
     let (previos, r) = dar_todo(&mut dora_c, "andar", marchar(dora, en_tierra(&m.0, Punto::new(puerta.x, puerta.y), 30 * U, 0))).await;

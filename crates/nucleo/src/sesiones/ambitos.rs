@@ -1106,7 +1106,15 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
     for x in m.contenido(s.heroe, rect, &mapa.tiene) {
         if mapa.tiene.get(&x.clave) != Some(&x.sello) {
             let Some(c) = x.cuerpo() else { continue };
-            cambios.push(pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(pb::Entidad { cuerpo: Some(c) }), reemplaza: true, ..Default::default() });
+            // Un campamento que el cliente ya tiene vuelve sin su planta, que no cambia nunca (2026-12-07).
+            let (c, campos) = match c {
+                pb::entidad::Cuerpo::CampamentoMercenarios(k) if mapa.tiene.contains_key(&x.clave) => {
+                    let (campos, k) = contrato::campamento::sin_planta(k);
+                    (pb::entidad::Cuerpo::CampamentoMercenarios(k), campos)
+                }
+                c => (c, Vec::new()),
+            };
+            cambios.push(pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(pb::Entidad { cuerpo: Some(c) }), reemplaza: campos.is_empty(), campos, ..Default::default() });
         }
         tiene.insert(x.clave, x.sello);
     }

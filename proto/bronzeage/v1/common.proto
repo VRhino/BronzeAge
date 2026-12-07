@@ -9,8 +9,8 @@
 //  * IDENTIFICADORES de catálogo (recursos, edificios, tropas, tecnologías, políticas): cadenas estables del archivo
 //    común de datos de juego, no enumeraciones: añadir contenido no cambia el contrato.
 //  * PRESENCIA: los campos `optional` y los mensajes distinguen «no viene» de «valor por defecto». Una entidad viaja COMPLETA y sustituye
-//    a la anterior (`Cambio.reemplaza`); solo el `Asentamiento` puede ir parcial, con la máscara `Cambio.campos` (decisión del autor,
-//    2026-10-22). `Cambio.campos_borrados` es la forma de v1 para borrar un campo opcional en una actualización parcial.
+//    a la anterior (`Cambio.reemplaza`); solo el `Asentamiento` (decisión del autor, 2026-10-22) y el `CampamentoMercenarios` (2026-12-07)
+//    pueden ir parciales, con la máscara `Cambio.campos`. `Cambio.campos_borrados` es la forma de v1 para borrar un campo opcional en una actualización parcial.
 //  * IDENTIFICADORES de entidad: cadenas `<prefijo>-<n>`, todas con la misma forma, la Facción también: `f-3` Facción, `as-7` asentamiento,
 //    `heroe-4`, `esc-9` escuadrón, `ej-2` ejército (columna), `car-5` caravana, `conv-1` convocatoria, `camp-0` campamento de mercenarios
 //    (índice del artefacto de mundo), `band-6` campamento de bandidos, `acu-3` trueque, `ord-8` orden de mercado, `pueblo-5`, `av-5`,
