@@ -145,6 +145,8 @@ impl AdminVisto {
 /// Lo que el cliente tiene de su `VISTA`: cada entidad con el sello con que se le mandó y la última niebla (la de su perspectiva, compartida: `Mesa::nieblas`).
 pub(super) struct Mapa {
     tiene: BTreeMap<Clave, Sello>,
+    /// De cada entidad que tiene, cómo la tiene campo a campo: lo que cambia le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07).
+    huellas: BTreeMap<Clave, contrato::parcial::Huella>,
     niebla: Option<Arc<pb::NieblaProyectada>>,
     /// En pausa, lo que se le ha puesto al día desde que empezó: de eso, lo que deja de estar sale con `QUITA` (una orden de mercado tomada en la plaza donde está); lo demás que tiene se queda
     /// como estaba hasta que vuelve al mapa. `None` fuera de la pausa.
@@ -292,15 +294,17 @@ fn alijos_a_la_vista(n: &Nucleo, h: u64) -> Vec<u32> {
 fn foto_de_vista(n: &Nucleo, s: &Sesion, p: Perspectiva, version: u64) -> (pb::Foto, Mapa) {
     let m = Mirada::de(n, p);
     let rect = s.rect().expect("la vista se abre con su rectángulo");
-    let (mut entidades, mut tiene) = (Vec::new(), BTreeMap::new());
+    let (mut entidades, mut tiene, mut huellas) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for x in m.contenido(s.heroe, rect, &BTreeMap::new()) {
         if let Some(c) = x.cuerpo() {
-            entidades.push(pb::Entidad { cuerpo: Some(c) });
+            let e = pb::Entidad { cuerpo: Some(c) };
+            huellas.insert(x.clave.clone(), contrato::parcial::envio(None, &e).0);
+            entidades.push(e);
             tiene.insert(x.clave, x.sello);
         }
     }
     let niebla = m.niebla().cloned();
-    (pb::Foto { ambito: Some(Ambito::Vista(p).a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: niebla.clone() }, Mapa { tiene, niebla: niebla.map(Arc::new), vivos: None })
+    (pb::Foto { ambito: Some(Ambito::Vista(p).a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: niebla.clone() }, Mapa { tiene, huellas, niebla: niebla.map(Arc::new), vivos: None })
 }
 
 /// Por qué se revoca un ámbito.
@@ -1127,22 +1131,28 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
     let m = &vista.m;
     // En pausa (el mapa cerrado, 2026-12-07) el rectángulo es lo que rodea al héroe, y la niebla no viaja: el cliente se queda con la que tiene.
     let rect = if s.pausa { donde_esta(n, s.heroe) } else { s.rect()? };
+    // Las huellas de lo que tiene pasan, sin copiarlas, a las de lo que tendrá.
+    let mut viejas = std::mem::take(&mut s.mapa.as_mut()?.huellas);
     let mapa = s.mapa.as_ref()?;
     let niebla = if s.pausa { &mapa.niebla } else { &vista.niebla };
     let a = Ambito::Vista(p);
-    let (mut cambios, mut tiene) = (Vec::new(), BTreeMap::new());
+    let (mut cambios, mut tiene, mut huellas) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for x in m.contenido(s.heroe, rect, &mapa.tiene) {
+        let antes = viejas.remove(&x.clave);
         if mapa.tiene.get(&x.clave) != Some(&x.sello) {
             let Some(c) = x.cuerpo() else { continue };
-            // Un campamento que el cliente ya tiene vuelve sin su planta, que no cambia nunca (2026-12-07).
-            let (c, campos) = match c {
-                pb::entidad::Cuerpo::CampamentoMercenarios(k) if mapa.tiene.contains_key(&x.clave) => {
-                    let (campos, k) = contrato::campamento::sin_planta(k);
-                    (pb::entidad::Cuerpo::CampamentoMercenarios(k), campos)
-                }
-                c => (c, Vec::new()),
-            };
-            cambios.push(pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(pb::Entidad { cuerpo: Some(c) }), reemplaza: campos.is_empty(), campos, ..Default::default() });
+            // Lo que ya tiene le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07); lo nuevo, entero.
+            let e = pb::Entidad { cuerpo: Some(c) };
+            let (huella, envio) = contrato::parcial::envio(antes.as_ref(), &e);
+            let cambio = |datos, reemplaza, campos| pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(datos), reemplaza, campos, ..Default::default() };
+            match envio {
+                contrato::parcial::Envio::Entera => cambios.push(cambio(e, true, Vec::new())),
+                contrato::parcial::Envio::Parcial(campos, datos) => cambios.push(cambio(datos, false, campos)),
+                contrato::parcial::Envio::Nada => {}
+            }
+            huellas.insert(x.clave.clone(), huella);
+        } else if let Some(h) = antes {
+            huellas.insert(x.clave.clone(), h);
         }
         tiene.insert(x.clave, x.sello);
     }
@@ -1152,6 +1162,7 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
     let salen: Vec<Clave> = mapa.tiene.keys().filter(|c| sale(c)).cloned().collect();
     if s.pausa {
         let quedan: Vec<(Clave, Sello)> = mapa.tiene.iter().filter(|(c, _)| !tiene.contains_key(*c) && !salen.contains(c)).map(|(c, x)| (c.clone(), *x)).collect();
+        huellas.extend(quedan.iter().filter_map(|(c, _)| Some((c.clone(), viejas.remove(c)?))));
         tiene.extend(quedan);
     }
     cambios.extend(salen.into_iter().map(|(tipo, eid)| cambio_quita(pb::TipoEntidad::try_from(tipo).unwrap_or_default(), eid)));
@@ -1161,7 +1172,7 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
     };
     if cambios.is_empty() && !nueva_niebla {
         // Lo mismo con otro puntero (tras una `Foto`): en adelante, el de la perspectiva.
-        s.mapa = Some(Mapa { tiene, niebla: niebla.clone(), vivos });
+        s.mapa = Some(Mapa { tiene, huellas, niebla: niebla.clone(), vivos });
         return None;
     }
     let envio = niebla.as_ref().filter(|_| nueva_niebla).map(|ahora| match &mapa.niebla {
@@ -1172,7 +1183,7 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
     let niebla = niebla.clone();
     let desde = s.abiertos[&a];
     s.abiertos.insert(a, v);
-    s.mapa = Some(Mapa { tiene, niebla, vivos });
+    s.mapa = Some(Mapa { tiene, huellas, niebla, vivos });
     Some((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: envio, ..Default::default() })))
 }
 

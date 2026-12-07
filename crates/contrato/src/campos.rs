@@ -8,7 +8,7 @@ use prost::Message as _;
 use crate::v1::Entidad;
 
 /// Por número de campo del `oneof cuerpo` de `Entidad`: el nombre de cada campo de esa entidad, por su número.
-fn nombres() -> &'static HashMap<u32, HashMap<u32, String>> {
+pub(crate) fn nombres() -> &'static HashMap<u32, HashMap<u32, String>> {
     static NOMBRES: OnceLock<HashMap<u32, HashMap<u32, String>>> = OnceLock::new();
     NOMBRES.get_or_init(|| {
         let set = prost_types::FileDescriptorSet::decode(&include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.bin"))[..]).expect("el descriptor del contrato");
@@ -40,8 +40,8 @@ fn varint(b: &[u8], mut i: usize) -> Option<(u64, usize)> {
     None
 }
 
-/// Los campos de primer nivel de un mensaje codificado: (número, bytes con su marca y su longitud), en el orden en que van; un campo repetido sale una vez por elemento.
-fn campos_de(b: &[u8]) -> Vec<(u32, u64)> {
+/// Los campos de primer nivel de un mensaje codificado: (número, sus bytes con su marca y su longitud), en el orden en que van; un campo repetido sale una vez por elemento.
+pub(crate) fn campos_de(b: &[u8]) -> Vec<(u32, std::ops::Range<usize>)> {
     let (mut i, mut v) = (0, Vec::new());
     while i < b.len() {
         let Some((marca, j)) = varint(b, i) else { break };
@@ -53,22 +53,27 @@ fn campos_de(b: &[u8]) -> Vec<(u32, u64)> {
             _ => None,
         };
         let Some(fin) = fin.filter(|&f| f <= b.len()) else { break };
-        v.push(((marca >> 3) as u32, (fin - i) as u64));
+        v.push(((marca >> 3) as u32, i..fin));
         i = fin;
     }
     v
 }
 
+/// El cuerpo de una `Entidad` codificada: su número en el `oneof` y desde dónde empieza su contenido (es el único campo de `Entidad`: tras su marca y su longitud).
+pub(crate) fn cuerpo_de(codificada: &[u8]) -> Option<(u32, usize)> {
+    let (marca, j) = varint(codificada, 0)?;
+    let (_, dentro) = varint(codificada, j)?;
+    Some(((marca >> 3) as u32, dentro))
+}
+
 /// Los bytes de cada campo del cuerpo de `e`, sumados por nombre (`?` si el contrato no lo conoce). Vacío sin cuerpo.
 pub fn bytes_por_campo(e: &Entidad) -> Vec<(&'static str, u64)> {
     let codificada = e.encode_to_vec();
-    let Some(&(cuerpo, _)) = campos_de(&codificada).first() else { return Vec::new() };
-    // El cuerpo es el único campo de `Entidad`: su contenido empieza tras su marca y su longitud.
-    let Some((_, j)) = varint(&codificada, 0) else { return Vec::new() };
-    let Some((_, dentro)) = varint(&codificada, j) else { return Vec::new() };
+    let Some((cuerpo, dentro)) = cuerpo_de(&codificada) else { return Vec::new() };
     let de_la_entidad = nombres().get(&cuerpo);
     let mut suma: Vec<(&'static str, u64)> = Vec::new();
-    for (n, bytes) in campos_de(&codificada[dentro..]) {
+    for (n, r) in campos_de(&codificada[dentro..]) {
+        let bytes = r.len() as u64;
         let nombre = de_la_entidad.and_then(|m| m.get(&n)).map_or("?", String::as_str);
         match suma.iter_mut().find(|(c, _)| *c == nombre) {
             Some((_, b)) => *b += bytes,

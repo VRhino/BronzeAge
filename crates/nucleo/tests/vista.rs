@@ -187,11 +187,11 @@ impl Cliente {
                         } else if c.reemplaza {
                             self.entidades.insert(clave, c.datos.clone().and_then(|e| e.cuerpo).expect("ACTUALIZA con datos"));
                         } else {
-                            // En la vista solo el campamento viaja parcial: sin su planta, sobre el que el cliente tiene (2026-12-07).
-                            let (Some(Cuerpo::CampamentoMercenarios(destino)), Some(Cuerpo::CampamentoMercenarios(parcial))) = (self.entidades.get_mut(&clave), c.datos.as_ref().and_then(|e| e.cuerpo.as_ref())) else {
-                                panic!("en la vista solo el campamento viaja parcial, y sobre uno que el cliente tiene: {clave:?}")
+                            // Lo que el cliente ya tiene viaja con solo lo que cambió (tanda 5 de tráfico, 2026-12-07).
+                            let (Some(destino), Some(parcial)) = (self.entidades.get_mut(&clave), c.datos.as_ref().and_then(|e| e.cuerpo.as_ref())) else {
+                                panic!("un parcial va sobre lo que el cliente tiene: {clave:?}")
                             };
-                            contrato::campamento::aplicar(destino, parcial, &c.campos);
+                            assert!(contrato::parcial::aplicar(destino, parcial, &c.campos), "de su clase: {clave:?}");
                         }
                     }
                     if let Some(x) = &d.niebla {
@@ -229,6 +229,7 @@ fn proyeccion(n: &Nucleo, p: Perspectiva, viewer: u64, r: Rect) -> (BTreeMap<(i3
 
 fn sin_tramos(mut e: BTreeMap<(i32, String), Cuerpo>) -> BTreeMap<(i32, String), Cuerpo> {
     for c in e.values_mut() {
+        contrato::parcial::sin_version(c);
         match c {
             Cuerpo::Ejercito(x) if x.lider_id.is_empty() => (x.plan, x.posicion) = (None, None),
             Cuerpo::Caravana(x) if x.contenido.is_none() => (x.plan, x.posicion) = (None, None),
@@ -512,9 +513,10 @@ async fn sin_faccion_la_vista_es_la_del_heroe_con_su_niebla_personal_y_al_recone
     // Sale al mapa y anda: su niebla personal crece, y es suya (ninguna Facción la tiene).
     let (previos, r) = dar_todo(&mut dora_c, "salir", orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: ids::campamento(0), heroe_id: ids::heroe(dora), ..Default::default() })).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
-    // El campamento que deja cambia (quién está dentro) y vuelve a su vista sin la planta, que ya tiene (2026-12-07).
-    let campamento = de_dora.aplicar(&previos, &vista_dora).into_iter().flat_map(|d| &d.cambios).find(|c| c.id == ids::campamento(0)).expect("el campamento vuelve a su vista");
-    assert!(!campamento.reemplaza && !campamento.campos.iter().any(|c| c == "planta"), "{:?}", campamento.campos);
+    // El campamento que deja cambia (quién está dentro), pero eso es de lo de dentro: en su vista no cambia nada de lo que se pinta y no vuelve (tanda 5 de tráfico, 2026-12-07).
+    assert!(de_dora.aplicar(&previos, &vista_dora).into_iter().flat_map(|d| &d.cambios).all(|c| c.id != ids::campamento(0)), "el campamento no vuelve a su vista");
+    let Some(Cuerpo::CampamentoMercenarios(k)) = de_dora.get(TipoEntidad::CampamentoMercenarios, &ids::campamento(0)) else { panic!("lo sigue teniendo") };
+    assert!(k.posicion.is_some() && k.mercado.is_none() && k.tablon.is_empty() && k.planta.is_empty(), "desde fuera, solo lo que se pinta: {k:?}");
     let col = r.creadas.first().map(|c| c.id.clone()).expect("su columna");
     let puerta = m.0.campamentos()[0].posicion.unwrap();
     let (previos, r) = dar_todo(&mut dora_c, "andar", marchar(dora, en_tierra(&m.0, Punto::new(puerta.x, puerta.y), 30 * U, 0))).await;

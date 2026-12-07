@@ -589,7 +589,9 @@ async fn cambiar_vista_abre_la_vista_de_la_faccion_con_lo_que_cae_en_el_rectangu
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
     assert_eq!(etiquetas(&previos), ["delta HEROE:heroe-2", "delta VISTA:f-1"]);
     let cambios = &delta_de(&previos[1]).cambios;
-    assert_eq!((cambios.len(), cambios[0].tipo, cambios[0].reemplaza), (1, pb::TipoCambio::CambioActualiza as i32, true));
+    // Su vista ya la tenía: le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07).
+    assert_eq!((cambios.len(), cambios[0].tipo, cambios[0].reemplaza), (1, pb::TipoCambio::CambioActualiza as i32, false));
+    assert!(cambios[0].campos.iter().any(|c| c == "plan") && !cambios[0].campos.iter().any(|c| c == "faccion_id"), "{:?}", cambios[0].campos);
     assert!(pendiente(&mut gus).await.is_empty());
 
     // Ana cambia de rectángulo: una Delta de la vista con lo que entra (la de beto) y lo que sale (la suya), sin Foto (2026-12-07); el mismo rectángulo otra vez, nada.

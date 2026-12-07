@@ -949,13 +949,13 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     let (mut ana, _, _) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[])).await;
     let mut c = campamento_de(&inicial, None).expect("la foto del campamento");
 
-    // La foto: reclutas como un ritmo hasta el tope de sus viviendas, el stock en venta, los contadores del mercado, quién vive y quién está dentro, lo que ofrece y el cupo diario.
+    // La foto: reclutas como un ritmo hasta el tope de sus viviendas, el stock en venta, los contadores del mercado, quién vive, lo que ofrece y el cupo diario.
     assert_eq!((c.id.as_str(), c.origen < 10), (camp.as_str(), true));
     let reclutas = c.poblacion.unwrap();
     assert!(reclutas.valor_en_t0 > 0 && reclutas.maximo == Some(reclutas.valor_en_t0) && reclutas.por_minuto > 0 && !reclutas.en_escalones, "nace lleno y se recupera como un ritmo: {reclutas:?}");
     assert!(c.mercado.as_ref().unwrap().por_id["madera"] > 0 && c.mercado.as_ref().unwrap().por_id.len() > 3);
     assert!(c.residentes_ids.contains(&h_beto) && c.residentes_ids.contains(&h_gus));
-    assert_eq!(c.presentes_ids, [h_beto.clone(), h_gus.clone()]);
+    assert!(c.presentes_ids.is_empty(), "quién está dentro no lo ve el jugador (tanda 5 de tráfico, 2026-12-07)");
     assert!(c.edificios.len() > 1 && c.prestamos_ids.is_empty(), "{:?} {:?}", c.edificios, c.prestamos_ids);
     assert!(!c.tropas_ofrecidas.is_empty(), "con las tecnologías adoptadas, el campamento ofrece tropa");
     assert_eq!(c.cupo_diario.as_ref().unwrap().por_id["madera"], 60_000);
@@ -1022,7 +1022,8 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
         }
     }
     let n = w.parar().await;
-    assert_eq!(interior::campamento(&n, 0), Some(pb::CampamentoMercenarios { precios_mercado: Default::default(), reclutables: Vec::new(), ..c }), "lo que cobra solo va dentro");
+    let sin_quien = interior::campamento(&n, 0).map(|k| pb::CampamentoMercenarios { presentes_ids: Vec::new(), ..k });
+    assert_eq!(sin_quien, Some(pb::CampamentoMercenarios { precios_mercado: Default::default(), reclutables: Vec::new(), ..c }), "lo que cobra solo va dentro");
 }
 
 // ───────────────────────────── 6. Reanudación y «foto + deltas = foto final» ─────────────────────────────
