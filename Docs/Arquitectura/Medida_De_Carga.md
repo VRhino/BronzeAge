@@ -175,3 +175,6 @@ saludo).
   medias en JSON).
 - El banco `crates/nucleo/tests/carga.rs` imprime el mismo desglose (con la misma función) en su escenario fijo de
   500 sesiones, sin red.
+- Para medir sin la página: `BRONZEAGE_NICK=<admin> BRONZEAGE_CLAVE=<clave> node scripts/medir-trafico.mjs [servidor] [segundos] [salida.json]`
+  lee cada segundo durante N segundos (120 por defecto) y escribe las medias por segundo de todo, el reparto por bot
+  y la serie de cada segundo. Las medidas se guardan fuera de git, en `target/medidas-trafico/`.

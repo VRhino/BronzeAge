@@ -403,7 +403,8 @@ impl Actor {
 
     // ───────────────────────────── El interés en el mapa ─────────────────────────────
 
-    /// `CambiarVista`: fija el rectángulo y manda la `Foto` nueva de `VISTA` (otra vez si ya estaba abierta: el cliente descarta lo que tenía). Sin Facción, o en una sesión que no es
+    /// `CambiarVista`: fija el rectángulo. Si la `VISTA` aún no estaba abierta, la abre con su `Foto`; si ya lo estaba, el mismo rectángulo no manda nada y otro manda una `Delta` con lo que
+    /// entra y sale, como el muestreo (vacía si nada entra ni sale) (2026-12-07, recorte de tráfico: antes se mandaba la `Foto` entera, con toda la niebla, en cada `CambiarVista`). Sin Facción, o en una sesión que no es
     /// de jugador, no hay `VISTA`: `Aviso{vista.sin_derecho}`; un rectángulo al revés o incompleto: `Aviso{vista.invalida}`.
     /// `VISTA` no viaja en la `Bienvenida` ni se reanuda (el rectángulo es de la sesión: al reconectar, el cliente la vuelve a pedir) y el cliente no puede cerrarla. Lo que se ve se reconcilia tras cada
     /// reparto y en el muestreo de [`MUESTREO_VISTA_MS`]: lo que sale del rectángulo o deja de verse, aunque nada lo toque, sale con `QUITA` en el muestreo siguiente.
@@ -413,12 +414,16 @@ impl Actor {
             _ => return self.avisar(sesion, "vista.invalida", "el rectángulo necesita sus dos esquinas, la mínima antes que la máxima".into()),
         };
         let Some(s) = self.mesa.get_mut(sesion) else { return };
-        s.vista = Some(esquinas);
-        let abiertas: Vec<Ambito> = s.abiertos.keys().filter(|a| matches!(a, Ambito::Vista(_))).copied().collect();
-        for a in abiertas {
-            self.mesa.cerrar(sesion, a);
+        let abierta = s.abiertos.keys().any(|a| matches!(a, Ambito::Vista(_)));
+        if abierta && s.vista == Some(esquinas) {
+            return;
         }
+        s.vista = Some(esquinas);
         let mut envios = Vec::new();
+        if abierta {
+            self.mesa.reconciliar_vista_de(&self.nucleo, sesion, &mut envios);
+            return self.mesa.entregar(envios);
+        }
         self.mesa.sincronizar(&self.nucleo, sesion, false, &mut envios);
         let abierta = self.mesa.get(sesion).is_some_and(|s| s.abiertos.keys().any(|a| matches!(a, Ambito::Vista(_))));
         self.mesa.entregar(envios);

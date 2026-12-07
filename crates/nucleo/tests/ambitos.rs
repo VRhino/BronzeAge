@@ -277,8 +277,21 @@ async fn el_heroe_nuevo_abre_su_ambito_en_caliente_y_gana_la_faccion_cuando_se_l
 
     // Al crear su héroe nace en el campamento: se le abren el suyo y el del campamento, antes del resultado (sin Facción aún no hay ámbito de Facción ni vista).
     let crear = orden::Cuerpo::CrearHeroe(pb::OrdenCrearHeroe { display_name: "Nueva".into(), campamento_id: ids::campamento(0), class_definition_id: "espada_escudo_mediano".into(), genero: "femenino".into(), avatar: None });
-    let (previos, r) = dar_todo(&mut nueva, "c1", crear).await;
+    nueva.enviar(orden_de("c1", crear)).await;
+    let (mut previos, mut nombres) = (Vec::new(), Vec::new());
+    let r = loop {
+        let m = nueva.esperar().await;
+        nombres.push(m.nombres_heroes);
+        match m.cuerpo.unwrap() {
+            ms::Cuerpo::Resultado(r) => break r,
+            c => previos.push(c),
+        }
+    };
     let heroe = r.creadas[0].id.clone();
+    // Cada mensaje lleva el nombre de los héroes con nombre que nombra (2026-10-27), una vez por conexión (2026-12-07): la foto de su héroe trae el suyo y lo demás ya no
+    // (la del campamento, los de su tablón).
+    assert_eq!(nombres[0], [(heroe.clone(), "Nueva".to_owned())].into());
+    assert!(nombres[1..].iter().all(|n| !n.contains_key(&heroe)), "{nombres:?}");
     assert_eq!(etiquetas(&previos), [format!("foto HEROE:{heroe}"), format!("foto CAMPAMENTO:{}", ids::campamento(0))]);
     assert!(
         matches!(foto_de(&previos[0]).entidades[..], [pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Heroe(_)) }, pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::EstadoTecnologia(_)) }]),
@@ -292,10 +305,10 @@ async fn el_heroe_nuevo_abre_su_ambito_en_caliente_y_gana_la_faccion_cuando_se_l
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
     let (foto, delta) = (nueva.esperar().await, nueva.esperar().await);
     assert_eq!(etiquetas(&[foto.cuerpo.clone().unwrap(), delta.cuerpo.clone().unwrap()]), ["foto FACCION:f-1".to_owned(), format!("delta HEROE:{heroe}")]);
-    // Cada mensaje lleva el nombre de los héroes con nombre que nombra (2026-10-27): la Facción la nombra entre sus ciudadanos; los de la aldea no tienen nombre.
-    assert_eq!(foto.nombres_heroes, [(heroe.clone(), "Nueva".to_owned())].into());
-    assert_eq!(delta.nombres_heroes, [(heroe.clone(), "Nueva".to_owned())].into());
+    // La Facción la nombra entre sus ciudadanos, pero su nombre ya lo tiene; los de la aldea no tienen nombre.
+    assert!(foto.nombres_heroes.is_empty() && delta.nombres_heroes.is_empty());
     assert!(pendiente(&mut nueva).await.is_empty());
+
     w.parar().await;
 }
 
@@ -543,7 +556,7 @@ fn marchar(heroe: &str, p: Punto) -> orden::Cuerpo {
 }
 
 #[tokio::test]
-async fn cambiar_vista_abre_la_vista_de_la_faccion_con_lo_que_cae_en_el_rectangulo_y_la_rehace_al_cambiarlo() {
+async fn cambiar_vista_abre_la_vista_de_la_faccion_con_lo_que_cae_en_el_rectangulo_y_la_reconcilia_al_cambiarlo() {
     // Tres columnas a más de 30 u unas de otras (nadie se ve): ana y beto de la Facción 1, gus de la 2.
     let mut n = nucleo(30, 30);
     n.crear_ejercito(0, "ana", 1, c(2, 2), 4_000, 350_000).unwrap(); // ej-1, héroe 2
@@ -579,10 +592,12 @@ async fn cambiar_vista_abre_la_vista_de_la_faccion_con_lo_que_cae_en_el_rectangu
     assert_eq!((cambios.len(), cambios[0].tipo, cambios[0].reemplaza), (1, pb::TipoCambio::CambioActualiza as i32, true));
     assert!(pendiente(&mut gus).await.is_empty());
 
-    // Ana cambia de rectángulo: foto nueva de la vista (la anterior se descarta) con lo que cae en el nuevo.
+    // Ana cambia de rectángulo: una Delta de la vista con lo que entra (la de beto) y lo que sale (la suya), sin Foto (2026-12-07); el mismo rectángulo otra vez, nada.
     ana.enviar(rect(c(11, 1), c(14, 4))).await;
-    let ms::Cuerpo::Foto(f) = ana.esperar().await.cuerpo.unwrap() else { panic!("se esperaba la Foto de la vista") };
-    assert_eq!((ambito(&f.ambito), ids_de_columnas(&f.entidades)), ("VISTA:f-1".to_owned(), vec!["ej-3"]));
+    let ms::Cuerpo::Delta(d) = ana.esperar().await.cuerpo.unwrap() else { panic!("se esperaba la Delta de la vista") };
+    let cambios: Vec<(&str, i32)> = d.cambios.iter().filter(|x| x.entidad == pb::TipoEntidad::Ejercito as i32).map(|x| (x.id.as_str(), x.tipo)).collect();
+    assert_eq!((ambito(&d.ambito), cambios), ("VISTA:f-1".to_owned(), vec![("ej-3", pb::TipoCambio::CambioActualiza as i32), ("ej-1", pb::TipoCambio::CambioQuita as i32)]));
+    ana.enviar(rect(c(11, 1), c(14, 4))).await;
     assert!(pendiente(&mut ana).await.is_empty(), "y no se revoca ni se repite nada");
 
     // Lo que no se puede: un rectángulo al revés o sin esquinas, la vista de quien no tiene Facción y la de una sesión de administración.

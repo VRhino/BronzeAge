@@ -144,7 +144,7 @@ fn cuerpo(d: Difusion) -> Option<ms::Cuerpo> {
 
 /// Lee todo lo que llega a una sesión y lo cuenta; los resultados de las órdenes van además a `resultados` (la administración que mueve el reloj los espera).
 async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, resultados: Option<mpsc::UnboundedSender<pb::ResultadoOrden>>, nombres: servidor::NombresHeroes) {
-    let mut secuencia = 1;
+    let (mut secuencia, mut dados) = (1, std::collections::HashSet::new());
     while let Some(d) = rx.recv().await {
         // Los avisos del reloj son de la medición (la administración lo avanza a pasos de 250 ms): en vivo no los hay.
         if matches!(&d, Difusion::Aviso(a) if a.codigo == "reloj.cambiado") {
@@ -160,7 +160,7 @@ async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, 
         let m = pb::MensajeDeServidor { secuencia, cuerpo: Some(c), ..Default::default() };
         let mut bytes = m.encode_to_vec();
         let sin_nombres = bytes.len();
-        nombres.anadir(&mut bytes);
+        nombres.anadir(&mut bytes, &mut dados);
         let z = if bytes.len() >= 256 { zstd::bulk::compress(&bytes, 3).unwrap().len() } else { bytes.len() };
         let d = servidor::desglose(&m);
         let mut k = cuenta.lock().unwrap();

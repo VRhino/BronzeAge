@@ -536,6 +536,53 @@ async fn sin_faccion_la_vista_es_la_del_heroe_con_su_niebla_personal_y_al_recone
     assert!(n.estado().memoria.personal.contains_key(&dora) || n.estado().memoria.vigias.values().any(|v| v.desde > 0), "lo que explora es suyo (grabado o pendiente de su columna)");
 }
 
+#[tokio::test]
+async fn el_mismo_rectangulo_no_manda_nada_y_otro_se_reconcilia_con_una_delta_que_deja_lo_mismo_que_una_foto() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let (centro, radio, ana, plaza) = (x.centro, x.radio, x.ana, x.plaza);
+    let la_plaza = ids::asentamiento(plaza);
+    let w = arrancar_con(x.n).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    // Un trozo al oeste de la zona, sin la plaza, y la zona entera, con ella.
+    let fuera = (Punto::new(centro.x - radio - 40 * U, centro.y - 10 * U), Punto::new(centro.x - radio - 5 * U, centro.y + 10 * U));
+    let zona = (Punto::new(centro.x - radio, centro.y - radio), Punto::new(centro.x + radio, centro.y + radio));
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    let mut de_ana = Cliente::default();
+    de_ana.aplicar(&[ana_c.esperar().await.cuerpo.unwrap()], "VISTA:f-1");
+    assert!(de_ana.version > 0 && de_ana.get(TipoEntidad::Asentamiento, &la_plaza).is_none());
+
+    // El mismo rectángulo: nada.
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    silencio(&mut ana_c).await;
+
+    // Otro en el que no entra ni sale nada: una Delta vacía, el acuse de quien espera la respuesta.
+    let corrido = (Punto::new(fuera.0.x - U, fuera.0.y), Punto::new(fuera.1.x - U, fuera.1.y));
+    ana_c.enviar(rect(corrido.0, corrido.1)).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.len() == 1 && deltas[0].cambios.is_empty() && deltas[0].niebla.is_none(), "{llegado:?}");
+
+    // Otro: una Delta con lo que entra, sin Foto.
+    ana_c.enviar(rect(zona.0, zona.1)).await;
+    let mut llegado = vec![ana_c.esperar().await.cuerpo.unwrap()];
+    llegado.extend(pendiente(&mut ana_c).await);
+    assert!(!llegado.iter().any(|c| matches!(c, ms::Cuerpo::Foto(_))), "sin foto: {llegado:?}");
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert_eq!(deltas.len(), 1);
+    assert!(de_ana.get(TipoEntidad::Asentamiento, &la_plaza).is_some(), "la plaza entra");
+
+    // De vuelta: lo que sale, con QUITA.
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.iter().flat_map(|d| &d.cambios).any(|c| c.id == la_plaza && c.tipo == pb::TipoCambio::CambioQuita as i32), "la plaza sale");
+
+    // Lo acumulado es lo que daría una foto de ese rectángulo, niebla incluida.
+    let n = w.parar().await;
+    assert_eq!(de_ana.ahora(), proyeccion(&n, Perspectiva::Faccion(1), ana, Rect { min: fuera.0, max: fuera.1 }));
+}
+
 // ───────────────────────────── Coste ─────────────────────────────
 
 /// Cuánto cuesta lo que hace el muestreo de las vistas (una `Mirada` por perspectiva y el contenido de cada sesión) en el mundo real con nueve plazas que crecen y 300 columnas de 30 Facciones

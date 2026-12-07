@@ -743,6 +743,22 @@ impl Mesa {
         }
     }
 
+    /// Pone al día la `VISTA` de una sesión que acaba de cambiar de rectángulo (2026-12-07): como el muestreo, y si nada entra ni sale, una `Delta` vacía, para que quien espera la
+    /// respuesta a su `CambiarVista` (los bots) la tenga.
+    pub(super) fn reconciliar_vista_de(&mut self, n: &Nucleo, id: SesionId, envios: &mut Vec<(SesionId, Difusion)>) {
+        let antes = envios.len();
+        self.reconciliar_vistas(n, Some(id), envios);
+        if envios.len() > antes {
+            return;
+        }
+        let Some(s) = self.sesiones.get_mut(&id) else { return };
+        let v = n.version();
+        for (a, desde) in s.abiertos.iter_mut().filter(|(a, _)| matches!(a, Ambito::Vista(_))) {
+            envios.push((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde: *desde, hasta: v, ..Default::default() })));
+            *desde = v;
+        }
+    }
+
     /// Tras mandar la `Foto` de un ámbito: lo que lleva de lo que no pasa por el registro de cambios es lo que el cliente tiene (los alijos de `HEROE`; en `ADMIN`, el estado de tecnología y los
     /// Aedas itinerantes).
     pub(super) fn recordar_foto(&mut self, n: &Nucleo, id: SesionId, a: Ambito) {

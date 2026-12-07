@@ -192,6 +192,8 @@ struct Emisor {
     umbral: usize,
     nivel: i32,
     nombres: crate::NombresHeroes,
+    /// Los héroes cuyo nombre ya mandó esta conexión.
+    nombres_dados: std::collections::HashSet<u64>,
     /// La cuenta, desde su `Bienvenida` (para el modo tráfico).
     cuenta: Option<String>,
 }
@@ -203,7 +205,7 @@ impl Emisor {
         let m = MensajeDeServidor { secuencia: self.secuencia, cuerpo: Some(cuerpo), ..Default::default() };
         let mut bytes = m.encode_to_vec();
         let sin_nombres = bytes.len() as u64;
-        self.nombres.anadir(&mut bytes);
+        self.nombres.anadir(&mut bytes, &mut self.nombres_dados);
         let crudos = bytes.len() as u64;
         if self.comprimir && bytes.len() >= self.umbral {
             if let Ok(c) = zstd::bulk::compress(&bytes, self.nivel) {
@@ -285,6 +287,7 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         umbral: ctx.config.umbral_compresion,
         nivel: ctx.config.nivel_zstd,
         nombres: ctx.config.nombres.clone(),
+        nombres_dados: Default::default(),
         cuenta: None,
     };
     let mut rx = Receptor { stream, max: ctx.config.max_trama_cliente, red: ctx.config.red.clone(), ip, ultimo: Instant::now() };
