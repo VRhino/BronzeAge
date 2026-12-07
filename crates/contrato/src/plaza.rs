@@ -117,4 +117,5 @@ campos_de_la_plaza!(
     multiplicador_recaudacion,
     mantenimiento,
     mano_de_obra,
+    extraccion_con_todos,
 );

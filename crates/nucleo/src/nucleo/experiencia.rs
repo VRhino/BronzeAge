@@ -174,6 +174,14 @@ impl Nucleo {
         a.economia.coste_mantenimiento(&self.estado.reglas.economia.datos, distancia)
     }
 
+    /// Lo que darían por minuto las Granjas y Leñeras de la plaza `id` con todos sus pesants, por recurso (la barra de Extracción del cliente, 2026-12-07): con la fertilidad de su zona y la densidad
+    /// de cada parcela, como en el paso de minuto. Vacío sin mundo.
+    pub(crate) fn extraccion_de_plaza(&self, id: u64) -> asentamiento::Costo {
+        let (Some(geo), Some(fertilidad)) = (self.geografia.as_ref(), self.fertilidad_de_zona(id)) else { return vec![] };
+        let densidad = |p: u32| geo.mapa.densidad_ppm.get(p as usize).copied().unwrap_or(0);
+        self.estado.asentamientos[&id].economia.extraccion_con_todos(&self.estado.reglas.economia.datos, fertilidad, &densidad)
+    }
+
     // ───────────────────────────── El nombre ─────────────────────────────
 
     /// Los nombres vivos de plazas y de pueblos: un solo espacio de nombres (playtest del 2026-12-07, §6).
