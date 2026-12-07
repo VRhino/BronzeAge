@@ -141,7 +141,7 @@ pub struct Reposicion {
     pub costo: Costo,
 }
 
-/// Reponer hasta completa una escuadra propia **cedida** (en una guarnición o de escolta) desde la residencia del héroe, sin estar dentro ni con la columna a la puerta (Peticiones_Playtest §4):
+/// Reponer hasta completa una escuadra propia **cedida** (en una guarnición o de escolta) desde la residencia del héroe, sin estar dentro ni con la columna a la puerta (playtest del 2026-12-07, §4):
 /// las mismas condiciones de plaza que [`reclutar`] (tecnología, población, edificio) y el mismo precio para los `cantidad` soldados que faltan. Quien llama ya comprobó que la escuadra no está
 /// reservada ni completa, paga `costo` de donde toque, resta la población y suma los soldados; aquí no se cambia nada.
 pub fn reponer_a_distancia(r: &Reglas, tropa: Tropa, cantidad: i64, tecnologia_adoptada: bool, edificios: &[Edificio], disponibles: [i64; 3], factor_costo: i64) -> Result<Reposicion, ErrorReclutamiento> {

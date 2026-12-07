@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "base",
  "serde_json",
@@ -64,7 +64,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "batch"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "comercio"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -188,7 +188,7 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
 name = "contrato"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -535,7 +535,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mercenarios"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.78.0"
+version = "0.79.0"
 dependencies = [
  "asentamiento",
  "base",

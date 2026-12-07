@@ -31,7 +31,7 @@ pub(in crate::nucleo) struct Desenlace<'a> {
 impl Nucleo {
     // ───────────────────────────── Para el resto del núcleo ─────────────────────────────
 
-    /// Quien guardaba la caravana `caravana` deja de hacerlo porque lo sacan de ella (Peticiones_Playtest §7): [`Nucleo::acabar_guardia_de_caravana`].
+    /// Quien guardaba la caravana `caravana` deja de hacerlo porque lo sacan de ella (playtest del 2026-12-07, §7): [`Nucleo::acabar_guardia_de_caravana`].
     pub(in crate::nucleo) fn soltar_orden_de_caravana(&mut self, mercenario: u64, t: Instante, caravana: u64) {
         self.acabar_guardia_de_caravana(mercenario, t, caravana);
     }

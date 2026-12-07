@@ -779,7 +779,7 @@ message Pueblo {
   optional string cultivo = 23;
   // 2026-11-16 (Tecnologia_Aedas §4.2): el estilo de época de su plaza madre, solo con la planta, como `nivel_madre` (el cliente pinta las casas con ese estilo).
   optional EstiloEpoca estilo_epoca_madre = 24;
-  // Su nombre (2026-12-07, Peticiones_Playtest §6): de la lista de las ciudades al marcarlo, único entre plazas y pueblos vivos; lo cambia el Gobernador de la madre con `renombrar_pueblo`. Lo ven todos.
+  // Su nombre (playtest del 2026-12-07, §6): de la lista de las ciudades al marcarlo, único entre plazas y pueblos vivos; lo cambia el Gobernador de la madre con `renombrar_pueblo`. Lo ven todos.
   string nombre = 25;
 }
 
@@ -1068,7 +1068,7 @@ message Escuadron {
   // 2026-11-11: la familia de formación elegida, por su id de `FORMACIONES` (Heroe_Y_Tropa §10.4); nace en `reposo`. Las que permite la tecnología de
   // la Facción se derivan de `TecnologiasFaccion` y del bloque.
   string formacion = 18;
-  // 2026-12-07 (Peticiones_Playtest §4): lo que cuesta reponer a distancia esta escuadra (`reponer_cedida`; en un campamento, el oro). Solo en las escuadras propias cedidas (guarnición de una plaza, un
+  // 2026-12-07 (playtest, §4): lo que cuesta reponer a distancia esta escuadra (`reponer_cedida`; en un campamento, el oro). Solo en las escuadras propias cedidas (guarnición de una plaza, un
   // pueblo, una aldea o una avanzada, o escolta de una caravana) con soldados que faltan y cuya reposición pasaría hoy las comprobaciones salvo el pago (tecnología, edificio, población o reclutas);
   // si no se puede, vacío.
   optional Cantidades precio_reponer = 19;

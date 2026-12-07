@@ -69,7 +69,7 @@ Cada trabajo admite unas órdenes. **Un contrato de plaza lo mandan los cargos d
 cambia quien tiene igual o más rango que quien la dio; la orden con la que nace el contrato no tiene rango. **Atacar es un solo ataque**: se cumple en su primera batalla contra ese
 objetivo, gane o pierda, y nunca declara la guerra.
 
-**El juego mueve al mercenario.** Con una orden, el mercenario la cumple solo: sale de donde esté, marcha, entra en el sitio que guarda o deja su tropa en su guarnición, escolta la caravana, se une al ejército,
+**El juego mueve al mercenario.** Con una orden, el mercenario la cumple solo: sale de donde esté, marcha, entra en el sitio que guarda o deja su tropa en su guarnición, entra en la caravana que escolta (con su columna entera: Doc 3.13.4), se une al ejército,
 persigue y ataca. Si no puede ahora, reintenta al cabo de un rato. Si hay una batalla donde puede defender lo que guarda, se une antes que nada. Sin contrato no caza: espera ofrecido en su campamento.
 
 ## 7.5 Fin del contrato

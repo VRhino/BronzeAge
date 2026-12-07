@@ -244,7 +244,7 @@ pub enum Comando {
     /// escuadra si es nueva.
     ReclutarTropa { asentamiento: u64, heroe: u64, tropa: Tropa },
     /// Repone hasta completa una escuadra propia **cedida** (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una caravana), desde donde esté el héroe: paga de su
-    /// almacén personal y toma la población de su residencia, como reclutar esa tropa allí, y los soldados aparecen al instante donde está la escuadra (Peticiones_Playtest §4; código 248).
+    /// almacén personal y toma la población de su residencia, como reclutar esa tropa allí, y los soldados aparecen al instante donde está la escuadra (playtest del 2026-12-07, §4; código 248).
     ReponerCedida { heroe: u64, escuadra: u64 },
     /// Recluta tropa en el campamento donde reside el héroe, con el oro de su almacén personal o el de su columna. `creadas` lleva el id de la
     /// escuadra si es nueva.

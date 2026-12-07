@@ -1092,7 +1092,7 @@ message OrdenReclutarEnCampamento {
   optional string pagar_con = 2;  // almacenPersonal | carro
 }
 
-// 2026-12-07 (Peticiones_Playtest §4): repone hasta completa una escuadra propia CEDIDA (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una
+// 2026-12-07 (playtest, §4): repone hasta completa una escuadra propia CEDIDA (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una
 // caravana), desde donde esté el héroe. Paga de su almacén personal y toma la población de su residencia, como reclutar esa tropa allí; los soldados aparecen al instante donde está la
 // escuadra. Hecho `escuadra.repuesta_a_distancia` al canal del héroe.
 message OrdenReponerCedida {

@@ -598,7 +598,7 @@ impl Nucleo {
         Ok(if hecho.nueva { vec![hecho.escuadra] } else { vec![] })
     }
 
-    /// `reponerCedida` (Peticiones_Playtest §4): repone hasta completa una escuadra propia cedida, desde donde esté el héroe. Pide lo mismo que reclutar esa tropa en su residencia (tecnología, edificio,
+    /// `reponerCedida` (playtest del 2026-12-07, §4): repone hasta completa una escuadra propia cedida, desde donde esté el héroe. Pide lo mismo que reclutar esa tropa en su residencia (tecnología, edificio,
     /// población o reclutas) salvo estar dentro y la columna a la puerta; paga de su almacén personal y los soldados aparecen al instante donde está la escuadra.
     fn reponer_cedida(&mut self, t: Instante, p: &Peticion, heroe: u64, escuadra: u64) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
@@ -654,7 +654,7 @@ impl Nucleo {
     }
 
     /// Lo que costaría reponer `faltan` soldados de `tropa` desde la residencia del héroe, y de dónde sale la gente, con todas las condiciones menos el pago (tecnología, edificio, población o reclutas;
-    /// Peticiones_Playtest §4). Lo usan la orden y el precio que enseña la proyección.
+    /// playtest del 2026-12-07, §4). Lo usan la orden y el precio que enseña la proyección.
     pub(crate) fn reposicion_en_residencia(&self, heroe: u64, tropa: Tropa, faltan: i64, t: Instante) -> Result<(asentamiento::Costo, Gasto), (&'static str, String)> {
         use rechazos::*;
         let mr = &self.estado.reglas.economia.militar;

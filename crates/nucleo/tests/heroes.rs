@@ -1469,7 +1469,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
     let reglas = Reglas::default();
     let base = estado_con_heroes();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN75");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.militar, base.militar, "incluido el índice de residentes, que se reconstruye");
@@ -1699,7 +1699,7 @@ fn recuperar_desde_foto_con_tropa_guarnicion_herido_y_una_salida_pendiente_da_el
     e.n.apagar().unwrap();
 }
 
-// ───────────────────────────── Reponer a distancia la tropa cedida (Peticiones_Playtest §4) ─────────────────────────────
+// ───────────────────────────── Reponer a distancia la tropa cedida (playtest del 2026-12-07, §4) ─────────────────────────────
 
 /// Una escuadra propia cedida a una guarnición ajena: desde la plaza donde reside, el héroe la repone hasta completa con su almacén personal y la población de su plaza; los soldados aparecen
 /// al instante. Cada rechazo con su código y sin dejar rastro.

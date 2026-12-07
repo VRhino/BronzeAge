@@ -169,7 +169,7 @@ impl Nucleo {
 
     // ───────────────────────────── El nombre ─────────────────────────────
 
-    /// Los nombres vivos de plazas y de pueblos: un solo espacio de nombres (2026-12-07, Peticiones_Playtest §6).
+    /// Los nombres vivos de plazas y de pueblos: un solo espacio de nombres (playtest del 2026-12-07, §6).
     fn nombres_en_uso(&self) -> impl Iterator<Item = &str> {
         self.estado.asentamientos.values().flat_map(|a| std::iter::once(a.nombre.as_str()).chain(a.economia.pueblos.iter().map(|p| p.nombre.as_str())))
     }
