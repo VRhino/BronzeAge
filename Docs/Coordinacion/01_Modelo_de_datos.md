@@ -25,7 +25,7 @@
 1. **Entidad con identidad** = mensaje con `id` y `version` (la versión de mundo del último cambio). Es lo que el almacén del cliente guarda por id.
 2. **Movimiento = `Plan`** (vértices con su instante de paso). **Cantidades que crecen o se gastan = `Ritmo`** (valor en t₀ + ritmo por minuto). Ninguna entidad guarda «progreso por tick». La excepción es la economía de una plaza (almacén y población), que cambia en escalones en el paso de minuto: su `Ritmo` lleva `en_escalones = true`, el cliente no interpola y `por_minuto` es la tendencia «+N/min».
 3. **Tiempo** en ms de mundo (`*_ms`); **espacio** en milésimas de unidad estratégica; **cantidades** de juego en milésimas.
-4. **Presencia de campos**: lo opcional es `optional`. Un cambio de entidad viaja **completo** (sustituye a la anterior) salvo el `Asentamiento`, que puede ir parcial con máscara de campos (`Cambio.reemplaza` y `Cambio.campos`, contrato 05 §5).
+4. **Presencia de campos**: lo opcional es `optional`. Un cambio de entidad viaja **completo** (sustituye a la anterior) salvo el `Asentamiento`, el `CampamentoMercenarios` y, en la `VISTA`, cualquier entidad que el cliente ya tiene (desde el 2026-12-07), que pueden ir parciales con máscara de campos (`Cambio.reemplaza` y `Cambio.campos`, contrato 05 §5).
 5. **Catálogos** (recursos, edificios, tropas, tecnologías, políticas): ids de cadena del archivo común de datos de juego, no enumeraciones.
 6. **Lo derivado** (zona de un asentamiento, cupo de guarnición, liderazgo total de un loadout) viaja marcado como derivado y no se escribe.
 7. **Nada de la antigua cadena por tick**: no existen `ruta`/`progreso`, `origenAsentamientoId`, el estado `regresando`, `extractoresTicksSinCupo` ni las caravanas `militar` y `contrabando`.

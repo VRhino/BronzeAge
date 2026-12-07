@@ -37,6 +37,8 @@ pub struct Desglose {
     /// En una `Foto` o una `Delta`, su ámbito (`HEROE`, `VISTA`...); en los demás, `None` y una sola parte `resto`.
     pub ambito: Option<&'static str>,
     pub partes: Vec<Parte>,
+    /// Los bytes de cada campo de las entidades, por (clase, campo), sumados en el mensaje: para saber qué ventana del cliente paga qué (2026-12-07).
+    pub campos: Vec<(&'static str, &'static str, u64)>,
 }
 
 /// Una parte `clase` más de `bytes` en `partes`, agrupada con las de su clase.
@@ -59,12 +61,21 @@ fn nombre_entidad(t: i32) -> &'static str {
 
 /// El desglose de un mensaje (sin los `nombres_heroes`, que la sesión añade después y se cuentan aparte).
 pub fn desglose(m: &MensajeDeServidor) -> Desglose {
-    let mut partes = Vec::new();
+    let (mut partes, mut campos) = (Vec::new(), Vec::new());
+    let mut por_campo = |clase: &'static str, e: &contrato::v1::Entidad| {
+        for (campo, bytes) in contrato::campos::bytes_por_campo(e) {
+            match campos.iter_mut().find(|(c, n, _): &&mut (&str, &str, u64)| *c == clase && *n == campo) {
+                Some((_, _, b)) => *b += bytes,
+                None => campos.push((clase, campo, bytes)),
+            }
+        }
+    };
     let (tipo, ambito) = match &m.cuerpo {
         Some(ms::Cuerpo::Foto(f)) => {
             for e in &f.entidades {
                 let clase = e.cuerpo.as_ref().map_or("?", |c| nombre_entidad(contrato::almacen::clave(c).0));
                 sumar(&mut partes, clase, e.encoded_len(), 1, 0);
+                por_campo(clase, e);
             }
             if let Some(n) = &f.niebla {
                 sumar(&mut partes, "niebla", n.encoded_len(), 0, 0);
@@ -74,6 +85,9 @@ pub fn desglose(m: &MensajeDeServidor) -> Desglose {
         Some(ms::Cuerpo::Delta(d)) => {
             for c in &d.cambios {
                 sumar(&mut partes, nombre_entidad(c.entidad), c.encoded_len(), 1, (c.tipo == TipoCambio::CambioQuita as i32) as u64);
+                if let Some(e) = &c.datos {
+                    por_campo(nombre_entidad(c.entidad), e);
+                }
             }
             if !d.eventos.is_empty() {
                 sumar(&mut partes, "eventos", d.eventos.iter().map(|e| e.encoded_len()).sum(), 0, 0);
@@ -95,7 +109,7 @@ pub fn desglose(m: &MensajeDeServidor) -> Desglose {
     };
     let dentro: u64 = partes.iter().map(|p| p.bytes).sum();
     sumar(&mut partes, "resto", (m.encoded_len() as u64 - dentro) as usize, 0, 0);
-    Desglose { tipo, ambito, partes }
+    Desglose { tipo, ambito, partes, campos }
 }
 
 /// Mensajes, bytes en crudo y bytes enviados de una clave; en las de entidad, además cuántas entidades o cambios y cuántos `QUITA`.
@@ -127,6 +141,8 @@ pub struct Acumulado {
     pub por_ambito: BTreeMap<(&'static str, &'static str), Cifras>,
     /// Por (ámbito, `foto` | `delta`, clase de [`Parte`]): las entidades y, con su nombre, `niebla`, `eventos` y `resto`.
     pub por_parte: BTreeMap<(&'static str, &'static str, &'static str), Cifras>,
+    /// Por (ámbito, `foto` | `delta`, clase, campo): lo que pesa cada campo de las entidades (`mensajes` cuenta las veces que viajó).
+    pub por_campo: BTreeMap<(&'static str, &'static str, &'static str, &'static str), Cifras>,
     /// Los `nombres_heroes` que la sesión añade a los mensajes.
     pub nombres: Cifras,
 }
@@ -243,6 +259,9 @@ impl Trafico {
                 c.mas(p.bytes, parte(p.bytes));
                 (c.n, c.quitas) = (c.n + p.n, c.quitas + p.quitas);
             }
+            for &(clase, campo, b) in &d.campos {
+                a.por_campo.entry((ambito, forma, clase, campo)).or_default().mas(b, parte(b));
+            }
         }
         if let Some(j) = cuenta.and_then(|c| e.jugadores.get_mut(c)) {
             j.total.mas(crudo, enviado as f64);
@@ -288,6 +307,8 @@ mod pruebas {
         assert_eq!((d.tipo, d.ambito), ("Foto", Some("VISTA")));
         let heroes = &d.partes[0];
         assert_eq!((heroes.clase, heroes.n, heroes.bytes), ("HEROE", 2, (h.encoded_len() + heroe("heroe-22").encoded_len()) as u64));
+        // por campo: los dos `id` (marca, longitud y 7 u 8 letras)
+        assert_eq!(d.campos, [("HEROE", "id", 9 + 10)]);
         assert_eq!(d.partes[1], Parte { clase: "niebla", bytes: 0, n: 0, quitas: 0 });
         assert_eq!(d.partes[2].clase, "resto");
         assert_eq!(d.partes.iter().map(|p| p.bytes).sum::<u64>(), foto.encoded_len() as u64);
@@ -304,6 +325,7 @@ mod pruebas {
                 cambios: vec![quita.clone(), actualiza.clone()],
                 eventos: vec![evento.clone()],
                 niebla: None,
+                ..Default::default()
             })),
             ..Default::default()
         };

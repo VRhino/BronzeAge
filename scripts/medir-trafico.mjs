@@ -49,6 +49,8 @@ const r = {
   segundos: dt, por_segundo: true, sesiones: { humanas: jugadores.filter((j) => j.rol === 'humano' && j.conectada).length, bots: bots.length },
   total: ritmo(b.total, a.total), por_mensaje: grupo('por_mensaje', (x) => x.tipo), por_ambito: grupo('por_ambito', (x) => `${x.ambito} ${x.forma}`),
   por_entidad: grupo('por_entidad', (x) => `${x.ambito} ${x.forma} ${x.entidad}`), extras: grupo('extras', (x) => (x.ambito ? `${x.ambito} ${x.forma} ${x.parte}` : x.parte)),
+  // los 60 campos que más pesan (de un motor sin el desglose por campo, nada)
+  por_campo: Object.fromEntries(Object.entries(b.por_campo ? grupo('por_campo', (x) => `${x.ambito} ${x.forma} ${x.entidad}.${x.campo}`) : {}).slice(0, 60)),
   humanos: jugadores.filter((j) => j.rol === 'humano'),
   bots: { media: s.reduce((x, y) => x + y, 0) / (s.length || 1), mediana: q(0.5), p95: q(0.95), max: s.at(-1) ?? 0, los_3_que_mas: bots.slice(0, 3) },
   serie,

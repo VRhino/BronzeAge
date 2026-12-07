@@ -348,6 +348,8 @@ pub fn campamento_por_dentro(n: &Nucleo, c: u32, quien: super::propios::Espectad
     p.tablon = super::mercenarios::tablon(n, c);
     if let super::propios::Espectador::Heroe(h) = quien {
         (p.precios_mercado, p.reclutables) = lo_que_cobra(n, c, h);
+        // Quién está dentro no lo enseña ninguna pantalla y viajaba entero cada vez que alguien entraba o salía (tanda 5 de tráfico, 2026-12-07): solo para la administración.
+        p.presentes_ids.clear();
     }
     Some(p)
 }

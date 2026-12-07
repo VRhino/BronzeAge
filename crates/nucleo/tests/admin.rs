@@ -433,7 +433,7 @@ async fn solo_una_sesion_de_administracion_abre_admin_y_las_ordenes_de_administr
     assert_eq!(rechazo(&r), "no_autorizado");
     moderador.cerrar().await;
     // Y la administración no tiene vista (ve todo sin pedirla).
-    admin_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 1, y: 1 }) }) })).await;
+    admin_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 1, y: 1 }) }), ..Default::default() })).await;
     loop {
         match admin_c.esperar().await.cuerpo {
             Some(ms::Cuerpo::Aviso(a)) => break assert_eq!(a.codigo, "vista.sin_derecho"),

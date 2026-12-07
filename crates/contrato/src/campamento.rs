@@ -1,6 +1,6 @@
 //! El cambio parcial de un `CampamentoMercenarios` (2026-12-07, recorte de tráfico): el campamento visto desde dentro (`CAMPAMENTO`) viaja con **máscara de campos**, como la plaza
-//! ([`crate::plaza`]): solo lo que cambió. Antes viajaba entero (unos 27 KB, casi todo el tablón) en cada compra, recluta o cambio de precio. En la `VISTA`, a quien ya lo tiene, [`sin_planta`]:
-//! todo menos la planta, que no cambia nunca.
+//! ([`crate::plaza`]): solo lo que cambió. Antes viajaba entero (unos 27 KB, casi todo el tablón) en cada compra, recluta o cambio de precio. En la `VISTA` va
+//! con la máscara genérica de [`crate::parcial`].
 
 use crate::v1 as pb;
 
@@ -30,15 +30,6 @@ cambio_parcial!(CampamentoMercenarios, siempre: [version], campos: [
     tablon,
 ]);
 
-/// La planta del campamento: presentación pura, siempre la misma para el mismo campamento (`CampamentoMercenarios.planta`).
-const PLANTA: [&str; 4] = ["planta", "trazado", "empalizada", "empalizada_puerta"];
-
-/// El campamento `ahora` para un cliente que ya lo tiene en su `VISTA`: la máscara de todos los campos salvo la planta, y el campamento sin ella.
-pub fn sin_planta(ahora: pb::CampamentoMercenarios) -> (Vec<String>, pb::CampamentoMercenarios) {
-    let campos = todos_los_campos().into_iter().filter(|c| !PLANTA.contains(&c.as_str())).collect();
-    (campos, pb::CampamentoMercenarios { planta: Vec::new(), trazado: None, empalizada: Vec::new(), empalizada_puerta: Vec::new(), ..ahora })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,16 +56,5 @@ mod tests {
         aplicar(&mut cliente, &datos, &campos);
         assert_eq!(cliente, ahora);
         assert!(mascara(&ahora, &pb::CampamentoMercenarios { version: 9, ..ahora.clone() }).is_none(), "la versión sola no es un cambio");
-    }
-
-    #[test]
-    fn sin_planta_aplicado_sobre_el_que_tiene_deja_el_de_ahora() {
-        let antes = campamento();
-        let ahora = pb::CampamentoMercenarios { version: 8, eligieron_como_inicial: 3, ..antes.clone() };
-        let (campos, datos) = sin_planta(ahora.clone());
-        assert!(datos.planta.is_empty());
-        let mut cliente = antes;
-        aplicar(&mut cliente, &datos, &campos);
-        assert_eq!(cliente, ahora);
     }
 }

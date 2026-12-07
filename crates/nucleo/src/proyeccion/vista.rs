@@ -446,7 +446,9 @@ impl<'n> Mirada<'n> {
             vistos.insert(Sitio::Avanzada(x.id));
             v.extend(self.avanzada_avistada(None, x, n.version_de(Clase::Avanzada, x.id), None));
         }
-        for (&s, f) in self.fichas.iter().filter(|(s, f)| !vistos.contains(s) && rect.contiene(f.datos.posicion)) {
+        // Lo que la Facción sabe de cada sitio que no ve ahora, esté o no en el rectángulo (2026-12-07): con el mapa cerrado o mirando a otra parte, la crónica, los avisos y la taberna
+        // siguen teniendo el nombre y la ficha de cada plaza conocida.
+        for (&s, f) in self.fichas.iter().filter(|(s, _)| !vistos.contains(s)) {
             let id = id_de_sitio(s);
             let d = &f.datos;
             nombradas.push(d.faccion);
@@ -454,12 +456,13 @@ impl<'n> Mirada<'n> {
             v.push(visible(pb::TipoEntidad::FichaConocida, id.clone(), sello, move || Some(Cuerpo::FichaConocida(ficha_conocida(s, id.clone(), f)))));
         }
 
-        // La intel de la taberna: las Miradas de la Facción mientras enfrían su zona (las de los aliados solo prestan sus ojos) y sus Informes de plaza, con su fecha.
+        // La intel de la taberna: las Miradas de la Facción mientras enfrían su zona (las de los aliados solo prestan sus ojos) y sus Informes de plaza, con su fecha. Lo comprado va siempre,
+        // esté o no en el rectángulo (2026-12-07): son pocas y la taberna las enseña con el mapa cerrado.
         if let Some(f) = self.faccion {
-            for m in e.memoria.miradas.iter().filter(|m| m.faccion == f && m.libre_en > t && rect.contiene(m.centro)) {
+            for m in e.memoria.miradas.iter().filter(|m| m.faccion == f && m.libre_en > t) {
                 v.push(visible(pb::TipoEntidad::MiradaIntel, ids::mirada(m.id), Sello(m.id, m.libre_en), move || Some(Cuerpo::Mirada(mirada_intel(m)))));
             }
-            for (&id, &i) in self.informes.iter().filter(|(_, i)| rect.contiene(i.posicion)) {
+            for (&id, &i) in &self.informes {
                 v.push(visible(pb::TipoEntidad::InformePlaza, ids::asentamiento(id), Sello(0, i.conocido_en), move || Some(Cuerpo::Informe(informe_de_plaza(id, i)))));
             }
         }
@@ -484,11 +487,11 @@ impl<'n> Mirada<'n> {
         let suyo = |c: u32| viewer.and_then(|h| n.heroe(h)).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Mercenarios(c) || h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c)));
         for (c, puerta) in n.puertas_de_campamentos() {
             if rect.contiene(puerta) && (suyo(c) || self.celdas.as_ref().is_some_and(|m| m.explorado_en(puerta))) {
-                // Quién está dentro es de lo de dentro, como el tablón: de fuera no se ve (decisión del autor del 2026-11-29, hallazgo 104).
+                // Desde fuera, solo lo que se pinta en el mapa (tanda 5 de tráfico, 2026-12-07): dónde está, de qué origen son sus tiendas y sus edificios. Su mercado, su tablón, sus fondos y
+                // quién está dentro son de lo de dentro (`CAMPAMENTO`), como ya lo era quién está (decisión del autor del 2026-11-29, hallazgo 104).
                 let de_fuera = move || {
-                    interior::campamento(n, c).map(|mut p| {
-                        (p.presentes_ids, p.residentes_ids, p.prestamos_ids) = (vec![], vec![], vec![]);
-                        Cuerpo::CampamentoMercenarios(p)
+                    interior::campamento(n, c).map(|p| {
+                        Cuerpo::CampamentoMercenarios(pb::CampamentoMercenarios { id: p.id, version: p.version, posicion: p.posicion, origen: p.origen, edificios: p.edificios, ..Default::default() })
                     })
                 };
                 v.push(visible(pb::TipoEntidad::CampamentoMercenarios, ids::campamento(c), Sello(n.version_de(Clase::Campamento, u64::from(c)), 0), de_fuera));
@@ -885,13 +888,20 @@ pub fn heroe_publico(n: &Nucleo, id: u64) -> pb::Heroe {
         femenino: propios::aspecto_de_heroe(n, id).0,
         avatar: Some(propios::aspecto_de_heroe(n, id).1),
         nivel: h.heroe.nivel,
-        equipamiento: Some(propios::equipamiento(&r.objetos, &h.heroe.equipo)),
+        equipamiento: Some(solo_que_pieza(propios::equipamiento(&r.objetos, &h.heroe.equipo))),
         herido_hasta_ms: h.heroe.herido_hasta,
         // Su ciudadanía es pública (decisión del autor del 2026-10-27): la dice su Facción en `ciudadanos_ids` y así se sabe también de un héroe que se ve sin columna.
         faccion_id: h.faccion.map(ids::faccion),
         escuadras_que_lleva: h.heroe.escuadras.iter().filter(|s| matches!(s.contenedor, Contenedor::Ejercito(_))).map(escuadra_que_lleva).collect(),
         ..mercenarios::del_heroe(n, id, false)
     }
+}
+
+/// Del equipo de otro héroe, qué pieza lleva en cada hueco (tanda 5 de tráfico, 2026-12-07): es lo que viste su modelo en el mapa y lo que dice su ficha; sus cifras de forja, su precio y su
+/// tipo no los usa nadie y viajaban con cada pieza.
+fn solo_que_pieza(e: pb::Equipamiento) -> pb::Equipamiento {
+    let p = |x: Option<pb::ItemInstancia>| x.map(|i| pb::ItemInstancia { item_definition_id: i.item_definition_id, ..Default::default() });
+    pb::Equipamiento { arma: p(e.arma), casco: p(e.casco), torso: p(e.torso), guantes: p(e.guantes), pantalones: p(e.pantalones), botas: p(e.botas), montura: p(e.montura) }
 }
 
 /// Una Mirada de la Facción, abierta o enfriando su zona.

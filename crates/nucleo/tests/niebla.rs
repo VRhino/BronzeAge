@@ -359,6 +359,9 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     let arma = hp.equipamiento.as_ref().and_then(|x| x.arma.as_ref()).map(|p| p.item_definition_id.as_str());
     assert_eq!((hp.class_definition_id.as_str(), arma), ("arco_lanza", Some("arco_lanza_inicio")));
     assert!(hp.equipamiento.as_ref().is_some_and(|x| x.montura.is_some()) && hp.inventario.is_empty() && hp.almacen_objetos.is_empty() && hp.atributos_base.is_none());
+    // De cada pieza, solo cuál es (tanda 5 de tráfico, 2026-12-07): ni su tipo ni su precio.
+    let pieza = hp.equipamiento.as_ref().and_then(|x| x.arma.clone()).unwrap();
+    assert_eq!(pieza, pb::ItemInstancia { item_definition_id: "arco_lanza_inicio".into(), ..Default::default() });
     assert!(hp.faccion_id.is_some() && hp.faccion_id == e.n.heroe(h_gus).unwrap().faccion.map(nucleo::proyeccion::ids::faccion), "su Facción es pública (2026-10-27)");
 
     // Con el tramo que tiene el cliente aún le quedan más de 10 s: no se renueva (mismo sello). Cuando le quedan menos, sí, y sigue sin enseñar el destino.

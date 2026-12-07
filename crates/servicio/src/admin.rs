@@ -87,6 +87,7 @@ fn trafico(red: &MetricasRed) -> Value {
         "por_mensaje": a.por_mensaje.iter().map(|(t, c)| con(cifras(c), json!({ "tipo": t }))).collect::<Vec<_>>(),
         "por_ambito": a.por_ambito.iter().map(|((ambito, forma), c)| con(cifras(c), json!({ "ambito": ambito, "forma": forma }))).collect::<Vec<_>>(),
         "por_entidad": por_entidad, "extras": extras,
+        "por_campo": a.por_campo.iter().map(|((ambito, forma, clase, campo), c)| con(cifras(c), json!({ "ambito": ambito, "forma": forma, "entidad": clase, "campo": campo }))).collect::<Vec<_>>(),
         "jugadores": l.jugadores.iter().map(|(cuenta, j)| con(cifras(&j.total), json!({
             "cuenta": cuenta, "rol": j.rol, "heroe_id": j.heroe_id, "conectada": j.sesiones > 0,
             "por_ambito": j.por_ambito.iter().map(|(k, c)| (k.to_string(), cifras(c))).collect::<serde_json::Map<_, _>>(),

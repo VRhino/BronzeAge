@@ -190,8 +190,8 @@ impl NucleoFalso {
                             e.sesiones.remove(&sesion);
                         }
                     }
-                    ComandoSesion::Vista { sesion, rect } => {
-                        e.vistas.push(rect);
+                    ComandoSesion::Vista { sesion, vista } => {
+                        e.vistas.extend(vista.rectangulo);
                         if let Some(s) = e.sesiones.get(&sesion) {
                             let ambito = Ambito { tipo: AmbitoTipo::AmbitoVista as i32, id: String::new() };
                             let foto = Foto { ambito: Some(ambito), version: e.version, ..Default::default() };
@@ -408,7 +408,7 @@ impl ClienteDeEjemplo {
 
     /// Mira una zona del mapa (`CambiarVista`, en milésimas de unidad) y aplica la `Foto` de su `VISTA`.
     pub async fn mirar(&mut self, min: contrato::v1::Punto, max: contrato::v1::Punto) {
-        self.sesion.enviar(mc::Cuerpo::Vista(contrato::v1::CambiarVista { rectangulo: Some(contrato::v1::Rectangulo { min: Some(min), max: Some(max) }) })).await;
+        self.sesion.enviar(mc::Cuerpo::Vista(contrato::v1::CambiarVista { rectangulo: Some(contrato::v1::Rectangulo { min: Some(min), max: Some(max) }), ..Default::default() })).await;
         loop {
             let m = self.sesion.esperar().await.cuerpo.expect("un mensaje con cuerpo");
             let es_la_vista = matches!(&m, ms::Cuerpo::Foto(f) if f.ambito.as_ref().is_some_and(|a| a.tipo == AmbitoTipo::AmbitoVista as i32));

@@ -1378,6 +1378,14 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 37] = [
     "extraccion_con_todos",
 ];
 
+/// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
+/// viajaba entera, con la zona y los demás campos de la ficha que el cliente no aplica).
+pub fn solo_lo_propio(x: &pb::Asentamiento) -> pb::Asentamiento {
+    let mut solo = pb::Asentamiento { id: x.id.clone(), version: x.version, ..Default::default() };
+    contrato::plaza::aplicar(&mut solo, x, &CAMPOS_DE_PLAZA_PROPIA.map(str::to_owned));
+    solo
+}
+
 /// La plaza propia vista desde fuera por un héroe de su Facción: la `ficha` (con cargos y fundadores) más su secuencia interior, la población, el almacén con su tendencia, el medidor de
 /// mantenimiento, la nutrición, los edificios (estado, nivel, obra y mejora), el ascenso, quiénes residen, la guarnición con el dueño de cada tropa y su cupo, si la auto-construcción
 /// está apagada, para el Mercado desde la puerta (2026-11-10), las políticas activas y cuándo se creó la última caravana, la advertencia de solvencia del nivel siguiente, los bienes de consumo pausados (2026-11-10) y lo que comen la población y la guarnición (2026-11-19), con su necesidad y la saciedad (2026-12-02): [`CAMPOS_DE_PLAZA_PROPIA`], tal como los da el interior. Sin el trazado, los recintos, quién está dentro, las aparcadas ni las misiones: eso sigue siendo de dentro.

@@ -39,7 +39,9 @@ macro_rules! cambio_parcial {
 
 pub mod almacen;
 pub mod campamento;
+pub mod campos;
 pub mod niebla;
+pub mod parcial;
 pub mod plaza;
 
 pub mod v1 {

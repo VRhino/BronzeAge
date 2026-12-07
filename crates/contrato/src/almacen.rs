@@ -1,5 +1,5 @@
 //! Lo que un cliente guarda de sus ámbitos, como lo haría Unity con su almacén normalizado (contrato 05 §5 y §7): la implementación de referencia de cómo se aplica lo que llega por la sesión.
-//! Cada `Foto` sustituye al ámbito, cada `Delta` se aplica sobre él (la plaza y el campamento parciales con su máscara, [`crate::plaza::aplicar`] y [`crate::campamento::aplicar`]; la niebla parcial, [`crate::niebla::aplicar_niebla`]) y tiene que empezar
+//! Cada `Foto` sustituye al ámbito, cada `Delta` se aplica sobre él (un cambio parcial, de la clase que sea, con su máscara: [`crate::parcial::aplicar`]; la niebla parcial, [`crate::niebla::aplicar_niebla`]) y tiene que empezar
 //! donde acabó la anterior, cada `Revocado` lo descarta; y se guardan los hechos que llegaron. Con él un cliente compara «foto + deltas» con una foto nueva y reanuda con lo que conserva
 //! (`Hola.versiones_conocidas` y `versiones_interiores_conocidas`).
 //!
@@ -98,11 +98,9 @@ impl Almacen {
                     } else if c.reemplaza {
                         a.entidades.insert(e, datos.expect("ACTUALIZA con datos"));
                     } else {
-                        match (a.entidades.get_mut(&e), datos) {
-                            (Some(Cuerpo::Asentamiento(destino)), Some(Cuerpo::Asentamiento(parcial))) => crate::plaza::aplicar(destino, &parcial, &c.campos),
-                            (Some(Cuerpo::CampamentoMercenarios(destino)), Some(Cuerpo::CampamentoMercenarios(parcial))) => crate::campamento::aplicar(destino, &parcial, &c.campos),
-                            _ => panic!("en {k} solo la plaza y el campamento viajan parciales, y sobre uno que el cliente tiene: {e:?}"),
-                        }
+                        // Cualquier clase puede llegar parcial (la `VISTA`, desde la tanda 5 de tráfico): se copian los campos de la máscara ([`crate::parcial::aplicar`]).
+                        let destino = a.entidades.get_mut(&e).unwrap_or_else(|| panic!("en {k}, un parcial sobre una entidad que el cliente no tiene: {e:?}"));
+                        assert!(crate::parcial::aplicar(destino, &datos.expect("un parcial con datos"), &c.campos), "en {k}, un parcial de otra clase: {e:?}");
                     }
                 }
                 if let Some(x) = &d.niebla {
@@ -150,9 +148,9 @@ impl Almacen {
         h
     }
 
-    /// Lo que tiene, para compararlo con una foto nueva: por ámbito, sus entidades y su niebla (la versión de una foto es la de hoy y la del almacén la del último cambio del ámbito). Dos cosas
+    /// Lo que tiene, para compararlo con una foto nueva: por ámbito, sus entidades y su niebla (la versión de una foto es la de hoy y la del almacén la del último cambio del ámbito). Tres cosas
     /// dependen de cuándo se mandaron y no de lo que hay: la secuencia interior de una plaza (avanza sin mensaje cuando un paso de minuto no cambia nada visible) y, en `VISTA`, el tramo y el sitio
-    /// de lo ajeno que anda (el cliente sigue con el tramo que se le mandó mientras le dure).
+    /// de lo ajeno que anda (el cliente sigue con el tramo que se le mandó mientras le dure) y la versión de cada entidad (solo viaja con un cambio de lo que se ve, desde la tanda 5 de tráfico).
     pub fn contenido(&self) -> BTreeMap<String, (BTreeMap<Clave, Cuerpo>, Option<pb::NieblaProyectada>)> {
         self.ambitos
             .iter()
@@ -166,6 +164,9 @@ impl Almacen {
 }
 
 fn normalizada(mut e: Cuerpo, vista: bool) -> Cuerpo {
+    if vista {
+        crate::parcial::sin_version(&mut e);
+    }
     match &mut e {
         Cuerpo::Asentamiento(x) => x.version_interior = 0,
         Cuerpo::Pueblo(x) => x.version_interior = 0,

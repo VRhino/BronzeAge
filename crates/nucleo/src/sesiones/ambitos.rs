@@ -69,6 +69,8 @@ pub(super) struct Sesion {
     pub(super) abiertos: BTreeMap<Ambito, u64>,
     /// El interés en el mapa que fijó `CambiarVista`.
     pub(super) vista: Option<(Punto, Punto)>,
+    /// El mapa del cliente está cerrado (`CambiarVista.pausa`, 2026-12-07): su `VISTA` sigue lo que rodea al héroe (`donde_esta`) en vez del rectángulo, sin niebla ni `QUITA` de lo demás.
+    pub(super) pausa: bool,
     /// Las plazas con su interior tal como el cliente las tiene: la de su `ASENTAMIENTO` abierto o, en `ADMIN`, todas. Contra ellas se calcula la máscara de campos de cada cambio.
     pub(super) plazas: BTreeMap<u64, pb::Asentamiento>,
     /// Lo que el cliente tiene de su `VISTA` abierta.
@@ -143,13 +145,18 @@ impl AdminVisto {
 /// Lo que el cliente tiene de su `VISTA`: cada entidad con el sello con que se le mandó y la última niebla (la de su perspectiva, compartida: `Mesa::nieblas`).
 pub(super) struct Mapa {
     tiene: BTreeMap<Clave, Sello>,
+    /// De cada entidad que tiene, cómo la tiene campo a campo: lo que cambia le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07).
+    huellas: BTreeMap<Clave, contrato::parcial::Huella>,
     niebla: Option<Arc<pb::NieblaProyectada>>,
+    /// En pausa, lo que se le ha puesto al día desde que empezó: de eso, lo que deja de estar sale con `QUITA` (una orden de mercado tomada en la plaza donde está); lo demás que tiene se queda
+    /// como estaba hasta que vuelve al mapa. `None` fuera de la pausa.
+    vivos: Option<BTreeSet<Clave>>,
 }
 
 impl Sesion {
     pub(super) fn nueva(n: &Nucleo, cliente: String, rol: pb::TipoCliente, tx: mpsc::Sender<Difusion>) -> Self {
         let heroe = es_jugador(rol).then(|| heroe_de_cuenta(n, &cliente)).flatten();
-        Sesion { cliente, rol, tx, heroe, abiertos: BTreeMap::new(), vista: None, plazas: BTreeMap::new(), mapa: None, moderador: false, alijos: None, informes: None, contadores: None, cobra: None, campamento: None, admin_visto: None, pueblo_dentro: None, propias: BTreeMap::new() }
+        Sesion { cliente, rol, tx, heroe, abiertos: BTreeMap::new(), vista: None, pausa: false, plazas: BTreeMap::new(), mapa: None, moderador: false, alijos: None, informes: None, contadores: None, cobra: None, campamento: None, admin_visto: None, pueblo_dentro: None, propias: BTreeMap::new() }
     }
 
     pub(super) fn es_admin(&self) -> bool {
@@ -287,15 +294,17 @@ fn alijos_a_la_vista(n: &Nucleo, h: u64) -> Vec<u32> {
 fn foto_de_vista(n: &Nucleo, s: &Sesion, p: Perspectiva, version: u64) -> (pb::Foto, Mapa) {
     let m = Mirada::de(n, p);
     let rect = s.rect().expect("la vista se abre con su rectángulo");
-    let (mut entidades, mut tiene) = (Vec::new(), BTreeMap::new());
+    let (mut entidades, mut tiene, mut huellas) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for x in m.contenido(s.heroe, rect, &BTreeMap::new()) {
         if let Some(c) = x.cuerpo() {
-            entidades.push(pb::Entidad { cuerpo: Some(c) });
+            let e = pb::Entidad { cuerpo: Some(c) };
+            huellas.insert(x.clave.clone(), contrato::parcial::envio(None, &e).0);
+            entidades.push(e);
             tiene.insert(x.clave, x.sello);
         }
     }
     let niebla = m.niebla().cloned();
-    (pb::Foto { ambito: Some(Ambito::Vista(p).a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: niebla.clone() }, Mapa { tiene, niebla: niebla.map(Arc::new) })
+    (pb::Foto { ambito: Some(Ambito::Vista(p).a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: niebla.clone() }, Mapa { tiene, huellas, niebla: niebla.map(Arc::new), vivos: None })
 }
 
 /// Por qué se revoca un ámbito.
@@ -369,7 +378,7 @@ pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, c
         cambios.extend(propios::cambios(n, s.espectador(), clase, id, pertenece));
     }
     let eventos: Vec<pb::EventoDominio> = cubo.eventos.into_iter().map(|(version, ev)| evento_dominio(n, ev, version)).collect();
-    let delta = (!cambios.is_empty() || !eventos.is_empty()).then(|| pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta, cambios, eventos, niebla: None });
+    let delta = (!cambios.is_empty() || !eventos.is_empty()).then(|| pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta, cambios, eventos, niebla: None, ..Default::default() });
     Entrega { delta, plazas, campamento }
 }
 
@@ -400,6 +409,9 @@ pub(super) struct Mesa {
     nieblas: BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>,
     /// Las sesiones descartadas por tener el canal lleno desde la última vez que se preguntó (la medida de carga).
     descartadas: u32,
+    /// De cada plaza de una Facción con sesiones, la última que se mandó por `FACCION` (su secuencia interior y sus campos de [`propios::CAMPOS_DE_PLAZA_PROPIA`]): quien la tiene recibe
+    /// en el paso siguiente solo lo que cambió (2026-12-07, recorte de tráfico).
+    propias: BTreeMap<u64, (u64, pb::Asentamiento)>,
 }
 
 impl Mesa {
@@ -849,9 +861,8 @@ impl Mesa {
     }
 
     /// Pone al día en el `FACCION` de cada sesión lo que el paso de minuto cambia de las plazas de su Facción (2026-11-04, pedido del autor: el almacén y lo demás de [`propios::plaza_propia`]): de
-    /// cada plaza cuya secuencia interior avanzó desde la que el cliente tiene, un cambio parcial con la máscara [`propios::CAMPOS_DE_PLAZA_PROPIA`]. La plaza se proyecta una vez por paso para
-    /// todas las sesiones de la Facción.
-    // ponytail: con muchas plazas por Facción y muchos miembros conectados, mandar solo los campos que cambiaron recordando la plaza (como `Sesion::plazas`).
+    /// cada plaza cuya secuencia interior avanzó desde la que el cliente tiene, un cambio parcial con los campos de [`propios::CAMPOS_DE_PLAZA_PROPIA`] que cambiaron desde la última que se mandó
+    /// (`Mesa::propias`; todos a quien no tenía esa). La plaza se proyecta una vez por paso para todas las sesiones de la Facción.
     pub(super) fn propias_al_dia(&mut self, n: &Nucleo, envios: &mut Vec<(SesionId, Difusion)>) {
         let faccion: Vec<(SesionId, u32)> = self
             .suscriptores
@@ -859,12 +870,14 @@ impl Mesa {
             .filter_map(|(a, ss)| if let Ambito::Faccion(f) = a { Some(ss.iter().map(|&s| (s, *f)).collect::<Vec<_>>()) } else { None })
             .flatten()
             .collect();
-        let mut proyectadas: BTreeMap<u64, Option<pb::Asentamiento>> = BTreeMap::new();
+        let mut proyectadas: BTreeMap<u64, Option<(u64, pb::Asentamiento)>> = BTreeMap::new();
         for (id, f) in faccion {
             let Some(s) = self.sesiones.get_mut(&id) else { continue };
-            let cambios = cambios_de_propias(n, s, f, &mut proyectadas, false);
+            let cambios = cambios_de_propias(n, s, f, &self.propias, &mut proyectadas, false);
             entregar_fuera_del_registro(n, id, s, Ambito::Faccion(f), cambios, envios);
         }
+        self.propias.extend(proyectadas.into_iter().filter_map(|(p, x)| Some((p, x?))));
+        self.propias.retain(|p, _| n.estado().asentamientos.contains_key(p));
     }
 
     /// Al reanudar `FACCION:f-N`, las plazas de su Facción cuyo interior avanzó desde la secuencia con que el cliente dice tenerlas (`conocidas`: `PROPIA:as-N` en
@@ -872,7 +885,7 @@ impl Mesa {
     pub(super) fn propias_al_reanudar(&mut self, n: &Nucleo, id: SesionId, f: u32, conocidas: &BTreeMap<u64, u64>) -> Vec<pb::Cambio> {
         let Some(s) = self.sesiones.get_mut(&id) else { return Vec::new() };
         s.propias = conocidas.clone();
-        cambios_de_propias(n, s, f, &mut BTreeMap::new(), true)
+        cambios_de_propias(n, s, f, &BTreeMap::new(), &mut BTreeMap::new(), true)
     }
 
     /// Pone al día los alijos que tiene a la vista el `HEROE` de cada sesión (6G; de `solo`, si se da), en una `Delta` del ámbito de la versión que tiene el cliente a la de ahora. Va con el muestreo
@@ -1037,9 +1050,17 @@ fn cambios_de_admin(n: &Nucleo, s: &mut Sesion, huellas: &BTreeMap<vista::ClaveA
     cambios
 }
 
-/// De las plazas de la Facción `f`, el cambio parcial con lo de [`propios::plaza_propia`] que cambia el paso de minuto (máscara [`propios::CAMPOS_DE_PLAZA_PROPIA`]) de las que avanzaron su secuencia
-/// interior desde la que tiene el cliente (`todas`: de todas, al reanudar), dejando anotada la de hoy. `proyectadas` guarda cada plaza proyectada para las demás sesiones del mismo paso.
-fn cambios_de_propias(n: &Nucleo, s: &mut Sesion, f: u32, proyectadas: &mut BTreeMap<u64, Option<pb::Asentamiento>>, todas: bool) -> Vec<pb::Cambio> {
+/// De las plazas de la Facción `f`, el cambio parcial con lo de [`propios::plaza_propia`] que cambia el paso de minuto (los campos de [`propios::CAMPOS_DE_PLAZA_PROPIA`]) de las que avanzaron su
+/// secuencia interior desde la que tiene el cliente (`todas`: de todas, al reanudar), dejando anotada la de hoy: a quien tiene la de `previas`, solo lo que cambió desde ella; a los demás, todos
+/// esos campos. `proyectadas` guarda cada plaza proyectada (con su secuencia) para las demás sesiones del mismo paso.
+fn cambios_de_propias(
+    n: &Nucleo,
+    s: &mut Sesion,
+    f: u32,
+    previas: &BTreeMap<u64, (u64, pb::Asentamiento)>,
+    proyectadas: &mut BTreeMap<u64, Option<(u64, pb::Asentamiento)>>,
+    todas: bool,
+) -> Vec<pb::Cambio> {
     if !propios::de_su_faccion(n, s.espectador(), f) {
         s.propias.clear();
         return Vec::new();
@@ -1054,24 +1075,32 @@ fn cambios_de_propias(n: &Nucleo, s: &mut Sesion, f: u32, proyectadas: &mut BTre
         let Some(actual) = n.version_interior(p) else { continue };
         // La que no se recuerda acaba de llegar entera (la foto o el registro): se anota con la secuencia de hoy y se manda desde el paso siguiente. Al reanudar (`todas`), la que no se recuerda
         // se tiene con la secuencia 0.
-        match s.propias.insert(p, actual) {
+        let tenia = match s.propias.insert(p, actual) {
             None if !todas => continue,
             Some(antes) if antes == actual => continue,
-            _ => {}
-        }
+            x => x,
+        };
         let espectador = s.espectador();
-        let datos = proyectadas.entry(p).or_insert_with(|| match propios::proyectar(n, espectador, Clase::Asentamiento, p).existen.into_iter().next() {
-            Some((_, _, pb::entidad::Cuerpo::Asentamiento(x))) => Some(x),
+        let ahora = proyectadas.entry(p).or_insert_with(|| match propios::proyectar(n, espectador, Clase::Asentamiento, p).existen.into_iter().next() {
+            Some((_, _, pb::entidad::Cuerpo::Asentamiento(x))) => Some((actual, propios::solo_lo_propio(&x))),
             _ => None,
         });
-        let Some(datos) = datos.clone() else { continue };
+        let Some((_, ahora)) = ahora.as_ref() else { continue };
+        // Quien tiene la última que se mandó recibe solo lo que cambió desde ella (nada, si nada cambió); los demás, todo.
+        let (campos, datos) = match previas.get(&p).filter(|(secuencia, _)| tenia == Some(*secuencia)) {
+            Some((_, antes)) => match contrato::plaza::mascara(antes, ahora) {
+                Some(x) => x,
+                None => continue,
+            },
+            None => (campos.get_or_insert_with(|| ["version"].into_iter().chain(propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect()).clone(), ahora.clone()),
+        };
         cambios.push(pb::Cambio {
             tipo: pb::TipoCambio::CambioActualiza as i32,
             entidad: pb::TipoEntidad::Asentamiento as i32,
             id: crate::proyeccion::ids::asentamiento(p),
             datos: Some(pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Asentamiento(datos)) }),
             reemplaza: false,
-            campos: campos.get_or_insert_with(|| ["version"].into_iter().chain(propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect()).clone(),
+            campos,
             ..Default::default()
         });
     }
@@ -1085,7 +1114,7 @@ fn entregar_fuera_del_registro(n: &Nucleo, id: SesionId, s: &mut Sesion, a: Ambi
         return;
     }
     let (Some(&desde), v) = (s.abiertos.get(&a), n.version()) else { return };
-    envios.push((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: None })));
+    envios.push((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: None, ..Default::default() })));
     s.abiertos.insert(a, v);
 }
 
@@ -1099,33 +1128,51 @@ struct Vista<'n> {
 
 /// Pone al día la `VISTA` de la perspectiva `p` de una sesión: lo que entra, cambia o sale de lo que tiene y, si cambió, su niebla, en una `Delta`. `None` si no hay nada que mandar.
 fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vista: &Vista<'_>, nieblas: &BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>, v: u64) -> Option<(SesionId, Difusion)> {
-    let (m, niebla) = (&vista.m, &vista.niebla);
-    let (Some(rect), Some(mapa)) = (s.rect(), s.mapa.as_ref()) else { return None };
+    let m = &vista.m;
+    // En pausa (el mapa cerrado, 2026-12-07) el rectángulo es lo que rodea al héroe, y la niebla no viaja: el cliente se queda con la que tiene.
+    let rect = if s.pausa { donde_esta(n, s.heroe) } else { s.rect()? };
+    // Las huellas de lo que tiene pasan, sin copiarlas, a las de lo que tendrá.
+    let mut viejas = std::mem::take(&mut s.mapa.as_mut()?.huellas);
+    let mapa = s.mapa.as_ref()?;
+    let niebla = if s.pausa { &mapa.niebla } else { &vista.niebla };
     let a = Ambito::Vista(p);
-    let (mut cambios, mut tiene) = (Vec::new(), BTreeMap::new());
+    let (mut cambios, mut tiene, mut huellas) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for x in m.contenido(s.heroe, rect, &mapa.tiene) {
+        let antes = viejas.remove(&x.clave);
         if mapa.tiene.get(&x.clave) != Some(&x.sello) {
             let Some(c) = x.cuerpo() else { continue };
-            // Un campamento que el cliente ya tiene vuelve sin su planta, que no cambia nunca (2026-12-07).
-            let (c, campos) = match c {
-                pb::entidad::Cuerpo::CampamentoMercenarios(k) if mapa.tiene.contains_key(&x.clave) => {
-                    let (campos, k) = contrato::campamento::sin_planta(k);
-                    (pb::entidad::Cuerpo::CampamentoMercenarios(k), campos)
-                }
-                c => (c, Vec::new()),
-            };
-            cambios.push(pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(pb::Entidad { cuerpo: Some(c) }), reemplaza: campos.is_empty(), campos, ..Default::default() });
+            // Lo que ya tiene le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07); lo nuevo, entero.
+            let e = pb::Entidad { cuerpo: Some(c) };
+            let (huella, envio) = contrato::parcial::envio(antes.as_ref(), &e);
+            let cambio = |datos, reemplaza, campos| pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(datos), reemplaza, campos, ..Default::default() };
+            match envio {
+                contrato::parcial::Envio::Entera => cambios.push(cambio(e, true, Vec::new())),
+                contrato::parcial::Envio::Parcial(campos, datos) => cambios.push(cambio(datos, false, campos)),
+                contrato::parcial::Envio::Nada => {}
+            }
+            huellas.insert(x.clave.clone(), huella);
+        } else if let Some(h) = antes {
+            huellas.insert(x.clave.clone(), h);
         }
         tiene.insert(x.clave, x.sello);
     }
-    cambios.extend(mapa.tiene.keys().filter(|c| !tiene.contains_key(*c)).map(|(tipo, eid)| cambio_quita(pb::TipoEntidad::try_from(*tipo).unwrap_or_default(), eid.clone())));
+    // Sale lo que ya no se ve; en pausa, solo lo que se le ha puesto al día desde que empezó, y lo demás se queda como lo tiene.
+    let vivos = s.pausa.then(|| tiene.keys().cloned().collect::<BTreeSet<Clave>>());
+    let sale = |c: &Clave| !tiene.contains_key(c) && (!s.pausa || mapa.vivos.as_ref().is_some_and(|x| x.contains(c)));
+    let salen: Vec<Clave> = mapa.tiene.keys().filter(|c| sale(c)).cloned().collect();
+    if s.pausa {
+        let quedan: Vec<(Clave, Sello)> = mapa.tiene.iter().filter(|(c, _)| !tiene.contains_key(*c) && !salen.contains(c)).map(|(c, x)| (c.clone(), *x)).collect();
+        huellas.extend(quedan.iter().filter_map(|(c, _)| Some((c.clone(), viejas.remove(c)?))));
+        tiene.extend(quedan);
+    }
+    cambios.extend(salen.into_iter().map(|(tipo, eid)| cambio_quita(pb::TipoEntidad::try_from(tipo).unwrap_or_default(), eid)));
     let nueva_niebla = match (niebla.as_ref(), mapa.niebla.as_ref()) {
         (Some(ahora), Some(antes)) => !Arc::ptr_eq(ahora, antes) && **ahora != **antes,
         (ahora, _) => ahora.is_some(),
     };
     if cambios.is_empty() && !nueva_niebla {
         // Lo mismo con otro puntero (tras una `Foto`): en adelante, el de la perspectiva.
-        s.mapa = Some(Mapa { tiene, niebla: niebla.clone() });
+        s.mapa = Some(Mapa { tiene, huellas, niebla: niebla.clone(), vivos });
         return None;
     }
     let envio = niebla.as_ref().filter(|_| nueva_niebla).map(|ahora| match &mapa.niebla {
@@ -1133,10 +1180,30 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
         Some(antes) => cambio_de_niebla(antes, ahora),
         None => (**ahora).clone(),
     });
+    let niebla = niebla.clone();
     let desde = s.abiertos[&a];
     s.abiertos.insert(a, v);
-    s.mapa = Some(Mapa { tiene, niebla: niebla.clone() });
-    Some((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: envio })))
+    s.mapa = Some(Mapa { tiene, huellas, niebla, vivos });
+    Some((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: envio, ..Default::default() })))
+}
+
+/// Lo que rodea al héroe, como rectángulo de la `VISTA` en pausa: su plaza, su campamento, su pueblo o su avanzada, su columna o la caravana que escolta, con 100 u alrededor, lo que cubre la
+/// zona más grande de una plaza (90 u), el anillo de bandidos de un campamento (25 u) y lo que ve una columna (30 u): las pantallas de dentro (los objetivos del Séquito, «Ir a por los
+/// bandidos», los avisos de la plaza) siguen al día con el mapa cerrado. Sin héroe, o fuera del mundo, un rectángulo donde no hay nada.
+fn donde_esta(n: &Nucleo, heroe: Option<u64>) -> Rect {
+    const MARGEN: i64 = 100_000;
+    let e = n.estado();
+    let punto = heroe.and_then(|h| n.heroe(h)).and_then(|h| match h.heroe.presencia.ubicacion {
+        Ubicacion::Asentamiento(a) => e.asentamientos.get(&u64::from(a)).map(|x| x.posicion),
+        Ubicacion::Mercenarios(c) => n.puerta_de_campamento(c),
+        Ubicacion::Columna(c) => e.ejercitos.get(&u64::from(c)).map(|x| x.posicion_en(n.ahora())),
+        Ubicacion::Pueblo(p) => n.posicion_de_pueblo(p),
+        Ubicacion::Avanzada(x) => n.posicion_de_avanzada(u64::from(x)),
+        Ubicacion::Caravana(c) => n.posicion_de_caravana(c, n.ahora()),
+        Ubicacion::Desconectado(_) => None,
+    });
+    let p = punto.unwrap_or(Punto::new(-MARGEN * 10, -MARGEN * 10));
+    Rect { min: Punto::new(p.x - MARGEN, p.y - MARGEN), max: Punto::new(p.x + MARGEN, p.y + MARGEN) }
 }
 
 /// Lo que `reconciliar_vistas` reparte entre hilos tiene que poder compartirse (2026-11-05): si una pieza nueva del núcleo deja de ser `Sync`, esto no compila.

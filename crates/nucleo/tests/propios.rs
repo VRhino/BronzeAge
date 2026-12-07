@@ -1204,3 +1204,38 @@ fn coste_de_llevar_las_pertenencias() {
     let (con, _, propias) = medir(true);
     eprintln!("{versiones} versiones: {sin:?} sin pertenencias, {con:?} con ellas ({:.1} µs más por versión); el héroe 2 tiene {propias} entidades", (con.as_secs_f64() - sin.as_secs_f64()) * 1e6 / versiones as f64);
 }
+
+// ───────────────────────────── La plaza propia por diferencias ─────────────────────────────
+
+/// La plaza propia en `FACCION` (2026-12-07, recorte de tráfico): el primer paso de minuto la pone entera (sus campos de la plaza propia), los siguientes solo lo que cambió y sin los campos
+/// de la ficha; lo que el cliente reconstruye es la foto de quien entra al final.
+#[tokio::test]
+async fn la_plaza_propia_en_su_faccion_llega_cada_minuto_solo_con_lo_que_cambio_y_cuadra_con_la_foto() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let (a, t0) = (x.a, x.n.ahora());
+    let as_ = ids::asentamiento(a);
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut beto, _, mensajes) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
+    let mut de_beto = Cliente::desde(foto_de(&mensajes, "FACCION:f-1"));
+
+    let mut mascaras = Vec::new();
+    for k in 1..=3 {
+        let reloj = orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "avanzar_hasta".into(), factor_milesimas: None, hasta_ms: Some(t0 + k * MS_POR_MINUTO) });
+        aceptada(&dar_todo(&mut admin_c, &format!("reloj{k}"), reloj).await.1);
+        for d in deltas_de(&pendiente(&mut beto).await, "FACCION:f-1") {
+            mascaras.extend(d.cambios.iter().filter(|c| c.id == as_ && !c.reemplaza).map(|c| c.campos.clone()));
+            de_beto.aplicar(d);
+        }
+    }
+    let completa = 1 + nucleo::proyeccion::propios::CAMPOS_DE_PLAZA_PROPIA.len();
+    assert!(mascaras.len() >= 2, "un cambio de la plaza por paso: {mascaras:?}");
+    assert_eq!(mascaras[0].len(), completa, "el primero, con todos sus campos");
+    assert!(mascaras[1..].iter().all(|c| c.len() < completa && c[..2] == ["version", "version_interior"]), "los siguientes, solo lo que cambió: {mascaras:?}");
+
+    let (_, _, mensajes) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
+    let foto = Cliente::desde(foto_de(&mensajes, "FACCION:f-1"));
+    assert_eq!(de_beto.diferencias(&foto), "", "foto + deltas = foto final");
+    w.parar().await;
+}

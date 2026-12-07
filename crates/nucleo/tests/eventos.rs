@@ -566,7 +566,7 @@ async fn el_visitante_que_esta_dentro_de_una_plaza_oye_sus_hechos() {
 
 /// La `CambiarVista` de todo el mapa.
 fn vista_de_todo() -> contrato::v1::mensaje_de_cliente::Cuerpo {
-    contrato::v1::mensaje_de_cliente::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 100_000_000, y: 100_000_000 }) }) })
+    contrato::v1::mensaje_de_cliente::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 100_000_000, y: 100_000_000 }) }), ..Default::default() })
 }
 
 /// Lo que la niebla oculta no llega en un hecho: la marcha de ana (con su destino) la oye solo ella, aunque beto (su Facción) vea su columna en la `VISTA`; gus (F2), con la vista sobre todo el

@@ -653,18 +653,26 @@ async fn desde_fuera_quien_es_de_su_faccion_ve_el_almacen_y_lo_de_dentro_de_su_p
     pendiente(&mut eno_c).await;
     let mascara: Vec<String> = ["version"].into_iter().chain(nucleo::proyeccion::propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect();
     let mut antes = en_la_foto.version_interior;
+    // El primer paso le pone todos los campos de la plaza propia; los siguientes, solo los que cambiaron (2026-12-07), y nada si ninguno cambió.
     for (i, k) in [paso, paso + MIN].into_iter().enumerate() {
         avanzar_hasta(&mut admin_c, &format!("m{i}"), k).await;
         let de_lia = de_la_plaza(&pendiente(&mut lia_c).await);
-        let (p, campos) = de_lia.iter().find(|(_, c)| *c == mascara).unwrap_or_else(|| panic!("el paso {i} le llega con la máscara de la plaza propia: {:?}", de_lia.iter().map(|x| &x.1).collect::<Vec<_>>()));
-        assert!(p.version_interior > antes, "con la secuencia interior de ese paso");
-        assert!(!p.almacen.is_empty() && campos.contains(&"almacen".to_owned()));
-        antes = p.version_interior;
+        if i == 0 {
+            let (p, campos) = de_lia.iter().find(|(_, c)| *c == mascara).unwrap_or_else(|| panic!("el primer paso le llega con la máscara de la plaza propia: {:?}", de_lia.iter().map(|x| &x.1).collect::<Vec<_>>()));
+            assert!(p.version_interior > antes, "con la secuencia interior de ese paso");
+            assert!(!p.almacen.is_empty() && campos.contains(&"almacen".to_owned()));
+            antes = p.version_interior;
+        }
+        for (p, campos) in &de_lia[(i == 0) as usize..] {
+            assert!(campos[..2] == ["version", "version_interior"] && campos.iter().all(|c| mascara.contains(c)), "solo campos de la plaza propia: {campos:?}");
+            assert!(p.version_interior > antes);
+            antes = p.version_interior;
+        }
         assert!(de_la_plaza(&pendiente(&mut eno_c).await).is_empty(), "a quien no es de la Facción no le llega");
     }
     let n = w.parar().await;
     let dentro = interior::asentamiento(&n, plaza).unwrap();
-    assert_eq!(antes, dentro.version_interior);
+    assert!(antes <= dentro.version_interior);
     let propia = nucleo::proyeccion::propios::plaza_propia(&n, plaza, pb::Asentamiento::default());
     assert!(!dentro.politicas_activas.is_empty());
     assert_eq!(
@@ -941,13 +949,13 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     let (mut ana, _, _) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[])).await;
     let mut c = campamento_de(&inicial, None).expect("la foto del campamento");
 
-    // La foto: reclutas como un ritmo hasta el tope de sus viviendas, el stock en venta, los contadores del mercado, quién vive y quién está dentro, lo que ofrece y el cupo diario.
+    // La foto: reclutas como un ritmo hasta el tope de sus viviendas, el stock en venta, los contadores del mercado, quién vive, lo que ofrece y el cupo diario.
     assert_eq!((c.id.as_str(), c.origen < 10), (camp.as_str(), true));
     let reclutas = c.poblacion.unwrap();
     assert!(reclutas.valor_en_t0 > 0 && reclutas.maximo == Some(reclutas.valor_en_t0) && reclutas.por_minuto > 0 && !reclutas.en_escalones, "nace lleno y se recupera como un ritmo: {reclutas:?}");
     assert!(c.mercado.as_ref().unwrap().por_id["madera"] > 0 && c.mercado.as_ref().unwrap().por_id.len() > 3);
     assert!(c.residentes_ids.contains(&h_beto) && c.residentes_ids.contains(&h_gus));
-    assert_eq!(c.presentes_ids, [h_beto.clone(), h_gus.clone()]);
+    assert!(c.presentes_ids.is_empty(), "quién está dentro no lo ve el jugador (tanda 5 de tráfico, 2026-12-07)");
     assert!(c.edificios.len() > 1 && c.prestamos_ids.is_empty(), "{:?} {:?}", c.edificios, c.prestamos_ids);
     assert!(!c.tropas_ofrecidas.is_empty(), "con las tecnologías adoptadas, el campamento ofrece tropa");
     assert_eq!(c.cupo_diario.as_ref().unwrap().por_id["madera"], 60_000);
@@ -1014,7 +1022,8 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
         }
     }
     let n = w.parar().await;
-    assert_eq!(interior::campamento(&n, 0), Some(pb::CampamentoMercenarios { precios_mercado: Default::default(), reclutables: Vec::new(), ..c }), "lo que cobra solo va dentro");
+    let sin_quien = interior::campamento(&n, 0).map(|k| pb::CampamentoMercenarios { presentes_ids: Vec::new(), ..k });
+    assert_eq!(sin_quien, Some(pb::CampamentoMercenarios { precios_mercado: Default::default(), reclutables: Vec::new(), ..c }), "lo que cobra solo va dentro");
 }
 
 // ───────────────────────────── 6. Reanudación y «foto + deltas = foto final» ─────────────────────────────
