@@ -1296,7 +1296,7 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
-            Comando::DesignarCapital { .. } | Comando::RenombrarAsentamiento { .. } => match self.ejecutar_capital_y_nombre(t, p) {
+            Comando::DesignarCapital { .. } | Comando::RenombrarAsentamiento { .. } | Comando::RenombrarPueblo { .. } => match self.ejecutar_capital_y_nombre(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },

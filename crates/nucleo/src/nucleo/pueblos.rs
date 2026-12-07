@@ -223,6 +223,7 @@ impl Nucleo {
                 let eco = &mut self.estado.asentamientos.get_mut(asentamiento).expect("existe").economia;
                 eco.iniciar_pueblo(&datos, &|t: &str| crate::estado::adopta(&rt, adoptadas, t), id, tipo, *nodo, &carro, &mut ev).map_err(de_pueblo)?;
                 self.estado.siguiente_id += 1;
+                self.poner_nombre_a_pueblo(*asentamiento, id);
                 self.estado.nodos_reclamados.insert(*nodo, *asentamiento);
                 self.anotar_sucesos(*asentamiento, t, &ev);
                 Ok(Some(id))
@@ -243,6 +244,7 @@ impl Nucleo {
                 let eco = &mut self.estado.asentamientos.get_mut(asentamiento).expect("existe").economia;
                 eco.iniciar_aldea(&datos, id, pos, fertilidad, *cultivo, nivel_en_faccion, &carro, &mut ev).map_err(de_pueblo)?;
                 self.estado.siguiente_id += 1;
+                self.poner_nombre_a_pueblo(*asentamiento, id);
                 self.anotar_sucesos(*asentamiento, t, &ev);
                 Ok(Some(id))
             }
@@ -352,6 +354,12 @@ impl Nucleo {
             }
             _ => unreachable!("solo se llama con órdenes de pueblos"),
         }
+    }
+
+    /// El pueblo `id`, recién marcado en `plaza`, recibe su nombre de la lista de las ciudades (el núcleo lo elige: el crate de la economía no ve las demás plazas).
+    fn poner_nombre_a_pueblo(&mut self, plaza: u64, id: u64) {
+        let nombre = self.nombre_de_pueblo_libre(id);
+        self.estado.asentamientos.get_mut(&plaza).and_then(|a| a.economia.pueblos.iter_mut().find(|x| x.id == id)).expect("recién marcado").nombre = nombre;
     }
 
     /// Quita el pueblo (o su obra) de la plaza `plaza`: quien está dentro sale, la guarnición vuelve, se libera el nodo y se pierde el carro. No recupera nada.

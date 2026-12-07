@@ -1082,6 +1082,12 @@ message OrdenRenombrarAsentamiento {
   string nombre = 2;
 }
 
+// El Gobernador de la plaza madre le cambia el nombre a un pueblo extractor o aldea (sin límite de veces). Mismas reglas de texto que `OrdenRenombrarAsentamiento`; único entre plazas y pueblos vivos.
+message OrdenRenombrarPueblo {
+  string pueblo_id = 1;
+  string nombre = 2;
+}
+
 message OrdenRepararAvanzada {
   string heroe_id = 1;
   string avanzada_id = 2;
@@ -1609,6 +1615,7 @@ message Orden {
     OrdenReponerMercenario reponer_mercenario = 232;
     OrdenElegirPoliticaAlimentaria elegir_politica_alimentaria = 233;
     OrdenMejorarCarroDeAcarreo mejorar_carro_de_acarreo = 234;
+    OrdenRenombrarPueblo renombrar_pueblo = 236;
     OrdenElegirPiezaDeMercenario elegir_pieza_de_mercenario = 225;
     OrdenRepartirPuntosDeMercenario repartir_puntos_de_mercenario = 226;
   }

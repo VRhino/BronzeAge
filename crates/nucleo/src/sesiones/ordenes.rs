@@ -879,6 +879,7 @@ impl Ctx<'_> {
             // ── La capital y el nombre de la plaza (5C) ──
             Cuerpo::DesignarCapital(o) => Comando::DesignarCapital { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, asentamiento: self.plaza(&o.asentamiento_id)? },
             Cuerpo::RenombrarAsentamiento(o) => Comando::RenombrarAsentamiento { heroe: self.mi_heroe()?, asentamiento: self.plaza(&o.asentamiento_id)?, nombre: o.nombre.clone() },
+            Cuerpo::RenombrarPueblo(o) => Comando::RenombrarPueblo { heroe: self.mi_heroe()?, pueblo: self.pueblo(&o.pueblo_id)?, nombre: o.nombre.clone() },
 
             // ── Las relaciones entre Facciones (5D) ──
             Cuerpo::ProponerRelacion(o) => {

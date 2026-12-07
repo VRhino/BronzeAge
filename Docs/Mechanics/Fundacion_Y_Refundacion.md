@@ -144,7 +144,7 @@ Sin ninguna caravana con titular, no hace nada. Para cada caravana con `titularI
 Lista fija `NOMBRES_DE_CIUDADES` (159 hoy) de ciudades de la Edad del Bronce. Se normalizan (sin tildes, minúsculas) para comparar con los nombres ya usados; entre los libres se elige el índice `hash(semilla) mod libres.length`, con `semilla` = el id de la plaza nueva y `hash` = **FNV-1a de 32 bits** sobre los códigos de carácter (`h = 0x811c9dc5`; por carácter `h ^= c; h = imul(h, 0x01000193)`; resultado `h >>> 0`).
 No gasta el azar de la partida. Sin libres → `undefined`. Es presentación: el nombre no cambia lo que hace la plaza.
 
-> **Implementado en Rust (2026-10-24, 5C):** `crates/politica/src/nombres.rs` (la lista de 159, la normalización sin tildes ni mayúsculas y FNV-1a de 32 bits sobre UTF-16, el `sigilo::hash32` de la Facción), con las pruebas de `nombresDeCiudades.test.ts`. `renombrarAsentamiento` (Economia_Construccion §12): `RenombrarAsentamiento` (138), lo da quien reside en la plaza.
+> **Implementado en Rust (2026-10-24, 5C):** `crates/politica/src/nombres.rs` (la lista de 159, la normalización sin tildes ni mayúsculas y FNV-1a de 32 bits sobre UTF-16, el `sigilo::hash32` de la Facción), con las pruebas de `nombresDeCiudades.test.ts`. `renombrarAsentamiento` (Economia_Construccion §12): `RenombrarAsentamiento` (138), lo da quien reside en la plaza (desde el 2026-12-07, solo su Gobernador; el nombre es único entre plazas y pueblos: Economia_Construccion §12 y §14).
 
 ## 9. Refundar desde un campamento
 

@@ -1118,6 +1118,7 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         trazado: None,
         nivel_madre: None,
         estilo_epoca_madre: None,
+        nombre: p.nombre.clone(),
     }
 }
 

@@ -331,6 +331,8 @@ pub struct Pueblo {
     pub carro: Option<u64>,
     /// El almacén se llenó y la extracción está parada (para avisar solo al llenarse).
     pub lleno: bool,
+    /// Su nombre (de la lista de las ciudades, libre entre plazas y pueblos; lo cambia el Gobernador de la madre). Lo pone el núcleo al marcarlo: aquí nace vacío.
+    pub nombre: String,
 }
 
 impl Pueblo {
@@ -646,7 +648,7 @@ impl Asentamiento {
         }
         self.admite_otro_pueblo(r, r.pueblos.nivel_madre_minimo)?;
         let estado = pendiente(Self::costo_de_pueblo(r, tipo, carro));
-        self.pueblos.push(Pueblo { id, tipo, sitio: Sitio::Nodo(nodo), nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false });
+        self.pueblos.push(Pueblo { id, tipo, sitio: Sitio::Nodo(nodo), nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new() });
         ev.push(Evento::PuebloMarcado { id, tipo, nodo });
         Ok(())
     }
@@ -668,7 +670,7 @@ impl Asentamiento {
         }
         let estado = pendiente(Self::costo_de_aldea(r, carro));
         let sitio = Sitio::Punto { pos, fertilidad, cultivo };
-        self.pueblos.push(Pueblo { id, tipo: Tipo::Granja, sitio, nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false });
+        self.pueblos.push(Pueblo { id, tipo: Tipo::Granja, sitio, nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new() });
         ev.push(Evento::AldeaMarcada { id, pos });
         Ok(())
     }

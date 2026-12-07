@@ -271,6 +271,7 @@ impl Nucleo {
             | Comando::AsignarEmbajador { .. }
             | Comando::DesignarCapital { .. }
             | Comando::RenombrarAsentamiento { .. }
+            | Comando::RenombrarPueblo { .. }
             | Comando::ProponerRelacion { .. }
             | Comando::ResponderRelacion { .. }
             | Comando::RetirarRelacion { .. }

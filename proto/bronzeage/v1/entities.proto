@@ -779,6 +779,8 @@ message Pueblo {
   optional string cultivo = 23;
   // 2026-11-16 (Tecnologia_Aedas §4.2): el estilo de época de su plaza madre, solo con la planta, como `nivel_madre` (el cliente pinta las casas con ese estilo).
   optional EstiloEpoca estilo_epoca_madre = 24;
+  // Su nombre (2026-12-07, Peticiones_Playtest §6): de la lista de las ciudades al marcarlo, único entre plazas y pueblos vivos; lo cambia el Gobernador de la madre con `renombrar_pueblo`. Lo ven todos.
+  string nombre = 25;
 }
 
 enum EstadoAvanzada {

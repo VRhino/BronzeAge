@@ -232,7 +232,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 
 > **Implementado en Rust (2026-10-24, 5B):** las nueve órdenes de la Facción, la ciudadanía y la residencia (128-136) y dos clases nuevas de `Autoriza`: `ReyDeLaFaccion` (`responder_solicitud`, sin excepción, como `responderSolicitudes` de §5.2; `asignar_embajador`) y `CiudadanoDeLaFaccion` (`asignar_rey`: un ciudadano si no hay Rey; con Rey, solo él). Las comprueba el predicado del crate `politica` (`autorizacion::Actor`) sobre el núcleo (`Vista`, sin cargos hasta 5E). El resto de la matriz no cambia hasta 5E.
 
-> **Implementado en Rust (2026-10-24, 5C):** `designar_capital` (137, `ReyDeLaFaccion`) y `renombrar_asentamiento` (143, clase nueva `ResidenteDeLaPlaza`: la cuenta del héroe, que reside en la plaza; basta residir, como el TypeScript). Con 5G-a, quedan 27 órdenes no disponibles.
+> **Implementado en Rust (2026-10-24, 5C):** `designar_capital` (137, `ReyDeLaFaccion`) y `renombrar_asentamiento` (143, clase nueva `ResidenteDeLaPlaza`: la cuenta del héroe, que reside en la plaza; basta residir, como el TypeScript). **Desde el 2026-12-07** la clase es `GobernadorDeLaPlaza` (el titular del Gobernador, residente, esté o no dentro) y vale también para `renombrar_pueblo` (`RenombrarPueblo`, 249). Con 5G-a, quedan 27 órdenes no disponibles.
 
 > **Implementado en Rust (2026-10-25, 5F):** las seis órdenes de la anexión y la fusión (168-173; del 158 al 167 quedan para 5E), sin clase nueva de `Autoriza`: proponer y retirar una anexión, la autoridad diplomática de la absorbente (`AutoridadDiplomatica`); contestarla, el Rey de la absorbida; las tres de la fusión, el Rey (`ReyDeLaFaccion`) de A al proponer y retirar y de B al contestar (§5.2.7). Quedan 7 órdenes no disponibles.
 
@@ -486,7 +486,8 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | Orden del contrato | Comando | Quién la da | Además (lo comprueba la orden, con su código) |
 |---|---|---|---|
 | `designar_capital` | `DesignarCapital` | la cuenta del héroe, Rey de la Facción | la Facción existe (`faccion.no_existe`); una plaza suya (`capital.plaza_ajena`) con Palacio activo (`capital.sin_palacio`) que no es ya la capital (`capital.ya_es_la_capital`); con la designada en pie, `CAPITAL.cooldownDias` (`capital.cooldown`) |
-| `renombrar_asentamiento` | `RenombrarAsentamiento` | la cuenta del héroe, residente de la plaza | basta residir (§5.2.4); el nombre se recorta y vacío deja la plaza sin nombre; como mucho 32 caracteres (`asentamiento.nombre_largo`), sin caracteres de control (`asentamiento.nombre_control`, 2026-11-29) y único entre las plazas vivas (`asentamiento.nombre_duplicado`, 5C-6) |
+| `renombrar_asentamiento` | `RenombrarAsentamiento` | la cuenta del héroe, Gobernador de la plaza, residente | **solo el Gobernador** (2026-12-07; antes, cualquier residente), esté o no dentro; el nombre se recorta y vacío deja la plaza sin nombre; como mucho 32 caracteres (`asentamiento.nombre_largo`), sin caracteres de control (`asentamiento.nombre_control`, 2026-11-29) y único entre las plazas y los pueblos vivos (`asentamiento.nombre_duplicado`, 5C-6 y 2026-12-07) |
+| `renombrar_pueblo` | `RenombrarPueblo` | la cuenta del héroe, Gobernador de la plaza, residente | del Gobernador de la **plaza madre** del pueblo o aldea (2026-12-07), esté o no dentro; sin límite de veces; mismas reglas de texto y de unicidad que la plaza (`pueblo.desconocido` si no existe) |
 
 **Las relaciones entre Facciones (sistema 5, 5D)**
 
@@ -615,7 +616,7 @@ Condición: `reside(A)` — residente **y** dentro de la plaza. «La ciudadanía
 | Comando | Plaza `A` | Documento |
 |---|---|---|
 | `lanzarCaravanaFundacion` | `origenAsentamientoId` | [`Fundacion_Y_Refundacion.md`](Fundacion_Y_Refundacion.md) |
-| `renombrarAsentamiento` | `asentamientoId` (basta residir: el canon deja abierto exigir un cargo) | [`Economia_Construccion.md`](Economia_Construccion.md) |
+| `renombrarAsentamiento` | `asentamientoId` (solo el Gobernador, desde el 2026-12-07) | [`Economia_Construccion.md`](Economia_Construccion.md) |
 | `crearCaravana` | `asentamientoId` | [`Comercio_Caravanas.md`](Comercio_Caravanas.md) |
 | `agregarCarroCaravana`, `comprarAnimalCaravana`, `reservarCaravana`, `cancelarCaravana` | `resideEnOrigen(caravanaId)` | [`Comercio_Caravanas.md`](Comercio_Caravanas.md) |
 | `moverCarroCaravana` | `resideEnOrigen(desdeCaravanaId)` | [`Comercio_Caravanas.md`](Comercio_Caravanas.md) |
