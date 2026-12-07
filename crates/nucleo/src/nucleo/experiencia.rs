@@ -167,6 +167,13 @@ impl Nucleo {
         }
     }
 
+    /// Lo que pide ahora por minuto el mantenimiento de la plaza `id`, con su distancia a la capital como en el paso de minuto (la ventana del Estado del cliente, 2026-12-07).
+    pub(crate) fn mantenimiento_de_plaza(&self, id: u64) -> asentamiento::Costo {
+        let a = &self.estado.asentamientos[&id];
+        let (_, distancia, _) = self.exterior_de_capital(id, self.nivel_de_faccion(a.faccion));
+        a.economia.coste_mantenimiento(&self.estado.reglas.economia.datos, distancia)
+    }
+
     // ───────────────────────────── El nombre ─────────────────────────────
 
     /// Los nombres vivos de plazas y de pueblos: un solo espacio de nombres (playtest del 2026-12-07, §6).

@@ -115,4 +115,6 @@ campos_de_la_plaza!(
     multiplicador_crecimiento,
     multiplicador_talleres,
     multiplicador_recaudacion,
+    mantenimiento,
+    mano_de_obra,
 );

@@ -429,6 +429,13 @@ impl Asentamiento {
         mantenimiento::coste(&r.mantenimiento, &self.edificios, self.elementos_de_mapa_activos(), self.nivel_actual(), distancia_capital, &recintos::upkeep(&r.muralla, &self.recintos))
     }
 
+    /// La mano de obra de ahora (`ratioManoObra` de pesants y de artesanos) y, aparte, los pesants que piden sus pueblos: lo que el cliente enseña (2026-12-07).
+    pub fn mano_de_obra(&self, r: &Reglas) -> (produccion::Mano, Mil) {
+        let (pesants, artesanos, _) = self.poblacion.enteros();
+        let pueblos = self.trabajadores_de_pueblos(r);
+        (produccion::mano_de_obra(&r.catalogo, &self.edificios, pesants, artesanos, pueblos), pueblos)
+    }
+
     pub(crate) fn entorno_poblacion(&self, r: &Reglas, x: &Exterior) -> Entorno {
         let (cap_p, cap_a, cap_n) = self.capacidades(r);
         let pol = &r.politicas;

@@ -177,7 +177,7 @@ trabajadoresTransformacion    = Σ niveles[nivelInterno].trabajadoresRequeridos 
 ratioManoObraArtesanos        = trabajadoresTransformacion ≤ 0 ? 1 : min(1, artesanos / trabajadoresTransformacion)
 ```
 
-La Gran Fundición cuenta como los demás talleres (sus 12 artesanos). Los pesants que sobran (`pesants − trabajadoresRequeridosTotal`) son el pool de reclutamiento (`poblacionDisponibleParaReclutar`):
+La Gran Fundición cuenta como los demás talleres (sus 12 artesanos). **Desde el 2026-12-07** (decisión del autor) la plaza enseña los dos ratios y lo que piden en `Asentamiento.mano_de_obra` (contrato 0.47.0: ratios en ppm, requeridos en milésimas y, aparte, los pesants que piden sus pueblos y aldeas, que en Rust se suman a `trabajadoresRequeridosTotal` junto con los del Molino y el Horno), a quien ve su interior (`Asentamiento::mano_de_obra`). Los pesants que sobran (`pesants − trabajadoresRequeridosTotal`) son el pool de reclutamiento (`poblacionDisponibleParaReclutar`):
 pesants → el excedente; artesanos → `artesanos − trabajadoresTransformacion` (≥ 0); nobleza → toda.
 
 ### 5.2 Extractores y granjas
@@ -601,6 +601,8 @@ el asentamiento vivo más antiguo (`fundadoEn` menor) de la Facción.
 > **Implementado en Rust (2026-10-24, 5C):** el paso de minuto de cada plaza busca la capital de su Facción (`Nucleo::exterior_de_capital`, entre las plazas de la Facción) y pasa al `Exterior` `es_capital`, `distancia_capital` (la distancia entre las dos plazas en milésimas, 0 en la capital) y, en la capital, si la Facción tiene ya Gran Fundición en alguna plaza y en cualquier estado. Con `escalaDistancia` = 80 u, una plaza a 80 u pagaba el doble y una a 1.000 u, ×13,5. Empate de antigüedad: el id menor.
 
 > **Calibración del batch político (decisión del autor del 2026-10-25, P1):** `escalaDistancia` pasa de 80 u a **300 u** (la fórmula lineal no cambia: `1 + d/300`). Un reino sostiene **media región** (~300 u) alrededor de su capital —×2 a 300 u— y sigue limitado más allá: ×3 a 600 u, ×4,3 a 1.000 u. Prueba: `asentamiento::mantenimiento::pruebas::la_escala_de_distancia_vigente_es_300_media_region` (y `politica.rs::la_distancia_a_la_capital_sube_el_mantenimiento_de_la_plaza_lejana`, con la plaza lejana a más de 1.000 u). Desde el 2026-10-26 la cifra está en el bloque `MANTENIMIENTO` (§14.5) y el código la lee de él. Cifras medidas: P1 de `crates/batch/decisiones/politica.json` y `Sistema5_Contraste_y_Plan.md` (retirado el 2026-11-23; sigue en git) («Calibración del batch político»).
+
+**Lo que se enseña (2026-12-07, decisión del autor).** El coste de ahora, por recurso y minuto, viaja en `Asentamiento.mantenimiento` (contrato 0.47.0; `Nucleo::mantenimiento_de_plaza`, con la misma distancia a la capital que el paso de minuto), para la ventana del Estado del cliente. Prueba: `la_plaza_enseña_su_mantenimiento_y_su_mano_de_obra` (`nucleo`, `tests/consumo.rs`).
 
 ### 10.2 Pago y medidor (`avanzarMantenimiento`)
 
