@@ -595,9 +595,12 @@ async fn el_mismo_rectangulo_no_manda_nada_y_otro_se_reconcilia_con_una_delta_qu
 #[tokio::test]
 async fn en_pausa_no_llega_lo_del_mapa_ni_la_niebla_y_al_volver_una_delta_con_su_peticion_lo_pone_al_dia() {
     let m = con_mundo!();
-    let x = escenario(m);
+    let mut x = escenario(m);
     let (centro, radio, ana, gus_col, t0) = (x.centro, x.radio, x.ana, x.gus, x.n.ahora());
     let gus = x.n.ejercito(gus_col).unwrap().columna.lider;
+    // Ana espera en el campamento más lejano: lo que pasa en su plaza queda fuera de lo que la rodea (en pausa sigue al día lo de 100 u alrededor).
+    let lejos = (0..m.0.campamentos().len()).max_by_key(|&i| { let p = m.0.campamentos()[i].posicion.unwrap(); (p.x - centro.x).abs() + (p.y - centro.y).abs() }).unwrap();
+    x.ok("admin", Comando::ColocarHeroe { heroe: ana, ubicacion: Ubicacion::Mercenarios(lejos as u32) });
     let ej = ids::ejercito(gus_col);
     let w = arrancar_con(x.n).await;
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;

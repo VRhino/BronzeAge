@@ -69,7 +69,7 @@ pub(super) struct Sesion {
     pub(super) abiertos: BTreeMap<Ambito, u64>,
     /// El interés en el mapa que fijó `CambiarVista`.
     pub(super) vista: Option<(Punto, Punto)>,
-    /// El mapa del cliente está cerrado (`CambiarVista.pausa`, 2026-12-07): su `VISTA` sigue lo que hay donde está el héroe en vez del rectángulo, sin niebla ni `QUITA` de lo demás.
+    /// El mapa del cliente está cerrado (`CambiarVista.pausa`, 2026-12-07): su `VISTA` sigue lo que rodea al héroe (`donde_esta`) en vez del rectángulo, sin niebla ni `QUITA` de lo demás.
     pub(super) pausa: bool,
     /// Las plazas con su interior tal como el cliente las tiene: la de su `ASENTAMIENTO` abierto o, en `ADMIN`, todas. Contra ellas se calcula la máscara de campos de cada cambio.
     pub(super) plazas: BTreeMap<u64, pb::Asentamiento>,
@@ -1105,7 +1105,7 @@ struct Vista<'n> {
 /// Pone al día la `VISTA` de la perspectiva `p` de una sesión: lo que entra, cambia o sale de lo que tiene y, si cambió, su niebla, en una `Delta`. `None` si no hay nada que mandar.
 fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vista: &Vista<'_>, nieblas: &BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>, v: u64) -> Option<(SesionId, Difusion)> {
     let m = &vista.m;
-    // En pausa (el mapa cerrado, 2026-12-07) el rectángulo es el sitio donde está el héroe, y la niebla no viaja: el cliente se queda con la que tiene.
+    // En pausa (el mapa cerrado, 2026-12-07) el rectángulo es lo que rodea al héroe, y la niebla no viaja: el cliente se queda con la que tiene.
     let rect = if s.pausa { donde_esta(n, s.heroe) } else { s.rect()? };
     let mapa = s.mapa.as_ref()?;
     let niebla = if s.pausa { &mapa.niebla } else { &vista.niebla };
@@ -1156,10 +1156,11 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
     Some((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: envio, ..Default::default() })))
 }
 
-/// El sitio donde está el héroe, como rectángulo de la `VISTA` en pausa: su plaza, su campamento, su pueblo o su avanzada, su columna o la caravana que escolta, con un margen de una unidad.
-/// Sin héroe, o fuera del mundo, un rectángulo donde no hay nada.
+/// Lo que rodea al héroe, como rectángulo de la `VISTA` en pausa: su plaza, su campamento, su pueblo o su avanzada, su columna o la caravana que escolta, con 100 u alrededor, lo que cubre la
+/// zona más grande de una plaza (90 u), el anillo de bandidos de un campamento (25 u) y lo que ve una columna (30 u): las pantallas de dentro (los objetivos del Séquito, «Ir a por los
+/// bandidos», los avisos de la plaza) siguen al día con el mapa cerrado. Sin héroe, o fuera del mundo, un rectángulo donde no hay nada.
 fn donde_esta(n: &Nucleo, heroe: Option<u64>) -> Rect {
-    const MARGEN: i64 = 1_000;
+    const MARGEN: i64 = 100_000;
     let e = n.estado();
     let punto = heroe.and_then(|h| n.heroe(h)).and_then(|h| match h.heroe.presencia.ubicacion {
         Ubicacion::Asentamiento(a) => e.asentamientos.get(&u64::from(a)).map(|x| x.posicion),
