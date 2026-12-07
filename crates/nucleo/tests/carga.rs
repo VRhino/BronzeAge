@@ -173,6 +173,10 @@ async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, 
             for p in &d.partes {
                 sumar(format!("{a} {forma} {}", p.clase), p.bytes as usize, p.n, p.quitas);
             }
+            // y, aparte (no suma con las de arriba), lo que pesa cada campo de las entidades
+            for &(clase, campo, b) in &d.campos {
+                sumar(format!("  campo {a} {forma} {clase}.{campo}"), b as usize, 0, 0);
+            }
         }
         if bytes.len() > sin_nombres {
             sumar("nombres".into(), bytes.len() - sin_nombres, 0, 0);

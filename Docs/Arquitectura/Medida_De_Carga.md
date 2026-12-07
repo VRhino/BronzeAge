@@ -145,6 +145,7 @@ Un `activo` que no sea booleano da 400 `datos_invalidos`; otro método, 405.
     { "ambito": "VISTA", "forma": "delta", "parte": "niebla", "mensajes": 46000, "crudo": 6000000, "enviado": 1700000 },
     { "ambito": null, "forma": null, "parte": "nombres", "mensajes": 900, "crudo": 40000, "enviado": 12000 }
   ],
+  "por_campo": [ { "ambito": "FACCION", "forma": "delta", "entidad": "ASENTAMIENTO", "campo": "almacen", "mensajes": 3000, "crudo": 700000, "enviado": 350000 } ],
   "jugadores": [
     { "cuenta": "victor", "rol": "humano", "heroe_id": "heroe-7", "conectada": true, "mensajes": 260, "crudo": 90000, "enviado": 25000,
       "por_ambito": { "VISTA": { "mensajes": 240, "crudo": 85000, "enviado": 23000 }, "otros": { "mensajes": 20, "crudo": 5000, "enviado": 2000 } } }
@@ -160,6 +161,7 @@ Un `activo` que no sea booleano da 400 `datos_invalidos`; otro método, 405.
 | `por_ambito` | las `Foto` (`forma: foto`) y `Delta` (`forma: delta`) de cada ámbito (`HEROE`, `FACCION`, `ASENTAMIENTO`, `CAMPAMENTO`, `VISTA`, `BATALLA`, `ADMIN`) |
 | `por_entidad` | dentro de cada ámbito y forma, cada clase de entidad (`TipoEntidad`): en una `Foto`, el tamaño de cada `Entidad`; en una `Delta`, el de cada `Cambio`. `n` es cuántas entidades o cambios, `quitas` cuántos `QUITA`, `mensajes` en cuántos mensajes salió |
 | `extras` | dentro de cada ámbito y forma: `niebla`, `eventos` y `resto` (la cabecera, el ámbito, las versiones y las marcas de campo y longitud de cada parte). Aparte, `nombres`: los `nombres_heroes` que la sesión añade al final de los mensajes |
+| `por_campo` | dentro de cada ámbito, forma y clase de entidad, cada campo de primer nivel de la entidad con su nombre del `proto/` (2026-12-07, para repartir los datos por ventana del cliente): sus bytes con su marca y su longitud, `mensajes` en cuántos mensajes viajó. Por clase, los campos suman la entidad sin su envoltorio (`contrato::campos`) |
 | `jugadores` | por cuenta, acumulado aunque reconecte: `rol` (`humano` = cliente Unity o TS, `bot`, `admin` o `batalla`), su héroe, si está conectada, el total y su reparto por ámbito (lo que no es de un ámbito, en `otros`) |
 
 Las partes de un mensaje suman sus bytes: por ámbito y forma, `por_entidad` + `extras` = `por_ambito`; y
