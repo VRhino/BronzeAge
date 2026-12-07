@@ -309,6 +309,16 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert_eq!(pedir(dir, "GET", "/v1/admin/carga", Some(&pepe), None).await.0, 403);
     assert_eq!(pedir(dir, "PUT", "/v1/admin/carga", Some(&jefa), None).await.0, 405);
 
+    // El modo tráfico (2026-12-07): apagado al arrancar; encenderlo fija desde cuándo se acumula.
+    let (e, c) = pedir(dir, "GET", "/v1/admin/trafico", Some(&jefa), None).await;
+    assert_eq!((e, c["activo"].clone(), c["desde_ms"].clone()), (200, json!(false), json!(0)), "{c}");
+    let (e, c) = pedir(dir, "POST", "/v1/admin/trafico", Some(&jefa), Some(json!({ "activo": true }))).await;
+    assert_eq!((e, c["activo"].clone()), (200, json!(true)), "{c}");
+    assert!(c["desde_ms"].as_i64().unwrap() > 0 && c["total"]["mensajes"].is_u64() && c["jugadores"].is_array() && c["extras"][0]["parte"] == "nombres", "{c}");
+    assert_eq!(pedir(dir, "POST", "/v1/admin/trafico", Some(&jefa), Some(json!({ "activo": "si" }))).await.0, 400);
+    assert_eq!(pedir(dir, "GET", "/v1/admin/trafico", Some(&pepe), None).await.0, 403);
+    assert_eq!(pedir(dir, "PUT", "/v1/admin/trafico", Some(&jefa), None).await.0, 405);
+
     // Algo después del respaldo, y se restaura: la cuenta nueva desaparece y la partida vuelve a la versión del respaldo.
     assert_eq!(post(dir, "/v1/registro", json!({ "nick": "tardio", "clave": "clave larga" })).await.0, 201);
     s.parar().await;

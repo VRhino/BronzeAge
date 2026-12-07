@@ -192,13 +192,17 @@ struct Emisor {
     umbral: usize,
     nivel: i32,
     nombres: crate::NombresHeroes,
+    /// La cuenta, desde su `Bienvenida` (para el modo tráfico).
+    cuenta: Option<String>,
 }
 
 impl Emisor {
     /// Numera y encola un mensaje. Es el único punto donde nace una `secuencia`.
     async fn encolar(&mut self, cuerpo: ms::Cuerpo) -> bool {
         self.secuencia += 1;
-        let mut bytes = MensajeDeServidor { secuencia: self.secuencia, cuerpo: Some(cuerpo), ..Default::default() }.encode_to_vec();
+        let m = MensajeDeServidor { secuencia: self.secuencia, cuerpo: Some(cuerpo), ..Default::default() };
+        let mut bytes = m.encode_to_vec();
+        let sin_nombres = bytes.len() as u64;
         self.nombres.anadir(&mut bytes);
         let crudos = bytes.len() as u64;
         if self.comprimir && bytes.len() >= self.umbral {
@@ -211,6 +215,9 @@ impl Emisor {
         self.red.mensajes.fetch_add(1, Ordering::Relaxed);
         self.red.bytes_crudos.fetch_add(crudos, Ordering::Relaxed);
         self.red.bytes_enviados.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        if self.red.trafico.activo() {
+            self.red.trafico.contar(self.cuenta.as_deref(), &crate::desglose(&m), crudos - sin_nombres, crudos, bytes.len() as u64);
+        }
         let r = timeout(self.escritura, self.sink.feed(Message::Binary(bytes.into()))).await;
         self.a_tiempo(r)
     }
@@ -278,6 +285,7 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         umbral: ctx.config.umbral_compresion,
         nivel: ctx.config.nivel_zstd,
         nombres: ctx.config.nombres.clone(),
+        cuenta: None,
     };
     let mut rx = Receptor { stream, max: ctx.config.max_trama_cliente, red: ctx.config.red.clone(), ip, ultimo: Instant::now() };
     let id = ctx.siguiente_id.fetch_add(1, Ordering::Relaxed);
@@ -290,6 +298,9 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
     }
 
     em.cerrar().await;
+    if let Some(c) = &em.cuenta {
+        ctx.config.red.trafico.desconecta(c);
+    }
     if limpieza.conectada {
         // Solo un cierre es la caída (Proyecciones §7.1): la sesión nueva que sustituye a esta ya se anotó en el registro, y apagar el servidor no desconecta a nadie.
         let reemplazada = limpieza.cliente_id.as_ref().is_some_and(|c| ctx.registro.lock().unwrap_or_else(|e| e.into_inner()).get(c).is_some_and(|v| v.id != id));
@@ -351,6 +362,7 @@ async fn handshake<A: Autenticador>(
         }
     };
     let rol = hola.cliente();
+    let cuenta = identidad.cliente_id.clone();
     if rol == TipoCliente::NoEspecificado || !identidad.roles.contains(&rol) {
         em.error(error(codigos::ROL_NO_PERMITIDO, "el token no permite este tipo de cliente", true)).await;
         return None;
@@ -409,6 +421,8 @@ async fn handshake<A: Autenticador>(
             (m.hash_relieve, m.url_relieve) = (hash.clone(), url.clone());
         }
     }
+    ctx.config.red.trafico.conecta(&cuenta, rol, bienvenida.heroe_id.clone());
+    em.cuenta = Some(cuenta);
     if !em.enviar(ms::Cuerpo::Bienvenida(bienvenida)).await {
         return None;
     }

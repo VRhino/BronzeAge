@@ -146,6 +146,39 @@ async fn orden_con_respuesta_causal() {
 }
 
 #[tokio::test]
+async fn el_modo_trafico_apagado_no_cuenta_y_encendido_desglosa_por_mensaje_ambito_y_cuenta() {
+    let config = Config::default();
+    let red = config.red.clone();
+    let (srv, _) = arrancar(config).await;
+    let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    c.esperar().await;
+    c.orden("o1").await;
+    c.esperar().await;
+    c.esperar().await;
+    // Apagado: no se cuenta nada, pero sí se sabe quién está conectado.
+    let l = red.trafico.leer();
+    assert_eq!((l.activo, l.acumulado.total.mensajes, l.jugadores["ana"].sesiones, l.jugadores["ana"].heroe_id.as_deref()), (false, 0, 1, Some("ana")));
+    red.trafico.fijar(true);
+    c.orden("o2").await;
+    c.esperar().await;
+    c.esperar().await;
+    let l = red.trafico.leer();
+    let a = &l.acumulado;
+    assert_eq!((a.total.mensajes, a.por_mensaje["Delta"].mensajes, a.por_mensaje["ResultadoOrden"].mensajes), (2, 1, 1));
+    assert_eq!(a.por_ambito[&("HEROE", "delta")].mensajes, 1);
+    let ana = &l.jugadores["ana"];
+    assert_eq!((ana.rol, ana.total.mensajes, ana.total.crudo, ana.por_ambito["HEROE"].mensajes, ana.por_ambito["otros"].mensajes), ("humano", 2, a.total.crudo, 1, 1));
+    c.cerrar().await;
+    for _ in 0..200 {
+        if red.trafico.leer().jugadores["ana"].sesiones == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("la cuenta sigue conectada tras cerrar");
+}
+
+#[tokio::test]
 async fn secuencias_sin_huecos_y_causalidad_con_trafico_mezclado() {
     let (srv, nucleo) = arrancar(Config::default()).await;
     let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;

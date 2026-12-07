@@ -2,6 +2,9 @@
 //! con zstd como él, que comprime toda trama de 256 bytes o más). Mide el coste del reparto (el actor con 500 sesiones frente al actor con la sola administración que mueve el reloj y frente al
 //! núcleo sin actor), el muestreo de `VISTA` y los bytes por minuto de cada clase de sesión con la economía en escalones.
 //!
+//! Desde el 2026-12-07 imprime además de qué está hecho ese tráfico (por ámbito × clase de entidad, niebla, eventos, resto y los nombres de héroe que añade la sesión), con el mismo
+//! desglose que el modo tráfico del servidor (`servidor::desglose`).
+//!
 //! `cargo test --release -p nucleo --test carga -- --ignored --nocapture`. Sobre el artefacto de mundo real (se omite si no está).
 
 mod comun;
@@ -105,12 +108,14 @@ fn montar() -> Option<Mundo500> {
 
 // ───────────────────────────── Las sesiones, sin red ─────────────────────────────
 
-/// Lo que llegó a una sesión: bytes por tipo de ámbito (`Foto` y `Delta`), en crudo y comprimidos como los mandaría el servidor, y mensajes; la niebla aparte.
+/// Lo que llegó a una sesión: bytes por tipo de ámbito (`Foto` y `Delta`), en crudo y comprimidos como los mandaría el servidor, y mensajes; la niebla aparte. En `partes`, el desglose
+/// (`ÁMBITO forma clase`, o `nombres`): bytes en crudo, su parte de los comprimidos, y cuántas entidades o cambios y `QUITA`.
 #[derive(Default, Clone)]
 struct Contador {
     crudo: BTreeMap<String, usize>,
     zstd: BTreeMap<String, usize>,
     mensajes: usize,
+    partes: BTreeMap<String, (usize, f64, u64, u64)>,
 }
 
 fn tipo_de(d: &Difusion) -> String {
@@ -138,7 +143,7 @@ fn cuerpo(d: Difusion) -> Option<ms::Cuerpo> {
 }
 
 /// Lee todo lo que llega a una sesión y lo cuenta; los resultados de las órdenes van además a `resultados` (la administración que mueve el reloj los espera).
-async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, resultados: Option<mpsc::UnboundedSender<pb::ResultadoOrden>>) {
+async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, resultados: Option<mpsc::UnboundedSender<pb::ResultadoOrden>>, nombres: servidor::NombresHeroes) {
     let mut secuencia = 1;
     while let Some(d) = rx.recv().await {
         // Los avisos del reloj son de la medición (la administración lo avanza a pasos de 250 ms): en vivo no los hay.
@@ -152,9 +157,26 @@ async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, 
             let _ = tx.send(r.clone());
         }
         secuencia += 1;
-        let bytes = pb::MensajeDeServidor { secuencia, cuerpo: Some(c), ..Default::default() }.encode_to_vec();
+        let m = pb::MensajeDeServidor { secuencia, cuerpo: Some(c), ..Default::default() };
+        let mut bytes = m.encode_to_vec();
+        let sin_nombres = bytes.len();
+        nombres.anadir(&mut bytes);
         let z = if bytes.len() >= 256 { zstd::bulk::compress(&bytes, 3).unwrap().len() } else { bytes.len() };
+        let d = servidor::desglose(&m);
         let mut k = cuenta.lock().unwrap();
+        let mut sumar = |clave: String, b: usize, n: u64, quitas: u64| {
+            let e = k.partes.entry(clave).or_default();
+            *e = (e.0 + b, e.1 + z as f64 * b as f64 / bytes.len() as f64, e.2 + n, e.3 + quitas);
+        };
+        if let Some(a) = d.ambito {
+            let forma = if d.tipo == "Foto" { "foto" } else { "delta" };
+            for p in &d.partes {
+                sumar(format!("{a} {forma} {}", p.clase), p.bytes as usize, p.n, p.quitas);
+            }
+        }
+        if bytes.len() > sin_nombres {
+            sumar("nombres".into(), bytes.len() - sin_nombres, 0, 0);
+        }
         k.mensajes += 1;
         *k.crudo.entry(tipo.clone()).or_default() += bytes.len();
         *k.zstd.entry(tipo.clone()).or_default() += z;
@@ -177,6 +199,7 @@ struct Banco {
     sesiones: Vec<Sesion>,
     resultados: mpsc::UnboundedReceiver<pb::ResultadoOrden>,
     peticiones: u64,
+    nombres: servidor::NombresHeroes,
 }
 
 impl Banco {
@@ -184,7 +207,7 @@ impl Banco {
         let sesion = self.sesiones.len() as u64 + 1;
         let (dtx, drx) = mpsc::channel(1 << 16);
         let contador = Arc::new(Mutex::new(Contador::default()));
-        tokio::spawn(drenar(drx, contador.clone(), resultados));
+        tokio::spawn(drenar(drx, contador.clone(), resultados, self.nombres.clone()));
         let (rtx, rrx) = oneshot::channel();
         let identidad = Identidad { cliente_id: cuenta.into(), roles: vec![tipo], rol: servidor::RolTecnico::AdministradorPartida };
         self.tx.send(ComandoSesion::Conecta { sesion, identidad, hola: servidor::prueba::hola(&format!("ok:{cuenta}"), tipo), difusion: dtx, respuesta: rtx }).await.unwrap();
@@ -225,17 +248,23 @@ impl Banco {
             for (t, b) in k.zstd {
                 *e.1.zstd.entry(t).or_default() += b;
             }
+            for (t, (c, z, n, q)) in k.partes {
+                let x = e.1.partes.entry(t).or_default();
+                *x = (x.0 + c, x.1 + z, x.2 + n, x.3 + q);
+            }
         }
         r
     }
 }
 
-async fn arrancar(n: Nucleo) -> Banco {
+async fn arrancar(mut n: Nucleo) -> Banco {
+    let nombres = servidor::NombresHeroes::default();
+    n.conectar_nombres(nombres.clone());
     let reloj = RelojCompartido::nuevo(n.ahora());
     let (tx, rx) = mpsc::channel(1 << 16);
     let actor = sesiones::lanzar(n, reloj, rx);
     let (rtx, resultados) = mpsc::unbounded_channel();
-    let mut b = Banco { tx, actor, sesiones: Vec::new(), resultados, peticiones: 0 };
+    let mut b = Banco { tx, actor, sesiones: Vec::new(), resultados, peticiones: 0, nombres };
     b.conectar("admin", TipoCliente::ClienteAdminWeb, "administración", None, Some(rtx)).await;
     b
 }
@@ -262,6 +291,20 @@ fn imprimir(titulo: &str, recogido: &BTreeMap<&'static str, (usize, Contador)>, 
             k.mensajes as f64 / *cuantas as f64 / minutos,
             desglose.join(", ")
         );
+    }
+}
+
+/// De qué está hecho lo que recibe cada clase de sesión, de más a menos comprimido: por sesión y minuto, KB con zstd y en crudo, y entidades o cambios (y cuántos `QUITA`).
+fn imprimir_desglose(titulo: &str, recogido: &BTreeMap<&'static str, (usize, Contador)>, minutos: f64) {
+    println!("{titulo}");
+    for (clase, (cuantas, k)) in recogido {
+        let por = |x: f64| x / *cuantas as f64 / minutos;
+        let mut partes: Vec<_> = k.partes.iter().collect();
+        partes.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+        println!("  {clase} ({cuantas} sesiones):");
+        for (t, (c, z, n, q)) in partes {
+            println!("    {t:<40} {:>8.2} KB zstd {:>8.2} KB crudo {:>8.1} ent/cambios {:>6.1} quitas", por(*z) / 1024.0, por(*c as f64) / 1024.0, por(*n as f64), por(*q as f64));
+        }
     }
 }
 
@@ -385,4 +428,7 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     imprimir("con 1 administración:", &solo_admin, MINUTOS as f64);
     imprimir("con 500 sesiones:", &en_marcha, MINUTOS as f64);
     imprimir("las órdenes de marcha (KB por sesión en total):", &por_orden, 1.0);
+    imprimir_desglose("desglose de las fotos al conectar (por sesión, no por minuto):", &fotos, 1.0);
+    imprimir_desglose("desglose con 500 sesiones (por sesión y minuto):", &en_marcha, MINUTOS as f64);
+    imprimir_desglose("desglose de las órdenes de marcha (por sesión, en total):", &por_orden, 1.0);
 }
