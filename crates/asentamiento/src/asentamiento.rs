@@ -11,7 +11,7 @@
 use crate::almacen::Almacen;
 use crate::avanzadas::{Avanzada, TipoObra};
 use crate::catalogo::Tipo;
-use crate::datos::{por, Reglas};
+use crate::datos::{por, Reglas, UNO};
 use crate::edificio::{Edificio, Edificios, Estado, Fuente};
 use crate::mantenimiento::{self, Medidor};
 use crate::poblacion::{self, Entorno, Poblacion, PoliticaAlimentaria};
@@ -434,6 +434,21 @@ impl Asentamiento {
         let (pesants, artesanos, _) = self.poblacion.enteros();
         let pueblos = self.trabajadores_de_pueblos(r);
         (produccion::mano_de_obra(&r.catalogo, &self.edificios, pesants, artesanos, pueblos), pueblos)
+    }
+
+    /// Lo que darían por minuto sus Granjas y Leñeras activas con todos sus pesants, por recurso (milésimas): con la fertilidad de la zona, el Edicto y la densidad de
+    /// cada parcela, sin el tope del almacén. El cliente lo multiplica por el ratio de pesants (2026-12-07).
+    pub fn extraccion_con_todos(&self, r: &Reglas, fertilidad: i64, densidad: &dyn Fn(u32) -> i64) -> Costo {
+        let factor_trigo = self.politicas.factor(&r.politicas, "factorProduccionTrigo");
+        let mut total: Costo = vec![];
+        for e in self.edificios.iter().filter(|e| e.activo()) {
+            let Some((recurso, n)) = produccion::deseado(&r.catalogo, e, UNO, fertilidad, factor_trigo, densidad) else { continue };
+            match total.iter_mut().find(|(x, _)| *x == recurso) {
+                Some(t) => t.1 += n,
+                None => total.push((recurso, n)),
+            }
+        }
+        total
     }
 
     pub(crate) fn entorno_poblacion(&self, r: &Reglas, x: &Exterior) -> Entorno {

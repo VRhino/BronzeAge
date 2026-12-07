@@ -252,3 +252,32 @@ fn la_plaza_enseña_su_mantenimiento_y_su_mano_de_obra() {
     let propia = nucleo::proyeccion::propios::plaza_propia(&n, a, Default::default());
     assert_eq!((propia.mantenimiento, propia.mano_de_obra), (p.mantenimiento, p.mano_de_obra));
 }
+
+/// La Extracción del cliente (2026-12-07): lo que darían sus Granjas y Leñeras con todos los pesants, con la densidad de cada parcela y la fertilidad de la zona. Por el ratio de
+/// pesants es lo que entra de verdad cada minuto (con el almacén sin llenar y sin pueblos que den lo mismo); el catálogo a secas daría de más.
+#[test]
+fn la_plaza_enseña_lo_que_rinde_su_extraccion_con_todos() {
+    let Some(m) = mundo() else {
+        eprintln!("sin artefacto de mundo real: se omite");
+        return;
+    };
+    let (n, a) = plaza_con_guarnicion(m);
+    let p = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap();
+    let (eco, datos) = (&n.estado().asentamientos[&a].economia, &n.estado().reglas.economia.datos);
+    let con_todos = p.extraccion_con_todos.clone().unwrap();
+    let ratio = p.mano_de_obra.clone().unwrap().ratio_pesants;
+    let mut vistos = 0;
+    for (tipo, r) in [(asentamiento::catalogo::Tipo::Lenera, Madera), (asentamiento::catalogo::Tipo::Granja, Trigo)] {
+        let activos: Vec<_> = eco.edificios.iter().filter(|e| e.activo() && e.tipo == tipo).collect();
+        if activos.is_empty() || activos.iter().any(|e| e.pausado_por_almacen) || !eco.pueblos.is_empty() {
+            continue;
+        }
+        vistos += 1;
+        let enviado = con_todos.por_id.get(r.nombre()).copied().unwrap_or_default();
+        let entro = p.almacen[r.nombre()].produccion_por_minuto;
+        assert!((por(enviado, ratio) - entro).abs() <= activos.len() as i64, "{r:?}: {enviado} × {ratio} frente a {entro}");
+    }
+    assert!(vistos > 0, "la plaza de la prueba tiene alguna Granja o Leñera trabajando");
+    let propia = nucleo::proyeccion::propios::plaza_propia(&n, a, Default::default());
+    assert_eq!(propia.extraccion_con_todos, p.extraccion_con_todos);
+}

@@ -88,30 +88,33 @@ pub fn extraer_y_cultivar(cat: &Catalogo, edificios: &mut [Edificio], almacen: &
         None => producido.push((r, n)),
     };
     for e in edificios.iter_mut().filter(|e| e.activo() && e.tipo.usa_pesants()) {
-        let def = cat.tipo(e.tipo);
-        match e.tipo {
-            Tipo::Granja => {
-                let base = def.nivel(e.nivel_interno).map_or(0, |n| n.produccion_base_trigo);
-                let deseado = por(por(por(base, ctx.fertilidad), mano.pesants), ctx.factor_trigo);
-                let entra = almacen.producir(Recurso::Trigo, deseado);
-                e.pausado_por_almacen = entra < deseado;
-                sumar(Recurso::Trigo, entra);
-            }
-            Tipo::Lenera => {
-                let Some((_, base)) = def.produccion else { continue };
-                let densidad = match e.fuente {
-                    Some(Fuente::Parcela(p)) => fuentes.densidad_parcela(p),
-                    _ => 0,
-                };
-                let deseado = por(por(base, densidad), mano.pesants);
-                let entra = almacen.producir(Recurso::Madera, deseado);
-                e.pausado_por_almacen = entra < deseado;
-                sumar(Recurso::Madera, entra);
-            }
-            _ => {}
-        }
+        let Some((recurso, deseado)) = deseado(cat, e, mano.pesants, ctx.fertilidad, ctx.factor_trigo, &|p| fuentes.densidad_parcela(p)) else { continue };
+        let entra = almacen.producir(recurso, deseado);
+        e.pausado_por_almacen = entra < deseado;
+        sumar(recurso, entra);
     }
     producido
+}
+
+/// Lo que quiere sacar en un minuto una Granja o una Leñera con ese `ratio` de pesants (milésimas, antes del tope del almacén): la Granja, su base por
+/// la fertilidad de la zona y el Edicto (`factor_trigo`); la Leñera, su base por la densidad de su parcela. `None` si no es de las dos.
+pub fn deseado(cat: &Catalogo, e: &Edificio, ratio: i64, fertilidad: i64, factor_trigo: i64, densidad: &dyn Fn(u32) -> i64) -> Option<(Recurso, Mil)> {
+    let def = cat.tipo(e.tipo);
+    match e.tipo {
+        Tipo::Granja => {
+            let base = def.nivel(e.nivel_interno).map_or(0, |n| n.produccion_base_trigo);
+            Some((Recurso::Trigo, por(por(por(base, fertilidad), ratio), factor_trigo)))
+        }
+        Tipo::Lenera => {
+            let (_, base) = def.produccion?;
+            let densidad = match e.fuente {
+                Some(Fuente::Parcela(p)) => densidad(p),
+                _ => 0,
+            };
+            Some((Recurso::Madera, por(por(base, densidad), ratio)))
+        }
+        _ => None,
+    }
 }
 
 /// Una pasada de recetas de los talleres (un minuto), en el orden de la lista y del catálogo: una receta puede consumir lo que otra

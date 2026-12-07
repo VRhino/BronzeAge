@@ -1338,7 +1338,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 36] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 37] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1375,6 +1375,7 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 36] = [
     "multiplicador_recaudacion",
     "mantenimiento",
     "mano_de_obra",
+    "extraccion_con_todos",
 ];
 
 /// La plaza propia vista desde fuera por un héroe de su Facción: la `ficha` (con cargos y fundadores) más su secuencia interior, la población, el almacén con su tendencia, el medidor de
@@ -1419,6 +1420,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         multiplicador_recaudacion: i.multiplicador_recaudacion,
         mantenimiento: i.mantenimiento,
         mano_de_obra: i.mano_de_obra,
+        extraccion_con_todos: i.extraccion_con_todos,
         contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         ..ficha
