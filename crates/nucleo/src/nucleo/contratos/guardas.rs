@@ -190,6 +190,7 @@ impl Nucleo {
             | Comando::RepartirPuntos { .. }
             | Comando::OrdenarEscuadras { .. }
             | Comando::ElegirFormacion { .. }
+            | Comando::ReponerCedida { .. }
             | Comando::GuardarObjeto { .. }
             | Comando::SacarObjeto { .. }
             | Comando::ComprarObjeto { .. }

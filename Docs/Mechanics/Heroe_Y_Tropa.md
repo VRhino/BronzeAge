@@ -433,6 +433,16 @@ El oro y el equipo salen del **almacén de la plaza** (no del almacén personal 
 - Anota en el historial del jugador `Recluta {n} de "{tropa}" en {plaza}` y emite `tropas.reclutadas { asentamientoId, heroeId, tropaId, origen, reclutados }` a la plaza.
 - Resultado `{ reclutados }` = la `cantidad` final menos la anterior.
 
+### 11.5 Reponer a distancia la tropa cedida (`reponerCedida`)
+
+**Implementado en Rust (2026-12-07, Peticiones_Playtest §4).** Una escuadra propia **cedida** (`Contenedor::Plaza`, `Pueblo` o `Avanzada`, es decir, en la guarnición de una plaza de visita, un pueblo, una aldea o una avanzada, o `Escolta` de una caravana) se repone **desde cualquier sitio**: orden `reponerCedida { heroe, escuadra }` (`reponer_cedida`, código 248, número 235 del `oneof`). La guarnición de la propia base (`Campamento` con `enGuarnicion`) no cuenta: se repone reclutando allí (§11.2).
+
+- **Quién y qué:** el héroe de la cuenta, en el mundo (no hace falta estar dentro de ningún sitio ni con la columna a la puerta), con residencia (`heroe.sin_residencia`). La escuadra es suya (`escuadra.ajena`), no es tropa prestada (`escuadra.prestada`), está cedida (`escuadra.no_cedida`), no está reservada para una batalla (`escuadra.en_batalla`) y le faltan soldados (`reclutamiento.al_tope`). Repone **hasta completa**.
+- **Lo que pide:** lo mismo que reclutar esa tropa en su **residencia**, salvo estar dentro y la columna a la puerta. En una **plaza**: la tecnología de la Facción de la plaza (`reclutamiento.sin_tecnologia`), la población de su clase (`reclutamiento.sin_poblacion`, §11.2 punto 8) y el edificio activo de su nivel (`reclutamiento.sin_edificio`); la población sale de la plaza donde reside. En un **campamento**: que el campamento ofrezca la tropa (edificio y tecnología, `mercenarios.tropa_no_disponible`) y tenga los reclutas (`mercenarios.sin_reclutas`); los reclutas salen del campamento.
+- **Precio:** el de reclutar esos soldados allí (§11.3 en una plaza, con «Leva Forzosa»; el oro de Campamentos_Mercenarios §5.2 en un campamento). **Lo paga el héroe de su almacén personal** (`Heroe.almacen_personal`, el de su residencia), no del almacén de la plaza; sin lo necesario, `reclutamiento.sin_recursos` o `mercenarios.sin_oro`. Todo o nada.
+- **Efecto:** los soldados aparecen **al instante** donde está la escuadra (moral, nivel y experiencia no cambian); los logros `reclutados.*` y las misiones de reclutar cuentan la reposición como las demás. Hecho `escuadra.repuesta_a_distancia { heroe, escuadra, soldados; coste: [[recurso, cantidad]…] }`, al canal del héroe.
+- **Proyección:** `Escuadron.precio_reponer` (campo 19, `Cantidades`; en un campamento, el oro) va solo en las escuadras propias cedidas con soldados que faltan y cuya reposición pasaría hoy todo salvo el pago (tecnología, edificio, población o reclutas); si no se puede, vacío. Sale del mismo cálculo que la orden (`reposicion_en_residencia`).
+
 ## 12. Parámetros
 
 Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19): las velocidades de las tropas son las calibradas (×1,5 sobre las del motor TypeScript: montada 42 (84 desde el 2026-10-27, decisión del autor: la caballería va al doble), ligera 30, media 24, pesada 18) y el catálogo incluye a los **Mineros** (27 tropas; 37 desde el 2026-11-12, con las diez de las Eras IV y V). Los números de balance de combate y de ración de `MILITAR` están en [`Combate.md`](Combate.md) §12.
@@ -1640,7 +1650,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
 [
   "asentamiento.forja_configurada", "heroe.almacen_personal", "heroe.botin", "heroe.creado", "heroe.equipo_cambiado", "heroe.herido", "heroe.nivel_subio", "heroe.objeto_comprado", "heroe.objeto_forjado",
   "heroe.objeto_usado", "heroe.objeto_vendido", "heroe.puntos_repartidos", "heroe.reubicado", "heroe.sale_del_mundo", "heroe.se_desconecta", "heroe.viveres", "heroe.vuelve_al_mundo",
-  "reclutamiento.cierre_a_ciudadanos", "tropas.desercion", "tropas.reclutadas"
+  "escuadra.repuesta_a_distancia", "reclutamiento.cierre_a_ciudadanos", "tropas.desercion", "tropas.reclutadas"
 ]
 ```
 <!-- /eventos -->

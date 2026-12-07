@@ -243,6 +243,9 @@ pub enum Comando {
     /// Recluta tropa en una plaza (las 11 condiciones de `reclutarTropa`) o repone la escuadra que ya se tiene. `creadas` lleva el id de la
     /// escuadra si es nueva.
     ReclutarTropa { asentamiento: u64, heroe: u64, tropa: Tropa },
+    /// Repone hasta completa una escuadra propia **cedida** (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una caravana), desde donde esté el héroe: paga de su
+    /// almacén personal y toma la población de su residencia, como reclutar esa tropa allí, y los soldados aparecen al instante donde está la escuadra (Peticiones_Playtest §4; código 248).
+    ReponerCedida { heroe: u64, escuadra: u64 },
     /// Recluta tropa en el campamento donde reside el héroe, con el oro de su almacén personal o el de su columna. `creadas` lleva el id de la
     /// escuadra si es nueva.
     ReclutarEnCampamento { heroe: u64, tropa: Tropa, pagar_con: PagarCon },
@@ -829,6 +832,7 @@ impl Comando {
             | Comando::RepartirPuntos { .. }
             | Comando::OrdenarEscuadras { .. }
             | Comando::ElegirFormacion { .. }
+            | Comando::ReponerCedida { .. }
             | Comando::EquiparObjeto { .. }
             | Comando::DesequiparObjeto { .. }
             | Comando::GuardarObjeto { .. }
@@ -1289,6 +1293,7 @@ impl Comando {
             | Comando::RepartirPuntos { heroe, .. }
             | Comando::OrdenarEscuadras { heroe, .. }
             | Comando::ElegirFormacion { heroe, .. }
+            | Comando::ReponerCedida { heroe, .. }
             | Comando::EquiparObjeto { heroe, .. }
             | Comando::DesequiparObjeto { heroe, .. }
             | Comando::GuardarObjeto { heroe, .. }
@@ -2012,6 +2017,11 @@ impl Peticion {
                 w.u8(209);
                 w.u64(*caravana);
                 w.texto(nombre);
+            }
+            Comando::ReponerCedida { heroe, escuadra } => {
+                w.u8(248);
+                w.u64(*heroe);
+                w.u64(*escuadra);
             }
             Comando::ElegirFormacion { heroe, escuadra, formacion } => {
                 w.u8(221);
@@ -3273,6 +3283,7 @@ impl Peticion {
             207 => Comando::CerrarSesion { heroe: r.u64()? },
             208 => Comando::ComprarEnCampamento { heroe: r.u64()?, campamento: r.u32()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, pagar_con: Some(pagar_con_de_u8(r.u8()?)?) },
             209 => Comando::RenombrarCaravana { caravana: r.u64()?, nombre: r.texto()? },
+            248 => Comando::ReponerCedida { heroe: r.u64()?, escuadra: r.u64()? },
             221 => Comando::ElegirFormacion { heroe: r.u64()?, escuadra: r.u64()?, formacion: r.texto()? },
             222 => Comando::EquiparObjeto { heroe: r.u64()?, casilla: r.u32()? },
             223 => Comando::DesequiparObjeto { heroe: r.u64()?, hueco: hueco_de_u8(r.u8()?)? },
@@ -3718,6 +3729,8 @@ pub mod rechazos {
     /// De visita en una plaza de tu Facción (2026-11-04): la escuadra que dejas en su guarnición o cedes de escolta tiene que ir en la columna con la que entraste.
     pub const ESCUADRA_FUERA_DE_TU_COLUMNA: &str = "escuadra.fuera_de_tu_columna";
     pub const ESCUADRA_EN_BATALLA: &str = "escuadra.en_batalla";
+    /// `reponerCedida`: la escuadra no está cedida (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una caravana): la de tu base se repone reclutando allí.
+    pub const ESCUADRA_NO_CEDIDA: &str = "escuadra.no_cedida";
     /// `elegirFormacion`: no hay ninguna familia de formación con ese id en `FORMACIONES` (Heroe_Y_Tropa §10.4).
     pub const FORMACION_DESCONOCIDA: &str = "formacion.desconocida";
     /// `elegirFormacion`: la tecnología de la Facción del héroe no permite esa familia de formación (las cerradas piden Disciplina de formación).
@@ -4565,6 +4578,7 @@ mod pruebas {
             Comando::CerrarSesion { heroe: 2 },
             Comando::RenombrarCaravana { caravana: 4, nombre: "La de Tirinto".into() },
             Comando::ElegirFormacion { heroe: 2, escuadra: 5, formacion: "testudo".into() },
+            Comando::ReponerCedida { heroe: 2, escuadra: 5 },
             Comando::EquiparObjeto { heroe: 2, casilla: 71 },
             Comando::DesequiparObjeto { heroe: 2, hueco: Hueco::Casco },
             Comando::DesequiparObjeto { heroe: 2, hueco: Hueco::Montura },

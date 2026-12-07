@@ -133,6 +133,33 @@ pub fn reserva_de_trigo(r: &Reglas, trigo_que_come: Mil) -> Mil {
     trigo_que_come * r.reclutamiento.horizonte_comida
 }
 
+/// Lo que cuesta reponer a distancia una escuadra cedida: los soldados que faltan, la clase de población que los da y lo que se paga.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reposicion {
+    pub cantidad: i64,
+    pub origen: Origen,
+    pub costo: Costo,
+}
+
+/// Reponer hasta completa una escuadra propia **cedida** (en una guarnición o de escolta) desde la residencia del héroe, sin estar dentro ni con la columna a la puerta (Peticiones_Playtest §4):
+/// las mismas condiciones de plaza que [`reclutar`] (tecnología, población, edificio) y el mismo precio para los `cantidad` soldados que faltan. Quien llama ya comprobó que la escuadra no está
+/// reservada ni completa, paga `costo` de donde toque, resta la población y suma los soldados; aquí no se cambia nada.
+pub fn reponer_a_distancia(r: &Reglas, tropa: Tropa, cantidad: i64, tecnologia_adoptada: bool, edificios: &[Edificio], disponibles: [i64; 3], factor_costo: i64) -> Result<Reposicion, ErrorReclutamiento> {
+    let def = r.tropas.tropa(tropa);
+    if !tecnologia_adoptada {
+        return Err(ErrorReclutamiento::SinTecnologia);
+    }
+    let origen = def.origen();
+    let disponibles = disponibles[origen as usize];
+    if disponibles < cantidad {
+        return Err(ErrorReclutamiento::SinPoblacion { origen, hacen_falta: cantidad, disponibles });
+    }
+    if !edificio_basta(def, edificios) {
+        return Err(ErrorReclutamiento::SinEdificio);
+    }
+    Ok(Reposicion { cantidad, origen, costo: costo(r, def, cantidad, factor_costo) })
+}
+
 /// `reclutarTropa`: comprueba las condiciones en su orden y, si todas se cumplen, paga del almacén, resta la población de su clase y añade la
 /// escuadra (o repone la que hay: moral, nivel y experiencia no cambian). Un rechazo no deja rastro y no gasta ids (`nuevo_id` solo se llama
 /// al crear una escuadra).
