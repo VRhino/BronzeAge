@@ -54,7 +54,7 @@ sigue siendo de la Facción en lo demás (la marca, el tope de permanentes por F
 
 El permanente **cedido** a un Séquito (§6.7) conserva la marca `permanente`: sigue siendo ciudadano marcado de la Facción y cuenta una vez en su tope de permanentes.
 
-El temporal **sigue residiendo en su campamento** y conserva lo que tiene allí; el permanente reside en la plaza que elige quien firma (§5).
+El temporal **sigue residiendo en su campamento** y conserva lo que tiene allí (el del Séquito, no: reside donde su comandante, §3.4); el permanente reside en la plaza que elige quien firma (§5).
 
 ## 3. Quién se ofrece y quién contrata
 
@@ -113,6 +113,8 @@ su Facción) o bandidos u objetivo de una Facción en guerra (atacar). **De qué
 Un **héroe jugador** (no bot), con Facción o sin ella y con cargo o sin él, contrata un mercenario del tablón **para sí**: trabajo `servicio_personal`, objetivo `Heroe(él)` (otro objetivo, `mercenario.objetivo_invalido`), plazo de 1, 3 o 7 días (nunca permanente; `mercenario.plazo_invalido`). El contratante es el héroe (`Contratante::Heroe`); su contrato es **personal**: no cuelga de ninguna plaza. Sus condiciones son las de §3.3 salvo la 1, la 6, la 7 y la espera, que es **por contratante** (`esperas` y `terminados`). Paga él mismo (§5.1): monedas, carro o almacén personal; desde la taberna de la plaza de su Facción solo con monedas (`almacenPlaza` o `fondoPlaza`, `orden.forma_invalida`). La tarifa del tablón es la de siempre, menos el descuento por lealtad de esa pareja (§8.5).
 
 El mercenario entra en su **Séquito**, que tiene las plazas que abre su Mando (§8.4; `Nucleo::plazas_de_sequito`; `Nucleo::sequito_de(heroe)` da sus mercenarios): con el Séquito lleno, `mercenario.sequito_lleno`; un bot no contrata así (`mercenario.solo_jugadores`). Si el comandante tiene Facción, el mercenario recibe en ella la marca `sequito`: no es miembro, no tiene cargos, no alimenta la memoria de mapa de la Facción ni usa los almacenes de plaza (`mercenario.prohibido` al reclutar, cargar, dejar o repostar en ellos). Sin Facción no hay marca; lo público (`Heroe.contratado`) dice `sequito` por el contrato, con o sin ella. Tampoco usa los almacenes de la Facción en pueblos y avanzadas ni en sus caravanas: `cargar_de_pueblo`, `dejar_en_pueblo`, `repostar_en_avanzada`, `depositar_en_avanzada` y `cargar_caravana` son `mercenario.prohibido`, como los de la plaza; comerciar en un mercado y entregar materiales a una obra no se vetan (es comercio y aportación, con lo suyo). No cuenta en las misiones colectivas de la Facción ni de la plaza, ni gana Participación, y no recibe la `FACCION` de su comandante. Si el comandante cambia de Facción, el mercenario le sigue y sus `guardar` caducan; si la deja, pierde la marca.
+
+**Residencia** (petición del playtest 2026-12-07, §2; implementado en Rust). El mercenario del Séquito **reside donde reside su comandante**, plaza o campamento: al firmar pasa a residir ahí, sin enfriamiento, y cada cambio de residencia del comandante (`cambiar_residencia`, `residir_en_campamento`, `dejar_residencia`, `fijar_residencia`, la mudanza por conquista o por ruina) lo muda en el mismo instante, por el único punto del motor por el que pasan todas (`Nucleo::mudar_de_residencia`, que tras mudar al héroe muda a su Séquito personal). Su tropa de campamento va con él, como la del héroe, y entrar con el comandante en su residencia es entrar en la suya (la tropa al campamento); la reposición pagada (§3.6) cuenta también esa tropa. Su campamento base no cambia: al acabar el contrato, sea cual sea el fin, vuelve a él (§7). Los **cedidos** no se mudan: siguen en la plaza de su contrato. Residir en la plaza **no** lo hace residente a efectos de cargos (`Vista::residente`, designar y vetar), misiones de la plaza, guarnición (`escuadras_de_guarnicion`, guarnecer y recoger, avanzadas), comida de la guarnición, nobleza (`residentes_en_el_paso`) ni la lista de casas de la plaza (`casas_compradas`): `Nucleo::reside_como_miembro`. Sí cuenta donde la residencia es de su tropa: salir, defender la plaza con su loadout y ceder la escolta de una caravana. Una partida en marcha se corrige en la siguiente mudanza del comandante.
 
 Un permanente de la Facción puede además llegar al Séquito **cedido** (§6.7); las plazas son las mismas.
 
@@ -229,7 +231,7 @@ id que no es un `Trabajo` del motor hace fallar la carga; quién firma qué va e
 | | Temporal | Permanente |
 |---|---|---|
 | Pago | por adelantado al firmar; no se devuelve nunca; **no llega al mercenario** | pago único al firmar (`permanentePct`, caro a propósito); no se devuelve |
-| Residencia | sigue en su campamento | la plaza que elige quien firma, desde la firma y sin cooldown; después solo cambia con `mudar` (§6.2) |
+| Residencia | sigue en su campamento (el Séquito, donde reside su comandante, §3.4) | la plaza que elige quien firma, desde la firma y sin cooldown; después solo cambia con `mudar` (§6.2) |
 | Duración | uno de los plazos de la tabla, prorrogable | hasta el despido |
 | Órdenes | las que admite su trabajo (§6.4) | todas |
 | Reclutar | no recluta (§3.6) | no recluta (§3.6) |

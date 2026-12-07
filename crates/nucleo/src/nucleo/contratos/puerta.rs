@@ -44,8 +44,14 @@ impl Nucleo {
     }
 
     /// ¿Es `heroe` un mercenario personal de alguien? No usa los almacenes de la plaza de su comandante (Mercenarios_Por_Contrato §3.4); el cedido sí, como el permanente que es.
-    pub(in crate::nucleo) fn es_personal(&self, heroe: u64) -> bool {
+    pub(crate) fn es_personal(&self, heroe: u64) -> bool {
         self.estado.contratos.contratos.get(&heroe).is_some_and(Contrato::es_personal)
+    }
+
+    /// ¿Reside `heroe` en la plaza `plaza` como uno de sus residentes? El mercenario del Séquito reside donde su comandante (Mercenarios_Por_Contrato §3.4) pero no cuenta como residente: ni cargos, ni
+    /// misiones, ni guarnición, ni comida, ni nobleza.
+    pub(in crate::nucleo) fn reside_como_miembro(&self, heroe: u64, plaza: u32) -> bool {
+        self.heroe(heroe).is_some_and(|h| h.heroe.residencia == Some(Residencia::Asentamiento(plaza))) && !self.es_personal(heroe)
     }
 
     /// La plaza de la que cuelga el contrato de `heroe`, si tiene uno que no es personal.

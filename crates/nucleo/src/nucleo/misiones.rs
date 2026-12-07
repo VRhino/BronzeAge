@@ -10,7 +10,6 @@ use crate::estado::Dato;
 use crate::misiones::Dueno;
 use asentamiento::catalogo::Tipo;
 use asentamiento::asentamiento::Evento as EventoEco;
-use militar::heroe::Residencia;
 
 /// El id de un dueño en el contrato: `heroe-N`, `as-N` o `f-N`.
 pub fn id_de_dueno(d: Dueno) -> String {
@@ -242,7 +241,7 @@ impl Nucleo {
             Dueno::Heroe(h) => h == heroe,
             Dueno::Asentamiento(a) => match self.estado.asentamientos.get(&a).and_then(|x| x.cargos.titular(asentamiento::Cargo::Gobernador)) {
                 Some(g) => g == heroe,
-                None => self.heroe(heroe).is_some_and(|h| h.heroe.residencia == Some(Residencia::Asentamiento(a as u32))),
+                None => self.reside_como_miembro(heroe, a as u32),
             },
             Dueno::Faccion(f) => self.estado.politica.facciones.get(f).is_some_and(|x| x.rey == Some(heroe)),
         }

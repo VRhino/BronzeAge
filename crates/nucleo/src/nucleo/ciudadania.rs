@@ -36,7 +36,7 @@ impl Vista for Nucleo {
         self.estado.asentamientos.get(&u64::from(a)).map(|p| p.faccion)
     }
     fn residente(&self, h: u64, a: u32) -> bool {
-        self.heroe(h).is_some_and(|x| x.heroe.residencia == Some(Residencia::Asentamiento(a)))
+        self.reside_como_miembro(h, a)
     }
     fn presente(&self, h: u64, a: u32) -> bool {
         self.heroe(h).is_some_and(|x| x.heroe.presencia.ubicacion == Ubicacion::Asentamiento(a))

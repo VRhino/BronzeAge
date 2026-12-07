@@ -183,7 +183,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.recintos = recintos(id, eco);
     p.trazado = trazado_de(n, id);
 
-    p.casas_compradas = e.militar.residentes_de(id).map(|h| ids::heroe(h.heroe.id)).collect();
+    p.casas_compradas = e.militar.residentes_de(id).filter(|h| !n.es_personal(h.heroe.id)).map(|h| ids::heroe(h.heroe.id)).collect();
     p.presentes_ids = n.heroes().filter(|h| matches!(h.heroe.presencia.ubicacion, Ubicacion::Asentamiento(x) if u64::from(x) == id)).map(|h| ids::heroe(h.heroe.id)).collect();
     let guarnicion: Vec<&militar::escuadra::Escuadra> = n.escuadras_de_guarnicion(id).into_iter().filter(|s| s.con_soldados()).collect();
     p.guarnicion_ids = guarnicion.iter().map(|s| ids::escuadra(s.id)).collect();

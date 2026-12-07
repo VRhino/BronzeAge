@@ -161,10 +161,10 @@ impl Nucleo {
             self.estado.politica.facciones.quitar(mercenario);
         }
         self.tras_cambiar_de_faccion(t, mercenario, antes);
-        // Sin ciudadanía no se reside en una plaza: el permanente vuelve a su campamento base, sin cooldown (también el que una plaza perdida dejó en el campamento más cercano); el temporal
-        // sigue donde reside, que es un campamento.
+        // Sin ciudadanía no se reside en una plaza: el permanente vuelve a su campamento base, sin cooldown (también el que una plaza perdida dejó en el campamento más cercano), y el del Séquito, que
+        // residía con su comandante, también; el temporal sigue donde reside, que es un campamento.
         let base = Some(Residencia::Campamento(c.campamento_base));
-        if self.heroe(mercenario).is_some_and(|h| matches!(h.heroe.residencia, Some(Residencia::Asentamiento(_))) || (c.trabajo == Trabajo::Permanente && h.heroe.residencia != base)) {
+        if self.heroe(mercenario).is_some_and(|h| matches!(h.heroe.residencia, Some(Residencia::Asentamiento(_))) || ((c.trabajo == Trabajo::Permanente || c.es_personal()) && h.heroe.residencia != base)) {
             self.mudar_de_residencia(mercenario, Some(Residencia::Campamento(c.campamento_base)));
         }
         // Y quien está dentro de una plaza, un pueblo o una avanzada que ya no le admite sale al mapa solo, con su carro (5B-1).

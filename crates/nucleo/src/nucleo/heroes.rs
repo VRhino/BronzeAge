@@ -135,7 +135,7 @@ impl Nucleo {
     fn comensales(&self, plaza: u64) -> Vec<(u64, &militar::escuadra::Escuadra)> {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return vec![] };
         let casa = Some(Residencia::Asentamiento(plaza as u32));
-        self.heroes().flat_map(|h| h.heroe.escuadras.iter().filter(move |e| come_de_la_plaza(e, plaza, h.heroe.residencia == casa, &a.economia)).map(move |e| (h.heroe.id, e))).collect()
+        self.heroes().flat_map(|h| h.heroe.escuadras.iter().filter(move |e| come_de_la_plaza(e, plaza, h.heroe.residencia == casa && !self.es_personal(h.heroe.id), &a.economia)).map(move |e| (h.heroe.id, e))).collect()
     }
 
     /// Soldados en pie de la guarnición de la plaza: los que comen de su almacén ([`come_de_la_plaza`]).
@@ -148,7 +148,7 @@ impl Nucleo {
     pub(super) fn residentes_en_el_paso(&self, plaza: u64) -> (Mil, u32) {
         let soldados = self.soldados_de_guarnicion(plaza);
         let racion = if soldados == 0 { 0 } else { racion::racion_guarnicion(&self.estado.reglas.economia.militar, soldados) };
-        (racion, politica::residencia::ciudadanos_para_nobleza(self.estado.militar.residentes.get(&plaza).map_or(0, |ids| ids.len())))
+        (racion, politica::residencia::ciudadanos_para_nobleza(self.estado.militar.residentes.get(&plaza).map_or(0, |ids| ids.iter().filter(|&&h| !self.es_personal(h)).count())))
     }
 
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -668,7 +668,7 @@ impl Nucleo {
     /// ¿Guarnece la escuadra `escuadra` del héroe la plaza `plaza`? La dejada de visita (`Contenedor::Plaza`) o, si reside en ella, la de su campamento asignada a la guarnición.
     fn guarnece_la_plaza(&self, heroe: u64, escuadra: u64, plaza: u64) -> bool {
         let Some(h) = self.heroe(heroe) else { return false };
-        let reside = h.heroe.residencia == Some(Residencia::Asentamiento(plaza as u32));
+        let reside = self.reside_como_miembro(heroe, plaza as u32);
         h.heroe.escuadra(escuadra).is_some_and(|s| s.contenedor == Contenedor::Plaza(plaza) || reside && s.contenedor == Contenedor::Campamento && s.en_guarnicion)
     }
 
@@ -676,7 +676,7 @@ impl Nucleo {
     /// asignada a la guarnición (la misma que la de dentro, con su cupo por héroe, contando también lo que dejó de visita); si no, queda de visita (`Contenedor::Plaza`) como la que deja
     /// quien está dentro sin residir.
     fn guarnecer_desde_la_puerta(&mut self, t: Instante, heroe: u64, plaza: u64, cid: u64, escuadra: u64) -> Result<(), Respuesta> {
-        if self.heroe(heroe).expect("existe").heroe.residencia != Some(Residencia::Asentamiento(plaza as u32)) {
+        if !self.reside_como_miembro(heroe, plaza as u32) {
             return self.dejar_de_visita(t, heroe, plaza, cid, escuadra);
         }
         let v = self.estado.version;
@@ -742,7 +742,7 @@ impl Nucleo {
         if h.presencia.ubicacion != Ubicacion::Asentamiento(plaza as u32) {
             return Err(rechazo(rechazos::GUARNICION_NO_ESTAS_DENTRO, format!("para recogerla hay que estar dentro de {}", ids::asentamiento(plaza))));
         }
-        if h.residencia == Some(Residencia::Asentamiento(plaza as u32)) {
+        if self.reside_como_miembro(heroe, plaza as u32) {
             self.poner_escuadras_en(&[heroe], &[escuadra], Contenedor::Campamento, t);
             self.tr.tocar(Clase::Escuadra, escuadra);
             return Ok(());

@@ -304,6 +304,11 @@ impl Nucleo {
         if let Some(plaza) = residencia {
             self.mudar_de_residencia(mercenario, Some(Residencia::Asentamiento(plaza as u32)));
         }
+        // El Séquito reside donde su comandante, sin enfriamiento (§3.4).
+        if trabajo == Trabajo::ServicioPersonal {
+            let donde = self.heroe(heroe).and_then(|h| h.heroe.residencia);
+            self.mudar_de_residencia(mercenario, donde);
+        }
         let mut contrato = Contrato {
             mercenario,
             contratante,

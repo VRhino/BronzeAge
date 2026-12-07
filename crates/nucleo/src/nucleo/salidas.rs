@@ -569,7 +569,7 @@ impl Nucleo {
     /// Todas las escuadras de la guarnición de la plaza, con soldados o sin ellos: primero las de sus residentes (en su campamento y marcadas), luego las que dejaron de
     /// visita los héroes de su Facción que no residen en ella, por id de héroe.
     pub(crate) fn escuadras_de_guarnicion(&self, plaza: u64) -> Vec<&militar::escuadra::Escuadra> {
-        let residentes = self.estado.militar.residentes_de(plaza).flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.contenedor == Contenedor::Campamento && s.en_guarnicion);
+        let residentes = self.estado.militar.residentes_de(plaza).filter(|h| !self.es_personal(h.heroe.id)).flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.contenedor == Contenedor::Campamento && s.en_guarnicion);
         let de_visita = self.heroes().flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.contenedor == Contenedor::Plaza(plaza));
         residentes.chain(de_visita).collect()
     }
