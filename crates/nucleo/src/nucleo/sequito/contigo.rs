@@ -62,7 +62,7 @@ impl Nucleo {
             Ubicacion::Mercenarios(c) => self.huella_de(Lugar::Campamento(c)),
             Ubicacion::Pueblo(x) => Some((self.posicion_de_pueblo(x)?, self.radio_de_pueblo(self.pueblo(x)?.1))),
             Ubicacion::Avanzada(x) => Some((self.posicion_de_avanzada(x)?, self.radio_de_avanzada(self.avanzada(x)?.1))),
-            Ubicacion::Columna(_) | Ubicacion::Desconectado(_) => None,
+            Ubicacion::Columna(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => None,
         }
     }
 

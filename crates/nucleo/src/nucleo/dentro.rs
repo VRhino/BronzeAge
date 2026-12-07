@@ -50,7 +50,7 @@ fn clase_e_id(lugar: Ubicacion) -> (i64, u64) {
         Ubicacion::Asentamiento(a) => (0, a as u64),
         Ubicacion::Pueblo(x) => (1, x),
         Ubicacion::Avanzada(x) => (2, x),
-        Ubicacion::Columna(_) | Ubicacion::Mercenarios(_) | Ubicacion::Desconectado(_) => unreachable!("solo se echa de una plaza, un pueblo o una avanzada"),
+        Ubicacion::Columna(_) | Ubicacion::Mercenarios(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => unreachable!("solo se echa de una plaza, un pueblo o una avanzada"),
     }
 }
 
@@ -213,7 +213,7 @@ impl Nucleo {
             Ubicacion::Asentamiento(a) => (u64::from(a), self.estado.asentamientos.get(&u64::from(a))?.posicion),
             Ubicacion::Pueblo(x) => (self.pueblo(x)?.0, self.posicion_de_pueblo(x)?),
             Ubicacion::Avanzada(x) => (self.avanzada(x)?.0?, self.posicion_de_avanzada(x)?),
-            Ubicacion::Columna(_) | Ubicacion::Mercenarios(_) | Ubicacion::Desconectado(_) => return None,
+            Ubicacion::Columna(_) | Ubicacion::Mercenarios(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => return None,
         };
         if self.puede_entrar_en_plaza(heroe, plaza) {
             return None;

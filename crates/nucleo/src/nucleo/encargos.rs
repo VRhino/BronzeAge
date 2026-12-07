@@ -14,6 +14,7 @@
 //! y tiempos que en una plaza propia. Sin Mercado activo da la vuelta con lo que lleva. Si es propia o ajena, y si tiene Mercado, se mira al empezar cada paso y no se guarda.
 
 use super::*;
+use super::escolta_mercenaria::Sale;
 use crate::estado::SucesoComercio;
 use crate::estado_comercio::entidad_caravana;
 use crate::nucleo::flota::rechazo_de_caravana;
@@ -608,6 +609,7 @@ impl Nucleo {
         let origen = u64::from(self.estado.comercio.flota[i].origen);
         let Ok((carga, escolta)) = self.estado.comercio.flota[i].terminar_encargo() else { return };
         self.devolver_escolta(&escolta);
+        self.sacar_mercenarios(t, id, Sale::EnLaPlaza);
         let volcado = self.estado.asentamientos.get_mut(&origen).map_or(0, |a| carga.iter().map(|(&r, &n)| a.economia.almacen.agregar(r, n)).sum::<Mil>());
         self.tr.tocar(Clase::Caravana, id);
         self.tr.tocar(Clase::Asentamiento, origen);

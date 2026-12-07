@@ -309,7 +309,7 @@ impl Nucleo {
                     Ubicacion::Asentamiento(a) => Some(u64::from(a)),
                     Ubicacion::Pueblo(x) => self.pueblo(x).map(|(m, _)| m),
                     Ubicacion::Avanzada(x) => self.avanzada(x).and_then(|(m, _)| m),
-                    Ubicacion::Columna(_) | Ubicacion::Mercenarios(_) | Ubicacion::Desconectado(_) => None,
+                    Ubicacion::Columna(_) | Ubicacion::Mercenarios(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => None,
                 };
                 plaza.is_some_and(|p| movidas.contains(&p) || ciudadanos.contains(&h.heroe.id))
             })

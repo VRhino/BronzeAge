@@ -187,6 +187,7 @@ pub(super) fn ubicacion(u: Ubicacion) -> pb::UbicacionHeroe {
         Ubicacion::Mercenarios(c) => pb::ubicacion_heroe::Donde::CampamentoId(ids::campamento(c)),
         Ubicacion::Pueblo(p) => pb::ubicacion_heroe::Donde::PuebloId(ids::pueblo(p)),
         Ubicacion::Avanzada(a) => pb::ubicacion_heroe::Donde::AvanzadaId(ids::avanzada(a)),
+        Ubicacion::Caravana(k) => pb::ubicacion_heroe::Donde::CaravanaId(ids::caravana(k)),
         Ubicacion::Desconectado(p) => pb::ubicacion_heroe::Donde::DesconectadoEn(punto(p)),
     };
     pb::UbicacionHeroe { donde: Some(donde) }
@@ -527,6 +528,7 @@ pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
         Ubicacion::Pueblo(p) => Some(ids::pueblo(p)),
         Ubicacion::Avanzada(a) => Some(ids::avanzada(a)),
         Ubicacion::Mercenarios(c) => Some(ids::campamento(c)),
+        Ubicacion::Caravana(k) => Some(ids::caravana(k)),
         Ubicacion::Columna(_) | Ubicacion::Desconectado(_) => None,
     });
     x
@@ -621,12 +623,26 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
                 pb::GuarnicionInforme { tropa_id: tropa, cantidad, heroe_id: ids::heroe(s.heroe) }
             })
             .collect(),
+        escolta_mercenarios: c
+            .escolta_mercenarios
+            .iter()
+            .map(|&m| pb::MercenarioEnCaravana {
+                heroe_id: ids::heroe(m),
+                escuadras: n
+                    .heroe(m)
+                    .map(|h| h.heroe.escuadras.iter().filter(|s| matches!(s.contenedor, militar::escuadra::Contenedor::Ejercito(_)) && s.con_soldados()))
+                    .into_iter()
+                    .flatten()
+                    .map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: s.cantidad.max(0) as u32, heroe_id: ids::heroe(m) })
+                    .collect(),
+            })
+            .collect(),
         reservada_manual: c.reservada_manual,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,
         encargo: c.encargo.as_ref().map(encargo),
         nombre: Some(c.nombre.clone()).filter(|x| !x.is_empty()),
-        escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty(),
+        escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty() || !c.escolta_mercenarios.is_empty(),
         // Los peajes que le quedan a la ida, con el instante en que los paga (paridad P7): al entrar en la ciudad de escala (bloque E, 2026-11-23) o, si no
         // entra en ella, cuando su plan cruza su zona. Se cobran solo en tránsito.
         peajes: match (&c.plan, c.estado) {

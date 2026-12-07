@@ -153,6 +153,8 @@ impl Nucleo {
         if let Some(cesion) = self.estado.contratos.cesiones.remove(&mercenario) {
             self.tr.tocar(Clase::Heroe, cesion.a);
         }
+        // En ruta, sale de la caravana donde esté, como al acabar cualquier contrato en el mapa.
+        self.salir_de_su_caravana(t, mercenario);
         self.separar_de_su_columna(t, mercenario);
         // Sale de la Facción en el mismo instante. Si ya no es ciudadano marcado de ella (la administración, una anexión o una fusión) no hay de qué sacarlo, pero su copia en el héroe sí
         // se pone al día: el traslado de una Facción no la toca en los marcados.

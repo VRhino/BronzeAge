@@ -100,7 +100,7 @@ impl Nucleo {
             Comando::UnirseAConvocatoria { heroe, convocatoria, .. } if self.es_marcado(*heroe) => self.pide_orden(*heroe, TipoOrden::Unirse, Objetivo::Convocatoria(*convocatoria)),
             Comando::UnirseABatalla { heroe, batalla, lado, .. } => self.pide_orden_en_batalla(t, *heroe, *batalla, *lado),
             Comando::AdjuntarCaravana { caravana, ejercito } => self.pide_orden(self.ejercito(*ejercito)?.columna.lider, TipoOrden::Guardar, Objetivo::Caravana(*caravana)),
-            Comando::AsignarEscolta { caravana, heroe, .. } => self.pide_orden(*heroe, TipoOrden::Guardar, Objetivo::Caravana(*caravana)),
+            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::EntrarEnCaravana { heroe, caravana } => self.pide_orden(*heroe, TipoOrden::Guardar, Objetivo::Caravana(*caravana)),
             Comando::GuarnecerAvanzada { heroe, avanzada, .. } => self.pide_orden(*heroe, TipoOrden::Guardar, Objetivo::Avanzada(*avanzada)),
             Comando::CederLiderazgo { sucesor, .. } => self.es_marcado(*sucesor).then(|| Respuesta::rechazo(rechazos::MERCENARIO_MARCADO, "un mercenario contratado no recibe el mando de un ejército", self.estado.version)),
             Comando::CrearFaccion { .. }
@@ -201,6 +201,8 @@ impl Nucleo {
             | Comando::RetirarGuarnicion { .. }
             | Comando::PasarAViveres { .. }
             | Comando::QuitarEscolta { .. }
+            | Comando::AnadirMercenarioACaravana { .. }
+            | Comando::QuitarMercenarioDeCaravana { .. }
             | Comando::Desconectarse { .. }
             | Comando::CerrarSesion { .. }
             | Comando::Conectarse { .. }

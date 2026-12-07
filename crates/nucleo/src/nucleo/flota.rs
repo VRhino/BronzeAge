@@ -7,6 +7,7 @@
 //! Una caravana que queda libre (se cancela su preparación, se le monta el primer animal, se libera de la reserva, vuelve vacía a su origen o
 //! llega a casa) hace que su plaza reevalúe el reparto a los trueques activos (`Nucleo::reparto_de_plaza`).
 
+use super::escolta_mercenaria::Sale;
 use super::*;
 use crate::estado::{Dato, SucesoComercio};
 use crate::estado_comercio::{entidad_caravana, entidad_trueque};
@@ -191,7 +192,7 @@ impl Nucleo {
             Comando::PrepararCaravana { caravana, destino, carga, salir_en, escolta } => self.preparar_caravana(t, p, *caravana, *destino, carga, *salir_en, escolta.as_ref()),
             Comando::CancelarCaravana { caravana } => {
                 let (i, origen) = self.caravana_de_orden(p, *caravana)?;
-                let (devuelto, perdido) = self.cancelar_preparacion(i, origen).map_err(de_caravana)?;
+                let (devuelto, perdido) = self.cancelar_preparacion(t, i, origen).map_err(de_caravana)?;
                 self.invalidar_comercio(entidad_caravana(*caravana));
                 self.tr.tocar(Clase::Asentamiento, origen);
                 self.emitir_comercio(t, EventoComercio::CaravanaCancelada { caravana: *caravana }, vec![origen], &[("devuelto", devuelto), ("perdido", perdido)]);
@@ -326,7 +327,7 @@ impl Nucleo {
 
     /// Cancela la preparación de la caravana `i`: su carga vuelve al almacén del origen, topada por su capacidad. Devuelve lo que entró y lo que
     /// no cupo (que se pierde).
-    fn cancelar_preparacion(&mut self, i: usize, origen: u64) -> Result<(Mil, Mil), ErrorCaravana> {
+    fn cancelar_preparacion(&mut self, t: Instante, i: usize, origen: u64) -> Result<(Mil, Mil), ErrorCaravana> {
         let Estado { comercio, asentamientos, .. } = &mut self.estado;
         let almacen = &mut asentamientos.get_mut(&origen).expect("existe").economia.almacen;
         let llevaba = comercio.flota[i].contenido.clone();
@@ -334,6 +335,8 @@ impl Nucleo {
         let escolta = comercio.flota[i].cancelar(almacen)?;
         let devuelto: Mil = llevaba.keys().map(|&r| almacen.cantidad(r) - antes[&r]).sum();
         self.devolver_escolta(&escolta);
+        // Sus mercenarios salen de la caravana, dentro de la plaza, como la escolta de tropas vuelve al campamento.
+        self.sacar_mercenarios(t, self.estado.comercio.flota[i].id, Sale::EnLaPlaza);
         Ok((devuelto, total(&llevaba) - devuelto))
     }
 
@@ -495,6 +498,8 @@ impl Nucleo {
     /// ella, que se pierde con sus carros (M10).
     pub(super) fn perder_caravana(&mut self, t: Instante, id: u64) -> Mercancia {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return Mercancia::new() };
+        // Sus mercenarios salen al mapa donde estaba, como los soldados de su escolta que sobreviven (Peticiones del playtest 2026-12-07, §7).
+        self.sacar_mercenarios(t, id, Sale::AlMapa);
         let c = self.estado.comercio.flota.remove(i);
         self.tr.tocar(Clase::Caravana, id);
         self.devolver_escolta(&c.escolta);
@@ -536,7 +541,7 @@ impl Nucleo {
             self.perder_caravana(t, id);
             return;
         }
-        let Ok((devuelto, perdido)) = self.cancelar_preparacion(i, origen) else { return };
+        let Ok((devuelto, perdido)) = self.cancelar_preparacion(t, i, origen) else { return };
         self.tr.tocar(Clase::Caravana, id);
         self.invalidar_comercio(entidad_caravana(id));
         self.tr.tocar(Clase::Asentamiento, origen);

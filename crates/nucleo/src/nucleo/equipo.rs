@@ -84,7 +84,7 @@ impl Nucleo {
         let (v, h) = (self.estado.version, &self.heroe(heroe).expect("existe").heroe);
         match h.presencia.ubicacion {
             Ubicacion::Asentamiento(_) | Ubicacion::Pueblo(_) | Ubicacion::Mercenarios(_) => {}
-            Ubicacion::Columna(_) | Ubicacion::Avanzada(_) | Ubicacion::Desconectado(_) => {
+            Ubicacion::Columna(_) | Ubicacion::Avanzada(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => {
                 return Err(Respuesta::rechazo(rechazos::EQUIPO_FUERA_DE_LUGAR, "el equipo se cambia dentro de una plaza, un pueblo o un campamento", v));
             }
         }

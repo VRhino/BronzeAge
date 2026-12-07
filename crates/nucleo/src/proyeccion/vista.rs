@@ -669,7 +669,7 @@ impl<'n> Mirada<'n> {
             faccion_id: e.asentamientos.get(&u64::from(c.origen)).map(|a| ids::faccion(a.faccion)),
             posicion: Some(punto(p)),
             plan: (!tramo.is_empty()).then(|| plan(&Plan::nuevo(plan_.generacion, tramo))),
-            escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty(),
+            escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty() || !c.escolta_mercenarios.is_empty(),
             recursos_avistados: recursos,
             ..Default::default()
         }

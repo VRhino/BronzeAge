@@ -292,6 +292,13 @@ pub enum Comando {
     AsignarEscolta { caravana: u64, heroe: u64, escuadras: Vec<u64> },
     /// Retira la escolta que cedió el héroe (todas sus cedidas si `escuadras` es `None`).
     QuitarEscolta { caravana: u64, heroe: u64, escuadras: Option<Vec<u64>> },
+    /// Quien arma la caravana, parada en su origen (`Disponible`, o `Esperando` con encargo), mete en ella a un mercenario presente en la plaza, de su Séquito o del pool que puede mandar: entra con su columna
+    /// entera, fuera del mapa, sin gastar el cupo de Liderazgo de la escolta de tropas (Peticiones del playtest 2026-12-07, §7; código 163).
+    AnadirMercenarioACaravana { heroe: u64, caravana: u64, mercenario: u64 },
+    /// Quien lo puso (su comandante o quien firmó su contrato de plaza) saca a `mercenario` de la caravana: en el origen queda en la plaza; en ruta, en el mapa donde esté la caravana (código 166).
+    QuitarMercenarioDeCaravana { heroe: u64, caravana: u64, mercenario: u64 },
+    /// Lo da el motor al mercenario con la orden `guardar` de esa caravana: entra en ella desde la plaza de su origen o, en el mapa, a `radioEncuentro` (código 167; no es una orden de sesión).
+    EntrarEnCaravana { heroe: u64, caravana: u64 },
     /// Pide salir del mundo: el evento de salida vence a `retardoDesconexionMs` (la caída del cliente; la manda el servidor al cerrarse el socket del jugador).
     Desconectarse { heroe: u64 },
     /// Cancela la salida pendiente o vuelve al mundo.
@@ -846,6 +853,9 @@ impl Comando {
             | Comando::PasarAViveres { .. }
             | Comando::AsignarEscolta { .. }
             | Comando::QuitarEscolta { .. }
+            | Comando::AnadirMercenarioACaravana { .. }
+            | Comando::QuitarMercenarioDeCaravana { .. }
+            | Comando::EntrarEnCaravana { .. }
             | Comando::Desconectarse { .. }
             | Comando::CerrarSesion { .. }
             | Comando::ComprarEnCampamento { .. }
@@ -1277,8 +1287,12 @@ impl Comando {
                 i.heroes.extend([*heroe, *solicitante]);
                 i.ejercitos.push(*ejercito);
             }
-            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } => {
+            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::EntrarEnCaravana { heroe, caravana } => {
                 i.heroes.push(*heroe);
+                i.caravanas.push(*caravana);
+            }
+            Comando::AnadirMercenarioACaravana { heroe, caravana, mercenario } | Comando::QuitarMercenarioDeCaravana { heroe, caravana, mercenario } => {
+                i.heroes.extend([*heroe, *mercenario]);
                 i.caravanas.push(*caravana);
             }
             Comando::ComprarEnCampamento { heroe, .. }
@@ -2000,6 +2014,23 @@ impl Peticion {
                 w.u64(*heroe);
                 w.bool(escuadras.is_some());
                 lista_u64(&mut w, escuadras.as_deref().unwrap_or_default());
+            }
+            Comando::AnadirMercenarioACaravana { heroe, caravana, mercenario } => {
+                w.u8(163);
+                w.u64(*heroe);
+                w.u64(*caravana);
+                w.u64(*mercenario);
+            }
+            Comando::QuitarMercenarioDeCaravana { heroe, caravana, mercenario } => {
+                w.u8(166);
+                w.u64(*heroe);
+                w.u64(*caravana);
+                w.u64(*mercenario);
+            }
+            Comando::EntrarEnCaravana { heroe, caravana } => {
+                w.u8(167);
+                w.u64(*heroe);
+                w.u64(*caravana);
             }
             Comando::Desconectarse { heroe } => {
                 w.u8(63);
@@ -3076,6 +3107,9 @@ impl Peticion {
                 let ids = leer_lista_u64(&mut r)?;
                 Comando::QuitarEscolta { caravana, heroe, escuadras: con_ids.then_some(ids) }
             }
+            163 => Comando::AnadirMercenarioACaravana { heroe: r.u64()?, caravana: r.u64()?, mercenario: r.u64()? },
+            166 => Comando::QuitarMercenarioDeCaravana { heroe: r.u64()?, caravana: r.u64()?, mercenario: r.u64()? },
+            167 => Comando::EntrarEnCaravana { heroe: r.u64()?, caravana: r.u64()? },
             63 => Comando::Desconectarse { heroe: r.u64()? },
             64 => Comando::Conectarse { heroe: r.u64()? },
             65 => Comando::FijarTecnologias { faccion: r.u32()?, tecnologias: (0..r.cuenta()?).map(|_| r.texto()).collect::<Result<_, _>>()? },
@@ -3645,6 +3679,12 @@ pub mod rechazos {
     pub const MERCENARIO_SIN_CONTRATO: &str = "mercenario.sin_contrato";
     /// Lo pedido no vale para su tipo de contrato (prorrogar un permanente, mudar a un temporal).
     pub const MERCENARIO_TIPO_DE_CONTRATO: &str = "mercenario.tipo_de_contrato";
+    /// El mercenario que se mete en una caravana no está donde puede entrar: en la plaza de su origen con la caravana parada allí, o en el mapa a `radioEncuentro` de ella (Peticiones del playtest 2026-12-07, §7).
+    pub const MERCENARIO_NO_ESTA_PRESENTE: &str = "mercenario.no_esta_presente";
+    /// El mercenario ya va dentro de otra caravana.
+    pub const MERCENARIO_YA_VA_EN_CARAVANA: &str = "mercenario.ya_va_en_caravana";
+    /// El mercenario que se quiere sacar de una caravana no va en ella.
+    pub const MERCENARIO_NO_VA_EN_LA_CARAVANA: &str = "mercenario.no_va_en_la_caravana";
     /// Un marcado intenta algo que solo hace con una orden que se lo permita.
     pub const MERCENARIO_SIN_ORDEN: &str = "mercenario.sin_orden";
     /// La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato.
@@ -4573,6 +4613,9 @@ mod pruebas {
             Comando::QuitarEscolta { caravana: 1, heroe: 2, escuadras: None },
             Comando::QuitarEscolta { caravana: 1, heroe: 2, escuadras: Some(vec![]) },
             Comando::QuitarEscolta { caravana: 1, heroe: 2, escuadras: Some(vec![5]) },
+            Comando::AnadirMercenarioACaravana { heroe: 2, caravana: 1, mercenario: 8 },
+            Comando::QuitarMercenarioDeCaravana { heroe: 2, caravana: 1, mercenario: 8 },
+            Comando::EntrarEnCaravana { heroe: 8, caravana: 1 },
             Comando::Desconectarse { heroe: 2 },
             Comando::Conectarse { heroe: 2 },
             Comando::CerrarSesion { heroe: 2 },

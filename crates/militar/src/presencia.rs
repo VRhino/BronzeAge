@@ -18,6 +18,8 @@ pub enum Ubicacion {
     Pueblo(u64),
     /// Dentro de una avanzada (Entrar con todo, 2026-10-22): igual que en un pueblo.
     Avanzada(AvanzadaId),
+    /// Dentro de una caravana como escolta de mercenarios (Peticiones del playtest 2026-12-07, §7): con su columna entera, fuera del mapa, y su posición es la de la caravana.
+    Caravana(u64),
     /// Fuera del mundo, solo si salió con su columna: dónde reaparecerá.
     Desconectado(Punto),
 }

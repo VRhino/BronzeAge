@@ -173,7 +173,7 @@ impl Nucleo {
             Ubicacion::Asentamiento(a) => self.estado.asentamientos.get(&u64::from(a)).map(|p| p.posicion),
             Ubicacion::Pueblo(x) => self.posicion_de_pueblo(x),
             Ubicacion::Avanzada(x) => self.posicion_de_avanzada(x),
-            Ubicacion::Columna(_) | Ubicacion::Desconectado(_) => None,
+            Ubicacion::Columna(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => None,
         };
         if let Some(puerta) = puerta_del_lugar {
             self.salir_al_mapa(t, mercenario, puerta);

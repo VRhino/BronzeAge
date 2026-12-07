@@ -14,7 +14,7 @@
 //! tipo u8 · origen u32 · destino opt_u64 · contenido{carga} · carros{n u64 · n × (tipo u8, animal u8: 255 ninguno)} · estado u8 ·
 //! posición · ruta{n u64 · n × punto} · costes{n u64 · n × i64} · plan{bool · generación u32 · n u32 · n × (punto, instante i64)} · peajes{n u64 · n × (ciudad u32,
 //! progreso i64)} · escalas{n u64 · n × (plaza u32, entra i64, sale i64)} (BAN68) · origen_acuerdo{bool · id u64 · lado u8} · prepara_hasta opt_i64 · escolta{n u64 · n × (id u64, héroe u64, liderazgo
-//! i64)} · reservada_manual bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64 · de_campamento bool · encargo{bool · modo u8 ·
+//! i64)} · escolta_mercenarios{n u64 · n × héroe u64} (mercenarios en la escolta, 2026-12-07) · reservada_manual bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64 · de_campamento bool · encargo{bool · modo u8 ·
 //! destino u32 · salir_en opt_i64 · parada del origen · parada del destino · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64 · detener bool (estos dos desde BAN56) · llego_en opt_i64 (BAN67) · mas{n u64 · n × (plaza u32, parada)} · tramo u8 (BAN69)} (BAN52) · nombre texto (BAN55) · ultima_salida i64`.
 //! Una parada: `recoger{n u64 · n × (recurso u8, cantidad i64, precio_max opt_i64)} · esperar_existencias bool · dejar{n u64 · n × (recurso u8, tope opt_i64,
 //! precio_min opt_i64)} · desechar_sobrante bool`.
@@ -292,6 +292,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         origen_acuerdo,
         prepara_hasta,
         escolta,
+        escolta_mercenarios,
         reservada_manual,
         anfitriona,
         antes_de_batalla,
@@ -355,6 +356,8 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         w.u64(*heroe);
         w.i64(*liderazgo);
     }
+    w.u64(escolta_mercenarios.len() as u64);
+    escolta_mercenarios.iter().for_each(|&h| w.u64(h));
     w.bool(*reservada_manual);
     w.opt_u64(anfitriona.map(u64::from));
     w.u8(antes_de_batalla.map_or(NINGUNO, estado_caravana_a_u8));
@@ -541,6 +544,10 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         escolta.push(Escuadra { id: r.u64()?, heroe: r.u64()?, liderazgo: r.i64()? });
     }
+    let mut escolta_mercenarios = Vec::new();
+    for _ in 0..r.cuenta()? {
+        escolta_mercenarios.push(r.u64()?);
+    }
     let reservada_manual = r.bool()?;
     let anfitriona = r.opt_u64()?.map(id32).transpose()?;
     let antes_de_batalla = match r.u8()? {
@@ -568,6 +575,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         origen_acuerdo,
         prepara_hasta,
         escolta,
+        escolta_mercenarios,
         reservada_manual,
         anfitriona,
         antes_de_batalla,

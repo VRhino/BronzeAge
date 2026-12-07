@@ -210,6 +210,8 @@ impl Nucleo {
             Ubicacion::Asentamiento(a) => h.residencia != Some(Residencia::Asentamiento(a)),
             // En un pueblo o una avanzada no reside nadie: siempre se está de visita.
             Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) => true,
+            // Dentro de una caravana la columna lo espera fuera del mapa, como en una visita.
+            Ubicacion::Caravana(_) => true,
             Ubicacion::Desconectado(_) => false,
         };
         self.estado.ejercito_de_heroe(heroe).filter(|c| de_visita && self.estado.ejercitos.contains_key(c))
@@ -493,6 +495,7 @@ impl Nucleo {
                     }
                     Ubicacion::Desconectado(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "se sale del mundo desconectándose".into())),
                     Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "en un pueblo o una avanzada se entra con `entrarEnPueblo` o `entrarEnAvanzada`".into())),
+                    Ubicacion::Caravana(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "en una caravana se entra con `anadirMercenarioACaravana`".into())),
                 }
                 let h = self.heroe_mut(*heroe);
                 if h.heroe.presencia.ubicacion == *ubicacion {

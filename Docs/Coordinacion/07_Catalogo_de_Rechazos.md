@@ -335,6 +335,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.recontrato_en_espera` | `MERCENARIO_RECONTRATO_EN_ESPERA` | La Facción lo despidió hace menos de `esperaRecontratoHoras`. |
 | `mercenario.sin_contrato` | `MERCENARIO_SIN_CONTRATO` | No tiene contrato vigente con la Facción de quien lo pide. |
 | `mercenario.tipo_de_contrato` | `MERCENARIO_TIPO_DE_CONTRATO` | Lo pedido no vale para su tipo de contrato (prorrogar un permanente, mudar a un temporal). |
+| `mercenario.no_esta_presente` | `MERCENARIO_NO_ESTA_PRESENTE` | El mercenario que se mete en una caravana no está donde puede entrar: en la plaza de su origen con la caravana parada allí, o en el mapa a `radioEncuentro` de ella (Peticiones del playtest 2026-12-07, §7). |
+| `mercenario.ya_va_en_caravana` | `MERCENARIO_YA_VA_EN_CARAVANA` | El mercenario ya va dentro de otra caravana. |
+| `mercenario.no_va_en_la_caravana` | `MERCENARIO_NO_VA_EN_LA_CARAVANA` | El mercenario que se quiere sacar de una caravana no va en ella. |
 | `mercenario.sin_orden` | `MERCENARIO_SIN_ORDEN` | Un marcado intenta algo que solo hace con una orden que se lo permita. |
 | `mercenario.orden_fuera_de_contrato` | `MERCENARIO_ORDEN_FUERA_DE_CONTRATO` | La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato. |
 | `mercenario.orden_de_mas_rango` | `MERCENARIO_ORDEN_DE_MAS_RANGO` | Ya tiene una orden de un cargo de más rango que el de quien ordena. |

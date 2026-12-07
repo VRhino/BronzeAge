@@ -61,9 +61,9 @@ pub struct Vista {
     pub a_la_vista: bool,
     /// Lleva tropa que dejar en una guarnición o ceder a una escolta.
     pub tropa_libre: bool,
-    /// Reside en la plaza de la que sale la caravana que escolta (`escoltar`: solo quien reside ahí cede su tropa; los demás la acompañan con su ejército).
-    pub reside_en_el_origen: bool,
-    /// Ya va dentro de lo que acompaña (`unirse`).
+    /// La caravana que escolta está parada en su plaza de origen (`guardar` caravana: entra en ella desde dentro de la plaza; en ruta, la alcanza).
+    pub caravana_parada: bool,
+    /// Ya va dentro de lo que acompaña (`unirse`, `guardar` una caravana).
     pub unido: bool,
 }
 
@@ -82,7 +82,7 @@ pub enum Paso {
     Entrar,
     /// Deja su tropa en la guarnición del pueblo o de la avanzada que guarda.
     Guarnecer,
-    /// Escolta la caravana: cede su tropa o se engancha con su ejército.
+    /// Entra en la caravana que escolta, con su columna entera: desde la plaza de su origen o, en ruta, a `radioEncuentro` de ella.
     Escoltar,
     /// Se une a la convocatoria o al ejército.
     Unirse,
@@ -121,7 +121,8 @@ pub fn paso(v: &Vista) -> Paso {
         (Guardar, Plaza(_)) => hasta_dentro(Paso::Nada),
         (Guardar, Pueblo(_)) => hasta_dentro(con_tropa(Paso::Guarnecer)),
         (Guardar, Avanzada(_)) => hasta_el_alcance(con_tropa(Paso::Guarnecer)),
-        (Guardar, Caravana(_)) if v.reside_en_el_origen => hasta_dentro(con_tropa(Paso::Escoltar)),
+        (Guardar, Caravana(_)) if v.unido => Paso::Nada,
+        (Guardar, Caravana(_)) if v.caravana_parada => hasta_dentro(Paso::Escoltar),
         (Guardar, Caravana(_)) => hasta_el_alcance(Paso::Escoltar),
         (IrA, _) => hasta_el_alcance(Paso::Nada),
         (Atacar, _) => hasta_el_alcance(Paso::Atacar),
@@ -202,7 +203,7 @@ mod pruebas {
 
     /// Una vista de quien guarda la plaza 7 desde el mapa, lejos, quieto y con tropa; cada prueba cambia lo que le importa.
     fn vista(tipo: TipoOrden, objetivo: Objetivo) -> Vista {
-        Vista { tipo, objetivo, sitio: Sitio::Mapa, al_alcance: false, en_marcha: false, persiguiendo: false, objetivo_en_marcha: false, a_la_vista: false, tropa_libre: true, reside_en_el_origen: false, unido: false }
+        Vista { tipo, objetivo, sitio: Sitio::Mapa, al_alcance: false, en_marcha: false, persiguiendo: false, objetivo_en_marcha: false, a_la_vista: false, tropa_libre: true, caravana_parada: false, unido: false }
     }
 
     #[test]
@@ -245,13 +246,13 @@ mod pruebas {
     }
 
     #[test]
-    fn la_escolta_la_cede_quien_reside_dentro_y_los_demas_van_a_su_puerta() {
+    fn la_escolta_entra_desde_la_plaza_con_la_caravana_parada_o_la_alcanza_en_ruta() {
         let v = vista(TipoOrden::Guardar, Objetivo::Caravana(2));
-        let residente = Vista { reside_en_el_origen: true, ..v };
-        assert_eq!((paso(&residente), paso(&Vista { al_alcance: true, ..residente })), (Paso::Marchar, Paso::Entrar));
-        assert_eq!(paso(&Vista { sitio: Sitio::EnSuObjetivo, ..residente }), Paso::Escoltar);
-        assert_eq!(paso(&Vista { sitio: Sitio::EnSuObjetivo, tropa_libre: false, ..residente }), Paso::Nada);
-        assert_eq!((paso(&v), paso(&Vista { al_alcance: true, ..v })), (Paso::Marchar, Paso::Escoltar), "el temporal se engancha con su ejército sin entrar");
+        let parada = Vista { caravana_parada: true, ..v };
+        assert_eq!((paso(&parada), paso(&Vista { al_alcance: true, ..parada })), (Paso::Marchar, Paso::Entrar));
+        assert_eq!(paso(&Vista { sitio: Sitio::EnSuObjetivo, ..parada }), Paso::Escoltar);
+        assert_eq!((paso(&v), paso(&Vista { al_alcance: true, ..v })), (Paso::Marchar, Paso::Escoltar), "en ruta entra al alcanzarla, sin entrar en ningún sitio");
+        assert_eq!(paso(&Vista { unido: true, ..v }), Paso::Nada, "ya va dentro");
     }
 
     #[test]

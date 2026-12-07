@@ -68,6 +68,7 @@ mod cronica;
 mod dentro;
 mod diplomacia;
 mod encargos;
+mod escolta_mercenaria;
 mod equipo;
 mod espacio;
 mod experiencia;
@@ -1202,6 +1203,9 @@ impl Nucleo {
             | Comando::Juramentar { .. }
             | Comando::ElegirPremioDeTropa { .. }
             | Comando::ElegirPiezaDeMercenario { .. }
+            | Comando::AnadirMercenarioACaravana { .. }
+            | Comando::QuitarMercenarioDeCaravana { .. }
+            | Comando::EntrarEnCaravana { .. }
             | Comando::RepartirPuntosDeMercenario { .. } => match self.ejecutar_contratos(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

@@ -924,6 +924,7 @@ message UbicacionHeroe {
     Punto desconectado_en = 4;           // fuera del mundo (solo si salió con su columna)
     string pueblo_id = 5;                // dentro de un pueblo extractor (entrar con todo: su columna queda fuera del mapa)
     string avanzada_id = 6;              // dentro de una avanzada
+    string caravana_id = 7;              // dentro de una caravana como escolta de mercenarios (2026-12-07): con su columna fuera del mapa; su posición es la de la caravana
   }
 }
 
@@ -1216,6 +1217,16 @@ message Caravana {
   // 2026-11-07 (pedido del cliente, aprobado por el autor): la escolta escuadra a escuadra, en el orden de `escolta_ids`: tropa, soldados y de qué héroe es
   // (como `Asentamiento.guarnicion`). Viaja allí donde viaja `escolta_ids` (la caravana propia y el carro de acarreo); nunca en la avistada.
   repeated GuarnicionInforme escolta = 27;
+  // 2026-12-07 (§7 de las peticiones del playtest): los mercenarios que van dentro de la caravana con su columna entera (no gastan el cupo de la escolta de tropas), por orden de entrada. Viaja
+  // donde viaja `escolta` (la caravana propia y el carro de acarreo); nunca en la avistada. Su `escoltada` ya cuenta con ellos.
+  repeated MercenarioEnCaravana escolta_mercenarios = 28;
+}
+
+// Un mercenario dentro de una caravana: quién es (el motor no guarda nombres de héroe: el cliente lo pinta con la ficha pública de `heroe_id`), su tropa y cuántos soldados le quedan. Su héroe
+// está en `UbicacionHeroe.caravana_id`.
+message MercenarioEnCaravana {
+  string heroe_id = 1;
+  repeated GuarnicionInforme escuadras = 2;  // sus escuadras de la columna, en el orden en que combaten; `heroe_id` de cada una es el de su mercenario
 }
 
 // El encargo de una caravana (rutas de caravanas automáticas, 2026-10-31).

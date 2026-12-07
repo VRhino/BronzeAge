@@ -435,7 +435,10 @@ impl Nucleo {
     pub(super) fn apertura_de_caravana(&self, t: Instante, heroe: u64, id: u64, x: u64, punto: Punto, modalidad: Modalidad) -> Apertura {
         let k = self.estado.comercio.caravana(x).expect("existe");
         let escolta: Vec<EscuadraEnBatalla> = k.escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s)).filter(|s| s.con_soldados()).map(|s| escuadra_en_batalla(s, t)).collect();
-        let sin_heroe = if escolta.is_empty() {
+        // Los mercenarios que van en ella defienden con su columna entera: sus héroes con su tropa y su columna en el bloqueo.
+        let columnas_mercenarias = self.columnas_de_la_escolta(x);
+        let mercenarios: Vec<Participante> = columnas_mercenarias.iter().flat_map(|&c| self.heroes_de_columna(c, t)).collect();
+        let sin_heroe = if escolta.is_empty() && mercenarios.is_empty() {
             let (tropa, efectivos) = self.estado.reglas.economia.combate.batalla.carreteros;
             vec![EscuadraEnBatalla::sin_dueno(SIN_ID, tropa, efectivos)]
         } else {
@@ -447,8 +450,8 @@ impl Nucleo {
             punto,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
-            defensor: BandoDeTicket::nuevo(faccion, vec![], sin_heroe),
-            bloqueo: Bloqueo { ejercitos: vec![id], caravanas: vec![x], ..Default::default() },
+            defensor: BandoDeTicket::nuevo(faccion, mercenarios, sin_heroe),
+            bloqueo: Bloqueo { ejercitos: std::iter::once(id).chain(columnas_mercenarias).collect(), caravanas: vec![x], ..Default::default() },
             plaza: None,
         }
     }

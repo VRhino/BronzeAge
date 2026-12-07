@@ -359,7 +359,7 @@ toda orden nueva obliga a decidir. La administración no pasa por ellas. Un merc
 | `Atacar`, `Perseguir` | con `atacar` de ese objetivo (`mercenario.sin_orden`) |
 | `UnirseAEjercito`, `UnirseEnCampo`, `UnirseAConvocatoria` | con `unirse` de ese ejército o esa convocatoria |
 | `UnirseABatalla` | con `guardar` del objetivo, en el bando que lo defiende; con `atacar`, en el que lo ataca |
-| `AdjuntarCaravana`, `AsignarEscolta`, `GuarnecerAvanzada` | con `guardar` de esa caravana o esa avanzada |
+| `AdjuntarCaravana`, `AsignarEscolta`, `EntrarEnCaravana`, `GuarnecerAvanzada` | con `guardar` de esa caravana o esa avanzada (`EntrarEnCaravana` solo la da el motor) |
 | `CederLiderazgo` a un marcado | nunca (`mercenario.marcado`) |
 | `ReclutarTropa` en una plaza con el almacén cerrado a ciudadanos | nunca (`almacen.cerrado`) |
 
@@ -390,7 +390,7 @@ Decisión del autor del 2026-12-03 («mercenarios al motor»). El mercenario **n
 - **Sin contrato**: no caza ni se mueve; espera ofrecido en su campamento (§3.1).
 - **Con contrato, según la orden**:
   - `unirse` a su comandante («Contigo»): entra y sale con él, se une a su columna y entra en el ejército en preparación (§3.4).
-  - `guardar` un sitio: marcha hasta él, entra en la plaza o el pueblo, **deja su tropa en la guarnición** de un pueblo o una avanzada o **escolta** una caravana (cede su tropa si reside en la plaza de la que sale, o la acompaña con su ejército); si se abre una batalla donde puede defender lo que guarda, se une antes que nada.
+  - `guardar` un sitio: marcha hasta él, entra en la plaza o el pueblo, **deja su tropa en la guarnición** de un pueblo o una avanzada o **escolta** una caravana (entra en ella con su columna entera: §6.9); si se abre una batalla donde puede defender lo que guarda, se une antes que nada.
   - `ir_a` un sitio: marcha hasta él.
   - `atacar` (solo contratos de plaza): marcha, **persigue** si el objetivo se mueve y lo ataca **una vez**; nunca declara la guerra.
   - **Sin orden**: solo defiende (§6.1).
@@ -399,6 +399,22 @@ Decisión del autor del 2026-12-03 («mercenarios al motor»). El mercenario **n
 - **Lo despiertan** los avisos de la puerta (llega su columna, acaba una batalla suya, se abre una donde puede defender lo que guarda), una cita al nacer o cambiar su orden (la firma,
   `ordenar_mercenario`, el cierre de una orden, la vuelta de la inicial) y el reintento. No hay bucle que los recorra: una cita que queda vieja no encuentra contrato ni orden y no hace nada.
 - Al salir de su campamento lleva las escuadras con soldados, sin candado y fuera de la guarnición que caben en su Liderazgo, o las de su loadout fijado si su comandante le fijó uno (`mercenarios::conducta::que_lleva`). Salir y entrar cambian dónde está, así que tras ellos vuelve a mirar.
+
+### 6.9 Los mercenarios en la escolta de una caravana: un solo ente
+
+Decisión del autor del 2026-12-07 (Peticiones del playtest, §7). Un mercenario puede ir **dentro** de una caravana comercial o de acarreo con su columna entera (tropa, carro y víveres). Sustituye a la antigua cesión de escuadras del mercenario (`Paso::Escoltar` ya no cede tropa): esa cesión sigue existiendo solo para los héroes que no son mercenarios (`AsignarEscolta`).
+
+- **Estado.** `Caravana.escolta_mercenarios` lista a quienes van dentro y su ubicación es `Ubicacion::Caravana(id)`. Al entrar, su columna sale del mapa con su tropa, su carro y sus víveres (como al entrar de visita en una plaza, `quedar_dentro_de_visita`): sin posición ni plan propios, fuera de la rejilla de encuentros y de la vista. Su posición es la de la caravana. Al salir, la columna reaparece donde ella esté.
+- **Velocidad.** La caravana viaja a la velocidad del más lento de los suyos (el carro más lento o la columna de su mercenario más lento) y su plan se reescala al entrar o salir uno.
+- **Camino 1: armando la caravana.** Con la caravana parada en su origen (`Disponible` o `Esperando` con encargo), `anadir_mercenario_a_caravana` mete a un mercenario **presente en la plaza**: del pool de la plaza que quien la da puede mandar, o de su Séquito. Le da la orden `guardar` de esa caravana (con las reglas de siempre: rango, trabajo, alcance) y entra; un residente saca antes su columna con su tropa como al salir al mundo. Lo comprueba todo antes de tocar nada. `quitar_mercenario_de_caravana` lo saca quien lo puso (su comandante, quien firmó su contrato o quien le dio la orden): dentro del origen queda en la plaza; en ruta, en el mapa donde esté la caravana.
+- **Camino 2: con la caravana en marcha.** La orden `guardar` de una caravana hace que el mercenario salga, la alcance (se vuelve a apuntar en cada reintento) y **entre al llegar a `radioEncuentro`** (`entrar_en_caravana`, 167: solo la da el motor). Si la caravana está parada en su origen y él está presente, entra directamente.
+- **Cuándo salen.** Con un encargo se quedan vuelta tras vuelta; en un viaje suelto salen dentro de la plaza al volver (`Llegada::Casa`); al terminar el encargo o cancelarse la preparación, también en la plaza. Si su contrato acaba en ruta sale en el mapa; si se pierde la caravana, salen en el mapa donde estaba.
+- **Comida.** Comen de los víveres de su propia columna.
+- **Combate.** La escolta de tropa y los mercenarios defienden juntos, en el mismo combate numérico y en la misma batalla de Unity (el ticket lleva sus héroes con su tropa y sus columnas en el bloqueo). Una caravana con mercenarios cuenta como escoltada por héroe para el acoso de bandidos. `escoltaLlegada` y la Campaña cuentan como siempre (quien tiene `guardar` de ella al llegar).
+- **Rechazos nuevos.** `mercenario.no_esta_presente`, `mercenario.ya_va_en_caravana`, `mercenario.no_va_en_la_caravana`.
+- **Hechos.** `mercenarios.entra_en_caravana` y `mercenarios.sale_de_caravana` (`enLaPlaza`).
+
+> **Implementado en Rust (2026-12-07).** `nucleo/escolta_mercenaria.rs` (mecanismo), `nucleo/contratos/escolta.rs` (las órdenes), `contratos/conducta.rs` + `mercenarios::conducta::paso` (el camino 2). La foto lleva `escolta_mercenarios` tras `escolta` de cada caravana y la ubicación con la etiqueta 6, sin cambiar la magia. En el contrato, `Caravana.escolta_mercenarios`, `UbicacionHeroe.caravana_id` y las órdenes 237/238. **Atajos:** la velocidad del mercenario se mide al entrar o salir uno (si su tropa cambia en ruta el plan no se rehace hasta el siguiente cambio); una caravana cuyo plan no ha empezado no se reescala.
 
 ## 7. El ciclo del contrato
 
@@ -652,6 +668,9 @@ sin estado del núcleo. `tests/frontera_mercenarios.rs` falla si un fichero de f
 | 220 `recoger_de_la_consigna` | 254 `RecogerDeLaConsigna` (casilla) | el héroe (§3.7) |
 | 221 `anadir_al_ejercito` | 161 `AnadirAlEjercito` (mercenario) | el comandante (§3.4) |
 | 222 `quitar_del_ejercito` | 162 `QuitarDelEjercito` (mercenario) | el comandante (§3.4) |
+| 237 `anadir_mercenario_a_caravana` | 163 `AnadirMercenarioACaravana` (caravana, mercenario) | quien lo manda (§6.9): `caravana.no_disponible`, `mercenario.no_esta_presente`, `mercenario.ya_va_en_caravana`, `mercenario.sin_contrato`, `mercenario.sin_orden` |
+| 239 `entrar_en_caravana` | 167 `EntrarEnCaravana` (caravana) | el motor, con la autoridad del mercenario que la guarda (§6.9) |
+| 238 `quitar_mercenario_de_caravana` | 166 `QuitarMercenarioDeCaravana` (caravana, mercenario) | quien lo puso (§6.9): `mercenario.no_va_en_la_caravana`, `mercenario.sin_alcance` |
 | 225 `elegir_pieza_de_mercenario` | 164 `ElegirPiezaDeMercenario` (mercenario, hueco) | quien manda (§3.7) |
 | 226 `repartir_puntos_de_mercenario` | 165 `RepartirPuntosDeMercenario` (mercenario, fuerza, destreza, armadura, vitalidad) | quien manda (§8.6) |
 | 232 `reponer_mercenario` | 247 `ReponerMercenario` (mercenario, escuadra?) | el comandante (§3.6): `mercenario.sin_contrato`, `sequito.no_estan_juntos`, `sequito.nada_que_reponer`, `heroe.sin_monedas` |
@@ -856,6 +875,7 @@ La lealtad (§8.5): `avisosHoras` son las horas antes del vencimiento del contra
  "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel", "mercenarios.aviso_vencimiento",
  "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta", "mercenarios.retenido", "mercenarios.juramentado",
  "sequito.sigue", "sequito.anadido_al_ejercito", "sequito.quitado_del_ejercito", "sequito.repuesto",
- "mercenarios.eleccion_pieza", "mercenarios.pieza_elegida", "mercenarios.puntos_repartidos"]
+ "mercenarios.eleccion_pieza", "mercenarios.pieza_elegida", "mercenarios.puntos_repartidos",
+ "mercenarios.entra_en_caravana", "mercenarios.sale_de_caravana"]
 ```
 <!-- /eventos -->

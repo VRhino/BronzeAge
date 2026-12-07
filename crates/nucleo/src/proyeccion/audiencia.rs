@@ -100,7 +100,7 @@ pub fn de(e: &Estado, clase: Clase, id: u64) -> Vec<Ambito> {
         Clase::Caravana => {
             if let Some(c) = e.comercio.caravana(id) {
                 let en_columna = e.ejercitos.values().find(|x| x.caravanas_adjuntas.contains(&id)).into_iter().flat_map(|x| x.columna.participantes.iter().map(|p| p.heroe));
-                v = heroes_de(e, en_columna.chain(c.escolta.iter().map(|s| s.heroe)));
+                v = heroes_de(e, en_columna.chain(c.escolta.iter().map(|s| s.heroe)).chain(c.escolta_mercenarios.iter().copied()));
                 let duena = faccion_de_plaza(e, u64::from(c.origen));
                 v.extend(duena);
                 if let Some(Ambito::Faccion(f)) = duena {

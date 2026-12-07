@@ -31,6 +31,11 @@ pub(in crate::nucleo) struct Desenlace<'a> {
 impl Nucleo {
     // ───────────────────────────── Para el resto del núcleo ─────────────────────────────
 
+    /// Quien guardaba la caravana `caravana` deja de hacerlo porque lo sacan de ella (Peticiones_Playtest §7): [`Nucleo::acabar_guardia_de_caravana`].
+    pub(in crate::nucleo) fn soltar_orden_de_caravana(&mut self, mercenario: u64, t: Instante, caravana: u64) {
+        self.acabar_guardia_de_caravana(mercenario, t, caravana);
+    }
+
     /// ¿Es `heroe` un mercenario contratado, un ciudadano con marca? Su contrato y su marca nacen y acaban juntos, y el contrato es lo que se mira en cada orden: un mapa pequeño.
     pub(in crate::nucleo) fn es_marcado(&self, heroe: u64) -> bool {
         self.estado.contratos.contratos.contains_key(&heroe)
@@ -210,6 +215,9 @@ impl Nucleo {
             Comando::ProrrogarContrato { heroe, mercenario, plazo, pagar_con } => self.prorrogar_contrato(t, p, *heroe, *mercenario, *plazo, *pagar_con),
             Comando::OrdenarMercenario { heroe, mercenarios, tipo, objetivo } => self.ordenar_mercenario(t, p, *heroe, mercenarios, *tipo, *objetivo),
             Comando::MudarMercenario { heroe, mercenario, plaza } => self.mudar_mercenario(t, p, *heroe, *mercenario, *plaza),
+            Comando::AnadirMercenarioACaravana { heroe, caravana, mercenario } => self.anadir_mercenario_a_caravana(t, p, *heroe, *caravana, *mercenario),
+            Comando::QuitarMercenarioDeCaravana { heroe, caravana, mercenario } => self.quitar_mercenario_de_caravana(t, p, *heroe, *caravana, *mercenario),
+            Comando::EntrarEnCaravana { heroe, caravana } => self.entrar_en_caravana_por_orden(t, p, *heroe, *caravana),
             Comando::DespedirMercenario { heroe, mercenario } => self.despedir_mercenario(t, p, *heroe, *mercenario),
             Comando::ValorarMercenario { heroe, mercenario, buena } => self.valorar_mercenario(t, p, *heroe, *mercenario, *buena),
             Comando::ElegirPremioDeTropa { heroe, mercenario, tropa } => self.elegir_premio_de_tropa(t, p, *heroe, *mercenario, *tropa),

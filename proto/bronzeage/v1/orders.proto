@@ -1045,6 +1045,28 @@ message OrdenElegirReceta {
   string insumo = 4;  // id de catálogo del recurso que consume la receta: uva | cebada | aceituna | sesamo
 }
 
+// Quien arma una caravana parada en su origen mete en ella a un mercenario presente en la plaza (de su Séquito, o del pool de la plaza que puede mandar): entra con su columna entera, fuera del mapa
+// (2026-12-07, §7; no gasta el cupo de Liderazgo de la escolta de tropas). Lo quita `OrdenQuitarMercenarioDeCaravana`.
+message OrdenAnadirMercenarioACaravana {
+  string heroe_id = 1;       // quien arma la caravana
+  string caravana_id = 2;
+  string mercenario_id = 3;
+}
+
+// Quien lo puso (su comandante, o quien firmó su contrato de plaza) saca a un mercenario de la caravana: en el origen queda en la plaza; en ruta, en el mapa donde esté la caravana.
+message OrdenQuitarMercenarioDeCaravana {
+  string heroe_id = 1;
+  string caravana_id = 2;
+  string mercenario_id = 3;
+}
+
+// El mercenario con la orden `guardar` de una caravana entra en ella, en la plaza de su origen o a `radioEncuentro` en ruta (2026-12-07, §7). Solo la da el motor desde su conducta, con la autoridad
+// del mercenario; el contrato la lleva para que toda orden del motor tenga su sitio.
+message OrdenEntrarEnCaravana {
+  string heroe_id = 1;       // el mercenario
+  string caravana_id = 2;
+}
+
 message OrdenQuitarEscolta {
   string caravana_id = 1;
   string heroe_id = 2;
@@ -1627,6 +1649,9 @@ message Orden {
     OrdenRenombrarPueblo renombrar_pueblo = 236;
     OrdenElegirPiezaDeMercenario elegir_pieza_de_mercenario = 225;
     OrdenRepartirPuntosDeMercenario repartir_puntos_de_mercenario = 226;
+    OrdenAnadirMercenarioACaravana anadir_mercenario_a_caravana = 237;
+    OrdenQuitarMercenarioDeCaravana quitar_mercenario_de_caravana = 238;
+    OrdenEntrarEnCaravana entrar_en_caravana = 239;
   }
   reserved 146;
   reserved "aparcar_caravana";
