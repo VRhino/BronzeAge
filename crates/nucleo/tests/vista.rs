@@ -184,9 +184,14 @@ impl Cliente {
                         let clave = (c.entidad, c.id.clone());
                         if c.tipo == pb::TipoCambio::CambioQuita as i32 {
                             assert!(self.entidades.remove(&clave).is_some(), "QUITA de lo que el cliente no tenía: {clave:?}");
-                        } else {
-                            assert!(c.reemplaza, "en la vista todo viaja completo");
+                        } else if c.reemplaza {
                             self.entidades.insert(clave, c.datos.clone().and_then(|e| e.cuerpo).expect("ACTUALIZA con datos"));
+                        } else {
+                            // En la vista solo el campamento viaja parcial: sin su planta, sobre el que el cliente tiene (2026-12-07).
+                            let (Some(Cuerpo::CampamentoMercenarios(destino)), Some(Cuerpo::CampamentoMercenarios(parcial))) = (self.entidades.get_mut(&clave), c.datos.as_ref().and_then(|e| e.cuerpo.as_ref())) else {
+                                panic!("en la vista solo el campamento viaja parcial, y sobre uno que el cliente tiene: {clave:?}")
+                            };
+                            contrato::campamento::aplicar(destino, parcial, &c.campos);
                         }
                     }
                     if let Some(x) = &d.niebla {
@@ -507,7 +512,9 @@ async fn sin_faccion_la_vista_es_la_del_heroe_con_su_niebla_personal_y_al_recone
     // Sale al mapa y anda: su niebla personal crece, y es suya (ninguna Facción la tiene).
     let (previos, r) = dar_todo(&mut dora_c, "salir", orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: ids::campamento(0), heroe_id: ids::heroe(dora), ..Default::default() })).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
-    de_dora.aplicar(&previos, &vista_dora);
+    // El campamento que deja cambia (quién está dentro) y vuelve a su vista sin la planta, que ya tiene (2026-12-07).
+    let campamento = de_dora.aplicar(&previos, &vista_dora).into_iter().flat_map(|d| &d.cambios).find(|c| c.id == ids::campamento(0)).expect("el campamento vuelve a su vista");
+    assert!(!campamento.reemplaza && !campamento.campos.iter().any(|c| c == "planta"), "{:?}", campamento.campos);
     let col = r.creadas.first().map(|c| c.id.clone()).expect("su columna");
     let puerta = m.0.campamentos()[0].posicion.unwrap();
     let (previos, r) = dar_todo(&mut dora_c, "andar", marchar(dora, en_tierra(&m.0, Punto::new(puerta.x, puerta.y), 30 * U, 0))).await;
@@ -534,6 +541,53 @@ async fn sin_faccion_la_vista_es_la_del_heroe_con_su_niebla_personal_y_al_recone
     let n = w.parar().await;
     assert_eq!(otra.ahora(), proyeccion(&n, Perspectiva::Heroe(dora), dora, todo()));
     assert!(n.estado().memoria.personal.contains_key(&dora) || n.estado().memoria.vigias.values().any(|v| v.desde > 0), "lo que explora es suyo (grabado o pendiente de su columna)");
+}
+
+#[tokio::test]
+async fn el_mismo_rectangulo_no_manda_nada_y_otro_se_reconcilia_con_una_delta_que_deja_lo_mismo_que_una_foto() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let (centro, radio, ana, plaza) = (x.centro, x.radio, x.ana, x.plaza);
+    let la_plaza = ids::asentamiento(plaza);
+    let w = arrancar_con(x.n).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    // Un trozo al oeste de la zona, sin la plaza, y la zona entera, con ella.
+    let fuera = (Punto::new(centro.x - radio - 40 * U, centro.y - 10 * U), Punto::new(centro.x - radio - 5 * U, centro.y + 10 * U));
+    let zona = (Punto::new(centro.x - radio, centro.y - radio), Punto::new(centro.x + radio, centro.y + radio));
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    let mut de_ana = Cliente::default();
+    de_ana.aplicar(&[ana_c.esperar().await.cuerpo.unwrap()], "VISTA:f-1");
+    assert!(de_ana.version > 0 && de_ana.get(TipoEntidad::Asentamiento, &la_plaza).is_none());
+
+    // El mismo rectángulo: nada.
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    silencio(&mut ana_c).await;
+
+    // Otro en el que no entra ni sale nada: una Delta vacía, el acuse de quien espera la respuesta.
+    let corrido = (Punto::new(fuera.0.x - U, fuera.0.y), Punto::new(fuera.1.x - U, fuera.1.y));
+    ana_c.enviar(rect(corrido.0, corrido.1)).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.len() == 1 && deltas[0].cambios.is_empty() && deltas[0].niebla.is_none(), "{llegado:?}");
+
+    // Otro: una Delta con lo que entra, sin Foto.
+    ana_c.enviar(rect(zona.0, zona.1)).await;
+    let mut llegado = vec![ana_c.esperar().await.cuerpo.unwrap()];
+    llegado.extend(pendiente(&mut ana_c).await);
+    assert!(!llegado.iter().any(|c| matches!(c, ms::Cuerpo::Foto(_))), "sin foto: {llegado:?}");
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert_eq!(deltas.len(), 1);
+    assert!(de_ana.get(TipoEntidad::Asentamiento, &la_plaza).is_some(), "la plaza entra");
+
+    // De vuelta: lo que sale, con QUITA.
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.iter().flat_map(|d| &d.cambios).any(|c| c.id == la_plaza && c.tipo == pb::TipoCambio::CambioQuita as i32), "la plaza sale");
+
+    // Lo acumulado es lo que daría una foto de ese rectángulo, niebla incluida.
+    let n = w.parar().await;
+    assert_eq!(de_ana.ahora(), proyeccion(&n, Perspectiva::Faccion(1), ana, Rect { min: fuera.0, max: fuera.1 }));
 }
 
 // ───────────────────────────── Coste ─────────────────────────────

@@ -6,8 +6,8 @@
 //
 // Cada entidad con identidad lleva `version` (la versión de mundo en que cambió por última vez): es lo que permite la
 // reanudación por versión (session.proto). FORMA DE UN CAMBIO (decisión del autor, 2026-10-22; ver `Cambio` en session.proto):
-// casi todas las entidades viajan COMPLETAS y sustituyen a la anterior; solo las dos grandes, el `Asentamiento` (la plaza y su
-// ciudad), se pueden actualizar de forma PARCIAL, con la máscara `Cambio.campos`.
+// casi todas las entidades viajan COMPLETAS y sustituyen a la anterior; solo las grandes, el `Asentamiento` (la plaza y su
+// ciudad) y el `CampamentoMercenarios` (2026-12-07), se pueden actualizar de forma PARCIAL, con la máscara `Cambio.campos`.
 syntax = "proto3";
 
 package bronzeage.v1;

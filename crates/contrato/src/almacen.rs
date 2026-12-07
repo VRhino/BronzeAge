@@ -1,5 +1,5 @@
 //! Lo que un cliente guarda de sus ámbitos, como lo haría Unity con su almacén normalizado (contrato 05 §5 y §7): la implementación de referencia de cómo se aplica lo que llega por la sesión.
-//! Cada `Foto` sustituye al ámbito, cada `Delta` se aplica sobre él (la plaza parcial con su máscara, [`crate::plaza::aplicar`]; la niebla parcial, [`crate::niebla::aplicar_niebla`]) y tiene que empezar
+//! Cada `Foto` sustituye al ámbito, cada `Delta` se aplica sobre él (la plaza y el campamento parciales con su máscara, [`crate::plaza::aplicar`] y [`crate::campamento::aplicar`]; la niebla parcial, [`crate::niebla::aplicar_niebla`]) y tiene que empezar
 //! donde acabó la anterior, cada `Revocado` lo descarta; y se guardan los hechos que llegaron. Con él un cliente compara «foto + deltas» con una foto nueva y reanuda con lo que conserva
 //! (`Hola.versiones_conocidas` y `versiones_interiores_conocidas`).
 //!
@@ -98,8 +98,11 @@ impl Almacen {
                     } else if c.reemplaza {
                         a.entidades.insert(e, datos.expect("ACTUALIZA con datos"));
                     } else {
-                        let (Some(Cuerpo::Asentamiento(destino)), Some(Cuerpo::Asentamiento(parcial))) = (a.entidades.get_mut(&e), datos) else { panic!("en {k} solo la plaza viaja parcial, y sobre una que el cliente tiene: {e:?}") };
-                        crate::plaza::aplicar(destino, &parcial, &c.campos);
+                        match (a.entidades.get_mut(&e), datos) {
+                            (Some(Cuerpo::Asentamiento(destino)), Some(Cuerpo::Asentamiento(parcial))) => crate::plaza::aplicar(destino, &parcial, &c.campos),
+                            (Some(Cuerpo::CampamentoMercenarios(destino)), Some(Cuerpo::CampamentoMercenarios(parcial))) => crate::campamento::aplicar(destino, &parcial, &c.campos),
+                            _ => panic!("en {k} solo la plaza y el campamento viajan parciales, y sobre uno que el cliente tiene: {e:?}"),
+                        }
                     }
                 }
                 if let Some(x) = &d.niebla {

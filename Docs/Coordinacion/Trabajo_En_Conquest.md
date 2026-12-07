@@ -154,6 +154,10 @@ Conquest tiene dos papeles:
 1. **La ventana de inventario** manda órdenes al motor, en lugar de usar los servicios locales `EquipmentManagerService`, `StoreTransactionService` y `SaveSystem`: `equipar_objeto` (192), `desequipar_objeto` (193), `guardar_objeto` (194), `sacar_objeto` (195), `comprar_objeto` (196), `vender_objeto` (197), `forjar_objeto` (198) y `usar_objeto` (199) ([`Heroe_Y_Tropa.md`](../Mechanics/Heroe_Y_Tropa.md) §4.5 y §4.6). La mochila es `Heroe.inventario` (72 casillas) y el almacén de objetos, `Heroe.almacen_objetos` (44; 144 casillas). Se equipa dentro de una plaza, un pueblo o un campamento y nunca con escuadras reservadas para una batalla (D2).
 2. **El equipo de los demás héroes** se pinta desde el ticket.
 3. **La conexión a la batalla** usa la instancia y el token de `Batalla.asignacion_propia` (Batalla_Unity_Ciclo §8.7).
+4. **Los recortes de tráfico del 2026-12-07** (lo que el motor ya manda distinto; Víctor dejó Conquest para el final de las tandas):
+   - **El campamento con máscara (tanda 2).** En `CAMPAMENTO`, el `CampamentoMercenarios` llega como cambio parcial (`reemplaza = false`, `campos`), igual que la plaza; y en la `VISTA`, cuando ya se tiene, también parcial: todo menos la planta. Hoy `Mundo/Almacen.cs` (`AplicarDelta`) lanza `Incoherencia` con todo parcial que no sea `Asentamiento`, y la sesión reconecta en bucle dentro de un campamento. Falta aplicar la máscara también al campamento: `AplicarPlaza` ya es genérica por descriptor; basta con hacerla sobre `IMessage` (o un `AplicarCampamento` con `CampamentoMercenarios.Descriptor`) y aceptar los dos casos. Referencias: `crates/contrato/src/campamento.rs` y `almacen.rs`; el cliente TS en `src/contrato/plaza.ts` y `almacen.ts`.
+   - **La VISTA por diferencias (tanda 1).** Con la vista abierta, `CambiarVista` con otro rectángulo trae una `Delta` de `VISTA` (vacía si nada entra ni sale) y con el mismo no trae nada. Conquest ya lo aguanta: no espera la `Foto` y aplica la `Delta`.
+   - **Los nombres de héroe una vez por conexión (tanda 1).** Ya los guarda toda la sesión (`Sesion.cs`): nada que cambiar.
 
 ## 6. Arte
 

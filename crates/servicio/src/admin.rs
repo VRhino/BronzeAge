@@ -12,6 +12,8 @@
 //! | `GET /v1/admin/respaldos` | `{ respaldos: [...] }`, del más nuevo al más viejo |
 //! | `GET /v1/admin/carga` | la medida de carga del actor: `{ activo, detalle, cada_s, ultima }`, con la última ventana de `cada_s` segundos (ver `Docs/Arquitectura/Medida_De_Carga.md`) |
 //! | `POST /v1/admin/carga` | `{ activo?, detalle? }` (booleanos): la enciende o la apaga en caliente, sin reiniciar; contesta como el `GET` |
+//! | `GET /v1/admin/trafico` | el modo tráfico: `{ activo, desde_ms, ahora_ms, total, por_mensaje, por_ambito, por_entidad, extras, jugadores }`, acumulados desde que se encendió (ver `Docs/Arquitectura/Medida_De_Carga.md`) |
+//! | `POST /v1/admin/trafico` | `{ activo }` (booleano): lo enciende (a cero, si estaba apagado) o lo apaga en caliente; contesta como el `GET` |
 //! | `GET /v1/admin/misiones/catalogo` | el catálogo **vigente** de las misiones recurrentes (Misiones_Recurrentes §6), en el JSON que acepta la orden de administración `fijar_catalogo_misiones`: `{ asentamiento: [...], faccion: [...] }` |
 //! | `GET /v1/admin/administradores` | `{ administradores: [nick, ...] }`, ordenados |
 //! | `PUT /v1/admin/administradores` | `{ nick, admin }`: da (`true`) o quita (`false`) la marca de administrador a la cuenta; `200 { nick, admin }`. `404 no_encontrado` si no existe, `400 es_bot` si es de bot, `400 es_servidor` si es de servidor de batalla, `409 ultimo_administrador` si se quita al único |
@@ -27,7 +29,7 @@ use std::{
 
 use acceso::{ahora_ms, token_de, Acceso, ErrorAdmin};
 use serde_json::{json, Value};
-use servidor::{ip_de_administracion, ComandoSesion, EstadoNucleo, PeticionAdmin, PeticionHttp, RespuestaHttp};
+use servidor::{ip_de_administracion, trafico::Cifras, ComandoSesion, EstadoNucleo, MetricasRed, PeticionAdmin, PeticionHttp, RespuestaHttp};
 use tokio::sync::{mpsc, oneshot};
 
 /// El prefijo de las rutas de administración.
@@ -46,6 +48,8 @@ pub(crate) struct Admin {
     pub id_partida: String,
     /// Las IPs desde las que se administra además de esta máquina (`BRONZEAGE_IPS_ADMIN`).
     pub ips_admin: Vec<IpAddr>,
+    /// Los contadores de red de las sesiones (el modo tráfico se lee y se cambia aquí, sin pasar por el núcleo).
+    pub red: std::sync::Arc<MetricasRed>,
 }
 
 fn error(estado: u16, codigo: &str, mensaje: &str) -> RespuestaHttp {
@@ -54,6 +58,40 @@ fn error(estado: u16, codigo: &str, mensaje: &str) -> RespuestaHttp {
 
 fn tamano(dir: &Path) -> u64 {
     std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| if e.path().is_dir() { tamano(&e.path()) } else { e.metadata().map_or(0, |m| m.len()) }).sum()
+}
+
+/// Las cifras de una clave del modo tráfico, en JSON (lo enviado, redondeado a bytes).
+fn cifras(c: &Cifras) -> Value {
+    json!({ "mensajes": c.mensajes, "crudo": c.crudo, "enviado": c.enviado.round() as u64 })
+}
+
+/// El JSON de `GET /v1/admin/trafico` (forma en `Docs/Arquitectura/Medida_De_Carga.md`).
+fn trafico(red: &MetricasRed) -> Value {
+    let l = red.trafico.leer();
+    let a = &l.acumulado;
+    let con = |mut v: Value, extra: Value| {
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        v
+    };
+    let (mut por_entidad, mut extras) = (Vec::new(), Vec::new());
+    for ((ambito, forma, clase), c) in &a.por_parte {
+        if matches!(*clase, "niebla" | "eventos" | "resto") {
+            extras.push(con(cifras(c), json!({ "ambito": ambito, "forma": forma, "parte": clase })));
+        } else {
+            por_entidad.push(con(cifras(c), json!({ "ambito": ambito, "forma": forma, "entidad": clase, "n": c.n, "quitas": c.quitas })));
+        }
+    }
+    extras.push(con(cifras(&a.nombres), json!({ "ambito": null, "forma": null, "parte": "nombres" })));
+    json!({
+        "activo": l.activo, "desde_ms": l.desde_ms, "ahora_ms": l.ahora_ms, "total": cifras(&a.total),
+        "por_mensaje": a.por_mensaje.iter().map(|(t, c)| con(cifras(c), json!({ "tipo": t }))).collect::<Vec<_>>(),
+        "por_ambito": a.por_ambito.iter().map(|((ambito, forma), c)| con(cifras(c), json!({ "ambito": ambito, "forma": forma }))).collect::<Vec<_>>(),
+        "por_entidad": por_entidad, "extras": extras,
+        "jugadores": l.jugadores.iter().map(|(cuenta, j)| con(cifras(&j.total), json!({
+            "cuenta": cuenta, "rol": j.rol, "heroe_id": j.heroe_id, "conectada": j.sesiones > 0,
+            "por_ambito": j.por_ambito.iter().map(|(k, c)| (k.to_string(), cifras(c))).collect::<serde_json::Map<_, _>>(),
+        }))).collect::<Vec<_>>(),
+    })
 }
 
 impl Admin {
@@ -175,12 +213,20 @@ impl Admin {
                     Err(_) => error(503, "interno", "el núcleo no responde"),
                 }
             }
+            ("GET", "trafico") => RespuestaHttp::json(200, trafico(&self.red).to_string()),
+            ("POST", "trafico") => {
+                let Some(activo) = serde_json::from_slice::<Value>(&p.cuerpo).ok().and_then(|v| v.get("activo").and_then(Value::as_bool)) else {
+                    return error(400, "datos_invalidos", "el cuerpo es { \"activo\": booleano }");
+                };
+                self.red.trafico.fijar(activo);
+                RespuestaHttp::json(200, trafico(&self.red).to_string())
+            }
             ("GET", "respaldos") => RespuestaHttp::json(200, json!({ "respaldos": self.respaldos() }).to_string()),
             ("POST", "respaldos") => match self.respaldar().await {
                 Ok(r) => RespuestaHttp::json(201, r.to_string()),
                 Err(e) => error(500, "interno", &format!("no se pudo respaldar: {e}")),
             },
-            (_, "partida" | "registro/codigo" | "respaldos" | "misiones/catalogo" | "carga" | "administradores") => error(405, "metodo_no_permitido", "método no permitido"),
+            (_, "partida" | "registro/codigo" | "respaldos" | "misiones/catalogo" | "carga" | "trafico" | "administradores") => error(405, "metodo_no_permitido", "método no permitido"),
             _ => error(404, "no_encontrado", "ruta desconocida"),
         }
     }

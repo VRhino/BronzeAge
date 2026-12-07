@@ -136,6 +136,8 @@ pub struct MetricasRed {
     /// Tramas recibidas de los clientes y sus bytes.
     pub tramas_recibidas: AtomicU64,
     pub bytes_recibidos: AtomicU64,
+    /// El modo tráfico (2026-12-07): el desglose de lo enviado por tipo, ámbito, entidad y cuenta, apagado salvo que la administración lo encienda.
+    pub trafico: crate::Trafico,
 }
 
 /// La versión y el instante del núcleo.
