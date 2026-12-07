@@ -304,6 +304,7 @@ mod pruebas {
                 cambios: vec![quita.clone(), actualiza.clone()],
                 eventos: vec![evento.clone()],
                 niebla: None,
+                ..Default::default()
             })),
             ..Default::default()
         };

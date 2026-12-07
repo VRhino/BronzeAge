@@ -140,7 +140,7 @@ fn admin(codigo: &str, parametros: &[(&str, &str)]) -> orden::Cuerpo {
 }
 
 fn rect(a: Punto, b: Punto) -> mc::Cuerpo {
-    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) }) })
+    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) }), ..Default::default() })
 }
 
 fn todo() -> Rect {
@@ -588,6 +588,53 @@ async fn el_mismo_rectangulo_no_manda_nada_y_otro_se_reconcilia_con_una_delta_qu
     // Lo acumulado es lo que daría una foto de ese rectángulo, niebla incluida.
     let n = w.parar().await;
     assert_eq!(de_ana.ahora(), proyeccion(&n, Perspectiva::Faccion(1), ana, Rect { min: fuera.0, max: fuera.1 }));
+}
+
+/// El mapa cerrado (2026-12-07, recorte de tráfico): con la `VISTA` en pausa no llega lo que se mueve por el mapa ni la niebla, el cliente se queda con lo que tenía y al volver al mapa
+/// la `Delta` que contesta (con su `peticion`) deja lo mismo que una foto.
+#[tokio::test]
+async fn en_pausa_no_llega_lo_del_mapa_ni_la_niebla_y_al_volver_una_delta_con_su_peticion_lo_pone_al_dia() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let (centro, radio, ana, gus_col, t0) = (x.centro, x.radio, x.ana, x.gus, x.n.ahora());
+    let gus = x.n.ejercito(gus_col).unwrap().columna.lider;
+    let ej = ids::ejercito(gus_col);
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    let (mut gus_c, _, _) = w.conectar(hola("ok:gus", TipoCliente::ClienteUnity)).await;
+    let zona = (Punto::new(centro.x - radio - 20 * U, centro.y - radio), Punto::new(centro.x + radio, centro.y + radio));
+    ana_c.enviar(rect(zona.0, zona.1)).await;
+    let mut de_ana = Cliente::default();
+    de_ana.aplicar(&[ana_c.esperar().await.cuerpo.unwrap()], "VISTA:f-1");
+    assert!(de_ana.get(TipoEntidad::Ejercito, &ej).is_none(), "gus está fuera de todo ojo de F1");
+    let niebla = de_ana.niebla.clone();
+
+    // Cierra el mapa: nada contesta. Gus entra en la zona de F1 y no le llega, ni la niebla.
+    ana_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { pausa: true, ..Default::default() })).await;
+    silencio(&mut ana_c).await;
+    let (_, r) = dar_todo(&mut gus_c, "g1", marchar(gus, en_tierra(&m.0, centro, -radio / 2, 0))).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    let (mut t, mut pasos) = (t0, 0);
+    while t < t0 + 3 * MS_POR_MINUTO {
+        t += 10_000;
+        avanzar(&mut admin_c, &mut pasos, t).await;
+    }
+    let llegado = pendiente(&mut ana_c).await;
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.iter().flat_map(|d| &d.cambios).all(|c| c.id != ej), "la columna de gus no le llega en pausa");
+    assert!(deltas.iter().all(|d| d.niebla.is_none()), "ni la niebla");
+    assert_eq!(de_ana.niebla, niebla);
+
+    // Vuelve al mapa: la Delta que contesta lleva su petición y la columna que entró.
+    ana_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: zona.0.x, y: zona.0.y }), max: Some(pb::Punto { x: zona.1.x, y: zona.1.y }) }), pausa: false, peticion: 7 })).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.len() == 1 && deltas[0].peticion_vista == 7, "{llegado:?}");
+    assert!(de_ana.get(TipoEntidad::Ejercito, &ej).is_some(), "la columna de gus, al volver");
+    pendiente(&mut ana_c).await;
+    let n = w.parar().await;
+    assert_eq!(de_ana.ahora(), proyeccion(&n, Perspectiva::Faccion(1), ana, Rect { min: zona.0, max: zona.1 }));
 }
 
 // ───────────────────────────── Coste ─────────────────────────────

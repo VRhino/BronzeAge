@@ -576,7 +576,7 @@ fn cuerpos(mensajes: &[contrato::v1::mensaje_de_servidor::Cuerpo]) -> Vec<(Strin
 /// La `CambiarVista` del mapa entero.
 fn vista_de_todo() -> contrato::v1::mensaje_de_cliente::Cuerpo {
     use contrato::v1 as pb;
-    pb::mensaje_de_cliente::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 100_000_000, y: 100_000_000 }) }) })
+    pb::mensaje_de_cliente::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 100_000_000, y: 100_000_000 }) }), ..Default::default() })
 }
 
 /// 6G por el WebSocket real, con la metalurgia del cobre descubierta por la Facción 1 y revelada a la 2 por los tres Aedas parados en su plaza B. **HEROE**: la forma pública del estado de

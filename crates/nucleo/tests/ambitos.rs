@@ -542,7 +542,7 @@ async fn el_cambio_de_una_plaza_llega_a_todos_los_que_la_tienen_abierta_en_orden
 // ───────────────────────────── 6. CambiarVista ─────────────────────────────
 
 fn rect(a: Punto, b: Punto) -> mc::Cuerpo {
-    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) }) })
+    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) }), ..Default::default() })
 }
 
 /// Las columnas de una foto de la vista (el resto —los héroes que van en ellas, la niebla...— no es de esta prueba).
@@ -603,7 +603,7 @@ async fn cambiar_vista_abre_la_vista_de_la_faccion_con_lo_que_cae_en_el_rectangu
     // Lo que no se puede: un rectángulo al revés o sin esquinas, la vista de quien no tiene Facción y la de una sesión de administración.
     ana.enviar(rect(c(4, 4), c(1, 1))).await;
     assert_eq!(aviso(&mut ana).await.codigo, "vista.invalida");
-    ana.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: None, max: None }) })).await;
+    ana.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: None, max: None }), ..Default::default() })).await;
     assert_eq!(aviso(&mut ana).await.codigo, "vista.invalida");
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     admin_c.enviar(rect(c(0, 0), c(29, 29))).await;

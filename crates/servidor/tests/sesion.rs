@@ -377,7 +377,7 @@ async fn vista_y_batalla() {
     let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
     c.esperar().await;
     let rect = Rectangulo { min: Some(Punto::default()), max: Some(Punto { x: 10, y: 10 }) };
-    c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect) })).await;
+    c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect), ..Default::default() })).await;
     let Some(ms::Cuerpo::Foto(f)) = c.esperar().await.cuerpo else { panic!() };
     assert_eq!(f.ambito.unwrap().tipo, AmbitoTipo::AmbitoVista as i32);
 
@@ -471,7 +471,7 @@ async fn una_rafaga_de_vistas_se_fusiona_y_llega_la_ultima() {
     let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
     c.esperar().await;
     for n in 1..=20 {
-        c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect(n)) })).await;
+        c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect(n)), ..Default::default() })).await;
     }
     // La primera pasa al momento y la última, al cumplirse el plazo, sin que el cliente mande nada más.
     for _ in 0..2 {
@@ -489,10 +489,10 @@ async fn dos_vistas_separadas_por_mas_del_intervalo_llegan_las_dos() {
     let (srv, nucleo) = arrancar(Config { intervalo_vista: Duration::from_millis(100), ..Config::default() }).await;
     let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
     c.esperar().await;
-    c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect(1)) })).await;
+    c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect(1)), ..Default::default() })).await;
     let Some(ms::Cuerpo::Foto(_)) = c.esperar().await.cuerpo else { panic!() };
     tokio::time::sleep(Duration::from_millis(250)).await;
-    c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect(2)) })).await;
+    c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect(2)), ..Default::default() })).await;
     let Some(ms::Cuerpo::Foto(_)) = c.esperar().await.cuerpo else { panic!() };
     assert_eq!(nucleo.vistas(), vec![rect(1), rect(2)]);
 }
@@ -503,7 +503,7 @@ async fn una_orden_tras_una_rafaga_de_vistas_no_espera_al_intervalo() {
     let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
     c.esperar().await;
     for n in 1..=5 {
-        c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect(n)) })).await;
+        c.enviar(mc::Cuerpo::Vista(CambiarVista { rectangulo: Some(rect(n)), ..Default::default() })).await;
     }
     let t = std::time::Instant::now();
     c.orden("o1").await;

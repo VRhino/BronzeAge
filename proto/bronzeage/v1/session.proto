@@ -59,8 +59,15 @@ message Ping {
 }
 
 // Interés en el mapa: el servidor manda las entidades visibles a la Facción dentro de este rectángulo.
+// Con el mapa cerrado (2026-12-07, recorte de tráfico), `pausa = true` (sin rectángulo): la `VISTA` sigue abierta, pero el servidor deja de
+// mandar lo que tiene lugar en el mapa, salvo lo que hay donde está el héroe; lo que no tiene lugar (Facciones, relaciones, títulos, la zona,
+// las fichas conocidas y la intel comprada) sigue al día, y la niebla no viaja. El cliente se queda con lo que tenía. Al volver al mapa, un
+// `CambiarVista` con su rectángulo reanuda: siempre se contesta con una `Delta` de `VISTA` con lo que cambió mientras tanto (vacía si nada),
+// que lleva en `Delta.peticion_vista` la `peticion` de este mensaje (el cliente enseña la pantalla de carga hasta que llega).
 message CambiarVista {
   Rectangulo rectangulo = 1;
+  bool pausa = 2;
+  uint32 peticion = 3;                   // la elige el cliente (creciente); el servidor la devuelve en la `Delta` que contesta a este mensaje
 }
 
 // Sesión de servidor de batalla (cliente = CLIENTE_SERVIDOR_BATALLA): mensajes de ida. Cada uno recibe su `AcuseBatalla`.
@@ -246,6 +253,7 @@ message Delta {
   repeated Cambio cambios = 4;
   repeated EventoDominio eventos = 5;
   optional NieblaProyectada niebla = 6;
+  uint32 peticion_vista = 7;             // en `VISTA`: la `CambiarVista.peticion` a la que contesta esta `Delta` (0 si no contesta a ninguna)
 }
 
 enum Resultado {

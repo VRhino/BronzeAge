@@ -171,7 +171,7 @@ fn atacar(heroe: u64, plaza: u64) -> orden::Cuerpo {
 }
 
 fn vista(r: (Punto, Punto)) -> mc::Cuerpo {
-    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: r.0.x, y: r.0.y }), max: Some(pb::Punto { x: r.1.x, y: r.1.y }) }) })
+    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: r.0.x, y: r.0.y }), max: Some(pb::Punto { x: r.1.x, y: r.1.y }) }), ..Default::default() })
 }
 
 fn alrededor(p: Punto, r: Mil) -> (Punto, Punto) {

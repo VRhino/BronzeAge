@@ -179,7 +179,7 @@ impl Actor {
                 self.conecta(sesion, identidad.cliente_id, rol, moderador, hola, difusion, respuesta);
             }
             ComandoSesion::Orden { sesion, orden } => self.orden(sesion, orden),
-            ComandoSesion::Vista { sesion, rect } => self.vista(sesion, rect),
+            ComandoSesion::Vista { sesion, vista } => self.vista(sesion, vista),
             ComandoSesion::Batalla { sesion, mensaje } => self.batalla(sesion, mensaje),
             ComandoSesion::Cronica { sesion, pedir } => {
                 // La página la lee el hilo de la persistencia, no el actor (Sistema 6 §5.3); la respuesta va directa al canal de la sesión.
@@ -316,7 +316,7 @@ impl Actor {
                             self.mesa.recordar_foto(&self.nucleo, sesion, a);
                             (pb::DecisionReanudacion::ReanudaSinNovedad, None)
                         } else {
-                            let d = pb::Delta { ambito: Some(a.a_contrato(&|b| self.nucleo.uuid_de_batalla(b))), desde: k, hasta: v, cambios: propias, eventos: Vec::new(), niebla: None };
+                            let d = pb::Delta { ambito: Some(a.a_contrato(&|b| self.nucleo.uuid_de_batalla(b))), desde: k, hasta: v, cambios: propias, eventos: Vec::new(), niebla: None, ..Default::default() };
                             (pb::DecisionReanudacion::ReanudaConDeltas, Some(Difusion::Delta(d)))
                         }
                     }
@@ -327,7 +327,7 @@ impl Actor {
                         if fuera.is_empty() {
                             (pb::DecisionReanudacion::ReanudaSinNovedad, None)
                         } else {
-                            let d = pb::Delta { ambito: Some(a.a_contrato(&|b| self.nucleo.uuid_de_batalla(b))), desde: k, hasta: v, cambios: fuera, eventos: Vec::new(), niebla: None };
+                            let d = pb::Delta { ambito: Some(a.a_contrato(&|b| self.nucleo.uuid_de_batalla(b))), desde: k, hasta: v, cambios: fuera, eventos: Vec::new(), niebla: None, ..Default::default() };
                             (pb::DecisionReanudacion::ReanudaConDeltas, Some(Difusion::Delta(d)))
                         }
                     }
@@ -410,20 +410,35 @@ impl Actor {
     /// de jugador, no hay `VISTA`: `Aviso{vista.sin_derecho}`; un rectángulo al revés o incompleto: `Aviso{vista.invalida}`.
     /// `VISTA` no viaja en la `Bienvenida` ni se reanuda (el rectángulo es de la sesión: al reconectar, el cliente la vuelve a pedir) y el cliente no puede cerrarla. Lo que se ve se reconcilia tras cada
     /// reparto y en el muestreo de [`MUESTREO_VISTA_MS`]: lo que sale del rectángulo o deja de verse, aunque nada lo toque, sale con `QUITA` en el muestreo siguiente.
-    fn vista(&mut self, sesion: SesionId, rect: pb::Rectangulo) {
-        let esquinas = match (rect.min, rect.max) {
-            (Some(a), Some(b)) if a.x <= b.x && a.y <= b.y => (Punto::new(a.x, a.y), Punto::new(b.x, b.y)),
+    /// Con el mapa cerrado, `pausa` (2026-12-07): la `VISTA` abierta deja de seguir el rectángulo (ver `Mesa::reconciliar_vistas`) y nada se contesta; el `CambiarVista` siguiente con su
+    /// rectángulo la reanuda y se contesta siempre, con la `Delta` de lo que cambió y su `peticion` en `peticion_vista`.
+    fn vista(&mut self, sesion: SesionId, vista: pb::CambiarVista) {
+        if vista.pausa {
+            let Some(s) = self.mesa.get_mut(sesion).filter(|s| s.abiertos.keys().any(|a| matches!(a, Ambito::Vista(_)))) else {
+                return self.avisar(sesion, "vista.invalida", "no hay vista abierta que pausar".into());
+            };
+            s.pausa = true;
+            return;
+        }
+        let esquinas = match vista.rectangulo.and_then(|r| r.min.zip(r.max)) {
+            Some((a, b)) if a.x <= b.x && a.y <= b.y => (Punto::new(a.x, a.y), Punto::new(b.x, b.y)),
             _ => return self.avisar(sesion, "vista.invalida", "el rectángulo necesita sus dos esquinas, la mínima antes que la máxima".into()),
         };
         let Some(s) = self.mesa.get_mut(sesion) else { return };
         let abierta = s.abiertos.keys().any(|a| matches!(a, Ambito::Vista(_)));
-        if abierta && s.vista == Some(esquinas) {
+        let reanuda = std::mem::take(&mut s.pausa);
+        if abierta && s.vista == Some(esquinas) && !reanuda {
             return;
         }
         s.vista = Some(esquinas);
         let mut envios = Vec::new();
         if abierta {
             self.mesa.reconciliar_vista_de(&self.nucleo, sesion, &mut envios);
+            for (_, d) in envios.iter_mut().filter(|(id, _)| *id == sesion) {
+                if let Difusion::Delta(d) = d {
+                    d.peticion_vista = vista.peticion;
+                }
+            }
             return self.mesa.entregar(envios);
         }
         self.mesa.sincronizar(&self.nucleo, sesion, false, &mut envios);

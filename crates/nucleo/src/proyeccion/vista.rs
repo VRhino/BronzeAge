@@ -446,7 +446,9 @@ impl<'n> Mirada<'n> {
             vistos.insert(Sitio::Avanzada(x.id));
             v.extend(self.avanzada_avistada(None, x, n.version_de(Clase::Avanzada, x.id), None));
         }
-        for (&s, f) in self.fichas.iter().filter(|(s, f)| !vistos.contains(s) && rect.contiene(f.datos.posicion)) {
+        // Lo que la Facción sabe de cada sitio que no ve ahora, esté o no en el rectángulo (2026-12-07): con el mapa cerrado o mirando a otra parte, la crónica, los avisos y la taberna
+        // siguen teniendo el nombre y la ficha de cada plaza conocida.
+        for (&s, f) in self.fichas.iter().filter(|(s, _)| !vistos.contains(s)) {
             let id = id_de_sitio(s);
             let d = &f.datos;
             nombradas.push(d.faccion);
@@ -454,12 +456,13 @@ impl<'n> Mirada<'n> {
             v.push(visible(pb::TipoEntidad::FichaConocida, id.clone(), sello, move || Some(Cuerpo::FichaConocida(ficha_conocida(s, id.clone(), f)))));
         }
 
-        // La intel de la taberna: las Miradas de la Facción mientras enfrían su zona (las de los aliados solo prestan sus ojos) y sus Informes de plaza, con su fecha.
+        // La intel de la taberna: las Miradas de la Facción mientras enfrían su zona (las de los aliados solo prestan sus ojos) y sus Informes de plaza, con su fecha. Lo comprado va siempre,
+        // esté o no en el rectángulo (2026-12-07): son pocas y la taberna las enseña con el mapa cerrado.
         if let Some(f) = self.faccion {
-            for m in e.memoria.miradas.iter().filter(|m| m.faccion == f && m.libre_en > t && rect.contiene(m.centro)) {
+            for m in e.memoria.miradas.iter().filter(|m| m.faccion == f && m.libre_en > t) {
                 v.push(visible(pb::TipoEntidad::MiradaIntel, ids::mirada(m.id), Sello(m.id, m.libre_en), move || Some(Cuerpo::Mirada(mirada_intel(m)))));
             }
-            for (&id, &i) in self.informes.iter().filter(|(_, i)| rect.contiene(i.posicion)) {
+            for (&id, &i) in &self.informes {
                 v.push(visible(pb::TipoEntidad::InformePlaza, ids::asentamiento(id), Sello(0, i.conocido_en), move || Some(Cuerpo::Informe(informe_de_plaza(id, i)))));
             }
         }

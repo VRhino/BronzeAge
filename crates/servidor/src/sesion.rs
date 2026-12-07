@@ -14,7 +14,7 @@ use std::{
 
 use contrato::v1::{
     mensaje_de_cliente as mc, mensaje_de_servidor as ms, Bienvenida, ErrorSesion, MensajeDeCliente, MensajeDeServidor,
-    Pong, Aviso, Rectangulo, TipoCliente,
+    Pong, Aviso, CambiarVista, TipoCliente,
 };
 use futures_util::{stream::SplitSink, stream::SplitStream, SinkExt, StreamExt};
 use prost::Message as _;
@@ -445,7 +445,7 @@ async fn bucle<A: Autenticador>(
     let mut pendientes: u32 = 0;
     // Freno de la vista: `vista_libre` es el instante desde el que puede pasar otra al núcleo; una que llega antes se guarda en `vista_pendiente` (pisando la anterior) y sale al cumplirse el plazo.
     let mut vista_libre = Instant::now();
-    let mut vista_pendiente: Option<Rectangulo> = None;
+    let mut vista_pendiente: Option<CambiarVista> = None;
     let mut latido = tokio::time::interval_at(Instant::now() + ctx.config.latido_ws, ctx.config.latido_ws);
     loop {
         tokio::select! {
@@ -456,9 +456,9 @@ async fn bucle<A: Autenticador>(
                 }
             }
             _ = sleep_until(vista_libre), if vista_pendiente.is_some() => {
-                let Some(rect) = vista_pendiente.take() else { continue };
+                let Some(vista) = vista_pendiente.take() else { continue };
                 vista_libre = Instant::now() + ctx.config.intervalo_vista;
-                if ctx.nucleo.send(ComandoSesion::Vista { sesion: id, rect }).await.is_err() {
+                if ctx.nucleo.send(ComandoSesion::Vista { sesion: id, vista }).await.is_err() {
                     em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
                     return;
                 }
@@ -553,17 +553,16 @@ async fn bucle<A: Autenticador>(
                         }
                         ComandoSesion::Cronica { sesion: id, pedir }
                     }
-                    Some(mc::Cuerpo::Vista(v)) => match v.rectangulo {
-                        Some(rect) if vista_pendiente.is_none() && Instant::now() >= vista_libre => {
-                            vista_libre = Instant::now() + ctx.config.intervalo_vista;
-                            ComandoSesion::Vista { sesion: id, rect }
-                        }
-                        Some(rect) => {
-                            vista_pendiente = Some(rect);
-                            continue;
-                        }
-                        None => continue,
-                    },
+                    // Sin rectángulo solo vale la pausa (con el mapa cerrado).
+                    Some(mc::Cuerpo::Vista(v)) if v.rectangulo.is_none() && !v.pausa => continue,
+                    Some(mc::Cuerpo::Vista(vista)) if vista_pendiente.is_none() && Instant::now() >= vista_libre => {
+                        vista_libre = Instant::now() + ctx.config.intervalo_vista;
+                        ComandoSesion::Vista { sesion: id, vista }
+                    }
+                    Some(mc::Cuerpo::Vista(vista)) => {
+                        vista_pendiente = Some(vista);
+                        continue;
+                    }
                     Some(mc::Cuerpo::Hola(_)) => {
                         // Reanudar es reconectar: un segundo Hola no se pasa al núcleo (contrato 05 §7).
                         if !em.error(error(codigos::HOLA_REPETIDO, "Hola solo puede ser el primer mensaje; para reanudar, reconecta", false)).await {

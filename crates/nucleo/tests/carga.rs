@@ -214,7 +214,7 @@ impl Banco {
         rrx.await.unwrap().expect("bienvenida");
         if let Some((a, b)) = rect {
             let rect = pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) };
-            self.tx.send(ComandoSesion::Vista { sesion, rect }).await.unwrap();
+            self.tx.send(ComandoSesion::Vista { sesion, vista: pb::CambiarVista { rectangulo: Some(rect), ..Default::default() } }).await.unwrap();
         }
         self.sesiones.push(Sesion { clase, cuenta: contador });
     }
