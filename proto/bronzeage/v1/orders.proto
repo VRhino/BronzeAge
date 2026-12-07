@@ -1132,6 +1132,14 @@ message OrdenReponerCarroDeAcarreo {
   string pueblo_id = 2;
 }
 
+// Mejora el carro de acarreo básico (500) de un pueblo a reforzado (800), pagando el coste del carro reforzado de la plaza madre. Solo con Carpintería
+// activa en la madre y con el carro parado en su pueblo; el Gobernador o el Maestro de Obras de la madre, como `OrdenReponerCarroDeAcarreo`.
+// Rechazos: `pueblo.sin_carpinteria`, `pueblo.carro_ya_reforzado`, `pueblo.carro_de_viaje`, `pueblo.sin_carro`, `pueblo.no_esta_activo`, `no_autorizado`.
+message OrdenMejorarCarroDeAcarreo {
+  string heroe_id = 1;
+  string pueblo_id = 2;
+}
+
 message OrdenReponerPrestamo {
 }
 
@@ -1600,6 +1608,7 @@ message Orden {
     OrdenJuramentarMercenario juramentar_mercenario = 231;
     OrdenReponerMercenario reponer_mercenario = 232;
     OrdenElegirPoliticaAlimentaria elegir_politica_alimentaria = 233;
+    OrdenMejorarCarroDeAcarreo mejorar_carro_de_acarreo = 234;
     OrdenElegirPiezaDeMercenario elegir_pieza_de_mercenario = 225;
     OrdenRepartirPuntosDeMercenario repartir_puntos_de_mercenario = 226;
   }

@@ -4,6 +4,7 @@
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
 mod comun;
+use asentamiento::edificio::Edificios;
 use asentamiento::catalogo::Tipo;
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo};
 use asentamiento::Recurso::{self, *};
@@ -260,7 +261,7 @@ fn un_pueblo_hereda_el_acceso_de_su_plaza_madre() {
 fn el_almacen_local_del_pueblo_cabe_al_menos_el_carro_de_acarreo() {
     let r = Reglas::default().economia;
     // Desde el 2026-11-05 el almacén local es el doble que el carro (1.000 y 500): guarda lo que se extrae mientras el carro va y viene.
-    assert!(r.datos.pueblos.capacidad_almacen >= comercio::acarreo::capacidad(&r.comercio.flota), "con un almacén menor que el carro, «sale lleno» no se dispararía nunca");
+    assert!(r.datos.pueblos.capacidad_almacen >= comercio::acarreo::capacidad(&comercio::acarreo::nuevo_carro(0, 0, Default::default(), 0), &r.comercio.flota), "con un almacén menor que el carro, «sale lleno» no se dispararía nunca");
 }
 
 // ───────────────────────────── 1. La obra de mapa ─────────────────────────────
@@ -622,6 +623,52 @@ fn perder_el_carro_hasta_que_no_se_repone(e: &mut Escenario, pueblo: u64) {
         e.avanzar(MIN);
     }
     panic!("la madre no deja de reponer el carro");
+}
+
+#[test]
+fn el_carro_basico_se_mejora_a_reforzado_con_carpinteria_pagando_entero_y_al_perderlo_vuelve_basico() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let id = e.pueblo_levantado();
+    let plaza = e.plaza;
+    let mejorar = Comando::MejorarCarro { pueblo: id };
+    let capacidad = |e: &Escenario, id: u64| comercio::acarreo::capacidad(e.n.caravana(e.pueblo(id).carro.unwrap()).unwrap(), &e.n.estado().reglas.economia.comercio.flota);
+    assert_eq!(capacidad(&e, id), 500_000);
+    // Sin Carpintería en la madre y sin mandar en ella, no.
+    assert_eq!(e.rechazada("ana", mejorar.clone()), rechazos::PUEBLO_SIN_CARPINTERIA);
+    assert_eq!(e.rechazada("beto", mejorar.clone()), rechazos::NO_AUTORIZADO);
+    // Con el carro de viaje (a los 30 minutos sale con lo extraído), tampoco.
+    let desde = hechos(&e.n, "pueblo.completado")[0].0;
+    e.n.avanzar_hasta(desde + 30 * MIN);
+    assert_ne!(e.n.caravana(e.pueblo(id).carro.unwrap()).unwrap().estado, EstadoCaravana::Disponible);
+    assert_eq!(e.rechazada("ana", mejorar.clone()), rechazos::PUEBLO_CARRO_DE_VIAJE);
+    // Se levanta la Carpintería y se espera a pillar el carro en casa.
+    for r in asentamiento::recurso::TODOS {
+        e.dar(r, 5_000_000);
+    }
+    e.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Carpinteria });
+    for _ in 0..24 * 60 {
+        let en_casa = e.n.caravana(e.pueblo(id).carro.unwrap()).unwrap().estado == EstadoCaravana::Disponible;
+        if en_casa && e.n.economia(plaza).unwrap().edificios.activos(Tipo::Carpinteria) > 0 {
+            break;
+        }
+        e.avanzar(MIN);
+    }
+    // Se paga entero el carro reforzado (40 de madera) y ya es reforzado, de 800, con su buey.
+    let madera = e.almacen(Madera);
+    e.ok("ana", mejorar.clone());
+    assert_eq!(madera - e.almacen(Madera), 40_000);
+    assert_eq!(capacidad(&e, id), 800_000);
+    assert_eq!(e.rechazada("ana", mejorar.clone()), rechazos::PUEBLO_CARRO_YA_REFORZADO);
+    // Si se pierde, la madre lo repone básico y se puede mejorar otra vez.
+    let carro = e.pueblo(id).carro.unwrap();
+    let t = e.n.ahora();
+    assert!(e.n.aplicar_perdida_de_carros(t, carro, &[0]).unwrap().destruida);
+    assert_eq!(e.rechazada("ana", mejorar.clone()), rechazos::PUEBLO_SIN_CARRO);
+    e.avanzar(MIN);
+    assert_eq!(capacidad(&e, id), 500_000);
+    e.ok("ana", mejorar);
+    assert_eq!(capacidad(&e, id), 800_000);
 }
 
 #[test]

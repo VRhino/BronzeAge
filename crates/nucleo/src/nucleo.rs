@@ -1375,6 +1375,7 @@ impl Nucleo {
             | Comando::DestruirPueblo { .. }
             | Comando::CancelarObraDePueblo { .. }
             | Comando::ReponerCarro { .. }
+            | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
             | Comando::MejorarAldea { .. } => match self.ejecutar_pueblos(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),

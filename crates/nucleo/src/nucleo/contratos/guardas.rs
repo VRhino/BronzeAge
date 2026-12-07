@@ -180,6 +180,7 @@ impl Nucleo {
             | Comando::DestruirPueblo { .. }
             | Comando::CancelarObraDePueblo { .. }
             | Comando::ReponerCarro { .. }
+            | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
             | Comando::MejorarAldea { .. }
             | Comando::CrearHeroe { .. }

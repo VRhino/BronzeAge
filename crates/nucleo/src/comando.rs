@@ -226,6 +226,8 @@ pub enum Comando {
     CancelarObraDePueblo { pueblo: u64 },
     /// Compra en la plaza madre un carro de acarreo nuevo (carro + buey) para un pueblo que se quedó sin él.
     ReponerCarro { pueblo: u64 },
+    /// Cambia el carro básico de acarreo de un pueblo por uno reforzado (800), pagando su coste de la madre; solo con Carpintería activa en ella y con el carro en casa.
+    MejorarCarro { pueblo: u64 },
     /// Marca la obra de una aldea agrícola de `cultivo` en un punto de la zona de la plaza madre (§14.2; el cultivo, tanda 69 §12): queda «pendiente de
     /// materiales» y ocupa cupo. `creadas` lleva el id del pueblo.
     MarcarAldea { asentamiento: u64, punto: Punto, cultivo: Cultivo },
@@ -957,6 +959,7 @@ impl Comando {
             | Comando::DestruirPueblo { .. }
             | Comando::CancelarObraDePueblo { .. }
             | Comando::ReponerCarro { .. }
+            | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
             | Comando::MejorarAldea { .. }
             | Comando::ColocarAvanzada { .. }
@@ -1116,7 +1119,7 @@ impl Comando {
                 i.ejercitos.push(*ejercito);
                 i.pueblos.push(*pueblo);
             }
-            Comando::DestruirPueblo { pueblo } | Comando::CancelarObraDePueblo { pueblo } | Comando::ReponerCarro { pueblo } | Comando::MejorarAldea { pueblo } => i.pueblos.push(*pueblo),
+            Comando::DestruirPueblo { pueblo } | Comando::CancelarObraDePueblo { pueblo } | Comando::ReponerCarro { pueblo } | Comando::MejorarCarro { pueblo } | Comando::MejorarAldea { pueblo } => i.pueblos.push(*pueblo),
             Comando::EntrarEnPueblo { pueblo, heroe }
             | Comando::SalirDePueblo { pueblo, heroe }
             | Comando::GuarnecerPueblo { heroe, pueblo, .. }
@@ -1896,6 +1899,10 @@ impl Peticion {
             }
             Comando::ReponerCarro { pueblo } => {
                 w.u8(48);
+                w.u64(*pueblo);
+            }
+            Comando::MejorarCarro { pueblo } => {
+                w.u8(246);
                 w.u64(*pueblo);
             }
             Comando::CrearHeroe { cuenta, campamento, controlador, nombre, clase, aspecto } => {
@@ -3017,6 +3024,7 @@ impl Peticion {
             47 => Comando::DestruirPueblo { pueblo: r.u64()? },
             237 => Comando::CancelarObraDePueblo { pueblo: r.u64()? },
             48 => Comando::ReponerCarro { pueblo: r.u64()? },
+            246 => Comando::MejorarCarro { pueblo: r.u64()? },
             49 => Comando::CrearHeroe { cuenta: r.texto()?, campamento: r.u32()?, controlador: controlador_de_u8(r.u8()?)?, nombre: None, clase: r.texto()?, aspecto: crate::codec_militar::aspecto_leer(&mut r)? },
             50 => Comando::ReclutarTropa { asentamiento: r.u64()?, heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
             51 => Comando::ReclutarEnCampamento { heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)?, pagar_con: pagar_con_de_u8(r.u8()?)? },
@@ -3472,6 +3480,14 @@ pub mod rechazos {
     pub const PUEBLO_FUERA_DE_LA_PUERTA: &str = "pueblo.fuera_de_la_puerta";
     pub const PUEBLO_NO_ESTA_ACTIVO: &str = "pueblo.no_esta_activo";
     pub const PUEBLO_YA_TIENE_CARRO: &str = "pueblo.ya_tiene_carro";
+    /// Mejorar el carro de acarreo: el pueblo no tiene carro.
+    pub const PUEBLO_SIN_CARRO: &str = "pueblo.sin_carro";
+    /// Mejorar el carro de acarreo: la madre no tiene Carpintería activa.
+    pub const PUEBLO_SIN_CARPINTERIA: &str = "pueblo.sin_carpinteria";
+    /// Mejorar el carro de acarreo: ya es reforzado.
+    pub const PUEBLO_CARRO_YA_REFORZADO: &str = "pueblo.carro_ya_reforzado";
+    /// Mejorar el carro de acarreo: el carro no está parado en su pueblo.
+    pub const PUEBLO_CARRO_DE_VIAJE: &str = "pueblo.carro_de_viaje";
     /// Aldea agrícola (§14.2): el punto no llega a la fertilidad mínima.
     pub const PUEBLO_FERTILIDAD_INSUFICIENTE: &str = "pueblo.fertilidad_insuficiente";
     /// Aldea agrícola: el punto está a menos de `separacionAPlaza` (15 u) del centro de una plaza o a menos de `separacionAPueblo` (7,5 u) de otro pueblo.
@@ -4425,6 +4441,7 @@ mod pruebas {
             Comando::DestruirPueblo { pueblo: 9 },
             Comando::CancelarObraDePueblo { pueblo: 9 },
             Comando::ReponerCarro { pueblo: 9 },
+            Comando::MejorarCarro { pueblo: 9 },
             Comando::MarcarAldea { asentamiento: 3, punto: Punto::new(1_500, -2_000), cultivo: Cultivo::Vid },
             Comando::MejorarAldea { pueblo: 9 },
         ];

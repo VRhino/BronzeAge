@@ -213,6 +213,10 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `pueblo.fuera_de_la_puerta` | `PUEBLO_FUERA_DE_LA_PUERTA` | — |
 | `pueblo.no_esta_activo` | `PUEBLO_NO_ESTA_ACTIVO` | — |
 | `pueblo.ya_tiene_carro` | `PUEBLO_YA_TIENE_CARRO` | — |
+| `pueblo.sin_carro` | `PUEBLO_SIN_CARRO` | Mejorar el carro de acarreo: el pueblo no tiene carro. |
+| `pueblo.sin_carpinteria` | `PUEBLO_SIN_CARPINTERIA` | Mejorar el carro de acarreo: la madre no tiene Carpintería activa. |
+| `pueblo.carro_ya_reforzado` | `PUEBLO_CARRO_YA_REFORZADO` | Mejorar el carro de acarreo: ya es reforzado. |
+| `pueblo.carro_de_viaje` | `PUEBLO_CARRO_DE_VIAJE` | Mejorar el carro de acarreo: el carro no está parado en su pueblo. |
 | `pueblo.fertilidad_insuficiente` | `PUEBLO_FERTILIDAD_INSUFICIENTE` | Aldea agrícola (§14.2): el punto no llega a la fertilidad mínima. |
 | `pueblo.demasiado_cerca` | `PUEBLO_DEMASIADO_CERCA` | Aldea agrícola: el punto está a menos de `separacionAPlaza` (15 u) del centro de una plaza o a menos de `separacionAPueblo` (7,5 u) de otro pueblo. |
 | `pueblo.fuera_de_su_anillo` | `PUEBLO_FUERA_DE_SU_ANILLO` | Aldea agrícola: el punto no cae en el anillo de la zona que toca a la siguiente aldea de la plaza (2026-11-01). |

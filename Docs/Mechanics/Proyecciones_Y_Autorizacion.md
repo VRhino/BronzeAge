@@ -310,6 +310,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `rechazar_trueque` | `RechazarTrueque` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza B del acuerdo |
 | `reparar_avanzada` | `RepararAvanzada` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre (o de la plaza que tiene ahora la zona de una ciudadela sin dueño) |
 | `reponer_carro_de_acarreo` | `ReponerCarro` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |
+| `mejorar_carro_de_acarreo` | `MejorarCarro` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |
 | `solicitar_ascenso` | `SolicitarAscenso` | el Gobernador de la plaza, residente y dentro | de la plaza |
 | `vetar_jugador` | `VetarJugador` | el Gobernador de la plaza, residente y dentro | de la plaza; a un residente no se le veta (`puerta.residente`); sin cambio, `sin_cambios`; vetar saca al mapa a quien está dentro de la plaza, de sus pueblos o de sus avanzadas (5E) |
 
