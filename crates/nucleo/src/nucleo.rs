@@ -725,6 +725,7 @@ impl Nucleo {
         }
         let mut eventos = std::mem::take(&mut self.tr.eventos);
         self.tr.arruinadas.clear();
+        self.tr.duenos_de_cedidas.clear();
         // La crónica es una vista de los hechos de la versión (Tecnologia_Aedas §8): sus entradas públicas van con ellos.
         let cronica = self.cronica(&eventos);
         self.apuntar_cronica(v, &cronica);

@@ -93,7 +93,10 @@ impl Nucleo {
         }
         let datos = vec![("escuadra", s.id as i64), ("lugar", lugar), ("donde", donde as i64), ("batalla", batalla as i64), ("gana", gana as i64), ("bajas", bajas), ("experiencia", experiencia), ("aniquilada", (s.cantidad == 0) as i64)];
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![s.heroe], valores: vec![("tropa", Dato::Texto(s.tropa.nombre().into()))], ..EventoNucleo::nuevo("escuadra.combatio", t, datos) });
-        self.tr.duenos_de_cedidas.push(s.heroe);
+        // Con Unity el informe ya nombra a los dueños (`hecho_de_batalla`); con números lo toma el hecho que resuelve el combate.
+        if batalla == 0 {
+            self.tr.duenos_de_cedidas.push(s.heroe);
+        }
     }
 
     /// Los dos bandos de un combate con números que acaba en un [`Informe`] (columna contra columna, asedio, saqueo de un pueblo y ataque a una avanzada).
