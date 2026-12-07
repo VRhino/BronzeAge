@@ -51,7 +51,7 @@ permanente cuelga de la plaza donde reside. El contrato se ve en la plaza, no en
 | Acompañar una convocatoria o un ejército | temporal | Rey, Embajador, o el General a lo que encabeza |
 | Ser parte del ejército de la Facción | permanente | Rey o Embajador |
 
-El temporal sigue viviendo en su campamento; el permanente pasa a vivir en la plaza que elige quien firma. Un temporal se puede **prorrogar** en persona (el del Séquito, también a distancia: 7.8). Tras un **despido**, la
+El temporal sigue viviendo en su campamento (el del Séquito, donde reside su comandante: 7.8); el permanente pasa a vivir en la plaza que elige quien firma. Un temporal se puede **prorrogar** en persona (el del Séquito, también a distancia: 7.8). Tras un **despido**, la
 misma Facción no puede recontratarlo hasta pasados unos días. **Los permanentes se mudan** de una plaza a otra por traspaso (Rey o Embajador); el tope de permanentes sigue siendo por Facción.
 
 ## 7.4 Órdenes
@@ -116,6 +116,7 @@ ni gana Participación, no usa sus almacenes (plaza, pueblo, avanzada ni caravan
 
 **«Contigo».** La orden normal de un Séquito es **ir con su comandante**, y el juego la cumple: sale y entra con él de plazas, pueblos, avanzadas y campamentos, se suma a su columna (que pasa a ser un ejército)
 con la tropa que cabe en su Liderazgo, o la de su loadout si el comandante se lo fijó, y si están separados va a buscarlo. Una columna de un jugador sin Facción solo se junta con su propio Séquito.
+**Residencia.** El mercenario del Séquito reside donde reside su comandante, plaza o campamento, y se muda con él en cuanto este cambia de residencia; los cedidos no se mudan. Residir en la plaza no lo hace miembro de ella (cargos, misiones, guarnición), y al acabar el contrato vuelve a su campamento.
 **Preparar el ejército**: los «Contigo» presentes entran solos en la convocatoria del comandante, y este puede **añadir** a un mercenario de su Séquito presente (o **quitarlo**, y el mercenario vuelve a su orden anterior).
 
 **Mando.** Es la carrera del comandante, aparte de su nivel de héroe y de su Liderazgo, y **solo abre plazas del Séquito**: una al empezar, dos con Mando 10, tres con 25 y cuatro con

@@ -277,14 +277,14 @@ Una caravana comercial **atraviesa** las plazas que encuentra en su camino, prop
 
 ### 3.13.8 Carro de acarreo (2026-10-11)
 
-Cada pueblo extractor (4.2.2) tiene un carro propio, una caravana de tipo `acarreo` ligada a él: **1 carro básico con buey** (500 de capacidad, velocidad 24) que hace una ruta fija entre el pueblo y su plaza madre.
+Cada pueblo extractor (4.2.2) tiene un carro propio, una caravana de tipo `acarreo` ligada a él: **1 carro básico con buey** (500 de capacidad, velocidad 24) que hace una ruta fija entre el pueblo y su plaza madre. Con Carpintería en la madre se puede mejorar a **carro reforzado con buey** (800 de capacidad, 40 de madera del almacén de la madre); el carro de cada pueblo sale con la capacidad del suyo.
 
 - **Solo sale con el carro lleno.** Cada viaje es un botín grande con un ritmo previsible, que se puede vigilar y defender. Vuelca en el almacén de la madre y vuelve vacío.
 - **Entra en su plaza** (2026-11-23): sale del borde de su pueblo y, al llegar al borde de la plaza, entra y desaparece del mapa. Dentro descarga (el tiempo de descarga, nunca menos de 2 minutos) y sale otra vez al mapa de vuelta a su pueblo, donde entra y desaparece hasta el viaje siguiente. Dentro no se le puede atacar.
 - **No cuenta contra los cupos del Mercado** (caravanas y carros) ni exige Mercado.
 - **Se puede escoltar**: con escolta sin héroe de los residentes de la madre (cupo del Mercado de la madre si lo tiene, 100/200/300; **100** si no) o con escolta por ejército (5.13.3).
 - **Casi siempre lucha en B**, porque viaja dentro de la zona del dueño; si una frontera recorta la zona y la ruta sale de ella, ese tramo es A.
-- **Si se destruye**, se compra otro en la plaza madre, solo si el pueblo no tiene ninguno, al coste de carro más buey (20 madera + ~12 oro). Mientras no tenga carro, el pueblo acumula hasta llenar su almacén.
+- **Si se destruye**, se compra otro en la plaza madre, solo si el pueblo no tiene ninguno, al coste de carro más buey (20 madera + ~12 oro); el repuesto es siempre básico y se puede volver a mejorar. Mientras no tenga carro, el pueblo acumula hasta llenar su almacén.
 
 ### 3.13.9 Rutas y envíos de caravana (2026-10-31)
 
