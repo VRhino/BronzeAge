@@ -652,7 +652,7 @@ fn volviendo_desde(m: &M, dx: i64) -> (Esc, u64, u64, u64) {
 }
 
 #[test]
-fn decision_5gb4_se_suelta_a_mano_solo_dentro_de_su_origen_y_vuelve_a_caducar() {
+fn decision_5gb4_se_suelta_a_mano_solo_dentro_de_su_origen_y_al_entrar_en_el_se_suelta_sola() {
     let m = con_mundo!();
     let ConPlaza { mut e, a, ana } = con_plaza(m);
     let k = e.ok("ana", Comando::LanzarCaravanaFundacion { heroe: ana, asentamiento: a }).creadas[0];
@@ -663,13 +663,10 @@ fn decision_5gb4_se_suelta_a_mano_solo_dentro_de_su_origen_y_vuelve_a_caducar() 
     let pos = e.n.estado().asentamientos[&a].posicion;
     e.llevar("ana", ej, en_tierra(&m.0, pos, 30_000, 0));
     assert_eq!(e.no("ana", soltar()), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "en mundo abierto");
-    // Entra con ella en su origen, que es su residencia: la columna sigue dentro para llevarla (como con una comercial).
+    // Entra con ella en su origen, que es su residencia: se suelta sola, como la comercial vuelve a su flota (playtest del 2026-12-07; antes la columna seguía dentro para llevarla).
     e.llevar("ana", ej, pos);
-    e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
-    assert!(e.n.ejercito(ej).is_some() && !e.n.en_el_mapa(ej), "dentro, con la caravana");
-    assert_eq!(e.caravana(k).unwrap().situacion, SituacionFundacion::Adjunta(ej), "entrar no la suelta");
     let t = e.n.ahora();
-    e.ok("ana", soltar());
+    e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
     let c = e.caravana(k).unwrap();
     assert_eq!((c.situacion.clone(), c.posicion, c.caduca_en), (SituacionFundacion::Disponible, pos, Some(t + 48 * HORA)), "suelta en su origen, vuelve a caducar");
     assert_eq!(e.plazos(), 1);
@@ -947,10 +944,10 @@ fn p3_una_columna_dentro_de_un_lugar_ni_ve_ni_se_ve_en_el_muestreo() {
         e.ok("admin", Comando::MarcharA { ejercito: c, destino: lejos });
     }
     e.avanzar(6 * HORA);
-    // Ana entra en su plaza con su ejército y la Caravana de Fundación: la columna queda dentro, fuera del mapa.
-    let k = e.ok("ana", Comando::LanzarCaravanaFundacion { heroe: ana, asentamiento: a }).creadas[0];
+    // Ana entra en su plaza con su ejército y una Caravana de Fundación de otro origen (la de la administración; la de esta plaza se suelta al entrar): la columna
+    // queda dentro, fuera del mapa.
     let ej = movilizar(&mut e, "ana", ana, a);
-    e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: ej });
     e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
     assert!(e.n.ejercito(ej).is_some() && !e.n.en_el_mapa(ej));
     let contacto = |e: &Esc, ve: i64, vista: i64| hechos(&e.n, "vision.contacto").iter().any(|h| dato(h, "faccionQueVe") == ve && dato(h, "faccionVista") == vista);

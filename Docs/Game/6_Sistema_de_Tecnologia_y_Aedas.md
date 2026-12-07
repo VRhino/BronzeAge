@@ -134,7 +134,7 @@ extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc
 | `leva_comunal` | milicia de lanceros, leñadores, granjeros | — (de arranque) | — |
 | `hostigamiento_tribal` | honderos, escaramuzadores con jabalina | — (de arranque) | — |
 | `metalurgia_cobre` | Arma de Cobre (Armería 1) | 1.000 × N de cobre extraído (N = plazas vivas del mundo, 6.3) | Fundición activa |
-| `aleacion_bronce` | Lingote de Estaño y de Bronce (Fundición 2), Arma de Bronce (Armería 2); espadachines de bronce, hacheros armados | 2.000 × N de cobre extraído y 1.000 × N de estaño extraído en el mundo (Uluburun) | Fundición 2 + estaño en el almacén de la capital |
+| `aleacion_bronce` | Lingote de Estaño y de Bronce (Fundición 2), Arma de Bronce (Armería 2); espadachines de bronce, hacheros armados | 2.000 × N de cobre extraído y 1.000 × N de estaño extraído en el mundo (Uluburun) | `metalurgia_cobre` + Fundición 2 + estaño en el almacén de la capital |
 | `escudos_ligeros` | lanceros con escudo de mimbre | 20 × N campamentos de bandidos destruidos | Barracón activo |
 | `armamento_palacial` | espadachines de cobre, hacheros ligeros | X asentamientos en nivel 2 (lineal B) | Armería activa + `metalurgia_cobre` adoptada |
 | `arqueria_palacial` | arqueros | X batallas libradas | Galería de tiro activa |
@@ -146,12 +146,12 @@ extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc
 
 | Tecnología | Desbloquea | Logro del servidor | Hito de la Facción |
 |---|---|---|---|
-| `bronce_calidad_militar` | Arma de Bronce de Calidad y Armadura de Bronce (Armería 3); Shardana | X piezas de equipo de bronce fabricadas (Dendra) | Armería 3 |
+| `bronce_calidad_militar` | Arma de Bronce de Calidad y Armadura de Bronce (Armería 3); Shardana | X piezas de equipo de bronce fabricadas (Dendra) | `aleacion_bronce` + Armería 3 |
 | `forja_hierro_temprana` | Mina de hierro, Lingote de Hierro (Fundición 2), Arma de Hierro (Armería 2); guerreros filisteos | X caravanas destruidas o capturadas (colapso del estaño) | Fundición 2 + yacimiento de hierro en su territorio |
-| `panoplia_bronce` | lanceros pesados micénicos, Hequetai | X escuadrones reclutados (Vaso de los Guerreros) | `bronce_calidad_militar` + Barracón 3 |
+| `panoplia_bronce` | lanceros pesados micénicos, Hequetai | X escuadrones reclutados (Vaso de los Guerreros) | `armamento_palacial` + `bronce_calidad_militar` + Barracón 3 |
 | `disciplina_formacion` | formaciones cerradas (táctico, en la batalla): muro de escudos, testudo, cuadro y cuña (desde el 2026-11-11, Doc 5.3) | X asedios resistidos en combate (Batalla del Delta); no cuentan los rebotes por protección ni las plazas sin defensores | Barracón 2 |
-| `arco_compuesto` | arqueros con arco compuesto | X arqueros reclutados | Carpintería 2 + Galería 3 |
-| `equitacion_militar` | jinetes asirios | X soldados de caballería reclutados, **cada soldado de carro de guerra vale por 5 de jinete** (Assurnasirpal) | Caballerizas activas |
+| `arco_compuesto` | arqueros con arco compuesto | X arqueros reclutados | `arqueria_palacial` + `aleacion_bronce` + Carpintería 2 + Galería 3 |
+| `equitacion_militar` | jinetes asirios | X soldados de caballería reclutados, **cada soldado de carro de guerra vale por 5 de jinete** (Assurnasirpal) | `cria_caballar` + Caballerizas activas |
 | `carpinteria_militar` | escalas y defensas de campaña (equipo) | primera conquista de una plaza con muralla completa (Dapur) | Carpintería 2 |
 
 **Era III — Polis e imperios**
@@ -162,10 +162,10 @@ extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc
 | `ciudadania_militar` | hoplitas ciudadanos | X asedios resistidos con los residentes dentro (reforma hoplita) | `instituciones_civicas` + Barracón 2 |
 | `falange_hoplita` | Espartiatas | X batallas libradas usando hoplitas | `ciudadania_militar` + Barracón 3 |
 | `pantalla_escaramuzadores` | peltastas, honderos rodios | X escaramuzadores con jabalina reclutados | Galería 2 + Armería 2 |
-| `arqueria_especializada` | arqueros escitas | X arqueros con arco compuesto reclutados | Galería 3 |
-| `forja_hierro_estandarizada` | Fundición 3, Arma de Hierro de Calidad (Armería 3) | X de hierro extraído (los cálibes) | Fundición 2 + Mina de hierro activa |
-| `bronce_laminado` | Armadura de Bronce de Calidad (Armería 3) | X armaduras de bronce fabricadas (coraza musculada) | Armería 3 |
-| `caballeria_organizada` | jinetes escitas, caballería asiria | X jinetes asirios reclutados (Tiglat-Pileser III) | Caballerizas 2 |
+| `arqueria_especializada` | arqueros escitas | X arqueros con arco compuesto reclutados | `arco_compuesto` + Galería 3 |
+| `forja_hierro_estandarizada` | Fundición 3, Arma de Hierro de Calidad (Armería 3) | X de hierro extraído (los cálibes) | `forja_hierro_temprana` + Fundición 2 + Mina de hierro activa |
+| `bronce_laminado` | Armadura de Bronce de Calidad (Armería 3) | X armaduras de bronce fabricadas (coraza musculada) | `bronce_calidad_militar` + Armería 3 |
+| `caballeria_organizada` | jinetes escitas, caballería asiria | X jinetes asirios reclutados (Tiglat-Pileser III) | `forja_hierro_temprana` + `equitacion_militar` + Caballerizas 2 |
 | `trabajos_asedio` | equipo de asedio de Carpintería 2 | X asedios contra plazas con muralla completa (Laquis) | Carpintería 2 |
 
 Las escalas, las defensas de campaña y el equipo de asedio de Carpintería 2 no tienen efecto en el combate con números (decidido el

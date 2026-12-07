@@ -111,11 +111,43 @@ impl Nucleo {
             self.alta_de_columna(t, e);
             self.heroe_mut(heroe).heroe.presencia.ubicacion = Ubicacion::Columna(*ids.iter().find(|&&n| self.estado.ejercitos[&n].columna.lider == heroe).expect("recién creada"));
         }
+        for &n in &ids {
+            self.carga_de_mercenario_a_su_dueno(n);
+        }
         // Deshacer un ejército es desarmarlo (Movimiento_Ejercitos §11): quien lo acompañó hasta aquí con su orden `unirse` cuenta una Campaña (Mercenarios_Por_Contrato §9).
         self.campana(t, &heroes, Objetivo::Ejercito(id));
         self.estado.generaciones.subir(entidad_formacion(id));
         self.recomponer_columna(id, t, antes);
         ids
+    }
+
+    /// Un mercenario no tiene almacén ni carro propio donde dejar su parte del carro común (playtest del 2026-12-07: se perdía). Al desarmar, su parte va a su comandante si va en un
+    /// Séquito (a su columna o, sin ella, a su carro), y si no al almacén de la plaza de su contrato (lo que no cabe se queda con él). Igual entre de visita o en su residencia.
+    fn carga_de_mercenario_a_su_dueno(&mut self, columna: u64) {
+        let merc = self.estado.ejercitos[&columna].columna.lider;
+        if !self.es_mercenario(merc) || self.estado.ejercitos[&columna].columna.carga.is_empty() {
+            return;
+        }
+        let mut carga = std::mem::take(&mut self.estado.ejercitos.get_mut(&columna).expect("existe").columna.carga);
+        if let Some(com) = self.estado.comandante_de(merc).filter(|&c| self.heroe(c).is_some()) {
+            let destino = match self.estado.ejercito_de_heroe(com) {
+                Some(c) => {
+                    self.tr.tocar(Clase::Ejercito, c);
+                    &mut self.estado.ejercitos.get_mut(&c).expect("existe").columna.carga
+                }
+                None => &mut self.heroe_mut(com).carro,
+            };
+            carga.into_iter().for_each(|(r, n)| comercio::sumar(destino, r, n));
+        } else if let Some(a) = self.plaza_de_contrato(merc).filter(|a| self.estado.asentamientos.contains_key(a)) {
+            let almacen = &mut self.estado.asentamientos.get_mut(&a).expect("existe").economia.almacen;
+            carga.iter_mut().for_each(|(&r, n)| *n -= almacen.agregar(r, *n));
+            carga.retain(|_, n| *n > 0);
+            self.tr.tocar(Clase::Asentamiento, a);
+            self.estado.ejercitos.get_mut(&columna).expect("existe").columna.carga = carga;
+        } else {
+            self.estado.ejercitos.get_mut(&columna).expect("existe").columna.carga = carga;
+        }
+        self.tr.tocar(Clase::Ejercito, columna);
     }
 
     /// Deshace la formación `id` (cancelada, o vencida sin llegar al mínimo): cada uno vuelve a su columna personal con lo suyo.
