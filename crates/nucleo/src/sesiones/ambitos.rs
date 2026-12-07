@@ -405,6 +405,9 @@ pub(super) struct Mesa {
     nieblas: BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>,
     /// Las sesiones descartadas por tener el canal lleno desde la última vez que se preguntó (la medida de carga).
     descartadas: u32,
+    /// De cada plaza de una Facción con sesiones, la última que se mandó por `FACCION` (su secuencia interior y sus campos de [`propios::CAMPOS_DE_PLAZA_PROPIA`]): quien la tiene recibe
+    /// en el paso siguiente solo lo que cambió (2026-12-07, recorte de tráfico).
+    propias: BTreeMap<u64, (u64, pb::Asentamiento)>,
 }
 
 impl Mesa {
@@ -854,9 +857,8 @@ impl Mesa {
     }
 
     /// Pone al día en el `FACCION` de cada sesión lo que el paso de minuto cambia de las plazas de su Facción (2026-11-04, pedido del autor: el almacén y lo demás de [`propios::plaza_propia`]): de
-    /// cada plaza cuya secuencia interior avanzó desde la que el cliente tiene, un cambio parcial con la máscara [`propios::CAMPOS_DE_PLAZA_PROPIA`]. La plaza se proyecta una vez por paso para
-    /// todas las sesiones de la Facción.
-    // ponytail: con muchas plazas por Facción y muchos miembros conectados, mandar solo los campos que cambiaron recordando la plaza (como `Sesion::plazas`).
+    /// cada plaza cuya secuencia interior avanzó desde la que el cliente tiene, un cambio parcial con los campos de [`propios::CAMPOS_DE_PLAZA_PROPIA`] que cambiaron desde la última que se mandó
+    /// (`Mesa::propias`; todos a quien no tenía esa). La plaza se proyecta una vez por paso para todas las sesiones de la Facción.
     pub(super) fn propias_al_dia(&mut self, n: &Nucleo, envios: &mut Vec<(SesionId, Difusion)>) {
         let faccion: Vec<(SesionId, u32)> = self
             .suscriptores
@@ -864,12 +866,14 @@ impl Mesa {
             .filter_map(|(a, ss)| if let Ambito::Faccion(f) = a { Some(ss.iter().map(|&s| (s, *f)).collect::<Vec<_>>()) } else { None })
             .flatten()
             .collect();
-        let mut proyectadas: BTreeMap<u64, Option<pb::Asentamiento>> = BTreeMap::new();
+        let mut proyectadas: BTreeMap<u64, Option<(u64, pb::Asentamiento)>> = BTreeMap::new();
         for (id, f) in faccion {
             let Some(s) = self.sesiones.get_mut(&id) else { continue };
-            let cambios = cambios_de_propias(n, s, f, &mut proyectadas, false);
+            let cambios = cambios_de_propias(n, s, f, &self.propias, &mut proyectadas, false);
             entregar_fuera_del_registro(n, id, s, Ambito::Faccion(f), cambios, envios);
         }
+        self.propias.extend(proyectadas.into_iter().filter_map(|(p, x)| Some((p, x?))));
+        self.propias.retain(|p, _| n.estado().asentamientos.contains_key(p));
     }
 
     /// Al reanudar `FACCION:f-N`, las plazas de su Facción cuyo interior avanzó desde la secuencia con que el cliente dice tenerlas (`conocidas`: `PROPIA:as-N` en
@@ -877,7 +881,7 @@ impl Mesa {
     pub(super) fn propias_al_reanudar(&mut self, n: &Nucleo, id: SesionId, f: u32, conocidas: &BTreeMap<u64, u64>) -> Vec<pb::Cambio> {
         let Some(s) = self.sesiones.get_mut(&id) else { return Vec::new() };
         s.propias = conocidas.clone();
-        cambios_de_propias(n, s, f, &mut BTreeMap::new(), true)
+        cambios_de_propias(n, s, f, &BTreeMap::new(), &mut BTreeMap::new(), true)
     }
 
     /// Pone al día los alijos que tiene a la vista el `HEROE` de cada sesión (6G; de `solo`, si se da), en una `Delta` del ámbito de la versión que tiene el cliente a la de ahora. Va con el muestreo
@@ -1042,9 +1046,17 @@ fn cambios_de_admin(n: &Nucleo, s: &mut Sesion, huellas: &BTreeMap<vista::ClaveA
     cambios
 }
 
-/// De las plazas de la Facción `f`, el cambio parcial con lo de [`propios::plaza_propia`] que cambia el paso de minuto (máscara [`propios::CAMPOS_DE_PLAZA_PROPIA`]) de las que avanzaron su secuencia
-/// interior desde la que tiene el cliente (`todas`: de todas, al reanudar), dejando anotada la de hoy. `proyectadas` guarda cada plaza proyectada para las demás sesiones del mismo paso.
-fn cambios_de_propias(n: &Nucleo, s: &mut Sesion, f: u32, proyectadas: &mut BTreeMap<u64, Option<pb::Asentamiento>>, todas: bool) -> Vec<pb::Cambio> {
+/// De las plazas de la Facción `f`, el cambio parcial con lo de [`propios::plaza_propia`] que cambia el paso de minuto (los campos de [`propios::CAMPOS_DE_PLAZA_PROPIA`]) de las que avanzaron su
+/// secuencia interior desde la que tiene el cliente (`todas`: de todas, al reanudar), dejando anotada la de hoy: a quien tiene la de `previas`, solo lo que cambió desde ella; a los demás, todos
+/// esos campos. `proyectadas` guarda cada plaza proyectada (con su secuencia) para las demás sesiones del mismo paso.
+fn cambios_de_propias(
+    n: &Nucleo,
+    s: &mut Sesion,
+    f: u32,
+    previas: &BTreeMap<u64, (u64, pb::Asentamiento)>,
+    proyectadas: &mut BTreeMap<u64, Option<(u64, pb::Asentamiento)>>,
+    todas: bool,
+) -> Vec<pb::Cambio> {
     if !propios::de_su_faccion(n, s.espectador(), f) {
         s.propias.clear();
         return Vec::new();
@@ -1059,24 +1071,32 @@ fn cambios_de_propias(n: &Nucleo, s: &mut Sesion, f: u32, proyectadas: &mut BTre
         let Some(actual) = n.version_interior(p) else { continue };
         // La que no se recuerda acaba de llegar entera (la foto o el registro): se anota con la secuencia de hoy y se manda desde el paso siguiente. Al reanudar (`todas`), la que no se recuerda
         // se tiene con la secuencia 0.
-        match s.propias.insert(p, actual) {
+        let tenia = match s.propias.insert(p, actual) {
             None if !todas => continue,
             Some(antes) if antes == actual => continue,
-            _ => {}
-        }
+            x => x,
+        };
         let espectador = s.espectador();
-        let datos = proyectadas.entry(p).or_insert_with(|| match propios::proyectar(n, espectador, Clase::Asentamiento, p).existen.into_iter().next() {
-            Some((_, _, pb::entidad::Cuerpo::Asentamiento(x))) => Some(x),
+        let ahora = proyectadas.entry(p).or_insert_with(|| match propios::proyectar(n, espectador, Clase::Asentamiento, p).existen.into_iter().next() {
+            Some((_, _, pb::entidad::Cuerpo::Asentamiento(x))) => Some((actual, propios::solo_lo_propio(&x))),
             _ => None,
         });
-        let Some(datos) = datos.clone() else { continue };
+        let Some((_, ahora)) = ahora.as_ref() else { continue };
+        // Quien tiene la última que se mandó recibe solo lo que cambió desde ella (nada, si nada cambió); los demás, todo.
+        let (campos, datos) = match previas.get(&p).filter(|(secuencia, _)| tenia == Some(*secuencia)) {
+            Some((_, antes)) => match contrato::plaza::mascara(antes, ahora) {
+                Some(x) => x,
+                None => continue,
+            },
+            None => (campos.get_or_insert_with(|| ["version"].into_iter().chain(propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect()).clone(), ahora.clone()),
+        };
         cambios.push(pb::Cambio {
             tipo: pb::TipoCambio::CambioActualiza as i32,
             entidad: pb::TipoEntidad::Asentamiento as i32,
             id: crate::proyeccion::ids::asentamiento(p),
             datos: Some(pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Asentamiento(datos)) }),
             reemplaza: false,
-            campos: campos.get_or_insert_with(|| ["version"].into_iter().chain(propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect()).clone(),
+            campos,
             ..Default::default()
         });
     }

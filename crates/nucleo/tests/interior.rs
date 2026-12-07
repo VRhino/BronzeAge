@@ -653,18 +653,26 @@ async fn desde_fuera_quien_es_de_su_faccion_ve_el_almacen_y_lo_de_dentro_de_su_p
     pendiente(&mut eno_c).await;
     let mascara: Vec<String> = ["version"].into_iter().chain(nucleo::proyeccion::propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect();
     let mut antes = en_la_foto.version_interior;
+    // El primer paso le pone todos los campos de la plaza propia; los siguientes, solo los que cambiaron (2026-12-07), y nada si ninguno cambió.
     for (i, k) in [paso, paso + MIN].into_iter().enumerate() {
         avanzar_hasta(&mut admin_c, &format!("m{i}"), k).await;
         let de_lia = de_la_plaza(&pendiente(&mut lia_c).await);
-        let (p, campos) = de_lia.iter().find(|(_, c)| *c == mascara).unwrap_or_else(|| panic!("el paso {i} le llega con la máscara de la plaza propia: {:?}", de_lia.iter().map(|x| &x.1).collect::<Vec<_>>()));
-        assert!(p.version_interior > antes, "con la secuencia interior de ese paso");
-        assert!(!p.almacen.is_empty() && campos.contains(&"almacen".to_owned()));
-        antes = p.version_interior;
+        if i == 0 {
+            let (p, campos) = de_lia.iter().find(|(_, c)| *c == mascara).unwrap_or_else(|| panic!("el primer paso le llega con la máscara de la plaza propia: {:?}", de_lia.iter().map(|x| &x.1).collect::<Vec<_>>()));
+            assert!(p.version_interior > antes, "con la secuencia interior de ese paso");
+            assert!(!p.almacen.is_empty() && campos.contains(&"almacen".to_owned()));
+            antes = p.version_interior;
+        }
+        for (p, campos) in &de_lia[(i == 0) as usize..] {
+            assert!(campos[..2] == ["version", "version_interior"] && campos.iter().all(|c| mascara.contains(c)), "solo campos de la plaza propia: {campos:?}");
+            assert!(p.version_interior > antes);
+            antes = p.version_interior;
+        }
         assert!(de_la_plaza(&pendiente(&mut eno_c).await).is_empty(), "a quien no es de la Facción no le llega");
     }
     let n = w.parar().await;
     let dentro = interior::asentamiento(&n, plaza).unwrap();
-    assert_eq!(antes, dentro.version_interior);
+    assert!(antes <= dentro.version_interior);
     let propia = nucleo::proyeccion::propios::plaza_propia(&n, plaza, pb::Asentamiento::default());
     assert!(!dentro.politicas_activas.is_empty());
     assert_eq!(
