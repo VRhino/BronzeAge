@@ -357,6 +357,7 @@ impl Nucleo {
     }
 
     /// El pueblo `id`, recién marcado en `plaza`, recibe su nombre de la lista de las ciudades (el núcleo lo elige: el crate de la economía no ve las demás plazas).
+    // shortcut: plazas y pueblos comparten los 159 nombres de `politica::nombres`; al agotarse, el pueblo nace sin nombre (el cliente enseña su tipo). Ampliar la lista o derivar el nombre si una partida llena lo pide.
     fn poner_nombre_a_pueblo(&mut self, plaza: u64, id: u64) {
         let nombre = self.nombre_de_pueblo_libre(id);
         self.estado.asentamientos.get_mut(&plaza).and_then(|a| a.economia.pueblos.iter_mut().find(|x| x.id == id)).expect("recién marcado").nombre = nombre;
