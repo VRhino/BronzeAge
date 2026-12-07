@@ -779,7 +779,9 @@ impl Nucleo {
         }
         let ejercitos = b.bloqueo.ejercitos.iter().copied().filter(|e| self.estado.ejercitos.contains_key(e)).collect();
         // Lo oye quien combate o combatió en ella aunque no tenga plaza ni siga en una columna del bloqueo (el cursor del TypeScript, §14; paridad P4).
-        let mut heroes: Vec<u64> = b.heroes_que_combaten().chain(b.salidas.iter().map(|s| s.heroe)).filter(|&h| h != SIN_HEROE).collect();
+        // También quien tiene escuadras cedidas en ella (guarnición, escolta): oye el informe de la batalla entera como quien combatió.
+        let cedidos = b.ticket.atacante.sin_heroe.iter().chain(&b.ticket.defensor.sin_heroe).filter_map(|e| e.dueno);
+        let mut heroes: Vec<u64> = b.heroes_que_combaten().chain(b.salidas.iter().map(|s| s.heroe)).chain(cedidos).filter(|&h| h != SIN_HEROE).collect();
         heroes.sort_unstable();
         heroes.dedup();
         let codigo = hecho.codigo(pve);
@@ -1281,8 +1283,13 @@ impl Nucleo {
         for e in &efectos.escuadras {
             let ganada = xp(e.victoria);
             if let Some(mut s) = self.escuadra(e.escuadra).map(|(_, s)| s.clone()) {
+                let (antes, xp_antes) = (s.cantidad, s.experiencia);
                 s.cantidad = e.cantidad;
                 self.experiencia_de_escuadra(t, &mut s, ganada);
+                // Una salida anticipada (`victoria` ausente) no es haber combatido hasta el final: no avisa.
+                if let Some(gana) = e.victoria {
+                    self.avisar_cedida_que_combate(t, &s, gana, antes - s.cantidad, s.experiencia - xp_antes, id);
+                }
                 self.volcar_escuadras(std::slice::from_ref(&s));
             } else if let Some((&pueblo, g)) = self.estado.combate.guarniciones.iter().find(|(_, g)| g.escuadra.id == e.escuadra) {
                 // La guarnición de serie de un pueblo no es de ningún héroe: queda por debajo de su número, empieza su reposición gratis.

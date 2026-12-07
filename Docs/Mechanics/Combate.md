@@ -157,6 +157,8 @@ bajasPerdedor = 0,30 + 0,40 · (1 − ratio)
 > - **`escuadras.veteranas`**: +1 al logro cada vez que una escuadra cruza el nivel 5.
 > - El héroe que sube de nivel emite `heroe.nivel_subio` ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §4.3). La tropa prestada no gana.
 
+> **Implementado en Rust (2026-12-07, Peticiones del playtest §8): el aviso de la tropa cedida que combate.** Toda escuadra cedida (en la guarnición de una plaza, residente o de visita, de un pueblo, una aldea o una avanzada, o de escolta de una caravana; no la tropa prestada de un campamento de mercenarios) que combate, esté donde esté, avisa a su dueño con `escuadra.combatio`, **solo a su canal** (sin Facción ni plaza). Datos: `escuadra`, `lugar` (1 plaza, 2 pueblo o aldea, 3 avanzada, 4 caravana) y `donde` (su id), `batalla` (la de Unity; 0 con números), `gana` (si ganó su bando), `bajas` (soldados perdidos), `experiencia` (la ganada, en milésimas, con el bonus de Ejército permanente si lo hay) y `aniquilada` (sin soldados al acabar el combate; la derrota que manda la escolta o la guarnición a 0 de vuelta al campamento no cuenta como baja del combate); valor `tropa` (nombre de la tropa). Sale por el punto común de la experiencia con números (`experiencia_de_bando`: columna contra columna, asedio, saqueo de un pueblo, ataque a una avanzada, asalto a una caravana y a la de Fundación, ataque a un campamento, emboscada y acoso de los bandidos) y por el de Unity (`aplicar_resultado`, solo si la escuadra llegó a un resultado de bando: una salida anticipada no avisa). **El dueño oye además el informe del combate entero, como quien combatió**: con números, el hecho que lo resuelve (`combate.resuelto`, `combate.asedio_*`, `combate.pueblo_*`, `combate.avanzada_*`, `combate.caravana_*`, `bandidos.caravana_*`) lo nombra entre sus `heroes`; con Unity, todos los hechos `batalla.*` de esa batalla nombran a los dueños de las escuadras sin héroe del ticket. Un dueño que ya combatía en persona lo oye una sola vez. Pruebas en `crates/nucleo/tests/combate.rs` y `avanzadas.rs`.
+
 ## 5. Encuentro entre columnas (`atacarColumna` / `encuentroEntreEjercitos`)
 
 Validaciones (`validarAtaqueAColumna`, compartidas con la apertura de batalla Unity): no la propia columna; **no a los tuyos ni a un aliado** (Q2, 2026-10-24: con `declaraGuerra`, atacar a un aliado es la traición de Diplomacia §5.4; hoy Rust rechaza con `combate.aliada` hasta 5D); **misma clase** (personal contra personal, ejército contra ejército); atacante a ≤ `LOGISTICA.radioEncuentro` (**1** desde el 2026-10-31, antes 3; 15 en el bloque TypeScript) con héroe sano; el defensor con algún héroe sano.
@@ -445,7 +447,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "avanzada.guarnicion_repuesta", "avanzada.invulnerabilidad_terminada", "combate.asedio_conquista", "combate.asedio_resistido", "combate.ataque_campamento_fallido",
   "combate.avanzada_destruida", "combate.avanzada_en_ruinas", "combate.avanzada_resiste", "combate.avanzada_saqueada", "combate.campamento_destruido",
   "combate.caravana_interceptada", "combate.caravana_resiste", "combate.encuentro", "combate.pueblo_resiste", "combate.pueblo_saqueado", "combate.resuelto",
-  "faccion.derrotada", "pueblo.guarnicion_repuesta"
+  "escuadra.combatio", "faccion.derrotada", "pueblo.guarnicion_repuesta"
 ]
 ```
 <!-- /eventos -->

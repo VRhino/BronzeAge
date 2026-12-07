@@ -252,7 +252,8 @@ impl Nucleo {
     }
 
     pub(super) fn hecho_de_combate(&mut self, codigo: &'static str, t: Instante, columnas: Vec<u64>, plazas: Vec<u64>, punto: Punto, datos: Vec<(&'static str, i64)>) {
-        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(codigo), en: t, ejercitos: columnas, asentamientos: plazas, punto: Some(punto), datos, ..Default::default() });
+        let heroes = std::mem::take(&mut self.tr.duenos_de_cedidas);
+        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(codigo), en: t, ejercitos: columnas, asentamientos: plazas, punto: Some(punto), datos, heroes, ..Default::default() });
     }
 
     // ───────────────────────────── Los plazos ─────────────────────────────
