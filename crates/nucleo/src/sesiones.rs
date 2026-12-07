@@ -411,7 +411,8 @@ impl Actor {
     /// `VISTA` no viaja en la `Bienvenida` ni se reanuda (el rectángulo es de la sesión: al reconectar, el cliente la vuelve a pedir) y el cliente no puede cerrarla. Lo que se ve se reconcilia tras cada
     /// reparto y en el muestreo de [`MUESTREO_VISTA_MS`]: lo que sale del rectángulo o deja de verse, aunque nada lo toque, sale con `QUITA` en el muestreo siguiente.
     /// Con el mapa cerrado, `pausa` (2026-12-07): la `VISTA` abierta deja de seguir el rectángulo (ver `Mesa::reconciliar_vistas`) y nada se contesta; el `CambiarVista` siguiente con su
-    /// rectángulo la reanuda y se contesta siempre, con la `Delta` de lo que cambió y su `peticion` en `peticion_vista`.
+    /// rectángulo la reanuda y se contesta siempre, con la `Delta` de lo que cambió y su `peticion` en `peticion_vista`; con `peticion`, también el mismo rectángulo sin pausa (una
+    /// `Delta` vacía).
     fn vista(&mut self, sesion: SesionId, vista: pb::CambiarVista) {
         if vista.pausa {
             let Some(s) = self.mesa.get_mut(sesion).filter(|s| s.abiertos.keys().any(|a| matches!(a, Ambito::Vista(_)))) else {
@@ -427,7 +428,9 @@ impl Actor {
         let Some(s) = self.mesa.get_mut(sesion) else { return };
         let abierta = s.abiertos.keys().any(|a| matches!(a, Ambito::Vista(_)));
         let reanuda = std::mem::take(&mut s.pausa);
-        if abierta && s.vista == Some(esquinas) && !reanuda {
+        // El mismo rectángulo sin pausa no cambia nada; pero si trae `peticion`, se contesta igual (con una `Delta` vacía): el freno de la sesión pudo pisar una pausa con él y quien
+        // la pidió espera su respuesta.
+        if abierta && s.vista == Some(esquinas) && !reanuda && vista.peticion == 0 {
             return;
         }
         s.vista = Some(esquinas);

@@ -635,6 +635,11 @@ async fn en_pausa_no_llega_lo_del_mapa_ni_la_niebla_y_al_volver_una_delta_con_su
     let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
     assert!(deltas.len() == 1 && deltas[0].peticion_vista == 7, "{llegado:?}");
     assert!(de_ana.get(TipoEntidad::Ejercito, &ej).is_some(), "la columna de gus, al volver");
+    // El mismo rectángulo con otra petición (el freno de la sesión pudo pisar una pausa con él): se contesta igual, con una Delta vacía.
+    ana_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: zona.0.x, y: zona.0.y }), max: Some(pb::Punto { x: zona.1.x, y: zona.1.y }) }), pausa: false, peticion: 8 })).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.len() == 1 && deltas[0].peticion_vista == 8 && deltas[0].cambios.is_empty(), "{llegado:?}");
     pendiente(&mut ana_c).await;
     let n = w.parar().await;
     assert_eq!(de_ana.ahora(), proyeccion(&n, Perspectiva::Faccion(1), ana, Rect { min: zona.0, max: zona.1 }));
