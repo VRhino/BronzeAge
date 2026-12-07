@@ -687,6 +687,22 @@ message Asentamiento {
   sint64 multiplicador_crecimiento = 74;
   sint64 multiplicador_talleres = 75;
   sint64 multiplicador_recaudacion = 76;
+  // 2026-12-07 (decisión del autor, para la ventana del Estado del cliente): lo que pide el mantenimiento de la plaza por minuto ahora, en milésimas por recurso (nivel operativo, edificios
+  // activos, pueblos y avanzadas, distancia a la capital y muralla). Si algún recurso no llega, se paga lo que hay y baja el medidor. Durante la gracia de la plaza recién
+  // fundada y ocupada no se cobra (el cliente lo sabe por `fundado_en_ms`, `MANTENIMIENTO.graciaMinutos` y `ocupacion_hasta_ms`). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  Cantidades mantenimiento = 77;
+  // 2026-12-07 (decisión del autor): cuánto de lo que piden los edificios cubren sus habitantes (`ratioManoObra`). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  ManoDeObra mano_de_obra = 78;
+}
+
+// La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
+// Molino y Horno y los pueblos extractores y aldeas de la plaza; los artesanos, los talleres. Cada edificio rinde por el ratio de los suyos.
+message ManoDeObra {
+  sint64 ratio_pesants = 1;              // min(1, pesants / requeridos), en ppm (1 000 000 si no se pide nadie)
+  sint64 ratio_artesanos = 2;            // lo mismo con los artesanos
+  sint64 requeridos_pesants = 3;         // los que piden, en milésimas: edificios de la plaza más los pueblos
+  sint64 requeridos_pueblos = 4;         // de esos, los que piden sus pueblos extractores y aldeas
+  sint64 requeridos_artesanos = 5;
 }
 
 // El estilo de época (Tecnologia_Aedas §4.2): `era`, el orden de la Era (1 a 5) más alta de la que la Facción tiene adoptada alguna tecnología, y `grado`, cuántas de esa

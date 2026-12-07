@@ -227,3 +227,28 @@ fn la_plaza_enseña_su_politica_alimentaria_su_estado_y_sus_multiplicadores() {
     let propia = nucleo::proyeccion::propios::plaza_propia(&n, a, Default::default());
     assert_eq!((propia.politica_alimentaria, propia.multiplicador_recaudacion, propia.estado_alimentario), (p.politica_alimentaria, p.multiplicador_recaudacion, p.estado_alimentario));
 }
+
+/// La ventana del Estado del cliente (2026-12-07): la plaza enseña lo que pide su mantenimiento por minuto (una plaza sola es su capital: distancia 0) y su mano de obra, pesants
+/// (con lo que piden sus pueblos) y artesanos, como los calcula el paso de minuto. La plaza propia (`FACCION`) lo lleva igual.
+#[test]
+fn la_plaza_enseña_su_mantenimiento_y_su_mano_de_obra() {
+    let Some(m) = mundo() else {
+        eprintln!("sin artefacto de mundo real: se omite");
+        return;
+    };
+    let (n, a) = plaza_con_guarnicion(m);
+    let p = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap();
+    let (eco, datos) = (&n.estado().asentamientos[&a].economia, &n.estado().reglas.economia.datos);
+    let coste: Vec<(String, Mil)> = eco.coste_mantenimiento(datos, 0).into_iter().filter(|&(_, x)| x != 0).map(|(r, x)| (r.nombre().to_owned(), x)).collect();
+    assert!(coste.iter().any(|(r, x)| r == "madera" && *x > 0), "el nivel 1 paga madera: {coste:?}");
+    let enviado = p.mantenimiento.clone().unwrap();
+    for (r, x) in &coste {
+        assert_eq!(enviado.por_id.get(r).copied(), Some(*x), "{r}: {enviado:?}");
+    }
+    let (mano, pueblos) = eco.mano_de_obra(datos);
+    let o = p.mano_de_obra.clone().unwrap();
+    assert_eq!((o.ratio_pesants, o.ratio_artesanos, o.requeridos_pesants, o.requeridos_pueblos, o.requeridos_artesanos), (mano.pesants, mano.artesanos, mano.requeridos_pesants, pueblos, mano.requeridos_artesanos));
+    assert!(o.requeridos_pesants > 0 && o.ratio_pesants > 0 && o.ratio_pesants <= UNO, "{o:?}");
+    let propia = nucleo::proyeccion::propios::plaza_propia(&n, a, Default::default());
+    assert_eq!((propia.mantenimiento, propia.mano_de_obra), (p.mantenimiento, p.mano_de_obra));
+}

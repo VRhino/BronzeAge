@@ -212,6 +212,9 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         .map(|x| pb::PoliticaActiva { id: format!("pol-{id}-{}-{}", x.cargo.clave(), x.id), politica_id: x.id.clone(), cargo: x.cargo.clave().to_owned(), activada_en_ms: x.expira_en - duracion, expira_en_ms: x.expira_en })
         .collect();
     p.ascenso = eco.ascenso.map(|x| pb::AscensoEnCurso { nivel_objetivo: x.nivel_objetivo, iniciado_en_ms: x.iniciado_en, completa_en_ms: x.completa_en });
+    p.mantenimiento = Some(cantidades(n.mantenimiento_de_plaza(id)));
+    let (mano, pueblos) = eco.mano_de_obra(datos);
+    p.mano_de_obra = Some(pb::ManoDeObra { ratio_pesants: mano.pesants, ratio_artesanos: mano.artesanos, requeridos_pesants: mano.requeridos_pesants, requeridos_pueblos: pueblos, requeridos_artesanos: mano.requeridos_artesanos });
     p.insolvencia_ascenso = eco.aviso_solvencia.0.iter().map(|f| pb::Insolvencia { recurso: f.recurso.nombre().to_owned(), llega: f.llega, pide: f.pide }).collect();
     p.ocupacion_hasta_ms = a.ocupada_hasta;
     p.bandidos_reaparecen_en_ms = e.combate.reaparecen.get(&id).copied();
