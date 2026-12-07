@@ -216,6 +216,10 @@ pub(crate) fn ubicacion_escribir(w: &mut Escritor, u: &Ubicacion) {
             w.u8(5);
             w.u64(*x);
         }
+        Ubicacion::Caravana(x) => {
+            w.u8(6);
+            w.u64(*x);
+        }
     }
 }
 
@@ -227,6 +231,7 @@ pub(crate) fn ubicacion_leer(r: &mut Lector) -> Result<Ubicacion, ErrorFormato> 
         3 => Ubicacion::Desconectado(r.punto()?),
         4 => Ubicacion::Pueblo(r.u64()?),
         5 => Ubicacion::Avanzada(r.u64()?),
+        6 => Ubicacion::Caravana(r.u64()?),
         _ => return Err(ErrorFormato("ubicación desconocida")),
     })
 }

@@ -22,6 +22,8 @@ pub(crate) struct Transicion {
     pub eventos: Vec<EventoNucleo>,
     /// Las plazas que cayeron en ruinas en esta transición, con su Facción: ya no están en el estado y los hechos de su cascada siguen llegando a su Facción.
     pub arruinadas: Vec<(u64, u32)>,
+    /// Los dueños de las escuadras cedidas que acaban de combatir con números: el hecho que resuelve ese combate los nombra para que oigan el informe entero (`Nucleo::avisar_cedida_que_combate`).
+    pub duenos_de_cedidas: Vec<u64>,
 }
 
 impl Transicion {

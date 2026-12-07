@@ -435,7 +435,10 @@ impl Nucleo {
     pub(super) fn apertura_de_caravana(&self, t: Instante, heroe: u64, id: u64, x: u64, punto: Punto, modalidad: Modalidad) -> Apertura {
         let k = self.estado.comercio.caravana(x).expect("existe");
         let escolta: Vec<EscuadraEnBatalla> = k.escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s)).filter(|s| s.con_soldados()).map(|s| escuadra_en_batalla(s, t)).collect();
-        let sin_heroe = if escolta.is_empty() {
+        // Los mercenarios que van en ella defienden con su columna entera: sus héroes con su tropa y su columna en el bloqueo.
+        let columnas_mercenarias = self.columnas_de_la_escolta(x);
+        let mercenarios: Vec<Participante> = columnas_mercenarias.iter().flat_map(|&c| self.heroes_de_columna(c, t)).collect();
+        let sin_heroe = if escolta.is_empty() && mercenarios.is_empty() {
             let (tropa, efectivos) = self.estado.reglas.economia.combate.batalla.carreteros;
             vec![EscuadraEnBatalla::sin_dueno(SIN_ID, tropa, efectivos)]
         } else {
@@ -447,8 +450,8 @@ impl Nucleo {
             punto,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
-            defensor: BandoDeTicket::nuevo(faccion, vec![], sin_heroe),
-            bloqueo: Bloqueo { ejercitos: vec![id], caravanas: vec![x], ..Default::default() },
+            defensor: BandoDeTicket::nuevo(faccion, mercenarios, sin_heroe),
+            bloqueo: Bloqueo { ejercitos: std::iter::once(id).chain(columnas_mercenarias).collect(), caravanas: vec![x], ..Default::default() },
             plaza: None,
         }
     }
@@ -779,7 +782,9 @@ impl Nucleo {
         }
         let ejercitos = b.bloqueo.ejercitos.iter().copied().filter(|e| self.estado.ejercitos.contains_key(e)).collect();
         // Lo oye quien combate o combatió en ella aunque no tenga plaza ni siga en una columna del bloqueo (el cursor del TypeScript, §14; paridad P4).
-        let mut heroes: Vec<u64> = b.heroes_que_combaten().chain(b.salidas.iter().map(|s| s.heroe)).filter(|&h| h != SIN_HEROE).collect();
+        // También quien tiene escuadras cedidas en ella (guarnición, escolta): oye el informe de la batalla entera como quien combatió.
+        let cedidos = b.ticket.atacante.sin_heroe.iter().chain(&b.ticket.defensor.sin_heroe).filter_map(|e| e.dueno);
+        let mut heroes: Vec<u64> = b.heroes_que_combaten().chain(b.salidas.iter().map(|s| s.heroe)).chain(cedidos).filter(|&h| h != SIN_HEROE).collect();
         heroes.sort_unstable();
         heroes.dedup();
         let codigo = hecho.codigo(pve);
@@ -1281,8 +1286,13 @@ impl Nucleo {
         for e in &efectos.escuadras {
             let ganada = xp(e.victoria);
             if let Some(mut s) = self.escuadra(e.escuadra).map(|(_, s)| s.clone()) {
+                let (antes, xp_antes) = (s.cantidad, s.experiencia);
                 s.cantidad = e.cantidad;
                 self.experiencia_de_escuadra(t, &mut s, ganada);
+                // Una salida anticipada (`victoria` ausente) no es haber combatido hasta el final: no avisa.
+                if let Some(gana) = e.victoria {
+                    self.avisar_cedida_que_combate(t, &s, gana, antes - s.cantidad, s.experiencia - xp_antes, id);
+                }
                 self.volcar_escuadras(std::slice::from_ref(&s));
             } else if let Some((&pueblo, g)) = self.estado.combate.guarniciones.iter().find(|(_, g)| g.escuadra.id == e.escuadra) {
                 // La guarnición de serie de un pueblo no es de ningún héroe: queda por debajo de su número, empieza su reposición gratis.

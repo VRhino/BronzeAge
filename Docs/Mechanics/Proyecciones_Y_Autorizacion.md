@@ -232,7 +232,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 
 > **Implementado en Rust (2026-10-24, 5B):** las nueve órdenes de la Facción, la ciudadanía y la residencia (128-136) y dos clases nuevas de `Autoriza`: `ReyDeLaFaccion` (`responder_solicitud`, sin excepción, como `responderSolicitudes` de §5.2; `asignar_embajador`) y `CiudadanoDeLaFaccion` (`asignar_rey`: un ciudadano si no hay Rey; con Rey, solo él). Las comprueba el predicado del crate `politica` (`autorizacion::Actor`) sobre el núcleo (`Vista`, sin cargos hasta 5E). El resto de la matriz no cambia hasta 5E.
 
-> **Implementado en Rust (2026-10-24, 5C):** `designar_capital` (137, `ReyDeLaFaccion`) y `renombrar_asentamiento` (143, clase nueva `ResidenteDeLaPlaza`: la cuenta del héroe, que reside en la plaza; basta residir, como el TypeScript). Con 5G-a, quedan 27 órdenes no disponibles.
+> **Implementado en Rust (2026-10-24, 5C):** `designar_capital` (137, `ReyDeLaFaccion`) y `renombrar_asentamiento` (143, clase nueva `ResidenteDeLaPlaza`: la cuenta del héroe, que reside en la plaza; basta residir, como el TypeScript). **Desde el 2026-12-07** la clase es `GobernadorDeLaPlaza` (el titular del Gobernador, residente, esté o no dentro) y vale también para `renombrar_pueblo` (`RenombrarPueblo`, 249). Con 5G-a, quedan 27 órdenes no disponibles.
 
 > **Implementado en Rust (2026-10-25, 5F):** las seis órdenes de la anexión y la fusión (168-173; del 158 al 167 quedan para 5E), sin clase nueva de `Autoriza`: proponer y retirar una anexión, la autoridad diplomática de la absorbente (`AutoridadDiplomatica`); contestarla, el Rey de la absorbida; las tres de la fusión, el Rey (`ReyDeLaFaccion`) de A al proponer y retirar y de B al contestar (§5.2.7). Quedan 7 órdenes no disponibles.
 
@@ -310,6 +310,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `rechazar_trueque` | `RechazarTrueque` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza B del acuerdo |
 | `reparar_avanzada` | `RepararAvanzada` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre (o de la plaza que tiene ahora la zona de una ciudadela sin dueño) |
 | `reponer_carro_de_acarreo` | `ReponerCarro` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |
+| `mejorar_carro_de_acarreo` | `MejorarCarro` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |
 | `solicitar_ascenso` | `SolicitarAscenso` | el Gobernador de la plaza, residente y dentro | de la plaza |
 | `vetar_jugador` | `VetarJugador` | el Gobernador de la plaza, residente y dentro | de la plaza; a un residente no se le veta (`puerta.residente`); sin cambio, `sin_cambios`; vetar saca al mapa a quien está dentro de la plaza, de sus pueblos o de sus avanzadas (5E) |
 
@@ -379,6 +380,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `desarmar_caravana_fundacion` | `DesarmarCaravanaFundacion` | la cuenta del héroe | su titular (`fundacion.no_titular`), con la caravana suelta en su origen (`caravana.no_disponible`) (5G-b) |
 | `desconectarse` | `Desconectarse` | la cuenta del héroe | — |
 | `cerrar_sesion` | `CerrarSesion` | la cuenta del héroe | — (sin candado de batalla: combatiendo, sale al acabar la batalla) |
+| `reponer_cedida` | `ReponerCedida` | la cuenta del héroe | una escuadra suya (`escuadra.ajena`), no prestada (`escuadra.prestada`), cedida a una guarnición o de escolta (`escuadra.no_cedida`), no reservada para una batalla y a la que le faltan soldados; paga de su almacén personal y toma la población de su residencia, como reclutar allí (Heroe_Y_Tropa §11.5, 2026-12-07) |
 | `elegir_formacion` | `ElegirFormacion` | la cuenta del héroe | una escuadra suya (`escuadra.ajena`); la familia del bloque `FORMACIONES` (`formacion.desconocida`) que permite la tecnología de su Facción (`formacion.sin_tecnologia`); sin héroe ni Facción, solo las que no piden tecnología (Heroe_Y_Tropa §10.4, 2026-11-11) |
 | `equipar_objeto` | `EquiparObjeto` | la cuenta del héroe | dentro de una plaza, un pueblo o un campamento (`equipo.fuera_de_lugar`) y sin escuadras reservadas para una batalla (`equipo.en_batalla`, D2); las reglas de Objetos_Del_Heroe §3.2 (Heroe_Y_Tropa §4.5, 2026-11-12) |
 | `desequipar_objeto` | `DesequiparObjeto` | la cuenta del héroe | donde se equipa (D2); el arma no se quita (`equipo.arma_fija`) y lo quitado tiene que caber en la mochila (`mochila.llena`) |
@@ -451,6 +453,9 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `fijar_loadout_de_mercenario` | `FijarLoadoutDeMercenario` | la cuenta del héroe | el comandante de ese mercenario, los dos juntos y sin tropa en batalla como en `equipar_a_mercenario` (`mercenario.no_juntos`, `equipo.fuera_de_lugar`, `equipo.en_batalla`), con las escuadras que el mercenario ya tiene y dentro de su Liderazgo (las reglas de `guardar_loadout`; Mercenarios_Por_Contrato §3.7) |
 | `soltar_equipo_de_mercenario` | `SoltarEquipoDeMercenario` | la cuenta del héroe | el comandante de ese mercenario; una pieza prestada vuelve a su almacén de objetos (soltar el arma devuelve la del mercenario, y si eso movería otro hueco fijado, `mercenario.fijado`); soltar lo que no está fijado no cambia nada (Mercenarios_Por_Contrato §3.7) |
 | `soltar_loadout_de_mercenario` | `SoltarLoadoutDeMercenario` | la cuenta del héroe | el comandante de ese mercenario; sin loadout fijado no cambia nada (Mercenarios_Por_Contrato §3.7) |
+| `anadir_mercenario_a_caravana` | `AnadirMercenarioACaravana` | la cuenta del héroe | un mercenario presente en la plaza de origen que puede mandar (de su Séquito o del pool de la plaza), con la caravana parada en su origen, `Disponible` o `Esperando` con encargo (`caravana.no_disponible`, `mercenario.sin_contrato`, `mercenario.no_esta_presente`, `mercenario.ya_va_en_caravana`); le da la orden `guardar` de esa caravana y entra (Mercenarios_Por_Contrato §6.9) |
+| `quitar_mercenario_de_caravana` | `QuitarMercenarioDeCaravana` | la cuenta del héroe | quien lo puso: su comandante, quien firmó su contrato o quien le dio la orden (`mercenario.no_va_en_la_caravana`, `mercenario.sin_alcance`); en el origen queda en la plaza y en ruta, en el mapa donde esté la caravana (Mercenarios_Por_Contrato §6.9) |
+| `entrar_en_caravana` | `EntrarEnCaravana` | la cuenta del héroe | el mercenario con la orden `guardar` de esa caravana; solo la da el motor desde su conducta (`mercenario.sin_orden`, `mercenario.no_esta_presente`; Mercenarios_Por_Contrato §6.9) |
 | `recoger_de_la_consigna` | `RecogerDeLaConsigna` | la cuenta del héroe | la pieza de esa casilla de su consigna (`consigna.sin_pieza`), con sitio en su mochila (`mochila.llena`) |
 | `anadir_al_ejercito` | `AnadirAlEjercito` | la cuenta del héroe | un miembro de su Séquito presente en el lugar donde prepara su ejército (`mercenario.sin_contrato`, `sequito.sin_ejercito`, `sequito.no_esta_presente`) |
 | `quitar_del_ejercito` | `QuitarDelEjercito` | la cuenta del héroe | un miembro de su Séquito que añadió al ejército (`mercenario.sin_contrato`, `sequito.no_va_en_el_ejercito`) |
@@ -485,7 +490,8 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | Orden del contrato | Comando | Quién la da | Además (lo comprueba la orden, con su código) |
 |---|---|---|---|
 | `designar_capital` | `DesignarCapital` | la cuenta del héroe, Rey de la Facción | la Facción existe (`faccion.no_existe`); una plaza suya (`capital.plaza_ajena`) con Palacio activo (`capital.sin_palacio`) que no es ya la capital (`capital.ya_es_la_capital`); con la designada en pie, `CAPITAL.cooldownDias` (`capital.cooldown`) |
-| `renombrar_asentamiento` | `RenombrarAsentamiento` | la cuenta del héroe, residente de la plaza | basta residir (§5.2.4); el nombre se recorta y vacío deja la plaza sin nombre; como mucho 32 caracteres (`asentamiento.nombre_largo`), sin caracteres de control (`asentamiento.nombre_control`, 2026-11-29) y único entre las plazas vivas (`asentamiento.nombre_duplicado`, 5C-6) |
+| `renombrar_asentamiento` | `RenombrarAsentamiento` | la cuenta del héroe, Gobernador de la plaza, residente | **solo el Gobernador** (2026-12-07; antes, cualquier residente), esté o no dentro; el nombre se recorta y vacío deja la plaza sin nombre; como mucho 32 caracteres (`asentamiento.nombre_largo`), sin caracteres de control (`asentamiento.nombre_control`, 2026-11-29) y único entre las plazas y los pueblos vivos (`asentamiento.nombre_duplicado`, 5C-6 y 2026-12-07) |
+| `renombrar_pueblo` | `RenombrarPueblo` | la cuenta del héroe, Gobernador de la plaza, residente | del Gobernador de la **plaza madre** del pueblo o aldea (2026-12-07), esté o no dentro; sin límite de veces; mismas reglas de texto y de unicidad que la plaza (`pueblo.desconocido` si no existe) |
 
 **Las relaciones entre Facciones (sistema 5, 5D)**
 
@@ -614,7 +620,7 @@ Condición: `reside(A)` — residente **y** dentro de la plaza. «La ciudadanía
 | Comando | Plaza `A` | Documento |
 |---|---|---|
 | `lanzarCaravanaFundacion` | `origenAsentamientoId` | [`Fundacion_Y_Refundacion.md`](Fundacion_Y_Refundacion.md) |
-| `renombrarAsentamiento` | `asentamientoId` (basta residir: el canon deja abierto exigir un cargo) | [`Economia_Construccion.md`](Economia_Construccion.md) |
+| `renombrarAsentamiento` | `asentamientoId` (solo el Gobernador, desde el 2026-12-07) | [`Economia_Construccion.md`](Economia_Construccion.md) |
 | `crearCaravana` | `asentamientoId` | [`Comercio_Caravanas.md`](Comercio_Caravanas.md) |
 | `agregarCarroCaravana`, `comprarAnimalCaravana`, `reservarCaravana`, `cancelarCaravana` | `resideEnOrigen(caravanaId)` | [`Comercio_Caravanas.md`](Comercio_Caravanas.md) |
 | `moverCarroCaravana` | `resideEnOrigen(desdeCaravanaId)` | [`Comercio_Caravanas.md`](Comercio_Caravanas.md) |

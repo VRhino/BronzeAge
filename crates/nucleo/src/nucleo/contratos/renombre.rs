@@ -20,7 +20,6 @@ use super::*;
 use ::mercenarios::contrato::duracion;
 use ::mercenarios::progresion::{extra_por_buena, quita_por_mala, renombre_de_ataque};
 use ::mercenarios::{Contrato, Fin, Medalla};
-use militar::escuadra::Escuadra;
 
 /// Cuánto después de su firma cumple `dias` días un permanente: la distancia a la que se cita cada umbral de Leal.
 fn leal_a_los(dias: u32) -> Instante {
@@ -82,9 +81,11 @@ impl Nucleo {
     /// La caravana `caravana` llega a su destino (§8.2 y §9): quienes la escoltan con su orden `guardar` de ella ganan `escoltaLlegada` y cuentan Buen camino. Escoltan los héroes de las
     /// escuadras que le han cedido; la que va adjunta a una columna no viaja sola y no llega. Devuelve a quienes la guardaban: la XP de Mando de sus comandantes es del Séquito.
     pub(super) fn ganar_por_escolta(&mut self, t: Instante, caravana: u64) -> Vec<u64> {
-        let Some(k) = self.estado.comercio.caravana(caravana) else { return Vec::new() };
-        let cedidas: Vec<Escuadra> = k.escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s.clone())).collect();
-        let escolta = self.heroes_de_escolta(&cedidas);
+        if self.estado.comercio.caravana(caravana).is_none() {
+            return Vec::new();
+        }
+        let cedidas = self.escolta_en_combate(caravana);
+        let escolta = self.defensores_de_la_caravana(caravana, &cedidas);
         let llegada = self.estado.reglas.economia.contratos.renombre.escolta_llegada;
         let guardaban: Vec<u64> = escolta.into_iter().filter(|&h| self.ordenado(h, TipoOrden::Guardar, &Objetivo::Caravana(caravana))).collect();
         for &h in &guardaban {

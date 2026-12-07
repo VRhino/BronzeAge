@@ -1704,7 +1704,7 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     g.repone_en = Some(6_000);
     base.combate.avanzadas.insert(9, g);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN75");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -2257,7 +2257,7 @@ fn una_foto_con_un_heroe_dentro_de_una_avanzada_se_recupera_y_sigue_igual_que_el
         let mut e = montar_con(n, m, 2);
         let (av, col, h) = guion(&mut e);
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN75");
+        assert_eq!(&bytes[..5], b"BAN76");
         let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
         assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Avanzada(av));
         assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.estado().hash()));
@@ -2358,4 +2358,52 @@ fn quien_guarnece_una_avanzada_atacada_no_se_muda_hasta_que_acaba_la_batalla() {
     let s = e.n.heroe(heroe).unwrap().heroe.escuadra(escuadra).unwrap();
     assert_eq!((s.contenedor, s.cantidad), (Contenedor::Campamento, 0), "cae con la avanzada");
     e.ok("ana", Comando::DejarResidencia { heroe });
+}
+
+// ───────────────────────────── Aviso de la tropa cedida que combate (Peticiones del playtest 2026-12-07, §8) ─────────────────────────────
+
+/// El único `escuadra.combatio` de la escuadra de la avanzada: solo lo oye su dueño. Devuelve (ganó su bando, bajas, aniquilada) y comprueba que el dueño oye el informe `informe`.
+fn aviso_de_avanzada(n: &Nucleo, escuadra: u64, dueno: u64, av: u64, informe: &str) -> (bool, i64, bool) {
+    let eventos = |codigo: &str| -> Vec<nucleo::EventoNucleo> { n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).cloned().collect() };
+    let avisos = eventos("escuadra.combatio");
+    assert_eq!(avisos.len(), 1, "{avisos:?}");
+    let a = &avisos[0];
+    assert_eq!((a.heroes.clone(), a.dato("escuadra"), a.dato("lugar"), a.dato("donde")), (vec![dueno], Some(escuadra as i64), Some(3), Some(av as i64)), "{a:?}");
+    assert!(eventos(informe).pop().unwrap_or_else(|| panic!("no hay {informe}")).heroes.contains(&dueno), "el dueño oye el informe de {informe}");
+    (a.dato("gana") == Some(1), a.dato("bajas").unwrap(), a.dato("aniquilada") == Some(1))
+}
+
+#[test]
+fn la_guarnicion_cedida_de_una_avanzada_atacada_con_numeros_avisa_a_su_dueno_y_este_oye_el_informe() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let pos = e.sitio();
+    let (av, heroe, escuadra) = e.fuerte_guarnecido();
+    let (_, beto) = e.ejercito_fuerte(pos);
+    e.guerra();
+    assert!(e.atacar(beto, ObjetivoAtaque::Avanzada(av)).aceptada());
+    // El atacante gana con su ejército fuerte: la milicia sufre sus bajas en el combate y, derrotada, vuelve a 0 al campamento (eso no es una baja del combate).
+    let (gana, bajas, aniquilada) = aviso_de_avanzada(&e.n, escuadra, heroe, av, "combate.avanzada_en_ruinas");
+    assert_eq!((gana, bajas > 0, aniquilada), (false, true, false));
+}
+
+#[test]
+fn la_guarnicion_cedida_de_una_avanzada_en_una_batalla_de_unity_avisa_a_su_dueno_y_este_oye_la_batalla() {
+    let m = con_mundo!();
+    let mut e = montar_con(Nucleo::nuevo(arranque_unity(m, 7)), m, 2);
+    let pos = e.sitio();
+    let (av, heroe, escuadra) = e.fuerte_guarnecido();
+    let (_, beto) = e.ejercito_fuerte(pos);
+    e.guerra();
+    humano(&mut e, beto);
+    assert!(e.atacar(beto, ObjetivoAtaque::Avanzada(av)).aceptada());
+    let id = e.n.batallas().next().unwrap().id;
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[beto]);
+    let res = resultado(&e.n, id, Lado::Defensor, 3);
+    assert!(msg(&mut e.n, t + 5 * MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
+    let (gana, bajas, aniquilada) = aviso_de_avanzada(&e.n, escuadra, heroe, av, "batalla.aplicada");
+    assert_eq!((gana, bajas, aniquilada), (true, 3, false));
+    let a = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|x| x.codigo == "escuadra.combatio").unwrap().clone();
+    assert_eq!(a.dato("batalla"), Some(id as i64), "dice qué batalla es, para abrir su informe");
 }

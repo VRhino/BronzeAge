@@ -1,7 +1,9 @@
 //! El carro de acarreo (Comercio_Caravanas, segunda §12; Doc 3.13.8): cada pueblo extractor tiene un carro propio, una caravana de tipo
-//! `acarreo` con **un carro básico y un buey** (500 de capacidad, velocidad 24) y una **ruta fija** pueblo ↔ plaza madre. Es una [`Caravana`] más
+//! `acarreo` con **un carro básico y un buey** (500 de capacidad, velocidad 24; reforzado, 800, tras [`mejorar`]) y una **ruta fija** pueblo ↔ plaza madre. Es una [`Caravana`] más
 //! de la flota (la plaza madre es su origen); lo que la distingue lo dice este módulo y la llegada ([`crate::caravana::Llegada::Acarreo`]).
 //!
+//! - **Se puede mejorar a reforzado** ([`mejorar`]): se paga el coste del carro reforzado y la capacidad pasa a 800; `capacidad` y `debe_salir`
+//!   leen la del carro de cada pueblo, no un 500 fijo.
 //! - **Sale lleno o a la espera cumplida** ([`debe_salir`]): con el carro en casa y algo en el almacén local, cuando este alcanza la capacidad
 //!   del carro o cuando han pasado `ACARREO.esperaMinutos` desde su última salida (o desde que el carro quedó disponible). Vuelca en el almacén
 //!   de la madre y vuelve vacío.
@@ -19,9 +21,23 @@ use asentamiento::datos::UNO;
 use asentamiento::{Almacen, Costo};
 use base::{Instante, Mil, Plan, Punto};
 
-/// Capacidad del carro de acarreo: un carro básico con buey, sin factores de política.
-pub fn capacidad(r: &ReglasFlota) -> Mil {
-    nuevo_carro(0, 0, Punto::default(), 0).capacidad_efectiva(r, UNO)
+/// Capacidad del carro de acarreo `c` (500 el básico con buey, 800 el reforzado), sin factores de política.
+pub fn capacidad(c: &Caravana, r: &ReglasFlota) -> Mil {
+    c.capacidad_efectiva(r, UNO)
+}
+
+/// Lo que cuesta mejorar el carro a reforzado: el coste del carro reforzado del catálogo (el buey se queda).
+pub fn coste_mejora(r: &ReglasFlota) -> Costo {
+    r.reforzado.costo.clone()
+}
+
+/// Cambia el carro básico por uno reforzado (con su buey), pagando [`coste_mejora`] del almacén de la madre. Sin cobrar nada si falla.
+pub fn mejorar(c: &mut Caravana, r: &ReglasFlota, madre: &mut Almacen) -> Result<(), ErrorCaravana> {
+    if !madre.pagar(&coste_mejora(r)) {
+        return Err(ErrorCaravana::SinRecursos);
+    }
+    c.carros[0].tipo = TipoCarro::Reforzado;
+    Ok(())
 }
 
 /// Velocidad del carro de acarreo: la del buey, sin «Rutas Rápidas».
@@ -47,7 +63,7 @@ pub fn nuevo_carro(id: CaravanaId, madre: AsentamientoId, posicion_pueblo: Punto
 
 /// ¿Debe salir ya (en `t`)? Con el carro parado en el pueblo y algo en el almacén local (`stock_local`): si llena el carro o si ya pasó la espera.
 pub fn debe_salir(c: &Caravana, r: &ReglasFlota, stock_local: Mil, t: Instante) -> bool {
-    c.estado == EstadoCaravana::Disponible && stock_local > 0 && (stock_local >= capacidad(r) || t - c.ultima_salida >= r.espera_acarreo)
+    c.estado == EstadoCaravana::Disponible && stock_local > 0 && (stock_local >= capacidad(c, r) || t - c.ultima_salida >= r.espera_acarreo)
 }
 
 /// Sale en `t`: lleva `carga` (lo que quien llama ya sacó del almacén local, hasta la capacidad) hacia la plaza madre (`destino`) por
@@ -119,12 +135,12 @@ mod pruebas {
     #[test]
     fn el_carro_es_un_basico_con_buey_de_500_a_velocidad_24_sin_politicas() {
         let r = flota();
-        assert_eq!((capacidad(&r), velocidad(&r)), (500_000, 24_000));
+        assert_eq!((capacidad(&carro(), &r), velocidad(&r)), (500_000, 24_000));
         let c = carro();
         assert_eq!((c.tipo, c.estado, c.origen, c.carros.len()), (TipoCaravana::Acarreo, EstadoCaravana::Disponible, 3, 1));
         // «Carga Ampliada» y «Rutas Rápidas» no le afectan: la capacidad de acarreo ignora el factor de política del origen.
         let p = FactoresPolitica { capacidad: 1_500_000, velocidad: 1_500_000, ..FactoresPolitica::NINGUNO };
-        assert_eq!(capacidad(&r), 500_000, "aunque la madre tenga {p:?}");
+        assert_eq!(capacidad(&c, &r), 500_000, "aunque la madre tenga {p:?}");
         assert_eq!(c.velocidad_efectiva(&r, p.velocidad), 24_000);
         assert!(c.candidata_de_reparto(&r, 3, UNO).is_none(), "no entra en el reparto automático (no es comercial)");
     }
@@ -182,6 +198,20 @@ mod pruebas {
         assert!(contenido.is_empty());
         assert_eq!((c.estado, c.posicion, c.destino), (EstadoCaravana::Disponible, Punto::new(0, 0), None));
         assert!(debe_salir(&c, &r, 500_000, fin), "listo para el próximo viaje");
+    }
+
+    #[test]
+    fn mejorado_se_paga_entero_y_sale_lleno_a_800() {
+        let r = flota();
+        let mut madre = Almacen::nuevo(1_000_000);
+        madre.poner(Recurso::Madera, 39_000);
+        let mut c = carro();
+        assert_eq!(mejorar(&mut c, &r, &mut madre), Err(ErrorCaravana::SinRecursos));
+        assert_eq!((madre.cantidad(Recurso::Madera), capacidad(&c, &r)), (39_000, 500_000), "no cobra ni cambia si falla");
+        madre.poner(Recurso::Madera, 40_000);
+        mejorar(&mut c, &r, &mut madre).unwrap();
+        assert_eq!((madre.cantidad(Recurso::Madera), capacidad(&c, &r), c.carros[0].animal), (0, 800_000, Some(Animal::Buey)));
+        assert!(!debe_salir(&c, &r, 799_999, 0) && debe_salir(&c, &r, 800_000, 0));
     }
 
     #[test]

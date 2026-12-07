@@ -25,7 +25,7 @@ pub fn lugar_de(ubicacion: Ubicacion) -> Option<Lugar> {
     match ubicacion {
         Ubicacion::Asentamiento(id) => Some(Lugar::Asentamiento(id)),
         Ubicacion::Mercenarios(id) => Some(Lugar::Campamento(id)),
-        Ubicacion::Columna(_) | Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) | Ubicacion::Desconectado(_) => None,
+        Ubicacion::Columna(_) | Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => None,
     }
 }
 

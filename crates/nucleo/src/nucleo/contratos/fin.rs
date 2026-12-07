@@ -153,6 +153,8 @@ impl Nucleo {
         if let Some(cesion) = self.estado.contratos.cesiones.remove(&mercenario) {
             self.tr.tocar(Clase::Heroe, cesion.a);
         }
+        // En ruta, sale de la caravana donde esté, como al acabar cualquier contrato en el mapa.
+        self.salir_de_su_caravana(t, mercenario);
         self.separar_de_su_columna(t, mercenario);
         // Sale de la Facción en el mismo instante. Si ya no es ciudadano marcado de ella (la administración, una anexión o una fusión) no hay de qué sacarlo, pero su copia en el héroe sí
         // se pone al día: el traslado de una Facción no la toca en los marcados.
@@ -161,10 +163,10 @@ impl Nucleo {
             self.estado.politica.facciones.quitar(mercenario);
         }
         self.tras_cambiar_de_faccion(t, mercenario, antes);
-        // Sin ciudadanía no se reside en una plaza: el permanente vuelve a su campamento base, sin cooldown (también el que una plaza perdida dejó en el campamento más cercano); el temporal
-        // sigue donde reside, que es un campamento.
+        // Sin ciudadanía no se reside en una plaza: el permanente vuelve a su campamento base, sin cooldown (también el que una plaza perdida dejó en el campamento más cercano), y el del Séquito, que
+        // residía con su comandante, también; el temporal sigue donde reside, que es un campamento.
         let base = Some(Residencia::Campamento(c.campamento_base));
-        if self.heroe(mercenario).is_some_and(|h| matches!(h.heroe.residencia, Some(Residencia::Asentamiento(_))) || (c.trabajo == Trabajo::Permanente && h.heroe.residencia != base)) {
+        if self.heroe(mercenario).is_some_and(|h| matches!(h.heroe.residencia, Some(Residencia::Asentamiento(_))) || ((c.trabajo == Trabajo::Permanente || c.es_personal()) && h.heroe.residencia != base)) {
             self.mudar_de_residencia(mercenario, Some(Residencia::Campamento(c.campamento_base)));
         }
         // Y quien está dentro de una plaza, un pueblo o una avanzada que ya no le admite sale al mapa solo, con su carro (5B-1).

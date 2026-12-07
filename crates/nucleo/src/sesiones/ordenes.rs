@@ -490,6 +490,7 @@ impl Ctx<'_> {
                 Comando::RepartirPuntosDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, fuerza: a.fuerza.unwrap_or(0), destreza: a.destreza.unwrap_or(0), armadura: a.armadura.unwrap_or(0), vitalidad: a.vitalidad.unwrap_or(0) }
             }
             Cuerpo::OrdenarEscuadras(o) => Comando::OrdenarEscuadras { heroe: self.mi_heroe()?, escuadras: self.escuadras(&o.escuadron_ids)? },
+            Cuerpo::ReponerCedida(o) => Comando::ReponerCedida { heroe: self.heroe(&o.heroe_id)?, escuadra: self.escuadra(&o.escuadra_id)? },
             Cuerpo::ElegirFormacion(o) => Comando::ElegirFormacion { heroe: self.mi_heroe()?, escuadra: self.escuadra(&o.escuadron_id)?, formacion: o.formacion.clone() },
             Cuerpo::EquiparObjeto(o) => Comando::EquiparObjeto { heroe: self.mi_heroe()?, casilla: o.casilla },
             Cuerpo::DesequiparObjeto(o) => Comando::DesequiparObjeto { heroe: self.mi_heroe()?, hueco: self.hueco(&o.hueco)? },
@@ -850,6 +851,7 @@ impl Ctx<'_> {
             Cuerpo::MarcarPueblo(o) => Comando::MarcarPueblo { asentamiento: self.plaza(&o.asentamiento_id)?, nodo: self.nodo(&o.nodo_id)? },
             Cuerpo::DestruirPueblo(o) => Comando::DestruirPueblo { pueblo: self.pueblo(&o.pueblo_id)? },
             Cuerpo::ReponerCarroDeAcarreo(o) => Comando::ReponerCarro { pueblo: self.pueblo(&o.pueblo_id)? },
+            Cuerpo::MejorarCarroDeAcarreo(o) => Comando::MejorarCarro { pueblo: self.pueblo(&o.pueblo_id)? },
             Cuerpo::MarcarAldea(o) => Comando::MarcarAldea { asentamiento: self.plaza(&o.asentamiento_id)?, punto: self.punto(o.punto.as_ref())?, cultivo: self.cultivo(o.cultivo.as_deref())? },
             Cuerpo::MejorarAldea(o) => Comando::MejorarAldea { pueblo: self.pueblo(&o.pueblo_id)? },
             Cuerpo::EntrarEnPueblo(o) => Comando::EntrarEnPueblo { pueblo: self.pueblo(&o.pueblo_id)?, heroe: self.heroe(&o.heroe_id)? },
@@ -878,6 +880,7 @@ impl Ctx<'_> {
             // ── La capital y el nombre de la plaza (5C) ──
             Cuerpo::DesignarCapital(o) => Comando::DesignarCapital { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, asentamiento: self.plaza(&o.asentamiento_id)? },
             Cuerpo::RenombrarAsentamiento(o) => Comando::RenombrarAsentamiento { heroe: self.mi_heroe()?, asentamiento: self.plaza(&o.asentamiento_id)?, nombre: o.nombre.clone() },
+            Cuerpo::RenombrarPueblo(o) => Comando::RenombrarPueblo { heroe: self.mi_heroe()?, pueblo: self.pueblo(&o.pueblo_id)?, nombre: o.nombre.clone() },
 
             // ── Las relaciones entre Facciones (5D) ──
             Cuerpo::ProponerRelacion(o) => {
@@ -969,6 +972,9 @@ impl Ctx<'_> {
             Cuerpo::EquiparAMercenario(o) => Comando::EquiparAMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, casilla: o.casilla },
             Cuerpo::FijarLoadoutDeMercenario(o) => Comando::FijarLoadoutDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, escuadras: self.escuadras(&o.squad_ids)? },
             Cuerpo::SoltarEquipoDeMercenario(o) => Comando::SoltarEquipoDeMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, hueco: self.hueco(&o.hueco)? },
+            Cuerpo::AnadirMercenarioACaravana(o) => Comando::AnadirMercenarioACaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)?, mercenario: self.heroe(&o.mercenario_id)? },
+            Cuerpo::EntrarEnCaravana(o) => Comando::EntrarEnCaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)? },
+            Cuerpo::QuitarMercenarioDeCaravana(o) => Comando::QuitarMercenarioDeCaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)?, mercenario: self.heroe(&o.mercenario_id)? },
             Cuerpo::AnadirAlEjercito(o) => Comando::AnadirAlEjercito { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
             Cuerpo::QuitarDelEjercito(o) => Comando::QuitarDelEjercito { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },
             Cuerpo::RecogerDeLaConsigna(o) => Comando::RecogerDeLaConsigna { heroe: self.mi_heroe()?, casilla: o.casilla },

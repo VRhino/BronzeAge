@@ -312,6 +312,12 @@ impl Nucleo {
         if !retiradas.is_empty() {
             self.emitir_propio(t, "mercenarios.prestamo_retirado", vec![], vec![("heroe", heroe as i64), ("escuadras", retiradas.len() as i64)]);
         }
+        // Su Séquito reside donde él, en el mismo instante (Mercenarios_Por_Contrato §3.4): los cedidos, no, que siguen en la plaza de su contrato.
+        for m in self.sequito_de(heroe) {
+            if self.es_personal(m) && self.heroe(m).is_some_and(|h| h.heroe.residencia != nueva) {
+                self.mudar_de_residencia(m, nueva);
+            }
+        }
     }
 
     // ───────────────────────────── Órdenes ─────────────────────────────

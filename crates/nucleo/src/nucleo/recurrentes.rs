@@ -157,7 +157,7 @@ impl Nucleo {
     /// ¿Es `h` del ámbito del tablón: residente de la plaza o ciudadano de la Facción?
     fn del_ambito(&self, h: u64, dueno: Dueno) -> bool {
         match dueno {
-            Dueno::Asentamiento(a) => self.heroe(h).is_some_and(|x| x.heroe.residencia == Some(Residencia::Asentamiento(a as u32))),
+            Dueno::Asentamiento(a) => self.reside_como_miembro(h, a as u32),
             Dueno::Faccion(f) => self.estado.politica.facciones.faccion_de(h) == Some(f),
             Dueno::Heroe(_) => false,
         }

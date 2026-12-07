@@ -669,7 +669,7 @@ impl<'n> Mirada<'n> {
             faccion_id: e.asentamientos.get(&u64::from(c.origen)).map(|a| ids::faccion(a.faccion)),
             posicion: Some(punto(p)),
             plan: (!tramo.is_empty()).then(|| plan(&Plan::nuevo(plan_.generacion, tramo))),
-            escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty(),
+            escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty() || !c.escolta_mercenarios.is_empty(),
             recursos_avistados: recursos,
             ..Default::default()
         }
@@ -712,6 +712,7 @@ impl<'n> Mirada<'n> {
             let tipo = p.nombre_de_tipo().to_owned();
             let nodo = p.nodo().map(ids::nodo).unwrap_or_default();
             let rebano = p.rebano.as_ref().map(|r| (r.especie.clone(), r.cabezas));
+            let nombre = p.nombre.clone();
             // La cría sube las cabezas sin cambiar la versión del pueblo: las cabezas enteras van en el sello, así que el rebaño vuelve a viajar cuando cambia.
             let sello = Sello(version, rebano.as_ref().map_or(0, |r| r.1 / 1_000));
             return vec![visible(pb::TipoEntidad::Pueblo, ids::pueblo(pid), sello, move || {
@@ -726,6 +727,7 @@ impl<'n> Mirada<'n> {
                     // El rebaño de una aldea ganadera se ve también desde fuera (decisión del autor del 2026-11-25): Conquest pinta sus vacas.
                     rebano_especie: rebano.as_ref().map(|r| r.0.clone()),
                     rebano_cabezas: rebano.as_ref().map(|r| r.1),
+                    nombre: nombre.clone(),
                     ..Default::default()
                 }))
             })];
@@ -849,6 +851,7 @@ pub fn pueblo_desde_dentro(n: &Nucleo, madre: u64, pid: u64, de_su_faccion: bool
             batalla_id: propios::batalla_sobre(n, Ubicacion::Pueblo(pid)),
             rebano_especie: p.rebano.as_ref().map(|r| r.especie.clone()),
             rebano_cabezas: p.rebano.as_ref().map(|r| r.cabezas),
+            nombre: p.nombre.clone(),
             ..Default::default()
         }
     };

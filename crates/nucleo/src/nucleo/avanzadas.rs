@@ -53,7 +53,6 @@ use combate::botin::CarroDeColumna;
 use combate::resolucion::Bando;
 use militar::catalogo::Tropa;
 use militar::escuadra::{Contenedor, Escuadra};
-use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
 use militar::{liderazgo, racion, reclutamiento, total, Carga as Mercancia};
 use std::collections::BTreeMap;
@@ -602,7 +601,7 @@ impl Nucleo {
             return Err(rechazo(rechazos::AVANZADA_NO_OPERATIVA, "solo se guarnece una avanzada operativa".into()));
         }
         let h = &self.heroe(heroe).expect("existe").heroe;
-        if h.residencia != Some(Residencia::Asentamiento(madre as u32)) && !self.guarda_la_avanzada(heroe, avanzada) {
+        if !self.reside_como_miembro(heroe, madre as u32) && !self.guarda_la_avanzada(heroe, avanzada) {
             return Err(rechazo(rechazos::AVANZADA_NO_RESIDES, "solo los héroes residentes de la plaza madre, o un mercenario con la orden de guardarla, guarnecen sus avanzadas".into()));
         }
         if escuadras.is_empty() {

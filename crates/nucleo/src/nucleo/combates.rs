@@ -252,7 +252,8 @@ impl Nucleo {
     }
 
     pub(super) fn hecho_de_combate(&mut self, codigo: &'static str, t: Instante, columnas: Vec<u64>, plazas: Vec<u64>, punto: Punto, datos: Vec<(&'static str, i64)>) {
-        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(codigo), en: t, ejercitos: columnas, asentamientos: plazas, punto: Some(punto), datos, ..Default::default() });
+        let heroes = std::mem::take(&mut self.tr.duenos_de_cedidas);
+        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(codigo), en: t, ejercitos: columnas, asentamientos: plazas, punto: Some(punto), datos, heroes, ..Default::default() });
     }
 
     // ───────────────────────────── Los plazos ─────────────────────────────
@@ -502,13 +503,13 @@ impl Nucleo {
         let participantes = Self::participantes_de(&self.estado.ejercitos[&id]);
         let punto = self.estado.ejercitos[&id].posicion_en(t);
         // La escolta cedida defiende con su poder si queda alguien en pie; si no, es como no tener escolta y defienden los carreteros.
-        let mut escolta: Vec<Escuadra> = self.estado.comercio.caravana(x).expect("existe").escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s.clone())).collect();
+        let mut escolta = self.escolta_en_combate(x);
         let con_escolta = escolta.iter().any(|s| s.con_soldados());
         if let Some((a, b)) = guerra {
             self.declarar_guerra(t, a, b);
         }
         // La participación (Participacion §2): la defienden los héroes de su escolta cedida; sin ella, los carreteros, que no suman.
-        let defensores = self.heroes_de_escolta(&escolta);
+        let defensores = self.defensores_de_la_caravana(x, &escolta);
         let defensa = if con_escolta { Defensa::Escolta(&mut escolta) } else { Defensa::Base };
         // `persecuciones.deCaballeria` (Tecnologia_Aedas §2.1), con la columna tal como ataca.
         let persecucion = tecnologia::contador::persecucion(&self.bando_de_batalla(&atac.heroes, atac.escuadras.iter().map(|s| (s.tropa, s.cantidad, s.cantidad))));
@@ -520,6 +521,8 @@ impl Nucleo {
         self.defensa_de_vasallo(t, dueno, &[], !r.gana_atacante);
         self.volcar_escuadras(&atac.escuadras);
         self.volcar_escuadras(&escolta);
+        let columnas_escolta = self.columnas_de(&escolta);
+        self.recomponer_tras_bajas(&columnas_escolta, t);
 
         let perdida = r.gana_atacante.then(|| self.caer_caravana(t, x, modalidad, None));
         let (carros, cogido, destruida) = match &perdida {
@@ -563,8 +566,9 @@ impl Nucleo {
         let cr = self.estado.reglas.economia.combate.clone();
         let flota = self.estado.reglas.economia.comercio.flota.clone();
         let i = self.estado.comercio.posicion_caravana(x).expect("existe");
+        let antes = self.velocidad_de_viaje(&self.estado.comercio.flota[i]);
         let c = &mut self.estado.comercio.flota[i];
-        let (origen, antes) = (c.origen as u64, c.velocidad(&flota));
+        let origen = c.origen as u64;
         let mut p = asalto::aplicar_al_dueno(&cr, &flota, c, modalidad, carros).expect("los carros que se pierden existen");
         let cedidas = c.liberar_escolta();
         self.devolver_escolta(&cedidas);

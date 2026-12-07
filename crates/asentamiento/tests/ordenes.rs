@@ -441,7 +441,7 @@ fn los_minerales_y_la_cantera_solo_van_por_pueblo() {
 
 /// Un pueblo activo de ese tipo sobre el nodo 1, sin pasar por la obra.
 fn pueblo_activo(r: &Reglas, tipo: Tipo, carro: Option<u64>) -> Pueblo {
-    Pueblo { id: 7, tipo, sitio: Sitio::Nodo(1), nivel: 1, mejora: None, rebano: None, estado: EstadoPueblo::Activo, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro, lleno: false }
+    Pueblo { id: 7, tipo, sitio: Sitio::Nodo(1), nivel: 1, mejora: None, rebano: None, estado: EstadoPueblo::Activo, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro, lleno: false, nombre: String::new() }
 }
 
 #[test]

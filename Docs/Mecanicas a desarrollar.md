@@ -33,6 +33,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 81 | MILITAR / POLÍTICA | Conquista programada (propuesta del autor del 2026-11-28, sin cerrar): la guerra abierta sigue 24 h, pero una ciudad solo cambia de dueño por una campaña con campamento de asedio, declaración, 48 h de preaviso y batallas citadas en el calendario de las dos Facciones; con ella, Facciones de 30 a 100 miembros y de 1 a 10 ciudades fundables. Sección «81» | el asedio es un clic de `atacar`, 30 s de convocatoria y una batalla de 30 min a cualquier hora; la Facción no tiene tope de miembros |
 | 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 85: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
+| 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -509,3 +510,7 @@ El motor ya lo tiene todo (`Mechanics/Economia_Construccion.md` §9.2, `Comercio
 - **BotsBrain y AdminClient.** Sin el cargo de Sacerdote (ni su Racionamiento ni su Culto a la Fertilidad).
 - **Conquest.** Si lee los cargos de la plaza, el campo `sacerdote_id` ya no existe (reservado en `Cargos`).
 - **Auditoría de precios base y de los requisitos de ascenso** (incluidos los 1000 de cada bien de lujo del nivel 5): evaluar con la comida ÷10 y proponer aparte si hay desbalance; no se cambió nada en esta tanda.
+
+## 88. Umbral por plaza de cada tecnología (punto 2 del playtest del 2026-12-07)
+
+Sin diseñar: el umbral por plaza de las tecnologías (hoy `porPlaza × N` con todas las plazas vivas, bots incluidos) pasará a ser distinto para cada tecnología. Lo demás del playtest se implementó en el motor y en el cliente el 2026-12-07 (entrada 87, borrada); fuera del motor solo queda que BotsBrain y el AdminClient sepan que renombrar una plaza o un pueblo es del Gobernador (`renombrar_asentamiento`, `renombrar_pueblo`).

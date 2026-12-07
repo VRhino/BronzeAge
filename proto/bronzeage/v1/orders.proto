@@ -1045,6 +1045,28 @@ message OrdenElegirReceta {
   string insumo = 4;  // id de catálogo del recurso que consume la receta: uva | cebada | aceituna | sesamo
 }
 
+// Quien arma una caravana parada en su origen mete en ella a un mercenario presente en la plaza (de su Séquito, o del pool de la plaza que puede mandar): entra con su columna entera, fuera del mapa
+// (2026-12-07, §7; no gasta el cupo de Liderazgo de la escolta de tropas). Lo quita `OrdenQuitarMercenarioDeCaravana`.
+message OrdenAnadirMercenarioACaravana {
+  string heroe_id = 1;       // quien arma la caravana
+  string caravana_id = 2;
+  string mercenario_id = 3;
+}
+
+// Quien lo puso (su comandante, o quien firmó su contrato de plaza) saca a un mercenario de la caravana: en el origen queda en la plaza; en ruta, en el mapa donde esté la caravana.
+message OrdenQuitarMercenarioDeCaravana {
+  string heroe_id = 1;
+  string caravana_id = 2;
+  string mercenario_id = 3;
+}
+
+// El mercenario con la orden `guardar` de una caravana entra en ella, en la plaza de su origen o a `radioEncuentro` en ruta (2026-12-07, §7). Solo la da el motor desde su conducta, con la autoridad
+// del mercenario; el contrato la lleva para que toda orden del motor tenga su sitio.
+message OrdenEntrarEnCaravana {
+  string heroe_id = 1;       // el mercenario
+  string caravana_id = 2;
+}
+
 message OrdenQuitarEscolta {
   string caravana_id = 1;
   string heroe_id = 2;
@@ -1070,6 +1092,14 @@ message OrdenReclutarEnCampamento {
   optional string pagar_con = 2;  // almacenPersonal | carro
 }
 
+// 2026-12-07 (playtest, §4): repone hasta completa una escuadra propia CEDIDA (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una
+// caravana), desde donde esté el héroe. Paga de su almacén personal y toma la población de su residencia, como reclutar esa tropa allí; los soldados aparecen al instante donde está la
+// escuadra. Hecho `escuadra.repuesta_a_distancia` al canal del héroe.
+message OrdenReponerCedida {
+  string heroe_id = 1;
+  string escuadra_id = 2;
+}
+
 message OrdenReclutarTropa {
   string asentamiento_id = 1;
   string heroe_id = 2;
@@ -1079,6 +1109,12 @@ message OrdenReclutarTropa {
 
 message OrdenRenombrarAsentamiento {
   string asentamiento_id = 1;
+  string nombre = 2;
+}
+
+// El Gobernador de la plaza madre le cambia el nombre a un pueblo extractor o aldea (sin límite de veces). Mismas reglas de texto que `OrdenRenombrarAsentamiento`; único entre plazas y pueblos vivos.
+message OrdenRenombrarPueblo {
+  string pueblo_id = 1;
   string nombre = 2;
 }
 
@@ -1128,6 +1164,14 @@ message OrdenMejorarAldea {
 }
 
 message OrdenReponerCarroDeAcarreo {
+  string heroe_id = 1;
+  string pueblo_id = 2;
+}
+
+// Mejora el carro de acarreo básico (500) de un pueblo a reforzado (800), pagando el coste del carro reforzado de la plaza madre. Solo con Carpintería
+// activa en la madre y con el carro parado en su pueblo; el Gobernador o el Maestro de Obras de la madre, como `OrdenReponerCarroDeAcarreo`.
+// Rechazos: `pueblo.sin_carpinteria`, `pueblo.carro_ya_reforzado`, `pueblo.carro_de_viaje`, `pueblo.sin_carro`, `pueblo.no_esta_activo`, `no_autorizado`.
+message OrdenMejorarCarroDeAcarreo {
   string heroe_id = 1;
   string pueblo_id = 2;
 }
@@ -1600,8 +1644,14 @@ message Orden {
     OrdenJuramentarMercenario juramentar_mercenario = 231;
     OrdenReponerMercenario reponer_mercenario = 232;
     OrdenElegirPoliticaAlimentaria elegir_politica_alimentaria = 233;
+    OrdenMejorarCarroDeAcarreo mejorar_carro_de_acarreo = 234;
+    OrdenReponerCedida reponer_cedida = 235;
+    OrdenRenombrarPueblo renombrar_pueblo = 236;
     OrdenElegirPiezaDeMercenario elegir_pieza_de_mercenario = 225;
     OrdenRepartirPuntosDeMercenario repartir_puntos_de_mercenario = 226;
+    OrdenAnadirMercenarioACaravana anadir_mercenario_a_caravana = 237;
+    OrdenQuitarMercenarioDeCaravana quitar_mercenario_de_caravana = 238;
+    OrdenEntrarEnCaravana entrar_en_caravana = 239;
   }
   reserved 146;
   reserved "aparcar_caravana";

@@ -226,6 +226,8 @@ pub enum Comando {
     CancelarObraDePueblo { pueblo: u64 },
     /// Compra en la plaza madre un carro de acarreo nuevo (carro + buey) para un pueblo que se quedó sin él.
     ReponerCarro { pueblo: u64 },
+    /// Cambia el carro básico de acarreo de un pueblo por uno reforzado (800), pagando su coste de la madre; solo con Carpintería activa en ella y con el carro en casa.
+    MejorarCarro { pueblo: u64 },
     /// Marca la obra de una aldea agrícola de `cultivo` en un punto de la zona de la plaza madre (§14.2; el cultivo, tanda 69 §12): queda «pendiente de
     /// materiales» y ocupa cupo. `creadas` lleva el id del pueblo.
     MarcarAldea { asentamiento: u64, punto: Punto, cultivo: Cultivo },
@@ -241,6 +243,9 @@ pub enum Comando {
     /// Recluta tropa en una plaza (las 11 condiciones de `reclutarTropa`) o repone la escuadra que ya se tiene. `creadas` lleva el id de la
     /// escuadra si es nueva.
     ReclutarTropa { asentamiento: u64, heroe: u64, tropa: Tropa },
+    /// Repone hasta completa una escuadra propia **cedida** (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una caravana), desde donde esté el héroe: paga de su
+    /// almacén personal y toma la población de su residencia, como reclutar esa tropa allí, y los soldados aparecen al instante donde está la escuadra (playtest del 2026-12-07, §4; código 248).
+    ReponerCedida { heroe: u64, escuadra: u64 },
     /// Recluta tropa en el campamento donde reside el héroe, con el oro de su almacén personal o el de su columna. `creadas` lleva el id de la
     /// escuadra si es nueva.
     ReclutarEnCampamento { heroe: u64, tropa: Tropa, pagar_con: PagarCon },
@@ -287,6 +292,13 @@ pub enum Comando {
     AsignarEscolta { caravana: u64, heroe: u64, escuadras: Vec<u64> },
     /// Retira la escolta que cedió el héroe (todas sus cedidas si `escuadras` es `None`).
     QuitarEscolta { caravana: u64, heroe: u64, escuadras: Option<Vec<u64>> },
+    /// Quien arma la caravana, parada en su origen (`Disponible`, o `Esperando` con encargo), mete en ella a un mercenario presente en la plaza, de su Séquito o del pool que puede mandar: entra con su columna
+    /// entera, fuera del mapa, sin gastar el cupo de Liderazgo de la escolta de tropas (Peticiones del playtest 2026-12-07, §7; código 163).
+    AnadirMercenarioACaravana { heroe: u64, caravana: u64, mercenario: u64 },
+    /// Quien lo puso (su comandante o quien firmó su contrato de plaza) saca a `mercenario` de la caravana: en el origen queda en la plaza; en ruta, en el mapa donde esté la caravana (código 166).
+    QuitarMercenarioDeCaravana { heroe: u64, caravana: u64, mercenario: u64 },
+    /// Lo da el motor al mercenario con la orden `guardar` de esa caravana: entra en ella desde la plaza de su origen o, en el mapa, a `radioEncuentro` (código 167; no es una orden de sesión).
+    EntrarEnCaravana { heroe: u64, caravana: u64 },
     /// Pide salir del mundo: el evento de salida vence a `retardoDesconexionMs` (la caída del cliente; la manda el servidor al cerrarse el socket del jugador).
     Desconectarse { heroe: u64 },
     /// Cancela la salida pendiente o vuelve al mundo.
@@ -500,8 +512,10 @@ pub enum Comando {
     // ── Política: la capital y el nombre de la plaza (sistema 5, tanda 5C; Diplomacia_Facciones §3.7, Fundacion_Y_Refundacion §8). ──
     /// El Rey (`heroe`) designa capital de su Facción una plaza propia con Palacio activo (§3.7): con cooldown mientras la designada siga en pie. La marca pasa a esa plaza.
     DesignarCapital { heroe: u64, faccion: u32, asentamiento: u64 },
-    /// Quien reside en la plaza le cambia el nombre (`renombrarAsentamiento`): se recorta; vacío, la plaza se queda sin nombre (se muestra su id).
+    /// El Gobernador de la plaza le cambia el nombre (`renombrarAsentamiento`; hasta el 2026-12-07, cualquier residente): se recorta; vacío, la plaza se queda sin nombre (se muestra su id).
     RenombrarAsentamiento { heroe: u64, asentamiento: u64, nombre: String },
+    /// El Gobernador de la plaza madre le cambia el nombre a un pueblo o aldea (2026-12-07), sin límite de veces; las mismas reglas de texto y de unicidad que la plaza.
+    RenombrarPueblo { heroe: u64, pueblo: u64, nombre: String },
     // ── Política: las relaciones entre Facciones (sistema 5, tanda 5D; Diplomacia_Facciones §5). Códigos del 144 al 152 (del 153 al 157 son de 5G-b). ──
     /// La autoridad diplomática de `a` (Rey o Embajador) le propone a `b` una alianza o un vasallaje (`vasallaje`: `a` es la señora), con su tributo (recurso y milésimas por minuto;
     /// sin él, trigo a 0). Caduca a `RELACION_PROPUESTA.caducidadDias`. `creadas` lleva la propuesta.
@@ -707,8 +721,8 @@ pub enum Autoriza {
     ReyDeLaFaccion,
     /// La cuenta del héroe, que además es ciudadano de la Facción que nombra la orden y, si tiene Rey, su Rey (`asignarRey`).
     CiudadanoDeLaFaccion,
-    /// La cuenta del héroe, que además reside en la plaza que nombra la orden (`renombrarAsentamiento`: basta residir).
-    ResidenteDeLaPlaza,
+    /// La cuenta del héroe, que además es el Gobernador de la plaza que nombra la orden (la madre, en un pueblo) y reside en ella, esté o no dentro (`renombrarAsentamiento`, `renombrarPueblo`).
+    GobernadorDeLaPlaza,
     /// La cuenta del héroe, que además es ciudadano y Rey o Embajador de la Facción que actúa (`autoridadDiplomatica`, Diplomacia_Facciones §5.1): la que propone, declara, ofrece la paz,
     /// rompe o retira, y la vasalla que se rebela.
     AutoridadDiplomatica,
@@ -825,6 +839,7 @@ impl Comando {
             | Comando::RepartirPuntos { .. }
             | Comando::OrdenarEscuadras { .. }
             | Comando::ElegirFormacion { .. }
+            | Comando::ReponerCedida { .. }
             | Comando::EquiparObjeto { .. }
             | Comando::DesequiparObjeto { .. }
             | Comando::GuardarObjeto { .. }
@@ -838,6 +853,9 @@ impl Comando {
             | Comando::PasarAViveres { .. }
             | Comando::AsignarEscolta { .. }
             | Comando::QuitarEscolta { .. }
+            | Comando::AnadirMercenarioACaravana { .. }
+            | Comando::QuitarMercenarioDeCaravana { .. }
+            | Comando::EntrarEnCaravana { .. }
             | Comando::Desconectarse { .. }
             | Comando::CerrarSesion { .. }
             | Comando::ComprarEnCampamento { .. }
@@ -942,7 +960,7 @@ impl Comando {
             | Comando::RebelionVasallo { .. }
             | Comando::ProponerAnexion { .. }
             | Comando::RetirarAnexion { .. } => AutoridadDiplomatica,
-            Comando::RenombrarAsentamiento { .. } => ResidenteDeLaPlaza,
+            Comando::RenombrarAsentamiento { .. } | Comando::RenombrarPueblo { .. } => GobernadorDeLaPlaza,
             Comando::AsignarRey { .. } => CiudadanoDeLaFaccion,
             Comando::AnadirEdificio { .. }
             | Comando::QuitarDeCola { .. }
@@ -957,6 +975,7 @@ impl Comando {
             | Comando::DestruirPueblo { .. }
             | Comando::CancelarObraDePueblo { .. }
             | Comando::ReponerCarro { .. }
+            | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
             | Comando::MejorarAldea { .. }
             | Comando::ColocarAvanzada { .. }
@@ -1116,7 +1135,11 @@ impl Comando {
                 i.ejercitos.push(*ejercito);
                 i.pueblos.push(*pueblo);
             }
-            Comando::DestruirPueblo { pueblo } | Comando::CancelarObraDePueblo { pueblo } | Comando::ReponerCarro { pueblo } | Comando::MejorarAldea { pueblo } => i.pueblos.push(*pueblo),
+            Comando::DestruirPueblo { pueblo } | Comando::CancelarObraDePueblo { pueblo } | Comando::ReponerCarro { pueblo } | Comando::MejorarCarro { pueblo } | Comando::MejorarAldea { pueblo } => i.pueblos.push(*pueblo),
+            Comando::RenombrarPueblo { heroe, pueblo, .. } => {
+                i.heroes.push(*heroe);
+                i.pueblos.push(*pueblo);
+            }
             Comando::EntrarEnPueblo { pueblo, heroe }
             | Comando::SalirDePueblo { pueblo, heroe }
             | Comando::GuarnecerPueblo { heroe, pueblo, .. }
@@ -1264,8 +1287,12 @@ impl Comando {
                 i.heroes.extend([*heroe, *solicitante]);
                 i.ejercitos.push(*ejercito);
             }
-            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } => {
+            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::EntrarEnCaravana { heroe, caravana } => {
                 i.heroes.push(*heroe);
+                i.caravanas.push(*caravana);
+            }
+            Comando::AnadirMercenarioACaravana { heroe, caravana, mercenario } | Comando::QuitarMercenarioDeCaravana { heroe, caravana, mercenario } => {
+                i.heroes.extend([*heroe, *mercenario]);
                 i.caravanas.push(*caravana);
             }
             Comando::ComprarEnCampamento { heroe, .. }
@@ -1280,6 +1307,7 @@ impl Comando {
             | Comando::RepartirPuntos { heroe, .. }
             | Comando::OrdenarEscuadras { heroe, .. }
             | Comando::ElegirFormacion { heroe, .. }
+            | Comando::ReponerCedida { heroe, .. }
             | Comando::EquiparObjeto { heroe, .. }
             | Comando::DesequiparObjeto { heroe, .. }
             | Comando::GuardarObjeto { heroe, .. }
@@ -1898,6 +1926,10 @@ impl Peticion {
                 w.u8(48);
                 w.u64(*pueblo);
             }
+            Comando::MejorarCarro { pueblo } => {
+                w.u8(246);
+                w.u64(*pueblo);
+            }
             Comando::CrearHeroe { cuenta, campamento, controlador, nombre, clase, aspecto } => {
                 // Con nombre, la 180 (2026-10-27); sin él, la 49. Las dos llevan la clase desde el 2026-11-12 (BAN63) y el aspecto al final desde el 2026-11-13 (foto y registro nuevos, BAN64).
                 w.u8(if nombre.is_some() { 180 } else { 49 });
@@ -1983,6 +2015,23 @@ impl Peticion {
                 w.bool(escuadras.is_some());
                 lista_u64(&mut w, escuadras.as_deref().unwrap_or_default());
             }
+            Comando::AnadirMercenarioACaravana { heroe, caravana, mercenario } => {
+                w.u8(163);
+                w.u64(*heroe);
+                w.u64(*caravana);
+                w.u64(*mercenario);
+            }
+            Comando::QuitarMercenarioDeCaravana { heroe, caravana, mercenario } => {
+                w.u8(166);
+                w.u64(*heroe);
+                w.u64(*caravana);
+                w.u64(*mercenario);
+            }
+            Comando::EntrarEnCaravana { heroe, caravana } => {
+                w.u8(167);
+                w.u64(*heroe);
+                w.u64(*caravana);
+            }
             Comando::Desconectarse { heroe } => {
                 w.u8(63);
                 w.u64(*heroe);
@@ -1999,6 +2048,11 @@ impl Peticion {
                 w.u8(209);
                 w.u64(*caravana);
                 w.texto(nombre);
+            }
+            Comando::ReponerCedida { heroe, escuadra } => {
+                w.u8(248);
+                w.u64(*heroe);
+                w.u64(*escuadra);
             }
             Comando::ElegirFormacion { heroe, escuadra, formacion } => {
                 w.u8(221);
@@ -2830,6 +2884,12 @@ impl Peticion {
                 w.u64(*asentamiento);
                 w.texto(nombre);
             }
+            Comando::RenombrarPueblo { heroe, pueblo, nombre } => {
+                w.u8(249);
+                w.u64(*heroe);
+                w.u64(*pueblo);
+                w.texto(nombre);
+            }
             Comando::ProponerRelacion { heroe, a, b, vasallaje, tributo } => {
                 w.u8(144);
                 w.u64(*heroe);
@@ -3017,6 +3077,7 @@ impl Peticion {
             47 => Comando::DestruirPueblo { pueblo: r.u64()? },
             237 => Comando::CancelarObraDePueblo { pueblo: r.u64()? },
             48 => Comando::ReponerCarro { pueblo: r.u64()? },
+            246 => Comando::MejorarCarro { pueblo: r.u64()? },
             49 => Comando::CrearHeroe { cuenta: r.texto()?, campamento: r.u32()?, controlador: controlador_de_u8(r.u8()?)?, nombre: None, clase: r.texto()?, aspecto: crate::codec_militar::aspecto_leer(&mut r)? },
             50 => Comando::ReclutarTropa { asentamiento: r.u64()?, heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
             51 => Comando::ReclutarEnCampamento { heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)?, pagar_con: pagar_con_de_u8(r.u8()?)? },
@@ -3046,6 +3107,9 @@ impl Peticion {
                 let ids = leer_lista_u64(&mut r)?;
                 Comando::QuitarEscolta { caravana, heroe, escuadras: con_ids.then_some(ids) }
             }
+            163 => Comando::AnadirMercenarioACaravana { heroe: r.u64()?, caravana: r.u64()?, mercenario: r.u64()? },
+            166 => Comando::QuitarMercenarioDeCaravana { heroe: r.u64()?, caravana: r.u64()?, mercenario: r.u64()? },
+            167 => Comando::EntrarEnCaravana { heroe: r.u64()?, caravana: r.u64()? },
             63 => Comando::Desconectarse { heroe: r.u64()? },
             64 => Comando::Conectarse { heroe: r.u64()? },
             65 => Comando::FijarTecnologias { faccion: r.u32()?, tecnologias: (0..r.cuenta()?).map(|_| r.texto()).collect::<Result<_, _>>()? },
@@ -3150,6 +3214,7 @@ impl Peticion {
             136 => Comando::DejarResidencia { heroe: r.u64()? },
             137 => Comando::DesignarCapital { heroe: r.u64()?, faccion: r.u32()?, asentamiento: r.u64()? },
             143 => Comando::RenombrarAsentamiento { heroe: r.u64()?, asentamiento: r.u64()?, nombre: r.texto()? },
+            249 => Comando::RenombrarPueblo { heroe: r.u64()?, pueblo: r.u64()?, nombre: r.texto()? },
             144 => {
                 let (heroe, a, b, vasallaje) = (r.u64()?, r.u32()?, r.u32()?, r.bool()?);
                 let tributo = if r.bool()? { Some((recurso_de_u8(r.u8()?)?, r.i64()?)) } else { None };
@@ -3252,6 +3317,7 @@ impl Peticion {
             207 => Comando::CerrarSesion { heroe: r.u64()? },
             208 => Comando::ComprarEnCampamento { heroe: r.u64()?, campamento: r.u32()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, pagar_con: Some(pagar_con_de_u8(r.u8()?)?) },
             209 => Comando::RenombrarCaravana { caravana: r.u64()?, nombre: r.texto()? },
+            248 => Comando::ReponerCedida { heroe: r.u64()?, escuadra: r.u64()? },
             221 => Comando::ElegirFormacion { heroe: r.u64()?, escuadra: r.u64()?, formacion: r.texto()? },
             222 => Comando::EquiparObjeto { heroe: r.u64()?, casilla: r.u32()? },
             223 => Comando::DesequiparObjeto { heroe: r.u64()?, hueco: hueco_de_u8(r.u8()?)? },
@@ -3399,6 +3465,7 @@ pub mod rechazos {
     // Caravanas (`ErrorCaravana`).
     pub const CARAVANA_DESCONOCIDA: &str = "caravana.desconocida";
     pub const CARAVANA_NO_ES_COMERCIAL: &str = "caravana.no_es_comercial";
+    pub const CARAVANA_CON_MERCENARIOS: &str = "caravana.con_mercenarios";
     pub const CARAVANA_NO_DISPONIBLE: &str = "caravana.no_disponible";
     pub const CARAVANA_NO_PREPARANDO: &str = "caravana.no_preparando";
     pub const CARAVANA_NO_APARCADA: &str = "caravana.no_aparcada";
@@ -3472,6 +3539,14 @@ pub mod rechazos {
     pub const PUEBLO_FUERA_DE_LA_PUERTA: &str = "pueblo.fuera_de_la_puerta";
     pub const PUEBLO_NO_ESTA_ACTIVO: &str = "pueblo.no_esta_activo";
     pub const PUEBLO_YA_TIENE_CARRO: &str = "pueblo.ya_tiene_carro";
+    /// Mejorar el carro de acarreo: el pueblo no tiene carro.
+    pub const PUEBLO_SIN_CARRO: &str = "pueblo.sin_carro";
+    /// Mejorar el carro de acarreo: la madre no tiene Carpintería activa.
+    pub const PUEBLO_SIN_CARPINTERIA: &str = "pueblo.sin_carpinteria";
+    /// Mejorar el carro de acarreo: ya es reforzado.
+    pub const PUEBLO_CARRO_YA_REFORZADO: &str = "pueblo.carro_ya_reforzado";
+    /// Mejorar el carro de acarreo: el carro no está parado en su pueblo.
+    pub const PUEBLO_CARRO_DE_VIAJE: &str = "pueblo.carro_de_viaje";
     /// Aldea agrícola (§14.2): el punto no llega a la fertilidad mínima.
     pub const PUEBLO_FERTILIDAD_INSUFICIENTE: &str = "pueblo.fertilidad_insuficiente";
     /// Aldea agrícola: el punto está a menos de `separacionAPlaza` (15 u) del centro de una plaza o a menos de `separacionAPueblo` (7,5 u) de otro pueblo.
@@ -3605,6 +3680,12 @@ pub mod rechazos {
     pub const MERCENARIO_SIN_CONTRATO: &str = "mercenario.sin_contrato";
     /// Lo pedido no vale para su tipo de contrato (prorrogar un permanente, mudar a un temporal).
     pub const MERCENARIO_TIPO_DE_CONTRATO: &str = "mercenario.tipo_de_contrato";
+    /// El mercenario que se mete en una caravana no está donde puede entrar: en la plaza de su origen con la caravana parada allí, o en el mapa a `radioEncuentro` de ella (Peticiones del playtest 2026-12-07, §7).
+    pub const MERCENARIO_NO_ESTA_PRESENTE: &str = "mercenario.no_esta_presente";
+    /// El mercenario ya va dentro de otra caravana.
+    pub const MERCENARIO_YA_VA_EN_CARAVANA: &str = "mercenario.ya_va_en_caravana";
+    /// El mercenario que se quiere sacar de una caravana no va en ella.
+    pub const MERCENARIO_NO_VA_EN_LA_CARAVANA: &str = "mercenario.no_va_en_la_caravana";
     /// Un marcado intenta algo que solo hace con una orden que se lo permita.
     pub const MERCENARIO_SIN_ORDEN: &str = "mercenario.sin_orden";
     /// La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato.
@@ -3689,6 +3770,8 @@ pub mod rechazos {
     /// De visita en una plaza de tu Facción (2026-11-04): la escuadra que dejas en su guarnición o cedes de escolta tiene que ir en la columna con la que entraste.
     pub const ESCUADRA_FUERA_DE_TU_COLUMNA: &str = "escuadra.fuera_de_tu_columna";
     pub const ESCUADRA_EN_BATALLA: &str = "escuadra.en_batalla";
+    /// `reponerCedida`: la escuadra no está cedida (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una caravana): la de tu base se repone reclutando allí.
+    pub const ESCUADRA_NO_CEDIDA: &str = "escuadra.no_cedida";
     /// `elegirFormacion`: no hay ninguna familia de formación con ese id en `FORMACIONES` (Heroe_Y_Tropa §10.4).
     pub const FORMACION_DESCONOCIDA: &str = "formacion.desconocida";
     /// `elegirFormacion`: la tecnología de la Facción del héroe no permite esa familia de formación (las cerradas piden Disciplina de formación).
@@ -4425,8 +4508,10 @@ mod pruebas {
             Comando::DestruirPueblo { pueblo: 9 },
             Comando::CancelarObraDePueblo { pueblo: 9 },
             Comando::ReponerCarro { pueblo: 9 },
+            Comando::MejorarCarro { pueblo: 9 },
             Comando::MarcarAldea { asentamiento: 3, punto: Punto::new(1_500, -2_000), cultivo: Cultivo::Vid },
             Comando::MejorarAldea { pueblo: 9 },
+            Comando::RenombrarPueblo { heroe: 2, pueblo: 9, nombre: "Tirinto".into() },
         ];
         for c in comandos {
             let p = Peticion { actor: "ana".into(), admin: true, peticion_id: "y".into(), version_esperada: None, comando: c };
@@ -4529,11 +4614,15 @@ mod pruebas {
             Comando::QuitarEscolta { caravana: 1, heroe: 2, escuadras: None },
             Comando::QuitarEscolta { caravana: 1, heroe: 2, escuadras: Some(vec![]) },
             Comando::QuitarEscolta { caravana: 1, heroe: 2, escuadras: Some(vec![5]) },
+            Comando::AnadirMercenarioACaravana { heroe: 2, caravana: 1, mercenario: 8 },
+            Comando::QuitarMercenarioDeCaravana { heroe: 2, caravana: 1, mercenario: 8 },
+            Comando::EntrarEnCaravana { heroe: 8, caravana: 1 },
             Comando::Desconectarse { heroe: 2 },
             Comando::Conectarse { heroe: 2 },
             Comando::CerrarSesion { heroe: 2 },
             Comando::RenombrarCaravana { caravana: 4, nombre: "La de Tirinto".into() },
             Comando::ElegirFormacion { heroe: 2, escuadra: 5, formacion: "testudo".into() },
+            Comando::ReponerCedida { heroe: 2, escuadra: 5 },
             Comando::EquiparObjeto { heroe: 2, casilla: 71 },
             Comando::DesequiparObjeto { heroe: 2, hueco: Hueco::Casco },
             Comando::DesequiparObjeto { heroe: 2, hueco: Hueco::Montura },

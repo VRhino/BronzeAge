@@ -17,7 +17,7 @@ use crate::comando::ObjetivoAtaque;
 use combate::resolucion::Lado;
 use ::mercenarios::conducta::{paso, que_lleva, Candidata, Paso, Sitio, Vista};
 use ::mercenarios::{Orden, TipoOrden};
-use militar::columna::{Politica, TipoColumna};
+use militar::columna::Politica;
 use militar::convocatoria::{lugar_de, Lugar};
 use militar::escuadra::Contenedor;
 use militar::heroe::Residencia;
@@ -118,7 +118,7 @@ impl Nucleo {
             Objetivo::Pueblo(id) => en(self.posicion_de_pueblo(id)?),
             Objetivo::Avanzada(id) => en(self.posicion_de_avanzada(id)?),
             Objetivo::Caravana(id) => match self.estado.comercio.caravana(id)? {
-                k if k.estado == EstadoCaravana::Disponible => self.huella_de(Lugar::Asentamiento(k.origen))?,
+                k if Self::parada_en_su_origen(k) => self.huella_de(Lugar::Asentamiento(k.origen))?,
                 _ => (self.posicion_de_caravana(id, t)?, 0),
             },
             Objetivo::Bandidos(id) => (self.campamento_de_bandidos(id)?.posicion, self.estado.reglas.economia.datos.tamanos.campamento_bandidos),
@@ -129,18 +129,13 @@ impl Nucleo {
         })
     }
 
-    /// ¿Reside `mercenario` en la plaza de la que sale la caravana `caravana`? Solo él cede su escolta desde dentro.
-    fn reside_en_el_origen(&self, mercenario: u64, caravana: u64) -> bool {
-        let origen = self.estado.comercio.caravana(caravana).map(|k| k.origen);
-        self.heroe(mercenario).is_some_and(|h| h.heroe.residencia.zip(origen).is_some_and(|(r, o)| r == Residencia::Asentamiento(o)))
-    }
-
     /// ¿Está `dentro`, donde está el mercenario, donde su orden quiere que esté?
-    fn esta_en_su_sitio(&self, mercenario: u64, orden: &Orden, dentro: Ubicacion) -> bool {
+    fn esta_en_su_sitio(&self, orden: &Orden, dentro: Ubicacion) -> bool {
         match (orden.tipo, orden.objetivo, dentro) {
             (TipoOrden::Guardar, Objetivo::Plaza(p), Ubicacion::Asentamiento(a)) => p == u64::from(a),
             (TipoOrden::Guardar, Objetivo::Pueblo(x), Ubicacion::Pueblo(y)) => x == y,
-            (TipoOrden::Guardar, Objetivo::Caravana(k), Ubicacion::Asentamiento(a)) => self.reside_en_el_origen(mercenario, k) && self.estado.comercio.caravana(k).is_some_and(|c| c.origen == a),
+            (TipoOrden::Guardar, Objetivo::Caravana(k), Ubicacion::Asentamiento(a)) => self.estado.comercio.caravana(k).is_some_and(|c| Self::parada_en_su_origen(c) && c.origen == a),
+            (TipoOrden::Guardar, Objetivo::Caravana(k), Ubicacion::Caravana(c)) => c == k,
             (TipoOrden::Unirse, Objetivo::Convocatoria(c), _) => self.convocatoria(c).is_some_and(|c| lugar_de(dentro) == Some(c.lugar)),
             _ => false,
         }
@@ -181,7 +176,7 @@ impl Nucleo {
         let sitio = match dentro {
             Ubicacion::Columna(_) => Sitio::Mapa,
             Ubicacion::Desconectado(_) => return None,
-            _ if self.esta_en_su_sitio(mercenario, orden, dentro) => Sitio::EnSuObjetivo,
+            _ if self.esta_en_su_sitio(orden, dentro) => Sitio::EnSuObjetivo,
             _ => Sitio::EnOtroLugar,
         };
         let columna = self.columna_de(mercenario).and_then(|c| self.ejercito(c));
@@ -192,12 +187,14 @@ impl Nucleo {
             _ => false,
         };
         let radio_encuentro = self.estado.reglas.economia.militar.logistica.radio_encuentro;
+        let caravana_parada = matches!(orden.objetivo, Objetivo::Caravana(k) if self.estado.comercio.caravana(k).is_some_and(Self::parada_en_su_origen));
         let (al_alcance, a_la_vista) = match (columna, destino) {
             (Some(e), Some((centro, huella))) => {
                 let aqui = e.posicion_en(t);
                 let alcance = match (orden.tipo, orden.objetivo) {
                     (TipoOrden::Atacar, _) => Self::desde_el_borde(centro, huella, aqui) <= radio_encuentro,
                     (TipoOrden::Unirse, Objetivo::Ejercito(_)) => aqui.dist(centro) <= radio_encuentro,
+                    (TipoOrden::Guardar, Objetivo::Caravana(_)) if !caravana_parada => aqui.dist(centro) <= radio_encuentro,
                     _ => self.a_la_puerta(centro, huella, aqui),
                 };
                 (alcance, self.alcance_de_vista(e.id).is_some_and(|v| a_la_vista(aqui.dist(centro), v)))
@@ -206,7 +203,6 @@ impl Nucleo {
         };
         let tropa_libre = match (orden.tipo, orden.objetivo) {
             (TipoOrden::Guardar, Objetivo::Pueblo(_) | Objetivo::Avanzada(_)) => !self.escuadras_en_la_columna(mercenario).is_empty(),
-            (TipoOrden::Guardar, Objetivo::Caravana(_)) => !self.escuadras_en_el_campamento(mercenario).is_empty(),
             _ => false,
         };
         Some(Vista {
@@ -219,7 +215,7 @@ impl Nucleo {
             objetivo_en_marcha,
             a_la_vista,
             tropa_libre,
-            reside_en_el_origen: matches!(orden.objetivo, Objetivo::Caravana(k) if self.reside_en_el_origen(mercenario, k)),
+            caravana_parada,
             unido: self.va_dentro_de(mercenario, &orden.objetivo),
         })
     }
@@ -245,6 +241,10 @@ impl Nucleo {
         let heroe = mercenario;
         let comando = match (p, orden.objetivo) {
             (Paso::Nada, _) => return Salida::SinCambios,
+            (Paso::Salir, _) if matches!(self.heroe(mercenario).map(|h| h.heroe.presencia.ubicacion), Some(Ubicacion::Caravana(_))) => {
+                self.salir_de_su_caravana(t, mercenario);
+                return Salida::Hecho;
+            }
             (Paso::Salir, _) => match self.comando_de_salir(mercenario) {
                 Some(c) => c,
                 None => return Salida::SinCambios,
@@ -273,10 +273,7 @@ impl Nucleo {
             },
             (Paso::Guarnecer, Objetivo::Pueblo(pueblo)) => Comando::GuarnecerPueblo { heroe, pueblo, escuadras: self.escuadras_en_la_columna(mercenario) },
             (Paso::Guarnecer, Objetivo::Avanzada(avanzada)) => Comando::GuarnecerAvanzada { heroe, avanzada, escuadras: self.escuadras_en_la_columna(mercenario) },
-            (Paso::Escoltar, Objetivo::Caravana(caravana)) => match self.comando_de_escoltar(mercenario, caravana) {
-                Some(c) => c,
-                None => return Salida::SinCambios,
-            },
+            (Paso::Escoltar, Objetivo::Caravana(caravana)) => Comando::EntrarEnCaravana { heroe, caravana },
             (Paso::Unirse, Objetivo::Convocatoria(convocatoria)) => Comando::UnirseAConvocatoria { heroe, convocatoria, escuadras: self.escuadras_de_salida(mercenario), carga: vec![] },
             (Paso::Unirse, Objetivo::Ejercito(ejercito)) => Comando::UnirseEnCampo { heroe, ejercito },
             // El resto de pasos no casa con el objetivo que las reglas puras dieron: no hay nada que mandar.
@@ -298,7 +295,7 @@ impl Nucleo {
             Ubicacion::Asentamiento(a) => Comando::SalirDeAsentamiento { asentamiento: u64::from(a), heroe },
             Ubicacion::Pueblo(pueblo) => Comando::SalirDePueblo { pueblo, heroe },
             Ubicacion::Avanzada(avanzada) => Comando::SalirDeAvanzada { avanzada, heroe },
-            Ubicacion::Columna(_) | Ubicacion::Desconectado(_) => return None,
+            Ubicacion::Columna(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => return None,
         })
     }
 
@@ -315,15 +312,5 @@ impl Nucleo {
             },
             _ => return None,
         })
-    }
-
-    /// La escolta de `caravana`: quien reside en su plaza de origen y está dentro cede su tropa; los demás la llevan con su ejército, que se organiza antes si va en una columna personal. La escolta solo se cede o engancha con la caravana parada en su origen (`Disponible`).
-    fn comando_de_escoltar(&self, mercenario: u64, caravana: u64) -> Option<Comando> {
-        let heroe = mercenario;
-        if matches!(self.heroe(mercenario)?.heroe.presencia.ubicacion, Ubicacion::Asentamiento(_)) {
-            return Some(Comando::AsignarEscolta { caravana, heroe, escuadras: self.escuadras_en_el_campamento(mercenario) });
-        }
-        let e = self.columna_del_heroe(mercenario)?;
-        Some(if e.columna.tipo == TipoColumna::Personal { Comando::OrganizarEjercito { heroe, politica: Politica::Aceptar } } else { Comando::AdjuntarCaravana { caravana, ejercito: e.id } })
     }
 }

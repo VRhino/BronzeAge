@@ -4,6 +4,7 @@
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
 mod comun;
+use asentamiento::edificio::Edificios;
 use asentamiento::catalogo::Tipo;
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo};
 use asentamiento::Recurso::{self, *};
@@ -260,7 +261,7 @@ fn un_pueblo_hereda_el_acceso_de_su_plaza_madre() {
 fn el_almacen_local_del_pueblo_cabe_al_menos_el_carro_de_acarreo() {
     let r = Reglas::default().economia;
     // Desde el 2026-11-05 el almacén local es el doble que el carro (1.000 y 500): guarda lo que se extrae mientras el carro va y viene.
-    assert!(r.datos.pueblos.capacidad_almacen >= comercio::acarreo::capacidad(&r.comercio.flota), "con un almacén menor que el carro, «sale lleno» no se dispararía nunca");
+    assert!(r.datos.pueblos.capacidad_almacen >= comercio::acarreo::capacidad(&comercio::acarreo::nuevo_carro(0, 0, Default::default(), 0), &r.comercio.flota), "con un almacén menor que el carro, «sale lleno» no se dispararía nunca");
 }
 
 // ───────────────────────────── 1. La obra de mapa ─────────────────────────────
@@ -625,6 +626,52 @@ fn perder_el_carro_hasta_que_no_se_repone(e: &mut Escenario, pueblo: u64) {
 }
 
 #[test]
+fn el_carro_basico_se_mejora_a_reforzado_con_carpinteria_pagando_entero_y_al_perderlo_vuelve_basico() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let id = e.pueblo_levantado();
+    let plaza = e.plaza;
+    let mejorar = Comando::MejorarCarro { pueblo: id };
+    let capacidad = |e: &Escenario, id: u64| comercio::acarreo::capacidad(e.n.caravana(e.pueblo(id).carro.unwrap()).unwrap(), &e.n.estado().reglas.economia.comercio.flota);
+    assert_eq!(capacidad(&e, id), 500_000);
+    // Sin Carpintería en la madre y sin mandar en ella, no.
+    assert_eq!(e.rechazada("ana", mejorar.clone()), rechazos::PUEBLO_SIN_CARPINTERIA);
+    assert_eq!(e.rechazada("beto", mejorar.clone()), rechazos::NO_AUTORIZADO);
+    // Con el carro de viaje (a los 30 minutos sale con lo extraído), tampoco.
+    let desde = hechos(&e.n, "pueblo.completado")[0].0;
+    e.n.avanzar_hasta(desde + 30 * MIN);
+    assert_ne!(e.n.caravana(e.pueblo(id).carro.unwrap()).unwrap().estado, EstadoCaravana::Disponible);
+    assert_eq!(e.rechazada("ana", mejorar.clone()), rechazos::PUEBLO_CARRO_DE_VIAJE);
+    // Se levanta la Carpintería y se espera a pillar el carro en casa.
+    for r in asentamiento::recurso::TODOS {
+        e.dar(r, 5_000_000);
+    }
+    e.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Carpinteria });
+    for _ in 0..24 * 60 {
+        let en_casa = e.n.caravana(e.pueblo(id).carro.unwrap()).unwrap().estado == EstadoCaravana::Disponible;
+        if en_casa && e.n.economia(plaza).unwrap().edificios.activos(Tipo::Carpinteria) > 0 {
+            break;
+        }
+        e.avanzar(MIN);
+    }
+    // Se paga entero el carro reforzado (40 de madera) y ya es reforzado, de 800, con su buey.
+    let madera = e.almacen(Madera);
+    e.ok("ana", mejorar.clone());
+    assert_eq!(madera - e.almacen(Madera), 40_000);
+    assert_eq!(capacidad(&e, id), 800_000);
+    assert_eq!(e.rechazada("ana", mejorar.clone()), rechazos::PUEBLO_CARRO_YA_REFORZADO);
+    // Si se pierde, la madre lo repone básico y se puede mejorar otra vez.
+    let carro = e.pueblo(id).carro.unwrap();
+    let t = e.n.ahora();
+    assert!(e.n.aplicar_perdida_de_carros(t, carro, &[0]).unwrap().destruida);
+    assert_eq!(e.rechazada("ana", mejorar.clone()), rechazos::PUEBLO_SIN_CARRO);
+    e.avanzar(MIN);
+    assert_eq!(capacidad(&e, id), 500_000);
+    e.ok("ana", mejorar);
+    assert_eq!(capacidad(&e, id), 800_000);
+}
+
+#[test]
 fn sin_carro_el_pueblo_acumula_hasta_llenar_el_almacen_y_para_hasta_que_se_repone() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);
@@ -876,6 +923,8 @@ fn la_conquista_de_la_madre_deja_los_pueblos_con_la_plaza_y_el_carro_en_camino_s
     };
     let (mut e, id) = montar_sin_proteccion();
     let plaza = e.plaza;
+    let nombres = (e.n.estado().asentamientos[&plaza].nombre.clone(), e.pueblo(id).nombre.clone());
+    assert!(!nombres.0.is_empty() && !nombres.1.is_empty());
     e.n.avanzar_hasta(sale - 28_000);
     // La conquista de verdad: el ejército de Beto (F2) asedia la madre, que no tiene quien la defienda, y cae sin combate.
     let p = e.n.estado().asentamientos[&plaza].posicion;
@@ -890,9 +939,76 @@ fn la_conquista_de_la_madre_deja_los_pueblos_con_la_plaza_y_el_carro_en_camino_s
     // Los pueblos son de la plaza: pasan con ella (y su zona) al conquistador, y la flota traspasada, también el carro de acarreo.
     assert!(e.n.pueblo(id).is_some_and(|(madre, p)| madre == plaza && p.carro == Some(carro)));
     assert_eq!(e.n.caravana(carro).unwrap().estado, EstadoCaravana::EnTransito);
+    assert_eq!((e.n.estado().asentamientos[&plaza].nombre.clone(), e.pueblo(id).nombre.clone()), nombres, "la conquista conserva el nombre de la plaza y el de sus pueblos");
     assert_eq!(hechos(&e.n, "comercio.flota_traspasada").len(), 1);
     e.avanzar(HORA);
     assert!(!hechos(&e.n, "acarreo.llega").is_empty(), "el carro entrega en la plaza ya conquistada");
+}
+
+/// §6 de las peticiones del playtest del 2026-12-07: el pueblo nace con un nombre libre de la lista de las ciudades, uno solo con las plazas, y solo el Gobernador de la madre lo cambia.
+#[test]
+fn el_pueblo_nace_con_nombre_libre_y_solo_el_gobernador_de_la_madre_lo_cambia() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let plaza = e.plaza;
+    let en_la_lista = |n: &str| politica::nombres::NOMBRES_DE_CIUDADES.contains(&n);
+    // El nombre que le tocaría sobre una partida con la plaza como está; si la plaza ya lo llevara, elegiría otro: la plaza lo toma antes de marcar.
+    let siguiente = e.n.estado().siguiente_id;
+    let previsto = politica::nombres::ciudad_libre([e.n.estado().asentamientos[&plaza].nombre.as_str()], &nucleo::proyeccion::ids::pueblo(siguiente)).unwrap();
+    let yo = e.n.estado().militar.residentes_de(plaza).next().unwrap().heroe.id;
+    e.ok("ana", Comando::RenombrarAsentamiento { heroe: yo, asentamiento: plaza, nombre: previsto.to_uppercase() });
+    let id = e.marcar();
+    let nombre = e.pueblo(id).nombre.clone();
+    assert!(en_la_lista(&nombre) && !nombre.eq_ignore_ascii_case(previsto), "{nombre}: de la lista y distinto del de la plaza ({previsto})");
+    let vista = |e: &Escenario| nucleo::proyeccion::propios::pueblo(&e.n, plaza, e.pueblo(id)).nombre;
+    assert_eq!(vista(&e), nombre, "la proyección lo lleva");
+    // Un solo espacio de nombres: ni el de la plaza ni el de otro pueblo (sin tildes ni mayúsculas).
+    let renombrar = |e: &mut Escenario, actor: &str, heroe: u64, n: &str| e.ord(actor, Comando::RenombrarPueblo { heroe, pueblo: id, nombre: n.into() });
+    let de_la_plaza = e.n.estado().asentamientos[&plaza].nombre.clone();
+    assert_eq!(codigo(&renombrar(&mut e, "ana", yo, &de_la_plaza.to_lowercase())), rechazos::ASENTAMIENTO_NOMBRE_DUPLICADO);
+    assert_eq!(codigo(&renombrar(&mut e, "ana", yo, &"x".repeat(33))), rechazos::ASENTAMIENTO_NOMBRE_LARGO);
+    assert_eq!(codigo(&renombrar(&mut e, "ana", yo, "Ti
+rinto")), rechazos::ASENTAMIENTO_NOMBRE_CONTROL);
+    // La plaza, a su vez, no puede tomar el del pueblo.
+    let r = e.ord("ana", Comando::RenombrarAsentamiento { heroe: yo, asentamiento: plaza, nombre: nombre.to_uppercase() });
+    assert_eq!(codigo(&r), rechazos::ASENTAMIENTO_NOMBRE_DUPLICADO, "{nombre} es de un pueblo");
+    // El Gobernador lo cambia, recortado y sin límite de veces; lo mismo no cambia nada; vacío lo deja sin nombre.
+    for n in ["  Nueva Tirinto ", "Otra Más"] {
+        let r = renombrar(&mut e, "ana", yo, n);
+        assert!(r.aceptada(), "{r:?}");
+        assert_eq!(e.pueblo(id).nombre, n.trim());
+        assert_eq!(vista(&e), n.trim());
+    }
+    assert_eq!(renombrar(&mut e, "ana", yo, "Otra Más").resultado, Resultado::SinCambios);
+    let h = hechos(&e.n, "pueblo.renombrado");
+    assert_eq!((h.len(), dato(&h[1], "pueblo"), dato(&h[1], "asentamiento")), (2, id as i64, plaza as i64));
+    assert!(renombrar(&mut e, "ana", yo, "  ").aceptada() && e.pueblo(id).nombre.is_empty());
+    // Quien no es el Gobernador de la madre, aunque resida en ella o sea de la Facción, no puede: ni al pueblo ni a la plaza.
+    let sitio = e.n.estado().asentamientos[&plaza].posicion;
+    let col = e.columna("otro", 1, sitio);
+    let otro = e.n.ejercito(col).unwrap().columna.lider;
+    e.ok("otro", Comando::CambiarResidencia { heroe: otro, asentamiento: plaza });
+    assert_eq!(codigo(&renombrar(&mut e, "otro", otro, "Ajeno")), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.rechazada("otro", Comando::RenombrarAsentamiento { heroe: otro, asentamiento: plaza, nombre: "Ajeno".into() }), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.pueblo(id).nombre, "");
+}
+
+/// El nombre del pueblo viaja en la foto (sin cambiar la magia, que sube el autor al integrar) y mueve el hash.
+#[test]
+fn la_foto_guarda_y_lee_el_nombre_del_pueblo() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let id = e.marcar();
+    let yo = e.n.estado().militar.residentes_de(e.plaza).next().unwrap().heroe.id;
+    e.ok("ana", Comando::RenombrarPueblo { heroe: yo, pueblo: id, nombre: "Tirinto Baja".into() });
+    let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
+    let bytes = e.n.estado().serializar();
+    let s = nucleo::Estado::deserializar(&bytes, &reglas, &hash).unwrap();
+    assert_eq!(s.asentamientos[&e.plaza].economia.pueblos[0].nombre, "Tirinto Baja");
+    assert_eq!(s.hash(), e.n.hash_estado());
+    let mut otro = nucleo::Estado::deserializar(&bytes, &reglas, &hash).unwrap();
+    otro.asentamientos.get_mut(&e.plaza).unwrap().economia.pueblos[0].nombre = "Otro".into();
+    assert_ne!(otro.hash(), s.hash());
 }
 
 // ───────────────────────────── 5. Determinismo y recuperación ─────────────────────────────
@@ -1310,7 +1426,7 @@ fn una_foto_con_un_heroe_dentro_de_un_pueblo_se_recupera_y_la_anterior_se_rechaz
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 10_000 });
     e.ok("neu", Comando::EntrarEnPueblo { pueblo, heroe: h });
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN75");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Pueblo(pueblo));
     assert_eq!(vuelta.nodos_reclamados.get(&e.cobre), Some(&e.plaza), "el nodo del pueblo se vuelve a reclamar al leer la foto");

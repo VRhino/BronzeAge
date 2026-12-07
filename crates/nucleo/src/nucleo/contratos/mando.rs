@@ -106,6 +106,7 @@ impl Nucleo {
         match *objetivo {
             Objetivo::Ejercito(id) => self.ejercito(id).is_some_and(|e| e.columna.participa(heroe)),
             Objetivo::Convocatoria(id) => self.convocatoria(id).is_some_and(|c| c.integrantes.iter().any(|i| i.heroe == heroe)),
+            Objetivo::Caravana(id) => self.heroe(heroe).is_some_and(|h| h.heroe.presencia.ubicacion == militar::presencia::Ubicacion::Caravana(id)),
             _ => false,
         }
     }
@@ -295,6 +296,16 @@ impl Nucleo {
         if let Some(o) = guardaba_la_vieja {
             self.fijar_orden(mercenario, Some(Orden { objetivo: Objetivo::Plaza(plaza), ..o }));
         }
+    }
+
+    /// Quien guardaba la caravana `caravana` deja de hacerlo (lo sacan de ella): su orden de guardarla acaba y vuelve la inicial de su contrato, salvo que sea esa misma.
+    pub(super) fn acabar_guardia_de_caravana(&mut self, mercenario: u64, t: Instante, caravana: u64) {
+        let Some(c) = self.estado.contratos.contratos.get(&mercenario) else { return };
+        if !c.orden.is_some_and(|o| o.tipo == TipoOrden::Guardar && o.objetivo == Objetivo::Caravana(caravana)) {
+            return;
+        }
+        let inicial = self.inicial_de(c, t).filter(|i| i.objetivo != Objetivo::Caravana(caravana));
+        self.fijar_orden(mercenario, inicial);
     }
 
     // ───────────────────────────── El ciclo de la orden ─────────────────────────────

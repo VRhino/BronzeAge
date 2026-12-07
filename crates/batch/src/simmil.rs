@@ -974,7 +974,8 @@ impl Sim<'_> {
             Ubicacion::Avanzada(x) => drop(self.suya(t, i, "SalirDeAvanzada", Comando::SalirDeAvanzada { avanzada: x, heroe: self.bots[i].heroe })),
             // Batch político: el desalojado que ya se mudó a otra plaza de su Facción sale del campamento y vuelve a casa.
             Ubicacion::Mercenarios(k) if self.pol.is_some() && self.casa(i).is_some() => self.pol_salir_del_campamento(t, i, k),
-            Ubicacion::Mercenarios(_) | Ubicacion::Desconectado(_) => {}
+            // Dentro de una caravana solo va un mercenario (playtest del 2026-12-07, §7), y los bots del batch no lo son.
+            Ubicacion::Mercenarios(_) | Ubicacion::Desconectado(_) | Ubicacion::Caravana(_) => {}
         }
     }
 

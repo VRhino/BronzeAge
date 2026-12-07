@@ -169,6 +169,9 @@ pub struct Caravana {
     /// Solo en `Preparando`: el instante en que sale.
     pub prepara_hasta: Option<Instante>,
     pub escolta: Vec<Escuadra>,
+    /// Los héroes mercenarios que van dentro de la caravana con su columna entera (Peticiones del playtest 2026-12-07, §7): aparte de la escolta de tropas y sin gastar su cupo de Liderazgo.
+    /// Sus ids, por orden de entrada; su columna está fuera del mapa y su posición es la de la caravana.
+    pub escolta_mercenarios: Vec<HeroeId>,
     /// `true` ⇒ fuera del reparto automático, sea cual sea su tamaño.
     pub reservada_manual: bool,
     /// La plaza que la hospeda mientras está `Aparcada`.
@@ -321,6 +324,7 @@ impl Caravana {
             origen_acuerdo: None,
             prepara_hasta: None,
             escolta: Vec::new(),
+            escolta_mercenarios: Vec::new(),
             reservada_manual: false,
             anfitriona: None,
             antes_de_batalla: None,
@@ -420,7 +424,7 @@ impl Caravana {
 
     /// La escolta cedida solo se asigna o retira con la caravana parada en su origen (`Disponible`, o `Esperando` en el origen con encargo); la
     /// comercial y el carro de acarreo la admiten.
-    fn exigir_disponible_escoltable(&self) -> Result<(), ErrorCaravana> {
+    pub fn exigir_disponible_escoltable(&self) -> Result<(), ErrorCaravana> {
         if !matches!(self.tipo, TipoCaravana::Comercial | TipoCaravana::Acarreo) {
             return Err(ErrorCaravana::NoEsComercial);
         }

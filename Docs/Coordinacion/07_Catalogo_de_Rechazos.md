@@ -142,6 +142,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `caravana.desconocida` | `CARAVANA_DESCONOCIDA` | — |
 | `caravana.no_es_comercial` | `CARAVANA_NO_ES_COMERCIAL` | — |
+| `caravana.con_mercenarios` | `CARAVANA_CON_MERCENARIOS` | — |
 | `caravana.no_disponible` | `CARAVANA_NO_DISPONIBLE` | — |
 | `caravana.no_preparando` | `CARAVANA_NO_PREPARANDO` | — |
 | `caravana.no_aparcada` | `CARAVANA_NO_APARCADA` | — |
@@ -213,6 +214,10 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `pueblo.fuera_de_la_puerta` | `PUEBLO_FUERA_DE_LA_PUERTA` | — |
 | `pueblo.no_esta_activo` | `PUEBLO_NO_ESTA_ACTIVO` | — |
 | `pueblo.ya_tiene_carro` | `PUEBLO_YA_TIENE_CARRO` | — |
+| `pueblo.sin_carro` | `PUEBLO_SIN_CARRO` | Mejorar el carro de acarreo: el pueblo no tiene carro. |
+| `pueblo.sin_carpinteria` | `PUEBLO_SIN_CARPINTERIA` | Mejorar el carro de acarreo: la madre no tiene Carpintería activa. |
+| `pueblo.carro_ya_reforzado` | `PUEBLO_CARRO_YA_REFORZADO` | Mejorar el carro de acarreo: ya es reforzado. |
+| `pueblo.carro_de_viaje` | `PUEBLO_CARRO_DE_VIAJE` | Mejorar el carro de acarreo: el carro no está parado en su pueblo. |
 | `pueblo.fertilidad_insuficiente` | `PUEBLO_FERTILIDAD_INSUFICIENTE` | Aldea agrícola (§14.2): el punto no llega a la fertilidad mínima. |
 | `pueblo.demasiado_cerca` | `PUEBLO_DEMASIADO_CERCA` | Aldea agrícola: el punto está a menos de `separacionAPlaza` (15 u) del centro de una plaza o a menos de `separacionAPueblo` (7,5 u) de otro pueblo. |
 | `pueblo.fuera_de_su_anillo` | `PUEBLO_FUERA_DE_SU_ANILLO` | Aldea agrícola: el punto no cae en el anillo de la zona que toca a la siguiente aldea de la plaza (2026-11-01). |
@@ -331,6 +336,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.recontrato_en_espera` | `MERCENARIO_RECONTRATO_EN_ESPERA` | La Facción lo despidió hace menos de `esperaRecontratoHoras`. |
 | `mercenario.sin_contrato` | `MERCENARIO_SIN_CONTRATO` | No tiene contrato vigente con la Facción de quien lo pide. |
 | `mercenario.tipo_de_contrato` | `MERCENARIO_TIPO_DE_CONTRATO` | Lo pedido no vale para su tipo de contrato (prorrogar un permanente, mudar a un temporal). |
+| `mercenario.no_esta_presente` | `MERCENARIO_NO_ESTA_PRESENTE` | El mercenario que se mete en una caravana no está donde puede entrar: en la plaza de su origen con la caravana parada allí, o en el mapa a `radioEncuentro` de ella (Peticiones del playtest 2026-12-07, §7). |
+| `mercenario.ya_va_en_caravana` | `MERCENARIO_YA_VA_EN_CARAVANA` | El mercenario ya va dentro de otra caravana. |
+| `mercenario.no_va_en_la_caravana` | `MERCENARIO_NO_VA_EN_LA_CARAVANA` | El mercenario que se quiere sacar de una caravana no va en ella. |
 | `mercenario.sin_orden` | `MERCENARIO_SIN_ORDEN` | Un marcado intenta algo que solo hace con una orden que se lo permita. |
 | `mercenario.orden_fuera_de_contrato` | `MERCENARIO_ORDEN_FUERA_DE_CONTRATO` | La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato. |
 | `mercenario.orden_de_mas_rango` | `MERCENARIO_ORDEN_DE_MAS_RANGO` | Ya tiene una orden de un cargo de más rango que el de quien ordena. |
@@ -392,6 +400,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `escuadra.ajena` | `ESCUADRA_AJENA` | — |
 | `escuadra.fuera_de_tu_columna` | `ESCUADRA_FUERA_DE_TU_COLUMNA` | De visita en una plaza de tu Facción (2026-11-04): la escuadra que dejas en su guarnición o cedes de escolta tiene que ir en la columna con la que entraste. |
 | `escuadra.en_batalla` | `ESCUADRA_EN_BATALLA` | — |
+| `escuadra.no_cedida` | `ESCUADRA_NO_CEDIDA` | `reponerCedida`: la escuadra no está cedida (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una caravana): la de tu base se repone reclutando allí. |
 | `formacion.desconocida` | `FORMACION_DESCONOCIDA` | `elegirFormacion`: no hay ninguna familia de formación con ese id en `FORMACIONES` (Heroe_Y_Tropa §10.4). |
 | `formacion.sin_tecnologia` | `FORMACION_SIN_TECNOLOGIA` | `elegirFormacion`: la tecnología de la Facción del héroe no permite esa familia de formación (las cerradas piden Disciplina de formación). |
 | `liderazgo.superado` | `LIDERAZGO_SUPERADO` | — |

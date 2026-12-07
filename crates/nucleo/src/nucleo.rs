@@ -68,6 +68,7 @@ mod cronica;
 mod dentro;
 mod diplomacia;
 mod encargos;
+mod escolta_mercenaria;
 mod equipo;
 mod espacio;
 mod experiencia;
@@ -724,6 +725,7 @@ impl Nucleo {
         }
         let mut eventos = std::mem::take(&mut self.tr.eventos);
         self.tr.arruinadas.clear();
+        self.tr.duenos_de_cedidas.clear();
         // La crónica es una vista de los hechos de la versión (Tecnologia_Aedas §8): sus entradas públicas van con ellos.
         let cronica = self.cronica(&eventos);
         self.apuntar_cronica(v, &cronica);
@@ -1202,6 +1204,9 @@ impl Nucleo {
             | Comando::Juramentar { .. }
             | Comando::ElegirPremioDeTropa { .. }
             | Comando::ElegirPiezaDeMercenario { .. }
+            | Comando::AnadirMercenarioACaravana { .. }
+            | Comando::QuitarMercenarioDeCaravana { .. }
+            | Comando::EntrarEnCaravana { .. }
             | Comando::RepartirPuntosDeMercenario { .. } => match self.ejecutar_contratos(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
@@ -1228,6 +1233,7 @@ impl Nucleo {
             | Comando::RepartirPuntos { .. }
             | Comando::OrdenarEscuadras { .. }
             | Comando::ElegirFormacion { .. }
+            | Comando::ReponerCedida { .. }
             | Comando::AsignarGuarnicion { .. }
             | Comando::RetirarGuarnicion { .. }
             | Comando::PasarAViveres { .. }
@@ -1296,7 +1302,7 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
-            Comando::DesignarCapital { .. } | Comando::RenombrarAsentamiento { .. } => match self.ejecutar_capital_y_nombre(t, p) {
+            Comando::DesignarCapital { .. } | Comando::RenombrarAsentamiento { .. } | Comando::RenombrarPueblo { .. } => match self.ejecutar_capital_y_nombre(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
@@ -1375,6 +1381,7 @@ impl Nucleo {
             | Comando::DestruirPueblo { .. }
             | Comando::CancelarObraDePueblo { .. }
             | Comando::ReponerCarro { .. }
+            | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
             | Comando::MejorarAldea { .. } => match self.ejecutar_pueblos(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),

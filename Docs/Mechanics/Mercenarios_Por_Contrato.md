@@ -54,7 +54,7 @@ sigue siendo de la Facción en lo demás (la marca, el tope de permanentes por F
 
 El permanente **cedido** a un Séquito (§6.7) conserva la marca `permanente`: sigue siendo ciudadano marcado de la Facción y cuenta una vez en su tope de permanentes.
 
-El temporal **sigue residiendo en su campamento** y conserva lo que tiene allí; el permanente reside en la plaza que elige quien firma (§5).
+El temporal **sigue residiendo en su campamento** y conserva lo que tiene allí (el del Séquito, no: reside donde su comandante, §3.4); el permanente reside en la plaza que elige quien firma (§5).
 
 ## 3. Quién se ofrece y quién contrata
 
@@ -113,6 +113,8 @@ su Facción) o bandidos u objetivo de una Facción en guerra (atacar). **De qué
 Un **héroe jugador** (no bot), con Facción o sin ella y con cargo o sin él, contrata un mercenario del tablón **para sí**: trabajo `servicio_personal`, objetivo `Heroe(él)` (otro objetivo, `mercenario.objetivo_invalido`), plazo de 1, 3 o 7 días (nunca permanente; `mercenario.plazo_invalido`). El contratante es el héroe (`Contratante::Heroe`); su contrato es **personal**: no cuelga de ninguna plaza. Sus condiciones son las de §3.3 salvo la 1, la 6, la 7 y la espera, que es **por contratante** (`esperas` y `terminados`). Paga él mismo (§5.1): monedas, carro o almacén personal; desde la taberna de la plaza de su Facción solo con monedas (`almacenPlaza` o `fondoPlaza`, `orden.forma_invalida`). La tarifa del tablón es la de siempre, menos el descuento por lealtad de esa pareja (§8.5).
 
 El mercenario entra en su **Séquito**, que tiene las plazas que abre su Mando (§8.4; `Nucleo::plazas_de_sequito`; `Nucleo::sequito_de(heroe)` da sus mercenarios): con el Séquito lleno, `mercenario.sequito_lleno`; un bot no contrata así (`mercenario.solo_jugadores`). Si el comandante tiene Facción, el mercenario recibe en ella la marca `sequito`: no es miembro, no tiene cargos, no alimenta la memoria de mapa de la Facción ni usa los almacenes de plaza (`mercenario.prohibido` al reclutar, cargar, dejar o repostar en ellos). Sin Facción no hay marca; lo público (`Heroe.contratado`) dice `sequito` por el contrato, con o sin ella. Tampoco usa los almacenes de la Facción en pueblos y avanzadas ni en sus caravanas: `cargar_de_pueblo`, `dejar_en_pueblo`, `repostar_en_avanzada`, `depositar_en_avanzada` y `cargar_caravana` son `mercenario.prohibido`, como los de la plaza; comerciar en un mercado y entregar materiales a una obra no se vetan (es comercio y aportación, con lo suyo). No cuenta en las misiones colectivas de la Facción ni de la plaza, ni gana Participación, y no recibe la `FACCION` de su comandante. Si el comandante cambia de Facción, el mercenario le sigue y sus `guardar` caducan; si la deja, pierde la marca.
+
+**Residencia** (petición del playtest 2026-12-07, §2; implementado en Rust). El mercenario del Séquito **reside donde reside su comandante**, plaza o campamento: al firmar pasa a residir ahí, sin enfriamiento, y cada cambio de residencia del comandante (`cambiar_residencia`, `residir_en_campamento`, `dejar_residencia`, `fijar_residencia`, la mudanza por conquista o por ruina) lo muda en el mismo instante, por el único punto del motor por el que pasan todas (`Nucleo::mudar_de_residencia`, que tras mudar al héroe muda a su Séquito personal). Su tropa de campamento va con él, como la del héroe, y entrar con el comandante en su residencia es entrar en la suya (la tropa al campamento); la reposición pagada (§3.6) cuenta también esa tropa. Su campamento base no cambia: al acabar el contrato, sea cual sea el fin, vuelve a él (§7). Los **cedidos** no se mudan: siguen en la plaza de su contrato. Residir en la plaza **no** lo hace residente a efectos de cargos (`Vista::residente`, designar y vetar), misiones de la plaza, guarnición (`escuadras_de_guarnicion`, guarnecer y recoger, avanzadas), comida de la guarnición, nobleza (`residentes_en_el_paso`) ni la lista de casas de la plaza (`casas_compradas`): `Nucleo::reside_como_miembro`. Sí cuenta donde la residencia es de su tropa: salir, defender la plaza con su loadout y ceder la escolta de una caravana. Una partida en marcha se corrige en la siguiente mudanza del comandante.
 
 Un permanente de la Facción puede además llegar al Séquito **cedido** (§6.7); las plazas son las mismas.
 
@@ -229,7 +231,7 @@ id que no es un `Trabajo` del motor hace fallar la carga; quién firma qué va e
 | | Temporal | Permanente |
 |---|---|---|
 | Pago | por adelantado al firmar; no se devuelve nunca; **no llega al mercenario** | pago único al firmar (`permanentePct`, caro a propósito); no se devuelve |
-| Residencia | sigue en su campamento | la plaza que elige quien firma, desde la firma y sin cooldown; después solo cambia con `mudar` (§6.2) |
+| Residencia | sigue en su campamento (el Séquito, donde reside su comandante, §3.4) | la plaza que elige quien firma, desde la firma y sin cooldown; después solo cambia con `mudar` (§6.2) |
 | Duración | uno de los plazos de la tabla, prorrogable | hasta el despido |
 | Órdenes | las que admite su trabajo (§6.4) | todas |
 | Reclutar | no recluta (§3.6) | no recluta (§3.6) |
@@ -357,7 +359,7 @@ toda orden nueva obliga a decidir. La administración no pasa por ellas. Un merc
 | `Atacar`, `Perseguir` | con `atacar` de ese objetivo (`mercenario.sin_orden`) |
 | `UnirseAEjercito`, `UnirseEnCampo`, `UnirseAConvocatoria` | con `unirse` de ese ejército o esa convocatoria |
 | `UnirseABatalla` | con `guardar` del objetivo, en el bando que lo defiende; con `atacar`, en el que lo ataca |
-| `AdjuntarCaravana`, `AsignarEscolta`, `GuarnecerAvanzada` | con `guardar` de esa caravana o esa avanzada |
+| `AdjuntarCaravana`, `AsignarEscolta`, `EntrarEnCaravana`, `GuarnecerAvanzada` | con `guardar` de esa caravana o esa avanzada (`EntrarEnCaravana` solo la da el motor) |
 | `CederLiderazgo` a un marcado | nunca (`mercenario.marcado`) |
 | `ReclutarTropa` en una plaza con el almacén cerrado a ciudadanos | nunca (`almacen.cerrado`) |
 
@@ -388,7 +390,7 @@ Decisión del autor del 2026-12-03 («mercenarios al motor»). El mercenario **n
 - **Sin contrato**: no caza ni se mueve; espera ofrecido en su campamento (§3.1).
 - **Con contrato, según la orden**:
   - `unirse` a su comandante («Contigo»): entra y sale con él, se une a su columna y entra en el ejército en preparación (§3.4).
-  - `guardar` un sitio: marcha hasta él, entra en la plaza o el pueblo, **deja su tropa en la guarnición** de un pueblo o una avanzada o **escolta** una caravana (cede su tropa si reside en la plaza de la que sale, o la acompaña con su ejército); si se abre una batalla donde puede defender lo que guarda, se une antes que nada.
+  - `guardar` un sitio: marcha hasta él, entra en la plaza o el pueblo, **deja su tropa en la guarnición** de un pueblo o una avanzada o **escolta** una caravana (entra en ella con su columna entera: §6.9); si se abre una batalla donde puede defender lo que guarda, se une antes que nada.
   - `ir_a` un sitio: marcha hasta él.
   - `atacar` (solo contratos de plaza): marcha, **persigue** si el objetivo se mueve y lo ataca **una vez**; nunca declara la guerra.
   - **Sin orden**: solo defiende (§6.1).
@@ -397,6 +399,24 @@ Decisión del autor del 2026-12-03 («mercenarios al motor»). El mercenario **n
 - **Lo despiertan** los avisos de la puerta (llega su columna, acaba una batalla suya, se abre una donde puede defender lo que guarda), una cita al nacer o cambiar su orden (la firma,
   `ordenar_mercenario`, el cierre de una orden, la vuelta de la inicial) y el reintento. No hay bucle que los recorra: una cita que queda vieja no encuentra contrato ni orden y no hace nada.
 - Al salir de su campamento lleva las escuadras con soldados, sin candado y fuera de la guarnición que caben en su Liderazgo, o las de su loadout fijado si su comandante le fijó uno (`mercenarios::conducta::que_lleva`). Salir y entrar cambian dónde está, así que tras ellos vuelve a mirar.
+
+### 6.9 Los mercenarios en la escolta de una caravana: un solo ente
+
+Decisión del autor del 2026-12-07 (Peticiones del playtest, §7). Un mercenario puede ir **dentro** de una caravana comercial o de acarreo con su columna entera (tropa, carro y víveres). Sustituye a la antigua cesión de escuadras del mercenario (`Paso::Escoltar` ya no cede tropa): esa cesión sigue existiendo solo para los héroes que no son mercenarios (`AsignarEscolta`).
+
+- **Estado.** `Caravana.escolta_mercenarios` lista a quienes van dentro y su ubicación es `Ubicacion::Caravana(id)`. Al entrar, su columna sale del mapa con su tropa, su carro y sus víveres (como al entrar de visita en una plaza, `quedar_dentro_de_visita`): sin posición ni plan propios, fuera de la rejilla de encuentros y de la vista. Su posición es la de la caravana. Al salir, la columna reaparece donde ella esté.
+- **Velocidad.** La caravana viaja a la velocidad del más lento de los suyos (el carro más lento o la columna de su mercenario más lento) y su plan se reescala al entrar o salir uno.
+- **Camino 1: armando la caravana.** Con la caravana parada en su origen (`Disponible` o `Esperando` con encargo), `anadir_mercenario_a_caravana` mete a un mercenario **presente en la plaza**: del pool de la plaza que quien la da puede mandar, o de su Séquito. Le da la orden `guardar` de esa caravana (con las reglas de siempre: rango, trabajo, alcance) y entra; un residente saca antes su columna con su tropa como al salir al mundo. Lo comprueba todo antes de tocar nada. `quitar_mercenario_de_caravana` lo saca quien lo puso (su comandante, quien firmó su contrato o quien le dio la orden): dentro del origen queda en la plaza; en ruta, en el mapa donde esté la caravana.
+- **Camino 2: con la caravana en marcha.** La orden `guardar` de una caravana hace que el mercenario salga, la alcance (se vuelve a apuntar en cada reintento) y **entre al llegar a `radioEncuentro`** (`entrar_en_caravana`, 167: solo la da el motor). Si la caravana está parada en su origen y él está presente, entra directamente.
+- **Cuándo salen.** Con un encargo se quedan vuelta tras vuelta; en un viaje suelto salen dentro de la plaza al volver (`Llegada::Casa`); al terminar el encargo o cancelarse la preparación, también en la plaza. Si su contrato acaba en ruta sale en el mapa; si se pierde la caravana, salen en el mapa donde estaba.
+- **Comida.** Comen de los víveres de su propia columna.
+- **Conquista.** Si la plaza del origen cambia de dueño, los mercenarios de sus caravanas salen al mapa donde estén (sin su orden de escoltarla) y no pasan al conquistador; y al salir «en la plaza» solo entran en ella si su puerta les deja pasar, si no salen al mapa.
+- **Sin enganchar.** Una caravana con mercenarios dentro no se engancha a un ejército (`caravana.con_mercenarios`).
+- **Combate.** La escolta de tropa y los mercenarios defienden juntos, en el mismo combate numérico y en la misma batalla de Unity (el ticket lleva sus héroes con su tropa y sus columnas en el bloqueo). Una caravana con mercenarios cuenta como escoltada por héroe para el acoso de bandidos. `escoltaLlegada` y la Campaña cuentan como siempre (quien tiene `guardar` de ella al llegar).
+- **Rechazos nuevos.** `caravana.con_mercenarios`, `mercenario.no_esta_presente`, `mercenario.ya_va_en_caravana`, `mercenario.no_va_en_la_caravana`.
+- **Hechos.** `mercenarios.entra_en_caravana` y `mercenarios.sale_de_caravana` (`enLaPlaza`).
+
+> **Implementado en Rust (2026-12-07).** `nucleo/escolta_mercenaria.rs` (mecanismo), `nucleo/contratos/escolta.rs` (las órdenes), `contratos/conducta.rs` + `mercenarios::conducta::paso` (el camino 2). La foto lleva `escolta_mercenarios` tras `escolta` de cada caravana y la ubicación con la etiqueta 6, sin cambiar la magia. En el contrato, `Caravana.escolta_mercenarios`, `UbicacionHeroe.caravana_id` y las órdenes 237/238. **Atajos:** la velocidad del mercenario se mide al entrar o salir uno (si su tropa cambia en ruta el plan no se rehace hasta el siguiente cambio); una caravana cuyo plan no ha empezado no se reescala.
 
 ## 7. El ciclo del contrato
 
@@ -650,6 +670,9 @@ sin estado del núcleo. `tests/frontera_mercenarios.rs` falla si un fichero de f
 | 220 `recoger_de_la_consigna` | 254 `RecogerDeLaConsigna` (casilla) | el héroe (§3.7) |
 | 221 `anadir_al_ejercito` | 161 `AnadirAlEjercito` (mercenario) | el comandante (§3.4) |
 | 222 `quitar_del_ejercito` | 162 `QuitarDelEjercito` (mercenario) | el comandante (§3.4) |
+| 237 `anadir_mercenario_a_caravana` | 163 `AnadirMercenarioACaravana` (caravana, mercenario) | quien lo manda (§6.9): `caravana.no_disponible`, `mercenario.no_esta_presente`, `mercenario.ya_va_en_caravana`, `mercenario.sin_contrato`, `mercenario.sin_orden` |
+| 239 `entrar_en_caravana` | 167 `EntrarEnCaravana` (caravana) | el motor, con la autoridad del mercenario que la guarda (§6.9) |
+| 238 `quitar_mercenario_de_caravana` | 166 `QuitarMercenarioDeCaravana` (caravana, mercenario) | quien lo puso (§6.9): `mercenario.no_va_en_la_caravana`, `mercenario.sin_alcance` |
 | 225 `elegir_pieza_de_mercenario` | 164 `ElegirPiezaDeMercenario` (mercenario, hueco) | quien manda (§3.7) |
 | 226 `repartir_puntos_de_mercenario` | 165 `RepartirPuntosDeMercenario` (mercenario, fuerza, destreza, armadura, vitalidad) | quien manda (§8.6) |
 | 232 `reponer_mercenario` | 247 `ReponerMercenario` (mercenario, escuadra?) | el comandante (§3.6): `mercenario.sin_contrato`, `sequito.no_estan_juntos`, `sequito.nada_que_reponer`, `heroe.sin_monedas` |
@@ -854,6 +877,7 @@ La lealtad (§8.5): `avisosHoras` son las horas antes del vencimiento del contra
  "mercenarios.cedido", "mercenarios.cesion_acabada", "mercenarios.mando_xp", "mercenarios.mando_nivel", "mercenarios.aviso_vencimiento",
  "mercenarios.fijado", "mercenarios.prestamo_devuelto", "mercenarios.nacido", "mercenarios.retirado", "mercenarios.de_vuelta", "mercenarios.retenido", "mercenarios.juramentado",
  "sequito.sigue", "sequito.anadido_al_ejercito", "sequito.quitado_del_ejercito", "sequito.repuesto",
- "mercenarios.eleccion_pieza", "mercenarios.pieza_elegida", "mercenarios.puntos_repartidos"]
+ "mercenarios.eleccion_pieza", "mercenarios.pieza_elegida", "mercenarios.puntos_repartidos",
+ "mercenarios.entra_en_caravana", "mercenarios.sale_de_caravana"]
 ```
 <!-- /eventos -->

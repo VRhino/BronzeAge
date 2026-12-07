@@ -15,6 +15,7 @@ mod aparicion;
 mod conducta;
 mod eleccion;
 mod equipo_propio;
+mod escolta;
 mod fin;
 mod firma;
 mod guardas;

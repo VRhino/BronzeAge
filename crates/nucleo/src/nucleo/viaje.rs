@@ -26,6 +26,7 @@
 //! Nada recurre por plaza: el reparto se reevalúa al aceptar un trueque y al quedar libre una caravana, y solo si queda un lado sin cargar
 //! (hay caravana libre pero falta mercancía) se programa un pulso de un minuto en esa plaza, que se detiene cuando ya no hay nada pendiente.
 
+use super::escolta_mercenaria::Sale;
 use super::*;
 use crate::estado::SucesoComercio;
 use crate::estado_comercio::entidad_caravana;
@@ -279,9 +280,7 @@ impl Nucleo {
     /// El plan de una caravana sobre una polilínea con sus costes, saliendo en `salida` (`generacion` la pone [`Nucleo::instalar_plan`]). El carro de
     /// acarreo no aprovecha la red de caminos (decisión del autor del 2026-10-29): va siempre a los costes del terreno.
     pub(super) fn plan_de(&self, c: &Caravana, puntos: &[Punto], costes: &[i64], salida: Instante) -> Plan {
-        let origen = c.origen as u64;
-        let factor = self.estado.asentamientos.get(&origen).map_or(UNO, |a| self.factores_de(a).velocidad);
-        let velocidad = c.velocidad_efectiva(&self.estado.reglas.economia.comercio.flota, factor);
+        let velocidad = self.velocidad_de_viaje(c);
         let costes = if c.tipo == TipoCaravana::Acarreo { costes.to_vec() } else { self.costes_efectivos(puntos, costes) };
         a_plan_por_minuto(puntos, &costes, self.rutas.espaciado(), salida, velocidad, 0)
     }
@@ -649,6 +648,8 @@ impl Nucleo {
             }
             Llegada::Casa { contenido, escolta } => {
                 self.devolver_escolta(&escolta);
+                // El viaje suelto acaba: sus mercenarios salen de la caravana dentro de la plaza (con encargo no llega aquí: se queda `Esperando` en el origen y siguen dentro).
+                self.sacar_mercenarios(t, id, Sale::EnLaPlaza);
                 self.retirar_plan(id);
                 let volcado = self.estado.asentamientos.get_mut(&origen).map_or(0, |a| contenido.iter().map(|(&r, &n)| a.economia.almacen.agregar(r, n)).sum::<Mil>());
                 self.tr.tocar(Clase::Asentamiento, origen);
@@ -839,7 +840,7 @@ impl Nucleo {
         self.procesar_hasta(t);
         let i = self.estado.comercio.posicion_caravana(id)?;
         let flota = self.estado.reglas.economia.comercio.flota.clone();
-        let (origen, antes) = (self.estado.comercio.flota[i].origen as u64, self.estado.comercio.flota[i].velocidad(&flota));
+        let (origen, antes) = (self.estado.comercio.flota[i].origen as u64, self.velocidad_de_viaje(&self.estado.comercio.flota[i]));
         let perdida = self.estado.comercio.flota[i].aplicar_perdida_de_carros(&flota, perdidos).ok()?;
         self.tr.tocar(Clase::Caravana, id);
         if perdida.destruida {
@@ -857,7 +858,7 @@ impl Nucleo {
     /// batalla, [`pausar_plan`] lo desplaza como siempre. Sin plan en pausa o sin cambio de velocidad, no toca nada.
     pub(super) fn reajustar_plan_en_pausa(&mut self, id: u64, antes: Mil) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
-        let despues = self.estado.comercio.flota[i].velocidad(&self.estado.reglas.economia.comercio.flota);
+        let despues = self.velocidad_de_viaje(&self.estado.comercio.flota[i]);
         let c = &mut self.estado.comercio.flota[i];
         let (Some(desde), Some(plan)) = (c.pausada_desde, &c.plan) else { return };
         if antes == despues || antes <= 0 || despues <= 0 {
@@ -920,6 +921,9 @@ impl Nucleo {
         }
         if !matches!(c.estado, EstadoCaravana::Disponible | EstadoCaravana::Aparcada) {
             return Err(rechazo(rechazos::CARAVANA_ESTADO_INVALIDO, "solo se engancha una caravana disponible o aparcada".into()));
+        }
+        if !c.escolta_mercenarios.is_empty() {
+            return Err(rechazo(rechazos::CARAVANA_CON_MERCENARIOS, "una caravana con mercenarios dentro no se engancha a un ejército: primero se quitan".into()));
         }
         let lugar = if c.estado == EstadoCaravana::Aparcada { c.anfitriona.map(u64::from) } else { Some(c.origen as u64) };
         let sitio = lugar.and_then(|l| self.estado.asentamientos.get(&l)).ok_or_else(|| rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, "la plaza de la caravana ya no existe".into()))?;
@@ -1122,7 +1126,7 @@ fn replanificar_con_camino(plan: &Plan, t: Instante, nuevas: &BTreeSet<Arista>, 
 
 /// El plan con lo que le queda desde `desde` (donde está en `aqui`) recorrido a la velocidad `despues` en vez de `antes`: cada vértice posterior tarda
 /// `antes / despues` veces lo que tardaba.
-fn reescalar_plan(plan: &Plan, desde: Instante, aqui: Punto, antes: Mil, despues: Mil) -> Plan {
+pub(super) fn reescalar_plan(plan: &Plan, desde: Instante, aqui: Punto, antes: Mil, despues: Mil) -> Plan {
     let mut vertices: Vec<Vertice> = plan.vertices.iter().copied().filter(|v| v.en <= desde).collect();
     vertices.push(Vertice { p: aqui, en: desde });
     vertices.extend(plan.vertices.iter().filter(|v| v.en > desde).map(|v| Vertice { p: v.p, en: desde + (v.en - desde) * antes / despues }));

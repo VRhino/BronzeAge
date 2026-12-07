@@ -21,6 +21,7 @@
 
 use super::*;
 use crate::nucleo::mercado::id32;
+use asentamiento::edificio::Edificios;
 use asentamiento::catalogo::Tipo;
 use asentamiento::pueblos::{Cultivo, ErrorPueblo, Pueblo};
 use asentamiento::Costo;
@@ -222,6 +223,7 @@ impl Nucleo {
                 let eco = &mut self.estado.asentamientos.get_mut(asentamiento).expect("existe").economia;
                 eco.iniciar_pueblo(&datos, &|t: &str| crate::estado::adopta(&rt, adoptadas, t), id, tipo, *nodo, &carro, &mut ev).map_err(de_pueblo)?;
                 self.estado.siguiente_id += 1;
+                self.poner_nombre_a_pueblo(*asentamiento, id);
                 self.estado.nodos_reclamados.insert(*nodo, *asentamiento);
                 self.anotar_sucesos(*asentamiento, t, &ev);
                 Ok(Some(id))
@@ -242,6 +244,7 @@ impl Nucleo {
                 let eco = &mut self.estado.asentamientos.get_mut(asentamiento).expect("existe").economia;
                 eco.iniciar_aldea(&datos, id, pos, fertilidad, *cultivo, nivel_en_faccion, &carro, &mut ev).map_err(de_pueblo)?;
                 self.estado.siguiente_id += 1;
+                self.poner_nombre_a_pueblo(*asentamiento, id);
                 self.anotar_sucesos(*asentamiento, t, &ev);
                 Ok(Some(id))
             }
@@ -317,8 +320,47 @@ impl Nucleo {
                 })?;
                 Ok(None)
             }
+            Comando::MejorarCarro { pueblo } => {
+                let (plaza, pu) = self.pueblo(*pueblo).ok_or_else(|| de_pueblo(ErrorPueblo::NoExiste))?;
+                self.autorizar_en_plaza(p, plaza, None)?;
+                if !pu.activo() {
+                    return Err(rechazo(rechazos::PUEBLO_NO_ESTA_ACTIVO, "el pueblo aún no está levantado".into()));
+                }
+                let Some(carro) = pu.carro else {
+                    return Err(rechazo(rechazos::PUEBLO_SIN_CARRO, "el pueblo no tiene carro que mejorar".into()));
+                };
+                let c = self.estado.comercio.caravana(carro).expect("el pueblo enlaza un carro que existe");
+                if c.estado != comercio::caravana::EstadoCaravana::Disponible {
+                    return Err(rechazo(rechazos::PUEBLO_CARRO_DE_VIAJE, "el carro está de viaje: se mejora cuando esté parado en su pueblo".into()));
+                }
+                if c.carros[0].tipo == comercio::caravana::TipoCarro::Reforzado {
+                    return Err(rechazo(rechazos::PUEBLO_CARRO_YA_REFORZADO, "el carro ya es reforzado".into()));
+                }
+                if self.estado.asentamientos[&plaza].economia.edificios.activos(asentamiento::Tipo::Carpinteria) == 0 {
+                    return Err(rechazo(rechazos::PUEBLO_SIN_CARPINTERIA, "el carro reforzado necesita una Carpintería activa en la plaza madre".into()));
+                }
+                let i = self.estado.comercio.posicion_caravana(carro).expect("existe");
+                let flota = &self.estado.reglas.economia.comercio.flota;
+                let almacen = &mut self.estado.asentamientos.get_mut(&plaza).expect("existe").economia.almacen;
+                acarreo::mejorar(&mut self.estado.comercio.flota[i], flota, almacen).map_err(|e| {
+                    let (c, m) = flota::rechazo_de_caravana(e);
+                    rechazo(c, m.into())
+                })?;
+                self.tr.tocar(Clase::Caravana, carro);
+                self.tr.tocar(Clase::Asentamiento, plaza);
+                // Con el almacén local ya por encima de lo que el carro nuevo se lleva, no hay por qué esperar: sale si le toca.
+                self.salir_acarreo(plaza, *pueblo, t);
+                Ok(None)
+            }
             _ => unreachable!("solo se llama con órdenes de pueblos"),
         }
+    }
+
+    /// El pueblo `id`, recién marcado en `plaza`, recibe su nombre de la lista de las ciudades (el núcleo lo elige: el crate de la economía no ve las demás plazas).
+    // shortcut: plazas y pueblos comparten los 159 nombres de `politica::nombres`; al agotarse, el pueblo nace sin nombre (el cliente enseña su tipo). Ampliar la lista o derivar el nombre si una partida llena lo pide.
+    fn poner_nombre_a_pueblo(&mut self, plaza: u64, id: u64) {
+        let nombre = self.nombre_de_pueblo_libre(id);
+        self.estado.asentamientos.get_mut(&plaza).and_then(|a| a.economia.pueblos.iter_mut().find(|x| x.id == id)).expect("recién marcado").nombre = nombre;
     }
 
     /// Quita el pueblo (o su obra) de la plaza `plaza`: quien está dentro sale, la guarnición vuelve, se libera el nodo y se pierde el carro. No recupera nada.
@@ -486,7 +528,7 @@ impl Nucleo {
             return;
         }
         // Lo que se lleva: hasta la capacidad, de su recurso o, en la aldea, de lo que tenga de cada uno de los suyos (por el orden de `Pueblo::recursos`).
-        let carga: Mercancia = pu.carga_del_carro(datos, acarreo::capacidad(&flota)).into_iter().collect();
+        let carga: Mercancia = pu.carga_del_carro(datos, acarreo::capacidad(c, &flota)).into_iter().collect();
         let (pos_madre, faccion) = (a.posicion, a.faccion);
         let (r_pueblo, r_madre) = (self.radio_de_pueblo(pu), self.radio_de_plaza(a));
         let Some(pos_pueblo) = self.posicion_de_pueblo(pueblo) else { return };

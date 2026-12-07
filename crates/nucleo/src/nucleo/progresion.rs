@@ -10,9 +10,11 @@
 //! - El héroe que sube de nivel emite `heroe.nivel_subio` con su nivel nuevo; si es un mercenario, gana además una pieza de equipo propio por nivel.
 
 use super::*;
+use crate::estado::Dato;
 use asentamiento::datos::{por, UNO};
 use combate::resolucion::{Baja, Informe, Lado};
-use militar::escuadra::Escuadra;
+use militar::escuadra::{Contenedor, Escuadra};
+use militar::heroe::Residencia;
 use tecnologia::contador::{Contador, Delta};
 
 /// El nivel que cuenta para `escuadras.veteranas` (Tecnologia_Aedas §2.1: «una escuadra llega al nivel 5»): es la definición del contador, como los hoplitas de `batallas.conHoplitas`.
@@ -58,13 +60,42 @@ impl Nucleo {
     pub(super) fn experiencia_de_bando(&mut self, t: Instante, escuadras: &mut [Escuadra], bajas: &[Baja], heroes: &[u64], victoria: bool) {
         for b in bajas {
             if let Some(e) = escuadras.iter_mut().find(|e| e.id == b.escuadra) {
+                let antes = e.experiencia;
                 self.experiencia_de_escuadra(t, e, b.experiencia);
+                self.avisar_cedida_que_combate(t, e, victoria, b.antes - e.cantidad, e.experiencia - antes, 0);
             }
         }
         let p = &self.estado.reglas.economia.combate.poder;
         let ganada = if victoria { p.xp_victoria } else { p.xp_derrota };
         for &h in heroes {
             self.experiencia_de_heroe(t, h, ganada);
+        }
+    }
+
+    /// El aviso al dueño de una escuadra cedida (guarnición de plaza, pueblo o avanzada, o escolta de caravana) que acaba de combatir, `escuadra.combatio`, **solo a su canal**: escuadra, tropa, dónde
+    /// (`lugar` 1 plaza, 2 pueblo, 3 avanzada, 4 caravana, y su id en `donde`), `batalla` (la de Unity, 0 con números), si ganó su bando, las bajas, la experiencia ganada (milésimas) y si quedó
+    /// aniquilada. El dueño oye además el informe del combate entero (`Transicion::duenos_de_cedidas`, que lee el hecho que lo resuelve). `s` es la escuadra con su estado de después.
+    pub(super) fn avisar_cedida_que_combate(&mut self, t: Instante, s: &Escuadra, gana: bool, bajas: i64, experiencia: Mil, batalla: u64) {
+        let residencia = || self.heroe(s.heroe).and_then(|h| h.heroe.residencia).and_then(|r| if let Residencia::Asentamiento(a) = r { Some(a as u64) } else { None });
+        let (lugar, donde) = match s.contenedor {
+            Contenedor::Plaza(x) => (1, x),
+            Contenedor::Campamento if s.en_guarnicion => match residencia() {
+                Some(plaza) => (1, plaza),
+                None => return,
+            },
+            Contenedor::Pueblo(x) => (2, x),
+            Contenedor::Avanzada(x) => (3, x as u64),
+            Contenedor::Escolta(x) => (4, x as u64),
+            Contenedor::Campamento | Contenedor::Ejercito(_) | Contenedor::Fuera => return,
+        };
+        if !self.estado.militar.heroes.contains_key(&s.heroe) {
+            return;
+        }
+        let datos = vec![("escuadra", s.id as i64), ("lugar", lugar), ("donde", donde as i64), ("batalla", batalla as i64), ("gana", gana as i64), ("bajas", bajas), ("experiencia", experiencia), ("aniquilada", (s.cantidad == 0) as i64)];
+        self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![s.heroe], valores: vec![("tropa", Dato::Texto(s.tropa.nombre().into()))], ..EventoNucleo::nuevo("escuadra.combatio", t, datos) });
+        // Con Unity el informe ya nombra a los dueños (`hecho_de_batalla`); con números lo toma el hecho que resuelve el combate.
+        if batalla == 0 {
+            self.tr.duenos_de_cedidas.push(s.heroe);
         }
     }
 
