@@ -509,3 +509,9 @@ El motor ya lo tiene todo (`Mechanics/Economia_Construccion.md` §9.2, `Comercio
 - **BotsBrain y AdminClient.** Sin el cargo de Sacerdote (ni su Racionamiento ni su Culto a la Fertilidad).
 - **Conquest.** Si lee los cargos de la plaza, el campo `sacerdote_id` ya no existe (reservado en `Cargos`).
 - **Auditoría de precios base y de los requisitos de ascenso** (incluidos los 1000 de cada bien de lujo del nivel 5): evaluar con la comida ÷10 y proponer aparte si hay desbalance; no se cambió nada en esta tanda.
+
+## 87. Peticiones del playtest del 2026-12-07 (diseño cerrado, sin implementar)
+
+Diseño cerrado con el autor el 2026-12-07 en [`Disenos_Por_Implementar/Peticiones_Playtest_2026_12_07.md`](Disenos_Por_Implementar/Peticiones_Playtest_2026_12_07.md): carro de acarreo reforzado, el Séquito reside con su comandante, enganchar caravanas al salir de una plaza ajena de la Facción, reponer a distancia la tropa cedida, carga y escolta en Rutas y en el mapa, nombres de pueblos y aldeas (solo el Gobernador, nombres únicos), mercenarios como escolta de la caravana en un solo ente y aviso al dueño de la tropa cedida que combate. Pide partida nueva (formato de foto).
+
+Queda por diseñar, lo último: el umbral por plaza de las tecnologías (hoy `porPlaza × N` con todas las plazas vivas, bots incluidos), que pasará a ser distinto para cada tecnología.
