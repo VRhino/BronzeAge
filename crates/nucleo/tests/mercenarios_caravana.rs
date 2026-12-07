@@ -383,3 +383,44 @@ fn si_la_caravana_se_destruye_el_mercenario_sale_al_mapa_donde_estaba() {
     assert!(matches!(e.donde(bot), Ubicacion::Columna(_)) && e.n.en_el_mapa(columna));
     assert!(e.n.ejercito(columna).unwrap().posicion.dist(aqui) <= 5_000, "donde estaba la caravana");
 }
+
+#[test]
+fn si_la_plaza_se_conquista_el_mercenario_de_su_caravana_sale_al_mapa_y_no_pasa_al_conquistador() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let k = e.caravana();
+    // El Rey reside en la otra plaza: su contrato no acaba con la caída de la del origen, y solo la conquista saca al mercenario de la caravana.
+    let (rey, destino) = (e.rey, e.destino);
+    mc::residir_en(&mut e.n, rey, destino);
+    let bot = e.escolta("bot-a", k);
+    e.hasta(|n| matches!(n.heroe(bot).unwrap().heroe.presencia.ubicacion, Ubicacion::Caravana(_)));
+    // La plaza (protegida el primer día) cae en manos de la Facción 2 con la caravana parada dentro.
+    let plaza = e.plaza;
+    e.n.avanzar_hasta(e.n.protegida_hasta(plaza).expect("la fundación la protege"));
+    let pos = e.n.estado().asentamientos[&plaza].posicion;
+    let atacante = e.n.crear_ejercito(e.n.ahora(), "beto", 2, Punto::new(pos.x + 1_000, pos.y), 500, 350_000).unwrap();
+    let lider = e.n.ejercito(atacante).unwrap().columna.lider;
+    for tropa in [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto] {
+        mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: militar::Reglas::cargar().tropas.tropa(tropa).unidades });
+    }
+    mc::ok(&mut e.n, "beto", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
+    let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
+    e.n.avanzar_hasta(convocatoria);
+    assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2, "la plaza cambió de dueño");
+    assert!(e.lleva(k).is_empty(), "la caravana traspasada ya no lleva al mercenario");
+    assert!(matches!(e.donde(bot), Ubicacion::Columna(_)), "sale al mapa, ni en la plaza enemiga ni en la caravana: {:?}", e.donde(bot));
+}
+
+#[test]
+fn una_caravana_con_mercenarios_dentro_no_se_engancha_a_un_ejercito() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let k = e.caravana();
+    let bot = e.escolta("bot-a", k);
+    e.hasta(|n| matches!(n.heroe(bot).unwrap().heroe.presencia.ubicacion, Ubicacion::Caravana(_)));
+    let pos = e.n.estado().asentamientos[&e.plaza].posicion;
+    let ej = e.n.crear_ejercito(e.n.ahora(), "ana", 1, Punto::new(pos.x + 1_000, pos.y), 500, 350_000).unwrap();
+    let lider = e.n.ejercito(ej).unwrap().columna.lider;
+    mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa: Tropa::EspadachinesBronce, cantidad: 10 });
+    assert_eq!(mc::rechazo(&mut e.n, "admin", Comando::AdjuntarCaravana { caravana: k, ejercito: ej }), rechazos::CARAVANA_CON_MERCENARIOS);
+}

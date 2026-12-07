@@ -566,8 +566,9 @@ impl Nucleo {
         let cr = self.estado.reglas.economia.combate.clone();
         let flota = self.estado.reglas.economia.comercio.flota.clone();
         let i = self.estado.comercio.posicion_caravana(x).expect("existe");
+        let antes = self.velocidad_de_viaje(&self.estado.comercio.flota[i]);
         let c = &mut self.estado.comercio.flota[i];
-        let (origen, antes) = (c.origen as u64, c.velocidad(&flota));
+        let origen = c.origen as u64;
         let mut p = asalto::aplicar_al_dueno(&cr, &flota, c, modalidad, carros).expect("los carros que se pierden existen");
         let cedidas = c.liberar_escolta();
         self.devolver_escolta(&cedidas);

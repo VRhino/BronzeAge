@@ -3465,6 +3465,7 @@ pub mod rechazos {
     // Caravanas (`ErrorCaravana`).
     pub const CARAVANA_DESCONOCIDA: &str = "caravana.desconocida";
     pub const CARAVANA_NO_ES_COMERCIAL: &str = "caravana.no_es_comercial";
+    pub const CARAVANA_CON_MERCENARIOS: &str = "caravana.con_mercenarios";
     pub const CARAVANA_NO_DISPONIBLE: &str = "caravana.no_disponible";
     pub const CARAVANA_NO_PREPARANDO: &str = "caravana.no_preparando";
     pub const CARAVANA_NO_APARCADA: &str = "caravana.no_aparcada";

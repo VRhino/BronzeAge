@@ -480,6 +480,11 @@ impl Nucleo {
             Motivo::Conquista => {
                 // Comercio_Caravanas §10: la que espera dentro de su origen conquistado está en casa; su encargo termina allí, ahora del conquistador.
                 for &c in &cierre.flota_traspasada {
+                    // Sus mercenarios no pasan al conquistador: salen al mapa, sin la orden de escoltarla.
+                    for m in self.estado.comercio.caravana(c).map(|k| k.escolta_mercenarios.clone()).unwrap_or_default() {
+                        self.soltar_orden_de_caravana(m, t, c);
+                    }
+                    self.sacar_mercenarios(t, c, Sale::AlMapa);
                     let en_casa = self.estado.comercio.caravana(c).is_some_and(|c| c.estado == EstadoCaravana::Esperando && c.encargo.as_ref().is_some_and(|e| e.punta == Punta::Origen));
                     if en_casa {
                         self.terminar(t, c, MotivoEncargo::Cancelado);

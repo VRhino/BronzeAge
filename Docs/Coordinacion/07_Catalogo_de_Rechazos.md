@@ -142,6 +142,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `caravana.desconocida` | `CARAVANA_DESCONOCIDA` | — |
 | `caravana.no_es_comercial` | `CARAVANA_NO_ES_COMERCIAL` | — |
+| `caravana.con_mercenarios` | `CARAVANA_CON_MERCENARIOS` | — |
 | `caravana.no_disponible` | `CARAVANA_NO_DISPONIBLE` | — |
 | `caravana.no_preparando` | `CARAVANA_NO_PREPARANDO` | — |
 | `caravana.no_aparcada` | `CARAVANA_NO_APARCADA` | — |

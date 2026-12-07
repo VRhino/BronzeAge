@@ -125,6 +125,8 @@ impl Nucleo {
         let antes = self.velocidad_de_viaje(&self.estado.comercio.flota[i]);
         let (aqui, origen) = (self.posicion_de_caravana(caravana, t).unwrap_or(self.estado.comercio.flota[i].posicion), u64::from(self.estado.comercio.flota[i].origen));
         self.estado.comercio.flota[i].escolta_mercenarios.retain(|&h| h != mercenario);
+        // La plaza de su origen pudo cambiar de dueño o cerrarle la puerta: si ya no le deja pasar, sale al mapa.
+        let sale = if sale == Sale::EnLaPlaza && !(self.estado.asentamientos.contains_key(&origen) && self.puede_entrar_en_plaza(mercenario, origen)) { Sale::AlMapa } else { sale };
         match sale {
             Sale::EnLaPlaza => {
                 self.entrar_en_plaza(t, mercenario, origen);

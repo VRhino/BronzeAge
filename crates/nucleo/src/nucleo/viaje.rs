@@ -840,7 +840,7 @@ impl Nucleo {
         self.procesar_hasta(t);
         let i = self.estado.comercio.posicion_caravana(id)?;
         let flota = self.estado.reglas.economia.comercio.flota.clone();
-        let (origen, antes) = (self.estado.comercio.flota[i].origen as u64, self.estado.comercio.flota[i].velocidad(&flota));
+        let (origen, antes) = (self.estado.comercio.flota[i].origen as u64, self.velocidad_de_viaje(&self.estado.comercio.flota[i]));
         let perdida = self.estado.comercio.flota[i].aplicar_perdida_de_carros(&flota, perdidos).ok()?;
         self.tr.tocar(Clase::Caravana, id);
         if perdida.destruida {
@@ -858,7 +858,7 @@ impl Nucleo {
     /// batalla, [`pausar_plan`] lo desplaza como siempre. Sin plan en pausa o sin cambio de velocidad, no toca nada.
     pub(super) fn reajustar_plan_en_pausa(&mut self, id: u64, antes: Mil) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
-        let despues = self.estado.comercio.flota[i].velocidad(&self.estado.reglas.economia.comercio.flota);
+        let despues = self.velocidad_de_viaje(&self.estado.comercio.flota[i]);
         let c = &mut self.estado.comercio.flota[i];
         let (Some(desde), Some(plan)) = (c.pausada_desde, &c.plan) else { return };
         if antes == despues || antes <= 0 || despues <= 0 {
@@ -921,6 +921,9 @@ impl Nucleo {
         }
         if !matches!(c.estado, EstadoCaravana::Disponible | EstadoCaravana::Aparcada) {
             return Err(rechazo(rechazos::CARAVANA_ESTADO_INVALIDO, "solo se engancha una caravana disponible o aparcada".into()));
+        }
+        if !c.escolta_mercenarios.is_empty() {
+            return Err(rechazo(rechazos::CARAVANA_CON_MERCENARIOS, "una caravana con mercenarios dentro no se engancha a un ejército: primero se quitan".into()));
         }
         let lugar = if c.estado == EstadoCaravana::Aparcada { c.anfitriona.map(u64::from) } else { Some(c.origen as u64) };
         let sitio = lugar.and_then(|l| self.estado.asentamientos.get(&l)).ok_or_else(|| rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, "la plaza de la caravana ya no existe".into()))?;
