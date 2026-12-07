@@ -352,6 +352,25 @@ pub fn campamento_por_dentro(n: &Nucleo, c: u32, quien: super::propios::Espectad
     Some(p)
 }
 
+/// El cambio del campamento `c` en `CAMPAMENTO` para un cliente que tiene `antes` (el que se le mandó por última vez), y el campamento que tendrá después, como [`cambio_de_plaza`] (2026-12-07,
+/// recorte de tráfico): con `antes`, un cambio **parcial con máscara** de lo que cambió (ninguno si nada cambió); sin `antes`, el campamento entero, que sustituye al suyo. Uno que ya no existe se quita.
+pub fn cambio_de_campamento(n: &Nucleo, c: u32, antes: Option<&pb::CampamentoMercenarios>, quien: super::propios::Espectador) -> (Option<pb::Cambio>, Option<pb::CampamentoMercenarios>) {
+    let cambio = |datos: pb::CampamentoMercenarios, reemplaza: bool, campos: Vec<String>| pb::Cambio {
+        tipo: pb::TipoCambio::CambioActualiza as i32,
+        entidad: pb::TipoEntidad::CampamentoMercenarios as i32,
+        id: ids::campamento(c),
+        datos: Some(pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::CampamentoMercenarios(datos)) }),
+        reemplaza,
+        campos,
+        ..Default::default()
+    };
+    match (campamento_por_dentro(n, c, quien), antes) {
+        (None, _) => (Some(super::cambio_quita(pb::TipoEntidad::CampamentoMercenarios, ids::campamento(c))), None),
+        (Some(ahora), None) => (Some(cambio(ahora.clone(), true, Vec::new())), Some(ahora)),
+        (Some(ahora), Some(antes)) => (contrato::campamento::mascara(antes, &ahora).map(|(campos, datos)| cambio(datos, false, campos)), Some(ahora)),
+    }
+}
+
 /// Lo que el campamento `c` cobra a quien está dentro (2026-10-27): el precio de cada bien de su mercado (el de `comprar_en_campamento`, igual para todos) y, si `heroe` reside en él, cada
 /// tropa de su edificio militar con su precio para él y si está desbloqueada. Cambia sin que cambie la versión (el stock de las plazas, la reputación): la sesión lo compara en cada reparto.
 pub fn lo_que_cobra(n: &Nucleo, c: u32, heroe: Option<u64>) -> (std::collections::BTreeMap<String, i64>, Vec<pb::TropaDeCampamento>) {

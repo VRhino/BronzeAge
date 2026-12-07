@@ -898,19 +898,29 @@ fn campamento_de_foto(f: &pb::Foto) -> pb::CampamentoMercenarios {
     v.into_iter().next().unwrap()
 }
 
-/// Los mensajes de `CAMPAMENTO` entre los que llegaron: el campamento completo que traen (el último, si hay varios).
-fn campamento_de(mensajes: &[ms::Cuerpo]) -> Option<pb::CampamentoMercenarios> {
-    mensajes.iter().rev().find_map(|m| match m {
-        ms::Cuerpo::Foto(f) if es_de_foto(f, pb::AmbitoTipo::AmbitoCampamento) => Some(campamento_de_foto(f)),
-        ms::Cuerpo::Delta(d) if es_de(d, pb::AmbitoTipo::AmbitoCampamento) => d.cambios.iter().rev().find_map(|c| match c.datos.as_ref()?.cuerpo.as_ref()? {
-            pb::entidad::Cuerpo::CampamentoMercenarios(x) => {
-                assert!(c.reemplaza, "el campamento viaja entero");
-                Some(x.clone())
+/// El campamento que deja en el cliente lo que llegó de `CAMPAMENTO` sobre el que tenía (`antes`): la foto lo sustituye, el cambio entero también y el parcial (con máscara, 2026-12-07) se
+/// aplica encima. `None` si no llegó nada del campamento.
+fn campamento_de(mensajes: &[ms::Cuerpo], antes: Option<&pb::CampamentoMercenarios>) -> Option<pb::CampamentoMercenarios> {
+    let (mut c, mut cambio) = (antes.cloned(), false);
+    for m in mensajes {
+        match m {
+            ms::Cuerpo::Foto(f) if es_de_foto(f, pb::AmbitoTipo::AmbitoCampamento) => (c, cambio) = (Some(campamento_de_foto(f)), true),
+            ms::Cuerpo::Delta(d) if es_de(d, pb::AmbitoTipo::AmbitoCampamento) => {
+                for x in &d.cambios {
+                    let Some(pb::entidad::Cuerpo::CampamentoMercenarios(datos)) = x.datos.as_ref().and_then(|e| e.cuerpo.as_ref()) else { continue };
+                    if x.reemplaza {
+                        c = Some(datos.clone());
+                    } else {
+                        assert!(x.campos.len() > 1 && x.campos[0] == "version", "parcial con su máscara: {:?}", x.campos);
+                        contrato::campamento::aplicar(c.as_mut().expect("el parcial va sobre el campamento que tiene"), datos, &x.campos);
+                    }
+                    cambio = true;
+                }
             }
-            _ => None,
-        }),
-        _ => None,
-    })
+            _ => {}
+        }
+    }
+    c.filter(|_| cambio)
 }
 
 fn deltas_de(previos: Vec<ms::Cuerpo>) -> Vec<ms::Cuerpo> {
@@ -929,7 +939,7 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     let (mut beto, _, inicial) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
     let (mut gus, _, de_gus) = w.conectar(hola_con("gus", TipoCliente::ClienteUnity, &[])).await;
     let (mut ana, _, _) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[])).await;
-    let mut c = campamento_de(&inicial).expect("la foto del campamento");
+    let mut c = campamento_de(&inicial, None).expect("la foto del campamento");
 
     // La foto: reclutas como un ritmo hasta el tope de sus viviendas, el stock en venta, los contadores del mercado, quién vive y quién está dentro, lo que ofrece y el cupo diario.
     assert_eq!((c.id.as_str(), c.origen < 10), (camp.as_str(), true));
@@ -942,7 +952,8 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     assert!(!c.tropas_ofrecidas.is_empty(), "con las tecnologías adoptadas, el campamento ofrece tropa");
     assert_eq!(c.cupo_diario.as_ref().unwrap().por_id["madera"], 60_000);
     let sin_reclutar = |x: &pb::CampamentoMercenarios| pb::CampamentoMercenarios { reclutables: Vec::new(), ..x.clone() };
-    assert_eq!(campamento_de(&de_gus).as_ref().map(sin_reclutar), Some(sin_reclutar(&c)), "el campamento no depende de quien lo mira, salvo lo que le cuesta reclutar (su reputación)");
+    let de_gus = campamento_de(&de_gus, None).expect("la foto de gus");
+    assert_eq!(Some(sin_reclutar(&de_gus)), Some(sin_reclutar(&c)), "el campamento no depende de quien lo mira, salvo lo que le cuesta reclutar (su reputación)");
     // Lo que cobra (2026-10-27): el precio de cada bien del mercado y, al residente, cada tropa del edificio militar con su precio y si está desbloqueada.
     assert!(c.precios_mercado["madera"] > 0 && c.precios_mercado.len() == c.mercado.as_ref().unwrap().por_id.len(), "{:?}", c.precios_mercado);
     let desbloqueadas: Vec<String> = c.reclutables.iter().filter(|t| t.desbloqueada).map(|t| t.tropa_id.clone()).collect();
@@ -953,7 +964,10 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     let antes = c.mercado.as_ref().unwrap().por_id["madera"];
     let (previos, r) = dar_todo(&mut beto, "c1", orden::Cuerpo::ComprarEnCampamento(pb::OrdenComprarEnCampamento { recurso: s("madera"), cantidad: 10_000, campamento_id: None, pagar_con: None })).await;
     aceptada(&r);
-    c = campamento_de(&previos).expect("la delta del campamento antes del resultado");
+    c = campamento_de(&previos, Some(&c)).expect("la delta del campamento antes del resultado");
+    // Solo viaja lo que cambió (máscara, 2026-12-07): el stock y sus contadores, no la planta ni el tablón.
+    let campos: Vec<&String> = previos.iter().filter_map(|m| if let ms::Cuerpo::Delta(d) = m { es_de(d, pb::AmbitoTipo::AmbitoCampamento).then_some(d) } else { None }).flat_map(|d| &d.cambios).flat_map(|x| &x.campos).collect();
+    assert!(campos.iter().any(|x| *x == "mercado") && !campos.iter().any(|x| ["planta", "trazado", "tablon", "edificios"].contains(&x.as_str())), "{campos:?}");
     assert_eq!(c.mercado.as_ref().unwrap().por_id["madera"], antes - 10_000);
     let heroe = previos
         .iter()
@@ -963,13 +977,13 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
         })
         .expect("su héroe cambió");
     assert_eq!(heroe.cupo_campamento.unwrap().comprado["madera"], 10_000, "el cupo diario lo lleva su héroe");
-    assert_eq!(campamento_de(&deltas_de(pendiente(&mut gus).await)).as_ref().map(sin_reclutar), Some(sin_reclutar(&c)), "el otro de dentro lo ve igual");
+    assert_eq!(campamento_de(&deltas_de(pendiente(&mut gus).await), Some(&de_gus)).as_ref().map(sin_reclutar), Some(sin_reclutar(&c)), "el otro de dentro lo ve igual");
 
     // Una leva: gasta reclutas del campamento (el ritmo vuelve a empezar de un valor menor).
     let tropa = c.tropas_ofrecidas[0].clone();
     let (previos, r) = dar_todo(&mut beto, "c2", orden::Cuerpo::ReclutarEnCampamento(pb::OrdenReclutarEnCampamento { tropa_id: tropa, pagar_con: Some(s("almacenPersonal")) })).await;
     aceptada(&r);
-    c = campamento_de(&previos).expect("la delta del campamento");
+    c = campamento_de(&previos, Some(&c)).expect("la delta del campamento");
     let ahora = c.poblacion.unwrap();
     assert!(ahora.valor_en_t0 < reclutas.valor_en_t0 && ahora.t0_ms >= reclutas.t0_ms, "{ahora:?}");
 
@@ -977,7 +991,7 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     let (previos, r) = dar_todo(&mut beto, "c3", orden::Cuerpo::PedirPrestamo(pb::OrdenPedirPrestamo { tropa_ids: vec![s("milicia_lanceros")] })).await;
     aceptada(&r);
     let prestada = r.creadas[0].id.clone();
-    c = campamento_de(&previos).expect("la delta del campamento");
+    c = campamento_de(&previos, Some(&c)).expect("la delta del campamento");
     assert_eq!(c.prestamos_ids, [prestada]);
 
     // El precio sigue al stock de todas las plazas sin que cambie el campamento, con la tabla de precios de cada minuto: con mucha madera en la plaza de ana, la madera del campamento
@@ -990,7 +1004,7 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     let (_, r) = dar_todo(&mut admin_c, "a1", dar).await;
     aceptada(&r);
     avanzar_hasta(&mut admin_c, "a2", t0 + 3 * MIN).await;
-    c = campamento_de(&pendiente(&mut beto).await).expect("el campamento con los precios nuevos");
+    c = campamento_de(&pendiente(&mut beto).await, Some(&c)).expect("el campamento con los precios nuevos");
     assert!(c.precios_mercado["madera"] < antes, "{} → {}", antes, c.precios_mercado["madera"]);
 
     // Nada de esto llegó a ana, que está en su plaza: ni un mensaje del ámbito del campamento.
@@ -1017,7 +1031,7 @@ async fn al_reconectar_la_plaza_y_el_campamento_se_reanudan_por_deltas_aunque_el
     let (ana, _) = Dentro::entrar(&w, "ana", None).await;
     let (mut dora, _) = Dentro::entrar(&w, "dora", None).await;
     let (beto, _, inicial) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
-    let c0 = campamento_de(&inicial).unwrap();
+    let c0 = campamento_de(&inicial, None).unwrap();
     let v_camp = inicial.iter().find_map(|m| if let ms::Cuerpo::Foto(f) = m { f.ambito.as_ref().filter(|a| a.tipo == pb::AmbitoTipo::AmbitoCampamento as i32).map(|_| f.version) } else { None }).unwrap();
     let decision = |b: &pb::Bienvenida, a: &str| b.ambitos.iter().find(|x| ambito(&x.ambito) == a).map(|x| x.decision).expect("el ámbito está en la bienvenida");
     let k_plaza = format!("ASENTAMIENTO:{as_}");
@@ -1067,7 +1081,7 @@ async fn al_reconectar_la_plaza_y_el_campamento_se_reanudan_por_deltas_aunque_el
     let k_camp = format!("CAMPAMENTO:{camp}");
     let (_, b, mensajes) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[(&k_camp, v_camp)])).await;
     assert_eq!(decision(&b, &k_camp), D::ReanudaConDeltas as i32);
-    let c1 = campamento_de(&mensajes).expect("la delta del campamento");
+    let c1 = campamento_de(&mensajes, Some(&c0)).expect("la delta del campamento");
     assert_eq!(c1.mercado.as_ref().unwrap().por_id["madera"], c0.mercado.as_ref().unwrap().por_id["madera"] - 10_000);
 
     let n = w.parar().await;

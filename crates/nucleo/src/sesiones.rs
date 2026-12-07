@@ -346,13 +346,15 @@ impl Actor {
             mensajes.extend(mensaje);
         }
         for a in avances {
-            self.mesa.avanzar(sesion, a, v, Vec::new());
+            self.mesa.avanzar(sesion, a, v, Vec::new(), None);
         }
         // Al terminar de reanudar el cliente tiene cada plaza de sus ámbitos como está ahora (la de la `Foto`, la entera de la `Delta` o la que ya tenía, igual a la de hoy): contra ellas se calculan los
         // cambios que vienen.
         if let Some(s) = self.mesa.get(sesion) {
             let plazas = s.abiertos.keys().flat_map(|&a| plazas_de(&self.nucleo, a)).collect();
-            self.mesa.get_mut(sesion).expect("existe").plazas = plazas;
+            let campamento = s.abiertos.keys().find_map(|a| if let Ambito::Campamento(c) = a { Some(*c) } else { None }).and_then(|c| crate::proyeccion::interior::campamento_por_dentro(&self.nucleo, c, s.espectador()));
+            let s = self.mesa.get_mut(sesion).expect("existe");
+            (s.plazas, s.campamento) = (plazas, campamento);
         }
         // Un servidor de batalla que llega recibe las batallas que esperan servidor y las que ya tenía asignadas.
         if let Some(servidor) = servidor_de_batalla {
@@ -479,14 +481,14 @@ impl Actor {
                 for ((id, a), cubo) in cubos {
                     let Some(s) = self.mesa.get(id) else { continue };
                     let k = s.abiertos[&a];
-                    let Entrega { delta: d, plazas } = delta(&self.nucleo, s, a, k, hasta, cubo, &mut proyectadas);
+                    let Entrega { delta: d, plazas, campamento } = delta(&self.nucleo, s, a, k, hasta, cubo, &mut proyectadas);
                     // Sin `Delta` el cliente sigue en la versión que tenía; la plaza que se recuerda sí avanza (su secuencia interior), para no compararla otra vez hasta el paso siguiente.
                     let version = if d.is_some() { hasta } else { k };
                     envios.extend(d.map(|d| (id, Difusion::Delta(d))));
-                    avances.push((id, a, version, plazas));
+                    avances.push((id, a, version, plazas, campamento));
                 }
-                for (id, a, version, plazas) in avances {
-                    self.mesa.avanzar(id, a, version, plazas);
+                for (id, a, version, plazas, campamento) in avances {
+                    self.mesa.avanzar(id, a, version, plazas, campamento);
                 }
                 self.carga.fase("derechos y deltas", fase);
                 fase = self.carga.inicio_detalle();
