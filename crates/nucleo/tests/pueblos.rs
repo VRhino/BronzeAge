@@ -1498,7 +1498,7 @@ fn el_pueblo_ajeno_se_recuerda_como_una_ciudad_y_se_olvida_cuando_se_vuelve_a_mi
     let id = nucleo::proyeccion::ids::pueblo(pueblo);
     let recordado = |n: &Nucleo| {
         let rect = vision::Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) };
-        Mirada::de(n, Perspectiva::Faccion(2)).contenido(None, rect, &Default::default()).into_iter().find(|v| v.clave == (TipoEntidad::FichaConocida as i32, id.clone())).and_then(|v| v.cuerpo())
+        Mirada::de(n, Perspectiva::Faccion(2)).contenido(None, rect, &Default::default()).into_iter().filter_map(|v| v.cuerpo()).find(|c| matches!(c, Cuerpo::FichaConocida(f) if f.asentamiento_id == id))
     };
     let Some(Cuerpo::FichaConocida(f)) = recordado(&e.n) else { panic!("la vista lo recuerda") };
     assert_eq!((f.tipo, f.faccion_id.as_str(), f.nivel, f.radio_potencial, f.estado), (TipoEntidad::Pueblo as i32, "f-1", 0, None, contrato::v1::EstadoSitio::SitioActivo as i32));

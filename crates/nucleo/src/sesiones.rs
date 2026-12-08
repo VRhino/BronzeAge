@@ -70,6 +70,8 @@ struct Actor {
     entregada: u64,
     /// El instante de mundo del próximo muestreo de las vistas.
     proxima_vista: base::Instante,
+    /// [`Nucleo::minutos_dados`] en el último reparto: si cambió, alguna plaza dio su paso de minuto.
+    minutos: i64,
     /// Las sesiones de jugador de Unity abiertas, con su cuenta: las que conectan y desconectan a su héroe (Proyecciones §7.1).
     presentes: BTreeMap<SesionId, String>,
     /// La medida de carga del actor ([`carga`]).
@@ -91,11 +93,11 @@ pub fn lanzar(nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<Comando
 pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>, red: Option<std::sync::Arc<servidor::MetricasRed>>) -> JoinHandle<Nucleo> {
     nucleo.conectar_reloj(reloj.clone());
     nucleo.seguir_pertenencias();
-    let (entregada, proxima_vista) = (nucleo.version(), siguiente_muestreo(nucleo.ahora()));
+    let (entregada, proxima_vista, minutos) = (nucleo.version(), siguiente_muestreo(nucleo.ahora()), nucleo.minutos_dados());
     // El historial de la medida va junto a la carpeta del núcleo: `<partida>/carga.jsonl`.
     let historial = nucleo.carpeta().and_then(|d| d.parent()).map(|p| p.join(carga::HISTORIAL_DE_CARGA));
     let carga = Medidor::nuevo(red, historial);
-    let actor = Actor { nucleo, reloj, mesa: Mesa::default(), publicadas: BTreeMap::new(), entregada, proxima_vista, presentes: BTreeMap::new(), carga };
+    let actor = Actor { nucleo, reloj, mesa: Mesa::default(), publicadas: BTreeMap::new(), entregada, proxima_vista, minutos, presentes: BTreeMap::new(), carga };
     // El actor en su propio hilo (2026-11-05, escalado): no ocupa uno de los hilos de tokio que atienden los sockets, ni ellos le quitan tiempo a él. Sigue siendo el único que escribe en el núcleo;
     // lo que reparte, lo reparte en paralelo con `rayon` (`Mesa::reconciliar_vistas`).
     tokio::task::spawn_blocking(move || {
@@ -194,7 +196,7 @@ impl Actor {
                 // apagar el servidor.
                 if let Some(cuenta) = self.presentes.remove(&sesion) {
                     if fin == FinDeSesion::Cierre && !self.presentes.values().any(|c| *c == cuenta) {
-                        self.presencia(&cuenta, false);
+                        self.presencia(sesion, &cuenta, false);
                     }
                 }
             }
@@ -247,7 +249,7 @@ impl Actor {
         // El jugador que abre su socket entra en el mundo antes de su foto: cancela la salida que tuviera pendiente o vuelve con su columna (Proyecciones §7.1).
         if rol == pb::TipoCliente::ClienteUnity {
             self.presentes.insert(sesion, cliente.clone());
-            self.presencia(&cliente, true);
+            self.presencia(sesion, &cliente, true);
         }
         let v = self.nucleo.version();
         let servidor_de_batalla = (rol == pb::TipoCliente::ClienteServidorBatalla).then(|| cliente.clone());
@@ -346,13 +348,13 @@ impl Actor {
             mensajes.extend(mensaje);
         }
         for a in avances {
-            self.mesa.avanzar(sesion, a, v, Vec::new(), None);
+            self.mesa.avanzar(&self.nucleo, sesion, a, v, Vec::new(), None);
         }
         // Al terminar de reanudar el cliente tiene cada plaza de sus ámbitos como está ahora (la de la `Foto`, la entera de la `Delta` o la que ya tenía, igual a la de hoy): contra ellas se calculan los
         // cambios que vienen.
         if let Some(s) = self.mesa.get(sesion) {
             let plazas = s.abiertos.keys().flat_map(|&a| plazas_de(&self.nucleo, a)).collect();
-            let campamento = s.abiertos.keys().find_map(|a| if let Ambito::Campamento(c) = a { Some(*c) } else { None }).and_then(|c| crate::proyeccion::interior::campamento_por_dentro(&self.nucleo, c, s.espectador()));
+            let campamento = s.abiertos.keys().find_map(|a| if let Ambito::Campamento(c) = a { Some(*c) } else { None }).and_then(|c| crate::proyeccion::interior::CampamentoVisto::de(&self.nucleo, c, s.espectador()));
             let s = self.mesa.get_mut(sesion).expect("existe");
             (s.plazas, s.campamento) = (plazas, campamento);
         }
@@ -378,13 +380,14 @@ impl Actor {
     /// Presencia por la conexión (Proyecciones §7.1): abrir el socket del jugador de Unity conecta a su héroe y cerrar el último lo desconecta, con la salida a los
     /// 2:30 de la caída (quien cierra sesión a propósito manda antes `cerrarSesion` y sale ya). La orden la da el servidor en nombre de la cuenta y no pasa por la
     /// sesión: un rechazo (sin héroe, ya conectado, ya fuera) no deja rastro. Un bot lleva su presencia con sus propias órdenes. El id de la petición lleva la
-    /// versión de antes, que una aceptada siempre sube: no se repite.
-    fn presencia(&mut self, cuenta: &str, conecta: bool) {
+    /// versión de antes, que una aceptada siempre sube: no se repite. Para el reparto es la orden de esa `sesion` (como el bot que la da él mismo): a los mapas de los
+    /// demás llega en el muestreo siguiente, y no al momento a todos con cada jugador que entra o sale (escalado, 2026-12-08).
+    fn presencia(&mut self, sesion: SesionId, cuenta: &str, conecta: bool) {
         let Some(heroe) = self.nucleo.heroe_de_cuenta(cuenta).map(|h| h.heroe.id) else { return };
         let (comando, que) = if conecta { (Comando::Conectarse { heroe }, "conecta") } else { (Comando::Desconectarse { heroe }, "desconecta") };
         let id = format!("presencia:{que}:v{}", self.nucleo.version());
         if self.nucleo.aplicar(Peticion::nueva(cuenta, &id, comando)).aceptada() {
-            self.distribuir(None);
+            self.distribuir(Some(sesion));
         }
     }
 
@@ -462,6 +465,12 @@ impl Actor {
         // El mundo puede no haber avanzado y el interior de una plaza sí (el paso de minuto no sube la versión): los registros que faltan son los de `entregada` a `hasta`, quizá ninguno.
         let registros = if hasta == self.entregada { Some(Vec::new()) } else { self.nucleo.cambios_desde(self.entregada).map(|r| r.collect::<Vec<&CambioVersion>>()) };
         let mut fase = self.carga.inicio_detalle();
+        // Lo que se ve (05 §3, decisiones del autor del 2026-10-24 y del 2026-12-08): en cada muestreo, todas las vistas; tras una orden, al momento solo la de quien la dio (la causalidad es
+        // suya) y las demás en el muestreo siguiente; tras un cambio que no viene de una orden, también en el muestreo siguiente (con miles de jugadores pasan varias cosas solas por segundo y
+        // cada una repasaba el mapa de todos); con el reloj parado (no hay muestreo que esperar), todas al momento.
+        let ahora = self.nucleo.ahora();
+        let parado = self.reloj.con(|r, _| r.pausado() || r.factor_milesimas() == 0);
+        let todas = ahora >= self.proxima_vista || (hasta != self.entregada && parado);
         match registros {
             Some(registros) => {
                 self.mesa.reasignar_heroes(&self.nucleo, registros.iter().copied());
@@ -495,7 +504,7 @@ impl Actor {
                 let mut cubos = self.mesa.repartir(&self.nucleo, registros.iter().copied(), None);
                 self.mesa.repartir_interior(&self.nucleo, &mut cubos);
                 let mut avances = Vec::new();
-                let mut proyectadas = ambitos::PlazasProyectadas::new();
+                let mut proyectadas = ambitos::Proyectadas::default();
                 for ((id, a), cubo) in cubos {
                     let Some(s) = self.mesa.get(id) else { continue };
                     let k = s.abiertos[&a];
@@ -506,18 +515,26 @@ impl Actor {
                     avances.push((id, a, version, plazas, campamento));
                 }
                 for (id, a, version, plazas, campamento) in avances {
-                    self.mesa.avanzar(id, a, version, plazas, campamento);
+                    self.mesa.avanzar(&self.nucleo, id, a, version, plazas, campamento);
                 }
                 self.carga.fase("derechos y deltas", fase);
                 fase = self.carga.inicio_detalle();
-                // Lo que `ADMIN` ve y no pasa por el registro (6G): los contadores de la tecnología y los Aedas itinerantes.
-                self.mesa.admin_al_dia(&self.nucleo, None, &mut envios);
-                // Y lo que cobra cada campamento a quien está dentro: los precios siguen al stock de las plazas y a la reputación, sin subir la versión.
-                self.mesa.campamentos_al_dia(&self.nucleo, None, &mut envios);
-                // Y el almacén local del pueblo a quien está dentro y es de su Facción (2026-10-29).
-                self.mesa.pueblos_al_dia(&self.nucleo, &mut envios);
-                // Y lo que el paso de minuto cambia de las plazas de su Facción, a cada `FACCION` (2026-11-04).
-                self.mesa.propias_al_dia(&self.nucleo, &mut envios);
+                // Lo que no pasa por el registro va como las vistas (2026-12-08, escalado: repasar todas las sesiones en cada reparto era lo que más ocupaba al actor con 1.000): a todas en
+                // cada muestreo, con el reloj parado o cuando una plaza da su paso de minuto (lo que más lo cambia), y a quien dio la orden, al momento.
+                let minutos = std::mem::replace(&mut self.minutos, self.nucleo.minutos_dados());
+                let repaso = if todas || parado || minutos != self.minutos { Some(None) } else { causante.map(Some) };
+                if let Some(solo) = repaso {
+                    // Lo que `ADMIN` ve (6G): los contadores de la tecnología y los Aedas itinerantes.
+                    self.mesa.admin_al_dia(&self.nucleo, solo, &mut envios);
+                    // Y lo que cobra cada campamento a quien está dentro: los precios siguen al stock de las plazas y a la reputación, sin subir la versión.
+                    self.mesa.campamentos_al_dia(&self.nucleo, solo, &mut envios);
+                    // Y el almacén local del pueblo a quien está dentro y es de su Facción (2026-10-29).
+                    self.mesa.pueblos_al_dia(&self.nucleo, solo, &mut envios);
+                }
+                // Y lo que el paso de minuto cambia de las plazas de su Facción, a cada `FACCION` (2026-11-04): una orden no lo cambia, así que solo con todas.
+                if repaso == Some(None) {
+                    self.mesa.propias_al_dia(&self.nucleo, &mut envios);
+                }
                 self.carga.fase("fuera del registro", fase);
             }
             None => {
@@ -528,24 +545,20 @@ impl Actor {
                 self.carga.fase("derechos y deltas", fase);
             }
         }
-        // Lo que se ve (05 §3, decisión del autor del 2026-10-24): en cada muestreo, todas las vistas; tras una orden, al momento solo la de quien la dio (la causalidad es suya) y las demás
-        // en el muestreo siguiente; tras un cambio que no viene de una orden, o con el reloj parado (no hay muestreo que esperar), todas al momento.
-        let ahora = self.nucleo.ahora();
-        let parado = self.reloj.con(|r, _| r.pausado() || r.factor_milesimas() == 0);
         // Los alijos a la vista del `HEROE` (6G) se renuevan igual, con la columna que anda.
         let inicio = self.carga.inicio();
-        let todas = ahora >= self.proxima_vista || (hasta != self.entregada && (causante.is_none() || parado));
-        if todas || hasta != self.entregada {
+        if todas || (hasta != self.entregada && causante.is_some()) {
             let solo = if todas { None } else { causante };
             let fase = self.carga.inicio_detalle();
             self.mesa.reconciliar_vistas(&self.nucleo, solo, &mut envios);
             self.carga.fase("vistas", fase);
             let fase = self.carga.inicio_detalle();
-            self.mesa.reconciliar_alijos(&self.nucleo, solo, &mut envios);
+            self.mesa.reconciliar_alijos(&self.nucleo, solo, causante, &mut envios);
             self.carga.fase("alijos", fase);
         }
         if todas {
             self.proxima_vista = siguiente_muestreo(ahora);
+            self.carga.muestreo();
         }
         self.carga.vistas(inicio);
         self.entregada = hasta;

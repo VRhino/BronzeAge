@@ -456,7 +456,7 @@ fn bots_con_bots_y_jugadores_con_jugadores_la_faccion_es_de_bots_si_su_rey_lo_es
     let (rey_bot, otro_bot, ana, bea) = (bot(&mut e, "b1"), bot(&mut e, "b2"), e.heroe("ana"), e.heroe("bea"));
     let (de_bots, de_jugadores) = (e.crear("b1", rey_bot, "Hatti"), e.crear("ana", ana, "Micenas"));
     assert!(e.n.es_faccion_de_bots(de_bots) && !e.n.es_faccion_de_bots(de_jugadores));
-    let pb = |e: &E, f: u32| (propios::faccion(&e.n, f).es_bot, propios::directorio_facciones(&e.n).facciones.iter().find(|x| x.id == ids::faccion(f)).unwrap().es_bot);
+    let pb = |e: &E, f: u32| (propios::faccion(&e.n, f).es_bot, propios::directorio_facciones(&e.n).iter().find(|x| x.id == ids::faccion(f)).unwrap().es_bot);
     assert_eq!((pb(&e, de_bots), pb(&e, de_jugadores)), ((true, true), (false, false)), "en la Facción y en el directorio");
     let rastro = e.n.hash_estado();
     assert_eq!(e.no("bea", Comando::SolicitarIngreso { heroe: bea, faccion: de_bots }), rechazos::FACCION_DE_BOTS);

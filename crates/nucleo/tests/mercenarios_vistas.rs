@@ -251,7 +251,7 @@ fn el_directorio_no_cuenta_a_los_marcados() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, plaza_id) = (e.bot("bot-1"), e.plaza);
-    let ciudadanos = |n: &Nucleo| propios::directorio_facciones(n).facciones.into_iter().find(|f| f.id == "f-1").expect("la Facción 1").ciudadanos;
+    let ciudadanos = |n: &Nucleo| propios::directorio_facciones(n).into_iter().find(|f| f.id == "f-1").expect("la Facción 1").ciudadanos;
     let (antes, miembros) = (ciudadanos(&e.n), propios::faccion(&e.n, 1).miembros.len());
     assert_eq!(antes as usize, miembros);
 
@@ -404,7 +404,7 @@ fn desde_fuera_del_campamento_no_se_ve_el_tablon() {
     let todo = Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) };
     let mirada = Mirada::de(&e.n, Perspectiva::Faccion(1));
     let vistos = mirada.contenido(Some(e.rey), todo, &BTreeMap::new());
-    let campamento = vistos.into_iter().find(|x| x.clave.0 == TipoEntidad::CampamentoMercenarios as i32 && x.clave.1 == ids::campamento(0));
+    let campamento = vistos.into_iter().find(|x| x.clave.0 == TipoEntidad::CampamentoMercenarios as i32 && x.clave.1 == 0);
     let Some(Cuerpo::CampamentoMercenarios(c)) = campamento.and_then(|x| x.cuerpo()) else { panic!("la vista lleva el campamento") };
     assert!(c.tablon.is_empty());
 }

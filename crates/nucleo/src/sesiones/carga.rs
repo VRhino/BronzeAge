@@ -48,6 +48,8 @@ impl Red {
 struct Ventana {
     ocupado: Duration,
     vistas: Duration,
+    /// Las veces que se pusieron al día las vistas de todas las sesiones (cada 250 ms de mundo y, con el reloj parado, en cada cambio).
+    muestreos: u32,
     /// Lo que tardó cada orden, en microsegundos.
     ordenes: Vec<u32>,
     fila_maxima: usize,
@@ -102,6 +104,10 @@ impl Medidor {
         if let Some(i) = inicio {
             self.v.vistas += i.elapsed();
         }
+    }
+
+    pub fn muestreo(&mut self) {
+        self.v.muestreos += 1;
     }
 
     pub fn fila(&mut self, esperando: usize) {
@@ -191,6 +197,7 @@ impl Medidor {
             "segundos": redondear(s, 1),
             "actor_ocupado_pct": pct(v.ocupado),
             "vistas_pct": pct(v.vistas),
+            "muestreos_por_s": redondear(f64::from(v.muestreos) / s, 1),
             "ordenes": v.ordenes.len(),
             "ordenes_por_s": redondear(v.ordenes.len() as f64 / s, 1),
             "orden_ms": { "media": media, "p50": percentil(0.50), "p95": percentil(0.95), "p99": percentil(0.99), "max": percentil(1.0) },

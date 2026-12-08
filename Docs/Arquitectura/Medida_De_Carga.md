@@ -48,6 +48,7 @@ Las dos piden un administrador, como el resto de `/v1/admin/`.
   "segundos": 10.0,
   "actor_ocupado_pct": 42.5,
   "vistas_pct": 31.2,
+  "muestreos_por_s": 4.3,
   "ordenes": 180,
   "ordenes_por_s": 18.0,
   "orden_ms": { "media": 3.6, "p50": 3.1, "p95": 9.8, "p99": 14.2, "max": 22.4 },
@@ -78,6 +79,7 @@ Las dos piden un administrador, como el resto de `/v1/admin/`.
 | `segundos` | lo que duró de verdad la ventana |
 | `actor_ocupado_pct` | parte de la ventana en que el actor estuvo trabajando (órdenes, avanzar el mundo, repartir, peticiones). Cerca de 100 es que no da abasto |
 | `vistas_pct` | la parte de la ventana que se fue en poner al día las `VISTA` y los alijos del `HEROE` (incluida en la anterior) |
+| `muestreos_por_s` | las veces por segundo que se pusieron al día las `VISTA` de todas las sesiones: 4 por el muestreo de 250 ms con el reloj a ×1 (hasta el 2026-12-08, además una por cada cambio del mundo que no venía de una orden: con 2.000 bots eran 17) |
 | `ordenes`, `ordenes_por_s` | las órdenes de jugador atendidas |
 | `orden_ms` | lo que tardó cada orden, desde que el actor la saca de la fila hasta que reparte su resultado |
 | `fila_maxima` | cuántos mensajes llegó a haber esperando al actor a la vez |
@@ -176,7 +178,10 @@ saludo).
 - Para comparar un cambio, graba la misma ventana antes y después (la pestaña «Tráfico» tiene «Grabar», que da las
   medias en JSON).
 - El banco `crates/nucleo/tests/carga.rs` imprime el mismo desglose (con la misma función) en su escenario fijo de
-  500 sesiones, sin red.
+  500 sesiones, sin red. Desde el 2026-12-08 tiene además `entrar_y_salir_de_campamentos_con_muchas_sesiones`: lo
+  que le cuesta al actor que un jugador salga de su campamento y vuelva a entrar con 200 jugadores en 10
+  campamentos, 200 en uno y 1.000 en 10
+  (`cargo test --release -p nucleo --test carga entrar_y_salir -- --ignored --nocapture`).
 - Para medir sin la página: `BRONZEAGE_NICK=<admin> BRONZEAGE_CLAVE=<clave> node scripts/medir-trafico.mjs [servidor] [segundos] [salida.json]`
   lee cada segundo durante N segundos (120 por defecto) y escribe las medias por segundo de todo, el reparto por bot
   y la serie de cada segundo. Las medidas se guardan fuera de git, en `target/medidas-trafico/`.

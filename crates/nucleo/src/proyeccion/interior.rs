@@ -14,7 +14,7 @@
 //! su huella); la prioridad de un edificio en cola es su puntuación, recortada a 32 bits; la fuente de una Leñera se nombra `parcela-<n>`; de los edificios fijos de un campamento (taberna, mercado...) el motor solo conoce sus viviendas y su edificio militar; las celdas de cada recinto van enteras con su
 //! `avance` (el cliente deduce las que están en pie y las que faltan) y el progreso de una mejora de recinto no se dibuja.
 
-use super::propios::{batalla_sobre, cantidades, celdas, constante, existencia};
+use super::propios::{batalla_sobre, cantidades, celdas, constante, existencia, Espectador};
 use super::{ficha_de_asentamiento, ids, punto};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
@@ -23,6 +23,8 @@ use asentamiento::recetas_unicas::insumo_activo;
 use asentamiento::recurso::TODOS;
 use contrato::v1 as pb;
 use militar::presencia::Ubicacion;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 fn ritmo_en_escalones(valor: base::Mil, tendencia: base::Mil, maximo: Option<base::Mil>) -> pb::Ritmo {
     pb::Ritmo { en_escalones: true, maximo, minimo: Some(0), por_minuto: tendencia, ..constante(valor) }
@@ -286,11 +288,9 @@ pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) ->
 pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
     let e = n.estado();
     let (mr, cm) = (&e.reglas.economia.militar, &e.reglas.economia.comercio);
-    let (puerta, origen) = (n.puerta_de_campamento(c)?, n.origen_de_campamento(c)?);
     let reclutas = n.reclutas_de(c);
     let stock = n.stock_de_campamento(c)?;
     let mercado = &e.comercio.mercenarios.mercado;
-    let militar = n.edificio_militar(c)?.nombre().to_owned();
     let residente = |h: &crate::estado_militar::HeroeNucleo| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c));
     let prestamos = n.heroes().flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.prestada == Some(c)).map(|s| ids::escuadra(s.id));
     // Los que están dentro ahora: residentes y visitantes.
@@ -302,15 +302,6 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
         trazado: Some(trazado_de_vista(&planta.vista)),
         empalizada: planta.muro.iter().map(rect).collect(),
         empalizada_puerta: planta.puerta.iter().map(rect).collect(),
-        id: ids::campamento(c),
-        version: n.version_de(Clase::Campamento, u64::from(c)),
-        posicion: Some(punto(puerta)),
-        origen,
-        // Los fijos y el militar, en el orden del TypeScript (`[...edificiosFijos, militar]`: taberna, las viviendas y el mercado; paridad P7), y la Armería de nivel 1 (2026-11-19).
-        edificios: std::iter::once("taberna".to_owned())
-            .chain(std::iter::repeat_n("vivienda".to_owned(), mr.mercenarios.viviendas))
-            .chain(["mercado".to_owned(), militar, "armeria".to_owned()])
-            .collect(),
         residentes_ids: n.heroes().filter(|h| residente(h)).map(|h| ids::heroe(h.heroe.id)).collect(),
         eligieron_como_inicial: n.eligieron_como_inicial(c),
         bandidos_en_ms: e.combate.anillos.get(&c).copied(),
@@ -329,62 +320,192 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
         prestamos_ids: prestamos.collect(),
         tropas_ofrecidas: n.tropas_del_campamento(c)?.into_iter().map(|t| t.nombre().to_owned()).collect(),
         cupo_diario: Some(cantidades(cm.mercenarios.cupo_diario.iter().map(|(&r, &v)| (r, v)))),
+        ..campamento_de_fuera(n, c)?
+    })
+}
+
+/// El campamento como se pinta en el mapa desde fuera (`VISTA`; tanda 5 de tráfico, 2026-12-07): dónde está, de qué origen son sus tiendas y sus edificios. Sin la planta ni quién
+/// está dentro, que cuestan y no se pintan: cada entrada o salida de un héroe lo manda de nuevo a todo el que lo tiene a la vista (escalado, 2026-12-08).
+pub fn campamento_de_fuera(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
+    let (puerta, origen) = (n.puerta_de_campamento(c)?, n.origen_de_campamento(c)?);
+    let militar = n.edificio_militar(c)?.nombre().to_owned();
+    Some(pb::CampamentoMercenarios {
+        id: ids::campamento(c),
+        version: n.version_de(Clase::Campamento, u64::from(c)),
+        posicion: Some(punto(puerta)),
+        origen,
+        // Los fijos y el militar, en el orden del TypeScript (`[...edificiosFijos, militar]`: taberna, las viviendas y el mercado; paridad P7), y la Armería de nivel 1 (2026-11-19).
+        edificios: std::iter::once("taberna".to_owned())
+            .chain(std::iter::repeat_n("vivienda".to_owned(), n.estado().reglas.economia.militar.mercenarios.viviendas))
+            .chain(["mercado".to_owned(), militar, "armeria".to_owned()])
+            .collect(),
         ..Default::default()
     })
 }
 
 /// El campamento como lo ve quien está dentro (`CAMPAMENTO`) y la administración: el de [`campamento`] con su tablón de mercenarios y el fondo de refundación por Facción (lo de sus ciudadanos, §9.1; el contrato lo lleva
 /// por Facción, `f-N`). Cada sesión ve **solo el de su propia Facción**; la administración, el de todas (decisión del autor 5G-b-7). La `VISTA` no lo lleva: es lo que hay dentro.
-pub fn campamento_por_dentro(n: &Nucleo, c: u32, quien: super::propios::Espectador) -> Option<pb::CampamentoMercenarios> {
+pub fn campamento_por_dentro(n: &Nucleo, c: u32, quien: Espectador) -> Option<pb::CampamentoMercenarios> {
+    CampamentoVisto::de(n, c, quien).map(|v| v.entero())
+}
+
+/// El campamento de `CAMPAMENTO` como lo tiene un cliente, en dos partes que las sesiones **comparten** (escalado, 2026-12-08: con 200 dentro, cada sesión guardaba, copiaba y comparaba
+/// su campamento entero en cada entrada, salida o compra). Dos sesiones con la misma parte la tienen igual sin mirarla.
+#[derive(Clone)]
+pub struct CampamentoVisto {
+    /// Lo que es igual para todo el que mira ([`comun`]).
+    comun: Arc<pb::CampamentoMercenarios>,
+    /// Lo que depende de quién mira, y nada más ([`suyo`]).
+    suyo: Arc<pb::CampamentoMercenarios>,
+}
+
+impl CampamentoVisto {
+    /// El de ahora para `quien`, como va en su `Foto`.
+    pub fn de(n: &Nucleo, c: u32, quien: Espectador) -> Option<Self> {
+        Some(CampamentoVisto { comun: Arc::new(comun(n, c, quien == Espectador::Admin)?), suyo: Arc::new(suyo(n, c, Mira::de(n, c, quien))) })
+    }
+
+    fn entero(&self) -> pb::CampamentoMercenarios {
+        let s = &*self.suyo;
+        pb::CampamentoMercenarios { fondos: s.fondos.clone(), precios_mercado: s.precios_mercado.clone(), reclutables: s.reclutables.clone(), ..(*self.comun).clone() }
+    }
+}
+
+/// De qué depende lo que el campamento enseña distinto a cada uno ([`suyo`]): a la administración, los fondos de todas las Facciones; a un jugador, los de la suya y, si reside en él, los
+/// precios de reclutar, que salen de la reputación y las plazas de su Facción.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Mira {
+    Admin,
+    Jugador { faccion: Option<u32>, reside: bool },
+}
+
+impl Mira {
+    fn de(n: &Nucleo, c: u32, quien: Espectador) -> Self {
+        match quien {
+            Espectador::Admin => Mira::Admin,
+            Espectador::Heroe(h) => {
+                let h = h.and_then(|h| n.heroe(h));
+                Mira::Jugador { faccion: h.and_then(|h| h.faccion), reside: h.is_some_and(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c))) }
+            }
+        }
+    }
+}
+
+/// Lo del campamento por dentro que es igual para todo el que mira: el de [`campamento`] con su tablón de mercenarios ofrecidos (de fuera, la `VISTA`, no se ve) y, salvo para la
+/// administración, sin quién está dentro, que no lo enseña ninguna pantalla y viajaba entero cada vez que alguien entraba o salía (tanda 5 de tráfico, 2026-12-07).
+fn comun(n: &Nucleo, c: u32, admin: bool) -> Option<pb::CampamentoMercenarios> {
     let mut p = campamento(n, c)?;
-    let suya = match quien {
-        super::propios::Espectador::Admin => None,
-        super::propios::Espectador::Heroe(h) => Some(h.and_then(|h| n.heroe(h)).and_then(|h| h.faccion)),
-    };
-    let facciones: std::collections::BTreeSet<u32> =
-        n.estado().fundacion.fondos.get(&c).into_iter().flatten().filter_map(|(h, _)| n.heroe(*h).and_then(|h| h.faccion)).filter(|f| suya.is_none_or(|s| s == Some(*f))).collect();
-    p.fondos = facciones.into_iter().map(|f| (ids::faccion(f), n.fondo_de_faccion(c, f))).filter(|(_, m)| !m.is_empty()).map(|(f, m)| (f, cantidades(m))).collect();
-    // El tablón de los mercenarios ofrecidos es de lo de dentro: de fuera (la `VISTA`) no se ve.
     p.tablon = super::mercenarios::tablon(n, c);
-    if let super::propios::Espectador::Heroe(h) = quien {
-        (p.precios_mercado, p.reclutables) = lo_que_cobra(n, c, h);
-        // Quién está dentro no lo enseña ninguna pantalla y viajaba entero cada vez que alguien entraba o salía (tanda 5 de tráfico, 2026-12-07): solo para la administración.
+    if !admin {
         p.presentes_ids.clear();
     }
     Some(p)
 }
 
-/// El cambio del campamento `c` en `CAMPAMENTO` para un cliente que tiene `antes` (el que se le mandó por última vez), y el campamento que tendrá después, como [`cambio_de_plaza`] (2026-12-07,
-/// recorte de tráfico): con `antes`, un cambio **parcial con máscara** de lo que cambió (ninguno si nada cambió); sin `antes`, el campamento entero, que sustituye al suyo. Uno que ya no existe se quita.
-pub fn cambio_de_campamento(n: &Nucleo, c: u32, antes: Option<&pb::CampamentoMercenarios>, quien: super::propios::Espectador) -> (Option<pb::Cambio>, Option<pb::CampamentoMercenarios>) {
-    let cambio = |datos: pb::CampamentoMercenarios, reemplaza: bool, campos: Vec<String>| pb::Cambio {
-        tipo: pb::TipoCambio::CambioActualiza as i32,
-        entidad: pb::TipoEntidad::CampamentoMercenarios as i32,
-        id: ids::campamento(c),
-        datos: Some(pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::CampamentoMercenarios(datos)) }),
-        reemplaza,
-        campos,
-        ..Default::default()
+/// Lo del campamento `c` que depende de quién mira, y nada más (con su `id` y su `version`): los fondos de refundación de su Facción (la administración, los de todas) y, a un jugador, lo que
+/// le cobra ([`lo_que_cobra`]).
+fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
+    let de_quien = |f: &u32| match quien {
+        Mira::Admin => true,
+        Mira::Jugador { faccion, .. } => faccion == Some(*f),
     };
-    match (campamento_por_dentro(n, c, quien), antes) {
-        (None, _) => (Some(super::cambio_quita(pb::TipoEntidad::CampamentoMercenarios, ids::campamento(c))), None),
-        (Some(ahora), None) => (Some(cambio(ahora.clone(), true, Vec::new())), Some(ahora)),
-        (Some(ahora), Some(antes)) => (contrato::campamento::mascara(antes, &ahora).map(|(campos, datos)| cambio(datos, false, campos)), Some(ahora)),
+    let facciones: std::collections::BTreeSet<u32> = n.estado().fundacion.fondos.get(&c).into_iter().flatten().filter_map(|(h, _)| n.heroe(*h).and_then(|h| h.faccion)).filter(de_quien).collect();
+    let (precios_mercado, reclutables) = match quien {
+        Mira::Admin => Default::default(),
+        Mira::Jugador { faccion, reside } => lo_que_cobra(n, c, faccion, reside),
+    };
+    pb::CampamentoMercenarios {
+        id: ids::campamento(c),
+        version: n.version_de(Clase::Campamento, u64::from(c)),
+        fondos: facciones.into_iter().map(|f| (ids::faccion(f), n.fondo_de_faccion(c, f))).filter(|(_, m)| !m.is_empty()).map(|(f, m)| (f, cantidades(m))).collect(),
+        precios_mercado,
+        reclutables,
+        ..Default::default()
     }
 }
 
-/// Lo que el campamento `c` cobra a quien está dentro (2026-10-27): el precio de cada bien de su mercado (el de `comprar_en_campamento`, igual para todos) y, si `heroe` reside en él, cada
-/// tropa de su edificio militar con su precio para él y si está desbloqueada. Cambia sin que cambie la versión (el stock de las plazas, la reputación): la sesión lo compara en cada reparto.
-pub fn lo_que_cobra(n: &Nucleo, c: u32, heroe: Option<u64>) -> (std::collections::BTreeMap<String, i64>, Vec<pb::TropaDeCampamento>) {
+/// Un reparto de los campamentos entre las sesiones que los tienen por dentro (escalado, 2026-12-08): cada parte de cada campamento se proyecta una vez (lo común; lo suyo, una por
+/// [`Mira`]) y cada máscara se calcula una vez por cada par de partes distintas, la que tiene el cliente y la de ahora. Con todos al día, a una sesión le cuesta comparar dos punteros.
+#[derive(Default)]
+pub struct CampamentosRepartidos {
+    /// Por campamento y si mira la administración; `None`: ya no existe.
+    comunes: BTreeMap<(u32, bool), Option<Arc<pb::CampamentoMercenarios>>>,
+    suyos: BTreeMap<(u32, Mira), Arc<pb::CampamentoMercenarios>>,
+    /// Por las direcciones de la parte de antes y la de ahora, que se guardan con su máscara para que sigan vivas (una dirección liberada se reutiliza).
+    mascaras: BTreeMap<(usize, usize), (Arc<pb::CampamentoMercenarios>, Arc<pb::CampamentoMercenarios>, Mascara)>,
+}
+
+type Mascara = Option<(Vec<String>, pb::CampamentoMercenarios)>;
+
+impl CampamentosRepartidos {
+    fn suyo(&mut self, n: &Nucleo, c: u32, quien: Espectador) -> Arc<pb::CampamentoMercenarios> {
+        let mira = Mira::de(n, c, quien);
+        self.suyos.entry((c, mira)).or_insert_with(|| Arc::new(suyo(n, c, mira))).clone()
+    }
+
+    fn mascara(&mut self, antes: &Arc<pb::CampamentoMercenarios>, ahora: &Arc<pb::CampamentoMercenarios>) -> Mascara {
+        if Arc::ptr_eq(antes, ahora) {
+            return None;
+        }
+        let clave = (Arc::as_ptr(antes) as usize, Arc::as_ptr(ahora) as usize);
+        self.mascaras.entry(clave).or_insert_with(|| (antes.clone(), ahora.clone(), contrato::campamento::mascara(antes, ahora))).2.clone()
+    }
+
+    /// ¿Tiene el cliente lo suyo del campamento `c` (lo que le cobra y sus fondos) como está ahora? Cambia sin que cambie la versión (el stock de las plazas, la reputación): la sesión
+    /// lo pregunta en cada reparto.
+    pub fn lo_suyo_al_dia(&mut self, n: &Nucleo, c: u32, visto: &mut CampamentoVisto, quien: Espectador) -> bool {
+        let ahora = self.suyo(n, c, quien);
+        let igual = self.mascara(&visto.suyo, &ahora).is_none();
+        if igual {
+            // La de ahora, que comparte con las demás sesiones: en el reparto siguiente se comparan todas de una vez.
+            visto.suyo = ahora;
+        }
+        igual
+    }
+
+    /// El cambio del campamento `c` en `CAMPAMENTO` para un cliente que tiene `antes` (el que se le mandó por última vez), y el campamento que tendrá después, como [`cambio_de_plaza`] (2026-12-07,
+    /// recorte de tráfico): con `antes`, un cambio **parcial con máscara** de lo que cambió (ninguno si nada cambió); sin `antes`, el campamento entero, que sustituye al suyo. Uno que ya no existe se quita.
+    pub fn cambio(&mut self, n: &Nucleo, c: u32, antes: Option<&CampamentoVisto>, quien: Espectador) -> (Option<pb::Cambio>, Option<CampamentoVisto>) {
+        let cambio = |datos: pb::CampamentoMercenarios, reemplaza: bool, campos: Vec<String>| pb::Cambio {
+            tipo: pb::TipoCambio::CambioActualiza as i32,
+            entidad: pb::TipoEntidad::CampamentoMercenarios as i32,
+            id: ids::campamento(c),
+            datos: Some(pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::CampamentoMercenarios(datos)) }),
+            reemplaza,
+            campos,
+            ..Default::default()
+        };
+        let admin = quien == Espectador::Admin;
+        let Some(comun) = self.comunes.entry((c, admin)).or_insert_with(|| comun(n, c, admin).map(Arc::new)).clone() else {
+            return (Some(super::cambio_quita(pb::TipoEntidad::CampamentoMercenarios, ids::campamento(c))), None);
+        };
+        let ahora = CampamentoVisto { comun, suyo: self.suyo(n, c, quien) };
+        let Some(antes) = antes else { return (Some(cambio(ahora.entero(), true, Vec::new())), Some(ahora)) };
+        let parcial = match (self.mascara(&antes.comun, &ahora.comun), self.mascara(&antes.suyo, &ahora.suyo)) {
+            (None, None) => None,
+            (Some((campos, datos)), None) | (None, Some((campos, datos))) => Some(cambio(datos, false, campos)),
+            (Some((comunes, mut datos)), Some((suyos, de_suyo))) => {
+                contrato::campamento::aplicar(&mut datos, &de_suyo, &suyos);
+                // En el orden del contrato, como la máscara del campamento entero.
+                let campos = contrato::campamento::todos_los_campos().into_iter().filter(|x| comunes.contains(x) || suyos.contains(x)).collect();
+                Some(cambio(datos, false, campos))
+            }
+        };
+        (parcial, Some(ahora))
+    }
+}
+
+/// Lo que el campamento `c` cobra a quien está dentro (2026-10-27): el precio de cada bien de su mercado (el de `comprar_en_campamento`, igual para todos) y, si reside en él (`reside`), cada
+/// tropa de su edificio militar con su precio para los de su `faccion` y si está desbloqueada. Cambia sin que cambie la versión (el stock de las plazas, la reputación): la sesión lo compara en cada reparto.
+fn lo_que_cobra(n: &Nucleo, c: u32, faccion: Option<u32>, reside: bool) -> (BTreeMap<String, i64>, Vec<pb::TropaDeCampamento>) {
     let e = n.estado();
     let (cr, mr) = (&e.reglas.economia.comercio, &e.reglas.economia.militar);
     let Some(stock) = n.stock_de_campamento(c) else { return Default::default() };
     let tabla = n.tabla_de_precios();
     let precios = stock.stock.keys().filter_map(|&r| Some((r.nombre().to_owned(), comercio::mercenarios::precio_unitario(&cr.mercenarios, tabla.precio(r))?))).collect();
-    let residente = heroe.filter(|&h| n.heroe(h).is_some_and(|x| x.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c))));
-    let reclutables = residente
-        .and_then(|h| {
-            let (factor, sin_plazas) = n.condiciones_de_recluta(h, n.ahora());
+    let reclutables = reside
+        .then(|| {
+            let (factor, sin_plazas) = n.condiciones_de_recluta_de(faccion, n.ahora());
             let tropas = n.tropas_del_edificio_de_campamento(c)?;
             Some(
                 tropas
@@ -402,6 +523,7 @@ pub fn lo_que_cobra(n: &Nucleo, c: u32, heroe: Option<u64>) -> (std::collections
                     .collect(),
             )
         })
+        .flatten()
         .unwrap_or_default();
     (precios, reclutables)
 }

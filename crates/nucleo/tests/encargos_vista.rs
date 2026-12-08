@@ -253,7 +253,7 @@ fn todo() -> Rect {
 
 /// Lo que la Facción `f` tiene en su vista: cada entidad con su cuerpo.
 fn vista_de(n: &Nucleo, f: u32) -> BTreeMap<(i32, String), Cuerpo> {
-    Mirada::de(n, Perspectiva::Faccion(f)).contenido(None, todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.clave.clone(), v.cuerpo()?))).collect()
+    Mirada::de(n, Perspectiva::Faccion(f)).contenido(None, todo(), &BTreeMap::new()).into_iter().filter_map(|v| v.cuerpo()).map(|c| (contrato::almacen::clave(&c), c)).collect()
 }
 
 #[test]
@@ -325,7 +325,7 @@ fn orden(e: &mut Escenario, plaza: u64, venta: bool, recurso: Recurso, cantidad:
 fn ordenes_en_vista(n: &Nucleo, f: u32, rect: Rect) -> Vec<String> {
     let mirada = Mirada::de(n, Perspectiva::Faccion(f));
     let v = mirada.contenido(None, rect, &BTreeMap::new());
-    v.into_iter().filter(|x| x.clave.0 == TipoEntidad::OrdenMercado as i32).map(|x| x.clave.1).collect()
+    v.into_iter().filter(|x| x.clave.0 == TipoEntidad::OrdenMercado as i32).map(|x| nucleo::proyeccion::ids::orden_de_mercado(x.clave.1)).collect()
 }
 
 #[test]

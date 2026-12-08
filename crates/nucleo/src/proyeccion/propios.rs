@@ -42,8 +42,6 @@ pub type Proyectada = (pb::TipoEntidad, String, Cuerpo);
 
 /// El id del estado de tecnología del mundo en el contrato (una sola entidad).
 pub const ID_ESTADO_TECNOLOGIA: &str = "tecnologia";
-/// El id de la única entidad `DIRECTORIO_FACCIONES` (en `VISTA`).
-pub const ID_DIRECTORIO_FACCIONES: &str = "facciones";
 
 /// Quién mira: el héroe de una sesión de jugador (`None` sin héroe) o la administración (`ADMIN`), que lo ve todo sin redactar menos lo que es secreto de cada jugador (los tokens de batalla).
 /// Decide lo que de una entidad depende de quién la mira: las peticiones de una convocatoria y lo que se ve de una batalla.
@@ -876,11 +874,10 @@ pub(super) fn sigilo(s: &politica::sigilo::Sigilo) -> pb::Sigilo {
     }
 }
 
-/// El directorio público de las Facciones (2026-10-29, `VISTA`, entidad `DIRECTORIO_FACCIONES` con id [`ID_DIRECTORIO_FACCIONES`]): todas, por id ascendente, cada una con lo justo para
+/// El directorio público de las Facciones (2026-10-29, `VISTA`, una entidad `FACCION_DEL_DIRECTORIO` por Facción desde el 2026-12-08): todas, por id ascendente, cada una con lo justo para
 /// listarla. Lo pidió el autor para que quien ya tiene Facción vea también las que no nombra lo que ve (las de sin contacto, solo así).
-pub fn directorio_facciones(n: &Nucleo) -> pb::DirectorioFacciones {
-    let facciones = n
-        .estado()
+pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
+    n.estado()
         .politica
         .facciones
         .iter()
@@ -895,8 +892,7 @@ pub fn directorio_facciones(n: &Nucleo) -> pb::DirectorioFacciones {
             derrotada: x.derrota.is_some(),
             es_bot: n.es_faccion_de_bots(x.id),
         })
-        .collect();
-    pb::DirectorioFacciones { facciones }
+        .collect()
 }
 
 /// La forma pública de otra Facción (5H, `VISTA`; Proyecciones §6: «facciones: públicas en la ficción»): la Facción sin su experiencia, su capital ni cuándo la designó (dónde está su capital es

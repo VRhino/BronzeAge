@@ -289,6 +289,9 @@ pub struct Nucleo {
     recuperado: bool,
     /// Memos del viaje de las caravanas (rutas y atracción de la red): funciones puras del estado, no entran en el hash ni en las fotos.
     cache: viaje::CacheViaje,
+    /// La planta de cada campamento ya trazada (`planta_de_campamento`): función pura de las reglas, la semilla y su índice, y trazarla cuesta del orden de 1 ms. Se pedía una vez por
+    /// sesión en cada cambio del campamento (escalado, 2026-12-08). No entra en el hash ni en las fotos.
+    plantas: std::sync::RwLock<BTreeMap<u32, Arc<crate::urbanismo::PlantaCampamento>>>,
     /// El espacio del mundo (rejilla de encuentros y perseguidores): se reconstruye del estado, no entra en el hash ni en las fotos.
     espacio: espacio::Espacio,
     /// La versión que trae la última suma de un hecho a los contadores de los logros (`contar`, `subir_record`): suben sin tocar nada del `HEROE`, y quien reanuda desde antes los recibe
@@ -435,6 +438,7 @@ impl Nucleo {
             avisos: Vec::new(),
             recuperado: false,
             cache: viaje::CacheViaje::default(),
+            plantas: Default::default(),
             espacio: espacio::Espacio::nuevo(),
             contadores_en: 0,
             siguiendo: Vec::new(),
@@ -759,6 +763,11 @@ impl Nucleo {
     pub fn version_interior(&self, id: u64) -> Option<u64> {
         let eco = &self.estado.asentamientos.get(&id)?.economia;
         Some(((eco.ultimo_minuto - eco.fundado_en) / base::MS_POR_MINUTO).max(0) as u64)
+    }
+
+    /// La suma del último paso de minuto de todas las plazas: cambia cuando alguna da un paso. Con ella las sesiones saben si hay interior nuevo que repartir sin mirar plaza por plaza.
+    pub(crate) fn minutos_dados(&self) -> i64 {
+        self.estado.asentamientos.values().map(|a| a.economia.ultimo_minuto).sum()
     }
 
     // ───────────────────────────── Reglas de las columnas ─────────────────────────────

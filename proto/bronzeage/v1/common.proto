@@ -194,9 +194,11 @@ enum TipoEntidad {
   // El estado de tecnología del mundo (sistema 6, 6G), una sola entidad con id `tecnologia`: en `HEROE`, su forma pública (la Era, los logros
   // cumplidos sin decir qué abren, los descubrimientos ya cantados y, desde el 2026-11-06, los contadores en curso); en `ADMIN`, entero, con qué tecnología abre cada logro.
   ESTADO_TECNOLOGIA = 34;
-  // El directorio público de todas las Facciones (2026-10-29, ámbito `VISTA`), una sola entidad con id `facciones`: de cada una, lo justo para listarla
+  reserved 35;                           // antes `DIRECTORIO_FACCIONES`, una sola entidad con todas las Facciones: desde el 2026-12-08, una por Facción
+  // El directorio público de todas las Facciones (2026-10-29, ámbito `VISTA`): una entidad por Facción, con su id (`f-N`), y de cada una lo justo para listarla
   // (nombre, sigilo, nivel, cuántos ciudadanos tiene y si está derrotada). La forma pública completa sigue llegando como `FACCION` de las que nombra lo que se ve.
-  DIRECTORIO_FACCIONES = 35;
+  // Hasta el 2026-12-08 era una sola entidad con todas, y viajaba entera a todo el mundo cada vez que cambiaba una (225 KB/s con 1.000 jugadores).
+  FACCION_DEL_DIRECTORIO = 36;
 }
 
 // Ámbito de suscripción de una sesión. El servidor suscribe solo lo que corresponde al héroe (jamás lo pide el cliente):

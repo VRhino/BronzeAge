@@ -1024,6 +1024,15 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     let n = w.parar().await;
     let sin_quien = interior::campamento(&n, 0).map(|k| pb::CampamentoMercenarios { presentes_ids: Vec::new(), ..k });
     assert_eq!(sin_quien, Some(pb::CampamentoMercenarios { precios_mercado: Default::default(), reclutables: Vec::new(), ..c }), "lo que cobra solo va dentro");
+
+    // Las sesiones guardan el campamento en dos partes compartidas, lo común y lo de cada uno (escalado, 2026-12-08): con las dos cambiadas a la vez (de lo que ve la administración a lo
+    // que ve beto: quién está dentro y lo que le cobra), el cambio es el de la máscara del campamento entero.
+    let (admin, beto) = (nucleo::proyeccion::propios::Espectador::Admin, nucleo::proyeccion::propios::Espectador::Heroe(Some(x.beto)));
+    let (cambio, _) = interior::CampamentosRepartidos::default().cambio(&n, 0, interior::CampamentoVisto::de(&n, 0, admin).as_ref(), beto);
+    let (campos, datos) = contrato::campamento::mascara(&interior::campamento_por_dentro(&n, 0, admin).unwrap(), &interior::campamento_por_dentro(&n, 0, beto).unwrap()).expect("cambia");
+    assert!(campos.contains(&s("presentes_ids")) && campos.contains(&s("precios_mercado")), "{campos:?}");
+    let cambio = cambio.expect("el cambio");
+    assert_eq!((cambio.campos, cambio.datos.and_then(|d| d.cuerpo)), (campos, Some(pb::entidad::Cuerpo::CampamentoMercenarios(datos))));
 }
 
 // ───────────────────────────── 6. Reanudación y «foto + deltas = foto final» ─────────────────────────────

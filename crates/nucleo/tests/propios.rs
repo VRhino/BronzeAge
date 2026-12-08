@@ -1239,3 +1239,44 @@ async fn la_plaza_propia_en_su_faccion_llega_cada_minuto_solo_con_lo_que_cambio_
     assert_eq!(de_beto.diferencias(&foto), "", "foto + deltas = foto final");
     w.parar().await;
 }
+
+// ───────────────────────────── Lo de fuera del registro, como las vistas ─────────────────────────────
+
+/// Lo que no pasa por el registro va como las vistas (2026-12-08, escalado): los contadores que suben con las órdenes de otros llegan a `ADMIN` juntos, en el muestreo siguiente y no con
+/// cada orden; a quien da una orden, al momento.
+#[tokio::test]
+async fn lo_de_fuera_del_registro_llega_junto_en_el_muestreo_y_al_momento_a_quien_da_una_orden() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let reclutas = [("ana", x.a, x.ana), ("dora", x.a, x.dora), ("gus", x.b, x.gus)];
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    // Cada uno recluta en su plaza: sube un contador de los logros.
+    let mut ordenes = Vec::new();
+    for (cuenta, plaza, heroe) in reclutas {
+        let recluta = pb::OrdenReclutarTropa { asentamiento_id: ids::asentamiento(plaza), heroe_id: ids::heroe(heroe), tropa_id: "milicia_lanceros".into(), origen: None };
+        ordenes.push((w.conectar(hola_con(cuenta, TipoCliente::ClienteUnity, &[])).await.0, orden::Cuerpo::ReclutarTropa(recluta)));
+    }
+    let factor = |f| orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "fijar_factor".into(), factor_milesimas: Some(f), hasta_ms: None });
+    let contadores = |mensajes: &[ms::Cuerpo]| deltas_de(mensajes, "ADMIN:").iter().flat_map(|d| &d.cambios).filter(|c| c.entidad == TipoEntidad::EstadoTecnologia as i32).count();
+
+    // Con el reloj casi parado el muestreo no llega durante la prueba: dos reclutas suben los contadores y `ADMIN` no los recibe con cada una, sino juntos con la orden que da él.
+    aceptada(&dar_todo(&mut admin_c, "lento", factor(1)).await.1);
+    for (c, recluta) in &mut ordenes[..2] {
+        aceptada(&dar_todo(c, "recluta", recluta.clone()).await.1);
+    }
+    assert_eq!(contadores(&pendiente(&mut admin_c).await), 1, "juntos y al momento, con su orden");
+
+    // Con el reloj en marcha le llegan solos, en el muestreo siguiente.
+    aceptada(&dar_todo(&mut admin_c, "normal", factor(1000)).await.1);
+    let (c, recluta) = &mut ordenes[2];
+    aceptada(&dar_todo(c, "recluta", recluta.clone()).await.1);
+    loop {
+        if let Some(m) = admin_c.esperar().await.cuerpo {
+            if contadores(&[m]) == 1 {
+                break;
+            }
+        }
+    }
+    w.parar().await;
+}

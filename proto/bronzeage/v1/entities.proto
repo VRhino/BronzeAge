@@ -1469,12 +1469,8 @@ message TecnologiaRevelada {
   repeated bool cumplidas = 3;
 }
 
-// El directorio público de las Facciones (2026-10-29, `VISTA`, id `facciones`): todas las que existen, por id ascendente, también la propia. Cambia solo
-// cuando nace o desaparece una Facción o cambia algo de lo que lleva (nombre, sigilo, nivel, número de ciudadanos, derrota, si es de bots).
-message DirectorioFacciones {
-  repeated FaccionDelDirectorio facciones = 1;
-}
-
+// Una Facción del directorio público (2026-10-29, `VISTA`; una entidad por Facción desde el 2026-12-08): llegan todas las que existen, también la propia.
+// Viaja solo la que nace o cambia algo de lo que lleva (nombre, sigilo, nivel, número de ciudadanos, derrota, si es de bots); la que desaparece sale con `QUITA`.
 message FaccionDelDirectorio {
   string id = 1;                         // `f-N`
   string nombre = 2;
