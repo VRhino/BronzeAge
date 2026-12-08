@@ -208,7 +208,7 @@ fn el_permanente_que_pasa_del_tope_se_rechaza_pero_un_temporal_no() {
 fn el_directorio_dice_cuantos_admite_cada_nivel() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let maximo = |n: &Nucleo| propios::directorio_facciones(n).facciones.iter().find(|f| f.id == "f-1").map(|f| (f.nivel, f.ciudadanos_maximo)).unwrap();
+    let maximo = |n: &Nucleo| propios::directorio_facciones(n).iter().find(|f| f.id == "f-1").map(|f| (f.nivel, f.ciudadanos_maximo)).unwrap();
     assert_eq!(maximo(&e.n), (1, 30));
     e.nivel(10);
     assert_eq!(maximo(&e.n), (10, 100));

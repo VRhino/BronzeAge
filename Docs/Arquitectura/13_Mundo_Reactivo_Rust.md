@@ -108,14 +108,17 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   dos partes compartidas, lo común y lo que depende de quién mira (`interior::CampamentoVisto`): en un reparto
   cada parte se proyecta una vez y cada máscara se calcula una vez (`interior::CampamentosRepartidos`). De la
   `VISTA`, lo que tiene cada cliente se pone al día en su sitio en cada muestreo, sin rehacerlo, y lo que es igual
-  para todas las perspectivas (dónde está cada columna, las Facciones y la huella del directorio) lo calcula una
+  para todas las perspectivas (dónde está cada columna y las Facciones) lo calcula una
   vez el muestreo (`vista::DeTodas`). La prueba con
   1.000 bots de ese día midió 63 ms por entrada en un campamento con 1.046 sesiones repartidas y 182 ms con 211
   en el mismo; el banco da ahora 5 ms y 3 ms. Y lo que no pasa por el registro (lo de `ADMIN`, lo que cobra el
   campamento, el almacén del pueblo y lo que el paso de minuto cambia de las plazas propias) ya no se repasa para
   todas las sesiones en cada reparto, sino como la `VISTA`: para todas en cada muestreo, con el reloj parado o
   cuando una plaza da su paso de minuto, y para quien da una orden, al momento (con 1.060 bots en el PC del autor
-  era lo que más ocupaba al actor: 303 ms por segundo con 169 órdenes por segundo).
+  era lo que más ocupaba al actor: 303 ms por segundo con 169 órdenes por segundo). Y dos listas que viajaban
+  enteras a todos dejan de hacerlo: el directorio de Facciones es una entidad por Facción y viaja solo la que
+  cambia (era el 39 % del tráfico con 1.000 bots), y los contadores de tecnología en curso llegan a cada `HEROE`
+  como mucho una vez por minuto (a quien da una orden, al momento).
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
   solo si una medición lo exige. Las entidades se diseñan con afinidad a una región para poder hacerlo sin rehacer.
 - **Números:** posiciones y tiempos en **punto fijo** (`i64`), no `f64`, para que las reproducciones sean idénticas

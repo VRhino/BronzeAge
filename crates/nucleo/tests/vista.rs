@@ -223,7 +223,9 @@ fn id_de(c: &Cuerpo) -> String {
 /// ese tramo mientras le dure), así que no se comparan.
 fn proyeccion(n: &Nucleo, p: Perspectiva, viewer: u64, r: Rect) -> (BTreeMap<(i32, String), Cuerpo>, Option<pb::NieblaProyectada>) {
     let m = Mirada::de(n, p);
-    let entidades = m.contenido(Some(viewer), r, &BTreeMap::new()).into_iter().filter_map(|x| Some((x.clave.clone(), x.cuerpo()?))).collect();
+    let mut entidades: BTreeMap<(i32, String), Cuerpo> = m.contenido(Some(viewer), r, &BTreeMap::new()).into_iter().filter_map(|x| Some((x.clave.clone(), x.cuerpo()?))).collect();
+    // Y el directorio de las Facciones, que es igual para todos y lo reparte la sesión.
+    entidades.extend(nucleo::proyeccion::propios::directorio_facciones(n).into_iter().map(|f| ((TipoEntidad::FaccionDelDirectorio as i32, f.id.clone()), Cuerpo::FaccionDelDirectorio(f))));
     (sin_tramos(entidades), m.niebla().cloned())
 }
 
@@ -729,39 +731,51 @@ fn coste_de_la_vista_con_300_columnas_y_30_facciones() {
 
 // ───────────────────────────── El directorio de las Facciones (2026-10-29) ─────────────────────────────
 
-#[test]
-fn el_directorio_lleva_todas_las_facciones_a_quien_tiene_faccion_y_solo_vuelve_a_viajar_si_cambia_lo_que_lleva() {
+/// Una entidad por Facción (2026-12-08, escalado): la foto las trae todas y después viaja solo la que cambia, a todo el que tiene el mapa abierto.
+#[tokio::test]
+async fn el_directorio_lleva_todas_las_facciones_a_quien_tiene_faccion_y_solo_vuelve_a_viajar_la_que_cambia() {
     let m = con_mundo!();
-    let mut x = escenario(m);
-    let directorio = |n: &Nucleo| {
-        let m = Mirada::de(n, Perspectiva::Faccion(1));
-        let c = m.contenido(None, todo(), &BTreeMap::new());
-        let d = c.iter().find(|v| v.clave == (TipoEntidad::DirectorioFacciones as i32, "facciones".to_owned())).expect("el directorio va siempre en la vista");
-        let Some(Cuerpo::DirectorioFacciones(cuerpo)) = d.cuerpo() else { panic!("su cuerpo") };
-        let publicas: Vec<String> = c.iter().filter(|v| v.clave.0 == TipoEntidad::Faccion as i32).map(|v| v.clave.1.clone()).collect();
-        (d.sello, cuerpo, publicas)
-    };
+    let x = escenario(m);
+    let (centro, radio, dora) = (x.centro, x.radio, x.dora);
     let todas: Vec<String> = x.n.estado().politica.facciones.iter().map(|f| ids::faccion(f.id)).collect();
     assert!(todas.len() >= 3, "{todas:?}");
-    let (sello, d, publicas) = directorio(&x.n);
-    assert_eq!(d.facciones.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), todas, "todas, también la propia y las que no nombra lo que ve");
-    assert!(!publicas.contains(&"f-3".to_owned()), "la forma pública completa sigue siendo solo de las que nombra lo que ve: {publicas:?}");
-    let f1 = &d.facciones[0];
-    assert_eq!((f1.ciudadanos, f1.derrotada, f1.sigilo.is_some()), (x.n.estado().politica.facciones.get(1).unwrap().ciudadanos.len() as u32, false, true));
-    // Una solicitud de ingreso cambia la Facción pero no el directorio: no viaja otra vez.
-    let dora = x.dora;
-    x.ok("dora", Comando::SolicitarIngreso { heroe: dora, faccion: 2 });
-    assert_eq!(directorio(&x.n).0, sello);
-    // Su nivel, sí.
-    x.ok("admin", Comando::FijarNivelFaccion { faccion: 2, nivel: 3 });
-    let (sello2, d, _) = directorio(&x.n);
-    assert_ne!(sello2, sello);
-    assert_eq!(d.facciones.iter().find(|f| f.id == "f-2").unwrap().nivel, 3);
+    let ciudadanos_f1 = x.n.estado().politica.facciones.get(1).unwrap().ciudadanos.len() as u32;
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    ana_c.enviar(rect(Punto::new(centro.x - radio, centro.y - radio), Punto::new(centro.x + radio, centro.y + radio))).await;
+    let mut de_ana = Cliente::default();
+    de_ana.aplicar(&[ana_c.esperar().await.cuerpo.unwrap()], "VISTA:f-1");
+    let del_directorio = |c: &Cliente| -> Vec<pb::FaccionDelDirectorio> { c.entidades.values().filter_map(|x| if let Cuerpo::FaccionDelDirectorio(f) = x { Some(f.clone()) } else { None }).collect() };
+    let d = del_directorio(&de_ana);
+    assert_eq!(d.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), todas, "todas, también la propia y las que no nombra lo que ve");
+    assert!(de_ana.get(TipoEntidad::Faccion, "f-3").is_none(), "la forma pública completa sigue siendo solo de las que nombra lo que ve");
+    assert_eq!((d[0].ciudadanos, d[0].derrotada, d[0].sigilo.is_some()), (ciudadanos_f1, false, true));
+    // Una solicitud de ingreso cambia la Facción pero no lo que el directorio lleva de ella: no viaja.
+    let (mut dora_c, _, _) = w.conectar(hola("ok:dora", TipoCliente::ClienteUnity)).await;
+    let solicitud = orden::Cuerpo::SolicitarIngreso(pb::OrdenSolicitarIngreso { faccion_id: "f-2".into() });
+    assert_eq!(directorio_tras(&mut dora_c, "d1", solicitud, &mut ana_c, &mut de_ana).await, Vec::<String>::new());
+    // Su nivel, sí: viaja ella y ninguna más.
+    let mut nivel = admin("fijar_nivel_faccion", &[("faccion_id", "f-2")]);
+    if let orden::Cuerpo::Administracion(o) = &mut nivel {
+        o.parametros.as_mut().unwrap().fields.insert("nivel".into(), prost_types::Value { kind: Some(prost_types::value::Kind::NumberValue(3.0)) });
+    }
+    assert_eq!(directorio_tras(&mut admin_c, "d2", nivel, &mut ana_c, &mut de_ana).await, ["f-2"]);
+    assert_eq!(del_directorio(&de_ana).iter().find(|f| f.id == "f-2").unwrap().nivel, 3);
     // Y una Facción nueva.
-    x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: dora, faccion: Some(9) });
-    let (sello3, d, _) = directorio(&x.n);
-    assert_ne!(sello3, sello2);
-    assert!(d.facciones.iter().any(|f| f.id == "f-9" && f.ciudadanos == 1));
+    let nueva = admin("fijar_faccion_de_heroe", &[("heroe_id", &ids::heroe(dora)), ("faccion_id", "f-9")]);
+    assert_eq!(directorio_tras(&mut admin_c, "d3", nueva, &mut ana_c, &mut de_ana).await, ["f-9"]);
+    assert!(del_directorio(&de_ana).iter().any(|f| f.id == "f-9" && f.ciudadanos == 1));
+    w.parar().await;
+}
+
+/// Los ids de las Facciones del directorio que le llegan a ana (y quedan en su almacén) tras la orden de `quien`.
+async fn directorio_tras(quien: &mut ClientePrueba, peticion: &str, orden: orden::Cuerpo, ana_c: &mut ClientePrueba, de_ana: &mut Cliente) -> Vec<String> {
+    let (_, r) = dar_todo(quien, peticion, orden).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+    let llegado = pendiente(ana_c).await;
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    deltas.iter().flat_map(|d| &d.cambios).filter(|c| c.entidad == TipoEntidad::FaccionDelDirectorio as i32).map(|c| c.id.clone()).collect()
 }
 
 #[test]

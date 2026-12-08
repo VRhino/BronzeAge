@@ -551,7 +551,7 @@ impl Actor {
             self.mesa.reconciliar_vistas(&self.nucleo, solo, &mut envios);
             self.carga.fase("vistas", fase);
             let fase = self.carga.inicio_detalle();
-            self.mesa.reconciliar_alijos(&self.nucleo, solo, &mut envios);
+            self.mesa.reconciliar_alijos(&self.nucleo, solo, causante, &mut envios);
             self.carga.fase("alijos", fase);
         }
         if todas {

@@ -251,7 +251,7 @@ fn el_directorio_no_cuenta_a_los_marcados() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, plaza_id) = (e.bot("bot-1"), e.plaza);
-    let ciudadanos = |n: &Nucleo| propios::directorio_facciones(n).facciones.into_iter().find(|f| f.id == "f-1").expect("la Facción 1").ciudadanos;
+    let ciudadanos = |n: &Nucleo| propios::directorio_facciones(n).into_iter().find(|f| f.id == "f-1").expect("la Facción 1").ciudadanos;
     let (antes, miembros) = (ciudadanos(&e.n), propios::faccion(&e.n, 1).miembros.len());
     assert_eq!(antes as usize, miembros);
 

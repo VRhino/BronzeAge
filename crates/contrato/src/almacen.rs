@@ -63,8 +63,8 @@ pub fn clave(c: &Cuerpo) -> Clave {
         Cuerpo::Informe(x) => (TipoEntidad::InformePlaza, x.asentamiento_id.clone()),
         // 6G: el estado de tecnología del mundo (una sola entidad), los Aedas (`aeda-N` y `aeda-rN`, la misma clase) y los alijos a la vista.
         Cuerpo::EstadoTecnologia(_) => (TipoEntidad::EstadoTecnologia, "tecnologia".into()),
-        // 2026-10-29: el directorio de las Facciones (una sola entidad, en `VISTA`).
-        Cuerpo::DirectorioFacciones(_) => (TipoEntidad::DirectorioFacciones, "facciones".into()),
+        // 2026-10-29: el directorio de las Facciones (en `VISTA`; una entidad por Facción desde el 2026-12-08).
+        Cuerpo::FaccionDelDirectorio(x) => (TipoEntidad::FaccionDelDirectorio, x.id.clone()),
         Cuerpo::AedaItinerante(x) => (TipoEntidad::Aeda, x.id.clone()),
         Cuerpo::AedaResidente(x) => (TipoEntidad::Aeda, x.id.clone()),
         Cuerpo::Alijo(x) => (TipoEntidad::Alijo, x.id.clone()),
