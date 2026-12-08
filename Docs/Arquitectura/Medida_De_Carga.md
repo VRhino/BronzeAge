@@ -5,16 +5,18 @@ está en `crates/nucleo/src/sesiones/carga.rs`; los contadores de red, en `servi
 
 ## Qué mide
 
-El actor del núcleo (el único que escribe el mundo) mide su propio trabajo en **ventanas de 10 s de pared**. Al
-cerrar cada ventana escribe una línea `carga:` en el registro del servidor, la guarda como la última (la que da
-`GET /v1/admin/carga`) y vuelve a cero.
+El motor tiene dos clases de hilo y cada una mide su propio trabajo: el **hilo principal** (el único que escribe el
+mundo: aplica las órdenes y lo avanza) y los **repartidores** (cada uno con su réplica del núcleo y sus sesiones:
+reparten deltas, vistas, etc.). Se mide en **ventanas de 10 s de pared**. Al cerrar cada ventana, el hilo principal
+junta lo suyo con lo de todos los repartidores, escribe una línea `carga:` en el registro del servidor, la guarda como
+la última (la que da `GET /v1/admin/carga`) y vuelve a cero.
 
 Tiene dos niveles:
 
 - **Lo básico.** Está encendido salvo que el servidor arranque con `BRONZEAGE_CARGA=0`. Cuesta un par de lecturas
-  del reloj por mensaje del actor y unos contadores atómicos por mensaje de red.
-- **El detalle.** Está apagado hasta que la administración lo enciende en caliente. Añade el tiempo de cada fase del
-  reparto, las órdenes por tipo, las sesiones con el canal a medio llenar y una línea JSON por ventana en
+  del reloj por mensaje de cada hilo y unos contadores atómicos por mensaje de red.
+- **El detalle.** Está apagado hasta que la administración lo enciende en caliente. Añade el tiempo de cada fase,
+  las órdenes por tipo, las órdenes rechazadas, las sesiones con el canal a medio llenar y una línea JSON por ventana en
   `<partida>/carga.jsonl` (junto a la carpeta `mundo/` de la partida).
 
 Encender o apagar cualquiera de los dos empieza una ventana nueva. Con lo básico apagado no se mide nada y el
@@ -23,7 +25,7 @@ detalle tampoco corre.
 ## La línea del registro
 
 ```
-carga: actor ocupado 42.5 % (vistas 31.2 %); 180 órdenes en 10 s, p50 3.1 ms, p95 9.8 ms, p99 14.2 ms, la más lenta 22.4 ms; hasta 6 esperando en la fila; 120 sesiones, 118 con VISTA; red 85.3 KB/s
+carga: actor ocupado 42.5 % (repartidores 61.0 58.3 %; vistas 119.3 %); 180 órdenes en 10 s, p50 3.1 ms, p95 9.8 ms, p99 14.2 ms, la más lenta 22.4 ms; hasta 6 esperando en la fila; 120 sesiones, 118 con VISTA; red 85.3 KB/s
 ```
 
 ## Rutas de administración
@@ -47,7 +49,8 @@ Las dos piden un administrador, como el resto de `/v1/admin/`.
   "hasta_ms": 1762339200000,
   "segundos": 10.0,
   "actor_ocupado_pct": 42.5,
-  "vistas_pct": 31.2,
+  "repartidores_ocupado_pct": [61.0, 58.3],
+  "vistas_pct": 119.3,
   "muestreos_por_s": 4.3,
   "ordenes": 180,
   "ordenes_por_s": 18.0,
@@ -56,6 +59,7 @@ Las dos piden un administrador, como el resto de `/v1/admin/`.
   "sesiones": 120,
   "vistas": 118,
   "descartadas_por_canal_lleno": 0,
+  "replicas_rehechas": 0,
   "red": {
     "mensajes_por_s": 512.0,
     "kb_por_s_crudos": 310.4,
@@ -66,9 +70,10 @@ Las dos piden un administrador, como el resto de `/v1/admin/`.
     "kb_por_s_recibidos": 1.2
   },
   "detalle": {
-    "fases_ms": { "mundo": 120.0, "derechos y deltas": 40.0, "fuera del registro": 2.0, "vistas": 3120.0, "alijos": 80.0, "entregar": 15.0, "batallas": 0.5, "aplicar órdenes": 300.0 },
+    "fases_ms": { "mundo": 120.0, "derechos y deltas": 40.0, "fuera del registro": 2.0, "vistas": 3120.0, "alijos": 80.0, "entregar": 15.0, "batallas": 0.5, "aplicar órdenes": 300.0, "repetir": 210.0 },
     "ordenes_por_tipo": [ { "tipo": "MarcharA", "n": 90, "media_ms": 4.1, "max_ms": 22.4, "total_ms": 369.0 } ],
-    "canales_medio_llenos": 0
+    "canales_medio_llenos": 0,
+    "rechazos": [ { "tipo": "MarcharA", "codigo": "orden.no_disponible", "n": 12 } ]
   }
 }
 ```
@@ -77,27 +82,32 @@ Las dos piden un administrador, como el resto de `/v1/admin/`.
 |---|---|
 | `hasta_ms` | cuándo se cerró la ventana, en ms desde 1970 (pared) |
 | `segundos` | lo que duró de verdad la ventana |
-| `actor_ocupado_pct` | parte de la ventana en que el actor estuvo trabajando (órdenes, avanzar el mundo, repartir, peticiones). Cerca de 100 es que no da abasto |
-| `vistas_pct` | la parte de la ventana que se fue en poner al día las `VISTA` y los alijos del `HEROE` (incluida en la anterior) |
-| `muestreos_por_s` | las veces por segundo que se pusieron al día las `VISTA` de todas las sesiones: 4 por el muestreo de 250 ms con el reloj a ×1 (hasta el 2026-12-08, además una por cada cambio del mundo que no venía de una orden: con 2.000 bots eran 17) |
+| `actor_ocupado_pct` | parte de la ventana en que el hilo principal estuvo trabajando (aplicar órdenes, avanzar el mundo, peticiones). Cerca de 100 es que no da abasto |
+| `repartidores_ocupado_pct` | lo mismo de cada repartidor, por su índice (repartir, poner al día las `VISTA`, repetir en su réplica lo que aplicó el hilo principal). Cerca de 100 en uno es que ese no da abasto |
+| `vistas_pct` | la parte de la ventana que se fue en poner al día las `VISTA` y los alijos del `HEROE`, sumando todos los repartidores: con varios puede pasar de 100, porque es trabajo total (incluido en el ocupado de cada repartidor) |
+| `muestreos_por_s` | las veces por segundo que un repartidor puso al día las `VISTA` de sus sesiones (el máximo entre repartidores, que muestrean a la vez): 4 por el muestreo de 250 ms con el reloj a ×1 (hasta el 2026-12-08, además una por cada cambio del mundo que no venía de una orden: con 2.000 bots eran 17) |
 | `ordenes`, `ordenes_por_s` | las órdenes de jugador atendidas |
-| `orden_ms` | lo que tardó cada orden, desde que el actor la saca de la fila hasta que reparte su resultado |
-| `fila_maxima` | cuántos mensajes llegó a haber esperando al actor a la vez |
-| `sesiones`, `vistas` | sesiones abiertas y cuántas tienen una `VISTA` abierta |
+| `orden_ms` | lo que tardó cada orden, desde que el hilo principal la saca de su fila hasta que el repartidor de la sesión deposita su resultado (incluye la espera entre los dos hilos) |
+| `fila_maxima` | cuántos mensajes llegó a haber esperando al hilo principal a la vez |
+| `sesiones`, `vistas` | sesiones abiertas y cuántas tienen una `VISTA` abierta, sumando todos los repartidores |
 | `descartadas_por_canal_lleno` | mensajes que no cupieron en el canal de una sesión (cliente que no lee) |
+| `replicas_rehechas` | cuántas veces se rehízo la réplica de un repartidor en la ventana |
 | `red.mensajes_por_s` | mensajes enviados a los clientes |
 | `red.kb_por_s_crudos`, `red.kb_por_s_enviados`, `red.compresion` | bytes antes y después de comprimir, y su razón |
 | `red.escrituras_lentas` | escrituras que no acabaron en `timeout_escritura`; la sesión se cierra por cliente lento |
 | `red.tramas_recibidas_por_s`, `red.kb_por_s_recibidos` | lo que llega de los clientes |
-| `detalle.fases_ms` | tiempo total de cada fase en la ventana: `mundo` (avanzar la simulación), las fases del reparto y `aplicar órdenes` |
-| `detalle.ordenes_por_tipo` | las diez órdenes de más tiempo total, por el nombre de su cuerpo del contrato |
-| `detalle.canales_medio_llenos` | sesiones con el canal de salida a medio llenar o más |
+| `detalle.fases_ms` | tiempo total de cada fase en la ventana: `mundo` (avanzar la simulación), las fases del reparto y `aplicar órdenes` (del hilo principal), y `repetir` (lo que tarda cada repartidor en repetir en su réplica lo que aplicó el hilo principal, sumado entre repartidores) |
+| `detalle.ordenes_por_tipo` | las diez órdenes de más tiempo total, por el nombre de su cuerpo del contrato, juntando todos los repartidores |
+| `detalle.canales_medio_llenos` | sesiones con el canal de salida a medio llenar o más (la suma de los máximos de cada repartidor) |
+| `detalle.rechazos` | las veinte órdenes rechazadas más frecuentes, por tipo de orden y código del rechazo, con `n` |
 
 ## Cómo leerla
 
-- `actor_ocupado_pct` alto con `vistas_pct` casi igual: el coste es el reparto de las `VISTA` (lo medido en el
-  análisis de escalado del 2026-11-05).
-- `orden_ms.p95` alto con `fila_maxima` alta: las órdenes esperan detrás de otro trabajo del actor.
+- `actor_ocupado_pct` cerca de 100: el hilo principal no da abasto (órdenes y mundo).
+- Un valor de `repartidores_ocupado_pct` cerca de 100: ese repartidor no da abasto; sube `BRONZEAGE_REPARTIDORES`.
+- Un repartidor muy ocupado con `vistas_pct` alto: el coste es el reparto de las `VISTA` (lo medido en el análisis de
+  escalado del 2026-11-05).
+- `orden_ms.p95` alto con `fila_maxima` alta: las órdenes esperan detrás de otro trabajo del hilo principal.
 - `canales_medio_llenos` o `escrituras_lentas` por encima de cero: el cuello está en la red o en clientes lentos, no
   en el motor.
 

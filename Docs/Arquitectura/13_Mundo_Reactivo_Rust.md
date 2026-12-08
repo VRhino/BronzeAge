@@ -94,7 +94,7 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
 - **Lo caro, fuera y en paralelo:** rutas (A* sobre el grafo de navegación), visión, diffs y serialización por
   grupo, resolución de combate, persistencia. Lo que vuelve de un worker (p. ej. una ruta) entra al núcleo como un
   evento más **y se escribe en el log**, para que una reproducción no dependa de qué hilo terminó antes.
-- **Implementado (2026-11-05, escalado):** el actor del núcleo corre en su propio hilo (fuera de los de tokio que
+- **Implementado (2026-11-05, escalado; el reparto pasó a los repartidores el 2026-12-08, ver abajo):** el actor del núcleo corre en su propio hilo (fuera de los de tokio que
   atienden los sockets) y reparte la `VISTA` en paralelo con `rayon`: la `Mirada` de cada perspectiva y después cada
   sesión, cada una escribiendo solo lo suyo, así que el resultado no depende de los hilos. Lo que es igual para
   todas las sesiones de una perspectiva (el tramo y la forma avistada de cada columna ajena, lo propio de cada
@@ -132,6 +132,30 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   la pone al día al momento: espera al muestreo siguiente, como las órdenes de los demás (decisión del autor del
   2026-12-08; con 2.000 bots en su PC eran 17 repasos del mapa de todos por segundo en vez de 4, y la mitad de lo
   que ocupaba al actor).
+- **Implementado (2026-12-08, escalado, paso 2: los repartidores; alternativa A):** hasta aquí un solo hilo, el
+  actor, aplicaba las órdenes y además repartía a todas las sesiones. Ahora el **hilo principal** tiene el núcleo
+  y es el único que lo cambia (traduce y aplica las órdenes, avanza el mundo con el reloj y atiende a la
+  administración) y no reparte nada. Lo que aplica, cada petición aceptada con su instante y cada avance de la
+  cola (los `Paso` del núcleo, lo mismo que va al registro del disco), se lo manda a N **repartidores**
+  (`sesiones::Repartidor`), cada uno en su hilo con una **réplica** del núcleo (`Nucleo::replica`: copia exacta
+  del estado y de lo derivado para las sesiones) que repite esos pasos; de la réplica salen las fotos, las deltas
+  y el mapa (`VISTA`) de sus sesiones. Es el mismo mecanismo determinista de la recuperación del registro. El
+  resultado de una orden sale por el repartidor de su sesión, detrás de lo que repartieron sus pasos, así que la
+  causalidad del contrato se mantiene para cada sesión (antes del `ResultadoOrden`, todas las `Delta` con
+  `hasta <= version_tras`); entre sesiones de repartidores distintos no hay orden garantizado, y para el cliente
+  nunca lo hubo (son sockets distintos). Las sesiones de una misma Facción van al mismo repartidor, para que lo
+  que ve la Facción en el mapa se calcule una vez por repartidor; las que no tienen Facción, por su cuenta. La
+  sesión se queda en su repartidor aunque su héroe cambie después de Facción (atajo marcado con `shortcut:`).
+  Cuántos repartidores hay lo dice la variable de entorno `BRONZEAGE_REPARTIDORES`; sin ella, uno por cada cuatro
+  hilos de la máquina, entre 1 y 8 (es un ajuste por máquina). Tras cada tanda de pasos cada repartidor comprueba
+  que su réplica queda en la misma versión que el núcleo y, cada 512 tandas, con la misma huella del estado; si
+  se separa (no debería pasar), pide otra réplica y sus sesiones reciben `Foto` de todos sus ámbitos: el
+  servidor lo escribe en el registro (`sesiones: la réplica del repartidor N se separó del núcleo...`) y la
+  medida de carga lo cuenta (`replicas_rehechas`). La fila de cada repartidor es acotada (1.024 encargos): si
+  uno no da abasto, el hilo principal espera y su propia fila frena a los clientes, como siempre. Para el
+  cliente no cambia nada observable (mismo contrato, mismos mensajes, misma causalidad, sin cambios de
+  `proto/`). Es también el mecanismo del paso 3 (repartidores en otras máquinas: lo mismo con red por medio).
+  Medida: aún no hay medida de este paso en la máquina del autor; la de 2.000 bots está pendiente.
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
   solo si una medición lo exige. Las entidades se diseñan con afinidad a una región para poder hacerlo sin rehacer.
 - **Números:** posiciones y tiempos en **punto fijo** (`i64`), no `f64`, para que las reproducciones sean idénticas

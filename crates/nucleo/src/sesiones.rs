@@ -18,10 +18,19 @@
 //! `ordenes::traducir` lleva cada orden del jugador del contrato (`orders.proto`, 145 órdenes) a su `Comando` del núcleo; el núcleo aplica la autorización. Las que el núcleo aún no
 //! tiene se rechazan con `orden.no_disponible`; `OrdenDeAdministracion` solo vale en una sesión de administración.
 //!
+//! # Hilos (escalado, 2026-12-08)
+//! El **hilo principal** tiene el núcleo y es el único que lo cambia: traduce y aplica las órdenes, avanza el mundo con el reloj y atiende a la administración. No reparte nada. Lo que
+//! aplica (cada petición aceptada con su instante y cada avance de la cola: los `Paso` del núcleo, lo mismo que va al registro del disco) se lo manda a los **repartidores**, cada uno en
+//! su hilo, con una **réplica** del núcleo que repite esos pasos y con sus sesiones: de la réplica salen las fotos, las deltas y lo que se ve en el mapa. El resultado de una orden sale por
+//! el repartidor de su sesión, detrás de lo que repartieron sus pasos (la causalidad de arriba). Las sesiones de una Facción van al mismo repartidor (lo que ve la Facción se calcula una
+//! vez); las demás, por su cuenta. Cuántos hay lo dice `BRONZEAGE_REPARTIDORES` (sin ella, uno por cada cuatro hilos de la máquina, entre 1 y 8).
+//! Tras cada tanda de pasos el repartidor comprueba que su réplica queda en la misma versión que el núcleo y, cada [`HUELLA_CADA`] tandas, con el mismo estado; si no (no debería pasar:
+//! los dos aplican lo mismo en el mismo orden), pide otra réplica y sus sesiones reciben foto de todo.
+//!
 //! # Reloj
-//! El actor es quien gobierna el [`RelojCompartido`]: duerme hasta el próximo evento de la cola (convertido a pared con el
+//! El hilo principal es quien gobierna el [`RelojCompartido`]: duerme hasta el próximo evento de la cola (convertido a pared con el
 //! factor vigente) o, como mucho, 500 ms, y al despertar avanza el núcleo hasta el instante de mundo. Con alguna `VISTA` abierta despierta
-//! además en cada muestreo de visión (cada [`MUESTREO_VISTA_MS`] de mundo) para poner al día lo que se ve: no cambia el estado del núcleo ni su versión.
+//! además en cada muestreo de visión (cada [`MUESTREO_VISTA_MS`] de mundo) para que los repartidores pongan al día lo que se ve: no cambia el estado del núcleo ni su versión.
 
 mod ambitos;
 mod carga;
@@ -29,12 +38,12 @@ mod ordenes;
 
 use crate::comando::{rechazos, Comando, Peticion, Resultado, Respuesta};
 use crate::estado::{CambioVersion, Clase};
-use crate::nucleo::Nucleo;
+use crate::nucleo::{Nucleo, Paso};
 use crate::proyeccion::ambito::Ambito;
 use crate::proyeccion::batalla::{incorporacion, ticket, SCHEMA_VERSION};
 use crate::proyeccion::ids::{self, parse_escuadra, parse_heroe};
 use crate::proyeccion::{detalle_de_rechazo, referencia_creada};
-use ambitos::{cambia_derechos, delta, derechos, es_jugador, foto, plazas_de, reanudable, Entrega, Mesa, Reanuda, Sesion};
+use ambitos::{cambia_derechos, delta, derechos, es_jugador, foto, heroe_de_cuenta, plazas_de, reanudable, Entrega, Mesa, Reanuda, Sesion};
 use base::Punto;
 use combate::ciclo::{Asignacion, Batalla, EscuadraDeSalida, EstadoBatalla, Instancia, MotivoSalida, SalidaBatalla, Token};
 use combate::resolucion::Lado;
@@ -43,8 +52,12 @@ use contrato::v1 as pb;
 use pb::orden::Cuerpo;
 use sha2::{Digest, Sha256};
 use servidor::{ComandoSesion, Difusion, EstadoNucleo, FinDeSesion, PeticionAdmin, RelojCompartido, SesionId};
-use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::sync::Arc;
+use std::time::{Duration, Instant as Pared};
 use carga::Medidor;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -54,13 +67,83 @@ const ESPERA_MAXIMA_MS: i64 = 500;
 /// Cada cuánto (ms de mundo) se pone al día lo que ve cada `VISTA` abierta (Niebla_De_Guerra §4.1; decisión 6 del autor: este muestreo renueva el tramo ajeno).
 pub const MUESTREO_VISTA_MS: i64 = 250;
 
+/// Cada cuántas tandas de pasos va con ellas la huella del estado del núcleo, para que cada repartidor la compare con la de su réplica (calcularla cuesta leer el estado entero).
+const HUELLA_CADA: u64 = 512;
+
+/// Cuántos encargos pueden esperar en la fila de un repartidor: con ella llena el hilo principal espera, y su propia fila frena a los clientes como siempre.
+const FILA_DE_ENCARGOS: usize = 1024;
+
 /// Lo que se mandó a los servidores de batalla de una batalla: la revisión de su ticket y la última incorporación (su secuencia).
 struct Publicada {
     revision: u32,
     incorporacion: u32,
 }
 
-struct Actor {
+/// Lo que el hilo principal encarga a un repartidor. Los atiende en orden.
+enum Encargo {
+    /// Lo que el núcleo aplicó desde la tanda anterior, para repetirlo en la réplica y repartir lo que cambió. `version` es la del núcleo después (la réplica tiene que quedar en la
+    /// misma) y `huella`, cada [`HUELLA_CADA`] tandas, la de su estado. `causante` es la sesión de este repartidor cuya orden se acaba de aplicar y `parado`, si el reloj estaba parado.
+    Pasos { pasos: Vec<Paso>, version: u64, huella: Option<[u8; 32]>, causante: Option<SesionId>, parado: bool },
+    Conecta {
+        sesion: SesionId,
+        cliente: String,
+        rol: pb::TipoCliente,
+        moderador: bool,
+        hola: pb::Hola,
+        difusion: mpsc::Sender<Difusion>,
+        respuesta: oneshot::Sender<Result<pb::Bienvenida, pb::ErrorSesion>>,
+    },
+    Vista { sesion: SesionId, vista: pb::CambiarVista },
+    /// El resultado de una orden o el acuse de un mensaje de batalla: va detrás de lo que repartieron sus pasos. `recibida` (cuándo la sacó de la fila el hilo principal) y `tipo` son
+    /// de una orden, para la medida de carga.
+    Resultado { sesion: SesionId, difusion: Difusion, recibida: Option<Pared>, tipo: Option<String> },
+    Desconecta(SesionId),
+    /// El reloj de mundo cambió: se avisa a todas las sesiones.
+    AvisoDeReloj,
+    /// La réplica nueva del repartidor que avisó de que la suya se había separado.
+    Replica(Box<Nucleo>),
+}
+
+/// Lo que un repartidor le dice al hilo principal.
+enum AvisoDeRepartidor {
+    /// Empezó a tener alguna `VISTA` abierta o dejó de tenerla: el hilo principal despierta para recalcular su espera.
+    Vistas,
+    /// Su réplica dejó de coincidir con el núcleo: pide otra.
+    Separado(usize),
+}
+
+/// Lo que el hilo principal sabe de una sesión: quién es (para traducir sus órdenes) y qué repartidor la atiende.
+struct Ficha {
+    cliente: String,
+    rol: pb::TipoCliente,
+    moderador: bool,
+    repartidor: usize,
+    /// Su canal, sin sostenerlo: el servidor cierra la sesión cuando su repartidor lo suelta (cliente lento), y desde entonces sus órdenes no se atienden.
+    tx: mpsc::WeakSender<Difusion>,
+}
+
+/// El hilo principal: el núcleo y quien lo cambia.
+struct Principal {
+    nucleo: Nucleo,
+    reloj: RelojCompartido,
+    /// De cada repartidor, por dónde se le encarga y su hilo.
+    repartidores: Vec<(SyncSender<Encargo>, std::thread::JoinHandle<()>)>,
+    /// Cuántos repartidores tienen alguna `VISTA` abierta.
+    con_vistas: Arc<AtomicUsize>,
+    sesiones: HashMap<SesionId, Ficha>,
+    /// La sesión viva de cada cliente.
+    por_cliente: HashMap<String, SesionId>,
+    /// Las sesiones de jugador de Unity abiertas, con su cuenta: las que conectan y desconectan a su héroe (Proyecciones §7.1).
+    presentes: BTreeMap<SesionId, String>,
+    /// La medida de carga ([`carga`]).
+    carga: Medidor,
+    /// Las tandas de pasos mandadas a los repartidores.
+    tandas: u64,
+}
+
+/// Un repartidor: una réplica del núcleo que repite lo que el hilo principal aplica, y sus sesiones.
+struct Repartidor {
+    indice: usize,
     nucleo: Nucleo,
     reloj: RelojCompartido,
     mesa: Mesa,
@@ -72,15 +155,27 @@ struct Actor {
     proxima_vista: base::Instante,
     /// [`Nucleo::minutos_dados`] en el último reparto: si cambió, alguna plaza dio su paso de minuto.
     minutos: i64,
-    /// Las sesiones de jugador de Unity abiertas, con su cuenta: las que conectan y desconectan a su héroe (Proyecciones §7.1).
-    presentes: BTreeMap<SesionId, String>,
-    /// La medida de carga del actor ([`carga`]).
-    carga: Medidor,
+    /// Su parte de la medida de carga ([`carga`]).
+    carga: carga::Parte,
+    avisos: mpsc::UnboundedSender<AvisoDeRepartidor>,
+    con_vistas: Arc<AtomicUsize>,
+    /// Si alguna de sus sesiones tenía `VISTA` abierta tras el último encargo.
+    tiene_vistas: bool,
+    /// La réplica dejó de coincidir con el núcleo: hasta que llegue la nueva no se repiten más pasos y lo demás espera en `aplazados`.
+    separado: bool,
+    aplazados: Vec<Encargo>,
 }
 
 /// El primer instante de muestreo de las vistas después de `t`.
 fn siguiente_muestreo(t: base::Instante) -> base::Instante {
     (t.div_euclid(MUESTREO_VISTA_MS) + 1) * MUESTREO_VISTA_MS
+}
+
+/// Cuántos repartidores se lanzan: los de `BRONZEAGE_REPARTIDORES` o, sin ella, uno por cada cuatro hilos de la máquina, entre 1 y 8 (el resto queda para el hilo principal, los
+/// sockets y el reparto en paralelo de cada repartidor).
+fn cuantos_repartidores() -> usize {
+    let pedidos = std::env::var("BRONZEAGE_REPARTIDORES").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|&n| n > 0);
+    pedidos.map_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get() / 4).clamp(1, 8), |n| n.min(64))
 }
 
 /// Arranca el actor del núcleo. Termina (devolviendo el [`Nucleo`], ya apagado) cuando se cierran todos los emisores de `rx`.
@@ -93,16 +188,44 @@ pub fn lanzar(nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<Comando
 pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>, red: Option<std::sync::Arc<servidor::MetricasRed>>) -> JoinHandle<Nucleo> {
     nucleo.conectar_reloj(reloj.clone());
     nucleo.seguir_pertenencias();
-    let (entregada, proxima_vista, minutos) = (nucleo.version(), siguiente_muestreo(nucleo.ahora()), nucleo.minutos_dados());
+    nucleo.publicar_pasos(true);
     // El historial de la medida va junto a la carpeta del núcleo: `<partida>/carga.jsonl`.
     let historial = nucleo.carpeta().and_then(|d| d.parent()).map(|p| p.join(carga::HISTORIAL_DE_CARGA));
-    let carga = Medidor::nuevo(red, historial);
-    let actor = Actor { nucleo, reloj, mesa: Mesa::default(), publicadas: BTreeMap::new(), entregada, proxima_vista, minutos, presentes: BTreeMap::new(), carga };
-    // El actor en su propio hilo (2026-11-05, escalado): no ocupa uno de los hilos de tokio que atienden los sockets, ni ellos le quitan tiempo a él. Sigue siendo el único que escribe en el núcleo;
-    // lo que reparte, lo reparte en paralelo con `rayon` (`Mesa::reconciliar_vistas`).
+    let cuantos = cuantos_repartidores();
+    let carga = Medidor::nuevo(red, historial, cuantos);
+    let (tx_avisos, avisos) = mpsc::unbounded_channel();
+    let con_vistas = Arc::new(AtomicUsize::new(0));
+    // Cada repartidor en su propio hilo, con su réplica; lo que reparte, lo reparte además en paralelo con `rayon` (`Mesa::reconciliar_vistas`).
+    let repartidores = (0..cuantos)
+        .map(|indice| {
+            let (tx, encargos) = sync_channel(FILA_DE_ENCARGOS);
+            let n = nucleo.replica();
+            let (entregada, proxima_vista, minutos) = (n.version(), siguiente_muestreo(n.ahora()), n.minutos_dados());
+            let r = Repartidor {
+                indice,
+                nucleo: n,
+                reloj: reloj.clone(),
+                mesa: Mesa::default(),
+                publicadas: BTreeMap::new(),
+                entregada,
+                proxima_vista,
+                minutos,
+                carga: carga.parte(indice),
+                avisos: tx_avisos.clone(),
+                con_vistas: con_vistas.clone(),
+                tiene_vistas: false,
+                separado: false,
+                aplazados: Vec::new(),
+            };
+            let hilo = std::thread::Builder::new().name(format!("repartidor-{indice}")).spawn(move || r.correr(encargos)).expect("el hilo del repartidor");
+            (tx, hilo)
+        })
+        .collect();
+    let principal = Principal { nucleo, reloj, repartidores, con_vistas, sesiones: HashMap::new(), por_cliente: HashMap::new(), presentes: BTreeMap::new(), carga, tandas: 0 };
+    // El hilo principal también es propio (2026-11-05, escalado): no ocupa uno de los hilos de tokio que atienden los sockets, ni ellos le quitan tiempo a él. Es el único que escribe en el núcleo.
     tokio::task::spawn_blocking(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("el runtime del actor");
-        rt.block_on(actor.correr(rx))
+        rt.block_on(principal.correr(rx, avisos))
     })
 }
 
@@ -110,8 +233,8 @@ fn depositar(tx: &mpsc::Sender<Difusion>, d: Difusion) -> bool {
     tx.try_send(d).is_ok()
 }
 
-impl Actor {
-    async fn correr(mut self, mut rx: mpsc::Receiver<ComandoSesion>) -> Nucleo {
+impl Principal {
+    async fn correr(mut self, mut rx: mpsc::Receiver<ComandoSesion>, mut avisos: mpsc::UnboundedReceiver<AvisoDeRepartidor>) -> Nucleo {
         loop {
             let espera = Duration::from_millis(self.espera_ms() as u64);
             tokio::select! {
@@ -119,33 +242,32 @@ impl Actor {
                     Some(c) => {
                         self.carga.fila(rx.len() + 1);
                         let inicio = self.carga.inicio();
-                        match &c {
-                            ComandoSesion::Orden { orden, .. } => {
-                                let tipo = self.carga.detalle.then(|| carga::tipo_de_orden(&orden.cuerpo));
-                                self.manejar(c);
-                                self.carga.orden(inicio, tipo);
-                            }
-                            _ => {
-                                self.manejar(c);
-                                self.carga.ocupado(inicio);
-                            }
-                        }
+                        self.manejar(c, inicio);
+                        self.carga.ocupado(inicio);
                     }
                     None => break,
                 },
+                Some(a) = avisos.recv() => {
+                    if let AvisoDeRepartidor::Separado(i) = a {
+                        self.rehacer(i);
+                    }
+                }
                 _ = tokio::time::sleep(espera) => {}
             }
             let inicio = self.carga.inicio();
             self.avanzar();
             self.carga.ocupado(inicio);
-            for _ in 0..self.mesa.tomar_descartadas() {
-                self.carga.descartada();
-            }
-            if let Some(l) = self.carga.cerrar_si_toca(self.mesa.cuantas(), self.mesa.vistas_abiertas()) {
+            if let Some(l) = self.carga.cerrar_si_toca() {
                 println!("{l}");
             }
         }
         self.avanzar();
+        // Cada repartidor termina al cerrarse su fila, con todo lo encargado ya repartido.
+        for (tx, hilo) in std::mem::take(&mut self.repartidores) {
+            drop(tx);
+            hilo.join().expect("un repartidor terminó mal");
+        }
+        self.nucleo.publicar_pasos(false);
         if let Err(e) = self.nucleo.apagar() {
             eprintln!("nucleo: error al apagar: {e}");
         }
@@ -154,7 +276,7 @@ impl Actor {
 
     /// Milisegundos de pared hasta el próximo evento de la cola o, con alguna vista abierta, hasta el próximo muestreo de las vistas (tope 500; al menos 1 si ya vencía).
     fn espera_ms(&self) -> i64 {
-        let muestreo = self.mesa.hay_vistas().then_some(self.proxima_vista);
+        let muestreo = (self.con_vistas.load(Ordering::Relaxed) > 0).then(|| siguiente_muestreo(self.nucleo.ahora()));
         let Some(t) = self.nucleo.proximo_instante().into_iter().chain(muestreo).min() else { return ESPERA_MAXIMA_MS };
         let ms = self.reloj.con(|r, pared| {
             if r.pausado() || r.factor_milesimas() == 0 {
@@ -170,33 +292,90 @@ impl Actor {
         let inicio = self.carga.inicio_detalle();
         self.nucleo.pulso();
         self.carga.fase("mundo", inicio);
-        self.distribuir(None);
+        self.publicar(None);
     }
 
-    fn manejar(&mut self, c: ComandoSesion) {
-        match c {
-            ComandoSesion::Conecta { sesion, identidad, hola, difusion, respuesta } => {
-                let rol = hola.cliente();
-                let moderador = identidad.rol == servidor::RolTecnico::Moderador;
-                self.conecta(sesion, identidad.cliente_id, rol, moderador, hola, difusion, respuesta);
+    fn encargar(&self, repartidor: usize, e: Encargo) {
+        self.repartidores[repartidor].0.send(e).expect("el repartidor sigue en marcha");
+    }
+
+    /// Manda a los repartidores lo que el núcleo aplicó desde la última vez, para que lo repitan y repartan lo que cambió. `causante` es la sesión cuya orden se acaba de aplicar: su
+    /// repartidor reparte aunque la orden no cambiara nada (lo suyo de fuera del registro se repasa igual); sin pasos, los demás no tienen nada que hacer.
+    fn publicar(&mut self, causante: Option<SesionId>) {
+        let pasos = self.nucleo.tomar_pasos();
+        let suyo = causante.and_then(|s| self.sesiones.get(&s)).map(|f| f.repartidor);
+        if pasos.is_empty() && suyo.is_none() {
+            return;
+        }
+        let version = self.nucleo.version();
+        self.tandas += u64::from(!pasos.is_empty());
+        let huella = (!pasos.is_empty() && self.tandas % HUELLA_CADA == 0).then(|| self.nucleo.hash_estado());
+        let parado = self.reloj.con(|r, _| r.pausado() || r.factor_milesimas() == 0);
+        for i in 0..self.repartidores.len() {
+            let causante = causante.filter(|_| suyo == Some(i));
+            if !pasos.is_empty() || causante.is_some() {
+                self.encargar(i, Encargo::Pasos { pasos: pasos.clone(), version, huella, causante, parado });
             }
-            ComandoSesion::Orden { sesion, orden } => self.orden(sesion, orden),
-            ComandoSesion::Vista { sesion, vista } => self.vista(sesion, vista),
+        }
+    }
+
+    /// Un repartidor avisó de que su réplica se separó del núcleo: se le da otra, sacada ahora (con todo lo aplicado ya mandado, los pasos que sigan le valen), y sus sesiones reciben foto.
+    fn rehacer(&mut self, repartidor: usize) {
+        eprintln!("sesiones: la réplica del repartidor {repartidor} se separó del núcleo; se rehace en la versión {} y sus sesiones reciben foto", self.nucleo.version());
+        self.publicar(None);
+        self.carga.rehecha();
+        self.encargar(repartidor, Encargo::Replica(Box::new(self.nucleo.replica())));
+    }
+
+    /// La ficha de una sesión que su repartidor aún atiende.
+    fn ficha(&self, sesion: SesionId) -> Option<&Ficha> {
+        self.sesiones.get(&sesion).filter(|f| f.tx.upgrade().is_some())
+    }
+
+    /// El repartidor de una sesión que llega: las de una Facción van juntas (lo que ve la Facción se calcula una vez por repartidor); sin Facción, por su cuenta.
+    // shortcut: la sesión se queda en su repartidor aunque su héroe cambie después de Facción (se la atiende igual, solo se comparte menos); moverla si una medida dice que pesa.
+    fn repartidor_de(&self, cliente: &str, rol: pb::TipoCliente) -> usize {
+        let faccion = es_jugador(rol).then(|| heroe_de_cuenta(&self.nucleo, cliente)).flatten().and_then(|h| self.nucleo.heroe(h)).and_then(|h| h.faccion);
+        let clave = faccion.map_or_else(
+            || {
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                cliente.hash(&mut h);
+                h.finish()
+            },
+            u64::from,
+        );
+        (clave % self.repartidores.len() as u64) as usize
+    }
+
+    fn manejar(&mut self, c: ComandoSesion, recibida: Option<Pared>) {
+        match c {
+            ComandoSesion::Conecta { sesion, identidad, hola, difusion, respuesta } => self.conecta(sesion, identidad, hola, difusion, respuesta),
+            ComandoSesion::Orden { sesion, orden } => self.orden(sesion, orden, recibida),
+            ComandoSesion::Vista { sesion, vista } => {
+                if let Some(f) = self.sesiones.get(&sesion) {
+                    self.encargar(f.repartidor, Encargo::Vista { sesion, vista });
+                }
+            }
             ComandoSesion::Batalla { sesion, mensaje } => self.batalla(sesion, mensaje),
             ComandoSesion::Cronica { sesion, pedir } => {
-                // La página la lee el hilo de la persistencia, no el actor (Sistema 6 §5.3); la respuesta va directa al canal de la sesión.
-                let Some(tx) = self.mesa.get(sesion).map(|s| s.tx.clone()) else { return };
+                // La página la lee el hilo de la persistencia, no este (Sistema 6 §5.3); la respuesta va directa al canal de la sesión.
+                let Some(tx) = self.sesiones.get(&sesion).and_then(|f| f.tx.upgrade()) else { return };
                 self.nucleo.pedir_cronica(pedir, Box::new(move |c| {
                     let _ = tx.try_send(Difusion::Cronica(c));
                 }));
             }
             ComandoSesion::Desconecta { sesion, fin } => {
-                self.mesa.quitar(sesion);
+                if let Some(f) = self.sesiones.remove(&sesion) {
+                    if self.por_cliente.get(&f.cliente) == Some(&sesion) {
+                        self.por_cliente.remove(&f.cliente);
+                    }
+                    self.encargar(f.repartidor, Encargo::Desconecta(sesion));
+                }
                 // Cerrar el último socket de la cuenta es la caída; la sesión que otra del mismo cliente sustituye no lo es (su `Conecta` llega justo después), ni
                 // apagar el servidor.
                 if let Some(cuenta) = self.presentes.remove(&sesion) {
                     if fin == FinDeSesion::Cierre && !self.presentes.values().any(|c| *c == cuenta) {
-                        self.presencia(sesion, &cuenta, false);
+                        self.presencia(&cuenta, false);
                     }
                 }
             }
@@ -213,6 +392,271 @@ impl Actor {
             ComandoSesion::Admin(PeticionAdmin::Carga { activo, detalle, respuesta }) => {
                 self.carga.fijar(activo, detalle);
                 let _ = respuesta.send(self.carga.estado().to_string());
+            }
+        }
+    }
+
+    /// Una sesión que pide entrar: el hilo principal pone el mundo al día, le da su repartidor y conecta a su héroe; la `Bienvenida` y las fotos salen de la réplica de su repartidor,
+    /// que para entonces ya repitió todo eso.
+    fn conecta(&mut self, sesion: SesionId, identidad: servidor::Identidad, hola: pb::Hola, difusion: mpsc::Sender<Difusion>, respuesta: oneshot::Sender<Result<pb::Bienvenida, pb::ErrorSesion>>) {
+        if hola.mundo_hash_conocido.as_deref().is_some_and(|h| h != self.nucleo.mundo_hash()) {
+            let e = pb::ErrorSesion { codigo: "mundo_distinto".into(), mensaje: "el hash del mundo cambió".into(), fatal: true };
+            let _ = respuesta.send(Err(e));
+            return;
+        }
+        let (cliente, rol, moderador) = (identidad.cliente_id, hola.cliente(), identidad.rol == servidor::RolTecnico::Moderador);
+        self.nucleo.pulso();
+        // Una sola sesión viva por cliente: la que esta sustituye se va, esté en el repartidor que esté.
+        if let Some((vieja, f)) = self.por_cliente.insert(cliente.clone(), sesion).and_then(|vieja| Some((vieja, self.sesiones.remove(&vieja)?))) {
+            self.encargar(f.repartidor, Encargo::Desconecta(vieja));
+        }
+        let repartidor = self.repartidor_de(&cliente, rol);
+        self.sesiones.insert(sesion, Ficha { cliente: cliente.clone(), rol, moderador, repartidor, tx: difusion.downgrade() });
+        // El jugador que abre su socket entra en el mundo antes de su foto: cancela la salida que tuviera pendiente o vuelve con su columna (Proyecciones §7.1).
+        if rol == pb::TipoCliente::ClienteUnity {
+            self.presentes.insert(sesion, cliente.clone());
+            self.presencia(&cliente, true);
+        }
+        self.publicar(None);
+        self.encargar(repartidor, Encargo::Conecta { sesion, cliente, rol, moderador, hola, difusion, respuesta });
+    }
+
+    /// Presencia por la conexión (Proyecciones §7.1): abrir el socket del jugador de Unity conecta a su héroe y cerrar el último lo desconecta, con la salida a los
+    /// 2:30 de la caída (quien cierra sesión a propósito manda antes `cerrarSesion` y sale ya). La orden la da el servidor en nombre de la cuenta y no pasa por la
+    /// sesión: un rechazo (sin héroe, ya conectado, ya fuera) no deja rastro. Un bot lleva su presencia con sus propias órdenes. El id de la petición lleva la
+    /// versión de antes, que una aceptada siempre sube: no se repite. A los mapas de los demás llega en el muestreo siguiente, como lo que el mundo hace solo, y no al momento a
+    /// todos con cada jugador que entra o sale (escalado, 2026-12-08). Quien llama publica después los pasos.
+    fn presencia(&mut self, cuenta: &str, conecta: bool) {
+        let Some(heroe) = self.nucleo.heroe_de_cuenta(cuenta).map(|h| h.heroe.id) else { return };
+        let (comando, que) = if conecta { (Comando::Conectarse { heroe }, "conecta") } else { (Comando::Desconectarse { heroe }, "desconecta") };
+        let id = format!("presencia:{que}:v{}", self.nucleo.version());
+        self.nucleo.aplicar(Peticion::nueva(cuenta, &id, comando));
+    }
+
+    // ───────────────────────────── Órdenes ─────────────────────────────
+
+    fn orden(&mut self, sesion: SesionId, orden: pb::Orden, recibida: Option<Pared>) {
+        let Some(f) = self.ficha(sesion) else { return };
+        let (cliente, admin, moderador, bot, repartidor) = (f.cliente.clone(), f.rol == pb::TipoCliente::ClienteAdminWeb, f.moderador, f.rol == pb::TipoCliente::ClienteBot, f.repartidor);
+        let servidor_de_batalla = f.rol == pb::TipoCliente::ClienteServidorBatalla;
+        let tipo = self.carga.detalle().then(|| carga::tipo_de_orden(&orden.cuerpo));
+        let id = orden.peticion_id.clone();
+        // El moderador ve la partida (el ámbito `ADMIN`) y no da órdenes (Proyecciones §2.2, 5E); el servidor de batalla arbitra y no juega (Batalla_Unity_Ciclo §8.8; revisión del
+        // 2026-11-29, hallazgo 107: con su cuenta podía crearse un héroe y arbitrar después su propia batalla).
+        let traducida = if moderador {
+            Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el moderador ve la partida y no da órdenes", self.nucleo.version()))
+        } else if servidor_de_batalla {
+            Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el servidor de batalla arbitra y no da órdenes", self.nucleo.version()))
+        } else {
+            ordenes::traducir(&self.nucleo, &orden, &cliente, admin, bot)
+        };
+        let respuesta = match traducida {
+            Ok(p) => {
+                let fase = self.carga.inicio_detalle();
+                let r = self.nucleo.aplicar(p);
+                self.carga.fase("aplicar órdenes", fase);
+                // Causalidad: primero TODAS las Delta (las de eventos que vencieron justo antes y las de esta orden)...
+                self.publicar(Some(sesion));
+                r
+            }
+            Err(r) => r,
+        };
+        if let (Some(tipo), Resultado::Rechazada { codigo, .. }) = (&tipo, &respuesta.resultado) {
+            self.carga.rechazo(tipo, codigo);
+        }
+        let cambio_de_reloj = respuesta.aceptada() && matches!(orden.cuerpo, Some(Cuerpo::ControlarReloj(_)));
+        // ...y después el resultado, por el repartidor de la sesión.
+        let difusion = Difusion::Resultado(resultado_orden(&id, &respuesta, &|b| self.nucleo.uuid_de_batalla(b)));
+        self.encargar(repartidor, Encargo::Resultado { sesion, difusion, recibida, tipo });
+        if cambio_de_reloj {
+            for i in 0..self.repartidores.len() {
+                self.encargar(i, Encargo::AvisoDeReloj);
+            }
+        }
+    }
+
+    /// Un mensaje del servidor de batalla (Batalla_Unity_Ciclo §8): se aplica como una orden del núcleo con el actor `batalla-servidor:<id>` (el id de su cliente)
+    /// y su respuesta, si es un rechazo, vuelve a esa sesión como un `Aviso` con el código estable (el contrato 05 todavía no tiene un acuse por mensaje: es de la
+    /// fase 4H). Repetir un mensaje ya aplicado no cambia nada ni avisa de nada.
+    fn batalla(&mut self, sesion: SesionId, mensaje: pb::MensajeDeServidorDeBatalla) {
+        let Some(f) = self.ficha(sesion) else { return };
+        let (servidor, repartidor) = (f.cliente.clone(), f.repartidor);
+        let (nombre, battle_id) = identificar(&mensaje);
+        let respuesta = match self.traducir_batalla(mensaje) {
+            Ok((peticion_id, comando)) => {
+                let r = self.nucleo.aplicar(Peticion::de_servidor_de_batalla(&servidor, &peticion_id, comando));
+                // Lo que el mensaje cambió (una revisión nueva del ticket, por ejemplo) sale antes del acuse.
+                self.publicar(Some(sesion));
+                r
+            }
+            Err(r) => r,
+        };
+        let (resultado, rechazo) = resultado_y_rechazo(&respuesta);
+        let acuse = pb::AcuseBatalla { mensaje: nombre.into(), battle_id, resultado: resultado as i32, rechazo };
+        let difusion = Difusion::Batalla(pb::MensajeParaServidorDeBatalla { cuerpo: Some(pb::mensaje_para_servidor_de_batalla::Cuerpo::Acuse(acuse)) });
+        self.encargar(repartidor, Encargo::Resultado { sesion, difusion, recibida: None, tipo: None });
+    }
+
+    /// Del mensaje del contrato al comando del núcleo, con el id de petición con que se recuerda (un reintento idéntico responde como duplicado).
+    fn traducir_batalla(&self, m: pb::MensajeDeServidorDeBatalla) -> Result<(String, Comando), Respuesta> {
+        use pb::mensaje_de_servidor_de_batalla::Cuerpo;
+        let v = self.nucleo.version();
+        let invalido = |texto: &str| Respuesta::rechazo(rechazos::BATALLA_INVALIDA, texto, v);
+        let batalla = |uuid: &str| self.nucleo.id_de_batalla(uuid).ok_or_else(|| Respuesta::rechazo(rechazos::BATALLA_NO_EXISTE, uuid, v));
+        let heroe = |id: &str| parse_heroe(id).ok_or_else(|| invalido(&format!("héroe desconocido: {id}")));
+        let escuadra = |id: &str| parse_escuadra(id).ok_or_else(|| invalido(&format!("escuadra desconocida: {id}")));
+        let lado = |l: i32| match pb::LadoId::try_from(l) {
+            Ok(pb::LadoId::Atacante) => Ok(Lado::Atacante),
+            Ok(pb::LadoId::Defensor) => Ok(Lado::Defensor),
+            _ => Err(invalido("lado desconocido")),
+        };
+        let tokens = |ts: Vec<pb::TokenParticipante>| ts.into_iter().map(|t| Ok(Token { heroe: heroe(&t.heroe_id)?, token: t.token, expira_en: t.expira_en_ms })).collect::<Result<Vec<_>, Respuesta>>();
+        let version_de_esquema = |n: u32| if n == SCHEMA_VERSION { Ok(()) } else { Err(invalido(&format!("schemaVersion {n}: se esperaba {SCHEMA_VERSION}"))) };
+        Ok(match m.cuerpo.ok_or_else(|| invalido("mensaje de batalla vacío"))? {
+            Cuerpo::Asignacion(a) => {
+                version_de_esquema(a.schema_version)?;
+                let instancia = a.instancia.ok_or_else(|| invalido("la asignación no trae instancia"))?;
+                let instancia = Instancia { host: instancia.host, puerto: u16::try_from(instancia.puerto).map_err(|_| invalido("puerto fuera de rango"))?, protocolo: instancia.protocolo };
+                let id = batalla(&a.battle_id)?;
+                let peticion = format!("asignacion:{}:{}", a.battle_id, a.intento_asignacion_id);
+                // El servidor lo pone el núcleo con la credencial del actor.
+                let asignacion = Asignacion { intento: a.intento_asignacion_id, servidor: String::new(), revision: a.ticket_revision, instancia, tokens: tokens(a.tokens_participante)? };
+                (peticion, Comando::RegistrarAsignacion { batalla: id, asignacion })
+            }
+            Cuerpo::Tokens(t) => {
+                version_de_esquema(t.schema_version)?;
+                // La petición se recuerda por su contenido: unos tokens nuevos del mismo intento no son un reintento del mensaje anterior.
+                let huella = t.tokens_participante.iter().fold(Sha256::new(), |h, k| h.chain_update(k.heroe_id.as_bytes()).chain_update(k.token.as_bytes()).chain_update(k.expira_en_ms.to_le_bytes()));
+                let peticion = format!("tokens:{}:{}:{}", t.battle_id, t.intento_asignacion_id, crate::hex(&huella.finalize().into()));
+                (peticion, Comando::RegistrarTokens { batalla: batalla(&t.battle_id)?, intento: t.intento_asignacion_id, tokens: tokens(t.tokens_participante)? })
+            }
+            Cuerpo::Inicio(i) => {
+                version_de_esquema(i.schema_version)?;
+                (format!("inicio:{}:{}:{}", i.battle_id, i.intento_asignacion_id, i.ticket_revision), Comando::ConfirmarInicio { batalla: batalla(&i.battle_id)?, intento: i.intento_asignacion_id, revision: i.ticket_revision })
+            }
+            Cuerpo::Salida(s) => {
+                version_de_esquema(s.schema_version)?;
+                let motivo = match pb::MotivoSalida::try_from(s.motivo) {
+                    Ok(pb::MotivoSalida::SalidaNoConectado) => MotivoSalida::NoConectado,
+                    Ok(pb::MotivoSalida::SalidaEliminado) => MotivoSalida::Eliminado,
+                    Ok(pb::MotivoSalida::SalidaAbandono) => MotivoSalida::Abandono,
+                    Ok(pb::MotivoSalida::SalidaDesconexion) => MotivoSalida::Desconexion,
+                    _ => return Err(invalido("motivo de salida desconocido")),
+                };
+                let escuadras = s.escuadras.into_iter().map(|e| Ok(EscuadraDeSalida { escuadra: escuadra(&e.squad_id)?, supervivientes: i64::from(e.supervivientes), muertos: i64::from(e.muertos) })).collect::<Result<Vec<_>, Respuesta>>()?;
+                let peticion = format!("salida:{}:{}", s.battle_id, s.heroe_id);
+                let salida = SalidaBatalla { intento: s.intento_asignacion_id, revision: s.ticket_revision, heroe: heroe(&s.heroe_id)?, motivo, derrotado: s.derrotado, escuadras };
+                (peticion, Comando::RegistrarSalida { batalla: batalla(&s.battle_id)?, salida })
+            }
+            Cuerpo::Resultado(r) => {
+                version_de_esquema(r.schema_version)?;
+                let razon = match pb::RazonVictoria::try_from(r.razon) {
+                    Ok(pb::RazonVictoria::ObjetivosCapturados) => Razon::ObjetivosCapturados,
+                    Ok(pb::RazonVictoria::Aniquilacion) => Razon::Aniquilacion,
+                    Ok(pb::RazonVictoria::TiempoAgotado) => Razon::TiempoAgotado,
+                    _ => return Err(invalido("razón de victoria desconocida")),
+                };
+                let objetivos = r.objetivos.into_iter().map(|o| Ok((o.objetivo_id, o.capturado_por.map(lado).transpose()?))).collect::<Result<Vec<_>, Respuesta>>()?;
+                let por_escuadra = r
+                    .por_escuadra
+                    .into_iter()
+                    .map(|e| Ok(ResultadoEscuadra { escuadra: escuadra(&e.squad_id)?, desplegados: i64::from(e.desplegados), supervivientes_al_cierre: i64::from(e.supervivientes_al_cierre), muertos: i64::from(e.muertos) }))
+                    .collect::<Result<Vec<_>, Respuesta>>()?;
+                let por_heroe = r
+                    .por_heroe
+                    .into_iter()
+                    .map(|h| Ok(ResultadoHeroe { heroe: heroe(&h.heroe_id)?, participo: h.participo, sobrevivio_al_cierre: h.sobrevivio_al_cierre, derrotado: h.derrotado }))
+                    .collect::<Result<Vec<_>, Respuesta>>()?;
+                let peticion = format!("resultado:{}:{}", r.battle_id, r.result_id);
+                let resultado = ResultadoDeBatalla {
+                    resultado_id: r.result_id,
+                    revision: r.ticket_revision,
+                    intento: r.intento_asignacion_id,
+                    inicio: r.inicio_ms,
+                    fin: r.fin_ms,
+                    ganador: lado(r.ganador)?,
+                    razon,
+                    objetivos,
+                    por_escuadra,
+                    por_heroe,
+                    version_servidor: r.version_servidor,
+                    carros_perdidos: r.carros_perdidos,
+                };
+                (peticion, Comando::AplicarResultado { batalla: batalla(&r.battle_id)?, resultado })
+            }
+        })
+    }
+}
+
+impl Repartidor {
+    fn correr(mut self, encargos: Receiver<Encargo>) {
+        for e in encargos {
+            let inicio = self.carga.inicio();
+            self.atender(e);
+            self.carga.descartadas(self.mesa.tomar_descartadas());
+            self.carga.sesiones(self.mesa.cuantas(), self.mesa.vistas_abiertas());
+            let tiene = self.mesa.hay_vistas();
+            if tiene != self.tiene_vistas {
+                self.tiene_vistas = tiene;
+                if tiene {
+                    self.con_vistas.fetch_add(1, Ordering::Relaxed);
+                } else {
+                    self.con_vistas.fetch_sub(1, Ordering::Relaxed);
+                }
+                let _ = self.avisos.send(AvisoDeRepartidor::Vistas);
+            }
+            self.carga.ocupado(inicio);
+        }
+    }
+
+    fn atender(&mut self, e: Encargo) {
+        // Con la réplica separada, los pasos ya no se pueden repetir (la nueva los trae aplicados) y lo demás espera a que llegue, en su orden.
+        if self.separado && !matches!(e, Encargo::Pasos { .. } | Encargo::Replica(_)) {
+            return self.aplazados.push(e);
+        }
+        match e {
+            Encargo::Pasos { pasos, version, huella, causante, parado } => {
+                if self.separado {
+                    return;
+                }
+                let fase = self.carga.inicio_detalle();
+                // Una réplica que ya no es como el núcleo puede tropezar donde él no tropieza: un pánico al repetir también es haberse separado, y no tumba el servicio.
+                let repetir = std::panic::AssertUnwindSafe(|| pasos.into_iter().all(|p| self.nucleo.seguir(p).is_none_or(|r| r.aceptada())));
+                let repetidos = std::panic::catch_unwind(repetir).unwrap_or(false);
+                let igual = repetidos && self.nucleo.version() == version && huella.is_none_or(|h| h == self.nucleo.hash_estado());
+                self.carga.fase("repetir", fase);
+                if !igual {
+                    self.separado = true;
+                    let _ = self.avisos.send(AvisoDeRepartidor::Separado(self.indice));
+                    return;
+                }
+                self.distribuir(causante, parado);
+            }
+            Encargo::Conecta { sesion, cliente, rol, moderador, hola, difusion, respuesta } => self.conecta(sesion, cliente, rol, moderador, hola, difusion, respuesta),
+            Encargo::Vista { sesion, vista } => self.vista(sesion, vista),
+            Encargo::Resultado { sesion, difusion, recibida, tipo } => {
+                if self.mesa.get(sesion).is_some_and(|s| !depositar(&s.tx, difusion)) {
+                    self.mesa.quitar(sesion);
+                }
+                self.carga.orden(recibida, tipo);
+            }
+            Encargo::Desconecta(sesion) => {
+                self.mesa.quitar(sesion);
+            }
+            Encargo::AvisoDeReloj => self.avisar_reloj(),
+            Encargo::Replica(n) => {
+                self.nucleo = *n;
+                self.separado = false;
+                // Lo que cada sesión tiene salió de la réplica vieja: foto de todos sus ámbitos con la nueva.
+                let mut envios = Vec::new();
+                for id in self.mesa.ids() {
+                    self.mesa.sincronizar(&self.nucleo, id, true, &mut envios);
+                }
+                (self.entregada, self.minutos) = (self.nucleo.version(), self.nucleo.minutos_dados());
+                self.mesa.entregar(envios);
+                for e in std::mem::take(&mut self.aplazados) {
+                    self.atender(e);
+                }
             }
         }
     }
@@ -237,20 +681,6 @@ impl Actor {
         tx: mpsc::Sender<Difusion>,
         respuesta: oneshot::Sender<Result<pb::Bienvenida, pb::ErrorSesion>>,
     ) {
-        if hola.mundo_hash_conocido.as_deref().is_some_and(|h| h != self.nucleo.mundo_hash()) {
-            let e = pb::ErrorSesion { codigo: "mundo_distinto".into(), mensaje: "el hash del mundo cambió".into(), fatal: true };
-            let _ = respuesta.send(Err(e));
-            return;
-        }
-        self.avanzar();
-        if let Some(vieja) = self.mesa.de_cliente(&cliente) {
-            self.mesa.quitar(vieja);
-        }
-        // El jugador que abre su socket entra en el mundo antes de su foto: cancela la salida que tuviera pendiente o vuelve con su columna (Proyecciones §7.1).
-        if rol == pb::TipoCliente::ClienteUnity {
-            self.presentes.insert(sesion, cliente.clone());
-            self.presencia(sesion, &cliente, true);
-        }
         let v = self.nucleo.version();
         let servidor_de_batalla = (rol == pb::TipoCliente::ClienteServidorBatalla).then(|| cliente.clone());
         let mut s = Sesion::nueva(&self.nucleo, cliente, rol, tx.clone());
@@ -377,20 +807,6 @@ impl Actor {
         }
     }
 
-    /// Presencia por la conexión (Proyecciones §7.1): abrir el socket del jugador de Unity conecta a su héroe y cerrar el último lo desconecta, con la salida a los
-    /// 2:30 de la caída (quien cierra sesión a propósito manda antes `cerrarSesion` y sale ya). La orden la da el servidor en nombre de la cuenta y no pasa por la
-    /// sesión: un rechazo (sin héroe, ya conectado, ya fuera) no deja rastro. Un bot lleva su presencia con sus propias órdenes. El id de la petición lleva la
-    /// versión de antes, que una aceptada siempre sube: no se repite. Para el reparto es la orden de esa `sesion` (como el bot que la da él mismo): a los mapas de los
-    /// demás llega en el muestreo siguiente, y no al momento a todos con cada jugador que entra o sale (escalado, 2026-12-08).
-    fn presencia(&mut self, sesion: SesionId, cuenta: &str, conecta: bool) {
-        let Some(heroe) = self.nucleo.heroe_de_cuenta(cuenta).map(|h| h.heroe.id) else { return };
-        let (comando, que) = if conecta { (Comando::Conectarse { heroe }, "conecta") } else { (Comando::Desconectarse { heroe }, "desconecta") };
-        let id = format!("presencia:{que}:v{}", self.nucleo.version());
-        if self.nucleo.aplicar(Peticion::nueva(cuenta, &id, comando)).aceptada() {
-            self.distribuir(Some(sesion));
-        }
-    }
-
     /// Lo que ve un jugador sin héroe: de cada campamento de mercenarios, dónde está y cuántos viven en él (`Bienvenida.campamentos_para_elegir`), con cuántos lo eligieron para nacer.
     fn campamentos_para_elegir(&self) -> Vec<pb::CampamentoParaElegir> {
         let elegibles = self.nucleo.campamentos_para_elegir();
@@ -459,7 +875,7 @@ impl Actor {
 
     /// Reparte a cada sesión lo que cambió desde la última entrega. Primero los derechos (`Revocado` y `Foto` de los ámbitos que cambian) y después, de cada ámbito abierto, una sola `Delta`
     /// con todo lo que le toca: una pasada por los registros agrupa por ámbito (no se recorre el registro una vez por sesión). `causante` es la sesión cuya orden se acaba de aplicar.
-    fn distribuir(&mut self, causante: Option<SesionId>) {
+    fn distribuir(&mut self, causante: Option<SesionId>, parado: bool) {
         let hasta = self.nucleo.version();
         let mut envios: Vec<(SesionId, Difusion)> = Vec::new();
         // El mundo puede no haber avanzado y el interior de una plaza sí (el paso de minuto no sube la versión): los registros que faltan son los de `entregada` a `hasta`, quizá ninguno.
@@ -469,7 +885,6 @@ impl Actor {
         // suya) y las demás en el muestreo siguiente; tras un cambio que no viene de una orden, también en el muestreo siguiente (con miles de jugadores pasan varias cosas solas por segundo y
         // cada una repasaba el mapa de todos); con el reloj parado (no hay muestreo que esperar), todas al momento.
         let ahora = self.nucleo.ahora();
-        let parado = self.reloj.con(|r, _| r.pausado() || r.factor_milesimas() == 0);
         let todas = ahora >= self.proxima_vista || (hasta != self.entregada && parado);
         match registros {
             Some(registros) => {
@@ -568,68 +983,8 @@ impl Actor {
         let fase = self.carga.inicio_detalle();
         self.publicar_batallas();
         self.carga.fase("batallas", fase);
-        if self.carga.detalle {
+        if self.carga.detalle() {
             self.carga.canales_medio_llenos(self.mesa.canales_medio_llenos());
-        }
-    }
-
-    // ───────────────────────────── Órdenes ─────────────────────────────
-
-    fn orden(&mut self, sesion: SesionId, orden: pb::Orden) {
-        let Some(s) = self.mesa.get(sesion) else { return };
-        let (cliente, admin, moderador, tx, bot) = (s.cliente.clone(), s.es_admin(), s.moderador, s.tx.clone(), s.rol == pb::TipoCliente::ClienteBot);
-        let servidor_de_batalla = s.rol == pb::TipoCliente::ClienteServidorBatalla;
-        let id = orden.peticion_id.clone();
-        // El moderador ve la partida (el ámbito `ADMIN`) y no da órdenes (Proyecciones §2.2, 5E); el servidor de batalla arbitra y no juega (Batalla_Unity_Ciclo §8.8; revisión del
-        // 2026-11-29, hallazgo 107: con su cuenta podía crearse un héroe y arbitrar después su propia batalla).
-        let traducida = if moderador {
-            Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el moderador ve la partida y no da órdenes", self.nucleo.version()))
-        } else if servidor_de_batalla {
-            Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el servidor de batalla arbitra y no da órdenes", self.nucleo.version()))
-        } else {
-            ordenes::traducir(&self.nucleo, &orden, &cliente, admin, bot)
-        };
-        let respuesta = match traducida {
-            Ok(p) => {
-                let fase = self.carga.inicio_detalle();
-                let r = self.nucleo.aplicar(p);
-                self.carga.fase("aplicar órdenes", fase);
-                // Causalidad: primero TODAS las Delta (las de eventos que vencieron justo antes y las de esta orden)...
-                self.distribuir(Some(sesion));
-                r
-            }
-            Err(r) => r,
-        };
-        let cambio_de_reloj = respuesta.aceptada() && matches!(orden.cuerpo, Some(Cuerpo::ControlarReloj(_)));
-        // ...y después el resultado.
-        if !depositar(&tx, Difusion::Resultado(resultado_orden(&id, &respuesta, &|b| self.nucleo.uuid_de_batalla(b)))) {
-            self.mesa.quitar(sesion);
-        }
-        if cambio_de_reloj {
-            self.avisar_reloj();
-        }
-    }
-
-    /// Un mensaje del servidor de batalla (Batalla_Unity_Ciclo §8): se aplica como una orden del núcleo con el actor `batalla-servidor:<id>` (el id de su cliente)
-    /// y su respuesta, si es un rechazo, vuelve a esa sesión como un `Aviso` con el código estable (el contrato 05 todavía no tiene un acuse por mensaje: es de la
-    /// fase 4H). Repetir un mensaje ya aplicado no cambia nada ni avisa de nada.
-    fn batalla(&mut self, sesion: SesionId, mensaje: pb::MensajeDeServidorDeBatalla) {
-        let Some(s) = self.mesa.get(sesion) else { return };
-        let (servidor, tx) = (s.cliente.clone(), s.tx.clone());
-        let (nombre, battle_id) = identificar(&mensaje);
-        let respuesta = match self.traducir_batalla(mensaje) {
-            Ok((peticion_id, comando)) => {
-                let r = self.nucleo.aplicar(Peticion::de_servidor_de_batalla(&servidor, &peticion_id, comando));
-                // Lo que el mensaje cambió (una revisión nueva del ticket, por ejemplo) sale antes del acuse.
-                self.distribuir(Some(sesion));
-                r
-            }
-            Err(r) => r,
-        };
-        let (resultado, rechazo) = resultado_y_rechazo(&respuesta);
-        let acuse = pb::AcuseBatalla { mensaje: nombre.into(), battle_id, resultado: resultado as i32, rechazo };
-        if !depositar(&tx, Difusion::Batalla(pb::MensajeParaServidorDeBatalla { cuerpo: Some(pb::mensaje_para_servidor_de_batalla::Cuerpo::Acuse(acuse)) })) {
-            self.mesa.quitar(sesion);
         }
     }
 
@@ -679,96 +1034,6 @@ impl Actor {
             self.publicadas.insert(b.id, Publicada { revision: b.ticket.revision, incorporacion: hasta });
         }
         self.mesa.entregar(envios);
-    }
-
-    /// Del mensaje del contrato al comando del núcleo, con el id de petición con que se recuerda (un reintento idéntico responde como duplicado).
-    fn traducir_batalla(&self, m: pb::MensajeDeServidorDeBatalla) -> Result<(String, Comando), Respuesta> {
-        use pb::mensaje_de_servidor_de_batalla::Cuerpo;
-        let v = self.nucleo.version();
-        let invalido = |texto: &str| Respuesta::rechazo(rechazos::BATALLA_INVALIDA, texto, v);
-        let batalla = |uuid: &str| self.nucleo.id_de_batalla(uuid).ok_or_else(|| Respuesta::rechazo(rechazos::BATALLA_NO_EXISTE, uuid, v));
-        let heroe = |id: &str| parse_heroe(id).ok_or_else(|| invalido(&format!("héroe desconocido: {id}")));
-        let escuadra = |id: &str| parse_escuadra(id).ok_or_else(|| invalido(&format!("escuadra desconocida: {id}")));
-        let lado = |l: i32| match pb::LadoId::try_from(l) {
-            Ok(pb::LadoId::Atacante) => Ok(Lado::Atacante),
-            Ok(pb::LadoId::Defensor) => Ok(Lado::Defensor),
-            _ => Err(invalido("lado desconocido")),
-        };
-        let tokens = |ts: Vec<pb::TokenParticipante>| ts.into_iter().map(|t| Ok(Token { heroe: heroe(&t.heroe_id)?, token: t.token, expira_en: t.expira_en_ms })).collect::<Result<Vec<_>, Respuesta>>();
-        let version_de_esquema = |n: u32| if n == SCHEMA_VERSION { Ok(()) } else { Err(invalido(&format!("schemaVersion {n}: se esperaba {SCHEMA_VERSION}"))) };
-        Ok(match m.cuerpo.ok_or_else(|| invalido("mensaje de batalla vacío"))? {
-            Cuerpo::Asignacion(a) => {
-                version_de_esquema(a.schema_version)?;
-                let instancia = a.instancia.ok_or_else(|| invalido("la asignación no trae instancia"))?;
-                let instancia = Instancia { host: instancia.host, puerto: u16::try_from(instancia.puerto).map_err(|_| invalido("puerto fuera de rango"))?, protocolo: instancia.protocolo };
-                let id = batalla(&a.battle_id)?;
-                let peticion = format!("asignacion:{}:{}", a.battle_id, a.intento_asignacion_id);
-                // El servidor lo pone el núcleo con la credencial del actor.
-                let asignacion = Asignacion { intento: a.intento_asignacion_id, servidor: String::new(), revision: a.ticket_revision, instancia, tokens: tokens(a.tokens_participante)? };
-                (peticion, Comando::RegistrarAsignacion { batalla: id, asignacion })
-            }
-            Cuerpo::Tokens(t) => {
-                version_de_esquema(t.schema_version)?;
-                // La petición se recuerda por su contenido: unos tokens nuevos del mismo intento no son un reintento del mensaje anterior.
-                let huella = t.tokens_participante.iter().fold(Sha256::new(), |h, k| h.chain_update(k.heroe_id.as_bytes()).chain_update(k.token.as_bytes()).chain_update(k.expira_en_ms.to_le_bytes()));
-                let peticion = format!("tokens:{}:{}:{}", t.battle_id, t.intento_asignacion_id, crate::hex(&huella.finalize().into()));
-                (peticion, Comando::RegistrarTokens { batalla: batalla(&t.battle_id)?, intento: t.intento_asignacion_id, tokens: tokens(t.tokens_participante)? })
-            }
-            Cuerpo::Inicio(i) => {
-                version_de_esquema(i.schema_version)?;
-                (format!("inicio:{}:{}:{}", i.battle_id, i.intento_asignacion_id, i.ticket_revision), Comando::ConfirmarInicio { batalla: batalla(&i.battle_id)?, intento: i.intento_asignacion_id, revision: i.ticket_revision })
-            }
-            Cuerpo::Salida(s) => {
-                version_de_esquema(s.schema_version)?;
-                let motivo = match pb::MotivoSalida::try_from(s.motivo) {
-                    Ok(pb::MotivoSalida::SalidaNoConectado) => MotivoSalida::NoConectado,
-                    Ok(pb::MotivoSalida::SalidaEliminado) => MotivoSalida::Eliminado,
-                    Ok(pb::MotivoSalida::SalidaAbandono) => MotivoSalida::Abandono,
-                    Ok(pb::MotivoSalida::SalidaDesconexion) => MotivoSalida::Desconexion,
-                    _ => return Err(invalido("motivo de salida desconocido")),
-                };
-                let escuadras = s.escuadras.into_iter().map(|e| Ok(EscuadraDeSalida { escuadra: escuadra(&e.squad_id)?, supervivientes: i64::from(e.supervivientes), muertos: i64::from(e.muertos) })).collect::<Result<Vec<_>, Respuesta>>()?;
-                let peticion = format!("salida:{}:{}", s.battle_id, s.heroe_id);
-                let salida = SalidaBatalla { intento: s.intento_asignacion_id, revision: s.ticket_revision, heroe: heroe(&s.heroe_id)?, motivo, derrotado: s.derrotado, escuadras };
-                (peticion, Comando::RegistrarSalida { batalla: batalla(&s.battle_id)?, salida })
-            }
-            Cuerpo::Resultado(r) => {
-                version_de_esquema(r.schema_version)?;
-                let razon = match pb::RazonVictoria::try_from(r.razon) {
-                    Ok(pb::RazonVictoria::ObjetivosCapturados) => Razon::ObjetivosCapturados,
-                    Ok(pb::RazonVictoria::Aniquilacion) => Razon::Aniquilacion,
-                    Ok(pb::RazonVictoria::TiempoAgotado) => Razon::TiempoAgotado,
-                    _ => return Err(invalido("razón de victoria desconocida")),
-                };
-                let objetivos = r.objetivos.into_iter().map(|o| Ok((o.objetivo_id, o.capturado_por.map(lado).transpose()?))).collect::<Result<Vec<_>, Respuesta>>()?;
-                let por_escuadra = r
-                    .por_escuadra
-                    .into_iter()
-                    .map(|e| Ok(ResultadoEscuadra { escuadra: escuadra(&e.squad_id)?, desplegados: i64::from(e.desplegados), supervivientes_al_cierre: i64::from(e.supervivientes_al_cierre), muertos: i64::from(e.muertos) }))
-                    .collect::<Result<Vec<_>, Respuesta>>()?;
-                let por_heroe = r
-                    .por_heroe
-                    .into_iter()
-                    .map(|h| Ok(ResultadoHeroe { heroe: heroe(&h.heroe_id)?, participo: h.participo, sobrevivio_al_cierre: h.sobrevivio_al_cierre, derrotado: h.derrotado }))
-                    .collect::<Result<Vec<_>, Respuesta>>()?;
-                let peticion = format!("resultado:{}:{}", r.battle_id, r.result_id);
-                let resultado = ResultadoDeBatalla {
-                    resultado_id: r.result_id,
-                    revision: r.ticket_revision,
-                    intento: r.intento_asignacion_id,
-                    inicio: r.inicio_ms,
-                    fin: r.fin_ms,
-                    ganador: lado(r.ganador)?,
-                    razon,
-                    objetivos,
-                    por_escuadra,
-                    por_heroe,
-                    version_servidor: r.version_servidor,
-                    carros_perdidos: r.carros_perdidos,
-                };
-                (peticion, Comando::AplicarResultado { batalla: batalla(&r.battle_id)?, resultado })
-            }
-        })
     }
 
     fn avisar_reloj(&mut self) {

@@ -35,6 +35,7 @@ impl<E> Evento<E> {
 }
 
 /// Envoltorio para el heap: ordena solo por `(instante, prioridad, secuencia)` (la secuencia es única: orden total).
+#[derive(Clone)]
 struct Entrada<E>(Evento<E>);
 
 impl<E> PartialEq for Entrada<E> {
@@ -54,6 +55,7 @@ impl<E> Ord for Entrada<E> {
     }
 }
 
+#[derive(Clone)]
 pub struct Cola<E> {
     heap: BinaryHeap<Reverse<Entrada<E>>>,
     siguiente_secuencia: u64,

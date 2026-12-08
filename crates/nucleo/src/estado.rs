@@ -1198,6 +1198,7 @@ pub struct CambioVersion {
     pub eventos: Vec<EventoNucleo>,
 }
 
+#[derive(Clone)]
 pub struct Estado {
     pub reglas: Reglas,
     /// Hash del artefacto de mundo con el que se calcularon las rutas: reproducir sobre otro mundo no tiene sentido.
