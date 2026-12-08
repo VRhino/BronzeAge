@@ -158,7 +158,12 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   uno no da abasto, el hilo principal espera y su propia fila frena a los clientes, como siempre. Para el
   cliente no cambia nada observable (mismo contrato, mismos mensajes, misma causalidad, sin cambios de
   `proto/`). Es también el mecanismo del paso 3 (repartidores en otras máquinas: lo mismo con red por medio).
-  Medida: aún no hay medida de este paso en la máquina del autor; la de 2.000 bots está pendiente.
+  Medida (2026-12-08, máquina del autor, 16 hilos, bots en la misma máquina): con 2.000 sesiones y 4
+  repartidores, el hilo principal ocupado el 2,9 % y cada repartidor el 4,7 % (antes de este paso, un solo hilo
+  al 18,9 %), una orden p95 13 ms y de punta a punta p95 16 ms (antes 38); con 2.900 sesiones y 28,6 órdenes por
+  segundo, el principal el 4,4 % y cada repartidor el 14 %, una orden p95 15 ms. Ninguna réplica separada en dos
+  horas de medidas. Lo que cuesta: cada réplica repite lo aplicado (con 2.000: 13 ms por segundo con un
+  repartidor, 55 con 4, 139 con 8) y ocupa unos 90 MB; con 2.000 sesiones, 8 repartidores no mejoran a 4.
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
   solo si una medición lo exige. Las entidades se diseñan con afinidad a una región para poder hacerlo sin rehacer.
 - **Números:** posiciones y tiempos en **punto fijo** (`i64`), no `f64`, para que las reproducciones sean idénticas
