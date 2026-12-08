@@ -352,7 +352,7 @@ impl Actor {
         // cambios que vienen.
         if let Some(s) = self.mesa.get(sesion) {
             let plazas = s.abiertos.keys().flat_map(|&a| plazas_de(&self.nucleo, a)).collect();
-            let campamento = s.abiertos.keys().find_map(|a| if let Ambito::Campamento(c) = a { Some(*c) } else { None }).and_then(|c| crate::proyeccion::interior::campamento_por_dentro(&self.nucleo, c, s.espectador()));
+            let campamento = s.abiertos.keys().find_map(|a| if let Ambito::Campamento(c) = a { Some(*c) } else { None }).and_then(|c| crate::proyeccion::interior::CampamentoVisto::de(&self.nucleo, c, s.espectador()));
             let s = self.mesa.get_mut(sesion).expect("existe");
             (s.plazas, s.campamento) = (plazas, campamento);
         }
@@ -495,7 +495,7 @@ impl Actor {
                 let mut cubos = self.mesa.repartir(&self.nucleo, registros.iter().copied(), None);
                 self.mesa.repartir_interior(&self.nucleo, &mut cubos);
                 let mut avances = Vec::new();
-                let mut proyectadas = ambitos::PlazasProyectadas::new();
+                let mut proyectadas = ambitos::Proyectadas::default();
                 for ((id, a), cubo) in cubos {
                     let Some(s) = self.mesa.get(id) else { continue };
                     let k = s.abiertos[&a];

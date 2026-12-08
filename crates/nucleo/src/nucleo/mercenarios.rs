@@ -101,8 +101,12 @@ impl Nucleo {
     /// Lo que pesa en el precio de un recluta del campamento para el héroe: el factor de su reputación (la de su Facción; `UNO` sin Facción o con la reputación por encima del
     /// umbral bajo) y si su Facción no tiene ninguna plaza (descuento).
     pub fn condiciones_de_recluta(&self, heroe: u64, t: Instante) -> (i64, bool) {
+        self.condiciones_de_recluta_de(self.heroe(heroe).and_then(|h| h.faccion), t)
+    }
+
+    /// Las de [`Nucleo::condiciones_de_recluta`] para un héroe de `faccion` (sin ella, `None`): son las mismas para todos los de una Facción.
+    pub fn condiciones_de_recluta_de(&self, faccion: Option<u32>, t: Instante) -> (i64, bool) {
         let cr = &self.estado.reglas.economia.comercio;
-        let faccion = self.heroe(heroe).and_then(|h| h.faccion);
         let factor = faccion.map_or(UNO, |f| if self.estado.comercio.reputacion_en(f, t) <= cr.reputacion.umbral_bajo_para_comision { cr.reputacion.factor_comision_por_reputacion_baja } else { UNO });
         (factor, faccion.is_some_and(|f| self.plazas_de(f).next().is_none()))
     }
@@ -135,11 +139,15 @@ impl Nucleo {
         g.campamentos_del_artefacto().into_iter().zip(0u32..).map(|((puerta, origen), c)| (c, puerta, origen, residentes(c), self.eligieron_como_inicial(c))).collect()
     }
 
-    /// La planta del campamento (Campamentos_Mercenarios §7): presentación pura, derivada de la semilla de la partida y de su índice; no se guarda.
-    pub fn planta_de_campamento(&self, campamento: u32) -> Option<crate::urbanismo::PlantaCampamento> {
+    /// La planta del campamento (Campamentos_Mercenarios §7): presentación pura, derivada de la semilla de la partida y de su índice; no se guarda en la partida, se traza una vez por proceso.
+    pub fn planta_de_campamento(&self, campamento: u32) -> Option<std::sync::Arc<crate::urbanismo::PlantaCampamento>> {
+        if let Some(p) = self.plantas.read().expect("nadie entra en pánico con el candado").get(&campamento) {
+            return Some(p.clone());
+        }
         let militar = self.edificio_militar(campamento)?;
         let viviendas = self.estado.reglas.economia.militar.mercenarios.viviendas;
-        Some(crate::urbanismo::planta_de_campamento(&self.estado.reglas.economia, self.semilla, campamento, militar, viviendas))
+        let p = std::sync::Arc::new(crate::urbanismo::planta_de_campamento(&self.estado.reglas.economia, self.semilla, campamento, militar, viviendas));
+        Some(self.plantas.write().expect("nadie entra en pánico con el candado").entry(campamento).or_insert(p).clone())
     }
 
     /// Cuántos héroes eligieron el campamento `c` para nacer (`eligieronComoInicial`): solo crece.

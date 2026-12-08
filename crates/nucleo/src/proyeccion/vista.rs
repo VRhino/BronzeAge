@@ -489,11 +489,7 @@ impl<'n> Mirada<'n> {
             if rect.contiene(puerta) && (suyo(c) || self.celdas.as_ref().is_some_and(|m| m.explorado_en(puerta))) {
                 // Desde fuera, solo lo que se pinta en el mapa (tanda 5 de tráfico, 2026-12-07): dónde está, de qué origen son sus tiendas y sus edificios. Su mercado, su tablón, sus fondos y
                 // quién está dentro son de lo de dentro (`CAMPAMENTO`), como ya lo era quién está (decisión del autor del 2026-11-29, hallazgo 104).
-                let de_fuera = move || {
-                    interior::campamento(n, c).map(|p| {
-                        Cuerpo::CampamentoMercenarios(pb::CampamentoMercenarios { id: p.id, version: p.version, posicion: p.posicion, origen: p.origen, edificios: p.edificios, ..Default::default() })
-                    })
-                };
+                let de_fuera = move || interior::campamento_de_fuera(n, c).map(Cuerpo::CampamentoMercenarios);
                 v.push(visible(pb::TipoEntidad::CampamentoMercenarios, ids::campamento(c), Sello(n.version_de(Clase::Campamento, u64::from(c)), 0), de_fuera));
             }
         }

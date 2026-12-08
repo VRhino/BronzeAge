@@ -85,11 +85,9 @@ pub(super) struct Sesion {
     /// Los contadores de los logros que el cliente tiene en la forma pública del estado de tecnología de su `HEROE` (2026-11-06, pedido del autor: la barra «x / y» del logro). Suben sin que
     /// suba la versión (lo extraído y lo fabricado, con el paso de minuto). `None`: no se sabe (reanudó por deltas): se manda el estado.
     pub(super) contadores: Option<[u64; tecnologia::Contador::N]>,
-    /// Lo que el cliente tiene de lo que cobra su `CAMPAMENTO` (los precios del mercado y, al residente, los de reclutar: `interior::lo_que_cobra`), que cambia sin que cambie la versión.
-    /// `None`: no se sabe (reanudó por deltas): se manda el campamento.
-    pub(super) cobra: Option<Cobra>,
-    /// El campamento de su `CAMPAMENTO` como lo tiene el cliente, para mandarle solo lo que cambia (máscara de campos, 2026-12-07). `None`: no se sabe (reanudó por deltas): se manda entero.
-    pub(super) campamento: Option<pb::CampamentoMercenarios>,
+    /// El campamento de su `CAMPAMENTO` como lo tiene el cliente, para mandarle solo lo que cambia (máscara de campos, 2026-12-07), también de lo que le cobra (los precios del mercado y, al
+    /// residente, los de reclutar), que cambia sin que cambie la versión. `None`: no se sabe (reanudó por deltas): se manda entero.
+    pub(super) campamento: Option<interior::CampamentoVisto>,
     /// Lo que el cliente de `ADMIN` tiene de lo que no pasa por el registro de cambios (6G). `None`: no se sabe (reanudó por deltas).
     pub(super) admin_visto: Option<AdminVisto>,
     /// El pueblo en que está dentro el héroe de la sesión, siendo de su Facción, y la secuencia interior de su madre con la que se le mandó por última vez (2026-10-29: el almacén local que el paso de
@@ -99,9 +97,6 @@ pub(super) struct Sesion {
     /// Una que no está se da por recibida entera (en la foto o por el registro) con la secuencia de hoy.
     pub(super) propias: BTreeMap<u64, u64>,
 }
-
-/// Lo que cobra un campamento a quien está dentro, tal como lo tiene el cliente (`interior::lo_que_cobra`).
-pub(super) type Cobra = (BTreeMap<String, i64>, Vec<pb::TropaDeCampamento>);
 
 /// Lo que no pasa por el registro de cambios y `ADMIN` ve igual (6G): el estado de tecnología del mundo con sus contadores (los suma el paso de minuto, que no sube la versión; sin las tecnologías de
 /// cada Facción, que viajan con ella), los Aedas itinerantes (su viaje no sube la versión) y, desde la paridad del 2026-10-27, lo que no tiene clase en el registro (la memoria de la niebla de cada
@@ -156,7 +151,7 @@ pub(super) struct Mapa {
 impl Sesion {
     pub(super) fn nueva(n: &Nucleo, cliente: String, rol: pb::TipoCliente, tx: mpsc::Sender<Difusion>) -> Self {
         let heroe = es_jugador(rol).then(|| heroe_de_cuenta(n, &cliente)).flatten();
-        Sesion { cliente, rol, tx, heroe, abiertos: BTreeMap::new(), vista: None, pausa: false, plazas: BTreeMap::new(), mapa: None, moderador: false, alijos: None, informes: None, contadores: None, cobra: None, campamento: None, admin_visto: None, pueblo_dentro: None, propias: BTreeMap::new() }
+        Sesion { cliente, rol, tx, heroe, abiertos: BTreeMap::new(), vista: None, pausa: false, plazas: BTreeMap::new(), mapa: None, moderador: false, alijos: None, informes: None, contadores: None, campamento: None, admin_visto: None, pueblo_dentro: None, propias: BTreeMap::new() }
     }
 
     pub(super) fn es_admin(&self) -> bool {
@@ -342,23 +337,28 @@ pub(super) struct Entrega {
     pub(super) delta: Option<pb::Delta>,
     pub(super) plazas: Vec<(u64, Option<pb::Asentamiento>)>,
     /// El campamento de `CAMPAMENTO` como queda en el cliente, si se proyectó (`Some(None)`: ya no existe).
-    pub(super) campamento: Option<Option<pb::CampamentoMercenarios>>,
+    pub(super) campamento: Option<Option<interior::CampamentoVisto>>,
 }
 
 /// La `Delta` `desde → hasta` de un ámbito con lo que cambió (`hasta` es la versión del mundo: un tramo solo del interior, que no la sube, va de la que tiene el cliente a la misma o a una posterior sin que haya
 /// cambiado nada más suyo), y cómo quedan las plazas que el cliente tiene con su interior. Una entidad que ya no es del ámbito, o que ya no existe, sale con
 /// `QUITA`. La plaza de `ASENTAMIENTO` y las de `ADMIN` viajan como cambio parcial con máscara contra la que el cliente ya tiene ([`Sesion::plazas`]; si no
 /// se sabe, entera). Sin nada que contar no hay `Delta`: un cambio que no mueve nada de lo que ve el cliente (la ficha de la plaza sin cambios) no cuesta un mensaje.
-/// Lo proyectado de las plazas en un reparto, para todas sus sesiones: la de una plaza solo depende de si quien mira es de su Facción (`plaza_propia` construye el interior
-/// entero), así que se proyecta una vez por `(plaza, pertenece, propia)` y no una por sesión (revisión del 2026-11-29, hallazgo 36).
-pub(super) type PlazasProyectadas = BTreeMap<(u64, bool, bool), Vec<pb::Cambio>>;
+/// Lo proyectado en un reparto para todas sus sesiones. De las plazas: la de una plaza solo depende de si quien mira es de su Facción (`plaza_propia` construye el interior
+/// entero), así que se proyecta una vez por `(plaza, pertenece, propia)` y no una por sesión (revisión del 2026-11-29, hallazgo 36). De los campamentos, cada parte una vez
+/// ([`interior::CampamentosRepartidos`]; escalado, 2026-12-08: con 200 dentro se proyectaba 200 veces en cada entrada o salida).
+#[derive(Default)]
+pub(super) struct Proyectadas {
+    plazas: BTreeMap<(u64, bool, bool), Vec<pb::Cambio>>,
+    campamentos: interior::CampamentosRepartidos,
+}
 
-pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, cubo: Cubo<'_>, proyectadas: &mut PlazasProyectadas) -> Entrega {
+pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, cubo: Cubo<'_>, proyectadas: &mut Proyectadas) -> Entrega {
     let (mut plazas, mut cambios, mut campamento) = (Vec::new(), Vec::new(), None);
     for (&(clase, id), &pertenece) in &cubo.entidades {
         if let (Clase::Campamento, Ambito::Campamento(c)) = (clase, a) {
             if u64::from(c) == id && pertenece {
-                let (cambio, despues) = interior::cambio_de_campamento(n, c, s.campamento.as_ref(), s.espectador());
+                let (cambio, despues) = proyectadas.campamentos.cambio(n, c, s.campamento.as_ref(), s.espectador());
                 cambios.extend(cambio);
                 campamento = Some(despues);
                 continue;
@@ -372,7 +372,7 @@ pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, c
         }
         if clase == Clase::Asentamiento {
             let propia = n.estado().asentamientos.get(&id).is_some_and(|x| propios::de_su_faccion(n, s.espectador(), x.faccion));
-            cambios.extend(proyectadas.entry((id, pertenece, propia)).or_insert_with(|| propios::cambios(n, s.espectador(), clase, id, pertenece)).iter().cloned());
+            cambios.extend(proyectadas.plazas.entry((id, pertenece, propia)).or_insert_with(|| propios::cambios(n, s.espectador(), clase, id, pertenece)).iter().cloned());
             continue;
         }
         cambios.extend(propios::cambios(n, s.espectador(), clase, id, pertenece));
@@ -521,7 +521,7 @@ impl Mesa {
     }
 
     /// Anota la versión que el cliente tiene ahora de un ámbito abierto y cómo quedan las plazas que tiene con su interior y su campamento.
-    pub(super) fn avanzar(&mut self, id: SesionId, a: Ambito, version: u64, plazas: Vec<(u64, Option<pb::Asentamiento>)>, campamento: Option<Option<pb::CampamentoMercenarios>>) {
+    pub(super) fn avanzar(&mut self, id: SesionId, a: Ambito, version: u64, plazas: Vec<(u64, Option<pb::Asentamiento>)>, campamento: Option<Option<interior::CampamentoVisto>>) {
         let Some(s) = self.sesiones.get_mut(&id) else { return };
         let Some(v) = s.abiertos.get_mut(&a) else { return };
         *v = version;
@@ -799,8 +799,7 @@ impl Mesa {
             }
             Ambito::Admin => s.admin_visto = Some(AdminVisto::de(n)),
             Ambito::Campamento(c) => {
-                s.cobra = Some(interior::lo_que_cobra(n, c, s.heroe));
-                s.campamento = interior::campamento_por_dentro(n, c, s.espectador());
+                s.campamento = interior::CampamentoVisto::de(n, c, s.espectador());
             }
             _ => {}
         }
@@ -813,13 +812,14 @@ impl Mesa {
         match a {
             Ambito::Heroe(h) => cambios_de_heroe(n, s, h),
             Ambito::Admin => cambios_de_admin(n, s, &vista::huellas_de_admin(n)),
-            Ambito::Campamento(c) => cambios_de_campamento(n, s, c),
+            Ambito::Campamento(c) => cambios_de_campamento(n, s, c, &mut Default::default()),
             _ => Vec::new(),
         }
     }
 
     /// Pone al día lo que cobra el `CAMPAMENTO` de cada sesión (de `solo`, si se da): si los precios del mercado o, del residente, los de reclutar cambiaron respecto de lo que tiene el
-    /// cliente, el campamento entero en una `Delta` del ámbito (2026-10-27). En cada reparto, como `ADMIN`: dentro de un campamento hay pocas sesiones y comparar no copia el campamento.
+    /// cliente, lo que cambió del campamento en una `Delta` del ámbito (2026-10-27). En cada reparto, como `ADMIN`: lo que cobra se calcula una vez para los que lo ven igual y comparar
+    /// no copia el campamento.
     pub(super) fn campamentos_al_dia(&mut self, n: &Nucleo, solo: Option<SesionId>, envios: &mut Vec<(SesionId, Difusion)>) {
         let dentro: Vec<(SesionId, u32)> = self
             .suscriptores
@@ -827,9 +827,10 @@ impl Mesa {
             .filter_map(|(a, ss)| if let Ambito::Campamento(c) = a { Some(ss.iter().filter(|s| solo.is_none_or(|x| x == **s)).map(|&s| (s, *c)).collect::<Vec<_>>()) } else { None })
             .flatten()
             .collect();
+        let mut repartidos = interior::CampamentosRepartidos::default();
         for (id, c) in dentro {
             let Some(s) = self.sesiones.get_mut(&id) else { continue };
-            let cambios = cambios_de_campamento(n, s, c);
+            let cambios = cambios_de_campamento(n, s, c, &mut repartidos);
             entregar_fuera_del_registro(n, id, s, Ambito::Campamento(c), cambios, envios);
         }
     }
@@ -1016,13 +1017,12 @@ fn cambios_de_alijos(n: &Nucleo, s: &mut Sesion, h: u64) -> Vec<pb::Cambio> {
 }
 
 /// El campamento si lo que cobra cambió respecto de lo que tiene el cliente (todo, si no se sabe), dejándolo anotado: con máscara, solo lo que cambió (2026-12-07).
-fn cambios_de_campamento(n: &Nucleo, s: &mut Sesion, c: u32) -> Vec<pb::Cambio> {
-    let ahora = interior::lo_que_cobra(n, c, s.heroe);
-    if s.cobra.as_ref() == Some(&ahora) {
+fn cambios_de_campamento(n: &Nucleo, s: &mut Sesion, c: u32, repartidos: &mut interior::CampamentosRepartidos) -> Vec<pb::Cambio> {
+    let quien = s.espectador();
+    if s.campamento.as_mut().is_some_and(|visto| repartidos.lo_suyo_al_dia(n, c, visto, quien)) {
         return Vec::new();
     }
-    s.cobra = Some(ahora);
-    let (cambio, despues) = interior::cambio_de_campamento(n, c, s.campamento.as_ref(), s.espectador());
+    let (cambio, despues) = repartidos.cambio(n, c, s.campamento.as_ref(), quien);
     s.campamento = despues;
     cambio.into_iter().collect()
 }

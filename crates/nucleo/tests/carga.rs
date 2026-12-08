@@ -436,3 +436,74 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     imprimir_desglose("desglose con 500 sesiones (por sesión y minuto):", &en_marcha, MINUTOS as f64);
     imprimir_desglose("desglose de las órdenes de marcha (por sesión, en total):", &por_orden, 1.0);
 }
+
+// ───────────────────────────── Entrar y salir de campamentos (2026-12-08, escalado) ─────────────────────────────
+
+/// `jugadores` héroes recién creados, repartidos entre los primeros `campamentos`, cada uno dentro del suyo (como nacen los bots y los jugadores).
+fn montar_campamentos(jugadores: usize, campamentos: usize) -> Option<(Nucleo, Vec<(String, u64, u32)>)> {
+    let m = real::mundo()?;
+    let mut n = Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 5, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
+    let mut heroes = Vec::new();
+    for k in 0..jugadores {
+        let (cuenta, c) = (format!("c{k}"), (k % campamentos) as u32);
+        let r = n.aplicar_en(0, Peticion::nueva(&cuenta, &format!("h{k}"), Comando::CrearHeroe { cuenta: cuenta.clone(), campamento: c, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }));
+        assert!(r.aceptada(), "{r:?}");
+        heroes.push((cuenta, r.creadas[0], c));
+    }
+    Some((n, heroes))
+}
+
+/// Lo que cuesta al actor que un jugador salga de su campamento y vuelva a entrar, con todos conectados y la `VISTA` en pausa (como quien está dentro de un sitio): repartidos entre 10
+/// campamentos y todos en el mismo. La prueba con 1.000 bots del 2026-12-08 midió 63 ms por entrada con 1.046 repartidos y 182 ms con 211 juntos.
+/// `cargo test --release -p nucleo --test carga entrar_y_salir -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "medición"]
+async fn entrar_y_salir_de_campamentos_con_muchas_sesiones() {
+    // Los primeros 100 de cada escenario salen y vuelven a entrar: basta para la media y la medida no dura minutos.
+    const ORDENES: usize = 100;
+    for (jugadores, campamentos) in [(200, 10), (200, 1), (1000, 10)] {
+        let Some((n, heroes)) = montar_campamentos(jugadores, campamentos) else {
+            eprintln!("sin artefacto de mundo real: se omite");
+            return;
+        };
+        let m = real::mundo().unwrap();
+        let mut b = arrancar(n).await;
+        let (ptx, mut prx) = mpsc::unbounded_channel();
+        for (k, (cuenta, _, c)) in heroes.iter().enumerate() {
+            b.conectar(cuenta, TipoCliente::ClienteUnity, "jugador en un campamento", None, Some(ptx.clone())).await;
+            let p = campamento(&m.0, *c as usize);
+            let rect = pb::Rectangulo { min: Some(pb::Punto { x: p.x - 45 * U, y: p.y - 45 * U }), max: Some(pb::Punto { x: p.x + 45 * U, y: p.y + 45 * U }) };
+            b.tx.send(ComandoSesion::Vista { sesion: k as u64 + 2, vista: pb::CambiarVista { rectangulo: Some(rect), pausa: true, ..Default::default() } }).await.unwrap();
+        }
+        barrera(&mut b).await;
+        let tanda = |b: &mut Banco, entrar: bool| {
+            heroes.iter().enumerate().take(ORDENES).map(|(k, (_, h, c))| {
+                let (campamento_id, heroe_id) = (ids::campamento(*c), ids::heroe(*h));
+                let cuerpo = if entrar {
+                    orden::Cuerpo::EntrarEnCampamento(pb::OrdenEntrarEnCampamento { campamento_id, heroe_id })
+                } else {
+                    orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id, heroe_id, ..Default::default() })
+                };
+                b.peticiones += 1;
+                (k as u64 + 2, pb::Orden { peticion_id: format!("c{}", b.peticiones), cuerpo: Some(cuerpo), ..Default::default() })
+            }).collect::<Vec<_>>()
+        };
+        let mut ms_por_orden = Vec::new();
+        for entrar in [false, true] {
+            let ordenes = tanda(&mut b, entrar);
+            let i0 = Pared::now();
+            for (sesion, orden) in ordenes {
+                b.tx.send(ComandoSesion::Orden { sesion, orden }).await.unwrap();
+            }
+            barrera(&mut b).await;
+            ms_por_orden.push(i0.elapsed().as_secs_f64() * 1e3 / ORDENES as f64);
+            for _ in 0..ORDENES {
+                let r = prx.recv().await.unwrap();
+                assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+            }
+        }
+        println!("{jugadores} jugadores en {campamentos} campamentos: salir {:.2} ms por orden, entrar {:.2} ms por orden", ms_por_orden[0], ms_por_orden[1]);
+        drop(b.tx);
+        b.actor.await.unwrap();
+    }
+}

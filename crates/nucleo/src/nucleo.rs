@@ -289,6 +289,9 @@ pub struct Nucleo {
     recuperado: bool,
     /// Memos del viaje de las caravanas (rutas y atracción de la red): funciones puras del estado, no entran en el hash ni en las fotos.
     cache: viaje::CacheViaje,
+    /// La planta de cada campamento ya trazada (`planta_de_campamento`): función pura de las reglas, la semilla y su índice, y trazarla cuesta del orden de 1 ms. Se pedía una vez por
+    /// sesión en cada cambio del campamento (escalado, 2026-12-08). No entra en el hash ni en las fotos.
+    plantas: std::sync::RwLock<BTreeMap<u32, Arc<crate::urbanismo::PlantaCampamento>>>,
     /// El espacio del mundo (rejilla de encuentros y perseguidores): se reconstruye del estado, no entra en el hash ni en las fotos.
     espacio: espacio::Espacio,
     /// La versión que trae la última suma de un hecho a los contadores de los logros (`contar`, `subir_record`): suben sin tocar nada del `HEROE`, y quien reanuda desde antes los recibe
@@ -435,6 +438,7 @@ impl Nucleo {
             avisos: Vec::new(),
             recuperado: false,
             cache: viaje::CacheViaje::default(),
+            plantas: Default::default(),
             espacio: espacio::Espacio::nuevo(),
             contadores_en: 0,
             siguiendo: Vec::new(),
