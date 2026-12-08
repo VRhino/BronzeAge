@@ -765,6 +765,11 @@ impl Nucleo {
         Some(((eco.ultimo_minuto - eco.fundado_en) / base::MS_POR_MINUTO).max(0) as u64)
     }
 
+    /// La suma del último paso de minuto de todas las plazas: cambia cuando alguna da un paso. Con ella las sesiones saben si hay interior nuevo que repartir sin mirar plaza por plaza.
+    pub(crate) fn minutos_dados(&self) -> i64 {
+        self.estado.asentamientos.values().map(|a| a.economia.ultimo_minuto).sum()
+    }
+
     // ───────────────────────────── Reglas de las columnas ─────────────────────────────
 
     fn evento(&mut self, codigo: &'static str, en: Instante, id: u64, punto: Option<Punto>, datos: Vec<(&'static str, i64)>) {

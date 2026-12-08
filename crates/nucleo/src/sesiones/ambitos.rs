@@ -523,11 +523,19 @@ impl Mesa {
         }
     }
 
-    /// Anota la versión que el cliente tiene ahora de un ámbito abierto y cómo quedan las plazas que tiene con su interior y su campamento.
-    pub(super) fn avanzar(&mut self, id: SesionId, a: Ambito, version: u64, plazas: Vec<(u64, Option<pb::Asentamiento>)>, campamento: Option<Option<interior::CampamentoVisto>>) {
+    /// Anota la versión que el cliente tiene ahora de un ámbito abierto y cómo quedan las plazas que tiene con su interior y su campamento. En `FACCION`, la plaza que acaba de pasar a la
+    /// Facción llegó entera por el registro: se anota con la secuencia interior de ahora ([`Mesa::propias_al_dia`]).
+    pub(super) fn avanzar(&mut self, n: &Nucleo, id: SesionId, a: Ambito, version: u64, plazas: Vec<(u64, Option<pb::Asentamiento>)>, campamento: Option<Option<interior::CampamentoVisto>>) {
         let Some(s) = self.sesiones.get_mut(&id) else { return };
         let Some(v) = s.abiertos.get_mut(&a) else { return };
         *v = version;
+        if let Ambito::Faccion(f) = a {
+            for p in n.plazas_de(f) {
+                if let Some(secuencia) = n.version_interior(p.id) {
+                    s.propias.entry(p.id).or_insert(secuencia);
+                }
+            }
+        }
         if let Some(c) = campamento {
             s.campamento = c;
         }
@@ -802,6 +810,8 @@ impl Mesa {
                 s.contadores = Some(n.estado().tecnologia.contadores);
             }
             Ambito::Admin => s.admin_visto = Some(AdminVisto::de(n)),
+            // Las plazas de su Facción, con la secuencia interior de la `Foto`: el repaso de `Mesa::propias_al_dia` puede tardar un muestreo y un paso de minuto dado entretanto no se pierde.
+            Ambito::Faccion(f) => s.propias = n.plazas_de(f).filter_map(|a| Some((a.id, n.version_interior(a.id)?))).collect(),
             Ambito::Campamento(c) => {
                 s.campamento = interior::CampamentoVisto::de(n, c, s.espectador());
             }
@@ -822,7 +832,7 @@ impl Mesa {
     }
 
     /// Pone al día lo que cobra el `CAMPAMENTO` de cada sesión (de `solo`, si se da): si los precios del mercado o, del residente, los de reclutar cambiaron respecto de lo que tiene el
-    /// cliente, lo que cambió del campamento en una `Delta` del ámbito (2026-10-27). En cada reparto, como `ADMIN`: lo que cobra se calcula una vez para los que lo ven igual y comparar
+    /// cliente, lo que cambió del campamento en una `Delta` del ámbito (2026-10-27). Lo que cobra se calcula una vez para los que lo ven igual y comparar
     /// no copia el campamento.
     pub(super) fn campamentos_al_dia(&mut self, n: &Nucleo, solo: Option<SesionId>, envios: &mut Vec<(SesionId, Difusion)>) {
         let dentro: Vec<(SesionId, u32)> = self
@@ -841,11 +851,11 @@ impl Mesa {
 
     /// Pone al día el almacén local del pueblo en que está dentro el héroe de cada sesión, si es de su Facción (2026-10-29, pedido del autor): el paso de minuto lo refresca sin subir la versión del
     /// mundo y, por el registro, solo llega a `ASENTAMIENTO` de la madre; aquí llega en su `FACCION`, una vez por paso (cuando avanza la secuencia interior de la madre).
-    pub(super) fn pueblos_al_dia(&mut self, n: &Nucleo, envios: &mut Vec<(SesionId, Difusion)>) {
+    pub(super) fn pueblos_al_dia(&mut self, n: &Nucleo, solo: Option<SesionId>, envios: &mut Vec<(SesionId, Difusion)>) {
         let faccion: Vec<(SesionId, u32)> = self
             .suscriptores
             .iter()
-            .filter_map(|(a, ss)| if let Ambito::Faccion(f) = a { Some(ss.iter().map(|&s| (s, *f)).collect::<Vec<_>>()) } else { None })
+            .filter_map(|(a, ss)| if let Ambito::Faccion(f) = a { Some(ss.iter().filter(|s| solo.is_none_or(|x| x == **s)).map(|&s| (s, *f)).collect::<Vec<_>>()) } else { None })
             .flatten()
             .collect();
         for (id, f) in faccion {
@@ -867,7 +877,8 @@ impl Mesa {
 
     /// Pone al día en el `FACCION` de cada sesión lo que el paso de minuto cambia de las plazas de su Facción (2026-11-04, pedido del autor: el almacén y lo demás de [`propios::plaza_propia`]): de
     /// cada plaza cuya secuencia interior avanzó desde la que el cliente tiene, un cambio parcial con los campos de [`propios::CAMPOS_DE_PLAZA_PROPIA`] que cambiaron desde la última que se mandó
-    /// (`Mesa::propias`; todos a quien no tenía esa). La plaza se proyecta una vez por paso para todas las sesiones de la Facción.
+    /// (`Mesa::propias`; todos a quien no tenía esa). La plaza se proyecta una vez por paso para todas las sesiones de la Facción. Siempre a todas las sesiones: la que se recuerda es la que
+    /// tienen todas.
     pub(super) fn propias_al_dia(&mut self, n: &Nucleo, envios: &mut Vec<(SesionId, Difusion)>) {
         let faccion: Vec<(SesionId, u32)> = self
             .suscriptores
@@ -878,7 +889,7 @@ impl Mesa {
         let mut proyectadas: BTreeMap<u64, Option<(u64, pb::Asentamiento)>> = BTreeMap::new();
         for (id, f) in faccion {
             let Some(s) = self.sesiones.get_mut(&id) else { continue };
-            let cambios = cambios_de_propias(n, s, f, &self.propias, &mut proyectadas, false);
+            let cambios = cambios_de_propias(n, s, f, &self.propias, &mut proyectadas);
             entregar_fuera_del_registro(n, id, s, Ambito::Faccion(f), cambios, envios);
         }
         self.propias.extend(proyectadas.into_iter().filter_map(|(p, x)| Some((p, x?))));
@@ -890,7 +901,7 @@ impl Mesa {
     pub(super) fn propias_al_reanudar(&mut self, n: &Nucleo, id: SesionId, f: u32, conocidas: &BTreeMap<u64, u64>) -> Vec<pb::Cambio> {
         let Some(s) = self.sesiones.get_mut(&id) else { return Vec::new() };
         s.propias = conocidas.clone();
-        cambios_de_propias(n, s, f, &BTreeMap::new(), &mut BTreeMap::new(), true)
+        cambios_de_propias(n, s, f, &BTreeMap::new(), &mut BTreeMap::new())
     }
 
     /// Pone al día los alijos que tiene a la vista el `HEROE` de cada sesión (6G; de `solo`, si se da), en una `Delta` del ámbito de la versión que tiene el cliente a la de ahora. Va con el muestreo
@@ -927,7 +938,7 @@ impl Mesa {
     }
 
     /// Pone al día en cada `ADMIN` (de `solo`, si se da) lo que no pasa por el registro de cambios (6G): el estado de tecnología con sus contadores, si cambió, y los Aedas itinerantes que se movieron
-    /// de plaza o de plan. En cada reparto: las sesiones de administración son pocas y la comparación no copia nada.
+    /// de plaza o de plan.
     pub(super) fn admin_al_dia(&mut self, n: &Nucleo, solo: Option<SesionId>, envios: &mut Vec<(SesionId, Difusion)>) {
         let admins: Vec<SesionId> = self.suscritos(Ambito::Admin).map(|(s, _)| s).filter(|&s| solo.is_none_or(|x| x == s)).collect();
         // Las huellas de lo que no tiene clase, una vez por reparto para todas las sesiones de administración (2026-11-05, escalado).
@@ -1063,7 +1074,6 @@ fn cambios_de_propias(
     f: u32,
     previas: &BTreeMap<u64, (u64, pb::Asentamiento)>,
     proyectadas: &mut BTreeMap<u64, Option<(u64, pb::Asentamiento)>>,
-    todas: bool,
 ) -> Vec<pb::Cambio> {
     if !propios::de_su_faccion(n, s.espectador(), f) {
         s.propias.clear();
@@ -1077,13 +1087,11 @@ fn cambios_de_propias(
     let mut cambios = Vec::new();
     for p in suyas {
         let Some(actual) = n.version_interior(p) else { continue };
-        // La que no se recuerda acaba de llegar entera (la foto o el registro): se anota con la secuencia de hoy y se manda desde el paso siguiente. Al reanudar (`todas`), la que no se recuerda
-        // se tiene con la secuencia 0.
-        let tenia = match s.propias.insert(p, actual) {
-            None if !todas => continue,
-            Some(antes) if antes == actual => continue,
-            x => x,
-        };
+        // La que no se recuerda (al reanudar, la que el cliente no declara) va con todos sus campos; la de la `Foto` y la que llega por el registro se anotan al mandarlas.
+        let tenia = s.propias.insert(p, actual);
+        if tenia == Some(actual) {
+            continue;
+        }
         let espectador = s.espectador();
         let ahora = proyectadas.entry(p).or_insert_with(|| match propios::proyectar(n, espectador, Clase::Asentamiento, p).existen.into_iter().next() {
             Some((_, _, pb::entidad::Cuerpo::Asentamiento(x))) => Some((actual, propios::solo_lo_propio(&x))),
