@@ -140,12 +140,15 @@ impl AdminVisto {
 /// Lo que el cliente tiene de su `VISTA`: cada entidad con el sello con que se le mandó y la última niebla (la de su perspectiva, compartida: `Mesa::nieblas`).
 pub(super) struct Mapa {
     tiene: BTreeMap<Clave, Sello>,
-    /// De cada entidad que tiene, cómo la tiene campo a campo: lo que cambia le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07).
-    huellas: BTreeMap<Clave, contrato::parcial::Huella>,
+    /// De cada entidad que tiene (las mismas claves que `tiene`), cómo la tiene campo a campo: lo que cambia le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07). Y en qué
+    /// pasada de [`reconciliar_una`] se vio por última vez (0: en la `Foto`).
+    huellas: BTreeMap<Clave, (contrato::parcial::Huella, u64)>,
     niebla: Option<Arc<pb::NieblaProyectada>>,
-    /// En pausa, lo que se le ha puesto al día desde que empezó: de eso, lo que deja de estar sale con `QUITA` (una orden de mercado tomada en la plaza donde está); lo demás que tiene se queda
-    /// como estaba hasta que vuelve al mapa. `None` fuera de la pausa.
-    vivos: Option<BTreeSet<Clave>>,
+    /// Las pasadas de [`reconciliar_una`] que lleva.
+    pasada: u64,
+    /// Si la última pasada fue en pausa. En pausa, de lo que se le puso al día en la pasada anterior (también en pausa), lo que deja de estar sale con `QUITA` (una orden de mercado tomada
+    /// en la plaza donde está); lo demás que tiene se queda como estaba hasta que vuelve al mapa.
+    en_pausa: bool,
 }
 
 impl Sesion {
@@ -293,13 +296,13 @@ fn foto_de_vista(n: &Nucleo, s: &Sesion, p: Perspectiva, version: u64) -> (pb::F
     for x in m.contenido(s.heroe, rect, &BTreeMap::new()) {
         if let Some(c) = x.cuerpo() {
             let e = pb::Entidad { cuerpo: Some(c) };
-            huellas.insert(x.clave.clone(), contrato::parcial::envio(None, &e).0);
+            huellas.insert(x.clave.clone(), (contrato::parcial::envio(None, &e).0, 0));
             entidades.push(e);
             tiene.insert(x.clave, x.sello);
         }
     }
     let niebla = m.niebla().cloned();
-    (pb::Foto { ambito: Some(Ambito::Vista(p).a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: niebla.clone() }, Mapa { tiene, huellas, niebla: niebla.map(Arc::new), vivos: None })
+    (pb::Foto { ambito: Some(Ambito::Vista(p).a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: niebla.clone() }, Mapa { tiene, huellas, niebla: niebla.map(Arc::new), pasada: 0, en_pausa: false })
 }
 
 /// Por qué se revoca un ámbito.
@@ -1130,60 +1133,64 @@ struct Vista<'n> {
 fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vista: &Vista<'_>, nieblas: &BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>, v: u64) -> Option<(SesionId, Difusion)> {
     let m = &vista.m;
     // En pausa (el mapa cerrado, 2026-12-07) el rectángulo es lo que rodea al héroe, y la niebla no viaja: el cliente se queda con la que tiene.
-    let rect = if s.pausa { donde_esta(n, s.heroe) } else { s.rect()? };
-    // Las huellas de lo que tiene pasan, sin copiarlas, a las de lo que tendrá.
-    let mut viejas = std::mem::take(&mut s.mapa.as_mut()?.huellas);
-    let mapa = s.mapa.as_ref()?;
-    let niebla = if s.pausa { &mapa.niebla } else { &vista.niebla };
-    let a = Ambito::Vista(p);
-    let (mut cambios, mut tiene, mut huellas) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
+    let (pausa, rect) = (s.pausa, if s.pausa { donde_esta(n, s.heroe) } else { s.rect()? });
+    // Lo que tiene se pone al día en su sitio (escalado, 2026-12-08: rehacerlo entero en cada muestreo, con nada que mandar, era lo que más costaba con cientos de sesiones).
+    let mapa = s.mapa.as_mut()?;
+    let pasada = mapa.pasada + 1;
+    let mut cambios = Vec::new();
     for x in m.contenido(s.heroe, rect, &mapa.tiene) {
-        let antes = viejas.remove(&x.clave);
-        if mapa.tiene.get(&x.clave) != Some(&x.sello) {
-            let Some(c) = x.cuerpo() else { continue };
-            // Lo que ya tiene le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07); lo nuevo, entero.
-            let e = pb::Entidad { cuerpo: Some(c) };
-            let (huella, envio) = contrato::parcial::envio(antes.as_ref(), &e);
-            let cambio = |datos, reemplaza, campos| pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(datos), reemplaza, campos, ..Default::default() };
-            match envio {
-                contrato::parcial::Envio::Entera => cambios.push(cambio(e, true, Vec::new())),
-                contrato::parcial::Envio::Parcial(campos, datos) => cambios.push(cambio(datos, false, campos)),
-                contrato::parcial::Envio::Nada => {}
+        if mapa.tiene.get(&x.clave) == Some(&x.sello) {
+            if let Some(h) = mapa.huellas.get_mut(&x.clave) {
+                h.1 = pasada;
             }
-            huellas.insert(x.clave.clone(), huella);
-        } else if let Some(h) = antes {
-            huellas.insert(x.clave.clone(), h);
+            continue;
         }
-        tiene.insert(x.clave, x.sello);
+        let Some(c) = x.cuerpo() else { continue };
+        // Lo que ya tiene le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07); lo nuevo, entero.
+        let e = pb::Entidad { cuerpo: Some(c) };
+        let (huella, envio) = contrato::parcial::envio(mapa.huellas.get(&x.clave).map(|h| &h.0), &e);
+        let cambio = |datos, reemplaza, campos| pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(datos), reemplaza, campos, ..Default::default() };
+        match envio {
+            contrato::parcial::Envio::Entera => cambios.push(cambio(e, true, Vec::new())),
+            contrato::parcial::Envio::Parcial(campos, datos) => cambios.push(cambio(datos, false, campos)),
+            contrato::parcial::Envio::Nada => {}
+        }
+        mapa.huellas.insert(x.clave.clone(), (huella, pasada));
+        mapa.tiene.insert(x.clave, x.sello);
     }
-    // Sale lo que ya no se ve; en pausa, solo lo que se le ha puesto al día desde que empezó, y lo demás se queda como lo tiene.
-    let vivos = s.pausa.then(|| tiene.keys().cloned().collect::<BTreeSet<Clave>>());
-    let sale = |c: &Clave| !tiene.contains_key(c) && (!s.pausa || mapa.vivos.as_ref().is_some_and(|x| x.contains(c)));
-    let salen: Vec<Clave> = mapa.tiene.keys().filter(|c| sale(c)).cloned().collect();
-    if s.pausa {
-        let quedan: Vec<(Clave, Sello)> = mapa.tiene.iter().filter(|(c, _)| !tiene.contains_key(*c) && !salen.contains(c)).map(|(c, x)| (c.clone(), *x)).collect();
-        huellas.extend(quedan.iter().filter_map(|(c, _)| Some((c.clone(), viejas.remove(c)?))));
-        tiene.extend(quedan);
+    // Sale lo que ya no se ve; en pausa, solo lo que se le puso al día en la pasada anterior, y lo demás se queda como lo tiene.
+    let antes_en_pausa = std::mem::replace(&mut mapa.en_pausa, pausa);
+    mapa.pasada = pasada;
+    let mut salen: Vec<Clave> = Vec::new();
+    mapa.huellas.retain(|c, h| {
+        let sale = h.1 != pasada && (!pausa || (antes_en_pausa && h.1 + 1 == pasada));
+        if sale {
+            salen.push(c.clone());
+        }
+        !sale
+    });
+    for c in &salen {
+        mapa.tiene.remove(c);
     }
     cambios.extend(salen.into_iter().map(|(tipo, eid)| cambio_quita(pb::TipoEntidad::try_from(tipo).unwrap_or_default(), eid)));
+    let niebla = if pausa { mapa.niebla.clone() } else { vista.niebla.clone() };
     let nueva_niebla = match (niebla.as_ref(), mapa.niebla.as_ref()) {
         (Some(ahora), Some(antes)) => !Arc::ptr_eq(ahora, antes) && **ahora != **antes,
         (ahora, _) => ahora.is_some(),
     };
-    if cambios.is_empty() && !nueva_niebla {
-        // Lo mismo con otro puntero (tras una `Foto`): en adelante, el de la perspectiva.
-        s.mapa = Some(Mapa { tiene, huellas, niebla: niebla.clone(), vivos });
-        return None;
-    }
     let envio = niebla.as_ref().filter(|_| nueva_niebla).map(|ahora| match &mapa.niebla {
         Some(antes) if nieblas.get(&p).is_some_and(|x| Arc::ptr_eq(x, antes)) => vista.cambio.get_or_init(|| cambio_de_niebla(antes, ahora)).clone(),
         Some(antes) => cambio_de_niebla(antes, ahora),
         None => (**ahora).clone(),
     });
-    let niebla = niebla.clone();
+    // Aunque sea la misma con otro puntero (tras una `Foto`): en adelante, la de la perspectiva.
+    mapa.niebla = niebla;
+    if cambios.is_empty() && !nueva_niebla {
+        return None;
+    }
+    let a = Ambito::Vista(p);
     let desde = s.abiertos[&a];
     s.abiertos.insert(a, v);
-    s.mapa = Some(Mapa { tiene, huellas, niebla, vivos });
     Some((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: envio, ..Default::default() })))
 }
 

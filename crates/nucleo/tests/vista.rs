@@ -604,6 +604,12 @@ async fn en_pausa_no_llega_lo_del_mapa_ni_la_niebla_y_al_volver_una_delta_con_su
     let lejos = (0..m.0.campamentos().len()).max_by_key(|&i| { let p = m.0.campamentos()[i].posicion.unwrap(); (p.x - centro.x).abs() + (p.y - centro.y).abs() }).unwrap();
     x.ok("admin", Comando::ColocarHeroe { heroe: ana, ubicacion: Ubicacion::Mercenarios(lejos as u32) });
     let ej = ids::ejercito(gus_col);
+    // Leo, de F1, acampa a 90 u de ese campamento: dentro de lo que rodea a ana.
+    let puerta = m.0.campamentos()[lejos].posicion.map(|p| Punto::new(p.x, p.y)).unwrap();
+    let (cerca, fuera) = (en_tierra(&m.0, puerta, 90 * U, 0), en_tierra(&m.0, puerta, 130 * U, 0));
+    assert!((cerca.x - puerta.x).abs() < 100 * U && (cerca.y - puerta.y).abs() < 100 * U && (fuera.x - puerta.x).abs() > 100 * U, "{puerta:?} {cerca:?} {fuera:?}");
+    let leo_col = x.n.crear_ejercito(0, "leo", 1, cerca, 500, 100_000).unwrap();
+    let (leo, ej_leo) = (x.n.ejercito(leo_col).unwrap().columna.lider, ids::ejercito(leo_col));
     let w = arrancar_con(x.n).await;
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
@@ -630,6 +636,20 @@ async fn en_pausa_no_llega_lo_del_mapa_ni_la_niebla_y_al_volver_una_delta_con_su
     assert!(deltas.iter().flat_map(|d| &d.cambios).all(|c| c.id != ej), "la columna de gus no le llega en pausa");
     assert!(deltas.iter().all(|d| d.niebla.is_none()), "ni la niebla");
     assert_eq!(de_ana.niebla, niebla);
+    // Lo que la rodea sí: la columna de leo le llega y, cuando se aleja, sale; de lo que tenía del mapa no sale nada.
+    assert!(de_ana.get(TipoEntidad::Ejercito, &ej_leo).is_some(), "la columna de leo está a su lado");
+    let (mut leo_c, _, _) = w.conectar(hola("ok:leo", TipoCliente::ClienteUnity)).await;
+    let (_, r) = dar_todo(&mut leo_c, "l1", marchar(leo, fuera)).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    let mut quitas = Vec::new();
+    while quitas.is_empty() && t < t0 + 60 * MS_POR_MINUTO {
+        t += 10_000;
+        avanzar(&mut admin_c, &mut pasos, t).await;
+        let llegado = pendiente(&mut ana_c).await;
+        let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+        quitas.extend(deltas.iter().flat_map(|d| &d.cambios).filter(|c| c.tipo == pb::TipoCambio::CambioQuita as i32).map(|c| c.id.clone()));
+    }
+    assert_eq!(quitas, [ids::heroe(leo), ej_leo], "sale la columna de leo con su héroe y nada más");
 
     // Vuelve al mapa: la Delta que contesta lleva su petición y la columna que entró.
     ana_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: zona.0.x, y: zona.0.y }), max: Some(pb::Punto { x: zona.1.x, y: zona.1.y }) }), pausa: false, peticion: 7 })).await;
