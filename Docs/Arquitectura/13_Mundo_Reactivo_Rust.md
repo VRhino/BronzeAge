@@ -107,7 +107,9 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   guarda), la `VISTA` proyecta solo lo que pinta, y cada sesión de `CAMPAMENTO` guarda lo que tiene el cliente en
   dos partes compartidas, lo común y lo que depende de quién mira (`interior::CampamentoVisto`): en un reparto
   cada parte se proyecta una vez y cada máscara se calcula una vez (`interior::CampamentosRepartidos`). De la
-  `VISTA`, lo que tiene cada cliente se pone al día en su sitio en cada muestreo, sin rehacerlo. La prueba con
+  `VISTA`, lo que tiene cada cliente se pone al día en su sitio en cada muestreo, sin rehacerlo, y lo que es igual
+  para todas las perspectivas (dónde está cada columna, las Facciones y la huella del directorio) lo calcula una
+  vez el muestreo (`vista::DeTodas`). La prueba con
   1.000 bots de ese día midió 63 ms por entrada en un campamento con 1.046 sesiones repartidas y 182 ms con 211
   en el mismo; el banco da ahora 5 ms y 3 ms.
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
