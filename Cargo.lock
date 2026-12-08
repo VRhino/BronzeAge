@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "cola"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base",
 ]
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.90.0"
+version = "0.91.0"
 dependencies = [
  "asentamiento",
  "base",

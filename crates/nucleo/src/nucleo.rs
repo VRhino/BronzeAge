@@ -256,7 +256,7 @@ pub struct Nucleo {
     mundo_hash: String,
     semilla: u64,
     generadores: Vec<Box<dyn GeneradorDeEventos>>,
-    geografia: Option<zonas::Geografia>,
+    geografia: Option<Arc<zonas::Geografia>>,
     reloj: Option<RelojCompartido>,
     /// El directorio de nombres de héroe de las sesiones (`servidor::NombresHeroes`), si las hay: se le apunta cada nombre nuevo.
     nombres: Option<servidor::NombresHeroes>,
@@ -319,9 +319,109 @@ pub struct Nucleo {
     revelar_pendiente: std::collections::BTreeSet<u64>,
     /// Las entradas de la crónica cerradas y aún no mandadas al hilo de la persistencia. `None` sin persistencia (no se guarda la crónica). No entra en el hash ni en las fotos.
     cronica: Option<Vec<cronica::Apunte>>,
+    /// Lo aplicado desde la última recogida (`tomar_pasos`), para las réplicas que lo repiten (`seguir`). `None` si nadie lo sigue (`publicar_pasos`). No se persiste.
+    pasos: Option<Vec<Paso>>,
+}
+
+/// Lo que el núcleo aplica, en orden, como lo repite una réplica (`Nucleo::seguir`): lo mismo que va al registro del disco (una petición aceptada con su instante, o el paso del tiempo).
+#[derive(Clone, Debug)]
+pub(crate) enum Paso {
+    Peticion(Instante, Peticion),
+    Avance(Instante),
 }
 
 impl Nucleo {
+    /// Una réplica de este núcleo: el mismo estado, lo que el núcleo deriva de él para las sesiones (pertenencias, interiores y ojos), el mismo registro de cambios y las mismas versiones, sin persistencia, reloj ni crónica. Repitiendo los pasos
+    /// del original (`publicar_pasos`, `tomar_pasos`, `seguir`) va por donde él va: quien reparte lee de ella y no del que aplica las órdenes (escalado, paso 2, 2026-12-08).
+    pub(crate) fn replica(&self) -> Nucleo {
+        // Copia y no foto: lo que la foto no lleva (lo que el paso de minuto deja de cada plaza para enseñarlo) también tiene que salir igual de la réplica.
+        let estado = self.estado.clone();
+        let base_registro = self.base_registro;
+        let escritorio = Escritorio::nuevo(self.rutas.nodos());
+        let mut n = Nucleo {
+            estado,
+            ajustes: self.ajustes.clone(),
+            rutas: self.rutas.clone(),
+            escritorio,
+            mundo_hash: self.mundo_hash.clone(),
+            semilla: self.semilla,
+            generadores: self.generadores.iter().map(|g| g.replica()).collect(),
+            geografia: self.geografia.clone(),
+            reloj: None,
+            nombres: None,
+            // Lo tocado y aún sin cerrar en una versión (lo que se sembró al nacer el mundo, por ejemplo) entra en la primera que se cierre: la réplica lo lleva igual.
+            tr: self.tr.clone(),
+            registro: self.registro.clone(),
+            base_registro,
+            versiones: self.versiones.clone(),
+            version_de_arranque: self.version_de_arranque,
+            huellas_auditadas: None,
+            pertenencias: self.pertenencias.clone(),
+            interiores: self.interiores.clone(),
+            ojos: self.ojos.clone(),
+            pertenencias_desde: self.pertenencias_desde,
+            causa_auditada: String::new(),
+            persist: None,
+            proxima_muestra: self.proxima_muestra,
+            metricas: Metricas::default(),
+            avisos: Vec::new(),
+            recuperado: self.recuperado,
+            cache: viaje::CacheViaje::default(),
+            plantas: Default::default(),
+            espacio: espacio::Espacio::nuevo(),
+            contadores_en: self.contadores_en,
+            siguiendo: self.siguiendo.clone(),
+            retiradas: Vec::new(),
+            id_partida: self.id_partida.clone(),
+            uniones_de_memoria: self.uniones_de_memoria.clone(),
+            aparicion_pendiente: self.aparicion_pendiente.clone(),
+            hechos_epicos: self.hechos_epicos.clone(),
+            motor_manda: false,
+            revelar_pendiente: self.revelar_pendiente.clone(),
+            cronica: None,
+            pasos: None,
+        };
+        n.reconstruir_espacio();
+        n.rebasar_auditoria();
+        n
+    }
+
+    /// Con `si`, desde aquí el núcleo guarda lo que aplica para quien lo repite (`tomar_pasos`): las réplicas se sacan justo después. Sin él, deja de guardarlo.
+    pub(crate) fn publicar_pasos(&mut self, si: bool) {
+        self.pasos = si.then(Vec::new);
+    }
+
+    /// Lo aplicado desde la última recogida, en orden: cada avance de la cola y cada petición aceptada.
+    pub(crate) fn tomar_pasos(&mut self) -> Vec<Paso> {
+        self.pasos.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// El núcleo acaba de procesar su cola hasta `t` por su cuenta (un pulso, o antes de mirar una orden): la réplica lo hace en el mismo punto, ni antes ni después.
+    fn anotar_avance(&mut self, t: Instante) {
+        if let Some(pasos) = &mut self.pasos {
+            if !matches!(pasos.last(), Some(Paso::Avance(u)) if *u == t) {
+                pasos.push(Paso::Avance(t));
+            }
+        }
+    }
+
+    /// Repite un paso del núcleo original (solo en una réplica). Una petición devuelve su respuesta, que es la del original.
+    pub(crate) fn seguir(&mut self, paso: Paso) -> Option<Respuesta> {
+        match paso {
+            Paso::Peticion(t, p) => {
+                let r = self.aplicar_interno(t, p, None);
+                // Las batallas retiradas las archiva el original; la réplica, sin disco, las iría guardando para nadie.
+                self.retiradas.clear();
+                Some(r)
+            }
+            Paso::Avance(t) => {
+                self.procesar_hasta(t);
+                self.retiradas.clear();
+                None
+            }
+        }
+    }
+
     /// Mundo nuevo, solo en memoria.
     pub fn nuevo(a: Arranque) -> Nucleo {
         let estado = Estado::nuevo(a.reglas.clone(), a.mundo_hash.clone(), a.semilla, a.inicio);
@@ -418,7 +518,7 @@ impl Nucleo {
             mundo_hash: a.mundo_hash,
             semilla: a.semilla,
             generadores: Vec::new(),
-            geografia: a.mundo.map(zonas::Geografia::de),
+            geografia: a.mundo.map(|m| Arc::new(zonas::Geografia::de(m))),
             reloj: None,
             nombres: None,
             tr: Transicion::default(),
@@ -450,6 +550,7 @@ impl Nucleo {
             motor_manda: false,
             revelar_pendiente: Default::default(),
             cronica: None,
+            pasos: None,
         };
         n.reconstruir_espacio();
         n.reiniciar_muestreo();
@@ -568,6 +669,7 @@ impl Nucleo {
     /// Modo acelerado: procesa la cola hasta `t` (inclusive) sin esperar a ningún reloj.
     pub fn avanzar_hasta(&mut self, t: Instante) {
         self.procesar_hasta(t);
+        self.anotar_avance(t);
         let t = self.estado.ahora;
         let toca = self.persist.as_ref().is_some_and(|p| t > p.ultimo_instante_log && t - p.ultimo_instante_log >= self.ajustes.latido_ms);
         if toca {
@@ -935,6 +1037,7 @@ impl Nucleo {
         }
         let t = t.max(self.estado.ahora);
         self.procesar_hasta(t);
+        self.anotar_avance(t);
         if self.ajustes.auditar_cambios {
             self.causa_auditada = format!("la orden {:?}", p.comando);
         }
@@ -962,6 +1065,9 @@ impl Nucleo {
                 self.metricas.ordenes_aceptadas += 1;
                 self.estado.recordar(&p.actor, &p.peticion_id, r.version_tras);
                 self.registrar(t, ENTRADA_PETICION, p.codificar());
+                if let Some(pasos) = &mut self.pasos {
+                    pasos.push(Paso::Peticion(t, p));
+                }
             }
             Resultado::Rechazada { .. } => self.metricas.ordenes_rechazadas += 1,
             Resultado::SinCambios => self.metricas.ordenes_sin_cambios += 1,

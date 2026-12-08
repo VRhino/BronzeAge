@@ -439,10 +439,6 @@ impl Mesa {
         self.sesiones.get_mut(&id)
     }
 
-    pub(super) fn de_cliente(&self, cliente: &str) -> Option<SesionId> {
-        self.por_cliente.get(cliente).copied()
-    }
-
     pub(super) fn ids(&self) -> Vec<SesionId> {
         self.sesiones.keys().copied().collect()
     }

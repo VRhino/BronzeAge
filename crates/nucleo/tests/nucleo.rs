@@ -356,6 +356,9 @@ struct Espia {
 }
 
 impl nucleo::GeneradorDeEventos for Espia {
+    fn replica(&self) -> Box<dyn nucleo::GeneradorDeEventos> {
+        Box::new(Espia { planes: self.planes.clone() })
+    }
     fn plan_cambiado(&mut self, cx: &mut nucleo::Cx<'_>, ejercito: u64, plan: &base::Plan) {
         self.planes.lock().unwrap().push((ejercito, plan.vertices.len()));
         let (a, b) = (plan.inicio().unwrap(), plan.fin().unwrap());
@@ -398,6 +401,9 @@ fn los_generadores_reciben_los_planes_vigentes_al_registrarse() {
     n.aplicar_en(0, marchar("ana", "m1", a, c(9, 1)));
     struct Vigente(Arc<Mutex<Vec<u64>>>);
     impl nucleo::GeneradorDeEventos for Vigente {
+        fn replica(&self) -> Box<dyn nucleo::GeneradorDeEventos> {
+            Box::new(Vigente(self.0.clone()))
+        }
         fn plan_vigente(&mut self, ejercito: u64, _plan: &base::Plan) {
             self.0.lock().unwrap().push(ejercito);
         }
@@ -411,6 +417,9 @@ fn los_generadores_reciben_los_planes_vigentes_al_registrarse() {
 fn el_muestreo_es_periodico_en_tiempo_de_mundo() {
     struct Cuenta(Arc<Mutex<Vec<Instante>>>);
     impl nucleo::GeneradorDeEventos for Cuenta {
+        fn replica(&self) -> Box<dyn nucleo::GeneradorDeEventos> {
+            Box::new(Cuenta(self.0.clone()))
+        }
         fn muestrear(&mut self, cx: &mut nucleo::Cx<'_>) {
             self.0.lock().unwrap().push(cx.ahora());
         }

@@ -49,7 +49,7 @@ pub(crate) struct Fijo {
 const LADO: Mil = 32_000;
 
 /// Sitios por celda de [`LADO`]: para no recorrer el mapa entero cada vez que algo cambia.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Rejilla(BTreeMap<(i64, i64), Vec<Sitio>>);
 
 impl Rejilla {
@@ -79,6 +79,7 @@ impl Rejilla {
 }
 
 /// Los ojos y los sitios como estaban al cerrar la última versión, con su índice por celdas.
+#[derive(Clone)]
 pub(super) struct Ojos {
     columnas: BTreeMap<u64, Andante>,
     fijos: BTreeMap<Sitio, Fijo>,

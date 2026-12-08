@@ -1402,6 +1402,9 @@ fn si_en_la_batalla_se_pierde_el_animal_mas_lento_el_plan_en_pausa_sigue_a_la_ve
 struct Espia(nucleo::espacial::GeneradorVision, Arc<std::sync::Mutex<(u64, u64)>>);
 
 impl nucleo::GeneradorDeEventos for Espia {
+    fn replica(&self) -> Box<dyn nucleo::GeneradorDeEventos> {
+        Box::new(Espia(self.0.clone(), self.1.clone()))
+    }
     fn muestrear(&mut self, cx: &mut nucleo::Cx<'_>) {
         self.0.muestrear(cx);
         *self.1.lock().unwrap() = (self.0.entradas, self.0.salidas);
