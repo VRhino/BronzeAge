@@ -102,6 +102,14 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   10 s de pared el servidor escribe una línea `carga:` con la ocupación del actor, la parte de las vistas, las
   órdenes y lo que tardaron, y cuántas esperaron en la fila. Desde el 2026-11-05 tarde esa medida tiene más campos, se
   puede apagar y encender en caliente y tiene un detalle opcional: ver `Medida_De_Carga.md`.
+- **Implementado (2026-12-08, escalado):** lo que el reparto calcula por sesión no crece con cuántos comparten el
+  sitio. Del campamento de mercenarios, la planta se traza una vez por partida (`Nucleo::planta_de_campamento` la
+  guarda), la `VISTA` proyecta solo lo que pinta, y cada sesión de `CAMPAMENTO` guarda lo que tiene el cliente en
+  dos partes compartidas, lo común y lo que depende de quién mira (`interior::CampamentoVisto`): en un reparto
+  cada parte se proyecta una vez y cada máscara se calcula una vez (`interior::CampamentosRepartidos`). De la
+  `VISTA`, lo que tiene cada cliente se pone al día en su sitio en cada muestreo, sin rehacerlo. La prueba con
+  1.000 bots de ese día midió 63 ms por entrada en un campamento con 1.046 sesiones repartidas y 182 ms con 211
+  en el mismo; el banco da ahora 5 ms y 3 ms.
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
   solo si una medición lo exige. Las entidades se diseñan con afinidad a una región para poder hacerlo sin rehacer.
 - **Números:** posiciones y tiempos en **punto fijo** (`i64`), no `f64`, para que las reproducciones sean idénticas

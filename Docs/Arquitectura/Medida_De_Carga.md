@@ -176,7 +176,10 @@ saludo).
 - Para comparar un cambio, graba la misma ventana antes y después (la pestaña «Tráfico» tiene «Grabar», que da las
   medias en JSON).
 - El banco `crates/nucleo/tests/carga.rs` imprime el mismo desglose (con la misma función) en su escenario fijo de
-  500 sesiones, sin red.
+  500 sesiones, sin red. Desde el 2026-12-08 tiene además `entrar_y_salir_de_campamentos_con_muchas_sesiones`: lo
+  que le cuesta al actor que un jugador salga de su campamento y vuelva a entrar con 200 jugadores en 10
+  campamentos, 200 en uno y 1.000 en 10
+  (`cargo test --release -p nucleo --test carga entrar_y_salir -- --ignored --nocapture`).
 - Para medir sin la página: `BRONZEAGE_NICK=<admin> BRONZEAGE_CLAVE=<clave> node scripts/medir-trafico.mjs [servidor] [segundos] [salida.json]`
   lee cada segundo durante N segundos (120 por defecto) y escribe las medias por segundo de todo, el reparto por bot
   y la serie de cada segundo. Las medidas se guardan fuera de git, en `target/medidas-trafico/`.
