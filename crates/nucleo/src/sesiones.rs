@@ -30,7 +30,8 @@
 //! # Reloj
 //! El hilo principal es quien gobierna el [`RelojCompartido`]: duerme hasta el próximo evento de la cola (convertido a pared con el
 //! factor vigente) o, como mucho, 500 ms, y al despertar avanza el núcleo hasta el instante de mundo. Con alguna `VISTA` abierta despierta
-//! además en cada muestreo de visión (cada [`MUESTREO_VISTA_MS`] de mundo) para que los repartidores pongan al día lo que se ve: no cambia el estado del núcleo ni su versión.
+//! además en cada muestreo de visión (cada [`MUESTREO_VISTA_MS`] de mundo) para que los repartidores pongan al día lo que se ve: no cambia el estado del núcleo ni su versión. Cada
+//! repartidor muestrea en su propio instante dentro de ese intervalo ([`desfase`]), para no disputarse los núcleos.
 
 mod ambitos;
 mod carga;
@@ -144,6 +145,8 @@ struct Principal {
 /// Un repartidor: una réplica del núcleo que repite lo que el hilo principal aplica, y sus sesiones.
 struct Repartidor {
     indice: usize,
+    /// Lo que se retrasa su muestreo de las vistas respecto del primer repartidor ([`desfase`]).
+    desfase: i64,
     nucleo: Nucleo,
     reloj: RelojCompartido,
     mesa: Mesa,
@@ -166,9 +169,16 @@ struct Repartidor {
     aplazados: Vec<Encargo>,
 }
 
-/// El primer instante de muestreo de las vistas después de `t`.
-fn siguiente_muestreo(t: base::Instante) -> base::Instante {
-    (t.div_euclid(MUESTREO_VISTA_MS) + 1) * MUESTREO_VISTA_MS
+/// El primer instante de muestreo de las vistas después de `t` para el repartidor que muestrea con ese `desfase`.
+fn siguiente_muestreo(t: base::Instante, desfase: i64) -> base::Instante {
+    ((t - desfase).div_euclid(MUESTREO_VISTA_MS) + 1) * MUESTREO_VISTA_MS + desfase
+}
+
+/// Lo que se retrasa el muestreo de las vistas del repartidor `indice` de `cuantos` respecto del primero: cada uno muestrea en su propio instante, repartidos por el intervalo. El
+/// muestreo ya ocupa todos los núcleos (`rayon`), así que a la vez se los disputan y cada repartidor tarda lo que tardaría uno solo con todas las sesiones (medida del 2026-12-08 con
+/// 2.000 sesiones: con 4 repartidores, 77 ms por segundo en vistas cada uno; con uno solo, 72).
+fn desfase(indice: usize, cuantos: usize) -> i64 {
+    indice as i64 * MUESTREO_VISTA_MS / cuantos as i64
 }
 
 /// Cuántos repartidores se lanzan: los de `BRONZEAGE_REPARTIDORES` o, sin ella, uno por cada cuatro hilos de la máquina, entre 1 y 8 (el resto queda para el hilo principal, los
@@ -200,9 +210,11 @@ pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Rece
         .map(|indice| {
             let (tx, encargos) = sync_channel(FILA_DE_ENCARGOS);
             let n = nucleo.replica();
-            let (entregada, proxima_vista, minutos) = (n.version(), siguiente_muestreo(n.ahora()), n.minutos_dados());
+            let desfase = desfase(indice, cuantos);
+            let (entregada, proxima_vista, minutos) = (n.version(), siguiente_muestreo(n.ahora(), desfase), n.minutos_dados());
             let r = Repartidor {
                 indice,
+                desfase,
                 nucleo: n,
                 reloj: reloj.clone(),
                 mesa: Mesa::default(),
@@ -276,8 +288,9 @@ impl Principal {
 
     /// Milisegundos de pared hasta el próximo evento de la cola o, con alguna vista abierta, hasta el próximo muestreo de las vistas (tope 500; al menos 1 si ya vencía).
     fn espera_ms(&self) -> i64 {
-        let muestreo = (self.con_vistas.load(Ordering::Relaxed) > 0).then(|| siguiente_muestreo(self.nucleo.ahora()));
-        let Some(t) = self.nucleo.proximo_instante().into_iter().chain(muestreo).min() else { return ESPERA_MAXIMA_MS };
+        let (ahora, cuantos) = (self.nucleo.ahora(), self.repartidores.len());
+        let muestreos = (0..cuantos).filter(|_| self.con_vistas.load(Ordering::Relaxed) > 0).map(|i| siguiente_muestreo(ahora, desfase(i, cuantos)));
+        let Some(t) = self.nucleo.proximo_instante().into_iter().chain(muestreos).min() else { return ESPERA_MAXIMA_MS };
         let ms = self.reloj.con(|r, pared| {
             if r.pausado() || r.factor_milesimas() == 0 {
                 None
@@ -972,7 +985,7 @@ impl Repartidor {
             self.carga.fase("alijos", fase);
         }
         if todas {
-            self.proxima_vista = siguiente_muestreo(ahora);
+            self.proxima_vista = siguiente_muestreo(ahora, self.desfase);
             self.carga.muestreo();
         }
         self.carga.vistas(inicio);
@@ -1085,4 +1098,22 @@ pub fn resultado_orden(peticion_id: &str, r: &Respuesta, uuid_de_batalla: &dyn F
 /// La secuencia interior con que el cliente que reanuda tiene cada plaza de su Facción en `FACCION` (2026-11-04): `PROPIA:as-N` en `Hola.versiones_interiores_conocidas`.
 fn propias_conocidas(hola: &pb::Hola) -> std::collections::BTreeMap<u64, u64> {
     hola.versiones_interiores_conocidas.iter().filter_map(|(k, &v)| Some((crate::proyeccion::ids::parse_asentamiento(k.strip_prefix("PROPIA:")?)?, v))).collect()
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn cada_repartidor_muestrea_una_vez_por_intervalo_y_en_su_propio_instante() {
+        for cuantos in 1..=8 {
+            let instantes: std::collections::BTreeSet<i64> = (0..cuantos).map(|i| siguiente_muestreo(1_000, desfase(i, cuantos))).collect();
+            assert_eq!(instantes.len(), cuantos, "con {cuantos} repartidores, cada uno en un instante distinto: {instantes:?}");
+            assert!(instantes.iter().all(|&t| t > 1_000 && t <= 1_000 + MUESTREO_VISTA_MS), "{instantes:?}");
+            for t in instantes {
+                let d = t.rem_euclid(MUESTREO_VISTA_MS);
+                assert_eq!(siguiente_muestreo(t, d), t + MUESTREO_VISTA_MS, "el siguiente, un intervalo después");
+            }
+        }
+    }
 }

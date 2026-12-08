@@ -146,6 +146,9 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   nunca lo hubo (son sockets distintos). Las sesiones de una misma Facción van al mismo repartidor, para que lo
   que ve la Facción en el mapa se calcule una vez por repartidor; las que no tienen Facción, por su cuenta. La
   sesión se queda en su repartidor aunque su héroe cambie después de Facción (atajo marcado con `shortcut:`).
+  Cada repartidor muestrea el mapa de sus sesiones cada 250 ms, como antes, pero en su propio instante dentro de
+  ese intervalo (con 4: a los 0, 62, 125 y 187 ms): el muestreo ya usa todos los núcleos de la máquina, y a la vez
+  se los disputaban y cada repartidor tardaba lo que uno solo con todas las sesiones (medido el 2026-12-08).
   Cuántos repartidores hay lo dice la variable de entorno `BRONZEAGE_REPARTIDORES`; sin ella, uno por cada cuatro
   hilos de la máquina, entre 1 y 8 (es un ajuste por máquina). Tras cada tanda de pasos cada repartidor comprueba
   que su réplica queda en la misma versión que el núcleo y, cada 512 tandas, con la misma huella del estado; si

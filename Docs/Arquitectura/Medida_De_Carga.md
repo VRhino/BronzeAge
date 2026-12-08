@@ -85,7 +85,7 @@ Las dos piden un administrador, como el resto de `/v1/admin/`.
 | `actor_ocupado_pct` | parte de la ventana en que el hilo principal estuvo trabajando (aplicar órdenes, avanzar el mundo, peticiones). Cerca de 100 es que no da abasto |
 | `repartidores_ocupado_pct` | lo mismo de cada repartidor, por su índice (repartir, poner al día las `VISTA`, repetir en su réplica lo que aplicó el hilo principal). Cerca de 100 en uno es que ese no da abasto |
 | `vistas_pct` | la parte de la ventana que se fue en poner al día las `VISTA` y los alijos del `HEROE`, sumando todos los repartidores: con varios puede pasar de 100, porque es trabajo total (incluido en el ocupado de cada repartidor) |
-| `muestreos_por_s` | las veces por segundo que un repartidor puso al día las `VISTA` de sus sesiones (el máximo entre repartidores, que muestrean a la vez): 4 por el muestreo de 250 ms con el reloj a ×1 (hasta el 2026-12-08, además una por cada cambio del mundo que no venía de una orden: con 2.000 bots eran 17) |
+| `muestreos_por_s` | las veces por segundo que un repartidor puso al día las `VISTA` de sus sesiones (el máximo entre repartidores; cada uno muestrea en su propio instante dentro de los 250 ms, para no disputarse los núcleos): 4 por el muestreo de 250 ms con el reloj a ×1 (hasta el 2026-12-08, además una por cada cambio del mundo que no venía de una orden: con 2.000 bots eran 17) |
 | `ordenes`, `ordenes_por_s` | las órdenes de jugador atendidas |
 | `orden_ms` | lo que tardó cada orden, desde que el hilo principal la saca de su fila hasta que el repartidor de la sesión deposita su resultado (incluye la espera entre los dos hilos) |
 | `fila_maxima` | cuántos mensajes llegó a haber esperando al hilo principal a la vez |
