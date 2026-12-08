@@ -223,7 +223,7 @@ fn id_de(c: &Cuerpo) -> String {
 /// ese tramo mientras le dure), así que no se comparan.
 fn proyeccion(n: &Nucleo, p: Perspectiva, viewer: u64, r: Rect) -> (BTreeMap<(i32, String), Cuerpo>, Option<pb::NieblaProyectada>) {
     let m = Mirada::de(n, p);
-    let mut entidades: BTreeMap<(i32, String), Cuerpo> = m.contenido(Some(viewer), r, &BTreeMap::new()).into_iter().filter_map(|x| Some((x.clave.clone(), x.cuerpo()?))).collect();
+    let mut entidades: BTreeMap<(i32, String), Cuerpo> = m.contenido(Some(viewer), r, &BTreeMap::new()).into_iter().filter_map(|x| x.cuerpo()).map(|c| (contrato::almacen::clave(&c), c)).collect();
     // Y el directorio de las Facciones, que es igual para todos y lo reparte la sesión.
     entidades.extend(nucleo::proyeccion::propios::directorio_facciones(n).into_iter().map(|f| ((TipoEntidad::FaccionDelDirectorio as i32, f.id.clone()), Cuerpo::FaccionDelDirectorio(f))));
     (sin_tramos(entidades), m.niebla().cloned())
@@ -795,7 +795,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_trazado_y_sus_ordenes_de_mercado_a
     let (id_plaza, id_orden) = (ids::asentamiento(plaza), ids::orden_de_mercado(orden));
     let mira = |n: &Nucleo, quien: u64, f: u32| {
         let m = Mirada::de(n, Perspectiva::Faccion(f));
-        m.contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.clave.clone(), v.cuerpo()?))).collect::<BTreeMap<_, _>>()
+        m.contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| v.cuerpo()).map(|c| (contrato::almacen::clave(&c), c)).collect::<BTreeMap<_, _>>()
     };
     let plaza_de = |e: &BTreeMap<(i32, String), Cuerpo>| match e.get(&(TipoEntidad::Asentamiento as i32, id_plaza.clone())) {
         Some(Cuerpo::Asentamiento(a)) => Some(a.clone()),
@@ -852,7 +852,7 @@ fn quien_esta_dentro_de_un_pueblo_ve_su_planta_sea_de_su_faccion_o_ajeno_y_al_sa
     let id_pueblo = ids::pueblo(pueblo);
     let mira = |n: &Nucleo, quien: u64, f: u32| {
         let m = Mirada::de(n, Perspectiva::Faccion(f));
-        m.contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.clave.clone(), (v.sello, v.cuerpo()?)))).collect::<BTreeMap<_, _>>()
+        m.contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.sello, v.cuerpo()?))).map(|(sello, c)| (contrato::almacen::clave(&c), (sello, c))).collect::<BTreeMap<_, _>>()
     };
     let pueblo_de = |e: &BTreeMap<(i32, String), (vista::Sello, Cuerpo)>| match e.get(&(TipoEntidad::Pueblo as i32, id_pueblo.clone())) {
         Some((s, Cuerpo::Pueblo(p))) => Some((*s, p.clone())),
@@ -913,7 +913,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_muralla_y_sus_obras_pero_no_su_col
     let v = mirada.contenido(Some(eva), todo(), &BTreeMap::new());
     let a = v
         .iter()
-        .find(|e| e.clave == (TipoEntidad::Asentamiento as i32, ids::asentamiento(plaza)))
+        .find(|e| e.clave == (TipoEntidad::Asentamiento as i32, plaza))
         .and_then(|e| match e.cuerpo() {
             Some(Cuerpo::Asentamiento(a)) => Some(a),
             _ => None,
@@ -942,7 +942,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_muralla_y_sus_obras_pero_no_su_col
 
 /// Lo que la Facción `f` (o el héroe sin Facción) recibe en su VISTA, mirado por `quien`, en todo el mapa.
 fn mira_todo(n: &Nucleo, p: Perspectiva, quien: u64) -> BTreeMap<(i32, String), Cuerpo> {
-    Mirada::de(n, p).contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.clave.clone(), v.cuerpo()?))).collect()
+    Mirada::de(n, p).contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| v.cuerpo()).map(|c| (contrato::almacen::clave(&c), c)).collect()
 }
 
 /// Hallazgo 101: una columna ajena que entró con todo en un lugar ni se ve ni ve hasta que vuelve al mapa (Niebla_De_Guerra §2.3), aunque el sitio esté a la vista.

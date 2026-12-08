@@ -2304,8 +2304,8 @@ fn la_avanzada_operativa_ve_24_explora_su_disco_y_deja_de_ver_al_destruirla() {
     let ve = |e: &Esc| {
         let rect = vision::Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) };
         let m = Mirada::de(&e.n, Perspectiva::Faccion(1));
-        let ids: Vec<String> = m.contenido(None, rect, &Default::default()).into_iter().filter(|v| v.clave.0 == TipoEntidad::Ejercito as i32).map(|v| v.clave.1).collect();
-        (ids.contains(&nucleo::proyeccion::ids::ejercito(cerca)), ids.contains(&nucleo::proyeccion::ids::ejercito(lejos)))
+        let ids: Vec<u64> = m.contenido(None, rect, &Default::default()).into_iter().filter(|v| v.clave.0 == TipoEntidad::Ejercito as i32).map(|v| v.clave.1).collect();
+        (ids.contains(&cerca), ids.contains(&lejos))
     };
     assert_eq!(ve(&e), (true, false), "a 23,5 de la avanzada se ve; a 25, no");
     e.ok("ana", Comando::DestruirAvanzada { heroe, avanzada: av });

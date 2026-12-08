@@ -190,7 +190,7 @@ fn todo() -> Rect {
 /// Las órdenes de mercado que la `VISTA` de la Facción 1 lleva ahora.
 fn ordenes_en_la_vista(n: &Nucleo) -> BTreeSet<u64> {
     let m = Mirada::de(n, Perspectiva::Faccion(1));
-    m.contenido(None, todo(), &BTreeMap::new()).into_iter().filter(|x| x.clave.0 == TipoEntidad::OrdenMercado as i32).filter_map(|x| ids::parse_orden_de_mercado(&x.clave.1)).collect()
+    m.contenido(None, todo(), &BTreeMap::new()).into_iter().filter(|x| x.clave.0 == TipoEntidad::OrdenMercado as i32).map(|x| x.clave.1).collect()
 }
 
 // ───────────────────────────── 1. Comprar el informe de la región ─────────────────────────────
@@ -288,7 +288,7 @@ fn el_informe_de_plazas_graba_las_fichas_de_la_region_sin_las_propias_ni_las_de_
     let nombre = e.n.estado().asentamientos[&p2].nombre.clone();
     assert!(!nombre.is_empty() && ficha.datos.nombre == nombre, "la ficha guarda el nombre de la plaza");
     let v = Mirada::de(&e.n, Perspectiva::Faccion(1));
-    let conocida = v.contenido(None, todo(), &BTreeMap::new()).into_iter().find(|x| x.clave == (TipoEntidad::FichaConocida as i32, ids::asentamiento(p2))).and_then(|x| x.cuerpo());
+    let conocida = v.contenido(None, todo(), &BTreeMap::new()).into_iter().filter_map(|x| x.cuerpo()).find(|c| matches!(c, contrato::v1::entidad::Cuerpo::FichaConocida(f) if f.asentamiento_id == ids::asentamiento(p2)));
     let Some(contrato::v1::entidad::Cuerpo::FichaConocida(conocida)) = conocida else { panic!("la VISTA recuerda la plaza: {conocida:?}") };
     assert_eq!(conocida.nombre.as_deref(), Some(nombre.as_str()));
     for (plaza, motivo) in [(p1, "la propia"), (p3, "la de la Facción en guerra"), (p4, "la de otra región")] {

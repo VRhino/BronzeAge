@@ -143,7 +143,7 @@ fn hacia_dentro(p: Punto, d: Mil) -> Punto {
 /// Lo que la vista de F1 enseña: `(clase, id) → cuerpo`, y la niebla.
 fn vista_f1(n: &Nucleo) -> (BTreeMap<(TipoEntidad, String), Cuerpo>, Mascara, Mascara) {
     let m = Mirada::de(n, Perspectiva::Faccion(1));
-    let v = m.contenido(None, todo(), &BTreeMap::new()).into_iter().filter_map(|x| Some(((TipoEntidad::try_from(x.clave.0).ok()?, x.clave.1.clone()), x.cuerpo()?))).collect();
+    let v = m.contenido(None, todo(), &BTreeMap::new()).into_iter().filter_map(|x| x.cuerpo()).filter_map(|c| Some(((TipoEntidad::try_from(contrato::almacen::clave(&c).0).ok()?, contrato::almacen::clave(&c).1), c))).collect();
     let f = m.niebla().cloned().unwrap();
     let mascara = |b: &[u8]| Mascara::desde_bytes(f.columnas as usize, f.filas as usize, i64::from(f.tamano_celda), b);
     (v, mascara(&f.celdas), mascara(&f.visibles))

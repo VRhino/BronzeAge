@@ -404,7 +404,7 @@ fn desde_fuera_del_campamento_no_se_ve_el_tablon() {
     let todo = Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) };
     let mirada = Mirada::de(&e.n, Perspectiva::Faccion(1));
     let vistos = mirada.contenido(Some(e.rey), todo, &BTreeMap::new());
-    let campamento = vistos.into_iter().find(|x| x.clave.0 == TipoEntidad::CampamentoMercenarios as i32 && x.clave.1 == ids::campamento(0));
+    let campamento = vistos.into_iter().find(|x| x.clave.0 == TipoEntidad::CampamentoMercenarios as i32 && x.clave.1 == 0);
     let Some(Cuerpo::CampamentoMercenarios(c)) = campamento.and_then(|x| x.cuerpo()) else { panic!("la vista lleva el campamento") };
     assert!(c.tablon.is_empty());
 }

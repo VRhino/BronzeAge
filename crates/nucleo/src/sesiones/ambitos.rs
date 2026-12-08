@@ -141,9 +141,9 @@ impl AdminVisto {
 /// Lo que el cliente tiene de su `VISTA`: cada entidad con el sello con que se le mandó y la última niebla (la de su perspectiva, compartida: `Mesa::nieblas`).
 pub(super) struct Mapa {
     tiene: BTreeMap<Clave, Sello>,
-    /// De cada entidad que tiene (las mismas claves que `tiene`), cómo la tiene campo a campo: lo que cambia le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07). Y en qué
-    /// pasada de [`reconciliar_una`] se vio por última vez (0: en la `Foto`).
-    huellas: BTreeMap<Clave, (contrato::parcial::Huella, u64)>,
+    /// De cada entidad que tiene (las mismas claves que `tiene`), cómo la tiene campo a campo: lo que cambia le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07). En qué
+    /// pasada de [`reconciliar_una`] se vio por última vez (0: en la `Foto`). Y su id del contrato, para el `QUITA` de cuando salga.
+    huellas: BTreeMap<Clave, (contrato::parcial::Huella, u64, String)>,
     niebla: Option<Arc<pb::NieblaProyectada>>,
     /// El directorio de las Facciones como lo tiene (el último entregado, compartido: `Mesa::directorio`).
     directorio: Arc<Vec<pb::FaccionDelDirectorio>>,
@@ -298,8 +298,9 @@ fn foto_de_vista(n: &Nucleo, s: &Sesion, p: Perspectiva, version: u64) -> (pb::F
     let (mut entidades, mut tiene, mut huellas) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for x in m.contenido(s.heroe, rect, &BTreeMap::new()) {
         if let Some(c) = x.cuerpo() {
+            let eid = id_del_contrato(x.clave, &c);
             let e = pb::Entidad { cuerpo: Some(c) };
-            huellas.insert(x.clave.clone(), (contrato::parcial::envio(None, &e).0, 0));
+            huellas.insert(x.clave, (contrato::parcial::envio(None, &e).0, 0, eid));
             entidades.push(e);
             tiene.insert(x.clave, x.sello);
         }
@@ -419,6 +420,9 @@ pub(super) struct Mesa {
     /// El último directorio de las Facciones entregado, el que tienen las sesiones con `VISTA` al día (2026-12-08, escalado): es igual para todas, así que compararlo es comparar punteros
     /// y lo que cambia de él se proyecta una vez.
     directorio: Arc<Vec<pb::FaccionDelDirectorio>>,
+    /// De qué se hizo: cada Facción con su versión y si es de bots. Mientras no cambie, el directorio es el mismo y no se rehace (con cientos de Facciones, rehacerlo y compararlo en cada
+    /// muestreo y tras cada orden se notaba).
+    sello_del_directorio: Vec<(u32, u64, bool)>,
     /// Las sesiones descartadas por tener el canal lleno desde la última vez que se preguntó (la medida de carga).
     descartadas: u32,
     /// De cada plaza de una Facción con sesiones, la última que se mandó por `FACCION` (su secuencia interior y sus campos de [`propios::CAMPOS_DE_PLAZA_PROPIA`]): quien la tiene recibe
@@ -627,7 +631,7 @@ impl Mesa {
             self.suscritos(a).for_each(&mut oir);
         }
         if let Some(b) = batalla {
-            let clave = (pb::TipoEntidad::Batalla as i32, n.uuid_de_batalla(b));
+            let clave = (pb::TipoEntidad::Batalla as i32, b);
             let vistas = self.suscriptores.iter().filter(|(a, _)| matches!(a, Ambito::Vista(_))).flat_map(|(&a, ss)| ss.iter().map(move |&s| (s, a)));
             vistas.filter(|(s, _)| self.sesiones.get(s).and_then(|x| x.mapa.as_ref()).is_some_and(|m| m.tiene.contains_key(&clave))).for_each(&mut oir);
         }
@@ -731,7 +735,7 @@ impl Mesa {
     /// si cambió, en una sola `Delta` de la versión que tiene el cliente a la de ahora. Lo que se ve se calcula una vez por perspectiva (`Mirada`) para todas sus sesiones, y la niebla también: todas
     /// comparten la última de su perspectiva (`Mesa::nieblas`), así que compararla es comparar punteros, y a quien tiene la anterior le llega solo lo que cambió (`vista::cambio_de_niebla`, calculado una
     /// vez por perspectiva).
-    // ponytail: cada perspectiva recorre todas las entidades del mundo y cada sesión las de su rectángulo en cada muestreo (O(entidades) por sesión); una rejilla espacial si el mundo crece mucho más.
+    // shortcut: las columnas se buscan en una rejilla (`vista::DeTodas`), pero cada sesión sigue recorriendo en cada muestreo todos los sitios del mundo (plazas, pueblos, bandidos, caravanas); meterlos en la rejilla si el mundo crece mucho más.
     pub(super) fn reconciliar_vistas(&mut self, n: &Nucleo, solo: Option<SesionId>, envios: &mut Vec<(SesionId, Difusion)>) {
         let abiertas: Vec<(SesionId, Perspectiva)> = self
             .suscriptores
@@ -749,8 +753,9 @@ impl Mesa {
         let nieblas = &self.nieblas;
         let de_todas = Arc::new(vista::DeTodas::de(n));
         // El directorio de las Facciones: el último entregado si no cambió; si cambió, lo que cambia se proyecta una vez para las sesiones que tienen el anterior (casi todas).
-        let ahora = propios::directorio_facciones(n);
-        let directorio = Directorio { ahora: if *self.directorio == ahora { self.directorio.clone() } else { Arc::new(ahora) }, antes: self.directorio.clone(), cambio: OnceLock::new() };
+        let sello: Vec<(u32, u64, bool)> = n.estado().politica.facciones.iter().map(|f| (f.id, n.version_de(Clase::Faccion, u64::from(f.id)), n.es_faccion_de_bots(f.id))).collect();
+        let ahora = if sello == self.sello_del_directorio { self.directorio.clone() } else { Some(propios::directorio_facciones(n)).filter(|d| *d != *self.directorio).map_or_else(|| self.directorio.clone(), Arc::new) };
+        let directorio = Directorio { ahora, antes: self.directorio.clone(), cambio: OnceLock::new() };
         let directorio = &directorio;
         let miradas: BTreeMap<Perspectiva, Vista<'_>> = perspectivas
             .par_iter()
@@ -788,6 +793,7 @@ impl Mesa {
         if solo.is_none() {
             self.nieblas.clear();
             self.directorio = directorio.ahora.clone();
+            self.sello_del_directorio = sello;
         }
         for (p, vista) in miradas {
             match vista.niebla {
@@ -1170,6 +1176,13 @@ fn cambio_de_directorio(antes: &[pb::FaccionDelDirectorio], ahora: &[pb::Faccion
     cambian.chain(antes.iter().filter(|f| !quedan.contains(f.id.as_str())).map(|f| cambio_quita(tipo, f.id.clone()))).collect()
 }
 
+/// El id del contrato de una entidad de la vista: el de su cuerpo (su clave lleva solo el número).
+fn id_del_contrato(clave: Clave, c: &pb::entidad::Cuerpo) -> String {
+    let (tipo, id) = contrato::almacen::clave(c);
+    debug_assert_eq!(tipo, clave.0, "la clase de la clave es la del cuerpo");
+    id
+}
+
 /// Pone al día la `VISTA` de la perspectiva `p` de una sesión: lo que entra, cambia o sale de lo que tiene y, si cambió, su niebla, en una `Delta`. `None` si no hay nada que mandar.
 fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vista: &Vista<'_>, nieblas: &BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>, directorio: &Directorio, v: u64) -> Option<(SesionId, Difusion)> {
     let m = &vista.m;
@@ -1178,42 +1191,46 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
     // Lo que tiene se pone al día en su sitio (escalado, 2026-12-08: rehacerlo entero en cada muestreo, con nada que mandar, era lo que más costaba con cientos de sesiones).
     let mapa = s.mapa.as_mut()?;
     let pasada = mapa.pasada + 1;
-    let mut cambios = Vec::new();
+    // Lo que sigue como lo tiene: su pasada se anota después, de una vez (buscar cada huella aquí, con cientos de entidades por sesión y casi ninguna cambiada, costaba más que todo lo demás).
+    let (mut cambios, mut siguen) = (Vec::new(), Vec::new());
     for x in m.contenido(s.heroe, rect, &mapa.tiene) {
         if mapa.tiene.get(&x.clave) == Some(&x.sello) {
-            if let Some(h) = mapa.huellas.get_mut(&x.clave) {
-                h.1 = pasada;
-            }
+            siguen.push(x.clave);
             continue;
         }
         let Some(c) = x.cuerpo() else { continue };
         // Lo que ya tiene le llega con solo lo que cambió (tanda 5 de tráfico, 2026-12-07); lo nuevo, entero.
+        let eid = id_del_contrato(x.clave, &c);
         let e = pb::Entidad { cuerpo: Some(c) };
         let (huella, envio) = contrato::parcial::envio(mapa.huellas.get(&x.clave).map(|h| &h.0), &e);
-        let cambio = |datos, reemplaza, campos| pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: x.clave.1.clone(), datos: Some(datos), reemplaza, campos, ..Default::default() };
+        let cambio = |datos, reemplaza, campos| pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: eid.clone(), datos: Some(datos), reemplaza, campos, ..Default::default() };
         match envio {
             contrato::parcial::Envio::Entera => cambios.push(cambio(e, true, Vec::new())),
             contrato::parcial::Envio::Parcial(campos, datos) => cambios.push(cambio(datos, false, campos)),
             contrato::parcial::Envio::Nada => {}
         }
-        mapa.huellas.insert(x.clave.clone(), (huella, pasada));
+        mapa.huellas.insert(x.clave, (huella, pasada, eid));
         mapa.tiene.insert(x.clave, x.sello);
     }
     // Sale lo que ya no se ve; en pausa, solo lo que se le puso al día en la pasada anterior, y lo demás se queda como lo tiene.
     let antes_en_pausa = std::mem::replace(&mut mapa.en_pausa, pausa);
     mapa.pasada = pasada;
-    let mut salen: Vec<Clave> = Vec::new();
+    let mut salen: Vec<(Clave, String)> = Vec::new();
+    siguen.sort_unstable();
     mapa.huellas.retain(|c, h| {
+        if siguen.binary_search(c).is_ok() {
+            h.1 = pasada;
+        }
         let sale = h.1 != pasada && (!pausa || (antes_en_pausa && h.1 + 1 == pasada));
         if sale {
-            salen.push(c.clone());
+            salen.push((*c, std::mem::take(&mut h.2)));
         }
         !sale
     });
-    for c in &salen {
+    for (c, _) in &salen {
         mapa.tiene.remove(c);
     }
-    cambios.extend(salen.into_iter().map(|(tipo, eid)| cambio_quita(pb::TipoEntidad::try_from(tipo).unwrap_or_default(), eid)));
+    cambios.extend(salen.into_iter().map(|((tipo, _), eid)| cambio_quita(pb::TipoEntidad::try_from(tipo).unwrap_or_default(), eid)));
     // El directorio de las Facciones, que no depende de quién mira ni de su rectángulo: quien tiene el último entregado recibe lo que cambió, calculado una vez para todos.
     if !Arc::ptr_eq(&mapa.directorio, &directorio.ahora) {
         if Arc::ptr_eq(&mapa.directorio, &directorio.antes) {

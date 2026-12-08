@@ -507,3 +507,42 @@ async fn entrar_y_salir_de_campamentos_con_muchas_sesiones() {
         b.actor.await.unwrap();
     }
 }
+
+/// Lo que cuesta al actor un muestreo de la `VISTA` con muchos jugadores sin Facción en el mapa, cada uno con su columna a la puerta de su campamento y el mapa abierto a su alrededor
+/// (los bots recién llegados de la prueba del 2026-12-08: entre 1.064 y 1.505 sesiones la fase de vistas pasó de 59 a 520 ms por segundo). Cada héroe sin Facción es una perspectiva.
+/// `cargo test --release -p nucleo --test carga muestreo_con_muchos_sin_faccion -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "medición"]
+async fn muestreo_con_muchos_sin_faccion_en_el_mapa() {
+    const MUESTREOS: i64 = 40;
+    for jugadores in [250, 500, 1000, 1500] {
+        let Some((n, heroes)) = montar_campamentos(jugadores, 10) else {
+            eprintln!("sin artefacto de mundo real: se omite");
+            return;
+        };
+        let m = real::mundo().unwrap();
+        let t0 = n.ahora();
+        let mut b = arrancar(n).await;
+        let (ptx, mut prx) = mpsc::unbounded_channel();
+        for (k, (cuenta, h, c)) in heroes.iter().enumerate() {
+            let p = campamento(&m.0, *c as usize);
+            b.conectar(cuenta, TipoCliente::ClienteUnity, "jugador sin Facción en el mapa", Some((Punto::new(p.x - 45 * U, p.y - 45 * U), Punto::new(p.x + 45 * U, p.y + 45 * U))), Some(ptx.clone())).await;
+            b.orden(k as u64 + 2, orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: ids::campamento(*c), heroe_id: ids::heroe(*h), ..Default::default() })).await;
+        }
+        barrera(&mut b).await;
+        for _ in 0..jugadores {
+            let r = prx.recv().await.unwrap();
+            assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+        }
+        // Con el reloj parado, cada avance es un muestreo de todas las vistas.
+        b.orden(1, orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "pausar".into(), factor_milesimas: None, hasta_ms: None })).await;
+        b.reloj_hasta(t0 + 600_000).await;
+        let i0 = Pared::now();
+        for k in 1..=MUESTREOS {
+            b.reloj_hasta(t0 + 600_000 + k * PASO_MS).await;
+        }
+        println!("{jugadores} jugadores sin Facción en el mapa: {:.2} ms por muestreo", i0.elapsed().as_secs_f64() * 1e3 / MUESTREOS as f64);
+        drop(b.tx);
+        b.actor.await.unwrap();
+    }
+}

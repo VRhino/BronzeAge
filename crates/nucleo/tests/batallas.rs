@@ -2520,13 +2520,12 @@ fn la_batalla_se_ve_bajo_la_niebla_resumida_para_un_espectador_de_otra_faccion_y
     let punto = x.n.batalla(id).unwrap().punto;
     let cerca = columna(&mut x.n, "nora", 3, Punto::new(punto.x + 10_000, punto.y));
     columna(&mut x.n, "lejos", 4, Punto::new(punto.x + 100_000, punto.y));
-    let uuid = x.n.uuid_de_batalla(id);
     let rect = vision::Rect { min: Punto::new(-1_000_000, -1_000_000), max: Punto::new(10_000_000, 10_000_000) };
     let ver = |n: &Nucleo, f: u32, viewer: u64| {
         let mirada = Mirada::de(n, Perspectiva::Faccion(f));
         let contenido = mirada.contenido(Some(viewer), rect, &Default::default());
-        let batalla = contenido.iter().find(|v| v.clave == (TipoEntidad::Batalla as i32, uuid.clone())).and_then(|v| v.cuerpo());
-        let columnas: Vec<String> = contenido.iter().filter(|v| v.clave.0 == TipoEntidad::Ejercito as i32).map(|v| v.clave.1.clone()).collect();
+        let batalla = contenido.iter().find(|v| v.clave == (TipoEntidad::Batalla as i32, id)).and_then(|v| v.cuerpo());
+        let columnas: Vec<String> = contenido.iter().filter(|v| v.clave.0 == TipoEntidad::Ejercito as i32).map(|v| nucleo::proyeccion::ids::ejercito(v.clave.1)).collect();
         (batalla, columnas)
     };
     let (b, columnas) = ver(&x.n, 3, cerca.1);

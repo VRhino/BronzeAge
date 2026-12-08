@@ -118,7 +118,17 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   era lo que más ocupaba al actor: 303 ms por segundo con 169 órdenes por segundo). Y dos listas que viajaban
   enteras a todos dejan de hacerlo: el directorio de Facciones es una entidad por Facción y viaja solo la que
   cambia (era el 39 % del tráfico con 1.000 bots), y los contadores de tecnología en curso llegan a cada `HEROE`
-  como mucho una vez por minuto (a quien da una orden, al momento).
+  como mucho una vez por minuto (a quien da una orden, al momento). Y el muestreo de la `VISTA` deja de crecer con
+  el cuadrado de los jugadores cuando no hace falta: cada perspectiva busca las columnas que ven sus ojos en una
+  rejilla de celdas de 64 u que el muestreo arma una vez (`vista::DeTodas`), y no entre todas las del mundo; qué
+  columnas son de cada Facción y de cada cuenta, y qué héroes hay dentro de cada plaza, también se calcula una vez;
+  lo que cada sesión tiene del mapa se busca por clase y número (`vista::Clave`), no por el id en texto, y de lo
+  que no cambió no se toca nada más; y el directorio de Facciones no se rehace mientras ninguna Facción cambie.
+  Lo que queda es lo que tiene que ser: en un sitio con N jugadores cada uno ve a los otros N. El banco
+  (`muestreo_con_muchos_sin_faccion_en_el_mapa` de `tests/carga.rs`, 1.000 jugadores sin Facción a la puerta de
+  10 campamentos) pasó de 113 a 36 ms por muestreo. Y la presencia que el servidor da por la conexión de un
+  jugador cuenta para el reparto como una orden suya: antes cada jugador que entraba o salía ponía al día al
+  momento la `VISTA` de todos.
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
   solo si una medición lo exige. Las entidades se diseñan con afinidad a una región para poder hacerlo sin rehacer.
 - **Números:** posiciones y tiempos en **punto fijo** (`i64`), no `f64`, para que las reproducciones sean idénticas

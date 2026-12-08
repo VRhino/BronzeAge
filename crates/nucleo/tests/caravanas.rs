@@ -1164,11 +1164,11 @@ fn una_caravana_adjunta_viaja_con_la_columna_a_su_paso_y_entrega_a_la_puerta_del
         let mirada = Mirada::de(&e.n, Perspectiva::Faccion(2));
         let todo = vision::Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) };
         let contenido = mirada.contenido(None, todo, &std::collections::BTreeMap::new());
-        let cuerpo = |tipo: TipoEntidad, id: String| contenido.iter().find(|v| v.clave == (tipo as i32, id.clone())).and_then(|v| v.cuerpo());
-        let Some(Cuerpo::Ejercito(av)) = cuerpo(TipoEntidad::Ejercito, ids::ejercito(col)) else { panic!("beto ve la columna de ana") };
+        let cuerpo = |tipo: TipoEntidad, id: u64| contenido.iter().find(|v| v.clave == (tipo as i32, id)).and_then(|v| v.cuerpo());
+        let Some(Cuerpo::Ejercito(av)) = cuerpo(TipoEntidad::Ejercito, col) else { panic!("beto ve la columna de ana") };
         assert!(av.escuadron_ids.is_empty() && av.suministro.is_none(), "sigue redactada: {av:?}");
         assert_eq!(av.caravanas_adjuntas_ids, vec![ids::caravana(c)]);
-        assert!(matches!(cuerpo(TipoEntidad::Caravana, ids::caravana(c)), Some(Cuerpo::Caravana(k)) if k.escoltada), "y la caravana, avistada");
+        assert!(matches!(cuerpo(TipoEntidad::Caravana, c), Some(Cuerpo::Caravana(k)) if k.escoltada), "y la caravana, avistada");
     }
     assert_eq!(e.rechazada("ana", adjuntar(sola)), rechazos::CARAVANA_ESTADO_INVALIDO, "ya va enganchada");
     // Soltarla es solo dentro de una plaza (5G-a-5); a la puerta de su plaza se carga contra su almacén.
