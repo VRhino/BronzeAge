@@ -445,6 +445,57 @@ async fn tras_una_orden_solo_la_vista_de_quien_la_da_se_pone_al_dia_y_las_demas_
     w.parar().await;
 }
 
+/// Decisión del autor del 2026-12-08 (escalado): lo que el mundo hace solo (aquí, una columna que llega a su destino) tampoco repasa al momento el mapa de los demás.
+#[tokio::test]
+async fn lo_que_el_mundo_hace_solo_llega_a_las_vistas_en_el_muestreo_siguiente() {
+    let m = con_mundo!();
+    let mut x = escenario(m);
+    let (centro, radio, gus_col) = (x.centro, x.radio, x.gus);
+    // Gus marcha a un punto de la zona de F1 (Ana lo ve llegar), elegido para que entre 2 ms antes de su llegada y 1 ms después no caiga ningún muestreo de 250 ms de mundo.
+    let llega = (5..15)
+        .find_map(|k| {
+            x.ok("gus", Comando::MarcharA { ejercito: gus_col, destino: en_tierra(&m.0, centro, -radio + k * U, 0) });
+            let llega = x.n.ejercito(gus_col).unwrap().plan.fin().unwrap();
+            ((llega - 2).div_euclid(250) == (llega + 1).div_euclid(250)).then_some(llega)
+        })
+        .expect("un destino al que no se llega junto a un muestreo");
+    x.n.avanzar_hasta(llega - 2);
+    let ej = ids::ejercito(gus_col);
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    ana_c.enviar(rect(Punto::new(0, 0), Punto::new(2_667_000, 2_000_000))).await;
+    ana_c.esperar().await;
+    // El reloj en marcha a ×0,001: la columna llega a los 2 s de pared y el muestreo siguiente no llega durante la prueba.
+    for (id, accion, factor) in [("lento", "fijar_factor", Some(1)), ("marcha", "reanudar", None)] {
+        let (_, r) = dar_todo(&mut admin_c, id, orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: accion.into(), factor_milesimas: factor, hasta_ms: None })).await;
+        assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    }
+    vaciar(&mut ana_c, 300).await;
+    // La llegada pasa por el registro: a `ADMIN` le llega al momento...
+    let es_la_columna = |d: &pb::Delta| d.cambios.iter().any(|c| c.id == ej);
+    loop {
+        match admin_c.esperar().await.cuerpo {
+            Some(ms::Cuerpo::Delta(d)) if ambito(&d.ambito) == "ADMIN:" && es_la_columna(&d) => break,
+            Some(_) => {}
+            None => panic!("sin mensaje"),
+        }
+    }
+    // ...y la vista de Ana espera al muestreo: con el reloj casi quieto, nada llega.
+    silencio(&mut ana_c).await;
+    // Con el reloj a ×1, el muestreo siguiente le trae la columna ya parada.
+    let (_, r) = dar_todo(&mut admin_c, "normal", orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "fijar_factor".into(), factor_milesimas: Some(1_000), hasta_ms: None })).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    loop {
+        match ana_c.esperar().await.cuerpo {
+            Some(ms::Cuerpo::Delta(d)) if ambito(&d.ambito) == "VISTA:f-1" && es_la_columna(&d) => break,
+            Some(_) => {}
+            None => panic!("sin mensaje"),
+        }
+    }
+    w.parar().await;
+}
+
 // ───────────────────────────── 3. Aliados, rectángulo, sin Facción y reanudación ─────────────────────────────
 
 #[tokio::test]

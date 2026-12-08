@@ -79,7 +79,7 @@ Las dos piden un administrador, como el resto de `/v1/admin/`.
 | `segundos` | lo que duró de verdad la ventana |
 | `actor_ocupado_pct` | parte de la ventana en que el actor estuvo trabajando (órdenes, avanzar el mundo, repartir, peticiones). Cerca de 100 es que no da abasto |
 | `vistas_pct` | la parte de la ventana que se fue en poner al día las `VISTA` y los alijos del `HEROE` (incluida en la anterior) |
-| `muestreos_por_s` | las veces por segundo que se pusieron al día las `VISTA` de todas las sesiones: 4 por el muestreo de 250 ms, más una por cada cambio del mundo que no viene de una orden |
+| `muestreos_por_s` | las veces por segundo que se pusieron al día las `VISTA` de todas las sesiones: 4 por el muestreo de 250 ms con el reloj a ×1 (hasta el 2026-12-08, además una por cada cambio del mundo que no venía de una orden: con 2.000 bots eran 17) |
 | `ordenes`, `ordenes_por_s` | las órdenes de jugador atendidas |
 | `orden_ms` | lo que tardó cada orden, desde que el actor la saca de la fila hasta que reparte su resultado |
 | `fila_maxima` | cuántos mensajes llegó a haber esperando al actor a la vez |

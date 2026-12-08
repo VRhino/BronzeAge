@@ -465,11 +465,12 @@ impl Actor {
         // El mundo puede no haber avanzado y el interior de una plaza sí (el paso de minuto no sube la versión): los registros que faltan son los de `entregada` a `hasta`, quizá ninguno.
         let registros = if hasta == self.entregada { Some(Vec::new()) } else { self.nucleo.cambios_desde(self.entregada).map(|r| r.collect::<Vec<&CambioVersion>>()) };
         let mut fase = self.carga.inicio_detalle();
-        // Lo que se ve (05 §3, decisión del autor del 2026-10-24): en cada muestreo, todas las vistas; tras una orden, al momento solo la de quien la dio (la causalidad es suya) y las demás
-        // en el muestreo siguiente; tras un cambio que no viene de una orden, o con el reloj parado (no hay muestreo que esperar), todas al momento.
+        // Lo que se ve (05 §3, decisiones del autor del 2026-10-24 y del 2026-12-08): en cada muestreo, todas las vistas; tras una orden, al momento solo la de quien la dio (la causalidad es
+        // suya) y las demás en el muestreo siguiente; tras un cambio que no viene de una orden, también en el muestreo siguiente (con miles de jugadores pasan varias cosas solas por segundo y
+        // cada una repasaba el mapa de todos); con el reloj parado (no hay muestreo que esperar), todas al momento.
         let ahora = self.nucleo.ahora();
         let parado = self.reloj.con(|r, _| r.pausado() || r.factor_milesimas() == 0);
-        let todas = ahora >= self.proxima_vista || (hasta != self.entregada && (causante.is_none() || parado));
+        let todas = ahora >= self.proxima_vista || (hasta != self.entregada && parado);
         match registros {
             Some(registros) => {
                 self.mesa.reasignar_heroes(&self.nucleo, registros.iter().copied());
@@ -546,7 +547,7 @@ impl Actor {
         }
         // Los alijos a la vista del `HEROE` (6G) se renuevan igual, con la columna que anda.
         let inicio = self.carga.inicio();
-        if todas || hasta != self.entregada {
+        if todas || (hasta != self.entregada && causante.is_some()) {
             let solo = if todas { None } else { causante };
             let fase = self.carga.inicio_detalle();
             self.mesa.reconciliar_vistas(&self.nucleo, solo, &mut envios);

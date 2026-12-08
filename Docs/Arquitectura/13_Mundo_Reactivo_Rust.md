@@ -126,9 +126,12 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   que no cambió no se toca nada más; y el directorio de Facciones no se rehace mientras ninguna Facción cambie.
   Lo que queda es lo que tiene que ser: en un sitio con N jugadores cada uno ve a los otros N. El banco
   (`muestreo_con_muchos_sin_faccion_en_el_mapa` de `tests/carga.rs`, 1.000 jugadores sin Facción a la puerta de
-  10 campamentos) pasó de 113 a 36 ms por muestreo. Y la presencia que el servidor da por la conexión de un
+  10 campamentos) pasó de 113 a unos 40 ms por muestreo. Y la presencia que el servidor da por la conexión de un
   jugador cuenta para el reparto como una orden suya: antes cada jugador que entraba o salía ponía al día al
-  momento la `VISTA` de todos.
+  momento la `VISTA` de todos. Y lo que el mundo hace solo (una columna que llega, una obra que acaba) tampoco
+  la pone al día al momento: espera al muestreo siguiente, como las órdenes de los demás (decisión del autor del
+  2026-12-08; con 2.000 bots en su PC eran 17 repasos del mapa de todos por segundo en vez de 4, y la mitad de lo
+  que ocupaba al actor).
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
   solo si una medición lo exige. Las entidades se diseñan con afinidad a una región para poder hacerlo sin rehacer.
 - **Números:** posiciones y tiempos en **punto fijo** (`i64`), no `f64`, para que las reproducciones sean idénticas

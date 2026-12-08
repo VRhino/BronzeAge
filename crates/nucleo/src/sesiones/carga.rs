@@ -48,7 +48,7 @@ impl Red {
 struct Ventana {
     ocupado: Duration,
     vistas: Duration,
-    /// Las veces que se pusieron al día las vistas de todas las sesiones (cada 250 ms y con cada cambio del mundo que no viene de una orden).
+    /// Las veces que se pusieron al día las vistas de todas las sesiones (cada 250 ms de mundo y, con el reloj parado, en cada cambio).
     muestreos: u32,
     /// Lo que tardó cada orden, en microsegundos.
     ordenes: Vec<u32>,
