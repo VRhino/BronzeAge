@@ -6,6 +6,8 @@ import { repartirMetales, type Sitio } from '../metales';
 const ANCHO = 32004, ALTO = 24000;
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const est = (a: { x: number; y: number }, b: { x: number; y: number }) => dist(a, b) / FACTOR;
+/** Lo que trae un alijo de su banda: el oro y el trigo, lo suyo; la madera y la piedra, `recurso`. */
+const cantidadDe = (c: { oro: number; recurso: number; trigo: number }, r: string) => (r === 'oro' || r === 'trigo' ? c[r] : c.recurso);
 
 // Mundo llano sintético: todo apto. Comprueba las reglas, no la geografía.
 const limites = { ancho: ANCHO, alto: ALTO };
@@ -26,7 +28,7 @@ describe('bandidos y alijos', () => {
       expect(est(bs[0]!.posicion, v.centro)).toBeLessThanOrEqual(8);
       expect(est(a[0]!.posicion, v.centro)).toBeLessThanOrEqual(25);
       expect(a[0]!.anillo).toBe('lejana');
-      expect(a[0]!.cantidad).toBe(a[0]!.recurso === 'oro' ? P.veta.contenido.oro : P.veta.contenido.recurso);
+      expect(a[0]!.cantidad).toBe(cantidadDe(P.veta.contenido, a[0]!.recurso));
     }
   });
   it('solo hay bandidos de veta: los del anillo de cada campamento los crea el motor', () => {
@@ -45,7 +47,7 @@ describe('bandidos y alijos', () => {
         for (const a of de) {
           expect(anilloEn(campamentos, a.posicion).campamento).toBe(m.id);
           const d = est(a.posicion, m.posicion); expect(d).toBeGreaterThanOrEqual(banda.desde); expect(d).toBeLessThanOrEqual(banda.hasta);
-          expect(a.cantidad).toBe(a.recurso === 'oro' ? banda.contenido.oro : banda.contenido.recurso);
+          expect(a.cantidad).toBe(cantidadDe(banda.contenido, a.recurso));
         }
       }
       expect(suyos).toHaveLength(k);

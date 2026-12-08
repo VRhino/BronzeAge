@@ -245,7 +245,7 @@ fn el_visitante_entra_con_todo_come_de_sus_viveres_y_sale_con_todo() {
     let (b, ids) = e.con_prestamo("beto", 1);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: b, recurso: Oro, cantidad: 30_000 });
     let cb = e.viaja_a_la_plaza("beto", b, &ids, &[(Oro, 20_000)], Politica::Rechazar);
-    let soldados_de_la_plaza = e.n.soldados_del_campamento(a);
+    let soldados_de_la_plaza = e.n.soldados_de_guarnicion(a);
     let carga0 = e.ejercito(cb).columna.carga.clone();
     let viveres0 = e.viveres(cb);
     let llego = e.ejercito(cb).posicion;
@@ -257,7 +257,7 @@ fn el_visitante_entra_con_todo_come_de_sus_viveres_y_sale_con_todo() {
     assert!(!e.n.en_el_mapa(cb), "dentro no está en el mapa: nadie la ve ni la ataca");
     assert_eq!((e.ejercito(cb).columna.escuadras.clone(), e.ejercito(cb).columna.carga.clone(), e.viveres(cb)), (ids.clone(), carga0.clone(), viveres0));
     assert!(ids.iter().all(|&s| e.escuadra(b, s).contenedor == Contenedor::Ejercito(cb)), "la tropa sigue en su columna: no pasa a ninguna guarnición");
-    assert_eq!(e.n.soldados_del_campamento(a), soldados_de_la_plaza, "la plaza no cuenta a la tropa de su visita");
+    assert_eq!(e.n.soldados_de_guarnicion(a), soldados_de_la_plaza, "la plaza no cuenta a la tropa de su visita");
 
     // Come de sus víveres, como un ejército acampado.
     let consumo = e.n.consumo_de_columna(cb).unwrap();
@@ -266,7 +266,7 @@ fn el_visitante_entra_con_todo_come_de_sus_viveres_y_sale_con_todo() {
     let t0 = e.viveres(cb);
     e.avanzar(2 * HORA);
     assert!(e.viveres(cb) < t0 && (t0 - e.viveres(cb) - consumo * 120).abs() <= 2, "gastó lo de dos horas de acampada: {} frente a {}", t0 - e.viveres(cb), consumo * 120);
-    assert_eq!(e.n.soldados_del_campamento(a), soldados_de_la_plaza, "y la plaza sigue sin contarla");
+    assert_eq!(e.n.soldados_de_guarnicion(a), soldados_de_la_plaza, "y la plaza sigue sin contarla");
     let dentro = e.viveres(cb);
 
     // Sale con todo lo que entró.
@@ -562,7 +562,7 @@ fn una_foto_con_el_acceso_cambiado_se_recupera_y_la_anterior_se_rechaza() {
     e.avanzar(HORA);
     e.ok("admin", comun::acceso(e.a, false, true, true));
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.asentamientos[&e.a].puerta.cerrada_a, Some(politica::Grupos::de([politica::Grupo::Aliados])));
     assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes.clone(), e.n.estado().hash()));
@@ -949,33 +949,42 @@ fn el_desalojo_de_una_conquista_cumple_el_canon_el_defensor_sale_con_lo_que_uso_
 }
 
 #[test]
-fn al_aparcar_la_caravana_lo_que_la_columna_ya_no_puede_llevar_se_queda_en_ella() {
+fn al_soltar_la_caravana_lo_que_la_columna_ya_no_puede_llevar_se_queda_en_ella() {
     // Hallado por `batch militar` (2026-10-24): la columna que cargaba con la capacidad de su caravana adjunta la aparcaba y seguía por encima de su capacidad. La carga sigue a
-    // los carros (calibración del sistema 4, M10): lo que no cabe sin ellos se queda en la caravana aparcada.
+    // los carros (calibración del sistema 4, M10): lo que no cabe sin ellos se queda en la caravana, aparcada en una plaza que no es su origen (en su origen va al almacén: `a_mano.rs`).
     let m = con_mundo!();
     let (mut e, c) = dos_plazas(m, 7);
     e.avanzar(24 * HORA);
     let a = e.a;
-    let (ana, milicia) = e.con_milicia("ana");
     e.dar(c, Madera, 350_000);
     e.ok("admin", Comando::AnadirEdificio { asentamiento: c, tipo: Tipo::Mercado });
     e.avanzar(9 * HORA);
     let k = e.caravana(c);
-    let ej = e.ok("ana", Comando::MovilizarEjercito { asentamiento: a, heroe: ana, escuadras: vec![milicia], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];
+    let pa = e.n.estado().asentamientos[&a].posicion;
+    let t = e.n.ahora();
+    let ej = e.n.crear_ejercito(t, "ana", 1, Punto::new(pa.x + 1_000, pa.y), 500, 0).unwrap();
+    let lider = e.ejercito(ej).columna.lider;
     e.ok("admin", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
     let un_carro = mr().logistica.capacidad_carro;
     assert!(e.n.capacidad_de_carga(ej).unwrap() > un_carro, "la caravana suma sus carros a la capacidad de la columna");
-    // Con lo justo para un carro, se aparca sin dejar nada; la vuelve a enganchar y carga 7 más: esas 7 se quedan en la caravana.
+    // Su Líder, que no reside en A, entra de visita con la columna (la administración salta la puerta), la suelta en A y vuelve a salir.
+    let soltar_en_a = |e: &mut Escenario| {
+        e.ok("admin", Comando::Guarnecer { asentamiento: a, heroe: lider });
+        e.ok("admin", Comando::SoltarCaravana { ejercito: ej, caravana: k, heroe: lider });
+        e.ok("admin", Comando::SalirDeAsentamiento { asentamiento: a, heroe: lider });
+    };
+    // Con lo justo para un carro, se suelta sin dejar nada; la vuelve a enganchar y carga 7 más: esas 7 se quedan en la caravana.
     e.ok("admin", Comando::DarSuministro { ejercito: ej, recurso: Trigo, cantidad: un_carro });
-    e.ok("admin", Comando::AparcarCaravana { caravana: k, asentamiento: a }); // la regla de «solo dentro» (5G-a-5) está en `a_mano.rs`
+    soltar_en_a(&mut e);
     assert!(e.n.caravana(k).unwrap().contenido.is_empty());
     e.ok("admin", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
     e.ok("admin", Comando::DarSuministro { ejercito: ej, recurso: Trigo, cantidad: 7_000 });
-    e.ok("admin", Comando::AparcarCaravana { caravana: k, asentamiento: a }); // la regla de «solo dentro» (5G-a-5) está en `a_mano.rs`
+    soltar_en_a(&mut e);
     assert!(e.ejercito(ej).caravanas_adjuntas.is_empty());
+    assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::Aparcada);
     assert_eq!(e.ejercito(ej).columna.carga.get(&Trigo), Some(&un_carro), "la columna se queda con lo que le cabe");
     assert_eq!(e.n.caravana(k).unwrap().contenido.get(&Trigo), Some(&7_000), "lo demás, en la caravana aparcada");
-    let h = hechos(&e.n, "ejercito.caravana_aparcada");
+    let h = hechos(&e.n, "ejercito.caravana_soltada");
     assert_eq!(h.iter().map(|x| dato(x, "dejado")).collect::<Vec<_>>(), vec![0, 7_000]);
 }
 

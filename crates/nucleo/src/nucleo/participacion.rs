@@ -23,7 +23,7 @@ impl Nucleo {
         self.estado.participacion.get(&plaza)
     }
 
-    /// Los ciudadanos de la Facción, en orden de ingreso, con su participación (Participacion §3).
+    /// Los ciudadanos de la Facción, en orden de ingreso, con su participación (Participacion §3). Un mercenario de Séquito lleva su marca pero no es miembro (Mercenarios_Por_Contrato §3.4).
     pub fn miembros_de(&self, f: u32) -> Vec<Miembro> {
         let e = &self.estado;
         let Some(x) = e.politica.facciones.get(f) else { return vec![] };
@@ -35,6 +35,7 @@ impl Nucleo {
         }
         x.ciudadanos
             .iter()
+            .filter(|h| x.marcas.get(h) != Some(&politica::Marca::Sequito))
             .map(|&h| {
                 let residencia = self.heroe(h).and_then(|hn| hn.heroe.residencia);
                 let mut cargos = Vec::new();

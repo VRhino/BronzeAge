@@ -465,16 +465,7 @@ impl Nucleo {
         };
         // Dentro de su origen, pero puede que ya no sea de su Facción (conquistado): ahí tampoco se suelta.
         let puerta = self.puerta_de_origen(c.origen, c.faccion).ok_or_else(|| Respuesta::rechazo(rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "su plaza de origen ya no es de su Facción", v))?;
-        let caduca_en = t + self.estado.reglas.economia.datos.caducidad_caravana;
-        let antes = self.velocidad_antes(ejercito);
-        let c = self.estado.fundacion.caravanas.get_mut(&caravana).expect("existe");
-        (c.situacion, c.posicion, c.caduca_en) = (Situacion::Disponible, puerta, Some(caduca_en));
-        self.recomponer_por_fundacion(ejercito, t, antes);
-        self.estado.generaciones.subir(entidad_fundacion(caravana));
-        self.programar_fundacion(caravana, caduca_en, SucesoFundacion::Caduca);
-        self.tr.tocar(Clase::Caravana, caravana);
-        self.tr.tocar(Clase::Ejercito, ejercito);
-        self.evento("ejercito.caravana_soltada", t, ejercito, None, vec![("caravana", caravana as i64), ("heroe", heroe as i64)]);
+        self.dejar_fundacion_en_origen(t, ejercito, caravana, heroe, puerta);
         let e = &self.estado.ejercitos[&ejercito];
         let reside = self.heroe(heroe).and_then(|h| h.heroe.residencia).is_some_and(|r| match (r, lugar) {
             (Residencia::Asentamiento(a), Ubicacion::Asentamiento(x)) => a == x,
@@ -485,6 +476,33 @@ impl Nucleo {
             self.recoger_en_residencia(t, heroe, ejercito, lugar);
         }
         Ok(vec![])
+    }
+
+    /// La caravana deja la columna y queda suelta en su origen (`puerta`), donde vuelve a caducar a las 48 h. Hecho `ejercito.caravana_soltada`.
+    fn dejar_fundacion_en_origen(&mut self, t: Instante, ejercito: u64, caravana: u64, heroe: u64, puerta: Punto) {
+        let caduca_en = t + self.estado.reglas.economia.datos.caducidad_caravana;
+        let antes = self.velocidad_antes(ejercito);
+        let c = self.estado.fundacion.caravanas.get_mut(&caravana).expect("existe");
+        (c.situacion, c.posicion, c.caduca_en) = (Situacion::Disponible, puerta, Some(caduca_en));
+        self.recomponer_por_fundacion(ejercito, t, antes);
+        self.estado.generaciones.subir(entidad_fundacion(caravana));
+        self.programar_fundacion(caravana, caduca_en, SucesoFundacion::Caduca);
+        self.tr.tocar(Clase::Caravana, caravana);
+        self.tr.tocar(Clase::Ejercito, ejercito);
+        self.evento("ejercito.caravana_soltada", t, ejercito, None, vec![("caravana", caravana as i64), ("heroe", heroe as i64)]);
+    }
+
+    /// La columna entra en una plaza: la Caravana de Fundación que lleva, si esa plaza es su origen y sigue siendo de su Facción, se suelta allí como la comercial vuelve a su flota
+    /// (playtest del 2026-12-07; antes la columna del Líder seguía viva para llevarla).
+    pub(super) fn soltar_fundacion_en_casa(&mut self, t: Instante, ejercito: u64, plaza: u64, heroe: u64) {
+        let Some(id) = self.estado.fundacion.de_columna(ejercito) else { return };
+        let c = &self.estado.fundacion.caravanas[&id];
+        if c.origen != Origen::Plaza(plaza) {
+            return;
+        }
+        if let Some(puerta) = self.puerta_de_origen(c.origen, c.faccion) {
+            self.dejar_fundacion_en_origen(t, ejercito, id, heroe, puerta);
+        }
     }
 
     /// Una plaza cae (conquista o ruina): la Caravana de Fundación suelta en ella se destruye con la plaza y lo que costó se pierde (decisión del autor 5G-b-11, como las aparcadas, canon 3.13.7).

@@ -168,6 +168,13 @@ impl Escenario {
         }
         id
     }
+    /// Su Líder entra con `columna` en `plaza` (la administración salta la puerta), suelta allí la caravana (en otra plaza que su origen queda aparcada) y vuelve a salir.
+    fn soltar_en(&mut self, columna: u64, caravana: u64, plaza: u64) {
+        let heroe = self.n.ejercito(columna).unwrap().columna.lider;
+        self.ok("admin", Comando::Guarnecer { asentamiento: plaza, heroe });
+        self.ok("admin", Comando::SoltarCaravana { ejercito: columna, caravana, heroe });
+        self.ok("admin", Comando::SalirDeAsentamiento { asentamiento: plaza, heroe });
+    }
     fn trueque(&mut self, a: &[(Recurso, i64)], b: &[(Recurso, i64)]) -> u64 {
         let (pa, pb) = (self.a, self.b);
         let id = self.ok("ana", Comando::ProponerTrueque { a: pa, b: pb, lineas_a: a.to_vec(), lineas_b: b.to_vec() }).creadas[0];
@@ -864,7 +871,7 @@ fn la_conquista_pasa_la_flota_hace_volver_a_las_que_iban_y_destruye_la_aparcada(
     let cb = e.caravana("beto", b, 1, true);
     let cc = e.caravana("ana", c, 1, true);
     e.ok("admin", Comando::AdjuntarCaravana { caravana: cc, ejercito: col_a });
-    e.ok("admin", Comando::AparcarCaravana { caravana: cc, asentamiento: a }); // la administración la deja dentro (5G-a-5: solo se aparca dentro)
+    e.soltar_en(col_a, cc, a);
     e.dar(a, Madera, 10_000);
     e.ok("ana", Comando::MoverCargaAparcada { caravana: cc, recurso: Madera, cantidad: 5_000, cargar: true });
     let tr = e.trueque(&[(Cobre, 1_000)], &[(Estano, 1_000)]);
@@ -1074,8 +1081,8 @@ fn el_mercado_de_mercenarios_vende_reposta_y_se_repone_solo_si_algo_cambio() {
     let antes = e.n.estado().ejercitos[&col].columna.viveres.valor_en(e.n.ahora());
     e.ok("ana", Comando::RepostarEnCampamento { heroe: ana, campamento: 0 });
     let r = hechos(&e.n, "mercenarios.repostado");
-    assert_eq!((r.len(), dato(&r[0], "cantidad")), (1, 700_000 - antes));
-    assert_eq!(e.n.estado().ejercitos[&col].columna.viveres.valor_en(e.n.ahora()), 700_000);
+    assert_eq!((r.len(), dato(&r[0], "cantidad")), (1, 70_000 - antes));
+    assert_eq!(e.n.estado().ejercitos[&col].columna.viveres.valor_en(e.n.ahora()), 70_000);
     assert_eq!(e.rechazada("ana", Comando::RepostarEnCampamento { heroe: ana, campamento: 0 }), rechazos::MERCENARIOS_VIVERES_LLENOS);
     assert_eq!(e.n.stock_de_campamento(0).unwrap(), stock0);
 
@@ -1157,20 +1164,17 @@ fn una_caravana_adjunta_viaja_con_la_columna_a_su_paso_y_entrega_a_la_puerta_del
         let mirada = Mirada::de(&e.n, Perspectiva::Faccion(2));
         let todo = vision::Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) };
         let contenido = mirada.contenido(None, todo, &std::collections::BTreeMap::new());
-        let cuerpo = |tipo: TipoEntidad, id: String| contenido.iter().find(|v| v.clave == (tipo as i32, id.clone())).and_then(|v| v.cuerpo());
-        let Some(Cuerpo::Ejercito(av)) = cuerpo(TipoEntidad::Ejercito, ids::ejercito(col)) else { panic!("beto ve la columna de ana") };
+        let cuerpo = |tipo: TipoEntidad, id: u64| contenido.iter().find(|v| v.clave == (tipo as i32, id)).and_then(|v| v.cuerpo());
+        let Some(Cuerpo::Ejercito(av)) = cuerpo(TipoEntidad::Ejercito, col) else { panic!("beto ve la columna de ana") };
         assert!(av.escuadron_ids.is_empty() && av.suministro.is_none(), "sigue redactada: {av:?}");
         assert_eq!(av.caravanas_adjuntas_ids, vec![ids::caravana(c)]);
-        assert!(matches!(cuerpo(TipoEntidad::Caravana, ids::caravana(c)), Some(Cuerpo::Caravana(k)) if k.escoltada), "y la caravana, avistada");
+        assert!(matches!(cuerpo(TipoEntidad::Caravana, c), Some(Cuerpo::Caravana(k)) if k.escoltada), "y la caravana, avistada");
     }
     assert_eq!(e.rechazada("ana", adjuntar(sola)), rechazos::CARAVANA_ESTADO_INVALIDO, "ya va enganchada");
-    // Aparcarla en la plaza, cargarla contra su almacén y volver a engancharla.
-    assert_eq!(e.rechazada("ana", Comando::AparcarCaravana { caravana: c, asentamiento: a }), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "a la puerta se está fuera (5G-a-5)");
-    e.ok("admin", Comando::AparcarCaravana { caravana: c, asentamiento: a });
-    assert_eq!((e.caravana_de(c).estado, e.caravana_de(c).anfitriona), (EstadoCaravana::Aparcada, Some(a as u32)));
-    assert!(e.n.estado().ejercitos[&col].caravanas_adjuntas.is_empty());
-    e.ok("ana", Comando::MoverCargaAparcada { caravana: c, recurso: Cobre, cantidad: 60_000, cargar: true });
-    e.ok("ana", adjuntar(col));
+    // Soltarla es solo dentro de una plaza (5G-a-5); a la puerta de su plaza se carga contra su almacén.
+    let soltar = Comando::SoltarCaravana { ejercito: col, caravana: c, heroe: e.n.ejercito(col).unwrap().columna.lider };
+    assert_eq!(e.rechazada("ana", soltar.clone()), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "a la puerta se está fuera (5G-a-5)");
+    e.ok("ana", Comando::CargarCaravana { ejercito: col, caravana: c, asentamiento: a, recurso: Cobre, cantidad: 60_000 });
     assert_eq!(e.n.capacidad_de_carga(col), Some(500_000 + 500_000 - 60_000), "el carro de un jugador más el hueco libre de la caravana adjunta, que lleva 60 de cobre (5G-a-4)");
     let tr = e.trueque(&[(Cobre, 60_000)], &[(Estano, 1_000)]);
 
@@ -1184,7 +1188,7 @@ fn una_caravana_adjunta_viaja_con_la_columna_a_su_paso_y_entrega_a_la_puerta_del
     e.avanzar(d_con / 2);
     let medio = e.n.estado().ejercitos[&col].posicion_en(e.n.ahora());
     assert_eq!(e.n.posicion_de_caravana(c, e.n.ahora()), Some(medio), "la adjunta va donde va la columna");
-    assert_eq!(e.rechazada("ana", Comando::AparcarCaravana { caravana: c, asentamiento: a }), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "solo dentro de una plaza");
+    assert_eq!(e.rechazada("ana", soltar), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "solo dentro de una plaza");
     e.avanzar_hasta(t0 + d_con);
     // Entrega manual a la puerta del que recibe: la comisión de siempre y el trueque se abona.
     let cobre_b0 = cantidad(&e.n, b, Cobre);
@@ -1193,13 +1197,11 @@ fn una_caravana_adjunta_viaja_con_la_columna_a_su_paso_y_entrega_a_la_puerta_del
     assert_eq!(cantidad(&e.n, b, Cobre) - cobre_b0, 60_000);
     assert_eq!(e.n.acuerdo(tr).unwrap().pendiente(Lado::A), vec![]);
     assert_eq!(e.caravana_de(c).estado, EstadoCaravana::Adjunta, "sigue enganchada");
-    // Soltarla (aparcarla) en la plaza de otra Facción no se puede; y la columna recupera su velocidad si estaba en marcha.
-    assert_eq!(e.rechazada("ana", Comando::AparcarCaravana { caravana: c, asentamiento: b }), rechazos::CARAVANA_PLAZA_AJENA);
 }
 
 
 #[test]
-fn una_personal_no_lleva_caravanas_el_ejercito_que_guarnece_entra_con_ellas_y_sale_con_ellas_y_el_que_se_queda_sin_nadie_las_suelta_a_volver() {
+fn una_personal_no_lleva_caravanas_las_del_ejercito_que_guarnece_en_su_plaza_vuelven_a_la_flota_y_el_que_se_queda_sin_nadie_las_suelta_a_volver() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     e.avanzar(24 * HORA);
@@ -1216,27 +1218,20 @@ fn una_personal_no_lleva_caravanas_el_ejercito_que_guarnece_entra_con_ellas_y_sa
     let personal = e.ok("ana", Comando::SalirAlMundo { asentamiento: a, heroe: h, escuadras: vec![], carga: vec![] }).creadas[0];
     assert_eq!(e.rechazada("ana", adjuntar(personal)), rechazos::COLUMNA_PERSONAL_SIN_CARAVANAS);
     e.ok("ana", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: h });
-    // Un ejército sí. Al guarnecer entra con todo (Entrar con todo, 2026-10-22): la caravana ya no se queda aparcada en la plaza; sigue enganchada y la columna del
-    // Líder, un ejército mientras la lleve, se queda dentro (sin tropa: la milicia vuelve a su campamento).
+    // Un ejército sí. Al guarnecer entra con todo (Entrar con todo, 2026-10-22); la caravana es de esta plaza, así que vuelve a su flota y, sin caravanas, la columna
+    // de la residente se deshace (entrada 84, 2026-12-02; las de otra plaza siguen enganchadas: `entrar.rs`).
     let movilizar = Comando::MovilizarEjercito { asentamiento: a, heroe: h, escuadras: vec![milicia], carga: vec![], politica: militar::columna::Politica::Aceptar, caravana_fundacion: None };
     let ej = e.ok("ana", movilizar.clone()).creadas[0];
     e.ok("ana", adjuntar(ej));
     assert_eq!(e.n.estado().ejercitos[&ej].caravanas_adjuntas, vec![c]);
     e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: h });
-    assert!(e.n.ejercito(ej).is_some() && !e.n.en_el_mapa(ej), "la columna sigue, dentro, para llevar su caravana");
-    assert_eq!((e.caravana_de(c).estado, e.n.estado().ejercitos[&ej].caravanas_adjuntas.clone()), (EstadoCaravana::Adjunta, vec![c]));
-    assert_eq!(e.n.ejercito(ej).unwrap().columna.tipo, militar::columna::TipoColumna::Ejercito);
+    assert!(e.n.ejercito(ej).is_none(), "la columna se deshace");
+    assert_eq!(e.caravana_de(c).estado, EstadoCaravana::Disponible);
     assert_eq!(dato(&hechos(&e.n, "ejercito.guarnece")[0], "caravanas"), 1);
-    // Sale con todo: la misma columna, con su tropa (sacada de su campamento) y su caravana.
-    let r = e.ok("ana", movilizar);
-    assert!(r.creadas.is_empty(), "sale con la columna con la que entró");
-    assert_eq!((e.n.estado().ejercitos[&ej].caravanas_adjuntas.clone(), e.n.ejercito(ej).unwrap().columna.escuadras.clone()), (vec![c], vec![milicia]));
-    assert!(e.n.en_el_mapa(ej));
-    // Aparcar la caravana en su plaza sigue siendo una orden explícita (Doc 3.13.7), solo dentro (5G-a-5), y se puede volver a enganchar.
-    assert_eq!(e.rechazada("ana", Comando::AparcarCaravana { caravana: c, asentamiento: a }), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "fuera, a la puerta");
-    e.ok("admin", Comando::AparcarCaravana { caravana: c, asentamiento: a });
-    assert_eq!((e.caravana_de(c).estado, e.caravana_de(c).anfitriona), (EstadoCaravana::Aparcada, Some(a as u32)));
+    let ej = e.ok("ana", movilizar).creadas[0];
+    // Se vuelve a enganchar; soltarla es solo dentro (5G-a-5).
     e.ok("ana", adjuntar(ej));
+    assert_eq!(e.rechazada("ana", Comando::SoltarCaravana { ejercito: ej, caravana: c, heroe: h }), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "fuera, a la puerta");
     // Un ejército cuyo último héroe sale del mundo se disuelve y sus caravanas vuelven a su origen por su cuenta.
     e.ok("ana", Comando::Desconectarse { heroe: h });
     // Desde el contorno de su plaza, donde espera la columna (2026-11-23): unos minutos.
@@ -1262,7 +1257,7 @@ fn una_arista_que_acaba_de_ser_camino_acelera_a_la_caravana_que_ya_iba_por_ella(
     // Una de C, aparcada en A con madera, vuelve a su origen: su camino no es de nadie (el regreso no registra ruta).
     let cc = e.caravana("ana", c, 1, true);
     e.ok("admin", Comando::AdjuntarCaravana { caravana: cc, ejercito: col_a });
-    e.ok("admin", Comando::AparcarCaravana { caravana: cc, asentamiento: a }); // la administración la deja dentro (5G-a-5: solo se aparca dentro)
+    e.soltar_en(col_a, cc, a);
     e.ok("ana", Comando::MoverCargaAparcada { caravana: cc, recurso: Madera, cantidad: 5_000, cargar: true });
     let madera_c0 = cantidad(&e.n, c, Madera);
     e.ok("ana", Comando::EnviarCaravanaAlOrigen { caravana: cc });
@@ -1407,6 +1402,9 @@ fn si_en_la_batalla_se_pierde_el_animal_mas_lento_el_plan_en_pausa_sigue_a_la_ve
 struct Espia(nucleo::espacial::GeneradorVision, Arc<std::sync::Mutex<(u64, u64)>>);
 
 impl nucleo::GeneradorDeEventos for Espia {
+    fn replica(&self) -> Box<dyn nucleo::GeneradorDeEventos> {
+        Box::new(Espia(self.0.clone(), self.1.clone()))
+    }
     fn muestrear(&mut self, cx: &mut nucleo::Cx<'_>) {
         self.0.muestrear(cx);
         *self.1.lock().unwrap() = (self.0.entradas, self.0.salidas);

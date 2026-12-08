@@ -47,19 +47,6 @@
       "port": 4000
     },
     {
-      "name": "bronzeage-bots-mercenarios",
-      "runtimeExecutable": "cargo",
-      "runtimeArgs": [
-        "run",
-        "--release"
-      ],
-      "cwd": "../BronceAgeBotsBrain",
-      "env": {
-        "BOTS_POBLACION": "mercenarios"
-      },
-      "port": 4001
-    },
-    {
       "name": "bronzeage-admin",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

@@ -35,6 +35,7 @@ fn de_union(e: ErrorPropuesta) -> (&'static str, &'static str) {
         ErrorPropuesta::VasallaDeTercera(_) => (DIPLOMACIA_VASALLA_DE_TERCERA, "una de las dos es vasalla de una tercera: su señora tiene que liberarla antes"),
         ErrorPropuesta::ReputacionBaja => (DIPLOMACIA_REPUTACION_BAJA, "con esa reputación nadie pacta"),
         ErrorPropuesta::TopeAlianzas(_) => (DIPLOMACIA_TOPE_ALIANZAS, "una de las dos ya tiene todas las alianzas que le deja su prestigio"),
+        ErrorPropuesta::Llena => (FACCION_LLENA, "la Facción que quedaría pasa del máximo de miembros de su nivel"),
         ErrorPropuesta::YaPendiente => (DIPLOMACIA_YA_PENDIENTE, "ya hay una propuesta de esa clase pendiente entre las dos"),
         ErrorPropuesta::NoExiste => (DIPLOMACIA_PROPUESTA_DESCONOCIDA, "esa propuesta no existe"),
         ErrorPropuesta::Caducada => (DIPLOMACIA_PROPUESTA_CADUCADA, "la propuesta caducó"),
@@ -76,7 +77,7 @@ impl Nucleo {
                 let (a, b) = self.propuesta_de_union(*propuesta, t, DeUnion::Anexion)?;
                 self.exigir_rey(p, *heroe, b)?;
                 let batalla = self.union_en_batalla(a, b);
-                let union = self.estado.politica.responder_anexion(*propuesta, *aceptar, batalla, t).map_err(|e| rechazo(de_union(e)))?;
+                let union = self.estado.politica.responder_anexion(&r, *propuesta, *aceptar, batalla, t).map_err(|e| rechazo(de_union(e)))?;
                 self.tr.tocar_todos(Clase::Faccion, [u64::from(a), u64::from(b)]);
                 let datos = vec![("propuesta", *propuesta as i64), ("faccionA", i64::from(a)), ("faccionB", i64::from(b)), ("heroe", *heroe as i64)];
                 let Some(Union::Anexion { absorbente, absorbida }) = union else {
@@ -113,7 +114,7 @@ impl Nucleo {
                 let (a, b) = self.propuesta_de_union(*propuesta, t, DeUnion::Fusion)?;
                 self.exigir_rey(p, *heroe, b)?;
                 let batalla = self.union_en_batalla(a, b);
-                let union = self.estado.politica.responder_fusion(*propuesta, *aceptar, batalla, t).map_err(|e| rechazo(de_union(e)))?;
+                let union = self.estado.politica.responder_fusion(&r, *propuesta, *aceptar, batalla, t).map_err(|e| rechazo(de_union(e)))?;
                 self.tr.tocar_todos(Clase::Faccion, [u64::from(a), u64::from(b)]);
                 let mut datos = vec![("propuesta", *propuesta as i64), ("faccionA", i64::from(a)), ("faccionB", i64::from(b)), ("heroe", *heroe as i64)];
                 let Some(union) = union else {
@@ -308,7 +309,7 @@ impl Nucleo {
                     Ubicacion::Asentamiento(a) => Some(u64::from(a)),
                     Ubicacion::Pueblo(x) => self.pueblo(x).map(|(m, _)| m),
                     Ubicacion::Avanzada(x) => self.avanzada(x).and_then(|(m, _)| m),
-                    Ubicacion::Columna(_) | Ubicacion::Mercenarios(_) | Ubicacion::Desconectado(_) => None,
+                    Ubicacion::Columna(_) | Ubicacion::Mercenarios(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => None,
                 };
                 plaza.is_some_and(|p| movidas.contains(&p) || ciudadanos.contains(&h.heroe.id))
             })

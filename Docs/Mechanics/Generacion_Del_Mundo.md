@@ -4,7 +4,7 @@
 
 ## 1. Alcance y fuentes
 
-Cubre todo lo que **existe antes de que nadie juegue** y lo que de ello cambia durante la partida: el **mapa** (relieve, fertilidad, bioma, ríos, bosques, yacimientos y ganado), las **regiones** que sesgan el relieve, la fachada `Mapa` por la que
+Cubre todo lo que **existe antes de que nadie juegue** y lo que de ello cambia durante la partida: el **mapa** (relieve, fertilidad, bioma, ríos, bosques, yacimientos), las **regiones** que sesgan el relieve, la fachada `Mapa` por la que
 el motor lo consulta (estado de lo extraído, regeneración, coste de movimiento, Leñeras), y las tres capas que se colocan **sobre** el mapa: los **campamentos de mercenarios** y los **alijos** (se colocan una vez, al crear la
 partida) y los **campamentos de bandidos** (aparecen por eventos, no por un barrido).
 
@@ -45,7 +45,7 @@ Consecuencias, en este orden de gravedad:
 ### 2.2 Entidades del mapa
 
 ```
-NodoRecurso { id, tipo: piedra|cobre|hierro|estano|oro|livestock, rareza: comun|intermedio|raro, posicion: Point, cantidadInicial }
+NodoRecurso { id, tipo: piedra|cobre|hierro|estano|oro, rareza: comun|intermedio|raro, posicion: Point, cantidadInicial }
 ZonaBosque  { id: "bosque-{i}", centro: Point, radio, densidad }            círculo; densidad 0..1
 RioZona     { id, puntos: Point[], terminaEnLago, navegable }               polilínea
 TerrenoTipo = agua | costa | llano | colina | montana | cima               (bandas de elevación)
@@ -76,7 +76,7 @@ rng = createRng(config.seed)                      ← un solo generador para tod
 2. rios       = generarRios(rng, limites, elevacion)             nacimientos, descenso, navegabilidad, troncales
 3. fertilidad = generarCampoFertilidad(rng)
 4. bosques    = generarBosques(rng, limites, elevacion, fertilidad)
-5. nodos      = piedra → cobre → estaño → oro → livestock → hierro → estaño extra            (§9)
+5. nodos      = piedra → cobre → estaño → oro → hierro → estaño extra            (§9)
                 (`colocadosGlobal` se comparte y crece entre llamadas; `bosques` los esquivan)
 return { version: WORLDGEN_VERSION, config, bosques, nodos, fertilidad, elevacion, rios }
 ```
@@ -773,7 +773,7 @@ Para `i = 0 … BOSQUE.cantidad − 1`:
 
 > **Bosque en manchas (decisión del autor del 2026-10-31, como la propuesta de la mesa 3D; `PARAMETROS_FORESTALES.masas`, `.detalle` y `.pesos`).** El bosque era una alfombra: masas de ~360 u y la humedad del área con peso 0,62, así que regiones enteras quedaban cubiertas y otras peladas. Ahora son manchas densas y separadas por todo el mapa: `potencial = (masas − 0,5) · 3 + (detalle − 0,5) · 0,81 + (humedad − 0,5) · 0,3 + ribera · 0,25 − 0,13`, con las masas de un ruido de ~26 u (frecuencia 1/312 del generador, 3 octavas) y el detalle, que rompe los bordes, de uno de ~7,7 u (1/92, 2 octavas). La humedad ya no decide si hay bosque, solo cuánto: la estepa queda en torno al 15 % de la tierra con bosque y lo más húmedo en torno al 33 %. La forma de la densidad, los claros y los bosquetes siguen como arriba. Semilla 42 (hash `e5c637d4…`): hay bosque (0,15 o más) en el 23,3 % de la tierra firme (antes, el 43,9 %) y bosque cerrado (0,7 o más) en el 5,5 % (antes, el 10,8 %).
 
-## 9. Yacimientos y ganado (`nodos.ts`, `colocacion.ts`)
+## 9. Yacimientos (`nodos.ts`, `colocacion.ts`)
 
 ### 9.1 `colocarConEspaciado` (rejection sampling)
 
@@ -804,14 +804,12 @@ entrada acepta todo. Tras sortear todas las posiciones de **un tipo**, cada una 
 | 1 | común | piedra 240 | 20 |
 | 2 | intermedio | cobre 80 | 40 |
 | 3 | raro | estaño 24, luego oro 24 | 120 |
-| 4 | (ganado) | livestock 100 (`LIVESTOCK`), rareza `comun`, bioma `livestock`, espaciado 30, `cantidadInicial = floor(10 + r·31)` (entero entre `cantidadPorManada.min` y `.max`) | 30 |
-| 5 | intermedio | hierro `round(80 · 1,5) = 120` (`HIERRO`) | 40 |
-| 6 | intermedio | estaño extra `round(80 · 0,5) = 40` (`ESTANO_EXTRA`), rareza `intermedio` | 40 |
+| 4 | intermedio | hierro `round(80 · 1,5) = 120` (`HIERRO`) | 40 |
+| 5 | intermedio | estaño extra `round(80 · 0,5) = 40` (`ESTANO_EXTRA`), rareza `intermedio` | 40 |
 
-Total: **628** nodos. `id = "{tipo}-{nodos.length}-{round x}-{round y}"`, donde `nodos.length` es el índice **dentro de esa llamada** (por eso hierro empieza en 0 y el estaño extra repite índices del estaño raro; la unicidad la dan las coordenadas) y, para el ganado,
-`"livestock-{i}-{round x}-{round y}"`. El orden del array `nodos` (el de la tabla) es **observable**: la fachada lo usa para desempatar.
+Total: **528** nodos. `id = "{tipo}-{nodos.length}-{round x}-{round y}"`, donde `nodos.length` es el índice **dentro de esa llamada** (por eso hierro empieza en 0 y el estaño extra repite índices del estaño raro; la unicidad la dan las coordenadas). El orden del array `nodos` (el de la tabla) es **observable**: la fachada lo usa para desempatar.
 
-> **En la reconstrucción (2026-10-27, mecánicas 50 y 51): el mundo ya no tiene nodos de ganado.** El ganado sale de los rebaños de las aldeas agrícolas ([`Economia_Construccion.md`](Economia_Construccion.md) §14.0). Desde el 2026-10-30 el generador regional (`generador/src/recursos.ts` y `generador/scripts/generar-mundo.ts`) **ya no coloca ganadería**: antes la colocaba y la descartaba al escribir el artefacto para no mover la piedra. Quitarla movió la piedra (que se colocaba después) y, como la capa lejana de abajo se coloca al final y respeta la separación con la piedra, 27 yacimientos lejanos de cobre y hierro; el resto del artefacto (rasters, ríos, bosques, parcelas, campamentos, bandidos, alijos, navegación y el demás metal) sale idéntico (versión del generador `regional-17-costas-1+estrategico-2`; semilla 42: hash `4f9de7c0…`, 7.329 recursos; el hash anterior, desde el 2026-10-28 con la capa lejana y los bosques nuevos, era `43ccdaa2…` con 7.386). Desde el 2026-10-30 el artefacto gana además la capa `coste` (para el suavizado de rutas del servidor; el resto sale idéntico) y el hash de la semilla 42 pasa a `c6639fa6…`. Con el relieve a escala de pantalla y el grafo de 4 u (§5.1, el mismo día) pasa a `71697908…`. `REGENERACION_NODOS.livestock` se queda en el bloque pero ya no tiene a qué aplicarse. La tabla de arriba es la del TypeScript.
+> **En la reconstrucción (2026-10-27, mecánicas 50 y 51): el mundo ya no tiene nodos de ganado.** El ganado sale de los rebaños de las aldeas agrícolas ([`Economia_Construccion.md`](Economia_Construccion.md) §14.0). Desde el 2026-10-30 el generador regional (`generador/src/recursos.ts` y `generador/scripts/generar-mundo.ts`) **ya no coloca ganadería**: antes la colocaba y la descartaba al escribir el artefacto para no mover la piedra. Quitarla movió la piedra (que se colocaba después) y, como la capa lejana de abajo se coloca al final y respeta la separación con la piedra, 27 yacimientos lejanos de cobre y hierro; el resto del artefacto (rasters, ríos, bosques, parcelas, campamentos, bandidos, alijos, navegación y el demás metal) sale idéntico (versión del generador `regional-17-costas-1+estrategico-2`; semilla 42: hash `4f9de7c0…`, 7.329 recursos; el hash anterior, desde el 2026-10-28 con la capa lejana y los bosques nuevos, era `43ccdaa2…` con 7.386). Desde el 2026-10-30 el artefacto gana además la capa `coste` (para el suavizado de rutas del servidor; el resto sale idéntico) y el hash de la semilla 42 pasa a `c6639fa6…`. Con el relieve a escala de pantalla y el grafo de 4 u (§5.1, el mismo día) pasa a `71697908…`. La tabla de arriba es la del TypeScript.
 
 > **Capa de la tierra lejana (decisión del autor del 2026-10-28; `generador/src/recursos.ts`, `PARAMETROS_RECURSOS.capaLejana`).** El reparto por anillos del generador regional daba al cobre y al hierro 20 % foco, 80 % frontera y nada lejos, y a la piedra 60 / 40 / 0: medido con la semilla 42, el 87 % de las colinas y montañas está en la tierra lejana y solo tenía 1 cobre, 3 hierro y 17 piedra. Lo del foco y la frontera se queda como estaba (el mínimo garantizado, en los mismos sitios) y, después de colocar todos los tipos, se añade una capa solo en la tierra lejana: por cada tipo, `round(nodos del tipo en la frontera / candidatos de la frontera × densidadRelativa × candidatos lejanos)`, con `densidadRelativa` **cobre 0,25, hierro 0,25 y piedra 0,1** (el cobre y el hierro, a 1 desde el 2026-10-31, abajo), con las mismas reglas de terreno, calidad y separación que el resto. Sus ids son `<tipo>-l<n>` y su cantidad inicial es la del rango de su tipo × **1,5** (`factorCantidad`). Con la semilla 42 (hash `43ccdaa2…`, 9 campamentos): 139 de cobre, 206 de hierro y 777 de piedra lejanos; las colinas y montañas lejanas a más de 60 u de cualquier metal bajan del 66 % al 34 %.
 
@@ -847,7 +845,7 @@ extraer(id, n): si el nodo no existe o n ≤ 0 → 0 ; disponible = stock(id) ; 
 
 **Regeneración** (un **evento** al fin del cooldown de cada nodo; antes `avanzarRegeneracion`), para cada nodo **en orden de generación** con `stock ≤ 0`:
 
-1. Sin entrada en `regeneraEn`: se agenda `instante + cooldown` (`livestock` = `REGENERACION_NODOS.livestock.cooldownMinutos`; **todo lo demás**, también la piedra, = `.metales`). El cooldown cuenta desde el tick en que se **detecta** el agotamiento, no desde que ocurrió. Esto también cura partidas viejas.
+1. Sin entrada en `regeneraEn`: se agenda `instante + cooldown` (`REGENERACION_NODOS.metales.cooldownMinutos`, también la piedra). El cooldown cuenta desde el tick en que se **detecta** el agotamiento, no desde que ocurrió. Esto también cura partidas viejas.
 2. Con entrada y `instante ≥ regeneraEn`: se borran `extraido[id]` y `regeneraEn[id]` (stock completo) y se emite `mapa.yacimiento_regenerado { nodoId, recurso }`.
 
 > **En Rust** (paridad P8, 2026-10-27) no hay evento ni barrido: el nodo guarda desde cuándo está vacío y vuelve a su cantidad inicial en la primera extracción pasado el cooldown, que es cuando se emite `mapa.yacimiento_regenerado { nodo, recurso }` (Economia_Construccion §5).
@@ -915,7 +913,7 @@ Así la banda lejana cae en los huecos entre campamentos, y cada alijo tiene su 
 se carga **en el carro de la columna** con `cargarBotin` (`min(capacidad − lo que ya lleva, oro)`; lo que no cabe **se pierde**). El alijo **no desaparece**: es **por héroe** (cada uno lo abre una vez; nadie se lo quita a otro). Verlo: `alijosALaVista` (columna a `≤ VISION.jugadorSolo`, sin abrir).
 Evento `alijo.abierto { heroeId, alijoId, oro }`.
 
-> **En la reconstrucción los alijos los pone el artefacto** (C6 del plan del sistema 6; `generador/src/contenidoVivo.ts`): uno lejano junto a cada veta de estaño y oro (`alijo-<veta>`) y, por cada campamento de mercenarios, 3 a 20-40 u y 2 a 40-90 u (`alijo-<campamento>-<n>`), con ese campamento como el más cercano. **Cada alijo trae una sola cosa** (decisión del autor del 2026-10-28; antes, solo oro: 3 / 5 / 11): oro, madera, piedra o trigo, las cuatro con la misma probabilidad, con su propio generador derivado (`contenido-alijos-1`), así que el contenido no mueve las posiciones. Cuánto, por banda (cercano / medio / lejano): oro **15 / 25 / 55**; madera, piedra o trigo **5 / 10 / 15**. En el artefacto, `Alijo.recurso` y `Alijo.cantidad` (milésimas). El bloque `ALIJOS` de abajo dice lo mismo (sus `bandas`, con `oro` y `recurso`, y `contenido`); no lo lee nadie: el generador lleva las mismas cifras en `PARAMETROS_CONTENIDO`. El artefacto real de hoy (semilla 42, `43ccdaa2…`) trae 55: 9 de oro, 14 de madera, 20 de piedra y 12 de trigo.
+> **En la reconstrucción los alijos los pone el artefacto** (C6 del plan del sistema 6; `generador/src/contenidoVivo.ts`): uno lejano junto a cada veta de estaño y oro (`alijo-<veta>`) y, por cada campamento de mercenarios, 3 a 20-40 u y 2 a 40-90 u (`alijo-<campamento>-<n>`), con ese campamento como el más cercano. **Cada alijo trae una sola cosa** (decisión del autor del 2026-10-28; antes, solo oro: 3 / 5 / 11): oro, madera, piedra o trigo, las cuatro con la misma probabilidad, con su propio generador derivado (`contenido-alijos-1`), así que el contenido no mueve las posiciones. Cuánto, por banda (cercano / medio / lejano): oro **15 / 25 / 55**; madera o piedra **5 / 10 / 15**; trigo **1 / 1 / 2** (la comida ÷10 del 2026-12-05, redondeada hacia arriba para no dejar alijos vacíos). En el artefacto, `Alijo.recurso` y `Alijo.cantidad` (milésimas). El bloque `ALIJOS` de abajo dice lo mismo (sus `bandas`, con `oro`, `recurso` y `trigo`, y `contenido`); no lo lee nadie: el generador lleva las mismas cifras en `PARAMETROS_CONTENIDO`. El artefacto real de hoy (semilla 42) es el del mundo acordado (`c52c4bc4…`, §Decisiones del autor del 2026-12-05).
 >
 > **Implementado en Rust (2026-10-25, sistema 6, tanda 6F).** Las reglas puras están en `tecnologia::alijos` (6A: `a_la_vista`, `abrir`) y el núcleo en `crates/nucleo/src/nucleo/alijos.rs`: los alijos del artefacto con una rejilla de 10 u (la de la economía) en la geografía del núcleo, que no es estado; cada héroe guarda los que abrió por índice del artefacto (`HeroeNucleo::alijos_abiertos`, foto `BAN36`). `AbrirAlijo { heroe, alijo }` (174; contrato `abrir_alijo` con el héroe de la cuenta y el id del artefacto): en este orden, `alijo.desconocido`, `alijo.no_puedes_buscar` (el héroe es de una Facción con alguna plaza), `alijo.ya_abierto` y `alijo.lejos` (su columna no está en el mapa o está a más de `radioPuerta` del alijo; dentro de un lugar no se abre). Lo que trae (oro, madera, piedra o trigo; desde el 2026-10-28), **en unidades enteras hacia abajo** (C3b), va al carro de la columna con `cargar_botin_en`: lo que no cabe **se pierde** y el alijo queda abierto igual, también con el carro lleno (decisión 10 del plan); en una columna con varios héroes cada uno abre el suyo y lo que trae va al carro común. El hecho es `alijo.abierto { heroe, alijo (id del artefacto), recurso, cantidad, cargado }` (hasta el 2026-10-28, `oro` en lugar de `recurso` y `cantidad`), solo para el héroe que lo abre (no lo oyen los demás de su columna). «A la vista» es la consulta `Nucleo::alijos_a_la_vista` (columna en el mapa a `VISION.jugadorSolo`, sin abrir, solo si puede buscar); su proyección en `HEROE` es de 6G. Sin tick: nada programa eventos. `Heroe.alijos_abiertos` viaja en `HEROE` y `ADMIN` con los ids del artefacto.
 >
@@ -1164,10 +1162,6 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
   ],
   "oro": [
     "montana"
-  ],
-  "livestock": [
-    "llanuraFertil",
-    "estepa"
   ]
 }
 ```
@@ -1191,19 +1185,6 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 ```
 <!-- /parametros -->
 
-<!-- parametros:LIVESTOCK -->
-```json
-{
-  "cantidadBase": 100,
-  "espacioMinimo": 30,
-  "cantidadPorManada": {
-    "min": 10,
-    "max": 40
-  }
-}
-```
-<!-- /parametros -->
-
 <!-- parametros:ALIJOS -->
 ```json
 {
@@ -1213,21 +1194,24 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "hasta": 40,
       "cuantos": 3,
       "oro": 15,
-      "recurso": 5
+      "recurso": 5,
+      "trigo": 1
     },
     {
       "desde": 40,
       "hasta": 90,
       "cuantos": 2,
       "oro": 25,
-      "recurso": 10
+      "recurso": 10,
+      "trigo": 1
     },
     {
       "desde": 250,
       "hasta": 300,
       "cuantos": 1,
       "oro": 55,
-      "recurso": 15
+      "recurso": 15,
+      "trigo": 2
     }
   ],
   "contenido": ["oro", "madera", "piedra", "trigo"],
@@ -1244,6 +1228,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "poder": 20,
       "unidades": 10,
       "botinPorHeroe": 5,
+      "trigoPorHeroe": 1,
       "monedasPorHeroe": 50,
       "peso": 0.5
     },
@@ -1251,6 +1236,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "poder": 60,
       "unidades": 30,
       "botinPorHeroe": 7,
+      "trigoPorHeroe": 1,
       "monedasPorHeroe": 75,
       "peso": 0.3
     },
@@ -1258,6 +1244,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "poder": 120,
       "unidades": 60,
       "botinPorHeroe": 10,
+      "trigoPorHeroe": 1,
       "monedasPorHeroe": 100,
       "peso": 0.2
     }
@@ -1290,7 +1277,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 >
 > **2026-11-02 (decisión del autor):** `porPlaza` **10** (antes uno por plaza, sin parámetro) y `respawnMinutos` de 360 a **120** (2 h): la oleada repone de golpe los que falten a la plaza (§13 A).
 >
-> **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 **de cada uno** de madera, piedra y trigo) y `monedasPorHeroe` (50 / 75 / 100 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplican a los dos. Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
+> **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 **de cada uno** de madera y piedra), `trigoPorHeroe` (1 / 1 / 1 de trigo desde el 2026-12-05: la comida ÷10, redondeada hacia arriba) y `monedasPorHeroe` (50 / 75 / 100 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplican a los dos. Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
 
 ## 15. Invariantes
 
@@ -1305,7 +1292,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 | La fachada responde lo mismo que el acceso lineal anterior (`nodo`, `bosque`, radio, polígono, orden de generación, bosque en radio, capacidad y punto de Leñera, `bosqueParaLenera` incluido el bosque grande y lejano y el polígono vacío, fertilidad, `dentroDelMapa`) | `world/__tests__/mapa.test.ts` |
 | `extraer` descuenta y devuelve lo realmente sacado, nunca toca el mundo ni el estado recibido; `estadoActual` es independiente; dos fachadas no se contaminan; fuentes inexistentes o cantidades ≤ 0 son inocuas | `mapa.test.ts` |
 | Elevación, terreno, bioma y ríos de la fachada coinciden con las funciones de `worldgen`; `rioMasCercano` coincide con el recorrido lineal | `mapa.test.ts` |
-| Regeneración: no antes del cooldown, a `cantidadInicial` completa al cumplirse; el ganado antes que el mineral | `world/__tests__/regeneracion_nodos.test.ts` |
+| Regeneración: no antes del cooldown, a `cantidadInicial` completa al cumplirse | `world/__tests__/regeneracion_nodos.test.ts` |
 | Contorno fusionado de bosques (solo dibujo) | `world/__tests__/contornos_bosques.test.ts`, `poligonos.test.ts` |
 | Campamentos: separación mínima, lejos del borde y caben varios; misma seed ⇒ mismos; nunca sobre agua; pegados al borde de un bosque si lo hay cerca | `engine/__tests__/mercenarios.test.ts` |
 | Alijos: los de cada banda alrededor de cada campamento, con su oro, fuera de la protección y con ese campamento como el más cercano; misma seed ⇒ mismos; ver y abrir (una vez por héroe, oro al carro, solo Facción sin asentamiento) | `engine/__tests__/alijos.test.ts` |
@@ -1328,8 +1315,8 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
   | costa | 13,9 / 11,4 / 14,0 |
   | agua | 3,8 / 10,4 / 8,8 |
 
-  Siempre 628 nodos (piedra 240, cobre 80, estaño 64, oro 24, ganado 100, hierro 120) y 170 bosques; 24 ríos, de los que 4 / 4 / 5 son navegables y 15 / 14 / 11 acaban en lago; 5 / 4 / 5 campamentos de mercenarios y 30 / 24 / 30 alijos.
-  Los bosques nacieron siempre en llano o colina; por seed, **1–2** nodos de ganado (y alguno de cobre) quedaron fuera de su bioma o dentro de un bosque.
+  Siempre 528 nodos (piedra 240, cobre 80, estaño 64, oro 24, hierro 120) y 170 bosques; 24 ríos, de los que 4 / 4 / 5 son navegables y 15 / 14 / 11 acaban en lago; 5 / 4 / 5 campamentos de mercenarios y 30 / 24 / 30 alijos.
+  Los bosques nacieron siempre en llano o colina; por seed, alguno de cobre quedaron fuera de su bioma o dentro de un bosque.
 - **El espaciado de los raros casi nunca se cumple**: los 24 de oro, en las tres seeds, quedaron a menos de 120 de otro nodo ya colocado (en montaña: se sacrificó el espaciado); estaño 55–60 de 64; hierro 65–79 de 120; cobre 8–15 de 80; ganado 6–9 de 100; piedra 0 de 240. Es la prioridad terreno > espaciado
   de §9.1, no un fallo.
 - **El primer intento válido no es el mejor**: `colocarConEspaciado` acepta el primer candidato que cumple todo, no el más separado; el resultado depende de la **secuencia** de tiradas.
@@ -1348,6 +1335,10 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 ## 17. Divergencias
 
 No hay divergencias abiertas. Resueltas el 2026-10-12 al escribir este documento: se borró del canon la sección de chokepoints (1.5, sin renumerar) y la línea del spawn de jugadores; la regeneración del ganado se documenta como 3 frente a 10 minutos; se aceptó que un bosque admita 2 o 3 Leñeras (nunca 1) y se actualizaron los comentarios de calibración; la tabla de oro por nivel del canon 1.9 se corrigió a 30/33/36.
+
+## Decisiones del autor del 2026-12-05 (comida ÷10)
+
+El mundo acordado pasa a ser el `c52c4bc4…` (`generador/mundo-acordado.json`; antes `7b019a0c…`): solo cambia lo que traen los alijos de trigo, **1 / 1 / 2** por banda en lugar de 5 / 10 / 15 (`PARAMETROS_CONTENIDO`, campo `trigo`), con la comida ÷10 de la entrada 86. Las posiciones y el resto del contenido no se mueven (el contenido sale de su propio generador).
 
 ## Decisiones del autor del 2026-11-29 (revisión del motor, 53-55 y 59)
 

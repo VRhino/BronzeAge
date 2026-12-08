@@ -120,6 +120,8 @@ impl Nucleo {
     pub(super) fn terminar_persecucion(&mut self, perseguidor: u64, fin: Fin, t: Instante) {
         let Some(presa) = self.estado.ejercitos.get(&perseguidor).and_then(|e| e.persiguiendo) else { return };
         self.fijar_persecucion(perseguidor, None);
+        let heroes = Self::participantes_de(&self.estado.ejercitos[&perseguidor]);
+        self.columna_para(&heroes);
         let caravana = es_presa_caravana(presa);
         let mut columnas = vec![perseguidor];
         columnas.extend(Some(presa).filter(|p| !caravana && self.estado.ejercitos.contains_key(p)));

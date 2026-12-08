@@ -140,7 +140,7 @@ fn admin(codigo: &str, parametros: &[(&str, &str)]) -> orden::Cuerpo {
 }
 
 fn rect(a: Punto, b: Punto) -> mc::Cuerpo {
-    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) }) })
+    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) }), ..Default::default() })
 }
 
 fn todo() -> Rect {
@@ -184,9 +184,14 @@ impl Cliente {
                         let clave = (c.entidad, c.id.clone());
                         if c.tipo == pb::TipoCambio::CambioQuita as i32 {
                             assert!(self.entidades.remove(&clave).is_some(), "QUITA de lo que el cliente no tenía: {clave:?}");
-                        } else {
-                            assert!(c.reemplaza, "en la vista todo viaja completo");
+                        } else if c.reemplaza {
                             self.entidades.insert(clave, c.datos.clone().and_then(|e| e.cuerpo).expect("ACTUALIZA con datos"));
+                        } else {
+                            // Lo que el cliente ya tiene viaja con solo lo que cambió (tanda 5 de tráfico, 2026-12-07).
+                            let (Some(destino), Some(parcial)) = (self.entidades.get_mut(&clave), c.datos.as_ref().and_then(|e| e.cuerpo.as_ref())) else {
+                                panic!("un parcial va sobre lo que el cliente tiene: {clave:?}")
+                            };
+                            assert!(contrato::parcial::aplicar(destino, parcial, &c.campos), "de su clase: {clave:?}");
                         }
                     }
                     if let Some(x) = &d.niebla {
@@ -218,12 +223,15 @@ fn id_de(c: &Cuerpo) -> String {
 /// ese tramo mientras le dure), así que no se comparan.
 fn proyeccion(n: &Nucleo, p: Perspectiva, viewer: u64, r: Rect) -> (BTreeMap<(i32, String), Cuerpo>, Option<pb::NieblaProyectada>) {
     let m = Mirada::de(n, p);
-    let entidades = m.contenido(Some(viewer), r, &BTreeMap::new()).into_iter().filter_map(|x| Some((x.clave.clone(), x.cuerpo()?))).collect();
+    let mut entidades: BTreeMap<(i32, String), Cuerpo> = m.contenido(Some(viewer), r, &BTreeMap::new()).into_iter().filter_map(|x| x.cuerpo()).map(|c| (contrato::almacen::clave(&c), c)).collect();
+    // Y el directorio de las Facciones, que es igual para todos y lo reparte la sesión.
+    entidades.extend(nucleo::proyeccion::propios::directorio_facciones(n).into_iter().map(|f| ((TipoEntidad::FaccionDelDirectorio as i32, f.id.clone()), Cuerpo::FaccionDelDirectorio(f))));
     (sin_tramos(entidades), m.niebla().cloned())
 }
 
 fn sin_tramos(mut e: BTreeMap<(i32, String), Cuerpo>) -> BTreeMap<(i32, String), Cuerpo> {
     for c in e.values_mut() {
+        contrato::parcial::sin_version(c);
         match c {
             Cuerpo::Ejercito(x) if x.lider_id.is_empty() => (x.plan, x.posicion) = (None, None),
             Cuerpo::Caravana(x) if x.contenido.is_none() => (x.plan, x.posicion) = (None, None),
@@ -437,6 +445,57 @@ async fn tras_una_orden_solo_la_vista_de_quien_la_da_se_pone_al_dia_y_las_demas_
     w.parar().await;
 }
 
+/// Decisión del autor del 2026-12-08 (escalado): lo que el mundo hace solo (aquí, una columna que llega a su destino) tampoco repasa al momento el mapa de los demás.
+#[tokio::test]
+async fn lo_que_el_mundo_hace_solo_llega_a_las_vistas_en_el_muestreo_siguiente() {
+    let m = con_mundo!();
+    let mut x = escenario(m);
+    let (centro, radio, gus_col) = (x.centro, x.radio, x.gus);
+    // Gus marcha a un punto de la zona de F1 (Ana lo ve llegar), elegido para que entre 2 ms antes de su llegada y 1 ms después no caiga ningún muestreo de 250 ms de mundo.
+    let llega = (5..15)
+        .find_map(|k| {
+            x.ok("gus", Comando::MarcharA { ejercito: gus_col, destino: en_tierra(&m.0, centro, -radio + k * U, 0) });
+            let llega = x.n.ejercito(gus_col).unwrap().plan.fin().unwrap();
+            ((llega - 2).div_euclid(250) == (llega + 1).div_euclid(250)).then_some(llega)
+        })
+        .expect("un destino al que no se llega junto a un muestreo");
+    x.n.avanzar_hasta(llega - 2);
+    let ej = ids::ejercito(gus_col);
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    ana_c.enviar(rect(Punto::new(0, 0), Punto::new(2_667_000, 2_000_000))).await;
+    ana_c.esperar().await;
+    // El reloj en marcha a ×0,001: la columna llega a los 2 s de pared y el muestreo siguiente no llega durante la prueba.
+    for (id, accion, factor) in [("lento", "fijar_factor", Some(1)), ("marcha", "reanudar", None)] {
+        let (_, r) = dar_todo(&mut admin_c, id, orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: accion.into(), factor_milesimas: factor, hasta_ms: None })).await;
+        assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    }
+    vaciar(&mut ana_c, 300).await;
+    // La llegada pasa por el registro: a `ADMIN` le llega al momento...
+    let es_la_columna = |d: &pb::Delta| d.cambios.iter().any(|c| c.id == ej);
+    loop {
+        match admin_c.esperar().await.cuerpo {
+            Some(ms::Cuerpo::Delta(d)) if ambito(&d.ambito) == "ADMIN:" && es_la_columna(&d) => break,
+            Some(_) => {}
+            None => panic!("sin mensaje"),
+        }
+    }
+    // ...y la vista de Ana espera al muestreo: con el reloj casi quieto, nada llega.
+    silencio(&mut ana_c).await;
+    // Con el reloj a ×1, el muestreo siguiente le trae la columna ya parada.
+    let (_, r) = dar_todo(&mut admin_c, "normal", orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "fijar_factor".into(), factor_milesimas: Some(1_000), hasta_ms: None })).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    loop {
+        match ana_c.esperar().await.cuerpo {
+            Some(ms::Cuerpo::Delta(d)) if ambito(&d.ambito) == "VISTA:f-1" && es_la_columna(&d) => break,
+            Some(_) => {}
+            None => panic!("sin mensaje"),
+        }
+    }
+    w.parar().await;
+}
+
 // ───────────────────────────── 3. Aliados, rectángulo, sin Facción y reanudación ─────────────────────────────
 
 #[tokio::test]
@@ -507,7 +566,10 @@ async fn sin_faccion_la_vista_es_la_del_heroe_con_su_niebla_personal_y_al_recone
     // Sale al mapa y anda: su niebla personal crece, y es suya (ninguna Facción la tiene).
     let (previos, r) = dar_todo(&mut dora_c, "salir", orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: ids::campamento(0), heroe_id: ids::heroe(dora), ..Default::default() })).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
-    de_dora.aplicar(&previos, &vista_dora);
+    // El campamento que deja cambia (quién está dentro), pero eso es de lo de dentro: en su vista no cambia nada de lo que se pinta y no vuelve (tanda 5 de tráfico, 2026-12-07).
+    assert!(de_dora.aplicar(&previos, &vista_dora).into_iter().flat_map(|d| &d.cambios).all(|c| c.id != ids::campamento(0)), "el campamento no vuelve a su vista");
+    let Some(Cuerpo::CampamentoMercenarios(k)) = de_dora.get(TipoEntidad::CampamentoMercenarios, &ids::campamento(0)) else { panic!("lo sigue teniendo") };
+    assert!(k.posicion.is_some() && k.mercado.is_none() && k.tablon.is_empty() && k.planta.is_empty(), "desde fuera, solo lo que se pinta: {k:?}");
     let col = r.creadas.first().map(|c| c.id.clone()).expect("su columna");
     let puerta = m.0.campamentos()[0].posicion.unwrap();
     let (previos, r) = dar_todo(&mut dora_c, "andar", marchar(dora, en_tierra(&m.0, Punto::new(puerta.x, puerta.y), 30 * U, 0))).await;
@@ -534,6 +596,128 @@ async fn sin_faccion_la_vista_es_la_del_heroe_con_su_niebla_personal_y_al_recone
     let n = w.parar().await;
     assert_eq!(otra.ahora(), proyeccion(&n, Perspectiva::Heroe(dora), dora, todo()));
     assert!(n.estado().memoria.personal.contains_key(&dora) || n.estado().memoria.vigias.values().any(|v| v.desde > 0), "lo que explora es suyo (grabado o pendiente de su columna)");
+}
+
+#[tokio::test]
+async fn el_mismo_rectangulo_no_manda_nada_y_otro_se_reconcilia_con_una_delta_que_deja_lo_mismo_que_una_foto() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let (centro, radio, ana, plaza) = (x.centro, x.radio, x.ana, x.plaza);
+    let la_plaza = ids::asentamiento(plaza);
+    let w = arrancar_con(x.n).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    // Un trozo al oeste de la zona, sin la plaza, y la zona entera, con ella.
+    let fuera = (Punto::new(centro.x - radio - 40 * U, centro.y - 10 * U), Punto::new(centro.x - radio - 5 * U, centro.y + 10 * U));
+    let zona = (Punto::new(centro.x - radio, centro.y - radio), Punto::new(centro.x + radio, centro.y + radio));
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    let mut de_ana = Cliente::default();
+    de_ana.aplicar(&[ana_c.esperar().await.cuerpo.unwrap()], "VISTA:f-1");
+    assert!(de_ana.version > 0 && de_ana.get(TipoEntidad::Asentamiento, &la_plaza).is_none());
+
+    // El mismo rectángulo: nada.
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    silencio(&mut ana_c).await;
+
+    // Otro en el que no entra ni sale nada: una Delta vacía, el acuse de quien espera la respuesta.
+    let corrido = (Punto::new(fuera.0.x - U, fuera.0.y), Punto::new(fuera.1.x - U, fuera.1.y));
+    ana_c.enviar(rect(corrido.0, corrido.1)).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.len() == 1 && deltas[0].cambios.is_empty() && deltas[0].niebla.is_none(), "{llegado:?}");
+
+    // Otro: una Delta con lo que entra, sin Foto.
+    ana_c.enviar(rect(zona.0, zona.1)).await;
+    let mut llegado = vec![ana_c.esperar().await.cuerpo.unwrap()];
+    llegado.extend(pendiente(&mut ana_c).await);
+    assert!(!llegado.iter().any(|c| matches!(c, ms::Cuerpo::Foto(_))), "sin foto: {llegado:?}");
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert_eq!(deltas.len(), 1);
+    assert!(de_ana.get(TipoEntidad::Asentamiento, &la_plaza).is_some(), "la plaza entra");
+
+    // De vuelta: lo que sale, con QUITA.
+    ana_c.enviar(rect(fuera.0, fuera.1)).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.iter().flat_map(|d| &d.cambios).any(|c| c.id == la_plaza && c.tipo == pb::TipoCambio::CambioQuita as i32), "la plaza sale");
+
+    // Lo acumulado es lo que daría una foto de ese rectángulo, niebla incluida.
+    let n = w.parar().await;
+    assert_eq!(de_ana.ahora(), proyeccion(&n, Perspectiva::Faccion(1), ana, Rect { min: fuera.0, max: fuera.1 }));
+}
+
+/// El mapa cerrado (2026-12-07, recorte de tráfico): con la `VISTA` en pausa no llega lo que se mueve por el mapa ni la niebla, el cliente se queda con lo que tenía y al volver al mapa
+/// la `Delta` que contesta (con su `peticion`) deja lo mismo que una foto.
+#[tokio::test]
+async fn en_pausa_no_llega_lo_del_mapa_ni_la_niebla_y_al_volver_una_delta_con_su_peticion_lo_pone_al_dia() {
+    let m = con_mundo!();
+    let mut x = escenario(m);
+    let (centro, radio, ana, gus_col, t0) = (x.centro, x.radio, x.ana, x.gus, x.n.ahora());
+    let gus = x.n.ejercito(gus_col).unwrap().columna.lider;
+    // Ana espera en el campamento más lejano: lo que pasa en su plaza queda fuera de lo que la rodea (en pausa sigue al día lo de 100 u alrededor).
+    let lejos = (0..m.0.campamentos().len()).max_by_key(|&i| { let p = m.0.campamentos()[i].posicion.unwrap(); (p.x - centro.x).abs() + (p.y - centro.y).abs() }).unwrap();
+    x.ok("admin", Comando::ColocarHeroe { heroe: ana, ubicacion: Ubicacion::Mercenarios(lejos as u32) });
+    let ej = ids::ejercito(gus_col);
+    // Leo, de F1, acampa a 90 u de ese campamento: dentro de lo que rodea a ana.
+    let puerta = m.0.campamentos()[lejos].posicion.map(|p| Punto::new(p.x, p.y)).unwrap();
+    let (cerca, fuera) = (en_tierra(&m.0, puerta, 90 * U, 0), en_tierra(&m.0, puerta, 130 * U, 0));
+    assert!((cerca.x - puerta.x).abs() < 100 * U && (cerca.y - puerta.y).abs() < 100 * U && (fuera.x - puerta.x).abs() > 100 * U, "{puerta:?} {cerca:?} {fuera:?}");
+    let leo_col = x.n.crear_ejercito(0, "leo", 1, cerca, 500, 100_000).unwrap();
+    let (leo, ej_leo) = (x.n.ejercito(leo_col).unwrap().columna.lider, ids::ejercito(leo_col));
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    let (mut gus_c, _, _) = w.conectar(hola("ok:gus", TipoCliente::ClienteUnity)).await;
+    let zona = (Punto::new(centro.x - radio - 20 * U, centro.y - radio), Punto::new(centro.x + radio, centro.y + radio));
+    ana_c.enviar(rect(zona.0, zona.1)).await;
+    let mut de_ana = Cliente::default();
+    de_ana.aplicar(&[ana_c.esperar().await.cuerpo.unwrap()], "VISTA:f-1");
+    assert!(de_ana.get(TipoEntidad::Ejercito, &ej).is_none(), "gus está fuera de todo ojo de F1");
+    let niebla = de_ana.niebla.clone();
+
+    // Cierra el mapa: nada contesta. Gus entra en la zona de F1 y no le llega, ni la niebla.
+    ana_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { pausa: true, ..Default::default() })).await;
+    silencio(&mut ana_c).await;
+    let (_, r) = dar_todo(&mut gus_c, "g1", marchar(gus, en_tierra(&m.0, centro, -radio / 2, 0))).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    let (mut t, mut pasos) = (t0, 0);
+    while t < t0 + 3 * MS_POR_MINUTO {
+        t += 10_000;
+        avanzar(&mut admin_c, &mut pasos, t).await;
+    }
+    let llegado = pendiente(&mut ana_c).await;
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.iter().flat_map(|d| &d.cambios).all(|c| c.id != ej), "la columna de gus no le llega en pausa");
+    assert!(deltas.iter().all(|d| d.niebla.is_none()), "ni la niebla");
+    assert_eq!(de_ana.niebla, niebla);
+    // Lo que la rodea sí: la columna de leo le llega y, cuando se aleja, sale; de lo que tenía del mapa no sale nada.
+    assert!(de_ana.get(TipoEntidad::Ejercito, &ej_leo).is_some(), "la columna de leo está a su lado");
+    let (mut leo_c, _, _) = w.conectar(hola("ok:leo", TipoCliente::ClienteUnity)).await;
+    let (_, r) = dar_todo(&mut leo_c, "l1", marchar(leo, fuera)).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    let mut quitas = Vec::new();
+    while quitas.is_empty() && t < t0 + 60 * MS_POR_MINUTO {
+        t += 10_000;
+        avanzar(&mut admin_c, &mut pasos, t).await;
+        let llegado = pendiente(&mut ana_c).await;
+        let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+        quitas.extend(deltas.iter().flat_map(|d| &d.cambios).filter(|c| c.tipo == pb::TipoCambio::CambioQuita as i32).map(|c| c.id.clone()));
+    }
+    assert_eq!(quitas, [ids::heroe(leo), ej_leo], "sale la columna de leo con su héroe y nada más");
+
+    // Vuelve al mapa: la Delta que contesta lleva su petición y la columna que entró.
+    ana_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: zona.0.x, y: zona.0.y }), max: Some(pb::Punto { x: zona.1.x, y: zona.1.y }) }), pausa: false, peticion: 7 })).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.len() == 1 && deltas[0].peticion_vista == 7, "{llegado:?}");
+    assert!(de_ana.get(TipoEntidad::Ejercito, &ej).is_some(), "la columna de gus, al volver");
+    // El mismo rectángulo con otra petición (el freno de la sesión pudo pisar una pausa con él): se contesta igual, con una Delta vacía.
+    ana_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: zona.0.x, y: zona.0.y }), max: Some(pb::Punto { x: zona.1.x, y: zona.1.y }) }), pausa: false, peticion: 8 })).await;
+    let llegado = [ana_c.esperar().await.cuerpo.unwrap()];
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    assert!(deltas.len() == 1 && deltas[0].peticion_vista == 8 && deltas[0].cambios.is_empty(), "{llegado:?}");
+    pendiente(&mut ana_c).await;
+    let n = w.parar().await;
+    assert_eq!(de_ana.ahora(), proyeccion(&n, Perspectiva::Faccion(1), ana, Rect { min: zona.0, max: zona.1 }));
 }
 
 // ───────────────────────────── Coste ─────────────────────────────
@@ -589,43 +773,60 @@ fn coste_de_la_vista_con_300_columnas_y_30_facciones() {
     let cuantas = mirada.contenido(None, rect, &vacio).len();
     let ronda = medir(3, &|| (1..=30).for_each(|f| drop(Mirada::de(&n, Perspectiva::Faccion(f)).contenido(None, rect, &vacio))));
     println!("Mirada::de (una Facción): {de:.0} µs; contenido con sellos: {sellos:.0} µs ({cuantas} entidades); con cuerpos: {todo_:.0} µs; una ronda de 30 perspectivas: {:.1} ms", ronda / 1000.0);
+    // Lo que es igual para todas las perspectivas se calcula una vez por muestreo (escalado, 2026-12-08).
+    let de_todas = medir(20, &|| drop(vista::DeTodas::de(&n)));
+    let comun = Arc::new(vista::DeTodas::de(&n));
+    let con = medir(20, &|| drop(Mirada::con(&n, Perspectiva::Faccion(1), comun.clone())));
+    println!("lo de todas las perspectivas: {de_todas:.0} µs; Mirada::con (una Facción, con lo de todas hecho): {con:.0} µs");
 }
 
 // ───────────────────────────── El directorio de las Facciones (2026-10-29) ─────────────────────────────
 
-#[test]
-fn el_directorio_lleva_todas_las_facciones_a_quien_tiene_faccion_y_solo_vuelve_a_viajar_si_cambia_lo_que_lleva() {
+/// Una entidad por Facción (2026-12-08, escalado): la foto las trae todas y después viaja solo la que cambia, a todo el que tiene el mapa abierto.
+#[tokio::test]
+async fn el_directorio_lleva_todas_las_facciones_a_quien_tiene_faccion_y_solo_vuelve_a_viajar_la_que_cambia() {
     let m = con_mundo!();
-    let mut x = escenario(m);
-    let directorio = |n: &Nucleo| {
-        let m = Mirada::de(n, Perspectiva::Faccion(1));
-        let c = m.contenido(None, todo(), &BTreeMap::new());
-        let d = c.iter().find(|v| v.clave == (TipoEntidad::DirectorioFacciones as i32, "facciones".to_owned())).expect("el directorio va siempre en la vista");
-        let Some(Cuerpo::DirectorioFacciones(cuerpo)) = d.cuerpo() else { panic!("su cuerpo") };
-        let publicas: Vec<String> = c.iter().filter(|v| v.clave.0 == TipoEntidad::Faccion as i32).map(|v| v.clave.1.clone()).collect();
-        (d.sello, cuerpo, publicas)
-    };
+    let x = escenario(m);
+    let (centro, radio, dora) = (x.centro, x.radio, x.dora);
     let todas: Vec<String> = x.n.estado().politica.facciones.iter().map(|f| ids::faccion(f.id)).collect();
     assert!(todas.len() >= 3, "{todas:?}");
-    let (sello, d, publicas) = directorio(&x.n);
-    assert_eq!(d.facciones.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), todas, "todas, también la propia y las que no nombra lo que ve");
-    assert!(!publicas.contains(&"f-3".to_owned()), "la forma pública completa sigue siendo solo de las que nombra lo que ve: {publicas:?}");
-    let f1 = &d.facciones[0];
-    assert_eq!((f1.ciudadanos, f1.derrotada, f1.sigilo.is_some()), (x.n.estado().politica.facciones.get(1).unwrap().ciudadanos.len() as u32, false, true));
-    // Una solicitud de ingreso cambia la Facción pero no el directorio: no viaja otra vez.
-    let dora = x.dora;
-    x.ok("dora", Comando::SolicitarIngreso { heroe: dora, faccion: 2 });
-    assert_eq!(directorio(&x.n).0, sello);
-    // Su nivel, sí.
-    x.ok("admin", Comando::FijarNivelFaccion { faccion: 2, nivel: 3 });
-    let (sello2, d, _) = directorio(&x.n);
-    assert_ne!(sello2, sello);
-    assert_eq!(d.facciones.iter().find(|f| f.id == "f-2").unwrap().nivel, 3);
+    let ciudadanos_f1 = x.n.estado().politica.facciones.get(1).unwrap().ciudadanos.len() as u32;
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut ana_c, _, _) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    ana_c.enviar(rect(Punto::new(centro.x - radio, centro.y - radio), Punto::new(centro.x + radio, centro.y + radio))).await;
+    let mut de_ana = Cliente::default();
+    de_ana.aplicar(&[ana_c.esperar().await.cuerpo.unwrap()], "VISTA:f-1");
+    let del_directorio = |c: &Cliente| -> Vec<pb::FaccionDelDirectorio> { c.entidades.values().filter_map(|x| if let Cuerpo::FaccionDelDirectorio(f) = x { Some(f.clone()) } else { None }).collect() };
+    let d = del_directorio(&de_ana);
+    assert_eq!(d.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), todas, "todas, también la propia y las que no nombra lo que ve");
+    assert!(de_ana.get(TipoEntidad::Faccion, "f-3").is_none(), "la forma pública completa sigue siendo solo de las que nombra lo que ve");
+    assert_eq!((d[0].ciudadanos, d[0].derrotada, d[0].sigilo.is_some()), (ciudadanos_f1, false, true));
+    // Una solicitud de ingreso cambia la Facción pero no lo que el directorio lleva de ella: no viaja.
+    let (mut dora_c, _, _) = w.conectar(hola("ok:dora", TipoCliente::ClienteUnity)).await;
+    let solicitud = orden::Cuerpo::SolicitarIngreso(pb::OrdenSolicitarIngreso { faccion_id: "f-2".into() });
+    assert_eq!(directorio_tras(&mut dora_c, "d1", solicitud, &mut ana_c, &mut de_ana).await, Vec::<String>::new());
+    // Su nivel, sí: viaja ella y ninguna más.
+    let mut nivel = admin("fijar_nivel_faccion", &[("faccion_id", "f-2")]);
+    if let orden::Cuerpo::Administracion(o) = &mut nivel {
+        o.parametros.as_mut().unwrap().fields.insert("nivel".into(), prost_types::Value { kind: Some(prost_types::value::Kind::NumberValue(3.0)) });
+    }
+    assert_eq!(directorio_tras(&mut admin_c, "d2", nivel, &mut ana_c, &mut de_ana).await, ["f-2"]);
+    assert_eq!(del_directorio(&de_ana).iter().find(|f| f.id == "f-2").unwrap().nivel, 3);
     // Y una Facción nueva.
-    x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: dora, faccion: Some(9) });
-    let (sello3, d, _) = directorio(&x.n);
-    assert_ne!(sello3, sello2);
-    assert!(d.facciones.iter().any(|f| f.id == "f-9" && f.ciudadanos == 1));
+    let nueva = admin("fijar_faccion_de_heroe", &[("heroe_id", &ids::heroe(dora)), ("faccion_id", "f-9")]);
+    assert_eq!(directorio_tras(&mut admin_c, "d3", nueva, &mut ana_c, &mut de_ana).await, ["f-9"]);
+    assert!(del_directorio(&de_ana).iter().any(|f| f.id == "f-9" && f.ciudadanos == 1));
+    w.parar().await;
+}
+
+/// Los ids de las Facciones del directorio que le llegan a ana (y quedan en su almacén) tras la orden de `quien`.
+async fn directorio_tras(quien: &mut ClientePrueba, peticion: &str, orden: orden::Cuerpo, ana_c: &mut ClientePrueba, de_ana: &mut Cliente) -> Vec<String> {
+    let (_, r) = dar_todo(quien, peticion, orden).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+    let llegado = pendiente(ana_c).await;
+    let deltas = de_ana.aplicar(&llegado, "VISTA:f-1");
+    deltas.iter().flat_map(|d| &d.cambios).filter(|c| c.entidad == TipoEntidad::FaccionDelDirectorio as i32).map(|c| c.id.clone()).collect()
 }
 
 #[test]
@@ -645,7 +846,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_trazado_y_sus_ordenes_de_mercado_a
     let (id_plaza, id_orden) = (ids::asentamiento(plaza), ids::orden_de_mercado(orden));
     let mira = |n: &Nucleo, quien: u64, f: u32| {
         let m = Mirada::de(n, Perspectiva::Faccion(f));
-        m.contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.clave.clone(), v.cuerpo()?))).collect::<BTreeMap<_, _>>()
+        m.contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| v.cuerpo()).map(|c| (contrato::almacen::clave(&c), c)).collect::<BTreeMap<_, _>>()
     };
     let plaza_de = |e: &BTreeMap<(i32, String), Cuerpo>| match e.get(&(TipoEntidad::Asentamiento as i32, id_plaza.clone())) {
         Some(Cuerpo::Asentamiento(a)) => Some(a.clone()),
@@ -702,7 +903,7 @@ fn quien_esta_dentro_de_un_pueblo_ve_su_planta_sea_de_su_faccion_o_ajeno_y_al_sa
     let id_pueblo = ids::pueblo(pueblo);
     let mira = |n: &Nucleo, quien: u64, f: u32| {
         let m = Mirada::de(n, Perspectiva::Faccion(f));
-        m.contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.clave.clone(), (v.sello, v.cuerpo()?)))).collect::<BTreeMap<_, _>>()
+        m.contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.sello, v.cuerpo()?))).map(|(sello, c)| (contrato::almacen::clave(&c), (sello, c))).collect::<BTreeMap<_, _>>()
     };
     let pueblo_de = |e: &BTreeMap<(i32, String), (vista::Sello, Cuerpo)>| match e.get(&(TipoEntidad::Pueblo as i32, id_pueblo.clone())) {
         Some((s, Cuerpo::Pueblo(p))) => Some((*s, p.clone())),
@@ -763,7 +964,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_muralla_y_sus_obras_pero_no_su_col
     let v = mirada.contenido(Some(eva), todo(), &BTreeMap::new());
     let a = v
         .iter()
-        .find(|e| e.clave == (TipoEntidad::Asentamiento as i32, ids::asentamiento(plaza)))
+        .find(|e| e.clave == (TipoEntidad::Asentamiento as i32, plaza))
         .and_then(|e| match e.cuerpo() {
             Some(Cuerpo::Asentamiento(a)) => Some(a),
             _ => None,
@@ -792,7 +993,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_muralla_y_sus_obras_pero_no_su_col
 
 /// Lo que la Facción `f` (o el héroe sin Facción) recibe en su VISTA, mirado por `quien`, en todo el mapa.
 fn mira_todo(n: &Nucleo, p: Perspectiva, quien: u64) -> BTreeMap<(i32, String), Cuerpo> {
-    Mirada::de(n, p).contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| Some((v.clave.clone(), v.cuerpo()?))).collect()
+    Mirada::de(n, p).contenido(Some(quien), todo(), &BTreeMap::new()).into_iter().filter_map(|v| v.cuerpo()).map(|c| (contrato::almacen::clave(&c), c)).collect()
 }
 
 /// Hallazgo 101: una columna ajena que entró con todo en un lugar ni se ve ni ve hasta que vuelve al mapa (Niebla_De_Guerra §2.3), aunque el sitio esté a la vista.

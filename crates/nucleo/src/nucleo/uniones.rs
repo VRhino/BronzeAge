@@ -33,6 +33,15 @@ impl Nucleo {
     /// residencia, al partir con el ejército) y no se mide la distancia: no está en el mapa, y su última posición es la puerta por la que entró, que en una plaza
     /// grande puede quedar lejos de la salida del ejército (Tamaños y distancias del mapa, 2026-11-23).
     pub(super) fn fusionar_columna_desde(&mut self, t: Instante, base: u64, otra: u64, mismo_lugar: bool) -> Result<bool, ErrorColumna> {
+        self.fusionar_columnas(t, base, otra, mismo_lugar, false)
+    }
+
+    /// Como [`Nucleo::fusionar_columna`] para el Séquito de quien va en `base` (`Columna::unir_sequito`): sin mirar la política, el tipo ni la distancia, que mira quien llama.
+    pub(super) fn fusionar_sequito(&mut self, t: Instante, base: u64, otra: u64) -> Result<bool, ErrorColumna> {
+        self.fusionar_columnas(t, base, otra, true, true)
+    }
+
+    fn fusionar_columnas(&mut self, t: Instante, base: u64, otra: u64, mismo_lugar: bool, sequito: bool) -> Result<bool, ErrorColumna> {
         let antes = self.velocidad_de_ejercito(base).unwrap_or(0);
         let oe = self.estado.ejercitos.get(&otra).ok_or(ErrorColumna::NoVaDentro)?;
         let mr = self.militar_de(oe.columna.faccion);
@@ -42,7 +51,8 @@ impl Nucleo {
         let b = ejercitos.get_mut(&base).ok_or(ErrorColumna::NoVaDentro)?;
         let mut heroes = Self::participantes_de(b);
         heroes.extend(&heroes_otra);
-        let completa = b.columna.unir_en_campo(&mr, columna_otra, distancia, t, &|ids| militar.soldados_de(&heroes, ids))?;
+        let soldados = &|ids: &[u64]| militar.soldados_de(&heroes, ids);
+        let completa = if sequito { b.columna.unir_sequito(&mr, columna_otra, t, soldados)? } else { b.columna.unir_en_campo(&mr, columna_otra, distancia, t, soldados)? };
         let oe = ejercitos.remove(&otra).expect("existe");
         let b = ejercitos.get_mut(&base).expect("existe");
         b.caravanas_adjuntas.extend(oe.caravanas_adjuntas);
@@ -101,11 +111,43 @@ impl Nucleo {
             self.alta_de_columna(t, e);
             self.heroe_mut(heroe).heroe.presencia.ubicacion = Ubicacion::Columna(*ids.iter().find(|&&n| self.estado.ejercitos[&n].columna.lider == heroe).expect("recién creada"));
         }
+        for &n in &ids {
+            self.carga_de_mercenario_a_su_dueno(n);
+        }
         // Deshacer un ejército es desarmarlo (Movimiento_Ejercitos §11): quien lo acompañó hasta aquí con su orden `unirse` cuenta una Campaña (Mercenarios_Por_Contrato §9).
         self.campana(t, &heroes, Objetivo::Ejercito(id));
         self.estado.generaciones.subir(entidad_formacion(id));
         self.recomponer_columna(id, t, antes);
         ids
+    }
+
+    /// Un mercenario no tiene almacén ni carro propio donde dejar su parte del carro común (playtest del 2026-12-07: se perdía). Al desarmar, su parte va a su comandante si va en un
+    /// Séquito (a su columna o, sin ella, a su carro), y si no al almacén de la plaza de su contrato (lo que no cabe se queda con él). Igual entre de visita o en su residencia.
+    fn carga_de_mercenario_a_su_dueno(&mut self, columna: u64) {
+        let merc = self.estado.ejercitos[&columna].columna.lider;
+        if !self.es_mercenario(merc) || self.estado.ejercitos[&columna].columna.carga.is_empty() {
+            return;
+        }
+        let mut carga = std::mem::take(&mut self.estado.ejercitos.get_mut(&columna).expect("existe").columna.carga);
+        if let Some(com) = self.estado.comandante_de(merc).filter(|&c| self.heroe(c).is_some()) {
+            let destino = match self.estado.ejercito_de_heroe(com) {
+                Some(c) => {
+                    self.tr.tocar(Clase::Ejercito, c);
+                    &mut self.estado.ejercitos.get_mut(&c).expect("existe").columna.carga
+                }
+                None => &mut self.heroe_mut(com).carro,
+            };
+            carga.into_iter().for_each(|(r, n)| comercio::sumar(destino, r, n));
+        } else if let Some(a) = self.plaza_de_contrato(merc).filter(|a| self.estado.asentamientos.contains_key(a)) {
+            let almacen = &mut self.estado.asentamientos.get_mut(&a).expect("existe").economia.almacen;
+            carga.iter_mut().for_each(|(&r, n)| *n -= almacen.agregar(r, *n));
+            carga.retain(|_, n| *n > 0);
+            self.tr.tocar(Clase::Asentamiento, a);
+            self.estado.ejercitos.get_mut(&columna).expect("existe").columna.carga = carga;
+        } else {
+            self.estado.ejercitos.get_mut(&columna).expect("existe").columna.carga = carga;
+        }
+        self.tr.tocar(Clase::Ejercito, columna);
     }
 
     /// Deshace la formación `id` (cancelada, o vencida sin llegar al mínimo): cada uno vuelve a su columna personal con lo suyo.
@@ -147,6 +189,17 @@ impl Nucleo {
         self.recomponer_columna(id, t, antes);
         self.evento_de_columna("columna.separacion", t, id, vec![], vec![("heroe", heroe as i64), ("columna", nuevo as i64)]);
         Ok(nuevo)
+    }
+
+    /// Sin Facción no hay compañeros de columna, salvo el Séquito: `otra` solo se une a `base` si todos los suyos son mercenarios de un comandante que va en `base`
+    /// (Mercenarios_Por_Contrato §3.4: el mercenario de quien no tiene Facción «solo le acompaña»).
+    fn sin_faccion_solo_su_sequito(&self, base: &Ejercito, otra: &Ejercito) -> Result<(), ErrorColumna> {
+        let comandantes = Self::participantes_de(base);
+        let es_su_sequito = |h: &u64| self.estado.comandante_de(*h).is_some_and(|c| comandantes.contains(&c));
+        if base.columna.faccion.is_none() && !Self::participantes_de(otra).iter().all(es_su_sequito) {
+            return Err(ErrorColumna::OtraFaccion);
+        }
+        Ok(())
     }
 
     /// `cederLiderazgo`: el Líder `anterior` de la columna `id` pasa el mando a `sucesor`. Lo hace la orden y lo hace el fin del contrato de un mercenario que lidera un ejército.
@@ -205,6 +258,7 @@ impl Nucleo {
                 let distancia = e1.posicion_en(t).dist(objetivo.posicion_en(t));
                 let preguntar = objetivo.columna.politica == Politica::Preguntar;
                 objetivo.columna.validar_union_en_campo(&mr, &e1.columna, distancia).map_err(de_columna)?;
+                self.sin_faccion_solo_su_sequito(objetivo, e1).map_err(de_columna)?;
                 if !preguntar {
                     // Una columna apartada por una batalla no se funde: la batalla quedaría sobre una columna borrada (hallazgo 43; un herido a bordo no la bloquea en el candado).
                     if e1.en_batalla {
@@ -238,6 +292,7 @@ impl Nucleo {
                         return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna del solicitante está apartada por una batalla".into()));
                     }
                     copia.validar_union_en_campo(&mr, &otra.columna, otra.posicion_en(t).dist(e.posicion_en(t))).map_err(de_columna)?;
+                    self.sin_faccion_solo_su_sequito(e, otra).map_err(de_columna)?;
                     Some(otra.id)
                 } else {
                     None
@@ -324,8 +379,7 @@ impl Nucleo {
         if cap - llevaba < base::UNIDAD {
             return Err(rechazo(rechazos::COLUMNA_VIVERES_LLENOS, "los víveres ya están llenos".into()));
         }
-        let consumo = self.con_exterior(asentamiento, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas, x).consumo_poblacion).ok_or_else(|| rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado".into()))?;
-        let reserva = reclutamiento::reserva_de_trigo(&mr, consumo, self.soldados_del_campamento(asentamiento));
+        let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(asentamiento));
         let de_sobra = (self.estado.asentamientos[&asentamiento].economia.almacen.cantidad(Recurso::Trigo) - reserva).max(0);
         if de_sobra == 0 {
             return Err(rechazo(rechazos::REPOSTAR_SIN_EXISTENCIAS, "la plaza no tiene trigo de sobra: solo queda la reserva".into()));
@@ -343,7 +397,7 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// Repostaje automático (Movimiento_Ejercitos §8, decisión del autor del 2026-10-27), en el paso de minuto de la plaza `plaza`: cada columna **personal** de su Facción que está en el
+    /// Repostaje automático (Movimiento_Ejercitos §8, decisión del autor del 2026-10-27), en el paso de minuto de la plaza `plaza`: cada columna **personal** de su Facción (la de un mercenario personal no) que está en el
     /// mapa dentro de su zona real y no tiene los víveres llenos recibe `factorRepostajeEnZona` veces lo que come en un minuto (en unidades enteras hacia arriba, al menos una), hasta su
     /// tope y solo de lo que a la plaza le sobra por encima de su reserva de trigo; sin sobra no reposta a nadie. Las columnas van por id. No se narra: es un goteo.
     pub(super) fn repostar_en_la_zona(&mut self, plaza: u64, t: Instante) {
@@ -353,7 +407,7 @@ impl Nucleo {
             .estado
             .ejercitos
             .values()
-            .filter(|e| e.columna.tipo == TipoColumna::Personal && e.columna.faccion == Some(yo.faccion) && !e.en_batalla && self.columna_en_el_mapa(e))
+            .filter(|e| e.columna.tipo == TipoColumna::Personal && e.columna.faccion == Some(yo.faccion) && !e.en_batalla && self.columna_en_el_mapa(e) && !self.es_personal(e.columna.lider))
             .filter(|e| e.columna.viveres.maximo.unwrap_or(0) - e.columna.viveres.valor_en(t) >= base::UNIDAD)
             .filter(|e| territorio::en_zona(e.posicion_en(t), &yo, &vecinos))
             .map(|e| {
@@ -365,8 +419,7 @@ impl Nucleo {
             return;
         }
         let mr = self.estado.reglas.economia.militar.clone();
-        let Some(consumo) = self.con_exterior(plaza, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas, x).consumo_poblacion) else { return };
-        let reserva = reclutamiento::reserva_de_trigo(&mr, consumo, self.soldados_del_campamento(plaza));
+        let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(plaza));
         let mut de_sobra = (self.estado.asentamientos[&plaza].economia.almacen.cantidad(Recurso::Trigo) - reserva).max(0);
         let mut total = 0;
         for (id, oferta) in candidatas {

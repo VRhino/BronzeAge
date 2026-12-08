@@ -5,6 +5,7 @@
 mod comun;
 use asentamiento::Recurso;
 use base::{MS_POR_MINUTO, UNIDAD};
+use comun::mercenarios as mc;
 use comun::real::{self, sitio_rico, M};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
@@ -246,6 +247,21 @@ fn reclamar_es_todo_o_nada_si_no_caben_juntos_el_oro_y_el_recurso_no_se_da_nada_
     assert_eq!(x.situacion(pa, "IT", h), Situacion::Reclamada);
 }
 
+/// Un mercenario no tiene almacén personal (2026-12-03): de la recompensa solo le llega la tropa.
+#[test]
+fn un_mercenario_reclama_la_recompensa_pero_el_oro_y_los_recursos_no_le_llegan() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let (h, _) = x.saliendo("ana", None);
+    let (n, _dir) = mc::retocado(m, &x.n, |s| {
+        s.contratos.fichas.insert(h, mercenarios::Ficha::nueva());
+    });
+    x.n = n;
+    x.ok("ana", reclamar(h, Dueno::Heroe(h), "HCOMPLETA"));
+    assert_eq!((x.personal(h, Recurso::Oro), x.personal(h, Recurso::Madera)), (0, 0));
+    assert_eq!(x.escuadra(h, Tropa::Honderos).cantidad, 2, "la tropa sí");
+}
+
 #[test]
 fn la_tropa_nueva_nace_en_el_campamento_aunque_el_heroe_vaya_en_columna_y_el_hecho_la_cuenta() {
     let m = con_mundo!();
@@ -392,7 +408,7 @@ fn una_mision_personal_da_objetos_a_la_mochila_de_quien_la_cobra() {
     let objetos = vec![("medalla_heroe_grande".to_owned(), 2), ("dagas_cobre".to_owned(), 1)];
     assert_eq!(comun::botines(&x.n), vec![comun::Botin { heroe: h, origen: "mision".into(), mochila: objetos.clone(), almacen: vec![], perdido: vec![] }]);
     let mochila = &x.n.heroe(h).unwrap().heroe.mochila;
-    assert_eq!(mochila.casillas.values().map(|c| (c.pieza.objeto.clone(), c.cantidad)).collect::<Vec<_>>(), objetos);
+    assert_eq!(mochila.casillas.values().map(|c| (c.pieza.objeto.clone(), c.cantidad)).collect::<Vec<_>>(), [vec![("vale_contrato_7d".to_owned(), 1)], objetos.clone()].concat(), "el vale con el que nace va delante");
     assert_eq!(lo_dado(&x.reclamadas()[0]), (vec![], vec![]));
 }
 

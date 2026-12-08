@@ -265,7 +265,7 @@ mod pruebas {
     fn el_campamento_nace_con_stock_inicial_y_pilas() {
         let r = reglas();
         let c = StockCampamento::nuevo(&r);
-        assert_eq!((c.de(Cobre), c.de(Estano), c.de(Hierro), c.de(Livestock)), (100_000, 100_000, 100_000, 100_000));
+        assert_eq!((c.de(Cobre), c.de(Estano), c.de(Hierro), c.de(Piel)), (100_000, 100_000, 100_000, 100_000));
         assert_eq!((c.de(Madera), c.de(Piedra), c.de(Trigo)), (300_000, 60_000, 300_000), "las pilas sustituyen al stock inicial");
         assert_eq!(c.de(Oro), 0, "el oro no está en venta");
         assert_eq!(bienes_en_venta(&r).len(), 7);
@@ -412,9 +412,9 @@ mod pruebas {
     #[test]
     fn repostar_es_gratis_hasta_llenar_y_falla_si_ya_esta_lleno() {
         let r = reglas().mercenarios;
-        assert_eq!(repostar(&r, 100_000), Ok(250_000), "hasta los 350");
-        assert_eq!(repostar(&r, 0), Ok(350_000));
-        assert_eq!(repostar(&r, 350_000), Err(ErrorMercenarios::VivereLlenos));
+        assert_eq!(repostar(&r, 10_000), Ok(25_000), "hasta los 35");
+        assert_eq!(repostar(&r, 0), Ok(35_000));
+        assert_eq!(repostar(&r, 35_000), Err(ErrorMercenarios::VivereLlenos));
     }
 
     #[test]

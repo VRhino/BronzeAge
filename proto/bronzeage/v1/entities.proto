@@ -6,8 +6,8 @@
 //
 // Cada entidad con identidad lleva `version` (la versión de mundo en que cambió por última vez): es lo que permite la
 // reanudación por versión (session.proto). FORMA DE UN CAMBIO (decisión del autor, 2026-10-22; ver `Cambio` en session.proto):
-// casi todas las entidades viajan COMPLETAS y sustituyen a la anterior; solo las dos grandes, el `Asentamiento` (la plaza y su
-// ciudad), se pueden actualizar de forma PARCIAL, con la máscara `Cambio.campos`.
+// casi todas las entidades viajan COMPLETAS y sustituyen a la anterior; solo las grandes, el `Asentamiento` (la plaza y su
+// ciudad) y el `CampamentoMercenarios` (2026-12-07), se pueden actualizar de forma PARCIAL, con la máscara `Cambio.campos`.
 syntax = "proto3";
 
 package bronzeage.v1;
@@ -48,9 +48,7 @@ message Faccion {
   optional Tablon tablon = 19;
   // Si es una Facción de bots: su Rey es un héroe bot (2026-11-01). Público. Sin Rey, falso. Un jugador no entra en una de bots ni un bot en una que no lo es.
   bool es_bot = 20;
-  // Sus contratos de mercenarios vigentes (Mercenarios_Por_Contrato §10): solo en la Facción propia (`FACCION`, que un mercenario con marca no recibe) y en `ADMIN`; vacío en la forma
-  // pública.
-  repeated Contrato contratos = 21;
+  reserved 21;                         // antes `contratos`: desde el paso 2 de los mercenarios al motor un contrato es de una plaza (`Asentamiento.contratos`) o personal, nunca de la Facción entera
   // Su cap de fundación con lo que lo gasta, y sus cupos de plazas por nivel (2 a 5) con las que los ocupan (2026-11-04, para la ventana de Facción): solo en la Facción propia
   // (`FACCION`, que un mercenario con marca no recibe) y en `ADMIN`; ausente y vacío en la forma pública.
   optional CapFundacion cap_fundacion = 22;
@@ -60,6 +58,17 @@ message Faccion {
   uint32 tope_alianzas = 25;
   // Los informes de región que compró en sus tabernas y aún no puede repetir (tanda 69 §7): solo en la Facción propia (`FACCION`) y en `ADMIN`; vacío en la forma pública.
   repeated InformeRegion informes_region = 26;
+  // Sus miembros y permanentes con el máximo de su nivel (Diplomacia_Facciones §3.5): solo en la Facción propia (`FACCION`) y en `ADMIN`; ausente en la forma pública.
+  optional CapacidadDeFaccion capacidad = 27;
+}
+
+// Cuántos miembros (ciudadanos sin marca) y cuántos permanentes tiene la Facción y cuántos admite su nivel. Con `miembros >= miembros_maximo` no se acepta otro ingreso; con
+// `permanentes >= permanentes_maximo` no se firma otro permanente. Por encima del máximo no se echa a nadie.
+message CapacidadDeFaccion {
+  uint32 miembros = 1;
+  uint32 miembros_maximo = 2;
+  uint32 permanentes = 3;
+  uint32 permanentes_maximo = 4;
 }
 
 // El cap de fundación de la Facción (Diplomacia §3.5, `CAP_FUNDACION_POR_NIVEL` por su nivel): lo gastan sus plazas de hoy (fundadas o no) y sus Caravanas de Fundación vivas. Con
@@ -84,27 +93,100 @@ message MiembroFaccion {
   optional string residencia_id = 2;   // la plaza (`as-N`) o el campamento (`camp-N`) donde reside; ausente sin residencia
   repeated string cargos = 3;          // `rey`, `embajador` y los locales de su plaza de residencia como `gobernador@as-3`
   uint64 participacion = 4;            // la suma de su participación en las plazas que son de la Facción hoy
-  optional string marca = 5;           // mercenario con contrato (Mercenarios_Por_Contrato §2): temporal | permanente; ausente en un ciudadano sin marca
+  optional string marca = 5;           // mercenario con contrato (Mercenarios_Por_Contrato §2): temporal | permanente | sequito; ausente en un ciudadano sin marca
 }
 
 // ───────────────────────────── Mercenarios por contrato (Mercenarios_Por_Contrato, 2026-11-01) ─────────────────────────────
 
-// Un contrato vigente: en `Faccion.contratos` (los de la Facción) y en el `Heroe.contrato` del propio mercenario.
+// Un contrato vigente: en `Asentamiento.contratos` (los de la plaza), en el `Heroe.contrato` del propio mercenario y, el de un Séquito, en `Heroe.sequito` de su comandante (con lo que solo él ve del mercenario).
 message Contrato {
   string mercenario_id = 1;
-  string faccion_id = 2;
-  optional string asentamiento_id = 3;   // de la plaza que lo firmó con un cargo local; ausente si es de la Facción (lo firmó el Rey o el Embajador)
-  string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente
+  string faccion_id = 2;                 // vacío en un Séquito personal (`comandante_id`): lo paga un héroe, no una Facción; lo lleva el permanente cedido, que sigue siendo de la Facción
+  optional string asentamiento_id = 3;   // la plaza de la que cuelga: la del cargo local que lo firmó o, si lo firmó el Rey o el Embajador, donde reside quien firma (la del permanente, donde reside); ausente en un Séquito personal
+  string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente | servicio_personal
   ObjetivoMercenario objetivo = 5;
   optional uint32 plazo_dias = 6;        // ausente en el permanente
   string firmado_por_id = 7;
-  string puesto_firma = 8;               // rey | embajador | general@as-N | gobernador@as-N | maestroCaravanas@as-N
+  string puesto_firma = 8;               // rey | embajador | general@as-N | gobernador@as-N | maestroCaravanas@as-N; vacío en un Séquito, que firma el héroe sin cargo
   int64 firmado_en_ms = 9;
   optional int64 vence_en_ms = 10;       // fin del temporal (se alarga al prorrogar); ausente en el permanente
   string campamento_base_id = 11;        // el campamento de la firma, adonde vuelve el permanente al acabar
   optional OrdenMercenario orden = 12;   // ausente: espera donde está hasta otra orden
   optional string fin_aplazado = 13;     // plazo | despido | plaza_perdida | sin_ciudadanos | faccion_perdida: espera a que acabe su batalla
   uint32 renombre = 14;                  // ganado con este contrato y aún sin apuntar (el temporal lo apunta al acabar)
+  optional string comandante_id = 15;    // el comandante de su Séquito (Mercenarios_Por_Contrato §3.4): el héroe que lo paga o, con `faccion_id`, aquel a quien la Facción lo cedió; ausente en el pool y en los temporales
+  optional PropuestaCesion cesion = 16;  // su propuesta de cesión abierta, o aceptada y esperando a que acabe su batalla (Mercenarios_Por_Contrato §6.7); la ven los miembros en `Asentamiento.contratos`
+  bool devolucion_aplazada = 17;         // un cedido cuya cesión acaba (revocada, devuelta o su comandante dejó la Facción) y espera a que acabe su batalla
+  optional uint32 renovacion_automatica_dias = 18; // el plazo con que se renueva solo al vencer el contrato personal (Mercenarios_Por_Contrato §3.5); ausente: apagada
+  optional Equipamiento equipamiento = 21;   // lo que lleva puesto el mercenario: solo en `Heroe.sequito`, para su comandante (el mercenario lo ve en su `Heroe.equipamiento`)
+  repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
+  optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
+  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario.
+  repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
+  optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
+  optional UbicacionHeroe ubicacion = 27;    // dónde está
+  // Los premios de tropa del mercenario (Mercenarios_Por_Contrato §8.3): los gasta quien lo manda con `elegir_premio_de_tropa`.
+  uint32 premios = 28;                       // los que tiene sin gastar (los mismos de su `FichaMercenario.premios`)
+  repeated string tropas_de_premio = 29;     // las que puede elegir hoy (las que se entrenan en la plaza de quien lo manda, hasta el escalón de su rango); solo en `Heroe.sequito` y en `Asentamiento.contratos`, y vacío sin premios
+  optional int64 retenido_hasta_ms = 30;     // venció su contrato personal y sigue en el Séquito hasta este instante: el comandante aún puede renovarlo (`vence_en_ms` es el vencimiento ya pasado)
+  bool juramentado = 31;                     // el comandante lo juramentó: el contrato personal no vence nunca (`vence_en_ms` ausente) y solo acaba por despido
+  optional string convocatoria_id = 32;      // solo en el Séquito: la convocatoria (ejército en preparación) en la que va ahora el mercenario, si va en alguna
+  bool disponible_para_ejercito = 33;        // solo en el Séquito: su comandante prepara un ejército, el mercenario está dentro de su lugar y no va en ninguno: se le puede añadir
+  uint32 puntos_por_repartir = 34;          // los puntos de atributo que ha ganado a su servicio y quien manda aún no ha repartido (`repartir_puntos_de_mercenario`); solo en mercenarios del motor, 0 si no
+  // Solo en el `Heroe.sequito`, en un contrato personal sin juramentar: lo que cuesta hoy renovarlo por cada plazo de la tabla y juramentarlo (`plazo_dias` = `juramentoDias`), con el descuento de
+  // lealtad de la pareja. Es la cifra de la última vez que cambió el Séquito: lo que se cobra lo calcula el motor al renovar.
+  repeated TarifaMercenario tarifas = 35;
+  optional sint64 precio_reponer_todo = 36;  // solo en el `Heroe.sequito`: las monedas que cuesta completar todas las escuadras reponibles ahora; ausente si no hay ninguna
+  reserved 24;                               // antes `mochila`: desde el 2026-12-03 el mercenario no tiene mochila
+}
+
+// Una pieza que se ofrece al elegir (`EleccionPieza.candidatas`): el hueco al que iría y la pieza con sus cifras.
+message PiezaCandidata {
+  string hueco = 1;
+  ItemInstancia pieza = 2;
+}
+
+// Una pieza pendiente de elegir tras completar un contrato (Mercenarios_Por_Contrato §3.7): la elige quien manda al mercenario con `elegir_pieza_de_mercenario` hasta `vence_en_ms`; pasado, se pone la primera.
+message EleccionPieza {
+  string mercenario_id = 1;
+  int64 vence_en_ms = 2;
+  repeated PiezaCandidata candidatas = 3;   // del hueco que va peor al que va mejor
+}
+
+// Una escuadra de un mercenario del Séquito, como la ve su comandante (`Contrato.escuadras`).
+message EscuadraDelSequito {
+  string id = 1;
+  string tropa_id = 2;
+  uint32 cantidad = 3;
+  uint32 nivel = 4;
+  bool prestada = 5;                     // prestada por un campamento
+  uint32 liderazgo = 6;                  // lo que gasta de su Liderazgo
+  bool en_loadout_activo = 7;
+  uint32 unidades = 8;                   // los soldados de la escuadra completa (`cantidad` sobre `unidades`)
+  optional sint64 precio_reponer = 9;    // monedas que cuesta completarla ahora; solo si su comandante puede reponerla (`reponer_mercenario`)
+}
+
+// La lealtad de una pareja de comandante y mercenario (Mercenarios_Por_Contrato §8.5) y el descuento que da hoy en el contrato personal.
+message LealtadSequito {
+  string mercenario_id = 1;
+  string comandante_id = 2;
+  uint32 valor = 3;                      // de 0 a 100
+  uint32 descuento_pct = 4;
+}
+
+// Un hueco del equipo de un mercenario del Séquito fijado por su comandante: el mercenario no lo cambia hasta que el comandante lo suelte o acabe el contrato.
+message EquipoFijado {
+  string hueco = 1;                      // arma | casco | torso | guantes | pantalones | botas | montura
+  reserved 2;                            // antes `prestada`: desde el 2026-12-03 toda pieza que fija el comandante es suya y en préstamo
+}
+
+// Una propuesta de cesión de un permanente del pool a un ciudadano (Mercenarios_Por_Contrato §6.7): dura 48 h; aceptada con el mercenario en batalla, reserva la plaza y se cumple al acabar.
+message PropuestaCesion {
+  string mercenario_id = 1;
+  string comandante_id = 2;              // a quien se propone ceder
+  string propuesta_por_id = 3;           // el Rey o el Embajador que la propuso
+  int64 vence_en_ms = 4;
+  bool aceptada = 5;
 }
 
 // La orden vigente de un mercenario (§6.3).
@@ -144,7 +226,7 @@ message FichaMercenario {
   optional uint32 renombre_siguiente_rango = 4;
   repeated MedallaMercenario medallas = 5;
   optional HistorialMercenario historial = 6;
-  uint32 premios = 7;                    // escuadras de premio de rango sin reclamar
+  uint32 premios = 7;                    // premios de tropa sin gastar: uno por rango y uno por grado de medalla
 }
 
 // Lo que cobra hoy un mercenario por un plazo, o por el permanente (`plazo_dias` ausente), en milésimas de oro (§3, duda 1 del plan), o su equivalente en monedas del héroe (tanda 69).
@@ -163,6 +245,7 @@ message OfertaMercenario {
   optional int64 herido_hasta_ms = 5;
   repeated TarifaMercenario tarifas = 6;
   string campamento_id = 7;  // el campamento del tablón donde se ofrece: en el tablón de la región de una plaza vienen los de varios
+  Equipamiento equipamiento = 8;  // lo que lleva puesto: los siete huecos, lo mismo que es público en el héroe de la `VISTA`, sin mochila ni atributos
 }
 
 enum EstadoMision {
@@ -225,7 +308,7 @@ message DefinicionMisionRecurrente {
   DuracionMision duracion = 2;
   TipoMision tipo = 3;
   uint32 limite_semanal = 4;               // individual: aceptaciones por semana en el tablón, entre todos (0 en una grupal)
-  optional string cargo = 5;               // solo la acepta su titular: gobernador, tesorero, general, maestroObras, sacerdote, maestroCaravanas; rey, embajador
+  optional string cargo = 5;               // solo la acepta su titular: gobernador, tesorero, general, maestroObras, maestroCaravanas; rey, embajador
   repeated CondicionMision condiciones = 6; // con `avance` 0
   sint64 experiencia = 7;                  // la recompensa fija de una de Facción: experiencia, en milésimas
   uint64 participacion = 8;                // la recompensa fija de una de plaza: la del héroe (individual) o la que se reparte (grupal)
@@ -427,14 +510,15 @@ message Cargos {
   optional string tesorero_id = 2;
   optional string general_id = 3;
   optional string maestro_obras_id = 4;
-  optional string sacerdote_id = 5;
+  reserved 5;                              // antes `sacerdote_id`: el cargo de Sacerdote desapareció (Comida y logística v2.1, §6.1)
+  reserved "sacerdote_id";
   optional string maestro_caravanas_id = 6;  // da, cambia y cancela los encargos de las caravanas de la plaza (2026-10-31)
 }
 
 message PoliticaActiva {
   string id = 1;
   string politica_id = 2;
-  string cargo = 3;                      // gobernador | tesorero | general | maestroObras | sacerdote | maestroCaravanas
+  string cargo = 3;                      // gobernador | tesorero | general | maestroObras | maestroCaravanas
   int64 activada_en_ms = 4;
   int64 expira_en_ms = 5;
 }
@@ -461,7 +545,7 @@ message Poblacion {
   Ritmo pesants = 1;
   Ritmo artesanos = 2;
   Ritmo nobleza = 3;
-  // La plaza tocó nutrición 0 y no vuelve a crecer hasta recuperar 100 (D8, economía por minuto): la marca de recuperación, que el cliente rotula junto a la nutrición. Es estado de juego (no se deduce de la nutrición).
+  // La plaza tocó nutrición 0 y no vuelve a crecer hasta recuperar `umbral_recuperacion` (40; Comida_Y_Logistica §8): la marca de recuperación, que el cliente rotula junto a la nutrición. Es estado de juego (no se deduce de la nutrición).
   bool en_recuperacion = 4;
 }
 
@@ -562,13 +646,67 @@ message Asentamiento {
   // (y de las que la tuvieron antes): nunca baja. Va a quien la ve por dentro: interior, plaza propia (su Facción, también en `FACCION`), la plaza ajena vista desde dentro en `VISTA` y
   // `ADMIN`. Ausente en la avistada desde fuera.
   optional EstiloEpoca estilo_epoca = 58;
-  // 2026-11-19 (decisión del autor): lo que come por minuto la población de la plaza, en milésimas por recurso: de cada bien de consumo no pausado, lo que tomaría con lo que
-  // hay en el almacén; del trigo, lo que falta hasta su necesidad entera, aunque no lo haya (si falta, pasa hambre). Una previsión del próximo minuto con el almacén de ahora.
-  // Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  // 2026-11-19 (decisión del autor), cambiado el 2026-12-02: lo que **comió de verdad** la población de la plaza en el último paso de minuto, en milésimas por recurso (solo
+  // los bienes de los que comió algo). Se come después de producir y de los talleres, así que con el almacén vacío cuenta lo que llegó ese minuto. Antes del primer paso de
+  // la plaza, la previsión del próximo minuto con el almacén de ahora. Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   Cantidades comida_poblacion = 59;
-  // 2026-11-19: lo mismo para su guarnición (las escuadras en el campamento de sus residentes y las que dejaron en sus avanzadas), que come después de la población: su carne
-  // con lo que quede y el resto de la ración en trigo. Vacía sin soldados. Interior, plaza propia y `ADMIN`.
+  // 2026-11-19, cambiado el 2026-12-02: lo mismo para su guarnición (las escuadras en el campamento de sus residentes y las que dejaron en sus avanzadas), que come después de
+  // la población, de los básicos no pausados. Vacía sin soldados. Interior, plaza propia y `ADMIN`.
   Cantidades comida_guarnicion = 60;
+  // 2026-12-02: lo que necesitaba comer la población en el último paso de minuto (milésimas), ya dividido por su saciedad: si `comida_poblacion` suma menos, pasó hambre
+  // por la diferencia. 0 antes del primer paso. Interior, plaza propia y `ADMIN`.
+  sint64 necesidad_poblacion = 61;
+  // 2026-12-02: lo mismo para la guarnición (su ración dividida por la saciedad de la población). 0 sin soldados. Interior, plaza propia y `ADMIN`.
+  sint64 necesidad_guarnicion = 62;
+  // 2026-12-02: la saciedad con la que comió la población en el último paso de minuto, en ppm (1 000 000 sin acompañamiento; más cuanto mejor come). 0 antes del primer
+  // paso. Interior, plaza propia y `ADMIN`.
+  sint64 saciedad = 63;
+  // Paso 2 de los mercenarios al motor: los contratos de mercenarios que cuelgan de la plaza (Mercenarios_Por_Contrato §2 y §10), el pool de la plaza: los temporales y los permanentes, cedidos incluidos (quién tiene
+  // cedido a quién). Sin los Séquitos personales, que no son de ninguna plaza. Interior, plaza propia (`FACCION`, que un mercenario con marca no recibe) y `ADMIN`.
+  repeated Contrato contratos = 64;
+  // Comida_Y_Logistica §6, §7 y §13 (2026-12-05). Todo lo que sigue (hasta `multiplicador_recaudacion`) va a quien ve la nutrición: interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  // La política alimentaria de la plaza: id de `POLITICAS_ALIMENTARIAS` (bonanza | normal | austeridad | racionamiento).
+  string politica_alimentaria = 65;
+  // El instante (ms de mundo) desde el que se podrá cambiar la política (el del último cambio más el enfriamiento; `elegir_politica_alimentaria` rechaza antes con `economia.politica_alimentaria_en_enfriamiento`).
+  // Ausente si la plaza nunca la cambió (el primer cambio es libre); si ya pasó, está libre.
+  optional int64 politica_alimentaria_libre_desde_ms = 66;
+  // El estado alimentario por cobertura media: id de `ESTADO_ALIMENTARIO` (bien | leve | moderada | grave | hambruna).
+  string estado_alimentario = 67;
+  // La cobertura del último minuto (acotada por `coberturaInstantaneaMaxima`) y la media de la ventana, en ppm (1 000 000 = 100 %).
+  sint64 cobertura_instantanea = 68;
+  sint64 cobertura_media = 69;
+  // El tramo de nutrición en el que está la plaza: su cota inferior (`bandasNutricion.nutricionDesde`, en milésimas).
+  sint64 tramo_nutricion_desde = 70;
+  // Si ahora muere gente de hambre (nutrición 0, hambruna media y cobertura instantánea baja).
+  bool mortalidad_activa = 71;
+  // La nutrición (milésimas) que hay que recuperar tras tocar 0 para volver a crecer (`hambre.umbralRecuperacion`); la marca de que sigue pendiente es `poblacion.en_recuperacion`.
+  sint64 umbral_recuperacion = 72;
+  // Los multiplicadores en ppm (1 000 000 = ×1): el bonus de crecimiento de Bonanza efectivo (1 000 000 si no lo concede); el de crecimiento del estado por el de Bonanza; el de los talleres no alimentarios
+  // (el tramo de nutrición); y el de la recaudación (el tramo por el de la política, Austeridad).
+  sint64 bonus_bonanza = 73;
+  sint64 multiplicador_crecimiento = 74;
+  sint64 multiplicador_talleres = 75;
+  sint64 multiplicador_recaudacion = 76;
+  // 2026-12-07 (decisión del autor, para la ventana del Estado del cliente): lo que pide el mantenimiento de la plaza por minuto ahora, en milésimas por recurso (nivel operativo, edificios
+  // activos, pueblos y avanzadas, distancia a la capital y muralla). Si algún recurso no llega, se paga lo que hay y baja el medidor. Durante la gracia de la plaza recién
+  // fundada y ocupada no se cobra (el cliente lo sabe por `fundado_en_ms`, `MANTENIMIENTO.graciaMinutos` y `ocupacion_hasta_ms`). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  Cantidades mantenimiento = 77;
+  // 2026-12-07 (decisión del autor): cuánto de lo que piden los edificios cubren sus habitantes (`ratioManoObra`). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  ManoDeObra mano_de_obra = 78;
+  // 2026-12-07 (decisión del autor, para la Extracción del cliente): lo que darían por minuto sus Granjas y Leñeras activas con todos sus pesants, en milésimas por recurso: la
+  // Granja con la fertilidad de la zona y el Edicto de Cosecha, la Leñera con la densidad de su parcela, sin el tope del almacén. Lo que rinden de verdad es esto por
+  // `mano_de_obra.ratio_pesants`. Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  Cantidades extraccion_con_todos = 79;
+}
+
+// La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
+// Molino y Horno y los pueblos extractores y aldeas de la plaza; los artesanos, los talleres. Cada edificio rinde por el ratio de los suyos.
+message ManoDeObra {
+  sint64 ratio_pesants = 1;              // min(1, pesants / requeridos), en ppm (1 000 000 si no se pide nadie)
+  sint64 ratio_artesanos = 2;            // lo mismo con los artesanos
+  sint64 requeridos_pesants = 3;         // los que piden, en milésimas: edificios de la plaza más los pueblos
+  sint64 requeridos_pueblos = 4;         // de esos, los que piden sus pueblos extractores y aldeas
+  sint64 requeridos_artesanos = 5;
 }
 
 // El estilo de época (Tecnologia_Aedas §4.2): `era`, el orden de la Era (1 a 5) más alta de la que la Facción tiene adoptada alguna tecnología, y `grado`, cuántas de esa
@@ -661,6 +799,8 @@ message Pueblo {
   optional string cultivo = 23;
   // 2026-11-16 (Tecnologia_Aedas §4.2): el estilo de época de su plaza madre, solo con la planta, como `nivel_madre` (el cliente pinta las casas con ese estilo).
   optional EstiloEpoca estilo_epoca_madre = 24;
+  // Su nombre (playtest del 2026-12-07, §6): de la lista de las ciudades al marcarlo, único entre plazas y pueblos vivos; lo cambia el Gobernador de la madre con `renombrar_pueblo`. Lo ven todos.
+  string nombre = 25;
 }
 
 enum EstadoAvanzada {
@@ -804,6 +944,7 @@ message UbicacionHeroe {
     Punto desconectado_en = 4;           // fuera del mundo (solo si salió con su columna)
     string pueblo_id = 5;                // dentro de un pueblo extractor (entrar con todo: su columna queda fuera del mapa)
     string avanzada_id = 6;              // dentro de una avanzada
+    string caravana_id = 7;              // dentro de una caravana como escolta de mercenarios (2026-12-07): con su columna fuera del mapa; su posición es la de la caravana
   }
 }
 
@@ -860,7 +1001,7 @@ message Heroe {
   // Sus misiones (Misiones §5): solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated Mision misiones = 39;
   // Mercenarios por contrato (Mercenarios_Por_Contrato §10): su contrato vigente, solo en su propio `HEROE` (y en `ADMIN`); su ficha, entera en su `HEROE` y reducida en el héroe
-  // público; y `contratado`, público: temporal | permanente si tiene contrato. Un héroe que nunca se ofreció no lleva nada de esto.
+  // público; y `contratado`, público: temporal | permanente | sequito si tiene contrato. Un héroe que nunca se ofreció no lleva nada de esto.
   optional Contrato contrato = 40;
   optional FichaMercenario ficha_mercenario = 41;
   optional string contratado = 42;
@@ -870,6 +1011,27 @@ message Heroe {
   // Su almacén de objetos (D22, 2026-11-12): las piezas que guarda en su residencia, cada una con su casilla (`casilla_inventario`), como la mochila en `inventario`.
   // Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated ItemInstancia almacen_objetos = 44;
+  // Su Séquito (Mercenarios_Por_Contrato §3.4): los contratos personales que paga, con su orden vigente y su vencimiento. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated Contrato sequito = 45;
+  // Su Mando (Mercenarios_Por_Contrato §8.4): la XP de la carrera del comandante, su nivel y las plazas de Séquito que abre. Solo en el héroe propio de un jugador (`HEROE`) y en `ADMIN`.
+  optional Mando mando = 46;
+  // Las propuestas de cesión que le han hecho, a contestar o ya aceptadas y esperando a que acabe la batalla del mercenario (Mercenarios_Por_Contrato §6.7). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated PropuestaCesion cesiones = 49;
+  // Su lealtad con cada mercenario de su Séquito, en el orden de `sequito` (Mercenarios_Por_Contrato §8.5). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated LealtadSequito lealtades = 47;
+  // La del mercenario con su comandante, si va en un Séquito. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional LealtadSequito lealtad_con_comandante = 48;
+  // Su consigna (2026-12-03): las piezas prestadas a un mercenario que no cupieron en su mochila al volver; se recogen con `recoger_de_la_consigna` (`casilla_inventario` es el índice). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated ItemInstancia consigna = 50;
+  // Las piezas que le toca elegir a un mercenario que acaba de completar un contrato a su servicio (o a su firma). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated EleccionPieza elecciones_pieza = 51;
+}
+
+// El Mando de un comandante (`Heroe.mando`).
+message Mando {
+  uint32 xp = 1;       // XP acumulada; nunca baja
+  uint32 nivel = 2;    // de 1 a 50
+  uint32 plazas = 3;   // las del Séquito que abre ese nivel
 }
 
 // Una escuadra que un héroe ajeno lleva en su columna, tal como se ve (`HeroePublico.escuadrasQueLleva`).
@@ -926,6 +1088,10 @@ message Escuadron {
   // 2026-11-11: la familia de formación elegida, por su id de `FORMACIONES` (Heroe_Y_Tropa §10.4); nace en `reposo`. Las que permite la tecnología de
   // la Facción se derivan de `TecnologiasFaccion` y del bloque.
   string formacion = 18;
+  // 2026-12-07 (playtest, §4): lo que cuesta reponer a distancia esta escuadra (`reponer_cedida`; en un campamento, el oro). Solo en las escuadras propias cedidas (guarnición de una plaza, un
+  // pueblo, una aldea o una avanzada, o escolta de una caravana) con soldados que faltan y cuya reposición pasaría hoy las comprobaciones salvo el pago (tecnología, edificio, población o reclutas);
+  // si no se puede, vacío.
+  optional Cantidades precio_reponer = 19;
 }
 
 // ───────────────────────────── Columnas y caravanas ─────────────────────────────
@@ -1071,6 +1237,16 @@ message Caravana {
   // 2026-11-07 (pedido del cliente, aprobado por el autor): la escolta escuadra a escuadra, en el orden de `escolta_ids`: tropa, soldados y de qué héroe es
   // (como `Asentamiento.guarnicion`). Viaja allí donde viaja `escolta_ids` (la caravana propia y el carro de acarreo); nunca en la avistada.
   repeated GuarnicionInforme escolta = 27;
+  // 2026-12-07 (§7 de las peticiones del playtest): los mercenarios que van dentro de la caravana con su columna entera (no gastan el cupo de la escolta de tropas), por orden de entrada. Viaja
+  // donde viaja `escolta` (la caravana propia y el carro de acarreo); nunca en la avistada. Su `escoltada` ya cuenta con ellos.
+  repeated MercenarioEnCaravana escolta_mercenarios = 28;
+}
+
+// Un mercenario dentro de una caravana: quién es (el motor no guarda nombres de héroe: el cliente lo pinta con la ficha pública de `heroe_id`), su tropa y cuántos soldados le quedan. Su héroe
+// está en `UbicacionHeroe.caravana_id`.
+message MercenarioEnCaravana {
+  string heroe_id = 1;
+  repeated GuarnicionInforme escuadras = 2;  // sus escuadras de la columna, en el orden en que combaten; `heroe_id` de cada una es el de su mercenario
 }
 
 // El encargo de una caravana (rutas de caravanas automáticas, 2026-10-31).
@@ -1293,12 +1469,8 @@ message TecnologiaRevelada {
   repeated bool cumplidas = 3;
 }
 
-// El directorio público de las Facciones (2026-10-29, `VISTA`, id `facciones`): todas las que existen, por id ascendente, también la propia. Cambia solo
-// cuando nace o desaparece una Facción o cambia algo de lo que lleva (nombre, sigilo, nivel, número de ciudadanos, derrota, si es de bots).
-message DirectorioFacciones {
-  repeated FaccionDelDirectorio facciones = 1;
-}
-
+// Una Facción del directorio público (2026-10-29, `VISTA`; una entidad por Facción desde el 2026-12-08): llegan todas las que existen, también la propia.
+// Viaja solo la que nace o cambia algo de lo que lleva (nombre, sigilo, nivel, número de ciudadanos, derrota, si es de bots); la que desaparece sale con `QUITA`.
 message FaccionDelDirectorio {
   string id = 1;                         // `f-N`
   string nombre = 2;
@@ -1307,6 +1479,7 @@ message FaccionDelDirectorio {
   uint32 ciudadanos = 5;                 // cuántos
   bool derrotada = 6;
   bool es_bot = 7;                       // su Rey es un bot (2026-11-01), como `Faccion.es_bot`
+  uint32 ciudadanos_maximo = 8;          // cuántos admite su nivel (Diplomacia_Facciones §3.5): con `ciudadanos >= ciudadanos_maximo` no acepta más ingresos
 }
 
 // Estado global de tecnología (Eras I a V).

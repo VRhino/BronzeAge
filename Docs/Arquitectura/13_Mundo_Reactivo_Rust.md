@@ -94,7 +94,7 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
 - **Lo caro, fuera y en paralelo:** rutas (A* sobre el grafo de navegación), visión, diffs y serialización por
   grupo, resolución de combate, persistencia. Lo que vuelve de un worker (p. ej. una ruta) entra al núcleo como un
   evento más **y se escribe en el log**, para que una reproducción no dependa de qué hilo terminó antes.
-- **Implementado (2026-11-05, escalado):** el actor del núcleo corre en su propio hilo (fuera de los de tokio que
+- **Implementado (2026-11-05, escalado; el reparto pasó a los repartidores el 2026-12-08, ver abajo):** el actor del núcleo corre en su propio hilo (fuera de los de tokio que
   atienden los sockets) y reparte la `VISTA` en paralelo con `rayon`: la `Mirada` de cada perspectiva y después cada
   sesión, cada una escribiendo solo lo suyo, así que el resultado no depende de los hilos. Lo que es igual para
   todas las sesiones de una perspectiva (el tramo y la forma avistada de cada columna ajena, lo propio de cada
@@ -102,6 +102,68 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   10 s de pared el servidor escribe una línea `carga:` con la ocupación del actor, la parte de las vistas, las
   órdenes y lo que tardaron, y cuántas esperaron en la fila. Desde el 2026-11-05 tarde esa medida tiene más campos, se
   puede apagar y encender en caliente y tiene un detalle opcional: ver `Medida_De_Carga.md`.
+- **Implementado (2026-12-08, escalado):** lo que el reparto calcula por sesión no crece con cuántos comparten el
+  sitio. Del campamento de mercenarios, la planta se traza una vez por partida (`Nucleo::planta_de_campamento` la
+  guarda), la `VISTA` proyecta solo lo que pinta, y cada sesión de `CAMPAMENTO` guarda lo que tiene el cliente en
+  dos partes compartidas, lo común y lo que depende de quién mira (`interior::CampamentoVisto`): en un reparto
+  cada parte se proyecta una vez y cada máscara se calcula una vez (`interior::CampamentosRepartidos`). De la
+  `VISTA`, lo que tiene cada cliente se pone al día en su sitio en cada muestreo, sin rehacerlo, y lo que es igual
+  para todas las perspectivas (dónde está cada columna y las Facciones) lo calcula una
+  vez el muestreo (`vista::DeTodas`). La prueba con
+  1.000 bots de ese día midió 63 ms por entrada en un campamento con 1.046 sesiones repartidas y 182 ms con 211
+  en el mismo; el banco da ahora 5 ms y 3 ms. Y lo que no pasa por el registro (lo de `ADMIN`, lo que cobra el
+  campamento, el almacén del pueblo y lo que el paso de minuto cambia de las plazas propias) ya no se repasa para
+  todas las sesiones en cada reparto, sino como la `VISTA`: para todas en cada muestreo, con el reloj parado o
+  cuando una plaza da su paso de minuto, y para quien da una orden, al momento (con 1.060 bots en el PC del autor
+  era lo que más ocupaba al actor: 303 ms por segundo con 169 órdenes por segundo). Y dos listas que viajaban
+  enteras a todos dejan de hacerlo: el directorio de Facciones es una entidad por Facción y viaja solo la que
+  cambia (era el 39 % del tráfico con 1.000 bots), y los contadores de tecnología en curso llegan a cada `HEROE`
+  como mucho una vez por minuto (a quien da una orden, al momento). Y el muestreo de la `VISTA` deja de crecer con
+  el cuadrado de los jugadores cuando no hace falta: cada perspectiva busca las columnas que ven sus ojos en una
+  rejilla de celdas de 64 u que el muestreo arma una vez (`vista::DeTodas`), y no entre todas las del mundo; qué
+  columnas son de cada Facción y de cada cuenta, y qué héroes hay dentro de cada plaza, también se calcula una vez;
+  lo que cada sesión tiene del mapa se busca por clase y número (`vista::Clave`), no por el id en texto, y de lo
+  que no cambió no se toca nada más; y el directorio de Facciones no se rehace mientras ninguna Facción cambie.
+  Lo que queda es lo que tiene que ser: en un sitio con N jugadores cada uno ve a los otros N. El banco
+  (`muestreo_con_muchos_sin_faccion_en_el_mapa` de `tests/carga.rs`, 1.000 jugadores sin Facción a la puerta de
+  10 campamentos) pasó de 113 a unos 40 ms por muestreo. Y la presencia que el servidor da por la conexión de un
+  jugador cuenta para el reparto como una orden suya: antes cada jugador que entraba o salía ponía al día al
+  momento la `VISTA` de todos. Y lo que el mundo hace solo (una columna que llega, una obra que acaba) tampoco
+  la pone al día al momento: espera al muestreo siguiente, como las órdenes de los demás (decisión del autor del
+  2026-12-08; con 2.000 bots en su PC eran 17 repasos del mapa de todos por segundo en vez de 4, y la mitad de lo
+  que ocupaba al actor).
+- **Implementado (2026-12-08, escalado, paso 2: los repartidores; alternativa A):** hasta aquí un solo hilo, el
+  actor, aplicaba las órdenes y además repartía a todas las sesiones. Ahora el **hilo principal** tiene el núcleo
+  y es el único que lo cambia (traduce y aplica las órdenes, avanza el mundo con el reloj y atiende a la
+  administración) y no reparte nada. Lo que aplica, cada petición aceptada con su instante y cada avance de la
+  cola (los `Paso` del núcleo, lo mismo que va al registro del disco), se lo manda a N **repartidores**
+  (`sesiones::Repartidor`), cada uno en su hilo con una **réplica** del núcleo (`Nucleo::replica`: copia exacta
+  del estado y de lo derivado para las sesiones) que repite esos pasos; de la réplica salen las fotos, las deltas
+  y el mapa (`VISTA`) de sus sesiones. Es el mismo mecanismo determinista de la recuperación del registro. El
+  resultado de una orden sale por el repartidor de su sesión, detrás de lo que repartieron sus pasos, así que la
+  causalidad del contrato se mantiene para cada sesión (antes del `ResultadoOrden`, todas las `Delta` con
+  `hasta <= version_tras`); entre sesiones de repartidores distintos no hay orden garantizado, y para el cliente
+  nunca lo hubo (son sockets distintos). Las sesiones de una misma Facción van al mismo repartidor, para que lo
+  que ve la Facción en el mapa se calcule una vez por repartidor; las que no tienen Facción, por su cuenta. La
+  sesión se queda en su repartidor aunque su héroe cambie después de Facción (atajo marcado con `shortcut:`).
+  Cada repartidor muestrea el mapa de sus sesiones cada 250 ms, como antes, pero en su propio instante dentro de
+  ese intervalo (con 4: a los 0, 62, 125 y 187 ms): el muestreo ya usa todos los núcleos de la máquina, y a la vez
+  se los disputaban y cada repartidor tardaba lo que uno solo con todas las sesiones (medido el 2026-12-08).
+  Cuántos repartidores hay lo dice la variable de entorno `BRONZEAGE_REPARTIDORES`; sin ella, uno por cada cuatro
+  hilos de la máquina, entre 1 y 8 (es un ajuste por máquina). Tras cada tanda de pasos cada repartidor comprueba
+  que su réplica queda en la misma versión que el núcleo y, cada 512 tandas, con la misma huella del estado; si
+  se separa (no debería pasar), pide otra réplica y sus sesiones reciben `Foto` de todos sus ámbitos: el
+  servidor lo escribe en el registro (`sesiones: la réplica del repartidor N se separó del núcleo...`) y la
+  medida de carga lo cuenta (`replicas_rehechas`). La fila de cada repartidor es acotada (1.024 encargos): si
+  uno no da abasto, el hilo principal espera y su propia fila frena a los clientes, como siempre. Para el
+  cliente no cambia nada observable (mismo contrato, mismos mensajes, misma causalidad, sin cambios de
+  `proto/`). Es también el mecanismo del paso 3 (repartidores en otras máquinas: lo mismo con red por medio).
+  Medida (2026-12-08, máquina del autor, 16 hilos, bots en la misma máquina): con 2.000 sesiones y 4
+  repartidores, el hilo principal ocupado el 2,9 % y cada repartidor el 4,7 % (antes de este paso, un solo hilo
+  al 18,9 %), una orden p95 13 ms y de punta a punta p95 16 ms (antes 38); con 2.900 sesiones y 28,6 órdenes por
+  segundo, el principal el 4,4 % y cada repartidor el 14 %, una orden p95 15 ms. Ninguna réplica separada en dos
+  horas de medidas. Lo que cuesta: cada réplica repite lo aplicado (con 2.000: 13 ms por segundo con un
+  repartidor, 55 con 4, 139 con 8) y ocupa unos 90 MB; con 2.000 sesiones, 8 repartidores no mejoran a 4.
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
   solo si una medición lo exige. Las entidades se diseñan con afinidad a una región para poder hacerlo sin rehacer.
 - **Números:** posiciones y tiempos en **punto fijo** (`i64`), no `f64`, para que las reproducciones sean idénticas

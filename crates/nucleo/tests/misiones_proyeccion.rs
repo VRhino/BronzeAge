@@ -72,7 +72,7 @@ fn la_plaza_y_la_faccion_llevan_su_fija_y_su_lista() {
     let plaza = interior::asentamiento(&n, a).unwrap();
     let a1 = plaza.misiones.iter().find(|v| v.id == "A1").expect("A1 está activa");
     assert_eq!((a1.participacion, a1.recompensa_experiencia), (10, 0));
-    assert_eq!(a1.recompensas, [recurso("trigo", 300 * UNIDAD)]);
+    assert_eq!(a1.recompensas, [recurso("trigo", 30 * UNIDAD)]);
     // Una de Facción: su experiencia y la lista vacía; sin participación.
     let faccion = propios::faccion(&n, 1);
     let f1 = faccion.misiones.iter().find(|v| v.id == "F1").expect("F1 está activa");

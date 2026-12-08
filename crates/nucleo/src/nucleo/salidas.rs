@@ -66,8 +66,6 @@ pub(super) struct PlanDeSalida {
 pub(super) struct Reservas {
     /// El almacén de la plaza tal como lo dejan las salidas anteriores.
     almacen: Option<Almacen>,
-    /// Soldados que ya habrían salido del campamento de la plaza.
-    soldados: i64,
 }
 
 /// Cómo termina una salida: columna nueva o suma a la del Líder (partir una convocatoria).
@@ -121,7 +119,6 @@ impl Nucleo {
 
         // Las escuadras: existen, son suyas, están en su campamento, con soldados, fuera de la guarnición y sin candado de batalla.
         let mut vistas = std::collections::BTreeSet::new();
-        let mut soldados = 0;
         for &id in elegidas {
             let e = hn.heroe.escuadra(id).ok_or_else(|| rechazo(rechazos::ESCUADRA_AJENA, format!("la escuadra {id} no es tuya")))?;
             if !vistas.insert(id) {
@@ -139,7 +136,6 @@ impl Nucleo {
             if e.reserva_batalla.is_some() {
                 return Err(rechazo(rechazos::ESCUADRA_EN_BATALLA, format!("la escuadra {id} está reservada para una batalla")));
             }
-            soldados += e.cantidad;
         }
         if elegidas.is_empty() && exigir_escuadras {
             return Err(rechazo(rechazos::SALIDA_SIN_ESCUADRAS, "hay que llevarse al menos una escuadra".into()));
@@ -172,9 +168,7 @@ impl Nucleo {
         match lugar {
             Lugar::Asentamiento(a) => {
                 let a = a as u64;
-                let consumo = self.con_exterior(a, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas, x).consumo_poblacion).ok_or_else(|| rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado".into()))?;
-                let restantes = self.soldados_del_campamento(a) - reservas.soldados - soldados;
-                let reserva = reclutamiento::reserva_de_trigo(&mr, consumo, restantes);
+                let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(a));
                 let almacen = reservas.almacen.get_or_insert_with(|| self.estado.asentamientos[&a].economia.almacen.clone());
                 for (&r, &n) in &pedido {
                     let de_sobra = almacen.cantidad(r) - if r == Recurso::Trigo { reserva } else { 0 };
@@ -188,7 +182,6 @@ impl Nucleo {
                 // Los víveres se llenan después de la carga y con la tropa ya fuera; si la plaza iba justa se sale con menos, no se bloquea.
                 let trigo = base::entero((mr.logistica.capacidad_viveres - propios).max(0).min((almacen.cantidad(Recurso::Trigo) - reserva).max(0)));
                 almacen.quitar(Recurso::Trigo, trigo);
-                reservas.soldados += soldados;
                 Ok(PlanDeSalida { heroe, lugar, escuadras: elegidas.to_vec(), carga: pedido, trigo, racion_gratis: false, retoma: columna, liderazgo })
             }
             Lugar::Campamento(_) => {
@@ -460,6 +453,12 @@ impl Nucleo {
     /// dentro, fuera del mapa.
     pub(super) fn entrar_en_plaza(&mut self, t: Instante, heroe: u64, plaza: u64) {
         let columna = self.estado.ejercito_de_heroe(heroe).expect("va en una columna");
+        // Las caravanas de esta plaza vuelven a su flota al entrar en ella (entrada 84, 2026-12-02), y la de Fundación queda suelta en ella (2026-12-07); las de otra siguen con la columna.
+        let en_casa: Vec<u64> = self.estado.ejercitos[&columna].caravanas_adjuntas.iter().copied().filter(|&c| self.estado.comercio.caravana(c).is_some_and(|k| k.origen as u64 == plaza && k.estado == EstadoCaravana::Adjunta)).collect();
+        for c in en_casa {
+            self.dejar_caravana(t, columna, c, plaza, "ejercito.caravana_en_casa", &[("heroe", heroe as i64)]).expect("una adjunta vuelve a la flota");
+        }
+        self.soltar_fundacion_en_casa(t, columna, plaza, heroe);
         let reside = self.heroe(heroe).expect("existe").heroe.residencia == Some(Residencia::Asentamiento(plaza as u32));
         let dentro = Ubicacion::Asentamiento(plaza as u32);
         if reside {
@@ -570,7 +569,7 @@ impl Nucleo {
     /// Todas las escuadras de la guarnición de la plaza, con soldados o sin ellos: primero las de sus residentes (en su campamento y marcadas), luego las que dejaron de
     /// visita los héroes de su Facción que no residen en ella, por id de héroe.
     pub(crate) fn escuadras_de_guarnicion(&self, plaza: u64) -> Vec<&militar::escuadra::Escuadra> {
-        let residentes = self.estado.militar.residentes_de(plaza).flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.contenedor == Contenedor::Campamento && s.en_guarnicion);
+        let residentes = self.estado.militar.residentes_de(plaza).filter(|h| !self.es_personal(h.heroe.id)).flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.contenedor == Contenedor::Campamento && s.en_guarnicion);
         let de_visita = self.heroes().flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.contenedor == Contenedor::Plaza(plaza));
         residentes.chain(de_visita).collect()
     }

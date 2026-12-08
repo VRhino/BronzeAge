@@ -11,7 +11,7 @@ use std::{
 use base::{Instante, RelojMundo};
 use contrato::v1::{
     Aviso, Bienvenida, Cronica, Delta, ErrorSesion, Foto, Hola, MensajeDeServidorDeBatalla, MensajeParaServidorDeBatalla, Orden,
-    PedirCronica, Rectangulo, Reloj, ResultadoOrden, Revocado, TipoCliente,
+    CambiarVista, PedirCronica, Reloj, ResultadoOrden, Revocado, TipoCliente,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -83,8 +83,9 @@ pub enum ComandoSesion {
         respuesta: oneshot::Sender<Result<Bienvenida, ErrorSesion>>,
     },
     Orden { sesion: SesionId, orden: Orden },
-    /// `CambiarVista`: el interés en el mapa. El núcleo abre (o rehace) el ámbito `VISTA` con una `Foto` nueva, o avisa de por qué no puede (`Aviso{vista.invalida | vista.sin_derecho}`).
-    Vista { sesion: SesionId, rect: Rectangulo },
+    /// `CambiarVista`: el interés en el mapa (un rectángulo, o la pausa con el mapa cerrado). El núcleo abre el ámbito `VISTA` con su `Foto`, lo pone al día con una `Delta` o avisa de por qué
+    /// no puede (`Aviso{vista.invalida | vista.sin_derecho}`).
+    Vista { sesion: SesionId, vista: CambiarVista },
     /// Mensaje de un servidor de batalla (solo si la sesión es `CLIENTE_SERVIDOR_BATALLA`).
     Batalla { sesion: SesionId, mensaje: MensajeDeServidorDeBatalla },
     /// `PedirCronica`: una página de la crónica. El núcleo la contesta con `Difusion::Cronica` (cuenta como pendiente, como una orden) sin leerla en su hilo.
@@ -136,6 +137,8 @@ pub struct MetricasRed {
     /// Tramas recibidas de los clientes y sus bytes.
     pub tramas_recibidas: AtomicU64,
     pub bytes_recibidos: AtomicU64,
+    /// El modo tráfico (2026-12-07): el desglose de lo enviado por tipo, ámbito, entidad y cuenta, apagado salvo que la administración lo encienda.
+    pub trafico: crate::Trafico,
 }
 
 /// La versión y el instante del núcleo.

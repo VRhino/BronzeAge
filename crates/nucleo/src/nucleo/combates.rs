@@ -27,7 +27,7 @@
 //! administración hasta el sistema político, sin arrastre). Una columna sin Facción ni exige ni declara guerra: no hay a quién.
 
 use super::bandidos::datos_del_botin;
-use super::contratos::Desenlace;
+use super::contratos::puerta::Desenlace;
 use super::persecuciones::Fin;
 use super::*;
 use crate::comando::{Detalle, ObjetivoAtaque};
@@ -125,7 +125,7 @@ impl Nucleo {
 
     // ───────────────────────────── Ayudas ─────────────────────────────
 
-    /// Los héroes sanos de la columna que entran en la batalla (como mucho `tope`, los de más nivel y escuadras más fuertes) con sus escuadras, en el orden en
+    /// Los héroes sanos de la columna que entran en la batalla (como mucho `tope`: los de más nivel y escuadras más fuertes y, si hay humanos, ellos primero y sus Séquitos después; `seleccionar`) con sus escuadras, en el orden en
     /// que la columna las lleva. Las de un herido no combaten y las de los apartados vuelven intactas (no están en la copia).
     pub(super) fn tropa_de_columna(&self, id: u64, t: Instante, tope: usize) -> Tropa {
         self.tropa_de_columnas(&[id], t, tope)
@@ -141,7 +141,7 @@ impl Nucleo {
             .filter(|(_, h)| !h.heroe.esta_herido(t))
             .map(|(id, h)| {
                 let suyas: Vec<&Escuadra> = h.heroe.escuadras.iter().filter(|s| s.contenedor == Contenedor::Ejercito(id)).collect();
-                Candidato::de(cr, &h.heroe, &suyas)
+                Candidato::de(cr, &h.heroe, &suyas, self.puesto_en_sequito(h.heroe.id))
             })
             .collect();
         let entran = seleccionar(&candidatos, tope).entran;
@@ -252,7 +252,8 @@ impl Nucleo {
     }
 
     pub(super) fn hecho_de_combate(&mut self, codigo: &'static str, t: Instante, columnas: Vec<u64>, plazas: Vec<u64>, punto: Punto, datos: Vec<(&'static str, i64)>) {
-        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(codigo), en: t, ejercitos: columnas, asentamientos: plazas, punto: Some(punto), datos, ..Default::default() });
+        let heroes = std::mem::take(&mut self.tr.duenos_de_cedidas);
+        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(codigo), en: t, ejercitos: columnas, asentamientos: plazas, punto: Some(punto), datos, heroes, ..Default::default() });
     }
 
     // ───────────────────────────── Los plazos ─────────────────────────────
@@ -502,13 +503,13 @@ impl Nucleo {
         let participantes = Self::participantes_de(&self.estado.ejercitos[&id]);
         let punto = self.estado.ejercitos[&id].posicion_en(t);
         // La escolta cedida defiende con su poder si queda alguien en pie; si no, es como no tener escolta y defienden los carreteros.
-        let mut escolta: Vec<Escuadra> = self.estado.comercio.caravana(x).expect("existe").escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s.clone())).collect();
+        let mut escolta = self.escolta_en_combate(x);
         let con_escolta = escolta.iter().any(|s| s.con_soldados());
         if let Some((a, b)) = guerra {
             self.declarar_guerra(t, a, b);
         }
         // La participación (Participacion §2): la defienden los héroes de su escolta cedida; sin ella, los carreteros, que no suman.
-        let defensores = self.heroes_de_escolta(&escolta);
+        let defensores = self.defensores_de_la_caravana(x, &escolta);
         let defensa = if con_escolta { Defensa::Escolta(&mut escolta) } else { Defensa::Base };
         // `persecuciones.deCaballeria` (Tecnologia_Aedas §2.1), con la columna tal como ataca.
         let persecucion = tecnologia::contador::persecucion(&self.bando_de_batalla(&atac.heroes, atac.escuadras.iter().map(|s| (s.tropa, s.cantidad, s.cantidad))));
@@ -520,6 +521,8 @@ impl Nucleo {
         self.defensa_de_vasallo(t, dueno, &[], !r.gana_atacante);
         self.volcar_escuadras(&atac.escuadras);
         self.volcar_escuadras(&escolta);
+        let columnas_escolta = self.columnas_de(&escolta);
+        self.recomponer_tras_bajas(&columnas_escolta, t);
 
         let perdida = r.gana_atacante.then(|| self.caer_caravana(t, x, modalidad, None));
         let (carros, cogido, destruida) = match &perdida {
@@ -563,8 +566,9 @@ impl Nucleo {
         let cr = self.estado.reglas.economia.combate.clone();
         let flota = self.estado.reglas.economia.comercio.flota.clone();
         let i = self.estado.comercio.posicion_caravana(x).expect("existe");
+        let antes = self.velocidad_de_viaje(&self.estado.comercio.flota[i]);
         let c = &mut self.estado.comercio.flota[i];
-        let (origen, antes) = (c.origen as u64, c.velocidad(&flota));
+        let origen = c.origen as u64;
         let mut p = asalto::aplicar_al_dueno(&cr, &flota, c, modalidad, carros).expect("los carros que se pierden existen");
         let cedidas = c.liberar_escolta();
         self.devolver_escolta(&cedidas);
@@ -595,6 +599,11 @@ impl Nucleo {
         self.comprobar_agresion(&self.estado.ejercitos[&id], t, donde, self.estado.reglas.economia.datos.tamanos.campamento_bandidos, None, false)?;
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_campamento(t, heroe, id, x);
+            // Contra un campamento entran como mucho los héroes de un bando (5): una columna con más no lo ataca (diseño del autor, 2026-11-30).
+            let tope = self.estado.reglas.economia.combate.batalla.capacidad_resto;
+            if ap.atacante.participantes.len() > tope {
+                return Err(Respuesta::rechazo(rechazos::BATALLA_LADO_LLENO, format!("contra un campamento de bandidos atacan {tope} héroes como mucho"), v));
+            }
             self.abrir_batalla_de_ataque(t, ap, None);
             return Ok(());
         }
@@ -660,7 +669,7 @@ impl Nucleo {
 
         let residentes: Vec<&HeroeNucleo> = self.estado.militar.residentes_de(plaza).collect();
         let mut escuadras: Vec<Escuadra> = self.escuadras_de_guarnicion(plaza).into_iter().filter(en_pie).cloned().collect();
-        let candidatos: Vec<Candidato> = residentes.iter().filter(|h| h.heroe.presencia.ubicacion == dentro && sana_y_conectada(h)).map(|h| Candidato::de(cr, &h.heroe, &loadout_en_el_campamento(h))).collect();
+        let candidatos: Vec<Candidato> = residentes.iter().filter(|h| h.heroe.presencia.ubicacion == dentro && sana_y_conectada(h)).map(|h| Candidato::de(cr, &h.heroe, &loadout_en_el_campamento(h), self.puesto_en_sequito(h.heroe.id))).collect();
         let residentes_que_entran = seleccionar(&candidatos, tope).entran;
         let mut lucharon: Vec<(u64, Vec<u64>)> = vec![];
         for &h in &residentes_que_entran {
@@ -687,7 +696,7 @@ impl Nucleo {
         } else {
             let propio = |h: &HeroeNucleo| residentes_de.is_some_and(|p| h.heroe.residencia == Some(militar::heroe::Residencia::Asentamiento(p)));
             let sano_y_conectado = |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera;
-            self.heroes().filter(|h| !propio(h) && h.heroe.presencia.ubicacion == dentro && sano_y_conectado(h) && self.estado.defiende_a(faccion, h.faccion)).map(|h| Candidato::de(cr, &h.heroe, &de_su_columna(h))).collect()
+            self.heroes().filter(|h| !propio(h) && h.heroe.presencia.ubicacion == dentro && sano_y_conectado(h) && self.estado.defiende_a(faccion, h.faccion)).map(|h| Candidato::de(cr, &h.heroe, &de_su_columna(h), self.puesto_en_sequito(h.heroe.id))).collect()
         };
         let (mut escuadras, mut lucharon) = (vec![], vec![]);
         let heroes = seleccionar(&candidatos, cupo).entran;

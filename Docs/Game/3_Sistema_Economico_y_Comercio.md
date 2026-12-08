@@ -169,7 +169,7 @@ está en las piezas, que se construyen y compran **sobre una caravana concreta**
 **El buey se paga en ORO, no en madera.** La fundación entrega 100 oro (`FUNDACION.materialesIniciales`) y la
 recaudación de oro por población (3.1 / Doc 4.1) lo repone aunque no haya mina, así que un asentamiento nuevo
 se paga su primera caravana (20 madera + 12 oro) con lo de fundar. Buey barato para que sea una decisión de
-*cuántas* caravanas montar, no un muro. Los animales solo se compran: el livestock del Corral (Doc 1.4) es un
+*cuántas* caravanas montar, no un muro. Los animales solo se compran: el rebaño del Corral (Doc 1.4), del que salen la carne, la piel y la leche, es un
 recurso distinto.
 
 **El Mercado NO regala ninguna caravana.** Con los 100 oro de fundación cubriendo el arranque, una caravana
@@ -227,6 +227,12 @@ Distinta de la escolta por ejército (Doc 5.13.3), que exige a un héroe marchan
   lo comparten todos los residentes que ceden a ella. Lo limitan además, para cada escuadra: ser del héroe, estar en su campamento (no en la
   guarnición, ni de columna, ni ya cedida a otra caravana) y tener gente. El Liderazgo del que presta no interviene. La proyección del
   jugador da `caravanas[].escoltaLiderazgo { usado, cupo }`.
+- **Mercenarios en la escolta**: aparte de la escolta de tropas, la caravana lleva **mercenarios**, cada uno con su columna entera y la tropa
+  que le da su propio Liderazgo; no entran en el cupo de arriba. Viajan dentro de la caravana como un solo ente (su posición es la suya, a la
+  velocidad del más lento) y comen de sus propios víveres. Quien la prepara añade, con la caravana parada en su origen, los mercenarios
+  presentes en la plaza que puede mandar (de la plaza o de su Séquito); con la caravana en marcha, la orden **Guardar** hace que el mercenario
+  la alcance y entre. Con encargo siguen vuelta tras vuelta; en un viaje suelto salen al volver al origen; si acaba su contrato o se pierde la
+  caravana, salen al mapa donde esté. Si la atacan, defienden junto a la escolta de tropas, y la caravana cuenta como escoltada por héroes.
 - **Ceder por adelantado** (2026-10-08): `asignarEscolta` cede escuadrones a una caravana **parada en su origen** (`disponible`, o esperando en él con un encargo, 3.13.9) sin
   lanzarla, y `quitarEscolta` retira las propias mientras siga parada. El reparto automático (3.13.5) la manda **ya escoltada**, y la escolta
   vuelve a su campamento al acabar el viaje como siempre. Lanzarla a mano con más escuadras suma lo ya cedido al cupo. Nadie cede ni retira a
@@ -255,8 +261,9 @@ siempre. Su escolta sin héroe queda a 0 unidades y vuelve al campamento de su h
 ### 3.13.7 Caravana aparcada
 
 Un ejército con caravanas adjuntas que **entra en una plaza** (Doc 5.12.4) no las pierde: entran con él y salen con él, sean del origen que sean
-(2026-10-22; antes quedaban aparcadas solas). Para dejarlas en la plaza de su Facción, el jugador **aparca** la caravana a mano; así queda
-**aparcada** en esa plaza. **La carga sigue a los carros** (decisión del autor, 2026-10-24): lo que el ejército llevaba gracias a los carros de la
+(2026-10-22; antes quedaban aparcadas solas). **En su plaza de origen, en cambio, se desenganchan solas** (2026-12-02): vuelven a su flota
+como disponibles, su carga pasa al almacén y lo que no cabe se queda en ellas. Para dejar en otra plaza de su Facción una caravana de fuera, el
+jugador la **suelta** a mano dentro de ella; así queda **aparcada** en esa plaza. **La carga sigue a los carros** (decisión del autor, 2026-10-24): lo que el ejército llevaba gracias a los carros de la
 caravana y ya no le cabe sin ellos se queda en ella al aparcarla; si la caravana se pierde por el camino, se pierde con ella. Una caravana aparcada:
 
 - **Sigue siendo de su origen.** No la reparte el comercio automático de la plaza anfitriona, no cuenta contra
@@ -276,14 +283,14 @@ Una caravana comercial **atraviesa** las plazas que encuentra en su camino, prop
 
 ### 3.13.8 Carro de acarreo (2026-10-11)
 
-Cada pueblo extractor (4.2.2) tiene un carro propio, una caravana de tipo `acarreo` ligada a él: **1 carro básico con buey** (500 de capacidad, velocidad 24) que hace una ruta fija entre el pueblo y su plaza madre.
+Cada pueblo extractor (4.2.2) tiene un carro propio, una caravana de tipo `acarreo` ligada a él: **1 carro básico con buey** (500 de capacidad, velocidad 24) que hace una ruta fija entre el pueblo y su plaza madre. Con Carpintería en la madre se puede mejorar a **carro reforzado con buey** (800 de capacidad, 40 de madera del almacén de la madre); el carro de cada pueblo sale con la capacidad del suyo.
 
-- **Solo sale con el carro lleno.** Cada viaje es un botín grande con un ritmo previsible, que se puede vigilar y defender. Vuelca en el almacén de la madre y vuelve vacío.
+- **Sale con el carro lleno o a los 30 minutos de espera.** Cada viaje es un botín grande con un ritmo previsible, que se puede vigilar y defender. Vuelca en el almacén de la madre y vuelve vacío.
 - **Entra en su plaza** (2026-11-23): sale del borde de su pueblo y, al llegar al borde de la plaza, entra y desaparece del mapa. Dentro descarga (el tiempo de descarga, nunca menos de 2 minutos) y sale otra vez al mapa de vuelta a su pueblo, donde entra y desaparece hasta el viaje siguiente. Dentro no se le puede atacar.
 - **No cuenta contra los cupos del Mercado** (caravanas y carros) ni exige Mercado.
 - **Se puede escoltar**: con escolta sin héroe de los residentes de la madre (cupo del Mercado de la madre si lo tiene, 100/200/300; **100** si no) o con escolta por ejército (5.13.3).
 - **Casi siempre lucha en B**, porque viaja dentro de la zona del dueño; si una frontera recorta la zona y la ruta sale de ella, ese tramo es A.
-- **Si se destruye**, se compra otro en la plaza madre, solo si el pueblo no tiene ninguno, al coste de carro más buey (20 madera + ~12 oro). Mientras no tenga carro, el pueblo acumula hasta llenar su almacén.
+- **Si se destruye**, se compra otro en la plaza madre, solo si el pueblo no tiene ninguno, al coste de carro más buey (20 madera + ~12 oro); el repuesto es siempre básico y se puede volver a mejorar. Mientras no tenga carro, el pueblo acumula hasta llenar su almacén.
 
 ### 3.13.9 Rutas y envíos de caravana (2026-10-31)
 

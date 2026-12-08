@@ -19,10 +19,9 @@ pub struct Mejora {
     pub completa_en: Instante,
 }
 
-/// Lo que explota un extractor: un nodo finito del mapa o una parcela de bosque (Leñera).
+/// Lo que explota un edificio: una parcela de bosque (Leñera). Los nodos del mapa los explotan solo los pueblos extractores.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fuente {
-    Nodo(u32),
     Parcela(u32),
 }
 

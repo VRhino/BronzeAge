@@ -20,8 +20,7 @@
 //! al menos la mitad de las Facciones vivas. No se guardan: se miran al reclutar y al proyectar.
 //!
 //! # El mercenario por contrato
-//! Quien tiene ficha de mercenario (Mercenarios_Por_Contrato §8.3) recluta además las tropas de su licencia en cuanto alguien descubrió su tecnología, y repone
-//! pagando las escuadras de su leva propia aunque el campamento no tenga Centro Urbano. Lo mira `tropas_que_ofrece_a` al reclutar.
+//! No recluta ni repone pagando (2026-12-03): lo que el campamento ofrece a todos es lo único que ofrece. Lo que gana de tropa es un premio que gasta quien lo manda (`contratos::tropa`).
 
 use super::*;
 use crate::estado::SucesoComercio;
@@ -102,8 +101,12 @@ impl Nucleo {
     /// Lo que pesa en el precio de un recluta del campamento para el héroe: el factor de su reputación (la de su Facción; `UNO` sin Facción o con la reputación por encima del
     /// umbral bajo) y si su Facción no tiene ninguna plaza (descuento).
     pub fn condiciones_de_recluta(&self, heroe: u64, t: Instante) -> (i64, bool) {
+        self.condiciones_de_recluta_de(self.heroe(heroe).and_then(|h| h.faccion), t)
+    }
+
+    /// Las de [`Nucleo::condiciones_de_recluta`] para un héroe de `faccion` (sin ella, `None`): son las mismas para todos los de una Facción.
+    pub fn condiciones_de_recluta_de(&self, faccion: Option<u32>, t: Instante) -> (i64, bool) {
         let cr = &self.estado.reglas.economia.comercio;
-        let faccion = self.heroe(heroe).and_then(|h| h.faccion);
         let factor = faccion.map_or(UNO, |f| if self.estado.comercio.reputacion_en(f, t) <= cr.reputacion.umbral_bajo_para_comision { cr.reputacion.factor_comision_por_reputacion_baja } else { UNO });
         (factor, faccion.is_some_and(|f| self.plazas_de(f).next().is_none()))
     }
@@ -129,18 +132,22 @@ impl Nucleo {
     }
 
     /// Los campamentos donde un jugador sin héroe puede nacer (`Bienvenida.campamentos_para_elegir`): de cada uno del artefacto, su índice, su puerta, su origen y cuántos héroes residen
-    /// en él y cuántos lo eligieron para nacer.
+    /// en él (sin contar a los mercenarios del motor) y cuántos lo eligieron para nacer.
     pub fn campamentos_para_elegir(&self) -> Vec<(u32, Punto, u32, usize, u32)> {
         let Some(g) = self.geografia.as_ref() else { return Vec::new() };
-        let residentes = |c: u32| self.heroes().filter(|h| h.heroe.residencia == Some(Residencia::Campamento(c))).count();
+        let residentes = |c: u32| self.heroes().filter(|h| !h.del_motor() && h.heroe.residencia == Some(Residencia::Campamento(c))).count();
         g.campamentos_del_artefacto().into_iter().zip(0u32..).map(|((puerta, origen), c)| (c, puerta, origen, residentes(c), self.eligieron_como_inicial(c))).collect()
     }
 
-    /// La planta del campamento (Campamentos_Mercenarios §7): presentación pura, derivada de la semilla de la partida y de su índice; no se guarda.
-    pub fn planta_de_campamento(&self, campamento: u32) -> Option<crate::urbanismo::PlantaCampamento> {
+    /// La planta del campamento (Campamentos_Mercenarios §7): presentación pura, derivada de la semilla de la partida y de su índice; no se guarda en la partida, se traza una vez por proceso.
+    pub fn planta_de_campamento(&self, campamento: u32) -> Option<std::sync::Arc<crate::urbanismo::PlantaCampamento>> {
+        if let Some(p) = self.plantas.read().expect("nadie entra en pánico con el candado").get(&campamento) {
+            return Some(p.clone());
+        }
         let militar = self.edificio_militar(campamento)?;
         let viviendas = self.estado.reglas.economia.militar.mercenarios.viviendas;
-        Some(crate::urbanismo::planta_de_campamento(&self.estado.reglas.economia, self.semilla, campamento, militar, viviendas))
+        let p = std::sync::Arc::new(crate::urbanismo::planta_de_campamento(&self.estado.reglas.economia, self.semilla, campamento, militar, viviendas));
+        Some(self.plantas.write().expect("nadie entra en pánico con el candado").entry(campamento).or_insert(p).clone())
     }
 
     /// Cuántos héroes eligieron el campamento `c` para nacer (`eligieronComoInicial`): solo crece.
@@ -172,36 +179,6 @@ impl Nucleo {
     fn tecnologia_del_campamento(&self) -> impl Fn(&str) -> bool + '_ {
         let libres = self.tecnologias_de_los_campamentos();
         move |tecnologia| crate::estado::adopta(&self.estado.reglas.economia.tecnologia, libres, tecnologia)
-    }
-
-    /// ¿La ha descubierto alguien, o es de arranque? Lo que abre la licencia de reclutar de un mercenario sin esperar las 72 h ni a la mitad de las Facciones (Mercenarios_Por_Contrato §8.3).
-    fn tecnologia_descubierta(&self) -> impl Fn(&str) -> bool + '_ {
-        let r = &self.estado.reglas.economia.tecnologia;
-        move |tecnologia| r.buscar(tecnologia).is_some_and(|t| r.def(t).de_arranque || self.estado.tecnologia.campamento_libre_en(r, t).is_some())
-    }
-
-    /// Las tropas de la licencia de reclutar de `heroe` en `campamento` (Mercenarios_Por_Contrato §8.3): las de su edificio militar, a su nivel, hasta el escalón de su licencia y con la
-    /// tecnología descubierta por cualquier Facción. No salta Eras ni cambia de edificio. Vacío sin ficha o sin licencia.
-    pub(in crate::nucleo) fn tropas_de_licencia(&self, heroe: u64, campamento: u32) -> Vec<Tropa> {
-        let escalon = self.estado.contratos.fichas.get(&heroe).map_or(0, |f| f.licencia(&self.estado.reglas.economia.contratos));
-        if escalon == 0 {
-            return Vec::new();
-        }
-        let edificio = self.edificio_militar(campamento).expect("el campamento existe");
-        let mr = &self.estado.reglas.economia.militar;
-        leva::tropas_del_campamento(mr, &[edificio], &self.tecnologia_descubierta()).into_iter().filter(|&t| mr.tropas.tropa(t).escalon <= escalon).collect()
-    }
-
-    /// Las tropas que `campamento` ofrece a `heroe` al reclutar: las de [`Nucleo::tropas_del_campamento`] y, si es un mercenario, las de su licencia ([`Nucleo::tropas_de_licencia`]) y las de su
-    /// leva propia que ya tiene, para reponerlas pagando (el campamento no tiene Centro Urbano, donde se recluta la leva).
-    fn tropas_que_ofrece_a(&self, heroe: u64, campamento: u32) -> Vec<Tropa> {
-        let mut ofrece = self.tropas_del_campamento(campamento).expect("el campamento existe");
-        let leva_propia = self.estado.contratos.fichas.get(&heroe).is_some_and(|f| f.leva_recibida);
-        let h = &self.heroe(heroe).expect("existe").heroe;
-        let propias = self.estado.reglas.economia.contratos.leva_propia.iter().copied().filter(|&t| leva_propia && h.escuadra_de(t).is_some());
-        let mas: Vec<Tropa> = self.tropas_de_licencia(heroe, campamento).into_iter().chain(propias).filter(|t| !ofrece.contains(t)).collect();
-        ofrece.extend(mas);
-        ofrece
     }
 
     /// ¿Está el héroe en el campamento? Dentro, o con su columna a la puerta.
@@ -343,6 +320,12 @@ impl Nucleo {
         if !retiradas.is_empty() {
             self.emitir_propio(t, "mercenarios.prestamo_retirado", vec![], vec![("heroe", heroe as i64), ("escuadras", retiradas.len() as i64)]);
         }
+        // Su Séquito reside donde él, en el mismo instante (Mercenarios_Por_Contrato §3.4): los cedidos, no, que siguen en la plaza de su contrato.
+        for m in self.sequito_de(heroe) {
+            if self.es_personal(m) && self.heroe(m).is_some_and(|h| h.heroe.residencia != nueva) {
+                self.mudar_de_residencia(m, nueva);
+            }
+        }
     }
 
     // ───────────────────────────── Órdenes ─────────────────────────────
@@ -382,7 +365,7 @@ impl Nucleo {
                     }
                     PagarCon::AlmacenPersonal => None,
                     PagarCon::Carro => Some(self.carro_en_campamento(*heroe, *campamento)?),
-                    PagarCon::Monedas | PagarCon::AlmacenPlaza | PagarCon::FondoPlaza => return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "las monedas, el almacén y el fondo de la plaza solo pagan contratos de mercenario".into())),
+                    PagarCon::Monedas | PagarCon::AlmacenPlaza | PagarCon::FondoPlaza | PagarCon::Vale => return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "las monedas, el almacén, el fondo de la plaza y el vale solo pagan contratos de mercenario".into())),
                 };
                 let h = self.heroe(*heroe).expect("existe");
                 let cupo = h.cupo.restante(&cr.mercenarios, *recurso, t);
@@ -511,10 +494,10 @@ impl Nucleo {
                     }
                     (PagarCon::Carro, Some(c)) => (de(&self.estado.ejercitos[&c].columna.carga, Recurso::Oro), Some(c)),
                     (PagarCon::Carro, None) => return Err(rechazo(rechazos::HEROE_SIN_COLUMNA, "para pagar con el carro el héroe debe ir en una columna".into())),
-                    (PagarCon::Monedas | PagarCon::AlmacenPlaza | PagarCon::FondoPlaza, _) => return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "las monedas, el almacén y el fondo de la plaza solo pagan contratos de mercenario".into())),
+                    (PagarCon::Monedas | PagarCon::AlmacenPlaza | PagarCon::FondoPlaza | PagarCon::Vale, _) => return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "las monedas, el almacén, el fondo de la plaza y el vale solo pagan contratos de mercenario".into())),
                 };
                 let (factor_reputacion, sin_asentamientos) = self.condiciones_de_recluta(*heroe, t);
-                let ofrece = self.tropas_que_ofrece_a(*heroe, campamento);
+                let ofrece = self.tropas_del_campamento(campamento).expect("el campamento existe");
                 let mut reclutas = self.reclutas_de(campamento);
                 let (puerta, radio) = (self.puerta_de_campamento(campamento).expect("existe"), self.radio_de_campamento());
                 let Estado { militar, ejercitos, siguiente_id, .. } = &mut self.estado;

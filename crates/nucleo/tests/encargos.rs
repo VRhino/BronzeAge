@@ -1264,7 +1264,7 @@ fn cada_rechazo_del_encargo_sale_con_su_codigo_y_no_cambia_el_estado() {
 }
 
 #[test]
-fn el_maestro_de_caravanas_da_el_encargo_y_el_sacerdote_no() {
+fn el_maestro_de_caravanas_da_el_encargo_y_el_general_no() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let (a, b) = (e.a, e.b);
@@ -1272,11 +1272,11 @@ fn el_maestro_de_caravanas_da_el_encargo_y_el_sacerdote_no() {
     let (ana, bea, eli) = (e.heroe_residente("ana", a), e.heroe_residente("bea", a), e.heroe_residente("eli", a));
     e.ok("rey", Comando::AsignarCargoLocal { heroe: rey, asentamiento: a, cargo: Cargo::Gobernador, designado: ana });
     e.ok("ana", Comando::AsignarCargoLocal { heroe: ana, asentamiento: a, cargo: Cargo::MaestroCaravanas, designado: eli });
-    e.ok("ana", Comando::AsignarCargoLocal { heroe: ana, asentamiento: a, cargo: Cargo::Sacerdote, designado: bea });
+    e.ok("ana", Comando::AsignarCargoLocal { heroe: ana, asentamiento: a, cargo: Cargo::General, designado: bea });
     e.dar(a, Cobre, 100_000);
     let car = e.caravana(a, 1);
     let ruta = || encargar(car, b, Modo::Ruta, None, parada(&[(Cobre, 10_000)], &[]), Parada::default());
-    assert_eq!(e.rechazada("bea", ruta()), rechazos::NO_AUTORIZADO, "el Sacerdote no");
+    assert_eq!(e.rechazada("bea", ruta()), rechazos::NO_AUTORIZADO, "el General no");
     assert_eq!(e.rechazada("bea", Comando::CancelarEncargo { caravana: car }), rechazos::NO_AUTORIZADO);
     e.ok("eli", ruta());
     assert_eq!(e.k(car).estado, EstadoCaravana::Esperando, "el Maestro de Caravanas da el encargo");

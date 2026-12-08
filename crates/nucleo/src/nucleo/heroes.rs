@@ -22,11 +22,13 @@ use super::*;
 use crate::estado::PRIO_SALIDA;
 use crate::estado_militar::HeroeNucleo;
 use crate::nucleo::flota::rechazo_de_caravana;
-use asentamiento::datos::UNO;
+use asentamiento::datos::{razon, Categoria, UNO};
+use asentamiento::poblacion::repartir_entre_basicos;
 use asentamiento::Recurso;
 use comercio::caravana::{CandidataEscolta, Escuadra as EscuadraCedida, TipoCaravana};
 use comercio::evento::Evento as EventoComercio;
-use militar::catalogo::Tropa;
+use crate::Dato;
+use militar::catalogo::{Origen, Tropa};
 use militar::escuadra::Contenedor;
 use militar::guarnicion;
 use militar::heroe::{DatosLoadout, ErrorHeroe, Heroe, Residencia};
@@ -36,7 +38,7 @@ use militar::presencia::{Conexion, Salida, Ubicacion};
 use militar::racion;
 use militar::reclutamiento::{self, ErrorReclutamiento, Pedido, Plaza};
 
-fn rechazo_de_heroe(e: ErrorHeroe) -> (&'static str, String) {
+pub(super) fn rechazo_de_heroe(e: ErrorHeroe) -> (&'static str, String) {
     use rechazos::*;
     match e {
         ErrorHeroe::ClaseDesconocida => (HEROE_CLASE_DESCONOCIDA, "la clase no es una de CLASES_HEROE".into()),
@@ -72,14 +74,32 @@ fn rechazo_de_reclutamiento(e: ErrorReclutamiento) -> (&'static str, String) {
         ErrorReclutamiento::SinPoblacion { hacen_falta, disponibles, .. } => (RECLUTAMIENTO_SIN_POBLACION, format!("hacen falta {hacen_falta} y solo hay {disponibles} que no se necesiten para producir")),
         ErrorReclutamiento::SinEdificio => (RECLUTAMIENTO_SIN_EDIFICIO, "falta el edificio activo de ese nivel".into()),
         ErrorReclutamiento::SinRecursos => (RECLUTAMIENTO_SIN_RECURSOS, "el almacén no cubre el coste".into()),
-        ErrorReclutamiento::SinReservaDeTrigo { hacen_falta, hay } => (RECLUTAMIENTO_SIN_RESERVA_DE_TRIGO, format!("el trigo debe cubrir la reserva de {hacen_falta} y hay {hay}")),
     }
 }
 
-/// ¿Come esta escuadra del almacén de la plaza donde reside su héroe? La del campamento, la que guarnece una avanzada de la plaza, un pueblo o una plaza de su
-/// Facción donde no reside.
-fn come_de_la_plaza(e: &militar::escuadra::Escuadra) -> bool {
-    matches!(e.contenedor, Contenedor::Campamento | Contenedor::Avanzada(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_))
+/// ¿Es esta escuadra de la guarnición de la plaza `plaza` (con su economía `eco`) y come de su almacén? Solo come la guarnición real (2026-12-02, decisión del autor; hasta
+/// entonces comía todo el campamento, de la plaza donde reside el héroe): la de un residente que la puso en la guarnición (`reside`: su héroe reside en ella), la que dejó de
+/// visita uno de su Facción y la que guarnece uno de sus pueblos, aldeas o avanzadas. La tropa en la base del héroe sin guarnición no come ni pasa hambre.
+fn come_de_la_plaza(e: &militar::escuadra::Escuadra, plaza: u64, reside: bool, eco: &asentamiento::asentamiento::Asentamiento) -> bool {
+    match e.contenedor {
+        Contenedor::Campamento => reside && e.en_guarnicion,
+        Contenedor::Plaza(x) => x == plaza,
+        Contenedor::Pueblo(p) => eco.pueblo(p).is_some(),
+        Contenedor::Avanzada(v) => eco.avanzadas.iter().any(|a| a.id == v),
+        Contenedor::Ejercito(_) | Contenedor::Escolta(_) | Contenedor::Fuera => false,
+    }
+}
+
+/// Lo que toma la guarnición de los básicos no pausados con algo en `almacen` para cubrir `necesidad`: a partes iguales, con el relleno de los demás (Consumo_Y_Saciedad §5).
+fn comida_de_basicos(r: &asentamiento::datos::ReglasPoblacion, pausados: &[Recurso], almacen: &asentamiento::Almacen, necesidad: Mil) -> Vec<(Recurso, Mil)> {
+    let basicos = r.bienes.iter().filter(|b| b.categoria == Categoria::Basico && !pausados.contains(&b.recurso) && almacen.disponible(b.recurso) > 0);
+    repartir_entre_basicos(basicos, almacen, necesidad).into_iter().filter(|&(_, n)| n > 0).map(|(b, n)| (b.recurso, n)).collect()
+}
+
+/// De dónde sale la gente de una reposición a distancia: la población de la plaza de residencia, o los reclutas del campamento (con los que quedan).
+pub(crate) enum Gasto {
+    Poblacion(u64, Origen),
+    Reclutas(u32, Mil),
 }
 
 impl Nucleo {
@@ -117,20 +137,25 @@ impl Nucleo {
         Some(guarnicion::cupo(&self.estado.reglas.economia.militar, &eco.edificios, asentamiento::recintos::nivel_del_mejor_completo(&eco.recintos), extra))
     }
 
-    /// Soldados en pie del campamento de la plaza: las escuadras en el campamento de los héroes que residen en ella y las que dejaron en la guarnición de sus avanzadas
-    /// (lo que come de su almacén).
-    pub fn soldados_del_campamento(&self, plaza: u64) -> i64 {
-        self.estado.militar.residentes_de(plaza).flat_map(|h| h.heroe.escuadras.iter()).filter(|e| come_de_la_plaza(e)).map(|e| e.cantidad.max(0)).sum()
+    /// Las escuadras que comen del almacén de la plaza ([`come_de_la_plaza`]), con el héroe de cada una.
+    // shortcut: recorre todos los héroes en cada paso de minuto de cada plaza; un índice de guarniciones por plaza cuando los héroes pasen de unos miles.
+    fn comensales(&self, plaza: u64) -> Vec<(u64, &militar::escuadra::Escuadra)> {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return vec![] };
+        let casa = Some(Residencia::Asentamiento(plaza as u32));
+        self.heroes().flat_map(|h| h.heroe.escuadras.iter().filter(move |e| come_de_la_plaza(e, plaza, h.heroe.residencia == casa && !self.es_personal(h.heroe.id), &a.economia)).map(move |e| (h.heroe.id, e))).collect()
     }
 
-    /// Lo que el paso de minuto de la plaza toma de sus residentes, con una sola consulta al índice (el paso es caliente): el trigo por minuto que come su guarnición (ración entera, sin
-    /// participantes) y sus ciudadanos para la nobleza (Q8: todos los residentes). Una plaza sin residentes cuesta una consulta.
+    /// Soldados en pie de la guarnición de la plaza: los que comen de su almacén ([`come_de_la_plaza`]).
+    pub fn soldados_de_guarnicion(&self, plaza: u64) -> i64 {
+        self.comensales(plaza).iter().map(|(_, e)| e.cantidad.max(0)).sum()
+    }
+
+    /// Lo que el paso de minuto de la plaza toma de su guarnición y de sus residentes: el trigo por minuto que come su guarnición (ración entera, sin participantes) y sus
+    /// ciudadanos para la nobleza (Q8: todos los residentes).
     pub(super) fn residentes_en_el_paso(&self, plaza: u64) -> (Mil, u32) {
-        let m = &self.estado.militar;
-        let Some(ids) = m.residentes.get(&plaza) else { return (0, 0) };
-        let soldados: i64 = ids.iter().filter_map(|h| m.heroes.get(h)).flat_map(|h| &h.heroe.escuadras).filter(|e| come_de_la_plaza(e)).map(|e| e.cantidad.max(0)).sum();
+        let soldados = self.soldados_de_guarnicion(plaza);
         let racion = if soldados == 0 { 0 } else { racion::racion_guarnicion(&self.estado.reglas.economia.militar, soldados) };
-        (racion, politica::residencia::ciudadanos_para_nobleza(ids.len()))
+        (racion, politica::residencia::ciudadanos_para_nobleza(self.estado.militar.residentes.get(&plaza).map_or(0, |ids| ids.iter().filter(|&&h| !self.es_personal(h)).count())))
     }
 
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -139,7 +164,7 @@ impl Nucleo {
     pub(super) fn autorizar_heroe(&self, p: &Peticion, id: u64, aunque_este_fuera: bool) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let h = self.heroe(id).ok_or_else(|| Respuesta::rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(id), v))?;
-        if !p.admin && h.cuenta != p.actor {
+        if !p.admin && (h.cuenta != p.actor || (h.del_motor() && !self.motor_manda)) {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el héroe no es tuyo", v));
         }
         if h.heroe.presencia.fuera && !aunque_este_fuera {
@@ -185,6 +210,8 @@ impl Nucleo {
             Ubicacion::Asentamiento(a) => h.residencia != Some(Residencia::Asentamiento(a)),
             // En un pueblo o una avanzada no reside nadie: siempre se está de visita.
             Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) => true,
+            // Dentro de una caravana la columna lo espera fuera del mapa, como en una visita.
+            Ubicacion::Caravana(_) => true,
             Ubicacion::Desconectado(_) => false,
         };
         self.estado.ejercito_de_heroe(heroe).filter(|c| de_visita && self.estado.ejercitos.contains_key(c))
@@ -255,9 +282,17 @@ impl Nucleo {
                 // Un residente nuevo, sin Facción: pide bandidos en el anillo de su campamento.
                 self.reprogramar_anillo(*campamento, t);
                 self.emitir_propio(t, "heroe.creado", vec![], vec![("heroe", id as i64), ("campamento", *campamento as i64)]);
+                // Un jugador humano que entra al mundo trae mercenarios a su campamento; un bot, no (el controlador lo fija la sesión según la cuenta).
+                if *controlador == militar::heroe::Controlador::Humano {
+                    self.entra_un_jugador_humano(t, *campamento);
+                    // Su primer contrato de mercenario de 7 días sale gratis: un vale en la mochila (Objetos_Del_Heroe §3.5).
+                    let h = &mut self.heroe_mut(id).heroe;
+                    objetos::entregar(&mut h.mochila, &mut h.almacen_objetos, &mr.objetos, objetos::Pieza::del_catalogo("vale_contrato_7d"), 1).expect("el vale está en el catálogo");
+                }
                 Ok(vec![id])
             }
             Comando::ReclutarTropa { asentamiento, heroe, tropa } => self.reclutar_en_plaza(t, p, *asentamiento, *heroe, *tropa),
+            Comando::ReponerCedida { heroe, escuadra } => self.reponer_cedida(t, p, *heroe, *escuadra),
             Comando::GuardarLoadout { heroe, loadout, nombre, escuadras, activo } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 self.exigir_nombre_de_jugador(nombre, "un loadout", rechazos::LOADOUT_NOMBRE_LARGO, rechazos::LOADOUT_NOMBRE_CONTROL)?;
@@ -460,6 +495,7 @@ impl Nucleo {
                     }
                     Ubicacion::Desconectado(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "se sale del mundo desconectándose".into())),
                     Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "en un pueblo o una avanzada se entra con `entrarEnPueblo` o `entrarEnAvanzada`".into())),
+                    Ubicacion::Caravana(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "en una caravana se entra con `anadirMercenarioACaravana`".into())),
                 }
                 let h = self.heroe_mut(*heroe);
                 if h.heroe.presencia.ubicacion == *ubicacion {
@@ -485,7 +521,7 @@ impl Nucleo {
     }
 
     /// `reclutarTropa` (Heroe_Y_Tropa §11): la cadena de condiciones de `militar::reclutamiento` contra la plaza real. El resumen de la plaza (pool
-    /// por clase, «Leva Forzosa», lo que come la población) sale de su economía; los soldados del campamento, de sus residentes.
+    /// por clase y «Leva Forzosa») sale de su economía. Desde el 2026-12-02 no pide reserva de trigo: la tropa nueva va a la base del héroe, que no come de la plaza.
     fn reclutar_en_plaza(&mut self, t: Instante, p: &Peticion, asentamiento: u64, heroe: u64, tropa: Tropa) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let mr = self.estado.reglas.economia.militar.clone();
@@ -507,10 +543,9 @@ impl Nucleo {
         }
         let tecnologia_adoptada = self.tiene_tecnologia(faccion, &mr.tropas.tropa(tropa).tecnologia);
         let columna = if reside { None } else { self.columna_que_lleva(heroe) };
-        let soldados = self.soldados_del_campamento(asentamiento);
         let radio = self.estado.asentamientos.get(&asentamiento).map_or(0, |a| self.radio_de_plaza(a));
         let resumen = self
-            .con_exterior(asentamiento, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas, x))
+            .con_exterior(asentamiento, t, |eco, x| eco.resumen_de_reclutamiento(x.reglas))
             .ok_or_else(|| Respuesta::rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado", v))?;
         let Estado { militar, asentamientos, ejercitos, siguiente_id, .. } = &mut self.estado;
         let plaza = asentamientos.get_mut(&asentamiento).expect("existe");
@@ -524,8 +559,6 @@ impl Nucleo {
             poblacion: &mut eco.poblacion,
             disponibles: resumen.disponibles,
             factor_costo: resumen.factor_costo,
-            consumo_poblacion: resumen.consumo_poblacion,
-            soldados_en_el_campamento: soldados,
         };
         let pedido = Pedido { heroe: &mut militar.heroes.get_mut(&heroe).expect("existe").heroe, tropa, permiso, reside, tecnologia_adoptada, distancia_de_columna: &distancia, columna };
         let hecho = reclutamiento::reclutar(
@@ -563,6 +596,100 @@ impl Nucleo {
             vec![("heroe", heroe as i64), ("tropa", crate::codec_militar::tropa_a_u8(tropa) as i64), ("origen", hecho.origen as i64), ("reclutados", hecho.cantidad), ("escuadra", hecho.escuadra as i64), ("nueva", hecho.nueva as i64)],
         );
         Ok(if hecho.nueva { vec![hecho.escuadra] } else { vec![] })
+    }
+
+    /// `reponerCedida` (playtest del 2026-12-07, §4): repone hasta completa una escuadra propia cedida, desde donde esté el héroe. Pide lo mismo que reclutar esa tropa en su residencia (tecnología, edificio,
+    /// población o reclutas) salvo estar dentro y la columna a la puerta; paga de su almacén personal y los soldados aparecen al instante donde está la escuadra.
+    fn reponer_cedida(&mut self, t: Instante, p: &Peticion, heroe: u64, escuadra: u64) -> Result<Vec<u64>, Respuesta> {
+        use rechazos::*;
+        self.autorizar_heroe(p, heroe, false)?;
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
+        let mr = self.estado.reglas.economia.militar.clone();
+        let h = &self.heroe(heroe).expect("autorizado").heroe;
+        let s = h.escuadra(escuadra).ok_or_else(|| rechazo(ESCUADRA_AJENA, "la escuadra no es tuya"))?.clone();
+        if s.prestada.is_some() {
+            return Err(rechazo(ESCUADRA_PRESTADA, "la tropa prestada no es tuya"));
+        }
+        if !matches!(s.contenedor, Contenedor::Plaza(_) | Contenedor::Pueblo(_) | Contenedor::Avanzada(_) | Contenedor::Escolta(_)) {
+            return Err(rechazo(ESCUADRA_NO_CEDIDA, "la escuadra no está cedida: en tu base se repone reclutando"));
+        }
+        if s.reserva_batalla.is_some() {
+            return Err(rechazo(ESCUADRA_EN_BATALLA, "la escuadra está reservada para una batalla"));
+        }
+        let (tropa, faltan) = (s.tropa, mr.tropas.tropa(s.tropa).unidades - s.cantidad);
+        if faltan <= 0 {
+            return Err(rechazo(RECLUTAMIENTO_AL_TOPE, "la escuadra ya está completa"));
+        }
+        let (costo, gasto) = self.reposicion_en_residencia(heroe, tropa, faltan, t).map_err(|(c, m)| Respuesta::rechazo(c, &m, v))?;
+        if costo.iter().any(|&(r, n)| comercio::de(&self.heroe(heroe).expect("autorizado").almacen_personal, r) < n) {
+            let (c, m) = if matches!(gasto, Gasto::Poblacion(..)) { (RECLUTAMIENTO_SIN_RECURSOS, "tu almacén personal no cubre el coste") } else { (MERCENARIOS_SIN_ORO, "tu almacén personal no tiene el oro") };
+            return Err(rechazo(c, m));
+        }
+        let personal = &mut self.heroe_mut(heroe).almacen_personal;
+        costo.iter().for_each(|&(r, n)| super::a_mano::quitar(personal, r, n));
+        match gasto {
+            Gasto::Poblacion(a, origen) => {
+                let eco = &mut self.estado.asentamientos.get_mut(&a).expect("existe").economia;
+                match origen {
+                    Origen::Pesants => eco.poblacion.pesants -= faltan,
+                    Origen::Artesanos => eco.poblacion.artesanos -= faltan,
+                    Origen::Nobleza => eco.poblacion.nobleza -= faltan,
+                }
+                self.tr.tocar(Clase::Asentamiento, a);
+            }
+            Gasto::Reclutas(c, quedan) => {
+                self.estado.militar.reclutas.insert(c, militar::mercenarios::Reclutas { poblacion: quedan, en: t });
+                self.tr.tocar(Clase::Campamento, u64::from(c));
+            }
+        }
+        self.heroe_mut(heroe).heroe.escuadra_mut(escuadra).expect("la acabamos de leer").cantidad += faltan;
+        self.tr.tocar(Clase::Escuadra, escuadra);
+        self.contar(t, tecnologia::contador::reclutamiento(tropa.nombre(), mr.tropas.tropa(tropa).edificio, faltan as u64, false));
+        self.avance_de_reclutamiento(t, heroe, mr.tropas.tropa(tropa).edificio, faltan as u64, false);
+        let coste = Dato::Lista(costo.iter().map(|&(r, n)| Dato::Lista(vec![Dato::Texto(r.nombre().into()), Dato::Numero(n)])).collect());
+        let datos = vec![("heroe", heroe as i64), ("escuadra", escuadra as i64), ("soldados", faltan)];
+        self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![heroe], valores: vec![("coste", coste)], ..EventoNucleo::nuevo("escuadra.repuesta_a_distancia", t, datos) });
+        Ok(vec![])
+    }
+
+    /// Lo que costaría reponer `faltan` soldados de `tropa` desde la residencia del héroe, y de dónde sale la gente, con todas las condiciones menos el pago (tecnología, edificio, población o reclutas;
+    /// playtest del 2026-12-07, §4). Lo usan la orden y el precio que enseña la proyección.
+    pub(crate) fn reposicion_en_residencia(&self, heroe: u64, tropa: Tropa, faltan: i64, t: Instante) -> Result<(asentamiento::Costo, Gasto), (&'static str, String)> {
+        use rechazos::*;
+        let mr = &self.estado.reglas.economia.militar;
+        match self.heroe(heroe).and_then(|h| h.heroe.residencia).ok_or((HEROE_SIN_RESIDENCIA, "sin residencia no hay almacén personal".to_owned()))? {
+            Residencia::Asentamiento(a) => {
+                let a = u64::from(a);
+                let plaza = self.estado.asentamientos.get(&a).ok_or((ASENTAMIENTO_DESCONOCIDO, ids::asentamiento(a)))?;
+                let adoptada = self.tiene_tecnologia(plaza.faccion, &mr.tropas.tropa(tropa).tecnologia);
+                let resumen = plaza.economia.resumen_de_reclutamiento(&self.estado.reglas.economia.datos);
+                let hecha = reclutamiento::reponer_a_distancia(mr, tropa, faltan, adoptada, &plaza.economia.edificios, resumen.disponibles, resumen.factor_costo).map_err(rechazo_de_reclutamiento)?;
+                Ok((hecha.costo, Gasto::Poblacion(a, hecha.origen)))
+            }
+            Residencia::Campamento(c) => {
+                if !self.tropas_del_campamento(c).is_some_and(|o| o.contains(&tropa)) {
+                    return Err((MERCENARIOS_TROPA_NO_DISPONIBLE, "el campamento no ofrece esa tropa".into()));
+                }
+                let hay = self.reclutas_de(c).actual(mr, mr.mercenarios.viviendas, t);
+                if hay < faltan * 1_000 {
+                    return Err((MERCENARIOS_SIN_RECLUTAS, format!("hacen falta {faltan} reclutas y el campamento tiene {}", hay / 1_000)));
+                }
+                let (factor, sin_asentamientos) = self.condiciones_de_recluta(heroe, t);
+                Ok((vec![(Recurso::Oro, militar::mercenarios::precio(mr, mr.tropas.tropa(tropa), faltan, factor, sin_asentamientos))], Gasto::Reclutas(c, hay - faltan * 1_000)))
+            }
+        }
+    }
+
+    /// El precio de reponer a distancia la escuadra `e` de un héroe si hoy pasaría todo menos el pago: cedida, no prestada, no reservada, con soldados que faltan y con lo que pide su residencia.
+    /// Vacío si no se puede. Lo enseña la proyección (`Escuadron.precio_reponer`).
+    pub(crate) fn precio_de_reponer_cedida(&self, e: &militar::escuadra::Escuadra) -> asentamiento::Costo {
+        let faltan = self.estado.reglas.economia.militar.tropas.tropa(e.tropa).unidades - e.cantidad;
+        let cedida = matches!(e.contenedor, Contenedor::Plaza(_) | Contenedor::Pueblo(_) | Contenedor::Avanzada(_) | Contenedor::Escolta(_));
+        if !cedida || e.prestada.is_some() || e.reserva_batalla.is_some() || faltan <= 0 {
+            return Vec::new();
+        }
+        self.reposicion_en_residencia(e.heroe, e.tropa, faltan, self.estado.ahora).map(|(c, _)| c).unwrap_or_default()
     }
 
     // ───────────────────────────── Guarnición de visita (Heroe_Y_Tropa §7, 2026-11-04) ─────────────────────────────
@@ -646,7 +773,7 @@ impl Nucleo {
     /// ¿Guarnece la escuadra `escuadra` del héroe la plaza `plaza`? La dejada de visita (`Contenedor::Plaza`) o, si reside en ella, la de su campamento asignada a la guarnición.
     fn guarnece_la_plaza(&self, heroe: u64, escuadra: u64, plaza: u64) -> bool {
         let Some(h) = self.heroe(heroe) else { return false };
-        let reside = h.heroe.residencia == Some(Residencia::Asentamiento(plaza as u32));
+        let reside = self.reside_como_miembro(heroe, plaza as u32);
         h.heroe.escuadra(escuadra).is_some_and(|s| s.contenedor == Contenedor::Plaza(plaza) || reside && s.contenedor == Contenedor::Campamento && s.en_guarnicion)
     }
 
@@ -654,7 +781,7 @@ impl Nucleo {
     /// asignada a la guarnición (la misma que la de dentro, con su cupo por héroe, contando también lo que dejó de visita); si no, queda de visita (`Contenedor::Plaza`) como la que deja
     /// quien está dentro sin residir.
     fn guarnecer_desde_la_puerta(&mut self, t: Instante, heroe: u64, plaza: u64, cid: u64, escuadra: u64) -> Result<(), Respuesta> {
-        if self.heroe(heroe).expect("existe").heroe.residencia != Some(Residencia::Asentamiento(plaza as u32)) {
+        if !self.reside_como_miembro(heroe, plaza as u32) {
             return self.dejar_de_visita(t, heroe, plaza, cid, escuadra);
         }
         let v = self.estado.version;
@@ -720,7 +847,7 @@ impl Nucleo {
         if h.presencia.ubicacion != Ubicacion::Asentamiento(plaza as u32) {
             return Err(rechazo(rechazos::GUARNICION_NO_ESTAS_DENTRO, format!("para recogerla hay que estar dentro de {}", ids::asentamiento(plaza))));
         }
-        if h.residencia == Some(Residencia::Asentamiento(plaza as u32)) {
+        if self.reside_como_miembro(heroe, plaza as u32) {
             self.poner_escuadras_en(&[heroe], &[escuadra], Contenedor::Campamento, t);
             self.tr.tocar(Clase::Escuadra, escuadra);
             return Ok(());
@@ -764,6 +891,28 @@ impl Nucleo {
             if self.estado.asentamientos.get(&x).is_none_or(|a| Some(a.faccion) != faccion) {
                 self.liberar_guarnicion_de_visita(x, |h| h.heroe.id == heroe);
             }
+        }
+    }
+
+    /// `heroe` acaba de cambiar de Facción: sus escuadras cedidas como escolta a caravanas cuyo origen ya no es de su Facción vuelven a su campamento, sin viaje, como la tropa
+    /// prestada al mudarse (2026-12-01: el mercenario que acababa su contrato seguía escoltando las caravanas de la Facción que dejó).
+    pub(super) fn escolta_tras_cambiar_de_faccion(&mut self, heroe: u64) {
+        let Some(h) = self.heroe(heroe) else { return };
+        let faccion = h.faccion;
+        let ajenas: Vec<(u64, u64)> = h
+            .heroe
+            .escuadras
+            .iter()
+            .filter_map(|e| if let Contenedor::Escolta(c) = e.contenedor { Some((e.id, c)) } else { None })
+            .filter(|&(_, c)| self.estado.comercio.caravana(c).and_then(|k| self.estado.asentamientos.get(&u64::from(k.origen))).is_none_or(|a| Some(a.faccion) != faccion))
+            .collect();
+        for (id, c) in ajenas {
+            self.heroe_mut(heroe).heroe.escuadra_mut(id).expect("es suya").contenedor = Contenedor::Campamento;
+            if let Some(i) = self.estado.comercio.posicion_caravana(c) {
+                self.estado.comercio.flota[i].escolta.retain(|x| x.id != id);
+                self.tr.tocar(Clase::Caravana, c);
+            }
+            self.tr.tocar(Clase::Heroe, heroe);
         }
     }
 
@@ -945,67 +1094,48 @@ impl Nucleo {
 
     // ───────────────────────────── La ración de la guarnición ─────────────────────────────
 
-    /// Lo que comería la guarnición de la plaza en el próximo minuto (2026-11-19), por recurso, con las reglas de [`Nucleo::alimentar_guarnicion`] y sin tocar nada: de cada bien suyo
-    /// no pausado, su ración con lo que quede en el almacén después de `ya_comido` (lo de la población, que come antes); del trigo, lo que falte hasta la ración entera, aunque no lo
-    /// haya. Vacía sin soldados.
+    /// Lo que comería la guarnición de la plaza en el próximo minuto (2026-11-19), por recurso, con las reglas de [`Nucleo::alimentar_guarnicion`] y sin tocar nada: su ración
+    /// dividida por la saciedad de la plaza, de los básicos no pausados con lo que quede en el almacén después de `ya_comido` (lo de la población, que come antes). Vacía sin soldados.
     pub fn comida_de_guarnicion(&self, plaza: u64, ya_comido: &[(asentamiento::Recurso, Mil)]) -> Vec<(asentamiento::Recurso, Mil)> {
-        use asentamiento::Recurso;
         let (racion, _) = self.residentes_en_el_paso(plaza);
         let Some(a) = self.estado.asentamientos.get(&plaza).filter(|_| racion > 0) else { return vec![] };
-        let datos = &self.estado.reglas.economia.datos.poblacion;
-        let soldados = racion / self.estado.reglas.economia.militar.militar.racion_por_soldado.max(1);
-        let mut consumido = 0;
-        let mut out = vec![];
-        for r in datos.guarnicion.iter().copied().filter(|b| !a.economia.consumo_pausado.contains(b)) {
-            let pedido = datos.bienes.iter().find(|b| b.recurso == r).map_or(0, |b| asentamiento::datos::por(soldados * 1000, b.racion));
-            let queda = a.economia.almacen.disponible(r) - ya_comido.iter().filter(|(x, _)| *x == r).map(|(_, n)| n).sum::<Mil>();
-            let toma = pedido.min(racion - consumido).min(queda.max(0));
-            if toma > 0 {
-                out.push((r, toma));
-                consumido += toma;
-            }
+        let datos = &self.estado.reglas.economia.datos;
+        let mut queda = a.economia.almacen.clone();
+        for &(r, n) in ya_comido {
+            queda.consumir(r, n);
         }
-        if racion > consumido {
-            out.push((Recurso::Trigo, racion - consumido));
-        }
-        out
+        comida_de_basicos(&datos.poblacion, &a.economia.consumo_pausado, &queda, razon(racion, a.economia.saciedad(datos)))
     }
 
     /// La guarnición de la plaza come en el paso de su minuto, justo después de la población (Reloj_Y_Eventos §2: la población come antes que las
-    /// tropas): toma del almacén, hasta su ración, la de cada bien de `BIENES_DE_CONSUMO.guarnicion` (la carne, a la ración por cabeza del bloque) y el trigo
-    /// el resto, a la vez, como la población (2026-11-11); con la ración entera la moral de cada escuadra sube y, sin ella, baja; con la moral a 0
-    /// desertan `ceil(5 %)` de los soldados. `racion` es la del `Exterior` del mismo paso (`residentes_en_el_paso`): una plaza sin residentes con tropa no hace nada. No programa ningún evento.
-    pub(super) fn alimentar_guarnicion(&mut self, plaza: u64, t: Instante, racion: Mil) {
+    /// tropas): toma del almacén, de los básicos no pausados a partes iguales (los que faltan los ponen los demás), su ración dividida por la `saciedad` que la
+    /// población tuvo en este mismo paso (Consumo_Y_Saciedad §5), y sin acompañamiento; con la ración entera la moral de cada escuadra sube y, sin ella, baja; con la moral a 0
+    /// desertan `ceil(5 %)` de los soldados. `racion` es la del `Exterior` del mismo paso (`residentes_en_el_paso`): una plaza sin guarnición no hace nada. Comen sus [`Nucleo::comensales`] (2026-12-02). No programa ningún evento.
+    pub(super) fn alimentar_guarnicion(&mut self, plaza: u64, t: Instante, racion: Mil, saciedad: i64) {
         if racion == 0 {
             return;
         }
         let mr = self.estado.reglas.economia.militar.clone();
-        let mut bienes = self.estado.reglas.economia.datos.poblacion.guarnicion.clone();
+        let comensales: Vec<(u64, u64)> = self.comensales(plaza).iter().map(|&(h, e)| (h, e.id)).collect();
         let Estado { militar, asentamientos, reglas, .. } = &mut self.estado;
         let Some(a) = asentamientos.get_mut(&plaza) else { return };
-        // La carne pausada (`pausarConsumo`, 2026-11-10) tampoco la come la guarnición: se guarda entera.
-        bienes.retain(|b| !a.economia.consumo_pausado.contains(b));
-        let almacen = &mut a.economia.almacen;
-        // Como la población (2026-11-11, decisión del autor): cada bien de la guarnición tiene su ración por soldado (la de `BIENES_DE_CONSUMO`, la misma que por
-        // habitante) y se come a la vez que el trigo, que pone el resto de la ración; antes la guarnición comía toda la carne que podía y después trigo.
-        let soldados = racion / mr.militar.racion_por_soldado.max(1);
-        let raciones = &reglas.economia.datos.poblacion.bienes;
-        let pedido = |r: Recurso| if r == Recurso::Trigo { racion } else { raciones.iter().find(|b| b.recurso == r).map_or(0, |b| asentamiento::datos::por(soldados * 1000, b.racion)) };
+        let necesidad = razon(racion, saciedad);
+        a.economia.tendencia.necesidad_guarnicion = necesidad;
         let mut consumido = 0;
-        for recurso in bienes.into_iter().chain([Recurso::Trigo]) {
-            let comido = almacen.consumir(recurso, pedido(recurso).min(racion - consumido)); // flujo por minuto: la fracción va al resto oculto
+        for (recurso, toma) in comida_de_basicos(&reglas.economia.datos.poblacion, &a.economia.consumo_pausado, &a.economia.almacen, necesidad) {
+            let comido = a.economia.almacen.consumir(recurso, toma); // flujo por minuto: la fracción va al resto oculto
             // Lo que come la guarnición es parte del paso de minuto: cuenta en la tendencia «+N/min» de cada recurso que come.
             a.economia.tendencia.almacen[recurso.indice()] -= comido;
             a.economia.tendencia.consumido[recurso.indice()] += comido;
+            a.economia.tendencia.comida_guarnicion[recurso.indice()] += comido;
             consumido += comido;
         }
         // La parte de la ración que se pudo dar (ppm): con ella entera la moral sube y con menos baja en proporción a lo que faltó.
-        let suministro = consumido * UNO / racion;
-        let ids: Vec<u64> = militar.residentes_de(plaza).map(|h| h.heroe.id).collect();
+        let suministro = razon(consumido, necesidad).min(UNO);
         let mut deserciones = Vec::new();
-        for id in ids {
+        for (id, escuadra) in comensales {
             self.tr.tocar(Clase::Heroe, id);
-            for e in militar.heroes.get_mut(&id).expect("existe").heroe.escuadras.iter_mut().filter(|e| come_de_la_plaza(e) && e.cantidad > 0) {
+            for e in militar.heroes.get_mut(&id).expect("existe").heroe.escuadras.iter_mut().filter(|e| e.id == escuadra && e.cantidad > 0) {
                 e.paso_de_hambre(&mr, t, suministro);
                 let desertores = e.desertar(&mr, t);
                 if desertores > 0 {

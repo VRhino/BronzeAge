@@ -140,14 +140,14 @@ mod pruebas {
     fn el_precio_de_un_manufacturado_sale_de_su_receta() {
         let r = Reglas::cargar().precio;
         let en_base = |rec| precio_referencia(&r, rec, 500_000);
-        // Receta más barata de cada bien, a precio base (madera 1, ganado 2, cobre 3, estaño 6, hierro 4), en ppm de oro por unidad.
+        // Receta más barata de cada bien, a precio base (madera 1, piel 2, cobre 3, estaño 6, hierro 4), en ppm de oro por unidad.
         assert_eq!(en_base(Recurso::ArmaMadera), 2_000_000, "2 de madera");
         assert_eq!(en_base(Recurso::LingoteCobre), 6_000_000, "2 de cobre");
         assert_eq!(en_base(Recurso::LingoteEstano), 30_000_000, "5 de estaño");
         assert_eq!(en_base(Recurso::LingoteHierro), 9_000_000, "2 de hierro y 1 de madera");
         assert_eq!(en_base(Recurso::LingoteBronce), 21_600_000, "1,6 de lingote de cobre y 0,4 de estaño: se resuelve en cadena");
         assert_eq!(en_base(Recurso::ArmaCobre), 7_000_000, "un lingote de cobre y 1 de madera");
-        assert_eq!(en_base(Recurso::Cuero), 500_000, "la receta de la Curtiduría nivel 3 (0,25 de ganado) es la más barata");
+        assert_eq!(en_base(Recurso::Cuero), 500_000, "la receta de la Curtiduría nivel 3 (0,25 de piel) es la más barata");
         assert_eq!(en_base(Recurso::ArmaduraBasica), 2_500_000, "5 de cuero");
         assert_eq!(en_base(Recurso::ArmaduraBronce), 21_600_000 + 5 * 3_500_000, "un lingote de bronce y 5 de cuero de calidad");
         // Comercio_Caravanas §3.1: el aceite de sésamo tiene el precio del aceite (de oliva): 2 de sésamo y 2 de aceituna, a 1,5.

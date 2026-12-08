@@ -36,7 +36,7 @@
 //! el edificio, la elección sigue.
 
 use super::combates::{caidos, DefensoresDeDentro};
-use super::contratos::Desenlace;
+use super::contratos::puerta::Desenlace;
 use super::dentro::{MOTIVO_DESTRUIDO, MOTIVO_RUINA};
 use super::*;
 use crate::estado::{SucesoCombate, PRIO_ASENTAMIENTO, PRIO_UMBRAL};
@@ -53,7 +53,6 @@ use combate::botin::CarroDeColumna;
 use combate::resolucion::Bando;
 use militar::catalogo::Tropa;
 use militar::escuadra::{Contenedor, Escuadra};
-use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
 use militar::{liderazgo, racion, reclutamiento, total, Carga as Mercancia};
 use std::collections::BTreeMap;
@@ -157,6 +156,29 @@ impl Nucleo {
         let entidad = entidad_avanzada(id);
         let huella = self.avanzada(id).map_or(0, |(_, v)| self.radio_de_avanzada(v));
         self.espacio.rejilla.apuntar_con_huella(entidad, self.estado.generaciones.actual(entidad), &plan_quieto(posicion, self.estado.ahora, 0), huella);
+    }
+
+    /// `heroe` acaba de cambiar de Facción: sus escuadras en avanzadas que ya no son de su Facción vuelven a su campamento, como en los pueblos (el temporal que guardaba una
+    /// avanzada la guarnecía sin residir en su madre, y al acabar su contrato no se muda: nada más la soltaba).
+    pub(super) fn guarnicion_de_avanzadas_tras_cambiar_de_faccion(&mut self, heroe: u64) {
+        let Some(h) = self.heroe(heroe) else { return };
+        let faccion = h.faccion;
+        let ajenas: std::collections::BTreeSet<u64> = h
+            .heroe
+            .escuadras
+            .iter()
+            .filter_map(|e| if let Contenedor::Avanzada(x) = e.contenedor { Some(x) } else { None })
+            .filter(|&x| self.avanzada(x).and_then(|(madre, _)| madre).and_then(|m| self.estado.asentamientos.get(&m)).is_none_or(|a| Some(a.faccion) != faccion))
+            .collect();
+        if ajenas.is_empty() {
+            return;
+        }
+        for e in self.heroe_mut(heroe).heroe.escuadras.iter_mut().filter(|e| matches!(e.contenedor, Contenedor::Avanzada(x) if ajenas.contains(&x))) {
+            e.contenedor = Contenedor::Campamento;
+            e.en_guarnicion = false;
+        }
+        self.tr.tocar(Clase::Heroe, heroe);
+        self.tr.tocar_todos(Clase::Avanzada, ajenas);
     }
 
     /// Las escuadras de jugadores dejan la avanzada y vuelven al campamento de su héroe, con 0 soldados si la causa es una derrota (Doc 5.15.2b). Devuelve cuántas.
@@ -579,7 +601,7 @@ impl Nucleo {
             return Err(rechazo(rechazos::AVANZADA_NO_OPERATIVA, "solo se guarnece una avanzada operativa".into()));
         }
         let h = &self.heroe(heroe).expect("existe").heroe;
-        if h.residencia != Some(Residencia::Asentamiento(madre as u32)) && !self.guarda_la_avanzada(heroe, avanzada) {
+        if !self.reside_como_miembro(heroe, madre as u32) && !self.guarda_la_avanzada(heroe, avanzada) {
             return Err(rechazo(rechazos::AVANZADA_NO_RESIDES, "solo los héroes residentes de la plaza madre, o un mercenario con la orden de guardarla, guarnecen sus avanzadas".into()));
         }
         if escuadras.is_empty() {

@@ -68,6 +68,7 @@ mod cronica;
 mod dentro;
 mod diplomacia;
 mod encargos;
+mod escolta_mercenaria;
 mod equipo;
 mod espacio;
 mod experiencia;
@@ -92,6 +93,7 @@ mod puerta;
 mod residentes;
 mod rios;
 mod salidas;
+mod sequito;
 mod taberna;
 mod logros;
 mod lugar;
@@ -254,7 +256,7 @@ pub struct Nucleo {
     mundo_hash: String,
     semilla: u64,
     generadores: Vec<Box<dyn GeneradorDeEventos>>,
-    geografia: Option<zonas::Geografia>,
+    geografia: Option<Arc<zonas::Geografia>>,
     reloj: Option<RelojCompartido>,
     /// El directorio de nombres de héroe de las sesiones (`servidor::NombresHeroes`), si las hay: se le apunta cada nombre nuevo.
     nombres: Option<servidor::NombresHeroes>,
@@ -287,8 +289,14 @@ pub struct Nucleo {
     recuperado: bool,
     /// Memos del viaje de las caravanas (rutas y atracción de la red): funciones puras del estado, no entran en el hash ni en las fotos.
     cache: viaje::CacheViaje,
+    /// La planta de cada campamento ya trazada (`planta_de_campamento`): función pura de las reglas, la semilla y su índice, y trazarla cuesta del orden de 1 ms. Se pedía una vez por
+    /// sesión en cada cambio del campamento (escalado, 2026-12-08). No entra en el hash ni en las fotos.
+    plantas: std::sync::RwLock<BTreeMap<u32, Arc<crate::urbanismo::PlantaCampamento>>>,
     /// El espacio del mundo (rejilla de encuentros y perseguidores): se reconstruye del estado, no entra en el hash ni en las fotos.
     espacio: espacio::Espacio,
+    /// La versión que trae la última suma de un hecho a los contadores de los logros (`contar`, `subir_record`): suben sin tocar nada del `HEROE`, y quien reanuda desde antes los recibe
+    /// (2026-12-02). No se persiste: tras parar, quien reanuda desde antes recibe la foto.
+    contadores_en: u64,
     /// Las columnas que están rehaciendo su plan por una persecución en este instante (para no repetir una en la misma cascada). Vacío entre órdenes.
     siguiendo: Vec<u64>,
     /// Las batallas que salieron del estado al cumplir su retención y aún no recogió quien las persiste (`tomar_batallas_retiradas`): no entra en el hash ni
@@ -304,14 +312,116 @@ pub struct Nucleo {
     aparicion_pendiente: std::collections::BTreeSet<u32>,
     /// Los hechos de épica de la transición en curso (`residentes`, 6E: se anotan donde ocurren y se procesan al cerrar la versión). Vacío entre transiciones: no se persiste.
     hechos_epicos: Vec<tecnologia::epicas::Hecho>,
+    /// Mientras es `true`, quien da la orden es el motor y no un jugador: obedece a los mercenarios que él mueve (`autorizar_heroe`; la conducta de `contratos/conducta.rs`). Solo `true` dentro de esa función. No se persiste.
+    motor_manda: bool,
     /// Las plazas con un Aeda itinerante parado en las que la transición en curso pudo dejar algo por revelar (6D, `aedas`: llegó, la plaza cambió de dueño o los Aedas conocieron algo nuevo):
     /// se revela al cerrar la versión. Vacío entre transiciones: no se persiste.
     revelar_pendiente: std::collections::BTreeSet<u64>,
     /// Las entradas de la crónica cerradas y aún no mandadas al hilo de la persistencia. `None` sin persistencia (no se guarda la crónica). No entra en el hash ni en las fotos.
     cronica: Option<Vec<cronica::Apunte>>,
+    /// Lo aplicado desde la última recogida (`tomar_pasos`), para las réplicas que lo repiten (`seguir`). `None` si nadie lo sigue (`publicar_pasos`). No se persiste.
+    pasos: Option<Vec<Paso>>,
+}
+
+/// Lo que el núcleo aplica, en orden, como lo repite una réplica (`Nucleo::seguir`): lo mismo que va al registro del disco (una petición aceptada con su instante, o el paso del tiempo).
+#[derive(Clone, Debug)]
+pub(crate) enum Paso {
+    Peticion(Instante, Peticion),
+    Avance(Instante),
 }
 
 impl Nucleo {
+    /// Una réplica de este núcleo: el mismo estado, lo que el núcleo deriva de él para las sesiones (pertenencias, interiores y ojos), el mismo registro de cambios y las mismas versiones, sin persistencia, reloj ni crónica. Repitiendo los pasos
+    /// del original (`publicar_pasos`, `tomar_pasos`, `seguir`) va por donde él va: quien reparte lee de ella y no del que aplica las órdenes (escalado, paso 2, 2026-12-08).
+    pub(crate) fn replica(&self) -> Nucleo {
+        // Copia y no foto: lo que la foto no lleva (lo que el paso de minuto deja de cada plaza para enseñarlo) también tiene que salir igual de la réplica.
+        let estado = self.estado.clone();
+        let base_registro = self.base_registro;
+        let escritorio = Escritorio::nuevo(self.rutas.nodos());
+        let mut n = Nucleo {
+            estado,
+            ajustes: self.ajustes.clone(),
+            rutas: self.rutas.clone(),
+            escritorio,
+            mundo_hash: self.mundo_hash.clone(),
+            semilla: self.semilla,
+            generadores: self.generadores.iter().map(|g| g.replica()).collect(),
+            geografia: self.geografia.clone(),
+            reloj: None,
+            nombres: None,
+            // Lo tocado y aún sin cerrar en una versión (lo que se sembró al nacer el mundo, por ejemplo) entra en la primera que se cierre: la réplica lo lleva igual.
+            tr: self.tr.clone(),
+            registro: self.registro.clone(),
+            base_registro,
+            versiones: self.versiones.clone(),
+            version_de_arranque: self.version_de_arranque,
+            huellas_auditadas: None,
+            pertenencias: self.pertenencias.clone(),
+            interiores: self.interiores.clone(),
+            ojos: self.ojos.clone(),
+            pertenencias_desde: self.pertenencias_desde,
+            causa_auditada: String::new(),
+            persist: None,
+            proxima_muestra: self.proxima_muestra,
+            metricas: Metricas::default(),
+            avisos: Vec::new(),
+            recuperado: self.recuperado,
+            cache: viaje::CacheViaje::default(),
+            plantas: Default::default(),
+            espacio: espacio::Espacio::nuevo(),
+            contadores_en: self.contadores_en,
+            siguiendo: self.siguiendo.clone(),
+            retiradas: Vec::new(),
+            id_partida: self.id_partida.clone(),
+            uniones_de_memoria: self.uniones_de_memoria.clone(),
+            aparicion_pendiente: self.aparicion_pendiente.clone(),
+            hechos_epicos: self.hechos_epicos.clone(),
+            motor_manda: false,
+            revelar_pendiente: self.revelar_pendiente.clone(),
+            cronica: None,
+            pasos: None,
+        };
+        n.reconstruir_espacio();
+        n.rebasar_auditoria();
+        n
+    }
+
+    /// Con `si`, desde aquí el núcleo guarda lo que aplica para quien lo repite (`tomar_pasos`): las réplicas se sacan justo después. Sin él, deja de guardarlo.
+    pub(crate) fn publicar_pasos(&mut self, si: bool) {
+        self.pasos = si.then(Vec::new);
+    }
+
+    /// Lo aplicado desde la última recogida, en orden: cada avance de la cola y cada petición aceptada.
+    pub(crate) fn tomar_pasos(&mut self) -> Vec<Paso> {
+        self.pasos.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// El núcleo acaba de procesar su cola hasta `t` por su cuenta (un pulso, o antes de mirar una orden): la réplica lo hace en el mismo punto, ni antes ni después.
+    fn anotar_avance(&mut self, t: Instante) {
+        if let Some(pasos) = &mut self.pasos {
+            if !matches!(pasos.last(), Some(Paso::Avance(u)) if *u == t) {
+                pasos.push(Paso::Avance(t));
+            }
+        }
+    }
+
+    /// Repite un paso del núcleo original (solo en una réplica). Una petición devuelve su respuesta, que es la del original.
+    pub(crate) fn seguir(&mut self, paso: Paso) -> Option<Respuesta> {
+        match paso {
+            Paso::Peticion(t, p) => {
+                let r = self.aplicar_interno(t, p, None);
+                // Las batallas retiradas las archiva el original; la réplica, sin disco, las iría guardando para nadie.
+                self.retiradas.clear();
+                Some(r)
+            }
+            Paso::Avance(t) => {
+                self.procesar_hasta(t);
+                self.retiradas.clear();
+                None
+            }
+        }
+    }
+
     /// Mundo nuevo, solo en memoria.
     pub fn nuevo(a: Arranque) -> Nucleo {
         let estado = Estado::nuevo(a.reglas.clone(), a.mundo_hash.clone(), a.semilla, a.inicio);
@@ -408,7 +518,7 @@ impl Nucleo {
             mundo_hash: a.mundo_hash,
             semilla: a.semilla,
             generadores: Vec::new(),
-            geografia: a.mundo.map(zonas::Geografia::de),
+            geografia: a.mundo.map(|m| Arc::new(zonas::Geografia::de(m))),
             reloj: None,
             nombres: None,
             tr: Transicion::default(),
@@ -428,15 +538,19 @@ impl Nucleo {
             avisos: Vec::new(),
             recuperado: false,
             cache: viaje::CacheViaje::default(),
+            plantas: Default::default(),
             espacio: espacio::Espacio::nuevo(),
+            contadores_en: 0,
             siguiendo: Vec::new(),
             retiradas: Vec::new(),
             id_partida: None,
             uniones_de_memoria: Vec::new(),
             aparicion_pendiente: Default::default(),
             hechos_epicos: Vec::new(),
+            motor_manda: false,
             revelar_pendiente: Default::default(),
             cronica: None,
+            pasos: None,
         };
         n.reconstruir_espacio();
         n.reiniciar_muestreo();
@@ -466,6 +580,10 @@ impl Nucleo {
     }
     pub fn version(&self) -> u64 {
         self.estado.version
+    }
+    /// La versión que trae la última suma de un hecho a los contadores de los logros (0: ninguna desde que arrancó).
+    pub fn contadores_en(&self) -> u64 {
+        self.contadores_en
     }
     pub fn mundo_hash(&self) -> &str {
         &self.mundo_hash
@@ -551,6 +669,7 @@ impl Nucleo {
     /// Modo acelerado: procesa la cola hasta `t` (inclusive) sin esperar a ningún reloj.
     pub fn avanzar_hasta(&mut self, t: Instante) {
         self.procesar_hasta(t);
+        self.anotar_avance(t);
         let t = self.estado.ahora;
         let toca = self.persist.as_ref().is_some_and(|p| t > p.ultimo_instante_log && t - p.ultimo_instante_log >= self.ajustes.latido_ms);
         if toca {
@@ -637,6 +756,7 @@ impl Nucleo {
             Carga::Tecnologia(suceso) => self.cita_de_tecnologia(suceso, t),
             Carga::Aeda => self.aeda_vence(id, t),
             Carga::Residentes => self.cita_de_residentes(id, t),
+            Carga::Contrato(suceso @ (crate::estado::SucesoContrato::VenceCesion | crate::estado::SucesoContrato::Seguir)) => self.suceso_de_sequito(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Contrato(suceso) => self.suceso_de_contrato(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Encuentro { otra, otra_generacion } => self.encuentro_vence(id, otra, otra_generacion, t),
             Carga::Externa { generador, tipo, a, b } => {
@@ -674,6 +794,7 @@ impl Nucleo {
         self.vigilar_fundaciones(t);
         // Lo que la transición cambió en el mundo puede cumplir o anular la orden de un mercenario o acabar su contrato (Mercenarios_Por_Contrato §6.3 y §7).
         self.vigilar_contratos(t);
+        self.vigilar_sequito(t);
         // Quien entra, sale, se muda o aparca marca el interior de su plaza (solo con sesiones).
         self.marcar_interiores();
         // Una relación que nace o acaba cambia la Liga de todas las Facciones de la de sus dos extremos (5H: viaja en cada Facción).
@@ -681,6 +802,8 @@ impl Nucleo {
         // Las escuadras de un héroe tocado viajan con él.
         let escuadras: Vec<u64> = self.tr.tocados.de(Clase::Heroe).iter().filter_map(|h| self.estado.militar.heroes.get(h)).flat_map(|h| h.heroe.escuadras.iter().map(|e| e.id)).collect();
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
+        // El `HEROE` del comandante enseña lo de cada mercenario de su Séquito (`Heroe.sequito`): lo que toca al mercenario o a una de sus escuadras toca a su comandante.
+        self.tocar_comandantes();
         self.auditar_cambios();
         if self.tr.tocados.esta_vacio() && self.tr.eventos.is_empty() && !forzar {
             return false;
@@ -708,6 +831,7 @@ impl Nucleo {
         }
         let mut eventos = std::mem::take(&mut self.tr.eventos);
         self.tr.arruinadas.clear();
+        self.tr.duenos_de_cedidas.clear();
         // La crónica es una vista de los hechos de la versión (Tecnologia_Aedas §8): sus entradas públicas van con ellos.
         let cronica = self.cronica(&eventos);
         self.apuntar_cronica(v, &cronica);
@@ -741,6 +865,11 @@ impl Nucleo {
     pub fn version_interior(&self, id: u64) -> Option<u64> {
         let eco = &self.estado.asentamientos.get(&id)?.economia;
         Some(((eco.ultimo_minuto - eco.fundado_en) / base::MS_POR_MINUTO).max(0) as u64)
+    }
+
+    /// La suma del último paso de minuto de todas las plazas: cambia cuando alguna da un paso. Con ella las sesiones saben si hay interior nuevo que repartir sin mirar plaza por plaza.
+    pub(crate) fn minutos_dados(&self) -> i64 {
+        self.estado.asentamientos.values().map(|a| a.economia.ultimo_minuto).sum()
     }
 
     // ───────────────────────────── Reglas de las columnas ─────────────────────────────
@@ -828,6 +957,7 @@ impl Nucleo {
         self.evento("ejercito.llega", t, id, Some(ultimo.p), vec![]);
         let heroes: Vec<u64> = self.estado.ejercitos.get(&id).map(|e| e.columna.participantes.iter().map(|p| p.heroe).collect()).unwrap_or_default();
         self.avance_de_heroes(t, &heroes, "llegadas", 1);
+        self.columna_para(&heroes);
     }
 
     fn umbral(&mut self, id: u64, objetivo: Mil, t: Instante) {
@@ -907,6 +1037,7 @@ impl Nucleo {
         }
         let t = t.max(self.estado.ahora);
         self.procesar_hasta(t);
+        self.anotar_avance(t);
         if self.ajustes.auditar_cambios {
             self.causa_auditada = format!("la orden {:?}", p.comando);
         }
@@ -934,6 +1065,9 @@ impl Nucleo {
                 self.metricas.ordenes_aceptadas += 1;
                 self.estado.recordar(&p.actor, &p.peticion_id, r.version_tras);
                 self.registrar(t, ENTRADA_PETICION, p.codificar());
+                if let Some(pasos) = &mut self.pasos {
+                    pasos.push(Paso::Peticion(t, p));
+                }
             }
             Resultado::Rechazada { .. } => self.metricas.ordenes_rechazadas += 1,
             Resultado::SinCambios => self.metricas.ordenes_sin_cambios += 1,
@@ -1064,6 +1198,7 @@ impl Nucleo {
             | Comando::AlternarAutoConstruccion { .. }
             | Comando::AlternarReceta { .. }
             | Comando::PausarConsumo { .. }
+            | Comando::ElegirPoliticaAlimentaria { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
             | Comando::ActivarPolitica { .. } => match self.ejecutar_economia(t, p) {
@@ -1154,8 +1289,7 @@ impl Nucleo {
             | Comando::MoverCargaAparcada { .. }
             | Comando::EnviarCaravanaAlOrigen { .. }
             | Comando::EntregarDeCaravana { .. }
-            | Comando::AdjuntarCaravana { .. }
-            | Comando::AparcarCaravana { .. } => match self.ejecutar_flota(t, p) {
+            | Comando::AdjuntarCaravana { .. } => match self.ejecutar_flota(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
                 Err(r) => return r,
@@ -1175,15 +1309,35 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
-            Comando::OfrecerseComoMercenario { .. }
-            | Comando::RetirarOferta { .. }
-            | Comando::ContratarMercenario { .. }
+            Comando::ContratarMercenario { .. }
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
             | Comando::MudarMercenario { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }
-            | Comando::ReclamarPremioDeRango { .. } => match self.ejecutar_contratos(t, p) {
+            | Comando::ConfigurarRenovacion { .. }
+            | Comando::Juramentar { .. }
+            | Comando::ElegirPremioDeTropa { .. }
+            | Comando::ElegirPiezaDeMercenario { .. }
+            | Comando::AnadirMercenarioACaravana { .. }
+            | Comando::QuitarMercenarioDeCaravana { .. }
+            | Comando::EntrarEnCaravana { .. }
+            | Comando::RepartirPuntosDeMercenario { .. } => match self.ejecutar_contratos(t, p) {
+                Ok(ids) => creadas.extend(ids),
+                Err(r) => return r,
+            },
+            Comando::PriorizarSequito { .. }
+            | Comando::ProponerCesion { .. }
+            | Comando::ResponderCesion { .. }
+            | Comando::AcabarCesion { .. }
+            | Comando::EquiparAMercenario { .. }
+            | Comando::FijarLoadoutDeMercenario { .. }
+            | Comando::SoltarEquipoDeMercenario { .. }
+            | Comando::SoltarLoadoutDeMercenario { .. }
+            | Comando::RecogerDeLaConsigna { .. }
+            | Comando::AnadirAlEjercito { .. }
+            | Comando::ReponerMercenario { .. }
+            | Comando::QuitarDelEjercito { .. } => match self.ejecutar_sequito(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
@@ -1194,6 +1348,7 @@ impl Nucleo {
             | Comando::RepartirPuntos { .. }
             | Comando::OrdenarEscuadras { .. }
             | Comando::ElegirFormacion { .. }
+            | Comando::ReponerCedida { .. }
             | Comando::AsignarGuarnicion { .. }
             | Comando::RetirarGuarnicion { .. }
             | Comando::PasarAViveres { .. }
@@ -1262,7 +1417,7 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
-            Comando::DesignarCapital { .. } | Comando::RenombrarAsentamiento { .. } => match self.ejecutar_capital_y_nombre(t, p) {
+            Comando::DesignarCapital { .. } | Comando::RenombrarAsentamiento { .. } | Comando::RenombrarPueblo { .. } => match self.ejecutar_capital_y_nombre(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
@@ -1341,6 +1496,7 @@ impl Nucleo {
             | Comando::DestruirPueblo { .. }
             | Comando::CancelarObraDePueblo { .. }
             | Comando::ReponerCarro { .. }
+            | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
             | Comando::MejorarAldea { .. } => match self.ejecutar_pueblos(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),

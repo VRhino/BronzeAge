@@ -80,7 +80,7 @@ fn faccion_de_plaza(e: &Estado, plaza: u64) -> Option<Ambito> {
 /// del objetivo, que ya lleva su política (`Faccion::marcas`), y no gasta nada en la que no tiene ninguno.
 fn mercenarios_con_objetivo(e: &Estado, faccion: u32, o: Objetivo) -> Vec<Ambito> {
     let marcados = e.politica.facciones.get(faccion).into_iter().flat_map(|f| f.marcas.keys().copied());
-    heroes_de(e, marcados.filter(|m| e.contratos.contratos.get(m).is_some_and(|c| c.objetivo == o || c.orden.is_some_and(|x| x.objetivo == o))))
+    heroes_de(e, marcados.filter(|&m| e.mercenario_con_objetivo(m, o)))
 }
 
 /// Los ámbitos a los que pertenece la entidad `(clase, id)` ahora, ordenados y sin repetir. Vacío si ya no existe. `Escuadra` no se pregunta por su id (no se sabe de quién es sin
@@ -100,7 +100,7 @@ pub fn de(e: &Estado, clase: Clase, id: u64) -> Vec<Ambito> {
         Clase::Caravana => {
             if let Some(c) = e.comercio.caravana(id) {
                 let en_columna = e.ejercitos.values().find(|x| x.caravanas_adjuntas.contains(&id)).into_iter().flat_map(|x| x.columna.participantes.iter().map(|p| p.heroe));
-                v = heroes_de(e, en_columna.chain(c.escolta.iter().map(|s| s.heroe)));
+                v = heroes_de(e, en_columna.chain(c.escolta.iter().map(|s| s.heroe)).chain(c.escolta_mercenarios.iter().copied()));
                 let duena = faccion_de_plaza(e, u64::from(c.origen));
                 v.extend(duena);
                 if let Some(Ambito::Faccion(f)) = duena {

@@ -252,6 +252,11 @@ pub(crate) mod pruebas {
         e.sumar(&r, Contador::ExtraidoCobre, 2_000, 0);
         assert!(e.pide_paso_de_capital(&r, 1));
         let v = Vista { edificios: vec![(Tipo::Fundicion, 2)], capital: vec![Recurso::Estano], ..Vista::default() };
+        let cobre = t(&r, "metalurgia_cobre");
+        assert!(e.listas_por_hito(&r, 1, &v, r.piden_capital).is_empty(), "la aleación pide la metalurgia del cobre adoptada");
+        let f1 = e.de_mut(&r, 1);
+        f1.aparecidas.poner(cobre);
+        f1.adoptadas.poner(cobre);
         // El paso de minuto de la capital mira solo las que piden la capital (la aleación del bronce y, de la Era IV, tres más: §3.1 de Tecnologia_Aedas), y solo si su hito ya se cumple.
         let bronce = t(&r, "aleacion_bronce");
         let piden: Vec<_> = r.piden_capital.iter().collect();
@@ -259,7 +264,7 @@ pub(crate) mod pruebas {
         assert!(e.listas_por_hito(&r, 1, &Vista { edificios: vec![(Tipo::Fundicion, 2)], ..Vista::default() }, r.piden_capital).is_empty());
         assert_eq!(e.listas_por_hito(&r, 1, &v, r.piden_capital), vec![bronce]);
         assert_eq!(r.todas().len(), r.catalogo.len());
-        assert_eq!(e.aparecer_por_hito(&r, 1, &v, 1).len(), 2, "también la metalurgia del cobre: su cobre ya está");
+        assert_eq!(e.aparecer_por_hito(&r, 1, &v, 1), vec![Aparicion { tec: bronce, primera: true }]);
         assert!(!e.pide_paso_de_capital(&r, 1));
     }
 

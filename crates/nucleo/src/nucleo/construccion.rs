@@ -26,12 +26,13 @@
 //! que tiene cada cliente; el contador `version` y el hash del mundo no dependen de si alguien escucha.
 
 use super::*;
+use crate::comando::Detalle;
 use crate::codec_economia::{recurso_a_u8, tipo_a_u8};
 use crate::economia::{FuentesMundo, SitiosPlaza};
 use crate::estado::{SucesoCombate, PRIO_ASENTAMIENTO, PRIO_CADUCA_POLITICA, PRIO_FIN_DE_OBRAS};
 use crate::estado_combate::entidad_obra_de_avanzada;
 use base::MS_POR_MINUTO;
-use asentamiento::asentamiento::{AvisoSolvencia, Evento as EventoEco, Exterior, Tendencia};
+use asentamiento::asentamiento::{con_lo_comido, AvisoSolvencia, Evento as EventoEco, Exterior, Tendencia};
 use asentamiento::ascenso::Bloqueo;
 use asentamiento::catalogo::Tipo;
 use asentamiento::datos::UNO;
@@ -215,11 +216,30 @@ impl Nucleo {
         self.residentes_en_el_paso(plaza).1
     }
 
+    /// Lo que comen en un minuto la población y la guarnición de la plaza (en ese orden), por recurso, para las reservas de comida: de cada uno, lo más entre su previsión y lo
+    /// que comió de verdad el último paso (2026-12-02, [`asentamiento::asentamiento::con_lo_comido`]).
+    pub(super) fn comida_de_plaza(&self, plaza: u64) -> (Vec<(Recurso, Mil)>, Vec<(Recurso, Mil)>) {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return (vec![], vec![]) };
+        let poblacion = a.economia.comida_de_poblacion(&self.estado.reglas.economia.datos);
+        let guarnicion = self.comida_de_guarnicion(plaza, &poblacion);
+        let t = &a.economia.tendencia;
+        (con_lo_comido(poblacion, &t.comida_poblacion), con_lo_comido(guarnicion, &t.comida_guarnicion))
+    }
+
+    /// El trigo que comen en un minuto la población (0 con el trigo pausado) y la guarnición de la plaza: la base de la reserva de trigo de los víveres y los carros. La tropa
+    /// que sale de la base del héroe no era guarnición (2026-12-02): no cambia lo que come la plaza.
+    pub(super) fn trigo_que_come(&self, plaza: u64) -> Mil {
+        let (poblacion, guarnicion) = self.comida_de_plaza(plaza);
+        poblacion.iter().chain(&guarnicion).filter(|(r, _)| *r == Recurso::Trigo).map(|(_, n)| n).sum()
+    }
+
     /// Saca la plaza del mapa mientras se trabaja con ella (así el resto de plazas se puede leer: las vecinas que recortan su zona),
     /// le monta el `Exterior` y ejecuta `f`. La vuelve a insertar siempre. `None` si no hay plaza o no hay mundo.
     pub(super) fn con_exterior<R>(&mut self, id: u64, t: Instante, f: impl FnOnce(&mut asentamiento::asentamiento::Asentamiento, &mut Exterior) -> R) -> Option<R> {
         let geo = self.geografia.as_ref()?;
         let (racion_guarnicion, ciudadanos) = self.residentes_en_el_paso(id);
+        // Lo que come la guarnición, para la reserva de comida; una plaza sin soldados no gasta la previsión de su población.
+        let comida_guarnicion = if racion_guarnicion > 0 { self.comida_de_plaza(id).1 } else { vec![] };
         // La capital de su Facción y el nivel de esta (5C), mirados antes de sacar la plaza del mapa.
         if !self.estado.asentamientos.contains_key(&id) {
             return None;
@@ -234,7 +254,7 @@ impl Nucleo {
         let mut a = self.estado.asentamientos.remove(&id)?;
         let (nivel_antes, nobleza_antes, alcanzado_antes, subida_antes) = (a.nivel_actual(), a.economia.poblacion.nobleza > 0, a.nivel(), a.economia.ascenso.map(|s| s.nivel_objetivo));
         let (r, contado) = {
-            let Estado { reglas, asentamientos, parcelas_ocupadas, nodos_reclamados, yacimientos, contactos, tecnologia, .. } = &mut self.estado;
+            let Estado { reglas, asentamientos, parcelas_ocupadas, yacimientos, contactos, tecnologia, .. } = &mut self.estado;
             let rt = &reglas.economia.tecnologia;
             let adoptadas = tecnologia.de(rt, a.faccion).adoptadas;
             let tiene_tecnologia = |t: &str| crate::estado::adopta(rt, adoptadas, t);
@@ -250,7 +270,6 @@ impl Nucleo {
                 urbe: &mut a.urbe,
                 urbanismo: &reglas.economia.urbanismo,
                 parcelas_ocupadas,
-                nodos_reclamados,
                 otras: asentamientos,
                 contactos,
                 vecinos: OnceCell::new(),
@@ -269,7 +288,8 @@ impl Nucleo {
                 faccion_tiene_gran_fundicion,
                 ciudadanos,
                 distancia_capital,
-                racion_guarnicion,
+                comida_guarnicion,
+                nutrido: Default::default(),
                 // Una plaza ocupada tras una conquista crece y recauda a la fracción de la ocupación (Combate §8): su mantenimiento ya lo congela `ocupado`. Sus Aedas residentes suben la
                 // felicidad y la nobleza (6E), multiplicando lo de la ocupación (D11).
                 felicidad_extra: extra.0,
@@ -303,7 +323,7 @@ impl Nucleo {
         Some(r)
     }
 
-    /// Los hechos de los yacimientos que tocó el paso de la plaza `a`: `construccion.yacimiento_agotado` con el edificio (o el pueblo) que lo explota, y `mapa.yacimiento_regenerado`
+    /// Los hechos de los yacimientos que tocó el paso de la plaza `a`: `construccion.yacimiento_agotado` con el pueblo que lo explota, y `mapa.yacimiento_regenerado`
     /// (Economia_Construccion §5, Generacion_Del_Mundo §10.1). Los oye la Facción de la plaza.
     fn anotar_yacimientos(&mut self, a: &crate::estado::Asentamiento, t: Instante, agotados: &[u32], regenerados: &[u32]) {
         let Some(geo) = self.geografia.as_ref() else { return };
@@ -315,9 +335,7 @@ impl Nucleo {
         }
         for &nodo in agotados {
             let mut datos = vec![("nodo", nodo as i64), ("recurso", recurso(nodo))];
-            if let Some(e) = a.economia.edificios.iter().find(|e| e.fuente == Some(Fuente::Nodo(nodo))) {
-                datos.extend([("edificio", e.id as i64), ("tipo", tipo_a_u8(e.tipo) as i64)]);
-            } else if let Some(p) = a.economia.pueblos.iter().find(|p| p.nodo() == Some(nodo)) {
+            if let Some(p) = a.economia.pueblos.iter().find(|p| p.nodo() == Some(nodo)) {
                 datos.extend([("pueblo", p.id as i64), ("tipo", tipo_a_u8(p.tipo) as i64)]);
             }
             hechos.push(("construccion.yacimiento_agotado", datos));
@@ -339,15 +357,20 @@ impl Nucleo {
         self.refrescar_huella_de_plaza(id);
         // La tendencia «+N/min» es lo que cambió el almacén y la población en el paso entero (el de la guarnición, que come después, se le suma en `alimentar_guarnicion`), y lo que
         // entró y salió de cada recurso por separado (mecánica 60).
-        let Some((sucesos, racion)) = self.con_exterior(id, t, |eco, x| {
+        let racion = self.residentes_en_el_paso(id).0;
+        let Some((sucesos, saciedad)) = self.con_exterior(id, t, |eco, x| {
             let antes = Contadores::de(eco);
             eco.almacen.registrar_flujos();
             let sucesos = eco.avanzar_minuto(t, x);
             let flujos = eco.almacen.tomar_flujos();
-            eco.tendencia = Tendencia { producido: flujos.producido, consumido: flujos.consumido, produccion: flujos.produccion, ..Contadores::de(eco).tendencia(&antes) };
+            // Lo que comió de verdad la población, su necesidad y su saciedad (2026-12-02); lo de la guarnición lo pone `alimentar_guarnicion`.
+            let mut comida_poblacion = [0; asentamiento::recurso::N];
+            x.nutrido.comido.iter().for_each(|&(r, n)| comida_poblacion[r.indice()] += n);
+            let (necesidad_poblacion, saciedad) = (x.nutrido.necesidad, x.nutrido.saciedad);
+            eco.tendencia = Tendencia { producido: flujos.producido, consumido: flujos.consumido, produccion: flujos.produccion, comida_poblacion, necesidad_poblacion, saciedad, ..Contadores::de(eco).tendencia(&antes) };
             // La advertencia de solvencia del nivel siguiente (2026-11-10), para la proyección: ya no bloquea la subida.
             eco.aviso_solvencia = AvisoSolvencia(eco.insolvencia_de_ascenso(t, x.reglas, x));
-            (sucesos, x.racion_guarnicion)
+            (sucesos, x.nutrido.saciedad)
         }) else {
             return;
         };
@@ -363,7 +386,7 @@ impl Nucleo {
                 _ => {}
             }
         }
-        // El carro en casa sale en cuanto el almacén local tiene para llenarlo, no solo al llenarse ese almacén: desde el 2026-11-05 (almacenes al doble, carros igual) el
+        // El carro en casa sale en cuanto el almacén local tiene para llenarlo o ha pasado la espera de `ACARREO` (aquí, cada minuto), no solo al llenarse ese almacén: desde el 2026-11-05 (almacenes al doble, carros igual) el
         // almacén local es mayor que el carro y guarda lo que se extrae mientras el carro va y viene.
         let con_carro: Vec<u64> = self.estado.asentamientos[&id].economia.pueblos.iter().filter(|p| p.carro.is_some()).map(|p| p.id).collect();
         for pueblo in con_carro {
@@ -372,7 +395,7 @@ impl Nucleo {
         // Los pueblos sin carro lo reponen en cuanto la madre puede pagarlo (2026-10-27).
         self.reponer_carros(id, t);
         // La guarnición come después de la población (Reloj_Y_Eventos §2), la ración de este mismo paso.
-        self.alimentar_guarnicion(id, t, racion);
+        self.alimentar_guarnicion(id, t, racion, saciedad);
         // El tributo de la vasalla, al final de su paso, tras comer su guarnición, para que la plaza atienda antes lo suyo (Q3; regla por decisión del autor, 2026-10-25, 5D-3).
         // Las columnas personales de su Facción que están en su zona repostan de lo que le sobra, antes del tributo (2026-10-27).
         self.repostar_en_la_zona(id, t);
@@ -508,11 +531,6 @@ impl Nucleo {
         for p in &a.parcelas {
             self.estado.parcelas_ocupadas.remove(p);
         }
-        for e in &a.economia.edificios {
-            if let Some(Fuente::Nodo(n)) = e.fuente {
-                self.estado.nodos_reclamados.remove(&n);
-            }
-        }
         // Los pueblos desaparecen con su madre (Doc 4.2.2); sus carros, que la tienen por origen, se pierden en la cascada de comercio. Con las avanzadas, la atalaya y el
         // fuerte desaparecen y la ciudadela queda como ruina sin dueño (Doc 5.17).
         for p in &a.economia.pueblos {
@@ -584,7 +602,7 @@ impl Nucleo {
             || politica::nivel::cupo_nivel(&self.estado.reglas.economia.politica.nivel, nivel_faccion, siguiente).is_none_or(|c| self.cupo_ocupado(id, a.faccion, siguiente) < c)
     }
 
-    /// Libera la parcela o el nodo que tenía tomado un edificio que desaparece de la cola.
+    /// Libera la parcela que tenía tomada un edificio que desaparece de la cola.
     fn liberar_fuente(&mut self, id: u64, fuente: Option<Fuente>) {
         match fuente {
             Some(Fuente::Parcela(p)) => {
@@ -592,9 +610,6 @@ impl Nucleo {
                 if let Some(a) = self.estado.asentamientos.get_mut(&id) {
                     a.parcelas.remove(&p);
                 }
-            }
-            Some(Fuente::Nodo(n)) => {
-                self.estado.nodos_reclamados.remove(&n);
             }
             None => {}
         }
@@ -616,6 +631,7 @@ impl Nucleo {
         | Comando::AlternarAutoConstruccion { asentamiento, .. }
         | Comando::AlternarReceta { asentamiento, .. }
         | Comando::PausarConsumo { asentamiento, .. }
+        | Comando::ElegirPoliticaAlimentaria { asentamiento, .. }
         | Comando::CalibrarReserva { asentamiento, .. }
         | Comando::SolicitarAscenso { asentamiento }
         | Comando::ActivarPolitica { asentamiento, .. }) = &p.comando
@@ -732,11 +748,22 @@ impl Nucleo {
             }
             Comando::PausarConsumo { recurso, pausado, .. } => {
                 match self.estado.asentamientos.get_mut(&id).expect("existe").economia.pausar_consumo(&datos, *recurso, *pausado) {
-                    Err(()) => return Err(rechazo(rechazos::CONSUMO_NO_SE_PAUSA, format!("{} no es un bien de consumo que se pueda pausar (el trigo nunca se pausa)", recurso.nombre()))),
+                    Err(()) => return Err(rechazo(rechazos::CONSUMO_NO_SE_PAUSA, format!("{} no es un bien de consumo que se pueda pausar", recurso.nombre()))),
                     Ok(false) => return Err(sin_cambios()),
                     Ok(true) => {}
                 }
                 self.emitir_propio(t, "consumo.pausado", vec![id], vec![("recurso", recurso_a_u8(*recurso) as i64), ("pausado", *pausado as i64)]);
+            }
+            Comando::ElegirPoliticaAlimentaria { politica, .. } => {
+                match self.estado.asentamientos.get_mut(&id).expect("existe").economia.elegir_politica_alimentaria(&datos, t, *politica) {
+                    Err(libre_desde) => {
+                        let m = format!("la política alimentaria se cambió hace poco: se podrá cambiar a partir del instante {libre_desde}");
+                        return Err(Respuesta::rechazo_con(rechazos::POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO, m, v, Some(Detalle::DisponibleEn { instante: libre_desde })));
+                    }
+                    Ok(false) => return Err(sin_cambios()),
+                    Ok(true) => {}
+                }
+                self.emitir_propio(t, "consumo.politica_alimentaria", vec![id], vec![("politica", *politica as i64)]);
             }
             Comando::CalibrarReserva { recurso, valor, .. } => {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;

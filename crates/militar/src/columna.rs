@@ -200,7 +200,7 @@ impl Columna {
     // ───────────────────────────── Unirse ─────────────────────────────
 
     /// Las condiciones de unirse en campo (Doc 5.14.1), aparte porque también las comprueba quien solo pide unirse: la columna no admite si
-    /// rechaza; es un ejército o una formación; la que se une es personal y sin formación; las dos de la misma Facción (no vacía); y a
+    /// rechaza; es un ejército o una formación; la que se une es personal y sin formación; las dos de la misma Facción (sin Facción, las dos sin ella: el núcleo solo lo deja al Séquito de un comandante sin Facción); y a
     /// ≤ `radioEncuentro` (`distancia`).
     pub fn validar_union_en_campo(&self, r: &Reglas, otra: &Columna, distancia: Mil) -> Result<(), ErrorColumna> {
         if self.id == otra.id {
@@ -215,7 +215,7 @@ impl Columna {
         if otra.tipo != TipoColumna::Personal || otra.es_formacion() {
             return Err(ErrorColumna::SoloUnaPersonal);
         }
-        if self.faccion.is_none() || self.faccion != otra.faccion {
+        if self.faccion != otra.faccion {
             return Err(ErrorColumna::OtraFaccion);
         }
         if distancia > r.logistica.radio_encuentro {
@@ -229,13 +229,34 @@ impl Columna {
     /// y llega al mínimo, pasa a ser un ejército (`true`).
     pub fn unir_en_campo(&mut self, r: &Reglas, otra: Columna, distancia: Mil, ahora: Instante, soldados_de: Soldados) -> Result<bool, ErrorColumna> {
         self.validar_union_en_campo(r, &otra, distancia)?;
+        Ok(self.absorber(r, otra, ahora, soldados_de))
+    }
+
+    /// Como [`Columna::unir_en_campo`], para el Séquito de quien va en la columna (Mercenarios_Por_Contrato §3.4): el mercenario va donde va su comandante, así que no se mira la política, el tipo ni la
+    /// distancia (quien llama sabe que están juntos), y una columna personal con compañía pasa a ser un ejército. La Facción y que `otra` sea personal y sin formación sí.
+    pub fn unir_sequito(&mut self, r: &Reglas, otra: Columna, ahora: Instante, soldados_de: Soldados) -> Result<bool, ErrorColumna> {
+        if self.id == otra.id {
+            return Err(ErrorColumna::YaVasEnEsaColumna);
+        }
+        if otra.tipo != TipoColumna::Personal || otra.es_formacion() {
+            return Err(ErrorColumna::SoloUnaPersonal);
+        }
+        if self.faccion != otra.faccion {
+            return Err(ErrorColumna::OtraFaccion);
+        }
+        self.tipo = TipoColumna::Ejercito;
+        Ok(self.absorber(r, otra, ahora, soldados_de))
+    }
+
+    /// La columna `otra` entra en esta con lo que lleva: lo común de unirse en campo y de sumarse el Séquito. Devuelve si una formación llegó con esto al mínimo.
+    fn absorber(&mut self, r: &Reglas, otra: Columna, ahora: Instante, soldados_de: Soldados) -> bool {
         let viveres = self.viveres.valor_en(ahora) + otra.viveres.valor_en(ahora);
         self.peticiones.retain(|p| !otra.participa(p.heroe));
         self.participantes.extend(otra.participantes.iter().map(|p| Participante { unido_en: ahora, ..*p }));
         self.escuadras.extend(otra.escuadras);
         sumar_cargas(&mut self.carga, otra.carga);
         self.fijar_viveres(r, ahora, viveres, soldados_de);
-        Ok(self.completar_formacion(r))
+        self.completar_formacion(r)
     }
 
     /// Unirse pasando el ejército por tu plaza (`unirseAEjercito`, §10.1): el héroe aporta las escuadras que saca de su campamento, su carga
@@ -518,13 +539,13 @@ mod pruebas {
 
     #[test]
     fn sale_quieta_con_un_participante_y_su_consumo_de_acampada() {
-        let c = ejercito(7, &[1, 2], 350_000, Politica::Aceptar);
+        let c = ejercito(7, &[1, 2], 35_000, Politica::Aceptar);
         assert_eq!((c.tipo, c.lider, c.estado), (TipoColumna::Ejercito, 7, Estado::Estacionada));
         assert_eq!(c.participantes, vec![Participante { heroe: 7, unido_en: 0 }]);
-        // (45 soldados × 0,15 + 0,5) × 0,25 × 0,1 = 0,18125 → 181 milésimas por minuto.
-        assert_eq!(c.viveres.por_minuto, -181);
-        assert_eq!(c.viveres.valor_en(0), 350_000);
-        assert_eq!(c.viveres.maximo, Some(350_000));
+        // (45 soldados × 0,015 + 0,05) × 0,25 × 0,1 = 0,018125 → 18 milésimas por minuto.
+        assert_eq!(c.viveres.por_minuto, -18);
+        assert_eq!(c.viveres.valor_en(0), 35_000);
+        assert_eq!(c.viveres.maximo, Some(35_000));
     }
 
     #[test]
@@ -538,10 +559,10 @@ mod pruebas {
     #[test]
     fn marchar_cambia_el_consumo_sin_saltos_en_los_viveres() {
         let r = r();
-        let mut c = ejercito(7, &[1, 2], 350_000, Politica::Aceptar);
+        let mut c = ejercito(7, &[1, 2], 35_000, Politica::Aceptar);
         c.poner_estado(&r, 10 * MIN, Estado::Marchando, &soldados(TROPA));
-        assert_eq!(c.viveres.valor_en(10 * MIN), 350_000 - 1_810, "diez minutos acampada");
-        assert_eq!(c.viveres.por_minuto, -1_813, "en marcha es diez veces más: ≈ 1,8 por minuto");
+        assert_eq!(c.viveres.valor_en(10 * MIN), 35_000 - 180, "diez minutos acampada");
+        assert_eq!(c.viveres.por_minuto, -181, "en marcha es diez veces más: ≈ 0,18 por minuto");
         let fin = racion::se_acaban_en(&c.viveres, 10 * MIN).unwrap();
         assert_eq!(c.viveres.valor_en(fin), 0);
         assert!(c.viveres.valor_en(fin - 1) > 0, "se acaba en el primer instante con 0");
@@ -595,17 +616,38 @@ mod pruebas {
     #[test]
     fn unirse_en_campo_aporta_escuadras_carro_y_viveres_y_fecha_la_entrada() {
         let r = r();
-        let mut e = ejercito(7, &[1], 200_000, Politica::Aceptar);
-        let otra = personal(8, 8, &[2, 3], 300_000);
+        let mut e = ejercito(7, &[1], 20_000, Politica::Aceptar);
+        let otra = personal(8, 8, &[2, 3], 30_000);
         assert_eq!(e.unir_en_campo(&r, otra, 1_000, 5 * MIN, &soldados(TROPA)), Ok(false));
         assert_eq!(e.participantes, vec![Participante { heroe: 7, unido_en: 0 }, Participante { heroe: 8, unido_en: 5 * MIN }]);
         assert_eq!(e.escuadras, vec![1, 2, 3]);
         assert_eq!(e.carga[&Recurso::Trigo], 60_000, "la columna que se une no traía carga");
-        // Víveres: 200 − 5 min de acampada del ejército + 300, con la capacidad de dos héroes; el consumo, el de 63 soldados y 2 héroes.
-        assert_eq!(e.viveres.maximo, Some(700_000));
-        assert!(e.viveres.valor_en(5 * MIN) > 490_000 && e.viveres.valor_en(5 * MIN) < 500_000);
+        // Víveres: 20 − 5 min de acampada del ejército + 30, con la capacidad de dos héroes; el consumo, el de 63 soldados y 2 héroes.
+        assert_eq!(e.viveres.maximo, Some(70_000));
+        assert!(e.viveres.valor_en(5 * MIN) > 49_000 && e.viveres.valor_en(5 * MIN) < 50_000);
         assert_eq!(e.viveres.por_minuto, -racion::racion_columna(&r, 63, 2, Estado::Estacionada));
         assert_eq!(e.tipo, TipoColumna::Ejercito, "un ejército sigue siéndolo");
+    }
+
+    #[test]
+    fn el_sequito_se_suma_aunque_la_columna_rechace_o_sea_personal_y_la_vuelve_ejercito() {
+        let r = r();
+        let sol = personal(8, 8, &[2], 100_000);
+        let mut propia = personal(7, 7, &[1], 100_000);
+        assert_eq!(propia.unir_en_campo(&r, sol.clone(), 0, 0, &soldados(TROPA)), Err(ErrorColumna::NoAdmite), "por la vía de siempre, una personal no admite a nadie");
+        assert_eq!(propia.unir_sequito(&r, sol.clone(), MIN, &soldados(TROPA)), Ok(false));
+        assert_eq!((propia.tipo, propia.politica), (TipoColumna::Ejercito, Politica::Rechazar), "pasa a ser un ejército que sigue sin admitir a nadie más");
+        assert_eq!(propia.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), vec![7, 8]);
+        assert_eq!(propia.escuadras, vec![1, 2]);
+        let mut rechaza = ejercito(7, &[1], 0, Politica::Rechazar);
+        assert_eq!(rechaza.unir_sequito(&r, sol.clone(), 0, &soldados(TROPA)), Ok(false), "un ejército que rechaza admite a su Séquito");
+        assert_eq!(rechaza.unir_sequito(&r, rechaza.clone(), 0, &soldados(TROPA)), Err(ErrorColumna::YaVasEnEsaColumna));
+        let mut ajena = sol.clone();
+        ajena.faccion = Some(2);
+        assert_eq!(rechaza.unir_sequito(&r, ajena, 0, &soldados(TROPA)), Err(ErrorColumna::OtraFaccion), "la Facción sí se mira");
+        let mut otro_ejercito = ejercito(9, &[3], 0, Politica::Aceptar);
+        otro_ejercito.id = 101;
+        assert_eq!(rechaza.unir_sequito(&r, otro_ejercito, 0, &soldados(TROPA)), Err(ErrorColumna::SoloUnaPersonal), "solo se suma una columna personal");
     }
 
     #[test]
@@ -623,8 +665,9 @@ mod pruebas {
         assert_eq!(e.validar_union_en_campo(&r, &ajena, 0), Err(ErrorColumna::OtraFaccion), "ni siquiera un aliado");
         let mut sin_bandera = otra();
         sin_bandera.faccion = None;
+        assert_eq!(e.validar_union_en_campo(&r, &sin_bandera, 0), Err(ErrorColumna::OtraFaccion), "una sin Facción y otra con ella");
         e.faccion = None;
-        assert_eq!(e.validar_union_en_campo(&r, &sin_bandera, 0), Err(ErrorColumna::OtraFaccion), "sin Facción no hay compañeros");
+        assert!(e.validar_union_en_campo(&r, &sin_bandera, 0).is_ok(), "las dos sin Facción: lo acota el núcleo");
         e.faccion = Some(1);
         let mut otro_ejercito = otra();
         otro_ejercito.tipo = TipoColumna::Ejercito;
@@ -637,11 +680,11 @@ mod pruebas {
     #[test]
     fn unirse_en_la_plaza_suma_un_participante_o_refuerza_al_que_ya_va() {
         let r = r();
-        let mut e = ejercito(7, &[1], 100_000, Politica::Aceptar);
-        assert_eq!(e.unirse_en_plaza(&r, 8, &[2], carga(0, 20_000), 350_000, 2 * MIN, &soldados(TROPA)), Ok(()));
+        let mut e = ejercito(7, &[1], 10_000, Politica::Aceptar);
+        assert_eq!(e.unirse_en_plaza(&r, 8, &[2], carga(0, 20_000), 35_000, 2 * MIN, &soldados(TROPA)), Ok(()));
         assert_eq!(e.participantes.len(), 2);
         assert_eq!((e.escuadras.clone(), e.carga[&Recurso::Madera]), (vec![1, 2], 50_000));
-        assert_eq!(e.viveres.maximo, Some(700_000));
+        assert_eq!(e.viveres.maximo, Some(70_000));
         // Reforzar: el mismo héroe suma tropa sin ser dos participantes.
         assert_eq!(e.unirse_en_plaza(&r, 8, &[3], Carga::new(), 0, 3 * MIN, &soldados(TROPA)), Ok(()));
         assert_eq!((e.participantes.len(), e.escuadras.clone()), (2, vec![1, 2, 3]));
@@ -704,9 +747,9 @@ mod pruebas {
 
     fn con_tres(r: &Reglas) -> Columna {
         // 7 (Líder, desde 0), 8 (desde 5), 9 (desde 9); escuadras 1 (de 7), 2 (de 8), 3 y 4 (de 9); 90 trigo y 30 madera; 600 de víveres.
-        let mut e = Columna::salir(r, 100, Some(1), 7, TipoColumna::Ejercito, Politica::Aceptar, vec![1], carga(90_000, 30_000), 350_000, 0, &soldados(TROPA));
-        e.unirse_en_plaza(r, 8, &[2], Carga::new(), 350_000, 5 * MIN, &soldados(TROPA)).unwrap();
-        e.unirse_en_plaza(r, 9, &[3, 4], Carga::new(), 350_000, 9 * MIN, &soldados(TROPA)).unwrap();
+        let mut e = Columna::salir(r, 100, Some(1), 7, TipoColumna::Ejercito, Politica::Aceptar, vec![1], carga(90_000, 30_000), 10_300, 0, &soldados(TROPA));
+        e.unirse_en_plaza(r, 8, &[2], Carga::new(), 10_300, 5 * MIN, &soldados(TROPA)).unwrap();
+        e.unirse_en_plaza(r, 9, &[3, 4], Carga::new(), 10_300, 9 * MIN, &soldados(TROPA)).unwrap();
         e
     }
 
@@ -725,7 +768,7 @@ mod pruebas {
         // Víveres: un tercio, con la capacidad de un héroe; el resto se queda con la capacidad de los dos que quedan.
         assert_eq!(nueva.viveres.valor_en(10 * MIN), base::entero(antes / 3), "en unidades enteras (EE-3)");
         assert_eq!(e.viveres.valor_en(10 * MIN), antes - base::entero(antes / 3), "el resto oculto se queda");
-        assert_eq!((nueva.viveres.maximo, e.viveres.maximo), (Some(350_000), Some(700_000)));
+        assert_eq!((nueva.viveres.maximo, e.viveres.maximo), (Some(35_000), Some(70_000)));
         // Los consumos reflejan la nueva composición.
         assert_eq!(nueva.viveres.por_minuto, -racion::racion_columna(&r, 30, 1, Estado::Estacionada));
         assert_eq!(e.viveres.por_minuto, -racion::racion_columna(&r, 45, 2, Estado::Estacionada));

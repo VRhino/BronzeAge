@@ -30,7 +30,7 @@ pub const EXPANSION_PAUSA_H: i64 = 72;
 /// Cada cuántos minutos el «jugador» sintético pide a cada plaza el ascenso de nivel (el núcleo lo exige: la economía no asciende sola).
 pub const ASCENSO_CADA_MIN: i64 = 60;
 pub const VELOCIDAD: i64 = 500;
-pub const VIVERES: i64 = 350_000;
+pub const VIVERES: i64 = 35_000;
 
 /// La cuenta del Gobernador de oficio de una plaza (5E).
 pub fn cuenta_de_gobernador(plaza: u64) -> String {

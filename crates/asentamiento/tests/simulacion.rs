@@ -45,17 +45,15 @@ impl Fuentes for Mundo {
     }
 }
 
-/// Un bosque con 6 parcelas y un nodo de ganado (el de piedra, el 1, es del pueblo de cantera); todo lo demás cabe siempre.
+/// Un bosque con 6 parcelas (el nodo de piedra, el 1, es del pueblo de cantera); todo lo demás cabe siempre.
 struct Terreno {
     parcelas_libres: Vec<u32>,
-    corral_libre: bool,
 }
 
 impl Sitios for Terreno {
     fn proponer(&mut self, tipo: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
         match tipo {
             Tipo::Lenera => self.parcelas_libres.first().map(|&p| Some(Fuente::Parcela(p))),
-            Tipo::Corral => self.corral_libre.then_some(Some(Fuente::Nodo(2))),
             Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro => None,
             _ => Some(None),
         }
@@ -63,7 +61,6 @@ impl Sitios for Terreno {
     fn tomar(&mut self, _: u32, tipo: Tipo, fuente: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
         match (tipo, fuente) {
             (Tipo::Lenera, Some(Fuente::Parcela(p))) => self.parcelas_libres.retain(|&x| x != p),
-            (Tipo::Corral, _) => self.corral_libre = false,
             _ => {}
         }
         Some(vec![])
@@ -84,8 +81,8 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
         a.edificios.retain(|e| e.tipo != Tipo::Granja);
         a.auto_pausada = true;
     }
-    let mut mundo = Mundo { stock: HashMap::from([(1, (1_000_000, 1_000_000)), (2, (30_000, 30_000))]), vacio_desde: HashMap::new(), ahora: 0 };
-    let mut terreno = Terreno { parcelas_libres: (0..6).collect(), corral_libre: true };
+    let mut mundo = Mundo { stock: HashMap::from([(1, (1_000_000, 1_000_000))]), vacio_desde: HashMap::new(), ahora: 0 };
+    let mut terreno = Terreno { parcelas_libres: (0..6).collect() };
     let sin_tecnologia = |_: &str| false;
     let sin_bonus = |_: Recurso| UNO;
     let mut eventos = vec![];
@@ -110,7 +107,8 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
             faccion_tiene_gran_fundicion: false,
             ciudadanos: 1,
             distancia_capital: 0,
-            racion_guarnicion: 0,
+            comida_guarnicion: vec![],
+            nutrido: Default::default(),
             felicidad_extra: UNO,
             nobleza_extra: UNO,
             recaudacion_extra: UNO,
@@ -210,7 +208,7 @@ fn sin_trigo_ni_granja_la_gente_muere_y_la_nutricion_llega_a_cero() {
 
 /// Un minuto de una plaza en un mundo sin yacimientos ni sitios (solo importa la comida y el hambre).
 fn paso_de_hambre(a: &mut Asentamiento, reglas: &Reglas, minuto: i64) -> Vec<Evento> {
-    let (mut mundo, mut terreno) = (Mundo { stock: HashMap::new(), vacio_desde: HashMap::new(), ahora: 0 }, Terreno { parcelas_libres: vec![], corral_libre: false });
+    let (mut mundo, mut terreno) = (Mundo { stock: HashMap::new(), vacio_desde: HashMap::new(), ahora: 0 }, Terreno { parcelas_libres: vec![] });
     let (sin_tecnologia, sin_bonus) = (|_: &str| false, |_: Recurso| UNO);
     let mut x = Exterior {
         reglas,
@@ -226,7 +224,8 @@ fn paso_de_hambre(a: &mut Asentamiento, reglas: &Reglas, minuto: i64) -> Vec<Eve
         faccion_tiene_gran_fundicion: false,
         ciudadanos: 1,
         distancia_capital: 0,
-        racion_guarnicion: 0,
+        comida_guarnicion: vec![],
+        nutrido: Default::default(),
         felicidad_extra: UNO,
         nobleza_extra: UNO,
         recaudacion_extra: UNO,
@@ -252,38 +251,53 @@ fn el_molino_y_el_horno_no_traen_artesanos_y_la_quesera_si() {
 }
 
 #[test]
-fn tras_tocar_cero_de_nutricion_la_plaza_no_crece_hasta_recuperar_cien() {
+fn tras_tocar_cero_de_nutricion_la_plaza_no_crece_hasta_recuperar_cuarenta() {
     let reglas = Reglas::cargar();
     let mut a = Asentamiento::fundar(&reglas, 0, &[(Recurso::Oro, 100_000)], 3);
     a.edificios.retain(|e| e.tipo != Tipo::Granja);
     a.auto_pausada = true;
-    // Sin trigo la nutrición baja 20 por minuto (y mientras sea positiva la plaza todavía crece, frenada). En el quinto toca 0: entra en
-    // recuperación, no crece y muere el 5 % de los pesants (entre 20 y 39: una persona).
-    let mut ev = vec![];
-    for m in 1..=4 {
-        ev.extend(paso_de_hambre(&mut a, &reglas, m));
+    // Sin trigo la cobertura media cae y la hambruna gasta la nutrición (unos 720 minutos). Al tocar 0 entra en recuperación.
+    let mut minuto = 0;
+    while !a.poblacion.recuperando {
+        minuto += 1;
+        assert!(minuto < 1000, "la nutrición {} no llega a 0", a.poblacion.nutricion);
+        paso_de_hambre(&mut a, &reglas, minuto);
     }
-    let antes = a.poblacion.pesants;
-    assert!((20..40).contains(&antes) && !a.poblacion.recuperando && ev.is_empty(), "{antes} {ev:?}");
-    ev = paso_de_hambre(&mut a, &reglas, 5);
-    assert_eq!((a.poblacion.nutricion, a.poblacion.recuperando, a.poblacion.pesants), (0, true, antes - 1));
-    assert!(ev.contains(&Evento::Hambruna { pesants: 1, artesanos: 0, nobleza: 0 }), "{ev:?}");
+    assert_eq!(a.poblacion.nutricion, 0);
 
-    // Llega la comida: la nutrición sube 5 por minuto (20 minutos hasta 100) y en todo ese tiempo la población queda quieta.
+    // Llega la comida: el primer minuto la cobertura instantánea basta para que no muera nadie más, la media tarda 15 minutos en llegar al 100 % y entonces la
+    // nutrición sube 0,25 por minuto hasta 40; en todo ese tiempo la población queda quieta.
     a.almacen.poner(Recurso::Trigo, 1_000_000);
     let quietos = a.poblacion.pesants;
-    for m in 6..=24 {
-        let ev = paso_de_hambre(&mut a, &reglas, m);
-        assert!(!ev.iter().any(|e| matches!(e, Evento::Hambruna { .. })), "con nutrición positiva no muere nadie");
-        assert_eq!((a.poblacion.pesants, a.poblacion.recuperando), (quietos, true), "minuto {m}, nutrición {}", a.poblacion.nutricion);
+    while a.poblacion.recuperando {
+        minuto += 1;
+        assert!(minuto < 1400, "la nutrición {} no llega a 40", a.poblacion.nutricion);
+        let ev = paso_de_hambre(&mut a, &reglas, minuto);
+        assert!(!ev.iter().any(|e| matches!(e, Evento::Hambruna { .. })), "con la cobertura instantánea completa no muere nadie");
+        assert_eq!(a.poblacion.pesants, quietos, "minuto {minuto}, nutrición {}", a.poblacion.nutricion);
     }
-    // El minuto 25 completa los 100 y la plaza vuelve a crecer en ese mismo paso; unos minutos después hay más gente.
-    paso_de_hambre(&mut a, &reglas, 25);
-    assert_eq!((a.poblacion.nutricion, a.poblacion.recuperando), (100_000, false));
-    for m in 26..=30 {
-        paso_de_hambre(&mut a, &reglas, m);
+    assert_eq!(a.poblacion.nutricion, reglas.poblacion.hambre.umbral_recuperacion);
+    for _ in 0..30 {
+        minuto += 1;
+        paso_de_hambre(&mut a, &reglas, minuto);
     }
     assert!(a.poblacion.pesants > quietos, "crece de nuevo: {} frente a {quietos}", a.poblacion.pesants);
+}
+
+#[test]
+fn la_nutricion_baja_lo_que_fabrican_los_talleres_de_la_plaza() {
+    let reglas = Reglas::cargar();
+    let fabricado = |nutricion: Mil| {
+        let mut a = Asentamiento::fundar(&reglas, 0, &[(Recurso::Trigo, 100_000)], 3);
+        a.auto_pausada = true;
+        a.edificios.push(asentamiento::edificio::Edificio::nuevo(90, Tipo::Fundicion, asentamiento::edificio::Estado::Activo));
+        (a.poblacion.artesanos, a.poblacion.nutricion) = (50, nutricion);
+        a.almacen.poner(Recurso::Cobre, 300_000);
+        paso_de_hambre(&mut a, &reglas, 1);
+        a.almacen.disponible(Recurso::LingoteCobre)
+    };
+    // La banda [0, 20) multiplica por 0,75 el techo de 5 lingotes por minuto.
+    assert_eq!((fabricado(100_000), fabricado(10_000)), (5_000, 3_750));
 }
 
 /// Un mundo que anota lo que le dicen que se fabricó (`Fuentes::fabricado`, los logros `fabricado.*` del sistema 6).
@@ -323,7 +337,7 @@ fn el_paso_de_minuto_le_dice_al_mundo_lo_que_fabrican_las_recetas_de_bronce() {
         a.almacen.poner(insumo, 300_000);
     }
     let mut taller = Taller::default();
-    let mut terreno = Terreno { parcelas_libres: vec![], corral_libre: false };
+    let mut terreno = Terreno { parcelas_libres: vec![] };
     let (con_todo, sin_bonus) = (|_: &str| true, |_: Recurso| UNO);
     let mut x = Exterior {
         reglas: &reglas,
@@ -339,7 +353,8 @@ fn el_paso_de_minuto_le_dice_al_mundo_lo_que_fabrican_las_recetas_de_bronce() {
         faccion_tiene_gran_fundicion: false,
         ciudadanos: 1,
         distancia_capital: 0,
-        racion_guarnicion: 0,
+        comida_guarnicion: vec![],
+        nutrido: Default::default(),
         felicidad_extra: UNO,
         nobleza_extra: UNO,
         recaudacion_extra: UNO,

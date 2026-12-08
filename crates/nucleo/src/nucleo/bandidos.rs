@@ -31,7 +31,7 @@
 //! —suelta, con escolta de tropa cedida o sin ella, o adjunta a una columna sin héroes sanos— se resuelve **siempre con números**, haya servidores o no. Un campamento no vuelve a
 //! acosar a la misma columna mientras se conserve su batalla ([`Nucleo::acoso_ya_jugado`]).
 
-use super::contratos::Desenlace;
+use super::contratos::puerta::Desenlace;
 use super::*;
 use super::botin_de_objetos::Fuente;
 use crate::estado::{SucesoCombate, PRIO_BANDIDOS};
@@ -89,6 +89,7 @@ impl Nucleo {
         for c in 0..n {
             self.programar_anillo(c, t);
         }
+        self.arranca_la_partida(t);
     }
 
     /// Pone un campamento de bandidos en el mapa: entra en la rejilla y programa el acoso a las caravanas que ya pasan por su radio.
@@ -179,9 +180,9 @@ impl Nucleo {
         }
     }
 
-    /// Cuentan los residentes cuya Facción no tiene plazas o que no tienen Facción: son los que necesitan bandidos que los acosen.
+    /// Cuentan los residentes cuya Facción no tiene plazas o que no tienen Facción: son los que necesitan bandidos que los acosen. Los mercenarios del motor no: no son jugadores.
     fn residentes_sin_plaza(&self, c: u32) -> i64 {
-        self.heroes().filter(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c)) && self.sin_plaza(h)).count() as i64
+        self.heroes().filter(|h| !h.del_motor() && h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c)) && self.sin_plaza(h)).count() as i64
     }
 
     /// ¿Es un héroe **sin plaza**? Reside en un campamento de mercenarios y su Facción no tiene plazas, o no tiene Facción: el mismo criterio que la demanda
@@ -525,19 +526,24 @@ impl Nucleo {
             return;
         }
         let cr = self.estado.reglas.economia.combate.clone();
-        let mut escolta: Vec<Escuadra> = k.escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s.clone())).collect();
-        // La participación (Participacion §2): solo da la defensa a los héroes de la escolta cedida.
-        let defensores = self.heroes_de_escolta(&escolta);
-        let escoltada = escolta.iter().any(Escuadra::con_soldados);
-        let defensa = if escoltada { Defensa::Escolta(&mut escolta) } else { Defensa::Base };
+        let mut escolta = self.escolta_en_combate(idk);
+        // La participación (Participacion §2): solo da la defensa a los héroes de la escolta cedida y a los mercenarios que la acompañan.
+        let defensores = self.defensores_de_la_caravana(idk, &escolta);
+        let con_tropa = escolta.iter().any(Escuadra::con_soldados);
+        // Un mercenario en la escolta cuenta como escolta de héroe aunque no lleve tropa: el botín va a él.
+        let escoltada = con_tropa || !self.columnas_de_la_escolta(idk).is_empty();
+        let defensa = if con_tropa { Defensa::Escolta(&mut escolta) } else { Defensa::Base };
         let acoso = resolver_acoso(&cr, nivel, defensa, &mut self.estado.rng);
         self.experiencia_de_bando(t, &mut escolta, &acoso.bajas_escolta, &[], !acoso.gana_el_bandido);
+        let columnas = self.columnas_de(&escolta);
         self.participacion_de_batalla(t, &[origen], &defensores, &[]);
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(idk)], atacantes: &[], defensores: &defensores, gana_atacante: acoso.gana_el_bandido, nivel_bandidos: None });
         self.volcar_escuadras(&escolta);
+        self.recomponer_tras_bajas(&columnas, t);
         let plazas = vec![origen].into_iter().filter(|o| self.estado.asentamientos.contains_key(o)).collect();
         let datos = vec![("campamento", idc as i64), ("caravana", idk as i64), ("poderBandido", acoso.poder_bandido), ("defensa", acoso.defensa), ("bajasEscolta", acoso.bajas_escolta.iter().map(|b| b.antes - b.despues).sum())];
-        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(if acoso.gana_el_bandido { "bandidos.caravana_interceptada" } else { "bandidos.caravana_escapa" }), en: t, ejercitos: vec![], asentamientos: plazas, punto: Some(donde), datos, ..Default::default() });
+        let heroes = std::mem::take(&mut self.tr.duenos_de_cedidas);
+        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(if acoso.gana_el_bandido { "bandidos.caravana_interceptada" } else { "bandidos.caravana_escapa" }), en: t, ejercitos: vec![], asentamientos: plazas, punto: Some(donde), datos, heroes, ..Default::default() });
         if acoso.gana_el_bandido {
             self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
             // La caravana desaparece con su carga; su escolta (a 0) vuelve al campamento de su héroe al perderse.

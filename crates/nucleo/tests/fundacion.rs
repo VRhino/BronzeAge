@@ -180,8 +180,8 @@ fn movilizar(e: &mut Esc, cuenta: &str, h: u64, a: u64) -> u64 {
 fn la_caravana_de_fundacion_cuesta_lo_de_una_plaza_nueva_y_la_de_refundacion_el_cuarenta_por_ciento_redondeado_hacia_arriba_y_sin_oro() {
     let m = con_mundo!();
     let e = Esc::nuevo(m);
-    assert_eq!(e.n.costo_caravana_fundacion(), unidades(&[(Madera, 160), (Piedra, 20), (Trigo, 100), (Oro, 100)]));
-    assert_eq!(e.n.costo_refundacion(), unidades(&[(Madera, 64), (Piedra, 8), (Trigo, 40)]), "tanda 69: `MERCENARIOS.refundacion.excluir` quita el oro");
+    assert_eq!(e.n.costo_caravana_fundacion(), unidades(&[(Madera, 160), (Piedra, 20), (Trigo, 10), (Oro, 100)]));
+    assert_eq!(e.n.costo_refundacion(), unidades(&[(Madera, 64), (Piedra, 8), (Trigo, 4)]), "tanda 69: `MERCENARIOS.refundacion.excluir` quita el oro");
 }
 
 // ───────────────────────────── 2. Lanzarla desde una plaza y desarmarla ─────────────────────────────
@@ -390,7 +390,7 @@ fn sin_su_titular_vuelve_sola_otro_de_su_faccion_la_reclama_y_al_llegar_espera_d
     // A mitad de camino, la foto la guarda tal cual.
     let reglas = Reglas::default();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let s = Estado::deserializar(&bytes, &reglas, m.0.hash()).unwrap();
     assert_eq!((s.fundacion.clone(), s.hash()), (e.n.estado().fundacion.clone(), e.n.hash_estado()));
 
@@ -494,11 +494,11 @@ fn el_fondo_se_aporta_y_se_retira_con_el_almacen_o_el_carro_y_la_caravana_de_ref
     let fondo = e.n.fondo_de_faccion(0, f);
     let esperado: Vec<(Recurso, i64)> =
         e.n.costo_refundacion().into_iter().map(|(r, n)| (r, n - fondo.get(&r).copied().unwrap_or(0))).filter(|&(_, n)| n > 0).collect();
-    assert_eq!(esperado, [(Madera, 64_000), (Piedra, 8_000), (Trigo, 40_000)]);
+    assert_eq!(esperado, [(Madera, 64_000), (Piedra, 8_000), (Trigo, 4_000)]);
     assert_eq!(*recursos, esperado);
     e.ok("ana", aportar(ana, Madera, 100_000, Alm));
-    e.ok("ana", aportar(ana, Trigo, 30_000, Alm));
-    for (recurso, n) in [(Piedra, 8_000), (Trigo, 40_000)] {
+    e.ok("ana", aportar(ana, Trigo, 3_000, Alm));
+    for (recurso, n) in [(Piedra, 8_000), (Trigo, 4_000)] {
         e.ok("beto", aportar(beto, recurso, n, Alm));
     }
     let costo = e.n.costo_refundacion();
@@ -507,14 +507,14 @@ fn el_fondo_se_aporta_y_se_retira_con_el_almacen_o_el_carro_y_la_caravana_de_ref
     let c = e.caravana(k).unwrap().clone();
     assert_eq!((c.titular, c.origen, c.situacion.clone(), c.faccion), (beto, OrigenFundacion::Campamento(0), SituacionFundacion::Disponible, Some(f)));
     assert_eq!(c.contenido, costo);
-    // Por orden de ciudadanía: primero lo de ana (30 de trigo), luego lo de beto (10); el resto se queda en el fondo. Su oro, que el coste no pide, no se toca.
-    assert_eq!(c.aportes[&ana], unidades(&[(Madera, 64), (Trigo, 30)]));
-    assert_eq!(c.aportes[&beto], unidades(&[(Piedra, 8), (Trigo, 10)]));
+    // Por orden de ciudadanía: primero lo de ana (3 de trigo), luego lo de beto (1); el resto se queda en el fondo. Su oro, que el coste no pide, no se toca.
+    assert_eq!(c.aportes[&ana], unidades(&[(Madera, 64), (Trigo, 3)]));
+    assert_eq!(c.aportes[&beto], unidades(&[(Piedra, 8), (Trigo, 1)]));
     let fondo_despues = e.n.fondo_de_faccion(0, f);
     for (&r, &n) in &fondo_antes {
         assert_eq!(fondo_despues.get(&r).copied().unwrap_or(0) + costo.get(&r).copied().unwrap_or(0), n, "{r:?}: lo gastado está en la caravana");
     }
-    assert_eq!((e.fondo(0, ana, Madera), e.fondo(0, beto, Trigo), e.fondo(0, ana, Oro)), (36_000, 30_000, 30_000));
+    assert_eq!((e.fondo(0, ana, Madera), e.fondo(0, beto, Trigo), e.fondo(0, ana, Oro)), (36_000, 3_000, 30_000));
     assert_eq!(e.no("ana", Comando::ComprarCaravanaDeRefundacion { heroe: ana }), rechazos::REFUNDACION_YA_TIENE_CARAVANA);
     assert_eq!(hechos(&e.n, "mercenarios.caravana_refundacion").len(), 1);
 
@@ -526,7 +526,7 @@ fn el_fondo_se_aporta_y_se_retira_con_el_almacen_o_el_carro_y_la_caravana_de_ref
     // (beto vuelve: es el titular y la desarma; lo que puso él vuelve también, porque vuelve a ser ciudadano)
     let (m0, t0) = (e.fondo(0, ana, Madera), e.fondo(0, beto, Trigo));
     e.ok("beto", Comando::DesarmarCaravanaFundacion { heroe: beto, caravana: k });
-    assert_eq!((e.fondo(0, ana, Madera), e.fondo(0, ana, Oro), e.fondo(0, ana, Trigo), e.fondo(0, beto, Trigo)), (m0 + 64_000, 30_000, 30_000, t0 + 10_000));
+    assert_eq!((e.fondo(0, ana, Madera), e.fondo(0, ana, Oro), e.fondo(0, ana, Trigo), e.fondo(0, beto, Trigo)), (m0 + 64_000, 30_000, 3_000, t0 + 1_000));
     assert!(e.caravana(k).is_none() && e.plazos() == 0);
 
     // Con plazas no se refunda.
@@ -544,7 +544,7 @@ fn dejar_la_faccion_pierde_lo_aportado_al_devolver_la_caravana_y_lejos_del_campa
     let mut e = Esc::nuevo(m);
     let (f, ana) = faccion_sin_plazas(&mut e);
     let beto = ingresar(&mut e, "beto", f, ana, 0);
-    for (h, recurso, n) in [(ana, Madera, 64_000), (ana, Piedra, 8_000), (ana, Trigo, 30_000), (beto, Trigo, 10_000)] {
+    for (h, recurso, n) in [(ana, Madera, 64_000), (ana, Piedra, 8_000), (ana, Trigo, 3_000), (beto, Trigo, 1_000)] {
         e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso, cantidad: n });
         let cuenta = e.n.heroe(h).unwrap().cuenta.clone();
         e.ok(&cuenta, Comando::AportarARefundacion { heroe: h, recurso, cantidad: n, lado: LadoDelFondo::Almacen });
@@ -552,9 +552,9 @@ fn dejar_la_faccion_pierde_lo_aportado_al_devolver_la_caravana_y_lejos_del_campa
     let k = e.ok("ana", Comando::ComprarCaravanaDeRefundacion { heroe: ana }).creadas[0];
     e.ok("beto", Comando::DejarFaccion { heroe: beto });
     e.ok("ana", Comando::DesarmarCaravanaFundacion { heroe: ana, caravana: k });
-    assert_eq!((e.fondo(0, ana, Madera), e.fondo(0, ana, Trigo), e.fondo(0, beto, Trigo)), (64_000, 30_000, 0), "lo de beto se pierde");
+    assert_eq!((e.fondo(0, ana, Madera), e.fondo(0, ana, Trigo), e.fondo(0, beto, Trigo)), (64_000, 3_000, 0), "lo de beto se pierde");
     let h = hechos(&e.n, "expansion.caravana_desarmada");
-    assert_eq!(dato(&h[0], "devuelto"), 102_000, "64 + 8 + 30 de ana");
+    assert_eq!(dato(&h[0], "devuelto"), 75_000, "64 + 8 + 3 de ana");
     // Lejos del campamento no se aporta.
     let col = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: ana, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     e.llevar("ana", col, en_tierra(&m.0, campamento(&m.0, 0), 30_000, 0));
@@ -585,16 +585,17 @@ fn una_faccion_sin_plazas_refunda_con_la_madera_la_piedra_y_el_trigo_de_los_band
     assert!(e.ok("ana", Comando::Atacar { heroe: ana, objetivo: ObjetivoAtaque::Campamento(bandidos.id), declara_guerra: false }).aceptada());
     let ganado: [i64; 3] = std::array::from_fn(|i| carro(&e, botin[i]) - antes[i]);
     let destruido = hechos(&e.n, "combate.campamento_destruido");
-    let unidades_de_nivel = combate::Reglas::cargar().bandidos.niveles[bandidos.nivel as usize - 1].botin_por_heroe;
-    assert_eq!(ganado, [unidades_de_nivel; 3], "sin plaza, el anillo paga madera, piedra y trigo del nivel (Cal-5)");
+    let nivel = &combate::Reglas::cargar().bandidos.niveles[bandidos.nivel as usize - 1];
+    let del_nivel = [nivel.botin_por_heroe, nivel.botin_por_heroe, nivel.trigo_por_heroe];
+    assert_eq!(ganado, del_nivel, "sin plaza, el anillo paga madera, piedra y trigo del nivel (Cal-5)");
     assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(destruido.last().unwrap(), k)), ganado);
     assert!(dato(destruido.last().unwrap(), "monedas") > 0 && e.n.heroe(ana).unwrap().heroe.monedas > militar::Reglas::cargar().heroe.monedas_iniciales);
 
     // Vuelve a la puerta del campamento y lo aporta desde el carro (es la Líder); beto pone el resto desde su almacén.
     e.llevar("ana", ej, campamento(&m.0, 0));
-    for r in botin {
+    for (r, n) in botin.into_iter().zip(del_nivel) {
         e.ok("ana", Comando::AportarARefundacion { heroe: ana, recurso: r, cantidad: carro(&e, r), lado: LadoDelFondo::Carro });
-        assert_eq!((carro(&e, r), e.fondo(0, ana, r)), (0, unidades_de_nivel), "del carro al fondo, entero");
+        assert_eq!((carro(&e, r), e.fondo(0, ana, r)), (0, n), "del carro al fondo, entero");
     }
     let costo = e.n.costo_refundacion();
     for (&r, &n) in &costo {
@@ -606,7 +607,7 @@ fn una_faccion_sin_plazas_refunda_con_la_madera_la_piedra_y_el_trigo_de_los_band
     }
     // Compra, la engancha a su ejército a la puerta y funda lejos del campamento.
     let k = e.ok("ana", Comando::ComprarCaravanaDeRefundacion { heroe: ana }).creadas[0];
-    assert_eq!(botin.map(|r| e.caravana(k).unwrap().aportes[&ana].get(&r).copied()), botin.map(|r| Some(unidades_de_nivel.min(costo[&r]))), "sus recursos de bandidos, primero (hasta lo que pide el coste)");
+    assert_eq!(botin.map(|r| e.caravana(k).unwrap().aportes[&ana].get(&r).copied()), std::array::from_fn::<_, 3, _>(|i| Some(del_nivel[i].min(costo[&botin[i]]))), "sus recursos de bandidos, primero (hasta lo que pide el coste)");
     e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
     let sitio = sitio_rico(&e.n, &m.0, 0, f);
     e.llevar("ana", ej, sitio);
@@ -651,7 +652,7 @@ fn volviendo_desde(m: &M, dx: i64) -> (Esc, u64, u64, u64) {
 }
 
 #[test]
-fn decision_5gb4_se_suelta_a_mano_solo_dentro_de_su_origen_y_vuelve_a_caducar() {
+fn decision_5gb4_se_suelta_a_mano_solo_dentro_de_su_origen_y_al_entrar_en_el_se_suelta_sola() {
     let m = con_mundo!();
     let ConPlaza { mut e, a, ana } = con_plaza(m);
     let k = e.ok("ana", Comando::LanzarCaravanaFundacion { heroe: ana, asentamiento: a }).creadas[0];
@@ -662,13 +663,10 @@ fn decision_5gb4_se_suelta_a_mano_solo_dentro_de_su_origen_y_vuelve_a_caducar() 
     let pos = e.n.estado().asentamientos[&a].posicion;
     e.llevar("ana", ej, en_tierra(&m.0, pos, 30_000, 0));
     assert_eq!(e.no("ana", soltar()), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "en mundo abierto");
-    // Entra con ella en su origen, que es su residencia: la columna sigue dentro para llevarla (como con una comercial).
+    // Entra con ella en su origen, que es su residencia: se suelta sola, como la comercial vuelve a su flota (playtest del 2026-12-07; antes la columna seguía dentro para llevarla).
     e.llevar("ana", ej, pos);
-    e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
-    assert!(e.n.ejercito(ej).is_some() && !e.n.en_el_mapa(ej), "dentro, con la caravana");
-    assert_eq!(e.caravana(k).unwrap().situacion, SituacionFundacion::Adjunta(ej), "entrar no la suelta");
     let t = e.n.ahora();
-    e.ok("ana", soltar());
+    e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
     let c = e.caravana(k).unwrap();
     assert_eq!((c.situacion.clone(), c.posicion, c.caduca_en), (SituacionFundacion::Disponible, pos, Some(t + 48 * HORA)), "suelta en su origen, vuelve a caducar");
     assert_eq!(e.plazos(), 1);
@@ -946,10 +944,10 @@ fn p3_una_columna_dentro_de_un_lugar_ni_ve_ni_se_ve_en_el_muestreo() {
         e.ok("admin", Comando::MarcharA { ejercito: c, destino: lejos });
     }
     e.avanzar(6 * HORA);
-    // Ana entra en su plaza con su ejército y la Caravana de Fundación: la columna queda dentro, fuera del mapa.
-    let k = e.ok("ana", Comando::LanzarCaravanaFundacion { heroe: ana, asentamiento: a }).creadas[0];
+    // Ana entra en su plaza con su ejército y una Caravana de Fundación de otro origen (la de la administración; la de esta plaza se suelta al entrar): la columna
+    // queda dentro, fuera del mapa.
     let ej = movilizar(&mut e, "ana", ana, a);
-    e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: ej });
     e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
     assert!(e.n.ejercito(ej).is_some() && !e.n.en_el_mapa(ej));
     let contacto = |e: &Esc, ve: i64, vista: i64| hechos(&e.n, "vision.contacto").iter().any(|h| dato(h, "faccionQueVe") == ve && dato(h, "faccionVista") == vista);
@@ -990,7 +988,7 @@ async fn por_la_sesion_se_aporta_se_compra_la_caravana_de_refundacion_y_se_desar
         if r == "trigo" {
             let fondos: Vec<pb::CampamentoMercenarios> = entidades(&deltas).into_iter().filter_map(|x| if let pb::entidad::Cuerpo::CampamentoMercenarios(k) = x { Some(k) } else { None }).collect();
             let suyo = fondos.last().and_then(|k| k.fondos.get(&format!("f-{f}"))).expect("el campamento lleva el fondo de la Facción");
-            assert_eq!(suyo.por_id.get("trigo"), Some(&40_000));
+            assert_eq!(suyo.por_id.get("trigo"), Some(&4_000));
             assert!(deltas.iter().flat_map(|d| &d.eventos).any(|x| x.codigo == "mercenarios.fondo_refundacion"));
         }
     }

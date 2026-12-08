@@ -82,11 +82,77 @@ impl Equipo {
     pub fn equipar(&mut self, mochila: &mut Inventario, cat: &Catalogo, casilla: u32) -> Result<(), ErrorEquipo> {
         let (mut e, mut m) = (self.clone(), mochila.clone());
         let pieza = m.sacar(casilla, 1)?;
+        e.poner(&mut m, cat, pieza, None)?;
+        (*self, *mochila) = (e, m);
+        Ok(())
+    }
+
+    /// Como [`Equipo::equipar`], con una pieza que no está en la mochila (la que un comandante presta a un mercenario de su Séquito): no cambia nada si se rechaza.
+    pub fn equipar_pieza(&mut self, mochila: &mut Inventario, cat: &Catalogo, pieza: Pieza) -> Result<(), ErrorEquipo> {
+        let (mut e, mut m) = (self.clone(), mochila.clone());
+        e.poner(&mut m, cat, pieza, None)?;
+        (*self, *mochila) = (e, m);
+        Ok(())
+    }
+
+    /// Pone el arma `pieza` (que no está en la mochila) con las reglas de [`Equipo::equipar`], pero el arma que sale **no va a la mochila: se devuelve**. Lo que la clase nueva no admite sí va a la
+    /// mochila. No cambia nada si se rechaza o si `pieza` no es un arma.
+    pub fn cambiar_arma(&mut self, mochila: &mut Inventario, cat: &Catalogo, pieza: Pieza) -> Result<Pieza, ErrorEquipo> {
+        if Self::hueco_de(cat, &pieza)? != Hueco::Arma {
+            return Err(ErrorEquipo::NoEquipable);
+        }
+        let (mut e, mut m, mut vieja) = (self.clone(), mochila.clone(), None);
+        e.poner(&mut m, cat, pieza, Some(&mut vieja))?;
+        (*self, *mochila) = (e, m);
+        Ok(vieja.expect("poner un arma deja aparte la vieja"))
+    }
+
+    /// El hueco donde va `pieza`: el del arma, el de su armadura o el de la montura.
+    pub fn hueco_de(cat: &Catalogo, pieza: &Pieza) -> Result<Hueco, ErrorEquipo> {
+        match &cat.objetos.get(&pieza.objeto).ok_or(ErrorEquipo::Desconocido)?.tipo {
+            Tipo::Arma { .. } => Ok(Hueco::Arma),
+            Tipo::Armadura { hueco, .. } => Ok(*hueco),
+            Tipo::Montura => Ok(Hueco::Montura),
+            Tipo::Material | Tipo::Consumible(_) | Tipo::Vale(_) => Err(ErrorEquipo::NoEquipable),
+        }
+    }
+
+    /// Lo que hay puesto en `hueco`.
+    pub fn pieza_en(&self, hueco: Hueco) -> Option<&Pieza> {
+        match hueco {
+            Hueco::Arma => Some(&self.arma),
+            Hueco::Casco => self.casco.as_ref(),
+            Hueco::Torso => self.torso.as_ref(),
+            Hueco::Guantes => self.guantes.as_ref(),
+            Hueco::Pantalones => self.pantalones.as_ref(),
+            Hueco::Botas => self.botas.as_ref(),
+            Hueco::Montura => self.montura.as_ref(),
+        }
+    }
+
+    /// Saca lo puesto en `hueco` sin pasarlo a ninguna mochila; el arma no sale nunca.
+    pub fn retirar(&mut self, hueco: Hueco) -> Option<Pieza> {
+        self.ranura(hueco)?.take()
+    }
+
+    /// Pone `pieza` en el hueco de armadura o de montura `hueco` sin mirar la clase (es la que el héroe ya llevaba allí) y devuelve lo que había; con el arma no hace nada.
+    pub fn restaurar(&mut self, hueco: Hueco, pieza: Option<Pieza>) -> Option<Pieza> {
+        std::mem::replace(self.ranura(hueco)?, pieza)
+    }
+
+    /// Pone `pieza` (que ya no está en ninguna mochila) con las reglas de [`Equipo::equipar`], sobre copias de quien llama.
+    /// Con `arma_vieja`, el arma que sale se deja ahí en vez de ir a la mochila.
+    fn poner(&mut self, m: &mut Inventario, cat: &Catalogo, pieza: Pieza, arma_vieja: Option<&mut Option<Pieza>>) -> Result<(), ErrorEquipo> {
+        let e = self;
         let ficha = cat.objetos.get(&pieza.objeto).ok_or(ErrorEquipo::Desconocido)?;
         match &ficha.tipo {
             Tipo::Arma { clase, .. } => {
                 let admite = &cat.clases.get(clase).expect("toda arma nombra una clase que existe (comprobado al cargar)").armaduras;
-                m.meter(cat, std::mem::replace(&mut e.arma, pieza), 1)?;
+                let vieja = std::mem::replace(&mut e.arma, pieza);
+                match arma_vieja {
+                    Some(aparte) => *aparte = Some(vieja),
+                    None => m.meter(cat, vieja, 1)?,
+                }
                 for h in Hueco::ARMADURA {
                     let r = e.ranura(h).expect("hueco de armadura");
                     if let Some(p) = r.take() {
@@ -115,9 +181,8 @@ impl Equipo {
                     m.meter(cat, vieja, 1)?;
                 }
             }
-            Tipo::Material | Tipo::Consumible(_) => return Err(ErrorEquipo::NoEquipable),
+            Tipo::Material | Tipo::Consumible(_) | Tipo::Vale(_) => return Err(ErrorEquipo::NoEquipable),
         }
-        (*self, *mochila) = (e, m);
         Ok(())
     }
 
@@ -145,6 +210,19 @@ mod pruebas {
 
     fn objetos(m: &Inventario) -> Vec<&str> {
         m.casillas.values().map(|c| c.pieza.objeto.as_str()).collect()
+    }
+
+    #[test]
+    fn restaurar_pone_la_pieza_sin_mirar_la_clase_devuelve_lo_que_habia_y_no_toca_el_arma() {
+        let cat = Catalogo::default();
+        let mut e = Equipo::inicial(&cat, "espada_escudo_mediano").unwrap();
+        let torso = e.torso.clone();
+        assert_eq!(e.restaurar(Hueco::Torso, None), torso);
+        assert_eq!(e.restaurar(Hueco::Casco, Some(Pieza::del_catalogo("casco_ligera_cobre"))), None, "la espada no admite la ligera y se pone igual");
+        assert_eq!(e.casco, Some(Pieza::del_catalogo("casco_ligera_cobre")));
+        let arma = e.arma.clone();
+        assert_eq!(e.restaurar(Hueco::Arma, None), None);
+        assert_eq!(e.arma, arma);
     }
 
     #[test]
@@ -245,5 +323,41 @@ mod pruebas {
         assert_eq!(e.torso, Some(Pieza::del_catalogo("torso_ligera_inicio")), "con la mochila llena se queda puesta");
         assert_eq!(e.quitar(&mut m, &cat, Hueco::Casco), Err(ErrorEquipo::HuecoVacio));
         assert_eq!(e.quitar(&mut m, &cat, Hueco::Arma), Err(ErrorEquipo::ArmaFija));
+    }
+
+    #[test]
+    fn una_pieza_que_no_esta_en_la_mochila_se_equipa_con_las_mismas_reglas_y_se_retira_sin_mochila() {
+        let cat = Catalogo::default();
+        let mut e = Equipo::inicial(&cat, "arco_lanza").unwrap();
+        let mut m = Inventario::vacio(1);
+        let torso = Pieza::del_catalogo("torso_media_cobre");
+        assert_eq!(Equipo::hueco_de(&cat, &torso), Ok(Hueco::Torso));
+        assert_eq!(Equipo::hueco_de(&cat, &Pieza::del_catalogo("dagas_cobre")), Ok(Hueco::Arma));
+        assert_eq!(Equipo::hueco_de(&cat, &Pieza::del_catalogo("montura_estepa")), Ok(Hueco::Montura));
+        assert_eq!(Equipo::hueco_de(&cat, &Pieza::del_catalogo("crisol")), Err(ErrorEquipo::NoEquipable));
+        e.equipar_pieza(&mut m, &cat, torso.clone()).unwrap();
+        assert_eq!((e.pieza_en(Hueco::Torso), objetos(&m)), (Some(&torso), vec!["torso_ligera_inicio"]), "lo que había va a la mochila");
+        let antes = (e.clone(), m.clone());
+        assert_eq!(e.equipar_pieza(&mut m, &cat, Pieza::del_catalogo("torso_pesada_cobre")), Err(ErrorEquipo::Incompatible));
+        assert_eq!(e.equipar_pieza(&mut m, &cat, Pieza::del_catalogo("montura_estepa")), Err(ErrorEquipo::Inventario(ErrorInventario::NoCabe)));
+        assert_eq!((e.clone(), m.clone()), antes, "no cambia nada");
+        assert_eq!((e.retirar(Hueco::Torso), e.pieza_en(Hueco::Torso)), (Some(torso), None));
+        assert_eq!((e.retirar(Hueco::Torso), e.retirar(Hueco::Arma)), (None, None), "el hueco vacío y el arma no dan nada");
+        assert_eq!(objetos(&m), vec!["torso_ligera_inicio"], "retirar no toca la mochila");
+    }
+
+    #[test]
+    fn cambiar_el_arma_devuelve_la_vieja_en_vez_de_mandarla_a_la_mochila() {
+        let cat = Catalogo::default();
+        let mut e = Equipo::inicial(&cat, "arco_lanza").unwrap();
+        let mut m = Inventario::vacio(1);
+        let antes = e.clone();
+        let dagas = Pieza::del_catalogo("dagas_cobre");
+        let vieja = e.cambiar_arma(&mut m, &cat, dagas.clone()).unwrap();
+        assert_eq!((vieja, e.arma.clone()), (antes.arma.clone(), dagas));
+        assert!(m.casillas.is_empty(), "el arma que sale no pasa por la mochila");
+        let (e2, m2) = (e.clone(), m.clone());
+        assert_eq!(e.cambiar_arma(&mut m, &cat, Pieza::del_catalogo("torso_media_cobre")), Err(ErrorEquipo::NoEquipable));
+        assert_eq!((e, m), (e2, m2), "no cambia nada si se rechaza");
     }
 }

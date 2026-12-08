@@ -30,6 +30,16 @@ impl From<ErrorInventario> for ErrorForja {
     }
 }
 
+/// La pieza forjada de `objeto` con el id propio `id`, sin gastar nada: tira la calidad en el rango de su receta (los dos extremos dentro) con `rng` y multiplica sus cifras. Devuelve la pieza y la
+/// calidad que salió (en %). Es lo que [`forjar`] hace tras comprobar y gastar, y lo que usa quien da una pieza forjada sin plano ni crisoles (el equipo propio de un mercenario).
+pub(crate) fn forjar_pieza(cat: &Catalogo, objeto: &str, id: u64, rng: &mut Rng) -> Result<(Pieza, i64), ErrorForja> {
+    let ficha = cat.objetos.get(objeto).ok_or(ErrorForja::Desconocido)?;
+    let (combate, receta) = ficha.de_combate().and_then(|c| Some((c, c.forja.as_ref()?))).ok_or(ErrorForja::SinReceta)?;
+    let (min, max) = receta.calidad;
+    let calidad = min + rng.por_debajo((max - min + 1) as u64) as i64;
+    Ok((Pieza { objeto: objeto.to_owned(), forjada: Some(Forjada { id, cifras: combate.cifras.por_calidad(calidad) }) }, calidad))
+}
+
 /// `forjar` el objeto con el id propio `id`, con el mundo en la Era de orden `era`: gasta de la mochila el plano y los crisoles, tira la calidad en el
 /// rango de la receta (los dos extremos dentro) y mete la pieza con sus cifras multiplicadas. Devuelve los materiales que cobra el núcleo, por recurso y
 /// en unidades, y la calidad que salió (en %, para el hecho `heroe.objeto_forjado`). Si algo se rechaza, no gasta nada ni tira el generador; los
@@ -49,9 +59,8 @@ pub fn forjar(mochila: &mut Inventario, cat: &Catalogo, objeto: &str, id: u64, e
     let crisoles = m.pila(CRISOL).ok_or(ErrorForja::SinCrisoles)?;
     m.sacar(crisoles, receta.crisoles).map_err(|_| ErrorForja::SinCrisoles)?;
     let mut r = rng.clone();
-    let (min, max) = receta.calidad;
-    let calidad = min + r.por_debajo((max - min + 1) as u64) as i64;
-    m.meter(cat, Pieza { objeto: objeto.to_owned(), forjada: Some(Forjada { id, cifras: combate.cifras.por_calidad(calidad) }) }, 1)?;
+    let (pieza, calidad) = forjar_pieza(cat, objeto, id, &mut r)?;
+    m.meter(cat, pieza, 1)?;
     (*mochila, *rng) = (m, r);
     Ok((receta.materiales.clone(), calidad))
 }

@@ -279,7 +279,8 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         faccion_tiene_gran_fundicion: false,
         ciudadanos: 1,
         distancia_capital: 0,
-        racion_guarnicion: 0,
+        comida_guarnicion: vec![],
+        nutrido: Default::default(),
         felicidad_extra: UNO,
         nobleza_extra: UNO,
         recaudacion_extra: UNO,
@@ -467,19 +468,15 @@ fn comprobar_fuentes(villas: &[Villa], reclamos: &Reclamos, viol: &mut Violacion
     let mut usadas = BTreeSet::new();
     // Una plaza en ruinas ya soltó sus fuentes y no juega.
     for (i, v) in villas.iter().enumerate().filter(|(_, v)| v.reg.ruinas.is_none()) {
-        // El nodo del pueblo de cantera, como el de un edificio.
+        // El nodo del pueblo de cantera.
         for n in v.a.pueblos.iter().filter_map(|p| p.nodo()) {
             viol.duplicados += !vistas.insert((1u8, n)) as u64;
             usadas.insert((1u8, n, i as u32));
         }
         for e in &v.a.edificios {
-            if let Some(f) = e.fuente {
-                let (tipo, id) = match f {
-                    Fuente::Parcela(p) => (0u8, p),
-                    Fuente::Nodo(n) => (1u8, n),
-                };
-                viol.duplicados += !vistas.insert((tipo, id)) as u64;
-                usadas.insert((tipo, id, i as u32));
+            if let Some(Fuente::Parcela(p)) = e.fuente {
+                viol.duplicados += !vistas.insert((0u8, p)) as u64;
+                usadas.insert((0u8, p, i as u32));
             }
         }
     }

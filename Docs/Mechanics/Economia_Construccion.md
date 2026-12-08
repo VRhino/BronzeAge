@@ -54,9 +54,11 @@ Decidido por el autor el 2026-10-22 ([`Economia_Por_Minuto_Definicion.md`](../..
 RecursoAlmacenado = { cantidad, capacidad }          Asentamiento.almacen: Record<RecursoTipo, RecursoAlmacenado>
 ```
 
-42 tipos de recurso (`RECURSOS_TIPO`): madera, piedra, trigo, cobre, estano, oro, livestock, hierro; intermedios (lingoteCobre/Estano/Bronce/Hierro, cuero, cueroCurtido,
+42 tipos de recurso (`RECURSOS_TIPO`): madera, piedra, trigo, cobre, estano, oro, piel, hierro; intermedios (lingoteCobre/Estano/Bronce/Hierro, cuero, cueroCurtido,
 cueroCalidad); equipo (armaMadera/Cobre/Bronce/BronceCalidad/Hierro/HierroCalidad, armaduraBasica/Intermedia/Bronce/BronceCalidad, carroGuerra); chatarra (Cobre/Bronce/Hierro);
 y **la comida de la tanda 69** (harina, pan, carne, leche, queso, uva, aceituna, vino y aceite), **la de las zonas húmedas** (cebada, cerveza y sésamo, 2026-11-09) y el **aceite de sésamo** (`aceiteSesamo`, el 42, 2026-11-12, entrada 74). El aceite son dos bienes: `aceite` es el **aceite de oliva** («Aceite de oliva»; el id no cambia, para no tocar a los bots ni a los clientes que ya lo leen) y `aceiteSesamo`, el **aceite de sésamo** («Aceite de sésamo»). **Todos** nacen en el almacén (cantidad 0 o inicial, capacidad 800 desde el 2026-11-05, antes 400) para que la capacidad exista desde el principio.
+
+> **Implementado en Rust (2026-12-02, entrada 83): la `piel` sustituye a `livestock`.** El ganado deja de ser un recurso de almacén: son solo las cabezas del rebaño de la aldea ganadera (§14.0). El recurso `piel` ocupa su sitio en la lista (siguen siendo 42 y el mismo orden; el nombre `livestock` desaparece de almacenes, carros, mercados, campamentos, comercio y órdenes) y sale de sacrificar las cabezas del rebaño, junto a la carne. La piel la gasta la Curtiduría (§5.2, §14.1) y la Maravilla (§14.1). **Pide partida nueva** (huella de las reglas y foto): el ganado de una partida en curso desaparece sin convertirse en nada.
 
 ```
 Edificio = {
@@ -64,7 +66,7 @@ Edificio = {
   estado: 'en_cola' | 'en_construccion' | 'activo',
   completaEn?       solo en_construccion: instante en que pasa a activo (fecha absoluta)
   prioridad?        score con que se comprometió; ordena el arranque de obra
-  fuenteId?         nodo (cantera/minas/corral) o bosque (leñera) que explota
+  fuenteId?         bosque (leñera) que explota (los nodos los explotan solo los pueblos extractores; desde el 2026-12-02 ningún edificio lleva fuente de nodo)
   nivelInterno?     ausente = 1
   mejora?           { nivelObjetivo, completaEn } mientras se mejora (sigue 'activo' y produciendo)
   danado?           un saqueo lo dejó en cola para reconstruir (§8)
@@ -82,13 +84,14 @@ Campos de `Asentamiento` que usa este documento:
 | `rachaMantenimientoSano` | Ticks seguidos con el mantenimiento pagado entero (ausente = 0). |
 | `medidorMantenimiento` | 0–100, nace en 100. |
 | `nutricionPoblacion` | 0–100, ausente = 100. |
-| `poblacion` | `{ pesants, artesanos, nobleza }`. |
+| `poblacion` | `{ pesants, artesanos, nobleza }`, más (Rust) los restos, la nutrición, la marca de recuperación y el historial de cobertura de los últimos 15 minutos (§9.2). |
 | `radioPotencial` | Radio de la zona de influencia. |
 | `ascenso?` | `{ nivelObjetivo, iniciadoEn, completaEn }` — obra de ascenso en curso. |
 | `autoConstruccionPausada?`, `recetasPausadas?` (recursos), `reservaManual?` (por recurso, 0–`reservaManualMaxima`) | Controles del jugador. |
 | `extractoresTicksSinCupo?` | Contador anti-inanición por tipo de extractor (§6.2). |
 | `ocupacionHasta?`, `protegidaHasta?` | Ventanas tras una conquista o una fundación. |
-| `cargos` | `gobernadorId, tesoreroId, generalId, maestroObrasId, sacerdoteId, maestroCaravanasId`. |
+| `cargos` | `gobernadorId, tesoreroId, generalId, maestroObrasId, maestroCaravanasId` (el Sacerdote desapareció el 2026-12-05). |
+| `politicaAlimentaria`, `politicaAlimentariaCambiadaEn?` | La política alimentaria de la plaza (`bonanza`, `normal`, `austeridad` o `racionamiento`; `normal` al fundar) y el instante de su último cambio (ausente: el primer cambio es libre). Van en la foto (§9.2). |
 
 ## 3. Fundación (`fundarAsentamiento`)
 
@@ -174,20 +177,22 @@ trabajadoresTransformacion    = Σ niveles[nivelInterno].trabajadoresRequeridos 
 ratioManoObraArtesanos        = trabajadoresTransformacion ≤ 0 ? 1 : min(1, artesanos / trabajadoresTransformacion)
 ```
 
-La Gran Fundición cuenta como los demás talleres (sus 12 artesanos). Los pesants que sobran (`pesants − trabajadoresRequeridosTotal`) son el pool de reclutamiento (`poblacionDisponibleParaReclutar`):
+La Gran Fundición cuenta como los demás talleres (sus 12 artesanos). **Desde el 2026-12-07** (decisión del autor) la plaza enseña los dos ratios y lo que piden en `Asentamiento.mano_de_obra` (contrato 0.47.0: ratios en ppm, requeridos en milésimas y, aparte, los pesants que piden sus pueblos y aldeas, que en Rust se suman a `trabajadoresRequeridosTotal` junto con los del Molino y el Horno), a quien ve su interior (`Asentamiento::mano_de_obra`). Los pesants que sobran (`pesants − trabajadoresRequeridosTotal`) son el pool de reclutamiento (`poblacionDisponibleParaReclutar`):
 pesants → el excedente; artesanos → `artesanos − trabajadoresTransformacion` (≥ 0); nobleza → toda.
 
 ### 5.2 Extractores y granjas
 
 | Edificio | Producción por tick | Notas |
 |---|---|---|
-| Granja | `produccionTrigoDeGranja(nivelInterno) × fertilidadZona × ratioManoObra × factorProduccionTrigo` | `produccionTrigoDeGranja` = `niveles[nivel].produccionBaseTrigo`: **80**, y la Granja **no sube de nivel** (decisión del autor del 2026-11-11: un solo nivel y 2/3 de los 120 de antes; del 2026-10-27 al 2026-11-11 tenía cuatro niveles, 120/180/240/360, el doble de las del TypeScript, 60/90/120/180). Las granjas de las aldeas usan la misma cifra (§14.0) |
+| Granja | `produccionTrigoDeGranja(nivelInterno) × fertilidadZona × ratioManoObra × factorProduccionTrigo` | `produccionTrigoDeGranja` = `niveles[nivel].produccionBaseTrigo`: **8** (÷10 desde el 2026-12-05, Comida y logística; eran 80), y la Granja **no sube de nivel** (decisión del autor del 2026-11-11: un solo nivel y 2/3 de los 120 de antes; del 2026-10-27 al 2026-11-11 tenía cuatro niveles, 120/180/240/360, el doble de las del TypeScript, 60/90/120/180). Las granjas de las aldeas usan la misma cifra (§14.0) |
 | Leñera | `produccionBaseMadera × bosque.densidad × ratioManoObra` | no usa fertilidad ni tecnología; si el bosque no existe, no produce. `produccionBaseMadera` = **8** desde el 2026-11-01 (antes 5; nota de abajo) |
-| Cantera, Mina (oro), Mina de cobre / estaño / hierro, Corral (en Rust, todos fuera de la ciudad: la Cantera y las minas solo en un pueblo extractor, §14, la Cantera desde el 2026-11-01; el Corral, solo en la aldea agrícola desde el 2026-10-27, §14.0, que no usa esta fórmula) | `mapa.extraer(fuenteId, produccionBase × ratioManoObra × factorTecnologia)` | rinde piedra, oro, cobre, estaño, hierro, livestock. Solo si el nodo tiene stock. `produccionBase` = **10** en la Cantera y en las cuatro minas desde el 2026-11-09 (antes oro 4, cobre 5, estaño 3 y hierro 5; nota de abajo) |
+| Cantera, Mina (oro), Mina de cobre / estaño / hierro, Corral (en Rust, todos fuera de la ciudad: la Cantera y las minas solo en un pueblo extractor, §14, la Cantera desde el 2026-11-01; el Corral, solo en la aldea ganadera desde el 2026-10-27, §14.0, que no usa esta fórmula: desde el 2026-12-02 ya no tiene producción base y no extrae de ningún nodo) | `mapa.extraer(nodo del pueblo, produccionBase × ratioManoObra × factorTecnologia)` | rinde piedra, oro, cobre, estaño, hierro. Solo si el nodo tiene stock. `produccionBase` = **10** en la Cantera y en las cuatro minas desde el 2026-11-09 (antes oro 4, cobre 5, estaño 3 y hierro 5; nota de abajo) |
 
 > **Una parcela produce más (decisión del autor del 2026-11-01).** Con el bosque en manchas del generador (`Generacion_Del_Mundo.md` §8) hay parcelas por todo el mapa, pero menos juntas: junto a los campamentos, una plaza nueva tiene ahora 2 parcelas libres en la zona de su techo del nivel 1 (10 u), donde antes lo normal eran 4. El autor no quiere más parcelas juntas: las 4 parcelas son todo el espacio inicial de una plaza, así que tenerlas debe ser raro. Una plaza debe **sobrevivir con 1 parcela, ir bien con 2, ir sobrada con 3 y sobradísima con 4**. Por eso sube lo que da cada parcela: `produccionBaseMadera` de la Leñera pasa de 5 a **8**. Con la densidad mediana de una parcela (0,63, igual que antes), una Leñera con toda su mano de obra da unos 5 de madera por minuto, el doble del mantenimiento de madera de una plaza con 40 edificios (~2,5); dos dan unos 10, lo que daba la madera potencial mediana de una plaza nueva antes del cambio (9,9). El umbral de plaza condenada (`MADERA_MINIMA_POTENCIAL`, 3 por minuto) no cambia; como se mide con la producción de la Leñera (`produccionBaseMadera × Σ densidades`), basta con una parcela de densidad 0,375. Medido con la semilla 42 (mundo `e5c637d4…`) en los sitios verdes a 50-160 u de cada campamento: la mediana de madera potencial pasa de unos 6.400 milésimas (con 5) a unos 10.200 (con 8).
 
 > **Todas las minas a 10 por minuto (decisión del autor del 2026-11-09).** La Mina (oro), la de cobre, la de estaño y la de hierro producen de base **10** por minuto, lo mismo que la Cantera (antes 4, 5, 3 y 5). La escasez del estaño ya la dan sus pocos yacimientos (máximo 2 vetas por región, `Generacion_Del_Mundo.md`), así que su mina no tiene por qué rendir además menos que las demás. Solo cambia la producción: el coste en madera, el tiempo de obra y los trabajadores de cada extractor siguen igual, y la Leñera (8 por la densidad de su parcela) y el Corral no se tocan. **2026-11-10:** sus nodos eran además los más pequeños (50 a 150) y, con 10 minutos de regeneración por cada vez que se vacían, el estaño sacaba de media la mitad que los demás; desde entonces nacen con 300 a 600 ([`Generacion_Del_Mundo.md`](Generacion_Del_Mundo.md), nodos de estaño grandes), y la Cantera y las minas suben hasta el nivel 3 (10 / 20 / 30 por minuto, §14).
+
+**Lo que se enseña (2026-12-07, decisión del autor).** Lo que darían sus Granjas y Leñeras activas con toda la mano de obra, por recurso y minuto (la fórmula de arriba con `ratioManoObra = 1`, sin el tope del almacén), viaja en `Asentamiento.extraccion_con_todos` (contrato 0.48.0; `Nucleo::extraccion_de_plaza`, con la fertilidad de la zona y la densidad de cada parcela del paso de minuto; las dos usan `asentamiento::produccion::deseado`). Por `mano_de_obra.ratio_pesants` es lo que entra: la Extracción del cliente lo enseñaba con la base del catálogo, sin densidad ni fertilidad. Prueba: `la_plaza_enseña_lo_que_rinde_su_extraccion_con_todos` (`nucleo`, `tests/consumo.rs`).
 
 - **`fertilidadZona`** (`mejorFertilidadEnZona`): la mayor `mapa.fertilidadEn` de una lista de candidatos = la posición del asentamiento + `SITIO.muestrasFertilidad` (40) puntos `i = 0..39` en
   `(pos.x + cos(2π·i/40)·r, pos.y + sin(2π·i/40)·r)` con `r = ((i mod 5)/5) · radioPotencial`, quedándose con los que caen dentro del polígono de zona (o con todos si el polígono está vacío). Todas las Granjas
@@ -208,14 +213,14 @@ pesants → el excedente; artesanos → `artesanos − trabajadoresTransformacio
   **Implementado en Rust (2026-10-25, 6C):** es el `factor_tecnologia` del `Exterior` de cada plaza (`tecnologia::adopcion::factor_produccion` sobre las adoptadas de su Facción), en ppm, que multiplica el ritmo de sus extractores y de los de sus pueblos antes del resto oculto (lo mismo mira el ingreso bruto del ascenso); sin ninguna adoptada con bonus vale 1 sin mirar más.
 - **Extracción**: el extractor pide `min(produccionBase × …, espacio libre del almacén para ese recurso)` y `mapa.extraer` devuelve `min(pedido, stock)`: **solo se gasta del yacimiento lo que cabe**. El stock es `cantidadInicial − extraído`. Si tras extraer el stock llega a 0, se emite
   `construccion.yacimiento_agotado`.
-- **Regeneración** (`mapa.avanzarRegeneracion`, global del tick): un nodo con stock 0 que aún no tiene calendario agenda `instante + cooldown` (`REGENERACION_NODOS`: `livestock` 3 min; **todo lo demás** 10 min); cuando
+- **Regeneración** (`mapa.avanzarRegeneracion`, global del tick): un nodo con stock 0 que aún no tiene calendario agenda `instante + cooldown` (`REGENERACION_NODOS`: 10 min); cuando
   `instante ≥ calendario` se borra lo extraído y el nodo vuelve a su cantidad inicial. Evento `mapa.yacimiento_regenerado`.
   **Implementado en Rust (paridad P8, 2026-10-27):** el stock vivo es `economia::StockNodo` y la regeneración se aplica **al volver a extraer** pasado el cooldown (contado desde el instante en que se agotó), no con un barrido: como los extractores piden cada minuto,
-  el nodo vuelve en el primer paso de la plaza tras el cooldown. El paso anota `construccion.yacimiento_agotado { nodo, recurso, edificio, tipo }` (o `{ nodo, recurso, pueblo, tipo }` si lo explota un pueblo; recurso y tipo por su índice) cuando una extracción deja el nodo a 0
+  el nodo vuelve en el primer paso de la plaza tras el cooldown. El paso anota `construccion.yacimiento_agotado { nodo, recurso, pueblo, tipo }` (recurso y tipo por su índice; el `pueblo` solo si lo explota uno; desde el 2026-12-02 ningún edificio explota nodos, así que ya no lleva `edificio`) cuando una extracción deja el nodo a 0
   y `mapa.yacimiento_regenerado { nodo, recurso }` cuando un nodo vacío vuelve a dar; los oye la Facción de la plaza que extrae. Un nodo agotado que nadie vuelve a explotar no emite el regenerado hasta que alguien lo explote. Prueba: `la_extraccion_anota_el_nodo_que_se_agota_y_el_que_se_regenera` (`economia.rs`).
 - **Bosques** (en la reconstrucción: parcelas, ver nota en `Generacion_Del_Mundo.md` §10.3): en el TypeScript un bosque admitía 1, 2 o 3 Leñeras según su radio (`LENERA_POR_BOSQUE`); en Rust cada Leñera explota
   una parcela y su producción depende de la densidad de esa parcela (el bloque `LENERA_POR_BOSQUE` se quitó el 2026-11-11: el motor no lo leía).
-- **Nodos reclamados**: un yacimiento lo explota un solo extractor de **todo el mundo** (`reclamosDeFuentes`: conjunto de `fuenteId` de todos los asentamientos; las Leñeras se cuentan aparte por bosque).
+- **Nodos reclamados**: un yacimiento lo explota un solo pueblo extractor de **todo el mundo** (`Estado::nodos_reclamados`: el nodo de cada pueblo de todas las plazas; desde el 2026-12-02 ningún edificio de ciudad reclama nodos; las Leñeras se cuentan aparte por parcela).
 
 ### 5.3 Recetas (`avanzarRecetas`)
 
@@ -241,13 +246,17 @@ descontar  porUnidad × cantidad  de cada insumo;  añadir cantidad de receta.pr
 >
 > | Edificio | Nivel de plaza | Receta (por minuto, con la mano de obra entera) | Trabajadores |
 > |---|---|---|---|
-> | **Molino** | 1 | 4 de **harina** de 4 de trigo (1 por unidad) | 2 pesants |
-> | **Horno** | 1 | 4 de **pan** de 4 de harina (1 por unidad) | 2 pesants |
-> | **Quesera** | 2 | 2 de **queso** de 4 de leche (2 por unidad) | 2 artesanos |
-> | **Bodega** | 3 | 1 de **vino** de 2 de uva, o 1 de **cerveza** de 2 de cebada (2 por unidad; una de las dos, abajo) | 3 artesanos |
-> | **Prensa** | 4 | 1 de **aceite** (de oliva) de 2 de aceituna, o 1 de **aceite de sésamo** de 2 de sésamo (2 por unidad; una de las dos, abajo; hasta el 2026-11-12 las dos daban `aceite`) | 3 artesanos |
+> | **Molino** | 1 | 10 de **harina** de 5 de trigo (medio por unidad: 1 trigo da 2 harinas, desde el 2026-12-02; antes 1 por unidad) | 2 pesants |
+> | **Horno** | 1 | 10 de **pan** de 10 de harina (1 por unidad) | 2 pesants |
+> | **Quesera** | 2 | 5 de **queso** de 10 de leche (2 por unidad) | 2 artesanos |
+> | **Bodega** | 3 | 8 de **vino** de 16 de uva, u 8 de **cerveza** de 16 de cebada (2 por unidad; una de las dos, abajo) | 3 artesanos |
+> | **Prensa** | 4 | 8 de **aceite** (de oliva) de 16 de aceituna, u 8 de **aceite de sésamo** de 16 de sésamo (2 por unidad; una de las dos, abajo; hasta el 2026-11-12 las dos daban `aceite`) | 3 artesanos |
 >
-> **Las cifras de las recetas son provisionales, a calibrar con el batch.** Se eligieron para que un edificio de nivel 1 cubra la ración (`BIENES_DE_CONSUMO`, §9.2) de unas 100 cabezas de la clase que come el bien (pan 100 × 0,04 = 4; queso 100 × 0,02 = 2; vino, cerveza y los dos aceites 100 × 0,01 = 1); la harina, lo que gasta un horno (4). Como cualquier receta, produce solo lo que cabe en el almacén y lo que alcanzan los insumos (`disponible − reserva`).
+> **Las cifras de las recetas son provisionales, a calibrar con el batch.** Desde el 2026-12-02 (entrada 83) son las de la tabla: antes eran 4 de harina y de pan, 2 de queso y 1 de vino, cerveza y cada aceite por minuto, pensadas para la ración fija de unas 100 cabezas; con la saciedad (§9.2) una plaza llena pide mucho más. Los insumos por unidad, el buey del molino, los topes por plaza y las recetas únicas de la bodega y la prensa no cambian. Con 3 prensas (el tope por plaza) salen 24 de aceite por minuto. Como cualquier receta, produce solo lo que cabe en el almacén y lo que alcanzan los insumos (`disponible − reserva`).
+>
+> **Implementado en Rust (2026-12-02, entrada 83).** `produccionBase` de las recetas del molino, el horno, la quesera, la bodega y la prensa en `EDIFICIO_CATALOGO` (§14.1).
+>
+> **El molino, 1 trigo → 2 harinas (2026-12-02, decisión del autor).** Con 1 por unidad, 1 pan costaba 1 trigo y moler no rendía nada frente a comer el trigo. Ahora `consumePorUnidad.trigo` del molino es **0,5**: con la misma producción (10 de harina por minuto, 20 con buey) gasta la mitad de trigo, y 1 trigo acaba en 2 panes. El horno sigue a 1 harina por pan. Prueba: `cada_receta_de_la_comida_convierte_su_materia_en_su_bien_con_la_mano_de_obra_entera` y `con_buey_el_molino_produce_el_doble_gastando_lo_mismo_por_unidad` (`produccion.rs`). **Pide partida nueva** (el catálogo entra en la huella de las reglas).
 >
 > **El buey del molino.** Un molino admite **un buey**, que se compra con la orden `asignarBuey` (§13) al precio del buey de una caravana (`ANIMAL_CATALOGO.buey.costo`, 12 de oro; autor, 2026-11-08) y se queda allí: con él la receta produce `factorBuey` (2) veces más gastando lo mismo por unidad, y sigue limitada por el trigo que haya. `Edificio.buey` va en la foto (desde `BAN59`) y en la proyección (`Edificio.buey`). Se puede comprar con el molino **aún en obra** (no se mira el estado) y **se pierde con el molino**: al cancelar su obra (§6.4), en las ruinas de la plaza y, sin devolver nada, cuando una conquista lo deja **dañado** (`aplicar_conquista`, Combate §8; el molino reconstruido nace sin buey).
 
@@ -300,7 +309,7 @@ Paso 2 — arranque de obra:
         si es 'danado': cobra ceil(costo × fraccionCosteReconstruccion) por recurso; si no hay → espera; factorDanado = fraccionCosteReconstruccion
         evento construccion.iniciada;   estado = en_construccion;   completaEn = instante + max(1, round(tiempoConstruccionMinutos × factorTiempoConstruccion × factorDanado)) min
         si no es 'danado': cupo −= 1
-Paso 3 — reserva = reservaDinamicaConstruccion(edificios ya actualizados, almacén actual, ración de guarnición) + reservaManual   (§6.3). Se calcula UNA vez y no se rehace.
+Paso 3 — reserva = reservaDinamicaConstruccion(edificios ya actualizados, almacén actual, lo que comen población y guarnición) + reservaManual   (§6.3). Se calcula UNA vez y no se rehace.
 Paso 4 — recetas (§5.3), con esa reserva.
 Paso 5 — mejoras de nivel interno (§7), con esa reserva.
 Paso 6 — radioPotencial = min( radioMaximoPorNivel[nivel alcanzado], radioPotencial + crecimientoPorEdificioCompletado × obras terminadas en el Paso 1 )
@@ -383,9 +392,21 @@ Un candidato que no se compromete **no deja rastro** (no hay placeholders atasca
 
 ```
 para cada recurso r del coste de mantenimiento actual:   reserva[r] = costeMantenimiento[r] × RESERVA_CONSTRUCCION.horizonteMinutosMantenimiento
-reserva.trigo = (consumoComidaPoblacion + ración de guarnición [+ extra de reclutamiento]) × RESERVA_CONSTRUCCION.horizonteMinutosComida
+reserva.trigo = (consumoComidaPoblacion + ración de guarnición [+ extra de reclutamiento]) × RESERVA_CONSTRUCCION.horizonteMinutosComida     ; el TypeScript: solo el trigo
 (+ reservaManual[r] del Tesorero, SOLO en el camino automático: recetas, mejoras automáticas, evaluarNecesidades, obra de recintos)
 ```
+
+> **Implementado en Rust (2026-12-02, entrada 83): la reserva protege cada bien según lo que se come.** Con la comida repartida entre varios bienes (§9.2) reservar solo trigo dejaba a la plaza gastarse el pan o la carne de los que vive. `produccion::reserva_dinamica` recibe ahora la **comida de un minuto por recurso**: la previsión de la población (`Asentamiento::comida_de_poblacion`, lo que comería el minuto siguiente de cada bien no pausado con el almacén de ahora) más la de la guarnición (`Exterior.comida_guarnicion`, vacía sin soldados; Heroe_Y_Tropa §7), y reserva de cada bien esa cantidad × `horizonteMinutosComida`:
+>
+> ```
+> reserva[r] = costeMantenimiento[r] × horizonteMinutosMantenimiento + (lo que comen población y guarnición de r en un minuto) × horizonteMinutosComida
+> ```
+>
+> Un bien pausado no se come y no se reserva; **con el trigo pausado y sin guarnición no se reserva trigo** (los víveres de las columnas se rigen por la reserva de reclutamiento, abajo). Una plaza que no tiene un bien en el almacén no reserva nada de él. Sustituye a la ración de la guarnición en `Exterior` (`racion_guarnicion`, que desaparece). Pruebas: `la_reserva_cubre_ocho_minutos_de_mantenimiento_y_de_comida` y `la_reserva_protege_cada_bien_que_se_come_y_nada_de_lo_pausado` (`produccion.rs`).
+>
+> **Con lo que se comió de verdad (2026-12-02, decisión del autor).** La población y la guarnición comen **después** de producir y de los talleres (§9.2), así que con el almacén vacío al empezar el paso la previsión era 0 y la reserva no protegía nada: el molino se llevaba el trigo que llegaba antes de que comiera nadie. Ahora la comida de un minuto de cada uno, por recurso, es **lo más entre su previsión y lo que comió de verdad en el último paso** (`asentamiento::con_lo_comido`, con `Tendencia.comida_poblacion` y `comida_guarnicion`; la de la guarnición llega así en `Exterior.comida_guarnicion` desde `Nucleo::comida_de_plaza`). Prueba: `con_el_almacen_vacio_la_reserva_protege_lo_que_se_comio_el_ultimo_minuto` (`produccion.rs`).
+>
+> **La reserva de trigo del reclutamiento, las salidas y el repostaje** (`militar::reclutamiento::reserva_de_trigo`, Heroe_Y_Tropa §11) es **el trigo que come la plaza** (`Nucleo::trigo_que_come`: el trigo de la población, 0 con el trigo pausado, más el de la guarnición, cada uno lo más entre su previsión y lo que comió el último paso, desde el 2026-12-02) por `horizonteMinutosComida`. **Reclutar ya no la pide desde el 2026-12-02** (decisión del autor: la tropa nueva va a la base del héroe, que no come de la plaza), y en una salida ya no se escala nada: la tropa que sale de la base no era guarnición.
 
 La construcción **manual** y la mejora manual usan la reserva dinámica **sin** la manual: son decisiones informadas y están exentas.
 
@@ -464,7 +485,7 @@ Quitar de la cola un `danado` devuelve la mitad del coste y de las mejoras (§6.
 
 ### 9.1 Crecimiento (`crecerPoblacion`)
 
-Las tres clases usan la misma forma: `esperado = actual × tasa`, con `tasa = tasaBase × comidaFactor × espacioFactor × estabilidad(1) × felicidad` (en Rust, además, `× modificadorDeBienes` de su clase, §9.2, desde la tanda 69), y **población siempre entera** (decisión del 2026-10-22, que sustituye a la «población continua» del 2026-10-13): cada clase guarda **habitantes enteros y un resto oculto** en milésimas de habitante; **no hay tirada**. En cada paso de un minuto el incremento `actual × tasa` (con `actual` = habitantes **más su resto**, que es la población continua de siempre, así que el ritmo de crecimiento es el mismo) se suma al resto, y **entra una persona entera cada vez que el resto llega a 1**. Requisitos de nivel, mano de obra, recaudación y consumo leen los habitantes enteros (el resto no lo lee nadie).
+Las tres clases usan la misma forma: `esperado = actual × tasa`, con `tasa = tasaBase × comidaFactor × espacioFactor × estabilidad(1) × felicidad` (en Rust, además, `× modificadorDeBienes` de su clase, §9.2, desde la tanda 69, que desde el 2026-12-05 ya lleva multiplicados el multiplicador del estado alimentario y el bonus de Bonanza, §9.2), y **población siempre entera** (decisión del 2026-10-22, que sustituye a la «población continua» del 2026-10-13): cada clase guarda **habitantes enteros y un resto oculto** en milésimas de habitante; **no hay tirada**. En cada paso de un minuto el incremento `actual × tasa` (con `actual` = habitantes **más su resto**, que es la población continua de siempre, así que el ritmo de crecimiento es el mismo) se suma al resto, y **entra una persona entera cada vez que el resto llega a 1**. Requisitos de nivel, mano de obra, recaudación y consumo leen los habitantes enteros (el resto no lo lee nadie).
 
 ```
 comidaFactor = factorCrecimientoMinimo + (1 − factorCrecimientoMinimo) × nutricion/100
@@ -475,12 +496,14 @@ Pesants:   espacio = capacidadPesants ≤ 0 ? 0 : clamp(1 − pesants/capacidadP
 Artesanos: solo si hay ALGÚN taller activo (fundicion, curtiduria, armeria, carpinteria; en Rust, cualquier taller de artesanos, `Tipo::pide_artesanos`: también granFundicion y, desde la tanda 69, quesera, bodega y prensa; el molino y el horno no, que los trabajan los pesants) y espacio > 0 (capacidad = Viviendas activas × 10):
            si artesanos = 0 → +1 sin tirar el dado (evento poblacion.primeros_artesanos);  si no, tasa = artesanos.tasaCrecimientoBase × comida × espacio × felicidad × modificadorDeBienes(artesanos)
 Nobleza:   solo si residentes ≥ nobleza.minCiudadanos ∧ hay Palacio activo ∧ espacio > 0 (capacidad = capacidadNobles del nivel del Palacio, 80/240/400);
-           si nobleza = 0 → +1 sin dado (evento poblacion.primeros_nobles);  si no, tasa = nobleza.tasaCrecimientoBase × comida × espacio × felicidad × modificadorDeBienes(nobleza) × factorCrecimientoNobleza × (1 + AEDAS.residentes.bonoNobleza × aedasResidentes)
+           si nobleza = 0 → +1 sin dado (evento poblacion.primeros_nobles);  si no, tasa = nobleza.tasaCrecimientoBase × comida × espacio × felicidad × modificadorDeBienes(nobleza) × (1 + AEDAS.residentes.bonoNobleza × aedasResidentes)
 Techo:     techo = techoPoblacion[nivel ALCANZADO];  espacioBajoTecho = max(0, techo − población total)
            crecimientoBruto = suma de las tres;  factorTecho = (bruto > espacioBajoTecho ∧ bruto > 0) ? espacioBajoTecho/bruto : 1
            resto de cada clase += incremento × factorTecho;  habitantes += resto entero;  resto = lo que sobra (0 ≤ resto < 1)       (nunca purga población ya asentada)
 ```
-Crecen las tres clases **solo** si la plaza puede crecer (§9.2: nutrición mayor que 0 y fuera de la recuperación del hambre). Los «+1 sin dado» de artesanos y nobleza son una persona entera.
+Crecen las tres clases **solo** si la plaza puede crecer (§9.2: nutrición mayor que 0 y fuera de la recuperación del hambre, que acaba al llegar a la nutrición 40). Los «+1 sin dado» de artesanos y nobleza son una persona entera y, desde el 2026-12-05, tampoco entran mientras el multiplicador del estado alimentario sea 0 (escasez moderada o peor).
+
+> **Implementado en Rust (2026-12-02, entrada 83): los modificadores de crecimiento, escalados por la cobertura del bien.** La tabla de clases es la de siempre (`BIENES_DE_CONSUMO.bienes.<bien>.clases`: pan ×2 solo para los pesants, carne ×1,2 para las tres clases, queso ×1,5 para los artesanos, vino ×1,5, cerveza ×1,25, aceite ×1,5 y aceite de sésamo ×1,25 para la nobleza; el trigo no da ninguno), aunque ahora todas las clases comen todos los bienes. Lo que cambia es el **peso**: el modificador de cada bien entra como `1 + (M − 1) × cobertura`, con la cobertura del bien en ese minuto (lo comido ÷ su parte, entre 0 y 1: media parte, medio salto; §9.2), y no según la ración de la clase. `modificadorDeBienes(clase)` es el producto de los de los bienes que esa clase recibe.
 
 > **Implementado en Rust (2026-10-24, 5B), los residentes de la nobleza (Q8).** `Exterior.ciudadanos` ya no es un 1 fijo: son todos los residentes de la plaza, fundadores y quienes se mudaron (`Nucleo::ciudadanos_de`, una consulta al índice de residentes; `politica::residencia::ciudadanos_para_nobleza`). Desde 5B los fundadores pasan a residir en la plaza que fundan (Fundacion_Y_Refundacion §5).
 
@@ -490,63 +513,74 @@ Crecen las tres clases **solo** si la plaza puede crecer (§9.2: nutrición mayo
 
 ### 9.2 Comida y hambruna (`avanzarNutricionPoblacion`)
 
-> **Implementado en Rust (2026-11-08, tanda 69): la población come pan, queso, vino, aceite y carne** (y cerveza desde el 2026-11-09 y aceite de sésamo desde el 2026-11-12). `Poblacion::nutrir` y `Poblacion::crecer` (`crates/asentamiento/src/poblacion.rs`), con el bloque `BIENES_DE_CONSUMO` (§14.4) en lugar del trigo solo. **Cada minuto y en cada plaza** el consumo es mezclado:
+> **Implementado en Rust (2026-12-02, entrada 83): consumo con saciedad.** Sustituye al consumo por raciones por clase de la tanda 69 (2026-11-08; ver la nota de abajo): cada clase comía solo sus bienes, a una ración fija que nunca llegaba a la necesidad, y el trigo siempre rellenaba el resto. Ahora **todas las clases comen todos los bienes**, la comida se reparte entre los bienes **básicos a partes iguales** (el trigo es uno más), y la variedad **premia comiendo menos**: la **saciedad** dice cuánto rinde la comida. `Poblacion::nutrir`, `Poblacion::comida_prevista` y `Poblacion::saciedad` (`crates/asentamiento/src/poblacion.rs`), con el bloque `BIENES_DE_CONSUMO` (§14.4). **Cada minuto y en cada plaza**:
 >
 > ```
-> necesidad = total × consumoComidaPorHabitante × factorConsumoComida(políticas)          ; la de siempre (0,1 por habitante y minuto), la clase no importa
-> para cada bien de BIENES_DE_CONSUMO.bienes (carne, pan, queso, vino, cerveza, aceite, aceiteSesamo; el orden no cambia nada, cada uno se reparte por su cuenta):
->     pedido[clase]  = la clase lo come ? habitantes[clase] × bien.racion × factorConsumoComida : 0
->     cobertura      = min(1, lo que hay del bien / Σ pedido)                              ; un bien que no llega se reparte EN PROPORCIÓN a lo que pide cada clase
->     come[clase]    = pedido[clase] × cobertura                                           ; sale del almacén; alimenta 1 a 1, como el trigo
->     modificador[clase] ×= 1 + (bien.modificador − 1) × come[clase] / pedido[clase]       ; cobertura proporcional: media ración da la mitad del salto
-> trigo     = max(0, necesidad − Σ lo que han comido los bienes)                           ; lo que falte hasta la necesidad lo pone el trigo
-> suministro = min(1, (Σ bienes + trigo comido) / necesidad)                               ; entra en la nutrición como más abajo
+> N0         = total × consumoComidaPorHabitante (0,01)                                       ; la necesidad base, la clase no importa; la política no la toca
+> acompaña   = total × acompanamientoPorCabeza (0,0002) × ración de la política               ; la parte de cada intermedio y de cada lujo
+> candidatos = bienes de BIENES_DE_CONSUMO.bienes no pausados con algo (> 0) en el almacén CUANDO COME (tras producir y tras los talleres del paso)
+> con una saciedad S:
+>     necesidad = N0 ÷ S                                    ; N: lo que necesita la plaza en total (la política no la cambia)
+>     objetivo  = necesidad × ración de la política         ; T, redondeado hacia arriba a la milésima: lo que se reparte
+>     parte     = acompaña ÷ S                              ; de cada intermedio y de cada lujo
+>     intermedios y lujo:  come = min(parte, almacén);   cobertura = come ÷ parte
+>     grueso    = max(0, objetivo − Σ lo comido de intermedios y lujo)
+>     básicos (trigo incluido): el grueso a partes iguales entre los candidatos; lo que un básico no tiene lo ponen los demás
+>                          (relleno por agua: del que menos tiene al que más, cada uno toma min(lo que tiene, lo que queda ÷ los que quedan))
+>                          cobertura = come ÷ (grueso ÷ nº de básicos candidatos)
+> saciedad   = 1 + Σ aporte(bien) × cobertura(bien)                      ; sobre los bienes comidos; el trigo aporta 0
 > ```
 >
-> | Bien | Clases que lo comen | Ración por cabeza y minuto | Modificador con la ración entera |
-> |---|---|---|---|
-> | Carne | pesants, artesanos y nobleza | 0,02 | ×1,2 |
-> | Pan | pesants | 0,04 | ×2 |
-> | Queso | artesanos | 0,02 | ×1,5 |
-> | Vino | nobleza | 0,01 | ×1,5 |
-> | Cerveza (2026-11-09) | nobleza | 0,01 | ×1,25 |
-> | Aceite de oliva (`aceite`) | nobleza | 0,01 | ×1,5 |
-> | Aceite de sésamo (`aceiteSesamo`, 2026-11-12) | nobleza | 0,01 | ×1,25 |
+> La necesidad depende de la saciedad y la saciedad de lo comido, así que se resuelve por **punto fijo**: se empieza con `S = 1`, se calcula lo que se come, se recalcula `S` y se repite hasta que no cambie o hasta `ITERACIONES_DE_SACIEDAD` (8) vueltas (la sucesión crece y está acotada: en la práctica converge en menos de cinco). Lo que se come se toma del almacén **cuando come la plaza, dentro del paso de minuto**: después de la producción de la ciudad y de los pueblos, de los talleres, de las obras y la auto-construcción (todo esto con la reserva de §6.3), y antes del crecimiento, la recaudación y el mantenimiento; la guarnición come justo después (corregido el 2026-12-02: aquí decía «al empezar el minuto», y el código siempre ha comido en ese orden). Cuenta en el consumido y en la tendencia «+N/min» de cada recurso. Una cobertura a medias da medio aporte y medio salto de crecimiento. **Pide partida nueva** (el bloque `BIENES_DE_CONSUMO`, `ESPECIES`, el catálogo y la lista de recursos entran en la huella de las reglas y en la foto).
 >
-> El aceite de sésamo va como la cerveza junto al vino (autor, 2026-11-12, D9): una plaza con los dos aceites le da a la nobleza los dos modificadores (×1,5 × ×1,25 = ×1,875), como con el vino y la cerveza. Pruebas: `la_nobleza_come_aceite_de_sesamo_…` y `con_los_dos_aceites_la_nobleza_suma_los_dos_modificadores` (`poblacion.rs`).
+> | Categoría | Bienes | Aporte a la saciedad con su parte entera |
+> |---|---|---|
+> | Básicos | trigo, pan, carne, queso | +0,15 cada uno; **el trigo, 0** |
+> | Intermedios | vino, cerveza | +0,30 cada uno |
+> | Lujo | aceite de oliva (`aceite`), aceite de sésamo (`aceiteSesamo`) | +0,50 cada uno |
 >
-> Las raciones de una clase suman menos que su necesidad: **el trigo siempre hace falta**. Los modificadores de una clase **se multiplican** entre sí (pan ×2 por carne ×1,2 son ×2,4) y multiplican la tasa de crecimiento de su clase junto con los factores de siempre (§9.1: `tasa = tasaBase × comida × espacio × felicidad × modificador`); los «+1 sin dado» de los primeros artesanos y nobles no los usan. La **nutrición y el hambre** se miden como siempre, con la necesidad cubierta por todo lo consumido (bienes y trigo), no solo por el trigo. La **leche** no se consume: solo es materia prima de la quesera (§5.3). Ejemplo: 400 pesants necesitan 40 por minuto y piden 16 de pan y 8 de carne; con solo 8 de pan en el almacén el pan da ×1,5, la carne ×1,2 y se comen 8 de pan, 8 de carne y 24 de trigo; crecen ×1,8 (`el_ejemplo_del_diseno_…`, `poblacion.rs`). El consumo de bienes cuenta en el consumido y en la tendencia «+N/min» de cada recurso. Los **víveres de movimiento** (columnas, ejércitos y héroes) **solo usan trigo**, y la **guarnición** come como la población desde el 2026-11-11: su ración de carne por soldado (la de este bloque, 0,02) a la vez que el trigo, que pone el resto de su ración (Heroe_Y_Tropa §7; antes, toda la carne que podía y luego trigo). Pruebas: `crates/asentamiento/src/poblacion.rs` y `crates/nucleo/tests/consumo.rs`.
+> Los intermedios y el lujo son **acompañamiento**: cada uno tiene una parte pequeña (0,0002 por cabeza y minuto, por la ración de la política y dividida por la saciedad), y lo que comen cuenta en la necesidad como cualquier comida; el grueso lo ponen los básicos.
+>
+> | Come (cada bien a su parte entera) | Saciedad | Come de su necesidad base |
+> |---|---|---|
+> | Solo trigo | ×1 | 100 % |
+> | Trigo y carne | ×1,15 | 87 % |
+> | Trigo, carne, pan y queso | ×1,45 | 69 % |
+> | Lo anterior, más vino y cerveza | ×2,05 | 49 % |
+> | Todo | ×3,05 | 33 % |
+>
+> **Nutrición y hambre.** Desde el 2026-12-05 las rigen la política alimentaria y el estado alimentario de abajo; la necesidad que cuenta es `N` (con la saciedad), no el objetivo `T`.
+>
+> **El trigo se puede pausar y no hay red.** `pausar_consumo` (§13) acepta el trigo como cualquier bien de `BIENES_DE_CONSUMO`: con el trigo pausado nadie lo come y queda para los víveres de las columnas y las recetas (el molino). **Ya no hay trigo que rellene lo que falta**: si lo que come la plaza de los demás básicos no cubre la necesidad, el suministro baja, la nutrición cae y llega el hambre como siempre; el riesgo es del jugador. Una plaza sin nada que comer no come nada. Los **víveres de movimiento** (columnas, ejércitos y héroes) siguen siendo **solo trigo**.
+>
+> **Crecimiento.** Los modificadores por bien (§9.1) siguen con la tabla de clases de siempre (el pan solo lo reciben los pesants, el queso los artesanos, el vino, la cerveza y los dos aceites la nobleza y la carne las tres clases; el trigo, ninguna: ×1): que ahora todas las clases coman todo no cambia quién los recibe. Lo que cambia es la **escala**: de cada bien, `1 + (modificador − 1) × cobertura`, con la cobertura de arriba, para las clases que lo reciben. Los modificadores de una clase **se multiplican** entre sí (pan ×2 por carne ×1,2 son ×2,4) y multiplican la tasa de crecimiento de su clase junto con los factores de siempre (§9.1: `tasa = tasaBase × comida × espacio × felicidad × modificador`); los «+1 sin dado» de los primeros artesanos y nobles no los usan. La **leche** no se consume: solo es materia prima de la quesera (§5.3).
+>
+> **La guarnición** (desde el 2026-12-02 solo la real: la de la plaza, de sus residentes o de visita, y la de sus pueblos, aldeas y avanzadas; la tropa en la base del héroe no come, Heroe_Y_Tropa §7) come también del almacén, **después** de la población y con la **saciedad de su plaza**: su ración (`racionPorSoldadoPorMinuto`, 0,015 desde el 2026-12-05, en trigo) dividida por la saciedad con la que comió la población en ese mismo paso, de los básicos no pausados a partes iguales, y **sin acompañamiento** (Heroe_Y_Tropa §7). Ya no hay lista `guarnicion` en `BIENES_DE_CONSUMO`.
+>
+> Pruebas: `crates/asentamiento/src/poblacion.rs` (`la_saciedad_de_los_ejemplos_del_diseno_…`, `el_acompanamiento_come_su_parte_y_el_grueso_se_reparte_…`, `un_basico_que_no_llega_a_su_parte_lo_ponen_los_demas`, `una_cobertura_a_medias_da_medio_aporte_…`, `los_modificadores_con_cada_bien_a_su_parte_entera_…`, `con_el_trigo_pausado_y_nada_mas_la_plaza_pasa_hambre_…`) y `crates/nucleo/tests/consumo.rs`.
 
-> **Lo que come la plaza, a la vista (2026-11-19, pedido del autor).** El contrato lleva en el interior, en la plaza propia (también en `FACCION`) y en `ADMIN` una previsión del próximo minuto con el almacén de ahora (`Asentamiento.comida_poblacion`, 59, y `comida_guarnicion`, 60; milésimas por recurso y minuto): de la población, lo que tomaría de cada bien de consumo no pausado con las reglas de abajo y, del trigo, lo que falta hasta su necesidad entera aunque no lo haya; de la guarnición (Heroe_Y_Tropa §7), que come después, su carne con lo que quede y el resto de su ración en trigo. `Poblacion::comida_prevista`, `Asentamiento::comida_de_poblacion` y `Nucleo::comida_de_guarnicion`; no cambia nada ni va en la foto.
+> **Lo que come la plaza, a la vista (2026-11-19, pedido del autor; reglas nuevas y cifras reales 2026-12-02).** El contrato lleva en el interior, en la plaza propia (también en `FACCION`) y en `ADMIN` **lo que comieron de verdad en el último paso de minuto** la población (`Asentamiento.comida_poblacion`, 59) y la guarnición (`comida_guarnicion`, 60), en milésimas por recurso (solo los bienes de los que comieron algo), y desde el 2026-12-02 también **lo que necesitaban**, ya dividido por la saciedad (`necesidad_poblacion`, 61, y `necesidad_guarnicion`, 62: si lo comido suma menos, pasaron hambre por la diferencia) y **la saciedad** de la población (`saciedad`, 63, ppm). Hasta el 2026-12-02 eran una previsión del próximo minuto con el almacén de ahora, y como se come después de producir, una plaza que se lo comía todo enseñaba 0 aunque comiera. Lo guarda la `Tendencia` del paso (`comida_poblacion`, `comida_guarnicion`, `necesidad_poblacion`, `necesidad_guarnicion` y `saciedad`; `Poblacion::nutrir` devuelve `Nutrido` con la necesidad y lo comido, y `Nucleo::alimentar_guarnicion` pone lo de la guarnición), que va en la foto (**`BAN72`**) porque la reserva (§6.3) la usa. Antes del primer paso de la plaza (saciedad 0) los campos 59 y 60 llevan la previsión de siempre (`Poblacion::comida_prevista`, `Asentamiento::comida_de_poblacion`, `Nucleo::comida_de_guarnicion`) y los 61 a 63 van a 0. `contrato` 0.36.0. Prueba: `la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basicos` (`crates/nucleo/tests/consumo.rs`). **Pide partida nueva.**
 
-> **Consumo pausado (2026-11-10, decisión del autor).** El Gobernador o el Tesorero de la plaza (residente y dentro) puede **pausar el consumo** de un bien de `BIENES_DE_CONSUMO` (carne, pan, queso, vino, cerveza, aceite de oliva o aceite de sésamo; **el trigo nunca**, `consumo.no_se_pausa`) con `pausar_consumo` (§13), para acumularlo y venderlo. `Asentamiento.consumo_pausado` guarda la lista en el orden del catálogo (foto, hash y campo 54 del contrato: interior, plaza propia y `ADMIN`). Un bien pausado **no entra en el reparto de arriba**: nadie lo come, la clase **no recibe su modificador** y lo que su ración habría puesto lo pone el trigo (`necesidad − Σ lo comido`), así que la nutrición no baja si hay trigo. La guarnición tampoco come la carne pausada: pasa directa al trigo (Heroe_Y_Tropa §7). La pausa se mantiene hasta que la quiten y se borra con la conquista de la plaza. Evento `consumo.pausado { recurso, pausado }`; sin cambio, `sin_cambios`.
+> **Consumo pausado (2026-11-10, decisión del autor; el trigo, desde el 2026-12-02).** El Gobernador o el Tesorero de la plaza (residente y dentro) puede **pausar el consumo** de un bien de `BIENES_DE_CONSUMO` (trigo, carne, pan, queso, vino, cerveza, aceite de oliva o aceite de sésamo) con `pausar_consumo` (§13), para acumularlo y venderlo (o, con el trigo, para dejarlo a los víveres y las recetas). `Asentamiento.consumo_pausado` guarda la lista en el orden del catálogo (foto, hash y campo 54 del contrato: interior, plaza propia y `ADMIN`). Un bien pausado **no entra en el reparto de arriba**: nadie lo come, la clase **no recibe su modificador** y no aporta a la saciedad; **nada lo sustituye**: lo que su parte habría puesto lo reparten los demás básicos y, si no llegan, es hambre. La guarnición tampoco come un bien pausado. La pausa se mantiene hasta que la quiten y se borra con la conquista de la plaza. Evento `consumo.pausado { recurso, pausado }`; sin cambio, `sin_cambios`. Lo que no es un bien de `BIENES_DE_CONSUMO` (la madera, p. ej.) se rechaza con `consumo.no_se_pausa`.
 
-El bloque siguiente es el del TypeScript (solo trigo); en Rust el trigo es la parte que no cubren los bienes de arriba.
+> **Consumo por raciones de la tanda 69 (2026-11-08; sustituido el 2026-12-02 por lo de arriba).** La población comía pan, queso, vino, aceite y carne (y cerveza desde el 2026-11-09 y aceite de sésamo desde el 2026-11-12) por clase, a una ración fija por cabeza y minuto (carne 0,02 para las tres clases, pan 0,04 de los pesants, queso 0,02 de los artesanos, 0,01 de vino, cerveza y los dos aceites de la nobleza), y el trigo ponía lo que faltaba hasta la necesidad: las raciones sumaban menos que la necesidad y **el trigo siempre hacía falta**. La guarnición comía solo carne (`BIENES_DE_CONSUMO.guarnicion`) a la vez que el trigo (desde el 2026-11-11). De aquello **siguen** los modificadores de crecimiento y su tabla de clases, la leche como materia prima y los víveres solo en trigo; **ya no valen** las raciones por clase, la lista `guarnicion`, «el trigo pone lo que falta» ni «el trigo nunca se pausa».
 
-```
-consumo = total × consumoComidaPorHabitante × factorConsumoComida(políticas)          (por tick; la clase no importa)
-factorSuministro = consumo > 0 ? min(1, trigo/consumo) : 1
-trigo = max(0, trigo − consumo)                                                       (se consume lo que haya)
-nutricion = factorSuministro ≥ 1 ? min(100, n + regeneracionPorMinuto) : max(0, n − degradacionSinComida × (1 − factorSuministro))
-si nutricion ≤ umbralMuertePorHambre (0):
-    afectados = pesants + artesanos
-    comunes   = afectados > 0 ? min(afectados, ceil(afectados × fraccionMuertePorMinutoHambre)) : 0
-    muertesPesants = round(comunes × pesants/afectados);  muertesArtesanos = comunes − muertesPesants
-    muertesNobleza = nobleza > 0 ? ceil(nobleza × fraccionMuertePorMinutoHambreNobleza) : 0
-    evento poblacion.hambruna_muerte { muertes, muertesPesants, muertesArtesanos, muertesNobleza } (si muertes > 0)
-```
+**Política alimentaria, estado y nutrición (2026-12-05, Comida y logística v2.1).** **Implementado en Rust.** `Poblacion::nutrir`, `Poblacion::estado` y compañía (`crates/asentamiento/src/poblacion.rs`), con los bloques `POLITICAS_ALIMENTARIAS` y `ESTADO_ALIMENTARIO` (§14.4) y `hambre` de `POBLACION`. **Pide partida nueva** (la política, su plazo y el historial van en la foto, `BAN75`).
+
+- **La política** es un selector por plaza, **una activa** y sin caducidad: `bonanza` (ración 1,10), `normal` (1, la de toda plaza nueva), `austeridad` (0,85, con la recaudación ×0,9) o `racionamiento` (0,65). Sustituye al Racionamiento del Sacerdote y a su factor `factorConsumoComida`; el cargo de Sacerdote, y con él el Culto a la Fertilidad (`factorCrecimientoNobleza`), ya no existen. La ración escala lo que se reparte (`T = N × ración`, arriba) y no la necesidad `N` con la que se mide la cobertura.
+- **Elegirla.** `elegir_politica_alimentaria` (orden 233, comando 255; §13): el Gobernador o el Tesorero de la plaza, residente y dentro. Tras cada cambio la plaza no puede volver a cambiarla durante `enfriamientoMinutos` (**1440**, 24 h de mundo): antes de eso se rechaza con `economia.politica_alimentaria_en_enfriamiento` y el detalle `{ disponible_en }` (el instante, en ms de mundo, desde el que se podrá). Elegir la que ya tiene es `sin_cambios` y **no gasta el plazo**. Una plaza recién fundada nace en Normal **sin plazo** (su primer cambio es libre); **la conquista la devuelve a Normal y borra el plazo**. Evento `consumo.politica_alimentaria { politica }`.
+- **La cobertura** de cada minuto es lo comido **exacto** (con el resto oculto, no las unidades enteras que cambian de mano) entre `N`. La plaza guarda los últimos `ventanaCoberturaMinutos` (**15**) pares `(comido, N)`: la **cobertura media** es la suma de lo comido entre la suma de `N` de la ventana, y la **instantánea**, la del último minuto, acotada a `coberturaInstantaneaMaxima` (1,10). Una plaza sin historial (recién fundada o repoblada) cuenta como cobertura 100 % hasta que come. **Sin población no come ni toca la nutrición** y el historial se borra. Todas las comparaciones de cobertura con un umbral usan la misma tolerancia, `toleranciaCobertura` (0,001: 99,98 % cuenta como 100 %).
+- **El estado alimentario** sale de la cobertura media: `bien` (≥ 100 %), `leve` (≥ 85 %), `moderada` (≥ 65 %), `grave` (≥ 35 %) y `hambruna` (menos). Cada uno mueve la **nutrición** por minuto (+0,25, 0, −0,02, −0,06 y −0,14; siempre entre 0 y 100) y multiplica el **crecimiento** de las tres clases (×1, ×0,5, ×0, ×0 y ×0). Hambruna sostenida desde 100 gasta la nutrición en unos 715 minutos.
+- **Bonanza** añade ×1,25 al crecimiento solo si es la política activa y las coberturas **instantánea y media** llegan a 1,10 (`bonanza.coberturaMinima`); sin ese excedente completo no hay bonus. Al cambiar de política desaparece en el acto.
+- **Los tramos de nutrición** (`bandasNutricion`: desde 80, 60, 40, 20 y 0) dan un factor a la **producción de los talleres que no son de comida** (×1, 0,95, 0,90, 0,85 y 0,75, sobre la receta y sus insumos por igual; la granja, las aldeas, los pueblos, la ganadería y los talleres de comida no lo notan) y otro a la **recaudación** (×1, 0,95, 0,90, 0,80 y 0,65; §9.3).
+- **Mortalidad** solo con la nutrición en 0, el estado en `hambruna` **y** la cobertura instantánea por debajo de `hambre.umbralCoberturaMortalidad` (0,35). Cada minuto muere la fracción `fraccionMuertePorMinutoHambre` (**0,0005**) de los pesants y de los artesanos enteros y `fraccionMuertePorMinutoHambreNobleza` (**0,0001**) de la nobleza, **sin redondear hacia arriba**: la fracción se suma al resto de la clase con el signo cambiado y **muere una persona entera cuando el resto llega a −1**. Un resto del signo contrario se descarta. En cuanto la cobertura instantánea vuelve a llegar al 0,35 la mortalidad se detiene, aunque la media siga en hambruna. Un día entero de mortalidad deja el 48,67 % de pesants y artesanos. El suceso `poblacion.hambruna` lleva las **personas** muertas ese minuto por clase (`pesants`, `artesanos`, `nobleza`) y solo se emite si murió alguien.
+- **Hambre: recuperación.** Con nutrición 0 **no crece ninguna clase** (ni aparecen los primeros artesanos o nobles). Al tocar 0 la plaza entra en **recuperación** y **no vuelve a crecer hasta recuperar la nutrición `hambre.umbralRecuperacion` (40**; hasta el 2026-12-05, 100); mientras tanto la población queda quieta. Si vuelve a tocar 0, la recuperación sigue pendiente; bajar de 40 sin haber tocado 0 no la reactiva. Una plaza que **no ha pasado hambre** crece con la nutrición intermedia como siempre (`comidaFactor` entre 0,2, `factorCrecimientoMinimo`, y 1). La marca (`recuperando`) se guarda en el estado (foto y hash); no se deduce de la nutrición. Con la comida completa, de 0 a 40 son 160 minutos.
 
 La nutrición **no** degrada el medidor de mantenimiento: son dos medidores independientes.
 
-**Mortalidad entera y simétrica (2026-10-22).** El bloque anterior es el del TypeScript. En Rust, mientras `nutricion = 0`, cada minuto muere la fracción `fraccionMuertePorMinutoHambre` de los pesants y de los artesanos enteros (5 %) y `fraccionMuertePorMinutoHambreNobleza` de la nobleza entera (1 %), **sin redondear hacia arriba**: la fracción se suma al resto de la clase con el signo cambiado y **muere una persona entera cuando el resto llega a −1**. Con 10 habitantes y el 5 % por minuto muere una persona cada dos minutos. Un resto del signo contrario (de antes de que cambiara el régimen) se descarta. El suceso `poblacion.hambruna` lleva las **personas** muertas ese minuto por clase (`pesants`, `artesanos`, `nobleza`) y solo se emite si murió alguien. La cobertura de un minuto con déficit parcial es `stock > 0 ? 1 : min(1, producción/consumo)`.
-
-**Hambre: D7 y D8 (aprobadas por el autor el 2026-10-21).**
-- **D7.** Con nutrición 0 **no crece ninguna clase** (ni aparecen los primeros artesanos o nobles): solo hay mortalidad. El factor de crecimiento `factorCrecimientoMinimo` (0,2) solo se aplica con nutrición positiva (mayor que 0 y fuera de la recuperación).
-- **D8.** Al tocar nutrición 0 la plaza entra en **recuperación** y **no vuelve a crecer hasta recuperar la nutrición 100** (20 minutos con comida completa: `regeneracionPorMinuto` = 5). La mortalidad es solo mientras la nutrición esté en 0; **durante la recuperación con nutrición positiva la población queda quieta**. Si la nutrición vuelve a 0, vuelve la mortalidad y sigue pendiente llegar a 100. Una plaza que **no ha pasado hambre** crece con la nutrición intermedia como siempre (`comidaFactor` entre 0,2 y 1). La marca de recuperación (`recuperando`) se guarda en el estado (foto y hash); no se deduce de la nutrición.
-
 ### 9.3 Recaudación de oro
 
-`recaudacionOro = (pesants × tasaPesants + artesanos × tasaArtesanos + nobleza × tasaNobleza) × factorRecaudacion(políticas) × (ocupado ? OCUPACION.factorRecaudacion : 1)`. No depende de la distancia a la capital ni del nivel. Se suma al almacén con tope de capacidad
+`recaudacionOro = (pesants × tasaPesants + artesanos × tasaArtesanos + nobleza × tasaNobleza) × factorRecaudacion(políticas) × (ocupado ? OCUPACION.factorRecaudacion : 1)`; en Rust, desde el 2026-12-05, además `× factor del tramo de nutrición × factor de la política alimentaria` (§9.2: Austeridad ×0,9; los dos entran una sola vez). No depende de la distancia a la capital ni del nivel. Se suma al almacén con tope de capacidad
 (§1, paso 7).
 
 ## 10. Mantenimiento y nivel operativo
@@ -569,6 +603,8 @@ el asentamiento vivo más antiguo (`fundadoEn` menor) de la Facción.
 > **Implementado en Rust (2026-10-24, 5C):** el paso de minuto de cada plaza busca la capital de su Facción (`Nucleo::exterior_de_capital`, entre las plazas de la Facción) y pasa al `Exterior` `es_capital`, `distancia_capital` (la distancia entre las dos plazas en milésimas, 0 en la capital) y, en la capital, si la Facción tiene ya Gran Fundición en alguna plaza y en cualquier estado. Con `escalaDistancia` = 80 u, una plaza a 80 u pagaba el doble y una a 1.000 u, ×13,5. Empate de antigüedad: el id menor.
 
 > **Calibración del batch político (decisión del autor del 2026-10-25, P1):** `escalaDistancia` pasa de 80 u a **300 u** (la fórmula lineal no cambia: `1 + d/300`). Un reino sostiene **media región** (~300 u) alrededor de su capital —×2 a 300 u— y sigue limitado más allá: ×3 a 600 u, ×4,3 a 1.000 u. Prueba: `asentamiento::mantenimiento::pruebas::la_escala_de_distancia_vigente_es_300_media_region` (y `politica.rs::la_distancia_a_la_capital_sube_el_mantenimiento_de_la_plaza_lejana`, con la plaza lejana a más de 1.000 u). Desde el 2026-10-26 la cifra está en el bloque `MANTENIMIENTO` (§14.5) y el código la lee de él. Cifras medidas: P1 de `crates/batch/decisiones/politica.json` y `Sistema5_Contraste_y_Plan.md` (retirado el 2026-11-23; sigue en git) («Calibración del batch político»).
+
+**Lo que se enseña (2026-12-07, decisión del autor).** El coste de ahora, por recurso y minuto, viaja en `Asentamiento.mantenimiento` (contrato 0.47.0; `Nucleo::mantenimiento_de_plaza`, con la misma distancia a la capital que el paso de minuto), para la ventana del Estado del cliente. Prueba: `la_plaza_enseña_su_mantenimiento_y_su_mano_de_obra` (`nucleo`, `tests/consumo.rs`).
 
 ### 10.2 Pago y medidor (`avanzarMantenimiento`)
 
@@ -668,8 +704,7 @@ Si `instante ≥ completaEn`: `nivel = nivelObjetivo` y, **solo si `nivelActual 
 (`slotsDisponibles`: Gobernador `min(maximo, base + floor(nivelFaccion / nivelFaccionPorSlotExtraGobernador)) + (Sala del Consejo activa ? slotSalaConsejo : 0)`; el resto, `base`). Dura `duracionMinutosPorDefecto`, no se cancela,
 y `avanzarPoliticas` la borra cuando `instante ≥ expiraEn` (evento `politica.expirada`).
 
-Los factores se **multiplican** entre las políticas activas del asentamiento (`productoFactor`; 1 si no hay ninguna) salvo `cupoCaravanaExtra` y `cupoGuarnicionExtra`, que se **suman**. Los que lee este documento: `factorConsumoComida` (Racionamiento ×0,8),
-`factorCrecimientoNobleza`, `factorTiempoConstruccion` (Vía Rápida ×0,01 **DE PRUEBA** desde el 2026-11-04, decisión del autor para agilizar las pruebas: un 99 % menos, con un mínimo de 1 minuto por obra; antes ×0,75, que se restaura al acabar las pruebas; afecta a obras **y** mejoras al arrancar; desde el 2026-11-06, pedido del autor, también a la obra de los pueblos y las aldeas de la plaza, a la subida de nivel de sus aldeas y a las obras de sus avanzadas, al arrancar con todo entregado; desde el 2026-11-15, pedido del autor, **a toda obra**: también la subida de nivel de la plaza y cada celda de sus murallas, donde se multiplica por `factorTiempoMuralla`), `factorProduccionTrigo` (Edicto de Cosecha ×1,5), `factorRecaudacion` y `factorCrecimientoPoblacion` (Presión Fiscal ×1,6 / ×0,8),
+Los factores se **multiplican** entre las políticas activas del asentamiento (`productoFactor`; 1 si no hay ninguna) salvo `cupoCaravanaExtra` y `cupoGuarnicionExtra`, que se **suman**. Los que lee este documento: `factorTiempoConstruccion` (Vía Rápida ×0,01 **DE PRUEBA** desde el 2026-11-04, decisión del autor para agilizar las pruebas: un 99 % menos, con un mínimo de 1 minuto por obra; antes ×0,75, que se restaura al acabar las pruebas; afecta a obras **y** mejoras al arrancar; desde el 2026-11-06, pedido del autor, también a la obra de los pueblos y las aldeas de la plaza, a la subida de nivel de sus aldeas y a las obras de sus avanzadas, al arrancar con todo entregado; desde el 2026-11-15, pedido del autor, **a toda obra**: también la subida de nivel de la plaza y cada celda de sus murallas, donde se multiplica por `factorTiempoMuralla`), `factorProduccionTrigo` (Edicto de Cosecha ×1,5), `factorRecaudacion` y `factorCrecimientoPoblacion` (Presión Fiscal ×1,6 / ×0,8),
 `factorTiempoMuralla`, `factorProduccionTalleres`. Los demás (comisiones, caravanas, reclutamiento, guarnición, perfil de trazado) pertenecen a sus sistemas.
 
 ## 13. Comandos
@@ -683,9 +718,11 @@ Los factores se **multiplican** entre las políticas activas del asentamiento (`
 | `mejorarEdificioAhora { …, edificioId }` | ídem | §7. `construccion.mejora_forzada` |
 | `alternarAutoConstruccion { asentamientoId, pausada }` | gobernador o maestroObras | Idempotente. `construccion.auto_alternada` |
 | `alternarReceta { asentamientoId, recurso, pausada }` | gobernador o maestroObras | Idempotente. `construccion.receta_alternada` |
-| `pausarConsumo { asentamientoId, recurso, pausado }` | `gobernador` o `tesorero` | §9.2 (2026-11-10, orden `pausar_consumo`). Un bien de consumo (el aceite de sésamo también, 2026-11-12), nunca el trigo (`consumo.no_se_pausa`). Idempotente (`sin_cambios`). `consumo.pausado { recurso, pausado }` |
+| `pausarConsumo { asentamientoId, recurso, pausado }` | `gobernador` o `tesorero` | §9.2 (2026-11-10, orden `pausar_consumo`). Un bien de `BIENES_DE_CONSUMO` (el aceite de sésamo también, 2026-11-12, y **el trigo, desde el 2026-12-02**); cualquier otro recurso se rechaza con `consumo.no_se_pausa`. Idempotente (`sin_cambios`). `consumo.pausado { recurso, pausado }` |
+| `elegirPoliticaAlimentaria { asentamientoId, politica }` | `gobernador` o `tesorero` | §9.2 (2026-12-05, orden `elegir_politica_alimentaria`, 233; comando 255). `politica`: `bonanza`, `normal`, `austeridad` o `racionamiento`. Enfriamiento de 24 h (`economia.politica_alimentaria_en_enfriamiento`, detalle `{ disponible_en }`); la misma política, `sin_cambios`. `consumo.politica_alimentaria { politica }` |
 | `calibrarReservaManual { asentamientoId, recurso, valor }` | `tesorero` (y debe haber uno) | `reservaManual[recurso] = clamp(round(valor), 0, NECESIDADES.reservaManualMaxima)`. Sin evento |
-| `renombrarAsentamiento { asentamientoId, nombre }` | cualquier residente | Nombre recortado; vacío = volver a mostrar el id. Como mucho `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres (`asentamiento.nombre_largo`) y **único** entre las plazas vivas del mundo, sin mirar tildes ni mayúsculas (`asentamiento.nombre_duplicado`) (5C-6, decisión del autor del 2026-10-24). `asentamiento.renombrado` (en Rust desde 5C: `RenombrarAsentamiento`, 143) |
+| `renombrarAsentamiento { asentamientoId, nombre }` | `gobernador` (residente; desde el 2026-12-07, antes cualquier residente) | Nombre recortado; vacío = volver a mostrar el id. Como mucho `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres (`asentamiento.nombre_largo`) y **único** entre las plazas y los pueblos vivos del mundo, sin mirar tildes ni mayúsculas (`asentamiento.nombre_duplicado`) (5C-6, decisión del autor del 2026-10-24; los pueblos, 2026-12-07). `asentamiento.renombrado` (en Rust desde 5C: `RenombrarAsentamiento`, 143) |
+| `renombrarPueblo { puebloId, nombre }` | `gobernador` de la plaza madre (residente) | §14 (2026-12-07, orden `renombrar_pueblo`, 236; comando 249). Un pueblo extractor o una aldea lleva `nombre`; las avanzadas no. Mismas reglas de texto y de unicidad que la plaza, sin límite de veces; lo mismo, `sin_cambios`; vacío lo deja sin nombre. `pueblo.renombrado { pueblo, asentamiento, heroe, nombre }` |
 | `asignarBuey { asentamientoId, cargo, edificioId }` | `gobernador` o `maestroObras` | §6.4 (tanda 69, orden `asignar_buey`). Compra el buey de un molino. `construccion.buey_asignado { edificio }` |
 | `elegirReceta { asentamientoId, cargo, edificioId, insumo }` | `gobernador` o `maestroObras` | §6.4 (2026-11-09, orden `elegir_receta`). La receta de una bodega o una prensa. `construccion.receta_elegida { edificio, insumo }` |
 | `solicitarAscenso { asentamientoId }` | `gobernador` | §11.2. Error `ascenso.invalido` con todos los bloqueos |
@@ -694,6 +731,8 @@ Los factores se **multiplican** entre las políticas activas del asentamiento (`
 
 La pausa de la auto-construcción detiene la **detección de necesidades nuevas** (§6.2) y las **mejoras automáticas** (desde el 2026-11-04, decisión del autor: antes seguían lanzándose con la pausa puesta); lo ya pagado (obras comprometidas y mejoras en curso), las recetas y la obra de recintos siguen. La mejora a mano (`mejorarEdificioAhora`) sigue disponible.
 
+> **Implementado en Rust (playtest del 2026-12-07, §6).** Solo el Gobernador cambia nombres: `RenombrarAsentamiento` (antes cualquier residente) y `RenombrarPueblo` (249). Un solo espacio de nombres: ninguna plaza ni ningún pueblo vivos repiten nombre (`politica::nombres::normalizar`), también al fundar una plaza o marcar un pueblo, que toman uno libre de la lista de las ciudades (`politica::nombres::ciudad_libre` sobre plazas y pueblos). `Pueblo.nombre` viaja en la foto y en el `Pueblo` de la proyección (`nombre`, 25), y la conquista de la madre lo conserva.
+>
 > **Implementado en Rust (2026-10-24, correcciones de 5C):** `RenombrarAsentamiento` rechaza un nombre de más de `largoMaximo` caracteres (contados como caracteres, no bytes, tras recortar) con `asentamiento.nombre_largo` y uno que ya lleve otra plaza viva (comparado con `politica::nombres::normalizar`, sin tildes ni mayúsculas, como los nombres de la lista) con `asentamiento.nombre_duplicado`. La plaza que se llama así ya no cuenta contra sí misma. Desde el 2026-11-29 tampoco admite caracteres de control (un salto de línea, una campana…), como el nombre de una Facción o de un loadout (`asentamiento.nombre_control`): llegaban al mapa, a la crónica y a los hechos públicos de todos.
 
 <!-- parametros:NOMBRE_ASENTAMIENTO -->
@@ -712,6 +751,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
 (`capacidadPesants/Artesanos`, `produccionBase*`, `trabajadoresRequeridos`, `capacidadPorRecursoAdicional`, `nivelFaccionMinimo`) y, si mejora, `niveles` con `costoMejora`, `requisitoNivelAsentamiento`, `requiereEdificio(+Nivel)`, `requiereTecnologia`,
 `obraMinutos`, `recetas`, `capacidadNobles`, `cupoCaravanas`, `cupoCarros`, `cupoMiradas`, `capacidadTrigo`, `produccionBaseTrigo`, `tamano`. Los edificios sin coste (`centroUrbano`, `puestoMercado`, `plaza`, `plazaDeArmas`, `patioDeGremios`, `pozo`, `parque`) nunca pasan por la cola: nacen gratis
 (fundación, mejora del Mercado, ancla).
+
+> **Implementado en Rust (2026-12-02, entrada 83).** La **Curtiduría** hace el cuero con **piel** en la misma proporción de antes con el ganado (nivel 1: 0,5 de piel por cuero; nivel 2: 1/3; nivel 3: 1/4; el cuero sale igual y las recetas de cuero curtido y de calidad no cambian), la **Maravilla** pide **200 de piel** en lugar de 200 de ganado (el resto de su coste y de sus requisitos no cambia) y el **Corral** pierde su producción base de ganado: ya no extrae de ningún nodo, solo cría en la aldea ganadera (§14.0). Las recetas de la comida suben su producción (§5.3). Prueba: `cifras_del_canon_en_el_catalogo` (`catalogo.rs`).
 
 > **Implementado en Rust (2026-11-08, tanda 69):** seis tipos nuevos al final del catálogo (38 en total, `Tipo` en `crates/asentamiento/src/catalogo.rs`). El **molino** (nivel de plaza 1; `factorBuey` 2), el **horno** (1), la **quesera** (2), la **bodega** (3) y la **prensa** (4) son los talleres de la comida de §5.3: `costo` en madera y piedra, 5 minutos de obra, un solo nivel con sus `trabajadoresRequeridos` y su receta, sin tecnología; la quesera, la bodega y la prensa piden desde el nivel de plaza de su cultivo (Pueblos §14.0). La **estatua** (100 de piedra, 60 minutos, sin nivel ni tecnología) es decorativa: la desbloquea el prestigio y solo se levanta en la capital (§6.4). La **Maravilla** pierde el `ordenEraMinimo` y pide en su lugar el umbral de prestigio (§6.4); sigue pidiendo el nivel de plaza 5. Las cifras de las recetas son provisionales, a calibrar con el batch.
 
@@ -735,13 +776,13 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 30
     },
     "tiempoConstruccionMinutos": 5,
-    "produccionBaseTrigo": 80,
+    "produccionBaseTrigo": 8,
     "trabajadoresRequeridos": 4,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 4,
         "recetas": [],
-        "produccionBaseTrigo": 80,
+        "produccionBaseTrigo": 8,
         "tamano": {
           "ancho": 2,
           "alto": 2
@@ -853,7 +894,6 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 30
     },
     "tiempoConstruccionMinutos": 240,
-    "produccionBaseLivestock": 3,
     "trabajadoresRequeridos": 4
   },
   "granFundicion": {
@@ -1018,7 +1058,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cuero",
             "produccionBase": 8,
             "consumePorUnidad": {
-              "livestock": 0.5
+              "piel": 0.5
             }
           }
         ]
@@ -1035,7 +1075,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cuero",
             "produccionBase": 12,
             "consumePorUnidad": {
-              "livestock": 0.3333333333333333
+              "piel": 0.3333333333333333
             }
           },
           {
@@ -1059,7 +1099,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cuero",
             "produccionBase": 6,
             "consumePorUnidad": {
-              "livestock": 0.25
+              "piel": 0.25
             }
           },
           {
@@ -1613,7 +1653,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "oro": 500,
       "cobre": 300,
       "estano": 200,
-      "livestock": 200
+      "piel": 200
     },
     "tiempoConstruccionMinutos": 40320,
     "requisitoNivelAsentamientoConstruccion": 5
@@ -1634,7 +1674,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "harina",
             "produccionBase": 4,
             "consumePorUnidad": {
-              "trigo": 1
+              "trigo": 0.5
             }
           }
         ]
@@ -1676,7 +1716,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "queso",
-            "produccionBase": 2,
+            "produccionBase": 4,
             "consumePorUnidad": {
               "leche": 2
             }
@@ -1870,9 +1910,6 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
 {
   "metales": {
     "cooldownMinutos": 10
-  },
-  "livestock": {
-    "cooldownMinutos": 3
   }
 }
 ```
@@ -1941,7 +1978,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "materialesIniciales": {
     "madera": 50,
     "piedra": 20,
-    "trigo": 100,
+    "trigo": 10,
     "oro": 100
   },
   "viviendasIniciales": 3,
@@ -1995,44 +2032,86 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 {
   "pesants": {
     "inicial": 20,
-    "tasaCrecimientoBase": 0.12
+    "tasaCrecimientoBase": 0.024
   },
   "artesanos": {
-    "tasaCrecimientoBase": 0.15
+    "tasaCrecimientoBase": 0.03
   },
   "nobleza": {
     "minCiudadanos": 3,
-    "tasaCrecimientoBase": 0.01
+    "tasaCrecimientoBase": 0.002
   },
-  "consumoComidaPorHabitante": 0.1,
+  "consumoComidaPorHabitante": 0.01,
   "hambre": {
     "nutricionInicial": 100,
-    "regeneracionPorMinuto": 5,
-    "degradacionSinComida": 20,
+    "umbralRecuperacion": 40,
     "factorCrecimientoMinimo": 0.2,
     "umbralMuertePorHambre": 0,
-    "fraccionMuertePorMinutoHambre": 0.05,
-    "fraccionMuertePorMinutoHambreNobleza": 0.01
+    "umbralCoberturaMortalidad": 0.35,
+    "fraccionMuertePorMinutoHambre": 0.0005,
+    "fraccionMuertePorMinutoHambreNobleza": 0.0001
   }
 }
 ```
 <!-- /parametros -->
 
-`BIENES_DE_CONSUMO` (tanda 69, §9.2): `bienes` da, por bien de comida, las clases que lo comen, su ración por cabeza y minuto y el modificador de crecimiento con la ración entera (el orden de los bienes no cambia nada: cada uno se reparte por su cuenta); `guarnicion` lista lo único que come la guarnición además del trigo (Heroe_Y_Tropa §7). Cifras aprobadas por el autor como punto de partida, a calibrar con el batch.
+<!-- parametros:ESTADO_ALIMENTARIO -->
+```json
+{
+  "ventanaCoberturaMinutos": 15,
+  "toleranciaCobertura": 0.001,
+  "coberturaInstantaneaMaxima": 1.1,
+  "estados": [
+    { "id": "bien", "coberturaDesde": 1, "nutricionPorMinuto": 0.25, "factorCrecimiento": 1 },
+    { "id": "leve", "coberturaDesde": 0.85, "nutricionPorMinuto": 0, "factorCrecimiento": 0.5 },
+    { "id": "moderada", "coberturaDesde": 0.65, "nutricionPorMinuto": -0.02, "factorCrecimiento": 0 },
+    { "id": "grave", "coberturaDesde": 0.35, "nutricionPorMinuto": -0.06, "factorCrecimiento": 0 },
+    { "id": "hambruna", "coberturaDesde": 0, "nutricionPorMinuto": -0.14, "factorCrecimiento": 0 }
+  ],
+  "bandasNutricion": [
+    { "nutricionDesde": 80, "factorProduccion": 1, "factorRecaudacion": 1 },
+    { "nutricionDesde": 60, "factorProduccion": 0.95, "factorRecaudacion": 0.95 },
+    { "nutricionDesde": 40, "factorProduccion": 0.9, "factorRecaudacion": 0.9 },
+    { "nutricionDesde": 20, "factorProduccion": 0.85, "factorRecaudacion": 0.8 },
+    { "nutricionDesde": 0, "factorProduccion": 0.75, "factorRecaudacion": 0.65 }
+  ]
+}
+```
+<!-- /parametros -->
+
+<!-- parametros:POLITICAS_ALIMENTARIAS -->
+```json
+{
+  "enfriamientoMinutos": 1440,
+  "politicas": {
+    "bonanza": { "racion": 1.1, "factorRecaudacion": 1 },
+    "normal": { "racion": 1, "factorRecaudacion": 1 },
+    "austeridad": { "racion": 0.85, "factorRecaudacion": 0.9 },
+    "racionamiento": { "racion": 0.65, "factorRecaudacion": 1 }
+  },
+  "bonanza": { "coberturaMinima": 1.1, "factorCrecimiento": 1.25 }
+}
+```
+<!-- /parametros -->
+
+`BIENES_DE_CONSUMO` (§9.2): `bienes` da, por bien de comida (el trigo incluido), su `categoria` (`basico`, `intermedio` o `lujo`), su `aporte` a la saciedad con su parte entera, el `modificador` de crecimiento con su parte entera y las `clases` que reciben ese modificador (todas las clases comen todos los bienes; las `clases` solo dicen quién recibe el modificador, §9.1). `acompanamientoPorCabeza` es la parte de cada intermedio y de cada lujo por habitante y minuto (antes de la ración de la política y de dividir por la saciedad). `ESTADO_ALIMENTARIO` y `POLITICAS_ALIMENTARIAS` (§9.2): la ventana de 15 minutos, la tolerancia y la cobertura instantánea máxima; los cinco estados con su cobertura mínima, su nutrición por minuto y su factor de crecimiento; los tramos de nutrición con sus factores de talleres no alimentarios y de recaudación; el enfriamiento, la ración y el factor de recaudación de cada política y el bonus de Bonanza. Entran en la huella de las reglas. Ya no hay `racion` por bien ni lista `guarnicion` (la guarnición come de los básicos, Heroe_Y_Tropa §7). Cifras aprobadas por el autor como punto de partida, a calibrar con el batch.
+
+> **Implementado en Rust (2026-12-02, entrada 83).** `ReglasPoblacion.bienes` (`BienDeConsumo { recurso, categoria, aporte, clases, modificador }`, `Categoria`) y `acompanamiento_por_cabeza` en `crates/asentamiento/src/datos.rs`; el bloque **entra en la huella de las reglas: hace falta partida nueva**. El orden del bloque es el del reparto de los básicos en caso de empate.
 
 <!-- parametros:BIENES_DE_CONSUMO -->
 ```json
 {
   "bienes": {
-    "carne": { "clases": ["pesants", "artesanos", "nobleza"], "racion": 0.02, "modificador": 1.2 },
-    "pan": { "clases": ["pesants"], "racion": 0.04, "modificador": 2 },
-    "queso": { "clases": ["artesanos"], "racion": 0.02, "modificador": 1.5 },
-    "vino": { "clases": ["nobleza"], "racion": 0.01, "modificador": 1.5 },
-    "cerveza": { "clases": ["nobleza"], "racion": 0.01, "modificador": 1.25 },
-    "aceite": { "clases": ["nobleza"], "racion": 0.01, "modificador": 1.5 },
-    "aceiteSesamo": { "clases": ["nobleza"], "racion": 0.01, "modificador": 1.25 }
+    "trigo": { "categoria": "basico", "aporte": 0, "modificador": 1, "clases": [] },
+    "pan": { "categoria": "basico", "aporte": 0.15, "modificador": 2, "clases": ["pesants"] },
+    "carne": { "categoria": "basico", "aporte": 0.15, "modificador": 1.2, "clases": ["pesants", "artesanos", "nobleza"] },
+    "queso": { "categoria": "basico", "aporte": 0.15, "modificador": 1.5, "clases": ["artesanos"] },
+    "vino": { "categoria": "intermedio", "aporte": 0.3, "modificador": 1.5, "clases": ["nobleza"] },
+    "cerveza": { "categoria": "intermedio", "aporte": 0.3, "modificador": 1.25, "clases": ["nobleza"] },
+    "aceite": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.5, "clases": ["nobleza"] },
+    "aceiteSesamo": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.25, "clases": ["nobleza"] }
   },
-  "guarnicion": ["carne"]
+  "acompanamientoPorCabeza": 0.0002
 }
 ```
 <!-- /parametros -->
@@ -2213,10 +2292,6 @@ El bloque `CUPO_NIVEL_ASENTAMIENTO` vive en [`Diplomacia_Facciones.md`](Diplomac
     "maestroObras": {
       "base": 1,
       "maximo": 1
-    },
-    "sacerdote": {
-      "base": 1,
-      "maximo": 1
     }
   },
   "nivelFaccionPorSlotExtraGobernador": 3,
@@ -2229,18 +2304,6 @@ El bloque `CUPO_NIVEL_ASENTAMIENTO` vive en [`Diplomacia_Facciones.md`](Diplomac
 <!-- parametros:POLITICA_CATALOGO -->
 ```json
 [
-  {
-    "id": "racionamiento",
-    "cargo": "sacerdote",
-    "nombre": "Racionamiento",
-    "factorConsumoComida": 0.8
-  },
-  {
-    "id": "culto_fertilidad",
-    "cargo": "sacerdote",
-    "nombre": "Culto a la Fertilidad",
-    "factorCrecimientoNobleza": 1.5
-  },
   {
     "id": "via_rapida",
     "cargo": "maestroObras",
@@ -2348,7 +2411,7 @@ Todas las cifras de este documento son **placeholder sin calibrar** salvo que el
 | Un recurso nunca baja de la reserva por una obra o taller automáticos | `recetasTalleres.test.ts`, `regresiones_historicas.test.ts` |
 | El coste de mantenimiento escala con edificios activos (la Vivienda y las piezas gratuitas cuentan la mitad), con el nivel efectivo y con la distancia sin tope | `costoMantenimiento.test.ts` |
 | El colapso del medidor baja `nivelActual` un escalón; en nivel 1 es ruina | `eventosDominioMantenimiento.test.ts` |
-| La nutrición cae en `100/degradacionSinComida` ticks sin trigo y cuesta población solo desde 0 | `hambruna.test.ts` |
+| La nutrición baja con el estado alimentario (hambruna: −0,14 por minuto) y cuesta población solo desde 0, con hambruna media y cobertura instantánea por debajo de 0,35 | `crates/asentamiento/src/poblacion.rs` (`sin_comida_la_hambruna_gasta_la_nutricion_…`, `veinticuatro_horas_de_mortalidad_…`) |
 | El cupo de Facción por nivel no se puede superar ni reservando | `cupo_nivel_invariante.test.ts`, `ascenso.test.ts` |
 | La capacidad de Almacén/Granero sigue a los edificios que funcionan (no se infla tras reconstruir) | `capacidadAlmacenaje.test.ts` |
 | Ningún edificio queda bajo una calle comprometida | `edificiosSobreCalle.test.ts` (Trazado_Urbano.md) |
@@ -2382,10 +2445,12 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 > - **Obra de mapa** (órdenes 45-48, con la autorización provisional de las demás órdenes de plaza: administración o propietario de una columna de la Facción de la madre). `MarcarPueblo { asentamiento, nodo }` exige un nodo de piedra o mineral **libre, dentro de la zona real** de la madre **y con ruta por tierra hasta ella** (el A\* del mapa sin la red de caminos; `pueblo.sin_ruta` si no la hay), madre de nivel operativo ≥ 1 (≥ 2 hasta el 2026-10-31), cupo (**2 / 3 / 4 / 5 / 6** por nivel desde el 2026-11-01, antes 1 / 3 / 4 / 5 / 6, contando pendientes y en obra y las aldeas agrícolas) y la tecnología del extractor; deja la obra «pendiente de materiales» (`pueblo.marcado`), reclama el nodo y **no cobra nada al almacén**. `EntregarMateriales { ejercito, pueblo }` lleva a la obra, con la columna **a la puerta** de la obra (a `radioPuerta`, 1 u, de su borde desde el 2026-11-23; antes 2 u de su nodo) y de la misma Facción, y la da cualquier héroe de la columna que sea **ciudadano** de esa Facción, sea o no su Líder (Doc 4.2.2; paridad, 2026-10-27), lo que falta de lo que cargan su carro (`suministro`) y sus caravanas adjuntas (primero el carro, luego las caravanas por id), recurso a recurso; con todo entregado arranca la obra (`pueblo.obra_iniciada`, la duración del extractor del catálogo: Cantera 4 h, cobre y hierro 6 h, oro y estaño 8 h, por el `factorTiempoConstruccion` de la madre desde el 2026-11-06: la Vía Rápida la acorta, como la de una aldea, la subida de nivel de una aldea y las obras de una avanzada) y el primer paso de minuto de la plaza con `t >= completaEn` la termina (precisión de un minuto, sin evento propio). `DestruirPueblo { pueblo }` cancela la obra o destruye el pueblo: libera cupo y nodo y **no devuelve nada** (ni lo entregado ni lo almacenado); el carro se pierde con su carga. `ReponerCarro { pueblo }` compra en la madre un carro nuevo (carro + buey) solo si el pueblo activo no tiene ninguno; sin la orden, la madre lo repone sola en su paso de minuto en cuanto puede pagarlo (2026-10-27; `Comercio_Caravanas.md`, el carro de acarreo). `Nucleo::candidatos_de_pueblo(plaza)` es el panel: los nodos de la zona sin pueblo cuyo extractor puede levantar la Facción.
 > - **Coste.** `PUEBLOS_EXTRACTORES.costeAdicional` (50 madera) + el coste del extractor del catálogo + el carro con su buey de la flota (`comercio::acarreo::coste_reposicion`: 20 madera y 12 oro): una mina de cobre son **100 madera y 12 oro**, como dice el ejemplo de arriba.
 > - **Extracción.** Un minuto de extracción del pueblo activo es `produccionBase × ratioManoObra × factorTecnología` contra el almacén local (1.000 por recurso desde el 2026-11-05, antes 500: `capacidadAlmacenLocal`, que debe ser al menos la capacidad del carro). Con el almacén lleno para y avisa una sola vez (`pueblo.almacen_lleno`); con el nodo agotado espera a la regeneración (10 min) sin mudarse. Va dentro del paso de minuto de la plaza: no hay evento por pueblo, tampoco por el ocioso.
+> - **Lo que rinde por minuto, a la vista (2026-12-02, pedido del autor).** El pueblo de la proyección (`Pueblo.almacen_local` y `almacen_por_recurso`) lleva en `Existencia.produccion_por_minuto` lo que rinde **ahora** por minuto con la mano de obra de la madre y la tecnología de su Facción (`Pueblo::produccion`, `Asentamiento::produccion_de_pueblo`), **aunque el almacén local esté lleno** (lo que dan los edificios; decisión del autor). El extractor, su recurso; la aldea, su cosecha; la ganadera, la leche de verdad y la **piel y la carne como la media** del crecimiento del rebaño (las cabezas se sacrifican de una en una). 0 mientras es una obra. Sin campo nuevo en el contrato. Pruebas: `lo_que_rinde_un_pueblo_por_minuto_no_para_con_el_almacen_lleno_y_la_ganadera_da_la_media_de_su_rebano` (`pueblos.rs`) y `los_pueblos_y_las_avanzadas_de_la_faccion_viajan_en_resumen_con_su_obra_y_se_quitan_al_destruirlos` (`crates/nucleo/tests/propios.rs`).
+> - **La obra en curso sigue enseñando sus materiales (2026-12-02).** En cuanto arranca, el pueblo ya no guarda lo pedido ni lo entregado (`EnObra` solo tiene `completa_en`); la obra de mapa de la proyección (`ObraDeMapa.requerido` y `entregado`, junto a `termina_en_ms`) los saca de las reglas (`Asentamiento::costo_de_obra`: la obra del pueblo, de la aldea o la subida de nivel, con el carro de reposición de la flota) y da lo entregado por completo. Hasta entonces salían vacíos.
 > - **Solvencia del ascenso (2026-10-19, decidido por el autor).** Lo que llega por acarreo cuenta como la **media por minuto de lo que ingresó en el almacén de la madre en las últimas 24 h**, no como la producción nominal. `Asentamiento.ingresos_acarreo` guarda la ventana como cubos de una hora por recurso (`IngresoAcarreo { recurso, hora, cantidad }`, a lo sumo 24 por recurso): el carro, al llegar (`acarreo_llega`), anota en su hora **todo lo que trae, quepa o no** (desde el 2026-11-01, decisión del autor; antes solo lo que cupo, y lo perdido por almacén lleno no contaba) y descarta los cubos que salieron de la ventana. Es una acumulación en la llegada: ningún evento por pueblo ocioso y el paso de minuto no cambia. La solvencia suma los cubos con `hora ∈ (ahora − 24, ahora]` (la hora en curso y las 23 anteriores: entre 23 y 24 horas de historia) y divide, en enteros con división truncada, entre los minutos desde el principio de la hora del primer cubo de la ventana más 60, con 1.440 como mucho (desde el 2026-11-03, decisión del autor; hasta entonces, siempre entre 1.440, y un pueblo recién levantado no pesaba del todo hasta llevar un día entregando). Sin formato de foto nuevo: sale de los mismos cubos. `bloqueos_de_ascenso` recibe ahora el instante de la pregunta. Sin bloque de parámetros nuevo: **la huella de las reglas no cambia**; sí cambia el formato de foto (`BAN8`).
 > - **Ruina y conquista de la madre.** Los pueblos son de la plaza: en la ruina desaparecen con ella (sus nodos quedan libres y sus carros, que la tienen por origen, se pierden en la cascada de comercio); en la conquista pasan con la plaza (y su carro, en la flota traspasada) a quien la tenga.
 > - **Planta del pueblo.** `Nucleo::planta_de_pueblo(id)` / `urbanismo::planta_de_pueblo`: función pura del id (`hash(semilla, "pueblo", [id])`), no se guarda; el trazado de asentamientos una sola vez con el extractor como ancla en el origen, **6 casas** (`casasDeLaPlanta`), el almacén y el corral del buey. La planta interna toma **el radio que necesiten sus piezas** (decisión del autor, 2026-10-23: el tope de 8 u. que salía del «0,2 de mapa» no lo decidió nadie; ver Trazado_Urbano, nota de los pueblos); en el mapa del mundo el pueblo sigue ocupando 0,2.
-> - **Hechos nuevos** (datos entre paréntesis): `pueblo.marcado` (pueblo, tipo, nodo), `pueblo.materiales_entregados` (pueblo, cantidad), `pueblo.obra_iniciada` (pueblo, completaEn), `pueblo.completado`, `pueblo.almacen_lleno`, `pueblo.destruido` (pueblo), `acarreo.sale` (pueblo, caravana, carga), `acarreo.llega` (caravana, carga, perdido), `acarreo.vuelve` (pueblo, caravana) y `acarreo.carro_repuesto` (pueblo, caravana). Rechazos nuevos: `obra.solo_por_pueblo` y `pueblo.*` (desconocido, nodo_desconocido, nodo_no_extraible, nodo_ocupado, fuera_de_la_zona, sin_ruta (2026-10-23), tecnologia_faltante, nivel_insuficiente, sin_cupo, no_esta_pendiente, nada_que_entregar, faccion_ajena, fuera_de_la_puerta, no_esta_activo, ya_tiene_carro).
+> - **Hechos nuevos** (datos entre paréntesis): `pueblo.marcado` (pueblo, tipo, nodo), `pueblo.materiales_entregados` (pueblo, cantidad), `pueblo.obra_iniciada` (pueblo, completaEn), `pueblo.completado`, `pueblo.almacen_lleno`, `pueblo.destruido` (pueblo), `acarreo.sale` (pueblo, caravana, carga), `acarreo.llega` (caravana, carga, perdido), `acarreo.vuelve` (pueblo, caravana) y `acarreo.carro_repuesto` (pueblo, caravana). Rechazos nuevos: `obra.solo_por_pueblo` y `pueblo.*` (sin_carro, sin_carpinteria, carro_ya_reforzado, carro_de_viaje (mejorar el carro, 2026-12-07; `Comercio_Caravanas.md` §12), desconocido, nodo_desconocido, nodo_no_extraible, nodo_ocupado, fuera_de_la_zona, sin_ruta (2026-10-23), tecnologia_faltante, nivel_insuficiente, sin_cupo, no_esta_pendiente, nada_que_entregar, faccion_ajena, fuera_de_la_puerta, no_esta_activo, ya_tiene_carro).
 > - **Desde 5E (2026-10-25):** marcar, destruir y reponer el carro de un pueblo son del panel de la plaza madre: su Gobernador o su Maestro de Obras, residente y dentro (Proyecciones §5.1); las órdenes de la economía de la plaza, del cargo de §5.2.5 (las obras, el Gobernador o el Maestro de Obras; la reserva, el Tesorero; el ascenso, el Gobernador; activar una política, el titular del cargo que nombra, que ya no se da por ocupado).
 > - **Provisional (DUDA en el código y filas de paridad en `Docs/Mecanicas a desarrollar.md`).** Los cargos y los ciudadanos de la Facción no existen: manda `manda_en` (administración, propietario de una columna o cuenta de un héroe ciudadano de la Facción) y entrega la cuenta de un héroe ciudadano de la Facción de la obra (paridad, 2026-10-27; antes, el propietario de una columna). Desde la fase 4B-1 las tecnologías de la Facción (requisitos de edificios, recetas y pueblos) las da la administración (`FijarTecnologias`) y la ración de la guarnición de los residentes entra en el `Exterior` de la plaza. La guarnición de 30 mineros (el dato está en el bloque) y el saqueo son del sistema militar. Las avanzadas (§5.17) son la fase 4F (§14.1). Un pueblo completado no agranda la zona de la madre. La planta es un espacio interno: lo que ocupa en el mundo es su radio de `TAMANOS_MAPA` (`pueblo`, 1,27 u; 0,2 hasta el 2026-11-23 y 2,04 hasta el 25), no su radio interno.
 
@@ -2410,22 +2475,27 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 
 - **Qué es.** Un pueblo más de la plaza madre (cuenta en el cupo, en su mantenimiento y en la mano de obra, se destruye y se conquista igual), con tipo de catálogo `Granja` y nombre `aldeaAgricola`. Lleva granjas por niveles fijos (`aldea.niveles`: 1 → 2 granjas; 2 → 4; 3 → 6) y acarrea lo que produce a la madre con el carro de siempre.
 
-> **Cambio del 2026-11-11 (decisión del autor): la aldea de trigo y la ganadera se separan.** La de trigo ya **no lleva corrales** (`cultivos.trigo.corrales: false`): solo cultiva. Los corrales y el rebaño pasan a la **aldea ganadera**, un «cultivo» más de `MarcarAldea` (`ganado`, `Cultivo::Ganado`, al final de la lista por la foto) con `"granjas": false` (campo nuevo de `cultivos.<cultivo>`, por defecto `true`): **ninguna granja**, los corrales de su nivel (`aldea.niveles`: 1 / 2 / 3) y la cría de siempre (pie de cría, leche, sacrificio en ganado y carne, saqueo de la mitad). Se marca desde el **nivel 1** de la madre (`nivelMadre: 1`), con el mismo coste, obra, niveles, anillos, separación y guarnición que cualquier aldea, y pide el mismo mínimo de fertilidad **en la capa del trigo** (`Geografia::fertilidad_en` con `Ganado` lee la de trigo: pasta donde se daría el trigo; la fertilidad no cambia la cría). Su recurso principal es el ganado (`Pueblo::recurso`) y su carro lleva ganado, carne y leche (`Pueblo::recursos`); pide 4 pesants por corral y ninguno por granja (`ReglasAldea::granjas`). Su planta tiene un **Corral por ancla** (`Nucleo::planta_de_pueblo`). El hito «Corral activo» y la «obra de corral» de la épica miran **solo las aldeas con corrales** (`Pueblo::tiene_corrales`); las demás aldeas cuentan como obra de su Granja. En el contrato, `Pueblo.cultivo` es `ganado` y `OrdenMarcarAldea.cultivo` lo acepta (sin cambio de `.proto`). Cambia la huella de las reglas: **partida nueva**. Pruebas: `la_aldea_de_trigo_cultiva_con_la_fertilidad_de_su_punto_sin_corrales_y_llena_su_almacen`, `la_aldea_ganadera_cria_sin_granjas_y_da_ganado_carne_y_leche_contra_un_almacen_compartido`, `el_carro_de_cada_aldea_lleva_solo_lo_suyo` y `la_aldea_ganadera_nace_con_su_pie_de_cria_y_el_saqueo_se_lleva_la_mitad_de_las_cabezas` (`asentamiento`, `pueblos.rs`); la planta, en `la_planta_de_una_aldea_lleva_sus_granjas_y_sus_corrales_y_crece_con_el_nivel` (`nucleo`, `urbanismo.rs`).
+> **Cambio del 2026-11-11 (decisión del autor): la aldea de trigo y la ganadera se separan.** La de trigo ya **no lleva corrales** (`cultivos.trigo.corrales: false`): solo cultiva. Los corrales y el rebaño pasan a la **aldea ganadera**, un «cultivo» más de `MarcarAldea` (`ganado`, `Cultivo::Ganado`, al final de la lista por la foto) con `"granjas": false` (campo nuevo de `cultivos.<cultivo>`, por defecto `true`): **ninguna granja**, los corrales de su nivel (`aldea.niveles`: 1 / 2 / 3) y la cría de siempre (pie de cría, leche, sacrificio en piel y carne, saqueo de la mitad). Se marca desde el **nivel 1** de la madre (`nivelMadre: 1`), con el mismo coste, obra, niveles, anillos, separación y guarnición que cualquier aldea, y pide el mismo mínimo de fertilidad **en la capa del trigo** (`Geografia::fertilidad_en` con `Ganado` lee la de trigo: pasta donde se daría el trigo; la fertilidad no cambia la cría). Su recurso principal es la piel (`Pueblo::recurso`; hasta el 2026-12-02, el ganado) y su carro lleva piel, carne y leche (`Pueblo::recursos`); pide 4 pesants por corral y ninguno por granja (`ReglasAldea::granjas`). Su planta tiene un **Corral por ancla** (`Nucleo::planta_de_pueblo`). El hito «Corral activo» y la «obra de corral» de la épica miran **solo las aldeas con corrales** (`Pueblo::tiene_corrales`); las demás aldeas cuentan como obra de su Granja. En el contrato, `Pueblo.cultivo` es `ganado` y `OrdenMarcarAldea.cultivo` lo acepta (sin cambio de `.proto`). Cambia la huella de las reglas: **partida nueva**. Pruebas: `la_aldea_de_trigo_cultiva_con_la_fertilidad_de_su_punto_sin_corrales_y_llena_su_almacen`, `la_aldea_ganadera_cria_sin_granjas_y_da_piel_carne_y_leche_contra_un_almacen_compartido`, `el_carro_de_cada_aldea_lleva_solo_lo_suyo` y `la_aldea_ganadera_nace_con_su_pie_de_cria_y_el_saqueo_se_lleva_la_mitad_de_las_cabezas` (`asentamiento`, `pueblos.rs`); la planta, en `la_planta_de_una_aldea_lleva_sus_granjas_y_sus_corrales_y_crece_con_el_nivel` (`nucleo`, `urbanismo.rs`).
 
 > **Implementado en Rust (2026-11-08, tanda 69):** **cada aldea es de un solo cultivo**, que se elige al marcarla (`MarcarAldea { asentamiento, punto, cultivo }`: `trigo`, `vid`, `oliva` y, desde el 2026-11-09, `cebada` o `sesamo`; sin cultivo es trigo; otro nombre, `orden.forma_invalida`) y no cambia (`Sitio::Punto { pos, fertilidad, cultivo }`, `Cultivo` y `ReglaCultivo` en `crates/asentamiento/src/pueblos.rs`; el bloque `PUEBLOS_EXTRACTORES.aldea.cultivos`). Sus granjas dan el producto del cultivo: trigo, **uva** (vid), **aceituna** (oliva), **cebada** o **sésamo**. La vid y la cebada piden el nivel 3 y la oliva y el sésamo el 4 (`nivelMadre`; el trigo, el 1), y **desde el 2026-11-09 lo mira la Facción, no la madre** (decisión del autor): basta que **alguna plaza de la Facción** que exista ahora haya **alcanzado** ese nivel (`Asentamiento.nivel`, no el operativo; `Nucleo::nivel_maximo_de_plazas(faccion)`, que `iniciar_aldea` recibe como `nivel_en_faccion`), y la madre puede ser de cualquier nivel (su cupo de pueblos sigue siendo el suyo). Si esa plaza se pierde (una plaza en ruinas sale del estado), las aldeas que ya hay siguen; solo se cierran las nuevas de ese cultivo. Con menos, `MarcarAldea` rechaza con **`pueblo.cultivo_bloqueado`** (`ErrorPueblo::CultivoBloqueado`). **Solo la aldea de trigo lleva corrales** (`cultivos.<cultivo>.corrales`): las de los demás cultivos no tienen rebaño. *(Desde el 2026-11-11, solo la ganadera: ver la nota de arriba.)* La fertilidad del punto sale de **la capa del mundo de su cultivo** (`fertilidad`, `fertilidad_vid`, `fertilidad_oliva`, `fertilidad_cebada` o `fertilidad_sesamo`, Generación del mundo; `Geografia::fertilidad_en(punto, cultivo)` en `zonas.rs`), con el mismo mínimo de 0,3; el panel `Nucleo::sitio_de_aldea(plaza, cultivo)` busca el punto más fértil para el cultivo pedido. El nivel de plaza de la quesera, la bodega y la prensa es el de su cultivo (§5.3); la cerveza de la bodega y el aceite de sésamo de la prensa salen de las aldeas de cebada y de sésamo.
 - **Dónde.** En un **punto** de la zona real de la madre, sin nodo (`Pueblo.sitio` es `Nodo(n)` o `Punto { pos, fertilidad }`): tierra firme, fertilidad del artefacto en el punto ≥ `fertilidadMinima` (0,3), a `separacionAPlaza` (15 u) de toda plaza y a `separacionAPueblo` (7,5 u) de todo pueblo y toda aldea, de cualquier Facción, y con ruta por tierra hasta la madre (desde el 2026-11-23, decisión del autor: antes una sola `separacionMinima` de 3 u para las dos cosas). Desde el **nivel 1** de la madre (`nivelMadreMinimo` es por tipo: `{extractor: 1, aldea: 1}` desde el 2026-10-31; el extractor pedía 2). Una plaza puede tener varias aldeas si el cupo se lo permite.
 - **Por anillos (2026-11-01, decisión del autor: que no se levanten todas juntas).** La aldea número k de la plaza (cuentan las que tiene en cualquier estado, no los pueblos extractores, que van donde está su nodo) va en el **anillo que añade a la zona el primer nivel cuyo cupo llega a k**: con el cupo 2 / 3 / 4 / 5 / 6 y los techos de la zona 30 / 50 / 70 / 80 / 90 u (`TERRITORIO.techos`; desde el 2026-11-23, antes 20 / 30 / 40 / 50 / 60), las dos primeras hasta 30 u de la plaza, la tercera de 30 a 50 u, la cuarta de 50 a 70 u, y así; el anillo es `(desde, hasta]` y lo recorta la zona real de la plaza. Fuera de su anillo, `MarcarAldea` rechaza con **`pueblo.fuera_de_su_anillo`** (se mira tras la zona y antes de la separación). `Nucleo::anillo_de_aldea`. Prueba: `las_aldeas_van_por_anillos_…` (`tests/pueblos.rs`).
 - **Coste y obra.** Como cualquier obra de mapa: su nivel 1 (`coste`, 30 madera) + `costeAdicional` (50 madera) + el carro con su buey (20 madera, 12 oro) = **100 madera y 12 oro** (`Asentamiento::costo_de_aldea`), llevados en una columna y entregados con `EntregarMateriales`; obra de 4 h.
 - **Subir de nivel** (`MejorarAldea { pueblo }`, aldea activa sin mejora en curso y con nivel siguiente): deja una mejora «pendiente de materiales» con el coste del nivel siguiente (2: 180 madera y 60 piedra; 3: 360 y 120; triplicados por decisión del autor del 2026-10-31, antes 60/20 y 120/40), que se entrega igual que una obra; entregada, obra de 2 h. **La aldea sigue produciendo mientras tanto** con su nivel de antes; al acabar sube (`aldea.subio`) y crecen granjas, corrales y el tope del rebaño.
-- **Producción.** Por minuto, el trigo es `granjas × produccionBaseTrigo(Granja, nivel 1) × fertilidad del punto × ratioManoObra × factorProduccionTrigo` (la fertilidad del punto, no la de la zona de la madre; **80** por granja desde el 2026-11-11, antes 120). Trabajan 4 pesants por granja y 4 por corral de la madre. **El almacén local es uno para todo lo que produce la aldea** (`capacidadAlmacenLocal`, 1.000 entre el producto del cultivo y, en la ganadera —en la de trigo hasta el 2026-11-11—, ganado, carne y leche): el cultivo entra primero y el rebaño con el hueco que queda. Las granjas de vid y de oliva cosechan con la misma fórmula (`produccionBaseTrigo` de la Granja × granjas × fertilidad del punto de su capa × `ratioManoObra` × `factorProduccionTrigo`), pero dan uva o aceituna.
-- **Cría (mecánica 51).** Al completarse la aldea nace su **rebaño** con el pie de cría de sus corrales (`ESPECIES.<especie>.pieDeCriaPorCorral × corrales`; `especieInicial` vacuno: 20 cabezas). Cada minuto crece `cabezas × crecimientoPorHora / 60 × ratioManoObra × factorTecnologia(ganado)` hasta el tope (`topePorCorral × corrales`), en milésimas de cabeza (crece continuo, sin azar). **Leche (2026-11-08, tanda 69):** cada minuto el rebaño vivo da además `cabezas × lechePorCabezaYHora / 60 × ratioManoObra × factorTecnologia(ganado)` de leche (`leche` es un recurso; vacuno: 3 por cabeza y hora, **provisional, a calibrar con el batch**) sin sacrificar nada; la leche entra primero en el almacén local y las cabezas con el hueco que queda. Las **cabezas enteras por encima del pie de cría** se sacrifican mientras quepan en el almacén local y dan los `productos` de su especie (vacuno: **60 de ganado, `livestock`, y 60 de `carne`** por cabeza; la carne, desde la tanda 69, también **provisional, a calibrar con el batch**). Solo hay vacuno; la especie va en el rebaño para cuando haya caballos y bueyes.
-- **El carro** sale cuando el almacén local suma su capacidad entre todos los recursos de la aldea y se lleva todo lo que produce, por el orden de `Pueblo::recursos` (el cultivo y, en la de trigo, ganado, carne y leche; `Pueblo::carga_del_carro`); al llegar, cada recurso entra en el almacén de la madre y en la ventana de la solvencia por su cuenta.
-- **Guarnición**: 30 **granjeros** de serie (`aldea.granjeros.escuadra`) en vez de mineros, con la misma reposición. **Saqueo**: quien gana en la aldea se lleva además la parte `saqueoRebano` (0,5) de sus cabezas enteras, hasta lo que quepa en sus carros, convertida en lo que da sacrificada (ganado y carne, 60 de cada por cabeza). La leche y la cosecha del almacén local no se saquean por esta vía.
-- **Ganado del mundo.** Los nodos de ganado desaparecen del mundo (el artefacto regenerado el 2026-10-27 no los trae): el ganado sale solo de los rebaños. `MarcarPueblo` sobre un nodo de ganado de un mundo viejo sigue dando `pueblo.nodo_no_extraible`.
+- **Producción.** Por minuto, el trigo es `granjas × producción del cultivo × fertilidad del punto × ratioManoObra × factorProduccionTrigo` (la fertilidad del punto, no la de la zona de la madre; la producción por granja es `cultivos.<cultivo>.produccion`: trigo **8**, cebada y vid **2**, sésamo y olivo **1** desde el 2026-12-05; el trigo, 80 desde el 2026-11-11 y antes 120). Trabajan 4 pesants por granja y 4 por corral de la madre. **El almacén local es uno para todo lo que produce la aldea** (`capacidadAlmacenLocal`, 1.000 entre el producto del cultivo y, en la ganadera —en la de trigo hasta el 2026-11-11—, piel, carne y leche): el cultivo entra primero y el rebaño con el hueco que queda. Las granjas de vid, de oliva, de cebada y de sésamo cosechan con la misma fórmula (su `produccion` × granjas × fertilidad del punto de su capa × `ratioManoObra` × `factorProduccionTrigo`), pero dan uva, aceituna, cebada o sésamo.
+- **Cría (mecánica 51).** Al completarse la aldea nace su **rebaño** con el pie de cría de sus corrales (`ESPECIES.<especie>.pieDeCriaPorCorral × corrales`; `especieInicial` vacuno: 20 cabezas). Cada minuto crece `cabezas × crecimientoPorHora / 60 × ratioManoObra × factorTecnologia(ganado)` hasta el tope (`topePorCorral × corrales`), en milésimas de cabeza (crece continuo, sin azar). **Leche (2026-11-08, tanda 69):** cada minuto el rebaño vivo da además `cabezas × lechePorCabezaYHora / 60 × ratioManoObra × factorTecnologia(ganado)` de leche (`leche` es un recurso; vacuno: **6** por cabeza y hora desde el 2026-12-05, antes 12 y antes 6; **provisional, a calibrar con el batch**) sin sacrificar nada; la leche entra primero en el almacén local y las cabezas con el hueco que queda. Las **cabezas enteras por encima del pie de cría** se sacrifican mientras quepan en el almacén local y dan los `productos` de su especie (vacuno, desde el 2026-12-05: **60 de piel y 60 de `carne`** por cabeza; antes 60 de piel y 240 de carne, y antes 60 de piel y 120 de carne, y antes 60 de ganado y 60 de carne; **provisional, a calibrar con el batch**). Solo hay vacuno; la especie va en el rebaño para cuando haya caballos y bueyes.
+- **El carro** sale cuando el almacén local suma su capacidad entre todos los recursos de la aldea, o cuando, con algo que llevar, han pasado `ACARREO.esperaMinutos` (30) desde su última salida o desde que quedó disponible (Comercio_Caravanas §12), y se lleva todo lo que produce (hasta la capacidad), por el orden de `Pueblo::recursos` (el cultivo y, en la ganadera, piel, carne y leche, por ese orden; `Pueblo::carga_del_carro`); al llegar, cada recurso entra en el almacén de la madre y en la ventana de la solvencia por su cuenta.
+- **Guarnición**: 30 **granjeros** de serie (`aldea.granjeros.escuadra`) en vez de mineros, con la misma reposición. **Saqueo**: quien gana en la aldea se lleva además la parte `saqueoRebano` (0,5) de sus cabezas enteras, hasta lo que quepa en sus carros, convertida en lo que da sacrificada (carne y piel: 120 y 60 por cabeza desde el 2026-12-02). La leche y la cosecha del almacén local no se saquean por esta vía.
+- **Rebaño, carne, piel y leche (2026-12-02, entrada 83).** **Implementado en Rust (2026-12-02, entrada 83).** El ganado deja de ser un recurso: son solo las cabezas del rebaño. Cada cabeza sacrificada (las que pasan del pie de cría) da **120 de carne** (antes 60) y **60 de piel** (la piel sustituye a los 60 de ganado), y cada cabeza viva da **6 de leche por hora** (antes 3), todo en `ESPECIES.vacuno` (`productos`, `lechePorCabezaYHora`). La producción de la aldea crece por niveles con sus corrales (1, 2 y 3 corrales: ×1, ×2 y ×3; **4 en el nivel 3** desde el 2026-12-02, abajo). El `factorTecnologia` de la piel (el del ganado de antes) sigue multiplicando la cría y la leche; el hito «Corral activo» no cambia. Con las cifras de partida, un corral produce unas 3 cabezas por hora (el 15 % de un pie de 20), unos 6 de carne por minuto, y una aldea ganadera de nivel 3 unos 18; una plaza de nivel 2 llena pide unos 38 de carne por minuto (§9.2), así que necesita dos aldeas ganaderas o comprar carne. **Pide partida nueva.**
+>
+> **Otra vez al doble (2026-12-02, decisión del autor: «la producción actual no es suficiente»).** Leche y carne **×2 por corral** y la piel igual: `lechePorCabezaYHora` 6 → **12** y `productos.carne` 120 → **240** (la piel sigue en 60), y la aldea de **nivel 3 tiene 4 corrales** (antes 3; el tope del rebaño, el pie de cría y los trabajadores de sus corrales suben con ellos). Con esto un corral da unos 12 de carne y 4 de leche por minuto, y una aldea ganadera de nivel 3 unos 48 de carne. Pruebas: el módulo `pueblos` de `asentamiento`. **Pide partida nueva.**
+
+> **Comida ÷10 (2026-12-05, Comida y logística v2.1).** El consumo de comida baja a la décima parte; la carne por cabeza baja a la cuarta parte y la leche a la mitad de lo de arriba: `lechePorCabezaYHora` 12 → **6** y `productos.carne` 240 → **60** (la piel sigue en 60). Con eso un corral da unos 3 de carne y 2 de leche por minuto, y una aldea ganadera de nivel 3 (4 corrales) unos 12 de carne, 8 de leche y 12 de piel; las cifras de carne por minuto de arriba son las anteriores. Los cultivos de la aldea llevan su producción por granja en `PUEBLOS_EXTRACTORES.aldea.cultivos.<cultivo>.produccion` (antes usaban la de la Granja): trigo **8**, cebada y vid **2**, sésamo y olivo **1**. **Pide partida nueva.**
+- **Ganado del mundo.** Los nodos de ganado desaparecen del mundo (el artefacto regenerado el 2026-10-27 no los trae): el ganado sale solo de los rebaños. Desde el 2026-12-02 el motor ya no los reconoce: un mundo viejo con nodos de ganado los ignora.
 - **Tecnología.** El hito «Corral activo» de `cria_caballar` y el capítulo «obra de corral» de su épica miran ahora la aldea: cuenta como Corral activo de la plaza mientras tenga una aldea activa **con corrales** (desde el 2026-11-11, la ganadera), y completarla anota el hecho de la obra de corral (las demás aldeas, el de la obra de su Granja).
 - **Panel.** `Nucleo::sitio_de_aldea(plaza, cultivo)` propone el punto más fértil de la zona para el cultivo (anillos de 0,5 u y 24 rumbos desde la separación mínima, con la tabla entera de seno y coseno desde el 2026-11-29: el mismo punto en cualquier máquina) donde `MarcarAldea` se aceptaría ahora, y por eso dentro del anillo de la siguiente aldea; lo usa el batch.
 - **Órdenes** (de plaza: Gobernador o Maestro de Obras de la madre, como `MarcarPueblo`): `MarcarAldea { asentamiento, punto, cultivo }` (crea el pueblo; `cultivo` es trigo, vid, oliva, cebada, sésamo o, desde el 2026-11-11, `ganado`) y `MejorarAldea { pueblo }`. **Hechos**: `aldea.marcada` (pueblo, x, y), `aldea.mejora_marcada` (pueblo, nivel) y `aldea.subio` (pueblo, nivel); la obra y la entrega usan los de siempre (`pueblo.materiales_entregados`, `pueblo.obra_iniciada`, `pueblo.completado`). **Rechazos nuevos**: `pueblo.cultivo_bloqueado`, `pueblo.fertilidad_insuficiente`, `pueblo.demasiado_cerca`, `pueblo.no_es_aldea`, `pueblo.nivel_maximo`, `pueblo.mejora_en_curso`, `ascenso.falta_aldea` y `obra.solo_en_aldea`.
-- **Placeholders** (los decidió el estudio al implementar; los cambia el autor): fertilidad mínima 0,3, separación 3 u, costes y obras de los niveles, el rebaño (tope 40 y pie 20 por corral, 15 % por hora, 60 de ganado y 60 de carne por cabeza, 3 de leche por cabeza y hora) y el saqueo de la mitad.
+- **Placeholders** (los decidió el estudio al implementar; los cambia el autor): fertilidad mínima 0,3, separación 3 u, costes y obras de los niveles, el rebaño (tope 40 y pie 20 por corral, 15 % por hora, 60 de piel y 60 de carne por cabeza, 6 de leche por cabeza y hora) y el saqueo de la mitad.
 - **Batch.** El jugador de `batch poblacion` levanta la aldea en cuanto el almacén paga su obra (materiales al instante, fertilidad 1 al este de la plaza) y, desde el 2026-11-01, su pueblo de cantera en el nodo de piedra libre más cercano de su zona (materiales al instante; lo extraído pasa cada minuto al almacén de la plaza y a la ventana de la solvencia, sin carro); el de `batch comercio` marca la aldea en el sitio del panel y luego canteras desde el nivel 1, y lleva los materiales con su columna.
 
 ### 14.0.1 Dentro del pueblo o de la aldea (2026-10-29)
@@ -2436,9 +2506,9 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
 
 **La guarnición, también desde la puerta** (2026-11-10, pedido del autor: las acciones a la puerta de cada sitio). `GuarnecerPueblo` y `RetirarDePueblo` valen además con el héroe **a bordo de su columna a la puerta** del pueblo (a `radio_puerta` o menos de su posición), sin entrar: mismas reglas, con esa columna (la ciudadanía de la madre, el cupo por héroe y el Liderazgo al recoger). Lejos de la puerta, `heroe.no_esta_en_el_pueblo`. **Desde el 2026-11-19 también `CargarDePueblo` y `DejarEnPueblo`** (pedido del autor: «como en las plazas», y luego el almacén a la puerta en los dos sentidos), y entonces solo el **Líder** de la columna (`columna.solo_el_lider`) y si el pueblo le abre su puerta (la de la madre). Las otras órdenes de esta sección siguen pidiendo estar dentro.
 
-- **Guarnición de jugadores** (`GuarnecerPueblo { heroe, pueblo, escuadras }` y `RetirarDePueblo`). Además de la de serie (mineros o granjeros), cada héroe deja escuadras **de su columna** en el pueblo, con un cupo **por héroe** en Liderazgo: `guarnicionJugadores.cupo` (30) en el nivel 1 y `porNivel` (15) más por cada nivel del pueblo, aldea o (desde el 2026-11-10) extractor. Las recoge a la misma columna, sin pasar de su Liderazgo. Comen como su campamento (el de la plaza donde reside su héroe) y **defienden el pueblo** en el saqueo y en la batalla, con o sin su héroe (después de la de serie). Vuelven **intactas al campamento de su héroe** si el pueblo desaparece (destruido a mano o en la ruina de la madre), si el héroe deja la Facción de la madre o si la madre cambia de dueño y él no es de la Facción nueva. Cambiar de residencia no las mueve. Hechos: `pueblo.guarnecido` (pueblo, heroe, escuadras, liderazgo) y `pueblo.guarnicion_retirada` (pueblo, heroe, escuadras).
+- **Guarnición de jugadores** (`GuarnecerPueblo { heroe, pueblo, escuadras }` y `RetirarDePueblo`). Además de la de serie (mineros o granjeros), cada héroe deja escuadras **de su columna** en el pueblo, con un cupo **por héroe** en Liderazgo: `guarnicionJugadores.cupo` (30) en el nivel 1 y `porNivel` (15) más por cada nivel del pueblo, aldea o (desde el 2026-11-10) extractor. Las recoge a la misma columna, sin pasar de su Liderazgo. Comen del almacén de la plaza madre (desde el 2026-12-02, decisión del autor: la guarnición la paga la plaza guarnecida; antes, como su campamento, de la plaza donde reside su héroe) y **defienden el pueblo** en el saqueo y en la batalla, con o sin su héroe (después de la de serie). Vuelven **intactas al campamento de su héroe** si el pueblo desaparece (destruido a mano o en la ruina de la madre), si el héroe deja la Facción de la madre o si la madre cambia de dueño y él no es de la Facción nueva. Cambiar de residencia no las mueve. Hechos: `pueblo.guarnecido` (pueblo, heroe, escuadras, liderazgo) y `pueblo.guarnicion_retirada` (pueblo, heroe, escuadras).
 - **Escolta del carro de acarreo desde dentro.** `AsignarEscolta` sobre el carro del pueblo, dado dentro, cede escuadras de la columna (no del campamento) con el mismo cupo de escolta de siempre (el del Mercado de la madre), sin tener que residir en ella; `QuitarEscolta` dado dentro las devuelve a la columna, sin pasar de su Liderazgo. El carro ya se repone solo (§14), así que no hay orden para cambiarlo.
-- **Carro de la columna y almacén local** (`CargarDePueblo { heroe, pueblo, recurso, cantidad }` y `DejarEnPueblo`). Se carga lo que haya en el almacén, hasta donde quepa en el carro de la columna. Solo se deja **lo que el pueblo produce** (su recurso; en la aldea, trigo y ganado), hasta la capacidad del almacén (`capacidadAlmacenLocal`, compartida en la aldea). Si al dejar tiene para llenar el carro de acarreo (500) y el carro está en casa, **sale** (hasta el 2026-11-05, con el almacén de 500, era lo mismo que llenarse). Hechos: `pueblo.cargado` y `pueblo.dejado` (pueblo, heroe, recurso, cantidad: lo que se movió de verdad). **Solo unidades enteras, en los dos sentidos** (desde el 2026-11-29; hasta entonces el carro ganaba o perdía la cantidad pedida aunque el almacén solo moviese las unidades enteras, y `CargarDePueblo` de 999 milésimas creaba mercancía): el carro gana o pierde exactamente lo que salió o entró en el almacén, y una cantidad que no llega a una unidad entera se rechaza con `cantidad_no_positiva` sin tocar nada.
+- **Carro de la columna y almacén local** (`CargarDePueblo { heroe, pueblo, recurso, cantidad }` y `DejarEnPueblo`). Se carga lo que haya en el almacén, hasta donde quepa en el carro de la columna. Solo se deja **lo que el pueblo produce** (su recurso; en la aldea, su cultivo y, en la ganadera, piel, carne y leche), hasta la capacidad del almacén (`capacidadAlmacenLocal`, compartida en la aldea). Si al dejar tiene para llenar el carro de acarreo (500) y el carro está en casa, **sale** (hasta el 2026-11-05, con el almacén de 500, era lo mismo que llenarse). Hechos: `pueblo.cargado` y `pueblo.dejado` (pueblo, heroe, recurso, cantidad: lo que se movió de verdad). **Solo unidades enteras, en los dos sentidos** (desde el 2026-11-29; hasta entonces el carro ganaba o perdía la cantidad pedida aunque el almacén solo moviese las unidades enteras, y `CargarDePueblo` de 999 milésimas creaba mercancía): el carro gana o pierde exactamente lo que salió o entró en el almacén, y una cantidad que no llega a una unidad entera se rechaza con `cantidad_no_positiva` sin tocar nada.
 - **Mejorar el pueblo desde dentro.** `MejorarAldea` (que desde el 2026-11-10 sube también un extractor) la da también, dentro del pueblo, el Gobernador o el Maestro de Obras de la madre (residente en ella), además de desde la plaza.
 - **Cancelar la obra del pueblo o su mejora** (2026-11-19, pedido del autor). `CancelarObraDePueblo { pueblo }` (orden `cancelar_obra` sobre la obra del pueblo, comando 237) la da el Gobernador o el Maestro de Obras de la madre (residente en ella) **dentro de la plaza, dentro del pueblo o con su columna a la puerta del pueblo** (junto a «Entregar materiales»). Si el pueblo aún no está levantado (pendiente de materiales o levantándose), lo quita como `DestruirPueblo` (`pueblo.destruido`); si está activo con una **subida de nivel** marcada, pendiente o ya en obra, la abandona: el pueblo sigue en su nivel y produciendo, y **lo entregado se pierde** (hecho `pueblo.mejora_cancelada { pueblo, nivel }`, el nivel al que iba). Activo y sin mejora, `pueblo.sin_obra`.
 - **Rechazos nuevos**: `pueblo.escuadra_fuera_de_tu_columna`, `pueblo.escuadra_no_esta`, `pueblo.recurso_ajeno`, `pueblo.almacen_sin_sitio`, `pueblo.nada_que_cargar` y `pueblo.nada_que_dejar`; se reutilizan `pueblo.faccion_ajena`, `heroe.no_esta_en_el_pueblo`, `guarnicion.supera_el_cupo`, `liderazgo.superado`, `carro.no_cabe` y los de las escuadras.
@@ -2524,7 +2594,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
       },
       "3": {
         "granjas": 6,
-        "corrales": 3,
+        "corrales": 4,
         "coste": {
           "madera": 360,
           "piedra": 120
@@ -2535,12 +2605,12 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "especieInicial": "vacuno",
     "saqueoRebano": 0.5,
     "cultivos": {
-      "trigo": { "produce": "trigo", "nivelMadre": 1, "corrales": false },
-      "vid": { "produce": "uva", "nivelMadre": 3, "corrales": false },
-      "oliva": { "produce": "aceituna", "nivelMadre": 4, "corrales": false },
-      "cebada": { "produce": "cebada", "nivelMadre": 3, "corrales": false },
-      "sesamo": { "produce": "sesamo", "nivelMadre": 4, "corrales": false },
-      "ganado": { "produce": "livestock", "nivelMadre": 1, "corrales": true, "granjas": false }
+      "trigo": { "produce": "trigo", "nivelMadre": 1, "corrales": false, "produccion": 8 },
+      "vid": { "produce": "uva", "nivelMadre": 3, "corrales": false, "produccion": 2 },
+      "oliva": { "produce": "aceituna", "nivelMadre": 4, "corrales": false, "produccion": 1 },
+      "cebada": { "produce": "cebada", "nivelMadre": 3, "corrales": false, "produccion": 2 },
+      "sesamo": { "produce": "sesamo", "nivelMadre": 4, "corrales": false, "produccion": 1 },
+      "ganado": { "produce": "piel", "nivelMadre": 1, "corrales": true, "granjas": false }
     }
   }
 }
@@ -2554,9 +2624,9 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "topePorCorral": 40,
     "pieDeCriaPorCorral": 20,
     "crecimientoPorHora": 0.15,
-    "lechePorCabezaYHora": 3,
+    "lechePorCabezaYHora": 6,
     "productos": {
-      "livestock": 60,
+      "piel": 60,
       "carne": 60
     }
   }
@@ -2672,7 +2742,6 @@ Los bloques de parámetros de este documento venían del motor TypeScript. Valor
 | `MANTENIMIENTO.escalaDistancia` | 400 | **300**, ya en el bloque desde el 2026-10-26 (80 hasta el 2026-10-25; P1 del batch político) |
 | `LINEAS_PRODUCCION` | 25 / 150 / 90 | **se elimina** (decisión previa del autor) |
 | `RECURSO_RAREZA.espacioMinimo` | 20 / 40 / 120 | **4 / 7 / 20** |
-| `LIVESTOCK.espacioMinimo` | 30 | **5** |
 | Ritmo de niveles 2-3 | — | aprobado (Doc 4.5); niveles 4-5 con las Eras IV-V, pospuestos |
 
 > **Implementado en Rust (2026-10-23, fase 4H T3c), el interior de la plaza por la sesión.** El almacén y la población se proyectan **en escalones** (sin interpolar): `Existencia.cantidad` con `en_escalones = true`, su tendencia «+N/min» en `por_minuto` y la población entera por clase (`Poblacion`, con la marca de recuperación del hambre). La tendencia es el **neto real del último paso de minuto** de la plaza —producción, recaudación, consumo, mantenimiento y lo que come la guarnición, no el gasto de las órdenes— y se guarda por plaza (`asentamiento::asentamiento::Tendencia` (campo `tendencia` de la economía de la plaza), foto `BAN22`; entonces 29 recursos, hoy 38, y 3 clases). Lo escribe `minuto_de_plaza` al cerrar el paso (la diferencia entre el estado antes y después de todo el paso) y ese paso **no marca nada ni sube la versión del mundo**, con sesiones o sin ellas (decisión del autor, 2026-10-23): lo que cambia dentro de la plaza (almacén, población, medidor, nutrición, edificios parados, tendencia y almacén local de sus pueblos) lleva su propia secuencia por plaza, `Nucleo::version_interior` = `(ultimo_minuto − fundado_en) / 60 s`, que viaja en `Asentamiento.version_interior` y sirve a la reanudación de `ASENTAMIENTO`; el contador `version` y el hash del mundo son los mismos con y sin sesiones. Los gastos de órdenes, el fin de obra y el fin de mejora, ascenso o política (en su instante) marcan la plaza como siempre y llegan en su milisegundo.
@@ -2693,10 +2762,10 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "avanzada.materiales_entregados", "avanzada.obra_cancelada", "avanzada.obra_iniciada", "avanzada.obra_marcada", "avanzada.reabastecimiento", "avanzada.sin_dueno",
   "avanzada.traspasada", "avanzada.tropa_elegida", "construccion.auto_alternada", "construccion.buey_asignado", "construccion.cola_reordenada", "construccion.desencolada", "construccion.obra_cancelada",
   "construccion.edificio_completado", "construccion.edificio_gratuito", "construccion.encolada", "construccion.mejora_completada", "construccion.mejora_forzada",
-  "construccion.mejora_iniciada", "construccion.necesidad_detectada", "construccion.obra_iniciada", "construccion.receta_alternada", "construccion.receta_elegida", "construccion.yacimiento_agotado", "consumo.pausado",
+  "construccion.mejora_iniciada", "construccion.necesidad_detectada", "construccion.obra_iniciada", "construccion.receta_alternada", "construccion.receta_elegida", "construccion.yacimiento_agotado", "consumo.pausado", "consumo.politica_alimentaria",
   "faccion.experiencia", "faccion.nivel", "mantenimiento.colapsado", "mantenimiento.deficit", "mantenimiento.recuperado", "parcela.liberada", "parcela.reclamada",
   "poblacion.hambruna", "poblacion.primeros_artesanos", "poblacion.primeros_nobles", "politica.activada", "politica.expirada", "pueblo.almacen_lleno", "pueblo.cargado", "pueblo.completado",
-  "pueblo.dejado", "pueblo.destruido", "pueblo.guarnecido", "pueblo.guarnicion_retirada", "pueblo.marcado", "pueblo.materiales_entregados", "pueblo.obra_iniciada", "zona.frontera"
+  "pueblo.dejado", "pueblo.destruido", "pueblo.guarnecido", "pueblo.guarnicion_retirada", "pueblo.marcado", "pueblo.materiales_entregados", "pueblo.obra_iniciada", "pueblo.renombrado", "zona.frontera"
 ]
 ```
 <!-- /eventos -->

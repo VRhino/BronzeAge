@@ -167,16 +167,41 @@ impl Nucleo {
         }
     }
 
+    /// Lo que pide ahora por minuto el mantenimiento de la plaza `id`, con su distancia a la capital como en el paso de minuto (la ventana del Estado del cliente, 2026-12-07).
+    pub(crate) fn mantenimiento_de_plaza(&self, id: u64) -> asentamiento::Costo {
+        let a = &self.estado.asentamientos[&id];
+        let (_, distancia, _) = self.exterior_de_capital(id, self.nivel_de_faccion(a.faccion));
+        a.economia.coste_mantenimiento(&self.estado.reglas.economia.datos, distancia)
+    }
+
+    /// Lo que darían por minuto las Granjas y Leñeras de la plaza `id` con todos sus pesants, por recurso (la barra de Extracción del cliente, 2026-12-07): con la fertilidad de su zona y la densidad
+    /// de cada parcela, como en el paso de minuto. Vacío sin mundo.
+    pub(crate) fn extraccion_de_plaza(&self, id: u64) -> asentamiento::Costo {
+        let (Some(geo), Some(fertilidad)) = (self.geografia.as_ref(), self.fertilidad_de_zona(id)) else { return vec![] };
+        let densidad = |p: u32| geo.mapa.densidad_ppm.get(p as usize).copied().unwrap_or(0);
+        self.estado.asentamientos[&id].economia.extraccion_con_todos(&self.estado.reglas.economia.datos, fertilidad, &densidad)
+    }
+
     // ───────────────────────────── El nombre ─────────────────────────────
 
-    /// El nombre de una plaza nueva (`nombreDeCiudadLibre`): uno de la lista que ninguna plaza lleve ya, por su id (`as-N`). Vacío si se agotaron.
+    /// Los nombres vivos de plazas y de pueblos: un solo espacio de nombres (playtest del 2026-12-07, §6).
+    fn nombres_en_uso(&self) -> impl Iterator<Item = &str> {
+        self.estado.asentamientos.values().flat_map(|a| std::iter::once(a.nombre.as_str()).chain(a.economia.pueblos.iter().map(|p| p.nombre.as_str())))
+    }
+
+    /// El nombre de una plaza nueva (`nombreDeCiudadLibre`): uno de la lista que ninguna plaza ni pueblo lleve ya, por su id (`as-N`). Vacío si se agotaron.
     pub(super) fn nombre_de_ciudad_libre(&self, id: u64) -> String {
-        politica::nombres::ciudad_libre(self.estado.asentamientos.values().map(|a| a.nombre.as_str()), &ids::asentamiento(id)).unwrap_or_default().to_owned()
+        politica::nombres::ciudad_libre(self.nombres_en_uso(), &ids::asentamiento(id)).unwrap_or_default().to_owned()
+    }
+
+    /// El nombre de un pueblo o aldea que se acaba de marcar, de la misma lista y por su id (`pueblo-N`).
+    pub(super) fn nombre_de_pueblo_libre(&self, id: u64) -> String {
+        politica::nombres::ciudad_libre(self.nombres_en_uso(), &ids::pueblo(id)).unwrap_or_default().to_owned()
     }
 
     // ───────────────────────────── Órdenes ─────────────────────────────
 
-    /// `DesignarCapital` y `RenombrarAsentamiento`. Los rechazos y «sin cambios» salen como `Err` sin haber tocado el estado.
+    /// `DesignarCapital`, `RenombrarAsentamiento` y `RenombrarPueblo`. Los rechazos y «sin cambios» salen como `Err` sin haber tocado el estado.
     pub(super) fn ejecutar_capital_y_nombre(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -211,20 +236,15 @@ impl Nucleo {
             Comando::RenombrarAsentamiento { heroe, asentamiento, nombre } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 self.plaza_o_rechazo(*asentamiento)?;
-                if !(Actor { yo: *heroe, politica: &self.estado.politica, vista: self }).residente(*asentamiento as u32) {
-                    return Err(rechazo(rechazos::NO_AUTORIZADO, "solo quien reside en la plaza le cambia el nombre".into()));
+                if !self.es_gobernador_residente(*heroe, *asentamiento) {
+                    return Err(rechazo(rechazos::NO_AUTORIZADO, "solo el Gobernador de la plaza le cambia el nombre".into()));
                 }
-                // 5C-6 (decisión del autor del 2026-10-24): recortado, como mucho `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres y único entre las plazas vivas (sin tildes ni mayúsculas).
+                // 5C-6 (decisión del autor del 2026-10-24): recortado, como mucho `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres y único entre las plazas y los pueblos vivos (sin tildes ni mayúsculas).
                 let limpio = nombre.trim().to_owned();
                 if self.estado.asentamientos[asentamiento].nombre == limpio {
                     return Err(Respuesta::sin_cambios(v));
                 }
-                // Como el de una Facción o un loadout: ni largo ni con caracteres de control, que llegarían al mapa y a la crónica de todos (hallazgo 52).
-                self.exigir_nombre_de_jugador(&limpio, "una plaza", rechazos::ASENTAMIENTO_NOMBRE_LARGO, rechazos::ASENTAMIENTO_NOMBRE_CONTROL)?;
-                let normal = politica::nombres::normalizar(&limpio);
-                if !limpio.is_empty() && self.estado.asentamientos.values().any(|o| o.id != *asentamiento && politica::nombres::normalizar(&o.nombre) == normal) {
-                    return Err(rechazo(rechazos::ASENTAMIENTO_NOMBRE_DUPLICADO, "otra plaza ya se llama así".into()));
-                }
+                self.exigir_nombre_libre(&limpio, "una plaza", *asentamiento)?;
                 let a = self.estado.asentamientos.get_mut(asentamiento).expect("existe");
                 a.nombre = limpio.clone();
                 self.tr.tocar(Clase::Asentamiento, *asentamiento);
@@ -233,7 +253,45 @@ impl Nucleo {
                 self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![*asentamiento], punto, valores: vec![("nombre", Dato::Texto(limpio))], ..EventoNucleo::nuevo("asentamiento.renombrado", t, datos) });
                 Ok(vec![])
             }
-            _ => unreachable!("solo se llama con DesignarCapital y RenombrarAsentamiento"),
+            Comando::RenombrarPueblo { heroe, pueblo, nombre } => {
+                self.autorizar_heroe(p, *heroe, false)?;
+                let (plaza, pu) = self.pueblo(*pueblo).ok_or_else(|| rechazo(rechazos::PUEBLO_DESCONOCIDO, ids::pueblo(*pueblo)))?;
+                if !self.es_gobernador_residente(*heroe, plaza) {
+                    return Err(rechazo(rechazos::NO_AUTORIZADO, "solo el Gobernador de la plaza madre le cambia el nombre al pueblo".into()));
+                }
+                let limpio = nombre.trim().to_owned();
+                if pu.nombre == limpio {
+                    return Err(Respuesta::sin_cambios(v));
+                }
+                self.exigir_nombre_libre(&limpio, "un pueblo", *pueblo)?;
+                let pu = self.estado.asentamientos.get_mut(&plaza).and_then(|a| a.economia.pueblos.iter_mut().find(|x| x.id == *pueblo)).expect("existe");
+                pu.nombre = limpio.clone();
+                self.tr.tocar(Clase::Pueblo, *pueblo);
+                let punto = self.posicion_de_pueblo(*pueblo);
+                let datos = vec![("pueblo", *pueblo as i64), ("asentamiento", plaza as i64), ("heroe", *heroe as i64)];
+                self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto, valores: vec![("nombre", Dato::Texto(limpio))], ..EventoNucleo::nuevo("pueblo.renombrado", t, datos) });
+                Ok(vec![])
+            }
+            _ => unreachable!("solo se llama con DesignarCapital, RenombrarAsentamiento y RenombrarPueblo"),
         }
+    }
+
+    /// Titular del Gobernador de la plaza `plaza` y residente en ella, sin mirar si está dentro: cambiar un nombre se hace desde donde sea.
+    fn es_gobernador_residente(&self, heroe: u64, plaza: u64) -> bool {
+        (Actor { yo: heroe, politica: &self.estado.politica, vista: self }).cargo_en_el_sitio(plaza as u32, &[asentamiento::Cargo::Gobernador])
+    }
+
+    /// Las reglas de texto de un nombre de plaza o de pueblo: ni largo ni con caracteres de control, que llegarían al mapa y a la crónica de todos (hallazgo 52), y único entre las plazas y
+    /// los pueblos vivos (sin tildes ni mayúsculas) salvo el propio `id`. Vacío vale: se muestra el id.
+    fn exigir_nombre_libre(&self, limpio: &str, que: &str, id: u64) -> Result<(), Respuesta> {
+        self.exigir_nombre_de_jugador(limpio, que, rechazos::ASENTAMIENTO_NOMBRE_LARGO, rechazos::ASENTAMIENTO_NOMBRE_CONTROL)?;
+        let normal = politica::nombres::normalizar(limpio);
+        let repetido = self.estado.asentamientos.values().any(|a| {
+            (a.id != id && politica::nombres::normalizar(&a.nombre) == normal) || a.economia.pueblos.iter().any(|p| p.id != id && politica::nombres::normalizar(&p.nombre) == normal)
+        });
+        if !limpio.is_empty() && repetido {
+            return Err(Respuesta::rechazo(rechazos::ASENTAMIENTO_NOMBRE_DUPLICADO, "otra plaza o pueblo ya se llama así", self.estado.version));
+        }
+        Ok(())
     }
 }

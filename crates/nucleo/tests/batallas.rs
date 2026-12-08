@@ -875,12 +875,12 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     let mut x = contra_bandidos();
     let (ana, id) = (x.ana, x.id);
     let b = x.n.batalla(id).unwrap();
-    // El ticket: los bandidos son una escuadra de milicia sin dueño ni Facción, con las unidades de su nivel; nadie ayuda a los bandidos.
+    // El ticket: un campamento de bandidos y su nivel, sin defensores (lo que hay dentro lo pone Conquest con su plantilla; 2026-12-03); nadie ayuda a los bandidos.
     assert!(matches!(b.ticket.contexto, combate::ciclo::Contexto::CampamentoBandidos { campamento, .. } if u64::from(campamento) == x.campamento));
-    assert_eq!((b.ticket.defensor.faccion, b.ticket.defensor.participantes.len()), (None, 0));
-    let bandidos = &b.ticket.defensor.sin_heroe[0];
-    assert_eq!((bandidos.tropa, bandidos.dueno, bandidos.efectivos), (Tropa::MiliciaLanceros, None, combate::Reglas::cargar().bandidos.niveles[1].unidades));
-    assert!(bandidos.id > ana.1, "tiene un id de la partida, que no es de ningún héroe");
+    assert_eq!((b.ticket.defensor.faccion, b.ticket.defensor.participantes.len(), b.ticket.defensor.sin_heroe.len()), (None, 0, 0));
+    let publicado = nucleo::proyeccion::batalla::ticket(&x.n, b);
+    let Some(contrato::v1::contexto_estrategico::Tipo::CampamentoBandidos(ctx)) = publicado.contexto_estrategico.and_then(|c| c.tipo) else { panic!("contexto de bandidos") };
+    assert_eq!(ctx.nivel, 2, "el nivel del campamento va en el contexto");
     assert_eq!(b.bloqueo.campamento, Some(x.campamento as u32));
     assert_eq!(hechos(&x.n, "evento_pve.abierta").len(), 1);
     assert!(hechos(&x.n, "batalla.abierta").is_empty(), "contra bandidos el prefijo es evento_pve.");
@@ -949,8 +949,8 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     use asentamiento::Recurso::{Madera, Oro, Piedra, Trigo};
     let carga = |col: u64, r| x.n.ejercito(col).unwrap().columna.carga.get(&r).copied().unwrap_or(0);
     let total = |r| [ana.0, otra.0].into_iter().chain(mas.iter().take(3).map(|m| m.0)).map(|col| carga(col, r)).sum::<i64>();
-    let por_heroe = combate::Reglas::cargar().bandidos.niveles[1].botin_por_heroe;
-    assert_eq!([Madera, Piedra, Trigo].map(total), [5 * por_heroe; 3], "madera, piedra y trigo del nivel 2 por héroe, repartidos por rondas entre las cinco columnas");
+    let nivel = &combate::Reglas::cargar().bandidos.niveles[1];
+    assert_eq!([Madera, Piedra, Trigo].map(total), [5 * nivel.botin_por_heroe, 5 * nivel.botin_por_heroe, 5 * nivel.trigo_por_heroe], "madera, piedra y trigo del nivel 2 por héroe, repartidos por rondas entre las cinco columnas");
     assert_eq!(total(Oro), 0, "los bandidos ya no dan oro");
     assert_eq!(hechos(&x.n, "evento_pve.aplicada").len(), 1);
     // Los objetos: la tabla de bandidos de su nivel, a cada héroe, como con números; la tabla `unity` no se tira contra bandidos (decisión del autor del 2026-11-12).
@@ -1027,7 +1027,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
     let (n, id) = a_mitad();
     let reglas = reglas_unity();
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "hash-de-prueba").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.batallas, n.estado().batallas);
@@ -1057,7 +1057,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
         ("escuadra.formacion", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].formacion = 3)),
         ("escuadra.formaciones", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].formaciones ^= 0b10)),
         ("plaza", batalla(|b| b.ticket.plaza = Some(combate::ciclo::PlazaCongelada { layout_version: 3, unidades_por_celda: 3, edificios: vec![], recintos: vec![] }))),
-        ("sin_heroe", batalla(|b| b.ticket.defensor.sin_heroe[0].efectivos -= 1)),
+        ("sin_heroe", batalla(|b| b.ticket.defensor.sin_heroe.push(combate::ciclo::EscuadraEnBatalla::sin_dueno(99, Tropa::Granjeros, 10)))),
         ("incorporacion.lado", batalla(|b| b.incorporaciones[0].lado = Lado::Defensor)),
         ("incorporacion.secuencia", batalla(|b| b.incorporaciones[0].secuencia += 1)),
         ("salidas", batalla(|b| b.salidas.push(combate::ciclo::Salida { heroe: 1, motivo: MotivoSalida::Abandono, derrotado: true, en: 3 }))),
@@ -2105,7 +2105,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
         let ej = e.n.ejercito(col.0).unwrap();
         assert!(!ej.en_batalla && ej.marchando(), "la columna retoma su camino");
-        // Si gana la columna, el campamento nivel 3 le paga a su héroe madera, piedra y trigo (`botinPorHeroe`) al carro.
+        // Si gana la columna, el campamento nivel 3 le paga a su héroe madera y piedra (`botinPorHeroe`) y trigo (`trigoPorHeroe`) al carro.
         let premio = combate::Reglas::cargar().bandidos.niveles[2].botin_por_heroe;
         assert_eq!(e.carga(col.0, Madera), if gana_el_bandido { 21_000 } else { 41_000 + premio }, "el bando que pierde entrega la mitad de su carro; los bandidos no tienen columna que lo cargue");
         if gana_el_bandido {
@@ -2207,7 +2207,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
 
         // La foto a mitad de la batalla lleva las dos caravanas y vuelve idéntica; la del formato anterior (una sola caravana) se rechaza con su motivo.
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN71");
+        assert_eq!(&bytes[..5], b"BAN76");
         let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes.clone(), e.n.estado().batallas.clone()));
 
@@ -2305,6 +2305,8 @@ fn con_pueblo(m: &M) -> (Esc, u64, u64, Punto) {
     // El almacén local de antes (500, el del carro): desde el 2026-11-05 mide 1.000 y su mitad protegida es justo lo que llena el carro, así que el pueblo apenas pasa de ella.
     let mut arr = arranque_mundo(m, 7);
     std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).pueblos.capacidad_almacen = 500_000;
+    // El saqueo se mide con el almacén por encima de su mitad: el carro sale solo lleno, sin la salida a los 30 minutos (2026-12-05).
+    std::sync::Arc::make_mut(&mut arr.reglas.economia.comercio).flota.espera_acarreo = i64::MAX;
     let mut n = Nucleo::nuevo(arr);
     let mapa = nucleo::economia::Mapa::de(&m.0);
     // El nodo más rico que tenga un sitio al lado: los de poca reserva se vacían en la primera hora y el pueblo no llega a la mitad de su almacén.
@@ -2518,13 +2520,12 @@ fn la_batalla_se_ve_bajo_la_niebla_resumida_para_un_espectador_de_otra_faccion_y
     let punto = x.n.batalla(id).unwrap().punto;
     let cerca = columna(&mut x.n, "nora", 3, Punto::new(punto.x + 10_000, punto.y));
     columna(&mut x.n, "lejos", 4, Punto::new(punto.x + 100_000, punto.y));
-    let uuid = x.n.uuid_de_batalla(id);
     let rect = vision::Rect { min: Punto::new(-1_000_000, -1_000_000), max: Punto::new(10_000_000, 10_000_000) };
     let ver = |n: &Nucleo, f: u32, viewer: u64| {
         let mirada = Mirada::de(n, Perspectiva::Faccion(f));
         let contenido = mirada.contenido(Some(viewer), rect, &Default::default());
-        let batalla = contenido.iter().find(|v| v.clave == (TipoEntidad::Batalla as i32, uuid.clone())).and_then(|v| v.cuerpo());
-        let columnas: Vec<String> = contenido.iter().filter(|v| v.clave.0 == TipoEntidad::Ejercito as i32).map(|v| v.clave.1.clone()).collect();
+        let batalla = contenido.iter().find(|v| v.clave == (TipoEntidad::Batalla as i32, id)).and_then(|v| v.cuerpo());
+        let columnas: Vec<String> = contenido.iter().filter(|v| v.clave.0 == TipoEntidad::Ejercito as i32).map(|v| nucleo::proyeccion::ids::ejercito(v.clave.1)).collect();
         (batalla, columnas)
     };
     let (b, columnas) = ver(&x.n, 3, cerca.1);

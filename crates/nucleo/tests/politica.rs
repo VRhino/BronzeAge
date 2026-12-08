@@ -456,7 +456,7 @@ fn bots_con_bots_y_jugadores_con_jugadores_la_faccion_es_de_bots_si_su_rey_lo_es
     let (rey_bot, otro_bot, ana, bea) = (bot(&mut e, "b1"), bot(&mut e, "b2"), e.heroe("ana"), e.heroe("bea"));
     let (de_bots, de_jugadores) = (e.crear("b1", rey_bot, "Hatti"), e.crear("ana", ana, "Micenas"));
     assert!(e.n.es_faccion_de_bots(de_bots) && !e.n.es_faccion_de_bots(de_jugadores));
-    let pb = |e: &E, f: u32| (propios::faccion(&e.n, f).es_bot, propios::directorio_facciones(&e.n).facciones.iter().find(|x| x.id == ids::faccion(f)).unwrap().es_bot);
+    let pb = |e: &E, f: u32| (propios::faccion(&e.n, f).es_bot, propios::directorio_facciones(&e.n).iter().find(|x| x.id == ids::faccion(f)).unwrap().es_bot);
     assert_eq!((pb(&e, de_bots), pb(&e, de_jugadores)), ((true, true), (false, false)), "en la Facción y en el directorio");
     let rastro = e.n.hash_estado();
     assert_eq!(e.no("bea", Comando::SolicitarIngreso { heroe: bea, faccion: de_bots }), rechazos::FACCION_DE_BOTS);
@@ -488,7 +488,10 @@ fn guion(m: &M, paso: &dyn Fn(&mut E, Instante)) -> E {
     let rey = e.faccion(1).rey.unwrap();
     e.ok("fundador", Comando::ResponderSolicitud { heroe: rey, faccion: 1, solicitante: bea, aceptar: true });
     e.ok("bea", Comando::CambiarResidencia { heroe: bea, asentamiento: plaza });
-    e.ok("bea", Comando::RenombrarAsentamiento { heroe: bea, asentamiento: plaza, nombre: "Nueva Micenas".into() });
+    // Residente pero no Gobernador (2026-12-07): no le cambia el nombre; lo hace quien fundó la plaza.
+    assert_eq!(e.no("bea", Comando::RenombrarAsentamiento { heroe: bea, asentamiento: plaza, nombre: "Nueva Micenas".into() }), rechazos::NO_AUTORIZADO);
+    let gobernador = e.n.estado().militar.residentes_de(plaza).find(|r| r.heroe.id != bea).unwrap().heroe.id;
+    e.ok("fundador", Comando::RenombrarAsentamiento { heroe: gobernador, asentamiento: plaza, nombre: "Nueva Micenas".into() });
     paso(&mut e, 4 * DIA);
     e.ok("bea", Comando::DejarResidencia { heroe: bea });
     e.ok("ana", Comando::DejarFaccion { heroe: ana });
@@ -516,7 +519,7 @@ fn la_politica_viaja_en_la_foto() {
     let e = guion(m, &|e, ms| e.avanzar(ms));
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.politica.clone(), s.hash()), (e.n.estado().politica.clone(), e.n.hash_estado()));
     // Una sola: Micenas, que ana creó y dejó sin plaza ni relaciones, se borró (2026-11-29), y la foto lo conserva.
@@ -643,9 +646,9 @@ fn la_distancia_a_la_capital_sube_el_mantenimiento_de_la_plaza_lejana() {
     assert!(lejana(Some(20_000)).is_none(), "con una escala mucho más corta cae en ruinas");
 }
 
-/// El nombre: cada plaza nace con uno libre de la lista (`nombreDeCiudadLibre`); quien reside en ella lo cambia (recortado; vacío, sin nombre) y la ficha lo lleva.
+/// El nombre: cada plaza nace con uno libre de la lista (`nombreDeCiudadLibre`); su Gobernador lo cambia (recortado; vacío, sin nombre) y la ficha lo lleva.
 #[test]
-fn cada_plaza_nace_con_un_nombre_libre_y_quien_reside_en_ella_lo_cambia() {
+fn cada_plaza_nace_con_un_nombre_libre_y_su_gobernador_lo_cambia() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let a = e.plaza(m, 0, "fundador");
@@ -657,7 +660,7 @@ fn cada_plaza_nace_con_un_nombre_libre_y_quien_reside_en_ella_lo_cambia() {
     assert_eq!(na, politica::nombres::ciudad_libre([], &ids::asentamiento(a)).unwrap(), "el de su id, sobre una partida sin nombres");
     let fundada = &e.hechos("fundacion.asentamiento_fundado")[0];
     assert_eq!(fundada.valores, vec![("nombre", nucleo::Dato::Texto(na.clone()))]);
-    // Solo quien reside en ella (el fundador de A); el nombre se recorta.
+    // Solo su Gobernador (el fundador de A, de oficio); el nombre se recorta.
     let fundador = e.n.estado().militar.residentes_de(a).next().unwrap().heroe.id;
     let ana = e.heroe("ana");
     assert_eq!(e.no("ana", Comando::RenombrarAsentamiento { heroe: ana, asentamiento: a, nombre: "Mía".into() }), rechazos::NO_AUTORIZADO);

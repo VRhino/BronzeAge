@@ -165,8 +165,8 @@ impl Escenario {
         let r = self.ord("admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad });
         assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
     }
-    /// Crea en `origen` una caravana con `carros` carros con buey, la engancha a `columna` y la deja aparcada en `anfitriona`.
-    fn caravana_aparcada_en(&mut self, actor: &str, origen: u64, columna: u64, anfitriona: u64, carros: u32) -> u64 {
+    /// Crea en `origen` una caravana con `carros` carros con buey y la engancha a `columna`.
+    fn caravana_adjunta(&mut self, actor: &str, origen: u64, columna: u64, carros: u32) -> u64 {
         let id = self.ok(actor, Comando::CrearCaravana { asentamiento: origen }).creadas[0];
         // Reservada: el reparto automático no se la lleva mientras se monta.
         self.ok(actor, Comando::ReservarCaravana { caravana: id, reservada: true });
@@ -175,15 +175,20 @@ impl Escenario {
             self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
         self.ok("admin", Comando::AdjuntarCaravana { caravana: id, ejercito: columna });
-        self.ok("admin", Comando::AparcarCaravana { caravana: id, asentamiento: anfitriona });
         id
     }
-    /// Como `caravana_aparcada_en`, aparcada en su propia plaza.
-    fn caravana_aparcada(&mut self, actor: &str, plaza: u64, columna: u64, carros: u32) -> u64 {
-        self.caravana_aparcada_en(actor, plaza, columna, plaza, carros)
+    /// Carga la caravana adjunta del almacén de su origen (`cargarCaravana`; la administración salta lo de estar a su puerta).
+    fn cargar(&mut self, caravana: u64, recurso: Recurso, cantidad: i64) {
+        let origen = self.n.caravana(caravana).unwrap().origen as u64;
+        let ejercito = self.n.estado().ejercitos.values().find(|x| x.caravanas_adjuntas.contains(&caravana)).expect("va adjunta").id;
+        self.ok("admin", Comando::CargarCaravana { ejercito, caravana, asentamiento: origen, recurso, cantidad });
     }
-    fn cargar(&mut self, actor: &str, caravana: u64, recurso: Recurso, cantidad: i64) {
-        self.ok(actor, Comando::MoverCargaAparcada { caravana, recurso, cantidad, cargar: true });
+    /// Su Líder entra con `columna` en `plaza` (la administración salta la puerta), suelta allí la caravana (en otra plaza que su origen queda aparcada) y vuelve a salir.
+    fn soltar_en(&mut self, columna: u64, caravana: u64, plaza: u64) {
+        let heroe = self.n.ejercito(columna).unwrap().columna.lider;
+        self.ok("admin", Comando::Guarnecer { asentamiento: plaza, heroe });
+        self.ok("admin", Comando::SoltarCaravana { ejercito: columna, caravana, heroe });
+        self.ok("admin", Comando::SalirDeAsentamiento { asentamiento: plaza, heroe });
     }
     /// Un trueque de A a B propuesto y aceptado.
     fn trueque(&mut self, a: &[(Recurso, i64)], b: &[(Recurso, i64)]) -> u64 {
@@ -290,10 +295,12 @@ fn un_trueque_entero_entre_facciones_con_entrega_manual_se_cumple_con_comision_y
     let col_ana_en_a = e.columna_en("ana", 1, a);
     e.dar(a, Cobre, 100_000);
     e.dar(b, Estano, 100_000);
-    let ca = e.caravana_aparcada("ana", a, col_ana_en_b, 1);
-    e.cargar("ana", ca, Cobre, 100_000);
-    let cb = e.caravana_aparcada("beto", b, col_beto_en_a, 1);
-    e.cargar("beto", cb, Estano, 30_000);
+    let ca = e.caravana_adjunta("ana", a, col_ana_en_b, 1);
+    e.cargar(ca, Cobre, 100_000);
+    let cb = e.caravana_adjunta("beto", b, col_beto_en_a, 1);
+    e.cargar(cb, Estano, 30_000);
+    e.avanzar(11 * MIN); // el cooldown de creación de caravanas de A es de 10 minutos
+    let otra = e.caravana_adjunta("ana", a, col_ana_en_a, 1);
 
     // Proponer: solo quien manda en A (no el de B ni un extraño); aceptar: solo quien manda en B.
     let propuesta = Comando::ProponerTrueque { a, b, lineas_a: vec![(Cobre, 100_000)], lineas_b: vec![(Estano, 30_000)] };
@@ -312,11 +319,7 @@ fn un_trueque_entero_entre_facciones_con_entrega_manual_se_cumple_con_comision_y
 
     // La entrega manual de A: antes, los rechazos.
     let entrega = |ejercito, caravana| Comando::EntregarDeCaravana { ejercito, caravana, acuerdo: tr };
-    assert_eq!(e.rechazada("ana", entrega(col_ana_en_b, ca)), rechazos::CARAVANA_NO_ESTA_ADJUNTA, "la caravana está aparcada");
-    e.ok("admin", Comando::AdjuntarCaravana { caravana: ca, ejercito: col_ana_en_a });
-    assert_eq!(e.rechazada("ana", entrega(col_ana_en_a, ca)), rechazos::ENTREGA_FUERA_DE_LA_PUERTA, "la columna está en la puerta de A, y A es quien envía");
-    e.ok("admin", Comando::AparcarCaravana { caravana: ca, asentamiento: a });
-    e.ok("admin", Comando::AdjuntarCaravana { caravana: ca, ejercito: col_ana_en_b });
+    assert_eq!(e.rechazada("ana", entrega(col_ana_en_a, otra)), rechazos::ENTREGA_FUERA_DE_LA_PUERTA, "la columna está en la puerta de A, y A es quien envía");
     assert_eq!(e.rechazada("beto", entrega(col_ana_en_b, ca)), rechazos::NO_AUTORIZADO, "la columna es de Ana");
     assert_eq!(e.rechazada("ana", entrega(col_ana_en_a, ca)), rechazos::CARAVANA_NO_ESTA_ADJUNTA, "va con otra columna");
     assert_eq!(e.rechazada("ana", Comando::EntregarDeCaravana { ejercito: col_ana_en_b, caravana: ca, acuerdo: 99 }), rechazos::TRUEQUE_DESCONOCIDO);
@@ -335,7 +338,6 @@ fn un_trueque_entero_entre_facciones_con_entrega_manual_se_cumple_con_comision_y
     assert_eq!(e.rechazada("ana", entrega(col_ana_en_b, ca)), rechazos::ENTREGA_NO_DEBE, "ya pagó su lado");
 
     // La entrega de B cierra el trueque.
-    e.ok("admin", Comando::AdjuntarCaravana { caravana: cb, ejercito: col_beto_en_a });
     let (oro1, estano_a0) = (oro(&e.n), cantidad(&e.n, a, Estano));
     let (comision_b, recargo_b) = entrega_esperada(&e.n, b, a, &[(Estano, 30_000)]);
     assert!(comision_b > 0 && recargo_b == 0);
@@ -373,14 +375,13 @@ fn un_trueque_entre_plazas_de_la_misma_faccion_cobra_el_3_por_ciento_y_no_toca_l
     e.ok("ana", Comando::AceptarTrueque { acuerdo: tr });
     // Lo de A llega a la puerta de C con la columna que está allí; lo de C, a la puerta de A: la Facción debe los dos lados y manda el primero
     // con algo pendiente (A antes que B).
-    let ca = e.caravana_aparcada("ana", a, col_en_c, 1);
-    e.cargar("ana", ca, Madera, 300_000);
-    let cc = e.caravana_aparcada("ana", c, col_en_a, 1);
-    e.cargar("ana", cc, Piedra, 20_000);
+    let ca = e.caravana_adjunta("ana", a, col_en_c, 1);
+    e.cargar(ca, Madera, 300_000);
+    let cc = e.caravana_adjunta("ana", c, col_en_a, 1);
+    e.cargar(cc, Piedra, 20_000);
     let (comision_1, _) = entrega_esperada(&e.n, a, c, &[(Madera, 300_000)]);
     assert!(comision_1 > 0);
     let oro0 = oro(&e.n);
-    e.ok("admin", Comando::AdjuntarCaravana { caravana: ca, ejercito: col_en_c });
     e.ok("ana", Comando::EntregarDeCaravana { ejercito: col_en_c, caravana: ca, acuerdo: tr });
     assert_eq!(oro(&e.n) - oro0, comision_1);
     // Misma Facción: 3 % del valor de la madera por el bonus de distancia, no el 8 % de la tasa externa.
@@ -388,7 +389,6 @@ fn un_trueque_entre_plazas_de_la_misma_faccion_cobra_el_3_por_ciento_y_no_toca_l
         e.n.tabla_de_precios().valor(&[(Madera, 300_000)].into_iter().collect())
     };
     assert!((comision_1 - valor * 3 / 100).abs() < 1_000, "el 3 %, en unidades enteras: {comision_1} {valor}");
-    e.ok("admin", Comando::AdjuntarCaravana { caravana: cc, ejercito: col_en_a });
     e.ok("ana", Comando::EntregarDeCaravana { ejercito: col_en_a, caravana: cc, acuerdo: tr });
     assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Cumplido);
     let cumplidos = hechos(&e.n, "comercio.trueque_cumplido");
@@ -436,8 +436,8 @@ fn un_trueque_activo_que_vence_penaliza_en_proporcion_a_lo_no_entregado_y_la_rep
     let mut e = escenario(m, 7, true);
     let (a, b) = (e.a, e.b);
     let col = e.columna_en("ana", 1, b);
-    let ca = e.caravana_aparcada("ana", a, col, 1);
-    e.cargar("ana", ca, Madera, 100_000);
+    let ca = e.caravana_adjunta("ana", a, col, 1);
+    e.cargar(ca, Madera, 100_000);
     let tr = e.trueque_sin_aceptar();
     e.ok("beto", Comando::AceptarTrueque { acuerdo: tr });
     let vence = e.n.acuerdo(tr).unwrap().expira_en;
@@ -472,10 +472,10 @@ fn rareza_un_trueque_expirado_que_se_salda_pasa_a_cumplido_y_reparte_la_recompen
     let (a, b) = (e.a, e.b);
     let (col_a, col_b) = (e.columna_en("ana", 1, a), e.columna_en("beto", 2, b));
     e.dar(b, Cobre, 100_000);
-    let ca = e.caravana_aparcada("ana", a, col_a, 1);
-    e.cargar("ana", ca, Madera, 100_000);
-    let cb = e.caravana_aparcada("beto", b, col_b, 1);
-    e.cargar("beto", cb, Cobre, 30_000);
+    let ca = e.caravana_adjunta("ana", a, col_a, 1);
+    e.cargar(ca, Madera, 100_000);
+    let cb = e.caravana_adjunta("beto", b, col_b, 1);
+    e.cargar(cb, Cobre, 30_000);
     let tr = e.trueque(&[(Madera, 100_000)], &[(Cobre, 30_000)]);
     let vence = e.n.acuerdo(tr).unwrap().expira_en;
     e.avanzar_hasta(vence);
@@ -490,7 +490,7 @@ fn rareza_un_trueque_expirado_que_se_salda_pasa_a_cumplido_y_reparte_la_recompen
     assert_eq!((cumplidos.len(), dato(&cumplidos[0], "trasVencer")), (1, 1));
     assert_eq!((e.n.reputacion(1), e.n.reputacion(2)), (-3 * PUNTO, -3 * PUNTO), "−8 por vencer y +5 por cumplir, aunque tarde");
     // Y no se reabre: otra llegada sobre lo cumplido no vuelve a repartir nada.
-    e.cargar("ana", ca, Madera, 1_000);
+    e.cargar(ca, Madera, 1_000);
     e.n.entregar_contenido(vence, ca, b, Some((tr, Lado::A))).unwrap();
     assert_eq!(hechos(&e.n, "comercio.trueque_cumplido").len(), 1);
 }
@@ -715,7 +715,7 @@ fn el_albergue_de_caravanas_pide_un_mercado_y_suma_caravanas_y_carros_a_los_suyo
     e.ok("admin", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::AlbergueCaravanas });
     assert_eq!(e.rechazada("admin", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::AlbergueCaravanas }), rechazos::OBRA_UNICO);
     assert_eq!(e.n.cupos_de_flota(a).map(|c| (c.caravanas, c.carros)), Some((2, 3)), "en obra todavía no da nada");
-    e.avanzar(5 * HORA);
+    e.avanzar(9 * HORA);
     assert_eq!(e.n.cupos_de_flota(a).map(|c| (c.caravanas, c.carros, c.escolta)), Some((2 + 3, 3 + 5, 100)), "Mercado de nivel 1 y Albergue de nivel 1");
 }
 
@@ -793,46 +793,54 @@ fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_l
 #[test]
 fn una_aparcada_se_carga_se_descarga_y_vuelve_vacia_al_origen() {
     let m = con_mundo!();
-    // Con el almacén de antes (400 por recurso; 800 desde el 2026-11-05): la madera que junta la plaza en 9 horas no llena un carro y se ve el tope de lo que hay.
-    let mut arr = arranque(m, 7);
-    std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).capacidad_inicial = 400_000;
-    let mut e = montar(Nucleo::nuevo(arr), m, true, 350_000, false);
-    let (a, b) = (e.a, e.b);
+    let mut e = escenario(m, 7, true);
+    let a = e.a;
+    // Una caravana de C, otra plaza de la Facción, que una columna suelta dentro de A: queda aparcada en A (en su origen volvería a la flota).
+    let c = tercera_plaza(&mut e, m);
+    e.dar(c, Cobre, 100_000);
+    e.dar(c, Madera, 100_000);
     e.dar(a, Piedra, 400_000);
     let col = e.columna_en("ana", 1, a);
-    let c = e.caravana_aparcada("ana", a, col, 1);
-    assert_eq!(e.n.caravana(c).unwrap().anfitriona, Some(a as u32));
+    let k = e.caravana_adjunta("ana", c, col, 1);
+    e.soltar_en(col, k, a);
+    assert_eq!((e.n.caravana(k).unwrap().estado, e.n.caravana(k).unwrap().anfitriona), (EstadoCaravana::Aparcada, Some(a as u32)));
     // Cargar: min(pedido, capacidad − lo cargado, lo que hay en el almacén). La capacidad de un carro con buey es 500.
+    let mover = |recurso, cantidad, cargar| Comando::MoverCargaAparcada { caravana: k, recurso, cantidad, cargar };
     let madera0 = cantidad(&e.n, a, Madera);
-    assert!(madera0 > 100_000 && madera0 < 400_000, "{madera0}");
-    e.cargar("ana", c, Madera, 600_000);
-    assert_eq!((e.n.caravana(c).unwrap().contenido[&Madera], cantidad(&e.n, a, Madera)), (madera0, 0), "se llevó todo lo que había");
+    e.ok("ana", mover(Madera, 300_000, true));
+    assert_eq!((e.n.caravana(k).unwrap().contenido[&Madera], cantidad(&e.n, a, Madera)), (300_000, madera0 - 300_000), "lo pedido");
+    let estano0 = cantidad(&e.n, a, Estano);
+    assert!(estano0 < 200_000, "{estano0}");
+    e.dar(a, Estano, 50_000);
+    let estano = cantidad(&e.n, a, Estano);
+    e.ok("ana", mover(Estano, 600_000, true));
+    assert_eq!((e.n.caravana(k).unwrap().contenido[&Estano], cantidad(&e.n, a, Estano)), (estano, 0), "se llevó todo lo que había");
     let piedra0 = cantidad(&e.n, a, Piedra);
-    e.cargar("ana", c, Piedra, 600_000);
-    assert_eq!(e.n.caravana(c).unwrap().contenido[&Piedra], 500_000 - madera0, "topada por lo que le queda de capacidad");
-    assert_eq!(cantidad(&e.n, a, Piedra), piedra0 - (500_000 - madera0));
-    assert_eq!(e.rechazada("ana", Comando::MoverCargaAparcada { caravana: c, recurso: Piedra, cantidad: 1, cargar: true }), rechazos::CARAVANA_NADA_QUE_MOVER, "ya está llena");
-    assert_eq!(e.rechazada("beto", Comando::MoverCargaAparcada { caravana: c, recurso: Madera, cantidad: 1, cargar: false }), rechazos::NO_AUTORIZADO);
-    e.ok("ana", Comando::MoverCargaAparcada { caravana: c, recurso: Madera, cantidad: 100_000, cargar: false });
-    assert_eq!((e.n.caravana(c).unwrap().contenido[&Madera], cantidad(&e.n, a, Madera)), (madera0 - 100_000, 100_000));
+    e.ok("ana", mover(Piedra, 600_000, true));
+    assert_eq!(e.n.caravana(k).unwrap().contenido[&Piedra], 500_000 - 300_000 - estano, "topada por lo que le queda de capacidad");
+    assert_eq!(cantidad(&e.n, a, Piedra), piedra0 - (200_000 - estano));
+    assert_eq!(e.rechazada("ana", mover(Piedra, 1, true)), rechazos::CARAVANA_NADA_QUE_MOVER, "ya está llena");
+    assert_eq!(e.rechazada("beto", mover(Madera, 1, false)), rechazos::NO_AUTORIZADO);
+    e.ok("ana", mover(Madera, 100_000, false));
+    assert_eq!((e.n.caravana(k).unwrap().contenido[&Madera], cantidad(&e.n, a, Madera)), (200_000, madera0 - 200_000));
     // Vacía vuelve al instante (con carga viaja: véase `tests/caravanas.rs`).
-    for r in [Madera, Piedra] {
-        let n = e.n.caravana(c).unwrap().contenido[&r];
-        e.ok("ana", Comando::MoverCargaAparcada { caravana: c, recurso: r, cantidad: n, cargar: false });
+    for r in [Madera, Estano, Piedra] {
+        let n = e.n.caravana(k).unwrap().contenido[&r];
+        e.ok("ana", mover(r, n, false));
     }
-    assert!(e.n.caravana(c).unwrap().contenido.is_empty());
+    assert!(e.n.caravana(k).unwrap().contenido.is_empty());
     assert_eq!(cantidad(&e.n, a, Madera), madera0);
-    e.ok("ana", Comando::EnviarCaravanaAlOrigen { caravana: c });
-    let casa = e.n.caravana(c).unwrap();
-    assert_eq!((casa.estado, casa.anfitriona, casa.posicion), (EstadoCaravana::Disponible, None, pos(&e.n, a)));
-    assert_eq!(e.rechazada("ana", Comando::EnviarCaravanaAlOrigen { caravana: c }), rechazos::CARAVANA_NO_APARCADA);
-    assert_eq!(e.rechazada("ana", Comando::MoverCargaAparcada { caravana: c, recurso: Madera, cantidad: 1, cargar: true }), rechazos::CARAVANA_NO_APARCADA);
-    // Aparcar solo en una plaza de la Facción de su origen.
-    e.ok("admin", Comando::AdjuntarCaravana { caravana: c, ejercito: col });
-    assert_eq!(e.rechazada("admin", Comando::AparcarCaravana { caravana: c, asentamiento: b }), rechazos::CARAVANA_PLAZA_AJENA);
-    assert_eq!(e.rechazada("beto", Comando::AparcarCaravana { caravana: c, asentamiento: a }), rechazos::NO_AUTORIZADO, "la columna es de Ana");
-    assert_eq!(e.rechazada("admin", Comando::AdjuntarCaravana { caravana: c, ejercito: 999 }), rechazos::EJERCITO_DESCONOCIDO);
-    assert_eq!(e.rechazada("admin", Comando::AdjuntarCaravana { caravana: c, ejercito: col }), rechazos::CARAVANA_ESTADO_INVALIDO, "ya está adjunta");
+    e.ok("ana", Comando::EnviarCaravanaAlOrigen { caravana: k });
+    let casa = e.n.caravana(k).unwrap();
+    assert_eq!((casa.estado, casa.anfitriona, casa.posicion), (EstadoCaravana::Disponible, None, pos(&e.n, c)));
+    assert_eq!(e.rechazada("ana", Comando::EnviarCaravanaAlOrigen { caravana: k }), rechazos::CARAVANA_NO_APARCADA);
+    assert_eq!(e.rechazada("ana", mover(Madera, 1, true)), rechazos::CARAVANA_NO_APARCADA);
+    // Engancharla y soltarla: solo quien manda en la columna; no dos veces.
+    e.ok("admin", Comando::AdjuntarCaravana { caravana: k, ejercito: col });
+    let heroe = e.n.ejercito(col).unwrap().columna.lider;
+    assert_eq!(e.rechazada("beto", Comando::SoltarCaravana { ejercito: col, caravana: k, heroe }), rechazos::NO_AUTORIZADO, "la columna es de Ana");
+    assert_eq!(e.rechazada("admin", Comando::AdjuntarCaravana { caravana: k, ejercito: 999 }), rechazos::EJERCITO_DESCONOCIDO);
+    assert_eq!(e.rechazada("admin", Comando::AdjuntarCaravana { caravana: k, ejercito: col }), rechazos::CARAVANA_ESTADO_INVALIDO, "ya está adjunta");
 }
 
 // ───────────────────────────── 6. Reputación baja: umbral, recargo y recuperación ─────────────────────────────
@@ -867,10 +875,9 @@ fn con_mala_reputacion_la_entrega_paga_recargo_del_oro_del_origen_y_la_reputacio
     assert_eq!(oro(&e.n), oro_antes);
     assert!(e.n.economia(a).unwrap().almacen.espacio(Oro) > 100_000);
     e.dar(b, Cobre, 100_000);
-    let cb = e.caravana_aparcada("beto", b, col_b_en_a, 1);
-    e.cargar("beto", cb, Cobre, 30_000);
+    let cb = e.caravana_adjunta("beto", b, col_b_en_a, 1);
+    e.cargar(cb, Cobre, 30_000);
     let tr = e.trueque(&[(Madera, 100_000)], &[(Cobre, 30_000)]);
-    e.ok("admin", Comando::AdjuntarCaravana { caravana: cb, ejercito: col_b_en_a });
     let (comision, recargo) = entrega_esperada(&e.n, b, a, &[(Cobre, 30_000)]);
     assert!(comision > 0 && recargo > 0, "{comision} {recargo}");
     let (oro0, oro_a0, oro_b0) = (oro(&e.n), cantidad(&e.n, a, Oro), cantidad(&e.n, b, Oro));
@@ -1030,9 +1037,11 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     e.dar(b, Cobre, 100_000);
     let salir = e.n.ahora() + 2 * DIA;
     e.ok("beto", Comando::PrepararCaravana { caravana: cb, destino: a, carga: vec![(Cobre, 20_000)], salir_en: Some(salir), escolta: None });
-    let cc1 = e.caravana_aparcada_en("ana", c, col_a, a, 1);
+    let cc1 = e.caravana_adjunta("ana", c, col_a, 1);
+    e.soltar_en(col_a, cc1, a);
     e.avanzar(11 * MIN);
-    let cc2 = e.caravana_aparcada_en("ana", c, col_a, a, 1);
+    let cc2 = e.caravana_adjunta("ana", c, col_a, 1);
+    e.soltar_en(col_a, cc2, a);
     e.dar(a, Madera, 10_000);
     e.ok("ana", Comando::MoverCargaAparcada { caravana: cc2, recurso: Madera, cantidad: 5_000, cargar: true });
     let tr = e.trueque(&[(Madera, 1_000)], &[(Cobre, 1_000)]);
@@ -1264,7 +1273,7 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let rep = reglas.economia.comercio.reputacion.clone();
     let base = estado_con_comercio();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.comercio, base.comercio);

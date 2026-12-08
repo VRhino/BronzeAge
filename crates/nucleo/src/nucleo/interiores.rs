@@ -59,6 +59,7 @@ fn sitio(c: &Caravana) -> (u64, Option<u64>) {
 }
 
 /// Lo que se sabe de dónde está cada héroe y cada caravana.
+#[derive(Clone)]
 pub(super) struct Interiores {
     heroes: BTreeMap<u64, Estancia>,
     caravanas: BTreeMap<u64, (u64, Option<u64>)>,

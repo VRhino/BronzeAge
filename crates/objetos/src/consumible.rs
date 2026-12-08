@@ -88,11 +88,13 @@ mod pruebas {
         m.meter(&cat, Pieza::del_catalogo("crisol"), 1).unwrap();
         m.meter(&cat, Pieza::del_catalogo("montura_estepa"), 1).unwrap();
         m.casillas.insert(2, Casilla { pieza: Pieza::del_catalogo("pocion"), cantidad: 1 });
+        m.casillas.insert(4, Casilla { pieza: Pieza::del_catalogo("vale_contrato_7d"), cantidad: 1 });
         let mut rng = Rng::nuevo(1);
+        assert_eq!(usar(&mut m, &cat, 4, &mut rng), Err(ErrorUso::NoConsumible), "el vale paga un contrato, no se usa");
         assert_eq!(usar(&mut m, &cat, 0, &mut rng), Err(ErrorUso::NoConsumible));
         assert_eq!(usar(&mut m, &cat, 1, &mut rng), Err(ErrorUso::NoConsumible));
         assert_eq!(usar(&mut m, &cat, 2, &mut rng), Err(ErrorUso::Desconocido));
         assert_eq!(usar(&mut m, &cat, 3, &mut rng), Err(ErrorUso::Inventario(ErrorInventario::SinCasilla)));
-        assert_eq!(m.casillas.len(), 3);
+        assert_eq!(m.casillas.len(), 4);
     }
 }

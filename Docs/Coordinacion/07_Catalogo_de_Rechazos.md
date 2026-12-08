@@ -3,7 +3,7 @@
 El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`RechazoOrden.codigo` de `ResultadoOrden`, contrato 05 §6) o un mensaje del servidor de batalla (`AcuseBatalla.rechazo`). Decisión 7 de la fase 4H (`4H_Contraste_y_Plan.md` (retirado el 2026-11-23; sigue en git) §5): **un cliente decide por el código, nunca por el texto**, que es solo para personas y puede cambiar. Un código de esta lista no cambia de significado ni se reutiliza; uno que deje de usarse se marca aquí como retirado en lugar de borrarse.
 
 - **De dónde sale.** El bloque de abajo se escribe a partir del módulo `rechazos` de `crates/nucleo/src/comando.rs` (una constante por código, agrupadas por los comentarios del módulo, con lo que dice cada una). La prueba `cada_rechazo_del_nucleo_esta_en_el_catalogo_de_rechazos` (`crates/nucleo/tests/catalogo.rs`) falla si un rechazo del núcleo no está aquí, si aquí sobra alguno o si cambió lo que dice; `BRONZEAGE_REGENERAR=1 cargo test -p nucleo --test catalogo` lo reescribe. Todo rechazo del núcleo es una de estas constantes: un literal `"familia.nombre"` suelto en el código lo detecta la prueba del catálogo de eventos de la misma fuente.
-- **Detalle.** Algunos llevan además `RechazoOrden.detalle` (`google.protobuf.Struct`) con lo que el cliente necesita para actuar: hoy solo `guerra.confirmar` (`{ objetivo: "f-N", facciones: [...] }`, contrato 05 §6).
+- **Detalle.** Algunos llevan además `RechazoOrden.detalle` (`google.protobuf.Struct`) con lo que el cliente necesita para actuar: hoy `guerra.confirmar` (`{ objetivo: "f-N", facciones: [...] }`, contrato 05 §6) y `economia.politica_alimentaria_en_enfriamiento` (`{ disponible_en: <ms> }`).
 - **Qué no está aquí.** Los errores de la sesión, que no son rechazos de una orden sino del protocolo (`ErrorSesion`: `hola.repetido`, `partida_no_disponible`, `acceso.*`...), y los códigos de `Aviso` (`reloj.cambiado`, `vista.invalida`, `vista.sin_derecho`): están en el contrato 05 (§2, §4 y §11). Tampoco los hechos de dominio, que tienen su propio catálogo en cada documento de `Docs/Mechanics` (bloques `<!-- eventos -->`).
 - **Duplicadas.** Una orden repetida con la misma `peticion_id` no es un rechazo: vuelve como `ORDEN_DUPLICADA` con la versión de entonces (contrato 05 §6).
 
@@ -76,7 +76,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `receta.no_se_elige` | `RECETA_NO_SE_ELIGE` | El edificio no elige receta: solo la bodega y la prensa trabajan una sola a la vez. |
 | `receta.desconocida` | `RECETA_DESCONOCIDA` | Ese insumo no es de ninguna receta del edificio. |
 | `receta.tope_por_plaza` | `RECETA_TOPE_POR_PLAZA` | La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`). |
-| `consumo.no_se_pausa` | `CONSUMO_NO_SE_PAUSA` | Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (carne, pan, queso, vino, cerveza, aceite y aceiteSesamo), nunca el trigo (2026-11-10). |
+| `consumo.no_se_pausa` | `CONSUMO_NO_SE_PAUSA` | Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02). |
+| `economia.politica_alimentaria_en_enfriamiento` | `POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO` | La política alimentaria se cambió hace menos del enfriamiento (`POLITICAS_ALIMENTARIAS.enfriamientoMinutos`): el `detalle` lleva el instante en que se podrá (`disponible_en`). |
 
 ### Ascenso (`Bloqueo`): el rechazo lleva el código del primero y todos en el mensaje
 
@@ -141,6 +142,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `caravana.desconocida` | `CARAVANA_DESCONOCIDA` | — |
 | `caravana.no_es_comercial` | `CARAVANA_NO_ES_COMERCIAL` | — |
+| `caravana.con_mercenarios` | `CARAVANA_CON_MERCENARIOS` | — |
 | `caravana.no_disponible` | `CARAVANA_NO_DISPONIBLE` | — |
 | `caravana.no_preparando` | `CARAVANA_NO_PREPARANDO` | — |
 | `caravana.no_aparcada` | `CARAVANA_NO_APARCADA` | — |
@@ -198,7 +200,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `pueblo.desconocido` | `PUEBLO_DESCONOCIDO` | — |
 | `pueblo.nodo_desconocido` | `PUEBLO_NODO_DESCONOCIDO` | — |
-| `pueblo.nodo_no_extraible` | `PUEBLO_NODO_NO_EXTRAIBLE` | El nodo es de ganado (el ganado sale de los corrales de las aldeas agrícolas) o el tipo no va por pueblo. |
+| `pueblo.nodo_no_extraible` | `PUEBLO_NODO_NO_EXTRAIBLE` | El tipo del nodo no va por pueblo. |
 | `pueblo.nodo_ocupado` | `PUEBLO_NODO_OCUPADO` | — |
 | `pueblo.fuera_de_la_zona` | `PUEBLO_FUERA_DE_LA_ZONA` | — |
 | `pueblo.sin_ruta` | `PUEBLO_SIN_RUTA` | El nodo no tiene ruta por tierra hasta la plaza madre: su carro no podría acarrear. |
@@ -212,6 +214,10 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `pueblo.fuera_de_la_puerta` | `PUEBLO_FUERA_DE_LA_PUERTA` | — |
 | `pueblo.no_esta_activo` | `PUEBLO_NO_ESTA_ACTIVO` | — |
 | `pueblo.ya_tiene_carro` | `PUEBLO_YA_TIENE_CARRO` | — |
+| `pueblo.sin_carro` | `PUEBLO_SIN_CARRO` | Mejorar el carro de acarreo: el pueblo no tiene carro. |
+| `pueblo.sin_carpinteria` | `PUEBLO_SIN_CARPINTERIA` | Mejorar el carro de acarreo: la madre no tiene Carpintería activa. |
+| `pueblo.carro_ya_reforzado` | `PUEBLO_CARRO_YA_REFORZADO` | Mejorar el carro de acarreo: ya es reforzado. |
+| `pueblo.carro_de_viaje` | `PUEBLO_CARRO_DE_VIAJE` | Mejorar el carro de acarreo: el carro no está parado en su pueblo. |
 | `pueblo.fertilidad_insuficiente` | `PUEBLO_FERTILIDAD_INSUFICIENTE` | Aldea agrícola (§14.2): el punto no llega a la fertilidad mínima. |
 | `pueblo.demasiado_cerca` | `PUEBLO_DEMASIADO_CERCA` | Aldea agrícola: el punto está a menos de `separacionAPlaza` (15 u) del centro de una plaza o a menos de `separacionAPueblo` (7,5 u) de otro pueblo. |
 | `pueblo.fuera_de_su_anillo` | `PUEBLO_FUERA_DE_SU_ANILLO` | Aldea agrícola: el punto no cae en el anillo de la zona que toca a la siguiente aldea de la plaza (2026-11-01). |
@@ -318,26 +324,44 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 
 | Código | Constante | Qué dice |
 |---|---|---|
-| `mercenario.solo_bots` | `MERCENARIO_SOLO_BOTS` | Solo un héroe de bot se ofrece como mercenario. |
 | `mercenario.no_ofrecido` | `MERCENARIO_NO_OFRECIDO` | El héroe no está en el tablón de ningún campamento. |
 | `mercenario.faccion_de_bots` | `MERCENARIO_FACCION_DE_BOTS` | Una Facción de bots no contrata mercenarios. |
+| `mercenario.solo_jugadores` | `MERCENARIO_SOLO_JUGADORES` | Solo un jugador contrata un Séquito: un bot no. |
+| `mercenario.sequito_lleno` | `MERCENARIO_SEQUITO_LLENO` | El Séquito del comandante no tiene plaza libre para otro mercenario. |
 | `mercenario.objetivo_invalido` | `MERCENARIO_OBJETIVO_INVALIDO` | El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él; o la residencia del permanente no es una plaza de la Facción. |
 | `mercenario.plazo_invalido` | `MERCENARIO_PLAZO_INVALIDO` | Un temporal sin uno de los plazos de la tabla, o un permanente con plazo. |
+| `mercenarios.sin_plaza` | `MERCENARIOS_SIN_PLAZA` | `contratar_mercenario` del Rey o el Embajador sin residir en una plaza de su Facción: el contrato no tendría de qué plaza colgar (Mercenarios_Por_Contrato §2). |
 | `mercenario.sin_alcance` | `MERCENARIO_SIN_ALCANCE` | Ningún cargo de quien firma, ordena o valora le alcanza para ese contrato, esa orden o esa valoración. |
+| `mercenario.sin_vale` | `MERCENARIO_SIN_VALE` | Se paga con un vale y no hay uno de esos días en la mochila, o el contrato no es de esos días. |
 | `mercenario.recontrato_en_espera` | `MERCENARIO_RECONTRATO_EN_ESPERA` | La Facción lo despidió hace menos de `esperaRecontratoHoras`. |
 | `mercenario.sin_contrato` | `MERCENARIO_SIN_CONTRATO` | No tiene contrato vigente con la Facción de quien lo pide. |
 | `mercenario.tipo_de_contrato` | `MERCENARIO_TIPO_DE_CONTRATO` | Lo pedido no vale para su tipo de contrato (prorrogar un permanente, mudar a un temporal). |
+| `mercenario.no_esta_presente` | `MERCENARIO_NO_ESTA_PRESENTE` | El mercenario que se mete en una caravana no está donde puede entrar: en la plaza de su origen con la caravana parada allí, o en el mapa a `radioEncuentro` de ella (Peticiones del playtest 2026-12-07, §7). |
+| `mercenario.ya_va_en_caravana` | `MERCENARIO_YA_VA_EN_CARAVANA` | El mercenario ya va dentro de otra caravana. |
+| `mercenario.no_va_en_la_caravana` | `MERCENARIO_NO_VA_EN_LA_CARAVANA` | El mercenario que se quiere sacar de una caravana no va en ella. |
 | `mercenario.sin_orden` | `MERCENARIO_SIN_ORDEN` | Un marcado intenta algo que solo hace con una orden que se lo permita. |
 | `mercenario.orden_fuera_de_contrato` | `MERCENARIO_ORDEN_FUERA_DE_CONTRATO` | La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato. |
 | `mercenario.orden_de_mas_rango` | `MERCENARIO_ORDEN_DE_MAS_RANGO` | Ya tiene una orden de un cargo de más rango que el de quien ordena. |
-| `mercenario.lista_invalida` | `MERCENARIO_LISTA_INVALIDA` | La lista de mercenarios de una orden está vacía, pasa de 16 o repite alguno. |
-| `mercenario.prohibido` | `MERCENARIO_PROHIBIDO` | Algo que un marcado no hace nunca (declarar la guerra, aceptar misiones del tablón de la Facción o de la plaza). |
-| `mercenario.convocatoria_de_mercenarios` | `MERCENARIO_CONVOCATORIA_DE_MERCENARIOS` | A la convocatoria de un mercenario solo se unen mercenarios de su Facción con la orden de unirse a ella, nunca un ciudadano sin marca. |
+| `mercenario.lista_invalida` | `MERCENARIO_LISTA_INVALIDA` | La lista de mercenarios de una orden está vacía, pasa de 16 o repite alguno; o la de `priorizar_sequito` no es el Séquito entero del comandante. |
 | `mercenario.marcado` | `MERCENARIO_MARCADO` | El héroe es un mercenario con marca: no deja la Facción por su cuenta ni recibe cargos, trono ni mando. |
 | `mercenario.sin_valoracion` | `MERCENARIO_SIN_VALORACION` | No hay contrato terminado de ese mercenario con la Facción que se pueda valorar: no lo hubo, ya se valoró o pasó el plazo. |
-| `mercenario.sin_premio` | `MERCENARIO_SIN_PREMIO` | No le queda ninguna escuadra de premio de rango por reclamar. |
-| `mercenario.fuera_de_licencia` | `MERCENARIO_FUERA_DE_LICENCIA` | La tropa está por encima del escalón que permite su rango, o no es de su leva propia ni la recluta su campamento. |
+| `mercenario.sin_lealtad` | `MERCENARIO_SIN_LEALTAD` | La lealtad de la pareja no está en el tope: no se juramenta. |
+| `mercenario.sin_premio` | `MERCENARIO_SIN_PREMIO` | No le queda ningún premio de tropa por gastar. |
+| `mercenario.fuera_de_licencia` | `MERCENARIO_FUERA_DE_LICENCIA` | La tropa está por encima del escalón que permite su rango, o no se puede entrenar hoy en la plaza de quien manda. |
 | `mercenario.fuera_de_la_region` | `MERCENARIO_FUERA_DE_LA_REGION` | Desde la taberna solo se contrata a los mercenarios de los campamentos de su región (tanda 69 §8). |
+| `mercenario.tope_permanentes` | `MERCENARIO_TOPE_PERMANENTES` | La Facción ya tiene tantos permanentes como admite su nivel: otro permanente no cabe (Diplomacia_Facciones §3.5). |
+| `mercenario.cedido` | `MERCENARIO_CEDIDO` | El permanente ya está cedido a un Séquito o tiene una propuesta de cesión abierta: no se le propone otra ni lo muda un cargo (Mercenarios_Por_Contrato §6.7). |
+| `mercenario.sin_cesion` | `MERCENARIO_SIN_CESION` | No hay propuesta de cesión sin contestar para ti sobre ese mercenario, o no está cedido (Mercenarios_Por_Contrato §6.7). |
+| `mercenario.fijado` | `MERCENARIO_FIJADO` | Lo que el comandante fijó del equipo o del loadout de un mercenario de su Séquito no lo cambia el mercenario, ni lo desplaza el comandante sin soltarlo antes (Mercenarios_Por_Contrato §3.7). |
+| `mercenario.no_juntos` | `MERCENARIO_NO_JUNTOS` | El comandante y el mercenario no están juntos dentro de una misma plaza, pueblo o campamento (Mercenarios_Por_Contrato §3.7). |
+| `sequito.sin_ejercito` | `SEQUITO_SIN_EJERCITO` | El comandante no prepara ningún ejército (no va en una convocatoria) al que añadir a su Séquito. |
+| `sequito.no_esta_presente` | `SEQUITO_NO_ESTA_PRESENTE` | El mercenario no está dentro del lugar donde el comandante prepara su ejército. |
+| `sequito.no_va_en_el_ejercito` | `SEQUITO_NO_VA_EN_EL_EJERCITO` | El mercenario no fue añadido por su comandante al ejército que prepara. |
+| `sequito.no_estan_juntos` | `SEQUITO_NO_ESTAN_JUNTOS` | El comandante y el mercenario no están los dos dentro de la residencia del comandante: reponer su tropa se paga estando juntos en su plaza o su campamento. |
+| `sequito.nada_que_reponer` | `SEQUITO_NADA_QUE_REPONER` | No hay nada que reponer: la tropa del mercenario está completa, en batalla, prestada o fuera, o la escuadra pedida no es de las que se pueden reponer. |
+| `mercenario.sin_eleccion` | `MERCENARIO_SIN_ELECCION` | No hay una pieza pendiente de elegir por ti para ese mercenario, o ya no tienes cargo para elegirla. |
+| `mercenario.pieza_invalida` | `MERCENARIO_PIEZA_INVALIDA` | El hueco elegido no es el de ninguna de las piezas que se ofrecen. |
+| `consigna.sin_pieza` | `CONSIGNA_SIN_PIEZA` | No hay pieza en esa casilla de la consigna del héroe. |
 
 ### Reclutar en una plaza (`ErrorReclutamiento`), en el orden en que se comprueban
 
@@ -352,7 +376,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `reclutamiento.sin_poblacion` | `RECLUTAMIENTO_SIN_POBLACION` | — |
 | `reclutamiento.sin_edificio` | `RECLUTAMIENTO_SIN_EDIFICIO` | — |
 | `reclutamiento.sin_recursos` | `RECLUTAMIENTO_SIN_RECURSOS` | — |
-| `reclutamiento.sin_reserva_de_trigo` | `RECLUTAMIENTO_SIN_RESERVA_DE_TRIGO` | — |
 
 ### El héroe, sus puntos, loadouts, escuadras y guarnición (`ErrorHeroe`)
 
@@ -377,6 +400,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `escuadra.ajena` | `ESCUADRA_AJENA` | — |
 | `escuadra.fuera_de_tu_columna` | `ESCUADRA_FUERA_DE_TU_COLUMNA` | De visita en una plaza de tu Facción (2026-11-04): la escuadra que dejas en su guarnición o cedes de escolta tiene que ir en la columna con la que entraste. |
 | `escuadra.en_batalla` | `ESCUADRA_EN_BATALLA` | — |
+| `escuadra.no_cedida` | `ESCUADRA_NO_CEDIDA` | `reponerCedida`: la escuadra no está cedida (en la guarnición de una plaza, un pueblo, una aldea o una avanzada, o de escolta de una caravana): la de tu base se repone reclutando allí. |
 | `formacion.desconocida` | `FORMACION_DESCONOCIDA` | `elegirFormacion`: no hay ninguna familia de formación con ese id en `FORMACIONES` (Heroe_Y_Tropa §10.4). |
 | `formacion.sin_tecnologia` | `FORMACION_SIN_TECNOLOGIA` | `elegirFormacion`: la tecnología de la Facción del héroe no permite esa familia de formación (las cerradas piden Disciplina de formación). |
 | `liderazgo.superado` | `LIDERAZGO_SUPERADO` | — |
@@ -644,8 +668,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `faccion.no_ciudadano` | `FACCION_NO_CIUDADANO` | El designado para Rey o Embajador no es ciudadano de la Facción. |
 | `faccion.sin_rey` | `FACCION_SIN_REY` | Nombrar Embajador en una Facción sin Rey. |
 | `faccion.de_bots` | `FACCION_DE_BOTS` | Un héroe humano pide entrar (o se acepta su solicitud) en una Facción de bots, la que tiene un Rey bot (2026-11-01). |
+| `faccion.llena` | `FACCION_LLENA` | Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Diplomacia_Facciones §3.5). |
 | `faccion.no_es_de_bots` | `FACCION_NO_ES_DE_BOTS` | Un héroe bot pide entrar (o se acepta su solicitud) en una Facción cuyo Rey no es bot (2026-11-01). |
-| `faccion.mercenario_ofrecido` | `FACCION_MERCENARIO_OFRECIDO` | Pide entrar en una Facción (o crearla) quien está en el tablón de un campamento como mercenario: primero retira su oferta. |
 | `residencia.cooldown` | `RESIDENCIA_COOLDOWN` | Cambió de residencia hace menos de `CIUDADANIA.cooldownCambioResidenciaDias`. |
 | `residencia.plaza_ajena` | `RESIDENCIA_PLAZA_AJENA` | Solo se reside en una plaza de la propia Facción. |
 | `residencia.ya_reside` | `RESIDENCIA_YA_RESIDE` | — |
@@ -727,7 +751,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `cargo.no_ciudadano` | `CARGO_NO_CIUDADANO` | El designado para un cargo local no es ciudadano de la Facción dueña de la plaza. |
 | `cargo.no_reside` | `CARGO_NO_RESIDE` | El designado para un cargo local no reside en la plaza (Q4: solo se designa a quien reside). |
-| `cargo.sin_gobernador` | `CARGO_SIN_GOBERNADOR` | Tesorero, General, Maestro de Obras y Sacerdote se designan cuando la plaza ya tiene Gobernador. |
+| `cargo.sin_gobernador` | `CARGO_SIN_GOBERNADOR` | Tesorero, General y Maestro de Obras se designan cuando la plaza ya tiene Gobernador. |
 | `puerta.residente` | `PUERTA_RESIDENTE` | A un residente de la plaza no se le veta (sería el exilio). |
 
 ### Los alijos (sistema 6, tanda 6F; Generacion_Del_Mundo §12)
@@ -744,6 +768,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | Código | Constante | Qué dice |
 |---|---|---|
 | `tecnologia.no_aparecida` | `TECNOLOGIA_NO_APARECIDA` | La tecnología aún no le ha aparecido a la Facción (ni por su hito ni por un Aeda). |
+| `tecnologia.falta_previa` | `TECNOLOGIA_FALTA_PREVIA` | La Facción no ha adoptado alguna tecnología previa de su hito (aunque le haya aparecido por un Aeda). |
 | `tecnologia.ya_adoptada` | `TECNOLOGIA_YA_ADOPTADA` | La Facción ya la tiene adoptada (también las de arranque). |
 | `tecnologia.sin_capital` | `TECNOLOGIA_SIN_CAPITAL` | La Facción no tiene capital: no le queda ninguna plaza. |
 | `tecnologia.rey_fuera_de_la_capital` | `TECNOLOGIA_REY_FUERA_DE_LA_CAPITAL` | El Rey tiene que estar dentro de la capital efectiva de su Facción. |
@@ -757,6 +782,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `aedas.era_no_vendible` | `AEDAS_ERA_NO_VENDIBLE` | Los Aedas solo venden las tecnologías de las Eras hasta `AEDAS.venta.ordenEraMaximo`. |
 | `aedas.no_la_conoce` | `AEDAS_NO_LA_CONOCE` | El Aeda aún no la conoce: sin logro cumplido, sin descubridora, antes del retraso de conocimiento o de una Era que no ha empezado. |
 | `aedas.ya_aparecida` | `AEDAS_YA_APARECIDA` | A la Facción ya le ha aparecido. |
+| `aedas.falta_previa` | `AEDAS_FALTA_PREVIA` | La Facción no ha adoptado alguna tecnología previa de su hito: el Aeda se salta el resto del hito, esa no. |
 | `aedas.sin_oro` | `AEDAS_SIN_ORO` | El almacén de la plaza no tiene el oro del precio. |
 
 ### Las épicas de los Aedas residentes (sistema 6, tanda 6E; Tecnologia_Aedas §7.2, en el orden del TypeScript)

@@ -12,7 +12,7 @@ use crate::presencia::{Presencia, Ubicacion};
 use crate::tipos::{AsentamientoId, CampamentoId, EscuadraId, HeroeId};
 use base::{Instante, Mil};
 use objetos::datos::Atributos;
-use objetos::{Equipo, Inventario};
+use objetos::{Equipo, Inventario, Pieza};
 
 pub type LoadoutId = u64;
 
@@ -108,6 +108,9 @@ pub struct Heroe {
     pub mochila: Inventario,
     /// Su almacén de objetos (`OBJETOS.casillasAlmacen`, D22): está en su residencia y se traslada con él.
     pub almacen_objetos: Inventario,
+    /// Las piezas que le son debidas y no cupieron en su mochila: las que un mercenario de su Séquito le devuelve al acabar un préstamo (Mercenarios_Por_Contrato §3.7). No tiene tope: nunca se pierden;
+    /// las recoge él cuando tiene sitio.
+    pub consigna: Vec<Pieza>,
     pub loadouts: Vec<Loadout>,
     /// Sus monedas (tanda 69, 2026-11-08): un solo saldo de monedas sueltas, aparte del oro de las plazas.
     pub monedas: i64,
@@ -139,6 +142,7 @@ impl Heroe {
             equipo,
             mochila: Inventario::vacio(r.objetos.casillas_mochila),
             almacen_objetos: Inventario::vacio(r.objetos.casillas_almacen),
+            consigna: vec![],
             loadouts: vec![Loadout { id: loadout_inicial, nombre: "Default".into(), escuadras: vec![], activo: true }],
             monedas: r.heroe.monedas_iniciales,
             herido_hasta: None,

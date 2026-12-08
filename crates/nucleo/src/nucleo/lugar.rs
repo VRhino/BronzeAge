@@ -235,11 +235,11 @@ impl Nucleo {
         a.participantes.len() >= HEROES_GRANDE || d.participantes.len() >= HEROES_GRANDE || (d.participantes.is_empty() && carros >= CARROS_GRANDE)
     }
 
-    /// El centro del recorte y el recorte del lugar de una batalla de campo abierto o de caravana. `None` en los demás contextos o si el servidor no tiene
+    /// El centro del recorte y el recorte del lugar de una batalla de campo abierto, de caravana o contra un campamento de bandidos (2026-12-03). `None` en los demás contextos o si el servidor no tiene
     /// el paquete de relieve: entonces Conquest juega en su campo de siempre.
     // ponytail: se calcula en cada proyección del ticket (unos pocos ms); si pesa, guardarlo por batalla.
     pub(crate) fn lugar_de_batalla(&self, b: &Batalla) -> Option<(Punto, pb::RecorteDelLugar)> {
-        if !matches!(b.ticket.contexto, Contexto::CampoAbierto { .. } | Contexto::Caravana { .. }) {
+        if !matches!(b.ticket.contexto, Contexto::CampoAbierto { .. } | Contexto::Caravana { .. } | Contexto::CampamentoBandidos { .. }) {
             return None;
         }
         let mundo = self.geografia.as_ref()?.mundo();
@@ -356,6 +356,21 @@ mod pruebas {
         let atacante = combate::ciclo::BandoDeTicket::nuevo(None, (1..=heroes).map(participante).collect(), vec![]);
         let ticket = combate::ciclo::Ticket::nuevo(cr, Contexto::CampoAbierto { punto, solitarios: heroes < 6 }, atacante, combate::ciclo::BandoDeTicket::nuevo(None, vec![], vec![]));
         Batalla::abrir(cr, 1, 1, punto, ticket, Default::default(), 0)
+    }
+
+    #[test]
+    fn contra_un_campamento_de_bandidos_tambien_hay_recorte_y_es_el_pequeno() {
+        let Some(n) = nucleo_del_mundo_real() else {
+            eprintln!("sin artefacto de mundo real: se omite");
+            return;
+        };
+        let campamento = n.campamentos_de_bandidos().next().expect("el mundo trae campamentos");
+        let cr = &n.estado.reglas.economia.combate;
+        let contexto = Contexto::CampamentoBandidos { campamento: campamento.id as u32, punto: campamento.posicion };
+        let nadie = || combate::ciclo::BandoDeTicket::nuevo(None, vec![], vec![]);
+        let b = Batalla::abrir(cr, 1, 1, campamento.posicion, combate::ciclo::Ticket::nuevo(cr, contexto, nadie(), nadie()), Default::default(), 0);
+        let (_, r) = n.lugar_de_batalla(&b).expect("con relieve hay recorte (2026-12-03)");
+        assert_eq!(r.lado as i64, metros_a_milesimas(LADO_PEQUENA + 2 * ANILLO));
     }
 
     #[test]

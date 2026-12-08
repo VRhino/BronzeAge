@@ -122,6 +122,7 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             Comando::RepartirPuntos { heroe: 7, fuerza: 2, destreza: 0, armadura: 0, vitalidad: 1 },
         ),
         (orden!(OrdenarEscuadras, OrdenOrdenarEscuadras, escuadron_ids: v(&["esc-2", "esc-1"])), Comando::OrdenarEscuadras { heroe: 7, escuadras: vec![2, 1] }),
+        (orden!(ReponerCedida, OrdenReponerCedida, heroe_id: h.clone(), escuadra_id: s("esc-4")), Comando::ReponerCedida { heroe: 7, escuadra: 4 }),
         (orden!(ElegirFormacion, OrdenElegirFormacion, escuadron_id: s("esc-2"), formacion: s("testudo")), Comando::ElegirFormacion { heroe: 7, escuadra: 2, formacion: "testudo".into() }),
         (orden!(EquiparObjeto, OrdenEquiparObjeto, casilla: 4), Comando::EquiparObjeto { heroe: 7, casilla: 4 }),
         (orden!(DesequiparObjeto, OrdenDesequiparObjeto, hueco: s("montura")), Comando::DesequiparObjeto { heroe: 7, hueco: objetos::datos::Hueco::Montura }),
@@ -284,6 +285,10 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             orden!(PausarConsumo, OrdenPausarConsumo, asentamiento_id: s("as-3"), recurso: s("aceiteSesamo"), pausado: true),
             Comando::PausarConsumo { asentamiento: 3, recurso: Recurso::AceiteSesamo, pausado: true },
         ),
+        (
+            orden!(ElegirPoliticaAlimentaria, OrdenElegirPoliticaAlimentaria, asentamiento_id: s("as-3"), politica: s("racionamiento")),
+            Comando::ElegirPoliticaAlimentaria { asentamiento: 3, politica: PoliticaAlimentaria::Racionamiento },
+        ),
         (orden!(CalibrarReservaManual, OrdenCalibrarReservaManual, asentamiento_id: s("as-3"), recurso: s("trigo"), valor: 50_000), Comando::CalibrarReserva { asentamiento: 3, recurso: Trigo, valor: 50_000 }),
         (orden!(SolicitarAscenso, OrdenSolicitarAscenso, asentamiento_id: s("as-3")), Comando::SolicitarAscenso { asentamiento: 3 }),
         (orden!(ActivarPolitica, OrdenActivarPolitica, asentamiento_id: s("as-3"), cargo: s("general"), politica_id: s("leva_forzosa")), Comando::ActivarPolitica { asentamiento: 3, politica: "leva_forzosa".into(), cargo: Cargo::General }),
@@ -318,7 +323,6 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(EnviarCaravanaAlOrigen, OrdenEnviarCaravanaAlOrigen, heroe_id: h.clone(), caravana_id: s("car-2"), asentamiento_id: s("as-3")), Comando::EnviarCaravanaAlOrigen { caravana: 2 }),
         (orden!(EntregarDeCaravana, OrdenEntregarDeCaravana, ejercito_id: s("ej-3"), caravana_id: s("car-2"), acuerdo_id: s("acu-8")), Comando::EntregarDeCaravana { ejercito: 3, caravana: 2, acuerdo: 8 }),
         (orden!(AdjuntarCaravana, OrdenAdjuntarCaravana, ejercito_id: s("ej-3"), caravana_id: s("car-2"), heroe_id: h.clone()), Comando::AdjuntarCaravana { caravana: 2, ejercito: 3 }),
-        (orden!(AparcarCaravana, OrdenAparcarCaravana, caravana_id: s("car-2"), asentamiento_id: s("as-3")), Comando::AparcarCaravana { caravana: 2, asentamiento: 3 }),
         // ── Encargos de caravana (§5.8) ──
         (
             orden!(
@@ -351,6 +355,7 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(MarcarPueblo, OrdenMarcarPueblo, asentamiento_id: s("as-3"), heroe_id: h.clone(), nodo_id: s("nodo-12")), Comando::MarcarPueblo { asentamiento: 3, nodo: 12 }),
         (orden!(DestruirPueblo, OrdenDestruirPueblo, heroe_id: h.clone(), pueblo_id: pueblo()), Comando::DestruirPueblo { pueblo: 4 }),
         (orden!(ReponerCarroDeAcarreo, OrdenReponerCarroDeAcarreo, heroe_id: h.clone(), pueblo_id: pueblo()), Comando::ReponerCarro { pueblo: 4 }),
+        (orden!(MejorarCarroDeAcarreo, OrdenMejorarCarroDeAcarreo, heroe_id: h.clone(), pueblo_id: pueblo()), Comando::MejorarCarro { pueblo: 4 }),
         (orden!(MarcarAldea, OrdenMarcarAldea, asentamiento_id: s("as-3"), heroe_id: h.clone(), punto: pb_punto(1_000, 2_000)), Comando::MarcarAldea { asentamiento: 3, punto: Punto::new(1_000, 2_000), cultivo: Cultivo::Trigo }),
         (orden!(MarcarAldea, OrdenMarcarAldea, asentamiento_id: s("as-3"), heroe_id: h.clone(), punto: pb_punto(1_000, 2_000), cultivo: Some(s("oliva"))), Comando::MarcarAldea { asentamiento: 3, punto: Punto::new(1_000, 2_000), cultivo: Cultivo::Oliva }),
         (orden!(MejorarAldea, OrdenMejorarAldea, heroe_id: h.clone(), pueblo_id: pueblo()), Comando::MejorarAldea { pueblo: 4 }),
@@ -414,6 +419,7 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(DejarResidencia, OrdenDejarResidencia, heroe_id: h), Comando::DejarResidencia { heroe: 7 }),
         (orden!(DesignarCapital, OrdenDesignarCapital, faccion_id: s("f-2"), asentamiento_id: s("as-3")), Comando::DesignarCapital { heroe: 7, faccion: 2, asentamiento: 3 }),
         (orden!(RenombrarAsentamiento, OrdenRenombrarAsentamiento, asentamiento_id: s("as-3"), nombre: s(" Tirinto ")), Comando::RenombrarAsentamiento { heroe: 7, asentamiento: 3, nombre: " Tirinto ".into() }),
+        (orden!(RenombrarPueblo, OrdenRenombrarPueblo, pueblo_id: s("pueblo-4"), nombre: s(" Tirinto ")), Comando::RenombrarPueblo { heroe: 7, pueblo: 4, nombre: " Tirinto ".into() }),
         // ── Las relaciones (5D) ──
         (
             orden!(ProponerRelacion, OrdenProponerRelacion, tipo: s("vasallaje"), faccion_a_id: s("f-1"), faccion_b_id: s("f-2"), tributo_recurso: Some(s("madera")), tributo_cantidad: Some(4_000)),
@@ -433,8 +439,6 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(CargarDePlaza, OrdenCargarDePlaza, asentamiento_id: s("as-3"), recurso: s("madera"), cantidad: 20_000), Comando::CargarDePlaza { heroe: 7, asentamiento: 3, recurso: Recurso::Madera, cantidad: 20_000 }),
         (orden!(DejarEnPlaza, OrdenDejarEnPlaza, asentamiento_id: s("as-3"), recurso: s("oro"), cantidad: 3_000), Comando::DejarEnPlaza { heroe: 7, asentamiento: 3, recurso: Recurso::Oro, cantidad: 3_000 }),
         // ── Mercenarios por contrato (entrada 48) ──
-        (orden!(OfrecerseComoMercenario, OrdenOfrecerseComoMercenario), Comando::OfrecerseComoMercenario { heroe: 7 }),
-        (orden!(RetirarOferta, OrdenRetirarOferta), Comando::RetirarOferta { heroe: 7 }),
         (
             orden!(ContratarMercenario, OrdenContratarMercenario, mercenario_id: s("heroe-9"), trabajo: s("defender"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::PuebloId(s("pueblo-4"))) }), plazo_dias: Some(3)),
             Comando::ContratarMercenario { heroe: 7, mercenario: 9, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(3), residencia: None, pagar_con: None },
@@ -467,9 +471,34 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             Comando::OrdenarMercenario { heroe: 7, mercenarios: vec![9, 10], tipo: TipoOrden::IrA, objetivo: ObjetivoMercenario::Punto(Punto::new(1_500, -2_000)) },
         ),
         (orden!(MudarMercenario, OrdenMudarMercenario, mercenario_id: s("heroe-9"), asentamiento_id: s("as-4")), Comando::MudarMercenario { heroe: 7, mercenario: 9, plaza: 4 }),
+        (orden!(PriorizarSequito, OrdenPriorizarSequito, mercenario_ids: v(&["heroe-10", "heroe-9"])), Comando::PriorizarSequito { heroe: 7, mercenarios: vec![10, 9] }),
         (orden!(DespedirMercenario, OrdenDespedirMercenario, mercenario_id: s("heroe-9")), Comando::DespedirMercenario { heroe: 7, mercenario: 9 }),
         (orden!(ValorarMercenario, OrdenValorarMercenario, mercenario_id: s("heroe-9"), buena: true), Comando::ValorarMercenario { heroe: 7, mercenario: 9, buena: true }),
-        (orden!(ReclamarPremioDeRango, OrdenReclamarPremioDeRango, tropa_id: s("arqueros")), Comando::ReclamarPremioDeRango { heroe: 7, tropa: Tropa::Arqueros }),
+        (orden!(ElegirPremioDeTropa, OrdenElegirPremioDeTropa, mercenario_id: s("heroe-9"), tropa_id: s("arqueros")), Comando::ElegirPremioDeTropa { heroe: 7, mercenario: 9, tropa: Tropa::Arqueros }),
+        (orden!(ProponerCesion, OrdenProponerCesion, mercenario_id: s("heroe-9"), comandante_id: s("heroe-5")), Comando::ProponerCesion { heroe: 7, mercenario: 9, a: 5 }),
+        (orden!(ResponderCesion, OrdenResponderCesion, mercenario_id: s("heroe-9"), acepta: true), Comando::ResponderCesion { heroe: 7, mercenario: 9, acepta: true }),
+        (orden!(AcabarCesion, OrdenAcabarCesion, mercenario_id: s("heroe-9")), Comando::AcabarCesion { heroe: 7, mercenario: 9 }),
+        (orden!(JuramentarMercenario, OrdenJuramentarMercenario, mercenario_id: s("heroe-9")), Comando::Juramentar { heroe: 7, mercenario: 9, pagar_con: None }),
+        (orden!(JuramentarMercenario, OrdenJuramentarMercenario, mercenario_id: s("heroe-9"), pagar_con: Some(s("monedas"))), Comando::Juramentar { heroe: 7, mercenario: 9, pagar_con: Some(PagarCon::Monedas) }),
+        (orden!(ReponerMercenario, OrdenReponerMercenario, mercenario_id: s("heroe-9")), Comando::ReponerMercenario { heroe: 7, mercenario: 9, escuadra: None }),
+        (orden!(ReponerMercenario, OrdenReponerMercenario, mercenario_id: s("heroe-9"), escuadra_id: Some(s("esc-4"))), Comando::ReponerMercenario { heroe: 7, mercenario: 9, escuadra: Some(4) }),
+        (orden!(ConfigurarRenovacion, OrdenConfigurarRenovacion, mercenario_id: s("heroe-9"), plazo_dias: Some(3)), Comando::ConfigurarRenovacion { heroe: 7, mercenario: 9, plazo: Some(3) }),
+        (orden!(ConfigurarRenovacion, OrdenConfigurarRenovacion, mercenario_id: s("heroe-9")), Comando::ConfigurarRenovacion { heroe: 7, mercenario: 9, plazo: None }),
+        (orden!(EquiparAMercenario, OrdenEquiparAMercenario, mercenario_id: s("heroe-9"), casilla: 3), Comando::EquiparAMercenario { heroe: 7, mercenario: 9, casilla: 3 }),
+        (orden!(FijarLoadoutDeMercenario, OrdenFijarLoadoutDeMercenario, mercenario_id: s("heroe-9"), squad_ids: v(&["esc-2", "esc-1"])), Comando::FijarLoadoutDeMercenario { heroe: 7, mercenario: 9, escuadras: vec![2, 1] }),
+        (orden!(SoltarEquipoDeMercenario, OrdenSoltarEquipoDeMercenario, mercenario_id: s("heroe-9"), hueco: s("casco")), Comando::SoltarEquipoDeMercenario { heroe: 7, mercenario: 9, hueco: objetos::datos::Hueco::Casco }),
+        (orden!(ElegirPiezaDeMercenario, OrdenElegirPiezaDeMercenario, mercenario_id: s("heroe-9"), hueco: s("torso")), Comando::ElegirPiezaDeMercenario { heroe: 7, mercenario: 9, hueco: objetos::datos::Hueco::Torso }),
+        (
+            orden!(RepartirPuntosDeMercenario, OrdenRepartirPuntosDeMercenario, mercenario_id: s("heroe-9"), atributos: Some(pb::orden_repartir_puntos::Atributos { fuerza: Some(2), vitalidad: Some(1), ..Default::default() })),
+            Comando::RepartirPuntosDeMercenario { heroe: 7, mercenario: 9, fuerza: 2, destreza: 0, armadura: 0, vitalidad: 1 },
+        ),
+        (orden!(SoltarLoadoutDeMercenario, OrdenSoltarLoadoutDeMercenario, mercenario_id: s("heroe-9")), Comando::SoltarLoadoutDeMercenario { heroe: 7, mercenario: 9 }),
+        (orden!(AnadirMercenarioACaravana, OrdenAnadirMercenarioACaravana, heroe_id: s("heroe-7"), caravana_id: s("car-2"), mercenario_id: s("heroe-9")), Comando::AnadirMercenarioACaravana { heroe: 7, caravana: 2, mercenario: 9 }),
+        (orden!(QuitarMercenarioDeCaravana, OrdenQuitarMercenarioDeCaravana, heroe_id: s("heroe-7"), caravana_id: s("car-2"), mercenario_id: s("heroe-9")), Comando::QuitarMercenarioDeCaravana { heroe: 7, caravana: 2, mercenario: 9 }),
+        (orden!(EntrarEnCaravana, OrdenEntrarEnCaravana, heroe_id: s("heroe-7"), caravana_id: s("car-2")), Comando::EntrarEnCaravana { heroe: 7, caravana: 2 }),
+        (orden!(AnadirAlEjercito, OrdenAnadirAlEjercito, mercenario_id: s("heroe-9")), Comando::AnadirAlEjercito { heroe: 7, mercenario: 9 }),
+        (orden!(QuitarDelEjercito, OrdenQuitarDelEjercito, mercenario_id: s("heroe-9")), Comando::QuitarDelEjercito { heroe: 7, mercenario: 9 }),
+        (orden!(RecogerDeLaConsigna, OrdenRecogerDeLaConsigna, casilla: 2), Comando::RecogerDeLaConsigna { heroe: 7, casilla: 2 }),
         (
             orden!(AportarARefundacion, OrdenAportarARefundacion, recurso: s("oro"), cantidad: 40_000, lado: s("carro")),
             Comando::AportarARefundacion { heroe: 7, recurso: Oro, cantidad: 40_000, lado: crate::comando::LadoDelFondo::Carro },
@@ -743,16 +772,18 @@ fn un_id_sin_la_forma_de_su_entidad_o_un_valor_fuera_de_su_catalogo_se_rechazan_
         (orden!(ComprarInformeRegion, OrdenComprarInformeRegion, asentamiento_id: s("as-3"), tipo: s("mercenarios")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ComprarRumor, OrdenComprarRumor, origen: Some(pb::orden_comprar_rumor::Origen { tipo: s("campamento"), id: s("camp-2") }), tipo: s("vetas_oro")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(PausarConsumo, OrdenPausarConsumo, asentamiento_id: s("as-3"), recurso: s("ambrosia"), pausado: true), rechazos::ORDEN_FORMA_INVALIDA),
+        (orden!(ElegirPoliticaAlimentaria, OrdenElegirPoliticaAlimentaria, asentamiento_id: s("as-3"), politica: s("festin")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(TomarOrdenADistancia, OrdenTomarOrdenADistancia, asentamiento_id: s("as-3"), orden_id: s("as-9"), cantidad: 1), rechazos::ORDEN_DESCONOCIDA),
         (orden!(ContratarMercenario, OrdenContratarMercenario, mercenario_id: s("heroe-9"), trabajo: s("saquear"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::FaccionId(s("f-2"))) })), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ContratarMercenario, OrdenContratarMercenario, mercenario_id: s("heroe-9"), trabajo: s("atacar")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ContratarMercenario, OrdenContratarMercenario, mercenario_id: s("heroe-9"), trabajo: s("atacar"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::CampamentoId(s("camp-1"))) })), rechazos::CAMPAMENTO_DE_BANDIDOS_DESCONOCIDO),
         (orden!(ProrrogarContrato, OrdenProrrogarContrato, mercenario_id: s("heroe-9"), plazo_dias: 300), rechazos::ORDEN_FORMA_INVALIDA),
+        (orden!(ConfigurarRenovacion, OrdenConfigurarRenovacion, mercenario_id: s("heroe-9"), plazo_dias: Some(300)), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ProrrogarContrato, OrdenProrrogarContrato, mercenario_id: s("heroe-9"), plazo_dias: 3, pagar_con: Some(s("trueque"))), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ContratarMercenario, OrdenContratarMercenario, mercenario_id: s("heroe-9"), trabajo: s("defender"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::PuebloId(s("pueblo-4"))) }), pagar_con: Some(s("tesoro"))), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(OrdenarMercenario, OrdenOrdenarMercenario, mercenario_ids: v(&["heroe-9"]), tipo: s("huir"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::AsentamientoId(s("as-3"))) })), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(OrdenarMercenario, OrdenOrdenarMercenario, mercenario_ids: v(&["heroe-9", "esc-2"]), tipo: s("guardar"), objetivo: Some(pb::ObjetivoMercenario { tipo: Some(Mercenario::AsentamientoId(s("as-3"))) })), rechazos::HEROE_DESCONOCIDO),
-        (orden!(ReclamarPremioDeRango, OrdenReclamarPremioDeRango, tropa_id: s("dragones")), rechazos::ORDEN_FORMA_INVALIDA),
+        (orden!(ElegirPremioDeTropa, OrdenElegirPremioDeTropa, mercenario_id: s("heroe-9"), tropa_id: s("dragones")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(MarcarAldea, OrdenMarcarAldea, asentamiento_id: s("as-3"), heroe_id: h(), punto: pb_punto(1_000, 2_000), cultivo: Some(s("lino"))), rechazos::ORDEN_FORMA_INVALIDA),
     ];
     for (cuerpo, codigo) in casos {
@@ -784,7 +815,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let de_administracion: BTreeSet<String> = ordenes_de_administracion().iter().map(|(_, c)| nombre(c)).collect();
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (224, 196, 23, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (244, 216, 23, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -796,7 +827,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (194, 194), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (214, 214), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 /// El nombre de una orden en el contrato (el campo del `oneof`): la variante de `Cuerpo` en serpiente (`MarcharA` → `marchar_a`).
@@ -822,7 +853,7 @@ fn quien(a: crate::comando::Autoriza) -> &'static str {
         CuentaDelHeroeAunqueFuera => "la cuenta del héroe, aunque esté fuera",
         ReyDeLaFaccion => "la cuenta del héroe, Rey de la Facción",
         CiudadanoDeLaFaccion => "la cuenta del héroe, ciudadano de la Facción (con Rey, solo él)",
-        ResidenteDeLaPlaza => "la cuenta del héroe, residente de la plaza",
+        GobernadorDeLaPlaza => "la cuenta del héroe, Gobernador de la plaza, residente",
         AutoridadDiplomatica => "la cuenta del héroe, Rey o Embajador de la Facción",
         Cargo([asentamiento::Cargo::Gobernador]) => "el Gobernador de la plaza, residente y dentro",
         Cargo([asentamiento::Cargo::Tesorero]) => "el Tesorero de la plaza, residente y dentro",
@@ -837,7 +868,7 @@ fn quien(a: crate::comando::Autoriza) -> &'static str {
         AsignaCargoLocal => "el Rey (Gobernador) o el Gobernador, residente y dentro (los demás)",
         FijaPuerta => "el Gobernador, residente y dentro, o el Rey de la Facción",
         CompraIntel => "la cuenta del héroe; en una plaza, dentro y Rey, Embajador o Gobernador",
-        DirigeAedas => "el Rey de la dueña, el Gobernador o el Sacerdote de la plaza, dentro",
+        DirigeAedas => "el Rey de la dueña o el Gobernador de la plaza, dentro",
         CompraTecnologiaAeda => "la cuenta del héroe, dentro de la plaza y Rey o Gobernador",
         LiderDeLaColumna => "el Líder de la columna",
         ReclamaMision => "la cuenta del héroe: la suya, de su plaza si es su Gobernador (o residente sin Gobernador), de su Facción si es su Rey",
@@ -879,5 +910,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 196 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 216 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
 }

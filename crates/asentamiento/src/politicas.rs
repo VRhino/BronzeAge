@@ -10,7 +10,6 @@ pub enum Cargo {
     Tesorero,
     General,
     MaestroObras,
-    Sacerdote,
     MaestroCaravanas,
 }
 
@@ -22,14 +21,13 @@ impl Cargo {
             Cargo::Tesorero => "tesorero",
             Cargo::General => "general",
             Cargo::MaestroObras => "maestroObras",
-            Cargo::Sacerdote => "sacerdote",
             Cargo::MaestroCaravanas => "maestroCaravanas",
         }
     }
 
     /// El cargo de una clave de los datos (`"maestroObras"`): la inversa de [`Cargo::clave`].
     pub fn desde_clave(clave: &str) -> Option<Cargo> {
-        [Cargo::Gobernador, Cargo::Tesorero, Cargo::General, Cargo::MaestroObras, Cargo::Sacerdote, Cargo::MaestroCaravanas].into_iter().find(|c| c.clave() == clave)
+        [Cargo::Gobernador, Cargo::Tesorero, Cargo::General, Cargo::MaestroObras, Cargo::MaestroCaravanas].into_iter().find(|c| c.clave() == clave)
     }
 }
 
@@ -116,7 +114,7 @@ impl Politicas {
         self.activas.iter().map(|x| x.expira_en).min()
     }
 
-    /// Producto en ppm del factor `nombre` (`factorConsumoComida`…) entre las activas; `UNO` si ninguna lo trae.
+    /// Producto en ppm del factor `nombre` (`factorProduccionTrigo`…) entre las activas; `UNO` si ninguna lo trae.
     pub fn factor(&self, r: &ReglasPoliticas, nombre: &str) -> i64 {
         self.activas
             .iter()
@@ -151,7 +149,7 @@ mod pruebas {
         let g = |nivel, sala| slots_disponibles(&r, &Activador { nivel_faccion: nivel, sala_consejo: sala, ..ctx(Cargo::Gobernador) });
         assert_eq!((g(1, false), g(3, false), g(6, false), g(30, false)), (2, 3, 4, 5));
         assert_eq!(g(30, true), 6, "la Sala del Consejo suma uno aunque ya esté en el máximo");
-        assert_eq!(slots_disponibles(&r, &ctx(Cargo::Sacerdote)), 1);
+        assert_eq!(slots_disponibles(&r, &ctx(Cargo::MaestroObras)), 1);
         assert_eq!(slots_disponibles(&r, &ctx(Cargo::Tesorero)), 2);
     }
 
@@ -167,11 +165,11 @@ mod pruebas {
         let r = Reglas::cargar().politicas;
         let mut p = Politicas::default();
         assert_eq!(p.activar(&r, "nada", &ctx(Cargo::Gobernador), 0), Err(ErrorPolitica::Desconocida));
-        assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::Sacerdote), 0), Err(ErrorPolitica::NoEsDeSuPool));
-        assert_eq!(p.activar(&r, "racionamiento", &Activador { cargo_ocupado: false, ..ctx(Cargo::Sacerdote) }, 0), Err(ErrorPolitica::CargoVacio));
-        assert_eq!(p.activar(&r, "racionamiento", &ctx(Cargo::Sacerdote), 1_000), Ok(1_000 + 150 * MS_POR_MINUTO));
-        assert_eq!(p.activar(&r, "racionamiento", &ctx(Cargo::Sacerdote), 2_000), Err(ErrorPolitica::YaActiva));
-        assert_eq!(p.activar(&r, "culto_fertilidad", &ctx(Cargo::Sacerdote), 2_000), Err(ErrorPolitica::SinSlot), "el Sacerdote solo tiene un slot");
+        assert_eq!(p.activar(&r, "comercio_abierto", &ctx(Cargo::MaestroObras), 0), Err(ErrorPolitica::NoEsDeSuPool));
+        assert_eq!(p.activar(&r, "via_rapida", &Activador { cargo_ocupado: false, ..ctx(Cargo::MaestroObras) }, 0), Err(ErrorPolitica::CargoVacio));
+        assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::MaestroObras), 1_000), Ok(1_000 + 150 * MS_POR_MINUTO));
+        assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::MaestroObras), 2_000), Err(ErrorPolitica::YaActiva));
+        assert_eq!(p.activar(&r, "postura_defensiva", &ctx(Cargo::MaestroObras), 2_000), Err(ErrorPolitica::SinSlot), "el Maestro de Obras solo tiene un slot");
         // El Gobernador, con pool completa, puede activar la de otro cargo con sus propios slots.
         assert!(p.activar(&r, "via_rapida", &ctx(Cargo::Gobernador), 0).is_ok());
         assert!(p.activar(&r, "edicto_cosecha", &ctx(Cargo::Gobernador), 0).is_ok());
@@ -200,12 +198,12 @@ mod pruebas {
     fn caducan_exactamente_al_vencer() {
         let r = Reglas::cargar().politicas;
         let mut p = Politicas::default();
-        let fin = p.activar(&r, "racionamiento", &ctx(Cargo::Sacerdote), 0).unwrap();
+        let fin = p.activar(&r, "via_rapida", &ctx(Cargo::MaestroObras), 0).unwrap();
         assert_eq!(p.proxima_caducidad(), Some(fin));
         assert!(p.caducar(fin - 1).is_empty());
         let v = p.caducar(fin);
         assert_eq!(v.len(), 1);
         assert_eq!(p.proxima_caducidad(), None);
-        assert_eq!(p.factor(&r, "factorConsumoComida"), UNO);
+        assert_eq!(p.factor(&r, "factorTiempoConstruccion"), UNO);
     }
 }

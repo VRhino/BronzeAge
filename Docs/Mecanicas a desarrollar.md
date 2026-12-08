@@ -25,12 +25,15 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 62 | MERCENARIOS | El campamento visto desde la puerta (2026-10-28): el héroe con la columna parada a la puerta (≤ `radioPuerta`) recibe el ámbito `CAMPAMENTO` como si estuviera dentro (stock y precios del mercado, reclutas, tropas que ofrece) y se le quita al alejarse; la sesión recalcula ese derecho cuando la columna para o arranca. Pendiente de decidir si desde fuera se recorta la lista de residentes y presentes. El cliente de jugador enseña mercado y reclutar con ese ámbito, dentro o fuera. Aparcada por el autor el 2026-10-28 | las órdenes ya se aceptan a la puerta (`comprarEnCampamento`, `reclutarEnCampamento`, repostar), pero `CAMPAMENTO` solo se abre dentro: desde fuera el jugador no ve qué hay |
 | 63 | MUNDO / REGLAS | El mundo en 3D, lo que queda (2026-10-31): generador v2 (bosque, llanos, montañas, altiplanos, metales), revisión a fondo de las reglas del terreno para la vista 3D, el encuadre de la caravana grande y los cabos sueltos del cliente 3D. Sección «63» | cliente 3D en `main` (BronzeAgeClient 0.65.0); generador y reglas sin tocar |
 | 65 | INTEL / BOTS | Informes de taberna por niveles (diseño del 2026-10-31; `Docs/Disenos_Por_Implementar/Informes_De_Taberna.md`): el Informe de plaza se separa en Población, Guarnición, Tecnologías, Trazado y Rutas según la taberna del comprador, y Cuentas, Agravios, Corte y Planes, solo contra Facciones de bots, los vende el motor y los responde el servicio de bots | un solo `comprar_informe_plaza` |
-| 68 | MERCENARIOS | Huecos de los mercenarios por contrato tras implementarlos (2026-11-01): visión del objetivo enemigo, recursos del anillo para el temporal, sucesión en `militar`, auditoría, bienvenida, orden `atacar` inicial. Sección «68» | entrada 48 en `main` (7aa44b9), `Docs/Mechanics/Mercenarios_Por_Contrato.md` |
+| 68 | MERCENARIOS | Huecos de los mercenarios por contrato tras implementarlos (2026-11-01): visión del objetivo enemigo, recursos del anillo para el temporal, sucesión en `militar`, auditoría. Sección «68» | entrada 48 en `main` (7aa44b9), `Docs/Mechanics/Mercenarios_Por_Contrato.md` |
 | 69 | POLÍTICA / MAPA | Marcas de Facción en el mapa (pedidas por el autor el 2026-10-29; acotadas en la sección «69»; rescatadas el 2026-11-11 de una rama que no llegó a `main`, donde eran la 63) | nada: el cliente de jugador no tiene dónde guardarlas |
 | 75 | MILITAR / HÉROE | Estandartes y aspecto de las escuadras (D20, 2026-11-12): un tipo de objeto `estandarte`, su sitio en la escuadra y una orden para elegirlo, cuando haya estandartes en el catálogo y arte. Sección «75» | `SquadSnapshot.estandarte` y `aspecto` viajan vacíos |
 | 76 | BOTS / ADMIN | Lo que piden la clase y los objetos del héroe a BotsBrain y al AdminClient (D21, 2026-11-12). Sección «76» | el motor rechaza un héroe sin clase |
 | 78 | BATALLA / MUNDO | Campo de batalla del lugar (diseño de Conquest del 2026-11-22, en `Docs/Design/Campo_De_Batalla_Del_Lugar.md` de Conquest; aquí solo lo que toca al motor): el mapa interior de la batalla sale del punto del mundo (relieve, río y vado, costa, bosque, caminos), con escala interna de 8 u por 600 m. El vado es el único paso y el único efecto nuevo. Sección «78» | el ticket trae `mapa_referencia{mapa_id, centro}`, pero Conquest lo ignora y carga siempre el mismo campo plano |
 | 81 | MILITAR / POLÍTICA | Conquista programada (propuesta del autor del 2026-11-28, sin cerrar): la guerra abierta sigue 24 h, pero una ciudad solo cambia de dueño por una campaña con campamento de asedio, declaración, 48 h de preaviso y batallas citadas en el calendario de las dos Facciones; con ella, Facciones de 30 a 100 miembros y de 1 a 10 ciudades fundables. Sección «81» | el asedio es un clic de `atacar`, 30 s de convocatoria y una batalla de 30 min a cualquier hora; la Facción no tiene tope de miembros |
+| 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 85: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
+| 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
+| 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -228,11 +231,10 @@ Lo que toca al motor:
 
 La entrada 48 está en el motor (`Docs/Mechanics/Mercenarios_Por_Contrato.md`). Quedan estos huecos, ninguno bloquea:
 
-- **Visión del objetivo enemigo.** Un bot con orden `atacar` solo ve del objetivo lo que alcanzan sus ojos (su `VISTA`); el contrato no le enseña dónde está si cae en su niebla. Decidir si la orden debe darle la posición del objetivo.
+- **Visión del objetivo enemigo.** Un mercenario con orden `atacar` (lo cumple la conducta del motor) solo ve del objetivo lo que alcanzan sus ojos (su `VISTA`); el contrato no le enseña dónde está si cae en su niebla. Decidir si la orden debe darle la posición del objetivo.
 - **Recursos del anillo de bandidos.** Esos recursos (la madera, la piedra y el trigo del campamento caído desde la tanda 69; antes, oro) solo los cobran los héroes sin plaza (`Nucleo::sin_plaza`, Cal-5). Un temporal contratado por una Facción con plazas deja de cobrarlos y de contar en la demanda del anillo de su campamento mientras dura el contrato. Decidir si un temporal sigue contando como sin plaza.
 - **Sucesión en `militar`.** `Columna::separarse` elige al sucesor por antigüedad sin mirar la marca, así que un mercenario podría quedar al mando de una formación aunque haya alguien sin marca. La sucesión del núcleo (`sucesor_automatico`) ya prefiere a los ciudadanos sin marca.
 - **Auditoría.** `auditoria.rs` no comprueba las invariantes de los contratos (`Mercenarios_Por_Contrato.md` §16).
-- **Bienvenida.** `Bienvenida.faccion_id` de un mercenario es la Facción que le paga, aunque no recibe el ámbito `FACCION`. Decidir si se queda así o se omite.
 - **Orden `atacar` inicial.** En el trabajo «Atacar un objetivo», si el mercenario no ataca en 24 h su orden caduca y se le vuelve a dar, con un `mercenarios.orden_caducada` cada vez.
 
 ## 69. Marcas de Facción en el mapa
@@ -303,6 +305,8 @@ El nivel de Facción (1 a 10) fija dos capacidades independientes: cuántos miem
 | Nivel (ciudades fundables) | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Miembros máximos | 30 | 30 | 45 | 60 | 75 | 80 | 85 | 90 | 95 | 100 |
+
+> **2026-12-02 (decisión del autor):** el máximo de miembros por nivel de esta tabla está implementado desde el 2026-12-02, con el Séquito (`Mechanics/Diplomacia_Facciones.md`, `MAXIMO_MIEMBROS_POR_NIVEL`), sin esperar al resto de esta entrada. Las ciudades fundables siguen aquí.
 
 - **Conquistar no tiene límite fijo** y no da ni miembros ni capacidad de fundación. Perder ciudades tampoco quita plazas de miembro: una Facción de 100 que pierde 29 de 30 ciudades sigue teniendo 100 plazas, para que una derrota no deshaga la comunidad.
 - **El límite del territorio es emergente:** con 100 miembros y 30 ciudades tocan a 3,3 por ciudad. El coste de la expansión tiene que salir de los sistemas del juego (transporte, abastecimiento, guarniciones, administración, caravanas, fronteras), no de una bonificación o un castigo de combate.
@@ -470,3 +474,43 @@ Añadidos al contrastarla (2026-11-28):
 ### 81.14 Otras opciones que se miraron (2026-11-28)
 
 Antes de la propuesta se compararon seis: ventana de vulnerabilidad elegida por el defensor; declarar y citarse; cerco sostenido y asalto; desgaste 24 h con asalto en ventana; días de guerra fijos para todo el servidor (el Attack Timer); y abrir el asalto solo con defensores conectados, descartada porque premia desconectarse. La propuesta del autor combina las cuatro primeras: cita con preaviso, dentro del calendario de las dos Facciones, con un campamento que hay que sostener y un desgaste con tope.
+
+## 82. Séquito: lo que queda fuera del motor
+
+El motor del Séquito se implementó entero el 2026-12-02 (canon: Doc 7.8; reglas: `Mechanics/Mercenarios_Por_Contrato.md` §3.4 a §3.7, §6.7, §8.4 y §8.5, `Diplomacia_Facciones.md` y `Combate.md` §3.1). Queda en otros frentes:
+
+- **Conducta del mercenario.** Hecha en el motor el 2026-12-03 (entrada 85, `Mechanics/Mercenarios_Por_Contrato.md` §6.8): el motor cumple las órdenes del comandante, vuelve al campamento y se recupera. Ya no hay «cerebro de bots» de mercenarios.
+- **Conquest.** Cada mercenario es un héroe bot completo en la batalla. El jugador le da objetivos, no controla su cuerpo ni sus tropas: Seguir, Mantener posición, Atacar, Proteger y Reagruparse, a uno, a varios o a todo el Séquito. Si el comandante cae o se desconecta, la IA sigue hasta el final. El ticket ya dice el comandante de cada mercenario (`comandante_id`) y lleva al bando con humanos en el orden de entrada: la cola de Conquest ha de coger los primeros.
+- **Interfaces.** La pantalla del Séquito (Mando, plazas, integrantes, origen, lealtad, equipo, tropas, vencimiento, renovación, propuestas) y la de permanentes de la Facción (límite, pool, propuestas, asignaciones), en el cliente y en Unity.
+
+**Fuera de ese desarrollo** (decisión del autor, 2026-12-02): temporadas, compañías independientes, mercenarios humanos, varios contratos a la vez, subcontratar, salarios diarios, inventario colectivo, especializaciones de Mando, prestar escuadras al mercenario, y el resto de la conquista programada (entrada 81), incluido su reparto de plazas de asedio, que partirá del orden de entrada en batalla.
+
+**Riesgos anotados, sin medir:**
+
+- **Campo abierto de un humano por bando.** Con tope de 5 y prioridad humana, dos comandantes completos que se cruzan juegan 1 humano y 4 bots contra lo mismo.
+- **El Liderazgo no se toca.** El Séquito multiplica por cinco la tropa que mueve un jugador; el único freno es la tarifa. A medir con el batch.
+- **Defensa mientras se duerme.** Los destacados siguen con el comandante desconectado; lo frena el cupo de guarnición.
+- **Escala.** Una Facción de 100 jugadores llega a 400 personales y 50 permanentes, y cada mercenario es un héroe que el motor mueve. No está medido cuánto cuesta.
+- **Oferta de mercenarios.** El motor ofrece 3 por campamento más 1 por jugador humano nacido en él (tope 100); no está medido si basta.
+- **El descuento de lealtad** se aplica sobre la tarifa en oro entero, hacia arriba: en un mercenario barato no se nota. A calibrar.
+
+## 85. Mercenarios del motor: lo que queda fuera (2026-12-03)
+
+Los mercenarios los crea y mueve el motor (`Mechanics/Mercenarios_Por_Contrato.md`, entrada 85; Doc 7). Ninguna cuenta se ofrece como mercenario y el proceso de bots mercenarios desaparece. Queda fuera del motor:
+
+- **Cliente y Unity.** Quitar del cliente cualquier pantalla o llamada de ofrecerse o retirar la oferta, la mochila, el almacén y la paga del mercenario, y los rangos 4 y 5 de objetos; mostrar la consigna del comandante (`Heroe.consigna`), la elección de pieza al acabar el contrato (`Heroe.elecciones_pieza`) y los premios de tropa.
+- **Conquest.** Igual que en la sección «82»: órdenes tácticas al Séquito en la batalla.
+
+## 86. Comida y logística v2.1: lo que queda fuera del motor (2026-12-05)
+
+El motor ya lo tiene todo (`Mechanics/Economia_Construccion.md` §9.2, `Comercio_Caravanas.md` §12, `Movimiento_Ejercitos.md` §6): la comida ÷10, las políticas alimentarias con su enfriamiento, los estados alimentarios, la nutrición con sus efectos en talleres y recaudación, la mortalidad y la recuperación a 40, los víveres de campaña ÷10, el acarreo por volumen o tiempo y la retirada del Sacerdote. Queda:
+
+- **Cliente de jugador (TypeScript).** El selector de políticas alimentarias (la orden `elegir_politica_alimentaria`, 233, con su enfriamiento y el rechazo `economia.politica_alimentaria_en_enfriamiento`), la barra de nutrición con su estado y su tramo, y el panel de comida; las tendencias por alimento y la autonomía estimada (sin ingresos y con el balance local); y pintar los campos 65 a 76 de `Asentamiento`. Quitar el Sacerdote de todo lo que lo nombre.
+- **Contrato.** `consumptionTotal` y `satietyMultiplier` del diseño no están en `Asentamiento`: hoy el cliente tiene `comida_poblacion`, `necesidad_poblacion` y `saciedad` (59 a 63), y decide si le bastan o si se piden.
+- **BotsBrain y AdminClient.** Sin el cargo de Sacerdote (ni su Racionamiento ni su Culto a la Fertilidad).
+- **Conquest.** Si lee los cargos de la plaza, el campo `sacerdote_id` ya no existe (reservado en `Cargos`).
+- **Auditoría de precios base y de los requisitos de ascenso** (incluidos los 1000 de cada bien de lujo del nivel 5): evaluar con la comida ÷10 y proponer aparte si hay desbalance; no se cambió nada en esta tanda.
+
+## 88. Umbral por plaza de cada tecnología (punto 2 del playtest del 2026-12-07)
+
+Sin diseñar: el umbral por plaza de las tecnologías (hoy `porPlaza × N` con todas las plazas vivas, bots incluidos) pasará a ser distinto para cada tecnología. Lo demás del playtest se implementó en el motor y en el cliente el 2026-12-07 (entrada 87, borrada); fuera del motor solo queda que BotsBrain y el AdminClient sepan que renombrar una plaza o un pueblo es del Gobernador (`renombrar_asentamiento`, `renombrar_pueblo`).

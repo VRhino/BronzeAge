@@ -422,7 +422,7 @@ fn la_foto_lleva_las_citas_de_cada_descubrimiento() {
     let reglas = e.n.estado().reglas.clone();
     let mundo_hash = e.n.estado().mundo_hash.clone();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = Estado::deserializar(&bytes, &reglas, &mundo_hash).unwrap();
     assert_eq!(vuelta.serializar(), bytes);
     assert_eq!(vuelta.hash(), e.n.estado().hash());
@@ -513,9 +513,9 @@ async fn por_la_sesion_el_rey_adopta_en_la_capital_y_su_faccion_oye_el_hecho() {
 }
 
 /// Los contadores en curso viajan en la forma pública del `HEROE` (2026-11-06, pedido del autor: la barra «x / y» del logro) y, como lo extraído sube sin subir la versión (con el paso de minuto),
-/// le llegan al día con el muestreo de la vista; qué tecnología abre cada logro, no.
+/// le llegan con el muestreo de la vista, agrupados: como mucho una vez por minuto (2026-12-08, escalado); qué tecnología abre cada logro, no.
 #[tokio::test]
-async fn por_la_sesion_el_heroe_ve_los_contadores_en_curso_y_le_llegan_al_dia_cuando_sube_lo_extraido() {
+async fn por_la_sesion_el_heroe_ve_los_contadores_en_curso_y_le_llegan_agrupados_cuando_sube_lo_extraido() {
     use comun::sesion::*;
     use contrato::v1::{self as pb, entidad::Cuerpo, mensaje_de_servidor as ms, orden, TipoCliente};
     use servidor::prueba::hola;
@@ -532,18 +532,26 @@ async fn por_la_sesion_el_heroe_ve_los_contadores_en_curso_y_le_llegan_al_dia_cu
         };
         cuerpos.into_iter().find_map(|x| if let Cuerpo::EstadoTecnologia(t) = x { Some(t) } else { None })
     };
-    let (mut c, _, recibido) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
-    let antes = recibido.iter().find_map(estado).expect("en su HEROE");
-    assert_eq!((antes.contadores.len(), antes.logros.is_empty()), (36, true), "los 36 contadores, sin qué tecnología abre cada logro");
-    let piedra = antes.contadores["extraido.piedra"];
-    // La administración para el reloj y lo avanza tres minutos: el pueblo de cantera saca piedra.
+    // La administración para el reloj y lo deja a medio minuto: ana entra entonces.
     let (mut adm, _, _) = w.conectar(hola("ok:admin", TipoCliente::ClienteAdminWeb)).await;
     let reloj = |accion: &str, hasta_ms: Option<i64>| orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: accion.into(), hasta_ms, ..Default::default() });
     let (_, r) = dar(&mut adm, "r1", reloj("pausar", None)).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
-    let (_, r) = dar(&mut adm, "r2", reloj("avanzar_hasta", Some(desde + 3 * MIN))).await;
+    let (_, r) = dar(&mut adm, "r2", reloj("avanzar_hasta", Some(desde + MIN / 2))).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
-    // A ana le llega, sin orden suya, el estado público con la piedra que subió.
+    let (mut c, _, recibido) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    let antes = recibido.iter().find_map(estado).expect("en su HEROE");
+    assert_eq!((antes.contadores.len(), antes.logros.is_empty()), (36, true), "los 36 contadores, sin qué tecnología abre cada logro");
+    let piedra = antes.contadores["extraido.piedra"];
+    // Al minuto el pueblo de cantera saca piedra, pero a ana, que tiene los contadores de hace menos de un minuto, aún no le llegan.
+    let (_, r) = dar(&mut adm, "r3", reloj("avanzar_hasta", Some(desde + MIN + MIN / 3))).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    let (previos, _) = dar(&mut c, "barrera", orden::Cuerpo::EstacionarEjercito(pb::OrdenEstacionarEjercito { ejercito_id: "ej-999999".into() })).await;
+    let de_tecnologia = |c: &pb::Cambio| matches!(c.datos.as_ref().and_then(|d| d.cuerpo.as_ref()), Some(Cuerpo::EstadoTecnologia(_)));
+    assert!(!previos.iter().flat_map(|d| &d.cambios).any(de_tecnologia), "los contadores llegan agrupados, una vez por minuto");
+    // Pasado su minuto le llega, sin orden suya, el estado público con la piedra que subió.
+    let (_, r) = dar(&mut adm, "r4", reloj("avanzar_hasta", Some(desde + 3 * MIN))).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
     let despues = loop {
         let m = c.esperar().await;
         if let Some(t) = m.cuerpo.as_ref().and_then(estado).filter(|t| t.contadores != antes.contadores) {

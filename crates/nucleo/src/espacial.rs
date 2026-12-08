@@ -14,6 +14,7 @@ pub const BANDERA_AEDAS: u32 = u32::MAX - 1;
 /// Visión muestreada (cada `Ajustes::muestreo_ms`, p. ej. 250 ms): quién ve a quién. Emite solo el **primer contacto**
 /// entre dos facciones; el detalle por columna es lo que alimentará los `Delta` del ámbito de vista. Los contactos ya emitidos están en el estado
 /// (`Estado::contactos_vision`, en la foto): tras un reinicio la primera muestra lo ve todo como recién entrado, y solo emite lo que no estaba.
+#[derive(Clone)]
 pub struct GeneradorVision {
     vision: Vision,
     previa: Muestra,
@@ -42,6 +43,10 @@ impl Default for GeneradorVision {
 }
 
 impl GeneradorDeEventos for GeneradorVision {
+    fn replica(&self) -> Box<dyn GeneradorDeEventos> {
+        Box::new(self.clone())
+    }
+
     fn muestrear(&mut self, cx: &mut Cx<'_>) {
         let t = cx.ahora();
         let estado = cx.estado();

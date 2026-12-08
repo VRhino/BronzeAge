@@ -7,7 +7,7 @@
 //!
 //! Módulos: `datos` (el catálogo: fichas, clases y tablas de botín, comprobados al cargar), `inventario` (la mochila y el almacén: meter, sacar,
 //! pasar y entregar lo que llega sin pedirlo), `equipo` (los siete huecos, la clase del arma, los atributos, el equipo inicial, equipar y quitar),
-//! `tienda` (comprar y vender), `forja`, `consumible` (usar uno) y `botin` (tirar una tabla).
+//! `tienda` (comprar y vender), `forja`, `mejora` (el equipo propio que se da sin plano: hueco, pieza candidata y si es mejor), `consumible` (usar uno) y `botin` (tirar una tabla).
 
 pub mod botin;
 pub mod consumible;
@@ -15,6 +15,7 @@ pub mod datos;
 pub mod equipo;
 pub mod forja;
 pub mod inventario;
+pub mod mejora;
 pub mod tienda;
 
 pub use datos::Catalogo;

@@ -12,7 +12,6 @@ use crate::datos::Reglas;
 use crate::escuadra::{Contenedor, Escuadra};
 use crate::heroe::Heroe;
 use crate::liderazgo;
-use crate::racion;
 use crate::tipos::{AsentamientoId, ColumnaId, EscuadraId};
 use asentamiento::datos::por;
 use asentamiento::edificio::Edificio;
@@ -66,8 +65,6 @@ pub enum ErrorReclutamiento {
     SinPoblacion { origen: Origen, hacen_falta: i64, disponibles: i64 },
     SinEdificio,
     SinRecursos,
-    /// El trigo del almacén no cubre `horizonteMinutosComida` minutos de lo que se come, contando la tropa nueva.
-    SinReservaDeTrigo { hacen_falta: Mil, hay: Mil },
 }
 
 /// Lo que reclutar mira de la plaza y lo que cambia en ella.
@@ -81,10 +78,6 @@ pub struct Plaza<'a> {
     pub disponibles: [i64; 3],
     /// «Leva Forzosa» (ppm; `UNO` si no hay): toca solo el equipo, no el oro.
     pub factor_costo: i64,
-    /// Trigo por minuto que come la población.
-    pub consumo_poblacion: Mil,
-    /// Soldados que ya comen del almacén: el campamento de los residentes.
-    pub soldados_en_el_campamento: i64,
 }
 
 pub struct Pedido<'a> {
@@ -134,10 +127,37 @@ pub fn edificio_basta(def: &DefTropa, edificios: &[Edificio]) -> bool {
     edificios.iter().find(|e| e.tipo == def.edificio && e.activo()).is_some_and(|e| e.nivel_interno >= def.nivel_requerido)
 }
 
-/// Trigo que la plaza no puede tocar: lo que come su gente durante `horizonteMinutosComida` minutos (población + tropas, con la que se va a
-/// reclutar ya sumada).
-pub fn reserva_de_trigo(r: &Reglas, consumo_poblacion: Mil, soldados: i64) -> Mil {
-    (consumo_poblacion + racion::racion_guarnicion(r, soldados)) * r.reclutamiento.horizonte_comida
+/// Trigo que la plaza no deja sacar para víveres ni carros: lo que come en trigo su gente (`trigo_que_come`: población y guarnición) durante `horizonteMinutosComida`
+/// minutos. Reclutar ya no la pide (2026-12-02, decisión del autor): la tropa nueva va a la base del héroe, que no come de la plaza.
+pub fn reserva_de_trigo(r: &Reglas, trigo_que_come: Mil) -> Mil {
+    trigo_que_come * r.reclutamiento.horizonte_comida
+}
+
+/// Lo que cuesta reponer a distancia una escuadra cedida: los soldados que faltan, la clase de población que los da y lo que se paga.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reposicion {
+    pub cantidad: i64,
+    pub origen: Origen,
+    pub costo: Costo,
+}
+
+/// Reponer hasta completa una escuadra propia **cedida** (en una guarnición o de escolta) desde la residencia del héroe, sin estar dentro ni con la columna a la puerta (playtest del 2026-12-07, §4):
+/// las mismas condiciones de plaza que [`reclutar`] (tecnología, población, edificio) y el mismo precio para los `cantidad` soldados que faltan. Quien llama ya comprobó que la escuadra no está
+/// reservada ni completa, paga `costo` de donde toque, resta la población y suma los soldados; aquí no se cambia nada.
+pub fn reponer_a_distancia(r: &Reglas, tropa: Tropa, cantidad: i64, tecnologia_adoptada: bool, edificios: &[Edificio], disponibles: [i64; 3], factor_costo: i64) -> Result<Reposicion, ErrorReclutamiento> {
+    let def = r.tropas.tropa(tropa);
+    if !tecnologia_adoptada {
+        return Err(ErrorReclutamiento::SinTecnologia);
+    }
+    let origen = def.origen();
+    let disponibles = disponibles[origen as usize];
+    if disponibles < cantidad {
+        return Err(ErrorReclutamiento::SinPoblacion { origen, hacen_falta: cantidad, disponibles });
+    }
+    if !edificio_basta(def, edificios) {
+        return Err(ErrorReclutamiento::SinEdificio);
+    }
+    Ok(Reposicion { cantidad, origen, costo: costo(r, def, cantidad, factor_costo) })
 }
 
 /// `reclutarTropa`: comprueba las condiciones en su orden y, si todas se cumplen, paga del almacén, resta la población de su clase y añade la
@@ -197,15 +217,6 @@ pub fn reclutar(r: &Reglas, plaza: Plaza, pedido: Pedido, nuevo_id: impl FnOnce(
     if !plaza.almacen.tiene(&costo) {
         return Err(ErrorReclutamiento::SinRecursos);
     }
-    // La escuadra que va en una columna (la nueva de un ciudadano o la que se repone a la puerta) come de sus víveres, no del almacén: solo cuenta la del campamento.
-    let en_columna = a_la_columna.is_some() || existente.is_some_and(|e| matches!(e.contenedor, Contenedor::Ejercito(_)));
-    let comen_aqui = if en_columna { 0 } else { cantidad };
-    let hacen_falta = reserva_de_trigo(r, plaza.consumo_poblacion, plaza.soldados_en_el_campamento + comen_aqui);
-    let hay = plaza.almacen.cantidad(Recurso::Trigo);
-    if hay < hacen_falta {
-        return Err(ErrorReclutamiento::SinReservaDeTrigo { hacen_falta, hay });
-    }
-
     // Todo en regla: ahora sí se cambia el mundo.
     assert!(plaza.almacen.pagar(&costo), "el coste se comprobó");
     let clase = match origen {
@@ -255,8 +266,6 @@ mod pruebas {
         heroe: Heroe,
         disponibles: [i64; 3],
         factor_costo: i64,
-        consumo_poblacion: Mil,
-        soldados: i64,
         adoptada: bool,
         columnas: Vec<(ColumnaId, Mil)>,
         reside: bool,
@@ -275,12 +284,10 @@ mod pruebas {
         Mundo {
             edificios: vec![edificio(0, Tipo::CentroUrbano, 1), edificio(1, Tipo::Barracon, 2), edificio(2, Tipo::GaleriaDeTiro, 1), edificio(3, Tipo::Caballerizas, 2)],
             almacen,
-            poblacion: Poblacion { pesants: 200, artesanos: 100, nobleza: 50, restos: [0; 3], nutricion: 100_000, recuperando: false },
+            poblacion: Poblacion { pesants: 200, artesanos: 100, nobleza: 50, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![] },
             heroe,
             disponibles: [200, 100, 50],
             factor_costo: UNO,
-            consumo_poblacion: 2_000,
-            soldados: 0,
             adoptada: true,
             columnas: vec![],
             reside: true,
@@ -300,8 +307,6 @@ mod pruebas {
             poblacion: &mut m.poblacion,
             disponibles: m.disponibles,
             factor_costo: m.factor_costo,
-            consumo_poblacion: m.consumo_poblacion,
-            soldados_en_el_campamento: m.soldados,
         };
         let pedido = Pedido { heroe: &mut m.heroe, tropa, permiso: m.permiso, reside: m.reside, tecnologia_adoptada: m.adoptada, distancia_de_columna: &busca, columna: m.columna };
         reclutar(&r, plaza, pedido, || 77, 5_000)
@@ -507,26 +512,20 @@ mod pruebas {
         let mut m = mundo();
         m.almacen.poner(Recurso::Oro, 10_000);
         assert_eq!(reclutar_de(&mut m, Tropa::LancerosMimbre), Err(ErrorReclutamiento::SinRecursos));
-        // 5. Reserva de trigo.
-        let mut m = mundo();
-        m.almacen.poner(Recurso::Trigo, 1_000);
-        assert!(matches!(reclutar_de(&mut m, Tropa::MiliciaLanceros), Err(ErrorReclutamiento::SinReservaDeTrigo { hay: 1_000, .. })));
         assert_eq!(m.heroe.escuadras.len(), 0, "un rechazo no deja rastro");
         assert_eq!(m.poblacion.pesants, 200);
         assert_eq!(m.almacen.cantidad(Recurso::Madera), 10_000_000);
     }
 
     #[test]
-    fn la_reserva_de_trigo_cuenta_la_poblacion_el_campamento_y_la_tropa_nueva_ocho_minutos() {
+    fn la_reserva_de_trigo_es_lo_que_come_la_plaza_ocho_minutos_y_reclutar_no_la_pide() {
         let r = r();
-        // Población 2/min, campamento de 100 soldados (15/min) y 25 nuevos (3,75/min): 20,75 × 8 = 166.
-        assert_eq!(reserva_de_trigo(&r, 2_000, 125), 166_000);
+        assert_eq!(reserva_de_trigo(&r, 17_000), 136_000);
+        assert_eq!(reserva_de_trigo(&r, 0), 0, "con el trigo pausado y sin guarnición no hay reserva de trigo");
+        // 2026-12-02 (decisión del autor): la tropa nueva va a la base del héroe y no come de la plaza; sin trigo se recluta igual.
         let mut m = mundo();
-        m.soldados = 100;
-        m.almacen.poner(Recurso::Trigo, 165_000);
-        assert_eq!(reclutar_de(&mut m, Tropa::MiliciaLanceros), Err(ErrorReclutamiento::SinReservaDeTrigo { hacen_falta: 166_000, hay: 165_000 }));
-        m.almacen.poner(Recurso::Trigo, 166_000);
-        assert!(reclutar_de(&mut m, Tropa::MiliciaLanceros).is_ok(), "justo en la reserva sí");
+        m.almacen.quitar(Recurso::Trigo, m.almacen.cantidad(Recurso::Trigo));
+        assert!(reclutar_de(&mut m, Tropa::MiliciaLanceros).is_ok());
     }
 
     #[test]
@@ -542,8 +541,6 @@ mod pruebas {
             poblacion: &mut m.poblacion,
             disponibles: [0; 3],
             factor_costo: UNO,
-            consumo_poblacion: 0,
-            soldados_en_el_campamento: 0,
         };
         let pedido = Pedido { heroe: &mut m.heroe, tropa: Tropa::MiliciaLanceros, permiso: Permiso::Todo, reside: true, tecnologia_adoptada: true, distancia_de_columna: &busca, columna: None };
         assert!(reclutar(&r, plaza, pedido, || { llamadas += 1; 1 }, 0).is_err());

@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.28.0"
+version = "0.34.0"
 dependencies = [
  "base",
  "serde_json",
@@ -76,7 +76,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "batch"
-version = "0.12.0"
+version = "0.14.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -166,14 +166,14 @@ dependencies = [
 
 [[package]]
 name = "cola"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base",
 ]
 
 [[package]]
 name = "combate"
-version = "0.14.0"
+version = "0.16.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "comercio"
-version = "0.12.0"
+version = "0.15.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -200,7 +200,7 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
 name = "contrato"
-version = "0.34.0"
+version = "0.52.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -697,17 +697,18 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mercenarios"
-version = "0.2.0"
+version = "0.6.0"
 dependencies = [
  "asentamiento",
  "base",
  "militar",
+ "objetos",
  "serde_json",
 ]
 
 [[package]]
 name = "militar"
-version = "0.14.0"
+version = "0.20.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -757,7 +758,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.64.0"
+version = "0.91.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -790,7 +791,7 @@ dependencies = [
 
 [[package]]
 name = "objetos"
-version = "0.2.0"
+version = "0.5.0"
 dependencies = [
  "base",
  "serde_json",
@@ -853,7 +854,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "politica"
-version = "0.8.1"
+version = "0.10.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -1212,7 +1213,7 @@ dependencies = [
 
 [[package]]
 name = "servicio"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "acceso",
  "asentamiento",
@@ -1232,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "servidor"
-version = "0.5.0"
+version = "0.8.0"
 dependencies = [
  "base",
  "contrato",
@@ -1356,7 +1357,7 @@ dependencies = [
 
 [[package]]
 name = "tecnologia"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "asentamiento",
  "base",

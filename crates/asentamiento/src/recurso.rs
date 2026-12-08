@@ -10,7 +10,7 @@ pub enum Recurso {
     Cobre,
     Estano,
     Oro,
-    Livestock,
+    Piel,
     Hierro,
     LingoteCobre,
     LingoteEstano,
@@ -59,14 +59,14 @@ pub const N: usize = 42;
 
 /// Todos los recursos, en el orden del enum (el índice de `Recurso as usize`).
 pub const TODOS: [Recurso; N] = [
-    Madera, Piedra, Trigo, Cobre, Estano, Oro, Livestock, Hierro, LingoteCobre, LingoteEstano, LingoteBronce, LingoteHierro, Cuero, CueroCurtido,
+    Madera, Piedra, Trigo, Cobre, Estano, Oro, Piel, Hierro, LingoteCobre, LingoteEstano, LingoteBronce, LingoteHierro, Cuero, CueroCurtido,
     CueroCalidad, ArmaMadera, ArmaCobre, ArmaBronce, ArmaBronceCalidad, ArmaHierro, ArmaHierroCalidad, ArmaduraBasica, ArmaduraIntermedia,
     ArmaduraBronce, ArmaduraBronceCalidad, CarroGuerra, ChatarraCobre, ChatarraBronce, ChatarraHierro, Harina, Pan, Carne, Leche, Queso, Uva, Aceituna,
     Vino, Aceite, Cebada, Cerveza, Sesamo, AceiteSesamo,
 ];
 
 const NOMBRES: [&str; N] = [
-    "madera", "piedra", "trigo", "cobre", "estano", "oro", "livestock", "hierro", "lingoteCobre", "lingoteEstano", "lingoteBronce", "lingoteHierro",
+    "madera", "piedra", "trigo", "cobre", "estano", "oro", "piel", "hierro", "lingoteCobre", "lingoteEstano", "lingoteBronce", "lingoteHierro",
     "cuero", "cueroCurtido", "cueroCalidad", "armaMadera", "armaCobre", "armaBronce", "armaBronceCalidad", "armaHierro", "armaHierroCalidad",
     "armaduraBasica", "armaduraIntermedia", "armaduraBronce", "armaduraBronceCalidad", "carroGuerra", "chatarraCobre", "chatarraBronce", "chatarraHierro",
     "harina", "pan", "carne", "leche", "queso", "uva", "aceituna", "vino", "aceite", "cebada", "cerveza", "sesamo",

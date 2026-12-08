@@ -171,7 +171,7 @@ fn atacar(heroe: u64, plaza: u64) -> orden::Cuerpo {
 }
 
 fn vista(r: (Punto, Punto)) -> mc::Cuerpo {
-    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: r.0.x, y: r.0.y }), max: Some(pb::Punto { x: r.1.x, y: r.1.y }) }) })
+    mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: r.0.x, y: r.0.y }), max: Some(pb::Punto { x: r.1.x, y: r.1.y }) }), ..Default::default() })
 }
 
 fn alrededor(p: Punto, r: Mil) -> (Punto, Punto) {
@@ -691,7 +691,7 @@ async fn tras_una_parada_limpia_quien_conserva_una_version_de_antes_recibe_la_fo
     let de_antes = ana.almacen.clone();
     let aceptada = |r: &pb::ResultadoOrden| assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
     aceptada(&ana.dar("auto", orden::Cuerpo::AlternarAutoConstruccion(pb::OrdenAlternarAutoConstruccion { asentamiento_id: ids::asentamiento(a), pausada: false }), &mut cuenta).await);
-    aceptada(&admin.dar("dar", admin_dar_recursos(a, "trigo", 9_000.0), &mut cuenta).await);
+    aceptada(&admin.dar("dar", admin_dar_recursos(a, "carne", 9_000.0), &mut cuenta).await);
     let personal = [("heroe_id", texto(&ids::heroe(heroe_de_ana))), ("recurso", texto("oro")), ("cantidad", Value { kind: Some(Kind::NumberValue(9_000.0)) })];
     aceptada(&admin.dar("personal", de_admin("dar_almacen_personal", &personal), &mut cuenta).await);
     aceptada(&admin.dar("rel", de_admin("fijar_relacion", &[("faccion_a_id", texto(&ids::faccion(1))), ("faccion_b_id", texto(&ids::faccion(2))), ("relacion", texto("alianza"))]), &mut cuenta).await);

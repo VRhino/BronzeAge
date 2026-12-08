@@ -2,7 +2,7 @@
 //! campamento de mercenarios (TA §5). Quién da la orden (el Rey; el Rey o el Gobernador presentes) lo autoriza el núcleo; aquí van las condiciones
 //! del dominio en el orden del TS, con rechazos finos (decisión técnica 9).
 
-use crate::datos::Reglas;
+use crate::datos::{Condicion, Reglas};
 use crate::estado::EstadoTecnologia;
 use crate::{Conjunto, FaccionId, TecId};
 use asentamiento::datos::UNO;
@@ -19,6 +19,8 @@ pub enum ErrorAdopcion {
     YaAdoptada,
     /// `tecnologia.no_aparecida`.
     NoAparecida,
+    /// `tecnologia.falta_previa`: alguna tecnología de su hito no está adoptada (la que llegó por un Aeda tampoco se la salta).
+    FaltaPrevia,
     /// `tecnologia.sin_tarifa`: el almacén de la capital no tiene la tarifa de la Era.
     SinTarifa,
 }
@@ -31,8 +33,15 @@ pub enum ErrorVenta {
     NoLaConoce,
     /// `aedas.ya_aparecida`.
     YaAparecida,
+    /// `aedas.falta_previa`: la Facción no ha adoptado alguna tecnología de su hito; el Aeda se salta el resto del hito, esa no.
+    FaltaPrevia,
     /// `aedas.sin_oro`: el almacén de la plaza no tiene el precio.
     SinOro,
+}
+
+/// ¿Tiene la Facción adoptadas todas las tecnologías que pide el hito de `t`? Ni adoptar ni comprar a un Aeda se las saltan.
+pub fn previas_adoptadas(r: &Reglas, t: TecId, adoptadas: Conjunto) -> bool {
+    r.def(t).hito.iter().all(|c| !matches!(*c, Condicion::Tecnologia(p) if !adoptadas.contiene(p)))
 }
 
 /// `precioDeVenta`: el oro de la tarifa de adopción de su Era por `AEDAS.venta.factorOro`, en milésimas.
@@ -55,6 +64,9 @@ impl EstadoTecnologia {
         if !propias.aparecidas.contiene(t) {
             return Err(ErrorAdopcion::NoAparecida);
         }
+        if !previas_adoptadas(r, t, propias.adoptadas) {
+            return Err(ErrorAdopcion::FaltaPrevia);
+        }
         if !almacen.pagar(r.tarifa(t)) {
             return Err(ErrorAdopcion::SinTarifa);
         }
@@ -62,7 +74,7 @@ impl EstadoTecnologia {
         Ok(())
     }
 
-    /// `venderTecnologia` (con un Aeda parado en la plaza, que comprueba el núcleo): se salta el hito, **nunca el logro**; paga el almacén de la plaza y
+    /// `venderTecnologia` (con un Aeda parado en la plaza, que comprueba el núcleo): se salta el hito salvo sus tecnologías, **nunca el logro**; paga el almacén de la plaza y
     /// la tecnología pasa a aparecida (no a adoptada). Se vende a la Facción dueña de la plaza (decisión 16). Devuelve el precio cobrado (milésimas) para
     /// `aedas.venta { faccion, tecnologia, aeda, precio }` (privado de la plaza). Nunca es «la primera»: un Aeda solo vende lo que ya tiene descubridora.
     pub fn vender(&mut self, r: &Reglas, f: FaccionId, t: TecId, plaza: &mut Almacen, ahora: Instante) -> Result<Mil, ErrorVenta> {
@@ -72,8 +84,12 @@ impl EstadoTecnologia {
         if !self.conocida_por_aedas(r, t, ahora) {
             return Err(ErrorVenta::NoLaConoce);
         }
-        if self.de(r, f).aparecidas.contiene(t) {
+        let propias = self.de(r, f);
+        if propias.aparecidas.contiene(t) {
             return Err(ErrorVenta::YaAparecida);
+        }
+        if !previas_adoptadas(r, t, propias.adoptadas) {
+            return Err(ErrorVenta::FaltaPrevia);
         }
         let precio = precio_de_venta(r, t);
         if !plaza.pagar(&[(Recurso::Oro, precio)]) {
@@ -208,6 +224,27 @@ mod pruebas {
         una.vender(&r, 2, cobre, &mut rico, ret).unwrap();
         assert_eq!(una.vender(&r, 2, cobre, &mut rico, ret), Err(ErrorVenta::YaAparecida));
         assert_eq!(rico.cantidad(Recurso::Oro), 4_800_000, "solo cobró la primera");
+    }
+
+    /// Playtest del 07-12: el bronce se adoptó antes que el cobre. Ni el Aeda vende ni la capital adopta sin las tecnologías previas del hito.
+    #[test]
+    fn sin_la_previa_adoptada_ni_se_compra_al_aeda_ni_se_adopta() {
+        let r = r();
+        let (cobre, bronce) = (t(&r, "metalurgia_cobre"), t(&r, "aleacion_bronce"));
+        let ret = r.aedas.retraso_conocimiento;
+        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        e.logros[bronce as usize] = Some(0);
+        e.primeros[bronce as usize] = Some(Primero { faccion: 1, en: 0 });
+        let mut rico = almacen(5_000_000, 0);
+        assert_eq!(e.vender(&r, 2, bronce, &mut rico, ret), Err(ErrorVenta::FaltaPrevia));
+        assert_eq!(rico.cantidad(Recurso::Oro), 5_000_000, "no cobra");
+        e.hacer_aparecer(&r, 2, bronce, ret);
+        let mut capital = almacen(5_000_000, 5_000_000);
+        assert_eq!(e.adoptar(&r, 2, bronce, Some(&mut capital), true), Err(ErrorAdopcion::FaltaPrevia), "aparecida por otra vía, tampoco");
+        let x = e.de_mut(&r, 2);
+        x.aparecidas.poner(cobre);
+        x.adoptadas.poner(cobre);
+        assert_eq!(e.adoptar(&r, 2, bronce, Some(&mut capital), true), Ok(()));
     }
 
     #[test]

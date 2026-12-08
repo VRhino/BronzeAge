@@ -102,6 +102,8 @@ impl Nucleo {
     /// junto. Devuelve, por tropa, los soldados que se sumaron de verdad y la escuadra.
     fn dar_al_heroe(&mut self, t: Instante, heroe: u64, entregas: &[(Recurso, Mil)], tropas: &[(Tropa, i64)]) -> Result<Vec<(Tropa, i64, u64)>, Respuesta> {
         let v = self.estado.version;
+        // Un mercenario no tiene almacén personal: lo que no es tropa no le llega.
+        let entregas = if self.es_mercenario(heroe) { &[][..] } else { entregas };
         let hn = self.heroe(heroe).ok_or_else(|| Respuesta::rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(heroe), v))?;
         if hn.heroe.residencia.is_none() {
             return Err(Respuesta::rechazo(rechazos::HEROE_SIN_RESIDENCIA, "sin residencia no hay almacén personal ni campamento donde dejar la recompensa", v));

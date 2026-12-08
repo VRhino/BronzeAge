@@ -23,7 +23,7 @@ use territorio::Parcela;
 
 #[cfg(test)]
 pub use nucleo::economia::NodoMapa;
-pub use nucleo::economia::{REGENERA_GANADO_MIN, REGENERA_MINERAL_MIN};
+pub use nucleo::economia::REGENERA_MINERAL_MIN;
 
 /// Lo que el batch necesita del artefacto para la economía, inmutable: el mapa del núcleo y las reglas de territorio (techos
 /// de la zona, crecimiento por edificio). Se usa como el mapa del núcleo (`Deref`).
@@ -79,7 +79,7 @@ impl Fuentes for Recursos {
 
     fn extraer(&mut self, nodo: u32, pedido: Mil) -> Mil {
         let n = &self.mapa.nodos[nodo as usize];
-        let (sale, agotado) = self.nodos[nodo as usize].extraer(n.inicial, regeneracion_ms(n.tipo), self.ahora, pedido);
+        let (sale, agotado) = self.nodos[nodo as usize].extraer(n.inicial, regeneracion_ms(), self.ahora, pedido);
         self.agotamientos += agotado as u64;
         sale
     }
@@ -98,17 +98,17 @@ impl Reclamos {
     }
 }
 
-/// Cuántas veces se negó sitio a un extractor ligado a un yacimiento (0 Leñera, 1 pueblo de cantera, 2 Corral): la Leñera y el Corral, un `proponer` que
+/// Cuántas veces se negó sitio a un extractor ligado a un yacimiento (0 Leñera, 1 pueblo de cantera): la Leñera, un `proponer` que
 /// devolvió `None`; el pueblo de cantera (desde el 2026-11-01 la Cantera ya no es un edificio de la ciudad), el jugador de [`crate::simpob`] sin nodo de
 /// piedra libre en su zona cuando lo quiso levantar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SinSitio {
     /// Consultas denegadas mientras la plaza no tenía ningún extractor de ese tipo: la plaza se queda sin él por falta de sitio.
-    pub sin_ninguno: [u64; 3],
+    pub sin_ninguno: [u64; 2],
     /// Todas las consultas denegadas (la auto-construcción repite la pregunta cada minuto).
-    pub total: [u64; 3],
+    pub total: [u64; 2],
     /// La plaza ya comprometió al menos uno de ese tipo.
-    pub tiene: [bool; 3],
+    pub tiene: [bool; 2],
 }
 
 impl SinSitio {
@@ -133,7 +133,7 @@ pub struct SinSitioCiudad {
 }
 
 /// El `Sitios` de una plaza: disco de zona sin recorte por vecinas (simplificación) y su ciudad real, la del núcleo. Lenera → parcela de
-/// bosque libre; Corral → el nodo de ganado libre más cercano; Cantera y minas → ninguno (van por pueblo extractor);
+/// bosque libre; Cantera y minas → ninguno (van por pueblo extractor);
 /// y todo lo que tiene huella en la rejilla, además, solo si **cabe en la ciudad** (anclas, puestos y mudanza de la Granja
 /// incluidos: es el mismo adaptador que [`nucleo::economia`] usa en las plazas del núcleo, sin recorte de zona por vecinas).
 pub struct SitiosVilla<'a> {
@@ -159,13 +159,11 @@ impl Sitios for SitiosVilla<'_> {
             self.centro,
             self.radio,
             &|i| reclamos.parcela[i as usize].is_none(),
-            &|n| reclamos.nodo[n as usize].is_none(),
             &|_| true,
         );
         let Some(fuente) = propuesta else {
             match tipo {
                 Tipo::Lenera => self.sin_sitio.denegar(0),
-                Tipo::Corral => self.sin_sitio.denegar(2),
                 _ => {}
             }
             return None;
@@ -190,10 +188,6 @@ impl Sitios for SitiosVilla<'_> {
                 self.reclamos.parcela[p as usize] = Some(self.villa);
                 self.parcelas.insert(p);
                 self.sin_sitio.tiene[0] = true;
-            }
-            (Tipo::Corral, Some(Fuente::Nodo(n))) => {
-                self.reclamos.nodo[n as usize] = Some(self.villa);
-                self.sin_sitio.tiene[2] = true;
             }
             _ => {}
         }
@@ -243,9 +237,9 @@ mod pruebas {
         Parcela { bosque, centro: Punto::new(x * 1000, 0), densidad: 500 }
     }
 
-    /// Piedra a 5 y 8 u, ganado a 5 y 8 u; una masa de 2 parcelas (3 y 4 u) y otra de 4 (50..53 u, lejos).
+    /// Piedra a 5 y 8 u; una masa de 2 parcelas (3 y 4 u) y otra de 4 (50..53 u, lejos).
     fn mapa() -> Arc<Mapa> {
-        let nodos = vec![nodo(5, Tipo::Cantera), nodo(8, Tipo::Cantera), nodo(5, Tipo::Corral), nodo(8, Tipo::Corral)];
+        let nodos = vec![nodo(5, Tipo::Cantera), nodo(8, Tipo::Cantera)];
         let parcelas = vec![parcela(3, 0), parcela(4, 0), parcela(50, 1), parcela(51, 1), parcela(52, 1), parcela(53, 1)];
         Mapa::nuevo(nodos, parcelas, vec![], 100_000, 100_000)
     }
@@ -276,7 +270,6 @@ mod pruebas {
         assert_eq!(m.piedra_en(Punto::new(0, 0), 6_000), vec![0]);
         assert_eq!(m.piedra_en(Punto::new(0, 0), 8_000), vec![0, 1]);
         assert_eq!(m.parcelas_en(Punto::new(0, 0), 10_000), vec![0, 1]);
-        assert!(m.ganado_en(Punto::new(0, 0), 4_000).is_empty());
     }
 
     #[test]
@@ -290,31 +283,7 @@ mod pruebas {
         assert_eq!(r.extraer(0, 10_000), 0, "la piedra tarda 10 min");
         r.ahora = 10 * MS_POR_MINUTO;
         assert_eq!(r.extraer(0, 10_000), 10_000, "ya se regeneró");
-        // El ganado, a los 3.
-        r.ahora = 0;
-        assert_eq!(r.extraer(2, 100_000), 100_000);
-        r.ahora = 3 * MS_POR_MINUTO;
-        assert_eq!(r.extraer(2, 1), 1);
-        assert_eq!(r.agotamientos, 2);
-    }
-
-    #[test]
-    fn un_nodo_o_una_parcela_los_tiene_una_sola_plaza() {
-        let m = mapa();
-        let (mut rec, mut propias, mut otras) = (Reclamos::nuevo(&m), BTreeSet::new(), BTreeSet::new());
-        let (mut ss1, mut ss2) = (SinSitio::default(), SinSitio::default());
-        let (mut p1, mut p2) = (Plaza::nueva(), Plaza::nueva());
-        // La Cantera ya no se construye en la ciudad (2026-11-01): solo por pueblo extractor.
-        assert_eq!(sitios(&m, &mut rec, 0, 10_000, &mut propias, &mut ss1, &mut p1).proponer(Tipo::Cantera, &U, &mut 100, &mut vec![]), None);
-        let p = sitios(&m, &mut rec, 0, 10_000, &mut propias, &mut ss1, &mut p1).proponer(Tipo::Corral, &U, &mut 100, &mut vec![]);
-        assert_eq!(p, Some(Some(Fuente::Nodo(2))), "el más cercano");
-        sitios(&m, &mut rec, 0, 10_000, &mut propias, &mut ss1, &mut p1).tomar(1_000, Tipo::Corral, Some(Fuente::Nodo(2)), &U, &mut 1);
-        // Otra plaza con el mismo disco recibe el segundo, y luego ninguno.
-        let mut s2 = sitios(&m, &mut rec, 1, 10_000, &mut otras, &mut ss2, &mut p2);
-        assert_eq!(s2.proponer(Tipo::Corral, &U, &mut 100, &mut vec![]), Some(Some(Fuente::Nodo(3))));
-        s2.tomar(1_000, Tipo::Corral, Some(Fuente::Nodo(3)), &U, &mut 1);
-        assert_eq!(s2.proponer(Tipo::Corral, &U, &mut 100, &mut vec![]), None);
-        assert_eq!((ss2.sin_ninguno[2], ss2.total[2]), (0, 1), "ya tenía uno: la denegación no cuenta como «sin ninguno»");
+        assert_eq!(r.agotamientos, 1);
     }
 
     #[test]
@@ -326,7 +295,7 @@ mod pruebas {
         assert_eq!(s.proponer(Tipo::CentroUrbano, &U, &mut 100, &mut vec![]), None);
         assert_eq!(s.proponer(Tipo::CentroUrbano, &U, &mut 100, &mut vec![]), None);
         assert_eq!(plaza.ciudad.denegadas.get(&Tipo::CentroUrbano), Some(&2));
-        assert_eq!((ss.total, plaza.ciudad.denegadas.len()), ([0; 3], 1), "no se confunde con la falta de yacimiento");
+        assert_eq!((ss.total, plaza.ciudad.denegadas.len()), ([0; 2], 1), "no se confunde con la falta de yacimiento");
     }
 
     #[test]
@@ -340,6 +309,8 @@ mod pruebas {
             s.tomar(id, Tipo::Lenera, Some(Fuente::Parcela(p)), &U, &mut 201);
         }
         assert_eq!(s.proponer(Tipo::Lenera, &U, &mut 200, &mut vec![]), None, "no quedan parcelas libres en la zona");
+        // La Cantera ya no se construye en la ciudad (2026-11-01): solo por pueblo extractor, como las minas.
+        assert_eq!(s.proponer(Tipo::Cantera, &U, &mut 100, &mut vec![]), None);
         assert_eq!(s.proponer(Tipo::MinaEstano, &U, &mut 100, &mut vec![]), None);
         assert_eq!(s.proponer(Tipo::Vivienda, &U, &mut 100, &mut vec![]), Some(None), "en una ciudad recién fundada cabe una Vivienda");
         assert_eq!((ss.sin_ninguno[0], ss.total[0], ss.tiene[0]), (0, 1, true));

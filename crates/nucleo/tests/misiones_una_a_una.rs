@@ -203,7 +203,7 @@ fn h4_repostar_en_una_plaza() {
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
     x.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Recurso::Trigo, cantidad: 1_000_000 });
-    let (_, h) = x.columna("ana", 1, x.posicion(a), 50_000);
+    let (_, h) = x.columna("ana", 1, x.posicion(a), 5_000);
     x.cumple(Dueno::Heroe(h), "H4", |x| {
         x.ok("ana", Comando::Repostar { heroe: h, asentamiento: a });
     });
@@ -775,7 +775,7 @@ fn f6_activar_una_politica() {
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
     x.cumple(Dueno::Faccion(1), "F6", |x| {
-        x.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "racionamiento".into(), cargo: asentamiento::Cargo::Sacerdote });
+        x.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "aranceles".into(), cargo: asentamiento::Cargo::Tesorero });
     });
 }
 
@@ -873,7 +873,7 @@ fn f12_empezar_una_epica() {
 
 /// Las misiones que prueba este archivo, una a una: todo el catálogo. Una misión nueva sin su prueba aquí la hace fallar.
 const PROBADAS: &[&str] = &[
-    "H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
+    "H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18", "H19", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
     "F9", "F10", "F11", "F12",
 ];
 

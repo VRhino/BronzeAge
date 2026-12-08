@@ -176,7 +176,7 @@ fn escenario_con(m: &M, unity: bool) -> Esc {
         // Una Vivienda más: holgura de población para reclutar sea cual sea lo que la zona pone a producir.
         x.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Vivienda });
     }
-    let t = x.n.ahora() + 9 * HORA;
+    let t = x.n.ahora() + 16 * HORA;
     x.n.avanzar_hasta(t);
     for plaza in [x.a, x.b] {
         x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
@@ -398,12 +398,13 @@ async fn la_foto_inicial_de_heroe_y_faccion_lleva_todo_lo_propio_y_nada_de_otra_
     let h = h[0];
     assert_eq!((h.id.as_str(), h.jugador_id.as_deref(), h.es_bot, h.nivel), (h_ana.as_str(), Some("ana"), false, 1));
     assert_eq!((h.display_name.as_str(), h.femenino), (format!("Héroe {}", x.ana).as_str(), false), "sin aspecto elegido: masculino y piezas vacías");
-    // La clase es la del arma de inicio y los atributos, la base de esa clase (2026-11-12, D16); nace con el equipo inicial puesto y la mochila y el almacén de objetos vacíos.
+    // La clase es la del arma de inicio y los atributos, la base de esa clase (2026-11-12, D16); nace con el equipo inicial puesto y el vale de contrato en la mochila y el almacén de objetos vacío.
     assert_eq!(h.class_definition_id, "espada_escudo_mediano");
     assert_eq!(h.atributos_base, Some(pb::Atributos { fuerza: 3, destreza: 3, armadura: 2, vitalidad: 2 }));
     let e = h.equipamiento.as_ref().unwrap();
     assert_eq!((e.arma.as_ref().map(|p| p.item_definition_id.as_str()), e.casco.is_none(), e.torso.as_ref().map(|p| p.item_definition_id.as_str()), e.montura.as_ref().map(|p| p.item_definition_id.as_str())), (Some("espada_escudo_mediano_inicio"), true, Some("torso_media_inicio"), Some("montura_tiro")));
-    assert!(h.inventario.is_empty() && h.almacen_objetos.is_empty());
+    assert!(h.almacen_objetos.is_empty());
+    assert_eq!(h.inventario.iter().map(|p| p.item_definition_id.as_str()).collect::<Vec<_>>(), ["vale_contrato_7d"], "nace con su vale de contrato");
     assert_eq!(h.ubicacion.as_ref().and_then(|u| u.donde.clone()), Some(pb::ubicacion_heroe::Donde::AsentamientoId(as_a.clone())));
     assert_eq!(h.residencia_id.as_deref(), Some(as_a.as_str()), "reside en su plaza");
     assert_eq!(h.escuadrones_ids, [ids::escuadra(escuadra)]);
@@ -700,24 +701,19 @@ async fn una_caravana_es_del_heroe_mientras_la_escolta_o_va_en_su_columna_y_de_l
     let de_beto = pendiente(&mut beto).await;
     assert_eq!(caravanas(nuevas(deltas_de(&de_beto, faccion)[0]))[0].estado, pb::EstadoCaravana::CaravanaAdjunta as i32);
 
-    // Se aparca solo dentro de la plaza (decisión del autor 5G-a-5): entra con todo y la columna sigue, dentro, para llevar la caravana.
+    // Entra en su plaza y la caravana, que es de ella, vuelve a la flota (entrada 84, 2026-12-02): deja el ámbito del héroe y la columna, sin caravanas, se deshace.
     let guarnecer = orden::Cuerpo::Guarnecer(pb::OrdenGuarnecer { asentamiento_id: as_a.clone(), heroe_id: h_ana.clone() });
     let (previos, r) = dar_todo(&mut ana, "k4b", guarnecer).await;
     aceptada(&r);
+    let q: Vec<_> = deltas_de(&previos, &ambito_h).iter().flat_map(|d| quitas(d)).collect();
+    assert!(q.contains(&(TipoEntidad::Caravana, caravana.clone())), "de vuelta en la flota, la caravana deja su ámbito: {q:?}");
+    assert!(q.contains(&(TipoEntidad::Ejercito, columna.clone())), "y la columna de la residente se deshace: {q:?}");
     for d in deltas_de(&previos, &ambito_h) {
         vista.aplicar(d);
     }
-    pendiente(&mut beto).await;
-    let aparcar = orden::Cuerpo::AparcarCaravana(pb::OrdenAparcarCaravana { caravana_id: caravana.clone(), asentamiento_id: as_a });
-    let (previos, r) = dar_todo(&mut ana, "k5", aparcar).await;
-    aceptada(&r);
-    let d = deltas_de(&previos, &ambito_h)[0];
-    let q = quitas(d);
-    assert!(q.contains(&(TipoEntidad::Caravana, caravana.clone())), "aparcada, la caravana deja su ámbito: {q:?}");
-    assert!(q.contains(&(TipoEntidad::Ejercito, columna.clone())), "y la columna que la residente conservaba para llevarla se deshace: {q:?}");
-    vista.aplicar(d);
     let de_beto = pendiente(&mut beto).await;
-    assert_eq!(caravanas(nuevas(deltas_de(&de_beto, faccion)[0]))[0].estado, pb::EstadoCaravana::CaravanaAparcada as i32, "y es de la Facción, aparcada");
+    let estados: Vec<i32> = deltas_de(&de_beto, faccion).iter().flat_map(|d| caravanas(nuevas(d))).map(|k| k.estado).collect();
+    assert_eq!(estados.last(), Some(&(pb::EstadoCaravana::CaravanaDisponible as i32)), "y es de la Facción, disponible");
     assert!(deltas_de(&pendiente(&mut dora).await, &ambito_h).is_empty());
 
     // Lo que ana reconstruyó con la foto y los deltas es lo que hay.
@@ -889,6 +885,7 @@ async fn los_pueblos_y_las_avanzadas_de_la_faccion_viajan_en_resumen_con_su_obra
     let p = pueblos(&foto.entidades);
     assert_eq!((p.len(), p[0].id.as_str(), p[0].asentamiento_madre_id.as_str(), p[0].tipo_extractor.as_str(), p[0].carro_acarreo_id.clone()), (1, pueblo_id.as_str(), as_a.as_str(), "minaCobre", Some(ids::caravana(carro))));
     assert!(p[0].posicion.is_some() && p[0].almacen_local.as_ref().unwrap().capacidad > 0);
+    assert!(p[0].almacen_local.as_ref().unwrap().produccion_por_minuto > 0, "el pueblo activo dice lo que rinde por minuto");
     let k = caravanas(&foto.entidades);
     assert_eq!((k.len(), k[0].tipo, k[0].pueblo_id.clone()), (1, pb::TipoCaravana::CaravanaDeAcarreo as i32, Some(pueblo_id.clone())));
     assert!(obras(&foto.entidades).is_empty() && avanzadas(&foto.entidades).is_empty());
@@ -1206,4 +1203,80 @@ fn coste_de_llevar_las_pertenencias() {
     let (sin, versiones, _) = medir(false);
     let (con, _, propias) = medir(true);
     eprintln!("{versiones} versiones: {sin:?} sin pertenencias, {con:?} con ellas ({:.1} µs más por versión); el héroe 2 tiene {propias} entidades", (con.as_secs_f64() - sin.as_secs_f64()) * 1e6 / versiones as f64);
+}
+
+// ───────────────────────────── La plaza propia por diferencias ─────────────────────────────
+
+/// La plaza propia en `FACCION` (2026-12-07, recorte de tráfico): el primer paso de minuto la pone entera (sus campos de la plaza propia), los siguientes solo lo que cambió y sin los campos
+/// de la ficha; lo que el cliente reconstruye es la foto de quien entra al final.
+#[tokio::test]
+async fn la_plaza_propia_en_su_faccion_llega_cada_minuto_solo_con_lo_que_cambio_y_cuadra_con_la_foto() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let (a, t0) = (x.a, x.n.ahora());
+    let as_ = ids::asentamiento(a);
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut beto, _, mensajes) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
+    let mut de_beto = Cliente::desde(foto_de(&mensajes, "FACCION:f-1"));
+
+    let mut mascaras = Vec::new();
+    for k in 1..=3 {
+        let reloj = orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "avanzar_hasta".into(), factor_milesimas: None, hasta_ms: Some(t0 + k * MS_POR_MINUTO) });
+        aceptada(&dar_todo(&mut admin_c, &format!("reloj{k}"), reloj).await.1);
+        for d in deltas_de(&pendiente(&mut beto).await, "FACCION:f-1") {
+            mascaras.extend(d.cambios.iter().filter(|c| c.id == as_ && !c.reemplaza).map(|c| c.campos.clone()));
+            de_beto.aplicar(d);
+        }
+    }
+    let completa = 1 + nucleo::proyeccion::propios::CAMPOS_DE_PLAZA_PROPIA.len();
+    assert!(mascaras.len() >= 2, "un cambio de la plaza por paso: {mascaras:?}");
+    assert_eq!(mascaras[0].len(), completa, "el primero, con todos sus campos");
+    assert!(mascaras[1..].iter().all(|c| c.len() < completa && c[..2] == ["version", "version_interior"]), "los siguientes, solo lo que cambió: {mascaras:?}");
+
+    let (_, _, mensajes) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
+    let foto = Cliente::desde(foto_de(&mensajes, "FACCION:f-1"));
+    assert_eq!(de_beto.diferencias(&foto), "", "foto + deltas = foto final");
+    w.parar().await;
+}
+
+// ───────────────────────────── Lo de fuera del registro, como las vistas ─────────────────────────────
+
+/// Lo que no pasa por el registro va como las vistas (2026-12-08, escalado): los contadores que suben con las órdenes de otros llegan a `ADMIN` juntos, en el muestreo siguiente y no con
+/// cada orden; a quien da una orden, al momento.
+#[tokio::test]
+async fn lo_de_fuera_del_registro_llega_junto_en_el_muestreo_y_al_momento_a_quien_da_una_orden() {
+    let m = con_mundo!();
+    let x = escenario(m);
+    let reclutas = [("ana", x.a, x.ana), ("dora", x.a, x.dora), ("gus", x.b, x.gus)];
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    // Cada uno recluta en su plaza: sube un contador de los logros.
+    let mut ordenes = Vec::new();
+    for (cuenta, plaza, heroe) in reclutas {
+        let recluta = pb::OrdenReclutarTropa { asentamiento_id: ids::asentamiento(plaza), heroe_id: ids::heroe(heroe), tropa_id: "milicia_lanceros".into(), origen: None };
+        ordenes.push((w.conectar(hola_con(cuenta, TipoCliente::ClienteUnity, &[])).await.0, orden::Cuerpo::ReclutarTropa(recluta)));
+    }
+    let factor = |f| orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "fijar_factor".into(), factor_milesimas: Some(f), hasta_ms: None });
+    let contadores = |mensajes: &[ms::Cuerpo]| deltas_de(mensajes, "ADMIN:").iter().flat_map(|d| &d.cambios).filter(|c| c.entidad == TipoEntidad::EstadoTecnologia as i32).count();
+
+    // Con el reloj casi parado el muestreo no llega durante la prueba: dos reclutas suben los contadores y `ADMIN` no los recibe con cada una, sino juntos con la orden que da él.
+    aceptada(&dar_todo(&mut admin_c, "lento", factor(1)).await.1);
+    for (c, recluta) in &mut ordenes[..2] {
+        aceptada(&dar_todo(c, "recluta", recluta.clone()).await.1);
+    }
+    assert_eq!(contadores(&pendiente(&mut admin_c).await), 1, "juntos y al momento, con su orden");
+
+    // Con el reloj en marcha le llegan solos, en el muestreo siguiente.
+    aceptada(&dar_todo(&mut admin_c, "normal", factor(1000)).await.1);
+    let (c, recluta) = &mut ordenes[2];
+    aceptada(&dar_todo(c, "recluta", recluta.clone()).await.1);
+    loop {
+        if let Some(m) = admin_c.esperar().await.cuerpo {
+            if contadores(&[m]) == 1 {
+                break;
+            }
+        }
+    }
+    w.parar().await;
 }

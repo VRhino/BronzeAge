@@ -10,7 +10,7 @@
 //!   el héroe solo con lo público (`HeroePublico`), el Aeda itinerante con su posición, su tramo y su plaza (6G); lo **recordado** (un sitio ajeno que se vio y ya no se ve), como `FichaConocida`. Además: los campamentos de bandidos que se ven, los de
 //!   mercenarios explorados (o donde reside o está), las batallas que se ven o en que está su Facción (como las ve él: `propios::batalla`), la zona de la Facción, los caminos explorados y la
 //!   intel de la taberna: las Miradas de la Facción (abiertas o enfriando su zona) y sus Informes de plaza. Una Mirada abierta, suya o de un aliado, es un ojo prestado: ve, no explora.
-//!   Públicos, sin niebla: las relaciones activas (5D), los títulos (5F) y, de las demás Facciones que nombra lo que se ve, su forma pública (5H); de todas, el directorio ligero (2026-10-29).
+//!   Públicos, sin niebla: las relaciones activas (5D), los títulos (5F) y, de las demás Facciones que nombra lo que se ve, su forma pública (5H). El directorio ligero de todas (2026-10-29) no pasa por aquí: es igual para todos y lo reparte `sesiones` una vez.
 //!
 //! El tramo de lo ajeno se recorta a la unión de los discos de los ojos (decisión del autor, 2026-10-23: no al rectángulo de la vista, que enseñaría camino fuera del alcance); una caravana
 //! grande que solo se ve por llamar la atención, a sus 60 u. La columna se retira en el muestreo siguiente a que deje de verse.
@@ -32,7 +32,7 @@ pub use contrato::niebla::{aplicar_niebla, cambio_de_niebla};
 use militar::escuadra::{Contenedor, Escuadra};
 use militar::presencia::Ubicacion;
 use pb::entidad::Cuerpo;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 use vision::{radios, tramo_visible, Mascara, Rect};
 
@@ -46,8 +46,9 @@ pub enum Perspectiva {
     Heroe(u64),
 }
 
-/// La identidad de una entidad en el almacén del cliente: su clase del contrato y su id.
-pub type Clave = (i32, String);
+/// La identidad de una entidad de la vista: su clase del contrato y el número de su id (escalado, 2026-12-08: con el id en texto, buscar lo que cada sesión tiene era lo que más costaba
+/// del muestreo). El id del contrato lo lleva su cuerpo (`contrato::almacen::clave`).
+pub type Clave = (i32, u64);
 
 /// Lo que decide si una entidad que el cliente ya tiene hay que mandarla otra vez: su versión y un dato propio de la vista (dónde acaba el tramo que se le mandó de una columna ajena, cuándo
 /// se vio un sitio recordado...).
@@ -67,8 +68,101 @@ impl Visible<'_> {
     }
 }
 
-fn visible<'a>(tipo: pb::TipoEntidad, id: String, sello: Sello, cuerpo: impl Fn() -> Option<Cuerpo> + 'a) -> Visible<'a> {
+fn visible<'a>(tipo: pb::TipoEntidad, id: u64, sello: Sello, cuerpo: impl Fn() -> Option<Cuerpo> + 'a) -> Visible<'a> {
     Visible { clave: (tipo as i32, id), sello, cuerpo: Box::new(cuerpo) }
+}
+
+/// Lo que un muestreo calcula una vez para todas las perspectivas (escalado, 2026-12-08: con cientos de perspectivas, cada una volvía a situar todas las columnas del mundo y a
+/// nombrar todas las Facciones).
+pub struct DeTodas<'n> {
+    /// Todas las columnas con su posición en el instante del muestreo (4H T6).
+    columnas: Vec<(&'n Ejercito, Punto)>,
+    /// Por columna, en el orden de `columnas`: si está en el mapa.
+    en_el_mapa: Vec<bool>,
+    /// Las Facciones (5H), con la clave y el sello de su forma pública; cada sesión manda las que nombra lo que ve.
+    publicas: Vec<(u32, Clave, Sello)>,
+    /// Las columnas de cada Facción y aquellas en las que va algún héroe de cada cuenta: las propias de cada perspectiva (escalado, 2026-12-08: cada perspectiva sin bandera recorría todas las
+    /// columnas del mundo buscando las suyas).
+    de_faccion: BTreeMap<u32, BTreeSet<u64>>,
+    de_cuenta: BTreeMap<&'n str, BTreeSet<u64>>,
+    /// Por héroe, la versión de lo público suyo (la suya y la de sus escuadras), la primera vez que una sesión lo ve.
+    heroes: BTreeMap<u64, OnceLock<u64>>,
+    /// Los héroes que están dentro de cada plaza, la primera vez que una sesión que está en una lo pide (cada una recorría todos los héroes del mundo).
+    dentro: OnceLock<BTreeMap<u32, Vec<u64>>>,
+    /// Las columnas que están en el mapa, por celda de [`CELDA`] de lado: lo que ve cada ojo se busca en las celdas que toca y no entre todas las columnas del mundo.
+    rejilla: HashMap<(Mil, Mil), Vec<usize>>,
+}
+
+/// El lado de una celda de la rejilla de columnas de [`DeTodas`]: del orden de lo que alcanza un ojo.
+const CELDA: Mil = 64_000;
+
+impl<'n> DeTodas<'n> {
+    pub fn de(n: &'n Nucleo) -> Self {
+        let (e, t) = (n.estado(), n.ahora());
+        let columnas: Vec<(&Ejercito, Punto)> = e.ejercitos.values().map(|x| (x, x.posicion_en(t))).collect();
+        let (mut de_faccion, mut de_cuenta) = (BTreeMap::<u32, BTreeSet<u64>>::new(), BTreeMap::<&str, BTreeSet<u64>>::new());
+        let en_el_mapa: Vec<bool> = columnas.iter().map(|(x, _)| n.en_el_mapa(x.id)).collect();
+        let mut rejilla = HashMap::<(Mil, Mil), Vec<usize>>::new();
+        for (i, &(_, p)) in columnas.iter().enumerate().filter(|(i, _)| en_el_mapa[*i]) {
+            rejilla.entry((p.x.div_euclid(CELDA), p.y.div_euclid(CELDA))).or_default().push(i);
+        }
+        for &(x, _) in &columnas {
+            if let Some(f) = x.columna.faccion {
+                de_faccion.entry(f).or_default().insert(x.id);
+            }
+            for h in x.columna.participantes.iter().filter_map(|p| e.militar.heroes.get(&p.heroe)) {
+                de_cuenta.entry(h.cuenta.as_str()).or_default().insert(x.id);
+            }
+        }
+        DeTodas {
+            de_faccion,
+            de_cuenta,
+            heroes: e.militar.heroes.keys().map(|&h| (h, OnceLock::new())).collect(),
+            dentro: OnceLock::new(),
+            en_el_mapa,
+            rejilla,
+            columnas,
+            publicas: e.politica.facciones.iter().map(|f| (f.id, (pb::TipoEntidad::Faccion as i32, u64::from(f.id)), Sello(n.version_de(Clase::Faccion, u64::from(f.id)), 0))).collect(),
+        }
+    }
+
+    /// El sitio en `columnas` de cada columna de `ids` (van por id, como `Estado::ejercitos`).
+    fn indices<'a>(&'a self, ids: impl IntoIterator<Item = &'a u64> + 'a) -> impl Iterator<Item = usize> + 'a {
+        ids.into_iter().filter_map(|id| self.columnas.binary_search_by_key(id, |(x, _)| x.id).ok())
+    }
+
+    /// Las columnas en el mapa que ven los `ojos`, en el orden de `columnas`.
+    fn a_la_vista(&self, ojos: &[Ojo]) -> Vec<usize> {
+        let mut vistas = Vec::new();
+        for &(c, r) in ojos {
+            for cx in (c.x - r).div_euclid(CELDA)..=(c.x + r).div_euclid(CELDA) {
+                for cy in (c.y - r).div_euclid(CELDA)..=(c.y + r).div_euclid(CELDA) {
+                    vistas.extend(self.rejilla.get(&(cx, cy)).into_iter().flatten().filter(|&&i| crate::nucleo::cerca(c, self.columnas[i].1, r)));
+                }
+            }
+        }
+        vistas.sort_unstable();
+        vistas.dedup();
+        vistas
+    }
+
+    fn dentro_de(&self, n: &Nucleo, plaza: u32) -> &[u64] {
+        let todos = self.dentro.get_or_init(|| {
+            let mut m = BTreeMap::<u32, Vec<u64>>::new();
+            for h in n.heroes() {
+                if let Ubicacion::Asentamiento(a) = h.heroe.presencia.ubicacion {
+                    m.entry(a).or_default().push(h.heroe.id);
+                }
+            }
+            m
+        });
+        todos.get(&plaza).map_or(&[], Vec::as_slice)
+    }
+
+    fn version_de_heroe(&self, n: &Nucleo, h: u64) -> Option<u64> {
+        let version = || n.heroe(h).map_or(0, |h| h.heroe.escuadras.iter().map(|s| n.version_de(Clase::Escuadra, s.id)).fold(n.version_de(Clase::Heroe, h.heroe.id), u64::max));
+        Some(*self.heroes.get(&h)?.get_or_init(version))
+    }
 }
 
 /// Lo que se ve desde una perspectiva en un instante.
@@ -76,8 +170,7 @@ pub struct Mirada<'n> {
     n: &'n Nucleo,
     faccion: Option<u32>,
     t: Instante,
-    /// Todas las columnas con su posición en `t`: se calcula una vez por perspectiva y no una por sesión (4H T6).
-    columnas: Vec<(&'n Ejercito, Punto)>,
+    de_todas: Arc<DeTodas<'n>>,
     /// Los ojos propios y los de los aliados en `t`: centro y alcance.
     ojos: Vec<Ojo>,
     /// Las columnas propias: las de la Facción o, sin bandera, en las que va el héroe.
@@ -94,41 +187,19 @@ pub struct Mirada<'n> {
     informes: BTreeMap<u64, &'n InformeDePlaza>,
     /// Las plazas ajenas cuyas órdenes de mercado ve la Facción por un informe de órdenes de su taberna (tanda 69 §7), una vez por perspectiva y no por plaza.
     con_informe_de_ordenes: BTreeSet<u64>,
-    /// Las demás Facciones (5H), con la clave y el sello de su forma pública: una vez por perspectiva y no por sesión; cada sesión manda las que nombra lo que ve.
-    publicas: Vec<(u32, Clave, Sello)>,
-    /// El sello del directorio de las Facciones (2026-10-29): la huella de lo que lleva y cuántas son. Una vez por perspectiva.
-    directorio: Sello,
     /// Los Aedas itinerantes que se ven ahora, con su posición (6G): una vez por perspectiva y no por sesión.
     aedas: Vec<(&'n tecnologia::itinerantes::AedaItinerante, Punto)>,
-    /// Por columna, en el orden de `columnas` (2026-11-05, escalado): si la ven los ojos y su id, una vez por perspectiva; de la ajena, su tramo visible y su forma avistada, la primera vez
-    /// que una sesión los pide y compartidos por todas las de la perspectiva (las sesiones se reconcilian en paralelo: de ahí los `OnceLock`).
-    vista_col: Vec<bool>,
-    ids_col: Vec<OnceLock<String>>,
+    /// Las columnas propias y las que ven los ojos (su sitio en [`DeTodas::columnas`], en orden): las que pueden salir en la vista de una sesión de la perspectiva.
+    candidatas: Vec<usize>,
+    /// Las columnas que ven los ojos, una vez por perspectiva (2026-11-05, escalado) y, por cada una, su tramo visible y su forma avistada si es ajena, la primera vez que una sesión los pide y
+    /// compartidos por todas las de la perspectiva (las sesiones se reconcilian en paralelo: de ahí los `OnceLock`).
+    vistas: Vec<usize>,
     tramo_col: Vec<OnceLock<Vec<Vertice>>>,
     avistado_col: Vec<OnceLock<pb::Ejercito>>,
     /// Lo propio de cada sitio ([`Mirada::propias_de`]), proyectado una vez por perspectiva.
     propias_hechas: Mutex<BTreeMap<(Clase, u64), Arc<Vec<(pb::TipoEntidad, String, Cuerpo)>>>>,
     /// Las aristas de la red con algún extremo explorado y la huella de las rutas vigentes, una vez por perspectiva.
     red: OnceLock<(Vec<&'n Arista>, u64)>,
-}
-
-/// El sello del directorio de las Facciones ([`propios::directorio_facciones`]): la huella de lo que lleva de cada una y cuántas son. No usa la versión de la Facción, que cambia con
-/// cosas que el directorio no lleva (la experiencia, las solicitudes...).
-fn huella_del_directorio(n: &Nucleo) -> Sello {
-    let e = n.estado();
-    let texto = |h: u64, t: &str| t.bytes().fold(mezclar(h, t.len() as u64), |h, b| mezclar(h, u64::from(b)));
-    let mut h = 0xcbf2_9ce4_8422_2325;
-    for x in e.politica.facciones.iter() {
-        h = mezclar(h, u64::from(x.id));
-        let s = &x.sigilo;
-        for t in [&x.nombre, &s.forma, &s.campo, &s.emblema, &s.color_primario, &s.color_secundario, &s.color_emblema, &s.orla, &s.color_orla] {
-            h = texto(h, t);
-        }
-        for y in [u64::from(n.nivel_de_faccion(x.id)), x.sin_marca().count() as u64, u64::from(x.derrota.is_some()), u64::from(n.es_faccion_de_bots(x.id))] {
-            h = mezclar(h, y);
-        }
-    }
-    Sello(h, e.politica.facciones.iter().count() as i64)
 }
 
 /// Las Facciones que comparten visión con `f` (alianza o vasallaje, en cualquier dirección: §5.2).
@@ -141,13 +212,6 @@ fn cuenta_de(n: &Nucleo, viewer: u64) -> Option<&str> {
     n.estado().militar.heroes.get(&viewer).map(|h| h.cuenta.as_str())
 }
 
-/// ¿Va algún héroe de la `cuenta` en la columna? Para el héroe de la sesión de esa cuenta es lo mismo que preguntar si él es el héroe de la sesión de algún participante (`audiencia::principal`),
-/// sin buscarlo: el de un héroe de campo se busca entre todos los héroes, y esto se pregunta por cada columna ajena del rectángulo en cada muestreo de cada sesión (4H T6).
-fn va_en(n: &Nucleo, e: &Ejercito, cuenta: &str) -> bool {
-    let est = n.estado();
-    e.columna.participantes.iter().filter_map(|p| est.militar.heroes.get(&p.heroe)).any(|h| h.cuenta == cuenta)
-}
-
 /// Anota una ficha si no hay una más reciente (en un mismo instante gana la última), como `Memoria::anotar`.
 fn anotar(fichas: &mut BTreeMap<Sitio, Ficha>, faccion: u32, s: Sitio, datos: DatosSitio, en: Instante) {
     if datos.faccion != faccion && fichas.get(&s).is_none_or(|f| en >= f.conocido_en) {
@@ -157,26 +221,32 @@ fn anotar(fichas: &mut BTreeMap<Sitio, Ficha>, faccion: u32, s: Sitio, datos: Da
 
 impl<'n> Mirada<'n> {
     pub fn de(n: &'n Nucleo, perspectiva: Perspectiva) -> Self {
+        Self::con(n, perspectiva, Arc::new(DeTodas::de(n)))
+    }
+
+    /// La de `perspectiva` con lo de todas ya calculado: en un muestreo, una vez para todas las perspectivas.
+    pub fn con(n: &'n Nucleo, perspectiva: Perspectiva, de_todas: Arc<DeTodas<'n>>) -> Self {
         let (e, t) = (n.estado(), n.ahora());
         let mem = &e.memoria;
         let faccion = match perspectiva {
             Perspectiva::Faccion(f) => Some(f),
             Perspectiva::Heroe(_) => None,
         };
-        let propias: BTreeSet<u64> = e
-            .ejercitos
-            .values()
-            .filter(|x| match perspectiva {
-                Perspectiva::Faccion(f) => x.columna.faccion == Some(f),
-                Perspectiva::Heroe(h) => cuenta_de(n, h).is_some_and(|c| va_en(n, x, c)),
-            })
-            .map(|x| x.id)
-            .collect();
+        let propias: BTreeSet<u64> = match perspectiva {
+            Perspectiva::Faccion(f) => de_todas.de_faccion.get(&f),
+            Perspectiva::Heroe(h) => cuenta_de(n, h).and_then(|c| de_todas.de_cuenta.get(c)),
+        }
+        .cloned()
+        .unwrap_or_default();
         let grupo: Vec<u32> = faccion.into_iter().chain(faccion.map(|f| aliados(n, f)).unwrap_or_default()).collect();
-        let columnas: Vec<(&Ejercito, Punto)> = e.ejercitos.values().map(|x| (x, x.posicion_en(t))).collect();
+        let columnas = &de_todas.columnas;
+        let mias: Vec<usize> = de_todas.indices(&propias).collect();
+        // Las columnas que miran: las propias y las de los aliados (las de la Facción ya son las propias).
+        let mut miran: Vec<usize> = mias.iter().copied().chain(grupo.iter().filter(|&&f| Some(f) != faccion).filter_map(|f| de_todas.de_faccion.get(f)).flat_map(|c| de_todas.indices(c))).collect();
+        miran.sort_unstable();
+        miran.dedup();
         // Una columna que entró con todo en un lugar ni ve ni la ven hasta que vuelve al mapa (Niebla_De_Guerra §2.3; revisión del 2026-11-29, hallazgo 101).
-        let mut ojos: Vec<Ojo> =
-            columnas.iter().filter(|(x, _)| n.en_el_mapa(x.id) && (propias.contains(&x.id) || x.columna.faccion.is_some_and(|f| grupo.contains(&f)))).map(|&(x, p)| (p, n.radio_de_vista(x))).collect();
+        let mut ojos: Vec<Ojo> = miran.into_iter().filter(|&i| de_todas.en_el_mapa[i]).map(|i| (columnas[i].1, n.radio_de_vista(columnas[i].0))).collect();
         for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion)) {
             ojos.push((a.posicion, a.radio));
             ojos.extend(a.economia.avanzadas.iter().filter(|v| v.operativa()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
@@ -227,20 +297,19 @@ impl<'n> Mirada<'n> {
         }
         let con_informe_de_ordenes = faccion.map(|f| n.plazas_con_ordenes_informadas(f, t)).unwrap_or_default();
         let niebla = celdas.as_ref().zip(visibles.as_ref()).map(|(c, v)| vision::niebla_proyectada(c, v));
-        let mias: Vec<(u64, Punto)> = columnas.iter().filter(|(x, _)| propias.contains(&x.id)).map(|&(x, p)| (x.id, p)).collect();
-        let suelo = mias.iter().map(|&(id, _)| id).zip(n.faccion_del_suelo(&mias.iter().map(|&(_, p)| p).collect::<Vec<_>>())).collect();
-        let publicas = e.politica.facciones.iter().map(|f| f.id).filter(|&f| Some(f) != faccion).map(|f| (f, (pb::TipoEntidad::Faccion as i32, ids::faccion(f)), Sello(n.version_de(Clase::Faccion, u64::from(f)), 0))).collect();
+        let suelo = mias.iter().map(|&i| columnas[i].0.id).zip(n.faccion_del_suelo(&mias.iter().map(|&i| columnas[i].1).collect::<Vec<_>>())).collect();
         let ve = |p: Punto| ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r));
         let aedas = e.aedas.iter().map(|a| (a, a.plan.as_ref().and_then(|x| x.posicion_en(t)).unwrap_or(a.posicion))).filter(|&(_, p)| ve(p)).collect();
-        let directorio = huella_del_directorio(n);
-        let vista_col = columnas.iter().map(|&(x, p)| n.en_el_mapa(x.id) && ve(p)).collect();
-        let ids_col = columnas.iter().map(|_| OnceLock::new()).collect();
-        let (tramo_col, avistado_col) = (columnas.iter().map(|_| OnceLock::new()).collect(), columnas.iter().map(|_| OnceLock::new()).collect());
+        let vistas = de_todas.a_la_vista(&ojos);
+        debug_assert!(vistas.iter().copied().eq((0..columnas.len()).filter(|&i| de_todas.en_el_mapa[i] && ve(columnas[i].1))), "la rejilla ve lo mismo que mirar todas las columnas");
+        let mut candidatas: Vec<usize> = mias.iter().chain(&vistas).copied().collect();
+        candidatas.sort_unstable();
+        candidatas.dedup();
+        let (tramo_col, avistado_col) = (vistas.iter().map(|_| OnceLock::new()).collect(), vistas.iter().map(|_| OnceLock::new()).collect());
         Mirada {
             n,
             faccion,
             t,
-            columnas,
             ojos,
             propias,
             suelo,
@@ -249,15 +318,14 @@ impl<'n> Mirada<'n> {
             fichas,
             informes,
             con_informe_de_ordenes,
-            publicas,
-            directorio,
             aedas,
-            vista_col,
-            ids_col,
+            candidatas,
+            vistas,
             tramo_col,
             avistado_col,
             propias_hechas: Mutex::new(BTreeMap::new()),
             red: OnceLock::new(),
+            de_todas,
         }
     }
 
@@ -279,29 +347,36 @@ impl<'n> Mirada<'n> {
         let mut v: Vec<Visible<'_>> = Vec::new();
         // Las Facciones que nombra lo que se ve (para su forma pública, 5H).
         let mut nombradas: Vec<u32> = Vec::new();
-        let cuenta = viewer.and_then(|h| cuenta_de(n, h));
-        let propia = |x: &Ejercito| self.propias.contains(&x.id) || cuenta.is_some_and(|c| va_en(n, x, c));
+        // Las columnas en las que va algún héroe de la cuenta de la sesión son suyas aunque no sean de la perspectiva.
+        let suyas = viewer.and_then(|h| cuenta_de(n, h)).and_then(|c| self.de_todas.de_cuenta.get(c));
+        let propia = |x: &Ejercito| self.propias.contains(&x.id) || suyas.is_some_and(|s| s.contains(&x.id));
 
         // Columnas: las propias, enteras; las ajenas que se ven, con su tramo (sin las que una batalla aparta: la batalla las sustituye).
-        let mut heroes: BTreeSet<u64> = BTreeSet::new();
-        for (i, &(x, p)) in self.columnas.iter().enumerate() {
+        let mut heroes: Vec<u64> = Vec::new();
+        let mut candidatas = std::borrow::Cow::Borrowed(&self.candidatas);
+        if let Some(mas) = suyas.filter(|s| !s.is_subset(&self.propias)) {
+            let c = candidatas.to_mut();
+            c.extend(self.de_todas.indices(mas));
+            c.sort_unstable();
+            c.dedup();
+        }
+        for &i in candidatas.iter() {
+            let (x, p) = self.de_todas.columnas[i];
             if !rect.contiene(p) {
                 continue;
             }
-            let id = || self.ids_col[i].get_or_init(|| ids::ejercito(x.id)).clone();
+            let id = x.id;
             if propia(x) {
-                let id = id();
                 // De quién es el suelo que pisa (`territorioPorEjercito`): entra en el sello, así que la columna vuelve a viajar cuando cruza una frontera.
                 let suelo = self.suelo.get(&x.id).copied().unwrap_or_else(|| n.faccion_del_suelo(&[p])[0]);
                 v.push(visible(pb::TipoEntidad::Ejercito, id, Sello(x.version, suelo.map_or(0, |f| i64::from(f) + 1)), move || {
                     Some(Cuerpo::Ejercito(pb::Ejercito { territorio_faccion_id: Some(suelo.map(ids::faccion).unwrap_or_default()), ..propios::ejercito(n, x) }))
                 }));
-            } else if !x.en_batalla && self.vista_col[i] {
-                let id = id();
-                let tramo = self.tramo_con(&x.plan, x.version, tiene.get(&(pb::TipoEntidad::Ejercito as i32, id.clone())), || self.tramo_de_columna(i).clone());
+            } else if let Some(k) = self.vistas.binary_search(&i).ok().filter(|_| !x.en_batalla) {
+                let tramo = self.tramo_con(&x.plan, x.version, tiene.get(&(pb::TipoEntidad::Ejercito as i32, id)), || self.tramo_de_columna(k).clone());
                 let sello = Sello(x.version, tramo.as_ref().map_or_else(|v| *v, |t| t.last().map_or(0, |v| v.en)));
                 nombradas.extend(x.columna.faccion);
-                v.push(visible(pb::TipoEntidad::Ejercito, id, sello, move || Some(Cuerpo::Ejercito(self.avistado_col[i].get_or_init(|| self.ejercito_avistado(x, self.tramo_de_columna(i))).clone()))));
+                v.push(visible(pb::TipoEntidad::Ejercito, id, sello, move || Some(Cuerpo::Ejercito(self.avistado_col[k].get_or_init(|| self.ejercito_avistado(x, self.tramo_de_columna(k))).clone()))));
             } else {
                 continue;
             }
@@ -331,7 +406,7 @@ impl<'n> Mirada<'n> {
             if !rect.contiene(p) {
                 continue;
             }
-            let id = ids::caravana(c.id);
+            let id = c.id;
             let version = n.version_de(Clase::Caravana, c.id);
             // La que vuelve a casa lleva en `destino` la plaza de la que viene: no es de la Facción de esa plaza (revisión del 2026-11-29, hallazgo 102).
             if de_la_faccion(Some(c.origen)) || (c.estado != EstadoCaravana::Retornando && de_la_faccion(c.destino)) || propias_adjunta(e, c, &self.propias) {
@@ -343,7 +418,7 @@ impl<'n> Mirada<'n> {
                 let plan = c.plan.clone().filter(|_| matches!(c.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando)).unwrap_or_default();
                 // La caravana grande llama la atención a 60 u: hasta ahí se ve su tramo.
                 let grande: Option<Vec<Ojo>> = atencion.then(|| self.ojos.iter().map(|&(o, r)| (o, r.max(radios::CARAVANA_GRANDE))).collect());
-                let tramo = self.tramo(&plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id.clone())), grande.as_deref().unwrap_or(&self.ojos));
+                let tramo = self.tramo(&plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id)), grande.as_deref().unwrap_or(&self.ojos));
                 let sello = Sello(version, tramo.as_ref().map_or_else(|v| *v, |t| t.last().map_or(0, |v| v.en)));
                 nombradas.extend(e.asentamientos.get(&u64::from(c.origen)).map(|a| a.faccion));
                 v.push(visible(pb::TipoEntidad::Caravana, id, sello, move || Some(Cuerpo::Caravana(self.caravana_avistada(c, p, &plan, grande.as_deref().unwrap_or(&self.ojos))))));
@@ -361,12 +436,12 @@ impl<'n> Mirada<'n> {
             if !rect.contiene(p) {
                 continue;
             }
-            let (id, version) = (ids::caravana(k.id), n.version_de(Clase::Caravana, k.id));
+            let (id, version) = (k.id, n.version_de(Clase::Caravana, k.id));
             if propia {
                 v.push(visible(pb::TipoEntidad::Caravana, id, Sello(version, 0), move || Some(Cuerpo::Caravana(propios::caravana_de_fundacion(n, k)))));
             } else if vuelve && self.ve(p) {
                 let crate::estado_fundacion::Situacion::Retornando(plan) = &k.situacion else { continue };
-                let tramo = self.tramo(plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id.clone())), &self.ojos);
+                let tramo = self.tramo(plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id)), &self.ojos);
                 let sello = Sello(version, tramo.as_ref().map_or_else(|v| *v, |t| t.last().map_or(0, |v| v.en)));
                 nombradas.extend(k.faccion);
                 v.push(visible(pb::TipoEntidad::Caravana, id, sello, move || Some(Cuerpo::Caravana(self.fundacion_avistada(k, p, plan)))));
@@ -396,7 +471,7 @@ impl<'n> Mirada<'n> {
             let dentro = dentro_de == Some(a.id);
             if dentro || (rect.contiene(a.posicion) && (duena || self.ve(a.posicion))) {
                 vistos.insert(Sitio::Plaza(a.id));
-                let id = ids::asentamiento(a.id);
+                let id = a.id;
                 if duena {
                     v.extend(self.propia_a_la_puerta(viewer, a).unwrap_or_else(|| self.propias_de(Clase::Asentamiento, a.id, a.version)));
                 } else if dentro {
@@ -424,9 +499,9 @@ impl<'n> Mirada<'n> {
                     if dentro {
                         // La misma copia con la planta, con otro sello: llega al entrar y se va al salir.
                         let (madre, pid) = (a.id, p.id);
-                        let clave = (pb::TipoEntidad::Pueblo as i32, ids::pueblo(pid));
+                        let clave = (pb::TipoEntidad::Pueblo as i32, pid);
                         suyos.retain(|x| x.clave != clave);
-                        suyos.push(visible(pb::TipoEntidad::Pueblo, ids::pueblo(pid), Sello(version, 1), move || pueblo_desde_dentro(n, madre, pid, duena)));
+                        suyos.push(visible(pb::TipoEntidad::Pueblo, pid, Sello(version, 1), move || pueblo_desde_dentro(n, madre, pid, duena)));
                     }
                     v.extend(suyos);
                 }
@@ -446,36 +521,38 @@ impl<'n> Mirada<'n> {
             vistos.insert(Sitio::Avanzada(x.id));
             v.extend(self.avanzada_avistada(None, x, n.version_de(Clase::Avanzada, x.id), None));
         }
-        for (&s, f) in self.fichas.iter().filter(|(s, f)| !vistos.contains(s) && rect.contiene(f.datos.posicion)) {
-            let id = id_de_sitio(s);
+        // Lo que la Facción sabe de cada sitio que no ve ahora, esté o no en el rectángulo (2026-12-07): con el mapa cerrado o mirando a otra parte, la crónica, los avisos y la taberna
+        // siguen teniendo el nombre y la ficha de cada plaza conocida.
+        for (&s, f) in self.fichas.iter().filter(|(s, _)| !vistos.contains(s)) {
             let d = &f.datos;
             nombradas.push(d.faccion);
             let sello = Sello(u64::from(d.faccion) << 32 | u64::from(d.nivel) << 2 | d.estado as u64, f.conocido_en ^ d.radio.rotate_left(20));
-            v.push(visible(pb::TipoEntidad::FichaConocida, id.clone(), sello, move || Some(Cuerpo::FichaConocida(ficha_conocida(s, id.clone(), f)))));
+            v.push(visible(pb::TipoEntidad::FichaConocida, numero_de_sitio(s), sello, move || Some(Cuerpo::FichaConocida(ficha_conocida(s, id_de_sitio(s), f)))));
         }
 
-        // La intel de la taberna: las Miradas de la Facción mientras enfrían su zona (las de los aliados solo prestan sus ojos) y sus Informes de plaza, con su fecha.
+        // La intel de la taberna: las Miradas de la Facción mientras enfrían su zona (las de los aliados solo prestan sus ojos) y sus Informes de plaza, con su fecha. Lo comprado va siempre,
+        // esté o no en el rectángulo (2026-12-07): son pocas y la taberna las enseña con el mapa cerrado.
         if let Some(f) = self.faccion {
-            for m in e.memoria.miradas.iter().filter(|m| m.faccion == f && m.libre_en > t && rect.contiene(m.centro)) {
-                v.push(visible(pb::TipoEntidad::MiradaIntel, ids::mirada(m.id), Sello(m.id, m.libre_en), move || Some(Cuerpo::Mirada(mirada_intel(m)))));
+            for m in e.memoria.miradas.iter().filter(|m| m.faccion == f && m.libre_en > t) {
+                v.push(visible(pb::TipoEntidad::MiradaIntel, m.id, Sello(m.id, m.libre_en), move || Some(Cuerpo::Mirada(mirada_intel(m)))));
             }
-            for (&id, &i) in self.informes.iter().filter(|(_, i)| rect.contiene(i.posicion)) {
-                v.push(visible(pb::TipoEntidad::InformePlaza, ids::asentamiento(id), Sello(0, i.conocido_en), move || Some(Cuerpo::Informe(informe_de_plaza(id, i)))));
+            for (&id, &i) in &self.informes {
+                v.push(visible(pb::TipoEntidad::InformePlaza, id, Sello(0, i.conocido_en), move || Some(Cuerpo::Informe(informe_de_plaza(id, i)))));
             }
         }
 
         // Campamentos de bandidos que se ven ahora (sin memoria: aparecen y desaparecen).
         for b in e.combate.bandidos.values().filter(|b| rect.contiene(b.posicion) && self.ve(b.posicion)) {
-            v.push(visible(pb::TipoEntidad::CampamentoBandidos, ids::bandidos(b.id), Sello(n.version_de(Clase::Bandidos, b.id), 0), move || Some(Cuerpo::CampamentoBandidos(propios::campamento_bandidos(n, b)))));
+            v.push(visible(pb::TipoEntidad::CampamentoBandidos, b.id, Sello(n.version_de(Clase::Bandidos, b.id), 0), move || Some(Cuerpo::CampamentoBandidos(propios::campamento_bandidos(n, b)))));
         }
 
         // Los Aedas itinerantes que se ven ahora (6G; Niebla §5.4), redactados como una columna ajena: dónde están, el tramo visible de su plan si van de camino (con el horizonte corto que el
         // muestreo renueva) y la plaza en que están parados; nunca adónde van, hasta cuándo se quedan ni dónde estuvieron. No son de nadie ni una clase del registro (6D, duda 7): su sello sale de su
         // plan o de su estancia.
         for &(a, p) in self.aedas.iter().filter(|(_, p)| rect.contiene(*p)) {
-            let id = ids::aeda(a.id);
+            let id = u64::from(a.id);
             let (plan_, huella) = (a.plan.clone().unwrap_or_default(), huella_de_aeda(a));
-            let tramo = self.tramo(&plan_, huella, tiene.get(&(pb::TipoEntidad::Aeda as i32, id.clone())), &self.ojos);
+            let tramo = self.tramo(&plan_, huella, tiene.get(&(pb::TipoEntidad::Aeda as i32, id)), &self.ojos);
             let sello = Sello(huella, tramo.as_ref().map_or_else(|v| *v, |t| t.last().map_or(0, |v| v.en)));
             v.push(visible(pb::TipoEntidad::Aeda, id, sello, move || Some(Cuerpo::AedaItinerante(self.aeda_avistado(a, p, &plan_)))));
         }
@@ -484,14 +561,10 @@ impl<'n> Mirada<'n> {
         let suyo = |c: u32| viewer.and_then(|h| n.heroe(h)).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Mercenarios(c) || h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c)));
         for (c, puerta) in n.puertas_de_campamentos() {
             if rect.contiene(puerta) && (suyo(c) || self.celdas.as_ref().is_some_and(|m| m.explorado_en(puerta))) {
-                // Quién está dentro es de lo de dentro, como el tablón: de fuera no se ve (decisión del autor del 2026-11-29, hallazgo 104).
-                let de_fuera = move || {
-                    interior::campamento(n, c).map(|mut p| {
-                        (p.presentes_ids, p.residentes_ids, p.prestamos_ids) = (vec![], vec![], vec![]);
-                        Cuerpo::CampamentoMercenarios(p)
-                    })
-                };
-                v.push(visible(pb::TipoEntidad::CampamentoMercenarios, ids::campamento(c), Sello(n.version_de(Clase::Campamento, u64::from(c)), 0), de_fuera));
+                // Desde fuera, solo lo que se pinta en el mapa (tanda 5 de tráfico, 2026-12-07): dónde está, de qué origen son sus tiendas y sus edificios. Su mercado, su tablón, sus fondos y
+                // quién está dentro son de lo de dentro (`CAMPAMENTO`), como ya lo era quién está (decisión del autor del 2026-11-29, hallazgo 104).
+                let de_fuera = move || interior::campamento_de_fuera(n, c).map(Cuerpo::CampamentoMercenarios);
+                v.push(visible(pb::TipoEntidad::CampamentoMercenarios, u64::from(c), Sello(n.version_de(Clase::Campamento, u64::from(c)), 0), de_fuera));
             }
         }
 
@@ -500,17 +573,19 @@ impl<'n> Mirada<'n> {
             let suya = self.faccion.is_some_and(|f| [b.ticket.atacante.faccion, b.ticket.defensor.faccion].contains(&Some(f)));
             if rect.contiene(b.punto) && (suya || self.ve(b.punto)) {
                 nombradas.extend([b.ticket.atacante.faccion, b.ticket.defensor.faccion].into_iter().flatten());
-                v.push(visible(pb::TipoEntidad::Batalla, n.uuid_de_batalla(b.id), Sello(n.version_de(Clase::Batalla, b.id), 0), move || Some(Cuerpo::Batalla(propios::batalla(n, b, propios::Espectador::Heroe(viewer))))));
+                v.push(visible(pb::TipoEntidad::Batalla, b.id, Sello(n.version_de(Clase::Batalla, b.id), 0), move || Some(Cuerpo::Batalla(propios::batalla(n, b, propios::Espectador::Heroe(viewer))))));
             }
         }
 
         // Héroes ajenos: los que van en una columna de la vista y los que están dentro de la plaza donde está él; solo lo público. El suyo está entero en `HEROE`.
         if let Some(Ubicacion::Asentamiento(a)) = viewer.and_then(|h| n.heroe(h)).map(|h| h.heroe.presencia.ubicacion) {
-            heroes.extend(n.heroes().filter(|h| h.heroe.presencia.ubicacion == Ubicacion::Asentamiento(a)).map(|h| h.heroe.id));
+            heroes.extend(self.de_todas.dentro_de(n, a));
         }
-        for h in heroes.into_iter().filter(|&h| Some(h) != viewer).filter_map(|h| n.heroe(h)) {
-            let version = h.heroe.escuadras.iter().map(|s| n.version_de(Clase::Escuadra, s.id)).fold(n.version_de(Clase::Heroe, h.heroe.id), u64::max);
-            v.push(visible(pb::TipoEntidad::Heroe, ids::heroe(h.heroe.id), Sello(version, 0), move || Some(Cuerpo::Heroe(heroe_publico(n, h.heroe.id)))));
+        heroes.sort_unstable();
+        heroes.dedup();
+        for h in heroes.into_iter().filter(|&h| Some(h) != viewer) {
+            let Some(version) = self.de_todas.version_de_heroe(n, h) else { continue };
+            v.push(visible(pb::TipoEntidad::Heroe, h, Sello(version, 0), move || Some(Cuerpo::Heroe(heroe_publico(n, h)))));
         }
 
         // La zona de la Facción, fundida: el contorno de la unión de las zonas recortadas de sus plazas (las de la misma Facción se solapan), con los huecos que rodea sin reclamar.
@@ -518,7 +593,7 @@ impl<'n> Mirada<'n> {
             let plazas: Vec<&crate::estado::Asentamiento> = n.plazas_de(f).collect();
             if !plazas.is_empty() {
                 let version = plazas.iter().map(|a| a.version).max().unwrap_or(0);
-                v.push(visible(pb::TipoEntidad::ZonaFaccion, ids::faccion(f), Sello(version, plazas.len() as i64), move || Some(Cuerpo::ZonaFaccion(zona_faccion(n, f)))));
+                v.push(visible(pb::TipoEntidad::ZonaFaccion, u64::from(f), Sello(version, plazas.len() as i64), move || Some(Cuerpo::ZonaFaccion(zona_faccion(n, f)))));
             }
         }
 
@@ -537,14 +612,14 @@ impl<'n> Mirada<'n> {
             let huella = *huella;
             let aristas: Vec<&Arista> = exploradas.iter().copied().filter(|a| arista_en(a, |p| rect.contiene(p))).collect();
             if !aristas.is_empty() {
-                v.push(visible(pb::TipoEntidad::RedCaminos, "red".into(), Sello(huella, aristas.len() as i64), move || Some(Cuerpo::RedCaminos(red_caminos(n, &aristas, propia)))));
+                v.push(visible(pb::TipoEntidad::RedCaminos, 0, Sello(huella, aristas.len() as i64), move || Some(Cuerpo::RedCaminos(red_caminos(n, &aristas, propia)))));
             }
         }
 
         // Las relaciones activas entre Facciones son públicas (5D): las ve cualquiera, sin niebla ni rectángulo, como en `FACCION`. Una que se rompe sale de la vista.
         for r in e.politica.relaciones.activas() {
             nombradas.extend([r.a, r.b]);
-            v.push(visible(pb::TipoEntidad::RelacionPolitica, ids::relacion(r.id), Sello(n.version_de(Clase::Relacion, r.id), 0), move || Some(Cuerpo::Relacion(propios::relacion(n, r)))));
+            v.push(visible(pb::TipoEntidad::RelacionPolitica, r.id, Sello(n.version_de(Clase::Relacion, r.id), 0), move || Some(Cuerpo::Relacion(propios::relacion(n, r)))));
         }
         // Las demás Facciones que nombra lo que se ve (sus columnas, caravanas, plazas, pueblos, avanzadas, fichas y batallas, y las relaciones y los títulos, que son públicos), en su forma pública
         // (5H): nombre, sigilo, nivel, reputación, dirigentes, ciudadanos, solicitudes y Liga, sin niebla. La propia va entera en `FACCION`. Su clave y su sello se calculan una vez por perspectiva.
@@ -552,16 +627,14 @@ impl<'n> Mirada<'n> {
         nombradas.dedup();
         // Sin bandera, todas (2026-10-27, pedido del autor): son las Facciones a las que puede pedir el ingreso. Quien no tiene Facción mira solo con su héroe: son pocas sesiones.
         let todas = self.faccion.is_none();
-        for (f, clave, sello) in self.publicas.iter().filter(|(f, _, _)| todas || nombradas.binary_search(f).is_ok()) {
+        for (f, clave, sello) in self.de_todas.publicas.iter().filter(|(f, _, _)| Some(*f) != self.faccion && (todas || nombradas.binary_search(f).is_ok())) {
             let f = *f;
-            v.push(Visible { clave: clave.clone(), sello: *sello, cuerpo: Box::new(move || Some(Cuerpo::Faccion(propios::faccion_publica(n, f)))) });
+            v.push(Visible { clave: *clave, sello: *sello, cuerpo: Box::new(move || Some(Cuerpo::Faccion(propios::faccion_publica(n, f)))) });
         }
-        // Y el directorio de todas, en ligero (2026-10-29, pedido del autor): con Facción, también las que no nombra lo que ve. Solo vuelve a viajar si cambia lo que lleva.
-        v.push(visible(pb::TipoEntidad::DirectorioFacciones, propios::ID_DIRECTORIO_FACCIONES.into(), self.directorio, move || Some(Cuerpo::DirectorioFacciones(propios::directorio_facciones(n)))));
         // Los títulos de prestigio son públicos (5F): los ve cualquiera, como las relaciones. Uno que desaparece sale de la vista.
         for x in &e.politica.titulos {
             nombradas.push(x.poseedor);
-            v.push(visible(pb::TipoEntidad::Titulo, x.id.clave().into(), Sello(n.version_de(Clase::Titulo, x.id.indice()), 0), move || Some(Cuerpo::Titulo(propios::titulo(n, x)))));
+            v.push(visible(pb::TipoEntidad::Titulo, x.id.indice(), Sello(n.version_de(Clase::Titulo, x.id.indice()), 0), move || Some(Cuerpo::Titulo(propios::titulo(n, x)))));
         }
         v
     }
@@ -570,7 +643,7 @@ impl<'n> Mirada<'n> {
     fn ordenes_activas(&self, plaza: u64) -> impl Iterator<Item = Visible<'_>> + '_ {
         let n = self.n;
         n.estado().comercio.libro.ordenes.iter().filter(move |o| u64::from(o.asentamiento) == plaza && o.estado == EstadoOrden::Activa).map(move |o| {
-            visible(pb::TipoEntidad::OrdenMercado, ids::orden_de_mercado(o.id), Sello(n.version_de(Clase::OrdenMercado, o.id), 0), move || Some(Cuerpo::OrdenMercado(propios::orden_de_mercado(n, o))))
+            visible(pb::TipoEntidad::OrdenMercado, o.id, Sello(n.version_de(Clase::OrdenMercado, o.id), 0), move || Some(Cuerpo::OrdenMercado(propios::orden_de_mercado(n, o))))
         })
     }
 
@@ -583,7 +656,7 @@ impl<'n> Mirada<'n> {
             return None;
         }
         let interior = n.version_interior(a.id)?;
-        Some(vec![visible(pb::TipoEntidad::Asentamiento, ids::asentamiento(a.id), Sello(a.version, interior as i64 + 1), move || {
+        Some(vec![visible(pb::TipoEntidad::Asentamiento, a.id, Sello(a.version, interior as i64 + 1), move || {
             let Some((_, _, Cuerpo::Asentamiento(ficha))) = propios::proyectar(n, propios::Espectador::Heroe(None), Clase::Asentamiento, a.id).existen.into_iter().next() else { return None };
             let (eco, tendencia) = (&a.economia, &a.economia.tendencia);
             let almacen = asentamiento::recurso::TODOS.iter().map(|&r| (r.nombre().to_owned(), propios::existencia(&eco.almacen, r, Some(tendencia)))).collect();
@@ -610,9 +683,9 @@ impl<'n> Mirada<'n> {
         Ok(calcular())
     }
 
-    /// El tramo visible de la columna `i` de `columnas`, calculado una vez por perspectiva.
-    fn tramo_de_columna(&self, i: usize) -> &Vec<Vertice> {
-        self.tramo_col[i].get_or_init(|| tramo_visible(&self.columnas[i].0.plan, self.t, radios::HORIZONTE_MS, &self.ojos))
+    /// El tramo visible de la columna `k` de `vistas`, calculado una vez por perspectiva.
+    fn tramo_de_columna(&self, k: usize) -> &Vec<Vertice> {
+        self.tramo_col[k].get_or_init(|| tramo_visible(&self.de_todas.columnas[self.vistas[k]].0.plan, self.t, radios::HORIZONTE_MS, &self.ojos))
     }
 
     /// Lo propio de una clase (las mismas entidades que en `FACCION`: la ficha de la plaza; el pueblo, la avanzada y sus obras).
@@ -627,9 +700,9 @@ impl<'n> Mirada<'n> {
         });
         (0..hecha.len())
             .map(|k| {
-                let (tipo, eid) = (hecha[k].0, hecha[k].1.clone());
-                let hecha = hecha.clone();
-                visible(tipo, eid, Sello(version, 0), move || Some(hecha[k].2.clone()))
+                // Lo propio de un sitio lleva su número: la plaza; el pueblo o la avanzada y su obra.
+                let (tipo, hecha) = (hecha[k].0, hecha.clone());
+                visible(tipo, id, Sello(version, 0), move || Some(hecha[k].2.clone()))
             })
             .collect()
     }
@@ -669,7 +742,7 @@ impl<'n> Mirada<'n> {
             faccion_id: e.asentamientos.get(&u64::from(c.origen)).map(|a| ids::faccion(a.faccion)),
             posicion: Some(punto(p)),
             plan: (!tramo.is_empty()).then(|| plan(&Plan::nuevo(plan_.generacion, tramo))),
-            escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty(),
+            escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty() || !c.escolta_mercenarios.is_empty(),
             recursos_avistados: recursos,
             ..Default::default()
         }
@@ -712,9 +785,10 @@ impl<'n> Mirada<'n> {
             let tipo = p.nombre_de_tipo().to_owned();
             let nodo = p.nodo().map(ids::nodo).unwrap_or_default();
             let rebano = p.rebano.as_ref().map(|r| (r.especie.clone(), r.cabezas));
+            let nombre = p.nombre.clone();
             // La cría sube las cabezas sin cambiar la versión del pueblo: las cabezas enteras van en el sello, así que el rebaño vuelve a viajar cuando cambia.
             let sello = Sello(version, rebano.as_ref().map_or(0, |r| r.1 / 1_000));
-            return vec![visible(pb::TipoEntidad::Pueblo, ids::pueblo(pid), sello, move || {
+            return vec![visible(pb::TipoEntidad::Pueblo, pid, sello, move || {
                 Some(Cuerpo::Pueblo(pb::Pueblo {
                     id: ids::pueblo(pid),
                     version,
@@ -726,13 +800,14 @@ impl<'n> Mirada<'n> {
                     // El rebaño de una aldea ganadera se ve también desde fuera (decisión del autor del 2026-11-25): Conquest pinta sus vacas.
                     rebano_especie: rebano.as_ref().map(|r| r.0.clone()),
                     rebano_cabezas: rebano.as_ref().map(|r| r.1),
+                    nombre: nombre.clone(),
                     ..Default::default()
                 }))
             })];
         }
         let nodo = p.nodo().map(ids::nodo);
         let tipo = if p.es_aldea() { pb::TipoObra::ObraAldea } else { pb::TipoObra::ObraPueblo };
-        vec![visible(pb::TipoEntidad::ObraDeMapa, ids::obra(pid), Sello(version, 0), move || {
+        vec![visible(pb::TipoEntidad::ObraDeMapa, pid, Sello(version, 0), move || {
             Some(Cuerpo::Obra(pb::ObraDeMapa { id: ids::obra(pid), version, asentamiento_madre_id: madre_id.clone(), tipo: tipo as i32, posicion: Some(punto(pos)), nodo_id: nodo.clone(), ..Default::default() }))
         })]
     }
@@ -750,7 +825,7 @@ impl<'n> Mirada<'n> {
                 _ => None,
             };
             let madre_id = madre_id.clone();
-            v.push(visible(pb::TipoEntidad::Avanzada, ids::avanzada(vid), Sello(version, i64::from(estilo.is_some())), move || {
+            v.push(visible(pb::TipoEntidad::Avanzada, vid, Sello(version, i64::from(estilo.is_some())), move || {
                 Some(Cuerpo::Avanzada(pb::Avanzada {
                     id: ids::avanzada(vid),
                     version,
@@ -773,7 +848,7 @@ impl<'n> Mirada<'n> {
                 asentamiento::avanzadas::TipoObra::Reparar => pb::TipoObra::ObraReparacion,
             } as i32;
             let destino = (o.tipo != asentamiento::avanzadas::TipoObra::Construir).then(|| ids::avanzada(vid));
-            v.push(visible(pb::TipoEntidad::ObraDeMapa, ids::obra(vid), Sello(version, 0), move || {
+            v.push(visible(pb::TipoEntidad::ObraDeMapa, vid, Sello(version, 0), move || {
                 Some(Cuerpo::Obra(pb::ObraDeMapa { id: ids::obra(vid), version, asentamiento_madre_id: madre_id.clone(), tipo, posicion: Some(punto(pos)), destino_id: destino.clone(), ..Default::default() }))
             }));
         }
@@ -849,6 +924,7 @@ pub fn pueblo_desde_dentro(n: &Nucleo, madre: u64, pid: u64, de_su_faccion: bool
             batalla_id: propios::batalla_sobre(n, Ubicacion::Pueblo(pid)),
             rebano_especie: p.rebano.as_ref().map(|r| r.especie.clone()),
             rebano_cabezas: p.rebano.as_ref().map(|r| r.cabezas),
+            nombre: p.nombre.clone(),
             ..Default::default()
         }
     };
@@ -882,13 +958,20 @@ pub fn heroe_publico(n: &Nucleo, id: u64) -> pb::Heroe {
         femenino: propios::aspecto_de_heroe(n, id).0,
         avatar: Some(propios::aspecto_de_heroe(n, id).1),
         nivel: h.heroe.nivel,
-        equipamiento: Some(propios::equipamiento(&r.objetos, &h.heroe.equipo)),
+        equipamiento: Some(solo_que_pieza(propios::equipamiento(&r.objetos, &h.heroe.equipo))),
         herido_hasta_ms: h.heroe.herido_hasta,
         // Su ciudadanía es pública (decisión del autor del 2026-10-27): la dice su Facción en `ciudadanos_ids` y así se sabe también de un héroe que se ve sin columna.
         faccion_id: h.faccion.map(ids::faccion),
         escuadras_que_lleva: h.heroe.escuadras.iter().filter(|s| matches!(s.contenedor, Contenedor::Ejercito(_))).map(escuadra_que_lleva).collect(),
         ..mercenarios::del_heroe(n, id, false)
     }
+}
+
+/// Del equipo de otro héroe, qué pieza lleva en cada hueco (tanda 5 de tráfico, 2026-12-07): es lo que viste su modelo en el mapa y lo que dice su ficha; sus cifras de forja, su precio y su
+/// tipo no los usa nadie y viajaban con cada pieza.
+fn solo_que_pieza(e: pb::Equipamiento) -> pb::Equipamiento {
+    let p = |x: Option<pb::ItemInstancia>| x.map(|i| pb::ItemInstancia { item_definition_id: i.item_definition_id, ..Default::default() });
+    pb::Equipamiento { arma: p(e.arma), casco: p(e.casco), torso: p(e.torso), guantes: p(e.guantes), pantalones: p(e.pantalones), botas: p(e.botas), montura: p(e.montura) }
 }
 
 /// Una Mirada de la Facción, abierta o enfriando su zona.
@@ -938,6 +1021,15 @@ pub(crate) fn informe_de_plaza(id: u64, i: &InformeDePlaza) -> pb::InformePlaza 
 }
 
 /// El id de un sitio recordado en el contrato: `as-N`, `pueblo-N` o `av-N`.
+/// El número de la ficha de un sitio en la vista: las de plazas, pueblos y avanzadas son de una misma clase del contrato.
+fn numero_de_sitio(s: Sitio) -> u64 {
+    match s {
+        Sitio::Plaza(x) => x << 2,
+        Sitio::Pueblo(x) => x << 2 | 1,
+        Sitio::Avanzada(x) => x << 2 | 2,
+    }
+}
+
 fn id_de_sitio(s: Sitio) -> String {
     match s {
         Sitio::Plaza(x) => ids::asentamiento(x),

@@ -1,6 +1,6 @@
 //! El ticket de una batalla de Unity y sus incorporaciones en el contrato 05 (`BattleTicket`, `IncorporacionBatalla`; 4H T4): lo que BronzeAge le manda a un servidor de batalla y lo que ven los
 //! combatientes en `Batalla.ticket`. El ticket de `combate::ciclo` lleva lo que se congeló al abrir (los bandos, el nivel, la experiencia y la moral de cada escuadra, la plaza de un asedio); lo que no
-//! puede cambiar mientras dura la batalla —el héroe, sus atributos y la carga de una caravana apartada— se lee del estado al proyectar.
+//! puede cambiar mientras dura la batalla —el héroe, sus atributos, su comandante si va en un Séquito (su contrato no acaba mientras combate) y la carga de una caravana apartada— se lee del estado al proyectar.
 //!
 //! El héroe sale con su clase (la de su arma), su equipo real (las piezas forjadas con sus cifras en `estadisticas`, D13) y en `atributos_efectivos` la base de su clase más sus puntos (D16:
 //! lo del equipo lo suma Conquest); las versiones de `CLASES_HEROE` y de `OBJETOS` van en `version_catalogo_heroe` y `version_catalogo_objetos`.
@@ -72,6 +72,7 @@ fn participante(n: &Nucleo, p: &Participante) -> pb::BattleParticipantSnapshot {
         }),
         escuadras: p.escuadras.iter().map(|e| escuadra(n, e)).collect(),
         sigilo: Some(sigilo_de(n, p.faccion)),
+        comandante_id: n.estado().comandante_de(p.heroe).map(ids::heroe),
     }
 }
 
@@ -130,7 +131,12 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
                 caravanas: caravanas.iter().map(en_juego).collect(),
             })
         }
-        Contexto::CampamentoBandidos { campamento, punto: p } => Tipo::CampamentoBandidos(pb::ContextoCampamentoBandidos { campamento_id: ids::bandidos(u64::from(*campamento)), punto: Some(punto(*p)) }),
+        // (el nivel, del campamento, que sigue en pie mientras dura la batalla)
+        Contexto::CampamentoBandidos { campamento, punto: p } => Tipo::CampamentoBandidos(pb::ContextoCampamentoBandidos {
+            campamento_id: ids::bandidos(u64::from(*campamento)),
+            punto: Some(punto(*p)),
+            nivel: n.campamento_de_bandidos(u64::from(*campamento)).map_or(0, |c| u32::from(c.nivel)),
+        }),
         Contexto::SaqueoPueblo { pueblo, punto: p } => {
             // Lo que el pueblo no deja llevarse: la fracción protegida de la capacidad de su almacén, del recurso que extrae.
             let e = n.estado();

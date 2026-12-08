@@ -6,6 +6,7 @@ use crate::asentamiento::{Asentamiento, Evento, Exterior};
 use crate::catalogo::Tipo;
 use crate::datos::{Reglas, UNO};
 use crate::edificio::{Edificio, Edificios, Estado, Mejora};
+use crate::poblacion::PoliticaAlimentaria;
 use crate::recurso::{Costo, Recurso, N};
 use base::{Instante, Mil, MS_POR_MINUTO};
 
@@ -413,7 +414,7 @@ impl Asentamiento {
         true
     }
 
-    /// `pausarConsumo` (2026-11-10): pausa o reanuda el consumo de un bien de `BIENES_DE_CONSUMO` (el trigo no está y nunca se pausa). `Err(())` si el bien no se pausa;
+    /// `pausarConsumo` (2026-11-10): pausa o reanuda el consumo de un bien de `BIENES_DE_CONSUMO` (el trigo incluido, desde Consumo_Y_Saciedad §4). `Err(())` si el bien no se pausa;
     /// `Ok(false)` si ya estaba así. La lista queda en el orden del bloque.
     pub fn pausar_consumo(&mut self, r: &Reglas, recurso: Recurso, pausado: bool) -> Result<bool, ()> {
         if !r.poblacion.bienes.iter().any(|b| b.recurso == recurso) {
@@ -430,6 +431,25 @@ impl Asentamiento {
         let orden = |x: &Recurso| r.poblacion.bienes.iter().position(|b| b.recurso == *x);
         self.consumo_pausado.sort_by_key(orden);
         Ok(true)
+    }
+
+    /// Elige la política alimentaria (Economia_Construccion §9.2). Tras cada cambio hay que esperar `POLITICAS_ALIMENTARIAS.enfriamientoMinutos` antes del siguiente; el primero
+    /// de una plaza fundada o conquistada es libre. `Err` lleva el instante en que se podrá cambiar; `Ok(false)` es la política que ya tenía (no toca el plazo).
+    pub fn elegir_politica_alimentaria(&mut self, r: &Reglas, ahora: Instante, politica: PoliticaAlimentaria) -> Result<bool, Instante> {
+        if politica == self.politica_alimentaria {
+            return Ok(false);
+        }
+        let libre_desde = self.politica_alimentaria_cambiada_en.map(|t| t + r.poblacion.alimentaria.enfriamiento_minutos * MS_POR_MINUTO);
+        if let Some(t) = libre_desde.filter(|&t| ahora < t) {
+            return Err(t);
+        }
+        (self.politica_alimentaria, self.politica_alimentaria_cambiada_en) = (politica, Some(ahora));
+        Ok(true)
+    }
+
+    /// La conquista devuelve la política alimentaria a Normal y borra el plazo del cambio (como la pausa de consumo).
+    pub fn restablecer_politica_alimentaria(&mut self) {
+        (self.politica_alimentaria, self.politica_alimentaria_cambiada_en) = (PoliticaAlimentaria::Normal, None);
     }
 
     /// `calibrarReservaManual`: `clamp(round(valor), 0, reservaManualMaxima)`.

@@ -17,7 +17,10 @@ Es el dueño de sus escuadrones: **los escuadrones son del Héroe, no del asenta
 Héroe que maneja un programa en vez de una persona (2026-10-04, D52-D58). Nace como cualquiera, dentro de un campamento de mercenarios (Doc 1.9b), y juega por los mismos comandos que un humano; ninguna Facción nace asentada ni es «NPC» (Doc 1.3, 5.15.6). En batalla lo maneja la IA de Conquest.
 
 ## Mercenario contratado
-Héroe bot que un cargo de una Facción humana contrata en el tablón de un campamento de mercenarios (Doc 7). Es **ciudadano con marca** (temporal o permanente) de esa Facción mientras dura el contrato: nunca Rey ni cargo, no deja la Facción por su cuenta y solo ataca o se une a un ejército con la orden que se lo permite.
+Héroe que **crea y mueve el juego** (sin cuenta ni jugador detrás, 2026-12-03; Doc 7.9) y que un cargo de una Facción humana contrata en el tablón de un campamento de mercenarios (Doc 7). Es **ciudadano con marca** (temporal o permanente) de esa Facción mientras dura el contrato, y su contrato cuelga de una **plaza** (Doc 7.3): nunca Rey ni cargo, no deja la Facción por su cuenta y solo ataca o se une a un ejército con la orden que se lo permite, que el juego cumple por él. No tiene economía propia (Doc 7.10). Ningún jugador ni cuenta se ofrece como mercenario.
+
+## Séquito
+Los hasta cuatro mercenarios que un **jugador** lleva a sus órdenes (Doc 7.8, 2026-12-02): contratados por él con un **contrato personal**, que paga él y no los hace miembros de su Facción, o **cedidos** por su Facción de entre sus permanentes. Solo les manda ese jugador, su **comandante**. Las plazas las abre su **Mando**, una carrera aparte del nivel del héroe (1 plaza, 2 con Mando 10, 3 con 25 y 4 con 50), y cada pareja de comandante y mercenario tiene su **lealtad**, que abarata sus contratos personales. Por defecto cada uno va **con su comandante** («Contigo»). El comandante elige y fija el equipo de cada uno (con piezas suyas en préstamo, que vuelven a su mochila o a su consigna) y su loadout, y puede juramentar a uno para que su contrato no venza nunca.
 
 ## Columna personal
 Un Héroe solo, moviéndose por el mapa. Nace cuando sale de su residencia por su cuenta (Doc 1.10), lleve tropas o no. Es la misma ENTIDAD que un Ejército en el motor, pero **no es un Ejército** a efectos de reglas: elige destino libremente y lo rectifica cuando quiera, no puede llevar caravanas adjuntas, y nadie puede unirse a ella: dos viajeros que se cruzan no forman un ejército por sí solos, aunque tres o más sí pueden organizar uno en campo (Doc 5.12.1, 5.14.4).
@@ -88,7 +91,7 @@ La despensa general de un asentamiento es su **almacén** (`Asentamiento.almacen
 El **Granero** es un edificio que amplía solo la capacidad de **trigo**, mucho más que un Almacén (Doc 4.2.1). No confundir con el **rol** de especialización de un asentamiento que se dedica a producir trigo, que también se llama granero, junto a Aserradero, Cuenca Minera, Dehesa y Ciudad (`typescript-final:Consideraciones/Fase_0_5_Definicion_Especializacion_y_Cupos.md` §4): uno es un edificio; el otro, la vocación de un asentamiento entero.
 
 ## Asentamiento
-Unidad territorial con zona de influencia, edificios (auto-construidos), población NPC (Pesants/Artesanos/Nobleza), y cargos LOCALES (Gobernador, Tesorero, General, Maestro de Obras, Sacerdote, Maestro de Caravanas). Pertenece a 1 y SOLO 1 Facción. Una Facción puede tener muchos asentamientos.
+Unidad territorial con zona de influencia, edificios (auto-construidos), población NPC (Pesants/Artesanos/Nobleza), y cargos LOCALES (Gobernador, Tesorero, General, Maestro de Obras, Maestro de Caravanas). Pertenece a 1 y SOLO 1 Facción. Una Facción puede tener muchos asentamientos.
 
 ## Nivel de asentamiento / Obra de ascenso
 El nivel de un asentamiento (1 a 5) **no sube solo**. Cuando cumple los requisitos del nivel siguiente, su **Gobernador** puede pedir la subida: paga del almacén del asentamiento el coste de una **obra de ascenso**, y el nivel sube cuando la obra termina. Solo se puede pedir con cupo de la Facción libre (la solvencia en el nivel nuevo es, desde el 2026-11-10, una advertencia que no bloquea); si lo conquistan a mitad de obra, la obra se pierde (Doc 4.5). Distinto del nivel de Facción (sube por experiencia) y del nivel interno de un edificio.
@@ -121,7 +124,6 @@ Título dinámico de PRESTIGIO (no cargo mecánico nuevo) otorgado al Rey de la 
 - **Tesorero:** gestión económica (acuerdos de trueque + Mercado).
 - **General:** mando militar del asentamiento.
 - **Maestro de Obras:** gestiona prioridades de auto-construcción, bonus de tiempos de construcción.
-- **Sacerdote:** acelerador de aparición de nobleza + bonificación de felicidad.
 - **Maestro de Caravanas:** da, cambia y cancela los encargos de las caravanas de su plaza (el Tesorero y el Gobernador también pueden; sin políticas propias).
 
 ## Población NPC: Pesants / Artesanos / Nobleza

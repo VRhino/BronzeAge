@@ -136,41 +136,41 @@ mod pruebas {
     #[test]
     fn la_racion_de_marcha_es_un_cuarto_y_acampada_una_decima_de_eso() {
         let r = r();
-        // 100 soldados y 2 héroes a ración entera: 100 × 0,15 + 2 × 0,5 = 16.
-        assert_eq!(racion_columna(&r, 100, 2, Estado::Marchando), 4_000, "un cuarto de 16");
-        assert_eq!(racion_columna(&r, 100, 2, Estado::Estacionada), 400, "una décima de eso, nunca cero");
-        assert_eq!(racion_guarnicion(&r, 100), 15_000, "la guarnición come la ración entera");
-        assert_eq!(racion_columna(&r, 0, 1, Estado::Estacionada), 13, "un héroe solo acampado: 0,5 × 0,025");
+        // 100 soldados y 2 héroes a ración entera: 100 × 0,015 + 2 × 0,05 = 1,6.
+        assert_eq!(racion_columna(&r, 100, 2, Estado::Marchando), 400, "un cuarto de 1,6");
+        assert_eq!(racion_columna(&r, 100, 2, Estado::Estacionada), 40, "una décima de eso, nunca cero");
+        assert_eq!(racion_guarnicion(&r, 100), 1_500, "la guarnición come la ración entera");
+        assert_eq!(racion_columna(&r, 0, 1, Estado::Estacionada), 1, "un héroe solo acampado: 0,05 × 0,025 = 1,25 milésimas, que redondean a 1");
         assert_eq!(racion_columna(&r, 100, 2, Estado::Apartada), 0, "apartada por una batalla, no come");
     }
 
     #[test]
     fn los_ejemplos_numericos_del_canon_5_11_y_5_13() {
         let r = r();
-        // Tropa prestada completa de un campamento (85 soldados) más su héroe: ≈ 3,3 de trigo por minuto en marcha.
+        // Tropa prestada completa de un campamento (85 soldados) más su héroe: ≈ 0,33 de trigo por minuto en marcha.
         let prestada = racion_columna(&r, 85, 1, Estado::Marchando);
-        assert_eq!(prestada, 3_313);
-        // 1.333 unidades a velocidad ligera (30) son 44 minutos y 146 de trigo: los 350 de víveres sobran.
+        assert_eq!(prestada, 331);
+        // 1.333 unidades a velocidad ligera (30) son 44 minutos y 14,6 de trigo: los 35 de víveres sobran.
         let minutos = 1_333_000 / 30_000;
         assert_eq!(minutos, 44);
-        assert_eq!(prestada * minutos / 1_000, 145, "≈ 146 en el trayecto de 44,4 min");
-        // La hueste de leva (14 escuadras de 25 = 350 hombres) vacía un carro de 500 en unos 38 minutos.
+        assert_eq!(prestada * minutos / 1_000, 14, "≈ 14,6 en el trayecto de 44,4 min");
+        // La hueste de leva (14 escuadras de 25 = 350 hombres) vacía un carro de 500 en unos 381 minutos (el carro no se escaló).
         let hueste = racion_guarnicion(&r, 350) / 4; // en marcha, sin héroe
-        assert_eq!(500_000 / hueste, 38);
-        // Dos escuadrones de élite (24 hombres) aguantan unas nueve horas con un carro.
+        assert_eq!(500_000 / hueste, 381);
+        // Dos escuadrones de élite (24 hombres) aguantan unas 92 horas con un carro.
         let elite = racion_guarnicion(&r, 24) / 4;
-        assert_eq!(500_000 / elite / 60, 9);
+        assert_eq!(500_000 / elite / 60, 92);
     }
 
     #[test]
     fn los_viveres_entran_en_unidades_enteras_y_se_acaban_cuando_lo_exacto_llega_a_cero() {
         // EE-3: lo comido va al resto (el valor exacto del ritmo); lo que entra de un almacén va en unidades enteras.
         let r = r();
-        let mut v = viveres(&r, 1, 350_000, 0);
-        anotar_consumo(&mut v, 0, 1_813);
-        assert_eq!(v.valor_en(10 * MIN), 350_000 - 18_130);
-        assert_eq!(base::entero_arriba(v.valor_en(10 * MIN)), 332_000, "se ven 332: la unidad que se está comiendo sigue hasta acabarse");
-        assert_eq!(llenar_en_unidades(&mut v, 10 * MIN, 100_000), 18_000, "de los 18,13 que faltan entran 18 enteros");
+        let mut v = viveres(&r, 1, 35_000, 0);
+        anotar_consumo(&mut v, 0, 181);
+        assert_eq!(v.valor_en(10 * MIN), 35_000 - 1_810);
+        assert_eq!(base::entero_arriba(v.valor_en(10 * MIN)), 34_000, "se ven 34: la unidad que se está comiendo sigue hasta acabarse");
+        assert_eq!(llenar_en_unidades(&mut v, 10 * MIN, 100_000), 1_000, "de los 1,81 que faltan entra 1 entero");
         assert!(v.maximo.unwrap() - v.valor_en(10 * MIN) < base::UNIDAD, "y faltando menos de una unidad ya están llenos");
         // Se acaban en el mismo instante que el ritmo exacto: el hambre no se adelanta ni se retrasa.
         let fin = se_acaban_en(&v, 10 * MIN).unwrap();
@@ -180,22 +180,22 @@ mod pruebas {
     #[test]
     fn la_capacidad_de_los_viveres_es_la_suma_de_la_de_sus_heroes() {
         let r = r();
-        assert_eq!(capacidad_viveres(&r, 1), 350_000);
-        assert_eq!(capacidad_viveres(&r, 4), 1_400_000);
+        assert_eq!(capacidad_viveres(&r, 1), 35_000);
+        assert_eq!(capacidad_viveres(&r, 4), 140_000);
         let v = viveres(&r, 2, 5_000_000, 0);
-        assert_eq!(v.valor_en(0), 700_000, "se topa a la capacidad");
-        assert_eq!(v.maximo, Some(700_000));
+        assert_eq!(v.valor_en(0), 70_000, "se topa a la capacidad");
+        assert_eq!(v.maximo, Some(70_000));
     }
 
     #[test]
     fn el_consumo_vacia_los_viveres_y_el_evento_cae_en_el_instante_exacto() {
         let r = r();
-        let mut v = viveres(&r, 1, 350_000, 0);
+        let mut v = viveres(&r, 1, 35_000, 0);
         assert_eq!(se_acaban_en(&v, 0), None, "sin consumo nunca se acaban");
-        let consumo = racion_columna(&r, 25, 1, Estado::Marchando); // (3.750 + 500) / 4 = 1.062,5 → 1.063
-        assert_eq!(consumo, 1_063);
+        let consumo = racion_columna(&r, 25, 1, Estado::Marchando); // (375 + 50) / 4 = 106,25 → 106
+        assert_eq!(consumo, 106);
         anotar_consumo(&mut v, 0, consumo);
-        assert_eq!(v.valor_en(10 * MIN), 350_000 - 10_630);
+        assert_eq!(v.valor_en(10 * MIN), 35_000 - 1_060);
         let fin = se_acaban_en(&v, 0).unwrap();
         assert_eq!(v.valor_en(fin), 0);
         assert!(v.valor_en(fin - 1) > 0, "el instante es el primero con 0 víveres");
@@ -206,42 +206,42 @@ mod pruebas {
     #[test]
     fn cambiar_el_ritmo_no_da_saltos_ni_pierde_lo_consumido() {
         let r = r();
-        let mut v = viveres(&r, 1, 350_000, 0);
-        anotar_consumo(&mut v, 0, 1_000);
+        let mut v = viveres(&r, 1, 35_000, 0);
+        anotar_consumo(&mut v, 0, 100);
         let a = v.valor_en(100 * MIN);
-        assert_eq!(a, 250_000);
-        anotar_consumo(&mut v, 100 * MIN, 100); // se acampa
-        assert_eq!(v.valor_en(100 * MIN), 250_000);
-        assert_eq!(v.valor_en(110 * MIN), 249_000);
+        assert_eq!(a, 25_000);
+        anotar_consumo(&mut v, 100 * MIN, 10); // se acampa
+        assert_eq!(v.valor_en(100 * MIN), 25_000);
+        assert_eq!(v.valor_en(110 * MIN), 24_900);
     }
 
     #[test]
     fn llenar_toma_lo_que_cabe_y_no_mas_de_lo_ofrecido() {
         let r = r();
-        let mut v = viveres(&r, 1, 100_000, 0);
-        assert_eq!(llenar(&mut v, 0, 1_000_000), 250_000, "hasta el tope");
-        assert_eq!(v.valor_en(0), 350_000);
+        let mut v = viveres(&r, 1, 10_000, 0);
+        assert_eq!(llenar(&mut v, 0, 1_000_000), 25_000, "hasta el tope");
+        assert_eq!(v.valor_en(0), 35_000);
         assert_eq!(llenar(&mut v, 0, 5_000), 0, "ya está lleno");
-        anotar_consumo(&mut v, 0, 1_000);
-        assert_eq!(llenar(&mut v, 10 * MIN, 4_000), 4_000, "solo lo que ofrece la fuente");
-        assert_eq!(v.valor_en(10 * MIN), 350_000 - 10_000 + 4_000);
+        anotar_consumo(&mut v, 0, 100);
+        assert_eq!(llenar(&mut v, 10 * MIN, 400), 400, "solo lo que ofrece la fuente");
+        assert_eq!(v.valor_en(10 * MIN), 35_000 - 1_000 + 400);
         assert_eq!(llenar(&mut v, 10 * MIN, -3), 0);
     }
 
     #[test]
     fn pasar_a_viveres_va_del_carro_a_los_viveres_y_nunca_al_reves() {
         let r = r();
-        let mut v = viveres(&r, 1, 300_000, 0);
+        let mut v = viveres(&r, 1, 30_000, 0);
         let mut carga = Carga::new();
-        carga.insert(Recurso::Trigo, 80_000);
+        carga.insert(Recurso::Trigo, 8_000);
         carga.insert(Recurso::Madera, 10_000);
-        assert_eq!(pasar_a_viveres(&mut carga, &mut v, 0, 30_000), 30_000);
-        assert_eq!((v.valor_en(0), carga[&Recurso::Trigo]), (330_000, 50_000));
-        assert_eq!(pasar_a_viveres(&mut carga, &mut v, 0, 1_000_000), 20_000, "min(pedido, trigo, hueco): el hueco son 20");
-        assert_eq!((v.valor_en(0), carga[&Recurso::Trigo]), (350_000, 30_000));
+        assert_eq!(pasar_a_viveres(&mut carga, &mut v, 0, 3_000), 3_000);
+        assert_eq!((v.valor_en(0), carga[&Recurso::Trigo]), (33_000, 5_000));
+        assert_eq!(pasar_a_viveres(&mut carga, &mut v, 0, 1_000_000), 2_000, "min(pedido, trigo, hueco): el hueco son 2");
+        assert_eq!((v.valor_en(0), carga[&Recurso::Trigo]), (35_000, 3_000));
         assert_eq!(pasar_a_viveres(&mut carga, &mut v, 0, 5_000), 0);
         let mut v2 = viveres(&r, 1, 0, 0);
-        assert_eq!(pasar_a_viveres(&mut carga, &mut v2, 0, 1_000_000), 30_000);
+        assert_eq!(pasar_a_viveres(&mut carga, &mut v2, 0, 1_000_000), 3_000);
         assert!(!carga.contains_key(&Recurso::Trigo), "vaciado el trigo, la clave desaparece");
         assert_eq!(carga[&Recurso::Madera], 10_000, "lo demás no se toca");
     }
@@ -249,11 +249,11 @@ mod pruebas {
     #[test]
     fn la_capacidad_cambia_sin_perder_lo_que_hay_y_topando() {
         let r = r();
-        let mut v = viveres(&r, 2, 700_000, 0);
+        let mut v = viveres(&r, 2, 70_000, 0);
         con_capacidad(&mut v, 0, capacidad_viveres(&r, 3));
-        assert_eq!((v.valor_en(0), v.maximo), (700_000, Some(1_050_000)));
+        assert_eq!((v.valor_en(0), v.maximo), (70_000, Some(105_000)));
         con_capacidad(&mut v, 0, capacidad_viveres(&r, 1));
-        assert_eq!((v.valor_en(0), v.maximo), (350_000, Some(350_000)));
+        assert_eq!((v.valor_en(0), v.maximo), (35_000, Some(35_000)));
     }
 
     #[test]

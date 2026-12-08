@@ -99,7 +99,7 @@ impl Prep {
     /// Una columna de administración de la cuenta (con su héroe de campo): (columna, héroe).
     fn columna(&mut self, cuenta: &str, faccion: u32, p: Punto) -> (u64, u64) {
         let t = self.n.ahora();
-        let id = self.n.crear_ejercito(t, cuenta, faccion, p, 500, 100_000).unwrap();
+        let id = self.n.crear_ejercito(t, cuenta, faccion, p, 500, 10_000).unwrap();
         (id, self.n.ejercito(id).unwrap().columna.lider)
     }
     /// Funda una plaza de la cuenta en `p` con una columna de fundación, y la cuenta tiene en ella un Gobernador de oficio (5E: sus órdenes de plaza pasan la matriz real).
@@ -176,11 +176,11 @@ async fn un_jugador_nuevo_crea_su_heroe_pide_tropa_sale_del_campamento_y_marcha_
     // El equipo y el almacén de objetos (2026-11-12): se quita la montura, la guarda en su almacén de objetos (reside en el campamento) y un hueco que no existe no se traduce.
     let (_, r) = dar(&mut carla, "o2a", orden::Cuerpo::DesequiparObjeto(pb::OrdenDesequiparObjeto { hueco: s("montura") })).await;
     aceptada(&r);
-    let (_, r) = dar(&mut carla, "o2b", orden::Cuerpo::GuardarObjeto(pb::OrdenGuardarObjeto { casilla: 0, cantidad: 1 })).await;
+    let (_, r) = dar(&mut carla, "o2b", orden::Cuerpo::GuardarObjeto(pb::OrdenGuardarObjeto { casilla: 1, cantidad: 1 })).await;
     aceptada(&r);
     let (_, r) = dar(&mut carla, "o2c", orden::Cuerpo::SacarObjeto(pb::OrdenSacarObjeto { casilla: 0, cantidad: 1 })).await;
     aceptada(&r);
-    let (_, r) = dar(&mut carla, "o2d", orden::Cuerpo::EquiparObjeto(pb::OrdenEquiparObjeto { casilla: 0 })).await;
+    let (_, r) = dar(&mut carla, "o2d", orden::Cuerpo::EquiparObjeto(pb::OrdenEquiparObjeto { casilla: 1 })).await;
     aceptada(&r);
     let (_, r) = dar(&mut carla, "o2e", orden::Cuerpo::DesequiparObjeto(pb::OrdenDesequiparObjeto { hueco: s("anillo") })).await;
     assert_eq!(rechazo(&r), "orden.forma_invalida");

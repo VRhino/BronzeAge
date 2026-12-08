@@ -133,16 +133,12 @@ const SERVICIOS = {
   // Una tarea que termina sola: sin puerto. La semilla la elige POST /api/mundo.
   'generar-mundo': { tipo: 'tarea', con: () => ({ args: [String(mundo.semilla)] }) },
   // `BOTS_REGISTROS` (2026-11-03, aviso de los bots): la ruta absoluta de `partidas/`. Los bots guardan sus registros dentro de cada partida
-  // (`partidas/<nombre>/bots.json` y `mercs.json`), así que borrar la partida los borra con ella; `servicio-bots.json` y `servicio-mercs.json` van en esa carpeta.
+  // (`partidas/<nombre>/bots.json`), así que borrar la partida los borra con ella; `servicio-bots.json` va en esa carpeta.
   'bronzeage-bots': { tipo: 'backend', secretos: ['CODIGO_REGISTRO_BOTS', 'BOTS_TOKEN'], con: (p, P) => ({ env: { BOTS_PUERTO: p, BOTS_SERVIDOR: `http://localhost:${P['bronzeage-servidor']}`, BOTS_REGISTROS: PARTIDAS } }) },
-  // Los bots mercenarios (2026-11-02): el mismo ejecutable de bots en un segundo proceso, con `BOTS_POBLACION=mercenarios` (en .claude/launch.json),
-  // su propio puerto de control y el mismo servidor, token y código de registro que los libres (los secretos los pone `secreto()`, no launch.json). Los dos comparten carpeta y `target` de cargo:
-  // si cambia el código de los bots, conviene parar los dos antes de arrancar (en Windows un ejecutable en marcha no se puede reemplazar).
-  'bronzeage-bots-mercenarios': { tipo: 'backend', secretos: ['CODIGO_REGISTRO_BOTS', 'BOTS_TOKEN'], con: (p, P) => ({ env: { BOTS_PUERTO: p, BOTS_SERVIDOR: `http://localhost:${P['bronzeage-servidor']}`, BOTS_REGISTROS: PARTIDAS } }) },
-  // El admin lee el control de los libres de `BOTS_URL` y el de los mercenarios de `MERCS_URL` (sin ella, ws://localhost:4001/control).
+  // El admin lee el control de los libres de `BOTS_URL`.
   'bronzeage-admin': { tipo: 'cliente', con: (p, P) => ({ args: VITE(p), env: {
     BACKEND_URL: `http://localhost:${P['bronzeage-servidor']}`, BOTS_URL: `ws://localhost:${P['bronzeage-bots']}/control`,
-    MERCS_URL: `ws://localhost:${P['bronzeage-bots-mercenarios']}/control`, PANEL_URL: `http://localhost:${PUERTO}` } }) },
+    PANEL_URL: `http://localhost:${PUERTO}` } }) },
   // Con la red abierta escucha en todas las interfaces, para que otro equipo lo abra por la IP de este (llama al motor en esa misma IP, puerto 7878).
   'bronzeage-cliente-jugador': { tipo: 'cliente', con: (p, P) => ({ args: [...VITE(p), ...(red.abierta ? ['--host', '0.0.0.0'] : [])], env: { BACKEND_URL: `http://localhost:${P['bronzeage-servidor']}` } }) },
 };
@@ -558,7 +554,7 @@ document.querySelector('#r-otro button').onclick=e=>navigator.clipboard.writeTex
 pintarRed();setInterval(pintarRed,5000);
 // ───── Inicio: el estado de un vistazo y los botones de siempre ─────
 const NOMBRES={'bronzeage-servidor':'Servidor del mundo','bronzeage-lanzador':'Lanzador de batallas','generar-mundo':'Generar mundo','bronzeage-bots':'Bots',
-  'bronzeage-bots-mercenarios':'Bots mercenarios','bronzeage-admin':'Admin web','bronzeage-cliente-jugador':'Cliente jugador (web)'};
+  'bronzeage-admin':'Admin web','bronzeage-cliente-jugador':'Cliente jugador (web)'};
 let P=null,M=null,RED=null,ESTADO=[]; // lo último de /api/partidas, /api/mundo, /api/red y /api/estado
 function paso(ul,color,titulo,texto,accion){
   const li=document.createElement('li');li.innerHTML='<span class="dot"></span><b></b><span class="est"></span>';

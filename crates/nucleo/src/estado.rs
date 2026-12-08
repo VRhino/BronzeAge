@@ -345,7 +345,17 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// anteriores ya no se leen.
 /// BAN71: BAN70 con los primeros contactos de la visión (2026-11-29, revisión del motor, hallazgo 7): `Estado::contactos_vision`, tras los contratos. BAN70 y
 /// anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN71";
+/// BAN72: BAN71 con lo comido, las necesidades y la saciedad del último paso en la tendencia de cada plaza (2026-12-02, comida de la plaza): tras lo consumido
+/// (`codec_economia`). BAN71 y anteriores ya no se leen.
+/// BAN73: BAN72 con el Séquito (2026-12-02, entrada 82): el contrato lleva su contratante (Facción o héroe), el cargo con que se firmó es opcional y la espera de recontrato y lo valorable se
+/// guardan por contratante; la marca `sequito` y el objetivo `heroe` son nuevos. BAN72 y anteriores ya no se leen.
+/// BAN74: BAN73 con los mercenarios del motor (2026-12-03, entrada 85): el contrato es de plaza o personal y lleva sus premios, su retención y su juramento; se guardan la consigna, las
+/// elecciones de pieza y los «Contigo», y el héroe sin cuenta es del motor. BAN73 y anteriores ya no se leen.
+/// BAN75: BAN74 con la comida y logística v2.1 (2026-12-05, entrada 86): cada plaza guarda su política alimentaria con el instante del último cambio y la ventana de
+/// cobertura de 15 minutos; el carro de acarreo guarda su última salida; los cargos ya no llevan Sacerdote. BAN74 y anteriores ya no se leen.
+/// BAN76: BAN75 con las peticiones del playtest del 2026-12-07 (entrada 87): el pueblo extractor y la aldea guardan su nombre; la caravana, los mercenarios que van en ella
+/// (`escolta_mercenarios`), y la ubicación de un héroe puede ser una caravana. BAN75 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN76";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -736,6 +746,18 @@ pub enum SucesoContrato {
     VenceOrden,
     /// Un umbral de la medalla Leal de un permanente, contado desde su firma.
     Leal,
+    /// El plazo de la propuesta de cesión abierta del mercenario (`Cesion::hasta`).
+    VenceCesion,
+    /// Un aviso al comandante de que su contrato personal vence en las horas de `avisosHoras`; se reconoce por lo que falta para `Contrato::vence`.
+    Aviso,
+    /// El mercenario del motor sin contrato aún no está en su campamento: reintenta volver, o comprueba que ha llegado.
+    Volver,
+    /// El mercenario del motor da el paso que toca para cumplir su orden: lo despierta una orden nueva, la llegada de su columna, el fin de una batalla suya o un reintento.
+    Conducta,
+    /// El mercenario del motor con la orden «Contigo» no ha podido seguir a su comandante, o va de camino: reintenta, o comprueba que ha llegado (`Contigo::cita` guarda el instante vigente).
+    Seguir,
+    /// El plazo de la pieza que quien manda está eligiendo (`Eleccion::vence`): pasado, se pone sola la del peor hueco.
+    VenceEleccion,
 }
 
 /// Qué cita de una tecnología descubierta vence (Tecnologia_Aedas §5 y §6.1). Se programan las dos al registrarse su descubridora (`primeros`), por cualquier vía, y cada una vence una vez.
@@ -1176,6 +1198,7 @@ pub struct CambioVersion {
     pub eventos: Vec<EventoNucleo>,
 }
 
+#[derive(Clone)]
 pub struct Estado {
     pub reglas: Reglas,
     /// Hash del artefacto de mundo con el que se calcularon las rutas: reproducir sobre otro mundo no tiene sentido.
@@ -1190,7 +1213,7 @@ pub struct Estado {
     pub asentamientos: BTreeMap<u64, Asentamiento>,
     /// Parcela de bosque (índice del artefacto) → asentamiento que la explota.
     pub parcelas_ocupadas: BTreeMap<u32, u64>,
-    /// Nodo de piedra, mineral o ganado (índice de `economia::Mapa::nodos`) → asentamiento que lo explota (con un edificio o con un pueblo
+    /// Nodo de piedra o mineral (índice de `economia::Mapa::nodos`) → asentamiento que lo explota (con un edificio o con un pueblo
     /// extractor). Se reconstruye de las fuentes de los edificios y de los pueblos, igual que `parcelas_ocupadas` de las parcelas.
     pub nodos_reclamados: BTreeMap<u32, u64>,
     /// Stock de los nodos que alguien ha tocado (los demás tienen su cantidad inicial).
@@ -1545,6 +1568,12 @@ impl Estado {
                         SucesoContrato::Vence => 0,
                         SucesoContrato::VenceOrden => 1,
                         SucesoContrato::Leal => 2,
+                        SucesoContrato::VenceCesion => 3,
+                        SucesoContrato::Aviso => 4,
+                        SucesoContrato::Volver => 5,
+                        SucesoContrato::Conducta => 6,
+                        SucesoContrato::Seguir => 7,
+                        SucesoContrato::VenceEleccion => 8,
                     });
                 }
                 Carga::Externa { generador, tipo, a, b } => {
@@ -1576,10 +1605,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN71`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN76`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN71): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN76): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1661,11 +1690,6 @@ impl Estado {
             let estilo = tecnologia::estilo::Estilo { era: r.u8()?, grado: r.u8()? };
             if !estilo.valido(&reglas.economia.tecnologia) {
                 return Err(ErrorFormato("estilo de época de una plaza imposible"));
-            }
-            for e in &economia.edificios {
-                if let Some(asentamiento::edificio::Fuente::Nodo(n)) = e.fuente {
-                    s.nodos_reclamados.insert(n, id);
-                }
             }
             for n in economia.pueblos.iter().filter_map(|p| p.nodo()) {
                 s.nodos_reclamados.insert(n, id);
@@ -1754,6 +1778,12 @@ impl Estado {
                     0 => SucesoContrato::Vence,
                     1 => SucesoContrato::VenceOrden,
                     2 => SucesoContrato::Leal,
+                    3 => SucesoContrato::VenceCesion,
+                    4 => SucesoContrato::Aviso,
+                    5 => SucesoContrato::Volver,
+                    6 => SucesoContrato::Conducta,
+                    7 => SucesoContrato::Seguir,
+                    8 => SucesoContrato::VenceEleccion,
                     _ => return Err(ErrorFormato("plazo de contrato desconocido")),
                 }),
                 2 => Carga::Externa { generador: r.u16()?, tipo: r.u16()?, a: r.u64()?, b: r.u64()? },

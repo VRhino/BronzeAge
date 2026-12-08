@@ -16,12 +16,14 @@ use base::{Instante, Plan};
 use cola::Clave;
 
 /// Lo que produce una transición: las entidades tocadas y los eventos de dominio, que se cierran en una versión.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Transicion {
     pub tocados: Tocados,
     pub eventos: Vec<EventoNucleo>,
     /// Las plazas que cayeron en ruinas en esta transición, con su Facción: ya no están en el estado y los hechos de su cascada siguen llegando a su Facción.
     pub arruinadas: Vec<(u64, u32)>,
+    /// Los dueños de las escuadras cedidas que acaban de combatir con números: el hecho que resuelve ese combate los nombra para que oigan el informe entero (`Nucleo::avisar_cedida_que_combate`).
+    pub duenos_de_cedidas: Vec<u64>,
 }
 
 impl Transicion {
@@ -78,6 +80,8 @@ impl Cx<'_> {
 }
 
 pub trait GeneradorDeEventos: Send + Sync {
+    /// Una copia con lo que lleva ahora, para la réplica del núcleo (`Nucleo::replica`): tiene que seguir emitiendo lo mismo que el original.
+    fn replica(&self) -> Box<dyn GeneradorDeEventos>;
     /// Plan ya vigente al registrar el generador (p. ej. tras recuperar). Solo para reconstruir el índice propio.
     fn plan_vigente(&mut self, _ejercito: u64, _plan: &Plan) {}
     fn plan_cambiado(&mut self, _cx: &mut Cx<'_>, _ejercito: u64, _plan: &Plan) {}

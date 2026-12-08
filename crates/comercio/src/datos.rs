@@ -151,6 +151,8 @@ pub struct ReglasFlota {
     /// `CARAVANA_PREPARACION.minimoMinutos` (ms): ninguna caravana lanzada a mano sale antes (2026-11-23, «Tamaños y distancias del mapa», bloque E).
     pub preparacion_minima: i64,
     pub max_programacion: i64,
+    /// `ACARREO.esperaMinutos` (ms): el carro de acarreo sale con lo que haya si lleva tanto en casa o desde su última salida.
+    pub espera_acarreo: i64,
     /// Liderazgo de escolta por caja de Mercado (nivel interno 1, 2, 3).
     pub liderazgo_por_nivel_mercado: Vec<i64>,
     pub militar: DefCategoria,
@@ -307,6 +309,7 @@ impl Reglas {
             k_preparacion_por_carro: num(&prep, "kPorCarro") as i64 * MS_POR_MINUTO,
             preparacion_minima: num(&prep, "minimoMinutos") as i64 * MS_POR_MINUTO,
             max_programacion: num(&prep, "maxProgramacionDias") as i64 * 24 * 60 * MS_POR_MINUTO,
+            espera_acarreo: num(&b("ACARREO"), "esperaMinutos") as i64 * MS_POR_MINUTO,
             liderazgo_por_nivel_mercado: esc["liderazgoPorNivelMercado"].as_array().expect("liderazgoPorNivelMercado").iter().map(|x| x.as_i64().expect("liderazgo")).collect(),
             militar: categoria("militar"),
             construccion: categoria("construccion"),
@@ -443,7 +446,7 @@ mod pruebas {
         assert_eq!((m.cada, m.proporcion_repone, m.tope_por_bien, m.stock_inicial, m.margen), (3 * 3_600_000, 30_000, 300_000, 100_000, 1_300_000));
         assert_eq!(m.pilas[&Recurso::Piedra], 60_000);
         assert_eq!(m.cupo_diario[&Recurso::Madera], 60_000);
-        assert_eq!((m.capacidad_almacen_personal, m.capacidad_viveres_por_heroe), (2_000_000, 350_000), "almacén personal al doble desde el 2026-11-05");
+        assert_eq!((m.capacidad_almacen_personal, m.capacidad_viveres_por_heroe), (2_000_000, 35_000), "almacén personal al doble desde el 2026-11-05");
         assert_eq!((m.porcentaje_refundacion, m.excluidos_refundacion.as_slice()), (400_000, [Recurso::Oro].as_slice()), "la refundación no pide oro (tanda 69)");
         let n = &r.navegacion;
         assert_eq!((n.atraccion_por_peso, n.atraccion_min, n.factor_camino), (100_000, 500_000, 500_000));

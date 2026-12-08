@@ -30,6 +30,8 @@ pub struct Contexto<'a> {
     pub factor_trigo: i64,
     /// `factorProduccionTalleres` (Barrios Gremiales ×1,1), ppm.
     pub factor_talleres: i64,
+    /// Factor de la nutrición acumulada (ppm) sobre los talleres que no son de comida.
+    pub factor_nutricion: i64,
     /// Producto de los `bonusProduccion.factor` de las tecnologías adoptadas para ese recurso (ppm; `canteria` ×1,5 la piedra).
     pub factor_tecnologia: &'a dyn Fn(Recurso) -> i64,
     /// ¿La Facción tiene adoptada esa tecnología?
@@ -64,14 +66,17 @@ pub fn mano_de_obra(cat: &Catalogo, edificios: &[Edificio], pesants_enteros: i64
     Mano { pesants: ratio(pesants_enteros, requeridos_pesants), artesanos: ratio(artesanos_enteros, requeridos_artesanos), requeridos_pesants, requeridos_artesanos }
 }
 
-/// Reserva mínima: lo que el mantenimiento y la comida van a cobrar en los próximos minutos (§6.3). Una obra, un taller o una
+/// Reserva mínima: lo que el mantenimiento y la comida van a cobrar en los próximos minutos (§6.3); `comida` es lo que se comerá en un minuto de cada bien
+/// (población y guarnición, con el trigo ya contado solo si de verdad se come). Una obra, un taller o una
 /// mejora automáticos no pueden bajar un recurso de ahí. La reserva manual del Tesorero se suma aparte, solo en el camino automático.
-pub fn reserva_dinamica(coste_mantenimiento: &Costo, consumo_comida: Mil, horizonte_mantenimiento: i64, horizonte_comida: i64) -> [Mil; N] {
+pub fn reserva_dinamica(coste_mantenimiento: &Costo, comida: &[(Recurso, Mil)], horizonte_mantenimiento: i64, horizonte_comida: i64) -> [Mil; N] {
     let mut r = [0; N];
     for &(rec, n) in coste_mantenimiento {
         r[rec.indice()] += n * horizonte_mantenimiento;
     }
-    r[Recurso::Trigo.indice()] += consumo_comida * horizonte_comida;
+    for &(rec, n) in comida {
+        r[rec.indice()] += n * horizonte_comida;
+    }
     r
 }
 
@@ -83,38 +88,33 @@ pub fn extraer_y_cultivar(cat: &Catalogo, edificios: &mut [Edificio], almacen: &
         None => producido.push((r, n)),
     };
     for e in edificios.iter_mut().filter(|e| e.activo() && e.tipo.usa_pesants()) {
-        let def = cat.tipo(e.tipo);
-        match e.tipo {
-            Tipo::Granja => {
-                let base = def.nivel(e.nivel_interno).map_or(0, |n| n.produccion_base_trigo);
-                let deseado = por(por(por(base, ctx.fertilidad), mano.pesants), ctx.factor_trigo);
-                let entra = almacen.producir(Recurso::Trigo, deseado);
-                e.pausado_por_almacen = entra < deseado;
-                sumar(Recurso::Trigo, entra);
-            }
-            Tipo::Lenera => {
-                let Some((_, base)) = def.produccion else { continue };
-                let densidad = match e.fuente {
-                    Some(Fuente::Parcela(p)) => fuentes.densidad_parcela(p),
-                    _ => 0,
-                };
-                let deseado = por(por(base, densidad), mano.pesants);
-                let entra = almacen.producir(Recurso::Madera, deseado);
-                e.pausado_por_almacen = entra < deseado;
-                sumar(Recurso::Madera, entra);
-            }
-            _ => {
-                let (Some((recurso, base)), Some(Fuente::Nodo(nodo))) = (def.produccion, e.fuente) else { continue };
-                let deseado = por(por(base, mano.pesants), (ctx.factor_tecnologia)(recurso));
-                let pedido = deseado.min(almacen.hueco(recurso));
-                e.pausado_por_almacen = pedido < deseado;
-                almacen.apuntar_produccion(recurso, deseado - pedido);
-                let salido = if pedido > 0 { fuentes.extraer(nodo, pedido) } else { 0 };
-                sumar(recurso, almacen.producir(recurso, salido));
-            }
-        }
+        let Some((recurso, deseado)) = deseado(cat, e, mano.pesants, ctx.fertilidad, ctx.factor_trigo, &|p| fuentes.densidad_parcela(p)) else { continue };
+        let entra = almacen.producir(recurso, deseado);
+        e.pausado_por_almacen = entra < deseado;
+        sumar(recurso, entra);
     }
     producido
+}
+
+/// Lo que quiere sacar en un minuto una Granja o una Leñera con ese `ratio` de pesants (milésimas, antes del tope del almacén): la Granja, su base por
+/// la fertilidad de la zona y el Edicto (`factor_trigo`); la Leñera, su base por la densidad de su parcela. `None` si no es de las dos.
+pub fn deseado(cat: &Catalogo, e: &Edificio, ratio: i64, fertilidad: i64, factor_trigo: i64, densidad: &dyn Fn(u32) -> i64) -> Option<(Recurso, Mil)> {
+    let def = cat.tipo(e.tipo);
+    match e.tipo {
+        Tipo::Granja => {
+            let base = def.nivel(e.nivel_interno).map_or(0, |n| n.produccion_base_trigo);
+            Some((Recurso::Trigo, por(por(por(base, fertilidad), ratio), factor_trigo)))
+        }
+        Tipo::Lenera => {
+            let (_, base) = def.produccion?;
+            let densidad = match e.fuente {
+                Some(Fuente::Parcela(p)) => densidad(p),
+                _ => 0,
+            };
+            Some((Recurso::Madera, por(por(base, densidad), ratio)))
+        }
+        _ => None,
+    }
 }
 
 /// Una pasada de recetas de los talleres (un minuto), en el orden de la lista y del catálogo: una receta puede consumir lo que otra
@@ -147,7 +147,8 @@ pub fn recetas(cat: &Catalogo, edificios: &mut [Edificio], almacen: &mut Almacen
             {
                 continue;
             }
-            let mut cantidad = por(por(por(rc.produccion_base, ratio), ctx.factor_talleres), factor_buey);
+            let factor_nutricion = if e.tipo.de_comida() { UNO } else { ctx.factor_nutricion };
+            let mut cantidad = por(por(por(por(rc.produccion_base, ratio), ctx.factor_talleres), factor_buey), factor_nutricion);
             for &(insumo, por_unidad) in &rc.consume_por_unidad {
                 let disponible = (almacen.disponible(insumo) - reserva[insumo.indice()]).max(0);
                 cantidad = cantidad.min(disponible * 1000 / por_unidad.max(1));
@@ -218,6 +219,7 @@ mod pruebas {
             fertilidad: UNO,
             factor_trigo: UNO,
             factor_talleres: UNO,
+            factor_nutricion: UNO,
             factor_tecnologia: &|_| UNO,
             tiene_tecnologia: Box::leak(Box::new(move |t: &str| tecnologias.contains(&t))),
             recetas_pausadas: pausadas,
@@ -232,8 +234,8 @@ mod pruebas {
     #[test]
     fn la_mano_de_obra_es_una_demanda_agregada() {
         let cat = Reglas::cargar().catalogo;
-        // Granja (4) + Leñera (4) + Cantera (4) piden 12 pesants; con 6 el ratio es 0,5.
-        let e = vec![activo(1, Tipo::Granja), activo(2, Tipo::Lenera), activo(3, Tipo::Cantera), activo(4, Tipo::Vivienda)];
+        // Granja (4) + Leñera (4) + otra Granja (4) piden 12 pesants; con 6 el ratio es 0,5.
+        let e = vec![activo(1, Tipo::Granja), activo(2, Tipo::Lenera), activo(3, Tipo::Granja), activo(4, Tipo::Vivienda)];
         let m = mano_de_obra(&cat, &e, 6, 0, 0);
         assert_eq!((m.pesants, m.artesanos, m.requeridos_pesants), (500_000, UNO, 12_000));
         assert_eq!(mano_de_obra(&cat, &e, 20, 0, 0).pesants, UNO, "con pesants de sobra el ratio no pasa de 1");
@@ -245,60 +247,16 @@ mod pruebas {
     }
 
     #[test]
-    fn la_granja_produce_80_de_trigo_a_plena_mano_de_obra_y_el_edicto_la_sube() {
+    fn la_granja_produce_8_de_trigo_a_plena_mano_de_obra_y_el_edicto_la_sube() {
         let cat = Reglas::cargar().catalogo;
         let (mut a, mut e, mut w) = (Almacen::nuevo(400_000), vec![activo(1, Tipo::Granja)], Mundo::default());
         let m = mano_de_obra(&cat, &e, 20, 0, 0);
         let p = extraer_y_cultivar(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &mut w);
-        // 80 por minuto desde el 2026-11-11 (2/3 de los 120 de antes).
-        assert_eq!((a.cantidad(Recurso::Trigo), p), (80_000, vec![(Recurso::Trigo, 80_000)]));
+        // 8 por minuto desde el 2026-12-05 (80 desde el 2026-11-11).
+        assert_eq!((a.cantidad(Recurso::Trigo), p), (8_000, vec![(Recurso::Trigo, 8_000)]));
         let c = Contexto { factor_trigo: 1_500_000, fertilidad: 500_000, ..ctx(&[], &[]) };
         extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
-        assert_eq!(a.cantidad(Recurso::Trigo), 80_000 + 60_000, "80 × fertilidad 0,5 × Edicto 1,5");
-    }
-
-    #[test]
-    fn con_el_almacen_lleno_se_pausa_y_el_yacimiento_no_se_gasta() {
-        let cat = Reglas::cargar().catalogo;
-        let (mut a, mut w) = (Almacen::nuevo(400_000), Mundo::default());
-        w.stock.insert(7, 100_000);
-        let mut cantera = activo(1, Tipo::Cantera);
-        cantera.fuente = Some(Fuente::Nodo(7));
-        let mut e = vec![cantera];
-        let m = mano_de_obra(&cat, &e, 10, 0, 0);
-        a.poner(Recurso::Piedra, 395_000);
-        a.registrar_flujos();
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &mut w);
-        assert_eq!(a.cantidad(Recurso::Piedra), 400_000);
-        assert_eq!(w.stock[&7], 95_000, "solo se gastan los 5 que cabían, no los 10 que sacaría");
-        assert!(e[0].pausado_por_almacen);
-        let f = a.tomar_flujos();
-        assert_eq!((f.producido[Recurso::Piedra.indice()], f.produccion[Recurso::Piedra.indice()]), (5_000, 10_000), "entran 5; la cantera rinde 10 (lo demás se pierde)");
-        a.registrar_flujos();
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &mut w);
-        assert_eq!(w.stock[&7], 95_000, "lleno del todo: no extrae nada");
-        let f = a.tomar_flujos();
-        assert_eq!((f.producido[Recurso::Piedra.indice()], f.produccion[Recurso::Piedra.indice()]), (0, 10_000), "lleno del todo la producción sigue siendo la de la cantera");
-        a.quitar(Recurso::Piedra, 400_000);
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &mut w);
-        assert!(!e[0].pausado_por_almacen);
-        assert_eq!(a.cantidad(Recurso::Piedra), 10_000);
-    }
-
-    #[test]
-    fn la_cantera_se_limita_al_stock_del_nodo_y_la_tecnologia_la_multiplica() {
-        let cat = Reglas::cargar().catalogo;
-        let (mut a, mut w) = (Almacen::nuevo(400_000), Mundo::default());
-        w.stock.insert(1, 12_000);
-        let mut cantera = activo(1, Tipo::Cantera);
-        cantera.fuente = Some(Fuente::Nodo(1));
-        let mut e = vec![cantera];
-        let m = mano_de_obra(&cat, &e, 10, 0, 0);
-        let c = Contexto { factor_tecnologia: &|r| if r == Recurso::Piedra { 1_500_000 } else { UNO }, ..ctx(&[], &[]) };
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
-        assert_eq!(a.cantidad(Recurso::Piedra), 12_000, "pide 15 con canteria pero el nodo solo tiene 12");
-        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
-        assert_eq!(a.cantidad(Recurso::Piedra), 12_000, "nodo agotado: nada hasta que se regenere");
+        assert_eq!(a.cantidad(Recurso::Trigo), 8_000 + 6_000, "8 × fertilidad 0,5 × Edicto 1,5");
     }
 
     #[test]
@@ -337,6 +295,27 @@ mod pruebas {
         let antes = a.cantidad(Recurso::LingoteCobre);
         recetas(&cat, &mut e, &mut a, &m, &c, &reserva);
         assert_eq!((a.cantidad(Recurso::Cobre), a.cantidad(Recurso::LingoteCobre) - antes), (18_000, 1_000));
+    }
+
+    #[test]
+    fn el_factor_de_nutricion_baja_la_produccion_y_los_insumos_de_los_talleres_que_no_son_de_comida() {
+        let cat = Reglas::cargar().catalogo;
+        let c = Contexto { factor_nutricion: 750_000, ..ctx(&[], &[]) };
+        // La Fundición (no es de comida) produce el 75 % del techo de 5 lingotes y gasta el 75 % de los 10 de cobre.
+        let (mut a, mut e) = (Almacen::nuevo(400_000), vec![activo(1, Tipo::Fundicion)]);
+        a.poner(Recurso::Cobre, 100_000);
+        let mano = mano_de_obra(&cat, &e, 0, 4, 0);
+        recetas(&cat, &mut e, &mut a, &mano, &c, &[0; N]);
+        assert_eq!((a.disponible(Recurso::LingoteCobre), a.disponible(Recurso::Cobre)), (3_750, 92_500));
+        // El Molino sí es de comida: no lo toca.
+        let (mut b, mut m) = (Almacen::nuevo(400_000), vec![activo(1, Tipo::Molino)]);
+        b.poner(Recurso::Trigo, 100_000);
+        let mano = mano_de_obra(&cat, &m, 20, 0, 0);
+        recetas(&cat, &mut m, &mut b, &mano, &c, &[0; N]);
+        let mut z = Almacen::nuevo(400_000);
+        z.poner(Recurso::Trigo, 100_000);
+        recetas(&cat, &mut m, &mut z, &mano, &ctx(&[], &[]), &[0; N]);
+        assert!(b.disponible(Recurso::Harina) > 0 && b.disponible(Recurso::Harina) == z.disponible(Recurso::Harina), "igual con y sin el factor");
     }
 
     #[test]
@@ -398,12 +377,12 @@ mod pruebas {
     #[test]
     fn cada_receta_de_la_comida_convierte_su_materia_en_su_bien_con_la_mano_de_obra_entera() {
         let cat = Reglas::cargar().catalogo;
-        // (edificio, materia, bien, bien por minuto, materia por unidad). Cifras provisionales de la tanda 69: un nivel 1 cubre la ración (`BIENES_DE_CONSUMO`) de 100 cabezas de la clase
-        // que come el bien: pan 100 × 0,04 = 4; queso 100 × 0,02 = 2; vino y aceite 100 × 0,01 = 1; la harina, lo que gasta el horno (4). El molino y el horno gastan 1 por unidad; los demás, 2.
+        // (edificio, materia, bien, bien por minuto, materia por unidad). Producción de la entrada 83 §7: harina y pan 10, queso 5, vino y aceite 8.
+        // El molino gasta medio trigo por harina (1 trigo da 2 harinas, 2026-12-02); el horno, 1 por unidad; los demás, 2.
         let casos = [
-            (Tipo::Molino, Recurso::Trigo, Recurso::Harina, 4_000, 1_000),
+            (Tipo::Molino, Recurso::Trigo, Recurso::Harina, 4_000, 500),
             (Tipo::Horno, Recurso::Harina, Recurso::Pan, 4_000, 1_000),
-            (Tipo::Quesera, Recurso::Leche, Recurso::Queso, 2_000, 2_000),
+            (Tipo::Quesera, Recurso::Leche, Recurso::Queso, 4_000, 2_000),
             (Tipo::Bodega, Recurso::Uva, Recurso::Vino, 1_000, 2_000),
             (Tipo::Prensa, Recurso::Aceituna, Recurso::Aceite, 1_000, 2_000),
         ];
@@ -490,15 +469,47 @@ mod pruebas {
             recetas(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &[0; N]);
             (a.cantidad(Recurso::Harina), a.cantidad(Recurso::Trigo))
         };
-        assert_eq!(molino(false, 100_000), (4_000, 96_000), "sin buey, la receta: 4 de harina por minuto");
-        assert_eq!(molino(true, 100_000), (8_000, 92_000), "con buey (`factorBuey` 2), el doble de harina con el mismo trigo por unidad");
-        assert_eq!(molino(true, 6_000), (6_000, 0), "y sigue limitado por el trigo que hay");
+        assert_eq!(molino(false, 100_000), (4_000, 98_000), "sin buey, la receta: 4 de harina por minuto, con medio trigo cada una");
+        assert_eq!(molino(true, 100_000), (8_000, 96_000), "con buey (`factorBuey` 2), el doble de harina con el mismo trigo por unidad");
+        assert_eq!(molino(true, 3_000), (6_000, 0), "y sigue limitado por el trigo que hay");
     }
 
     #[test]
     fn la_reserva_cubre_ocho_minutos_de_mantenimiento_y_de_comida() {
-        let r = reserva_dinamica(&vec![(Recurso::Madera, 1_650), (Recurso::Piedra, 3_300)], 2_000, 8, 8);
-        assert_eq!((r[Recurso::Madera.indice()], r[Recurso::Piedra.indice()], r[Recurso::Trigo.indice()], r[Recurso::Oro.indice()]), (13_200, 26_400, 16_000, 0));
+        let comida = [(Recurso::Carne, 1_000), (Recurso::Trigo, 2_000), (Recurso::Trigo, 500)];
+        let r = reserva_dinamica(&vec![(Recurso::Madera, 1_650), (Recurso::Piedra, 3_300)], &comida, 8, 8);
+        assert_eq!((r[Recurso::Madera.indice()], r[Recurso::Piedra.indice()], r[Recurso::Trigo.indice()], r[Recurso::Carne.indice()], r[Recurso::Oro.indice()]), (13_200, 26_400, 20_000, 8_000, 0));
+        assert_eq!(reserva_dinamica(&vec![], &[], 8, 8)[Recurso::Trigo.indice()], 0, "con el trigo pausado y sin guarnición no se reserva trigo");
+    }
+
+    #[test]
+    fn la_reserva_protege_cada_bien_que_se_come_y_nada_de_lo_pausado() {
+        use crate::poblacion::Poblacion;
+        let r = Reglas::cargar().poblacion;
+        let p = Poblacion { pesants: 200, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![] };
+        let mut almacen = Almacen::nuevo(10_000_000);
+        [(Recurso::Pan, 50_000), (Recurso::Carne, 50_000), (Recurso::Trigo, 50_000)].iter().for_each(|&(rec, n)| almacen.poner(rec, n));
+        let reserva = |pausados: &[Recurso]| reserva_dinamica(&vec![], &p.comida_prevista(&r, crate::poblacion::PoliticaAlimentaria::Normal, pausados, &almacen), 8, 8);
+        let (sin_pausar, sin_carne) = (reserva(&[]), reserva(&[Recurso::Carne]));
+        assert!(sin_pausar[Recurso::Carne.indice()] > 0 && sin_pausar[Recurso::Pan.indice()] > 0, "se reserva lo que se come de cada bien");
+        assert_eq!(sin_carne[Recurso::Carne.indice()], 0, "lo pausado no se reserva");
+    }
+
+    /// 2026-12-02: se come después de producir y de los talleres, así que con el almacén vacío la previsión es 0 y no protegía nada; la reserva toma lo más entre la previsión
+    /// y lo que se comió de verdad el último paso.
+    #[test]
+    fn con_el_almacen_vacio_la_reserva_protege_lo_que_se_comio_el_ultimo_minuto() {
+        use crate::asentamiento::con_lo_comido;
+        let mut comido = [0; N];
+        (comido[Recurso::Trigo.indice()], comido[Recurso::Carne.indice()]) = (60_000, 5_000);
+        let comida = con_lo_comido(vec![], &comido);
+        assert_eq!((comida.len(), comida.contains(&(Recurso::Trigo, 60_000)), comida.contains(&(Recurso::Carne, 5_000))), (2, true, true), "solo lo que se comió");
+        assert_eq!(reserva_dinamica(&vec![], &comida, 8, 8)[Recurso::Trigo.indice()], 480_000, "8 minutos de lo que comió");
+        let mut con_prevision = con_lo_comido(vec![(Recurso::Trigo, 90_000), (Recurso::Carne, 1_000), (Recurso::Pan, 2_000)], &comido);
+        con_prevision.sort();
+        let mut esperado = vec![(Recurso::Trigo, 90_000), (Recurso::Carne, 5_000), (Recurso::Pan, 2_000)];
+        esperado.sort();
+        assert_eq!(con_prevision, esperado, "con previsión, lo más de las dos en cada recurso");
     }
 
     #[test]
@@ -506,6 +517,6 @@ mod pruebas {
         let cat = Reglas::cargar().catalogo;
         let e = vec![activo(1, Tipo::Granja), activo(2, Tipo::Granja), Edificio::nuevo(3, Tipo::Granja, Estado::EnCola)];
         let m = mano_de_obra(&cat, &e, 20, 0, 0);
-        assert_eq!(produccion_trigo_por_minuto(&cat, &e, &m, UNO, UNO), 160_000, "80 + 80; la que está en cola no cuenta");
+        assert_eq!(produccion_trigo_por_minuto(&cat, &e, &m, UNO, UNO), 16_000, "8 + 8; la que está en cola no cuenta");
     }
 }

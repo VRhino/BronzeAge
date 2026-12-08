@@ -114,7 +114,7 @@ fn texto(s: String) -> prost_types::Value {
 }
 
 /// `RechazoOrden.detalle`: para `guerra.confirmar`, `{ objetivo: "f-N", facciones: ["f-N"...] }` (la Facción contra la que se declararía y las que entrarían por arrastre); para
-/// `refundacion.fondo_corto`, `{ faltan: { <recurso>: <milésimas> } }`.
+/// `refundacion.fondo_corto`, `{ faltan: { <recurso>: <milésimas> } }`; para `economia.politica_alimentaria_en_enfriamiento`, `{ disponible_en: <ms> }`.
 pub fn detalle_de_rechazo(d: &Detalle) -> prost_types::Struct {
     use prost_types::{value::Kind, ListValue, Struct, Value};
     match d {
@@ -127,6 +127,7 @@ pub fn detalle_de_rechazo(d: &Detalle) -> prost_types::Struct {
             let faltan = recursos.iter().map(|&(r, n)| (r.nombre().to_owned(), Value { kind: Some(Kind::NumberValue(n as f64)) })).collect();
             Struct { fields: [("faltan".to_owned(), Value { kind: Some(Kind::StructValue(Struct { fields: faltan })) })].into_iter().collect() }
         }
+        Detalle::DisponibleEn { instante } => Struct { fields: [("disponible_en".to_owned(), Value { kind: Some(Kind::NumberValue(*instante as f64)) })].into_iter().collect() },
     }
 }
 

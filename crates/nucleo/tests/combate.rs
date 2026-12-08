@@ -382,13 +382,13 @@ fn atacar_un_campamento_de_bandidos_no_exige_guerra_gasta_una_tirada_y_su_oro_va
     let h = &hechos(&n, "combate.campamento_destruido")[0];
     assert_eq!((dato(h, "campamento"), dato(h, "nivel"), dato(h, "heridos")), (b as i64, 2, 0));
     assert!(n.campamento_de_bandidos(b).is_none(), "el campamento cae");
-    // Nivel 2 (Generacion_Del_Mundo §13): 7 de madera, de piedra y de trigo, y 75 monedas para el héroe.
+    // Nivel 2 (Generacion_Del_Mundo §13): 7 de madera y de piedra, 1 de trigo y 75 monedas para el héroe.
     let r = combate::Reglas::cargar();
     let nivel2 = &r.bandidos.niveles[1];
     let carga = &n.estado().ejercitos[&ana.0].columna.carga;
-    assert_eq!([Madera, Piedra, Trigo].map(|x| carga[&x]), [nivel2.botin_por_heroe; 3], "el botín por héroe del nivel 2");
+    assert_eq!([Madera, Piedra, Trigo].map(|x| carga[&x]), [nivel2.botin_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe], "el botín por héroe del nivel 2");
     assert!(!carga.contains_key(&Oro), "los bandidos ya no dan oro");
-    assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(h, k)), [nivel2.botin_por_heroe; 3]);
+    assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(h, k)), [nivel2.botin_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe]);
     assert_eq!((dato(h, "monedas"), n.heroe(ana.1).unwrap().heroe.monedas), (nivel2.monedas_por_heroe, militar::Reglas::cargar().heroe.monedas_iniciales + nivel2.monedas_por_heroe));
     assert_eq!(comun::logros_de_hechos(&n), vec![(Contador::BandidosCampamentosDestruidos, 1)], "el logro cuenta el campamento destruido (6B)");
     assert_eq!(n.cosas_en_el_espacio(), 1, "ya no está en el espacio");
@@ -504,7 +504,7 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     base.combate.encuentros.insert((1, 2), vec![300, 400]);
     base.combate.encuentros.insert((2, 5), vec![500]);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -1187,6 +1187,8 @@ fn con_pueblo_marcado(m: &M, semilla: u64) -> (Esc, u64) {
     // El almacén local de antes (500, el del carro): desde el 2026-11-05 mide 1.000 y su mitad protegida es justo lo que llena el carro, así que el pueblo apenas pasa de ella.
     let mut arr = arranque(m, semilla);
     std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).pueblos.capacidad_almacen = 500_000;
+    // El saqueo se mide con el almacén por encima de su mitad: el carro sale solo lleno, sin la salida a los 30 minutos (2026-12-05).
+    std::sync::Arc::make_mut(&mut arr.reglas.economia.comercio).flota.espera_acarreo = i64::MAX;
     let mut n = Nucleo::nuevo(arr);
     let mapa = nucleo::economia::Mapa::de(&m.0);
     // El nodo más rico que tenga un sitio al lado: los de poca reserva se vacían en la primera hora y el pueblo no llega a la mitad de su almacén.
@@ -1539,7 +1541,7 @@ fn el_botin_de_los_bandidos_del_anillo_solo_lo_cobra_un_heroe_sin_plaza() {
     let reglas = combate::Reglas::cargar();
     let del_nivel = |nivel: u8| {
         let n = &reglas.bandidos.niveles[nivel as usize - 1];
-        [n.botin_por_heroe, n.botin_por_heroe, n.botin_por_heroe, n.monedas_por_heroe]
+        [n.botin_por_heroe, n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe]
     };
     // Con plaza: de la Facción 1, que tiene la plaza A, y residente en ella.
     let con = e.ejercito("ana", 1, b1.posicion, &tropas);
@@ -2096,4 +2098,126 @@ fn a_una_plaza_se_la_ataca_desde_su_borde() {
     let lejos = s.e.ejercito("dan", 1, Punto::new(centro.x + radio + alcance - 1_000 + 10, centro.y), &[Tropa::EspadachinesBronce]);
     assert_eq!(codigo(&s.e.atacar("cai", junto.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::GUERRA_CONFIRMAR, "a su alcance del borde: solo falta la guerra");
     assert_eq!(codigo(&s.e.atacar("dan", lejos.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::COMBATE_LEJOS, "un poco más allá, lejos");
+}
+
+// ───────────────────────────── 8. Aviso de la tropa cedida que combate (Peticiones del playtest 2026-12-07, §8) ─────────────────────────────
+
+/// Los hechos `codigo` enteros, con quién los oye.
+fn eventos(n: &Nucleo, codigo: &str) -> Vec<nucleo::EventoNucleo> {
+    n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).cloned().collect()
+}
+
+/// El único `escuadra.combatio` de la escuadra: solo lo oye su dueño y dice dónde estaba (`lugar` 1 plaza, 2 pueblo, 3 avanzada, 4 caravana). Devuelve (ganó su bando, bajas, experiencia, aniquilada).
+fn aviso(n: &Nucleo, escuadra: u64, dueno: u64, lugar: i64, donde: u64) -> (bool, i64, i64, bool) {
+    let todos: Vec<_> = eventos(n, "escuadra.combatio").into_iter().filter(|e| e.dato("escuadra") == Some(escuadra as i64)).collect();
+    assert_eq!(todos.len(), 1, "un aviso por combate: {todos:?}");
+    let e = &todos[0];
+    assert_eq!((e.heroes.clone(), e.ejercitos.is_empty(), e.asentamientos.is_empty(), e.facciones.is_empty(), e.publico), (vec![dueno], true, true, true, false), "solo a su dueño: {e:?}");
+    assert_eq!((e.dato("lugar"), e.dato("donde")), (Some(lugar), Some(donde as i64)), "{e:?}");
+    assert_eq!(e.valores.iter().find(|(k, _)| *k == "tropa").map(|(_, v)| v.clone()), Some(nucleo::Dato::Texto(n.escuadra(escuadra).unwrap().1.tropa.nombre().into())));
+    (e.dato("gana").unwrap() == 1, e.dato("bajas").unwrap(), e.dato("experiencia").unwrap(), e.dato("aniquilada").unwrap() == 1)
+}
+
+/// El informe del combate (el hecho que lo resuelve, el último de ese código) lo oye el dueño nombrado, como quien combatió.
+fn informe_oido_por(n: &Nucleo, codigo: &str, dueno: u64) {
+    let e = eventos(n, codigo).pop().unwrap_or_else(|| panic!("no hay {codigo}"));
+    assert!(e.heroes.contains(&dueno), "el dueño de la tropa cedida oye el informe de {codigo}: {e:?}");
+}
+
+#[test]
+fn la_guarnicion_cedida_de_un_pueblo_que_combate_avisa_a_su_dueno_y_este_oye_el_informe() {
+    let m = con_mundo!();
+    let (mut e, pueblo) = con_pueblo(m, 9);
+    e.avanzar(HORA);
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let fuerte = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::Hequetai]);
+    let t = e.t();
+    let (_, ana) = columna_en(&mut e.n, t, "ana", 1, sitio);
+    let milicia = e.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("ana", Comando::EntrarEnPueblo { pueblo, heroe: ana });
+    e.ok("ana", Comando::GuarnecerPueblo { heroe: ana, pueblo, escuadras: vec![milicia] });
+    e.ok("ana", Comando::SalirDePueblo { pueblo, heroe: ana });
+    for _ in 0..30 {
+        if eventos(&e.n, "escuadra.combatio").iter().any(|a| a.dato("escuadra") == Some(milicia as i64)) {
+            break;
+        }
+        assert!(e.atacar("beto", fuerte.1, ObjetivoAtaque::Pueblo(pueblo), true).aceptada());
+    }
+    let (gana, bajas, xp, aniquilada) = aviso(&e.n, milicia, ana, 2, pueblo);
+    let s = e.n.heroe(ana).unwrap().heroe.escuadra(milicia).unwrap();
+    assert_eq!((bajas, aniquilada, xp > 0), (25 - s.cantidad, s.cantidad == 0, true));
+    let resiste = hechos(&e.n, "combate.pueblo_resiste").len() == 1;
+    assert_eq!(gana, resiste, "gana el bando de la tropa si el pueblo resiste");
+    informe_oido_por(&e.n, if resiste { "combate.pueblo_resiste" } else { "combate.pueblo_saqueado" }, ana);
+    assert!(eventos(&e.n, "escuadra.combatio").iter().all(|a| a.heroes != vec![fuerte.1]), "el atacante no tiene aviso");
+}
+
+#[test]
+fn la_guarnicion_cedida_de_una_plaza_asediada_avisa_a_su_dueno_que_no_combatia_en_persona_y_este_oye_el_informe() {
+    let m = con_mundo!();
+    let mut s = asedio(m, 10, &[Tropa::ArquerosCompuesto], &[Tropa::EspadachinesBronce]);
+    let (b, ana) = (s.e.b, s.ana);
+    // Un Barracón activo en B: sin él la guarnición no tiene cupo.
+    s.e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 2 });
+    s.e.dar(b, Madera, 1_000_000);
+    s.e.ok("admin", Comando::AnadirEdificio { asentamiento: b, tipo: Tipo::Barracon });
+    for _ in 0..80 {
+        if s.e.n.economia(b).unwrap().edificios.iter().any(|x| x.tipo == Tipo::Barracon && x.activo()) {
+            break;
+        }
+        s.e.avanzar(HORA);
+    }
+    // «carla», de la plaza B, deja una escuadra de guarnición y se va a un campamento de mercenarios: no está dentro, no combate.
+    let carla = s.e.heroe_en(&m.0, "carla", 2, b);
+    let lanceros = s.e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::Lenadores, cantidad: completa(Tropa::Lenadores) }).creadas[0];
+    s.e.ok("carla", Comando::AsignarGuarnicion { heroe: carla, escuadra: lanceros });
+    s.e.ok("admin", Comando::ColocarHeroe { heroe: carla, ubicacion: Ubicacion::Mercenarios(0) });
+    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    tras_la_convocatoria(&mut s.e.n);
+    let (gana, bajas, xp, aniquilada) = aviso(&s.e.n, lanceros, carla, 1, b);
+    let esc = s.e.n.heroe(carla).unwrap().heroe.escuadra(lanceros).unwrap();
+    assert_eq!((bajas, aniquilada, xp > 0), (completa(Tropa::Lenadores) - esc.cantidad, esc.cantidad == 0, true));
+    let cae = hechos(&s.e.n, "combate.asedio_conquista").len() == 1;
+    assert_eq!(gana, !cae);
+    informe_oido_por(&s.e.n, if cae { "combate.asedio_conquista" } else { "combate.asedio_resistido" }, carla);
+    assert!(eventos(&s.e.n, "escuadra.combatio").iter().all(|a| a.heroes == vec![carla]), "ningún otro héroe tiene aviso");
+}
+
+#[test]
+fn la_escolta_cedida_de_una_caravana_asaltada_avisa_a_su_dueno_y_este_oye_el_informe() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, true);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 2);
+    let carla = e.heroe_en(&m.0, "carla", 1, a);
+    let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    let t0 = e.lanzar(ca);
+    e.n.avanzar_hasta(t0);
+    let atacante = e.ejercito("beto", 2, e.pos(a), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    assert!(e.atacar("beto", atacante.1, ObjetivoAtaque::Caravana(ca), true).aceptada());
+    // La escolta pierde (el atacante intercepta), sufre sus bajas y queda a 0 al volver a casa.
+    let (gana, bajas, xp, aniquilada) = aviso(&e.n, milicia, carla, 4, ca);
+    assert_eq!((gana, bajas > 0, xp, aniquilada), (false, true, 500, bajas == 25));
+    informe_oido_por(&e.n, "combate.caravana_interceptada", carla);
+    assert!(eventos(&e.n, "escuadra.combatio").iter().all(|a| a.heroes == vec![carla]), "el atacante no tiene aviso");
+}
+
+#[test]
+fn la_escolta_cedida_que_gana_el_acoso_de_unos_bandidos_avisa_a_su_dueno_y_este_oye_el_informe() {
+    let m = con_mundo!();
+    let mut e = montar_lejos(m, 7, true);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 2);
+    let carla = e.heroe_en(&m.0, "carla", 1, a);
+    let escolta: Vec<u64> = [(Tropa::ArquerosCompuesto, 12), (Tropa::EspadachinesBronce, 12)].iter().map(|&(t, cantidad)| e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: t, cantidad }).creadas[0]).collect();
+    e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: escolta.clone() });
+    e.lanzar(ca);
+    let (_, llegada) = bandidos_en_la_ruta(&mut e, ca, 1);
+    e.n.avanzar_hasta(llegada + 1_000);
+    for &s in &escolta {
+        let (gana, bajas, xp, aniquilada) = aviso(&e.n, s, carla, 4, ca);
+        assert_eq!((gana, bajas > 0, xp, aniquilada), (true, true, 1_000, false), "la escolta gana el acoso (5 % de bajas)");
+    }
+    informe_oido_por(&e.n, "bandidos.caravana_escapa", carla);
 }

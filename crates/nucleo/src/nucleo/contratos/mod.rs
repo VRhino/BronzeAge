@@ -1,23 +1,31 @@
-//! Los mercenarios por contrato dentro del núcleo (entrada 48, `Docs/Mechanics/Mercenarios_Por_Contrato.md`). Las reglas puras (tarifa, quién firma, qué orden se admite, rangos y
-//! medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de los nueve comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
-//! traslado a hechos. Cada fichero es una parte: `firma` (ofrecerse, contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `tropa` (rango, premio
-//! y leva propia), `renombre` (hechos que lo dan, valoración y Leal) y `guardas` (lo que un marcado no hace).
+//! Los contratos de mercenarios dentro del núcleo (entrada 48, `Docs/Mechanics/Mercenarios_Por_Contrato.md`), el bloque de abajo: el contrato, la tarifa, la firma y el fin. Las reglas puras (tarifa, quién firma,
+//! qué orden se admite, rangos y medallas) son del crate `mercenarios`; aquí está lo que mira el mundo: el despacho de sus comandos, los plazos de la cola, la vigilancia al cerrar cada versión y el
+//! traslado a hechos. Cada fichero es una parte: `firma` (contratar, prorrogar), `mando` (órdenes y mudar), `fin` (despedir y fin del contrato), `equipo_propio` (la pieza que gana por nivel y las que se ofrecen al completar un contrato), `eleccion` (lo que decide quien manda: la pieza y los puntos de atributo), `tropa` (rango, premio y leva propia),
+//! `renombre` (hechos que lo dan, valoración y Leal), `lealtad` (la de cada pareja de comandante y mercenario), `renovacion` (la automática del contrato personal y sus avisos), `juramento` (el contrato personal que ya no vence), `guardas` (lo que un marcado no hace), `aparicion` (los mercenarios que crea y mueve el motor, sin cuenta) y `conducta` (lo que hace el mercenario del motor para cumplir su orden).
 //!
-//! Lo que se llama desde fuera de `contratos/` es `pub(in crate::nucleo)`; lo que solo usan sus ficheros entre sí, `pub(super)`.
+//! Encima está `sequito/` (el Séquito del héroe), que usa a este bloque y nunca al revés. Del resto del núcleo, y de `sequito/`, a este bloque solo se entra por [`puerta`]: es el único fichero con
+//! funciones visibles fuera de `contratos/`; en los demás, lo que usan sus ficheros entre sí es `pub(super)`. Nadie de fuera lee `EstadoContratos` (`tests/frontera_mercenarios.rs`).
 
 use super::*;
-use crate::estado::{entidad_contrato, SucesoContrato, PRIO_CONTRATO};
-use ::mercenarios::{Objetivo, TipoOrden, Trabajo};
+use crate::estado::SucesoContrato;
+use ::mercenarios::{Ambito, Contratante, Contrato, Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 
+mod aparicion;
+mod conducta;
+mod eleccion;
+mod equipo_propio;
+mod escolta;
 mod fin;
 mod firma;
 mod guardas;
+mod juramento;
+mod lealtad;
 mod mando;
+pub(in crate::nucleo) mod puerta;
 mod renombre;
+mod renovacion;
 mod tropa;
-
-pub(in crate::nucleo) use mando::Desenlace;
 
 /// La entidad que nombra `o`, si es una (un punto no lo es): la que se mira para saber si la transición que se cierra tocó lo que nombra una orden, y la que se toca cuando un contrato o
 /// una orden empiezan o dejan de nombrarla ([`Nucleo::tocar_objetivo`]).
@@ -31,6 +39,7 @@ fn entidad_de(o: &Objetivo) -> Option<(Clase, u64)> {
         Objetivo::Ejercito(id) => (Clase::Ejercito, id),
         Objetivo::Convocatoria(id) => (Clase::Convocatoria, id),
         Objetivo::Faccion(id) => (Clase::Faccion, u64::from(id)),
+        Objetivo::Heroe(id) => (Clase::Heroe, id),
         Objetivo::Punto(_) => return None,
     })
 }
@@ -44,46 +53,41 @@ impl Nucleo {
         }
     }
 
-    /// Despacha los nueve comandos de los contratos, cada uno a la función de su parte.
-    pub(super) fn ejecutar_contratos(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
-        match &p.comando {
-            Comando::OfrecerseComoMercenario { heroe } => self.ofrecerse_como_mercenario(t, p, *heroe),
-            Comando::RetirarOferta { heroe } => self.retirar_oferta(t, p, *heroe),
-            Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con } => {
-                self.contratar_mercenario(t, p, *heroe, *mercenario, *trabajo, *objetivo, *plazo, *residencia, *pagar_con)
-            }
-            Comando::ProrrogarContrato { heroe, mercenario, plazo, pagar_con } => self.prorrogar_contrato(t, p, *heroe, *mercenario, *plazo, *pagar_con),
-            Comando::OrdenarMercenario { heroe, mercenarios, tipo, objetivo } => self.ordenar_mercenario(t, p, *heroe, mercenarios, *tipo, *objetivo),
-            Comando::MudarMercenario { heroe, mercenario, plaza } => self.mudar_mercenario(t, p, *heroe, *mercenario, *plaza),
-            Comando::DespedirMercenario { heroe, mercenario } => self.despedir_mercenario(t, p, *heroe, *mercenario),
-            Comando::ValorarMercenario { heroe, mercenario, buena } => self.valorar_mercenario(t, p, *heroe, *mercenario, *buena),
-            Comando::ReclamarPremioDeRango { heroe, tropa } => self.reclamar_premio_de_rango(t, p, *heroe, *tropa),
-            _ => unreachable!("solo se llama con órdenes de los contratos de mercenarios"),
+    /// La Facción con la que se miden el contrato y sus órdenes: la que lo paga o, en el personal, la que tiene hoy su comandante.
+    fn faccion_del_contrato(&self, c: &Contrato) -> Option<u32> {
+        match c.contratante {
+            Contratante::Faccion(f) => Some(f),
+            Contratante::Heroe(h) => self.heroe(h)?.faccion,
         }
     }
 
-    /// Lo que depende del mundo se mira al cerrar cada versión (decisión 18 del plan): las órdenes cuyo objetivo cayó o que la paz anuló, y los contratos que deben acabar.
-    pub(super) fn vigilar_contratos(&mut self, t: Instante) {
-        if self.estado.contratos.contratos.is_empty() {
-            return;
+    /// Toca a quien lee la proyección de un contrato: la plaza de la que cuelga (su pool, `Asentamiento.contratos`) y, si lo paga un héroe, el comandante. Un cedido (`cedido_a`) cuelga de una plaza, pero
+    /// lo lleva en su Séquito su comandante.
+    fn tocar_contratante(&mut self, ambito: Ambito, c: Contratante, cedido_a: Option<u64>) {
+        if let Ambito::Plaza(plaza) = ambito {
+            self.tr.tocar(Clase::Asentamiento, plaza);
         }
-        self.vigilar_ordenes(t);
-        self.vigilar_fines(t);
+        if let Contratante::Heroe(h) = c {
+            self.tr.tocar(Clase::Heroe, h);
+        }
+        if let Some(h) = cedido_a {
+            self.tr.tocar(Clase::Heroe, h);
+        }
     }
 
-    /// Pone en la cola un plazo del contrato de `mercenario` para el instante `en` (decisión 17 del plan). No sube generaciones: la cita que quede vieja (un contrato
-    /// prorrogado, una orden sustituida, un contrato acabado) se ignora al vencer porque su instante ya no es el guardado.
-    pub(super) fn citar_contrato(&mut self, mercenario: u64, suceso: SucesoContrato, en: Instante) {
-        let clave = self.estado.generaciones.clave(entidad_contrato(mercenario));
-        self.estado.cola.programar(en, PRIO_CONTRATO, clave, Carga::Contrato(suceso));
+    /// Quién oye un hecho del contrato de `mercenario`: él y la Facción que lo paga o, en el personal, él y su comandante (Mercenarios_Por_Contrato §3.4: la Facción no se entera).
+    fn oyen(mercenario: u64, c: Contratante) -> (Vec<u64>, Vec<u32>) {
+        match c {
+            Contratante::Faccion(f) => (vec![mercenario], vec![f]),
+            Contratante::Heroe(h) => (vec![mercenario, h], vec![]),
+        }
     }
 
-    /// Vence un plazo del contrato de `mercenario` (`Carga::Contrato`).
-    pub(super) fn suceso_de_contrato(&mut self, mercenario: u64, suceso: SucesoContrato, t: Instante) {
-        match suceso {
-            SucesoContrato::Vence => self.vence_contrato(mercenario, t),
-            SucesoContrato::VenceOrden => self.vence_orden(mercenario, t),
-            SucesoContrato::Leal => self.cita_leal(mercenario, t),
+    /// La clave y el valor con que un hecho dice quién paga el contrato.
+    fn contratante_en_hecho(c: Contratante) -> (&'static str, i64) {
+        match c {
+            Contratante::Faccion(f) => ("faccion", i64::from(f)),
+            Contratante::Heroe(h) => ("comandante", h as i64),
         }
     }
 }

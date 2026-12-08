@@ -2,6 +2,9 @@
 //! con zstd como él, que comprime toda trama de 256 bytes o más). Mide el coste del reparto (el actor con 500 sesiones frente al actor con la sola administración que mueve el reloj y frente al
 //! núcleo sin actor), el muestreo de `VISTA` y los bytes por minuto de cada clase de sesión con la economía en escalones.
 //!
+//! Desde el 2026-12-07 imprime además de qué está hecho ese tráfico (por ámbito × clase de entidad, niebla, eventos, resto y los nombres de héroe que añade la sesión), con el mismo
+//! desglose que el modo tráfico del servidor (`servidor::desglose`).
+//!
 //! `cargo test --release -p nucleo --test carga -- --ignored --nocapture`. Sobre el artefacto de mundo real (se omite si no está).
 
 mod comun;
@@ -105,12 +108,14 @@ fn montar() -> Option<Mundo500> {
 
 // ───────────────────────────── Las sesiones, sin red ─────────────────────────────
 
-/// Lo que llegó a una sesión: bytes por tipo de ámbito (`Foto` y `Delta`), en crudo y comprimidos como los mandaría el servidor, y mensajes; la niebla aparte.
+/// Lo que llegó a una sesión: bytes por tipo de ámbito (`Foto` y `Delta`), en crudo y comprimidos como los mandaría el servidor, y mensajes; la niebla aparte. En `partes`, el desglose
+/// (`ÁMBITO forma clase`, o `nombres`): bytes en crudo, su parte de los comprimidos, y cuántas entidades o cambios y `QUITA`.
 #[derive(Default, Clone)]
 struct Contador {
     crudo: BTreeMap<String, usize>,
     zstd: BTreeMap<String, usize>,
     mensajes: usize,
+    partes: BTreeMap<String, (usize, f64, u64, u64)>,
 }
 
 fn tipo_de(d: &Difusion) -> String {
@@ -138,8 +143,8 @@ fn cuerpo(d: Difusion) -> Option<ms::Cuerpo> {
 }
 
 /// Lee todo lo que llega a una sesión y lo cuenta; los resultados de las órdenes van además a `resultados` (la administración que mueve el reloj los espera).
-async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, resultados: Option<mpsc::UnboundedSender<pb::ResultadoOrden>>) {
-    let mut secuencia = 1;
+async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, resultados: Option<mpsc::UnboundedSender<pb::ResultadoOrden>>, nombres: servidor::NombresHeroes) {
+    let (mut secuencia, mut dados) = (1, std::collections::HashSet::new());
     while let Some(d) = rx.recv().await {
         // Los avisos del reloj son de la medición (la administración lo avanza a pasos de 250 ms): en vivo no los hay.
         if matches!(&d, Difusion::Aviso(a) if a.codigo == "reloj.cambiado") {
@@ -152,9 +157,30 @@ async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, 
             let _ = tx.send(r.clone());
         }
         secuencia += 1;
-        let bytes = pb::MensajeDeServidor { secuencia, cuerpo: Some(c), ..Default::default() }.encode_to_vec();
+        let m = pb::MensajeDeServidor { secuencia, cuerpo: Some(c), ..Default::default() };
+        let mut bytes = m.encode_to_vec();
+        let sin_nombres = bytes.len();
+        nombres.anadir(&mut bytes, &mut dados);
         let z = if bytes.len() >= 256 { zstd::bulk::compress(&bytes, 3).unwrap().len() } else { bytes.len() };
+        let d = servidor::desglose(&m);
         let mut k = cuenta.lock().unwrap();
+        let mut sumar = |clave: String, b: usize, n: u64, quitas: u64| {
+            let e = k.partes.entry(clave).or_default();
+            *e = (e.0 + b, e.1 + z as f64 * b as f64 / bytes.len() as f64, e.2 + n, e.3 + quitas);
+        };
+        if let Some(a) = d.ambito {
+            let forma = if d.tipo == "Foto" { "foto" } else { "delta" };
+            for p in &d.partes {
+                sumar(format!("{a} {forma} {}", p.clase), p.bytes as usize, p.n, p.quitas);
+            }
+            // y, aparte (no suma con las de arriba), lo que pesa cada campo de las entidades
+            for &(clase, campo, b) in &d.campos {
+                sumar(format!("  campo {a} {forma} {clase}.{campo}"), b as usize, 0, 0);
+            }
+        }
+        if bytes.len() > sin_nombres {
+            sumar("nombres".into(), bytes.len() - sin_nombres, 0, 0);
+        }
         k.mensajes += 1;
         *k.crudo.entry(tipo.clone()).or_default() += bytes.len();
         *k.zstd.entry(tipo.clone()).or_default() += z;
@@ -177,6 +203,7 @@ struct Banco {
     sesiones: Vec<Sesion>,
     resultados: mpsc::UnboundedReceiver<pb::ResultadoOrden>,
     peticiones: u64,
+    nombres: servidor::NombresHeroes,
 }
 
 impl Banco {
@@ -184,14 +211,14 @@ impl Banco {
         let sesion = self.sesiones.len() as u64 + 1;
         let (dtx, drx) = mpsc::channel(1 << 16);
         let contador = Arc::new(Mutex::new(Contador::default()));
-        tokio::spawn(drenar(drx, contador.clone(), resultados));
+        tokio::spawn(drenar(drx, contador.clone(), resultados, self.nombres.clone()));
         let (rtx, rrx) = oneshot::channel();
         let identidad = Identidad { cliente_id: cuenta.into(), roles: vec![tipo], rol: servidor::RolTecnico::AdministradorPartida };
         self.tx.send(ComandoSesion::Conecta { sesion, identidad, hola: servidor::prueba::hola(&format!("ok:{cuenta}"), tipo), difusion: dtx, respuesta: rtx }).await.unwrap();
         rrx.await.unwrap().expect("bienvenida");
         if let Some((a, b)) = rect {
             let rect = pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) };
-            self.tx.send(ComandoSesion::Vista { sesion, rect }).await.unwrap();
+            self.tx.send(ComandoSesion::Vista { sesion, vista: pb::CambiarVista { rectangulo: Some(rect), ..Default::default() } }).await.unwrap();
         }
         self.sesiones.push(Sesion { clase, cuenta: contador });
     }
@@ -225,17 +252,23 @@ impl Banco {
             for (t, b) in k.zstd {
                 *e.1.zstd.entry(t).or_default() += b;
             }
+            for (t, (c, z, n, q)) in k.partes {
+                let x = e.1.partes.entry(t).or_default();
+                *x = (x.0 + c, x.1 + z, x.2 + n, x.3 + q);
+            }
         }
         r
     }
 }
 
-async fn arrancar(n: Nucleo) -> Banco {
+async fn arrancar(mut n: Nucleo) -> Banco {
+    let nombres = servidor::NombresHeroes::default();
+    n.conectar_nombres(nombres.clone());
     let reloj = RelojCompartido::nuevo(n.ahora());
     let (tx, rx) = mpsc::channel(1 << 16);
     let actor = sesiones::lanzar(n, reloj, rx);
     let (rtx, resultados) = mpsc::unbounded_channel();
-    let mut b = Banco { tx, actor, sesiones: Vec::new(), resultados, peticiones: 0 };
+    let mut b = Banco { tx, actor, sesiones: Vec::new(), resultados, peticiones: 0, nombres };
     b.conectar("admin", TipoCliente::ClienteAdminWeb, "administración", None, Some(rtx)).await;
     b
 }
@@ -262,6 +295,20 @@ fn imprimir(titulo: &str, recogido: &BTreeMap<&'static str, (usize, Contador)>, 
             k.mensajes as f64 / *cuantas as f64 / minutos,
             desglose.join(", ")
         );
+    }
+}
+
+/// De qué está hecho lo que recibe cada clase de sesión, de más a menos comprimido: por sesión y minuto, KB con zstd y en crudo, y entidades o cambios (y cuántos `QUITA`).
+fn imprimir_desglose(titulo: &str, recogido: &BTreeMap<&'static str, (usize, Contador)>, minutos: f64) {
+    println!("{titulo}");
+    for (clase, (cuantas, k)) in recogido {
+        let por = |x: f64| x / *cuantas as f64 / minutos;
+        let mut partes: Vec<_> = k.partes.iter().collect();
+        partes.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+        println!("  {clase} ({cuantas} sesiones):");
+        for (t, (c, z, n, q)) in partes {
+            println!("    {t:<40} {:>8.2} KB zstd {:>8.2} KB crudo {:>8.1} ent/cambios {:>6.1} quitas", por(*z) / 1024.0, por(*c as f64) / 1024.0, por(*n as f64), por(*q as f64));
+        }
     }
 }
 
@@ -385,4 +432,117 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     imprimir("con 1 administración:", &solo_admin, MINUTOS as f64);
     imprimir("con 500 sesiones:", &en_marcha, MINUTOS as f64);
     imprimir("las órdenes de marcha (KB por sesión en total):", &por_orden, 1.0);
+    imprimir_desglose("desglose de las fotos al conectar (por sesión, no por minuto):", &fotos, 1.0);
+    imprimir_desglose("desglose con 500 sesiones (por sesión y minuto):", &en_marcha, MINUTOS as f64);
+    imprimir_desglose("desglose de las órdenes de marcha (por sesión, en total):", &por_orden, 1.0);
+}
+
+// ───────────────────────────── Entrar y salir de campamentos (2026-12-08, escalado) ─────────────────────────────
+
+/// `jugadores` héroes recién creados, repartidos entre los primeros `campamentos`, cada uno dentro del suyo (como nacen los bots y los jugadores).
+fn montar_campamentos(jugadores: usize, campamentos: usize) -> Option<(Nucleo, Vec<(String, u64, u32)>)> {
+    let m = real::mundo()?;
+    let mut n = Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 5, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
+    let mut heroes = Vec::new();
+    for k in 0..jugadores {
+        let (cuenta, c) = (format!("c{k}"), (k % campamentos) as u32);
+        let r = n.aplicar_en(0, Peticion::nueva(&cuenta, &format!("h{k}"), Comando::CrearHeroe { cuenta: cuenta.clone(), campamento: c, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }));
+        assert!(r.aceptada(), "{r:?}");
+        heroes.push((cuenta, r.creadas[0], c));
+    }
+    Some((n, heroes))
+}
+
+/// Lo que cuesta al actor que un jugador salga de su campamento y vuelva a entrar, con todos conectados y la `VISTA` en pausa (como quien está dentro de un sitio): repartidos entre 10
+/// campamentos y todos en el mismo. La prueba con 1.000 bots del 2026-12-08 midió 63 ms por entrada con 1.046 repartidos y 182 ms con 211 juntos.
+/// `cargo test --release -p nucleo --test carga entrar_y_salir -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "medición"]
+async fn entrar_y_salir_de_campamentos_con_muchas_sesiones() {
+    // Los primeros 100 de cada escenario salen y vuelven a entrar: basta para la media y la medida no dura minutos.
+    const ORDENES: usize = 100;
+    for (jugadores, campamentos) in [(200, 10), (200, 1), (1000, 10)] {
+        let Some((n, heroes)) = montar_campamentos(jugadores, campamentos) else {
+            eprintln!("sin artefacto de mundo real: se omite");
+            return;
+        };
+        let m = real::mundo().unwrap();
+        let mut b = arrancar(n).await;
+        let (ptx, mut prx) = mpsc::unbounded_channel();
+        for (k, (cuenta, _, c)) in heroes.iter().enumerate() {
+            b.conectar(cuenta, TipoCliente::ClienteUnity, "jugador en un campamento", None, Some(ptx.clone())).await;
+            let p = campamento(&m.0, *c as usize);
+            let rect = pb::Rectangulo { min: Some(pb::Punto { x: p.x - 45 * U, y: p.y - 45 * U }), max: Some(pb::Punto { x: p.x + 45 * U, y: p.y + 45 * U }) };
+            b.tx.send(ComandoSesion::Vista { sesion: k as u64 + 2, vista: pb::CambiarVista { rectangulo: Some(rect), pausa: true, ..Default::default() } }).await.unwrap();
+        }
+        barrera(&mut b).await;
+        let tanda = |b: &mut Banco, entrar: bool| {
+            heroes.iter().enumerate().take(ORDENES).map(|(k, (_, h, c))| {
+                let (campamento_id, heroe_id) = (ids::campamento(*c), ids::heroe(*h));
+                let cuerpo = if entrar {
+                    orden::Cuerpo::EntrarEnCampamento(pb::OrdenEntrarEnCampamento { campamento_id, heroe_id })
+                } else {
+                    orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id, heroe_id, ..Default::default() })
+                };
+                b.peticiones += 1;
+                (k as u64 + 2, pb::Orden { peticion_id: format!("c{}", b.peticiones), cuerpo: Some(cuerpo), ..Default::default() })
+            }).collect::<Vec<_>>()
+        };
+        let mut ms_por_orden = Vec::new();
+        for entrar in [false, true] {
+            let ordenes = tanda(&mut b, entrar);
+            let i0 = Pared::now();
+            for (sesion, orden) in ordenes {
+                b.tx.send(ComandoSesion::Orden { sesion, orden }).await.unwrap();
+            }
+            barrera(&mut b).await;
+            ms_por_orden.push(i0.elapsed().as_secs_f64() * 1e3 / ORDENES as f64);
+            for _ in 0..ORDENES {
+                let r = prx.recv().await.unwrap();
+                assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+            }
+        }
+        println!("{jugadores} jugadores en {campamentos} campamentos: salir {:.2} ms por orden, entrar {:.2} ms por orden", ms_por_orden[0], ms_por_orden[1]);
+        drop(b.tx);
+        b.actor.await.unwrap();
+    }
+}
+
+/// Lo que cuesta al actor un muestreo de la `VISTA` con muchos jugadores sin Facción en el mapa, cada uno con su columna a la puerta de su campamento y el mapa abierto a su alrededor
+/// (los bots recién llegados de la prueba del 2026-12-08: entre 1.064 y 1.505 sesiones la fase de vistas pasó de 59 a 520 ms por segundo). Cada héroe sin Facción es una perspectiva.
+/// `cargo test --release -p nucleo --test carga muestreo_con_muchos_sin_faccion -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "medición"]
+async fn muestreo_con_muchos_sin_faccion_en_el_mapa() {
+    const MUESTREOS: i64 = 40;
+    for jugadores in [250, 500, 1000, 1500] {
+        let Some((n, heroes)) = montar_campamentos(jugadores, 10) else {
+            eprintln!("sin artefacto de mundo real: se omite");
+            return;
+        };
+        let m = real::mundo().unwrap();
+        let t0 = n.ahora();
+        let mut b = arrancar(n).await;
+        let (ptx, mut prx) = mpsc::unbounded_channel();
+        for (k, (cuenta, h, c)) in heroes.iter().enumerate() {
+            let p = campamento(&m.0, *c as usize);
+            b.conectar(cuenta, TipoCliente::ClienteUnity, "jugador sin Facción en el mapa", Some((Punto::new(p.x - 45 * U, p.y - 45 * U), Punto::new(p.x + 45 * U, p.y + 45 * U))), Some(ptx.clone())).await;
+            b.orden(k as u64 + 2, orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: ids::campamento(*c), heroe_id: ids::heroe(*h), ..Default::default() })).await;
+        }
+        barrera(&mut b).await;
+        for _ in 0..jugadores {
+            let r = prx.recv().await.unwrap();
+            assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+        }
+        // Con el reloj parado, cada avance es un muestreo de todas las vistas.
+        b.orden(1, orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "pausar".into(), factor_milesimas: None, hasta_ms: None })).await;
+        b.reloj_hasta(t0 + 600_000).await;
+        let i0 = Pared::now();
+        for k in 1..=MUESTREOS {
+            b.reloj_hasta(t0 + 600_000 + k * PASO_MS).await;
+        }
+        println!("{jugadores} jugadores sin Facción en el mapa: {:.2} ms por muestreo", i0.elapsed().as_secs_f64() * 1e3 / MUESTREOS as f64);
+        drop(b.tx);
+        b.actor.await.unwrap();
+    }
 }

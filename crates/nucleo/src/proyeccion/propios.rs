@@ -42,8 +42,6 @@ pub type Proyectada = (pb::TipoEntidad, String, Cuerpo);
 
 /// El id del estado de tecnología del mundo en el contrato (una sola entidad).
 pub const ID_ESTADO_TECNOLOGIA: &str = "tecnologia";
-/// El id de la única entidad `DIRECTORIO_FACCIONES` (en `VISTA`).
-pub const ID_DIRECTORIO_FACCIONES: &str = "facciones";
 
 /// Quién mira: el héroe de una sesión de jugador (`None` sin héroe) o la administración (`ADMIN`), que lo ve todo sin redactar menos lo que es secreto de cada jugador (los tokens de batalla).
 /// Decide lo que de una entidad depende de quién la mira: las peticiones de una convocatoria y lo que se ve de una batalla.
@@ -139,7 +137,7 @@ fn estadisticas(c: &Cifras) -> Vec<pb::Estadistica> {
 
 /// Una pieza en el contrato (`ItemInstancia`): el id del catálogo, el tipo y el precio de su ficha, cuántas y en qué casilla; solo una forjada lleva su id propio (`obj-N`) y sus
 /// cifras (D13). La puesta va con la casilla 0, que no significa nada.
-fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: u32) -> pb::ItemInstancia {
+pub(super) fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: u32) -> pb::ItemInstancia {
     let ficha = cat.objetos.get(&p.objeto).expect("toda pieza que se guarda es del catálogo (la comprueban meter y equipar)");
     let tipo = match ficha.tipo {
         Tipo::Arma { .. } => "arma",
@@ -147,6 +145,7 @@ fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: u32) -> pb:
         Tipo::Montura => "montura",
         Tipo::Material => "material",
         Tipo::Consumible(_) => "consumible",
+        Tipo::Vale(_) => "vale",
     };
     pb::ItemInstancia {
         item_definition_id: p.objeto.clone(),
@@ -174,22 +173,28 @@ pub(super) fn equipamiento(cat: &objetos::Catalogo, e: &Equipo) -> pb::Equipamie
 }
 
 /// Las piezas de la mochila o del almacén de objetos, cada una con su casilla.
-fn inventario(cat: &objetos::Catalogo, i: &Inventario) -> Vec<pb::ItemInstancia> {
+pub(super) fn inventario(cat: &objetos::Catalogo, i: &Inventario) -> Vec<pb::ItemInstancia> {
     i.casillas.iter().map(|(&n, c)| pieza(cat, &c.pieza, c.cantidad, n)).collect()
+}
+
+/// Dónde está un héroe (`UbicacionHeroe`).
+pub(super) fn ubicacion(u: Ubicacion) -> pb::UbicacionHeroe {
+    let donde = match u {
+        Ubicacion::Asentamiento(a) => pb::ubicacion_heroe::Donde::AsentamientoId(ids::asentamiento(u64::from(a))),
+        Ubicacion::Columna(c) => pb::ubicacion_heroe::Donde::EjercitoId(ids::ejercito(c)),
+        Ubicacion::Mercenarios(c) => pb::ubicacion_heroe::Donde::CampamentoId(ids::campamento(c)),
+        Ubicacion::Pueblo(p) => pb::ubicacion_heroe::Donde::PuebloId(ids::pueblo(p)),
+        Ubicacion::Avanzada(a) => pb::ubicacion_heroe::Donde::AvanzadaId(ids::avanzada(a)),
+        Ubicacion::Caravana(k) => pb::ubicacion_heroe::Donde::CaravanaId(ids::caravana(k)),
+        Ubicacion::Desconectado(p) => pb::ubicacion_heroe::Donde::DesconectadoEn(punto(p)),
+    };
+    pb::UbicacionHeroe { donde: Some(donde) }
 }
 
 /// El héroe propio, con su clase (la de su arma), sus atributos sumados, su mochila (`inventario`), su almacén de objetos y su equipo. DUDA: género y avatar por defecto hasta que
 /// Conquest publique su catálogo (decisión 4 del autor); la exploración personal, vacía.
 pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     let e = n.estado();
-    let ubicacion = match h.heroe.presencia.ubicacion {
-        Ubicacion::Asentamiento(a) => pb::ubicacion_heroe::Donde::AsentamientoId(ids::asentamiento(u64::from(a))),
-        Ubicacion::Columna(c) => pb::ubicacion_heroe::Donde::EjercitoId(ids::ejercito(c)),
-        Ubicacion::Mercenarios(c) => pb::ubicacion_heroe::Donde::CampamentoId(ids::campamento(c)),
-        Ubicacion::Pueblo(p) => pb::ubicacion_heroe::Donde::PuebloId(ids::pueblo(p)),
-        Ubicacion::Avanzada(a) => pb::ubicacion_heroe::Donde::AvanzadaId(ids::avanzada(a)),
-        Ubicacion::Desconectado(p) => pb::ubicacion_heroe::Donde::DesconectadoEn(punto(p)),
-    };
     let r = &e.reglas.economia.militar;
     let loadouts = h
         .heroe
@@ -213,7 +218,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     pb::Heroe {
         id: ids::heroe(h.heroe.id),
         version: n.version_de(Clase::Heroe, h.heroe.id),
-        jugador_id: (!h.sintetico).then(|| h.cuenta.clone()),
+        jugador_id: (!h.sintetico && !h.del_motor()).then(|| h.cuenta.clone()),
         es_bot: h.heroe.controlador == militar::heroe::Controlador::Bot,
         display_name: nombre_de_heroe(n, h.heroe.id),
         class_definition_id: h.heroe.clase(r).to_owned(),
@@ -224,7 +229,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         puntos_de_atributo_sin_gastar: h.heroe.puntos_de_atributo.max(0) as u32,
         atributos_base: Some(atributos(r, &h.heroe)),
         liderazgo_base: h.heroe.liderazgo_base.max(0) as u32,
-        ubicacion: Some(pb::UbicacionHeroe { donde: Some(ubicacion) }),
+        ubicacion: Some(ubicacion(h.heroe.presencia.ubicacion)),
         almacen_personal: Some(carga(&h.almacen_personal)),
         capacidad_almacen_personal: n.estado().reglas.economia.comercio.mercenarios.capacidad_almacen_personal,
         cupo_campamento: (!h.cupo.comprado.is_empty()).then(|| pb::CupoCampamento {
@@ -242,6 +247,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         loadouts,
         inventario: inventario(&r.objetos, &h.heroe.mochila),
         almacen_objetos: inventario(&r.objetos, &h.heroe.almacen_objetos),
+        consigna: h.heroe.consigna.iter().zip(0..).map(|(p, n)| pieza(&r.objetos, p, 1, n)).collect(),
         equipamiento: Some(equipamiento(&r.objetos, &h.heroe.equipo)),
         monedas: h.heroe.monedas.max(0) as u64,
         cupo_guarnicion: u32::try_from(cupo_guarnicion).unwrap_or(0),
@@ -444,6 +450,8 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
         en_guarnicion: e.en_guarnicion,
         reserva_batalla: e.reserva_batalla.map(|b| pb::ReservaBatalla { battle_id: n.uuid_de_batalla(b) }),
         prestada_por_campamento_id: e.prestada.map(ids::campamento),
+        // shortcut: el precio depende de la residencia (población, edificios, reclutas que crecen) pero solo se vuelve a mandar cuando cambia la escuadra; la orden decide. Tocar las cedidas del héroe al cambiar su residencia si el cliente lo pide.
+        precio_reponer: Some(n.precio_de_reponer_cedida(e)).filter(|c| !c.is_empty()).map(|c| pb::Cantidades { por_id: c.into_iter().map(|(r, x)| (r.nombre().to_owned(), x)).collect() }),
         ..Default::default()
     }
 }
@@ -519,6 +527,7 @@ pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
         Ubicacion::Pueblo(p) => Some(ids::pueblo(p)),
         Ubicacion::Avanzada(a) => Some(ids::avanzada(a)),
         Ubicacion::Mercenarios(c) => Some(ids::campamento(c)),
+        Ubicacion::Caravana(k) => Some(ids::caravana(k)),
         Ubicacion::Columna(_) | Ubicacion::Desconectado(_) => None,
     });
     x
@@ -613,12 +622,26 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
                 pb::GuarnicionInforme { tropa_id: tropa, cantidad, heroe_id: ids::heroe(s.heroe) }
             })
             .collect(),
+        escolta_mercenarios: c
+            .escolta_mercenarios
+            .iter()
+            .map(|&m| pb::MercenarioEnCaravana {
+                heroe_id: ids::heroe(m),
+                escuadras: n
+                    .heroe(m)
+                    .map(|h| h.heroe.escuadras.iter().filter(|s| matches!(s.contenedor, militar::escuadra::Contenedor::Ejercito(_)) && s.con_soldados()))
+                    .into_iter()
+                    .flatten()
+                    .map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: s.cantidad.max(0) as u32, heroe_id: ids::heroe(m) })
+                    .collect(),
+            })
+            .collect(),
         reservada_manual: c.reservada_manual,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,
         encargo: c.encargo.as_ref().map(encargo),
         nombre: Some(c.nombre.clone()).filter(|x| !x.is_empty()),
-        escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty(),
+        escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty() || !c.escolta_mercenarios.is_empty(),
         // Los peajes que le quedan a la ida, con el instante en que los paga (paridad P7): al entrar en la ciudad de escala (bloque E, 2026-11-23) o, si no
         // entra en ella, cuando su plan cruza su zona. Se cobran solo en tránsito.
         peajes: match (&c.plan, c.estado) {
@@ -811,9 +834,14 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()) }).collect(),
         tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
         es_bot: n.es_faccion_de_bots(f),
-        contratos: mercenarios::contratos_de(e, f),
         cap_fundacion: Some(pb::CapFundacion { cap: cupos.cap, plazas: cupos.plazas, caravanas: cupos.caravanas }),
         cupos_de_nivel: cupos.niveles.into_iter().map(|(nivel, cupo, ocupadas)| pb::CupoDeNivel { nivel, cupo, ocupadas }).collect(),
+        capacidad: Some(pb::CapacidadDeFaccion {
+            miembros: x.sin_marca().count() as u32,
+            miembros_maximo: politica::nivel::maximo_miembros(&e.reglas.economia.politica.nivel, base.nivel),
+            permanentes: x.permanentes() as u32,
+            permanentes_maximo: politica::nivel::maximo_permanentes(&e.reglas.economia.politica.nivel, base.nivel),
+        }),
         ..base
     }
 }
@@ -846,11 +874,10 @@ pub(super) fn sigilo(s: &politica::sigilo::Sigilo) -> pb::Sigilo {
     }
 }
 
-/// El directorio público de las Facciones (2026-10-29, `VISTA`, entidad `DIRECTORIO_FACCIONES` con id [`ID_DIRECTORIO_FACCIONES`]): todas, por id ascendente, cada una con lo justo para
+/// El directorio público de las Facciones (2026-10-29, `VISTA`, una entidad `FACCION_DEL_DIRECTORIO` por Facción desde el 2026-12-08): todas, por id ascendente, cada una con lo justo para
 /// listarla. Lo pidió el autor para que quien ya tiene Facción vea también las que no nombra lo que ve (las de sin contacto, solo así).
-pub fn directorio_facciones(n: &Nucleo) -> pb::DirectorioFacciones {
-    let facciones = n
-        .estado()
+pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
+    n.estado()
         .politica
         .facciones
         .iter()
@@ -861,17 +888,17 @@ pub fn directorio_facciones(n: &Nucleo) -> pb::DirectorioFacciones {
             nivel: n.nivel_de_faccion(x.id),
             // Los mercenarios con contrato no cuentan (Mercenarios_Por_Contrato §10).
             ciudadanos: x.sin_marca().count() as u32,
+            ciudadanos_maximo: politica::nivel::maximo_miembros(&n.estado().reglas.economia.politica.nivel, n.nivel_de_faccion(x.id)),
             derrotada: x.derrota.is_some(),
             es_bot: n.es_faccion_de_bots(x.id),
         })
-        .collect();
-    pb::DirectorioFacciones { facciones }
+        .collect()
 }
 
 /// La forma pública de otra Facción (5H, `VISTA`; Proyecciones §6: «facciones: públicas en la ficción»): la Facción sin su experiencia, su capital ni cuándo la designó (dónde está su capital es
 /// de la niebla). Regla (decisión del autor del 2026-10-26): de una Facción ajena se ve **solo el nivel**, sin la experiencia exacta ni la capital (el TypeScript la mandaba entera).
 pub fn faccion_publica(n: &Nucleo, f: u32) -> pb::Faccion {
-    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, contratos: vec![], cap_fundacion: None, cupos_de_nivel: vec![], informes_region: vec![], ..faccion(n, f) }
+    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], ..faccion(n, f) }
 }
 
 /// Las tecnologías de la Facción (6G, `Estado::tecnologia`; Proyecciones §6.3: las de un rival no viajan nunca): las aparecidas y las reveladas por su id, las adoptadas con las de arranque
@@ -1065,6 +1092,9 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
     let e = n.estado();
     let recurso = p.recurso(&e.reglas.economia.datos);
     let guarnicion = e.combate.guarniciones.get(&p.id);
+    // Lo que rinde por minuto, quepa o no en su almacén (2026-12-02, decisión del autor): hasta entonces iba a 0 en los pueblos.
+    let rinde = produccion_de_pueblo(n, madre, p);
+    let existencia_de = |r: Recurso| pb::Existencia { produccion_por_minuto: rinde.iter().filter(|&&(x, _)| x == r).map(|&(_, v)| v).sum(), ..existencia(&p.almacen, r, None) };
     pb::Pueblo {
         id: ids::pueblo(p.id),
         version: n.version_de(Clase::Pueblo, p.id),
@@ -1072,7 +1102,7 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         nodo_id: p.nodo().map(ids::nodo).unwrap_or_default(),
         tipo_extractor: p.nombre_de_tipo().into(),
         posicion: n.posicion_de_pueblo(p.id).map(punto),
-        almacen_local: Some(existencia(&p.almacen, recurso, None)),
+        almacen_local: Some(existencia_de(recurso)),
         carro_acarreo_id: p.carro.map(ids::caravana),
         guarnicion_escuadron_id: guarnicion.map(|g| ids::escuadra(g.escuadra.id)),
         guarnicion_repone_en_ms: guarnicion.and_then(|g| g.repone_en),
@@ -1089,7 +1119,7 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
             asentamiento::pueblos::Sitio::Nodo(_) => None,
         },
         almacen_por_recurso: if p.es_aldea() {
-            p.recursos(&e.reglas.economia.datos).into_iter().map(|r| (r.nombre().to_owned(), existencia(&p.almacen, r, None))).collect()
+            p.recursos(&e.reglas.economia.datos).into_iter().map(|r| (r.nombre().to_owned(), existencia_de(r))).collect()
         } else {
             Default::default()
         },
@@ -1102,15 +1132,25 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         trazado: None,
         nivel_madre: None,
         estilo_epoca_madre: None,
+        nombre: p.nombre.clone(),
     }
+}
+
+/// Lo que rinde ahora por minuto el pueblo `p` de la plaza `madre` ([`asentamiento::pueblos::Pueblo::produccion`]), con la mano de obra de la plaza y la tecnología de su Facción.
+fn produccion_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Vec<(Recurso, Mil)> {
+    let e = n.estado();
+    let Some(a) = e.asentamientos.get(&madre) else { return vec![] };
+    let rt = &e.reglas.economia.tecnologia;
+    let adoptadas = e.tecnologia.de(rt, a.faccion).adoptadas;
+    a.economia.produccion_de_pueblo(&e.reglas.economia.datos, p, &|r| tecnologia::adopcion::factor_produccion(rt, adoptadas, r))
 }
 
 fn requerido(costo: &[(Recurso, Mil)]) -> pb::Cantidades {
     cantidades(costo.iter().copied())
 }
 
-/// La obra de un pueblo que aún no está activo, o la subida de nivel de un pueblo activo (aldea o, desde el 2026-11-10, extractor; las dos con `OBRA_MEJORA_ALDEA`) (`None`: activo y sin subida). DUDA: una vez que arranca
-/// (`EnObra`) el núcleo ya no guarda lo pedido y lo entregado: salen vacíos y queda `termina_en_ms`.
+/// La obra de un pueblo que aún no está activo, o la subida de nivel de un pueblo activo (aldea o, desde el 2026-11-10, extractor; las dos con `OBRA_MEJORA_ALDEA`) (`None`: activo y sin subida). Una vez que arranca
+/// (`EnObra`) el núcleo ya no guarda lo pedido y lo entregado: desde el 2026-12-02 lo pedido sale de las reglas y lo entregado es todo, con `termina_en_ms`.
 pub fn obra_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Option<pb::ObraDeMapa> {
     let (estado, tipo, destino) = match (&p.estado, &p.mejora) {
         (EstadoPueblo::Activo, Some(m)) => (m, pb::TipoObra::ObraMejoraAldea, Some(ids::pueblo(p.id))),
@@ -1119,7 +1159,11 @@ pub fn obra_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Option<pb::ObraDeMa
     };
     let (req, ent, termina) = match estado {
         EstadoPueblo::Pendiente { requerido: r, entregado } => (r.clone(), entregado.clone(), None),
-        EstadoPueblo::EnObra { completa_en } => (Vec::new(), Vec::new(), Some(*completa_en)),
+        EstadoPueblo::EnObra { completa_en } => {
+            let r = &n.estado().reglas.economia;
+            let pedido = asentamiento::asentamiento::Asentamiento::costo_de_obra(&r.datos, p, &comercio::acarreo::coste_reposicion(&r.comercio.flota));
+            (pedido.clone(), pedido, Some(*completa_en))
+        }
         EstadoPueblo::Activo => (Vec::new(), Vec::new(), None),
     };
     Some(pb::ObraDeMapa {
@@ -1290,7 +1334,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 19] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 37] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1310,11 +1354,37 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 19] = [
     "consumo_pausado",
     "comida_poblacion",
     "comida_guarnicion",
+    "necesidad_poblacion",
+    "necesidad_guarnicion",
+    "saciedad",
+    "politica_alimentaria",
+    "politica_alimentaria_libre_desde_ms",
+    "estado_alimentario",
+    "cobertura_instantanea",
+    "cobertura_media",
+    "tramo_nutricion_desde",
+    "mortalidad_activa",
+    "umbral_recuperacion",
+    "bonus_bonanza",
+    "multiplicador_crecimiento",
+    "multiplicador_talleres",
+    "multiplicador_recaudacion",
+    "mantenimiento",
+    "mano_de_obra",
+    "extraccion_con_todos",
 ];
+
+/// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
+/// viajaba entera, con la zona y los demás campos de la ficha que el cliente no aplica).
+pub fn solo_lo_propio(x: &pb::Asentamiento) -> pb::Asentamiento {
+    let mut solo = pb::Asentamiento { id: x.id.clone(), version: x.version, ..Default::default() };
+    contrato::plaza::aplicar(&mut solo, x, &CAMPOS_DE_PLAZA_PROPIA.map(str::to_owned));
+    solo
+}
 
 /// La plaza propia vista desde fuera por un héroe de su Facción: la `ficha` (con cargos y fundadores) más su secuencia interior, la población, el almacén con su tendencia, el medidor de
 /// mantenimiento, la nutrición, los edificios (estado, nivel, obra y mejora), el ascenso, quiénes residen, la guarnición con el dueño de cada tropa y su cupo, si la auto-construcción
-/// está apagada, para el Mercado desde la puerta (2026-11-10), las políticas activas y cuándo se creó la última caravana, la advertencia de solvencia del nivel siguiente, los bienes de consumo pausados (2026-11-10) y lo que comen la población y la guarnición (2026-11-19): [`CAMPOS_DE_PLAZA_PROPIA`], tal como los da el interior. Sin el trazado, los recintos, quién está dentro, las aparcadas ni las misiones: eso sigue siendo de dentro.
+/// está apagada, para el Mercado desde la puerta (2026-11-10), las políticas activas y cuándo se creó la última caravana, la advertencia de solvencia del nivel siguiente, los bienes de consumo pausados (2026-11-10) y lo que comen la población y la guarnición (2026-11-19), con su necesidad y la saciedad (2026-12-02): [`CAMPOS_DE_PLAZA_PROPIA`], tal como los da el interior. Sin el trazado, los recintos, quién está dentro, las aparcadas ni las misiones: eso sigue siendo de dentro.
 pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentamiento {
     let Some(i) = super::interior::asentamiento(n, id) else { return ficha };
     pb::Asentamiento {
@@ -1337,6 +1407,25 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         consumo_pausado: i.consumo_pausado,
         comida_poblacion: i.comida_poblacion,
         comida_guarnicion: i.comida_guarnicion,
+        necesidad_poblacion: i.necesidad_poblacion,
+        necesidad_guarnicion: i.necesidad_guarnicion,
+        saciedad: i.saciedad,
+        politica_alimentaria: i.politica_alimentaria,
+        politica_alimentaria_libre_desde_ms: i.politica_alimentaria_libre_desde_ms,
+        estado_alimentario: i.estado_alimentario,
+        cobertura_instantanea: i.cobertura_instantanea,
+        cobertura_media: i.cobertura_media,
+        tramo_nutricion_desde: i.tramo_nutricion_desde,
+        mortalidad_activa: i.mortalidad_activa,
+        umbral_recuperacion: i.umbral_recuperacion,
+        bonus_bonanza: i.bonus_bonanza,
+        multiplicador_crecimiento: i.multiplicador_crecimiento,
+        multiplicador_talleres: i.multiplicador_talleres,
+        multiplicador_recaudacion: i.multiplicador_recaudacion,
+        mantenimiento: i.mantenimiento,
+        mano_de_obra: i.mano_de_obra,
+        extraccion_con_todos: i.extraccion_con_todos,
+        contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         ..ficha
     }

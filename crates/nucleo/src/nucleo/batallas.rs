@@ -36,7 +36,7 @@
 //! de §8.5) antes de tocar nada.
 
 use super::combates::{de_su_columna, loadout_en_el_campamento};
-use super::contratos::Desenlace;
+use super::contratos::puerta::Desenlace;
 use super::*;
 use super::botin_de_objetos::Fuente;
 use crate::comando::Implicados;
@@ -49,6 +49,7 @@ use combate::caravana::Modalidad;
 use combate::ciclo::{bloqueos_de, uuid_de_batalla, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Efectos, Resultado as ResultadoDeBatalla};
+use combate::seleccion::{orden_de_entrada, Candidato};
 use combate::union::{lado_para_unirse, Donde, ErrorUnion, Reparto};
 use militar::columna::TipoColumna;
 use militar::escuadra::{Contenedor, Escuadra};
@@ -146,7 +147,7 @@ pub(super) struct Apertura {
     contexto: Contexto,
     punto: Punto,
     iniciada_por: u64,
-    atacante: BandoDeTicket,
+    pub(super) atacante: BandoDeTicket,
     defensor: BandoDeTicket,
     bloqueo: Bloqueo,
     /// Solo un asedio: la plaza como está al abrir.
@@ -434,7 +435,10 @@ impl Nucleo {
     pub(super) fn apertura_de_caravana(&self, t: Instante, heroe: u64, id: u64, x: u64, punto: Punto, modalidad: Modalidad) -> Apertura {
         let k = self.estado.comercio.caravana(x).expect("existe");
         let escolta: Vec<EscuadraEnBatalla> = k.escolta.iter().filter_map(|c| self.escuadra(c.id).map(|(_, s)| s)).filter(|s| s.con_soldados()).map(|s| escuadra_en_batalla(s, t)).collect();
-        let sin_heroe = if escolta.is_empty() {
+        // Los mercenarios que van en ella defienden con su columna entera: sus héroes con su tropa y su columna en el bloqueo.
+        let columnas_mercenarias = self.columnas_de_la_escolta(x);
+        let mercenarios: Vec<Participante> = columnas_mercenarias.iter().flat_map(|&c| self.heroes_de_columna(c, t)).collect();
+        let sin_heroe = if escolta.is_empty() && mercenarios.is_empty() {
             let (tropa, efectivos) = self.estado.reglas.economia.combate.batalla.carreteros;
             vec![EscuadraEnBatalla::sin_dueno(SIN_ID, tropa, efectivos)]
         } else {
@@ -446,8 +450,8 @@ impl Nucleo {
             punto,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
-            defensor: BandoDeTicket::nuevo(faccion, vec![], sin_heroe),
-            bloqueo: Bloqueo { ejercitos: vec![id], caravanas: vec![x], ..Default::default() },
+            defensor: BandoDeTicket::nuevo(faccion, mercenarios, sin_heroe),
+            bloqueo: Bloqueo { ejercitos: std::iter::once(id).chain(columnas_mercenarias).collect(), caravanas: vec![x], ..Default::default() },
             plaza: None,
         }
     }
@@ -467,14 +471,15 @@ impl Nucleo {
         }
     }
 
-    /// La escuadra de milicia con las unidades del nivel de un campamento de bandidos, sin dueño ni Facción.
+    /// La escuadra de milicia con las unidades del nivel de un campamento de bandidos, sin dueño ni Facción: la del acoso a una columna.
     fn bandidos_en_batalla(&self, campamento: u64) -> EscuadraEnBatalla {
         let nivel = self.estado.combate.bandidos[&campamento].nivel;
         let unidades = combate::bandidos::nivel_de(&self.estado.reglas.economia.combate, nivel).unidades;
         EscuadraEnBatalla::sin_dueno(SIN_ID, militar::Tropa::MiliciaLanceros, unidades)
     }
 
-    /// Contra un campamento de bandidos defiende una escuadra de milicia con las unidades de su nivel, sin dueño ni Facción.
+    /// Contra un campamento de bandidos el bando defensor va vacío: el ticket solo dice que es un campamento y de qué nivel (`ContextoCampamentoBandidos.nivel`,
+    /// en la proyección), y lo que hay dentro —sus escuadras, sus banderas y dónde forman— lo pone Conquest con la plantilla de ese nivel (autor, 2026-12-03).
     pub(super) fn apertura_de_campamento(&self, t: Instante, heroe: u64, id: u64, x: u64) -> Apertura {
         let c = &self.estado.combate.bandidos[&x];
         Apertura {
@@ -482,7 +487,7 @@ impl Nucleo {
             punto: c.posicion,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
-            defensor: BandoDeTicket::nuevo(None, vec![], vec![self.bandidos_en_batalla(x)]),
+            defensor: BandoDeTicket::nuevo(None, vec![], vec![]),
             bloqueo: Bloqueo { ejercitos: vec![id], campamento: Some(x as u32), ..Default::default() },
             plaza: None,
         }
@@ -611,6 +616,18 @@ impl Nucleo {
             let sin_heroe = std::mem::take(&mut bando.sin_heroe);
             bando.sin_heroe = sin_heroe.into_iter().map(|e| self.con_formaciones(e)).collect();
         }
+        // Un bando con humanos va al ticket en el orden de entrada (Combate §3.1), el que vale al abrir: Unity no recorta y su cola coge los primeros. Sin humanos, como venía.
+        for bando in [&mut ap.atacante, &mut ap.defensor] {
+            if bando.participantes.iter().any(|p| p.controlador == Controlador::Humano) {
+                let candidato = |p: &Participante| {
+                    let h = &self.heroe(p.heroe)?.heroe;
+                    let suyas: Vec<&Escuadra> = h.escuadras.iter().filter(|s| p.escuadras.iter().any(|e| e.id == s.id)).collect();
+                    Some(Candidato::de(&cr, h, &suyas, self.puesto_en_sequito(h.id)))
+                };
+                let orden = orden_de_entrada(&bando.participantes.iter().filter_map(candidato).collect::<Vec<_>>());
+                bando.participantes.sort_by_key(|p| orden.iter().position(|&h| h == p.heroe));
+            }
+        }
         let ticket = Ticket { plaza: ap.plaza, ..Ticket::nuevo(&cr, ap.contexto, ap.atacante, ap.defensor) };
         let mut b = Batalla::abrir(&cr, id, ap.iniciada_por, ap.punto, ticket, ap.bloqueo, t);
         // Nada del ticket está ya en otra batalla: quien llama lo comprueba con los candados (revisión del 2026-11-29, hallazgo 108: si no, la segunda batalla pisaría el candado de
@@ -631,10 +648,11 @@ impl Nucleo {
         self.tocar_lo_disputado(id);
         self.programar_batalla(id);
         self.hecho_de_batalla(t, id, Hecho::Abierta, None);
+        self.batalla_abierta(id);
         id
     }
 
-    /// De dónde llegaba cada bando (atacante, defensor) al abrir, para el recorte del lugar (entrada 78). Solo campo abierto y caravana; lo que no se mueve
+    /// De dónde llegaba cada bando (atacante, defensor) al abrir, para el recorte del lugar (entrada 78). Campo abierto, caravana y el atacante de un campamento de bandidos; lo que no se mueve
     /// sobre un plan (un campamento de bandidos, una caravana parada) no tiene procedencia.
     fn procedencias_de(&self, t: Instante, b: &Batalla) -> [Option<Punto>; 2] {
         let columna = |id: Option<&u64>| id.and_then(|id| self.estado.ejercitos.get(id)).and_then(|e| super::lugar::procedencia_en(&e.plan, t));
@@ -652,6 +670,8 @@ impl Nucleo {
         let (ej, ka) = (&b.bloqueo.ejercitos, &b.bloqueo.caravanas);
         match b.ticket.contexto {
             Contexto::CampoAbierto { .. } => [columna(ej.first()), columna(ej.get(1))],
+            // Contra un campamento: el atacante llega por su plan; el campamento no se mueve (va en el centro del campo, en Conquest).
+            Contexto::CampamentoBandidos { .. } => [columna(ej.first()), None],
             // El acoso: atacan los bandidos de un campamento y defiende la columna.
             Contexto::Caravana { .. } if b.bloqueo.campamento.is_some() => [None, columna(ej.first())],
             Contexto::Caravana { .. } => [columna(ej.first()), caravana(ka.first())],
@@ -762,7 +782,9 @@ impl Nucleo {
         }
         let ejercitos = b.bloqueo.ejercitos.iter().copied().filter(|e| self.estado.ejercitos.contains_key(e)).collect();
         // Lo oye quien combate o combatió en ella aunque no tenga plaza ni siga en una columna del bloqueo (el cursor del TypeScript, §14; paridad P4).
-        let mut heroes: Vec<u64> = b.heroes_que_combaten().chain(b.salidas.iter().map(|s| s.heroe)).filter(|&h| h != SIN_HEROE).collect();
+        // También quien tiene escuadras cedidas en ella (guarnición, escolta): oye el informe de la batalla entera como quien combatió.
+        let cedidos = b.ticket.atacante.sin_heroe.iter().chain(&b.ticket.defensor.sin_heroe).filter_map(|e| e.dueno);
+        let mut heroes: Vec<u64> = b.heroes_que_combaten().chain(b.salidas.iter().map(|s| s.heroe)).chain(cedidos).filter(|&h| h != SIN_HEROE).collect();
         heroes.sort_unstable();
         heroes.dedup();
         let codigo = hecho.codigo(pve);
@@ -969,6 +991,16 @@ impl Nucleo {
             return Err(sin_cambios(v));
         }
         self.heroe_mut(heroe).heroe.controlador = controlador;
+        // Un bot no tiene Séquito (Mercenarios_Por_Contrato §3.4): el personal de quien deja de ser jugador acaba como si venciera, sin espera ni penalización, y el cedido vuelve al pool.
+        if controlador == Controlador::Bot {
+            for mercenario in self.sequito_de(heroe) {
+                if self.es_personal(mercenario) {
+                    self.terminar_contrato(self.estado.ahora, mercenario, ::mercenarios::Fin::Plazo);
+                } else {
+                    self.devolver_al_pool(self.estado.ahora, mercenario);
+                }
+            }
+        }
         // Si es el Rey, cambia si su Facción es de bots (`es_bot` de la Facción).
         if let Some(f) = self.heroe(heroe).and_then(|h| h.faccion) {
             self.tr.tocar(Clase::Faccion, u64::from(f));
@@ -1254,8 +1286,13 @@ impl Nucleo {
         for e in &efectos.escuadras {
             let ganada = xp(e.victoria);
             if let Some(mut s) = self.escuadra(e.escuadra).map(|(_, s)| s.clone()) {
+                let (antes, xp_antes) = (s.cantidad, s.experiencia);
                 s.cantidad = e.cantidad;
                 self.experiencia_de_escuadra(t, &mut s, ganada);
+                // Una salida anticipada (`victoria` ausente) no es haber combatido hasta el final: no avisa.
+                if let Some(gana) = e.victoria {
+                    self.avisar_cedida_que_combate(t, &s, gana, antes - s.cantidad, s.experiencia - xp_antes, id);
+                }
                 self.volcar_escuadras(std::slice::from_ref(&s));
             } else if let Some((&pueblo, g)) = self.estado.combate.guarniciones.iter().find(|(_, g)| g.escuadra.id == e.escuadra) {
                 // La guarnición de serie de un pueblo no es de ningún héroe: queda por debajo de su número, empieza su reposición gratis.

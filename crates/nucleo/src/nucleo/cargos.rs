@@ -170,7 +170,7 @@ impl Nucleo {
     /// ¿Le abre la plaza su puerta a `heroe`? Por capas (`politica::puerta`): residente (si `contar_residencia`), vetado, propia Facción y grupo. `false` si el héroe o la plaza no existen.
     pub(super) fn puerta_deja_pasar(&self, heroe: u64, plaza: u64, contar_residencia: bool) -> bool {
         let (Some(hn), Some(a)) = (self.heroe(heroe), self.estado.asentamientos.get(&plaza)) else { return false };
-        let residente = contar_residencia && hn.heroe.residencia == Some(Residencia::Asentamiento(plaza as u32));
+        let residente = contar_residencia && self.reside_como_miembro(heroe, plaza as u32);
         let v = Visitante { heroe, faccion: hn.faccion, residente };
         a.puerta.puede_entrar(&self.estado.reglas.economia.politica, &self.estado.politica.relaciones, a.faccion, v)
     }
@@ -190,7 +190,8 @@ impl Nucleo {
             Comando::AsignarCargoLocal { heroe, asentamiento, cargo, designado } => {
                 let faccion = self.plaza_o_rechazo(*asentamiento)?.faccion;
                 self.autorizar_en_plaza(p, *asentamiento, Some(*heroe))?;
-                let reside = self.heroe(*designado).ok_or_else(|| rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(*designado)))?.heroe.residencia == Some(Residencia::Asentamiento(*asentamiento as u32));
+                self.heroe(*designado).ok_or_else(|| rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(*designado)))?;
+                let reside = self.reside_como_miembro(*designado, *asentamiento as u32);
                 // Una Facción que no existe como entidad (la de un escenario de la administración) no tiene ciudadanos.
                 let no_ciudadano = || rechazo(rechazos::CARGO_NO_CIUDADANO, format!("{} no es ciudadano de f-{faccion}", ids::heroe(*designado)));
                 let duena = self.estado.politica.facciones.get(faccion).ok_or_else(no_ciudadano)?.clone();
@@ -222,7 +223,8 @@ impl Nucleo {
             Comando::VetarJugador { heroe, asentamiento, vetado, vetar } => {
                 self.plaza_o_rechazo(*asentamiento)?;
                 self.autorizar_en_plaza(p, *asentamiento, Some(*heroe))?;
-                let residente = self.heroe(*vetado).ok_or_else(|| rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(*vetado)))?.heroe.residencia == Some(Residencia::Asentamiento(*asentamiento as u32));
+                self.heroe(*vetado).ok_or_else(|| rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(*vetado)))?;
+                let residente = self.reside_como_miembro(*vetado, *asentamiento as u32);
                 if *vetar && !p.admin && self.sitios_en_batalla(*asentamiento) {
                     return Err(rechazo(rechazos::BATALLA_BLOQUEADO, "un pueblo o una avanzada de la plaza está en una batalla: la puerta no se toca hasta que acabe".into()));
                 }
@@ -278,7 +280,7 @@ fn quien_la_da(a: Autoriza) -> &'static str {
         Autoriza::AsignaCargoLocal => "al Gobernador lo nombra el Rey; a los demás, el Gobernador, dentro de la plaza",
         Autoriza::FijaPuerta => "ser su Gobernador, dentro de la plaza, o el Rey de su Facción",
         Autoriza::CompraIntel => "estar dentro y ser el Rey, el Embajador o el Gobernador",
-        Autoriza::DirigeAedas => "estar dentro y ser el Rey de su Facción, su Gobernador o su Sacerdote",
+        Autoriza::DirigeAedas => "estar dentro y ser el Rey de su Facción o su Gobernador",
         Autoriza::CompraTecnologiaAeda => "estar dentro y ser el Rey o el Gobernador",
         _ => "otra cosa",
     }

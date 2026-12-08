@@ -94,7 +94,7 @@ impl Nucleo {
                 // Por su nombre, como el TypeScript (`Object.keys(contenido).sort()`; paridad P3).
                 recursos.sort_by_key(|r| r.nombre());
                 let donde = self.posicion_de_caravana(x, t).unwrap_or(k.posicion);
-                (donde, false, Contenido::Caravana { escoltada: k.estado == EstadoCaravana::Adjunta || !k.escolta.is_empty(), recursos }, ("caravana.observada", None, vec![k.origen as u64]))
+                (donde, false, Contenido::Caravana { escoltada: k.estado == EstadoCaravana::Adjunta || !k.escolta.is_empty() || !k.escolta_mercenarios.is_empty(), recursos }, ("caravana.observada", None, vec![k.origen as u64]))
             }
             Objetivo::Asentamiento(x) => {
                 if !self.estado.asentamientos.get(&x).is_some_and(|a| visto(a.posicion)) {

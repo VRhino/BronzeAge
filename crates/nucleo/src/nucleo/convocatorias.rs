@@ -87,6 +87,23 @@ impl Nucleo {
         Ok(())
     }
 
+    /// Une al mercenario `heroe` del Séquito del comandante que ya va en la convocatoria `convocatoria` (o la lidera), con `escuadras` de su campamento, sin pedir permiso al Líder aunque la política sea
+    /// `Preguntar`: el Séquito entra donde va su comandante (Mercenarios_Por_Contrato §3.4). No lo pide un jugador, sino `sequito/contigo.rs`. Sin dejar rastro si no puede.
+    pub(super) fn unir_sequito_a_convocatoria(&mut self, t: Instante, heroe: u64, convocatoria: u64, escuadras: &[u64]) -> Result<(), Respuesta> {
+        let v = self.estado.version;
+        let mut c = self.estado.militar.convocatorias.get(&convocatoria).cloned().ok_or_else(|| Respuesta::rechazo(rechazos::CONVOCATORIA_DESCONOCIDA, format!("convocatoria-{convocatoria}"), v))?;
+        let faccion = self.heroe(heroe).and_then(|h| h.faccion);
+        let aspirante = Aspirante { heroe, lugar: self.lugar_del_heroe(heroe), faccion, ya_en_convocatoria: self.estado.militar.convocatoria_de(heroe).is_some() };
+        let seleccion = Self::lineas_a_seleccion(escuadras, &[]);
+        c.aceptar(&aspirante, seleccion.clone(), t).map_err(|e| respuesta_de(v, e))?;
+        self.comprobar_seleccion(t, heroe, c.lugar, &seleccion)?;
+        let del = (c.faccion, c.lugar);
+        self.estado.militar.convocatorias.insert(convocatoria, c);
+        self.tr.tocar(Clase::Convocatoria, convocatoria);
+        self.hecho_de_convocatoria(t, "convocatoria.unido", del, vec![("convocatoria", convocatoria as i64), ("heroe", heroe as i64)]);
+        Ok(())
+    }
+
     /// `cancelarConvocatoria`: el Líder cancela su convocatoria, y nadie pierde nada. Lo hace la orden y lo hace el fin del contrato de un mercenario que la lidera (Mercenarios_Por_Contrato §7).
     /// Quien la acompañaba y seguía dentro cuenta una Campaña (§9).
     pub(super) fn cancelar_convocatoria(&mut self, t: Instante, heroe: u64) -> Result<(), Respuesta> {

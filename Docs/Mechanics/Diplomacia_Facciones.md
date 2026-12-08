@@ -1,6 +1,6 @@
 # Diplomacia y Facciones
 
-> **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §2 y §11).** La ciudadanía puede llevar una **marca**, `temporal` o `permanente` (`politica::Marca`, en `Faccion::marcas`): la del bot contratado como mercenario. Un marcado nunca es Rey (la sucesión y el caso «Facción sin nadie» lo saltan), no recibe la Embajada ni ningún cargo local y no deja la Facción por su cuenta: `DejarFaccion`, el trono, la Embajada y los cargos le dan `mercenario.marcado`. Sale cuando acaba su contrato. El directorio de Facciones cuenta solo a los ciudadanos **sin** marca (`sin_marca`), y si se va el último sin marca todos los contratos caen y queda el caso de siempre de «Facción sin nadie». Un bot ofrecido en el tablón de un campamento no crea Facción ni pide ingreso (`faccion.mercenario_ofrecido`). **Vetos** (§4.3): la excepción a «a un residente no se le veta» es el permanente: vetarlo en la plaza donde reside le quita esa residencia y lo devuelve a su campamento base sin perder el contrato.
+> **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §2 y §11).** La ciudadanía puede llevar una **marca**, `temporal` o `permanente` (`politica::Marca`, en `Faccion::marcas`): la del mercenario contratado (que crea y mueve el motor, sin cuenta). Un marcado nunca es Rey (la sucesión y el caso «Facción sin nadie» lo saltan), no recibe la Embajada ni ningún cargo local y no deja la Facción por su cuenta: `DejarFaccion`, el trono, la Embajada y los cargos le dan `mercenario.marcado`. Sale cuando acaba su contrato. El contrato del mercenario cuelga de una plaza (la del cargo local que lo firmó o la de residencia del Rey o el Embajador que lo firmó; el permanente, la de su residencia) y el tope de permanentes sigue siendo por Facción. Hay una tercera marca, `sequito` (el mercenario personal de un miembro, [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3.4): no cuenta como miembro (`sin_marca`), no tiene cargos ni es Rey y sigue a su comandante si este cambia de Facción. El directorio de Facciones cuenta solo a los ciudadanos **sin** marca (`sin_marca`), y si se va el último sin marca todos los contratos caen y queda el caso de siempre de «Facción sin nadie». **Vetos** (§4.3): la excepción a «a un residente no se le veta» es el permanente: vetarlo en la plaza donde reside le quita esa residencia y lo devuelve a su campamento base sin perder el contrato.
 
 ## 1. Alcance y fuentes
 
@@ -48,7 +48,7 @@ desaparece), la **derrota** y los **títulos** de prestigio.
 ### 2.2 Lo que cuelga de otras entidades
 
 - `Asentamiento.heroesFundadoresIds` + `casasCompradas` — residentes de esa plaza (las dos vías son equivalentes: `esResidente`). `cargos` (`gobernadorId`, `tesoreroId`, `generalId`, `maestroObrasId`,
-  `sacerdoteId`), `vetadosIds?`, `puertaCerradaA?`, `capitalDeFaccionId?` (la marca de la capital designada).
+  `maestroCaravanasId`), `vetadosIds?`, `puertaCerradaA?`, `capitalDeFaccionId?` (la marca de la capital designada).
 - `CampamentoMercenarios.residentesIds` — residentes de un campamento (de cualquier Facción).
 - Estado: `relaciones`, `propuestasRelacion`, `propuestasAnexion`, `propuestasFusion`, `salidasFaccionPorHeroe[heroeId]` (cuándo dejó su última Facción), `cambiosResidenciaPorHeroe[heroeId]` (último
   cambio de residencia), `titulos`.
@@ -98,8 +98,8 @@ se iba **o** si es el nuevo Rey. Además, si reside en una plaza, **deja la resi
 
 - **Rey** (`asignarRey`): el designado ha de ser ciudadano. La primera asignación (sin Rey) la puede hacer cualquier ciudadano; con Rey, solo él traspasa el cargo. No hay votación.
 - **Embajador** (`asignarEmbajador`): lo designa el Rey, que debe existir; el designado es ciudadano (puede ser el propio Rey).
-- **Cargos locales** (`asignarCargoLocal`): el designado es ciudadano de la Facción dueña. El **Gobernador** lo designa **el Rey** (no exige que esté presente). Los otros cinco (`tesorero`, `general`,
-  `maestroObras`, `sacerdote`, `maestroCaravanas`: este da, cambia y cancela los encargos de las caravanas de su plaza y no tiene huecos de políticas) los designa el **Gobernador vigente**, residente y **presente** en la plaza, y solo si ya hay Gobernador. Un héroe puede ocupar varios cargos. **El designado ha de residir en la plaza** (decisión **Q4** del autor, 2026-10-24: un cargo que no puede ejercerse ni se vacía
+- **Cargos locales** (`asignarCargoLocal`): el designado es ciudadano de la Facción dueña. El **Gobernador** lo designa **el Rey** (no exige que esté presente). Los otros cuatro (`tesorero`, `general`,
+  `maestroObras`, `maestroCaravanas`: este da, cambia y cancela los encargos de las caravanas de su plaza y no tiene huecos de políticas) los designa el **Gobernador vigente**, residente y **presente** en la plaza, y solo si ya hay Gobernador. Un héroe puede ocupar varios cargos. **El designado ha de residir en la plaza** (decisión **Q4** del autor, 2026-10-24: un cargo que no puede ejercerse ni se vacía
   nunca sería un hueco; el TypeScript no lo miraba). El cargo se vacía al dejar de residir.
 - **`admitirOtrasFacciones`:** el Rey fija `admiteOtrasEnAtaques`.
 - Un cargo local se vacía al dejar el héroe su residencia en esa plaza (§4.2); un cargo de Facción, al irse el héroe de la Facción.
@@ -126,6 +126,9 @@ lado de un trueque entre Facciones distintas, y `bandidos` por campamento destru
 - **Cap de fundación** (`calcularCapFundacion(nivel)`) = `CAP_FUNDACION_POR_NIVEL[min(10, nivel) − 1]`.
 - **Cupo de asentamientos en nivel 2 o 3** (`calcularCupoNivel(nivel, objetivo)`) = `CUPO_NIVEL_ASENTAMIENTO.maxNivel2|maxNivel3[min(10, nivel) − 1]`. **`maxNivel2` = `[1,1,2,2,3,3,3,4,4,5]`** (decisión del autor del 2026-10-25, calibración del batch político P4: unos dos tercios de las plazas que la Facción puede fundar, `CAP_FUNDACION_POR_NIVEL`; antes `[1,1,1,1,2,2,2,3,3,3]`); `maxNivel3` no cambia. **Niveles 4 y 5 (decisión del autor del 2026-11-04):** `maxNivel4` = `[0,0,0,0,1,1,2,2,3,3]` y `maxNivel5` = `[0,0,0,0,0,0,0,1,1,1]` (placeholder): como mucho tres plazas en el nivel 4 y una en el 5; antes esos niveles no tenían cupo y subir de 3 a 4 dejaba libre el puesto del 3 sin gastar ninguno. El cupo se mira al pedir la subida (Economia_Construccion §11.2) y al **recuperar** un nivel perdido por el mantenimiento (§10.2): una plaza degradada sube su nivel operativo solo si su Facción tiene cupo libre en el nivel siguiente; sin él se queda donde está, y la racha sana sigue contando (2026-11-04: antes recuperaba sin mirarlo y podía pasar del cupo).
 - **La Facción propia los lleva** (2026-11-04, para su ventana): `Faccion.cap_fundacion` (`cap`, `plazas`, `caravanas`: lo que lo gasta) y `Faccion.cupos_de_nivel` (por nivel 2 a 5: `cupo` y `ocupadas`), solo en `FACCION` y en `ADMIN`. `Nucleo::cupos_de_faccion` los calcula; la Facción se toca cuando cambia el nivel actual de una de sus plazas, empieza o acaba una obra de subida, nace o se quita una Caravana de Fundación suya, o sube su nivel.
+- **Máximo de miembros** (entrada 82, decisión del autor del 2026-12-02): `MAXIMO_MIEMBROS_POR_NIVEL[min(10, nivel) − 1]` (30, 30, 45, 60, 75, 80, 85, 90, 95, 100). Cuentan los ciudadanos **sin marca** (los mercenarios con contrato no ocupan plaza de jugador). Con la Facción en el máximo se rechaza con `faccion.llena` pedir el ingreso (`SolicitarIngreso`) y aceptar una solicitud que se pidió cuando aún había sitio (`politica::faccion::Faccion::llena`; esa solicitud sigue en la lista y se puede aceptar al subir de nivel o al quedar un hueco); denegarla no se mira. También se rechaza, con el mismo código, **proponer y aceptar una anexión o una fusión** si los ciudadanos sin marca de las dos juntas pasan del máximo de la Facción que queda: la absorbente en la anexión y, en la fusión, la que nace con la experiencia mayor de las dos (`propuestas::exigir_que_caben`; la propuesta que ya no cabe al aceptar sigue vigente). No se expulsa a nadie: una Facción que baja de nivel, o a la que la administración metió más, se queda como está y no admite más ingresos. Vale igual para las Facciones de bots. **La administración no lo mira:** crear una Facción, `FijarFaccionDeHeroe` y `CrearEjercito` meten sin comprobar el máximo.
+- **Tope de permanentes**: `TOPE_PERMANENTES.base + ⌊(máximo de miembros − miembrosBase) × porMiembroSobreBase⌋` (15, 15, 22, 30, 37, 40, 42, 45, 47, 50; `politica::nivel::maximo_permanentes`). Lo aplica la firma de un permanente (`Mercenarios_Por_Contrato.md` §11, `mercenario.tope_permanentes`).
+- **La Facción propia lleva su capacidad** (`FACCION` y `ADMIN`; ausente en la forma pública): `Faccion.capacidad` (`miembros` y `miembros_maximo`, `permanentes` y `permanentes_maximo`). El directorio público dice `ciudadanos_maximo`, el máximo de su nivel.
 
 > **Implementado en Rust (2026-10-24, 5A, reglas puras):** `crates/politica::nivel`. La experiencia se guarda en **milésimas** (2,5 no cabe en un entero): `xp_de(Hecho)` da la de cada
 > hecho (bandidos: `1000 / nivel`, redondeado hacia abajo), `nivel(experiencia)` cuenta los umbrales alcanzados con tope `nivelMaximo` y `Facciones::aplicar_experiencia` ignora lo ≤ 0 y devuelve el
@@ -490,6 +493,33 @@ veta** (salvo a un mercenario permanente, que vuelve a su campamento base: `Merc
   6,
   7
 ]
+```
+<!-- /parametros -->
+
+<!-- parametros:MAXIMO_MIEMBROS_POR_NIVEL -->
+```json
+[
+  30,
+  30,
+  45,
+  60,
+  75,
+  80,
+  85,
+  90,
+  95,
+  100
+]
+```
+<!-- /parametros -->
+
+<!-- parametros:TOPE_PERMANENTES -->
+```json
+{
+  "base": 15,
+  "miembrosBase": 30,
+  "porMiembroSobreBase": 0.5
+}
 ```
 <!-- /parametros -->
 

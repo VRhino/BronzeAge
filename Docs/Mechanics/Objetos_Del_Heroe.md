@@ -22,7 +22,7 @@
 
 - **`OBJETOS`**: `ventaPct` (lo que paga la tienda al comprarte, en % del precio), `tiendaHastaTier`, `casillasMochila` (72) y `casillasAlmacen` (144, D22), `forja` (la forja en las plazas: `impuestoPorTier`, el impuesto base en monedas por tier de la pieza, II 100, III 175, IV 250 y V 350; `recargosPct`, los recargos que una plaza puede poner a cada grupo de fuera, sin recargo, +100, +200 o +500 %; `recargoInicialPct`, el de partida, +100 %; y `eraPorTier`, el `orden` de la Era del mundo que pide cada tier, III la III, IV la IV y V la V; el II no pide ninguna), `rarezas` (el nombre de la rareza de Conquest de cada tier, solo para los clientes), `metales` (la tecnología que abre cada metal; `inicio`, ninguna) y `objetos`: la ficha de cada uno, con su `id`, `tipo` (`arma`, `armadura`, `montura`, `material` o `consumible`), `tier` (1 a 5; los materiales y consumibles sin tier, `null`), `apilable` y `precio` en monedas. Las armas llevan `clase`; las armaduras, `hueco` y `tipoArmadura` (ligera, media o pesada); las dos, `metal`, `combate` (las cifras que aplica Conquest) y `forja` (la receta: `plano` es el tier del plano, `crisoles`, `materiales` por recurso del almacén y el rango de `calidad` en %; `null` en el tier I). Los consumibles llevan `efecto`: `experienciaTropa`, `experienciaHeroePct` o `monturaDe` (una montura al azar por sus probabilidades).
 - **`CLASES_HEROE`**: las cinco clases, con los pesos de armadura que admite cada una (`armaduras`), con cuál empieza (`armaduraInicial`) y sus `atributosBase`. Lleva su propia `version`.
-- **`BOTIN_OBJETOS`**: las tablas por fuente: `bandidos` por nivel del campamento (1 a 3), `unity` (el de cada héroe en una batalla de Unity), `misionDiaria` (D5), `alijo` y `rangoMercenario` por rango (4 y 5). Cada entrada es fija (`objeto`, `cantidad`, `probabilidad` y `soloSiGana`) o `unoDe` (una de la lista, siempre).
+- **`BOTIN_OBJETOS`**: las tablas por fuente: `bandidos` por nivel del campamento (1 a 3), `unity` (el de cada héroe en una batalla de Unity), `misionDiaria` (D5) y `alijo` (la tabla `rangoMercenario` de los rangos 4 y 5 se retiró el 2026-12-03: un mercenario no tiene mochila ni almacén de objetos, [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3.6). Cada entrada es fija (`objeto`, `cantidad`, `probabilidad` y `soloSiGana`) o `unoDe` (una de la lista, siempre).
 
 **Al cargar** el motor se niega a arrancar (pánico con mensaje) si un objeto está dos veces, un metal no está en `metales`, una probabilidad no es una milésima exacta en (0, 1], un arma nombra una clase que no existe, una clase no tiene exactamente un arma de tier I y una pieza de tier I de su `armaduraInicial` en torso, guantes, pantalones y botas del metal `inicio`, un `enTienda` no es un sí o no, no hay exactamente una montura de tier I, una receta está fuera de los tiers II a V o pide un plano (`plano_{tier}`) o un `crisol` que no sean materiales apilables del catálogo, una tabla o un `monturaDe` nombran un objeto que no existe, o un `unoDe` o un `monturaDe` no suman 1. Del bloque `forja` (`ReglasForja::leer`): si `recargosPct` no empieza en 0 y crece, si `recargoInicialPct` no es uno de `recargosPct` o si el tier de una pieza con receta no tiene su `impuestoPorTier`.
 
@@ -81,6 +81,8 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
 
 **Usar** uno de una casilla gasta una unidad y devuelve su efecto, que aplica quien llama: la experiencia de una medalla de tropa, el porcentaje de la experiencia del nivel de una medalla del héroe o la montura que sale del cofre, con una tirada en milésimas por sus probabilidades. Se rechaza lo que no es consumible. Si el efecto cabe (una escuadra en el nivel máximo no usa una medalla de tropa) lo comprueba quien llama antes.
 
+**El vale de contrato** (`vale_contrato_7d`, tipo `vale` con sus `dias`; 2026-12-03) no es consumible: no se usa, ni se vende, ni se equipa. Paga entera la firma de un contrato de mercenario de esos días (`pagar_con = vale`, Mercenarios_Por_Contrato §5.1). Todo héroe humano nace con uno en la mochila y la misión H19 (Misiones) da otro (con la mochila llena, el premio va al almacén de objetos, y el vale solo paga desde la mochila).
+
 ### 3.6 Botín
 
 **Tirar una tabla**: cada entrada fija se tira por su lado, con una tirada en milésimas (también la que sale siempre), y las de `soloSiGana` solo cuentan para el que gana; cada `unoDe` da uno, siempre, con una sola tirada. Sale una lista de objetos y cantidades, en el orden de la tabla. Qué tabla toca y adónde va lo que sale (la mochila y, si no cabe, el almacén de objetos; D17) lo decide quien llama.
@@ -97,7 +99,6 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
 | `bandidos` | `bandidos` del nivel | Cada héroe que cobra el botín de un campamento destruido (con la regla del anillo), solo dentro de las 8 completas de su ventana de 24 h ([`Combate.md`](Combate.md) §7.2). |
 | `diaria` | `misionDiaria` | El héroe que reclama una diaria **individual** del tablón, además de su recompensa (D5; [`Misiones_Recurrentes.md`](Misiones_Recurrentes.md) §5). |
 | `alijo` | `alijo` | Quien abre un alijo ([`Generacion_Del_Mundo.md`](Generacion_Del_Mundo.md) §12). |
-| `mercenario` | `rangoMercenario` del rango | El mercenario que alcanza el rango 4 o el 5 ([`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §8.3). |
 | `mision` | ninguna | El objeto de la recompensa de una misión personal (tipo `objeto`, [`Misiones.md`](Misiones.md) §4.1), al héroe que la cobra. |
 
 **Hecho `heroe.botin { heroe, origen, mochila, almacen, perdido }`**, solo si llega algo; lo oye solo el héroe. `origen` es la fuente de la tabla de arriba y las tres listas dicen qué fue a la mochila, qué al almacén de objetos y qué se perdió, cada cosa como `[objeto, cantidad]` (la forma de `recursos` en `mision.reclamada`). Un botín nunca rechaza nada: lo que no cabe se pierde y lo dice el hecho.
@@ -286,7 +287,8 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
     {"id": "medalla_heroe_pequena", "nombre": "Medalla del héroe pequeña", "tipo": "consumible", "tier": null, "apilable": true, "precio": 20, "efecto": {"experienciaHeroePct": 10}},
     {"id": "medalla_heroe_mediana", "nombre": "Medalla del héroe mediana", "tipo": "consumible", "tier": null, "apilable": true, "precio": 40, "efecto": {"experienciaHeroePct": 25}},
     {"id": "medalla_heroe_grande", "nombre": "Medalla del héroe grande", "tipo": "consumible", "tier": null, "apilable": true, "precio": 80, "efecto": {"experienciaHeroePct": 50}},
-    {"id": "cofre_monturas", "nombre": "Cofre de monturas", "tipo": "consumible", "tier": null, "apilable": true, "precio": 100, "efecto": {"monturaDe": [{"objeto": "montura_escita", "probabilidad": 0.7}, {"objeto": "montura_tesalia", "probabilidad": 0.25}, {"objeto": "montura_nisea", "probabilidad": 0.05}]}}
+    {"id": "cofre_monturas", "nombre": "Cofre de monturas", "tipo": "consumible", "tier": null, "apilable": true, "precio": 100, "efecto": {"monturaDe": [{"objeto": "montura_escita", "probabilidad": 0.7}, {"objeto": "montura_tesalia", "probabilidad": 0.25}, {"objeto": "montura_nisea", "probabilidad": 0.05}]}},
+    {"id": "vale_contrato_7d", "nombre": "Vale de contrato de 7 días", "tipo": "vale", "dias": 7, "tier": null, "apilable": true, "precio": 0}
   ]
 }
 ```
@@ -351,19 +353,7 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
     {"objeto": "crisol", "cantidad": 3, "probabilidad": 1, "soloSiGana": false},
     {"unoDe": [{"objeto": "plano_3", "probabilidad": 0.7}, {"objeto": "plano_4", "probabilidad": 0.3}]},
     {"objeto": "medalla_tropa_grande", "cantidad": 1, "probabilidad": 1, "soloSiGana": false}
-  ],
-  "rangoMercenario": {
-    "4": [
-      {"objeto": "plano_4", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},
-      {"objeto": "medalla_heroe_grande", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},
-      {"objeto": "cofre_monturas", "cantidad": 1, "probabilidad": 1, "soloSiGana": false}
-    ],
-    "5": [
-      {"objeto": "plano_5", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},
-      {"objeto": "medalla_heroe_grande", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},
-      {"objeto": "cofre_monturas", "cantidad": 1, "probabilidad": 1, "soloSiGana": false}
-    ]
-  }
+  ]
 }
 ```
 <!-- /parametros -->

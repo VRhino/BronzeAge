@@ -6,11 +6,12 @@
 mod comun;
 
 use asentamiento::catalogo::Tipo;
+use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::{Cargo, Recurso};
 use comun::real::{fundar, sitio_rico, M};
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use nucleo::{rechazos, Ajustes, Arranque, Comando, ErrorFormato, Estado, Nucleo, Peticion, Reglas, Relacion, Respuesta, Resultado};
+use nucleo::{rechazos, Ajustes, Arranque, Comando, Detalle, ErrorFormato, Estado, Nucleo, Peticion, Reglas, Relacion, Respuesta, Resultado};
 use politica::{Grupo, Grupos};
 
 macro_rules! con_mundo {
@@ -163,7 +164,7 @@ fn al_gobernador_lo_nombra_el_rey_sin_estar_presente_y_a_los_demas_el_gobernador
 
     // La Gobernadora, dentro, designa al resto; uno puede tener varios cargos.
     assert!(e.asignar("ana", ana, Cargo::Tesorero, bea).aceptada());
-    assert!(e.asignar("ana", ana, Cargo::Sacerdote, ana).aceptada());
+    assert!(e.asignar("ana", ana, Cargo::General, ana).aceptada());
     assert_eq!(codigo(&e.asignar("bea", bea, Cargo::MaestroObras, eli)), rechazos::NO_AUTORIZADO, "el Tesorero no designa");
     // Fuera de la plaza no gobierna: la presencia ejerce.
     e.salir("ana", ana);
@@ -173,14 +174,14 @@ fn al_gobernador_lo_nombra_el_rey_sin_estar_presente_y_a_los_demas_el_gobernador
     assert!(e.asignar("ana", ana, Cargo::MaestroObras, eli).aceptada());
     // El Rey nombra a otra Gobernadora: sustituye a la anterior, que se queda con lo demás.
     assert!(e.asignar("rey", rey, Cargo::Gobernador, bea).aceptada());
-    assert_eq!((e.titular(Cargo::Gobernador), e.titular(Cargo::Sacerdote)), (Some(bea), Some(ana)));
+    assert_eq!((e.titular(Cargo::Gobernador), e.titular(Cargo::General)), (Some(bea), Some(ana)));
     // Desde fuera, la ficha de la plaza propia (`FACCION`) lleva sus cargos; el interior (`ASENTAMIENTO`), también.
     use nucleo::proyeccion::{ids, interior, propios};
     let ficha = propios::proyectar(&e.n, propios::Espectador::Heroe(Some(rey)), nucleo::Clase::Asentamiento, e.plaza).existen.remove(0).2;
     let contrato::v1::entidad::Cuerpo::Asentamiento(ficha) = ficha else { panic!("la ficha de la plaza") };
     let cargos = ficha.cargos.expect("la ficha lleva los cargos");
-    assert_eq!((cargos.gobernador_id, cargos.tesorero_id, cargos.maestro_obras_id, cargos.sacerdote_id, cargos.general_id), (Some(ids::heroe(bea)), Some(ids::heroe(bea)), Some(ids::heroe(eli)), Some(ids::heroe(ana)), None));
-    assert_eq!(interior::asentamiento(&e.n, e.plaza).and_then(|p| p.cargos), Some(contrato::v1::Cargos { gobernador_id: Some(ids::heroe(bea)), tesorero_id: Some(ids::heroe(bea)), maestro_obras_id: Some(ids::heroe(eli)), sacerdote_id: Some(ids::heroe(ana)), general_id: None, maestro_caravanas_id: None }));
+    assert_eq!((cargos.gobernador_id, cargos.tesorero_id, cargos.maestro_obras_id, cargos.general_id), (Some(ids::heroe(bea)), Some(ids::heroe(bea)), Some(ids::heroe(eli)), Some(ids::heroe(ana))));
+    assert_eq!(interior::asentamiento(&e.n, e.plaza).and_then(|p| p.cargos), Some(contrato::v1::Cargos { gobernador_id: Some(ids::heroe(bea)), tesorero_id: Some(ids::heroe(bea)), maestro_obras_id: Some(ids::heroe(eli)), general_id: Some(ids::heroe(ana)), maestro_caravanas_id: None }));
 }
 
 #[test]
@@ -227,7 +228,7 @@ fn la_matriz_pide_el_titular_del_cargo_que_resida_y_este_dentro() {
     assert_eq!(e.no("eli", Comando::SolicitarAscenso { asentamiento: plaza }), rechazos::NO_AUTORIZADO);
     assert_ne!(e.no("ana", Comando::SolicitarAscenso { asentamiento: plaza }), rechazos::NO_AUTORIZADO, "la Gobernadora lo pide (y lo rechaza la economía)");
     // El cargo que nombra la orden: el de quien la da; que sirva para la acción lo mira la orden.
-    assert_eq!(e.no("ana", Comando::ActivarPolitica { asentamiento: plaza, politica: "racionamiento".into(), cargo: Cargo::Sacerdote }), rechazos::NO_AUTORIZADO, "no es la Sacerdotisa");
+    assert_eq!(e.no("ana", Comando::ActivarPolitica { asentamiento: plaza, politica: "comercio_abierto".into(), cargo: Cargo::Tesorero }), rechazos::NO_AUTORIZADO, "no es la Tesorera");
     assert_eq!(e.no("bea", Comando::ComprometerRecinto { asentamiento: plaza, cargo: Cargo::Tesorero, nivel: 1 }), rechazos::MURALLAS_SIN_CARGO, "es el Tesorero, pero el Tesorero no encarga murallas");
     // Una caravana: la crea y la manda quien reside y está dentro, tenga cargo o no.
     assert_ne!(e.no("bea", Comando::CrearCaravana { asentamiento: plaza }), rechazos::NO_AUTORIZADO, "residente dentro: lo que falte es el Mercado");
@@ -236,6 +237,36 @@ fn la_matriz_pide_el_titular_del_cargo_que_resida_y_este_dentro() {
     e.salir("ana", ana);
     assert_eq!(e.no("ana", obra.clone()), rechazos::NO_AUTORIZADO);
     e.ok("admin", obra);
+}
+
+/// Economia_Construccion §9.2: la política alimentaria la elige el Gobernador o el Tesorero (como `PausarConsumo`), no otro cargo; tras un cambio hay que esperar 1440 min y el rechazo dice
+/// cuándo se podrá; la misma política no cambia nada ni gasta el plazo.
+#[test]
+fn la_politica_alimentaria_la_eligen_el_gobernador_o_el_tesorero_con_enfriamiento_de_24_horas() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, ana, bea, eli, plaza) = (e.rey, e.ana, e.bea, e.eli, e.plaza);
+    assert!(e.asignar("rey", rey, Cargo::Gobernador, ana).aceptada());
+    assert!(e.asignar("ana", ana, Cargo::Tesorero, bea).aceptada());
+    assert!(e.asignar("ana", ana, Cargo::MaestroObras, eli).aceptada());
+    let elegir = |politica| Comando::ElegirPoliticaAlimentaria { asentamiento: plaza, politica };
+    assert_eq!(e.no("eli", elegir(PoliticaAlimentaria::Austeridad)), rechazos::NO_AUTORIZADO, "el Maestro de Obras no");
+    assert_eq!(e.n.economia(plaza).unwrap().politica_alimentaria, PoliticaAlimentaria::Normal);
+    assert_eq!(e.ord("ana", elegir(PoliticaAlimentaria::Normal)).resultado, Resultado::SinCambios, "la misma: sin cambio y sin plazo");
+    e.ok("ana", elegir(PoliticaAlimentaria::Austeridad));
+    let t0 = e.n.ahora();
+    let eco = e.n.economia(plaza).unwrap();
+    assert_eq!((eco.politica_alimentaria, eco.politica_alimentaria_cambiada_en), (PoliticaAlimentaria::Austeridad, Some(t0)));
+
+    // Dentro del plazo, el Tesorero también se topa con él, y el rechazo lleva el instante.
+    let libre = t0 + 1440 * 60_000;
+    e.n.avanzar_hasta(libre - 60_000);
+    let r = e.ord("bea", elegir(PoliticaAlimentaria::Racionamiento));
+    assert!(matches!(&r.resultado, Resultado::Rechazada { codigo: rechazos::POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO, detalle: Some(Detalle::DisponibleEn { instante }), .. } if *instante == libre), "{r:?}");
+    assert_eq!(e.n.economia(plaza).unwrap().politica_alimentaria, PoliticaAlimentaria::Austeridad);
+    e.n.avanzar_hasta(libre);
+    e.ok("bea", elegir(PoliticaAlimentaria::Racionamiento));
+    assert_eq!(e.n.economia(plaza).unwrap().politica_alimentaria, PoliticaAlimentaria::Racionamiento);
 }
 
 /// Acciones a la puerta (decisión del autor del 2026-11-10): el mercado interno y la flota de la plaza se mandan también con la columna a su puerta, sin entrar; con la misma matriz (residir y
@@ -362,7 +393,7 @@ fn los_cargos_y_la_puerta_viajan_en_la_foto() {
     e.ok("ana", Comando::VetarJugador { heroe: ana, asentamiento: plaza, vetado: cai, vetar: true });
     assert!(hash0 != hash1 && hash1 != hash2 && hash2 != e.n.hash_estado(), "cada pieza mueve el hash");
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, &e.n.estado().mundo_hash).unwrap();
     let a = &vuelta.asentamientos[&plaza];
@@ -383,7 +414,7 @@ fn el_maestro_de_caravanas_lo_nombra_el_gobernador_y_no_tiene_huecos_de_politica
     assert_eq!(e.titular(Cargo::MaestroCaravanas), Some(eli));
     // Sin huecos de políticas: ninguna política de ningún pool es suya.
     let plaza = e.plaza;
-    for politica in ["via_rapida", "racionamiento"] {
+    for politica in ["via_rapida", "comercio_abierto"] {
         assert_eq!(e.no("eli", Comando::ActivarPolitica { asentamiento: plaza, politica: politica.into(), cargo: Cargo::MaestroCaravanas }), rechazos::POLITICA_FUERA_DE_POOL);
     }
 }
@@ -420,11 +451,11 @@ fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_lee_el_formato_vigente() {
     assert!(e.asignar("ana", ana, Cargo::Tesorero, bea).aceptada());
     let reglas = e.n.estado().reglas.clone();
     let hash = e.n.estado().mundo_hash.clone();
-    // Solo se lee el formato vigente (BAN71): cualquier otro se rechaza sin mirar el resto, y lo que no empieza por «BAN» no es una foto del núcleo.
+    // Solo se lee el formato vigente (BAN76): cualquier otro se rechaza sin mirar el resto, y lo que no empieza por «BAN» no es una foto del núcleo.
     let mut vieja = e.n.estado().serializar();
-    for magia in [b"BAN10", b"BAN27", b"BAN51", b"BAN61", b"BAN62", b"BAN63", b"BAN64", b"BAN65", b"BAN66", b"BAN67", b"BAN68", b"BAN69", b"BAN70", b"BAN72"] {
+    for magia in [b"BAN10", b"BAN27", b"BAN51", b"BAN61", b"BAN62", b"BAN63", b"BAN64", b"BAN65", b"BAN66", b"BAN67", b"BAN68", b"BAN69", b"BAN70", b"BAN71", b"BAN72", b"BAN73", b"BAN74"] {
         vieja[..5].copy_from_slice(magia);
-        assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m.contains("BAN71") && m.contains("ya no se admite")), "{}", String::from_utf8_lossy(magia));
+        assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m.contains("BAN76") && m.contains("ya no se admite")), "{}", String::from_utf8_lossy(magia));
     }
     vieja[..5].copy_from_slice(b"XXXXX");
     assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m == "no es un estado del núcleo"));

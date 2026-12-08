@@ -14,6 +14,8 @@ pub enum ErrorFirma {
     PlazoInvalido,
     /// Ninguno de los cargos de quien firma puede firmar ese trabajo sobre ese objetivo.
     SinAlcance,
+    /// Firma el Rey o el Embajador y no reside en una plaza de su Facción: el contrato no tendría de qué plaza colgar.
+    SinPlaza,
 }
 
 /// ¿Vale `objetivo` para `trabajo` de la Facción `faccion`? La clase la dice la tabla de trabajos (§4); además, defender, escoltar, acompañar y el permanente piden algo de la propia
@@ -60,23 +62,38 @@ fn puede_firmar(puesto: Puesto, trabajo: Trabajo, objetivo: &Objetivo, s: &Situa
     }
 }
 
-/// De quién es el contrato que firma ese puesto (§5): de la Facción si lo firma el Rey o el Embajador; de la plaza, si lo firma un cargo local.
-pub fn ambito_de(puesto: Puesto) -> Ambito {
+/// De quién es el contrato que firma ese puesto (§5): de la plaza del cargo local; si lo firma el Rey o el Embajador, de la plaza donde reside quien firma (`residencia`, solo si es de su
+/// Facción).
+pub fn ambito_de(puesto: Puesto, residencia: Option<u64>) -> Result<Ambito, ErrorFirma> {
     match puesto {
-        Puesto::Rey | Puesto::Embajador => Ambito::Faccion,
-        Puesto::General(p) | Puesto::Gobernador(p) | Puesto::MaestroCaravanas(p) => Ambito::Plaza(p),
+        Puesto::Rey | Puesto::Embajador => residencia.map(Ambito::Plaza).ok_or(ErrorFirma::SinPlaza),
+        Puesto::General(p) | Puesto::Gobernador(p) | Puesto::MaestroCaravanas(p) => Ok(Ambito::Plaza(p)),
     }
 }
 
-/// Lo que cuesta un contrato (duda 1 del plan, §5): ⌈(oroPorNivelHeroe × nivel + valor_tropa) × pct del plazo (o `permanentePct`) × tarifaPct del rango × factorOroPct⌉, en oro entero.
-/// `plazo` son los días de un temporal, o `None` en el permanente; `valor_tropa` es lo que costaría hoy reclutar la tropa del mercenario, en milésimas de oro; `rango`, el de su
+/// ¿Puede alguno de estos `puestos` despedir o prorrogar el contrato `c`? (§6.2, §7) El Rey y el Embajador, el de cualquier contrato de su Facción; un cargo local, solo los de su plaza.
+pub fn gestiona(puestos: &[Puesto], c: &Contrato) -> bool {
+    gestiona_ambito(puestos, c.ambito)
+}
+
+/// Lo mismo que [`gestiona`] para un contrato que ya no existe y solo deja su ámbito.
+pub fn gestiona_ambito(puestos: &[Puesto], ambito: Ambito) -> bool {
+    puestos.iter().any(|p| match *p {
+        Puesto::Rey | Puesto::Embajador => true,
+        Puesto::General(plaza) | Puesto::Gobernador(plaza) | Puesto::MaestroCaravanas(plaza) => ambito == Ambito::Plaza(plaza),
+    })
+}
+
+/// Lo que cuesta un contrato (duda 1 del plan, §5): ⌈(oroPorNivelHeroe × nivel + valor_propio) × pct del plazo (o `permanentePct`) × tarifaPct del rango × factorOroPct⌉, en oro entero.
+/// `plazo` son los días de un temporal, los del juramento (`juramentoDias`) o `None` en el permanente; `valor_propio` es lo que costaría hoy reclutar su tropa propia completa más lo que vale su equipo propio, en milésimas de oro; `rango`, el de su
 /// ficha (1 a 5, §8.3).
-pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u8, valor_tropa: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
+pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u8, valor_propio: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
     let pct_del_plazo = match plazo {
+        Some(dias) if dias == d.juramento_dias => d.juramento_pct,
         Some(dias) => d.plazo(dias).ok_or(ErrorFirma::PlazoInvalido)?.tarifa_pct,
         None => d.permanente_pct,
     };
-    let valor = d.oro_por_nivel * Mil::from(nivel) + valor_tropa;
+    let valor = d.oro_por_nivel * Mil::from(nivel) + valor_propio;
     let pct_del_rango = d.rangos[usize::from(rango) - 1].tarifa_pct;
     // Los tres porcentajes son centésimas, y el oro se cobra en unidades enteras, hacia arriba.
     let divisor = 100 * 100 * 100 * UNIDAD;
@@ -88,17 +105,25 @@ pub fn tarifa_en_monedas(d: &Datos, oro: Mil) -> i64 {
     oro / UNIDAD * i64::from(d.monedas_por_oro)
 }
 
+/// Lo que cuesta, en monedas del comandante, reponer `faltan` soldados a una escuadra propia de una tropa de ese `escalon` (1 a 5) de un mercenario de su Séquito (§3.6): `reposicion.monedasPorSoldado` de
+/// su escalón por cada uno, sin descuento.
+pub fn precio_reponer(d: &Datos, escalon: u8, faltan: i64) -> i64 {
+    faltan * i64::from(d.reposicion_por_soldado[usize::from(escalon) - 1])
+}
+
 /// La duración de un plazo de `dias` días de mundo, en milisegundos.
 pub fn duracion(dias: u8) -> Instante {
     Instante::from(dias) * 24 * 60 * MS_POR_MINUTO
 }
 
 /// La orden inicial del contrato `c` (§6.3, §6.4): la que dice su fila de `TRABAJOS_MERCENARIOS` sobre su objetivo, dada por quien lo firmó en `t`, sin puesto: no tiene rango. La del permanente es `guardar`
-/// de la plaza donde reside (`residencia`), no de su objetivo, y sin plaza no tiene ninguna. `contra` es la Facción dueña del objetivo en `t`, que solo guarda un `atacar`;
+/// de la plaza donde reside (`residencia`), no de su objetivo, y sin plaza no tiene ninguna; la del cedido es la de un personal, `unirse` a su comandante (Mercenarios_Por_Contrato §6.7). `contra` es la Facción dueña del objetivo en `t`, que solo guarda un `atacar`;
 /// `ir_a` y `atacar` caducan a las `plazoOrdenHoras` (decisión 6 del plan).
 pub fn orden_inicial(d: &Datos, c: &Contrato, residencia: Option<u64>, contra: Option<u32>, t: Instante) -> Option<Orden> {
-    let tipo = d.trabajo(c.trabajo).inicial;
-    let objetivo = if c.trabajo == Trabajo::Permanente { Objetivo::Plaza(residencia?) } else { c.objetivo };
+    let (tipo, objetivo) = match c.cedido_a {
+        Some(comandante) => (TipoOrden::Unirse, Objetivo::Heroe(comandante)),
+        None => (d.trabajo(c.trabajo).inicial, if c.trabajo == Trabajo::Permanente { Objetivo::Plaza(residencia?) } else { c.objetivo }),
+    };
     Some(Orden {
         tipo,
         objetivo,
@@ -114,6 +139,7 @@ pub fn orden_inicial(d: &Datos, c: &Contrato, residencia: Option<u64>, contra: O
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::tipos::{ClaseObjetivo, Contratante};
     use base::Punto;
 
     fn datos() -> Datos {
@@ -133,6 +159,14 @@ mod pruebas {
     /// Lo que firma `puesto` solo, sin más cargos, siendo el héroe 7 quien firma.
     fn firma(puesto: Puesto, trabajo: Trabajo, objetivo: Objetivo, s: &Situacion) -> Result<Puesto, ErrorFirma> {
         puesto_para_firmar(trabajo, &objetivo, s, &[puesto], 7)
+    }
+
+    /// Los ejemplos del diseño (Reposición pagada del Séquito §3), con la escuadra vacía: granjeros, milicia de lanceros, espartiatas, hequetai.
+    #[test]
+    fn reponer_cuesta_lo_de_su_escalon_por_cada_soldado_que_falta() {
+        let d = datos();
+        assert_eq!([precio_reponer(&d, 1, 30), precio_reponer(&d, 2, 25), precio_reponer(&d, 4, 16), precio_reponer(&d, 5, 18)], [90, 175, 320, 540]);
+        assert_eq!(precio_reponer(&d, 3, 0), 0);
     }
 
     #[test]
@@ -290,6 +324,10 @@ mod pruebas {
         assert_eq!(tarifa(&d, Some(3), 1, 1_000, 1), Ok(2_000));
         assert_eq!(tarifa(&d, Some(3), 1, 4_000, 1), Ok(3_000));
         assert_eq!(tarifa(&d, Some(2), 1, 0, 1), Err(ErrorFirma::PlazoInvalido));
+        // El juramento, con el porcentaje de sus 30 días: 20 × 200 % × 25 % = 10.
+        assert_eq!((d.juramento_dias, d.juramento_pct), (30, 200));
+        assert_eq!(tarifa(&d, Some(d.juramento_dias), 1, 0, 1), Ok(10_000));
+        assert!(d.plazo(d.juramento_dias).is_none(), "no es un plazo que se contrate");
     }
 
     #[test]
@@ -301,12 +339,30 @@ mod pruebas {
     }
 
     #[test]
-    fn el_contrato_es_de_la_faccion_si_lo_firma_el_rey_o_el_embajador_y_de_la_plaza_si_lo_firma_un_cargo_local() {
-        assert_eq!(ambito_de(Puesto::Rey), Ambito::Faccion);
-        assert_eq!(ambito_de(Puesto::Embajador), Ambito::Faccion);
-        assert_eq!(ambito_de(Puesto::General(4)), Ambito::Plaza(4));
-        assert_eq!(ambito_de(Puesto::Gobernador(5)), Ambito::Plaza(5));
-        assert_eq!(ambito_de(Puesto::MaestroCaravanas(6)), Ambito::Plaza(6));
+    fn el_contrato_es_de_la_plaza_del_cargo_local_o_de_la_de_residencia_del_rey_y_del_embajador() {
+        assert_eq!(ambito_de(Puesto::Rey, Some(3)), Ok(Ambito::Plaza(3)));
+        assert_eq!(ambito_de(Puesto::Embajador, Some(3)), Ok(Ambito::Plaza(3)));
+        assert_eq!(ambito_de(Puesto::Rey, None), Err(ErrorFirma::SinPlaza), "el Rey sin plaza donde residir no firma");
+        assert_eq!(ambito_de(Puesto::Embajador, None), Err(ErrorFirma::SinPlaza));
+        // El cargo local firma por su plaza, resida donde resida.
+        assert_eq!(ambito_de(Puesto::General(4), Some(9)), Ok(Ambito::Plaza(4)));
+        assert_eq!(ambito_de(Puesto::Gobernador(5), None), Ok(Ambito::Plaza(5)));
+        assert_eq!(ambito_de(Puesto::MaestroCaravanas(6), None), Ok(Ambito::Plaza(6)));
+    }
+
+    #[test]
+    fn despide_y_prorroga_el_rey_el_embajador_y_los_cargos_de_la_plaza_del_contrato_y_nadie_mas() {
+        let c = contrato(Trabajo::Permanente, Objetivo::Faccion(1));
+        assert!(gestiona(&[Puesto::Rey], &c));
+        assert!(gestiona(&[Puesto::Embajador], &c));
+        for puesto in [Puesto::General(4), Puesto::Gobernador(4), Puesto::MaestroCaravanas(4)] {
+            assert!(gestiona(&[puesto], &c), "{puesto:?}: es de su plaza, sea cual sea el trabajo");
+        }
+        for puesto in [Puesto::General(5), Puesto::Gobernador(5), Puesto::MaestroCaravanas(5)] {
+            assert!(!gestiona(&[puesto], &c), "{puesto:?}: el contrato es de otra plaza");
+        }
+        assert!(!gestiona(&[], &c), "sin cargos");
+        assert!(gestiona(&[Puesto::General(5), Puesto::Embajador], &c), "basta uno");
     }
 
     #[test]
@@ -318,19 +374,23 @@ mod pruebas {
     fn contrato(trabajo: Trabajo, objetivo: Objetivo) -> Contrato {
         Contrato {
             mercenario: 9,
-            faccion: 1,
+            contratante: Contratante::Faccion(1),
             ambito: Ambito::Plaza(4),
             trabajo,
             objetivo,
             plazo: Some(3),
             firmado_por: 2,
-            puesto_firma: Puesto::Gobernador(4),
+            puesto_firma: Some(Puesto::Gobernador(4)),
             firmado_en: 100,
             vence: None,
             campamento_base: 0,
             orden: None,
             fin_aplazado: None,
             renombre: 0,
+            cedido_a: None,
+            devolucion_aplazada: false,
+            retenido_hasta: None,
+            juramentado: false,
         }
     }
 
@@ -345,6 +405,26 @@ mod pruebas {
         assert_eq!(inicial(Trabajo::Acompanar, Objetivo::Convocatoria(2)), Some(dada(TipoOrden::Unirse, Objetivo::Convocatoria(2))), "sin haber estado dentro todavía");
         let ataque = Orden { vence: Some(t + d.plazo_orden), contra: Some(2), ..dada(TipoOrden::Atacar, Objetivo::Plaza(9)) };
         assert_eq!(inicial(Trabajo::Atacar, Objetivo::Plaza(9)), Some(ataque), "atacar caduca a las 24 h y recuerda de quién era el objetivo");
+        assert_eq!(inicial(Trabajo::ServicioPersonal, Objetivo::Heroe(2)), Some(dada(TipoOrden::Unirse, Objetivo::Heroe(2))), "acompañar a su comandante, sin haber estado dentro todavía");
+    }
+
+    #[test]
+    fn el_servicio_personal_es_temporal_y_nunca_permanente() {
+        let d = datos();
+        assert_eq!(renombre_del_plazo(&d, Trabajo::ServicioPersonal, Some(7)), Ok(d.plazo(7).expect("existe").renombre));
+        assert_eq!(renombre_del_plazo(&d, Trabajo::ServicioPersonal, None), Err(ErrorFirma::PlazoInvalido), "no hay permanente personal");
+        assert_eq!(d.trabajo(Trabajo::ServicioPersonal).objetivos, [ClaseObjetivo::Heroe]);
+    }
+
+    #[test]
+    fn el_cedido_empieza_acompanando_a_su_comandante_y_al_volver_al_pool_guarda_su_plaza() {
+        let d = datos();
+        let mut c = contrato(Trabajo::Permanente, Objetivo::Faccion(1));
+        c.cedido_a = Some(7);
+        let orden = orden_inicial(&d, &c, None, None, 5_000).expect("el cedido no necesita plaza");
+        assert_eq!((orden.tipo, orden.objetivo, orden.vence, orden.puesto), (TipoOrden::Unirse, Objetivo::Heroe(7), None, None));
+        c.cedido_a = None;
+        assert_eq!(orden_inicial(&d, &c, Some(6), None, 5_000).map(|o| (o.tipo, o.objetivo)), Some((TipoOrden::Guardar, Objetivo::Plaza(6))));
     }
 
     #[test]

@@ -164,7 +164,7 @@ fn todo() -> Rect {
 /// Las entidades de la vista de `p` desde `viewer` (con lo que ya tiene el cliente), proyectadas: `(clase, id, cuerpo)`.
 fn vista(n: &Nucleo, p: Perspectiva, viewer: Option<u64>, rect: Rect) -> Vec<(TipoEntidad, String, Cuerpo)> {
     let m = Mirada::de(n, p);
-    m.contenido(viewer, rect, &BTreeMap::new()).into_iter().filter_map(|x| Some((TipoEntidad::try_from(x.clave.0).ok()?, x.clave.1.clone(), x.cuerpo()?))).collect()
+    m.contenido(viewer, rect, &BTreeMap::new()).into_iter().filter_map(|x| x.cuerpo()).filter_map(|c| Some((TipoEntidad::try_from(contrato::almacen::clave(&c).0).ok()?, contrato::almacen::clave(&c).1, c))).collect()
 }
 
 fn de_vista(v: &[(TipoEntidad, String, Cuerpo)], tipo: TipoEntidad, id: &str) -> Option<Cuerpo> {
@@ -341,8 +341,7 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     let t = e.n.ahora();
     let mirada = Mirada::de(&e.n, Perspectiva::Faccion(1));
     let contenido = mirada.contenido(None, todo(), &BTreeMap::new());
-    let id = nucleo::proyeccion::ids::ejercito(col);
-    let x = contenido.iter().find(|v| v.clave == (TipoEntidad::Ejercito as i32, id.clone())).expect("la plaza la ve");
+    let x = contenido.iter().find(|v| v.clave == (TipoEntidad::Ejercito as i32, col)).expect("la plaza la ve");
     let Some(Cuerpo::Ejercito(av)) = x.cuerpo() else { panic!() };
     assert!(av.escuadron_ids.is_empty() && av.suministro.is_none() && av.viveres.is_none() && av.lider_id.is_empty() && av.persiguiendo.is_none(), "sin composición, carro, víveres ni Líder: {av:?}");
     assert_eq!((av.faccion_id.as_str(), av.participantes.len()), ("f-2", 1));
@@ -352,13 +351,16 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     assert!(tramo.iter().all(|v| v.p.as_ref().unwrap().x < destino.x - 100 * U), "y no revela el destino");
     assert_eq!(x.sello, Sello(e.n.ejercito(col).unwrap().version, hasta));
     // El héroe que va en ella, solo con lo público: sus escuadras (tropa, cantidad y nivel), no si es bot ni su campamento.
-    let Some(Cuerpo::Heroe(hp)) = contenido.iter().find(|v| v.clave == (TipoEntidad::Heroe as i32, nucleo::proyeccion::ids::heroe(h_gus))).and_then(|v| v.cuerpo()) else { panic!("el héroe ajeno se ve") };
+    let Some(Cuerpo::Heroe(hp)) = contenido.iter().find(|v| v.clave == (TipoEntidad::Heroe as i32, h_gus)).and_then(|v| v.cuerpo()) else { panic!("el héroe ajeno se ve") };
     assert_eq!((hp.jugador_id.clone(), hp.ubicacion.clone(), hp.escuadrones_ids.len(), hp.escuadras_que_lleva.len()), (None, None, 0, 1));
     assert_eq!(hp.escuadras_que_lleva[0].cantidad, 10);
     // Lo que lleva puesto es público (canon 5.16), con su clase; la mochila y el almacén de objetos no (2026-11-12). Un héroe de campo nace con la primera clase por id.
     let arma = hp.equipamiento.as_ref().and_then(|x| x.arma.as_ref()).map(|p| p.item_definition_id.as_str());
     assert_eq!((hp.class_definition_id.as_str(), arma), ("arco_lanza", Some("arco_lanza_inicio")));
     assert!(hp.equipamiento.as_ref().is_some_and(|x| x.montura.is_some()) && hp.inventario.is_empty() && hp.almacen_objetos.is_empty() && hp.atributos_base.is_none());
+    // De cada pieza, solo cuál es (tanda 5 de tráfico, 2026-12-07): ni su tipo ni su precio.
+    let pieza = hp.equipamiento.as_ref().and_then(|x| x.arma.clone()).unwrap();
+    assert_eq!(pieza, pb::ItemInstancia { item_definition_id: "arco_lanza_inicio".into(), ..Default::default() });
     assert!(hp.faccion_id.is_some() && hp.faccion_id == e.n.heroe(h_gus).unwrap().faccion.map(nucleo::proyeccion::ids::faccion), "su Facción es pública (2026-10-27)");
 
     // Con el tramo que tiene el cliente aún le quedan más de 10 s: no se renueva (mismo sello). Cuando le quedan menos, sí, y sigue sin enseñar el destino.
@@ -366,7 +368,7 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     drop(contenido);
     e.n.avanzar_hasta(hasta - vision::radios::RENOVAR_MS - 1);
     let mirada = Mirada::de(&e.n, Perspectiva::Faccion(1));
-    let sello = |m: &Mirada<'_>| m.contenido(None, todo(), &tiene).into_iter().find(|v| v.clave.1 == id).map(|v| v.sello);
+    let sello = |m: &Mirada<'_>| m.contenido(None, todo(), &tiene).into_iter().find(|v| v.clave.1 == col).map(|v| v.sello);
     assert_eq!(sello(&mirada), Some(Sello(e.n.ejercito(col).unwrap().version, hasta)), "le quedan más de 10 s: sigue con el que tiene");
     e.n.avanzar_hasta(hasta - vision::radios::RENOVAR_MS + 1);
     let mirada = Mirada::de(&e.n, Perspectiva::Faccion(1));
@@ -441,7 +443,7 @@ fn la_memoria_es_la_misma_con_sesiones_y_sin_ellas_y_avanzando_a_trozos_y_viaja_
     assert!(mem.exploracion.contains_key(&1) && mem.fichas.contains_key(&1) && !mem.personal.is_empty() && !mem.vigias.is_empty(), "la partida graba de todo");
 
     let bytes = a.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN71");
+    assert_eq!(&bytes[..5], b"BAN76");
     let vuelta = Estado::deserializar(&bytes, &reglas(), m.0.hash()).expect("la foto vuelve");
     assert_eq!(vuelta.memoria, *mem);
     assert_eq!(vuelta.serializar(), bytes);

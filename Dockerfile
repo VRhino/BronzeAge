@@ -31,7 +31,9 @@ COPY --from=compilar /repo/target/release/bronzeage-servidor /app/bronzeage-serv
 COPY --from=mundo /repo/generador/salida/mundo /app/mundo
 # El puerto lo pone la plataforma en `PORT` (el servidor escucha entonces en 0.0.0.0:PORT). La carpeta de datos es del contenedor y se pierde con él: la partida se conserva en la
 # copia remota (`ALMACEN_URL`, ver DEPLOY_RENDER.md).
+# Un solo repartidor (escalado, paso 2): el plan gratuito da una fracción de CPU y 512 MB, y cada repartidor lleva su réplica del mundo en memoria.
 ENV BRONZEAGE_MUNDO=/app/mundo \
-    BRONZEAGE_DATOS=/app/datos
+    BRONZEAGE_DATOS=/app/datos \
+    BRONZEAGE_REPARTIDORES=1
 EXPOSE 10000
 CMD ["/app/bronzeage-servidor"]

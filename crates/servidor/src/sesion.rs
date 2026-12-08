@@ -14,7 +14,7 @@ use std::{
 
 use contrato::v1::{
     mensaje_de_cliente as mc, mensaje_de_servidor as ms, Bienvenida, ErrorSesion, MensajeDeCliente, MensajeDeServidor,
-    Pong, Aviso, Rectangulo, TipoCliente,
+    Pong, Aviso, CambiarVista, TipoCliente,
 };
 use futures_util::{stream::SplitSink, stream::SplitStream, SinkExt, StreamExt};
 use prost::Message as _;
@@ -194,14 +194,20 @@ struct Emisor {
     umbral: usize,
     nivel: i32,
     nombres: crate::NombresHeroes,
+    /// Los héroes cuyo nombre ya mandó esta conexión.
+    nombres_dados: std::collections::HashSet<u64>,
+    /// La cuenta, desde su `Bienvenida` (para el modo tráfico).
+    cuenta: Option<String>,
 }
 
 impl Emisor {
     /// Numera y encola un mensaje. Es el único punto donde nace una `secuencia`.
     async fn encolar(&mut self, cuerpo: ms::Cuerpo) -> bool {
         self.secuencia += 1;
-        let mut bytes = MensajeDeServidor { secuencia: self.secuencia, cuerpo: Some(cuerpo), ..Default::default() }.encode_to_vec();
-        self.nombres.anadir(&mut bytes);
+        let m = MensajeDeServidor { secuencia: self.secuencia, cuerpo: Some(cuerpo), ..Default::default() };
+        let mut bytes = m.encode_to_vec();
+        let sin_nombres = bytes.len() as u64;
+        self.nombres.anadir(&mut bytes, &mut self.nombres_dados);
         let crudos = bytes.len() as u64;
         if self.comprimir && bytes.len() >= self.umbral {
             if let Ok(c) = zstd::bulk::compress(&bytes, self.nivel) {
@@ -213,6 +219,9 @@ impl Emisor {
         self.red.mensajes.fetch_add(1, Ordering::Relaxed);
         self.red.bytes_crudos.fetch_add(crudos, Ordering::Relaxed);
         self.red.bytes_enviados.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        if self.red.trafico.activo() {
+            self.red.trafico.contar(self.cuenta.as_deref(), &crate::desglose(&m), crudos - sin_nombres, crudos, bytes.len() as u64);
+        }
         let r = timeout(self.escritura, self.sink.feed(Message::Binary(bytes.into()))).await;
         self.a_tiempo(r)
     }
@@ -280,6 +289,8 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         umbral: ctx.config.umbral_compresion,
         nivel: ctx.config.nivel_zstd,
         nombres: ctx.config.nombres.clone(),
+        nombres_dados: Default::default(),
+        cuenta: None,
     };
     let mut rx = Receptor { stream, max: ctx.config.max_trama_cliente, red: ctx.config.red.clone(), ip, con_llave, ultimo: Instant::now() };
     let id = ctx.siguiente_id.fetch_add(1, Ordering::Relaxed);
@@ -292,6 +303,9 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
     }
 
     em.cerrar().await;
+    if let Some(c) = &em.cuenta {
+        ctx.config.red.trafico.desconecta(c);
+    }
     if limpieza.conectada {
         // Solo un cierre es la caída (Proyecciones §7.1): la sesión nueva que sustituye a esta ya se anotó en el registro, y apagar el servidor no desconecta a nadie.
         let reemplazada = limpieza.cliente_id.as_ref().is_some_and(|c| ctx.registro.lock().unwrap_or_else(|e| e.into_inner()).get(c).is_some_and(|v| v.id != id));
@@ -353,6 +367,7 @@ async fn handshake<A: Autenticador>(
         }
     };
     let rol = hola.cliente();
+    let cuenta = identidad.cliente_id.clone();
     if rol == TipoCliente::NoEspecificado || !identidad.roles.contains(&rol) {
         em.error(error(codigos::ROL_NO_PERMITIDO, "el token no permite este tipo de cliente", true)).await;
         return None;
@@ -411,6 +426,8 @@ async fn handshake<A: Autenticador>(
             (m.hash_relieve, m.url_relieve) = (hash.clone(), url.clone());
         }
     }
+    ctx.config.red.trafico.conecta(&cuenta, rol, bienvenida.heroe_id.clone());
+    em.cuenta = Some(cuenta);
     if !em.enviar(ms::Cuerpo::Bienvenida(bienvenida)).await {
         return None;
     }
@@ -430,7 +447,7 @@ async fn bucle<A: Autenticador>(
     let mut pendientes: u32 = 0;
     // Freno de la vista: `vista_libre` es el instante desde el que puede pasar otra al núcleo; una que llega antes se guarda en `vista_pendiente` (pisando la anterior) y sale al cumplirse el plazo.
     let mut vista_libre = Instant::now();
-    let mut vista_pendiente: Option<Rectangulo> = None;
+    let mut vista_pendiente: Option<CambiarVista> = None;
     let mut latido = tokio::time::interval_at(Instant::now() + ctx.config.latido_ws, ctx.config.latido_ws);
     loop {
         tokio::select! {
@@ -441,9 +458,9 @@ async fn bucle<A: Autenticador>(
                 }
             }
             _ = sleep_until(vista_libre), if vista_pendiente.is_some() => {
-                let Some(rect) = vista_pendiente.take() else { continue };
+                let Some(vista) = vista_pendiente.take() else { continue };
                 vista_libre = Instant::now() + ctx.config.intervalo_vista;
-                if ctx.nucleo.send(ComandoSesion::Vista { sesion: id, rect }).await.is_err() {
+                if ctx.nucleo.send(ComandoSesion::Vista { sesion: id, vista }).await.is_err() {
                     em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
                     return;
                 }
@@ -538,17 +555,16 @@ async fn bucle<A: Autenticador>(
                         }
                         ComandoSesion::Cronica { sesion: id, pedir }
                     }
-                    Some(mc::Cuerpo::Vista(v)) => match v.rectangulo {
-                        Some(rect) if vista_pendiente.is_none() && Instant::now() >= vista_libre => {
-                            vista_libre = Instant::now() + ctx.config.intervalo_vista;
-                            ComandoSesion::Vista { sesion: id, rect }
-                        }
-                        Some(rect) => {
-                            vista_pendiente = Some(rect);
-                            continue;
-                        }
-                        None => continue,
-                    },
+                    // Sin rectángulo solo vale la pausa (con el mapa cerrado).
+                    Some(mc::Cuerpo::Vista(v)) if v.rectangulo.is_none() && !v.pausa => continue,
+                    Some(mc::Cuerpo::Vista(vista)) if vista_pendiente.is_none() && Instant::now() >= vista_libre => {
+                        vista_libre = Instant::now() + ctx.config.intervalo_vista;
+                        ComandoSesion::Vista { sesion: id, vista }
+                    }
+                    Some(mc::Cuerpo::Vista(vista)) => {
+                        vista_pendiente = Some(vista);
+                        continue;
+                    }
                     Some(mc::Cuerpo::Hola(_)) => {
                         // Reanudar es reconectar: un segundo Hola no se pasa al núcleo (contrato 05 §7).
                         if !em.error(error(codigos::HOLA_REPETIDO, "Hola solo puede ser el primer mensaje; para reanudar, reconecta", false)).await {

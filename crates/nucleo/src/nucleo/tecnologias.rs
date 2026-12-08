@@ -82,7 +82,7 @@ impl VistaFaccion for VistaDeFaccion<'_> {
         let (mapa, catalogo) = (&g.mapa, &self.n.estado.reglas.economia.datos.catalogo);
         let de_ese_recurso = |&i: &u32| catalogo.tipo(mapa.nodos[i as usize].tipo).produccion.is_some_and(|(x, _)| x == r);
         self.n.plazas_de(self.faccion).any(|a| {
-            let cerca = [mapa.piedra_en(a.posicion, a.radio), mapa.ganado_en(a.posicion, a.radio), mapa.minerales_en(a.posicion, a.radio)];
+            let cerca = [mapa.piedra_en(a.posicion, a.radio), mapa.minerales_en(a.posicion, a.radio)];
             cerca.iter().flatten().filter(|i| de_ese_recurso(i)).any(|&i| self.n.en_zona(a.id, mapa.nodos[i as usize].pos))
         })
     }
@@ -119,6 +119,7 @@ fn rechazo_de_adopcion(e: ErrorAdopcion) -> (&'static str, &'static str) {
         ErrorAdopcion::ReyFueraDeLaCapital => (TECNOLOGIA_REY_FUERA_DE_LA_CAPITAL, "el Rey tiene que estar dentro de la capital"),
         ErrorAdopcion::YaAdoptada => (TECNOLOGIA_YA_ADOPTADA, "la Facción ya la tiene adoptada"),
         ErrorAdopcion::NoAparecida => (TECNOLOGIA_NO_APARECIDA, "a la Facción aún no le ha aparecido"),
+        ErrorAdopcion::FaltaPrevia => (TECNOLOGIA_FALTA_PREVIA, "la Facción no ha adoptado una tecnología previa de su hito"),
         ErrorAdopcion::SinTarifa => (TECNOLOGIA_SIN_TARIFA, "el almacén de la capital no tiene la tarifa de su Era"),
     }
 }

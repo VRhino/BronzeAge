@@ -3,45 +3,7 @@
 
 use crate::v1 as pb;
 
-/// Define a la vez [`mascara`], [`aplicar`] y [`todos_los_campos`] sobre la lista de campos de `Asentamiento` (sin `id`, `version` ni `version_interior`, que siempre viajan). El literal de `mascara` nombra todos los
-/// campos sin `..`: un campo nuevo del contrato no compila hasta entrar en la lista.
-macro_rules! campos_de_la_plaza {
-    ($($c:ident),* $(,)?) => {
-        /// Del cambio de la plaza de `antes` a `ahora`, los campos que cambiaron (con `version` y `version_interior` delante) y la plaza con solo esos campos; `None` si nada cambió (las dos versiones solas no son un cambio).
-        pub fn mascara(antes: &pb::Asentamiento, ahora: &pb::Asentamiento) -> Option<(Vec<String>, pb::Asentamiento)> {
-            let mut campos = Vec::new();
-            let datos = pb::Asentamiento {
-                id: ahora.id.clone(),
-                version: ahora.version,
-                version_interior: ahora.version_interior,
-                $($c: if antes.$c != ahora.$c { campos.push(stringify!($c).to_owned()); ahora.$c.clone() } else { Default::default() },)*
-            };
-            (!campos.is_empty()).then(|| {
-                campos.splice(0..0, ["version".to_owned(), "version_interior".to_owned()]);
-                (campos, datos)
-            })
-        }
-
-        /// Lo que hace el cliente con un cambio parcial: copia de `datos` los campos de la máscara (un campo con su valor por defecto se pone a él, un `optional` ausente se borra).
-        pub fn aplicar(destino: &mut pb::Asentamiento, datos: &pb::Asentamiento, campos: &[String]) {
-            for c in campos {
-                match c.as_str() {
-                    "version" => destino.version = datos.version,
-                    "version_interior" => destino.version_interior = datos.version_interior,
-                    $(stringify!($c) => destino.$c = datos.$c.clone(),)*
-                    _ => {}
-                }
-            }
-        }
-
-        /// La máscara que lo cambia todo: la de quien no sabe qué tiene el cliente (la reanudación por deltas).
-        pub fn todos_los_campos() -> Vec<String> {
-            vec!["version".to_owned(), "version_interior".to_owned(), $(stringify!($c).to_owned()),*]
-        }
-    };
-}
-
-campos_de_la_plaza!(
+cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     nombre,
     faccion_id,
     fundadores_ids,
@@ -99,4 +61,23 @@ campos_de_la_plaza!(
     estilo_epoca,
     comida_poblacion,
     comida_guarnicion,
-);
+    necesidad_poblacion,
+    necesidad_guarnicion,
+    saciedad,
+    contratos,
+    politica_alimentaria,
+    politica_alimentaria_libre_desde_ms,
+    estado_alimentario,
+    cobertura_instantanea,
+    cobertura_media,
+    tramo_nutricion_desde,
+    mortalidad_activa,
+    umbral_recuperacion,
+    bonus_bonanza,
+    multiplicador_crecimiento,
+    multiplicador_talleres,
+    multiplicador_recaudacion,
+    mantenimiento,
+    mano_de_obra,
+    extraccion_con_todos,
+]);
