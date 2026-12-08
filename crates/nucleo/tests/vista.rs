@@ -720,6 +720,11 @@ fn coste_de_la_vista_con_300_columnas_y_30_facciones() {
     let cuantas = mirada.contenido(None, rect, &vacio).len();
     let ronda = medir(3, &|| (1..=30).for_each(|f| drop(Mirada::de(&n, Perspectiva::Faccion(f)).contenido(None, rect, &vacio))));
     println!("Mirada::de (una Facción): {de:.0} µs; contenido con sellos: {sellos:.0} µs ({cuantas} entidades); con cuerpos: {todo_:.0} µs; una ronda de 30 perspectivas: {:.1} ms", ronda / 1000.0);
+    // Lo que es igual para todas las perspectivas se calcula una vez por muestreo (escalado, 2026-12-08).
+    let de_todas = medir(20, &|| drop(vista::DeTodas::de(&n)));
+    let comun = Arc::new(vista::DeTodas::de(&n));
+    let con = medir(20, &|| drop(Mirada::con(&n, Perspectiva::Faccion(1), comun.clone())));
+    println!("lo de todas las perspectivas: {de_todas:.0} µs; Mirada::con (una Facción, con lo de todas hecho): {con:.0} µs");
 }
 
 // ───────────────────────────── El directorio de las Facciones (2026-10-29) ─────────────────────────────

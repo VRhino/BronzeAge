@@ -730,10 +730,11 @@ impl Mesa {
         // resultado no depende de los hilos. La niebla de cada perspectiva se compara una vez con la última entregada y su cambio se calcula una vez para las sesiones que la tienen.
         let perspectivas: Vec<Perspectiva> = abiertas.iter().map(|&(_, p)| p).collect::<BTreeSet<_>>().into_iter().collect();
         let nieblas = &self.nieblas;
+        let de_todas = Arc::new(vista::DeTodas::de(n));
         let miradas: BTreeMap<Perspectiva, Vista<'_>> = perspectivas
             .par_iter()
             .map(|&p| {
-                let m = Mirada::de(n, p);
+                let m = Mirada::con(n, p, de_todas.clone());
                 let niebla = m.niebla().map(|nueva| nieblas.get(&p).filter(|vieja| ***vieja == *nueva).cloned().unwrap_or_else(|| Arc::new(nueva.clone())));
                 (p, Vista { m, niebla, cambio: OnceLock::new() })
             })

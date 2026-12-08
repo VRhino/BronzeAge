@@ -71,13 +71,40 @@ fn visible<'a>(tipo: pb::TipoEntidad, id: String, sello: Sello, cuerpo: impl Fn(
     Visible { clave: (tipo as i32, id), sello, cuerpo: Box::new(cuerpo) }
 }
 
+/// Lo que un muestreo calcula una vez para todas las perspectivas (escalado, 2026-12-08: con cientos de perspectivas, cada una volvía a situar todas las columnas del mundo y a
+/// hacer la huella del directorio).
+pub struct DeTodas<'n> {
+    /// Todas las columnas con su posición en el instante del muestreo (4H T6).
+    columnas: Vec<(&'n Ejercito, Punto)>,
+    /// Por columna, en el orden de `columnas`: si está en el mapa y su id, la primera vez que una sesión lo pide (las sesiones se reconcilian en paralelo: de ahí el `OnceLock`).
+    en_el_mapa: Vec<bool>,
+    ids: Vec<OnceLock<String>>,
+    /// Las Facciones (5H), con la clave y el sello de su forma pública; cada sesión manda las que nombra lo que ve.
+    publicas: Vec<(u32, Clave, Sello)>,
+    /// El sello del directorio de las Facciones (2026-10-29): la huella de lo que lleva y cuántas son.
+    directorio: Sello,
+}
+
+impl<'n> DeTodas<'n> {
+    pub fn de(n: &'n Nucleo) -> Self {
+        let (e, t) = (n.estado(), n.ahora());
+        let columnas: Vec<(&Ejercito, Punto)> = e.ejercitos.values().map(|x| (x, x.posicion_en(t))).collect();
+        DeTodas {
+            en_el_mapa: columnas.iter().map(|(x, _)| n.en_el_mapa(x.id)).collect(),
+            ids: columnas.iter().map(|_| OnceLock::new()).collect(),
+            columnas,
+            publicas: e.politica.facciones.iter().map(|f| (f.id, (pb::TipoEntidad::Faccion as i32, ids::faccion(f.id)), Sello(n.version_de(Clase::Faccion, u64::from(f.id)), 0))).collect(),
+            directorio: huella_del_directorio(n),
+        }
+    }
+}
+
 /// Lo que se ve desde una perspectiva en un instante.
 pub struct Mirada<'n> {
     n: &'n Nucleo,
     faccion: Option<u32>,
     t: Instante,
-    /// Todas las columnas con su posición en `t`: se calcula una vez por perspectiva y no una por sesión (4H T6).
-    columnas: Vec<(&'n Ejercito, Punto)>,
+    de_todas: Arc<DeTodas<'n>>,
     /// Los ojos propios y los de los aliados en `t`: centro y alcance.
     ojos: Vec<Ojo>,
     /// Las columnas propias: las de la Facción o, sin bandera, en las que va el héroe.
@@ -94,16 +121,11 @@ pub struct Mirada<'n> {
     informes: BTreeMap<u64, &'n InformeDePlaza>,
     /// Las plazas ajenas cuyas órdenes de mercado ve la Facción por un informe de órdenes de su taberna (tanda 69 §7), una vez por perspectiva y no por plaza.
     con_informe_de_ordenes: BTreeSet<u64>,
-    /// Las demás Facciones (5H), con la clave y el sello de su forma pública: una vez por perspectiva y no por sesión; cada sesión manda las que nombra lo que ve.
-    publicas: Vec<(u32, Clave, Sello)>,
-    /// El sello del directorio de las Facciones (2026-10-29): la huella de lo que lleva y cuántas son. Una vez por perspectiva.
-    directorio: Sello,
     /// Los Aedas itinerantes que se ven ahora, con su posición (6G): una vez por perspectiva y no por sesión.
     aedas: Vec<(&'n tecnologia::itinerantes::AedaItinerante, Punto)>,
-    /// Por columna, en el orden de `columnas` (2026-11-05, escalado): si la ven los ojos y su id, una vez por perspectiva; de la ajena, su tramo visible y su forma avistada, la primera vez
+    /// Por columna, en el orden de [`DeTodas::columnas`] (2026-11-05, escalado): si la ven los ojos, una vez por perspectiva; de la ajena, su tramo visible y su forma avistada, la primera vez
     /// que una sesión los pide y compartidos por todas las de la perspectiva (las sesiones se reconcilian en paralelo: de ahí los `OnceLock`).
     vista_col: Vec<bool>,
-    ids_col: Vec<OnceLock<String>>,
     tramo_col: Vec<OnceLock<Vec<Vertice>>>,
     avistado_col: Vec<OnceLock<pb::Ejercito>>,
     /// Lo propio de cada sitio ([`Mirada::propias_de`]), proyectado una vez por perspectiva.
@@ -157,6 +179,11 @@ fn anotar(fichas: &mut BTreeMap<Sitio, Ficha>, faccion: u32, s: Sitio, datos: Da
 
 impl<'n> Mirada<'n> {
     pub fn de(n: &'n Nucleo, perspectiva: Perspectiva) -> Self {
+        Self::con(n, perspectiva, Arc::new(DeTodas::de(n)))
+    }
+
+    /// La de `perspectiva` con lo de todas ya calculado: en un muestreo, una vez para todas las perspectivas.
+    pub fn con(n: &'n Nucleo, perspectiva: Perspectiva, de_todas: Arc<DeTodas<'n>>) -> Self {
         let (e, t) = (n.estado(), n.ahora());
         let mem = &e.memoria;
         let faccion = match perspectiva {
@@ -173,10 +200,10 @@ impl<'n> Mirada<'n> {
             .map(|x| x.id)
             .collect();
         let grupo: Vec<u32> = faccion.into_iter().chain(faccion.map(|f| aliados(n, f)).unwrap_or_default()).collect();
-        let columnas: Vec<(&Ejercito, Punto)> = e.ejercitos.values().map(|x| (x, x.posicion_en(t))).collect();
+        let columnas = &de_todas.columnas;
+        let en_el_mapa = || columnas.iter().zip(&de_todas.en_el_mapa).filter(|(_, m)| **m).map(|(c, _)| *c);
         // Una columna que entró con todo en un lugar ni ve ni la ven hasta que vuelve al mapa (Niebla_De_Guerra §2.3; revisión del 2026-11-29, hallazgo 101).
-        let mut ojos: Vec<Ojo> =
-            columnas.iter().filter(|(x, _)| n.en_el_mapa(x.id) && (propias.contains(&x.id) || x.columna.faccion.is_some_and(|f| grupo.contains(&f)))).map(|&(x, p)| (p, n.radio_de_vista(x))).collect();
+        let mut ojos: Vec<Ojo> = en_el_mapa().filter(|(x, _)| propias.contains(&x.id) || x.columna.faccion.is_some_and(|f| grupo.contains(&f))).map(|(x, p)| (p, n.radio_de_vista(x))).collect();
         for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion)) {
             ojos.push((a.posicion, a.radio));
             ojos.extend(a.economia.avanzadas.iter().filter(|v| v.operativa()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
@@ -229,18 +256,14 @@ impl<'n> Mirada<'n> {
         let niebla = celdas.as_ref().zip(visibles.as_ref()).map(|(c, v)| vision::niebla_proyectada(c, v));
         let mias: Vec<(u64, Punto)> = columnas.iter().filter(|(x, _)| propias.contains(&x.id)).map(|&(x, p)| (x.id, p)).collect();
         let suelo = mias.iter().map(|&(id, _)| id).zip(n.faccion_del_suelo(&mias.iter().map(|&(_, p)| p).collect::<Vec<_>>())).collect();
-        let publicas = e.politica.facciones.iter().map(|f| f.id).filter(|&f| Some(f) != faccion).map(|f| (f, (pb::TipoEntidad::Faccion as i32, ids::faccion(f)), Sello(n.version_de(Clase::Faccion, u64::from(f)), 0))).collect();
         let ve = |p: Punto| ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r));
         let aedas = e.aedas.iter().map(|a| (a, a.plan.as_ref().and_then(|x| x.posicion_en(t)).unwrap_or(a.posicion))).filter(|&(_, p)| ve(p)).collect();
-        let directorio = huella_del_directorio(n);
-        let vista_col = columnas.iter().map(|&(x, p)| n.en_el_mapa(x.id) && ve(p)).collect();
-        let ids_col = columnas.iter().map(|_| OnceLock::new()).collect();
+        let vista_col = columnas.iter().zip(&de_todas.en_el_mapa).map(|(&(_, p), &m)| m && ve(p)).collect();
         let (tramo_col, avistado_col) = (columnas.iter().map(|_| OnceLock::new()).collect(), columnas.iter().map(|_| OnceLock::new()).collect());
         Mirada {
             n,
             faccion,
             t,
-            columnas,
             ojos,
             propias,
             suelo,
@@ -249,15 +272,13 @@ impl<'n> Mirada<'n> {
             fichas,
             informes,
             con_informe_de_ordenes,
-            publicas,
-            directorio,
             aedas,
             vista_col,
-            ids_col,
             tramo_col,
             avistado_col,
             propias_hechas: Mutex::new(BTreeMap::new()),
             red: OnceLock::new(),
+            de_todas,
         }
     }
 
@@ -284,11 +305,11 @@ impl<'n> Mirada<'n> {
 
         // Columnas: las propias, enteras; las ajenas que se ven, con su tramo (sin las que una batalla aparta: la batalla las sustituye).
         let mut heroes: BTreeSet<u64> = BTreeSet::new();
-        for (i, &(x, p)) in self.columnas.iter().enumerate() {
+        for (i, &(x, p)) in self.de_todas.columnas.iter().enumerate() {
             if !rect.contiene(p) {
                 continue;
             }
-            let id = || self.ids_col[i].get_or_init(|| ids::ejercito(x.id)).clone();
+            let id = || self.de_todas.ids[i].get_or_init(|| ids::ejercito(x.id)).clone();
             if propia(x) {
                 let id = id();
                 // De quién es el suelo que pisa (`territorioPorEjercito`): entra en el sello, así que la columna vuelve a viajar cuando cruza una frontera.
@@ -551,12 +572,12 @@ impl<'n> Mirada<'n> {
         nombradas.dedup();
         // Sin bandera, todas (2026-10-27, pedido del autor): son las Facciones a las que puede pedir el ingreso. Quien no tiene Facción mira solo con su héroe: son pocas sesiones.
         let todas = self.faccion.is_none();
-        for (f, clave, sello) in self.publicas.iter().filter(|(f, _, _)| todas || nombradas.binary_search(f).is_ok()) {
+        for (f, clave, sello) in self.de_todas.publicas.iter().filter(|(f, _, _)| Some(*f) != self.faccion && (todas || nombradas.binary_search(f).is_ok())) {
             let f = *f;
             v.push(Visible { clave: clave.clone(), sello: *sello, cuerpo: Box::new(move || Some(Cuerpo::Faccion(propios::faccion_publica(n, f)))) });
         }
         // Y el directorio de todas, en ligero (2026-10-29, pedido del autor): con Facción, también las que no nombra lo que ve. Solo vuelve a viajar si cambia lo que lleva.
-        v.push(visible(pb::TipoEntidad::DirectorioFacciones, propios::ID_DIRECTORIO_FACCIONES.into(), self.directorio, move || Some(Cuerpo::DirectorioFacciones(propios::directorio_facciones(n)))));
+        v.push(visible(pb::TipoEntidad::DirectorioFacciones, propios::ID_DIRECTORIO_FACCIONES.into(), self.de_todas.directorio, move || Some(Cuerpo::DirectorioFacciones(propios::directorio_facciones(n)))));
         // Los títulos de prestigio son públicos (5F): los ve cualquiera, como las relaciones. Uno que desaparece sale de la vista.
         for x in &e.politica.titulos {
             nombradas.push(x.poseedor);
@@ -611,7 +632,7 @@ impl<'n> Mirada<'n> {
 
     /// El tramo visible de la columna `i` de `columnas`, calculado una vez por perspectiva.
     fn tramo_de_columna(&self, i: usize) -> &Vec<Vertice> {
-        self.tramo_col[i].get_or_init(|| tramo_visible(&self.columnas[i].0.plan, self.t, radios::HORIZONTE_MS, &self.ojos))
+        self.tramo_col[i].get_or_init(|| tramo_visible(&self.de_todas.columnas[i].0.plan, self.t, radios::HORIZONTE_MS, &self.ojos))
     }
 
     /// Lo propio de una clase (las mismas entidades que en `FACCION`: la ficha de la plaza; el pueblo, la avanzada y sus obras).
