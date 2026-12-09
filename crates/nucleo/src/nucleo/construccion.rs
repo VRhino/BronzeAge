@@ -688,9 +688,10 @@ impl Nucleo {
             }
             Comando::MoverEnCola { edificio, arriba, .. } => {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
-                let antes: Vec<i64> = eco.edificios.iter().map(|e| e.prioridad).collect();
+                // a igual prioridad se mueve el sitio en la lista, no la prioridad: se compara el par
+                let antes: Vec<(u32, i64)> = eco.edificios.iter().map(|e| (e.id, e.prioridad)).collect();
                 eco.mover_en_cola(*edificio, *arriba).map_err(rechazo_obra)?;
-                if eco.edificios.iter().map(|e| e.prioridad).eq(antes) {
+                if eco.edificios.iter().map(|e| (e.id, e.prioridad)).eq(antes) {
                     return Err(sin_cambios());
                 }
                 sucesos.push(EventoEco::ColaReordenada);

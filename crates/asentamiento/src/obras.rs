@@ -355,7 +355,7 @@ impl Asentamiento {
         Ok(quitado)
     }
 
-    /// `moverEnCola`: intercambia la `prioridad` con la del vecino de la lista ordenada por prioridad descendente.
+    /// `moverEnCola`: intercambia la `prioridad` con la del vecino de la lista ordenada por prioridad descendente; si es la misma, el sitio en la lista.
     pub fn mover_en_cola(&mut self, id: u32, arriba: bool) -> Result<(), ErrorObra> {
         let mut orden: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].estado == Estado::EnCola).collect();
         orden.sort_by_key(|&i| std::cmp::Reverse(self.edificios[i].prioridad));
@@ -363,9 +363,14 @@ impl Asentamiento {
         let vecino = if arriba { pos.checked_sub(1) } else { (pos + 1 < orden.len()).then_some(pos + 1) };
         if let Some(v) = vecino {
             let (a, b) = (orden[pos], orden[v]);
-            let p = self.edificios[a].prioridad;
-            self.edificios[a].prioridad = self.edificios[b].prioridad;
-            self.edificios[b].prioridad = p;
+            if self.edificios[a].prioridad == self.edificios[b].prioridad {
+                // A igual prioridad (las manuales llevan todas `bandas.manual`) decide el orden de la lista: se cambian de sitio en ella.
+                self.edificios.swap(a, b);
+            } else {
+                let p = self.edificios[a].prioridad;
+                self.edificios[a].prioridad = self.edificios[b].prioridad;
+                self.edificios[b].prioridad = p;
+            }
         }
         Ok(())
     }
