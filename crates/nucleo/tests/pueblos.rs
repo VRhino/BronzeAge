@@ -1843,6 +1843,9 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     // La ganadera (2026-11-11), en la misma tierra: nace con el pie de cría de su corral.
     let id = comun::levantar_aldea_de(&mut e.n, "ana", plaza, Cultivo::Ganado).expect("hay sitio para la ganadera en la zona");
     let EstadoPueblo::EnObra { completa_en } = e.pueblo(id).estado else { panic!("con todo entregado, en obra") };
+    // Su obra dice su cultivo (2026-12-09): el cliente la pintaba como la de trigo.
+    let obra = nucleo::proyeccion::propios::obra_de_pueblo(&e.n, plaza, e.pueblo(id)).expect("la aldea en obra es una obra de mapa");
+    assert_eq!((obra.tipo, obra.cultivo.as_deref()), (contrato::v1::TipoObra::ObraAldea as i32, Some("ganado")));
     e.n.avanzar_hasta(completa_en + MIN);
     let p = e.pueblo(id);
     assert!(p.activo() && p.cultivo() == Some(Cultivo::Ganado));
