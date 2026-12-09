@@ -853,6 +853,7 @@ message ObraDeMapa {
   Cantidades entregado = 9;
   optional int64 inicia_en_ms = 10;
   optional int64 termina_en_ms = 11;     // presente cuando arranca la obra
+  optional string cultivo = 12;          // OBRA_ALDEA: el cultivo de la aldea que se levanta, como `Pueblo.cultivo` (2026-12-09)
 }
 
 message NodoRecurso {

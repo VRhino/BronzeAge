@@ -1177,6 +1177,11 @@ pub fn obra_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Option<pb::ObraDeMa
         requerido: Some(requerido(&req)),
         entregado: Some(requerido(&ent)),
         termina_en_ms: termina,
+        // El cultivo de la aldea que se levanta (2026-12-09): sin él, el cliente no distinguía la ganadera de la de trigo.
+        cultivo: match (tipo, p.sitio) {
+            (pb::TipoObra::ObraAldea, asentamiento::pueblos::Sitio::Punto { cultivo, .. }) => Some(cultivo.nombre().to_owned()),
+            _ => None,
+        },
         ..Default::default()
     })
 }
