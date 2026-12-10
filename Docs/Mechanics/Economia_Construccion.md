@@ -426,7 +426,7 @@ Paga el coste completo, crea el edificio `en_cola` con id `edificio-<id>-manual-
 `autoConstruccionPausada`, ni `hayProyectoPendiente` de los tipos no únicos (se pueden encolar varias Viviendas hasta el tope de cola).
 
 `quitarDeCola(cargo, edificioId)`: solo un edificio `en_cola`; **devuelve el coste completo del catálogo** más el `costoMejora` de cada nivel interno 2..`nivelInterno`; **si el edificio está `danado` devuelve solo `OCUPACION.fraccionCosteReconstruccion` (la mitad) de cada recurso, redondeando hacia abajo**. Se añade con `agregarRecurso` (el tope de capacidad
-puede perder parte del reembolso). `moverEnCola(arriba|abajo)`: intercambia la `prioridad` con la del vecino de la lista ordenada por prioridad desc; en el extremo no hace nada.
+puede perder parte del reembolso). `moverEnCola(arriba|abajo)`: intercambia la `prioridad` con la del vecino de la lista ordenada por prioridad desc; si las dos tienen la misma (las manuales llevan todas `bandas.manual`), se cambian de sitio en la lista, que es lo que desempata; en el extremo no hace nada.
 
 `asignarBuey(cargo, edificioId)` (tanda 69, §5.3): el Gobernador o el Maestro de Obras compran el buey de un **molino** (`molino.no_es_molino` si el edificio es de otro tipo, `molino.ya_tiene_buey` si ya lo tiene, `obra.recursos_insuficientes` si el almacén de la plaza no tiene su precio, 12 de oro; `edificio.desconocido` si la plaza no tiene tal edificio). Cobra del almacén y no mira el estado del molino (vale con la obra en curso). Evento `construccion.buey_asignado { edificio }`.
 

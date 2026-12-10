@@ -211,6 +211,26 @@ fn mover_en_cola_intercambia_prioridades_con_el_vecino() {
 }
 
 #[test]
+fn mover_en_cola_a_igual_prioridad_cambia_el_orden() {
+    // 2026-12-09 (Víctor): las obras añadidas a mano tienen todas la misma prioridad y ◀ ▶ no las movía.
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    ocupar_cuadrillas(&mut a, &r);
+    let mut x = exterior!(&r, s, w);
+    let ids: Vec<u32> = (0..3).map(|_| a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap()).collect();
+    let cola = |a: &Asentamiento| -> Vec<u32> {
+        let mut c: Vec<&Edificio> = a.edificios.iter().filter(|e| ids.contains(&e.id)).collect();
+        c.sort_by_key(|e| std::cmp::Reverse(e.prioridad));
+        c.iter().map(|e| e.id).collect()
+    };
+    assert_eq!(cola(&a), ids, "de partida, en el orden en que se añadieron");
+    a.mover_en_cola(ids[2], true).unwrap();
+    assert_eq!(cola(&a), vec![ids[0], ids[2], ids[1]], "sube una posición");
+    a.mover_en_cola(ids[0], false).unwrap();
+    assert_eq!(cola(&a), vec![ids[2], ids[0], ids[1]], "baja una posición");
+}
+
+#[test]
 fn la_granja_de_la_fundacion_no_sube_de_nivel() {
     // 2026-11-11 (decisión del autor): la Granja tiene un solo nivel; ni a mano ni sola se mejora.
     let r = Reglas::cargar();

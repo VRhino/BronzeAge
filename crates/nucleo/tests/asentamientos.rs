@@ -391,7 +391,12 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert!(r2.aceptada(), "{r2:?}");
     let g = r2.creadas[0] as u32;
     assert!(n.economia(id).unwrap().almacen.cantidad(Recurso::Madera) < madera0, "se paga al encolar");
-    assert_eq!(orden(&mut n, "m1", Comando::MoverEnCola { asentamiento: id, edificio: g, arriba: false }).resultado, Resultado::SinCambios, "dos manuales con la misma prioridad: intercambiarlas no cambia nada");
+    // Dos manuales con la misma prioridad: se cambian de sitio en la cola (2026-12-09; antes no se movían). `g` es la última: bajar no hace nada.
+    assert_eq!(orden(&mut n, "m1", Comando::MoverEnCola { asentamiento: id, edificio: g, arriba: false }).resultado, Resultado::SinCambios, "la última no baja");
+    let primera = |n: &Nucleo| n.economia(id).unwrap().edificios.iter().find(|e| e.id == v1 || e.id == g).unwrap().id;
+    assert_eq!(primera(&n), v1);
+    assert!(orden(&mut n, "m2", Comando::MoverEnCola { asentamiento: id, edificio: g, arriba: true }).aceptada(), "a igual prioridad, sube");
+    assert_eq!(primera(&n), g, "y pasa delante");
     assert_eq!(codigo(&orden(&mut n, "m3", Comando::MoverEnCola { asentamiento: id, edificio: 9_999, arriba: true })), rechazos::OBRA_NO_ESTA_EN_COLA);
     assert!(orden(&mut n, "q1", Comando::QuitarDeCola { asentamiento: id, edificio: v1 }).aceptada());
     assert!(n.economia(id).unwrap().edificio(v1).is_none());
