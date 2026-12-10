@@ -1,15 +1,21 @@
-# Orden Público — diseño cerrado (v2.2)
+# Orden Público — diseño consolidado (v2.3)
 
-**Estado:** diseño **cerrado con el autor, sin implementar**. Nada de esto está todavía en `Docs/Game/` ni en `Docs/Mechanics/`.
-**Origen:** «Public Order System v2.1» del autor (2026-12-09), que nació como «bandidos por descontento». Revisado contra el motor (`main` a977f7c, núcleo 0.92.0, contrato 0.53.0, foto BAN76) y cerrado con el autor el 2026-12-09.
-**Cifras:** las de balance son provisionales y se calibran con un batch (fase 2). Las marcadas **[P]** son propuestas de la revisión que el autor no ha confirmado cifra a cifra.
-**Sin comprobar** (fuera del repositorio del motor): lo que Conquest admite hoy y el estado actual de BotsBrain. Ver el apartado 17.
+**Estado:** diseño aprobado por el autor el 10-12-2026; pendiente de revisión técnica, implementación y balance.
+**Base:** v2.2 revisada contra main a977f7c, núcleo 0.92.0, contrato 0.53.0, foto BAN76. Las referencias [C] proceden de aquella revisión, no de una nueva inspección del código. [P] identifica propuestas técnicas pendientes de verificar; los parámetros de diseño aprobados siguen sujetos a calibración. [D] indica diseño o inferencia.
+**Alcance:** documento autocontenido que sustituye v2.2. No requiere migración de partidas. Conquest y BotsBrain actuales no se han verificado.
 
-Marcas: **[C]** hecho comprobado en el código del motor; **[P]** propuesta de la revisión, sin confirmar.
+### Cambios aprobados en v2.3
+
+- Orden estructural de diagnóstico y retroalimentación persistente de incidentes; colapso sin requisito alimentario.
+- Saqueos repetidos por viaje, protección individual y exclusión de combates simultáneos.
+- Ocupaciones cada 4 h, poder por nivel y gravedad, liberación progresiva.
+- Plaza tomada: consumo, mortalidad y deserción continúan; entrega de comida permitida; incidentes congelados salvo campamentos activos.
+- Retoma con protección de 48 h; conquista conserva orden limitado a [−40,+30].
+- BotsBrain progresivo, protocolo batch hasta 30 días e integración determinista.
 
 ---
 
-## 0. Qué cambia respecto a la v2.1
+## 0. Decisiones heredadas de la v2.2 respecto a la v2.1
 
 | Tema | v2.1 | Cerrado |
 |---|---|---|
@@ -61,7 +67,7 @@ El estado «tomada» (apartado 11.4) no es un tramo del medidor: es un estado ap
 
 ## 3. Cálculo
 
-Se separan el orden **objetivo** (condiciones actuales) y el **efectivo** (estado real). El objetivo se recalcula en el paso de minuto de la plaza, **antes** del resto del paso y con el estado alimentario del minuto anterior [C] (un minuto de retraso, sin importancia). El efectivo se acerca al objetivo sin sobrepasarlo.
+Se distinguen el orden **estructural** (base y factores no asociados a incidentes, sin limitar), el **objetivo** (estructural menos penalizaciones de incidentes, limitado según §3.2) y el **efectivo** (estado real). El estructural es un cálculo intermedio de diagnóstico, sin efectos propios ni nuevo medidor persistente. Los incidentes pueden perpetuar indefinidamente una crisis hasta que exista intervención suficiente; no se reducen artificialmente sus penalizaciones. El objetivo se recalcula en el paso de minuto de la plaza, **antes** del resto del paso y con el estado alimentario del minuto anterior [C] (un minuto de retraso, sin importancia). El efectivo se acerca al objetivo sin sobrepasarlo.
 
 ### 3.1 Factores
 
@@ -74,6 +80,7 @@ Se separan el orden **objetivo** (condiciones actuales) y el **efectivo** (estad
 | Campamento de descontento sin atender | −5 cada uno (máximo −30) |
 | Resistencia civil sin atender | −5 cada una |
 | Ocupación rebelde sin atender | −10 cada una |
+| Retoma por el dueño (48 h) | +20 |
 | **Positivos** | |
 | Bonanza **cumplida** (política Bonanza con cobertura ≥ 110 %, la condición del bonus actual) | +10 |
 | Plazas Mayores | +10 |
@@ -122,15 +129,15 @@ La presencia militar no puede convertir una hambruna en prosperidad. En hambre g
 | Racionamiento (hambre moderada, tope +20) | +5 | Tensión |
 | Hambre moderada y Presión Fiscal | −15 | Descontento |
 | Hambre grave (tope −20) | −20 | Descontento |
-| Hambruna | −40 | Descontento |
+| Hambruna | −50 | Insurgencia |
 | Hambruna y Presión Fiscal | −60 | Insurgencia |
 | Lo anterior con cuatro campamentos y una resistencia sin atender | −85 | Rebelión |
 | Hambruna, Presión Fiscal, seis campamentos, dos resistencias y dos ocupaciones sin atender | −100 (clamp) | Colapso |
 
 - **+100 es alcanzable** con políticas compatibles (Presión Fiscal y Plazas Mayores van en cargos distintos y pueden coexistir).
-- **−100 solo se alcanza si además de pasar hambre nadie atiende los incidentes**, que es justo la condición del levantamiento.
-- **Sin hambre no hay estados negativos graves**: lo peor sin hambre es Presión Fiscal con mantenimiento degradado (+30 −20 −25 = −15).
-- **La comida castiga antes que el orden.** Desde +50, una hambruna total tarda unas 10 h en llegar a Descontento y casi 17 h en llegar a −50; la nutrición llega a 0 en unas 12 h y entonces empieza la mortalidad. El orden pesa de verdad en las crisis largas y en la recuperación.
+- **−100 puede alcanzarse por cualquier combinación válida de factores.** No se exige hambruna ni incidentes para el colapso; el levantamiento sí tiene requisitos propios (§11).
+- **Sin hambre también pueden existir crisis graves.** Con abundancia, fiscalidad, mantenimiento degradado y seis campamentos, dos resistencias y dos ocupaciones: +30+10−20−25−30−10−20 = −65. Con ocupación tras conquista y sin abundancia, la suma puede alcanzar −105 si concurren los incidentes; su alcanzabilidad temporal depende de la simulación.
+- **La comida castiga antes que el orden.** Desde +50, una hambruna total tarda algo más de 10 h en entrar en Descontento y casi 17 h en llegar a −50; la nutrición llega a 0 en unas 12 h y entonces empieza la mortalidad. El orden pesa de verdad en las crisis largas y en la recuperación.
 
 ---
 
@@ -207,7 +214,9 @@ El modificador demográfico del orden es un factor **separado** del de Comida y 
 
 Integración [P]: un factor nuevo `orden`, en ppm, en `Exterior`, multiplicado en la tasa y guardado aparte:
 
-> `tasa = base × comida × espacio × felicidad × modificador alimentario × orden`
+> `tasa_final = tasa_existente × orden`
+
+Se conservan íntegramente los factores existentes, incluido el modificador de bienes y cualquier factor alimentario vigente. El nuevo factor no altera mortalidad ni habilita crecimiento cuando la tasa existente es cero.
 
 No toca `nutrir` ni el modificador alimentario, y se puede consultar por separado. Se respetan la mortalidad, la recuperación (al tocar nutrición 0 no crece nadie hasta volver a 40, lo que el diseño llama «amarillo») y la ausencia de recuperación automática desde población cero.
 
@@ -289,7 +298,7 @@ El motor solo manda «campamento, nivel N» (contrato 0.44.0); Conquest compone 
 ### 7.3 Temporizadores [P]
 
 - **Una cita por plaza** en la cola, con **entidad propia** (si usara la de la plaza se cancelaría junto con la oleada de los exteriores) y el instante guardado en el estado.
-- La cita vence en `ancla + intervalo del tramo actual`; el ancla es la última aparición, la entrada en Descontento o la última destrucción con el tope lleno. **Nunca aparece uno de inmediato.**
+- La cita vence en `ancla + intervalo del tramo actual`; el ancla es la última aparición, la entrada en Descontento o la última destrucción con el tope lleno. **Nunca aparece uno al entrar en el tramo sin haber cumplido su intervalo.** Si al recalcular el vencimiento ya pasó, se ejecuta como máximo un evento en el siguiente paso válido.
 - Al cambiar de tramo se recalcula con la misma ancla. Con el tope lleno no hay cita.
 - Sin sitio válido se reintenta a los 30 minutos, sin gastar la tirada de nivel.
 - La dispersión usa su propio instante y se cancela si el orden vuelve a empeorar.
@@ -336,17 +345,15 @@ Valen todas las caravanas, incluidos los carros de acarreo de pueblos. Los campa
 
 La **escolta de la caravana**, si la lleva: hoy tropas cedidas más mercenarios (`Caravana.escolta` y `Caravana.escolta_mercenarios`, `comercio/src/caravana.rs:146-191`), más cualquier héroe que se una. **La guarnición de la plaza no interviene.** Los exteriores no cambian.
 
-### 8.4 Techo de pérdidas [D]
+### 8.4 Pérdidas acumuladas y exclusión de eventos
 
-Un carro pierde como mucho el porcentaje del tramo (15 a 30 %) por viaje y, con la protección de 60 minutos y salidas cada 30, alrededor de la mitad de eso sobre el flujo del pueblo. No ahoga la plaza. Una caravana puede estar parada hasta unos 16 minutos por un solo campamento (30 s de convocatoria más 15 min de batalla como máximo); la protección posterior no la para.
+No existe máximo de saqueos por viaje. Cada robo aplica el porcentaje a la carga restante: cuatro robos del 30 % dejan el 24,01 % de la carga inicial. La protección de 60 min pertenece a la entidad caravana, se conserva al cambiar zona, escolta o destino y se elimina al desaparecer la entidad. Solo se concede tras saqueo exitoso, no tras defensa exitosa. No afecta a campamentos exteriores. No hay inmunidad especial para carros agrícolas ni para abastecimiento de plazas tomadas.
 
-### 8.5 Lo que falta en el motor [C]
+Campamento y caravana se reservan desde la convocatoria; no pueden participar en otro enfrentamiento incompatible. El campamento reservado no se dispersa. El intervalo mínimo comienza al resolverse el saqueo, incluido el directo. Con carga suficiente y sin defensores, los máximos teóricos por hora son 1 / 2,67 / 8 / 12 según tramo; no son garantías de flujo. Medir pérdidas y retrasos reales.
 
-- Contexto de batalla nuevo y su aplicación de resultado (el motor ya tiene `CampamentoBandidos`, `Caravana`, `SaqueoPueblo`…).
-- **Convocatoria para ese contexto:** hoy solo el asedio la tiene (`combate/src/ciclo.rs:71`, 30 s); las demás batallas salen a Unity al abrirse.
-- **Abrir la batalla sin columna con héroe:** hoy `apertura_de_acoso` (`nucleo/src/nucleo/batallas.rs:506`) solo la abre si la caravana va adjunta a una columna con algún héroe sano; una sin escolta se resuelve con números. La batalla que abre el motor (`SIN_HEROE`) no se puede cancelar por orden (`combate/src/ciclo.rs:545-555`).
-- Reglas de unión para las batallas de este contexto, aviso a la Facción y contexto en el `proto/`.
-- **Conquest:** en el mundo de Conquest un ataque a caravana genera una batalla que dura lo que tenga que durar y los héroes pueden entrar a defenderla. No se ha comprobado que valga para este contexto nuevo.
+### 8.5 Integración pendiente
+
+Reutilizar pérdida de fracción de carga, escoltas, bloqueos y contexto PvE. Verificar identidad de carros entre viajes, convocatoria de 30 s, entrada tardía, atacante sin héroe, aviso a facción y resolución numérica alternativa si Conquest no está disponible. Mantener consecuencias idempotentes. La revisión v2.2 señala que una batalla SIN_HEROE no se puede cancelar por orden (`combate/src/ciclo.rs:545-555`).
 
 ---
 
@@ -375,10 +382,24 @@ Disponible desde Rebelión (orden efectivo < −70). Máximo dos simultáneas. E
 | Atalaya, fuerte, ciudadela | Suspende sus funciones |
 
 - No coexiste con la resistencia civil ni se duplica sobre la misma estructura. Misma restricción sobre la **última aldea agrícola** que la resistencia (apartado 9).
-- **El intento se resuelve siempre con números** [P], porque puede no haber nadie conectado. Si la estructura tiene guarnición, debe poder resistir con los mecanismos de combate existentes y no se ignora. Los rebeldes necesitan una **tabla de poder propia** (un campamento de nivel 1, de poder 20, perdería siempre contra los 30 mineros de serie, de 30,9): propuesta 40 / 80 / 160 según gravedad [P].
-- **Recuperación militar:** una batalla como la de un campamento (el motor manda tipo, nivel y gravedad; Conquest compone las fuerzas), con resolución numérica si no hay servidores. Victoria: restablece las funciones; derrota: la ocupación sigue. Bajas y recompensas según las reglas de cada una.
-- **Recuperación administrativa:** dispersión o rendición progresiva al mejorar el orden.
-- **Guarnición de jugadores derrotada** [P, sin confirmar]: vuelve al campamento de su dueño con sus bajas.
+- **Cadencia:** primer intento tras 4 h continuas por debajo de −70; un intento cada 4 h, hasta dos ocupaciones. Selección aleatoria entre estructuras activas y operativas, no en construcción, ruinas, combate ni con otro incidente. Si no hay objetivo válido o se alcanza el tope, no se genera ocupación; reintentar en intervalo válido, sin acumulación.
+- **Resolución inicial numérica:** reutilizar combate existente frente a la guarnición local. Sin defensores, éxito directo. Victoria defensora mantiene la estructura operativa con bajas normales; victoria rebelde suspende funciones, añade −10 al objetivo y conserva almacenes y edificios. Las escuadras prestadas supervivientes derrotadas regresan al campamento de su dueño con sus bajas.
+- **Poder abstracto:** no equivale a soldados ni a G de orden público. No depende de población actual ni fuerza defensora. Valores iniciales sujetos a calibración:
+
+| Nivel plaza | Base / baja | Media ×1,25 | Alta ×1,5 | Colapso ×2 |
+|---|---:|---:|---:|---:|
+| 1 | 40 | 50 | 60 | 80 |
+| 2 | 60 | 75 | 90 | 120 |
+| 3 | 80 | 100 | 120 | 160 |
+| 4 | 120 | 150 | 180 | 240 |
+| 5 | 160 | 200 | 240 | 320 |
+
+Gravedad baja: −80 < orden < −70; media: −90 < orden ≤ −80; alta: −100 < orden ≤ −90; colapso: orden = −100. El nivel y gravedad quedan fijados al éxito de la ocupación. La referencia previa del motor es poder 20 para campamento N1 frente a 30,9 de los 30 mineros de serie; verificar equivalencia y bajas.
+
+- **Recuperación militar:** héroes de la facción propietaria inician PvE. Indicadores: tipo de evento, identificador, tipo y nivel de estructura, nivel de plaza y gravedad fijados. Conquest compone tropas; alternativa numérica si no disponible. Victoria libera; derrota mantiene; bajas y recompensas habituales. No hay incremento instantáneo del efectivo.
+- **Recuperación administrativa:** al alcanzar −70 o superior, liberar una cada 4 h, más antigua primero. Cancelar si vuelve a caer por debajo de −70. No liberar durante combate. Reiniciar intervalo al reanudar.
+
+
 - **Avanzada «en ruinas» no es «ocupada»** [C]: las ruinas borran guarnición, obra y ocupantes (`nucleo/src/nucleo/avanzadas.rs:846`).
 - **Se reutiliza** [C]: la resolución con poder fijo contra un bando (`combate/src/bandidos.rs:118`, `resolver_emboscada`), las guarniciones y los bloqueos de batalla. **Es nuevo:** el campo de incidente en pueblo y avanzada, comprobarlo en cada función de la avanzada (visión, depósito, reabastecimiento, entrada), impedir que salga el carro, un contexto de batalla para recuperar la estructura y los indicadores del contrato.
 
@@ -392,11 +413,11 @@ El levantamiento es un evento PvE de asedio contra la plaza. No hay ejército re
 
 Condiciones simultáneas:
 
-- Orden efectivo **exactamente −100** durante **12 h consecutivas**.
+- Orden efectivo **exactamente −100** durante **12 h consecutivas**. Reiniciar contador si abandona −100 antes de convocatoria. No se exige hambruna.
 - Al menos **cuatro campamentos de descontento** activos (no cuentan fundacionales ni exteriores).
 - Sin protección fundacional, sin levantamiento activo, sin asedio incompatible y sin la protección posterior.
 
-Se convoca con **24 h de antelación** y se notifica a la Facción. **No hay ventanas de asedio** ni se espera a la entrada 81 de `Mecanicas a desarrollar.md` (conquista programada, sin implementar). Si en el momento fijado la plaza tiene otra batalla (`bloqueos()` [C]: dos batallas sobre la misma plaza son imposibles), el levantamiento se **aplaza**. El motor comunica plaza objetivo, nivel, gravedad, cantidad y niveles de campamentos y momento; Conquest decide la composición exacta y la dificultad. El motor no reserva escuadras rebeldes.
+Se convoca con **24 h de antelación** y se notifica a la Facción. **No hay ventanas de asedio** ni se espera a la entrada 81 de `Mecanicas a desarrollar.md` (conquista programada, sin implementar). Desde +30, con objetivo constante −100, el mínimo teórico hasta el combate es 57 h 40 min (21 h 40 min de descenso, 12 h de colapso y 24 h de aviso), sujeto a los demás requisitos. Desde +100 son 69 h 20 min; desde −100 son 36 h. Si en el momento fijado la plaza tiene otra batalla (`bloqueos()` [C]: dos batallas sobre la misma plaza son imposibles), el levantamiento se **aplaza**. El motor comunica plaza objetivo, nivel, gravedad, cantidad y niveles de campamentos y momento; Conquest decide la composición exacta y la dificultad. El motor no reserva escuadras rebeldes.
 
 Técnicamente [C+P]: una cita cancelable por generación, como el fin de la protección (`nucleo/src/nucleo/conquistas.rs:114-118`).
 
@@ -424,17 +445,19 @@ No hay pérdida automática de propiedad por llegar a −100. No se paga recompe
 
 - El orden efectivo queda **congelado en su valor** (−100).
 - La **producción vale 0, fija**.
-- **Todo lo demás queda congelado**: el consumo de comida (nadie come ni muere), el crecimiento, los pueblos, las aldeas, los carros de acarreo y las avanzadas.
-- Su dueño **no puede dar ninguna orden** sobre ella (código de rechazo nuevo).
+- **Crecimiento, producción, recaudación, administración, acarreo ordinario y funciones de estructuras suspendidos.** Continúan consumo de población y guarnición, nutrición, mortalidad y deserción según reglas existentes. Se permite depositar alimentos, sin retirar recursos ni administrar la plaza. No hay inmunidad de caravanas de suministro.
+- Su dueño **no puede dar órdenes administrativas** sobre ella (código de rechazo nuevo); se permiten abastecimiento, salida de residentes y operaciones militares autorizadas.
 - Los **residentes y la guarnición se quedan dentro**. Los residentes **pueden salir**, aunque no puedan mandar sobre la plaza.
 - Se **deteriora**: baja **un nivel operativo cada 24 h hasta el nivel 1**, sin llegar nunca a ruinas.
 - **Cualquier enemigo puede asediarla y conquistarla** con las reglas normales (si no, serviría de defensa contra asedios inminentes, y el sabotaje de rutas facilita tomarla). Al conquistarla se borra el estado.
 
-**Cómo se retoma:** el dueño lanza y gana una **batalla PvE** contra los rebeldes. Al retomarla, bonificación para recuperarse más rápido: el **orden efectivo pasa a −40** y el **objetivo sube +20 durante 48 h**.
+**Incidentes mientras está tomada:** cancelar generación de campamentos de descontento, resistencias, ocupaciones y levantamientos; no acumular eventos. Campamentos existentes siguen activos, saquean según sus reglas y pueden eliminarse con recompensas habituales; no se dispersan administrativamente ni reaparecen. Fundacionales y exteriores mantienen reglas propias. Resistencias y ocupaciones se conservan congeladas, sin recuperación administrativa ni recuperación militar individual de ocupaciones; no añaden efectos sobre la producción ya suspendida.
+
+**Cómo se retoma:** el dueño lanza y gana una **batalla PvE** contra los rebeldes. Al retomarla, bonificación para recuperarse más rápido: el **orden efectivo pasa a −40** y el **objetivo recibe +20 durante 48 h** (sujeto a límites alimentarios). Se aplica protección exclusiva frente a nuevos levantamientos durante 48 h; se conservan campamentos y resistencias, se liberan ocupaciones, se reinician ciclos de incidentes sin acumulación. El nivel operativo perdido no se restaura automáticamente: se recupera mediante mantenimiento.
 
 **Cómo encaja en el motor [D sobre C]:**
 
-- Reutiliza el flag `ocupado` de la economía (mantenimiento congelado, crecimiento y recaudación a la mitad: `nucleo/src/nucleo/construccion.rs:263,297`), pero **sin plazo y con producción 0**.
+- Evaluar reutilización del flag `ocupado` de la economía (`nucleo/src/nucleo/construccion.rs:263,297`), sin plazo y con producción 0, pero sin congelar los procesos vitales. No asumir que el flag actual basta.
 - Campo nuevo `tomada_desde` en la plaza (foto BAN77), código de rechazo para las órdenes del dueño y una **rama nueva en `consecuencias_de_batalla`**, que hoy solo conquista (`nucleo/src/nucleo/batallas.rs:1552-1570`).
 - El retomar del dueño puede quedar bloqueado si un enemigo ya tiene la plaza en batalla (`bloqueos()`).
 
@@ -442,12 +465,12 @@ No hay pérdida automática de propiedad por llegar a −100. No se paga recompe
 
 ## 12. Propiedad: conquista, ruina y cambio de dueño
 
-[P] Al **conquistar** una plaza:
+Al **conquistar** una plaza:
 
 - Se cancela el levantamiento convocado y se borra el estado «tomada».
 - Se dispersan los campamentos de descontento **sin botín**; se liberan resistencias y ocupaciones.
-- Se reinician los temporizadores y el orden efectivo se fija en un valor conocido (la base, +30), con el −30 de ocupación durante las 24 h de protección.
-- **Los fundacionales se quedan.**
+- Se reinician los temporizadores y el orden efectivo se fija en `clamp(efectivo_anterior, −40, +30)` (si estaba tomada, −40), con el −30 de ocupación durante las 24 h de protección.
+- **Los fundacionales se quedan.** No restaurar automáticamente el nivel operativo perdido por estado tomada; limpiar bonificaciones y protecciones de orden anteriores incompatibles.
 
 En la **ruina** se amplía el filtro que hoy solo limpia los campamentos exteriores (`nucleo/src/nucleo/bandidos.rs:136-149`). Hoy la conquista no toca los campamentos de la plaza (`conquistas.rs:62`) y sí resetea las políticas, la política alimentaria y el medidor de mantenimiento [C]. La ocupación tras conquista dura 90 minutos en el motor (`Docs/Mechanics/Murallas.md:310`), pero el −30 de orden dura las 24 h de protección.
 
@@ -457,7 +480,7 @@ En la **ruina** se amplía el filtro que hoy solo limpia los campamentos exterio
 
 Se usa la representación existente de campamentos con un indicador de origen. La resistencia civil y su penalización se muestran sobre la estructura; la ocupación, con indicador visible y acceso al PvE; el levantamiento, sobre la plaza con la fecha prevista. No se simulan ciudadanos individuales, bloqueos físicos ni ejércitos rebeldes en desplazamiento.
 
-**Panel de la plaza:** orden efectivo, objetivo, tendencia, estado, desglose de factores, cobertura militar (G y G requerido), efectos económicos y demográficos por separado, incidentes activos y límites, avisos de levantamiento. Se notifican los cambios relevantes, la aparición de incidentes y las convocatorias, no cada variación del medidor.
+**Panel de la plaza:** orden efectivo, objetivo, estructural, tendencia, estado, desglose de factores, cobertura militar (G y G requerido), efectos económicos y demográficos por separado, incidentes activos y límites, avisos de levantamiento. Se notifican los cambios relevantes, la aparición de incidentes y las convocatorias, no cada variación del medidor.
 
 ---
 
@@ -468,9 +491,9 @@ Se usa la representación existente de campamentos con un indicador de origen. L
 
 ### Contrato [P], todo aditivo
 
-- **Plaza propia** (el canal que ya manda nutrición y mantenimiento cada minuto): efectivo, objetivo, desglose de factores, G y G requerido. El estado lo deduce el cliente de los umbrales. El paso de minuto no sube la versión del mundo [C].
+- **Plaza propia** (el canal que ya manda nutrición y mantenimiento cada minuto): efectivo, objetivo, estructural, desglose de factores, G y G requerido. El estado lo deduce el cliente de los umbrales. El paso de minuto no sube la versión del mundo [C].
 - **Campamento de bandidos:** campo `origen` (la plaza ya viaja en `asentamiento_id`).
-- **Pueblo y avanzada:** mensaje `Incidente` (tipo, gravedad, desde cuándo).
+- **Pueblo y avanzada:** mensaje `Incidente` (tipo, gravedad, desde cuándo, nivel de plaza fijado para ocupación).
 - **Plaza:** `tomada_desde`.
 - **Batalla:** contexto nuevo para el saqueo; otro para la estructura ocupada y para retomar la plaza; el levantamiento, como asedio con indicadores.
 - **Eventos nuevos:** cambio de estado del orden, caravana saqueada, resistencia, ocupación y liberación, levantamiento convocado, cancelado y resuelto, plaza tomada y retomada.
@@ -479,12 +502,29 @@ Se usa la representación existente de campamentos con un indicador de origen. L
 
 ---
 
-## 15. Recuperación e IA
+## 15. Recuperación e IA (BotsBrain)
 
-- **Vía administrativa:** alimentos, impuestos, mantenimiento, políticas, Aedas y guarnición. **Vía militar:** limpiar campamentos, escoltar caravanas, recuperar estructuras, defender asedios. Combatir los síntomas no resuelve las causas; corregir las causas no elimina al instante los incidentes. La resistencia civil solo se resuelve por la vía administrativa.
-- **BotsBrain y la administración IA** siguen las mismas reglas que los jugadores, sin inmunidades. Según una copia del 02-12 [C] activa Presión Fiscal cuando le falta oro, no usa la política alimentaria, no mira el mantenimiento y guarnece hasta el 50 % del cupo; su caza de campamentos no distingue dentro o fuera de la zona.
-- **Reglas mínimas antes de desplegar los campamentos interiores:** no activar Presión Fiscal con el orden bajo, usar la política alimentaria. Sin ellas los bots entrarían en espiral.
-- **Coste [D]:** el medidor y los temporizadores son unas sumas por plaza y minuto; lo único caro es recorrer héroes, que ya se hace dos o tres veces por paso (`heroes.rs:141`, marcado como atajo) y de donde debe salir G. Hasta 9 campamentos más por plaza no cambian el coste de forma apreciable.
+Integrar prioridades en decisiones existentes, sin IA independiente ni ventajas, recursos gratuitos, inmunidades o conocimiento futuro. Puede cometer errores, colapsar y perder plazas. La resistencia solo se resuelve administrativamente.
+
+| Estado | Prioridad |
+|---|---|
+| Prosperidad | Desarrollo, expansión e inversión |
+| Estabilidad | Reservas, infraestructuras y guarnición |
+| Normalidad | Comportamiento ordinario |
+| Tensión | Diagnosticar y prevenir deterioro |
+| Descontento | Corregir políticas y eliminar campamentos |
+| Insurgencia | Alimentación, mantenimiento y seguridad |
+| Rebelión | Suspender inversiones no esenciales y recuperar estructuras |
+| Colapso | Prevenir levantamiento y organizar defensa |
+| Tomada | Abastecer, asegurar rutas y preparar retoma viable |
+
+Usar efectivo, objetivo y estructural para anticipar crisis y distinguir causas de síntomas. Escasez: abastecer y revisar política alimentaria; fiscalidad: valorar desactivación; mantenimiento: priorizar recursos; guarnición: valorar refuerzo; campamentos: misiones de limpieza; resistencias: administración; ocupaciones: recuperación militar; conquista: estabilización. No gastar innecesariamente si la plaza ya se recupera.
+
+Fiscalidad IA: con orden efectivo u objetivo ≥20, normal; entre −10 y <20, solo necesidad económica; <−10, evitar salvo emergencia crítica; <−40, priorizar desactivación. Si discrepan, se propone aplicar el más restrictivo como criterio conservador, a validar técnicamente. No restringe a jugadores.
+
+Redistribuir mediante logística existente, conservando reservas mínimas de donantes y evitando provocar crisis equivalentes. Durante aviso de levantamiento, mejorar orden, reducir campamentos a menos de dos, reforzar defensa y preparar héroes. Retoma según capacidad, sin ataques suicidas.
+
+Despliegue progresivo: interpretar indicadores; políticas fiscales/alimentarias; mantenimiento/guarniciones; limpieza de campamentos; recuperación de ocupaciones; defensa y retoma; optimización logística. Cada capacidad necesaria debe preceder a la activación del incidente correspondiente. La revisión v2.2 solo disponía de copia de BotsBrain del 02-12: fiscalidad por falta de oro, sin política alimentaria ni mantenimiento, guarnición hasta 50 % del cupo y caza sin distinguir origen. Verificar versión actual.
 
 ---
 
@@ -493,55 +533,101 @@ Se usa la representación existente de campamentos con un indicador de origen. L
 - **Espiral hambre–bandidos–hambre:** saqueo parcial, topes, intervalos, protección por caravana, recuperación y dispersión progresivas; resistencia y ocupación nunca sobre la última aldea agrícola libre.
 - **Farmeo autoprovocado:** sin penalizaciones especiales (apartado 7.6).
 - **Militarización:** bonus máximo +30, límites alimentarios, consumo y coste de oportunidad; la guarnición deserta con hambre.
-- **Desconexión:** evolución gradual y aviso anticipado del levantamiento; no hay pérdida automática. La plaza «tomada» se congela, no se arruina.
+- **Desconexión:** evolución gradual y aviso anticipado del levantamiento; no hay pérdida automática. La plaza «tomada» suspende administración y producción, pero mantiene procesos vitales y deterioro operativo sin ruina automática.
 - **Equilibrio territorial:** los reinos pequeños pueden concentrar recursos; los grandes tienen más potencial pero más carga administrativa y logística. No hay límites artificiales de conquista.
 
 **Fuera de alcance:** bloqueos de caminos, campamentos fortificados, patrullas de guarnición, ejércitos rebeldes autónomos, Facciones rebeldes permanentes, ciudad libre, composición exacta de tropas PvE desde el motor y penalizaciones especiales contra el farmeo.
 
 ---
 
-## 17. Valores provisionales y huecos conocidos
+## 17. Integración técnica y cuestiones abiertas
 
-- **Cifras por calibrar con el batch** (fase 2): los puntos de los factores, los tramos, los porcentajes de robo y los pesos demográficos y de producción.
-- **Poder de los rebeldes de una ocupación** 40 / 80 / 160, por encima de la guarnición de serie [P].
-- **Orden inicial tras conquistar** (+30) y destino de la guarnición de jugadores derrotada en una ocupación [P].
-- **Conquest, sin comprobar:** si admite un atacante PvE sin composición del motor en un asedio, campamentos dentro de una zona, el contexto de saqueo con escolta y la convocatoria de 30 s para él.
-- **BotsBrain,** solo se leyó una copia del 02-12.
-- **Mecánica sin definir de la tomada:** cómo se compone la batalla PvE para retomarla (Conquest).
+### 17.1 Pipeline y precisión
 
----
+Leer estado consolidado del minuto anterior → calcular estructural → sumar incidentes y limitar objetivo → actualizar efectivo → aplicar factores económicos/demográficos → ejecutar sistemas existentes → procesar incidentes → consolidar. Adaptar al pipeline real sin alterar Food & Logistics. Cambios visibles en el siguiente minuto como máximo. Milésimas enteras; sumar contribuciones de guarnición antes de redondear, usando precisión existente.
+
+### 17.2 Temporizadores, concurrencia y persistencia
+
+Tiempo de simulación, no reloj independiente. Recalcular desde ancla válida, como máximo un evento al siguiente paso si vencido; sin acumulación al alcanzar topes o faltar objetivos. Dispersión y liberación pospuestas si combate; reintentar al siguiente intervalo válido si todos bloqueados. Plaza tomada cancela generación; retoma reinicia. Levantamiento aplazado por asedio mantiene condiciones de cancelación antes del combate. Retoma bloqueada por asedio enemigo. Una reserva incompatible por campamento, caravana, héroe, estructura o plaza; reutilizar bloqueos existentes. Limpiar protección al desaparecer caravana, reservas y citas al destruir campamento, incidente al destruir estructura, eventos al arruinar plaza, convocatorias al cancelar y bloqueos al terminar. Resultados idempotentes, sin duplicar bajas, botín o propiedad. No migrar partidas.
+
+### 17.3 Resolución sin Conquest
+
+| Evento | Alternativa numérica | Conquest |
+|---|---|---|
+| Ataque a campamento | Sí | Sí |
+| Saqueo sin defensores | Directo | No |
+| Saqueo con defensores | Sí | Preferente |
+| Intento de ocupación | Sí | No |
+| Recuperación de estructura | Sí | Preferente |
+| Levantamiento | Sí | Preferente |
+| Retoma de plaza | Sí | Preferente |
+
+Mismas consecuencias persistentes. No crear facciones, héroes ficticios ni escuadras rebeldes persistentes. Levantamientos y retomas necesitan calibración específica del poder numérico frente a asedios; no extrapolar tabla de ocupaciones. Conquest recibe indicadores, no composición.
+
+### 17.4 Preguntas al agente técnico
+
+1. ¿Dónde incorporar orden en pipeline sin ciclos ni cambios en Food & Logistics? ¿Cómo conservar todos los factores demográficos y restricciones?
+2. ¿Cómo calcular G con precisión y sin recorridos innecesarios? ¿Son alcanzables los objetivos N2–N5 con cupos actuales?
+3. ¿Admite combate numérico atacante abstracto sin héroe, facción o escuadras? Calibrar poder, bajas y retorno de guarnición.
+4. ¿Admite Conquest nuevos contextos, escoltas, convocatoria y entrada tardía? ¿Cómo compone retoma y levantamiento?
+5. ¿Conservan los carros identidad entre viajes? ¿Cómo reservar y limpiar protección?
+6. ¿Cómo abrir, aplazar, cancelar y resolver asedio sin facción atacante, impedir unión enemiga y garantizar alternativa numérica?
+7. ¿Cómo suspender funciones de plaza tomada conservando nutrición, consumo, mortalidad, deserción, entrega de comida y salida de residentes? ¿Cómo impedir acarreo y retirar recursos?
+8. ¿Cómo conservar deterioro operativo tras retoma/conquista y restaurarlo por mantenimiento?
+9. ¿Qué acciones y prioridades existen hoy en BotsBrain? ¿Qué falta?
+10. ¿Cómo garantizar determinismo, persistencia, idempotencia, limpieza, eventos tras desconexión y rendimiento con cientos de plazas?
+11. Verificar contrato y versión de foto vigentes; 0.54.0/BAN77 son propuestas históricas, no versiones confirmadas.
+12. Precisar reglas de recompensas de recuperación y casos de conflicto con ataques enemigos sobre estructuras ocupadas, sin introducir inmunidades no aprobadas.
 
 ## 18. Fases de implementación
 
-1. **Medidor visible, sin efectos.** Estado nuevo por plaza, objetivo y efectivo, factores, guarnición, bloque de parámetros en Mechanics, contrato y cliente. Foto BAN77. Permite verlo en un playtest antes de encender nada.
-2. **Batch de orden público.** Simulación de crisis de 24 a 72 h para calibrar los valores. Va antes que los efectos [C: ningún batch actual simula una crisis de hambre con políticas].
-3. **Consecuencias económicas y demográficas.** Factor de producción y factor demográfico independiente.
-4. **Campamentos interiores y saqueo.** Orígenes, inmunidad, temporizadores, dispersión, contexto de saqueo con convocatoria, contrato y Conquest. Antes de desplegar: reglas mínimas en BotsBrain.
-5. **Resistencia civil y ocupación rebelde.**
-6. **Levantamiento y estado «tomada».** Requiere abrir un asedio sin ejército atacante y cancelarlo.
+1. Medidor visible sin efectos, contrato y cliente; diagnóstico estructural y BotsBrain capaz de leer indicadores.
+2. Batch inicial 24–72 h, calibrar medidor y escenarios; usar incidentes simulados de forma controlada si aún no existen, sin sustituir el motor. Repetir pruebas completas al activar cada subsistema.
+3. Consecuencias económicas y demográficas independientes; políticas y mantenimiento IA.
+4. Campamentos interiores y saqueos; antes de activar, BotsBrain debe gestionar alimentación, fiscalidad y limpieza.
+5. Resistencia y ocupación; capacidad IA de recuperar estructuras antes de activar.
+6. Levantamientos y tomada; defensa y retoma IA, alternativas numéricas y contrato antes de activar.
+7. Batch integral hasta 30 días, optimización logística y calibración final.
 
----
+## 19. Pruebas y balance
 
-## 19. Pruebas previstas
+Usar motor real, al menos cinco semillas por escenario. 24 h para fórmulas; 72 h para incidentes; 7 días para crisis; 14 días para economía/explotación; 30 días para mundo persistente.
 
-Archivo nuevo `crates/nucleo/tests/orden_publico.rs`:
+| Escenario | Duración | Resultado esperado |
+|---|---|---|
+| Plaza sana | 7 d | Estabilidad sin descontento |
+| Crisis alimentaria temporal | 48 h | Deterioro y recuperación gradual |
+| Hambruna prolongada | 7 d | Incidentes y posible colapso |
+| Recuperación del colapso | 7 d | Vía administrativa, logística y militar viable |
+| Explotación fiscal | 14 d | Beneficio inmediato frente a coste posterior |
+| Facción pequeña bien administrada | 30 d | Viabilidad |
+| Facción grande mal administrada | 30 d | Crisis según decisiones |
+| Farmeo deliberado | 14 d | Comparar gestión sana, farmeo local y subvencionado |
+| Plaza tomada | 7 d | Deterioro, consumo y mortalidad activos |
+| Mundo autónomo BotsBrain | 30 d | Sin tendencia inevitable al colapso generalizado |
 
-1. Plaza recién fundada: objetivo inicial y tres fundacionales que no asaltan 24 h.
-2. Los diez exteriores no cuentan para el tope.
-3. Hambre de 24 h: el efectivo baja hacia el objetivo sin pasarlo.
-4. Hambre de 72 h: nunca más campamentos que el tope del tramo.
-5. Ninguna aparición antes de su intervalo ni en bucle al cambiar de tramo.
-6. Caravana saqueada: conserva el resto y no se la saquea dos veces en su protección.
-7. El saqueo toma el porcentaje del tramo y no crea recursos; con escolta se abre la batalla, sin escolta y sin nadie, robo directo.
-8. Recuperación: el orden sube y se dispersa uno cada 2 h.
-9. Con ≥ −10 se dispersan todos, sin botín.
-10. Un campamento en combate no se dispersa.
-11. Retirar la guarnición baja el objetivo; devolverla lo sube.
-12. Levantamiento: se convoca, se aplaza si hay otra batalla, se cancela si mejora y se resuelve sin jugadores.
-13. Plaza tomada: congelada, producción 0, sin órdenes del dueño, deterioro cada 24 h, retomada con −40 y +20 durante 48 h, y conquista por un enemigo.
-14. Conquista: se reinician efectivo, temporizadores e incidentes.
-15. Una plaza sana que abastece a otra no duplica recursos.
-16. Sin nadie conectado evoluciona igual y el hash coincide tras guardar y cargar.
+Registrar efectivo/objetivo/estructural y tiempo por estado; población, nacimientos, mortalidad y factores separados; reservas, nutrición, consumo y cobertura; producción, impuestos y pérdidas; carga enviada/recibida/robada y retrasos; incidentes, duración, recompensas, bajas, deserción, reposición; levantamientos convocados/cancelados/defendidos/perdidos; nivel operativo y coste de recuperación; decisiones IA. Contabilizar tiempo de héroes y subvenciones externas al evaluar farmeo. No añadir medidas especiales sin evidencia. No penalizar tamaño de facción. Mantener espirales negativas con vías de intervención, sin garantizar recuperación desde población cero.
+
+Ajustar de forma aislada: factores objetivo → velocidades → frecuencias → efectos económicos/demográficos → poder rebelde → saqueos → condiciones y tiempos de levantamientos. Valores aprobados son baseline, no balance verificado.
+
+### 19.1 Pruebas funcionales (archivo propuesto `crates/nucleo/tests/orden_publico.rs`)
+
+1. Fundación +30 y tres fundacionales sin saqueo 24 h; diez exteriores excluidos del tope.
+2. Hambre 24 h sin sobrepasar objetivo; 72 h respetando topes de generación y excedentes temporales en recuperación.
+3. Intervalos y cambios de tramo sin aparición prematura ni acumulación; reintentos sin posición válida.
+4. Saqueo conserva resto, protección 60 min entre zonas, múltiples saqueos tras expirar, limpieza al desaparecer; no crea recursos.
+5. Escolta y convocatoria, entrada tardía, robo directo sin defensores, reserva exclusiva y timeout defensor.
+6. Dispersión de uno cada 2 h, hasta cero con ≥−10, sin botín; no dispersar campamento reservado/en combate.
+7. G cambia con bajas y asignaciones; precisión independiente de distribución de escuadras equivalentes.
+8. Resistencia y ocupación excluyentes; proteger última aldea libre; intento 4 h, bajas, retorno, poder fijado y liberación 4 h.
+9. Colapso sin requisito alimentario, contador consecutivo, convocatoria, aplazamiento, cancelación, protección y resolución offline.
+10. Tomada: producción/crecimiento cero, consumo/mortalidad/deserción activos, entrega alimentos, sin administración, deterioro cada 24 h, campamentos activos sin nuevas apariciones.
+11. Retoma −40, +20/48 h, protección 48 h, liberar ocupaciones, conservar resistencias y campamentos, no restaurar nivel operativo.
+12. Conquista clamp anterior, limpieza incidentes, fundacionales conservados; ruina limpia referencias.
+13. Demografía conserva bienes y Food & Logistics; sin crecimiento prohibido ni recuperación desde cero.
+14. Abastecimiento entre plazas sin duplicar recursos; protección de reservas donantes IA.
+15. Misma semilla determinista, equivalencia guardado/carga y recuperación tras parada; sin duplicación de recompensas o eventos.
+16. Rendimiento con múltiples facciones y cientos de plazas; validar todas las alternativas numéricas y bloqueos.
 
 ---
 
