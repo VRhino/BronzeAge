@@ -702,20 +702,33 @@ fn montar(m: &M, semilla: u64, con_mercado: bool) -> Esc {
 
 /// Como [`montar`], con la plaza B junto al campamento 3, lejos de la A: un camino largo entre las dos, fuera de toda zona a mitad.
 fn montar_lejos(m: &M, semilla: u64, con_mercado: bool) -> Esc {
-    montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 3)
+    montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 3, 2)
+}
+
+/// Como [`montar`], con la plaza B de la misma Facción que la A (una caravana sin encargo solo va a plazas de su Facción).
+fn montar_hermanas(m: &M, semilla: u64, con_mercado: bool) -> Esc {
+    montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 0, 1)
+}
+
+/// Como [`montar_lejos`], con la plaza B de la misma Facción que la A.
+fn montar_hermanas_lejos(m: &M, semilla: u64, con_mercado: bool) -> Esc {
+    montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 3, 1)
 }
 
 fn montar_sobre(n: Nucleo, m: &M, con_mercado: bool) -> Esc {
-    montar_en(n, m, con_mercado, 0)
+    montar_en(n, m, con_mercado, 0, 2)
 }
 
 /// Las dos plazas: la A junto al campamento 0 y la B junto al campamento `campamento_b`. Por defecto vecinas (el 0): la que se conquista queda cerca de la capital del conquistador
-/// (desde 5C su mantenimiento crece con la distancia a ella, y a más de 1.000 u cae en ruinas en horas).
-fn montar_en(mut n: Nucleo, m: &M, con_mercado: bool, campamento_b: usize) -> Esc {
+/// (desde 5C su mantenimiento crece con la distancia a ella, y a más de 1.000 u cae en ruinas en horas). La B es de la Facción `faccion_b`.
+fn montar_en(mut n: Nucleo, m: &M, con_mercado: bool, campamento_b: usize, faccion_b: u32) -> Esc {
+    if faccion_b == 1 {
+        assert!(n.aplicar_en(0, admin("nivel", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 })).aceptada());
+    }
     let pa = sitio_rico(&n, &m.0, 0, 1);
     let a = fundar(&mut n, 0, "a", "ana", 1, pa);
-    let pb = sitio_rico(&n, &m.0, campamento_b, 2);
-    let b = fundar(&mut n, 0, "b", "beto", 2, pb);
+    let pb = sitio_rico(&n, &m.0, campamento_b, faccion_b);
+    let b = fundar(&mut n, 0, "b", "beto", faccion_b, pb);
     let mut e = Esc { n, a, b, cuenta: 0, fijo: None };
     // La puerta de antes del sistema 5 (abierta también a los neutrales, que por defecto ya no entran: Q1, 5E): en estas pruebas los neutrales entran.
     for plaza in [a, b] {
@@ -994,7 +1007,7 @@ impl Esc {
 #[test]
 fn una_caravana_atacada_dentro_de_su_zona_es_un_aguante_pierde_el_70_por_ciento_y_la_mitad_de_los_carros_y_su_escolta_vuelve_a_casa_a_cero() {
     let m = con_mundo!();
-    let mut e = montar(m, 7, true);
+    let mut e = montar_hermanas(m, 7, true);
     let a = e.a;
     // Dos carros y una escolta de milicia cedida por un héroe residente.
     let ca = e.caravana("ana", a, 2);
@@ -1039,7 +1052,7 @@ fn una_caravana_atacada_dentro_de_su_zona_es_un_aguante_pierde_el_70_por_ciento_
 #[test]
 fn una_columna_con_caballeria_que_ataca_una_caravana_cuenta_una_persecucion() {
     let m = con_mundo!();
-    let mut e = montar(m, 7, true);
+    let mut e = montar_hermanas(m, 7, true);
     let a = e.a;
     let ca = e.caravana("ana", a, 2);
     let t0 = e.lanzar(ca);
@@ -1057,7 +1070,7 @@ fn una_caravana_atacada_fuera_de_toda_zona_es_una_disputa_de_carros_y_sin_carros
     // Sin los bandidos que aparecen solos; los del artefacto pueden caer en el camino, así que se ataca en el tramo fuera de toda zona y antes de ellos.
     let mut ar = arranque(m, 10);
     ar.reglas = comun::sin_bandidos_que_aparecen(ar.reglas);
-    let mut e = montar_en(Nucleo::nuevo(ar), m, true, 3);
+    let mut e = montar_en(Nucleo::nuevo(ar), m, true, 3, 1);
     let (a, b) = (e.a, e.b);
     let ca = e.caravana("ana", a, 2);
     e.lanzar(ca);
@@ -1098,7 +1111,7 @@ fn una_caravana_atacada_fuera_de_toda_zona_es_una_disputa_de_carros_y_sin_carros
 #[test]
 fn si_la_caravana_resiste_el_atacante_pierde_el_25_por_ciento_y_sus_heroes_quedan_heridos_y_una_adjunta_o_parada_no_se_ataca() {
     let m = con_mundo!();
-    let mut e = montar(m, 7, true);
+    let mut e = montar_hermanas(m, 7, true);
     let a = e.a;
     let ca = e.caravana("ana", a, 2);
     // Parada en su plaza no es presa: no está en el mapa.
@@ -1655,7 +1668,7 @@ fn bandidos_en_la_ruta(e: &mut Esc, caravana: u64, nivel: u8) -> (u64, Instante)
 /// La escolta que vence a los bandidos que la acosan los destruye (2026-11-06, pedido del autor): su botín: los recursos, para la caravana, y las monedas, para el héroe de la escolta; la escolta sufre el 5 %.
 fn una_escolta_que_gana_el_acoso_destruye_el_campamento_y_su_botin_viaja_en_la_caravana() {
     let m = con_mundo!();
-    let mut e = montar_lejos(m, 7, true);
+    let mut e = montar_hermanas_lejos(m, 7, true);
     let a = e.a;
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
@@ -1690,7 +1703,7 @@ fn una_caravana_que_cruza_el_radio_de_un_campamento_de_bandidos_es_acosada_en_es
     let m = con_mundo!();
     // Nivel 3 (poder 120, 102 como mínimo) contra los carreteros (26): la caravana desaparece con su carga. Con las plazas lejos: entre vecinas el 40 % del camino puede caer
     // dentro de una zona, donde no hay acoso.
-    let mut e = montar_lejos(m, 7, true);
+    let mut e = montar_hermanas_lejos(m, 7, true);
     let (a, _) = (e.a, e.b);
     let ca = e.caravana("ana", a, 2);
     e.lanzar(ca);
@@ -1710,7 +1723,7 @@ fn una_caravana_que_cruza_el_radio_de_un_campamento_de_bandidos_es_acosada_en_es
     assert!(e.n.campamento_de_bandidos(b3).is_some(), "el campamento sigue donde estaba");
 
     // Nivel 1 (poder 20, 23 como mucho) contra los mismos carreteros: la caravana escapa y sigue su camino.
-    let mut e = montar_lejos(m, 7, true);
+    let mut e = montar_hermanas_lejos(m, 7, true);
     let ca = e.caravana("ana", a, 2);
     e.lanzar(ca);
     let (b1, llegada) = bandidos_en_la_ruta(&mut e, ca, 1);
@@ -1736,7 +1749,7 @@ fn una_caravana_adjunta_a_un_ejercito_se_defiende_en_una_emboscada_con_bajas_y_s
         let mut arr = arranque(m, 7);
         let b = &mut std::sync::Arc::make_mut(&mut arr.reglas.economia.combate).bandidos;
         (b.anillo_minimo, b.anillo_maximo, b.por_plaza) = (0, 0, 0);
-        let mut e = montar_en(Nucleo::nuevo(arr), m, true, 3);
+        let mut e = montar_en(Nucleo::nuevo(arr), m, true, 3, 2);
         let (a, b) = (e.a, e.b);
         let ca = e.caravana("ana", a, 1);
         let col = e.ejercito("ana", 1, e.pos(a), tropas);
@@ -2186,7 +2199,7 @@ fn la_guarnicion_cedida_de_una_plaza_asediada_avisa_a_su_dueno_que_no_combatia_e
 #[test]
 fn la_escolta_cedida_de_una_caravana_asaltada_avisa_a_su_dueno_y_este_oye_el_informe() {
     let m = con_mundo!();
-    let mut e = montar(m, 7, true);
+    let mut e = montar_hermanas(m, 7, true);
     let a = e.a;
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
@@ -2206,7 +2219,7 @@ fn la_escolta_cedida_de_una_caravana_asaltada_avisa_a_su_dueno_y_este_oye_el_inf
 #[test]
 fn la_escolta_cedida_que_gana_el_acoso_de_unos_bandidos_avisa_a_su_dueno_y_este_oye_el_informe() {
     let m = con_mundo!();
-    let mut e = montar_lejos(m, 7, true);
+    let mut e = montar_hermanas_lejos(m, 7, true);
     let a = e.a;
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);

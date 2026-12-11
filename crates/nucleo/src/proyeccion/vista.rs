@@ -483,9 +483,9 @@ impl<'n> Mirada<'n> {
                     v.push(visible(pb::TipoEntidad::Asentamiento, id, Sello(a.version, 0), move || Some(Cuerpo::Asentamiento(plaza_avistada(n, a.id)))));
                 }
             }
-            // Las órdenes de una plaza ajena llegan con el héroe dentro, con una caravana de la Facción esperando en ella o con un informe de órdenes de su región vigente (tanda 69 §7), estén o no
-            // en el rectángulo; una sola vez aunque se den varias.
-            if !duena && (dentro || con_caravana_dentro.contains(&a.id) || self.con_informe_de_ordenes.contains(&a.id)) {
+            // Las órdenes de una plaza ajena llegan con el héroe dentro, con una caravana de la Facción esperando en ella, con un informe de órdenes de su región vigente (tanda 69 §7) o con acuerdo
+            // comercial (o alianza o vasallaje) con su Facción, estén o no en el rectángulo; una sola vez aunque se den varias.
+            if !duena && (dentro || con_caravana_dentro.contains(&a.id) || self.con_informe_de_ordenes.contains(&a.id) || self.faccion.is_some_and(|f| e.comercian(f, a.faccion))) {
                 v.extend(self.ordenes_activas(a.id));
             }
             for p in &a.economia.pueblos {

@@ -3585,6 +3585,8 @@ pub mod rechazos {
     /// Adjuntar a una columna de otra Facción.
     pub const CARAVANA_FACCION_AJENA: &str = "caravana.faccion_ajena";
     pub const CARAVANA_PLAZA_AJENA: &str = "caravana.plaza_ajena";
+    /// Preparar una caravana (sin encargo) hacia una plaza de otra Facción.
+    pub const CARAVANA_DESTINO_DE_OTRA_FACCION: &str = "caravana.destino_de_otra_faccion";
     pub const CARAVANA_NO_ESTA_ADJUNTA: &str = "caravana.no_esta_adjunta";
     // Encargos de las caravanas (`ErrorEncargo` y lo que comprueba el núcleo; rutas de caravanas automáticas, 2026-10-31).
     /// El destino del encargo es el origen de la caravana.
@@ -3601,6 +3603,10 @@ pub mod rechazos {
     pub const ENCARGO_FALTA_PRECIO: &str = "encargo.falta_precio";
     /// En algún tramo de una vuelta con todo lo pedido, lo que lleva pasa de la capacidad de la caravana.
     pub const ENCARGO_SUPERA_CAPACIDAD: &str = "encargo.supera_capacidad";
+    /// Una parada en plaza de otra Facción con la que la tuya no comercia (sin acuerdo comercial, alianza ni vasallaje, o en guerra).
+    pub const ENCARGO_SIN_ACUERDO: &str = "encargo.sin_acuerdo";
+    /// Una línea de una parada ajena sin orden activa que la sirva: de compra con precio ≥ el mínimo al dejar, de venta con precio ≤ el máximo al recoger.
+    pub const ENCARGO_SIN_ORDEN: &str = "encargo.sin_orden";
     /// La caravana ya tiene un encargo: se cambia o se cancela.
     pub const ENCARGO_YA_TIENE: &str = "encargo.ya_tiene";
     /// La caravana no tiene encargo.
@@ -4055,8 +4061,6 @@ pub mod rechazos {
     pub const INTEL_PLAZA_PROPIA: &str = "intel.plaza_propia";
     /// La Facción no conoce esa plaza: ni tiene su ficha ni cae en una Mirada abierta.
     pub const INTEL_PLAZA_DESCONOCIDA: &str = "intel.plaza_desconocida";
-    /// Tomar una orden a distancia pide el informe vigente de las órdenes de la región de esa plaza (tanda 69 §7).
-    pub const INTEL_SIN_INFORME_DE_ORDENES: &str = "intel.sin_informe_de_ordenes";
     /// Ya tiene un Informe reciente de esa plaza o, en el informe de región, uno del mismo tipo de esa región.
     pub const INTEL_INFORME_RECIENTE: &str = "intel.informe_reciente";
     /// No hay oro para pagarla (en el almacén de la plaza, en el personal o en el carro).

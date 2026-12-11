@@ -262,6 +262,13 @@ fn ajena_con_mercado(e: &mut Escenario, m: &M) -> u64 {
     c
 }
 
+/// Firma el acuerdo comercial de la Facción 1 con la 2: lo propone el Rey de la 1 y lo acepta el de la 2.
+fn acuerdo(e: &mut Escenario) {
+    let (rey_1, rey_2) = (e.n.faccion(1).unwrap().rey.unwrap(), e.n.faccion(2).unwrap().rey.unwrap());
+    let propuesta = e.ok("rey", Comando::ProponerAcuerdoComercial { heroe: rey_1, a: 1, b: 2 }).creadas[0];
+    e.ok("beto", Comando::ResponderRelacion { heroe: rey_2, propuesta, aceptar: true });
+}
+
 /// Coloca en la plaza `plaza` (de la Facción 2) una orden de venta o de compra de `cantidad` del recurso a `precio` por unidad.
 fn orden(e: &mut Escenario, plaza: u64, venta: bool, recurso: Recurso, cantidad: i64, precio: i64) -> u64 {
     e.ok("admin", Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(precio) }).creadas[0]
@@ -865,7 +872,10 @@ fn cambiar_el_destino_solo_se_puede_esperando_en_el_origen() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let (a, b) = (e.a, e.b);
-    let c = con_ajena(&mut e, m);
+    let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
+    e.dar(c, Estano, 10_000);
+    orden(&mut e, c, true, Estano, 10_000, PUNTO);
     e.dar(a, Cobre, 100_000);
     let car = e.caravana(a, 1);
     let con_precios = |recurso, cantidad| Parada { recoger: vec![LineaRecoger { recurso, cantidad, precio_max: Some(3_000_000) }], ..Parada::default() };
@@ -929,32 +939,47 @@ fn cambiar_un_envio_que_espera_sin_hora_empieza_ya_la_carga() {
 
 // ───────────────────────────── 8. Un envío a una plaza ajena ─────────────────────────────
 
+/// El hecho `comercio.encargo_cancelado` de la caravana, si lo hay: (plaza, motivo, recurso).
+fn aviso_de_cancelacion(e: &Escenario, car: u64) -> Vec<(i64, String, Option<String>)> {
+    let texto = |ev: &nucleo::EventoNucleo, k: &str| ev.valores.iter().find_map(|(c, v)| (*c == k).then(|| if let nucleo::Dato::Texto(t) = v { t.clone() } else { panic!("{k} no es texto") }));
+    let eventos = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|ev| ev.codigo == "comercio.encargo_cancelado" && ev.dato("caravana") == Some(car as i64)).cloned().collect::<Vec<_>>();
+    eventos.iter().map(|ev| (ev.dato("plaza").unwrap(), texto(ev, "motivo").unwrap(), texto(ev, "recurso"))).collect()
+}
+
 #[test]
-fn un_envio_a_una_plaza_ajena_sin_mercado_activo_no_comercia_y_vuelve_con_lo_que_llevaba() {
+fn una_parada_en_plaza_ajena_exige_acuerdo_mercado_y_una_orden_que_sirva_cada_linea() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let a = e.a;
-    let c = con_ajena(&mut e, m);
+    let c = ajena_con_mercado(&mut e, m);
+    let sin_mercado = con_ajena(&mut e, m);
     e.dar(a, Cobre, 100_000);
     let car = e.caravana(a, 1);
-    let (cobre_a, cobre_c) = (cantidad(&e.n, a, Cobre), cantidad(&e.n, c, Cobre));
-    let en_c = Parada {
-        recoger: vec![LineaRecoger { recurso: Estano, cantidad: 10_000, precio_max: Some(3_000_000) }],
-        dejar: vec![LineaDejar { recurso: Cobre, tope: None, precio_min: Some(1_000_000) }],
-        ..Parada::default()
-    };
-    e.admin(encargar(car, c, Modo::Envio, None, parada(&[(Cobre, 50_000)], &[Cobre]), en_c));
-    e.avanzar(e.tiempo_carga());
-    let llegada = e.fin_del_plan(car);
-    e.avanzar_hasta(llegada + PARADA_MINIMA);
-    assert_eq!((e.k(car).estado, e.a_bordo(car, Cobre), cantidad(&e.n, c, Cobre)), (EstadoCaravana::Retornando, 50_000, cobre_c), "da la vuelta con lo que lleva al pasar la parada mínima");
-    assert!(hechos(&e.n, "comercio.caravana_descarga").is_empty() && hechos(&e.n, "mercado.comercio_en_plaza").is_empty());
-    // En el origen deja lo que traía y el envío queda cumplido.
-    let vuelta = e.viajar_y_terminar(car);
-    assert_eq!(cantidad(&e.n, a, Cobre), cobre_a, "lo que llevaba vuelve al almacén");
-    let fin = hechos(&e.n, "comercio.encargo_terminado");
-    assert_eq!((fin.len(), fin[0].0, dato(&fin[0], "motivo")), (1, vuelta, 0));
-    assert_eq!(e.k(car).estado, EstadoCaravana::Disponible);
+    let origen = parada(&[(Cobre, 50_000)], &[]);
+    let vender = Parada { dejar: vec![vende(Cobre, None, PUNTO)], ..Parada::default() };
+    assert_eq!(e.rechazada("admin", encargar(car, sin_mercado, Modo::Envio, None, origen.clone(), vender.clone())), rechazos::ENCARGO_SIN_ACUERDO, "sin acuerdo comercial");
+    acuerdo(&mut e);
+    assert_eq!(e.rechazada("admin", encargar(car, sin_mercado, Modo::Envio, None, origen.clone(), vender.clone())), rechazos::MERCADO_SIN_MERCADO, "con acuerdo, sin Mercado activo");
+    assert_eq!(e.rechazada("admin", encargar(car, c, Modo::Envio, None, origen.clone(), vender.clone())), rechazos::ENCARGO_SIN_ORDEN, "ninguna orden de compra de cobre");
+    // Una orden de compra que paga menos que el mínimo de la línea, o una de venta (el otro sentido), no sirven.
+    let barata = orden(&mut e, c, false, Cobre, 100_000, PUNTO / 2);
+    assert_eq!(e.rechazada("admin", encargar(car, c, Modo::Envio, None, origen.clone(), vender.clone())), rechazos::ENCARGO_SIN_ORDEN, "paga menos que el mínimo");
+    e.dar(c, Cobre, 100_000);
+    orden(&mut e, c, true, Cobre, 50_000, PUNTO);
+    assert_eq!(e.rechazada("admin", encargar(car, c, Modo::Envio, None, origen.clone(), vender.clone())), rechazos::ENCARGO_SIN_ORDEN, "una orden de venta no compra lo que lleva");
+    // Al recoger, la orden de venta tiene que cobrar como mucho el máximo de la línea.
+    e.dar(c, Madera, 100_000);
+    orden(&mut e, c, true, Madera, 50_000, 2 * PUNTO);
+    let comprar = Parada { recoger: vec![compra(Madera, 10_000, PUNTO)], ..Parada::default() };
+    assert_eq!(e.rechazada("admin", encargar(car, c, Modo::Envio, None, origen.clone(), comprar)), rechazos::ENCARGO_SIN_ORDEN, "cobra más que el máximo");
+    // Con una orden de compra que paga lo que pide la línea se da el envío, y una ruta igual.
+    e.ok("admin", Comando::CancelarOrdenMercado { orden: barata });
+    orden(&mut e, c, false, Cobre, 100_000, PUNTO);
+    e.admin(encargar(car, c, Modo::Envio, None, origen.clone(), vender.clone()));
+    e.avanzar(11 * MIN);
+    let otra = e.caravana(a, 1);
+    e.admin(encargar(otra, c, Modo::Ruta, None, origen, vender));
+    assert_eq!((e.encargo(car).modo, e.encargo(otra).modo), (Modo::Envio, Modo::Ruta));
 }
 
 #[test]
@@ -966,6 +991,7 @@ fn un_envio_a_una_plaza_ajena_con_mercado_vende_a_sus_ordenes_de_compra_y_con_lo
     let mut e = escenario_de(Nucleo::nuevo(arr), m);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
     e.dar(a, Cobre, 300_000);
     e.dar(a, Estano, 300_000);
     e.dar(c, Madera, 100_000);
@@ -1020,59 +1046,94 @@ fn en_una_plaza_ajena_vende_de_la_orden_que_mejor_paga_a_la_que_peor_y_respeta_p
     let mut e = escenario(m, 7);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
-    e.dar(a, Cobre, 150_000);
+    acuerdo(&mut e);
     e.dar(a, Estano, 100_000);
     e.dar(c, Madera, 200_000);
-    e.dar(c, Piedra, 200_000);
-    // Hay una orden por recurso y sentido. Compran cobre a 1, bajo el mínimo de 1,5: no se toca. Compran estaño a 2: solo 30 de 100 por el tope de la línea.
-    let (cobre_1, estano) = (orden(&mut e, c, false, Cobre, 100_000, PUNTO), orden(&mut e, c, false, Estano, 100_000, 2 * PUNTO));
-    // Venden madera a 1,5, que entra en el máximo de 2 (aunque se pidan 100, solo hay 40), y piedra a 3, que lo pasa.
-    let (madera_15, piedra_3) = (orden(&mut e, c, true, Madera, 40_000, PUNTO * 3 / 2), orden(&mut e, c, true, Piedra, 40_000, 3 * PUNTO));
+    // Hay una orden por recurso y sentido, y cada línea del encargo tiene la suya (el precio de la orden respeta el de la línea al darlo). Compran estaño a 2: solo 30 de 100 por el tope de la línea.
+    let estano = orden(&mut e, c, false, Estano, 100_000, 2 * PUNTO);
+    // Venden madera a 1,5, que entra en el máximo de 2 (aunque se pidan 100, solo hay 40).
+    let madera_15 = orden(&mut e, c, true, Madera, 40_000, PUNTO * 3 / 2);
     let car = e.caravana(a, 1);
-    let en_destino = Parada {
-        dejar: vec![vende(Cobre, Some(120_000), PUNTO * 3 / 2), vende(Estano, Some(30_000), PUNTO)],
-        recoger: vec![compra(Madera, 100_000, 2 * PUNTO), compra(Piedra, 40_000, 2 * PUNTO)],
-        ..Parada::default()
-    };
-    let llegada = enviar_y_llegar(&mut e, car, c, parada(&[(Cobre, 150_000), (Estano, 100_000)], &[Madera, Oro]), en_destino);
+    let en_destino = Parada { dejar: vec![vende(Estano, Some(30_000), PUNTO)], recoger: vec![compra(Madera, 100_000, 2 * PUNTO)], ..Parada::default() };
+    let llegada = enviar_y_llegar(&mut e, car, c, parada(&[(Estano, 100_000)], &[Madera, Oro]), en_destino);
     e.avanzar_hasta(llegada + e.tiempo_descarga() + e.tiempo_carga());
 
     // Por el orden de las líneas: el estaño (topado), luego la madera.
     assert_eq!(servidas(&e, car), vec![(estano as i64, 30_000), (madera_15 as i64, 40_000)]);
-    assert_eq!((e.a_bordo(car, Cobre), e.a_bordo(car, Estano), e.a_bordo(car, Madera), e.a_bordo(car, Piedra)), (150_000, 70_000, 40_000, 0), "lo que no se vende sigue a bordo");
+    assert_eq!((e.a_bordo(car, Estano), e.a_bordo(car, Madera)), (70_000, 40_000), "lo que no se vende sigue a bordo");
     let l = e.n.libro_ordenes();
     let estado = |id: u64| l.buscar(id).map(|o| (o.estado, o.cantidad_cumplida)).unwrap();
     assert_eq!(estado(madera_15), (EstadoOrden::Cumplida, 40_000));
     assert!(l.historial.iter().any(|o| o.id == madera_15) && l.orden(madera_15).is_none(), "una orden cumplida pasa al historial");
-    assert_eq!((estado(cobre_1), estado(estano), estado(piedra_3)), ((EstadoOrden::Activa, 0), (EstadoOrden::Activa, 30_000), (EstadoOrden::Activa, 0)), "la del precio bajo y la del precio alto no se tocan y la del tope queda a medias");
+    assert_eq!(estado(estano), (EstadoOrden::Activa, 30_000), "la del tope queda a medias");
+}
+
+/// Un envío de 100 de cobre de A a la plaza ajena `c`, que le compra a un oro; `desechar` pone `desecharSobrante` en la parada de `c`. Devuelve la caravana y la orden de compra de `c`.
+fn envio_a_la_ajena(e: &mut Escenario, c: u64, modo: Modo, desechar: bool) -> (u64, u64) {
+    let a = e.a;
+    e.dar(a, Cobre, 100_000);
+    let compra_cobre = orden(e, c, false, Cobre, 100_000, PUNTO);
+    let car = e.caravana(a, 1);
+    let en_destino = Parada { dejar: vec![vende(Cobre, None, PUNTO)], desechar_sobrante: desechar, ..Parada::default() };
+    e.admin(encargar(car, c, modo, None, parada(&[(Cobre, 100_000)], &[Cobre]), en_destino));
+    e.avanzar_hasta(e.encargo(car).fin_paso.expect("carga en el origen"));
+    (car, compra_cobre)
+}
+
+/// Al llegar, si la parada ya no vale: avisa, el encargo entero se cancela y la caravana vuelve a su origen, donde deja lo que lleva y queda disponible.
+fn comprobar_cancelada_al_llegar(e: &mut Escenario, car: u64, c: u64, motivo: &str) {
+    let (a, cobre) = (e.a, mundo_de(&e.n, Cobre));
+    let llegada = e.fin_del_plan(car);
+    e.avanzar_hasta(llegada);
+    assert_eq!(aviso_de_cancelacion(e, car), vec![(c as i64, motivo.to_owned(), (motivo == "sin_orden").then(|| "cobre".to_owned()))]);
+    assert!(hechos(&e.n, "comercio.caravana_descarga").is_empty() && hechos(&e.n, "mercado.comercio_en_plaza").is_empty(), "no comercia");
+    assert_eq!((e.k(car).estado, e.encargo(car).cancelado, e.a_bordo(car, Cobre)), (EstadoCaravana::Retornando, true, 100_000), "vuelve ya, sin esperar la parada mínima, con lo que llevaba");
+    let vuelta = e.fin_del_plan(car);
+    e.avanzar_hasta(vuelta);
+    let fin = hechos(&e.n, "comercio.encargo_terminado");
+    assert_eq!((fin.len(), dato(&fin[0], "motivo"), dato(&fin[0], "volcado")), (1, 1, 100_000), "termina cancelado y vuelca lo que traía");
+    let k = e.k(car);
+    assert_eq!((k.estado, k.encargo.is_none(), k.contenido.is_empty(), cantidad(&e.n, a, Cobre)), (EstadoCaravana::Disponible, true, true, 100_000), "disponible en su origen");
+    assert_eq!(mundo_de(&e.n, Cobre), cobre, "no se tiró nada");
 }
 
 #[test]
-fn en_una_plaza_ajena_sin_ordenes_que_casen_no_comercia_vuelve_con_lo_que_lleva_y_no_tira_nada_aunque_desechar_sobrante_este_puesto() {
+fn si_la_orden_desaparece_antes_de_llegar_el_envio_se_cancela_avisa_y_la_caravana_vuelve_con_su_carga_sin_tirar_nada() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
-    e.dar(a, Cobre, 100_000);
-    // Solo hay una orden de compra por debajo del mínimo y ninguna de venta; el almacén de la plaza no tiene sitio para el cobre que traen.
-    orden(&mut e, c, false, Cobre, 100_000, PUNTO / 2);
+    acuerdo(&mut e);
+    // El almacén de la plaza no tiene sitio para el cobre, y la parada desecha el sobrante: en una plaza ajena nunca se tira nada.
     let hueco = e.n.economia(c).unwrap().almacen.espacio(Cobre);
     e.dar(c, Cobre, hueco);
-    let cobre = mundo_de(&e.n, Cobre);
-    let car = e.caravana(a, 1);
-    let en_destino = Parada { dejar: vec![vende(Cobre, None, PUNTO)], recoger: vec![compra(Estano, 10_000, 3 * PUNTO)], desechar_sobrante: true, ..Parada::default() };
-    e.admin(encargar(car, c, Modo::Envio, None, parada(&[(Cobre, 100_000)], &[Cobre]), en_destino));
-    e.avanzar_hasta(e.encargo(car).fin_paso.expect("carga en el origen"));
-    let llegada = e.fin_del_plan(car);
-    e.avanzar_hasta(llegada);
-    let d = hechos(&e.n, "comercio.caravana_descarga").into_iter().find(|h| h.1 == vec![c, a]).expect("descarga en la plaza ajena");
-    assert_eq!((d.0, dato(&d, "carros"), dato(&d, "tirado"), dato(&d, "aBordo"), e.a_bordo(car, Cobre)), (llegada, 0, 0, 100_000, 100_000));
-    e.avanzar_hasta(llegada + PARADA_MINIMA);
-    assert_eq!((e.k(car).estado, e.k(car).contenido.len()), (EstadoCaravana::Retornando, 1), "sale al pasar la parada mínima: no compra nada y no hay carga");
-    assert!(hechos(&e.n, "comercio.caravana_carga").iter().all(|h| h.1 != vec![c, a]) && hechos(&e.n, "mercado.comercio_en_plaza").is_empty());
-    e.viajar_y_terminar(car);
-    assert_eq!(mundo_de(&e.n, Cobre), cobre, "no se tiró nada");
-    assert_eq!(e.k(car).estado, EstadoCaravana::Disponible);
+    let (car, compra_cobre) = envio_a_la_ajena(&mut e, c, Modo::Envio, true);
+    e.ok("admin", Comando::CancelarOrdenMercado { orden: compra_cobre });
+    comprobar_cancelada_al_llegar(&mut e, car, c, "sin_orden");
+}
+
+#[test]
+fn si_la_orden_desaparece_antes_de_llegar_una_ruta_tambien_se_cancela_entera() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
+    let (car, compra_cobre) = envio_a_la_ajena(&mut e, c, Modo::Ruta, false);
+    e.ok("admin", Comando::CancelarOrdenMercado { orden: compra_cobre });
+    comprobar_cancelada_al_llegar(&mut e, car, c, "sin_orden");
+    e.avanzar(3 * HORA);
+    assert_eq!((e.k(car).estado, hechos(&e.n, "comercio.caravana_sale").len()), (EstadoCaravana::Disponible, 2), "solo la ida y la vuelta: la ruta no da otra");
+}
+
+#[test]
+fn si_el_acuerdo_se_rompe_por_guerra_antes_de_llegar_el_encargo_se_cancela_igual() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
+    let (car, _) = envio_a_la_ajena(&mut e, c, Modo::Envio, false);
+    let rey_1 = e.n.faccion(1).unwrap().rey.unwrap();
+    e.ok("rey", Comando::DeclararGuerra { heroe: rey_1, a: 1, b: 2 });
+    comprobar_cancelada_al_llegar(&mut e, car, c, "sin_acuerdo");
 }
 
 #[test]
@@ -1101,6 +1162,7 @@ fn el_oro_se_conserva_lo_que_paga_la_plaza_es_lo_que_cobra_la_caravana_y_la_comi
     let mut e = escenario(m, 7);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
     e.dar(a, Cobre, 300_000);
     e.dar(c, Madera, 50_000);
     let compra_cobre = orden(&mut e, c, false, Cobre, 200_000, 2 * PUNTO);
@@ -1158,6 +1220,7 @@ fn un_encargo_compra_sin_llevar_oro_y_lo_paga_su_capital() {
     let mut e = escenario(m, 7);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
     e.dar(a, Cobre, 10_000);
     e.dar(c, Madera, 50_000);
     orden(&mut e, c, true, Madera, 50_000, PUNTO);
@@ -1180,6 +1243,7 @@ fn un_encargo_que_vende_cobra_en_su_capital_y_no_a_bordo() {
     let mut e = escenario(m, 7);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
     e.dar(a, Cobre, 50_000);
     let compra_cobre = orden(&mut e, c, false, Cobre, 50_000, 2 * PUNTO);
     let car = e.caravana(a, 1);
@@ -1202,6 +1266,7 @@ fn lo_que_no_cabe_en_el_almacen_de_la_capital_que_cobra_se_pierde() {
     let mut e = escenario(m, 7);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
     // El oro de A (capital) está a su tope: lo que se cobra por 100 de cobre a 3 de oro no le cabe.
     e.dar(a, Cobre, 100_000);
     e.dar(a, Oro, 10_000_000);
