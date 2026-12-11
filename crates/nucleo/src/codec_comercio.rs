@@ -271,7 +271,8 @@ fn orden_leer(r: &mut Lector) -> Result<OrdenMercado, ErrorFormato> {
         cantidad: r.i64()?,
         cantidad_cumplida: r.i64()?,
         precio_unitario: r.i64()?,
-        apartado: r.i64()?,
+        // MIGRACIÓN BAN76: antes de BAN77 una orden no apartaba nada.
+        apartado: if r.formato >= b'7' { r.i64()? } else { 0 },
         creado_en: r.i64()?,
         expira_en: r.i64()?,
         estado: estado_orden_de_u8(r.u8()?)?,
@@ -762,7 +763,8 @@ pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoComercio, Er
         }
         c.rutas_acarreo.insert(pueblo, RutaAcarreo { faccion, trazado: t });
     }
-    for _ in 0..r.cuenta()? {
+    // MIGRACIÓN BAN76: antes de BAN77 no había carros libres.
+    for _ in 0..if r.formato >= b'7' { r.cuenta()? } else { 0 } {
         let plaza = r.u64()?;
         let mut carros = Vec::new();
         for _ in 0..r.cuenta()? {

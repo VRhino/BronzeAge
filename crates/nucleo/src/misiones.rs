@@ -313,8 +313,13 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoMisiones) {
 }
 
 pub(crate) fn leer(r: &mut Lector, militar: &militar::Reglas) -> Result<EstadoMisiones, ErrorFormato> {
-    let json = serde_json::from_str(&r.texto()?).map_err(|_| ErrorFormato("catálogo de misiones únicas ilegible"))?;
-    let reglas = Arc::new(Reglas::desde(&json, militar).map_err(|_| ErrorFormato("catálogo de misiones únicas inválido"))?);
+    // MIGRACIÓN BAN76: antes de BAN78 el catálogo no iba en la foto; es el del documento (los mismos ids en el mismo orden, solo cambia la recompensa de H1).
+    let reglas = if r.formato >= b'8' {
+        let json = serde_json::from_str(&r.texto()?).map_err(|_| ErrorFormato("catálogo de misiones únicas ilegible"))?;
+        Arc::new(Reglas::desde(&json, militar).map_err(|_| ErrorFormato("catálogo de misiones únicas inválido"))?)
+    } else {
+        Arc::new(Reglas::cargar(militar))
+    };
     let mut duenos = BTreeMap::new();
     for _ in 0..r.cuenta()? {
         let d = leer_dueno(r)?;

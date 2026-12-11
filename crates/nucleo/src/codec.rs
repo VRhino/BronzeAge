@@ -64,11 +64,13 @@ impl Escritor {
 pub(crate) struct Lector<'a> {
     bytes: &'a [u8],
     i: usize,
+    /// MIGRACIÓN BAN76 (de una sola vez, no va a main): el formato de la foto que se lee; los campos nuevos de BAN77 y BAN78 se leen solo si toca.
+    pub formato: u8,
 }
 
 impl<'a> Lector<'a> {
     pub fn nuevo(bytes: &'a [u8]) -> Self {
-        Self { bytes, i: 0 }
+        Self { bytes, i: 0, formato: crate::estado::FORMATO_VIGENTE }
     }
     fn tomar(&mut self, n: usize) -> Result<&'a [u8], ErrorFormato> {
         let fin = self.i.checked_add(n).filter(|&f| f <= self.bytes.len()).ok_or(ErrorFormato("datos truncados"))?;

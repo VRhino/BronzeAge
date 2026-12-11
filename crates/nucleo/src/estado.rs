@@ -360,6 +360,10 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// BAN78: BAN77 con el instante de «volver a la base» del héroe, la mejora en cola de un edificio y el catálogo de misiones únicas de la partida
 /// (2026-12-11, entrada 91). BAN77 y anteriores ya no se leen.
 const MAGIA: &[u8; 5] = b"BAN78";
+/// MIGRACIÓN BAN76 (de una sola vez): el número del formato vigente, para el `Lector`.
+pub(crate) const FORMATO_VIGENTE: u8 = MAGIA[4];
+/// MIGRACIÓN BAN76: los formatos que se leen. BAN76 (la partida de Render del 2026-12-08) y BAN77 se leen con los campos nuevos por defecto.
+const FORMATOS_LEIDOS: [u8; 3] = [b'6', b'7', b'8'];
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -1617,7 +1621,8 @@ impl Estado {
         let mut r = Lector::nuevo(bytes);
         // La cabecera es de 5 bytes (`BAN78`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
-        if magia != MAGIA[..4] || formato != MAGIA[4] {
+        r.formato = formato;
+        if magia != MAGIA[..4] || !FORMATOS_LEIDOS.contains(&formato) {
             return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN78): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
@@ -1638,7 +1643,8 @@ impl Estado {
             },
             economia: {
                 let huella = r.texto()?;
-                if huella != reglas.economia.huella() {
+                // MIGRACIÓN BAN76: una foto vieja trae la huella de sus reglas; se migra con las de hoy.
+                if formato == FORMATO_VIGENTE && huella != reglas.economia.huella() {
                     return Err(ErrorFormato("las reglas de economía de la foto no son las del documento incrustado (huella distinta)"));
                 }
                 reglas.economia.clone()

@@ -443,7 +443,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         };
         let (completa_en, prioridad, nivel_interno) = (r.opt_i64()?, r.i64()?, r.u8()?);
         let mejora = if r.bool()? { Some(Mejora { nivel_objetivo: r.u8()?, completa_en: r.i64()? }) } else { None };
-        let mejora_en_cola = r.bool()?;
+        // MIGRACIÓN BAN76: antes de BAN78 no había mejoras en cola.
+        let mejora_en_cola = r.formato >= b'8' && r.bool()?;
         let danado = r.bool()?;
         let fuente = match r.u8()? {
             0 => None,

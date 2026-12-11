@@ -272,7 +272,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Politica, ErrorFormato> {
     let facciones: Vec<Faccion> = (0..r.cuenta()?).map(|_| faccion_leer(r)).collect::<Result<_, _>>()?;
     let salidas = (0..r.cuenta()?).map(|_| Ok((r.u64()?, r.i64()?))).collect::<Result<_, ErrorFormato>>()?;
     let relaciones: Vec<RelacionPolitica> = (0..r.cuenta()?).map(|_| relacion_leer(r)).collect::<Result<_, _>>()?;
-    let acuerdos: Vec<(u32, u32, i64)> = (0..r.cuenta()?).map(|_| Ok((r.u32()?, r.u32()?, r.i64()?))).collect::<Result<_, ErrorFormato>>()?;
+    // MIGRACIÓN BAN76: antes de BAN77 no había acuerdos comerciales.
+    let acuerdos: Vec<(u32, u32, i64)> = (0..if r.formato >= b'7' { r.cuenta()? } else { 0 }).map(|_| Ok((r.u32()?, r.u32()?, r.i64()?))).collect::<Result<_, ErrorFormato>>()?;
     let propuestas: Vec<Propuesta> = (0..r.cuenta()?).map(|_| propuesta_leer(r)).collect::<Result<_, _>>()?;
     let titulos = (0..r.cuenta()?)
         .map(|_| Ok(Titulo { id: TituloId::de_indice(u64::from(r.u8()?)).ok_or(ErrorFormato("título desconocido"))?, poseedor: r.u32()?, valor: r.i64()? }))

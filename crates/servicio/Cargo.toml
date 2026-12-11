@@ -8,8 +8,13 @@ description = "El proceso del servidor (fase 7, 7B): el artefacto de mundo, el n
 name = "bronzeage-servidor"
 path = "src/main.rs"
 
+[[bin]]
+name = "migrar-ban76"
+path = "src/bin/migrar_ban76.rs"
+
 [dependencies]
 acceso = { path = "../acceso" }
+comercio = { path = "../comercio" }
 asentamiento = { path = "../asentamiento" }
 base64 = "0.22"
 mundo = { path = "../mundo" }

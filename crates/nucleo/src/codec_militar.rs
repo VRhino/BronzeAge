@@ -437,7 +437,8 @@ fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     }
     let residencia_cambiada_en = r.opt_i64()?;
     let alijos_abiertos = lista_u32_leer(r)?.into_iter().collect();
-    let volver_a_base_en = r.opt_i64()?;
+    // MIGRACIÓN BAN76: antes de BAN78 nadie había vuelto a la base.
+    let volver_a_base_en = if r.formato >= b'8' { r.opt_i64()? } else { None };
     let mut escuadras = Vec::new();
     for _ in 0..r.cuenta()? {
         escuadras.push(escuadra_leer(r)?);
