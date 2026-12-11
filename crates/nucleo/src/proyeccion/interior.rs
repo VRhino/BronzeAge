@@ -14,7 +14,7 @@
 //! su huella); la prioridad de un edificio en cola es su puntuación, recortada a 32 bits; la fuente de una Leñera se nombra `parcela-<n>`; de los edificios fijos de un campamento (taberna, mercado...) el motor solo conoce sus viviendas y su edificio militar; las celdas de cada recinto van enteras con su
 //! `avance` (el cliente deduce las que están en pie y las que faltan) y el progreso de una mejora de recinto no se dibuja.
 
-use super::propios::{batalla_sobre, cantidades, celdas, constante, existencia, Espectador};
+use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, Espectador};
 use super::{ficha_de_asentamiento, ids, punto};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
@@ -205,6 +205,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.ultima_caravana_creada_en_ms = e.comercio.ultima_caravana.get(&id).copied();
     p.caravanas_aparcadas_ids = e.comercio.flota.iter().filter(|c| c.estado == comercio::caravana::EstadoCaravana::Aparcada && c.anfitriona.is_some_and(|x| u64::from(x) == id)).map(|c| ids::caravana(c.id)).collect();
     p.flota_ids = e.comercio.flota.iter().filter(|c| u64::from(c.origen) == id).map(|c| ids::caravana(c.id)).collect();
+    p.carros_libres = e.comercio.carros_libres.get(&id).map_or_else(Vec::new, |l| l.iter().map(carro).collect());
 
     let duracion = datos.politicas.duracion_minutos * base::MS_POR_MINUTO;
     p.politicas_activas = eco

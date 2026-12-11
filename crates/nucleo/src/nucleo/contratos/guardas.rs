@@ -162,6 +162,10 @@ impl Nucleo {
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
             | Comando::MoverCarro { .. }
+            | Comando::QuitarCarro { .. }
+            | Comando::AsignarCarroLibre { .. }
+            | Comando::DestruirCarroLibre { .. }
+            | Comando::DisolverCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }

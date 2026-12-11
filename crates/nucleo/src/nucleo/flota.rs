@@ -14,7 +14,7 @@ use crate::estado_comercio::{entidad_caravana, entidad_trueque};
 use crate::nucleo::mercado::{id32, nivel_mercado};
 use asentamiento::edificio::Edificios;
 use asentamiento::Recurso;
-use comercio::caravana::{caravanas_comerciales_de, carros_en_uso, mover_carro, Caravana, ContextoCarro, ContextoCrear, ErrorCaravana, EstadoCaravana, Lanzamiento, TipoCaravana};
+use comercio::caravana::{caravanas_comerciales_de, carros_en_uso, mover_carro, Caravana, Carro, ContextoCarro, ContextoCrear, ErrorCaravana, EstadoCaravana, Lanzamiento, TipoCaravana};
 use comercio::encargo::Punta;
 use comercio::evento::{Evento as EventoComercio, MotivoEncargo};
 use comercio::orden_mercado::EstadoOrden;
@@ -37,6 +37,9 @@ pub(super) fn rechazo_de_caravana(e: ErrorCaravana) -> (&'static str, &'static s
         ErrorCaravana::SinCarpinteria => (CARAVANA_SIN_CARPINTERIA, "el carro reforzado necesita una Carpintería activa"),
         ErrorCaravana::SinRecursos => (CARAVANA_SIN_RECURSOS, "el almacén no tiene el coste"),
         ErrorCaravana::CarroInexistente => (CARAVANA_CARRO_INEXISTENTE, "la caravana no tiene ese carro"),
+        ErrorCaravana::CarroLibreInexistente => (CARAVANA_CARRO_LIBRE_INEXISTENTE, "la plaza no tiene ese carro libre"),
+        ErrorCaravana::ConCarga => (CARAVANA_CON_CARGA, "la caravana lleva carga"),
+        ErrorCaravana::ConCarros => (CARAVANA_CON_CARROS, "la caravana aún tiene carros"),
         ErrorCaravana::CarroYaTieneAnimal => (CARAVANA_CARRO_YA_TIENE_ANIMAL, "el carro ya tiene un animal"),
         ErrorCaravana::OrigenDistinto => (CARAVANA_ORIGEN_DISTINTO, "las dos caravanas deben ser distintas y del mismo origen"),
         ErrorCaravana::SinCapacidad => (CARAVANA_SIN_CAPACIDAD, "la caravana no tiene ningún carro con animal"),
@@ -84,6 +87,25 @@ impl Nucleo {
         Ok((i, origen))
     }
 
+    /// El carro libre `indice` de la plaza.
+    fn carro_libre(&self, plaza: u64, indice: u32) -> Result<Carro, ErrorCaravana> {
+        self.estado.comercio.carros_libres.get(&plaza).and_then(|l| l.get(indice as usize)).copied().ok_or(ErrorCaravana::CarroLibreInexistente)
+    }
+
+    /// Saca de los libres de la plaza el carro `indice` (que existe: lo comprobó [`Nucleo::carro_libre`]); sin libres no queda entrada, para que el hash no los distinga.
+    fn sacar_carro_libre(&mut self, plaza: u64, indice: u32) {
+        let libres = self.estado.comercio.carros_libres.entry(plaza).or_default();
+        libres.remove(indice as usize);
+        if libres.is_empty() {
+            self.estado.comercio.carros_libres.remove(&plaza);
+        }
+    }
+
+    /// Quitar, asignar y destruir carros y disolver caravanas son cosa del Mercado activo de la plaza.
+    fn exigir_mercado(&self, plaza: u64) -> Result<(), ErrorCaravana> {
+        nivel_mercado(&self.estado.asentamientos[&plaza]).ok_or(ErrorCaravana::SinMercado).map(|_| ())
+    }
+
     /// Las órdenes de la flota. `Ok(Some(n))` = cambió algo y creó `n`; `Ok(None)` = cambió algo; rechazos y «sin cambios» salen como `Err` sin
     /// haber tocado el estado.
     pub(super) fn ejecutar_flota(&mut self, t: Instante, p: &Peticion) -> Result<Option<u64>, Respuesta> {
@@ -120,7 +142,7 @@ impl Nucleo {
                 let plaza = &self.estado.asentamientos[&origen];
                 let ctx = ContextoCarro {
                     carpinteria_activa: plaza.economia.edificios.activos(asentamiento::Tipo::Carpinteria) > 0,
-                    carros_en_uso: carros_en_uso(&self.estado.comercio.flota, id32(origen)),
+                    carros_en_uso: carros_en_uso(&self.estado.comercio.flota, id32(origen)) + self.estado.comercio.carros_libres.get(&origen).map_or(0, Vec::len),
                     cupo_carros: self.cupos_de(plaza).carros,
                 };
                 let Estado { comercio, asentamientos, .. } = &mut self.estado;
@@ -158,6 +180,43 @@ impl Nucleo {
                 mover_carro(origen_de, destino_de, *carro as usize).map_err(de_caravana)?;
                 self.emitir_comercio(t, EventoComercio::CaravanaCarroMovido { caravana: *de }, vec![origen], &[("hacia", *a as i64)]);
                 self.reparto_de_plaza(origen, t);
+                Ok(None)
+            }
+            Comando::QuitarCarro { caravana, carro } => {
+                let (i, origen) = self.caravana_de_orden(p, *caravana)?;
+                self.exigir_mercado(origen).map_err(de_caravana)?;
+                let libre = self.estado.comercio.flota[i].quitar_carro(*carro as usize).map_err(de_caravana)?;
+                self.estado.comercio.carros_libres.entry(origen).or_default().push(libre);
+                self.tr.tocar(Clase::Asentamiento, origen);
+                self.emitir_comercio(t, EventoComercio::CaravanaCarroMovido { caravana: *caravana }, vec![origen], &[("hacia", 0)]);
+                self.reparto_de_plaza(origen, t);
+                Ok(None)
+            }
+            Comando::AsignarCarroLibre { caravana, carro } => {
+                let (i, origen) = self.caravana_de_orden(p, *caravana)?;
+                self.exigir_mercado(origen).map_err(de_caravana)?;
+                let libre = self.carro_libre(origen, *carro).map_err(de_caravana)?;
+                self.estado.comercio.flota[i].recibir_carro(libre).map_err(de_caravana)?;
+                self.sacar_carro_libre(origen, *carro);
+                self.tr.tocar(Clase::Asentamiento, origen);
+                self.emitir_comercio(t, EventoComercio::CaravanaCarroMovido { caravana: *caravana }, vec![origen], &[("hacia", *caravana as i64)]);
+                self.reparto_de_plaza(origen, t);
+                Ok(None)
+            }
+            Comando::DestruirCarroLibre { asentamiento, carro } => {
+                self.plaza_o_rechazo(*asentamiento)?;
+                self.autorizar_en_plaza(p, *asentamiento, None)?;
+                self.exigir_mercado(*asentamiento).map_err(de_caravana)?;
+                self.carro_libre(*asentamiento, *carro).map_err(de_caravana)?;
+                self.sacar_carro_libre(*asentamiento, *carro);
+                self.tr.tocar(Clase::Asentamiento, *asentamiento);
+                Ok(None)
+            }
+            Comando::DisolverCaravana { caravana } => {
+                let (i, origen) = self.caravana_de_orden(p, *caravana)?;
+                self.exigir_mercado(origen).map_err(de_caravana)?;
+                self.estado.comercio.flota[i].exigir_disolvible().map_err(de_caravana)?;
+                self.perder_caravana(t, *caravana);
                 Ok(None)
             }
             Comando::ReservarCaravana { caravana, reservada } => {
@@ -476,6 +535,7 @@ impl Nucleo {
                 }
                 self.tr.tocar_todos(Clase::OrdenMercado, borradas);
                 self.estado.comercio.ultima_caravana.remove(&plaza);
+                self.estado.comercio.carros_libres.remove(&plaza);
                 self.estado.comercio.reparto.remove(&plaza);
             }
             Motivo::Conquista => {

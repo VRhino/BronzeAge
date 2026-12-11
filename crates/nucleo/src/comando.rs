@@ -172,6 +172,14 @@ pub enum Comando {
     AnadirAnimal { caravana: u64, carro: u32, animal: Animal },
     /// Pasa el carro `carro` (con su animal) de la caravana `de` a la caravana `a`, del mismo origen.
     MoverCarro { de: u64, a: u64, carro: u32 },
+    /// Quita el carro `carro` de una caravana comercial disponible y sin carga: queda libre en su plaza (con su animal) y sigue contando en el cupo de carros.
+    QuitarCarro { caravana: u64, carro: u32 },
+    /// Monta en una caravana comercial disponible el carro libre `carro` (su índice en los libres de la plaza de la caravana).
+    AsignarCarroLibre { caravana: u64, carro: u32 },
+    /// Destruye el carro libre `carro` de la plaza, sin devolver nada.
+    DestruirCarroLibre { asentamiento: u64, carro: u32 },
+    /// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+    DisolverCaravana { caravana: u64 },
     /// Pone o quita `reservadaManual` (fuera del reparto automático).
     ReservarCaravana { caravana: u64, reservada: bool },
     /// Le cambia el nombre a una caravana comercial (`renombrarCaravana`, 2026-11-02, pedido del autor): recortado; vacío, se queda sin nombre (se muestra su id); como mucho los
@@ -787,6 +795,10 @@ impl Comando {
                 | Comando::AnadirCarro { .. }
                 | Comando::AnadirAnimal { .. }
                 | Comando::MoverCarro { .. }
+                | Comando::QuitarCarro { .. }
+                | Comando::AsignarCarroLibre { .. }
+                | Comando::DestruirCarroLibre { .. }
+                | Comando::DisolverCaravana { .. }
                 | Comando::ReservarCaravana { .. }
                 | Comando::RenombrarCaravana { .. }
                 | Comando::PrepararCaravana { .. }
@@ -1001,6 +1013,10 @@ impl Comando {
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
             | Comando::MoverCarro { .. }
+            | Comando::QuitarCarro { .. }
+            | Comando::AsignarCarroLibre { .. }
+            | Comando::DestruirCarroLibre { .. }
+            | Comando::DisolverCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
@@ -1213,6 +1229,9 @@ impl Comando {
             }
             Comando::AnadirCarro { caravana, .. }
             | Comando::AnadirAnimal { caravana, .. }
+            | Comando::QuitarCarro { caravana, .. }
+            | Comando::AsignarCarroLibre { caravana, .. }
+            | Comando::DisolverCaravana { caravana }
             | Comando::ReservarCaravana { caravana, .. }
             | Comando::RenombrarCaravana { caravana, .. }
             | Comando::CancelarCaravana { caravana }
@@ -1258,6 +1277,7 @@ impl Comando {
             | Comando::ColocarOrdenMercado { asentamiento, .. }
             | Comando::TomarOrdenADistancia { asentamiento, .. }
             | Comando::CrearCaravana { asentamiento }
+            | Comando::DestruirCarroLibre { asentamiento, .. }
             | Comando::DarRecursos { asentamiento, .. }
             | Comando::DarFondoMonedas { asentamiento, .. }
             | Comando::ColocarAeda { asentamiento, .. }
@@ -1821,6 +1841,29 @@ impl Peticion {
                 w.u64(*de);
                 w.u64(*a);
                 w.u32(*carro);
+            }
+            Comando::QuitarCarro { caravana, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(0);
+                w.u64(*caravana);
+                w.u32(*carro);
+            }
+            Comando::AsignarCarroLibre { caravana, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(1);
+                w.u64(*caravana);
+                w.u32(*carro);
+            }
+            Comando::DestruirCarroLibre { asentamiento, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(2);
+                w.u64(*asentamiento);
+                w.u32(*carro);
+            }
+            Comando::DisolverCaravana { caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(3);
+                w.u64(*caravana);
             }
             Comando::ReservarCaravana { caravana, reservada } => {
                 w.u8(31);
@@ -3334,6 +3377,10 @@ impl Peticion {
             235 => Comando::ColocarAeda { asentamiento: r.u64()?, residente: r.bool()? },
             230 => Comando::ConfigurarForja { asentamiento: r.u64()?, grupo: grupo_de_forja_de_u8(r.u8()?)?, abierta: r.bool()?, recargo_pct: r.u32()? },
             EXTENDIDO => match r.u8()? {
+                0 => Comando::QuitarCarro { caravana: r.u64()?, carro: r.u32()? },
+                1 => Comando::AsignarCarroLibre { caravana: r.u64()?, carro: r.u32()? },
+                2 => Comando::DestruirCarroLibre { asentamiento: r.u64()?, carro: r.u32()? },
+                3 => Comando::DisolverCaravana { caravana: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3494,6 +3541,9 @@ pub mod rechazos {
     pub const CARAVANA_SIN_RECURSOS: &str = "caravana.sin_recursos";
     pub const CARAVANA_CARRO_INEXISTENTE: &str = "caravana.carro_inexistente";
     pub const CARAVANA_CARRO_YA_TIENE_ANIMAL: &str = "caravana.carro_ya_tiene_animal";
+    pub const CARAVANA_CARRO_LIBRE_INEXISTENTE: &str = "caravana.carro_libre_inexistente";
+    pub const CARAVANA_CON_CARGA: &str = "caravana.con_carga";
+    pub const CARAVANA_CON_CARROS: &str = "caravana.con_carros";
     pub const CARAVANA_ORIGEN_DISTINTO: &str = "caravana.origen_distinto";
     pub const CARAVANA_SIN_CAPACIDAD: &str = "caravana.sin_capacidad";
     pub const CARAVANA_CARGA_INVALIDA: &str = "caravana.carga_invalida";
@@ -4505,6 +4555,10 @@ mod pruebas {
             Comando::AnadirCarro { caravana: 1, tipo: TipoCarro::Reforzado },
             Comando::AnadirAnimal { caravana: 1, carro: 0, animal: Animal::Camello },
             Comando::MoverCarro { de: 1, a: 2, carro: 1 },
+            Comando::QuitarCarro { caravana: 1, carro: 2 },
+            Comando::AsignarCarroLibre { caravana: 1, carro: 0 },
+            Comando::DestruirCarroLibre { asentamiento: 3, carro: 1 },
+            Comando::DisolverCaravana { caravana: 1 },
             Comando::ReservarCaravana { caravana: 1, reservada: true },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![(Recurso::Madera, 1_000)], salir_en: Some(77), escolta: None },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![], salir_en: None, escolta: None },

@@ -1021,6 +1021,8 @@ fn escenario_ruina(m: &M) -> (Escenario, u64, u64) {
             e.ok(actor, Comando::AnadirAnimal { caravana: caravanas[i], carro: k, animal: Animal::Buey });
         }
     }
+    // Un carro libre en A: se perderá con la plaza.
+    e.ok("ana", Comando::QuitarCarro { caravana: caravanas[0], carro: 1 });
     (e, caravanas[0], caravanas[1])
 }
 
@@ -1088,6 +1090,7 @@ fn una_plaza_que_cae_en_ruinas_cierra_sus_trueques_sin_penalizar_pierde_su_flota
     assert!(libro.buscar(propia).is_none() && libro.buscar(cerrada).is_none());
     assert!(libro.orden(ajena).is_some());
     assert!(e.n.flota_de(a).is_empty() && !e.n.estado().comercio.ultima_caravana.contains_key(&a));
+    assert!(!e.n.estado().comercio.carros_libres.contains_key(&a), "el carro libre se pierde con la plaza");
     // Nada de lo cerrado vuelve a caducar ni a prepararse: sus eventos se invalidaron con la entidad.
     e.avanzar(4 * DIA);
     assert!(hechos(&e.n, "comercio.trueque_expirado").is_empty());
@@ -1108,6 +1111,8 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     let col_a = e.columna_en("ana", 1, a);
     // Una de A (se queda con la plaza), una de B en preparación hacia A, y dos de C aparcadas en A (una vacía y otra con carga).
     let ca = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    e.ok("ana", Comando::AnadirCarro { caravana: ca, tipo: TipoCarro::Basico });
+    e.ok("ana", Comando::QuitarCarro { caravana: ca, carro: 0 });
     let cb = e.ok("beto", Comando::CrearCaravana { asentamiento: b }).creadas[0];
     for k in 0..2 {
         e.ok("beto", Comando::AnadirCarro { caravana: cb, tipo: TipoCarro::Basico });
@@ -1145,6 +1150,7 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     let cancelados = hechos(&e.n, "comercio.trueque_cancelado");
     assert_eq!((cancelados.len(), cancelados[0].1.clone(), dato(&cancelados[0], "socia")), (1, vec![b], b as i64));
     assert!(e.n.caravana(ca).is_some(), "la flota pasa al conquistador: no se pierde ninguna");
+    assert_eq!(e.n.estado().comercio.carros_libres[&a].len(), 1, "el carro libre se queda con la plaza");
     let flota = hechos(&e.n, "comercio.flota_traspasada");
     assert_eq!((flota.len(), flota[0].1.clone(), dato(&flota[0], "caravanas")), (1, vec![a], 1));
     // Sus órdenes activas se cancelan y lo apartado vuelve al almacén, que es ya del conquistador.
@@ -1564,4 +1570,57 @@ fn la_tabla_de_precios_se_rehace_cada_minuto_y_no_en_cada_cambio_del_stock_y_va_
     let bytes = e.n.estado().serializar();
     let vuelta = Estado::deserializar(&bytes, &e.n.estado().reglas, &e.n.estado().mundo_hash).unwrap();
     assert_eq!((&vuelta.precios, vuelta.precios_en), (&e.n.estado().precios, e.n.estado().precios_en));
+}
+
+// ───────────────────────────── Carros libres (diseño 2026-12-11, §3) ─────────────────────────────
+
+#[test]
+fn quitar_carros_los_deja_libres_en_el_cupo_y_se_asignan_o_se_destruyen_y_las_vacias_se_disuelven() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    let c1 = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    e.avanzar(10 * MIN);
+    let c2 = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    for k in 0..3 {
+        e.ok("ana", Comando::AnadirCarro { caravana: c1, tipo: TipoCarro::Basico });
+        e.ok("ana", Comando::AnadirAnimal { caravana: c1, carro: k, animal: Animal::Buey });
+    }
+    // Quitar deja el carro libre en la plaza (con su animal) y a la caravana con uno menos.
+    assert_eq!(e.rechazada("beto", Comando::QuitarCarro { caravana: c1, carro: 0 }), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.rechazada("ana", Comando::QuitarCarro { caravana: c1, carro: 9 }), rechazos::CARAVANA_CARRO_INEXISTENTE);
+    e.ok("ana", Comando::QuitarCarro { caravana: c1, carro: 1 });
+    assert_eq!(e.n.caravana(c1).unwrap().carros.len(), 2);
+    assert_eq!(e.n.estado().comercio.carros_libres[&a], vec![comercio::caravana::Carro { tipo: TipoCarro::Basico, animal: Some(Animal::Buey) }]);
+    let interior = nucleo::proyeccion::interior::asentamiento(&e.n, a).unwrap();
+    assert_eq!(interior.carros_libres.iter().map(|k| (k.tipo_carro.as_str(), k.animal.as_deref())).collect::<Vec<_>>(), vec![("basico", Some("buey"))], "el contrato los lleva");
+    // Los libres siguen en el cupo de carros (3): no cabe uno nuevo.
+    assert_eq!(e.rechazada("ana", Comando::AnadirCarro { caravana: c2, tipo: TipoCarro::Basico }), rechazos::CARAVANA_CUPO_DE_CARROS);
+    // Asignar el libre a otra caravana de la plaza; uno que no existe se rechaza.
+    assert_eq!(e.rechazada("ana", Comando::AsignarCarroLibre { caravana: c2, carro: 1 }), rechazos::CARAVANA_CARRO_LIBRE_INEXISTENTE);
+    e.ok("ana", Comando::AsignarCarroLibre { caravana: c2, carro: 0 });
+    assert_eq!((e.n.caravana(c2).unwrap().carros.len(), e.n.caravana(c2).unwrap().carros[0].animal), (1, Some(Animal::Buey)));
+    assert!(e.n.estado().comercio.carros_libres.is_empty());
+    // Destruir un libre no devuelve nada y no deja entrada vacía.
+    e.ok("ana", Comando::QuitarCarro { caravana: c2, carro: 0 });
+    let madera = cantidad(&e.n, a, Madera);
+    assert_eq!(e.rechazada("beto", Comando::DestruirCarroLibre { asentamiento: a, carro: 0 }), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.rechazada("ana", Comando::DestruirCarroLibre { asentamiento: a, carro: 1 }), rechazos::CARAVANA_CARRO_LIBRE_INEXISTENTE);
+    e.ok("ana", Comando::DestruirCarroLibre { asentamiento: a, carro: 0 });
+    assert!(e.n.estado().comercio.carros_libres.is_empty());
+    assert_eq!(cantidad(&e.n, a, Madera), madera, "sin devolver nada");
+    // Quitar con carga se rechaza: carga la caravana y prepárala (queda `preparando`, no disponible).
+    e.dar(a, Cobre, 10_000);
+    e.ok("ana", Comando::PrepararCaravana { caravana: c1, destino: b, carga: vec![(Cobre, 1_000)], salir_en: Some(e.n.ahora() + 2 * DIA), escolta: None });
+    assert_eq!(e.rechazada("ana", Comando::QuitarCarro { caravana: c1, carro: 0 }), rechazos::CARAVANA_NO_DISPONIBLE);
+    assert_eq!(e.rechazada("ana", Comando::DisolverCaravana { caravana: c1 }), rechazos::CARAVANA_NO_DISPONIBLE);
+    // Disolver: con carros se rechaza; vacía libera el cupo de caravanas.
+    e.ok("ana", Comando::AnadirCarro { caravana: c2, tipo: TipoCarro::Basico });
+    assert_eq!(e.rechazada("ana", Comando::DisolverCaravana { caravana: c2 }), rechazos::CARAVANA_CON_CARROS);
+    e.ok("ana", Comando::QuitarCarro { caravana: c2, carro: 0 });
+    e.avanzar(10 * MIN);
+    assert_eq!(e.rechazada("ana", Comando::CrearCaravana { asentamiento: a }), rechazos::CARAVANA_CUPO_DE_CARAVANAS);
+    e.ok("ana", Comando::DisolverCaravana { caravana: c2 });
+    assert!(e.n.caravana(c2).is_none());
+    e.ok("ana", Comando::CrearCaravana { asentamiento: a });
 }
