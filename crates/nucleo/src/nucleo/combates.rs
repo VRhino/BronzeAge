@@ -461,7 +461,7 @@ impl Nucleo {
         }
         let mut carros = 0;
         for &k in &adjuntas {
-            let p = self.caer_caravana(t, k, asalto::Modalidad::Disputa, None);
+            let p = self.caer_caravana(t, k, asalto::Modalidad::Disputa, None, true);
             carros += p.carros_perdidos as i64;
             p.carga_perdida.iter().for_each(|(&r, &n)| sumar(&mut perdida, r, n));
         }
@@ -537,7 +537,7 @@ impl Nucleo {
         let columnas_escolta = self.columnas_de(&escolta);
         self.recomponer_tras_bajas(&columnas_escolta, t);
 
-        let perdida = r.gana_atacante.then(|| self.caer_caravana(t, x, modalidad, None));
+        let perdida = r.gana_atacante.then(|| self.caer_caravana(t, x, modalidad, None, true));
         let (carros, cogido, destruida) = match &perdida {
             Some(p) => (p.carros_perdidos as i64, self.cargar_botin_en(id, &p.carga_perdida), p.destruida),
             None => (0, Mercancia::new(), false),
@@ -575,7 +575,7 @@ impl Nucleo {
     /// La caravana cae en manos del atacante (Combate §7.1, Batalla_Unity_Ciclo §9): según el tipo pierde la mitad de sus carros con su animal o el 70 % de su
     /// carga (sin perder nunca el último carro), su escolta cedida queda a 0 y vuelve al campamento de su héroe y, si se queda sin carros, desaparece. `carros` son los que Unity da por perdidos;
     /// con números se pierden los últimos de la lista. Devuelve lo perdido: la carga se la lleva quien llama.
-    pub(super) fn caer_caravana(&mut self, t: Instante, x: u64, modalidad: asalto::Modalidad, carros: Option<&[usize]>) -> asalto::Perdida {
+    pub(super) fn caer_caravana(&mut self, t: Instante, x: u64, modalidad: asalto::Modalidad, carros: Option<&[usize]>, soltar_escolta: bool) -> asalto::Perdida {
         let cr = self.estado.reglas.economia.combate.clone();
         let flota = self.estado.reglas.economia.comercio.flota.clone();
         let i = self.estado.comercio.posicion_caravana(x).expect("existe");
@@ -583,8 +583,11 @@ impl Nucleo {
         let c = &mut self.estado.comercio.flota[i];
         let origen = c.origen as u64;
         let mut p = asalto::aplicar_al_dueno(&cr, &flota, c, modalidad, carros).expect("los carros que se pierden existen");
-        let cedidas = c.liberar_escolta();
-        self.devolver_escolta(&cedidas);
+        // La escolta se suelta si se pide o si la caravana desaparece; si no, sigue asignada a lo que le queda.
+        if soltar_escolta || p.destruida {
+            let cedidas = c.liberar_escolta();
+            self.devolver_escolta(&cedidas);
+        }
         // La carga sigue a los carros (M10): lo que la columna de una adjunta ya no puede llevar sin los carros perdidos iba en ellos y se pierde con ellos.
         let de_la_columna = if p.destruida {
             self.perder_caravana(t, x)

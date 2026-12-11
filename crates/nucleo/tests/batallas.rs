@@ -2080,8 +2080,22 @@ fn un_empate_en_una_batalla_de_caravana_no_hiere_a_nadie_conserva_los_carros_y_d
     let robada = e.n.ejercito(atacante.0).unwrap().caravanas_adjuntas.iter().filter_map(|&k| e.n.caravana(k)).collect::<Vec<_>>();
     assert_eq!((e.n.caravana(*ca).unwrap().carros.len(), robada.len(), robada[0].carros.len(), robada[0].contenido[&Cobre]), (1, 1, 1, 50_000), "cada carro, para el último bando que lo controló, con su mitad de la carga");
     assert_eq!(e.n.heroe(*carla).unwrap().heroe.escuadra(*milicia).unwrap().cantidad, 25, "la escolta no cae por perder un carro en un empate");
+    assert_eq!(e.n.caravana(*ca).unwrap().escolta.iter().map(|c| c.id).collect::<Vec<_>>(), vec![*milicia], "y sigue asignada a la caravana: no se va a casa");
     assert!(escolta_gana(&gana) > escolta_gana(&pierde), "el que gana gana más que el que pierde");
     assert_eq!(escolta_gana(&empate), escolta_gana(&gana), "en un empate, 4 para todos: también para quien el relleno de `ganador` daría 2");
+}
+
+/// DISENO_CARAVANAS §11: si el bando de la caravana gana pero pierde un carro, su escolta no cae ni se va a casa: sigue con lo que le queda de caravana.
+#[test]
+fn si_el_bando_de_la_caravana_gana_pero_pierde_un_carro_su_escolta_sigue_asignada() {
+    let m = con_mundo!();
+    let (e, ca, _, (carla, milicia)) = asalto_resuelto(m, &|r, ca| {
+        r.ganador = Lado::Defensor;
+        r.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Atacante))];
+    });
+    assert_eq!(e.n.caravana(ca).unwrap().carros.len(), 1, "perdió un carro");
+    assert_eq!(e.n.heroe(carla).unwrap().heroe.escuadra(milicia).unwrap().cantidad, 25);
+    assert_eq!(e.n.caravana(ca).unwrap().escolta.iter().map(|c| c.id).collect::<Vec<_>>(), vec![milicia], "sigue asignada");
 }
 
 /// DISENO_CARAVANAS §6 y §7: quien se rinde pierde y sale herido; la caravana, que defendía, sigue entera.
@@ -3221,6 +3235,11 @@ fn en_ejercito_contra_ejercito_con_fundacion_los_carros_ganados_van_a_una_carava
     res.objetivos = vec![(format!("car-{fundacion}:0"), Some(Lado::Defensor)), (format!("car-{comercial}:0"), Some(Lado::Defensor)), (format!("car-{comercial}:1"), Some(Lado::Atacante))];
     assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
     assert!(!e.n.estado().fundacion.caravanas.contains_key(&fundacion), "la caravana de fundación del que pierde su carro deja de existir");
+    // El hecho de apertura repetido ahora sigue diciendo que una era de fundación, aunque ya no exista.
+    let abierta = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|x| x.codigo == "batalla.abierta").cloned().expect("el hecho de apertura");
+    let Some(contrato::v1::evento_dominio::Tipado::BatallaAbierta(t)) = nucleo::proyeccion::eventos::evento_dominio(&e.n, &abierta, 1).tipado else { panic!("no es tipado") };
+    let Some(contrato::v1::contexto_estrategico::Tipo::Caravana(c)) = t.contexto.and_then(|c| c.tipo) else { panic!("no es de caravana") };
+    assert!(c.caravanas.iter().any(|k| k.caravana_id == nucleo::proyeccion::ids::caravana(fundacion) && k.clase == contrato::v1::ClaseCaravana::Fundacion as i32), "{c:?}");
     let robada = e.n.ejercito(ana.0).unwrap().caravanas_adjuntas.iter().filter_map(|&k| e.n.caravana(k)).collect::<Vec<_>>();
     assert_eq!(robada.len(), 1, "una caravana nueva enganchada al ejército que gana");
     let mut esperado = costo.clone();
