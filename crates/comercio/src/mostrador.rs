@@ -175,7 +175,8 @@ fn servir(r: &Reglas, orden: &mut OrdenMercado, plaza: &mut Almacen, carro: &Car
         plaza.agregar(orden.recurso, q);
     }
     orden.cantidad_cumplida += q;
-    let cumplida = orden.cantidad_cumplida >= orden.cantidad;
+    // Una compra cuyo apartado ya no paga ni una unidad más (el oro de cada toma se redondea hacia arriba) también se cierra: si no, ocuparía su recurso sin servir.
+    let cumplida = orden.cantidad_cumplida >= orden.cantidad || (!vende && oro_de(UNIDAD) > orden.apartado);
     if cumplida {
         orden.estado = EstadoOrden::Cumplida;
     }
@@ -457,15 +458,15 @@ mod pruebas {
     #[test]
     fn la_compra_no_paga_mas_de_lo_apartado() {
         let r = reglas();
-        // 3 unidades a 0,5 de oro: aparta 2 (1,5 hacia arriba). Cada unidad suelta se paga como 1 de oro entero (0,485 hacia arriba), así que la tercera ya no tiene con qué.
+        // 3 unidades a 0,5 de oro: aparta 2 (1,5 hacia arriba). Cada unidad suelta se paga como 1 de oro entero (0,485 hacia arriba), así que la tercera ya no tiene con qué
+        // y la orden se cierra en vez de quedarse ocupando su recurso.
         let mut o = orden(TipoOrden::Compra, 3_000, 500_000);
         assert_eq!(o.apartado, 2_000);
         let mut plaza = almacen(0, 0);
         for _ in 0..2 {
             comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(0, 3_000, 1_000_000), 1_000, &ctx()).unwrap();
         }
-        assert_eq!((o.cantidad_cumplida, o.apartado, o.estado), (2_000, 0, EstadoOrden::Activa));
-        assert_eq!(comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(0, 3_000, 1_000_000), 1_000, &ctx()), Err(ErrorMostrador::NadaQueServir));
+        assert_eq!((o.cantidad_cumplida, o.apartado, o.estado), (2_000, 0, EstadoOrden::Cumplida));
     }
 
     #[test]
