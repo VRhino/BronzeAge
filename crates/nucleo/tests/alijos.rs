@@ -123,7 +123,7 @@ fn se_abre_en_el_sitio_una_vez_por_heroe_y_lo_que_trae_sube_al_carro() {
     assert!(!e.n.alijos_a_la_vista(ana, e.n.ahora()).contains(&alijo), "abierto ya no se ve");
     let hechos = abiertos(&e.n);
     assert_eq!(hechos.len(), 1);
-    assert_eq!(hechos[0].0, vec![("heroe", ana as i64), ("cantidad", base::entero(oro)), ("cargado", base::entero(oro))]);
+    assert_eq!(hechos[0].0, vec![("heroe", ana as i64), ("cantidad", base::entero(oro)), ("cargado", base::entero(oro)), ("monedas", 0)]);
     assert_eq!(hechos[0].1, m.0.alijos()[alijo as usize].id);
     // Solo lo oye quien lo abre, no los demás de su columna (decisión del autor).
     let hecho = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|x| x.codigo == "alijo.abierto").unwrap().clone();
@@ -135,7 +135,7 @@ fn se_abre_en_el_sitio_una_vez_por_heroe_y_lo_que_trae_sube_al_carro() {
     assert_eq!(e.lleva(col_b, r), base::entero(oro));
 }
 
-/// Entrada 70: quien abre un alijo recibe además la tabla `alijo` de BOTIN_OBJETOS, con el rng del estado, en su mochila (3 crisoles, un plano de tier III o IV y una medalla grande de tropa).
+/// Entrada 70: quien abre un alijo recibe además la tabla `alijo` de BOTIN_OBJETOS, con el rng del estado, en su mochila (3 crisoles y una medalla grande de tropa siempre; cada plano, II a V, por su lado).
 #[test]
 fn quien_abre_un_alijo_recibe_su_tabla_de_objetos_en_la_mochila() {
     let m = con_mundo!();
@@ -147,7 +147,7 @@ fn quien_abre_un_alijo_recibe_su_tabla_de_objetos_en_la_mochila() {
     e.ok("ana", Comando::AbrirAlijo { heroe: ana, alijo });
     assert_eq!(e.n.estado().rng.estado(), rng.estado(), "solo las tiradas de su tabla");
     assert_eq!(comun::botines(&e.n), vec![comun::Botin { heroe: ana, origen: "alijo".into(), mochila: sale.clone(), almacen: vec![], perdido: vec![] }]);
-    assert_eq!(sale.len(), 3);
+    assert!(sale.len() >= 2, "al menos los 3 crisoles y la medalla grande, que salen siempre");
     let mochila = &e.n.heroe(ana).unwrap().heroe.mochila;
     assert_eq!(mochila.casillas.values().map(|c| (c.pieza.objeto.clone(), c.cantidad)).collect::<Vec<_>>(), sale);
 }
@@ -194,7 +194,7 @@ fn con_el_carro_casi_lleno_cabe_lo_que_cabe_y_el_resto_se_pierde() {
     // Conservación: entra en el carro exactamente lo cargado; lo demás no va a ninguna parte.
     assert_eq!(e.lleva(col, r), antes.0 + U);
     let (datos, _) = abiertos(&e.n).pop().unwrap();
-    assert_eq!(datos, vec![("heroe", ana as i64), ("cantidad", oro), ("cargado", U)]);
+    assert_eq!(datos, vec![("heroe", ana as i64), ("cantidad", oro), ("cargado", U), ("monedas", 0)]);
     // Con el carro lleno se abre igual (cargado 0) y queda abierto.
     let (col_b, beto) = e.columna("beto", 2, sitio);
     let lleva: Mil = e.n.ejercito(col_b).unwrap().columna.carga.values().sum();
@@ -213,7 +213,7 @@ fn los_alijos_abiertos_viajan_en_la_foto() {
     e.ok("ana", Comando::AbrirAlijo { heroe: ana, alijo });
     let (reglas, hash) = (e.n.estado().reglas.clone(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN78");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.militar.heroes[&ana].alijos_abiertos.iter().copied().collect::<Vec<_>>(), s.hash()), (vec![alijo], e.n.hash_estado()));
     let mut otro = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
@@ -279,4 +279,29 @@ async fn por_la_sesion_se_abre_un_alijo_y_el_heroe_lo_lleva_en_heroe_y_en_admin(
     let n = w.parar().await;
     let r = n.alijo(n.alijo_por_id(&id).unwrap()).unwrap().recurso;
     assert!(n.ejercito(col).unwrap().columna.carga.get(&r).copied().unwrap_or(0) > 0, "lo que trae el alijo, en el carro");
+}
+
+/// Los alijos de 1 de trigo del artefacto dan 100 monedas (`ALIJOS_MONEDAS`) a quien los abre y no cargan trigo; los demás (el de veta de 2 de trigo y los de oro, madera y piedra) siguen igual.
+#[test]
+fn un_alijo_de_un_trigo_da_cien_monedas_y_no_carga_trigo() {
+    let m = con_mundo!();
+    let e = Esc { n: nucleo(m), peticiones: 0 };
+    let de_un_trigo = |a: &_| { let a: &contrato::v1::Alijo = a; a.recurso == "trigo" && a.cantidad == U };
+    let (convertidos, otros): (Vec<_>, Vec<_>) = (0..e.n.alijos_del_artefacto()).partition(|&i| de_un_trigo(&m.0.alijos()[i as usize]));
+    assert!(!convertidos.is_empty() && !otros.is_empty(), "el mundo trae de los dos");
+    assert!(convertidos.iter().all(|&i| (e.n.alijo(i).unwrap().monedas, e.n.alijo(i).unwrap().cantidad) == (100, 0)), "el motor los convierte al cargar");
+    assert!(otros.iter().all(|&i| (e.n.alijo(i).unwrap().monedas, e.n.alijo(i).unwrap().cantidad) == (0, m.0.alijos()[i as usize].cantidad)), "los demás, como el artefacto");
+    let alijo = convertidos[0];
+    let a = &m.0.alijos()[alijo as usize];
+    let sitio = Punto::new(a.posicion.unwrap().x, a.posicion.unwrap().y);
+    let mut e = e;
+    let (col, ana) = e.columna("ana", 1, sitio);
+    let monedas = e.n.heroe(ana).unwrap().heroe.monedas;
+    e.ok("ana", Comando::AbrirAlijo { heroe: ana, alijo });
+    assert_eq!(e.n.heroe(ana).unwrap().heroe.monedas, monedas + 100, "las monedas, al héroe que lo abre");
+    assert_eq!(e.lleva(col, Trigo), 0, "no carga trigo");
+    assert_eq!(abiertos(&e.n).pop().unwrap().0, vec![("heroe", ana as i64), ("cantidad", 0), ("cargado", 0), ("monedas", 100)]);
+    let ev = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|x| x.codigo == "alijo.abierto").unwrap().clone();
+    assert!(ev.valores.contains(&("recurso", Dato::Texto(String::new()))), "recurso vacío en el hecho");
+    assert_eq!(e.no("ana", Comando::AbrirAlijo { heroe: ana, alijo }), rechazos::ALIJO_YA_ABIERTO);
 }

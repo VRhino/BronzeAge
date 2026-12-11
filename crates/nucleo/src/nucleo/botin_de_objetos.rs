@@ -178,8 +178,12 @@ mod pruebas {
 
     #[test]
     fn lo_que_no_cabe_en_la_mochila_va_al_almacen_de_objetos_y_si_tampoco_se_pierde() {
-        // El alijo da siempre tres cosas: 3 crisoles, un plano (III o IV) y una medalla grande de tropa.
+        // El alijo da siempre 3 crisoles y una medalla grande de tropa; los planos salen cada uno por su suerte: se avanza el rng hasta que salga exactamente uno.
         let mut n = nucleo();
+        let tabla = n.estado.reglas.economia.militar.objetos.botin.alijo.clone();
+        while tabla.tirar(false, &mut Rng::nuevo(n.estado.rng.estado())).iter().filter(|(o, _)| o.starts_with("plano_")).count() != 1 {
+            n.estado.rng.siguiente();
+        }
         let cat = n.estado.reglas.economia.militar.objetos.clone();
         let h = heroe(&mut n);
         (h.mochila, h.almacen_objetos) = (Inventario::vacio(1), Inventario::vacio(1));

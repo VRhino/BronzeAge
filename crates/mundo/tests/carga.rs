@@ -153,7 +153,7 @@ fn base() -> ArtefactoDeMundo {
             .map(|(i, &(x, y))| CampamentoMercenarios { id: format!("c{i}"), posicion: punto(x, y), ..Default::default() })
             .collect(),
         bandidos_iniciales: vec![CampamentoBandidos { id: "bd0".into(), posicion: punto(700_000, 700_000), bosque_id: "b1".into(), ..Default::default() }],
-        alijos: vec![Alijo { id: "al0".into(), posicion: punto(900_000, 700_000), cantidad: 100, recurso: "piedra".into() }],
+        alijos: vec![Alijo { id: "al0".into(), posicion: punto(900_000, 700_000), cantidad: 100, recurso: "piedra".into(), monedas: 0 }],
         navegacion: Some(nav),
         parcelas,
         ..Default::default()

@@ -75,7 +75,7 @@ pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut As
         e.danado = true;
         e.buey = false;
         e.completa_en = None;
-        e.mejora = None;
+        (e.mejora, e.mejora_en_cola) = (None, false);
         a.aplicar_capacidad(economia, tipo, nivel, -1);
         edificios_danados.push(id);
     }
@@ -272,8 +272,9 @@ mod pruebas {
         let r = r();
         let mut a = plaza(&[Tipo::CentroUrbano, Tipo::Vivienda]);
         a.edificios[1].mejora = Some(Mejora { nivel_objetivo: 2, completa_en: 99 });
+        a.edificios[1].mejora_en_cola = true;
         aplicar_conquista(r, economia(), &mut a, 0);
-        assert!(a.edificios[1].mejora.is_none() && a.edificios[1].completa_en.is_none());
+        assert!(a.edificios[1].mejora.is_none() && !a.edificios[1].mejora_en_cola && a.edificios[1].completa_en.is_none());
     }
 
     #[test]

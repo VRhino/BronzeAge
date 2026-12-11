@@ -71,6 +71,8 @@ pub struct HeroeNucleo {
     pub residencia_cambiada_en: Option<Instante>,
     /// Los alijos que ya abrió, por índice del artefacto de mundo (`Generacion_Del_Mundo.md` §12; 6F, BAN36): cada uno se abre una vez por héroe.
     pub alijos_abiertos: BTreeSet<u32>,
+    /// Cuándo usó `volverABase` por última vez: el enfriamiento (`MOVIMIENTO.volverABaseHoras`) cuenta desde aquí.
+    pub volver_a_base_en: Option<Instante>,
 }
 
 /// Lo que un héroe recuerda del interior de una plaza al salir al mundo desde ella (Niebla_De_Guerra §4.5): el almacén, la cola (lo que no está activo: lo activo es público y viaja vivo en la
@@ -116,6 +118,7 @@ impl HeroeNucleo {
             plazas_recordadas: BTreeMap::new(),
             residencia_cambiada_en: None,
             alijos_abiertos: BTreeSet::new(),
+            volver_a_base_en: None,
         }
     }
 }

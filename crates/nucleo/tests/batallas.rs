@@ -1027,7 +1027,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
     let (n, id) = a_mitad();
     let reglas = reglas_unity();
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN78");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "hash-de-prueba").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.batallas, n.estado().batallas);
@@ -1387,19 +1387,35 @@ impl Esc {
 }
 
 fn montar(m: &M, semilla: u64) -> Esc {
-    montar_con(Nucleo::nuevo(arranque_mundo(m, semilla)), m)
+    montar_con(Nucleo::nuevo(arranque_mundo(m, semilla)), m, 2)
+}
+
+/// Como [`montar`], con la plaza B de la misma Facción que la A (una caravana sin encargo solo va a plazas de su Facción).
+fn montar_hermanas(m: &M, semilla: u64) -> Esc {
+    montar_con(Nucleo::nuevo(arranque_mundo(m, semilla)), m, 1)
 }
 
 /// Como [`montar`], sin los bandidos que aparecen solos ([`comun::sin_bandidos_que_aparecen`]).
 fn montar_sin_bandidos_que_aparecen(m: &M, semilla: u64) -> Esc {
     let mut a = arranque_mundo(m, semilla);
     a.reglas = comun::sin_bandidos_que_aparecen(a.reglas);
-    montar_con(Nucleo::nuevo(a), m)
+    montar_con(Nucleo::nuevo(a), m, 2)
 }
 
-fn montar_con(mut n: Nucleo, m: &M) -> Esc {
-    let (pa, pb) = (sitio_rico(&n, &m.0, 0, 1), sitio_rico(&n, &m.0, 3, 2));
-    let (a, b) = (fundar(&mut n, 0, "a", "ana", 1, pa), fundar(&mut n, 0, "b", "beto", 2, pb));
+/// Como [`montar_sin_bandidos_que_aparecen`], con la plaza B de la misma Facción que la A.
+fn montar_hermanas_sin_bandidos_que_aparecen(m: &M, semilla: u64) -> Esc {
+    let mut a = arranque_mundo(m, semilla);
+    a.reglas = comun::sin_bandidos_que_aparecen(a.reglas);
+    montar_con(Nucleo::nuevo(a), m, 1)
+}
+
+/// Las dos plazas, la B de la Facción `faccion_b`.
+fn montar_con(mut n: Nucleo, m: &M, faccion_b: u32) -> Esc {
+    if faccion_b == 1 {
+        assert!(n.aplicar_en(0, Peticion::nueva("admin", "nivel", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 }).de_admin()).aceptada());
+    }
+    let (pa, pb) = (sitio_rico(&n, &m.0, 0, 1), sitio_rico(&n, &m.0, 3, faccion_b));
+    let (a, b) = (fundar(&mut n, 0, "a", "ana", 1, pa), fundar(&mut n, 0, "b", "beto", faccion_b, pb));
     let mut e = Esc { n, a, b, cuenta: 0 };
     for plaza in [a, b] {
         e.dar(plaza, Madera, 350_000);
@@ -1904,7 +1920,7 @@ impl Esc {
 #[test]
 fn una_caravana_atacada_por_un_humano_se_juega_en_unity_y_unity_dice_que_carros_se_pierden() {
     let m = con_mundo!();
-    let mut e = montar(m, 7);
+    let mut e = montar_hermanas(m, 7);
     let (a, b) = (e.a, e.b);
     // Dos carros y una escolta de milicia cedida por un héroe residente.
     let ca = e.caravana("ana", a, 2);
@@ -1946,15 +1962,15 @@ fn una_caravana_atacada_por_un_humano_se_juega_en_unity_y_unity_dice_que_carros_
     assert_eq!((s.cantidad, s.contenedor, s.reserva_batalla), (0, militar::escuadra::Contenedor::Campamento, None), "la escolta cae: a 0 y de vuelta al campamento de su héroe");
     assert!(k.escolta.is_empty() && !e.n.ejercito(atacante.0).unwrap().en_batalla);
     assert!(!hechos(&e.n, "comercio.caravana_sale_de_batalla").is_empty());
-    // Los logros (6B): la caravana capturada en Unity, la batalla librada y los dos bueyes de la caravana.
-    assert_eq!(comun::logros_de_hechos(&e.n), vec![(Contador::CaravanasDestruidasOCapturadas, 1), (Contador::AnimalesComprados, 2), (Contador::BatallasLibradas, 1)]);
+    // Los logros (6B): la caravana capturada en Unity, la batalla librada (con Rey: el atacante es el primero de la F2, que aquí no tiene plazas) y los dos bueyes de la caravana.
+    assert_eq!(comun::logros_de_hechos(&e.n), vec![(Contador::CaravanasDestruidasOCapturadas, 1), (Contador::AnimalesComprados, 2), (Contador::BatallasLibradas, 1), (Contador::BatallasConRey, 1)]);
     let _ = b;
 }
 
 #[test]
 fn si_la_caravana_resiste_en_unity_conserva_sus_carros_su_escolta_sus_supervivientes_y_el_atacante_queda_herido() {
     let m = con_mundo!();
-    let mut e = montar(m, 7);
+    let mut e = montar_hermanas(m, 7);
     let a = e.a;
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
@@ -1982,7 +1998,7 @@ fn si_la_caravana_resiste_en_unity_conserva_sus_carros_su_escolta_sus_supervivie
 fn si_unity_da_por_perdidos_todos_los_carros_la_caravana_desaparece() {
     let m = con_mundo!();
     // Sin los bandidos que aparecen solos; los del artefacto pueden caer en el camino, así que se ataca en el tramo fuera de toda zona y antes de ellos.
-    let mut e = montar_sin_bandidos_que_aparecen(m, 10);
+    let mut e = montar_hermanas_sin_bandidos_que_aparecen(m, 10);
     let b = e.b;
     let ca = e.caravana("ana", e.a, 1);
     e.lanzar(ca);
@@ -2129,7 +2145,7 @@ fn los_bandidos_que_acosan_una_caravana_sin_heroes_la_resuelven_con_numeros_aunq
     let m = con_mundo!();
     // Suelta, con una escolta de tropa cedida pero sin héroe a bordo.
     // Sin los bandidos que aparecen solos; el suyo va en el tramo del viaje fuera de toda zona y antes de los del artefacto.
-    let mut e = montar_sin_bandidos_que_aparecen(m, 10);
+    let mut e = montar_hermanas_sin_bandidos_que_aparecen(m, 10);
     let a = e.a;
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
@@ -2207,7 +2223,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
 
         // La foto a mitad de la batalla lleva las dos caravanas y vuelve idéntica; la del formato anterior (una sola caravana) se rechaza con su motivo.
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN76");
+        assert_eq!(&bytes[..5], b"BAN78");
         let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes.clone(), e.n.estado().batallas.clone()));
 

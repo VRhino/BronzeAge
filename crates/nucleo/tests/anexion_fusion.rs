@@ -202,6 +202,21 @@ fn la_anexion_pasa_ciudadanos_columnas_vasallas_y_propuestas_y_rompe_lo_demas_si
 // ───────────────────────────── 2. La fusión ─────────────────────────────
 
 #[test]
+fn la_anexion_rompe_los_acuerdos_comerciales_de_la_absorbida_y_avisa_a_la_otra() {
+    // F2 tiene acuerdo comercial con F3; F1 absorbe a F2: el acuerdo no pasa a F1, se rompe con su hecho y F3 deja de comerciar con ella.
+    let mut e = facciones(3);
+    let (r2, r3) = (e.rey(2), e.rey(3));
+    let p = e.ok("c2", Comando::ProponerAcuerdoComercial { heroe: r2, a: 2, b: 3 }).creadas[0];
+    e.ok("c3", Comando::ResponderRelacion { heroe: r3, propuesta: p, aceptar: true });
+    assert!(e.n.estado().comercian(2, 3));
+    e.anexion("c1", 1, "c2", 2);
+    let h = e.hechos("diplomacia.acuerdo_roto");
+    assert_eq!(h.len(), 1);
+    assert_eq!((dato(&h[0], "faccionA"), dato(&h[0], "faccionB"), h[0].dato("faccion")), (2, 3, None), "lo rompe el traslado, no una Facción");
+    assert!(!e.n.estado().comercian(1, 3), "el acuerdo no pasa a la absorbente");
+}
+
+#[test]
 fn la_fusion_hace_nacer_una_faccion_con_su_nombre_su_rey_el_sigilo_de_a_y_lo_mayor_de_las_dos() {
     let mut e = facciones(4);
     let (r1, r2, r3) = (e.rey(1), e.rey(2), e.rey(3));
@@ -489,7 +504,7 @@ fn la_anexion_y_la_fusion_son_deterministas_y_los_titulos_viajan_en_la_foto_ban3
     assert!(normal.n.faccion(5).is_some_and(|f| f.nombre == "Tebas") && normal.n.titulos().len() == 3);
     let (reglas, hash) = (normal.n.estado().reglas.clone(), normal.n.mundo_hash().to_string());
     let bytes = normal.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN78");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!((s.politica.clone(), s.titulos_en, s.hash()), (normal.n.estado().politica.clone(), normal.n.estado().titulos_en, normal.n.hash_estado()));
     // Los títulos y su plazo mueven el hash.

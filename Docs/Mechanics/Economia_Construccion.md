@@ -292,7 +292,7 @@ yacimiento ni insumos por lo que no cabe (§5.2–5.3); la **Granja** y la **Le�
 
 ### 6.1 Ciclo de una obra y orden dentro de `avanzarConstruccion`
 
-Estados: `en_cola` (pagado, esperando cuadrilla) → `en_construccion` (con `completaEn`) → `activo`. **El pago ocurre al encolar**, no al empezar.
+Estados: `en_cola` (pagado, esperando cuadrilla) → `en_construccion` (con `completaEn`) → `activo`. **El pago ocurre al encolar**, no al empezar. **Desde el 2026-12-11 una mejora de nivel interno también pasa por la cola** (§7): el edificio sigue `activo` con la marca `mejora_en_cola` (pagada, esperando cuadrilla) hasta que arranca y pasa a `mejora` en curso.
 
 ```
 Paso 1 — para cada edificio, en orden:
@@ -324,7 +324,7 @@ Consecuencias de orden que conviene saber (TypeScript):
 
 - Un proyecto comprometido en el tick *t* arranca como pronto en *t+1*; una obra de *m* minutos que arranca en *t+1* se completa en el primer tick con `instante ≥ completaEn` (= *t+1+m*).
 - El Paso 2 mide las cuadrillas con el estado **de principio de tick**: una obra que se completa en el Paso 1 no libera hueco hasta el tick siguiente. En cambio las mejoras (Paso 5) ven el estado ya actualizado. *(En Rust no: el hueco se libera en el instante del fin, §1.)*
-- `cuadrillasOcupadas` = edificios `en_construccion` **no `danado`** + edificios con `mejora` en curso.
+- `cuadrillasOcupadas` = edificios `en_construccion` **no `danado`** + edificios con `mejora` en curso. Un edificio con `mejora_en_cola` no ocupa cuadrilla, pero **sí cuenta en la cola** (`en_cola` = edificios `en_cola` + mejoras en cola, y es lo que topa `maximoEnCola`); arranca, con los edificios nuevos, por el mismo orden de `prioridad` (Rust, `Edificio::en_cola`, `arrancar_obras`).
 - El radio crece también por **reconstrucciones** terminadas, y estas también dan experiencia de Facción: `edificiosCompletados` no distingue.
 - Las **mejoras** que terminan no suman al radio ni a la experiencia.
 
@@ -344,7 +344,7 @@ Cada candidato recibe `score = base de su banda + urgencia(0–100, recortada) +
 
 | # | Candidato | Condición | Score |
 |---|---|---|---|
-| 1 | **Granja**. **En Rust, ninguna desde el 2026-11-02** (decisión del autor, para darle sentido a la aldea agrícola): la ciudad tiene solo la Granja de la fundación, que **no se mejora desde el 2026-11-11** (un solo nivel en `EDIFICIO_CATALOGO`; antes se mejoraba como cualquier edificio, §7), y el trigo de más sale de las aldeas (§14.0). En el TypeScript: | `(granjas activas = 0 ∨ enDeficitProyectado)` ∧ ¬`hayMejoraGranjaDisponible` ∧ `granjasPendientes < límite` ∧ `puedePagar` ∧ hay sitio | supervivencia + (`granjas activas = 0` ? 100 : `deficitRatio × 100`) |
+| 1 | **Granja**. **En Rust, ninguna desde el 2026-11-02** (decisión del autor, para darle sentido a la aldea agrícola): la ciudad tiene solo la Granja de la fundación, que **no se mejora desde el 2026-11-11** (un solo nivel en `EDIFICIO_CATALOGO`; antes se mejoraba como cualquier edificio, §7), y el trigo de más sale de las aldeas (§14.0). En el TypeScript: | `(granjas activas = 0 ∨ enDeficitProyectado)` ∧ `granjasPendientes < límite` ∧ `puedePagar` ∧ hay sitio | supervivencia + (`granjas activas = 0` ? 100 : `deficitRatio × 100`) |
 | 2 | **Leñera** | leñeras **activas** `< EXTRACCION_MAXIMOS.porTipo` ∧ ¬`proyectoEnCurso` ∧ `puedePagar` ∧ hay bosque con hueco en la zona (`bosqueParaLenera`) ∧ hay sitio local | supervivencia + (0 activas → 100; `madera < reserva.madera` → 90; si no 30) |
 | 3 | **Extractores**: cantera, corral, minaCobre, mina, minaEstano, minaHierro (en este orden). **En Rust, ninguno desde el 2026-11-01**: los minerales y la Cantera, también la primera, solo se explotan con un pueblo extractor (§14; los minerales y las demás Canteras desde la fase 3C), y el Corral solo existe en la aldea agrícola desde el 2026-10-27 | `necesitaNuevoExtractor` ∧ ¬`proyectoEnCurso` ∧ `puedePagar` ∧ hay nodo libre y, si es interno (corral), sitio local | extractorBase + (alguna fuente viva ? 40 : 100) + `min(ticksSinCupo × bonusPorMinutoStarved, bonusMaximo)` |
 | 4 | **Vivienda** | (`capacidad de pesants = 0` ∨ `ocupaciónMáx ≥ umbralViviendaOcupada`) ∧ ¬pendiente ∧ ¬`alcanzoTopeDeViviendas` ∧ `puedePagar` | crecimiento + `ocupaciónMáx × 100` |
@@ -357,12 +357,10 @@ Cada candidato recibe `score = base de su banda + urgencia(0–100, recortada) +
 
 Definiciones auxiliares:
 
-- **Déficit de trigo** (solo el TypeScript: en Rust no hay candidato Granja desde el 2026-11-02 y con él se fueron `maximoGranjasPendientesEnDeficit` y `hayMejoraGranjaDisponible`): `produccionActual = Σ por granja activa de produccionTrigoDeGranja(nivel) × fertilidadZona × ratioManoObra × factorProduccionTrigo`;
+- **Déficit de trigo** (solo el TypeScript: en Rust no hay candidato Granja desde el 2026-11-02 y con él se fue `maximoGranjasPendientesEnDeficit`): `produccionActual = Σ por granja activa de produccionTrigoDeGranja(nivel) × fertilidadZona × ratioManoObra × factorProduccionTrigo`;
   `consumoActual = consumoComidaPoblacion + ración de la guarnición`; `enDeficitTrigo = produccionActual < consumoActual`.
   El **objetivo proyectado** usa una población `max(real, capacidad de Vivienda)` por clase: `enDeficitProyectado = produccionActual < consumoObjetivo`; `deficitRatio = (consumoObjetivo − produccionActual)/consumoObjetivo`.
 - **`granjasPendientes`** = granjas con estado ≠ activo; **`límite`** = `maximoGranjasPendientesEnDeficit` (3) si `enDeficitTrigo`, si no 1.
-- **`hayMejoraGranjaDisponible`**: queda al menos una cuadrilla libre *tras* reservar la de construir (`cuadrillasOcupadas < maximoEnConstruccionSimultanea − 1`) ∧ alguna granja activa, sin mejora en curso, tiene siguiente nivel y su `costoMejora` es pagable (con reserva).
-  Si es verdadera, **se prefiere mejorar a construir otra** (mejorar no diluye `ratioManoObra`).
 - **`necesitaNuevoExtractor`**: de los edificios de ese tipo (en cualquier estado) cuenta los que tienen fuente viva (`stock > 0`): si ninguno → sí; si no → `vivos < EXTRACCION_MAXIMOS.porTipo`.
 - **Sitio del extractor mineral/cantera/corral**: el nodo de ese tipo **más cercano a la posición del asentamiento** (empates por orden de generación del mundo) con stock, dentro del polígono de zona, no reclamado y cuyo terreno no sea `cima`. Cantera y minas se plantan en la posición del nodo (ámbito `mapa`); el Corral conserva el `fuenteId` pero se coloca en la ciudad.
 - **`ocupaciónMáx` de Vivienda**: `max(pesants/capacidadPesants, artesanos/capacidadArtesanos)`; una capacidad ≤ 0 cuenta como ocupación 1.
@@ -425,8 +423,8 @@ de Mercado. Validaciones, en orden:
 Paga el coste completo, crea el edificio `en_cola` con id `edificio-<id>-manual-<n>` (n = id de contexto del comando) y `prioridad = SCORE_BANDAS.manual` (900). No comprueba `tieneInsumoDeArranque`, ni `necesitaNuevoExtractor`, ni
 `autoConstruccionPausada`, ni `hayProyectoPendiente` de los tipos no únicos (se pueden encolar varias Viviendas hasta el tope de cola).
 
-`quitarDeCola(cargo, edificioId)`: solo un edificio `en_cola`; **devuelve el coste completo del catálogo** más el `costoMejora` de cada nivel interno 2..`nivelInterno`; **si el edificio está `danado` devuelve solo `OCUPACION.fraccionCosteReconstruccion` (la mitad) de cada recurso, redondeando hacia abajo**. Se añade con `agregarRecurso` (el tope de capacidad
-puede perder parte del reembolso). `moverEnCola(arriba|abajo)`: intercambia la `prioridad` con la del vecino de la lista ordenada por prioridad desc; en el extremo no hace nada.
+`quitarDeCola(cargo, edificioId)`: solo un edificio `en_cola` **o una mejora en cola** (2026-12-11: devuelve el `costoMejora` del nivel siguiente y el edificio sigue activo en su nivel; no hay más que devolver). Para un edificio `en_cola`, **devuelve el coste completo del catálogo** más el `costoMejora` de cada nivel interno 2..`nivelInterno`; **si el edificio está `danado` devuelve solo `OCUPACION.fraccionCosteReconstruccion` (la mitad) de cada recurso, redondeando hacia abajo**. Se añade con `agregarRecurso` (el tope de capacidad
+puede perder parte del reembolso). `moverEnCola(arriba|abajo)` (la lista incluye las mejoras en cola, desde el 2026-12-11): intercambia la `prioridad` con la del vecino de la lista ordenada por prioridad desc; si las dos tienen la misma (las manuales llevan todas `bandas.manual`), se cambian de sitio en la lista, que es lo que desempata; en el extremo no hace nada.
 
 `asignarBuey(cargo, edificioId)` (tanda 69, §5.3): el Gobernador o el Maestro de Obras compran el buey de un **molino** (`molino.no_es_molino` si el edificio es de otro tipo, `molino.ya_tiene_buey` si ya lo tiene, `obra.recursos_insuficientes` si el almacén de la plaza no tiene su precio, 12 de oro; `edificio.desconocido` si la plaza no tiene tal edificio). Cobra del almacén y no mira el estado del molino (vale con la obra en curso). Evento `construccion.buey_asignado { edificio }`.
 
@@ -467,13 +465,13 @@ O sea, la obra base ×2 para el nivel 2, ×4 para el 3, ×8 para el 4, salvo los
 1. **Terminar**: para cada edificio con `mejora` y `instante ≥ completaEn` → `aplicarMejoraTerminada`: si la huella cambia de tamaño (lo hacía la Granja, 2×2, 2×3, 4×3, 6×6, hasta que el 2026-11-11 dejó de tener niveles; hoy ningún edificio del catálogo cambia de huella, pero la regla sigue y se prueba con una Granja de cuatro niveles) se muda a un hueco con `reubicarPorTamano`;
    **si no hay hueco, la mejora espera** (conserva `mejora` y su cuadrilla) y se reintenta el tick siguiente *(en Rust: el paso de minuto siguiente)*. Al terminar sube `nivelInterno`, borra `mejora`, y: Mercado → crea los puestos del nivel nuevo; Granero → `ampliarCapacidad(trigo, capacidadTrigo[nuevo] − capacidadTrigo[viejo])`.
    Evento `construccion.mejora_completada`.
-2. **Empezar las automáticas**: `cuadrillasLibres = maximoEnConstruccionSimultanea − cuadrillasOcupadas − 1` (**siempre deja una libre para construir**). Recorre los edificios en orden del array mientras `cuadrillasLibres > 0`:
-   si es elegible, `puedeIniciarConstruccion(costoMejora)` (con la reserva) y, **si la huella cambia, ya hay hueco para reubicar** (como la manual; decisión del autor, 2026-10-23: el TypeScript arrancaba sin mirarlo y una Granja sin hueco retenía su cuadrilla), **paga**, fija `mejora = {nivelObjetivo, completaEn: instante + minutos}`, `cuadrillasLibres −= 1`, evento `construccion.mejora_iniciada`. Se mejora todo lo que se pueda pagar, de cualquier tipo.
+2. **Encolar las automáticas** (2026-12-11, diseño del autor; antes arrancaban al momento y dejaban una cuadrilla libre): `cupo = maximoEnCola − enCola − 1`, es decir, **dejan siempre un hueco de la cola libre** para las necesidades nuevas (en lugar de una cuadrilla libre: la cola ya reparte las cuadrillas por prioridad). Recorre los edificios en orden del array mientras `cupo > 0`:
+   si es elegible (**y no tiene ya una mejora en cola**), `puedeIniciarConstruccion(costoMejora)` (con la reserva) y, **si la huella cambia, ya hay hueco para reubicar** (como la manual; decisión del autor, 2026-10-23: el TypeScript arrancaba sin mirarlo y una Granja sin hueco retenía su cuadrilla), **paga** al encolar, marca `mejora_en_cola` con `prioridad = SCORE_BANDAS.transformacion` (500, la banda más baja: los edificios nuevos y las manuales pasan antes) y `cupo −= 1`. Cuando le toca por prioridad y hay cuadrilla, **arranca**: `mejora = {nivelObjetivo, completaEn: instante + minutos}` (la duración se calcula entonces, con el factor de tiempo de ese momento) y evento `construccion.mejora_iniciada`. Se mejora todo lo que se pueda pagar, de cualquier tipo.
 
-**Mejora manual** (`mejorarEdificioManualmente`, Gobernador o Maestro de Obras): el edificio está activo; tecnología; `estadoMejoraEdificio` (elegible + pagable con la reserva dinámica); **debe quedar una cuadrilla** (`cuadrillasOcupadas < maximoEnConstruccionSimultanea`, puede tomar la última);
-si la huella cambia, ya debe haber hueco para reubicar. Paga y arranca la mejora; el nivel sube al terminar.
+**Mejora manual** (`mejorarEdificioManualmente`, Gobernador o Maestro de Obras): el edificio está activo; tecnología; `estadoMejoraEdificio` (elegible + pagable con la reserva dinámica); **debe haber sitio en la cola** (`enCola < maximoEnCola`, `obra.cola_llena`; ya no existe `obra.sin_cuadrilla`, 2026-12-11: sin cuadrilla la mejora se encola y espera);
+si la huella cambia, ya debe haber hueco para reubicar. **Paga y la encola** (`construccion.encolada`) con `prioridad = SCORE_BANDAS.manual` (900), y arranca **en ese mismo instante** si hay cuadrilla y le toca por prioridad; el nivel sube al terminar. Se puede mover y quitar de la cola como un edificio (§6.4).
 
-Mientras se mejora el edificio sigue activo y produciendo con su nivel actual; la mejora ocupa cuadrilla.
+Mientras espera en la cola y mientras se mejora, el edificio sigue activo y produciendo con su nivel actual; la mejora ocupa cuadrilla solo desde que arranca. Una conquista que daña el edificio abandona también la mejora en cola. Pruebas: `crates/asentamiento/tests/ordenes.rs` (`una_mejora_manual_sin_cuadrilla_se_encola_pagada_y_quitarla_devuelve_el_coste`, `la_mejora_en_cola_arranca_por_prioridad_cuando_queda_una_cuadrilla_y_se_mueve_como_un_edificio`, `la_mejora_automatica_se_encola_pagada_en_la_banda_baja_y_deja_un_hueco_de_cola`).
 
 ## 8. Reconstrucción tras un saqueo
 
@@ -1555,7 +1553,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoCaravanas": 2,
-        "cupoCarros": 3
+        "cupoCarros": 3,
+        "espacioComercio": 1000
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
@@ -1566,7 +1565,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoCaravanas": 4,
-        "cupoCarros": 9
+        "cupoCarros": 9,
+        "espacioComercio": 3000
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
@@ -1577,7 +1577,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoCaravanas": 6,
-        "cupoCarros": 18
+        "cupoCarros": 18,
+        "espacioComercio": 5000
       }
     }
   },
@@ -2415,7 +2416,7 @@ Todas las cifras de este documento son **placeholder sin calibrar** salvo que el
 | El cupo de Facción por nivel no se puede superar ni reservando | `cupo_nivel_invariante.test.ts`, `ascenso.test.ts` |
 | La capacidad de Almacén/Granero sigue a los edificios que funcionan (no se infla tras reconstruir) | `capacidadAlmacenaje.test.ts` |
 | Ningún edificio queda bajo una calle comprometida | `edificiosSobreCalle.test.ts` (Trazado_Urbano.md) |
-| La mejora manual exige cuadrilla libre y respeta gates | `mejoraManual.test.ts` |
+| La mejora manual exige sitio en la cola (ya no cuadrilla libre, 2026-12-11) y respeta gates | `mejoraManual.test.ts` (TypeScript, la regla vieja); en Rust, `asentamiento/tests/ordenes.rs` |
 
 ## 16. Casos límite y decisiones que parecen raras
 
@@ -2685,7 +2686,7 @@ Una avanzada es la otra obra de mapa (§14, «Obras de mapa»). Reglas puras en 
 
 Las etapas son las tres de Doc 5.17 (atalaya → fuerte → ciudadela) y `obras` es el coste de **cada paso** (construir la atalaya, mejorarla a fuerte, mejorar el fuerte a ciudadela), con su duración en minutos de mundo: los «viajes de carro de 500» del documento son unidades de mapa, a **placeholder**. `nivelMadre` es el nivel operativo mínimo de la plaza madre para tener esa etapa y `cupoPorNivelDeLaMadre`, cuántas avanzadas admite por nivel (2 en el nivel 2 … 5 en el 5, contando las pendientes y las que están en ruinas). `capacidadAlmacen` es la cabida **por recurso** de cada etapa (la atalaya no tiene almacén). Lo que mide la avanzada en el mapa es su radio de `TAMANOS_MAPA` (abajo). `distanciaALaMadre` (15 u) es lo más cerca que se coloca una avanzada del centro de su plaza madre (desde el 2026-11-23, decisión del autor; hasta entonces `fraccionCiudadDeLaZona`, la ciudad como una vigésima del radio de la zona más la mitad del tamaño de la avanzada). `fraccionReparacion` es el 50 % del coste de la etapa que cuesta reparar unas ruinas.
 
-**Tamaños de los elementos del mapa** (decisión del autor del 2026-10-27; tamaños reales desde el 2026-11-23). `TAMANOS_MAPA.radio` dice cuánto mide cada elemento en el mapa del mundo: el **radio**, en unidades de mapa, del disco que ocupa su maqueta, medido en la escena «Distancias de plaza» de Conquest. **Desde el 2026-11-25** son los de las maquetas rehechas a la medida de la choza (la mayor de las dos variantes de cada modelo; la avanzada, con el radio de obra o ruina, el más grande, para que la puerta caiga siempre fuera; bandidos 1,61 y alijo 0,52 en vez del relleno de 0,1, así que se atacan y se abren desde su borde). La plaza lo tiene **por nivel, con y sin muralla** (`plaza.sinMuralla` y `plaza.conMuralla`, 1,38 u en el nivel 1 y 6,27 u en el 5 con muralla); la aldea y su caserío, por nivel; la avanzada, por etapa (`atalaya`, `fuerte`, `ciudadela`); el pueblo y el campamento de mercenarios, una cifra. El tamaño **ya no depende de la zona**: la ciudad mide lo que dice su nivel. Sirven para **pintar, para colocar y para la puerta** (desde el 2026-11-23 la puerta es todo el contorno, a `radioPuerta` del borde, y la marcha a un lugar acaba en él: [`Movimiento_Ejercitos.md`](Movimiento_Ejercitos.md) §11.1), nunca para la ruta: el A\* solo mira el terreno y ningún elemento le estorba (`Movimiento_Ejercitos.md` §4). Al colocar, cada elemento reserva **su etapa o su nivel mayor** (la avanzada, la ciudadela; la aldea, la de nivel 3), para que al crecer no pise nada; dos elementos se pisan si sus centros distan menos de la suma de sus radios. Lo que vale 0,1 (el campamento de bandidos, los elementos que se mueven, el nodo y el alijo) es un **placeholder** que solo usan los clientes al pintar. Viaja en `/v1/datos` con los demás bloques. Hasta el 2026-11-23 eran diámetros, todos de 0,2 u (el «como mucho 0,2 de mapa» del canon, Doc 4.2.2 y 5.17).
+**Tamaños de los elementos del mapa** (decisión del autor del 2026-10-27; tamaños reales desde el 2026-11-23). `TAMANOS_MAPA.radio` dice cuánto mide cada elemento en el mapa del mundo: el **radio**, en unidades de mapa, del disco que ocupa su maqueta, medido en la escena «Distancias de plaza» de Conquest. **Desde el 2026-11-25** son los de las maquetas rehechas a la medida de la choza (la mayor de las dos variantes de cada modelo; la avanzada, con el radio de obra o ruina, el más grande, para que la puerta caiga siempre fuera; bandidos 1,61 y alijo 0,52 en vez del relleno de 0,1, así que se atacan y se abren desde su borde; **desde el 2026-12-11 el campamento de bandidos mide 1,29 u** (×0,8, decisión del autor), con el alijo en 0,52). La plaza lo tiene **por nivel, con y sin muralla** (`plaza.sinMuralla` y `plaza.conMuralla`, 1,38 u en el nivel 1 y 6,27 u en el 5 con muralla); la aldea y su caserío, por nivel; la avanzada, por etapa (`atalaya`, `fuerte`, `ciudadela`); el pueblo y el campamento de mercenarios, una cifra. El tamaño **ya no depende de la zona**: la ciudad mide lo que dice su nivel. Sirven para **pintar, para colocar y para la puerta** (desde el 2026-11-23 la puerta es todo el contorno, a `radioPuerta` del borde, y la marcha a un lugar acaba en él: [`Movimiento_Ejercitos.md`](Movimiento_Ejercitos.md) §11.1), nunca para la ruta: el A\* solo mira el terreno y ningún elemento le estorba (`Movimiento_Ejercitos.md` §4). Al colocar, cada elemento reserva **su etapa o su nivel mayor** (la avanzada, la ciudadela; la aldea, la de nivel 3), para que al crecer no pise nada; dos elementos se pisan si sus centros distan menos de la suma de sus radios. Lo que vale 0,1 (el campamento de bandidos, los elementos que se mueven, el nodo y el alijo) es un **placeholder** que solo usan los clientes al pintar. Viaja en `/v1/datos` con los demás bloques. Hasta el 2026-11-23 eran diámetros, todos de 0,2 u (el «como mucho 0,2 de mapa» del canon, Doc 4.2.2 y 5.17).
 
 <!-- parametros:TAMANOS_MAPA -->
 ```json
@@ -2701,7 +2702,7 @@ Las etapas son las tres de Doc 5.17 (atalaya → fuerte → ciudadela) y `obras`
     "caserioDeAldeaGanadera": 0.93,
     "avanzada": { "atalaya": 0.9, "fuerte": 1.69, "ciudadela": 2.28 },
     "campamentoMercenarios": 2.2,
-    "campamentoBandidos": 1.61,
+    "campamentoBandidos": 1.29,
     "nodo": 0.1,
     "alijo": 0.52,
     "heroe": 0.1,

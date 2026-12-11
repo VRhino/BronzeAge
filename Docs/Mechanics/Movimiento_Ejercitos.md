@@ -84,7 +84,7 @@ Igual, con estas diferencias: se puede salir **sin tropas**; no se puede salir s
 ### 4.1 Velocidad de la columna
 Es el **mínimo** de: la `velocidad` de cada escuadra con `cantidad > 0` (una aniquilada no frena a nadie) y la `velocidadCaravana` de cada caravana adjunta. Sin ninguna de las dos: `MOVIMIENTO.velocidadJugador` si va alguien. Una escuadra pesada (18) frena a una fuerza ligera (30) y le quita la capacidad de cazar caravanas comerciales (24); engancharse una caravana baja la velocidad al mínimo de las dos, así que **no se puede escoltar y depredar a la vez**.
 
-**Marcha forzada (decisión del autor del 2026-10-27).** El Líder de la columna (o la administración) la pone o la quita con `marchaForzada` (`ejercitoId`, `activa`), y **se queda puesta hasta que se quita**, también al llegar, al pararse o al volver a marchar. Con ella, **la columna entera** va `MOVIMIENTO.factorVelocidadMarchaForzada` (1,5) veces más deprisa: el mínimo de arriba, caravanas adjuntas incluidas, se multiplica. **Mientras marcha** come `MOVIMIENTO.factorConsumoMarchaForzada` (2) veces su ración (§6.3); parada come lo de siempre. No tiene otro coste ni límite. Ponerla o quitarla a mitad de camino reescala el plan desde ese instante, como cuando cambia la composición: se recalculan la llegada, el consumo, el evento «víveres a 0», las persecuciones y los encuentros. Ponerla si ya estaba (o quitarla si no estaba) no cambia nada. Solo la ve su dueño: las demás Facciones ven la columna más rápida, pero no la marca. Una columna que se separa (`desgajar`) sale sin ella.
+**Marcha forzada (decisión del autor del 2026-10-27).** El Líder de la columna (o la administración) la pone o la quita con `marchaForzada` (`ejercitoId`, `activa`), y **se queda puesta hasta que se quita**, también al llegar, al pararse o al volver a marchar. Con ella, **la columna entera** va `MOVIMIENTO.factorVelocidadMarchaForzada` (1,5) veces más deprisa: el mínimo de arriba, caravanas adjuntas incluidas, se multiplica. **Mientras marcha** come `MOVIMIENTO.factorConsumoMarchaForzada` (2) veces su ración de marcha (§6.3: con el `factorConsumoEnMarcha` de 0,5 desde el 2026-12-11, la forzada come la ración entera, ×2 sobre eso); parada come lo de siempre. No tiene otro coste ni límite. Ponerla o quitarla a mitad de camino reescala el plan desde ese instante, como cuando cambia la composición: se recalculan la llegada, el consumo, el evento «víveres a 0», las persecuciones y los encuentros. Ponerla si ya estaba (o quitarla si no estaba) no cambia nada. Solo la ve su dueño: las demás Facciones ven la columna más rápida, pero no la marca. Una columna que se separa (`desgajar`) sale sin ella.
 
 **Velocidades calibradas (2026-10-12, ×1,5):** montada 42, ligera 30, media 24, pesada 18; héroe solo 33; caravana con caballo 36, con camello 28, con buey (comercial base y acarreo) 24; Caravana de Fundación que vuelve sola 15. Las reglas de Doc 5.12.5 se mantienen: la ligera (30) alcanza al buey (24); solo la montada (42) alcanza a la de caballo (36).
 
@@ -130,7 +130,7 @@ para cada tramo:   enCamino = el tramo es una arista de la red de caminos
 ## 6. Comer: víveres, carro y hambre
 
 ### 6.1 Los víveres
-- Tope por héroe: `LOGISTICA.capacidadViveresPorHeroe` (**35** desde el 2026-12-05, Comida y logística: ÷10 junto con la ración por soldado, 0,015, y el consumo por participante, 0,05; eran 350), derivado del radio operativo: **un jugador solo debe poder recorrer un cuarto del mapa ida y vuelta** (unas 1.333 unidades, 44 min a velocidad 30; la tropa prestada completa de un campamento más su héroe comen ~0,33 por minuto, ~14,6 en ese trayecto: los 35 sobran, a recalibrar en batch; la autonomía en minutos es la de antes y reponerla cuesta diez veces menos trigo; el carro, 500, no cambia). **En un ejército son unos víveres propios, cuya capacidad es la suma de sus héroes**; de ahí come todo el ejército.
+- Tope por héroe: `LOGISTICA.capacidadViveresPorHeroe` (**35** desde el 2026-12-05, Comida y logística: ÷10 junto con la ración por soldado, 0,015, y el consumo por participante, 0,05; eran 350), derivado del radio operativo: **un jugador solo debe poder recorrer un cuarto del mapa ida y vuelta** (unas 1.333 unidades, 44 min a velocidad 30; la tropa prestada completa de un campamento más su héroe comen ~0,66 por minuto en marcha (`(85 × 0,015 + 0,05) × 0,5`; ~0,33 hasta el 2026-12-10), ~29 en ese trayecto: los 35 llegan por poco, a recalibrar en batch; reponerla cuesta diez veces menos trigo que antes del ÷10; el carro, 500, no cambia). **En un ejército son unos víveres propios, cuya capacidad es la suma de sus héroes**; de ahí come todo el ejército.
 - **Logística de campaña** (Era IV, [`Tecnologia_Aedas.md`](Tecnologia_Aedas.md); confirmado por el autor el 2026-11-11): la Facción que la tiene adoptada lleva `LOGISTICA.bonusViveres.factor` (×1,5) víveres por héroe, 525. En Rust (`militar::Reglas::de_faccion`, `Nucleo::militar_de`) vale para todo lo que llena o topa los víveres de un héroe o de una columna de esa Facción: salir (de una plaza o de un campamento, con la ración gratis), volver al mundo, unirse, separarse, desarmar, entrar en la residencia y repostar en un campamento. Una columna que ya estaba fuera al adoptarla toma la capacidad nueva en su siguiente cambio de gente.
 - **Al unirse**, el héroe aporta sus víveres y su capacidad. **Al separarse o al desarmarse el ejército**, cada héroe se lleva una parte igual: víveres × su capacidad / la capacidad total.
 - Se llenan **solo**: (a) al salir, de la plaza (`llenarViveres`); (b) al repostar (§8); (c) con la ración del campamento de mercenarios (§3.3) o con `repostarEnCampamento` (gratis, cualquier héroe en un campamento, hasta el tope; no gasta el stock del mercado y no pasa por el carro); (d) desde el carro con `pasarAViveres` (solo el Líder; `min(pedido, trigo del carro, hueco)`; nunca al revés).
@@ -148,6 +148,7 @@ ritmo de consumo (por minuto) = Σ(cantidad de soldados) × MILITAR.racionPorSol
                               + participantes × MOVIMIENTO.consumoPorParticipante × factor
                                 (× MOVIMIENTO.factorConsumoMarchaForzada si marcha en marcha forzada, §4.1)
 ```
+- **Víveres ×2 en marcha (2026-12-11, decisión del autor).** `factorConsumoEnMarcha` pasa de 0,25 a **0,5** y `factorConsumoEstacionado` de 0,1 a **0,05**, de modo que **parada come lo mismo que antes** (0,025 de la ración) y la **marcha, el doble** (la forzada, el doble de eso: la ración entera). Ejemplos con las cifras nuevas: la tropa prestada completa (85 soldados) y su héroe, ≈0,66 por minuto, ≈29 de trigo en los 44 min del radio operativo (§6.1); una hueste de leva de 350 hombres vacía un carro de 500 en unos 190 minutos; dos escuadrones de élite (24 hombres), en unas 46 horas. Pruebas: `militar::racion::pruebas` (`la_racion_de_marcha_es_la_mitad_y_acampada_una_vigesima_de_eso` y `los_ejemplos_numericos_del_canon_5_11_y_5_13`).
 - El consumo es un **ritmo** sobre los víveres de la columna: la cantidad en cada instante es `víveres₀ − ritmo × (t − t₀)`. El servidor **programa el evento «víveres a 0»** y lo reprograma cuando cambia el ritmo (cambia el estado, muere tropa, se une o separa alguien, se reposta).
 - Mientras haya víveres, la moral de cada escuadra sube `regeneracionMoralPorMinuto` (tope 100). Con víveres a 0: pierde `degradacionMoralSinRacion` por minuto; con moral ≤ 0 y soldados, **deserta** `ceil(cantidad × desercionFraccionPorMinutoSinMoral)` en eventos de umbral (`tropas.desercion`, atribuido a la plaza de origen de la escuadra para no contar a todo el mundo que un rival pierde hombres).
 - La guarnición usa **la misma regla de hambre** (ritmo contra la despensa del almacén, factor 1, 0 participantes).
@@ -323,8 +324,8 @@ El bloque `LIDERAZGO` vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12 (
 {
   "capacidadCarroPorJugador": 500,
   "capacidadViveresPorHeroe": 35,
-  "factorConsumoEnMarcha": 0.25,
-  "factorConsumoEstacionado": 0.1,
+  "factorConsumoEnMarcha": 0.5,
+  "factorConsumoEstacionado": 0.05,
   "umbralNarrarReposte": 0.5,
   "factorRepostajeEnZona": 1.25,
   "radioEncuentro": 2,
@@ -373,10 +374,13 @@ El bloque `LIDERAZGO` vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12 (
   "fraccionRobada": 0.5,
   "factorVelocidadMarchaForzada": 1.5,
   "factorConsumoMarchaForzada": 2,
-  "factorPasoPorPlaza": 50
+  "factorPasoPorPlaza": 50,
+  "volverABaseHoras": 24
 }
 ```
 <!-- /parametros -->
+
+`volverABaseHoras` (2026-12-11) es el enfriamiento de «volver a la base» (el héroe en su columna personal vuelve al instante a su residencia, sin mirar la puerta): [`Presencia_Y_Convocatoria.md`](Presencia_Y_Convocatoria.md) §4.4.
 
 ## 15. Invariantes
 

@@ -10,12 +10,14 @@
 //! `comercio::encargo`; aquí se leen, se aplican, se programan y se emiten.
 //!
 //! # El comercio en plaza ajena
-//! Un envío a una plaza de otra Facción con Mercado activo comercia con las órdenes de esa plaza (Comercio_Caravanas §5.8.8): la descarga es vender y la carga, comprar, con los mismos pasos
-//! y tiempos que en una plaza propia. Sin Mercado activo da la vuelta con lo que lleva. Si es propia o ajena, y si tiene Mercado, se mira al empezar cada paso y no se guarda.
+//! Una parada en una plaza de otra Facción solo se da con acuerdo comercial (o alianza o vasallaje), Mercado activo y, para cada línea, una orden real que la sirva; comercia con las órdenes de esa plaza
+//! (Comercio_Caravanas §5.8.8): la descarga es vender y la carga, comprar, con los mismos pasos y tiempos que en una plaza propia. Al llegar se vuelve a comprobar todo y, si algo falla, el encargo entero se
+//! cancela, la caravana vuelve a su origen y su dueño recibe `comercio.encargo_cancelado`. Si es propia o ajena se mira al empezar cada paso y no se guarda.
 
 use super::*;
 use super::escolta_mercenaria::Sale;
 use crate::estado::SucesoComercio;
+use crate::Dato;
 use crate::estado_comercio::entidad_caravana;
 use crate::nucleo::flota::rechazo_de_caravana;
 use crate::estado_comercio::EstadoComercio;
@@ -43,6 +45,13 @@ fn rechazo_de_encargo(e: ErrorEncargo) -> (&'static str, &'static str) {
         ErrorEncargo::FaltaPrecio => (ENCARGO_FALTA_PRECIO, "toda línea hacia una plaza ajena necesita un precio positivo"),
         ErrorEncargo::SuperaCapacidad => (ENCARGO_SUPERA_CAPACIDAD, "en algún tramo de la vuelta la caravana llevaría más de lo que cabe"),
     }
+}
+
+/// Por qué una parada en plaza ajena no se puede comerciar hoy (Comercio_Caravanas §5.8.8).
+enum FalloAjeno {
+    SinAcuerdo,
+    SinMercado,
+    SinOrden(Recurso),
 }
 
 /// La plaza de la parada en que está la caravana: su origen o la parada de fuera en que está.
@@ -101,7 +110,62 @@ impl Nucleo {
         nuevo.validar(&contexto).map_err(|e| {
             let (codigo, mensaje) = rechazo_de_encargo(e);
             Respuesta::rechazo(codigo, mensaje, self.estado.version)
-        })
+        })?;
+        let paradas = std::iter::once((u64::from(nuevo.destino), &nuevo.en_destino)).chain(nuevo.mas.iter().map(|p| (u64::from(p.plaza), &p.parada)));
+        for (plaza, parada) in paradas.filter(|&(plaza, _)| !propia(plaza as u32)) {
+            self.parada_ajena_vale(faccion, plaza, parada, t).map_err(|f| {
+                let (codigo, mensaje) = match f {
+                    FalloAjeno::SinAcuerdo => (rechazos::ENCARGO_SIN_ACUERDO, ids::asentamiento(plaza)),
+                    FalloAjeno::SinMercado => (rechazos::MERCADO_SIN_MERCADO, ids::asentamiento(plaza)),
+                    FalloAjeno::SinOrden(r) => (rechazos::ENCARGO_SIN_ORDEN, format!("{}: ninguna orden activa de {} sirve la línea", ids::asentamiento(plaza), r.nombre())),
+                };
+                Respuesta::rechazo(codigo, mensaje, self.estado.version)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Comercio_Caravanas §5.8.8: la parada en la plaza ajena `plaza` se puede comerciar hoy si la Facción del origen comercia con la suya, la plaza tiene Mercado activo y cada línea de `dejar` (vender)
+    /// tiene una orden de compra vigente de su recurso con precio ≥ `precio_min`, y cada una de `recoger` (comprar) una de venta con precio ≤ `precio_max`.
+    fn parada_ajena_vale(&self, faccion: u32, plaza: u64, parada: &Parada, t: Instante) -> Result<(), FalloAjeno> {
+        let a = &self.estado.asentamientos[&plaza];
+        if !self.estado.comercian(faccion, a.faccion) {
+            return Err(FalloAjeno::SinAcuerdo);
+        }
+        if nivel_mercado(a).is_none() {
+            return Err(FalloAjeno::SinMercado);
+        }
+        let hay = |tipo, recurso, vale: &dyn Fn(i64) -> bool| self.estado.comercio.libro.ordenes.iter().any(|o| u64::from(o.asentamiento) == plaza && o.vigente(t) && o.tipo == tipo && o.recurso == recurso && vale(o.precio_unitario));
+        let dejar = parada.dejar.iter().find(|l| !hay(TipoOrden::Compra, l.recurso, &|p| l.precio_min.is_some_and(|m| p >= m))).map(|l| l.recurso);
+        let recoger = parada.recoger.iter().find(|l| !hay(TipoOrden::Venta, l.recurso, &|p| l.precio_max.is_some_and(|m| p <= m))).map(|l| l.recurso);
+        dejar.or(recoger).map_or(Ok(()), |r| Err(FalloAjeno::SinOrden(r)))
+    }
+
+    /// Lo que impide comerciar en la parada de fuera en que está la caravana `c`, si es de una plaza ajena y ya no vale.
+    fn fallo_de_parada_ajena(&self, c: &Caravana, t: Instante) -> Option<FalloAjeno> {
+        let e = c.encargo.as_ref()?;
+        let faccion = self.estado.asentamientos.get(&u64::from(c.origen))?.faccion;
+        (self.destino_propio(c) == Some(false)).then(|| self.parada_ajena_vale(faccion, u64::from(e.plaza_fuera()), e.parada_fuera(), t).err()).flatten()
+    }
+
+    /// Una parada ajena que ya no vale al llegar (Comercio_Caravanas §5.8.8): avisa al dueño, cancela el encargo entero y la caravana vuelve a su origen sin estancia, donde `terminar` la deja `disponible`.
+    fn cancelar_por_parada_ajena(&mut self, t: Instante, id: u64, fallo: FalloAjeno) {
+        let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
+        let c = &mut self.estado.comercio.flota[i];
+        let origen = u64::from(c.origen);
+        let e = c.encargo.as_mut().expect("llegó con encargo");
+        (e.cancelado, e.llego_en) = (true, None);
+        let plaza = u64::from(e.plaza_fuera());
+        let (motivo, recurso) = match fallo {
+            FalloAjeno::SinAcuerdo => ("sin_acuerdo", None),
+            FalloAjeno::SinMercado => ("sin_mercado", None),
+            FalloAjeno::SinOrden(r) => ("sin_orden", Some(r)),
+        };
+        let valores = [("motivo", Some(motivo)), ("recurso", recurso.map(Recurso::nombre))].into_iter().filter_map(|(k, v)| Some((k, Dato::Texto(v?.into())))).collect();
+        let punto = self.estado.asentamientos.get(&origen).map(|a| a.posicion);
+        let datos = vec![("caravana", id as i64), ("plaza", plaza as i64)];
+        self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![origen], punto, valores, ..EventoNucleo::nuevo("comercio.encargo_cancelado", t, datos) });
+        self.salir(t, id);
     }
 
     /// `EncargarCaravana` (Comercio_Caravanas §5.8.3 y §5.8.4): la caravana comercial `disponible` queda `Esperando` en su origen con el encargo; con hora de salida espera a ella, y sin
@@ -229,7 +293,7 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `TomarOrdenADistancia` (tanda 69 §7): desde el Mercado de la plaza `plaza`, toma `cantidad` de la orden de mercado `orden` de otra plaza de una región con informe de órdenes vigente. Lanza
+    /// `TomarOrdenADistancia` (tanda 69 §7): desde el Mercado de la plaza `plaza`, toma `cantidad` (como mucho lo que le quede) de la orden de mercado `orden` de otra plaza, con acuerdo comercial (o alianza o vasallaje) con su Facción: no hace falta informe. Lanza
     /// un envío en la primera caravana libre de la plaza cuya capacidad llega, con una línea hecha con la orden y su precio como tope; la mercancía viaja y el oro no (el encargo en un mercado ajeno
     /// lo mueve la capital). La orden no se reserva: al llegar, la caravana comercia con lo que quede.
     fn tomar_orden_a_distancia(&mut self, t: Instante, p: &Peticion, plaza: u64, orden: u64, cantidad: Mil) -> Result<(), Respuesta> {
@@ -250,8 +314,10 @@ impl Nucleo {
             return Err(rechazo(rechazos::ORDEN_CANTIDAD_NO_POSITIVA, "la cantidad debe ser mayor que cero".into()));
         }
         let (destino, recurso, precio, vende_la_otra) = (u64::from(o.asentamiento), o.recurso, o.precio_unitario, o.tipo == TipoOrden::Venta);
-        if !self.plazas_con_ordenes_informadas(faccion, t).contains(&destino) {
-            return Err(rechazo(rechazos::INTEL_SIN_INFORME_DE_ORDENES, "no tienes un informe de órdenes vigente de la región de esa plaza".into()));
+        // No se pide más de lo que le queda a la orden.
+        let cantidad = cantidad.min(o.pendiente());
+        if !self.estado.comercian(faccion, self.plaza_o_rechazo(destino)?.faccion) {
+            return Err(rechazo(rechazos::ENCARGO_SIN_ACUERDO, ids::asentamiento(destino)));
         }
         let libres = self.estado.comercio.flota.iter().filter(|c| u64::from(c.origen) == plaza && c.tipo == TipoCaravana::Comercial && c.estado == EstadoCaravana::Disponible);
         let caravana = libres.filter(|c| self.capacidad_de_caravana(c) >= cantidad).map(|c| c.id).min();
@@ -348,6 +414,8 @@ impl Nucleo {
             let origen = u64::from(self.estado.comercio.caravana(id).map_or(0, |c| c.origen));
             self.emitir_propio(t, "comercio.parada_saltada", vec![origen], vec![("caravana", id as i64), ("plaza", plaza as i64)]);
             self.salir(t, id);
+        } else if let Some(fallo) = self.fallo_de_parada_ajena(c, t) {
+            self.cancelar_por_parada_ajena(t, id, fallo);
         } else {
             self.descargar(t, id);
         }

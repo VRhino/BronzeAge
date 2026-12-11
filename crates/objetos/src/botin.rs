@@ -5,31 +5,30 @@
 use crate::datos::{Entrada, Tabla};
 use base::{Mil, Rng};
 
-/// Uno de la lista, por sus probabilidades en milésimas (suman 1.000, comprobado al cargar): una sola tirada.
+/// Uno de la lista, por sus probabilidades en millonésimas (suman 1.000.000, comprobado al cargar): una sola tirada.
 pub(crate) fn uno_de(lista: &[(String, Mil)], rng: &mut Rng) -> String {
-    let mut tirada = rng.por_debajo(1000) as Mil;
+    let mut tirada = rng.por_debajo(1_000_000) as Mil;
     for (objeto, p) in lista {
         if tirada < *p {
             return objeto.clone();
         }
         tirada -= p;
     }
-    unreachable!("las probabilidades suman 1.000 (comprobado al cargar)")
+    unreachable!("las probabilidades suman 1.000.000 (comprobado al cargar)")
 }
 
 impl Tabla {
-    /// Lo que sale, en el orden de la tabla: cada entrada fija se tira por su lado (una tirada en milésimas, también la que sale siempre) y las de
-    /// `solo_si_gana` solo cuentan si `gana`; cada `unoDe` da uno, siempre. Devuelve el id del objeto y la cantidad.
+    /// Lo que sale, en el orden de la tabla: cada entrada fija se tira por su lado (una tirada en millonésimas, también la que sale siempre) y las de
+    /// `solo_si_gana` solo cuentan si `gana`. Devuelve el id del objeto y la cantidad.
     pub fn tirar(&self, gana: bool, rng: &mut Rng) -> Vec<(String, u32)> {
         let mut sale = Vec::new();
         for e in &self.0 {
             match e {
                 Entrada::Fija { objeto, cantidad, probabilidad, solo_si_gana } => {
-                    if (gana || !solo_si_gana) && (rng.por_debajo(1000) as Mil) < *probabilidad {
+                    if (gana || !solo_si_gana) && (rng.por_debajo(1_000_000) as Mil) < *probabilidad {
                         sale.push((objeto.clone(), *cantidad));
                     }
                 }
-                Entrada::UnoDe(lista) => sale.push((uno_de(lista, rng), 1)),
             }
         }
         sale
@@ -69,11 +68,12 @@ mod pruebas {
             let v = veces.get(o).copied().unwrap_or(0);
             assert!(v.abs_diff(esperado) <= esperado / 10 + 30, "{o}: {v} veces, se esperaban unas {esperado}");
         };
-        // Bandidos de nivel 3 (crisol 50 %, plano II 6 %, plano III 2 %, medallas 10 % y 5 %) más el alijo (3 crisoles, plano III 70 % o IV 30 %, medalla grande).
+        // Bandidos de nivel 3 (crisol 50 %, planos II a V 10 %, 5 %, 1 % y 0,25 %, medallas 10 % y 5 %) más el alijo (3 crisoles, los mismos planos, medalla grande).
         cerca("crisol", 5_000 + 30_000);
-        cerca("plano_2", 600);
-        cerca("plano_3", 200 + 7_000);
-        cerca("plano_4", 3_000);
+        cerca("plano_2", 1_000 + 1_000);
+        cerca("plano_3", 500 + 500);
+        cerca("plano_4", 100 + 100);
+        cerca("plano_5", 25 + 25);
         cerca("medalla_tropa_muy_pequena", 1_000);
         cerca("medalla_heroe_muy_pequena", 500);
         cerca("medalla_tropa_grande", 10_000);

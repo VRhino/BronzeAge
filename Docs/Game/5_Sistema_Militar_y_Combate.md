@@ -248,8 +248,8 @@ que la decisión duela:
 | Hueste de leva | 14 escuadrones |
 
 Ninguna sobra ni falta por poco, y ninguna admite una unidad más. La cantidad sigue siendo una estrategia
-—catorce escuadrones de leva son 350 hombres— pero se paga en suministro: esa hueste vacía un carro en marcha en unos **38
-minutos**, mientras que dos escuadrones de élite (24 hombres) aguantan unas **nueve horas** (5.13). Catorce
+—catorce escuadrones de leva son 350 hombres— pero se paga en suministro: esa hueste vacía un carro en marcha en unos **190
+minutos**, mientras que dos escuadrones de élite (24 hombres) aguantan unas **46 horas** (5.13). Catorce
 veces más alcance. **El eje de la decisión no es el poder, es el alcance.**
 
 El Liderazgo crece con el nivel del Héroe (`liderazgoBase`), igual para todos los héroes del mismo nivel: ni la tecnología ni el equipo lo cambian (la armadura no da Liderazgo).
@@ -349,7 +349,7 @@ En un choque en campo abierto **quien ordena atacar es el atacante**; el otro ba
 
 Al emboscar una caravana, el botín —la carga de los carros perdidos o el 70% de la carga, lo que quepa en el carro del ejército, 3.10— **viaja en el carro del ejército**, con dos consecuencias: cabe solo lo que quepa, y viaja y se entrega como el resto del carro —va al almacén de la plaza donde su dueño entra a vivir (5.14.6)—. El carro no puede descargarse en ruta, así que esto no lo convierte en un transporte de mercancías: para eso están las caravanas adjuntas.
 
-Un ejército puede además quedarse **estacionado** en un punto indefinidamente — aparcar en un paso de montaña para cortarlo es una jugada legítima. Estacionado consume **una décima parte** de lo que consume en marcha, pero **nunca cero** (5.13): a una décima parte, unos víveres llenos sostienen una posición diez veces más de lo que duran en marcha, y aparcar es una jugada de verdad en vez de un aplazamiento contra el hambre.
+Un ejército puede además quedarse **estacionado** en un punto indefinidamente — aparcar en un paso de montaña para cortarlo es una jugada legítima. Estacionado consume **una vigésima parte** de lo que consume en marcha (lo mismo que antes del 2026-12-11, cuando la marcha costaba la mitad), pero **nunca cero** (5.13): a una vigésima parte, unos víveres llenos sostienen una posición veinte veces más de lo que duran en marcha, y aparcar es una jugada de verdad en vez de un aplazamiento contra el hambre.
 
 ### 5.12.4 Quién defiende un asentamiento
 
@@ -397,7 +397,7 @@ Consecuencias que salen del `min` sin escribir ninguna regla más:
 
 ### 5.12.6 Cancelar la marcha
 
-Una marcha en curso **se puede cancelar en cualquier momento**, y hacerlo **detiene al ejército donde está**: queda `estacionado`, quieto, y su Líder lo dirige de nuevo cuando quiera (5.12). **No hay vuelta a casa automática**: un ejército no tiene destino fijo ni plaza a la que regrese solo, y no se teletransporta ni se desvanece; para ir a un sitio, su Líder lo lleva con sus clics.
+Una marcha en curso **se puede cancelar en cualquier momento**, y hacerlo **detiene al ejército donde está**: queda `estacionado`, quieto, y su Líder lo dirige de nuevo cuando quiera (5.12). **No hay vuelta a casa automática**: un ejército no tiene destino fijo ni plaza a la que regrese solo, y no se desvanece; para ir a un sitio, su Líder lo lleva con sus clics. **La única excepción es del héroe en su columna personal (decidido el 2026-12-11): «volver a la base»**, una acción gratuita con 24 h de enfriamiento que lo mete al instante dentro de su residencia (su plaza o su campamento de mercenarios), con su carro y sin ir a la puerta (aunque esté cerrada o la plaza esté asediada). No vale dentro de un ejército ni en una formación, ni con alguna columna persiguiéndolo ni en batalla.
 
 **Esto vale para un EJÉRCITO. Una Columna personal no cancela: rectifica** (5.12.1). Un ejército también puede rectificar —su Líder hace clic en otro punto—; cancelar es la orden de **detenerse**, distinta de cambiar de destino.
 
@@ -540,7 +540,7 @@ Hay **dos productos**, los dos **exactos en el instante de la compra**: la infor
 | Precio | **Fijo**, `INTEL.region.oro` (60), del almacén de la plaza: no depende del nivel de la plaza ni de cuántas plazas haya en la región (decisión del autor, 2026-11-08) | El mismo |
 | Freno | Un **cooldown** por Facción, región y tipo (`INTEL.region.cooldownMinutos`, 6 h) | El mismo |
 
-Entran **todas las plazas de la región menos las de tu Facción y las de una Facción en guerra con ella**: las aliadas, las vasallas, las de Facciones en paz y las de bots sí. Compra el **Rey, el Embajador o el Gobernador**, estando en la plaza; no hace falta conocer ninguna plaza antes, y **no avisa a nadie**. Con las órdenes a la vista se puede **tomar una a distancia** desde el Mercado de una plaza propia (Doc 3.13.9). Las dos compras de región se ven en la ficha de la Facción, con su caducidad y cuándo se pueden repetir. La taberna de un campamento no vende informes de región.
+Entran **todas las plazas de la región menos las de tu Facción y las de una Facción en guerra con ella**: las aliadas, las vasallas, las de Facciones en paz y las de bots sí. Compra el **Rey, el Embajador o el Gobernador**, estando en la plaza; no hace falta conocer ninguna plaza antes, y **no avisa a nadie**. El informe de órdenes es **solo para ver**: **tomar una a distancia** desde el Mercado de una plaza propia exige un acuerdo comercial con la Facción de la plaza (Doc 3.13.9). Las dos compras de región se ven en la ficha de la Facción, con su caducidad y cuándo se pueden repetir. La taberna de un campamento no vende informes de región.
 
 **Rumores (2026-11-10).** La taberna, la de una plaza **y** la de un campamento de mercenarios, tiene además un espacio de **rumores**, con los mismos compradores y la misma forma de pago que la Mirada. El primero, el de las **vetas de estaño**, cuesta **80 de oro** (`INTEL.rumores.vetasEstano`) y descubre dónde están los yacimientos de estaño de la región de relieve de la taberna: el terreno alrededor de cada uno (10 unidades) queda **explorado** para la Facción, como si una columna lo hubiera recorrido, sin ver lo que pase allí después. Si la Facción ya los tiene todos explorados, la compra se rechaza **sin cobrar**. No avisa a nadie.
 
@@ -552,7 +552,7 @@ Entran **todas las plazas de la región menos las de tu Facción y las de una Fa
 
 **Un ejército en marcha NO come del almacén de su asentamiento.** Come de los **víveres** de sus héroes. Si se queda sin comida, la moral colapsa y los soldados desertan — exactamente la misma regla del hambre que en guarnición (5.4), solo cambia de qué despensa se come.
 
-**En marcha se come un cuarto de ración** (2026-10-08, decisión del usuario; primero fue la mitad): una columna en movimiento come la cuarta parte de lo que come esa tropa en guarnición (`LOGISTICA.factorConsumoEnMarcha`), sus soldados y sus héroes; **acampada, una décima parte de eso** (`LOGISTICA.factorConsumoEstacionado`). La guarnición sigue comiendo la ración entera del almacén.
+**En marcha se come media ración** (2026-12-11, decisión del autor; fue un cuarto desde el 2026-10-08, y antes la mitad): una columna en movimiento come la mitad de lo que come esa tropa en guarnición (`LOGISTICA.factorConsumoEnMarcha`, 0,5), sus soldados y sus héroes, y **en marcha forzada, el doble de eso** (la ración entera); **acampada, una veinteava parte de eso** (`LOGISTICA.factorConsumoEstacionado`, 0,05: la parada come lo de siempre). La guarnición sigue comiendo la ración entera del almacén.
 
 Cada héroe lleva tres cosas distintas, y no se mezclan:
 
@@ -586,7 +586,7 @@ La capacidad de los víveres **no es un número elegido, es una consecuencia**. 
 
 > **Un jugador solo, con sus víveres, tiene que poder recorrer al menos un cuarto del mapa ida y vuelta con la comida que lleva.**
 
-Sobre el mapa de 2.667×2.000 eso son unas 1.333 unidades de recorrido, 44 minutos a velocidad ligera (30). La tropa prestada completa de un campamento (85 soldados, Doc 1.9b) más su héroe comen en marcha `(85 × 0.015 + 0.05) × 0.25 ≈ 0,33` por minuto: unos 14,6 en ese trayecto. Los **35** de víveres por héroe (la ración, el consumo por participante y la capacidad bajaron a la décima parte el 2026-12-05, así que la autonomía en minutos es la de antes) dan el doble de autonomía de la que exige la regla (a recalibrar con batch).
+Sobre el mapa de 2.667×2.000 eso son unas 1.333 unidades de recorrido, 44 minutos a velocidad ligera (30). La tropa prestada completa de un campamento (85 soldados, Doc 1.9b) más su héroe comen en marcha `(85 × 0.015 + 0.05) × 0.5 ≈ 0,66` por minuto: unos 29 en ese trayecto. Los **35** de víveres por héroe (la ración, el consumo por participante y la capacidad bajaron a la décima parte el 2026-12-05) llegan por poco a lo que exige la regla (a recalibrar con batch).
 
 Como la autonomía se mide en **ticks** y no en distancia, **la velocidad pasa a ser también un atributo logístico**: un ejército rápido cubre más mapa con la misma comida. Un ejército pesado tiene la mitad de alcance con el mismo carro — y por eso necesita caravanas.
 

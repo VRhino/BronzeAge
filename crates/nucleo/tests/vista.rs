@@ -869,7 +869,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_trazado_y_sus_ordenes_de_mercado_a
     assert!(!a.edificios.is_empty());
     assert!(a.almacen.is_empty() && a.poblacion.is_none() && a.cargos.is_none() && a.presentes_ids.is_empty(), "ni almacén, ni población, ni cargos, ni quién está: {a:?}");
     let Some(Cuerpo::OrdenMercado(o)) = dentro.get(&(TipoEntidad::OrdenMercado as i32, id_orden.clone())) else { panic!("la orden abierta") };
-    assert_eq!((o.asentamiento_id.as_str(), o.estado), (id_plaza.as_str(), pb::EstadoOrden::OrdenActiva as i32));
+    assert_eq!((o.asentamiento_id.as_str(), o.estado, o.apartado), (id_plaza.as_str(), pb::EstadoOrden::OrdenActiva as i32, 0), "lo apartado es de quien ve las órdenes propias");
 
     // Cancelada, deja de verse.
     x.ok("ana", Comando::CancelarOrdenMercado { orden });
@@ -1046,11 +1046,12 @@ fn la_caravana_ajena_que_vuelve_de_tu_plaza_no_se_ve_a_traves_de_la_niebla() {
     let t = x.n.ahora() + 9 * 60 * MS_POR_MINUTO;
     x.n.avanzar_hasta(t);
     let k = x.ok("admin", Comando::CrearCaravana { asentamiento: suya }).creadas[0];
-    x.ok("admin", Comando::ReservarCaravana { caravana: k, reservada: true });
     x.ok("admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
     x.ok("admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
     x.ok("admin", Comando::DarRecursos { asentamiento: suya, recurso: Cobre, cantidad: 100_000 });
-    x.ok("admin", Comando::PrepararCaravana { caravana: k, destino: plaza, carga: vec![(Cobre, 10_000)], salir_en: None, escolta: None });
+    // Entre Facciones distintas la caravana solo lleva carga por un trueque: el reparto la manda a la plaza de F1.
+    let trueque = x.ok("admin", Comando::ProponerTrueque { a: suya, b: plaza, lineas_a: vec![(Cobre, 10_000)], lineas_b: vec![(Madera, 1_000)] }).creadas[0];
+    x.ok("admin", Comando::AceptarTrueque { acuerdo: trueque });
     for _ in 0..(3 * 24 * 6) {
         if x.n.caravana(k).is_some_and(|c| c.estado == EstadoCaravana::Retornando) {
             break;

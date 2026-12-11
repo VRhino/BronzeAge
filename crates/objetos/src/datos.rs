@@ -1,6 +1,6 @@
 //! El catálogo de los objetos del héroe. Fuente única: los bloques `<!-- parametros:NOMBRE -->` de `Docs/Mechanics/Objetos_Del_Heroe.md` (`OBJETOS`,
 //! `CLASES_HEROE` y `BOTIN_OBJETOS`), incrustados en el binario. Las cifras de combate y los precios son enteros en los datos; las probabilidades,
-//! decimales, pasan una sola vez a milésimas (`Mil`). Al cargar se comprueba lo que las reglas dan por hecho (`Catalogo::cargar`), con pánico y mensaje.
+//! decimales, pasan una sola vez a millonésimas (`Mil`, las probabilidades). Al cargar se comprueba lo que las reglas dan por hecho (`Catalogo::cargar`), con pánico y mensaje.
 
 use crate::equipo::Equipo;
 use crate::inventario::Pieza;
@@ -38,11 +38,11 @@ fn lista<'a>(v: &'a Value, k: &str) -> &'a Vec<Value> {
     campo(v, k).as_array().unwrap_or_else(|| panic!("«{k}» no es una lista en {v}"))
 }
 
-/// Una probabilidad decimal (0,002 como mínimo) a milésimas, que tiene que ser exacta y estar en (0, 1].
+/// Una probabilidad decimal (0,000001 como mínimo) a millonésimas, que tiene que ser exacta y estar en (0, 1].
 fn probabilidad(v: &Value) -> Mil {
     let p = campo(v, "probabilidad").as_f64().unwrap_or_else(|| panic!("«probabilidad» no es un número en {v}"));
-    let m = (p * 1000.0).round();
-    assert!((p * 1000.0 - m).abs() < 1e-6 && m > 0.0 && m <= 1000.0, "la probabilidad {p} no es una milésima en (0, 1]");
+    let m = (p * 1e6).round();
+    assert!((p * 1e6 - m).abs() < 1e-6 && m > 0.0 && m <= 1e6, "la probabilidad {p} no es una millonésima en (0, 1]");
     m as Mil
 }
 
@@ -216,7 +216,7 @@ pub enum Consumo {
     ExperienciaTropa(i64),
     /// Un porcentaje de la experiencia que pide el nivel del héroe (`experienciaHeroePct`).
     ExperienciaHeroePct(i64),
-    /// Una montura al azar (`monturaDe`, el cofre de monturas): una de la lista, con su probabilidad en milésimas, que suman 1.000.
+    /// Una montura al azar (`monturaDe`, el cofre de monturas): una de la lista, con su probabilidad en millonésimas, que suman 1.000.000.
     MonturaDe(Vec<(String, Mil)>),
 }
 
@@ -275,10 +275,8 @@ pub struct Clase {
 /// Una entrada de una tabla de `BOTIN_OBJETOS`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entrada {
-    /// `cantidad` de ese objeto con esa probabilidad (milésimas); con `solo_si_gana`, solo al que gana.
+    /// `cantidad` de ese objeto con esa probabilidad (millonésimas); con `solo_si_gana`, solo al que gana.
     Fija { objeto: String, cantidad: u32, probabilidad: Mil, solo_si_gana: bool },
-    /// Uno de la lista, siempre (`unoDe`), con su probabilidad en milésimas, que suman 1.000.
-    UnoDe(Vec<(String, Mil)>),
 }
 
 /// Una tabla de botín: cada entrada se tira por su lado (Objetos_Del_Heroe §3.7).
@@ -371,7 +369,7 @@ fn uno_de(v: &Value, k: &str, objetos: &BTreeMap<String, Ficha>) -> Vec<(String,
     for (o, _) in &l {
         assert!(objetos.contains_key(o), "«{k}» nombra el objeto «{o}», que no existe");
     }
-    assert_eq!(l.iter().map(|e| e.1).sum::<Mil>(), 1000, "las probabilidades de «{k}» no suman 1");
+    assert_eq!(l.iter().map(|e| e.1).sum::<Mil>(), 1_000_000, "las probabilidades de «{k}» no suman 1");
     l
 }
 
@@ -381,9 +379,6 @@ fn tabla(v: &Value, objetos: &BTreeMap<String, Ficha>) -> Tabla {
             .unwrap_or_else(|| panic!("una tabla de botín es una lista: {v}"))
             .iter()
             .map(|e| {
-                if e.get("unoDe").is_some() {
-                    return Entrada::UnoDe(uno_de(e, "unoDe", objetos));
-                }
                 let objeto = texto(e, "objeto");
                 assert!(objetos.contains_key(&objeto), "el botín nombra el objeto «{objeto}», que no existe");
                 let solo_si_gana = campo(e, "soloSiGana").as_bool().unwrap_or_else(|| panic!("«soloSiGana» no es un sí o no en {e}"));
@@ -602,11 +597,14 @@ mod pruebas {
     }
 
     #[test]
-    fn las_probabilidades_pasan_a_milesimas() {
+    fn las_probabilidades_pasan_a_millonesimas() {
         let c = Catalogo::cargar();
-        assert_eq!(c.botin.unity.0[5], Entrada::Fija { objeto: "plano_5".into(), cantidad: 1, probabilidad: 2, solo_si_gana: false }, "0,002 es la más pequeña");
-        assert_eq!(c.botin.alijo.0[1], Entrada::UnoDe(vec![("plano_3".into(), 700), ("plano_4".into(), 300)]));
-        assert_eq!(c.objetos["cofre_monturas"].tipo, Tipo::Consumible(Consumo::MonturaDe(vec![("montura_escita".into(), 700), ("montura_tesalia".into(), 250), ("montura_nisea".into(), 50)])));
+        assert_eq!(c.botin.unity.0[5], Entrada::Fija { objeto: "plano_5".into(), cantidad: 1, probabilidad: 2_000, solo_si_gana: false }, "0,002 en millonésimas");
+        let planos: Vec<_> = c.botin.alijo.0.iter().map(|Entrada::Fija { objeto, probabilidad, .. }| (objeto.as_str(), *probabilidad)).filter(|(o, _)| o.starts_with("plano")).collect();
+        assert_eq!(planos, [("plano_2", 100_000), ("plano_3", 50_000), ("plano_4", 10_000), ("plano_5", 2_500)], "el alijo da cada plano por su lado");
+        let bandidos3: Vec<_> = c.botin.bandidos[&3].0.iter().map(|Entrada::Fija { objeto, probabilidad, .. }| (objeto.as_str(), *probabilidad)).filter(|(o, _)| o.starts_with("plano")).collect();
+        assert_eq!(bandidos3, [("plano_2", 100_000), ("plano_3", 50_000), ("plano_4", 10_000), ("plano_5", 2_500)]);
+        assert_eq!(c.objetos["cofre_monturas"].tipo, Tipo::Consumible(Consumo::MonturaDe(vec![("montura_escita".into(), 700_000), ("montura_tesalia".into(), 250_000), ("montura_nisea".into(), 50_000)])));
         assert_eq!(c.botin.bandidos.keys().copied().collect::<Vec<_>>(), vec![1, 2, 3]);
     }
 

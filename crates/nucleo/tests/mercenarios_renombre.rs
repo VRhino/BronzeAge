@@ -609,6 +609,13 @@ fn un_permanente_despedido_y_vuelto_a_firmar_no_cuenta_los_dias_del_contrato_ant
 
 // ───────────────────────────── Escoltar ─────────────────────────────
 
+/// Una segunda plaza de la Facción 1, donde puede llegar una caravana sin encargo (solo va a plazas de su Facción).
+fn hermana(e: &mut E, m: &M) -> u64 {
+    mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
+    let sitio = sitio_rico(&e.n, &m.0, 0, 1);
+    fundar(&mut e.n, "fundador-2", 1, sitio)
+}
+
 /// Los Mercados de las dos plazas en pie y una caravana de la Facción 1 con un buey, fuera del reparto automático.
 fn caravana_para_comerciar(e: &mut E) -> u64 {
     let (plaza, ajena) = (e.plaza, e.ajena);
@@ -634,7 +641,8 @@ fn una_caravana_que_llega_da_el_renombre_de_la_escolta_y_cuenta_buen_camino_a_qu
     // El escolta cede una milicia a la caravana; en el segundo caso, antes de que salga el Rey le manda otra cosa y ya no la guarda.
     for cambia_de_orden in [false, true] {
         let mut e = E::nuevo(m);
-        let (rey, plaza, ajena) = (e.rey, e.plaza, e.ajena);
+        let (rey, plaza) = (e.rey, e.plaza);
+        let hermana = hermana(&mut e, m);
         let k = caravana_para_comerciar(&mut e);
         let bot = e.bot("bot-1");
         e.contrata(rey, bot, Trabajo::Escoltar, Objetivo::Caravana(k), 7);
@@ -649,7 +657,7 @@ fn una_caravana_que_llega_da_el_renombre_de_la_escolta_y_cuenta_buen_camino_a_qu
         let (d, antes) = (e.datos(), e.del_contrato(bot));
         assert_eq!(antes, d.plazo(7).unwrap().renombre);
 
-        mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: ajena, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
+        mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: hermana, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
         let sale = e.n.ahora() + 2 * MIN; // la preparación mínima, aunque sea de un carro (bloque E, 2026-11-23)
         e.n.avanzar_hasta(sale);
         let llegada = e.n.caravana(k).and_then(|c| c.plan.as_ref()?.fin()).expect("sale y viaja");
@@ -945,7 +953,8 @@ fn con_unity_la_escolta_cedida_que_defiende_su_caravana_y_gana_cobra_la_defensa(
     let m = con_mundo!();
     let mut e = E::sobre(m, mc::nucleo_con(m, |r| r.batallas_en_unity = true));
     mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
-    let (rey, plaza, ajena) = (e.rey, e.plaza, e.ajena);
+    let (rey, plaza) = (e.rey, e.plaza);
+    let hermana = hermana(&mut e, m);
     let k = caravana_para_comerciar(&mut e);
     let bot = e.bot("bot-1");
     e.contrata(rey, bot, Trabajo::Escoltar, Objetivo::Caravana(k), 7);
@@ -953,7 +962,7 @@ fn con_unity_la_escolta_cedida_que_defiende_su_caravana_y_gana_cobra_la_defensa(
     mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
     let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
     mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
-    mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: ajena, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
+    mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: hermana, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
     let sale = e.n.ahora() + 2 * MIN;
     e.n.avanzar_hasta(sale + 30 * MIN);
     let donde = e.n.caravana(k).and_then(|c| c.plan.as_ref()?.posicion_en(e.n.ahora())).expect("viaja");
