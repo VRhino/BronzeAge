@@ -668,6 +668,7 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
         ("edificio.prioridad", eco(|e| e.edificios[1].prioridad += 1)),
         ("edificio.nivel_interno", eco(|e| e.edificios[1].nivel_interno += 1)),
         ("edificio.mejora", eco(|e| e.edificios[1].mejora = Some(Mejora { nivel_objetivo: 2, completa_en: 1 }))),
+        ("edificio.mejora_en_cola", eco(|e| e.edificios[1].mejora_en_cola = true)),
         ("edificio.danado", eco(|e| e.edificios[1].danado = true)),
         ("edificio.fuente", eco(|e| e.edificios[1].fuente = Some(Fuente::Parcela(2)))),
         ("edificio.pausado_por_almacen", eco(|e| e.edificios[1].pausado_por_almacen = true)),

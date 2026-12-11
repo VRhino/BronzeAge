@@ -32,7 +32,7 @@ impl Nucleo {
     /// (`Nucleo::version_interior`).
     fn huella_de_plaza(&self, a: &Asentamiento) -> String {
         let (e, eco) = (&self.estado, &a.economia);
-        let edificios: Vec<_> = eco.edificios.iter().map(|b| (b.id, b.tipo, b.estado, b.completa_en, b.prioridad, b.nivel_interno, b.mejora, b.danado, b.fuente)).collect();
+        let edificios: Vec<_> = eco.edificios.iter().map(|b| (b.id, b.tipo, b.estado, b.completa_en, b.prioridad, b.nivel_interno, b.mejora, b.mejora_en_cola, b.danado, b.fuente)).collect();
         // La zona se recorta contra las vecinas con las que se toca: cuentan sus radios.
         let vecinas: Vec<_> = e.contactos.iter().filter_map(|&(x, y)| if x == a.id { Some(y) } else { (y == a.id).then_some(x) }).filter_map(|o| e.asentamientos.get(&o).map(|o| (o.id, o.radio))).collect();
         let residentes: Vec<u64> = e.militar.residentes_de(a.id).map(|h| h.heroe.id).collect();

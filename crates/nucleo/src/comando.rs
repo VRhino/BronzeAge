@@ -3483,7 +3483,6 @@ pub mod rechazos {
     /// El edificio no tiene obra en curso que cancelar: ni en construcción ni mejorándose (2026-11-06).
     pub const OBRA_NO_ESTA_EN_CURSO: &str = "obra.no_esta_en_curso";
     pub const OBRA_NO_MEJORABLE: &str = "obra.no_mejorable";
-    pub const OBRA_SIN_CUADRILLA: &str = "obra.sin_cuadrilla";
     /// La Maravilla o la estatua piden más prestigio del que tiene la Facción (tanda 69 §13).
     pub const OBRA_PRESTIGIO_INSUFICIENTE: &str = "obra.prestigio_insuficiente";
     /// La estatua solo se levanta en la capital de la Facción (tanda 69 §13).
