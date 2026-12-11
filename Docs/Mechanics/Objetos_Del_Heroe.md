@@ -315,20 +315,23 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
   "bandidos": {
     "1": [
       {"objeto": "crisol", "cantidad": 1, "probabilidad": 0.25, "soloSiGana": false},
-      {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.12, "soloSiGana": false},
+      {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
       {"objeto": "medalla_tropa_muy_pequena", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
       {"objeto": "medalla_heroe_muy_pequena", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false}
     ],
     "2": [
       {"objeto": "crisol", "cantidad": 1, "probabilidad": 0.35, "soloSiGana": false},
-      {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.15, "soloSiGana": false},
+      {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
+      {"objeto": "plano_3", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false},
       {"objeto": "medalla_tropa_muy_pequena", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
       {"objeto": "medalla_heroe_muy_pequena", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false}
     ],
     "3": [
       {"objeto": "crisol", "cantidad": 1, "probabilidad": 0.5, "soloSiGana": false},
-      {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.06, "soloSiGana": false},
-      {"objeto": "plano_3", "cantidad": 1, "probabilidad": 0.02, "soloSiGana": false},
+      {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
+      {"objeto": "plano_3", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false},
+      {"objeto": "plano_4", "cantidad": 1, "probabilidad": 0.01, "soloSiGana": false},
+      {"objeto": "plano_5", "cantidad": 1, "probabilidad": 0.0025, "soloSiGana": false},
       {"objeto": "medalla_tropa_muy_pequena", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
       {"objeto": "medalla_heroe_muy_pequena", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false}
     ]
@@ -351,7 +354,10 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
   ],
   "alijo": [
     {"objeto": "crisol", "cantidad": 3, "probabilidad": 1, "soloSiGana": false},
-    {"unoDe": [{"objeto": "plano_3", "probabilidad": 0.7}, {"objeto": "plano_4", "probabilidad": 0.3}]},
+    {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
+    {"objeto": "plano_3", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false},
+    {"objeto": "plano_4", "cantidad": 1, "probabilidad": 0.01, "soloSiGana": false},
+    {"objeto": "plano_5", "cantidad": 1, "probabilidad": 0.0025, "soloSiGana": false},
     {"objeto": "medalla_tropa_grande", "cantidad": 1, "probabilidad": 1, "soloSiGana": false}
   ]
 }
