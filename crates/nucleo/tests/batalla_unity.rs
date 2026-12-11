@@ -889,13 +889,15 @@ async fn fundacion_interceptada(m: &M) -> (Nucleo, u64, Mercancia) {
     (n, col, costo)
 }
 
-/// Los materiales de la Caravana de Fundación que se pierde son botín del ejército que la gana, hasta donde le quepa: aquí le caben enteros (más la chatarra de los carreteros caídos, como en toda batalla).
+/// El carro de la Caravana de Fundación que se pierde pasa a una caravana nueva del ejército que la gana, con sus materiales dentro (DISENO_CARAVANAS §11): no se vuelcan a la carga del ejército.
 #[tokio::test]
-async fn la_fundacion_perdida_da_sus_materiales_al_ejercito_que_la_gana() {
+async fn la_fundacion_perdida_da_su_carro_con_sus_materiales_al_ejercito_que_la_gana() {
     let m = con_mundo!();
     let (n, col, costo) = fundacion_interceptada(m).await;
-    let carga = &n.ejercito(col).unwrap().columna.carga;
-    assert!(costo.iter().all(|(r, &c)| carga.get(r) == Some(&c)), "zed carga lo que costó: {carga:?} frente a {costo:?}");
+    let e = n.ejercito(col).unwrap();
+    let robada: Vec<_> = e.caravanas_adjuntas.iter().filter_map(|&k| n.caravana(k)).collect();
+    assert_eq!((robada.len(), robada[0].carros.len(), &robada[0].contenido), (1, 1, &costo), "zed lleva una caravana nueva con el carro y lo que costó");
+    assert!(costo.keys().all(|r| e.columna.carga.get(r).is_none_or(|&c| c < costo[r])), "los materiales no van a la carga del ejército: {:?}", e.columna.carga);
 }
 
 // ───────────────────────────── Informe de inspección ─────────────────────────────

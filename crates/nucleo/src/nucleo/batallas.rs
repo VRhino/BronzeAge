@@ -1397,7 +1397,7 @@ impl Nucleo {
         let defendidas: Vec<u64> = match &b.ticket.contexto {
             Contexto::Asedio { asentamiento } => vec![u64::from(*asentamiento)],
             Contexto::SaqueoPueblo { pueblo, .. } => self.pueblo(*pueblo).map(|(madre, _)| madre).into_iter().collect(),
-            Contexto::Caravana { caravanas, .. } => caravanas.iter().filter_map(|k| self.estado.comercio.caravana(k.id)).map(|k| u64::from(k.origen)).collect(),
+            Contexto::Caravana { caravanas, .. } => caravanas.iter().filter(|k| k.lado == Lado::Defensor).filter_map(|k| self.estado.comercio.caravana(k.id)).map(|k| u64::from(k.origen)).collect(),
             _ => vec![],
         };
         let atacados = self.objetivos_atacados(&b);
@@ -1689,55 +1689,50 @@ impl Nucleo {
         }
     }
 
-    /// Una batalla de caravana acaba (DISENO_CARAVANAS §6 y §7). Sin empate, el bando que pierde entrega la mitad de su carro, que se reparte entre las columnas del que gana. Cada carro
-    /// va al bando que dice `objetivos` (el que no se nombra se queda con su dueño); lo de un bando va a su ejército inicial (o al siguiente). La Caravana de Fundación que pierde
-    /// su carro se destruye entera y sus materiales caben, hasta donde quepan, en el carro del ejército que la gana. Los carros comerciales robados forman una caravana nueva enganchada a ese
-    /// ejército. Si el bando que gana no tiene ejército (los bandidos), todo se destruye.
+    /// Una batalla de caravana acaba (DISENO_CARAVANAS §6, §7 y §11). La carga va dentro de los carros: el bando que pierde no entrega la mitad de la de su ejército, solo cambian de manos los
+    /// carros, cada uno con lo suyo, y disputa o aguante no cambian nada (sin el 70 % ni carro salvado). Cada carro va al bando que dice `objetivos` (el que no se nombra se queda con su dueño); lo de
+    /// un bando va a su ejército inicial (o al siguiente) como una caravana nueva con todos sus carros: los comerciales robados y el carro de la de fundación, con sus materiales, cuya caravana deja de existir.
+    /// Sin ejército que los reciba, véase [`Nucleo::enganchar_robadas`]. Los bandidos destruyen lo que se llevan. La escolta cedida solo cae a 0 si su bando pierde de verdad.
     fn consecuencias_de_caravana(&mut self, t: Instante, b: &Batalla, res: &ResultadoDeBatalla, carros: &[(u64, usize, Lado)]) {
-        let Contexto::Caravana { caravanas, modalidad, .. } = &b.ticket.contexto else { return };
-        if !res.empate {
-            let mut robado = Mercancia::new();
-            for c in self.columnas_del_bando(b, res.ganador.otro()) {
-                self.perder_la_mitad_del_carro(c).into_iter().for_each(|(r, n)| sumar(&mut robado, r, n));
-            }
-            let ganadoras = self.columnas_del_bando(b, res.ganador);
-            self.repartir_en_columnas(&ganadoras, &robado);
-        }
+        let Contexto::Caravana { caravanas, punto, .. } = &b.ticket.contexto else { return };
+        // Lo que se lleva cada bando: sus carros y la carga que llevan.
+        let mut botin: Vec<(Lado, Vec<comercio::caravana::Carro>, Mercancia)> = vec![];
         for k in caravanas {
             let gana = |i: usize| carros.iter().find(|&&(c, j, _)| c == k.id && j == i).map_or(k.lado, |&(_, _, l)| l);
             let perdidos: Vec<usize> = (0..k.carros).filter(|&i| gana(i) != k.lado).collect();
             if perdidos.is_empty() {
                 continue;
             }
-            let receptor = self.ejercito_inicial(b, k.lado.otro());
-            match k.clase {
-                ClaseCaravana::Fundacion => {
-                    let materiales = self.destruir_fundacion_perdida(t, k.id);
-                    if let Some(r) = receptor {
-                        self.repartir_en_columnas(&[r], &materiales);
-                    }
-                }
-                ClaseCaravana::Comercial => {
-                    let Some((antes, escolta)) = self.estado.comercio.caravana(k.id).map(|c| (c.carros.clone(), c.escolta.iter().map(|e| e.id).collect::<Vec<_>>())) else { continue };
-                    // La escolta cae con los carros que pierde: queda a 0 (Doc 5.15.5) y `caer_caravana` la devuelve al campamento de su héroe.
+            let quien = k.lado.otro();
+            let (robados, carga) = if k.clase == ClaseCaravana::Fundacion || self.estado.fundacion.caravanas.contains_key(&k.id) {
+                // El carro de la de fundación no tiene tipo ni animal propios: pasa a ser uno básico con buey, para que la caravana nueva se pueda mover.
+                let materiales = self.destruir_fundacion_perdida(t, k.id);
+                (vec![comercio::caravana::Carro { tipo: comercio::caravana::TipoCarro::Basico, animal: Some(comercio::caravana::Animal::Buey) }], materiales)
+            } else {
+                let Some((antes, escolta)) = self.estado.comercio.caravana(k.id).map(|c| (c.carros.clone(), c.escolta.iter().map(|e| e.id).collect::<Vec<_>>())) else { continue };
+                // La escolta cae (Doc 5.15.5, queda a 0 y `caer_caravana` la devuelve al campamento de su héroe) solo si su bando pierde de verdad: no por perder un carro en un empate o una victoria.
+                if !res.empate && res.ganador != k.lado {
                     for id in escolta {
                         if let Some(s) = self.escuadra_mut(id) {
                             s.cantidad = 0;
                         }
                     }
-                    let perdidos: Vec<usize> = perdidos.into_iter().filter(|&i| i < antes.len()).collect();
-                    let mut robados: Vec<_> = perdidos.iter().map(|&i| antes[i].clone()).collect();
-                    let p = self.caer_caravana(t, k.id, *modalidad, Some(&perdidos));
-                    // En un aguante el primer carro con tracción se salva si se iban todos los que la tienen: no se lo lleva nadie.
-                    if robados.len() > p.carros_perdidos {
-                        let salvado = perdidos.iter().copied().filter(|&i| antes[i].animal.is_some()).min().unwrap_or(0);
-                        robados.remove(perdidos.iter().position(|&i| i == salvado).unwrap_or(0));
-                    }
-                    if let Some(r) = receptor {
-                        self.enganchar_robadas(t, r, robados, p.carga_perdida);
-                    }
                 }
+                let perdidos: Vec<usize> = perdidos.into_iter().filter(|&i| i < antes.len()).collect();
+                let robados: Vec<_> = perdidos.iter().map(|&i| antes[i].clone()).collect();
+                let p = self.caer_caravana(t, k.id, Modalidad::Disputa, Some(&perdidos));
+                (robados, p.carga_perdida)
+            };
+            match botin.iter_mut().find(|(l, ..)| *l == quien) {
+                Some((_, cs, m)) => {
+                    cs.extend(robados);
+                    carga.into_iter().for_each(|(r, n)| sumar(m, r, n));
+                }
+                None => botin.push((quien, robados, carga)),
             }
+        }
+        for (lado, carros, carga) in botin {
+            self.enganchar_robadas(t, b, lado, *punto, carros, carga);
         }
     }
 
@@ -1746,30 +1741,34 @@ impl Nucleo {
         self.columnas_del_bando(b, lado).into_iter().find(|c| self.estado.ejercitos[c].columna.tipo == TipoColumna::Ejercito)
     }
 
-    /// Los carros comerciales robados con su carga son una caravana nueva enganchada al ejército `ejercito`, con la plaza de origen de su Facción más cercana a donde está.
-    /// shortcut: no se guarda de qué plaza se movilizó el ejército, se usa siempre la más cercana de su Facción; sin Facción o sin plazas (el origen es obligatorio) se destruyen, cuando el modelo admita caravanas sin origen.
-    fn enganchar_robadas(&mut self, t: Instante, ejercito: u64, carros: Vec<comercio::caravana::Carro>, carga: Mercancia) {
-        let e = &self.estado.ejercitos[&ejercito];
-        let (aqui, faccion) = (e.posicion_en(t), e.columna.faccion);
-        let Some(origen) = self.estado.asentamientos.iter().filter(|(_, a)| Some(a.faccion) == faccion).min_by_key(|&(&id, a)| (a.posicion.dist2(aqui), id)).map(|(&id, _)| id) else { return };
+    /// Los carros robados, con lo que llevan, son una caravana nueva del bando `lado`: enganchada a su ejército inicial (o al siguiente) con el origen en la plaza de su Facción más cercana a donde está.
+    /// Sin ejército (se fue y no queda otro, o es una caravana sola) queda parada en esa plaza, que está en la Facción del bando. Los bandidos (sin Facción) lo destruyen.
+    /// shortcut: no se guarda de qué plaza se movilizó el ejército, se usa siempre la más cercana de su Facción; si la Facción no tiene plazas se destruyen (el origen de una caravana comercial es una plaza
+    /// y sus lectores la dan por existente), cuando el modelo admita un campamento de mercenarios como origen de una caravana.
+    fn enganchar_robadas(&mut self, t: Instante, b: &Batalla, lado: Lado, punto: Punto, carros: Vec<comercio::caravana::Carro>, carga: Mercancia) {
+        let ejercito = self.ejercito_inicial(b, lado);
+        let (aqui, faccion) = match ejercito {
+            Some(c) => (self.estado.ejercitos[&c].posicion_en(t), self.estado.ejercitos[&c].columna.faccion),
+            None => (punto, b.ticket.bando(lado).faccion),
+        };
+        let Some((origen, plaza)) = self.estado.asentamientos.iter().filter(|(_, a)| faccion.is_some() && Some(a.faccion) == faccion).min_by_key(|&(&id, a)| (a.posicion.dist2(aqui), id)).map(|(&id, a)| (id, a.posicion)) else { return };
         let id = self.estado.comercio.siguiente_caravana;
         self.estado.comercio.siguiente_caravana += 1;
-        let mut k = comercio::caravana::Caravana::nueva(id, super::mercado::id32(origen), aqui);
+        let mut k = comercio::caravana::Caravana::nueva(id, super::mercado::id32(origen), if ejercito.is_some() { aqui } else { plaza });
         (k.carros, k.contenido) = (carros, carga);
-        k.adjuntar().expect("nace disponible");
-        let libre = self.capacidad_de_caravana(&k);
-        let sobra = militar::sacar_lo_que_sobra(&mut k.contenido, libre);
+        if ejercito.is_some() {
+            k.adjuntar().expect("nace disponible");
+        }
         self.estado.comercio.flota.push(k);
-        // Lo que no cabe en los carros robados va al carro del ejército, hasta donde quepa.
-        self.repartir_en_columnas(&[ejercito], &sobra);
+        self.tr.tocar(Clase::Caravana, id);
+        self.tr.tocar(Clase::Asentamiento, origen);
+        let Some(ejercito) = ejercito else { return };
         let e = self.estado.ejercitos.get_mut(&ejercito).expect("existe");
         e.caravanas_adjuntas.push(id);
         e.caravanas_adjuntas.sort_unstable();
         e.version = self.estado.version;
         // La columna sigue apartada por la batalla: su marcha se reescala sola en `reponer_columna`.
-        self.tr.tocar(Clase::Caravana, id);
         self.tr.tocar(Clase::Ejercito, ejercito);
-        self.tr.tocar(Clase::Asentamiento, origen);
         self.evento("ejercito.caravana_adjuntada", t, ejercito, None, vec![("caravana", id as i64), ("robada", 1)]);
     }
 
