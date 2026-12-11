@@ -807,6 +807,10 @@ impl Ctx<'_> {
             Cuerpo::MoverCarroCaravana(o) => {
                 Comando::MoverCarro { de: self.caravana(&o.desde_caravana_id)?, a: self.caravana(&o.hacia_caravana_id)?, carro: self.entero_u32(o.carro_indice, "índice de carro")? }
             }
+            Cuerpo::QuitarCarroCaravana(o) => Comando::QuitarCarro { caravana: self.caravana(&o.caravana_id)?, carro: self.entero_u32(o.carro_indice, "índice de carro")? },
+            Cuerpo::AsignarCarroLibre(o) => Comando::AsignarCarroLibre { caravana: self.caravana(&o.caravana_id)?, carro: self.entero_u32(o.carro_indice, "índice de carro")? },
+            Cuerpo::DestruirCarroLibre(o) => Comando::DestruirCarroLibre { asentamiento: self.plaza(&o.asentamiento_id)?, carro: self.entero_u32(o.carro_indice, "índice de carro")? },
+            Cuerpo::DisolverCaravana(o) => Comando::DisolverCaravana { caravana: self.caravana(&o.caravana_id)? },
             Cuerpo::ReservarCaravana(o) => Comando::ReservarCaravana { caravana: self.caravana(&o.caravana_id)?, reservada: o.reservada },
             Cuerpo::RenombrarCaravana(o) => Comando::RenombrarCaravana { caravana: self.caravana(&o.caravana_id)?, nombre: o.nombre.clone() },
             Cuerpo::PrepararCaravana(o) => {

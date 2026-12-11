@@ -21,7 +21,7 @@ use asentamiento::pueblos::{EstadoPueblo, Pueblo};
 use asentamiento::{Almacen, Recurso};
 use base::Mil;
 use combate::ciclo::{Batalla, EstadoBatalla};
-use comercio::caravana::{Animal, Caravana, EstadoCaravana, TipoCaravana, TipoCarro};
+use comercio::caravana::{Animal, Caravana, Carro, EstadoCaravana, TipoCaravana, TipoCarro};
 use comercio::encargo::{Encargo, Fase, Modo, Parada, Punta};
 use comercio::orden_mercado::{EstadoOrden, OrdenMercado, TipoOrden};
 use comercio::trueque::{AcuerdoTrueque, EstadoTrueque, Linea};
@@ -568,6 +568,19 @@ pub fn caravana_de_fundacion(n: &Nucleo, c: &crate::estado_fundacion::CaravanaFu
 }
 
 /// La caravana, con su estado en el contrato (una en batalla muestra el que tenía) y su carga entera: es de la Facción o la lleva una columna propia.
+/// Un carro tal como lo ve el contrato: la caravana lo lleva y la plaza lo guarda libre.
+pub(super) fn carro(k: &Carro) -> pb::CarroCaravana {
+    pb::CarroCaravana {
+        tipo_carro: if k.tipo == TipoCarro::Basico { "basico" } else { "reforzado" }.into(),
+        animal: k.animal.map(|a| match a {
+            Animal::Buey => "buey",
+            Animal::Caballo => "caballo",
+            Animal::Camello => "camello",
+        }
+        .to_owned()),
+    }
+}
+
 pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
     let (e, t) = (n.estado(), n.ahora());
     let faccion = e.asentamientos.get(&u64::from(c.origen)).map(|a| ids::faccion(a.faccion));
@@ -603,15 +616,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
         carros: c
             .carros
             .iter()
-            .map(|k| pb::CarroCaravana {
-                tipo_carro: if k.tipo == TipoCarro::Basico { "basico" } else { "reforzado" }.into(),
-                animal: k.animal.map(|a| match a {
-                    Animal::Buey => "buey",
-                    Animal::Caballo => "caballo",
-                    Animal::Camello => "camello",
-                }
-                .to_owned()),
-            })
+            .map(carro)
             .collect(),
         escolta_ids: c.escolta.iter().map(|s| ids::escuadra(s.id)).collect(),
         escolta: c

@@ -80,4 +80,5 @@ cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     mantenimiento,
     mano_de_obra,
     extraccion_con_todos,
+    carros_libres,
 ]);

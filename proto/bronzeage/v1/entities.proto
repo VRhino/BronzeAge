@@ -697,6 +697,9 @@ message Asentamiento {
   // Granja con la fertilidad de la zona y el Edicto de Cosecha, la Leñera con la densidad de su parcela, sin el tope del almacén. Lo que rinden de verdad es esto por
   // `mano_de_obra.ratio_pesants`. Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   Cantidades extraccion_con_todos = 79;
+  // Los carros libres de la plaza (2026-12-11): los que quitó de sus caravanas y ninguna lleva, con su animal; su índice es el de `OrdenAsignarCarroLibre` y `OrdenDestruirCarroLibre`.
+  // Cuentan en el cupo de carros. Interior, como `flota_ids`.
+  repeated CarroCaravana carros_libres = 82;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
