@@ -99,6 +99,12 @@ pub enum ErrorDiplomacia {
     GuerraNoSeRompe,
     /// Un vasallaje lo libera la señora; la vasalla solo puede rebelarse.
     SoloLaSenora,
+    /// El acuerdo comercial no se firma ni se acepta con el par en guerra.
+    EnGuerra,
+    /// Ya hay un acuerdo comercial firmado entre las dos.
+    YaHayAcuerdo,
+    /// No hay acuerdo comercial entre las dos que romper.
+    SinAcuerdo,
 }
 
 /// Una guerra recién declarada: una relación por Facción alcanzada (la primera, la del objetivo directo), y las arrastradas por vasallaje.
@@ -151,6 +157,8 @@ pub struct Relaciones {
     activa: BTreeMap<(FaccionId, FaccionId), RelacionId>,
     /// Vasalla → su vasallaje activo: `senora_de` en O(log n) (lo pregunta el paso de minuto de cada plaza por el tributo, 5D).
     senora: BTreeMap<FaccionId, RelacionId>,
+    /// Los acuerdos comerciales firmados (Diseño de comercio y caravanas §4): por par, desde cuándo. Conviven con la relación activa del par (menos con la guerra) y no caducan.
+    acuerdos: BTreeMap<(FaccionId, FaccionId), Instante>,
 }
 
 impl Relaciones {
@@ -203,6 +211,26 @@ impl Relaciones {
         self.tipo_entre(a, b) == Some(TipoRelacion::Guerra)
     }
 
+    /// El acuerdo comercial firmado entre las dos, con su fecha.
+    pub fn acuerdo_entre(&self, a: FaccionId, b: FaccionId) -> Option<Instante> {
+        self.acuerdos.get(&par(a, b)).copied()
+    }
+
+    /// Los acuerdos comerciales de una Facción: con quién y desde cuándo, en orden de par.
+    pub fn acuerdos_de(&self, f: FaccionId) -> impl Iterator<Item = (FaccionId, Instante)> + '_ {
+        self.acuerdos.iter().filter(move |((a, b), _)| *a == f || *b == f).map(move |(&(a, b), &desde)| (if a == f { b } else { a }, desde))
+    }
+
+    /// Todos los acuerdos comerciales, por par, para la foto.
+    pub fn acuerdos(&self) -> impl Iterator<Item = (FaccionId, FaccionId, Instante)> + '_ {
+        self.acuerdos.iter().map(|(&(a, b), &desde)| (a, b, desde))
+    }
+
+    /// `comercian`: misma Facción, acuerdo comercial firmado, alianza o vasallaje (lo que abre rutas, encargos y la vista de las órdenes de las plazas de la otra).
+    pub fn comercian(&self, a: FaccionId, b: FaccionId) -> bool {
+        a == b || self.acuerdos.contains_key(&par(a, b)) || self.comparten_vision(a, b)
+    }
+
     /// `compartenVision`: alianza **o** vasallaje, en cualquier sentido (también el grupo `aliados` de la puerta).
     pub fn comparten_vision(&self, a: FaccionId, b: FaccionId) -> bool {
         matches!(self.tipo_entre(a, b), Some(TipoRelacion::Alianza | TipoRelacion::Vasallaje))
@@ -247,6 +275,33 @@ impl Relaciones {
             return Err(ErrorDiplomacia::YaHayRelacion);
         }
         Ok(())
+    }
+
+    /// Que se puede firmar un acuerdo comercial: distintas, las dos existen, no están en guerra y no lo tienen ya. Convive con una alianza o un vasallaje.
+    pub fn validar_acuerdo(&self, facciones: &Facciones, a: FaccionId, b: FaccionId) -> Result<(), ErrorDiplomacia> {
+        if a == b {
+            return Err(ErrorDiplomacia::MismaFaccion);
+        }
+        if !facciones.existe(a) || !facciones.existe(b) {
+            return Err(ErrorDiplomacia::FaccionNoExiste);
+        }
+        if self.en_guerra(a, b) {
+            return Err(ErrorDiplomacia::EnGuerra);
+        }
+        if self.acuerdos.contains_key(&par(a, b)) {
+            return Err(ErrorDiplomacia::YaHayAcuerdo);
+        }
+        Ok(())
+    }
+
+    /// Firma el acuerdo comercial del par, tras [`Relaciones::validar_acuerdo`] (y desde la foto).
+    pub fn firmar_acuerdo(&mut self, a: FaccionId, b: FaccionId, ahora: Instante) {
+        self.acuerdos.insert(par(a, b), ahora);
+    }
+
+    /// Rompe el acuerdo comercial del par, sin reputación (romperlo no es una traición). Devuelve si lo había.
+    pub fn romper_acuerdo(&mut self, a: FaccionId, b: FaccionId) -> bool {
+        self.acuerdos.remove(&par(a, b)).is_some()
     }
 
     /// Una relación activa nueva, tras [`Relaciones::validar_par`]. La usan aceptar una propuesta y la administración (`FijarRelacion`, decisión 9:

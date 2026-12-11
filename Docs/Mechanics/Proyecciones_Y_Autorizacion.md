@@ -325,6 +325,10 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `enviar_caravana_al_origen` | `EnviarCaravanaAlOrigen` | un residente del origen, dentro de la plaza donde está aparcada | de la caravana aparcada, como `mover_carga_caravana_aparcada` |
 | `mover_carga_caravana_aparcada` | `MoverCargaAparcada` | un residente del origen, dentro de la plaza donde está aparcada | de la caravana aparcada: residir en su origen y estar dentro de la plaza que la hospeda (`puedeOperarAparcada`); desde el 2026-11-04, descargar la que está en casa (`disponible` o `esperando` en su origen con encargo): residir en su origen y estar dentro (Comercio_Caravanas §5.7) |
 | `mover_carro_caravana` | `MoverCarro` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana de la que sale |
+| `quitar_carro_caravana` | `QuitarCarro` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana; comercial, disponible y sin carga (`caravana.con_carga`); el carro queda libre en la plaza |
+| `asignar_carro_libre` | `AsignarCarroLibre` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana; comercial y disponible; el carro libre ha de existir (`caravana.carro_libre_inexistente`) |
+| `destruir_carro_libre` | `DestruirCarroLibre` | un residente de la plaza, dentro o con su columna a la puerta | de la plaza; sin devolver nada |
+| `disolver_caravana` | `DisolverCaravana` | un residente de la plaza, dentro o con su columna a la puerta | del origen; comercial, disponible, sin carros (`caravana.con_carros`) ni carga; sin devolver nada |
 | `preparar_caravana` | `PrepararCaravana` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana |
 | `reservar_caravana` | `ReservarCaravana` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana |
 | `renombrar_caravana` | `RenombrarCaravana` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana; el nombre se recorta y vacío la deja sin nombre; como mucho 32 caracteres (`caravana.nombre_largo`), sin mirar si otra se llama igual (2026-11-02) |
@@ -505,6 +509,8 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `responder_relacion` | `ResponderRelacion` | la cuenta del héroe, Rey de la Facción | de la Facción B de la propuesta; vigente (`diplomacia.propuesta_desconocida`, `diplomacia.propuesta_caducada`); aceptar revalida todo y exige que ninguna de las dos combata en una batalla abierta (`diplomacia.batalla_abierta`) |
 | `retirar_relacion` | `RetirarRelacion` | la cuenta del héroe, Rey o Embajador de la Facción | de la Facción que propuso; vigente |
 | `romper_relacion` | `RomperRelacion` | la cuenta del héroe, Rey o Embajador de la Facción | de `iniciador_faccion_id`; una alianza (cualquiera de las dos) o un vasallaje (solo la señora: `diplomacia.solo_la_senora`); una guerra no (`diplomacia.guerra_no_se_rompe`) |
+| `proponer_acuerdo_comercial` | `ProponerAcuerdoComercial` | la cuenta del héroe, Rey o Embajador de la Facción | de `faccion_a_id`; las dos con Rey (`diplomacia.sin_rey`), sin guerra entre ellas (`diplomacia.en_guerra`), sin acuerdo ya firmado (`diplomacia.ya_hay_acuerdo`); una sola pendiente por par (`diplomacia.ya_pendiente`); se contesta y se retira con `responder_relacion` y `retirar_relacion` |
+| `romper_acuerdo_comercial` | `RomperAcuerdoComercial` | la cuenta del héroe, Rey o Embajador de la Facción | de `faccion_a_id`; con acuerdo firmado (`diplomacia.sin_acuerdo`) |
 
 **La anexión y la fusión (sistema 5, 5F)**
 

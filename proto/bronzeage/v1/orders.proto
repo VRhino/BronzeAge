@@ -639,6 +639,29 @@ message OrdenMoverCarroCaravana {
   sint64 carro_indice = 3;
 }
 
+// Quita un carro (con su animal) de una caravana comercial disponible y sin carga: queda libre en la plaza (cuenta en el cupo de carros). Función del Mercado.
+message OrdenQuitarCarroCaravana {
+  string caravana_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Monta en una caravana comercial disponible un carro libre de su plaza (`indice` en `Asentamiento.carros_libres`).
+message OrdenAsignarCarroLibre {
+  string caravana_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Destruye un carro libre de la plaza, sin devolver nada.
+message OrdenDestruirCarroLibre {
+  string asentamiento_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+message OrdenDisolverCaravana {
+  string caravana_id = 1;
+}
+
 message OrdenMoverEnCola {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -1269,6 +1292,17 @@ message OrdenRomperRelacion {
   string iniciador_faccion_id = 2;
 }
 
+// El acuerdo comercial entre dos Facciones (Diseño de comercio y caravanas §4). Se contesta y se retira con `OrdenResponderRelacion` / `OrdenRetirarRelacion`.
+message OrdenProponerAcuerdoComercial {
+  string faccion_a_id = 1;
+  string faccion_b_id = 2;
+}
+
+message OrdenRomperAcuerdoComercial {
+  string faccion_a_id = 1;
+  string faccion_b_id = 2;
+}
+
 message OrdenSacarDelAlmacenPersonal {
   string recurso = 1;  // id de catálogo
   sint64 cantidad = 2;
@@ -1652,6 +1686,12 @@ message Orden {
     OrdenAnadirMercenarioACaravana anadir_mercenario_a_caravana = 237;
     OrdenQuitarMercenarioDeCaravana quitar_mercenario_de_caravana = 238;
     OrdenEntrarEnCaravana entrar_en_caravana = 239;
+    OrdenQuitarCarroCaravana quitar_carro_caravana = 240;
+    OrdenAsignarCarroLibre asignar_carro_libre = 241;
+    OrdenDestruirCarroLibre destruir_carro_libre = 242;
+    OrdenDisolverCaravana disolver_caravana = 243;
+    OrdenProponerAcuerdoComercial proponer_acuerdo_comercial = 244;
+    OrdenRomperAcuerdoComercial romper_acuerdo_comercial = 245;
   }
   reserved 146;
   reserved "aparcar_caravana";

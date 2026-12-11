@@ -229,7 +229,7 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `TomarOrdenADistancia` (tanda 69 §7): desde el Mercado de la plaza `plaza`, toma `cantidad` de la orden de mercado `orden` de otra plaza de una región con informe de órdenes vigente. Lanza
+    /// `TomarOrdenADistancia` (tanda 69 §7): desde el Mercado de la plaza `plaza`, toma `cantidad` (como mucho lo que le quede) de la orden de mercado `orden` de otra plaza de una región con informe de órdenes vigente. Lanza
     /// un envío en la primera caravana libre de la plaza cuya capacidad llega, con una línea hecha con la orden y su precio como tope; la mercancía viaja y el oro no (el encargo en un mercado ajeno
     /// lo mueve la capital). La orden no se reserva: al llegar, la caravana comercia con lo que quede.
     fn tomar_orden_a_distancia(&mut self, t: Instante, p: &Peticion, plaza: u64, orden: u64, cantidad: Mil) -> Result<(), Respuesta> {
@@ -250,6 +250,8 @@ impl Nucleo {
             return Err(rechazo(rechazos::ORDEN_CANTIDAD_NO_POSITIVA, "la cantidad debe ser mayor que cero".into()));
         }
         let (destino, recurso, precio, vende_la_otra) = (u64::from(o.asentamiento), o.recurso, o.precio_unitario, o.tipo == TipoOrden::Venta);
+        // No se pide más de lo que le queda a la orden.
+        let cantidad = cantidad.min(o.pendiente());
         if !self.plazas_con_ordenes_informadas(faccion, t).contains(&destino) {
             return Err(rechazo(rechazos::INTEL_SIN_INFORME_DE_ORDENES, "no tienes un informe de órdenes vigente de la región de esa plaza".into()));
         }

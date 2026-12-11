@@ -1555,7 +1555,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoCaravanas": 2,
-        "cupoCarros": 3
+        "cupoCarros": 3,
+        "espacioComercio": 1000
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
@@ -1566,7 +1567,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoCaravanas": 4,
-        "cupoCarros": 9
+        "cupoCarros": 9,
+        "espacioComercio": 3000
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
@@ -1577,7 +1579,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoCaravanas": 6,
-        "cupoCarros": 18
+        "cupoCarros": 18,
+        "espacioComercio": 5000
       }
     }
   },

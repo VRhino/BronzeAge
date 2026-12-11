@@ -14,7 +14,7 @@
 //! su huella); la prioridad de un edificio en cola es su puntuación, recortada a 32 bits; la fuente de una Leñera se nombra `parcela-<n>`; de los edificios fijos de un campamento (taberna, mercado...) el motor solo conoce sus viviendas y su edificio militar; las celdas de cada recinto van enteras con su
 //! `avance` (el cliente deduce las que están en pie y las que faltan) y el progreso de una mejora de recinto no se dibuja.
 
-use super::propios::{batalla_sobre, cantidades, celdas, constante, existencia, Espectador};
+use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, Espectador};
 use super::{ficha_de_asentamiento, ids, punto};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
@@ -205,6 +205,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.ultima_caravana_creada_en_ms = e.comercio.ultima_caravana.get(&id).copied();
     p.caravanas_aparcadas_ids = e.comercio.flota.iter().filter(|c| c.estado == comercio::caravana::EstadoCaravana::Aparcada && c.anfitriona.is_some_and(|x| u64::from(x) == id)).map(|c| ids::caravana(c.id)).collect();
     p.flota_ids = e.comercio.flota.iter().filter(|c| u64::from(c.origen) == id).map(|c| ids::caravana(c.id)).collect();
+    p.carros_libres = e.comercio.carros_libres.get(&id).map_or_else(Vec::new, |l| l.iter().map(carro).collect());
 
     let duracion = datos.politicas.duracion_minutos * base::MS_POR_MINUTO;
     p.politicas_activas = eco
@@ -218,6 +219,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     let (mano, pueblos) = eco.mano_de_obra(datos);
     p.mano_de_obra = Some(pb::ManoDeObra { ratio_pesants: mano.pesants, ratio_artesanos: mano.artesanos, requeridos_pesants: mano.requeridos_pesants, requeridos_pueblos: pueblos, requeridos_artesanos: mano.requeridos_artesanos });
     p.extraccion_con_todos = Some(cantidades(n.extraccion_de_plaza(id)));
+    (p.espacio_comercio_usado, p.espacio_comercio_total) = n.espacio_de_comercio_de(id);
     p.insolvencia_ascenso = eco.aviso_solvencia.0.iter().map(|f| pb::Insolvencia { recurso: f.recurso.nombre().to_owned(), llega: f.llega, pide: f.pide }).collect();
     p.ocupacion_hasta_ms = a.ocupada_hasta;
     p.bandidos_reaparecen_en_ms = e.combate.reaparecen.get(&id).copied();

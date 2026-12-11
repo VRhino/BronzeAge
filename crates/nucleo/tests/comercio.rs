@@ -90,10 +90,11 @@ fn oro(n: &Nucleo) -> i64 {
     mundo_de(n, Oro)
 }
 
-/// Todo lo que hay de un recurso: almacenes, carros de las columnas y caravanas.
+/// Todo lo que hay de un recurso: almacenes, lo apartado por las órdenes de mercado, carros de las columnas y caravanas.
 fn mundo_de(n: &Nucleo, r: Recurso) -> i64 {
     let e = n.estado();
     e.asentamientos.values().map(|a| a.economia.almacen.cantidad(r)).sum::<i64>()
+        + e.comercio.libro.ordenes.iter().filter(|o| o.recurso_apartado() == r).map(|o| o.apartado).sum::<i64>()
         + e.ejercitos.values().map(|c| c.columna.carga.get(&r).copied().unwrap_or(0)).sum::<i64>()
         + e.comercio.flota.iter().map(|c| c.contenido.get(&r).copied().unwrap_or(0)).sum::<i64>()
 }
@@ -504,13 +505,22 @@ fn una_plaza_tiene_como_mucho_50_ordenes_activas_y_50_trueques_propuestos() {
     let mut e = escenario(m, 7, true);
     let (a, b) = (e.a, e.b);
     e.dar(a, Madera, 100_000);
-    let venta = Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 1_000, precio: Some(2 * PUNTO) };
+    e.dar(a, Oro, 100_000);
+    // Una activa por recurso y sentido: 41 ventas (todos los recursos salvo el oro) y 9 compras hacen las 50.
+    let recursos: Vec<Recurso> = asentamiento::recurso::TODOS.into_iter().filter(|&r| r != Oro).collect();
+    let orden = |venta, recurso| Comando::ColocarOrdenMercado { asentamiento: a, venta, recurso, cantidad: 1_000, precio: Some(PUNTO) };
+    for &r in &recursos {
+        e.dar(a, r, 1_000);
+        e.ok("ana", orden(true, r));
+    }
+    for &r in &recursos[..9] {
+        e.ok("ana", orden(false, r));
+    }
+    assert_eq!(e.rechazada("ana", orden(false, recursos[9])), rechazos::ORDEN_DEMASIADAS);
     let trueque = Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 1_000)], lineas_b: vec![(Piedra, 1_000)] };
     for _ in 0..50 {
-        e.ok("ana", venta.clone());
         e.ok("ana", trueque.clone());
     }
-    assert_eq!(e.rechazada("ana", venta), rechazos::ORDEN_DEMASIADAS);
     assert_eq!(e.rechazada("ana", trueque), rechazos::TRUEQUE_DEMASIADOS);
 }
 
@@ -521,6 +531,7 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     let (a, b) = (e.a, e.b);
     let col = e.columna_en("beto", 2, a);
     e.dar(a, Madera, 100_000);
+    e.dar(a, Oro, 400_000);
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 300_000 });
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Cobre, cantidad: 50_000 });
     let t0 = e.n.ahora();
@@ -549,13 +560,13 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     assert_eq!(e.rechazada("beto", Comando::ComerciarEnPlaza { ejercito: lejos, orden: v, cantidad: 1_000 }), rechazos::MOSTRADOR_FUERA_DE_LA_PUERTA);
     let (oro0, madera_mundo0, madera_a0, oro_a0, carro0) = (oro(&e.n), mundo_de(&e.n, Madera), cantidad(&e.n, a, Madera), cantidad(&e.n, a, Oro), e.n.suministro(col));
     e.ok("beto", comerciar(v, 20_000));
-    assert_eq!(cantidad(&e.n, a, Madera), madera_a0 - 20_000);
+    assert_eq!(cantidad(&e.n, a, Madera), madera_a0, "la madera sale de lo apartado, no del almacén");
     assert_eq!(cantidad(&e.n, a, Oro), oro_a0 + 44_000, "20 × 2,16 = 43,2, que se cobran como 44 (oro en unidades enteras, hacia arriba): la comisión se queda en la plaza");
     let carro = e.n.suministro(col);
     assert_eq!((carro[&Oro], carro[&Madera]), (carro0[&Oro] - 44_000, 20_000));
     assert_eq!((oro(&e.n), mundo_de(&e.n, Madera)), (oro0, madera_mundo0), "el oro y la madera del mundo no cambian");
     let o = e.n.libro_ordenes().orden(v).unwrap();
-    assert_eq!((o.cantidad_cumplida, o.estado), (20_000, EstadoOrden::Activa));
+    assert_eq!((o.cantidad_cumplida, o.apartado, o.estado), (20_000, 30_000, EstadoOrden::Activa));
     let cp = hechos(&e.n, "mercado.comercio_en_plaza");
     assert_eq!((cp.len(), dato(&cp[0], "cantidad"), dato(&cp[0], "entreFacciones"), dato(&cp[0], "oroMovido"), dato(&cp[0], "comision")), (1, 20_000, 1, 44_000, 3_200));
 
@@ -563,54 +574,122 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     e.ok("beto", comerciar(v, 400_000));
     assert_eq!(e.n.suministro(col)[&Madera], 50_000);
     assert!(e.n.libro_ordenes().orden(v).is_none());
-    assert_eq!(e.n.libro_ordenes().buscar(v).unwrap().estado, EstadoOrden::Cumplida);
+    assert_eq!((e.n.libro_ordenes().buscar(v).unwrap().estado, e.n.libro_ordenes().buscar(v).unwrap().apartado), (EstadoOrden::Cumplida, 0));
     assert_eq!(e.rechazada("beto", comerciar(v, 1_000)), rechazos::ORDEN_NO_ACTIVA);
     assert_eq!(oro(&e.n), oro0);
     assert_eq!(e.rechazada("ana", Comando::CancelarOrdenMercado { orden: v }), rechazos::ORDEN_NO_ACTIVA);
 
-    // La plaza compra: 5 × 0,92 = 4,6 por unidad → 50 de cobre son 230 de oro.
+    // La plaza compra: 5 × 0,92 = 4,6 por unidad → 50 de cobre son 230 de oro, que salen de los 250 apartados; los 20 que sobran vuelven al almacén al cumplirse.
     let (oro_a1, cobre_a1) = (cantidad(&e.n, a, Oro), cantidad(&e.n, a, Cobre));
     e.ok("beto", comerciar(c, 50_000));
-    assert_eq!((cantidad(&e.n, a, Oro), cantidad(&e.n, a, Cobre)), (oro_a1 - 230_000, cobre_a1 + 50_000));
+    assert_eq!((cantidad(&e.n, a, Oro), cantidad(&e.n, a, Cobre)), (oro_a1 + 20_000, cobre_a1 + 50_000));
     assert_eq!(e.n.suministro(col).get(&Cobre), None, "las entradas a cero se borran del carro");
     assert_eq!(oro(&e.n), oro0);
 
-    // Una orden sin precio positivo o sobre el oro no se liquida.
-    let gratis = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 1_000, precio: Some(0) }).creadas[0];
-    assert_eq!(e.rechazada("beto", comerciar(gratis, 1_000)), rechazos::MOSTRADOR_PRECIO_NO_POSITIVO);
-    let oro_orden = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Oro, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
-    assert_eq!(e.rechazada("beto", comerciar(oro_orden, 1_000)), rechazos::MOSTRADOR_RECURSO_ORO);
+    // Una orden sin precio positivo o sobre el oro nunca se coloca.
+    assert_eq!(e.rechazada("ana", venta(1_000, Some(0))), rechazos::ORDEN_PRECIO_NO_POSITIVO);
+    assert_eq!(e.rechazada("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Oro, cantidad: 1_000, precio: Some(PUNTO) }), rechazos::ORDEN_RECURSO_ORO);
+    e.dar(a, Piedra, 10_000);
+    let en_pie = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Piedra, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
+    let compra_estano = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso: Estano, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
     // Con el carro sin piedra, la compra de piedra no tiene nada que servir.
     assert_eq!(e.rechazada("beto", comerciar(sin_precio, 1_000)), rechazos::MOSTRADOR_NADA_QUE_SERVIR);
 
     // Retirar una orden: solo quien manda en la plaza; sale al historial y su plazo ya no vence.
-    let retirable = e.ok("ana", venta(1_000, Some(PUNTO))).creadas[0];
+    let retirable = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Cobre, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
+    let cobre_con_ella = cantidad(&e.n, a, Cobre);
     assert_eq!(e.rechazada("beto", Comando::CancelarOrdenMercado { orden: retirable }), rechazos::NO_AUTORIZADO);
     assert_eq!(e.rechazada("ana", Comando::CancelarOrdenMercado { orden: 999 }), rechazos::ORDEN_DESCONOCIDA);
     e.ok("ana", Comando::CancelarOrdenMercado { orden: retirable });
-    assert_eq!(e.n.libro_ordenes().buscar(retirable).unwrap().estado, EstadoOrden::Expirada);
+    assert_eq!(e.n.libro_ordenes().buscar(retirable).unwrap().estado, EstadoOrden::Cancelada);
+    assert_eq!(cantidad(&e.n, a, Cobre), cobre_con_ella + 1_000, "lo apartado vuelve al almacén");
     assert_eq!(hechos(&e.n, "mercado.orden_cancelada").len(), 1);
 
     // Caducidad por evento: a los 200 minutos justos de colocarse, y no antes.
     assert!(e.n.libro_ordenes().orden(c).is_none(), "la de cobre ya se cumplió");
-    let vence = e.n.libro_ordenes().orden(gratis).unwrap().expira_en;
+    let vence = e.n.libro_ordenes().orden(en_pie).unwrap().expira_en;
     assert_eq!(vence, t0 + 200 * MIN);
     e.avanzar_hasta(vence - 1);
-    assert!(e.n.libro_ordenes().orden(gratis).is_some() && !e.n.escaparate(a, true).is_empty());
+    assert!(e.n.libro_ordenes().orden(en_pie).is_some() && !e.n.escaparate(a, true).is_empty());
+    let (piedra_apartada, oro_apartado) = (cantidad(&e.n, a, Piedra), cantidad(&e.n, a, Oro));
     e.avanzar_hasta(vence);
+    assert_eq!(cantidad(&e.n, a, Piedra), piedra_apartada + 1_000, "al caducar, lo apartado vuelve al almacén");
+    assert!(cantidad(&e.n, a, Oro) > oro_apartado);
+    assert_eq!(e.n.libro_ordenes().apartado_de(a as u32), 0);
     assert!(e.n.libro_ordenes().ordenes.is_empty(), "todas las activas vencieron a la vez");
-    assert_eq!(e.n.libro_ordenes().buscar(gratis).unwrap().estado, EstadoOrden::Expirada);
+    assert_eq!(e.n.libro_ordenes().buscar(en_pie).unwrap().estado, EstadoOrden::Expirada);
     let ex = hechos(&e.n, "mercado.orden_expirada");
     let mut ids: Vec<i64> = ex.iter().map(|h| dato(h, "orden")).collect();
     ids.sort();
-    assert_eq!(ids, vec![sin_precio as i64, gratis as i64, oro_orden as i64], "una vez cada una, y las cumplidas o retiradas no");
+    assert_eq!(ids, vec![sin_precio as i64, en_pie as i64, compra_estano as i64], "una vez cada una, y las cumplidas o retiradas no");
     assert!(ex.iter().all(|h| h.0 == vence && h.1 == vec![a]));
     assert!(e.n.escaparate(a, true).is_empty());
-    assert_eq!(e.rechazada("beto", comerciar(gratis, 1_000)), rechazos::ORDEN_NO_ACTIVA);
+    assert_eq!(e.rechazada("beto", comerciar(en_pie, 1_000)), rechazos::ORDEN_NO_ACTIVA);
     // Sin Mercado no se coloca ninguna orden.
     let mut sin = escenario(m, 7, false);
     let a2 = sin.a;
     assert_eq!(sin.rechazada("ana", Comando::ColocarOrdenMercado { asentamiento: a2, venta: false, recurso: Piedra, cantidad: 1, precio: Some(PUNTO) }), rechazos::MERCADO_SIN_MERCADO);
+}
+
+/// Lo que el Mercado de la plaza da de espacio de comercio y lo que tienen apartado sus órdenes, como lo ve el cliente (milésimas).
+fn espacio_de_comercio(n: &Nucleo, plaza: u64) -> (i64, i64) {
+    let i = nucleo::proyeccion::interior::asentamiento(n, plaza).unwrap();
+    (i.espacio_comercio_usado, i.espacio_comercio_total)
+}
+
+#[test]
+fn una_activa_por_recurso_y_sentido_y_lo_apartado_sale_del_almacen_y_vuelve_al_cancelar() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let a = e.a;
+    e.dar(a, Madera, 100_000);
+    e.dar(a, Oro, 100_000);
+    let orden = |venta, recurso, cantidad, precio| Comando::ColocarOrdenMercado { asentamiento: a, venta, recurso, cantidad, precio: Some(precio) };
+    let (madera0, oro0) = (cantidad(&e.n, a, Madera), cantidad(&e.n, a, Oro));
+    // Una venta aparta la mercancía: sale del almacén y cuenta en el espacio de comercio.
+    let v = e.ok("ana", orden(true, Madera, 50_000, 2 * PUNTO)).creadas[0];
+    assert_eq!((cantidad(&e.n, a, Madera), e.n.libro_ordenes().orden(v).unwrap().apartado), (madera0 - 50_000, 50_000));
+    // Una segunda del mismo recurso y sentido se rechaza sin tocar nada (no sustituye a la primera).
+    assert_eq!(e.rechazada("ana", orden(true, Madera, 1_000, PUNTO)), rechazos::ORDEN_REPETIDA);
+    assert_eq!((cantidad(&e.n, a, Madera), e.n.libro_ordenes().orden(v).unwrap().cantidad), (madera0 - 50_000, 50_000));
+    // La compra del mismo recurso sí, y aparta el oro que cuesta: 10 × 1,5 = 15.
+    let c = e.ok("ana", orden(false, Madera, 10_000, 1_500_000)).creadas[0];
+    assert_eq!((cantidad(&e.n, a, Oro), e.n.libro_ordenes().orden(c).unwrap().apartado), (oro0 - 15_000, 15_000));
+    assert_eq!(espacio_de_comercio(&e.n, a), (65_000, 1_000_000), "el Mercado de nivel 1 da 1.000 unidades");
+    assert_eq!(e.rechazada("ana", orden(false, Madera, 1_000, PUNTO)), rechazos::ORDEN_REPETIDA);
+    // Una compra sin el oro que cuesta se rechaza.
+    let oro_ahora = cantidad(&e.n, a, Oro);
+    assert_eq!(e.rechazada("ana", orden(false, Piedra, 50_000, (oro_ahora + 1_000) * 20)), rechazos::ORDEN_SIN_ORO);
+    // Cancelar devuelve lo apartado y deja la orden `Cancelada`; entonces se puede poner otra del mismo recurso y sentido.
+    e.ok("ana", Comando::CancelarOrdenMercado { orden: v });
+    e.ok("ana", Comando::CancelarOrdenMercado { orden: c });
+    assert_eq!((cantidad(&e.n, a, Madera), cantidad(&e.n, a, Oro)), (madera0, oro0));
+    assert_eq!(espacio_de_comercio(&e.n, a).0, 0);
+    let (cancelada, cumplida) = (e.n.libro_ordenes().buscar(v).unwrap(), e.n.libro_ordenes().buscar(c).unwrap());
+    assert_eq!((cancelada.estado, cancelada.apartado, cumplida.estado, cumplida.apartado), (EstadoOrden::Cancelada, 0, EstadoOrden::Cancelada, 0));
+    e.ok("ana", orden(true, Madera, 1_000, PUNTO));
+}
+
+#[test]
+fn lo_apartado_ha_de_caber_en_el_espacio_del_mercado_y_lo_que_no_cabe_al_cancelar_se_pierde() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let a = e.a;
+    e.dar(a, Madera, 1_000_000);
+    e.dar(a, Piedra, 400_000);
+    let venta = |recurso, cantidad| Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso, cantidad, precio: Some(PUNTO) };
+    let madera = e.ok("ana", venta(Madera, 700_000)).creadas[0];
+    // Quedan 300 de los 1.000: 400 de piedra no caben, 300 justo sí.
+    assert_eq!(e.rechazada("ana", venta(Piedra, 400_000)), rechazos::ORDEN_SIN_ESPACIO);
+    e.ok("ana", venta(Piedra, 300_000));
+    assert_eq!(espacio_de_comercio(&e.n, a), (1_000_000, 1_000_000));
+    // Con el almacén de madera lleno otra vez, lo apartado que se cancela no cabe de vuelta y se pierde (y se dice en el hecho).
+    e.dar(a, Madera, 10_000_000);
+    let lleno = cantidad(&e.n, a, Madera);
+    e.ok("ana", Comando::CancelarOrdenMercado { orden: madera });
+    assert_eq!(cantidad(&e.n, a, Madera), lleno, "no entra nada más");
+    let canceladas = hechos(&e.n, "mercado.orden_cancelada");
+    assert_eq!((dato(&canceladas[0], "orden"), dato(&canceladas[0], "perdido")), (madera as i64, 700_000));
 }
 
 #[test]
@@ -942,6 +1021,8 @@ fn escenario_ruina(m: &M) -> (Escenario, u64, u64) {
             e.ok(actor, Comando::AnadirAnimal { caravana: caravanas[i], carro: k, animal: Animal::Buey });
         }
     }
+    // Un carro libre en A: se perderá con la plaza.
+    e.ok("ana", Comando::QuitarCarro { caravana: caravanas[0], carro: 1 });
     (e, caravanas[0], caravanas[1])
 }
 
@@ -978,9 +1059,9 @@ fn una_plaza_que_cae_en_ruinas_cierra_sus_trueques_sin_penalizar_pierde_su_flota
     let t1 = e.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Cobre, 1_000)], lineas_b: vec![(Piedra, 1_000)] }).creadas[0];
     e.ok("beto", Comando::AceptarTrueque { acuerdo: t1 });
     let t2 = e.ok("beto", Comando::ProponerTrueque { a: b, b: a, lineas_a: vec![(Piedra, 1_000)], lineas_b: vec![(Cobre, 1_000)] }).creadas[0];
-    let propia = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Cobre, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
     let cerrada = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Cobre, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
     e.ok("ana", Comando::CancelarOrdenMercado { orden: cerrada });
+    let propia = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Cobre, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
     let ajena = e.ok("beto", Comando::ColocarOrdenMercado { asentamiento: b, venta: true, recurso: Cobre, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
     e.avanzar_hasta(ruina - 1);
     assert!(e.n.economia(a).is_some(), "la ruina llega exactamente a su hora");
@@ -1009,6 +1090,7 @@ fn una_plaza_que_cae_en_ruinas_cierra_sus_trueques_sin_penalizar_pierde_su_flota
     assert!(libro.buscar(propia).is_none() && libro.buscar(cerrada).is_none());
     assert!(libro.orden(ajena).is_some());
     assert!(e.n.flota_de(a).is_empty() && !e.n.estado().comercio.ultima_caravana.contains_key(&a));
+    assert!(!e.n.estado().comercio.carros_libres.contains_key(&a), "el carro libre se pierde con la plaza");
     // Nada de lo cerrado vuelve a caducar ni a prepararse: sus eventos se invalidaron con la entidad.
     e.avanzar(4 * DIA);
     assert!(hechos(&e.n, "comercio.trueque_expirado").is_empty());
@@ -1029,6 +1111,8 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     let col_a = e.columna_en("ana", 1, a);
     // Una de A (se queda con la plaza), una de B en preparación hacia A, y dos de C aparcadas en A (una vacía y otra con carga).
     let ca = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    e.ok("ana", Comando::AnadirCarro { caravana: ca, tipo: TipoCarro::Basico });
+    e.ok("ana", Comando::QuitarCarro { caravana: ca, carro: 0 });
     let cb = e.ok("beto", Comando::CrearCaravana { asentamiento: b }).creadas[0];
     for k in 0..2 {
         e.ok("beto", Comando::AnadirCarro { caravana: cb, tipo: TipoCarro::Basico });
@@ -1045,7 +1129,9 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     e.dar(a, Madera, 10_000);
     e.ok("ana", Comando::MoverCargaAparcada { caravana: cc2, recurso: Madera, cantidad: 5_000, cargar: true });
     let tr = e.trueque(&[(Madera, 1_000)], &[(Cobre, 1_000)]);
-    let orden = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
+    e.dar(a, Cobre, 10_000);
+    let orden = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Cobre, cantidad: 1_000, precio: Some(PUNTO) }).creadas[0];
+    let cobre_apartado = cantidad(&e.n, a, Cobre);
 
     // La conquista de verdad: el ejército de Gus (F2) asedia la plaza A, que no tiene a nadie que la defienda, y cae sin combate (Combate §6).
     let ahora = e.n.ahora();
@@ -1064,9 +1150,14 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     let cancelados = hechos(&e.n, "comercio.trueque_cancelado");
     assert_eq!((cancelados.len(), cancelados[0].1.clone(), dato(&cancelados[0], "socia")), (1, vec![b], b as i64));
     assert!(e.n.caravana(ca).is_some(), "la flota pasa al conquistador: no se pierde ninguna");
+    assert_eq!(e.n.estado().comercio.carros_libres[&a].len(), 1, "el carro libre se queda con la plaza");
     let flota = hechos(&e.n, "comercio.flota_traspasada");
     assert_eq!((flota.len(), flota[0].1.clone(), dato(&flota[0], "caravanas")), (1, vec![a], 1));
-    assert!(e.n.libro_ordenes().orden(orden).is_some(), "las órdenes del Mercado se quedan");
+    // Sus órdenes activas se cancelan y lo apartado vuelve al almacén, que es ya del conquistador.
+    assert_eq!((e.n.libro_ordenes().orden(orden).is_none(), e.n.libro_ordenes().buscar(orden).map(|o| (o.estado, o.apartado))), (true, Some((EstadoOrden::Cancelada, 0))));
+    let canceladas = hechos(&e.n, "mercado.orden_cancelada");
+    assert_eq!((canceladas.len(), dato(&canceladas[0], "orden"), dato(&canceladas[0], "perdido")), (1, orden as i64, 0), "todo lo apartado cupo de vuelta");
+    assert_eq!(cantidad(&e.n, a, Cobre), cobre_apartado + 1_000);
     // La de B que iba hacia A vuelve con su carga; las dos de C aparcadas en A (vacía o con carga) se destruyen, sin captura (Doc 3.13.7).
     let vuelta = e.n.caravana(cb).unwrap();
     assert_eq!((vuelta.estado, vuelta.contenido.is_empty()), (EstadoCaravana::Disponible, true));
@@ -1216,9 +1307,9 @@ fn estado_con_comercio() -> Estado {
     ac.lineas_a[0].cantidad_entregada = 7;
     s.comercio.acuerdos.push(ac);
     s.comercio.acuerdos.push(AcuerdoTrueque::proponer(&cr.trueque, 5, 2, 1, &[(Piedra, 1_000)], &[(Trigo, 2_000)], 11, true).unwrap());
-    let mut o = OrdenMercado::colocar(&cr.mercado, 3, 1, TipoOrden::Venta, Madera, 9_000, Some(-4), 0, 20, true, true, 9_000).unwrap();
+    let mut o = OrdenMercado::colocar(&cr.mercado, 3, 1, TipoOrden::Venta, Madera, 9_000, Some(4), 0, 20, true, true, 9_000, 9_000).unwrap();
     o.cantidad_cumplida = 100;
-    s.comercio.libro.colocar(o.clone());
+    s.comercio.libro.colocar(o.clone()).unwrap();
     o.id = 2;
     o.estado = EstadoOrden::Cumplida;
     s.comercio.libro.historial.push(o);
@@ -1291,8 +1382,9 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
         ("acuerdo.todos", Box::new(|c| c.acuerdos.clear())),
         ("orden.cumplida", Box::new(|c| c.libro.ordenes[0].cantidad_cumplida += 1)),
         ("orden.precio", Box::new(|c| c.libro.ordenes[0].precio_unitario += 1)),
+        ("orden.apartado", Box::new(|c| c.libro.ordenes[0].apartado += 1)),
         ("orden.expira", Box::new(|c| c.libro.ordenes[0].expira_en += 1)),
-        ("orden.estado", Box::new(|c| c.libro.ordenes[0].estado = EstadoOrden::Expirada)),
+        ("orden.estado", Box::new(|c| c.libro.ordenes[0].estado = EstadoOrden::Cancelada)),
         ("historial", Box::new(|c| c.libro.historial.clear())),
         ("caravana.contenido", Box::new(|c| *c.flota[0].contenido.get_mut(&Cobre).unwrap() += 1)),
         ("caravana.carros", Box::new(|c| c.flota[0].carros[1].animal = Some(Animal::Buey))),
@@ -1478,4 +1570,57 @@ fn la_tabla_de_precios_se_rehace_cada_minuto_y_no_en_cada_cambio_del_stock_y_va_
     let bytes = e.n.estado().serializar();
     let vuelta = Estado::deserializar(&bytes, &e.n.estado().reglas, &e.n.estado().mundo_hash).unwrap();
     assert_eq!((&vuelta.precios, vuelta.precios_en), (&e.n.estado().precios, e.n.estado().precios_en));
+}
+
+// ───────────────────────────── Carros libres (diseño 2026-12-11, §3) ─────────────────────────────
+
+#[test]
+fn quitar_carros_los_deja_libres_en_el_cupo_y_se_asignan_o_se_destruyen_y_las_vacias_se_disuelven() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    let c1 = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    e.avanzar(10 * MIN);
+    let c2 = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    for k in 0..3 {
+        e.ok("ana", Comando::AnadirCarro { caravana: c1, tipo: TipoCarro::Basico });
+        e.ok("ana", Comando::AnadirAnimal { caravana: c1, carro: k, animal: Animal::Buey });
+    }
+    // Quitar deja el carro libre en la plaza (con su animal) y a la caravana con uno menos.
+    assert_eq!(e.rechazada("beto", Comando::QuitarCarro { caravana: c1, carro: 0 }), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.rechazada("ana", Comando::QuitarCarro { caravana: c1, carro: 9 }), rechazos::CARAVANA_CARRO_INEXISTENTE);
+    e.ok("ana", Comando::QuitarCarro { caravana: c1, carro: 1 });
+    assert_eq!(e.n.caravana(c1).unwrap().carros.len(), 2);
+    assert_eq!(e.n.estado().comercio.carros_libres[&a], vec![comercio::caravana::Carro { tipo: TipoCarro::Basico, animal: Some(Animal::Buey) }]);
+    let interior = nucleo::proyeccion::interior::asentamiento(&e.n, a).unwrap();
+    assert_eq!(interior.carros_libres.iter().map(|k| (k.tipo_carro.as_str(), k.animal.as_deref())).collect::<Vec<_>>(), vec![("basico", Some("buey"))], "el contrato los lleva");
+    // Los libres siguen en el cupo de carros (3): no cabe uno nuevo.
+    assert_eq!(e.rechazada("ana", Comando::AnadirCarro { caravana: c2, tipo: TipoCarro::Basico }), rechazos::CARAVANA_CUPO_DE_CARROS);
+    // Asignar el libre a otra caravana de la plaza; uno que no existe se rechaza.
+    assert_eq!(e.rechazada("ana", Comando::AsignarCarroLibre { caravana: c2, carro: 1 }), rechazos::CARAVANA_CARRO_LIBRE_INEXISTENTE);
+    e.ok("ana", Comando::AsignarCarroLibre { caravana: c2, carro: 0 });
+    assert_eq!((e.n.caravana(c2).unwrap().carros.len(), e.n.caravana(c2).unwrap().carros[0].animal), (1, Some(Animal::Buey)));
+    assert!(e.n.estado().comercio.carros_libres.is_empty());
+    // Destruir un libre no devuelve nada y no deja entrada vacía.
+    e.ok("ana", Comando::QuitarCarro { caravana: c2, carro: 0 });
+    let madera = cantidad(&e.n, a, Madera);
+    assert_eq!(e.rechazada("beto", Comando::DestruirCarroLibre { asentamiento: a, carro: 0 }), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.rechazada("ana", Comando::DestruirCarroLibre { asentamiento: a, carro: 1 }), rechazos::CARAVANA_CARRO_LIBRE_INEXISTENTE);
+    e.ok("ana", Comando::DestruirCarroLibre { asentamiento: a, carro: 0 });
+    assert!(e.n.estado().comercio.carros_libres.is_empty());
+    assert_eq!(cantidad(&e.n, a, Madera), madera, "sin devolver nada");
+    // Quitar con carga se rechaza: carga la caravana y prepárala (queda `preparando`, no disponible).
+    e.dar(a, Cobre, 10_000);
+    e.ok("ana", Comando::PrepararCaravana { caravana: c1, destino: b, carga: vec![(Cobre, 1_000)], salir_en: Some(e.n.ahora() + 2 * DIA), escolta: None });
+    assert_eq!(e.rechazada("ana", Comando::QuitarCarro { caravana: c1, carro: 0 }), rechazos::CARAVANA_NO_DISPONIBLE);
+    assert_eq!(e.rechazada("ana", Comando::DisolverCaravana { caravana: c1 }), rechazos::CARAVANA_NO_DISPONIBLE);
+    // Disolver: con carros se rechaza; vacía libera el cupo de caravanas.
+    e.ok("ana", Comando::AnadirCarro { caravana: c2, tipo: TipoCarro::Basico });
+    assert_eq!(e.rechazada("ana", Comando::DisolverCaravana { caravana: c2 }), rechazos::CARAVANA_CON_CARROS);
+    e.ok("ana", Comando::QuitarCarro { caravana: c2, carro: 0 });
+    e.avanzar(10 * MIN);
+    assert_eq!(e.rechazada("ana", Comando::CrearCaravana { asentamiento: a }), rechazos::CARAVANA_CUPO_DE_CARAVANAS);
+    e.ok("ana", Comando::DisolverCaravana { caravana: c2 });
+    assert!(e.n.caravana(c2).is_none());
+    e.ok("ana", Comando::CrearCaravana { asentamiento: a });
 }

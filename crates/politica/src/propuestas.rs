@@ -31,6 +31,8 @@ impl Pacto {
 pub enum Clase {
     /// A ofrece y el Rey de B contesta; en un vasallaje A es la señora.
     Relacion { pacto: Pacto, a: FaccionId, b: FaccionId, tributo: Option<Tributo> },
+    /// A ofrece un acuerdo comercial y el Rey de B contesta (Diseño de comercio y caravanas §4).
+    Comercio { a: FaccionId, b: FaccionId },
     /// La absorbente propone.
     Anexion { absorbente: FaccionId, absorbida: FaccionId },
     /// Fija ya el nombre y el Rey de la Facción nueva.
@@ -41,7 +43,7 @@ impl Clase {
     /// El par (quien propone, quien contesta).
     pub fn par(&self) -> (FaccionId, FaccionId) {
         match *self {
-            Clase::Relacion { a, b, .. } | Clase::Fusion { a, b, .. } => (a, b),
+            Clase::Relacion { a, b, .. } | Clase::Comercio { a, b } | Clase::Fusion { a, b, .. } => (a, b),
             Clase::Anexion { absorbente, absorbida } => (absorbente, absorbida),
         }
     }
@@ -179,6 +181,13 @@ fn distintas_y_existentes(fs: &Facciones, a: FaccionId, b: FaccionId) -> Result<
     Ok(())
 }
 
+/// Un acuerdo comercial es posible: par válido para el acuerdo (sin guerra ni otro acuerdo) y las dos con Rey. Sin reputación ni tope: son cosas de la alianza.
+fn exigir_acuerdo_posible(fs: &Facciones, rs: &Relaciones, a: FaccionId, b: FaccionId) -> Result<(), ErrorPropuesta> {
+    rs.validar_acuerdo(fs, a, b)?;
+    con_rey(fs, a)?;
+    con_rey(fs, b)
+}
+
 /// `exigirRelacionPosible` (§5.3): par válido; las dos con Rey; en un vasallaje ninguna es ya vasalla de nadie; en una alianza, la reputación de A
 /// (`reputacion_a`, ppm de punto) ≥ `umbralBajoParaEmbajador` (la de B no se mira).
 pub fn exigir_relacion_posible(fs: &Facciones, rs: &Relaciones, rr: &ReglasReputacion, pacto: Pacto, a: FaccionId, b: FaccionId, reputacion_a: i64) -> Result<(), ErrorPropuesta> {
@@ -283,6 +292,36 @@ impl Politica {
         Ok(aceptar.then_some(relacion))
     }
 
+    /// Propone un acuerdo comercial: posible ahora y sin otra pendiente de acuerdo entre las dos. Caduca como la propuesta de relación.
+    pub fn proponer_acuerdo(&mut self, r: &Reglas, id: PropuestaId, a: FaccionId, b: FaccionId, por: HeroeId, ahora: Instante) -> Result<&Propuesta, ErrorPropuesta> {
+        exigir_acuerdo_posible(&self.facciones, &self.relaciones, a, b)?;
+        self.propuestas.anadir(Propuesta { id, clase: Clase::Comercio { a, b }, propuesta_por: por, creada_en: ahora, expira_en: ahora + r.caducidad_relacion }, ahora)
+    }
+
+    /// Contesta un acuerdo comercial: vigente; rechazar la quita; aceptar revalida, exige que ninguna de las dos tenga una batalla abierta y firma el acuerdo.
+    /// Devuelve las dos Facciones si se firmó.
+    pub fn responder_acuerdo(&mut self, id: PropuestaId, aceptar: bool, batalla_abierta: bool, ahora: Instante) -> Result<Option<(FaccionId, FaccionId)>, ErrorPropuesta> {
+        let Clase::Comercio { a, b } = self.propuestas.vigente(id, ahora)?.clase else { return Err(ErrorPropuesta::NoExiste) };
+        if aceptar {
+            exigir_acuerdo_posible(&self.facciones, &self.relaciones, a, b)?;
+            if batalla_abierta {
+                return Err(ErrorPropuesta::BatallaAbierta);
+            }
+            self.relaciones.firmar_acuerdo(a, b, ahora);
+        }
+        self.propuestas.quitar(id);
+        Ok(aceptar.then_some((a, b)))
+    }
+
+    /// Descarta las propuestas de acuerdo comercial entre las dos (la guerra las deja sin sentido). Devuelve sus ids.
+    pub fn descartar_propuestas_de_acuerdo(&mut self, a: FaccionId, b: FaccionId) -> Vec<PropuestaId> {
+        let ids: Vec<PropuestaId> = self.propuestas.iter().filter(|p| matches!(p.clase, Clase::Comercio { .. }) && p.clase.nombra(a) && p.clase.nombra(b)).map(|p| p.id).collect();
+        ids.iter().for_each(|&id| {
+            self.propuestas.quitar(id);
+        });
+        ids
+    }
+
     /// `retirarRelacion`, `retirarAnexion`, `retirarFusion`: la quita mientras siga vigente (quién puede, la autorización).
     pub fn retirar_propuesta(&mut self, id: PropuestaId, ahora: Instante) -> Result<Propuesta, ErrorPropuesta> {
         self.propuestas.vigente(id, ahora)?;
@@ -347,6 +386,7 @@ mod pruebas {
     use super::*;
     use crate::datos::DIA;
     use crate::relaciones::pruebas::facciones;
+    use crate::relaciones::TipoRelacion;
     use asentamiento::Recurso;
     use comercio::datos::{Reglas as ReglasComercio, PUNTO};
 
@@ -368,6 +408,46 @@ mod pruebas {
         assert_eq!(m.responder_relacion(&rr, &r.prestigio, 1, true, 0, false, 50, DIA), Ok(Some(50)));
         assert!(m.relaciones.estan_aliadas(1, 2));
         assert_eq!(m.propuestas.get(1), None);
+    }
+
+    #[test]
+    fn el_acuerdo_comercial_convive_con_la_alianza_y_no_se_firma_en_guerra() {
+        let r = Reglas::default();
+        let mut m = mundo(3);
+        m.relaciones.crear(&m.facciones, 1, TipoRelacion::Alianza, 1, 2, None, 0).unwrap();
+        m.proponer_acuerdo(&r, 1, 1, 2, 10, 0).unwrap();
+        assert_eq!(m.proponer_acuerdo(&r, 2, 2, 1, 20, 0).unwrap_err(), ErrorPropuesta::YaPendiente, "una sola en cualquier sentido");
+        assert_eq!(m.responder_acuerdo(1, true, true, DIA), Err(ErrorPropuesta::BatallaAbierta));
+        assert_eq!(m.responder_acuerdo(1, true, false, 3 * DIA), Err(ErrorPropuesta::Caducada));
+        assert_eq!(m.responder_acuerdo(1, true, false, DIA), Ok(Some((1, 2))));
+        assert_eq!((m.relaciones.acuerdo_entre(2, 1), m.relaciones.estan_aliadas(1, 2)), (Some(DIA), true), "convive con la alianza");
+        assert_eq!(m.proponer_acuerdo(&r, 3, 1, 2, 10, DIA).unwrap_err(), ErrorPropuesta::Diplomacia(ErrorDiplomacia::YaHayAcuerdo));
+        // La alianza rota: el acuerdo firmado aparte sigue.
+        m.relaciones.terminar(1);
+        assert!(m.relaciones.comercian(1, 2));
+        // En guerra no se propone ni se acepta.
+        m.relaciones.crear(&m.facciones, 2, TipoRelacion::Guerra, 1, 3, None, 0).unwrap();
+        assert_eq!(m.proponer_acuerdo(&r, 4, 3, 1, 30, 0).unwrap_err(), ErrorPropuesta::Diplomacia(ErrorDiplomacia::EnGuerra));
+        m.relaciones.terminar(2);
+        m.proponer_acuerdo(&r, 5, 1, 3, 10, 0).unwrap();
+        m.relaciones.crear(&m.facciones, 3, TipoRelacion::Guerra, 3, 1, None, 0).unwrap();
+        assert_eq!(m.responder_acuerdo(5, true, false, 0), Err(ErrorPropuesta::Diplomacia(ErrorDiplomacia::EnGuerra)));
+        assert_eq!(m.descartar_propuestas_de_acuerdo(1, 3), vec![5]);
+        assert_eq!(m.propuestas.get(5), None);
+    }
+
+    #[test]
+    fn comercian_con_acuerdo_alianza_o_vasallaje_y_no_sin_nada_o_en_guerra() {
+        let mut m = mundo(5);
+        let rs = &mut m.relaciones;
+        assert!(rs.comercian(1, 1), "la misma Facción");
+        assert!(!rs.comercian(1, 2), "sin nada");
+        rs.firmar_acuerdo(1, 2, 0);
+        rs.crear(&m.facciones, 1, TipoRelacion::Alianza, 1, 3, None, 0).unwrap();
+        rs.crear(&m.facciones, 2, TipoRelacion::Vasallaje, 4, 1, None, 0).unwrap();
+        rs.crear(&m.facciones, 3, TipoRelacion::Guerra, 1, 5, None, 0).unwrap();
+        assert!(rs.comercian(2, 1) && rs.comercian(1, 3) && rs.comercian(1, 4) && !rs.comercian(1, 5));
+        assert!(rs.romper_acuerdo(2, 1) && !rs.romper_acuerdo(1, 2) && !rs.comercian(1, 2));
     }
 
     #[test]

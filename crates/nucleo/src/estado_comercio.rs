@@ -4,7 +4,7 @@
 //! eventos se invalidan en la cola.
 
 use base::{Instante, Mil, Punto};
-use comercio::caravana::{Caravana, TipoCaravana};
+use comercio::caravana::{Caravana, Carro, TipoCaravana};
 use comercio::mercenarios::{MercadoMercenario, StockCampamento};
 use comercio::orden_mercado::LibroOrdenes;
 use comercio::red_caminos::RedCaminos;
@@ -111,6 +111,8 @@ pub struct EstadoComercio {
     /// La ruta guardada de cada pueblo extractor hasta su madre (por id de pueblo): se traza una vez al levantarse el pueblo y solo se rehace si deja
     /// de valer ([`RutaAcarreo::vale`]). Desde BAN42.
     pub rutas_acarreo: BTreeMap<u64, RutaAcarreo>,
+    /// Los carros que ninguna caravana lleva, por plaza (con su animal): siguen contando en el cupo de carros y se quedan con la plaza.
+    pub carros_libres: BTreeMap<u64, Vec<Carro>>,
     pub siguiente_acuerdo: AcuerdoId,
     pub siguiente_orden: OrdenId,
     pub siguiente_caravana: CaravanaId,
@@ -128,6 +130,7 @@ impl Default for EstadoComercio {
             reparto: BTreeMap::new(),
             mercenarios: EstadoMercenarios::default(),
             rutas_acarreo: BTreeMap::new(),
+            carros_libres: BTreeMap::new(),
             siguiente_acuerdo: 1,
             siguiente_orden: 1,
             siguiente_caravana: 1,

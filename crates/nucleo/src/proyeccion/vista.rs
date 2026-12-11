@@ -643,7 +643,7 @@ impl<'n> Mirada<'n> {
     fn ordenes_activas(&self, plaza: u64) -> impl Iterator<Item = Visible<'_>> + '_ {
         let n = self.n;
         n.estado().comercio.libro.ordenes.iter().filter(move |o| u64::from(o.asentamiento) == plaza && o.estado == EstadoOrden::Activa).map(move |o| {
-            visible(pb::TipoEntidad::OrdenMercado, o.id, Sello(n.version_de(Clase::OrdenMercado, o.id), 0), move || Some(Cuerpo::OrdenMercado(propios::orden_de_mercado(n, o))))
+            visible(pb::TipoEntidad::OrdenMercado, o.id, Sello(n.version_de(Clase::OrdenMercado, o.id), 0), move || Some(Cuerpo::OrdenMercado(pb::OrdenMercado { apartado: 0, ..propios::orden_de_mercado(n, o) })))
         })
     }
 

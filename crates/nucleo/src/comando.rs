@@ -172,6 +172,14 @@ pub enum Comando {
     AnadirAnimal { caravana: u64, carro: u32, animal: Animal },
     /// Pasa el carro `carro` (con su animal) de la caravana `de` a la caravana `a`, del mismo origen.
     MoverCarro { de: u64, a: u64, carro: u32 },
+    /// Quita el carro `carro` de una caravana comercial disponible y sin carga: queda libre en su plaza (con su animal) y sigue contando en el cupo de carros.
+    QuitarCarro { caravana: u64, carro: u32 },
+    /// Monta en una caravana comercial disponible el carro libre `carro` (su índice en los libres de la plaza de la caravana).
+    AsignarCarroLibre { caravana: u64, carro: u32 },
+    /// Destruye el carro libre `carro` de la plaza, sin devolver nada.
+    DestruirCarroLibre { asentamiento: u64, carro: u32 },
+    /// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+    DisolverCaravana { caravana: u64 },
     /// Pone o quita `reservadaManual` (fuera del reparto automático).
     ReservarCaravana { caravana: u64, reservada: bool },
     /// Le cambia el nombre a una caravana comercial (`renombrarCaravana`, 2026-11-02, pedido del autor): recortado; vacío, se queda sin nombre (se muestra su id); como mucho los
@@ -530,6 +538,11 @@ pub enum Comando {
     ProponerPaz { heroe: u64, relacion: u64, faccion: u32 },
     /// La autoridad diplomática de `iniciador` rompe una alianza (cualquiera de las dos) o libera a su vasalla (solo la señora). Una guerra no se rompe.
     RomperRelacion { heroe: u64, relacion: u64, iniciador: u32 },
+    /// La autoridad diplomática de `a` le propone a `b` un acuerdo comercial (subcódigo extendido 10; Diseño de comercio y caravanas §4): convive con la alianza y el vasallaje, no caduca
+    /// y no se firma en guerra. Caduca la propuesta como la de relación; se contesta con `ResponderRelacion` y se retira con `RetirarRelacion`. `creadas` lleva la propuesta.
+    ProponerAcuerdoComercial { heroe: u64, a: u32, b: u32 },
+    /// La autoridad diplomática de `a` rompe su acuerdo comercial con `b` (subcódigo extendido 11), sin reputación.
+    RomperAcuerdoComercial { heroe: u64, a: u32, b: u32 },
     /// La autoridad diplomática de la vasalla se rebela: el vasallaje se rompe y le declara la guerra a la señora, con el arrastre.
     RebelionVasallo { heroe: u64, relacion: u64 },
     /// El Rey admite (o no) a otras Facciones en los ataques de la suya (`admiteOtrasEnAtaques`).
@@ -787,6 +800,10 @@ impl Comando {
                 | Comando::AnadirCarro { .. }
                 | Comando::AnadirAnimal { .. }
                 | Comando::MoverCarro { .. }
+                | Comando::QuitarCarro { .. }
+                | Comando::AsignarCarroLibre { .. }
+                | Comando::DestruirCarroLibre { .. }
+                | Comando::DisolverCaravana { .. }
                 | Comando::ReservarCaravana { .. }
                 | Comando::RenombrarCaravana { .. }
                 | Comando::PrepararCaravana { .. }
@@ -957,6 +974,8 @@ impl Comando {
             | Comando::DeclararGuerra { .. }
             | Comando::ProponerPaz { .. }
             | Comando::RomperRelacion { .. }
+            | Comando::ProponerAcuerdoComercial { .. }
+            | Comando::RomperAcuerdoComercial { .. }
             | Comando::RebelionVasallo { .. }
             | Comando::ProponerAnexion { .. }
             | Comando::RetirarAnexion { .. } => AutoridadDiplomatica,
@@ -1001,6 +1020,10 @@ impl Comando {
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
             | Comando::MoverCarro { .. }
+            | Comando::QuitarCarro { .. }
+            | Comando::AsignarCarroLibre { .. }
+            | Comando::DestruirCarroLibre { .. }
+            | Comando::DisolverCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
@@ -1055,7 +1078,7 @@ impl Comando {
             Comando::ColocarBandidos { .. } => CampamentoBandidos,
             Comando::ComprarMirada { .. } => Mirada,
             Comando::CrearFaccion { .. } => Faccion,
-            Comando::ProponerRelacion { .. } | Comando::ProponerAnexion { .. } | Comando::ProponerFusion { .. } => Propuesta,
+            Comando::ProponerRelacion { .. } | Comando::ProponerAcuerdoComercial { .. } | Comando::ProponerAnexion { .. } | Comando::ProponerFusion { .. } => Propuesta,
             Comando::ResponderFusion { .. } => Faccion,
             Comando::ColocarAeda { .. } => Aeda,
             _ => return None,
@@ -1213,6 +1236,9 @@ impl Comando {
             }
             Comando::AnadirCarro { caravana, .. }
             | Comando::AnadirAnimal { caravana, .. }
+            | Comando::QuitarCarro { caravana, .. }
+            | Comando::AsignarCarroLibre { caravana, .. }
+            | Comando::DisolverCaravana { caravana }
             | Comando::ReservarCaravana { caravana, .. }
             | Comando::RenombrarCaravana { caravana, .. }
             | Comando::CancelarCaravana { caravana }
@@ -1258,6 +1284,7 @@ impl Comando {
             | Comando::ColocarOrdenMercado { asentamiento, .. }
             | Comando::TomarOrdenADistancia { asentamiento, .. }
             | Comando::CrearCaravana { asentamiento }
+            | Comando::DestruirCarroLibre { asentamiento, .. }
             | Comando::DarRecursos { asentamiento, .. }
             | Comando::DarFondoMonedas { asentamiento, .. }
             | Comando::ColocarAeda { asentamiento, .. }
@@ -1367,6 +1394,8 @@ impl Comando {
             | Comando::DeclararGuerra { heroe, .. }
             | Comando::ProponerPaz { heroe, .. }
             | Comando::RomperRelacion { heroe, .. }
+            | Comando::ProponerAcuerdoComercial { heroe, .. }
+            | Comando::RomperAcuerdoComercial { heroe, .. }
             | Comando::RebelionVasallo { heroe, .. }
             | Comando::AdmitirOtrasFacciones { heroe, .. }
             | Comando::AportarARefundacion { heroe, .. }
@@ -1469,7 +1498,7 @@ impl Comando {
             | Comando::CrearHeroe { campamento, .. }
             | Comando::FijarResidencia { residencia: Some(Residencia::Campamento(campamento)), .. } => v.push((Clase::Campamento, u64::from(*campamento))),
             Comando::FijarNivelFaccion { faccion, .. } | Comando::FijarTecnologias { faccion, .. } | Comando::CrearEjercito { faccion, .. } => v.push((Clase::Faccion, u64::from(*faccion))),
-            Comando::FijarRelacion { a, b, .. } | Comando::ProponerRelacion { a, b, .. } | Comando::DeclararGuerra { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
+            Comando::FijarRelacion { a, b, .. } | Comando::ProponerRelacion { a, b, .. } | Comando::DeclararGuerra { a, b, .. } | Comando::ProponerAcuerdoComercial { a, b, .. } | Comando::RomperAcuerdoComercial { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
             Comando::AdmitirOtrasFacciones { faccion, .. } => v.push((Clase::Faccion, u64::from(*faccion))),
             Comando::ProponerAnexion { absorbente: a, absorbida: b, .. } | Comando::ProponerFusion { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
             Comando::FijarFaccionDeHeroe { faccion: Some(faccion), .. }
@@ -1821,6 +1850,29 @@ impl Peticion {
                 w.u64(*de);
                 w.u64(*a);
                 w.u32(*carro);
+            }
+            Comando::QuitarCarro { caravana, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(0);
+                w.u64(*caravana);
+                w.u32(*carro);
+            }
+            Comando::AsignarCarroLibre { caravana, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(1);
+                w.u64(*caravana);
+                w.u32(*carro);
+            }
+            Comando::DestruirCarroLibre { asentamiento, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(2);
+                w.u64(*asentamiento);
+                w.u32(*carro);
+            }
+            Comando::DisolverCaravana { caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(3);
+                w.u64(*caravana);
             }
             Comando::ReservarCaravana { caravana, reservada } => {
                 w.u8(31);
@@ -2931,6 +2983,20 @@ impl Peticion {
                 w.u64(*relacion);
                 w.u32(*iniciador);
             }
+            Comando::ProponerAcuerdoComercial { heroe, a, b } => {
+                w.u8(EXTENDIDO);
+                w.u8(10);
+                w.u64(*heroe);
+                w.u32(*a);
+                w.u32(*b);
+            }
+            Comando::RomperAcuerdoComercial { heroe, a, b } => {
+                w.u8(EXTENDIDO);
+                w.u8(11);
+                w.u64(*heroe);
+                w.u32(*a);
+                w.u32(*b);
+            }
             Comando::RebelionVasallo { heroe, relacion } => {
                 w.u8(150);
                 w.u64(*heroe);
@@ -3333,12 +3399,25 @@ impl Peticion {
             234 => Comando::DarFondoMonedas { asentamiento: r.u64()?, cantidad: r.i64()? },
             235 => Comando::ColocarAeda { asentamiento: r.u64()?, residente: r.bool()? },
             230 => Comando::ConfigurarForja { asentamiento: r.u64()?, grupo: grupo_de_forja_de_u8(r.u8()?)?, abierta: r.bool()?, recargo_pct: r.u32()? },
+            EXTENDIDO => match r.u8()? {
+                0 => Comando::QuitarCarro { caravana: r.u64()?, carro: r.u32()? },
+                1 => Comando::AsignarCarroLibre { caravana: r.u64()?, carro: r.u32()? },
+                2 => Comando::DestruirCarroLibre { asentamiento: r.u64()?, carro: r.u32()? },
+                3 => Comando::DisolverCaravana { caravana: r.u64()? },
+                10 => Comando::ProponerAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
+                11 => Comando::RomperAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
+                _ => return Err(ErrorFormato("comando extendido desconocido")),
+            },
             _ => return Err(ErrorFormato("comando desconocido")),
         };
         r.fin()?;
         Ok(Peticion { actor, admin, peticion_id, version_esperada, comando })
     }
 }
+
+/// El byte de código se acabó (el 254 fue el último libre): el 206 abre un segundo byte para los comandos nuevos (2026-12-11, comercio y caravanas).
+/// Se escriben `w.u8(EXTENDIDO); w.u8(subcódigo)` y se leen en el `match` de `EXTENDIDO` de `decodificar`.
+const EXTENDIDO: u8 = 206;
 
 /// Códigos de rechazo estables (`RechazoOrden.codigo`).
 pub mod rechazos {
@@ -3454,13 +3533,22 @@ pub mod rechazos {
     /// La plaza ya tiene `MERCADO.maxActivasPorPlaza` órdenes activas.
     pub const ORDEN_DEMASIADAS: &str = "orden.demasiadas";
     pub const ORDEN_SIN_STOCK: &str = "orden.sin_stock";
+    /// Una compra aparta el oro que cuesta y la plaza no lo tiene en el almacén.
+    pub const ORDEN_SIN_ORO: &str = "orden.sin_oro";
+    /// Una orden sobre el oro nunca se puede servir.
+    pub const ORDEN_RECURSO_ORO: &str = "orden.recurso_oro";
+    /// Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir.
+    pub const ORDEN_PRECIO_NO_POSITIVO: &str = "orden.precio_no_positivo";
+    /// Lo que la orden aparta no cabe en el espacio de comercio que le queda al Mercado de la plaza.
+    pub const ORDEN_SIN_ESPACIO: &str = "orden.sin_espacio";
+    /// Ya hay una orden activa de la plaza de ese recurso y sentido.
+    pub const ORDEN_REPETIDA: &str = "orden.repetida";
     pub const MOSTRADOR_NO_ES_LIDER: &str = "mostrador.no_es_lider";
     pub const MOSTRADOR_ORDEN_AJENA: &str = "mostrador.orden_ajena";
     pub const MOSTRADOR_ORDEN_CADUCADA: &str = "mostrador.orden_caducada";
     pub const MOSTRADOR_FUERA_DE_LA_PUERTA: &str = "mostrador.fuera_de_la_puerta";
     pub const MOSTRADOR_CANTIDAD_NO_POSITIVA: &str = "mostrador.cantidad_no_positiva";
     pub const MOSTRADOR_PRECIO_NO_POSITIVO: &str = "mostrador.precio_no_positivo";
-    pub const MOSTRADOR_RECURSO_ORO: &str = "mostrador.recurso_oro";
     pub const MOSTRADOR_NADA_QUE_SERVIR: &str = "mostrador.nada_que_servir";
     // Caravanas (`ErrorCaravana`).
     pub const CARAVANA_DESCONOCIDA: &str = "caravana.desconocida";
@@ -3478,6 +3566,9 @@ pub mod rechazos {
     pub const CARAVANA_SIN_RECURSOS: &str = "caravana.sin_recursos";
     pub const CARAVANA_CARRO_INEXISTENTE: &str = "caravana.carro_inexistente";
     pub const CARAVANA_CARRO_YA_TIENE_ANIMAL: &str = "caravana.carro_ya_tiene_animal";
+    pub const CARAVANA_CARRO_LIBRE_INEXISTENTE: &str = "caravana.carro_libre_inexistente";
+    pub const CARAVANA_CON_CARGA: &str = "caravana.con_carga";
+    pub const CARAVANA_CON_CARROS: &str = "caravana.con_carros";
     pub const CARAVANA_ORIGEN_DISTINTO: &str = "caravana.origen_distinto";
     pub const CARAVANA_SIN_CAPACIDAD: &str = "caravana.sin_capacidad";
     pub const CARAVANA_CARGA_INVALIDA: &str = "caravana.carga_invalida";
@@ -4165,6 +4256,12 @@ pub mod rechazos {
     pub const DIPLOMACIA_PROPUESTA_CADUCADA: &str = "diplomacia.propuesta_caducada";
     /// Aceptar una relación, una anexión o una fusión con una batalla abierta en la que combate alguna de las dos: se contesta cuando termine.
     pub const DIPLOMACIA_BATALLA_ABIERTA: &str = "diplomacia.batalla_abierta";
+    /// El acuerdo comercial no se firma ni se acepta con las dos Facciones en guerra.
+    pub const DIPLOMACIA_EN_GUERRA: &str = "diplomacia.en_guerra";
+    /// Ya hay un acuerdo comercial firmado entre las dos Facciones.
+    pub const DIPLOMACIA_YA_HAY_ACUERDO: &str = "diplomacia.ya_hay_acuerdo";
+    /// No hay acuerdo comercial entre las dos Facciones que romper.
+    pub const DIPLOMACIA_SIN_ACUERDO: &str = "diplomacia.sin_acuerdo";
     /// El tributo de un vasallaje es una cantidad por minuto de un recurso, no negativa.
     pub const DIPLOMACIA_TRIBUTO_INVALIDO: &str = "diplomacia.tributo_invalido";
     // La anexión y la fusión (sistema 5, tanda 5F; `ErrorPropuesta` del crate `politica`; comparten los demás rechazos con las relaciones y con el nombre de una Facción).
@@ -4489,6 +4586,10 @@ mod pruebas {
             Comando::AnadirCarro { caravana: 1, tipo: TipoCarro::Reforzado },
             Comando::AnadirAnimal { caravana: 1, carro: 0, animal: Animal::Camello },
             Comando::MoverCarro { de: 1, a: 2, carro: 1 },
+            Comando::QuitarCarro { caravana: 1, carro: 2 },
+            Comando::AsignarCarroLibre { caravana: 1, carro: 0 },
+            Comando::DestruirCarroLibre { asentamiento: 3, carro: 1 },
+            Comando::DisolverCaravana { caravana: 1 },
             Comando::ReservarCaravana { caravana: 1, reservada: true },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![(Recurso::Madera, 1_000)], salir_en: Some(77), escolta: None },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![], salir_en: None, escolta: None },
@@ -4701,6 +4802,8 @@ mod pruebas {
             Comando::DeclararGuerra { heroe: 2, a: 1, b: 3 },
             Comando::ProponerPaz { heroe: 2, relacion: 41, faccion: 3 },
             Comando::RomperRelacion { heroe: 2, relacion: 41, iniciador: 1 },
+            Comando::ProponerAcuerdoComercial { heroe: 2, a: 1, b: 3 },
+            Comando::RomperAcuerdoComercial { heroe: 2, a: 1, b: 3 },
             Comando::RebelionVasallo { heroe: 2, relacion: 41 },
             Comando::AdmitirOtrasFacciones { heroe: 2, faccion: 1, admitir: true },
             Comando::AlternarReabastecerAliados { asentamiento: 3, permitido: true },

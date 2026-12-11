@@ -309,6 +309,10 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(AgregarCarroCaravana, OrdenAgregarCarroCaravana, caravana_id: s("car-2"), tipo_carro: s("reforzado")), Comando::AnadirCarro { caravana: 2, tipo: TipoCarro::Reforzado }),
         (orden!(ComprarAnimalCaravana, OrdenComprarAnimalCaravana, caravana_id: s("car-2"), carro_indice: 1, tipo_animal: s("camello")), Comando::AnadirAnimal { caravana: 2, carro: 1, animal: Animal::Camello }),
         (orden!(MoverCarroCaravana, OrdenMoverCarroCaravana, desde_caravana_id: s("car-2"), hacia_caravana_id: s("car-3"), carro_indice: 1), Comando::MoverCarro { de: 2, a: 3, carro: 1 }),
+        (orden!(QuitarCarroCaravana, OrdenQuitarCarroCaravana, caravana_id: s("car-2"), carro_indice: 1), Comando::QuitarCarro { caravana: 2, carro: 1 }),
+        (orden!(AsignarCarroLibre, OrdenAsignarCarroLibre, caravana_id: s("car-2"), carro_indice: 0), Comando::AsignarCarroLibre { caravana: 2, carro: 0 }),
+        (orden!(DestruirCarroLibre, OrdenDestruirCarroLibre, asentamiento_id: s("as-3"), carro_indice: 2), Comando::DestruirCarroLibre { asentamiento: 3, carro: 2 }),
+        (orden!(DisolverCaravana, OrdenDisolverCaravana, caravana_id: s("car-2")), Comando::DisolverCaravana { caravana: 2 }),
         (orden!(ReservarCaravana, OrdenReservarCaravana, caravana_id: s("car-2"), reservada: true), Comando::ReservarCaravana { caravana: 2, reservada: true }),
         (orden!(RenombrarCaravana, OrdenRenombrarCaravana, caravana_id: s("car-2"), nombre: s(" La de Tirinto ")), Comando::RenombrarCaravana { caravana: 2, nombre: " La de Tirinto ".into() }),
         (
@@ -430,6 +434,8 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(DeclararGuerra, OrdenDeclararGuerra, faccion_a_id: s("f-1"), faccion_b_id: s("f-2")), Comando::DeclararGuerra { heroe: 7, a: 1, b: 2 }),
         (orden!(ProponerPaz, OrdenProponerPaz, relacion_id: s("rel-41"), faccion_id: s("f-2")), Comando::ProponerPaz { heroe: 7, relacion: 41, faccion: 2 }),
         (orden!(RomperRelacion, OrdenRomperRelacion, relacion_id: s("rel-41"), iniciador_faccion_id: s("f-1")), Comando::RomperRelacion { heroe: 7, relacion: 41, iniciador: 1 }),
+        (orden!(ProponerAcuerdoComercial, OrdenProponerAcuerdoComercial, faccion_a_id: s("f-1"), faccion_b_id: s("f-2")), Comando::ProponerAcuerdoComercial { heroe: 7, a: 1, b: 2 }),
+        (orden!(RomperAcuerdoComercial, OrdenRomperAcuerdoComercial, faccion_a_id: s("f-1"), faccion_b_id: s("f-2")), Comando::RomperAcuerdoComercial { heroe: 7, a: 1, b: 2 }),
         (orden!(RebelionVasallo, OrdenRebelionVasallo, relacion_id: s("rel-41")), Comando::RebelionVasallo { heroe: 7, relacion: 41 }),
         (orden!(AdmitirOtrasFacciones, OrdenAdmitirOtrasFacciones, faccion_id: s("f-1"), admitir: true), Comando::AdmitirOtrasFacciones { heroe: 7, faccion: 1, admitir: true }),
         (orden!(AlternarReabastecerAliados, OrdenAlternarReabastecerAliados, asentamiento_id: s("as-3"), permitido: true), Comando::AlternarReabastecerAliados { asentamiento: 3, permitido: true }),
@@ -815,7 +821,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let de_administracion: BTreeSet<String> = ordenes_de_administracion().iter().map(|(_, c)| nombre(c)).collect();
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (244, 216, 23, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (250, 222, 23, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -827,7 +833,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (214, 214), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (220, 220), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 /// El nombre de una orden en el contrato (el campo del `oneof`): la variante de `Cuerpo` en serpiente (`MarcharA` → `marchar_a`).
@@ -910,5 +916,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 216 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 222 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
 }

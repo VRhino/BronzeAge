@@ -54,6 +54,11 @@ pub(super) fn nivel_mercado(a: &Asentamiento) -> Option<u8> {
     a.economia.edificios.iter().find(|e| e.tipo == Tipo::Mercado && e.activo()).map(|e| e.nivel_interno)
 }
 
+/// Lo que puede tener apartado la plaza para sus órdenes de mercado (milésimas): lo que da su Mercado activo, 0 sin él.
+fn espacio_de_comercio(a: &Asentamiento, catalogo: &asentamiento::catalogo::Catalogo) -> Mil {
+    nivel_mercado(a).and_then(|n| catalogo.tipo(Tipo::Mercado).nivel(n)).map_or(0, |n| n.espacio_comercio)
+}
+
 fn rechazo_de_trueque(e: ErrorTrueque) -> (&'static str, &'static str) {
     use rechazos::*;
     match e {
@@ -76,6 +81,11 @@ fn rechazo_de_orden(e: ErrorOrden) -> (&'static str, &'static str) {
         ErrorOrden::CantidadNoPositiva => (ORDEN_CANTIDAD_NO_POSITIVA, "la cantidad debe ser mayor que cero"),
         ErrorOrden::CantidadExcesiva => (ORDEN_CANTIDAD_EXCESIVA, "la cantidad no puede pasar de 50.000: lo más que lleva de una vez la flota de una plaza"),
         ErrorOrden::SinStock => (ORDEN_SIN_STOCK, "el almacén no tiene esa cantidad para vender"),
+        ErrorOrden::SinOro => (ORDEN_SIN_ORO, "el almacén no tiene el oro que cuesta la compra"),
+        ErrorOrden::RecursoOro => (ORDEN_RECURSO_ORO, "el oro no se comercia en el mercado"),
+        ErrorOrden::PrecioNoPositivo => (ORDEN_PRECIO_NO_POSITIVO, "el precio debe ser mayor que cero"),
+        ErrorOrden::SinEspacio => (ORDEN_SIN_ESPACIO, "lo que aparta la orden no cabe en el espacio de comercio del Mercado"),
+        ErrorOrden::Repetida => (ORDEN_REPETIDA, "la plaza ya tiene una orden activa de ese recurso y sentido: cancélala para poner otra"),
     }
 }
 
@@ -89,8 +99,7 @@ fn rechazo_de_mostrador(e: ErrorMostrador) -> (&'static str, &'static str) {
         ErrorMostrador::FueraDeLaPuerta => (MOSTRADOR_FUERA_DE_LA_PUERTA, "la columna no está en la puerta de la plaza"),
         ErrorMostrador::SinMercado => (MERCADO_SIN_MERCADO, "la plaza no tiene un Mercado activo"),
         ErrorMostrador::CantidadNoPositiva => (MOSTRADOR_CANTIDAD_NO_POSITIVA, "la cantidad debe ser mayor que cero"),
-        ErrorMostrador::PrecioNoPositivo => (MOSTRADOR_PRECIO_NO_POSITIVO, "una orden sin precio positivo no se liquida"),
-        ErrorMostrador::RecursoOro => (MOSTRADOR_RECURSO_ORO, "las órdenes sobre el oro no se liquidan en el mostrador"),
+        ErrorMostrador::PrecioNoPositivo => (MOSTRADOR_PRECIO_NO_POSITIVO, "la comisión se come el precio: la orden no se liquida"),
         ErrorMostrador::NadaQueServir => (MOSTRADOR_NADA_QUE_SERVIR, "no se puede servir nada: faltan existencias, oro o sitio"),
     }
 }
@@ -214,6 +223,11 @@ impl Nucleo {
     /// Los cupos de la flota de la plaza (Mercado activo y políticas): `None` si la plaza no existe.
     pub fn cupos_de_flota(&self, plaza: u64) -> Option<Cupos> {
         self.estado.asentamientos.get(&plaza).map(|a| self.cupos_de(a))
+    }
+
+    /// El espacio de comercio de la plaza `id` (la ficha del cliente): `(usado, total)`, en milésimas. Usado es lo que tienen apartado sus órdenes activas; total, lo que da su Mercado.
+    pub(crate) fn espacio_de_comercio_de(&self, id: u64) -> (Mil, Mil) {
+        (self.estado.comercio.libro.apartado_de(id32(id)), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos.catalogo))
     }
 
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -386,8 +400,32 @@ impl Nucleo {
         self.anotar_ordenes_cambiadas(&antes, &expiradas);
         for orden in expiradas {
             let plaza = self.estado.comercio.libro.buscar(orden).map(|o| o.asentamiento as u64);
-            self.emitir_comercio(t, EventoComercio::OrdenExpirada { orden }, plaza.into_iter().collect(), &[]);
+            let perdido = self.devolver_apartado(orden);
+            self.emitir_comercio(t, EventoComercio::OrdenExpirada { orden }, plaza.into_iter().collect(), &[("perdido", perdido)]);
         }
+    }
+
+    /// Devuelve al almacén de su plaza lo que le quedaba apartado a la orden `id`, ya cerrada (cancelada, expirada o cumplida con sobrante); lo que no cabe se pierde. Devuelve lo perdido.
+    pub(super) fn devolver_apartado(&mut self, id: u64) -> Mil {
+        let Some((plaza, recurso, apartado)) = self.estado.comercio.libro.soltar_apartado(id) else { return 0 };
+        let almacen = &mut self.estado.asentamientos.get_mut(&u64::from(plaza)).expect("existe").economia.almacen;
+        let perdido = apartado - almacen.agregar(recurso, apartado);
+        self.tr.tocar(Clase::Asentamiento, u64::from(plaza));
+        perdido
+    }
+
+    /// Cierra como `Cancelada` la orden activa `id`: pasa al historial, su apartado vuelve al almacén y avisa con `mercado.orden_cancelada` (con lo `perdido` por no caber).
+    pub(super) fn cancelar_orden(&mut self, t: Instante, id: u64) {
+        let cr = self.estado.reglas.economia.comercio.clone();
+        let antes = self.ordenes_del_libro();
+        let libro = &mut self.estado.comercio.libro;
+        let plaza = libro.orden(id).expect("está en pie").asentamiento as u64;
+        libro.orden_mut(id).expect("está en pie").estado = EstadoOrden::Cancelada;
+        libro.archivar_cerradas(&cr.mercado);
+        self.anotar_ordenes_cambiadas(&antes, &[id]);
+        self.invalidar_comercio(entidad_orden(id));
+        let perdido = self.devolver_apartado(id);
+        self.emitir_propio(t, "mercado.orden_cancelada", vec![plaza], vec![("orden", id as i64), ("perdido", perdido)]);
     }
 
     // ───────────────────────────── Órdenes ─────────────────────────────
@@ -447,12 +485,14 @@ impl Nucleo {
             }
             Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio } => {
                 let plaza = self.plaza_o_rechazo(*asentamiento)?;
-                let (tiene_mercado, stock) = (nivel_mercado(plaza).is_some(), plaza.economia.almacen.cantidad(*recurso));
+                let tiene_mercado = nivel_mercado(plaza).is_some();
+                let disponible = plaza.economia.almacen.cantidad(if *venta { *recurso } else { Recurso::Oro });
+                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos.catalogo) - self.estado.comercio.libro.apartado_de(id32(*asentamiento));
                 let puede = self.autorizar_en_plaza(p, *asentamiento, None).is_ok();
                 let referencia = if precio.is_none() { self.tabla_de_precios().precio(*recurso) } else { 0 };
                 let id = self.estado.comercio.siguiente_orden;
                 let tipo = if *venta { TipoOrden::Venta } else { TipoOrden::Compra };
-                let orden = OrdenMercado::colocar(&cr.mercado, id, id32(*asentamiento), tipo, *recurso, *cantidad, *precio, referencia, t, puede, tiene_mercado, stock).map_err(|e| {
+                let orden = OrdenMercado::colocar(&cr.mercado, id, id32(*asentamiento), tipo, *recurso, *cantidad, *precio, referencia, t, puede, tiene_mercado, disponible, espacio_libre).map_err(|e| {
                     let (c, m) = rechazo_de_orden(e);
                     rechazo(c, m.into())
                 })?;
@@ -461,9 +501,15 @@ impl Nucleo {
                 if activas >= cr.mercado.max_activas_por_plaza {
                     return Err(rechazo(rechazos::ORDEN_DEMASIADAS, format!("la plaza ya tiene {activas} órdenes activas")));
                 }
+                let (expira, apartado, recurso_apartado) = (orden.expira_en, orden.apartado, orden.recurso_apartado());
+                self.estado.comercio.libro.colocar(orden).map_err(|e| {
+                    let (c, m) = rechazo_de_orden(e);
+                    rechazo(c, m.into())
+                })?;
                 self.estado.comercio.siguiente_orden += 1;
-                let expira = orden.expira_en;
-                self.estado.comercio.libro.colocar(orden);
+                // Lo que aparta sale del almacén y solo sirve a su orden.
+                self.estado.asentamientos.get_mut(asentamiento).expect("existe").economia.almacen.quitar(recurso_apartado, apartado);
+                self.tr.tocar(Clase::Asentamiento, *asentamiento);
                 self.programar_comercio(expira, entidad_orden(id), SucesoComercio::CaducaOrden);
                 self.emitir_comercio(t, EventoComercio::OrdenColocada { orden: id }, vec![*asentamiento], &[("precio", self.estado.comercio.libro.orden(id).map_or(0, |o| o.precio_unitario))]);
                 Ok(Some(id))
@@ -476,13 +522,8 @@ impl Nucleo {
                 let plaza = o.asentamiento as u64;
                 self.plaza_o_rechazo(plaza)?;
                 self.autorizar_en_plaza(p, plaza, None)?;
-                // Retirarla antes de plazo la deja como una expirada (no hay estado «cancelada») y avisa con su propio hecho (Comercio_Caravanas §8.2).
-                let antes = self.ordenes_del_libro();
-                self.estado.comercio.libro.orden_mut(*orden).expect("está en pie").estado = EstadoOrden::Expirada;
-                self.estado.comercio.libro.archivar_cerradas(&cr.mercado);
-                self.anotar_ordenes_cambiadas(&antes, &[*orden]);
-                self.invalidar_comercio(entidad_orden(*orden));
-                self.emitir_propio(t, "mercado.orden_cancelada", vec![plaza], vec![("orden", *orden as i64)]);
+                // Retirarla antes de plazo la deja `Cancelada` y avisa con su propio hecho (Comercio_Caravanas §8.2).
+                self.cancelar_orden(t, *orden);
                 Ok(None)
             }
             Comando::ComerciarEnPlaza { ejercito, orden, cantidad } => self.comerciar_en_plaza(t, p, *ejercito, *orden, *cantidad),
@@ -600,6 +641,8 @@ impl Nucleo {
         let entre_facciones = duena.is_some();
         self.registrar_comercio_de_mercenarios(entre_facciones, &servido);
         for x in tratos {
+            // Una orden que se cumple suelta lo que le sobre del apartado (el redondeo del oro de una compra).
+            let perdido = if x.servido.cumplida { self.devolver_apartado(x.orden) } else { 0 };
             // El prestigio del comercio con otra Facción, a la que toma y a la dueña de la plaza (tanda 69 §13), por la cantidad servida: `comercio` por cada
             // `comercioCadaUnidades` (decisión del autor del 2026-11-29; antes, una vez por toma, y partir una orden en tomas de una unidad lo multiplicaba).
             let pr = &self.estado.reglas.economia.politica.prestigio;
@@ -611,7 +654,7 @@ impl Nucleo {
             }
             let s = x.servido;
             let hecho = EventoComercio::ComercioEnPlaza { orden: x.orden, cantidad: s.cantidad, entre_facciones };
-            self.emitir_comercio(t, hecho, vec![plaza_id], &[(quien.0, quien.1 as i64), ("valor", s.valor), ("comision", s.comision), ("oroMovido", s.oro_movido)]);
+            self.emitir_comercio(t, hecho, vec![plaza_id], &[(quien.0, quien.1 as i64), ("valor", s.valor), ("comision", s.comision), ("oroMovido", s.oro_movido), ("perdido", perdido)]);
         }
     }
 

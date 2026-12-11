@@ -869,7 +869,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_trazado_y_sus_ordenes_de_mercado_a
     assert!(!a.edificios.is_empty());
     assert!(a.almacen.is_empty() && a.poblacion.is_none() && a.cargos.is_none() && a.presentes_ids.is_empty(), "ni almacén, ni población, ni cargos, ni quién está: {a:?}");
     let Some(Cuerpo::OrdenMercado(o)) = dentro.get(&(TipoEntidad::OrdenMercado as i32, id_orden.clone())) else { panic!("la orden abierta") };
-    assert_eq!((o.asentamiento_id.as_str(), o.estado), (id_plaza.as_str(), pb::EstadoOrden::OrdenActiva as i32));
+    assert_eq!((o.asentamiento_id.as_str(), o.estado, o.apartado), (id_plaza.as_str(), pb::EstadoOrden::OrdenActiva as i32, 0), "lo apartado es de quien ve las órdenes propias");
 
     // Cancelada, deja de verse.
     x.ok("ana", Comando::CancelarOrdenMercado { orden });
