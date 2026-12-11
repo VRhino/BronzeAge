@@ -623,7 +623,7 @@ pub enum Comando {
     /// envío de una ida y vuelta a cualquier plaza, con lo que deja y recoge en cada punta.
     /// `mas`: las paradas después del destino (la ruta compuesta, 2026-11-23), cada una con su plaza.
     EncargarCaravana { caravana: u64, destino: u64, modo: Modo, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada, mas: Vec<(u64, Parada)> },
-    /// Desde el Mercado de la plaza `asentamiento`, toma a distancia `cantidad` de la orden de mercado `orden` de otra plaza de una región con informe de órdenes vigente (tanda 69 §7): lanza
+    /// Desde el Mercado de la plaza `asentamiento`, toma a distancia `cantidad` de la orden de mercado `orden` de una plaza de una Facción con la que comercia (acuerdo comercial, alianza o vasallaje; 2026-12-11): lanza
     /// un envío en una caravana libre de la plaza con un encargo de una línea con el precio de la orden como tope. Los mismos cargos que `EncargarCaravana`.
     TomarOrdenADistancia { asentamiento: u64, orden: u64, cantidad: Mil },
     /// Cambia el encargo de la caravana (el modo no cambia): vale para todo paso que aún no ha empezado; el destino solo cambia con la caravana esperando en su origen.

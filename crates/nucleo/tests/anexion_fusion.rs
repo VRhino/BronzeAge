@@ -202,6 +202,21 @@ fn la_anexion_pasa_ciudadanos_columnas_vasallas_y_propuestas_y_rompe_lo_demas_si
 // ───────────────────────────── 2. La fusión ─────────────────────────────
 
 #[test]
+fn la_anexion_rompe_los_acuerdos_comerciales_de_la_absorbida_y_avisa_a_la_otra() {
+    // F2 tiene acuerdo comercial con F3; F1 absorbe a F2: el acuerdo no pasa a F1, se rompe con su hecho y F3 deja de comerciar con ella.
+    let mut e = facciones(3);
+    let (r2, r3) = (e.rey(2), e.rey(3));
+    let p = e.ok("c2", Comando::ProponerAcuerdoComercial { heroe: r2, a: 2, b: 3 }).creadas[0];
+    e.ok("c3", Comando::ResponderRelacion { heroe: r3, propuesta: p, aceptar: true });
+    assert!(e.n.estado().comercian(2, 3));
+    e.anexion("c1", 1, "c2", 2);
+    let h = e.hechos("diplomacia.acuerdo_roto");
+    assert_eq!(h.len(), 1);
+    assert_eq!((dato(&h[0], "faccionA"), dato(&h[0], "faccionB"), h[0].dato("faccion")), (2, 3, None), "lo rompe el traslado, no una Facción");
+    assert!(!e.n.estado().comercian(1, 3), "el acuerdo no pasa a la absorbente");
+}
+
+#[test]
 fn la_fusion_hace_nacer_una_faccion_con_su_nombre_su_rey_el_sigilo_de_a_y_lo_mayor_de_las_dos() {
     let mut e = facciones(4);
     let (r1, r2, r3) = (e.rey(1), e.rey(2), e.rey(3));

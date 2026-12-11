@@ -185,8 +185,9 @@ pub struct Mirada<'n> {
     fichas: BTreeMap<Sitio, Ficha>,
     /// Los Informes de plaza que conserva la Facción (sin los de plazas que ya no existen y se han vuelto a mirar).
     informes: BTreeMap<u64, &'n InformeDePlaza>,
-    /// Las plazas ajenas cuyas órdenes de mercado ve la Facción por un informe de órdenes de su taberna (tanda 69 §7), una vez por perspectiva y no por plaza.
-    con_informe_de_ordenes: BTreeSet<u64>,
+    /// Las plazas ajenas cuyas órdenes de mercado ve la Facción por un informe de órdenes de su taberna (tanda 69 §7) o porque comercia con su Facción (2026-12-11), una vez por
+    /// perspectiva y no por plaza.
+    ordenes_a_la_vista: BTreeSet<u64>,
     /// Los Aedas itinerantes que se ven ahora, con su posición (6G): una vez por perspectiva y no por sesión.
     aedas: Vec<(&'n tecnologia::itinerantes::AedaItinerante, Punto)>,
     /// Las columnas propias y las que ven los ojos (su sitio en [`DeTodas::columnas`], en orden): las que pueden salir en la vista de una sesión de la perspectiva.
@@ -295,7 +296,15 @@ impl<'n> Mirada<'n> {
             fichas.retain(|&s, x| n.existe_sitio(s) || !a_la_vista(x.datos.posicion));
             informes.retain(|&id, i| n.existe_sitio(Sitio::Plaza(id)) || !a_la_vista(i.posicion));
         }
-        let con_informe_de_ordenes = faccion.map(|f| n.plazas_con_ordenes_informadas(f, t)).unwrap_or_default();
+        // Las plazas ajenas cuyas órdenes ve la Facción estén donde estén: las de un informe de órdenes vigente y las de una Facción con la que comercia (acuerdo comercial, alianza o vasallaje,
+        // 2026-12-11). Una vez por perspectiva, no por plaza.
+        let ordenes_a_la_vista = faccion
+            .map(|f| {
+                let mut s = n.plazas_con_ordenes_informadas(f, t);
+                s.extend(e.asentamientos.values().filter(|a| a.faccion != f && e.comercian(f, a.faccion)).map(|a| a.id));
+                s
+            })
+            .unwrap_or_default();
         let niebla = celdas.as_ref().zip(visibles.as_ref()).map(|(c, v)| vision::niebla_proyectada(c, v));
         let suelo = mias.iter().map(|&i| columnas[i].0.id).zip(n.faccion_del_suelo(&mias.iter().map(|&i| columnas[i].1).collect::<Vec<_>>())).collect();
         let ve = |p: Punto| ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r));
@@ -317,7 +326,7 @@ impl<'n> Mirada<'n> {
             niebla,
             fichas,
             informes,
-            con_informe_de_ordenes,
+            ordenes_a_la_vista,
             aedas,
             candidatas,
             vistas,
@@ -466,6 +475,7 @@ impl<'n> Mirada<'n> {
             Some(Ubicacion::Avanzada(x)) => Some(x),
             _ => None,
         };
+        let mut con_ordenes = BTreeSet::new();
         for a in e.asentamientos.values() {
             let duena = Some(a.faccion) == self.faccion;
             let dentro = dentro_de == Some(a.id);
@@ -485,8 +495,8 @@ impl<'n> Mirada<'n> {
             }
             // Las órdenes de una plaza ajena llegan con el héroe dentro, con una caravana de la Facción esperando en ella, con un informe de órdenes de su región vigente (tanda 69 §7) o con acuerdo
             // comercial (o alianza o vasallaje) con su Facción, estén o no en el rectángulo; una sola vez aunque se den varias.
-            if !duena && (dentro || con_caravana_dentro.contains(&a.id) || self.con_informe_de_ordenes.contains(&a.id) || self.faccion.is_some_and(|f| e.comercian(f, a.faccion))) {
-                v.extend(self.ordenes_activas(a.id));
+            if !duena && (dentro || con_caravana_dentro.contains(&a.id) || self.ordenes_a_la_vista.contains(&a.id)) {
+                con_ordenes.insert(a.id);
             }
             for p in &a.economia.pueblos {
                 let Some(pos) = n.posicion_del_pueblo(p) else { continue };
@@ -517,6 +527,7 @@ impl<'n> Mirada<'n> {
                 }
             }
         }
+        v.extend(self.ordenes_activas(con_ordenes));
         for x in n.avanzadas_huerfanas().filter(|x| rect.contiene(x.posicion) && self.ve(x.posicion)) {
             vistos.insert(Sitio::Avanzada(x.id));
             v.extend(self.avanzada_avistada(None, x, n.version_de(Clase::Avanzada, x.id), None));
@@ -639,10 +650,10 @@ impl<'n> Mirada<'n> {
         v
     }
 
-    /// Las órdenes de mercado activas de la plaza ajena `plaza` (2026-10-29: quien está dentro; Comercio_Caravanas §5.8.8: la Facción con una caravana esperando en ella), para tomarlas.
-    fn ordenes_activas(&self, plaza: u64) -> impl Iterator<Item = Visible<'_>> + '_ {
+    /// Las órdenes de mercado activas de las plazas ajenas `plazas`, en una sola pasada por el libro (2026-10-29: quien está dentro; Comercio_Caravanas §5.8.8: la Facción con una caravana esperando en ella), para tomarlas.
+    fn ordenes_activas(&self, plazas: BTreeSet<u64>) -> impl Iterator<Item = Visible<'_>> + '_ {
         let n = self.n;
-        n.estado().comercio.libro.ordenes.iter().filter(move |o| u64::from(o.asentamiento) == plaza && o.estado == EstadoOrden::Activa).map(move |o| {
+        n.estado().comercio.libro.ordenes.iter().filter(move |o| o.estado == EstadoOrden::Activa && plazas.contains(&u64::from(o.asentamiento))).map(move |o| {
             visible(pb::TipoEntidad::OrdenMercado, o.id, Sello(n.version_de(Clase::OrdenMercado, o.id), 0), move || Some(Cuerpo::OrdenMercado(pb::OrdenMercado { apartado: 0, ..propios::orden_de_mercado(n, o) })))
         })
     }
