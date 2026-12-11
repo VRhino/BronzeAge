@@ -13,6 +13,7 @@ mod comun;
 use asentamiento::recintos::Recinto;
 use asentamiento::Cargo;
 use comercio::caravana::{Animal, TipoCarro};
+use comercio::Carga as Mercancia;
 use base::{Instante, Punto, MS_POR_MINUTO};
 use comun::sesion::*;
 use contrato::v1::{self as pb, entidad::Cuerpo, mensaje_de_cliente as mc, mensaje_de_servidor as ms, mensaje_de_servidor_de_batalla as de_srv, mensaje_para_servidor_de_batalla as para, orden, TipoCliente};
@@ -818,9 +819,7 @@ fn residente_de_a(e: &mut Esc, m: &Mundo, cuenta: &str) -> (u64, u64) {
 
 /// Decisión del autor del 2026-10-24: con servidores de batalla, interceptar la Caravana de Fundación que vuelve sola abre una batalla de caravana en Unity, como con una comercial: un solo carro
 /// (`car-N:0`, con lo que costó) y los carreteros de defensa. Si gana el atacante fuera de la zona de su dueño (disputa), se la lleva entera.
-#[tokio::test]
-async fn la_caravana_de_fundacion_que_vuelve_sola_se_intercepta_en_una_batalla_de_unity_y_en_disputa_se_la_llevan_entera() {
-    let m = con_mundo!();
+async fn fundacion_interceptada(m: &M) -> (Nucleo, u64, Mercancia) {
     let mut e = montar(m, false);
     let a = e.a;
     e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
@@ -875,13 +874,23 @@ async fn la_caravana_de_fundacion_que_vuelve_sola_se_intercepta_en_una_batalla_d
     let uuid = ticket.battle_id.clone();
     aceptado(&svc.mandar(asignacion(&uuid, "intento", 0, &[])).await, "asignacion");
     aceptado(&svc.mandar(inicio(&uuid, "intento")).await, "inicio");
-    aceptado(&svc.mandar(resultado_de(&ticket, &[], "intento", pb::LadoId::Atacante)).await, "resultado");
+    // Unity dice que el único carro (`car-N:0`) es del atacante.
+    let de_srv::Cuerpo::Resultado(mut r) = resultado_de(&ticket, &[], "intento", pb::LadoId::Atacante) else { unreachable!() };
+    r.objetivos = vec![pb::ObjetivoResultado { objetivo_id: format!("{id_caravana}:0"), capturado_por: Some(pb::LadoId::Atacante as i32) }];
+    aceptado(&svc.mandar(de_srv::Cuerpo::Resultado(r)).await, "resultado");
     let n = w.parar().await;
     assert!(!n.estado().fundacion.caravanas.contains_key(&k), "interceptada en disputa, se pierde");
-    // Le cabe entera: carga lo que costó (más la chatarra de los carreteros caídos, como en toda batalla).
+    la_foto_vuelve_igual(&n, m);
+    (n, col, costo)
+}
+
+/// Los materiales de la Caravana de Fundación que se pierde son botín del ejército que la gana, hasta donde le quepa: aquí le caben enteros (más la chatarra de los carreteros caídos, como en toda batalla).
+#[tokio::test]
+async fn la_fundacion_perdida_da_sus_materiales_al_ejercito_que_la_gana() {
+    let m = con_mundo!();
+    let (n, col, costo) = fundacion_interceptada(m).await;
     let carga = &n.ejercito(col).unwrap().columna.carga;
     assert!(costo.iter().all(|(r, &c)| carga.get(r) == Some(&c)), "zed carga lo que costó: {carga:?} frente a {costo:?}");
-    la_foto_vuelve_igual(&n, m);
 }
 
 // ───────────────────────────── Informe de inspección ─────────────────────────────

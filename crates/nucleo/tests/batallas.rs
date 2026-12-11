@@ -1950,7 +1950,7 @@ fn una_caravana_atacada_por_un_humano_se_juega_en_unity_y_unity_dice_que_carros_
     let t = e.n.ahora() + MIN;
     en_curso(&mut e.n, id, t, &[atacante.1]);
     let mut res = resultado(&e.n, id, Lado::Atacante, 5);
-    res.carros_perdidos = vec![format!("{ca}:1")];
+    res.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Atacante))];
     // Un carro que no existe se rechaza entero.
     let mut mala = res.clone();
     mala.carros_perdidos = vec![format!("{ca}:2")];
@@ -1958,7 +1958,7 @@ fn una_caravana_atacada_por_un_humano_se_juega_en_unity_y_unity_dice_que_carros_
     assert!(aplicar(&mut e.n, t + 2 * MIN, "res", id, res).aceptada());
     let k = e.n.caravana(ca).unwrap();
     assert_eq!((k.carros.len(), k.contenido[&Cobre], k.estado), (1, 30_000, EstadoCaravana::EnTransito), "pierde el carro y el 70 % de la carga, y sigue su viaje");
-    assert_eq!(e.carga(atacante.0, Cobre), 70_000, "lo perdido, al carro de los atacantes");
+    assert!(e.n.ejercito(atacante.0).unwrap().caravanas_adjuntas.is_empty() && e.carga(atacante.0, Cobre) == 0, "la F2 no tiene plazas, sin origen no hay caravana nueva: lo robado se destruye");
     let s = e.n.heroe(carla).unwrap().heroe.escuadra(milicia).unwrap();
     assert_eq!((s.cantidad, s.contenedor, s.reserva_batalla), (0, militar::escuadra::Contenedor::Campamento, None), "la escolta cae: a 0 y de vuelta al campamento de su héroe");
     assert!(k.escolta.is_empty() && !e.n.ejercito(atacante.0).unwrap().en_batalla);
@@ -1998,9 +1998,10 @@ fn si_la_caravana_resiste_en_unity_conserva_sus_carros_su_escolta_sus_supervivie
 #[test]
 fn si_unity_da_por_perdidos_todos_los_carros_la_caravana_desaparece() {
     let m = con_mundo!();
-    // Sin los bandidos que aparecen solos; los del artefacto pueden caer en el camino, así que se ataca en el tramo fuera de toda zona y antes de ellos.
+    // Sin los bandidos que aparecen solos; los del artefacto pueden caer en el camino, así que se ataca en el tramo fuera de toda zona y antes de ellos. Beto, de la F2, tiene su plaza C.
     let mut e = montar_hermanas_sin_bandidos_que_aparecen(m, 10);
-    let b = e.b;
+    let (ahora, pc) = (e.n.ahora(), sitio_rico(&e.n, &m.0, 6, 2));
+    let c = fundar(&mut e.n, ahora, "c", "zoe", 2, pc);
     let ca = e.caravana("ana", e.a, 1);
     e.lanzar(ca);
     let (desde, hasta) = comun::tramo_libre_de_la_caravana(&e.n, ca).expect("un tramo del viaje fuera de toda zona y sin bandidos");
@@ -2019,12 +2020,66 @@ fn si_unity_da_por_perdidos_todos_los_carros_la_caravana_desaparece() {
     let t = e.n.ahora() + MIN;
     en_curso(&mut e.n, id, t, &[atacante.1]);
     let mut res = resultado(&e.n, id, Lado::Atacante, 5);
-    res.carros_perdidos = vec![format!("{ca}:0")];
+    res.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Atacante))];
     assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
     assert!(e.n.caravana(ca).is_none());
     assert!(hechos(&e.n, "comercio.caravana_perdida").iter().any(|h| dato(h, "caravana") == ca as i64));
-    assert_eq!(e.carga(atacante.0, Cobre), 100_000, "toda la carga, para quien la tomó");
-    let _ = b;
+    let robada = e.n.ejercito(atacante.0).unwrap().caravanas_adjuntas.iter().filter_map(|&k| e.n.caravana(k)).next().expect("los carros robados son una caravana nueva enganchada al ejército");
+    assert_eq!((robada.carros.len(), robada.contenido[&Cobre], robada.estado, robada.origen as u64), (1, 100_000, EstadoCaravana::Adjunta, c), "el carro y toda la carga, para quien los tomó, con la plaza de su Facción más cercana de origen");
+}
+
+/// El asalto de beto (F2) a la caravana de ana, de dos carros, en el aguante de A y con una escolta cedida de carla, resuelto con el resultado que sale de `ajuste` (parte de uno que
+/// gana el atacante sin muertos). Devuelve la partida, la caravana, el atacante, y la escuadra de la escolta.
+fn asalto_resuelto(m: &'static M, ajuste: &dyn Fn(&mut ResultadoDeBatalla, u64)) -> (Esc, u64, (u64, u64), (u64, u64)) {
+    let mut e = montar_hermanas(m, 7);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 2);
+    let carla = e.heroe_en(&m.0, "carla", 1, a);
+    let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    let t0 = e.lanzar(ca);
+    e.n.avanzar_hasta(t0);
+    let atacante = e.ejercito("beto", 2, e.pos(a), &[Tropa::ArquerosCompuesto]);
+    assert!(e.atacar("beto", atacante.1, ObjetivoAtaque::Caravana(ca), true).aceptada());
+    let id = e.n.batallas().next().unwrap().id;
+    let t = e.n.ahora() + MIN;
+    en_curso(&mut e.n, id, t, &[atacante.1]);
+    let mut res = resultado(&e.n, id, Lado::Atacante, 0);
+    ajuste(&mut res, ca);
+    assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
+    (e, ca, atacante, (carla, milicia))
+}
+
+/// DISENO_CARAVANAS §6: en un empate (se acaba el tiempo o todos los carros asegurados) nadie sale herido, cada carro se queda con su bando y todos ganan 4 de experiencia, como el que gana.
+#[test]
+fn un_empate_en_una_batalla_de_caravana_no_hiere_a_nadie_conserva_los_carros_y_da_a_todos_la_experiencia_del_que_gana() {
+    let m = con_mundo!();
+    let escolta_gana = |(e, _, _, (carla, milicia)): &(Esc, u64, (u64, u64), (u64, u64))| e.n.heroe(*carla).unwrap().heroe.escuadra(*milicia).unwrap().experiencia;
+    let empate = asalto_resuelto(m, &|r, ca| {
+        (r.empate, r.razon) = (true, Razon::TodosAsegurados);
+        r.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Defensor))];
+    });
+    let pierde = asalto_resuelto(m, &|r, ca| r.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Defensor))]);
+    let gana = asalto_resuelto(m, &|r, ca| {
+        (r.ganador, r.objetivos) = (Lado::Defensor, vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Defensor))]);
+    });
+    let (e, ca, atacante, _) = &empate;
+    assert!(!e.n.heroe_herido(atacante.1), "en un empate nadie sale herido");
+    assert_eq!((e.n.caravana(*ca).unwrap().carros.len(), e.n.ejercito(atacante.0).unwrap().caravanas_adjuntas.len()), (2, 0), "cada carro, para su bando");
+    assert!(escolta_gana(&gana) > escolta_gana(&pierde), "el que gana gana más que el que pierde");
+    assert_eq!(escolta_gana(&empate), escolta_gana(&gana), "en un empate, 4 para todos: también para quien el relleno de `ganador` daría 2");
+}
+
+/// DISENO_CARAVANAS §6 y §7: quien se rinde pierde y sale herido; la caravana, que defendía, sigue entera.
+#[test]
+fn quien_se_rinde_en_una_batalla_de_caravana_sale_herido_y_el_otro_bando_se_queda_con_los_carros() {
+    let m = con_mundo!();
+    let (e, ca, atacante, _) = asalto_resuelto(m, &|r, ca| {
+        (r.ganador, r.razon) = (Lado::Defensor, Razon::Rendicion);
+        r.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Defensor))];
+    });
+    assert!(e.n.heroe_herido(atacante.1), "el que se rinde sale herido");
+    assert_eq!(e.n.caravana(ca).unwrap().carros.len(), 2);
 }
 
 // ───────────────────────────── Bandidos que acosan (quinta ronda) ─────────────────────────────
@@ -2117,7 +2172,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         en_curso(&mut e.n, id, t, &humanos);
         let mut res = resultado(&e.n, id, if gana_el_bandido { Lado::Atacante } else { Lado::Defensor }, 5);
         if gana_el_bandido {
-            res.carros_perdidos = vec![format!("{ca}:0")];
+            res.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Atacante))];
         }
         assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
         let ej = e.n.ejercito(col.0).unwrap();
@@ -2230,7 +2285,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
 
         let mut res = resultado(&e.n, id, if gana_el_bandido { Lado::Atacante } else { Lado::Defensor }, 5);
         if gana_el_bandido {
-            res.carros_perdidos = vec![format!("{ca1}:0"), format!("{ca2}:1")];
+            res.objetivos = vec![(format!("car-{ca1}:0"), Some(Lado::Atacante)), (format!("car-{ca2}:0"), Some(Lado::Defensor)), (format!("car-{ca2}:1"), Some(Lado::Atacante))];
         }
         assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
         let ej = e.n.ejercito(col.0).unwrap();
@@ -2277,7 +2332,7 @@ fn guion_de_acoso(m: &'static M, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> Nuc
     assert!(msg(&mut e.n, t + MIN, "in", Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }).aceptada());
     avanzar(&mut e.n, t + 3 * MIN);
     let mut res = resultado(&e.n, id, Lado::Atacante, 4);
-    res.carros_perdidos = vec![format!("{ca1}:0"), format!("{ca2}:1")];
+    res.objetivos = vec![(format!("car-{ca1}:0"), Some(Lado::Atacante)), (format!("car-{ca2}:0"), Some(Lado::Defensor)), (format!("car-{ca2}:1"), Some(Lado::Atacante))];
     assert!(aplicar(&mut e.n, t + 3 * MIN, "res", id, res).aceptada());
     e.n.avanzar_hasta(t + 3 * HORA);
     e.n
@@ -2846,7 +2901,7 @@ fn con_unity_el_acoso_que_ganan_los_bandidos_se_lleva_tambien_la_caravana_de_fun
     let t = e.n.ahora() + MIN;
     en_curso(&mut e.n, id, t, &[col.1]);
     let mut res = resultado(&e.n, id, Lado::Atacante, 5);
-    res.carros_perdidos = vec![format!("{ca}:0")];
+    res.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Atacante))];
     assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
     assert!(e.n.estado().fundacion.de_columna(col.0).is_none(), "los bandidos se la llevan");
     assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
