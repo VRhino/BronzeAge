@@ -121,6 +121,19 @@ Sale de una plaza **ajena** con todo lo que entró (su columna vuelve al mapa), 
 4. Cada héroe de la columna **entra como lo haría solo** (§4.1): el residente deja su tropa y su carro; el que no reside entra de visita con su columna a la puerta.
 5. Eventos: uno `jugador.entra_en_asentamiento` por héroe y `ejercito.guarnece { asentamientoId, ejercitoId, escuadrones, caravanas }`.
 
+### 4.4 `volverABase { heroeId }` (volver a la base, 2026-12-11)
+
+Decisión del autor (11-12-2026): una acción del héroe, **gratis**, que lo pone **al instante dentro de su residencia** (su plaza o su campamento de mercenarios) con su columna personal, sin ir a la puerta. Orden `volver_a_base` (206/20, proto 246), solo la cuenta del héroe. Comprobaciones, en este orden:
+
+1. `heroe.sin_residencia`: no reside en ninguna plaza ni campamento.
+2. `heroe.sin_columna`: no va en una columna en el mapa (dentro de un lugar o sin columna no hay nada que volver).
+3. `columna.es_un_ejercito`: solo vale con su **columna personal**; en un ejército hay que separarse antes. `columna.en_formacion` si va en una formación sin cerrar.
+4. `columna.en_batalla`: no en batalla.
+5. `heroe.volver_base_perseguido`: ninguna columna lo persigue.
+6. `heroe.volver_base_enfriamiento`: no han pasado `MOVIMIENTO.volverABaseHoras` (24 h) desde la última vez (`HeroeNucleo::volver_a_base_en`, en la foto `BAN77`); el mensaje dice cuándo.
+
+Efecto: entra como lo haría desde la puerta de su residencia (`entrar_en_plaza` o `entrar_en_campamento`: la tropa a la guarnición o al campamento, el carro con lo que lleve, los víveres al héroe, la columna desaparece) **sin mirar la puerta**: ni el acceso de la plaza, ni la puerta cerrada, ni que la plaza esté **bajo ataque** lo bloquean. Una columna personal no lleva caravana adjunta, así que no hay caravanas que decidir. Anota `volver_a_base_en = ahora` y emite el hecho `heroe.vuelta_a_base { heroe, asentamiento | campamento }` (solo para él). Lo que ve el cliente: `Heroe.volver_a_base_desde_ms` (52, solo en `HEROE` y `ADMIN`), el instante desde el que puede volver a usarla (ausente = ya puede). Pruebas: `crates/nucleo/tests/entrar.rs` (`volver_a_la_base_*`).
+
 ## 5. Entrar y salir de un campamento de mercenarios
 
 ### 5.1 `entrarEnCampamento { campamentoId, heroeId }`
