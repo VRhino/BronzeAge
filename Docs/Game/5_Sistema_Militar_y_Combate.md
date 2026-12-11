@@ -852,7 +852,7 @@ El campamento es donde un héroe guarda las escuadras que no lleva consigo, y es
 
 ### 5.15.4 La escolta
 
-Una escuadra cedida como escolta sigue con la caravana hasta que esta termina el viaje o es destruida. **Si la caravana es destruida, por el motivo que sea, la escuadra queda a 0 unidades y vuelve al campamento de su héroe** (a donde resida). En una batalla de caravana con servidores solo queda a 0 si su bando pierde: si gana o hay empate conserva a sus soldados, aunque pierda un carro, y vuelve igual al campamento de su héroe.
+Una escuadra cedida como escolta sigue con la caravana hasta que esta termina el viaje o es destruida. **Si la caravana es destruida, por el motivo que sea, la escuadra queda a 0 unidades y vuelve al campamento de su héroe** (a donde resida). En una batalla de caravana con servidores solo queda a 0 si su bando pierde: si gana o hay empate conserva a sus soldados, aunque pierda un carro, y sigue con su caravana.
 
 Toda escuadra cedida que combate, esté donde esté (en una guarnición o de escolta), **avisa a su dueño**, solo a él: si ganó su bando, sus bajas y la experiencia ganada. Además el dueño oye el informe del combate entero, como quien combatió.
 

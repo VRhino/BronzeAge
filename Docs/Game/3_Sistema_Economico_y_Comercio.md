@@ -226,7 +226,7 @@ Distinta de la escolta por ejército (Doc 5.13.3), que exige a un héroe marchan
   salir y, si los retira estando dentro, vuelven a su columna.
 - **Siguen con la caravana hasta que termina el viaje o es destruida** — cesión **por viaje**, no enganche
   permanente. Al terminar vuelven al campamento de su héroe. Con una ruta o un envío (3.13.9) el "viaje" es el encargo entero: viajan en todas las vueltas y vuelven al terminar el encargo. Si la caravana es destruida o capturada, por el
-  motivo que sea, quedan a 0 unidades y vuelven igualmente al campamento de su héroe (Doc 5.15.4); en una batalla de caravana con servidores, solo si su bando pierde: en empate (o si gana) conserva a sus soldados, aunque pierda un carro, y vuelve igual al campamento de su héroe.
+  motivo que sea, quedan a 0 unidades y vuelven igualmente al campamento de su héroe (Doc 5.15.4); en una batalla de caravana con servidores, solo si su bando pierde: en empate (o si gana) conserva a sus soldados, aunque pierda un carro, y sigue con su caravana.
 - Mientras están cedidos no están en el campamento, así que tampoco pueden estar en guarnición. **No gastan el
   Liderazgo del héroe que las presta**: el Liderazgo de un héroe solo lo afecta lo que él carga consigo (mundo
   abierto, batallas…). Prestar tropa afecta siempre al cupo de quien la **recibe**, aquí la caravana (la
