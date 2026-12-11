@@ -152,7 +152,7 @@ Cada misión del bloque lleva su `id`, su `previa` (si es de una cadena), sus `c
 ```json
 {
   "heroe": [
-    { "id": "H1", "condiciones": { "salidas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
+    { "id": "H1", "condiciones": { "salidas": 1 }, "recompensas": [{ "tipo": "tropa", "tropa": "milicia_lanceros", "cantidad": 25 }] },
     { "id": "H2", "previa": "H1", "condiciones": { "prestamos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H3", "previa": "H1", "condiciones": { "llegadas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H4", "previa": "H3", "condiciones": { "repostajes": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },

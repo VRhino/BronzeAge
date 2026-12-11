@@ -2704,7 +2704,7 @@ Las etapas son las tres de Doc 5.17 (atalaya → fuerte → ciudadela) y `obras`
     "caserioDeAldeaGanadera": 0.93,
     "avanzada": { "atalaya": 0.9, "fuerte": 1.69, "ciudadela": 2.28 },
     "campamentoMercenarios": 2.2,
-    "campamentoBandidos": 1.61,
+    "campamentoBandidos": 1.29,
     "nodo": 0.1,
     "alijo": 0.52,
     "heroe": 0.1,
