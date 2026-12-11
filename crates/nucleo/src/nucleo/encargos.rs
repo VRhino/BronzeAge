@@ -582,6 +582,7 @@ impl Nucleo {
         let capital = self.plaza_de_oro(u64::from(self.estado.comercio.flota[i].origen));
         let mut bolsa = self.estado.asentamientos.get(&capital)?.economia.almacen.cantidad(Recurso::Oro);
         let oro_antes = bolsa;
+        let oro_plaza_antes = pd.economia.almacen.cantidad(Recurso::Oro) as f64 / 1000.0;
         let Estado { comercio, asentamientos, .. } = &mut self.estado;
         let almacen = &mut asentamientos.get_mut(&plaza)?.economia.almacen;
         let EstadoComercio { flota, libro, .. } = comercio;
@@ -595,6 +596,18 @@ impl Nucleo {
         reserva.quitar(Recurso::Oro, oro_antes);
         reserva.agregar(Recurso::Oro, bolsa);
         self.tr.tocar(Clase::Asentamiento, capital);
+        if log_comercio() {
+            let oro = |p: u64| self.estado.asentamientos.get(&p).map_or(0, |a| a.economia.almacen.cantidad(Recurso::Oro)) as f64 / 1000.0;
+            let lotes: Vec<String> = tratos.iter().map(|x| format!("orden {} · {} u · {} oro", x.orden, x.servido.cantidad as f64 / 1000.0, x.servido.oro_movido as f64 / 1000.0)).collect();
+            eprintln!(
+                "comercio: t={t} caravana {id} {} en as-{plaza}: capital as-{capital} oro {} -> {} · plaza as-{plaza} oro {oro_plaza_antes} -> {} · {}",
+                if vende { "vende" } else { "compra" },
+                oro_antes as f64 / 1000.0,
+                oro(capital),
+                oro(plaza),
+                if lotes.is_empty() { "nada casó".to_string() } else { lotes.join("; ") }
+            );
+        }
         let servido = self.por_recurso(&tratos);
         if !tratos.is_empty() {
             self.tras_servir(t, plaza, &antes, ("caravana", id), faccion, &tratos);
@@ -707,4 +720,12 @@ impl Nucleo {
             self.cargar(t, id, true);
         }
     }
+}
+
+/// `BRONZEAGE_LOG_COMERCIO=1`: cada caravana que comercia en una plaza ajena escribe en la salida de errores el oro de la capital y de la plaza antes y después, y lo
+/// que casó (Víctor, 2026-12-11, para comprobar los cobros en una partida). Se lee una vez.
+/// shortcut: también escribe al rehacer la crónica al arrancar; si molesta, callarlo mientras se rehace.
+fn log_comercio() -> bool {
+    static SI: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SI.get_or_init(|| std::env::var("BRONZEAGE_LOG_COMERCIO").is_ok_and(|v| v == "1"))
 }

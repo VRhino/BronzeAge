@@ -86,6 +86,7 @@ CODIGO_REGISTRO_BOTS=<código de bots> cargo run --release -p servicio
 | `CODIGO_REGISTRO_SERVIDORES` | código que marca la cuenta como servidor de batalla (la del lanzador); sin él, no hay ninguna (desde el 2026-11-11) | — |
 | `BRONZEAGE_BATALLAS_EN_UNITY` | `1`: las batallas las juegan los servidores de batalla (el lanzador) en vez de resolverse con números. Es una regla de la partida: arrancar una ya creada con el otro valor falla (desde el 2026-11-11) | con números |
 | `BRONZEAGE_REPARTIDORES` | cuántos repartidores de sesiones lanza el servidor (cada uno en su hilo, con su réplica del núcleo y sus sesiones; desde el 2026-12-08). Es un ajuste por máquina | uno por cada cuatro hilos de la máquina, entre 1 y 8 |
+| `BRONZEAGE_LOG_COMERCIO` | con `1`, cada caravana que vende o compra en una plaza ajena escribe en la salida de errores una línea `comercio:` con el oro de la capital que paga o cobra y el de la plaza, antes y después, y cada lote casado (desde el 2026-12-11, para comprobar cobros). También escribe al rehacer la crónica al arrancar | apagado |
 | `BRONZEAGE_IPS_ADMIN` | IPs, separadas por comas, desde las que se puede administrar además de esta máquina (el WebSocket `CLIENTE_ADMIN_WEB` y `/v1/admin/*`; siempre hace falta además la cuenta con la marca `admin`) | solo esta máquina |
 | `BRONZEAGE_ORIGENES` | nombres de máquina, separados por comas, desde los que una página web puede llamar al servidor, además de esta máquina y de la IP con la que se llega al servidor (desde el 2026-11-08) | — |
 
