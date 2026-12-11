@@ -673,9 +673,12 @@ impl Nucleo {
                 let plaza = self.estado.asentamientos.get_mut(&id).expect("existe");
                 let fuente = plaza.economia.edificio(*edificio).and_then(|e| e.fuente);
                 plaza.economia.quitar_de_cola(&datos, *edificio).map_err(rechazo_obra)?;
-                plaza.urbe.quitar(*edificio); // su pieza deja de ocupar suelo
-                self.liberar_fuente(id, fuente);
-                sucesos.push(EventoEco::Desencolada { id: *edificio });
+                // Una mejora quitada de la cola deja el edificio en pie: ni su pieza ni su fuente se tocan.
+                if plaza.economia.edificio(*edificio).is_none() {
+                    plaza.urbe.quitar(*edificio); // su pieza deja de ocupar suelo
+                    self.liberar_fuente(id, fuente);
+                    sucesos.push(EventoEco::Desencolada { id: *edificio });
+                }
             }
             Comando::CancelarConstruccion { edificio, .. } => {
                 let plaza = self.estado.asentamientos.get_mut(&id).expect("existe");

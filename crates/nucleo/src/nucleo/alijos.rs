@@ -42,7 +42,7 @@ impl AlijosDelMundo {
             .map(|a| {
                 // `mundo` ya validó que es oro, madera, piedra o trigo.
                 let recurso = Recurso::desde_nombre(&a.recurso).expect("recurso de alijo validado al cargar el mundo");
-                let de_monedas = recurso == Recurso::Trigo && a.cantidad == 1_000;
+                let de_monedas = recurso == Recurso::Trigo && a.cantidad == base::UNIDAD;
                 Alijo {
                     id: a.id.clone(),
                     posicion: a.posicion.as_ref().map(|p| Punto::new(p.x, p.y)).unwrap_or_default(),

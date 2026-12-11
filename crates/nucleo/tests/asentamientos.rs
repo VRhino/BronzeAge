@@ -1226,3 +1226,35 @@ fn la_faccion_lleva_su_cap_y_sus_cupos_de_nivel_con_lo_ocupado_y_el_nivel_4_tien
     let p = nucleo::proyeccion::propios::faccion_publica(&n, 1);
     assert!(p.cap_fundacion.is_none() && p.cupos_de_nivel.is_empty());
 }
+
+#[test]
+fn quitar_de_la_cola_una_mejora_deja_el_edificio_en_pie_con_su_pieza_y_devuelve_lo_pagado() {
+    let m = con_mundo!();
+    let (mut n, id) = plaza_quieta(m, 0);
+    assert!(n.aplicar_en(0, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 2 })).aceptada());
+    for (recurso, cantidad) in [(Recurso::Madera, 3_000_000), (Recurso::Piedra, 3_000_000)] {
+        assert!(n.aplicar_en(0, admin(&format!("mas-{recurso:?}"), Comando::DarRecursos { asentamiento: id, recurso, cantidad })).aceptada());
+    }
+    let r = n.aplicar_en(0, ana("granero", Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Granero }));
+    assert!(r.aceptada(), "{r:?}");
+    let granero = r.creadas[0] as u32;
+    let listo = n.economia(id).unwrap().edificio(granero).unwrap().completa_en.expect("en obra");
+    n.avanzar_hasta(listo + MIN);
+    assert!(n.economia(id).unwrap().edificio(granero).unwrap().activo());
+    // Las dos cuadrillas, ocupadas: la mejora espera en la cola.
+    for i in 0..2 {
+        assert!(n.aplicar_en(listo + MIN, ana(&format!("viv{i}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda })).aceptada());
+    }
+    let madera = n.economia(id).unwrap().almacen.cantidad(Recurso::Madera);
+    let r = n.aplicar_en(listo + MIN, ana("mej", Comando::MejorarEdificio { asentamiento: id, edificio: granero }));
+    assert!(r.aceptada(), "{r:?}");
+    assert!(n.economia(id).unwrap().edificio(granero).unwrap().mejora_en_cola, "sin cuadrilla, en cola");
+    assert!(n.economia(id).unwrap().almacen.cantidad(Recurso::Madera) < madera, "pagada al encolar");
+    let r = n.aplicar_en(listo + MIN, ana("quitar", Comando::QuitarDeCola { asentamiento: id, edificio: granero }));
+    assert!(r.aceptada(), "{r:?}");
+    let e = n.economia(id).unwrap().edificio(granero).unwrap();
+    assert!(e.activo() && !e.mejora_en_cola && e.mejora.is_none());
+    assert_eq!(n.economia(id).unwrap().almacen.cantidad(Recurso::Madera), madera, "devuelve lo pagado");
+    assert!(n.estado().asentamientos[&id].urbe.ciudad().pieza(granero).is_some(), "su pieza sigue ocupando suelo");
+    assert!(eventos(&n, "construccion.desencolada").is_empty(), "no se anuncia como un edificio que se va");
+}

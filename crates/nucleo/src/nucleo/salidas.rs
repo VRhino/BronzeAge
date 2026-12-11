@@ -694,8 +694,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `entrarEnCampamento` (Presencia §5.1): quien va solo en una columna personal entra; un ejército (o una personal con compañía) entra entero,
-    /// ordenado por su Líder, con todo —caravanas incluidas—, se desarma y cada héroe entra como lo haría solo.
     /// `volverABase`: el héroe, con su columna personal en el mapa, entra al instante en su residencia sin pasar por la puerta (cerrada o no, y aunque la plaza esté asediada)
     /// y estampa el enfriamiento. Se bloquea en batalla y si alguna columna lo persigue.
     fn volver_a_base(&mut self, t: Instante, p: &Peticion, heroe: u64) -> Result<Vec<u64>, Respuesta> {
@@ -736,6 +734,8 @@ impl Nucleo {
         Ok(vec![])
     }
 
+    /// `entrarEnCampamento` (Presencia §5.1): quien va solo en una columna personal entra; un ejército (o una personal con compañía) entra entero,
+    /// ordenado por su Líder, con todo —caravanas incluidas—, se desarma y cada héroe entra como lo haría solo.
     fn entrar_en_el_campamento(&mut self, t: Instante, p: &Peticion, campamento: u32, heroe: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);

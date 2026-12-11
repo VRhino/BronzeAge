@@ -110,6 +110,8 @@ impl Asentamiento {
             }
             if self.edificios[i].mejora_en_cola {
                 // Una mejora ya pagada: arranca con el tiempo de la obra de su nivel, como las que arrancaban al momento.
+                // shortcut: el hueco de una huella que crece (Granja) se mira al encolar, no al arrancar; si otro edificio lo ocupa mientras espera, la mejora
+                // retiene su cuadrilla en `terminar_mejoras` hasta que haya hueco. Mirarlo aquí (pasando `Exterior`) si se ve en partida.
                 let completa_en = t + self.minutos_de_mejora(r, &self.edificios[i]) * MS_POR_MINUTO;
                 let e = &mut self.edificios[i];
                 let nivel = e.nivel_interno + 1;
