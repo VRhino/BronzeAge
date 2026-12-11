@@ -336,9 +336,13 @@ fn montar_con(mut n: Nucleo, m: &M, nivel: u32) -> Esc {
     let sitio = (0..mapa.nodos.len()).filter(|&i| mapa.nodos[i].tipo == Tipo::MinaCobre).find_map(|i| sitio_junto_a(&n, &m.0, mapa.nodos[i].pos, 13_000)).expect("hay un sitio rico, lejos de los campamentos");
     let e = n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
+    let lider = n.ejercito(e).unwrap().columna.lider;
     let r = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e }));
     assert!(r.aceptada(), "{r:?}");
     let plaza = r.creadas[0];
+    // La plaza nace sin Gobernador (2026-12-11): la administración le da el Líder, como hacía de oficio el motor.
+    let g = n.aplicar_en(0, Peticion::nueva("admin", "g", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider }).de_admin());
+    assert!(g.aceptada(), "{g:?}");
     let mut esc = Esc { n, plaza, centro: sitio, cuenta: 0 };
     esc.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
     if nivel > 1 {
@@ -1537,9 +1541,10 @@ impl Esc {
     /// Funda otra plaza de Ana (F1) donde estuvo la primera, que ya no existe, y pasa a ser «la plaza» del escenario (la que se repone con `hasta`).
     fn fundar_otra_en(&mut self, p: Punto) -> u64 {
         self.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 8 });
-        let (col, _) = self.columna("ana", 1, p);
+        let (col, lider) = self.columna("ana", 1, p);
         self.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
         let id = self.ok("ana", Comando::Fundar { ejercito: col }).creadas[0];
+        self.ok("admin", Comando::AsignarCargoLocal { heroe: lider, asentamiento: id, cargo: asentamiento::Cargo::Gobernador, designado: lider });
         self.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true });
         self.plaza = id;
         id
@@ -1704,7 +1709,7 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     g.repone_en = Some(6_000);
     base.combate.avanzadas.insert(9, g);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN79");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -2257,7 +2262,7 @@ fn una_foto_con_un_heroe_dentro_de_una_avanzada_se_recupera_y_sigue_igual_que_el
         let mut e = montar_con(n, m, 2);
         let (av, col, h) = guion(&mut e);
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN78");
+        assert_eq!(&bytes[..5], b"BAN79");
         let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
         assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Avanzada(av));
         assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.estado().hash()));

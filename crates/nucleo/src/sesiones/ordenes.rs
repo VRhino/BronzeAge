@@ -593,6 +593,8 @@ impl Ctx<'_> {
                 Comando::UnirseAEjercito { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)?, escuadras: self.escuadras(&o.escuadron_ids)?, carga: vec![] }
             }
             Cuerpo::UnirseEnCampo(o) => Comando::UnirseEnCampo { heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)? },
+            Cuerpo::ResponderMudanzaAlFundar(o) => Comando::ResponderMudanzaAlFundar { heroe: self.heroe(&o.heroe_id)?, mudarse: o.mudarse },
+            Cuerpo::CancelarFundacionPendiente(o) => Comando::CancelarFundacionPendiente { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::ResponderPeticionDeUnion(o) => {
                 Comando::ResponderPeticionDeUnion { heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)?, solicitante: self.heroe(&o.solicitante_id)?, aceptar: o.aceptar }
             }

@@ -30,6 +30,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `fundacion.sin_caravana` | `SIN_CARAVANA` | — |
 | `fundacion.sin_faccion` | `FUNDACION_SIN_FACCION` | — |
 | `fundacion.sin_fundadores` | `FUNDACION_SIN_FUNDADORES` | Ningún héroe de la columna es ciudadano de la Facción de la caravana: no hay fundadores (`minFundadoresParaFaccionNueva`, 1). |
+| `fundacion.en_mudanza` | `FUNDACION_EN_MUDANZA` | La columna espera las respuestas de la mudanza de su fundación (60 s): está parada y no admite órdenes que la muevan o la cambien (Víctor, 2026-12-11). |
+| `fundacion.sin_pendiente` | `FUNDACION_SIN_PENDIENTE` | Contestar a una mudanza o cancelar una fundación cuando no hay ninguna pendiente para el héroe. |
 | `fundacion.cap_alcanzado` | `CAP_ALCANZADO` | — |
 | `nivel.invalido` | `NIVEL_INVALIDO` | — |
 | `parcela.sin_libres` | `PARCELA_SIN_LIBRES` | — |

@@ -294,7 +294,11 @@ fn su_titular_la_engancha_a_un_ejercito_a_la_puerta_y_funda_con_ella_donde_llega
     // Se la lleva a otro sitio y funda: la caravana se gasta y ana pasa a residir en la plaza nueva.
     let sitio = sitio_rico(&e.n, &m.0, 2, 1);
     e.llevar("ana", ej, sitio);
-    let nueva = e.ok("ana", Comando::Fundar { ejercito: ej }).creadas[0];
+    // Ana reside en una plaza: la fundación espera su respuesta (2026-12-11) y, al decir que sí, se funda y se muda.
+    assert!(e.ok("ana", Comando::Fundar { ejercito: ej }).creadas.is_empty());
+    assert!(e.caravana(k).is_some(), "mientras espera no se gasta");
+    e.ok("ana", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: true });
+    let nueva = e.n.estado().asentamientos.keys().copied().max().unwrap();
     assert!(e.caravana(k).is_none(), "se gasta");
     assert_eq!(e.n.heroe(ana).unwrap().heroe.residencia, Some(Residencia::Asentamiento(nueva as u32)));
     let h = hechos(&e.n, "fundacion.asentamiento_fundado");
@@ -390,7 +394,7 @@ fn sin_su_titular_vuelve_sola_otro_de_su_faccion_la_reclama_y_al_llegar_espera_d
     // A mitad de camino, la foto la guarda tal cual.
     let reglas = Reglas::default();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN79");
     let s = Estado::deserializar(&bytes, &reglas, m.0.hash()).unwrap();
     assert_eq!((s.fundacion.clone(), s.hash()), (e.n.estado().fundacion.clone(), e.n.hash_estado()));
 

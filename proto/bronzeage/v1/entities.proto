@@ -1051,6 +1051,16 @@ message Heroe {
   repeated EleccionPieza elecciones_pieza = 51;
   // Desde cuándo (ms) puede volver a usar `volver_a_base`; ausente = ya puede. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional int64 volver_a_base_desde_ms = 52;
+  // El aviso de mudanza de una fundación pendiente de su columna, si es uno de sus fundadores y reside en una plaza (Fundacion_Y_Refundacion §5.6). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional MudanzaAlFundar mudanza_al_fundar = 54;
+}
+
+// La pregunta «¿te mudas a la plaza nueva?» de una fundación pendiente (`Heroe.mudanza_al_fundar`): se contesta con `responder_mudanza_al_fundar` hasta `vence_en_ms`; pasado, no te mudas.
+message MudanzaAlFundar {
+  string ejercito_id = 1;               // la columna que funda
+  Punto punto = 2;                      // donde se levantará la plaza
+  int64 vence_en_ms = 3;
+  optional bool ya_contestado = 4;      // su respuesta (`true` = se muda), si ya contestó; hasta que lo hagan todos o venza el plazo aún puede cambiarla
 }
 
 // El Mando de un comandante (`Heroe.mando`).
@@ -1198,6 +1208,9 @@ message Ejercito {
   // La Caravana de Fundación (`car-N`) que lleva enganchada (Fundacion_Y_Refundacion §6.1), en lo propio y en lo ajeno avistado: el cliente la pinta pegada detrás. Las comerciales van en
   // `caravanas_adjuntas_ids`.
   optional string caravana_fundacion_id = 25;
+  // Hasta cuándo (ms) espera la columna las respuestas de la mudanza de su fundación (Fundacion_Y_Refundacion §5.6): mientras tanto está parada y no admite órdenes que la muevan (`fundacion.en_mudanza`);
+  // el Líder puede cancelarla. Ausente = no hay fundación pendiente. Solo en lo propio.
+  optional int64 fundacion_pendiente_hasta_ms = 26;
 }
 
 enum EstadoCaravana {
