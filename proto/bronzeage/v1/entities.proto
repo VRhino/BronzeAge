@@ -1266,6 +1266,9 @@ message Caravana {
   // 2026-12-07 (§7 de las peticiones del playtest): los mercenarios que van dentro de la caravana con su columna entera (no gastan el cupo de la escolta de tropas), por orden de entrada. Viaja
   // donde viaja `escolta` (la caravana propia y el carro de acarreo); nunca en la avistada. Su `escoltada` ya cuenta con ellos.
   repeated MercenarioEnCaravana escolta_mercenarios = 28;
+  // 2026-12-11 (pruebas del cliente, Víctor): lo que cabe en ella, en milésimas como `contenido`, con la «Carga Ampliada» de su origen. Solo en la caravana propia y el carro de
+  // acarreo; nunca en la avistada. Con ella el cliente sabe la carga de un ejército: un carro por héroe más el hueco libre (capacidad − contenido) de cada adjunta.
+  optional sint64 capacidad = 29;
 }
 
 // Un mercenario dentro de una caravana: quién es (el motor no guarda nombres de héroe: el cliente lo pinta con la ficha pública de `heroe_id`), su tropa y cuántos soldados le quedan. Su héroe

@@ -644,6 +644,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
                     .collect(),
             })
             .collect(),
+        capacidad: Some(n.capacidad_de_caravana(c)),
         reservada_manual: c.reservada_manual,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,

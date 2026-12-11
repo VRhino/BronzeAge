@@ -33,7 +33,7 @@ macro_rules! con_mundo {
 /// Un catálogo pequeño para mirar cada regla: I1 individual diaria con tope 1 y oro, G1 grupal diaria, C1 semanal del Tesorero y FG grupal semanal de la Facción.
 const CATALOGO: &str = r#"{
   "asentamiento": [
-    {"id":"I1","duracion":"dia","tipo":"individual","limiteSemanal":1,"condiciones":{"escuadrones":1},"participacion":10,"recompensas":[{"tipo":"xp","cantidad":2},{"tipo":"oro","cantidad":5}],"titulo":"t","texto":"t","explicacion":"e"},
+    {"id":"I1","duracion":"dia","tipo":"individual","limiteSemanal":1,"condiciones":{"escuadrones":1},"participacion":10,"recompensas":[{"tipo":"xp","cantidad":2},{"tipo":"oro","cantidad":5}],"titulo":"Recluta una escuadra","texto":"t","explicacion":"e"},
     {"id":"G1","duracion":"dia","tipo":"grupal","condiciones":{"escuadrones":2},"participacion":21,"recompensas":[{"tipo":"xp","cantidad":4}],"titulo":"t","texto":"t","explicacion":"e"},
     {"id":"C1","duracion":"semana","tipo":"individual","limiteSemanal":3,"cargo":"tesorero","condiciones":{"batallas":1},"participacion":1,"recompensas":[{"tipo":"xp","cantidad":1}],"titulo":"t","texto":"t","explicacion":"e"}
   ],
@@ -126,6 +126,11 @@ impl X {
     fn hechos_de(&self, codigo: &str, misiones: &[&str]) -> usize {
         let es = |e: &nucleo::EventoNucleo| e.valores.iter().any(|(k, v)| *k == "mision" && misiones.iter().any(|m| *v == nucleo::Dato::Texto(m.to_string())));
         self.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo && es(e)).count()
+    }
+    fn titulos_de(&self, codigo: &str, mision: &str) -> Vec<String> {
+        let es = |e: &nucleo::EventoNucleo| e.valores.iter().any(|(k, v)| *k == "mision" && *v == nucleo::Dato::Texto(mision.to_string()));
+        let titulo = |e: &nucleo::EventoNucleo| e.valores.iter().find_map(|(k, v)| match (k, v) { (&"titulo", nucleo::Dato::Texto(t)) => Some(t.clone()), _ => None });
+        self.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo && es(e)).filter_map(titulo).collect()
     }
     fn experiencia(&self, f: u32) -> i64 {
         self.n.estado().politica.facciones.get(f).unwrap().experiencia
@@ -250,11 +255,14 @@ fn aceptar_contar_desde_entonces_repartir_la_grupal_y_reclamar_despues_del_perio
     assert!(matches!(&x.mision(pa, "G1").progreso, Progreso::Grupal { aportes, situacion: Situacion::Cumplida, .. } if *aportes == BTreeMap::from([(h, 1), (h2, 1)])));
     assert!(matches!(&x.mision(f1, "FG").progreso, Progreso::Grupal { situacion: Situacion::Cumplida, .. }));
     assert_eq!(x.hechos_de("mision.cumplida", &["I1", "G1", "FG"]), 3);
+    // El hecho lleva el título de la misión, para que el aviso no enseñe su id (pruebas del 2026-12-11).
+    assert_eq!(x.titulos_de("mision.cumplida", "I1"), vec!["Recluta una escuadra".to_string()]);
 
     // Reclamar la individual: solo quien la cumplió; oro a su almacén personal, participación en la plaza y la experiencia a la Facción.
     assert_eq!(x.rechazo("carla", reclamar(h2, pa, "I1")), rechazos::MISION_NO_CUMPLIDA);
     let (xp, oro) = (x.experiencia(1), x.oro_personal(h));
     x.ok("ana", reclamar(h, pa, "I1"));
+    assert_eq!(x.titulos_de("mision.reclamada", "I1"), vec!["Recluta una escuadra".to_string()]);
     assert_eq!((x.experiencia(1) - xp, x.oro_personal(h) - oro, x.participacion(a, h)), (2 * UNIDAD, 5 * UNIDAD, 10));
     assert_eq!(x.rechazo("ana", reclamar(h, pa, "I1")), rechazos::MISION_YA_RECLAMADA);
     // Una diaria individual da además la tabla `misionDiaria` de BOTIN_OBJETOS a quien la cumplió (D5): un crisol, una medalla pequeña de tropa y una muy pequeña del héroe.
