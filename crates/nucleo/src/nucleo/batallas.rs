@@ -1231,9 +1231,17 @@ impl Nucleo {
         }
         let aliadas = |a: u32, b: u32| matches!(self.estado.relacion(a, b), Some(Relacion::Alianza | Relacion::Vasallaje));
         let personal = columna.is_some_and(|c| self.estado.ejercitos[&c].columna.tipo == TipoColumna::Personal);
-        let reparto = Reparto { contexto: b.ticket.contexto.clone(), atacante: b.ticket.atacante.faccion, defensor: b.ticket.defensor.faccion, aliadas_en_batalla: &aliadas, donde };
+        let amigas = |a: u32, b: u32| self.son_amigas(a, b);
+        let rey_admite_otras = b.ticket.atacante.faccion.and_then(|a| self.faccion(a)).is_some_and(|f| f.admite_otras_en_ataques);
+        let reparto = Reparto { contexto: b.ticket.contexto.clone(), atacante: b.ticket.atacante.faccion, defensor: b.ticket.defensor.faccion, aliadas_en_batalla: &aliadas, amigas: &amigas, rey_admite_otras, donde };
         let lado = lado_para_unirse(&reparto, hn.faccion, personal, pedido).map_err(|e| rechazo_de_union(e, v))?;
         Ok((lado, donde, columna))
+    }
+
+    /// Facciones amigas: la misma, aliadas, vasallas, la señora y las otras vasallas de la misma señora.
+    fn son_amigas(&self, f: u32, o: u32) -> bool {
+        let rs = &self.estado.politica.relaciones;
+        f == o || matches!(self.estado.relacion(f, o), Some(Relacion::Alianza | Relacion::Vasallaje)) || rs.senora_de(f).is_some_and(|s| rs.senora_de(o) == Some(s))
     }
 
     /// El bando al que se une `faccion` en una batalla de caravana (DISENO_CARAVANAS §4, 9.6): solo las facciones amigas de la del bando (la misma, sus aliadas, sus vasallas, su
@@ -1252,10 +1260,7 @@ impl Nucleo {
         if bandidos && pedido == Some(Lado::Atacante) {
             return Err(rechazo_de_union(ErrorUnion::NadieAyudaALosBandidos, v));
         }
-        let rs = &self.estado.politica.relaciones;
-        let amiga = |otra: Option<u32>| {
-            otra.is_some_and(|o| f == o || matches!(self.estado.relacion(f, o), Some(Relacion::Alianza | Relacion::Vasallaje)) || rs.senora_de(f).is_some_and(|s| rs.senora_de(o) == Some(s)))
-        };
+        let amiga = |otra: Option<u32>| otra.is_some_and(|o| self.son_amigas(f, o));
         let (en_ataque, en_defensa) = (!bandidos && amiga(b.ticket.atacante.faccion), amiga(b.ticket.defensor.faccion));
         let lado = match (en_ataque, en_defensa, pedido) {
             (false, false, _) => return Err(rechazo_de_union(ErrorUnion::NoCombateAqui, v)),

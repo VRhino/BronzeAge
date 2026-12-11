@@ -4152,7 +4152,7 @@ pub mod rechazos {
     pub const BATALLA_SIN_FACCION: &str = "batalla.sin_faccion";
     /// Su ejército lleva caravanas: con ellas no se une a una batalla de caravana.
     pub const BATALLA_LLEVA_CARAVANAS: &str = "batalla.lleva_caravanas";
-    /// Su Facción no combate aquí (en una caravana, si el Rey atacante no admite a otras Facciones).
+    /// Su Facción no combate aquí: en una caravana, si no es amiga de un bando; en un asedio, un pueblo o una avanzada, si no es la atacante ni amiga suya y su Rey no admite otras Facciones en los ataques.
     pub const BATALLA_NO_COMBATE_AQUI: &str = "batalla.no_combate_aqui";
     /// Pidió un bando distinto del que le toca (el mensaje dice cuál).
     pub const BATALLA_LADO_DISTINTO: &str = "batalla.lado_distinto";
