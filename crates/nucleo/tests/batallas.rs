@@ -2918,3 +2918,94 @@ fn a_una_persecucion_solo_se_une_una_columna_personal_y_eligiendo_bando() {
     assert_eq!(codigo(&e.ord("eli", unirse(eli, None))), rechazos::BATALLA_LADO_OBLIGATORIO);
     assert!(e.ord("eli", unirse(eli, Some(Lado::Defensor))).aceptada());
 }
+
+// ───────────────────────────── Unirse a una batalla de caravana (DISENO_CARAVANAS 9.6) ─────────────────────────────
+
+/// Una caravana de la F1 atacada por un ejército de la F2: devuelve la batalla.
+fn caravana_atacada(e: &mut Esc) -> u64 {
+    let a = e.a;
+    let ca = e.caravana("ana", a, 2);
+    let t0 = e.lanzar(ca);
+    e.n.avanzar_hasta(t0);
+    let atacante = e.ejercito("beto", 2, e.pos(a), &[Tropa::ArquerosCompuesto]);
+    assert!(e.atacar("beto", atacante.1, ObjetivoAtaque::Caravana(ca), true).aceptada());
+    e.n.batallas().next().unwrap().id
+}
+
+/// Un héroe humano de `cuenta` y `faccion` que llega con su columna a la batalla `id` y pide unirse.
+fn une_con(e: &mut Esc, cuenta: &str, faccion: u32, id: u64, lado: Option<Lado>) -> Respuesta {
+    let p = e.n.batalla(id).unwrap().punto;
+    let col = e.ejercito(cuenta, faccion, p, &[Tropa::MiliciaLanceros]);
+    e.ord(cuenta, Comando::UnirseABatalla { heroe: col.1, batalla: id, lado, escuadras: vec![] })
+}
+
+#[test]
+fn a_una_batalla_de_caravana_solo_se_unen_las_facciones_amigas_de_su_bando() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas(m, 7);
+    let id = caravana_atacada(&mut e);
+    // La F1 es la dueña de la caravana: F3 su aliada, F4 su vasalla, F5 su señora y F6 otra vasalla de F5. La F2 ataca y no tiene amigas.
+    for (a, b, r) in [(1, 3, Relacion::Alianza), (1, 4, Relacion::Vasallaje), (5, 1, Relacion::Vasallaje), (5, 6, Relacion::Vasallaje)] {
+        e.ok("admin", Comando::FijarRelacion { a, b, relacion: Some(r) });
+    }
+    for (cuenta, faccion) in [("c1", 1), ("c3", 3), ("c4", 4), ("c5", 5), ("c6", 6)] {
+        let r = une_con(&mut e, cuenta, faccion, id, None);
+        assert!(r.aceptada(), "la F{faccion} es amiga del bando: {r:?}");
+    }
+    let b = e.n.batalla(id).unwrap();
+    assert!(b.incorporaciones.iter().all(|i| i.lado == Lado::Defensor) && b.incorporaciones.len() == 5);
+}
+
+#[test]
+fn a_una_batalla_de_caravana_no_se_une_quien_no_es_amigo_de_ningun_bando_ni_quien_no_tiene_faccion() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas(m, 7);
+    let id = caravana_atacada(&mut e);
+    // Sin relación con la F1 (la dueña) ni con la F2 (la atacante).
+    assert_eq!(codigo(&une_con(&mut e, "c3", 3, id, None)), rechazos::BATALLA_NO_COMBATE_AQUI);
+    // En guerra con la dueña tampoco.
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: 4, relacion: Some(Relacion::Guerra) });
+    assert_eq!(codigo(&une_con(&mut e, "c4", 4, id, Some(Lado::Defensor))), rechazos::BATALLA_NO_COMBATE_AQUI);
+    // Sin Facción.
+    let p = e.n.batalla(id).unwrap().punto;
+    let col = e.ejercito("c5", 1, p, &[Tropa::MiliciaLanceros]);
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: col.1, faccion: None });
+    assert_eq!(codigo(&e.ord("c5", Comando::UnirseABatalla { heroe: col.1, batalla: id, lado: None, escuadras: vec![] })), rechazos::BATALLA_SIN_FACCION);
+    // Pidiendo el bando que no le toca.
+    assert_eq!(codigo(&une_con(&mut e, "c1", 1, id, Some(Lado::Atacante))), rechazos::BATALLA_LADO_DISTINTO);
+}
+
+#[test]
+fn a_una_batalla_de_caravana_no_se_une_un_ejercito_que_lleva_caravanas() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas(m, 7);
+    // La comercial que irá adjunta se crea antes: entre una caravana y otra hay un tiempo mínimo.
+    let a = e.a;
+    let k = e.caravana("ana", a, 1);
+    e.avanzar(10 * MIN);
+    let id = caravana_atacada(&mut e);
+    let p = e.n.batalla(id).unwrap().punto;
+    // Una caravana de fundación.
+    let col = e.ejercito("c1", 1, p, &[Tropa::MiliciaLanceros]);
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col.0 });
+    assert_eq!(codigo(&e.ord("c1", Comando::UnirseABatalla { heroe: col.1, batalla: id, lado: None, escuadras: vec![] })), rechazos::BATALLA_LLEVA_CARAVANAS);
+    // Una comercial adjunta.
+    let col = e.ejercito("c2", 1, p, &[Tropa::MiliciaLanceros]);
+    e.ok("admin", Comando::AdjuntarCaravana { caravana: k, ejercito: col.0 });
+    assert_eq!(codigo(&e.ord("c2", Comando::UnirseABatalla { heroe: col.1, batalla: id, lado: None, escuadras: vec![] })), rechazos::BATALLA_LLEVA_CARAVANAS);
+}
+
+#[test]
+fn al_bando_de_los_bandidos_de_una_emboscada_no_se_une_nadie() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let ca = e.caravana("ana", e.a, 1);
+    let (_, _, llegada) = columna_hacia_bandidos(&mut e, &[ca], &[Tropa::EspadachinesBronce], 3);
+    e.n.avanzar_hasta(llegada + MIN);
+    let id = e.n.batallas().next().expect("el acoso abrió una batalla").id;
+    assert_eq!(codigo(&une_con(&mut e, "gus", 3, id, Some(Lado::Atacante))), rechazos::BATALLA_NADIE_AYUDA_A_BANDIDOS);
+    assert_eq!(codigo(&une_con(&mut e, "hugo", 3, id, None)), rechazos::BATALLA_NO_COMBATE_AQUI, "la F3 no es amiga de la columna emboscada");
+    // Una Facción amiga de la columna emboscada sí defiende con ella.
+    let r = une_con(&mut e, "ivan", 1, id, None);
+    assert!(r.aceptada(), "{r:?}");
+}

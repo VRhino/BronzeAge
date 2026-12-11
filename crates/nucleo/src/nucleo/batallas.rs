@@ -1184,6 +1184,10 @@ impl Nucleo {
         if columna.is_some_and(|c| bloqueos.ejercitos.contains(&c)) {
             return Err(rechazo(rechazos::BATALLA_YA_COMBATE, "tu columna ya está en una batalla"));
         }
+        if matches!(b.ticket.contexto, Contexto::Caravana { .. }) {
+            let lado = self.lado_en_caravana(b, hn.faccion, columna, donde, pedido)?;
+            return Ok((lado, donde, columna));
+        }
         let aliadas = |a: u32, b: u32| matches!(self.estado.relacion(a, b), Some(Relacion::Alianza | Relacion::Vasallaje));
         let personal = columna.is_some_and(|c| self.estado.ejercitos[&c].columna.tipo == TipoColumna::Personal);
         // «El Rey admite otras Facciones en sus ataques» (`admiteOtrasEnAtaques`, 5D): solo cuenta ya para las caravanas (asedios, pueblos y avanzadas admiten a los no amigos del dueño).
@@ -1191,6 +1195,40 @@ impl Nucleo {
         let reparto = Reparto { contexto: b.ticket.contexto.clone(), atacante: b.ticket.atacante.faccion, defensor: b.ticket.defensor.faccion, aliadas_en_batalla: &aliadas, rey_admite_otras, donde };
         let lado = lado_para_unirse(&reparto, hn.faccion, personal, pedido).map_err(|e| rechazo_de_union(e, v))?;
         Ok((lado, donde, columna))
+    }
+
+    /// El bando al que se une `faccion` en una batalla de caravana (DISENO_CARAVANAS §4, 9.6): solo las facciones amigas de la del bando (la misma, sus aliadas, sus vasallas, su
+    /// señora y las otras vasallas de su señora), nunca con caravanas ni sin Facción, y a los bandidos no se une nadie. La Facción del bando es la que el ticket trae.
+    fn lado_en_caravana(&self, b: &Batalla, faccion: Option<u32>, columna: Option<u64>, donde: Donde, pedido: Option<Lado>) -> Result<Lado, Respuesta> {
+        let v = self.estado.version;
+        let rechazo = |codigo: &'static str, m: &str| Respuesta::rechazo(codigo, m, v);
+        let Some(f) = faccion else { return Err(rechazo(rechazos::BATALLA_SIN_FACCION, "hace falta Facción para unirse a esta batalla")) };
+        if columna.is_some_and(|c| !self.estado.ejercitos[&c].caravanas_adjuntas.is_empty() || self.estado.fundacion.de_columna(c).is_some()) {
+            return Err(rechazo(rechazos::BATALLA_LLEVA_CARAVANAS, "no puedes unirte a una batalla de caravana llevando caravanas"));
+        }
+        if donde != Donde::Fuera {
+            return Err(rechazo_de_union(ErrorUnion::HayQueEstarFuera, v));
+        }
+        let bandidos = b.bloqueo.campamento.is_some();
+        if bandidos && pedido == Some(Lado::Atacante) {
+            return Err(rechazo_de_union(ErrorUnion::NadieAyudaALosBandidos, v));
+        }
+        let rs = &self.estado.politica.relaciones;
+        let amiga = |otra: Option<u32>| {
+            otra.is_some_and(|o| f == o || matches!(self.estado.relacion(f, o), Some(Relacion::Alianza | Relacion::Vasallaje)) || rs.senora_de(f).is_some_and(|s| rs.senora_de(o) == Some(s)))
+        };
+        let (en_ataque, en_defensa) = (!bandidos && amiga(b.ticket.atacante.faccion), amiga(b.ticket.defensor.faccion));
+        let lado = match (en_ataque, en_defensa, pedido) {
+            (false, false, _) => return Err(rechazo_de_union(ErrorUnion::NoCombateAqui, v)),
+            (true, true, Some(p)) => p,
+            (true, true, None) => return Err(rechazo_de_union(ErrorUnion::LadoObligatorio, v)),
+            (true, false, _) => Lado::Atacante,
+            (false, true, _) => Lado::Defensor,
+        };
+        match pedido {
+            Some(p) if p != lado => Err(rechazo_de_union(ErrorUnion::LadoDistinto(lado), v)),
+            _ => Ok(lado),
+        }
     }
 
     /// El bando al que `heroe` podría unirse ahora a la batalla `id` (`Batalla.lado_para_unirse`): el de las mismas condiciones que `UnirseABatalla`, sin elegir bando. `None` si no puede: la batalla no
