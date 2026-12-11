@@ -129,7 +129,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.sin_oro` | `ORDEN_SIN_ORO` | Una compra aparta el oro que cuesta y la plaza no lo tiene en el almacén. |
 | `orden.recurso_oro` | `ORDEN_RECURSO_ORO` | Una orden sobre el oro nunca se puede servir. |
 | `orden.precio_no_positivo` | `ORDEN_PRECIO_NO_POSITIVO` | Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir. |
-| `orden.sin_espacio` | `ORDEN_SIN_ESPACIO` | Lo que la orden aparta no cabe en el espacio de comercio que le queda al Mercado de la plaza. |
+| `orden.sin_espacio` | `ORDEN_SIN_ESPACIO` | Lo que la orden aparta no cabe en lo que le queda al Mercado de la plaza del espacio de comercio de su sentido: el de mercancía para una venta, el de oro para una compra. |
 | `orden.repetida` | `ORDEN_REPETIDA` | Ya hay una orden activa de la plaza de ese recurso y sentido. |
 | `mostrador.no_es_lider` | `MOSTRADOR_NO_ES_LIDER` | — |
 | `mostrador.orden_ajena` | `MOSTRADOR_ORDEN_AJENA` | — |

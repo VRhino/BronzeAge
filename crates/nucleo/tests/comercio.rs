@@ -625,7 +625,7 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     e.avanzar_hasta(vence);
     assert_eq!(cantidad(&e.n, a, Piedra), piedra_apartada + 1_000, "al caducar, lo apartado vuelve al almacén");
     assert!(cantidad(&e.n, a, Oro) > oro_apartado);
-    assert_eq!(e.n.libro_ordenes().apartado_de(a as u32), 0);
+    assert_eq!(espacio_de_comercio(&e.n, a), (0, 0, 1_000_000), "nada queda apartado");
     assert!(e.n.libro_ordenes().ordenes.is_empty(), "todas las activas vencieron a la vez");
     assert_eq!(e.n.libro_ordenes().buscar(en_pie).unwrap().estado, EstadoOrden::Expirada);
     let ex = hechos(&e.n, "mercado.orden_expirada");
@@ -641,10 +641,10 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     assert_eq!(sin.rechazada("ana", Comando::ColocarOrdenMercado { asentamiento: a2, venta: false, recurso: Piedra, cantidad: 1, precio: Some(PUNTO) }), rechazos::MERCADO_SIN_MERCADO);
 }
 
-/// Lo que el Mercado de la plaza da de espacio de comercio y lo que tienen apartado sus órdenes, como lo ve el cliente (milésimas).
-fn espacio_de_comercio(n: &Nucleo, plaza: u64) -> (i64, i64) {
+/// Los espacios de comercio de la plaza como los ve el cliente (milésimas): lo que tienen apartado sus ventas (mercancía), sus compras (oro) y lo que da su Mercado a cada uno.
+fn espacio_de_comercio(n: &Nucleo, plaza: u64) -> (i64, i64, i64) {
     let i = nucleo::proyeccion::interior::asentamiento(n, plaza).unwrap();
-    (i.espacio_comercio_usado, i.espacio_comercio_total)
+    (i.espacio_comercio_usado, i.espacio_comercio_oro_usado, i.espacio_comercio_total)
 }
 
 #[test]
@@ -665,7 +665,7 @@ fn una_activa_por_recurso_y_sentido_y_lo_apartado_sale_del_almacen_y_vuelve_al_c
     // La compra del mismo recurso sí, y aparta el oro que cuesta: 10 × 1,5 = 15.
     let c = e.ok("ana", orden(false, Madera, 10_000, 1_500_000)).creadas[0];
     assert_eq!((cantidad(&e.n, a, Oro), e.n.libro_ordenes().orden(c).unwrap().apartado), (oro0 - 15_000, 15_000));
-    assert_eq!(espacio_de_comercio(&e.n, a), (65_000, 1_000_000), "el Mercado de nivel 1 da 1.000 unidades");
+    assert_eq!(espacio_de_comercio(&e.n, a), (50_000, 15_000, 1_000_000), "el Mercado de nivel 1 da 1.000 unidades a cada espacio");
     assert_eq!(e.rechazada("ana", orden(false, Madera, 1_000, PUNTO)), rechazos::ORDEN_REPETIDA);
     // Una compra sin el oro que cuesta se rechaza.
     let oro_ahora = cantidad(&e.n, a, Oro);
@@ -674,7 +674,7 @@ fn una_activa_por_recurso_y_sentido_y_lo_apartado_sale_del_almacen_y_vuelve_al_c
     e.ok("ana", Comando::CancelarOrdenMercado { orden: v });
     e.ok("ana", Comando::CancelarOrdenMercado { orden: c });
     assert_eq!((cantidad(&e.n, a, Madera), cantidad(&e.n, a, Oro)), (madera0, oro0));
-    assert_eq!(espacio_de_comercio(&e.n, a).0, 0);
+    assert_eq!(espacio_de_comercio(&e.n, a), (0, 0, 1_000_000));
     let (cancelada, cumplida) = (e.n.libro_ordenes().buscar(v).unwrap(), e.n.libro_ordenes().buscar(c).unwrap());
     assert_eq!((cancelada.estado, cancelada.apartado, cumplida.estado, cumplida.apartado), (EstadoOrden::Cancelada, 0, EstadoOrden::Cancelada, 0));
     e.ok("ana", orden(true, Madera, 1_000, PUNTO));
@@ -692,7 +692,13 @@ fn lo_apartado_ha_de_caber_en_el_espacio_del_mercado_y_lo_que_no_cabe_al_cancela
     // Quedan 300 de los 1.000: 400 de piedra no caben, 300 justo sí.
     assert_eq!(e.rechazada("ana", venta(Piedra, 400_000)), rechazos::ORDEN_SIN_ESPACIO);
     e.ok("ana", venta(Piedra, 300_000));
-    assert_eq!(espacio_de_comercio(&e.n, a), (1_000_000, 1_000_000));
+    assert_eq!(espacio_de_comercio(&e.n, a), (1_000_000, 0, 1_000_000));
+    // El oro de las compras va a su propio espacio, espejo del de mercancía: con este lleno aún caben 1.000 de oro, y ni uno más.
+    e.dar(a, Oro, 2_000_000);
+    let compra = |recurso, cantidad| Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso, cantidad, precio: Some(PUNTO) };
+    e.ok("ana", compra(Madera, 1_000_000));
+    assert_eq!(e.rechazada("ana", compra(Piedra, 1_000)), rechazos::ORDEN_SIN_ESPACIO);
+    assert_eq!(espacio_de_comercio(&e.n, a), (1_000_000, 1_000_000, 1_000_000));
     // Con el almacén de madera lleno otra vez, lo apartado que se cancela no cabe de vuelta y se pierde (y se dice en el hecho).
     e.dar(a, Madera, 10_000_000);
     let lleno = cantidad(&e.n, a, Madera);

@@ -3558,7 +3558,7 @@ pub mod rechazos {
     pub const ORDEN_RECURSO_ORO: &str = "orden.recurso_oro";
     /// Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir.
     pub const ORDEN_PRECIO_NO_POSITIVO: &str = "orden.precio_no_positivo";
-    /// Lo que la orden aparta no cabe en el espacio de comercio que le queda al Mercado de la plaza.
+    /// Lo que la orden aparta no cabe en lo que le queda al Mercado de la plaza del espacio de comercio de su sentido: el de mercancía para una venta, el de oro para una compra.
     pub const ORDEN_SIN_ESPACIO: &str = "orden.sin_espacio";
     /// Ya hay una orden activa de la plaza de ese recurso y sentido.
     pub const ORDEN_REPETIDA: &str = "orden.repetida";
