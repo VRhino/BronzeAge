@@ -905,6 +905,8 @@ impl Ctx<'_> {
             Cuerpo::DeclararGuerra(o) => Comando::DeclararGuerra { heroe: self.mi_heroe()?, a: self.faccion(&o.faccion_a_id)?, b: self.faccion(&o.faccion_b_id)? },
             Cuerpo::ProponerPaz(o) => Comando::ProponerPaz { heroe: self.mi_heroe()?, relacion: self.relacion(&o.relacion_id)?, faccion: self.faccion(&o.faccion_id)? },
             Cuerpo::RomperRelacion(o) => Comando::RomperRelacion { heroe: self.mi_heroe()?, relacion: self.relacion(&o.relacion_id)?, iniciador: self.faccion(&o.iniciador_faccion_id)? },
+            Cuerpo::ProponerAcuerdoComercial(o) => Comando::ProponerAcuerdoComercial { heroe: self.mi_heroe()?, a: self.faccion(&o.faccion_a_id)?, b: self.faccion(&o.faccion_b_id)? },
+            Cuerpo::RomperAcuerdoComercial(o) => Comando::RomperAcuerdoComercial { heroe: self.mi_heroe()?, a: self.faccion(&o.faccion_a_id)?, b: self.faccion(&o.faccion_b_id)? },
             Cuerpo::RebelionVasallo(o) => Comando::RebelionVasallo { heroe: self.mi_heroe()?, relacion: self.relacion(&o.relacion_id)? },
             Cuerpo::AdmitirOtrasFacciones(o) => Comando::AdmitirOtrasFacciones { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, admitir: o.admitir },
             Cuerpo::AlternarReabastecerAliados(o) => Comando::AlternarReabastecerAliados { asentamiento: self.plaza(&o.asentamiento_id)?, permitido: o.permitido },

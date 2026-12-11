@@ -456,6 +456,7 @@ impl Sim<'_> {
                 Clase::Relacion { pacto: Pacto::Alianza, .. } => 70,
                 Clase::Relacion { pacto: Pacto::Vasallaje, .. } if mias == 0 || mias < self.plazas_n(a) && self.poder_de(f) < self.poder_de(a) => 75,
                 Clase::Relacion { .. } => 10,
+                Clase::Comercio { .. } => 70,
                 // Sin plazas prefiere refundar: acepta una de cada cuatro.
                 Clase::Anexion { .. } if mias == 0 => 25,
                 Clase::Anexion { absorbente, .. } if self.n.estado().politica.relaciones.senora_de(f) == Some(*absorbente) => 50,
@@ -465,14 +466,14 @@ impl Sim<'_> {
             };
             let aceptar = self.rng.por_debajo(100) < pct;
             let (etiqueta, c) = match &clase {
-                Clase::Relacion { .. } => ("ResponderRelacion", Comando::ResponderRelacion { heroe: rey, propuesta: id, aceptar }),
+                Clase::Relacion { .. } | Clase::Comercio { .. } => ("ResponderRelacion", Comando::ResponderRelacion { heroe: rey, propuesta: id, aceptar }),
                 Clase::Anexion { .. } => ("ResponderAnexion", Comando::ResponderAnexion { heroe: rey, propuesta: id, aceptar }),
                 Clase::Fusion { .. } => ("ResponderFusion", Comando::ResponderFusion { heroe: rey, propuesta: id, aceptar }),
             };
             // Rechazar una propuesta vigente se puede siempre; aceptarla revalida todo (y una batalla abierta lo impide).
             if !aceptar {
                 self.segura(t, &rc, etiqueta, c);
-            } else if matches!(clase, Clase::Relacion { .. }) {
+            } else if matches!(clase, Clase::Relacion { .. } | Clase::Comercio { .. }) {
                 self.orden(t, &rc, etiqueta, c);
             } else {
                 self.pol_union(t, &rc, etiqueta, c, &clase);

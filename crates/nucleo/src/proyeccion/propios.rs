@@ -835,6 +835,7 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         prestigio: x.prestigio,
         tope_alianzas: prestigio.tope_de_alianzas(x.prestigio),
         informes_region: informes_de_region(n, f),
+        acuerdos_comerciales: e.politica.relaciones.acuerdos_de(f).map(|(con, desde)| pb::AcuerdoComercial { faccion_id: ids::faccion(con), desde_ms: desde }).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Faccion(f)),
         miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()) }).collect(),
         tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
@@ -1062,7 +1063,7 @@ pub fn relacion(n: &Nucleo, r: &RelacionPolitica) -> pb::RelacionPolitica {
     }
 }
 
-/// Una propuesta entre dos Facciones (5H, Diplomacia §2.4): de relación (alianza o vasallaje, con su tributo), de anexión o de fusión (con el nombre y el Rey de la Facción nueva). `propuesta_por`
+/// Una propuesta entre dos Facciones (5H, Diplomacia §2.4): de relación (alianza, vasallaje con su tributo o acuerdo comercial), de anexión o de fusión (con el nombre y el Rey de la Facción nueva). `propuesta_por`
 /// es el héroe que la hizo (5A-7). Viaja mientras está en el almacén, también caducada: el cliente la descarta por `expira_en_ms` (caducar no es un hecho, decisión 4) y sale con `QUITA` al
 /// contestarla, retirarla o podarla.
 pub fn propuesta(n: &Nucleo, p: &politica::Propuesta) -> pb::Propuesta {
@@ -1075,6 +1076,7 @@ pub fn propuesta(n: &Nucleo, p: &politica::Propuesta) -> pb::Propuesta {
             faccion_b_id: ids::faccion(*b),
             tributo: tributo.map(|t| pb::Tributo { recurso: t.recurso.nombre().to_owned(), cantidad_por_minuto: t.cantidad_por_minuto }),
         }),
+        Cp::Comercio { a, b } => C::Relacion(pb::PropuestaRelacion { tipo: pb::TipoRelacion::RelacionComercio as i32, faccion_a_id: ids::faccion(*a), faccion_b_id: ids::faccion(*b), tributo: None }),
         Cp::Anexion { absorbente, absorbida } => C::Anexion(pb::PropuestaAnexion { absorbente_id: ids::faccion(*absorbente), absorbida_id: ids::faccion(*absorbida) }),
         Cp::Fusion { a, b, nombre, rey } => C::Fusion(pb::PropuestaFusion { faccion_a_id: ids::faccion(*a), faccion_b_id: ids::faccion(*b), nuevo_nombre: nombre.clone(), nuevo_rey_id: ids::heroe(*rey) }),
     };

@@ -1338,6 +1338,11 @@ impl Estado {
         })
     }
 
+    /// ¿Comercian las dos Facciones? Misma Facción, acuerdo comercial firmado, alianza o vasallaje (la regla de rutas, encargos y órdenes visibles de las plazas ajenas).
+    pub fn comercian(&self, a: u32, b: u32) -> bool {
+        self.politica.relaciones.comercian(a, b)
+    }
+
     /// Cómo trata una plaza de la Facción `plaza` a alguien de la Facción `visitante` (sin Facción: neutral): alianza y vasallaje, en cualquier sentido, cuentan igual; la
     /// guerra es «enemiga».
     pub fn trato(&self, plaza: u32, visitante: Option<u32>) -> Trato {

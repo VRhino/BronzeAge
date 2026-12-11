@@ -1451,6 +1451,8 @@ impl Nucleo {
             | Comando::DeclararGuerra { .. }
             | Comando::ProponerPaz { .. }
             | Comando::RomperRelacion { .. }
+            | Comando::ProponerAcuerdoComercial { .. }
+            | Comando::RomperAcuerdoComercial { .. }
             | Comando::RebelionVasallo { .. }
             | Comando::AdmitirOtrasFacciones { .. }
             | Comando::AlternarReabastecerAliados { .. } => match self.con_lo_politico(|n| n.ejecutar_diplomacia(t, p)) {

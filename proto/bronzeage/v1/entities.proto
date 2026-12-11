@@ -60,6 +60,13 @@ message Faccion {
   repeated InformeRegion informes_region = 26;
   // Sus miembros y permanentes con el máximo de su nivel (Diplomacia_Facciones §3.5): solo en la Facción propia (`FACCION`) y en `ADMIN`; ausente en la forma pública.
   optional CapacidadDeFaccion capacidad = 27;
+  // Sus acuerdos comerciales firmados (Diseño de comercio y caravanas §4), por Facción: no caducan y conviven con la alianza o el vasallaje. Públicos.
+  repeated AcuerdoComercial acuerdos_comerciales = 28;
+}
+
+message AcuerdoComercial {
+  string faccion_id = 1;                 // la otra Facción
+  int64 desde_ms = 2;
 }
 
 // Cuántos miembros (ciudadanos sin marca) y cuántos permanentes tiene la Facción y cuántos admite su nivel. Con `miembros >= miembros_maximo` no se acepta otro ingreso; con
@@ -365,6 +372,7 @@ enum TipoRelacion {
   RELACION_VASALLAJE = 1;   // a es la señora, b la vasalla
   RELACION_ALIANZA = 2;
   RELACION_GUERRA = 3;
+  RELACION_COMERCIO = 4;    // solo en una `PropuestaRelacion` (y en el hecho de proponerla): el acuerdo comercial no es una `RelacionPolitica`, va en `Faccion.acuerdos_comerciales`
 }
 
 enum EstadoRelacion {
@@ -406,7 +414,7 @@ message Propuesta {
 }
 
 message PropuestaRelacion {
-  TipoRelacion tipo = 1;                 // alianza o vasallaje
+  TipoRelacion tipo = 1;                 // alianza, vasallaje o acuerdo comercial
   string faccion_a_id = 2;
   string faccion_b_id = 3;
   optional Tributo tributo = 4;
