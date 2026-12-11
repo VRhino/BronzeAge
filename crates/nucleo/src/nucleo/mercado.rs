@@ -54,7 +54,8 @@ pub(super) fn nivel_mercado(a: &Asentamiento) -> Option<u8> {
     a.economia.edificios.iter().find(|e| e.tipo == Tipo::Mercado && e.activo()).map(|e| e.nivel_interno)
 }
 
-/// Lo que puede tener apartado la plaza para sus órdenes de mercado (milésimas): lo que da su Mercado activo, 0 sin él.
+/// Lo que puede tener apartado la plaza para sus órdenes de mercado de cada sentido (milésimas): lo que da su Mercado activo, 0 sin él. Son dos espacios
+/// espejo, cada uno de este tamaño: el de mercancía (ventas) y el de oro (compras).
 fn espacio_de_comercio(a: &Asentamiento, catalogo: &asentamiento::catalogo::Catalogo) -> Mil {
     nivel_mercado(a).and_then(|n| catalogo.tipo(Tipo::Mercado).nivel(n)).map_or(0, |n| n.espacio_comercio)
 }
@@ -225,9 +226,11 @@ impl Nucleo {
         self.estado.asentamientos.get(&plaza).map(|a| self.cupos_de(a))
     }
 
-    /// El espacio de comercio de la plaza `id` (la ficha del cliente): `(usado, total)`, en milésimas. Usado es lo que tienen apartado sus órdenes activas; total, lo que da su Mercado.
-    pub(crate) fn espacio_de_comercio_de(&self, id: u64) -> (Mil, Mil) {
-        (self.estado.comercio.libro.apartado_de(id32(id)), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos.catalogo))
+    /// Los espacios de comercio de la plaza `id` (la ficha del cliente): `(mercancía usada, oro usado, total de cada uno)`, en milésimas. Usado es lo que tienen apartado
+    /// sus ventas o sus compras activas; total, lo que da su Mercado a cada espacio.
+    pub(crate) fn espacio_de_comercio_de(&self, id: u64) -> (Mil, Mil, Mil) {
+        let libro = &self.estado.comercio.libro;
+        (libro.apartado_de(id32(id), TipoOrden::Venta), libro.apartado_de(id32(id), TipoOrden::Compra), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos.catalogo))
     }
 
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -487,11 +490,11 @@ impl Nucleo {
                 let plaza = self.plaza_o_rechazo(*asentamiento)?;
                 let tiene_mercado = nivel_mercado(plaza).is_some();
                 let disponible = plaza.economia.almacen.cantidad(if *venta { *recurso } else { Recurso::Oro });
-                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos.catalogo) - self.estado.comercio.libro.apartado_de(id32(*asentamiento));
+                let tipo = if *venta { TipoOrden::Venta } else { TipoOrden::Compra };
+                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos.catalogo) - self.estado.comercio.libro.apartado_de(id32(*asentamiento), tipo);
                 let puede = self.autorizar_en_plaza(p, *asentamiento, None).is_ok();
                 let referencia = if precio.is_none() { self.tabla_de_precios().precio(*recurso) } else { 0 };
                 let id = self.estado.comercio.siguiente_orden;
-                let tipo = if *venta { TipoOrden::Venta } else { TipoOrden::Compra };
                 let orden = OrdenMercado::colocar(&cr.mercado, id, id32(*asentamiento), tipo, *recurso, *cantidad, *precio, referencia, t, puede, tiene_mercado, disponible, espacio_libre).map_err(|e| {
                     let (c, m) = rechazo_de_orden(e);
                     rechazo(c, m.into())

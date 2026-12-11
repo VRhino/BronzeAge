@@ -69,7 +69,7 @@ pub struct OrdenMercado {
 
 impl OrdenMercado {
     /// `colocarOrdenMercado` (§8.1). `precio` es el que fija el jugador; si no, el de referencia. `disponible` es lo que hay hoy en el almacén de lo que la orden
-    /// aparta (el recurso en una venta, el oro en una compra) y `espacio_libre` lo que le queda a la plaza de su espacio de comercio. La orden no se anota en el
+    /// aparta (el recurso en una venta, el oro en una compra) y `espacio_libre` lo que le queda a la plaza del espacio de comercio de ese sentido (mercancía o oro). La orden no se anota en el
     /// libro ni se saca nada del almacén aquí: lo hace quien llama con [`OrdenMercado::apartado`].
     #[allow(clippy::too_many_arguments)]
     pub fn colocar(
@@ -166,9 +166,9 @@ impl LibroOrdenes {
         Ok(())
     }
 
-    /// Lo que tienen apartado las órdenes activas de la plaza (el espacio de comercio que ocupan).
-    pub fn apartado_de(&self, plaza: AsentamientoId) -> Mil {
-        self.ordenes.iter().filter(|o| o.asentamiento == plaza && o.estado == EstadoOrden::Activa).map(|o| o.apartado).sum()
+    /// Lo que tienen apartado las órdenes activas de la plaza de ese sentido: el espacio de comercio que ocupan (las ventas, el de mercancía; las compras, el de oro).
+    pub fn apartado_de(&self, plaza: AsentamientoId, tipo: TipoOrden) -> Mil {
+        self.ordenes.iter().filter(|o| o.asentamiento == plaza && o.tipo == tipo && o.estado == EstadoOrden::Activa).map(|o| o.apartado).sum()
     }
 
     /// Suelta lo que le quede apartado a una orden, en pie o del historial: devuelve su plaza, el recurso y la cantidad que vuelven al almacén.
@@ -325,7 +325,8 @@ mod pruebas {
         l.colocar(OrdenMercado { recurso: Recurso::Piedra, ..orden(2, 5, 0) }).unwrap();
         l.colocar(orden(3, 6, 0)).unwrap();
         l.orden_mut(2).unwrap().estado = EstadoOrden::Cancelada;
-        assert_eq!(l.apartado_de(5), 10_000, "la cancelada ya no ocupa");
+        assert_eq!(l.apartado_de(5, TipoOrden::Compra), 10_000, "la cancelada ya no ocupa");
+        assert_eq!(l.apartado_de(5, TipoOrden::Venta), 0, "las compras no ocupan el espacio de las ventas");
         assert_eq!(l.soltar_apartado(1), Some((5, Recurso::Oro, 10_000)), "una compra aparta oro");
         assert_eq!(l.soltar_apartado(1), Some((5, Recurso::Oro, 0)), "ya no queda nada");
         assert_eq!(l.soltar_apartado(9), None);
