@@ -3333,12 +3333,19 @@ impl Peticion {
             234 => Comando::DarFondoMonedas { asentamiento: r.u64()?, cantidad: r.i64()? },
             235 => Comando::ColocarAeda { asentamiento: r.u64()?, residente: r.bool()? },
             230 => Comando::ConfigurarForja { asentamiento: r.u64()?, grupo: grupo_de_forja_de_u8(r.u8()?)?, abierta: r.bool()?, recargo_pct: r.u32()? },
+            EXTENDIDO => match r.u8()? {
+                _ => return Err(ErrorFormato("comando extendido desconocido")),
+            },
             _ => return Err(ErrorFormato("comando desconocido")),
         };
         r.fin()?;
         Ok(Peticion { actor, admin, peticion_id, version_esperada, comando })
     }
 }
+
+/// El byte de código se acabó (el 254 fue el último libre): el 206 abre un segundo byte para los comandos nuevos (2026-12-11, comercio y caravanas).
+/// Se escriben `w.u8(EXTENDIDO); w.u8(subcódigo)` y se leen en el `match` de `EXTENDIDO` de `decodificar`.
+const EXTENDIDO: u8 = 206;
 
 /// Códigos de rechazo estables (`RechazoOrden.codigo`).
 pub mod rechazos {
