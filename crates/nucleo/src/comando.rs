@@ -451,6 +451,8 @@ pub enum Comando {
     // ── Entrar con todo (2026-10-22). El código 117 era `FijarAcceso`, la puerta por relación, alias de `FijarPuerta` desde 5E: retirado en 5H (5E-12); el registro ya no lo lee. ──
     /// El héroe vacía el carro que trajo a su residencia en su almacén personal, hasta donde quepa; lo que no cabe se queda en el carro.
     VaciarCarro { heroe: u64 },
+    /// Vuelve al instante dentro de su residencia (plaza o campamento de mercenarios) con su columna personal, sin ir a la puerta (Movimiento_Ejercitos, volver a la base).
+    VolverABase { heroe: u64 },
     // ── Entrar en un pueblo extractor o en una avanzada (2026-10-22). ──
     /// Entra en un pueblo extractor, a su puerta y activo, si el acceso de su plaza madre se lo permite, con todo lo suyo (solo, o el ejército entero desarmándose; solo
     /// su Líder). Dentro defiende con la regla de relación. Fuera del mapa, come de sus víveres.
@@ -885,6 +887,7 @@ impl Comando {
             | Comando::Guarnecer { .. }
             | Comando::EntrarEnCampamento { .. }
             | Comando::VaciarCarro { .. }
+            | Comando::VolverABase { .. }
             | Comando::EntrarEnPueblo { .. }
             | Comando::SalirDePueblo { .. }
             | Comando::EntrarEnAvanzada { .. }
@@ -1350,6 +1353,7 @@ impl Comando {
             | Comando::CerrarSesion { heroe }
             | Comando::Conectarse { heroe }
             | Comando::VaciarCarro { heroe }
+            | Comando::VolverABase { heroe }
             | Comando::AbrirAlijo { heroe, .. }
             | Comando::ReclamarRecompensa { heroe, .. }
             | Comando::AceptarMision { heroe, .. }
@@ -2511,6 +2515,11 @@ impl Peticion {
                 w.u8(118);
                 w.u64(*heroe);
             }
+            Comando::VolverABase { heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(20);
+                w.u64(*heroe);
+            }
             Comando::AbrirAlijo { heroe, alijo } => {
                 w.u8(174);
                 w.u64(*heroe);
@@ -3406,6 +3415,7 @@ impl Peticion {
                 3 => Comando::DisolverCaravana { caravana: r.u64()? },
                 10 => Comando::ProponerAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
                 11 => Comando::RomperAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
+                20 => Comando::VolverABase { heroe: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3938,6 +3948,10 @@ pub mod rechazos {
     pub const HEROE_EN_COLUMNA: &str = "heroe.en_columna";
     pub const HEROE_NO_ESTA_EN_LA_PLAZA: &str = "heroe.no_esta_en_la_plaza";
     pub const HEROE_SIN_RESIDENCIA: &str = "heroe.sin_residencia";
+    /// `volverABase`: alguna columna persigue a la del héroe.
+    pub const HEROE_VOLVER_BASE_PERSEGUIDO: &str = "heroe.volver_base_perseguido";
+    /// `volverABase`: no han pasado `MOVIMIENTO.volverABaseHoras` desde la última vez.
+    pub const HEROE_VOLVER_BASE_ENFRIAMIENTO: &str = "heroe.volver_base_enfriamiento";
     pub const HEROE_UBICACION_INVALIDA: &str = "heroe.ubicacion_invalida";
     // Tecnologías (andamiaje de administración).
     pub const TECNOLOGIA_DESCONOCIDA: &str = "tecnologia.desconocida";
@@ -4777,6 +4791,7 @@ mod pruebas {
             Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Vasallaje) },
             Comando::FijarRelacion { a: 3, b: 2, relacion: None },
             Comando::VaciarCarro { heroe: 2 },
+            Comando::VolverABase { heroe: 2 },
             Comando::EntrarEnPueblo { pueblo: 6, heroe: 2 },
             Comando::SalirDePueblo { pueblo: 6, heroe: 2 },
             Comando::EntrarEnAvanzada { avanzada: 7, heroe: 2 },

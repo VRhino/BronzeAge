@@ -221,6 +221,7 @@ impl Nucleo {
             | Comando::SalirDeAsentamiento { .. }
             | Comando::Guarnecer { .. }
             | Comando::EntrarEnCampamento { .. }
+            | Comando::VolverABase { .. }
             | Comando::ResponderPeticionDeUnion { .. }
             | Comando::SepararseDelEjercito { .. }
             | Comando::OrganizarEjercito { .. }

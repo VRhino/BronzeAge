@@ -373,7 +373,8 @@ El bloque `LIDERAZGO` vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12 (
   "fraccionRobada": 0.5,
   "factorVelocidadMarchaForzada": 1.5,
   "factorConsumoMarchaForzada": 2,
-  "factorPasoPorPlaza": 50
+  "factorPasoPorPlaza": 50,
+  "volverABaseHoras": 24
 }
 ```
 <!-- /parametros -->

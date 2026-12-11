@@ -473,6 +473,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `unirse_a_ejercito` | `UnirseAEjercito` | la cuenta del héroe | su columna a la puerta (`radioPuerta`) de la columna; la política de unión |
 | `unirse_en_campo` | `UnirseEnCampo` | la cuenta del héroe | a la vista de la columna; la política de unión |
 | `vaciar_carro` | `VaciarCarro` | la cuenta del héroe | dentro de su residencia |
+| `volver_a_base` | `VolverABase` | la cuenta del héroe | con residencia; su columna personal en el mapa, no en un ejército ni en formación ni en batalla; sin perseguidor (`heroe.volver_base_perseguido`); con el enfriamiento cumplido (`heroe.volver_base_enfriamiento`); no mira la puerta |
 
 **La Facción, la ciudadanía y la residencia (sistema 5, 5B)**
 
