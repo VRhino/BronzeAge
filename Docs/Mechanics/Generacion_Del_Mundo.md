@@ -1220,6 +1220,14 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 ```
 <!-- /parametros -->
 
+<!-- parametros:ALIJOS_MONEDAS -->
+```json
+{
+  "alijoDeUnTrigo": 100
+}
+```
+<!-- /parametros -->
+
 <!-- parametros:CAMPAMENTOS_BANDIDOS -->
 ```json
 {
@@ -1251,9 +1259,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
   },
   "rendimientos": {
     "ventanaHoras": 24,
-    "completas": 8,
-    "caidaPorCada": 0.15,
-    "soloExperienciaDesde": 14
+    "completas": 8
   },
   "anillo": {
     "radioMin": 12,

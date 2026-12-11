@@ -11,12 +11,21 @@ use crate::estado::Dato;
 use asentamiento::Recurso;
 use tecnologia::alijos::{self as reglas, ErrorAlijo};
 
-/// Un alijo del artefacto: su id de cadena (el del contrato), dónde está y lo que trae, en milésimas.
+/// Un alijo del artefacto: su id de cadena (el del contrato), dónde está y lo que trae, en milésimas. Uno de 1 de trigo del artefacto trae `monedas` (100) en lugar del
+/// trigo (2026-12-11): su `cantidad` es 0 y no carga nada en el carro.
 pub struct Alijo {
     pub id: String,
     pub posicion: Punto,
     pub recurso: Recurso,
     pub cantidad: Mil,
+    pub monedas: i64,
+}
+
+impl Alijo {
+    /// El recurso que dice el contrato: vacío en un alijo de monedas.
+    pub fn recurso_del_contrato(&self) -> &'static str {
+        if self.monedas > 0 { "" } else { self.recurso.nombre() }
+    }
 }
 
 /// Los alijos del artefacto, en su orden (el índice es el que guarda el héroe), con su rejilla para «a la vista».
@@ -26,16 +35,21 @@ pub(crate) struct AlijosDelMundo {
 }
 
 impl AlijosDelMundo {
-    pub(crate) fn de(m: &Mundo) -> Self {
+    pub(crate) fn de(m: &Mundo, monedas_de_un_trigo: i64) -> Self {
         let lista: Vec<Alijo> = m
             .alijos()
             .iter()
-            .map(|a| Alijo {
-                id: a.id.clone(),
-                posicion: a.posicion.as_ref().map(|p| Punto::new(p.x, p.y)).unwrap_or_default(),
+            .map(|a| {
                 // `mundo` ya validó que es oro, madera, piedra o trigo.
-                recurso: Recurso::desde_nombre(&a.recurso).expect("recurso de alijo validado al cargar el mundo"),
-                cantidad: a.cantidad,
+                let recurso = Recurso::desde_nombre(&a.recurso).expect("recurso de alijo validado al cargar el mundo");
+                let de_monedas = recurso == Recurso::Trigo && a.cantidad == 1_000;
+                Alijo {
+                    id: a.id.clone(),
+                    posicion: a.posicion.as_ref().map(|p| Punto::new(p.x, p.y)).unwrap_or_default(),
+                    recurso,
+                    cantidad: if de_monedas { 0 } else { a.cantidad },
+                    monedas: if de_monedas { monedas_de_un_trigo } else { 0 },
+                }
             })
             .collect();
         let (ancho, alto) = m.tamano();
@@ -102,7 +116,7 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
         let Some(a) = self.alijo(alijo) else { return Err(rechazo(rechazos::ALIJO_DESCONOCIDO, "ese alijo no existe")) };
-        let (id, recurso, sitio) = (a.id.clone(), a.recurso, (a.posicion, a.cantidad));
+        let (id, recurso, del_contrato, monedas, sitio) = (a.id.clone(), a.recurso, a.recurso_del_contrato(), a.monedas, (a.posicion, a.cantidad));
         let columna = self.sitio_de_la_columna(heroe, t);
         let hueco = columna.and_then(|(c, _)| Some(self.capacidad_de_carga(c)? - militar::total(&self.estado.ejercitos[&c].columna.carga))).unwrap_or(0);
         let mut abiertos = self.heroe(heroe).expect("autorizado").alijos_abiertos.clone();
@@ -116,8 +130,11 @@ impl Nucleo {
         self.heroe_mut(heroe).alijos_abiertos = abiertos;
         let cargado = self.cargar_botin_en(columna, &[(recurso, apertura.cargado)].into_iter().collect()).get(&recurso).copied().unwrap_or(0);
         debug_assert_eq!(cargado, apertura.cargado, "la regla y el carro dicen lo mismo de lo que cabe");
-        let datos = vec![("heroe", heroe as i64), ("cantidad", apertura.cantidad), ("cargado", cargado)];
-        let valores = vec![("alijo", Dato::Texto(id)), ("recurso", Dato::Texto(recurso.nombre().into()))];
+        // Un alijo de monedas las da a quien lo abre y no toca el carro (`cantidad` 0).
+        let h = &mut self.heroe_mut(heroe).heroe;
+        h.monedas = h.monedas.saturating_add(monedas);
+        let datos = vec![("heroe", heroe as i64), ("cantidad", apertura.cantidad), ("cargado", cargado), ("monedas", monedas)];
+        let valores = vec![("alijo", Dato::Texto(id)), ("recurso", Dato::Texto(del_contrato.into()))];
         // Solo lo oye quien lo abre (decisión del autor), no los demás de la columna aunque lo que trae vaya al carro común.
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![heroe], valores, ..EventoNucleo::nuevo("alijo.abierto", t, datos) });
         // Y la tabla de objetos del alijo, a la mochila de quien lo abre (Objetos_Del_Heroe §3.7).

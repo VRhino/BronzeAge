@@ -509,6 +509,7 @@ impl Nucleo {
 
     fn construir(a: Arranque, estado: Estado) -> Nucleo {
         let base_registro = estado.version;
+        let monedas_de_un_trigo = estado.reglas.economia.combate.alijo_de_un_trigo;
         let escritorio = Escritorio::nuevo(a.rutas.nodos());
         let mut n = Nucleo {
             estado,
@@ -518,7 +519,7 @@ impl Nucleo {
             mundo_hash: a.mundo_hash,
             semilla: a.semilla,
             generadores: Vec::new(),
-            geografia: a.mundo.map(|m| Arc::new(zonas::Geografia::de(m))),
+            geografia: a.mundo.map(|m| Arc::new(zonas::Geografia::de(m, monedas_de_un_trigo))),
             reloj: None,
             nombres: None,
             tr: Transicion::default(),

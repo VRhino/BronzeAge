@@ -413,12 +413,12 @@ fn un_heroe_solo_ataca_a_los_bandidos_pero_no_basta_para_un_campamento_de_nivel_
 }
 
 #[test]
-fn el_botin_de_los_bandidos_cae_con_los_rendimientos_decrecientes_de_cada_heroe() {
+fn el_botin_de_los_bandidos_da_todo_a_los_ocho_primeros_de_la_ventana_y_desde_el_noveno_solo_monedas() {
     let mut n = nucleo(40, 5);
     let ana = columna(&mut n, "ana", 1, c(10, 2));
     dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto, completa(Tropa::ArquerosCompuesto));
     let r = combate::Reglas::cargar();
-    let (rend, nivel1) = (&r.bandidos.rendimientos, &r.bandidos.niveles[0]);
+    let (completas, nivel1) = (r.bandidos.completas, &r.bandidos.niveles[0]);
     let madera = |n: &Nucleo| n.estado().ejercitos[&ana.0].columna.carga.get(&Madera).copied().unwrap_or(0);
     let monedas = |n: &Nucleo| n.heroe(ana.1).unwrap().heroe.monedas;
     let (mut maderas, mut pagas) = (vec![], vec![]);
@@ -430,18 +430,14 @@ fn el_botin_de_los_bandidos_cae_con_los_rendimientos_decrecientes_de_cada_heroe(
         maderas.push(madera(&n) - m0);
         pagas.push(monedas(&n) - p0);
     }
-    // Completo las completas primeras veces en la ventana, luego `caidaPorCada` menos por cada una más y, desde `soloExperienciaDesde`, solo experiencia; la madera en
-    // unidades enteras hacia abajo, igual que las monedas.
-    let factor = |v: i64| (1_000_000 - rend.caida_por_cada * (v - rend.completas).max(0)).max(0) * i64::from(v < rend.solo_experiencia_desde);
-    let esperado = |base: i64, v: i64| base * factor(v) / 1_000_000;
-    assert_eq!(maderas, (1..=15).map(|v| esperado(nivel1.botin_por_heroe, v) / 1_000 * 1_000).collect::<Vec<_>>(), "madera en unidades enteras");
-    assert_eq!(pagas, (1..=15).map(|v| esperado(nivel1.monedas_por_heroe, v)).collect::<Vec<_>>(), "monedas");
-    assert_eq!((maderas[13], pagas[13], maderas[14], pagas[14]), (0, 0, 0, 0), "desde la 14.ª, solo experiencia");
-    // Pasadas 24 h desde las primeras, vuelve a pagar casi completo.
+    assert_eq!(completas, 8);
+    assert_eq!(maderas, (1..=15).map(|v| if v <= completas { nivel1.botin_por_heroe } else { 0 }).collect::<Vec<_>>(), "la madera, solo en las 8 primeras");
+    assert_eq!(pagas, vec![nivel1.monedas_por_heroe; 15], "las monedas del nivel, siempre: ni caída del 9.º al 13.º ni «nada» desde el 14.º");
+    // Pasadas 24 h desde las primeras, vuelve a dar todo.
     let b = colocar(&mut n, "bz", Punto::new(c(10, 2).x + 1_000, c(10, 2).y), 1);
     let antes = madera(&n);
     assert!(atacar(&mut n, 25 * 60 * MIN, "ana", "az", ana.1, ObjetivoAtaque::Campamento(b), false).aceptada());
-    assert!(madera(&n) - antes >= esperado(nivel1.botin_por_heroe, rend.solo_experiencia_desde - 1) / 1_000 * 1_000, "la ventana de 24 h se desliza");
+    assert_eq!(madera(&n) - antes, nivel1.botin_por_heroe, "la ventana de 24 h se desliza");
 }
 
 /// Entrada 70 (Objetos_Del_Heroe §3.7): cada campamento destruido da al héroe la tabla de objetos de su nivel, tirada con el rng del estado justo
@@ -451,7 +447,7 @@ fn los_bandidos_dan_la_tabla_de_objetos_de_su_nivel_solo_dentro_de_las_completas
     let mut n = nucleo(40, 5);
     let ana = columna(&mut n, "ana", 1, c(10, 2));
     dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto, completa(Tropa::ArquerosCompuesto));
-    let completas = combate::Reglas::cargar().bandidos.rendimientos.completas as usize;
+    let completas = combate::Reglas::cargar().bandidos.completas as usize;
     let tablas = objetos::Catalogo::default().botin.bandidos;
     let mut esperado = Vec::new();
     for k in 0..completas + 2 {
@@ -1524,9 +1520,9 @@ fn la_cita_del_anillo_se_rehace_cuando_llega_o_se_va_un_residente() {
     assert_eq!(del_anillo(&n), 10, "el residente que llega adelanta la cita (y nunca pasa de 10)");
 }
 
-/// Cal-5 (decisión del autor del 2026-10-24): el botín (recursos y monedas, tanda 69) de los bandidos del anillo de un campamento de mercenarios solo lo cobra un héroe
-/// **sin plaza** (reside en un campamento y su Facción no tiene plazas); uno con plaza destruye el campamento igual, pero sin botín, y esa destrucción no cuenta en su
-/// ventana. El de una plaza paga a todos.
+/// Cal-5 (decisión del autor del 2026-10-24): el botín (recursos, monedas y objetos) de los bandidos del anillo de un campamento de mercenarios solo lo cobra entero un héroe
+/// **sin plaza** (reside en un campamento y su Facción no tiene plazas); uno con plaza destruye el campamento igual y cobra **solo las monedas** del nivel (2026-12-11), y esa
+/// destrucción no cuenta en su ventana. El de una plaza paga a todos.
 #[test]
 fn el_botin_de_los_bandidos_del_anillo_solo_lo_cobra_un_heroe_sin_plaza() {
     let m = con_mundo!();
@@ -1548,10 +1544,11 @@ fn el_botin_de_los_bandidos_del_anillo_solo_lo_cobra_un_heroe_sin_plaza() {
     let plaza = e.a as u32;
     e.ok("admin", Comando::FijarResidencia { heroe: con.1, residencia: Some(Residencia::Asentamiento(plaza)) });
     assert!(e.atacar("ana", con.1, ObjetivoAtaque::Campamento(b1.id), false).aceptada());
-    assert_eq!(botin(&e, b1.id), Some([0; 4]), "con plaza, el anillo no paga botín");
-    assert_eq!(e.n.heroe(con.1).unwrap().heroe.monedas, militar::Reglas::cargar().heroe.monedas_iniciales, "ni monedas");
+    assert_eq!(botin(&e, b1.id), Some([0, 0, 0, del_nivel(b1.nivel)[3]]), "con plaza, el anillo paga solo las monedas del nivel");
+    assert_eq!(e.n.heroe(con.1).unwrap().heroe.monedas, militar::Reglas::cargar().heroe.monedas_iniciales + del_nivel(b1.nivel)[3], "y van al héroe");
     assert!(!e.n.estado().combate.destruidos.contains_key(&con.1), "y no cuenta en su ventana");
     assert!(comun::botines(&e.n).iter().all(|b| b.heroe != con.1), "ni objetos (entrada 70)");
+    assert_eq!(e.n.estado().combate.destruidos.get(&con.1), None);
     // Sin plaza: de una Facción sin plazas y residente en un campamento de mercenarios.
     let sin = e.ejercito("gus", 3, b2.posicion, &tropas);
     e.ok("admin", Comando::FijarResidencia { heroe: sin.1, residencia: Some(Residencia::Campamento(c2)) });

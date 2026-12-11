@@ -24,6 +24,7 @@ pub fn texto_de_parametros() -> String {
         + &suelto(MURALLAS, "OCUPACION")
         + &suelto(militar::datos::MOVIMIENTO, "MOVIMIENTO")
         + &suelto(MUNDO, "CAMPAMENTOS_BANDIDOS")
+        + &suelto(MUNDO, "ALIJOS_MONEDAS")
 }
 
 /// Poder, varianza y ventajas (`MILITAR`).
@@ -141,8 +142,9 @@ pub struct ReglasMonedas {
 pub struct ReglasBandidos {
     /// Niveles 1, 2 y 3 (índice 0, 1, 2).
     pub niveles: [NivelBandidos; 3],
-    /// Rendimientos decrecientes del botín por héroe.
-    pub rendimientos: Rendimientos,
+    /// Ventana (ms) de las destrucciones de cada héroe y cuántas son completas dentro de ella: desde la siguiente, solo monedas.
+    pub ventana: i64,
+    pub completas: i64,
     /// Anillo de campamentos de mercenarios donde aparecen, y cuántos según la demanda.
     pub anillo_min: Mil,
     pub anillo_max: Mil,
@@ -257,6 +259,8 @@ pub struct Reglas {
     pub batalla: ReglasBatalla,
     pub bandidos: ReglasBandidos,
     pub monedas: ReglasMonedas,
+    /// Monedas que da un alijo de 1 de trigo del mundo en lugar del trigo (`ALIJOS_MONEDAS.alijoDeUnTrigo`).
+    pub alijo_de_un_trigo: i64,
     pub pueblos: ReglasPueblos,
     pub avanzada: ReglasAvanzada,
 }
@@ -330,7 +334,8 @@ impl Reglas {
             },
             bandidos: ReglasBandidos {
                 niveles: [nivel_de_bandidos(&bd, "1"), nivel_de_bandidos(&bd, "2"), nivel_de_bandidos(&bd, "3")],
-                rendimientos: Rendimientos::de(&bd["rendimientos"]),
+                ventana: entero(&bd, "rendimientos.ventanaHoras") * 60 * MS_POR_MINUTO,
+                completas: entero(&bd, "rendimientos.completas"),
                 anillo_min: mil(num(&bd, "anillo.radioMin")),
                 anillo_max: mil(num(&bd, "anillo.radioMax")),
                 bandidos_por_residente: entero(&bd, "anillo.bandidosPorResidente"),
@@ -346,6 +351,7 @@ impl Reglas {
                 let m = bloque(COMBATE, "MONEDAS");
                 ReglasMonedas { ganador: entero(&m, "ganador"), perdedor: entero(&m, "perdedor"), rendimientos: Rendimientos::de(&m["rendimientos"]) }
             },
+            alijo_de_un_trigo: entero(&bloque_de(MUNDO, "ALIJOS_MONEDAS").unwrap_or_else(|e| panic!("{e}")), "alijoDeUnTrigo"),
             pueblos: ReglasPueblos { mineros: pueblos.mineros as i64, cada_minero: pueblos.minutos_por_minero * MS_POR_MINUTO, granjeros: pueblos.aldea.granjeros as i64 },
             avanzada: ReglasAvanzada {
                 invulnerabilidad: minutos(&av, "invulnerabilidadMinutos"),
@@ -409,7 +415,8 @@ mod pruebas {
         assert_eq!((b.radio_ataque_caravana, b.anillo_min, b.anillo_max), (7_000, 12_000, 25_000), "el anillo, a 12-25 u desde el 2026-10-27");
         assert_eq!(b.niveles.clone().map(|n| (n.poder, n.unidades, n.peso)), [(20_000, 10, 500_000), (60_000, 30, 300_000), (120_000, 60, 200_000)]);
         let rend = Rendimientos { ventana: 24 * 60 * MS_POR_MINUTO, completas: 8, caida_por_cada: 150_000, solo_experiencia_desde: 14 };
-        assert_eq!(b.rendimientos, rend);
+        assert_eq!((b.ventana, b.completas), (rend.ventana, rend.completas), "los bandidos solo guardan la ventana y las completas: desde la 9.ª, solo monedas (2026-12-11)");
+        assert_eq!(r().alijo_de_un_trigo, 100, "el alijo de 1 de trigo da 100 monedas (2026-12-11)");
         assert_eq!(b.niveles.clone().map(|n| (n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe)), [(5_000, 1_000, 50), (7_000, 1_000, 75), (10_000, 1_000, 100)], "tanda 69; trigo ÷10 el 2026-12-05");
         assert_eq!(r().monedas, ReglasMonedas { ganador: 500, perdedor: 150, rendimientos: rend }, "las monedas de combate decrecen como el botín (D8)");
         assert_eq!((b.bandidos_por_residente, b.anillo_minimo, b.anillo_maximo, b.reaparicion_anillo), (4, 5, 10, 10 * MS_POR_MINUTO), "4 por residente, de 5 a 10 (2026-11-03)");

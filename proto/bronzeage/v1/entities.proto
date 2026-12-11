@@ -1338,7 +1338,8 @@ message Alijo {
   string id = 1;
   Punto posicion = 2;
   sint64 cantidad = 3;
-  string recurso = 4;                    // oro | madera | piedra | trigo
+  string recurso = 4;                    // oro | madera | piedra | trigo; vacío en un alijo de monedas
+  sint64 monedas = 5;                    // monedas que da al héroe que lo abre (el alijo de 1 de trigo del mundo, 100); 0 si da un recurso
 }
 
 message CampamentoMercenarios {
