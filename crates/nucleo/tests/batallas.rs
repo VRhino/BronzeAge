@@ -2918,3 +2918,67 @@ fn a_una_persecucion_solo_se_une_una_columna_personal_y_eligiendo_bando() {
     assert_eq!(codigo(&e.ord("eli", unirse(eli, None))), rechazos::BATALLA_LADO_OBLIGATORIO);
     assert!(e.ord("eli", unirse(eli, Some(Lado::Defensor))).aceptada());
 }
+
+/// DISENO_CARAVANAS 9.5: ejército contra ejército con una caravana de fundación en cualquier bando es una batalla de caravana con todas las caravanas de los dos bandos, cada una con su lado
+/// y su clase; la comercial adjunta del otro bando también entra. Sin ninguna de fundación sigue siendo campo abierto.
+#[test]
+fn un_ejercito_con_caravana_de_fundacion_en_cualquier_bando_abre_una_batalla_de_caravana_con_todas_las_caravanas() {
+    use combate::ciclo::{ClaseCaravana, Contexto};
+    for ataca_con_la_de_fundacion in [false, true] {
+        let m = con_mundo!();
+        let mut e = montar(m, 7);
+        let ca = e.caravana("ana", e.a, 2);
+        let (inicio, _) = tramo_sin_bandidos(&e);
+        let ana = e.ejercito("ana", 1, inicio, &[Tropa::MiliciaLanceros]);
+        e.ok("admin", Comando::AdjuntarCaravana { caravana: ca, ejercito: ana.0 });
+        let beto = e.ejercito("beto", 2, Punto::new(inicio.x + 1_000, inicio.y), &[Tropa::EspadachinesBronce]);
+        let con_fundacion = if ataca_con_la_de_fundacion { beto.0 } else { ana.0 };
+        e.ok("admin", Comando::DarCaravanaFundacion { ejercito: con_fundacion });
+        let fundacion = e.n.estado().fundacion.de_columna(con_fundacion).expect("lleva la de fundación");
+        assert!(e.atacar("beto", beto.1, ObjetivoAtaque::Ejercito(ana.0), true).aceptada());
+        let bt = e.n.batallas().next().expect("una batalla");
+        let Contexto::Caravana { caravanas, .. } = &bt.ticket.contexto else { panic!("no es de caravana: {:?}", bt.ticket.contexto) };
+        let comercial = CaravanaEnBatalla { id: ca, carros: 2, lado: Lado::Defensor, clase: ClaseCaravana::Comercial };
+        let de_fundacion = CaravanaEnBatalla { id: fundacion, carros: 1, lado: if ataca_con_la_de_fundacion { Lado::Atacante } else { Lado::Defensor }, clase: ClaseCaravana::Fundacion };
+        // Primero las del atacante, luego las del defensor.
+        assert_eq!(*caravanas, if ataca_con_la_de_fundacion { vec![de_fundacion, comercial] } else { vec![comercial, de_fundacion] });
+        assert_eq!(bt.bloqueo.caravanas.len(), 2);
+    }
+}
+
+/// Solo un ejército inicia una batalla de caravana: una columna personal no puede atacar una caravana (comercial o de fundación).
+#[test]
+fn una_columna_personal_no_puede_atacar_una_caravana() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 1);
+    // Un héroe suelto: su columna es personal (sale del campamento 0, sin tropas).
+    let h = e.ok("beto", Comando::CrearHeroe { cuenta: "beto".into(), campamento: 0, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(2) });
+    e.ok("beto", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
+    assert_eq!(codigo(&e.atacar("beto", h, ObjetivoAtaque::Caravana(ca), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert!(e.n.batallas().next().is_none());
+}
+
+/// DISENO_CARAVANAS 9.5: los bandidos que acosan a una columna que lleva solo la caravana de fundación abren batalla con los héroes sanos, con la de fundación en el ticket.
+#[test]
+fn los_bandidos_que_acosan_a_una_columna_con_solo_la_de_fundacion_abren_batalla_con_ella_en_el_ticket() {
+    use combate::ciclo::{ClaseCaravana, Contexto};
+    let m = con_mundo!();
+    let mut e = montar(m, 7);
+    let (col, camp, _) = columna_hacia_bandidos(&mut e, &[], &[Tropa::EspadachinesBronce], 3);
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col.0 });
+    let fundacion = e.n.estado().fundacion.de_columna(col.0).expect("la lleva");
+    // Sin caravanas al salir, la columna no atraía a los bandidos: al llevar la de fundación se vuelve a marchar para que el cruce se calcule.
+    let destino = { let p = &e.n.ejercito(col.0).unwrap().plan; p.posicion_en(p.fin().unwrap()).unwrap() };
+    e.ok("ana", Comando::MarcharA { ejercito: col.0, destino });
+    let plan = e.n.ejercito(col.0).unwrap().plan.clone();
+    let donde = e.n.campamento_de_bandidos(camp).unwrap().posicion;
+    let llegada = llegada_al_radio(&plan, donde, e.n.ahora());
+    e.n.avanzar_hasta(llegada + 1_000);
+    let bt = e.n.batallas().next().expect("el acoso abrió una batalla");
+    let Contexto::Caravana { caravanas, .. } = &bt.ticket.contexto else { panic!("no es de caravana") };
+    assert_eq!(*caravanas, vec![CaravanaEnBatalla { id: fundacion, carros: 1, lado: Lado::Defensor, clase: ClaseCaravana::Fundacion }]);
+    assert_eq!(bt.bloqueo.caravanas, vec![fundacion]);
+}

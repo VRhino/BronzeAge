@@ -416,17 +416,33 @@ impl Nucleo {
         BandoDeTicket::nuevo(self.estado.ejercitos[&columna].columna.faccion, self.heroes_de_columna(columna, t), vec![])
     }
 
-    /// Una batalla campal (entre ejércitos) o una persecución (entre columnas personales).
+    /// Las caravanas que lleva una columna, del lado `lado` de la batalla: las comerciales adjuntas (con sus carros) y la de fundación (un carro).
+    fn caravanas_de_columna(&self, columna: u64, lado: Lado) -> Vec<CaravanaEnBatalla> {
+        let comerciales = self.estado.ejercitos[&columna].caravanas_adjuntas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).map(|k| CaravanaEnBatalla { id: k.id, carros: k.carros.len(), lado, clase: ClaseCaravana::Comercial });
+        let fundacion = self.estado.fundacion.de_columna(columna).map(|id| CaravanaEnBatalla { id, carros: 1, lado, clase: ClaseCaravana::Fundacion });
+        comerciales.chain(fundacion).collect()
+    }
+
+    /// Una batalla campal (entre ejércitos) o una persecución (entre columnas personales). Si alguno de los dos ejércitos lleva una caravana de fundación es una batalla de caravana con
+    /// todas las caravanas de los dos bandos, cada una del lado de su ejército (DISENO_CARAVANAS 9.5); aguante si el punto es zona del dueño del atacado o de un aliado suyo, disputa si no.
     pub(super) fn apertura_de_columna(&self, t: Instante, heroe: u64, id: u64, x: u64) -> Apertura {
         let punto = self.estado.ejercitos[&x].posicion_en(t);
         let solitarios = self.estado.ejercitos[&id].columna.tipo == TipoColumna::Personal;
+        let caravanas = [self.caravanas_de_columna(id, Lado::Atacante), self.caravanas_de_columna(x, Lado::Defensor)].concat();
+        let (contexto, bloqueadas) = if caravanas.iter().any(|k| k.clase == ClaseCaravana::Fundacion) {
+            let modalidad = combate::caravana::modalidad_de(self.zona_en(punto, self.estado.ejercitos[&x].columna.faccion));
+            let ids = caravanas.iter().map(|k| k.id).collect();
+            (Contexto::Caravana { caravanas, punto, modalidad }, ids)
+        } else {
+            (Contexto::CampoAbierto { punto, solitarios }, vec![])
+        };
         Apertura {
-            contexto: Contexto::CampoAbierto { punto, solitarios },
+            contexto,
             punto,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
             defensor: self.bando_de_columna(x, t),
-            bloqueo: Bloqueo { ejercitos: vec![id, x], ..Default::default() },
+            bloqueo: Bloqueo { ejercitos: vec![id, x], caravanas: bloqueadas, ..Default::default() },
             plaza: None,
         }
     }
@@ -508,8 +524,15 @@ impl Nucleo {
         if defensor.participantes.is_empty() {
             return None;
         }
-        let caravanas: Vec<CaravanaEnBatalla> =
-            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).filter(|k| self.es_presa_de_bandidos(k.estado, punto)).map(|k| CaravanaEnBatalla { id: k.id, carros: k.carros.len(), lado: Lado::Defensor, clase: ClaseCaravana::Comercial }).collect();
+        // Las comerciales adjuntas y la de fundación, las que son presa.
+        let caravanas: Vec<CaravanaEnBatalla> = self
+            .caravanas_de_columna(columna, Lado::Defensor)
+            .into_iter()
+            .filter(|k| match k.clase {
+                ClaseCaravana::Comercial => self.estado.comercio.caravana(k.id).is_some_and(|c| self.es_presa_de_bandidos(c.estado, punto)),
+                ClaseCaravana::Fundacion => self.es_presa_de_bandidos(comercio::caravana::EstadoCaravana::Adjunta, punto),
+            })
+            .collect();
         if caravanas.is_empty() {
             return None;
         }

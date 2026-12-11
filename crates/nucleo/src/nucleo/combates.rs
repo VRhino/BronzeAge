@@ -401,6 +401,7 @@ impl Nucleo {
         let mut botin = robado.clone();
         informe.chatarra.iter().for_each(|(&r, &n)| sumar(&mut botin, r, n));
         self.adjuntas_de_la_derrotada(t, perdedor).iter().for_each(|(&r, &n)| sumar(&mut botin, r, n));
+        self.destruir_fundacion_de_la_derrotada(t, perdedor);
         let cogido = self.cargar_botin_en(ganador, &botin);
         let heridos = self.herir_heroes(&vencidos, t);
         self.recomponer_tras_bajas(&columnas, t);
@@ -469,6 +470,14 @@ impl Nucleo {
         perdida
     }
 
+    /// La columna derrotada con números que lleva una caravana de fundación la pierde entera (DISENO_CARAVANAS 9.7): se destruye, sin botín para el vencedor.
+    fn destruir_fundacion_de_la_derrotada(&mut self, t: Instante, columna: u64) {
+        let Some(x) = self.estado.fundacion.de_columna(columna) else { return };
+        let antes = self.velocidad_antes(columna);
+        self.caer_fundacion(t, x, asalto::Modalidad::Disputa);
+        self.recomponer_por_fundacion(columna, t, antes);
+    }
+
     // ───────────────────────────── Interceptar una caravana ─────────────────────────────
 
     /// Combate §7.1. Ver el módulo: tipo A o B por la zona, una tirada contra la defensa. Gana el atacante: el dueño pierde la mitad de los carros (y en B el
@@ -477,6 +486,10 @@ impl Nucleo {
     fn atacar_caravana(&mut self, t: Instante, heroe: u64, id: u64, x: u64, declara_guerra: bool) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
+        // Solo un ejército inicia una batalla de caravana (DISENO_CARAVANAS 9.5).
+        if !Self::es_ejercito(&self.estado.ejercitos[&id]) {
+            return Err(rechazo(rechazos::COMBATE_SOLO_UN_EJERCITO, "solo un ejército ataca una caravana: una columna personal no"));
+        }
         if self.estado.fundacion.caravanas.contains_key(&x) {
             return self.atacar_fundacion(t, heroe, id, x, declara_guerra);
         }
