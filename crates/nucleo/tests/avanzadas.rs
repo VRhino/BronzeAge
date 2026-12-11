@@ -336,9 +336,13 @@ fn montar_con(mut n: Nucleo, m: &M, nivel: u32) -> Esc {
     let sitio = (0..mapa.nodos.len()).filter(|&i| mapa.nodos[i].tipo == Tipo::MinaCobre).find_map(|i| sitio_junto_a(&n, &m.0, mapa.nodos[i].pos, 13_000)).expect("hay un sitio rico, lejos de los campamentos");
     let e = n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
+    let lider = n.ejercito(e).unwrap().columna.lider;
     let r = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e }));
     assert!(r.aceptada(), "{r:?}");
     let plaza = r.creadas[0];
+    // La plaza nace sin Gobernador (2026-12-11): la administración le da el Líder, como hacía de oficio el motor.
+    let g = n.aplicar_en(0, Peticion::nueva("admin", "g", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider }).de_admin());
+    assert!(g.aceptada(), "{g:?}");
     let mut esc = Esc { n, plaza, centro: sitio, cuenta: 0 };
     esc.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
     if nivel > 1 {
@@ -1537,9 +1541,10 @@ impl Esc {
     /// Funda otra plaza de Ana (F1) donde estuvo la primera, que ya no existe, y pasa a ser «la plaza» del escenario (la que se repone con `hasta`).
     fn fundar_otra_en(&mut self, p: Punto) -> u64 {
         self.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 8 });
-        let (col, _) = self.columna("ana", 1, p);
+        let (col, lider) = self.columna("ana", 1, p);
         self.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
         let id = self.ok("ana", Comando::Fundar { ejercito: col }).creadas[0];
+        self.ok("admin", Comando::AsignarCargoLocal { heroe: lider, asentamiento: id, cargo: asentamiento::Cargo::Gobernador, designado: lider });
         self.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true });
         self.plaza = id;
         id

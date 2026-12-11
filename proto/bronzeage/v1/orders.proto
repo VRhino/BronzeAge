@@ -1254,6 +1254,18 @@ message OrdenResponderPeticionDeUnion {
   bool aceptar = 4;
 }
 
+// Un fundador que reside en una plaza contesta al aviso de mudanza de la fundación pendiente de su columna (Fundacion_Y_Refundacion §5.6): `mudarse` = se muda a la plaza nueva; si no, sigue
+// donde reside. Quien no contesta en 60 s no se muda. Rechazo `fundacion.sin_pendiente` si ninguna fundación le pregunta.
+message OrdenResponderMudanzaAlFundar {
+  string heroe_id = 1;
+  bool mudarse = 2;
+}
+
+// El Líder cancela la fundación pendiente de su columna: no se funda ni se gasta nada. `fundacion.sin_pendiente` si no hay ninguna; `columna.solo_el_lider` si no es el Líder.
+message OrdenCancelarFundacionPendiente {
+  string heroe_id = 1;
+}
+
 message OrdenResponderRelacion {
   string propuesta_id = 1;
   bool aceptar = 2;
@@ -1722,6 +1734,8 @@ message Orden {
     OrdenFijarMisionesUnicas fijar_misiones_unicas = 247;
     OrdenLlamarCaravanaACasa llamar_caravana_a_casa = 210;
     OrdenResponderLlamadaDeCaravana responder_llamada_de_caravana = 211;
+    OrdenResponderMudanzaAlFundar responder_mudanza_al_fundar = 250;
+    OrdenCancelarFundacionPendiente cancelar_fundacion_pendiente = 251;
   }
   reserved 146;
   reserved "aparcar_caravana";

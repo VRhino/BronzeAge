@@ -359,8 +359,10 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// acuerdos comerciales entre Facciones y su propuesta. BAN76 y anteriores ya no se leen.
 /// BAN78: BAN77 con el instante de «volver a la base» del héroe, la mejora en cola de un edificio y el catálogo de misiones únicas de la partida
 /// (2026-12-11, entrada 91). BAN77 y anteriores ya no se leen.
-/// BAN79: BAN78 con las llamadas a casa de las caravanas comerciales sin contestar (2026-12-11, entrada 92): por cada caravana adjunta, quién la llamó y cuándo vence la pregunta
-/// al Líder de su columna (`EstadoComercio::llamadas`). BAN78 y anteriores ya no se leen.
+/// BAN79: BAN78 con las llamadas a casa de las caravanas comerciales sin contestar (`EstadoComercio::llamadas`: por cada caravana adjunta, quién la llamó y cuándo vence la
+/// pregunta al Líder) y las fundaciones pendientes de mudanza (`EstadoFundacion::pendientes`, tras los fondos de refundación: por columna, el plazo y la respuesta de cada
+/// fundador que reside en una plaza), con sus plazos `SucesoMilitar::{CaducaLlamada, VenceMudanza}` en la cola (2026-12-11). `Asentamiento::fundadores` ya no se vacía al mudarse.
+/// BAN78 y anteriores ya no se leen.
 const MAGIA: &[u8; 5] = b"BAN79";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
@@ -620,8 +622,8 @@ pub struct Asentamiento {
     pub almacen_cerrado_a_ciudadanos: bool,
     /// El Gobernador o un General cerró a los ciudadanos que no residen en ella el reclutar escuadras nuevas (`cerrarReclutamientoACiudadanos`, 2026-11-10; BAN61): solo reponen.
     pub reclutamiento_cerrado_a_ciudadanos: bool,
-    /// `heroesFundadoresIds` (5H, 5B-9): quienes la fundaron y siguen residiendo en ella, en su orden (el Líder primero). Quien se muda deja de serlo y la conquista la deja sin ninguno, como en
-    /// el TypeScript; el traslado de una Facción no los toca (la plaza se va con ellos).
+    /// `heroesFundadoresIds` (5H, 5B-9): quienes la fundaron, en su orden (el Líder primero), residan en ella o no: desde el 2026-12-11 «fundador» es solo un título y mudarse no lo quita. La
+    /// conquista la deja sin ninguno; el traslado de una Facción no los toca (la plaza se va con ellos).
     pub fundadores: Vec<u64>,
     /// La forja de su Armería para los de fuera y el fondo de su impuesto (Heroe_Y_Tropa §4.6; el fondo, Mercenarios_Por_Contrato §5.1).
     pub forja: Forja,
@@ -888,6 +890,8 @@ pub enum SucesoMilitar {
     /// persecución se cancela. Es el primer instante, plan contra plan, en que la distancia pasa de `alcanceDeVista`; se reprograma cada vez que
     /// cualquiera de las dos cambia de plan. `presa_generacion` es la de la presa al calcularlo (se compara al vencer).
     PresaFueraDeVista { presa: u64, presa_generacion: u32 },
+    /// Vence el plazo de la fundación pendiente de mudanza de la columna (la entidad es `entidad_fundacion_pendiente`): funda con lo contestado hasta ahora.
+    VenceMudanza,
 }
 
 impl SucesoMilitar {
@@ -909,6 +913,7 @@ impl SucesoMilitar {
                 w.u32(presa_generacion);
             }
             SucesoMilitar::CaducaLlamada => w.u8(5),
+            SucesoMilitar::VenceMudanza => w.u8(6),
         }
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -919,6 +924,7 @@ impl SucesoMilitar {
             3 => SucesoMilitar::CaducaPeticionDeConvocatoria { convocatoria: r.u64()? },
             4 => SucesoMilitar::PresaFueraDeVista { presa: r.u64()?, presa_generacion: r.u32()? },
             5 => SucesoMilitar::CaducaLlamada,
+            6 => SucesoMilitar::VenceMudanza,
             _ => return Err(ErrorFormato("suceso militar desconocido")),
         })
     }

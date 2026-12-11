@@ -1054,6 +1054,8 @@ message Heroe {
   // Las preguntas «¿la entregas o sigues con ella?» que le tocan contestar como Líder de su columna (2026-12-11): una caravana comercial adjunta a ella a la que un cargo de su plaza de origen ha
   // mandado volver a casa. Se contestan con `responder_llamada_de_caravana` hasta `vence_en_ms`; pasado, se entrega. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated LlamadaDeCaravana llamadas_caravana = 53;
+  // El aviso de mudanza de una fundación pendiente de su columna, si es uno de sus fundadores y reside en una plaza (Fundacion_Y_Refundacion §5.6). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional MudanzaAlFundar mudanza_al_fundar = 54;
 }
 
 // Una caravana adjunta a la que han llamado a casa y espera la respuesta del Líder (`Heroe.llamadas_caravana`): `llamada_por_heroe_id` es quien la llamó y `vence_en_ms`, el instante en que, sin
@@ -1062,6 +1064,14 @@ message LlamadaDeCaravana {
   string caravana_id = 1;
   string llamada_por_heroe_id = 2;
   int64 vence_en_ms = 3;
+}
+
+// La pregunta «¿te mudas a la plaza nueva?» de una fundación pendiente (`Heroe.mudanza_al_fundar`): se contesta con `responder_mudanza_al_fundar` hasta `vence_en_ms`; pasado, no te mudas.
+message MudanzaAlFundar {
+  string ejercito_id = 1;               // la columna que funda
+  Punto punto = 2;                      // donde se levantará la plaza
+  int64 vence_en_ms = 3;
+  optional bool ya_contestado = 4;      // su respuesta (`true` = se muda), si ya contestó; hasta que lo hagan todos o venza el plazo aún puede cambiarla
 }
 
 // El Mando de un comandante (`Heroe.mando`).
@@ -1209,6 +1219,9 @@ message Ejercito {
   // La Caravana de Fundación (`car-N`) que lleva enganchada (Fundacion_Y_Refundacion §6.1), en lo propio y en lo ajeno avistado: el cliente la pinta pegada detrás. Las comerciales van en
   // `caravanas_adjuntas_ids`.
   optional string caravana_fundacion_id = 25;
+  // Hasta cuándo (ms) espera la columna las respuestas de la mudanza de su fundación (Fundacion_Y_Refundacion §5.6): mientras tanto está parada y no admite órdenes que la muevan (`fundacion.en_mudanza`);
+  // el Líder puede cancelarla. Ausente = no hay fundación pendiente. Solo en lo propio.
+  optional int64 fundacion_pendiente_hasta_ms = 26;
 }
 
 enum EstadoCaravana {

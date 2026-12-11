@@ -186,7 +186,7 @@ fn el_heroe_lleva_su_faccion_y_sus_solicitudes_y_la_vista_la_forma_publica_de_la
 // ───────────────────────────── Los fundadores (BAN36) ─────────────────────────────
 
 #[test]
-fn los_fundadores_viajan_en_la_plaza_dejan_de_serlo_al_mudarse_y_van_en_la_foto_ban35() {
+fn los_fundadores_viajan_en_la_plaza_siguen_siendolo_al_mudarse_y_van_en_la_foto_ban35() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     // Una columna de F1 con su héroe de campo (Líder) y ana, ciudadana: las dos fundan.
@@ -199,7 +199,7 @@ fn los_fundadores_viajan_en_la_plaza_dejan_de_serlo_al_mudarse_y_van_en_la_foto_
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
     let plaza = e.ok("gus", Comando::Fundar { ejercito: col }).creadas[0];
     assert_eq!(e.n.estado().asentamientos[&plaza].fundadores, vec![gus, ana], "en su orden, el Líder primero");
-    assert!(e.n.estado().asentamientos[&plaza].cargos.es_titular(asentamiento::Cargo::Gobernador, gus), "el Líder es su Gobernador de oficio (5E-3)");
+    assert_eq!(e.n.estado().asentamientos[&plaza].cargos.titular(asentamiento::Cargo::Gobernador), None, "la plaza nace sin Gobernador (2026-12-11)");
     // En el interior, en la ficha propia y no en la plaza ajena vista.
     assert_eq!(interior::asentamiento(&e.n, plaza).unwrap().fundadores_ids, [gus, ana].map(ids::heroe).to_vec());
     let Some(Cuerpo::Asentamiento(ficha)) = e.existe(Clase::Asentamiento, plaza) else { panic!("la ficha") };
@@ -214,9 +214,9 @@ fn los_fundadores_viajan_en_la_plaza_dejan_de_serlo_al_mudarse_y_van_en_la_foto_
     let mut otro = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     otro.asentamientos.get_mut(&plaza).unwrap().fundadores.pop();
     assert_ne!(otro.hash(), s.hash());
-    // Ana se muda a un campamento: deja de ser fundadora (como `heroesFundadoresIds` en el TypeScript).
+    // Ana se muda a un campamento: sigue siendo fundadora (desde el 2026-12-11 «fundador» es solo un título).
     e.ok("admin", Comando::FijarResidencia { heroe: ana, residencia: Some(Residencia::Campamento(0)) });
-    assert_eq!(e.n.estado().asentamientos[&plaza].fundadores, vec![gus]);
+    assert_eq!(e.n.estado().asentamientos[&plaza].fundadores, vec![gus, ana]);
 }
 
 // ───────────────────────────── Los hechos tipados ─────────────────────────────

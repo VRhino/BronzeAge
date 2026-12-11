@@ -366,6 +366,7 @@ impl Nucleo {
             SucesoMilitar::CaducaPeticionDeConvocatoria { convocatoria } => self.caduca_peticion_de_convocatoria(convocatoria, crate::estado_comercio::id_de_entidad(entidad), t),
             SucesoMilitar::CaducaLlamada => self.caduca_llamada(crate::estado_comercio::id_de_entidad(entidad), t),
             SucesoMilitar::PresaFueraDeVista { presa, presa_generacion } => self.presa_fuera_de_vista(entidad, presa, presa_generacion, t),
+            SucesoMilitar::VenceMudanza => self.vence_mudanza(crate::estado_comercio::id_de_entidad(entidad), t),
         }
     }
 

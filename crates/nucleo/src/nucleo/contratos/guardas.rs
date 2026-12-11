@@ -106,6 +106,8 @@ impl Nucleo {
             Comando::CrearFaccion { .. }
             | Comando::SolicitarIngreso { .. }
             | Comando::Fundar { .. }
+            | Comando::ResponderMudanzaAlFundar { .. }
+            | Comando::CancelarFundacionPendiente { .. }
             | Comando::DeclararGuerra { .. }
             | Comando::ConvocarEjercito { .. }
             | Comando::Atacar { declara_guerra: true, .. }

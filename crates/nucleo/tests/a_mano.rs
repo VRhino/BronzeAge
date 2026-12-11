@@ -127,7 +127,11 @@ fn fundar(e: &mut Esc, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let t = e.n.ahora();
     let col = e.n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    e.ok(dueno, Comando::Fundar { ejercito: col }).creadas[0]
+    let lider = e.n.ejercito(col).unwrap().columna.lider;
+    let plaza = e.ok(dueno, Comando::Fundar { ejercito: col }).creadas[0];
+    // La plaza nace sin Gobernador (2026-12-11): la administración le da el Líder, como hacía de oficio el motor.
+    e.ok("admin", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider });
+    plaza
 }
 
 // ───────────────────────────── 1. El almacén personal, en un campamento ─────────────────────────────

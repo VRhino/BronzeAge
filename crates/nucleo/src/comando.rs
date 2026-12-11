@@ -108,6 +108,11 @@ pub enum Comando {
     DarCaravanaFundacion { ejercito: u64 },
     /// Funda una plaza donde está la columna, gastando su caravana (Doc 1.8).
     Fundar { ejercito: u64 },
+    /// Un fundador que reside en una plaza contesta al aviso de la fundación pendiente de su columna si se muda a la plaza nueva (`mudarse`) o se queda donde reside (Víctor,
+    /// 2026-12-11; código extendido 206, subcódigo 58; orden 250 del contrato). Quien no contesta en 60 s no se muda.
+    ResponderMudanzaAlFundar { heroe: u64, mudarse: bool },
+    /// El Líder cancela la fundación pendiente de su columna: no se funda ni se gasta nada (Víctor, 2026-12-11; código extendido 206, subcódigo 59; orden 251 del contrato).
+    CancelarFundacionPendiente { heroe: u64 },
     /// Sube el nivel de una plaza (y con él el techo de su zona). Solo administración; lo sustituirá el ascenso.
     FijarNivelAsentamiento { asentamiento: u64, nivel: u32 },
     /// Un edificio completado agranda la zona de su plaza (`crecimiento_por_edificio`, hasta el techo del nivel). Solo
@@ -907,6 +912,8 @@ impl Comando {
             | Comando::UnirseAEjercito { .. }
             | Comando::UnirseEnCampo { .. }
             | Comando::ResponderPeticionDeUnion { .. }
+            | Comando::ResponderMudanzaAlFundar { .. }
+            | Comando::CancelarFundacionPendiente { .. }
             | Comando::SepararseDelEjercito { .. }
             | Comando::CederLiderazgo { .. }
             | Comando::OrganizarEjercito { .. }
@@ -1331,6 +1338,7 @@ impl Comando {
                 i.heroes.extend([*heroe, *solicitante]);
                 i.ejercitos.push(*ejercito);
             }
+            Comando::ResponderMudanzaAlFundar { heroe, .. } | Comando::CancelarFundacionPendiente { heroe } => i.heroes.push(*heroe),
             Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::EntrarEnCaravana { heroe, caravana } => {
                 i.heroes.push(*heroe);
                 i.caravanas.push(*caravana);
@@ -2266,6 +2274,17 @@ impl Peticion {
                 w.u64(*ejercito);
                 w.u64(*solicitante);
                 w.bool(*aceptar);
+            }
+            Comando::ResponderMudanzaAlFundar { heroe, mudarse } => {
+                w.u8(EXTENDIDO);
+                w.u8(58);
+                w.u64(*heroe);
+                w.bool(*mudarse);
+            }
+            Comando::CancelarFundacionPendiente { heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(59);
+                w.u64(*heroe);
             }
             Comando::SepararseDelEjercito { heroe } => {
                 w.u8(79);
@@ -3452,6 +3471,8 @@ impl Peticion {
                 40 => Comando::FijarMisionesUnicas { catalogo: r.texto()? },
                 56 => Comando::LlamarCaravanaACasa { heroe: r.u64()?, caravana: r.u64()? },
                 57 => Comando::ResponderLlamadaDeCaravana { heroe: r.u64()?, caravana: r.u64()?, entregar: r.bool()? },
+                58 => Comando::ResponderMudanzaAlFundar { heroe: r.u64()?, mudarse: r.bool()? },
+                59 => Comando::CancelarFundacionPendiente { heroe: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3492,6 +3513,10 @@ pub mod rechazos {
     pub const FUNDACION_SIN_FACCION: &str = "fundacion.sin_faccion";
     /// Ningún héroe de la columna es ciudadano de la Facción de la caravana: no hay fundadores (`minFundadoresParaFaccionNueva`, 1).
     pub const FUNDACION_SIN_FUNDADORES: &str = "fundacion.sin_fundadores";
+    /// La columna espera las respuestas de la mudanza de su fundación (60 s): está parada y no admite órdenes que la muevan o la cambien (Víctor, 2026-12-11).
+    pub const FUNDACION_EN_MUDANZA: &str = "fundacion.en_mudanza";
+    /// Contestar a una mudanza o cancelar una fundación cuando no hay ninguna pendiente para el héroe.
+    pub const FUNDACION_SIN_PENDIENTE: &str = "fundacion.sin_pendiente";
 
     pub const CAP_ALCANZADO: &str = "fundacion.cap_alcanzado";
     pub const NIVEL_INVALIDO: &str = "nivel.invalido";
@@ -4825,6 +4850,9 @@ mod pruebas {
             Comando::UnirseEnCampo { heroe: 2, ejercito: 9 },
             Comando::ResponderPeticionDeUnion { heroe: 2, ejercito: 9, solicitante: 4, aceptar: true },
             Comando::ResponderPeticionDeUnion { heroe: 2, ejercito: 9, solicitante: 4, aceptar: false },
+            Comando::ResponderMudanzaAlFundar { heroe: 2, mudarse: true },
+            Comando::ResponderMudanzaAlFundar { heroe: 2, mudarse: false },
+            Comando::CancelarFundacionPendiente { heroe: 2 },
             Comando::SepararseDelEjercito { heroe: 2 },
             Comando::CederLiderazgo { heroe: 2, sucesor: 3 },
             Comando::OrganizarEjercito { heroe: 2, politica: Politica::Aceptar },
