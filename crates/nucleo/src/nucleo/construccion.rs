@@ -102,7 +102,6 @@ fn rechazo_de_obra(e: ErrorObra) -> (&'static str, &'static str) {
         ErrorObra::NoEstaEnCola => (OBRA_NO_ESTA_EN_COLA, "el edificio no está en la cola de obras"),
         ErrorObra::NoEstaEnObra => (OBRA_NO_ESTA_EN_CURSO, "el edificio no tiene obra en curso"),
         ErrorObra::NoEsMejorable => (OBRA_NO_MEJORABLE, "el edificio no se puede mejorar ahora"),
-        ErrorObra::SinCuadrilla => (OBRA_SIN_CUADRILLA, "no queda cuadrilla libre"),
     }
 }
 

@@ -104,7 +104,8 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         rotado: pieza.is_some_and(|x| x.rotado),
         semilla_saturada: pieza.is_some_and(|x| x.semilla_saturada),
         ancla_llena: pieza.is_some_and(|x| x.ancla_llena),
-        prioridad: (b.estado == EstadoEdificio::EnCola).then(|| u32::try_from(b.prioridad.max(0)).unwrap_or(u32::MAX)),
+        mejora_en_cola: b.mejora_en_cola.then(|| u32::from(b.nivel_interno) + 1),
+        prioridad: b.en_cola().then(|| u32::try_from(b.prioridad.max(0)).unwrap_or(u32::MAX)),
         pausado_por_almacen_lleno: b.pausado_por_almacen,
         danado: b.danado,
         buey: b.buey,
@@ -553,5 +554,17 @@ mod pruebas {
         aplicar(&mut vacio, &ahora, &todos_los_campos());
         assert_eq!(vacio.nivel, 3);
         assert_eq!((vacio.version, vacio.batalla_id), (4, None));
+    }
+
+    #[test]
+    fn una_mejora_en_cola_viaja_con_su_nivel_objetivo_y_su_prioridad_sin_ser_un_edificio_nuevo() {
+        let ciudad = crate::urbanismo::VistaCiudad { radio_ul: 0, piezas: vec![], calles: vec![], caminos: vec![], murallas: vec![] };
+        let mut b = asentamiento::edificio::Edificio::nuevo(4, asentamiento::catalogo::Tipo::Granero, EstadoEdificio::Activo);
+        b.prioridad = 900;
+        let sin = edificio(1, &b, &ciudad);
+        assert_eq!((sin.mejora_en_cola, sin.prioridad), (None, None));
+        b.mejora_en_cola = true;
+        let en_cola = edificio(1, &b, &ciudad);
+        assert_eq!((en_cola.estado, en_cola.mejora_en_cola, en_cola.prioridad), (pb::EstadoEdificio::EdificioActivo as i32, Some(2), Some(900)));
     }
 }

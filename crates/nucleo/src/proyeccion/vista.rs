@@ -895,7 +895,7 @@ pub fn plaza_desde_dentro(n: &Nucleo, id: u64) -> pb::Asentamiento {
             .edificios
             .iter()
             .filter(|b| se_ve_desde_dentro(b))
-            .map(|b| pb::Edificio { fuente_id: None, prioridad: None, pausado_por_almacen_lleno: false, semilla_saturada: false, ancla_llena: false, ..interior::edificio(id, b, &ciudad) })
+            .map(|b| pb::Edificio { fuente_id: None, prioridad: None, mejora_en_cola: None, pausado_por_almacen_lleno: false, semilla_saturada: false, ancla_llena: false, ..interior::edificio(id, b, &ciudad) })
             .collect();
     }
     p.recintos = interior::recintos(id, eco).into_iter().map(|r| pb::Recinto { siguiente_celda_en_ms: None, ..r }).collect();

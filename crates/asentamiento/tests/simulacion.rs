@@ -185,9 +185,10 @@ fn con_la_auto_construccion_apagada_no_arranca_ninguna_mejora_automatica() {
     let encendida = mejoras(&correr_con(10, false, None).1);
     println!("mejoras automáticas (minutos): {encendida:?}");
     let apagar = encendida[0];
+    // La que ya estaba encolada y pagada (la de ese minuto) sigue su curso; ninguna nueva se encola.
     assert!(encendida.iter().any(|&m| m > apagar), "encendida, la plaza sigue mejorando sola sus edificios");
     let apagada = mejoras(&correr_con(10, false, Some(apagar)).1);
-    assert!(apagada.iter().all(|&m| m < apagar), "apagada, ninguna mejora automática más: {apagada:?}");
+    assert!(apagada.iter().all(|&m| m <= apagar), "apagada, ninguna mejora automática nueva: {apagada:?}");
 }
 
 #[test]
