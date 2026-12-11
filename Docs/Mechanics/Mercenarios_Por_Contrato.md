@@ -364,7 +364,7 @@ toda orden nueva obliga a decidir. La administración no pasa por ellas. Un merc
 | `ReclutarTropa` en una plaza con el almacén cerrado a ciudadanos | nunca (`almacen.cerrado`) |
 
 Lo demás lo hace como cualquier ciudadano de su Facción: moverse, entrar en sus plazas, guarnecer pueblos, comerciar, usar el almacén de la plaza (el personal, no: §3.4). **Líder de ejército**: la sucesión automática (`sucesor_automatico`) prefiere a un conectado sin marca, luego a cualquiera sin marca, luego a un conectado y por último a cualquiera,
-así que un marcado solo manda si en la columna no queda nadie sin marca.
+así que un marcado solo manda si en la columna no queda nadie sin marca. **Desde el 2026-12-11 (Víctor), tampoco se queda de Líder:** cuando a un ejército que encabeza un marcado se le une un héroe sin marca (en la puerta, en campo, por petición o al partir con una convocatoria), el mando pasa al primero sin marca de la columna por antigüedad, con el hecho `columna.liderazgo_cedido` de siempre; si se une otro marcado, nada cambia. *Rust: `Nucleo::mando_fuera_de_mercenarios` (`nucleo/uniones.rs`), llamada desde `fusionar_columnas` y la rama de unirse de `aplicar_salida`; prueba en `nucleo/tests/mercenarios_fin.rs`.*
 
 ### 6.7 La cesión
 
