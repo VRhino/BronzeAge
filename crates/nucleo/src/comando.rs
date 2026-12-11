@@ -3461,13 +3461,22 @@ pub mod rechazos {
     /// La plaza ya tiene `MERCADO.maxActivasPorPlaza` órdenes activas.
     pub const ORDEN_DEMASIADAS: &str = "orden.demasiadas";
     pub const ORDEN_SIN_STOCK: &str = "orden.sin_stock";
+    /// Una compra aparta el oro que cuesta y la plaza no lo tiene en el almacén.
+    pub const ORDEN_SIN_ORO: &str = "orden.sin_oro";
+    /// Una orden sobre el oro nunca se puede servir.
+    pub const ORDEN_RECURSO_ORO: &str = "orden.recurso_oro";
+    /// Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir.
+    pub const ORDEN_PRECIO_NO_POSITIVO: &str = "orden.precio_no_positivo";
+    /// Lo que la orden aparta no cabe en el espacio de comercio que le queda al Mercado de la plaza.
+    pub const ORDEN_SIN_ESPACIO: &str = "orden.sin_espacio";
+    /// Ya hay una orden activa de la plaza de ese recurso y sentido.
+    pub const ORDEN_REPETIDA: &str = "orden.repetida";
     pub const MOSTRADOR_NO_ES_LIDER: &str = "mostrador.no_es_lider";
     pub const MOSTRADOR_ORDEN_AJENA: &str = "mostrador.orden_ajena";
     pub const MOSTRADOR_ORDEN_CADUCADA: &str = "mostrador.orden_caducada";
     pub const MOSTRADOR_FUERA_DE_LA_PUERTA: &str = "mostrador.fuera_de_la_puerta";
     pub const MOSTRADOR_CANTIDAD_NO_POSITIVA: &str = "mostrador.cantidad_no_positiva";
     pub const MOSTRADOR_PRECIO_NO_POSITIVO: &str = "mostrador.precio_no_positivo";
-    pub const MOSTRADOR_RECURSO_ORO: &str = "mostrador.recurso_oro";
     pub const MOSTRADOR_NADA_QUE_SERVIR: &str = "mostrador.nada_que_servir";
     // Caravanas (`ErrorCaravana`).
     pub const CARAVANA_DESCONOCIDA: &str = "caravana.desconocida";

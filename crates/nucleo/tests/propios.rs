@@ -431,6 +431,7 @@ async fn la_foto_inicial_de_heroe_y_faccion_lleva_todo_lo_propio_y_nada_de_otra_
     assert_eq!((ficha.faccion_id.as_str(), ficha.nivel, ficha.zona.is_empty()), ("f-1", 1, false));
     // Desde el 2026-11-04 la plaza propia lleva desde fuera el almacén y los edificios; el trazado y quién está dentro siguen siendo del ámbito de la plaza.
     assert!(!ficha.almacen.is_empty() && !ficha.edificios.is_empty(), "lo de la plaza propia desde fuera");
+    assert_eq!((ficha.espacio_comercio_usado, ficha.espacio_comercio_total), (10_000, 1_000_000), "la orden de venta aparta 10 de los 1.000 del Mercado de nivel 1");
     assert!(ficha.trazado.is_none() && ficha.presentes_ids.is_empty(), "el interior es del ámbito de la plaza");
     let t = tecnologias(&f1.entidades);
     assert!(t.len() == 1 && t[0].adoptadas.contains(&"arco_compuesto".to_owned()) && t[0].adoptadas.len() > 1, "las de arranque y las que dio la administración");
@@ -444,7 +445,7 @@ async fn la_foto_inicial_de_heroe_y_faccion_lleva_todo_lo_propio_y_nada_de_otra_
     assert_eq!((k[0].id.as_str(), k[0].origen_asentamiento_id.as_str(), k[0].estado, k[0].carros.len(), k[0].reservada_manual), (ids::caravana(caravana).as_str(), as_a.as_str(), pb::EstadoCaravana::CaravanaDisponible as i32, 1, true));
     assert_eq!(k[0].carros[0].animal.as_deref(), Some("buey"));
     let o = ordenes(&f1.entidades);
-    assert_eq!((o.len(), o[0].asentamiento_id.as_str(), o[0].es_compra, o[0].recurso.as_str(), o[0].estado), (1, as_a.as_str(), false, "madera", pb::EstadoOrden::OrdenActiva as i32));
+    assert_eq!((o.len(), o[0].asentamiento_id.as_str(), o[0].es_compra, o[0].recurso.as_str(), o[0].estado, o[0].apartado), (1, as_a.as_str(), false, "madera", pb::EstadoOrden::OrdenActiva as i32, 10_000));
     let tr = trueques(&f1.entidades);
     assert_eq!((tr.len(), tr[0].asentamiento_a_id.as_str(), tr[0].asentamiento_b_id.as_str(), tr[0].estado), (1, as_a.as_str(), as_b.as_str(), pb::EstadoTrueque::TruequePropuesto as i32));
     assert!(pueblos(&f1.entidades).is_empty() && obras(&f1.entidades).is_empty() && avanzadas(&f1.entidades).is_empty());
@@ -749,7 +750,8 @@ async fn las_ordenes_de_mercado_los_trueques_y_las_relaciones_llegan_a_la_faccio
     assert!(pendiente(&mut gus).await.is_empty(), "las órdenes de F1 no son de F2");
     let (previos, r) = dar_todo(&mut ana, "m2", orden::Cuerpo::CancelarOrdenMercado(pb::OrdenCancelarOrdenMercado { orden_id: orden_id.clone() })).await;
     aceptada(&r);
-    assert_ne!(ordenes(nuevas(deltas_de(&previos, f1)[0]))[0].estado, pb::EstadoOrden::OrdenActiva as i32);
+    let cancelada = ordenes(nuevas(deltas_de(&previos, f1)[0]))[0];
+    assert_eq!((cancelada.estado, cancelada.apartado), (pb::EstadoOrden::OrdenCancelada as i32, 0), "cancelada, y ya sin nada apartado");
     pendiente(&mut beto).await;
 
     // Un trueque de A a B: es de las dos Facciones; gus lo rechaza y las dos lo ven rechazado.
@@ -1169,7 +1171,7 @@ async fn quien_cambia_de_faccion_pierde_la_vieja_con_todo_lo_suyo_y_recibe_solo_
     // Y lo que cambie después en F1 ya no le llega (dora coloca una orden en A), mientras que lo de F2 sí (gus la coloca en B).
     let (mut dora, _, _) = w.conectar(hola_con("dora", TipoCliente::ClienteUnity, &[])).await;
     let (mut gus, _, _) = w.conectar(hola_con("gus", TipoCliente::ClienteUnity, &[])).await;
-    let orden_en = |plaza: u64| orden::Cuerpo::ColocarOrdenMercado(pb::OrdenColocarOrdenMercado { asentamiento_id: ids::asentamiento(plaza), tipo: "compra".into(), recurso: "oro".into(), cantidad: 1_000, precio: None });
+    let orden_en = |plaza: u64| orden::Cuerpo::ColocarOrdenMercado(pb::OrdenColocarOrdenMercado { asentamiento_id: ids::asentamiento(plaza), tipo: "compra".into(), recurso: "madera".into(), cantidad: 1_000, precio: None });
     aceptada(&dar_todo(&mut dora, "f2", orden_en(a)).await.1);
     // Sigue dentro de A: como visitante oye los hechos de la plaza (decisión del autor, 2026-10-24), por su `HEROE`, pero nada de lo de F1.
     let llega = pendiente(&mut ana).await;

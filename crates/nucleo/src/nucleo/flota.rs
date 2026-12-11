@@ -17,6 +17,7 @@ use asentamiento::Recurso;
 use comercio::caravana::{caravanas_comerciales_de, carros_en_uso, mover_carro, Caravana, ContextoCarro, ContextoCrear, ErrorCaravana, EstadoCaravana, Lanzamiento, TipoCaravana};
 use comercio::encargo::Punta;
 use comercio::evento::{Evento as EventoComercio, MotivoEncargo};
+use comercio::orden_mercado::EstadoOrden;
 use comercio::ruina::{cerrar_dependientes, Accion, AccionCaravana, Motivo, TruequeCancelado};
 use comercio::trueque::EstadoTrueque;
 use comercio::{total, Carga as Mercancia, Lado};
@@ -421,7 +422,7 @@ impl Nucleo {
 
     /// La cascada de comercio de una plaza que desaparece (`Motivo::Ruina`, tras sacarla del estado) o cambia de dueño (`Motivo::Conquista`,
     /// con la plaza ya en manos del conquistador): sus trueques vivos se anulan sin penalizar (`trueque_cancelado` a la socia), las caravanas
-    /// se pierden, vuelven, regresan o se destruyen según §10 y, en la ruina, sus órdenes de mercado se borran. Las que iban hacia la plaza
+    /// se pierden, vuelven, regresan o se destruyen según §10 y sus órdenes de mercado se borran (ruina: con lo que tenían apartado) o se cancelan devolviendo lo apartado al almacén (conquista). Las que iban hacia la plaza
     /// dan la vuelta con su carga desde donde están («las órdenes parten de la posición real»). Sin cerrar versión: lo hace quien la llama
     /// (el evento de ruina o la orden de conquista).
     ///
@@ -478,6 +479,11 @@ impl Nucleo {
                 self.estado.comercio.reparto.remove(&plaza);
             }
             Motivo::Conquista => {
+                // Sus órdenes activas se cancelan y lo apartado vuelve al almacén, que se queda el conquistador.
+                let activas: Vec<u64> = self.estado.comercio.libro.ordenes.iter().filter(|o| o.asentamiento == pid && o.estado == EstadoOrden::Activa).map(|o| o.id).collect();
+                for orden in activas {
+                    self.cancelar_orden(t, orden);
+                }
                 // Comercio_Caravanas §10: la que espera dentro de su origen conquistado está en casa; su encargo termina allí, ahora del conquistador.
                 for &c in &cierre.flota_traspasada {
                     // Sus mercenarios no pasan al conquistador: salen al mapa, sin la orden de escoltarla.

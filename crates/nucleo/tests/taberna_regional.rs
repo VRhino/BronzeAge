@@ -414,8 +414,13 @@ fn tomar_una_orden_a_distancia_comprueba_en_su_orden_la_plaza_el_mercado_la_orde
     assert_eq!(e.tomar_rechazada("gob", cancelada, 10_000), rechazos::ORDEN_NO_ACTIVA);
     // Con una caravana libre pero sin capacidad para la cantidad, tampoco hay caravana.
     let car = e.caravana(1);
-    assert_eq!(e.tomar_rechazada("gob", venta, 100_000_000), rechazos::CARAVANA_NO_DISPONIBLE, "ninguna llega a esa cantidad");
+    let grande = e.orden(p2, true, Piedra, 600_000);
+    assert_eq!(e.tomar_rechazada("gob", grande, 600_000), rechazos::CARAVANA_NO_DISPONIBLE, "ninguna llega a esa cantidad");
     assert!(e.n.caravana(car).unwrap().encargo.is_none());
+    // Pedir de más se topa por lo que queda de la orden: la línea del encargo es de 50, no de 100.000.
+    let r = e.tomar(venta, 100_000_000);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(e.n.caravana(car).unwrap().encargo.as_ref().unwrap().en_destino.recoger[0].cantidad, 50_000);
 }
 
 #[test]
@@ -434,7 +439,7 @@ fn tomar_una_orden_de_venta_envia_la_caravana_que_vuelve_con_lo_comprado_y_el_or
     e.comprar_ok(TipoInformeRegion::Ordenes);
     let (primera, segunda) = (e.caravana(1), e.caravana(1));
     assert!(primera < segunda);
-    let (hierro, oro_p1, hierro_p2) = (e.cantidad(p1, Hierro), e.oro(p1), e.cantidad(p2, Hierro));
+    let (hierro, oro_p1) = (e.cantidad(p1, Hierro), e.oro(p1));
 
     let r = e.tomar(venta, 50_000);
     assert!(r.aceptada(), "{r:?}");
@@ -450,7 +455,7 @@ fn tomar_una_orden_de_venta_envia_la_caravana_que_vuelve_con_lo_comprado_y_el_or
     e.hasta_que_vuelva(primera);
     assert_eq!(e.oro_a_bordo(primera), 0, "ni vuelve con él");
     assert_eq!(e.cantidad(p1, Hierro) - hierro, 50_000, "trae lo comprado y lo deja en el almacén de la plaza");
-    assert_eq!(hierro_p2 - e.cantidad(p2, Hierro), 50_000, "la orden se vació");
+    assert_eq!(e.n.libro_ordenes().buscar(venta).map(|o| (o.cantidad_cumplida, o.apartado)), Some((50_000, 0)), "la orden se vació de lo que tenía apartado");
     let (pagado, movido, plazas) = (oro_p1 - e.oro(p1), oro_movido(&e.n), e.n.estado().asentamientos.len() as i64);
     // La capital (la única plaza de la Facción) paga lo movido; en el viaje cada plaza recauda hasta una unidad.
     assert!(movido > 0 && (pagado - movido).abs() <= 1_000 * plazas, "movido {movido}, pagado por la capital {pagado}");

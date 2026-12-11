@@ -10,7 +10,7 @@
 //! (`estado`); la residencia, el almacén personal y el cupo diario de cada comprador, con su héroe (`codec_militar`).
 //! Un acuerdo: `id u64 · a u32 · b u32 · líneas_a{n u64 · n × (recurso u8, total i64, entregada i64)} · líneas_b · creado_en i64 ·
 //! aceptado_en opt_i64 · expira_en i64 · estado u8`. Una orden: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 ·
-//! precio i64 · creado_en i64 · expira_en i64 · estado u8`. Una carga: `n u64 · n × (recurso u8, cantidad i64)`. Una caravana: `id u64 ·
+//! precio i64 · apartado i64 · creado_en i64 · expira_en i64 · estado u8`. Una carga: `n u64 · n × (recurso u8, cantidad i64)`. Una caravana: `id u64 ·
 //! tipo u8 · origen u32 · destino opt_u64 · contenido{carga} · carros{n u64 · n × (tipo u8, animal u8: 255 ninguno)} · estado u8 ·
 //! posición · ruta{n u64 · n × punto} · costes{n u64 · n × i64} · plan{bool · generación u32 · n u32 · n × (punto, instante i64)} · peajes{n u64 · n × (ciudad u32,
 //! progreso i64)} · escalas{n u64 · n × (plaza u32, entra i64, sale i64)} (BAN68) · origen_acuerdo{bool · id u64 · lado u8} · prepara_hasta opt_i64 · escolta{n u64 · n × (id u64, héroe u64, liderazgo
@@ -91,6 +91,7 @@ fn estado_orden_a_u8(e: EstadoOrden) -> u8 {
         EstadoOrden::Activa => 0,
         EstadoOrden::Cumplida => 1,
         EstadoOrden::Expirada => 2,
+        EstadoOrden::Cancelada => 3,
     }
 }
 
@@ -99,6 +100,7 @@ fn estado_orden_de_u8(i: u8) -> Result<EstadoOrden, ErrorFormato> {
         0 => Ok(EstadoOrden::Activa),
         1 => Ok(EstadoOrden::Cumplida),
         2 => Ok(EstadoOrden::Expirada),
+        3 => Ok(EstadoOrden::Cancelada),
         _ => Err(ErrorFormato("estado de orden desconocido")),
     }
 }
@@ -246,7 +248,7 @@ fn acuerdo_leer(r: &mut Lector) -> Result<AcuerdoTrueque, ErrorFormato> {
 }
 
 fn orden_escribir(w: &mut Escritor, o: &OrdenMercado) {
-    let OrdenMercado { id, asentamiento, tipo, recurso, cantidad, cantidad_cumplida, precio_unitario, creado_en, expira_en, estado } = o;
+    let OrdenMercado { id, asentamiento, tipo, recurso, cantidad, cantidad_cumplida, precio_unitario, apartado, creado_en, expira_en, estado } = o;
     w.u64(*id);
     w.u32(*asentamiento);
     w.u8(tipo_orden_a_u8(*tipo));
@@ -254,6 +256,7 @@ fn orden_escribir(w: &mut Escritor, o: &OrdenMercado) {
     w.i64(*cantidad);
     w.i64(*cantidad_cumplida);
     w.i64(*precio_unitario);
+    w.i64(*apartado);
     w.i64(*creado_en);
     w.i64(*expira_en);
     w.u8(estado_orden_a_u8(*estado));
@@ -268,6 +271,7 @@ fn orden_leer(r: &mut Lector) -> Result<OrdenMercado, ErrorFormato> {
         cantidad: r.i64()?,
         cantidad_cumplida: r.i64()?,
         precio_unitario: r.i64()?,
+        apartado: r.i64()?,
         creado_en: r.i64()?,
         expira_en: r.i64()?,
         estado: estado_orden_de_u8(r.u8()?)?,

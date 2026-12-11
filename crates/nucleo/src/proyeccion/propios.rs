@@ -1294,6 +1294,7 @@ pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
         EstadoOrden::Activa => pb::EstadoOrden::OrdenActiva,
         EstadoOrden::Cumplida => pb::EstadoOrden::OrdenCumplida,
         EstadoOrden::Expirada => pb::EstadoOrden::OrdenExpirada,
+        EstadoOrden::Cancelada => pb::EstadoOrden::OrdenCancelada,
     };
     pb::OrdenMercado {
         id: ids::orden_de_mercado(o.id),
@@ -1304,6 +1305,7 @@ pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
         cantidad: o.cantidad,
         cantidad_cumplida: o.cantidad_cumplida,
         precio_unitario: o.precio_unitario,
+        apartado: o.apartado,
         creado_en_ms: o.creado_en,
         expira_en_ms: o.expira_en,
         estado: estado as i32,
@@ -1339,7 +1341,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 37] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 39] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1377,6 +1379,8 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 37] = [
     "mantenimiento",
     "mano_de_obra",
     "extraccion_con_todos",
+    "espacio_comercio_usado",
+    "espacio_comercio_total",
 ];
 
 /// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
@@ -1430,6 +1434,8 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         mantenimiento: i.mantenimiento,
         mano_de_obra: i.mano_de_obra,
         extraccion_con_todos: i.extraccion_con_todos,
+        espacio_comercio_usado: i.espacio_comercio_usado,
+        espacio_comercio_total: i.espacio_comercio_total,
         contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         ..ficha

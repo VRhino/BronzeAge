@@ -68,7 +68,9 @@ fn dato(h: &Hecho, clave: &str) -> i64 {
 
 fn mundo_de(n: &Nucleo, r: Recurso) -> i64 {
     let e = n.estado();
-    e.asentamientos.values().map(|a| a.economia.almacen.cantidad(r)).sum::<i64>() + e.comercio.flota.iter().map(|c| c.contenido.get(&r).copied().unwrap_or(0)).sum::<i64>()
+    e.asentamientos.values().map(|a| a.economia.almacen.cantidad(r)).sum::<i64>()
+        + e.comercio.libro.ordenes.iter().filter(|o| o.recurso_apartado() == r).map(|o| o.apartado).sum::<i64>()
+        + e.comercio.flota.iter().map(|c| c.contenido.get(&r).copied().unwrap_or(0)).sum::<i64>()
 }
 
 fn cantidad(n: &Nucleo, plaza: u64, r: Recurso) -> i64 {
@@ -973,7 +975,7 @@ fn un_envio_a_una_plaza_ajena_con_mercado_vende_a_sus_ordenes_de_compra_y_con_lo
     // 600 de mercancía ocupan los dos carros; a cambio compra 100 de madera, que ocupa uno.
     let en_origen = parada(&[(Cobre, 300_000), (Estano, 300_000)], &[Madera, Oro]);
     let en_destino = Parada { dejar: vec![vende(Cobre, None, PUNTO / 2), vende(Estano, None, PUNTO / 2)], recoger: vec![compra(Madera, 100_000, 2 * PUNTO)], ..Parada::default() };
-    let (madera_a, madera_c, oro_c, oro_a) = (cantidad(&e.n, a, Madera), cantidad(&e.n, c, Madera), cantidad(&e.n, c, Oro), cantidad(&e.n, a, Oro));
+    let (madera_a, oro_a) = (cantidad(&e.n, a, Madera), cantidad(&e.n, a, Oro));
     let llegada = enviar_y_llegar(&mut e, car, c, en_origen, en_destino);
 
     // Vende: la plaza recibe la mercancía y paga su oro, y los dos carros tardan lo suyo.
@@ -981,7 +983,7 @@ fn un_envio_a_una_plaza_ajena_con_mercado_vende_a_sus_ordenes_de_compra_y_con_lo
     assert_eq!((d.0, dato(&d, "cobre"), dato(&d, "estano"), dato(&d, "tirado"), dato(&d, "comision"), dato(&d, "carros")), (llegada, 300_000, 300_000, 0, 0, 2));
     assert_eq!((dato(&d, "finPaso"), e.encargo(car).fin_paso), (llegada + 2 * e.tiempo_descarga(), Some(llegada + 2 * e.tiempo_descarga())));
     assert_eq!((cantidad(&e.n, c, Cobre), cantidad(&e.n, c, Estano)), (300_000, 300_000));
-    let oro_cobrado = oro_c - cantidad(&e.n, c, Oro);
+    let oro_cobrado = hechos(&e.n, "mercado.comercio_en_plaza").iter().map(|h| dato(h, "oroMovido")).sum::<i64>();
     let tope = e.n.economia(a).unwrap().almacen.capacidad(Oro);
     assert!(oro_cobrado > 0 && oro_a + oro_cobrado > tope, "lo cobrado ({oro_cobrado}) no cabe del todo en el oro de la capital ({oro_a} de {tope})");
     assert_eq!(cantidad(&e.n, a, Oro), tope, "entra en la capital del comprador, topado; lo que no cabe se pierde");
@@ -995,7 +997,7 @@ fn un_envio_a_una_plaza_ajena_con_mercado_vende_a_sus_ordenes_de_compra_y_con_lo
     let k = hechos(&e.n, "comercio.caravana_carga").into_iter().find(|h| h.1 == vec![c, a]).expect("carga en la plaza ajena");
     assert_eq!((k.0, dato(&k, "madera"), dato(&k, "carros"), dato(&k, "finPaso")), (fin_descarga, 100_000, 1, fin_descarga + e.tiempo_carga()));
     assert_eq!((e.situacion(car).2, e.encargo(car).fin_paso), (Fase::Carga, Some(fin_descarga + e.tiempo_carga())));
-    assert_eq!((e.a_bordo(car, Madera), madera_c - cantidad(&e.n, c, Madera)), (100_000, 100_000));
+    assert_eq!((e.a_bordo(car, Madera), e.n.libro_ordenes().buscar(venta_madera).unwrap().cantidad_cumplida), (100_000, 100_000), "la madera sale de lo que la plaza tenía apartado");
     assert!(cantidad(&e.n, a, Oro) < tope, "pagó la madera con el oro de su capital");
     assert_eq!(servidas(&e, car).len(), 3);
     for orden in [compra_cobre, compra_estano, venta_madera] {
@@ -1021,32 +1023,28 @@ fn en_una_plaza_ajena_vende_de_la_orden_que_mejor_paga_a_la_que_peor_y_respeta_p
     e.dar(a, Cobre, 150_000);
     e.dar(a, Estano, 100_000);
     e.dar(c, Madera, 200_000);
-    // Compran cobre: la de 3 y la de 2 (se cumplen), la de 1 (bajo el mínimo de 1,5) no se toca aunque falten 20 para el tope. Compran estaño: solo 30 de 100 por el tope.
-    let (cobre_1, cobre_3, cobre_2) = (orden(&mut e, c, false, Cobre, 100_000, PUNTO), orden(&mut e, c, false, Cobre, 50_000, 3 * PUNTO), orden(&mut e, c, false, Cobre, 50_000, 2 * PUNTO));
-    let estano = orden(&mut e, c, false, Estano, 100_000, 2 * PUNTO);
-    // Venden madera: se toma la de 1 y la de 1,5; la de 3 pasa del máximo de 2.
-    let (madera_15, madera_3, madera_1) = (orden(&mut e, c, true, Madera, 40_000, PUNTO * 3 / 2), orden(&mut e, c, true, Madera, 40_000, 3 * PUNTO), orden(&mut e, c, true, Madera, 40_000, PUNTO));
+    e.dar(c, Piedra, 200_000);
+    // Hay una orden por recurso y sentido. Compran cobre a 1, bajo el mínimo de 1,5: no se toca. Compran estaño a 2: solo 30 de 100 por el tope de la línea.
+    let (cobre_1, estano) = (orden(&mut e, c, false, Cobre, 100_000, PUNTO), orden(&mut e, c, false, Estano, 100_000, 2 * PUNTO));
+    // Venden madera a 1,5, que entra en el máximo de 2 (aunque se pidan 100, solo hay 40), y piedra a 3, que lo pasa.
+    let (madera_15, piedra_3) = (orden(&mut e, c, true, Madera, 40_000, PUNTO * 3 / 2), orden(&mut e, c, true, Piedra, 40_000, 3 * PUNTO));
     let car = e.caravana(a, 1);
     let en_destino = Parada {
         dejar: vec![vende(Cobre, Some(120_000), PUNTO * 3 / 2), vende(Estano, Some(30_000), PUNTO)],
-        recoger: vec![compra(Madera, 100_000, 2 * PUNTO)],
+        recoger: vec![compra(Madera, 100_000, 2 * PUNTO), compra(Piedra, 40_000, 2 * PUNTO)],
         ..Parada::default()
     };
     let llegada = enviar_y_llegar(&mut e, car, c, parada(&[(Cobre, 150_000), (Estano, 100_000)], &[Madera, Oro]), en_destino);
     e.avanzar_hasta(llegada + e.tiempo_descarga() + e.tiempo_carga());
 
-    // Primero el cobre de la que mejor paga a la que peor, luego el estaño, luego la madera de la más barata a la más cara.
-    assert_eq!(
-        servidas(&e, car),
-        vec![(cobre_3 as i64, 50_000), (cobre_2 as i64, 50_000), (estano as i64, 30_000), (madera_1 as i64, 40_000), (madera_15 as i64, 40_000)]
-    );
-    assert_eq!((e.a_bordo(car, Cobre), e.a_bordo(car, Estano), e.a_bordo(car, Madera)), (50_000, 70_000, 80_000), "lo que no se vende sigue a bordo");
+    // Por el orden de las líneas: el estaño (topado), luego la madera.
+    assert_eq!(servidas(&e, car), vec![(estano as i64, 30_000), (madera_15 as i64, 40_000)]);
+    assert_eq!((e.a_bordo(car, Cobre), e.a_bordo(car, Estano), e.a_bordo(car, Madera), e.a_bordo(car, Piedra)), (150_000, 70_000, 40_000, 0), "lo que no se vende sigue a bordo");
     let l = e.n.libro_ordenes();
     let estado = |id: u64| l.buscar(id).map(|o| (o.estado, o.cantidad_cumplida)).unwrap();
-    assert_eq!((estado(cobre_3), estado(cobre_2)), ((EstadoOrden::Cumplida, 50_000), (EstadoOrden::Cumplida, 50_000)));
-    assert!(l.historial.iter().any(|o| o.id == cobre_3) && l.orden(cobre_3).is_none(), "una orden cumplida pasa al historial");
-    assert_eq!((estado(cobre_1), estado(estano)), ((EstadoOrden::Activa, 0), (EstadoOrden::Activa, 30_000)), "la del precio bajo no se toca y la del tope queda a medias");
-    assert_eq!((estado(madera_3), estado(madera_15)), ((EstadoOrden::Activa, 0), (EstadoOrden::Cumplida, 40_000)));
+    assert_eq!(estado(madera_15), (EstadoOrden::Cumplida, 40_000));
+    assert!(l.historial.iter().any(|o| o.id == madera_15) && l.orden(madera_15).is_none(), "una orden cumplida pasa al historial");
+    assert_eq!((estado(cobre_1), estado(estano), estado(piedra_3)), ((EstadoOrden::Activa, 0), (EstadoOrden::Activa, 30_000), (EstadoOrden::Activa, 0)), "la del precio bajo y la del precio alto no se tocan y la del tope queda a medias");
 }
 
 #[test]
@@ -1105,8 +1103,7 @@ fn el_oro_se_conserva_lo_que_paga_la_plaza_es_lo_que_cobra_la_caravana_y_la_comi
     let c = ajena_con_mercado(&mut e, m);
     e.dar(a, Cobre, 300_000);
     e.dar(c, Madera, 50_000);
-    orden(&mut e, c, false, Cobre, 100_000, 2 * PUNTO);
-    orden(&mut e, c, false, Cobre, 100_000, PUNTO);
+    let compra_cobre = orden(&mut e, c, false, Cobre, 200_000, 2 * PUNTO);
     orden(&mut e, c, true, Madera, 50_000, PUNTO);
     let car = e.caravana(a, 1);
     let en_destino = Parada { dejar: vec![vende(Cobre, None, PUNTO)], recoger: vec![compra(Madera, 50_000, 2 * PUNTO)], ..Parada::default() };
@@ -1114,7 +1111,7 @@ fn el_oro_se_conserva_lo_que_paga_la_plaza_es_lo_que_cobra_la_caravana_y_la_comi
     e.avanzar_hasta(e.encargo(car).fin_paso.unwrap());
     let llegada = e.fin_del_plan(car);
     e.avanzar_hasta(llegada - 1);
-    let (oro_mundo, oro_c, oro_a) = (mundo_de(&e.n, Oro), cantidad(&e.n, c, Oro), cantidad(&e.n, a, Oro));
+    let (oro_mundo, apartado_c, oro_c, oro_a) = (mundo_de(&e.n, Oro), e.n.libro_ordenes().buscar(compra_cobre).unwrap().apartado, cantidad(&e.n, c, Oro), cantidad(&e.n, a, Oro));
     e.avanzar_hasta(llegada);
     // La venta: lo que sale del almacén de la plaza es lo que entra a la caravana, y la comisión no se paga: valor − comisión = oro movido (a la unidad entera).
     let ventas = hechos(&e.n, "mercado.comercio_en_plaza");
@@ -1122,7 +1119,9 @@ fn el_oro_se_conserva_lo_que_paga_la_plaza_es_lo_que_cobra_la_caravana_y_la_comi
     assert!(comision > 0 && (valor - comision - movido).abs() < 1_000 * ventas.len() as i64, "valor {valor}, comisión {comision}, movido {movido}");
     let tope = e.n.economia(a).unwrap().almacen.capacidad(Oro);
     assert!(oro_a + movido <= tope, "cabe entero en la capital: {oro_a} + {movido} de {tope}");
-    assert_eq!((oro_c - cantidad(&e.n, c, Oro), e.a_bordo(car, Oro)), (movido, 0), "el oro de la plaza va a la capital, no a la caravana");
+    // Cumplida, la orden suelta lo que le sobra del oro apartado (la comisión que no se paga) y vuelve al almacén de la plaza, que pagó lo movido de lo apartado.
+    assert_eq!((e.n.libro_ordenes().buscar(compra_cobre).unwrap().apartado, e.a_bordo(car, Oro)), (0, 0), "el oro de la plaza va a la capital, no a la caravana");
+    assert!((apartado_c - (cantidad(&e.n, c, Oro) - oro_c) - movido).abs() < 1_000 * e.n.estado().asentamientos.len() as i64, "lo paga de lo apartado");
     assert!((cantidad(&e.n, a, Oro) - oro_a - movido).abs() <= 1_000, "y lo cobra la capital (más, a lo sumo, una unidad de su recaudación)");
     assert!((0..=1_000 * e.n.estado().asentamientos.len() as i64).contains(&(mundo_de(&e.n, Oro) - oro_mundo)), "no se acuña oro al vender: solo entra la recaudación");
     // La compra paga con ese oro y el mundo sigue igual. En los minutos de la descarga las plazas siguen recaudando (unas décimas de oro por minuto), así que
@@ -1182,11 +1181,11 @@ fn un_encargo_que_vende_cobra_en_su_capital_y_no_a_bordo() {
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
     e.dar(a, Cobre, 50_000);
-    orden(&mut e, c, false, Cobre, 50_000, 2 * PUNTO);
+    let compra_cobre = orden(&mut e, c, false, Cobre, 50_000, 2 * PUNTO);
     let car = e.caravana(a, 1);
     let en_destino = Parada { dejar: vec![vende(Cobre, None, PUNTO)], ..Parada::default() };
     let llegada = enviar_hasta_la_llegada(&mut e, car, c, parada(&[(Cobre, 50_000)], &[]), en_destino);
-    let (oro_a, oro_c) = (cantidad(&e.n, a, Oro), cantidad(&e.n, c, Oro));
+    let (oro_a, oro_c, apartado_c) = (cantidad(&e.n, a, Oro), cantidad(&e.n, c, Oro), e.n.libro_ordenes().buscar(compra_cobre).unwrap().apartado);
     comerciar_tras_llegar(&mut e, car, llegada);
     let movido = dato(hechos(&e.n, "mercado.comercio_en_plaza").last().expect("vendió"), "oroMovido");
     let tope = e.n.economia(a).unwrap().almacen.capacidad(Oro);
@@ -1194,7 +1193,7 @@ fn un_encargo_que_vende_cobra_en_su_capital_y_no_a_bordo() {
     assert!(movido > 0 && oro_a + movido <= tope);
     assert_eq!((e.a_bordo(car, Cobre), e.a_bordo(car, Oro)), (0, 0), "vendió todo y no lleva oro");
     assert!((cantidad(&e.n, a, Oro) - oro_a - movido).abs() <= 1_000 * plazas, "lo cobra la capital: {movido}");
-    assert!((oro_c - cantidad(&e.n, c, Oro) - movido).abs() <= 1_000 * plazas, "y lo paga la plaza");
+    assert!((apartado_c - (cantidad(&e.n, c, Oro) - oro_c) - movido).abs() <= 1_000 * plazas, "y lo paga la plaza de lo que tenía apartado: el sobrante vuelve a su almacén");
 }
 
 #[test]
@@ -1203,14 +1202,15 @@ fn lo_que_no_cabe_en_el_almacen_de_la_capital_que_cobra_se_pierde() {
     let mut e = escenario(m, 7);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
-    // El oro de A (capital) tiene un tope; con 300 de cobre a 3 de oro se cobra bastante más de lo que le cabe.
-    e.dar(a, Cobre, 300_000);
+    // El oro de A (capital) está a su tope: lo que se cobra por 100 de cobre a 3 de oro no le cabe.
+    e.dar(a, Cobre, 100_000);
+    e.dar(a, Oro, 10_000_000);
     e.dar(c, Oro, 400_000);
-    orden(&mut e, c, false, Cobre, 300_000, 3 * PUNTO);
+    orden(&mut e, c, false, Cobre, 100_000, 3 * PUNTO);
     let car = e.caravana(a, 1);
     let tope = e.n.economia(a).unwrap().almacen.capacidad(Oro);
     let en_destino = Parada { dejar: vec![vende(Cobre, None, PUNTO)], ..Parada::default() };
-    let llegada = enviar_hasta_la_llegada(&mut e, car, c, parada(&[(Cobre, 300_000)], &[]), en_destino);
+    let llegada = enviar_hasta_la_llegada(&mut e, car, c, parada(&[(Cobre, 100_000)], &[]), en_destino);
     let (oro_a, oro_mundo) = (cantidad(&e.n, a, Oro), mundo_de(&e.n, Oro));
     comerciar_tras_llegar(&mut e, car, llegada);
     let movido = dato(hechos(&e.n, "mercado.comercio_en_plaza").last().expect("vendió"), "oroMovido");

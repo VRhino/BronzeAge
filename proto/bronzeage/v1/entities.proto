@@ -697,6 +697,10 @@ message Asentamiento {
   // Granja con la fertilidad de la zona y el Edicto de Cosecha, la Leñera con la densidad de su parcela, sin el tope del almacén. Lo que rinden de verdad es esto por
   // `mano_de_obra.ratio_pesants`. Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   Cantidades extraccion_con_todos = 79;
+  // 2026-12-11 (decisión del autor): el espacio de comercio de la plaza, en milésimas: lo que tienen apartado sus órdenes de mercado activas y lo que da su Mercado (1.000, 3.000 o 5.000 unidades;
+  // 0 sin Mercado activo). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  sint64 espacio_comercio_usado = 80;
+  sint64 espacio_comercio_total = 81;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
@@ -1406,6 +1410,8 @@ enum EstadoOrden {
   ORDEN_ACTIVA = 1;
   ORDEN_CUMPLIDA = 2;
   ORDEN_EXPIRADA = 3;
+  // Retirada por su plaza antes de plazo, o cerrada con la plaza que cambia de dueño (hasta entonces quedaba como expirada).
+  ORDEN_CANCELADA = 4;
 }
 
 message OrdenMercado {
@@ -1420,6 +1426,9 @@ message OrdenMercado {
   int64 creado_en_ms = 9;
   int64 expira_en_ms = 10;
   EstadoOrden estado = 11;
+  // 2026-12-11 (decisión del autor): lo que la orden tiene apartado del almacén de su plaza, en milésimas: mercancía en una venta, oro en una compra. Solo lo ve su Facción; en las órdenes
+  // ajenas que se ven para tomarlas va a 0.
+  sint64 apartado = 12;
 }
 
 message RutaComercial {
