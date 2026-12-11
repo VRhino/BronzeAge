@@ -4983,6 +4983,7 @@ mod pruebas {
                     ],
                     version_servidor: "v1".into(),
                     carros_perdidos: vec!["0".into(), "2".into()],
+                    empate: false,
                 },
             },
         ];

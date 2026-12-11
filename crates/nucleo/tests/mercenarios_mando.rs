@@ -962,6 +962,7 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
         por_heroe: b.heroes_que_combaten().map(|h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     }
 }
 

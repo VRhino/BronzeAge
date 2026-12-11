@@ -10,7 +10,7 @@
 //! - Ticket: `revisión u32 · contexto · duración_máxima i64 · atacante bando · defensor bando · plaza opt{bool · plaza}`. Plaza congelada (un asedio): `layout_version u32 · unidades_por_celda u32 ·
 //!   edificios{n u64 · n × (id u32, tipo texto, centro punto, ancho u32, alto u32, nivel_interno u8, estado u8: 0 en cola, 1 en construcción, 2 activo, dañado bool)} ·
 //!   recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)})}`. Lado: 0 atacante, 1 defensor.
-//! - Contexto: `tag u8` y, según él, `0 asedio: plaza u32 · 1 campo abierto: punto, solitarios bool · 2 caravana: caravanas{n u64 · n × (caravana u64, carros u64)}, punto, modalidad u8 (0 disputa,
+//! - Contexto: `tag u8` y, según él, `0 asedio: plaza u32 · 1 campo abierto: punto, solitarios bool · 2 caravana: caravanas{n u64 · n × (caravana u64, carros u64: bit 62 = bando atacante, bit 61 = de fundación)}, punto, modalidad u8 (0 disputa,
 //!   1 aguante) · 3 campamento de bandidos: campamento u32, punto · 4 saqueo de pueblo: pueblo u64, punto · 5 avanzada: avanzada u64, etapa u8 (0 atalaya,
 //!   1 fuerte, 2 ciudadela), punto`.
 //! - Bando: `facción opt_u64 · capacidad u64 · participantes{n u64 · n × participante} · sin_héroe{n u64 · n × escuadra}`.
@@ -20,8 +20,8 @@
 //! - Bloqueo: `ejércitos{n u64 · n × u64} · caravanas{n u64 · n × u64} · asentamiento opt_u64 · campamento opt_u64 · pueblo opt_u64 · avanzada opt_u64`.
 //! - Asignación: `intento texto · servidor texto · revisión u32 · instancia{host texto, puerto u16, protocolo texto} · tokens{n u64 · n × (héroe u64, token texto,
 //!   expira_en i64)}`.
-//! - Resultado: `id texto · revisión u32 · intento texto · inicio i64 · fin i64 · ganador u8 · razón u8 (0 objetivos capturados, 1 aniquilación, 2 tiempo
-//!   agotado) · objetivos{n u64 · n × (id texto, capturado_por u8: 0 atacante, 1 defensor, 2 nadie)} · por_escuadra{n u64 · n × (escuadra u64, desplegados,
+//! - Resultado: `id texto · revisión u32 · intento texto · inicio i64 · fin i64 · ganador u8 (2 = empate) · razón u8 (0 objetivos capturados, 1 aniquilación, 2 tiempo
+//!   agotado, 3 rendición, 4 todos asegurados) · objetivos{n u64 · n × (id texto, capturado_por u8: 0 atacante, 1 defensor, 2 nadie)} · por_escuadra{n u64 · n × (escuadra u64, desplegados,
 //!   supervivientes, muertos, xp: i64)} · por_héroe{n u64 · n × (héroe u64, participó bool, sobrevivió bool, xp i64, derrotado u8: 0 no, 1 sí, 2 ausente)}
 //!   · versión_servidor texto · carros_perdidos{n u64 · n × texto}`.
 
@@ -32,9 +32,13 @@ use crate::estado_batallas::EstadoBatallas;
 use asentamiento::edificio::Estado as EstadoEdificio;
 use combate::avanzada::Etapa;
 use combate::caravana::Modalidad;
-use combate::ciclo::{Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, Contexto, EdificioCongelado, EscuadraDeSalida, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
+use combate::ciclo::{Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, EscuadraDeSalida, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado, ResultadoEscuadra, ResultadoHeroe};
+
+/// Bits altos del `carros` de una caravana en juego: el bando atacante y la clase de fundación (ver el `shortcut` al escribirla).
+const CARAVANA_ATACANTE: u64 = 1 << 62;
+const CARAVANA_FUNDACION: u64 = 1 << 61;
 
 fn lado_a_u8(l: Lado) -> u8 {
     match l {
@@ -126,7 +130,8 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             w.u64(caravanas.len() as u64);
             for k in caravanas {
                 w.u64(k.id);
-                w.u64(k.carros as u64);
+                // shortcut: el bando y la clase van en los bits altos de `carros` para no cambiar el formato BAN78 (una foto vieja tiene 0: defensor y comercial); subir a BAN79 con campos propios cuando se toque la foto.
+                w.u64(k.carros as u64 | if k.lado == Lado::Atacante { CARAVANA_ATACANTE } else { 0 } | if k.clase == ClaseCaravana::Fundacion { CARAVANA_FUNDACION } else { 0 });
             }
             w.punto(punto);
             w.u8(match modalidad {
@@ -162,7 +167,11 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
         0 => Contexto::Asedio { asentamiento: r.u32()? },
         1 => Contexto::CampoAbierto { punto: r.punto()?, solitarios: r.bool()? },
         2 => {
-            let caravanas = (0..r.cuenta()?).map(|_| Ok(CaravanaEnBatalla { id: r.u64()?, carros: r.u64()? as usize })).collect::<Result<_, ErrorFormato>>()?;
+            let caravanas = (0..r.cuenta()?).map(|_| {
+                let (id, v) = (r.u64()?, r.u64()?);
+                let (lado, clase) = (if v & CARAVANA_ATACANTE != 0 { Lado::Atacante } else { Lado::Defensor }, if v & CARAVANA_FUNDACION != 0 { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial });
+                Ok(CaravanaEnBatalla { id, carros: (v & !(CARAVANA_ATACANTE | CARAVANA_FUNDACION)) as usize, lado, clase })
+            }).collect::<Result<_, ErrorFormato>>()?;
             let punto = r.punto()?;
             let modalidad = match r.u8()? {
                 0 => Modalidad::Disputa,
@@ -368,17 +377,19 @@ pub(crate) fn salida_leer(r: &mut Lector) -> Result<SalidaBatalla, ErrorFormato>
 }
 
 pub(crate) fn resultado_escribir(w: &mut Escritor, res: &Resultado) {
-    let Resultado { resultado_id, revision, intento, inicio, fin, ganador, razon, objetivos, por_escuadra, por_heroe, version_servidor, carros_perdidos } = res;
+    let Resultado { resultado_id, revision, intento, inicio, fin, ganador, razon, objetivos, por_escuadra, por_heroe, version_servidor, carros_perdidos, empate } = res;
     w.texto(resultado_id);
     w.u32(*revision);
     w.texto(intento);
     w.i64(*inicio);
     w.i64(*fin);
-    w.u8(lado_a_u8(*ganador));
+    w.u8(if *empate { 2 } else { lado_a_u8(*ganador) });
     w.u8(match razon {
         Razon::ObjetivosCapturados => 0,
         Razon::Aniquilacion => 1,
         Razon::TiempoAgotado => 2,
+        Razon::Rendicion => 3,
+        Razon::TodosAsegurados => 4,
     });
     w.u64(objetivos.len() as u64);
     for (id, por) in objetivos {
@@ -404,11 +415,16 @@ pub(crate) fn resultado_escribir(w: &mut Escritor, res: &Resultado) {
 
 pub(crate) fn resultado_leer(r: &mut Lector) -> Result<Resultado, ErrorFormato> {
     let (resultado_id, revision, intento, inicio, fin) = (r.texto()?, r.u32()?, r.texto()?, r.i64()?, r.i64()?);
-    let ganador = lado_de_u8(r.u8()?)?;
+    let (empate, ganador) = match r.u8()? {
+        2 => (true, Lado::Atacante),
+        i => (false, lado_de_u8(i)?),
+    };
     let razon = match r.u8()? {
         0 => Razon::ObjetivosCapturados,
         1 => Razon::Aniquilacion,
         2 => Razon::TiempoAgotado,
+        3 => Razon::Rendicion,
+        4 => Razon::TodosAsegurados,
         _ => return Err(ErrorFormato("razón de victoria desconocida")),
     };
     let mut objetivos = Vec::new();
@@ -435,7 +451,7 @@ pub(crate) fn resultado_leer(r: &mut Lector) -> Result<Resultado, ErrorFormato> 
     }
     let version_servidor = r.texto()?;
     let carros_perdidos = (0..r.cuenta()?).map(|_| r.texto()).collect::<Result<_, _>>()?;
-    Ok(Resultado { resultado_id, revision, intento, inicio, fin, ganador, razon, objetivos, por_escuadra, por_heroe, version_servidor, carros_perdidos })
+    Ok(Resultado { resultado_id, revision, intento, inicio, fin, ganador, razon, objetivos, por_escuadra, por_heroe, version_servidor, carros_perdidos, empate })
 }
 
 // ───────────────────────────── Batalla ─────────────────────────────

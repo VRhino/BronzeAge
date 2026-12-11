@@ -46,7 +46,7 @@ use crate::estado_militar::Relacion;
 use ::mercenarios::Objetivo;
 use combate::botin::{repartir_botin, CarroDeColumna};
 use combate::caravana::Modalidad;
-use combate::ciclo::{bloqueos_de, uuid_de_batalla, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
+use combate::ciclo::{bloqueos_de, uuid_de_batalla, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Efectos, Resultado as ResultadoDeBatalla};
 use combate::seleccion::{orden_de_entrada, Candidato};
@@ -446,7 +446,7 @@ impl Nucleo {
         };
         let faccion = self.estado.asentamientos.get(&(k.origen as u64)).map(|a| a.faccion);
         Apertura {
-            contexto: Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: x, carros: k.carros.len() }], punto, modalidad },
+            contexto: Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: x, carros: k.carros.len(), lado: Lado::Defensor, clase: ClaseCaravana::Comercial }], punto, modalidad },
             punto,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
@@ -461,7 +461,7 @@ impl Nucleo {
     pub(super) fn apertura_de_fundacion(&self, t: Instante, heroe: u64, id: u64, x: u64, punto: Punto, modalidad: Modalidad) -> Apertura {
         let (tropa, efectivos) = self.estado.reglas.economia.combate.batalla.carreteros;
         Apertura {
-            contexto: Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: x, carros: 1 }], punto, modalidad },
+            contexto: Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: x, carros: 1, lado: Lado::Defensor, clase: ClaseCaravana::Fundacion }], punto, modalidad },
             punto,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
@@ -509,7 +509,7 @@ impl Nucleo {
             return None;
         }
         let caravanas: Vec<CaravanaEnBatalla> =
-            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).filter(|k| self.es_presa_de_bandidos(k.estado, punto)).map(|k| CaravanaEnBatalla { id: k.id, carros: k.carros.len() }).collect();
+            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).filter(|k| self.es_presa_de_bandidos(k.estado, punto)).map(|k| CaravanaEnBatalla { id: k.id, carros: k.carros.len(), lado: Lado::Defensor, clase: ClaseCaravana::Comercial }).collect();
         if caravanas.is_empty() {
             return None;
         }

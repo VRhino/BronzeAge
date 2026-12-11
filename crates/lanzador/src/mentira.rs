@@ -49,6 +49,7 @@ fn resultado(t: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionBatalla],
             .collect(),
         version_servidor: format!("batalla-de-mentira {}", env!("CARGO_PKG_VERSION")),
         carros_perdidos: vec![],
+        empate: false,
     }
 }
 

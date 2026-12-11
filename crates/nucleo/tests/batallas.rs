@@ -122,6 +122,7 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado, muertos: i64) -> ResultadoDeBat
         por_heroe: b.heroes_que_combaten().map(|h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     }
 }
 
@@ -1936,7 +1937,7 @@ fn una_caravana_atacada_por_un_humano_se_juega_en_unity_y_unity_dice_que_carros_
     let id = e.n.batallas().next().unwrap().id;
     let bt = e.n.batalla(id).unwrap();
     // En la zona del dueño: aguante. Defiende la escolta cedida; la caravana va en el ticket con sus dos carros.
-    assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Aguante, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca, carros: 2 }]));
+    assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Aguante, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca, carros: 2, lado: combate::resolucion::Lado::Defensor, clase: combate::ciclo::ClaseCaravana::Comercial }]));
     assert_eq!((bt.ticket.defensor.faccion, bt.ticket.defensor.participantes.len()), (Some(1), 0));
     assert_eq!(bt.ticket.defensor.sin_heroe.iter().map(|s| (s.id, s.dueno)).collect::<Vec<_>>(), vec![(milicia, Some(carla))]);
     assert_eq!((bt.bloqueo.caravanas.clone(), bt.bloqueo.ejercitos.clone()), (vec![ca], vec![atacante.0]));
@@ -2010,7 +2011,7 @@ fn si_unity_da_por_perdidos_todos_los_carros_la_caravana_desaparece() {
     assert!(e.atacar("beto", atacante.1, ObjetivoAtaque::Caravana(ca), true).aceptada());
     let id = e.n.batallas().next().unwrap().id;
     let bt = e.n.batalla(id).unwrap();
-    assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Disputa, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca, carros: 1 }]));
+    assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Disputa, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca, carros: 1, lado: combate::resolucion::Lado::Defensor, clase: combate::ciclo::ClaseCaravana::Comercial }]));
     // Sin escolta defienden los carreteros, que no son de nadie (una escuadra sin dueño con id de la partida, fuera de cualquier héroe).
     let carreteros = &bt.ticket.defensor.sin_heroe[0];
     assert_eq!((carreteros.dueno, carreteros.efectivos, carreteros.tropa), (None, 13, Tropa::MiliciaLanceros));
@@ -2093,7 +2094,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         assert_eq!((con_numeros, hechos(&e.n, "evento_pve.abierta").len(), e.n.batallas().count()), (0, 0, 1), "una batalla de caravana, sin tirada con números ni evento pve");
         let bt = e.n.batallas().next().unwrap();
         let id = bt.id;
-        assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Disputa, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca, carros: 1 }]));
+        assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Disputa, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca, carros: 1, lado: combate::resolucion::Lado::Defensor, clase: combate::ciclo::ClaseCaravana::Comercial }]));
         assert_eq!(bt.iniciada_por, 0, "nadie la inicia: ningún héroe puede cancelarla");
         let (atacante, defensor) = (&bt.ticket.atacante, &bt.ticket.defensor);
         assert_eq!((atacante.faccion, atacante.participantes.len(), atacante.sin_heroe.len()), (None, 0, 1), "los bandidos no son de nadie ni llevan héroes");
@@ -2202,7 +2203,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
         assert_eq!((hechos(&e.n, "bandidos.caravana_interceptada").len() + hechos(&e.n, "bandidos.caravana_escapa").len(), e.n.batallas().count()), (0, 1), "una batalla, sin tirada con números");
         let bt = e.n.batallas().next().unwrap();
         let id = bt.id;
-        assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Disputa, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca1, carros: 1 }, CaravanaEnBatalla { id: ca2, carros: 2 }]));
+        assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Disputa, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca1, carros: 1, lado: combate::resolucion::Lado::Defensor, clase: combate::ciclo::ClaseCaravana::Comercial }, CaravanaEnBatalla { id: ca2, carros: 2, lado: combate::resolucion::Lado::Defensor, clase: combate::ciclo::ClaseCaravana::Comercial }]));
         assert_eq!((bt.bloqueo.ejercitos.clone(), bt.bloqueo.caravanas.clone(), bt.bloqueo.campamento), (vec![col.0], vec![ca1, ca2], Some(camp as u32)));
         assert_eq!(bt.ticket.defensor.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), vec![col.1], "defienden los héroes de la columna; las escoltas cedidas no combaten");
         for ca in [ca1, ca2] {

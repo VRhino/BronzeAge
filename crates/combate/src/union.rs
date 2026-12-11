@@ -189,7 +189,7 @@ mod pruebas {
         // Los amigos del defensor no atacan: desde fuera solo les queda esperar a entrar; los neutrales y enemigos de dentro tampoco atacan desde dentro.
         assert_eq!(lado_para_unirse(&rep(ASEDIO, false), Some(ALIADA_DEL_DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro));
         assert_eq!(lado_para_unirse(&dentro(ASEDIO), Some(OTRA), false, None), Err(ErrorUnion::HayQueEstarFuera));
-        let caravana = Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2 }], punto: Punto::default(), modalidad: Modalidad::Disputa };
+        let caravana = Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto: Punto::default(), modalidad: Modalidad::Disputa };
         assert_eq!(lado_para_unirse(&rep(caravana.clone(), false), Some(OTRA), false, None), Err(ErrorUnion::NoCombateAqui), "tu Facción no combate aquí");
         assert_eq!(lado_para_unirse(&rep(caravana.clone(), true), Some(OTRA), false, None), Ok(Lado::Atacante));
         // Nunca un aliado del defensor, aunque el Rey admita a todos.
@@ -208,7 +208,7 @@ mod pruebas {
     fn la_caravana_el_pueblo_y_la_avanzada_se_reparten_como_el_asedio() {
         let punto = Punto::default();
         for c in [
-            Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2 }], punto, modalidad: Modalidad::Disputa },
+            Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto, modalidad: Modalidad::Disputa },
             Contexto::SaqueoPueblo { pueblo: 1, punto },
             Contexto::Avanzada { avanzada: 1, etapa: Etapa::Fuerte, punto },
         ] {
@@ -245,7 +245,7 @@ mod pruebas {
             assert_eq!(lado_para_unirse(&en_el_mapa, Some(OTRA), false, None), Ok(Lado::Atacante), "un neutral o un enemigo del dueño, desde fuera, se une al ataque aunque no sea de la Facción atacante");
         }
         // Una caravana va por el mapa: no hay puerta ni dentro, así que los dos lados se unen desde fuera.
-        let caravana = Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2 }], punto, modalidad: Modalidad::Aguante };
+        let caravana = Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto, modalidad: Modalidad::Aguante };
         assert_eq!(lado_para_unirse(&rep(caravana.clone(), false), Some(DEFENSOR), false, None), Ok(Lado::Defensor));
         assert_eq!(lado_para_unirse(&dentro(caravana.clone()), Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarFuera));
         assert_eq!(lado_para_unirse(&dentro(caravana.clone()), Some(ATACANTE), false, None), Err(ErrorUnion::HayQueEstarFuera));
@@ -253,7 +253,7 @@ mod pruebas {
 
     #[test]
     fn un_defensor_sin_faccion_no_tiene_aliados() {
-        let mut r = rep(Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2 }], punto: Punto::default(), modalidad: Modalidad::Aguante }, false);
+        let mut r = rep(Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto: Punto::default(), modalidad: Modalidad::Aguante }, false);
         r.defensor = None;
         assert_eq!(lado_para_unirse(&r, Some(DEFENSOR), false, None), Err(ErrorUnion::NoCombateAqui));
         assert_eq!(lado_para_unirse(&r, Some(ATACANTE), false, None), Ok(Lado::Atacante));

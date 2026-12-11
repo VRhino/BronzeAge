@@ -24,12 +24,22 @@ use trazado::CeldaMuro;
 
 pub use crate::resultado::{Efectos, ErrorResultado, Resultado};
 
+/// Clase de una caravana en una batalla de caravana: la comercial (varios carros, con mercancía) o la de fundación (un carro, con los materiales de fundar).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaseCaravana {
+    Comercial,
+    Fundacion,
+}
+
 /// Una caravana que se juega en una batalla de caravana. `carros`: cuántos lleva al abrir; Unity los nombra por su posición en su lista (`"<caravana>:<posición>"` en
 /// `carros_perdidos` del resultado).
+/// `lado`: el bando de la caravana (de quién son sus carros al abrir); `clase`: comercial o de fundación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CaravanaEnBatalla {
     pub id: CaravanaId,
     pub carros: usize,
+    pub lado: Lado,
+    pub clase: ClaseCaravana,
 }
 
 /// El contexto estratégico (el «tipo» de batalla): dónde y contra qué se juega.

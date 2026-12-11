@@ -49,7 +49,8 @@ use crate::estado::{Dato, EventoNucleo, SIN_BANDERA};
 use crate::nucleo::Nucleo;
 use asentamiento::recurso::TODOS as RECURSOS;
 use combate::caravana::Modalidad;
-use combate::ciclo::{CaravanaEnBatalla, Contexto, EstadoBatalla};
+use combate::ciclo::{CaravanaEnBatalla, ClaseCaravana, Contexto, EstadoBatalla};
+use combate::resolucion::Lado;
 use contrato::v1 as pb;
 use pb::evento_dominio::Tipado;
 use prost_types::{value::Kind, ListValue, Struct, Value};
@@ -146,14 +147,15 @@ fn lugar_expulsado(ev: &EventoNucleo, id: u64) -> Option<String> {
 }
 
 /// El contexto de una batalla tal como lo cuenta su hecho de apertura (`contexto` y lo que añade `objetivo_de_contexto` en el núcleo).
-fn contexto_del_hecho(ev: &EventoNucleo) -> Option<Contexto> {
+fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
     let (punto, dato) = (ev.punto?, |k: &str| ev.dato(k));
     Some(match dato("contexto")? {
         0 => Contexto::Asedio { asentamiento: u32::try_from(dato("plaza")?).ok()? },
         1 => Contexto::CampoAbierto { punto, solitarios: dato("solitarios")? == 1 },
         2 => {
             let Some(Dato::Lista(lista)) = ev.valores.iter().find(|(k, _)| *k == "caravanasIds").map(|(_, d)| d) else { return None };
-            let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).map(|id| CaravanaEnBatalla { id, carros: 0 }).collect();
+            // shortcut: el hecho no dice el bando de cada caravana; se enseña como defensora (hoy lo es siempre), cuando el hecho lo lleve, leerlo.
+            let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).map(|id| CaravanaEnBatalla { id, carros: 0, lado: Lado::Defensor, clase: if n.estado().fundacion.caravanas.contains_key(&id) { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial } }).collect();
             Contexto::Caravana { caravanas, punto, modalidad: if dato("modalidad")? == 1 { Modalidad::Aguante } else { Modalidad::Disputa } }
         }
         3 => Contexto::CampamentoBandidos { campamento: dato("campamento")?.try_into().ok()?, punto },
@@ -220,7 +222,7 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
     Some(match (codigo, de_batalla) {
         (_, Some("abierta")) => Tipado::BatallaAbierta(pb::BatallaAbierta {
             battle_id: battle_id(),
-            contexto: Some(sin_carga(batalla::contexto(n, &contexto_del_hecho(ev)?))),
+            contexto: Some(sin_carga(batalla::contexto(n, &contexto_del_hecho(n, ev)?))),
             punto: ev.punto.map(punto),
             iniciada_por: id("iniciador").map(ids::heroe),
             atacante_faccion_id: faccion("faccionAtacante"),
@@ -413,7 +415,7 @@ mod pruebas_sin_carga {
         let c = pb::ContextoEstrategico {
             tipo: Some(pb::contexto_estrategico::Tipo::Caravana(pb::ContextoCaravana {
                 carros: vec![carro("car-1:0")],
-                caravanas: vec![pb::CaravanaEnJuego { caravana_id: "car-1".into(), carros: vec![carro("car-1:0"), carro("car-1:1")] }],
+                caravanas: vec![pb::CaravanaEnJuego { caravana_id: "car-1".into(), carros: vec![carro("car-1:0"), carro("car-1:1")], ..Default::default() }],
                 ..Default::default()
             })),
         };

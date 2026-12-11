@@ -212,6 +212,7 @@ fn jugar(n: &mut Nucleo, id: u64, ganador: Lado) {
         por_heroe: b.heroes_que_combaten().map(|h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     };
     del_servidor(n, t + MIN, &format!("resultado-{id}"), Comando::AplicarResultado { batalla: id, resultado });
 }

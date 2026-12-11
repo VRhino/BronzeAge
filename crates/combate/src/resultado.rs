@@ -13,6 +13,10 @@ pub enum Razon {
     ObjetivosCapturados,
     Aniquilacion,
     TiempoAgotado,
+    /// Solo en batallas de caravana: la votó la mitad más uno de los jugadores conectados del bando que se rinde.
+    Rendicion,
+    /// Solo en batallas de caravana: todos los carros asegurados (empate).
+    TodosAsegurados,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,14 +45,18 @@ pub struct Resultado {
     /// Instantes reales (ms), no de mundo.
     pub inicio: i64,
     pub fin: i64,
+    /// Con `empate`, `ganador` es un valor de relleno (el atacante): no se debe leer.
     pub ganador: Lado,
     pub razon: Razon,
+    /// En una batalla de caravana lleva un objetivo por carro (`"car-N:i"`) con el bando que se lo queda.
     pub objetivos: Vec<(String, Option<Lado>)>,
     pub por_escuadra: Vec<ResultadoEscuadra>,
     pub por_heroe: Vec<ResultadoHeroe>,
     pub version_servidor: String,
     /// Asalto de caravana: los carros que Unity da por perdidos, cada uno como `"<caravana>:<posición>"` (el servidor los destruye con su animal y calcula la carga).
     pub carros_perdidos: Vec<String>,
+    /// Empate (batallas de caravana: tiempo o todos asegurados): nadie gana ni sale herido.
+    pub empate: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -68,6 +68,7 @@ fn resultado(b: &Batalla) -> Resultado {
         por_heroe: b.heroes_que_combaten().map(|h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     }
 }
 
@@ -79,7 +80,7 @@ fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
     let resto = [
         CAMPAL,
         Contexto::CampoAbierto { punto: p, solitarios: true },
-        Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3 }], punto: p, modalidad: Modalidad::Disputa },
+        Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto: p, modalidad: Modalidad::Disputa },
         Contexto::CampamentoBandidos { campamento: 1, punto: p },
         Contexto::SaqueoPueblo { pueblo: 1, punto: p },
     ];
@@ -555,7 +556,7 @@ fn el_tiempo_agotado_lo_gana_el_defensor_y_la_duracion_maxima_es_valida() {
 fn los_carros_perdidos_son_caravana_y_posicion_de_la_lista_sin_repetir() {
     use ErrorResultado::CarroInexistente;
     // Dos caravanas en juego (el acoso de los bandidos a una columna con varias adjuntas): la 1 con 3 carros y la 7 con 2.
-    let caravana = Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3 }, CaravanaEnBatalla { id: 7, carros: 2 }], punto: Punto::default(), modalidad: Modalidad::Disputa };
+    let caravana = Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }, CaravanaEnBatalla { id: 7, carros: 2, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto: Punto::default(), modalidad: Modalidad::Disputa };
     let b = en_curso(caravana);
     let con = |carros: &[&str]| {
         let mut res = resultado(&b);
