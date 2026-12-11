@@ -627,7 +627,7 @@ pub enum Comando {
     /// envío de una ida y vuelta a cualquier plaza, con lo que deja y recoge en cada punta.
     /// `mas`: las paradas después del destino (la ruta compuesta, 2026-11-23), cada una con su plaza.
     EncargarCaravana { caravana: u64, destino: u64, modo: Modo, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada, mas: Vec<(u64, Parada)> },
-    /// Desde el Mercado de la plaza `asentamiento`, toma a distancia `cantidad` de la orden de mercado `orden` de otra plaza de una región con informe de órdenes vigente (tanda 69 §7): lanza
+    /// Desde el Mercado de la plaza `asentamiento`, toma a distancia `cantidad` de la orden de mercado `orden` de una plaza de una Facción con la que comercia (acuerdo comercial, alianza o vasallaje; 2026-12-11): lanza
     /// un envío en una caravana libre de la plaza con un encargo de una línea con el precio de la orden como tope. Los mismos cargos que `EncargarCaravana`.
     TomarOrdenADistancia { asentamiento: u64, orden: u64, cantidad: Mil },
     /// Cambia el encargo de la caravana (el modo no cambia): vale para todo paso que aún no ha empezado; el destino solo cambia con la caravana esperando en su origen.
@@ -3604,6 +3604,8 @@ pub mod rechazos {
     /// Adjuntar a una columna de otra Facción.
     pub const CARAVANA_FACCION_AJENA: &str = "caravana.faccion_ajena";
     pub const CARAVANA_PLAZA_AJENA: &str = "caravana.plaza_ajena";
+    /// Preparar una caravana (sin encargo) hacia una plaza de otra Facción.
+    pub const CARAVANA_DESTINO_DE_OTRA_FACCION: &str = "caravana.destino_de_otra_faccion";
     pub const CARAVANA_NO_ESTA_ADJUNTA: &str = "caravana.no_esta_adjunta";
     // Encargos de las caravanas (`ErrorEncargo` y lo que comprueba el núcleo; rutas de caravanas automáticas, 2026-10-31).
     /// El destino del encargo es el origen de la caravana.
@@ -3620,6 +3622,10 @@ pub mod rechazos {
     pub const ENCARGO_FALTA_PRECIO: &str = "encargo.falta_precio";
     /// En algún tramo de una vuelta con todo lo pedido, lo que lleva pasa de la capacidad de la caravana.
     pub const ENCARGO_SUPERA_CAPACIDAD: &str = "encargo.supera_capacidad";
+    /// Una parada en plaza de otra Facción con la que la tuya no comercia (sin acuerdo comercial, alianza ni vasallaje, o en guerra).
+    pub const ENCARGO_SIN_ACUERDO: &str = "encargo.sin_acuerdo";
+    /// Una línea de una parada ajena sin orden activa que la sirva: de compra con precio ≥ el mínimo al dejar, de venta con precio ≤ el máximo al recoger.
+    pub const ENCARGO_SIN_ORDEN: &str = "encargo.sin_orden";
     /// La caravana ya tiene un encargo: se cambia o se cancela.
     pub const ENCARGO_YA_TIENE: &str = "encargo.ya_tiene";
     /// La caravana no tiene encargo.
@@ -4078,8 +4084,6 @@ pub mod rechazos {
     pub const INTEL_PLAZA_PROPIA: &str = "intel.plaza_propia";
     /// La Facción no conoce esa plaza: ni tiene su ficha ni cae en una Mirada abierta.
     pub const INTEL_PLAZA_DESCONOCIDA: &str = "intel.plaza_desconocida";
-    /// Tomar una orden a distancia pide el informe vigente de las órdenes de la región de esa plaza (tanda 69 §7).
-    pub const INTEL_SIN_INFORME_DE_ORDENES: &str = "intel.sin_informe_de_ordenes";
     /// Ya tiene un Informe reciente de esa plaza o, en el informe de región, uno del mismo tipo de esa región.
     pub const INTEL_INFORME_RECIENTE: &str = "intel.informe_reciente";
     /// No hay oro para pagarla (en el almacén de la plaza, en el personal o en el carro).

@@ -581,7 +581,7 @@ fn la_cesion_y_la_propuesta_dan_la_vuelta_por_la_foto() {
     e.ceder(cedido, cmd);
     assert!(e.proponer(rey, pendiente, otro).aceptada());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN77");
+    assert_eq!(&bytes[..5], b"BAN78");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos, e.n.estado().contratos);

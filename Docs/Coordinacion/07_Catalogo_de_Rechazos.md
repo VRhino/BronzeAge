@@ -175,6 +175,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `caravana.fuera_de_la_puerta` | `CARAVANA_FUERA_DE_LA_PUERTA` | Adjuntar o aparcar con la columna lejos de la puerta de la plaza donde está la caravana. |
 | `caravana.faccion_ajena` | `CARAVANA_FACCION_AJENA` | Adjuntar a una columna de otra Facción. |
 | `caravana.plaza_ajena` | `CARAVANA_PLAZA_AJENA` | — |
+| `caravana.destino_de_otra_faccion` | `CARAVANA_DESTINO_DE_OTRA_FACCION` | Preparar una caravana (sin encargo) hacia una plaza de otra Facción. |
 | `caravana.no_esta_adjunta` | `CARAVANA_NO_ESTA_ADJUNTA` | — |
 
 ### Encargos de las caravanas (`ErrorEncargo` y lo que comprueba el núcleo; rutas de caravanas automáticas, 2026-10-31)
@@ -188,6 +189,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `encargo.linea_invalida` | `ENCARGO_LINEA_INVALIDA` | Una línea con cantidad o tope de menos de una unidad, un recurso repetido en la misma lista, precio en una plaza propia u oro en una ajena. |
 | `encargo.falta_precio` | `ENCARGO_FALTA_PRECIO` | Una línea en una plaza ajena sin precio máximo (al recoger) o mínimo (al dejar), o con un precio que no es positivo. |
 | `encargo.supera_capacidad` | `ENCARGO_SUPERA_CAPACIDAD` | En algún tramo de una vuelta con todo lo pedido, lo que lleva pasa de la capacidad de la caravana. |
+| `encargo.sin_acuerdo` | `ENCARGO_SIN_ACUERDO` | Una parada en plaza de otra Facción con la que la tuya no comercia (sin acuerdo comercial, alianza ni vasallaje, o en guerra). |
+| `encargo.sin_orden` | `ENCARGO_SIN_ORDEN` | Una línea de una parada ajena sin orden activa que la sirva: de compra con precio ≥ el mínimo al dejar, de venta con precio ≤ el máximo al recoger. |
 | `encargo.ya_tiene` | `ENCARGO_YA_TIENE` | La caravana ya tiene un encargo: se cambia o se cancela. |
 | `encargo.no_tiene` | `ENCARGO_NO_TIENE` | La caravana no tiene encargo. |
 
@@ -585,7 +588,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `intel.zona_reciente` | `INTEL_ZONA_RECIENTE` | La Facción miró esa zona hace poco: hay que esperar a que se enfríe. |
 | `intel.plaza_propia` | `INTEL_PLAZA_PROPIA` | — |
 | `intel.plaza_desconocida` | `INTEL_PLAZA_DESCONOCIDA` | La Facción no conoce esa plaza: ni tiene su ficha ni cae en una Mirada abierta. |
-| `intel.sin_informe_de_ordenes` | `INTEL_SIN_INFORME_DE_ORDENES` | Tomar una orden a distancia pide el informe vigente de las órdenes de la región de esa plaza (tanda 69 §7). |
 | `intel.informe_reciente` | `INTEL_INFORME_RECIENTE` | Ya tiene un Informe reciente de esa plaza o, en el informe de región, uno del mismo tipo de esa región. |
 | `intel.sin_oro` | `INTEL_SIN_ORO` | No hay oro para pagarla (en el almacén de la plaza, en el personal o en el carro). |
 | `rumor.sin_novedad` | `RUMOR_SIN_NOVEDAD` | La Facción ya tiene explorado todo lo que descubre el rumor (2026-11-10): no se cobra. |

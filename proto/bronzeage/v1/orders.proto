@@ -808,8 +808,8 @@ message OrdenEncargarCaravana {
   repeated ParadaEncargoEn mas_paradas = 7;
 }
 
-// Desde el Mercado de la plaza `asentamiento_id`, toma `cantidad` de la orden de mercado `orden_id` de otra plaza (tanda 69 §7). Los mismos cargos que `encargar_caravana`. Hace falta un informe
-// de órdenes vigente de la región de la plaza de la orden (`intel.sin_informe_de_ordenes`). Lanza un envío en la primera caravana libre de la plaza (por id) cuya capacidad llega a `cantidad`
+// Desde el Mercado de la plaza `asentamiento_id`, toma `cantidad` de la orden de mercado `orden_id` de otra plaza (tanda 69 §7). Los mismos cargos que `encargar_caravana`. Hace falta un acuerdo comercial
+// (o alianza o vasallaje) con la Facción de la plaza de la orden (`encargo.sin_acuerdo`); el informe de órdenes de la Taberna es solo para ver. Lanza un envío en la primera caravana libre de la plaza (por id) cuya capacidad llega a `cantidad`
 // (`caravana.no_disponible`) con una línea con el precio de la orden como tope: si la otra plaza vende, compra allí; si compra, lleva de la plaza lo que le vende. La mercancía viaja y el oro no.
 message OrdenTomarOrdenADistancia {
   string asentamiento_id = 1;

@@ -1,6 +1,6 @@
 //! Alijos de exploración (Generacion_Del_Mundo §12, D29, D60-D63): escondites que coloca el artefacto del mundo (`mundo::Mundo::alijos`, por
 //! índice). Son **por héroe**: cada uno abre cada alijo una vez, nadie le quita uno a otro. Solo los ven y los abren los héroes sin Facción o de una
-//! Facción sin asentamientos. Cada uno trae una sola cosa (oro, madera, piedra o trigo, desde el 2026-10-28) y sube **al carro** de la columna y lo que no cabe se pierde (decisión técnica 10). Nada programa eventos: ver un
+//! Facción sin asentamientos. Cada uno trae una sola cosa (oro, madera, piedra o trigo, desde el 2026-10-28; el de 1 de trigo trae 100 monedas, desde el 2026-12-11) y sube **al carro** de la columna y lo que no cabe se pierde (decisión técnica 10). Nada programa eventos: ver un
 //! alijo es una consulta de la vista y abrirlo, una orden.
 
 use base::{entero, Mil, Punto};

@@ -217,9 +217,14 @@ fn fundar(n: &mut Nucleo, t: Instante, nombre: &str, dueno: &str, faccion: u32, 
 /// Funda las dos plazas en `n` y las deja, si se pide, con su Mercado construido. `madera` es lo que se le da a cada plaza (además de lo que
 /// ya trae). Las plazas construyen solas su Leñera (sin ella, el mantenimiento se come la madera y caen en ruinas a las 26 horas, poco más
 /// de un día de vida); con `pausar_a` la plaza A no construye nada y es la que cae.
-fn montar(mut n: Nucleo, m: &M, con_mercado: bool, madera: i64, pausar_a: bool) -> Escenario {
-    let (pa, pb) = (sitio_rico(&n, &m.0, 0, 1), sitio_rico(&n, &m.0, 3, 2));
-    let (a, b) = (fundar(&mut n, 0, "a", "ana", 1, pa), fundar(&mut n, 0, "b", "beto", 2, pb));
+/// Con `hermanas`, `b` es de la Facción 1 como `a` (una caravana sin encargo solo va a plazas de su Facción); si no, es de la 2.
+fn montar(mut n: Nucleo, m: &M, con_mercado: bool, madera: i64, pausar_a: bool, hermanas: bool) -> Escenario {
+    let faccion_b = if hermanas { 1 } else { 2 };
+    if hermanas {
+        assert!(n.aplicar_en(0, Peticion::nueva("admin", "nivel", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 }).de_admin()).aceptada());
+    }
+    let (pa, pb) = (sitio_rico(&n, &m.0, 0, 1), sitio_rico(&n, &m.0, 3, faccion_b));
+    let (a, b) = (fundar(&mut n, 0, "a", "ana", 1, pa), fundar(&mut n, 0, "b", "beto", faccion_b, pb));
     let mut e = Escenario { n, a, b, cuenta: 0 };
     if pausar_a {
         e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
@@ -238,7 +243,12 @@ fn montar(mut n: Nucleo, m: &M, con_mercado: bool, madera: i64, pausar_a: bool) 
 }
 
 fn escenario_con(m: &M, semilla: u64, con_mercado: bool, madera: i64, pausar_a: bool) -> Escenario {
-    montar(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, madera, pausar_a)
+    montar(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, madera, pausar_a, false)
+}
+
+/// Como [`escenario`] con Mercado, con `b` de la misma Facción que `a`.
+fn escenario_hermanas(m: &M, semilla: u64) -> Escenario {
+    montar(Nucleo::nuevo(arranque(m, semilla)), m, true, 350_000, false, true)
 }
 
 fn escenario(m: &M, semilla: u64, con_mercado: bool) -> Escenario {
@@ -803,7 +813,7 @@ fn el_albergue_de_caravanas_pide_un_mercado_y_suma_caravanas_y_carros_a_los_suyo
 #[test]
 fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_la_capacidad() {
     let m = con_mundo!();
-    let mut e = escenario(m, 7, true);
+    let mut e = escenario_hermanas(m, 7);
     let (a, b) = (e.a, e.b);
     // Un casco sin animal no tiene capacidad; con un solo carro no hay preparación y la salida sería inmediata (3B-2).
     let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
@@ -818,7 +828,7 @@ fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_l
     assert_eq!(e.rechazada("ana", preparar(vec![], Some(t + HORA))), rechazos::CARAVANA_CARGA_INVALIDA);
     assert_eq!(e.rechazada("ana", preparar(vec![(Madera, -5)], Some(t + HORA))), rechazos::CARAVANA_CARGA_INVALIDA);
     assert_eq!(e.rechazada("ana", preparar(vec![(Estano, 1_000)], Some(t + HORA))), rechazos::CARAVANA_SIN_STOCK);
-    assert_eq!(e.rechazada("beto", preparar(vec![(Madera, 1_000)], Some(t + HORA))), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.rechazada("gus", preparar(vec![(Madera, 1_000)], Some(t + HORA))), rechazos::NO_AUTORIZADO);
     assert_eq!(e.rechazada("ana", Comando::PrepararCaravana { caravana: c, destino: 999, carga: vec![(Madera, 1_000)], salir_en: Some(t + HORA), escolta: None }), rechazos::ASENTAMIENTO_DESCONOCIDO);
     assert_eq!(e.rechazada("ana", Comando::PrepararCaravana { caravana: 999, destino: b, carga: vec![(Madera, 1_000)], salir_en: Some(t + HORA), escolta: None }), rechazos::CARAVANA_DESCONOCIDA);
     assert_eq!(e.n.caravana(c).unwrap().estado, EstadoCaravana::Disponible, "un rechazo no cambia nada");
@@ -840,7 +850,7 @@ fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_l
     assert_eq!(e.rechazada("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico }), rechazos::CARAVANA_NO_DISPONIBLE);
     assert_eq!(e.rechazada("ana", preparar(vec![(Madera, 1_000)], Some(t + HORA))), rechazos::CARAVANA_NO_DISPONIBLE);
     assert_eq!(e.rechazada("ana", Comando::CancelarCaravana { caravana: 999 }), rechazos::CARAVANA_DESCONOCIDA);
-    assert_eq!(e.rechazada("beto", Comando::CancelarCaravana { caravana: c }), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.rechazada("gus", Comando::CancelarCaravana { caravana: c }), rechazos::NO_AUTORIZADO);
     // El fin de la preparación es un evento a su instante: hasta entonces sigue preparando (en su ciudad, sin plan).
     e.avanzar_hasta(t + 2 * MIN - 1);
     assert!(hechos(&e.n, "comercio.caravana_sale").is_empty());
@@ -980,7 +990,7 @@ fn con_mala_reputacion_la_entrega_paga_recargo_del_oro_del_origen_y_la_reputacio
 #[test]
 fn en_el_mismo_instante_el_fin_de_preparacion_sale_antes_que_las_caducidades() {
     let m = con_mundo!();
-    let mut e = escenario(m, 7, true);
+    let mut e = escenario_hermanas(m, 7);
     let (a, b) = (e.a, e.b);
     let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     for k in 0..2 {
@@ -1011,7 +1021,7 @@ fn en_el_mismo_instante_el_fin_de_preparacion_sale_antes_que_las_caducidades() {
 
 /// Las dos plazas con muy poca madera de más (la de A caerá en ruinas) y una caravana de dos carros por plaza.
 fn escenario_ruina(m: &M) -> (Escenario, u64, u64) {
-    let mut e = escenario_con(m, 7, true, 200_000, true);
+    let mut e = montar(Nucleo::nuevo(arranque(m, 7)), m, true, 200_000, true, true);
     let (a, b) = (e.a, e.b);
     let mut caravanas = [0, 0];
     for (i, (actor, plaza)) in [("ana", a), ("beto", b)].into_iter().enumerate() {
@@ -1108,19 +1118,26 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     let fin = e.n.protegida_hasta(a).unwrap().max(e.n.ahora());
     e.n.avanzar_hasta(fin);
     let c = tercera_plaza(&mut e, m);
+    // Una cuarta plaza de F1, de donde sale la caravana que va hacia A: C ya tiene las dos suyas.
+    e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 3 });
+    let (pd, t) = (sitio_rico(&e.n, &m.0, 0, 1), e.n.ahora());
+    let d = fundar(&mut e.n, t, "d", "ana", 1, pd);
+    e.dar(d, Madera, 350_000);
+    e.ok("admin", Comando::AnadirEdificio { asentamiento: d, tipo: Tipo::Mercado });
+    e.avanzar(9 * HORA);
     let col_a = e.columna_en("ana", 1, a);
-    // Una de A (se queda con la plaza), una de B en preparación hacia A, y dos de C aparcadas en A (una vacía y otra con carga).
+    // Una de A (se queda con la plaza), una de D en preparación hacia A, y dos de C aparcadas en A (una vacía y otra con carga).
     let ca = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     e.ok("ana", Comando::AnadirCarro { caravana: ca, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::QuitarCarro { caravana: ca, carro: 0 });
-    let cb = e.ok("beto", Comando::CrearCaravana { asentamiento: b }).creadas[0];
+    let cb = e.ok("ana", Comando::CrearCaravana { asentamiento: d }).creadas[0];
     for k in 0..2 {
-        e.ok("beto", Comando::AnadirCarro { caravana: cb, tipo: TipoCarro::Basico });
-        e.ok("beto", Comando::AnadirAnimal { caravana: cb, carro: k, animal: Animal::Buey });
+        e.ok("ana", Comando::AnadirCarro { caravana: cb, tipo: TipoCarro::Basico });
+        e.ok("ana", Comando::AnadirAnimal { caravana: cb, carro: k, animal: Animal::Buey });
     }
-    e.dar(b, Cobre, 100_000);
+    e.dar(d, Cobre, 100_000);
     let salir = e.n.ahora() + 2 * DIA;
-    e.ok("beto", Comando::PrepararCaravana { caravana: cb, destino: a, carga: vec![(Cobre, 20_000)], salir_en: Some(salir), escolta: None });
+    e.ok("ana", Comando::PrepararCaravana { caravana: cb, destino: a, carga: vec![(Cobre, 20_000)], salir_en: Some(salir), escolta: None });
     let cc1 = e.caravana_adjunta("ana", c, col_a, 1);
     e.soltar_en(col_a, cc1, a);
     e.avanzar(11 * MIN);
@@ -1158,7 +1175,7 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     let canceladas = hechos(&e.n, "mercado.orden_cancelada");
     assert_eq!((canceladas.len(), dato(&canceladas[0], "orden"), dato(&canceladas[0], "perdido")), (1, orden as i64, 0), "todo lo apartado cupo de vuelta");
     assert_eq!(cantidad(&e.n, a, Cobre), cobre_apartado + 1_000);
-    // La de B que iba hacia A vuelve con su carga; las dos de C aparcadas en A (vacía o con carga) se destruyen, sin captura (Doc 3.13.7).
+    // La de D que iba hacia A vuelve con su carga; las dos de C aparcadas en A (vacía o con carga) se destruyen, sin captura (Doc 3.13.7).
     let vuelta = e.n.caravana(cb).unwrap();
     assert_eq!((vuelta.estado, vuelta.contenido.is_empty()), (EstadoCaravana::Disponible, true));
     assert!(e.n.caravana(cc1).is_none() && e.n.caravana(cc2).is_none(), "las aparcadas en la plaza conquistada se destruyen");
@@ -1174,8 +1191,10 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
 
 /// Un guion de comercio (trueques, órdenes, mostrador, flota, caducidades) a horas fijas; `avanzar` decide cómo se trocea el avance entre
 /// órdenes (las órdenes llevan su instante, así que sin avances intermedios el mundo es el mismo).
-fn guion(e: &mut Escenario, avanzar: &dyn Fn(&mut Escenario, Instante)) {
+fn guion(e: &mut Escenario, m: &M, avanzar: &dyn Fn(&mut Escenario, Instante)) {
     let (a, b) = (e.a, e.b);
+    // La caravana que se lanza a mano va a una plaza de la misma Facción que A.
+    let c_destino = tercera_plaza(e, m);
     let col = e.columna_en("beto", 2, a);
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 200_000 });
     let base = e.n.ahora();
@@ -1191,7 +1210,7 @@ fn guion(e: &mut Escenario, avanzar: &dyn Fn(&mut Escenario, Instante)) {
     let v = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: Some(2 * PUNTO) }).creadas[0];
     avanzar(e, base + 10 * MIN);
     e.ok_en(base + 10 * MIN, "beto", Comando::ComerciarEnPlaza { ejercito: col, orden: v, cantidad: 20_000 });
-    e.ok_en(base + 10 * MIN, "ana", Comando::PrepararCaravana { caravana: c, destino: b, carga: vec![(Madera, 100_000)], salir_en: Some(base + 3 * HORA), escolta: None });
+    e.ok_en(base + 10 * MIN, "ana", Comando::PrepararCaravana { caravana: c, destino: c_destino, carga: vec![(Madera, 100_000)], salir_en: Some(base + 3 * HORA), escolta: None });
     avanzar(e, base + HORA);
     let v2 = e.ok_en(base + HORA, "ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso: Cobre, cantidad: 5_000, precio: None }).creadas[0];
     e.ok_en(base + HORA, "ana", Comando::CancelarOrdenMercado { orden: v2 });
@@ -1204,7 +1223,7 @@ fn guion(e: &mut Escenario, avanzar: &dyn Fn(&mut Escenario, Instante)) {
 
 fn correr(m: &M, semilla: u64, avanzar: &dyn Fn(&mut Escenario, Instante)) -> Nucleo {
     let mut e = escenario(m, semilla, true);
-    guion(&mut e, avanzar);
+    guion(&mut e, m, avanzar);
     e.n
 }
 
@@ -1237,7 +1256,9 @@ fn recuperar_desde_foto_en_mitad_de_un_trueque_da_el_mismo_mundo() {
     let con = |ajustes: Ajustes| Arranque { ajustes, ..arranque(m, 9) };
     // El trueque se propone y acepta antes de la foto; vence después de recuperar. La caravana se prepara a mano y se cancela al final.
     let primera_mitad = |e: &mut Escenario| {
-        let (a, b) = (e.a, e.b);
+        let a = e.a;
+        // La caravana que se prepara a mano va a una plaza de la misma Facción que A.
+        let c_destino = tercera_plaza(e, m);
         let col = e.columna_en("beto", 2, a);
         e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 100_000 });
         e.trueque(&[(Madera, 10_000)], &[(Cobre, 10_000)]);
@@ -1248,7 +1269,7 @@ fn recuperar_desde_foto_en_mitad_de_un_trueque_da_el_mismo_mundo() {
             e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: k, animal: Animal::Buey });
         }
         let salir = e.n.ahora() + 12 * HORA;
-        e.ok("ana", Comando::PrepararCaravana { caravana: c, destino: b, carga: vec![(Madera, 50_000)], salir_en: Some(salir), escolta: None });
+        e.ok("ana", Comando::PrepararCaravana { caravana: c, destino: c_destino, carga: vec![(Madera, 50_000)], salir_en: Some(salir), escolta: None });
         let v = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 30_000, precio: Some(PUNTO) }).creadas[0];
         e.ok("beto", Comando::ComerciarEnPlaza { ejercito: col, orden: v, cantidad: 10_000 });
         c
@@ -1271,7 +1292,7 @@ fn recuperar_desde_foto_en_mitad_de_un_trueque_da_el_mismo_mundo() {
     // Con foto en mitad del trueque (activo, con su caducidad en la cola) y caída: se recupera de la foto + el registro y se sigue.
     let (a_mitad, caravana, cuenta) = {
         let n = Nucleo::con_persistencia(con(ajustes.clone()), dir.path(), Default::default()).unwrap();
-        let mut e = montar(n, m, true, 350_000, false);
+        let mut e = montar(n, m, true, 350_000, false, false);
         let c = primera_mitad(&mut e);
         assert!(e.n.metricas().ordenes_aceptadas > 20, "las órdenes de comercio entran al registro");
         e.n.foto_ahora();
@@ -1364,7 +1385,7 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let rep = reglas.economia.comercio.reputacion.clone();
     let base = estado_con_comercio();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN77");
+    assert_eq!(&bytes[..5], b"BAN78");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.comercio, base.comercio);
@@ -1577,7 +1598,7 @@ fn la_tabla_de_precios_se_rehace_cada_minuto_y_no_en_cada_cambio_del_stock_y_va_
 #[test]
 fn quitar_carros_los_deja_libres_en_el_cupo_y_se_asignan_o_se_destruyen_y_las_vacias_se_disuelven() {
     let m = con_mundo!();
-    let mut e = escenario(m, 7, true);
+    let mut e = escenario_hermanas(m, 7);
     let (a, b) = (e.a, e.b);
     let c1 = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     e.avanzar(10 * MIN);
