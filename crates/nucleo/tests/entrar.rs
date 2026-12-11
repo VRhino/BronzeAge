@@ -562,7 +562,7 @@ fn una_foto_con_el_acceso_cambiado_se_recupera_y_la_anterior_se_rechaza() {
     e.avanzar(HORA);
     e.ok("admin", comun::acceso(e.a, false, true, true));
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN78");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.asentamientos[&e.a].puerta.cerrada_a, Some(politica::Grupos::de([politica::Grupo::Aliados])));
     assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes.clone(), e.n.estado().hash()));
@@ -1134,4 +1134,99 @@ fn la_puerta_es_todo_el_contorno_de_la_plaza_y_crece_con_su_nivel() {
     // La plaza de nivel 3 es más grande que la de nivel 1, y sale por su contorno.
     assert!(e.n.radio_en(centro) > e.n.estado().reglas.economia.datos.tamanos.plaza(1, false));
     assert_eq!(e.n.al_borde(centro).dist(centro), e.n.radio_en(centro));
+}
+
+// ───────────────────────────── Volver a la base ─────────────────────────────
+
+/// El héroe «ana» (residente de la plaza, con milicia) sale al mundo con 40 de madera en el carro y marcha hasta la puerta del campamento 0, lejos de su plaza.
+fn lejos_de_casa(e: &mut Escenario) -> (u64, u64, u64) {
+    let (h, milicia) = e.con_milicia("ana");
+    let col = e.ok("ana", Comando::SalirAlMundo { asentamiento: e.a, heroe: h, escuadras: vec![milicia], carga: vec![(Madera, 40_000)] }).creadas[0];
+    let destino = e.n.puerta_de_campamento(0).unwrap();
+    e.ok("ana", Comando::MarcharA { ejercito: col, destino });
+    let fin = e.ejercito(col).plan.fin().unwrap();
+    e.n.avanzar_hasta(fin);
+    (h, milicia, col)
+}
+
+#[test]
+fn volver_a_la_base_pone_al_instante_dentro_de_la_plaza_con_el_carro_y_sin_pisar_la_puerta() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let (h, milicia, col) = lejos_de_casa(&mut e);
+    assert_eq!(e.n.heroe(h).unwrap().volver_a_base_en, None);
+    e.ok("admin", comun::acceso(e.a, false, false, false)); // con la puerta cerrada
+    let t = e.n.ahora();
+    e.ok("ana", Comando::VolverABase { heroe: h });
+    let hn = e.n.heroe(h).unwrap();
+    assert_eq!((hn.heroe.presencia.ubicacion, hn.columna, hn.carro.get(&Madera).copied(), hn.volver_a_base_en), (Ubicacion::Asentamiento(e.a as u32), None, Some(40_000), Some(t)));
+    assert_eq!(e.escuadra(h, milicia).contenedor, Contenedor::Campamento, "la tropa vuelve al campamento");
+    assert!(e.n.ejercito(col).is_none());
+    let v = hechos(&e.n, "heroe.vuelta_a_base");
+    assert_eq!((v.len(), dato(&v[0], "heroe"), dato(&v[0], "asentamiento")), (1, h as i64, e.a as i64));
+    // La proyección propia dice desde cuándo puede volver a usarla.
+    assert_eq!(nucleo::proyeccion::propios::heroe(&e.n, e.n.heroe(h).unwrap()).volver_a_base_desde_ms, Some(t + 24 * HORA));
+}
+
+#[test]
+fn volver_a_la_base_de_un_residente_del_campamento_lo_mete_en_su_campamento() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let (h, ids) = e.con_prestamo("ana", 1);
+    let col = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    e.llega("ana", col);
+    e.ok("ana", Comando::VolverABase { heroe: h });
+    let hn = e.n.heroe(h).unwrap();
+    assert_eq!((hn.heroe.presencia.ubicacion, hn.columna), (Ubicacion::Mercenarios(0), None));
+    assert_eq!(dato(&hechos(&e.n, "heroe.vuelta_a_base")[0], "campamento"), 0);
+}
+
+#[test]
+fn volver_a_la_base_se_rechaza_en_ejercito_perseguido_en_batalla_sin_residencia_y_con_enfriamiento_que_a_las_24_h_se_cumple() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let (h, _, col) = lejos_de_casa(&mut e);
+    // En batalla.
+    let t = e.n.ahora();
+    assert!(e.n.columna_entra_en_batalla(t, col));
+    assert_eq!(e.rechazada("ana", Comando::VolverABase { heroe: h }), rechazos::COLUMNA_EN_BATALLA);
+    assert!(e.n.columna_sale_de_batalla(t, col));
+    // Perseguido: otra columna personal, salida del campamento 0 donde está la suya, lo persigue.
+    let gus = e.heroe("gus", 0);
+    let cazador = e.ok("gus", Comando::SalirDelCampamento { campamento: 0, heroe: gus, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    e.ok("gus", Comando::Perseguir { heroe: gus, objetivo: militar::inspeccion::Objetivo::Ejercito(col) });
+    assert!(e.n.persiguiendo(cazador).is_some());
+    assert_eq!(e.rechazada("ana", Comando::VolverABase { heroe: h }), rechazos::HEROE_VOLVER_BASE_PERSEGUIDO);
+    e.ok("gus", Comando::DejarDePerseguir { heroe: gus });
+    // Sin residencia.
+    e.ok("admin", Comando::FijarResidencia { heroe: h, residencia: None });
+    assert_eq!(e.rechazada("ana", Comando::VolverABase { heroe: h }), rechazos::HEROE_SIN_RESIDENCIA);
+    e.ok("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(e.a as u32)) });
+    // En formación (organizando un ejército) tampoco.
+    e.ok("ana", Comando::OrganizarEjercito { heroe: h, politica: Politica::Aceptar });
+    assert_eq!(e.rechazada("ana", Comando::VolverABase { heroe: h }), rechazos::COLUMNA_EN_FORMACION);
+    e.ok("ana", Comando::CancelarFormacion { heroe: h });
+    // Vuelve; a la salida siguiente el enfriamiento lo frena hasta las 24 h.
+    e.ok("ana", Comando::VolverABase { heroe: h });
+    let t0 = e.n.ahora();
+    e.ok("ana", Comando::SalirAlMundo { asentamiento: e.a, heroe: h, escuadras: vec![], carga: vec![] });
+    assert_eq!(e.rechazada("ana", Comando::VolverABase { heroe: h }), rechazos::HEROE_VOLVER_BASE_ENFRIAMIENTO);
+    e.n.avanzar_hasta(t0 + 24 * HORA - 1);
+    assert_eq!(e.rechazada("ana", Comando::VolverABase { heroe: h }), rechazos::HEROE_VOLVER_BASE_ENFRIAMIENTO);
+    e.n.avanzar_hasta(t0 + 24 * HORA);
+    e.ok("ana", Comando::VolverABase { heroe: h });
+}
+
+#[test]
+fn volver_a_la_base_se_rechaza_dentro_de_un_ejercito() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let (h, milicia) = e.con_milicia("ana");
+    let ej = e.ok("ana", Comando::MovilizarEjercito { asentamiento: e.a, heroe: h, escuadras: vec![milicia], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];
+    assert_eq!(e.ejercito(ej).columna.tipo, TipoColumna::Ejercito);
+    assert_eq!(e.rechazada("ana", Comando::VolverABase { heroe: h }), rechazos::COLUMNA_ES_UN_EJERCITO);
 }

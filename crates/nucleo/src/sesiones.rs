@@ -402,6 +402,9 @@ impl Principal {
             ComandoSesion::Admin(PeticionAdmin::CatalogoMisiones { respuesta }) => {
                 let _ = respuesta.send(self.nucleo.recurrentes().catalogo.a_json().to_string());
             }
+            ComandoSesion::Admin(PeticionAdmin::MisionesUnicas { respuesta }) => {
+                let _ = respuesta.send(self.nucleo.estado().misiones.catalogo.a_json().to_string());
+            }
             ComandoSesion::Admin(PeticionAdmin::Carga { activo, detalle, respuesta }) => {
                 self.carga.fijar(activo, detalle);
                 let _ = respuesta.send(self.carga.estado().to_string());

@@ -60,6 +60,13 @@ message Faccion {
   repeated InformeRegion informes_region = 26;
   // Sus miembros y permanentes con el máximo de su nivel (Diplomacia_Facciones §3.5): solo en la Facción propia (`FACCION`) y en `ADMIN`; ausente en la forma pública.
   optional CapacidadDeFaccion capacidad = 27;
+  // Sus acuerdos comerciales firmados (Diseño de comercio y caravanas §4), por Facción: no caducan y conviven con la alianza o el vasallaje. Públicos.
+  repeated AcuerdoComercial acuerdos_comerciales = 28;
+}
+
+message AcuerdoComercial {
+  string faccion_id = 1;                 // la otra Facción
+  int64 desde_ms = 2;
 }
 
 // Cuántos miembros (ciudadanos sin marca) y cuántos permanentes tiene la Facción y cuántos admite su nivel. Con `miembros >= miembros_maximo` no se acepta otro ingreso; con
@@ -273,6 +280,8 @@ message Mision {
   sint64 recompensa_experiencia = 6;      // la recompensa fija de una de Facción: experiencia, en milésimas
   uint64 participacion = 7;               // la recompensa fija de una de plaza: participación de quien la reclama
   repeated RecompensaMision recompensas = 8;  // la lista libre (Misiones §4)
+  optional string titulo = 9;             // solo en una misión que el admin creó o cambió con texto propio: el cliente lo usa cuando está (las del bloque llevan el suyo)
+  optional string texto = 10;
 }
 
 // Un elemento de la lista libre de una recompensa de misión (Misiones §4, Misiones_Recurrentes §5).
@@ -365,6 +374,7 @@ enum TipoRelacion {
   RELACION_VASALLAJE = 1;   // a es la señora, b la vasalla
   RELACION_ALIANZA = 2;
   RELACION_GUERRA = 3;
+  RELACION_COMERCIO = 4;    // solo en una `PropuestaRelacion` (y en el hecho de proponerla): el acuerdo comercial no es una `RelacionPolitica`, va en `Faccion.acuerdos_comerciales`
 }
 
 enum EstadoRelacion {
@@ -406,7 +416,7 @@ message Propuesta {
 }
 
 message PropuestaRelacion {
-  TipoRelacion tipo = 1;                 // alianza o vasallaje
+  TipoRelacion tipo = 1;                 // alianza, vasallaje o acuerdo comercial
   string faccion_a_id = 2;
   string faccion_b_id = 3;
   optional Tributo tributo = 4;
@@ -477,6 +487,9 @@ message Edificio {
   // de nivel y esa receta ya no cabe en su tope de recetas distintas (no produce hasta que la plaza recupere el nivel o se elija otra).
   optional string receta = 19;
   bool receta_parada = 20;
+  // Mejora al nivel siguiente pagada y esperando cuadrilla en la cola de obras: el nivel objetivo. El edificio sigue `EDIFICIO_ACTIVO` y lleva su
+  // `prioridad` de cola; al arrancar pasa a `mejora` (en curso). Distingue «mejora a nivel N» de un edificio nuevo en cola.
+  optional uint32 mejora_en_cola = 21;
 }
 
 enum ClaseCelda {
@@ -697,6 +710,13 @@ message Asentamiento {
   // Granja con la fertilidad de la zona y el Edicto de Cosecha, la Leñera con la densidad de su parcela, sin el tope del almacén. Lo que rinden de verdad es esto por
   // `mano_de_obra.ratio_pesants`. Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   Cantidades extraccion_con_todos = 79;
+  // 2026-12-11 (decisión del autor): el espacio de comercio de la plaza, en milésimas: lo que tienen apartado sus órdenes de mercado activas y lo que da su Mercado (1.000, 3.000 o 5.000 unidades;
+  // 0 sin Mercado activo). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  sint64 espacio_comercio_usado = 80;
+  sint64 espacio_comercio_total = 81;
+  // Los carros libres de la plaza (2026-12-11): los que quitó de sus caravanas y ninguna lleva, con su animal; su índice es el de `OrdenAsignarCarroLibre` y `OrdenDestruirCarroLibre`.
+  // Cuentan en el cupo de carros. Interior, como `flota_ids`.
+  repeated CarroCaravana carros_libres = 82;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
@@ -853,6 +873,7 @@ message ObraDeMapa {
   Cantidades entregado = 9;
   optional int64 inicia_en_ms = 10;
   optional int64 termina_en_ms = 11;     // presente cuando arranca la obra
+  optional string cultivo = 12;          // OBRA_ALDEA: el cultivo de la aldea que se levanta, como `Pueblo.cultivo` (2026-12-09)
 }
 
 message NodoRecurso {
@@ -1025,6 +1046,8 @@ message Heroe {
   repeated ItemInstancia consigna = 50;
   // Las piezas que le toca elegir a un mercenario que acaba de completar un contrato a su servicio (o a su firma). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated EleccionPieza elecciones_pieza = 51;
+  // Desde cuándo (ms) puede volver a usar `volver_a_base`; ausente = ya puede. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional int64 volver_a_base_desde_ms = 52;
 }
 
 // El Mando de un comandante (`Heroe.mando`).
@@ -1322,7 +1345,8 @@ message Alijo {
   string id = 1;
   Punto posicion = 2;
   sint64 cantidad = 3;
-  string recurso = 4;                    // oro | madera | piedra | trigo
+  string recurso = 4;                    // oro | madera | piedra | trigo; vacío en un alijo de monedas
+  sint64 monedas = 5;                    // monedas que da al héroe que lo abre (el alijo de 1 de trigo del mundo, 100); 0 si da un recurso
 }
 
 message CampamentoMercenarios {
@@ -1405,6 +1429,8 @@ enum EstadoOrden {
   ORDEN_ACTIVA = 1;
   ORDEN_CUMPLIDA = 2;
   ORDEN_EXPIRADA = 3;
+  // Retirada por su plaza antes de plazo, o cerrada con la plaza que cambia de dueño (hasta entonces quedaba como expirada).
+  ORDEN_CANCELADA = 4;
 }
 
 message OrdenMercado {
@@ -1419,6 +1445,9 @@ message OrdenMercado {
   int64 creado_en_ms = 9;
   int64 expira_en_ms = 10;
   EstadoOrden estado = 11;
+  // 2026-12-11 (decisión del autor): lo que la orden tiene apartado del almacén de su plaza, en milésimas: mercancía en una venta, oro en una compra. Solo lo ve su Facción; en las órdenes
+  // ajenas que se ven para tomarlas va a 0.
+  sint64 apartado = 12;
 }
 
 message RutaComercial {

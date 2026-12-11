@@ -191,20 +191,23 @@ impl Nucleo {
         matches!(h.heroe.residencia, Some(militar::heroe::Residencia::Campamento(_))) && h.faccion.is_none_or(|f| self.plazas_de(f).next().is_none())
     }
 
-    /// El botín que gana el héroe `heroe` al destruir un campamento de ese `origen` y ese `nivel`, con los rendimientos decrecientes de su ventana: devuelve
-    /// los recursos (para el carro) y las monedas, que ya suma a las del héroe. Si es una de las completas de su ventana (`rendimientos.completas`, 8 en 24 h), además la tabla
-    /// de objetos de su nivel (`BOTIN_OBJETOS.bandidos`, Objetos_Del_Heroe §3.7), a su mochila ([`Nucleo::botin_de_objetos`]). **El botín de los bandidos del anillo de un campamento de mercenarios solo lo
-    /// cobran los héroes sin plaza** (Cal-5, 2026-10-24: el anillo existe para el jugador nuevo); los demás ganan solo experiencia, y esa destrucción no
-    /// cuenta en su ventana. Los de plaza, vetas y administración pagan a todos.
+    /// El botín que gana el héroe `heroe` al destruir un campamento de ese `origen` y ese `nivel`: devuelve los recursos (para el carro) y las monedas del nivel, que
+    /// ya suma a las del héroe. Las monedas son siempre; los recursos y la tabla de objetos de su nivel (`BOTIN_OBJETOS.bandidos`, Objetos_Del_Heroe §3.7, a su mochila,
+    /// [`Nucleo::botin_de_objetos`]) solo si es una de las completas de su ventana (`bandidos.completas`, 8 en 24 h). **El botín de los bandidos del anillo de un campamento de
+    /// mercenarios es entero para los héroes sin plaza** (Cal-5, 2026-10-24: el anillo existe para el jugador nuevo); los demás cobran **solo las monedas** del nivel (2026-12-11)
+    /// y esa destrucción no cuenta en su ventana. Los de plaza, vetas y administración pagan a todos.
     pub(super) fn botin_de_bandidos_para(&mut self, heroe: u64, origen: OrigenBandidos, nivel: u8, t: Instante) -> (Mercancia, i64) {
-        if matches!(origen, OrigenBandidos::Anillo(_)) && !self.heroe(heroe).is_some_and(|h| self.sin_plaza(h)) {
-            return (Mercancia::new(), 0);
-        }
-        let mut recientes = self.estado.combate.destruidos.get(&heroe).cloned().unwrap_or_default();
-        let (recursos, monedas) = combate::bandidos::botin_de_bandidos(&self.estado.reglas.economia.combate, &mut recientes, nivel, t);
-        // La ventana ya podada y con esta destrucción: es completa si no pasa de las que lo son.
-        let completa = recientes.len() as i64 <= self.estado.reglas.economia.combate.bandidos.rendimientos.completas;
-        self.estado.combate.destruidos.insert(heroe, recientes);
+        let reglas = &self.estado.reglas.economia.combate;
+        let (recursos, monedas, completa) = if matches!(origen, OrigenBandidos::Anillo(_)) && !self.heroe(heroe).is_some_and(|h| self.sin_plaza(h)) {
+            (Mercancia::new(), combate::bandidos::monedas_de_bandidos(reglas, nivel), false)
+        } else {
+            let mut recientes = self.estado.combate.destruidos.get(&heroe).cloned().unwrap_or_default();
+            let (recursos, monedas) = combate::bandidos::botin_de_bandidos(reglas, &mut recientes, nivel, t);
+            // La ventana ya podada y con esta destrucción: es completa si no pasa de las que lo son.
+            let completa = recientes.len() as i64 <= reglas.bandidos.completas;
+            self.estado.combate.destruidos.insert(heroe, recientes);
+            (recursos, monedas, completa)
+        };
         if self.heroe(heroe).is_some() {
             let h = &mut self.heroe_mut(heroe).heroe;
             h.monedas = h.monedas.saturating_add(monedas);

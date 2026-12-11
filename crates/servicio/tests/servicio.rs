@@ -297,6 +297,13 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert_eq!(pedir(dir, "GET", "/v1/admin/misiones/catalogo", Some(&pepe), None).await.0, 403);
     assert_eq!(pedir(dir, "PUT", "/v1/admin/misiones/catalogo", Some(&jefa), None).await.0, 405);
 
+    // El catálogo vigente de las misiones únicas, en el JSON de `fijar_misiones_unicas` (el del bloque, mientras nadie lo cambie).
+    let (e, c) = pedir(dir, "GET", "/v1/admin/misiones/unicas", Some(&jefa), None).await;
+    assert_eq!(e, 200, "{c}");
+    assert_eq!(c, nucleo::misiones::Reglas::default().a_json());
+    assert_eq!(pedir(dir, "GET", "/v1/admin/misiones/unicas", Some(&pepe), None).await.0, 403);
+    assert_eq!(pedir(dir, "PUT", "/v1/admin/misiones/unicas", Some(&jefa), None).await.0, 405);
+
     // La medida de carga (2026-11-05): lo básico encendido, el detalle apagado; se enciende y se apaga en caliente, y la ventana se cierra cada `cada_s` segundos (aún ninguna).
     let (e, c) = pedir(dir, "GET", "/v1/admin/carga", Some(&jefa), None).await;
     assert_eq!(e, 200, "{c}");

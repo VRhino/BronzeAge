@@ -43,6 +43,9 @@ pub(super) fn de_diplomacia(e: ErrorDiplomacia) -> (&'static str, &'static str) 
         GuerraNoSeRompe => (DIPLOMACIA_GUERRA_NO_SE_ROMPE, "una guerra no se rompe: se acaba con la paz"),
         SoloLaSenora => (DIPLOMACIA_SOLO_LA_SENORA, "un vasallaje solo lo libera la señora; la vasalla se rebela"),
         YaEsVasalla => (DIPLOMACIA_VASALLA_DE_TERCERA, "la vasalla ya lo es de otra señora"),
+        EnGuerra => (DIPLOMACIA_EN_GUERRA, "el acuerdo comercial no se firma en guerra"),
+        YaHayAcuerdo => (DIPLOMACIA_YA_HAY_ACUERDO, "ya hay un acuerdo comercial entre las dos"),
+        SinAcuerdo => (DIPLOMACIA_SIN_ACUERDO, "no hay acuerdo comercial entre las dos"),
     }
 }
 
@@ -220,11 +223,30 @@ impl Nucleo {
     fn anotar_guerra(&mut self, t: Instante, g: &Guerra, traicion: bool) {
         for &id in &g.relaciones {
             self.tocar_relacion(t, id);
+            let r = self.estado.politica.relaciones.get(id).expect("existe");
+            self.acabar_comercio_por_guerra(t, r.a, r.b);
         }
         let arrastradas = Dato::Lista(g.arrastradas.iter().map(|&f| Dato::Texto(ids::faccion(f))).collect());
         let todas: Vec<u32> = [g.atacante, g.objetivo].into_iter().chain(g.arrastradas.iter().copied()).collect();
         let datos = vec![("atacante", i64::from(g.atacante)), ("contra", i64::from(g.objetivo)), ("traicion", traicion as i64)];
         self.hecho_de_relacion(t, "diplomacia.guerra_declarada", todas, datos, vec![("arrastradas", arrastradas)]);
+    }
+
+    /// Declarar la guerra rompe el acuerdo comercial del par y descarta su propuesta pendiente (Diseño de comercio y caravanas §4).
+    fn acabar_comercio_por_guerra(&mut self, t: Instante, a: u32, b: u32) {
+        let pendientes = self.estado.politica.descartar_propuestas_de_acuerdo(a, b);
+        self.tr.tocar_todos(Clase::Propuesta, pendientes);
+        if self.estado.politica.relaciones.romper_acuerdo(a, b) {
+            self.anotar_acuerdo_roto(t, a, b, None);
+        }
+    }
+
+    /// Un acuerdo comercial roto: las dos Facciones cambian (lo proyectan) y el hecho `diplomacia.acuerdo_roto` con quién lo rompió (nadie, si fue la guerra o una anexión o fusión).
+    pub(super) fn anotar_acuerdo_roto(&mut self, t: Instante, a: u32, b: u32, por: Option<u32>) {
+        self.tr.tocar_todos(Clase::Faccion, [u64::from(a), u64::from(b)]);
+        let mut datos = vec![("faccionA", i64::from(a)), ("faccionB", i64::from(b))];
+        datos.extend(por.map(|f| ("faccion", i64::from(f))));
+        self.hecho_de_relacion(t, "diplomacia.acuerdo_roto", vec![a, b], datos, vec![]);
     }
 
     /// Una relación rota (alianza o vasallaje): el hecho `diplomacia.relacion_rota` con quién la rompió.
@@ -423,6 +445,7 @@ impl Nucleo {
             Comando::ResponderRelacion { heroe, propuesta, aceptar } => {
                 let (a, b, pacto) = self.propuesta_de_relacion(*propuesta, t)?;
                 self.exigir_rey(p, *heroe, b)?;
+                let Some(pacto) = pacto else { return self.responder_acuerdo(t, *heroe, *propuesta, *aceptar, a, b) };
                 let (rr, pr) = (self.estado.reglas.economia.comercio.reputacion.clone(), self.estado.reglas.economia.politica.prestigio.clone());
                 let (rep, batalla, id) = (self.reputacion(a), self.faccion_en_batalla(a) || self.faccion_en_batalla(b), self.estado.siguiente_id);
                 let nueva = self.estado.politica.responder_relacion(&rr, &pr, *propuesta, *aceptar, rep, batalla, id, t).map_err(|e| rechazo(de_propuesta(e)))?;
@@ -484,6 +507,25 @@ impl Nucleo {
                 self.aplicar_sucesos(t, &sucesos);
                 Ok(vec![])
             }
+            Comando::ProponerAcuerdoComercial { heroe, a, b } => {
+                self.exigir_autoridad(p, *heroe, *a)?;
+                let r = self.estado.reglas.economia.politica.clone();
+                let id = self.estado.siguiente_id;
+                self.estado.politica.proponer_acuerdo(&r, id, *a, *b, *heroe, t).map_err(|e| rechazo(de_propuesta(e)))?;
+                self.gastar_ids_hasta(Some(id));
+                self.tr.tocar_todos(Clase::Faccion, [u64::from(*a), u64::from(*b)]);
+                let datos = vec![("propuesta", id as i64), ("faccionA", i64::from(*a)), ("faccionB", i64::from(*b)), ("tipo", 2), ("heroe", *heroe as i64)];
+                self.hecho_de_relacion(t, "diplomacia.relacion_propuesta", vec![*a, *b], datos, vec![]);
+                Ok(vec![id])
+            }
+            Comando::RomperAcuerdoComercial { heroe, a, b } => {
+                self.exigir_autoridad(p, *heroe, *a)?;
+                if !self.estado.politica.relaciones.romper_acuerdo(*a, *b) {
+                    return Err(rechazo(de_diplomacia(ErrorDiplomacia::SinAcuerdo)));
+                }
+                self.anotar_acuerdo_roto(t, *a, *b, Some(*a));
+                Ok(vec![])
+            }
             Comando::RebelionVasallo { heroe, relacion } => {
                 let r = rel(self, *relacion)?;
                 self.exigir_autoridad(p, *heroe, r.b)?;
@@ -525,15 +567,29 @@ impl Nucleo {
         }
     }
 
-    /// La propuesta de relación `id`, vigente: `(a, b, pacto)`.
-    fn propuesta_de_relacion(&self, id: u64, t: Instante) -> Result<(u32, u32, Pacto), Respuesta> {
+    /// Contesta una propuesta de acuerdo comercial (`ResponderRelacion` sobre una de esa clase): rechazarla o aceptarla, que firma el acuerdo. No hay relación ni reputación. En sus hechos, `tipo` 2 es el acuerdo.
+    fn responder_acuerdo(&mut self, t: Instante, heroe: u64, propuesta: u64, aceptar: bool, a: u32, b: u32) -> Result<Vec<u64>, Respuesta> {
+        let batalla = self.faccion_en_batalla(a) || self.faccion_en_batalla(b);
+        let firmado = self.estado.politica.responder_acuerdo(propuesta, aceptar, batalla, t).map_err(|e| {
+            let (c, m) = de_propuesta(e);
+            Respuesta::rechazo(c, m, self.estado.version)
+        })?;
+        self.tr.tocar_todos(Clase::Faccion, [u64::from(a), u64::from(b)]);
+        let datos = vec![("propuesta", propuesta as i64), ("faccionA", i64::from(a)), ("faccionB", i64::from(b)), ("tipo", 2), ("heroe", heroe as i64)];
+        self.hecho_de_relacion(t, if firmado.is_some() { "diplomacia.relacion_aceptada" } else { "diplomacia.relacion_rechazada" }, vec![a, b], datos, vec![]);
+        Ok(vec![])
+    }
+
+    /// La propuesta de relación `id`, vigente: `(a, b, pacto)`; sin pacto, es un acuerdo comercial.
+    fn propuesta_de_relacion(&self, id: u64, t: Instante) -> Result<(u32, u32, Option<Pacto>), Respuesta> {
         let v = self.estado.version;
         let p = self.estado.politica.propuestas.vigente(id, t).map_err(|e| {
             let (c, m) = de_propuesta(e);
             Respuesta::rechazo(c, m, v)
         })?;
         match p.clase {
-            ClaseDePropuesta::Relacion { pacto, a, b, .. } => Ok((a, b, pacto)),
+            ClaseDePropuesta::Relacion { pacto, a, b, .. } => Ok((a, b, Some(pacto))),
+            ClaseDePropuesta::Comercio { a, b } => Ok((a, b, None)),
             _ => Err(Respuesta::rechazo(rechazos::DIPLOMACIA_PROPUESTA_DESCONOCIDA, "esa propuesta no es de relación", v)),
         }
     }

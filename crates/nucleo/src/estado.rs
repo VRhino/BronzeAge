@@ -355,7 +355,11 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// cobertura de 15 minutos; el carro de acarreo guarda su última salida; los cargos ya no llevan Sacerdote. BAN74 y anteriores ya no se leen.
 /// BAN76: BAN75 con las peticiones del playtest del 2026-12-07 (entrada 87): el pueblo extractor y la aldea guardan su nombre; la caravana, los mercenarios que van en ella
 /// (`escolta_mercenarios`), y la ubicación de un héroe puede ser una caravana. BAN75 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN76";
+/// BAN77: BAN76 con comercio y caravanas (2026-12-11, entrada 90): la orden de mercado guarda lo que tiene apartado y puede estar cancelada; los carros libres de cada plaza; los
+/// acuerdos comerciales entre Facciones y su propuesta. BAN76 y anteriores ya no se leen.
+/// BAN78: BAN77 con el instante de «volver a la base» del héroe, la mejora en cola de un edificio y el catálogo de misiones únicas de la partida
+/// (2026-12-11, entrada 91). BAN77 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN78";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -409,7 +413,7 @@ pub struct ReglasEconomia {
     pub politica: Arc<politica::Reglas>,
     /// El catálogo de tecnologías, las Eras, los Aedas y los logros (Tecnologia_Aedas; crate `tecnologia`). Sus bloques ya entran en la huella con los militares.
     pub tecnologia: Arc<tecnologia::Reglas>,
-    /// El catálogo de misiones (`MISIONES` de Misiones.md, mecánica 49).
+    /// El catálogo inicial de misiones únicas (`MISIONES` de Misiones.md, mecánica 49); el vigente es `EstadoMisiones::catalogo`.
     pub misiones: Arc<crate::misiones::Reglas>,
     /// Los puntos de participación (`PARTICIPACION` de Participacion.md, mecánica 54).
     pub participacion: Arc<crate::participacion::Reglas>,
@@ -1276,6 +1280,7 @@ impl Estado {
         comercio.mercenarios.mercado = comercio::mercenarios::MercadoMercenario::nuevo(&reglas.economia.comercio.mercenarios, ahora);
         let tecnologia = tecnologia::EstadoTecnologia::nuevo(&reglas.economia.tecnologia, ahora);
         let recurrentes = crate::recurrentes::EstadoRecurrentes::nuevo(reglas.economia.recurrentes.clone(), ahora);
+        let misiones = crate::misiones::EstadoMisiones { catalogo: reglas.economia.misiones.clone(), ..Default::default() };
         Self {
             reglas,
             mundo_hash,
@@ -1307,7 +1312,7 @@ impl Estado {
             precios: None,
             precios_en: None,
             precios_rearmar: false,
-            misiones: Default::default(),
+            misiones,
             participacion: Default::default(),
             recurrentes,
             contratos: Default::default(),
@@ -1336,6 +1341,11 @@ impl Estado {
             TipoRelacion::Vasallaje => Relacion::Vasallaje,
             TipoRelacion::Guerra => Relacion::Guerra,
         })
+    }
+
+    /// ¿Comercian las dos Facciones? Misma Facción, acuerdo comercial firmado, alianza o vasallaje (la regla de rutas, encargos y órdenes visibles de las plazas ajenas).
+    pub fn comercian(&self, a: u32, b: u32) -> bool {
+        self.politica.relaciones.comercian(a, b)
     }
 
     /// Cómo trata una plaza de la Facción `plaza` a alguien de la Facción `visitante` (sin Facción: neutral): alianza y vasallaje, en cualquier sentido, cuentan igual; la
@@ -1605,10 +1615,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN76`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN78`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN76): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN78): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1732,7 +1742,7 @@ impl Estado {
             let id = r.u64()?;
             s.ejercitos.get_mut(&id).ok_or(ErrorFormato("marcha forzada de una columna que no está"))?.columna.forzada = true;
         }
-        s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.misiones)?;
+        s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.militar)?;
         s.participacion = crate::participacion::leer(&mut r)?;
         s.recurrentes = crate::recurrentes::leer(&mut r, &s.reglas.economia.militar)?;
         s.contratos = crate::codec_contratos::leer(&mut r)?;

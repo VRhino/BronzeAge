@@ -639,6 +639,29 @@ message OrdenMoverCarroCaravana {
   sint64 carro_indice = 3;
 }
 
+// Quita un carro (con su animal) de una caravana comercial disponible y sin carga: queda libre en la plaza (cuenta en el cupo de carros). Función del Mercado.
+message OrdenQuitarCarroCaravana {
+  string caravana_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Monta en una caravana comercial disponible un carro libre de su plaza (`indice` en `Asentamiento.carros_libres`).
+message OrdenAsignarCarroLibre {
+  string caravana_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Destruye un carro libre de la plaza, sin devolver nada.
+message OrdenDestruirCarroLibre {
+  string asentamiento_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+message OrdenDisolverCaravana {
+  string caravana_id = 1;
+}
+
 message OrdenMoverEnCola {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -785,8 +808,8 @@ message OrdenEncargarCaravana {
   repeated ParadaEncargoEn mas_paradas = 7;
 }
 
-// Desde el Mercado de la plaza `asentamiento_id`, toma `cantidad` de la orden de mercado `orden_id` de otra plaza (tanda 69 §7). Los mismos cargos que `encargar_caravana`. Hace falta un informe
-// de órdenes vigente de la región de la plaza de la orden (`intel.sin_informe_de_ordenes`). Lanza un envío en la primera caravana libre de la plaza (por id) cuya capacidad llega a `cantidad`
+// Desde el Mercado de la plaza `asentamiento_id`, toma `cantidad` de la orden de mercado `orden_id` de otra plaza (tanda 69 §7). Los mismos cargos que `encargar_caravana`. Hace falta un acuerdo comercial
+// (o alianza o vasallaje) con la Facción de la plaza de la orden (`encargo.sin_acuerdo`); el informe de órdenes de la Taberna es solo para ver. Lanza un envío en la primera caravana libre de la plaza (por id) cuya capacidad llega a `cantidad`
 // (`caravana.no_disponible`) con una línea con el precio de la orden como tope: si la otra plaza vende, compra allí; si compra, lleva de la plaza lo que le vende. La mercancía viaja y el oro no.
 message OrdenTomarOrdenADistancia {
   string asentamiento_id = 1;
@@ -1269,6 +1292,28 @@ message OrdenRomperRelacion {
   string iniciador_faccion_id = 2;
 }
 
+// El acuerdo comercial entre dos Facciones (Diseño de comercio y caravanas §4). Se contesta y se retira con `OrdenResponderRelacion` / `OrdenRetirarRelacion`.
+message OrdenProponerAcuerdoComercial {
+  string faccion_a_id = 1;
+  string faccion_b_id = 2;
+}
+
+// Vuelve al instante a su residencia con su columna personal (Movimiento_Ejercitos, volver a la base).
+message OrdenVolverABase {
+  string heroe_id = 1;
+}
+
+message OrdenRomperAcuerdoComercial {
+  string faccion_a_id = 1;
+  string faccion_b_id = 2;
+}
+
+// Administración: fija el catálogo de las misiones únicas (JSON entero en texto: `{ heroe, asentamiento, faccion }`, como el que da `GET /v1/admin/misiones/unicas`). Solo una sesión de administración.
+// No se puede quitar ninguna misión del catálogo vigente ni cambiarla de dueño.
+message OrdenFijarMisionesUnicas {
+  string catalogo = 1;
+}
+
 message OrdenSacarDelAlmacenPersonal {
   string recurso = 1;  // id de catálogo
   sint64 cantidad = 2;
@@ -1652,6 +1697,14 @@ message Orden {
     OrdenAnadirMercenarioACaravana anadir_mercenario_a_caravana = 237;
     OrdenQuitarMercenarioDeCaravana quitar_mercenario_de_caravana = 238;
     OrdenEntrarEnCaravana entrar_en_caravana = 239;
+    OrdenQuitarCarroCaravana quitar_carro_caravana = 240;
+    OrdenAsignarCarroLibre asignar_carro_libre = 241;
+    OrdenDestruirCarroLibre destruir_carro_libre = 242;
+    OrdenDisolverCaravana disolver_caravana = 243;
+    OrdenProponerAcuerdoComercial proponer_acuerdo_comercial = 244;
+    OrdenRomperAcuerdoComercial romper_acuerdo_comercial = 245;
+    OrdenVolverABase volver_a_base = 246;
+    OrdenFijarMisionesUnicas fijar_misiones_unicas = 247;
   }
   reserved 146;
   reserved "aparcar_caravana";

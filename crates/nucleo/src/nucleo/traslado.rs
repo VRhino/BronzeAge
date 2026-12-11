@@ -218,6 +218,12 @@ impl Nucleo {
                 self.tocar_relacion(t, *relacion);
             }
         }
+        // Los acuerdos comerciales del origen se rompen (no pasan al destino): la otra Facción lo proyecta y se entera.
+        for c in &plan.cambios {
+            if let Cambio::AcuerdoRoto { con } = c {
+                self.anotar_acuerdo_roto(t, origen, *con, None);
+            }
+        }
         // Las Facciones que derrotó el origen recuerdan ahora al destino.
         for c in &plan.cambios {
             if let Cambio::Derrota { faccion } = c {

@@ -57,7 +57,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `obra.no_esta_en_cola` | `OBRA_NO_ESTA_EN_COLA` | — |
 | `obra.no_esta_en_curso` | `OBRA_NO_ESTA_EN_CURSO` | El edificio no tiene obra en curso que cancelar: ni en construcción ni mejorándose (2026-11-06). |
 | `obra.no_mejorable` | `OBRA_NO_MEJORABLE` | — |
-| `obra.sin_cuadrilla` | `OBRA_SIN_CUADRILLA` | — |
 | `obra.prestigio_insuficiente` | `OBRA_PRESTIGIO_INSUFICIENTE` | La Maravilla o la estatua piden más prestigio del que tiene la Facción (tanda 69 §13). |
 | `obra.solo_en_capital` | `OBRA_SOLO_EN_CAPITAL` | La estatua solo se levanta en la capital de la Facción (tanda 69 §13). |
 | `obra.tope_por_plaza` | `OBRA_TOPE_POR_PLAZA` | La plaza ya tiene todas las bodegas (o prensas) que caben en ella (`TALLERES_DE_UNA_RECETA.maximoPorPlaza`, 2026-11-09). |
@@ -127,13 +126,17 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.cantidad_excesiva` | `ORDEN_CANTIDAD_EXCESIVA` | La cantidad pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`). |
 | `orden.demasiadas` | `ORDEN_DEMASIADAS` | La plaza ya tiene `MERCADO.maxActivasPorPlaza` órdenes activas. |
 | `orden.sin_stock` | `ORDEN_SIN_STOCK` | — |
+| `orden.sin_oro` | `ORDEN_SIN_ORO` | Una compra aparta el oro que cuesta y la plaza no lo tiene en el almacén. |
+| `orden.recurso_oro` | `ORDEN_RECURSO_ORO` | Una orden sobre el oro nunca se puede servir. |
+| `orden.precio_no_positivo` | `ORDEN_PRECIO_NO_POSITIVO` | Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir. |
+| `orden.sin_espacio` | `ORDEN_SIN_ESPACIO` | Lo que la orden aparta no cabe en el espacio de comercio que le queda al Mercado de la plaza. |
+| `orden.repetida` | `ORDEN_REPETIDA` | Ya hay una orden activa de la plaza de ese recurso y sentido. |
 | `mostrador.no_es_lider` | `MOSTRADOR_NO_ES_LIDER` | — |
 | `mostrador.orden_ajena` | `MOSTRADOR_ORDEN_AJENA` | — |
 | `mostrador.orden_caducada` | `MOSTRADOR_ORDEN_CADUCADA` | — |
 | `mostrador.fuera_de_la_puerta` | `MOSTRADOR_FUERA_DE_LA_PUERTA` | — |
 | `mostrador.cantidad_no_positiva` | `MOSTRADOR_CANTIDAD_NO_POSITIVA` | — |
 | `mostrador.precio_no_positivo` | `MOSTRADOR_PRECIO_NO_POSITIVO` | — |
-| `mostrador.recurso_oro` | `MOSTRADOR_RECURSO_ORO` | — |
 | `mostrador.nada_que_servir` | `MOSTRADOR_NADA_QUE_SERVIR` | — |
 
 ### Caravanas (`ErrorCaravana`)
@@ -155,6 +158,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `caravana.sin_recursos` | `CARAVANA_SIN_RECURSOS` | — |
 | `caravana.carro_inexistente` | `CARAVANA_CARRO_INEXISTENTE` | — |
 | `caravana.carro_ya_tiene_animal` | `CARAVANA_CARRO_YA_TIENE_ANIMAL` | — |
+| `caravana.carro_libre_inexistente` | `CARAVANA_CARRO_LIBRE_INEXISTENTE` | — |
+| `caravana.con_carga` | `CARAVANA_CON_CARGA` | — |
+| `caravana.con_carros` | `CARAVANA_CON_CARROS` | — |
 | `caravana.origen_distinto` | `CARAVANA_ORIGEN_DISTINTO` | — |
 | `caravana.sin_capacidad` | `CARAVANA_SIN_CAPACIDAD` | — |
 | `caravana.carga_invalida` | `CARAVANA_CARGA_INVALIDA` | — |
@@ -169,6 +175,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `caravana.fuera_de_la_puerta` | `CARAVANA_FUERA_DE_LA_PUERTA` | Adjuntar o aparcar con la columna lejos de la puerta de la plaza donde está la caravana. |
 | `caravana.faccion_ajena` | `CARAVANA_FACCION_AJENA` | Adjuntar a una columna de otra Facción. |
 | `caravana.plaza_ajena` | `CARAVANA_PLAZA_AJENA` | — |
+| `caravana.destino_de_otra_faccion` | `CARAVANA_DESTINO_DE_OTRA_FACCION` | Preparar una caravana (sin encargo) hacia una plaza de otra Facción. |
 | `caravana.no_esta_adjunta` | `CARAVANA_NO_ESTA_ADJUNTA` | — |
 
 ### Encargos de las caravanas (`ErrorEncargo` y lo que comprueba el núcleo; rutas de caravanas automáticas, 2026-10-31)
@@ -182,6 +189,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `encargo.linea_invalida` | `ENCARGO_LINEA_INVALIDA` | Una línea con cantidad o tope de menos de una unidad, un recurso repetido en la misma lista, precio en una plaza propia u oro en una ajena. |
 | `encargo.falta_precio` | `ENCARGO_FALTA_PRECIO` | Una línea en una plaza ajena sin precio máximo (al recoger) o mínimo (al dejar), o con un precio que no es positivo. |
 | `encargo.supera_capacidad` | `ENCARGO_SUPERA_CAPACIDAD` | En algún tramo de una vuelta con todo lo pedido, lo que lleva pasa de la capacidad de la caravana. |
+| `encargo.sin_acuerdo` | `ENCARGO_SIN_ACUERDO` | Una parada en plaza de otra Facción con la que la tuya no comercia (sin acuerdo comercial, alianza ni vasallaje, o en guerra). |
+| `encargo.sin_orden` | `ENCARGO_SIN_ORDEN` | Una línea de una parada ajena sin orden activa que la sirva: de compra con precio ≥ el mínimo al dejar, de venta con precio ≤ el máximo al recoger. |
 | `encargo.ya_tiene` | `ENCARGO_YA_TIENE` | La caravana ya tiene un encargo: se cambia o se cancela. |
 | `encargo.no_tiene` | `ENCARGO_NO_TIENE` | La caravana no tiene encargo. |
 
@@ -458,6 +467,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `heroe.en_columna` | `HEROE_EN_COLUMNA` | — |
 | `heroe.no_esta_en_la_plaza` | `HEROE_NO_ESTA_EN_LA_PLAZA` | — |
 | `heroe.sin_residencia` | `HEROE_SIN_RESIDENCIA` | — |
+| `heroe.volver_base_perseguido` | `HEROE_VOLVER_BASE_PERSEGUIDO` | `volverABase`: alguna columna persigue a la del héroe. |
+| `heroe.volver_base_enfriamiento` | `HEROE_VOLVER_BASE_ENFRIAMIENTO` | `volverABase`: no han pasado `MOVIMIENTO.volverABaseHoras` desde la última vez. |
 | `heroe.ubicacion_invalida` | `HEROE_UBICACION_INVALIDA` | — |
 
 ### Tecnologías (andamiaje de administración)
@@ -577,7 +588,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `intel.zona_reciente` | `INTEL_ZONA_RECIENTE` | La Facción miró esa zona hace poco: hay que esperar a que se enfríe. |
 | `intel.plaza_propia` | `INTEL_PLAZA_PROPIA` | — |
 | `intel.plaza_desconocida` | `INTEL_PLAZA_DESCONOCIDA` | La Facción no conoce esa plaza: ni tiene su ficha ni cae en una Mirada abierta. |
-| `intel.sin_informe_de_ordenes` | `INTEL_SIN_INFORME_DE_ORDENES` | Tomar una orden a distancia pide el informe vigente de las órdenes de la región de esa plaza (tanda 69 §7). |
 | `intel.informe_reciente` | `INTEL_INFORME_RECIENTE` | Ya tiene un Informe reciente de esa plaza o, en el informe de región, uno del mismo tipo de esa región. |
 | `intel.sin_oro` | `INTEL_SIN_ORO` | No hay oro para pagarla (en el almacén de la plaza, en el personal o en el carro). |
 | `rumor.sin_novedad` | `RUMOR_SIN_NOVEDAD` | La Facción ya tiene explorado todo lo que descubre el rumor (2026-11-10): no se cobra. |
@@ -720,6 +730,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `diplomacia.propuesta_desconocida` | `DIPLOMACIA_PROPUESTA_DESCONOCIDA` | `prop-N` no es ninguna propuesta pendiente de la clase de la orden (relación, anexión o fusión), o ya se contestó o se retiró. |
 | `diplomacia.propuesta_caducada` | `DIPLOMACIA_PROPUESTA_CADUCADA` | La propuesta caducó (`RELACION_PROPUESTA`, `ANEXION` o `FUSION.caducidadDias`). |
 | `diplomacia.batalla_abierta` | `DIPLOMACIA_BATALLA_ABIERTA` | Aceptar una relación, una anexión o una fusión con una batalla abierta en la que combate alguna de las dos: se contesta cuando termine. |
+| `diplomacia.en_guerra` | `DIPLOMACIA_EN_GUERRA` | El acuerdo comercial no se firma ni se acepta con las dos Facciones en guerra. |
+| `diplomacia.ya_hay_acuerdo` | `DIPLOMACIA_YA_HAY_ACUERDO` | Ya hay un acuerdo comercial firmado entre las dos Facciones. |
+| `diplomacia.sin_acuerdo` | `DIPLOMACIA_SIN_ACUERDO` | No hay acuerdo comercial entre las dos Facciones que romper. |
 | `diplomacia.tributo_invalido` | `DIPLOMACIA_TRIBUTO_INVALIDO` | El tributo de un vasallaje es una cantidad por minuto de un recurso, no negativa. |
 
 ### La anexión y la fusión (sistema 5, tanda 5F; `ErrorPropuesta` del crate `politica`; comparten los demás rechazos con las relaciones y con el nombre de una Facción)
@@ -820,6 +833,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mision.ya_aceptada` | `MISION_YA_ACEPTADA` | Aceptar: el héroe ya la aceptó en este periodo. |
 | `mision.tope_semanal` | `MISION_TOPE_SEMANAL` | Aceptar: esa misión llegó a su tope de aceptaciones de esta semana en el tablón. |
 | `mision.catalogo_invalido` | `MISION_CATALOGO_INVALIDO` | `fijar_catalogo_misiones`: el catálogo no es válido (el mensaje dice por qué); no entra nada. |
+| `mision.unicas_invalidas` | `MISION_UNICAS_INVALIDAS` | `fijar_misiones_unicas`: el catálogo no es válido (el mensaje dice por qué: forma, previas, recompensas o un id que choca con una recurrente); no entra nada. |
+| `mision.unicas_falta` | `MISION_UNICAS_FALTA` | `fijar_misiones_unicas`: al catálogo le falta una misión del vigente (no se borra ninguna). |
+| `mision.unicas_cambia_de_dueno` | `MISION_UNICAS_CAMBIA_DE_DUENO` | `fijar_misiones_unicas`: una misión existente cambia de dueño (héroe, plaza o Facción). |
 | `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón: no es una plaza ni una Facción que exista. |
 | `tablon.eleccion_invalida` | `TABLON_ELECCION_INVALIDA` | Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración. |
 <!-- /rechazos -->

@@ -1426,7 +1426,7 @@ fn una_foto_con_un_heroe_dentro_de_un_pueblo_se_recupera_y_la_anterior_se_rechaz
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 10_000 });
     e.ok("neu", Comando::EntrarEnPueblo { pueblo, heroe: h });
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN78");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Pueblo(pueblo));
     assert_eq!(vuelta.nodos_reclamados.get(&e.cobre), Some(&e.plaza), "el nodo del pueblo se vuelve a reclamar al leer la foto");
@@ -1843,6 +1843,9 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     // La ganadera (2026-11-11), en la misma tierra: nace con el pie de cría de su corral.
     let id = comun::levantar_aldea_de(&mut e.n, "ana", plaza, Cultivo::Ganado).expect("hay sitio para la ganadera en la zona");
     let EstadoPueblo::EnObra { completa_en } = e.pueblo(id).estado else { panic!("con todo entregado, en obra") };
+    // Su obra dice su cultivo (2026-12-09): el cliente la pintaba como la de trigo.
+    let obra = nucleo::proyeccion::propios::obra_de_pueblo(&e.n, plaza, e.pueblo(id)).expect("la aldea en obra es una obra de mapa");
+    assert_eq!((obra.tipo, obra.cultivo.as_deref()), (contrato::v1::TipoObra::ObraAldea as i32, Some("ganado")));
     e.n.avanzar_hasta(completa_en + MIN);
     let p = e.pueblo(id);
     assert!(p.activo() && p.cultivo() == Some(Cultivo::Ganado));

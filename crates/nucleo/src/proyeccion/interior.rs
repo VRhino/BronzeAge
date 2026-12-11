@@ -14,7 +14,7 @@
 //! su huella); la prioridad de un edificio en cola es su puntuación, recortada a 32 bits; la fuente de una Leñera se nombra `parcela-<n>`; de los edificios fijos de un campamento (taberna, mercado...) el motor solo conoce sus viviendas y su edificio militar; las celdas de cada recinto van enteras con su
 //! `avance` (el cliente deduce las que están en pie y las que faltan) y el progreso de una mejora de recinto no se dibuja.
 
-use super::propios::{batalla_sobre, cantidades, celdas, constante, existencia, Espectador};
+use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, Espectador};
 use super::{ficha_de_asentamiento, ids, punto};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
@@ -104,7 +104,8 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         rotado: pieza.is_some_and(|x| x.rotado),
         semilla_saturada: pieza.is_some_and(|x| x.semilla_saturada),
         ancla_llena: pieza.is_some_and(|x| x.ancla_llena),
-        prioridad: (b.estado == EstadoEdificio::EnCola).then(|| u32::try_from(b.prioridad.max(0)).unwrap_or(u32::MAX)),
+        mejora_en_cola: b.mejora_en_cola.then(|| u32::from(b.nivel_interno) + 1),
+        prioridad: b.en_cola().then(|| u32::try_from(b.prioridad.max(0)).unwrap_or(u32::MAX)),
         pausado_por_almacen_lleno: b.pausado_por_almacen,
         danado: b.danado,
         buey: b.buey,
@@ -205,6 +206,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.ultima_caravana_creada_en_ms = e.comercio.ultima_caravana.get(&id).copied();
     p.caravanas_aparcadas_ids = e.comercio.flota.iter().filter(|c| c.estado == comercio::caravana::EstadoCaravana::Aparcada && c.anfitriona.is_some_and(|x| u64::from(x) == id)).map(|c| ids::caravana(c.id)).collect();
     p.flota_ids = e.comercio.flota.iter().filter(|c| u64::from(c.origen) == id).map(|c| ids::caravana(c.id)).collect();
+    p.carros_libres = e.comercio.carros_libres.get(&id).map_or_else(Vec::new, |l| l.iter().map(carro).collect());
 
     let duracion = datos.politicas.duracion_minutos * base::MS_POR_MINUTO;
     p.politicas_activas = eco
@@ -218,6 +220,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     let (mano, pueblos) = eco.mano_de_obra(datos);
     p.mano_de_obra = Some(pb::ManoDeObra { ratio_pesants: mano.pesants, ratio_artesanos: mano.artesanos, requeridos_pesants: mano.requeridos_pesants, requeridos_pueblos: pueblos, requeridos_artesanos: mano.requeridos_artesanos });
     p.extraccion_con_todos = Some(cantidades(n.extraccion_de_plaza(id)));
+    (p.espacio_comercio_usado, p.espacio_comercio_total) = n.espacio_de_comercio_de(id);
     p.insolvencia_ascenso = eco.aviso_solvencia.0.iter().map(|f| pb::Insolvencia { recurso: f.recurso.nombre().to_owned(), llega: f.llega, pide: f.pide }).collect();
     p.ocupacion_hasta_ms = a.ocupada_hasta;
     p.bandidos_reaparecen_en_ms = e.combate.reaparecen.get(&id).copied();
@@ -551,5 +554,17 @@ mod pruebas {
         aplicar(&mut vacio, &ahora, &todos_los_campos());
         assert_eq!(vacio.nivel, 3);
         assert_eq!((vacio.version, vacio.batalla_id), (4, None));
+    }
+
+    #[test]
+    fn una_mejora_en_cola_viaja_con_su_nivel_objetivo_y_su_prioridad_sin_ser_un_edificio_nuevo() {
+        let ciudad = crate::urbanismo::VistaCiudad { radio_ul: 0, piezas: vec![], calles: vec![], caminos: vec![], murallas: vec![] };
+        let mut b = asentamiento::edificio::Edificio::nuevo(4, asentamiento::catalogo::Tipo::Granero, EstadoEdificio::Activo);
+        b.prioridad = 900;
+        let sin = edificio(1, &b, &ciudad);
+        assert_eq!((sin.mejora_en_cola, sin.prioridad), (None, None));
+        b.mejora_en_cola = true;
+        let en_cola = edificio(1, &b, &ciudad);
+        assert_eq!((en_cola.estado, en_cola.mejora_en_cola, en_cola.prioridad), (pb::EstadoEdificio::EdificioActivo as i32, Some(2), Some(900)));
     }
 }

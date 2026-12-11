@@ -316,7 +316,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     }
     w.u64(edificios.len() as u64);
     for e in edificios {
-        let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, danado, fuente, pausado_por_almacen, buey, receta } = e;
+        let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, fuente, pausado_por_almacen, buey, receta } = e;
         w.u32(*id);
         w.u8(tipo_a_u8(*tipo));
         w.u8(estado_a_u8(*estado));
@@ -331,6 +331,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
             }
             None => w.bool(false),
         }
+        w.bool(*mejora_en_cola);
         w.bool(*danado);
         match fuente {
             None => w.u8(0),
@@ -442,6 +443,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         };
         let (completa_en, prioridad, nivel_interno) = (r.opt_i64()?, r.i64()?, r.u8()?);
         let mejora = if r.bool()? { Some(Mejora { nivel_objetivo: r.u8()?, completa_en: r.i64()? }) } else { None };
+        let mejora_en_cola = r.bool()?;
         let danado = r.bool()?;
         let fuente = match r.u8()? {
             0 => None,
@@ -450,7 +452,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         };
         let (pausado_por_almacen, buey) = (r.bool()?, r.bool()?);
         let receta = if r.bool()? { Some(recurso_de_u8(r.u8()?)?) } else { None };
-        edificios.push(Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, danado, fuente, pausado_por_almacen, buey, receta });
+        edificios.push(Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, fuente, pausado_por_almacen, buey, receta });
     }
     let mut pueblos = Vec::new();
     for _ in 0..r.cuenta()? {

@@ -313,5 +313,6 @@ message AlijoAbierto {
   string alijo_id = 2;
   sint64 cantidad = 3;
   sint64 cargado = 4;
-  string recurso = 5;                    // oro | madera | piedra | trigo
+  string recurso = 5;                    // oro | madera | piedra | trigo; vacío en un alijo de monedas (cantidad y cargado, 0)
+  sint64 monedas = 6;                    // monedas que cobra el héroe (alijo de monedas); 0 si trae un recurso
 }

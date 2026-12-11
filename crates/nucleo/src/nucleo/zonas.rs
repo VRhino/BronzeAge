@@ -41,8 +41,8 @@ pub(crate) struct Geografia {
 }
 
 impl Geografia {
-    pub(crate) fn de(mundo: Arc<Mundo>) -> Self {
-        Self { mapa: Mapa::de(&mundo), alijos: super::alijos::AlijosDelMundo::de(&mundo), cauces: super::rios::Cauces::de(&mundo), mundo }
+    pub(crate) fn de(mundo: Arc<Mundo>, monedas_de_un_trigo: i64) -> Self {
+        Self { mapa: Mapa::de(&mundo), alijos: super::alijos::AlijosDelMundo::de(&mundo, monedas_de_un_trigo), cauces: super::rios::Cauces::de(&mundo), mundo }
     }
 
     /// ¿Entraría en el cauce que se ve algo de `radio` levantado en `p`? (`ORILLA_RIO`, Economia_Construccion §14.3, decisión del autor del

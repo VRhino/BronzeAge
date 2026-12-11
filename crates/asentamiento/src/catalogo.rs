@@ -106,6 +106,8 @@ pub struct NivelInterno {
     pub produccion_base_trigo: Mil,
     pub cupo_caravanas: u32,
     pub cupo_carros: u32,
+    /// Lo que pueden tener apartado las órdenes de mercado de la plaza, en milésimas (solo el Mercado).
+    pub espacio_comercio: Mil,
     pub cupo_miradas: u32,
     /// Huella en celdas del trazado urbano (ancho, alto) si cambia con el nivel interno (hoy solo la Granja: 2×2, 2×3, 4×3, 6×6).
     pub tamano: Option<(i32, i32)>,
@@ -264,6 +266,7 @@ fn nivel_interno(v: &Value) -> NivelInterno {
         produccion_base_trigo: mil(f(v, "produccionBaseTrigo").unwrap_or(0.0)),
         cupo_caravanas: f(v, "cupoCaravanas").unwrap_or(0.0) as u32,
         cupo_carros: f(v, "cupoCarros").unwrap_or(0.0) as u32,
+        espacio_comercio: mil(f(v, "espacioComercio").unwrap_or(0.0)),
         cupo_miradas: f(v, "cupoMiradas").unwrap_or(0.0) as u32,
         tamano: v.get("tamano").and_then(|t| Some((f(t, "ancho")? as i32, f(t, "alto")? as i32))),
     }
@@ -426,6 +429,7 @@ mod pruebas {
         assert_eq!(c.tipo(Tipo::Cantera).produccion, Some((Recurso::Piedra, 10_000)));
         assert_eq!(c.tipo(Tipo::Lenera).produccion, Some((Recurso::Madera, 8_000)));
         assert_eq!(c.tipo(Tipo::Mercado).nivel(3).unwrap().cupo_carros, 18);
+        assert_eq!([1, 2, 3].map(|n| c.tipo(Tipo::Mercado).nivel(n).unwrap().espacio_comercio), [1_000_000, 3_000_000, 5_000_000], "el espacio de comercio del Mercado, en milésimas");
         // El ganado ya no es recurso: la Curtiduría cura piel (a la misma proporción de siempre) y la Maravilla pide 200 de piel.
         let cuero = c.tipo(Tipo::Curtiduria).nivel(1).unwrap().recetas.iter().find(|r| r.produce == Recurso::Cuero).unwrap();
         assert_eq!(cuero.consume_por_unidad, vec![(Recurso::Piel, 500)]);

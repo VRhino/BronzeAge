@@ -509,6 +509,7 @@ impl Nucleo {
 
     fn construir(a: Arranque, estado: Estado) -> Nucleo {
         let base_registro = estado.version;
+        let monedas_de_un_trigo = estado.reglas.economia.combate.alijo_de_un_trigo;
         let escritorio = Escritorio::nuevo(a.rutas.nodos());
         let mut n = Nucleo {
             estado,
@@ -518,7 +519,7 @@ impl Nucleo {
             mundo_hash: a.mundo_hash,
             semilla: a.semilla,
             generadores: Vec::new(),
-            geografia: a.mundo.map(|m| Arc::new(zonas::Geografia::de(m))),
+            geografia: a.mundo.map(|m| Arc::new(zonas::Geografia::de(m, monedas_de_un_trigo))),
             reloj: None,
             nombres: None,
             tr: Transicion::default(),
@@ -1249,6 +1250,11 @@ impl Nucleo {
                 Ok(false) => return Respuesta::sin_cambios(self.estado.version),
                 Err(r) => return r,
             },
+            Comando::FijarMisionesUnicas { catalogo } => match self.fijar_misiones_unicas(t, catalogo) {
+                Ok(true) => {}
+                Ok(false) => return Respuesta::sin_cambios(self.estado.version),
+                Err(r) => return r,
+            },
             Comando::AdoptarTecnologia { .. } => match self.ejecutar_adopcion(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
@@ -1282,6 +1288,10 @@ impl Nucleo {
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
             | Comando::MoverCarro { .. }
+            | Comando::QuitarCarro { .. }
+            | Comando::AsignarCarroLibre { .. }
+            | Comando::DestruirCarroLibre { .. }
+            | Comando::DisolverCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
@@ -1370,6 +1380,7 @@ impl Nucleo {
             | Comando::SalirDeAsentamiento { .. }
             | Comando::Guarnecer { .. }
             | Comando::VaciarCarro { .. }
+            | Comando::VolverABase { .. }
             | Comando::EntrarEnCampamento { .. } => match self.ejecutar_salidas(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
@@ -1447,6 +1458,8 @@ impl Nucleo {
             | Comando::DeclararGuerra { .. }
             | Comando::ProponerPaz { .. }
             | Comando::RomperRelacion { .. }
+            | Comando::ProponerAcuerdoComercial { .. }
+            | Comando::RomperAcuerdoComercial { .. }
             | Comando::RebelionVasallo { .. }
             | Comando::AdmitirOtrasFacciones { .. }
             | Comando::AlternarReabastecerAliados { .. } => match self.con_lo_politico(|n| n.ejecutar_diplomacia(t, p)) {

@@ -102,7 +102,6 @@ fn rechazo_de_obra(e: ErrorObra) -> (&'static str, &'static str) {
         ErrorObra::NoEstaEnCola => (OBRA_NO_ESTA_EN_COLA, "el edificio no está en la cola de obras"),
         ErrorObra::NoEstaEnObra => (OBRA_NO_ESTA_EN_CURSO, "el edificio no tiene obra en curso"),
         ErrorObra::NoEsMejorable => (OBRA_NO_MEJORABLE, "el edificio no se puede mejorar ahora"),
-        ErrorObra::SinCuadrilla => (OBRA_SIN_CUADRILLA, "no queda cuadrilla libre"),
     }
 }
 
@@ -674,9 +673,12 @@ impl Nucleo {
                 let plaza = self.estado.asentamientos.get_mut(&id).expect("existe");
                 let fuente = plaza.economia.edificio(*edificio).and_then(|e| e.fuente);
                 plaza.economia.quitar_de_cola(&datos, *edificio).map_err(rechazo_obra)?;
-                plaza.urbe.quitar(*edificio); // su pieza deja de ocupar suelo
-                self.liberar_fuente(id, fuente);
-                sucesos.push(EventoEco::Desencolada { id: *edificio });
+                // Una mejora quitada de la cola deja el edificio en pie: ni su pieza ni su fuente se tocan.
+                if plaza.economia.edificio(*edificio).is_none() {
+                    plaza.urbe.quitar(*edificio); // su pieza deja de ocupar suelo
+                    self.liberar_fuente(id, fuente);
+                    sucesos.push(EventoEco::Desencolada { id: *edificio });
+                }
             }
             Comando::CancelarConstruccion { edificio, .. } => {
                 let plaza = self.estado.asentamientos.get_mut(&id).expect("existe");
@@ -688,9 +690,10 @@ impl Nucleo {
             }
             Comando::MoverEnCola { edificio, arriba, .. } => {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
-                let antes: Vec<i64> = eco.edificios.iter().map(|e| e.prioridad).collect();
+                // a igual prioridad se mueve el sitio en la lista, no la prioridad: se compara el par
+                let antes: Vec<(u32, i64)> = eco.edificios.iter().map(|e| (e.id, e.prioridad)).collect();
                 eco.mover_en_cola(*edificio, *arriba).map_err(rechazo_obra)?;
-                if eco.edificios.iter().map(|e| e.prioridad).eq(antes) {
+                if eco.edificios.iter().map(|e| (e.id, e.prioridad)).eq(antes) {
                     return Err(sin_cambios());
                 }
                 sucesos.push(EventoEco::ColaReordenada);

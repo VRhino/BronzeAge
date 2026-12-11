@@ -198,6 +198,11 @@ fn propuesta_escribir(w: &mut Escritor, p: &Propuesta) {
             w.u32(*b);
             tributo_escribir(w, tributo);
         }
+        Clase::Comercio { a, b } => {
+            w.u8(3);
+            w.u32(*a);
+            w.u32(*b);
+        }
         Clase::Anexion { absorbente, absorbida } => {
             w.u8(1);
             w.u32(*absorbente);
@@ -229,6 +234,7 @@ fn propuesta_leer(r: &mut Lector) -> Result<Propuesta, ErrorFormato> {
         }
         1 => Clase::Anexion { absorbente: r.u32()?, absorbida: r.u32()? },
         2 => Clase::Fusion { a: r.u32()?, b: r.u32()?, nombre: r.texto()?, rey: r.u64()? },
+        3 => Clase::Comercio { a: r.u32()?, b: r.u32()? },
         _ => return Err(ErrorFormato("clase de propuesta desconocida")),
     };
     Ok(Propuesta { id, clase, propuesta_por: r.u64()?, creada_en: r.i64()?, expira_en: r.i64()? })
@@ -245,6 +251,12 @@ pub(crate) fn escribir(w: &mut Escritor, p: &Politica) {
     }
     w.u64(relaciones.iter().count() as u64);
     relaciones.iter().for_each(|x| relacion_escribir(w, x));
+    w.u64(relaciones.acuerdos().count() as u64);
+    for (a, b, desde) in relaciones.acuerdos() {
+        w.u32(a);
+        w.u32(b);
+        w.i64(desde);
+    }
     w.u64(propuestas.iter().count() as u64);
     propuestas.iter().for_each(|x| propuesta_escribir(w, x));
     w.u64(titulos.len() as u64);
@@ -260,11 +272,14 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Politica, ErrorFormato> {
     let facciones: Vec<Faccion> = (0..r.cuenta()?).map(|_| faccion_leer(r)).collect::<Result<_, _>>()?;
     let salidas = (0..r.cuenta()?).map(|_| Ok((r.u64()?, r.i64()?))).collect::<Result<_, ErrorFormato>>()?;
     let relaciones: Vec<RelacionPolitica> = (0..r.cuenta()?).map(|_| relacion_leer(r)).collect::<Result<_, _>>()?;
+    let acuerdos: Vec<(u32, u32, i64)> = (0..r.cuenta()?).map(|_| Ok((r.u32()?, r.u32()?, r.i64()?))).collect::<Result<_, ErrorFormato>>()?;
     let propuestas: Vec<Propuesta> = (0..r.cuenta()?).map(|_| propuesta_leer(r)).collect::<Result<_, _>>()?;
     let titulos = (0..r.cuenta()?)
         .map(|_| Ok(Titulo { id: TituloId::de_indice(u64::from(r.u8()?)).ok_or(ErrorFormato("título desconocido"))?, poseedor: r.u32()?, valor: r.i64()? }))
         .collect::<Result<_, ErrorFormato>>()?;
-    Ok(Politica { facciones: Facciones::desde(facciones, salidas), relaciones: Relaciones::desde(relaciones), propuestas: Propuestas::desde(propuestas), titulos, mayor_desaparecida: r.u32()? })
+    let mut relaciones = Relaciones::desde(relaciones);
+    acuerdos.into_iter().for_each(|(a, b, desde)| relaciones.firmar_acuerdo(a, b, desde));
+    Ok(Politica { facciones: Facciones::desde(facciones, salidas), relaciones, propuestas: Propuestas::desde(propuestas), titulos, mayor_desaparecida: r.u32()? })
 }
 
 #[cfg(test)]
@@ -290,14 +305,16 @@ mod pruebas {
         fs.otorgar(3, 40).unwrap();
         fs.dejar(40, 77, false).unwrap();
         let tributo = Some(Tributo { recurso: Recurso::Trigo, cantidad_por_minuto: 2_500 });
-        let relaciones = Relaciones::desde([
+        let mut relaciones = Relaciones::desde([
             RelacionPolitica { id: 50, tipo: TipoRelacion::Vasallaje, a: 1, b: 2, tributo, creada_en: 9, estado: EstadoRelacion::Activa, rota_por: None, rota_en: None, paz_propuesta_por: None },
             RelacionPolitica { id: 51, tipo: TipoRelacion::Alianza, a: 1, b: 3, tributo: None, creada_en: 9, estado: EstadoRelacion::Rota, rota_por: Some(3), rota_en: Some(12), paz_propuesta_por: Some(1) },
         ]);
+        relaciones.firmar_acuerdo(3, 2, 33);
         let propuestas = Propuestas::desde([
             Propuesta { id: 60, clase: Clase::Relacion { pacto: Pacto::Alianza, a: 2, b: 3, tributo }, propuesta_por: 20, creada_en: 1, expira_en: 2 },
             Propuesta { id: 61, clase: Clase::Anexion { absorbente: 1, absorbida: 2 }, propuesta_por: 10, creada_en: 1, expira_en: 2 },
             Propuesta { id: 62, clase: Clase::Fusion { a: 1, b: 3, nombre: "Argos".into(), rey: 10 }, propuesta_por: 10, creada_en: 1, expira_en: 2 },
+            Propuesta { id: 63, clase: Clase::Comercio { a: 1, b: 2 }, propuesta_por: 10, creada_en: 1, expira_en: 2 },
         ]);
         let titulos = vec![Titulo { id: TituloId::FaccionMasGrande, poseedor: 1, valor: 3 }, Titulo { id: TituloId::GranRey, poseedor: 2, valor: 1 }];
         let p = Politica { facciones: fs, relaciones, propuestas, titulos, mayor_desaparecida: 7 };

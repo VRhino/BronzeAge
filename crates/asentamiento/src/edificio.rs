@@ -37,6 +37,8 @@ pub struct Edificio {
     /// 1 en adelante.
     pub nivel_interno: u8,
     pub mejora: Option<Mejora>,
+    /// Hay una mejora al nivel siguiente pagada y esperando cuadrilla en la cola de obras (con la `prioridad` del edificio); no ocupa cuadrilla hasta que arranca.
+    pub mejora_en_cola: bool,
     /// Un saqueo lo dejó en cola para reconstruir.
     pub danado: bool,
     pub fuente: Option<Fuente>,
@@ -49,11 +51,16 @@ pub struct Edificio {
 
 impl Edificio {
     pub fn nuevo(id: u32, tipo: Tipo, estado: Estado) -> Self {
-        Self { id, tipo, estado, completa_en: None, prioridad: 0, nivel_interno: 1, mejora: None, danado: false, fuente: None, pausado_por_almacen: false, buey: false, receta: None }
+        Self { id, tipo, estado, completa_en: None, prioridad: 0, nivel_interno: 1, mejora: None, mejora_en_cola: false, danado: false, fuente: None, pausado_por_almacen: false, buey: false, receta: None }
     }
 
     pub fn activo(&self) -> bool {
         self.estado == Estado::Activo
+    }
+
+    /// Está en la cola de obras: un edificio pagado que espera cuadrilla o una mejora pagada que espera cuadrilla.
+    pub fn en_cola(&self) -> bool {
+        self.estado == Estado::EnCola || self.mejora_en_cola
     }
 
     /// Ocupa una cuadrilla: en obra (salvo reconstrucción tras saqueo) o mejorándose.
@@ -86,7 +93,7 @@ impl Edificios for [Edificio] {
         self.iter().filter(|e| e.ocupa_cuadrilla()).count()
     }
     fn en_cola(&self) -> usize {
-        self.iter().filter(|e| e.estado == Estado::EnCola).count()
+        self.iter().filter(|e| e.en_cola()).count()
     }
 }
 
@@ -104,5 +111,8 @@ mod pruebas {
         assert_eq!(v.cuadrillas_ocupadas(), 1, "la reconstrucción tras saqueo no ocupa cuadrilla");
         assert_eq!((v.activos(Tipo::Granja), v.en_cualquier_estado(Tipo::Vivienda), v.activos(Tipo::Vivienda)), (1, 1, 0));
         assert!(v.hay_activo_con_nivel(Tipo::Granja, 1) && !v.hay_activo_con_nivel(Tipo::Granja, 2));
+        v[1].mejora = None;
+        v[1].mejora_en_cola = true;
+        assert_eq!((v.cuadrillas_ocupadas(), v.en_cola()), (0, 1), "una mejora en cola cuenta en la cola pero no ocupa cuadrilla");
     }
 }
