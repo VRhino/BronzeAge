@@ -43,8 +43,8 @@ fn marcha_y_llegada_exactas() {
     assert_eq!(eventos(&n), vec![("jugador.marcha_fijada".to_string(), 0, id), ("ejercito.llega".to_string(), 16_000, id)], "la orden cuenta la marcha y el reloj la llegada");
     // Los víveres pasaron a ritmo de acampada en el instante de la llegada, sin saltos.
     let v = e.columna.viveres;
-    assert_eq!((v.t0, v.por_minuto), (16_000, -1), "acampada, un héroe solo come 0,05 × ¼ × ⅒ = 1,25 por minuto, que redondea a 1");
-    assert_eq!(v.valor_en(16_000), Ritmo { valor_en_t0: 35_000, t0: 0, por_minuto: -13, maximo: None, minimo: None }.valor_en(16_000), "en marcha come 0,05 × ¼ = 12,5 por minuto, que redondea a 13");
+    assert_eq!((v.t0, v.por_minuto), (16_000, -1), "acampada, un héroe solo come 0,05 × ½ × 1/20 = 1,25 por minuto, que redondea a 1");
+    assert_eq!(v.valor_en(16_000), Ritmo { valor_en_t0: 35_000, t0: 0, por_minuto: -25, maximo: None, minimo: None }.valor_en(16_000), "en marcha come 0,05 × ½ = 25 por minuto");
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn los_viveres_son_un_ritmo_con_eventos_de_umbral() {
     let r = n.aplicar_en(0, marchar("ana", "m1", id, c(50, 1)));
     assert!(r.aceptada());
     let plan = n.estado().ejercitos[&id].plan.clone();
-    let ritmo = Ritmo { valor_en_t0: 500, t0: 0, por_minuto: -13, maximo: Some(35_000), minimo: Some(0) };
+    let ritmo = Ritmo { valor_en_t0: 500, t0: 0, por_minuto: -25, maximo: Some(35_000), minimo: Some(0) };
     let (bajo, cero) = (ritmo.instante_de_valor(350, 0).unwrap(), ritmo.instante_de_valor(0, 0).unwrap());
     assert!(cero < plan.fin().unwrap(), "se queda sin víveres antes de llegar");
 
@@ -441,7 +441,7 @@ fn el_orden_de_los_eventos_del_mismo_instante_respeta_la_prioridad() {
     let mut ar = arranque(reticula(12, 12));
     ar.reglas.viveres_bajos_pct = 0;
     let mut n = Nucleo::nuevo(ar);
-    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 400, 13).unwrap(); // 13 milésimas de víveres a 13 por minuto: se acaban a los 60 s; el plan de 3 espaciados a 0,4 u/s dura 60 s
+    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 400, 25).unwrap(); // 25 milésimas de víveres a 25 por minuto: se acaban a los 60 s; el plan de 3 espaciados a 0,4 u/s dura 60 s
     n.aplicar_en(0, marchar("ana", "m1", id, c(4, 1)));
     assert_eq!(n.estado().ejercitos[&id].plan.fin(), Some(60_000));
     n.avanzar_hasta(70_000);

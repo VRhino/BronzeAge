@@ -94,9 +94,6 @@ impl X {
     fn hechos(&self, codigo: &str) -> Vec<String> {
         self.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).filter_map(|e| e.valores.iter().find(|(k, _)| *k == "mision").map(|(_, v)| format!("{v:?}"))).collect()
     }
-    fn oro_personal(&self, h: u64) -> i64 {
-        self.n.heroe(h).unwrap().almacen_personal.get(&Recurso::Oro).copied().unwrap_or(0)
-    }
 }
 
 fn reclamar(heroe: u64, dueno: Dueno, mision: &str) -> Comando {
@@ -104,7 +101,7 @@ fn reclamar(heroe: u64, dueno: Dueno, mision: &str) -> Comando {
 }
 
 #[test]
-fn el_heroe_cumple_su_cadena_en_origen_y_reclama_el_oro_una_vez() {
+fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     let m = con_mundo!();
     let mut x = X { n: nucleo(m), cuenta: 0 };
     let h = x.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
@@ -130,9 +127,8 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_el_oro_una_vez() {
     assert_eq!(x.rechazo("beto", reclamar(h, d, "H1")), rechazos::NO_AUTORIZADO);
     assert_eq!(x.rechazo("ana", reclamar(h, d, "H2")), rechazos::MISION_NO_CUMPLIDA);
     assert_eq!(x.rechazo("ana", reclamar(h, d, "A2")), rechazos::MISION_DESCONOCIDA, "A2 es de una plaza, no de un héroe");
-    let antes = x.oro_personal(h);
     x.ok("ana", reclamar(h, d, "H1"));
-    assert_eq!(x.oro_personal(h), antes + 10 * UNIDAD, "10 de oro al almacén personal");
+    assert_eq!(x.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::MiliciaLanceros).map(|e| e.cantidad), Some(25), "una milicia de lanceros completa, suya");
     assert_eq!(x.rechazo("ana", reclamar(h, d, "H1")), rechazos::MISION_YA_RECLAMADA);
     assert_eq!(x.hechos("mision.reclamada").len(), 1);
     // La proyección (Misiones §5): las activas con su avance, las cumplidas y las reclamadas, en el orden del catálogo; las que esperan a su previa no viajan.
