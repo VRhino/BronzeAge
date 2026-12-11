@@ -610,7 +610,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `escuadra.cantidad_invalida` | `ESCUADRA_CANTIDAD_INVALIDA` | — |
 | `combate.sin_faccion` | `COMBATE_SIN_FACCION` | — |
 | `combate.sin_atacantes` | `COMBATE_SIN_ATACANTES` | — |
-| `combate.solo_un_ejercito` | `COMBATE_SOLO_UN_EJERCITO` | — |
+| `combate.solo_un_ejercito` | `COMBATE_SOLO_UN_EJERCITO` | — (desde el 2026-12-11 también al atacar una caravana: solo un ejército inicia una batalla de caravana) |
 | `combate.caravana_adjunta` | `COMBATE_CARAVANA_ADJUNTA` | — |
 | `combate.plaza_protegida` | `COMBATE_PLAZA_PROTEGIDA` | — |
 | `combate.plaza_propia` | `COMBATE_PLAZA_PROPIA` | — |
@@ -640,7 +640,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `batalla.lado_obligatorio` | `BATALLA_LADO_OBLIGATORIO` | En una persecución hay que elegir bando. |
 | `batalla.nadie_ayuda_a_bandidos` | `BATALLA_NADIE_AYUDA_A_BANDIDOS` | Contra un campamento de bandidos solo se ataca. |
 | `batalla.sin_faccion` | `BATALLA_SIN_FACCION` | Hace falta Facción para unirse a un asedio, una caravana, un pueblo o una avanzada. |
-| `batalla.no_combate_aqui` | `BATALLA_NO_COMBATE_AQUI` | Su Facción no combate aquí (en una caravana, si el Rey atacante no admite a otras Facciones). |
+| `batalla.no_combate_aqui` | `BATALLA_NO_COMBATE_AQUI` | Su Facción no combate aquí (en una batalla de caravana, desde el 2026-12-11, la suya no es amiga —misma, aliada, vasalla, señora o vasalla de la misma señora— de la de ninguno de los dos bandos). |
+| `batalla.lleva_caravanas` | `BATALLA_LLEVA_CARAVANAS` | `unirse_a_batalla` a una batalla de caravana con un ejército que lleva caravanas (diseño de las batallas de caravana, Víctor, 2026-12-11). |
 | `batalla.lado_distinto` | `BATALLA_LADO_DISTINTO` | Pidió un bando distinto del que le toca (el mensaje dice cuál). |
 | `batalla.no_puede_cancelar` | `BATALLA_NO_PUEDE_CANCELAR` | Solo quien la inició la cancela, y antes de que empiece la partida. |
 | `batalla.ya_empezada` | `BATALLA_YA_EMPEZADA` | `bajarse_de_batalla` con la partida ya empezada: se sale desde dentro y la salida la cuenta el servidor de batalla (2026-11-16). |
@@ -656,7 +657,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `batalla.no_combate` | `BATALLA_NO_COMBATE` | La salida nombra a un héroe que no combate en esta batalla. |
 | `batalla.salida_invalida` | `BATALLA_SALIDA_INVALIDA` | La salida trae una escuadra que no es del héroe, repetida o que no cierra sobre lo autorizado. |
 | `batalla.salida_incompleta` | `BATALLA_SALIDA_INCOMPLETA` | La salida de una partida en curso omite alguna de las escuadras autorizadas del héroe (Batalla_Unity_Ciclo §8.4). |
-| `batalla.resultado_invalido` | `BATALLA_RESULTADO_INVALIDO` | El checklist de §8.5 rechaza el resultado entero (el mensaje dice cuál de sus puntos). |
+| `batalla.resultado_invalido` | `BATALLA_RESULTADO_INVALIDO` | El checklist de §8.5 rechaza el resultado entero (el mensaje dice cuál de sus puntos). Desde el 2026-12-11, en una batalla de caravana: un carro sin nombrar, sin bando, desconocido o repetido en `objetivos`; un empate fuera de una caravana o con una razón que no es tiempo agotado ni todos asegurados; `todos_asegurados` o el tiempo agotado de una caravana sin `empate`; una rendición fuera de una caravana o con empate. |
 | `batalla.otro_resultado` | `BATALLA_OTRO_RESULTADO` | «Ya se aplicó con otro resultado» (409). |
 
 ### La Facción, la ciudadanía y la residencia (sistema 5, tanda 5B; `ErrorFaccion` y `ErrorResidencia` del crate `politica`)
