@@ -539,6 +539,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `administracion:dar_suministro` | `DarSuministro` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_controlador` | `FijarControlador` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_catalogo_misiones` | `FijarCatalogoMisiones` | administración | el catálogo de las misiones recurrentes en caliente (Misiones_Recurrentes §6); la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
+| `fijar_misiones_unicas` | `FijarMisionesUnicas` | administración | el catálogo de las misiones únicas (H, A, F) en caliente: se modifican y se crean, no se borran (`mision.unicas_invalidas`, `mision.unicas_falta`, `mision.unicas_cambia_de_dueno`) |
 | `administracion:dar_monedas` | `DarMonedas` | administración | solo pruebas (2026-11-16): monedas a un héroe; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:dar_fondo_monedas` | `DarFondoMonedas` | administración | solo pruebas (2026-11-16): el fondo de monedas de una plaza; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:colocar_aeda` | `ColocarAeda` | administración | solo pruebas (2026-11-16): un Aeda itinerante parado en una plaza o un residente; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |

@@ -356,7 +356,7 @@ mod pruebas {
         assert_eq!(r.misiones[f4 as usize].previa, r.buscar(ClaseDueno::Faccion, "F3"));
         assert!(r.misiones[r.buscar(ClaseDueno::Asentamiento, "A1").unwrap() as usize].habilitada, "la A1 se activa con la aldea agrícola");
         let h1 = &r.misiones[r.buscar(ClaseDueno::Heroe, "H1").unwrap() as usize].recompensa;
-        assert_eq!(*h1, Recompensa { fija: None, lista: vec![Elemento::Oro(10 * UNIDAD)] });
+        assert_eq!(*h1, Recompensa { fija: None, lista: vec![Elemento::Tropa(militar::catalogo::Tropa::MiliciaLanceros, 25)] }, "la primera tropa: una milicia de lanceros completa");
         let a4 = &r.misiones[r.buscar(ClaseDueno::Asentamiento, "A4").unwrap() as usize].recompensa;
         assert_eq!(a4.fija, Some(Fija::Participacion(10)), "las cadenas de plaza empiezan con 10 de participación");
         let f1 = &r.misiones[r.buscar(ClaseDueno::Faccion, "F1").unwrap() as usize].recompensa;
