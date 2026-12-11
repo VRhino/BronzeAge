@@ -3,7 +3,7 @@
 //!
 //! El lanzador lo arranca con `--batalla <uuid> --lanzador 127.0.0.1:<p> --puerto <n>`. Se conecta a ese socket, lee el ticket y la asignación (`MensajeParaProcesoDeBatalla`,
 //! delimitados), manda `inicio`, espera `--espera-ms` (200 por defecto) y manda el `resultado`: nadie muere, todos los héroes participan y sobreviven, y gana el defensor por tiempo
-//! agotado (la experiencia la pone el motor, D7). Sale cuando el núcleo le acusa el resultado. Con `--sin-resultado`, sale tras el inicio sin mandarlo.
+//! agotado (en una batalla de caravana, empate por tiempo agotado con cada carro en su bando) (la experiencia la pone el motor, D7). Sale cuando el núcleo le acusa el resultado. Con `--sin-resultado`, sale tras el inicio sin mandarlo.
 
 use std::{collections::BTreeSet, time::Duration};
 
@@ -29,6 +29,12 @@ fn resultado(t: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionBatalla],
     let mut vistas = BTreeSet::new();
     let escuadras = participantes.iter().flat_map(|p| &p.escuadras).chain(lados.iter().filter_map(|b| b.as_ref()).flat_map(|b| &b.escuadras_sin_heroe)).filter(|e| vistas.insert(e.squad_id.clone()));
     let duracion = t.reglas.as_ref().map_or(60_000, |r| i64::from(r.duracion_maxima_segundos) * 1000);
+    // En una batalla de caravana nadie mueve un carro: cada uno se queda con su bando y la partida acaba en empate por tiempo agotado.
+    let caravanas = match t.contexto_estrategico.as_ref().and_then(|c| c.tipo.as_ref()) {
+        Some(pb::contexto_estrategico::Tipo::Caravana(c)) => c.caravanas.clone(),
+        _ => vec![],
+    };
+    let empate = !caravanas.is_empty();
     pb::BattleResult {
         schema_version: SCHEMA_VERSION,
         battle_id: t.battle_id.clone(),
@@ -37,9 +43,9 @@ fn resultado(t: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionBatalla],
         intento_asignacion_id: a.intento_asignacion_id.clone(),
         inicio_ms: inicio,
         fin_ms: (inicio + 1).max(ahora_ms()).min(inicio + duracion),
-        ganador: pb::LadoId::Defensor as i32,
+        ganador: if empate { pb::LadoId::LadoNoEspecificado } else { pb::LadoId::Defensor } as i32,
         razon: pb::RazonVictoria::TiempoAgotado as i32,
-        objetivos: vec![],
+        objetivos: caravanas.iter().flat_map(|k| k.carros.iter().map(|x| pb::ObjetivoResultado { objetivo_id: x.carro_id.clone(), capturado_por: Some(k.lado) })).collect(),
         por_escuadra: escuadras
             .map(|e| pb::ResultadoEscuadra { squad_id: e.squad_id.clone(), desplegados: e.efectivos_autorizados, supervivientes_al_cierre: e.efectivos_autorizados, muertos: 0 })
             .collect(),
@@ -49,7 +55,7 @@ fn resultado(t: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionBatalla],
             .collect(),
         version_servidor: format!("batalla-de-mentira {}", env!("CARGO_PKG_VERSION")),
         carros_perdidos: vec![],
-        empate: false,
+        empate,
     }
 }
 

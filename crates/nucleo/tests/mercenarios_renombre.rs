@@ -853,7 +853,11 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
         fin: 61_000,
         ganador,
         razon: Razon::ObjetivosCapturados,
-        objetivos: vec![("bandera".into(), Some(ganador))],
+        // En una batalla de caravana, un objetivo por carro (todos para el ganador); si no, una bandera.
+        objetivos: match &b.ticket.contexto {
+            combate::ciclo::Contexto::Caravana { caravanas, .. } => caravanas.iter().flat_map(|k| (0..k.carros).map(move |i| (format!("car-{}:{i}", k.id), Some(ganador)))).collect(),
+            _ => vec![("bandera".into(), Some(ganador))],
+        },
         por_escuadra: b
             .escuadras_de()
             .map(|e| {

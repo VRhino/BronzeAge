@@ -116,7 +116,6 @@ pub struct Efectos {
     pub heridos: Vec<HeroeId>,
     pub escuadras: Vec<EfectoEscuadra>,
     pub heroes: Vec<EfectoHeroe>,
-    pub carros_perdidos: Vec<(CaravanaId, usize)>, // en desuso: lo quita la pieza de aplicar (siempre vacío)
     /// Batalla de caravana: por cada carro, su caravana, su posición en su lista y el bando que se lo queda.
     pub carros: Vec<(CaravanaId, usize, Lado)>,
     /// Empate: nadie gana ni sale herido (`ganador` es relleno); la experiencia es la de ganar, para todos.
@@ -233,7 +232,6 @@ impl Batalla {
             heridos,
             escuadras: res.por_escuadra.iter().map(|e| EfectoEscuadra { escuadra: e.escuadra, cantidad: e.supervivientes_al_cierre, victoria: entraron.get(&e.escuadra).map(|&l| gana(l)) }).collect(),
             heroes: res.por_heroe.iter().map(|h| EfectoHeroe { heroe: h.heroe, victoria: h.participo.then(|| self.lado_de(h.heroe).is_some_and(gana)) }).collect(),
-            carros_perdidos: vec![], // en desuso: lo quita la pieza de aplicar
             carros: self.carros(res).expect("el resultado ya está validado"),
             empate: res.empate,
             soltar: self.escuadras_con_candado(),

@@ -111,7 +111,11 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado, muertos: i64) -> ResultadoDeBat
         fin: 61_000,
         ganador,
         razon: Razon::ObjetivosCapturados,
-        objetivos: vec![("bandera".into(), Some(ganador))],
+        // En una batalla de caravana, un objetivo por carro (todos para el ganador); si no, una bandera.
+        objetivos: match &b.ticket.contexto {
+            combate::ciclo::Contexto::Caravana { caravanas, .. } => caravanas.iter().flat_map(|k| (0..k.carros).map(move |i| (format!("car-{}:{i}", k.id), Some(ganador)))).collect(),
+            _ => vec![("bandera".into(), Some(ganador))],
+        },
         por_escuadra: b
             .escuadras_de()
             .map(|e| {
@@ -509,7 +513,7 @@ fn el_ciclo_completo_con_los_cinco_mensajes_sus_rechazos_y_su_idempotencia() {
     assert_eq!(malo(&mut x, "r6", &|r| r.por_escuadra[0].muertos += 1), rechazos::BATALLA_RESULTADO_INVALIDO, "no cierra sobre lo autorizado");
     assert_eq!(malo(&mut x, "r7", &|r| (r.razon, r.ganador) = (Razon::TiempoAgotado, Lado::Atacante)), rechazos::BATALLA_RESULTADO_INVALIDO);
     assert_eq!(malo(&mut x, "r8", &|r| r.fin = r.inicio + 15 * MIN + 1), rechazos::BATALLA_RESULTADO_INVALIDO, "dura más que la duración máxima");
-    assert_eq!(malo(&mut x, "r10", &|r| r.carros_perdidos = vec!["1:0".into()]), rechazos::BATALLA_RESULTADO_INVALIDO, "no hay carros que perder fuera de una caravana");
+    assert_eq!(malo(&mut x, "r10", &|r| r.empate = true), rechazos::BATALLA_RESULTADO_INVALIDO, "no hay empate fuera de una batalla de caravana");
     let r = x.n.aplicar_en(14 * MIN, Peticion::nueva("ana", "r11", Comando::AplicarResultado { batalla: id, resultado: bueno.clone() }));
     assert_eq!(codigo(&r), rechazos::BATALLA_SIN_CREDENCIAL);
 
@@ -1953,7 +1957,7 @@ fn una_caravana_atacada_por_un_humano_se_juega_en_unity_y_unity_dice_que_carros_
     res.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Atacante))];
     // Un carro que no existe se rechaza entero.
     let mut mala = res.clone();
-    mala.carros_perdidos = vec![format!("{ca}:2")];
+    mala.objetivos.push((format!("car-{ca}:2"), Some(Lado::Atacante)));
     assert_eq!(rechazado(&mut e.n, t + MIN, "mala", Comando::AplicarResultado { batalla: id, resultado: mala }), rechazos::BATALLA_RESULTADO_INVALIDO);
     assert!(aplicar(&mut e.n, t + 2 * MIN, "res", id, res).aceptada());
     let k = e.n.caravana(ca).unwrap();
@@ -2267,13 +2271,13 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
         }
         assert_eq!(hechos(&e.n, "batalla.abierta").len(), 1);
 
-        // El resultado se rechaza entero si nombra un carro sin caravana (el formato viejo), de una caravana que no está en juego o que la caravana no tiene (la 1 solo lleva uno).
+        // El resultado se rechaza entero si un objetivo nombra un carro sin caravana, de una caravana que no está en juego, que la caravana no tiene (la 1 solo lleva uno), mal escrito o repetido.
         let t = e.n.ahora() + MIN;
         en_curso(&mut e.n, id, t, &[col.1]);
-        for (k, carro) in ["0".to_string(), format!("{}:0", ca2 + 1_000), format!("{ca1}:1"), format!("{ca2}:2"), format!("{ca2}:1"), format!("{ca2}:x")].into_iter().enumerate() {
+        for (k, carro) in ["0".to_string(), format!("car-{}:0", ca2 + 1_000), format!("car-{ca1}:1"), format!("car-{ca2}:2"), format!("car-{ca2}:1"), format!("car-{ca2}:x")].into_iter().enumerate() {
             let mut mala = resultado(&e.n, id, Lado::Atacante, 5);
-            // El último es válido por sí solo pero repetido con otro igual.
-            mala.carros_perdidos = if k == 4 { vec![carro.clone(), carro] } else { vec![carro] };
+            // El quinto es un carro válido, pero repetido: el resultado ya los nombra todos.
+            mala.objetivos.push((carro, Some(Lado::Atacante)));
             assert_eq!(rechazado(&mut e.n, t + (k as i64 + 1) * 1_000, &format!("mala{k}"), Comando::AplicarResultado { batalla: id, resultado: mala }), rechazos::BATALLA_RESULTADO_INVALIDO, "caso {k}");
         }
 
@@ -2900,8 +2904,9 @@ fn con_unity_el_acoso_que_ganan_los_bandidos_se_lleva_tambien_la_caravana_de_fun
     let id = e.n.batallas().next().expect("una batalla de Unity").id;
     let t = e.n.ahora() + MIN;
     en_curso(&mut e.n, id, t, &[col.1]);
-    let mut res = resultado(&e.n, id, Lado::Atacante, 5);
-    res.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Atacante))];
+    // El ticket lleva la de Fundación junto a la comercial; el resultado nombra los dos carros para los bandidos.
+    let res = resultado(&e.n, id, Lado::Atacante, 5);
+    assert_eq!(res.objetivos.len(), 2);
     assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
     assert!(e.n.estado().fundacion.de_columna(col.0).is_none(), "los bandidos se la llevan");
     assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);

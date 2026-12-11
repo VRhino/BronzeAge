@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "combate"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "lanzador"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "acceso",
  "base",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.95.0"
+version = "0.96.0"
 dependencies = [
  "asentamiento",
  "base",

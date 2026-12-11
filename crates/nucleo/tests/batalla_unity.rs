@@ -354,6 +354,11 @@ fn resultado_de(ticket: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionB
         .collect();
     let sin_heroe = [ticket.atacante.as_ref().unwrap(), ticket.defensor.as_ref().unwrap()].into_iter().flat_map(|b| &b.escuadras_sin_heroe);
     let escuadras = participantes.iter().flat_map(|p| &p.escuadras).chain(sin_heroe);
+    // En una batalla de caravana, un objetivo por carro del ticket para el ganador; si no, una bandera.
+    let objetivos = match ticket.contexto_estrategico.as_ref().and_then(|c| c.tipo.as_ref()) {
+        Some(pb::contexto_estrategico::Tipo::Caravana(c)) => c.caravanas.iter().flat_map(|k| &k.carros).map(|x| x.carro_id.clone()).collect(),
+        _ => vec!["bandera".to_string()],
+    };
     de_srv::Cuerpo::Resultado(pb::BattleResult {
         schema_version: 1,
         battle_id: ticket.battle_id.clone(),
@@ -364,7 +369,7 @@ fn resultado_de(ticket: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionB
         fin_ms: 61_000,
         ganador: ganador as i32,
         razon: pb::RazonVictoria::ObjetivosCapturados as i32,
-        objetivos: vec![pb::ObjetivoResultado { objetivo_id: "bandera".into(), capturado_por: Some(ganador as i32) }],
+        objetivos: objetivos.into_iter().map(|objetivo_id| pb::ObjetivoResultado { objetivo_id, capturado_por: Some(ganador as i32) }).collect(),
         por_escuadra: escuadras.map(|e| pb::ResultadoEscuadra { squad_id: e.squad_id.clone(), desplegados: e.efectivos_autorizados, supervivientes_al_cierre: e.efectivos_autorizados - 1, muertos: 1 }).collect(),
         por_heroe: participantes.iter().map(|p| pb::ResultadoHeroe { heroe_id: p.heroe_id.clone(), participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
