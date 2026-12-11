@@ -272,6 +272,8 @@ impl Nucleo {
             | Comando::SacarDelAlmacenPersonal { .. }
             | Comando::ReclamarCaravana { .. }
             | Comando::SoltarCaravana { .. }
+            | Comando::LlamarCaravanaACasa { .. }
+            | Comando::ResponderLlamadaDeCaravana { .. }
             | Comando::ResponderSolicitud { .. }
             | Comando::CancelarSolicitud { .. }
             | Comando::DejarFaccion { .. }

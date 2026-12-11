@@ -356,6 +356,8 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `fundar` | `Fundar` | el Líder de la columna | con la Caravana de Fundación (`fundacion.sin_caravana`) y Facción |
 | `marchar_a` | `MarcharA` | el Líder de la columna | a bordo, no desde dentro de un lugar (`heroe.dentro_de_un_lugar`), no una formación (`columna.en_formacion`) |
 | `soltar_caravana` | `SoltarCaravana` | el Líder de la columna | el héroe va en ella; la caravana adjunta, con la columna dentro de una plaza de su Facción (`caravana.soltar_solo_dentro`): queda aparcada; en su origen vuelve a la flota, `disponible` (2026-12-02) |
+| `llamar_caravana_a_casa` | `LlamarCaravanaACasa` | el Gobernador, el Tesorero o el Maestro de Caravanas de la plaza de origen, residente, esté donde esté | solo la caravana comercial (`caravana.no_es_comercial`); no en casa (`caravana.ya_en_casa`) ni en una ruta o encargo en marcha (`caravana.en_ruta`); aparcada en otra plaza, sale ya; adjunta, pregunta al Líder (`caravana.llamada_pendiente` si ya hay una) o, si llama el Líder, se entrega (2026-12-11) |
+| `responder_llamada_de_caravana` | `ResponderLlamadaDeCaravana` | la cuenta del héroe | el Líder de la columna a la que va adjunta, con la pregunta viva (`caravana.sin_llamada`, `columna.solo_el_lider`) |
 
 **La cuenta del héroe**
 

@@ -288,32 +288,43 @@ impl Nucleo {
             }
             Comando::EnviarCaravanaAlOrigen { caravana } => {
                 let (i, origen) = self.caravana_de_orden(p, *caravana)?;
-                let c = &self.estado.comercio.flota[i];
-                if c.estado != EstadoCaravana::Aparcada {
-                    return Err(de_caravana(ErrorCaravana::NoAparcada));
-                }
-                let posicion = self.estado.asentamientos[&origen].posicion;
-                if c.contenido.is_empty() {
-                    // Vacía: queda `disponible` en su origen al instante, sin viaje.
-                    self.estado.comercio.flota[i].enviar_al_origen(posicion, None).map_err(de_caravana)?;
-                    self.emitir_comercio(t, EventoComercio::CaravanaEnviadaAlOrigen { caravana: *caravana }, vec![origen], &[]);
-                    self.reparto_de_plaza(origen, t);
-                    return Ok(None);
-                }
-                // Con carga: vuelve viajando desde la plaza que la hospeda, sin atracción de la red ni peajes, y vuelca lo que lleva al llegar.
-                let anfitriona = c.anfitriona.map(u64::from).and_then(|a| self.estado.asentamientos.get(&a)).map(|a| a.posicion).ok_or_else(|| de_caravana(ErrorCaravana::NoAparcada))?;
-                let Some((plan, camino)) = self.plan_de_regreso(*caravana, anfitriona, t) else { return Err(de_caravana(ErrorCaravana::SinRuta)) };
-                self.estado.comercio.flota[i].enviar_al_origen(posicion, Some(plan.clone())).map_err(de_caravana)?;
-                let c = &mut self.estado.comercio.flota[i];
-                (c.ruta, c.costes, c.posicion) = (camino.puntos, camino.costes, anfitriona);
-                self.instalar_plan(*caravana, plan);
-                self.emitir_comercio(t, EventoComercio::CaravanaEnviadaAlOrigen { caravana: *caravana }, vec![origen], &[]);
+                self.enviar_aparcada_al_origen(t, *caravana, i, origen)?;
                 Ok(None)
             }
             Comando::EntregarDeCaravana { ejercito, caravana, acuerdo } => self.entregar_de_caravana(t, p, *ejercito, *caravana, *acuerdo),
             Comando::AdjuntarCaravana { caravana, ejercito } => self.adjuntar_caravana(t, p, *caravana, *ejercito),
             _ => unreachable!("solo se llama con órdenes de la flota"),
         }
+    }
+
+    /// Manda al origen la caravana `caravana` (en la posición `i` de la flota, con `origen` ya comprobado) que está aparcada. Vacía, queda `disponible` en su origen al instante; con carga, vuelve
+    /// viajando desde la plaza que la hospeda, sin atracción de la red ni peajes, y vuelca lo que lleva al llegar. Sin camino por tierra, `caravana.sin_ruta`.
+    pub(super) fn enviar_aparcada_al_origen(&mut self, t: Instante, caravana: u64, i: usize, origen: u64) -> Result<(), Respuesta> {
+        let v = self.estado.version;
+        let de_caravana = |e: ErrorCaravana| {
+            let (c, m) = rechazo_de_caravana(e);
+            Respuesta::rechazo(c, m, v)
+        };
+        let c = &self.estado.comercio.flota[i];
+        if c.estado != EstadoCaravana::Aparcada {
+            return Err(de_caravana(ErrorCaravana::NoAparcada));
+        }
+        let posicion = self.estado.asentamientos[&origen].posicion;
+        if c.contenido.is_empty() {
+            // Vacía: queda `disponible` en su origen al instante, sin viaje.
+            self.estado.comercio.flota[i].enviar_al_origen(posicion, None).map_err(de_caravana)?;
+            self.emitir_comercio(t, EventoComercio::CaravanaEnviadaAlOrigen { caravana }, vec![origen], &[]);
+            self.reparto_de_plaza(origen, t);
+            return Ok(());
+        }
+        let anfitriona = c.anfitriona.map(u64::from).and_then(|a| self.estado.asentamientos.get(&a)).map(|a| a.posicion).ok_or_else(|| de_caravana(ErrorCaravana::NoAparcada))?;
+        let Some((plan, camino)) = self.plan_de_regreso(caravana, anfitriona, t) else { return Err(de_caravana(ErrorCaravana::SinRuta)) };
+        self.estado.comercio.flota[i].enviar_al_origen(posicion, Some(plan.clone())).map_err(de_caravana)?;
+        let c = &mut self.estado.comercio.flota[i];
+        (c.ruta, c.costes, c.posicion) = (camino.puntos, camino.costes, anfitriona);
+        self.instalar_plan(caravana, plan);
+        self.emitir_comercio(t, EventoComercio::CaravanaEnviadaAlOrigen { caravana }, vec![origen], &[]);
+        Ok(())
     }
 
     /// `prepararCaravana` (§5.6): valida con el crate sobre una copia, reserva la carga del almacén y deja la caravana `preparando` hasta
@@ -574,6 +585,7 @@ impl Nucleo {
         // Sus mercenarios salen al mapa donde estaba, como los soldados de su escolta que sobreviven (Peticiones del playtest 2026-12-07, §7).
         self.sacar_mercenarios(t, id, Sale::AlMapa);
         let c = self.estado.comercio.flota.remove(i);
+        self.estado.comercio.llamadas.remove(&id);
         self.tr.tocar(Clase::Caravana, id);
         self.devolver_escolta(&c.escolta);
         let de_la_columna = self.soltar_de_columnas(id);

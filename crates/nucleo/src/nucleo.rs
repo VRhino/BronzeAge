@@ -78,6 +78,7 @@ mod flota;
 mod heroes;
 mod inspecciones;
 mod interiores;
+mod llamadas;
 mod mercado;
 mod mercenarios;
 mod monedas;
@@ -1210,6 +1211,10 @@ impl Nucleo {
             Comando::ComprometerRecinto { .. } | Comando::MejorarRecinto { .. } | Comando::AbandonarRecinto { .. } => match self.ejecutar_murallas(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
+                Err(r) => return r,
+            },
+            Comando::LlamarCaravanaACasa { .. } | Comando::ResponderLlamadaDeCaravana { .. } => match self.ejecutar_llamadas(t, p) {
+                Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
             Comando::GuardarEnAlmacenPersonal { .. }

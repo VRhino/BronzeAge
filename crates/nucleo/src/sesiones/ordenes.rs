@@ -1015,6 +1015,8 @@ impl Ctx<'_> {
             Cuerpo::ReclamarCaravana(o) => {
                 Comando::ReclamarCaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)?, politica: self.politica_o_rechazar(o.politica_de_union.as_deref())? }
             }
+            Cuerpo::LlamarCaravanaACasa(o) => Comando::LlamarCaravanaACasa { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)? },
+            Cuerpo::ResponderLlamadaDeCaravana(o) => Comando::ResponderLlamadaDeCaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)?, entregar: o.entregar },
             Cuerpo::SoltarCaravana(o) => Comando::SoltarCaravana { ejercito: self.ejercito(&o.ejercito_id)?, caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)? },
         })
     }

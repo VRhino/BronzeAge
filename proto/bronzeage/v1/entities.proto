@@ -1051,6 +1051,17 @@ message Heroe {
   repeated EleccionPieza elecciones_pieza = 51;
   // Desde cuándo (ms) puede volver a usar `volver_a_base`; ausente = ya puede. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional int64 volver_a_base_desde_ms = 52;
+  // Las preguntas «¿la entregas o sigues con ella?» que le tocan contestar como Líder de su columna (2026-12-11): una caravana comercial adjunta a ella a la que un cargo de su plaza de origen ha
+  // mandado volver a casa. Se contestan con `responder_llamada_de_caravana` hasta `vence_en_ms`; pasado, se entrega. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated LlamadaDeCaravana llamadas_caravana = 53;
+}
+
+// Una caravana adjunta a la que han llamado a casa y espera la respuesta del Líder (`Heroe.llamadas_caravana`): `llamada_por_heroe_id` es quien la llamó y `vence_en_ms`, el instante en que, sin
+// respuesta, se entrega.
+message LlamadaDeCaravana {
+  string caravana_id = 1;
+  string llamada_por_heroe_id = 2;
+  int64 vence_en_ms = 3;
 }
 
 // El Mando de un comandante (`Heroe.mando`).

@@ -90,6 +90,14 @@ impl Default for EstadoMercenarios {
     }
 }
 
+/// La pregunta «¿la entregas o sigues con ella?» que espera el Líder de la columna a la que va adjunta una caravana llamada a casa (2026-12-11): quién llamó y cuándo vence (30 s
+/// después); pasado, la caravana se entrega. La columna no se guarda: es la que lleve ahora la caravana.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Llamada {
+    pub por: u64,
+    pub vence: Instante,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EstadoComercio {
     /// Todos los trueques, por id ascendente (el id crece con el contador y la poda conserva el orden).
@@ -113,6 +121,8 @@ pub struct EstadoComercio {
     pub rutas_acarreo: BTreeMap<u64, RutaAcarreo>,
     /// Los carros que ninguna caravana lleva, por plaza (con su animal): siguen contando en el cupo de carros y se quedan con la plaza.
     pub carros_libres: BTreeMap<u64, Vec<Carro>>,
+    /// Las llamadas a casa sin contestar, por caravana adjunta (BAN79).
+    pub llamadas: BTreeMap<u64, Llamada>,
     pub siguiente_acuerdo: AcuerdoId,
     pub siguiente_orden: OrdenId,
     pub siguiente_caravana: CaravanaId,
@@ -131,6 +141,7 @@ impl Default for EstadoComercio {
             mercenarios: EstadoMercenarios::default(),
             rutas_acarreo: BTreeMap::new(),
             carros_libres: BTreeMap::new(),
+            llamadas: BTreeMap::new(),
             siguiente_acuerdo: 1,
             siguiente_orden: 1,
             siguiente_caravana: 1,
