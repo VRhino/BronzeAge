@@ -59,7 +59,7 @@ impl Nucleo {
         if let Dueno::Heroe(h) = d {
             self.avance_recurrente(t, h, contador, n);
         }
-        let r = self.estado.reglas.economia.misiones.clone();
+        let r = self.estado.misiones.catalogo.clone();
         let antes = self.estado.misiones.de(d).cloned();
         let cumplidas = self.estado.misiones.sumar(&r, d, contador, n);
         self.tras_avance(t, d, cumplidas, false);
@@ -94,7 +94,7 @@ impl Nucleo {
             return;
         }
         let d = Dueno::Heroe(heroe);
-        let r = self.estado.reglas.economia.misiones.clone();
+        let r = self.estado.misiones.catalogo.clone();
         let antes = self.estado.misiones.de(d).cloned();
         let cumplidas = self.estado.misiones.cumplir_con_plaza(&r, d);
         self.tras_avance(t, d, cumplidas, false);
@@ -111,7 +111,7 @@ impl Nucleo {
 
     /// Anuncia las misiones cumplidas y, si se cumplió alguna (que activa sus siguientes) o se pide `mirar`, lee los contadores de estado de las activas, hasta que no se cumple ninguna más.
     fn tras_avance(&mut self, t: Instante, d: Dueno, mut cumplidas: Vec<u16>, mut mirar: bool) {
-        let r = self.estado.reglas.economia.misiones.clone();
+        let r = self.estado.misiones.catalogo.clone();
         loop {
             mirar |= !cumplidas.is_empty();
             for i in std::mem::take(&mut cumplidas) {
@@ -189,6 +189,57 @@ impl Nucleo {
         self.avance(t, d, clase, soldados);
     }
 
+    // ───────────────────────────── Fijar el catálogo ─────────────────────────────
+
+    /// `fijar_misiones_unicas`: el catálogo entero, validado como el del bloque, y sin quitar ninguna misión del vigente ni cambiarla de dueño. Lo cumplido y lo reclamado siguen (por id), el
+    /// avance de los contadores se conserva y cada dueño vuelve a mirar sus misiones: las nuevas (o con otra previa o umbral) se activan o se cumplen ya. `Ok(false)`: es el que ya estaba.
+    pub(super) fn fijar_misiones_unicas(&mut self, t: Instante, texto: &str) -> Result<bool, Respuesta> {
+        let v = self.estado.version;
+        let invalida = |m: String| Respuesta::rechazo(rechazos::MISION_UNICAS_INVALIDAS, m, v);
+        let json = serde_json::from_str(texto).map_err(|e| invalida(e.to_string()))?;
+        let nuevo = crate::misiones::Reglas::desde(&json, &self.estado.reglas.economia.militar).map_err(invalida)?;
+        if let Some(m) = nuevo.misiones.iter().find(|m| self.estado.recurrentes.catalogo.buscar(&m.id).is_some()) {
+            return Err(invalida(format!("{}: ese id es de una misión recurrente", m.id)));
+        }
+        let viejo = self.estado.misiones.catalogo.clone();
+        for m in &viejo.misiones {
+            match nuevo.misiones.iter().find(|n| n.id == m.id) {
+                None => return Err(Respuesta::rechazo(rechazos::MISION_UNICAS_FALTA, format!("{}: no se puede quitar una misión", m.id), v)),
+                Some(n) if n.clase != m.clase => return Err(Respuesta::rechazo(rechazos::MISION_UNICAS_CAMBIA_DE_DUENO, format!("{}: no puede cambiar de dueño", m.id), v)),
+                Some(_) => {}
+            }
+        }
+        if *viejo == nuevo {
+            return Ok(false);
+        }
+        let indice: Vec<u16> = viejo.misiones.iter().map(|m| nuevo.buscar(m.clase, &m.id).expect("mirado")).collect();
+        for x in self.estado.misiones.duenos.values_mut() {
+            for hechas in [&mut x.cumplidas, &mut x.reclamadas] {
+                *hechas = hechas.iter().map(|&i| indice[i as usize]).collect();
+            }
+        }
+        self.estado.misiones.catalogo = std::sync::Arc::new(nuevo);
+        let duenos: Vec<Dueno> = self
+            .estado
+            .militar
+            .heroes
+            .keys()
+            .map(|&h| Dueno::Heroe(h))
+            .chain(self.estado.asentamientos.keys().map(|&a| Dueno::Asentamiento(a)))
+            .chain(self.estado.politica.facciones.iter().map(|f| Dueno::Faccion(f.id)))
+            .collect();
+        for d in duenos {
+            if let Dueno::Heroe(h) = d {
+                self.misiones_con_plaza(t, h);
+            }
+            let r = self.estado.misiones.catalogo.clone();
+            let cumplidas = self.estado.misiones.cumplir(&r, d);
+            self.tras_avance(t, d, cumplidas, true);
+            self.tocar_dueno(d);
+        }
+        Ok(true)
+    }
+
     // ───────────────────────────── Reclamar ─────────────────────────────
 
     /// `reclamarRecompensa` (Misiones §4): el héroe de la cuenta reclama la recompensa de una misión cumplida de `dueno`.
@@ -202,7 +253,7 @@ impl Nucleo {
         if self.es_del_tablon(dueno, mision) {
             return self.reclamar_recurrente(t, p, heroe, dueno, mision);
         }
-        let r = self.estado.reglas.economia.misiones.clone();
+        let r = self.estado.misiones.catalogo.clone();
         let i = r.buscar(dueno.clase(), mision).ok_or_else(|| rechazo(rechazos::MISION_DESCONOCIDA, format!("{mision} no es una misión de {}", id_de_dueno(dueno))))?;
         let x = self.estado.misiones.de(dueno);
         if x.is_some_and(|x| x.reclamadas.contains(&i)) {

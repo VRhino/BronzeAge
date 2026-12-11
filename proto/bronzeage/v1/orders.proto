@@ -1303,6 +1303,12 @@ message OrdenRomperAcuerdoComercial {
   string faccion_b_id = 2;
 }
 
+// Administración: fija el catálogo de las misiones únicas (JSON entero en texto: `{ heroe, asentamiento, faccion }`, como el que da `GET /v1/admin/misiones/unicas`). Solo una sesión de administración.
+// No se puede quitar ninguna misión del catálogo vigente ni cambiarla de dueño.
+message OrdenFijarMisionesUnicas {
+  string catalogo = 1;
+}
+
 message OrdenSacarDelAlmacenPersonal {
   string recurso = 1;  // id de catálogo
   sint64 cantidad = 2;
@@ -1692,6 +1698,7 @@ message Orden {
     OrdenDisolverCaravana disolver_caravana = 243;
     OrdenProponerAcuerdoComercial proponer_acuerdo_comercial = 244;
     OrdenRomperAcuerdoComercial romper_acuerdo_comercial = 245;
+    OrdenFijarMisionesUnicas fijar_misiones_unicas = 247;
   }
   reserved 146;
   reserved "aparcar_caravana";

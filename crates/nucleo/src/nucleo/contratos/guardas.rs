@@ -308,6 +308,7 @@ impl Nucleo {
             | Comando::ReclamarRecompensa { .. }
             | Comando::ElegirTablon { .. }
             | Comando::FijarCatalogoMisiones { .. }
+            | Comando::FijarMisionesUnicas { .. }
             | Comando::GuarnecerPueblo { .. }
             | Comando::RetirarDePueblo { .. }
             | Comando::CerrarAlmacenACiudadanos { .. }

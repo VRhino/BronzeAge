@@ -599,6 +599,8 @@ pub enum Comando {
     ElegirTablon { heroe: u64, dueno: crate::misiones::Dueno, diarias: Vec<String>, semanales: Vec<String> },
     /// Administración: fija el catálogo de las misiones recurrentes (§6), con el JSON entero en texto; vale desde la siguiente renovación.
     FijarCatalogoMisiones { catalogo: String },
+    /// Administración: fija el catálogo de las misiones únicas (H, A y F), con el JSON entero en texto. No quita ninguna ni la cambia de dueño. Extendido 40.
+    FijarMisionesUnicas { catalogo: String },
     // ── Dentro de un pueblo o una aldea (Economia_Construccion §14.0.1, decisiones del autor del 2026-10-29). Códigos 188 a 191. ──
     /// El héroe, dentro del pueblo y ciudadano de la Facción de su madre, deja escuadras de la columna con la que entró en la guarnición del pueblo, dentro de su cupo.
     GuarnecerPueblo { heroe: u64, pueblo: u64, escuadras: Vec<u64> },
@@ -843,7 +845,8 @@ impl Comando {
             | Comando::DarFondoMonedas { .. }
             | Comando::ColocarAeda { .. }
             | Comando::FijarControlador { .. }
-            | Comando::FijarCatalogoMisiones { .. } => Administracion,
+            | Comando::FijarCatalogoMisiones { .. }
+            | Comando::FijarMisionesUnicas { .. } => Administracion,
             Comando::RegistrarAsignacion { .. } | Comando::ConfirmarInicio { .. } | Comando::RegistrarTokens { .. } | Comando::RegistrarSalida { .. } | Comando::AplicarResultado { .. } => ServidorDeBatalla,
             Comando::CrearHeroe { .. } => SuCuenta,
             Comando::Conectarse { .. } | Comando::CancelarConvocatoria { .. } => CuentaDelHeroeAunqueFuera,
@@ -1461,6 +1464,7 @@ impl Comando {
             Comando::CrearEjercito { .. }
             | Comando::Reloj(_)
             | Comando::FijarCatalogoMisiones { .. }
+            | Comando::FijarMisionesUnicas { .. }
             | Comando::FijarNivelFaccion { .. }
             | Comando::AceptarTrueque { .. }
             | Comando::RechazarTrueque { .. }
@@ -2997,6 +3001,11 @@ impl Peticion {
                 w.u32(*a);
                 w.u32(*b);
             }
+            Comando::FijarMisionesUnicas { catalogo } => {
+                w.u8(EXTENDIDO);
+                w.u8(40);
+                w.texto(catalogo);
+            }
             Comando::RebelionVasallo { heroe, relacion } => {
                 w.u8(150);
                 w.u64(*heroe);
@@ -3406,6 +3415,7 @@ impl Peticion {
                 3 => Comando::DisolverCaravana { caravana: r.u64()? },
                 10 => Comando::ProponerAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
                 11 => Comando::RomperAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
+                40 => Comando::FijarMisionesUnicas { catalogo: r.texto()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -4381,6 +4391,12 @@ pub mod rechazos {
     pub const MISION_TOPE_SEMANAL: &str = "mision.tope_semanal";
     /// `fijar_catalogo_misiones`: el catálogo no es válido (el mensaje dice por qué); no entra nada.
     pub const MISION_CATALOGO_INVALIDO: &str = "mision.catalogo_invalido";
+    /// `fijar_misiones_unicas`: el catálogo no es válido (el mensaje dice por qué: forma, previas, recompensas o un id que choca con una recurrente); no entra nada.
+    pub const MISION_UNICAS_INVALIDAS: &str = "mision.unicas_invalidas";
+    /// `fijar_misiones_unicas`: al catálogo le falta una misión del vigente (no se borra ninguna).
+    pub const MISION_UNICAS_FALTA: &str = "mision.unicas_falta";
+    /// `fijar_misiones_unicas`: una misión existente cambia de dueño (héroe, plaza o Facción).
+    pub const MISION_UNICAS_CAMBIA_DE_DUENO: &str = "mision.unicas_cambia_de_dueno";
     /// El dueño no tiene tablón: no es una plaza ni una Facción que exista.
     pub const TABLON_DESCONOCIDO: &str = "tablon.desconocido";
     /// Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración.
@@ -4827,6 +4843,7 @@ mod pruebas {
             Comando::AceptarMision { heroe: 2, dueno: crate::misiones::Dueno::Asentamiento(5), mision: "PD1".into() },
             Comando::ElegirTablon { heroe: 2, dueno: crate::misiones::Dueno::Faccion(3), diarias: vec!["FD1".into(), "FD2".into()], semanales: vec![] },
             Comando::FijarCatalogoMisiones { catalogo: "{}".into() },
+            Comando::FijarMisionesUnicas { catalogo: "{}".into() },
             Comando::GuarnecerPueblo { heroe: 2, pueblo: 9, escuadras: vec![4, 5] },
             Comando::RetirarDePueblo { heroe: 2, pueblo: 9, escuadras: vec![4] },
             Comando::CargarDePueblo { heroe: 2, pueblo: 9, recurso: Recurso::Trigo, cantidad: 20_000 },

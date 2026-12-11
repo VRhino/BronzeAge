@@ -117,6 +117,8 @@ pub enum PeticionAdmin {
     Respaldo { destino: PathBuf, respuesta: oneshot::Sender<io::Result<EstadoNucleo>> },
     /// El catálogo vigente de las misiones recurrentes (mecánica 55), en el JSON que acepta `fijar_catalogo_misiones`.
     CatalogoMisiones { respuesta: oneshot::Sender<String> },
+    /// El catálogo vigente de las misiones únicas, en el JSON que acepta `fijar_misiones_unicas`.
+    MisionesUnicas { respuesta: oneshot::Sender<String> },
     /// La medida de carga del actor (2026-11-05, visibilidad de rendimiento), en JSON: si mide, si lleva el detalle y la última ventana. `activo` y `detalle`, si vienen, la encienden o la
     /// apagan en caliente antes de contestar.
     Carga { activo: Option<bool>, detalle: Option<bool>, respuesta: oneshot::Sender<String> },

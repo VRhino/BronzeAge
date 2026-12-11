@@ -863,6 +863,7 @@ impl Ctx<'_> {
             Cuerpo::VaciarCarro(o) => Comando::VaciarCarro { heroe: self.heroe(&o.heroe_id)? },
 
             // ── Administración ──
+            Cuerpo::FijarMisionesUnicas(o) => Comando::FijarMisionesUnicas { catalogo: o.catalogo.clone() },
             Cuerpo::Administracion(o) => {
                 if !admin {
                     return Err(self.no(rechazos::NO_AUTORIZADO, "solo una sesión de administración da órdenes de administración"));

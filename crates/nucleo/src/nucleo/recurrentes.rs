@@ -265,7 +265,7 @@ impl Nucleo {
     /// `fijar_catalogo_misiones` (§6): el catálogo entero, validado, vale desde la siguiente renovación. `Ok(false)`: es el que ya estaba.
     pub(super) fn fijar_catalogo_misiones(&mut self, texto: &str) -> Result<bool, Respuesta> {
         let v = self.estado.version;
-        let unicas: Vec<&str> = self.estado.reglas.economia.misiones.misiones.iter().map(|m| m.id.as_str()).collect();
+        let unicas: Vec<&str> = self.estado.misiones.catalogo.misiones.iter().map(|m| m.id.as_str()).collect();
         let nuevo = Catalogo::desde_texto(texto, &unicas, &self.estado.reglas.economia.militar).map_err(|e| Respuesta::rechazo(rechazos::MISION_CATALOGO_INVALIDO, e, v))?;
         if *self.estado.recurrentes.catalogo == nuevo {
             return Ok(false);

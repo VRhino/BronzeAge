@@ -409,7 +409,7 @@ pub struct ReglasEconomia {
     pub politica: Arc<politica::Reglas>,
     /// El catálogo de tecnologías, las Eras, los Aedas y los logros (Tecnologia_Aedas; crate `tecnologia`). Sus bloques ya entran en la huella con los militares.
     pub tecnologia: Arc<tecnologia::Reglas>,
-    /// El catálogo de misiones (`MISIONES` de Misiones.md, mecánica 49).
+    /// El catálogo inicial de misiones únicas (`MISIONES` de Misiones.md, mecánica 49); el vigente es `EstadoMisiones::catalogo`.
     pub misiones: Arc<crate::misiones::Reglas>,
     /// Los puntos de participación (`PARTICIPACION` de Participacion.md, mecánica 54).
     pub participacion: Arc<crate::participacion::Reglas>,
@@ -1276,6 +1276,7 @@ impl Estado {
         comercio.mercenarios.mercado = comercio::mercenarios::MercadoMercenario::nuevo(&reglas.economia.comercio.mercenarios, ahora);
         let tecnologia = tecnologia::EstadoTecnologia::nuevo(&reglas.economia.tecnologia, ahora);
         let recurrentes = crate::recurrentes::EstadoRecurrentes::nuevo(reglas.economia.recurrentes.clone(), ahora);
+        let misiones = crate::misiones::EstadoMisiones { catalogo: reglas.economia.misiones.clone(), ..Default::default() };
         Self {
             reglas,
             mundo_hash,
@@ -1307,7 +1308,7 @@ impl Estado {
             precios: None,
             precios_en: None,
             precios_rearmar: false,
-            misiones: Default::default(),
+            misiones,
             participacion: Default::default(),
             recurrentes,
             contratos: Default::default(),
@@ -1737,7 +1738,7 @@ impl Estado {
             let id = r.u64()?;
             s.ejercitos.get_mut(&id).ok_or(ErrorFormato("marcha forzada de una columna que no está"))?.columna.forzada = true;
         }
-        s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.misiones)?;
+        s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.militar)?;
         s.participacion = crate::participacion::leer(&mut r)?;
         s.recurrentes = crate::recurrentes::leer(&mut r, &s.reglas.economia.militar)?;
         s.contratos = crate::codec_contratos::leer(&mut r)?;
