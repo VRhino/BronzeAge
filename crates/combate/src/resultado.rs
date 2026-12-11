@@ -3,8 +3,9 @@
 //! solo guarda y no interpreta. Del resultado se lee quién ganó, quién participó, quién sobrevivió y los soldados que quedan (D7): la experiencia
 //! la pone el motor, 4 o 2 según gane el bando, a cada escuadra que entró y a cada héroe que participó.
 
-use crate::ciclo::{Batalla, Contexto, EscuadraEnBatalla};
+use crate::ciclo::{Batalla, Contexto, EscuadraEnBatalla, Participante};
 use crate::resolucion::Lado;
+use militar::heroe::Controlador;
 use militar::{CaravanaId, EscuadraId, HeroeId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -171,6 +172,12 @@ impl Batalla {
             return Err(EmpateInvalido);
         }
         if res.razon == Razon::Rendicion && (!caravana || res.empate) {
+            return Err(RendicionInvalida);
+        }
+        // Quien se rinde es un bando con humanos que lo voten: la IA (escolta, carreteros, bandidos) no se rinde.
+        let humanos_del_perdedor = |ps: &[Participante]| ps.iter().any(|p| p.controlador == Controlador::Humano && !self.salio(p.heroe));
+        let perdedor = if res.ganador == Lado::Atacante { &self.ticket.defensor } else { &self.ticket.atacante };
+        if res.razon == Razon::Rendicion && !humanos_del_perdedor(&perdedor.participantes) && !self.incorporaciones.iter().any(|i| i.lado != res.ganador && i.participante.controlador == Controlador::Humano && !self.salio(i.participante.heroe)) {
             return Err(RendicionInvalida);
         }
         if !res.empate && (res.razon == Razon::TodosAsegurados || caravana && res.razon == Razon::TiempoAgotado) {

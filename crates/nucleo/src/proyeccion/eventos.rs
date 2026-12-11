@@ -154,8 +154,11 @@ fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
         1 => Contexto::CampoAbierto { punto, solitarios: dato("solitarios")? == 1 },
         2 => {
             let Some(Dato::Lista(lista)) = ev.valores.iter().find(|(k, _)| *k == "caravanasIds").map(|(_, d)| d) else { return None };
-            // shortcut: el hecho no dice el bando de cada caravana; se enseña como defensora (hoy lo es siempre), cuando el hecho lo lleve, leerlo.
-            let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).map(|id| CaravanaEnBatalla { id, carros: 0, lado: Lado::Defensor, clase: if n.estado().fundacion.caravanas.contains_key(&id) { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial } }).collect();
+            let lados: Vec<i64> = match ev.valores.iter().find(|(k, _)| *k == "caravanasLados").map(|(_, d)| d) {
+                Some(Dato::Lista(l)) => l.iter().filter_map(|d| if let Dato::Numero(n) = d { Some(*n) } else { None }).collect(),
+                _ => vec![],
+            };
+            let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).enumerate().map(|(i, id)| CaravanaEnBatalla { id, carros: 0, lado: if lados.get(i) == Some(&0) { Lado::Atacante } else { Lado::Defensor }, clase: if n.estado().fundacion.caravanas.contains_key(&id) { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial } }).collect();
             Contexto::Caravana { caravanas, punto, modalidad: if dato("modalidad")? == 1 { Modalidad::Aguante } else { Modalidad::Disputa } }
         }
         3 => Contexto::CampamentoBandidos { campamento: dato("campamento")?.try_into().ok()?, punto },

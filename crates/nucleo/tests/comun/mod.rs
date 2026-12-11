@@ -128,6 +128,23 @@ pub struct Botin {
     pub perdido: Vec<(String, u32)>,
 }
 
+/// El resultado de una batalla de caravana: un objetivo por carro (todos para el ganador); si no, una bandera.
+pub fn objetivos_de_batalla(b: &combate::ciclo::Batalla, ganador: combate::resolucion::Lado) -> Vec<(String, Option<combate::resolucion::Lado>)> {
+    match &b.ticket.contexto {
+        combate::ciclo::Contexto::Caravana { caravanas, .. } => caravanas.iter().flat_map(|k| (0..k.carros).map(move |i| (format!("car-{}:{i}", k.id), Some(ganador)))).collect(),
+        _ => vec![("bandera".into(), Some(ganador))],
+    }
+}
+
+/// Los objetivos de un ticket de Unity: un id por carro del ticket si es de caravana; si no, una bandera.
+pub fn objetivos_del_ticket(ticket: &contrato::v1::BattleTicket) -> Vec<String> {
+    use contrato::v1::contexto_estrategico::Tipo;
+    match ticket.contexto_estrategico.as_ref().and_then(|c| c.tipo.as_ref()) {
+        Some(Tipo::Caravana(c)) => c.caravanas.iter().flat_map(|k| &k.carros).map(|x| x.carro_id.clone()).collect(),
+        _ => vec!["bandera".to_string()],
+    }
+}
+
 /// Los hechos `heroe.botin` del registro de cambios que se conserva (desde la foto, si el núcleo salió de una), en orden.
 pub fn botines(n: &Nucleo) -> Vec<Botin> {
     use nucleo::Dato;

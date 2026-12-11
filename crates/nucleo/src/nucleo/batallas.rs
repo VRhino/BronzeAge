@@ -690,14 +690,18 @@ impl Nucleo {
                 },
             }
         };
-        let (ej, ka) = (&b.bloqueo.ejercitos, &b.bloqueo.caravanas);
-        match b.ticket.contexto {
+        let ej = &b.bloqueo.ejercitos;
+        match &b.ticket.contexto {
             Contexto::CampoAbierto { .. } => [columna(ej.first()), columna(ej.get(1))],
             // Contra un campamento: el atacante llega por su plan; el campamento no se mueve (va en el centro del campo, en Conquest).
             Contexto::CampamentoBandidos { .. } => [columna(ej.first()), None],
             // El acoso: atacan los bandidos de un campamento y defiende la columna.
             Contexto::Caravana { .. } if b.bloqueo.campamento.is_some() => [None, columna(ej.first())],
-            Contexto::Caravana { .. } => [columna(ej.first()), caravana(ka.first())],
+            // La procedencia del defensor: la de la columna defensora si hay dos ejércitos, o la de la primera caravana defensora.
+            Contexto::Caravana { caravanas, .. } => {
+                let defensora = caravanas.iter().find(|k| k.lado == Lado::Defensor).map(|k| k.id);
+                [columna(ej.first()), if ej.len() >= 2 { columna(ej.get(1)) } else { caravana(defensora.as_ref()) }]
+            }
             _ => [None, None],
         }
     }
@@ -801,6 +805,7 @@ impl Nucleo {
             datos.extend(b.convocatoria_hasta.map(|h| ("convocatoriaHasta", h)));
             if let Contexto::Caravana { caravanas, .. } = &b.ticket.contexto {
                 valores.push(("caravanasIds", Dato::Lista(caravanas.iter().map(|k| Dato::Texto(ids::caravana(k.id))).collect())));
+                valores.push(("caravanasLados", Dato::Lista(caravanas.iter().map(|k| Dato::Numero((k.lado == Lado::Defensor) as i64)).collect())));
             }
         }
         let ejercitos = b.bloqueo.ejercitos.iter().copied().filter(|e| self.estado.ejercitos.contains_key(e)).collect();
@@ -820,7 +825,11 @@ impl Nucleo {
         match &b.ticket.contexto {
             Contexto::Asedio { asentamiento } => vec![Objetivo::Plaza(u64::from(*asentamiento))],
             Contexto::CampoAbierto { .. } => self.atacados_en_campo(&self.columnas_del_bando(b, Lado::Defensor)),
-            Contexto::Caravana { caravanas, .. } => caravanas.iter().map(|k| Objetivo::Caravana(k.id)).collect(),
+            // Con dos ejércitos, el ejército defensor y solo las caravanas del defensor.
+            Contexto::Caravana { caravanas, .. } => {
+                let ejercito = b.bloqueo.ejercitos.get(1).filter(|_| b.bloqueo.campamento.is_none()).map(|&e| Objetivo::Ejercito(e));
+                ejercito.into_iter().chain(caravanas.iter().filter(|k| k.lado == Lado::Defensor).map(|k| Objetivo::Caravana(k.id))).collect()
+            }
             Contexto::CampamentoBandidos { campamento, .. } => vec![Objetivo::Bandidos(u64::from(*campamento))],
             Contexto::SaqueoPueblo { pueblo, .. } => vec![Objetivo::Pueblo(*pueblo)],
             Contexto::Avanzada { avanzada, .. } => vec![Objetivo::Avanzada(*avanzada)],
@@ -1169,8 +1178,17 @@ impl Nucleo {
         // La columna atacada en campo abierto está obligada a pelear: no se baja (decisión del autor del 2026-11-29). En una campal no entra nadie de fuera, así que el
         // bando defensor es la columna atacada.
         if let Some(b) = self.batalla(id) {
-            if matches!(b.ticket.contexto, Contexto::CampoAbierto { .. }) && b.lado_de(heroe) == Some(Lado::Defensor) {
-                return Err(Respuesta::rechazo(rechazos::BATALLA_OBLIGADA_A_PELEAR, "la columna atacada en campo abierto está obligada a pelear: no se baja", v));
+            // En una batalla de caravana también: quien lleva una caravana suya en ella, o el ejército inicial atacado en una de ejército contra ejército.
+            let columna = self.estado.ejercito_de_heroe(heroe);
+            let con_caravana = columna.is_some_and(|c| self.caravanas_de_columna(c, Lado::Defensor).iter().any(|k| b.bloqueo.caravanas.contains(&k.id)));
+            let atacado_inicial = columna.is_some() && b.bloqueo.campamento.is_none() && b.bloqueo.ejercitos.get(1) == columna.as_ref();
+            let obligado = match b.ticket.contexto {
+                Contexto::CampoAbierto { .. } => b.lado_de(heroe) == Some(Lado::Defensor),
+                Contexto::Caravana { .. } => con_caravana || atacado_inicial,
+                _ => false,
+            };
+            if obligado {
+                return Err(Respuesta::rechazo(rechazos::BATALLA_OBLIGADA_A_PELEAR, "la columna atacada está obligada a pelear: no se baja", v));
             }
         }
         let cr = self.estado.reglas.economia.combate.clone();

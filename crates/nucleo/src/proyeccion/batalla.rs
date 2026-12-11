@@ -122,7 +122,8 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
         Contexto::CampoAbierto { punto: p, solitarios } => Tipo::CampoAbierto(pb::ContextoCampoAbierto { punto: Some(punto(*p)), solitarios: *solitarios }),
         Contexto::Caravana { caravanas, punto: p, modalidad } => {
             let en_juego = |k: &CaravanaEnBatalla| pb::CaravanaEnJuego { caravana_id: ids::caravana(k.id), carros: carros(n, k.id), lado: lado(k.lado) as i32, clase: if k.clase == ClaseCaravana::Fundacion { pb::ClaseCaravana::Fundacion } else { pb::ClaseCaravana::Comercial } as i32 };
-            let primera = caravanas.first();
+            // La «primera» (compat v1) es la primera caravana defensora.
+            let primera = caravanas.iter().find(|k| k.lado == Lado::Defensor);
             Tipo::Caravana(pb::ContextoCaravana {
                 caravana_id: primera.map(|k| ids::caravana(k.id)).unwrap_or_default(),
                 punto: Some(punto(*p)),

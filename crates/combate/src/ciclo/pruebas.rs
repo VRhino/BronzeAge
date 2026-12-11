@@ -631,8 +631,20 @@ fn todos_asegurados_pide_empate_y_en_caravana_el_tiempo_agotado_tambien() {
 }
 
 #[test]
-fn la_rendicion_solo_vale_en_caravana_y_con_ganador() {
+fn la_ia_no_se_rinde() {
+    // El defensor del banco de pruebas es un bot.
     let b = en_caravana();
+    let mut res = resultado_caravana(&b);
+    res.razon = Razon::Rendicion;
+    assert_eq!(b.validar_resultado("srv", &res), Err(ErrorResultado::RendicionInvalida), "el defensor sin humanos no se rinde");
+    res.razon = Razon::ObjetivosCapturados;
+    assert_eq!(b.validar_resultado("srv", &res), Ok(()));
+}
+
+#[test]
+fn la_rendicion_solo_vale_en_caravana_y_con_ganador() {
+    let mut b = en_caravana();
+    b.ticket.defensor.participantes[0].controlador = Controlador::Humano;
     let mut res = resultado_caravana(&b);
     res.razon = Razon::Rendicion;
     assert_eq!(b.validar_resultado("srv", &res), Ok(()));

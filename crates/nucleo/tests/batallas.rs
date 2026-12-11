@@ -111,11 +111,7 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado, muertos: i64) -> ResultadoDeBat
         fin: 61_000,
         ganador,
         razon: Razon::ObjetivosCapturados,
-        // En una batalla de caravana, un objetivo por carro (todos para el ganador); si no, una bandera.
-        objetivos: match &b.ticket.contexto {
-            combate::ciclo::Contexto::Caravana { caravanas, .. } => caravanas.iter().flat_map(|k| (0..k.carros).map(move |i| (format!("car-{}:{i}", k.id), Some(ganador)))).collect(),
-            _ => vec![("bandera".into(), Some(ganador))],
-        },
+        objetivos: comun::objetivos_de_batalla(&b, ganador),
         por_escuadra: b
             .escuadras_de()
             .map(|e| {
@@ -3132,4 +3128,27 @@ fn los_bandidos_que_acosan_a_una_columna_con_solo_la_de_fundacion_abren_batalla_
     let Contexto::Caravana { caravanas, .. } = &bt.ticket.contexto else { panic!("no es de caravana") };
     assert_eq!(*caravanas, vec![CaravanaEnBatalla { id: fundacion, carros: 1, lado: Lado::Defensor, clase: ClaseCaravana::Fundacion }]);
     assert_eq!(bt.bloqueo.caravanas, vec![fundacion]);
+}
+
+/// Obligado a pelear: en una batalla de caravana no se baja el ejército atacado ni quien lleva una caravana suya en ella; el atacante sin caravana sí podría.
+#[test]
+fn en_una_batalla_de_caravana_el_atacado_y_quien_lleva_caravana_no_se_bajan() {
+    for ataca_con_la_de_fundacion in [false, true] {
+        let m = con_mundo!();
+        let mut e = montar(m, 7);
+        let (inicio, _) = tramo_sin_bandidos(&e);
+        let ana = e.ejercito("ana", 1, inicio, &[Tropa::MiliciaLanceros]);
+        let beto = e.ejercito("beto", 2, Punto::new(inicio.x + 1_000, inicio.y), &[Tropa::EspadachinesBronce]);
+        e.ok("admin", Comando::DarCaravanaFundacion { ejercito: if ataca_con_la_de_fundacion { beto.0 } else { ana.0 } });
+        assert!(e.atacar("beto", beto.1, ObjetivoAtaque::Ejercito(ana.0), true).aceptada());
+        let id = e.n.batallas().next().expect("una batalla").id;
+        let antes = rastro(&e.n);
+        let t = e.n.ahora();
+        let mut bajar = |actor: &str, h: u64, c: &str| codigo(&e.n.aplicar_en(t, Peticion::nueva(actor, c, Comando::BajarseDeBatalla { heroe: h, batalla: id })));
+        assert_eq!(bajar("ana", ana.1, "b1"), rechazos::BATALLA_OBLIGADA_A_PELEAR, "el atacado no se baja");
+        if ataca_con_la_de_fundacion {
+            assert_eq!(bajar("beto", beto.1, "b2"), rechazos::BATALLA_OBLIGADA_A_PELEAR, "quien lleva la de fundación tampoco");
+        }
+        assert_eq!(rastro(&e.n), antes);
+    }
 }
