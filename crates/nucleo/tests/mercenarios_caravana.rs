@@ -313,7 +313,7 @@ fn la_foto_lleva_a_los_mercenarios_de_la_caravana_y_su_ubicacion_sin_cambiar_la_
     e.hasta(|n| matches!(n.heroe(bot).unwrap().heroe.presencia.ubicacion, Ubicacion::Caravana(_)));
     let reglas = e.n.estado().reglas.clone();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN77");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, &e.n.estado().mundo_hash.clone()).unwrap();
     assert_eq!(vuelta.comercio.caravana(k).unwrap().escolta_mercenarios, vec![bot]);
     assert_eq!(vuelta.militar.heroes[&bot].heroe.presencia.ubicacion, Ubicacion::Caravana(k));
