@@ -412,6 +412,9 @@ async fn asedio_listo(m: &'static M) -> Asedio {
     let nora = e.ejercito("nora", 3, &[Tropa::MiliciaLanceros], Controlador::Humano);
     let fede = e.ejercito("fede", 1, &[Tropa::MiliciaLanceros], Controlador::Humano);
     let h = [ana.1, beto, carla, nora.1, fede.1].map(ids::heroe);
+    // El Rey atacante admite otras Facciones en sus ataques: «nora», neutral, se une al ataque.
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    e.ok("fundador_a", Comando::AdmitirOtrasFacciones { heroe: rey, faccion: 1, admitir: true });
     let w = arrancar_con(e.n).await;
     let (mut admin, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     let conectar = |cuenta: &'static str| w.conectar(hola(&format!("ok:{cuenta}"), TipoCliente::ClienteUnity));
