@@ -861,8 +861,10 @@ impl Ctx<'_> {
             Cuerpo::EntrarEnPueblo(o) => Comando::EntrarEnPueblo { pueblo: self.pueblo(&o.pueblo_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::SalirDePueblo(o) => Comando::SalirDePueblo { pueblo: self.pueblo(&o.pueblo_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::VaciarCarro(o) => Comando::VaciarCarro { heroe: self.heroe(&o.heroe_id)? },
+            Cuerpo::VolverABase(o) => Comando::VolverABase { heroe: self.heroe(&o.heroe_id)? },
 
             // ── Administración ──
+            Cuerpo::FijarMisionesUnicas(o) => Comando::FijarMisionesUnicas { catalogo: o.catalogo.clone() },
             Cuerpo::Administracion(o) => {
                 if !admin {
                     return Err(self.no(rechazos::NO_AUTORIZADO, "solo una sesión de administración da órdenes de administración"));

@@ -6,7 +6,7 @@
 //! allí; si no, el del carro de su columna). Quien compra tiene que estar dentro del lugar (o con su columna a la puerta).
 //!
 //! Desde la tanda 69 (§7) la taberna de una plaza vende también el **informe de una región** del relieve: las plazas de la región, que quedan en la memoria como fichas, o sus órdenes de mercado,
-//! que llegan en la `VISTA` mientras el informe vale y se pueden tomar a distancia (`encargos.rs`). Entran todas las plazas de la región menos las de la Facción y las de una Facción en guerra con ella.
+//! que llegan en la `VISTA` mientras el informe vale, solo para ver (tomarlas a distancia pide acuerdo comercial, `encargos.rs`). Entran todas las plazas de la región menos las de la Facción y las de una Facción en guerra con ella.
 //!
 //! Desde el 2026-11-10 la taberna (de plaza o de campamento) vende también **rumores**: el de las vetas de estaño deja explorado, en la memoria de la Facción, el terreno alrededor de cada
 //! yacimiento de estaño de la región de la taberna que aún no tenía explorado.
@@ -57,7 +57,7 @@ impl Nucleo {
     }
 
     /// ¿Entra la plaza `a` en un informe de la `region` de la Facción `f`? Está en esa región y no es de `f` ni de una Facción en guerra con ella (sí las aliadas, las vasallas y las de bots).
-    /// La mira la compra, la `VISTA` y la toma a distancia.
+    /// La mira la compra y la `VISTA`.
     fn entra_en_la_region(&self, f: u32, a: &Asentamiento, region: u8) -> bool {
         a.faccion != f && self.estado.relacion(f, a.faccion) != Some(Relacion::Guerra) && self.region_en(a.posicion) == Some(region)
     }

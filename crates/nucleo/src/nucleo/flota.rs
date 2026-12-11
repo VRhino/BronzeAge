@@ -326,7 +326,9 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let cr = self.estado.reglas.economia.comercio.clone();
         let (i, origen_id) = self.caravana_de_orden(p, caravana)?;
-        self.plaza_o_rechazo(destino)?;
+        if self.plaza_o_rechazo(destino)?.faccion != self.estado.asentamientos[&origen_id].faccion {
+            return Err(rechazo(rechazos::CARAVANA_DESTINO_DE_OTRA_FACCION, "una caravana sin encargo solo va a una plaza de tu Facción: para comerciar con otra, un encargo".into()));
+        }
         let escolta_nueva = match escolta {
             Some((heroe, escuadras)) => {
                 self.autorizar_heroe(p, *heroe, false)?;

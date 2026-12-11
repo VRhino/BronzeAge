@@ -280,6 +280,8 @@ message Mision {
   sint64 recompensa_experiencia = 6;      // la recompensa fija de una de Facción: experiencia, en milésimas
   uint64 participacion = 7;               // la recompensa fija de una de plaza: participación de quien la reclama
   repeated RecompensaMision recompensas = 8;  // la lista libre (Misiones §4)
+  optional string titulo = 9;             // solo en una misión que el admin creó o cambió con texto propio: el cliente lo usa cuando está (las del bloque llevan el suyo)
+  optional string texto = 10;
 }
 
 // Un elemento de la lista libre de una recompensa de misión (Misiones §4, Misiones_Recurrentes §5).
@@ -485,6 +487,9 @@ message Edificio {
   // de nivel y esa receta ya no cabe en su tope de recetas distintas (no produce hasta que la plaza recupere el nivel o se elija otra).
   optional string receta = 19;
   bool receta_parada = 20;
+  // Mejora al nivel siguiente pagada y esperando cuadrilla en la cola de obras: el nivel objetivo. El edificio sigue `EDIFICIO_ACTIVO` y lleva su
+  // `prioridad` de cola; al arrancar pasa a `mejora` (en curso). Distingue «mejora a nivel N» de un edificio nuevo en cola.
+  optional uint32 mejora_en_cola = 21;
 }
 
 enum ClaseCelda {
@@ -1041,6 +1046,8 @@ message Heroe {
   repeated ItemInstancia consigna = 50;
   // Las piezas que le toca elegir a un mercenario que acaba de completar un contrato a su servicio (o a su firma). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated EleccionPieza elecciones_pieza = 51;
+  // Desde cuándo (ms) puede volver a usar `volver_a_base`; ausente = ya puede. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional int64 volver_a_base_desde_ms = 52;
 }
 
 // El Mando de un comandante (`Heroe.mando`).
@@ -1338,7 +1345,8 @@ message Alijo {
   string id = 1;
   Punto posicion = 2;
   sint64 cantidad = 3;
-  string recurso = 4;                    // oro | madera | piedra | trigo
+  string recurso = 4;                    // oro | madera | piedra | trigo; vacío en un alijo de monedas
+  sint64 monedas = 5;                    // monedas que da al héroe que lo abre (el alijo de 1 de trigo del mundo, 100); 0 si da un recurso
 }
 
 message CampamentoMercenarios {

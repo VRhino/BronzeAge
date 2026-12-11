@@ -59,7 +59,7 @@ fn la_cadena_de_heroe_lleva_su_lista_y_ninguna_fija() {
     let vistas = propios::misiones(&n, Dueno::Heroe(r.creadas[0]));
     let h1 = vistas.iter().find(|v| v.id == "H1").expect("H1 está activa");
     assert_eq!((h1.participacion, h1.recompensa_experiencia), (0, 0));
-    assert_eq!(h1.recompensas, [oro(10 * UNIDAD)]);
+    assert_eq!(h1.recompensas, [RecompensaMision { tipo: "tropa".into(), clave: "milicia_lanceros".into(), cantidad: 25 }]);
 }
 
 #[test]

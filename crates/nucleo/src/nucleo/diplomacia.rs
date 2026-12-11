@@ -241,8 +241,8 @@ impl Nucleo {
         }
     }
 
-    /// Un acuerdo comercial roto: las dos Facciones cambian (lo proyectan) y el hecho `diplomacia.acuerdo_roto` con quién lo rompió (nadie, si fue la guerra).
-    fn anotar_acuerdo_roto(&mut self, t: Instante, a: u32, b: u32, por: Option<u32>) {
+    /// Un acuerdo comercial roto: las dos Facciones cambian (lo proyectan) y el hecho `diplomacia.acuerdo_roto` con quién lo rompió (nadie, si fue la guerra o una anexión o fusión).
+    pub(super) fn anotar_acuerdo_roto(&mut self, t: Instante, a: u32, b: u32, por: Option<u32>) {
         self.tr.tocar_todos(Clase::Faccion, [u64::from(a), u64::from(b)]);
         let mut datos = vec![("faccionA", i64::from(a)), ("faccionB", i64::from(b))];
         datos.extend(por.map(|f| ("faccion", i64::from(f))));

@@ -241,6 +241,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         bandidos_destruidos_en_ms: e.combate.destruidos.get(&h.heroe.id).cloned().unwrap_or_default(),
         alijos_abiertos: h.alijos_abiertos.iter().filter_map(|&i| n.alijo(i).map(|a| a.id.clone())).collect(), // los ids del artefacto (6F)
         herido_hasta_ms: h.heroe.herido_hasta,
+        volver_a_base_desde_ms: h.volver_a_base_en.map(|u| u + n.estado().reglas.economia.militar.movimiento.volver_a_base),
         desconecta_en_ms: h.heroe.presencia.desconecta_en,
         fuera_carro: con_algo(&h.carro),
         escuadrones_ids: h.heroe.escuadras.iter().map(|s| ids::escuadra(s.id)).collect(),
@@ -291,7 +292,7 @@ fn fija(r: &Recompensa) -> (u64, i64) {
 /// Las misiones de un dueño (Misiones §5), en el orden del catálogo: las activas con su avance, las cumplidas y las reclamadas. Las que esperan a su previa y las deshabilitadas no viajan.
 pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
     use crate::misiones::DeDueno;
-    let r = &n.estado().reglas.economia.misiones;
+    let r = &n.estado().misiones.catalogo;
     let vacio = DeDueno::default();
     let x = n.misiones_de(d).unwrap_or(&vacio);
     r.de(d.clase())
@@ -315,6 +316,8 @@ pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
                 recompensa_experiencia,
                 participacion,
                 recompensas: m.recompensa.lista.iter().map(recompensa_mision).collect(),
+                titulo: m.titulo.clone(),
+                texto: m.texto.clone(),
             })
         })
         .collect()
@@ -1038,7 +1041,7 @@ pub fn aeda_itinerante(a: &tecnologia::itinerantes::AedaItinerante) -> pb::AedaI
 
 /// Un alijo del artefacto (6G, los que el héroe tiene a la vista en `HEROE`): su id, dónde está y lo que trae (recurso y milésimas, las del artefacto).
 pub fn alijo(n: &Nucleo, i: u32) -> Option<pb::Alijo> {
-    n.alijo(i).map(|a| pb::Alijo { id: a.id.clone(), posicion: Some(punto(a.posicion)), cantidad: a.cantidad, recurso: a.recurso.nombre().into() })
+    n.alijo(i).map(|a| pb::Alijo { id: a.id.clone(), posicion: Some(punto(a.posicion)), cantidad: a.cantidad, recurso: a.recurso_del_contrato().into(), monedas: a.monedas })
 }
 
 /// Una relación entre dos Facciones (5D): con su dirección (en un vasallaje `a` es la señora; en una guerra, quien la declaró), su tributo, cuándo nació, quién la rompió y quién ofreció la paz.

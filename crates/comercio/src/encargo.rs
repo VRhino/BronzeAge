@@ -11,9 +11,9 @@ use base::{entero, Instante, Mil, UNIDAD};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modo {
-    /// Va y viene entre dos plazas de la Facción sin parar.
+    /// Va y viene por el circuito sin parar; sus paradas pueden ser de plazas ajenas con acuerdo comercial.
     Ruta,
-    /// Una sola ida y vuelta, a la hora elegida; puede ir a una plaza ajena.
+    /// Una sola ida y vuelta, a la hora elegida; puede ir a una plaza ajena con acuerdo comercial.
     Envio,
 }
 

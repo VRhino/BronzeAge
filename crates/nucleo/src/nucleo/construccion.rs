@@ -102,7 +102,6 @@ fn rechazo_de_obra(e: ErrorObra) -> (&'static str, &'static str) {
         ErrorObra::NoEstaEnCola => (OBRA_NO_ESTA_EN_COLA, "el edificio no está en la cola de obras"),
         ErrorObra::NoEstaEnObra => (OBRA_NO_ESTA_EN_CURSO, "el edificio no tiene obra en curso"),
         ErrorObra::NoEsMejorable => (OBRA_NO_MEJORABLE, "el edificio no se puede mejorar ahora"),
-        ErrorObra::SinCuadrilla => (OBRA_SIN_CUADRILLA, "no queda cuadrilla libre"),
     }
 }
 
@@ -674,9 +673,12 @@ impl Nucleo {
                 let plaza = self.estado.asentamientos.get_mut(&id).expect("existe");
                 let fuente = plaza.economia.edificio(*edificio).and_then(|e| e.fuente);
                 plaza.economia.quitar_de_cola(&datos, *edificio).map_err(rechazo_obra)?;
-                plaza.urbe.quitar(*edificio); // su pieza deja de ocupar suelo
-                self.liberar_fuente(id, fuente);
-                sucesos.push(EventoEco::Desencolada { id: *edificio });
+                // Una mejora quitada de la cola deja el edificio en pie: ni su pieza ni su fuente se tocan.
+                if plaza.economia.edificio(*edificio).is_none() {
+                    plaza.urbe.quitar(*edificio); // su pieza deja de ocupar suelo
+                    self.liberar_fuente(id, fuente);
+                    sucesos.push(EventoEco::Desencolada { id: *edificio });
+                }
             }
             Comando::CancelarConstruccion { edificio, .. } => {
                 let plaza = self.estado.asentamientos.get_mut(&id).expect("existe");

@@ -221,8 +221,13 @@ fn un_envio_programado_a_una_plaza_ajena_lleva_su_hora_sus_precios_y_la_fase_de_
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let a = e.a;
-    let c = con_ajena(&mut e, m);
+    let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
     e.dar(a, Cobre, 100_000);
+    e.dar(c, Estano, 10_000);
+    // La plaza ajena tiene una orden que sirve cada línea: vende estaño a un oro y compra cobre a un oro.
+    orden(&mut e, c, true, Estano, 10_000, PUNTO);
+    orden(&mut e, c, false, Cobre, 5_000, PUNTO);
     let car = e.caravana(a);
     let salida = e.n.ahora() + 30 * MIN;
     let en_c = Parada {
@@ -321,6 +326,13 @@ fn orden(e: &mut Escenario, plaza: u64, venta: bool, recurso: Recurso, cantidad:
     e.admin(Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(precio) }).creadas[0]
 }
 
+/// Firma el acuerdo comercial de la Facción 1 con la 2: lo propone el Rey de la 1 y lo acepta el de la 2.
+fn acuerdo(e: &mut Escenario) {
+    let (rey_1, rey_2) = (e.n.faccion(1).unwrap().rey.unwrap(), e.n.faccion(2).unwrap().rey.unwrap());
+    let propuesta = e.admin(Comando::ProponerAcuerdoComercial { heroe: rey_1, a: 1, b: 2 }).creadas[0];
+    e.admin(Comando::ResponderRelacion { heroe: rey_2, propuesta, aceptar: true });
+}
+
 /// Los ids de las órdenes de mercado que la Facción `f` tiene en su vista con el rectángulo `rect`.
 fn ordenes_en_vista(n: &Nucleo, f: u32, rect: Rect) -> Vec<String> {
     let mirada = Mirada::de(n, Perspectiva::Faccion(f));
@@ -334,6 +346,7 @@ fn un_envio_que_espera_en_una_plaza_ajena_hace_llegar_a_su_faccion_las_ordenes_a
     let mut e = escenario(m, 7);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
     e.dar(a, Cobre, 100_000);
     // La plaza compra el cobre que trae la caravana (se cumple) y vende madera (queda activa mientras la caravana espera).
     let compra_cobre = orden(&mut e, c, false, Cobre, 100_000, PUNTO / 2);
@@ -348,9 +361,6 @@ fn un_envio_que_espera_en_una_plaza_ajena_hace_llegar_a_su_faccion_las_ordenes_a
     let t = e.n.ahora() + e.tiempo_carga();
     e.n.avanzar_hasta(t);
     assert_eq!(e.estado(car), EstadoCaravana::EnTransito);
-    for f in [1, 3] {
-        assert!(ordenes_en_vista(&e.n, f, todo()).is_empty(), "antes de llegar, la Facción {f} no recibe las órdenes");
-    }
 
     // Llega y espera dentro mientras descarga: vende a la orden de compra y su Facción recibe las activas, con cualquier rectángulo.
     e.viajar(car);
@@ -362,6 +372,14 @@ fn un_envio_que_espera_en_una_plaza_ajena_hace_llegar_a_su_faccion_las_ordenes_a
     }
     assert!(ordenes_en_vista(&e.n, 3, todo()).is_empty(), "una Facción sin nada dentro no las recibe");
 
+    // Con la guerra el acuerdo se acaba, pero la caravana sigue dentro: sigue recibiéndolas hasta que se va.
+    let rey_1 = e.n.faccion(1).unwrap().rey.unwrap();
+    e.admin(Comando::DeclararGuerra { heroe: rey_1, a: 1, b: 2 });
+    assert!(!e.n.estado().comercian(1, 2));
+    for rect in [todo(), lejos] {
+        assert_eq!(ordenes_en_vista(&e.n, 1, rect), vec![venta_madera.clone()], "la caravana está dentro");
+    }
+
     // Sale de vuelta: dejan de llegar.
     let fin = e.n.caravana(car).unwrap().encargo.as_ref().and_then(|x| x.fin_paso).expect("descarga en curso");
     e.n.avanzar_hasta(fin);
@@ -369,6 +387,28 @@ fn un_envio_que_espera_en_una_plaza_ajena_hace_llegar_a_su_faccion_las_ordenes_a
     for f in [1, 3] {
         assert!(ordenes_en_vista(&e.n, f, todo()).is_empty() && ordenes_en_vista(&e.n, f, lejos).is_empty(), "al irse la caravana, la Facción {f} no las recibe");
     }
+}
+
+#[test]
+fn con_acuerdo_comercial_las_ordenes_de_una_plaza_ajena_llegan_en_vivo_sin_informe_ni_caravana_y_al_romperlo_dejan_de_llegar() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let c = ajena_con_mercado(&mut e, m);
+    e.dar(c, Madera, 100_000);
+    let venta_madera = ids::orden_de_mercado(orden(&mut e, c, true, Madera, 100_000, PUNTO));
+    let lejos = Rect { min: Punto::new(0, 0), max: Punto::new(1, 1) };
+    assert!(!lejos.contiene(pos(&e.n, c)));
+    for f in [1, 3] {
+        assert!(ordenes_en_vista(&e.n, f, lejos).is_empty(), "sin acuerdo no las ve la Facción {f}");
+    }
+    acuerdo(&mut e);
+    for rect in [todo(), lejos] {
+        assert_eq!(ordenes_en_vista(&e.n, 1, rect), vec![venta_madera.clone()], "con acuerdo las ve la otra Facción, esté o no en el rectángulo");
+    }
+    assert!(ordenes_en_vista(&e.n, 3, todo()).is_empty(), "una tercera sin acuerdo no");
+    let rey_1 = e.n.faccion(1).unwrap().rey.unwrap();
+    e.admin(Comando::RomperAcuerdoComercial { heroe: rey_1, a: 1, b: 2 });
+    assert!(ordenes_en_vista(&e.n, 1, todo()).is_empty(), "roto el acuerdo, dejan de llegar");
 }
 
 #[test]

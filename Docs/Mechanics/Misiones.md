@@ -10,13 +10,15 @@
 
 > **Cadena «Tu primera plaza» (2026-11-22).** Tras el playtest del 22 (los jugadores nuevos no encontraban cómo fundar), H14 a H18 llevan al héroe por el camino de la refundación desde un campamento: Facción, bandidos, aportar 20 al Fondo, comprar la Caravana de Fundación y fundar. Las recompensas son medallas, tres de cada (decisión del autor del 22 a las 11:54), y 1 de trigo (5 hasta el 2026-12-05), a propósito pequeñas para no quitar la pelea con los bandidos (decisión del autor). Contadores nuevos del héroe: `aportes`, `caravanas` y `fundaciones` (antes solo de Facción). Quien entra en una Facción que ya tiene plaza recibe H16 a H18 por cumplidas (`conPlaza`, §2). Cambia la huella de las reglas: hace falta partida nueva.
 
+> **Misiones únicas editables desde el admin (2026-12-11, diseño del autor; contrato `fijar_misiones_unicas`, foto `BAN78`).** El catálogo de las únicas (H, A y F: el bloque `MISIONES` de §6) ya no se fija al compilar: **vive en la partida** (`EstadoMisiones::catalogo`, en la foto) y **empieza siendo el del bloque**. El admin lo **lee** con `GET /v1/admin/misiones/unicas` (el mismo JSON que el bloque: `{ heroe, asentamiento, faccion }`) y lo **fija** con la orden de administración `fijar_misiones_unicas` (comando extendido 206/40, orden 247), como `fijar_catalogo_misiones` hace con las recurrentes. Se puede **modificar** el contenido de una existente (condiciones, recompensas, previa, `conPlaza`, `habilitada`…) y **crear** nuevas; **no se puede borrar** ni cambiar de dueño una existente. Reglas en §6.1. **Desde el 2026-12-11 H1 da una milicia de lanceros completa** (`tropa` `milicia_lanceros`, 25 soldados) **en lugar de** sus 10 de oro; el préstamo de las tres levas (H2) sigue como antes.
+
 ## 1. Alcance
 
 Las misiones guían al jugador al principio del juego para que descubra las mecánicas, con recompensa. Tienen tres dueños: el **héroe**, el **asentamiento** y la **Facción**. Valen igual para los bots (`12_NPC_Fuera_Del_Motor.md` (retirado el 2026-11-23; sigue en git) §2), que las siguen como currículo.
 
 ## 2. Modelo
 
-- **Catálogo** (`MISIONES`, §6): cada misión tiene un id, su dueño (`heroe`, `asentamiento` o `faccion`), sus **condiciones** (uno o varios contadores con su umbral; se cumplen todos a la vez), su recompensa (una fija y una lista libre, §4) y, si es de una cadena, la misión **previa**. Una misión con `"habilitada": false` existe en el catálogo pero no se activa nunca.
+- **Catálogo** (`MISIONES`, §6; el de la partida, que el admin puede cambiar, §6.1): cada misión tiene un id, su dueño (`heroe`, `asentamiento` o `faccion`), sus **condiciones** (uno o varios contadores con su umbral; se cumplen todos a la vez), su recompensa (una fija y una lista libre, §4) y, si es de una cadena, la misión **previa**. Una misión con `"habilitada": false` existe en el catálogo pero no se activa nunca.
 - **Activa**: habilitada, no cumplida y con su previa cumplida (o sin previa). Todo dueño empieza con las primeras de cada cadena activas, también en una partida que ya estaba en marcha.
 - **Estado por dueño** (`Estado::misiones`): los contadores que necesita alguna misión **activa** (solo se cuenta mientras hay una activa que los use; un contador que ya no usa ninguna misión sin cumplir se borra), las cumplidas y las reclamadas. Un dueño sin entrada es un dueño nuevo: todo a 0 y nada cumplido.
 - **Cumplir** es fijo: una misión cumplida no se pierde aunque el estado cambie después. Al cumplirse sale el hecho `mision.cumplida` y se activan las que la tenían de previa; si ya cumplen, se cumplen en el mismo instante.
@@ -124,6 +126,8 @@ Cada dueño lleva sus misiones en su ámbito, en el campo `misiones` (`Mision`):
 - Cada una lleva su `id`, su `previa`, sus condiciones (`contador`, `avance`, `umbral`; en una cumplida o reclamada el avance es el umbral) y su recompensa: la fija, que es `participacion` (una de plaza) o `recompensa_experiencia` (una de Facción, en milésimas, como `Faccion.experiencia`), y la lista `recompensas` (§4.1), de elementos `RecompensaMision { tipo, clave, cantidad }`: `clave` es el recurso, la tropa o el objeto (los ids de los datos) y va vacía en el oro y la experiencia; `cantidad` va en milésimas, en soldados si es una tropa o en piezas si es un objeto. Una misión de héroe no lleva fija.
 - El avance viaja con su dueño: cada contador que cambia toca al héroe, a la plaza o a la Facción.
 
+Una misión lleva además, si el admin se los puso, `titulo` y `texto` (`Mision.titulo` 9 y `Mision.texto` 10, opcionales): las del bloque no los llevan, y el cliente usa los suyos de [`Misiones_Textos.md`](Misiones_Textos.md) cuando faltan.
+
 Detalle en `Docs/Coordinacion/05_Contrato_de_Sesion.md`. Los títulos y textos de cada misión y el nombre de cada contador no viajan con el dueño: están en [`Misiones_Textos.md`](Misiones_Textos.md), que va en `GET /v1/datos` (fuera de la huella y de la foto).
 
 ### 5.1 Hechos
@@ -148,11 +152,22 @@ Cada misión del bloque lleva su `id`, su `previa` (si es de una cadena), sus `c
 - un recurso, una tropa o un objeto no existen, una tropa pide más soldados de los que lleva su escuadra, un objeto es un material (crisol o plano) o su cantidad no es un entero;
 - lleva una clave de antes (`oro` o `recursos`) o la fija de otro tipo (`xp` en una de plaza, `participacion` en una de Facción): se rechaza en vez de perder la recompensa en silencio.
 
+### 6.1 Fijar el catálogo de las únicas (`fijar_misiones_unicas`)
+
+Solo la administración (una sesión `CLIENTE_ADMIN_WEB`); la orden lleva el catálogo **entero** en texto, con la forma del bloque de abajo (`{ heroe, asentamiento, faccion }`), y cada misión admite además `titulo` y `texto` (texto, opcionales: una misión creada por el admin no tiene texto en los clientes). Se valida **como el bloque** (las condiciones de arriba, más las previas) y además:
+
+- **No se borra ninguna:** si al catálogo le falta algún id del vigente, `mision.unicas_falta`.
+- **No cambia de dueño:** un id que pasa de héroe a plaza o a Facción, `mision.unicas_cambia_de_dueno`.
+- **No choca con una recurrente:** un id que ya es de una misión recurrente (Misiones_Recurrentes §6), `mision.unicas_invalidas`; también el JSON mal formado, un id repetido, una previa que no es del mismo dueño o no está antes en la lista, una recompensa inválida o un `titulo` o `texto` que no es un texto.
+- Un rechazo no cambia nada. Fijar el que ya está no hace nada.
+
+Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: el catálogo nuevo puede reordenarlas), **el avance de las activas se conserva** (los contadores son del dueño, no de la misión) y cada dueño (héroe, plaza y Facción) vuelve a mirar sus misiones: una nueva cuya previa ya está cumplida (o sin previa) se activa para quien toque y, si ya cumple, se cumple en el acto (también una existente cuyo umbral bajó). Una misión que ya se reclamó no se vuelve a pagar aunque cambie su recompensa. Pruebas: `crates/nucleo/tests/misiones_unicas.rs`.
+
 <!-- parametros:MISIONES -->
 ```json
 {
   "heroe": [
-    { "id": "H1", "condiciones": { "salidas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
+    { "id": "H1", "condiciones": { "salidas": 1 }, "recompensas": [{ "tipo": "tropa", "tropa": "milicia_lanceros", "cantidad": 25 }] },
     { "id": "H2", "previa": "H1", "condiciones": { "prestamos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H3", "previa": "H1", "condiciones": { "llegadas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H4", "previa": "H3", "condiciones": { "repostajes": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
@@ -220,4 +235,4 @@ Cada misión del bloque lleva su `id`, su `previa` (si es de una cadena), sus `c
 - **La tropa no rechaza por estar completa.** Si el héroe ya tiene la escuadra al tope, los soldados se pierden y el resto de la recompensa se cobra (decisión del 2026-11-01).
 - **Los objetos tampoco.** Con la mochila y el almacén de objetos llenos, lo que no cabe se pierde y lo dice `heroe.botin` en `perdido` (mecánica 70).
 - **La administración reclama sin héroe.** Una cadena de plaza reclamada por la administración sin héroe da todo lo demás pero la participación fija no se apunta a nadie.
-- **Foto anterior.** Las recompensas flexibles cambian la huella de las reglas: una foto anterior no carga y hace falta partida nueva. La foto es hoy BAN69 (solo se lee el formato vigente).
+- **Foto anterior.** Las recompensas flexibles cambian la huella de las reglas: una foto anterior no carga y hace falta partida nueva. La foto es hoy BAN78, que guarda además el catálogo vigente de las únicas (solo se lee el formato vigente).

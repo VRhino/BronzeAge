@@ -41,7 +41,6 @@ pub enum ErrorObra {
     /// No hay obra en curso que cancelar: ni en construcción ni mejorándose.
     NoEstaEnObra,
     NoEsMejorable,
-    SinCuadrilla,
 }
 
 /// Minutos de una obra con los factores de tiempo (política «Vía Rápida», reconstrucción): `max(1, round(tiempo × factor))`.
@@ -98,15 +97,27 @@ impl Asentamiento {
     }
 
     /// Arranque de obra con las cuadrillas libres **en el instante `t`**: una obra que acaba libera su cuadrilla en el mismo instante y la
-    /// siguiente de la cola la toma entonces. Una reconstrucción tras saqueo no ocupa cuadrilla ni espera turno.
+    /// siguiente de la cola la toma entonces. Edificios nuevos y mejoras comparten la cola y salen por el mismo orden de prioridad. Una reconstrucción tras saqueo no ocupa cuadrilla ni espera turno.
     pub(crate) fn arrancar_obras(&mut self, t: Instante, r: &Reglas, ev: &mut Vec<Evento>) {
         let mut cupo = r.construccion.necesidades.maximo_en_construccion_simultanea.saturating_sub(self.edificios.cuadrillas_ocupadas());
-        let mut cola: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].estado == Estado::EnCola).collect();
+        let mut cola: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].en_cola()).collect();
         cola.sort_by_key(|&i| std::cmp::Reverse(self.edificios[i].prioridad)); // estable: a igual prioridad, el orden de la lista
         let factor_tiempo = self.politicas.factor(&r.politicas, "factorTiempoConstruccion");
         for i in cola {
             let (tipo, danado) = (self.edificios[i].tipo, self.edificios[i].danado);
             if cupo == 0 && !danado {
+                continue;
+            }
+            if self.edificios[i].mejora_en_cola {
+                // Una mejora ya pagada: arranca con el tiempo de la obra de su nivel, como las que arrancaban al momento.
+                // shortcut: el hueco de una huella que crece (Granja) se mira al encolar, no al arrancar; si otro edificio lo ocupa mientras espera, la mejora
+                // retiene su cuadrilla en `terminar_mejoras` hasta que haya hueco. Mirarlo aquí (pasando `Exterior`) si se ve en partida.
+                let completa_en = t + self.minutos_de_mejora(r, &self.edificios[i]) * MS_POR_MINUTO;
+                let e = &mut self.edificios[i];
+                let nivel = e.nivel_interno + 1;
+                (e.mejora, e.mejora_en_cola) = (Some(Mejora { nivel_objetivo: nivel, completa_en }), false);
+                ev.push(Evento::MejoraIniciada { id: e.id, nivel, completa_en });
+                cupo -= 1;
                 continue;
             }
             let def = r.catalogo.tipo(tipo);
@@ -131,9 +142,9 @@ impl Asentamiento {
     }
 
     /// ¿Se puede mejorar este edificio ahora? (`elegibleParaMejora`): activo, de un tipo con niveles, sin otra mejora en curso, con
-    /// nivel siguiente, con el nivel operativo, la tecnología y el edificio previo que pide.
+    /// nivel siguiente, sin otra mejora esperando en la cola, con el nivel operativo, la tecnología y el edificio previo que pide.
     pub fn elegible_para_mejora(&self, r: &Reglas, e: &Edificio, x: &Exterior) -> bool {
-        if !e.activo() || e.mejora.is_some() || !r.construccion.con_niveles.contains(&e.tipo) {
+        if !e.activo() || e.mejora.is_some() || e.mejora_en_cola || !r.construccion.con_niveles.contains(&e.tipo) {
             return false;
         }
         let Some(sig) = r.catalogo.tipo(e.tipo).nivel(e.nivel_interno + 1) else { return false };
@@ -186,13 +197,13 @@ impl Asentamiento {
         }
     }
 
-    /// Empieza las mejoras automáticas (siempre dejando una cuadrilla libre para construir). Como la manual, exige el hueco de la huella
-    /// nueva al arrancar (Economia_Construccion §7): una Granja sin hueco no arranca y no retiene cuadrilla.
-    pub(crate) fn iniciar_mejoras_automaticas(&mut self, t: Instante, r: &Reglas, x: &mut Exterior, reserva: &[Mil; N], ev: &mut Vec<Evento>) {
-        let maxc = r.construccion.necesidades.maximo_en_construccion_simultanea;
-        let mut libres = maxc.saturating_sub(self.edificios.cuadrillas_ocupadas()).saturating_sub(1);
+    /// Encola las mejoras automáticas, pagadas al encolar y en la banda más baja (`bandas.transformacion`): arrancan por el mismo orden que los edificios automáticos.
+    /// Antes dejaban siempre una cuadrilla libre para construir; ahora, como la cola ya reparte las cuadrillas por prioridad, dejan un hueco de la cola libre
+    /// para las necesidades nuevas. Como la manual, exigen el hueco de la huella nueva (Economia_Construccion §7): una Granja sin hueco no se encola.
+    pub(crate) fn encolar_mejoras_automaticas(&mut self, r: &Reglas, x: &mut Exterior, reserva: &[Mil; N]) {
+        let mut cupo = r.construccion.necesidades.maximo_en_cola.saturating_sub(self.edificios.en_cola()).saturating_sub(1);
         for i in 0..self.edificios.len() {
-            if libres == 0 {
+            if cupo == 0 {
                 break;
             }
             if !self.elegible_para_mejora(r, &self.edificios[i], x) {
@@ -204,11 +215,9 @@ impl Asentamiento {
             if !self.puede_iniciar(r, tipo, &costo, reserva) || !x.sitios.hueco_al_mejorar(id, tipo, nivel + 1, &self.urbano(r)) || !self.almacen.pagar(&costo) {
                 continue;
             }
-            let completa_en = t + self.minutos_de_mejora(r, &self.edificios[i]) * MS_POR_MINUTO;
             let e = &mut self.edificios[i];
-            e.mejora = Some(Mejora { nivel_objetivo: nivel + 1, completa_en });
-            ev.push(Evento::MejoraIniciada { id: e.id, nivel: nivel + 1, completa_en });
-            libres -= 1;
+            (e.mejora_en_cola, e.prioridad) = (true, r.construccion.bandas.transformacion);
+            cupo -= 1;
         }
     }
 
@@ -309,10 +318,17 @@ impl Asentamiento {
         r.nivel.maximo_viviendas(self.nivel_actual(), v.capacidad_pesants / 1000, v.capacidad_artesanos / 1000)
     }
 
-    /// `quitarDeCola`: solo un edificio `en_cola`. Devuelve el coste completo más la mejora de cada nivel interno 2..n; si estaba
+    /// `quitarDeCola`: solo un edificio `en_cola` o una mejora en cola (devuelve el coste de esa mejora y el edificio sigue activo). Devuelve el coste completo más la mejora de cada nivel interno 2..n; si estaba
     /// dañado, `fraccionCosteReconstruccion` de cada recurso redondeada hacia abajo. Lo que no quepa en el almacén se pierde.
     pub fn quitar_de_cola(&mut self, r: &Reglas, id: u32) -> Result<(), ErrorObra> {
         let i = self.edificios.iter().position(|e| e.id == id).ok_or(ErrorObra::NoExiste)?;
+        if self.edificios[i].mejora_en_cola {
+            let e = &mut self.edificios[i];
+            e.mejora_en_cola = false;
+            let costo = r.catalogo.tipo(e.tipo).nivel(e.nivel_interno + 1).map(|n| n.costo_mejora.clone()).unwrap_or_default();
+            self.almacen.devolver(&costo);
+            return Ok(());
+        }
         if self.edificios[i].estado != Estado::EnCola {
             return Err(ErrorObra::NoEstaEnCola);
         }
@@ -357,7 +373,7 @@ impl Asentamiento {
 
     /// `moverEnCola`: intercambia la `prioridad` con la del vecino de la lista ordenada por prioridad descendente; si es la misma, el sitio en la lista.
     pub fn mover_en_cola(&mut self, id: u32, arriba: bool) -> Result<(), ErrorObra> {
-        let mut orden: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].estado == Estado::EnCola).collect();
+        let mut orden: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].en_cola()).collect();
         orden.sort_by_key(|&i| std::cmp::Reverse(self.edificios[i].prioridad));
         let pos = orden.iter().position(|&i| self.edificios[i].id == id).ok_or(ErrorObra::NoEstaEnCola)?;
         let vecino = if arriba { pos.checked_sub(1) } else { (pos + 1 < orden.len()).then_some(pos + 1) };
@@ -375,15 +391,15 @@ impl Asentamiento {
         Ok(())
     }
 
-    /// `mejorarEdificioManualmente`: exige que el edificio sea elegible y que se pueda pagar con la reserva dinámica; puede tomar la
-    /// última cuadrilla.
+    /// `mejorarEdificioManualmente`: exige que el edificio sea elegible y que se pueda pagar con la reserva dinámica. Paga y **encola** la mejora en la banda
+    /// de las órdenes manuales (como `anadir_manual`): arranca cuando le toca por prioridad y hay cuadrilla, en este mismo instante si la hay.
     pub fn mejorar_ahora(&mut self, t: Instante, r: &Reglas, x: &mut Exterior, id: u32, ev: &mut Vec<Evento>) -> Result<(), ErrorObra> {
         let i = self.edificios.iter().position(|e| e.id == id).ok_or(ErrorObra::NoExiste)?;
         if !self.elegible_para_mejora(r, &self.edificios[i], x) {
             return Err(ErrorObra::NoEsMejorable);
         }
-        if self.edificios.cuadrillas_ocupadas() >= r.construccion.necesidades.maximo_en_construccion_simultanea {
-            return Err(ErrorObra::SinCuadrilla);
+        if self.edificios.en_cola() >= r.construccion.necesidades.maximo_en_cola {
+            return Err(ErrorObra::ColaLlena);
         }
         let (tipo, nivel) = (self.edificios[i].tipo, self.edificios[i].nivel_interno);
         let costo = r.catalogo.tipo(tipo).nivel(nivel + 1).map(|n| n.costo_mejora.clone()).unwrap_or_default();
@@ -396,9 +412,10 @@ impl Asentamiento {
             return Err(ErrorObra::SinSitio);
         }
         self.almacen.pagar(&costo);
-        let completa_en = t + self.minutos_de_mejora(r, &self.edificios[i]) * MS_POR_MINUTO;
-        self.edificios[i].mejora = Some(Mejora { nivel_objetivo: nivel + 1, completa_en });
-        ev.push(Evento::MejoraIniciada { id, nivel: nivel + 1, completa_en });
+        let e = &mut self.edificios[i];
+        (e.mejora_en_cola, e.prioridad) = (true, r.construccion.bandas.manual);
+        ev.push(Evento::Encolada { id, tipo });
+        self.arrancar_obras(t, r, ev);
         Ok(())
     }
 

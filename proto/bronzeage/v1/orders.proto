@@ -808,8 +808,8 @@ message OrdenEncargarCaravana {
   repeated ParadaEncargoEn mas_paradas = 7;
 }
 
-// Desde el Mercado de la plaza `asentamiento_id`, toma `cantidad` de la orden de mercado `orden_id` de otra plaza (tanda 69 §7). Los mismos cargos que `encargar_caravana`. Hace falta un informe
-// de órdenes vigente de la región de la plaza de la orden (`intel.sin_informe_de_ordenes`). Lanza un envío en la primera caravana libre de la plaza (por id) cuya capacidad llega a `cantidad`
+// Desde el Mercado de la plaza `asentamiento_id`, toma `cantidad` de la orden de mercado `orden_id` de otra plaza (tanda 69 §7). Los mismos cargos que `encargar_caravana`. Hace falta un acuerdo comercial
+// (o alianza o vasallaje) con la Facción de la plaza de la orden (`encargo.sin_acuerdo`); el informe de órdenes de la Taberna es solo para ver. Lanza un envío en la primera caravana libre de la plaza (por id) cuya capacidad llega a `cantidad`
 // (`caravana.no_disponible`) con una línea con el precio de la orden como tope: si la otra plaza vende, compra allí; si compra, lleva de la plaza lo que le vende. La mercancía viaja y el oro no.
 message OrdenTomarOrdenADistancia {
   string asentamiento_id = 1;
@@ -1298,9 +1298,20 @@ message OrdenProponerAcuerdoComercial {
   string faccion_b_id = 2;
 }
 
+// Vuelve al instante a su residencia con su columna personal (Movimiento_Ejercitos, volver a la base).
+message OrdenVolverABase {
+  string heroe_id = 1;
+}
+
 message OrdenRomperAcuerdoComercial {
   string faccion_a_id = 1;
   string faccion_b_id = 2;
+}
+
+// Administración: fija el catálogo de las misiones únicas (JSON entero en texto: `{ heroe, asentamiento, faccion }`, como el que da `GET /v1/admin/misiones/unicas`). Solo una sesión de administración.
+// No se puede quitar ninguna misión del catálogo vigente ni cambiarla de dueño.
+message OrdenFijarMisionesUnicas {
+  string catalogo = 1;
 }
 
 message OrdenSacarDelAlmacenPersonal {
@@ -1692,6 +1703,8 @@ message Orden {
     OrdenDisolverCaravana disolver_caravana = 243;
     OrdenProponerAcuerdoComercial proponer_acuerdo_comercial = 244;
     OrdenRomperAcuerdoComercial romper_acuerdo_comercial = 245;
+    OrdenVolverABase volver_a_base = 246;
+    OrdenFijarMisionesUnicas fijar_misiones_unicas = 247;
   }
   reserved 146;
   reserved "aparcar_caravana";

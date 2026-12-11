@@ -562,7 +562,7 @@ mod pruebas {
         let mut c = ejercito(7, &[1, 2], 35_000, Politica::Aceptar);
         c.poner_estado(&r, 10 * MIN, Estado::Marchando, &soldados(TROPA));
         assert_eq!(c.viveres.valor_en(10 * MIN), 35_000 - 180, "diez minutos acampada");
-        assert_eq!(c.viveres.por_minuto, -181, "en marcha es diez veces más: ≈ 0,18 por minuto");
+        assert_eq!(c.viveres.por_minuto, -363, "en marcha es veinte veces más: ≈ 0,36 por minuto");
         let fin = racion::se_acaban_en(&c.viveres, 10 * MIN).unwrap();
         assert_eq!(c.viveres.valor_en(fin), 0);
         assert!(c.viveres.valor_en(fin - 1) > 0, "se acaba en el primer instante con 0");

@@ -134,11 +134,11 @@ mod pruebas {
     }
 
     #[test]
-    fn la_racion_de_marcha_es_un_cuarto_y_acampada_una_decima_de_eso() {
+    fn la_racion_de_marcha_es_la_mitad_y_acampada_una_vigesima_de_eso() {
         let r = r();
         // 100 soldados y 2 héroes a ración entera: 100 × 0,015 + 2 × 0,05 = 1,6.
-        assert_eq!(racion_columna(&r, 100, 2, Estado::Marchando), 400, "un cuarto de 1,6");
-        assert_eq!(racion_columna(&r, 100, 2, Estado::Estacionada), 40, "una décima de eso, nunca cero");
+        assert_eq!(racion_columna(&r, 100, 2, Estado::Marchando), 800, "la mitad de 1,6");
+        assert_eq!(racion_columna(&r, 100, 2, Estado::Estacionada), 40, "una vigésima de eso, nunca cero");
         assert_eq!(racion_guarnicion(&r, 100), 1_500, "la guarnición come la ración entera");
         assert_eq!(racion_columna(&r, 0, 1, Estado::Estacionada), 1, "un héroe solo acampado: 0,05 × 0,025 = 1,25 milésimas, que redondean a 1");
         assert_eq!(racion_columna(&r, 100, 2, Estado::Apartada), 0, "apartada por una batalla, no come");
@@ -147,19 +147,19 @@ mod pruebas {
     #[test]
     fn los_ejemplos_numericos_del_canon_5_11_y_5_13() {
         let r = r();
-        // Tropa prestada completa de un campamento (85 soldados) más su héroe: ≈ 0,33 de trigo por minuto en marcha.
+        // Tropa prestada completa de un campamento (85 soldados) más su héroe: ≈ 0,66 de trigo por minuto en marcha.
         let prestada = racion_columna(&r, 85, 1, Estado::Marchando);
-        assert_eq!(prestada, 331);
-        // 1.333 unidades a velocidad ligera (30) son 44 minutos y 14,6 de trigo: los 35 de víveres sobran.
+        assert_eq!(prestada, 663);
+        // 1.333 unidades a velocidad ligera (30) son 44 minutos y 29,4 de trigo: los 35 de víveres llegan.
         let minutos = 1_333_000 / 30_000;
         assert_eq!(minutos, 44);
-        assert_eq!(prestada * minutos / 1_000, 14, "≈ 14,6 en el trayecto de 44,4 min");
-        // La hueste de leva (14 escuadras de 25 = 350 hombres) vacía un carro de 500 en unos 381 minutos (el carro no se escaló).
-        let hueste = racion_guarnicion(&r, 350) / 4; // en marcha, sin héroe
-        assert_eq!(500_000 / hueste, 381);
-        // Dos escuadrones de élite (24 hombres) aguantan unas 92 horas con un carro.
-        let elite = racion_guarnicion(&r, 24) / 4;
-        assert_eq!(500_000 / elite / 60, 92);
+        assert_eq!(prestada * minutos / 1_000, 29, "≈ 29,4 en el trayecto de 44,4 min");
+        // La hueste de leva (14 escuadras de 25 = 350 hombres) vacía un carro de 500 en unos 190 minutos (el carro no se escaló).
+        let hueste = racion_guarnicion(&r, 350) / 2; // en marcha, sin héroe
+        assert_eq!(500_000 / hueste, 190);
+        // Dos escuadrones de élite (24 hombres) aguantan unas 46 horas con un carro.
+        let elite = racion_guarnicion(&r, 24) / 2;
+        assert_eq!(500_000 / elite / 60, 46);
     }
 
     #[test]
@@ -192,10 +192,10 @@ mod pruebas {
         let r = r();
         let mut v = viveres(&r, 1, 35_000, 0);
         assert_eq!(se_acaban_en(&v, 0), None, "sin consumo nunca se acaban");
-        let consumo = racion_columna(&r, 25, 1, Estado::Marchando); // (375 + 50) / 4 = 106,25 → 106
-        assert_eq!(consumo, 106);
+        let consumo = racion_columna(&r, 25, 1, Estado::Marchando); // (375 + 50) / 2 = 212,5 → 213
+        assert_eq!(consumo, 213);
         anotar_consumo(&mut v, 0, consumo);
-        assert_eq!(v.valor_en(10 * MIN), 35_000 - 1_060);
+        assert_eq!(v.valor_en(10 * MIN), 35_000 - 2_130);
         let fin = se_acaban_en(&v, 0).unwrap();
         assert_eq!(v.valor_en(fin), 0);
         assert!(v.valor_en(fin - 1) > 0, "el instante es el primero con 0 víveres");

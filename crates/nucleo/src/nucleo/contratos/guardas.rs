@@ -221,6 +221,7 @@ impl Nucleo {
             | Comando::SalirDeAsentamiento { .. }
             | Comando::Guarnecer { .. }
             | Comando::EntrarEnCampamento { .. }
+            | Comando::VolverABase { .. }
             | Comando::ResponderPeticionDeUnion { .. }
             | Comando::SepararseDelEjercito { .. }
             | Comando::OrganizarEjercito { .. }
@@ -308,6 +309,7 @@ impl Nucleo {
             | Comando::ReclamarRecompensa { .. }
             | Comando::ElegirTablon { .. }
             | Comando::FijarCatalogoMisiones { .. }
+            | Comando::FijarMisionesUnicas { .. }
             | Comando::GuarnecerPueblo { .. }
             | Comando::RetirarDePueblo { .. }
             | Comando::CerrarAlmacenACiudadanos { .. }
