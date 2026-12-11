@@ -48,7 +48,7 @@ use combate::botin::{repartir_botin, CarroDeColumna};
 use combate::caravana::Modalidad;
 use combate::ciclo::{bloqueos_de, uuid_de_batalla, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
-use combate::resultado::{Efectos, Resultado as ResultadoDeBatalla};
+use combate::resultado::Resultado as ResultadoDeBatalla;
 use combate::seleccion::{orden_de_entrada, Candidato};
 use combate::union::{lado_para_unirse, Donde, ErrorUnion, Reparto};
 use militar::columna::TipoColumna;
@@ -1280,7 +1280,7 @@ impl Nucleo {
         // fuera. La experiencia y el botín los pone el motor (D6 y D7): 4 o 2 de experiencia según gane su bando, a cada escuadra que entró y a cada héroe que participó, y a cada
         // héroe que participó la tabla `unity` de BOTIN_OBJETOS (lo de `soloSiGana`, si gana su bando). Las monedas, con MONEDAS, más abajo. Contra bandidos (su campamento o su
         // emboscada a una columna) no hay tabla `unity`: el botín es el de bandidos de su nivel al caer, como con números (decisión del autor del 2026-11-12).
-        let xp = |victoria: Option<bool>| victoria.map_or(0, |v| if v { mr.militar.experiencia_unity_victoria } else { mr.militar.experiencia_unity_derrota });
+        let xp = |victoria: Option<bool>| victoria.map_or(0, |v| if v || res.empate { mr.militar.experiencia_unity_victoria } else { mr.militar.experiencia_unity_derrota });
         let acoso = matches!(b.ticket.contexto, Contexto::Caravana { .. }) && self.participantes_del_lado(&b, Lado::Atacante).is_empty();
         let contra_bandidos = acoso || matches!(b.ticket.contexto, Contexto::CampamentoBandidos { .. });
         for e in &efectos.escuadras {
@@ -1317,11 +1317,13 @@ impl Nucleo {
         }
         self.reservar(&efectos.soltar, None);
         // 1. Heridos.
-        self.herir_heroes(&efectos.heridos, t);
+        if !res.empate {
+            self.herir_heroes(&efectos.heridos, t);
+        }
         // 4-5. Consecuencias según el contexto y chatarra de los caídos.
         // Defender al vasallo (§5.9), antes de las consecuencias (una conquista cambiaría la señora de la vasalla): los héroes del bando defensor que participaron.
         let defendieron: Vec<u64> = self.participantes_del_lado(&b, Lado::Defensor).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
-        self.defensa_de_vasallo(t, b.ticket.defensor.faccion, &defendieron, res.ganador == Lado::Defensor);
+        self.defensa_de_vasallo(t, b.ticket.defensor.faccion, &defendieron, res.ganador == Lado::Defensor && !res.empate);
         // Los logros de la batalla (D10), con la plaza de un asedio tal como estaba antes de su conquista (que daña la muralla); nunca desde `batalla.aplicada` (D18).
         let logros = self.contadores_de_batalla(&b, &res);
         // El hecho de épica de la batalla (6E), con las Facciones del ticket y por su id: se canta una vez aunque toque varias plazas.
@@ -1330,7 +1332,9 @@ impl Nucleo {
             Contexto::Asedio { asentamiento } => tecnologia::epicas::ContextoUnity::Asedio(asentamiento),
             _ => tecnologia::epicas::ContextoUnity::Otro,
         };
-        self.hecho_epico(tecnologia::epicas::Hecho::de_unity(id, contexto, b.ticket.atacante.faccion, b.ticket.defensor.faccion, Some(res.ganador == Lado::Atacante)));
+        if !res.empate {
+            self.hecho_epico(tecnologia::epicas::Hecho::de_unity(id, contexto, b.ticket.atacante.faccion, b.ticket.defensor.faccion, Some(res.ganador == Lado::Atacante)));
+        }
         // La participación (Participacion §2), con lo defendido mirado antes de las consecuencias (una caravana puede desaparecer, un pueblo cambiar de manos con su madre): la defensa al bando
         // defensor de una plaza, un pueblo o una caravana, y la batalla ganada a los del bando ganador que participaron. El acoso de los bandidos (sin héroes atacantes) no es una batalla: solo defensa.
         let defendidas: Vec<u64> = match &b.ticket.contexto {
@@ -1345,8 +1349,8 @@ impl Nucleo {
             Contexto::CampamentoBandidos { campamento, .. } => self.estado.combate.bandidos.get(&u64::from(campamento)).map(|c| c.nivel),
             _ => None,
         };
-        let ganadores: Vec<u64> = if acoso { vec![] } else { self.participantes_del_lado(&b, res.ganador).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect() };
-        self.consecuencias_de_batalla(t, &b, &res, &efectos);
+        let ganadores: Vec<u64> = if acoso || res.empate { vec![] } else { self.participantes_del_lado(&b, res.ganador).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect() };
+        self.consecuencias_de_batalla(t, &b, &res);
         self.participacion_de_batalla(t, &defendidas, &defendieron, &ganadores);
         // El ataque de una vez de los mercenarios (Mercenarios_Por_Contrato §6.3): lo cumplen los atacantes que participaron, gane quien gane; su renombre, quien ganó.
         let atacantes: Vec<u64> = self.participantes_del_lado(&b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
@@ -1357,7 +1361,7 @@ impl Nucleo {
             defensores.sort_unstable();
             defensores.dedup();
         }
-        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, gana_atacante: res.ganador == Lado::Atacante, nivel_bandidos });
+        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, gana_atacante: res.ganador == Lado::Atacante && !res.empate, nivel_bandidos });
         self.contar(t, logros);
         // Las misiones (Misiones §3): cada héroe que participó libró una batalla; los atacantes que la ganan a un campamento lo destruyen; un asedio se resiste o se conquista.
         let heroes: Vec<u64> = [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)).map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
@@ -1410,7 +1414,7 @@ impl Nucleo {
             }
         }
         self.experiencia_de_batalla(t, por_faccion);
-        if !matches!(b.ticket.contexto, Contexto::CampamentoBandidos { .. }) {
+        if !res.empate && !matches!(b.ticket.contexto, Contexto::CampamentoBandidos { .. }) {
             let del_lado = |n: &Nucleo, lado: Lado| -> Vec<(u64, u32)> { n.participantes_del_lado(&b, lado).iter().filter(|p| participo(p.heroe)).filter_map(|p| Some((p.heroe, p.faccion?))).collect() };
             let (ganadores, perdedores) = (del_lado(self, res.ganador), del_lado(self, res.ganador.otro()));
             self.monedas_de_combate(t, &ganadores, &perdedores);
@@ -1549,7 +1553,7 @@ impl Nucleo {
 
     /// Lo que decide BronzeAge según dónde se combatió (§9, pasos 4 y 5). **Sin** la reputación por defender a un vasallo (5D) ni los contadores de logros (6B, `contadores_de_batalla`); la
     /// experiencia de Facción la da `aplicar_resultado` (5C), y la de bandidos, la captura del campamento.
-    fn consecuencias_de_batalla(&mut self, t: Instante, b: &Batalla, res: &ResultadoDeBatalla, efectos: &Efectos) {
+    fn consecuencias_de_batalla(&mut self, t: Instante, b: &Batalla, res: &ResultadoDeBatalla) {
         let (ganador, perdedor) = (res.ganador, res.ganador.otro());
         // La plaza madre ya es del atacante (la conquistó otra batalla mientras esta duraba): su pueblo o su avanzada ya son suyos y no se saquean ni caen
         // (revisión del 2026-11-29; el asedio ya lo miraba).
@@ -1581,9 +1585,10 @@ impl Nucleo {
                 self.cae_avanzada(t, avanzada, &atacantes);
             }
             Contexto::Avanzada { .. } => {}
-            // Mundo abierto: el bando que pierde entrega la mitad de su carro, que se reparte entre las columnas del que gana, lo que quepa (contra una caravana o un
+            Contexto::Caravana { .. } => self.consecuencias_de_caravana(t, b, res),
+            // Mundo abierto: el bando que pierde entrega la mitad de su carro, que se reparte entre las columnas del que gana, lo que quepa (contra un
             // campamento esa mitad no se la lleva nadie). En campo abierto, además, cada caravana adjunta del perdedor pierde la mitad de sus carros con su carga, como con números.
-            Contexto::CampoAbierto { .. } | Contexto::Caravana { .. } | Contexto::CampamentoBandidos { .. } => {
+            Contexto::CampoAbierto { .. } | Contexto::CampamentoBandidos { .. } => {
                 let campal = matches!(b.ticket.contexto, Contexto::CampoAbierto { .. });
                 let mut robado = Mercancia::new();
                 for c in self.columnas_del_bando(b, perdedor) {
@@ -1597,7 +1602,7 @@ impl Nucleo {
                 let ganadoras = self.columnas_del_bando(b, ganador);
                 self.repartir_en_columnas(&ganadoras, &robado);
                 if ganador == Lado::Atacante {
-                    self.captura_de_batalla(t, b, efectos);
+                    self.captura_de_batalla(t, b);
                 }
             }
             &Contexto::SaqueoPueblo { pueblo, .. } if ganador == Lado::Atacante && !pueblo_suyo => {
@@ -1618,7 +1623,112 @@ impl Nucleo {
             }
             Contexto::SaqueoPueblo { .. } => {}
         }
-        self.recoger_chatarra(b, res);
+        // Sin ganador (empate) no hay quien se quede con la chatarra.
+        if !res.empate {
+            self.recoger_chatarra(b, res);
+        }
+    }
+
+    /// Una batalla de caravana acaba (DISENO_CARAVANAS §6 y §7). Sin empate, el bando que pierde entrega la mitad de su carro, que se reparte entre las columnas del que gana. Cada carro
+    /// va al bando que dice `objetivos` (el que no se nombra se queda con su dueño); lo de un bando va a su ejército inicial (o al siguiente). La Caravana de Fundación que pierde
+    /// su carro se destruye entera y sus materiales caben, hasta donde quepan, en el carro del ejército que la gana. Los carros comerciales robados forman una caravana nueva enganchada a ese
+    /// ejército. Si el bando que gana no tiene ejército (los bandidos), todo se destruye.
+    fn consecuencias_de_caravana(&mut self, t: Instante, b: &Batalla, res: &ResultadoDeBatalla) {
+        let Contexto::Caravana { caravanas, modalidad, .. } = &b.ticket.contexto else { return };
+        if !res.empate {
+            let mut robado = Mercancia::new();
+            for c in self.columnas_del_bando(b, res.ganador.otro()) {
+                self.perder_la_mitad_del_carro(c).into_iter().for_each(|(r, n)| sumar(&mut robado, r, n));
+            }
+            let ganadoras = self.columnas_del_bando(b, res.ganador);
+            self.repartir_en_columnas(&ganadoras, &robado);
+        }
+        // shortcut: lee objetivos a mano hasta que llegue Efectos.carros de la pieza de validar, entonces usarlo.
+        let carros: Vec<(u64, usize, Lado)> = res
+            .objetivos
+            .iter()
+            .filter_map(|(o, lado)| {
+                let (k, i) = o.strip_prefix("car-")?.split_once(':')?;
+                Some((k.parse().ok()?, i.parse().ok()?, (*lado)?))
+            })
+            .collect();
+        // shortcut: el acoso aún no mete la Caravana de Fundación adjunta en el ticket y los bandidos que ganan se la llevan aquí; cuando la apertura la incluya, borrar esto.
+        if b.iniciada_por == SIN_HEROE && !res.empate && res.ganador == Lado::Atacante {
+            for &columna in &b.bloqueo.ejercitos {
+                if let Some(x) = self.estado.fundacion.de_columna(columna) {
+                    self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
+                    self.destruir_fundacion_perdida(t, x);
+                }
+            }
+        }
+        for k in caravanas {
+            let gana = |i: usize| carros.iter().find(|&&(c, j, _)| c == k.id && j == i).map_or(k.lado, |&(_, _, l)| l);
+            let perdidos: Vec<usize> = (0..k.carros).filter(|&i| gana(i) != k.lado).collect();
+            if perdidos.is_empty() {
+                continue;
+            }
+            let receptor = self.ejercito_inicial(b, k.lado.otro());
+            match k.clase {
+                ClaseCaravana::Fundacion => {
+                    let materiales = self.destruir_fundacion_perdida(t, k.id);
+                    if let Some(r) = receptor {
+                        self.repartir_en_columnas(&[r], &materiales);
+                    }
+                }
+                ClaseCaravana::Comercial => {
+                    let Some((antes, escolta)) = self.estado.comercio.caravana(k.id).map(|c| (c.carros.clone(), c.escolta.iter().map(|e| e.id).collect::<Vec<_>>())) else { continue };
+                    // La escolta cae con los carros que pierde: queda a 0 (Doc 5.15.5) y `caer_caravana` la devuelve al campamento de su héroe.
+                    for id in escolta {
+                        if let Some(s) = self.escuadra_mut(id) {
+                            s.cantidad = 0;
+                        }
+                    }
+                    let perdidos: Vec<usize> = perdidos.into_iter().filter(|&i| i < antes.len()).collect();
+                    let mut robados: Vec<_> = perdidos.iter().map(|&i| antes[i].clone()).collect();
+                    let p = self.caer_caravana(t, k.id, *modalidad, Some(&perdidos));
+                    // En un aguante el primer carro con tracción se salva si se iban todos los que la tienen: no se lo lleva nadie.
+                    if robados.len() > p.carros_perdidos {
+                        let salvado = perdidos.iter().copied().filter(|&i| antes[i].animal.is_some()).min().unwrap_or(0);
+                        robados.remove(perdidos.iter().position(|&i| i == salvado).unwrap_or(0));
+                    }
+                    if let Some(r) = receptor {
+                        self.enganchar_robadas(t, r, robados, p.carga_perdida);
+                    }
+                }
+            }
+        }
+    }
+
+    /// El ejército que inició la batalla por `lado` o, si ya no está, el siguiente de ese bando. Los bandidos y las caravanas solas no tienen ninguno.
+    fn ejercito_inicial(&self, b: &Batalla, lado: Lado) -> Option<u64> {
+        self.columnas_del_bando(b, lado).into_iter().find(|c| self.estado.ejercitos[c].columna.tipo == TipoColumna::Ejercito)
+    }
+
+    /// Los carros comerciales robados con su carga son una caravana nueva enganchada al ejército `ejercito`, con la plaza de origen de su Facción más cercana a donde está.
+    /// shortcut: no se guarda de qué plaza se movilizó el ejército, se usa siempre la más cercana de su Facción; sin Facción o sin plazas (el origen es obligatorio) se destruyen, cuando el modelo admita caravanas sin origen.
+    fn enganchar_robadas(&mut self, t: Instante, ejercito: u64, carros: Vec<comercio::caravana::Carro>, carga: Mercancia) {
+        let e = &self.estado.ejercitos[&ejercito];
+        let (aqui, faccion) = (e.posicion_en(t), e.columna.faccion);
+        let Some(origen) = self.estado.asentamientos.iter().filter(|(_, a)| Some(a.faccion) == faccion).min_by_key(|&(&id, a)| (a.posicion.dist2(aqui), id)).map(|(&id, _)| id) else { return };
+        let id = self.estado.comercio.siguiente_caravana;
+        self.estado.comercio.siguiente_caravana += 1;
+        let mut k = comercio::caravana::Caravana::nueva(id, super::mercado::id32(origen), aqui);
+        (k.carros, k.contenido) = (carros, carga);
+        k.adjuntar().expect("nace disponible");
+        let libre = self.capacidad_de_caravana(&k);
+        let sobra = militar::sacar_lo_que_sobra(&mut k.contenido, libre);
+        self.estado.comercio.flota.push(k);
+        // Lo que no cabe en los carros robados va al carro del ejército, hasta donde quepa.
+        self.repartir_en_columnas(&[ejercito], &sobra);
+        let e = self.estado.ejercitos.get_mut(&ejercito).expect("existe");
+        e.caravanas_adjuntas.push(id);
+        e.caravanas_adjuntas.sort_unstable();
+        e.version = self.estado.version;
+        // La columna sigue apartada por la batalla: su marcha se reescala sola en `reponer_columna`.
+        self.tr.tocar(Clase::Caravana, id);
+        self.tr.tocar(Clase::Ejercito, ejercito);
+        self.tr.tocar(Clase::Asentamiento, origen);
+        self.evento("ejercito.caravana_adjuntada", t, ejercito, None, vec![("caravana", id as i64), ("robada", 1)]);
     }
 
     /// Los defensores de un pueblo o de una avanzada han perdido sin que haya conquista: todos los que defendieron, residentes o visitantes amigos, pierden la mitad de su carro, que se
@@ -1630,46 +1740,10 @@ impl Nucleo {
         self.repartir_en_columnas(&atacantes, &robado);
     }
 
-    /// El atacante gana en mundo abierto: la caravana cae (sus carros, su carga y su escolta) o el campamento de bandidos desaparece y paga su botín.
-    fn captura_de_batalla(&mut self, t: Instante, b: &Batalla, efectos: &Efectos) {
+    /// El atacante gana contra un campamento de bandidos: desaparece y paga su botín (las caravanas, en `consecuencias_de_caravana`).
+    fn captura_de_batalla(&mut self, t: Instante, b: &Batalla) {
         let atacantes = self.columnas_del_bando(b, Lado::Atacante);
         match &b.ticket.contexto {
-            Contexto::Caravana { caravanas, modalidad, .. } => {
-                // Cada caravana en juego cae por su cuenta: pierde los carros que dice Unity (y desaparece si se queda sin ninguno) y su escolta cedida queda a 0.
-                let mut perdida = Mercancia::new();
-                for caravana in caravanas.iter().map(|k| k.id) {
-                    if self.estado.fundacion.caravanas.contains_key(&caravana) {
-                        // La Caravana de Fundación (2026-10-24): sin carros, cae según el tipo (Combate §7.1).
-                        let (perdido, _) = self.caer_fundacion(t, caravana, *modalidad);
-                        perdido.into_iter().for_each(|(r, n)| sumar(&mut perdida, r, n));
-                        continue;
-                    }
-                    let Some(k) = self.estado.comercio.caravana(caravana) else { continue };
-                    // La escolta cae con ella: queda a 0 (Doc 5.15.5) y `caer_caravana` la devuelve al campamento de su héroe.
-                    let escolta: Vec<u64> = k.escolta.iter().map(|c| c.id).collect();
-                    for id in escolta {
-                        if let Some(s) = self.escuadra_mut(id) {
-                            s.cantidad = 0;
-                        }
-                    }
-                    let carros: Vec<usize> = efectos.carros_perdidos.iter().filter(|&&(k, _)| k == caravana).map(|&(_, i)| i).collect();
-                    for (r, n) in self.caer_caravana(t, caravana, *modalidad, Some(&carros)).carga_perdida {
-                        sumar(&mut perdida, r, n);
-                    }
-                }
-                // Un acoso que ganan los bandidos se lleva también la Caravana de Fundación adjunta a la columna, que Unity no se juega (como con números, `emboscar_columna`).
-                if b.iniciada_por == SIN_HEROE {
-                    for &columna in &b.bloqueo.ejercitos {
-                        if let Some(x) = self.estado.fundacion.de_columna(columna) {
-                            self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
-                            let antes = self.velocidad_antes(columna);
-                            self.caer_fundacion(t, x, *modalidad);
-                            self.recomponer_por_fundacion(columna, t, antes);
-                        }
-                    }
-                }
-                self.repartir_en_columnas(&atacantes, &perdida);
-            }
             &Contexto::CampamentoBandidos { campamento, .. } => {
                 let campamento = u64::from(campamento);
                 let Some((nivel, origen)) = self.estado.combate.bandidos.get(&campamento).map(|c| (c.nivel, c.origen)) else { return };

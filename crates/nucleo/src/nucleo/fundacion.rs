@@ -556,6 +556,23 @@ impl Nucleo {
         (perdido, destruida)
     }
 
+    /// La Caravana de Fundación que pierde su carro en una batalla de caravana (DISENO_CARAVANAS §7) se destruye entera, también en aguante: sin el 70 % de `caer_fundacion`. Si iba
+    /// enganchada a una columna, esta recompone su marcha. Devuelve lo que llevaba, que es botín en materiales de quien la gana.
+    pub(super) fn destruir_fundacion_perdida(&mut self, t: Instante, x: u64) -> Mercancia {
+        let Some(c) = self.estado.fundacion.caravanas.get(&x) else { return Mercancia::new() };
+        let columna = match c.situacion {
+            Situacion::Adjunta(e) => Some(e),
+            _ => None,
+        };
+        let antes = columna.and_then(|e| self.velocidad_antes(e));
+        let c = self.quitar_fundacion(x).expect("existe");
+        self.hecho_de_fundacion(t, "fundacion.caravana_perdida", &c, vec![], vec![("interceptada", 1)]);
+        if let Some(e) = columna {
+            self.recomponer_por_fundacion(e, t, antes);
+        }
+        c.contenido
+    }
+
     /// Una batalla de Unity aparta a la Caravana de Fundación que vuelve sola: se queda quieta donde está (un plan de un solo punto, sin llegada) y sale del espacio.
     pub(super) fn apartar_fundacion(&mut self, t: Instante, x: u64) -> bool {
         let Some(c) = self.estado.fundacion.caravanas.get(&x) else { return false };
