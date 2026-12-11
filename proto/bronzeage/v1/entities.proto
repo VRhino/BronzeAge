@@ -1041,6 +1041,8 @@ message Heroe {
   repeated ItemInstancia consigna = 50;
   // Las piezas que le toca elegir a un mercenario que acaba de completar un contrato a su servicio (o a su firma). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated EleccionPieza elecciones_pieza = 51;
+  // Desde cuándo (ms) puede volver a usar `volver_a_base`; ausente = ya puede. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional int64 volver_a_base_desde_ms = 52;
 }
 
 // El Mando de un comandante (`Heroe.mando`).

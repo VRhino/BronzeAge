@@ -329,7 +329,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
 [
   "asentamiento.puerta_fijada", "convocatoria.cancelada", "convocatoria.convocada", "convocatoria.partio", "convocatoria.peticion_caducada", "convocatoria.seleccion_cambiada",
   "convocatoria.separado", "convocatoria.unido", "convocatoria.union_pedida", "convocatoria.union_rechazada", "ejercito.entra_en_avanzada", "ejercito.entra_en_campamento",
-  "ejercito.entra_en_pueblo", "ejercito.guarnece", "heroe.desalojado", "heroe.expulsado", "heroe.vacia_el_carro", "jugador.entra_en_asentamiento",
+  "ejercito.entra_en_pueblo", "ejercito.guarnece", "heroe.desalojado", "heroe.expulsado", "heroe.vacia_el_carro", "heroe.vuelta_a_base", "jugador.entra_en_asentamiento",
   "jugador.entra_en_avanzada", "jugador.entra_en_campamento", "jugador.entra_en_pueblo", "jugador.marcha_fijada", "jugador.sale_al_mundo", "jugador.sale_de_asentamiento",
   "jugador.sale_de_avanzada", "jugador.sale_de_campamento", "jugador.sale_de_pueblo"
 ]

@@ -1298,6 +1298,11 @@ message OrdenProponerAcuerdoComercial {
   string faccion_b_id = 2;
 }
 
+// Vuelve al instante a su residencia con su columna personal (Movimiento_Ejercitos, volver a la base).
+message OrdenVolverABase {
+  string heroe_id = 1;
+}
+
 message OrdenRomperAcuerdoComercial {
   string faccion_a_id = 1;
   string faccion_b_id = 2;
@@ -1692,6 +1697,7 @@ message Orden {
     OrdenDisolverCaravana disolver_caravana = 243;
     OrdenProponerAcuerdoComercial proponer_acuerdo_comercial = 244;
     OrdenRomperAcuerdoComercial romper_acuerdo_comercial = 245;
+    OrdenVolverABase volver_a_base = 246;
   }
   reserved 146;
   reserved "aparcar_caravana";

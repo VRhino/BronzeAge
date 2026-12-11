@@ -1375,6 +1375,7 @@ impl Nucleo {
             | Comando::SalirDeAsentamiento { .. }
             | Comando::Guarnecer { .. }
             | Comando::VaciarCarro { .. }
+            | Comando::VolverABase { .. }
             | Comando::EntrarEnCampamento { .. } => match self.ejecutar_salidas(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
