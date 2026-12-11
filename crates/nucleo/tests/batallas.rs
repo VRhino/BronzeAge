@@ -1740,6 +1740,9 @@ fn durante_un_asedio_quien_esta_dentro_y_no_se_unio_solo_puede_salir_y_el_defens
     let carla = e.ejercito("carla", 2, e.pos(b), &[Tropa::MiliciaLanceros]);
     let dora = e.ejercito("dora", 2, e.pos(b), &[Tropa::MiliciaLanceros]);
     let nora = e.ejercito("nora", 3, e.pos(b), &[Tropa::MiliciaLanceros]);
+    // El Rey atacante admite otras Facciones en sus ataques: «nora», neutral, podrá unirse al ataque desde fuera.
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    e.ok("ana", Comando::AdmitirOtrasFacciones { heroe: rey, faccion: 1, admitir: true });
     for (cuenta, h) in [("carla", carla.1), ("dora", dora.1), ("nora", nora.1)] {
         e.ok(cuenta, Comando::Guarnecer { asentamiento: b, heroe: h });
     }
@@ -1800,6 +1803,8 @@ fn durante_el_saqueo_de_un_pueblo_quien_esta_dentro_y_no_se_unio_solo_puede_sali
         e.ok(cuenta, Comando::EntrarEnPueblo { pueblo, heroe: h });
     }
     let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    // El Rey atacante admite otras Facciones en sus ataques: el neutral, fuera, se une al saqueo.
+    e.ok("beto", Comando::AdmitirOtrasFacciones { heroe: saqueador.1, faccion: 2, admitir: true });
     let t = e.n.ahora();
     assert!(e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(pueblo), true).aceptada());
     let id = e.n.batallas().next().unwrap().id;
@@ -1842,6 +1847,9 @@ fn con_servidores_de_batalla_un_bot_que_asedia_abre_batalla_en_unity_haya_o_no_u
 fn guion_de_asedio(m: &'static M, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> Nucleo {
     let Asedio { mut e, beto, ana } = asedio(m, 7);
     let b = e.b;
+    // El Rey atacante admite otras Facciones en sus ataques: «nora», neutral, se une al ataque.
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    e.ok("ana", Comando::AdmitirOtrasFacciones { heroe: rey, faccion: 1, admitir: true });
     let carla = e.ejercito("carla", 2, e.pos(b), &[Tropa::MiliciaLanceros]);
     e.ok("carla", Comando::Guarnecer { asentamiento: b, heroe: carla.1 });
     // Â«noraÂ», neutral, entra tambiÃ©n; el dueÃ±o abre la puerta a todos, enemigos incluidos (la conquista lo devolverÃ¡ al de por defecto).
@@ -2464,6 +2472,9 @@ fn al_ataque_solo_se_une_quien_esta_fuera_y_el_residente_que_defiende_y_pierde_e
     let enemigo = e.ejercito("enri", 6, e.pos(b), &[Tropa::MiliciaLanceros]);
     let amigo = e.ejercito("fede", 2, e.pos(b), &[Tropa::MiliciaLanceros]);
     let refuerzo = e.ejercito("pablo", 1, e.pos(b), &[Tropa::MiliciaLanceros]);
+    // El Rey atacante admite otras Facciones en sus ataques: el neutral y el enemigo del dueño se unen; el amigo del dueño no.
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    e.ok("ana", Comando::AdmitirOtrasFacciones { heroe: rey, faccion: 1, admitir: true });
     assert!(!e.n.en_el_mapa(intruso.0) && e.n.en_el_mapa(refuerzo.0));
     let soldados_intruso = e.n.soldados_de_columna(intruso.0).unwrap();
     assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
