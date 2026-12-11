@@ -719,7 +719,7 @@ impl Nucleo {
         }
         let espera = self.estado.reglas.economia.militar.movimiento.volver_a_base;
         if let Some(libre_en) = hn.volver_a_base_en.map(|u| u + espera).filter(|&l| t < l) {
-            return Err(rechazo(rechazos::HEROE_VOLVER_BASE_ENFRIAMIENTO, format!("podrás volver a la base en {libre_en} ms")));
+            return Err(rechazo(rechazos::HEROE_VOLVER_BASE_ENFRIAMIENTO, format!("podrás volver a la base desde {libre_en}")));
         }
         match residencia {
             Residencia::Asentamiento(a) => self.entrar_en_plaza(t, heroe, u64::from(a)),
