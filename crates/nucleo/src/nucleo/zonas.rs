@@ -388,8 +388,8 @@ impl Nucleo {
                 Ok(None)
             }
             Comando::Fundar { ejercito } => self.fundar(t, p, *ejercito),
-            Comando::ResponderMudanzaAlFundar { heroe, mudarse } => self.responder_mudanza(t, *heroe, *mudarse),
-            Comando::CancelarFundacionPendiente { heroe } => self.cancelar_fundacion_pendiente(t, *heroe),
+            Comando::ResponderMudanzaAlFundar { heroe, mudarse } => self.responder_mudanza(t, p, *heroe, *mudarse),
+            Comando::CancelarFundacionPendiente { heroe } => self.cancelar_fundacion_pendiente(t, p, *heroe),
             Comando::FijarNivelAsentamiento { asentamiento, nivel } => {
                 existe(self, *asentamiento)?;
                 let (actual, max_nivel) = (self.estado.asentamientos[asentamiento].nivel(), self.estado.reglas.territorio.techos.len() as u32);
@@ -486,7 +486,8 @@ impl Nucleo {
     }
 
     /// Un fundador de la columna contesta a su aviso de mudanza (`responderMudanzaAlFundar`). Contestar lo mismo otra vez no cambia nada. Con la última respuesta se funda en ese instante.
-    fn responder_mudanza(&mut self, t: Instante, heroe: u64, mudarse: bool) -> Result<Option<u64>, Respuesta> {
+    fn responder_mudanza(&mut self, t: Instante, p: &Peticion, heroe: u64, mudarse: bool) -> Result<Option<u64>, Respuesta> {
+        self.autorizar_heroe(p, heroe, true)?;
         let v = self.estado.version;
         let Some((&ejercito, pendiente)) = self.estado.fundacion.pendientes.iter_mut().find(|(_, p)| p.preguntas.contains_key(&heroe)) else {
             return Err(Respuesta::rechazo(rechazos::FUNDACION_SIN_PENDIENTE, "ninguna fundación te pregunta por una mudanza", v));
@@ -503,7 +504,8 @@ impl Nucleo {
     }
 
     /// El Líder cancela la fundación pendiente de su columna: no se funda y la caravana sigue enganchada.
-    fn cancelar_fundacion_pendiente(&mut self, t: Instante, heroe: u64) -> Result<Option<u64>, Respuesta> {
+    fn cancelar_fundacion_pendiente(&mut self, t: Instante, p: &Peticion, heroe: u64) -> Result<Option<u64>, Respuesta> {
+        self.autorizar_heroe(p, heroe, true)?;
         let v = self.estado.version;
         let Some(ejercito) = self.estado.ejercito_de_heroe(heroe).filter(|e| self.estado.fundacion.pendientes.contains_key(e)) else {
             return Err(Respuesta::rechazo(rechazos::FUNDACION_SIN_PENDIENTE, "tu columna no tiene una fundación pendiente", v));

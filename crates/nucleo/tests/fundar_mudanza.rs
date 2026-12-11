@@ -219,6 +219,12 @@ fn quien_no_contesta_no_se_muda_y_se_funda_a_los_60_s_con_la_columna_parada_hast
     assert_eq!(e.no("ana", Comando::EntrarEnAsentamiento { asentamiento: vieja, heroe: ana }), rechazos::FUNDACION_EN_MUDANZA);
     assert_eq!(e.no("ana", Comando::SepararseDelEjercito { heroe: ana }), rechazos::FUNDACION_EN_MUDANZA);
     assert!(!e.n.ejercito(col).unwrap().marchando());
+    // Parada no es intocable: atacarla o perseguirla desde fuera no topa con el candado de la mudanza (lo que diga la orden es cosa suya).
+    let bea = e.bea;
+    for c in [Comando::Atacar { heroe: bea, objetivo: nucleo::ObjetivoAtaque::Ejercito(col), declara_guerra: false }, Comando::Perseguir { heroe: bea, objetivo: militar::inspeccion::Objetivo::Ejercito(col) }] {
+        let r = e.ord("bea", c);
+        assert!(!matches!(&r.resultado, Resultado::Rechazada { codigo, .. } if *codigo == rechazos::FUNDACION_EN_MUDANZA), "{:?}", r.resultado);
+    }
     // A 59 s sigue pendiente; a los 60, se funda con lo contestado.
     e.n.avanzar_hasta(t + 59 * SEG);
     assert!(e.plaza_nueva().is_none());
@@ -260,6 +266,9 @@ fn el_lider_cancela_y_no_se_funda_ni_se_gasta_la_caravana() {
     assert_eq!(e.no("gus", Comando::CancelarFundacionPendiente { heroe: gus }), rechazos::FUNDACION_SIN_PENDIENTE, "sin nada pendiente");
     e.ok("gus", Comando::Fundar { ejercito: col });
     assert_eq!(e.no("ana", Comando::CancelarFundacionPendiente { heroe: ana }), rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder cancela");
+    // Nadie contesta ni cancela por otro: la orden es de la cuenta del héroe.
+    assert_eq!(e.no("ana", Comando::CancelarFundacionPendiente { heroe: gus }), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.no("gus", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: true }), rechazos::NO_AUTORIZADO);
     e.ok("gus", Comando::CancelarFundacionPendiente { heroe: gus });
     assert!(e.n.estado().fundacion.pendientes.is_empty() && e.n.estado().fundacion.de_columna(col).is_some(), "la caravana sigue enganchada");
     assert_eq!(e.hechos("fundacion.cancelada").len(), 1);

@@ -187,7 +187,9 @@ impl Nucleo {
         );
         let i = p.comando.implicados();
         let parada = |e: &u64| pendientes.contains_key(e);
-        let toca = i.ejercitos.iter().any(parada) || (mueve_a_su_heroe && i.heroes.iter().any(|&h| self.estado.ejercito_de_heroe(h).is_some_and(|e| parada(&e))));
+        // La columna parada sigue siendo atacable: en atacar, perseguir e inspeccionar la columna nombrada es el objetivo, no quien da la orden.
+        let contra_otra = matches!(p.comando, Comando::Atacar { .. } | Comando::Perseguir { .. } | Comando::Inspeccionar { .. });
+        let toca = (!contra_otra && i.ejercitos.iter().any(parada)) || (mueve_a_su_heroe && i.heroes.iter().any(|&h| self.estado.ejercito_de_heroe(h).is_some_and(|e| parada(&e))));
         toca.then(|| Respuesta::rechazo(rechazos::FUNDACION_EN_MUDANZA, "la columna espera la mudanza de su fundación: está parada hasta que contesten o pasen 60 s (el Líder puede cancelarla)", self.estado.version))
     }
 
