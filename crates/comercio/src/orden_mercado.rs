@@ -44,7 +44,7 @@ pub enum ErrorOrden {
     RecursoOro,
     /// Una orden sin precio positivo (dado o de referencia) nunca se puede servir.
     PrecioNoPositivo,
-    /// Lo que aparta no cabe en el espacio de comercio que le queda a la plaza.
+    /// Lo que aparta no cabe en lo que le queda a la plaza del espacio de comercio de su sentido (mercancía u oro).
     SinEspacio,
     /// Ya hay una orden activa de la plaza de ese recurso y sentido.
     Repetida,
