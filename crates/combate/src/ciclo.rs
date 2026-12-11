@@ -56,9 +56,10 @@ pub enum Contexto {
 }
 
 impl Contexto {
-    /// Un asedio y una avanzada (que se juega como asedio) admiten 15 héroes por bando y duran 30 minutos; el resto, 5 y 15.
+    /// Un asedio, una avanzada (que se juega como asedio) y una caravana (también la emboscada de bandidos; decisiones de Víctor, tercera ronda, 2026-12-11) admiten 15 héroes
+    /// por bando y duran 30 minutos; el resto, 5 y 15.
     fn es_de_asedio(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Caravana { .. })
     }
 
     pub fn capacidad(&self, r: &Reglas) -> usize {

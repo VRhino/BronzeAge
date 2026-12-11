@@ -76,11 +76,14 @@ fn resultado(b: &Batalla) -> Resultado {
 fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
     let r = r();
     let p = Punto::default();
-    let asedio_like = [ASEDIO, Contexto::Avanzada { avanzada: 1, etapa: Etapa::Fuerte, punto: p }];
+    let asedio_like = [
+        ASEDIO,
+        Contexto::Avanzada { avanzada: 1, etapa: Etapa::Fuerte, punto: p },
+        Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto: p, modalidad: Modalidad::Disputa },
+    ];
     let resto = [
         CAMPAL,
         Contexto::CampoAbierto { punto: p, solitarios: true },
-        Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto: p, modalidad: Modalidad::Disputa },
         Contexto::CampamentoBandidos { campamento: 1, punto: p },
         Contexto::SaqueoPueblo { pueblo: 1, punto: p },
     ];
@@ -538,6 +541,19 @@ fn el_checklist_rechaza_cada_fallo_y_nunca_aplica_a_medias() {
     assert_eq!(rechazo(|r| r.fin = r.inicio + 15 * MIN + 1), Duracion);
     // Unos instantes extremos no desbordan la resta (revisión del 2026-11-29, hallazgo 105): se rechazan.
     assert_eq!(rechazo(|r| (r.inicio, r.fin) = (i64::MIN, 1)), Duracion);
+}
+
+#[test]
+fn una_batalla_de_caravana_admite_15_por_bando_y_dura_hasta_30_minutos() {
+    let b = en_caravana();
+    assert_eq!((b.ticket.atacante.capacidad, b.ticket.defensor.capacidad, b.ticket.duracion_maxima), (15, 15, 30 * MIN));
+    let mut res = resultado_caravana(&b);
+    res.razon = Razon::TiempoAgotado;
+    res.empate = true;
+    res.fin = res.inicio + 30 * MIN;
+    assert_eq!(b.validar_resultado("srv", &res), Ok(()));
+    res.fin += 1;
+    assert_eq!(b.validar_resultado("srv", &res), Err(ErrorResultado::Duracion));
 }
 
 #[test]

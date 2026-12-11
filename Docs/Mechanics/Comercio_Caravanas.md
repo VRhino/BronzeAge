@@ -350,7 +350,7 @@ carros entre caravanas propias no lo toca, y los **carros libres** de la plaza (
 
 ### 5.2 Crear (`crearCaravana`)
 
-Condiciones, en este orden: **Mercado activo**; `puedeCrearCaravana` (han pasado `CARAVANA_COOLDOWN.cooldownMinutos` desde `ultimaCaravanaCreadaEn`; sin marca previa, sí); cupo de caravanas no alcanzado.
+Condiciones, en este orden: **Mercado activo**; `puedeCrearCaravana` (han pasado `CARAVANA_COOLDOWN.cooldownMinutos` desde `ultimaCaravanaCreadaEn`; sin marca previa, sí); cupo de caravanas no alcanzado. La caravana nueva que forma lo robado en una batalla de caravana (`Batalla_Unity_Ciclo.md`, «Batallas de caravana») **cuenta en este cupo y en el de carros** de su plaza de origen aunque los supere: mientras la plaza esté por encima no puede crear caravanas ni añadir carros (`agregarCarroCaravana`) hasta que se libere sitio (decisiones de Víctor, tercera ronda (2026-12-11)).
 Resultado: un casco **vacío y gratis** `{carros: [], contenido: {}, estado: disponible, reservadaManual: false, posicionActual: la del asentamiento}` y `ultimaCaravanaCreadaEn = ahora`. Se puede
 **disolver** (`DisolverCaravana`, §5.3b) si está vacía; si no, solo se pierde por captura, destrucción o ruina. `construirCaravanaComercial` (NPC de laboratorio, no un comando) encadena crear + 1 carro básico + 1 buey.
 

@@ -90,6 +90,8 @@ No hay un sistema que detecte explícitamente "cortar una ruta" como evento de g
   - **B — Aguante**: las caravanas están protegidas en la parte trasera del mapa.
 - **Batalla de caravana con servidores de batalla** (decisiones de Víctor, 2026-12-11 (batallas de caravana); reglas completas en Doc 5.15.1c). Lo que se disputa son los **carros**, no las caravanas, y los carros **sí cambian de manos, con su animal y con la carga dentro**: quien gana un carro gana lo que lleva, y quien lo pierde lo pierde con ella. Por eso:
   - Los carros comerciales robados salen de su caravana y forman, con lo que llevan, una **caravana nueva** del ejército que los gana.
+  - **Cupo** (decisiones de Víctor, tercera ronda (2026-12-11)): la caravana nueva cuenta en el cupo de caravanas y en el de carros de su plaza de origen (la de su Facción más cercana a la batalla) **aunque lo supere**; esa plaza no puede crear caravanas ni añadir carros hasta que se libere sitio.
+  - La batalla admite **15 héroes por bando y dura hasta 30 minutos**, como un asedio (decisiones de Víctor, tercera ronda (2026-12-11); también la emboscada de bandidos).
   - El carro de la Caravana de Fundación que pierde su dueño pasa, con los materiales dentro, como un carro más a esa caravana nueva; la caravana de fundación del perdedor deja de existir, también en aguante.
   - **No hay 70 % del aguante**, ni se salva un carro por tener tracción, ni el bando que pierde entrega la mitad de la carga de su ejército: nada se desvía a la carga del ejército ni se pierde por no caber. La chatarra de las bajas sigue como en cualquier batalla: al ganador, hasta su capacidad.
   - Los bandidos que ganan destruyen lo que se llevan.
