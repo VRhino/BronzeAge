@@ -1,6 +1,6 @@
 # Movimiento de ejércitos y columnas
 
-> **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §6.6).** La sucesión automática del Líder (`sucesor_automatico`) deja a los mercenarios contratados para el final: prefiere a un conectado sin marca, luego a cualquiera sin marca, luego a un conectado y por último a cualquiera. Ceder el liderazgo a un marcado se rechaza (`mercenario.marcado`). Un marcado solo se une a un ejército con la orden `unirse` de ese mismo y solo adjunta una caravana con `guardar` de ella (`mercenario.sin_orden`).
+> **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §6.6).** La sucesión automática del Líder (`sucesor_automatico`) deja a los mercenarios contratados para el final: prefiere a un conectado sin marca, luego a cualquiera sin marca, luego a un conectado y por último a cualquiera. Ceder el liderazgo a un marcado se rechaza (`mercenario.marcado`). Desde el 2026-12-11, cuando a un ejército que encabeza un marcado se le une un héroe sin marca, el mando pasa solo al primero sin marca (§10; Mercenarios_Por_Contrato §6.6). Un marcado solo se une a un ejército con la orden `unirse` de ese mismo y solo adjunta una caravana con `guardar` de ella (`mercenario.sin_orden`).
 
 ## 1. Alcance y fuentes
 
@@ -218,7 +218,7 @@ Residente de esa plaza; mismo bando; ejército **en la puerta** de la plaza; la 
 ### 10.3 Separarse (`separarseDelEjercito` → `desgajar`)
 - Debe ir dentro; de una columna personal no te separas; **el Líder no puede** (cede antes) salvo en una formación; **el último tampoco**.
 - `desgajar`: nace una columna personal `estacionado` donde estás, con **tus escuadras**, **un carro como mucho** (`min(capacidad de 1 carro, ⌈total / nº de participantes⌉)`, a prorrata por recurso sin perder milésimas: lo que el redondeo de cada recurso deja se toma de milésima en milésima de los recursos en su orden) y **tu parte igual de los víveres del ejército**. La parte va hacia arriba para que quien se queda —el Líder, al desarmar— no pase de un carro por el redondeo (`batch militar`, 2026-10-24: con la parte hacia abajo se quedaba con 500,001 de un carro de 500). **No hay origen que heredar ni plaza a la que replegarse**: la tropa que va con su héroe se queda con su héroe (Doc 5.15.2b).
-- `cederLiderazgo`: solo el Líder, a otro participante.
+- `cederLiderazgo`: solo el Líder, a otro participante. **Un mercenario no se queda de Líder** (Víctor, 2026-12-11): al unirse un héroe sin marca por cualquier camino (§10.1-10.2, peticiones, convocatoria), el mando pasa al primero sin marca por antigüedad (`columna.liderazgo_cedido`).
 
 ### 10.4 Formar un ejército en campo
 - `organizarEjercito`: una columna personal sin formación y con **un** participante queda quieta con `formacion.expiraEn = ahora + FORMACION_EJERCITO.plazoMinutos`. Evento a esa caducidad.

@@ -600,23 +600,28 @@ fn mercenario_al_mando(e: &mut E, mercenario: u64) -> u64 {
 }
 
 #[test]
-fn el_marcado_que_encabeza_un_ejercito_cede_el_mando_a_quien_no_tiene_marca_aunque_sea_mas_reciente() {
+fn el_mercenario_que_encabeza_un_ejercito_cede_el_mando_al_primer_heroe_sin_marca_que_se_une() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, bot, otro) = (e.rey, e.bot("bot-1"), e.bot("bot-2"));
     let ejercito = mercenario_al_mando(&mut e, bot);
-    // Otro mercenario se une primero y después un ciudadano sin marca: el mando es de este, aunque sea más reciente.
+    // Otro mercenario se une primero: el mando sigue en el mercenario.
     assert!(e.contratar(rey, otro, Trabajo::Acompanar, Objetivo::Ejercito(ejercito), Some(1)).aceptada());
     e.n.avanzar_hasta(e.n.ahora());
+    assert_eq!(e.n.ejercito(ejercito).unwrap().columna.lider, bot);
+    assert!(mc::hechos(&e.n, "columna.liderazgo_cedido").is_empty());
+    // En cuanto se une un ciudadano sin marca, el mando es suyo (Víctor, 2026-12-11: un mercenario no se queda de Líder).
     let capi = e.ciudadano("capi");
     mc::ok(&mut e.n, "capi", Comando::UnirseEnCampo { heroe: capi, ejercito });
-    assert_eq!((va_en(&e.n, ejercito), e.n.ejercito(ejercito).unwrap().columna.lider), (vec![bot, otro, capi], bot));
+    assert_eq!((va_en(&e.n, ejercito), e.n.ejercito(ejercito).unwrap().columna.lider), (vec![bot, otro, capi], capi));
+    let h = mc::hechos(&e.n, "columna.liderazgo_cedido");
+    assert_eq!((h.len(), h[0].dato("anterior"), h[0].dato("sucesor")), (1, Some(bot as i64), Some(capi as i64)));
 
+    // Al acabar el contrato del que mandaba, el mando no se mueve.
     assert!(e.despedir(rey, bot).aceptada());
     libre(&e.n, bot, 1);
     assert_eq!((va_en(&e.n, ejercito), e.n.ejercito(ejercito).unwrap().columna.lider), (vec![otro, capi], capi));
-    let h = mc::hechos(&e.n, "columna.liderazgo_cedido");
-    assert_eq!((h.len(), h[0].dato("anterior"), h[0].dato("sucesor")), (1, Some(bot as i64), Some(capi as i64)));
+    assert_eq!(mc::hechos(&e.n, "columna.liderazgo_cedido").len(), 1);
 }
 
 #[test]

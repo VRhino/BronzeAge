@@ -70,7 +70,21 @@ impl Nucleo {
             self.evento_de_columna("columna.formacion_completada", t, base, vec![], vec![("participantes", heroes.len() as i64)]);
         }
         self.recomponer_columna(base, t, antes);
+        self.mando_fuera_de_mercenarios(t, base);
         Ok(completa)
+    }
+
+    /// Un mercenario no se queda de Líder si en la columna va un héroe que no lo es (Víctor, 2026-12-11): al unirse uno, el mando pasa al que no es mercenario más antiguo
+    /// de la columna (como `sucesor_automatico`), con el hecho de siempre (`columna.liderazgo_cedido`). Lo llama cada forma de unirse.
+    pub(super) fn mando_fuera_de_mercenarios(&mut self, t: Instante, columna: u64) {
+        let Some(c) = self.estado.ejercitos.get(&columna).map(|e| &e.columna) else { return };
+        let lider = c.lider;
+        if !self.es_mercenario(lider) {
+            return;
+        }
+        if let Some(sucesor) = c.sucesor(lider, &|h| !self.es_mercenario(h)) {
+            self.ceder_el_mando(t, columna, lider, sucesor).expect("el sucesor va en la columna");
+        }
     }
 
     /// Desarma la columna (una formación, o un ejército que entra en un lugar): el Líder se queda con la columna, que vuelve a ser personal (salvo que lleve
