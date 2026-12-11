@@ -1,13 +1,14 @@
 //! Las misiones (mecánica 49, `Docs/Mechanics/Misiones.md`): el catálogo del bloque `MISIONES` y el estado de cada dueño (héroe, plaza o Facción). Aquí está lo puro: qué misiones están
 //! activas, sumar a un contador, mirar un contador de estado y cumplir; de dónde sale cada avance, reclamar y la proyección son de `nucleo::misiones`.
 //!
-//! Formato en la foto (desde BAN46, little endian de `codec`): `n u64 · n × (dueño · contadores{n u64 · n × (texto, u64)} · cumplidas{n u64 · n × u16} · reclamadas{n u64 · n × u16})`; el
-//! dueño es una etiqueta u8 (0 héroe, 1 plaza, 2 Facción) y su id u64. Las misiones van por índice del catálogo (el orden del bloque, que fija la huella de las reglas).
+//! Formato en la foto (desde BAN46, little endian de `codec`): `catálogo vigente (JSON, texto) · n u64 · n × (dueño · contadores{n u64 · n × (texto, u64)} · cumplidas{n u64 · n × u16} · reclamadas{n u64 · n × u16})`; el
+//! dueño es una etiqueta u8 (0 héroe, 1 plaza, 2 Facción) y su id u64. Las misiones van por índice del catálogo vigente (el de la partida, que el admin puede cambiar: empieza en el orden del bloque).
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::recompensas::Recompensa;
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 pub const DOC_MISIONES: &str = include_str!("../../../Docs/Mechanics/Misiones.md");
 
@@ -53,6 +54,9 @@ pub struct Mision {
     /// Contador y umbral; se cumplen todos a la vez.
     pub condiciones: Vec<(String, u64)>,
     pub recompensa: Recompensa,
+    /// Los textos de una misión creada por el admin (las del bloque no los llevan: sus textos son los de `Misiones_Textos.md` y el cliente).
+    pub titulo: Option<String>,
+    pub texto: Option<String>,
 }
 
 /// El catálogo, en el orden del bloque: héroe, plaza y Facción.
@@ -89,7 +93,12 @@ impl Reglas {
                 if con_plaza && clase != ClaseDueno::Heroe {
                     return Err(format!("{id}: «conPlaza» solo vale en una misión de héroe"));
                 }
-                misiones.push(Mision { id, clase, previa: None, habilitada, con_plaza, condiciones, recompensa });
+                let opcional = |k: &str| match m.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(t) => t.as_str().map(|t| Some(t.to_owned())).ok_or_else(|| format!("{id}: «{k}» es un texto")),
+                };
+                let (titulo, texto) = (opcional("titulo")?, opcional("texto")?);
+                misiones.push(Mision { id, clase, previa: None, habilitada, con_plaza, condiciones, recompensa, titulo, texto });
             }
         }
         for (i, previa) in previas.into_iter().enumerate() {
@@ -105,6 +114,38 @@ impl Reglas {
             return Err("ids repetidos".into());
         }
         Ok(Reglas { misiones })
+    }
+
+    /// La forma JSON del catálogo (la inversa de [`Reglas::desde`]): `{ heroe, asentamiento, faccion }`.
+    pub fn a_json(&self) -> Value {
+        let lista = |clase| {
+            Value::Array(
+                self.de(clase)
+                    .map(|(_, m)| {
+                        let mut o = Map::new();
+                        o.insert("id".into(), json!(m.id));
+                        if let Some(p) = m.previa {
+                            o.insert("previa".into(), json!(self.misiones[p as usize].id));
+                        }
+                        if !m.habilitada {
+                            o.insert("habilitada".into(), json!(false));
+                        }
+                        if m.con_plaza {
+                            o.insert("conPlaza".into(), json!(true));
+                        }
+                        o.insert("condiciones".into(), Value::Object(m.condiciones.iter().map(|(c, n)| (c.clone(), json!(n))).collect()));
+                        m.recompensa.escribir(&mut o);
+                        for (k, t) in [("titulo", &m.titulo), ("texto", &m.texto)] {
+                            if let Some(t) = t {
+                                o.insert(k.into(), json!(t));
+                            }
+                        }
+                        Value::Object(o)
+                    })
+                    .collect(),
+            )
+        };
+        json!({ "heroe": lista(ClaseDueno::Heroe), "asentamiento": lista(ClaseDueno::Asentamiento), "faccion": lista(ClaseDueno::Faccion) })
     }
 
     /// El índice de la misión `id` de esa clase de dueño.
@@ -148,6 +189,8 @@ impl DeDueno {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EstadoMisiones {
+    /// El catálogo vigente de las misiones únicas: el del bloque `MISIONES` hasta que el admin lo fije.
+    pub catalogo: Arc<Reglas>,
     pub duenos: BTreeMap<Dueno, DeDueno>,
 }
 
@@ -251,7 +294,8 @@ pub(crate) fn leer_dueno(r: &mut Lector) -> Result<Dueno, ErrorFormato> {
 }
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoMisiones) {
-    let EstadoMisiones { duenos } = e;
+    let EstadoMisiones { catalogo, duenos } = e;
+    w.texto(&catalogo.a_json().to_string());
     w.u64(duenos.len() as u64);
     for (d, x) in duenos {
         let DeDueno { contadores, cumplidas, reclamadas } = x;
@@ -268,7 +312,9 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoMisiones) {
     }
 }
 
-pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoMisiones, ErrorFormato> {
+pub(crate) fn leer(r: &mut Lector, militar: &militar::Reglas) -> Result<EstadoMisiones, ErrorFormato> {
+    let json = serde_json::from_str(&r.texto()?).map_err(|_| ErrorFormato("catálogo de misiones únicas ilegible"))?;
+    let reglas = Arc::new(Reglas::desde(&json, militar).map_err(|_| ErrorFormato("catálogo de misiones únicas inválido"))?);
     let mut duenos = BTreeMap::new();
     for _ in 0..r.cuenta()? {
         let d = leer_dueno(r)?;
@@ -287,7 +333,7 @@ pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoMisiones, Er
         }
         duenos.insert(d, x);
     }
-    Ok(EstadoMisiones { duenos })
+    Ok(EstadoMisiones { catalogo: reglas, duenos })
 }
 
 #[cfg(test)]
@@ -318,6 +364,12 @@ mod pruebas {
     }
 
     #[test]
+    fn el_catalogo_vuelve_a_su_json_sin_perder_nada() {
+        let r = cargar();
+        assert_eq!(Reglas::desde(&r.a_json(), &militar::Reglas::cargar()).unwrap(), r);
+    }
+
+    #[test]
     fn una_cadena_comparte_su_contador_y_lo_que_no_esta_activo_no_cuenta() {
         let r = cargar();
         let mut e = EstadoMisiones::default();
@@ -335,7 +387,7 @@ mod pruebas {
         let mut w = Escritor::default();
         escribir(&mut w, &e);
         let bytes = w.0;
-        assert_eq!(leer(&mut Lector::nuevo(&bytes), &r).unwrap(), e);
+        assert_eq!(leer(&mut Lector::nuevo(&bytes), &militar::Reglas::cargar()).unwrap(), e);
     }
 
     /// El catálogo de textos (`Misiones_Textos.md`, fuera de la huella) está entero: cada misión con su título, su texto y su explicación, cada contador con su nombre, y nada que no exista.

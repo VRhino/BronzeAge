@@ -208,6 +208,9 @@ impl NucleoFalso {
                     ComandoSesion::Admin(crate::PeticionAdmin::CatalogoMisiones { respuesta }) => {
                         let _ = respuesta.send(r#"{"asentamiento":[],"faccion":[]}"#.to_owned());
                     }
+                    ComandoSesion::Admin(crate::PeticionAdmin::MisionesUnicas { respuesta }) => {
+                        let _ = respuesta.send(r#"{"heroe":[],"asentamiento":[],"faccion":[]}"#.to_owned());
+                    }
                     ComandoSesion::Admin(crate::PeticionAdmin::Carga { respuesta, .. }) => {
                         let _ = respuesta.send(r#"{"activo":false,"detalle":false,"ultima":null}"#.to_owned());
                     }

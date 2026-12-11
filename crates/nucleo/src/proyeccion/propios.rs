@@ -292,7 +292,7 @@ fn fija(r: &Recompensa) -> (u64, i64) {
 /// Las misiones de un dueño (Misiones §5), en el orden del catálogo: las activas con su avance, las cumplidas y las reclamadas. Las que esperan a su previa y las deshabilitadas no viajan.
 pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
     use crate::misiones::DeDueno;
-    let r = &n.estado().reglas.economia.misiones;
+    let r = &n.estado().misiones.catalogo;
     let vacio = DeDueno::default();
     let x = n.misiones_de(d).unwrap_or(&vacio);
     r.de(d.clase())
@@ -316,6 +316,8 @@ pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
                 recompensa_experiencia,
                 participacion,
                 recompensas: m.recompensa.lista.iter().map(recompensa_mision).collect(),
+                titulo: m.titulo.clone(),
+                texto: m.texto.clone(),
             })
         })
         .collect()

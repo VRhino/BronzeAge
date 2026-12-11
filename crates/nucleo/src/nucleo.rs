@@ -1250,6 +1250,11 @@ impl Nucleo {
                 Ok(false) => return Respuesta::sin_cambios(self.estado.version),
                 Err(r) => return r,
             },
+            Comando::FijarMisionesUnicas { catalogo } => match self.fijar_misiones_unicas(t, catalogo) {
+                Ok(true) => {}
+                Ok(false) => return Respuesta::sin_cambios(self.estado.version),
+                Err(r) => return r,
+            },
             Comando::AdoptarTecnologia { .. } => match self.ejecutar_adopcion(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

@@ -280,6 +280,8 @@ message Mision {
   sint64 recompensa_experiencia = 6;      // la recompensa fija de una de Facción: experiencia, en milésimas
   uint64 participacion = 7;               // la recompensa fija de una de plaza: participación de quien la reclama
   repeated RecompensaMision recompensas = 8;  // la lista libre (Misiones §4)
+  optional string titulo = 9;             // solo en una misión que el admin creó o cambió con texto propio: el cliente lo usa cuando está (las del bloque llevan el suyo)
+  optional string texto = 10;
 }
 
 // Un elemento de la lista libre de una recompensa de misión (Misiones §4, Misiones_Recurrentes §5).
