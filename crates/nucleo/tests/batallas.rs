@@ -2094,9 +2094,9 @@ fn quien_se_rinde_en_una_batalla_de_caravana_sale_herido_y_el_otro_bando_se_qued
     });
     assert!(e.n.heroe_herido(atacante.1), "el que se rinde sale herido");
     assert_eq!(e.n.caravana(ca).unwrap().carros.len(), 2);
-    // Si se rinde la caravana, el atacante se lleva los dos carros con su carga y la escolta cae: una caravana nueva enganchada a su ejército.
+    // La escolta y los carreteros son IA y nunca se rinden: si el atacante los extermina, se lleva los dos carros con su carga y la escolta cae: una caravana nueva enganchada a su ejército.
     let (e, ca, atacante, (carla, milicia)) = asalto_resuelto(m, &|r, ca| {
-        (r.ganador, r.razon) = (Lado::Atacante, Razon::Rendicion);
+        (r.ganador, r.razon) = (Lado::Atacante, Razon::Aniquilacion);
         r.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Atacante)), (format!("car-{ca}:1"), Some(Lado::Atacante))];
     });
     assert!(e.n.caravana(ca).is_none() && !e.n.heroe_herido(atacante.1));
