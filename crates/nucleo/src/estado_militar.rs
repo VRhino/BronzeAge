@@ -67,7 +67,7 @@ pub struct HeroeNucleo {
     /// La foto del interior de cada plaza de la que salió al mundo (Niebla_De_Guerra §4.5, BAN25), por plaza: la última de cada una.
     pub plazas_recordadas: BTreeMap<u32, PlazaRecordada>,
     /// Cuándo cambió de residencia por última vez por una orden suya (`cambiarResidencia`, `residirEnCampamento`, `dejarResidencia`; Diplomacia_Facciones §4.1): el cooldown cuenta desde aquí.
-    /// La reubicación forzosa (ruina, conquista), fundar y la administración no lo estampan.
+    /// La reubicación forzosa (ruina, conquista) y la administración no lo estampan; la mudanza al fundar (2026-12-11) sí.
     pub residencia_cambiada_en: Option<Instante>,
     /// Los alijos que ya abrió, por índice del artefacto de mundo (`Generacion_Del_Mundo.md` §12; 6F, BAN36): cada uno se abre una vez por héroe.
     pub alijos_abiertos: BTreeSet<u32>,

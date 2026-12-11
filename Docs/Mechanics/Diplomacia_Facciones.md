@@ -111,9 +111,8 @@ se iba **o** si es el nuevo Rey. Además, si reside en una plaza, **deja la resi
 > el Gobernador lo designa el Rey de la Facción dueña sin estar presente; los otros cinco, el Gobernador residente y dentro, y solo con Gobernador (`cargo.sin_gobernador`); el designado es ciudadano de la
 > Facción dueña (`cargo.no_ciudadano`) y reside en la plaza (`cargo.no_reside`, Q4); ya titular, `sin_cambios`; sustituye al anterior. Hecho `cargo.local_asignado` (`heroe`, `asentamiento`, `faccion` y el
 > `cargo` como texto). Los cargos viven en la plaza (`Asentamiento::cargos`, foto **`BAN33`**) y se vacían al dejar de residir (toda mudanza pasa por `mudar_de_residencia`: las tres órdenes de residencia, dejar
-> la Facción, la reubicación por ruina, el desalojo y `FijarResidencia`), al dejar de ser de la Facción dueña aunque no se mude (`FijarFaccionDeHeroe`) y en la conquista (todos). **Quien funda una
-> plaza (el Líder de la columna) es su Gobernador de oficio** (5E-3, decisión del autor del 2026-10-25; `fundar` emite `cargo.local_asignado`), si es uno de los fundadores (el cargo pide residir: un
-> Líder que no es ciudadano de la Facción de la caravana no reside y la plaza nace sin Gobernador); el Rey puede cambiarlo después con `asignar_cargo_local`. Viajan en el interior de la plaza (`ASENTAMIENTO`, `Asentamiento.cargos`) y en la ficha de las plazas propias (`FACCION`) y en `ADMIN`.
+> la Facción, la reubicación por ruina, el desalojo y `FijarResidencia`), al dejar de ser de la Facción dueña aunque no se mude (`FijarFaccionDeHeroe`) y en la conquista (todos). **Desde el 2026-12-11 la plaza
+> nace sin Gobernador** (antes el Líder de la columna lo era de oficio, 5E-3; Víctor lo quitó: `Fundacion_Y_Refundacion.md` §5.6, implementado en Rust el 2026-12-11): solo lo nombra el Rey con `asignar_cargo_local`. Viajan en el interior de la plaza (`ASENTAMIENTO`, `Asentamiento.cargos`) y en la ficha de las plazas propias (`FACCION`) y en `ADMIN`.
 
 ### 3.5 Nivel de Facción y cupos
 
@@ -426,6 +425,7 @@ color de la orla.
 ### 4.1 Reglas generales
 - **Cooldown de residencia:** `cambiarResidencia`, `dejarResidencia` y `residirEnCampamento` exigen que hayan pasado `CIUDADANIA.cooldownCambioResidenciaDias` días desde el último (`cambiosResidenciaPorHeroe`); el primero
   es libre y la reubicación forzosa (conquista, ruina) **no cuenta**.
+  > **Implementado en Rust (2026-12-11, Víctor): la mudanza al fundar sí cuenta.** Quien se muda a la plaza que se funda (quien dijo sí al aviso, o vivía en un campamento) lo hace aunque esté dentro del cooldown y **abre uno nuevo** (`residencia_cambiada_en`); ver `Fundacion_Y_Refundacion.md` §5.6.
 - Cada uno actúa solo sobre sí mismo (`heroeId` = el actor).
 - El almacén personal **viaja con el héroe** al cambiar de base (→ `Movimiento_Ejercitos.md` §3).
 

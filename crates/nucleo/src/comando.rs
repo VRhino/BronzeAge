@@ -108,6 +108,11 @@ pub enum Comando {
     DarCaravanaFundacion { ejercito: u64 },
     /// Funda una plaza donde está la columna, gastando su caravana (Doc 1.8).
     Fundar { ejercito: u64 },
+    /// Un fundador que reside en una plaza contesta al aviso de la fundación pendiente de su columna si se muda a la plaza nueva (`mudarse`) o se queda donde reside (Víctor,
+    /// 2026-12-11; código extendido 206, subcódigo 58; orden 250 del contrato). Quien no contesta en 60 s no se muda.
+    ResponderMudanzaAlFundar { heroe: u64, mudarse: bool },
+    /// El Líder cancela la fundación pendiente de su columna: no se funda ni se gasta nada (Víctor, 2026-12-11; código extendido 206, subcódigo 59; orden 251 del contrato).
+    CancelarFundacionPendiente { heroe: u64 },
     /// Sube el nivel de una plaza (y con él el techo de su zona). Solo administración; lo sustituirá el ascenso.
     FijarNivelAsentamiento { asentamiento: u64, nivel: u32 },
     /// Un edificio completado agranda la zona de su plaza (`crecimiento_por_edificio`, hasta el techo del nivel). Solo
@@ -497,6 +502,12 @@ pub enum Comando {
     /// Suelta la caravana adjunta dentro de la plaza en la que entró la columna: queda aparcada allí o, en su origen, vuelve a la flota. A la puerta o en mundo abierto, no.
     /// Hace lo que hacía `AparcarCaravana` (40), retirada el 2026-12-02.
     SoltarCaravana { ejercito: u64, caravana: u64, heroe: u64 },
+    // ── Llamar a casa a una caravana comercial (2026-12-11, Movimiento_Ejercitos §9). Códigos 256 y 257, extendidos 56 y 57 (el byte de código se acabó en el 255). ──
+    /// Un Gobernador, Tesorero o Maestro de Caravanas de la plaza de origen de la caravana comercial ordena que vuelva a casa (código 256, extendido 56). Aparcada en otra plaza, sale ya;
+    /// adjunta a una columna, el Líder responde en 30 s (`ResponderLlamadaDeCaravana`) y, si es quien llama, se entrega sin preguntar.
+    LlamarCaravanaACasa { heroe: u64, caravana: u64 },
+    /// El Líder de la columna a la que va adjunta la caravana llamada la entrega (`entregar`) o sigue con ella (código 257, extendido 57). No contestar en 30 s es entregarla.
+    ResponderLlamadaDeCaravana { heroe: u64, caravana: u64, entregar: bool },
     // ── Política: la Facción, la ciudadanía y la residencia (sistema 5, tanda 5B; Diplomacia_Facciones §3-§4). Las da la cuenta del héroe que las nombra (el de la cuenta, si la orden
     //    del contrato no lo nombra); responder solicitudes y nombrar Embajador, además, el Rey de la Facción; nombrar Rey, uno de sus ciudadanos (con Rey, solo él). ──
     /// Crea una Facción con el héroe como primer ciudadano y Rey (§3.1); sin sigilo recibe uno libre. Su columna, si va solo, toma la Facción. `creadas` lleva su id.
@@ -747,6 +758,9 @@ pub enum Autoriza {
     /// presencia ejerce»). La plaza es la que nombra la orden; de una caravana, su origen; de un trueque, la A al proponerlo y la B al contestarlo; de una orden de mercado, la suya; de un
     /// pueblo o una avanzada, su plaza madre. Sin héroe nombrado, vale cualquiera de los de la cuenta (la de un jugador tiene uno).
     Cargo(&'static [Cargo]),
+    /// La cuenta de un héroe titular de alguno de esos cargos en la plaza de origen de la caravana de la orden y residente en ella, **esté donde esté** (sin estar dentro: lo comprueba la orden con
+    /// `cargo_en_el_sitio`; `llamarCaravanaACasa`, 2026-12-11).
+    CargoDondeSea(&'static [Cargo]),
     /// Lo mismo, con el cargo que nombra la orden (`params.cargo`): el cliente declara con qué cargo actúa; que ese cargo sirva para la acción lo mira la orden.
     CargoDeLaOrden,
     /// La cuenta de un héroe que reside en la plaza de la orden (de una caravana, su origen) y está dentro (`reside(A)`, Proyecciones §5.2.4).
@@ -898,6 +912,8 @@ impl Comando {
             | Comando::UnirseAEjercito { .. }
             | Comando::UnirseEnCampo { .. }
             | Comando::ResponderPeticionDeUnion { .. }
+            | Comando::ResponderMudanzaAlFundar { .. }
+            | Comando::CancelarFundacionPendiente { .. }
             | Comando::SepararseDelEjercito { .. }
             | Comando::CederLiderazgo { .. }
             | Comando::OrganizarEjercito { .. }
@@ -964,6 +980,7 @@ impl Comando {
             | Comando::QuitarDelEjercito { .. }
             | Comando::ElegirPremioDeTropa { .. }
             | Comando::ElegirPiezaDeMercenario { .. }
+            | Comando::ResponderLlamadaDeCaravana { .. }
             | Comando::RepartirPuntosDeMercenario { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
@@ -1022,6 +1039,7 @@ impl Comando {
             | Comando::ElegirPoliticaAlimentaria { .. } => Cargo(GOBERNADOR_O_TESORERO),
             Comando::CerrarReclutamientoACiudadanos { .. } => Cargo(GOBERNADOR_O_GENERAL),
             Comando::EncargarCaravana { .. } | Comando::CambiarEncargo { .. } | Comando::CancelarEncargo { .. } | Comando::DetenerEncargo { .. } | Comando::TomarOrdenADistancia { .. } => Cargo(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
+            Comando::LlamarCaravanaACasa { .. } => CargoDondeSea(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
             Comando::CrearCaravana { .. }
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
@@ -1208,7 +1226,7 @@ impl Comando {
                 i.caravanas.push(*caravana);
                 i.asentamientos.push(*asentamiento);
             }
-            Comando::ReclamarCaravana { heroe, caravana, .. } => {
+            Comando::ReclamarCaravana { heroe, caravana, .. } | Comando::LlamarCaravanaACasa { heroe, caravana } | Comando::ResponderLlamadaDeCaravana { heroe, caravana, .. } => {
                 i.heroes.push(*heroe);
                 i.caravanas.push(*caravana);
             }
@@ -1320,6 +1338,7 @@ impl Comando {
                 i.heroes.extend([*heroe, *solicitante]);
                 i.ejercitos.push(*ejercito);
             }
+            Comando::ResponderMudanzaAlFundar { heroe, .. } | Comando::CancelarFundacionPendiente { heroe } => i.heroes.push(*heroe),
             Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::EntrarEnCaravana { heroe, caravana } => {
                 i.heroes.push(*heroe);
                 i.caravanas.push(*caravana);
@@ -2256,6 +2275,17 @@ impl Peticion {
                 w.u64(*solicitante);
                 w.bool(*aceptar);
             }
+            Comando::ResponderMudanzaAlFundar { heroe, mudarse } => {
+                w.u8(EXTENDIDO);
+                w.u8(58);
+                w.u64(*heroe);
+                w.bool(*mudarse);
+            }
+            Comando::CancelarFundacionPendiente { heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(59);
+                w.u64(*heroe);
+            }
             Comando::SepararseDelEjercito { heroe } => {
                 w.u8(79);
                 w.u64(*heroe);
@@ -2881,6 +2911,19 @@ impl Peticion {
                 w.u64(*caravana);
                 w.u64(*heroe);
             }
+            Comando::LlamarCaravanaACasa { heroe, caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(56);
+                w.u64(*heroe);
+                w.u64(*caravana);
+            }
+            Comando::ResponderLlamadaDeCaravana { heroe, caravana, entregar } => {
+                w.u8(EXTENDIDO);
+                w.u8(57);
+                w.u64(*heroe);
+                w.u64(*caravana);
+                w.bool(*entregar);
+            }
             Comando::CrearFaccion { heroe, nombre, sigilo } => {
                 w.u8(128);
                 w.u64(*heroe);
@@ -3426,6 +3469,10 @@ impl Peticion {
                 11 => Comando::RomperAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
                 20 => Comando::VolverABase { heroe: r.u64()? },
                 40 => Comando::FijarMisionesUnicas { catalogo: r.texto()? },
+                56 => Comando::LlamarCaravanaACasa { heroe: r.u64()?, caravana: r.u64()? },
+                57 => Comando::ResponderLlamadaDeCaravana { heroe: r.u64()?, caravana: r.u64()?, entregar: r.bool()? },
+                58 => Comando::ResponderMudanzaAlFundar { heroe: r.u64()?, mudarse: r.bool()? },
+                59 => Comando::CancelarFundacionPendiente { heroe: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3466,6 +3513,10 @@ pub mod rechazos {
     pub const FUNDACION_SIN_FACCION: &str = "fundacion.sin_faccion";
     /// Ningún héroe de la columna es ciudadano de la Facción de la caravana: no hay fundadores (`minFundadoresParaFaccionNueva`, 1).
     pub const FUNDACION_SIN_FUNDADORES: &str = "fundacion.sin_fundadores";
+    /// La columna espera las respuestas de la mudanza de su fundación (60 s): está parada y no admite órdenes que la muevan o la cambien (Víctor, 2026-12-11).
+    pub const FUNDACION_EN_MUDANZA: &str = "fundacion.en_mudanza";
+    /// Contestar a una mudanza o cancelar una fundación cuando no hay ninguna pendiente para el héroe.
+    pub const FUNDACION_SIN_PENDIENTE: &str = "fundacion.sin_pendiente";
 
     pub const CAP_ALCANZADO: &str = "fundacion.cap_alcanzado";
     pub const NIVEL_INVALIDO: &str = "nivel.invalido";
@@ -4047,6 +4098,14 @@ pub mod rechazos {
     pub const CARAVANA_NO_RECLAMABLE: &str = "caravana.no_reclamable";
     /// Soltar o aparcar una caravana con la columna fuera de una plaza (a la puerta o en mundo abierto): solo se deja dentro, donde la columna entró con todo (5G-a, decisión 5G-a-5).
     pub const CARAVANA_SOLTAR_SOLO_DENTRO: &str = "caravana.soltar_solo_dentro";
+    /// Llamar a casa una caravana que ya está en su origen, `disponible`, `preparando` o esperando entre dos pasos de su encargo (2026-12-11).
+    pub const CARAVANA_YA_EN_CASA: &str = "caravana.ya_en_casa";
+    /// Llamar a casa una caravana que está en una ruta o en un encargo en marcha, o que ya vuelve: no se toca lo que reparte el comercio automático (2026-12-11).
+    pub const CARAVANA_EN_RUTA: &str = "caravana.en_ruta";
+    /// Llamar a casa una caravana adjunta cuyo Líder ya tiene una llamada sin contestar (2026-12-11).
+    pub const CARAVANA_LLAMADA_PENDIENTE: &str = "caravana.llamada_pendiente";
+    /// Responder a una llamada que no existe (ya contestada o caducada) o que el Líder de la columna no tiene (2026-12-11).
+    pub const CARAVANA_SIN_LLAMADA: &str = "caravana.sin_llamada";
     pub const REPOSTAR_PLAZA_CERRADA: &str = "repostar.plaza_cerrada";
     pub const REPOSTAR_SIN_EXISTENCIAS: &str = "repostar.sin_existencias";
     // Persecución (`ErrorPersecucion`), inspección (`ErrorInspeccion`) y batalla.
@@ -4791,6 +4850,9 @@ mod pruebas {
             Comando::UnirseEnCampo { heroe: 2, ejercito: 9 },
             Comando::ResponderPeticionDeUnion { heroe: 2, ejercito: 9, solicitante: 4, aceptar: true },
             Comando::ResponderPeticionDeUnion { heroe: 2, ejercito: 9, solicitante: 4, aceptar: false },
+            Comando::ResponderMudanzaAlFundar { heroe: 2, mudarse: true },
+            Comando::ResponderMudanzaAlFundar { heroe: 2, mudarse: false },
+            Comando::CancelarFundacionPendiente { heroe: 2 },
             Comando::SepararseDelEjercito { heroe: 2 },
             Comando::CederLiderazgo { heroe: 2, sucesor: 3 },
             Comando::OrganizarEjercito { heroe: 2, politica: Politica::Aceptar },
@@ -4829,6 +4891,9 @@ mod pruebas {
             Comando::CargarCaravana { ejercito: 9, caravana: 4, asentamiento: 3, recurso: Recurso::Piedra, cantidad: 12_000 },
             Comando::ReclamarCaravana { heroe: 2, caravana: 4, politica: Politica::Preguntar },
             Comando::SoltarCaravana { ejercito: 9, caravana: 4, heroe: 2 },
+            Comando::LlamarCaravanaACasa { heroe: 2, caravana: 4 },
+            Comando::ResponderLlamadaDeCaravana { heroe: 2, caravana: 4, entregar: true },
+            Comando::ResponderLlamadaDeCaravana { heroe: 2, caravana: 4, entregar: false },
             Comando::ProponerRelacion { heroe: 2, a: 1, b: 3, vasallaje: false, tributo: None },
             Comando::ProponerRelacion { heroe: 2, a: 1, b: 3, vasallaje: true, tributo: Some((Recurso::Madera, 4_000)) },
             Comando::ResponderRelacion { heroe: 2, propuesta: 40, aceptar: true },

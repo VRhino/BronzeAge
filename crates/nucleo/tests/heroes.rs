@@ -157,8 +157,12 @@ impl Escenario {
 fn fundar(n: &mut Nucleo, t: Instante, nombre: &str, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, Peticion::nueva("admin", &format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
+    let lider = n.ejercito(e).unwrap().columna.lider;
     let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
     assert!(r.aceptada(), "{r:?}");
+    // La plaza nace sin Gobernador (2026-12-11): la administración le da el Líder, como hacía de oficio el motor.
+    let g = n.aplicar_en(t, Peticion::nueva("admin", &format!("g-{nombre}"), Comando::AsignarCargoLocal { heroe: lider, asentamiento: r.creadas[0], cargo: asentamiento::Cargo::Gobernador, designado: lider }).de_admin());
+    assert!(g.aceptada(), "{g:?}");
     r.creadas[0]
 }
 
@@ -1470,7 +1474,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
     let reglas = Reglas::default();
     let base = estado_con_heroes();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN79");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.militar, base.militar, "incluido el índice de residentes, que se reconstruye");

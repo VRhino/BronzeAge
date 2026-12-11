@@ -6,7 +6,7 @@
 //! reputación{n u64 · n × (facción u32, valor i64, t0 i64, alianzas u32)} · última caravana{n u64 · n × (plaza u64, instante i64)} ·
 //! red{aristas{n u64 · n × (x0,y0,x1,y1 i64)} · rutas{n u64 · n × (origen u32, destino u32, facción u32, aristas{n u64 · n × arista}, último
 //! lanzamiento i64)}} · reparto{n u64 · n × (plaza u64, instante i64)} · mercenarios{contadores{carga} · repone{carga} (BAN27) · repone_en i64 · stock{n u64 · n ×
-//! (campamento u32, carga)} · pulso opt_i64} · rutas de acarreo{n u64 · n × (pueblo u64, facción u32, puntos{n u64 · n × punto}, costes{n u64 · n × i64}, paradas{n u64 · n × (ciudad u32, distancia i64)})} (BAN42) · carros libres{n u64 · n × (plaza u64, carros{n u64 · n × (tipo u8, animal u8)})}`. El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la columna
+//! (campamento u32, carga)} · pulso opt_i64} · rutas de acarreo{n u64 · n × (pueblo u64, facción u32, puntos{n u64 · n × punto}, costes{n u64 · n × i64}, paradas{n u64 · n × (ciudad u32, distancia i64)})} (BAN42) · carros libres{n u64 · n × (plaza u64, carros{n u64 · n × (tipo u8, animal u8)})} · llamadas a casa{n u64 · n × (caravana u64, por u64, vence i64)} (BAN79)`. El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la columna
 //! (`estado`); la residencia, el almacén personal y el cupo diario de cada comprador, con su héroe (`codec_militar`).
 //! Un acuerdo: `id u64 · a u32 · b u32 · líneas_a{n u64 · n × (recurso u8, total i64, entregada i64)} · líneas_b · creado_en i64 ·
 //! aceptado_en opt_i64 · expira_en i64 · estado u8`. Una orden: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 ·
@@ -21,7 +21,7 @@
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
-use crate::estado_comercio::{EstadoComercio, EstadoMercenarios, RutaAcarreo, Trazado};
+use crate::estado_comercio::{EstadoComercio, EstadoMercenarios, Llamada, RutaAcarreo, Trazado};
 use base::{Plan, Vertice};
 use comercio::caravana::{Animal, Caravana, Carro, Escuadra, EstadoCaravana, TipoCaravana, TipoCarro};
 use comercio::encargo::{Encargo, Fase, LineaDejar, LineaRecoger, Modo, Parada, ParadaEn, Punta};
@@ -667,7 +667,7 @@ fn mercenarios_leer(r: &mut Lector) -> Result<EstadoMercenarios, ErrorFormato> {
 }
 
 pub(crate) fn escribir(w: &mut Escritor, c: &EstadoComercio) {
-    let EstadoComercio { acuerdos, libro, flota, reputacion, ultima_caravana, red, reparto, mercenarios, rutas_acarreo, carros_libres, siguiente_acuerdo, siguiente_orden, siguiente_caravana } = c;
+    let EstadoComercio { acuerdos, libro, flota, reputacion, ultima_caravana, red, reparto, mercenarios, rutas_acarreo, carros_libres, llamadas, siguiente_acuerdo, siguiente_orden, siguiente_caravana } = c;
     w.u64(*siguiente_acuerdo);
     w.u64(*siguiente_orden);
     w.u64(*siguiente_caravana);
@@ -720,6 +720,12 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoComercio) {
         w.u64(carros.len() as u64);
         carros.iter().for_each(|k| carro_escribir(w, k));
     }
+    w.u64(llamadas.len() as u64);
+    for (&caravana, l) in llamadas {
+        w.u64(caravana);
+        w.u64(l.por);
+        w.i64(l.vence);
+    }
 }
 
 pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoComercio, ErrorFormato> {
@@ -769,6 +775,9 @@ pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoComercio, Er
             carros.push(carro_leer(r)?);
         }
         c.carros_libres.insert(plaza, carros);
+    }
+    for _ in 0..r.cuenta()? {
+        c.llamadas.insert(r.u64()?, Llamada { por: r.u64()?, vence: r.i64()? });
     }
     Ok(c)
 }
@@ -851,6 +860,16 @@ mod pruebas {
         let bytes = bytes_de(&original);
         let leido = leer(&mut Lector::nuevo(&bytes), &comercio::Reglas::cargar()).unwrap();
         assert_eq!(leido.carros_libres, original.carros_libres);
+        assert_eq!(bytes_de(&leido), bytes);
+    }
+
+    #[test]
+    fn las_llamadas_a_casa_dan_ida_y_vuelta() {
+        let mut original = EstadoComercio::default();
+        original.llamadas.insert(4, Llamada { por: 7, vence: 130_000 });
+        let bytes = bytes_de(&original);
+        let leido = leer(&mut Lector::nuevo(&bytes), &comercio::Reglas::cargar()).unwrap();
+        assert_eq!(leido.llamadas, original.llamadas);
         assert_eq!(bytes_de(&leido), bytes);
     }
 

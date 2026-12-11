@@ -78,6 +78,7 @@ mod flota;
 mod heroes;
 mod inspecciones;
 mod interiores;
+mod llamadas;
 mod mercado;
 mod mercenarios;
 mod monedas;
@@ -1091,6 +1092,9 @@ impl Nucleo {
         if let Some(r) = self.rechazo_por_contrato(t, p) {
             return r;
         }
+        if let Some(r) = self.rechazo_por_fundacion_pendiente(p) {
+            return r;
+        }
         match &p.comando {
             Comando::CrearEjercito { cuenta, faccion, posicion, velocidad, viveres } => {
                 // Andamiaje de administración: una columna con un héroe «de campo» (sin residencia ni loadout) de la cuenta dada, a la que obedece.
@@ -1181,6 +1185,8 @@ impl Nucleo {
             Comando::FijarNivelFaccion { .. }
             | Comando::DarCaravanaFundacion { .. }
             | Comando::Fundar { .. }
+            | Comando::ResponderMudanzaAlFundar { .. }
+            | Comando::CancelarFundacionPendiente { .. }
             | Comando::FijarNivelAsentamiento { .. }
             | Comando::AgrandarZona { .. }
             | Comando::ReclamarParcela { .. }
@@ -1210,6 +1216,10 @@ impl Nucleo {
             Comando::ComprometerRecinto { .. } | Comando::MejorarRecinto { .. } | Comando::AbandonarRecinto { .. } => match self.ejecutar_murallas(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
+                Err(r) => return r,
+            },
+            Comando::LlamarCaravanaACasa { .. } | Comando::ResponderLlamadaDeCaravana { .. } => match self.ejecutar_llamadas(t, p) {
+                Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
             Comando::GuardarEnAlmacenPersonal { .. }

@@ -702,7 +702,7 @@ fn la_lealtad_y_la_renovacion_automatica_con_sus_avisos_dan_la_vuelta_por_la_fot
     assert!(e.n.estado().contratos.lealtad[&(cmd, bot)].servicio);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN79");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.lealtad, e.n.estado().contratos.lealtad);

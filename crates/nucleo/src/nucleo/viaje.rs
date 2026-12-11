@@ -142,7 +142,7 @@ impl Nucleo {
     }
 
     /// Lo que una caravana adjunta añade a la capacidad de carga de su columna: su capacidad efectiva, con la «Carga Ampliada» de su origen.
-    pub(super) fn capacidad_de_caravana(&self, c: &Caravana) -> Mil {
+    pub fn capacidad_de_caravana(&self, c: &Caravana) -> Mil {
         c.capacidad_efectiva(&self.estado.reglas.economia.comercio.flota, self.estado.asentamientos.get(&(c.origen as u64)).map_or(UNO, |a| self.factores_de(a).capacidad))
     }
 

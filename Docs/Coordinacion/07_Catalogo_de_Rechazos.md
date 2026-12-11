@@ -30,6 +30,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `fundacion.sin_caravana` | `SIN_CARAVANA` | — |
 | `fundacion.sin_faccion` | `FUNDACION_SIN_FACCION` | — |
 | `fundacion.sin_fundadores` | `FUNDACION_SIN_FUNDADORES` | Ningún héroe de la columna es ciudadano de la Facción de la caravana: no hay fundadores (`minFundadoresParaFaccionNueva`, 1). |
+| `fundacion.en_mudanza` | `FUNDACION_EN_MUDANZA` | La columna espera las respuestas de la mudanza de su fundación (60 s): está parada y no admite órdenes que la muevan o la cambien (Víctor, 2026-12-11). |
+| `fundacion.sin_pendiente` | `FUNDACION_SIN_PENDIENTE` | Contestar a una mudanza o cancelar una fundación cuando no hay ninguna pendiente para el héroe. |
 | `fundacion.cap_alcanzado` | `CAP_ALCANZADO` | — |
 | `nivel.invalido` | `NIVEL_INVALIDO` | — |
 | `parcela.sin_libres` | `PARCELA_SIN_LIBRES` | — |
@@ -552,6 +554,10 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `almacen.sin_sitio` | `ALMACEN_SIN_SITIO` | El almacén de la plaza no tiene sitio para ese recurso (2026-10-29). |
 | `caravana.no_reclamable` | `CARAVANA_NO_RECLAMABLE` | Reclamar una caravana que no es la Caravana de Fundación que vuelve sola a su origen (5G-a): solo esa se reclama en mundo abierto. |
 | `caravana.soltar_solo_dentro` | `CARAVANA_SOLTAR_SOLO_DENTRO` | Soltar o aparcar una caravana con la columna fuera de una plaza (a la puerta o en mundo abierto): solo se deja dentro, donde la columna entró con todo (5G-a, decisión 5G-a-5). |
+| `caravana.ya_en_casa` | `CARAVANA_YA_EN_CASA` | Llamar a casa una caravana que ya está en su origen, `disponible`, `preparando` o esperando entre dos pasos de su encargo (2026-12-11). |
+| `caravana.en_ruta` | `CARAVANA_EN_RUTA` | Llamar a casa una caravana que está en una ruta o en un encargo en marcha, o que ya vuelve: no se toca lo que reparte el comercio automático (2026-12-11). |
+| `caravana.llamada_pendiente` | `CARAVANA_LLAMADA_PENDIENTE` | Llamar a casa una caravana adjunta cuyo Líder ya tiene una llamada sin contestar (2026-12-11). |
+| `caravana.sin_llamada` | `CARAVANA_SIN_LLAMADA` | Responder a una llamada que no existe (ya contestada o caducada) o que el Líder de la columna no tiene (2026-12-11). |
 | `repostar.plaza_cerrada` | `REPOSTAR_PLAZA_CERRADA` | — |
 | `repostar.sin_existencias` | `REPOSTAR_SIN_EXISTENCIAS` | — |
 

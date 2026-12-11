@@ -243,6 +243,10 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         herido_hasta_ms: h.heroe.herido_hasta,
         volver_a_base_desde_ms: h.volver_a_base_en.map(|u| u + n.estado().reglas.economia.militar.movimiento.volver_a_base),
         desconecta_en_ms: h.heroe.presencia.desconecta_en,
+        mudanza_al_fundar: n.estado().fundacion.pendientes.iter().find_map(|(&ej, p)| {
+            let respuesta = *p.preguntas.get(&h.heroe.id)?;
+            Some(pb::MudanzaAlFundar { ejercito_id: ids::ejercito(ej), punto: Some(punto(n.ejercito(ej)?.posicion_en(n.ahora()))), vence_en_ms: p.vence, ya_contestado: respuesta })
+        }),
         fuera_carro: con_algo(&h.carro),
         escuadrones_ids: h.heroe.escuadras.iter().map(|s| ids::escuadra(s.id)).collect(),
         loadouts,
@@ -257,9 +261,18 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         solicitudes_faccion_ids: e.politica.facciones.iter().filter(|f| f.solicitudes.contains(&h.heroe.id)).map(|f| ids::faccion(f.id)).collect(),
         plazas_recordadas: h.plazas_recordadas.iter().map(|(&plaza, x)| (ids::asentamiento(u64::from(plaza)), interior_recordado(u64::from(plaza), x))).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Heroe(h.heroe.id)),
+        llamadas_caravana: llamadas_de_caravana(n, h.heroe.id),
         // Su contrato, su ficha entera y su marca, si es mercenario (Mercenarios_Por_Contrato §10).
         ..mercenarios::del_heroe(n, h.heroe.id, true)
     }
+}
+
+/// Las llamadas a casa que `heroe` ha de contestar como Líder de la columna a la que va adjunta la caravana, con la pregunta viva.
+fn llamadas_de_caravana(n: &Nucleo, heroe: u64) -> Vec<pb::LlamadaDeCaravana> {
+    let e = n.estado();
+    let suya = |c: u64| e.columna_de_llamada(c).is_some_and(|columna| e.ejercitos[&columna].columna.lider == heroe);
+    let viva = e.comercio.llamadas.iter().filter(|&(&c, l)| l.vence > n.ahora() && suya(c));
+    viva.map(|(&c, l)| pb::LlamadaDeCaravana { caravana_id: ids::caravana(c), llamada_por_heroe_id: ids::heroe(l.por), vence_en_ms: l.vence }).collect()
 }
 
 /// El id de una residencia: la plaza (`as-N`) o el campamento (`camp-N`).
@@ -524,6 +537,7 @@ pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
     // La marcha forzada solo la ve su dueño: `ejercito_base` (lo que también va a lo ajeno) la deja en false.
     x.marcha_forzada = e.columna.forzada;
     x.caravana_fundacion_id = n.estado().fundacion.de_columna(e.id).map(ids::caravana);
+    x.fundacion_pendiente_hasta_ms = n.estado().fundacion.pendientes.get(&e.id).map(|p| p.vence);
     x.batalla_id = e.en_batalla.then(|| n.batallas().find(|b| b.activa(n.ahora()) && b.bloqueo.ejercitos.contains(&e.id)).map(|b| n.uuid_de_batalla(b.id))).flatten();
     x.dentro_de = n.heroe(e.columna.lider).and_then(|h| match h.heroe.presencia.ubicacion {
         Ubicacion::Asentamiento(a) => Some(ids::asentamiento(u64::from(a))),
@@ -644,6 +658,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
                     .collect(),
             })
             .collect(),
+        capacidad: Some(n.capacidad_de_caravana(c)),
         reservada_manual: c.reservada_manual,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,

@@ -1764,3 +1764,19 @@ fn la_caravana_que_combate_cuando_conquistan_su_destino_vuelve_a_casa_al_salir_d
     e.avanzar_hasta(fin);
     assert_eq!(cantidad(&e.n, b, Cobre), cobre_b0, "la carga vuelve al almacén de B");
 }
+
+#[test]
+fn la_caravana_propia_dice_cuanto_cabe_en_ella_y_crece_con_cada_carro() {
+    // Pruebas del cliente (2026-12-11): sin la capacidad, el cliente no sabe cuánto suma una adjunta a la carga del ejército.
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let a = e.a;
+    let car = e.caravana("ana", a, 1, false);
+    let capacidad = |e: &Escenario| nucleo::proyeccion::propios::caravana(&e.n, e.caravana_de(car)).capacidad;
+    let uno = capacidad(&e).expect("la propia la lleva");
+    assert!(uno > 0);
+    assert_eq!(uno, e.n.capacidad_de_caravana(e.caravana_de(car)));
+    e.ok("ana", Comando::AnadirCarro { caravana: car, tipo: TipoCarro::Basico });
+    e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 1, animal: Animal::Buey });
+    assert_eq!(capacidad(&e), Some(2 * uno));
+}

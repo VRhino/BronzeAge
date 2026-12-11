@@ -106,6 +106,8 @@ impl Nucleo {
             Comando::CrearFaccion { .. }
             | Comando::SolicitarIngreso { .. }
             | Comando::Fundar { .. }
+            | Comando::ResponderMudanzaAlFundar { .. }
+            | Comando::CancelarFundacionPendiente { .. }
             | Comando::DeclararGuerra { .. }
             | Comando::ConvocarEjercito { .. }
             | Comando::Atacar { declara_guerra: true, .. }
@@ -272,6 +274,8 @@ impl Nucleo {
             | Comando::SacarDelAlmacenPersonal { .. }
             | Comando::ReclamarCaravana { .. }
             | Comando::SoltarCaravana { .. }
+            | Comando::LlamarCaravanaACasa { .. }
+            | Comando::ResponderLlamadaDeCaravana { .. }
             | Comando::ResponderSolicitud { .. }
             | Comando::CancelarSolicitud { .. }
             | Comando::DejarFaccion { .. }

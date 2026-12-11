@@ -154,6 +154,45 @@ impl Nucleo {
         Some(c)
     }
 
+    /// Mientras una fundación espera las respuestas de la mudanza (60 s), su columna está parada (Víctor, 2026-12-11): se rechazan con `fundacion.en_mudanza` las órdenes que la nombran y las
+    /// de sus héroes que la mueven o la cambian (entrar en un lugar, unirse, separarse, perseguir, atacar...). Contestar al aviso y cancelar pasan. La administración no lleva este candado.
+    // shortcut: la lista de órdenes de héroe que mueven su columna es a mano, una orden nueva que mueva a un héroe de columna hay que añadirla aquí; al convertir `implicados` en `mueve_la_columna`.
+    pub(super) fn rechazo_por_fundacion_pendiente(&self, p: &Peticion) -> Option<Respuesta> {
+        let pendientes = &self.estado.fundacion.pendientes;
+        if p.admin || pendientes.is_empty() {
+            return None;
+        }
+        let mueve_a_su_heroe = matches!(
+            p.comando,
+            Comando::EntrarEnAsentamiento { .. }
+                | Comando::EntrarEnCampamento { .. }
+                | Comando::EntrarEnPueblo { .. }
+                | Comando::EntrarEnAvanzada { .. }
+                | Comando::Guarnecer { .. }
+                | Comando::GuarnecerAvanzada { .. }
+                | Comando::UnirseEnCampo { .. }
+                | Comando::SepararseDelEjercito { .. }
+                | Comando::CederLiderazgo { .. }
+                | Comando::OrganizarEjercito { .. }
+                | Comando::CancelarFormacion { .. }
+                | Comando::ConvocarEjercito { .. }
+                | Comando::UnirseAConvocatoria { .. }
+                | Comando::PartirConvocatoria { .. }
+                | Comando::Perseguir { .. }
+                | Comando::Atacar { .. }
+                | Comando::VolverABase { .. }
+                | Comando::EntrarEnCaravana { .. }
+                | Comando::AnadirAlEjercito { .. }
+                | Comando::QuitarDelEjercito { .. }
+        );
+        let i = p.comando.implicados();
+        let parada = |e: &u64| pendientes.contains_key(e);
+        // La columna parada sigue siendo atacable: en atacar, perseguir e inspeccionar la columna nombrada es el objetivo, no quien da la orden.
+        let contra_otra = matches!(p.comando, Comando::Atacar { .. } | Comando::Perseguir { .. } | Comando::Inspeccionar { .. });
+        let toca = (!contra_otra && i.ejercitos.iter().any(parada)) || (mueve_a_su_heroe && i.heroes.iter().any(|&h| self.estado.ejercito_de_heroe(h).is_some_and(|e| parada(&e))));
+        toca.then(|| Respuesta::rechazo(rechazos::FUNDACION_EN_MUDANZA, "la columna espera la mudanza de su fundación: está parada hasta que contesten o pasen 60 s (el Líder puede cancelarla)", self.estado.version))
+    }
+
     /// La caravana se gasta en la plaza que funda (`fundar`).
     pub(super) fn gastar_fundacion(&mut self, id: u64) {
         self.quitar_fundacion(id);

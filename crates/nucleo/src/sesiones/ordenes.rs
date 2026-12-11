@@ -593,6 +593,8 @@ impl Ctx<'_> {
                 Comando::UnirseAEjercito { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)?, escuadras: self.escuadras(&o.escuadron_ids)?, carga: vec![] }
             }
             Cuerpo::UnirseEnCampo(o) => Comando::UnirseEnCampo { heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)? },
+            Cuerpo::ResponderMudanzaAlFundar(o) => Comando::ResponderMudanzaAlFundar { heroe: self.heroe(&o.heroe_id)?, mudarse: o.mudarse },
+            Cuerpo::CancelarFundacionPendiente(o) => Comando::CancelarFundacionPendiente { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::ResponderPeticionDeUnion(o) => {
                 Comando::ResponderPeticionDeUnion { heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)?, solicitante: self.heroe(&o.solicitante_id)?, aceptar: o.aceptar }
             }
@@ -1015,6 +1017,8 @@ impl Ctx<'_> {
             Cuerpo::ReclamarCaravana(o) => {
                 Comando::ReclamarCaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)?, politica: self.politica_o_rechazar(o.politica_de_union.as_deref())? }
             }
+            Cuerpo::LlamarCaravanaACasa(o) => Comando::LlamarCaravanaACasa { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)? },
+            Cuerpo::ResponderLlamadaDeCaravana(o) => Comando::ResponderLlamadaDeCaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)?, entregar: o.entregar },
             Cuerpo::SoltarCaravana(o) => Comando::SoltarCaravana { ejercito: self.ejercito(&o.ejercito_id)?, caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)? },
         })
     }
