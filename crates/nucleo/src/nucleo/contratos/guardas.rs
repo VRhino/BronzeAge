@@ -280,6 +280,8 @@ impl Nucleo {
             | Comando::RetirarRelacion { .. }
             | Comando::ProponerPaz { .. }
             | Comando::RomperRelacion { .. }
+            | Comando::ProponerAcuerdoComercial { .. }
+            | Comando::RomperAcuerdoComercial { .. }
             | Comando::RebelionVasallo { .. }
             | Comando::AdmitirOtrasFacciones { .. }
             | Comando::AlternarReabastecerAliados { .. }

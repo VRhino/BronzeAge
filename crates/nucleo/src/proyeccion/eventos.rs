@@ -290,7 +290,11 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
             faccion_a_id: faccion("faccionA")?,
             faccion_b_id: faccion("faccionB")?,
             propuesta_por: heroe("heroe"),
-            tipo: (codigo == "diplomacia.relacion_propuesta").then(|| if dato("tipo") == Some(1) { pb::TipoRelacion::RelacionVasallaje } else { pb::TipoRelacion::RelacionAlianza } as i32),
+            tipo: (codigo == "diplomacia.relacion_propuesta").then(|| match dato("tipo") {
+                Some(1) => pb::TipoRelacion::RelacionVasallaje,
+                Some(2) => pb::TipoRelacion::RelacionComercio,
+                _ => pb::TipoRelacion::RelacionAlianza,
+            } as i32),
             nombre: texto_de(ev, "nombre"),
         }),
         (

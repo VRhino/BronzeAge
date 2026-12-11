@@ -458,3 +458,85 @@ fn la_diplomacia_es_determinista_viaja_en_la_foto_ban32_y_nada_espera_en_la_cola
     let citas: Vec<_> = normal.n.estado().cola.volcar().into_iter().filter(|ev| normal.n.estado().generaciones.es_vigente(ev.clave)).map(|ev| format!("{:?}", ev.carga)).collect();
     assert!(citas.iter().all(|c| !c.contains("Relacion") && !c.contains("Propuesta")), "{citas:?}");
 }
+
+// ───────────────────────────── Acuerdo comercial (diseño de comercio y caravanas §4) ─────────────────────────────
+
+#[test]
+fn el_acuerdo_comercial_se_propone_y_se_acepta_como_la_alianza_convive_con_ella_y_se_rompe_sin_reputacion() {
+    let mut e = tres();
+    let (ra, rb) = (e.rey(1), e.rey(2));
+    let propone = |heroe: u64| Comando::ProponerAcuerdoComercial { heroe, a: 1, b: 2 };
+    assert!(!e.n.estado().comercian(1, 2));
+    assert_eq!(e.no("beto", propone(rb)), rechazos::NO_AUTORIZADO, "los mismos cargos que la alianza");
+    assert_eq!(e.no("ana", Comando::ProponerAcuerdoComercial { heroe: ra, a: 1, b: 1 }), rechazos::RELACION_CONSIGO_MISMA);
+    assert_eq!(e.no("ana", Comando::ProponerAcuerdoComercial { heroe: ra, a: 1, b: 9 }), rechazos::FACCION_NO_EXISTE);
+    let creada = e.ok("ana", propone(ra));
+    assert_eq!(creada.tipo_creadas, Some(nucleo::TipoCreado::Propuesta));
+    let propuesta = creada.creadas[0];
+    assert_eq!(e.n.propuesta(propuesta).unwrap().expira_en, e.n.ahora() + 3 * DIA, "caduca la propuesta como la de relación");
+    assert_eq!(dato(&e.hechos("diplomacia.relacion_propuesta")[0], "tipo"), 2);
+    let pb = nucleo::proyeccion::propios::propuesta(&e.n, e.n.propuesta(propuesta).unwrap());
+    let Some(contrato::v1::propuesta::Clase::Relacion(r)) = pb.clase else { panic!("{pb:?}") };
+    assert_eq!((r.tipo, r.faccion_a_id.as_str(), r.faccion_b_id.as_str()), (contrato::v1::TipoRelacion::RelacionComercio as i32, "f-1", "f-2"));
+    assert_eq!(e.no("beto", Comando::ProponerAcuerdoComercial { heroe: rb, a: 2, b: 1 }), rechazos::DIPLOMACIA_YA_PENDIENTE, "una sola pendiente por par");
+    assert_eq!(e.no("ana", Comando::ResponderRelacion { heroe: ra, propuesta, aceptar: true }), rechazos::NO_AUTORIZADO, "contesta el Rey de B");
+    let hash = e.n.hash_estado();
+    e.ok("beto", Comando::ResponderRelacion { heroe: rb, propuesta, aceptar: true });
+    assert_ne!(e.n.hash_estado(), hash);
+    assert_eq!((e.n.propuesta(propuesta), e.n.relacion(1, 2), e.n.estado().comercian(2, 1)), (None, None, true), "no es una relación: el par sigue libre");
+    let desde = e.n.ahora();
+    let faccion = nucleo::proyeccion::propios::faccion(&e.n, 2);
+    assert_eq!(faccion.acuerdos_comerciales.iter().map(|a| (a.faccion_id.as_str(), a.desde_ms)).collect::<Vec<_>>(), [("f-1", desde)]);
+    assert_eq!(e.no("ana", propone(ra)), rechazos::DIPLOMACIA_YA_HAY_ACUERDO);
+    // Convive con la alianza; no caduca.
+    e.alianza("ana", 1, "beto", 2);
+    e.avanzar(30 * DIA);
+    assert!(e.n.estado().comercian(1, 2) && e.n.relacion(1, 2) == Some(Relacion::Alianza));
+    // Con la alianza rota, el acuerdo firmado aparte sigue.
+    let alianza = e.n.relacion_activa(1, 2).unwrap().id;
+    e.ok("ana", Comando::RomperRelacion { heroe: ra, relacion: alianza, iniciador: 1 });
+    assert!(e.n.estado().comercian(1, 2) && e.n.relacion(1, 2).is_none());
+    // Romperlo: los mismos cargos, sin reputación (solo la de romper la alianza), y se acaba.
+    let rep = e.n.reputacion(1);
+    assert_eq!(e.no("beto", Comando::RomperAcuerdoComercial { heroe: rb, a: 1, b: 2 }), rechazos::NO_AUTORIZADO);
+    e.ok("ana", Comando::RomperAcuerdoComercial { heroe: ra, a: 1, b: 2 });
+    assert_eq!((e.n.estado().comercian(1, 2), e.n.reputacion(1), e.hechos("diplomacia.acuerdo_roto").len()), (false, rep, 1));
+    assert_eq!(e.no("ana", Comando::RomperAcuerdoComercial { heroe: ra, a: 1, b: 2 }), rechazos::DIPLOMACIA_SIN_ACUERDO);
+    assert!(nucleo::proyeccion::propios::faccion(&e.n, 2).acuerdos_comerciales.is_empty());
+}
+
+#[test]
+fn comercian_la_misma_faccion_la_alianza_y_el_vasallaje_pero_no_sin_nada_ni_en_guerra() {
+    let mut e = tres();
+    assert!(e.n.estado().comercian(1, 1) && !e.n.estado().comercian(1, 2) && !e.n.estado().comercian(1, 3));
+    e.alianza("ana", 1, "beto", 2);
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: 3, relacion: Some(Relacion::Vasallaje) });
+    assert!(e.n.estado().comercian(1, 2) && e.n.estado().comercian(3, 1), "alianza y vasallaje lo traen por defecto");
+    e.ok("admin", Comando::FijarRelacion { a: 2, b: 3, relacion: Some(Relacion::Guerra) });
+    assert!(!e.n.estado().comercian(2, 3));
+}
+
+#[test]
+fn en_guerra_no_se_firma_ni_se_acepta_y_declarar_la_guerra_rompe_el_acuerdo_y_descarta_su_propuesta() {
+    let mut e = tres();
+    let (ra, rb, rg) = (e.rey(1), e.rey(2), e.rey(3));
+    // El acuerdo con F2 firmado y una propuesta pendiente a F3.
+    let p = e.ok("ana", Comando::ProponerAcuerdoComercial { heroe: ra, a: 1, b: 2 }).creadas[0];
+    e.ok("beto", Comando::ResponderRelacion { heroe: rb, propuesta: p, aceptar: true });
+    let pendiente = e.ok("ana", Comando::ProponerAcuerdoComercial { heroe: ra, a: 1, b: 3 }).creadas[0];
+    // Declarar la guerra a F2 rompe su acuerdo (sin tocar el de nadie más) y no se vuelve a firmar en guerra.
+    e.ok("ana", Comando::DeclararGuerra { heroe: ra, a: 1, b: 2 });
+    assert_eq!((e.n.estado().comercian(1, 2), e.hechos("diplomacia.acuerdo_roto").len()), (false, 1));
+    assert_eq!(dato(&e.hechos("diplomacia.acuerdo_roto")[0], "faccionA"), 1);
+    assert_eq!(e.no("beto", Comando::ProponerAcuerdoComercial { heroe: rb, a: 2, b: 1 }), rechazos::DIPLOMACIA_EN_GUERRA);
+    assert!(e.n.propuesta(pendiente).is_some(), "la guerra con F2 no toca la propuesta a F3");
+    // La guerra a F3 descarta la pendiente.
+    e.ok("ana", Comando::DeclararGuerra { heroe: ra, a: 1, b: 3 });
+    assert_eq!(e.n.propuesta(pendiente), None);
+    assert_eq!(e.no("gus", Comando::ResponderRelacion { heroe: rg, propuesta: pendiente, aceptar: true }), rechazos::DIPLOMACIA_PROPUESTA_DESCONOCIDA);
+    // La paz no devuelve el acuerdo roto.
+    let guerra = e.n.relacion_activa(1, 2).unwrap().id;
+    e.ok("ana", Comando::ProponerPaz { heroe: ra, relacion: guerra, faccion: 1 });
+    e.ok("beto", Comando::ProponerPaz { heroe: rb, relacion: guerra, faccion: 2 });
+    assert!(!e.n.estado().comercian(1, 2));
+}

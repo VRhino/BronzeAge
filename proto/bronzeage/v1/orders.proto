@@ -1269,6 +1269,17 @@ message OrdenRomperRelacion {
   string iniciador_faccion_id = 2;
 }
 
+// El acuerdo comercial entre dos Facciones (Diseño de comercio y caravanas §4). Se contesta y se retira con `OrdenResponderRelacion` / `OrdenRetirarRelacion`.
+message OrdenProponerAcuerdoComercial {
+  string faccion_a_id = 1;
+  string faccion_b_id = 2;
+}
+
+message OrdenRomperAcuerdoComercial {
+  string faccion_a_id = 1;
+  string faccion_b_id = 2;
+}
+
 message OrdenSacarDelAlmacenPersonal {
   string recurso = 1;  // id de catálogo
   sint64 cantidad = 2;
@@ -1652,6 +1663,8 @@ message Orden {
     OrdenAnadirMercenarioACaravana anadir_mercenario_a_caravana = 237;
     OrdenQuitarMercenarioDeCaravana quitar_mercenario_de_caravana = 238;
     OrdenEntrarEnCaravana entrar_en_caravana = 239;
+    OrdenProponerAcuerdoComercial proponer_acuerdo_comercial = 244;
+    OrdenRomperAcuerdoComercial romper_acuerdo_comercial = 245;
   }
   reserved 146;
   reserved "aparcar_caravana";

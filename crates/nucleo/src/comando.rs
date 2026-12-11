@@ -530,6 +530,11 @@ pub enum Comando {
     ProponerPaz { heroe: u64, relacion: u64, faccion: u32 },
     /// La autoridad diplomática de `iniciador` rompe una alianza (cualquiera de las dos) o libera a su vasalla (solo la señora). Una guerra no se rompe.
     RomperRelacion { heroe: u64, relacion: u64, iniciador: u32 },
+    /// La autoridad diplomática de `a` le propone a `b` un acuerdo comercial (subcódigo extendido 10; Diseño de comercio y caravanas §4): convive con la alianza y el vasallaje, no caduca
+    /// y no se firma en guerra. Caduca la propuesta como la de relación; se contesta con `ResponderRelacion` y se retira con `RetirarRelacion`. `creadas` lleva la propuesta.
+    ProponerAcuerdoComercial { heroe: u64, a: u32, b: u32 },
+    /// La autoridad diplomática de `a` rompe su acuerdo comercial con `b` (subcódigo extendido 11), sin reputación.
+    RomperAcuerdoComercial { heroe: u64, a: u32, b: u32 },
     /// La autoridad diplomática de la vasalla se rebela: el vasallaje se rompe y le declara la guerra a la señora, con el arrastre.
     RebelionVasallo { heroe: u64, relacion: u64 },
     /// El Rey admite (o no) a otras Facciones en los ataques de la suya (`admiteOtrasEnAtaques`).
@@ -957,6 +962,8 @@ impl Comando {
             | Comando::DeclararGuerra { .. }
             | Comando::ProponerPaz { .. }
             | Comando::RomperRelacion { .. }
+            | Comando::ProponerAcuerdoComercial { .. }
+            | Comando::RomperAcuerdoComercial { .. }
             | Comando::RebelionVasallo { .. }
             | Comando::ProponerAnexion { .. }
             | Comando::RetirarAnexion { .. } => AutoridadDiplomatica,
@@ -1055,7 +1062,7 @@ impl Comando {
             Comando::ColocarBandidos { .. } => CampamentoBandidos,
             Comando::ComprarMirada { .. } => Mirada,
             Comando::CrearFaccion { .. } => Faccion,
-            Comando::ProponerRelacion { .. } | Comando::ProponerAnexion { .. } | Comando::ProponerFusion { .. } => Propuesta,
+            Comando::ProponerRelacion { .. } | Comando::ProponerAcuerdoComercial { .. } | Comando::ProponerAnexion { .. } | Comando::ProponerFusion { .. } => Propuesta,
             Comando::ResponderFusion { .. } => Faccion,
             Comando::ColocarAeda { .. } => Aeda,
             _ => return None,
@@ -1367,6 +1374,8 @@ impl Comando {
             | Comando::DeclararGuerra { heroe, .. }
             | Comando::ProponerPaz { heroe, .. }
             | Comando::RomperRelacion { heroe, .. }
+            | Comando::ProponerAcuerdoComercial { heroe, .. }
+            | Comando::RomperAcuerdoComercial { heroe, .. }
             | Comando::RebelionVasallo { heroe, .. }
             | Comando::AdmitirOtrasFacciones { heroe, .. }
             | Comando::AportarARefundacion { heroe, .. }
@@ -1469,7 +1478,7 @@ impl Comando {
             | Comando::CrearHeroe { campamento, .. }
             | Comando::FijarResidencia { residencia: Some(Residencia::Campamento(campamento)), .. } => v.push((Clase::Campamento, u64::from(*campamento))),
             Comando::FijarNivelFaccion { faccion, .. } | Comando::FijarTecnologias { faccion, .. } | Comando::CrearEjercito { faccion, .. } => v.push((Clase::Faccion, u64::from(*faccion))),
-            Comando::FijarRelacion { a, b, .. } | Comando::ProponerRelacion { a, b, .. } | Comando::DeclararGuerra { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
+            Comando::FijarRelacion { a, b, .. } | Comando::ProponerRelacion { a, b, .. } | Comando::DeclararGuerra { a, b, .. } | Comando::ProponerAcuerdoComercial { a, b, .. } | Comando::RomperAcuerdoComercial { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
             Comando::AdmitirOtrasFacciones { faccion, .. } => v.push((Clase::Faccion, u64::from(*faccion))),
             Comando::ProponerAnexion { absorbente: a, absorbida: b, .. } | Comando::ProponerFusion { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
             Comando::FijarFaccionDeHeroe { faccion: Some(faccion), .. }
@@ -2931,6 +2940,20 @@ impl Peticion {
                 w.u64(*relacion);
                 w.u32(*iniciador);
             }
+            Comando::ProponerAcuerdoComercial { heroe, a, b } => {
+                w.u8(EXTENDIDO);
+                w.u8(10);
+                w.u64(*heroe);
+                w.u32(*a);
+                w.u32(*b);
+            }
+            Comando::RomperAcuerdoComercial { heroe, a, b } => {
+                w.u8(EXTENDIDO);
+                w.u8(11);
+                w.u64(*heroe);
+                w.u32(*a);
+                w.u32(*b);
+            }
             Comando::RebelionVasallo { heroe, relacion } => {
                 w.u8(150);
                 w.u64(*heroe);
@@ -3334,6 +3357,8 @@ impl Peticion {
             235 => Comando::ColocarAeda { asentamiento: r.u64()?, residente: r.bool()? },
             230 => Comando::ConfigurarForja { asentamiento: r.u64()?, grupo: grupo_de_forja_de_u8(r.u8()?)?, abierta: r.bool()?, recargo_pct: r.u32()? },
             EXTENDIDO => match r.u8()? {
+                10 => Comando::ProponerAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
+                11 => Comando::RomperAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -4172,6 +4197,12 @@ pub mod rechazos {
     pub const DIPLOMACIA_PROPUESTA_CADUCADA: &str = "diplomacia.propuesta_caducada";
     /// Aceptar una relación, una anexión o una fusión con una batalla abierta en la que combate alguna de las dos: se contesta cuando termine.
     pub const DIPLOMACIA_BATALLA_ABIERTA: &str = "diplomacia.batalla_abierta";
+    /// El acuerdo comercial no se firma ni se acepta con las dos Facciones en guerra.
+    pub const DIPLOMACIA_EN_GUERRA: &str = "diplomacia.en_guerra";
+    /// Ya hay un acuerdo comercial firmado entre las dos Facciones.
+    pub const DIPLOMACIA_YA_HAY_ACUERDO: &str = "diplomacia.ya_hay_acuerdo";
+    /// No hay acuerdo comercial entre las dos Facciones que romper.
+    pub const DIPLOMACIA_SIN_ACUERDO: &str = "diplomacia.sin_acuerdo";
     /// El tributo de un vasallaje es una cantidad por minuto de un recurso, no negativa.
     pub const DIPLOMACIA_TRIBUTO_INVALIDO: &str = "diplomacia.tributo_invalido";
     // La anexión y la fusión (sistema 5, tanda 5F; `ErrorPropuesta` del crate `politica`; comparten los demás rechazos con las relaciones y con el nombre de una Facción).
@@ -4708,6 +4739,8 @@ mod pruebas {
             Comando::DeclararGuerra { heroe: 2, a: 1, b: 3 },
             Comando::ProponerPaz { heroe: 2, relacion: 41, faccion: 3 },
             Comando::RomperRelacion { heroe: 2, relacion: 41, iniciador: 1 },
+            Comando::ProponerAcuerdoComercial { heroe: 2, a: 1, b: 3 },
+            Comando::RomperAcuerdoComercial { heroe: 2, a: 1, b: 3 },
             Comando::RebelionVasallo { heroe: 2, relacion: 41 },
             Comando::AdmitirOtrasFacciones { heroe: 2, faccion: 1, admitir: true },
             Comando::AlternarReabastecerAliados { asentamiento: 3, permitido: true },
