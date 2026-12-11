@@ -158,7 +158,12 @@ fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
                 Some(Dato::Lista(l)) => l.iter().filter_map(|d| if let Dato::Numero(n) = d { Some(*n) } else { None }).collect(),
                 _ => vec![],
             };
-            let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).enumerate().map(|(i, id)| CaravanaEnBatalla { id, carros: 0, lado: if lados.get(i) == Some(&0) { Lado::Atacante } else { Lado::Defensor }, clase: if n.estado().fundacion.caravanas.contains_key(&id) { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial } }).collect();
+            // Sin la clase en el hecho (hechos viejos) se mira el estado de hoy.
+            let clases: Vec<i64> = match ev.valores.iter().find(|(k, _)| *k == "caravanasClases").map(|(_, d)| d) {
+                Some(Dato::Lista(l)) => l.iter().filter_map(|d| if let Dato::Numero(n) = d { Some(*n) } else { None }).collect(),
+                _ => vec![],
+            };
+            let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).enumerate().map(|(i, id)| CaravanaEnBatalla { id, carros: 0, lado: if lados.get(i) == Some(&0) { Lado::Atacante } else { Lado::Defensor }, clase: if clases.get(i).map_or_else(|| n.estado().fundacion.caravanas.contains_key(&id), |&c| c == 1) { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial } }).collect();
             Contexto::Caravana { caravanas, punto, modalidad: if dato("modalidad")? == 1 { Modalidad::Aguante } else { Modalidad::Disputa } }
         }
         3 => Contexto::CampamentoBandidos { campamento: dato("campamento")?.try_into().ok()?, punto },

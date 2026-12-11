@@ -31,8 +31,8 @@ pub enum ClaseCaravana {
     Fundacion,
 }
 
-/// Una caravana que se juega en una batalla de caravana. `carros`: cuántos lleva al abrir; Unity los nombra por su posición en su lista (`"<caravana>:<posición>"` en
-/// `carros_perdidos` del resultado).
+/// Una caravana que se juega en una batalla de caravana. `carros`: cuántos lleva al abrir; Unity los nombra `car-N:i` (la caravana y la posición del carro en su lista) en los
+/// `objetivos` del resultado.
 /// `lado`: el bando de la caravana (de quién son sus carros al abrir); `clase`: comercial o de fundación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CaravanaEnBatalla {

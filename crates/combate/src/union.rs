@@ -103,7 +103,11 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
                 if !fuera {
                     return Err(ErrorUnion::HayQueEstarFuera);
                 }
-                if !rep.rey_admite_otras && !rep.atacante.is_some_and(|a| (rep.amigas)(f, a)) {
+                if rep.rey_admite_otras {
+                    if rep.defensor.is_some_and(|d| (rep.amigas)(f, d)) {
+                        return Err(ErrorUnion::NoCombateAqui);
+                    }
+                } else if !rep.atacante.is_some_and(|a| (rep.amigas)(f, a)) {
                     return Err(ErrorUnion::NoCombateAqui);
                 }
                 Lado::Atacante
@@ -191,6 +195,18 @@ mod pruebas {
         assert_eq!(lado_para_unirse(&r, Some(ALIADA_DEL_DEFENSOR), true, None), Ok(Lado::Defensor), "aliada o vasalla para batalla");
         assert_eq!(lado_para_unirse(&rep(ASEDIO), Some(ATACANTE), false, None), Ok(Lado::Atacante));
         assert_eq!(lado_para_unirse(&r, None, false, None), Err(ErrorUnion::SinFaccion));
+    }
+
+    /// Una vasalla del señor del defensor es amiga del defensor sin ser aliada para batalla: con el Rey que admite otras, tampoco ataca.
+    #[test]
+    fn con_el_rey_una_amiga_del_defensor_que_no_es_su_aliada_no_ataca() {
+        const CO_VASALLA: FaccionId = 6;
+        fn amigas_con_covasalla(a: FaccionId, b: FaccionId) -> bool {
+            amigas(a, b) || matches!((a, b), (CO_VASALLA, DEFENSOR) | (DEFENSOR, CO_VASALLA))
+        }
+        let r = Reparto { amigas: &amigas_con_covasalla, ..admite(ASEDIO) };
+        assert_eq!(lado_para_unirse(&r, Some(CO_VASALLA), false, None), Err(ErrorUnion::NoCombateAqui));
+        assert_eq!(lado_para_unirse(&r, Some(OTRA), false, None), Ok(Lado::Atacante));
     }
 
     #[test]

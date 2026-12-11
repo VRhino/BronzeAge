@@ -675,6 +675,17 @@ impl Nucleo {
         id
     }
 
+    /// El ejército atacado, solo en una batalla de ejército contra ejército: la campal o la persecución, y la de caravana donde un ejército lleva la de fundación (sin ella, la de caravana es
+    /// una caravana sola, cuyo `ejercitos[1..]` son sus columnas mercenarias, o un campamento de bandidos). Es el segundo del bloqueo.
+    fn ejercito_atacado(b: &Batalla) -> Option<u64> {
+        let hay_dos = match &b.ticket.contexto {
+            Contexto::CampoAbierto { .. } => true,
+            Contexto::Caravana { caravanas, .. } => b.bloqueo.campamento.is_none() && caravanas.iter().any(|k| k.clase == ClaseCaravana::Fundacion),
+            _ => false,
+        };
+        b.bloqueo.ejercitos.get(1).copied().filter(|_| hay_dos)
+    }
+
     /// De dónde llegaba cada bando (atacante, defensor) al abrir, para el recorte del lugar (entrada 78). Campo abierto, caravana y el atacante de un campamento de bandidos; lo que no se mueve
     /// sobre un plan (un campamento de bandidos, una caravana parada) no tiene procedencia.
     fn procedencias_de(&self, t: Instante, b: &Batalla) -> [Option<Punto>; 2] {
@@ -697,10 +708,10 @@ impl Nucleo {
             Contexto::CampamentoBandidos { .. } => [columna(ej.first()), None],
             // El acoso: atacan los bandidos de un campamento y defiende la columna.
             Contexto::Caravana { .. } if b.bloqueo.campamento.is_some() => [None, columna(ej.first())],
-            // La procedencia del defensor: la de la columna defensora si hay dos ejércitos, o la de la primera caravana defensora.
+            // La procedencia del defensor: la del ejército atacado si lo hay, o la de la primera caravana defensora.
             Contexto::Caravana { caravanas, .. } => {
                 let defensora = caravanas.iter().find(|k| k.lado == Lado::Defensor).map(|k| k.id);
-                [columna(ej.first()), if ej.len() >= 2 { columna(ej.get(1)) } else { caravana(defensora.as_ref()) }]
+                [columna(ej.first()), match Self::ejercito_atacado(b) { Some(e) => columna(Some(&e)), None => caravana(defensora.as_ref()) }]
             }
             _ => [None, None],
         }
@@ -806,6 +817,8 @@ impl Nucleo {
             if let Contexto::Caravana { caravanas, .. } = &b.ticket.contexto {
                 valores.push(("caravanasIds", Dato::Lista(caravanas.iter().map(|k| Dato::Texto(ids::caravana(k.id))).collect())));
                 valores.push(("caravanasLados", Dato::Lista(caravanas.iter().map(|k| Dato::Numero((k.lado == Lado::Defensor) as i64)).collect())));
+                // La clase (1 = de fundación) va en el hecho: tras la batalla la de fundación ya no existe y el estado de hoy no la distinguiría.
+                valores.push(("caravanasClases", Dato::Lista(caravanas.iter().map(|k| Dato::Numero((k.clase == ClaseCaravana::Fundacion) as i64)).collect())));
             }
         }
         let ejercitos = b.bloqueo.ejercitos.iter().copied().filter(|e| self.estado.ejercitos.contains_key(e)).collect();
@@ -827,7 +840,7 @@ impl Nucleo {
             Contexto::CampoAbierto { .. } => self.atacados_en_campo(&self.columnas_del_bando(b, Lado::Defensor)),
             // Con dos ejércitos, el ejército defensor y solo las caravanas del defensor.
             Contexto::Caravana { caravanas, .. } => {
-                let ejercito = b.bloqueo.ejercitos.get(1).filter(|_| b.bloqueo.campamento.is_none()).map(|&e| Objetivo::Ejercito(e));
+                let ejercito = Self::ejercito_atacado(b).map(Objetivo::Ejercito);
                 ejercito.into_iter().chain(caravanas.iter().filter(|k| k.lado == Lado::Defensor).map(|k| Objetivo::Caravana(k.id))).collect()
             }
             Contexto::CampamentoBandidos { campamento, .. } => vec![Objetivo::Bandidos(u64::from(*campamento))],
@@ -1181,7 +1194,7 @@ impl Nucleo {
             // En una batalla de caravana también: quien lleva una caravana suya en ella, o el ejército inicial atacado en una de ejército contra ejército.
             let columna = self.estado.ejercito_de_heroe(heroe);
             let con_caravana = columna.is_some_and(|c| self.caravanas_de_columna(c, Lado::Defensor).iter().any(|k| b.bloqueo.caravanas.contains(&k.id)));
-            let atacado_inicial = columna.is_some() && b.bloqueo.campamento.is_none() && b.bloqueo.ejercitos.get(1) == columna.as_ref();
+            let atacado_inicial = columna.is_some() && Self::ejercito_atacado(b) == columna;
             let obligado = match b.ticket.contexto {
                 Contexto::CampoAbierto { .. } => b.lado_de(heroe) == Some(Lado::Defensor),
                 Contexto::Caravana { .. } => con_caravana || atacado_inicial,
@@ -1743,7 +1756,7 @@ impl Nucleo {
                 }
                 let perdidos: Vec<usize> = perdidos.into_iter().filter(|&i| i < antes.len()).collect();
                 let robados: Vec<_> = perdidos.iter().map(|&i| antes[i].clone()).collect();
-                let p = self.caer_caravana(t, k.id, Modalidad::Disputa, Some(&perdidos));
+                let p = self.caer_caravana(t, k.id, Modalidad::Disputa, Some(&perdidos), !res.empate && res.ganador != k.lado);
                 (robados, p.carga_perdida)
             };
             match botin.iter_mut().find(|(l, ..)| *l == quien) {
@@ -1764,17 +1777,16 @@ impl Nucleo {
         self.columnas_del_bando(b, lado).into_iter().find(|c| self.estado.ejercitos[c].columna.tipo == TipoColumna::Ejercito)
     }
 
-    /// Los carros robados, con lo que llevan, son una caravana nueva del bando `lado`: enganchada a su ejército inicial (o al siguiente) con el origen en la plaza de su Facción más cercana a donde está.
+    /// Los carros robados, con lo que llevan, son una caravana nueva del bando `lado`: enganchada a su ejército inicial (o al siguiente) con el origen en la plaza de su Facción más cercana a la batalla (11.8).
     /// Sin ejército (se fue y no queda otro, o es una caravana sola) queda parada en esa plaza, que está en la Facción del bando. Los bandidos (sin Facción) lo destruyen.
-    /// shortcut: no se guarda de qué plaza se movilizó el ejército, se usa siempre la más cercana de su Facción; si la Facción no tiene plazas se destruyen (el origen de una caravana comercial es una plaza
-    /// y sus lectores la dan por existente), cuando el modelo admita un campamento de mercenarios como origen de una caravana.
+    /// shortcut: sin plazas de la Facción, lo robado se destruye (el origen de una caravana comercial es una plaza y sus lectores la dan por existente); mejorarlo cuando un campamento de mercenarios pueda ser origen de una caravana.
     fn enganchar_robadas(&mut self, t: Instante, b: &Batalla, lado: Lado, punto: Punto, carros: Vec<comercio::caravana::Carro>, carga: Mercancia) {
         let ejercito = self.ejercito_inicial(b, lado);
         let (aqui, faccion) = match ejercito {
             Some(c) => (self.estado.ejercitos[&c].posicion_en(t), self.estado.ejercitos[&c].columna.faccion),
             None => (punto, b.ticket.bando(lado).faccion),
         };
-        let Some((origen, plaza)) = self.estado.asentamientos.iter().filter(|(_, a)| faccion.is_some() && Some(a.faccion) == faccion).min_by_key(|&(&id, a)| (a.posicion.dist2(aqui), id)).map(|(&id, a)| (id, a.posicion)) else { return };
+        let Some((origen, plaza)) = self.estado.asentamientos.iter().filter(|(_, a)| faccion.is_some() && Some(a.faccion) == faccion).min_by_key(|&(&id, a)| (a.posicion.dist2(punto), id)).map(|(&id, a)| (id, a.posicion)) else { return };
         let id = self.estado.comercio.siguiente_caravana;
         self.estado.comercio.siguiente_caravana += 1;
         let mut k = comercio::caravana::Caravana::nueva(id, super::mercado::id32(origen), if ejercito.is_some() { aqui } else { plaza });
