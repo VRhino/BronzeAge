@@ -379,6 +379,16 @@ Una caravana comercial se arma en el **taller** de su origen. Estado `en_taller`
 - Cerrar la ventana sin terminar deja la caravana en el taller hasta que se vuelva. Quién: los mismos que crean y arman caravanas en esa plaza.
 - La foto es `BAN81` (el estado nuevo entra en su codec); sin migraciones.
 
+### 5.3d Caravanas perdidas (Rust, 2026-12-12)
+
+Una caravana que se pierde ya no desaparece sin más (decisión del autor del 2026-12-12):
+
+- **El aviso** `comercio.caravana_perdida` dice el **nombre**, la **causa**, **dónde** (el punto del hecho) y lo que se perdió (`carga` y `carros`; si la batalla le quitó los carros antes de destruirla, los que le quitó). Lo oyen los de su plaza de origen y, si iba adjunta a una columna, su Líder. `comercio.carros_perdidos` (perdió parte de los carros) lleva también el nombre, el punto y al Líder.
+- **Causas** (proto `CausaPerdidaCaravana`): 1 batalla o asalto con todos sus carros, 2 bandidos, 3 sin camino por tierra (de vuelta o al deshacerse su columna), 4 sin plaza (su destino u origen ya no existe), 5 sin pueblo (destruyeron el pueblo de su carro de acarreo), 6 ruina de su plaza.
+- **La ficha**: la plaza de origen guarda cada perdida **24 h** (`Asentamiento.caravanas_perdidas`, interior, como `flota_ids`) para que la flota la enseñe. Se poda al apuntar otra y la proyección filtra por la hora. Quitarla de la vista es cosa del cliente, solo para quien la quita.
+- **Descartar** una caravana del taller (§5.3c) no es una pérdida: ni aviso ni ficha.
+- La foto es `BAN82` (las perdidas entran en el codec del comercio); sin migraciones.
+
 ### 5.3b Carros libres y caravanas vacías (Rust, 2026-12-11)
 
 Los comandos de carros libres y de descartar los da el **Mercado activo** de la plaza (no hace falta Albergue de caravanas, que solo suma cupo) y los puede dar un residente de la plaza, dentro o con su columna a la puerta (como el resto de la flota). Sin Mercado activo, `caravana.sin_mercado`. Estado: `Estado.comercio.carros_libres: plaza → [carro con su animal]`.
@@ -1174,7 +1184,7 @@ Un id inexistente se deja pasar a propósito para que el comando devuelva el err
 | `comercio.caravana_animal_comprado` | `comprarAnimalCaravana` | contador de logros `animales.comprados` (`Tecnologia_Aedas.md`) |
 | `comercio.caravana_sale`, `peaje_paso` (lleva `oroPagado`, el oro del peaje, y lo cobrado en especie por recurso), `caravana_llega` (esta lleva `comision` —la acuñada en la capital del destino, topada por el oro que cabe en ella—, `recargo`, `carga`, `perdido` y `valor`, el de lo que llevaba a precio vigente, sobre el que se calcula la comisión) | tick | `caravana_llega`: hecho `caravana` de las épicas (origen = plaza que cuenta; `comercial` con ≥ `AEDAS.epica.cargaMinimaCaravana` de carga) |
 | `comercio.entrega_escoltada` | `entregarDeCaravana` | narración |
-| `comercio.caravana_perdida`, `comercio.caravana_vuelve` | ruina (§10) y presencia (`Movimiento_Ejercitos.md`); `caravana_perdida` lleva `carga` y, si la caravana tenía encargo, la acompaña `comercio.encargo_terminado` con motivo 3 | narración |
+| `comercio.caravana_perdida`, `comercio.caravana_vuelve` | ruina (§10) y presencia (`Movimiento_Ejercitos.md`); `caravana_perdida` lleva `carga`, `carros`, `causa` (§5.3d), el `nombre` (valor de texto) y el punto donde se perdió, lo oyen la plaza de origen y el Líder de la columna a la que iba adjunta, y si la caravana tenía encargo la acompaña `comercio.encargo_terminado` con motivo 3; `comercio.carros_perdidos` lleva también el `nombre`, el punto y al Líder | narración |
 | `comercio.encargo_dado` `{ caravana, destino, modo }` (0 ruta, 1 envío) | `encargarCaravana` (§5.8.3) | narración |
 | `comercio.encargo_cancelado` `{ caravana, plaza, motivo, recurso? }` | ciclo del encargo (§5.8.8): al llegar a una parada en plaza ajena que ya no vale, el encargo entero se cancela y la caravana vuelve a su origen; `plaza` es la parada, `motivo` el texto `sin_acuerdo`, `sin_mercado` o `sin_orden` y `recurso` (texto, solo con `sin_orden`) la línea sin orden; lo oye el origen | narración (el dueño se entera) |
 | `comercio.parada_saltada` `{ caravana, plaza }` | ciclo del encargo (§5.8.11): una parada de fuera que ya no vale se salta; lo oye el origen | narración |

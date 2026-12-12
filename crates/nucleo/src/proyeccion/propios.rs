@@ -598,6 +598,15 @@ pub(super) fn carro(k: &Carro) -> pb::CarroCaravana {
     }
 }
 
+pub(super) fn tipo_caravana(t: TipoCaravana) -> pb::TipoCaravana {
+    match t {
+        TipoCaravana::Comercial => pb::TipoCaravana::CaravanaComercial,
+        TipoCaravana::Construccion => pb::TipoCaravana::CaravanaDeFundacion,
+        TipoCaravana::Acarreo => pb::TipoCaravana::CaravanaDeAcarreo,
+        TipoCaravana::Militar | TipoCaravana::Contrabando => pb::TipoCaravana::NoEspecificado,
+    }
+}
+
 pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
     let (e, t) = (n.estado(), n.ahora());
     let faccion = e.asentamientos.get(&u64::from(c.origen)).map(|a| ids::faccion(a.faccion));
@@ -611,12 +620,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
         EstadoCaravana::Retornando => pb::EstadoCaravana::CaravanaRetornando,
         EstadoCaravana::Esperando => pb::EstadoCaravana::CaravanaEsperando,
     };
-    let tipo = match c.tipo {
-        TipoCaravana::Comercial => pb::TipoCaravana::CaravanaComercial,
-        TipoCaravana::Construccion => pb::TipoCaravana::CaravanaDeFundacion,
-        TipoCaravana::Acarreo => pb::TipoCaravana::CaravanaDeAcarreo,
-        TipoCaravana::Militar | TipoCaravana::Contrabando => pb::TipoCaravana::NoEspecificado,
-    };
+    let tipo = tipo_caravana(c.tipo);
     let pueblo = (c.tipo == TipoCaravana::Acarreo).then(|| e.asentamientos.values().flat_map(|a| &a.economia.pueblos).find(|p| p.carro == Some(c.id)).map(|p| ids::pueblo(p.id))).flatten();
     pb::Caravana {
         id: ids::caravana(c.id),

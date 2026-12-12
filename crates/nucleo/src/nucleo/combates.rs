@@ -26,6 +26,7 @@
 //! distintas hace falta guerra; `declara_guerra` la declara si falta, pero solo cuando todo lo demás ya vale (las relaciones son un andamiaje de
 //! administración hasta el sistema político, sin arrastre). Una columna sin Facción ni exige ni declara guerra: no hay a quién.
 
+use crate::estado_comercio::CausaPerdida;
 use super::bandidos::datos_del_botin;
 use super::contratos::puerta::Desenlace;
 use super::persecuciones::Fin;
@@ -574,7 +575,7 @@ impl Nucleo {
         self.devolver_escolta(&cedidas);
         // La carga sigue a los carros (M10): lo que la columna de una adjunta ya no puede llevar sin los carros perdidos iba en ellos y se pierde con ellos.
         let de_la_columna = if p.destruida {
-            self.perder_caravana(t, x)
+            self.perder_caravana_con(t, x, Some(CausaPerdida::Batalla), Some((p.carros_perdidos as u32, p.carga_perdida.clone())))
         } else {
             self.reajustar_plan_en_pausa(x, antes);
             self.tr.tocar(Clase::Caravana, x);
