@@ -2,7 +2,7 @@
 //! mundo para validar una firma u orden ([`Situacion`]). Los guarda el núcleo tal cual en [`EstadoContratos`].
 
 use crate::lealtad::Lealtad;
-use base::{Instante, Punto};
+use base::Instante;
 use objetos::datos::Hueco;
 use objetos::Pieza;
 use std::collections::BTreeMap;
@@ -10,25 +10,21 @@ use std::collections::BTreeMap;
 /// Los trabajos de la tabla `TRABAJOS_MERCENARIOS` (§4). Un id de la tabla que no es uno de estos hace fallar la carga.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Trabajo {
-    Defender,
-    Escoltar,
-    Atacar,
-    Acompanar,
+    /// El de plaza con plazo (1, 3 o 7 días): su objetivo es la Facción y entra sin orden (Mercenarios_Por_Contrato §4, 2026-12-12).
+    Temporal,
+    /// El que reside en una plaza y no tiene plazo: su objetivo es la Facción y entra sin orden.
     Permanente,
     /// El contrato personal de un héroe jugador, que entra en su Séquito (Mercenarios_Por_Contrato §3.4): su objetivo es el propio comandante.
     ServicioPersonal,
 }
 
 impl Trabajo {
-    pub const TODOS: [Trabajo; 6] = [Trabajo::Defender, Trabajo::Escoltar, Trabajo::Atacar, Trabajo::Acompanar, Trabajo::Permanente, Trabajo::ServicioPersonal];
+    pub const TODOS: [Trabajo; 3] = [Trabajo::Temporal, Trabajo::Permanente, Trabajo::ServicioPersonal];
 
     /// El id de la tabla de datos.
     pub fn id(self) -> &'static str {
         match self {
-            Trabajo::Defender => "defender",
-            Trabajo::Escoltar => "escoltar",
-            Trabajo::Atacar => "atacar",
-            Trabajo::Acompanar => "acompanar",
+            Trabajo::Temporal => "temporal",
             Trabajo::Permanente => "permanente",
             Trabajo::ServicioPersonal => "servicio_personal",
         }
@@ -49,8 +45,6 @@ pub enum Objetivo {
     Faccion(u32),
     /// Un héroe: el comandante de un servicio personal y lo que acompaña quien le sirve (`unirse` a su columna).
     Heroe(u64),
-    /// Solo para `ir_a`.
-    Punto(Punto),
 }
 
 /// La clase de un [`Objetivo`], como la nombra la tabla de trabajos.
@@ -65,7 +59,6 @@ pub enum ClaseObjetivo {
     Convocatoria,
     Faccion,
     Heroe,
-    Punto,
 }
 
 impl ClaseObjetivo {
@@ -81,7 +74,6 @@ impl ClaseObjetivo {
             "convocatoria" => ClaseObjetivo::Convocatoria,
             "faccion" => ClaseObjetivo::Faccion,
             "heroe" => ClaseObjetivo::Heroe,
-            "punto" => ClaseObjetivo::Punto,
             _ => return None,
         })
     }
@@ -99,16 +91,14 @@ impl Objetivo {
             Objetivo::Convocatoria(_) => ClaseObjetivo::Convocatoria,
             Objetivo::Faccion(_) => ClaseObjetivo::Faccion,
             Objetivo::Heroe(_) => ClaseObjetivo::Heroe,
-            Objetivo::Punto(_) => ClaseObjetivo::Punto,
         }
     }
 }
 
-/// Las cuatro órdenes de mando (§6.1).
+/// Las tres órdenes de mando (§6.1; sin `ir_a` desde el 2026-12-12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TipoOrden {
     Guardar,
-    IrA,
     Atacar,
     Unirse,
 }
@@ -118,7 +108,6 @@ impl TipoOrden {
     pub fn desde_id(s: &str) -> Option<Self> {
         Some(match s {
             "guardar" => TipoOrden::Guardar,
-            "ir_a" => TipoOrden::IrA,
             "atacar" => TipoOrden::Atacar,
             "unirse" => TipoOrden::Unirse,
             _ => return None,
@@ -158,10 +147,8 @@ pub struct Orden {
     /// van sin cargo las del comandante a su Séquito, que no tienen rango: solo él las da.
     pub puesto: Option<Puesto>,
     pub dada_en: Instante,
-    /// `ir_a` y `atacar`: caducan al llegar este instante (`plazoOrdenHoras`).
+    /// `atacar`: caduca al llegar este instante (`plazoOrdenHoras`).
     pub vence: Option<Instante>,
-    /// `atacar`: la Facción dueña del objetivo al darla; con la paz caduca (decisión 6).
-    pub contra: Option<u32>,
     /// `unirse`: ya estuvo dentro de ese ejército o convocatoria; si sale, caduca.
     pub unido: bool,
 }
@@ -214,7 +201,7 @@ pub struct Contrato {
     pub vence: Option<Instante>,
     /// El campamento donde se firmó: adonde vuelve el permanente al acabar.
     pub campamento_base: u32,
-    /// La orden vigente; `None`: espera donde está hasta otra orden (§6.3).
+    /// La orden vigente; `None`: el de plaza está disponible (§6.3).
     pub orden: Option<Orden>,
     /// El fin que espera a que acabe su batalla (§7, decisión C).
     pub fin_aplazado: Option<Fin>,
@@ -259,6 +246,14 @@ impl Contrato {
             Contratante::Heroe(h) => h == heroe,
         }
     }
+
+    /// La plaza del pool donde está disponible: la de un contrato de plaza, no cedido, sin orden y sin el fin aplazado por una batalla (Mercenarios_Por_Contrato §6.3). `None` si no está disponible.
+    pub fn disponible_en(&self) -> Option<u64> {
+        match self.ambito {
+            Ambito::Plaza(p) if self.orden.is_none() && self.cedido_a.is_none() && self.fin_aplazado.is_none() => Some(p),
+            _ => None,
+        }
+    }
 }
 
 /// Las medallas (§9).
@@ -268,15 +263,13 @@ pub enum Medalla {
     CazadorDeBandidos,
     Muralla,
     BuenCamino,
-    Asaltante,
     Campana,
     BienValorado,
     Leal,
 }
 
 impl Medalla {
-    pub const TODAS: [Medalla; 8] =
-        [Medalla::PalabraCumplida, Medalla::CazadorDeBandidos, Medalla::Muralla, Medalla::BuenCamino, Medalla::Asaltante, Medalla::Campana, Medalla::BienValorado, Medalla::Leal];
+    pub const TODAS: [Medalla; 7] = [Medalla::PalabraCumplida, Medalla::CazadorDeBandidos, Medalla::Muralla, Medalla::BuenCamino, Medalla::Campana, Medalla::BienValorado, Medalla::Leal];
 
     /// El id de la tabla de datos.
     pub fn id(self) -> &'static str {
@@ -285,7 +278,6 @@ impl Medalla {
             Medalla::CazadorDeBandidos => "cazador_de_bandidos",
             Medalla::Muralla => "muralla",
             Medalla::BuenCamino => "buen_camino",
-            Medalla::Asaltante => "asaltante",
             Medalla::Campana => "campana",
             Medalla::BienValorado => "bien_valorado",
             Medalla::Leal => "leal",
@@ -394,14 +386,10 @@ pub struct Terminado {
 /// Lo que el núcleo averigua del objetivo de una firma u orden para que las reglas puras decidan (el crate no ve el mundo).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Situacion {
-    /// La Facción dueña; `None` en bandidos y puntos.
+    /// La Facción dueña; `None` en bandidos.
     pub duena: Option<u32>,
     /// La plaza de la que cuelga: la plaza misma, la madre de un pueblo o una avanzada, el origen de una caravana.
     pub plaza: Option<u64>,
-    /// La Facción de quien firma u ordena está en guerra con la dueña.
-    pub en_guerra: bool,
-    /// Bandidos: las plazas en cuya zona están.
-    pub en_zona_de: Vec<u64>,
     /// Convocatoria o ejército: quien la convocó o lo lidera.
     pub cabeza: Option<u64>,
 }

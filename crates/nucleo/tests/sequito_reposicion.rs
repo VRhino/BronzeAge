@@ -6,7 +6,7 @@ mod comun;
 
 use comun::mercenarios as mc;
 use comun::real::M;
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::catalogo::Tropa;
 use militar::heroe::Controlador;
 use militar::presencia::Ubicacion;
@@ -43,7 +43,7 @@ impl E {
         let cmd = mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano);
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: cmd, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });
         let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
-        let r = mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None);
+        let r = mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Some(1), None);
         assert!(r.aceptada(), "{r:?}");
         for tropa in [Tropa::MiliciaLanceros, Tropa::Arqueros] {
             mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: bot, tropa, cantidad: 1 });

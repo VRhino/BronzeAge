@@ -4,7 +4,7 @@
 use super::real::M;
 use asentamiento::{Cargo, Recurso};
 use base::Mil;
-use mercenarios::{Contrato, Objetivo, Trabajo};
+use mercenarios::{Contrato, Trabajo};
 use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
 use contrato::v1::entidad::Cuerpo;
@@ -172,9 +172,17 @@ pub fn residir_en(n: &mut Nucleo, heroe: u64, plaza: u64) {
 }
 
 /// La orden de contratar de `heroe` (que la da su cuenta): devuelve la respuesta tal cual, para comprobar el código o la aceptación.
-pub fn contratar(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, objetivo: Objetivo, plazo: Option<u8>, residencia: Option<u64>) -> Respuesta {
+pub fn contratar(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, plazo: Option<u8>, residencia: Option<u64>) -> Respuesta {
     let cuenta = n.heroe(heroe).expect("el firmante existe").cuenta.clone();
-    dar(n, &cuenta, Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con: None })
+    dar(n, &cuenta, Comando::ContratarMercenario { heroe, mercenario, trabajo, plazo, residencia, pagar_con: None })
+}
+
+/// `heroe` (que la da su cuenta) manda a `mercenario` guardar la plaza de su Facción: una orden que no es «Contigo», para que no se una a su columna.
+pub fn guardar_la_plaza(n: &mut Nucleo, heroe: u64, mercenario: u64) {
+    let cuenta = n.heroe(heroe).expect("quien ordena existe").cuenta.clone();
+    let faccion = n.heroe(heroe).and_then(|h| h.faccion).expect("quien ordena tiene Facción");
+    let plaza = n.estado().asentamientos.values().find(|a| a.faccion == faccion).expect("la Facción tiene plaza").id;
+    ok(n, &cuenta, Comando::OrdenarMercenario { heroe, mercenarios: vec![mercenario], tipo: mercenarios::TipoOrden::Guardar, objetivo: mercenarios::Objetivo::Plaza(plaza) });
 }
 
 thread_local! {
@@ -207,9 +215,9 @@ pub fn recoger(n: &mut Nucleo, mercenario: u64) {
 }
 
 /// Como [`contratar`], pero exige que se rechace sin dejar rastro y devuelve el código.
-pub fn contratar_rechazado(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, objetivo: Objetivo, plazo: Option<u8>, residencia: Option<u64>) -> &'static str {
+pub fn contratar_rechazado(n: &mut Nucleo, heroe: u64, mercenario: u64, trabajo: Trabajo, plazo: Option<u8>, residencia: Option<u64>) -> &'static str {
     let cuenta = n.heroe(heroe).expect("el firmante existe").cuenta.clone();
-    rechazo(n, &cuenta, Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con: None })
+    rechazo(n, &cuenta, Comando::ContratarMercenario { heroe, mercenario, trabajo, plazo, residencia, pagar_con: None })
 }
 
 /// El contrato vigente del mercenario, si lo tiene.

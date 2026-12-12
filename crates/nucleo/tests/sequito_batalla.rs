@@ -9,7 +9,7 @@ use base::{Instante, Punto, MS_POR_MINUTO};
 use combate::seleccion::{seleccionar, Candidato};
 use comun::mercenarios as mc;
 use comun::real::{campamento, fundar, pisable, sitio_rico, M};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::Controlador;
@@ -185,7 +185,7 @@ impl E {
         let cuenta = self.n.heroe(cmd).unwrap().cuenta.clone();
         let nombre = format!("bot-{cuenta}-{}", self.n.sequito_de(cmd).len());
         let bot = mc::mercenario_ofrecido(&mut self.n, &nombre, 0);
-        let r = mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(7), None);
+        let r = mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Some(7), None);
         assert!(r.aceptada(), "{r:?}");
         bot
     }
@@ -199,7 +199,7 @@ impl E {
         let escuadra = mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::EspadachinesBronce, cantidad: unidades }).creadas[0];
         // Quien va en la columna de otro no paga con su carro: paga con monedas.
         mc::ok(&mut self.n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 1_000_000 });
-        let r = mc::dar(&mut self.n, &cuenta, Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, objetivo: Objetivo::Heroe(cmd), plazo: Some(7), residencia: None, pagar_con: Some(PagarCon::Monedas) });
+        let r = mc::dar(&mut self.n, &cuenta, Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, plazo: Some(7), residencia: None, pagar_con: Some(PagarCon::Monedas) });
         assert!(r.aceptada(), "{r:?}");
         self.n.avanzar_hasta(self.n.ahora());
         (bot, escuadra)
@@ -418,7 +418,7 @@ fn el_orden_de_prioridad_da_la_vuelta_por_la_foto() {
     let (mut n, _dir, cmd, [a, b, c]) = con_tres(m);
     assert!(priorizar(&mut n, cmd, &[b, c, a]).aceptada());
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN79");
+    assert_eq!(&bytes[..5], b"BAN80");
     let vuelta = Estado::deserializar(&bytes, &n.estado().reglas.clone(), n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos, n.estado().contratos);
     assert_eq!(vuelta.contratos.prioridad_sequito[&cmd], vec![b, c, a]);

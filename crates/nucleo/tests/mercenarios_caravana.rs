@@ -8,7 +8,7 @@ use base::{Instante, Punto, MS_POR_MINUTO};
 use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::{Objetivo, TipoOrden, Trabajo};
 use militar::heroe::Controlador;
 use militar::presencia::Ubicacion;
 use militar::catalogo::Tropa;
@@ -75,10 +75,13 @@ impl E {
         k
     }
 
-    /// Un mercenario que el Rey contrata siete días para escoltar `caravana`.
+    /// Un mercenario que el Rey contrata siete días y manda guardar `caravana`.
     fn escolta(&mut self, cuenta: &str, caravana: u64) -> u64 {
         let bot = mc::mercenario_ofrecido(&mut self.n, cuenta, 0);
-        let r = mc::contratar(&mut self.n, self.rey, bot, Trabajo::Escoltar, Objetivo::Caravana(caravana), Some(7), None);
+        let r = mc::contratar(&mut self.n, self.rey, bot, Trabajo::Temporal, Some(7), None);
+        assert!(r.aceptada(), "{r:?}");
+        let rey = self.rey;
+        let r = mc::dar(&mut self.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo: TipoOrden::Guardar, objetivo: Objetivo::Caravana(caravana) });
         assert!(r.aceptada(), "{r:?}");
         bot
     }
@@ -165,6 +168,22 @@ fn el_mercenario_presente_entra_con_la_caravana_parada_y_se_quita_y_se_pone_por_
     assert_eq!(mc::rechazo(&mut e.n, "rey", anadir(rey, otro)), rechazos::CARAVANA_NO_DISPONIBLE);
 }
 
+
+#[test]
+fn terminar_la_orden_de_guardar_la_caravana_lo_saca_de_ella_y_lo_deja_sin_orden() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, k) = (e.rey, e.caravana());
+    let bot = e.escolta("bot-a", k);
+    e.hasta(|n| matches!(n.heroe(bot).unwrap().heroe.presencia.ubicacion, Ubicacion::Caravana(_)));
+    assert_eq!((e.donde(bot), e.lleva(k)), (Ubicacion::Caravana(k), vec![bot]));
+
+    mc::ok(&mut e.n, "rey", Comando::TerminarOrdenMercenario { heroe: rey, mercenarios: vec![bot] });
+    assert_eq!((e.donde(bot), e.lleva(k)), (Ubicacion::Asentamiento(e.plaza as u32), vec![]), "sale de la caravana como si lo quitaran");
+    assert_eq!(mc::contrato(&e.n, bot).unwrap().orden, None, "un temporal no tiene orden inicial");
+    assert_eq!(mc::hechos(&e.n, "mercenarios.sale_de_caravana").len(), 1);
+    assert_eq!(mc::hechos(&e.n, "mercenarios.orden_terminada").len(), 1);
+}
 
 #[test]
 fn en_ruta_el_mercenario_alcanza_la_caravana_y_entra_a_radio_de_encuentro_y_sale_al_mapa_donde_esta() {
@@ -313,7 +332,7 @@ fn la_foto_lleva_a_los_mercenarios_de_la_caravana_y_su_ubicacion_sin_cambiar_la_
     e.hasta(|n| matches!(n.heroe(bot).unwrap().heroe.presencia.ubicacion, Ubicacion::Caravana(_)));
     let reglas = e.n.estado().reglas.clone();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN79");
+    assert_eq!(&bytes[..5], b"BAN80");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, &e.n.estado().mundo_hash.clone()).unwrap();
     assert_eq!(vuelta.comercio.caravana(k).unwrap().escolta_mercenarios, vec![bot]);
     assert_eq!(vuelta.militar.heroes[&bot].heroe.presencia.ubicacion, Ubicacion::Caravana(k));

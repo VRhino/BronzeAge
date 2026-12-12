@@ -6,7 +6,7 @@ mod comun;
 use base::{Instante, MS_POR_MINUTO};
 use comun::mercenarios as mc;
 use comun::real::{campamento, fundar, pisable, sitio_rico, M};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use nucleo::{Comando, Nucleo};
@@ -89,7 +89,7 @@ fn contratar_a_uno_hace_nacer_otro_hasta_el_minimo() {
     let (mut n, rey) = con_rey(m, mc::nucleo_con_aparicion(m, con(3, 100, 0)));
     assert_eq!(ofrecidos(&n, 0).len(), 3);
     let (mercenario, antes) = (ofrecidos(&n, 0)[0], del_motor(&n).len());
-    let r = mc::contratar(&mut n, rey, mercenario, Trabajo::ServicioPersonal, Objetivo::Heroe(rey), Some(1), None);
+    let r = mc::contratar(&mut n, rey, mercenario, Trabajo::ServicioPersonal, Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     assert!(!mc::ofrecido(&n, mercenario));
     assert_eq!(ofrecidos(&n, 0).len(), 3, "al salir uno del tablón nace otro: vuelve al mínimo");
@@ -141,13 +141,12 @@ fn al_pasar_del_maximo_se_va_el_menos_apto_sin_dejar_rastro() {
     }
 }
 
-/// El Rey contrata a un mercenario del campamento 0 para su servicio personal y le manda ir a un punto: con «Contigo» se sumaría a su columna, y estas pruebas son de lo que pasa al acabar el contrato.
-fn contratar_uno(n: &mut Nucleo, rey: u64, m: &M) -> u64 {
+/// El Rey contrata a un mercenario del campamento 0 para su servicio personal y le manda guardar la plaza: con «Contigo» se sumaría a su columna, y estas pruebas son de lo que pasa al acabar el contrato.
+fn contratar_uno(n: &mut Nucleo, rey: u64) -> u64 {
     let mercenario = ofrecidos(n, 0)[0];
-    let r = mc::contratar(n, rey, mercenario, Trabajo::ServicioPersonal, Objetivo::Heroe(rey), Some(1), None);
+    let r = mc::contratar(n, rey, mercenario, Trabajo::ServicioPersonal, Some(1), None);
     assert!(r.aceptada(), "{r:?}");
-    let punto = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
-    mc::ok(n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![mercenario], tipo: mercenarios::TipoOrden::IrA, objetivo: Objetivo::Punto(punto) });
+    mc::guardar_la_plaza(n, rey, mercenario);
     mercenario
 }
 
@@ -174,7 +173,7 @@ fn despedir(n: &mut Nucleo, rey: u64, mercenario: u64) {
 fn al_acabar_el_contrato_con_el_mercenario_dentro_de_su_campamento_se_ofrece_al_momento() {
     let m = con_mundo!();
     let (mut n, rey) = con_rey(m, mc::nucleo_con_aparicion(m, |_| {}));
-    let mercenario = contratar_uno(&mut n, rey, m);
+    let mercenario = contratar_uno(&mut n, rey);
     despedir(&mut n, rey, mercenario);
     n.avanzar_hasta(n.ahora() + 120 * MIN);
     assert!(mc::ofrecido(&n, mercenario), "de vuelta en el tablón");
@@ -187,7 +186,7 @@ fn al_acabar_el_contrato_con_el_mercenario_dentro_de_su_campamento_se_ofrece_al_
 fn al_acabar_el_contrato_lejos_el_mercenario_viaja_a_su_campamento_entra_y_se_ofrece() {
     let m = con_mundo!();
     let (mut n, rey) = con_rey(m, mc::nucleo_con_aparicion(m, |_| {}));
-    let mercenario = contratar_uno(&mut n, rey, m);
+    let mercenario = contratar_uno(&mut n, rey);
     llevar_lejos(&mut n, m, mercenario);
     despedir(&mut n, rey, mercenario);
     assert!(!mc::ofrecido(&n, mercenario), "aún está en camino");
@@ -221,7 +220,7 @@ fn dos_ejecuciones_iguales_dan_el_mismo_estado() {
 fn la_foto_con_mercenarios_del_motor_y_una_vuelta_pendiente_se_lee_igual_y_sigue_igual() {
     let m = con_mundo!();
     let (mut a, rey) = con_rey(m, mc::nucleo_con_aparicion(m, con(3, 5, 1)));
-    let mercenario = contratar_uno(&mut a, rey, m);
+    let mercenario = contratar_uno(&mut a, rey);
     llevar_lejos(&mut a, m, mercenario);
     despedir(&mut a, rey, mercenario);
     assert!(!mc::ofrecido(&a, mercenario), "viaja de vuelta: la cita de volver está en la cola");

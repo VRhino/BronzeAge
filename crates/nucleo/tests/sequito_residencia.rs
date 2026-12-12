@@ -8,7 +8,7 @@ use asentamiento::Cargo;
 use base::{Punto, MS_POR_MINUTO};
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
@@ -55,7 +55,7 @@ impl E {
 
     /// `quien` contrata a `bot` para su Séquito.
     fn contratar(&mut self, quien: u64, bot: u64) {
-        let r = mc::contratar(&mut self.n, quien, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(quien), Some(7), None);
+        let r = mc::contratar(&mut self.n, quien, bot, Trabajo::ServicioPersonal, Some(7), None);
         assert!(r.aceptada(), "{r:?}");
     }
 
@@ -183,7 +183,7 @@ fn el_cedido_no_se_muda_con_su_comandante_y_al_acabar_el_contrato_vuelve_a_su_ca
     });
     (e.n, e._dir) = (n, Some(dir));
     let (perm, personal) = (e.bot("bot-1"), e.bot("bot-2"));
-    let r = mc::contratar(&mut e.n, rey, perm, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
+    let r = mc::contratar(&mut e.n, rey, perm, Trabajo::Permanente, None, Some(plaza));
     assert!(r.aceptada(), "{r:?}");
     assert!(mc::dar(&mut e.n, "rey", Comando::ProponerCesion { heroe: rey, mercenario: perm, a: cmd }).aceptada());
     assert!(mc::dar(&mut e.n, "cmd", Comando::ResponderCesion { heroe: cmd, mercenario: perm, acepta: true }).aceptada());

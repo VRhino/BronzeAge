@@ -399,12 +399,12 @@ impl Ctx<'_> {
         p.map_or_else(|| self.forma("falta la posición"), |p| Ok(Punto::new(p.x, p.y)))
     }
 
-    /// `trabajo` de `contratar_mercenario`: `defender | escoltar | atacar | acompanar | permanente | servicio_personal`.
+    /// `trabajo` de `contratar_mercenario`: `temporal | permanente | servicio_personal`.
     fn trabajo(&self, s: &str) -> R<Trabajo> {
         Trabajo::TODOS.into_iter().find(|t| t.id() == s).map_or_else(|| self.forma(format!("trabajo de mercenario desconocido: {s}")), Ok)
     }
 
-    /// `tipo` de `ordenar_mercenario`: `guardar | ir_a | atacar | unirse`.
+    /// `tipo` de `ordenar_mercenario`: `guardar | atacar | unirse`.
     fn tipo_de_orden(&self, s: &str) -> R<TipoOrden> {
         TipoOrden::desde_id(s).map_or_else(|| self.forma(format!("orden de mercenario desconocida: {s}")), Ok)
     }
@@ -427,7 +427,6 @@ impl Ctx<'_> {
             Some(Tipo::ConvocatoriaId(s)) => ObjetivoMercenario::Convocatoria(self.convocatoria(s)?),
             Some(Tipo::FaccionId(s)) => ObjetivoMercenario::Faccion(self.faccion(s)?),
             Some(Tipo::HeroeId(s)) => ObjetivoMercenario::Heroe(self.heroe(s)?),
-            Some(Tipo::Punto(p)) => ObjetivoMercenario::Punto(Punto::new(p.x, p.y)),
             None => return self.forma("la orden no trae objetivo"),
         })
     }
@@ -951,7 +950,6 @@ impl Ctx<'_> {
                 heroe: self.mi_heroe()?,
                 mercenario: self.heroe(&o.mercenario_id)?,
                 trabajo: self.trabajo(&o.trabajo)?,
-                objetivo: self.objetivo_mercenario(o.objetivo.as_ref())?,
                 plazo: o.plazo_dias.map(|n| self.dias(n)).transpose()?,
                 residencia: o.residencia_asentamiento_id.as_deref().map(|s| self.plaza(s)).transpose()?,
                 pagar_con: self.pagar_con_de_contrato(o.pagar_con.as_deref())?,
@@ -968,6 +966,7 @@ impl Ctx<'_> {
                 tipo: self.tipo_de_orden(&o.tipo)?,
                 objetivo: self.objetivo_mercenario(o.objetivo.as_ref())?,
             },
+            Cuerpo::TerminarOrdenMercenario(o) => Comando::TerminarOrdenMercenario { heroe: self.mi_heroe()?, mercenarios: o.mercenario_ids.iter().map(|s| self.heroe(s)).collect::<R<_>>()? },
             Cuerpo::MudarMercenario(o) => Comando::MudarMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)?, plaza: self.plaza(&o.asentamiento_id)? },
             Cuerpo::PriorizarSequito(o) => Comando::PriorizarSequito { heroe: self.mi_heroe()?, mercenarios: o.mercenario_ids.iter().map(|s| self.heroe(s)).collect::<R<_>>()? },
             Cuerpo::DespedirMercenario(o) => Comando::DespedirMercenario { heroe: self.mi_heroe()?, mercenario: self.heroe(&o.mercenario_id)? },

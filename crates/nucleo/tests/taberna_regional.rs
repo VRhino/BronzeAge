@@ -12,7 +12,6 @@ use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
 use contrato::v1::TipoEntidad;
-use mercenarios::Objetivo;
 use militar::heroe::Controlador;
 use militar::presencia::Ubicacion;
 use mundo::Mundo;
@@ -549,7 +548,7 @@ fn contratar_desde_la_taberna_paga_el_almacen_de_la_plaza_o_las_monedas_y_el_mer
     let (p1, eva) = (e.p1, e.eva);
     let plaza = interior::asentamiento(&e.n, p1).unwrap();
     let tarifa = |heroe: u64| plaza.mercenarios_region.iter().find(|o| o.heroe_id == ids::heroe(heroe)).unwrap().tarifas.iter().find(|t| t.plazo_dias == Some(1)).map(|t| (t.oro, t.monedas)).unwrap();
-    let firma = |mercenario, pagar_con| Comando::ContratarMercenario { heroe: eva, mercenario, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con };
+    let firma = |mercenario, pagar_con| Comando::ContratarMercenario { heroe: eva, mercenario, trabajo: mercenarios::Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con };
 
     // Sin `pagar_con`, el almacén de la plaza: el oro sale de él y no llega al almacén personal del mercenario.
     let (oro_a, _) = tarifa(a);
@@ -558,7 +557,7 @@ fn contratar_desde_la_taberna_paga_el_almacen_de_la_plaza_o_las_monedas_y_el_mer
     assert_eq!((antes - e.oro(p1), mc::oro_personal(&e.n, a) - del_bot, e.n.heroe(eva).unwrap().heroe.monedas), (oro_a, 0, monedas), "paga la plaza, no las monedas del héroe");
     let contrato = mc::contrato(&e.n, a).expect("contratado");
     assert_eq!((contrato.faccion(), contrato.firmado_por), (Some(1), eva));
-    assert!(contrato.orden.is_some(), "se pone en camino solo, con la orden de su trabajo");
+    assert_eq!(contrato.orden, None, "un temporal nace sin orden y, disponible, vuelve solo a su plaza");
     assert!(!mc::ofrecido(&e.n, a), "sale del tablón");
     assert!(interior::asentamiento(&e.n, p1).unwrap().mercenarios_region.iter().all(|o| o.heroe_id != ids::heroe(a)));
 
@@ -574,8 +573,8 @@ fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o
     let m = con_mundo!();
     let mut e = escenario(m, true);
     let (a, _, c) = tres_bots(&mut e);
-    let (p1, eva, civ, gob) = (e.p1, e.eva, e.civ, e.gob);
-    let firma = |heroe, mercenario, pagar_con| Comando::ContratarMercenario { heroe, mercenario, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con };
+    let (eva, civ, gob) = (e.eva, e.civ, e.gob);
+    let firma = |heroe, mercenario, pagar_con| Comando::ContratarMercenario { heroe, mercenario, trabajo: mercenarios::Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con };
     assert_eq!(mc::rechazo(&mut e.n, "eva", firma(eva, c, None)), rechazos::MERCENARIO_FUERA_DE_LA_REGION, "el campamento de `c` cae en otra región");
     assert_eq!(mc::rechazo(&mut e.n, "eva", firma(eva, c, Some(PagarCon::Monedas))), rechazos::MERCENARIO_FUERA_DE_LA_REGION);
     // Fuera del campamento solo valen el almacén de la plaza y las monedas.
@@ -595,8 +594,8 @@ fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, c, Some(PagarCon::AlmacenPlaza))), rechazos::ORDEN_FORMA_INVALIDA);
     let mut sin = escenario(m, false);
     let (a, _, _) = tres_bots(&mut sin);
-    let (p1, eva) = (sin.p1, sin.eva);
-    let c = Comando::ContratarMercenario { heroe: eva, mercenario: a, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con: None };
+    let eva = sin.eva;
+    let c = Comando::ContratarMercenario { heroe: eva, mercenario: a, trabajo: mercenarios::Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: None };
     assert_eq!(mc::rechazo(&mut sin.n, "eva", c), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA, "una plaza sin Taberna no sirve");
 }
 
@@ -608,7 +607,7 @@ fn desde_la_taberna_un_jugador_contrata_su_sequito_con_sus_monedas_y_nunca_con_l
     let mut e = escenario(m, true);
     let (a, b, c) = tres_bots(&mut e);
     let (p1, eva, civ) = (e.p1, e.eva, e.civ);
-    let personal = |heroe, mercenario, pagar_con| Comando::ContratarMercenario { heroe, mercenario, trabajo: mercenarios::Trabajo::ServicioPersonal, objetivo: Objetivo::Heroe(heroe), plazo: Some(1), residencia: None, pagar_con };
+    let personal = |heroe, mercenario, pagar_con| Comando::ContratarMercenario { heroe, mercenario, trabajo: mercenarios::Trabajo::ServicioPersonal, plazo: Some(1), residencia: None, pagar_con };
     // Ni el almacén ni el fondo de la plaza pagan un Séquito, ni el Rey, que con ellos firma lo de la Facción; ni se llega al campamento con la forma de pago de la puerta.
     for forma in [PagarCon::AlmacenPlaza, PagarCon::FondoPlaza] {
         assert_eq!(mc::rechazo(&mut e.n, "eva", personal(eva, a, Some(forma))), rechazos::ORDEN_FORMA_INVALIDA, "{forma:?}");
@@ -652,7 +651,7 @@ fn con_el_fondo_de_la_plaza_se_paga_desde_la_taberna_la_tarifa_en_monedas_y_no_l
     let (_, monedas) = tarifa_de_un_dia(&e, a);
     let (n, _dir) = mc::retocado(m, &e.n, |s| s.asentamientos.get_mut(&p1).unwrap().forja.fondo = monedas + 7);
     e.n = n;
-    let firma = Comando::ContratarMercenario { heroe: eva, mercenario: a, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::FondoPlaza) };
+    let firma = Comando::ContratarMercenario { heroe: eva, mercenario: a, trabajo: mercenarios::Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::FondoPlaza) };
     let (oro, del_bot, de_eva) = (e.oro(p1), e.n.heroe(a).unwrap().heroe.monedas, e.n.heroe(eva).unwrap().heroe.monedas);
     mc::ok(&mut e.n, "eva", firma);
     assert_eq!(fondo(&e.n, p1), 7, "la tarifa en monedas sale del fondo");
@@ -674,7 +673,7 @@ fn el_fondo_de_la_plaza_corto_quien_no_firma_por_la_plaza_el_campamento_y_la_pro
     let (_, monedas) = tarifa_de_un_dia(&e, a);
     let (n, _dir) = mc::retocado(m, &e.n, |s| s.asentamientos.get_mut(&p1).unwrap().forja.fondo = monedas - 1);
     e.n = n;
-    let firma = |heroe, mercenario| Comando::ContratarMercenario { heroe, mercenario, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::FondoPlaza) };
+    let firma = |heroe, mercenario| Comando::ContratarMercenario { heroe, mercenario, trabajo: mercenarios::Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::FondoPlaza) };
 
     let del_bot = e.n.heroe(a).unwrap().heroe.monedas;
     assert_eq!(mc::rechazo(&mut e.n, "eva", firma(eva, a)), rechazos::MERCENARIOS_SIN_FONDO, "al fondo le falta una moneda");
@@ -686,7 +685,7 @@ fn el_fondo_de_la_plaza_corto_quien_no_firma_por_la_plaza_el_campamento_y_la_pro
     assert_eq!(mc::rechazo(&mut e.n, "civ", firma(civ, c)), rechazos::ORDEN_FORMA_INVALIDA, "en el campamento el fondo de la plaza no paga");
 
     // Contratado con el almacén de la plaza, la prórroga es en persona, en su campamento base, y allí el fondo no la paga.
-    mc::ok(&mut e.n, "eva", Comando::ContratarMercenario { heroe: eva, mercenario: a, trabajo: mercenarios::Trabajo::Defender, objetivo: Objetivo::Plaza(p1), plazo: Some(1), residencia: None, pagar_con: None });
+    mc::ok(&mut e.n, "eva", Comando::ContratarMercenario { heroe: eva, mercenario: a, trabajo: mercenarios::Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: None });
     mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: eva, ubicacion: Ubicacion::Mercenarios(0) });
     assert_eq!(mc::rechazo(&mut e.n, "eva", Comando::ProrrogarContrato { heroe: eva, mercenario: a, plazo: 1, pagar_con: Some(PagarCon::FondoPlaza) }), rechazos::ORDEN_FORMA_INVALIDA);
     assert_eq!(fondo(&e.n, p1), monedas - 1, "el fondo sigue igual");

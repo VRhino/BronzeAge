@@ -1333,6 +1333,7 @@ impl Nucleo {
             Comando::ContratarMercenario { .. }
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
+            | Comando::TerminarOrdenMercenario { .. }
             | Comando::MudarMercenario { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }

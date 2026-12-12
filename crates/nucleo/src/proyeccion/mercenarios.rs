@@ -52,7 +52,6 @@ fn objetivo(o: &Objetivo) -> pb::ObjetivoMercenario {
         Objetivo::Convocatoria(id) => Tipo::ConvocatoriaId(ids::convocatoria(id)),
         Objetivo::Faccion(id) => Tipo::FaccionId(ids::faccion(id)),
         Objetivo::Heroe(id) => Tipo::HeroeId(ids::heroe(id)),
-        Objetivo::Punto(p) => Tipo::Punto(super::punto(p)),
     };
     pb::ObjetivoMercenario { tipo: Some(tipo) }
 }
@@ -73,7 +72,6 @@ fn puesto(p: Puesto) -> String {
 fn orden(o: &Orden) -> pb::OrdenMercenario {
     let tipo = match o.tipo {
         TipoOrden::Guardar => "guardar",
-        TipoOrden::IrA => "ir_a",
         TipoOrden::Atacar => "atacar",
         TipoOrden::Unirse => "unirse",
     };
@@ -84,7 +82,6 @@ fn orden(o: &Orden) -> pb::OrdenMercenario {
         puesto: o.puesto.map(puesto),
         dada_en_ms: o.dada_en,
         vence_en_ms: o.vence,
-        contra_faccion_id: o.contra.map(ids::faccion),
         unido: o.unido,
     }
 }

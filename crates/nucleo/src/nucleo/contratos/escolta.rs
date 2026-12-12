@@ -38,14 +38,21 @@ impl Nucleo {
         if !k.escolta_mercenarios.contains(&mercenario) {
             return Err(Respuesta::rechazo(rechazos::MERCENARIO_NO_VA_EN_LA_CARAVANA, "ese mercenario no va en la caravana", v));
         }
-        let sale = if Self::parada_en_su_origen(k) { Sale::EnLaPlaza } else { Sale::AlMapa };
         let c = self.estado.contratos.contratos.get(&mercenario).ok_or_else(|| Respuesta::rechazo(rechazos::MERCENARIO_SIN_CONTRATO, "no tiene contrato vigente", v))?;
         if c.comandante() != Some(heroe) && c.firmado_por != heroe && !c.orden.is_some_and(|o| o.dada_por == heroe) {
             return Err(Respuesta::rechazo(rechazos::MERCENARIO_SIN_ALCANCE, "solo lo saca quien lo puso: su comandante o quien firmó su contrato", v));
         }
-        self.soltar_orden_de_caravana(mercenario, t, caravana);
-        self.salir_de_caravana(t, mercenario, caravana, sale);
+        self.sacar_de_la_escolta(t, mercenario, caravana);
         Ok(vec![])
+    }
+
+    /// Saca a `mercenario` de la escolta de `caravana`: su orden de guardarla acaba y sale en la plaza si la caravana está parada en su origen, o al mapa donde esté.
+    pub(super) fn sacar_de_la_escolta(&mut self, t: Instante, mercenario: u64, caravana: u64) {
+        let sale = self.estado.comercio.caravana(caravana).map(|k| if Self::parada_en_su_origen(k) { Sale::EnLaPlaza } else { Sale::AlMapa });
+        self.soltar_orden_de_caravana(mercenario, t, caravana);
+        if let Some(sale) = sale {
+            self.salir_de_caravana(t, mercenario, caravana, sale);
+        }
     }
 
     pub(super) fn entrar_en_caravana_por_orden(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: u64) -> Result<Vec<u64>, Respuesta> {

@@ -44,11 +44,16 @@ impl Nucleo {
 
     // ───────────────────────────── Los hechos ─────────────────────────────
 
+    /// ¿Defiende `heroe` lo que nombra `objetivo` por contrato? Con su orden `guardar` de ello o, si es un disponible (sin orden), con su propia plaza (Mercenarios_Por_Contrato §6.3).
+    fn guarda(&self, heroe: u64, objetivo: &Objetivo) -> bool {
+        let su_plaza = self.estado.contratos.contratos.get(&heroe).and_then(Contrato::disponible_en).map(Objetivo::Plaza);
+        self.ordenado(heroe, TipoOrden::Guardar, objetivo) || su_plaza == Some(*objetivo)
+    }
+
     /// Lo que da una batalla resuelta a los mercenarios que estuvieron en ella (§8.2 y §9), antes de que [`Nucleo::tras_batalla`] cierre sus órdenes. Solo se mira a los héroes del
     /// desenlace y su contrato.
-    /// - Si ganó el atacante: quien atacaba con `atacar` de lo atacado gana el renombre de ese ataque, y Asaltante si era un pueblo, una avanzada o una plaza; quien atacaba unos
-    ///   bandidos, con o sin esa orden, cuenta Cazador de bandidos.
-    /// - Si no ganó: quien defendía con `guardar` de lo atacado gana `defensaGanada` y cuenta Muralla.
+    /// - Si ganó el atacante: quien atacaba unos bandidos con su orden `atacar` gana el renombre de ese ataque; quien los atacaba, con o sin esa orden, cuenta Cazador de bandidos.
+    /// - Si no ganó: quien defendía con `guardar` de lo atacado, o el disponible (sin orden) que defiende su propia plaza, gana `defensaGanada` y cuenta Muralla.
     pub(super) fn renombre_de_batalla(&mut self, t: Instante, d: &Desenlace) {
         let defensa_ganada = self.estado.reglas.economia.contratos.renombre.defensa_ganada;
         if d.gana_atacante {
@@ -57,12 +62,9 @@ impl Nucleo {
                 if !self.es_marcado(h) {
                     continue;
                 }
-                if let Some(objetivo) = d.atacados.iter().find(|o| self.ordenado(h, TipoOrden::Atacar, o)) {
-                    let n = renombre_de_ataque(&self.estado.reglas.economia.contratos, objetivo, d.nivel_bandidos);
+                if d.atacados.iter().any(|o| self.ordenado(h, TipoOrden::Atacar, o)) {
+                    let n = renombre_de_ataque(&self.estado.reglas.economia.contratos, d.nivel_bandidos);
                     self.ganar(t, h, n);
-                    if matches!(objetivo, Objetivo::Pueblo(_) | Objetivo::Avanzada(_) | Objetivo::Plaza(_)) {
-                        self.apuntar_medalla(t, h, Medalla::Asaltante, 1);
-                    }
                 }
                 if bandidos {
                     self.apuntar_medalla(t, h, Medalla::CazadorDeBandidos, 1);
@@ -70,7 +72,7 @@ impl Nucleo {
             }
         } else {
             for &h in d.defensores {
-                if d.atacados.iter().any(|o| self.ordenado(h, TipoOrden::Guardar, o)) {
+                if d.atacados.iter().any(|o| self.guarda(h, o)) {
                     self.ganar(t, h, defensa_ganada);
                     self.apuntar_medalla(t, h, Medalla::Muralla, 1);
                 }

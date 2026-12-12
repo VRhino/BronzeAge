@@ -11,7 +11,7 @@ use base::{Punto, MS_POR_MINUTO};
 use comercio::caravana::{Animal, TipoCarro};
 use comun::mercenarios as mc;
 use comun::real::{campamento, en_tierra, fundar, sitio_rico, M};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::{Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::escuadra::Contenedor;
@@ -60,11 +60,16 @@ impl E {
         E { n, rey, plaza, ajena }
     }
 
-    /// Un mercenario que el Rey contrata siete días para ese trabajo: sigue en su campamento, dentro, con la orden inicial del trabajo.
-    fn contratado(&mut self, cuenta: &str, trabajo: Trabajo, objetivo: Objetivo) -> u64 {
+    /// Un mercenario que el Rey contrata siete días, temporal, y al que manda esa orden si se la da: sigue en su campamento, dentro.
+    fn contratado(&mut self, cuenta: &str, orden: Option<(TipoOrden, Objetivo)>) -> u64 {
         let bot = mc::mercenario_ofrecido(&mut self.n, cuenta, 0);
-        let r = mc::contratar(&mut self.n, self.rey, bot, trabajo, objetivo, Some(7), None);
-        assert!(r.aceptada(), "{trabajo:?} {objetivo:?}: {r:?}");
+        let r = mc::contratar(&mut self.n, self.rey, bot, Trabajo::Temporal, Some(7), None);
+        assert!(r.aceptada(), "{orden:?}: {r:?}");
+        if let Some((tipo, objetivo)) = orden {
+            let rey = self.rey;
+            mc::ok(&mut self.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo, objetivo });
+            mc::recoger(&mut self.n, bot);
+        }
         bot
     }
 
@@ -186,25 +191,26 @@ fn atacar_y_perseguir_piden_la_orden_atacar_de_ese_objetivo_y_atacar_declarando_
     let mut e = E::nuevo(m);
     let (plaza, ajena) = (e.plaza, e.ajena);
     mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
-    // Dos ejércitos enemigos a menos de `radioEncuentro` (1 u) de un sitio en campo abierto, lejos de la protección de los campamentos.
+    // Dos ejércitos enemigos a menos de `radioEncuentro` (1 u) de un sitio en campo abierto, lejos de la protección de los campamentos, y dos campamentos de bandidos.
     let aqui = en_tierra(&m.0, campamento(&m.0, 0), 40_000, 0);
     let t = e.n.ahora();
     let (x1, x2) = (e.n.crear_ejercito(t, "gus", 2, Punto::new(aqui.x + 500, aqui.y), 500, 100_000).unwrap(), e.n.crear_ejercito(t, "gus-2", 2, Punto::new(aqui.x - 500, aqui.y), 500, 100_000).unwrap());
-    let (atacante, perseguidor, defensor) = (e.contratado("bot-a", Trabajo::Atacar, Objetivo::Ejercito(x1)), e.contratado("bot-b", Trabajo::Atacar, Objetivo::Ejercito(x1)), e.contratado("bot-c", Trabajo::Defender, Objetivo::Plaza(plaza)));
-    let atacar = |heroe, objetivo| Comando::Atacar { heroe, objetivo: ObjetivoAtaque::Ejercito(objetivo), declara_guerra: false };
+    let mut bandidos = |posicion| mc::ok(&mut e.n, "admin", Comando::ColocarBandidos { posicion, nivel: 1 }).creadas[0];
+    let (b1, b2) = (bandidos(en_tierra(&m.0, campamento(&m.0, 1), 40_000, 0)), bandidos(en_tierra(&m.0, campamento(&m.0, 2), 40_000, 0)));
+    let (atacante, defensor) = (e.contratado("bot-a", Some((TipoOrden::Atacar, Objetivo::Bandidos(b1)))), e.contratado("bot-c", Some((TipoOrden::Guardar, Objetivo::Plaza(plaza)))));
+    let atacar = |heroe, objetivo| Comando::Atacar { heroe, objetivo, declara_guerra: false };
     let perseguir = |heroe, objetivo| Comando::Perseguir { heroe, objetivo: militar::inspeccion::Objetivo::Ejercito(objetivo) };
     let sin_orden = rechazos::MERCENARIO_SIN_ORDEN;
 
-    // Con la orden de atacar a x1, a ningún otro: ni otro ejército, ni otra clase de objetivo, ni perseguirlo.
-    assert_eq!(mc::rechazo(&mut e.n, "bot-a", atacar(atacante, x2)), sin_orden);
-    assert_eq!(mc::rechazo(&mut e.n, "bot-a", Comando::Atacar { heroe: atacante, objetivo: ObjetivoAtaque::Asentamiento(ajena), declara_guerra: false }), sin_orden);
+    // Con la orden de atacar a b1, a ningún otro: ni otros bandidos, ni otra clase de objetivo, ni perseguir a un ejército (atacar es solo de bandidos).
+    assert_eq!(mc::rechazo(&mut e.n, "bot-a", atacar(atacante, ObjetivoAtaque::Campamento(b2))), sin_orden);
+    assert_eq!(mc::rechazo(&mut e.n, "bot-a", atacar(atacante, ObjetivoAtaque::Ejercito(x1))), sin_orden);
+    assert_eq!(mc::rechazo(&mut e.n, "bot-a", atacar(atacante, ObjetivoAtaque::Asentamiento(ajena))), sin_orden);
     assert_eq!(mc::rechazo(&mut e.n, "bot-a", perseguir(atacante, x2)), sin_orden);
-    assert_eq!(mc::rechazo(&mut e.n, "bot-b", perseguir(perseguidor, x2)), sin_orden);
     // Una orden de guardar no da permiso para atacar.
-    assert_eq!(mc::rechazo(&mut e.n, "bot-c", atacar(defensor, x1)), sin_orden);
-    // Con su orden, la guarda los deja pasar: ya solo los frena la autorización, porque quien los da es el motor y no una cuenta.
-    assert_eq!(mc::rechazo(&mut e.n, "bot-b", perseguir(perseguidor, x1)), rechazos::NO_AUTORIZADO);
-    assert_eq!(mc::rechazo(&mut e.n, "bot-a", atacar(atacante, x1)), rechazos::NO_AUTORIZADO);
+    assert_eq!(mc::rechazo(&mut e.n, "bot-c", atacar(defensor, ObjetivoAtaque::Campamento(b1))), sin_orden);
+    // Con su orden, la guarda lo deja pasar: ya solo lo frena la autorización, porque quien lo da es el motor y no una cuenta.
+    assert_eq!(mc::rechazo(&mut e.n, "bot-a", atacar(atacante, ObjetivoAtaque::Campamento(b1))), rechazos::NO_AUTORIZADO);
 }
 
 #[test]
@@ -216,21 +222,21 @@ fn unirse_a_un_ejercito_o_a_una_convocatoria_pide_la_orden_unirse_de_ese_y_de_ni
     let sin_orden = rechazos::MERCENARIO_SIN_ORDEN;
 
     // Acompañar al ejército de ana: se une en campo a ese y a ningún otro.
-    let bot = e.contratado("bot-1", Trabajo::Acompanar, Objetivo::Ejercito(ej1));
+    let bot = e.contratado("bot-1", Some((TipoOrden::Unirse, Objetivo::Ejercito(ej1))));
     assert_eq!(mc::rechazo(&mut e.n, "bot-1", Comando::UnirseEnCampo { heroe: bot, ejercito: ej2 }), sin_orden);
     assert_eq!(mc::rechazo(&mut e.n, "bot-1", Comando::UnirseEnCampo { heroe: bot, ejercito: ej1 }), rechazos::NO_AUTORIZADO);
 
     // Un permanente que guarda su plaza no se une a un ejército desde ella.
     let perm = mc::mercenario_ofrecido(&mut e.n, "bot-2", 0);
-    mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: perm, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
+    mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: perm, trabajo: Trabajo::Permanente, plazo: None, residencia: Some(plaza), pagar_con: None });
     let unirse = Comando::UnirseAEjercito { asentamiento: plaza, heroe: perm, ejercito: ej2, escuadras: vec![], carga: vec![] };
     assert_eq!(mc::rechazo(&mut e.n, "bot-2", unirse), sin_orden);
 
     // Acompañar a una convocatoria (la de carla, dentro del campamento): a esa, no a un ejército ni a otra cosa.
     let carla = e.ciudadano("carla");
     let c1 = mc::ok(&mut e.n, "carla", Comando::ConvocarEjercito { heroe: carla, escuadras: vec![], carga: vec![], politica: Politica::Aceptar }).creadas[0];
-    let acompanante = e.contratado("bot-3", Trabajo::Acompanar, Objetivo::Convocatoria(c1));
-    let con_ejercito = e.contratado("bot-4", Trabajo::Acompanar, Objetivo::Ejercito(ej2));
+    let acompanante = e.contratado("bot-3", Some((TipoOrden::Unirse, Objetivo::Convocatoria(c1))));
+    let con_ejercito = e.contratado("bot-4", Some((TipoOrden::Unirse, Objetivo::Ejercito(ej2))));
     let unirse = |heroe| Comando::UnirseAConvocatoria { heroe, convocatoria: c1, escuadras: vec![], carga: vec![] };
     assert_eq!(mc::rechazo(&mut e.n, "bot-4", unirse(con_ejercito)), sin_orden);
     assert_eq!(mc::rechazo(&mut e.n, "bot-3", unirse(acompanante)), rechazos::NO_AUTORIZADO);
@@ -242,7 +248,7 @@ fn unirse_a_una_batalla_solo_con_la_orden_de_guardar_o_atacar() {
     let mut e = E::nuevo(m);
     let (_, de_ana) = e.ejercito("ana");
     // Acompañar a un ejército no da permiso para entrar en ninguna batalla; con `guardar` o `atacar` la guarda mira el bando (y lo da el motor, no una cuenta).
-    let acompana = e.contratado("bot-e", Trabajo::Acompanar, Objetivo::Ejercito(de_ana));
+    let acompana = e.contratado("bot-e", Some((TipoOrden::Unirse, Objetivo::Ejercito(de_ana))));
     let une = Comando::UnirseABatalla { heroe: acompana, batalla: 0, lado: None, escuadras: vec![] };
     assert_eq!(mc::rechazo(&mut e.n, "bot-e", une), rechazos::MERCENARIO_SIN_ORDEN);
 }
@@ -256,10 +262,10 @@ fn escoltar_una_caravana_pide_la_orden_guardar_de_esa_caravana() {
     let sin_orden = rechazos::MERCENARIO_SIN_ORDEN;
 
     // Dos mercenarios: el que escolta `otra` y el que defiende la plaza.
-    let defensor = e.contratado("bot-c", Trabajo::Defender, Objetivo::Plaza(plaza));
+    let defensor = e.contratado("bot-c", Some((TipoOrden::Guardar, Objetivo::Plaza(plaza))));
 
     // Escoltar cede escuadras a la caravana: solo con la orden de guardar esa caravana.
-    let cede = e.contratado("bot-d", Trabajo::Escoltar, Objetivo::Caravana(otra));
+    let cede = e.contratado("bot-d", Some((TipoOrden::Guardar, Objetivo::Caravana(otra))));
     let escoltar = |caravana, heroe| Comando::AsignarEscolta { caravana, heroe, escuadras: vec![] };
     assert_eq!(mc::rechazo(&mut e.n, "bot-d", escoltar(k, cede)), sin_orden, "la orden es de otra caravana");
     assert_eq!(mc::rechazo(&mut e.n, "bot-c", escoltar(otra, defensor)), sin_orden, "guardar una plaza no es escoltar");
@@ -275,8 +281,8 @@ fn guarnecer_una_avanzada_pide_guardarla() {
     let guarnecer = |heroe| Comando::GuarnecerAvanzada { heroe, avanzada, escuadras: vec![] };
 
     // Quien guarda otra cosa no guarnece; quien la guarda, sí pasa la guarda (lo da el motor, no una cuenta).
-    let guarda = e.contratado("bot-a", Trabajo::Defender, Objetivo::Avanzada(avanzada));
-    let otro = e.contratado("bot-b", Trabajo::Defender, Objetivo::Plaza(e.plaza));
+    let guarda = e.contratado("bot-a", Some((TipoOrden::Guardar, Objetivo::Avanzada(avanzada))));
+    let otro = e.contratado("bot-b", Some((TipoOrden::Guardar, Objetivo::Plaza(e.plaza))));
     assert_eq!(mc::rechazo(&mut e.n, "bot-b", guarnecer(otro)), sin_orden);
     assert_eq!(mc::rechazo(&mut e.n, "bot-a", guarnecer(guarda)), rechazos::NO_AUTORIZADO);
 }
@@ -290,11 +296,11 @@ fn al_acabar_su_contrato_el_temporal_deja_la_avanzada_que_guarnecia_y_la_escolta
     let (avanzada, sitio) = e.atalaya();
 
     // Uno guarnece la avanzada que guarda; el otro, en la plaza, cede su milicia a la caravana que escolta (los dos, por la administración: un mercenario no tiene cuenta).
-    let guarda = e.contratado("bot-a", Trabajo::Defender, Objetivo::Avanzada(avanzada));
+    let guarda = e.contratado("bot-a", Some((TipoOrden::Guardar, Objetivo::Avanzada(avanzada))));
     e.sale_y_llega(guarda, sitio);
     let de_guarda = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: guarda, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
     mc::ok(&mut e.n, "admin", Comando::GuarnecerAvanzada { heroe: guarda, avanzada, escuadras: vec![de_guarda] });
-    let escolta = e.contratado("bot-b", Trabajo::Escoltar, Objetivo::Caravana(k));
+    let escolta = e.contratado("bot-b", Some((TipoOrden::Guardar, Objetivo::Caravana(k))));
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: escolta, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     e.mete_en(escolta, plaza);
     let de_escolta = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: escolta, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
@@ -318,7 +324,7 @@ fn el_mando_de_un_ejercito_no_se_cede_a_un_mercenario_y_la_sucesion_automatica_l
     let mut e = E::nuevo(m);
     let (ana, ej) = e.ejercito("ana");
     // Tres mercenarios que acompañan a ese ejército y, después de ellos, dos ciudadanos: el orden del mando es el de llegada.
-    let bots: Vec<u64> = (1..=3).map(|k| e.contratado(&format!("bot-{k}"), Trabajo::Acompanar, Objetivo::Ejercito(ej))).collect();
+    let bots: Vec<u64> = (1..=3).map(|k| e.contratado(&format!("bot-{k}"), Some((TipoOrden::Unirse, Objetivo::Ejercito(ej))))).collect();
     let (beto, carla) = (e.ciudadano("beto"), e.ciudadano("carla"));
     // Los tres mercenarios se unen solos (el motor los lleva «Contigo»): llegan antes que beto y carla.
     e.n.avanzar_hasta(e.n.ahora() + 10 * MS_POR_MINUTO);
@@ -365,7 +371,7 @@ fn la_politica_no_da_a_un_marcado_trono_embajada_ni_cargo_ni_le_deja_irse_y_la_s
     let fundador = e.n.faccion(1).unwrap().ciudadanos[1];
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: fundador, faccion: None });
     let bot = mc::mercenario_ofrecido(&mut e.n, "bot-1", 0);
-    mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, residencia: Some(plaza), pagar_con: None });
+    mc::ok(&mut e.n, "rey", Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Permanente, plazo: None, residencia: Some(plaza), pagar_con: None });
     let carla = e.ciudadano("carla");
     assert_eq!(e.n.faccion(1).unwrap().ciudadanos, vec![rey, bot, carla]);
 
@@ -421,15 +427,15 @@ fn un_marcado_cuenta_en_las_grupales_de_su_faccion_y_de_la_plaza_de_su_contrato_
 
     // «bot-1» lo contrata el Gobernador.
     let bot = mc::mercenario_ofrecido(&mut e.n, "bot-1", 0);
-    let r = mc::contratar(&mut e.n, gob, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None);
+    let r = mc::contratar(&mut e.n, gob, bot, Trabajo::Temporal, Some(7), None);
     assert!(r.aceptada(), "{r:?}");
     // «bot-2» tiene el mismo contrato de la plaza y además reside en ella: la plaza del contrato y la de su residencia son la misma.
     let bot2 = mc::mercenario_ofrecido(&mut e.n, "bot-2", 0);
-    let r = mc::contratar(&mut e.n, gob, bot2, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None);
+    let r = mc::contratar(&mut e.n, gob, bot2, Trabajo::Temporal, Some(7), None);
     assert!(r.aceptada(), "{r:?}");
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot2, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     // «bot-3» lo contrata el Rey, que reside en la plaza: su contrato también es de ella, aunque el mercenario no resida allí.
-    let bot3 = e.contratado("bot-3", Trabajo::Defender, Objetivo::Plaza(plaza));
+    let bot3 = e.contratado("bot-3", None);
 
     // Cada uno sale solo de su campamento, a la cita del motor, una vez: una salida cada uno.
     e.n.avanzar_hasta(e.n.ahora());
@@ -447,7 +453,7 @@ fn al_reclamar_una_grupal_la_participacion_se_reparte_solo_entre_quienes_la_gana
     let pa = Dueno::Asentamiento(plaza);
     // Un ciudadano y un mercenario, los dos residentes de la plaza, salen una vez cada uno: aportan a la grupal G2, que pide dos salidas.
     let carla = e.ciudadano("carla");
-    let bot = e.contratado("bot-1", Trabajo::Defender, Objetivo::Plaza(plaza));
+    let bot = e.contratado("bot-1", None);
     for heroe in [carla, bot] {
         mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     }
