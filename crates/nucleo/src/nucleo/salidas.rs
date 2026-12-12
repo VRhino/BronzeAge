@@ -282,6 +282,7 @@ impl Nucleo {
                 e.columna.unirse_en_plaza(&mr, *heroe, escuadras, carga.clone(), comida, t, &|ids| militar.soldados_de(&heroes, ids)).expect("el ejército admite al que parte con él");
                 self.poner_escuadras_en(&[*heroe], escuadras, Contenedor::Ejercito(base), t);
                 self.recomponer_columna(base, t, antes);
+                self.mando_fuera_de_mercenarios(t, base);
                 base
             }
         };
@@ -556,6 +557,7 @@ impl Nucleo {
             Comando::Guarnecer { asentamiento, heroe } => self.guarnecer(t, p, *asentamiento, *heroe),
             Comando::EntrarEnCampamento { campamento, heroe } => self.entrar_en_el_campamento(t, p, *campamento, *heroe),
             Comando::VaciarCarro { heroe } => self.vaciar_carro(t, p, *heroe),
+            Comando::VolverABase { heroe } => self.volver_a_base(t, p, *heroe),
             _ => unreachable!("solo se llama con órdenes de salir y entrar"),
         }
     }
@@ -690,6 +692,46 @@ impl Nucleo {
             self.entrar_en_plaza(t, h, asentamiento);
         }
         self.emitir_nombrando(t, "ejercito.guarnece", vec![asentamiento], antes.clone(), vec![("ejercito", id as i64), ("escuadrones", escuadrones as i64), ("caravanas", adjuntas as i64), ("heroes", antes.len() as i64)]);
+        Ok(vec![])
+    }
+
+    /// `volverABase`: el héroe, con su columna personal en el mapa, entra al instante en su residencia sin pasar por la puerta (cerrada o no, y aunque la plaza esté asediada)
+    /// y estampa el enfriamiento. Se bloquea en batalla y si alguna columna lo persigue.
+    fn volver_a_base(&mut self, t: Instante, p: &Peticion, heroe: u64) -> Result<Vec<u64>, Respuesta> {
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
+        self.autorizar_heroe(p, heroe, false)?;
+        let hn = self.heroe(heroe).expect("autorizado");
+        let Some(residencia) = hn.heroe.residencia else {
+            return Err(rechazo(rechazos::HEROE_SIN_RESIDENCIA, "no reside en ninguna plaza ni campamento".into()));
+        };
+        let (columna, e) = self.columna_a_bordo(heroe)?;
+        if e.columna.tipo != TipoColumna::Personal {
+            return Err(rechazo(rechazos::COLUMNA_ES_UN_EJERCITO, "vas en un ejército: para volver a la base, sepárate antes".into()));
+        }
+        if e.columna.es_formacion() {
+            return Err(rechazo(rechazos::COLUMNA_EN_FORMACION, "cancela antes la formación".into()));
+        }
+        if e.en_batalla {
+            return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna está en una batalla".into()));
+        }
+        if self.espacio.perseguidores.contains_key(&columna) {
+            return Err(rechazo(rechazos::HEROE_VOLVER_BASE_PERSEGUIDO, "una columna te persigue".into()));
+        }
+        let espera = self.estado.reglas.economia.militar.movimiento.volver_a_base;
+        if let Some(libre_en) = hn.volver_a_base_en.map(|u| u + espera).filter(|&l| t < l) {
+            return Err(rechazo(rechazos::HEROE_VOLVER_BASE_ENFRIAMIENTO, format!("podrás volver a la base desde {libre_en}")));
+        }
+        match residencia {
+            Residencia::Asentamiento(a) => self.entrar_en_plaza(t, heroe, u64::from(a)),
+            Residencia::Campamento(c) => self.entrar_en_campamento(t, heroe, c),
+        }
+        self.heroe_mut(heroe).volver_a_base_en = Some(t);
+        let (clave, id) = match residencia {
+            Residencia::Asentamiento(a) => ("asentamiento", i64::from(a)),
+            Residencia::Campamento(c) => ("campamento", i64::from(c)),
+        };
+        self.emitir_propio(t, "heroe.vuelta_a_base", vec![], vec![("heroe", heroe as i64), (clave, id)]);
         Ok(vec![])
     }
 

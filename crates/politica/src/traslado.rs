@@ -16,6 +16,8 @@ pub enum Cambio {
     Heredado { relacion: RelacionId, vasalla: FaccionId },
     /// Cualquier otra relación activa del origen pasa a `rota`, sin reputación.
     Rota { relacion: RelacionId },
+    /// Un acuerdo comercial del origen con `con` se rompe (no pasa al destino).
+    AcuerdoRoto { con: FaccionId },
     /// Las propuestas que nombraban al origen se descartan.
     Descartada { propuesta: PropuestaId },
     /// Los ciudadanos sin marca del origen se suman al final de los del destino, sin repetir.
@@ -41,6 +43,7 @@ pub fn planificar(p: &Politica, origen: FaccionId, destino: FaccionId) -> Plan {
         let hereda = r.tipo == TipoRelacion::Vasallaje && r.a == origen && r.b != destino && p.relaciones.activa_entre(destino, r.b).is_none();
         cambios.push(if hereda { Cambio::Heredado { relacion: r.id, vasalla: r.b } } else { Cambio::Rota { relacion: r.id } });
     }
+    cambios.extend(p.relaciones.acuerdos_de(origen).map(|(con, _)| Cambio::AcuerdoRoto { con }));
     cambios.extend(p.propuestas.iter().filter(|x| x.clase.nombra(origen)).map(|x| Cambio::Descartada { propuesta: x.id }));
     if let (Some(o), Some(d)) = (p.facciones.get(origen), p.facciones.get(destino)) {
         // Con el índice de ciudadanía (O(log n) por héroe): un traslado de miles de ciudadanos no los compara uno a uno. Los marcados no pasan: su contrato era con el origen y
@@ -80,6 +83,9 @@ pub fn aplicar(p: &mut Politica, plan: &Plan) {
                 p.facciones.eliminar(plan.origen);
                 p.mayor_desaparecida = p.mayor_desaparecida.max(plan.origen);
             }
+            Cambio::AcuerdoRoto { con } => {
+                p.relaciones.romper_acuerdo(plan.origen, *con);
+            }
             Cambio::Rota { .. } | Cambio::Ciudadanos { .. } => {}
         }
     }
@@ -89,11 +95,11 @@ pub fn aplicar(p: &mut Politica, plan: &Plan) {
     }
 }
 
-/// Borra la Facción `f` si se quedó sin ciudadanos y sin relaciones activas (decisión del autor del 2026-11-29: si no, crear y dejar Facciones las acumulaba
+/// Borra la Facción `f` si se quedó sin ciudadanos, sin relaciones activas y sin acuerdos comerciales (decisión del autor del 2026-11-29: si no, crear y dejar Facciones las acumulaba
 /// para siempre). Sus propuestas se descartan y su id no se vuelve a dar (`mayor_desaparecida`). Que no tenga plazas lo mira el núcleo. Devuelve si la borró.
 pub fn disolver(p: &mut Politica, f: FaccionId) -> bool {
     let Some(x) = p.facciones.get(f) else { return false };
-    if !x.ciudadanos.is_empty() || p.relaciones.activas().any(|r| r.incluye(f)) {
+    if !x.ciudadanos.is_empty() || p.relaciones.activas().any(|r| r.incluye(f)) || p.relaciones.acuerdos_de(f).next().is_some() {
         return false;
     }
     let propuestas: Vec<PropuestaId> = p.propuestas.iter().filter(|x| x.clase.nombra(f)).map(|x| x.id).collect();
@@ -211,6 +217,18 @@ mod pruebas {
         assert_eq!((m.facciones.faccion_de(20), m.facciones.get(1).unwrap().rey), (Some(1), Some(10)), "A conserva su Rey");
         assert_eq!(m.facciones.get(7).unwrap().derrota, Some(Derrota::Por(1)));
         assert!(m.propuestas.get(30).is_none() && m.propuestas.get(31).is_some(), "lo que otros ofrecen al destino sigue");
+    }
+
+    #[test]
+    fn la_anexion_rompe_los_acuerdos_comerciales_del_origen_y_con_uno_no_se_disuelve() {
+        let mut m = mundo(3);
+        m.relaciones.firmar_acuerdo(2, 3, 0);
+        m.relaciones.firmar_acuerdo(1, 3, 0);
+        m.facciones.dejar(20, 77, false).unwrap();
+        assert!(!disolver(&mut m, 2), "el acuerdo la mantiene, como una relación activa");
+        let plan = anexionar(&mut m, 1, 2);
+        assert!(plan.cambios.contains(&Cambio::AcuerdoRoto { con: 3 }));
+        assert_eq!((m.relaciones.acuerdo_entre(2, 3), m.relaciones.acuerdo_entre(1, 3)), (None, Some(0)), "el del destino sigue");
     }
 
     #[test]

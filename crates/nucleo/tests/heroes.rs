@@ -157,8 +157,12 @@ impl Escenario {
 fn fundar(n: &mut Nucleo, t: Instante, nombre: &str, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, Peticion::nueva("admin", &format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
+    let lider = n.ejercito(e).unwrap().columna.lider;
     let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
     assert!(r.aceptada(), "{r:?}");
+    // La plaza nace sin Gobernador (2026-12-11): la administración le da el Líder, como hacía de oficio el motor.
+    let g = n.aplicar_en(t, Peticion::nueva("admin", &format!("g-{nombre}"), Comando::AsignarCargoLocal { heroe: lider, asentamiento: r.creadas[0], cargo: asentamiento::Cargo::Gobernador, designado: lider }).de_admin());
+    assert!(g.aceptada(), "{g:?}");
     r.creadas[0]
 }
 
@@ -984,7 +988,7 @@ fn sin_trigo_baja_la_moral_y_con_la_moral_a_cero_desertan_los_soldados_hasta_que
 
 // ───────────────────────────── 8. Escolta de caravanas ─────────────────────────────
 
-/// La plaza A con su Mercado (cupo de escolta 100) y una plaza B de otra Facción, 72 horas después de fundarse (ya hay población de sobra para reclutar).
+/// La plaza A con su Mercado (cupo de escolta 100) y una plaza B de su misma Facción (una caravana sin encargo solo va a plazas de su Facción), 72 horas después de fundarse (ya hay población de sobra para reclutar).
 fn escenario_de_escolta(m: &M) -> (Escenario, u64) {
     let mut e = escenario_de_tope(m, 7);
     let a = e.a;
@@ -999,8 +1003,9 @@ fn escenario_de_escolta(m: &M) -> (Escenario, u64) {
     }
     assert!(mercado(&e), "el Mercado acaba por levantarse");
     let t = e.n.ahora();
-    let pb = sitio_rico(&e.n, &m.0, 3, 2);
-    let b = fundar(&mut e.n, t, "b", "beto", 2, pb);
+    e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
+    let pb = sitio_rico(&e.n, &m.0, 3, 1);
+    let b = fundar(&mut e.n, t, "b", "beto", 1, pb);
     (e, b)
 }
 
@@ -1250,7 +1255,7 @@ fn la_escolta_tambien_se_cede_al_preparar_la_caravana_y_si_algo_falla_no_se_cede
 
     // Los rechazos de la escolta no dejan rastro: ni carga reservada ni escuadras fuera del campamento.
     let cobre = e.n.economia(a).unwrap().almacen.cantidad(Cobre);
-    assert_eq!(e.rechazada("beto", preparar(20_000, Some((h, vec![milicia])))), rechazos::NO_AUTORIZADO, "cada residente cede lo suyo");
+    assert_eq!(e.rechazada("gus", preparar(20_000, Some((h, vec![milicia])))), rechazos::NO_AUTORIZADO, "cada residente cede lo suyo");
     assert_eq!(e.rechazada("ana", preparar(20_000, Some((h, vec![99_999])))), rechazos::CARAVANA_ESCOLTA_INVALIDA, "tiene que ser suya");
     assert_eq!(e.rechazada("ana", preparar(20_000, Some((h, vec![milicia, milicia])))), rechazos::CARAVANA_ESCOLTA_INVALIDA, "sin repetidas");
     // Un fallo de la caravana (aquí, más carga de la que cabe) tampoco cede la escolta.
@@ -1469,7 +1474,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
     let reglas = Reglas::default();
     let base = estado_con_heroes();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN79");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.militar, base.militar, "incluido el índice de residentes, que se reconstruye");

@@ -194,19 +194,25 @@ pub fn factor_de_rendimiento(r: &Rendimientos, recientes: &mut Vec<Instante>, ah
     }
 }
 
-/// El botín de un campamento destruido para **un** héroe, con los rendimientos decrecientes (una sola llamada por héroe y campamento): madera y piedra
-/// del nivel (`botinPorHeroe`, de cada uno), su trigo (`trigoPorHeroe`) y sus monedas (`monedasPorHeroe`), todo con el mismo factor. `recientes` son los instantes en que ese
-/// héroe destruyó campamentos.
+/// Las monedas que da un campamento de ese nivel a cada héroe que lo destruye (`monedasPorHeroe`): siempre, también fuera de las completas de su ventana.
+pub fn monedas_de_bandidos(r: &Reglas, nivel: u8) -> i64 {
+    nivel_de(r, nivel).monedas_por_heroe
+}
+
+/// El botín de un campamento destruido para **un** héroe: las monedas del nivel siempre ([`monedas_de_bandidos`]) y, solo si esta destrucción es una de las `completas` de su
+/// ventana de 24 h, madera y piedra del nivel (`botinPorHeroe`, de cada uno) y su trigo (`trigoPorHeroe`), en unidades enteras. `recientes` son los instantes en que ese héroe
+/// destruyó campamentos: se podan los de fuera de la ventana y se anota esta (una sola llamada por héroe y campamento).
 pub fn botin_de_bandidos(r: &Reglas, recientes: &mut Vec<Instante>, nivel: u8, ahora: Instante) -> (Carga, i64) {
-    let factor = factor_de_rendimiento(&r.bandidos.rendimientos, recientes, ahora) as i128;
+    recientes.retain(|&t| t > ahora - r.bandidos.ventana);
+    recientes.push(ahora);
     let n = nivel_de(r, nivel);
-    // En unidades enteras, hacia abajo (C3b): nunca se crea de más.
-    let con_factor = |x: Mil| base::entero((x as i128 * factor / UNO as i128) as Mil);
     let mut recursos = Carga::new();
-    for (recurso, cantidad) in [(Recurso::Madera, n.botin_por_heroe), (Recurso::Piedra, n.botin_por_heroe), (Recurso::Trigo, n.trigo_por_heroe)] {
-        sumar(&mut recursos, recurso, con_factor(cantidad));
+    if recientes.len() as i64 <= r.bandidos.completas {
+        for (recurso, cantidad) in [(Recurso::Madera, n.botin_por_heroe), (Recurso::Piedra, n.botin_por_heroe), (Recurso::Trigo, n.trigo_por_heroe)] {
+            sumar(&mut recursos, recurso, base::entero(cantidad));
+        }
     }
-    (recursos, (n.monedas_por_heroe as i128 * factor / UNO as i128) as i64)
+    (recursos, n.monedas_por_heroe)
 }
 
 #[cfg(test)]
@@ -419,30 +425,18 @@ mod pruebas {
         assert_eq!(rng.estado(), antes);
     }
 
-    /// Lo que da un campamento del nivel 3 a su n-ésima destrucción dentro de la ventana, calculado a mano con las cifras del bloque: el factor
-    /// `1 − caída × (n − completas)` entre las completas y la `soloExperienciaDesde`, en unidades enteras hacia abajo.
-    fn esperado(r: &Reglas, n: i64, base: i64) -> i64 {
-        let rend = &r.bandidos.rendimientos;
-        let factor = if n <= rend.completas { UNO } else if n >= rend.solo_experiencia_desde { 0 } else { UNO - rend.caida_por_cada * (n - rend.completas) };
-        base * factor / UNO
-    }
-
     #[test]
-    fn el_botin_es_completo_ocho_veces_y_luego_decrece_hasta_cero_en_la_catorce() {
+    fn los_recursos_son_completos_ocho_veces_y_desde_la_novena_solo_monedas() {
         let r = r();
         let mut hist = vec![];
         let botines: Vec<(Carga, i64)> = (0..15).map(|i| botin_de_bandidos(r, &mut hist, 3, i * 1000)).collect();
         let (unidades, trigo, monedas) = (nivel_de(r, 3).botin_por_heroe, nivel_de(r, 3).trigo_por_heroe, nivel_de(r, 3).monedas_por_heroe);
+        let completo: Carga = [(Recurso::Madera, unidades), (Recurso::Piedra, unidades), (Recurso::Trigo, trigo)].into_iter().collect();
         for (i, (recursos, mon)) in botines.iter().enumerate() {
             let n = i as i64 + 1;
-            let (cada, de_trigo) = (base::entero(esperado(r, n, unidades)), base::entero(esperado(r, n, trigo)));
-            let quiero: Carga = [(Recurso::Madera, cada), (Recurso::Piedra, cada), (Recurso::Trigo, de_trigo)].into_iter().filter(|&(_, x)| x > 0).collect();
-            assert_eq!((recursos, *mon), (&quiero, esperado(r, n, monedas)), "la vez {n}");
+            assert_eq!((recursos, *mon), (&if n <= r.bandidos.completas { completo.clone() } else { Carga::new() }, monedas), "la vez {n}: las monedas siempre; los recursos, solo las 8 primeras");
         }
-        assert_eq!(botines[7].0[&Recurso::Madera], unidades, "la octava aún es completa");
-        assert_eq!(botines[13].1, 0, "desde la 14.ª, solo experiencia");
-        assert!(botines[13].0.is_empty() && botines[14].0.is_empty());
-        assert!(botines[8].1 < monedas && botines[8].1 > botines[9].1, "entre medias cae");
+        assert_eq!(r.bandidos.completas, 8);
         assert_eq!(hist.len(), 15);
     }
 
@@ -453,8 +447,8 @@ mod pruebas {
         for i in 0..14 {
             botin_de_bandidos(r, &mut hist, 1, i);
         }
-        let ventana = r.bandidos.rendimientos.ventana;
-        assert_eq!(botin_de_bandidos(r, &mut hist, 1, ventana + 14).1, nivel_de(r, 1).monedas_por_heroe, "pasadas 24 h todo vuelve a ser completo");
+        let ventana = r.bandidos.ventana;
+        assert_eq!(botin_de_bandidos(r, &mut hist, 1, ventana + 14).1, nivel_de(r, 1).monedas_por_heroe, "pasadas 24 h vuelve a ser completo");
         assert_eq!(hist.len(), 1, "se podan los antiguos");
         // Justo en el borde de la ventana ya no cuenta (t > ahora − ventana).
         let mut h = vec![0];

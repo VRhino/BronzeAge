@@ -178,6 +178,15 @@ impl E {
         mc::ok(&mut self.n, "admin", Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(UN_ORO) }).creadas[0]
     }
 
+    /// Firma el acuerdo comercial de la Facción 1 con la `f`: lo propone su Rey y lo acepta el de `f`.
+    fn acuerdo(&mut self, f: u32) {
+        let eva = self.eva;
+        let propuesta = mc::ok(&mut self.n, "eva", Comando::ProponerAcuerdoComercial { heroe: eva, a: 1, b: f }).creadas[0];
+        let rey = self.n.faccion(f).unwrap().rey.unwrap();
+        let cuenta = self.n.heroe(rey).unwrap().cuenta.clone();
+        mc::ok(&mut self.n, &cuenta, Comando::ResponderRelacion { heroe: rey, propuesta, aceptar: true });
+    }
+
     fn intel(&self) -> militar::datos::ReglasIntel {
         self.n.estado().reglas.economia.militar.intel.clone()
     }
@@ -388,25 +397,22 @@ fn oro_movido(n: &Nucleo) -> i64 {
 }
 
 #[test]
-fn tomar_una_orden_a_distancia_comprueba_en_su_orden_la_plaza_el_mercado_la_orden_la_cantidad_el_informe_y_la_caravana() {
+fn tomar_una_orden_a_distancia_comprueba_en_su_orden_la_plaza_el_mercado_la_orden_la_cantidad_el_acuerdo_y_la_caravana() {
     let m = con_mundo!();
     let mut e = escenario(m, true);
-    let (p2, p3, p4, p1) = (e.p2, e.p3, e.p4, e.p1);
+    let (p2, p3) = (e.p2, e.p3);
     let venta = e.orden(p2, true, Madera, 50_000);
-    let (enemiga, lejana, propia) = (e.orden(p3, true, Piedra, 50_000), e.orden(p4, true, Trigo, 50_000), e.orden(p1, true, Trigo, 10_000));
+    let enemiga = e.orden(p3, true, Piedra, 50_000);
     // La matriz de la plaza: el Gobernador, el Tesorero o el Maestro de Caravanas; un ciudadano sin cargo, no.
     assert_eq!(e.tomar_rechazada("civ", venta, 10_000), rechazos::NO_AUTORIZADO);
     assert_eq!(e.tomar_rechazada("gob", 9_999_999, 10_000), rechazos::ORDEN_DESCONOCIDA);
     assert_eq!(e.tomar_rechazada("gob", venta, 0), rechazos::ORDEN_CANTIDAD_NO_POSITIVA);
-    assert_eq!(e.tomar_rechazada("gob", venta, 10_000), rechazos::INTEL_SIN_INFORME_DE_ORDENES, "sin informe de la región");
-    // Un informe de plazas no vale para las órdenes.
-    e.comprar_ok(TipoInformeRegion::Plazas);
-    assert_eq!(e.tomar_rechazada("gob", venta, 10_000), rechazos::INTEL_SIN_INFORME_DE_ORDENES);
-
+    assert_eq!(e.tomar_rechazada("gob", venta, 10_000), rechazos::ENCARGO_SIN_ACUERDO, "sin acuerdo comercial");
+    // El informe de órdenes es solo para ver: no abre la toma.
     e.comprar_ok(TipoInformeRegion::Ordenes);
-    for (orden, quien) in [(enemiga, "enemiga"), (lejana, "de otra región"), (propia, "propia")] {
-        assert_eq!(e.tomar_rechazada("gob", orden, 10_000), rechazos::INTEL_SIN_INFORME_DE_ORDENES, "la orden {quien}");
-    }
+    assert_eq!(e.tomar_rechazada("gob", venta, 10_000), rechazos::ENCARGO_SIN_ACUERDO, "con informe y sin acuerdo");
+    e.acuerdo(2);
+    assert_eq!(e.tomar_rechazada("gob", enemiga, 10_000), rechazos::ENCARGO_SIN_ACUERDO, "la Facción en guerra no comercia");
     assert_eq!(e.tomar_rechazada("gob", venta, 10_000), rechazos::CARAVANA_NO_DISPONIBLE, "no hay caravana libre");
     // Una orden que ya no está activa.
     let cancelada = e.orden(p2, true, Cobre, 10_000);
@@ -414,8 +420,13 @@ fn tomar_una_orden_a_distancia_comprueba_en_su_orden_la_plaza_el_mercado_la_orde
     assert_eq!(e.tomar_rechazada("gob", cancelada, 10_000), rechazos::ORDEN_NO_ACTIVA);
     // Con una caravana libre pero sin capacidad para la cantidad, tampoco hay caravana.
     let car = e.caravana(1);
-    assert_eq!(e.tomar_rechazada("gob", venta, 100_000_000), rechazos::CARAVANA_NO_DISPONIBLE, "ninguna llega a esa cantidad");
+    let grande = e.orden(p2, true, Piedra, 600_000);
+    assert_eq!(e.tomar_rechazada("gob", grande, 600_000), rechazos::CARAVANA_NO_DISPONIBLE, "ninguna llega a esa cantidad");
     assert!(e.n.caravana(car).unwrap().encargo.is_none());
+    // Pedir de más se topa por lo que queda de la orden: la línea del encargo es de 50, no de 100.000.
+    let r = e.tomar(venta, 100_000_000);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(e.n.caravana(car).unwrap().encargo.as_ref().unwrap().en_destino.recoger[0].cantidad, 50_000);
 }
 
 #[test]
@@ -431,10 +442,10 @@ fn tomar_una_orden_de_venta_envia_la_caravana_que_vuelve_con_lo_comprado_y_el_or
     let mut e = escenario(m, true);
     let (p1, p2) = (e.p1, e.p2);
     let venta = e.orden(p2, true, Hierro, 50_000);
-    e.comprar_ok(TipoInformeRegion::Ordenes);
+    e.acuerdo(2);
     let (primera, segunda) = (e.caravana(1), e.caravana(1));
     assert!(primera < segunda);
-    let (hierro, oro_p1, hierro_p2) = (e.cantidad(p1, Hierro), e.oro(p1), e.cantidad(p2, Hierro));
+    let (hierro, oro_p1) = (e.cantidad(p1, Hierro), e.oro(p1));
 
     let r = e.tomar(venta, 50_000);
     assert!(r.aceptada(), "{r:?}");
@@ -450,7 +461,7 @@ fn tomar_una_orden_de_venta_envia_la_caravana_que_vuelve_con_lo_comprado_y_el_or
     e.hasta_que_vuelva(primera);
     assert_eq!(e.oro_a_bordo(primera), 0, "ni vuelve con él");
     assert_eq!(e.cantidad(p1, Hierro) - hierro, 50_000, "trae lo comprado y lo deja en el almacén de la plaza");
-    assert_eq!(hierro_p2 - e.cantidad(p2, Hierro), 50_000, "la orden se vació");
+    assert_eq!(e.n.libro_ordenes().buscar(venta).map(|o| (o.cantidad_cumplida, o.apartado)), Some((50_000, 0)), "la orden se vació de lo que tenía apartado");
     let (pagado, movido, plazas) = (oro_p1 - e.oro(p1), oro_movido(&e.n), e.n.estado().asentamientos.len() as i64);
     // La capital (la única plaza de la Facción) paga lo movido; en el viaje cada plaza recauda hasta una unidad.
     assert!(movido > 0 && (pagado - movido).abs() <= 1_000 * plazas, "movido {movido}, pagado por la capital {pagado}");
@@ -463,7 +474,9 @@ fn tomar_una_orden_de_compra_lleva_la_mercancia_de_la_plaza_la_vende_y_el_oro_en
     let (p1, p2) = (e.p1, e.p2);
     let compra = e.orden(p2, false, Cobre, 50_000);
     mc::ok(&mut e.n, "admin", Comando::DarRecursos { asentamiento: p1, recurso: Cobre, cantidad: 50_000 });
-    e.comprar_ok(TipoInformeRegion::Ordenes);
+    e.acuerdo(2);
+    // El almacén de oro de la plaza está casi lleno: una orden de compra aparta 400 oro y deja sitio para lo que cobre.
+    e.orden(p1, false, Madera, 400_000);
     let car = e.caravana(1);
     let (cobre_p1, cobre_p2, oro_p1) = (e.cantidad(p1, Cobre), e.cantidad(p2, Cobre), e.oro(p1));
 

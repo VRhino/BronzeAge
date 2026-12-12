@@ -177,6 +177,8 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             orden!(ResponderPeticionDeUnion, OrdenResponderPeticionDeUnion, ejercito_id: s("ej-3"), heroe_id: h.clone(), solicitante_id: s("heroe-8"), aceptar: true),
             Comando::ResponderPeticionDeUnion { heroe: 7, ejercito: 3, solicitante: 8, aceptar: true },
         ),
+        (orden!(ResponderMudanzaAlFundar, OrdenResponderMudanzaAlFundar, heroe_id: h.clone(), mudarse: true), Comando::ResponderMudanzaAlFundar { heroe: 7, mudarse: true }),
+        (orden!(CancelarFundacionPendiente, OrdenCancelarFundacionPendiente, heroe_id: h.clone()), Comando::CancelarFundacionPendiente { heroe: 7 }),
         (orden!(SepararseDelEjercito, OrdenSepararseDelEjercito, heroe_id: h.clone()), Comando::SepararseDelEjercito { heroe: 7 }),
         (orden!(CederLiderazgo, OrdenCederLiderazgo, ejercito_id: s("ej-3"), heroe_id: h.clone(), sucesor_id: s("heroe-8")), Comando::CederLiderazgo { heroe: 7, sucesor: 8 }),
         (orden!(OrganizarEjercito, OrdenOrganizarEjercito, heroe_id: h.clone(), politica_de_union: s("aceptar")), Comando::OrganizarEjercito { heroe: 7, politica: Politica::Aceptar }),
@@ -309,6 +311,10 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(AgregarCarroCaravana, OrdenAgregarCarroCaravana, caravana_id: s("car-2"), tipo_carro: s("reforzado")), Comando::AnadirCarro { caravana: 2, tipo: TipoCarro::Reforzado }),
         (orden!(ComprarAnimalCaravana, OrdenComprarAnimalCaravana, caravana_id: s("car-2"), carro_indice: 1, tipo_animal: s("camello")), Comando::AnadirAnimal { caravana: 2, carro: 1, animal: Animal::Camello }),
         (orden!(MoverCarroCaravana, OrdenMoverCarroCaravana, desde_caravana_id: s("car-2"), hacia_caravana_id: s("car-3"), carro_indice: 1), Comando::MoverCarro { de: 2, a: 3, carro: 1 }),
+        (orden!(QuitarCarroCaravana, OrdenQuitarCarroCaravana, caravana_id: s("car-2"), carro_indice: 1), Comando::QuitarCarro { caravana: 2, carro: 1 }),
+        (orden!(AsignarCarroLibre, OrdenAsignarCarroLibre, caravana_id: s("car-2"), carro_indice: 0), Comando::AsignarCarroLibre { caravana: 2, carro: 0 }),
+        (orden!(DestruirCarroLibre, OrdenDestruirCarroLibre, asentamiento_id: s("as-3"), carro_indice: 2), Comando::DestruirCarroLibre { asentamiento: 3, carro: 2 }),
+        (orden!(DisolverCaravana, OrdenDisolverCaravana, caravana_id: s("car-2")), Comando::DisolverCaravana { caravana: 2 }),
         (orden!(ReservarCaravana, OrdenReservarCaravana, caravana_id: s("car-2"), reservada: true), Comando::ReservarCaravana { caravana: 2, reservada: true }),
         (orden!(RenombrarCaravana, OrdenRenombrarCaravana, caravana_id: s("car-2"), nombre: s(" La de Tirinto ")), Comando::RenombrarCaravana { caravana: 2, nombre: " La de Tirinto ".into() }),
         (
@@ -367,6 +373,7 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(DejarEnPueblo, OrdenDejarEnPueblo, pueblo_id: pueblo(), recurso: s("trigo"), cantidad: 5_000), Comando::DejarEnPueblo { heroe: 7, pueblo: 4, recurso: Trigo, cantidad: 5_000 }),
         (orden!(SalirDePueblo, OrdenSalirDePueblo, pueblo_id: pueblo(), heroe_id: h.clone()), Comando::SalirDePueblo { pueblo: 4, heroe: 7 }),
         (orden!(VaciarCarro, OrdenVaciarCarro, heroe_id: h.clone()), Comando::VaciarCarro { heroe: 7 }),
+        (orden!(VolverABase, OrdenVolverABase, heroe_id: h.clone()), Comando::VolverABase { heroe: 7 }),
         (orden!(GuardarEnAlmacenPersonal, OrdenGuardarEnAlmacenPersonal, recurso: s("oro"), cantidad: 30_000), Comando::GuardarEnAlmacenPersonal { heroe: 7, recurso: Oro, cantidad: 30_000 }),
         (orden!(SacarDelAlmacenPersonal, OrdenSacarDelAlmacenPersonal, recurso: s("madera"), cantidad: 5_000), Comando::SacarDelAlmacenPersonal { heroe: 7, recurso: Madera, cantidad: 5_000 }),
         (
@@ -375,6 +382,8 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         ),
         (orden!(ReclamarCaravana, OrdenReclamarCaravana, heroe_id: h.clone(), caravana_id: s("car-2")), Comando::ReclamarCaravana { heroe: 7, caravana: 2, politica: Politica::Rechazar }),
         (orden!(SoltarCaravana, OrdenSoltarCaravana, ejercito_id: s("ej-3"), caravana_id: s("car-2"), heroe_id: h.clone()), Comando::SoltarCaravana { ejercito: 3, caravana: 2, heroe: 7 }),
+        (orden!(LlamarCaravanaACasa, OrdenLlamarCaravanaACasa, heroe_id: h.clone(), caravana_id: s("car-2")), Comando::LlamarCaravanaACasa { heroe: 7, caravana: 2 }),
+        (orden!(ResponderLlamadaDeCaravana, OrdenResponderLlamadaDeCaravana, heroe_id: h.clone(), caravana_id: s("car-2"), entregar: true), Comando::ResponderLlamadaDeCaravana { heroe: 7, caravana: 2, entregar: true }),
         // ── La Facción, la ciudadanía y la residencia (5B) ──
         (orden!(CrearFaccion, OrdenCrearFaccion, nombre: s("Micenas")), Comando::CrearFaccion { heroe: 7, nombre: "Micenas".into(), sigilo: None }),
         (
@@ -430,6 +439,9 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(DeclararGuerra, OrdenDeclararGuerra, faccion_a_id: s("f-1"), faccion_b_id: s("f-2")), Comando::DeclararGuerra { heroe: 7, a: 1, b: 2 }),
         (orden!(ProponerPaz, OrdenProponerPaz, relacion_id: s("rel-41"), faccion_id: s("f-2")), Comando::ProponerPaz { heroe: 7, relacion: 41, faccion: 2 }),
         (orden!(RomperRelacion, OrdenRomperRelacion, relacion_id: s("rel-41"), iniciador_faccion_id: s("f-1")), Comando::RomperRelacion { heroe: 7, relacion: 41, iniciador: 1 }),
+        (orden!(ProponerAcuerdoComercial, OrdenProponerAcuerdoComercial, faccion_a_id: s("f-1"), faccion_b_id: s("f-2")), Comando::ProponerAcuerdoComercial { heroe: 7, a: 1, b: 2 }),
+        (orden!(RomperAcuerdoComercial, OrdenRomperAcuerdoComercial, faccion_a_id: s("f-1"), faccion_b_id: s("f-2")), Comando::RomperAcuerdoComercial { heroe: 7, a: 1, b: 2 }),
+        (orden!(FijarMisionesUnicas, OrdenFijarMisionesUnicas, catalogo: s("{}")), Comando::FijarMisionesUnicas { catalogo: "{}".into() }),
         (orden!(RebelionVasallo, OrdenRebelionVasallo, relacion_id: s("rel-41")), Comando::RebelionVasallo { heroe: 7, relacion: 41 }),
         (orden!(AdmitirOtrasFacciones, OrdenAdmitirOtrasFacciones, faccion_id: s("f-1"), admitir: true), Comando::AdmitirOtrasFacciones { heroe: 7, faccion: 1, admitir: true }),
         (orden!(AlternarReabastecerAliados, OrdenAlternarReabastecerAliados, asentamiento_id: s("as-3"), permitido: true), Comando::AlternarReabastecerAliados { asentamiento: 3, permitido: true }),
@@ -815,7 +827,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let de_administracion: BTreeSet<String> = ordenes_de_administracion().iter().map(|(_, c)| nombre(c)).collect();
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (244, 216, 23, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (256, 228, 23, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -827,7 +839,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (214, 214), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (226, 226), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 /// El nombre de una orden en el contrato (el campo del `oneof`): la variante de `Cuerpo` en serpiente (`MarcharA` → `marchar_a`).
@@ -863,6 +875,8 @@ fn quien(a: crate::comando::Autoriza) -> &'static str {
         Cargo([asentamiento::Cargo::Gobernador, asentamiento::Cargo::Tesorero, asentamiento::Cargo::MaestroCaravanas]) => "el Gobernador, el Tesorero o el Maestro de Caravanas de la plaza, residente y dentro",
         Cargo(otros) => unreachable!("sin texto para los cargos {otros:?}"),
         CargoDeLaOrden => "el titular del cargo de la orden, residente y dentro",
+        CargoDondeSea([asentamiento::Cargo::Gobernador, asentamiento::Cargo::Tesorero, asentamiento::Cargo::MaestroCaravanas]) => "el Gobernador, el Tesorero o el Maestro de Caravanas de la plaza de origen, residente, esté donde esté",
+        CargoDondeSea(otros) => unreachable!("sin texto para los cargos {otros:?}"),
         ResidenteDentro => "un residente de la plaza, dentro",
         OperaAparcada => "un residente del origen, dentro de la plaza donde está aparcada",
         AsignaCargoLocal => "el Rey (Gobernador) o el Gobernador, residente y dentro (los demás)",
@@ -910,5 +924,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 216 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 228 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
 }

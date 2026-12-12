@@ -639,6 +639,29 @@ message OrdenMoverCarroCaravana {
   sint64 carro_indice = 3;
 }
 
+// Quita un carro (con su animal) de una caravana comercial disponible y sin carga: queda libre en la plaza (cuenta en el cupo de carros). Función del Mercado.
+message OrdenQuitarCarroCaravana {
+  string caravana_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Monta en una caravana comercial disponible un carro libre de su plaza (`indice` en `Asentamiento.carros_libres`).
+message OrdenAsignarCarroLibre {
+  string caravana_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Destruye un carro libre de la plaza, sin devolver nada.
+message OrdenDestruirCarroLibre {
+  string asentamiento_id = 1;
+  sint64 carro_indice = 2;
+}
+
+// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+message OrdenDisolverCaravana {
+  string caravana_id = 1;
+}
+
 message OrdenMoverEnCola {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -785,8 +808,8 @@ message OrdenEncargarCaravana {
   repeated ParadaEncargoEn mas_paradas = 7;
 }
 
-// Desde el Mercado de la plaza `asentamiento_id`, toma `cantidad` de la orden de mercado `orden_id` de otra plaza (tanda 69 §7). Los mismos cargos que `encargar_caravana`. Hace falta un informe
-// de órdenes vigente de la región de la plaza de la orden (`intel.sin_informe_de_ordenes`). Lanza un envío en la primera caravana libre de la plaza (por id) cuya capacidad llega a `cantidad`
+// Desde el Mercado de la plaza `asentamiento_id`, toma `cantidad` de la orden de mercado `orden_id` de otra plaza (tanda 69 §7). Los mismos cargos que `encargar_caravana`. Hace falta un acuerdo comercial
+// (o alianza o vasallaje) con la Facción de la plaza de la orden (`encargo.sin_acuerdo`); el informe de órdenes de la Taberna es solo para ver. Lanza un envío en la primera caravana libre de la plaza (por id) cuya capacidad llega a `cantidad`
 // (`caravana.no_disponible`) con una línea con el precio de la orden como tope: si la otra plaza vende, compra allí; si compra, lleva de la plaza lo que le vende. La mercancía viaja y el oro no.
 message OrdenTomarOrdenADistancia {
   string asentamiento_id = 1;
@@ -1231,6 +1254,18 @@ message OrdenResponderPeticionDeUnion {
   bool aceptar = 4;
 }
 
+// Un fundador que reside en una plaza contesta al aviso de mudanza de la fundación pendiente de su columna (Fundacion_Y_Refundacion §5.6): `mudarse` = se muda a la plaza nueva; si no, sigue
+// donde reside. Quien no contesta en 60 s no se muda. Rechazo `fundacion.sin_pendiente` si ninguna fundación le pregunta.
+message OrdenResponderMudanzaAlFundar {
+  string heroe_id = 1;
+  bool mudarse = 2;
+}
+
+// El Líder cancela la fundación pendiente de su columna: no se funda ni se gasta nada. `fundacion.sin_pendiente` si no hay ninguna; `columna.solo_el_lider` si no es el Líder.
+message OrdenCancelarFundacionPendiente {
+  string heroe_id = 1;
+}
+
 message OrdenResponderRelacion {
   string propuesta_id = 1;
   bool aceptar = 2;
@@ -1267,6 +1302,28 @@ message OrdenRetirarRelacion {
 message OrdenRomperRelacion {
   string relacion_id = 1;
   string iniciador_faccion_id = 2;
+}
+
+// El acuerdo comercial entre dos Facciones (Diseño de comercio y caravanas §4). Se contesta y se retira con `OrdenResponderRelacion` / `OrdenRetirarRelacion`.
+message OrdenProponerAcuerdoComercial {
+  string faccion_a_id = 1;
+  string faccion_b_id = 2;
+}
+
+// Vuelve al instante a su residencia con su columna personal (Movimiento_Ejercitos, volver a la base).
+message OrdenVolverABase {
+  string heroe_id = 1;
+}
+
+message OrdenRomperAcuerdoComercial {
+  string faccion_a_id = 1;
+  string faccion_b_id = 2;
+}
+
+// Administración: fija el catálogo de las misiones únicas (JSON entero en texto: `{ heroe, asentamiento, faccion }`, como el que da `GET /v1/admin/misiones/unicas`). Solo una sesión de administración.
+// No se puede quitar ninguna misión del catálogo vigente ni cambiarla de dueño.
+message OrdenFijarMisionesUnicas {
+  string catalogo = 1;
 }
 
 message OrdenSacarDelAlmacenPersonal {
@@ -1328,6 +1385,21 @@ message OrdenSoltarCaravana {
   string ejercito_id = 1;
   string caravana_id = 2;
   string heroe_id = 3;
+}
+
+// Un cargo de la plaza de origen (Gobernador, Tesorero o Maestro de Caravanas) manda volver a casa a una caravana comercial (2026-12-11). Aparcada en otra plaza, sale ya; adjunta a una columna,
+// el Líder responde con `responder_llamada_de_caravana` (y si es quien llama, se entrega sin preguntar). Rechazos: `caravana.ya_en_casa`, `caravana.en_ruta`, `caravana.llamada_pendiente`,
+// `caravana.no_es_comercial`, `no_autorizado`.
+message OrdenLlamarCaravanaACasa {
+  string heroe_id = 1;       // el héroe de la cuenta que tiene el cargo
+  string caravana_id = 2;
+}
+
+// El Líder de la columna contesta a la llamada a casa de una caravana adjunta (2026-12-11): `entregar` la manda a casa; `false`, sigue con ella. Sin contestar en 30 s se entrega.
+message OrdenResponderLlamadaDeCaravana {
+  string heroe_id = 1;       // el Líder
+  string caravana_id = 2;
+  bool entregar = 3;
 }
 
 message OrdenUnirseABatalla {
@@ -1652,6 +1724,18 @@ message Orden {
     OrdenAnadirMercenarioACaravana anadir_mercenario_a_caravana = 237;
     OrdenQuitarMercenarioDeCaravana quitar_mercenario_de_caravana = 238;
     OrdenEntrarEnCaravana entrar_en_caravana = 239;
+    OrdenQuitarCarroCaravana quitar_carro_caravana = 240;
+    OrdenAsignarCarroLibre asignar_carro_libre = 241;
+    OrdenDestruirCarroLibre destruir_carro_libre = 242;
+    OrdenDisolverCaravana disolver_caravana = 243;
+    OrdenProponerAcuerdoComercial proponer_acuerdo_comercial = 244;
+    OrdenRomperAcuerdoComercial romper_acuerdo_comercial = 245;
+    OrdenVolverABase volver_a_base = 246;
+    OrdenFijarMisionesUnicas fijar_misiones_unicas = 247;
+    OrdenLlamarCaravanaACasa llamar_caravana_a_casa = 210;
+    OrdenResponderLlamadaDeCaravana responder_llamada_de_caravana = 211;
+    OrdenResponderMudanzaAlFundar responder_mudanza_al_fundar = 250;
+    OrdenCancelarFundacionPendiente cancelar_fundacion_pendiente = 251;
   }
   reserved 146;
   reserved "aparcar_caravana";

@@ -420,7 +420,7 @@ fn los_ciudadanos_de_la_columna_pasan_a_residir_en_la_plaza_que_fundan_y_sin_nin
     let plaza = e.ok("gus", Comando::Fundar { ejercito: col }).creadas[0];
     assert_eq!(e.residencia(gus), Some(Residencia::Asentamiento(plaza as u32)));
     assert_eq!(e.residencia(ana), Some(Residencia::Campamento(0)), "quien no es de la Facción no funda");
-    assert_eq!(e.n.heroe(gus).unwrap().residencia_cambiada_en, None, "fundar no es una mudanza: no estampa el cooldown");
+    assert_eq!(e.n.heroe(gus).unwrap().residencia_cambiada_en, Some(0), "fundar es una mudanza (2026-12-11): estampa el cooldown");
     // Q8: cuentan todos los residentes.
     assert_eq!(e.n.ciudadanos_de(plaza), 1);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
@@ -519,7 +519,7 @@ fn la_politica_viaja_en_la_foto() {
     let e = guion(m, &|e, ms| e.avanzar(ms));
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN79");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.politica.clone(), s.hash()), (e.n.estado().politica.clone(), e.n.hash_estado()));
     // Una sola: Micenas, que ana creó y dejó sin plaza ni relaciones, se borró (2026-11-29), y la foto lo conserva.

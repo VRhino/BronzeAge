@@ -91,7 +91,13 @@ pub enum ErrorCaravana {
     /// El almacén no tiene el coste.
     SinRecursos,
     CarroInexistente,
+    /// La plaza no tiene ese carro libre.
+    CarroLibreInexistente,
     CarroYaTieneAnimal,
+    /// La caravana lleva carga: no se le quita un carro ni se disuelve.
+    ConCarga,
+    /// La caravana aún tiene carros: no se disuelve.
+    ConCarros,
     /// Las dos caravanas no son distintas o no son del mismo origen.
     OrigenDistinto,
     /// Capacidad 0: ningún carro con animal.
@@ -418,6 +424,37 @@ impl Caravana {
         }
         if self.estado != EstadoCaravana::Disponible {
             return Err(ErrorCaravana::NoDisponible);
+        }
+        Ok(())
+    }
+
+    /// Quita el carro `indice` (con su animal) de una comercial `disponible` y sin carga: la plaza lo guarda libre. La caravana puede quedarse sin carros.
+    pub fn quitar_carro(&mut self, indice: usize) -> Result<Carro, ErrorCaravana> {
+        self.exigir_disponible_comercial()?;
+        if !self.contenido.is_empty() {
+            return Err(ErrorCaravana::ConCarga);
+        }
+        if indice >= self.carros.len() {
+            return Err(ErrorCaravana::CarroInexistente);
+        }
+        Ok(self.carros.remove(indice))
+    }
+
+    /// Monta un carro libre en una comercial `disponible`. Sin coste ni comprobación de cupo: el carro libre ya contaba.
+    pub fn recibir_carro(&mut self, carro: Carro) -> Result<(), ErrorCaravana> {
+        self.exigir_disponible_comercial()?;
+        self.carros.push(carro);
+        Ok(())
+    }
+
+    /// Una comercial `disponible`, sin carros ni carga, es la única que se puede disolver.
+    pub fn exigir_disolvible(&self) -> Result<(), ErrorCaravana> {
+        self.exigir_disponible_comercial()?;
+        if !self.carros.is_empty() {
+            return Err(ErrorCaravana::ConCarros);
+        }
+        if !self.contenido.is_empty() {
+            return Err(ErrorCaravana::ConCarga);
         }
         Ok(())
     }
@@ -1284,6 +1321,35 @@ mod pruebas {
         assert_eq!(mover_carro(&mut a, &mut b, 0), Err(ErrorCaravana::NoDisponible));
         let mut gemela = a.clone();
         assert_eq!(mover_carro(&mut a, &mut gemela, 0), Err(ErrorCaravana::OrigenDistinto), "distintas: mismo id no vale");
+    }
+
+    #[test]
+    fn quitar_y_recibir_carros_exigen_disponible_y_quitar_ademas_sin_carga() {
+        let mut c = con(&[(TipoCarro::Basico, Some(Animal::Buey)), (TipoCarro::Reforzado, None)]);
+        assert_eq!(c.quitar_carro(7), Err(ErrorCaravana::CarroInexistente));
+        c.contenido.insert(Recurso::Madera, 1_000);
+        assert_eq!(c.quitar_carro(0), Err(ErrorCaravana::ConCarga));
+        c.contenido.clear();
+        assert_eq!(c.quitar_carro(0), Ok(Carro { tipo: TipoCarro::Basico, animal: Some(Animal::Buey) }), "con su animal");
+        assert_eq!(c.quitar_carro(0).map(|k| k.tipo), Ok(TipoCarro::Reforzado));
+        assert!(c.carros.is_empty(), "puede quedarse sin carros");
+        let libre = Carro { tipo: TipoCarro::Basico, animal: None };
+        c.recibir_carro(libre).unwrap();
+        assert_eq!(c.carros, vec![libre]);
+        c.estado = Preparando;
+        assert_eq!((c.quitar_carro(0), c.recibir_carro(libre)), (Err(ErrorCaravana::NoDisponible), Err(ErrorCaravana::NoDisponible)));
+    }
+
+    #[test]
+    fn solo_se_disuelve_la_comercial_disponible_sin_carros_ni_carga() {
+        let mut c = con(&[]);
+        assert_eq!(c.exigir_disolvible(), Ok(()));
+        c.contenido.insert(Recurso::Madera, 1_000);
+        assert_eq!(c.exigir_disolvible(), Err(ErrorCaravana::ConCarga));
+        c.carros.push(Carro { tipo: TipoCarro::Basico, animal: None });
+        assert_eq!(c.exigir_disolvible(), Err(ErrorCaravana::ConCarros));
+        c.estado = Preparando;
+        assert_eq!(c.exigir_disolvible(), Err(ErrorCaravana::NoDisponible));
     }
 
     #[test]

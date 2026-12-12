@@ -11,15 +11,30 @@ use super::*;
 use crate::economia::Mapa;
 use crate::estado::{Asentamiento, Forja};
 use asentamiento::pueblos::Cultivo;
-use base::Instante;
+use crate::estado::{SucesoMilitar, PRIO_LLEGADA};
+use crate::estado_fundacion::{entidad_fundacion_pendiente, FundacionPendiente};
+use base::{Instante, Punto};
 use militar::columna::TipoColumna;
 use mundo::Mundo;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use territorio::{Disco, DistanciasDeFundacion, Motivo, Terreno, Viabilidad};
 
 /// Muestras de la fertilidad de una zona (`SITIO.muestrasFertilidad`). Va fija en el código porque sus direcciones son una tabla de enteros (el paso
 /// tiene que ser determinista en cualquier máquina); una prueba comprueba que es la del documento.
 pub(super) const MUESTRAS_FERTILIDAD: usize = 40;
+
+/// Lo que dan de plazo los fundadores que residen en una plaza para decir si se mudan a la nueva (Víctor, 2026-12-11): 60 s.
+const PLAZO_DE_MUDANZA: Instante = 60_000;
+
+/// Lo que valida [`Nucleo::preparar_fundacion`] y necesita [`Nucleo::fundar_ya`].
+struct FundacionValida {
+    caravana: u64,
+    punto: Punto,
+    faccion: u32,
+    fundadores: Vec<u64>,
+    /// Las plazas que tenía la Facción: la primera no da experiencia.
+    tiene: usize,
+}
 
 /// `ZONA_INFLUENCIA.segmentosPoligono`: los lados del polígono de la zona que se enseña (`Asentamiento.zona`).
 fn lados_del_poligono() -> usize {
@@ -41,8 +56,8 @@ pub(crate) struct Geografia {
 }
 
 impl Geografia {
-    pub(crate) fn de(mundo: Arc<Mundo>) -> Self {
-        Self { mapa: Mapa::de(&mundo), alijos: super::alijos::AlijosDelMundo::de(&mundo), cauces: super::rios::Cauces::de(&mundo), mundo }
+    pub(crate) fn de(mundo: Arc<Mundo>, monedas_de_un_trigo: i64) -> Self {
+        Self { mapa: Mapa::de(&mundo), alijos: super::alijos::AlijosDelMundo::de(&mundo, monedas_de_un_trigo), cauces: super::rios::Cauces::de(&mundo), mundo }
     }
 
     /// ¿Entraría en el cauce que se ve algo de `radio` levantado en `p`? (`ORILLA_RIO`, Economia_Construccion §14.3, decisión del autor del
@@ -373,6 +388,8 @@ impl Nucleo {
                 Ok(None)
             }
             Comando::Fundar { ejercito } => self.fundar(t, p, *ejercito),
+            Comando::ResponderMudanzaAlFundar { heroe, mudarse } => self.responder_mudanza(t, p, *heroe, *mudarse),
+            Comando::CancelarFundacionPendiente { heroe } => self.cancelar_fundacion_pendiente(t, p, *heroe),
             Comando::FijarNivelAsentamiento { asentamiento, nivel } => {
                 existe(self, *asentamiento)?;
                 let (actual, max_nivel) = (self.estado.asentamientos[asentamiento].nivel(), self.estado.reglas.territorio.techos.len() as u32);
@@ -440,21 +457,120 @@ impl Nucleo {
         }
     }
 
-    /// `fundar` (Doc 1.8): el titular, con la caravana enganchada, funda donde está la columna.
+    /// `fundar` (Doc 1.8): el titular, con la caravana enganchada, funda donde está la columna. Si algún fundador reside en una plaza no funda aún (Víctor, 2026-12-11): la columna queda parada
+    /// hasta 60 s esperando que cada uno de ellos diga si se muda a la plaza nueva (`fundacion.en_mudanza`); funda cuando todos han contestado o al vencer el plazo
+    /// ([`Nucleo::cerrar_fundacion_pendiente`]). Si no, funda al instante y se mudan todos.
     fn fundar(&mut self, t: Instante, p: &Peticion, ejercito: u64) -> Result<Option<u64>, Respuesta> {
         let v = self.estado.version;
-        let Some(geo) = &self.geografia else { return Err(Respuesta::rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado", v)) };
         let Some(e) = self.estado.ejercitos.get(&ejercito) else { return Err(Respuesta::rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(ejercito), v)) };
         if !self.manda_columna(p, e, true) {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "la columna no es tuya", v));
+        }
+        let f = self.preparar_fundacion(t, ejercito)?;
+        let preguntas: BTreeMap<u64, Option<bool>> = f.fundadores.iter().filter(|&&h| self.reside_en_plaza(h)).map(|&h| (h, None)).collect();
+        if preguntas.is_empty() {
+            return Ok(Some(self.fundar_ya(t, ejercito, f, &preguntas)));
+        }
+        if self.estado.ejercitos[&ejercito].marchando() {
+            self.detener(ejercito, t);
+        }
+        let vence = t + PLAZO_DE_MUDANZA;
+        self.estado.fundacion.pendientes.insert(ejercito, FundacionPendiente { vence, preguntas: preguntas.clone() });
+        let clave = self.estado.generaciones.clave(entidad_fundacion_pendiente(ejercito));
+        self.estado.cola.programar(vence, PRIO_LLEGADA, clave, Carga::Militar(SucesoMilitar::VenceMudanza));
+        self.tr.tocar(Clase::Ejercito, ejercito);
+        self.tr.tocar_todos(Clase::Heroe, preguntas.keys().copied());
+        let punto = Some(self.estado.ejercitos[&ejercito].posicion_en(t));
+        self.tr.emitir(&self.estado, EventoNucleo { ejercitos: vec![ejercito], heroes: f.fundadores, punto, ..EventoNucleo::nuevo("fundacion.mudanza_pendiente", t, vec![("ejercito", ejercito as i64), ("vence", vence)]) });
+        Ok(None)
+    }
+
+    /// Un fundador de la columna contesta a su aviso de mudanza (`responderMudanzaAlFundar`). Contestar lo mismo otra vez no cambia nada. Con la última respuesta se funda en ese instante.
+    fn responder_mudanza(&mut self, t: Instante, p: &Peticion, heroe: u64, mudarse: bool) -> Result<Option<u64>, Respuesta> {
+        self.autorizar_heroe(p, heroe, true)?;
+        let v = self.estado.version;
+        let Some((&ejercito, pendiente)) = self.estado.fundacion.pendientes.iter_mut().find(|(_, p)| p.preguntas.contains_key(&heroe)) else {
+            return Err(Respuesta::rechazo(rechazos::FUNDACION_SIN_PENDIENTE, "ninguna fundación te pregunta por una mudanza", v));
+        };
+        if pendiente.preguntas.insert(heroe, Some(mudarse)) == Some(Some(mudarse)) {
+            return Err(Respuesta::sin_cambios(v));
+        }
+        let completa = pendiente.preguntas.values().all(Option::is_some);
+        self.tr.tocar(Clase::Heroe, heroe);
+        if completa {
+            self.cerrar_fundacion_pendiente(t, ejercito);
+        }
+        Ok(None)
+    }
+
+    /// El Líder cancela la fundación pendiente de su columna: no se funda y la caravana sigue enganchada.
+    fn cancelar_fundacion_pendiente(&mut self, t: Instante, p: &Peticion, heroe: u64) -> Result<Option<u64>, Respuesta> {
+        self.autorizar_heroe(p, heroe, true)?;
+        let v = self.estado.version;
+        let Some(ejercito) = self.estado.ejercito_de_heroe(heroe).filter(|e| self.estado.fundacion.pendientes.contains_key(e)) else {
+            return Err(Respuesta::rechazo(rechazos::FUNDACION_SIN_PENDIENTE, "tu columna no tiene una fundación pendiente", v));
+        };
+        if self.estado.ejercitos[&ejercito].columna.lider != heroe {
+            return Err(Respuesta::rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder cancela la fundación", v));
+        }
+        let pendiente = self.quitar_fundacion_pendiente(ejercito).expect("estaba pendiente");
+        self.tr.emitir(&self.estado, EventoNucleo { ejercitos: vec![ejercito], heroes: pendiente.preguntas.into_keys().collect(), ..EventoNucleo::nuevo("fundacion.cancelada", t, vec![("ejercito", ejercito as i64), ("heroe", heroe as i64)]) });
+        Ok(None)
+    }
+
+    /// Vence el plazo de la mudanza (`SucesoMilitar::VenceMudanza`): funda con lo contestado hasta ahora.
+    pub(super) fn vence_mudanza(&mut self, ejercito: u64, t: Instante) {
+        if self.estado.fundacion.pendientes.get(&ejercito).is_some_and(|p| p.vence <= t) {
+            self.cerrar_fundacion_pendiente(t, ejercito);
+        }
+    }
+
+    /// Saca la fundación pendiente de `ejercito` (su plazo queda descartado) y avisa a la columna y a los héroes a quienes se preguntaba.
+    fn quitar_fundacion_pendiente(&mut self, ejercito: u64) -> Option<FundacionPendiente> {
+        let pendiente = self.estado.fundacion.pendientes.remove(&ejercito)?;
+        self.estado.generaciones.subir(entidad_fundacion_pendiente(ejercito));
+        if self.estado.ejercitos.contains_key(&ejercito) {
+            self.tr.tocar(Clase::Ejercito, ejercito);
+        }
+        self.tr.tocar_todos(Clase::Heroe, pendiente.preguntas.keys().copied());
+        Some(pendiente)
+    }
+
+    /// Cierra la fundación pendiente: la valida otra vez, con lo que haya cambiado en estos segundos, y funda; si ya no se puede (otro fundó cerca, cap alcanzado, la columna o la caravana ya
+    /// no están, batalla...) no funda y lo dice con `fundacion.no_fundada` y el código del motivo.
+    fn cerrar_fundacion_pendiente(&mut self, t: Instante, ejercito: u64) {
+        let Some(pendiente) = self.quitar_fundacion_pendiente(ejercito) else { return };
+        match self.preparar_fundacion(t, ejercito) {
+            Ok(f) => {
+                self.fundar_ya(t, ejercito, f, &pendiente.preguntas);
+            }
+            Err(r) => {
+                let Resultado::Rechazada { codigo, .. } = r.resultado else { unreachable!("preparar_fundacion solo rechaza") };
+                let valores = vec![("motivo", crate::estado::Dato::Texto(codigo.to_owned()))];
+                self.tr.emitir(&self.estado, EventoNucleo { ejercitos: vec![ejercito], heroes: pendiente.preguntas.into_keys().collect(), valores, ..EventoNucleo::nuevo("fundacion.no_fundada", t, vec![("ejercito", ejercito as i64)]) });
+            }
+        }
+    }
+
+    fn reside_en_plaza(&self, heroe: u64) -> bool {
+        self.heroe(heroe).is_some_and(|h| matches!(h.heroe.residencia, Some(militar::heroe::Residencia::Asentamiento(_))))
+    }
+
+    /// Todo lo que pide fundar con la columna salvo mandarla: la caravana, los fundadores (Fundacion_Y_Refundacion §5.2: el Líder primero, luego el titular y los demás de la columna en su
+    /// orden, solo los ciudadanos de su Facción y hasta `maxJugadoresFundacionGrupal`), el cap de la Facción y el sitio. No toca nada.
+    fn preparar_fundacion(&self, t: Instante, ejercito: u64) -> Result<FundacionValida, Respuesta> {
+        let v = self.estado.version;
+        let Some(geo) = &self.geografia else { return Err(Respuesta::rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado", v)) };
+        let Some(e) = self.estado.ejercitos.get(&ejercito) else { return Err(Respuesta::rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(ejercito), v)) };
+        if e.en_batalla {
+            return Err(Respuesta::rechazo(rechazos::BATALLA_BLOQUEADO, "la columna está en una batalla", v));
         }
         let Some(caravana) = self.estado.fundacion.de_columna(ejercito) else {
             return Err(Respuesta::rechazo(rechazos::SIN_CARAVANA, "la columna no lleva una Caravana de Fundación", v));
         };
         let (punto, lider) = (e.posicion_en(t), e.columna.lider);
         let faccion = e.columna.faccion.ok_or_else(|| Respuesta::rechazo(rechazos::FUNDACION_SIN_FACCION, "una columna sin Facción no funda", v))?;
-        // Los fundadores (Fundacion_Y_Refundacion §5.2): el Líder primero, luego el titular y los demás de la columna en su orden, solo los ciudadanos de su Facción y hasta
-        // `maxJugadoresFundacionGrupal`. Con el Líder delante, el recorte nunca lo deja fuera (y es el Gobernador de oficio, 5E-3).
+        // Con el Líder delante, el recorte nunca lo deja fuera.
         let titular = self.estado.fundacion.caravanas.get(&caravana).map(|c| c.titular);
         let mut orden = Self::participantes_de(e);
         orden.sort_by_key(|&h| (h != lider, Some(h) != titular));
@@ -467,7 +583,6 @@ impl Nucleo {
             return Err(Respuesta::rechazo(rechazos::FUNDACION_SIN_FUNDADORES, "ningún héroe de la columna es ciudadano de su Facción", v));
         }
         let cap = politica::nivel::cap_fundacion(&self.estado.reglas.economia.politica.nivel, self.nivel_de_faccion(faccion)) as usize;
-        let r = &self.estado.reglas.territorio;
         let tiene = self.plazas_de(faccion).count();
         if tiene >= cap {
             return Err(Respuesta::rechazo(rechazos::CAP_ALCANZADO, format!("la Facción tiene {tiene} plazas y su cap es {cap}"), v));
@@ -475,7 +590,15 @@ impl Nucleo {
         if let Err(m) = self.validar_fundacion(geo, punto) {
             return Err(Respuesta::rechazo(m.codigo(), format!("no se puede fundar en ({}, {})", punto.x, punto.y), v));
         }
-        let radio = r.radio_inicial;
+        Ok(FundacionValida { caravana, punto, faccion, fundadores, tiene })
+    }
+
+    /// Levanta la plaza que validó [`Nucleo::preparar_fundacion`] y devuelve su id. `respuestas` son las de los fundadores a quienes se preguntó: quien dijo sí se muda a ella, aunque estuviera
+    /// dentro del enfriamiento de residencia, y eso abre un enfriamiento nuevo; quien dijo no o no contestó sigue viviendo donde vivía, con sus cargos. Los que no estaban en una plaza
+    /// (campamento o sin residencia) se mudan sin preguntar: en un campamento no hay cargos que perder. La plaza nace sin Gobernador: solo lo nombra el Rey.
+    fn fundar_ya(&mut self, t: Instante, ejercito: u64, f: FundacionValida, respuestas: &BTreeMap<u64, Option<bool>>) -> u64 {
+        let FundacionValida { caravana, punto, faccion, fundadores, tiene } = f;
+        let radio = self.estado.reglas.territorio.radio_inicial;
         let id = self.estado.siguiente_id;
         self.estado.siguiente_id += 1;
         let eco = &self.estado.reglas.economia.datos;
@@ -483,27 +606,26 @@ impl Nucleo {
         // Su ciudad nace con los mismos edificios iniciales que la economía (ids 0..=viviendas+1).
         let urbe = crate::urbanismo::Urbe::fundar(&self.estado.reglas.economia, self.semilla, id);
         let nombre = self.nombre_de_ciudad_libre(id);
-        self.estado.asentamientos.insert(id, Asentamiento { id, faccion, posicion: punto, fundado_en: t, radio, parcelas: BTreeSet::new(), version: 0, economia, urbe, protegida_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: nombre.clone(), capital_de: None, de_la_faccion_desde: t, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores: Vec::new(), forja: Forja::de_partida(&self.estado.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
+        self.estado.asentamientos.insert(id, Asentamiento { id, faccion, posicion: punto, fundado_en: t, radio, parcelas: BTreeSet::new(), version: 0, economia, urbe, protegida_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: nombre.clone(), capital_de: None, de_la_faccion_desde: t, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores, forja: Forja::de_partida(&self.estado.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
         self.situar_plaza(id, punto, faccion);
         self.proteger_al_fundar(id, t);
         self.programar_minuto(id, t + base::MS_POR_MINUTO);
         self.programar_bandidos_de_plaza(id, t);
         self.gastar_fundacion(caravana);
         self.tr.tocar(Clase::Ejercito, ejercito);
-        // Pasan a residir en ella (dejan la plaza o el campamento donde vivieran; su campamento se traslada con ellos). No es una orden suya: no cuenta para el cooldown de residencia.
+        // Pasan a residir en ella (dejan la plaza o el campamento donde vivieran; su campamento se traslada con ellos) los que no tenían plaza y los que dijeron que sí, y la mudanza abre
+        // su enfriamiento de residencia (Víctor, 2026-12-11).
+        let fundadores = self.estado.asentamientos[&id].fundadores.clone();
         for &h in &fundadores {
-            self.mudar_de_residencia(h, Some(militar::heroe::Residencia::Asentamiento(id as u32)));
+            let se_muda = match respuestas.get(&h) {
+                Some(&respuesta) => respuesta.unwrap_or(false),
+                None => !self.reside_en_plaza(h),
+            };
+            if se_muda {
+                self.mudar_de_residencia(h, Some(militar::heroe::Residencia::Asentamiento(id as u32)));
+                self.heroe_mut(h).residencia_cambiada_en = Some(t);
+            }
         }
-        // 5E-3 (decisión del autor, 2026-10-25): quien funda, el Líder de la columna, es su Gobernador de oficio (Doc 2.2); el Rey puede cambiarlo después. El cargo pide residir en la
-        // plaza (Q4), así que solo si es fundador. Decidido por el autor (2026-10-26): el Líder siempre lo es, porque la columna es de una sola Facción y nadie entra ni sale de una Facción
-        // yendo en un ejército; solo la herramienta de administración `FijarFaccionDeHeroe` puede dejar un Líder de otra Facción, y entonces la plaza nace sin Gobernador.
-        let gobernador = fundadores.contains(&lider);
-        let plaza = self.estado.asentamientos.get_mut(&id).expect("recién fundada");
-        if gobernador {
-            plaza.cargos.fijar(asentamiento::Cargo::Gobernador, Some(lider));
-        }
-        // 5H (5B-9): quiénes la fundaron, en su orden; dejan de serlo al mudarse (`mudar_de_residencia`).
-        plaza.fundadores = fundadores;
 
         self.tr.tocar(Clase::Asentamiento, id);
         self.tr.emitir(&self.estado, EventoNucleo {
@@ -516,16 +638,11 @@ impl Nucleo {
             valores: if nombre.is_empty() { vec![] } else { vec![("nombre", crate::estado::Dato::Texto(nombre))] },
             ..Default::default()
         });
-        if gobernador {
-            let (datos, valores) = (vec![("asentamiento", id as i64), ("faccion", i64::from(faccion)), ("heroe", lider as i64)], vec![("cargo", crate::estado::Dato::Texto(asentamiento::Cargo::Gobernador.clave().to_owned()))]);
-            self.tr.emitir(&self.estado, EventoNucleo { valores, asentamientos: vec![id], ..EventoNucleo::nuevo("cargo.local_asignado", t, datos) });
-        }
         self.entrar_al_fundar(t, ejercito, id);
         self.asegurar_tablon(t, Dueno::Asentamiento(id));
         self.asegurar_tablon(t, Dueno::Faccion(faccion));
         self.avance(t, Dueno::Faccion(faccion), "fundaciones", 1);
-        // H18 (Misiones §3, 2026-11-22): cada fundador, los de la columna que pasan a residir en ella.
-        let fundadores = self.estado.asentamientos[&id].fundadores.clone();
+        // H18 (Misiones §3, 2026-11-22): cada fundador, se mude o no.
         self.avance_de_heroes(t, &fundadores, "fundaciones", 1);
         self.misiones_con_plaza_de_faccion(t, faccion);
         self.mirar_misiones(t, Dueno::Faccion(faccion));
@@ -536,12 +653,12 @@ impl Nucleo {
         self.dar_experiencia_por(t, faccion, politica::nivel::Hecho::Fundacion { primera: tiene == 0 }, super::experiencia::motivo::FUNDACION);
         self.dar_prestigio(t, faccion, self.estado.reglas.economia.politica.prestigio.fundacion, super::prestigio::motivo::FUNDACION);
         self.contactos_nuevos(id, t);
-        Ok(Some(id))
+        id
     }
 
     /// La columna que funda entra en la plaza que acaba de levantar (Fundacion_Y_Refundacion §5.5, decisión del autor del 2026-11-02), como lo haría a su puerta: una
     /// columna de un solo héroe entra con `entrarEnAsentamiento`; un ejército o una columna con compañía se desarma y cada héroe entra como lo haría solo (como `guarnecer`).
-    /// Los fundadores entran en su residencia (la tropa al campamento, el carro se queda con el héroe); quien la plaza no deja entrar se queda fuera con su columna.
+    /// Los que se mudaron entran en su residencia (la tropa al campamento, el carro se queda con el héroe); los demás, de visita si la plaza les deja; quien no puede entrar se queda fuera con su columna.
     fn entrar_al_fundar(&mut self, t: Instante, ejercito: u64, plaza: u64) {
         let Some(e) = self.estado.ejercitos.get(&ejercito) else { return };
         let heroes = Self::participantes_de(e);

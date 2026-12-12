@@ -593,6 +593,8 @@ impl Ctx<'_> {
                 Comando::UnirseAEjercito { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)?, escuadras: self.escuadras(&o.escuadron_ids)?, carga: vec![] }
             }
             Cuerpo::UnirseEnCampo(o) => Comando::UnirseEnCampo { heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)? },
+            Cuerpo::ResponderMudanzaAlFundar(o) => Comando::ResponderMudanzaAlFundar { heroe: self.heroe(&o.heroe_id)?, mudarse: o.mudarse },
+            Cuerpo::CancelarFundacionPendiente(o) => Comando::CancelarFundacionPendiente { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::ResponderPeticionDeUnion(o) => {
                 Comando::ResponderPeticionDeUnion { heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)?, solicitante: self.heroe(&o.solicitante_id)?, aceptar: o.aceptar }
             }
@@ -807,6 +809,10 @@ impl Ctx<'_> {
             Cuerpo::MoverCarroCaravana(o) => {
                 Comando::MoverCarro { de: self.caravana(&o.desde_caravana_id)?, a: self.caravana(&o.hacia_caravana_id)?, carro: self.entero_u32(o.carro_indice, "índice de carro")? }
             }
+            Cuerpo::QuitarCarroCaravana(o) => Comando::QuitarCarro { caravana: self.caravana(&o.caravana_id)?, carro: self.entero_u32(o.carro_indice, "índice de carro")? },
+            Cuerpo::AsignarCarroLibre(o) => Comando::AsignarCarroLibre { caravana: self.caravana(&o.caravana_id)?, carro: self.entero_u32(o.carro_indice, "índice de carro")? },
+            Cuerpo::DestruirCarroLibre(o) => Comando::DestruirCarroLibre { asentamiento: self.plaza(&o.asentamiento_id)?, carro: self.entero_u32(o.carro_indice, "índice de carro")? },
+            Cuerpo::DisolverCaravana(o) => Comando::DisolverCaravana { caravana: self.caravana(&o.caravana_id)? },
             Cuerpo::ReservarCaravana(o) => Comando::ReservarCaravana { caravana: self.caravana(&o.caravana_id)?, reservada: o.reservada },
             Cuerpo::RenombrarCaravana(o) => Comando::RenombrarCaravana { caravana: self.caravana(&o.caravana_id)?, nombre: o.nombre.clone() },
             Cuerpo::PrepararCaravana(o) => {
@@ -857,8 +863,10 @@ impl Ctx<'_> {
             Cuerpo::EntrarEnPueblo(o) => Comando::EntrarEnPueblo { pueblo: self.pueblo(&o.pueblo_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::SalirDePueblo(o) => Comando::SalirDePueblo { pueblo: self.pueblo(&o.pueblo_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::VaciarCarro(o) => Comando::VaciarCarro { heroe: self.heroe(&o.heroe_id)? },
+            Cuerpo::VolverABase(o) => Comando::VolverABase { heroe: self.heroe(&o.heroe_id)? },
 
             // ── Administración ──
+            Cuerpo::FijarMisionesUnicas(o) => Comando::FijarMisionesUnicas { catalogo: o.catalogo.clone() },
             Cuerpo::Administracion(o) => {
                 if !admin {
                     return Err(self.no(rechazos::NO_AUTORIZADO, "solo una sesión de administración da órdenes de administración"));
@@ -901,6 +909,8 @@ impl Ctx<'_> {
             Cuerpo::DeclararGuerra(o) => Comando::DeclararGuerra { heroe: self.mi_heroe()?, a: self.faccion(&o.faccion_a_id)?, b: self.faccion(&o.faccion_b_id)? },
             Cuerpo::ProponerPaz(o) => Comando::ProponerPaz { heroe: self.mi_heroe()?, relacion: self.relacion(&o.relacion_id)?, faccion: self.faccion(&o.faccion_id)? },
             Cuerpo::RomperRelacion(o) => Comando::RomperRelacion { heroe: self.mi_heroe()?, relacion: self.relacion(&o.relacion_id)?, iniciador: self.faccion(&o.iniciador_faccion_id)? },
+            Cuerpo::ProponerAcuerdoComercial(o) => Comando::ProponerAcuerdoComercial { heroe: self.mi_heroe()?, a: self.faccion(&o.faccion_a_id)?, b: self.faccion(&o.faccion_b_id)? },
+            Cuerpo::RomperAcuerdoComercial(o) => Comando::RomperAcuerdoComercial { heroe: self.mi_heroe()?, a: self.faccion(&o.faccion_a_id)?, b: self.faccion(&o.faccion_b_id)? },
             Cuerpo::RebelionVasallo(o) => Comando::RebelionVasallo { heroe: self.mi_heroe()?, relacion: self.relacion(&o.relacion_id)? },
             Cuerpo::AdmitirOtrasFacciones(o) => Comando::AdmitirOtrasFacciones { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, admitir: o.admitir },
             Cuerpo::AlternarReabastecerAliados(o) => Comando::AlternarReabastecerAliados { asentamiento: self.plaza(&o.asentamiento_id)?, permitido: o.permitido },
@@ -1007,6 +1017,8 @@ impl Ctx<'_> {
             Cuerpo::ReclamarCaravana(o) => {
                 Comando::ReclamarCaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)?, politica: self.politica_o_rechazar(o.politica_de_union.as_deref())? }
             }
+            Cuerpo::LlamarCaravanaACasa(o) => Comando::LlamarCaravanaACasa { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)? },
+            Cuerpo::ResponderLlamadaDeCaravana(o) => Comando::ResponderLlamadaDeCaravana { heroe: self.heroe(&o.heroe_id)?, caravana: self.caravana(&o.caravana_id)?, entregar: o.entregar },
             Cuerpo::SoltarCaravana(o) => Comando::SoltarCaravana { ejercito: self.ejercito(&o.ejercito_id)?, caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)? },
         })
     }

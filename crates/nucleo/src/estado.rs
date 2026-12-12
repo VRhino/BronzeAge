@@ -355,7 +355,15 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// cobertura de 15 minutos; el carro de acarreo guarda su última salida; los cargos ya no llevan Sacerdote. BAN74 y anteriores ya no se leen.
 /// BAN76: BAN75 con las peticiones del playtest del 2026-12-07 (entrada 87): el pueblo extractor y la aldea guardan su nombre; la caravana, los mercenarios que van en ella
 /// (`escolta_mercenarios`), y la ubicación de un héroe puede ser una caravana. BAN75 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN76";
+/// BAN77: BAN76 con comercio y caravanas (2026-12-11, entrada 90): la orden de mercado guarda lo que tiene apartado y puede estar cancelada; los carros libres de cada plaza; los
+/// acuerdos comerciales entre Facciones y su propuesta. BAN76 y anteriores ya no se leen.
+/// BAN78: BAN77 con el instante de «volver a la base» del héroe, la mejora en cola de un edificio y el catálogo de misiones únicas de la partida
+/// (2026-12-11, entrada 91). BAN77 y anteriores ya no se leen.
+/// BAN79: BAN78 con las llamadas a casa de las caravanas comerciales sin contestar (`EstadoComercio::llamadas`: por cada caravana adjunta, quién la llamó y cuándo vence la
+/// pregunta al Líder) y las fundaciones pendientes de mudanza (`EstadoFundacion::pendientes`, tras los fondos de refundación: por columna, el plazo y la respuesta de cada
+/// fundador que reside en una plaza), con sus plazos `SucesoMilitar::{CaducaLlamada, VenceMudanza}` en la cola (2026-12-11). `Asentamiento::fundadores` ya no se vacía al mudarse.
+/// BAN78 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN79";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -409,7 +417,7 @@ pub struct ReglasEconomia {
     pub politica: Arc<politica::Reglas>,
     /// El catálogo de tecnologías, las Eras, los Aedas y los logros (Tecnologia_Aedas; crate `tecnologia`). Sus bloques ya entran en la huella con los militares.
     pub tecnologia: Arc<tecnologia::Reglas>,
-    /// El catálogo de misiones (`MISIONES` de Misiones.md, mecánica 49).
+    /// El catálogo inicial de misiones únicas (`MISIONES` de Misiones.md, mecánica 49); el vigente es `EstadoMisiones::catalogo`.
     pub misiones: Arc<crate::misiones::Reglas>,
     /// Los puntos de participación (`PARTICIPACION` de Participacion.md, mecánica 54).
     pub participacion: Arc<crate::participacion::Reglas>,
@@ -614,8 +622,8 @@ pub struct Asentamiento {
     pub almacen_cerrado_a_ciudadanos: bool,
     /// El Gobernador o un General cerró a los ciudadanos que no residen en ella el reclutar escuadras nuevas (`cerrarReclutamientoACiudadanos`, 2026-11-10; BAN61): solo reponen.
     pub reclutamiento_cerrado_a_ciudadanos: bool,
-    /// `heroesFundadoresIds` (5H, 5B-9): quienes la fundaron y siguen residiendo en ella, en su orden (el Líder primero). Quien se muda deja de serlo y la conquista la deja sin ninguno, como en
-    /// el TypeScript; el traslado de una Facción no los toca (la plaza se va con ellos).
+    /// `heroesFundadoresIds` (5H, 5B-9): quienes la fundaron, en su orden (el Líder primero), residan en ella o no: desde el 2026-12-11 «fundador» es solo un título y mudarse no lo quita. La
+    /// conquista la deja sin ninguno; el traslado de una Facción no los toca (la plaza se va con ellos).
     pub fundadores: Vec<u64>,
     /// La forja de su Armería para los de fuera y el fondo de su impuesto (Heroe_Y_Tropa §4.6; el fondo, Mercenarios_Por_Contrato §5.1).
     pub forja: Forja,
@@ -876,10 +884,14 @@ pub enum SucesoMilitar {
     CaducaPeticion { columna: u64 },
     /// Caduca una petición de unión a una convocatoria (la entidad es `entidad_peticion_de_convocatoria(solicitante)`).
     CaducaPeticionDeConvocatoria { convocatoria: u64 },
+    /// Vence la pregunta al Líder sobre una caravana llamada a casa (la entidad es `entidad_caravana(caravana)`): si nadie contestó, se entrega (2026-12-11).
+    CaducaLlamada,
     /// La presa de la persecución de la columna (la entidad del evento) sale del alcance de vista de quien la persigue (Movimiento_Ejercitos §7): la
     /// persecución se cancela. Es el primer instante, plan contra plan, en que la distancia pasa de `alcanceDeVista`; se reprograma cada vez que
     /// cualquiera de las dos cambia de plan. `presa_generacion` es la de la presa al calcularlo (se compara al vencer).
     PresaFueraDeVista { presa: u64, presa_generacion: u32 },
+    /// Vence el plazo de la fundación pendiente de mudanza de la columna (la entidad es `entidad_fundacion_pendiente`): funda con lo contestado hasta ahora.
+    VenceMudanza,
 }
 
 impl SucesoMilitar {
@@ -900,6 +912,8 @@ impl SucesoMilitar {
                 w.u64(presa);
                 w.u32(presa_generacion);
             }
+            SucesoMilitar::CaducaLlamada => w.u8(5),
+            SucesoMilitar::VenceMudanza => w.u8(6),
         }
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -909,6 +923,8 @@ impl SucesoMilitar {
             2 => SucesoMilitar::CaducaPeticion { columna: r.u64()? },
             3 => SucesoMilitar::CaducaPeticionDeConvocatoria { convocatoria: r.u64()? },
             4 => SucesoMilitar::PresaFueraDeVista { presa: r.u64()?, presa_generacion: r.u32()? },
+            5 => SucesoMilitar::CaducaLlamada,
+            6 => SucesoMilitar::VenceMudanza,
             _ => return Err(ErrorFormato("suceso militar desconocido")),
         })
     }
@@ -1276,6 +1292,7 @@ impl Estado {
         comercio.mercenarios.mercado = comercio::mercenarios::MercadoMercenario::nuevo(&reglas.economia.comercio.mercenarios, ahora);
         let tecnologia = tecnologia::EstadoTecnologia::nuevo(&reglas.economia.tecnologia, ahora);
         let recurrentes = crate::recurrentes::EstadoRecurrentes::nuevo(reglas.economia.recurrentes.clone(), ahora);
+        let misiones = crate::misiones::EstadoMisiones { catalogo: reglas.economia.misiones.clone(), ..Default::default() };
         Self {
             reglas,
             mundo_hash,
@@ -1307,7 +1324,7 @@ impl Estado {
             precios: None,
             precios_en: None,
             precios_rearmar: false,
-            misiones: Default::default(),
+            misiones,
             participacion: Default::default(),
             recurrentes,
             contratos: Default::default(),
@@ -1329,6 +1346,12 @@ impl Estado {
         self.militar.heroes.get(&heroe)?.columna
     }
 
+    /// La columna a la que va adjunta la caravana, si puede contestar a su llamada a casa: la caravana va `adjunta` y la columna no está apartada por una batalla.
+    pub fn columna_de_llamada(&self, caravana: u64) -> Option<u64> {
+        let k = self.comercio.caravana(caravana).filter(|k| k.estado == comercio::caravana::EstadoCaravana::Adjunta)?;
+        self.ejercitos.iter().find(|(_, e)| e.caravanas_adjuntas.contains(&k.id) && !e.en_batalla).map(|(&id, _)| id)
+    }
+
     /// La clase de la relación **activa** entre dos Facciones, en cualquier sentido (5D: la de `politica`, con su índice por par: O(log n)).
     pub fn relacion(&self, a: u32, b: u32) -> Option<Relacion> {
         self.politica.relaciones.activa_entre(a, b).map(|r| match r.tipo {
@@ -1336,6 +1359,11 @@ impl Estado {
             TipoRelacion::Vasallaje => Relacion::Vasallaje,
             TipoRelacion::Guerra => Relacion::Guerra,
         })
+    }
+
+    /// ¿Comercian las dos Facciones? Misma Facción, acuerdo comercial firmado, alianza o vasallaje (la regla de rutas, encargos y órdenes visibles de las plazas ajenas).
+    pub fn comercian(&self, a: u32, b: u32) -> bool {
+        self.politica.relaciones.comercian(a, b)
     }
 
     /// Cómo trata una plaza de la Facción `plaza` a alguien de la Facción `visitante` (sin Facción: neutral): alianza y vasallaje, en cualquier sentido, cuentan igual; la
@@ -1605,10 +1633,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN76`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN79`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN76): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN79): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1732,7 +1760,7 @@ impl Estado {
             let id = r.u64()?;
             s.ejercitos.get_mut(&id).ok_or(ErrorFormato("marcha forzada de una columna que no está"))?.columna.forzada = true;
         }
-        s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.misiones)?;
+        s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.militar)?;
         s.participacion = crate::participacion::leer(&mut r)?;
         s.recurrentes = crate::recurrentes::leer(&mut r, &s.reglas.economia.militar)?;
         s.contratos = crate::codec_contratos::leer(&mut r)?;

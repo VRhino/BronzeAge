@@ -108,6 +108,11 @@ pub enum Comando {
     DarCaravanaFundacion { ejercito: u64 },
     /// Funda una plaza donde está la columna, gastando su caravana (Doc 1.8).
     Fundar { ejercito: u64 },
+    /// Un fundador que reside en una plaza contesta al aviso de la fundación pendiente de su columna si se muda a la plaza nueva (`mudarse`) o se queda donde reside (Víctor,
+    /// 2026-12-11; código extendido 206, subcódigo 58; orden 250 del contrato). Quien no contesta en 60 s no se muda.
+    ResponderMudanzaAlFundar { heroe: u64, mudarse: bool },
+    /// El Líder cancela la fundación pendiente de su columna: no se funda ni se gasta nada (Víctor, 2026-12-11; código extendido 206, subcódigo 59; orden 251 del contrato).
+    CancelarFundacionPendiente { heroe: u64 },
     /// Sube el nivel de una plaza (y con él el techo de su zona). Solo administración; lo sustituirá el ascenso.
     FijarNivelAsentamiento { asentamiento: u64, nivel: u32 },
     /// Un edificio completado agranda la zona de su plaza (`crecimiento_por_edificio`, hasta el techo del nivel). Solo
@@ -172,6 +177,14 @@ pub enum Comando {
     AnadirAnimal { caravana: u64, carro: u32, animal: Animal },
     /// Pasa el carro `carro` (con su animal) de la caravana `de` a la caravana `a`, del mismo origen.
     MoverCarro { de: u64, a: u64, carro: u32 },
+    /// Quita el carro `carro` de una caravana comercial disponible y sin carga: queda libre en su plaza (con su animal) y sigue contando en el cupo de carros.
+    QuitarCarro { caravana: u64, carro: u32 },
+    /// Monta en una caravana comercial disponible el carro libre `carro` (su índice en los libres de la plaza de la caravana).
+    AsignarCarroLibre { caravana: u64, carro: u32 },
+    /// Destruye el carro libre `carro` de la plaza, sin devolver nada.
+    DestruirCarroLibre { asentamiento: u64, carro: u32 },
+    /// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+    DisolverCaravana { caravana: u64 },
     /// Pone o quita `reservadaManual` (fuera del reparto automático).
     ReservarCaravana { caravana: u64, reservada: bool },
     /// Le cambia el nombre a una caravana comercial (`renombrarCaravana`, 2026-11-02, pedido del autor): recortado; vacío, se queda sin nombre (se muestra su id); como mucho los
@@ -443,6 +456,8 @@ pub enum Comando {
     // ── Entrar con todo (2026-10-22). El código 117 era `FijarAcceso`, la puerta por relación, alias de `FijarPuerta` desde 5E: retirado en 5H (5E-12); el registro ya no lo lee. ──
     /// El héroe vacía el carro que trajo a su residencia en su almacén personal, hasta donde quepa; lo que no cabe se queda en el carro.
     VaciarCarro { heroe: u64 },
+    /// Vuelve al instante dentro de su residencia (plaza o campamento de mercenarios) con su columna personal, sin ir a la puerta (Movimiento_Ejercitos, volver a la base).
+    VolverABase { heroe: u64 },
     // ── Entrar en un pueblo extractor o en una avanzada (2026-10-22). ──
     /// Entra en un pueblo extractor, a su puerta y activo, si el acceso de su plaza madre se lo permite, con todo lo suyo (solo, o el ejército entero desarmándose; solo
     /// su Líder). Dentro defiende con la regla de relación. Fuera del mapa, come de sus víveres.
@@ -487,6 +502,12 @@ pub enum Comando {
     /// Suelta la caravana adjunta dentro de la plaza en la que entró la columna: queda aparcada allí o, en su origen, vuelve a la flota. A la puerta o en mundo abierto, no.
     /// Hace lo que hacía `AparcarCaravana` (40), retirada el 2026-12-02.
     SoltarCaravana { ejercito: u64, caravana: u64, heroe: u64 },
+    // ── Llamar a casa a una caravana comercial (2026-12-11, Movimiento_Ejercitos §9). Códigos 256 y 257, extendidos 56 y 57 (el byte de código se acabó en el 255). ──
+    /// Un Gobernador, Tesorero o Maestro de Caravanas de la plaza de origen de la caravana comercial ordena que vuelva a casa (código 256, extendido 56). Aparcada en otra plaza, sale ya;
+    /// adjunta a una columna, el Líder responde en 30 s (`ResponderLlamadaDeCaravana`) y, si es quien llama, se entrega sin preguntar.
+    LlamarCaravanaACasa { heroe: u64, caravana: u64 },
+    /// El Líder de la columna a la que va adjunta la caravana llamada la entrega (`entregar`) o sigue con ella (código 257, extendido 57). No contestar en 30 s es entregarla.
+    ResponderLlamadaDeCaravana { heroe: u64, caravana: u64, entregar: bool },
     // ── Política: la Facción, la ciudadanía y la residencia (sistema 5, tanda 5B; Diplomacia_Facciones §3-§4). Las da la cuenta del héroe que las nombra (el de la cuenta, si la orden
     //    del contrato no lo nombra); responder solicitudes y nombrar Embajador, además, el Rey de la Facción; nombrar Rey, uno de sus ciudadanos (con Rey, solo él). ──
     /// Crea una Facción con el héroe como primer ciudadano y Rey (§3.1); sin sigilo recibe uno libre. Su columna, si va solo, toma la Facción. `creadas` lleva su id.
@@ -530,6 +551,11 @@ pub enum Comando {
     ProponerPaz { heroe: u64, relacion: u64, faccion: u32 },
     /// La autoridad diplomática de `iniciador` rompe una alianza (cualquiera de las dos) o libera a su vasalla (solo la señora). Una guerra no se rompe.
     RomperRelacion { heroe: u64, relacion: u64, iniciador: u32 },
+    /// La autoridad diplomática de `a` le propone a `b` un acuerdo comercial (subcódigo extendido 10; Diseño de comercio y caravanas §4): convive con la alianza y el vasallaje, no caduca
+    /// y no se firma en guerra. Caduca la propuesta como la de relación; se contesta con `ResponderRelacion` y se retira con `RetirarRelacion`. `creadas` lleva la propuesta.
+    ProponerAcuerdoComercial { heroe: u64, a: u32, b: u32 },
+    /// La autoridad diplomática de `a` rompe su acuerdo comercial con `b` (subcódigo extendido 11), sin reputación.
+    RomperAcuerdoComercial { heroe: u64, a: u32, b: u32 },
     /// La autoridad diplomática de la vasalla se rebela: el vasallaje se rompe y le declara la guerra a la señora, con el arrastre.
     RebelionVasallo { heroe: u64, relacion: u64 },
     /// El Rey admite (o no) a otras Facciones en los ataques de la suya (`admiteOtrasEnAtaques`).
@@ -586,6 +612,8 @@ pub enum Comando {
     ElegirTablon { heroe: u64, dueno: crate::misiones::Dueno, diarias: Vec<String>, semanales: Vec<String> },
     /// Administración: fija el catálogo de las misiones recurrentes (§6), con el JSON entero en texto; vale desde la siguiente renovación.
     FijarCatalogoMisiones { catalogo: String },
+    /// Administración: fija el catálogo de las misiones únicas (H, A y F), con el JSON entero en texto. No quita ninguna ni la cambia de dueño. Extendido 40.
+    FijarMisionesUnicas { catalogo: String },
     // ── Dentro de un pueblo o una aldea (Economia_Construccion §14.0.1, decisiones del autor del 2026-10-29). Códigos 188 a 191. ──
     /// El héroe, dentro del pueblo y ciudadano de la Facción de su madre, deja escuadras de la columna con la que entró en la guarnición del pueblo, dentro de su cupo.
     GuarnecerPueblo { heroe: u64, pueblo: u64, escuadras: Vec<u64> },
@@ -610,7 +638,7 @@ pub enum Comando {
     /// envío de una ida y vuelta a cualquier plaza, con lo que deja y recoge en cada punta.
     /// `mas`: las paradas después del destino (la ruta compuesta, 2026-11-23), cada una con su plaza.
     EncargarCaravana { caravana: u64, destino: u64, modo: Modo, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada, mas: Vec<(u64, Parada)> },
-    /// Desde el Mercado de la plaza `asentamiento`, toma a distancia `cantidad` de la orden de mercado `orden` de otra plaza de una región con informe de órdenes vigente (tanda 69 §7): lanza
+    /// Desde el Mercado de la plaza `asentamiento`, toma a distancia `cantidad` de la orden de mercado `orden` de una plaza de una Facción con la que comercia (acuerdo comercial, alianza o vasallaje; 2026-12-11): lanza
     /// un envío en una caravana libre de la plaza con un encargo de una línea con el precio de la orden como tope. Los mismos cargos que `EncargarCaravana`.
     TomarOrdenADistancia { asentamiento: u64, orden: u64, cantidad: Mil },
     /// Cambia el encargo de la caravana (el modo no cambia): vale para todo paso que aún no ha empezado; el destino solo cambia con la caravana esperando en su origen.
@@ -730,6 +758,9 @@ pub enum Autoriza {
     /// presencia ejerce»). La plaza es la que nombra la orden; de una caravana, su origen; de un trueque, la A al proponerlo y la B al contestarlo; de una orden de mercado, la suya; de un
     /// pueblo o una avanzada, su plaza madre. Sin héroe nombrado, vale cualquiera de los de la cuenta (la de un jugador tiene uno).
     Cargo(&'static [Cargo]),
+    /// La cuenta de un héroe titular de alguno de esos cargos en la plaza de origen de la caravana de la orden y residente en ella, **esté donde esté** (sin estar dentro: lo comprueba la orden con
+    /// `cargo_en_el_sitio`; `llamarCaravanaACasa`, 2026-12-11).
+    CargoDondeSea(&'static [Cargo]),
     /// Lo mismo, con el cargo que nombra la orden (`params.cargo`): el cliente declara con qué cargo actúa; que ese cargo sirva para la acción lo mira la orden.
     CargoDeLaOrden,
     /// La cuenta de un héroe que reside en la plaza de la orden (de una caravana, su origen) y está dentro (`reside(A)`, Proyecciones §5.2.4).
@@ -787,6 +818,10 @@ impl Comando {
                 | Comando::AnadirCarro { .. }
                 | Comando::AnadirAnimal { .. }
                 | Comando::MoverCarro { .. }
+                | Comando::QuitarCarro { .. }
+                | Comando::AsignarCarroLibre { .. }
+                | Comando::DestruirCarroLibre { .. }
+                | Comando::DisolverCaravana { .. }
                 | Comando::ReservarCaravana { .. }
                 | Comando::RenombrarCaravana { .. }
                 | Comando::PrepararCaravana { .. }
@@ -826,7 +861,8 @@ impl Comando {
             | Comando::DarFondoMonedas { .. }
             | Comando::ColocarAeda { .. }
             | Comando::FijarControlador { .. }
-            | Comando::FijarCatalogoMisiones { .. } => Administracion,
+            | Comando::FijarCatalogoMisiones { .. }
+            | Comando::FijarMisionesUnicas { .. } => Administracion,
             Comando::RegistrarAsignacion { .. } | Comando::ConfirmarInicio { .. } | Comando::RegistrarTokens { .. } | Comando::RegistrarSalida { .. } | Comando::AplicarResultado { .. } => ServidorDeBatalla,
             Comando::CrearHeroe { .. } => SuCuenta,
             Comando::Conectarse { .. } | Comando::CancelarConvocatoria { .. } => CuentaDelHeroeAunqueFuera,
@@ -868,6 +904,7 @@ impl Comando {
             | Comando::Guarnecer { .. }
             | Comando::EntrarEnCampamento { .. }
             | Comando::VaciarCarro { .. }
+            | Comando::VolverABase { .. }
             | Comando::EntrarEnPueblo { .. }
             | Comando::SalirDePueblo { .. }
             | Comando::EntrarEnAvanzada { .. }
@@ -875,6 +912,8 @@ impl Comando {
             | Comando::UnirseAEjercito { .. }
             | Comando::UnirseEnCampo { .. }
             | Comando::ResponderPeticionDeUnion { .. }
+            | Comando::ResponderMudanzaAlFundar { .. }
+            | Comando::CancelarFundacionPendiente { .. }
             | Comando::SepararseDelEjercito { .. }
             | Comando::CederLiderazgo { .. }
             | Comando::OrganizarEjercito { .. }
@@ -941,6 +980,7 @@ impl Comando {
             | Comando::QuitarDelEjercito { .. }
             | Comando::ElegirPremioDeTropa { .. }
             | Comando::ElegirPiezaDeMercenario { .. }
+            | Comando::ResponderLlamadaDeCaravana { .. }
             | Comando::RepartirPuntosDeMercenario { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
@@ -957,6 +997,8 @@ impl Comando {
             | Comando::DeclararGuerra { .. }
             | Comando::ProponerPaz { .. }
             | Comando::RomperRelacion { .. }
+            | Comando::ProponerAcuerdoComercial { .. }
+            | Comando::RomperAcuerdoComercial { .. }
             | Comando::RebelionVasallo { .. }
             | Comando::ProponerAnexion { .. }
             | Comando::RetirarAnexion { .. } => AutoridadDiplomatica,
@@ -997,10 +1039,15 @@ impl Comando {
             | Comando::ElegirPoliticaAlimentaria { .. } => Cargo(GOBERNADOR_O_TESORERO),
             Comando::CerrarReclutamientoACiudadanos { .. } => Cargo(GOBERNADOR_O_GENERAL),
             Comando::EncargarCaravana { .. } | Comando::CambiarEncargo { .. } | Comando::CancelarEncargo { .. } | Comando::DetenerEncargo { .. } | Comando::TomarOrdenADistancia { .. } => Cargo(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
+            Comando::LlamarCaravanaACasa { .. } => CargoDondeSea(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
             Comando::CrearCaravana { .. }
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
             | Comando::MoverCarro { .. }
+            | Comando::QuitarCarro { .. }
+            | Comando::AsignarCarroLibre { .. }
+            | Comando::DestruirCarroLibre { .. }
+            | Comando::DisolverCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
@@ -1055,7 +1102,7 @@ impl Comando {
             Comando::ColocarBandidos { .. } => CampamentoBandidos,
             Comando::ComprarMirada { .. } => Mirada,
             Comando::CrearFaccion { .. } => Faccion,
-            Comando::ProponerRelacion { .. } | Comando::ProponerAnexion { .. } | Comando::ProponerFusion { .. } => Propuesta,
+            Comando::ProponerRelacion { .. } | Comando::ProponerAcuerdoComercial { .. } | Comando::ProponerAnexion { .. } | Comando::ProponerFusion { .. } => Propuesta,
             Comando::ResponderFusion { .. } => Faccion,
             Comando::ColocarAeda { .. } => Aeda,
             _ => return None,
@@ -1179,7 +1226,7 @@ impl Comando {
                 i.caravanas.push(*caravana);
                 i.asentamientos.push(*asentamiento);
             }
-            Comando::ReclamarCaravana { heroe, caravana, .. } => {
+            Comando::ReclamarCaravana { heroe, caravana, .. } | Comando::LlamarCaravanaACasa { heroe, caravana } | Comando::ResponderLlamadaDeCaravana { heroe, caravana, .. } => {
                 i.heroes.push(*heroe);
                 i.caravanas.push(*caravana);
             }
@@ -1213,6 +1260,9 @@ impl Comando {
             }
             Comando::AnadirCarro { caravana, .. }
             | Comando::AnadirAnimal { caravana, .. }
+            | Comando::QuitarCarro { caravana, .. }
+            | Comando::AsignarCarroLibre { caravana, .. }
+            | Comando::DisolverCaravana { caravana }
             | Comando::ReservarCaravana { caravana, .. }
             | Comando::RenombrarCaravana { caravana, .. }
             | Comando::CancelarCaravana { caravana }
@@ -1258,6 +1308,7 @@ impl Comando {
             | Comando::ColocarOrdenMercado { asentamiento, .. }
             | Comando::TomarOrdenADistancia { asentamiento, .. }
             | Comando::CrearCaravana { asentamiento }
+            | Comando::DestruirCarroLibre { asentamiento, .. }
             | Comando::DarRecursos { asentamiento, .. }
             | Comando::DarFondoMonedas { asentamiento, .. }
             | Comando::ColocarAeda { asentamiento, .. }
@@ -1287,6 +1338,7 @@ impl Comando {
                 i.heroes.extend([*heroe, *solicitante]);
                 i.ejercitos.push(*ejercito);
             }
+            Comando::ResponderMudanzaAlFundar { heroe, .. } | Comando::CancelarFundacionPendiente { heroe } => i.heroes.push(*heroe),
             Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::EntrarEnCaravana { heroe, caravana } => {
                 i.heroes.push(*heroe);
                 i.caravanas.push(*caravana);
@@ -1323,6 +1375,7 @@ impl Comando {
             | Comando::CerrarSesion { heroe }
             | Comando::Conectarse { heroe }
             | Comando::VaciarCarro { heroe }
+            | Comando::VolverABase { heroe }
             | Comando::AbrirAlijo { heroe, .. }
             | Comando::ReclamarRecompensa { heroe, .. }
             | Comando::AceptarMision { heroe, .. }
@@ -1367,6 +1420,8 @@ impl Comando {
             | Comando::DeclararGuerra { heroe, .. }
             | Comando::ProponerPaz { heroe, .. }
             | Comando::RomperRelacion { heroe, .. }
+            | Comando::ProponerAcuerdoComercial { heroe, .. }
+            | Comando::RomperAcuerdoComercial { heroe, .. }
             | Comando::RebelionVasallo { heroe, .. }
             | Comando::AdmitirOtrasFacciones { heroe, .. }
             | Comando::AportarARefundacion { heroe, .. }
@@ -1432,6 +1487,7 @@ impl Comando {
             Comando::CrearEjercito { .. }
             | Comando::Reloj(_)
             | Comando::FijarCatalogoMisiones { .. }
+            | Comando::FijarMisionesUnicas { .. }
             | Comando::FijarNivelFaccion { .. }
             | Comando::AceptarTrueque { .. }
             | Comando::RechazarTrueque { .. }
@@ -1469,7 +1525,7 @@ impl Comando {
             | Comando::CrearHeroe { campamento, .. }
             | Comando::FijarResidencia { residencia: Some(Residencia::Campamento(campamento)), .. } => v.push((Clase::Campamento, u64::from(*campamento))),
             Comando::FijarNivelFaccion { faccion, .. } | Comando::FijarTecnologias { faccion, .. } | Comando::CrearEjercito { faccion, .. } => v.push((Clase::Faccion, u64::from(*faccion))),
-            Comando::FijarRelacion { a, b, .. } | Comando::ProponerRelacion { a, b, .. } | Comando::DeclararGuerra { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
+            Comando::FijarRelacion { a, b, .. } | Comando::ProponerRelacion { a, b, .. } | Comando::DeclararGuerra { a, b, .. } | Comando::ProponerAcuerdoComercial { a, b, .. } | Comando::RomperAcuerdoComercial { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
             Comando::AdmitirOtrasFacciones { faccion, .. } => v.push((Clase::Faccion, u64::from(*faccion))),
             Comando::ProponerAnexion { absorbente: a, absorbida: b, .. } | Comando::ProponerFusion { a, b, .. } => v.extend([(Clase::Faccion, u64::from(*a)), (Clase::Faccion, u64::from(*b))]),
             Comando::FijarFaccionDeHeroe { faccion: Some(faccion), .. }
@@ -1821,6 +1877,29 @@ impl Peticion {
                 w.u64(*de);
                 w.u64(*a);
                 w.u32(*carro);
+            }
+            Comando::QuitarCarro { caravana, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(0);
+                w.u64(*caravana);
+                w.u32(*carro);
+            }
+            Comando::AsignarCarroLibre { caravana, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(1);
+                w.u64(*caravana);
+                w.u32(*carro);
+            }
+            Comando::DestruirCarroLibre { asentamiento, carro } => {
+                w.u8(EXTENDIDO);
+                w.u8(2);
+                w.u64(*asentamiento);
+                w.u32(*carro);
+            }
+            Comando::DisolverCaravana { caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(3);
+                w.u64(*caravana);
             }
             Comando::ReservarCaravana { caravana, reservada } => {
                 w.u8(31);
@@ -2196,6 +2275,17 @@ impl Peticion {
                 w.u64(*solicitante);
                 w.bool(*aceptar);
             }
+            Comando::ResponderMudanzaAlFundar { heroe, mudarse } => {
+                w.u8(EXTENDIDO);
+                w.u8(58);
+                w.u64(*heroe);
+                w.bool(*mudarse);
+            }
+            Comando::CancelarFundacionPendiente { heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(59);
+                w.u64(*heroe);
+            }
             Comando::SepararseDelEjercito { heroe } => {
                 w.u8(79);
                 w.u64(*heroe);
@@ -2457,6 +2547,11 @@ impl Peticion {
             }
             Comando::VaciarCarro { heroe } => {
                 w.u8(118);
+                w.u64(*heroe);
+            }
+            Comando::VolverABase { heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(20);
                 w.u64(*heroe);
             }
             Comando::AbrirAlijo { heroe, alijo } => {
@@ -2816,6 +2911,19 @@ impl Peticion {
                 w.u64(*caravana);
                 w.u64(*heroe);
             }
+            Comando::LlamarCaravanaACasa { heroe, caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(56);
+                w.u64(*heroe);
+                w.u64(*caravana);
+            }
+            Comando::ResponderLlamadaDeCaravana { heroe, caravana, entregar } => {
+                w.u8(EXTENDIDO);
+                w.u8(57);
+                w.u64(*heroe);
+                w.u64(*caravana);
+                w.bool(*entregar);
+            }
             Comando::CrearFaccion { heroe, nombre, sigilo } => {
                 w.u8(128);
                 w.u64(*heroe);
@@ -2930,6 +3038,25 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u64(*relacion);
                 w.u32(*iniciador);
+            }
+            Comando::ProponerAcuerdoComercial { heroe, a, b } => {
+                w.u8(EXTENDIDO);
+                w.u8(10);
+                w.u64(*heroe);
+                w.u32(*a);
+                w.u32(*b);
+            }
+            Comando::RomperAcuerdoComercial { heroe, a, b } => {
+                w.u8(EXTENDIDO);
+                w.u8(11);
+                w.u64(*heroe);
+                w.u32(*a);
+                w.u32(*b);
+            }
+            Comando::FijarMisionesUnicas { catalogo } => {
+                w.u8(EXTENDIDO);
+                w.u8(40);
+                w.texto(catalogo);
             }
             Comando::RebelionVasallo { heroe, relacion } => {
                 w.u8(150);
@@ -3333,12 +3460,31 @@ impl Peticion {
             234 => Comando::DarFondoMonedas { asentamiento: r.u64()?, cantidad: r.i64()? },
             235 => Comando::ColocarAeda { asentamiento: r.u64()?, residente: r.bool()? },
             230 => Comando::ConfigurarForja { asentamiento: r.u64()?, grupo: grupo_de_forja_de_u8(r.u8()?)?, abierta: r.bool()?, recargo_pct: r.u32()? },
+            EXTENDIDO => match r.u8()? {
+                0 => Comando::QuitarCarro { caravana: r.u64()?, carro: r.u32()? },
+                1 => Comando::AsignarCarroLibre { caravana: r.u64()?, carro: r.u32()? },
+                2 => Comando::DestruirCarroLibre { asentamiento: r.u64()?, carro: r.u32()? },
+                3 => Comando::DisolverCaravana { caravana: r.u64()? },
+                10 => Comando::ProponerAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
+                11 => Comando::RomperAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
+                20 => Comando::VolverABase { heroe: r.u64()? },
+                40 => Comando::FijarMisionesUnicas { catalogo: r.texto()? },
+                56 => Comando::LlamarCaravanaACasa { heroe: r.u64()?, caravana: r.u64()? },
+                57 => Comando::ResponderLlamadaDeCaravana { heroe: r.u64()?, caravana: r.u64()?, entregar: r.bool()? },
+                58 => Comando::ResponderMudanzaAlFundar { heroe: r.u64()?, mudarse: r.bool()? },
+                59 => Comando::CancelarFundacionPendiente { heroe: r.u64()? },
+                _ => return Err(ErrorFormato("comando extendido desconocido")),
+            },
             _ => return Err(ErrorFormato("comando desconocido")),
         };
         r.fin()?;
         Ok(Peticion { actor, admin, peticion_id, version_esperada, comando })
     }
 }
+
+/// El byte de código se acabó (el 254 fue el último libre): el 206 abre un segundo byte para los comandos nuevos (2026-12-11, comercio y caravanas).
+/// Se escriben `w.u8(EXTENDIDO); w.u8(subcódigo)` y se leen en el `match` de `EXTENDIDO` de `decodificar`.
+const EXTENDIDO: u8 = 206;
 
 /// Códigos de rechazo estables (`RechazoOrden.codigo`).
 pub mod rechazos {
@@ -3367,6 +3513,10 @@ pub mod rechazos {
     pub const FUNDACION_SIN_FACCION: &str = "fundacion.sin_faccion";
     /// Ningún héroe de la columna es ciudadano de la Facción de la caravana: no hay fundadores (`minFundadoresParaFaccionNueva`, 1).
     pub const FUNDACION_SIN_FUNDADORES: &str = "fundacion.sin_fundadores";
+    /// La columna espera las respuestas de la mudanza de su fundación (60 s): está parada y no admite órdenes que la muevan o la cambien (Víctor, 2026-12-11).
+    pub const FUNDACION_EN_MUDANZA: &str = "fundacion.en_mudanza";
+    /// Contestar a una mudanza o cancelar una fundación cuando no hay ninguna pendiente para el héroe.
+    pub const FUNDACION_SIN_PENDIENTE: &str = "fundacion.sin_pendiente";
 
     pub const CAP_ALCANZADO: &str = "fundacion.cap_alcanzado";
     pub const NIVEL_INVALIDO: &str = "nivel.invalido";
@@ -3394,7 +3544,6 @@ pub mod rechazos {
     /// El edificio no tiene obra en curso que cancelar: ni en construcción ni mejorándose (2026-11-06).
     pub const OBRA_NO_ESTA_EN_CURSO: &str = "obra.no_esta_en_curso";
     pub const OBRA_NO_MEJORABLE: &str = "obra.no_mejorable";
-    pub const OBRA_SIN_CUADRILLA: &str = "obra.sin_cuadrilla";
     /// La Maravilla o la estatua piden más prestigio del que tiene la Facción (tanda 69 §13).
     pub const OBRA_PRESTIGIO_INSUFICIENTE: &str = "obra.prestigio_insuficiente";
     /// La estatua solo se levanta en la capital de la Facción (tanda 69 §13).
@@ -3454,13 +3603,22 @@ pub mod rechazos {
     /// La plaza ya tiene `MERCADO.maxActivasPorPlaza` órdenes activas.
     pub const ORDEN_DEMASIADAS: &str = "orden.demasiadas";
     pub const ORDEN_SIN_STOCK: &str = "orden.sin_stock";
+    /// Una compra aparta el oro que cuesta y la plaza no lo tiene en el almacén.
+    pub const ORDEN_SIN_ORO: &str = "orden.sin_oro";
+    /// Una orden sobre el oro nunca se puede servir.
+    pub const ORDEN_RECURSO_ORO: &str = "orden.recurso_oro";
+    /// Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir.
+    pub const ORDEN_PRECIO_NO_POSITIVO: &str = "orden.precio_no_positivo";
+    /// Lo que la orden aparta no cabe en lo que le queda al Mercado de la plaza del espacio de comercio de su sentido: el de mercancía para una venta, el de oro para una compra.
+    pub const ORDEN_SIN_ESPACIO: &str = "orden.sin_espacio";
+    /// Ya hay una orden activa de la plaza de ese recurso y sentido.
+    pub const ORDEN_REPETIDA: &str = "orden.repetida";
     pub const MOSTRADOR_NO_ES_LIDER: &str = "mostrador.no_es_lider";
     pub const MOSTRADOR_ORDEN_AJENA: &str = "mostrador.orden_ajena";
     pub const MOSTRADOR_ORDEN_CADUCADA: &str = "mostrador.orden_caducada";
     pub const MOSTRADOR_FUERA_DE_LA_PUERTA: &str = "mostrador.fuera_de_la_puerta";
     pub const MOSTRADOR_CANTIDAD_NO_POSITIVA: &str = "mostrador.cantidad_no_positiva";
     pub const MOSTRADOR_PRECIO_NO_POSITIVO: &str = "mostrador.precio_no_positivo";
-    pub const MOSTRADOR_RECURSO_ORO: &str = "mostrador.recurso_oro";
     pub const MOSTRADOR_NADA_QUE_SERVIR: &str = "mostrador.nada_que_servir";
     // Caravanas (`ErrorCaravana`).
     pub const CARAVANA_DESCONOCIDA: &str = "caravana.desconocida";
@@ -3478,6 +3636,9 @@ pub mod rechazos {
     pub const CARAVANA_SIN_RECURSOS: &str = "caravana.sin_recursos";
     pub const CARAVANA_CARRO_INEXISTENTE: &str = "caravana.carro_inexistente";
     pub const CARAVANA_CARRO_YA_TIENE_ANIMAL: &str = "caravana.carro_ya_tiene_animal";
+    pub const CARAVANA_CARRO_LIBRE_INEXISTENTE: &str = "caravana.carro_libre_inexistente";
+    pub const CARAVANA_CON_CARGA: &str = "caravana.con_carga";
+    pub const CARAVANA_CON_CARROS: &str = "caravana.con_carros";
     pub const CARAVANA_ORIGEN_DISTINTO: &str = "caravana.origen_distinto";
     pub const CARAVANA_SIN_CAPACIDAD: &str = "caravana.sin_capacidad";
     pub const CARAVANA_CARGA_INVALIDA: &str = "caravana.carga_invalida";
@@ -3494,6 +3655,8 @@ pub mod rechazos {
     /// Adjuntar a una columna de otra Facción.
     pub const CARAVANA_FACCION_AJENA: &str = "caravana.faccion_ajena";
     pub const CARAVANA_PLAZA_AJENA: &str = "caravana.plaza_ajena";
+    /// Preparar una caravana (sin encargo) hacia una plaza de otra Facción.
+    pub const CARAVANA_DESTINO_DE_OTRA_FACCION: &str = "caravana.destino_de_otra_faccion";
     pub const CARAVANA_NO_ESTA_ADJUNTA: &str = "caravana.no_esta_adjunta";
     // Encargos de las caravanas (`ErrorEncargo` y lo que comprueba el núcleo; rutas de caravanas automáticas, 2026-10-31).
     /// El destino del encargo es el origen de la caravana.
@@ -3510,6 +3673,10 @@ pub mod rechazos {
     pub const ENCARGO_FALTA_PRECIO: &str = "encargo.falta_precio";
     /// En algún tramo de una vuelta con todo lo pedido, lo que lleva pasa de la capacidad de la caravana.
     pub const ENCARGO_SUPERA_CAPACIDAD: &str = "encargo.supera_capacidad";
+    /// Una parada en plaza de otra Facción con la que la tuya no comercia (sin acuerdo comercial, alianza ni vasallaje, o en guerra).
+    pub const ENCARGO_SIN_ACUERDO: &str = "encargo.sin_acuerdo";
+    /// Una línea de una parada ajena sin orden activa que la sirva: de compra con precio ≥ el mínimo al dejar, de venta con precio ≤ el máximo al recoger.
+    pub const ENCARGO_SIN_ORDEN: &str = "encargo.sin_orden";
     /// La caravana ya tiene un encargo: se cambia o se cancela.
     pub const ENCARGO_YA_TIENE: &str = "encargo.ya_tiene";
     /// La caravana no tiene encargo.
@@ -3847,6 +4014,10 @@ pub mod rechazos {
     pub const HEROE_EN_COLUMNA: &str = "heroe.en_columna";
     pub const HEROE_NO_ESTA_EN_LA_PLAZA: &str = "heroe.no_esta_en_la_plaza";
     pub const HEROE_SIN_RESIDENCIA: &str = "heroe.sin_residencia";
+    /// `volverABase`: alguna columna persigue a la del héroe.
+    pub const HEROE_VOLVER_BASE_PERSEGUIDO: &str = "heroe.volver_base_perseguido";
+    /// `volverABase`: no han pasado `MOVIMIENTO.volverABaseHoras` desde la última vez.
+    pub const HEROE_VOLVER_BASE_ENFRIAMIENTO: &str = "heroe.volver_base_enfriamiento";
     pub const HEROE_UBICACION_INVALIDA: &str = "heroe.ubicacion_invalida";
     // Tecnologías (andamiaje de administración).
     pub const TECNOLOGIA_DESCONOCIDA: &str = "tecnologia.desconocida";
@@ -3927,6 +4098,14 @@ pub mod rechazos {
     pub const CARAVANA_NO_RECLAMABLE: &str = "caravana.no_reclamable";
     /// Soltar o aparcar una caravana con la columna fuera de una plaza (a la puerta o en mundo abierto): solo se deja dentro, donde la columna entró con todo (5G-a, decisión 5G-a-5).
     pub const CARAVANA_SOLTAR_SOLO_DENTRO: &str = "caravana.soltar_solo_dentro";
+    /// Llamar a casa una caravana que ya está en su origen, `disponible`, `preparando` o esperando entre dos pasos de su encargo (2026-12-11).
+    pub const CARAVANA_YA_EN_CASA: &str = "caravana.ya_en_casa";
+    /// Llamar a casa una caravana que está en una ruta o en un encargo en marcha, o que ya vuelve: no se toca lo que reparte el comercio automático (2026-12-11).
+    pub const CARAVANA_EN_RUTA: &str = "caravana.en_ruta";
+    /// Llamar a casa una caravana adjunta cuyo Líder ya tiene una llamada sin contestar (2026-12-11).
+    pub const CARAVANA_LLAMADA_PENDIENTE: &str = "caravana.llamada_pendiente";
+    /// Responder a una llamada que no existe (ya contestada o caducada) o que el Líder de la columna no tiene (2026-12-11).
+    pub const CARAVANA_SIN_LLAMADA: &str = "caravana.sin_llamada";
     pub const REPOSTAR_PLAZA_CERRADA: &str = "repostar.plaza_cerrada";
     pub const REPOSTAR_SIN_EXISTENCIAS: &str = "repostar.sin_existencias";
     // Persecución (`ErrorPersecucion`), inspección (`ErrorInspeccion`) y batalla.
@@ -3964,8 +4143,6 @@ pub mod rechazos {
     pub const INTEL_PLAZA_PROPIA: &str = "intel.plaza_propia";
     /// La Facción no conoce esa plaza: ni tiene su ficha ni cae en una Mirada abierta.
     pub const INTEL_PLAZA_DESCONOCIDA: &str = "intel.plaza_desconocida";
-    /// Tomar una orden a distancia pide el informe vigente de las órdenes de la región de esa plaza (tanda 69 §7).
-    pub const INTEL_SIN_INFORME_DE_ORDENES: &str = "intel.sin_informe_de_ordenes";
     /// Ya tiene un Informe reciente de esa plaza o, en el informe de región, uno del mismo tipo de esa región.
     pub const INTEL_INFORME_RECIENTE: &str = "intel.informe_reciente";
     /// No hay oro para pagarla (en el almacén de la plaza, en el personal o en el carro).
@@ -4165,6 +4342,12 @@ pub mod rechazos {
     pub const DIPLOMACIA_PROPUESTA_CADUCADA: &str = "diplomacia.propuesta_caducada";
     /// Aceptar una relación, una anexión o una fusión con una batalla abierta en la que combate alguna de las dos: se contesta cuando termine.
     pub const DIPLOMACIA_BATALLA_ABIERTA: &str = "diplomacia.batalla_abierta";
+    /// El acuerdo comercial no se firma ni se acepta con las dos Facciones en guerra.
+    pub const DIPLOMACIA_EN_GUERRA: &str = "diplomacia.en_guerra";
+    /// Ya hay un acuerdo comercial firmado entre las dos Facciones.
+    pub const DIPLOMACIA_YA_HAY_ACUERDO: &str = "diplomacia.ya_hay_acuerdo";
+    /// No hay acuerdo comercial entre las dos Facciones que romper.
+    pub const DIPLOMACIA_SIN_ACUERDO: &str = "diplomacia.sin_acuerdo";
     /// El tributo de un vasallaje es una cantidad por minuto de un recurso, no negativa.
     pub const DIPLOMACIA_TRIBUTO_INVALIDO: &str = "diplomacia.tributo_invalido";
     // La anexión y la fusión (sistema 5, tanda 5F; `ErrorPropuesta` del crate `politica`; comparten los demás rechazos con las relaciones y con el nombre de una Facción).
@@ -4284,6 +4467,12 @@ pub mod rechazos {
     pub const MISION_TOPE_SEMANAL: &str = "mision.tope_semanal";
     /// `fijar_catalogo_misiones`: el catálogo no es válido (el mensaje dice por qué); no entra nada.
     pub const MISION_CATALOGO_INVALIDO: &str = "mision.catalogo_invalido";
+    /// `fijar_misiones_unicas`: el catálogo no es válido (el mensaje dice por qué: forma, previas, recompensas o un id que choca con una recurrente); no entra nada.
+    pub const MISION_UNICAS_INVALIDAS: &str = "mision.unicas_invalidas";
+    /// `fijar_misiones_unicas`: al catálogo le falta una misión del vigente (no se borra ninguna).
+    pub const MISION_UNICAS_FALTA: &str = "mision.unicas_falta";
+    /// `fijar_misiones_unicas`: una misión existente cambia de dueño (héroe, plaza o Facción).
+    pub const MISION_UNICAS_CAMBIA_DE_DUENO: &str = "mision.unicas_cambia_de_dueno";
     /// El dueño no tiene tablón: no es una plaza ni una Facción que exista.
     pub const TABLON_DESCONOCIDO: &str = "tablon.desconocido";
     /// Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración.
@@ -4489,6 +4678,10 @@ mod pruebas {
             Comando::AnadirCarro { caravana: 1, tipo: TipoCarro::Reforzado },
             Comando::AnadirAnimal { caravana: 1, carro: 0, animal: Animal::Camello },
             Comando::MoverCarro { de: 1, a: 2, carro: 1 },
+            Comando::QuitarCarro { caravana: 1, carro: 2 },
+            Comando::AsignarCarroLibre { caravana: 1, carro: 0 },
+            Comando::DestruirCarroLibre { asentamiento: 3, carro: 1 },
+            Comando::DisolverCaravana { caravana: 1 },
             Comando::ReservarCaravana { caravana: 1, reservada: true },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![(Recurso::Madera, 1_000)], salir_en: Some(77), escolta: None },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![], salir_en: None, escolta: None },
@@ -4657,6 +4850,9 @@ mod pruebas {
             Comando::UnirseEnCampo { heroe: 2, ejercito: 9 },
             Comando::ResponderPeticionDeUnion { heroe: 2, ejercito: 9, solicitante: 4, aceptar: true },
             Comando::ResponderPeticionDeUnion { heroe: 2, ejercito: 9, solicitante: 4, aceptar: false },
+            Comando::ResponderMudanzaAlFundar { heroe: 2, mudarse: true },
+            Comando::ResponderMudanzaAlFundar { heroe: 2, mudarse: false },
+            Comando::CancelarFundacionPendiente { heroe: 2 },
             Comando::SepararseDelEjercito { heroe: 2 },
             Comando::CederLiderazgo { heroe: 2, sucesor: 3 },
             Comando::OrganizarEjercito { heroe: 2, politica: Politica::Aceptar },
@@ -4676,6 +4872,7 @@ mod pruebas {
             Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Vasallaje) },
             Comando::FijarRelacion { a: 3, b: 2, relacion: None },
             Comando::VaciarCarro { heroe: 2 },
+            Comando::VolverABase { heroe: 2 },
             Comando::EntrarEnPueblo { pueblo: 6, heroe: 2 },
             Comando::SalirDePueblo { pueblo: 6, heroe: 2 },
             Comando::EntrarEnAvanzada { avanzada: 7, heroe: 2 },
@@ -4694,6 +4891,9 @@ mod pruebas {
             Comando::CargarCaravana { ejercito: 9, caravana: 4, asentamiento: 3, recurso: Recurso::Piedra, cantidad: 12_000 },
             Comando::ReclamarCaravana { heroe: 2, caravana: 4, politica: Politica::Preguntar },
             Comando::SoltarCaravana { ejercito: 9, caravana: 4, heroe: 2 },
+            Comando::LlamarCaravanaACasa { heroe: 2, caravana: 4 },
+            Comando::ResponderLlamadaDeCaravana { heroe: 2, caravana: 4, entregar: true },
+            Comando::ResponderLlamadaDeCaravana { heroe: 2, caravana: 4, entregar: false },
             Comando::ProponerRelacion { heroe: 2, a: 1, b: 3, vasallaje: false, tributo: None },
             Comando::ProponerRelacion { heroe: 2, a: 1, b: 3, vasallaje: true, tributo: Some((Recurso::Madera, 4_000)) },
             Comando::ResponderRelacion { heroe: 2, propuesta: 40, aceptar: true },
@@ -4701,6 +4901,8 @@ mod pruebas {
             Comando::DeclararGuerra { heroe: 2, a: 1, b: 3 },
             Comando::ProponerPaz { heroe: 2, relacion: 41, faccion: 3 },
             Comando::RomperRelacion { heroe: 2, relacion: 41, iniciador: 1 },
+            Comando::ProponerAcuerdoComercial { heroe: 2, a: 1, b: 3 },
+            Comando::RomperAcuerdoComercial { heroe: 2, a: 1, b: 3 },
             Comando::RebelionVasallo { heroe: 2, relacion: 41 },
             Comando::AdmitirOtrasFacciones { heroe: 2, faccion: 1, admitir: true },
             Comando::AlternarReabastecerAliados { asentamiento: 3, permitido: true },
@@ -4724,6 +4926,7 @@ mod pruebas {
             Comando::AceptarMision { heroe: 2, dueno: crate::misiones::Dueno::Asentamiento(5), mision: "PD1".into() },
             Comando::ElegirTablon { heroe: 2, dueno: crate::misiones::Dueno::Faccion(3), diarias: vec!["FD1".into(), "FD2".into()], semanales: vec![] },
             Comando::FijarCatalogoMisiones { catalogo: "{}".into() },
+            Comando::FijarMisionesUnicas { catalogo: "{}".into() },
             Comando::GuarnecerPueblo { heroe: 2, pueblo: 9, escuadras: vec![4, 5] },
             Comando::RetirarDePueblo { heroe: 2, pueblo: 9, escuadras: vec![4] },
             Comando::CargarDePueblo { heroe: 2, pueblo: 9, recurso: Recurso::Trigo, cantidad: 20_000 },

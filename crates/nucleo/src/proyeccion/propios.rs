@@ -21,7 +21,7 @@ use asentamiento::pueblos::{EstadoPueblo, Pueblo};
 use asentamiento::{Almacen, Recurso};
 use base::Mil;
 use combate::ciclo::{Batalla, EstadoBatalla};
-use comercio::caravana::{Animal, Caravana, EstadoCaravana, TipoCaravana, TipoCarro};
+use comercio::caravana::{Animal, Caravana, Carro, EstadoCaravana, TipoCaravana, TipoCarro};
 use comercio::encargo::{Encargo, Fase, Modo, Parada, Punta};
 use comercio::orden_mercado::{EstadoOrden, OrdenMercado, TipoOrden};
 use comercio::trueque::{AcuerdoTrueque, EstadoTrueque, Linea};
@@ -241,7 +241,12 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         bandidos_destruidos_en_ms: e.combate.destruidos.get(&h.heroe.id).cloned().unwrap_or_default(),
         alijos_abiertos: h.alijos_abiertos.iter().filter_map(|&i| n.alijo(i).map(|a| a.id.clone())).collect(), // los ids del artefacto (6F)
         herido_hasta_ms: h.heroe.herido_hasta,
+        volver_a_base_desde_ms: h.volver_a_base_en.map(|u| u + n.estado().reglas.economia.militar.movimiento.volver_a_base),
         desconecta_en_ms: h.heroe.presencia.desconecta_en,
+        mudanza_al_fundar: n.estado().fundacion.pendientes.iter().find_map(|(&ej, p)| {
+            let respuesta = *p.preguntas.get(&h.heroe.id)?;
+            Some(pb::MudanzaAlFundar { ejercito_id: ids::ejercito(ej), punto: Some(punto(n.ejercito(ej)?.posicion_en(n.ahora()))), vence_en_ms: p.vence, ya_contestado: respuesta })
+        }),
         fuera_carro: con_algo(&h.carro),
         escuadrones_ids: h.heroe.escuadras.iter().map(|s| ids::escuadra(s.id)).collect(),
         loadouts,
@@ -256,9 +261,18 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         solicitudes_faccion_ids: e.politica.facciones.iter().filter(|f| f.solicitudes.contains(&h.heroe.id)).map(|f| ids::faccion(f.id)).collect(),
         plazas_recordadas: h.plazas_recordadas.iter().map(|(&plaza, x)| (ids::asentamiento(u64::from(plaza)), interior_recordado(u64::from(plaza), x))).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Heroe(h.heroe.id)),
+        llamadas_caravana: llamadas_de_caravana(n, h.heroe.id),
         // Su contrato, su ficha entera y su marca, si es mercenario (Mercenarios_Por_Contrato §10).
         ..mercenarios::del_heroe(n, h.heroe.id, true)
     }
+}
+
+/// Las llamadas a casa que `heroe` ha de contestar como Líder de la columna a la que va adjunta la caravana, con la pregunta viva.
+fn llamadas_de_caravana(n: &Nucleo, heroe: u64) -> Vec<pb::LlamadaDeCaravana> {
+    let e = n.estado();
+    let suya = |c: u64| e.columna_de_llamada(c).is_some_and(|columna| e.ejercitos[&columna].columna.lider == heroe);
+    let viva = e.comercio.llamadas.iter().filter(|&(&c, l)| l.vence > n.ahora() && suya(c));
+    viva.map(|(&c, l)| pb::LlamadaDeCaravana { caravana_id: ids::caravana(c), llamada_por_heroe_id: ids::heroe(l.por), vence_en_ms: l.vence }).collect()
 }
 
 /// El id de una residencia: la plaza (`as-N`) o el campamento (`camp-N`).
@@ -291,7 +305,7 @@ fn fija(r: &Recompensa) -> (u64, i64) {
 /// Las misiones de un dueño (Misiones §5), en el orden del catálogo: las activas con su avance, las cumplidas y las reclamadas. Las que esperan a su previa y las deshabilitadas no viajan.
 pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
     use crate::misiones::DeDueno;
-    let r = &n.estado().reglas.economia.misiones;
+    let r = &n.estado().misiones.catalogo;
     let vacio = DeDueno::default();
     let x = n.misiones_de(d).unwrap_or(&vacio);
     r.de(d.clase())
@@ -315,6 +329,8 @@ pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
                 recompensa_experiencia,
                 participacion,
                 recompensas: m.recompensa.lista.iter().map(recompensa_mision).collect(),
+                titulo: m.titulo.clone(),
+                texto: m.texto.clone(),
             })
         })
         .collect()
@@ -521,6 +537,7 @@ pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
     // La marcha forzada solo la ve su dueño: `ejercito_base` (lo que también va a lo ajeno) la deja en false.
     x.marcha_forzada = e.columna.forzada;
     x.caravana_fundacion_id = n.estado().fundacion.de_columna(e.id).map(ids::caravana);
+    x.fundacion_pendiente_hasta_ms = n.estado().fundacion.pendientes.get(&e.id).map(|p| p.vence);
     x.batalla_id = e.en_batalla.then(|| n.batallas().find(|b| b.activa(n.ahora()) && b.bloqueo.ejercitos.contains(&e.id)).map(|b| n.uuid_de_batalla(b.id))).flatten();
     x.dentro_de = n.heroe(e.columna.lider).and_then(|h| match h.heroe.presencia.ubicacion {
         Ubicacion::Asentamiento(a) => Some(ids::asentamiento(u64::from(a))),
@@ -568,6 +585,19 @@ pub fn caravana_de_fundacion(n: &Nucleo, c: &crate::estado_fundacion::CaravanaFu
 }
 
 /// La caravana, con su estado en el contrato (una en batalla muestra el que tenía) y su carga entera: es de la Facción o la lleva una columna propia.
+/// Un carro tal como lo ve el contrato: la caravana lo lleva y la plaza lo guarda libre.
+pub(super) fn carro(k: &Carro) -> pb::CarroCaravana {
+    pb::CarroCaravana {
+        tipo_carro: if k.tipo == TipoCarro::Basico { "basico" } else { "reforzado" }.into(),
+        animal: k.animal.map(|a| match a {
+            Animal::Buey => "buey",
+            Animal::Caballo => "caballo",
+            Animal::Camello => "camello",
+        }
+        .to_owned()),
+    }
+}
+
 pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
     let (e, t) = (n.estado(), n.ahora());
     let faccion = e.asentamientos.get(&u64::from(c.origen)).map(|a| ids::faccion(a.faccion));
@@ -603,15 +633,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
         carros: c
             .carros
             .iter()
-            .map(|k| pb::CarroCaravana {
-                tipo_carro: if k.tipo == TipoCarro::Basico { "basico" } else { "reforzado" }.into(),
-                animal: k.animal.map(|a| match a {
-                    Animal::Buey => "buey",
-                    Animal::Caballo => "caballo",
-                    Animal::Camello => "camello",
-                }
-                .to_owned()),
-            })
+            .map(carro)
             .collect(),
         escolta_ids: c.escolta.iter().map(|s| ids::escuadra(s.id)).collect(),
         escolta: c
@@ -636,6 +658,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
                     .collect(),
             })
             .collect(),
+        capacidad: Some(n.capacidad_de_caravana(c)),
         reservada_manual: c.reservada_manual,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,
@@ -830,6 +853,7 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         prestigio: x.prestigio,
         tope_alianzas: prestigio.tope_de_alianzas(x.prestigio),
         informes_region: informes_de_region(n, f),
+        acuerdos_comerciales: e.politica.relaciones.acuerdos_de(f).map(|(con, desde)| pb::AcuerdoComercial { faccion_id: ids::faccion(con), desde_ms: desde }).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Faccion(f)),
         miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()) }).collect(),
         tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
@@ -1032,7 +1056,7 @@ pub fn aeda_itinerante(a: &tecnologia::itinerantes::AedaItinerante) -> pb::AedaI
 
 /// Un alijo del artefacto (6G, los que el héroe tiene a la vista en `HEROE`): su id, dónde está y lo que trae (recurso y milésimas, las del artefacto).
 pub fn alijo(n: &Nucleo, i: u32) -> Option<pb::Alijo> {
-    n.alijo(i).map(|a| pb::Alijo { id: a.id.clone(), posicion: Some(punto(a.posicion)), cantidad: a.cantidad, recurso: a.recurso.nombre().into() })
+    n.alijo(i).map(|a| pb::Alijo { id: a.id.clone(), posicion: Some(punto(a.posicion)), cantidad: a.cantidad, recurso: a.recurso_del_contrato().into(), monedas: a.monedas })
 }
 
 /// Una relación entre dos Facciones (5D): con su dirección (en un vasallaje `a` es la señora; en una guerra, quien la declaró), su tributo, cuándo nació, quién la rompió y quién ofreció la paz.
@@ -1057,7 +1081,7 @@ pub fn relacion(n: &Nucleo, r: &RelacionPolitica) -> pb::RelacionPolitica {
     }
 }
 
-/// Una propuesta entre dos Facciones (5H, Diplomacia §2.4): de relación (alianza o vasallaje, con su tributo), de anexión o de fusión (con el nombre y el Rey de la Facción nueva). `propuesta_por`
+/// Una propuesta entre dos Facciones (5H, Diplomacia §2.4): de relación (alianza, vasallaje con su tributo o acuerdo comercial), de anexión o de fusión (con el nombre y el Rey de la Facción nueva). `propuesta_por`
 /// es el héroe que la hizo (5A-7). Viaja mientras está en el almacén, también caducada: el cliente la descarta por `expira_en_ms` (caducar no es un hecho, decisión 4) y sale con `QUITA` al
 /// contestarla, retirarla o podarla.
 pub fn propuesta(n: &Nucleo, p: &politica::Propuesta) -> pb::Propuesta {
@@ -1070,6 +1094,7 @@ pub fn propuesta(n: &Nucleo, p: &politica::Propuesta) -> pb::Propuesta {
             faccion_b_id: ids::faccion(*b),
             tributo: tributo.map(|t| pb::Tributo { recurso: t.recurso.nombre().to_owned(), cantidad_por_minuto: t.cantidad_por_minuto }),
         }),
+        Cp::Comercio { a, b } => C::Relacion(pb::PropuestaRelacion { tipo: pb::TipoRelacion::RelacionComercio as i32, faccion_a_id: ids::faccion(*a), faccion_b_id: ids::faccion(*b), tributo: None }),
         Cp::Anexion { absorbente, absorbida } => C::Anexion(pb::PropuestaAnexion { absorbente_id: ids::faccion(*absorbente), absorbida_id: ids::faccion(*absorbida) }),
         Cp::Fusion { a, b, nombre, rey } => C::Fusion(pb::PropuestaFusion { faccion_a_id: ids::faccion(*a), faccion_b_id: ids::faccion(*b), nuevo_nombre: nombre.clone(), nuevo_rey_id: ids::heroe(*rey) }),
     };
@@ -1294,6 +1319,7 @@ pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
         EstadoOrden::Activa => pb::EstadoOrden::OrdenActiva,
         EstadoOrden::Cumplida => pb::EstadoOrden::OrdenCumplida,
         EstadoOrden::Expirada => pb::EstadoOrden::OrdenExpirada,
+        EstadoOrden::Cancelada => pb::EstadoOrden::OrdenCancelada,
     };
     pb::OrdenMercado {
         id: ids::orden_de_mercado(o.id),
@@ -1304,6 +1330,7 @@ pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
         cantidad: o.cantidad,
         cantidad_cumplida: o.cantidad_cumplida,
         precio_unitario: o.precio_unitario,
+        apartado: o.apartado,
         creado_en_ms: o.creado_en,
         expira_en_ms: o.expira_en,
         estado: estado as i32,
@@ -1339,7 +1366,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 37] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 40] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1377,6 +1404,9 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 37] = [
     "mantenimiento",
     "mano_de_obra",
     "extraccion_con_todos",
+    "espacio_comercio_usado",
+    "espacio_comercio_total",
+    "espacio_comercio_oro_usado",
 ];
 
 /// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
@@ -1430,6 +1460,9 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         mantenimiento: i.mantenimiento,
         mano_de_obra: i.mano_de_obra,
         extraccion_con_todos: i.extraccion_con_todos,
+        espacio_comercio_usado: i.espacio_comercio_usado,
+        espacio_comercio_total: i.espacio_comercio_total,
+        espacio_comercio_oro_usado: i.espacio_comercio_oro_usado,
         contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         ..ficha

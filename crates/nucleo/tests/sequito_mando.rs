@@ -443,6 +443,13 @@ fn una_batalla_contra_bandidos_da_veinticinco_y_diez_mas_si_los_destruyen() {
 
 // ───────────────────────────── Escolta ─────────────────────────────
 
+/// Una segunda plaza de la Facción 1, donde puede llegar una caravana sin encargo (solo va a plazas de su Facción).
+fn hermana(e: &mut E, m: &M) -> u64 {
+    mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
+    let sitio = sitio_rico(&e.n, &m.0, 0, 1);
+    fundar(&mut e.n, "fundador-2", 1, sitio)
+}
+
 /// Los Mercados de las dos plazas en pie y una caravana de la Facción 1 con un buey, fuera del reparto automático.
 fn caravana_para_comerciar(e: &mut E) -> u64 {
     let (plaza, ajena) = (e.plaza, e.ajena);
@@ -465,11 +472,12 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
 #[test]
 fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_con_su_orden_este_o_no_con_ella() {
     let m = con_mundo!();
-    // El comandante manda al mercenario guardar la caravana, o no; en cada caso el mercenario le cede una milicia de escolta y la caravana llega a la plaza de la Facción 2.
+    // El comandante manda al mercenario guardar la caravana, o no; en cada caso el mercenario le cede una milicia de escolta y la caravana llega a otra plaza de la Facción 1.
     for (guarda, esperada) in [(true, ESCOLTA), (false, 0)] {
         let mut e = E::nuevo(m, false);
         let (cmd, bot) = e.con_sequito("cmd");
-        let (plaza, ajena) = (e.plaza, e.ajena);
+        let plaza = e.plaza;
+        let hermana = hermana(&mut e, m);
         let k = caravana_para_comerciar(&mut e);
         // Con orden de guardar la caravana, o yendo a la plaza (que no es escoltar).
         let punto = e.n.estado().asentamientos[&plaza].posicion;
@@ -494,7 +502,7 @@ fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_co
         if guarda {
             mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
         }
-        mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: ajena, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
+        mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: hermana, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
         let sale = e.n.ahora() + 2 * MIN;
         e.n.avanzar_hasta(sale);
         let llegada = e.n.caravana(k).and_then(|c| c.plan.as_ref()?.fin()).expect("sale y viaja");
@@ -601,7 +609,7 @@ fn el_mando_da_la_vuelta_por_la_foto() {
     batalla_de_campo(&mut e, m, "otro", otro, &[bot], Lado::Defensor);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN76");
+    assert_eq!(&bytes[..5], b"BAN79");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.mando, e.n.estado().contratos.mando);

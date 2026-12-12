@@ -211,6 +211,26 @@ fn mover_en_cola_intercambia_prioridades_con_el_vecino() {
 }
 
 #[test]
+fn mover_en_cola_a_igual_prioridad_cambia_el_orden() {
+    // 2026-12-09 (Víctor): las obras añadidas a mano tienen todas la misma prioridad y ◀ ▶ no las movía.
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    ocupar_cuadrillas(&mut a, &r);
+    let mut x = exterior!(&r, s, w);
+    let ids: Vec<u32> = (0..3).map(|_| a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap()).collect();
+    let cola = |a: &Asentamiento| -> Vec<u32> {
+        let mut c: Vec<&Edificio> = a.edificios.iter().filter(|e| ids.contains(&e.id)).collect();
+        c.sort_by_key(|e| std::cmp::Reverse(e.prioridad));
+        c.iter().map(|e| e.id).collect()
+    };
+    assert_eq!(cola(&a), ids, "de partida, en el orden en que se añadieron");
+    a.mover_en_cola(ids[2], true).unwrap();
+    assert_eq!(cola(&a), vec![ids[0], ids[2], ids[1]], "sube una posición");
+    a.mover_en_cola(ids[0], false).unwrap();
+    assert_eq!(cola(&a), vec![ids[2], ids[0], ids[1]], "baja una posición");
+}
+
+#[test]
 fn la_granja_de_la_fundacion_no_sube_de_nivel() {
     // 2026-11-11 (decisión del autor): la Granja tiene un solo nivel; ni a mano ni sola se mejora.
     let r = Reglas::cargar();
@@ -267,11 +287,13 @@ fn la_mejora_automatica_no_arranca_sin_hueco_para_la_huella_nueva() {
         let granja = a.edificios.iter().find(|e| e.tipo == Tipo::Granja).unwrap().id;
         let mut w = SinMundo;
         let mut x = exterior!(&r, *sitios, w);
-        a.avanzar_minuto(MS_POR_MINUTO, &mut x);
-        a.edificio(granja).unwrap().mejora.is_some()
+        a.avanzar_minuto(MS_POR_MINUTO, &mut x); // la encola
+        a.avanzar_minuto(2 * MS_POR_MINUTO, &mut x); // y arranca
+        let g = a.edificio(granja).unwrap();
+        g.mejora.is_some() || g.mejora_en_cola
     };
     assert!(arranca(&mut SitiosLibres), "con hueco, la Granja mejora sola");
-    assert!(!arranca(&mut SinHuecoParaCrecer), "sin hueco no arranca (como la manual) y no retiene cuadrilla");
+    assert!(!arranca(&mut SinHuecoParaCrecer), "sin hueco no se encola (como la manual) y no retiene cuadrilla");
 }
 
 #[test]
@@ -538,7 +560,7 @@ fn una_mejora_y_un_ascenso_acaban_en_su_instante_exacto_y_el_paso_de_minuto_ya_n
     let mut ev = vec![];
     a.mejorar_ahora(t, &r, &mut x, granja, &mut ev).unwrap();
     let fin = t + 240 * MS_POR_MINUTO;
-    assert_eq!(ev, vec![Evento::MejoraIniciada { id: granja, nivel: 2, completa_en: fin }]);
+    assert_eq!(ev, vec![Evento::Encolada { id: granja, tipo: Tipo::Granja }, Evento::MejoraIniciada { id: granja, nivel: 2, completa_en: fin }]);
     // El ascenso a mano, con la obra puesta a un instante que no es de minuto.
     let fin_ascenso = fin - 777;
     a.ascenso = Some(Ascenso { nivel_objetivo: 2, iniciado_en: t, completa_en: fin_ascenso });
@@ -628,4 +650,87 @@ fn la_via_rapida_acorta_la_subida_de_nivel_de_la_plaza_al_arrancar() {
     let minutos = ((base as i128 * factor as i128 + UNO as i128 / 2) / UNO as i128).max(1) as i64;
     assert!(minutos < base);
     assert_eq!(a.ascenso.unwrap().completa_en, minutos * MS_POR_MINUTO);
+}
+
+/// La mejora de la Granja de `con_granja_mejorable` cuesta 60 de madera y 20 de piedra (milésimas ×1000).
+const COSTE_MEJORA_GRANJA: [(Recurso, Mil); 2] = [(Recurso::Madera, 60_000), (Recurso::Piedra, 20_000)];
+
+#[test]
+fn una_mejora_manual_sin_cuadrilla_se_encola_pagada_y_quitarla_devuelve_el_coste() {
+    let r = con_granja_mejorable();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    ocupar_cuadrillas(&mut a, &r);
+    let granja = a.edificios.iter().find(|e| e.tipo == Tipo::Granja).unwrap().id;
+    let mut x = exterior!(&r, s, w);
+    let antes = COSTE_MEJORA_GRANJA.map(|(rec, _)| a.almacen.cantidad(rec));
+    let mut ev = vec![];
+    a.mejorar_ahora(0, &r, &mut x, granja, &mut ev).unwrap();
+    let g = a.edificio(granja).unwrap();
+    assert_eq!((g.estado, g.mejora_en_cola, g.mejora, g.prioridad), (Estado::Activo, true, None, 900), "en cola, en la banda manual, sin cuadrilla");
+    assert_eq!(ev, vec![Evento::Encolada { id: granja, tipo: Tipo::Granja }]);
+    for (k, &(rec, n)) in COSTE_MEJORA_GRANJA.iter().enumerate() {
+        assert_eq!(a.almacen.cantidad(rec), antes[k] - n, "paga al encolar");
+    }
+    assert_eq!(a.edificios.en_cola(), 1);
+    assert_eq!(a.mejorar_ahora(0, &r, &mut x, granja, &mut vec![]), Err(ErrorObra::NoEsMejorable), "una sola mejora pendiente por edificio");
+    a.quitar_de_cola(&r, granja).unwrap();
+    let g = a.edificio(granja).unwrap();
+    assert_eq!((g.estado, g.mejora_en_cola, g.nivel_interno), (Estado::Activo, false, 1), "el edificio sigue activo");
+    for (k, &(rec, _)) in COSTE_MEJORA_GRANJA.iter().enumerate() {
+        assert_eq!(a.almacen.cantidad(rec), antes[k], "se devuelve el coste");
+    }
+    assert_eq!(a.quitar_de_cola(&r, granja), Err(ErrorObra::NoEstaEnCola));
+}
+
+#[test]
+fn la_mejora_en_cola_arranca_por_prioridad_cuando_queda_una_cuadrilla_y_se_mueve_como_un_edificio() {
+    let r = con_granja_mejorable();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    ocupar_cuadrillas(&mut a, &r);
+    let granja = a.edificios.iter().find(|e| e.tipo == Tipo::Granja).unwrap().id;
+    let mut x = exterior!(&r, s, w);
+    a.mejorar_ahora(0, &r, &mut x, granja, &mut vec![]).unwrap();
+    let vivienda = a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap();
+    // A igual prioridad manda el sitio en la lista: la Granja (más antigua) va primero; ▼ la baja tras la vivienda.
+    a.mover_en_cola(granja, false).unwrap();
+    let orden = |a: &Asentamiento| {
+        let mut c: Vec<&Edificio> = a.edificios.iter().filter(|e| e.en_cola()).collect();
+        c.sort_by_key(|e| std::cmp::Reverse(e.prioridad));
+        c.iter().map(|e| e.id).collect::<Vec<_>>()
+    };
+    assert_eq!(orden(&a), vec![vivienda, granja], "la mejora se mueve en la cola como un edificio");
+    // Se libera una sola cuadrilla: la toma la vivienda, que va delante.
+    let mut ev = vec![];
+    a.cancelar_obra(MS_POR_MINUTO, &r, 900, &mut ev).unwrap();
+    assert!(matches!(ev[..], [Evento::ObraCancelada { .. }, Evento::ObraIniciada { id, .. }] if id == vivienda), "{ev:?}");
+    assert!(a.edificio(granja).unwrap().mejora_en_cola, "la mejora espera su turno");
+    // Se libera otra: ahora arranca la mejora, que ya no está en cola y sí ocupa cuadrilla.
+    let mut ev = vec![];
+    a.cancelar_obra(2 * MS_POR_MINUTO, &r, 901, &mut ev).unwrap();
+    assert!(matches!(ev[..], [Evento::ObraCancelada { .. }, Evento::MejoraIniciada { id, nivel: 2, .. }] if id == granja), "{ev:?}");
+    let g = a.edificio(granja).unwrap();
+    assert!(!g.mejora_en_cola && g.mejora.is_some() && g.ocupa_cuadrilla());
+}
+
+#[test]
+fn la_mejora_automatica_se_encola_pagada_en_la_banda_baja_y_deja_un_hueco_de_cola() {
+    let r = con_granja_mejorable();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    ocupar_cuadrillas(&mut a, &r);
+    let granja = a.edificios.iter().find(|e| e.tipo == Tipo::Granja).unwrap().id;
+    let mut x = exterior!(&r, s, w);
+    let antes = a.almacen.cantidad(Recurso::Madera);
+    a.avanzar_minuto(MS_POR_MINUTO, &mut x);
+    let g = a.edificio(granja).unwrap();
+    assert_eq!((g.mejora_en_cola, g.mejora, g.prioridad), (true, None, r.construccion.bandas.transformacion), "encolada sin arrancar: no hay cuadrilla");
+    assert!(a.almacen.cantidad(Recurso::Madera) <= antes - 60_000, "pagada al encolar");
+    // Con la cola a un hueco de llenarse, la automática no la ocupa.
+    let mut b = rico(&r);
+    ocupar_cuadrillas(&mut b, &r);
+    for _ in 0..r.construccion.necesidades.maximo_en_cola - 1 {
+        b.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap();
+    }
+    b.avanzar_minuto(MS_POR_MINUTO, &mut x);
+    let granja_b = b.edificios.iter().find(|e| e.tipo == Tipo::Granja).unwrap();
+    assert!(!granja_b.mejora_en_cola, "el último hueco de la cola es de los edificios nuevos");
 }

@@ -106,6 +106,8 @@ impl Nucleo {
             Comando::CrearFaccion { .. }
             | Comando::SolicitarIngreso { .. }
             | Comando::Fundar { .. }
+            | Comando::ResponderMudanzaAlFundar { .. }
+            | Comando::CancelarFundacionPendiente { .. }
             | Comando::DeclararGuerra { .. }
             | Comando::ConvocarEjercito { .. }
             | Comando::Atacar { declara_guerra: true, .. }
@@ -162,6 +164,10 @@ impl Nucleo {
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
             | Comando::MoverCarro { .. }
+            | Comando::QuitarCarro { .. }
+            | Comando::AsignarCarroLibre { .. }
+            | Comando::DestruirCarroLibre { .. }
+            | Comando::DisolverCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
@@ -217,6 +223,7 @@ impl Nucleo {
             | Comando::SalirDeAsentamiento { .. }
             | Comando::Guarnecer { .. }
             | Comando::EntrarEnCampamento { .. }
+            | Comando::VolverABase { .. }
             | Comando::ResponderPeticionDeUnion { .. }
             | Comando::SepararseDelEjercito { .. }
             | Comando::OrganizarEjercito { .. }
@@ -267,6 +274,8 @@ impl Nucleo {
             | Comando::SacarDelAlmacenPersonal { .. }
             | Comando::ReclamarCaravana { .. }
             | Comando::SoltarCaravana { .. }
+            | Comando::LlamarCaravanaACasa { .. }
+            | Comando::ResponderLlamadaDeCaravana { .. }
             | Comando::ResponderSolicitud { .. }
             | Comando::CancelarSolicitud { .. }
             | Comando::DejarFaccion { .. }
@@ -280,6 +289,8 @@ impl Nucleo {
             | Comando::RetirarRelacion { .. }
             | Comando::ProponerPaz { .. }
             | Comando::RomperRelacion { .. }
+            | Comando::ProponerAcuerdoComercial { .. }
+            | Comando::RomperAcuerdoComercial { .. }
             | Comando::RebelionVasallo { .. }
             | Comando::AdmitirOtrasFacciones { .. }
             | Comando::AlternarReabastecerAliados { .. }
@@ -302,6 +313,7 @@ impl Nucleo {
             | Comando::ReclamarRecompensa { .. }
             | Comando::ElegirTablon { .. }
             | Comando::FijarCatalogoMisiones { .. }
+            | Comando::FijarMisionesUnicas { .. }
             | Comando::GuarnecerPueblo { .. }
             | Comando::RetirarDePueblo { .. }
             | Comando::CerrarAlmacenACiudadanos { .. }

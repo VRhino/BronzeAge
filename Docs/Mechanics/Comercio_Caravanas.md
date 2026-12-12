@@ -80,7 +80,7 @@ ser cualquiera de `RECURSOS_TIPO`, **oro incluido**.
 ### 2.2 `OrdenMercado` (`estado.ordenes` en pie; `estado.historialOrdenes` las cerradas)
 
 `id` (`orden-{asentamiento}-{contador}`), `asentamientoId`, `tipo` (`compra` = la plaza quiere comprar; `venta` = la plaza vende), `recurso`, `cantidad`, `cantidadCumplida`, `precioUnitario`, `creadoEn`,
-`expiraEn`, `estado` (`activa` → `cumplida` \| `expirada`).
+`expiraEn`, `estado` (`activa` → `cumplida` \| `expirada` \| `cancelada`) y, en Rust (2026-12-11), `apartado`: lo que la orden tiene sacado del almacén de la plaza (la mercancía en una venta, el oro en una compra; §8.1). Como mucho hay **una activa por plaza, recurso y sentido**.
 
 ### 2.3 `Caravana` comercial (`estado.caravanas`)
 
@@ -346,13 +346,13 @@ array si no hay nada que quitar.
 > **Albergue de caravanas (decisión del autor del 2026-11-03).** Edificio único de la categoría `mercado` (huella 2×3, junto al Mercado), de adición manual, que **suma** a los cupos del Mercado: **+3 caravanas y +5 carros** en su nivel 1, **+6 y +10** en el 2 y **+12 y +22** en el 3 (`cupoCaravanas` y `cupoCarros` de su nivel en el catálogo de `Economia_Construccion.md`). Se levanta con un Mercado activo (`requiereEdificio` de su nivel 1; si no, `obra.falta_edificio`) y su nivel 2 pide Mercado de nivel 2 y plaza de nivel 2, y su nivel 3, Mercado de nivel 3 y plaza de nivel 3. Sin Mercado activo no da nada (como el Mercado, sus cupos valen 0 sin él); en obra o dañado, tampoco. Coste provisional: 80 de madera y 4 h; mejoras 120 de madera y 80 de piedra, y 300 de madera y 150 de piedra. Lo pidió el autor para que las caravanas que llevan los materiales a pueblos y aldeas no se coman el cupo del nivel 1 y queden caravanas para trueques (`crates/comercio/src/flota.rs`, `cupos`).
 
 (Los valores de cada nivel están en el bloque `EDIFICIO_CATALOGO`, edificio `mercado`, de `Economia_Construccion.md`.) El cupo de carros es de la **flota entera** del asentamiento, repartido como se quiera; mover
-carros entre caravanas propias no lo toca.
+carros entre caravanas propias no lo toca, y los **carros libres** de la plaza (§5.3b) **siguen contando**.
 
 ### 5.2 Crear (`crearCaravana`)
 
 Condiciones, en este orden: **Mercado activo**; `puedeCrearCaravana` (han pasado `CARAVANA_COOLDOWN.cooldownMinutos` desde `ultimaCaravanaCreadaEn`; sin marca previa, sí); cupo de caravanas no alcanzado.
-Resultado: un casco **vacío y gratis** `{carros: [], contenido: {}, estado: disponible, reservadaManual: false, posicionActual: la del asentamiento}` y `ultimaCaravanaCreadaEn = ahora`. No hay comando para
-desmantelarla: solo se pierde por captura, destrucción o ruina. `construirCaravanaComercial` (NPC de laboratorio, no un comando) encadena crear + 1 carro básico + 1 buey.
+Resultado: un casco **vacío y gratis** `{carros: [], contenido: {}, estado: disponible, reservadaManual: false, posicionActual: la del asentamiento}` y `ultimaCaravanaCreadaEn = ahora`. Se puede
+**disolver** (`DisolverCaravana`, §5.3b) si está vacía; si no, solo se pierde por captura, destrucción o ruina. `construirCaravanaComercial` (NPC de laboratorio, no un comando) encadena crear + 1 carro básico + 1 buey.
 
 **Ponerle nombre** (Rust, pedido del autor del 2026-11-02): `renombrarCaravana { caravanaId, nombre }` (comando 209). La da quien reside en el **origen** de la caravana y está dentro (como el resto de la flota, `ResidenteDentro`), esté la caravana donde esté. El nombre se recorta; vacío la deja sin nombre; como mucho `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres (`caravana.nombre_largo`) y, a diferencia del de las plazas, no tiene que ser único. El mismo nombre que ya tiene es «sin cambios». Emite `comercio.caravana_renombrada` `{ caravana, nombre }`; el nombre sale en `Caravana.nombre` del contrato y viaja en la foto (desde BAN55).
 
@@ -362,7 +362,18 @@ desmantelarla: solo se pierde por captura, destrucción o ruina. `construirCarav
   exige para crear); el almacén tiene el `costo` (se descuenta; no hay reserva previa). El carro nace **sin animal**.
 - **`comprarAnimalCaravana`**: caravana `disponible`; el índice de carro existe y **no tiene animal**; el almacén tiene el `costo` del animal (oro). Cuenta para el contador de logros `animales.comprados`.
 - **`moverCarroCaravana`**: las dos comerciales `disponibles`, distintas y **del mismo origen**; el carro (con su animal) pasa de una a otra. Sin coste, tiempo ni comprobación de cupo.
+- **Carros libres** (Rust, 2026-12-11, §5.3b): un carro puede quitarse de su caravana y quedar libre en la plaza.
 - **`reservarCaravana`**: pone o quita `reservadaManual`. No comprueba estado.
+
+### 5.3b Carros libres y caravanas vacías (Rust, 2026-12-11)
+
+Los cuatro comandos los da el **Mercado activo** de la plaza (no hace falta Albergue de caravanas, que solo suma cupo) y los puede dar un residente de la plaza, dentro o con su columna a la puerta (como el resto de la flota). Sin Mercado activo, `caravana.sin_mercado`. Estado: `Estado.comercio.carros_libres: plaza → [carro con su animal]`.
+
+- **`QuitarCarro { caravana, carro }`** (extendido 0): comercial `disponible` y **sin carga** (`caravana.con_carga`); el carro (índice `carro`, `caravana.carro_inexistente`) sale con su animal y queda **libre en la plaza**. La caravana puede quedarse sin carros. Emite `comercio.caravana_carro_movido` con `hacia` 0.
+- **`AsignarCarroLibre { caravana, carro }`** (extendido 1): `carro` es el índice entre los libres de la plaza de la caravana (`caravana.carro_libre_inexistente`); la caravana, comercial y `disponible`. Sin coste ni comprobación de cupo (el libre ya contaba). Emite `comercio.caravana_carro_movido` con `hacia` la caravana.
+- **`DestruirCarroLibre { asentamiento, carro }`** (extendido 2): destruye un carro libre; **no devuelve nada**.
+- **`DisolverCaravana { caravana }`** (extendido 3): solo una comercial `disponible`, **sin carros** (`caravana.con_carros`) y sin carga; desaparece y libera su cupo de caravanas, **sin devolver nada**.
+- Los carros libres **cuentan en el cupo de carros** de la plaza (`carros_en_uso` los suma) y no se pueden usar para nada (no cargan ni viajan) hasta asignarse. Se quedan con la plaza: pasan con ella al conquistador y se pierden en la ruina (§10). Van en la foto (`BAN77`) y en `Asentamiento.carros_libres` del contrato.
 
 ### 5.4 Lo que se deriva de los carros (`engine/caravanas.ts`)
 
@@ -477,7 +488,7 @@ cambia nada):
 
 **El lanzamiento a mano conserva su preparación** (`kPorCarro`, arriba), **nunca de menos de `minimoMinutos` (2 min), aunque sea de un solo carro** (decisión del autor del 2026-11-23, bloque E de Tamaños y distancias), con la llegada de los encargos (§5.8): no paga los tiempos de carga y descarga de §5.8.5, y exige la caravana `disponible`, así que una con encargo no se lanza a mano (`caravana.no_disponible`).
 
-**No se comprueba** nada del destino: puede ser el propio origen, una plaza de otra Facción, de un enemigo, o una ruina que aún no se haya limpiado. Tampoco el cargo ni la tecnología.
+**Del destino solo se comprueba** (Rust, 2026-12-11) que sea una plaza **de la misma Facción** que el origen (`caravana.destino_de_otra_faccion`; se acabó el regalo de carga a plazas ajenas: para comerciar con otra Facción, un encargo, §5.8.8). Puede ser el propio origen o una ruina propia que aún no se haya limpiado. Tampoco el cargo ni la tecnología.
 
 Efecto:
 
@@ -519,6 +530,8 @@ Una caravana `aparcada` (dejada en una plaza de su Facción al entrar un ejérci
 - **Volver** (`enviarCaravanaAlOrigen`): **vacía** ⇒ pasa a `disponible` **al instante** en su origen (sin viaje). **Con carga** ⇒ `retornando` con `destinoAsentamientoId = la anfitriona`, ruta
   `calcularRuta(anfitriona → origen)` **sin atracción de la red ni peajes**; al llegar vuelca el contenido en el almacén del origen (topado) y queda `disponible`. Sin ruta por tierra ⇒ error.
 
+**Llamar a casa** (decisión del autor, 2026-12-11). Los cargos de la plaza de origen (Gobernador, Tesorero y Maestro de Caravanas) mandan volver a una caravana comercial con `llamarCaravanaACasa`: aparcada en otra plaza sale ya, como `enviarCaravanaAlOrigen`; adjunta a un ejército se le pregunta al Líder (30 s; sin respuesta, se entrega) y, entregada, vuelve `retornando` por el mismo plan que cualquier regreso (sin atracción de la red ni peajes) y al llegar queda `disponible` y vuelca lo que lleva en el almacén. En casa o en una ruta o encargo en marcha se rechaza. Reglas completas en Movimiento_Ejercitos §9. *Implementado en Rust (2026-12-11): `nucleo/llamadas.rs`; pruebas en `nucleo/tests/llamar_caravana.rs`.*
+
 **Descargar en casa** (pedido del autor del 2026-11-04, Rust). `moverCargaCaravanaAparcada` con `descargar` vale también para una caravana comercial **en casa**: `disponible`, o `esperando` en su origen con encargo (una ruta o un envío entre dos pasos, también mientras carga o descarga). Descarga en el almacén de **su origen**, con la misma cuenta: `min(pedido, lo que lleva, hueco del almacén de ese recurso)`, así que entra solo lo que el almacén admite y cabe; todo es pedir lo que lleva de cada recurso. La da quien reside en el origen y está dentro. El encargo sigue como estaba. Emite el mismo `comercio.carga_caravana_aparcada` (`cargar` 0) a la plaza. Cargar a mano sigue siendo solo de la aparcada; de camino o en el destino, `caravana.no_aparcada`. Prueba: `una_caravana_en_casa_se_descarga_a_mano_en_su_almacen_aunque_tenga_ruta` (`tests/encargos.rs`).
 
 ### 5.8 Encargos: rutas y envíos automáticos
@@ -533,7 +546,7 @@ Una caravana comercial de la flota recibe un **encargo** de transporte con un ci
 
 | Modo | Qué hace | Destino |
 |---|---|---|
-| **Ruta** (`ruta`) | Da vueltas al circuito sin parar, hasta que se cancela, se detiene, no le queda ninguna parada que valga o la destruyen | Cualquier plaza distinta del origen con ruta por tierra; en una de otra Facción comercia con las órdenes de su mercado (§5.8.8), con precio en todas sus líneas. Hasta el 2026-11-23 solo iba a plazas de la Facción del origen |
+| **Ruta** (`ruta`) | Da vueltas al circuito sin parar, hasta que se cancela, se detiene, no le queda ninguna parada que valga o la destruyen | Cualquier plaza distinta del origen con ruta por tierra; en una de otra Facción, solo con **acuerdo comercial vigente** (o alianza o vasallaje, Diplomacia §5.10), Mercado activo y una orden que sirva cada línea: comercia con las órdenes de su mercado (§5.8.8), con precio en todas sus líneas |
 | **Envío** (`envio`) | Una sola vuelta al circuito, ya o a la hora elegida; al volver deja lo que traiga y queda libre | Igual |
 
 #### 5.8.2 Los campos y las paradas
@@ -582,7 +595,7 @@ Rechazos, **en el orden en que salen** (los códigos y sus textos, en [`07_Catal
 
 | Orden | Rechazos, por este orden |
 |---|---|
-| `encargar_caravana` | `caravana.desconocida`, `asentamiento.desconocido` (el origen), `no_autorizado`; `asentamiento.desconocido` (el destino); `encargo.ya_tiene`; `encargo.mismo_origen`, `encargo.demasiadas_paradas`, `encargo.parada_repetida`, `caravana.salida_invalida`, `encargo.linea_invalida`, `encargo.falta_precio`, `encargo.deja_sin_recoger`, `encargo.supera_capacidad`; `caravana.no_es_comercial`, `caravana.no_disponible`, `caravana.sin_capacidad`; `caravana.sin_ruta` (entre cada par de paradas seguidas, contando el cierre) |
+| `encargar_caravana` | `caravana.desconocida`, `asentamiento.desconocido` (el origen), `no_autorizado`; `asentamiento.desconocido` (el destino); `encargo.ya_tiene`; `encargo.mismo_origen`, `encargo.demasiadas_paradas`, `encargo.parada_repetida`, `caravana.salida_invalida`, `encargo.linea_invalida`, `encargo.falta_precio`, `encargo.deja_sin_recoger`, `encargo.supera_capacidad`; y, por cada parada en plaza de otra Facción, `encargo.sin_acuerdo`, `mercado.sin_mercado` y `encargo.sin_orden` (§5.8.8); `caravana.no_es_comercial`, `caravana.no_disponible`, `caravana.sin_capacidad`; `caravana.sin_ruta` (entre cada par de paradas seguidas, contando el cierre) |
 | `cambiar_encargo` | `caravana.desconocida`, `asentamiento.desconocido` (el origen), `no_autorizado`; `asentamiento.desconocido` (el destino y cada parada de más); `encargo.no_tiene`; `caravana.no_disponible` (si cambia alguna plaza del circuito sin estar `esperando` en el origen); los de validar, como al encargar; `sin_cambios`; `caravana.sin_ruta` (solo si cambia alguna plaza) |
 | `cancelar_encargo` | `caravana.desconocida`, `asentamiento.desconocido` (el origen), `no_autorizado`; `encargo.no_tiene`; `sin_cambios` (si ya está cancelado) |
 
@@ -705,24 +718,33 @@ Cada descarga y cada carga tarda un tiempo **por carro del paso**: `fin_paso = a
 | Motivo | Cuándo |
 |---|---|
 | `cumplido` (0) | Un envío vuelve al origen y acaba de dejar |
-| `cancelado` (1) | Se canceló y la caravana ya está en el origen; o el origen fue conquistado con ella esperando dentro (§10) |
+| `cancelado` (1) | Se canceló y la caravana ya está en el origen; el origen fue conquistado con ella esperando dentro (§10); o una parada en plaza ajena ya no valía al llegar (§5.8.8) |
 | `destino_perdido` (2) | Al llegar al origen, antes de cargar o al salir de él, no queda ninguna parada de fuera vigente (no existen, o en una ruta dejaron de ser de la Facción y no eran paradas de plaza ajena) o no hay ruta hasta la siguiente. **Un destino perdido gana a un encargo cancelado** |
 | `destruida` (3) | La caravana se pierde con encargo (§10): no pasa por el origen y no vuelca nada |
 | `detenido` (4) | Se detuvo la ruta (2026-11-04): esperando en el origen al detenerla, o al acabar de dejar en el origen tras la ida y vuelta en curso |
 
 #### 5.8.8 El comercio en una plaza ajena
 
-Es el caso de un **envío** cuyo destino es de otra Facción (también aliada o vasalla). La caravana no toca el almacén de la plaza: comercia con las **órdenes activas** que esa plaza ha puesto, con las cuentas del mostrador (§8.3), que se comparten (`servir`).
+Es el caso de una parada (en un envío o en una ruta) en una plaza de otra Facción. La caravana no toca el almacén de la plaza: comercia con las **órdenes activas** que esa plaza ha puesto, con las cuentas del mostrador (§8.3), que se comparten (`servir`).
+
+**Cuándo se puede (Rust, 2026-12-11).** Una parada en plaza ajena solo se da si **hoy** se puede comerciar en ella (`parada_ajena_vale`): la Facción del origen **comercia** con la de la plaza (acuerdo comercial firmado, alianza o vasallaje; no en guerra: Diplomacia §5.10), la plaza tiene **Mercado activo** y cada línea la sirve una orden real, activa y sin caducar:
+
+- cada línea de `dejar` (vender) necesita una orden de **compra** de ese recurso con precio ≥ `precio_min` de la línea;
+- cada línea de `recoger` (comprar) necesita una orden de **venta** de ese recurso con precio ≤ `precio_max`.
+
+Solo se pueden elegir recursos que estén en órdenes (una línea sin precio ya es `encargo.falta_precio`). Los rechazos al encargar o cambiar el encargo, por parada ajena y en este orden: `encargo.sin_acuerdo`, `mercado.sin_mercado`, `encargo.sin_orden`.
+
+**Al llegar** se vuelve a comprobar todo. Si ya no vale (la orden ya no está o ya no sirve el precio, se rompió el acuerdo, o la plaza perdió el Mercado), **avisa** (`comercio.encargo_cancelado` con `caravana`, `plaza`, `motivo`: `sin_acuerdo`, `sin_mercado` o `sin_orden`, y `recurso` en este último; §12), **cancela el encargo entero** (sin estancia ni descarga) y la caravana **vuelve a su origen** y queda `disponible`; lo que lleve se vuelca en su almacén (§5.8.7). Prueba: `tests/encargos.rs`.
 
 - **Dejar es vender.** Por cada línea de `dejar`, en su orden: toma las órdenes de **compra** de ese recurso, activas y sin caducar, con precio ≥ `precio_min`, de la que mejor paga a la que peor (a igual precio, por id ascendente), hasta el `tope` (sin tope, todo lo que lleve).
 - **Recoger es comprar.** Por cada línea de `recoger`, en su orden: toma las órdenes de **venta** de ese recurso con precio ≤ `precio_max`, de la más barata a la más cara (a igual precio, por id ascendente), hasta la `cantidad` pedida. **No lleva oro**: paga con el de la **capital** de la Facción de su origen (la propia plaza de origen si la Facción no tiene capital) y lo que cobra entra en ella; el oro que lleve como mercancía no cuenta para pagar. Una compra con la capital sin oro se sirve hasta donde llegue.
 - **Primero vende y luego compra**, porque la descarga va antes que la carga: lo cobrado sirve para comprar en el mismo viaje. Una línea de oro o sin precio no comercia.
 - **Las cuentas** son las del mostrador (§8.3) con la tasa externa y el factor de las políticas de la plaza; la comisión **se queda en la plaza** y el oro se conserva. Topes: lo pendiente de cada orden, el almacén de la plaza que vende, el hueco y el oro de la plaza que compra, y el oro de la capital de la caravana y el espacio del carro (que solo ocupa la mercancía, no el oro). Una orden que el mostrador no puede servir se salta.
 - **`esperar_existencias` y `desechar_sobrante` no cuentan allí**: la caravana no espera órdenes y no tira ni regala nada; lo que no se vende vuelve a bordo. Si un aliado quiere recibir mercancía, pone una orden de compra.
-- **Sin Mercado activo** en la plaza al llegar, no comercia: sale ya con lo que lleva, sin los hechos de descarga ni de carga. Si el Mercado está pero ninguna orden casa, la descarga y la carga no mueven nada y tampoco tardan.
+- **Sin Mercado activo** en la plaza al llegar, el encargo se cancela (`sin_mercado`, arriba). Si el Mercado está y la comprobación pasa, pero entre tanto la orden se llenó (otro la tomó) y el mostrador no puede servir nada, la descarga y la carga no mueven nada y tampoco tardan.
 - **Tiempos:** `carros_del_paso` de lo vendido y de lo comprado (§5.8.5).
 - **Hechos:** cada orden servida emite `mercado.comercio_en_plaza` con la `caravana` y `entreFacciones`, y suma al comercio entre Facciones que repone los campamentos de mercenarios (§9.3); la descarga y la carga llevan lo vendido y lo comprado (§12).
-- **Qué se ve.** Mientras la caravana espera dentro, su Facción ve las órdenes activas de esa plaza (§8.4). Las órdenes caducan a los 200 minutos y no reservan nada: el resultado es lo que haya al llegar.
+- **Qué se ve.** Con acuerdo comercial (o alianza o vasallaje), la Facción ve **en vivo** las órdenes activas de las plazas de la otra (§8.4). Las órdenes caducan a los 200 minutos. La caravana sirve contra lo que quede de ellas al llegar: toma lo que hay **apartado** (§8.1), así que el oro de una compra y la mercancía de una venta ya existen; la orden no se reserva para ella.
 
 > **Implementado en Rust (2026-11-08, tanda 69):** la caravana con encargo **ya no lleva oro**. `vender` y `comprar` (`crates/comercio/src/mostrador.rs`) reciben una `bolsa` en lugar de leer el oro del carro: `Nucleo::comerciar_caravana` (`nucleo/encargos.rs`) la llena con el oro del almacén de la capital de la Facción del origen (`plaza_de_oro`), la caravana compra y vende contra ella, y al terminar la parada se ajusta ese almacén por lo comprado y lo cobrado (lo que no cabe en él se pierde). `Carro.oro_ocupa` es falso con la bolsa, así que el oro no cuenta para el espacio del carro y solo la mercancía lo llena; el comando de un héroe en persona (§8.3) sigue pagando con el oro de su carro (`oro_ocupa` verdadero). Una compra con la capital sin oro se sirve hasta donde llegue, y una orden que no se puede servir se salta.
 
@@ -745,16 +767,16 @@ La foto es `BAN52`: guarda el encargo de cada caravana y el sexto cargo de cada 
 
 #### 5.8.10 Tomar una orden a distancia
 
-> **Implementado en Rust (2026-11-08, tanda 69):** `tomar_orden_a_distancia` (orden 186 → `TomarOrdenADistancia`, comando 216; `crates/nucleo/src/nucleo/encargos.rs`, `tomar_orden_a_distancia`) monta un **envío** a la plaza de una orden de mercado ajena sin escribir las paradas a mano, y lo da por el mismo camino que `encargar_caravana` (mismas comprobaciones de ruta, cargos y capacidad). Cifras: ninguna propia; el informe de órdenes que lo permite está en `Niebla_De_Guerra.md` §6.3.
+> **Implementado en Rust (2026-11-08, tanda 69):** `tomar_orden_a_distancia` (orden 186 → `TomarOrdenADistancia`, comando 216; `crates/nucleo/src/nucleo/encargos.rs`, `tomar_orden_a_distancia`) monta un **envío** a la plaza de una orden de mercado ajena sin escribir las paradas a mano, y lo da por el mismo camino que `encargar_caravana` (mismas comprobaciones de ruta, cargos y capacidad). Cifras: ninguna propia. Desde el 2026-12-11 pide **acuerdo comercial** (no informe): el informe de órdenes de la Taberna (`Niebla_De_Guerra.md` §6.3) queda **solo para ver**.
 
 Campos: `asentamiento_id` (la plaza propia de la que sale), `orden_id` (la orden de mercado que se toma) y `cantidad` (entera en milésimas, como las líneas de las paradas).
 
 - **Quién:** los mismos cargos que `encargar_caravana` (§5.8.3: el Gobernador, el Tesorero o el Maestro de Caravanas de la plaza, residente y dentro). Hace falta **Mercado activo** en la plaza.
-- **Qué orden:** una orden `activa` de una plaza que **no es de la Facción ni de una en guerra con ella** y que cae en una región de la que la Facción tiene un **informe de órdenes vigente** (`Niebla_De_Guerra.md` §6.3). Vale tanto de venta como de compra.
+- **Qué orden:** la orden `activa` concreta (con una por plaza, recurso y sentido, §8.1, la de ese recurso y sentido en esa plaza) de una plaza cuya Facción **comercia** con la tuya (la propia, acuerdo comercial, alianza o vasallaje; si no, `encargo.sin_acuerdo`). Vale tanto de venta como de compra. **No pide más de lo que le queda:** `cantidad` se recorta a lo pendiente de la orden.
 - **Qué caravana:** la comercial `disponible` de la plaza de **menor id** cuya capacidad llega a `cantidad`; si no hay, `caravana.no_disponible`.
 - **Qué envío:** de una sola línea, hacia la plaza de la orden y con **el precio de la orden como tope**. Si la otra plaza **vende**, la caravana le compra allí (`recoger` con `precio_max` = el precio de la orden); si **compra**, la caravana lleva de la plaza lo que le vende (`recoger` en el origen sin precio y `dejar` en el destino con `tope` = la cantidad y `precio_min` = el precio de la orden). Sale al momento.
 - **La orden no se reserva:** la caravana comercia al llegar con las cuentas de §5.8.8, con lo que quede de la orden (puede ser menos de lo pedido, o nada). **La mercancía viaja y el oro no:** sale y entra en la capital de la Facción, como en el resto del comercio (nota de 2026-11-08 de §5.8.8).
-- **Rechazos, por este orden:** `asentamiento.desconocido`, `no_autorizado`, `mercado.sin_mercado`, `orden.desconocida`, `orden.no_activa`, `orden.cantidad_no_positiva`, `intel.sin_informe_de_ordenes`, `caravana.no_disponible` y luego los de `encargar_caravana` sobre la caravana elegida (las comprobaciones del encargo, `encargo.linea_invalida`, `encargo.supera_capacidad`…, y `caravana.sin_ruta`).
+- **Rechazos, por este orden:** `asentamiento.desconocido`, `no_autorizado`, `mercado.sin_mercado`, `orden.desconocida`, `orden.no_activa`, `orden.cantidad_no_positiva`, `encargo.sin_acuerdo`, `caravana.no_disponible` y luego los de `encargar_caravana` (también `encargo.sin_orden`, que la orden real ya cumple al estar activa) sobre la caravana elegida (las comprobaciones del encargo, `encargo.linea_invalida`, `encargo.supera_capacidad`…, y `caravana.sin_ruta`).
 - Los permisos están en la fila de `Proyecciones_Y_Autorizacion.md` §5.1.
 
 #### 5.8.11 Rutas compuestas: el circuito de paradas
@@ -941,23 +963,24 @@ Las caravanas comerciales **no rodean las plazas**: las atraviesan y paran en el
 
 ### 8.1 Colocar una orden (`colocarOrdenMercado`)
 
-Condiciones: el actor **reside** en el asentamiento; el asentamiento existe y tiene **Mercado activo**; `cantidad > 0`; si es `venta`, el almacén tiene hoy `≥ cantidad` de ese recurso. Resultado:
-`{id, tipo, recurso, cantidad, cantidadCumplida: 0, precioUnitario: precio dado ?? calcularPrecioReferencia, expiraEn: ahora + MERCADO.plazoOrdenMinutos, estado: activa}`.
-**Como mucho `MERCADO.maxActivasPorPlaza` (50) órdenes activas por plaza** (decisión del autor del 2026-11-29; `orden.demasiadas`): el libro y lo que lo recorre (el mostrador, las caravanas con encargo, el escaparate) crecían sin fin con un cargo que se repite.
+Condiciones, en el orden en que salen los rechazos (Rust, 2026-12-11): la plaza existe; el actor **reside** en ella (`no_autorizado`); tiene **Mercado activo** (`mercado.sin_mercado`); `cantidad > 0`; el recurso **no es el oro** (`orden.recurso_oro`); el precio, el dado o el de referencia si no se da, es **> 0** (`orden.precio_no_positivo`); la plaza tiene en el almacén **lo que la orden aparta** (`orden.sin_stock` en una venta, `orden.sin_oro` en una compra); lo apartado **cabe en el espacio de comercio** libre de su sentido (`orden.sin_espacio`); hay menos de `MERCADO.maxActivasPorPlaza` activas (`orden.demasiadas`); y **no hay ya una activa de esa plaza, recurso y sentido** (`orden.repetida`: no sustituye a la primera; para cambiarla se cancela y se pone otra). Resultado:
+`{id, tipo, recurso, cantidad, cantidadCumplida: 0, precioUnitario: precio dado ?? calcularPrecioReferencia, apartado, expiraEn: ahora + MERCADO.plazoOrdenMinutos, estado: activa}`.
 
-Lo que **no** hace: no reserva nada (ni la mercancía de una venta ni el oro de una compra), no valida el precio dado (cero o negativo se acepta y luego no se puede liquidar), y no impide ordenar un recurso sin precio de referencia (el oro). Todo eso se comprueba **al liquidar**.
+**El espacio de comercio y lo apartado** (decisión del autor del 2026-12-11, diseño de comercio y caravanas §2). Colocar una orden **aparta** del almacén lo que promete: en una **venta**, la `cantidad` del recurso; en una **compra**, el **oro** que cuesta, `⌈cantidad × precio⌉` en unidades enteras (el oro cuenta como cualquier unidad: 1 de oro ocupa 1). Lo apartado sale del almacén **al colocar** y no se puede tocar ni usar para nada (ni consumo, ni obras, ni caravanas, ni trueques): solo sirve a su orden. El **Mercado activo** da a la plaza **dos espacios de comercio espejo** (decisión del autor del 2026-12-11): el de **mercancía**, que ocupan las ventas, y el de **oro**, que ocupan las compras; cada uno de **1.000 unidades a nivel 1, 3.000 a nivel 2 y 5.000 a nivel 3** (`espacioComercio` en `EDIFICIO_CATALOGO`, `Economia_Construccion.md`, vale para los dos); sin Mercado activo valen 0 y no hay órdenes. Las ventas activas de una plaza no pueden apartar entre todas más que el de mercancía, ni sus compras más que el de oro: una orden que no cabe en lo que queda libre del suyo **se rechaza**, aunque el otro tenga sitio. La plaza ve `espacio_comercio_usado` (mercancía), `espacio_comercio_oro_usado` y `espacio_comercio_total` (el de cada uno; §8.4) y cada orden su `apartado`, que baja al servirla.
+
+**Al cerrarse una orden** lo que le quede apartado **vuelve al almacén**, topado por su capacidad: lo que no cabe **se pierde** y el hecho lo cuenta en `perdido` (§12). Vale al **cancelar**, al **caducar** y al **cumplirse** con sobrante (el redondeo del oro de una compra). Si la plaza **cambia de dueño**, sus órdenes activas se cancelan y lo apartado vuelve al almacén que se lleva el conquistador; si **cae en ruinas**, las órdenes se borran con lo apartado (§10). Es decir, lo apartado se saquea o se pierde donde se llevaba o perdía el almacén.
 
 ### 8.2 Caducidad e historial
 
-En su instante de caducidad (**evento**): una orden `activa` con `instante ≥ expiraEn` pasa a `expirada` (evento `mercado.orden_expirada`); las que ya no están `activa` salen de `estado.ordenes`. Las cerradas
+En su instante de caducidad (**evento**): una orden `activa` con `instante ≥ expiraEn` pasa a `expirada` (evento `mercado.orden_expirada`, con `perdido`) y su apartado vuelve al almacén (§8.1); las que ya no están `activa` salen de `estado.ordenes`. Las cerradas
 se anexan a `historialOrdenes` (`anexarAlHistorialDeOrdenes`), que recuerda solo las **últimas `MERCADO.historialPorPlaza` de cada plaza**, del más viejo al más nuevo. No existe emparejamiento automático:
-nada cierra una orden salvo el mostrador o el plazo.
+nada cierra una orden salvo el mostrador, el plazo o quien la **cancela** (`CancelarOrdenMercado`): esa pasa a `cancelada` (estado propio, también en el contrato como `ORDEN_CANCELADA`; hasta el 2026-12-11 quedaba como `expirada`), emite `mercado.orden_cancelada` (con `perdido`) y la devuelve el apartado. La cancela quien reside en la plaza (`no_autorizado`); una orden desconocida o ya cerrada, `orden.desconocida` / `orden.no_activa`.
 
 ### 8.3 El mostrador (`comerciarEnPlaza` → `comerciarEnPlaza` del motor)
 
 Un jugador toma una orden **en persona**. Condiciones (cada una es un `OrdenInvalidaError`): el actor es el **Líder** de la columna (`exigirColumnaDe(heroeId)`, la suya); la orden es de esa plaza, está
 `activa` y no ha caducado (`instante < expiraEn`; se busca también en el historial para dar el error correcto); la columna está **en la puerta** de la plaza
-(`distancia ≤ MOVIMIENTO.radioPuerta`); la plaza sigue teniendo Mercado activo; `cantidad > 0`; `precioUnitario > 0`.
+(`distancia ≤ MOVIMIENTO.radioPuerta`); la plaza sigue teniendo Mercado activo; `cantidad > 0`. (El precio ya es > 0 desde que se coloca, §8.1; `mostrador.precio_no_positivo` queda para una comisión que se come el precio y `mostrador.recurso_oro` desapareció: el oro ni se coloca.)
 
 ```
 tasa            = misma Facción ? tasaMismaFaccion : tasaExterna × factorComisionExterna(plaza)        ; sin factor de reputación ni bonus
@@ -966,16 +989,19 @@ espacioCarro    = max(0, capacidadCargaDe(columna, caravanas) − Σ suministro)
 precioNeto      = venta ? precio × (1 + tasa) : precio × (1 − tasa)                                    ; comprando se paga de más, vendiendo se cobra de menos
 crecimiento/u   = venta ? 1 − precioNeto : precioNeto − 1                                              ; cuánto crece el carro por unidad
 topeCarro       = crecimiento/u > 0 ? espacioCarro / crecimiento/u : ∞
-si la plaza VENDE :  cantidad = min(pedida, pendiente, almacén plaza[recurso], oro del carro / precioNeto, topeCarro)
-si la plaza COMPRA:  cantidad = min(pedida, pendiente, carro[recurso], hueco del almacén de la plaza para ese recurso, almacén plaza[oro] / precioNeto, topeCarro)
+si la plaza VENDE :  cantidad = min(pedida, pendiente, orden.apartado, oro del carro / precioNeto, hueco de oro de la plaza / precioNeto, topeCarro)
+si la plaza COMPRA:  cantidad = min(pedida, pendiente, carro[recurso], hueco del almacén de la plaza para ese recurso, orden.apartado / precioNeto, topeCarro)
 si cantidad ≤ 0 → error (no se devuelve "0 servido")
 valor = cantidad × precio ; comisión = valor × tasa ; oroMovido = cantidad × precioNeto
-VENDE : carro.oro −= oroMovido ; carro[recurso] += cantidad ; plaza[recurso] −= cantidad ; plaza.oro += oroMovido
-COMPRA: carro[recurso] −= cantidad ; carro.oro += oroMovido ; plaza.oro −= oroMovido ; plaza[recurso] += cantidad
+VENDE : carro.oro −= oroMovido ; carro[recurso] += cantidad ; orden.apartado −= cantidad ; plaza.oro += oroMovido
+COMPRA: carro[recurso] −= cantidad ; carro.oro += oroMovido ; orden.apartado −= oroMovido ; plaza[recurso] += cantidad
 las entradas a 0 se borran del carro ; cantidadCumplida += cantidad ; estado = cumplida si cantidadCumplida ≥ cantidad
+         o, en una COMPRA, si el apartado que queda ya no paga ni una unidad más (oroMovido de 1 unidad > apartado)
 ```
 
-El **oro se conserva**: lo que la comisión quita a quien comercia se queda en la plaza (es lo que cuesta usar el mercado de otro). El oro ocupa carro como cualquier recurso. Una orden `cumplida` sale de
+**Cierre de la compra que ya no paga una unidad** (2026-12-11): el oro de cada toma se cobra hacia arriba, así que el apartado de una compra puede quedarse corto antes de llegar a su cantidad (3 unidades a 0,5 de oro apartan 2; la tercera ya no tiene con qué). Si lo que queda no paga ni una unidad entera más, la orden se **cierra como `cumplida`** en vez de quedarse ocupando su recurso (y su sobrante vuelve al almacén, §8.1). Prueba: `la_compra_no_paga_mas_de_lo_apartado` (`mostrador.rs`).
+
+El **oro se conserva**: lo que la comisión quita a quien comercia se queda en la plaza (es lo que cuesta usar el mercado de otro); el oro cobrado por una venta entra en el almacén y el pagado por una compra sale de lo apartado. El oro ocupa carro como cualquier recurso. Una orden `cumplida` sale de
 `estado.ordenes` hacia el historial. El comando emite `mercado.comercio_en_plaza` con `entreFacciones` = el héroe es ciudadano de alguna Facción y **no** de la de la plaza (un héroe sin Facción cuenta como no
 `entreFacciones`). (El motor no emite evento propio: lo emite el comando.)
 
@@ -985,8 +1011,7 @@ En Rust, estas mismas cuentas (`servir`) las usa también una **caravana con enc
 
 ### 8.4 Qué se ve
 
-La proyección del jugador incluye: los `acuerdos` donde **alguno de los dos lados es propio**; las `ordenes` **propias** (todas, también las cumplidas) más, de una plaza **ajena en la que está el héroe
-de la sesión** (dentro, 2026-10-29), solo las **`activa`** (también las de la plaza ajena donde una caravana suya está `esperando` en su destino, §5.8.8, y las de las plazas de una región de la que la Facción tiene un informe de órdenes vigente, §5.8.10); el `historialOrdenes` propio; y los `caminos` por **explorado** (`Niebla_De_Guerra.md`). Las caravanas ajenas y su visibilidad están en `Niebla_De_Guerra.md`.
+La proyección del jugador incluye: los `acuerdos` donde **alguno de los dos lados es propio**; las `ordenes` **propias** (todas, también las cumplidas y canceladas) más, de una plaza **ajena**, solo las **`activa`** y en los casos siguientes: el héroe de la sesión está dentro (2026-10-29), una caravana suya espera en ella (§5.8.8), la Facción tiene un informe de órdenes de su región vigente (solo para **ver**: `Niebla_De_Guerra.md` §6.3), o su Facción **comercia** con la tuya (acuerdo comercial, alianza o vasallaje: las ve **en vivo**, estén o no en el rectángulo visible; 2026-12-11). De una plaza ajena el contrato **no** lleva `apartado` (va a 0): es de la plaza dueña. La ficha de una plaza propia lleva `espacio_comercio_usado`, `espacio_comercio_oro_usado` y `espacio_comercio_total` (§8.1) y `carros_libres` (§5.3b); el `historialOrdenes` propio; y los `caminos` por **explorado** (`Niebla_De_Guerra.md`). Las caravanas ajenas y su visibilidad están en `Niebla_De_Guerra.md`.
 
 <!-- parametros:MERCADO -->
 ```json
@@ -1082,6 +1107,7 @@ En el instante del evento de ruina (antes de cualquier evento de comercio del mi
 - Su **campamento de bandidos** (el que nació de esa plaza, `asentamientoId = R`) desaparece con el evento `bandidos.campamento_disperso { campamentoId, asentamientoArruinadoId }`. **Implementado en Rust (2026-10-23, 4H T5):** se emite (`campamento`, `asentamientoArruinado` y su sitio); lo oye la Facción de la plaza arruinada, como el resto de la cascada: el núcleo recuerda durante la transición de quién era la plaza que ya no está (`Transicion::arruinadas`).
 - Sus **trueques** `activo` o `propuesto` pasan a `expirado` **sin penalizar a nadie** (evento `comercio.trueque_cancelado` a la plaza socia).
 - La caravana **`adjunta`** a un ejército cuyo **origen es `R`** **se pierde con su plaza** (decisión del autor del 2026-10-25, calibración del batch político P7; antes seguía enganchada para siempre, sin origen al que volver ni plaza donde soltarse): sale de la columna con sus carros y su carga (`comercio.caravana_perdida`) y **la carga sigue a los carros** (M10, [`Movimiento_Ejercitos.md`](Movimiento_Ejercitos.md) §9): lo que la columna ya no puede llevar sin ellos se pierde con ella. La columna lo oye con `ejercito.caravanas_perdidas` `{ caravanas: 1, carros, carga, ruina }` (`carga` suma la de la caravana y lo que perdió la columna; `ruina`, la plaza). En la **conquista** la adjunta sigue con su columna. Prueba: `nucleo/tests/caravanas.rs::la_caravana_adjunta_cuya_plaza_de_origen_cae_en_ruinas_se_pierde_con_ella_y_con_lo_que_la_columna_llevaba_en_sus_carros`.
+- Sus **órdenes de mercado** se borran (activas, cerradas y el historial de la plaza) **con lo que tuvieran apartado** (§8.1), y sus **carros libres** (§5.3b) se pierden. En la **conquista**, en cambio, las órdenes activas se **cancelan** (`mercado.orden_cancelada`), lo apartado vuelve al almacén de la plaza (topado) y se queda el conquistador, y los carros libres pasan con la plaza.
 - Las demás caravanas, salvo las `construccion` y las `adjunta` de otras plazas (siguen su propio camino):
   - **Salían de `R`** ⇒ se **pierden** (`comercio.caravana_perdida`), su escolta vuelve al campamento.
   - **Iban hacia `R`** (`en_transito` o `preparando`) o **estaban `aparcada`** en ella:
@@ -1105,11 +1131,14 @@ La red de caminos se poda sola al faltar un extremo (§7.4).
 | `proponerTrueque` | **Tesorero o Gobernador** del asentamiento A, residente y dentro (decidido 2026-10-12; antes bastaba residir) |
 | `aceptarTrueque`, `rechazarTrueque` | Tesorero o Gobernador del asentamiento B, residente y dentro |
 | `colocarOrdenMercado` | Tesorero o Gobernador del asentamiento, residente y dentro |
+| `quitarCarro`, `asignarCarroLibre`, `destruirCarroLibre`, `disolverCaravana` | Como el resto de la flota que manda su origen (§5.3b): un residente de la plaza, dentro o con su columna a la puerta; Mercado activo |
+| `proponerAcuerdoComercial`, `romperAcuerdoComercial` | Como la alianza: Rey o Embajador de la Facción (`Diplomacia_Facciones.md` §5.10) |
 | `crearCaravana` | residente del asentamiento (las caravanas siguen abiertas a cualquier residente) |
 | `agregarCarroCaravana`, `comprarAnimalCaravana`, `reservarCaravana`, `cancelarCaravana`, `moverCarroCaravana`, `renombrarCaravana` (Rust) | residente del **origen** de la caravana |
 | `prepararCaravana`, `asignarEscolta`, `quitarEscolta` | el actor es el `heroeId` del comando **y** reside en el origen (desde el 2026-11-04, `asignarEscolta` y `quitarEscolta` también de visita dentro del origen siendo de su Facción, §5.5). `quitarEscolta` se puede dar además desde cualquier sitio: la escolta retirada sin estar en el origen vuelve al instante al campamento de la plaza donde reside el héroe (decisión del autor del 2026-11-29: es un teletransporte permitido) |
 | `encargarCaravana`, `cambiarEncargo`, `cancelarEncargo`, `detenerEncargo` | Rust, sin equivalente en TypeScript: el Gobernador, el Tesorero o el Maestro de Caravanas del **origen** de la caravana, residente y dentro (§5.8.3) |
 | `moverCargaCaravanaAparcada`, `enviarCaravanaAlOrigen` | el actor es el `heroeId`; residente del **origen** de la caravana y **presente** en la plaza que la hospeda |
+| `llamarCaravanaACasa` (Rust, 2026-12-11) | el actor es el `heroeId`: titular del Gobernador, el Tesorero o el Maestro de Caravanas del **origen** de la caravana y residente en él, esté donde esté (no hace falta estar dentro) |
 | `comerciarEnPlaza` | el actor es el `heroeId`; el motor exige columna propia en la puerta |
 | `comprarEnCampamento`, `repostarEnCampamento` | cualquier héroe; el motor exige estar en el campamento |
 
@@ -1125,17 +1154,19 @@ Un id inexistente se deja pasar a propósito para que el comando devuelva el err
 | `comercio.trueque_cumplido` | entrega (§4.4) | mercado de mercenarios (`entreFacciones`); xp y reputación se aplican en el mismo sitio |
 | `comercio.trueque_expirado` | reparto (§4.3) | narración |
 | `comercio.trueque_cancelado` | ruina (§10) | narración |
-| `comercio.caravana_construida`, `_carro_agregado`, `_carro_movido`, `_reserva`, `_renombrada`, `_preparando`, `_cancelada`, `_escolta_cedida`, `_escolta_retirada`, `carga_caravana_aparcada`, `caravana_enviada_al_origen` | comandos | narración |
+| `comercio.caravana_construida`, `_carro_agregado`, `_carro_movido` (`{ caravana, hacia }`: `hacia` es la caravana que recibe el carro, 0 si queda libre en la plaza), `_reserva`, `_renombrada`, `_preparando`, `_cancelada`, `_escolta_cedida`, `_escolta_retirada`, `carga_caravana_aparcada`, `caravana_enviada_al_origen` | comandos | narración |
 | `comercio.caravana_animal_comprado` | `comprarAnimalCaravana` | contador de logros `animales.comprados` (`Tecnologia_Aedas.md`) |
 | `comercio.caravana_sale`, `peaje_paso` (lleva `oroPagado`, el oro del peaje, y lo cobrado en especie por recurso), `caravana_llega` (esta lleva `comision` —la acuñada en la capital del destino, topada por el oro que cabe en ella—, `recargo`, `carga`, `perdido` y `valor`, el de lo que llevaba a precio vigente, sobre el que se calcula la comisión) | tick | `caravana_llega`: hecho `caravana` de las épicas (origen = plaza que cuenta; `comercial` con ≥ `AEDAS.epica.cargaMinimaCaravana` de carga) |
 | `comercio.entrega_escoltada` | `entregarDeCaravana` | narración |
 | `comercio.caravana_perdida`, `comercio.caravana_vuelve` | ruina (§10) y presencia (`Movimiento_Ejercitos.md`); `caravana_perdida` lleva `carga` y, si la caravana tenía encargo, la acompaña `comercio.encargo_terminado` con motivo 3 | narración |
 | `comercio.encargo_dado` `{ caravana, destino, modo }` (0 ruta, 1 envío) | `encargarCaravana` (§5.8.3) | narración |
+| `comercio.encargo_cancelado` `{ caravana, plaza, motivo, recurso? }` | ciclo del encargo (§5.8.8): al llegar a una parada en plaza ajena que ya no vale, el encargo entero se cancela y la caravana vuelve a su origen; `plaza` es la parada, `motivo` el texto `sin_acuerdo`, `sin_mercado` o `sin_orden` y `recurso` (texto, solo con `sin_orden`) la línea sin orden; lo oye el origen | narración (el dueño se entera) |
 | `comercio.parada_saltada` `{ caravana, plaza }` | ciclo del encargo (§5.8.11): una parada de fuera que ya no vale se salta; lo oye el origen | narración |
 | `comercio.caravana_espera` `{ caravana, plaza, <recurso> }`, `comercio.caravana_carga` `{ caravana, plaza, <recurso>, carros, finPaso }`, `comercio.caravana_descarga` `{ caravana, plaza, <recurso>, tirado, aBordo, carros, finPaso, comision }` | ciclo del encargo (§5.8.4 y §5.8.5), oídos en la plaza de la parada y, si es otra, también en el origen de la caravana: `espera` al empezar a esperar existencias (`<recurso>` es lo que falta), `carga` solo si toma algo (lo tomado), `descarga` en cada llegada a una plaza propia (lo que entra; `finPaso` 0 si no hay espera; `comision` 0 en una ruta). En una plaza ajena con Mercado activo (§5.8.8) `descarga` lleva lo **vendido** por recurso en lugar de lo que entra, con `tirado` 0 y `comision` 0 (la comisión se queda en el precio), y `carga` lo **comprado** por recurso, solo si compra algo | narración |
 | `comercio.encargo_terminado` `{ caravana, motivo, volcado, perdido }` | ciclo del encargo (§5.8.7): `motivo` 0 cumplido, 1 cancelado, 2 destino perdido, 3 destruida, 4 detenido (2026-11-04); `volcado` es lo que entró en el almacén del origen y `perdido` lo que no cupo. Con motivo 3 (la caravana se pierde, §10) `volcado` es 0 y `perdido` lo que llevaba a bordo al perderse, o 0 si la pierde por quedarse sin carros, que ya perdió la carga con ellos | narración |
-| `mercado.orden_colocada`, `mercado.orden_expirada` | comando / tick | narración |
-| `mercado.comercio_en_plaza` `{ orden, cantidad, entreFacciones, valor, comision, oroMovido, ejercito` o `caravana }` | comando, o una caravana con encargo en una plaza ajena (una por orden servida; §5.8.8) | mercado de mercenarios (`entreFacciones`) |
+| `mercado.orden_colocada` `{ orden, precio }` | comando | narración |
+| `mercado.orden_expirada` `{ orden, perdido }`, `mercado.orden_cancelada` `{ orden, perdido }` | tick (caducidad) y `cancelarOrdenMercado` / conquista de la plaza (§8.1, §10); `perdido` es lo apartado que no cupo al volver al almacén (0 casi siempre) | narración |
+| `mercado.comercio_en_plaza` `{ orden, cantidad, entreFacciones, valor, comision, oroMovido, perdido, ejercito` o `caravana }` | comando, o una caravana con encargo en una plaza ajena (una por orden servida; §5.8.8) | mercado de mercenarios (`entreFacciones`) |
 | `mercenarios.comprado` | `comprarEnCampamento` | narración |
 | `comercio.flota_traspasada` `{ caravanas }` | conquista (§10): las caravanas de la plaza conquistada pasan a la Facción que conquista | narración de la plaza |
 | `reputacion.cambio` `{ faccion, delta, valor }` | todo cambio de reputación de una Facción (trueques, vasallaje, rebelión; §4.6) | narración; `batch politica` |
@@ -1245,11 +1276,11 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
   La comisión en oro se topa igual por la capacidad de oro.
 - **Una caravana que llega después de vencer el acuerdo** sigue abonando líneas (no mira el `estado`): si con ello se saldan los dos lados, el acuerdo `expirado` pasa a `cumplido` y reparte la
   recompensa, aunque ya se hubiera penalizado el vencimiento (decisión del 2026-10-11: se deja así). El orden del tick (mover antes de caducar) permite que la que llega justo el tick del vencimiento cierre bien.
-- **Una manual puede llevar la carga a cualquier sitio** (otra Facción, un enemigo…): solo se mira que no sea el propio origen para cobrar comisión (§3.3). Regalar mercancía por esta vía es posible.
+- **La caravana manual (sin encargo) solo va a plazas de la misma Facción** (2026-12-11, `caravana.destino_de_otra_faccion`, §5.6): se acabó el regalo de carga a plazas ajenas; para comerciar con otra Facción, un encargo (§5.8.8).
 - **El regreso desanda la ida entera, incluido un rodeo que ya no hace falta**, y no cobra peajes.
 - **Un peaje se calcula sobre lo que lleva en ese momento**: dos ciudades seguidas cobran el 2 % cada una del valor de lo que lleva; si el peaje de la primera se pagó en especie, la segunda lo calcula sobre lo que queda, y si se pagó en oro, la carga sigue entera (el oro de la capital que se gastó en la primera ya no está para la segunda).
-- **Las órdenes no reservan nada.** Una orden de venta puede quedarse sin mercancía y una de compra sin oro; el mostrador sirve lo que haya o falla.
-- **Una orden con precio 0 o negativo se coloca pero no se liquida** (`precioUnitario ≤ 0`), igual que cualquiera sobre el oro cuando no se da precio (en Rust, una orden sobre el oro no se liquida nunca: ver abajo).
+- **Las órdenes apartan lo que prometen** (2026-12-11, §8.1): la mercancía de una venta y el oro de una compra salen del almacén al colocarlas, así que una orden nunca se queda sin lo suyo; a cambio ocupan el espacio de comercio del Mercado (el de mercancía las ventas, el de oro las compras) y solo sirven a su orden.
+- **Una orden sobre el oro o con precio ≤ 0 se rechaza al colocarla** (2026-12-11: `orden.recurso_oro`, `orden.precio_no_positivo`, también con el precio de referencia cuando no se da); antes se colocaba y no se liquidaba.
 - **`prepararCaravana` registra la ruta en la red al lanzar, no al salir**: cancelar deja el camino.
 - **Los trueques entre plazas de la misma Facción no tocan la reputación, la experiencia ni el mercado de mercenarios** (decisión del 2026-09-27 para los dos últimos; del 2026-10-11 para la reputación). Sí pagan la comisión del 3 %.
 - **El oro vale 0 al calcular la comisión** (`PRECIO_BASE` no lo tiene): un trueque de oro por oro no acuña nada.
@@ -1259,7 +1290,7 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
 - **La ruta no cobra comisión nunca; el envío solo al dejar en un destino propio.** Al volver y dejar en el origen no hay comisión, y en una plaza ajena la tasa del mostrador se queda en la plaza (§5.8.6).
 - **Una parada que no mueve nada no tarda**, y una carga que no toma nada sale en el acto sin emitir `comercio.caravana_carga` (§5.8.5).
 - **Con `esperar_existencias` solo se mira el almacén**: con sobrante a bordo que no cupo al descargar, la carga se topa por el hueco de la caravana y sale con menos de lo pedido (§5.8.5).
-- **Una plaza aliada o vasalla es ajena para una ruta**: solo un envío va a ella, y allí comercia con sus órdenes como con cualquier otra (§5.8.8).
+- **Una plaza aliada o vasalla es ajena para una ruta**, y una ruta o un envío puede tener paradas en ella (y en las de Facciones con acuerdo comercial) mientras haya Mercado y una orden que sirva cada línea; allí comercia con sus órdenes como con cualquier otra (§5.8.8). Sin acuerdo, alianza ni vasallaje, no se puede dar el encargo.
 - **Un encargo no guarda su ruta**: cada salida traza una nueva, la vuelta no desanda la ida y se registra en la red de caminos (§5.8.6). Si no hay ruta de vuelta, la caravana se pierde con su carga (`destruida`, §10).
 - **Las fotos anteriores a `BAN52` se leen**: ninguna caravana tiene encargo y ninguna plaza Maestro de Caravanas (§5.8.9).
 
@@ -1267,11 +1298,11 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
 - **La carga perdida con los carros** es proporcional a la capacidad de cada carro con animal sobre la de todos, hacia abajo, recurso a recurso; la carga no está asignada a carros concretos (lo que deja el redondeo no va en ninguno; Unity recibe cada carro con ese reparto). Con números se pierden los últimos carros de la lista (Combate §7.1).
 - **Precio de los manufacturados** (§3.1): si un bien tiene varias recetas según el taller y el nivel, cotiza la **más barata**.
 - **El oro topado por lo que cabe** (§3.3, §8.3): la comisión de una entrega y el recargo por reputación se topan por el hueco de oro del destino, y el origen solo paga lo que entró; en el mostrador, una venta se topa también por el oro que cabe en el almacén de la plaza. El oro siempre se conserva.
-- **Una orden sobre el oro se rechaza en el mostrador aunque lleve precio** (el TypeScript solo la frenaba con el precio de referencia 0).
+- **Una orden sobre el oro se rechaza aunque lleve precio** (el TypeScript solo la frenaba con el precio de referencia 0); desde el 2026-12-11 ya al colocarla (§8.1), no en el mostrador.
 - **El cupo diario de un campamento de mercenarios** (§9.2) se cuenta **por recurso** (madera 60, piedra 10), no con un solo contador.
 - **Trueque** (§4): una propuesta vencida (`ahora ≥ expiraEn`) no se acepta aunque el reparto aún no la haya cerrado; la fracción incumplida se mide **línea a línea** (lo que sobra en una no tapa lo que falta en otra); un acuerdo **cumplido** no se reabre ni vuelve a anunciar su cierre.
 - **Reputación**: un número **por Facción** (el que paga el recargo), no una relación entre dos; solo hay umbral **bajo** (−40): se anuncian el cruce del 0 y la entrada y salida del −40.
-- **Retirar una orden de mercado antes de plazo** (`CancelarOrdenMercado`) la deja como una expirada (no hay estado «cancelada») y avisa con su propio hecho, `mercado.orden_cancelada`; **la caravana que vuelve a casa** avisa con `comercio.caravana_en_casa` (§12; con lo volcado y lo perdido).
+- **Retirar una orden de mercado antes de plazo** (`CancelarOrdenMercado`) la deja `cancelada` (desde el 2026-12-11; antes, como una expirada) y avisa con su propio hecho, `mercado.orden_cancelada`; **la caravana que vuelve a casa** avisa con `comercio.caravana_en_casa` (§12; con lo volcado y lo perdido).
 
 ## 16. Divergencias
 
@@ -1331,7 +1362,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "comercio.caravana_construida", "comercio.caravana_descarga", "comercio.caravana_en_batalla", "comercio.caravana_en_casa", "comercio.caravana_entra_en_plaza", "comercio.caravana_enviada_al_origen",
   "comercio.caravana_escolta_cedida", "comercio.caravana_escolta_retirada", "comercio.caravana_espera", "comercio.caravana_llega", "comercio.caravana_perdida",
   "comercio.caravana_preparando", "comercio.caravana_renombrada", "comercio.caravana_reserva", "comercio.caravana_sale", "comercio.caravana_sale_de_batalla", "comercio.caravana_sale_de_plaza", "comercio.caravana_vuelve",
-  "comercio.carga_caravana_aparcada", "comercio.carros_perdidos", "comercio.encargo_dado", "comercio.encargo_terminado", "comercio.entrega_escoltada",
+  "comercio.carga_caravana_aparcada", "comercio.carros_perdidos", "comercio.encargo_cancelado", "comercio.encargo_dado", "comercio.encargo_terminado", "comercio.entrega_escoltada",
   "comercio.flota_traspasada", "comercio.parada_saltada", "comercio.peaje_paso", "comercio.trueque_aceptado", "comercio.trueque_cancelado", "comercio.trueque_cumplido",
   "comercio.trueque_expirado", "comercio.trueque_propuesto", "comercio.trueque_rechazado", "mercado.comercio_en_plaza", "mercado.orden_cancelada",
   "mercado.orden_colocada", "mercado.orden_expirada", "mercenarios.comprado", "mercenarios.repuesto", "reputacion.cambio", "reputacion.umbral_bajo"

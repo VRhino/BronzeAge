@@ -59,14 +59,17 @@ desaparece), la **derrota** y los **títulos** de prestigio.
 `{id, tipo: 'vasallaje'|'alianza'|'guerra', faccionAId, faccionBId, tributo?, creadoEn, estado: 'activa'|'rota', pazPropuestaPor?}`. En un vasallaje **A es la señora y B la vasalla**; en una guerra, **A
 es quien la declaró**; la alianza es simétrica. Una relación rota no se borra. Ids: `vasallaje-{A}-{B}-{n}`, `alianza-{A}-{B}-{n}`, `guerra-{atacante}-{objetivo}-{n}`.
 
+El **acuerdo comercial** (Rust, 2026-12-11, §5.10) **no es una `RelacionPolitica`**: no ocupa la «relación activa del par» y convive con la alianza y el vasallaje. Se guarda aparte, por par: `Relaciones.acuerdos: (A, B) → desde cuándo`, que viaja en la foto (`BAN77`) y en el contrato como `Faccion.acuerdos_comerciales` (`{ faccion_id, desde_ms }`, campo 28, público).
+
 ### 2.4 Propuestas
 
 Todas llevan `creadaEn`, `expiraEn` y `propuestaPor` (el héroe que la hizo; en el contrato, `Propuesta.propuesta_por` = `heroe-N`, 5H):
 - `PropuestaRelacion {id, tipo: 'alianza'|'vasallaje', faccionAId, faccionBId, tributo?}` — A ofrece, el Rey de B contesta.
+- `PropuestaRelacion` de acuerdo comercial (Rust, 2026-12-11; `Clase::Comercio { a, b }`; en el contrato, una `PropuestaRelacion` con `tipo = RELACION_COMERCIO` y sin tributo) — A ofrece, el Rey de B contesta; caduca como la de relación (`RELACION_PROPUESTA.caducidadDias`).
 - `PropuestaAnexion {id, absorbenteId, absorbidaId}` — la absorbente es quien propone.
 - `PropuestaFusion {id, faccionAId, faccionBId, nuevoNombre, nuevoReyId}` — fija ya el nombre y el Rey de C.
 
-Una propuesta **vigente** es la que cumple `ahora < expiraEn`. Entre dos Facciones hay **una sola pendiente de cada clase, en cualquier sentido**.
+Una propuesta **vigente** es la que cumple `ahora < expiraEn`. Entre dos Facciones hay **una sola pendiente de cada clase, en cualquier sentido** (la de acuerdo comercial es una clase aparte de la de alianza o vasallaje).
 
 ## 3. La Facción
 
@@ -88,7 +91,7 @@ su columna (si va solo) toma la Facción. Sin sigilo dado se le asigna `sigiloLi
 
 ### 3.3 Salir (`dejarFaccion`)
 
-**La Facción que se queda vacía y sin nada se borra** (decisión del autor del 2026-11-29): si al irse el último ciudadano no le quedan plazas ni relaciones activas, desaparece con su tablón, su reputación, sus tecnologías, su memoria de la niebla y las propuestas que la nombran (`faccion.disuelta { faccion }`); su id no se vuelve a dar (`mayorDesaparecida`) y su nombre queda libre. Sin eso, crear y dejar Facciones las acumulaba para siempre, cada una con su tablón renovándose cada día. La que conserva una plaza o alguna relación sigue existiendo sin nadie, y quien entra después es su Rey (5A-8). Cuenta igual cuando los últimos en irse son mercenarios: sus contratos caen al irse el último ciudadano sin marca y, con el último, la Facción se borra. Al borrarse **devuelve sus Caravanas de Fundación** (sin ciudadanos que cobren, lo que costaron se pierde): si quedara alguna con su bandera, atacarla la haría renacer al declararle la guerra (revisión del motor del 2026-11-29).
+**La Facción que se queda vacía y sin nada se borra** (decisión del autor del 2026-11-29): si al irse el último ciudadano no le quedan plazas, relaciones activas ni acuerdos comerciales (2026-12-11, §5.10), desaparece con su tablón, su reputación, sus tecnologías, su memoria de la niebla y las propuestas que la nombran (`faccion.disuelta { faccion }`); su id no se vuelve a dar (`mayorDesaparecida`) y su nombre queda libre. Sin eso, crear y dejar Facciones las acumulaba para siempre, cada una con su tablón renovándose cada día. La que conserva una plaza o alguna relación sigue existiendo sin nadie, y quien entra después es su Rey (5A-8). Cuenta igual cuando los últimos en irse son mercenarios: sus contratos caen al irse el último ciudadano sin marca y, con el último, la Facción se borra. Al borrarse **devuelve sus Caravanas de Fundación** (sin ciudadanos que cobren, lo que costaron se pierde): si quedara alguna con su bandera, atacarla la haría renacer al declararle la guerra (revisión del motor del 2026-11-29).
 
 Sin parámetros: solo la propia. `quitarCiudadania`: lo quita de `ciudadanosIds`; si era el **Rey**, el trono pasa al **primero de `ciudadanosIds`** (`null` si no queda nadie); el Embajador se vacía si era el que
 se iba **o** si es el nuevo Rey. Además, si reside en una plaza, **deja la residencia** y sus cargos locales y la guarnición (§4.2); si reside en un campamento, sigue allí. Estampa `salidasFaccionPorHeroe` (el enfriamiento de ingreso, §3.2). Su columna
@@ -108,9 +111,8 @@ se iba **o** si es el nuevo Rey. Además, si reside en una plaza, **deja la resi
 > el Gobernador lo designa el Rey de la Facción dueña sin estar presente; los otros cinco, el Gobernador residente y dentro, y solo con Gobernador (`cargo.sin_gobernador`); el designado es ciudadano de la
 > Facción dueña (`cargo.no_ciudadano`) y reside en la plaza (`cargo.no_reside`, Q4); ya titular, `sin_cambios`; sustituye al anterior. Hecho `cargo.local_asignado` (`heroe`, `asentamiento`, `faccion` y el
 > `cargo` como texto). Los cargos viven en la plaza (`Asentamiento::cargos`, foto **`BAN33`**) y se vacían al dejar de residir (toda mudanza pasa por `mudar_de_residencia`: las tres órdenes de residencia, dejar
-> la Facción, la reubicación por ruina, el desalojo y `FijarResidencia`), al dejar de ser de la Facción dueña aunque no se mude (`FijarFaccionDeHeroe`) y en la conquista (todos). **Quien funda una
-> plaza (el Líder de la columna) es su Gobernador de oficio** (5E-3, decisión del autor del 2026-10-25; `fundar` emite `cargo.local_asignado`), si es uno de los fundadores (el cargo pide residir: un
-> Líder que no es ciudadano de la Facción de la caravana no reside y la plaza nace sin Gobernador); el Rey puede cambiarlo después con `asignar_cargo_local`. Viajan en el interior de la plaza (`ASENTAMIENTO`, `Asentamiento.cargos`) y en la ficha de las plazas propias (`FACCION`) y en `ADMIN`.
+> la Facción, la reubicación por ruina, el desalojo y `FijarResidencia`), al dejar de ser de la Facción dueña aunque no se mude (`FijarFaccionDeHeroe`) y en la conquista (todos). **Desde el 2026-12-11 la plaza
+> nace sin Gobernador** (antes el Líder de la columna lo era de oficio, 5E-3; Víctor lo quitó: `Fundacion_Y_Refundacion.md` §5.6, implementado en Rust el 2026-12-11): solo lo nombra el Rey con `asignar_cargo_local`. Viajan en el interior de la plaza (`ASENTAMIENTO`, `Asentamiento.cargos`) y en la ficha de las plazas propias (`FACCION`) y en `ADMIN`.
 
 ### 3.5 Nivel de Facción y cupos
 
@@ -423,6 +425,7 @@ color de la orla.
 ### 4.1 Reglas generales
 - **Cooldown de residencia:** `cambiarResidencia`, `dejarResidencia` y `residirEnCampamento` exigen que hayan pasado `CIUDADANIA.cooldownCambioResidenciaDias` días desde el último (`cambiosResidenciaPorHeroe`); el primero
   es libre y la reubicación forzosa (conquista, ruina) **no cuenta**.
+  > **Implementado en Rust (2026-12-11, Víctor): la mudanza al fundar sí cuenta.** Quien se muda a la plaza que se funda (quien dijo sí al aviso, o vivía en un campamento) lo hace aunque esté dentro del cooldown y **abre uno nuevo** (`residencia_cambiada_en`); ver `Fundacion_Y_Refundacion.md` §5.6.
 - Cada uno actúa solo sobre sí mismo (`heroeId` = el actor).
 - El almacén personal **viaja con el héroe** al cambiar de base (→ `Movimiento_Ejercitos.md` §3).
 
@@ -595,9 +598,10 @@ veta** (salvo a un mercenario permanente, que vuelve a su campamento base: `Merc
 «Autoridad diplomática» = ciudadano de esa Facción y **Rey o Embajador** suyo.
 | Comando | Quién |
 |---|---|
-| `proponerRelacion`, `declararGuerra`, `proponerAnexion` | autoridad diplomática de `faccionAId` (quien propone o declara) |
-| `responderRelacion` | **Rey** de `faccionBId` de la propuesta |
-| `retirarRelacion`, `retirarAnexion` | autoridad diplomática de la Facción que propuso |
+| `proponerRelacion`, `proponerAcuerdoComercial`, `declararGuerra`, `proponerAnexion` | autoridad diplomática de `faccionAId` (quien propone o declara) |
+| `responderRelacion` (también la propuesta de acuerdo comercial) | **Rey** de `faccionBId` de la propuesta |
+| `romperAcuerdoComercial` | autoridad diplomática de `faccionAId` (quien rompe) |
+| `retirarRelacion` (también la de acuerdo comercial), `retirarAnexion` | autoridad diplomática de la Facción que propuso |
 | `romperRelacion` | autoridad diplomática de `iniciadorFaccionId` |
 | `proponerPaz` | autoridad diplomática de `faccionId` (la que ofrece) |
 | `rebelionVasallo` | autoridad diplomática de la **vasalla** (`faccionBId` de la relación) |
@@ -660,7 +664,7 @@ No se guarda. Componentes conexas del grafo de relaciones **activas de alianza y
 Liga que **nunca es vasalla** dentro de esa misma Liga (la primera que cumple).
 
 ### 5.8 Predicados de relación (en `pertenencia.ts`)
-`estanAliadas` (alianza activa), `estanEnGuerra` (guerra activa), `compartenVision` (alianza **o** vasallaje, cualquier sentido), `grupoDePuerta` (§4.3).
+`estanAliadas` (alianza activa), `estanEnGuerra` (guerra activa), `compartenVision` (alianza **o** vasallaje, cualquier sentido), `grupoDePuerta` (§4.3) y, en Rust (2026-12-11), `comercian` (misma Facción, acuerdo comercial firmado, alianza o vasallaje; §5.10).
 
 <!-- parametros:RELACION_PROPUESTA -->
 ```json
@@ -680,6 +684,21 @@ para cada señora con un vasallaje activo sobre vasalla:
     en cualquier otro caso       : nada
 ```
 Vale para cualquier batalla cuyo defensor sea de la vasalla (plaza, caravana, y lo que venga), por las dos vías: la batalla de Unity (`conReputacionDeVasallos`, con los héroes que participaron) y el combate con números (`atacar` contra una plaza, una columna o una caravana: `conDefensaDeVasallo` en `session/comandos/interaccion.ts`, con los héroes que defendieron). Las dos usan `ajustesPorDefensaDeVasallo` (`engine/reputacion.ts`). Con números, defienden una plaza sus residentes y, en el cupo que dejan, los héroes de la propia Facción o de una aliada que estén dentro (`Combate.md` §3.2): la señora está presente si tiene un héroe dentro de la plaza de su vasalla; si no, aparece ausente y paga la penalización cuando la plaza cae.
+
+### 5.10 Acuerdo comercial (Rust, 2026-12-11; diseño de comercio y caravanas §4, decisión del autor)
+
+> **Implementado en Rust (2026-12-11).** `crates/politica/src/{relaciones,propuestas,traslado}.rs` y `crates/nucleo/src/nucleo/diplomacia.rs`; órdenes del contrato `proponer_acuerdo_comercial` y `romper_acuerdo_comercial` (comandos extendidos 10 y 11); foto `BAN77`. Pruebas: `crates/politica` (`el_acuerdo_comercial_convive_con_la_alianza_y_no_se_firma_en_guerra`, `comercian_con_acuerdo_alianza_o_vasallaje_y_no_sin_nada_o_en_guerra`), `crates/nucleo/tests/diplomacia.rs`.
+
+Un **pacto entre dos Facciones**, aparte de la alianza, el vasallaje y la guerra: **no ocupa la «una relación activa por par»** (§5.2) y convive con ellas. Es lo que abre el comercio con las plazas de la otra Facción (rutas y encargos, toma a distancia y ver sus órdenes en vivo: `Comercio_Caravanas.md` §5.8.8, §5.8.10, §8.4).
+
+- **Proponer** (`ProponerAcuerdoComercial { heroe, a, b }`): autoridad diplomática de `a` (como la alianza). Condiciones (`exigir_acuerdo_posible`): par válido (distintas, existen), **sin guerra entre las dos** (`diplomacia.en_guerra`), **sin acuerdo ya firmado** (`diplomacia.ya_hay_acuerdo`), las dos con **Rey** (`diplomacia.sin_rey`) y sin otra propuesta de acuerdo pendiente del par (`diplomacia.ya_pendiente`). **Sin reputación, sin tope de alianzas**: son cosas de la alianza. Caduca a `RELACION_PROPUESTA.caducidadDias` como la de relación.
+- **Responder / retirar:** con `ResponderRelacion` y `RetirarRelacion`, los mismos cargos y caminos que la alianza (el Rey de B contesta; la autoridad de A retira). **Aceptar** vuelve a mirar todo lo anterior y que ninguna de las dos tenga una batalla abierta (`diplomacia.batalla_abierta`); firma el acuerdo (`desde = ahora`) sin crear relación y sin tocar la reputación. Los hechos de proponer, aceptar, rechazar y retirar son los de siempre (`diplomacia.relacion_*`) con `tipo` 2.
+- **No caduca.** Dura hasta que se rompe.
+- **Romper** (`RomperAcuerdoComercial { heroe, a, b }`): autoridad diplomática de `a`; sin acuerdo firmado, `diplomacia.sin_acuerdo`. **Sin reputación** (no es una traición). Emite `diplomacia.acuerdo_roto` `{ faccionA, faccionB, faccion }` (`faccion` = quien lo rompió).
+- **La alianza y el vasallaje lo traen por defecto**, sin firmar nada: `comercian(a, b)` es verdadero con misma Facción, acuerdo firmado, alianza activa o vasallaje activo. Si se rompe una alianza (o un vasallaje) pero se había **firmado el acuerdo aparte**, el acuerdo sigue; si solo lo traía la alianza, se acaba con ella.
+- **No se firma en guerra; declarar la guerra lo rompe:** al nacer cada relación de una guerra (también las arrastradas, §5.4) se rompe el acuerdo del par y se descartan sus propuestas pendientes; el hecho `diplomacia.acuerdo_roto` va sin `faccion` (nadie lo rompió).
+- **Anexión y fusión** (§6.3): los acuerdos firmados del origen se rompen y **no pasan al destino** (`diplomacia.acuerdo_roto` sin `faccion`); las propuestas que nombraban al origen se descartan como las demás. Una Facción con acuerdos firmados **no se disuelve** al quedarse sin ciudadanos y sin relaciones activas (§3.3).
+- **Qué se ve:** `Faccion.acuerdos_comerciales` (público) y la `PropuestaRelacion` con `RELACION_COMERCIO`.
 
 ## 6. Anexión y fusión
 
@@ -701,7 +720,7 @@ Vale para cualquier batalla cuyo defensor sea de la vasalla (plaza, caravana, y 
 ### 6.3 `trasladarFaccion(origen → destino)` (ruta única)
 Todo lo que lleva el id de `origen` pasa a `destino`, en este orden de efectos:
 - **Relaciones activas del origen:** un **vasallaje en el que el origen es señor** pasa a `destino` (misma vasalla, mismo tributo) **salvo** que la vasalla sea el propio destino o `destino` ya tenga una relación
-  activa con ella (entonces queda `rota`). Todas las demás relaciones activas del origen (alianzas, guerras, vasallajes en que es vasalla) pasan a `rota`, **sin reputación**.
+  activa con ella (entonces queda `rota`). Todas las demás relaciones activas del origen (alianzas, guerras, vasallajes en que es vasalla) pasan a `rota`, **sin reputación**. Los **acuerdos comerciales** del origen (§5.10) se rompen también y no pasan al destino (`diplomacia.acuerdo_roto`).
 - **Memoria:** la de `destino` y la del origen se funden (exploración por unión de bits; fichas e informes: gana la de `destino` si chocan, y se descartan las de plazas ya propias). La del origen se borra.
 - **Tecnología:** se borra la del origen; `primeros[tec].faccionId` apunta a `destino` si era el origen.
 - **Facciones:** el origen desaparece; `derrotadaPor` que apuntaba al origen apunta a `destino`, salvo la del propio destino, que deja de estar derrotada (no se está derrotada por una misma; desde el 2026-11-29: antes quedaba «derrotada por sí misma» y una relación posterior tumbaba el servidor); `destino.ciudadanosIds` = unión (sin repetir, el destino primero).
@@ -772,6 +791,7 @@ siguen, residen en campamentos y puede volver a fundar (al fundar, `derrotadaPor
 | `faccion.prestigio` `{ faccion, ganado, total, motivo }` (`motivo`: 1 victoria, 2 conquista, 3 fundación, 4 ascenso, 5 comercio) | combates, batallas, conquistas, fundaciones, ascensos, trueques y órdenes de mercado (§3.5b) |
 | `cargo.rey_asignado`, `cargo.embajador_asignado`, `cargo.local_asignado` | comandos |
 | `ciudadania.residencia_cambiada`, `…_dejada`, `…_en_campamento` | comandos |
+| `diplomacia.acuerdo_roto` `{ faccionA, faccionB, faccion? }` (2026-12-11, §5.10) | `romperAcuerdoComercial` (con `faccion` = quien rompe), declarar la guerra, anexión y fusión (sin `faccion`) |
 | `diplomacia.relacion_propuesta`, `_aceptada`, `_rechazada`, `_retirada`, `relacion_rota`, `guerra_declarada`, `paz_propuesta`, `paz_firmada`, `rebelion_vasallo`, `vasallo_liberado`, `vasallo_conquistado`, `tributo_pagado` | comandos y tick |
 | `diplomacia.anexion_propuesta/_rechazada/_retirada`, `diplomacia.anexion`, `diplomacia.fusion_propuesta/_rechazada/_retirada`, `diplomacia.fusion` | comandos |
 | `asentamiento.puerta_fijada`, `asentamiento.veto` | comandos |
@@ -795,6 +815,7 @@ La crónica de los Aedas canta la anexión, la fusión, la liberación de vasall
 | Sigilo: catálogo, duplicado exacto, `sigiloLibre` determinista | `sigilo.test.ts` |
 | Puerta: grupos, capas (residente > veto > grupo), propia Facción nunca bloqueada | `puerta.test.ts` |
 | Proponer y responder alianza/vasallaje, una sola pendiente, caducidad, revalidación | `comandosDiplomacia.test.ts` |
+| El acuerdo comercial convive con la alianza, no se firma en guerra, la guerra y la anexión lo rompen, y `comercian` | `crates/politica/src/{relaciones,propuestas,traslado}.rs`, `crates/nucleo/tests/diplomacia.rs` |
 | El prestigio solo sube y se gana por cada hecho; el tope de alianzas mira a las dos Facciones al proponer y al aceptar | `crates/politica/src/{faccion,propuestas}.rs`, `crates/nucleo/tests/prestigio.rs` |
 | Eventos de diplomacia (guerra, paz, rebelión, tributo, liberación) | `eventosDominioDiplomacia.test.ts` |
 | Anexión: propuesta, respuesta, traslado, relaciones, desarme del señor | `comandosAnexion.test.ts` |
@@ -834,7 +855,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
 ```json
 [
   "asentamiento.veto", "cargo.embajador_asignado", "cargo.local_asignado", "cargo.rey_asignado", "ciudadania.residencia_cambiada", "ciudadania.residencia_dejada",
-  "ciudadania.residencia_en_campamento", "diplomacia.anexion", "diplomacia.anexion_propuesta", "diplomacia.anexion_rechazada", "diplomacia.anexion_retirada",
+  "ciudadania.residencia_en_campamento", "diplomacia.acuerdo_roto", "diplomacia.anexion", "diplomacia.anexion_propuesta", "diplomacia.anexion_rechazada", "diplomacia.anexion_retirada",
   "diplomacia.fusion", "diplomacia.fusion_propuesta", "diplomacia.fusion_rechazada", "diplomacia.fusion_retirada", "diplomacia.guerra_declarada", "diplomacia.paz_firmada",
   "diplomacia.paz_propuesta", "diplomacia.rebelion_vasallo", "diplomacia.relacion_aceptada", "diplomacia.relacion_propuesta", "diplomacia.relacion_rechazada",
   "diplomacia.relacion_retirada", "diplomacia.relacion_rota", "diplomacia.tributo_pagado", "diplomacia.vasallo_conquistado", "diplomacia.vasallo_liberado",

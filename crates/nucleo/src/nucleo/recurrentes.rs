@@ -122,15 +122,15 @@ impl Nucleo {
             for m in tablon.misiones.iter_mut().filter(|m| m.vigente(t) && !(marcado && m.def.es_individual()) && m.def.condiciones.iter().any(|(c, _)| c == contador)) {
                 let antes = m.progreso.clone();
                 if m.sumar(h, contador, n) {
-                    cumplidas.push((m.def.id.clone(), m.def.es_individual()));
+                    cumplidas.push((m.def.id.clone(), m.def.titulo.clone(), m.def.es_individual()));
                 }
                 cambio |= m.progreso != antes;
             }
             if cambio {
                 self.tocar_dueno(d);
             }
-            for (id, individual) in cumplidas {
-                let valores = vec![("mision", Dato::Texto(id)), ("dueno", Dato::Texto(id_de_dueno(d)))];
+            for (id, titulo, individual) in cumplidas {
+                let valores = vec![("mision", Dato::Texto(id)), ("titulo", Dato::Texto(titulo)), ("dueno", Dato::Texto(id_de_dueno(d)))];
                 let heroes = if individual { vec![h] } else { vec![] };
                 self.tr.emitir(&self.estado, self.hecho_de_tablon(d, EventoNucleo { valores, heroes, ..EventoNucleo::nuevo("mision.cumplida", t, vec![]) }));
             }
@@ -265,7 +265,7 @@ impl Nucleo {
     /// `fijar_catalogo_misiones` (§6): el catálogo entero, validado, vale desde la siguiente renovación. `Ok(false)`: es el que ya estaba.
     pub(super) fn fijar_catalogo_misiones(&mut self, texto: &str) -> Result<bool, Respuesta> {
         let v = self.estado.version;
-        let unicas: Vec<&str> = self.estado.reglas.economia.misiones.misiones.iter().map(|m| m.id.as_str()).collect();
+        let unicas: Vec<&str> = self.estado.misiones.catalogo.misiones.iter().map(|m| m.id.as_str()).collect();
         let nuevo = Catalogo::desde_texto(texto, &unicas, &self.estado.reglas.economia.militar).map_err(|e| Respuesta::rechazo(rechazos::MISION_CATALOGO_INVALIDO, e, v))?;
         if *self.estado.recurrentes.catalogo == nuevo {
             return Ok(false);
@@ -329,7 +329,7 @@ impl Nucleo {
         }
         tablon.misiones.retain(|m| m.hasta > t || m.por_reclamar());
         self.tocar_dueno(dueno);
-        let mut valores = vec![("mision", Dato::Texto(mision.to_owned())), ("dueno", Dato::Texto(id_de_dueno(dueno)))];
+        let mut valores = vec![("mision", Dato::Texto(mision.to_owned())), ("titulo", Dato::Texto(def.titulo.clone())), ("dueno", Dato::Texto(id_de_dueno(dueno)))];
         valores.extend(dado.valores);
         let evento = EventoNucleo { valores, heroes: vec![heroe], ..EventoNucleo::nuevo("mision.reclamada", t, dado.datos) };
         self.tr.emitir(&self.estado, self.hecho_de_tablon(dueno, evento));

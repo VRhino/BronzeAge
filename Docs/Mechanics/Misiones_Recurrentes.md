@@ -63,7 +63,7 @@ El catálogo de las recurrentes (cuáles hay, sus condiciones, topes, recompensa
 - Un cambio no toca las misiones que ya están en el tablón (aceptadas o no): vale para las que salen desde la **siguiente renovación** (la diaria saca las diarias con la definición nueva; la semanal, todo).
 - Se valida entero o no entra (`mision.catalogo_invalido`, con el motivo): ids únicos y distintos de los de las misiones únicas, condiciones con los contadores de §7 y umbral > 0, `limiteSemanal` > 0 en las individuales, `cargo` del ámbito, la recompensa con las reglas de `Misiones.md` §6 (la fija de su ámbito mayor que 0, la lista sin repetidos y `tropa` solo en una individual; las claves de antes, `oro` fuera de la lista y `xp` en una de plaza, no valen) y **al menos una misión en cada ámbito** (`asentamiento` y `faccion`; decisión del autor del 2026-10-28: un catálogo que deja vacío un tablón no entra, `{}` tampoco).
 - El catálogo **vigente** se lee con `GET /v1/admin/misiones/catalogo` (solo administradores), en el mismo JSON que acepta la orden; `/v1/datos` trae solo el inicial.
-- Las misiones únicas (H, A, F) siguen en `Misiones.md`, con la huella de las reglas.
+- Las misiones únicas (H, A, F) siguen en `Misiones.md`; desde el 2026-12-11 su catálogo también vive en la partida y se fija con `fijar_misiones_unicas` (`Misiones.md` §6.1; `GET /v1/admin/misiones/unicas`).
 
 ## 7. Contadores
 
@@ -76,8 +76,10 @@ Son los del héroe de `Misiones.md` §3, sumados en origen: `salidas`, `prestamo
 ### 8.1 Hechos
 
 - `mision.aceptada { mision, dueno, heroe }`: al héroe y al dueño.
-- `mision.cumplida { mision, dueno }` (el de las únicas), con el héroe en una individual.
-- `mision.reclamada`, como en las únicas (`Misiones.md` §5.1: lleva lo que se dio).
+- `mision.cumplida { mision, titulo, dueno }` (el de las únicas, más su `titulo`), con el héroe en una individual.
+- `mision.reclamada`, como en las únicas (`Misiones.md` §5.1: lleva lo que se dio), más su `titulo`.
+
+El `titulo` (desde el 2026-12-11, pruebas del cliente) es el de la definición del catálogo: el aviso lo enseña aunque el tablón ya no esté a la vista (antes salía el id, «PRD42»).
 - `tablon.renovado { semanal }`: a cada plaza y Facción con tablón.
 
 <!-- eventos -->
