@@ -466,6 +466,7 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
     mc::ok(&mut e.n, "admin", Comando::ReservarCaravana { caravana: k, reservada: true });
     mc::ok(&mut e.n, "admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
     mc::ok(&mut e.n, "admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
     k
 }
 
@@ -499,7 +500,9 @@ fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_co
         let codigo = mc::rechazo(&mut e.n, "cmd", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
         assert_eq!(codigo, if guarda { "no_autorizado" } else { rechazos::MERCENARIO_SIN_ORDEN });
         if guarda {
+            mc::ok(&mut e.n, "admin", Comando::LlevarCaravanaAlTaller { caravana: k });
             mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+            mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
         }
         mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: hermana, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
         let sale = e.n.ahora() + 2 * MIN;
@@ -608,7 +611,7 @@ fn el_mando_da_la_vuelta_por_la_foto() {
     batalla_de_campo(&mut e, m, "otro", otro, &[bot], Lado::Defensor);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN80");
+    assert_eq!(&bytes[..5], b"BAN81");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.mando, e.n.estado().contratos.mando);

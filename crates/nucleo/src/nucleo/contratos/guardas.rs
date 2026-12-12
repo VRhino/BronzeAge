@@ -172,6 +172,8 @@ impl Nucleo {
             | Comando::AsignarCarroLibre { .. }
             | Comando::DestruirCarroLibre { .. }
             | Comando::DisolverCaravana { .. }
+            | Comando::LlevarCaravanaAlTaller { .. }
+            | Comando::TerminarCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }

@@ -27,6 +27,8 @@ pub(super) fn rechazo_de_caravana(e: ErrorCaravana) -> (&'static str, &'static s
     match e {
         ErrorCaravana::NoEsComercial => (CARAVANA_NO_ES_COMERCIAL, "la caravana no es comercial"),
         ErrorCaravana::NoDisponible => (CARAVANA_NO_DISPONIBLE, "la caravana no está disponible (parada en su origen)"),
+        ErrorCaravana::NoEnTaller => (CARAVANA_NO_EN_TALLER, "la caravana no está en el taller"),
+        ErrorCaravana::SinCarroConAnimal => (CARAVANA_SIN_CARRO_CON_ANIMAL, "la caravana necesita al menos un carro con su animal para salir del taller"),
         ErrorCaravana::NoPreparando => (CARAVANA_NO_PREPARANDO, "la caravana no está preparando"),
         ErrorCaravana::NoAparcada => (CARAVANA_NO_APARCADA, "la caravana no está aparcada"),
         ErrorCaravana::EstadoInvalido => (CARAVANA_ESTADO_INVALIDO, "la caravana no puede pasar a ese estado desde el actual"),
@@ -39,7 +41,6 @@ pub(super) fn rechazo_de_caravana(e: ErrorCaravana) -> (&'static str, &'static s
         ErrorCaravana::CarroInexistente => (CARAVANA_CARRO_INEXISTENTE, "la caravana no tiene ese carro"),
         ErrorCaravana::CarroLibreInexistente => (CARAVANA_CARRO_LIBRE_INEXISTENTE, "la plaza no tiene ese carro libre"),
         ErrorCaravana::ConCarga => (CARAVANA_CON_CARGA, "la caravana lleva carga"),
-        ErrorCaravana::ConCarros => (CARAVANA_CON_CARROS, "la caravana aún tiene carros"),
         ErrorCaravana::CarroYaTieneAnimal => (CARAVANA_CARRO_YA_TIENE_ANIMAL, "el carro ya tiene un animal"),
         ErrorCaravana::OrigenDistinto => (CARAVANA_ORIGEN_DISTINTO, "las dos caravanas deben ser distintas y del mismo origen"),
         ErrorCaravana::SinCapacidad => (CARAVANA_SIN_CAPACIDAD, "la caravana no tiene ningún carro con animal"),
@@ -215,8 +216,28 @@ impl Nucleo {
             Comando::DisolverCaravana { caravana } => {
                 let (i, origen) = self.caravana_de_orden(p, *caravana)?;
                 self.exigir_mercado(origen).map_err(de_caravana)?;
-                self.estado.comercio.flota[i].exigir_disolvible().map_err(de_caravana)?;
+                self.estado.comercio.flota[i].exigir_descartable().map_err(de_caravana)?;
+                // La escolta queda libre: las escuadras vuelven a sus héroes y los mercenarios salen en la plaza, sin orden de guardarla.
+                for m in self.estado.comercio.flota[i].escolta_mercenarios.clone() {
+                    self.soltar_orden_de_caravana(m, t, *caravana);
+                }
+                self.sacar_mercenarios(t, *caravana, Sale::EnLaPlaza);
                 self.perder_caravana(t, *caravana);
+                self.reparto_de_plaza(origen, t);
+                Ok(None)
+            }
+            Comando::LlevarCaravanaAlTaller { caravana } => {
+                let (i, origen) = self.caravana_de_orden(p, *caravana)?;
+                self.exigir_mercado(origen).map_err(de_caravana)?;
+                self.estado.comercio.flota[i].llevar_al_taller().map_err(de_caravana)?;
+                self.tr.tocar(Clase::Caravana, *caravana);
+                Ok(None)
+            }
+            Comando::TerminarCaravana { caravana } => {
+                let (i, origen) = self.caravana_de_orden(p, *caravana)?;
+                self.estado.comercio.flota[i].terminar().map_err(de_caravana)?;
+                self.tr.tocar(Clase::Caravana, *caravana);
+                self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
             Comando::ReservarCaravana { caravana, reservada } => {

@@ -115,6 +115,7 @@ impl Escenario {
             self.admin(Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.admin(Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
+        self.admin(Comando::TerminarCaravana { caravana: id });
         id
     }
     fn k(&self, id: u64) -> &Caravana {
@@ -136,7 +137,15 @@ impl Escenario {
         self.admin(Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
         self.admin(Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         let escuadra = self.admin(Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+        // Sin encargo, la escolta se cede en el taller.
+        let disponible = self.k(caravana).estado == EstadoCaravana::Disponible;
+        if disponible {
+            self.admin(Comando::LlevarCaravanaAlTaller { caravana });
+        }
         self.ok(cuenta, Comando::AsignarEscolta { caravana, heroe: h, escuadras: vec![escuadra] });
+        if disponible {
+            self.admin(Comando::TerminarCaravana { caravana });
+        }
         (h, escuadra)
     }
     fn contenedor(&self, heroe: u64, escuadra: u64) -> Contenedor {

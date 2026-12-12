@@ -168,6 +168,7 @@ fn estado_caravana_a_u8(e: EstadoCaravana) -> u8 {
         EstadoCaravana::Adjunta => 5,
         EstadoCaravana::EnBatalla => 6,
         EstadoCaravana::Esperando => 7,
+        EstadoCaravana::EnTaller => 8,
     }
 }
 
@@ -181,6 +182,7 @@ fn estado_caravana_de_u8(i: u8) -> Result<EstadoCaravana, ErrorFormato> {
         5 => EstadoCaravana::Adjunta,
         6 => EstadoCaravana::EnBatalla,
         7 => EstadoCaravana::Esperando,
+        8 => EstadoCaravana::EnTaller,
         _ => return Err(ErrorFormato("estado de caravana desconocido")),
     })
 }

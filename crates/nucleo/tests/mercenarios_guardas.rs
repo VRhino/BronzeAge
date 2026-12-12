@@ -118,6 +118,7 @@ impl E {
                 mc::ok(&mut self.n, "admin", Comando::ReservarCaravana { caravana: k, reservada: true });
                 mc::ok(&mut self.n, "admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
                 mc::ok(&mut self.n, "admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+                mc::ok(&mut self.n, "admin", Comando::TerminarCaravana { caravana: k });
                 k
             })
             .collect()
@@ -304,7 +305,9 @@ fn al_acabar_su_contrato_el_temporal_deja_la_avanzada_que_guarnecia_y_la_escolta
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: escolta, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     e.mete_en(escolta, plaza);
     let de_escolta = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: escolta, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
+    mc::ok(&mut e.n, "admin", Comando::LlevarCaravanaAlTaller { caravana: k });
     mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: escolta, escuadras: vec![de_escolta] });
+    mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
 
     // Sin Facción ya no guarnece nada de ella ni escolta sus caravanas: su tropa vuelve a su campamento.
     for bot in [guarda, escolta] {

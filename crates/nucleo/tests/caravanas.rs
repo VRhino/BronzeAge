@@ -166,6 +166,7 @@ impl Escenario {
             self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
+        self.ok(actor, Comando::TerminarCaravana { caravana: id });
         id
     }
     /// Su Líder entra con `columna` en `plaza` (la administración salta la puerta), suelta allí la caravana (en otra plaza que su origen queda aparcada) y vuelve a salir.
@@ -258,6 +259,61 @@ fn duracion_esperada(m: &M, desde: Punto, hasta: Punto, velocidad: i64) -> i64 {
 
 fn fin_del_plan(e: &Escenario, c: u64) -> Instante {
     e.caravana_de(c).plan.as_ref().and_then(|p| p.fin()).expect("la caravana tiene plan")
+}
+
+// ───────────────────────────── 0. El taller (2026-12-12) ─────────────────────────────
+
+#[test]
+fn una_caravana_nace_en_taller_se_termina_con_un_carro_con_animal_y_en_el_taller_nada_la_usa() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let (a, b) = (e.a, e.b);
+    let pa = pos(&e.n, a);
+    let t = e.n.ahora();
+    let col = e.n.crear_ejercito(t, "ana", 1, Punto::new(pa.x + 1_000, pa.y), 500, 400_000).unwrap();
+    e.dar(a, Cobre, 100_000);
+    e.dar(b, Estano, 100_000);
+    let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    assert_eq!(e.caravana_de(c).estado, EstadoCaravana::EnTaller, "crear la deja en el taller");
+    // Terminar pide al menos un carro con su animal.
+    assert_eq!(e.rechazada("ana", Comando::TerminarCaravana { caravana: c }), rechazos::CARAVANA_SIN_CARRO_CON_ANIMAL);
+    e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
+    assert_eq!(e.rechazada("ana", Comando::TerminarCaravana { caravana: c }), rechazos::CARAVANA_SIN_CARRO_CON_ANIMAL, "el carro sin animal no cuenta");
+    e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: Animal::Buey });
+    // En el taller no la usa nada: ni preparar, ni adjuntar, ni el reparto de un trueque que ya la esperaba.
+    assert_eq!(e.rechazada("ana", Comando::PrepararCaravana { caravana: c, destino: a, carga: vec![(Cobre, 1_000)], salir_en: None, escolta: None }), rechazos::CARAVANA_NO_DISPONIBLE);
+    assert_eq!(e.rechazada("ana", Comando::AdjuntarCaravana { caravana: c, ejercito: col }), rechazos::CARAVANA_ESTADO_INVALIDO);
+    let cb = e.caravana("beto", b, 1, false);
+    e.trueque(&[(Cobre, 60_000)], &[(Estano, 30_000)]);
+    assert_eq!((e.caravana_de(cb).estado, e.caravana_de(c).estado, e.caravana_de(c).contenido.is_empty()), (EstadoCaravana::EnTransito, EstadoCaravana::EnTaller, true), "el trueque salta la del taller");
+    assert_eq!(e.rechazada("beto", Comando::TerminarCaravana { caravana: c }), rechazos::NO_AUTORIZADO);
+    // Terminada, queda disponible y el reparto ya la cuenta: sale con lo que le toca del trueque.
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
+    assert_eq!((e.caravana_de(c).estado, e.caravana_de(c).contenido[&Cobre]), (EstadoCaravana::EnTransito, 60_000));
+    assert_eq!(e.rechazada("ana", Comando::TerminarCaravana { caravana: c }), rechazos::CARAVANA_NO_EN_TALLER);
+}
+
+#[test]
+fn al_taller_solo_va_la_disponible_y_alli_se_le_cambian_los_carros() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let a = e.a;
+    e.dar(a, Cobre, 100_000);
+    let k = e.caravana("ana", a, 1, true);
+    assert_eq!(e.rechazada("beto", Comando::LlevarCaravanaAlTaller { caravana: k }), rechazos::NO_AUTORIZADO);
+    e.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: k });
+    assert_eq!(e.caravana_de(k).estado, EstadoCaravana::EnTaller);
+    assert_eq!(e.rechazada("ana", Comando::LlevarCaravanaAlTaller { caravana: k }), rechazos::CARAVANA_NO_DISPONIBLE, "ya está en el taller");
+    // Allí se quita su carro (queda libre en la plaza) y se vuelve a montar; sin carro con animal no sale.
+    e.ok("ana", Comando::QuitarCarro { caravana: k, carro: 0 });
+    assert_eq!(e.rechazada("ana", Comando::TerminarCaravana { caravana: k }), rechazos::CARAVANA_SIN_CARRO_CON_ANIMAL);
+    e.ok("ana", Comando::AsignarCarroLibre { caravana: k, carro: 0 });
+    e.ok("ana", Comando::TerminarCaravana { caravana: k });
+    // Preparada (o en ruta) ya no vuelve al taller.
+    let salir = e.n.ahora() + HORA;
+    e.ok("ana", Comando::PrepararCaravana { caravana: k, destino: a, carga: vec![(Cobre, 1_000)], salir_en: Some(salir), escolta: None });
+    assert_eq!(e.caravana_de(k).estado, EstadoCaravana::Preparando);
+    assert_eq!(e.rechazada("ana", Comando::LlevarCaravanaAlTaller { caravana: k }), rechazos::CARAVANA_NO_DISPONIBLE);
 }
 
 // ───────────────────────────── 1. Lanzar, viajar, llegar y volver ─────────────────────────────
@@ -414,6 +470,7 @@ fn el_tiempo_de_viaje_sale_de_la_velocidad_del_animal_y_del_coste_del_terreno() 
     let caballo = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     e.ok("ana", Comando::AnadirCarro { caravana: caballo, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: caballo, carro: 0, animal: Animal::Caballo });
+    e.ok("ana", Comando::TerminarCaravana { caravana: caballo });
     // Salida inmediata (un solo carro y sin hora de salida): en tránsito desde el comando, sin `caravana_sale`. La primera ruta no tiene camino:
     // el caballo (36) tarda lo que dicen el terreno y su velocidad; el buey (24) sale después, ya por el camino que el caballo abrió.
     let t = e.n.ahora();
@@ -1411,8 +1468,10 @@ fn si_en_la_batalla_se_pierde_el_animal_mas_lento_el_plan_en_pausa_sigue_a_la_ve
     e.dar(a, Oro, 300_000);
     // Un carro con buey (24) y otro con caballo (36): la caravana va a 24.
     let car = e.caravana("ana", a, 1, true);
+    e.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: car });
     e.ok("ana", Comando::AnadirCarro { caravana: car, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 1, animal: Animal::Caballo });
+    e.ok("ana", Comando::TerminarCaravana { caravana: car });
     e.ok("ana", Comando::PrepararCaravana { caravana: car, destino: b, carga: vec![(Cobre, 10_000)], salir_en: None, escolta: None });
     e.avanzar(5 * MIN);
     let t = e.n.ahora();
@@ -1635,7 +1694,7 @@ fn poblar_con_caravanas(n: &mut Nucleo, m: &Mundo, plazas: usize) -> Vec<(u64, u
             let id = c.creadas[0];
             // Una plaza sin madera u oro para el carro y el buey deja su caravana vacía: no cuenta.
             let carro = p(n, t, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico }).aceptada();
-            if carro && p(n, t, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey }).aceptada() {
+            if carro && p(n, t, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey }).aceptada() && p(n, t, Comando::TerminarCaravana { caravana: id }).aceptada() {
                 caravanas.push((plaza, id, i as u64));
             }
         }
@@ -1776,6 +1835,7 @@ fn la_caravana_propia_dice_cuanto_cabe_en_ella_y_crece_con_cada_carro() {
     let uno = capacidad(&e).expect("la propia la lleva");
     assert!(uno > 0);
     assert_eq!(uno, e.n.capacidad_de_caravana(e.caravana_de(car)));
+    e.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: car });
     e.ok("ana", Comando::AnadirCarro { caravana: car, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 1, animal: Animal::Buey });
     assert_eq!(capacidad(&e), Some(2 * uno));

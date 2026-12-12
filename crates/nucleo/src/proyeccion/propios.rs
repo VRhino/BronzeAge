@@ -603,6 +603,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
     let faccion = e.asentamientos.get(&u64::from(c.origen)).map(|a| ids::faccion(a.faccion));
     let estado = match if c.estado == EstadoCaravana::EnBatalla { c.antes_de_batalla.unwrap_or(EstadoCaravana::EnTransito) } else { c.estado } {
         EstadoCaravana::Disponible => pb::EstadoCaravana::CaravanaDisponible,
+        EstadoCaravana::EnTaller => pb::EstadoCaravana::CaravanaEnTaller,
         EstadoCaravana::Preparando => pb::EstadoCaravana::CaravanaPreparando,
         EstadoCaravana::Adjunta => pb::EstadoCaravana::CaravanaAdjunta,
         EstadoCaravana::Aparcada => pb::EstadoCaravana::CaravanaAparcada,

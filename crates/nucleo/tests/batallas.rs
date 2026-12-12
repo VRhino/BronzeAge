@@ -1027,7 +1027,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
     let (n, id) = a_mitad();
     let reglas = reglas_unity();
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN80");
+    assert_eq!(&bytes[..5], b"BAN81");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "hash-de-prueba").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.batallas, n.estado().batallas);
@@ -1900,6 +1900,7 @@ impl Esc {
             self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
+        self.ok(actor, Comando::TerminarCaravana { caravana: id });
         id
     }
     /// Prepara la caravana de A hacia B con 100 de cobre y avanza hasta que sale. Devuelve el instante de salida.
@@ -1926,7 +1927,9 @@ fn una_caravana_atacada_por_un_humano_se_juega_en_unity_y_unity_dice_que_carros_
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     let t0 = e.lanzar(ca);
     e.n.avanzar_hasta(t0);
     let atacante = e.ejercito("beto", 2, e.pos(a), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
@@ -1975,7 +1978,9 @@ fn si_la_caravana_resiste_en_unity_conserva_sus_carros_su_escolta_sus_supervivie
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     let t0 = e.lanzar(ca);
     e.n.avanzar_hasta(t0);
     let atacante = e.ejercito("beto", 2, e.pos(a), &[Tropa::ArquerosCompuesto]);
@@ -2150,7 +2155,9 @@ fn los_bandidos_que_acosan_una_caravana_sin_heroes_la_resuelven_con_numeros_aunq
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     e.lanzar(ca);
     let plan = e.n.caravana(ca).unwrap().plan.clone().unwrap();
     let (desde, hasta) = comun::tramo_libre_de_la_caravana(&e.n, ca).expect("un tramo del viaje fuera de toda zona y sin bandidos");
@@ -2191,7 +2198,9 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
         let escolta = |e: &mut Esc, cuenta: &str, caravana: u64| {
             let heroe = e.heroe_en(&m.0, cuenta, 1, a);
             let milicia = e.ok("admin", Comando::DarEscuadra { heroe, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+            e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana });
             e.ok(cuenta, Comando::AsignarEscolta { caravana, heroe, escuadras: vec![milicia] });
+            e.ok("admin", Comando::TerminarCaravana { caravana });
             (heroe, milicia)
         };
         let (esc1, esc2) = (escolta(&mut e, "carla", ca1), escolta(&mut e, "dora", ca2));
@@ -2223,7 +2232,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
 
         // La foto a mitad de la batalla lleva las dos caravanas y vuelve idéntica; la del formato anterior (una sola caravana) se rechaza con su motivo.
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN80");
+        assert_eq!(&bytes[..5], b"BAN81");
         let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes.clone(), e.n.estado().batallas.clone()));
 

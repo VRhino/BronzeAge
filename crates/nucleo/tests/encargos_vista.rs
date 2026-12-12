@@ -94,6 +94,7 @@ impl Escenario {
         let id = self.admin(Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
         self.admin(Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
         self.admin(Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
+        self.admin(Comando::TerminarCaravana { caravana: id });
         id
     }
     fn estado(&self, id: u64) -> EstadoCaravana {

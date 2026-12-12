@@ -1,6 +1,6 @@
 //! Los mercenarios en la escolta de una caravana, por orden (Peticiones del playtest del 2026-12-07, §7). El mecanismo (entrar, salir, velocidad) es de `escolta_mercenaria`; aquí, quién puede.
 //!
-//! - `anadirMercenarioACaravana`: quien arma la caravana (parada en su origen, `Disponible` o `Esperando` con encargo) mete a un mercenario presente en la plaza que puede mandar: de su Séquito o del pool
+//! - `anadirMercenarioACaravana`: quien arma la caravana (en el taller, o `Esperando` en su origen con encargo) mete a un mercenario presente en la plaza que puede mandar: de su Séquito o del pool
 //!   de la plaza. Se le da la orden `guardar` de esa caravana con las reglas de siempre (alcance, rango, trabajo) y entra directamente.
 //! - `quitarMercenarioDeCaravana`: lo saca quien lo puso (su comandante, quien firmó su contrato o quien le dio la orden). En el origen queda en la plaza; en ruta, en el mapa donde esté la caravana.
 //! - `entrarEnCaravana`: la da el motor a quien tiene la orden `guardar` de la caravana (conducta), en la plaza o a `radioEncuentro` de ella.

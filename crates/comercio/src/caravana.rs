@@ -3,7 +3,7 @@
 //! capacidad y su velocidad. Este módulo es su máquina de estados: cada transición válida es una función pura sobre la estructura; el
 //! núcleo programa los eventos (salida, peaje, llegada) a los instantes que aquí se calculan.
 //!
-//! Estados: `Disponible` (parada en su origen, sin asignar) · `Preparando` (lanzada a mano, esperando en el origen) · `EnTransito` (hacia
+//! Estados: `EnTaller` (recién creada o llevada al taller: ahí se le montan carros, animales y escolta, y nada más la usa) · `Disponible` (parada en su origen, sin asignar) · `Preparando` (lanzada a mano, esperando en el origen) · `EnTransito` (hacia
 //! el destino) · `Retornando` (de vuelta) · `Aparcada` (dejada en una plaza de su Facción) · `Adjunta` (enganchada a un ejército) ·
 //! `EnBatalla` (la resuelve el sistema militar: aquí solo se guarda el estado previo y se aplica el resultado) · `Esperando` (con encargo, dentro
 //! de una de sus dos plazas: esperando su hora o sus existencias, descargando o cargando).
@@ -52,6 +52,8 @@ pub struct Carro {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EstadoCaravana {
     Disponible,
+    /// En el taller de su origen (2026-12-12): se le ponen y quitan carros, animales y escolta; ni el trueque, ni un encargo, ni preparar, ni adjuntar la usan hasta terminarla.
+    EnTaller,
     Preparando,
     EnTransito,
     Retornando,
@@ -75,6 +77,10 @@ pub enum ErrorCaravana {
     NoEsComercial,
     /// La operación exige la caravana `disponible` (parada en su origen).
     NoDisponible,
+    /// La operación exige la caravana `en_taller`.
+    NoEnTaller,
+    /// Terminar el taller exige al menos un carro con animal.
+    SinCarroConAnimal,
     /// La operación exige la caravana `preparando`.
     NoPreparando,
     /// La operación exige la caravana `aparcada`.
@@ -94,10 +100,8 @@ pub enum ErrorCaravana {
     /// La plaza no tiene ese carro libre.
     CarroLibreInexistente,
     CarroYaTieneAnimal,
-    /// La caravana lleva carga: no se le quita un carro ni se disuelve.
+    /// La caravana lleva carga: no se le quita un carro.
     ConCarga,
-    /// La caravana aún tiene carros: no se disuelve.
-    ConCarros,
     /// Las dos caravanas no son distintas o no son del mismo origen.
     OrigenDistinto,
     /// Capacidad 0: ningún carro con animal.
@@ -219,7 +223,8 @@ pub fn transicion_valida(desde: EstadoCaravana, hasta: EstadoCaravana) -> bool {
     use EstadoCaravana::*;
     matches!(
         (desde, hasta),
-        (Disponible, Preparando | EnTransito | Adjunta | Esperando)
+        (Disponible, EnTaller | Preparando | EnTransito | Adjunta | Esperando)
+            | (EnTaller, Disponible)
             | (Preparando, EnTransito | Disponible)
             | (EnTransito, Retornando | EnBatalla | Esperando)
             | (Retornando, Disponible | EnBatalla | Esperando)
@@ -311,7 +316,7 @@ pub fn puede_crear(r: &ReglasFlota, ultima_creada: Option<Instante>, ahora: Inst
 }
 
 impl Caravana {
-    /// Un casco **vacío y gratis**, `disponible`, en la posición del asentamiento.
+    /// Un casco **vacío y gratis**, `disponible`, en la posición del asentamiento. [`Caravana::crear`] lo deja en el taller.
     pub fn nueva(id: CaravanaId, origen: AsentamientoId, posicion: Punto) -> Self {
         Self {
             id,
@@ -353,7 +358,7 @@ impl Caravana {
         if c.existentes >= c.cupo_caravanas as usize {
             return Err(ErrorCaravana::CupoDeCaravanas);
         }
-        Ok(Self::nueva(id, origen, posicion))
+        Ok(Self { estado: EstadoCaravana::EnTaller, ..Self::nueva(id, origen, posicion) })
     }
 
     // ---------- Derivados (§5.4) ----------
@@ -428,9 +433,19 @@ impl Caravana {
         Ok(())
     }
 
-    /// Quita el carro `indice` (con su animal) de una comercial `disponible` y sin carga: la plaza lo guarda libre. La caravana puede quedarse sin carros.
+    fn exigir_en_taller(&self) -> Result<(), ErrorCaravana> {
+        if self.tipo != TipoCaravana::Comercial {
+            return Err(ErrorCaravana::NoEsComercial);
+        }
+        if self.estado != EstadoCaravana::EnTaller {
+            return Err(ErrorCaravana::NoEnTaller);
+        }
+        Ok(())
+    }
+
+    /// Quita el carro `indice` (con su animal) de una comercial `en_taller` y sin carga: la plaza lo guarda libre. La caravana puede quedarse sin carros.
     pub fn quitar_carro(&mut self, indice: usize) -> Result<Carro, ErrorCaravana> {
-        self.exigir_disponible_comercial()?;
+        self.exigir_en_taller()?;
         if !self.contenido.is_empty() {
             return Err(ErrorCaravana::ConCarga);
         }
@@ -440,42 +455,50 @@ impl Caravana {
         Ok(self.carros.remove(indice))
     }
 
-    /// Monta un carro libre en una comercial `disponible`. Sin coste ni comprobación de cupo: el carro libre ya contaba.
+    /// Monta un carro libre en una comercial `en_taller`. Sin coste ni comprobación de cupo: el carro libre ya contaba.
     pub fn recibir_carro(&mut self, carro: Carro) -> Result<(), ErrorCaravana> {
-        self.exigir_disponible_comercial()?;
+        self.exigir_en_taller()?;
         self.carros.push(carro);
         Ok(())
     }
 
-    /// Una comercial `disponible`, sin carros ni carga, es la única que se puede disolver.
-    pub fn exigir_disolvible(&self) -> Result<(), ErrorCaravana> {
-        self.exigir_disponible_comercial()?;
-        if !self.carros.is_empty() {
-            return Err(ErrorCaravana::ConCarros);
-        }
-        if !self.contenido.is_empty() {
-            return Err(ErrorCaravana::ConCarga);
-        }
-        Ok(())
+    /// Solo una comercial `en_taller` se descarta, con los carros y animales que tenga.
+    pub fn exigir_descartable(&self) -> Result<(), ErrorCaravana> {
+        self.exigir_en_taller()
     }
 
-    /// La escolta cedida solo se asigna o retira con la caravana parada en su origen (`Disponible`, o `Esperando` en el origen con encargo); la
-    /// comercial y el carro de acarreo la admiten.
+    /// `terminarCaravana`: de `en_taller` a `disponible`, con al menos un carro con su animal.
+    pub fn terminar(&mut self) -> Result<(), ErrorCaravana> {
+        self.exigir_en_taller()?;
+        if self.carros_con_traccion().next().is_none() {
+            return Err(ErrorCaravana::SinCarroConAnimal);
+        }
+        self.pasar(EstadoCaravana::Disponible)
+    }
+
+    /// `llevarCaravanaAlTaller`: una comercial `disponible` en su origen (ni de viaje ni con encargo) pasa a `en_taller`.
+    pub fn llevar_al_taller(&mut self) -> Result<(), ErrorCaravana> {
+        self.exigir_disponible_comercial()?;
+        self.pasar(EstadoCaravana::EnTaller)
+    }
+
+    /// La escolta cedida solo se asigna o retira con la comercial `EnTaller` o `Esperando` en el origen con encargo; el carro de acarreo, que no pasa por el taller, la admite `Disponible`.
     pub fn exigir_disponible_escoltable(&self) -> Result<(), ErrorCaravana> {
         if !matches!(self.tipo, TipoCaravana::Comercial | TipoCaravana::Acarreo) {
             return Err(ErrorCaravana::NoEsComercial);
         }
         let esperando_en_origen = self.estado == EstadoCaravana::Esperando && self.encargo.as_ref().is_some_and(|e| e.punta == Punta::Origen);
-        if self.estado != EstadoCaravana::Disponible && !esperando_en_origen {
+        let en_taller = self.estado == EstadoCaravana::EnTaller || (self.tipo == TipoCaravana::Acarreo && self.estado == EstadoCaravana::Disponible);
+        if !en_taller && !esperando_en_origen {
             return Err(ErrorCaravana::NoDisponible);
         }
         Ok(())
     }
 
-    /// `agregarCarroCaravana`: caravana comercial `disponible`; la flota no está en su `cupoCarros`; el reforzado exige Carpintería
+    /// `agregarCarroCaravana`: caravana comercial `en_taller`; la flota no está en su `cupoCarros`; el reforzado exige Carpintería
     /// activa; el almacén tiene el coste (se descuenta). El carro nace **sin animal**.
     pub fn agregar_carro(&mut self, r: &ReglasFlota, tipo: TipoCarro, c: &ContextoCarro, almacen: &mut Almacen) -> Result<(), ErrorCaravana> {
-        self.exigir_disponible_comercial()?;
+        self.exigir_en_taller()?;
         if c.carros_en_uso >= c.cupo_carros as usize {
             return Err(ErrorCaravana::CupoDeCarros);
         }
@@ -490,9 +513,9 @@ impl Caravana {
         Ok(())
     }
 
-    /// `comprarAnimalCaravana`: caravana `disponible`; el carro existe y no tiene animal; el almacén tiene el coste (oro).
+    /// `comprarAnimalCaravana`: caravana `en_taller`; el carro existe y no tiene animal; el almacén tiene el coste (oro).
     pub fn comprar_animal(&mut self, r: &ReglasFlota, indice: usize, animal: Animal, almacen: &mut Almacen) -> Result<(), ErrorCaravana> {
-        self.exigir_disponible_comercial()?;
+        self.exigir_en_taller()?;
         let carro = self.carros.get(indice).ok_or(ErrorCaravana::CarroInexistente)?;
         if carro.animal.is_some() {
             return Err(ErrorCaravana::CarroYaTieneAnimal);
@@ -1089,11 +1112,11 @@ pub fn caravanas_comerciales_de(caravanas: &[Caravana], origen: AsentamientoId) 
     caravanas.iter().filter(|c| c.tipo == TipoCaravana::Comercial && c.origen == origen).count()
 }
 
-/// `moverCarroCaravana`: las dos comerciales `disponibles`, distintas y **del mismo origen**; el carro (con su animal) pasa de una a otra.
+/// `moverCarroCaravana`: las dos comerciales `en_taller`, distintas y **del mismo origen**; el carro (con su animal) pasa de una a otra.
 /// Sin coste, tiempo ni comprobación de cupo.
 pub fn mover_carro(de: &mut Caravana, a: &mut Caravana, indice: usize) -> Result<(), ErrorCaravana> {
-    de.exigir_disponible_comercial()?;
-    a.exigir_disponible_comercial()?;
+    de.exigir_en_taller()?;
+    a.exigir_en_taller()?;
     if de.id == a.id || de.origen != a.origen {
         return Err(ErrorCaravana::OrigenDistinto);
     }
@@ -1167,6 +1190,10 @@ mod pruebas {
         let mut c = Caravana::nueva(1, 10, Punto::new(0, 0));
         c.carros = carros.iter().map(|&(tipo, animal)| Carro { tipo, animal }).collect();
         c
+    }
+
+    fn en_taller(carros: &[(TipoCarro, Option<Animal>)]) -> Caravana {
+        Caravana { estado: EnTaller, ..con(carros) }
     }
 
     fn buey() -> Caravana {
@@ -1255,7 +1282,7 @@ mod pruebas {
         let c = crear(cd, 100 + 10 * MIN).unwrap_err();
         assert_eq!(c, ErrorCaravana::CupoDeCaravanas, "pasado el cooldown ya solo manda el cupo");
         let ok = crear(base, 0).unwrap();
-        assert_eq!((ok.estado, ok.carros.len(), ok.posicion, ok.reservada_manual), (Disponible, 0, Punto::new(1, 2), false));
+        assert_eq!((ok.estado, ok.carros.len(), ok.posicion, ok.reservada_manual), (EnTaller, 0, Punto::new(1, 2), false));
         assert!(ok.contenido.is_empty(), "casco vacío y gratis");
     }
 
@@ -1270,7 +1297,7 @@ mod pruebas {
     #[test]
     fn agregar_carro_valida_en_orden_y_cobra() {
         let r = r();
-        let mut c = Caravana::nueva(1, 10, Punto::default());
+        let mut c = Caravana { estado: EnTaller, ..Caravana::nueva(1, 10, Punto::default()) };
         let ctx = ContextoCarro { carpinteria_activa: false, carros_en_uso: 0, cupo_carros: 3 };
         let mut alm = almacen(&[(Recurso::Madera, 100_000)]);
         c.agregar_carro(&r, TipoCarro::Basico, &ctx, &mut alm).unwrap();
@@ -1285,8 +1312,8 @@ mod pruebas {
         let mut pobre = almacen(&[(Recurso::Madera, 19_000)]);
         assert_eq!(c.agregar_carro(&r, TipoCarro::Basico, &ctx, &mut pobre), Err(ErrorCaravana::SinRecursos));
         assert_eq!(pobre.cantidad(Recurso::Madera), 19_000, "no cobra si falla");
-        c.estado = EnTransito;
-        assert_eq!(c.agregar_carro(&r, TipoCarro::Basico, &ctx, &mut alm), Err(ErrorCaravana::NoDisponible));
+        c.estado = Disponible;
+        assert_eq!(c.agregar_carro(&r, TipoCarro::Basico, &ctx, &mut alm), Err(ErrorCaravana::NoEnTaller), "disponible: antes al taller");
         let mut militar = Caravana::nueva(2, 10, Punto::default());
         militar.tipo = TipoCaravana::Militar;
         assert_eq!(militar.agregar_carro(&r, TipoCarro::Basico, &ctx, &mut alm), Err(ErrorCaravana::NoEsComercial));
@@ -1295,37 +1322,37 @@ mod pruebas {
     #[test]
     fn comprar_animal_paga_en_oro_y_solo_a_un_carro_libre() {
         let r = r();
-        let mut c = con(&[(TipoCarro::Basico, None)]);
+        let mut c = en_taller(&[(TipoCarro::Basico, None)]);
         let mut alm = almacen(&[(Recurso::Oro, 100_000)]);
         assert_eq!(c.comprar_animal(&r, 5, Animal::Buey, &mut alm), Err(ErrorCaravana::CarroInexistente));
         c.comprar_animal(&r, 0, Animal::Caballo, &mut alm).unwrap();
         assert_eq!((c.carros[0].animal, alm.cantidad(Recurso::Oro)), (Some(Animal::Caballo), 40_000), "60 de oro");
         assert_eq!(c.comprar_animal(&r, 0, Animal::Buey, &mut alm), Err(ErrorCaravana::CarroYaTieneAnimal));
-        let mut c2 = con(&[(TipoCarro::Basico, None)]);
+        let mut c2 = en_taller(&[(TipoCarro::Basico, None)]);
         assert_eq!(c2.comprar_animal(&r, 0, Animal::Caballo, &mut alm), Err(ErrorCaravana::SinRecursos), "quedan 40 y el caballo cuesta 60");
         c2.comprar_animal(&r, 0, Animal::Buey, &mut alm).unwrap();
         assert_eq!(alm.cantidad(Recurso::Oro), 28_000);
     }
 
     #[test]
-    fn mover_carros_entre_caravanas_del_mismo_origen_disponibles() {
-        let mut a = con(&[(TipoCarro::Basico, Some(Animal::Buey)), (TipoCarro::Reforzado, None)]);
-        let mut b = Caravana { id: 2, ..Caravana::nueva(2, 10, Punto::default()) };
+    fn mover_carros_entre_caravanas_del_mismo_origen_en_taller() {
+        let mut a = en_taller(&[(TipoCarro::Basico, Some(Animal::Buey)), (TipoCarro::Reforzado, None)]);
+        let mut b = Caravana { id: 2, estado: EnTaller, ..Caravana::nueva(2, 10, Punto::default()) };
         mover_carro(&mut a, &mut b, 0).unwrap();
         assert_eq!((a.carros.len(), b.carros.len()), (1, 1));
         assert_eq!(b.carros[0].animal, Some(Animal::Buey), "el carro se lleva su animal");
         assert_eq!(mover_carro(&mut a, &mut b, 7), Err(ErrorCaravana::CarroInexistente));
-        let mut otro = Caravana { id: 3, ..Caravana::nueva(3, 99, Punto::default()) };
+        let mut otro = Caravana { id: 3, estado: EnTaller, ..Caravana::nueva(3, 99, Punto::default()) };
         assert_eq!(mover_carro(&mut a, &mut otro, 0), Err(ErrorCaravana::OrigenDistinto));
-        b.estado = Preparando;
-        assert_eq!(mover_carro(&mut a, &mut b, 0), Err(ErrorCaravana::NoDisponible));
+        b.estado = Disponible;
+        assert_eq!(mover_carro(&mut a, &mut b, 0), Err(ErrorCaravana::NoEnTaller));
         let mut gemela = a.clone();
         assert_eq!(mover_carro(&mut a, &mut gemela, 0), Err(ErrorCaravana::OrigenDistinto), "distintas: mismo id no vale");
     }
 
     #[test]
-    fn quitar_y_recibir_carros_exigen_disponible_y_quitar_ademas_sin_carga() {
-        let mut c = con(&[(TipoCarro::Basico, Some(Animal::Buey)), (TipoCarro::Reforzado, None)]);
+    fn quitar_y_recibir_carros_exigen_taller_y_quitar_ademas_sin_carga() {
+        let mut c = en_taller(&[(TipoCarro::Basico, Some(Animal::Buey)), (TipoCarro::Reforzado, None)]);
         assert_eq!(c.quitar_carro(7), Err(ErrorCaravana::CarroInexistente));
         c.contenido.insert(Recurso::Madera, 1_000);
         assert_eq!(c.quitar_carro(0), Err(ErrorCaravana::ConCarga));
@@ -1336,20 +1363,31 @@ mod pruebas {
         let libre = Carro { tipo: TipoCarro::Basico, animal: None };
         c.recibir_carro(libre).unwrap();
         assert_eq!(c.carros, vec![libre]);
-        c.estado = Preparando;
-        assert_eq!((c.quitar_carro(0), c.recibir_carro(libre)), (Err(ErrorCaravana::NoDisponible), Err(ErrorCaravana::NoDisponible)));
+        c.estado = Disponible;
+        assert_eq!((c.quitar_carro(0), c.recibir_carro(libre)), (Err(ErrorCaravana::NoEnTaller), Err(ErrorCaravana::NoEnTaller)));
     }
 
     #[test]
-    fn solo_se_disuelve_la_comercial_disponible_sin_carros_ni_carga() {
-        let mut c = con(&[]);
-        assert_eq!(c.exigir_disolvible(), Ok(()));
-        c.contenido.insert(Recurso::Madera, 1_000);
-        assert_eq!(c.exigir_disolvible(), Err(ErrorCaravana::ConCarga));
+    fn solo_se_descarta_la_comercial_en_taller_con_lo_que_tenga() {
+        let mut c = en_taller(&[]);
+        assert_eq!(c.exigir_descartable(), Ok(()));
+        c.estado = Disponible;
+        assert_eq!(c.exigir_descartable(), Err(ErrorCaravana::NoEnTaller));
+    }
+
+    #[test]
+    fn terminar_pide_un_carro_con_animal_y_al_taller_solo_va_la_disponible() {
+        let mut c = en_taller(&[]);
+        assert_eq!(c.terminar(), Err(ErrorCaravana::SinCarroConAnimal));
         c.carros.push(Carro { tipo: TipoCarro::Basico, animal: None });
-        assert_eq!(c.exigir_disolvible(), Err(ErrorCaravana::ConCarros));
+        assert_eq!(c.terminar(), Err(ErrorCaravana::SinCarroConAnimal), "el carro sin animal no cuenta");
+        c.carros[0].animal = Some(Animal::Buey);
+        assert_eq!((c.terminar(), c.estado), (Ok(()), Disponible));
+        assert_eq!(c.terminar(), Err(ErrorCaravana::NoEnTaller));
+        assert_eq!((c.llevar_al_taller(), c.estado), (Ok(()), EnTaller));
+        assert_eq!(c.llevar_al_taller(), Err(ErrorCaravana::NoDisponible));
         c.estado = Preparando;
-        assert_eq!(c.exigir_disolvible(), Err(ErrorCaravana::NoDisponible));
+        assert_eq!(c.llevar_al_taller(), Err(ErrorCaravana::NoDisponible));
     }
 
     #[test]
@@ -1395,7 +1433,7 @@ mod pruebas {
 
     #[test]
     fn la_escolta_respeta_el_cupo_de_liderazgo_de_la_caravana() {
-        let mut c = buey();
+        let mut c = Caravana { estado: EnTaller, ..buey() };
         c.asignar_escolta(vec![esc(1, 7, 45), esc(2, 7, 45)], 100).unwrap();
         assert_eq!(c.asignar_escolta(vec![esc(3, 8, 20)], 100), Err(ErrorCaravana::CupoDeEscolta), "90 + 20 > 100");
         c.asignar_escolta(vec![esc(3, 8, 10)], 100).unwrap();
@@ -1406,7 +1444,7 @@ mod pruebas {
 
     #[test]
     fn cada_heroe_retira_solo_las_suyas() {
-        let mut c = buey();
+        let mut c = Caravana { estado: EnTaller, ..buey() };
         c.asignar_escolta(vec![esc(1, 7, 10), esc(2, 7, 10), esc(3, 8, 10)], 100).unwrap();
         assert_eq!(c.quitar_escolta(7, Some(&[3])), Err(ErrorCaravana::EscoltaInvalida), "la 3 es del héroe 8");
         let quitadas = c.quitar_escolta(7, Some(&[1])).unwrap();
@@ -1541,8 +1579,9 @@ mod pruebas {
     #[test]
     fn la_escolta_nueva_se_suma_a_la_ya_cedida() {
         let r = r();
-        let mut c = buey();
+        let mut c = Caravana { estado: EnTaller, ..buey() };
         c.asignar_escolta(vec![esc(1, 7, 60)], 100).unwrap();
+        c.terminar().unwrap();
         let mut alm = almacen(&[(Recurso::Madera, 300_000)]);
         let mut p = lanz(2, &[(Recurso::Madera, 1_000)]);
         p.escolta_nueva = vec![esc(2, 7, 50)];
@@ -2027,13 +2066,13 @@ mod pruebas {
 
     #[test]
     fn la_tabla_de_transiciones_es_la_del_documento() {
-        let todos = [Disponible, Preparando, EnTransito, Retornando, Aparcada, Adjunta, EnBatalla, Esperando];
+        let todos = [Disponible, EnTaller, Preparando, EnTransito, Retornando, Aparcada, Adjunta, EnBatalla, Esperando];
         let validas: Vec<_> = todos.iter().flat_map(|&d| todos.iter().filter(move |&&h| transicion_valida(d, h)).map(move |&h| (d, h))).collect();
-        assert_eq!(validas.len(), 25);
+        assert_eq!(validas.len(), 27);
         // El ejército la deja en su origen: vuelve a la flota (entrada 84, 2026-12-02).
         assert!(transicion_valida(Adjunta, Disponible));
         // El ciclo completo del documento.
-        for (d, h) in [(Disponible, Preparando), (Preparando, EnTransito), (EnTransito, Retornando), (Retornando, Disponible)] {
+        for (d, h) in [(Disponible, EnTaller), (EnTaller, Disponible), (Disponible, Preparando), (Preparando, EnTransito), (EnTransito, Retornando), (Retornando, Disponible)] {
             assert!(transicion_valida(d, h));
         }
         // Una caravana nunca se teletransporta: de en ruta no se pasa a `Disponible` ni `Aparcada` sin pasar por el regreso.
@@ -2041,6 +2080,7 @@ mod pruebas {
         assert!(!transicion_valida(EnTransito, Aparcada));
         assert!(!transicion_valida(Preparando, Retornando));
         assert!(!transicion_valida(Disponible, EnBatalla));
+        assert!(!transicion_valida(EnTaller, Preparando) && !transicion_valida(Preparando, EnTaller), "al taller solo desde disponible");
         for e in todos {
             assert!(!transicion_valida(e, e), "no hay transiciones a sí mismo");
         }

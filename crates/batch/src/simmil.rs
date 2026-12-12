@@ -997,7 +997,9 @@ impl Sim<'_> {
         let heroe = self.bots[i].heroe;
         let con_la_mia: Vec<u64> = self.n.flota_de(p).iter().filter(|k| k.estado == EstadoCaravana::Disponible && k.escolta.iter().any(|e| e.heroe == heroe)).map(|k| k.id).collect();
         for caravana in con_la_mia {
+            self.suya(t, i, "LlevarCaravanaAlTaller", Comando::LlevarCaravanaAlTaller { caravana });
             self.suya(t, i, "QuitarEscolta", Comando::QuitarEscolta { caravana, heroe, escuadras: None });
+            self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
         }
         // Lo que trajo en el carro (el botín) va a su almacén personal: así sale con el carro libre.
         let cabe = self.n.estado().reglas.economia.comercio.mercenarios.capacidad_almacen_personal;
@@ -1237,6 +1239,10 @@ impl Sim<'_> {
             for k in con_animal..carros {
                 self.suya(t, i, "AnadirAnimal", Comando::AnadirAnimal { caravana, carro: k as u32, animal: Animal::Buey });
             }
+            // Montada (dos carros, cada uno con su buey), sale del taller.
+            if self.n.caravana(caravana).is_some_and(|k| k.estado == EstadoCaravana::EnTaller && k.carros.len() >= 2 && k.carros.iter().all(|x| x.animal.is_some())) {
+                self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
+            }
         }
     }
 
@@ -1386,6 +1392,8 @@ impl Sim<'_> {
         let Some(hermana) = self.n.plazas_de(f).filter(|a| a.id != p).min_by_key(|a| a.posicion.dist(posicion)).map(|a| a.id) else { return };
         let Some(caravana) = self.n.flota_de(p).iter().find(|k| k.estado == EstadoCaravana::Disponible && k.carros.iter().any(|x| x.animal.is_some())).map(|k| k.id) else { return };
         self.bots[i].proxima_caravana = t + CARAVANA_CADA_H * HORA;
+        // La escolta se cede y se quita en el taller: la caravana entra y sale de él en este mismo turno.
+        self.suya(t, i, "LlevarCaravanaAlTaller", Comando::LlevarCaravanaAlTaller { caravana });
         if self.n.caravana(caravana).is_some_and(|k| !k.escolta.is_empty()) {
             self.suya(t, i, "QuitarEscolta", Comando::QuitarEscolta { caravana, heroe, escuadras: None });
         }
@@ -1393,6 +1401,7 @@ impl Sim<'_> {
         let escuadras = self.del_campamento(i);
         let hace_falta = self.defensa_para_el_camino(p, hermana);
         if self.bots[i].adjunta && !escuadras.is_empty() {
+            self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
             // El convoy: los compañeros se le unen en la puerta mientras a la columna (con sus héroes) le falte defensa.
             let r = self.con_gasto(t, i, p, "MovilizarEjercito", Comando::MovilizarEjercito { asentamiento: p, heroe, escuadras, carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
             let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) else { return };
@@ -1426,6 +1435,7 @@ impl Sim<'_> {
                 self.medidas.unidos_a_caravanas += (j != i) as u64;
             }
         }
+        self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
         self.suya(t, i, "PrepararCaravana", Comando::PrepararCaravana { caravana, destino: hermana, carga: vec![(Recurso::Trigo, if self.tec.is_some() { tec::CARGA_DE_CARAVANA } else { CARGA_DE_CARAVANA })], salir_en: None, escolta: None });
     }
 
