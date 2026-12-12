@@ -777,6 +777,7 @@ impl Ctx<'_> {
             }
             Cuerpo::AceptarTrueque(o) => Comando::AceptarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
             Cuerpo::RechazarTrueque(o) => Comando::RechazarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
+            Cuerpo::RetirarTrueque(o) => Comando::RetirarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
             Cuerpo::ColocarOrdenMercado(o) => {
                 let venta = match o.tipo.as_str() {
                     "venta" => true,

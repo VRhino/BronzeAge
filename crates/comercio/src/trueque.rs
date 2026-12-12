@@ -47,11 +47,13 @@ pub enum EstadoTrueque {
     Cumplido,
     Expirado,
     Rechazado,
+    /// Quien lo propuso lo retiró antes de que lo aceptaran (2026-12-12).
+    Retirado,
 }
 
 impl EstadoTrueque {
     pub fn terminado(self) -> bool {
-        matches!(self, EstadoTrueque::Cumplido | EstadoTrueque::Expirado | EstadoTrueque::Rechazado)
+        matches!(self, EstadoTrueque::Cumplido | EstadoTrueque::Expirado | EstadoTrueque::Rechazado | EstadoTrueque::Retirado)
     }
 }
 
@@ -171,6 +173,14 @@ impl AcuerdoTrueque {
     pub fn rechazar(&mut self, ahora: Instante, puede_contestar: bool) -> Result<(), ErrorTrueque> {
         self.comprobar_contestable(ahora, puede_contestar)?;
         self.estado = EstadoTrueque::Rechazado;
+        Ok(())
+    }
+
+    /// `retirarTrueque` (2026-12-12): la plaza que lo propuso lo retira mientras sigue propuesto; queda `retirado` (no se borra). `puede_retirar`
+    /// es la autorización del actor sobre A, la misma que para proponer.
+    pub fn retirar(&mut self, ahora: Instante, puede_retirar: bool) -> Result<(), ErrorTrueque> {
+        self.comprobar_contestable(ahora, puede_retirar)?;
+        self.estado = EstadoTrueque::Retirado;
         Ok(())
     }
 

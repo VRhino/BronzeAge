@@ -109,7 +109,7 @@ fn rechazo_de_mostrador(e: ErrorMostrador) -> (&'static str, &'static str) {
 fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
     use EventoComercio::*;
     match ev {
-        TruequePropuesto { acuerdo } | TruequeAceptado { acuerdo } | TruequeRechazado { acuerdo } | TruequeExpirado { acuerdo } => vec![("acuerdo", *acuerdo as i64)],
+        TruequePropuesto { acuerdo } | TruequeAceptado { acuerdo } | TruequeRechazado { acuerdo } | TruequeRetirado { acuerdo } | TruequeExpirado { acuerdo } => vec![("acuerdo", *acuerdo as i64)],
         TruequeCumplido { acuerdo, entre_facciones, intercambiado } => {
             let mut d = vec![("acuerdo", *acuerdo as i64), ("entreFacciones", *entre_facciones as i64)];
             d.extend(intercambiado.iter().map(|(r, n)| (r.nombre(), *n)));
@@ -484,6 +484,16 @@ impl Nucleo {
                     self.invalidar_comercio(entidad_trueque(*acuerdo));
                     self.emitir_comercio(t, EventoComercio::TruequeRechazado { acuerdo: *acuerdo }, vec![a, b], &[]);
                 }
+                Ok(None)
+            }
+            Comando::RetirarTrueque { acuerdo } => {
+                let i = self.estado.comercio.posicion_acuerdo(*acuerdo).ok_or_else(|| rechazo(rechazos::TRUEQUE_DESCONOCIDO, format!("trueque-{acuerdo}")))?;
+                let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
+                self.plaza_o_rechazo(a)?;
+                let puede = self.autorizar_en_plaza(p, a, None).is_ok();
+                self.estado.comercio.acuerdos[i].retirar(t, puede).map_err(de_trueque)?;
+                self.invalidar_comercio(entidad_trueque(*acuerdo));
+                self.emitir_comercio(t, EventoComercio::TruequeRetirado { acuerdo: *acuerdo }, vec![a, b], &[]);
                 Ok(None)
             }
             Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio } => {

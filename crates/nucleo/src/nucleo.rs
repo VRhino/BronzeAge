@@ -1286,6 +1286,7 @@ impl Nucleo {
             Comando::ProponerTrueque { .. }
             | Comando::AceptarTrueque { .. }
             | Comando::RechazarTrueque { .. }
+            | Comando::RetirarTrueque { .. }
             | Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::ComerciarEnPlaza { .. }

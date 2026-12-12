@@ -1299,6 +1299,7 @@ pub fn trueque(n: &Nucleo, a: &AcuerdoTrueque) -> pb::AcuerdoTrueque {
         EstadoTrueque::Propuesto => pb::EstadoTrueque::TruequePropuesto,
         EstadoTrueque::Activo => pb::EstadoTrueque::TruequeActivo,
         EstadoTrueque::Rechazado => pb::EstadoTrueque::TruequeRechazado,
+        EstadoTrueque::Retirado => pb::EstadoTrueque::TruequeRetirado,
         EstadoTrueque::Cumplido => pb::EstadoTrueque::TruequeCumplido,
         EstadoTrueque::Expirado => pb::EstadoTrueque::TruequeExpirado,
     };

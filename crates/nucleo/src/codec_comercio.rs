@@ -42,6 +42,7 @@ fn estado_trueque_a_u8(e: EstadoTrueque) -> u8 {
         EstadoTrueque::Cumplido => 2,
         EstadoTrueque::Expirado => 3,
         EstadoTrueque::Rechazado => 4,
+        EstadoTrueque::Retirado => 5,
     }
 }
 
@@ -52,6 +53,7 @@ fn estado_trueque_de_u8(i: u8) -> Result<EstadoTrueque, ErrorFormato> {
         2 => EstadoTrueque::Cumplido,
         3 => EstadoTrueque::Expirado,
         4 => EstadoTrueque::Rechazado,
+        5 => EstadoTrueque::Retirado,
         _ => return Err(ErrorFormato("estado de trueque desconocido")),
     })
 }

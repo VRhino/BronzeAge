@@ -312,6 +312,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `asignar_buey` | `AsignarBuey` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
 | `elegir_receta` | `ElegirReceta` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
 | `rechazar_trueque` | `RechazarTrueque` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza B del acuerdo |
+| `retirar_trueque` | `RetirarTrueque` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza A del acuerdo (2026-12-12) |
 | `reparar_avanzada` | `RepararAvanzada` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre (o de la plaza que tiene ahora la zona de una ciudadela sin dueño) |
 | `reponer_carro_de_acarreo` | `ReponerCarro` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |
 | `mejorar_carro_de_acarreo` | `MejorarCarro` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |

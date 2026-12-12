@@ -1442,6 +1442,7 @@ enum EstadoTrueque {
   TRUEQUE_RECHAZADO = 3;
   TRUEQUE_CUMPLIDO = 4;
   TRUEQUE_EXPIRADO = 5;
+  TRUEQUE_RETIRADO = 6;                  // (2026-12-12) quien lo propuso lo retiró antes de que lo aceptaran
 }
 
 message AcuerdoTrueque {

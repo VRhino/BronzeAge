@@ -345,7 +345,7 @@ impl Nucleo {
         // autor del 2026-11-29, hallazgo 51).
         let comercio = &self.estado.comercio;
         match &p.comando {
-            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } => {
+            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } | Comando::RetirarTrueque { acuerdo } => {
                 asentamientos.extend(comercio.posicion_acuerdo(*acuerdo).map(|i| &comercio.acuerdos[i]).into_iter().flat_map(|a| [a.a as u64, a.b as u64]));
             }
             Comando::CancelarOrdenMercado { orden } => asentamientos.extend(comercio.libro.buscar(*orden).map(|o| o.asentamiento as u64)),
