@@ -1317,6 +1317,7 @@ pub fn trueque(n: &Nucleo, a: &AcuerdoTrueque) -> pb::AcuerdoTrueque {
         creado_en_ms: a.creado_en,
         expira_en_ms: a.expira_en,
         estado: estado as i32,
+        propuesto_por_heroe_id: a.propuesto_por.map(ids::heroe).unwrap_or_default(),
     }
 }
 

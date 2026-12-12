@@ -90,6 +90,8 @@ pub struct AcuerdoTrueque {
     /// Propuesto: plazo para contestar. Activo: plazo para cumplir, desde el sí.
     pub expira_en: Instante,
     pub estado: EstadoTrueque,
+    /// El héroe que lo propuso: solo él lo retira (Víctor, 2026-12-12). `None` si lo puso el administrador.
+    pub propuesto_por: Option<u64>,
 }
 
 /// Qué pasó cuando un acuerdo llegó a su `expira_en`.
@@ -157,7 +159,7 @@ impl AcuerdoTrueque {
         if !puede_proponer {
             return Err(ErrorTrueque::NoAutorizado);
         }
-        Ok(Self { id, a, b, lineas_a: la, lineas_b: lb, creado_en: ahora, aceptado_en: None, expira_en: ahora + r.plazo, estado: EstadoTrueque::Propuesto })
+        Ok(Self { id, a, b, lineas_a: la, lineas_b: lb, creado_en: ahora, aceptado_en: None, expira_en: ahora + r.plazo, estado: EstadoTrueque::Propuesto, propuesto_por: None })
     }
 
     /// `aceptarTrueque` (§4.2): `activo`, y el plazo se **cuenta desde el sí**. Devuelve el nuevo `expira_en` (para agendar el evento).

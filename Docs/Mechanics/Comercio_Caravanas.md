@@ -222,7 +222,7 @@ plazas propias). Autoriza el comando: el Tesorero o el Gobernador del asentamien
 Solo mientras sigue `propuesto` (una vez), y solo el Tesorero o el Gobernador del asentamiento **B**, residente y dentro (§11).
 - **Aceptar**: `estado = activo`, `expiraEn = ahora + plazoMinutosPorDefecto` (el plazo **se cuenta desde el sí**). Aceptar no traza ningún camino.
 - **Rechazar**: `estado = rechazado` (queda, no se borra).
-- **Retirar** (`retirarTrueque`, desde el 2026-12-12): mientras sigue `propuesto`, el Tesorero o el Gobernador del asentamiento **A** (quien puede proponerlo), residente y dentro, lo retira: `estado = retirado` (queda, no se borra), hecho `comercio.trueque_retirado`, sin penalización. Ya aceptado no se retira (`trueque.no_esta_propuesto`).
+- **Retirar** (`retirarTrueque`, desde el 2026-12-12): mientras sigue `propuesto`, **solo el héroe que lo propuso** lo retira (decidido el 2026-12-12; el acuerdo guarda `propuesto_por`, el héroe de la sesión que lo propone, y vale aunque ya no tenga el cargo; uno puesto por el administrador solo lo retira el administrador, foto `BAN83`): `estado = retirado` (queda, no se borra), hecho `comercio.trueque_retirado`, sin penalización. Ya aceptado no se retira (`trueque.no_esta_propuesto`).
 - **Un trueque activo no se cancela** (decidido el 2026-10-12): una vez aceptado, o se cumple o vence. La única salida anticipada es la ruina de una de las dos plazas (§10, sin penalización).
 - Una propuesta que nadie contesta **caduca** en `asignarCaravanasATrueque` (§4.3) al cumplirse `expiraEn`: `estado = expirado`, evento `comercio.trueque_expirado`, **sin penalización**.
 
@@ -387,7 +387,7 @@ Una caravana que se pierde ya no desaparece sin más (decisión del autor del 20
 - **Causas** (proto `CausaPerdidaCaravana`): 1 batalla o asalto con todos sus carros, 2 bandidos, 3 sin camino por tierra (de vuelta o al deshacerse su columna), 4 sin plaza (su destino u origen ya no existe), 5 sin pueblo (destruyeron el pueblo de su carro de acarreo), 6 ruina de su plaza.
 - **La ficha**: la plaza de origen guarda cada perdida **24 h** (`Asentamiento.caravanas_perdidas`, interior, como `flota_ids`) para que la flota la enseñe. Se poda al apuntar otra y la proyección filtra por la hora. Quitarla de la vista es cosa del cliente, solo para quien la quita.
 - **Descartar** una caravana del taller (§5.3c) no es una pérdida: ni aviso ni ficha.
-- La foto es `BAN82` (las perdidas entran en el codec del comercio); sin migraciones.
+- La foto es `BAN83` (las perdidas entran en el codec del comercio; desde `BAN83`, también quién propuso cada trueque); sin migraciones.
 
 ### 5.3b Carros libres y caravanas vacías (Rust, 2026-12-11)
 

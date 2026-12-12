@@ -9,7 +9,7 @@
 //! (campamento u32, carga)} · pulso opt_i64} · rutas de acarreo{n u64 · n × (pueblo u64, facción u32, puntos{n u64 · n × punto}, costes{n u64 · n × i64}, paradas{n u64 · n × (ciudad u32, distancia i64)})} (BAN42) · carros libres{n u64 · n × (plaza u64, carros{n u64 · n × (tipo u8, animal u8)})} · llamadas a casa{n u64 · n × (caravana u64, por u64, vence i64)} (BAN79) · caravanas perdidas{n u64 · n × (plaza u64, perdidas{n u64 · n × (caravana u64, nombre texto, tipo u8, causa u8, posición punto, carga, carros u32, en i64)})} (BAN82)`. El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la columna
 //! (`estado`); la residencia, el almacén personal y el cupo diario de cada comprador, con su héroe (`codec_militar`).
 //! Un acuerdo: `id u64 · a u32 · b u32 · líneas_a{n u64 · n × (recurso u8, total i64, entregada i64)} · líneas_b · creado_en i64 ·
-//! aceptado_en opt_i64 · expira_en i64 · estado u8`. Una orden: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 ·
+//! aceptado_en opt_i64 · expira_en i64 · estado u8 · propuesto_por opt_u64 (BAN83)`. Una orden: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 ·
 //! precio i64 · apartado i64 · creado_en i64 · expira_en i64 · estado u8`. Una carga: `n u64 · n × (recurso u8, cantidad i64)`. Una caravana: `id u64 ·
 //! tipo u8 · origen u32 · destino opt_u64 · contenido{carga} · carros{n u64 · n × (tipo u8, animal u8: 255 ninguno)} · estado u8 ·
 //! posición · ruta{n u64 · n × punto} · costes{n u64 · n × i64} · plan{bool · generación u32 · n u32 · n × (punto, instante i64)} · peajes{n u64 · n × (ciudad u32,
@@ -225,7 +225,7 @@ fn lineas_leer(r: &mut Lector) -> Result<Vec<Linea>, ErrorFormato> {
 }
 
 fn acuerdo_escribir(w: &mut Escritor, a: &AcuerdoTrueque) {
-    let AcuerdoTrueque { id, a: lado_a, b, lineas_a, lineas_b, creado_en, aceptado_en, expira_en, estado } = a;
+    let AcuerdoTrueque { id, a: lado_a, b, lineas_a, lineas_b, creado_en, aceptado_en, expira_en, estado, propuesto_por } = a;
     w.u64(*id);
     w.u32(*lado_a);
     w.u32(*b);
@@ -235,6 +235,7 @@ fn acuerdo_escribir(w: &mut Escritor, a: &AcuerdoTrueque) {
     w.opt_i64(*aceptado_en);
     w.i64(*expira_en);
     w.u8(estado_trueque_a_u8(*estado));
+    w.opt_u64(*propuesto_por);
 }
 
 fn acuerdo_leer(r: &mut Lector) -> Result<AcuerdoTrueque, ErrorFormato> {
@@ -248,6 +249,7 @@ fn acuerdo_leer(r: &mut Lector) -> Result<AcuerdoTrueque, ErrorFormato> {
         aceptado_en: r.opt_i64()?,
         expira_en: r.i64()?,
         estado: estado_trueque_de_u8(r.u8()?)?,
+        propuesto_por: r.opt_u64()?,
     })
 }
 
