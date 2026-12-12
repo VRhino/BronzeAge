@@ -450,7 +450,9 @@ impl Nucleo {
                 self.plaza_o_rechazo(*b)?;
                 let puede = self.autorizar_en_plaza(p, *a, None).is_ok();
                 let id = self.estado.comercio.siguiente_acuerdo;
-                let acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
+                let mut acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
+                // el héroe de la sesión que lo propone: será el único que lo retire (el administrador no tiene héroe)
+                acuerdo.propuesto_por = crate::proyeccion::audiencia::heroe_de_sesion(&self.estado, &p.actor);
                 // Un tope de propuestas vivas por plaza: sin él, un cargo o un bot que se repite llena el mundo de trueques (hallazgo 67).
                 let vivos = self.estado.comercio.acuerdos.iter().filter(|x| x.a == id32(*a) && x.estado == comercio::trueque::EstadoTrueque::Propuesto && t < x.expira_en).count();
                 if vivos >= cr.trueque.max_propuestos_por_plaza {
@@ -490,7 +492,9 @@ impl Nucleo {
                 let i = self.estado.comercio.posicion_acuerdo(*acuerdo).ok_or_else(|| rechazo(rechazos::TRUEQUE_DESCONOCIDO, format!("trueque-{acuerdo}")))?;
                 let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
                 self.plaza_o_rechazo(a)?;
-                let puede = self.autorizar_en_plaza(p, a, None).is_ok();
+                // solo el héroe que lo propuso (Víctor, 2026-12-12), aunque ya no tenga el cargo
+                let quien = self.estado.comercio.acuerdos[i].propuesto_por;
+                let puede = p.admin || quien.is_some_and(|q| crate::proyeccion::audiencia::heroe_de_sesion(&self.estado, &p.actor) == Some(q));
                 self.estado.comercio.acuerdos[i].retirar(t, puede).map_err(de_trueque)?;
                 self.invalidar_comercio(entidad_trueque(*acuerdo));
                 self.emitir_comercio(t, EventoComercio::TruequeRetirado { acuerdo: *acuerdo }, vec![a, b], &[]);

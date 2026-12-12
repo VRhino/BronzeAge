@@ -459,6 +459,12 @@ fn quien_propuso_un_trueque_lo_retira_mientras_nadie_lo_acepta() {
     assert_eq!(e.rechazada("ana", Comando::RetirarTrueque { acuerdo: tr2 }), rechazos::TRUEQUE_NO_ESTA_PROPUESTO);
     e.avanzar(2 * DIA);
     assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Retirado, "el retirado no caduca");
+    // Queda quién lo propuso (Víctor, 2026-12-12): el héroe de la sesión de ana; el que pone el administrador no tiene a nadie.
+    let ana = e.n.estado().militar.heroes_de_cuenta("ana")[0];
+    assert_eq!(e.n.acuerdo(tr).unwrap().propuesto_por, Some(ana));
+    let (pa, pb) = (e.a, e.b);
+    let tr3 = e.ok("admin", Comando::ProponerTrueque { a: pa, b: pb, lineas_a: vec![(Madera, 10_000)], lineas_b: vec![(Cobre, 10_000)] }).creadas[0];
+    assert_eq!(e.n.acuerdo(tr3).unwrap().propuesto_por, None);
 }
 
 #[test]
@@ -1421,7 +1427,7 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let rep = reglas.economia.comercio.reputacion.clone();
     let base = estado_con_comercio();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN82");
+    assert_eq!(&bytes[..5], b"BAN83");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.comercio, base.comercio);

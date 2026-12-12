@@ -1481,6 +1481,8 @@ message AcuerdoTrueque {
   int64 creado_en_ms = 7;
   int64 expira_en_ms = 8;
   EstadoTrueque estado = 9;
+  // El héroe que lo propuso: el único que puede retirarlo (contrato 0.64.0). Vacío si lo puso el administrador.
+  string propuesto_por_heroe_id = 10;
 }
 
 enum EstadoOrden {
