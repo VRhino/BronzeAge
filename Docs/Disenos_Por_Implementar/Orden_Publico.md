@@ -407,10 +407,10 @@ Disponible desde Rebelión (orden efectivo < −70). Máximo dos simultáneas. E
 
 | Estructura | Base / baja | Media ×1,25 | Alta ×1,5 | Colapso ×2 |
 |---|---:|---:|---:|---:|
-| Pueblo extractor o aldea agrícola | 40 | 50 | 60 | 80 |
-| Atalaya | 60 | 75 | 90 | 120 |
+| Pueblo extractor o aldea agrícola | 200 | 250 | 300 | 400 |
+| Atalaya | 300 | 375 | 450 | 600 |
 
-Con la guarnición de serie y la fórmula de combate completa, 40 contra un pueblo gana alrededor del 45 % y 60 contra una atalaya alrededor del 78 % (simulación de la revisión). La guarnición de jugadores y los héroes de dentro suben la defensa.
+Valores ×5 sobre la primera propuesta (decisión del 12-12): la guarnición de serie no aguanta nunca una ocupación; solo la frenan la guarnición de jugadores y los héroes de dentro.
 
 Gravedad baja: −80 < orden < −70; media: −90 < orden ≤ −80; alta: −100 < orden ≤ −90; colapso: orden = −100. La gravedad queda fijada al éxito de la ocupación. Hace falta una función de combate nueva con poder fijo (hoy `resolver_emboscada` solo acepta niveles 1 a 3) y un camino que devuelva las escuadras prestadas derrotadas a su dueño con sus bajas (hoy un pueblo derrotado no libera a nadie y una avanzada las libera a 0).
 - **Una estructura ocupada atacada por cualquiera** (decisión del 12-12): la defienden los rebeldes; se dispara el evento sea quien sea el atacante. Si pierden, la estructura **vuelve siempre a su dueño**, nunca a quien venció a la ocupación.
