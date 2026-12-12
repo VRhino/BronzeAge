@@ -110,7 +110,7 @@ message Contrato {
   string mercenario_id = 1;
   string faccion_id = 2;                 // vacío en un Séquito personal (`comandante_id`): lo paga un héroe, no una Facción; lo lleva el permanente cedido, que sigue siendo de la Facción
   optional string asentamiento_id = 3;   // la plaza de la que cuelga: la del cargo local que lo firmó o, si lo firmó el Rey o el Embajador, donde reside quien firma (la del permanente, donde reside); ausente en un Séquito personal
-  string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente | servicio_personal
+  string trabajo = 4;                    // temporal | permanente | servicio_personal (2026-12-12; antes defender | escoltar | atacar | acompanar)
   ObjetivoMercenario objetivo = 5;
   optional uint32 plazo_dias = 6;        // ausente en el permanente
   string firmado_por_id = 7;
@@ -198,7 +198,7 @@ message PropuestaCesion {
 
 // La orden vigente de un mercenario (§6.3).
 message OrdenMercenario {
-  string tipo = 1;                       // guardar | ir_a | atacar | unirse
+  string tipo = 1;                       // guardar | atacar | unirse (2026-12-12: sin `ir_a`; `atacar`, solo a unos bandidos)
   ObjetivoMercenario objetivo = 2;
   string dada_por_id = 3;
   optional string puesto = 4;            // como `Contrato.puesto_firma`; sin él, la orden inicial del contrato, que no tiene rango
