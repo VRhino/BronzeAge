@@ -1062,6 +1062,7 @@ fn la_escolta_se_cede_con_la_caravana_parada_en_su_origen_y_vuelve_al_campamento
     // Cancelar la preparación la devuelve.
     e.dar(a, Cobre, 100_000);
     e.ok("ana", asignar(c, &[milicia]));
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
     let salir = e.n.ahora() + HORA;
     e.ok("ana", Comando::PrepararCaravana { caravana: c, destino: b, carga: vec![(Cobre, 20_000)], salir_en: Some(salir), escolta: None });
     assert_eq!(contenedor(&e, milicia), Contenedor::Escolta(c));
@@ -1070,7 +1071,9 @@ fn la_escolta_se_cede_con_la_caravana_parada_en_su_origen_y_vuelve_al_campamento
     assert_eq!(contenedor(&e, milicia), Contenedor::Campamento);
 
     // Viaja con la caravana y vuelve al campamento cuando la caravana llega a casa.
+    e.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: c });
     e.ok("ana", asignar(c, &[milicia, lenadores]));
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
     e.avanzar(11 * MIN);
     e.ok("ana", Comando::PrepararCaravana { caravana: c, destino: b, carga: vec![(Cobre, 20_000)], salir_en: None, escolta: None });
     e.avanzar(2 * MIN); // la preparación mínima, aunque sea de un carro (bloque E, 2026-11-23)
@@ -1087,6 +1090,7 @@ fn la_escolta_se_cede_con_la_caravana_parada_en_su_origen_y_vuelve_al_campamento
     assert!(e.n.caravana(c).unwrap().escolta.is_empty());
 
     // Si la caravana se pierde, la escolta vuelve a su campamento.
+    e.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: c });
     e.ok("ana", asignar(c, &[milicia]));
     let t = e.n.ahora();
     e.n.aplicar_perdida_de_carros(t, c, &[0]).expect("pierde su único carro");
@@ -1247,6 +1251,7 @@ fn la_escolta_tambien_se_cede_al_preparar_la_caravana_y_si_algo_falla_no_se_cede
     let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
     e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
     e.dar(a, Cobre, 100_000);
     let contenedor = |e: &Escenario, id| e.n.escuadra(id).unwrap().1.contenedor;
@@ -1272,7 +1277,9 @@ fn la_escolta_tambien_se_cede_al_preparar_la_caravana_y_si_algo_falla_no_se_cede
     assert_eq!((contenedor(&e, milicia), contenedor(&e, lenadores)), (Contenedor::Campamento, Contenedor::Campamento));
 
     // La que ya tenía cedida cuenta en el mismo cupo de la caravana.
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: c });
     e.ok("ana", Comando::AsignarEscolta { caravana: c, heroe: h, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: c });
     e.ok("ana", preparar(20_000, Some((h, vec![lenadores]))));
     assert_eq!(e.n.caravana(c).unwrap().escolta.iter().map(|x| x.id).collect::<Vec<_>>(), vec![milicia, lenadores]);
 }
@@ -1474,7 +1481,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
     let reglas = Reglas::default();
     let base = estado_con_heroes();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN80");
+    assert_eq!(&bytes[..5], b"BAN81");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.militar, base.militar, "incluido el índice de residentes, que se reconstruye");
@@ -1834,8 +1841,11 @@ fn reponer_a_distancia_una_escuadra_de_escolta_de_una_caravana_en_marcha() {
     let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
     e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: c });
     e.ok("ana", Comando::AsignarEscolta { caravana: c, heroe: h, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: c });
     e.dar(a, Cobre, 100_000);
     let salir = e.n.ahora() + MIN;
     e.ok("ana", Comando::PrepararCaravana { caravana: c, destino: b, carga: vec![(Cobre, 20_000)], salir_en: Some(salir), escolta: None });

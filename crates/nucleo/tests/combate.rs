@@ -500,7 +500,7 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     base.combate.encuentros.insert((1, 2), vec![300, 400]);
     base.combate.encuentros.insert((2, 5), vec![500]);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN80");
+    assert_eq!(&bytes[..5], b"BAN81");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -980,6 +980,7 @@ impl Esc {
             self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
+        self.ok(actor, Comando::TerminarCaravana { caravana: id });
         id
     }
     /// Prepara la caravana de A hacia B con 100 de cobre y avanza hasta que sale. Devuelve el instante de salida.
@@ -1009,7 +1010,9 @@ fn una_caravana_atacada_dentro_de_su_zona_es_un_aguante_pierde_el_70_por_ciento_
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     let t0 = e.lanzar(ca);
     e.n.avanzar_hasta(t0);
     // En el instante de salir está en la puerta de su plaza: zona del dueño.
@@ -1670,7 +1673,9 @@ fn una_escolta_que_gana_el_acoso_destruye_el_campamento_y_su_botin_viaja_en_la_c
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let escolta: Vec<u64> = [(Tropa::ArquerosCompuesto, 12), (Tropa::EspadachinesBronce, 12)].iter().map(|&(t, cantidad)| e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: t, cantidad }).creadas[0]).collect();
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: escolta.clone() });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     e.lanzar(ca);
     let en_la_caravana = |e: &Esc, r| e.n.caravana(ca).unwrap().contenido.get(&r).copied().unwrap_or(0);
     let antes = [Madera, Piedra, Trigo, Oro].map(|r| en_la_caravana(&e, r));
@@ -2201,7 +2206,9 @@ fn la_escolta_cedida_de_una_caravana_asaltada_avisa_a_su_dueno_y_este_oye_el_inf
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     let t0 = e.lanzar(ca);
     e.n.avanzar_hasta(t0);
     let atacante = e.ejercito("beto", 2, e.pos(a), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
@@ -2221,7 +2228,9 @@ fn la_escolta_cedida_que_gana_el_acoso_de_unos_bandidos_avisa_a_su_dueno_y_este_
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let escolta: Vec<u64> = [(Tropa::ArquerosCompuesto, 12), (Tropa::EspadachinesBronce, 12)].iter().map(|&(t, cantidad)| e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: t, cantidad }).creadas[0]).collect();
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: escolta.clone() });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     e.lanzar(ca);
     let (_, llegada) = bandidos_en_la_ruta(&mut e, ca, 1);
     e.n.avanzar_hasta(llegada + 1_000);

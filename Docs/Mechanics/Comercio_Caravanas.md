@@ -93,7 +93,7 @@ Una caravana es un contenedor de **carros** (cada uno con a lo sumo un animal) y
 | `destinoAsentamientoId` | El destino de la entrega. **Se conserva durante el regreso** (§6.4): el destino ya entregado sigue siendo `destino`. |
 | `contenido` | Lo que lleva, `recurso → cantidad`. |
 | `carros[]` | `{tipoCarro: 'basico'\|'reforzado', animal?: 'buey'\|'caballo'\|'camello'}`. Siempre presente en una comercial. |
-| `estado` | `disponible` (parada en su origen, sin asignar) · `preparando` (lanzada a mano, esperando en el origen) · `en_transito` (hacia el destino) · `retornando` (de vuelta) · `adjunta` (enganchada a un ejército) · `aparcada` (dejada en una plaza de su Facción) · `esperando` (Rust: con encargo, dentro de su origen o de su destino, §5.8.4). |
+| `estado` | `en_taller` (Rust, 2026-12-12: recién creada o llevada al taller de su origen; ahí se arma y nada más la usa, §5.3c) · `disponible` (parada en su origen, sin asignar) · `preparando` (lanzada a mano, esperando en el origen) · `en_transito` (hacia el destino) · `retornando` (de vuelta) · `adjunta` (enganchada a un ejército) · `aparcada` (dejada en una plaza de su Facción) · `esperando` (Rust: con encargo, dentro de su origen o de su destino, §5.8.4). |
 | `ruta`, `progreso`, `posicionActual`, `peajes[]` | La polilínea calculada al lanzar, el avance `0..1` sobre su longitud, y los pasos forzados por ciudades ajenas que aún no ha cruzado (`{asentamientoId, progreso}`). |
 | `origenAcuerdoId`, `ladoAcuerdo` | Solo en el reparto automático: a qué trueque y a qué lado sirve. |
 | `preparaHasta` | Solo en `preparando`: el instante en que sale. |
@@ -351,28 +351,41 @@ carros entre caravanas propias no lo toca, y los **carros libres** de la plaza (
 ### 5.2 Crear (`crearCaravana`)
 
 Condiciones, en este orden: **Mercado activo**; `puedeCrearCaravana` (han pasado `CARAVANA_COOLDOWN.cooldownMinutos` desde `ultimaCaravanaCreadaEn`; sin marca previa, sí); cupo de caravanas no alcanzado.
-Resultado: un casco **vacío y gratis** `{carros: [], contenido: {}, estado: disponible, reservadaManual: false, posicionActual: la del asentamiento}` y `ultimaCaravanaCreadaEn = ahora`. Se puede
-**disolver** (`DisolverCaravana`, §5.3b) si está vacía; si no, solo se pierde por captura, destrucción o ruina. `construirCaravanaComercial` (NPC de laboratorio, no un comando) encadena crear + 1 carro básico + 1 buey.
+Resultado: un casco **vacío y gratis** `{carros: [], contenido: {}, estado: en_taller, reservadaManual: false, posicionActual: la del asentamiento}` y `ultimaCaravanaCreadaEn = ahora` (desde el 2026-12-12 nace **en el taller**, §5.3c: cuenta ya en el cupo de caravanas y arranca la espera entre caravanas, pero no entra en el reparto ni en nada hasta terminarla). Se puede
+**descartar** (`DisolverCaravana`, §5.3c) mientras está en el taller; si no, solo se pierde por captura, destrucción o ruina. `construirCaravanaComercial` (NPC de laboratorio, no un comando) encadena crear + 1 carro básico + 1 buey.
 
 **Ponerle nombre** (Rust, pedido del autor del 2026-11-02): `renombrarCaravana { caravanaId, nombre }` (comando 209). La da quien reside en el **origen** de la caravana y está dentro (como el resto de la flota, `ResidenteDentro`), esté la caravana donde esté. El nombre se recorta; vacío la deja sin nombre; como mucho `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres (`caravana.nombre_largo`) y, a diferencia del de las plazas, no tiene que ser único. El mismo nombre que ya tiene es «sin cambios». Emite `comercio.caravana_renombrada` `{ caravana, nombre }`; el nombre sale en `Caravana.nombre` del contrato y viaja en la foto (desde BAN55).
 
 ### 5.3 Carros y animales
 
-- **`agregarCarroCaravana`**: caravana comercial **`disponible`**; la flota no está en su `cupoCarros`; el `reforzado` exige una **Carpintería activa** en el origen (el `basico` solo el Mercado, que ya se
+- **`agregarCarroCaravana`**: caravana comercial **`en_taller`** (`caravana.no_en_taller`; desde el 2026-12-12 los carros y los animales solo se ponen y quitan en el taller, §5.3c); la flota no está en su `cupoCarros`; el `reforzado` exige una **Carpintería activa** en el origen (el `basico` solo el Mercado, que ya se
   exige para crear); el almacén tiene el `costo` (se descuenta; no hay reserva previa). El carro nace **sin animal**.
-- **`comprarAnimalCaravana`**: caravana `disponible`; el índice de carro existe y **no tiene animal**; el almacén tiene el `costo` del animal (oro). Cuenta para el contador de logros `animales.comprados`.
-- **`moverCarroCaravana`**: las dos comerciales `disponibles`, distintas y **del mismo origen**; el carro (con su animal) pasa de una a otra. Sin coste, tiempo ni comprobación de cupo.
+- **`comprarAnimalCaravana`**: caravana `en_taller`; el índice de carro existe y **no tiene animal**; el almacén tiene el `costo` del animal (oro). Cuenta para el contador de logros `animales.comprados`.
+- **`moverCarroCaravana`**: las dos comerciales `en_taller`, distintas y **del mismo origen**; el carro (con su animal) pasa de una a otra. Sin coste, tiempo ni comprobación de cupo.
 - **Carros libres** (Rust, 2026-12-11, §5.3b): un carro puede quitarse de su caravana y quedar libre en la plaza.
 - **`reservarCaravana`**: pone o quita `reservadaManual`. No comprueba estado.
 
+### 5.3c El taller (Rust, 2026-12-12)
+
+Una caravana comercial se arma en el **taller** de su origen. Estado `en_taller` (proto `CARAVANA_EN_TALLER = 8`), distinto de `preparando` (lanzada a mano, esperando en el origen).
+
+- **Crear** (§5.2) la deja `en_taller`. Cuenta en el cupo de caravanas y arranca la espera entre caravanas, como siempre.
+- **`LlevarCaravanaAlTaller { caravana }`** (extendido 61; orden `llevar_caravana_al_taller`, 253): una comercial `disponible` (en su origen, sin encargo ni viaje) pasa a `en_taller` (`caravana.no_disponible` con otra). La escolta que ya tuviera la conserva.
+- **En el taller** se ponen y quitan carros, animales y escolta (escuadras y mercenarios): `AnadirCarro`, `AnadirAnimal`, `MoverCarro`, `QuitarCarro`, `AsignarCarroLibre`, `AsignarEscolta`, `QuitarEscolta` (`caravana.no_en_taller` fuera de él). Carros y animales **solo** se tocan allí; la escolta, allí y, como antes, con la caravana `esperando` en su origen con encargo.
+- **Mientras está en el taller nada más la usa**: ni el reparto del trueque (§4.3), ni un encargo, ni preparar, ni adjuntarla a un ejército, ni rutas (todas exigen `disponible`); no se ve en el mapa ni se ataca.
+- **`TerminarCaravana { caravana }`** (extendido 62; orden `terminar_caravana`, 254): de `en_taller` a `disponible`. Exige **al menos un carro con su animal** (`caravana.sin_carro_con_animal`). La plaza reevalúa el reparto a los trueques activos.
+- **Descartar** (`DisolverCaravana`, §5.3b): destruye la del taller con todo lo que lleva (sin devolver nada) y libera su escolta y su cupo.
+- Cerrar la ventana sin terminar deja la caravana en el taller hasta que se vuelva. Quién: los mismos que crean y arman caravanas en esa plaza.
+- La foto es `BAN81` (el estado nuevo entra en su codec); sin migraciones.
+
 ### 5.3b Carros libres y caravanas vacías (Rust, 2026-12-11)
 
-Los cuatro comandos los da el **Mercado activo** de la plaza (no hace falta Albergue de caravanas, que solo suma cupo) y los puede dar un residente de la plaza, dentro o con su columna a la puerta (como el resto de la flota). Sin Mercado activo, `caravana.sin_mercado`. Estado: `Estado.comercio.carros_libres: plaza → [carro con su animal]`.
+Los comandos de carros libres y de descartar los da el **Mercado activo** de la plaza (no hace falta Albergue de caravanas, que solo suma cupo) y los puede dar un residente de la plaza, dentro o con su columna a la puerta (como el resto de la flota). Sin Mercado activo, `caravana.sin_mercado`. Estado: `Estado.comercio.carros_libres: plaza → [carro con su animal]`.
 
-- **`QuitarCarro { caravana, carro }`** (extendido 0): comercial `disponible` y **sin carga** (`caravana.con_carga`); el carro (índice `carro`, `caravana.carro_inexistente`) sale con su animal y queda **libre en la plaza**. La caravana puede quedarse sin carros. Emite `comercio.caravana_carro_movido` con `hacia` 0.
-- **`AsignarCarroLibre { caravana, carro }`** (extendido 1): `carro` es el índice entre los libres de la plaza de la caravana (`caravana.carro_libre_inexistente`); la caravana, comercial y `disponible`. Sin coste ni comprobación de cupo (el libre ya contaba). Emite `comercio.caravana_carro_movido` con `hacia` la caravana.
+- **`QuitarCarro { caravana, carro }`** (extendido 0): comercial `en_taller` y **sin carga** (`caravana.con_carga`); el carro (índice `carro`, `caravana.carro_inexistente`) sale con su animal y queda **libre en la plaza**. La caravana puede quedarse sin carros. Emite `comercio.caravana_carro_movido` con `hacia` 0.
+- **`AsignarCarroLibre { caravana, carro }`** (extendido 1): `carro` es el índice entre los libres de la plaza de la caravana (`caravana.carro_libre_inexistente`); la caravana, comercial y `en_taller`. Sin coste ni comprobación de cupo (el libre ya contaba). Emite `comercio.caravana_carro_movido` con `hacia` la caravana.
 - **`DestruirCarroLibre { asentamiento, carro }`** (extendido 2): destruye un carro libre; **no devuelve nada**.
-- **`DisolverCaravana { caravana }`** (extendido 3): solo una comercial `disponible`, **sin carros** (`caravana.con_carros`) y sin carga; desaparece y libera su cupo de caravanas, **sin devolver nada**.
+- **`DisolverCaravana { caravana }`** (extendido 3): **descartar en el taller** (desde el 2026-12-12; antes solo disolvía una disponible y vacía): solo una comercial `en_taller` (`caravana.no_en_taller`); desaparece **con sus carros y animales**, **sin devolver nada**, y libera su cupo de caravanas. Su escolta queda libre: las escuadras vuelven a sus héroes (al campamento, como al retirar la escolta) y los mercenarios salen de la caravana, en la plaza, sin la orden de guardarla. Una disponible ya no se disuelve: se lleva antes al taller.
 - Los carros libres **cuentan en el cupo de carros** de la plaza (`carros_en_uso` los suma) y no se pueden usar para nada (no cargan ni viajan) hasta asignarse. Se quedan con la plaza: pasan con ella al conquistador y se pierden en la ruina (§10). Van en la foto (`BAN77`) y en `Asentamiento.carros_libres` del contrato.
 
 ### 5.4 Lo que se deriva de los carros (`engine/caravanas.ts`)
@@ -456,7 +469,7 @@ caravana **adjunta** (`cargarCaravanaAdjunta`), la de una **aparcada** y `capaci
   **no** en la guarnición y no está aniquilado.
 - **Cupo**: `liderazgoComprometido(ya cedidas ∪ nuevas) ≤ cupoEscolta(origen)`. Cada escuadra suma su coste de Liderazgo por escalón (no depende de cuánta gente le quede) y se cede **entera**. El cupo
   es de la caravana, lo comparten todos los residentes que ceden, y **no gasta el Liderazgo del que presta**.
-- **`asignarEscolta`**: caravana `comercial` y `disponible` en su origen, ≥ 1 escuadrón, sin repetidos; los escuadrones quedan `contenedor: escolta`. **`quitarEscolta`**: solo con la caravana `disponible`;
+- **`asignarEscolta`**: caravana `comercial` `en_taller` (desde el 2026-12-12; el carro de acarreo, que no pasa por el taller, la admite `disponible`), ≥ 1 escuadrón, sin repetidos; los escuadrones quedan `contenedor: escolta`. **`quitarEscolta`**: solo con la caravana `en_taller`;
   cada héroe retira únicamente los suyos (los ids por defecto son todos los suyos cedidos a esa caravana); vuelven al campamento. **Con encargo (Rust, §5.8.6)** las dos valen también con la caravana `esperando` **en su origen** (no en su destino ni en ruta).
 - Los cede cada residente por sí mismo (`heroeId` = el actor). La escolta **no consume ración**.
 - **De visita en el origen** (Rust, 2026-11-04, decisión del autor: «estando de visita en esa plaza debo poder usar estas tropas para escolta de caravanas presentes, pero solo si la plaza es de mi Facción»): un héroe **dentro** del origen de la caravana, que **no reside** en él y es **de la Facción del origen** (la administración no lo necesita), cede escuadras de la **columna con la que entró** (no de un campamento), con el mismo cupo y las mismas comprobaciones que dentro del pueblo de un carro de acarreo (Economia_Construccion §14.0.1): suya, en esa columna (`escuadra.fuera_de_tu_columna`), con soldados y sin reserva de batalla. `quitarEscolta` dado así, de visita en el origen, la devuelve a esa columna sin pasar de su Liderazgo; si la caravana vuelve a casa o se pierde, la escolta va al campamento de su héroe, como la de un residente. Un visitante de otra Facción sigue sin poder ceder escolta (`caravana.escolta_invalida`).
@@ -622,6 +635,7 @@ origen: carga ──ida──▶ destino: descarga → carga ──vuelta, carga
 | Transición | Cuándo |
 |---|---|
 | `disponible → esperando` | Se da el encargo |
+| `en_taller ↔ disponible` | Se lleva al taller / se termina (§5.3c); `en_taller` nace al crear |
 | `esperando → en_transito` | Sale del origen hacia el destino |
 | `en_transito → esperando` | Llega al destino |
 | `esperando → retornando` | Sale del destino hacia el origen |
@@ -1131,7 +1145,7 @@ La red de caminos se poda sola al faltar un extremo (§7.4).
 | `proponerTrueque` | **Tesorero o Gobernador** del asentamiento A, residente y dentro (decidido 2026-10-12; antes bastaba residir) |
 | `aceptarTrueque`, `rechazarTrueque` | Tesorero o Gobernador del asentamiento B, residente y dentro |
 | `colocarOrdenMercado` | Tesorero o Gobernador del asentamiento, residente y dentro |
-| `quitarCarro`, `asignarCarroLibre`, `destruirCarroLibre`, `disolverCaravana` | Como el resto de la flota que manda su origen (§5.3b): un residente de la plaza, dentro o con su columna a la puerta; Mercado activo |
+| `quitarCarro`, `asignarCarroLibre`, `destruirCarroLibre`, `disolverCaravana`, `llevarCaravanaAlTaller`, `terminarCaravana` | Como el resto de la flota que manda su origen (§5.3b): un residente de la plaza, dentro o con su columna a la puerta; Mercado activo |
 | `proponerAcuerdoComercial`, `romperAcuerdoComercial` | Como la alianza: Rey o Embajador de la Facción (`Diplomacia_Facciones.md` §5.10) |
 | `crearCaravana` | residente del asentamiento (las caravanas siguen abiertas a cualquier residente) |
 | `agregarCarroCaravana`, `comprarAnimalCaravana`, `reservarCaravana`, `cancelarCaravana`, `moverCarroCaravana`, `renombrarCaravana` (Rust) | residente del **origen** de la caravana |

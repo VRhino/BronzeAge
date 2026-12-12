@@ -162,7 +162,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `caravana.carro_ya_tiene_animal` | `CARAVANA_CARRO_YA_TIENE_ANIMAL` | — |
 | `caravana.carro_libre_inexistente` | `CARAVANA_CARRO_LIBRE_INEXISTENTE` | — |
 | `caravana.con_carga` | `CARAVANA_CON_CARGA` | — |
-| `caravana.con_carros` | `CARAVANA_CON_CARROS` | — |
+| `caravana.no_en_taller` | `CARAVANA_NO_EN_TALLER` | — |
+| `caravana.sin_carro_con_animal` | `CARAVANA_SIN_CARRO_CON_ANIMAL` | — |
 | `caravana.origen_distinto` | `CARAVANA_ORIGEN_DISTINTO` | — |
 | `caravana.sin_capacidad` | `CARAVANA_SIN_CAPACIDAD` | — |
 | `caravana.carga_invalida` | `CARAVANA_CARGA_INVALIDA` | — |

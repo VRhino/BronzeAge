@@ -360,6 +360,7 @@ impl E {
             mc::ok(&mut self.n, "admin", Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             mc::ok(&mut self.n, "admin", Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
+        mc::ok(&mut self.n, "admin", Comando::TerminarCaravana { caravana: id });
         id
     }
 

@@ -621,6 +621,7 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
     mc::ok(&mut e.n, "admin", Comando::ReservarCaravana { caravana: k, reservada: true });
     mc::ok(&mut e.n, "admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
     mc::ok(&mut e.n, "admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
     k
 }
 
@@ -638,7 +639,9 @@ fn una_caravana_que_llega_da_el_renombre_de_la_escolta_y_cuenta_buen_camino_a_qu
         mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
         mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
+        mc::ok(&mut e.n, "admin", Comando::LlevarCaravanaAlTaller { caravana: k });
         mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+        mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
         if cambia_de_orden {
             e.ordena(rey, bot, TipoOrden::Guardar, Objetivo::Plaza(plaza));
         }
@@ -921,7 +924,9 @@ fn con_unity_la_escolta_cedida_que_defiende_su_caravana_y_gana_cobra_la_defensa(
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
     let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
+    mc::ok(&mut e.n, "admin", Comando::LlevarCaravanaAlTaller { caravana: k });
     mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+    mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
     mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: hermana, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
     let sale = e.n.ahora() + 2 * MIN;
     e.n.avanzar_hasta(sale + 30 * MIN);

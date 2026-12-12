@@ -183,8 +183,12 @@ pub enum Comando {
     AsignarCarroLibre { caravana: u64, carro: u32 },
     /// Destruye el carro libre `carro` de la plaza, sin devolver nada.
     DestruirCarroLibre { asentamiento: u64, carro: u32 },
-    /// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+    /// Descarta una caravana comercial en el taller (2026-12-12): desaparece con sus carros y animales, sin devolver nada; su escolta queda libre y su cupo de caravanas, también.
     DisolverCaravana { caravana: u64 },
+    /// Lleva al taller una caravana comercial disponible y en su origen, para armarla de nuevo (2026-12-12; código extendido 206, subcódigo 61; orden 253 del contrato).
+    LlevarCaravanaAlTaller { caravana: u64 },
+    /// Saca del taller una caravana (2026-12-12; código extendido 206, subcódigo 62; orden 254 del contrato): queda disponible; exige al menos un carro con su animal.
+    TerminarCaravana { caravana: u64 },
     /// Pone o quita `reservadaManual` (fuera del reparto automático).
     ReservarCaravana { caravana: u64, reservada: bool },
     /// Le cambia el nombre a una caravana comercial (`renombrarCaravana`, 2026-11-02, pedido del autor): recortado; vacío, se queda sin nombre (se muestra su id); como mucho los
@@ -825,6 +829,8 @@ impl Comando {
                 | Comando::AsignarCarroLibre { .. }
                 | Comando::DestruirCarroLibre { .. }
                 | Comando::DisolverCaravana { .. }
+                | Comando::LlevarCaravanaAlTaller { .. }
+                | Comando::TerminarCaravana { .. }
                 | Comando::ReservarCaravana { .. }
                 | Comando::RenombrarCaravana { .. }
                 | Comando::PrepararCaravana { .. }
@@ -1052,6 +1058,8 @@ impl Comando {
             | Comando::AsignarCarroLibre { .. }
             | Comando::DestruirCarroLibre { .. }
             | Comando::DisolverCaravana { .. }
+            | Comando::LlevarCaravanaAlTaller { .. }
+            | Comando::TerminarCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
@@ -1268,6 +1276,8 @@ impl Comando {
             | Comando::QuitarCarro { caravana, .. }
             | Comando::AsignarCarroLibre { caravana, .. }
             | Comando::DisolverCaravana { caravana }
+            | Comando::LlevarCaravanaAlTaller { caravana }
+            | Comando::TerminarCaravana { caravana }
             | Comando::ReservarCaravana { caravana, .. }
             | Comando::RenombrarCaravana { caravana, .. }
             | Comando::CancelarCaravana { caravana }
@@ -1904,6 +1914,16 @@ impl Peticion {
             Comando::DisolverCaravana { caravana } => {
                 w.u8(EXTENDIDO);
                 w.u8(3);
+                w.u64(*caravana);
+            }
+            Comando::LlevarCaravanaAlTaller { caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(61);
+                w.u64(*caravana);
+            }
+            Comando::TerminarCaravana { caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(62);
                 w.u64(*caravana);
             }
             Comando::ReservarCaravana { caravana, reservada } => {
@@ -3483,6 +3503,8 @@ impl Peticion {
                 58 => Comando::ResponderMudanzaAlFundar { heroe: r.u64()?, mudarse: r.bool()? },
                 59 => Comando::CancelarFundacionPendiente { heroe: r.u64()? },
                 60 => Comando::TerminarOrdenMercenario { heroe: r.u64()?, mercenarios: leer_lista_u64(&mut r)? },
+                61 => Comando::LlevarCaravanaAlTaller { caravana: r.u64()? },
+                62 => Comando::TerminarCaravana { caravana: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3648,7 +3670,8 @@ pub mod rechazos {
     pub const CARAVANA_CARRO_YA_TIENE_ANIMAL: &str = "caravana.carro_ya_tiene_animal";
     pub const CARAVANA_CARRO_LIBRE_INEXISTENTE: &str = "caravana.carro_libre_inexistente";
     pub const CARAVANA_CON_CARGA: &str = "caravana.con_carga";
-    pub const CARAVANA_CON_CARROS: &str = "caravana.con_carros";
+    pub const CARAVANA_NO_EN_TALLER: &str = "caravana.no_en_taller";
+    pub const CARAVANA_SIN_CARRO_CON_ANIMAL: &str = "caravana.sin_carro_con_animal";
     pub const CARAVANA_ORIGEN_DISTINTO: &str = "caravana.origen_distinto";
     pub const CARAVANA_SIN_CAPACIDAD: &str = "caravana.sin_capacidad";
     pub const CARAVANA_CARGA_INVALIDA: &str = "caravana.carga_invalida";
@@ -4692,6 +4715,8 @@ mod pruebas {
             Comando::AsignarCarroLibre { caravana: 1, carro: 0 },
             Comando::DestruirCarroLibre { asentamiento: 3, carro: 1 },
             Comando::DisolverCaravana { caravana: 1 },
+            Comando::LlevarCaravanaAlTaller { caravana: 1 },
+            Comando::TerminarCaravana { caravana: 1 },
             Comando::ReservarCaravana { caravana: 1, reservada: true },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![(Recurso::Madera, 1_000)], salir_en: Some(77), escolta: None },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![], salir_en: None, escolta: None },
