@@ -87,8 +87,9 @@ impl E {
 }
 
 /// ¿Lleva el contrato algo de lo que solo ve el comandante?
+/// Lo que solo ve el comandante. Dónde está (`ubicacion`) no: va también en `Asentamiento.contratos` (2026-12-12).
 fn con_detalle(c: &pb::Contrato) -> bool {
-    !c.escuadras.is_empty() || c.liderazgo.is_some() || c.ubicacion.is_some() || c.equipamiento.is_some()
+    !c.escuadras.is_empty() || c.liderazgo.is_some() || c.equipamiento.is_some()
 }
 
 #[test]

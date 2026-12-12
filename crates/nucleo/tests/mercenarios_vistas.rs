@@ -231,6 +231,26 @@ fn los_ciudadanos_ven_los_contratos_de_la_faccion_y_la_marca_de_cada_miembro() {
 }
 
 #[test]
+fn el_pool_de_la_plaza_lleva_donde_esta_cada_mercenario_y_moverlo_toca_la_plaza() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (defensor, rey, plaza_id) = (e.bot("bot-1"), e.rey, e.plaza);
+    e.contratar(defensor, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(1));
+    let donde = |n: &Nucleo| -> Vec<Option<pb::UbicacionHeroe>> {
+        [interior::asentamiento(n, plaza_id).unwrap(), plaza_propia(n, Some(rey), plaza_id)].into_iter().map(|a| a.contratos.into_iter().next().expect("el contrato").ubicacion).collect()
+    };
+    let suya = su_heroe(&e.n, defensor).ubicacion;
+    assert!(suya.is_some());
+    assert_eq!(donde(&e.n), [suya.clone(), suya], "dentro y desde fuera, donde está el mercenario");
+
+    // Moverlo vuelve a mandar la plaza (su interior y la plaza propia de la Facción).
+    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: defensor, ubicacion: militar::presencia::Ubicacion::Mercenarios(1) });
+    assert_eq!(e.n.estado().asentamientos[&plaza_id].version, e.n.estado().version, "la plaza cambia en la versión en que se movió");
+    let ahora = Some(pb::UbicacionHeroe { donde: Some(pb::ubicacion_heroe::Donde::CampamentoId(ids::campamento(1))) });
+    assert_eq!(donde(&e.n), [ahora.clone(), ahora]);
+}
+
+#[test]
 fn un_marcado_recibe_la_faccion_de_quien_le_paga_en_su_forma_publica_y_un_ciudadano_la_entera() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);

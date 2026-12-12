@@ -108,11 +108,13 @@ Las Facciones de bots siguen la misma regla (5.15.6).
 
 | Era de la tecnología | Oro | Bien de la Era |
 |---|---|---|
-| I | 100 | 200 madera |
-| II | 300 | 30 lingotes de bronce |
-| III | 600 | 30 lingotes de hierro |
-| IV | 1.000 | 50 lingotes de hierro |
-| V | 1.500 | 80 lingotes de hierro |
+| I | 100 | 2.000 madera |
+| II | 300 | 300 lingotes de bronce |
+| III | 600 | 300 lingotes de hierro |
+| IV | 1.000 | 500 lingotes de hierro |
+| V | 1.500 | 800 lingotes de hierro |
+
+Los bienes de la tarifa se multiplicaron por diez el 2026-12-12 (el oro no cambia), para que las tecnologías sirvan de sumidero de recursos.
 
 **Lo adoptado se ve en la ciudad** (decisión del autor del 2026-11-16): el aspecto de los edificios de una plaza sale de la Era más alta de la que su Facción tiene alguna tecnología adoptada y de cuántas tiene de ella (una, primeros atisbos; dos, más cambiada; tres, del todo). Con solo las de la Era I, se ve de la Era I. Cada plaza guarda lo más alto a lo que llegó y nunca baja: una plaza conquistada conserva su aspecto hasta que su nuevo dueño vaya por delante. Detalle en Tecnologia_Aedas §4.2.
 

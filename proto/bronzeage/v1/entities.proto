@@ -128,10 +128,10 @@ message Contrato {
   optional Equipamiento equipamiento = 21;   // lo que lleva puesto el mercenario: solo en `Heroe.sequito`, para su comandante (el mercenario lo ve en su `Heroe.equipamiento`)
   repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
   optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
-  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario.
+  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario, salvo `ubicacion`.
   repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
   optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
-  optional UbicacionHeroe ubicacion = 27;    // dónde está
+  optional UbicacionHeroe ubicacion = 27;    // dónde está; también en `Asentamiento.contratos` (2026-12-12), nunca en el `Heroe.contrato` del mercenario
   // Los premios de tropa del mercenario (Mercenarios_Por_Contrato §8.3): los gasta quien lo manda con `elegir_premio_de_tropa`.
   uint32 premios = 28;                       // los que tiene sin gastar (los mismos de su `FichaMercenario.premios`)
   repeated string tropas_de_premio = 29;     // las que puede elegir hoy (las que se entrenan en la plaza de quien lo manda, hasta el escalón de su rango); solo en `Heroe.sequito` y en `Asentamiento.contratos`, y vacío sin premios

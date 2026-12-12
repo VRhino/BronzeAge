@@ -67,6 +67,14 @@ impl Nucleo {
         }
     }
 
+    /// `Asentamiento.contratos` lleva dónde está cada mercenario del pool (2026-12-12): lo que toca a uno de ellos toca a su plaza, como el Séquito toca a su comandante. Se mira al cerrar cada versión.
+    // shortcut: toca la plaza aunque el mercenario no haya cambiado de sitio; si pesa en el tráfico, comparar con dónde estaba.
+    pub(in crate::nucleo) fn tocar_plazas_del_pool(&mut self) {
+        let tocados = &self.tr.tocados;
+        let plazas: Vec<u64> = self.estado.contratos.contratos.values().filter(|c| tocados.contiene(Clase::Heroe, c.mercenario)).filter_map(|c| if let Ambito::Plaza(p) = c.ambito { Some(p) } else { None }).collect();
+        self.tr.tocar_todos(Clase::Asentamiento, plazas);
+    }
+
     /// ¿Tiene `heroe` ficha de mercenario, ofrecido o contratado? Un mercenario no tiene mochila ni almacén personal donde recibir botín ni recompensas (Mercenarios_Por_Contrato §3.6, 2026-12-03).
     pub(in crate::nucleo) fn es_mercenario(&self, heroe: u64) -> bool {
         self.estado.contratos.fichas.contains_key(&heroe)
