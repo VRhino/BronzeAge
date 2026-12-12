@@ -161,10 +161,10 @@ mod pruebas {
         let r = r();
         let cobre = t(&r, "metalurgia_cobre");
         let mut e = con_cobre_aparecido();
-        let mut capital = almacen(500_000, 500_000);
+        let mut capital = almacen(500_000, 2_500_000);
         assert_eq!(e.adoptar(&r, 1, cobre, Some(&mut capital), true), Ok(()));
         assert!(e.tiene(&r, 1, cobre));
-        assert_eq!((capital.cantidad(Recurso::Oro), capital.cantidad(Recurso::Madera)), (400_000, 300_000), "tarifa de la Era I: 100 de oro y 200 de madera");
+        assert_eq!((capital.cantidad(Recurso::Oro), capital.cantidad(Recurso::Madera)), (400_000, 500_000), "tarifa de la Era I: 100 de oro y 2000 de madera");
     }
 
     #[test]
@@ -196,7 +196,7 @@ mod pruebas {
         let f2 = e.de(&r, 2);
         assert!(f2.aparecidas.contiene(cobre) && !f2.adoptadas.contiene(cobre));
         // Y desde ahí se adopta como cualquier aparecida, pagando la tarifa.
-        let mut capital = almacen(500_000, 500_000);
+        let mut capital = almacen(500_000, 2_000_000);
         assert_eq!(e.adoptar(&r, 2, cobre, Some(&mut capital), true), Ok(()));
     }
 

@@ -806,6 +806,7 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
         // El `HEROE` del comandante enseña lo de cada mercenario de su Séquito (`Heroe.sequito`): lo que toca al mercenario o a una de sus escuadras toca a su comandante.
         self.tocar_comandantes();
+        self.tocar_plazas_del_pool();
         self.auditar_cambios();
         if self.tr.tocados.esta_vacio() && self.tr.eventos.is_empty() && !forzar {
             return false;
@@ -1332,6 +1333,7 @@ impl Nucleo {
             Comando::ContratarMercenario { .. }
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
+            | Comando::TerminarOrdenMercenario { .. }
             | Comando::MudarMercenario { .. }
             | Comando::DespedirMercenario { .. }
             | Comando::ValorarMercenario { .. }

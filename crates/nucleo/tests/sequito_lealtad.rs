@@ -77,7 +77,7 @@ impl E {
 
     /// `cmd` contrata, con su cuenta, el servicio personal de `bot` a `plazo` días.
     fn personal(&mut self, cmd: u64, bot: u64, plazo: u8) -> Respuesta {
-        mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(plazo), None)
+        mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Some(plazo), None)
     }
 
     /// Un comandante con un mercenario de Séquito a `plazo` días: (comandante, mercenario). Sus cuentas son `cuenta` y `bot-<cuenta>`.
@@ -227,7 +227,7 @@ fn batalla(e: &mut E, rival: &str, cmd: u64, ganador: Lado) {
 fn gasto_de_contratar(e: &mut E, cmd: u64, bot: u64, plazo: u8) -> i64 {
     let antes = e.monedas(cmd);
     let cuenta = e.cuenta(cmd);
-    mc::ok(&mut e.n, &cuenta, Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, objetivo: Objetivo::Heroe(cmd), plazo: Some(plazo), residencia: None, pagar_con: Some(PagarCon::Monedas) });
+    mc::ok(&mut e.n, &cuenta, Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, plazo: Some(plazo), residencia: None, pagar_con: Some(PagarCon::Monedas) });
     antes - e.monedas(cmd)
 }
 
@@ -255,11 +255,11 @@ fn a_distancia_el_contrato_personal_se_renueva_con_monedas_y_nunca_con_el_carro_
     let mut e = E::nuevo(m, false);
     let (cmd, bot) = e.con_sequito("cmd", 3);
     // El Rey contrata para la Facción a otro bot, con su cargo y en persona, y los dos se marchan lejos.
-    let (rey, plaza, otro) = (e.rey, e.plaza, e.bot("bot-rey"));
-    let r = mc::contratar(&mut e.n, rey, otro, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3), None);
+    let (rey, otro) = (e.rey, e.bot("bot-rey"));
+    let r = mc::contratar(&mut e.n, rey, otro, Trabajo::Temporal, Some(3), None);
     assert!(r.aceptada(), "{r:?}");
     // El del Séquito espera en la puerta del campamento (con «Contigo» iría con su comandante).
-    mc::ok(&mut e.n, "cmd", Comando::OrdenarMercenario { heroe: cmd, mercenarios: vec![bot], tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(campamento(&m.0, 0)) });
+    mc::ok(&mut e.n, "cmd", Comando::OrdenarMercenario { heroe: cmd, mercenarios: vec![bot], tipo: TipoOrden::Guardar, objetivo: Objetivo::Plaza(e.plaza) });
     mc::recoger(&mut e.n, bot);
     e.lejos(m, cmd);
     e.lejos(m, rey);
@@ -317,8 +317,8 @@ fn solo_el_comandante_y_solo_sobre_su_contrato_personal_configura_la_renovacion(
     let mut e = E::nuevo(m, false);
     let (cmd, bot) = e.con_sequito("cmd", 3);
     let otro = e.comandante("otro");
-    let (rey, plaza, de_la_faccion) = (e.rey, e.plaza, e.bot("bot-rey"));
-    assert!(mc::contratar(&mut e.n, rey, de_la_faccion, Trabajo::Defender, Objetivo::Plaza(plaza), Some(3), None).aceptada());
+    let (rey, de_la_faccion) = (e.rey, e.bot("bot-rey"));
+    assert!(mc::contratar(&mut e.n, rey, de_la_faccion, Trabajo::Temporal, Some(3), None).aceptada());
     // Otro comandante, un mercenario de la Facción (ni el Rey que lo firmó) y uno sin contrato no son de su cuenta.
     for (quien, mercenario) in [(otro, bot), (rey, de_la_faccion), (cmd, otro)] {
         let cuenta = e.cuenta(quien);
@@ -422,8 +422,8 @@ fn renovar_mueve_los_avisos_con_el_vencimiento_y_no_los_duplica_y_un_contrato_de
 fn un_contrato_de_la_faccion_no_avisa() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, false);
-    let (rey, plaza, bot) = (e.rey, e.plaza, e.bot("bot-rey"));
-    assert!(mc::contratar(&mut e.n, rey, bot, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None).aceptada());
+    let (rey, bot) = (e.rey, e.bot("bot-rey"));
+    assert!(mc::contratar(&mut e.n, rey, bot, Trabajo::Temporal, Some(1), None).aceptada());
     let vence = e.vence(bot);
     e.n.avanzar_hasta(vence);
     assert!(mc::contrato(&e.n, bot).is_none());
@@ -480,7 +480,7 @@ fn la_lealtad_tambien_se_gana_con_un_cedido_y_devolverlo_al_pool_no_la_toca() {
     let cmd = e.comandante("cmd");
     // Un permanente de la Facción que reside en el campamento 0 (su base), cedido a `cmd`: sale con su tropa y se une a su columna como cualquier mercenario.
     let perm = e.bot("bot-perm");
-    let r = mc::contratar(&mut e.n, rey, perm, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
+    let r = mc::contratar(&mut e.n, rey, perm, Trabajo::Permanente, None, Some(plaza));
     assert!(r.aceptada(), "{r:?}");
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: perm, residencia: Some(militar::heroe::Residencia::Campamento(0)) });
     mc::ok(&mut e.n, "rey", Comando::ProponerCesion { heroe: rey, mercenario: perm, a: cmd });
@@ -516,8 +516,8 @@ fn renovar_el_contrato_personal_suma_dos_una_vez_al_dia_a_mano_o_sola() {
     e.n.avanzar_hasta(e.vence(bot));
     assert_eq!(e.lealtad(cmd, bot), 6, "otro día, otra renovación: la automática también suma");
     // Una renovación de un contrato de la Facción no suma nada a nadie.
-    let (rey, plaza, de_la_faccion) = (e.rey, e.plaza, e.bot("bot-rey"));
-    assert!(mc::contratar(&mut e.n, rey, de_la_faccion, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None).aceptada());
+    let (rey, de_la_faccion) = (e.rey, e.bot("bot-rey"));
+    assert!(mc::contratar(&mut e.n, rey, de_la_faccion, Trabajo::Temporal, Some(1), None).aceptada());
     assert!(e.prorrogar(rey, de_la_faccion, 1, None).aceptada());
     assert!(e.n.estado().contratos.lealtad.keys().all(|&(c, _)| c == cmd));
 }
@@ -575,7 +575,7 @@ fn el_descuento_sigue_los_tramos_de_la_tabla_en_el_contrato_personal() {
 fn el_descuento_no_toca_a_la_faccion_y_si_a_la_renovacion_a_mano_y_a_la_automatica() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, false);
-    let (rey, plaza) = (e.rey, e.plaza);
+    let rey = e.rey;
     // Dos bots iguales para el Rey (lealtad 100 con uno, 0 con otro) y dos comandantes (lealtad 100 y 0) con su bot cada uno.
     let (leal, normal) = (e.bot("bot-leal"), e.bot("bot-normal"));
     let (c100, b100, c0, b0) = (e.comandante("c100"), e.bot("bot-c100"), e.comandante("c0"), e.bot("bot-c0"));
@@ -593,9 +593,9 @@ fn el_descuento_no_toca_a_la_faccion_y_si_a_la_renovacion_a_mano_y_a_la_automati
 
     // Para la Facción, el mismo precio con y sin lealtad.
     let carro = mc::oro_del_carro(&e.n, rey);
-    assert!(mc::contratar(&mut e.n, rey, leal, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None).aceptada());
+    assert!(mc::contratar(&mut e.n, rey, leal, Trabajo::Temporal, Some(7), None).aceptada());
     let (gasto_leal, carro) = (carro - mc::oro_del_carro(&e.n, rey), mc::oro_del_carro(&e.n, rey));
-    assert!(mc::contratar(&mut e.n, rey, normal, Trabajo::Defender, Objetivo::Plaza(plaza), Some(7), None).aceptada());
+    assert!(mc::contratar(&mut e.n, rey, normal, Trabajo::Temporal, Some(7), None).aceptada());
     assert_eq!((gasto_leal, carro - mc::oro_del_carro(&e.n, rey)), (tarifas[0], tarifas[1]), "la Facción no tiene descuento");
 
     // Renovar a mano siete días: con lealtad 100, un 20 % menos (hacia arriba, a oro entero).
@@ -702,7 +702,7 @@ fn la_lealtad_y_la_renovacion_automatica_con_sus_avisos_dan_la_vuelta_por_la_fot
     assert!(e.n.estado().contratos.lealtad[&(cmd, bot)].servicio);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN79");
+    assert_eq!(&bytes[..5], b"BAN80");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.lealtad, e.n.estado().contratos.lealtad);

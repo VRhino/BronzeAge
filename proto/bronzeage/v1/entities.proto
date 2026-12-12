@@ -110,7 +110,7 @@ message Contrato {
   string mercenario_id = 1;
   string faccion_id = 2;                 // vacío en un Séquito personal (`comandante_id`): lo paga un héroe, no una Facción; lo lleva el permanente cedido, que sigue siendo de la Facción
   optional string asentamiento_id = 3;   // la plaza de la que cuelga: la del cargo local que lo firmó o, si lo firmó el Rey o el Embajador, donde reside quien firma (la del permanente, donde reside); ausente en un Séquito personal
-  string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente | servicio_personal
+  string trabajo = 4;                    // temporal | permanente | servicio_personal (2026-12-12; antes defender | escoltar | atacar | acompanar)
   ObjetivoMercenario objetivo = 5;
   optional uint32 plazo_dias = 6;        // ausente en el permanente
   string firmado_por_id = 7;
@@ -128,10 +128,10 @@ message Contrato {
   optional Equipamiento equipamiento = 21;   // lo que lleva puesto el mercenario: solo en `Heroe.sequito`, para su comandante (el mercenario lo ve en su `Heroe.equipamiento`)
   repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
   optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
-  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario.
+  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario, salvo `ubicacion`.
   repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
   optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
-  optional UbicacionHeroe ubicacion = 27;    // dónde está
+  optional UbicacionHeroe ubicacion = 27;    // dónde está; también en `Asentamiento.contratos` (2026-12-12), nunca en el `Heroe.contrato` del mercenario
   // Los premios de tropa del mercenario (Mercenarios_Por_Contrato §8.3): los gasta quien lo manda con `elegir_premio_de_tropa`.
   uint32 premios = 28;                       // los que tiene sin gastar (los mismos de su `FichaMercenario.premios`)
   repeated string tropas_de_premio = 29;     // las que puede elegir hoy (las que se entrenan en la plaza de quien lo manda, hasta el escalón de su rango); solo en `Heroe.sequito` y en `Asentamiento.contratos`, y vacío sin premios
@@ -198,13 +198,14 @@ message PropuestaCesion {
 
 // La orden vigente de un mercenario (§6.3).
 message OrdenMercenario {
-  string tipo = 1;                       // guardar | ir_a | atacar | unirse
+  string tipo = 1;                       // guardar | atacar | unirse (2026-12-12: sin `ir_a`; `atacar`, solo a unos bandidos)
   ObjetivoMercenario objetivo = 2;
   string dada_por_id = 3;
   optional string puesto = 4;            // como `Contrato.puesto_firma`; sin él, la orden inicial del contrato, que no tiene rango
   int64 dada_en_ms = 5;
-  optional int64 vence_en_ms = 6;        // ir_a y atacar
-  optional string contra_faccion_id = 7; // atacar: la dueña del objetivo al darla
+  optional int64 vence_en_ms = 6;        // atacar
+  reserved 7;                            // antes `contra_faccion_id`: desde el 2026-12-12 `atacar` solo vale contra unos bandidos, que no tienen dueña
+  reserved "contra_faccion_id";
   bool unido = 8;                        // unirse: ya estuvo dentro de ese ejército o convocatoria
 }
 

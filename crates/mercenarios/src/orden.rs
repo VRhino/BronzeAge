@@ -1,8 +1,7 @@
 //! Las órdenes de mando sin mirar el mundo (diseño §6.1, §6.4 y §6.5): alcance de cada cargo, qué admite cada trabajo y qué orden sustituye a cuál.
 
-use crate::datos::{Admite, Datos};
-use crate::tipos::{Ambito, Contrato, Objetivo, Orden, Puesto, Situacion, TipoOrden, Trabajo};
-use base::Mil;
+use crate::datos::Datos;
+use crate::tipos::{Ambito, Contrato, Objetivo, Orden, Puesto, Situacion, TipoOrden};
 
 /// Por qué no vale una orden. Cada variante tiene su rechazo `mercenario.*` en el núcleo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,9 +19,7 @@ fn objetivo_valido(faccion: u32, tipo: TipoOrden, objetivo: &Objetivo, s: &Situa
     let propio = s.duena == Some(faccion);
     match (tipo, objetivo) {
         (TipoOrden::Guardar, Objetivo::Plaza(_) | Objetivo::Pueblo(_) | Objetivo::Avanzada(_) | Objetivo::Caravana(_)) => propio,
-        (TipoOrden::IrA, Objetivo::Punto(_)) => true,
         (TipoOrden::Atacar, Objetivo::Bandidos(_)) => true,
-        (TipoOrden::Atacar, Objetivo::Ejercito(_) | Objetivo::Caravana(_) | Objetivo::Plaza(_) | Objetivo::Pueblo(_) | Objetivo::Avanzada(_)) => s.en_guerra && !propio,
         (TipoOrden::Unirse, Objetivo::Convocatoria(_) | Objetivo::Ejercito(_)) => propio,
         _ => false,
     }
@@ -33,7 +30,7 @@ fn objetivo_valido(faccion: u32, tipo: TipoOrden, objetivo: &Objetivo, s: &Situa
 pub fn comandante_ordena(faccion: Option<u32>, comandante: u64, tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion) -> Result<(), ErrorOrden> {
     let vale = match (tipo, objetivo) {
         (TipoOrden::Guardar, Objetivo::Plaza(_) | Objetivo::Pueblo(_) | Objetivo::Avanzada(_) | Objetivo::Caravana(_)) => faccion.is_some() && s.duena == faccion,
-        (TipoOrden::IrA, Objetivo::Punto(_)) | (TipoOrden::Atacar, _) => true,
+        (TipoOrden::Atacar, _) => true,
         (TipoOrden::Unirse, Objetivo::Heroe(h)) => *h == comandante,
         _ => false,
     };
@@ -45,8 +42,7 @@ fn alcanza(puesto: Puesto, c: &Contrato) -> bool {
     let de_la_plaza = |p: u64| c.ambito == Ambito::Plaza(p);
     match puesto {
         Puesto::Rey | Puesto::Embajador => true,
-        Puesto::General(p) | Puesto::Gobernador(p) => de_la_plaza(p),
-        Puesto::MaestroCaravanas(p) => de_la_plaza(p) && c.trabajo == Trabajo::Escoltar,
+        Puesto::General(p) | Puesto::Gobernador(p) | Puesto::MaestroCaravanas(p) => de_la_plaza(p),
     }
 }
 
@@ -54,11 +50,10 @@ fn alcanza(puesto: Puesto, c: &Contrato) -> bool {
 fn puede_dar(puesto: Puesto, tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion, ordenante: u64) -> bool {
     let de_la_plaza = |p: u64| s.plaza == Some(p);
     match (puesto, tipo) {
-        (Puesto::Rey | Puesto::Embajador, _) | (_, TipoOrden::IrA) => true,
+        (Puesto::Rey | Puesto::Embajador, _) => true,
         (Puesto::General(p) | Puesto::Gobernador(p), TipoOrden::Guardar) => de_la_plaza(p),
         (Puesto::MaestroCaravanas(p), TipoOrden::Guardar) => matches!(objetivo, Objetivo::Caravana(_)) && de_la_plaza(p),
-        (Puesto::General(_), TipoOrden::Atacar) => true,
-        (Puesto::Gobernador(_), TipoOrden::Atacar) => matches!(objetivo, Objetivo::Bandidos(_)),
+        (Puesto::General(_) | Puesto::Gobernador(_), TipoOrden::Atacar) => true,
         (Puesto::General(_), TipoOrden::Unirse) => s.cabeza == Some(ordenante),
         (Puesto::Gobernador(_), TipoOrden::Unirse) | (Puesto::MaestroCaravanas(_), TipoOrden::Atacar | TipoOrden::Unirse) => false,
     }
@@ -76,21 +71,12 @@ pub fn puesto_para_ordenar(c: &Contrato, puestos: &[Puesto], tipo: TipoOrden, ob
 }
 
 /// ¿Admite el trabajo del contrato esta orden? (§6.4, tabla TRABAJOS_MERCENARIOS).
-/// `distancia`: del objetivo de la orden al del contrato, para `atacar_en_radio`; sin ella, esa orden no se admite.
-pub fn admite(d: &Datos, c: &Contrato, tipo: TipoOrden, objetivo: &Objetivo, distancia: Option<Mil>) -> Result<(), ErrorOrden> {
+pub fn admite(d: &Datos, c: &Contrato, tipo: TipoOrden) -> Result<(), ErrorOrden> {
     // Un cedido solo ataca yendo en la columna de su comandante, como un personal (Mercenarios_Por_Contrato §3.4 y §6.7), aunque su trabajo, el permanente, admita `atacar`.
     if c.cedido_a.is_some() && tipo == TipoOrden::Atacar {
         return Err(ErrorOrden::FueraDeContrato);
     }
-    let vale = |a: &Admite| match a {
-        Admite::Guardar => tipo == TipoOrden::Guardar,
-        Admite::GuardarObjetivo => tipo == TipoOrden::Guardar && *objetivo == c.objetivo,
-        Admite::IrA => tipo == TipoOrden::IrA,
-        Admite::Atacar => tipo == TipoOrden::Atacar,
-        Admite::AtacarEnRadio => tipo == TipoOrden::Atacar && distancia.is_some_and(|x| x <= d.radio_defensa),
-        Admite::Unirse => tipo == TipoOrden::Unirse,
-    };
-    if d.trabajo(c.trabajo).admite.iter().any(vale) {
+    if d.trabajo(c.trabajo).admite.contains(&tipo) {
         Ok(())
     } else {
         Err(ErrorOrden::FueraDeContrato)
@@ -108,8 +94,7 @@ pub fn sustituye(vigente: Option<&Orden>, puesto: Puesto) -> bool {
 mod pruebas {
     //! Una prueba por fila de las tablas de §6.4 y §6.5, en positivo y en negativo, y las clases de objetivo de §6.1.
     use super::*;
-    use crate::tipos::Contratante;
-    use base::Punto;
+    use crate::tipos::{Contratante, Trabajo};
 
     /// La Facción de los contratos y de quien ordena.
     const NUESTRA: u32 = 1;
@@ -144,14 +129,9 @@ mod pruebas {
         }
     }
 
-    /// Un escolta de una caravana, contratado por la plaza `p`.
-    fn escolta(p: u64) -> Contrato {
-        contrato(Trabajo::Escoltar, Objetivo::Caravana(90), Ambito::Plaza(p))
-    }
-
-    /// Un defensor de la plaza `p`, contratado por esa plaza.
-    fn defensor(p: u64) -> Contrato {
-        contrato(Trabajo::Defender, Objetivo::Plaza(p), Ambito::Plaza(p))
+    /// Un temporal de la plaza `p`.
+    fn temporal(p: u64) -> Contrato {
+        contrato(Trabajo::Temporal, Objetivo::Faccion(NUESTRA), Ambito::Plaza(p))
     }
 
     /// Un permanente que cuelga de la plaza `p`.
@@ -164,18 +144,14 @@ mod pruebas {
         Situacion { duena: Some(NUESTRA), plaza: Some(plaza), ..Situacion::default() }
     }
 
-    /// Un objetivo de otra Facción, en guerra con la nuestra.
+    /// Un objetivo de otra Facción.
     fn enemigo() -> Situacion {
-        Situacion { duena: Some(AJENA), plaza: Some(80), en_guerra: true, ..Situacion::default() }
+        Situacion { duena: Some(AJENA), plaza: Some(80), ..Situacion::default() }
     }
 
     /// Una convocatoria o un ejército de la propia Facción, encabezado por `cabeza`.
     fn encabezado_por(cabeza: u64) -> Situacion {
         Situacion { duena: Some(NUESTRA), cabeza: Some(cabeza), ..Situacion::default() }
-    }
-
-    fn punto() -> Objetivo {
-        Objetivo::Punto(Punto::new(1_000, 2_000))
     }
 
     /// Ordena `YO` con estos `puestos`.
@@ -184,7 +160,7 @@ mod pruebas {
     }
 
     fn orden_de(puesto: Puesto) -> Orden {
-        Orden { tipo: TipoOrden::IrA, objetivo: punto(), dada_por: YO, puesto: Some(puesto), dada_en: 0, vence: None, contra: None, unido: false }
+        Orden { tipo: TipoOrden::Guardar, objetivo: Objetivo::Plaza(P), dada_por: YO, puesto: Some(puesto), dada_en: 0, vence: None, unido: false }
     }
 
     /// La orden inicial de un contrato: la firmó `YO`, pero no lleva puesto.
@@ -194,57 +170,42 @@ mod pruebas {
 
     #[test]
     fn guardar_pide_plaza_pueblo_avanzada_o_caravana_de_la_propia_faccion() {
-        let c = escolta(P);
+        let c = temporal(P);
         for objetivo in [Objetivo::Plaza(1), Objetivo::Pueblo(2), Objetivo::Avanzada(3), Objetivo::Caravana(4)] {
             assert_eq!(ordenar(&c, &[Puesto::Rey], TipoOrden::Guardar, objetivo, &propio(P)), Ok(Puesto::Rey), "{objetivo:?} propio");
             assert_eq!(ordenar(&c, &[Puesto::Rey], TipoOrden::Guardar, objetivo, &enemigo()), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?} ajeno");
         }
-        for objetivo in [Objetivo::Bandidos(1), Objetivo::Ejercito(2), Objetivo::Convocatoria(3), Objetivo::Faccion(NUESTRA), punto()] {
+        for objetivo in [Objetivo::Bandidos(1), Objetivo::Ejercito(2), Objetivo::Convocatoria(3), Objetivo::Faccion(NUESTRA)] {
             assert_eq!(ordenar(&c, &[Puesto::Rey], TipoOrden::Guardar, objetivo, &propio(P)), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?}");
         }
     }
 
     #[test]
-    fn ir_a_pide_un_punto_y_nada_mas() {
-        let c = escolta(P);
-        assert_eq!(ordenar(&c, &[Puesto::Rey], TipoOrden::IrA, punto(), &Situacion::default()), Ok(Puesto::Rey));
-        for objetivo in [Objetivo::Plaza(1), Objetivo::Pueblo(2), Objetivo::Avanzada(3), Objetivo::Caravana(4), Objetivo::Bandidos(5), Objetivo::Ejercito(6), Objetivo::Convocatoria(7)] {
-            assert_eq!(ordenar(&c, &[Puesto::Rey], TipoOrden::IrA, objetivo, &propio(P)), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?}");
-        }
-    }
-
-    #[test]
-    fn atacar_pide_bandidos_o_algo_de_una_faccion_en_guerra_nunca_de_la_propia() {
-        let c = defensor(P);
+    fn atacar_pide_unos_bandidos_y_nada_mas_ni_siquiera_de_una_faccion_en_guerra() {
+        let c = temporal(P);
         let rey = |objetivo: Objetivo, s: &Situacion| ordenar(&c, &[Puesto::Rey], TipoOrden::Atacar, objetivo, s);
         assert_eq!(rey(Objetivo::Bandidos(1), &Situacion::default()), Ok(Puesto::Rey));
-        for objetivo in [Objetivo::Ejercito(2), Objetivo::Caravana(3), Objetivo::Plaza(4), Objetivo::Pueblo(5), Objetivo::Avanzada(6)] {
-            assert_eq!(rey(objetivo, &enemigo()), Ok(Puesto::Rey), "{objetivo:?} en guerra");
-            let sin_guerra = Situacion { en_guerra: false, ..enemigo() };
-            assert_eq!(rey(objetivo, &sin_guerra), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?} sin guerra");
-            let propio_en_guerra = Situacion { en_guerra: true, ..propio(P) };
-            assert_eq!(rey(objetivo, &propio_en_guerra), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?} propio");
-        }
-        for objetivo in [Objetivo::Convocatoria(7), Objetivo::Faccion(AJENA), punto()] {
-            assert_eq!(rey(objetivo, &enemigo()), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?}");
+        for objetivo in [Objetivo::Ejercito(2), Objetivo::Caravana(3), Objetivo::Plaza(4), Objetivo::Pueblo(5), Objetivo::Avanzada(6), Objetivo::Convocatoria(7), Objetivo::Faccion(AJENA)] {
+            assert_eq!(rey(objetivo, &enemigo()), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?} ajeno");
+            assert_eq!(rey(objetivo, &propio(P)), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?} propio");
         }
     }
 
     #[test]
     fn unirse_pide_convocatoria_o_ejercito_de_la_propia_faccion() {
-        let c = contrato(Trabajo::Acompanar, Objetivo::Convocatoria(1), Ambito::Plaza(P));
+        let c = temporal(P);
         for objetivo in [Objetivo::Convocatoria(1), Objetivo::Ejercito(2)] {
             assert_eq!(ordenar(&c, &[Puesto::Rey], TipoOrden::Unirse, objetivo, &encabezado_por(OTRO)), Ok(Puesto::Rey), "{objetivo:?} propio");
             assert_eq!(ordenar(&c, &[Puesto::Rey], TipoOrden::Unirse, objetivo, &enemigo()), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?} ajeno");
         }
-        for objetivo in [Objetivo::Plaza(1), Objetivo::Caravana(2), Objetivo::Bandidos(3), Objetivo::Faccion(NUESTRA), punto()] {
+        for objetivo in [Objetivo::Plaza(1), Objetivo::Caravana(2), Objetivo::Bandidos(3), Objetivo::Faccion(NUESTRA)] {
             assert_eq!(ordenar(&c, &[Puesto::Rey], TipoOrden::Unirse, objetivo, &propio(P)), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?}");
         }
     }
 
     #[test]
     fn un_objetivo_invalido_se_rechaza_antes_que_el_alcance() {
-        let c = defensor(P);
+        let c = temporal(P);
         let ajena = Situacion { duena: Some(AJENA), ..encabezado_por(YO) };
         assert_eq!(ordenar(&c, &[Puesto::Gobernador(P)], TipoOrden::Unirse, Objetivo::Convocatoria(1), &ajena), Err(ErrorOrden::ObjetivoInvalido));
         assert_eq!(ordenar(&c, &[Puesto::Gobernador(P)], TipoOrden::Unirse, Objetivo::Convocatoria(1), &encabezado_por(YO)), Err(ErrorOrden::SinAlcance));
@@ -252,12 +213,11 @@ mod pruebas {
 
     #[test]
     fn el_rey_y_el_embajador_mandan_a_todos_con_todas_las_ordenes() {
-        let contratos = [defensor(Q), escolta(Q), permanente(Q), contrato(Trabajo::Acompanar, Objetivo::Ejercito(5), Ambito::Plaza(Q))];
+        let contratos = [temporal(Q), permanente(Q)];
         for puesto in [Puesto::Rey, Puesto::Embajador] {
             for c in &contratos {
                 assert_eq!(puesto_para_ordenar(c, &[puesto], TipoOrden::Guardar, &Objetivo::Plaza(P), &propio(P), YO), Ok(puesto), "{puesto:?} guardar {:?}", c.trabajo);
-                assert_eq!(puesto_para_ordenar(c, &[puesto], TipoOrden::IrA, &punto(), &Situacion::default(), YO), Ok(puesto), "{puesto:?} ir_a {:?}", c.trabajo);
-                assert_eq!(puesto_para_ordenar(c, &[puesto], TipoOrden::Atacar, &Objetivo::Plaza(80), &enemigo(), YO), Ok(puesto), "{puesto:?} atacar {:?}", c.trabajo);
+                assert_eq!(puesto_para_ordenar(c, &[puesto], TipoOrden::Atacar, &Objetivo::Bandidos(80), &Situacion::default(), YO), Ok(puesto), "{puesto:?} atacar {:?}", c.trabajo);
                 assert_eq!(
                     puesto_para_ordenar(c, &[puesto], TipoOrden::Unirse, &Objetivo::Convocatoria(1), &encabezado_por(OTRO), YO),
                     Ok(puesto),
@@ -269,36 +229,25 @@ mod pruebas {
     }
 
     #[test]
-    fn general_y_gobernador_alcanzan_los_contratos_de_su_plaza_permanentes_incluidos_y_ningun_otro() {
-        for puesto in [Puesto::General(P), Puesto::Gobernador(P)] {
-            let da = |c: &Contrato| puesto_para_ordenar(c, &[puesto], TipoOrden::IrA, &punto(), &Situacion::default(), YO);
-            assert_eq!(da(&defensor(P)), Ok(puesto), "contrato de su plaza");
-            assert_eq!(da(&defensor(Q)), Err(ErrorOrden::SinAlcance), "contrato de otra plaza");
+    fn los_cargos_locales_alcanzan_los_contratos_de_su_plaza_permanentes_incluidos_y_ningun_otro() {
+        for puesto in [Puesto::General(P), Puesto::Gobernador(P), Puesto::MaestroCaravanas(P)] {
+            let da = |c: &Contrato| puesto_para_ordenar(c, &[puesto], TipoOrden::Guardar, &Objetivo::Caravana(90), &propio(P), YO);
+            assert_eq!(da(&temporal(P)), Ok(puesto), "contrato de su plaza");
+            assert_eq!(da(&temporal(Q)), Err(ErrorOrden::SinAlcance), "contrato de otra plaza");
             assert_eq!(da(&permanente(P)), Ok(puesto), "permanente de su plaza");
             assert_eq!(da(&permanente(Q)), Err(ErrorOrden::SinAlcance), "permanente de otra plaza");
-            assert_eq!(da(&contrato(Trabajo::Acompanar, Objetivo::Ejercito(5), Ambito::Plaza(P))), Ok(puesto), "acompañar, de su plaza");
         }
     }
 
     #[test]
-    fn el_maestro_de_caravanas_solo_alcanza_las_escoltas_de_su_plaza() {
-        let da = |c: &Contrato| puesto_para_ordenar(c, &[Puesto::MaestroCaravanas(P)], TipoOrden::IrA, &punto(), &Situacion::default(), YO);
-        assert_eq!(da(&escolta(P)), Ok(Puesto::MaestroCaravanas(P)));
-        assert_eq!(da(&escolta(Q)), Err(ErrorOrden::SinAlcance), "escolta de otra plaza");
-        assert_eq!(da(&defensor(P)), Err(ErrorOrden::SinAlcance), "contrato de su plaza que no es escolta");
-        assert_eq!(da(&permanente(P)), Err(ErrorOrden::SinAlcance), "permanente de su plaza");
-    }
-
-    #[test]
-    fn el_general_guarda_objetivos_de_su_plaza_ataca_lo_que_sea_y_se_une_a_lo_que_encabeza() {
+    fn el_general_guarda_objetivos_de_su_plaza_ataca_bandidos_y_se_une_a_lo_que_encabeza() {
         let general = [Puesto::General(P)];
-        let c = defensor(P);
+        let c = temporal(P);
         let ok = Ok(Puesto::General(P));
         assert_eq!(ordenar(&c, &general, TipoOrden::Guardar, Objetivo::Pueblo(5), &propio(P)), ok);
         assert_eq!(ordenar(&c, &general, TipoOrden::Guardar, Objetivo::Pueblo(6), &propio(Q)), Err(ErrorOrden::SinAlcance), "objetivo de otra plaza");
         assert_eq!(ordenar(&c, &general, TipoOrden::Atacar, Objetivo::Bandidos(7), &Situacion::default()), ok, "bandidos");
-        assert_eq!(ordenar(&c, &general, TipoOrden::Atacar, Objetivo::Plaza(80), &enemigo()), ok, "enemigo en guerra");
-        assert_eq!(ordenar(&c, &general, TipoOrden::IrA, punto(), &Situacion::default()), ok);
+        assert_eq!(ordenar(&c, &general, TipoOrden::Atacar, Objetivo::Plaza(80), &enemigo()), Err(ErrorOrden::ObjetivoInvalido), "un enemigo ya no se ataca");
         assert_eq!(ordenar(&c, &general, TipoOrden::Unirse, Objetivo::Convocatoria(8), &encabezado_por(YO)), ok, "su convocatoria");
         assert_eq!(ordenar(&c, &general, TipoOrden::Unirse, Objetivo::Ejercito(9), &encabezado_por(YO)), ok, "su ejército");
         assert_eq!(ordenar(&c, &general, TipoOrden::Unirse, Objetivo::Convocatoria(8), &encabezado_por(OTRO)), Err(ErrorOrden::SinAlcance), "la de otro");
@@ -306,34 +255,31 @@ mod pruebas {
     }
 
     #[test]
-    fn el_gobernador_guarda_objetivos_de_su_plaza_ataca_solo_bandidos_y_no_se_une() {
+    fn el_gobernador_guarda_objetivos_de_su_plaza_ataca_bandidos_y_no_se_une() {
         let gobernador = [Puesto::Gobernador(P)];
-        let c = defensor(P);
+        let c = temporal(P);
         let ok = Ok(Puesto::Gobernador(P));
         assert_eq!(ordenar(&c, &gobernador, TipoOrden::Guardar, Objetivo::Avanzada(5), &propio(P)), ok);
         assert_eq!(ordenar(&c, &gobernador, TipoOrden::Guardar, Objetivo::Avanzada(6), &propio(Q)), Err(ErrorOrden::SinAlcance), "objetivo de otra plaza");
         assert_eq!(ordenar(&c, &gobernador, TipoOrden::Atacar, Objetivo::Bandidos(7), &Situacion::default()), ok, "bandidos");
-        assert_eq!(ordenar(&c, &gobernador, TipoOrden::Atacar, Objetivo::Plaza(80), &enemigo()), Err(ErrorOrden::SinAlcance), "enemigo en guerra");
-        assert_eq!(ordenar(&c, &gobernador, TipoOrden::IrA, punto(), &Situacion::default()), ok);
         assert_eq!(ordenar(&c, &gobernador, TipoOrden::Unirse, Objetivo::Convocatoria(8), &encabezado_por(YO)), Err(ErrorOrden::SinAlcance), "ni a la suya");
     }
 
     #[test]
-    fn el_maestro_de_caravanas_guarda_caravanas_de_su_plaza_y_va_a_un_punto() {
+    fn el_maestro_de_caravanas_guarda_caravanas_de_su_plaza_y_nada_mas() {
         let maestro = [Puesto::MaestroCaravanas(P)];
-        let c = escolta(P);
+        let c = temporal(P);
         let ok = Ok(Puesto::MaestroCaravanas(P));
         assert_eq!(ordenar(&c, &maestro, TipoOrden::Guardar, Objetivo::Caravana(90), &propio(P)), ok);
         assert_eq!(ordenar(&c, &maestro, TipoOrden::Guardar, Objetivo::Caravana(91), &propio(Q)), Err(ErrorOrden::SinAlcance), "caravana de otra plaza");
         assert_eq!(ordenar(&c, &maestro, TipoOrden::Guardar, Objetivo::Plaza(P), &propio(P)), Err(ErrorOrden::SinAlcance), "no es una caravana");
-        assert_eq!(ordenar(&c, &maestro, TipoOrden::IrA, punto(), &Situacion::default()), ok);
         assert_eq!(ordenar(&c, &maestro, TipoOrden::Atacar, Objetivo::Bandidos(7), &Situacion::default()), Err(ErrorOrden::SinAlcance));
         assert_eq!(ordenar(&c, &maestro, TipoOrden::Unirse, Objetivo::Convocatoria(8), &encabezado_por(YO)), Err(ErrorOrden::SinAlcance));
     }
 
     #[test]
     fn con_varios_cargos_se_usa_el_de_mas_rango_que_alcanza_y_puede() {
-        let c = escolta(P);
+        let c = temporal(P);
         let guardar = |puestos: &[Puesto]| ordenar(&c, puestos, TipoOrden::Guardar, Objetivo::Caravana(90), &propio(P));
         assert_eq!(guardar(&[Puesto::MaestroCaravanas(P), Puesto::Gobernador(P), Puesto::Rey]), Ok(Puesto::Rey));
         assert_eq!(guardar(&[Puesto::Rey, Puesto::Embajador]), Ok(Puesto::Rey));
@@ -346,53 +292,16 @@ mod pruebas {
         assert_eq!(ataque, Ok(Puesto::Gobernador(P)), "el Maestro no puede atacar, el Gobernador sí");
     }
 
-    /// Qué admite el trabajo de `c`, por este orden: guardar su objetivo, guardar otro, ir_a, atacar a un radio de defensa y una milésima, atacar a un radio justo y unirse.
-    fn admitidas(c: &Contrato) -> [bool; 6] {
+    /// Qué admite el trabajo de `c`, por este orden: guardar, atacar y unirse.
+    fn admitidas(c: &Contrato) -> [bool; 3] {
         let d = Datos::cargar();
-        let otro = Objetivo::Plaza(99);
-        let ok = |tipo, objetivo: &Objetivo, distancia| admite(&d, c, tipo, objetivo, distancia).is_ok();
-        [
-            ok(TipoOrden::Guardar, &c.objetivo, None),
-            ok(TipoOrden::Guardar, &otro, None),
-            ok(TipoOrden::IrA, &punto(), None),
-            ok(TipoOrden::Atacar, &otro, Some(d.radio_defensa + 1)),
-            ok(TipoOrden::Atacar, &otro, Some(d.radio_defensa)),
-            ok(TipoOrden::Unirse, &otro, None),
-        ]
+        [TipoOrden::Guardar, TipoOrden::Atacar, TipoOrden::Unirse].map(|tipo| admite(&d, c, tipo).is_ok())
     }
 
     #[test]
-    fn defender_admite_guardar_su_objetivo_ir_a_y_atacar_lo_que_este_en_el_radio() {
-        assert_eq!(admitidas(&defensor(P)), [true, false, true, false, true, false]);
-        let d = Datos::cargar();
-        let atacar = |distancia| admite(&d, &defensor(P), TipoOrden::Atacar, &Objetivo::Bandidos(7), distancia);
-        assert_eq!(atacar(Some(0)), Ok(()));
-        assert_eq!(atacar(Some(d.radio_defensa)), Ok(()), "justo en el radio");
-        assert_eq!(atacar(Some(d.radio_defensa + 1)), Err(ErrorOrden::FueraDeContrato));
-        assert_eq!(atacar(None), Err(ErrorOrden::FueraDeContrato), "sin distancia no hay radio");
-    }
-
-    #[test]
-    fn escoltar_admite_guardar_su_objetivo_e_ir_a() {
-        assert_eq!(admitidas(&escolta(P)), [true, false, true, false, false, false]);
-    }
-
-    #[test]
-    fn atacar_admite_atacar_lo_que_sea_e_ir_a() {
-        let c = contrato(Trabajo::Atacar, Objetivo::Bandidos(7), Ambito::Plaza(P));
-        assert_eq!(admitidas(&c), [false, false, true, true, true, false]);
-    }
-
-    #[test]
-    fn acompanar_admite_unirse_atacar_ir_a_y_guardar() {
-        // Su `guardar` vale para cualquier objetivo, no solo el del contrato.
-        let c = contrato(Trabajo::Acompanar, Objetivo::Convocatoria(5), Ambito::Plaza(P));
-        assert_eq!(admitidas(&c), [true, true, true, true, true, true]);
-    }
-
-    #[test]
-    fn el_permanente_admite_todas() {
-        assert_eq!(admitidas(&permanente(P)), [true, true, true, true, true, true]);
+    fn el_temporal_y_el_permanente_admiten_guardar_atacar_y_unirse() {
+        assert_eq!(admitidas(&temporal(P)), [true, true, true]);
+        assert_eq!(admitidas(&permanente(P)), [true, true, true]);
     }
 
     #[test]
@@ -447,10 +356,11 @@ mod pruebas {
 
     #[test]
     fn ningun_cargo_alcanza_a_un_cedido_ni_siquiera_el_rey_y_si_a_un_permanente_del_pool() {
+        let guardar = |c: &Contrato, puesto| puesto_para_ordenar(c, &[puesto], TipoOrden::Guardar, &Objetivo::Plaza(P), &propio(P), OTRO);
         for puesto in [Puesto::Rey, Puesto::Embajador, Puesto::General(P), Puesto::Gobernador(P), Puesto::MaestroCaravanas(P)] {
-            assert_eq!(puesto_para_ordenar(&cedido(), &[puesto], TipoOrden::IrA, &punto(), &Situacion::default(), OTRO), Err(ErrorOrden::SinAlcance), "{puesto:?}");
+            assert_eq!(guardar(&cedido(), puesto), Err(ErrorOrden::SinAlcance), "{puesto:?}");
         }
-        assert_eq!(puesto_para_ordenar(&permanente(P), &[Puesto::Rey], TipoOrden::IrA, &punto(), &Situacion::default(), OTRO), Ok(Puesto::Rey), "en el pool, como siempre");
+        assert_eq!(guardar(&permanente(P), Puesto::Rey), Ok(Puesto::Rey), "en el pool, como siempre");
     }
 
     #[test]
@@ -465,10 +375,10 @@ mod pruebas {
     #[test]
     fn un_cedido_admite_lo_de_un_personal_y_nunca_atacar_aunque_su_trabajo_lo_admita() {
         let d = Datos::cargar();
-        assert_eq!(admite(&d, &permanente(P), TipoOrden::Atacar, &Objetivo::Bandidos(1), None), Ok(()), "el del pool ataca");
-        assert_eq!(admite(&d, &cedido(), TipoOrden::Atacar, &Objetivo::Bandidos(1), None), Err(ErrorOrden::FueraDeContrato));
-        for (tipo, objetivo) in [(TipoOrden::Guardar, Objetivo::Plaza(1)), (TipoOrden::IrA, punto()), (TipoOrden::Unirse, Objetivo::Heroe(YO))] {
-            assert_eq!(admite(&d, &cedido(), tipo, &objetivo, None), Ok(()), "{tipo:?}");
+        assert_eq!(admite(&d, &permanente(P), TipoOrden::Atacar), Ok(()), "el del pool ataca");
+        assert_eq!(admite(&d, &cedido(), TipoOrden::Atacar), Err(ErrorOrden::FueraDeContrato));
+        for tipo in [TipoOrden::Guardar, TipoOrden::Unirse] {
+            assert_eq!(admite(&d, &cedido(), tipo), Ok(()), "{tipo:?}");
         }
         // Y el comandante le da las mismas órdenes que a un personal.
         assert_eq!(comandante_ordena(Some(NUESTRA), YO, TipoOrden::Unirse, &Objetivo::Heroe(YO), &Situacion::default()), Ok(()));
@@ -478,27 +388,39 @@ mod pruebas {
     fn ningun_cargo_alcanza_a_un_integrante_de_un_sequito() {
         let c = del_sequito();
         for puesto in [Puesto::Rey, Puesto::Embajador, Puesto::General(P), Puesto::Gobernador(P), Puesto::MaestroCaravanas(P)] {
-            assert_eq!(ordenar(&c, &[puesto], TipoOrden::IrA, punto(), &Situacion::default()), Err(ErrorOrden::SinAlcance), "{puesto:?}");
+            assert_eq!(ordenar(&c, &[puesto], TipoOrden::Guardar, Objetivo::Plaza(P), &propio(P)), Err(ErrorOrden::SinAlcance), "{puesto:?}");
         }
     }
 
     #[test]
-    fn el_comandante_da_guardar_de_lo_suyo_ir_a_y_unirse_a_su_columna_pero_no_atacar() {
+    fn el_comandante_da_guardar_de_lo_suyo_y_unirse_a_su_columna_pero_no_atacar() {
         let ordena = |faccion: Option<u32>, tipo, objetivo: Objetivo, s: &Situacion| comandante_ordena(faccion, YO, tipo, &objetivo, s);
         for objetivo in [Objetivo::Plaza(1), Objetivo::Pueblo(2), Objetivo::Avanzada(3), Objetivo::Caravana(4)] {
             assert_eq!(ordena(Some(NUESTRA), TipoOrden::Guardar, objetivo, &propio(P)), Ok(()), "{objetivo:?} de su Facción");
             assert_eq!(ordena(Some(NUESTRA), TipoOrden::Guardar, objetivo, &enemigo()), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?} ajeno");
             assert_eq!(ordena(None, TipoOrden::Guardar, objetivo, &Situacion::default()), Err(ErrorOrden::ObjetivoInvalido), "{objetivo:?}: sin Facción no hay nada que guardar");
         }
-        assert_eq!(ordena(None, TipoOrden::IrA, punto(), &Situacion::default()), Ok(()), "ir_a vale sin Facción");
         assert_eq!(ordena(None, TipoOrden::Unirse, Objetivo::Heroe(YO), &Situacion::default()), Ok(()), "su propia columna");
         assert_eq!(ordena(None, TipoOrden::Unirse, Objetivo::Heroe(OTRO), &Situacion::default()), Err(ErrorOrden::ObjetivoInvalido), "no la de otro");
         assert_eq!(ordena(Some(NUESTRA), TipoOrden::Unirse, Objetivo::Ejercito(5), &encabezado_por(YO)), Err(ErrorOrden::ObjetivoInvalido), "unirse es a su columna, no a un ejército cualquiera");
         // `atacar` lo rechaza el trabajo, no la forma del objetivo.
         let d = Datos::cargar();
-        assert_eq!(admite(&d, &del_sequito(), TipoOrden::Atacar, &Objetivo::Bandidos(1), None), Err(ErrorOrden::FueraDeContrato));
-        for (tipo, objetivo) in [(TipoOrden::Guardar, Objetivo::Plaza(1)), (TipoOrden::IrA, punto()), (TipoOrden::Unirse, Objetivo::Heroe(YO))] {
-            assert_eq!(admite(&d, &del_sequito(), tipo, &objetivo, None), Ok(()), "{tipo:?}");
+        assert_eq!(admite(&d, &del_sequito(), TipoOrden::Atacar), Err(ErrorOrden::FueraDeContrato));
+        for tipo in [TipoOrden::Guardar, TipoOrden::Unirse] {
+            assert_eq!(admite(&d, &del_sequito(), tipo), Ok(()), "{tipo:?}");
         }
+    }
+
+    #[test]
+    fn disponible_es_el_de_plaza_sin_orden_ni_cesion_ni_fin_aplazado() {
+        let mut c = temporal(P);
+        assert_eq!(c.disponible_en(), Some(P));
+        c.orden = Some(inicial());
+        assert_eq!(c.disponible_en(), None, "con orden");
+        c.orden = None;
+        c.fin_aplazado = Some(crate::tipos::Fin::Plazo);
+        assert_eq!(c.disponible_en(), None, "con el fin aplazado");
+        assert_eq!(Contrato { fin_aplazado: None, ..cedido() }.disponible_en(), None, "cedido");
+        assert_eq!(del_sequito().disponible_en(), None, "del Séquito");
     }
 }

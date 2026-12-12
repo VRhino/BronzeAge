@@ -79,8 +79,8 @@ impl E {
         mc::contrato(&self.n, mercenario).expect("tiene contrato").ambito
     }
 
-    fn defender(&mut self, firmante: u64, mercenario: u64, plaza: u64) -> nucleo::Respuesta {
-        mc::contratar(&mut self.n, firmante, mercenario, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None)
+    fn defender(&mut self, firmante: u64, mercenario: u64) -> nucleo::Respuesta {
+        mc::contratar(&mut self.n, firmante, mercenario, Trabajo::Temporal, Some(1), None)
     }
 
     fn codigo(&mut self, cuenta: &str, c: Comando) -> &'static str {
@@ -88,9 +88,9 @@ impl E {
     }
 }
 
-/// Ir al campamento `c`.
-fn ir_a(heroe: u64, mercenario: u64, m: &M, c: usize) -> Comando {
-    Comando::OrdenarMercenario { heroe, mercenarios: vec![mercenario], tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(comun::real::campamento(&m.0, c)) }
+/// Guardar la plaza `plaza`.
+fn guardar(heroe: u64, mercenario: u64, plaza: u64) -> Comando {
+    Comando::OrdenarMercenario { heroe, mercenarios: vec![mercenario], tipo: TipoOrden::Guardar, objetivo: Objetivo::Plaza(plaza) }
 }
 
 #[test]
@@ -103,23 +103,23 @@ fn el_rey_y_el_embajador_firman_por_la_plaza_donde_residen_y_sin_ella_se_rechaza
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: embajador });
 
     // El Rey reside en la primera plaza: el contrato es de ella.
-    assert!(e.defender(rey, a, plaza).aceptada());
+    assert!(e.defender(rey, a).aceptada());
     assert_eq!(e.ambito(a), Ambito::Plaza(plaza));
     // Si se muda a la otra, lo que firma ya cuelga de la otra, aunque el objetivo sea la primera.
     mc::residir_en(&mut e.n, rey, otra);
-    assert!(e.defender(rey, b, plaza).aceptada());
+    assert!(e.defender(rey, b).aceptada());
     assert_eq!(e.ambito(b), Ambito::Plaza(otra));
     // Sin plaza donde residir (en un campamento), ni el Rey ni el Embajador firman.
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: rey, residencia: Some(Residencia::Campamento(0)) });
-    assert_eq!(mc::contratar_rechazado(&mut e.n, rey, c, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None), rechazos::MERCENARIOS_SIN_PLAZA);
-    assert_eq!(mc::contratar_rechazado(&mut e.n, embajador, c, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None), rechazos::MERCENARIOS_SIN_PLAZA);
+    assert_eq!(mc::contratar_rechazado(&mut e.n, rey, c, Trabajo::Temporal, Some(1), None), rechazos::MERCENARIOS_SIN_PLAZA);
+    assert_eq!(mc::contratar_rechazado(&mut e.n, embajador, c, Trabajo::Temporal, Some(1), None), rechazos::MERCENARIOS_SIN_PLAZA);
     // El Embajador, residiendo en una plaza de su Facción, firma por ella.
     mc::residir_en(&mut e.n, embajador, plaza);
-    assert!(e.defender(embajador, c, otra).aceptada());
+    assert!(e.defender(embajador, c).aceptada());
     assert_eq!(e.ambito(c), Ambito::Plaza(plaza));
     // Un cargo local firma por la suya, resida donde resida.
     let general = e.con_cargo("gen", plaza, Cargo::General);
-    assert!(e.defender(general, d, plaza).aceptada());
+    assert!(e.defender(general, d).aceptada());
     assert_eq!(e.ambito(d), Ambito::Plaza(plaza));
 }
 
@@ -129,7 +129,7 @@ fn el_permanente_cuelga_de_la_plaza_donde_reside_y_mudarlo_lo_cuelga_de_la_de_de
     let mut e = E::nuevo(m);
     let (rey, plaza, otra) = (e.rey, e.plaza, e.otra);
     let bot = e.bot("bot-a");
-    let r = mc::contratar(&mut e.n, rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
+    let r = mc::contratar(&mut e.n, rey, bot, Trabajo::Permanente, None, Some(plaza));
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(e.ambito(bot), Ambito::Plaza(plaza));
     let en = |e: &E, p: u64| interior::asentamiento(&e.n, p).expect("la plaza existe").contratos.iter().map(|c| c.mercenario_id.clone()).collect::<Vec<_>>();
@@ -153,19 +153,19 @@ fn ordenan_a_un_contrato_de_plaza_sus_cargos_el_rey_y_el_embajador_y_despiden_y_
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: embajador });
     let bot = e.bot("bot-a");
     // Lo firma el Rey, que reside en la primera plaza: el contrato es de ella.
-    assert!(e.defender(rey, bot, plaza).aceptada());
+    assert!(e.defender(rey, bot).aceptada());
     let prorrogar = |heroe| Comando::ProrrogarContrato { heroe, mercenario: bot, plazo: 1, pagar_con: None };
     let despedir = |heroe| Comando::DespedirMercenario { heroe, mercenario: bot };
 
     // Quien no es de su plaza (ni Rey ni Embajador ni cargo suyo) no ordena, ni despide ni prorroga.
     for (cuenta, quien) in [("gob-otra", gob_de_otra), ("ana", sin_cargo)] {
-        assert_eq!(e.codigo(cuenta, ir_a(quien, bot, m, 0)), rechazos::MERCENARIO_SIN_ALCANCE, "ordenar");
+        assert_eq!(e.codigo(cuenta, guardar(quien, bot, plaza)), rechazos::MERCENARIO_SIN_ALCANCE, "ordenar");
         assert_eq!(e.codigo(cuenta, prorrogar(quien)), rechazos::MERCENARIO_SIN_ALCANCE, "prorrogar");
         assert_eq!(e.codigo(cuenta, despedir(quien)), rechazos::MERCENARIO_SIN_ALCANCE, "despedir");
     }
     // Su General y el Embajador (aunque reside fuera de ella) ordenan; el General prorroga y el Embajador despide.
-    mc::ok(&mut e.n, "gen", ir_a(general, bot, m, 0));
-    mc::ok(&mut e.n, "emb", ir_a(embajador, bot, m, 1));
+    mc::ok(&mut e.n, "gen", guardar(general, bot, plaza));
+    mc::ok(&mut e.n, "emb", guardar(embajador, bot, otra));
     mc::ok(&mut e.n, "gen", Comando::ProrrogarContrato { heroe: general, mercenario: bot, plazo: 1, pagar_con: None });
     mc::ok(&mut e.n, "emb", despedir(embajador));
     assert!(mc::contrato(&e.n, bot).is_none(), "despedido");
@@ -179,7 +179,7 @@ fn al_desarmar_la_parte_del_carro_del_permanente_va_al_almacen_de_su_plaza() {
     let mut e = E::nuevo(m);
     let (rey, plaza) = (e.rey, e.plaza);
     let bot = e.bot("bot-a");
-    let r = mc::contratar(&mut e.n, rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza));
+    let r = mc::contratar(&mut e.n, rey, bot, Trabajo::Permanente, None, Some(plaza));
     assert!(r.aceptada(), "{r:?}");
     let dentro = Ubicacion::Asentamiento(plaza as u32);
     mc::ok(&mut e.n, "rey", Comando::EntrarEnCampamento { campamento: 0, heroe: rey });

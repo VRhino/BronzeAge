@@ -400,28 +400,30 @@ la Era de cada tecnología propia (decide lo que cuesta adoptarla o comprarla); 
 ```
 <!-- /parametros -->
 
+Los bienes de la tarifa (no el oro) se multiplicaron por diez el 2026-12-12, para que las tecnologías sirvan de sumidero de recursos.
+
 <!-- parametros:TARIFA_ADOPCION -->
 ```json
 {
   "reinos_palaciales": {
     "oro": 100,
-    "madera": 200
+    "madera": 2000
   },
   "crisis_adaptacion": {
     "oro": 300,
-    "lingoteBronce": 30
+    "lingoteBronce": 300
   },
   "polis_imperios": {
     "oro": 600,
-    "lingoteHierro": 30
+    "lingoteHierro": 300
   },
   "profesionalizacion_imperial": {
     "oro": 1000,
-    "lingoteHierro": 50
+    "lingoteHierro": 500
   },
   "hegemonia_macedonica": {
     "oro": 1500,
-    "lingoteHierro": 80
+    "lingoteHierro": 800
   }
 }
 ```

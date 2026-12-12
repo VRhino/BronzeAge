@@ -51,14 +51,10 @@ pub struct Vista {
     pub sitio: Sitio,
     /// Su columna está donde el paso siguiente se puede dar: a la puerta del lugar al que va a entrar o donde va a dejar su tropa, a tiro de lo que va a atacar, junto al ejército al que se une.
     pub al_alcance: bool,
-    /// Su columna marcha, o persigue a alguien.
+    /// Su columna marcha.
     pub en_marcha: bool,
-    /// Persigue a su objetivo.
-    pub persiguiendo: bool,
     /// Su objetivo se mueve (un ejército, una caravana en ruta): marchar a donde está ahora llega tarde.
     pub objetivo_en_marcha: bool,
-    /// Lo ve desde su columna: solo lo que se ve se persigue.
-    pub a_la_vista: bool,
     /// Lleva tropa que dejar en una guarnición o ceder a una escolta.
     pub tropa_libre: bool,
     /// La caravana que escolta está parada en su plaza de origen (`guardar` caravana: entra en ella desde dentro de la plaza; en ruta, la alcanza).
@@ -76,8 +72,6 @@ pub enum Paso {
     Salir,
     /// Marcha hacia su objetivo.
     Marchar,
-    /// Va tras su objetivo, que se mueve.
-    Perseguir,
     /// Entra en el lugar que guarda, o donde se reúne lo que acompaña.
     Entrar,
     /// Deja su tropa en la guarnición del pueblo o de la avanzada que guarda.
@@ -108,13 +102,11 @@ pub fn paso(v: &Vista) -> Paso {
         (_, false, false) => Paso::Marchar,
     };
     // Ir hasta quedar al alcance, sin entrar, y hacer `alli`: lo que sigue a su objetivo lo vuelve a apuntar en cada aviso.
-    let hasta_el_alcance = |alli: Paso| match (v.al_alcance, v.objetivo_en_marcha, v.persiguiendo, v.en_marcha) {
+    let hasta_el_alcance = |alli: Paso| match (v.al_alcance, v.objetivo_en_marcha, v.en_marcha) {
         (true, ..) => alli,
-        (false, true, true, _) => Paso::Nada,
-        (false, true, false, _) if v.a_la_vista && v.tipo == Atacar => Paso::Perseguir,
-        (false, true, ..) => Paso::Marchar,
-        (false, false, _, true) => Paso::Nada,
-        (false, false, ..) => Paso::Marchar,
+        (false, true, _) => Paso::Marchar,
+        (false, false, true) => Paso::Nada,
+        (false, false, false) => Paso::Marchar,
     };
     let con_tropa = |p: Paso| if v.tropa_libre { p } else { Paso::Nada };
     match (v.tipo, v.objetivo) {
@@ -124,7 +116,6 @@ pub fn paso(v: &Vista) -> Paso {
         (Guardar, Caravana(_)) if v.unido => Paso::Nada,
         (Guardar, Caravana(_)) if v.caravana_parada => hasta_dentro(Paso::Escoltar),
         (Guardar, Caravana(_)) => hasta_el_alcance(Paso::Escoltar),
-        (IrA, _) => hasta_el_alcance(Paso::Nada),
         (Atacar, _) => hasta_el_alcance(Paso::Atacar),
         (Unirse, Convocatoria(_)) if v.unido => Paso::Nada,
         (Unirse, Convocatoria(_)) => hasta_dentro(Paso::Unirse),
@@ -203,12 +194,12 @@ mod pruebas {
 
     /// Una vista de quien guarda la plaza 7 desde el mapa, lejos, quieto y con tropa; cada prueba cambia lo que le importa.
     fn vista(tipo: TipoOrden, objetivo: Objetivo) -> Vista {
-        Vista { tipo, objetivo, sitio: Sitio::Mapa, al_alcance: false, en_marcha: false, persiguiendo: false, objetivo_en_marcha: false, a_la_vista: false, tropa_libre: true, caravana_parada: false, unido: false }
+        Vista { tipo, objetivo, sitio: Sitio::Mapa, al_alcance: false, en_marcha: false, objetivo_en_marcha: false, tropa_libre: true, caravana_parada: false, unido: false }
     }
 
     #[test]
     fn de_otro_lugar_lo_primero_es_salir_sea_cual_sea_la_orden() {
-        for (tipo, objetivo) in [(TipoOrden::Guardar, Objetivo::Plaza(7)), (TipoOrden::IrA, Objetivo::Punto(base::Punto::new(1, 2))), (TipoOrden::Atacar, Objetivo::Bandidos(3)), (TipoOrden::Unirse, Objetivo::Ejercito(4))] {
+        for (tipo, objetivo) in [(TipoOrden::Guardar, Objetivo::Plaza(7)), (TipoOrden::Atacar, Objetivo::Bandidos(3)), (TipoOrden::Unirse, Objetivo::Ejercito(4))] {
             assert_eq!(paso(&Vista { sitio: Sitio::EnOtroLugar, ..vista(tipo, objetivo) }), Paso::Salir, "{tipo:?}");
         }
     }
@@ -256,14 +247,6 @@ mod pruebas {
     }
 
     #[test]
-    fn ir_a_un_punto_es_ir_y_quedarse() {
-        let v = vista(TipoOrden::IrA, Objetivo::Punto(base::Punto::new(1, 2)));
-        assert_eq!(paso(&v), Paso::Marchar);
-        assert_eq!(paso(&Vista { en_marcha: true, ..v }), Paso::Nada);
-        assert_eq!(paso(&Vista { al_alcance: true, ..v }), Paso::Nada);
-    }
-
-    #[test]
     fn atacar_lo_quieto_es_ir_y_atacar_una_vez_al_alcance() {
         let v = vista(TipoOrden::Atacar, Objetivo::Bandidos(3));
         assert_eq!(paso(&v), Paso::Marchar);
@@ -272,18 +255,9 @@ mod pruebas {
     }
 
     #[test]
-    fn atacar_lo_que_se_mueve_es_apuntar_de_nuevo_hasta_verlo_y_perseguirlo() {
-        let v = Vista { objetivo_en_marcha: true, en_marcha: true, ..vista(TipoOrden::Atacar, Objetivo::Ejercito(4)) };
-        assert_eq!(paso(&v), Paso::Marchar, "marchando a donde estaba, vuelve a apuntar a donde está");
-        assert_eq!(paso(&Vista { a_la_vista: true, ..v }), Paso::Perseguir);
-        assert_eq!(paso(&Vista { a_la_vista: true, persiguiendo: true, ..v }), Paso::Nada, "ya lo persigue");
-        assert_eq!(paso(&Vista { al_alcance: true, ..v }), Paso::Atacar);
-    }
-
-    #[test]
     fn unirse_a_un_ejercito_es_ir_a_su_lado_y_unirse_una_vez() {
         let v = Vista { objetivo_en_marcha: true, ..vista(TipoOrden::Unirse, Objetivo::Ejercito(4)) };
-        assert_eq!(paso(&Vista { a_la_vista: true, ..v }), Paso::Marchar, "solo se persigue para atacar");
+        assert_eq!(paso(&v), Paso::Marchar, "marchando a donde estaba, vuelve a apuntar a donde está");
         assert_eq!(paso(&Vista { al_alcance: true, ..v }), Paso::Unirse);
         assert_eq!(paso(&Vista { al_alcance: true, unido: true, ..v }), Paso::Nada);
     }
