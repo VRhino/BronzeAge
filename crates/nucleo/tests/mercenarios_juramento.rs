@@ -8,7 +8,7 @@ use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
 use contrato::v1::{self as pb, entidad::Cuerpo};
 use mercenarios::lealtad::Lealtad;
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::heroe::Controlador;
 use nucleo::proyeccion::propios::{self, Espectador};
 use nucleo::{rechazos, Clase, Comando, Nucleo, PagarCon};
@@ -47,7 +47,7 @@ impl E {
         mc::residir_en(&mut n, rey, plaza);
         let cmd = mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano);
         let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
-        assert!(mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
+        assert!(mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Some(1), None).aceptada());
         let mut e = E { n, rey, cmd, bot, _dirs: vec![] };
         e.retocar(m, |s, cmd, bot| {
             s.militar.heroes.get_mut(&cmd).unwrap().heroe.monedas = 100_000;
@@ -185,7 +185,7 @@ fn quien_no_es_su_comandante_ni_tiene_contrato_no_juramenta_y_un_cedido_tampoco(
     let plaza = e.n.estado().asentamientos.keys().next().copied().expect("hay plaza");
     let perm = mc::mercenario_ofrecido(&mut e.n, "bot-perm", 0);
     mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
-    assert!(mc::contratar(&mut e.n, rey, perm, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
+    assert!(mc::contratar(&mut e.n, rey, perm, Trabajo::Permanente, None, Some(plaza)).aceptada());
     e.retocar(m, |s, cmd, _| {
         let mando = &mut s.contratos.mando;
         mando.insert(cmd, 100_000);

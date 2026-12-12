@@ -5,7 +5,7 @@ mod comun;
 
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::heroe::Controlador;
 use nucleo::{rechazos, Comando, Nucleo, PagarCon};
 
@@ -21,15 +21,14 @@ macro_rules! con_mundo {
     };
 }
 
-/// El contrato de la defensa de la plaza `plaza`, pagado con el vale.
-fn con_vale(plaza: u64, heroe: u64, mercenario: u64, plazo: u8) -> Comando {
-    Comando::ContratarMercenario { heroe, mercenario, trabajo: Trabajo::Defender, objetivo: Objetivo::Plaza(plaza), plazo: Some(plazo), residencia: None, pagar_con: Some(PagarCon::Vale) }
+/// El contrato temporal pagado con el vale.
+fn con_vale(heroe: u64, mercenario: u64, plazo: u8) -> Comando {
+    Comando::ContratarMercenario { heroe, mercenario, trabajo: Trabajo::Temporal, plazo: Some(plazo), residencia: None, pagar_con: Some(PagarCon::Vale) }
 }
 
 struct E {
     n: Nucleo,
     rey: u64,
-    plaza: u64,
 }
 
 impl E {
@@ -39,7 +38,7 @@ impl E {
         let sitio = sitio_rico(&n, &m.0, 3, 1);
         let plaza = fundar(&mut n, "fundador", 1, sitio);
         mc::residir_en(&mut n, rey, plaza);
-        E { n, rey, plaza }
+        E { n, rey }
     }
 
     /// Cuántos vales de contrato de 7 días lleva `heroe` en la mochila.
@@ -70,7 +69,7 @@ fn el_vale_paga_la_firma_de_7_dias_sin_tocar_el_carro_y_cumple_la_mision() {
     let bot = mc::mercenario_ofrecido(&mut e.n, "bot-1", 0);
     let (rey, carro) = (e.rey, mc::oro_del_carro(&e.n, e.rey));
     assert!(!e.h19_cumplida(rey));
-    mc::ok(&mut e.n, "rey", con_vale(e.plaza, rey, bot, 7));
+    mc::ok(&mut e.n, "rey", con_vale(rey, bot, 7));
     assert_eq!((e.vales(rey), mc::oro_del_carro(&e.n, rey)), (0, carro), "el vale se gasta y el carro no se toca");
     assert!(mc::contrato(&e.n, bot).is_some());
     assert_eq!(mc::hechos(&e.n, "mercenarios.contratado")[0].dato("oro"), Some(0));
@@ -86,9 +85,9 @@ fn sin_vale_o_con_otro_plazo_se_rechaza_sin_rastro() {
     let mut e = E::nuevo(m);
     let (b1, b2) = (mc::mercenario_ofrecido(&mut e.n, "bot-1", 0), mc::mercenario_ofrecido(&mut e.n, "bot-2", 0));
     let rey = e.rey;
-    assert_eq!(mc::rechazo(&mut e.n, "rey", con_vale(e.plaza, rey, b1, 3)), rechazos::MERCENARIO_SIN_VALE, "es un vale de 7 días");
-    mc::ok(&mut e.n, "rey", con_vale(e.plaza, rey, b1, 7));
-    assert_eq!(mc::rechazo(&mut e.n, "rey", con_vale(e.plaza, rey, b2, 7)), rechazos::MERCENARIO_SIN_VALE, "ya lo gastó");
+    assert_eq!(mc::rechazo(&mut e.n, "rey", con_vale(rey, b1, 3)), rechazos::MERCENARIO_SIN_VALE, "es un vale de 7 días");
+    mc::ok(&mut e.n, "rey", con_vale(rey, b1, 7));
+    assert_eq!(mc::rechazo(&mut e.n, "rey", con_vale(rey, b2, 7)), rechazos::MERCENARIO_SIN_VALE, "ya lo gastó");
     assert!(e.n.heroe(b2).unwrap().faccion.is_none());
 }
 
@@ -98,7 +97,7 @@ fn el_vale_no_paga_una_prorroga() {
     let mut e = E::nuevo(m);
     let bot = mc::mercenario_ofrecido(&mut e.n, "bot-1", 0);
     let rey = e.rey;
-    mc::ok(&mut e.n, "rey", con_vale(e.plaza, rey, bot, 7));
+    mc::ok(&mut e.n, "rey", con_vale(rey, bot, 7));
     mc::ok(&mut e.n, "rey", Comando::ReclamarRecompensa { heroe: rey, dueno: nucleo::misiones::Dueno::Heroe(rey), mision: "H19".into() });
     assert_eq!(mc::rechazo(&mut e.n, "rey", Comando::ProrrogarContrato { heroe: rey, mercenario: bot, plazo: 7, pagar_con: Some(PagarCon::Vale) }), rechazos::ORDEN_FORMA_INVALIDA);
     assert_eq!(e.vales(rey), 1);

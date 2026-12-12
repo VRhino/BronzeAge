@@ -162,7 +162,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `caravana.carro_ya_tiene_animal` | `CARAVANA_CARRO_YA_TIENE_ANIMAL` | — |
 | `caravana.carro_libre_inexistente` | `CARAVANA_CARRO_LIBRE_INEXISTENTE` | — |
 | `caravana.con_carga` | `CARAVANA_CON_CARGA` | — |
-| `caravana.con_carros` | `CARAVANA_CON_CARROS` | — |
+| `caravana.no_en_taller` | `CARAVANA_NO_EN_TALLER` | — |
+| `caravana.sin_carro_con_animal` | `CARAVANA_SIN_CARRO_CON_ANIMAL` | — |
 | `caravana.origen_distinto` | `CARAVANA_ORIGEN_DISTINTO` | — |
 | `caravana.sin_capacidad` | `CARAVANA_SIN_CAPACIDAD` | — |
 | `caravana.carga_invalida` | `CARAVANA_CARGA_INVALIDA` | — |
@@ -339,7 +340,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.faccion_de_bots` | `MERCENARIO_FACCION_DE_BOTS` | Una Facción de bots no contrata mercenarios. |
 | `mercenario.solo_jugadores` | `MERCENARIO_SOLO_JUGADORES` | Solo un jugador contrata un Séquito: un bot no. |
 | `mercenario.sequito_lleno` | `MERCENARIO_SEQUITO_LLENO` | El Séquito del comandante no tiene plaza libre para otro mercenario. |
-| `mercenario.objetivo_invalido` | `MERCENARIO_OBJETIVO_INVALIDO` | El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él; o la residencia del permanente no es una plaza de la Facción. |
+| `mercenario.objetivo_invalido` | `MERCENARIO_OBJETIVO_INVALIDO` | El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él (`atacar` solo vale contra un campamento de bandidos); o la residencia del permanente no es una plaza de la Facción. |
 | `mercenario.plazo_invalido` | `MERCENARIO_PLAZO_INVALIDO` | Un temporal sin uno de los plazos de la tabla, o un permanente con plazo. |
 | `mercenarios.sin_plaza` | `MERCENARIOS_SIN_PLAZA` | `contratar_mercenario` del Rey o el Embajador sin residir en una plaza de su Facción: el contrato no tendría de qué plaza colgar (Mercenarios_Por_Contrato §2). |
 | `mercenario.sin_alcance` | `MERCENARIO_SIN_ALCANCE` | Ningún cargo de quien firma, ordena o valora le alcanza para ese contrato, esa orden o esa valoración. |
@@ -350,8 +351,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.no_esta_presente` | `MERCENARIO_NO_ESTA_PRESENTE` | El mercenario que se mete en una caravana no está donde puede entrar: en la plaza de su origen con la caravana parada allí, o en el mapa a `radioEncuentro` de ella (Peticiones del playtest 2026-12-07, §7). |
 | `mercenario.ya_va_en_caravana` | `MERCENARIO_YA_VA_EN_CARAVANA` | El mercenario ya va dentro de otra caravana. |
 | `mercenario.no_va_en_la_caravana` | `MERCENARIO_NO_VA_EN_LA_CARAVANA` | El mercenario que se quiere sacar de una caravana no va en ella. |
-| `mercenario.sin_orden` | `MERCENARIO_SIN_ORDEN` | Un marcado intenta algo que solo hace con una orden que se lo permita. |
-| `mercenario.orden_fuera_de_contrato` | `MERCENARIO_ORDEN_FUERA_DE_CONTRATO` | La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato. |
+| `mercenario.sin_orden` | `MERCENARIO_SIN_ORDEN` | Un marcado intenta algo que solo hace con una orden que se lo permita, o se termina la orden (`terminar_orden_mercenario`) de uno que no tiene ninguna que terminar. |
+| `mercenario.orden_fuera_de_contrato` | `MERCENARIO_ORDEN_FUERA_DE_CONTRATO` | La orden no es de las que admite su trabajo. |
 | `mercenario.orden_de_mas_rango` | `MERCENARIO_ORDEN_DE_MAS_RANGO` | Ya tiene una orden de un cargo de más rango que el de quien ordena. |
 | `mercenario.lista_invalida` | `MERCENARIO_LISTA_INVALIDA` | La lista de mercenarios de una orden está vacía, pasa de 16 o repite alguno; o la de `priorizar_sequito` no es el Séquito entero del comandante. |
 | `mercenario.marcado` | `MERCENARIO_MARCADO` | El héroe es un mercenario con marca: no deja la Facción por su cuenta ni recibe cargos, trono ni mando. |

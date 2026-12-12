@@ -398,7 +398,7 @@ impl<'n> Mirada<'n> {
         let flota = &e.reglas.economia.comercio.flota;
         let de_la_faccion = |plaza: Option<u32>| plaza.and_then(|p| e.asentamientos.get(&u64::from(p))).is_some_and(|a| Some(a.faccion) == self.faccion);
         let mut con_caravana_dentro: BTreeSet<u64> = BTreeSet::new();
-        for c in e.comercio.flota.iter().filter(|c| c.estado != EstadoCaravana::Disponible) {
+        for c in e.comercio.flota.iter().filter(|c| !matches!(c.estado, EstadoCaravana::Disponible | EstadoCaravana::EnTaller)) {
             if c.estado == EstadoCaravana::Esperando {
                 if let Some(destino) = c.encargo.as_ref().filter(|x| x.punta == Punta::Destino).map(|x| x.plaza_fuera()) {
                     if de_la_faccion(Some(c.origen)) && !de_la_faccion(Some(destino)) {

@@ -52,7 +52,6 @@ fn objetivo(o: &Objetivo) -> pb::ObjetivoMercenario {
         Objetivo::Convocatoria(id) => Tipo::ConvocatoriaId(ids::convocatoria(id)),
         Objetivo::Faccion(id) => Tipo::FaccionId(ids::faccion(id)),
         Objetivo::Heroe(id) => Tipo::HeroeId(ids::heroe(id)),
-        Objetivo::Punto(p) => Tipo::Punto(super::punto(p)),
     };
     pb::ObjetivoMercenario { tipo: Some(tipo) }
 }
@@ -73,7 +72,6 @@ fn puesto(p: Puesto) -> String {
 fn orden(o: &Orden) -> pb::OrdenMercenario {
     let tipo = match o.tipo {
         TipoOrden::Guardar => "guardar",
-        TipoOrden::IrA => "ir_a",
         TipoOrden::Atacar => "atacar",
         TipoOrden::Unirse => "unirse",
     };
@@ -84,7 +82,6 @@ fn orden(o: &Orden) -> pb::OrdenMercenario {
         puesto: o.puesto.map(puesto),
         dada_en_ms: o.dada_en,
         vence_en_ms: o.vence,
-        contra_faccion_id: o.contra.map(ids::faccion),
         unido: o.unido,
     }
 }
@@ -263,12 +260,19 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
     }
 }
 
-/// Los contratos vigentes que cuelgan de la plaza `plaza`, por héroe: los temporales y los permanentes de su pool, cedidos incluidos. Los Séquitos personales no cuelgan de ninguna.
+/// Los contratos vigentes que cuelgan de la plaza `plaza`, por héroe: los temporales y los permanentes de su pool, cedidos incluidos, con dónde está cada mercenario (2026-12-12: para escoltar o
+/// guarnecer con los que están en la plaza). Los Séquitos personales no cuelgan de ninguna.
 // shortcut: recorre todos los contratos por cada plaza que se proyecta; con miles de contratos, indexarlos por plaza en `EstadoContratos`.
 pub(super) fn contratos_de(n: &Nucleo, plaza: u64) -> Vec<pb::Contrato> {
     let e = n.estado();
     let de_la_plaza = e.contratos.contratos.values().filter(|c| c.ambito == Ambito::Plaza(plaza));
-    de_la_plaza.map(|c| pb::Contrato { tropas_de_premio: n.tropas_de_premio(c.mercenario).into_iter().map(|t| t.nombre().to_owned()).collect(), ..contrato(e, c) }).collect()
+    de_la_plaza
+        .map(|c| pb::Contrato {
+            tropas_de_premio: n.tropas_de_premio(c.mercenario).into_iter().map(|t| t.nombre().to_owned()).collect(),
+            ubicacion: n.heroe(c.mercenario).map(|h| super::propios::ubicacion(h.heroe.presencia.ubicacion)),
+            ..contrato(e, c)
+        })
+        .collect()
 }
 
 /// El tablón del campamento `c` (§3 y §10): una oferta por cada mercenario ofrecido en él, con el campamento, su ficha entera, su tropa (la suya, no la prestada), si está herido, lo que lleva puesto y lo que cobra, en oro y en monedas, por cada plazo y por el

@@ -8,7 +8,7 @@ use asentamiento::{Recurso, Tipo};
 use base::{Instante, MS_POR_MINUTO};
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
@@ -133,7 +133,7 @@ fn al_firmar_y_al_prorrogar_el_mercenario_llega_con_su_tropa_propia_completa_gra
     });
     mc::ok(&mut n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 10_000 });
     let (monedas, almacen) = (n.heroe(cmd).unwrap().heroe.monedas, mc::oro_personal(&n, bot));
-    mc::ok(&mut n, "cmd", Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, objetivo: Objetivo::Heroe(cmd), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::Monedas) });
+    mc::ok(&mut n, "cmd", Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::Monedas) });
     let por_tropa = |n: &Nucleo, t: Tropa| escuadras(n, bot).into_iter().find(|e| e.0 == t).unwrap().1;
     assert_eq!([Tropa::Granjeros, Tropa::Mineros].map(|t| por_tropa(&n, t)), [completa(Tropa::Granjeros), completa(Tropa::Mineros)], "las propias, completas");
     assert_eq!([Tropa::MiliciaLanceros, Tropa::Lenadores].map(|t| por_tropa(&n, t)), [5, 4], "ni la prestada ni la que está en una batalla");

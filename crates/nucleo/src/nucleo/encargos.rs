@@ -14,6 +14,7 @@
 //! (Comercio_Caravanas §5.8.8): la descarga es vender y la carga, comprar, con los mismos pasos y tiempos que en una plaza propia. Al llegar se vuelve a comprobar todo y, si algo falla, el encargo entero se
 //! cancela, la caravana vuelve a su origen y su dueño recibe `comercio.encargo_cancelado`. Si es propia o ajena se mira al empezar cada paso y no se guarda.
 
+use crate::estado_comercio::CausaPerdida;
 use super::*;
 use super::escolta_mercenaria::Sale;
 use crate::estado::SucesoComercio;
@@ -644,7 +645,7 @@ impl Nucleo {
             if de_ida {
                 self.terminar(t, id, MotivoEncargo::DestinoPerdido);
             } else {
-                self.perder_caravana(t, id);
+                self.perder_caravana(t, id, Some(CausaPerdida::SinCamino));
             }
             return;
         };

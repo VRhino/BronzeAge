@@ -110,7 +110,7 @@ message Contrato {
   string mercenario_id = 1;
   string faccion_id = 2;                 // vacío en un Séquito personal (`comandante_id`): lo paga un héroe, no una Facción; lo lleva el permanente cedido, que sigue siendo de la Facción
   optional string asentamiento_id = 3;   // la plaza de la que cuelga: la del cargo local que lo firmó o, si lo firmó el Rey o el Embajador, donde reside quien firma (la del permanente, donde reside); ausente en un Séquito personal
-  string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente | servicio_personal
+  string trabajo = 4;                    // temporal | permanente | servicio_personal (2026-12-12; antes defender | escoltar | atacar | acompanar)
   ObjetivoMercenario objetivo = 5;
   optional uint32 plazo_dias = 6;        // ausente en el permanente
   string firmado_por_id = 7;
@@ -128,10 +128,10 @@ message Contrato {
   optional Equipamiento equipamiento = 21;   // lo que lleva puesto el mercenario: solo en `Heroe.sequito`, para su comandante (el mercenario lo ve en su `Heroe.equipamiento`)
   repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
   optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
-  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario.
+  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario, salvo `ubicacion`.
   repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
   optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
-  optional UbicacionHeroe ubicacion = 27;    // dónde está
+  optional UbicacionHeroe ubicacion = 27;    // dónde está; también en `Asentamiento.contratos` (2026-12-12), nunca en el `Heroe.contrato` del mercenario
   // Los premios de tropa del mercenario (Mercenarios_Por_Contrato §8.3): los gasta quien lo manda con `elegir_premio_de_tropa`.
   uint32 premios = 28;                       // los que tiene sin gastar (los mismos de su `FichaMercenario.premios`)
   repeated string tropas_de_premio = 29;     // las que puede elegir hoy (las que se entrenan en la plaza de quien lo manda, hasta el escalón de su rango); solo en `Heroe.sequito` y en `Asentamiento.contratos`, y vacío sin premios
@@ -198,13 +198,14 @@ message PropuestaCesion {
 
 // La orden vigente de un mercenario (§6.3).
 message OrdenMercenario {
-  string tipo = 1;                       // guardar | ir_a | atacar | unirse
+  string tipo = 1;                       // guardar | atacar | unirse (2026-12-12: sin `ir_a`; `atacar`, solo a unos bandidos)
   ObjetivoMercenario objetivo = 2;
   string dada_por_id = 3;
   optional string puesto = 4;            // como `Contrato.puesto_firma`; sin él, la orden inicial del contrato, que no tiene rango
   int64 dada_en_ms = 5;
-  optional int64 vence_en_ms = 6;        // ir_a y atacar
-  optional string contra_faccion_id = 7; // atacar: la dueña del objetivo al darla
+  optional int64 vence_en_ms = 6;        // atacar
+  reserved 7;                            // antes `contra_faccion_id`: desde el 2026-12-12 `atacar` solo vale contra unos bandidos, que no tienen dueña
+  reserved "contra_faccion_id";
   bool unido = 8;                        // unirse: ya estuvo dentro de ese ejército o convocatoria
 }
 
@@ -720,6 +721,9 @@ message Asentamiento {
   // 2026-12-11 (decisión del autor): el espacio de comercio son dos espejo, cada uno de `espacio_comercio_total`: el de mercancía, que ocupan las ventas
   // (`espacio_comercio_usado`), y el de oro, que ocupan las compras (este). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   sint64 espacio_comercio_oro_usado = 83;
+  // Las caravanas de la plaza perdidas en las últimas 24 h (2026-12-12, decisión del autor), de la más vieja a la más nueva: la flota las enseña como fichas rotas.
+  // Descartar una en el taller no la apunta. Interior, como `flota_ids`.
+  repeated CaravanaPerdida caravanas_perdidas = 84;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
@@ -1233,6 +1237,7 @@ enum EstadoCaravana {
   CARAVANA_EN_TRANSITO = 5;
   CARAVANA_RETORNANDO = 6;
   CARAVANA_ESPERANDO = 7;                // con encargo, dentro de una plaza (propia o ajena): no se ve ni se ataca
+  CARAVANA_EN_TALLER = 8;                // (2026-12-12) creándose o editándose en su origen: se le ponen y quitan carros, animales y escolta, y nada más la usa
 }
 
 enum TipoCaravana {
@@ -1240,6 +1245,29 @@ enum TipoCaravana {
   CARAVANA_COMERCIAL = 1;
   CARAVANA_DE_FUNDACION = 2;
   CARAVANA_DE_ACARREO = 3;               // ligada a un pueblo extractor; sale solo con el carro lleno
+}
+
+// Por qué se perdió una caravana (`CaravanaPerdida.causa` y el dato `causa` del hecho `comercio.caravana_perdida`, 2026-12-12).
+enum CausaPerdidaCaravana {
+  CAUSA_PERDIDA_NO_ESPECIFICADA = 0;
+  PERDIDA_EN_BATALLA = 1;               // cayó en una batalla o un asalto con todos sus carros
+  PERDIDA_POR_BANDIDOS = 2;             // la interceptaron los bandidos
+  PERDIDA_SIN_CAMINO = 3;               // se quedó sin camino por tierra (de vuelta, o al deshacerse su columna)
+  PERDIDA_SIN_PLAZA = 4;                // su plaza de destino o de origen ya no existe
+  PERDIDA_SIN_PUEBLO = 5;               // destruyeron el pueblo de su carro de acarreo
+  PERDIDA_EN_RUINA = 6;                 // su plaza cayó en ruinas
+}
+
+// Una caravana perdida (`Asentamiento.caravanas_perdidas`, 2026-12-12): lo que era, por qué y dónde se perdió y lo que llevaba (milésimas, como `Caravana.contenido`).
+message CaravanaPerdida {
+  string caravana_id = 1;
+  string nombre = 2;                     // vacío = sin nombre (se muestra su id)
+  TipoCaravana tipo = 3;
+  CausaPerdidaCaravana causa = 4;
+  Punto posicion = 5;
+  Cantidades contenido = 6;
+  uint32 carros = 7;
+  sint64 perdida_en_ms = 8;
 }
 
 message CarroCaravana {
@@ -1440,6 +1468,7 @@ enum EstadoTrueque {
   TRUEQUE_RECHAZADO = 3;
   TRUEQUE_CUMPLIDO = 4;
   TRUEQUE_EXPIRADO = 5;
+  TRUEQUE_RETIRADO = 6;                  // (2026-12-12) quien lo propuso lo retiró antes de que lo aceptaran
 }
 
 message AcuerdoTrueque {
@@ -1452,6 +1481,8 @@ message AcuerdoTrueque {
   int64 creado_en_ms = 7;
   int64 expira_en_ms = 8;
   EstadoTrueque estado = 9;
+  // El héroe que lo propuso: el único que puede retirarlo (contrato 0.64.0). Vacío si lo puso el administrador.
+  string propuesto_por_heroe_id = 10;
 }
 
 enum EstadoOrden {

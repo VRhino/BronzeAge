@@ -163,6 +163,8 @@ pub enum Comando {
     AceptarTrueque { acuerdo: u64 },
     /// Rechaza una propuesta (la plaza B).
     RechazarTrueque { acuerdo: u64 },
+    /// La plaza que propuso un trueque lo retira antes de que lo acepten (2026-12-12).
+    RetirarTrueque { acuerdo: u64 },
     /// Coloca una orden de compra o de venta en el mercado de la plaza. `precio` `None` = el de referencia. `creadas` lleva el id de la orden.
     ColocarOrdenMercado { asentamiento: u64, venta: bool, recurso: Recurso, cantidad: Mil, precio: Option<i64> },
     /// Retira una orden activa antes de su plazo (no figura en el documento de mecánicas: lo pidió el autor al encargar la fase 3B-1).
@@ -183,8 +185,12 @@ pub enum Comando {
     AsignarCarroLibre { caravana: u64, carro: u32 },
     /// Destruye el carro libre `carro` de la plaza, sin devolver nada.
     DestruirCarroLibre { asentamiento: u64, carro: u32 },
-    /// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+    /// Descarta una caravana comercial en el taller (2026-12-12): desaparece con sus carros y animales, sin devolver nada; su escolta queda libre y su cupo de caravanas, también.
     DisolverCaravana { caravana: u64 },
+    /// Lleva al taller una caravana comercial disponible y en su origen, para armarla de nuevo (2026-12-12; código extendido 206, subcódigo 61; orden 253 del contrato).
+    LlevarCaravanaAlTaller { caravana: u64 },
+    /// Saca del taller una caravana (2026-12-12; código extendido 206, subcódigo 62; orden 254 del contrato): queda disponible; exige al menos un carro con su animal.
+    TerminarCaravana { caravana: u64 },
     /// Pone o quita `reservadaManual` (fuera del reparto automático).
     ReservarCaravana { caravana: u64, reservada: bool },
     /// Le cambia el nombre a una caravana comercial (`renombrarCaravana`, 2026-11-02, pedido del autor): recortado; vacío, se queda sin nombre (se muestra su id); como mucho los
@@ -663,14 +669,17 @@ pub enum Comando {
     /// El Aeda residente `aeda-r<aeda>` de la plaza abandona la épica que canta y pierde lo avanzado.
     AbandonarEpica { heroe: u64, asentamiento: u64, aeda: u32 },
     // ── Mercenarios por contrato (entrada 48, Mercenarios_Por_Contrato). Códigos 200 a 206 (el 198 y el 199 se retiraron el 2026-12-03). ──
-    /// El Rey, el Embajador o un cargo local, en el campamento del mercenario, lo contrata para `trabajo` sobre `objetivo`: temporal con `plazo` días, o permanente (sin plazo)
+    /// El Rey, el Embajador o un cargo local, en el campamento del mercenario, lo contrata para `trabajo` (sin objetivo desde el 2026-12-12): temporal con `plazo` días, o permanente (sin plazo)
     /// residiendo en la plaza `residencia` (§3 a §5). Paga con `pagar_con` (2026-11-03; código 210): el almacén personal, en el campamento donde reside, el carro que lleva o, desde la tanda 69, sus monedas (a la tarifa en monedas). Sin él, el
     /// carro de la columna que lleva y, dentro del campamento donde reside sin columna, el almacén personal.
-    ContratarMercenario { heroe: u64, mercenario: u64, trabajo: Trabajo, objetivo: ObjetivoMercenario, plazo: Option<u8>, residencia: Option<u64>, pagar_con: Option<PagarCon> },
+    ContratarMercenario { heroe: u64, mercenario: u64, trabajo: Trabajo, plazo: Option<u8>, residencia: Option<u64>, pagar_con: Option<PagarCon> },
     /// Quien podría firmarlo hoy alarga `plazo` días el contrato temporal del mercenario, en persona y pagándolo como al contratar (§6.2; `pagar_con` desde el 2026-11-03, código 211).
     ProrrogarContrato { heroe: u64, mercenario: u64, plazo: u8, pagar_con: Option<PagarCon> },
     /// Un cargo de la Facción da la misma orden a entre 1 y 16 mercenarios con contrato (§6.1, decisión 23 del plan).
     OrdenarMercenario { heroe: u64, mercenarios: Vec<u64>, tipo: TipoOrden, objetivo: ObjetivoMercenario },
+    /// Quien podría darles la orden vigente la termina a entre 1 y 16 mercenarios: el de plaza queda sin orden (disponible) y el del Séquito vuelve a su inicial (Mercenarios_Por_Contrato §6.3; código extendido
+    /// 206, subcódigo 60; orden 252 del contrato).
+    TerminarOrdenMercenario { heroe: u64, mercenarios: Vec<u64> },
     /// El Rey o el Embajador cambian a un permanente a otra plaza de la Facción, sin cooldown (§6.2).
     MudarMercenario { heroe: u64, mercenario: u64, plaza: u64 },
     /// El comandante fija el orden de su Séquito: su lista entera, sin repetidos, de la primera prioridad a la última (Mercenarios_Por_Contrato §3.4).
@@ -822,6 +831,8 @@ impl Comando {
                 | Comando::AsignarCarroLibre { .. }
                 | Comando::DestruirCarroLibre { .. }
                 | Comando::DisolverCaravana { .. }
+                | Comando::LlevarCaravanaAlTaller { .. }
+                | Comando::TerminarCaravana { .. }
                 | Comando::ReservarCaravana { .. }
                 | Comando::RenombrarCaravana { .. }
                 | Comando::PrepararCaravana { .. }
@@ -961,6 +972,7 @@ impl Comando {
             | Comando::ContratarMercenario { .. }
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
+            | Comando::TerminarOrdenMercenario { .. }
             | Comando::MudarMercenario { .. }
             | Comando::PriorizarSequito { .. }
             | Comando::DespedirMercenario { .. }
@@ -1028,6 +1040,8 @@ impl Comando {
             Comando::ActivarPolitica { .. } | Comando::ComprometerRecinto { .. } | Comando::MejorarRecinto { .. } => CargoDeLaOrden,
             Comando::SolicitarAscenso { .. } | Comando::AbandonarRecinto { .. } | Comando::ElegirTropaDeAvanzada { .. } | Comando::VetarJugador { .. } | Comando::CerrarAlmacenACiudadanos { .. } => Cargo(GOBERNADOR),
             Comando::CalibrarReserva { .. } => Cargo(TESORERO),
+            // solo el héroe que lo propuso, aunque ya no tenga el cargo: lo mira la orden con `propuesto_por` (2026-12-12)
+            Comando::RetirarTrueque { .. } => CuentaDelHeroe,
             Comando::ProponerTrueque { .. }
             | Comando::AceptarTrueque { .. }
             | Comando::RechazarTrueque { .. }
@@ -1048,6 +1062,8 @@ impl Comando {
             | Comando::AsignarCarroLibre { .. }
             | Comando::DestruirCarroLibre { .. }
             | Comando::DisolverCaravana { .. }
+            | Comando::LlevarCaravanaAlTaller { .. }
+            | Comando::TerminarCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
@@ -1123,6 +1139,7 @@ impl Comando {
                 | Comando::Desconectarse { .. }
                 | Comando::CerrarSesion { .. }
                 | Comando::OrdenarMercenario { .. }
+                | Comando::TerminarOrdenMercenario { .. }
                 | Comando::PriorizarSequito { .. }
                 | Comando::DespedirMercenario { .. }
                 | Comando::ValorarMercenario { .. }
@@ -1263,6 +1280,8 @@ impl Comando {
             | Comando::QuitarCarro { caravana, .. }
             | Comando::AsignarCarroLibre { caravana, .. }
             | Comando::DisolverCaravana { caravana }
+            | Comando::LlevarCaravanaAlTaller { caravana }
+            | Comando::TerminarCaravana { caravana }
             | Comando::ReservarCaravana { caravana, .. }
             | Comando::RenombrarCaravana { caravana, .. }
             | Comando::CancelarCaravana { caravana }
@@ -1471,7 +1490,7 @@ impl Comando {
                 i.heroes.extend([*heroe, *mercenario]);
                 i.asentamientos.push(*plaza);
             }
-            Comando::OrdenarMercenario { heroe, mercenarios, .. } | Comando::PriorizarSequito { heroe, mercenarios } => {
+            Comando::OrdenarMercenario { heroe, mercenarios, .. } | Comando::TerminarOrdenMercenario { heroe, mercenarios } | Comando::PriorizarSequito { heroe, mercenarios } => {
                 i.heroes.push(*heroe);
                 i.heroes.extend(mercenarios);
             }
@@ -1491,6 +1510,7 @@ impl Comando {
             | Comando::FijarNivelFaccion { .. }
             | Comando::AceptarTrueque { .. }
             | Comando::RechazarTrueque { .. }
+            | Comando::RetirarTrueque { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::CrearHeroe { .. }
             | Comando::FijarTecnologias { .. }
@@ -1516,7 +1536,7 @@ impl Comando {
             .flat_map(|(clase, ids)| ids.into_iter().map(move |id| (clase, id)))
             .collect();
         match self {
-            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } | Comando::EntregarDeCaravana { acuerdo, .. } => v.push((Clase::Acuerdo, *acuerdo)),
+            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } | Comando::RetirarTrueque { acuerdo } | Comando::EntregarDeCaravana { acuerdo, .. } => v.push((Clase::Acuerdo, *acuerdo)),
             Comando::CancelarOrdenMercado { orden } | Comando::ComerciarEnPlaza { orden, .. } | Comando::TomarOrdenADistancia { orden, .. } => v.push((Clase::OrdenMercado, *orden)),
             Comando::ComprarEnCampamento { campamento, .. }
             | Comando::RepostarEnCampamento { campamento, .. }
@@ -1900,6 +1920,21 @@ impl Peticion {
                 w.u8(EXTENDIDO);
                 w.u8(3);
                 w.u64(*caravana);
+            }
+            Comando::LlevarCaravanaAlTaller { caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(61);
+                w.u64(*caravana);
+            }
+            Comando::TerminarCaravana { caravana } => {
+                w.u8(EXTENDIDO);
+                w.u8(62);
+                w.u64(*caravana);
+            }
+            Comando::RetirarTrueque { acuerdo } => {
+                w.u8(EXTENDIDO);
+                w.u8(63);
+                w.u64(*acuerdo);
             }
             Comando::ReservarCaravana { caravana, reservada } => {
                 w.u8(31);
@@ -2668,13 +2703,12 @@ impl Peticion {
                 w.u8(212);
                 w.u64(*caravana);
             }
-            Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con } => {
+            Comando::ContratarMercenario { heroe, mercenario, trabajo, plazo, residencia, pagar_con } => {
                 // Sin `pagar_con`, el 200 de siempre; con él (2026-11-03), el 210, que lo lleva al final.
                 w.u8(if pagar_con.is_some() { 210 } else { 200 });
                 w.u64(*heroe);
                 w.u64(*mercenario);
                 w.u8(codec_contratos::trabajo_a_u8(*trabajo));
-                codec_contratos::objetivo_escribir(&mut w, objetivo);
                 w.opt_u64(plazo.map(u64::from));
                 w.opt_u64(*residencia);
                 if let Some(pagar_con) = pagar_con {
@@ -2696,6 +2730,12 @@ impl Peticion {
                 lista_u64(&mut w, mercenarios);
                 w.u8(codec_contratos::tipo_orden_a_u8(*tipo));
                 codec_contratos::objetivo_escribir(&mut w, objetivo);
+            }
+            Comando::TerminarOrdenMercenario { heroe, mercenarios } => {
+                w.u8(EXTENDIDO);
+                w.u8(60);
+                w.u64(*heroe);
+                lista_u64(&mut w, mercenarios);
             }
             Comando::PriorizarSequito { heroe, mercenarios } => {
                 w.u8(239);
@@ -3414,7 +3454,6 @@ impl Peticion {
                 heroe: r.u64()?,
                 mercenario: r.u64()?,
                 trabajo: codec_contratos::trabajo_de_u8(r.u8()?)?,
-                objetivo: codec_contratos::objetivo_leer(&mut r)?,
                 plazo: r.opt_u64()?.map(|d| u8::try_from(d).map_err(|_| ErrorFormato("plazo de contrato fuera de rango"))).transpose()?,
                 residencia: r.opt_u64()?,
                 pagar_con: if codigo == 210 { Some(pagar_con_de_u8(r.u8()?)?) } else { None },
@@ -3473,6 +3512,10 @@ impl Peticion {
                 57 => Comando::ResponderLlamadaDeCaravana { heroe: r.u64()?, caravana: r.u64()?, entregar: r.bool()? },
                 58 => Comando::ResponderMudanzaAlFundar { heroe: r.u64()?, mudarse: r.bool()? },
                 59 => Comando::CancelarFundacionPendiente { heroe: r.u64()? },
+                60 => Comando::TerminarOrdenMercenario { heroe: r.u64()?, mercenarios: leer_lista_u64(&mut r)? },
+                61 => Comando::LlevarCaravanaAlTaller { caravana: r.u64()? },
+                62 => Comando::TerminarCaravana { caravana: r.u64()? },
+                63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3638,7 +3681,8 @@ pub mod rechazos {
     pub const CARAVANA_CARRO_YA_TIENE_ANIMAL: &str = "caravana.carro_ya_tiene_animal";
     pub const CARAVANA_CARRO_LIBRE_INEXISTENTE: &str = "caravana.carro_libre_inexistente";
     pub const CARAVANA_CON_CARGA: &str = "caravana.con_carga";
-    pub const CARAVANA_CON_CARROS: &str = "caravana.con_carros";
+    pub const CARAVANA_NO_EN_TALLER: &str = "caravana.no_en_taller";
+    pub const CARAVANA_SIN_CARRO_CON_ANIMAL: &str = "caravana.sin_carro_con_animal";
     pub const CARAVANA_ORIGEN_DISTINTO: &str = "caravana.origen_distinto";
     pub const CARAVANA_SIN_CAPACIDAD: &str = "caravana.sin_capacidad";
     pub const CARAVANA_CARGA_INVALIDA: &str = "caravana.carga_invalida";
@@ -3831,7 +3875,7 @@ pub mod rechazos {
     pub const MERCENARIO_SOLO_JUGADORES: &str = "mercenario.solo_jugadores";
     /// El Séquito del comandante no tiene plaza libre para otro mercenario.
     pub const MERCENARIO_SEQUITO_LLENO: &str = "mercenario.sequito_lleno";
-    /// El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él; o la residencia del permanente no es una plaza de la Facción.
+    /// El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él (`atacar` solo vale contra un campamento de bandidos); o la residencia del permanente no es una plaza de la Facción.
     pub const MERCENARIO_OBJETIVO_INVALIDO: &str = "mercenario.objetivo_invalido";
     /// Un temporal sin uno de los plazos de la tabla, o un permanente con plazo.
     pub const MERCENARIO_PLAZO_INVALIDO: &str = "mercenario.plazo_invalido";
@@ -3853,9 +3897,9 @@ pub mod rechazos {
     pub const MERCENARIO_YA_VA_EN_CARAVANA: &str = "mercenario.ya_va_en_caravana";
     /// El mercenario que se quiere sacar de una caravana no va en ella.
     pub const MERCENARIO_NO_VA_EN_LA_CARAVANA: &str = "mercenario.no_va_en_la_caravana";
-    /// Un marcado intenta algo que solo hace con una orden que se lo permita.
+    /// Un marcado intenta algo que solo hace con una orden que se lo permita, o se termina la orden (`terminar_orden_mercenario`) de uno que no tiene ninguna que terminar.
     pub const MERCENARIO_SIN_ORDEN: &str = "mercenario.sin_orden";
-    /// La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato.
+    /// La orden no es de las que admite su trabajo.
     pub const MERCENARIO_ORDEN_FUERA_DE_CONTRATO: &str = "mercenario.orden_fuera_de_contrato";
     /// Ya tiene una orden de un cargo de más rango que el de quien ordena.
     pub const MERCENARIO_ORDEN_DE_MAS_RANGO: &str = "mercenario.orden_de_mas_rango";
@@ -4670,6 +4714,7 @@ mod pruebas {
             Comando::ProponerTrueque { a: 3, b: 4, lineas_a: vec![(Recurso::Madera, 100_000), (Recurso::Oro, 5)], lineas_b: vec![(Recurso::Cobre, 30_000)] },
             Comando::AceptarTrueque { acuerdo: 7 },
             Comando::RechazarTrueque { acuerdo: 7 },
+            Comando::RetirarTrueque { acuerdo: 7 },
             Comando::ColocarOrdenMercado { asentamiento: 3, venta: true, recurso: Recurso::Piedra, cantidad: 9, precio: Some(-4) },
             Comando::ColocarOrdenMercado { asentamiento: 3, venta: false, recurso: Recurso::Piedra, cantidad: 9, precio: None },
             Comando::CancelarOrdenMercado { orden: 2 },
@@ -4682,6 +4727,8 @@ mod pruebas {
             Comando::AsignarCarroLibre { caravana: 1, carro: 0 },
             Comando::DestruirCarroLibre { asentamiento: 3, carro: 1 },
             Comando::DisolverCaravana { caravana: 1 },
+            Comando::LlevarCaravanaAlTaller { caravana: 1 },
+            Comando::TerminarCaravana { caravana: 1 },
             Comando::ReservarCaravana { caravana: 1, reservada: true },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![(Recurso::Madera, 1_000)], salir_en: Some(77), escolta: None },
             Comando::PrepararCaravana { caravana: 1, destino: 4, carga: vec![], salir_en: None, escolta: None },
@@ -4961,18 +5008,19 @@ mod pruebas {
             Comando::ComprarTecnologiaAeda { heroe: 2, asentamiento: 5, tecnologia: 2 },
             Comando::EmpezarEpica { heroe: 2, asentamiento: 3, aeda: 4, tecnologia: 5 },
             Comando::AbandonarEpica { heroe: 2, asentamiento: 3, aeda: 4 },
-            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Atacar, objetivo: ObjetivoMercenario::Bandidos(3), plazo: Some(3), residencia: None, pagar_con: None },
-            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Permanente, objetivo: ObjetivoMercenario::Faccion(1), plazo: None, residencia: Some(5), pagar_con: None },
-            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::AlmacenPersonal) },
-            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Permanente, objetivo: ObjetivoMercenario::Faccion(1), plazo: None, residencia: Some(5), pagar_con: Some(PagarCon::Carro) },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Temporal, plazo: Some(3), residencia: None, pagar_con: None },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Permanente, plazo: None, residencia: Some(5), pagar_con: None },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::AlmacenPersonal) },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Permanente, plazo: None, residencia: Some(5), pagar_con: Some(PagarCon::Carro) },
             Comando::ProrrogarContrato { heroe: 2, mercenario: 8, plazo: 7, pagar_con: None },
             Comando::ProrrogarContrato { heroe: 2, mercenario: 8, plazo: 3, pagar_con: Some(PagarCon::AlmacenPersonal) },
-            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::Monedas) },
-            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::AlmacenPlaza) },
-            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::FondoPlaza) },
-            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Defender, objetivo: ObjetivoMercenario::Pueblo(4), plazo: Some(7), residencia: None, pagar_con: Some(PagarCon::Vale) },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::Monedas) },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::AlmacenPlaza) },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: Some(PagarCon::FondoPlaza) },
+            Comando::ContratarMercenario { heroe: 2, mercenario: 8, trabajo: Trabajo::Temporal, plazo: Some(7), residencia: None, pagar_con: Some(PagarCon::Vale) },
             Comando::ProrrogarContrato { heroe: 2, mercenario: 8, plazo: 1, pagar_con: Some(PagarCon::Monedas) },
-            Comando::OrdenarMercenario { heroe: 2, mercenarios: vec![8, 9], tipo: TipoOrden::IrA, objetivo: ObjetivoMercenario::Punto(Punto::new(-5, 9_000)) },
+            Comando::OrdenarMercenario { heroe: 2, mercenarios: vec![8, 9], tipo: TipoOrden::Atacar, objetivo: ObjetivoMercenario::Bandidos(7) },
+            Comando::TerminarOrdenMercenario { heroe: 2, mercenarios: vec![8, 9] },
             Comando::OrdenarMercenario { heroe: 2, mercenarios: vec![8], tipo: TipoOrden::Unirse, objetivo: ObjetivoMercenario::Convocatoria(12) },
             Comando::MudarMercenario { heroe: 2, mercenario: 8, plaza: 6 },
             Comando::PriorizarSequito { heroe: 2, mercenarios: vec![9, 8] },

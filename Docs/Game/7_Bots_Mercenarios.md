@@ -45,11 +45,10 @@ permanente cuelga de la plaza donde reside. El contrato se ve en la plaza, no en
 
 | Trabajo | Tipo | Quién lo firma |
 |---|---|---|
-| Defender una plaza, un pueblo o una avanzada | temporal (1, 3 o 7 días) | Rey, Embajador, o el Gobernador o el General de esa plaza |
-| Escoltar una caravana (o carro de acarreo, encargo o ruta) | temporal | Rey, Embajador, o el Gobernador o el Maestro de Caravanas de esa plaza |
-| Atacar un objetivo (bandidos, o algo de una Facción en guerra) | temporal | Rey, Embajador; el Gobernador, bandidos de su zona; el General, bandidos de su zona y enemigos en guerra |
-| Acompañar una convocatoria o un ejército | temporal | Rey, Embajador, o el General a lo que encabeza |
-| Ser parte del ejército de la Facción | permanente | Rey o Embajador |
+| Temporal | 1, 3 o 7 días | Rey, Embajador, o el Gobernador, el General o el Maestro de Caravanas de esa plaza |
+| Permanente (ser parte del ejército de la Facción) | sin plazo | Rey o Embajador |
+
+Al contratar **no se elige qué hacer**: el mercenario de plaza entra **sin orden**, como **disponible** en el pool de la plaza. Un disponible que está dentro de su plaza la defiende si la atacan y gana el renombre de defensa como si la guardara; si está fuera, vuelve solo a ella. Lo que haga después lo dicen las órdenes (7.4).
 
 El temporal sigue viviendo en su campamento (el del Séquito, donde reside su comandante: 7.8); el permanente pasa a vivir en la plaza que elige quien firma. Un temporal se puede **prorrogar** en persona (el del Séquito, también a distancia: 7.8). Tras un **despido**, la
 misma Facción no puede recontratarlo hasta pasados unos días. **Los permanentes se mudan** de una plaza a otra por traspaso (Rey o Embajador); el tope de permanentes sigue siendo por Facción.
@@ -61,16 +60,17 @@ Una orden le dice al mercenario qué hacer y le da permiso para lo que sin ella 
 | Orden | Le deja |
 |---|---|
 | **Guardar** algo suyo (plaza, pueblo, avanzada, caravana) | guarnecer esa avanzada aunque no viva en su madre, escoltar esa caravana, defenderlo en batalla |
-| **Ir a** un lugar | nada nuevo |
-| **Atacar** bandidos o algo de una Facción en guerra | atacarlo, perseguirlo y unirse a la batalla contra él |
+| **Atacar** unos bandidos (nunca una plaza, un ejército, una caravana, un pueblo o una avanzada) | atacarlos y unirse a la batalla contra ellos |
 | **Unirse** a una convocatoria o un ejército de su Facción | unirse a ese y a ningún otro |
 
+Una orden se **termina** a mano (`terminar_orden_mercenario`, la da quien podría darla) y acaba sola al cumplirse, al caducar o si lo que acompañaba se deshace o se cancela; el de plaza queda entonces sin orden, disponible, y vuelve a su plaza.
+
 Cada trabajo admite unas órdenes. **Un contrato de plaza lo mandan los cargos de esa plaza, el Rey y el Embajador**, que también son los únicos que lo despiden y lo prorrogan. El General, el Gobernador y el Maestro de Caravanas ordenan con menos órdenes. Una orden solo la
-cambia quien tiene igual o más rango que quien la dio; la orden con la que nace el contrato no tiene rango. **Atacar es un solo ataque**: se cumple en su primera batalla contra ese
+cambia quien tiene igual o más rango que quien la dio. **Atacar es un solo ataque**: se cumple en su primera batalla contra ese
 objetivo, gane o pierda, y nunca declara la guerra.
 
-**El juego mueve al mercenario.** Con una orden, el mercenario la cumple solo: sale de donde esté, marcha, entra en el sitio que guarda o deja su tropa en su guarnición, entra en la caravana que escolta (con su columna entera: Doc 3.13.4), se une al ejército,
-persigue y ataca. Si no puede ahora, reintenta al cabo de un rato. Si hay una batalla donde puede defender lo que guarda, se une antes que nada. Sin contrato no caza: espera ofrecido en su campamento.
+**El juego mueve al mercenario.** Con una orden, el mercenario la cumple solo: sale de donde esté, marcha, entra en el sitio que guarda o deja su tropa en su guarnición, entra en la caravana que escolta (con su columna entera: Doc 3.13.4), se une al ejército
+y ataca. Si no puede ahora, reintenta al cabo de un rato. Si hay una batalla donde puede defender lo que guarda, se une antes que nada. Sin contrato no caza: espera ofrecido en su campamento.
 
 ## 7.5 Fin del contrato
 
@@ -97,7 +97,7 @@ una tropa **que se entrene hoy en su plaza**, hasta el escalón del rango del me
 
 **El Liderazgo no cambia con el rango**: es igual para todos los héroes.
 
-**Medallas**, con bronce, plata y oro, que no se pierden: Palabra cumplida, Cazador de bandidos, Muralla, Buen camino, Asaltante, Campaña, Bien valorado y Leal.
+**Medallas**, con bronce, plata y oro, que no se pierden: Palabra cumplida, Cazador de bandidos, Muralla, Buen camino, Campaña, Bien valorado y Leal.
 
 ## 7.7 Lo que ve cada uno
 
@@ -112,7 +112,7 @@ Cada **jugador** puede llevar consigo hasta **cuatro mercenarios** a sus órdene
 **El contrato personal.** Lo firma cualquier jugador en el tablón (o desde la taberna de una plaza de su Facción, solo con sus monedas), a 1, 3 o 7 días, nunca permanente, y lo paga
 él: la Facción no pone nada ni se entera. El mercenario comparte su bando, sus puertas y sus batallas, pero **no es miembro de su Facción**: no tiene cargos, no cuenta en sus misiones
 ni gana Participación, no usa sus almacenes (plaza, pueblo, avanzada ni caravana) y no se lleva su mapa. Si el comandante cambia de Facción, le sigue; si se queda sin ella, también.
-**Solo le manda su comandante**: unirse a su columna, guardar algo de su Facción o ir a un sitio; nunca atacar por su cuenta. Despedirlo deja la misma espera de recontrato que en una Facción, pero solo con ese jugador.
+**Solo le manda su comandante**: unirse a su columna, guardar algo de su Facción; nunca atacar por su cuenta. Despedirlo deja la misma espera de recontrato que en una Facción, pero solo con ese jugador.
 
 **«Contigo».** La orden normal de un Séquito es **ir con su comandante**, y el juego la cumple: sale y entra con él de plazas, pueblos, avanzadas y campamentos, se suma a su columna (que pasa a ser un ejército)
 con la tropa que cabe en su Liderazgo, o la de su loadout si el comandante se lo fijó, y si están separados va a buscarlo. Una columna de un jugador sin Facción solo se junta con su propio Séquito.

@@ -13,14 +13,14 @@ use comun::real::{campamento, en_tierra, fundar, sitio_rico, M};
 use comun::sesion::{arrancar_con, dar_todo, rechazo};
 use contrato::v1::{self as pb, entidad::Cuerpo, mensaje_de_servidor as ms, orden, TipoCliente, TipoEntidad};
 use mercenarios::contrato::duracion;
-use mercenarios::{Datos, Medalla, Objetivo, Trabajo};
+use mercenarios::{Datos, Medalla, Objetivo, TipoOrden, Trabajo};
 use militar::catalogo::Tropa;
 use militar::heroe::Controlador;
 use nucleo::proyeccion::ambito::Ambito;
 use nucleo::proyeccion::propios::{self, Espectador};
 use nucleo::proyeccion::vista::{Mirada, Perspectiva};
 use nucleo::proyeccion::{audiencia, ids, interior, vista};
-use nucleo::{Clase, Comando, Nucleo, Relacion};
+use nucleo::{Clase, Comando, Nucleo};
 use servidor::prueba::{hola, ClientePrueba};
 use std::collections::BTreeMap;
 use vision::Rect;
@@ -73,9 +73,9 @@ impl E {
     }
 
     /// El Rey contrata a `mercenario` (exige que se acepte).
-    fn contratar(&mut self, mercenario: u64, trabajo: Trabajo, objetivo: Objetivo, plazo: Option<u8>) {
+    fn contratar(&mut self, mercenario: u64, trabajo: Trabajo, plazo: Option<u8>) {
         let residencia = (trabajo == Trabajo::Permanente).then_some(self.plaza);
-        let r = mc::contratar(&mut self.n, self.rey, mercenario, trabajo, objetivo, plazo, residencia);
+        let r = mc::contratar(&mut self.n, self.rey, mercenario, trabajo, plazo, residencia);
         assert!(r.aceptada(), "{r:?}");
     }
 
@@ -114,9 +114,9 @@ fn tablon(n: &Nucleo, c: u32, quien: Espectador) -> Vec<pb::OfertaMercenario> {
     }
 }
 
-/// El objetivo de un contrato o de una orden que es una plaza.
-fn plaza(id: u64) -> Option<pb::ObjetivoMercenario> {
-    Some(pb::ObjetivoMercenario { tipo: Some(pb::objetivo_mercenario::Tipo::AsentamientoId(ids::asentamiento(id))) })
+/// El objetivo de un contrato que es una Facción (el de todo trabajo de plaza).
+fn faccion(id: u32) -> Option<pb::ObjetivoMercenario> {
+    Some(pb::ObjetivoMercenario { tipo: Some(pb::objetivo_mercenario::Tipo::FaccionId(ids::faccion(id))) })
 }
 
 /// Las tarifas de una oferta como `(plazo en días, oro)`.
@@ -142,21 +142,19 @@ fn el_mercenario_ve_en_su_heroe_su_contrato_su_orden_y_su_ficha_entera() {
 
     // El Gobernador de la plaza le contrata su defensa: el contrato es de su plaza y lleva su cargo.
     let t = e.n.ahora();
-    let r = mc::contratar(&mut e.n, gob, bot, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(3), None);
+    let r = mc::contratar(&mut e.n, gob, bot, Trabajo::Temporal, Some(3), None);
     assert!(r.aceptada(), "{r:?}");
     let h = su_heroe(&e.n, bot);
     assert_eq!(h.contratado.as_deref(), Some("temporal"));
 
     let (as_, puesto) = (ids::asentamiento(plaza_id), format!("gobernador@{}", ids::asentamiento(plaza_id)));
     let c = h.contrato.expect("tiene contrato");
-    assert_eq!((c.mercenario_id.as_str(), c.faccion_id.as_str(), c.trabajo.as_str(), c.plazo_dias), (ids::heroe(bot).as_str(), "f-1", "defender", Some(3)));
-    assert_eq!((c.asentamiento_id, c.objetivo), (Some(as_.clone()), plaza(plaza_id)));
+    assert_eq!((c.mercenario_id.as_str(), c.faccion_id.as_str(), c.trabajo.as_str(), c.plazo_dias), (ids::heroe(bot).as_str(), "f-1", "temporal", Some(3)));
+    assert_eq!((c.asentamiento_id, c.objetivo), (Some(as_.clone()), faccion(1)));
     assert_eq!((c.firmado_por_id, c.puesto_firma.as_str(), c.firmado_en_ms, c.vence_en_ms), (ids::heroe(gob), puesto.as_str(), t, Some(t + duracion(3))));
     assert_eq!((c.campamento_base_id, c.fin_aplazado, c.renombre), (ids::campamento(0), None, mc::contrato(&e.n, bot).unwrap().renombre));
-    // La orden inicial la da quien firma, pero sin cargo: cualquier cargo que alcance el contrato la sustituye.
-    let o = c.orden.expect("nace con su orden");
-    assert_eq!((o.tipo.as_str(), o.objetivo, o.dada_por_id, o.puesto), ("guardar", plaza(plaza_id), ids::heroe(gob), None));
-    assert_eq!((o.dada_en_ms, o.vence_en_ms, o.contra_faccion_id, o.unido), (t, None, None, false));
+    // Un temporal nace sin orden: la da después quien alcance el contrato.
+    assert_eq!(c.orden, None);
 
     // La ficha, con lo que falta para el siguiente rango y para el grado siguiente de cada medalla.
     let f = h.ficha_mercenario.expect("la ficha");
@@ -185,14 +183,14 @@ fn un_heroe_sin_ficha_no_lleva_nada_de_mercenario() {
 fn el_publico_ve_la_marca_el_rango_y_el_grado_de_las_medallas_pero_ni_el_historial_ni_el_contrato() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let (bot, plaza_id) = (e.bot("bot-1"), e.plaza);
+    let bot = e.bot("bot-1");
 
     // En el tablón, sin contrato: ya tiene ficha pública y todavía no marca.
     let h = vista::heroe_publico(&e.n, bot);
     assert_eq!((h.contrato, h.contratado), (None, None));
     assert!(h.ficha_mercenario.is_some());
 
-    e.contratar(bot, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(1));
+    e.contratar(bot, Trabajo::Temporal, Some(1));
     let h = vista::heroe_publico(&e.n, bot);
     assert_eq!((h.contrato, h.contratado.as_deref()), (None, Some("temporal")), "el contrato es del mercenario y de su Facción");
     let f = h.ficha_mercenario.expect("la ficha pública");
@@ -210,15 +208,15 @@ fn los_ciudadanos_ven_los_contratos_de_la_faccion_y_la_marca_de_cada_miembro() {
     let mut e = E::nuevo(m);
     let (temporal, permanente, rey, plaza_id) = (e.bot("bot-1"), e.bot("bot-2"), e.rey, e.plaza);
     assert!(interior::asentamiento(&e.n, plaza_id).unwrap().contratos.is_empty());
-    e.contratar(temporal, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(3));
-    e.contratar(permanente, Trabajo::Permanente, Objetivo::Faccion(1), None);
+    e.contratar(temporal, Trabajo::Temporal, Some(3));
+    e.contratar(permanente, Trabajo::Permanente, None);
 
     // Los contratos cuelgan de la plaza: los ve quien está dentro (el interior), el ciudadano de fuera (su plaza propia) y la administración.
     let f = propios::faccion(&e.n, 1);
     let de_la_plaza = [interior::asentamiento(&e.n, plaza_id).unwrap(), plaza_propia(&e.n, Some(rey), plaza_id)];
     for a in &de_la_plaza {
         let contratos: Vec<(String, &str, Option<u32>)> = a.contratos.iter().map(|c| (c.mercenario_id.clone(), c.trabajo.as_str(), c.plazo_dias)).collect();
-        assert_eq!(contratos, [(ids::heroe(temporal), "defender", Some(3)), (ids::heroe(permanente), "permanente", None)]);
+        assert_eq!(contratos, [(ids::heroe(temporal), "temporal", Some(3)), (ids::heroe(permanente), "permanente", None)]);
         assert!(a.contratos.iter().all(|c| c.asentamiento_id.as_deref() == Some(ids::asentamiento(plaza_id).as_str())), "los dos cuelgan de la plaza, ninguno de la Facción entera");
     }
     let marca = |h: u64| f.miembros.iter().find(|x| x.heroe_id == ids::heroe(h)).unwrap_or_else(|| panic!("{h} es miembro")).marca.as_deref();
@@ -231,11 +229,31 @@ fn los_ciudadanos_ven_los_contratos_de_la_faccion_y_la_marca_de_cada_miembro() {
 }
 
 #[test]
+fn el_pool_de_la_plaza_lleva_donde_esta_cada_mercenario_y_moverlo_toca_la_plaza() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (defensor, rey, plaza_id) = (e.bot("bot-1"), e.rey, e.plaza);
+    e.contratar(defensor, Trabajo::Temporal, Some(1));
+    let donde = |n: &Nucleo| -> Vec<Option<pb::UbicacionHeroe>> {
+        [interior::asentamiento(n, plaza_id).unwrap(), plaza_propia(n, Some(rey), plaza_id)].into_iter().map(|a| a.contratos.into_iter().next().expect("el contrato").ubicacion).collect()
+    };
+    let suya = su_heroe(&e.n, defensor).ubicacion;
+    assert!(suya.is_some());
+    assert_eq!(donde(&e.n), [suya.clone(), suya], "dentro y desde fuera, donde está el mercenario");
+
+    // Moverlo vuelve a mandar la plaza (su interior y la plaza propia de la Facción).
+    mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: defensor, ubicacion: militar::presencia::Ubicacion::Mercenarios(1) });
+    assert_eq!(e.n.estado().asentamientos[&plaza_id].version, e.n.estado().version, "la plaza cambia en la versión en que se movió");
+    let ahora = Some(pb::UbicacionHeroe { donde: Some(pb::ubicacion_heroe::Donde::CampamentoId(ids::campamento(1))) });
+    assert_eq!(donde(&e.n), [ahora.clone(), ahora]);
+}
+
+#[test]
 fn un_marcado_recibe_la_faccion_de_quien_le_paga_en_su_forma_publica_y_un_ciudadano_la_entera() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let (bot, plaza_id, rey) = (e.bot("bot-1"), e.plaza, e.rey);
-    e.contratar(bot, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(3));
+    let (bot, rey) = (e.bot("bot-1"), e.rey);
+    e.contratar(bot, Trabajo::Temporal, Some(3));
 
     let cuerpos = |quien| propios::proyectar(&e.n, Espectador::Heroe(Some(quien)), Clase::Faccion, 1).existen.into_iter().map(|(_, _, c)| c).collect::<Vec<_>>();
     let marcado = cuerpos(bot);
@@ -250,12 +268,12 @@ fn un_marcado_recibe_la_faccion_de_quien_le_paga_en_su_forma_publica_y_un_ciudad
 fn el_directorio_no_cuenta_a_los_marcados() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let (bot, plaza_id) = (e.bot("bot-1"), e.plaza);
+    let bot = e.bot("bot-1");
     let ciudadanos = |n: &Nucleo| propios::directorio_facciones(n).into_iter().find(|f| f.id == "f-1").expect("la Facción 1").ciudadanos;
     let (antes, miembros) = (ciudadanos(&e.n), propios::faccion(&e.n, 1).miembros.len());
     assert_eq!(antes as usize, miembros);
 
-    e.contratar(bot, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(3));
+    e.contratar(bot, Trabajo::Temporal, Some(3));
     assert_eq!(propios::faccion(&e.n, 1).miembros.len(), miembros + 1, "el marcado es miembro de la Facción");
     assert_eq!(ciudadanos(&e.n), antes, "pero no cuenta en el directorio");
 }
@@ -266,8 +284,8 @@ fn el_directorio_no_cuenta_a_los_marcados() {
 fn la_entidad_del_objetivo_del_contrato_y_de_la_orden_llega_al_heroe_del_mercenario() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let (defensor, acompanante, escolta, permanente, atacante, libre) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"), e.bot("bot-4"), e.bot("bot-5"), e.bot("bot-6"));
-    let (plaza_id, ajena) = (e.plaza, e.ajena);
+    let (defensor, acompanante, escolta, permanente, libre) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"), e.bot("bot-4"), e.bot("bot-5"));
+    let (plaza_id, rey) = (e.plaza, e.rey);
     let t = e.n.ahora();
     let ejercito = e.n.crear_ejercito(t, "capi", 1, campamento(&m.0, 1), 500, 100_000).unwrap();
     // Una caravana comercial de la plaza necesita un Mercado en pie.
@@ -277,24 +295,24 @@ fn la_entidad_del_objetivo_del_contrato_y_de_la_orden_llega_al_heroe_del_mercena
     mc::ok(&mut e.n, "admin", Comando::AnadirEdificio { asentamiento: plaza_id, tipo: Tipo::Mercado });
     e.n.avanzar_hasta(t + 9 * 60 * MS_POR_MINUTO);
     let caravana = mc::ok(&mut e.n, "admin", Comando::CrearCaravana { asentamiento: plaza_id }).creadas[0];
-    mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
 
-    e.contratar(defensor, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(1));
-    e.contratar(acompanante, Trabajo::Acompanar, Objetivo::Ejercito(ejercito), Some(1));
-    e.contratar(escolta, Trabajo::Escoltar, Objetivo::Caravana(caravana), Some(1));
+    e.contratar(defensor, Trabajo::Temporal, Some(1));
+    e.contratar(acompanante, Trabajo::Temporal, Some(1));
+    e.contratar(escolta, Trabajo::Temporal, Some(1));
     // El permanente es de la Facción, pero su orden es guardar la plaza donde reside.
-    e.contratar(permanente, Trabajo::Permanente, Objetivo::Faccion(1), None);
-    e.contratar(atacante, Trabajo::Atacar, Objetivo::Plaza(ajena), Some(1));
+    e.contratar(permanente, Trabajo::Permanente, None);
+    // Nadie nace con orden: el Rey da a cada uno la suya, y de ella le llega la entidad.
+    for (quien, tipo, objetivo) in [(defensor, TipoOrden::Guardar, Objetivo::Plaza(plaza_id)), (acompanante, TipoOrden::Unirse, Objetivo::Ejercito(ejercito)), (escolta, TipoOrden::Guardar, Objetivo::Caravana(caravana)), (permanente, TipoOrden::Guardar, Objetivo::Plaza(plaza_id))] {
+        mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![quien], tipo, objetivo });
+    }
 
     let quienes = |clase, id| -> Vec<u64> {
         let de = audiencia::de(e.n.estado(), clase, id);
-        [defensor, acompanante, escolta, permanente, atacante, libre].into_iter().filter(|&h| de.contains(&Ambito::Heroe(h))).collect()
+        [defensor, acompanante, escolta, permanente, libre].into_iter().filter(|&h| de.contains(&Ambito::Heroe(h))).collect()
     };
     assert_eq!(quienes(Clase::Asentamiento, plaza_id), [defensor, permanente], "la plaza que defiende y la que guarda por su orden");
     assert_eq!(quienes(Clase::Ejercito, ejercito), [acompanante]);
     assert_eq!(quienes(Clase::Caravana, caravana), [escolta]);
-    // Lo ajeno no se le cuenta por el contrato: la plaza que ataca es de otra Facción y su ficha no es de su `HEROE` (Mercenarios_Por_Contrato §10: lo que ve de ella es lo que alcance su niebla).
-    assert!(quienes(Clase::Asentamiento, ajena).is_empty());
     // Y la Facción sigue recibiendo lo suyo.
     assert!(audiencia::de(e.n.estado(), Clase::Asentamiento, plaza_id).contains(&Ambito::Faccion(1)));
 
@@ -376,17 +394,17 @@ fn el_tablon_lleva_lo_que_tiene_puesto_el_ofrecido_y_se_pone_al_dia_cuando_se_ca
 fn el_tablon_cobra_lo_que_dice_y_el_contratado_sale_de_el() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let (rey, plaza_id) = (e.rey, e.plaza);
+    let rey = e.rey;
     let (con_tropa, permanente) = (e.bot("bot-1"), e.bot("bot-2"));
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: con_tropa, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
     let oferta = |n: &Nucleo, h: u64, plazo: Option<u32>| tablon(n, 0, Espectador::Admin).into_iter().find(|o| o.heroe_id == ids::heroe(h)).and_then(|o| o.tarifas.into_iter().find(|t| t.plazo_dias == plazo)).map(|t| t.oro);
 
     let (tres_dias, para_siempre) = (oferta(&e.n, con_tropa, Some(3)).unwrap(), oferta(&e.n, permanente, None).unwrap());
     let carro = mc::oro_del_carro(&e.n, rey);
-    e.contratar(con_tropa, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(3));
+    e.contratar(con_tropa, Trabajo::Temporal, Some(3));
     assert_eq!(carro - mc::oro_del_carro(&e.n, rey), tres_dias, "la firma cobra la tarifa del tablón");
     let carro = mc::oro_del_carro(&e.n, rey);
-    e.contratar(permanente, Trabajo::Permanente, Objetivo::Faccion(1), None);
+    e.contratar(permanente, Trabajo::Permanente, None);
     assert_eq!(carro - mc::oro_del_carro(&e.n, rey), para_siempre);
 
     assert!(!mc::ofrecido(&e.n, con_tropa) && !mc::ofrecido(&e.n, permanente), "el contratado ya no está ofrecido");
@@ -439,7 +457,7 @@ fn la_memoria_personal_del_marcado_no_pasa_a_la_faccion_y_sigue_creciendo_con_su
     assert!(suya(&e.n, bot, este) && !sabe(&e.n, 1, este) && !sabe(&e.n, 1, lejos));
 
     // Al firmar, su memoria personal no pasa a la de la Facción (a un ciudadano sí, al entrar en ella) y sigue siendo suya.
-    e.contratar(bot, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(7));
+    e.contratar(bot, Trabajo::Temporal, Some(7));
     assert!(suya(&e.n, bot, este), "conserva lo suyo");
     assert!(!sabe(&e.n, 1, este), "y no se lo da a la Facción");
 
@@ -526,8 +544,8 @@ fn el_tablon<'a>(cuerpos: &[&'a Cuerpo]) -> &'a [pb::OfertaMercenario] {
 async fn la_faccion_ve_el_contrato_en_su_plaza_y_al_marcado_entre_sus_miembros_sin_contarlo() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
-    let (bot, plaza_id, rey) = (e.bot("bot-1"), e.plaza, e.rey);
-    e.contratar(bot, Trabajo::Defender, Objetivo::Plaza(plaza_id), Some(3));
+    let (bot, rey, plaza_id) = (e.bot("bot-1"), e.rey, e.plaza);
+    e.contratar(bot, Trabajo::Temporal, Some(3));
     let (h_bot, h_rey, as_, camp) = (ids::heroe(bot), ids::heroe(rey), ids::asentamiento(plaza_id), ids::campamento(0));
     let w = arrancar_con(e.quieto().n).await;
 
@@ -559,8 +577,7 @@ async fn al_firmar_la_faccion_recibe_el_contrato_y_el_tablon_pierde_la_oferta() 
 
     let firma = orden::Cuerpo::ContratarMercenario(pb::OrdenContratarMercenario {
         mercenario_id: h_bot.clone(),
-        trabajo: "defender".into(),
-        objetivo: plaza(plaza_id),
+        trabajo: "temporal".into(),
         plazo_dias: Some(3),
         residencia_asentamiento_id: None,
         pagar_con: None,

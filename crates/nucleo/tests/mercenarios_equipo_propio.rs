@@ -6,7 +6,7 @@ mod comun;
 
 use comun::mercenarios as mc;
 use comun::real::M;
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::heroe::{experiencia_para_nivel, Controlador};
 use nucleo::{Comando, Nucleo};
 use objetos::datos::Hueco;
@@ -39,7 +39,7 @@ impl E {
         let cmd = mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano);
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: cmd, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });
         let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
-        let r = mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(plazo), None);
+        let r = mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Some(plazo), None);
         assert!(r.aceptada(), "{r:?}");
         let (n, _dir) = mc::retocado(m, &n, |s| {
             let (cat, mr) = (s.reglas.economia.militar.objetos.clone(), s.reglas.economia.militar.clone());

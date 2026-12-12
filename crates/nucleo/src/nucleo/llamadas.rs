@@ -53,7 +53,7 @@ impl Nucleo {
             return Err(rechazo(rechazos::NO_AUTORIZADO, "llamar a casa a una caravana es del Gobernador, el Tesorero o el Maestro de Caravanas de su plaza de origen"));
         }
         match k.estado {
-            EstadoCaravana::Disponible | EstadoCaravana::Preparando => Err(rechazo(rechazos::CARAVANA_YA_EN_CASA, "la caravana ya está en su origen")),
+            EstadoCaravana::Disponible | EstadoCaravana::EnTaller | EstadoCaravana::Preparando => Err(rechazo(rechazos::CARAVANA_YA_EN_CASA, "la caravana ya está en su origen")),
             EstadoCaravana::Esperando if k.en_casa() => Err(rechazo(rechazos::CARAVANA_YA_EN_CASA, "la caravana ya está en su origen")),
             EstadoCaravana::Aparcada => {
                 self.enviar_aparcada_al_origen(t, caravana, i, origen)?;

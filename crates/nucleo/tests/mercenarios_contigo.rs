@@ -36,7 +36,7 @@ fn con_rey_y_mercenario(m: &M) -> (Nucleo, u64, u64) {
     fundar(&mut n, "fundador", 1, sa);
     fundar(&mut n, "gus", 2, sb);
     let mercenario = *n.estado().contratos.ofertas.keys().find(|h| n.heroe(**h).unwrap().heroe.presencia.ubicacion == Ubicacion::Mercenarios(0)).unwrap();
-    let r = mc::contratar(&mut n, rey, mercenario, Trabajo::ServicioPersonal, Objetivo::Heroe(rey), Some(7), None);
+    let r = mc::contratar(&mut n, rey, mercenario, Trabajo::ServicioPersonal, Some(7), None);
     assert!(r.aceptada(), "{r:?}");
     (n, rey, mercenario)
 }
@@ -57,13 +57,15 @@ fn ordenar(n: &mut Nucleo, rey: u64, mercenario: u64, tipo: TipoOrden, objetivo:
     mc::ok(n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![mercenario], tipo, objetivo });
 }
 
-fn lejos(m: &M) -> Objetivo {
-    Objetivo::Punto(pisable(&m.0, campamento(&m.0, 0), 20_000, 0))
+/// Una orden que no es «Contigo»: guardar la plaza de la Facción del Rey.
+fn guardar_la_plaza(n: &Nucleo) -> Objetivo {
+    Objetivo::Plaza(n.estado().asentamientos.values().find(|a| a.faccion == 1).expect("la plaza del Rey").id)
 }
 
-/// La administración saca al mercenario de la columna de su comandante y lo lleva lejos; con una orden que no es «Contigo» para que no vuelva solo. Llega allí.
+/// La administración saca al mercenario de la columna de su comandante y lo lleva lejos; con una orden que no es «Contigo» para que no vuelva solo a su columna. Llega allí.
 fn alejar(n: &mut Nucleo, rey: u64, mercenario: u64, m: &M) {
-    ordenar(n, rey, mercenario, TipoOrden::IrA, lejos(m));
+    let plaza = guardar_la_plaza(n);
+    ordenar(n, rey, mercenario, TipoOrden::Guardar, plaza);
     mc::ok(n, "admin", Comando::SepararseDelEjercito { heroe: mercenario });
     let columna = n.estado().ejercito_de_heroe(mercenario).expect("sale en su columna");
     mc::ok(n, "admin", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, campamento(&m.0, 0), 20_000, 0) });

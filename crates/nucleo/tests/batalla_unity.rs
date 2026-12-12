@@ -657,6 +657,7 @@ impl Esc {
         self.ok(actor, Comando::ReservarCaravana { caravana: id, reservada: true });
         self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
         self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
+        self.ok(actor, Comando::TerminarCaravana { caravana: id });
         id
     }
 }
@@ -1011,7 +1012,7 @@ async fn quien_no_llega_a_conectarse_reabre_la_batalla_con_un_ticket_nuevo_para_
 /// La foto de un núcleo con un ticket de asedio congelado (plaza, edificios, recintos) y con un informe de inspección de una plaza vuelve igual; la de antes del cambio, no.
 fn la_foto_vuelve_igual(n: &Nucleo, m: &M) {
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN79");
+    assert_eq!(&bytes[..5], b"BAN83");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(false), &m.0.hash().to_string()).expect("la foto vuelve");
     assert_eq!(vuelta.serializar(), bytes);
 }

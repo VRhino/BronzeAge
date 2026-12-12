@@ -363,7 +363,11 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// pregunta al Líder) y las fundaciones pendientes de mudanza (`EstadoFundacion::pendientes`, tras los fondos de refundación: por columna, el plazo y la respuesta de cada
 /// fundador que reside en una plaza), con sus plazos `SucesoMilitar::{CaducaLlamada, VenceMudanza}` en la cola (2026-12-11). `Asentamiento::fundadores` ya no se vacía al mudarse.
 /// BAN78 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN79";
+/// BAN80: BAN79 con los mercenarios sin orden (2026-12-12): `Trabajo` pasa a temporal, permanente y servicio personal; `TipoOrden` sin «ir a»; la orden ya no lleva `contra`; el
+/// objetivo ya no puede ser un punto; las medallas ya no llevan Asaltante. BAN79 y anteriores ya no se leen.
+/// BAN81: BAN80 con la caravana en taller (2026-12-12): `EstadoCaravana` gana `EnTaller` (8).
+/// BAN83: BAN82 con el héroe que propuso cada trueque (2026-12-12, al final de cada acuerdo). BAN82 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN83";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -1633,10 +1637,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN79`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN83`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN79): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN83): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));

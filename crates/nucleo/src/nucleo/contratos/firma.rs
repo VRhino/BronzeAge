@@ -11,8 +11,7 @@
 use super::*;
 use crate::codec_contratos::trabajo_a_u8;
 use crate::comando::PagarCon;
-use crate::estado_militar::Relacion;
-use ::mercenarios::contrato::{ambito_de, duracion, gestiona, objetivo_valido, orden_inicial, puesto_para_firmar, renombre_del_plazo, tarifa_en_monedas, ErrorFirma};
+use ::mercenarios::contrato::{ambito_de, duracion, gestiona, orden_inicial, puesto_para_firmar, renombre_del_plazo, tarifa_en_monedas, ErrorFirma};
 use ::mercenarios::lealtad::{con_descuento, Suma};
 use ::mercenarios::{Ambito, Contrato, Situacion};
 use asentamiento::Recurso;
@@ -26,9 +25,8 @@ use politica::Marca;
 fn rechazo_de_firma(e: ErrorFirma, v: u64) -> Respuesta {
     use rechazos::*;
     let (codigo, mensaje) = match e {
-        ErrorFirma::ObjetivoInvalido => (MERCENARIO_OBJETIVO_INVALIDO, "el objetivo no es de una clase que admita ese trabajo o no vale para él"),
         ErrorFirma::PlazoInvalido => (MERCENARIO_PLAZO_INVALIDO, "el temporal lleva uno de los plazos de la tabla y el permanente, ninguno"),
-        ErrorFirma::SinAlcance => (MERCENARIO_SIN_ALCANCE, "ninguno de tus cargos puede firmar ese trabajo sobre ese objetivo"),
+        ErrorFirma::SinAlcance => (MERCENARIO_SIN_ALCANCE, "ninguno de tus cargos puede firmar ese trabajo"),
         ErrorFirma::SinPlaza => (MERCENARIOS_SIN_PLAZA, "el Rey y el Embajador firman por la plaza donde residen: has de residir en una plaza de tu Facción"),
     };
     Respuesta::rechazo(codigo, mensaje, v)
@@ -37,11 +35,9 @@ fn rechazo_de_firma(e: ErrorFirma, v: u64) -> Respuesta {
 impl Nucleo {
     // ───────────────────────────── Consultas ─────────────────────────────
 
-    /// Lo que las reglas puras necesitan saber de `o` para la Facción `faccion`, que firma u ordena (§3, §6.5), si la tiene (un comandante sin Facción manda su Séquito). `None` si el objetivo no existe.
-    /// Los bandidos solo dicen en cuáles de las plazas de esa Facción caen en su zona: son las únicas que importan a quien manda.
-    pub(super) fn situacion(&self, faccion: Option<u32>, o: &Objetivo) -> Option<Situacion> {
-        let en_guerra = |duena: u32| faccion.is_some_and(|f| self.estado.relacion(f, duena) == Some(Relacion::Guerra));
-        let de = |duena: u32, plaza: u64| Situacion { duena: Some(duena), plaza: Some(plaza), en_guerra: en_guerra(duena), ..Situacion::default() };
+    /// Lo que las reglas puras necesitan saber de `o` (§6.1, §6.5). `None` si el objetivo no existe.
+    pub(super) fn situacion(&self, o: &Objetivo) -> Option<Situacion> {
+        let de = |duena: u32, plaza: u64| Situacion { duena: Some(duena), plaza: Some(plaza), ..Situacion::default() };
         let de_la_plaza = |plaza: u64| self.estado.asentamientos.get(&plaza).map(|a| de(a.faccion, plaza));
         match *o {
             Objetivo::Plaza(id) => de_la_plaza(id),
@@ -49,22 +45,17 @@ impl Nucleo {
             // Unas ruinas de ciudadela sin dueño existen, pero no son de nadie.
             Objetivo::Avanzada(id) => Some(self.avanzada(id)?.0.and_then(de_la_plaza).unwrap_or_default()),
             Objetivo::Caravana(id) => de_la_plaza(u64::from(self.caravana(id)?.origen)),
-            Objetivo::Bandidos(id) => {
-                let donde = self.campamento_de_bandidos(id)?.posicion;
-                let plazas = faccion.into_iter().flat_map(|f| self.plazas_de(f));
-                Some(Situacion { en_zona_de: plazas.filter(|a| self.en_zona(a.id, donde)).map(|a| a.id).collect(), ..Situacion::default() })
-            }
+            Objetivo::Bandidos(id) => self.campamento_de_bandidos(id).map(|_| Situacion::default()),
             Objetivo::Ejercito(id) => {
                 let e = self.ejercito(id).filter(|e| Self::es_ejercito(e))?;
-                Some(Situacion { duena: e.columna.faccion, en_guerra: e.columna.faccion.is_some_and(en_guerra), cabeza: Some(e.columna.lider), ..Situacion::default() })
+                Some(Situacion { duena: e.columna.faccion, cabeza: Some(e.columna.lider), ..Situacion::default() })
             }
             Objetivo::Convocatoria(id) => {
                 let c = self.convocatoria(id)?;
-                Some(Situacion { duena: Some(c.faccion), en_guerra: en_guerra(c.faccion), cabeza: Some(c.lider), ..Situacion::default() })
+                Some(Situacion { duena: Some(c.faccion), cabeza: Some(c.lider), ..Situacion::default() })
             }
             Objetivo::Faccion(id) => self.faccion(id).map(|_| Situacion { duena: Some(id), ..Situacion::default() }),
             Objetivo::Heroe(id) => self.heroe(id).map(|_| Situacion::default()),
-            Objetivo::Punto(_) => Some(Situacion::default()),
         }
     }
 
@@ -202,8 +193,8 @@ impl Nucleo {
     // ───────────────────────────── Órdenes ─────────────────────────────
 
     /// `contratar_mercenario` (§3, §5): un cargo de una Facción humana contrata, en persona y pagando con el oro de su carro o de su almacén personal, o con sus monedas ([`Nucleo::bolsa_en_campamento`]), a
-    /// un mercenario del tablón de un campamento. El mercenario entra en la Facción con su marca, con la orden inicial de su trabajo; el permanente pasa a residir en la plaza `residencia`, sin cooldown. Un jugador, con o sin Facción o cargo,
-    /// contrata para sí con `servicio_personal` sobre sí mismo (Mercenarios_Por_Contrato §3.4): entra en su Séquito, con la marca `sequito` en su Facción si tiene una, y su orden inicial es `unirse` a él.
+    /// un mercenario del tablón de un campamento. El mercenario entra en la Facción con su marca, sin orden (disponible) salvo el del Séquito, que entra con la inicial de su trabajo; el permanente pasa a residir en la plaza `residencia`, sin cooldown. Un jugador, con o sin Facción o cargo,
+    /// contrata para sí con `servicio_personal` (Mercenarios_Por_Contrato §3.4): entra en su Séquito, con la marca `sequito` en su Facción si tiene una, y su orden inicial es `unirse` a él.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn contratar_mercenario(
         &mut self,
@@ -212,7 +203,6 @@ impl Nucleo {
         heroe: u64,
         mercenario: u64,
         trabajo: Trabajo,
-        objetivo: Objetivo,
         plazo: Option<u8>,
         residencia: Option<u64>,
         pagar_con: Option<PagarCon>,
@@ -257,15 +247,10 @@ impl Nucleo {
             (_, Some(_)) => return Err(rechazo(MERCENARIO_OBJETIVO_INVALIDO, "solo el permanente reside en una plaza")),
             (_, None) => None,
         };
-        // El objetivo existe, vale para ese trabajo, y alguno de sus cargos alcanza a firmarlo. El Séquito no pide cargo: su objetivo es el propio comandante.
-        let (puesto, duena) = match contratante {
-            Contratante::Faccion(faccion) => {
-                let s = self.situacion(Some(faccion), &objetivo).ok_or_else(|| rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el objetivo no existe"))?;
-                objetivo_valido(&d, trabajo, &objetivo, faccion, &s).map_err(|e| rechazo_de_firma(e, v))?;
-                (Some(puesto_para_firmar(trabajo, &objetivo, &s, &self.puestos_de(heroe), heroe).map_err(|e| rechazo_de_firma(e, v))?), s.duena)
-            }
-            Contratante::Heroe(_) if objetivo == Objetivo::Heroe(heroe) => (None, None),
-            Contratante::Heroe(_) => return Err(rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el Séquito sirve a su comandante: el objetivo es quien contrata")),
+        // Sin objetivo que elegir: el temporal y el permanente son de la Facción, y el Séquito sirve a su comandante. Alguno de sus cargos ha de alcanzar a firmarlo; el Séquito no pide cargo.
+        let (objetivo, puesto) = match contratante {
+            Contratante::Faccion(faccion) => (Objetivo::Faccion(faccion), Some(puesto_para_firmar(trabajo, &self.puestos_de(heroe)).map_err(|e| rechazo_de_firma(e, v))?)),
+            Contratante::Heroe(_) => (Objetivo::Heroe(heroe), None),
         };
         // De qué cuelga: el Séquito es personal; el permanente, de la plaza donde reside; el resto, de la plaza de su cargo local o, si firma el Rey o el Embajador, de la plaza donde ellos residen.
         let ambito = match (puesto, residencia) {
@@ -329,7 +314,7 @@ impl Nucleo {
             retenido_hasta: None,
             juramentado: false,
         };
-        contrato.orden = orden_inicial(&d, &contrato, residencia, duena, t);
+        contrato.orden = orden_inicial(&d, &contrato, t);
         if let Some(vence) = contrato.vence {
             self.citar_contrato(mercenario, SucesoContrato::Vence, vence);
             if contrato.es_personal() {
@@ -407,11 +392,8 @@ impl Nucleo {
         if c.trabajo == Trabajo::Permanente || c.juramentado {
             return Err(rechazo(MERCENARIO_TIPO_DE_CONTRATO, "solo se prorroga un contrato temporal: el permanente y el juramentado no vencen"));
         }
-        if c.faccion().is_some() {
-            self.situacion(c.faccion(), &c.objetivo).ok_or_else(|| rechazo(MERCENARIO_OBJETIVO_INVALIDO, "el objetivo del contrato ya no existe"))?;
-            if !gestiona(&self.puestos_de(heroe), &c) {
-                return Err(rechazo(MERCENARIO_SIN_ALCANCE, "solo el Rey, el Embajador y los cargos de la plaza del contrato lo prorrogan"));
-            }
+        if c.faccion().is_some() && !gestiona(&self.puestos_de(heroe), &c) {
+            return Err(rechazo(MERCENARIO_SIN_ALCANCE, "solo el Rey, el Embajador y los cargos de la plaza del contrato lo prorrogan"));
         }
         let renombre = renombre_del_plazo(&d, c.trabajo, Some(plazo)).map_err(|e| rechazo_de_firma(e, v))?;
         let bolsa = self.bolsa_de_renovacion(t, heroe, &c, pagar_con)?;

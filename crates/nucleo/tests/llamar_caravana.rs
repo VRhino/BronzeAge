@@ -181,6 +181,7 @@ fn caso_sobre(mut n: Nucleo, m: &M) -> Caso {
     k.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
     k.ok("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
     k.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: Animal::Buey });
+    k.ok("ana", Comando::TerminarCaravana { caravana: c });
     let (t, p) = (k.n.ahora(), k.n.estado().asentamientos[&a].posicion);
     k.columna = k.n.crear_ejercito(t, "ana", 1, Punto::new(p.x + 1_000, p.y), 500, 100_000).unwrap();
     k.lider = k.n.ejercito(k.columna).unwrap().columna.lider;
@@ -355,6 +356,7 @@ fn rechazos_de_llamar_a_casa() {
     // En una ruta: sale ya hacia la otra plaza con un carro.
     k.ok("ana", Comando::AnadirCarro { caravana: libre, tipo: TipoCarro::Basico });
     k.ok("ana", Comando::AnadirAnimal { caravana: libre, carro: 0, animal: Animal::Buey });
+    k.ok("ana", Comando::TerminarCaravana { caravana: libre });
     k.ok("ana", Comando::PrepararCaravana { caravana: libre, destino: b, carga: vec![(Cobre, 5_000)], salir_en: None, escolta: None });
     assert_eq!(k.n.caravana(libre).unwrap().estado, EstadoCaravana::EnTransito);
     assert_eq!(k.no("ana", Comando::LlamarCaravanaACasa { heroe: gobernador, caravana: libre }), rechazos::CARAVANA_EN_RUTA);

@@ -53,7 +53,7 @@ impl Nucleo {
             Objetivo::Caravana(x) => k.caravanas.contains(&x),
             Objetivo::Bandidos(x) => k.campamento.is_some_and(|c| u64::from(c) == x),
             Objetivo::Ejercito(x) => return k.ejercitos.contains(&x).then(|| self.ejercito(x)).flatten().and_then(|e| e.columna.participantes.iter().find_map(|p| b.lado_de(p.heroe))),
-            Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Heroe(_) | Objetivo::Punto(_) => false,
+            Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Heroe(_) => false,
         };
         atacado.then_some(Lado::Defensor)
     }
@@ -74,15 +74,19 @@ impl Nucleo {
         Respuesta::rechazo(rechazos::MERCENARIO_SIN_ORDEN, "un mercenario contratado solo hace eso con la orden que se lo permite", self.estado.version)
     }
 
-    /// `UnirseABatalla` de un marcado (decisión 12): con `guardar(x)` solo en el bando que defiende `x`, y con `atacar(x)` solo en el que lo ataca. El bando que le tocaría lo dice
+    /// `UnirseABatalla` de un marcado (decisión 12): con `guardar(x)` solo en el bando que defiende `x`, y con `atacar(x)` solo en el que lo ataca; sin orden, el disponible de una plaza solo en el que defiende la suya. El bando que le tocaría lo dice
     /// [`Nucleo::elegibilidad`]; si no le toca ninguno, o la batalla no existe, lo rechaza la orden misma.
     fn pide_orden_en_batalla(&self, t: Instante, heroe: u64, batalla: u64, pedido: Option<Lado>) -> Option<Respuesta> {
         let contrato = self.estado.contratos.contratos.get(&heroe)?;
-        let Some(orden) = contrato.orden.as_ref().filter(|o| matches!(o.tipo, TipoOrden::Guardar | TipoOrden::Atacar)) else { return Some(self.rechazo_sin_orden()) };
+        let (tipo, objetivo) = match contrato.orden.as_ref() {
+            Some(o) if matches!(o.tipo, TipoOrden::Guardar | TipoOrden::Atacar) => (o.tipo, o.objetivo),
+            Some(_) => return Some(self.rechazo_sin_orden()),
+            None => (TipoOrden::Guardar, Objetivo::Plaza(contrato.disponible_en()?)),
+        };
         let b = self.batalla(batalla).filter(|b| b.activa(t))?;
         let (lado, ..) = self.elegibilidad(t, heroe, b, pedido).ok()?;
-        let de_x = self.lado_del_objetivo(b, &orden.objetivo);
-        let con_x = if orden.tipo == TipoOrden::Guardar { de_x } else { de_x.map(Lado::otro) };
+        let de_x = self.lado_del_objetivo(b, &objetivo);
+        let con_x = if tipo == TipoOrden::Guardar { de_x } else { de_x.map(Lado::otro) };
         (con_x != Some(lado)).then(|| self.rechazo_sin_orden())
     }
 
@@ -157,6 +161,7 @@ impl Nucleo {
             | Comando::ProponerTrueque { .. }
             | Comando::AceptarTrueque { .. }
             | Comando::RechazarTrueque { .. }
+            | Comando::RetirarTrueque { .. }
             | Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::ComerciarEnPlaza { .. }
@@ -168,6 +173,8 @@ impl Nucleo {
             | Comando::AsignarCarroLibre { .. }
             | Comando::DestruirCarroLibre { .. }
             | Comando::DisolverCaravana { .. }
+            | Comando::LlevarCaravanaAlTaller { .. }
+            | Comando::TerminarCaravana { .. }
             | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
@@ -330,6 +337,7 @@ impl Nucleo {
             | Comando::ContratarMercenario { .. }
             | Comando::ProrrogarContrato { .. }
             | Comando::OrdenarMercenario { .. }
+            | Comando::TerminarOrdenMercenario { .. }
             | Comando::MudarMercenario { .. }
             | Comando::PriorizarSequito { .. }
             | Comando::DespedirMercenario { .. }

@@ -1,7 +1,7 @@
 //! La progresión del mercenario sobre su [`Ficha`](crate::Ficha) (diseño §8.2, §8.3 y §9): renombre, rangos y premios, medallas, licencia y valoración.
 
 use crate::datos::Datos;
-use crate::tipos::{Ficha, Medalla, Objetivo};
+use crate::tipos::{Ficha, Medalla};
 
 impl Ficha {
     /// Suma renombre y devuelve, en orden, los rangos nuevos que alcanza (§8.3). Cada uno da una escuadra de premio: la ficha nace en el rango 1, así que todo rango nuevo
@@ -53,19 +53,9 @@ impl Ficha {
     }
 }
 
-/// Renombre de cumplir una orden `atacar` ganando el ataque (§8.2): bandidos, por el nivel del campamento (`nivel_bandidos`; sin nivel no dan nada); el resto de lo que se
-/// puede atacar, la cifra fija de su clase. Lo que no se ataca (convocatoria, Facción, punto) no da nada.
-pub fn renombre_de_ataque(d: &Datos, objetivo: &Objetivo, nivel_bandidos: Option<u8>) -> u32 {
-    let cifras = &d.renombre.atacar;
-    match objetivo {
-        Objetivo::Bandidos(_) => cifras.bandidos_por_nivel * u32::from(nivel_bandidos.unwrap_or(0)),
-        Objetivo::Ejercito(_) => cifras.ejercito,
-        Objetivo::Caravana(_) => cifras.caravana,
-        Objetivo::Pueblo(_) => cifras.pueblo,
-        Objetivo::Avanzada(_) => cifras.avanzada,
-        Objetivo::Plaza(_) => cifras.plaza,
-        Objetivo::Convocatoria(_) | Objetivo::Faccion(_) | Objetivo::Heroe(_) | Objetivo::Punto(_) => 0,
-    }
+/// Renombre de cumplir una orden `atacar` a unos bandidos ganando el ataque (§8.2): por el nivel del campamento (`nivel_bandidos`; sin nivel no dan nada).
+pub fn renombre_de_ataque(d: &Datos, nivel_bandidos: Option<u8>) -> u32 {
+    d.renombre.atacar_bandidos_por_nivel * u32::from(nivel_bandidos.unwrap_or(0))
 }
 
 /// Lo que suma una buena valoración sobre lo apuntado del contrato: `buenaPct` menos el 100 % que ya tiene, redondeado hacia abajo (§8.2, duda 2). Nunca resta.
@@ -92,8 +82,7 @@ pub fn orden_de_reparto(pesos: [u32; 4], repartidos: [i64; 4]) -> Vec<usize> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::datos::{RenombreAtaque, ReglasRenombre};
-    use base::Punto;
+    use crate::datos::ReglasRenombre;
 
     /// El renombre con el que se alcanza el rango `n` (el 2 en adelante).
     fn umbral_de_rango(d: &Datos, n: u8) -> u32 {
@@ -239,28 +228,11 @@ mod pruebas {
     }
 
     #[test]
-    fn cada_clase_de_ataque_da_su_cifra_y_los_bandidos_la_multiplican_por_nivel() {
-        // Cifras distintas entre sí para que confundir dos clases se note.
-        let atacar = RenombreAtaque { bandidos_por_nivel: 2, ejercito: 3, caravana: 5, pueblo: 7, avanzada: 11, plaza: 13 };
-        let d = Datos { renombre: ReglasRenombre { atacar, ..Datos::cargar().renombre }, ..Datos::cargar() };
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Bandidos(1), Some(1)), 2);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Bandidos(1), Some(4)), 8);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Bandidos(1), None), 0);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Ejercito(1), None), 3);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Caravana(1), None), 5);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Pueblo(1), None), 7);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Avanzada(1), None), 11);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Plaza(1), None), 13);
-        // El nivel de unos bandidos no cuenta para nada que no sean bandidos.
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Plaza(1), Some(9)), 13);
-    }
-
-    #[test]
-    fn lo_que_no_se_ataca_no_da_renombre_de_ataque() {
-        let d = Datos::cargar();
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Convocatoria(1), None), 0);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Faccion(1), None), 0);
-        assert_eq!(renombre_de_ataque(&d, &Objetivo::Punto(Punto { x: 0, y: 0 }), None), 0);
+    fn los_bandidos_dan_la_cifra_por_nivel_de_su_campamento() {
+        let d = Datos { renombre: ReglasRenombre { atacar_bandidos_por_nivel: 2, ..Datos::cargar().renombre }, ..Datos::cargar() };
+        assert_eq!(renombre_de_ataque(&d, Some(1)), 2);
+        assert_eq!(renombre_de_ataque(&d, Some(4)), 8);
+        assert_eq!(renombre_de_ataque(&d, None), 0);
     }
 
     #[test]

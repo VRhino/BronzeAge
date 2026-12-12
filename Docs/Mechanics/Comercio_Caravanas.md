@@ -31,7 +31,7 @@ peajes, red de caminos) y lo que ocurre con todo ello cuando una plaza cae en ru
 > **Implementado en Rust (2026-10-19, fase 3B-1: la parte estática del comercio).** Las reglas puras son el crate `crates/comercio` (fase 3A); su integración en `crates/nucleo`:
 > - `estado_comercio.rs` (`Estado.comercio`: trueques, libro de órdenes con su historial, flota, reputación por Facción, `ultimaCaravanaCreadaEn` por plaza, contadores de ids, y —provisionales— el carro de cada columna y las caravanas adjuntas), `codec_comercio.rs` (serialización para el hash y las fotos; formato **`BAN5`**, `BAN4` se rechaza) y `nucleo/mercado.rs` y `nucleo/flota.rs` (órdenes, plazos, consultas y cierres). **La huella de las reglas de las fotos incluye los bloques de parámetros de `Comercio_Caravanas.md`, `Tecnologia_Aedas.md` y `Movimiento_Ejercitos.md`.**
 > - **Plazos como eventos** `Carga::Comercio` de prioridad 6: caducidad de un trueque (`propuesto` sin contestar → `expirado` sin penalizar; `activo` → vence y penaliza a cada lado en proporción a lo no entregado, solo entre Facciones distintas), caducidad de una orden de mercado y fin de la preparación de una caravana (de momento solo se registra: `comercio.preparacion_terminada`). Cada entidad lleva su propia generación (clave con etiqueta en los bits altos), y contestar, cancelar o cerrar invalida el plazo. **Orden dentro del mismo instante** (la cola solo ordena por prioridad): llegadas, fin de preparación, caducidades y reparto; un evento de rango `r` se reprograma `r` veces en ese instante, de modo que sale detrás de los que ya estaban. La reputación (`Carga::Reputacion`, prioridad 9) reprograma su cita tras cada cambio: cruce del 0 (reancla) o salida del umbral `-40`.
-> - **Órdenes** (`Comando`, códigos 21-40; cada rechazo lleva un código estable en `rechazos`): `ProponerTrueque`, `AceptarTrueque`, `RechazarTrueque`, `ColocarOrdenMercado`, `CancelarOrdenMercado`, `ComerciarEnPlaza`, `CrearCaravana`, `AnadirCarro`, `AnadirAnimal`, `MoverCarro`, `ReservarCaravana`, `PrepararCaravana`, `CancelarCaravana`, `MoverCargaAparcada`, `EnviarCaravanaAlOrigen`, `EntregarDeCaravana` (§4.5) y, como andamiaje de administración, `DarRecursos` y `DarSuministro` (`AdjuntarCaravana` y `AparcarCaravana` pasaron a ser órdenes reales en la fase 3B-2). **Autorización provisional**: la administración o el propietario de una columna de la Facción de la plaza (en el trueque, la del lado al que le toca); los cargos, la residencia y la presencia vendrán del sistema de héroes y residentes.
+> - **Órdenes** (`Comando`, códigos 21-40; cada rechazo lleva un código estable en `rechazos`): `ProponerTrueque`, `AceptarTrueque`, `RechazarTrueque`, `RetirarTrueque` (2026-12-12, extendido 206/63), `ColocarOrdenMercado`, `CancelarOrdenMercado`, `ComerciarEnPlaza`, `CrearCaravana`, `AnadirCarro`, `AnadirAnimal`, `MoverCarro`, `ReservarCaravana`, `PrepararCaravana`, `CancelarCaravana`, `MoverCargaAparcada`, `EnviarCaravanaAlOrigen`, `EntregarDeCaravana` (§4.5) y, como andamiaje de administración, `DarRecursos` y `DarSuministro` (`AdjuntarCaravana` y `AparcarCaravana` pasaron a ser órdenes reales en la fase 3B-2). **Autorización provisional**: la administración o el propietario de una columna de la Facción de la plaza (en el trueque, la del lado al que le toca); los cargos, la residencia y la presencia vendrán del sistema de héroes y residentes.
 > - **Contra el almacén real**: el mostrador, los carros, los animales, la carga de `prepararCaravana` y su cancelación (reingreso topado por la capacidad), la carga de una aparcada y la entrega mueven el almacén de la plaza; **el oro solo cambia por lo que el diseño acuña (la comisión de la entrega) o destruye (los animales, lo que no cabe, una caravana perdida)**: el recargo por mala reputación sale del oro del origen y entra en el del destino, y la comisión del mostrador se queda en la plaza. Los **cupos** de la flota salen del Mercado activo y de las políticas de la plaza (`FactoresPolitica`).
 > - **Ruina y conquista** (§10): `arruinar` llama a `comercio::ruina::cerrar_dependientes` y aplica el resultado (trueques `expirado` sin penalizar con `trueque_cancelado` a la socia, caravanas de la flota perdidas, las que iban a la plaza vuelven con su carga, las aparcadas se destruyen, órdenes borradas). `Nucleo::cerrar_comercio_por_conquista` hace lo de la conquista: la flota pasa con la plaza, los trueques se anulan igual y las que iban hacia ella regresan, y las aparcadas en ella se destruyen; el sistema militar la llamará.
 > - **Consultas**: `acuerdo`, `acuerdos_de`, `libro_ordenes`, `escaparate(plaza, presente)`, `flota_de`, `caravana`, `reputacion`, `suministro`, `cupos_de_flota`. `Nucleo::entregar_contenido` es el gancho de la llegada de una caravana (§4.4) con el que las pruebas entregan una carga sin esperar al viaje (el evento de llegada de la fase 3B-2 usa las mismas piezas).
@@ -93,7 +93,7 @@ Una caravana es un contenedor de **carros** (cada uno con a lo sumo un animal) y
 | `destinoAsentamientoId` | El destino de la entrega. **Se conserva durante el regreso** (§6.4): el destino ya entregado sigue siendo `destino`. |
 | `contenido` | Lo que lleva, `recurso → cantidad`. |
 | `carros[]` | `{tipoCarro: 'basico'\|'reforzado', animal?: 'buey'\|'caballo'\|'camello'}`. Siempre presente en una comercial. |
-| `estado` | `disponible` (parada en su origen, sin asignar) · `preparando` (lanzada a mano, esperando en el origen) · `en_transito` (hacia el destino) · `retornando` (de vuelta) · `adjunta` (enganchada a un ejército) · `aparcada` (dejada en una plaza de su Facción) · `esperando` (Rust: con encargo, dentro de su origen o de su destino, §5.8.4). |
+| `estado` | `en_taller` (Rust, 2026-12-12: recién creada o llevada al taller de su origen; ahí se arma y nada más la usa, §5.3c) · `disponible` (parada en su origen, sin asignar) · `preparando` (lanzada a mano, esperando en el origen) · `en_transito` (hacia el destino) · `retornando` (de vuelta) · `adjunta` (enganchada a un ejército) · `aparcada` (dejada en una plaza de su Facción) · `esperando` (Rust: con encargo, dentro de su origen o de su destino, §5.8.4). |
 | `ruta`, `progreso`, `posicionActual`, `peajes[]` | La polilínea calculada al lanzar, el avance `0..1` sobre su longitud, y los pasos forzados por ciudades ajenas que aún no ha cruzado (`{asentamientoId, progreso}`). |
 | `origenAcuerdoId`, `ladoAcuerdo` | Solo en el reparto automático: a qué trueque y a qué lado sirve. |
 | `preparaHasta` | Solo en `preparando`: el instante en que sale. |
@@ -217,12 +217,13 @@ Condiciones del motor: A ≠ B; los dos asentamientos existen; las líneas cumpl
 contador de la sesión. **Una plaza tiene como mucho `TRUEQUE.maxPropuestosPorPlaza` (50) trueques propuestos sin contestar** (decisión del autor del 2026-11-29; `trueque.demasiados`): sin tope, un cargo o un bot que se repite llenaba el mundo de propuestas. **No se comprueba** ni Mercado, ni stock, ni relación política entre las Facciones, ni que sean de Facciones distintas: se puede proponer a cualquiera, y consigo mismo (entre dos
 plazas propias). Autoriza el comando: el Tesorero o el Gobernador del asentamiento A, residente y dentro (decidido el 2026-10-12; ver §11; el «basta residir» de TypeScript queda superado).
 
-### 4.2 Contestar (`aceptarTrueque`, `rechazarTrueque`)
+### 4.2 Contestar (`aceptarTrueque`, `rechazarTrueque`) o retirar (`retirarTrueque`)
 
 Solo mientras sigue `propuesto` (una vez), y solo el Tesorero o el Gobernador del asentamiento **B**, residente y dentro (§11).
 - **Aceptar**: `estado = activo`, `expiraEn = ahora + plazoMinutosPorDefecto` (el plazo **se cuenta desde el sí**). Aceptar no traza ningún camino.
 - **Rechazar**: `estado = rechazado` (queda, no se borra).
-- **Un trueque activo no se cancela** (decidido el 2026-10-12): una vez aceptado, o se cumple o vence. No hay comando para retirarlo; la única salida anticipada es la ruina de una de las dos plazas (§10, sin penalización).
+- **Retirar** (`retirarTrueque`, desde el 2026-12-12): mientras sigue `propuesto`, **solo el héroe que lo propuso** lo retira (decidido el 2026-12-12; el acuerdo guarda `propuesto_por`, el héroe de la sesión que lo propone, y vale aunque ya no tenga el cargo; uno puesto por el administrador solo lo retira el administrador, foto `BAN83`): `estado = retirado` (queda, no se borra), hecho `comercio.trueque_retirado`, sin penalización. Ya aceptado no se retira (`trueque.no_esta_propuesto`).
+- **Un trueque activo no se cancela** (decidido el 2026-10-12): una vez aceptado, o se cumple o vence. La única salida anticipada es la ruina de una de las dos plazas (§10, sin penalización).
 - Una propuesta que nadie contesta **caduca** en `asignarCaravanasATrueque` (§4.3) al cumplirse `expiraEn`: `estado = expirado`, evento `comercio.trueque_expirado`, **sin penalización**.
 
 ### 4.3 El reparto automático (`asignarCaravanasATrueque`, dentro de `avanzarComercio`)
@@ -351,28 +352,51 @@ carros entre caravanas propias no lo toca, y los **carros libres** de la plaza (
 ### 5.2 Crear (`crearCaravana`)
 
 Condiciones, en este orden: **Mercado activo**; `puedeCrearCaravana` (han pasado `CARAVANA_COOLDOWN.cooldownMinutos` desde `ultimaCaravanaCreadaEn`; sin marca previa, sí); cupo de caravanas no alcanzado.
-Resultado: un casco **vacío y gratis** `{carros: [], contenido: {}, estado: disponible, reservadaManual: false, posicionActual: la del asentamiento}` y `ultimaCaravanaCreadaEn = ahora`. Se puede
-**disolver** (`DisolverCaravana`, §5.3b) si está vacía; si no, solo se pierde por captura, destrucción o ruina. `construirCaravanaComercial` (NPC de laboratorio, no un comando) encadena crear + 1 carro básico + 1 buey.
+Resultado: un casco **vacío y gratis** `{carros: [], contenido: {}, estado: en_taller, reservadaManual: false, posicionActual: la del asentamiento}` y `ultimaCaravanaCreadaEn = ahora` (desde el 2026-12-12 nace **en el taller**, §5.3c: cuenta ya en el cupo de caravanas y arranca la espera entre caravanas, pero no entra en el reparto ni en nada hasta terminarla). Se puede
+**descartar** (`DisolverCaravana`, §5.3c) mientras está en el taller; si no, solo se pierde por captura, destrucción o ruina. `construirCaravanaComercial` (NPC de laboratorio, no un comando) encadena crear + 1 carro básico + 1 buey.
 
 **Ponerle nombre** (Rust, pedido del autor del 2026-11-02): `renombrarCaravana { caravanaId, nombre }` (comando 209). La da quien reside en el **origen** de la caravana y está dentro (como el resto de la flota, `ResidenteDentro`), esté la caravana donde esté. El nombre se recorta; vacío la deja sin nombre; como mucho `NOMBRE_ASENTAMIENTO.largoMaximo` caracteres (`caravana.nombre_largo`) y, a diferencia del de las plazas, no tiene que ser único. El mismo nombre que ya tiene es «sin cambios». Emite `comercio.caravana_renombrada` `{ caravana, nombre }`; el nombre sale en `Caravana.nombre` del contrato y viaja en la foto (desde BAN55).
 
 ### 5.3 Carros y animales
 
-- **`agregarCarroCaravana`**: caravana comercial **`disponible`**; la flota no está en su `cupoCarros`; el `reforzado` exige una **Carpintería activa** en el origen (el `basico` solo el Mercado, que ya se
+- **`agregarCarroCaravana`**: caravana comercial **`en_taller`** (`caravana.no_en_taller`; desde el 2026-12-12 los carros y los animales solo se ponen y quitan en el taller, §5.3c); la flota no está en su `cupoCarros`; el `reforzado` exige una **Carpintería activa** en el origen (el `basico` solo el Mercado, que ya se
   exige para crear); el almacén tiene el `costo` (se descuenta; no hay reserva previa). El carro nace **sin animal**.
-- **`comprarAnimalCaravana`**: caravana `disponible`; el índice de carro existe y **no tiene animal**; el almacén tiene el `costo` del animal (oro). Cuenta para el contador de logros `animales.comprados`.
-- **`moverCarroCaravana`**: las dos comerciales `disponibles`, distintas y **del mismo origen**; el carro (con su animal) pasa de una a otra. Sin coste, tiempo ni comprobación de cupo.
+- **`comprarAnimalCaravana`**: caravana `en_taller`; el índice de carro existe y **no tiene animal**; el almacén tiene el `costo` del animal (oro). Cuenta para el contador de logros `animales.comprados`.
+- **`moverCarroCaravana`**: las dos comerciales `en_taller`, distintas y **del mismo origen**; el carro (con su animal) pasa de una a otra. Sin coste, tiempo ni comprobación de cupo.
 - **Carros libres** (Rust, 2026-12-11, §5.3b): un carro puede quitarse de su caravana y quedar libre en la plaza.
 - **`reservarCaravana`**: pone o quita `reservadaManual`. No comprueba estado.
 
+### 5.3c El taller (Rust, 2026-12-12)
+
+Una caravana comercial se arma en el **taller** de su origen. Estado `en_taller` (proto `CARAVANA_EN_TALLER = 8`), distinto de `preparando` (lanzada a mano, esperando en el origen).
+
+- **Crear** (§5.2) la deja `en_taller`. Cuenta en el cupo de caravanas y arranca la espera entre caravanas, como siempre.
+- **`LlevarCaravanaAlTaller { caravana }`** (extendido 61; orden `llevar_caravana_al_taller`, 253): una comercial `disponible` (en su origen, sin encargo ni viaje) pasa a `en_taller` (`caravana.no_disponible` con otra). La escolta que ya tuviera la conserva.
+- **En el taller** se ponen y quitan carros, animales y escolta (escuadras y mercenarios): `AnadirCarro`, `AnadirAnimal`, `MoverCarro`, `QuitarCarro`, `AsignarCarroLibre`, `AsignarEscolta`, `QuitarEscolta` (`caravana.no_en_taller` fuera de él). Carros y animales **solo** se tocan allí; la escolta, allí y, como antes, con la caravana `esperando` en su origen con encargo.
+- **Mientras está en el taller nada más la usa**: ni el reparto del trueque (§4.3), ni un encargo, ni preparar, ni adjuntarla a un ejército, ni rutas (todas exigen `disponible`); no se ve en el mapa ni se ataca.
+- **`TerminarCaravana { caravana }`** (extendido 62; orden `terminar_caravana`, 254): de `en_taller` a `disponible`. Exige **al menos un carro con su animal** (`caravana.sin_carro_con_animal`). La plaza reevalúa el reparto a los trueques activos.
+- **Descartar** (`DisolverCaravana`, §5.3b): destruye la del taller con todo lo que lleva (sin devolver nada) y libera su escolta y su cupo.
+- Cerrar la ventana sin terminar deja la caravana en el taller hasta que se vuelva. Quién: los mismos que crean y arman caravanas en esa plaza.
+- La foto es `BAN81` (el estado nuevo entra en su codec); sin migraciones.
+
+### 5.3d Caravanas perdidas (Rust, 2026-12-12)
+
+Una caravana que se pierde ya no desaparece sin más (decisión del autor del 2026-12-12):
+
+- **El aviso** `comercio.caravana_perdida` dice el **nombre**, la **causa**, **dónde** (el punto del hecho) y lo que se perdió (`carga` y `carros`; si la batalla le quitó los carros antes de destruirla, los que le quitó). Lo oyen los de su plaza de origen y, si iba adjunta a una columna, su Líder. `comercio.carros_perdidos` (perdió parte de los carros) lleva también el nombre, el punto y al Líder.
+- **Causas** (proto `CausaPerdidaCaravana`): 1 batalla o asalto con todos sus carros, 2 bandidos, 3 sin camino por tierra (de vuelta o al deshacerse su columna), 4 sin plaza (su destino u origen ya no existe), 5 sin pueblo (destruyeron el pueblo de su carro de acarreo), 6 ruina de su plaza.
+- **La ficha**: la plaza de origen guarda cada perdida **24 h** (`Asentamiento.caravanas_perdidas`, interior, como `flota_ids`) para que la flota la enseñe. Se poda al apuntar otra y la proyección filtra por la hora. Quitarla de la vista es cosa del cliente, solo para quien la quita.
+- **Descartar** una caravana del taller (§5.3c) no es una pérdida: ni aviso ni ficha.
+- La foto es `BAN83` (las perdidas entran en el codec del comercio; desde `BAN83`, también quién propuso cada trueque); sin migraciones.
+
 ### 5.3b Carros libres y caravanas vacías (Rust, 2026-12-11)
 
-Los cuatro comandos los da el **Mercado activo** de la plaza (no hace falta Albergue de caravanas, que solo suma cupo) y los puede dar un residente de la plaza, dentro o con su columna a la puerta (como el resto de la flota). Sin Mercado activo, `caravana.sin_mercado`. Estado: `Estado.comercio.carros_libres: plaza → [carro con su animal]`.
+Los comandos de carros libres y de descartar los da el **Mercado activo** de la plaza (no hace falta Albergue de caravanas, que solo suma cupo) y los puede dar un residente de la plaza, dentro o con su columna a la puerta (como el resto de la flota). Sin Mercado activo, `caravana.sin_mercado`. Estado: `Estado.comercio.carros_libres: plaza → [carro con su animal]`.
 
-- **`QuitarCarro { caravana, carro }`** (extendido 0): comercial `disponible` y **sin carga** (`caravana.con_carga`); el carro (índice `carro`, `caravana.carro_inexistente`) sale con su animal y queda **libre en la plaza**. La caravana puede quedarse sin carros. Emite `comercio.caravana_carro_movido` con `hacia` 0.
-- **`AsignarCarroLibre { caravana, carro }`** (extendido 1): `carro` es el índice entre los libres de la plaza de la caravana (`caravana.carro_libre_inexistente`); la caravana, comercial y `disponible`. Sin coste ni comprobación de cupo (el libre ya contaba). Emite `comercio.caravana_carro_movido` con `hacia` la caravana.
+- **`QuitarCarro { caravana, carro }`** (extendido 0): comercial `en_taller` y **sin carga** (`caravana.con_carga`); el carro (índice `carro`, `caravana.carro_inexistente`) sale con su animal y queda **libre en la plaza**. La caravana puede quedarse sin carros. Emite `comercio.caravana_carro_movido` con `hacia` 0.
+- **`AsignarCarroLibre { caravana, carro }`** (extendido 1): `carro` es el índice entre los libres de la plaza de la caravana (`caravana.carro_libre_inexistente`); la caravana, comercial y `en_taller`. Sin coste ni comprobación de cupo (el libre ya contaba). Emite `comercio.caravana_carro_movido` con `hacia` la caravana.
 - **`DestruirCarroLibre { asentamiento, carro }`** (extendido 2): destruye un carro libre; **no devuelve nada**.
-- **`DisolverCaravana { caravana }`** (extendido 3): solo una comercial `disponible`, **sin carros** (`caravana.con_carros`) y sin carga; desaparece y libera su cupo de caravanas, **sin devolver nada**.
+- **`DisolverCaravana { caravana }`** (extendido 3): **descartar en el taller** (desde el 2026-12-12; antes solo disolvía una disponible y vacía): solo una comercial `en_taller` (`caravana.no_en_taller`); desaparece **con sus carros y animales**, **sin devolver nada**, y libera su cupo de caravanas. Su escolta queda libre: las escuadras vuelven a sus héroes (al campamento, como al retirar la escolta) y los mercenarios salen de la caravana, en la plaza, sin la orden de guardarla. Una disponible ya no se disuelve: se lleva antes al taller.
 - Los carros libres **cuentan en el cupo de carros** de la plaza (`carros_en_uso` los suma) y no se pueden usar para nada (no cargan ni viajan) hasta asignarse. Se quedan con la plaza: pasan con ella al conquistador y se pierden en la ruina (§10). Van en la foto (`BAN77`) y en `Asentamiento.carros_libres` del contrato.
 
 ### 5.4 Lo que se deriva de los carros (`engine/caravanas.ts`)
@@ -456,7 +480,7 @@ caravana **adjunta** (`cargarCaravanaAdjunta`), la de una **aparcada** y `capaci
   **no** en la guarnición y no está aniquilado.
 - **Cupo**: `liderazgoComprometido(ya cedidas ∪ nuevas) ≤ cupoEscolta(origen)`. Cada escuadra suma su coste de Liderazgo por escalón (no depende de cuánta gente le quede) y se cede **entera**. El cupo
   es de la caravana, lo comparten todos los residentes que ceden, y **no gasta el Liderazgo del que presta**.
-- **`asignarEscolta`**: caravana `comercial` y `disponible` en su origen, ≥ 1 escuadrón, sin repetidos; los escuadrones quedan `contenedor: escolta`. **`quitarEscolta`**: solo con la caravana `disponible`;
+- **`asignarEscolta`**: caravana `comercial` `en_taller` (desde el 2026-12-12; el carro de acarreo, que no pasa por el taller, la admite `disponible`), ≥ 1 escuadrón, sin repetidos; los escuadrones quedan `contenedor: escolta`. **`quitarEscolta`**: solo con la caravana `en_taller`;
   cada héroe retira únicamente los suyos (los ids por defecto son todos los suyos cedidos a esa caravana); vuelven al campamento. **Con encargo (Rust, §5.8.6)** las dos valen también con la caravana `esperando` **en su origen** (no en su destino ni en ruta).
 - Los cede cada residente por sí mismo (`heroeId` = el actor). La escolta **no consume ración**.
 - **De visita en el origen** (Rust, 2026-11-04, decisión del autor: «estando de visita en esa plaza debo poder usar estas tropas para escolta de caravanas presentes, pero solo si la plaza es de mi Facción»): un héroe **dentro** del origen de la caravana, que **no reside** en él y es **de la Facción del origen** (la administración no lo necesita), cede escuadras de la **columna con la que entró** (no de un campamento), con el mismo cupo y las mismas comprobaciones que dentro del pueblo de un carro de acarreo (Economia_Construccion §14.0.1): suya, en esa columna (`escuadra.fuera_de_tu_columna`), con soldados y sin reserva de batalla. `quitarEscolta` dado así, de visita en el origen, la devuelve a esa columna sin pasar de su Liderazgo; si la caravana vuelve a casa o se pierde, la escolta va al campamento de su héroe, como la de un residente. Un visitante de otra Facción sigue sin poder ceder escolta (`caravana.escolta_invalida`).
@@ -622,6 +646,7 @@ origen: carga ──ida──▶ destino: descarga → carga ──vuelta, carga
 | Transición | Cuándo |
 |---|---|
 | `disponible → esperando` | Se da el encargo |
+| `en_taller ↔ disponible` | Se lleva al taller / se termina (§5.3c); `en_taller` nace al crear |
 | `esperando → en_transito` | Sale del origen hacia el destino |
 | `en_transito → esperando` | Llega al destino |
 | `esperando → retornando` | Sale del destino hacia el origen |
@@ -1130,8 +1155,9 @@ La red de caminos se poda sola al faltar un extremo (§7.4).
 |---|---|
 | `proponerTrueque` | **Tesorero o Gobernador** del asentamiento A, residente y dentro (decidido 2026-10-12; antes bastaba residir) |
 | `aceptarTrueque`, `rechazarTrueque` | Tesorero o Gobernador del asentamiento B, residente y dentro |
+| `retirarTrueque` | Tesorero o Gobernador del asentamiento A, residente y dentro (2026-12-12) |
 | `colocarOrdenMercado` | Tesorero o Gobernador del asentamiento, residente y dentro |
-| `quitarCarro`, `asignarCarroLibre`, `destruirCarroLibre`, `disolverCaravana` | Como el resto de la flota que manda su origen (§5.3b): un residente de la plaza, dentro o con su columna a la puerta; Mercado activo |
+| `quitarCarro`, `asignarCarroLibre`, `destruirCarroLibre`, `disolverCaravana`, `llevarCaravanaAlTaller`, `terminarCaravana` | Como el resto de la flota que manda su origen (§5.3b): un residente de la plaza, dentro o con su columna a la puerta; Mercado activo |
 | `proponerAcuerdoComercial`, `romperAcuerdoComercial` | Como la alianza: Rey o Embajador de la Facción (`Diplomacia_Facciones.md` §5.10) |
 | `crearCaravana` | residente del asentamiento (las caravanas siguen abiertas a cualquier residente) |
 | `agregarCarroCaravana`, `comprarAnimalCaravana`, `reservarCaravana`, `cancelarCaravana`, `moverCarroCaravana`, `renombrarCaravana` (Rust) | residente del **origen** de la caravana |
@@ -1158,7 +1184,7 @@ Un id inexistente se deja pasar a propósito para que el comando devuelva el err
 | `comercio.caravana_animal_comprado` | `comprarAnimalCaravana` | contador de logros `animales.comprados` (`Tecnologia_Aedas.md`) |
 | `comercio.caravana_sale`, `peaje_paso` (lleva `oroPagado`, el oro del peaje, y lo cobrado en especie por recurso), `caravana_llega` (esta lleva `comision` —la acuñada en la capital del destino, topada por el oro que cabe en ella—, `recargo`, `carga`, `perdido` y `valor`, el de lo que llevaba a precio vigente, sobre el que se calcula la comisión) | tick | `caravana_llega`: hecho `caravana` de las épicas (origen = plaza que cuenta; `comercial` con ≥ `AEDAS.epica.cargaMinimaCaravana` de carga) |
 | `comercio.entrega_escoltada` | `entregarDeCaravana` | narración |
-| `comercio.caravana_perdida`, `comercio.caravana_vuelve` | ruina (§10) y presencia (`Movimiento_Ejercitos.md`); `caravana_perdida` lleva `carga` y, si la caravana tenía encargo, la acompaña `comercio.encargo_terminado` con motivo 3 | narración |
+| `comercio.caravana_perdida`, `comercio.caravana_vuelve` | ruina (§10) y presencia (`Movimiento_Ejercitos.md`); `caravana_perdida` lleva `carga`, `carros`, `causa` (§5.3d), el `nombre` (valor de texto) y el punto donde se perdió, lo oyen la plaza de origen y el Líder de la columna a la que iba adjunta, y si la caravana tenía encargo la acompaña `comercio.encargo_terminado` con motivo 3; `comercio.carros_perdidos` lleva también el `nombre`, el punto y al Líder | narración |
 | `comercio.encargo_dado` `{ caravana, destino, modo }` (0 ruta, 1 envío) | `encargarCaravana` (§5.8.3) | narración |
 | `comercio.encargo_cancelado` `{ caravana, plaza, motivo, recurso? }` | ciclo del encargo (§5.8.8): al llegar a una parada en plaza ajena que ya no vale, el encargo entero se cancela y la caravana vuelve a su origen; `plaza` es la parada, `motivo` el texto `sin_acuerdo`, `sin_mercado` o `sin_orden` y `recurso` (texto, solo con `sin_orden`) la línea sin orden; lo oye el origen | narración (el dueño se entera) |
 | `comercio.parada_saltada` `{ caravana, plaza }` | ciclo del encargo (§5.8.11): una parada de fuera que ya no vale se salta; lo oye el origen | narración |
@@ -1364,7 +1390,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "comercio.caravana_preparando", "comercio.caravana_renombrada", "comercio.caravana_reserva", "comercio.caravana_sale", "comercio.caravana_sale_de_batalla", "comercio.caravana_sale_de_plaza", "comercio.caravana_vuelve",
   "comercio.carga_caravana_aparcada", "comercio.carros_perdidos", "comercio.encargo_cancelado", "comercio.encargo_dado", "comercio.encargo_terminado", "comercio.entrega_escoltada",
   "comercio.flota_traspasada", "comercio.parada_saltada", "comercio.peaje_paso", "comercio.trueque_aceptado", "comercio.trueque_cancelado", "comercio.trueque_cumplido",
-  "comercio.trueque_expirado", "comercio.trueque_propuesto", "comercio.trueque_rechazado", "mercado.comercio_en_plaza", "mercado.orden_cancelada",
+  "comercio.trueque_expirado", "comercio.trueque_propuesto", "comercio.trueque_rechazado", "comercio.trueque_retirado", "mercado.comercio_en_plaza", "mercado.orden_cancelada",
   "mercado.orden_colocada", "mercado.orden_expirada", "mercenarios.comprado", "mercenarios.repuesto", "reputacion.cambio", "reputacion.umbral_bajo"
 ]
 ```

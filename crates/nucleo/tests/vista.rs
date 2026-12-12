@@ -1048,6 +1048,7 @@ fn la_caravana_ajena_que_vuelve_de_tu_plaza_no_se_ve_a_traves_de_la_niebla() {
     let k = x.ok("admin", Comando::CrearCaravana { asentamiento: suya }).creadas[0];
     x.ok("admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
     x.ok("admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    x.ok("admin", Comando::TerminarCaravana { caravana: k });
     x.ok("admin", Comando::DarRecursos { asentamiento: suya, recurso: Cobre, cantidad: 100_000 });
     // Entre Facciones distintas la caravana solo lleva carga por un trueque: el reparto la manda a la plaza de F1.
     let trueque = x.ok("admin", Comando::ProponerTrueque { a: suya, b: plaza, lineas_a: vec![(Cobre, 10_000)], lineas_b: vec![(Madera, 1_000)] }).creadas[0];

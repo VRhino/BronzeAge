@@ -14,7 +14,7 @@
 //! su huella); la prioridad de un edificio en cola es su puntuación, recortada a 32 bits; la fuente de una Leñera se nombra `parcela-<n>`; de los edificios fijos de un campamento (taberna, mercado...) el motor solo conoce sus viviendas y su edificio militar; las celdas de cada recinto van enteras con su
 //! `avance` (el cliente deduce las que están en pie y las que faltan) y el progreso de una mejora de recinto no se dibuja.
 
-use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, Espectador};
+use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, tipo_caravana, Espectador};
 use super::{ficha_de_asentamiento, ids, punto};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
@@ -207,6 +207,22 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.caravanas_aparcadas_ids = e.comercio.flota.iter().filter(|c| c.estado == comercio::caravana::EstadoCaravana::Aparcada && c.anfitriona.is_some_and(|x| u64::from(x) == id)).map(|c| ids::caravana(c.id)).collect();
     p.flota_ids = e.comercio.flota.iter().filter(|c| u64::from(c.origen) == id).map(|c| ids::caravana(c.id)).collect();
     p.carros_libres = e.comercio.carros_libres.get(&id).map_or_else(Vec::new, |l| l.iter().map(carro).collect());
+    // Las perdidas de las últimas 24 h (2026-12-12): la lista se poda al apuntar otra, así que aquí se filtra por la hora.
+    p.caravanas_perdidas = e.comercio.perdidas.get(&id).map_or_else(Vec::new, |l| {
+        l.iter()
+            .filter(|x| e.ahora - x.en < crate::estado_comercio::VIDA_PERDIDA)
+            .map(|x| pb::CaravanaPerdida {
+                caravana_id: ids::caravana(x.caravana),
+                nombre: x.nombre.clone(),
+                tipo: tipo_caravana(x.tipo) as i32,
+                causa: x.causa as i32,
+                posicion: Some(punto(x.posicion)),
+                contenido: Some(cantidades(x.contenido.iter().map(|(&r, &n)| (r, n)))),
+                carros: x.carros,
+                perdida_en_ms: x.en,
+            })
+            .collect()
+    });
 
     let duracion = datos.politicas.duracion_minutos * base::MS_POR_MINUTO;
     p.politicas_activas = eco

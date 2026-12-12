@@ -1,5 +1,5 @@
-//! La conducta del mercenario del motor con orden (diseño «mercenarios al motor», paso 7; Mercenarios_Por_Contrato §6): lo mueve el núcleo, sin bot, con las órdenes `guardar`, `ir_a`,
-//! `atacar` y `unirse`. Sobre el artefacto de mundo real; se omiten si no está.
+//! La conducta del mercenario del motor con orden (diseño «mercenarios al motor», paso 7; Mercenarios_Por_Contrato §6): lo mueve el núcleo, sin bot, con las órdenes `guardar`,
+//! `atacar` y `unirse`, y el que no tiene orden vuelve a su plaza. Sobre el artefacto de mundo real; se omiten si no está.
 
 mod comun;
 
@@ -25,7 +25,7 @@ macro_rules! con_mundo {
 
 const MIN: Instante = MS_POR_MINUTO;
 
-/// El Rey de la Facción 1 con su plaza, la plaza de la Facción 2 y, del campamento 0, un mercenario del motor contratado un día para defender la plaza.
+/// El Rey de la Facción 1 con su plaza, la plaza de la Facción 2 y, del campamento 0, un mercenario del motor contratado un día para la plaza.
 fn con_defensor(m: &M) -> (Nucleo, u64, u64, u64) {
     mc::motor_libre();
     let mut n = mc::nucleo_con_aparicion(m, |_| {});
@@ -35,7 +35,7 @@ fn con_defensor(m: &M) -> (Nucleo, u64, u64, u64) {
     fundar(&mut n, "gus", 2, sb);
     mc::residir_en(&mut n, rey, plaza);
     let mercenario = *n.estado().contratos.ofertas.iter().find(|(_, o)| o.campamento == 0).map(|(h, _)| h).unwrap();
-    let r = mc::contratar(&mut n, rey, mercenario, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None);
+    let r = mc::contratar(&mut n, rey, mercenario, Trabajo::Temporal, Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     (n, rey, mercenario, plaza)
 }
@@ -63,16 +63,24 @@ fn guardar_una_plaza_es_salir_ir_entrar_y_quedarse_dentro() {
 }
 
 #[test]
-fn ir_a_un_punto_es_ir_y_quedarse_alli() {
+fn un_disponible_fuera_de_su_plaza_vuelve_solo_y_dentro_se_queda() {
     let m = con_mundo!();
-    let (mut n, rey, mercenario, _) = con_defensor(m);
-    let punto = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
-    let r = mc::dar(&mut n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![mercenario], tipo: TipoOrden::IrA, objetivo: Objetivo::Punto(punto) });
-    assert!(r.aceptada(), "{r:?}");
-    let cerca = |n: &Nucleo| n.columna_del_heroe(mercenario).is_some_and(|e| !e.marchando() && e.posicion_en(n.ahora()).dist(punto) < 2_000);
-    hasta(&mut n, cerca);
+    let (mut n, _, mercenario, plaza) = con_defensor(m);
+    assert_eq!(mc::contrato(&n, mercenario).unwrap().orden, None, "contratado de plaza, sin orden");
+    let en_la_plaza = |n: &Nucleo| n.heroe(mercenario).unwrap().heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32);
+    hasta(&mut n, en_la_plaza);
+    // La administración lo saca de la plaza y lo lleva lejos: solo, sin que nadie le ordene nada, vuelve.
+    mc::residir_en(&mut n, mercenario, plaza);
+    mc::ok(&mut n, "admin", Comando::SalirAlMundo { asentamiento: plaza, heroe: mercenario, escuadras: vec![], carga: vec![] });
+    let columna = n.estado().ejercito_de_heroe(mercenario).expect("sale en su columna");
+    let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
+    mc::ok(&mut n, "admin", Comando::MarcharA { ejercito: columna, destino: lejos });
+    let llegada = n.ejercito(columna).unwrap().plan.fin().expect("marcha");
+    n.avanzar_hasta(llegada);
+    assert!(!en_la_plaza(&n));
+    hasta(&mut n, en_la_plaza);
     n.avanzar_hasta(n.ahora() + 120 * MIN);
-    assert!(cerca(&n), "se queda donde le mandaron");
+    assert!(en_la_plaza(&n), "dentro de su plaza se queda");
 }
 
 #[test]
@@ -96,6 +104,8 @@ fn atacar_unos_bandidos_es_ir_y_atacar_una_vez_y_la_orden_se_cumple() {
     assert!(r.aceptada(), "{r:?}");
     hasta(&mut n, |n| !mc::hechos(n, "mercenarios.orden_cumplida").is_empty());
     assert_eq!(mc::hechos(&n, "mercenarios.orden_cumplida").len(), 1, "un solo ataque");
+    assert_eq!(mc::contrato(&n, mercenario).unwrap().orden, None, "cumplida la orden, vuelve a estar sin orden");
+    hasta(&mut n, |n| n.heroe(mercenario).unwrap().heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32));
 }
 
 #[test]

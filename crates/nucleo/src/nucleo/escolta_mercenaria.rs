@@ -42,9 +42,9 @@ impl Nucleo {
         c.escolta_mercenarios.iter().filter_map(|&h| self.columna_del_heroe(h)).map(|e| self.velocidad_de_columna(e) * 60).filter(|&v| v > 0).fold(propia, Mil::min)
     }
 
-    /// ¿Está la caravana parada en su origen, donde se arma? `Disponible`, preparando, o `Esperando` en el origen con encargo.
+    /// ¿Está la caravana parada en su origen, donde se arma? `Disponible`, en el taller, preparando, o `Esperando` en el origen con encargo.
     pub(super) fn parada_en_su_origen(c: &Caravana) -> bool {
-        matches!(c.estado, EstadoCaravana::Disponible | EstadoCaravana::Preparando) || (c.estado == EstadoCaravana::Esperando && c.encargo.as_ref().is_some_and(|e| e.punta == Punta::Origen))
+        matches!(c.estado, EstadoCaravana::Disponible | EstadoCaravana::EnTaller | EstadoCaravana::Preparando) || (c.estado == EstadoCaravana::Esperando && c.encargo.as_ref().is_some_and(|e| e.punta == Punta::Origen))
     }
 
     /// Mete a `mercenario` en `caravana` con su columna entera. Entra desde la plaza de su origen con la caravana parada allí (el residente saca antes su tropa con las reglas de siempre) o, en el

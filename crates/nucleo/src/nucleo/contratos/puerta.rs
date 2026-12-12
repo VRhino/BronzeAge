@@ -67,6 +67,14 @@ impl Nucleo {
         }
     }
 
+    /// `Asentamiento.contratos` lleva dónde está cada mercenario del pool (2026-12-12): lo que toca a uno de ellos toca a su plaza, como el Séquito toca a su comandante. Se mira al cerrar cada versión.
+    // shortcut: toca la plaza aunque el mercenario no haya cambiado de sitio; si pesa en el tráfico, comparar con dónde estaba.
+    pub(in crate::nucleo) fn tocar_plazas_del_pool(&mut self) {
+        let tocados = &self.tr.tocados;
+        let plazas: Vec<u64> = self.estado.contratos.contratos.values().filter(|c| tocados.contiene(Clase::Heroe, c.mercenario)).filter_map(|c| if let Ambito::Plaza(p) = c.ambito { Some(p) } else { None }).collect();
+        self.tr.tocar_todos(Clase::Asentamiento, plazas);
+    }
+
     /// ¿Tiene `heroe` ficha de mercenario, ofrecido o contratado? Un mercenario no tiene mochila ni almacén personal donde recibir botín ni recompensas (Mercenarios_Por_Contrato §3.6, 2026-12-03).
     pub(in crate::nucleo) fn es_mercenario(&self, heroe: u64) -> bool {
         self.estado.contratos.fichas.contains_key(&heroe)
@@ -209,11 +217,10 @@ impl Nucleo {
     /// Despacha los comandos de los contratos, cada uno a la función de su parte. Los del Séquito los despacha `ejecutar_sequito`.
     pub(in crate::nucleo) fn ejecutar_contratos(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
-            Comando::ContratarMercenario { heroe, mercenario, trabajo, objetivo, plazo, residencia, pagar_con } => {
-                self.contratar_mercenario(t, p, *heroe, *mercenario, *trabajo, *objetivo, *plazo, *residencia, *pagar_con)
-            }
+            Comando::ContratarMercenario { heroe, mercenario, trabajo, plazo, residencia, pagar_con } => self.contratar_mercenario(t, p, *heroe, *mercenario, *trabajo, *plazo, *residencia, *pagar_con),
             Comando::ProrrogarContrato { heroe, mercenario, plazo, pagar_con } => self.prorrogar_contrato(t, p, *heroe, *mercenario, *plazo, *pagar_con),
             Comando::OrdenarMercenario { heroe, mercenarios, tipo, objetivo } => self.ordenar_mercenario(t, p, *heroe, mercenarios, *tipo, *objetivo),
+            Comando::TerminarOrdenMercenario { heroe, mercenarios } => self.terminar_orden_mercenario(t, p, *heroe, mercenarios),
             Comando::MudarMercenario { heroe, mercenario, plaza } => self.mudar_mercenario(t, p, *heroe, *mercenario, *plaza),
             Comando::AnadirMercenarioACaravana { heroe, caravana, mercenario } => self.anadir_mercenario_a_caravana(t, p, *heroe, *caravana, *mercenario),
             Comando::QuitarMercenarioDeCaravana { heroe, caravana, mercenario } => self.quitar_mercenario_de_caravana(t, p, *heroe, *caravana, *mercenario),

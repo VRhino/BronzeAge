@@ -803,6 +803,7 @@ fn f7_f8_cumplir_uno_y_cinco_trueques_con_otra_faccion() {
         let c = x.ok("admin", Comando::CrearCaravana { asentamiento: p }).creadas[0];
         x.ok("admin", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
         x.ok("admin", Comando::AnadirAnimal { caravana: c, carro: 0, animal: Animal::Buey });
+        x.ok("admin", Comando::TerminarCaravana { caravana: c });
     }
     let d = Dueno::Faccion(1);
     x.cumple(d, "F7", |x| trueque(x, a, b));

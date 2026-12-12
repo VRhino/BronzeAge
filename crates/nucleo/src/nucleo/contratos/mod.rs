@@ -27,10 +27,10 @@ mod renombre;
 mod renovacion;
 mod tropa;
 
-/// La entidad que nombra `o`, si es una (un punto no lo es): la que se mira para saber si la transición que se cierra tocó lo que nombra una orden, y la que se toca cuando un contrato o
+/// La entidad que nombra `o`: la que se mira para saber si la transición que se cierra tocó lo que nombra una orden, y la que se toca cuando un contrato o
 /// una orden empiezan o dejan de nombrarla ([`Nucleo::tocar_objetivo`]).
-fn entidad_de(o: &Objetivo) -> Option<(Clase, u64)> {
-    Some(match *o {
+fn entidad_de(o: &Objetivo) -> (Clase, u64) {
+    match *o {
         Objetivo::Plaza(id) => (Clase::Asentamiento, id),
         Objetivo::Pueblo(id) => (Clase::Pueblo, id),
         Objetivo::Avanzada(id) => (Clase::Avanzada, id),
@@ -40,17 +40,15 @@ fn entidad_de(o: &Objetivo) -> Option<(Clase, u64)> {
         Objetivo::Convocatoria(id) => (Clase::Convocatoria, id),
         Objetivo::Faccion(id) => (Clase::Faccion, u64::from(id)),
         Objetivo::Heroe(id) => (Clase::Heroe, id),
-        Objetivo::Punto(_) => return None,
-    })
+    }
 }
 
 impl Nucleo {
     /// Toca lo que nombra `o`: lo de su Facción que nombran el contrato o la orden de un mercenario le llega por su `HEROE` (`proyeccion::audiencia`), así que cuando empiezan o dejan de
     /// nombrarlo hay que dárselo o quitárselo aunque no haya cambiado.
     fn tocar_objetivo(&mut self, o: &Objetivo) {
-        if let Some((clase, id)) = entidad_de(o) {
-            self.tr.tocar(clase, id);
-        }
+        let (clase, id) = entidad_de(o);
+        self.tr.tocar(clase, id);
     }
 
     /// La Facción con la que se miden el contrato y sus órdenes: la que lo paga o, en el personal, la que tiene hoy su comandante.

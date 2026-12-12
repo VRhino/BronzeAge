@@ -448,6 +448,7 @@ fn una_caravana_adjunta_tambien_lleva_materiales() {
     let car = e.ok("ana", Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
     e.ok("ana", Comando::AnadirCarro { caravana: car, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 0, animal: comercio::caravana::Animal::Buey });
+    e.ok("ana", Comando::TerminarCaravana { caravana: car });
     e.ok("ana", Comando::ReservarCaravana { caravana: car, reservada: true });
     // La columna la engancha y la carga del almacén a la puerta de la plaza.
     let pos = e.n.estado().asentamientos[&plaza].posicion;
@@ -1430,7 +1431,7 @@ fn una_foto_con_un_heroe_dentro_de_un_pueblo_se_recupera_y_la_anterior_se_rechaz
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 10_000 });
     e.ok("neu", Comando::EntrarEnPueblo { pueblo, heroe: h });
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN79");
+    assert_eq!(&bytes[..5], b"BAN83");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Pueblo(pueblo));
     assert_eq!(vuelta.nodos_reclamados.get(&e.cobre), Some(&e.plaza), "el nodo del pueblo se vuelve a reclamar al leer la foto");
