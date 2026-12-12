@@ -1,7 +1,7 @@
-# Orden Público — diseño consolidado (v2.4)
+# Orden Público — diseño consolidado (v2.4, al día el 13-12)
 
 **Estado:** diseño aprobado por el autor (v2.3 el 10-12-2026; decisiones de la revisión técnica el 12-12-2026); pendiente de implementación y balance.
-**Base:** v2.3 revisada contra main b1ac73c (10-12) y puesta al día contra main 75bf95c (12-12: núcleo 0.99.0, contrato 0.58.0, foto BAN79). Las referencias [C] proceden de esas revisiones (`Public_Order_System_v2.3_revision_motor_2026-12-12.md`). [P] identifica propuestas técnicas pendientes de verificar; los parámetros de diseño aprobados siguen sujetos a calibración. [D] indica diseño o inferencia.
+**Base:** v2.3 revisada contra main b1ac73c (10-12), puesta al día contra main 75bf95c (12-12: núcleo 0.99.0, contrato 0.58.0, foto BAN79) y otra vez contra main dae4c26 (13-12: núcleo 0.105.0, contrato 0.64.0, foto BAN83). Las referencias [C] proceden de esas revisiones (`Public_Order_System_v2.3_revision_motor_2026-12-12.md`). [P] identifica propuestas técnicas pendientes de verificar; los parámetros de diseño aprobados siguen sujetos a calibración. [D] indica diseño o inferencia.
 **Alcance:** documento autocontenido que sustituye a la v2.3. No requiere migración de partidas. Conquest y BotsBrain actuales no se han verificado.
 
 ### Cambios aprobados en v2.4 (12-12-2026)
@@ -13,6 +13,15 @@
 - Ocupaciones con poder por tipo de estructura; fuertes y ciudadelas no se ocupan; una estructura ocupada la defienden los rebeldes contra cualquiera y, si pierden, vuelve a su dueño (§10).
 - Plaza tomada: la mortalidad se detiene en un suelo bajo; el dueño conserva su cupo de nivel; la cola de construcción se devuelve; las órdenes de mercado se cancelan; no se puede volver a la base a ella (§11.4).
 - Correcciones de hechos del motor: no hay puesta al día tras una parada del servidor; versiones vigentes; guarnición por héroe (§3.3, §4.3, §14, §17).
+
+### Puesta al día con main del 13-12 (PR #88 a #91)
+
+- **Mercenarios sin orden** (#88): un contrato es temporal, permanente o del Séquito; el del pool entra «disponible» (sin orden) y defiende su plaza; las órdenes son guardar (plaza, pueblo, avanzada o caravana), unirse a un ejército y atacar campamentos de bandidos. La escolta de mercenarios de una caravana sigue en `Caravana.escolta_mercenarios` (§8.3). Los mercenarios del pool que guardan la plaza no entran en `escuadras_de_guarnicion`, así que hoy no cuentan para G (§4.3, pregunta abierta).
+- **Caravana en taller** (#89): estado `EnTaller` nuevo; no viaja, así que no se saquea. En una plaza tomada, crear, editar, terminar o descartar caravanas es administración y se rechaza (§11.4).
+- **Retirar trueque** (#90, #91): el proponente puede retirar un trueque propuesto. La conquista ya anula los trueques de la plaza (`Motivo::Conquista`); qué pasa con los de una plaza tomada, pregunta abierta (§11.4).
+- **Caravanas perdidas** (#90): `perder_caravana` lleva causa (`CausaPerdida::Bandidos`, …), aviso y ficha gris 24 h (foto BAN82). El acoso de hoy pierde la caravana entera por esa vía; el saqueo roba un porcentaje y la caravana sigue, así que no la usa (§8.5).
+- Versiones: núcleo 0.105.0, contrato 0.64.0, foto BAN83 (§14). No hay citas nuevas: la etiqueta 18 o superior para el levantamiento sigue libre (§11.1).
+- **Interfaz del cliente decidida** (12-12 y 13-12): §13.
 
 ### Cambios aprobados en v2.3
 
@@ -160,7 +169,7 @@ La aportación es abstracta: representa autoridad militar, no patrullas ni escol
 - No hay tropas propias de la plaza: son escuadras prestadas por héroes.
 - Residentes: marcan escuadras de su campamento en guarnición (`Contenedor::Campamento` con `en_guarnicion`); no pueden sacarlas hasta retirarlas. Visitantes de la Facción: dejan escuadras de su columna (`Contenedor::Plaza`). Vuelven intactas al campamento del dueño si este abandona la Facción, la plaza se conquista o cae en ruinas.
 - Asignación y retirada también desde la puerta; al retirar se respeta el Liderazgo de la columna. Lo prestado no consume el Liderazgo de la columna.
-- Mercenarios personales excluidos (`nucleo/src/nucleo/salidas.rs`, `escuadras_de_guarnicion`).
+- Mercenarios personales excluidos (`nucleo/src/nucleo/salidas.rs`, `escuadras_de_guarnicion`). Los del pool que tienen orden de guardar la plaza tampoco están ahí: defienden como héroes que están dentro (`defensores_de_dentro`), no como guarnición [C, 13-12].
 - Defiende asedios incluso con el dueño herido o desconectado: primero la guarnición, después residentes sanos con tropa y, hasta 15 héroes, visitantes o aliados (`nucleo/src/nucleo/combates.rs`, `defensa_de_plaza`).
 - Consumo: 0,015 raciones por soldado y minuto, dividido por la saciedad, después de la población. Sin ración pierde moral y, con moral 0, deserta el 5 % por minuto (`nucleo/src/nucleo/heroes.rs:1114-1150`).
 - No sale de la plaza ni defiende pueblos ni avanzadas: estos tienen guarniciones propias.
@@ -185,7 +194,7 @@ El motor lee `escalon` (1 a 5, que fija Liderazgo, oro y clase de población), n
 
 > **G = Σ (Liderazgo de la escuadra × soldados vivos ÷ tamaño completo de la escuadra)**
 
-Soldados vivos = `Escuadra.cantidad`; una escuadra aniquilada sigue ocupando cupo y cuenta 0. Cuentan residentes y visitantes asignados válidamente, aunque estén desconectados. No cuentan tropas de paso, mercenarios personales ni guarniciones de pueblos y avanzadas.
+Soldados vivos = `Escuadra.cantidad`; una escuadra aniquilada sigue ocupando cupo y cuenta 0. Cuentan residentes y visitantes asignados válidamente, aunque estén desconectados. No cuentan tropas de paso, mercenarios personales ni guarniciones de pueblos y avanzadas. **Pregunta abierta (13-12):** los mercenarios del pool que guardan la plaza, ¿cuentan para G? Hoy no son guarnición para el motor [C].
 
 | Nivel de plaza | Cupo por héroe | G requerido | Héroes con el cupo lleno |
 |---|---|---:|---:|
@@ -349,13 +358,13 @@ La caravana cruza el radio de **7 u** de un campamento (un interior solo dentro 
 2. Empieza la **batalla en el servidor de batallas**: un contexto PvE nuevo, como el de un campamento de bandidos. El motor da el nivel y la dificultad; el servidor compone a los bandidos. Se enfrentan a los **héroes que se hayan unido y a la escolta de la caravana**.
 3. Duración máxima 15 minutos, cinco por bando, **se permite entrar tarde** (columna a ≤ 2 u, un héroe sano que no esté ya en otra batalla; no echa a nadie). Si se agota el tiempo gana el defensor.
 4. **Ganan los defensores:** cae el campamento con su botín y su experiencia; la caravana sigue sin pérdida.
-5. **Ganan los bandidos:** roban el porcentaje del tramo mediante `Caravana::perder_fraccion_de_carga` [C] (`comercio/src/caravana.rs:1026`; lo robado desaparece). La caravana sigue y queda **protegida 60 minutos**. Los defensores sufren las bajas normales.
+5. **Ganan los bandidos:** roban el porcentaje del tramo mediante `Caravana::perder_fraccion_de_carga` [C] (`comercio/src/caravana.rs:1086`; lo robado desaparece). La caravana sigue y queda **protegida 60 minutos**. Los defensores sufren las bajas normales.
 6. **Sin escolta y sin nadie que se una en los 30 s:** no se abre batalla; el robo es **directo, sin tirada**, con el mismo porcentaje y la misma protección.
 7. **Sin servidor de batallas:** se resuelve con números (el poder del campamento frente a la escolta, o a los carreteros), con las mismas consecuencias: si ganan los bandidos, roban el porcentaje y la caravana sigue; si gana la defensa, cae el campamento.
 
 ### 8.3 Quién defiende
 
-La **escolta de la caravana**, si la lleva: hoy tropas cedidas más mercenarios (`Caravana.escolta` y `Caravana.escolta_mercenarios`, `comercio/src/caravana.rs:146-191`), más cualquier héroe que se una. **La guarnición de la plaza no interviene.**
+La **escolta de la caravana**, si la lleva: hoy tropas cedidas más mercenarios (`Caravana.escolta` y `Caravana.escolta_mercenarios`, `comercio/src/caravana.rs:181-184`; desde el 13-12 un mercenario escolta con la orden de guardar esa caravana), más cualquier héroe que se una. **La guarnición de la plaza no interviene.**
 
 ### 8.4 Pérdidas acumuladas y exclusión de eventos
 
@@ -363,7 +372,9 @@ No existe máximo de saqueos por viaje. Cada robo aplica el porcentaje a la carg
 
 Campamento y caravana se reservan desde la convocatoria; no pueden participar en otro enfrentamiento incompatible. El campamento reservado no se dispersa. El intervalo mínimo comienza al resolverse el saqueo, incluido el directo. Con carga suficiente y sin defensores, los máximos teóricos por hora son 1 / 2,67 / 8 / 12 según tramo; no son garantías de flujo. Medir pérdidas y retrasos reales.
 
-### 8.5 Integración (revisión del 10-12, al día el 12-12)
+### 8.5 Integración (revisión del 10-12, al día el 13-12)
+
+- Hoy, si gana el bandido, el acoso pierde la caravana entera con `perder_caravana(…, CausaPerdida::Bandidos)` (`bandidos.rs:450` y `:554`), que da el aviso «caravana perdida» y la ficha gris (BAN82). El saqueo no pierde la caravana: su resultado va en su propio aviso (§13).
 
 - Es un camino nuevo: hoy una caravana suelta nunca abre batalla (`acosar` siempre resuelve con números) y solo una columna con héroe sano la abre (`apertura_de_acoso`). Solo el asedio tiene convocatoria (`combate/src/ciclo.rs:73`).
 - Hoy, si una caravana pierde una batalla en disputa, pierde carros enteros (`batallas.rs:1637-1658`); en aguante pierde el 70 % de la carga (`combate/src/caravana.rs:157`). El saqueo aplica el porcentaje con `Caravana::perder_fraccion_de_carga` y la caravana sigue.
@@ -469,6 +480,9 @@ No hay pérdida automática de propiedad por llegar a −100. No se paga recompe
 - **Crecimiento, producción, recaudación, administración, acarreo ordinario y funciones de estructuras suspendidos.** Continúan consumo de población y guarnición, nutrición, mortalidad y deserción según reglas existentes. **La mortalidad se detiene en un suelo bajo**: 100 habitantes o el 10 % de la población que tenía al quedar tomada, el que sea más bajo (decisión del 12-12).
 - **Cola de construcción:** lo pagado se devuelve al almacén al quedar tomada (y lo que no cabe se pierde); se rechazan las mejoras, que hoy arrancan al dar la orden, fuera del paso de minuto.
 - **Órdenes de mercado:** se cancelan al quedar tomada y lo apartado vuelve al almacén, como en la conquista.
+- **Trueques** [P, pregunta abierta del 13-12]: la conquista ya los anula (`Motivo::Conquista`); en una tomada, anular los propuestos y los activos como en la conquista.
+- **Caravanas:** crear, editar, terminar o descartar en el taller (`EnTaller`, 13-12) es administración y se rechaza. La flota no sale con carga del almacén.
+- **Mercenarios del pool:** se quedan y defienden; las órdenes que se dan desde la plaza (guarnición, escolta, ejército) se rechazan como el resto de la administración [P].
 - **Volver a la base** a una plaza tomada se rechaza. Se permite depositar alimentos, sin retirar recursos ni administrar la plaza. No hay inmunidad de caravanas de suministro.
 - Su dueño **no puede dar órdenes administrativas** sobre ella (código de rechazo nuevo); se permiten abastecimiento, salida de residentes y operaciones militares autorizadas.
 - Los **residentes y la guarnición se quedan dentro**. Los residentes **pueden salir**, aunque no puedan mandar sobre la plaza.
@@ -503,9 +517,22 @@ En la **ruina** se amplía el filtro que hoy solo limpia los campamentos exterio
 
 ## 13. Representación e interfaz
 
-Se usa la representación existente de campamentos con un indicador de origen. La resistencia civil y su penalización se muestran sobre la estructura; la ocupación, con indicador visible y acceso al PvE; el levantamiento, sobre la plaza con la fecha prevista. No se simulan ciudadanos individuales, bloqueos físicos ni ejércitos rebeldes en desplazamiento.
+Decidida con el autor en maquetas el 12-12 y el 13-12. **Regla:** lo que ya existe en el cliente se queda igual y solo se añade lo nuevo; se prefiere lo que ya existe a piezas nuevas. Al jugador nunca se le dice «objetivo», sino «hacia dónde va».
 
-**Panel de la plaza:** orden efectivo, objetivo, estructural, tendencia, estado, desglose de factores, cobertura militar (G y G requerido), efectos económicos y demográficos por separado, incidentes activos y límites, avisos de levantamiento. Se notifican los cambios relevantes, la aparición de incidentes y las convocatorias, no cada variación del medidor.
+**Qué ve cada uno.** El valor del orden solo lo ven los de dentro de la plaza (todos los que están en ella, no solo los cargos). En el mapa del mundo, a la vista de todos, solo se ve si la plaza está **tomada** o tiene un **levantamiento convocado**, los campamentos de descontento y los pueblos o avanzadas en resistencia u ocupados. No hay cambios por tramo ni en el mapa ni en la vista de dentro de la plaza.
+
+- **Placa «Orden» en la barra de la plaza:** barra de placas de bronce remachadas con el esmalte de cada tramo y greca; fuego a la izquierda (−100), disco solar en el 0 y corona de olivo a la derecha (+100); etiqueta colgante en cinta de bronce con cola de golondrina, solo con la cifra; el letrero «Orden» debajo, en el lado contrario a la etiqueta. Abre la pestaña «Orden».
+- **Pestaña «Orden» de la ventana Estado:** tira de 20 placas con los nombres de los tramos y la raya de hacia dónde va; placa del tramo actual con su efecto y ritmo; «Por qué» (lo que suma y lo que resta, cerrando con «= Hacia aquí va el orden»); el tope por comida solo cuando frena, explicado con palabras; «Qué está pasando» con efectos y fichas de incidentes.
+- **Pueblos, aldeas y atalayas:** en el mundo, resistencia = su bandera a media asta, hoguera y campos en rastrojo; ocupado = bandera rebelde negra, carros volcados en la entrada, hogueras y tiendas oscuras. En la fila de pueblos, brasas desde el borde inferior (ocupado, además, oscurecido). En la tarjeta: resistencia con el medallón de la ascua, «Produce la mitad» y la barra del orden con raya en −40; ocupado con la banda de los rebeldes (puño con lanza, gravedad 1-4 en llamas, fuerza) y «Recuperar», los efectos como iconos apagados con candado, el orden −10 y «Se van solos al pasar de −70». «Destruir» sigue.
+- **Levantamiento:** convocado = estandarte rojo colgado a la derecha de la placa (puño con lanza, tiempo, llamas); cuando empieza = franja «¡Levantamiento!» con «Unirse a la defensa». En el mundo, estandartes negros en corro fuera de la muralla con hogueras y tiendas.
+- **Plaza tomada:** la barra se oscurece y un sello rayado «TOMADA» tapa la placa; franja con el nivel que baja y su reloj, «no baja de 100» habitantes, llamas y «Retomar». En el mundo, banderas rebeldes, carros volcados en la puerta, hogueras y casas ardiendo. Las ventanas del riel se ven todas, pero las que no se pueden usar salen apagadas con candado («Tomada: no se puede usar»); siguen Defensa, Territorio, Estado (ver el hambre) y Almacén (solo dejar comida). «Salir al mundo» igual, sin carga del almacén ni caravanas.
+- **Saqueo de caravanas:** aviso con el medallón de la carreta en llamas, el destino, reloj redondo con los 30 s y «Unirse»; lo reciben los héroes de la Facción conectados. La ficha de la batalla lleva la barra de lo que queda para entrar y la escolta; la flota, «¡Asaltada!» con cuenta atrás y luego «🛡 42 min»; en Avisos, el resultado (lo robado, o que cae el campamento y el botín).
+- **Campamentos de descontento:** los mismos campamentos de hoy con la bandera rebelde negra; los exteriores y fundacionales siguen con la roja. La ficha no cambia.
+- **Políticas** (Gobierno › Políticas): Presión Fiscal y Plazas Mayores llevan un chip más con el disco solar (−20 y +10).
+- **Guarnición** (Defensa › Guarnición): un chip con el disco solar junto a «Tu cupo» con el orden que da (+21); en el tooltip, el máximo (+30) y G frente a G requerido. En nivel 1, el chip apagado con candado.
+- **Avisos:** categoría nueva «Orden público», la primera: cuando una plaza empeora desde Descontento, cuando se recupera y cuando aparecen campamentos, resistencias u ocupaciones, con «Ver en el mapa». El levantamiento va en Urgentes.
+
+No se simulan ciudadanos individuales, bloqueos físicos ni ejércitos rebeldes en desplazamiento.
 
 ---
 
@@ -516,14 +543,15 @@ Se usa la representación existente de campamentos con un indicador de origen. L
 
 ### Contrato [P], todo aditivo
 
-- **Plaza propia** (el canal que ya manda nutrición y mantenimiento cada minuto): efectivo, objetivo, estructural, desglose de factores, G y G requerido. El estado lo deduce el cliente de los umbrales. El paso de minuto no sube la versión del mundo [C].
+- **Plaza propia** (el canal que ya manda nutrición y mantenimiento cada minuto): efectivo, objetivo, estructural, desglose de factores, G y G requerido. El estado lo deduce el cliente de los umbrales. El paso de minuto no sube la versión del mundo [C]. El orden **no viaja** a quien está fuera de la plaza (§13).
+- **Mapa del mundo, a la vista de todos:** `tomada_desde`, el levantamiento convocado, el `origen` de los campamentos y el `Incidente` de pueblos y avanzadas (§13).
 - **Campamento de bandidos:** campo `origen` (la plaza ya viaja en `asentamiento_id`).
 - **Pueblo y avanzada:** mensaje `Incidente` (tipo, gravedad, desde cuándo, nivel de plaza fijado para ocupación).
 - **Plaza:** `tomada_desde`.
 - **Batalla:** contexto nuevo para el saqueo; otro para la estructura ocupada y para retomar la plaza; el levantamiento, como asedio con indicadores.
 - **Eventos nuevos:** cambio de estado del orden, caravana saqueada, resistencia, ocupación y liberación, levantamiento convocado, cancelado y resuelto, plaza tomada y retomada.
 - La aplicación de resultados de batalla ya es idempotente [C]: no hace falta un flujo nuevo.
-- Sube el contrato y la foto: con el motor del 12-12 (contrato 0.58.0, foto BAN79), como mínimo 0.59.0 y BAN80, y otra vez en cada tanda. **Pide partida nueva.** `CampamentoBandidos` no tiene hoy `origen` y su `asentamiento_id` solo se rellena para el origen de plaza.
+- Sube el contrato y la foto: con el motor del 13-12 (contrato 0.64.0, foto BAN83), como mínimo 0.65.0 y BAN84, y otra vez en cada tanda. **Pide partida nueva.** `CampamentoBandidos` no tiene hoy `origen` y su `asentamiento_id` solo se rellena para el origen de plaza.
 
 ---
 
