@@ -1460,6 +1460,46 @@ fn los_carros_perdidos_en_batalla_se_llevan_su_parte_de_la_carga_y_sin_carros_no
 }
 
 #[test]
+fn la_caravana_perdida_avisa_con_su_nombre_y_causa_y_queda_24_h_en_su_plaza_pero_la_descartada_no() {
+    let m = con_mundo!();
+    let mut e = escenario_hermanas(m, 7);
+    let (a, b) = (e.a, e.b);
+    e.dar(a, Cobre, 200_000);
+    let car = e.caravana("ana", a, 1, true);
+    e.ok("ana", Comando::RenombrarCaravana { caravana: car, nombre: "Ánfora".into() });
+    e.ok("ana", Comando::PrepararCaravana { caravana: car, destino: b, carga: vec![(Cobre, 10_000)], salir_en: None, escolta: None });
+    e.avanzar(5 * MIN);
+    let t = e.n.ahora();
+    let donde = e.n.posicion_de_caravana(car, t).unwrap();
+    assert!(e.n.caravana_entra_en_batalla(t, car));
+    assert!(e.n.aplicar_perdida_de_carros(t, car, &[0]).unwrap().destruida);
+    let h = hechos(&e.n, "comercio.caravana_perdida").into_iter().find(|h| dato(h, "caravana") == car as i64).expect("avisa");
+    assert_eq!((dato(&h, "causa"), dato(&h, "carros"), dato(&h, "carga")), (nucleo::CausaPerdida::Batalla as i64, 1, 10_000));
+    let ev = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|x| x.codigo == "comercio.caravana_perdida").cloned().unwrap();
+    assert_eq!(ev.punto, Some(donde), "dice dónde se perdió");
+    assert!(ev.valores.iter().any(|(k, v)| *k == "nombre" && matches!(v, nucleo::Dato::Texto(s) if s == "Ánfora")));
+    let lista = e.n.estado().comercio.perdidas[&a].clone();
+    assert_eq!(lista.len(), 1);
+    assert_eq!((lista[0].caravana, lista[0].nombre.as_str(), lista[0].causa, lista[0].contenido[&Cobre], lista[0].carros, lista[0].posicion), (car, "Ánfora", nucleo::CausaPerdida::Batalla, 10_000, 1, donde));
+    // Descartada en el taller: ni aviso ni apunte.
+    e.avanzar(10 * MIN);
+    let c2 = e.caravana("ana", a, 1, true);
+    e.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: c2 });
+    e.ok("ana", Comando::DisolverCaravana { caravana: c2 });
+    assert!(e.n.caravana(c2).is_none());
+    assert!(hechos(&e.n, "comercio.caravana_perdida").iter().all(|h| dato(h, "caravana") != c2 as i64));
+    assert_eq!(e.n.estado().comercio.perdidas[&a].len(), 1);
+    // Pasadas 24 h, la siguiente perdida poda la vieja.
+    e.avanzar(nucleo::VIDA_PERDIDA - 10 * MIN);
+    let c3 = e.caravana("ana", a, 1, true);
+    e.ok("ana", Comando::PrepararCaravana { caravana: c3, destino: b, carga: vec![(Cobre, 10_000)], salir_en: None, escolta: None });
+    let t = e.n.ahora();
+    assert!(e.n.caravana_entra_en_batalla(t, c3));
+    assert!(e.n.aplicar_perdida_de_carros(t, c3, &[0]).unwrap().destruida);
+    assert_eq!(e.n.estado().comercio.perdidas[&a].iter().map(|p| p.caravana).collect::<Vec<_>>(), vec![c3]);
+}
+
+#[test]
 fn si_en_la_batalla_se_pierde_el_animal_mas_lento_el_plan_en_pausa_sigue_a_la_velocidad_nueva() {
     let m = con_mundo!();
     let mut e = escenario_hermanas(m, 7);

@@ -163,6 +163,8 @@ pub enum Comando {
     AceptarTrueque { acuerdo: u64 },
     /// Rechaza una propuesta (la plaza B).
     RechazarTrueque { acuerdo: u64 },
+    /// La plaza que propuso un trueque lo retira antes de que lo acepten (2026-12-12).
+    RetirarTrueque { acuerdo: u64 },
     /// Coloca una orden de compra o de venta en el mercado de la plaza. `precio` `None` = el de referencia. `creadas` lleva el id de la orden.
     ColocarOrdenMercado { asentamiento: u64, venta: bool, recurso: Recurso, cantidad: Mil, precio: Option<i64> },
     /// Retira una orden activa antes de su plazo (no figura en el documento de mecánicas: lo pidió el autor al encargar la fase 3B-1).
@@ -1041,6 +1043,7 @@ impl Comando {
             Comando::ProponerTrueque { .. }
             | Comando::AceptarTrueque { .. }
             | Comando::RechazarTrueque { .. }
+            | Comando::RetirarTrueque { .. }
             | Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::AlternarReabastecerAliados { .. }
@@ -1506,6 +1509,7 @@ impl Comando {
             | Comando::FijarNivelFaccion { .. }
             | Comando::AceptarTrueque { .. }
             | Comando::RechazarTrueque { .. }
+            | Comando::RetirarTrueque { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::CrearHeroe { .. }
             | Comando::FijarTecnologias { .. }
@@ -1531,7 +1535,7 @@ impl Comando {
             .flat_map(|(clase, ids)| ids.into_iter().map(move |id| (clase, id)))
             .collect();
         match self {
-            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } | Comando::EntregarDeCaravana { acuerdo, .. } => v.push((Clase::Acuerdo, *acuerdo)),
+            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } | Comando::RetirarTrueque { acuerdo } | Comando::EntregarDeCaravana { acuerdo, .. } => v.push((Clase::Acuerdo, *acuerdo)),
             Comando::CancelarOrdenMercado { orden } | Comando::ComerciarEnPlaza { orden, .. } | Comando::TomarOrdenADistancia { orden, .. } => v.push((Clase::OrdenMercado, *orden)),
             Comando::ComprarEnCampamento { campamento, .. }
             | Comando::RepostarEnCampamento { campamento, .. }
@@ -1925,6 +1929,11 @@ impl Peticion {
                 w.u8(EXTENDIDO);
                 w.u8(62);
                 w.u64(*caravana);
+            }
+            Comando::RetirarTrueque { acuerdo } => {
+                w.u8(EXTENDIDO);
+                w.u8(63);
+                w.u64(*acuerdo);
             }
             Comando::ReservarCaravana { caravana, reservada } => {
                 w.u8(31);
@@ -3505,6 +3514,7 @@ impl Peticion {
                 60 => Comando::TerminarOrdenMercenario { heroe: r.u64()?, mercenarios: leer_lista_u64(&mut r)? },
                 61 => Comando::LlevarCaravanaAlTaller { caravana: r.u64()? },
                 62 => Comando::TerminarCaravana { caravana: r.u64()? },
+                63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -4703,6 +4713,7 @@ mod pruebas {
             Comando::ProponerTrueque { a: 3, b: 4, lineas_a: vec![(Recurso::Madera, 100_000), (Recurso::Oro, 5)], lineas_b: vec![(Recurso::Cobre, 30_000)] },
             Comando::AceptarTrueque { acuerdo: 7 },
             Comando::RechazarTrueque { acuerdo: 7 },
+            Comando::RetirarTrueque { acuerdo: 7 },
             Comando::ColocarOrdenMercado { asentamiento: 3, venta: true, recurso: Recurso::Piedra, cantidad: 9, precio: Some(-4) },
             Comando::ColocarOrdenMercado { asentamiento: 3, venta: false, recurso: Recurso::Piedra, cantidad: 9, precio: None },
             Comando::CancelarOrdenMercado { orden: 2 },

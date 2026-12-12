@@ -721,6 +721,9 @@ message Asentamiento {
   // 2026-12-11 (decisión del autor): el espacio de comercio son dos espejo, cada uno de `espacio_comercio_total`: el de mercancía, que ocupan las ventas
   // (`espacio_comercio_usado`), y el de oro, que ocupan las compras (este). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   sint64 espacio_comercio_oro_usado = 83;
+  // Las caravanas de la plaza perdidas en las últimas 24 h (2026-12-12, decisión del autor), de la más vieja a la más nueva: la flota las enseña como fichas rotas.
+  // Descartar una en el taller no la apunta. Interior, como `flota_ids`.
+  repeated CaravanaPerdida caravanas_perdidas = 84;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
@@ -1244,6 +1247,29 @@ enum TipoCaravana {
   CARAVANA_DE_ACARREO = 3;               // ligada a un pueblo extractor; sale solo con el carro lleno
 }
 
+// Por qué se perdió una caravana (`CaravanaPerdida.causa` y el dato `causa` del hecho `comercio.caravana_perdida`, 2026-12-12).
+enum CausaPerdidaCaravana {
+  CAUSA_PERDIDA_NO_ESPECIFICADA = 0;
+  PERDIDA_EN_BATALLA = 1;               // cayó en una batalla o un asalto con todos sus carros
+  PERDIDA_POR_BANDIDOS = 2;             // la interceptaron los bandidos
+  PERDIDA_SIN_CAMINO = 3;               // se quedó sin camino por tierra (de vuelta, o al deshacerse su columna)
+  PERDIDA_SIN_PLAZA = 4;                // su plaza de destino o de origen ya no existe
+  PERDIDA_SIN_PUEBLO = 5;               // destruyeron el pueblo de su carro de acarreo
+  PERDIDA_EN_RUINA = 6;                 // su plaza cayó en ruinas
+}
+
+// Una caravana perdida (`Asentamiento.caravanas_perdidas`, 2026-12-12): lo que era, por qué y dónde se perdió y lo que llevaba (milésimas, como `Caravana.contenido`).
+message CaravanaPerdida {
+  string caravana_id = 1;
+  string nombre = 2;                     // vacío = sin nombre (se muestra su id)
+  TipoCaravana tipo = 3;
+  CausaPerdidaCaravana causa = 4;
+  Punto posicion = 5;
+  Cantidades contenido = 6;
+  uint32 carros = 7;
+  sint64 perdida_en_ms = 8;
+}
+
 message CarroCaravana {
   string tipo_carro = 1;                 // basico | reforzado
   optional string animal = 2;            // buey | caballo | camello
@@ -1442,6 +1468,7 @@ enum EstadoTrueque {
   TRUEQUE_RECHAZADO = 3;
   TRUEQUE_CUMPLIDO = 4;
   TRUEQUE_EXPIRADO = 5;
+  TRUEQUE_RETIRADO = 6;                  // (2026-12-12) quien lo propuso lo retiró antes de que lo aceptaran
 }
 
 message AcuerdoTrueque {

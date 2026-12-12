@@ -5,6 +5,7 @@
 
 use base::{Instante, Mil, Punto};
 use comercio::caravana::{Caravana, Carro, TipoCaravana};
+use comercio::Carga;
 use comercio::mercenarios::{MercadoMercenario, StockCampamento};
 use comercio::orden_mercado::LibroOrdenes;
 use comercio::red_caminos::RedCaminos;
@@ -98,6 +99,39 @@ pub struct Llamada {
     pub vence: Instante,
 }
 
+/// Por qué se perdió una caravana (2026-12-12): va en el hecho `comercio.caravana_perdida` y en su ficha de la flota. Descartarla en el taller no es una pérdida.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CausaPerdida {
+    /// Cayó en una batalla o un asalto con todos sus carros.
+    Batalla = 1,
+    /// La interceptaron los bandidos.
+    Bandidos = 2,
+    /// Se quedó sin camino por tierra (de vuelta o al deshacerse su columna).
+    SinCamino = 3,
+    /// Su plaza de destino o de origen ya no existe.
+    SinPlaza = 4,
+    /// Destruyeron el pueblo de su carro de acarreo.
+    SinPueblo = 5,
+    /// Su plaza cayó en ruinas.
+    Ruina = 6,
+}
+
+/// Una caravana perdida, guardada en su plaza de origen durante [`VIDA_PERDIDA`] para enseñarla en la flota (2026-12-12): su nombre, la causa, dónde y lo que llevaba.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CaravanaPerdida {
+    pub caravana: CaravanaId,
+    pub nombre: String,
+    pub tipo: TipoCaravana,
+    pub causa: CausaPerdida,
+    pub posicion: Punto,
+    pub contenido: Carga,
+    pub carros: u32,
+    pub en: Instante,
+}
+
+/// Cuánto se guarda una caravana perdida en su plaza (decisión del autor, 2026-12-12): 24 h.
+pub const VIDA_PERDIDA: Instante = 24 * 60 * base::MS_POR_MINUTO;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EstadoComercio {
     /// Todos los trueques, por id ascendente (el id crece con el contador y la poda conserva el orden).
@@ -123,6 +157,8 @@ pub struct EstadoComercio {
     pub carros_libres: BTreeMap<u64, Vec<Carro>>,
     /// Las llamadas a casa sin contestar, por caravana adjunta (BAN79).
     pub llamadas: BTreeMap<u64, Llamada>,
+    /// Las caravanas perdidas de cada plaza de origen en las últimas [`VIDA_PERDIDA`], de la más vieja a la más nueva (BAN82). Se podan al apuntar otra.
+    pub perdidas: BTreeMap<u64, Vec<CaravanaPerdida>>,
     pub siguiente_acuerdo: AcuerdoId,
     pub siguiente_orden: OrdenId,
     pub siguiente_caravana: CaravanaId,
@@ -142,6 +178,7 @@ impl Default for EstadoComercio {
             rutas_acarreo: BTreeMap::new(),
             carros_libres: BTreeMap::new(),
             llamadas: BTreeMap::new(),
+            perdidas: BTreeMap::new(),
             siguiente_acuerdo: 1,
             siguiente_orden: 1,
             siguiente_caravana: 1,

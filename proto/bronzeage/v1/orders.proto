@@ -1122,6 +1122,11 @@ message OrdenRechazarTrueque {
   string acuerdo_id = 1;
 }
 
+// La plaza que propuso un trueque lo retira mientras nadie lo ha aceptado (2026-12-12): quien podría proponerlo desde ella (Tesorero o Gobernador). Queda `retirado`.
+message OrdenRetirarTrueque {
+  string acuerdo_id = 1;
+}
+
 message OrdenReclamarCaravana {
   string heroe_id = 1;
   string caravana_id = 2;
@@ -1757,6 +1762,7 @@ message Orden {
     OrdenTerminarOrdenMercenario terminar_orden_mercenario = 252;
     OrdenLlevarCaravanaAlTaller llevar_caravana_al_taller = 253;
     OrdenTerminarCaravana terminar_caravana = 254;
+    OrdenRetirarTrueque retirar_trueque = 255;
   }
   reserved 146;
   reserved "aparcar_caravana";

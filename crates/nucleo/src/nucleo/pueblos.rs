@@ -19,6 +19,7 @@
 //! Marcar, destruir y reponer el carro son obras de mapa del panel de la plaza madre (Doc 4.2.2): las da el Gobernador o el Maestro de Obras de la madre, residente y dentro (5E). La
 //! entrega de materiales la hace cualquier participante de la columna que sea ciudadano de la Facción; la guarnición de mineros y el saqueo son del sistema militar.
 
+use crate::estado_comercio::CausaPerdida;
 use super::*;
 use crate::nucleo::mercado::id32;
 use asentamiento::edificio::Edificios;
@@ -378,7 +379,7 @@ impl Nucleo {
         }
         self.olvidar_ruta_de_acarreo(pueblo);
         if let Some(carro) = destruido.carro {
-            self.perder_caravana(t, carro);
+            self.perder_caravana(t, carro, Some(CausaPerdida::SinPueblo));
         }
         self.anotar_sucesos(plaza, t, &ev);
     }
@@ -581,7 +582,7 @@ impl Nucleo {
     /// El carro llegó a la madre: vuelca lo que trae en su almacén (topado: lo que no cabe se pierde) y vuelve vacío (su plan ya es el de la vuelta).
     /// Para la solvencia del ascenso cuenta todo lo que trae, quepa o no (decisión del autor del 2026-11-01).
     pub(super) fn acarreo_llega(&mut self, t: Instante, carro: u64, madre: u64, contenido: &Mercancia) {
-        let Some(plaza) = self.estado.asentamientos.get_mut(&madre) else { return drop(self.perder_caravana(t, carro)) };
+        let Some(plaza) = self.estado.asentamientos.get_mut(&madre) else { return drop(self.perder_caravana(t, carro, Some(CausaPerdida::SinPlaza))) };
         let mut ingresado: Mil = 0;
         for (&r, &n) in contenido {
             let entra = plaza.economia.almacen.agregar(r, n);

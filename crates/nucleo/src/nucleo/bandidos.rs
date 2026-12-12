@@ -31,6 +31,7 @@
 //! —suelta, con escolta de tropa cedida o sin ella, o adjunta a una columna sin héroes sanos— se resuelve **siempre con números**, haya servidores o no. Un campamento no vuelve a
 //! acosar a la misma columna mientras se conserve su batalla ([`Nucleo::acoso_ya_jugado`]).
 
+use crate::estado_comercio::CausaPerdida;
 use super::contratos::puerta::Desenlace;
 use super::*;
 use super::botin_de_objetos::Fuente;
@@ -446,7 +447,7 @@ impl Nucleo {
         if e.gana_el_bandido {
             for k in caravanas {
                 self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
-                self.perder_caravana(t, k);
+                self.perder_caravana(t, k, Some(CausaPerdida::Bandidos));
             }
             if let Some(x) = fundacion {
                 self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
@@ -550,7 +551,7 @@ impl Nucleo {
         if acoso.gana_el_bandido {
             self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
             // La caravana desaparece con su carga; su escolta (a 0) vuelve al campamento de su héroe al perderse.
-            self.perder_caravana(t, idk);
+            self.perder_caravana(t, idk, Some(CausaPerdida::Bandidos));
         } else if escoltada {
             let faccion = self.estado.asentamientos.get(&origen).map(|a| a.faccion);
             self.bandidos_vencidos(t, idc, &defensores, Botin::Caravana(idk), faccion, donde);

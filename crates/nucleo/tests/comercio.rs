@@ -443,6 +443,25 @@ fn una_propuesta_sin_contestar_caduca_a_su_instante_sin_penalizar() {
 }
 
 #[test]
+fn quien_propuso_un_trueque_lo_retira_mientras_nadie_lo_acepta() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let tr = e.trueque_sin_aceptar();
+    // La otra plaza no lo retira: lo rechaza.
+    assert_eq!(e.rechazada("beto", Comando::RetirarTrueque { acuerdo: tr }), rechazos::NO_AUTORIZADO);
+    e.ok("ana", Comando::RetirarTrueque { acuerdo: tr });
+    assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Retirado);
+    assert_eq!(dato(&hechos(&e.n, "comercio.trueque_retirado")[0], "acuerdo"), tr as i64);
+    assert_eq!(e.rechazada("beto", Comando::AceptarTrueque { acuerdo: tr }), rechazos::TRUEQUE_NO_ESTA_PROPUESTO, "retirado ya no se acepta");
+    // Aceptado ya no se retira.
+    let tr2 = e.trueque_sin_aceptar();
+    e.ok("beto", Comando::AceptarTrueque { acuerdo: tr2 });
+    assert_eq!(e.rechazada("ana", Comando::RetirarTrueque { acuerdo: tr2 }), rechazos::TRUEQUE_NO_ESTA_PROPUESTO);
+    e.avanzar(2 * DIA);
+    assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Retirado, "el retirado no caduca");
+}
+
+#[test]
 fn un_trueque_activo_que_vence_penaliza_en_proporcion_a_lo_no_entregado_y_la_reputacion_se_recupera_sola() {
     let m = con_mundo!();
     let mut e = escenario(m, 7, true);
@@ -1402,7 +1421,7 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let rep = reglas.economia.comercio.reputacion.clone();
     let base = estado_con_comercio();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN81");
+    assert_eq!(&bytes[..5], b"BAN82");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.comercio, base.comercio);
