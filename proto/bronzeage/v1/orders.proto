@@ -338,8 +338,19 @@ message OrdenConvocarEjercito {
   Cantidades carga = 4;
 }
 
+// Crea una caravana comercial `en_taller` (2026-12-12): ocupa el cupo y arranca la espera entre caravanas; se arma en el taller y sale con `terminar_caravana`.
 message OrdenCrearCaravana {
   string asentamiento_id = 1;
+}
+
+// Lleva al taller una caravana comercial disponible en su origen (2026-12-12), para editarla: mientras está allí nada la usa.
+message OrdenLlevarCaravanaAlTaller {
+  string caravana_id = 1;
+}
+
+// Saca del taller una caravana (2026-12-12): queda disponible. Ha de llevar al menos un carro con su animal.
+message OrdenTerminarCaravana {
+  string caravana_id = 1;
 }
 
 message OrdenCrearFaccion {
@@ -657,7 +668,7 @@ message OrdenDestruirCarroLibre {
   sint64 carro_indice = 2;
 }
 
-// Disuelve una caravana comercial disponible, sin carros ni carga, sin devolver nada: libera su cupo de caravanas.
+// Descarta una caravana en el taller (2026-12-12; antes, una disponible y vacía): se pierde con sus carros y animales, sin devolver nada; su escolta queda libre. Libera su cupo de caravanas.
 message OrdenDisolverCaravana {
   string caravana_id = 1;
 }
@@ -1744,6 +1755,8 @@ message Orden {
     OrdenResponderMudanzaAlFundar responder_mudanza_al_fundar = 250;
     OrdenCancelarFundacionPendiente cancelar_fundacion_pendiente = 251;
     OrdenTerminarOrdenMercenario terminar_orden_mercenario = 252;
+    OrdenLlevarCaravanaAlTaller llevar_caravana_al_taller = 253;
+    OrdenTerminarCaravana terminar_caravana = 254;
   }
   reserved 146;
   reserved "aparcar_caravana";

@@ -1234,6 +1234,7 @@ enum EstadoCaravana {
   CARAVANA_EN_TRANSITO = 5;
   CARAVANA_RETORNANDO = 6;
   CARAVANA_ESPERANDO = 7;                // con encargo, dentro de una plaza (propia o ajena): no se ve ni se ataca
+  CARAVANA_EN_TALLER = 8;                // (2026-12-12) creándose o editándose en su origen: se le ponen y quitan carros, animales y escolta, y nada más la usa
 }
 
 enum TipoCaravana {
