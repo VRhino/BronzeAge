@@ -112,7 +112,7 @@ Se distinguen el orden **estructural** (base y factores no asociados a incidente
 - **Abundancia sostenida** no existe en el motor [P]: contador nuevo de minutos seguidos en `bien`; se alcanza a 1.440 y se pierde al salir de `bien`.
 - **Los estados alimentarios son excluyentes** [C]: `bien` (cobertura ≥ 100 %), `leve` (≥ 85 %), `moderada` (≥ 65 %), `grave` (≥ 35 %) y `hambruna`, sobre una ventana de 15 minutos. El «Normal» de la v2.1 es `bien`.
 - **Doble efecto, decidido mantenerlo.** Presión Fiscal (×0,8 al crecimiento), Plazas Mayores (×1,25), cada Aeda (+5 %) y la ocupación (×0,5) siguen con su efecto directo en la «felicidad» actual **y además** puntúan en el orden.
-- **Dos Presiones Fiscales** (el Gobernador puede activar la política de otro cargo, `asentamiento/src/politicas.rs:93`): puntúan **una vez** [P].
+- **Una política nunca está activa dos veces en la misma plaza** (regla del autor, 13-12). Hoy el motor solo lo impide dentro del mismo cargo (`asentamiento/src/politicas.rs:93`): el Gobernador puede activar Presión Fiscal mientras la tiene el Tesorero. Es un fallo que hay que corregir; con él corregido no hay doble cuenta.
 
 ### 3.2 Objetivo y máximo alimentario
 
@@ -347,7 +347,7 @@ La caravana cruza el radio de **7 u** de un campamento (un interior solo dentro 
 
 - La carga no está vacía (un carro vacío no se asalta ni gasta el intervalo).
 - No está bajo la **protección de 60 minutos** de su último saqueo, frente a cualquier campamento (campo `protegida_hasta` en la caravana [P]).
-- Se ha cumplido el intervalo mínimo del campamento: el del tramo (§7.2) para los interiores; para los exteriores, por nivel: 60 / 45 / 30 min [P].
+- Se ha cumplido el intervalo mínimo del campamento: el del tramo (§7.2) para los interiores; para los exteriores, por nivel: 60 / 45 / 30 min (confirmado el 13-12).
 - Los campamentos fundacionales no actúan en sus primeras 24 h.
 
 **Cuánto roban:** los interiores, el porcentaje del tramo (§7.2); los exteriores, según su nivel: **nivel 1 el 15 %, nivel 2 el 20 % y nivel 3 el 30 %**. Valen todas las caravanas, incluidos los carros de acarreo de pueblos. Los campamentos excedentes que se están dispersando roban con el porcentaje del tramo vigente (si el tramo es «ninguno», no roban).
@@ -360,7 +360,10 @@ La caravana cruza el radio de **7 u** de un campamento (un interior solo dentro 
 4. **Ganan los defensores:** cae el campamento con su botín y su experiencia; la caravana sigue sin pérdida.
 5. **Ganan los bandidos:** roban el porcentaje del tramo mediante `Caravana::perder_fraccion_de_carga` [C] (`comercio/src/caravana.rs:1086`; lo robado desaparece). La caravana sigue y queda **protegida 60 minutos**. Los defensores sufren las bajas normales.
 6. **Sin escolta y sin nadie que se una en los 30 s:** no se abre batalla; el robo es **directo, sin tirada**, con el mismo porcentaje y la misma protección.
-7. **Sin servidor de batallas:** se resuelve con números (el poder del campamento frente a la escolta, o a los carreteros), con las mismas consecuencias: si ganan los bandidos, roban el porcentaje y la caravana sigue; si gana la defensa, cae el campamento.
+7. **Caravanas que van con una columna** (13-12): la columna y su escolta defienden juntas en una sola batalla y, si ganan los bandidos, el robo se aplica a cada caravana.
+8. **Caravana de fundación** (13-12): se pierde entera, como hoy (`caer_fundacion`); no se le roba un porcentaje.
+9. **Botín** si ganan los defensores: va a la caravana, como hoy (`Botin::Caravana`); las monedas, a los héroes que lucharon.
+10. **Sin servidor de batallas:** se resuelve con números (el poder del campamento frente a la escolta, o a los carreteros), con las mismas consecuencias: si ganan los bandidos, roban el porcentaje y la caravana sigue; si gana la defensa, cae el campamento.
 
 ### 8.3 Quién defiende
 
@@ -392,7 +395,7 @@ Disponible desde Insurgencia (orden efectivo < −40). Los pueblos extractores y
 - Conservan propietario, nivel, construcciones y guarnición. **Producción local ×0,5** sobre la ya modificada por el orden (base 100, Insurgencia −10 %, resistencia −50 % = 45).
 - Máximo simultáneo: 1 en Insurgencia, 2 en Rebelión. Limitado por las estructuras disponibles. No coexiste con una ocupación en la misma estructura.
 - **No es un combate** ni se resuelve atacando la estructura: se resuelve mejorando el orden.
-- **Cadencia [P]:** una nueva cada 2 h hasta el máximo del tramo, elegida al azar entre las estructuras activas sin incidente. Al bajar el máximo se retira una cada 2 h, la más antigua primero.
+- **Cadencia** (confirmada el 13-12): una nueva cada 2 h hasta el máximo del tramo, elegida al azar entre las estructuras activas sin incidente. Al bajar el máximo se retira una cada 2 h, la más antigua primero.
 - **Nunca sobre la última aldea agrícola de la plaza que no tenga ya un incidente** (decisión del autor): protege la recuperación de la comida, que si no se alargaría el hambre que la provocó.
 - **Dónde se guarda [C+P]:** un pueblo solo puede estar `Pendiente`, `EnObra` o `Activo`, y `activo()` arrastra mantenimiento, requisito del nivel 2, pesants reservados, reposición de carros, ataque y proyección (`asentamiento/src/pueblos.rs:339`). El incidente es un **campo aparte** del pueblo, no un estado nuevo. El ×0,5 va dentro de `Pueblo::produccion` (`pueblos.rs:347`).
 - El carro de acarreo sigue sacando lo ya almacenado [C]: no hay que tocarlo.
@@ -426,7 +429,7 @@ Valores ×5 sobre la primera propuesta (decisión del 12-12): la guarnición de 
 Gravedad baja: −80 < orden < −70; media: −90 < orden ≤ −80; alta: −100 < orden ≤ −90; colapso: orden = −100. La gravedad queda fijada al éxito de la ocupación. Hace falta una función de combate nueva con poder fijo (hoy `resolver_emboscada` solo acepta niveles 1 a 3) y un camino que devuelva las escuadras prestadas derrotadas a su dueño con sus bajas (hoy un pueblo derrotado no libera a nadie y una avanzada las libera a 0).
 - **Una estructura ocupada atacada por cualquiera** (decisión del 12-12): la defienden los rebeldes; se dispara el evento sea quien sea el atacante. Si pierden, la estructura **vuelve siempre a su dueño**, nunca a quien venció a la ocupación.
 
-- **Recuperación militar:** héroes de la facción propietaria inician PvE. Indicadores: tipo de evento, identificador, tipo y nivel de estructura, nivel de plaza y gravedad fijados. Conquest compone tropas; alternativa numérica si no disponible. Victoria libera; derrota mantiene; bajas y recompensas habituales. No hay incremento instantáneo del efectivo.
+- **Recuperación militar:** la lanza cualquier héroe de la Facción propietaria con su columna junto a la estructura, con 30 s para que se unan otros (13-12). Si se pierde se puede repetir enseguida; el precio son las bajas. Recompensa: experiencia, sin monedas ni botín (13-12). Héroes de la facción propietaria inician PvE. Indicadores: tipo de evento, identificador, tipo y nivel de estructura, nivel de plaza y gravedad fijados. Conquest compone tropas; alternativa numérica si no disponible. Victoria libera; derrota mantiene; bajas y recompensas habituales. No hay incremento instantáneo del efectivo.
 - **Recuperación administrativa:** al alcanzar −70 o superior, liberar una cada 4 h, más antigua primero. Cancelar si vuelve a caer por debajo de −70. No liberar durante combate. Reiniciar intervalo al reanudar.
 
 
@@ -483,15 +486,16 @@ No hay pérdida automática de propiedad por llegar a −100. No se paga recompe
 - **Trueques:** se anulan todos al quedar tomada, propuestos y activos, como en la conquista (`Motivo::Conquista`) (decidido el 13-12).
 - **Caravanas:** crear, editar, terminar o descartar en el taller (`EnTaller`, 13-12) es administración y se rechaza. La flota no sale con carga del almacén.
 - **Mercenarios del pool:** se quedan y defienden; las órdenes que se dan desde la plaza (guarnición, escolta, ejército) se rechazan como el resto de la administración [P].
-- **Volver a la base** a una plaza tomada se rechaza. Se permite depositar alimentos, sin retirar recursos ni administrar la plaza. No hay inmunidad de caravanas de suministro.
+- **Volver a la base** (entrar al instante sin pasar por la puerta) a una plaza tomada se rechaza. **Entrar por la puerta sí se puede**, como siempre: dentro se ve la plaza con la barra de «tomada». Se permite depositar alimentos, sin retirar recursos ni administrar la plaza.
+- **Políticas en vigor:** se anulan al quedar tomada, como en la conquista (13-12). No hay inmunidad de caravanas de suministro.
 - Su dueño **no puede dar órdenes administrativas** sobre ella (código de rechazo nuevo); se permiten abastecimiento, salida de residentes y operaciones militares autorizadas.
-- Los **residentes y la guarnición se quedan dentro**. Los residentes **pueden salir**, aunque no puedan mandar sobre la plaza.
+- Los **residentes y la guarnición se quedan dentro**. Los residentes **pueden salir y volver a entrar por la puerta**, aunque no puedan mandar sobre la plaza, y pueden mudarse a otra plaza de la Facción con las reglas de siempre (13-12).
 - Se **deteriora**: baja **un nivel operativo cada 24 h hasta el nivel 1**, sin llegar nunca a ruinas. **El dueño conserva reservado su cupo de nivel** mientras está tomada: otra plaza de la Facción no puede ocuparlo (hoy bajar el nivel operativo libera cupo).
 - **Cualquier enemigo puede asediarla y conquistarla** con las reglas normales (si no, serviría de defensa contra asedios inminentes, y el sabotaje de rutas facilita tomarla). Al conquistarla se borra el estado.
 
 **Incidentes mientras está tomada:** cancelar generación de campamentos de descontento, resistencias, ocupaciones y levantamientos; no acumular eventos. Campamentos existentes siguen activos, saquean según sus reglas y pueden eliminarse con recompensas habituales; no se dispersan administrativamente ni reaparecen. Fundacionales y exteriores mantienen reglas propias. Resistencias y ocupaciones se conservan congeladas, sin recuperación administrativa ni recuperación militar individual de ocupaciones; no añaden efectos sobre la producción ya suspendida.
 
-**Cómo se retoma:** el dueño lanza y gana una **batalla PvE** contra los rebeldes. Al retomarla, bonificación para recuperarse más rápido: el **orden efectivo pasa a −40** y el **objetivo recibe +20 durante 48 h** (sujeto a límites alimentarios). Se aplica protección exclusiva frente a nuevos levantamientos durante 48 h; se conservan campamentos y resistencias, se liberan ocupaciones, se reinician ciclos de incidentes sin acumulación. El nivel operativo perdido no se restaura automáticamente: se recupera mediante mantenimiento.
+**Cómo se retoma:** la Facción lanza y gana una **batalla PvE** contra los rebeldes: cualquier héroe de la Facción con su columna a la puerta, con 30 s para que se unan otros, como un asedio (13-12). Si se pierde se puede repetir enseguida; el precio son las bajas. Recompensa: experiencia, sin monedas ni botín, igual que al defender un levantamiento (13-12). **Poder de los rebeldes** con números, en el levantamiento y en la retoma: **400 por nivel de plaza** (400 a 2.000), punto de partida para el batch (13-12). Al retomarla, bonificación para recuperarse más rápido: el **orden efectivo pasa a −40** y el **objetivo recibe +20 durante 48 h** (sujeto a límites alimentarios). Se aplica protección exclusiva frente a nuevos levantamientos durante 48 h; se conservan campamentos y resistencias, se liberan ocupaciones, se reinician ciclos de incidentes sin acumulación. El nivel operativo perdido no se restaura automáticamente: se recupera mediante mantenimiento.
 
 **Cómo encaja en el motor [D sobre C]:**
 
@@ -519,7 +523,7 @@ En la **ruina** se amplía el filtro que hoy solo limpia los campamentos exterio
 
 Decidida con el autor en maquetas el 12-12 y el 13-12. **Regla:** lo que ya existe en el cliente se queda igual y solo se añade lo nuevo; se prefiere lo que ya existe a piezas nuevas. Al jugador nunca se le dice «objetivo», sino «hacia dónde va».
 
-**Qué ve cada uno.** El valor del orden solo lo ven los de dentro de la plaza (todos los que están en ella, no solo los cargos). En el mapa del mundo, a la vista de todos, solo se ve si la plaza está **tomada** o tiene un **levantamiento convocado**, los campamentos de descontento y los pueblos o avanzadas en resistencia u ocupados. No hay cambios por tramo ni en el mapa ni en la vista de dentro de la plaza.
+**Qué ve cada uno.** El valor del orden solo lo ven los de dentro de la plaza (todos los que están en ella, también los visitantes, no solo los cargos). En el mapa del mundo, a la vista de todos, solo se ve si la plaza está **tomada** o tiene un **levantamiento convocado**, los campamentos de descontento y los pueblos o avanzadas en resistencia u ocupados. No hay cambios por tramo ni en el mapa ni en la vista de dentro de la plaza.
 
 - **Placa «Orden» en la barra de la plaza:** barra de placas de bronce remachadas con el esmalte de cada tramo y greca; fuego a la izquierda (−100), disco solar en el 0 y corona de olivo a la derecha (+100); etiqueta colgante en cinta de bronce con cola de golondrina, solo con la cifra; el letrero «Orden» debajo, en el lado contrario a la etiqueta. Abre la pestaña «Orden».
 - **Pestaña «Orden» de la ventana Estado:** tira de 20 placas con los nombres de los tramos y la raya de hacia dónde va; placa del tramo actual con su efecto y ritmo; «Por qué» (lo que suma y lo que resta, cerrando con «= Hacia aquí va el orden»); el tope por comida solo cuando frena, explicado con palabras; «Qué está pasando» con efectos y fichas de incidentes.
@@ -530,7 +534,7 @@ Decidida con el autor en maquetas el 12-12 y el 13-12. **Regla:** lo que ya exis
 - **Campamentos de descontento:** los mismos campamentos de hoy con la bandera rebelde negra; los exteriores y fundacionales siguen con la roja. La ficha no cambia.
 - **Políticas** (Gobierno › Políticas): Presión Fiscal y Plazas Mayores llevan un chip más con el disco solar (−20 y +10).
 - **Guarnición** (Defensa › Guarnición): un chip con el disco solar junto a «Tu cupo» con el orden que da (+21); en el tooltip, el máximo (+30) y G frente a G requerido. En nivel 1, el chip apagado con candado.
-- **Avisos:** categoría nueva «Orden público», la primera: cuando una plaza empeora desde Descontento, cuando se recupera y cuando aparecen campamentos, resistencias u ocupaciones, con «Ver en el mapa». El levantamiento va en Urgentes.
+- **Avisos:** categoría nueva «Orden público», la primera: cuando una plaza baja a Descontento, Insurgencia, Rebelión o Colapso, cuando vuelve a Tensión o mejor y cuando aparecen campamentos, resistencias u ocupaciones, con «Ver en el mapa». El levantamiento va en Urgentes.
 
 No se simulan ciudadanos individuales, bloqueos físicos ni ejércitos rebeldes en desplazamiento.
 
@@ -635,6 +639,9 @@ Mismas consecuencias persistentes. No crear facciones, héroes ficticios ni escu
 12. Precisar reglas de recompensas de recuperación y casos de conflicto con ataques enemigos sobre estructuras ocupadas, sin introducir inmunidades no aprobadas.
 
 ## 18. Fases de implementación
+
+Decidido el 13-12: se implementa por fases, con un PR de motor y otro de cliente por fase. Mientras Conquest no tenga las batallas nuevas, el motor las resuelve con números. BotsBrain tiene que manejar cada fase antes de activarla.
+
 
 1. Medidor visible sin efectos, contrato y cliente; diagnóstico estructural y BotsBrain capaz de leer indicadores.
 2. Batch inicial 24–72 h, calibrar medidor y escenarios; usar incidentes simulados de forma controlada si aún no existen, sin sustituir el motor. Repetir pruebas completas al activar cada subsistema.
