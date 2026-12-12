@@ -16,9 +16,9 @@
 
 ### Puesta al día con main del 13-12 (PR #88 a #91)
 
-- **Mercenarios sin orden** (#88): un contrato es temporal, permanente o del Séquito; el del pool entra «disponible» (sin orden) y defiende su plaza; las órdenes son guardar (plaza, pueblo, avanzada o caravana), unirse a un ejército y atacar campamentos de bandidos. La escolta de mercenarios de una caravana sigue en `Caravana.escolta_mercenarios` (§8.3). Los mercenarios del pool que guardan la plaza no entran en `escuadras_de_guarnicion`, así que hoy no cuentan para G (§4.3, pregunta abierta).
+- **Mercenarios sin orden** (#88): un contrato es temporal, permanente o del Séquito; el del pool entra «disponible» (sin orden) y defiende su plaza; las órdenes son guardar (plaza, pueblo, avanzada o caravana), unirse a un ejército y atacar campamentos de bandidos. La escolta de mercenarios de una caravana sigue en `Caravana.escolta_mercenarios` (§8.3). Los mercenarios del pool que guardan la plaza no entran en `escuadras_de_guarnicion` y **no cuentan para G** (decidido el 13-12, §4.3).
 - **Caravana en taller** (#89): estado `EnTaller` nuevo; no viaja, así que no se saquea. En una plaza tomada, crear, editar, terminar o descartar caravanas es administración y se rechaza (§11.4).
-- **Retirar trueque** (#90, #91): el proponente puede retirar un trueque propuesto. La conquista ya anula los trueques de la plaza (`Motivo::Conquista`); qué pasa con los de una plaza tomada, pregunta abierta (§11.4).
+- **Retirar trueque** (#90, #91): el proponente puede retirar un trueque propuesto. La conquista ya anula los trueques de la plaza (`Motivo::Conquista`); en una plaza tomada **se anulan todos** igual (decidido el 13-12, §11.4).
 - **Caravanas perdidas** (#90): `perder_caravana` lleva causa (`CausaPerdida::Bandidos`, …), aviso y ficha gris 24 h (foto BAN82). El acoso de hoy pierde la caravana entera por esa vía; el saqueo roba un porcentaje y la caravana sigue, así que no la usa (§8.5).
 - Versiones: núcleo 0.105.0, contrato 0.64.0, foto BAN83 (§14). No hay citas nuevas: la etiqueta 18 o superior para el levantamiento sigue libre (§11.1).
 - **Interfaz del cliente decidida** (12-12 y 13-12): §13.
@@ -194,7 +194,7 @@ El motor lee `escalon` (1 a 5, que fija Liderazgo, oro y clase de población), n
 
 > **G = Σ (Liderazgo de la escuadra × soldados vivos ÷ tamaño completo de la escuadra)**
 
-Soldados vivos = `Escuadra.cantidad`; una escuadra aniquilada sigue ocupando cupo y cuenta 0. Cuentan residentes y visitantes asignados válidamente, aunque estén desconectados. No cuentan tropas de paso, mercenarios personales ni guarniciones de pueblos y avanzadas. **Pregunta abierta (13-12):** los mercenarios del pool que guardan la plaza, ¿cuentan para G? Hoy no son guarnición para el motor [C].
+Soldados vivos = `Escuadra.cantidad`; una escuadra aniquilada sigue ocupando cupo y cuenta 0. Cuentan residentes y visitantes asignados válidamente, aunque estén desconectados. No cuentan tropas de paso, mercenarios personales ni guarniciones de pueblos y avanzadas. Tampoco cuentan los mercenarios del pool que guardan la plaza (decidido el 13-12: así el orden no se compra solo con oro; hoy no son guarnición para el motor [C]).
 
 | Nivel de plaza | Cupo por héroe | G requerido | Héroes con el cupo lleno |
 |---|---|---:|---:|
@@ -480,7 +480,7 @@ No hay pérdida automática de propiedad por llegar a −100. No se paga recompe
 - **Crecimiento, producción, recaudación, administración, acarreo ordinario y funciones de estructuras suspendidos.** Continúan consumo de población y guarnición, nutrición, mortalidad y deserción según reglas existentes. **La mortalidad se detiene en un suelo bajo**: 100 habitantes o el 10 % de la población que tenía al quedar tomada, el que sea más bajo (decisión del 12-12).
 - **Cola de construcción:** lo pagado se devuelve al almacén al quedar tomada (y lo que no cabe se pierde); se rechazan las mejoras, que hoy arrancan al dar la orden, fuera del paso de minuto.
 - **Órdenes de mercado:** se cancelan al quedar tomada y lo apartado vuelve al almacén, como en la conquista.
-- **Trueques** [P, pregunta abierta del 13-12]: la conquista ya los anula (`Motivo::Conquista`); en una tomada, anular los propuestos y los activos como en la conquista.
+- **Trueques:** se anulan todos al quedar tomada, propuestos y activos, como en la conquista (`Motivo::Conquista`) (decidido el 13-12).
 - **Caravanas:** crear, editar, terminar o descartar en el taller (`EnTaller`, 13-12) es administración y se rechaza. La flota no sale con carga del almacén.
 - **Mercenarios del pool:** se quedan y defienden; las órdenes que se dan desde la plaza (guarnición, escolta, ejército) se rechazan como el resto de la administración [P].
 - **Volver a la base** a una plaza tomada se rechaza. Se permite depositar alimentos, sin retirar recursos ni administrar la plaza. No hay inmunidad de caravanas de suministro.
