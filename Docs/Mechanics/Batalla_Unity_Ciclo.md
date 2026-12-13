@@ -481,7 +481,7 @@ El ticket y el contrato de resultado (v1) se amplían, siempre en aditivo, con l
 
 ## Batallas de caravana (diseño de las batallas de caravana, Víctor, 2026-12-11)
 
-Una batalla de caravana es una disputa por los **carros**: cada bando intenta llevarlos a su círculo de llegada y asegurarlos (lo de dentro es de Unity). Sustituye a la caravana de decorado con `carrosPerdidos`. Contrato **0.56.0**. Lo que sigue describe lo que hace el motor.
+Una batalla de caravana es una disputa por los **carros**: cada bando intenta llevarlos a su círculo de llegada y asegurarlos (lo de dentro es de Unity). Sustituye a la caravana de decorado con `carrosPerdidos`. Contrato **0.69.0**. Lo que sigue describe lo que hace el motor.
 
 - **Ticket.** `CaravanaEnJuego` gana `lado` (el bando de la caravana: de quién son sus carros al abrir) y `clase` (`ClaseCaravana`: `COMERCIAL`, varios carros con mercancía, o `FUNDACION`, un carro con los materiales de fundar). En el motor, `CaravanaEnBatalla` guarda `lado` y `clase`.
 - **Resultado.** `RazonVictoria` gana `RENDICION` y `TODOS_ASEGURADOS`; `BattleResult` gana `empate` (con `empate`, `ganador` va sin especificar y no se lee). `objetivos` lleva **un objetivo por carro**: `objetivoId` = el `carroId` (`"car-N:i"`) y `capturadoPor` = el bando que se lo queda. `carrosPerdidos` queda en desuso: el motor no lo lee.

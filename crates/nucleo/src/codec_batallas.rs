@@ -130,7 +130,7 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             w.u64(caravanas.len() as u64);
             for k in caravanas {
                 w.u64(k.id);
-                // shortcut: el bando y la clase van en los bits altos de `carros` para no cambiar el formato BAN78 (una foto vieja tiene 0: defensor y comercial); subir a BAN79 con campos propios cuando se toque la foto.
+                // shortcut: el bando y la clase van en los bits altos de `carros` para no cambiar el formato de la foto (BAN87; una foto vieja tiene 0: defensor y comercial); subir de formato con campos propios cuando se toque la foto.
                 w.u64(k.carros as u64 | if k.lado == Lado::Atacante { CARAVANA_ATACANTE } else { 0 } | if k.clase == ClaseCaravana::Fundacion { CARAVANA_FUNDACION } else { 0 });
             }
             w.punto(punto);

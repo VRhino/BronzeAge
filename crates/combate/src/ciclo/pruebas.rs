@@ -735,6 +735,7 @@ fn la_rendicion_solo_vale_en_caravana_y_con_ganador() {
     assert_eq!(campal.validar_resultado("srv", &res), Err(ErrorResultado::RendicionInvalida));
 }
 
+#[test]
 fn el_servidor_del_resultado_tiene_que_ser_el_de_la_asignacion() {
     let b = en_curso(CAMPAL);
     assert_eq!(b.validar_resultado("otro", &resultado(&b)), Err(ErrorResultado::AsignacionNoVigente));
