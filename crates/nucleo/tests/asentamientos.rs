@@ -447,6 +447,8 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert_eq!(codigo(&n.aplicar_en(t, pol("p2", "comercio_abierto", Cargo::MaestroObras))), rechazos::POLITICA_FUERA_DE_POOL);
     assert!(n.aplicar_en(t, pol("p3", "via_rapida", Cargo::MaestroObras)).aceptada());
     assert_eq!(codigo(&n.aplicar_en(t, pol("p4", "via_rapida", Cargo::MaestroObras))), rechazos::POLITICA_YA_ACTIVA);
+    // Tampoco la activa otro cargo: el Gobernador no puede activar la que ya tiene el Maestro de Obras.
+    assert_eq!(codigo(&n.aplicar_en(t, pol("p4b", "via_rapida", Cargo::Gobernador))), rechazos::POLITICA_YA_ACTIVA);
     assert_eq!(codigo(&n.aplicar_en(t, pol("p5", "postura_defensiva", Cargo::MaestroObras))), rechazos::POLITICA_SIN_SLOT);
     assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
     // Caduca sola a su hora exacta (150 min de la duración por defecto), con su cita en la cola.

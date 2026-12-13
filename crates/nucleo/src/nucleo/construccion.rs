@@ -124,7 +124,7 @@ fn rechazo_de_politica(e: ErrorPolitica) -> (&'static str, &'static str) {
         ErrorPolitica::Desconocida => (POLITICA_DESCONOCIDA, "no existe esa política"),
         ErrorPolitica::NoEsDeSuPool => (POLITICA_FUERA_DE_POOL, "esa política no es de este cargo"),
         ErrorPolitica::CargoVacio => (POLITICA_CARGO_VACIO, "el cargo no está ocupado"),
-        ErrorPolitica::YaActiva => (POLITICA_YA_ACTIVA, "esa política ya está activa en este cargo"),
+        ErrorPolitica::YaActiva => (POLITICA_YA_ACTIVA, "esa política ya está activa en esta plaza"),
         ErrorPolitica::SinSlot => (POLITICA_SIN_SLOT, "el cargo no tiene slots libres"),
     }
 }
