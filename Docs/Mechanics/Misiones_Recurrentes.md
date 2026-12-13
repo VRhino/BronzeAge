@@ -76,8 +76,10 @@ Son los del héroe de `Misiones.md` §3, sumados en origen: `salidas`, `prestamo
 ### 8.1 Hechos
 
 - `mision.aceptada { mision, dueno, heroe }`: al héroe y al dueño.
-- `mision.cumplida { mision, dueno }` (el de las únicas), con el héroe en una individual.
-- `mision.reclamada`, como en las únicas (`Misiones.md` §5.1: lleva lo que se dio).
+- `mision.cumplida { mision, titulo, dueno }` (el de las únicas, más su `titulo`), con el héroe en una individual.
+- `mision.reclamada`, como en las únicas (`Misiones.md` §5.1: lleva lo que se dio), más su `titulo`.
+
+El `titulo` (desde el 2026-12-11, pruebas del cliente) es el de la definición del catálogo: el aviso lo enseña aunque el tablón ya no esté a la vista (antes salía el id, «PRD42»).
 - `tablon.renovado { semanal }`: a cada plaza y Facción con tablón.
 
 <!-- eventos -->

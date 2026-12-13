@@ -282,6 +282,7 @@ impl Nucleo {
                 e.columna.unirse_en_plaza(&mr, *heroe, escuadras, carga.clone(), comida, t, &|ids| militar.soldados_de(&heroes, ids)).expect("el ejército admite al que parte con él");
                 self.poner_escuadras_en(&[*heroe], escuadras, Contenedor::Ejercito(base), t);
                 self.recomponer_columna(base, t, antes);
+                self.mando_fuera_de_mercenarios(t, base);
                 base
             }
         };

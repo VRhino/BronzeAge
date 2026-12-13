@@ -138,6 +138,7 @@ impl Esc {
         self.ok(actor, Comando::ReservarCaravana { caravana: id, reservada: true });
         self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
         self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
+        self.ok(actor, Comando::TerminarCaravana { caravana: id });
         id
     }
 }
@@ -648,7 +649,10 @@ async fn una_caravana_es_del_heroe_mientras_la_escolta_o_va_en_su_columna_y_de_l
     let mut x = escenario(m);
     let (a, as_a, h_ana) = (x.a, ids::asentamiento(x.a), ids::heroe(x.ana));
     let escuadra = ids::escuadra(x.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: x.ana, tropa: Tropa::MiliciaLanceros }).creadas[0]);
-    let caravana = ids::caravana(x.caravana("ana", a));
+    let k = x.caravana("ana", a);
+    // La escolta se cede en el taller.
+    x.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: k });
+    let caravana = ids::caravana(k);
     let w = arrancar_con(x.n).await;
     let (mut ana, _, mensajes) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[])).await;
     let (mut beto, _, _) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
@@ -684,6 +688,11 @@ async fn una_caravana_es_del_heroe_mientras_la_escolta_o_va_en_su_columna_y_de_l
     assert!(!vista.tiene(TipoEntidad::Caravana, &caravana));
     let de_ana = deltas_de(&previos, faccion);
     assert_eq!(caravanas(nuevas(de_ana[0]))[0].escolta_ids.len(), 0);
+    pendiente(&mut beto).await;
+    // Terminada la edición, sale del taller: la Facción la ve disponible.
+    let (previos, r) = dar_todo(&mut ana, "k2b", orden::Cuerpo::TerminarCaravana(pb::OrdenTerminarCaravana { caravana_id: caravana.clone() })).await;
+    aceptada(&r);
+    assert_eq!(caravanas(nuevas(deltas_de(&previos, faccion)[0]))[0].estado, pb::EstadoCaravana::CaravanaDisponible as i32);
     pendiente(&mut beto).await;
 
     // Sale como ejército (solo un ejército lleva caravanas), engancha la caravana y la aparca en la plaza: del héroe mientras va adjunta, de la Facción en cada estado.

@@ -39,20 +39,10 @@ pub struct Rango {
     pub tarifa_pct: u32,
 }
 
-/// El renombre de cumplir un `atacar`, por clase de objetivo (§8.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RenombreAtaque {
-    pub bandidos_por_nivel: u32,
-    pub ejercito: u32,
-    pub caravana: u32,
-    pub pueblo: u32,
-    pub avanzada: u32,
-    pub plaza: u32,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReglasRenombre {
-    pub atacar: RenombreAtaque,
+    /// El renombre de cumplir un `atacar` a unos bandidos, por nivel de su campamento (§8.2).
+    pub atacar_bandidos_por_nivel: u32,
     pub defensa_ganada: u32,
     pub escolta_llegada: u32,
     /// Por grado nuevo de una medalla: bronce, plata y oro.
@@ -117,40 +107,15 @@ pub struct ReglasAparicion {
     pub nombres: Vec<String>,
 }
 
-/// Una orden que admite un trabajo después de la inicial (§6.4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Admite {
-    Guardar,
-    /// `guardar` del objetivo del contrato.
-    GuardarObjetivo,
-    IrA,
-    Atacar,
-    /// `atacar` de lo que esté a ≤ `radioDefensa` del objetivo del contrato (de una plaza, el núcleo lo mide desde el borde de su zona: 2026-11-23).
-    AtacarEnRadio,
-    Unirse,
-}
-
-impl Admite {
-    fn desde_id(s: &str) -> Option<Self> {
-        Some(match s {
-            "guardar" => Admite::Guardar,
-            "guardar_objetivo" => Admite::GuardarObjetivo,
-            "ir_a" => Admite::IrA,
-            "atacar" => Admite::Atacar,
-            "atacar_en_radio" => Admite::AtacarEnRadio,
-            "unirse" => Admite::Unirse,
-            _ => return None,
-        })
-    }
-}
-
 /// Una fila de `TRABAJOS_MERCENARIOS` (§4, §6.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilaTrabajo {
     pub trabajo: Trabajo,
     pub objetivos: Vec<ClaseObjetivo>,
-    pub inicial: TipoOrden,
-    pub admite: Vec<Admite>,
+    /// La orden con que entra; `None`: el de plaza entra sin orden.
+    pub inicial: Option<TipoOrden>,
+    /// Las órdenes que admite después.
+    pub admite: Vec<TipoOrden>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,9 +134,7 @@ pub struct Datos {
     pub monedas_por_oro: u32,
     /// Oro por nivel del héroe en el valor del mercenario (milésimas).
     pub oro_por_nivel: Mil,
-    /// Unidades de mapa en milésimas.
-    pub radio_defensa: Mil,
-    /// Plazo de `ir_a` y `atacar` (ms).
+    /// Plazo de `atacar` (ms).
     pub plazo_orden: Instante,
     /// Cada cuánto reintenta cumplir su orden el mercenario del motor cuando un paso no se pudo dar o su objetivo se mueve (ms).
     pub reintento_conducta: Instante,
@@ -268,16 +231,8 @@ impl Datos {
         if !creciente(&niveles_de_tier) {
             return Err("equipoPropio.nivelesDeTier ha de ir en orden creciente".into());
         }
-        let ataque = |k: &str| entero(&c, &format!("renombre.atacar.{k}"));
         let renombre = ReglasRenombre {
-            atacar: RenombreAtaque {
-                bandidos_por_nivel: ataque("bandidosPorNivel")?,
-                ejercito: ataque("ejercito")?,
-                caravana: ataque("caravana")?,
-                pueblo: ataque("pueblo")?,
-                avanzada: ataque("avanzada")?,
-                plaza: ataque("plaza")?,
-            },
+            atacar_bandidos_por_nivel: entero(&c, "renombre.atacar.bandidosPorNivel")?,
             defensa_ganada: entero(&c, "renombre.defensaGanada")?,
             escolta_llegada: entero(&c, "renombre.escoltaLlegada")?,
             grado_medalla: cifras(&c, "renombre.gradoMedalla")?,
@@ -296,7 +251,6 @@ impl Datos {
             factor_oro_pct: entero(&c, "factorOroPct")?,
             monedas_por_oro: entero(&c, "monedasPorOro")?,
             oro_por_nivel: mil(f64::from(entero(&c, "oroPorNivelHeroe")?)),
-            radio_defensa: mil(f64::from(entero(&c, "radioDefensa")?)),
             plazo_orden: horas("plazoOrdenHoras")?,
             reintento_conducta: Instante::from(entero(&c, "reintentoConductaMinutos")?) * MS_POR_MINUTO,
             espera_recontrato: horas("esperaRecontratoHoras")?,
@@ -382,10 +336,10 @@ fn trabajos(v: &Value) -> Result<Vec<FilaTrabajo>, String> {
                 .iter()
                 .map(|o| o.as_str().and_then(ClaseObjetivo::desde_id).ok_or_else(|| format!("{}: «{o}» no es una clase de objetivo", t.id())))
                 .collect::<Result<_, String>>()?;
-            let inicial = TipoOrden::desde_id(texto(f, "inicial")?).ok_or_else(|| format!("{}: orden inicial desconocida", t.id()))?;
+            let inicial = f.get("inicial").map(|_| texto(f, "inicial").and_then(|i| TipoOrden::desde_id(i).ok_or_else(|| format!("{}: orden inicial desconocida", t.id())))).transpose()?;
             let admite = lista(f, "admite")?
                 .iter()
-                .map(|a| a.as_str().and_then(Admite::desde_id).ok_or_else(|| format!("{}: «{a}» no es una orden admitida", t.id())))
+                .map(|a| a.as_str().and_then(TipoOrden::desde_id).ok_or_else(|| format!("{}: «{a}» no es una orden admitida", t.id())))
                 .collect::<Result<_, String>>()?;
             Ok(FilaTrabajo { trabajo: t, objetivos, inicial, admite })
         })
@@ -496,7 +450,6 @@ mod pruebas {
         assert_eq!(d.reposicion_por_soldado, [3, 7, 12, 20, 30]);
         assert_eq!((d.factor_oro_pct, d.monedas_por_oro), (25, 100), "un cuarto del oro, o 100 monedas por oro (tanda 69)");
         assert_eq!(d.oro_por_nivel, 20_000);
-        assert_eq!(d.radio_defensa, 20_000);
         assert_eq!(d.plazo_orden, 24 * MS_POR_HORA);
         assert_eq!(d.reintento_conducta, 10 * MS_POR_MINUTO);
         assert_eq!(d.plazo_cesion, 48 * MS_POR_HORA);
@@ -509,15 +462,15 @@ mod pruebas {
         assert_eq!((a.minimo, a.maximo, a.por_humano, a.reintento_vuelta), (3, 100, 1, 30 * MS_POR_MINUTO));
         assert!(a.nombres.len() > 3);
         assert_eq!(d.reintento_contigo, 10 * MS_POR_MINUTO);
-        assert_eq!(d.renombre.atacar.plaza, 30);
+        assert_eq!(d.renombre.atacar_bandidos_por_nivel, 5);
         assert_eq!(d.renombre.grado_medalla, [10, 30, 80]);
         assert_eq!(d.umbrales(Medalla::Leal), [7, 30, 90]);
-        let defender = d.trabajo(Trabajo::Defender);
-        assert_eq!(defender.objetivos, [ClaseObjetivo::Plaza, ClaseObjetivo::Pueblo, ClaseObjetivo::Avanzada]);
-        assert_eq!((defender.inicial, defender.admite.clone()), (TipoOrden::Guardar, vec![Admite::GuardarObjetivo, Admite::IrA, Admite::AtacarEnRadio]));
-        assert_eq!(d.trabajo(Trabajo::Permanente).objetivos, [ClaseObjetivo::Faccion]);
+        let temporal = d.trabajo(Trabajo::Temporal);
+        assert_eq!((temporal.objetivos.clone(), temporal.inicial, temporal.admite.clone()), (vec![ClaseObjetivo::Faccion], None, vec![TipoOrden::Guardar, TipoOrden::Unirse, TipoOrden::Atacar]), "sin orden al entrar");
+        let permanente = d.trabajo(Trabajo::Permanente);
+        assert_eq!((permanente.objetivos.clone(), permanente.inicial, permanente.admite.clone()), (vec![ClaseObjetivo::Faccion], None, vec![TipoOrden::Guardar, TipoOrden::Unirse, TipoOrden::Atacar]));
         let personal = d.trabajo(Trabajo::ServicioPersonal);
-        assert_eq!((personal.objetivos.clone(), personal.inicial, personal.admite.clone()), (vec![ClaseObjetivo::Heroe], TipoOrden::Unirse, vec![Admite::Guardar, Admite::IrA, Admite::Unirse]), "sin atacar");
+        assert_eq!((personal.objetivos.clone(), personal.inicial, personal.admite.clone()), (vec![ClaseObjetivo::Heroe], Some(TipoOrden::Unirse), vec![TipoOrden::Guardar, TipoOrden::Unirse]), "sin atacar");
         assert!(Trabajo::TODOS.iter().all(|&t| d.trabajo(t).trabajo == t));
     }
 
@@ -529,10 +482,10 @@ mod pruebas {
 
     #[test]
     fn un_id_que_no_casa_con_su_enum_hace_fallar_la_carga() {
-        assert!(Datos::desde(&con("\"id\": \"escoltar\"", "\"id\": \"escoltar_lejos\"")).unwrap_err().contains("escoltar"));
+        assert!(Datos::desde(&con("\"id\": \"temporal\"", "\"id\": \"temporal_lejos\"")).unwrap_err().contains("temporal"));
         assert!(Datos::desde(&con("\"id\": \"leal\"", "\"id\": \"fiel\"")).unwrap_err().contains("fiel"));
-        assert!(Datos::desde(&con("\"objetivos\": [\"caravana\"]", "\"objetivos\": [\"carro\"]")).unwrap_err().contains("carro"));
-        assert!(Datos::desde(&con("\"guardar_objetivo\", \"ir_a\"]", "\"guardar_objetivo\", \"volar\"]")).unwrap_err().contains("volar"));
+        assert!(Datos::desde(&con("\"objetivos\": [\"heroe\"]", "\"objetivos\": [\"carro\"]")).unwrap_err().contains("carro"));
+        assert!(Datos::desde(&con("\"admite\": [\"guardar\", \"unirse\"]", "\"admite\": [\"guardar\", \"volar\"]")).unwrap_err().contains("volar"));
         assert!(Datos::desde(&con("\"lenadores\"]", "\"talladores\"]")).unwrap_err().contains("talladores"));
     }
 

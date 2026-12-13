@@ -42,14 +42,14 @@
 //! `BatallaAbierta` sale de los datos del propio hecho (contra qué se juega, quién la inició, los dos bandos, el plazo de la convocatoria), así que se tipa igual aunque la batalla ya se haya
 //! retirado del estado al proyectarlo (una reanudación tardía); de su contexto, lo que el ticket no congela (los carros de una caravana, lo protegido de un pueblo) se lee del estado de ahora, como
 //! en el ticket. `ObraTerminada.nivel`: el de la mejora o del recinto, el nivel interno de un edificio recién terminado y la etapa de una avanzada (1 Atalaya, 2 Fuerte, 3 Ciudadela); un pueblo no
-//! tiene nivel. `HeroeExpulsado.motivo`: `puerta_cerrada`, `conquista`, `destruido` (lo destruye su dueño o un ataque), `ruina` (queda en ruinas o cae su plaza madre) o `desalojo`.
+//! tiene nivel. `HeroeExpulsado.motivo`: `puerta_cerrada`, `conquista`, `destruido` (lo destruye su dueño o un ataque), `ocupado` (lo ocupan los rebeldes), `ruina` (queda en ruinas o cae su plaza madre) o `desalojo`.
 
 use super::{batalla, ids, punto};
 use crate::estado::{Dato, EventoNucleo, SIN_BANDERA};
 use crate::nucleo::Nucleo;
 use asentamiento::recurso::TODOS as RECURSOS;
 use combate::caravana::Modalidad;
-use combate::ciclo::{CaravanaEnBatalla, ClaseCaravana, Contexto, EstadoBatalla};
+use combate::ciclo::{CaravanaEnBatalla, ClaseCaravana, Contexto, EstadoBatalla, EstructuraOcupable};
 use combate::resolucion::Lado;
 use contrato::v1 as pb;
 use pb::evento_dominio::Tipado;
@@ -168,6 +168,29 @@ fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
         }
         3 => Contexto::CampamentoBandidos { campamento: dato("campamento")?.try_into().ok()?, punto },
         4 => Contexto::SaqueoPueblo { pueblo: dato("pueblo")? as u64, punto },
+        6 => {
+            let Some(Dato::Lista(lista)) = ev.valores.iter().find(|(k, _)| *k == "caravanasIds").map(|(_, d)| d) else { return None };
+            let clases: Vec<i64> = match ev.valores.iter().find(|(k, _)| *k == "caravanasClases").map(|(_, d)| d) {
+                Some(Dato::Lista(l)) => l.iter().filter_map(|d| if let Dato::Numero(n) = d { Some(*n) } else { None }).collect(),
+                _ => vec![],
+            };
+            let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).enumerate().map(|(i, id)| CaravanaEnBatalla { id, carros: 0, lado: Lado::Defensor, clase: if clases.get(i) == Some(&1) { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial } }).collect();
+            Contexto::SaqueoCaravana { campamento: dato("campamento")?.try_into().ok()?, nivel: dato("nivel")?.try_into().ok()?, caravanas, punto, modalidad: if dato("modalidad")? == 1 { Modalidad::Aguante } else { Modalidad::Disputa } }
+        }
+        n @ (7 | 8) => {
+            let estructura = match (dato("tipo")?, dato("pueblo"), dato("avanzada")) {
+                (0, Some(x), _) => EstructuraOcupable::Extractor(x as u64),
+                (1, Some(x), _) => EstructuraOcupable::Aldea(x as u64),
+                (2, _, Some(x)) => EstructuraOcupable::Atalaya(x as u64),
+                _ => return None,
+            };
+            let (nivel, nivel_plaza, gravedad) = (dato("nivel")?.try_into().ok()?, dato("nivelPlaza")?.try_into().ok()?, dato("gravedad")?.try_into().ok()?);
+            if n == 7 {
+                Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, punto }
+            } else {
+                Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto, recuperacion: dato("recuperacion")? == 1 }
+            }
+        }
         _ => Contexto::Avanzada { avanzada: dato("avanzada")? as u64, etapa: *asentamiento::avanzadas::Etapa::TODAS.get(usize::try_from(dato("etapa")?).ok()?)?, punto },
     })
 }
@@ -266,11 +289,12 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         }
         ("convocatoria.partio", _) => Tipado::ConvocatoriaPartio(pb::ConvocatoriaPartio { convocatoria_id: ids::convocatoria(id("convocatoria")?), ejercito_id: columna() }),
         ("heroe.expulsado", _) => {
-            // Los motivos de `nucleo::dentro`: 0 la puerta se cierra, 1 queda en ruinas o cae su plaza madre, 2 su plaza madre cambia de dueño, 3 se destruye.
+            // Los motivos de `nucleo::dentro`: 0 la puerta se cierra, 1 queda en ruinas o cae su plaza madre, 2 su plaza madre cambia de dueño, 3 se destruye, 4 lo ocupan los rebeldes.
             let motivo = match dato("motivo")? {
                 0 => "puerta_cerrada",
                 1 => "ruina",
                 2 => "conquista",
+                4 => "ocupado",
                 _ => "destruido",
             };
             Tipado::HeroeExpulsado(pb::HeroeExpulsado { heroe_id: heroe("heroe"), lugar_id: lugar_expulsado(ev, id("sitio")?)?, motivo: motivo.into(), ejercito_id: id("ejercito").map(ids::ejercito) })
@@ -406,8 +430,11 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
 /// El contexto de `batalla.abierta` sin la carga de los carros de una caravana (revisión del 2026-11-29, hallazgo 22): el hecho lo oye toda la Facción de los dos
 /// bandos y la carga solo la ven los que combaten, en el ticket; los carros, con su id, se quedan.
 fn sin_carga(mut c: pb::ContextoEstrategico) -> pb::ContextoEstrategico {
-    if let Some(pb::contexto_estrategico::Tipo::Caravana(k)) = &mut c.tipo {
-        k.carros.iter_mut().chain(k.caravanas.iter_mut().flat_map(|x| x.carros.iter_mut())).for_each(|carro| carro.carga = None);
+    use pb::contexto_estrategico::Tipo;
+    match &mut c.tipo {
+        Some(Tipo::Caravana(k)) => k.carros.iter_mut().chain(k.caravanas.iter_mut().flat_map(|x| x.carros.iter_mut())).for_each(|carro| carro.carga = None),
+        Some(Tipo::SaqueoCaravana(k)) => k.caravanas.iter_mut().flat_map(|x| x.carros.iter_mut()).for_each(|carro| carro.carga = None),
+        _ => {}
     }
     c
 }

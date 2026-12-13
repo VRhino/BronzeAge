@@ -54,7 +54,8 @@ pub(super) fn nivel_mercado(a: &Asentamiento) -> Option<u8> {
     a.economia.edificios.iter().find(|e| e.tipo == Tipo::Mercado && e.activo()).map(|e| e.nivel_interno)
 }
 
-/// Lo que puede tener apartado la plaza para sus órdenes de mercado (milésimas): lo que da su Mercado activo, 0 sin él.
+/// Lo que puede tener apartado la plaza para sus órdenes de mercado de cada sentido (milésimas): lo que da su Mercado activo, 0 sin él. Son dos espacios
+/// espejo, cada uno de este tamaño: el de mercancía (ventas) y el de oro (compras).
 fn espacio_de_comercio(a: &Asentamiento, catalogo: &asentamiento::catalogo::Catalogo) -> Mil {
     nivel_mercado(a).and_then(|n| catalogo.tipo(Tipo::Mercado).nivel(n)).map_or(0, |n| n.espacio_comercio)
 }
@@ -108,7 +109,7 @@ fn rechazo_de_mostrador(e: ErrorMostrador) -> (&'static str, &'static str) {
 fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
     use EventoComercio::*;
     match ev {
-        TruequePropuesto { acuerdo } | TruequeAceptado { acuerdo } | TruequeRechazado { acuerdo } | TruequeExpirado { acuerdo } => vec![("acuerdo", *acuerdo as i64)],
+        TruequePropuesto { acuerdo } | TruequeAceptado { acuerdo } | TruequeRechazado { acuerdo } | TruequeRetirado { acuerdo } | TruequeExpirado { acuerdo } => vec![("acuerdo", *acuerdo as i64)],
         TruequeCumplido { acuerdo, entre_facciones, intercambiado } => {
             let mut d = vec![("acuerdo", *acuerdo as i64), ("entreFacciones", *entre_facciones as i64)];
             d.extend(intercambiado.iter().map(|(r, n)| (r.nombre(), *n)));
@@ -225,9 +226,11 @@ impl Nucleo {
         self.estado.asentamientos.get(&plaza).map(|a| self.cupos_de(a))
     }
 
-    /// El espacio de comercio de la plaza `id` (la ficha del cliente): `(usado, total)`, en milésimas. Usado es lo que tienen apartado sus órdenes activas; total, lo que da su Mercado.
-    pub(crate) fn espacio_de_comercio_de(&self, id: u64) -> (Mil, Mil) {
-        (self.estado.comercio.libro.apartado_de(id32(id)), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos.catalogo))
+    /// Los espacios de comercio de la plaza `id` (la ficha del cliente): `(mercancía usada, oro usado, total de cada uno)`, en milésimas. Usado es lo que tienen apartado
+    /// sus ventas o sus compras activas; total, lo que da su Mercado a cada espacio.
+    pub(crate) fn espacio_de_comercio_de(&self, id: u64) -> (Mil, Mil, Mil) {
+        let libro = &self.estado.comercio.libro;
+        (libro.apartado_de(id32(id), TipoOrden::Venta), libro.apartado_de(id32(id), TipoOrden::Compra), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos.catalogo))
     }
 
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -447,7 +450,9 @@ impl Nucleo {
                 self.plaza_o_rechazo(*b)?;
                 let puede = self.autorizar_en_plaza(p, *a, None).is_ok();
                 let id = self.estado.comercio.siguiente_acuerdo;
-                let acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
+                let mut acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
+                // el héroe de la sesión que lo propone: será el único que lo retire (el administrador no tiene héroe)
+                acuerdo.propuesto_por = crate::proyeccion::audiencia::heroe_de_sesion(&self.estado, &p.actor);
                 // Un tope de propuestas vivas por plaza: sin él, un cargo o un bot que se repite llena el mundo de trueques (hallazgo 67).
                 let vivos = self.estado.comercio.acuerdos.iter().filter(|x| x.a == id32(*a) && x.estado == comercio::trueque::EstadoTrueque::Propuesto && t < x.expira_en).count();
                 if vivos >= cr.trueque.max_propuestos_por_plaza {
@@ -483,15 +488,27 @@ impl Nucleo {
                 }
                 Ok(None)
             }
+            Comando::RetirarTrueque { acuerdo } => {
+                let i = self.estado.comercio.posicion_acuerdo(*acuerdo).ok_or_else(|| rechazo(rechazos::TRUEQUE_DESCONOCIDO, format!("trueque-{acuerdo}")))?;
+                let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
+                self.plaza_o_rechazo(a)?;
+                // solo el héroe que lo propuso (Víctor, 2026-12-12), aunque ya no tenga el cargo
+                let quien = self.estado.comercio.acuerdos[i].propuesto_por;
+                let puede = p.admin || quien.is_some_and(|q| crate::proyeccion::audiencia::heroe_de_sesion(&self.estado, &p.actor) == Some(q));
+                self.estado.comercio.acuerdos[i].retirar(t, puede).map_err(de_trueque)?;
+                self.invalidar_comercio(entidad_trueque(*acuerdo));
+                self.emitir_comercio(t, EventoComercio::TruequeRetirado { acuerdo: *acuerdo }, vec![a, b], &[]);
+                Ok(None)
+            }
             Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio } => {
                 let plaza = self.plaza_o_rechazo(*asentamiento)?;
                 let tiene_mercado = nivel_mercado(plaza).is_some();
                 let disponible = plaza.economia.almacen.cantidad(if *venta { *recurso } else { Recurso::Oro });
-                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos.catalogo) - self.estado.comercio.libro.apartado_de(id32(*asentamiento));
+                let tipo = if *venta { TipoOrden::Venta } else { TipoOrden::Compra };
+                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos.catalogo) - self.estado.comercio.libro.apartado_de(id32(*asentamiento), tipo);
                 let puede = self.autorizar_en_plaza(p, *asentamiento, None).is_ok();
                 let referencia = if precio.is_none() { self.tabla_de_precios().precio(*recurso) } else { 0 };
                 let id = self.estado.comercio.siguiente_orden;
-                let tipo = if *venta { TipoOrden::Venta } else { TipoOrden::Compra };
                 let orden = OrdenMercado::colocar(&cr.mercado, id, id32(*asentamiento), tipo, *recurso, *cantidad, *precio, referencia, t, puede, tiene_mercado, disponible, espacio_libre).map_err(|e| {
                     let (c, m) = rechazo_de_orden(e);
                     rechazo(c, m.into())

@@ -95,7 +95,6 @@ pub struct ReglasBatalla {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NivelBandidos {
     pub poder: Mil,
-    pub unidades: i64,
     /// Madera y piedra (de cada uno, milésimas) para cada héroe que lo destruye (`botinPorHeroe`, tanda 69).
     pub botin_por_heroe: Mil,
     /// Trigo (milésimas) para cada héroe que lo destruye (`trigoPorHeroe`, comida ÷10 del 2026-12-05).
@@ -269,7 +268,6 @@ fn nivel_de_bandidos(b: &Value, nivel: &str) -> NivelBandidos {
     let n = &b["niveles"][nivel];
     NivelBandidos {
         poder: mil(num(n, "poder")),
-        unidades: entero(n, "unidades"),
         botin_por_heroe: mil(num(n, "botinPorHeroe")),
         trigo_por_heroe: mil(num(n, "trigoPorHeroe")),
         monedas_por_heroe: entero(n, "monedasPorHeroe"),
@@ -413,7 +411,7 @@ mod pruebas {
     fn los_bandidos_traen_la_calibracion_de_distancias() {
         let b = r().bandidos;
         assert_eq!((b.radio_ataque_caravana, b.anillo_min, b.anillo_max), (7_000, 12_000, 25_000), "el anillo, a 12-25 u desde el 2026-10-27");
-        assert_eq!(b.niveles.clone().map(|n| (n.poder, n.unidades, n.peso)), [(20_000, 10, 500_000), (60_000, 30, 300_000), (120_000, 60, 200_000)]);
+        assert_eq!(b.niveles.clone().map(|n| (n.poder, n.peso)), [(20_000, 500_000), (60_000, 300_000), (120_000, 200_000)]);
         let rend = Rendimientos { ventana: 24 * 60 * MS_POR_MINUTO, completas: 8, caida_por_cada: 150_000, solo_experiencia_desde: 14 };
         assert_eq!((b.ventana, b.completas), (rend.ventana, rend.completas), "los bandidos solo guardan la ventana y las completas: desde la 9.ª, solo monedas (2026-12-11)");
         assert_eq!(r().alijo_de_un_trigo, 100, "el alijo de 1 de trigo da 100 monedas (2026-12-11)");

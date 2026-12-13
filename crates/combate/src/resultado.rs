@@ -195,10 +195,10 @@ impl Batalla {
         self.carros(res).map(|_| ())
     }
 
-    /// Por cada carro, (caravana, posición, bando que se lo queda), en el orden de `objetivos`. Fuera de una batalla de caravana no hay carros.
+    /// Por cada carro, (caravana, posición, bando que se lo queda), en el orden de `objetivos`. Fuera de una batalla de caravana o del saqueo de una (que se juega igual, 2026-12-13) no hay carros.
     fn carros(&self, res: &Resultado) -> Result<Vec<(CaravanaId, usize, Lado)>, ErrorResultado> {
         use ErrorResultado::*;
-        let Contexto::Caravana { caravanas, .. } = &self.ticket.contexto else { return Ok(vec![]) };
+        let (Contexto::Caravana { caravanas, .. } | Contexto::SaqueoCaravana { caravanas, .. }) = &self.ticket.contexto else { return Ok(vec![]) };
         let mut carros: Vec<(CaravanaId, usize, Lado)> = vec![];
         for (nombre, bando) in &res.objetivos {
             let carro = nombre.strip_prefix("car-").and_then(|c| c.split_once(':')).and_then(|(k, i)| Some((k.parse::<CaravanaId>().ok()?, i.parse::<usize>().ok()?)));

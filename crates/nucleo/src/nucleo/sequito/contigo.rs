@@ -241,11 +241,11 @@ impl Nucleo {
                 self.entrar_en_campamento(t, mercenario, c);
                 true
             }
-            Ubicacion::Pueblo(x) if self.pueblo(x).is_some_and(|(_, p)| p.activo()) && self.puede_entrar_en_pueblo(mercenario, x) == Some(true) => {
+            Ubicacion::Pueblo(x) if self.pueblo(x).is_some_and(|(_, p)| p.activo() && !p.ocupado()) && self.puede_entrar_en_pueblo(mercenario, x) == Some(true) => {
                 self.quedar_dentro_de_visita(t, mercenario, propia, sitio);
                 true
             }
-            Ubicacion::Avanzada(x) if self.avanzada(x).is_some_and(|(_, v)| v.operativa()) && self.puede_entrar_en_avanzada(mercenario, x) == Some(true) => {
+            Ubicacion::Avanzada(x) if self.avanzada(x).is_some_and(|(_, v)| v.funciona()) && self.puede_entrar_en_avanzada(mercenario, x) == Some(true) => {
                 self.quedar_dentro_de_visita(t, mercenario, propia, sitio);
                 true
             }
@@ -275,7 +275,7 @@ impl Nucleo {
             self.unir_sequito_a_convocatoria(t, mercenario, id, &escuadras)?;
         }
         let actual = self.estado.contratos.contratos.get(&mercenario).and_then(|c| c.orden);
-        let contigo = Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(heroe), dada_por: heroe, puesto: None, dada_en: t, vence: None, contra: None, unido: false };
+        let contigo = Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(heroe), dada_por: heroe, puesto: None, dada_en: t, vence: None, unido: false };
         let ya_contigo = actual.is_some_and(|o| (o.tipo, o.objetivo) == (contigo.tipo, contigo.objetivo));
         let c = self.estado.contratos.contigo.entry(mercenario).or_default();
         (c.anadido, c.previa) = (true, actual.filter(|_| !ya_contigo));

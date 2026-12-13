@@ -26,6 +26,7 @@
 //! distintas hace falta guerra; `declara_guerra` la declara si falta, pero solo cuando todo lo demás ya vale (las relaciones son un andamiaje de
 //! administración hasta el sistema político, sin arrastre). Una columna sin Facción ni exige ni declara guerra: no hay a quién.
 
+use crate::estado_comercio::CausaPerdida;
 use super::bandidos::datos_del_botin;
 use super::contratos::puerta::Desenlace;
 use super::persecuciones::Fin;
@@ -270,6 +271,11 @@ impl Nucleo {
             SucesoCombate::FinInvulnerabilidad => self.fin_de_invulnerabilidad(entidad, t),
             SucesoCombate::ReponeAvanzada => self.repone_avanzada(entidad, t),
             SucesoCombate::FinObraAvanzada => self.fin_de_obra_de_avanzada(entidad, t),
+            SucesoCombate::DescontentoAparece => self.descontento_aparece(id, t),
+            SucesoCombate::DescontentoDispersa => self.descontento_dispersa(id, t),
+            SucesoCombate::ResistenciaToca => self.resistencia_toca(id, t),
+            SucesoCombate::OcupacionToca => self.ocupacion_toca(id, t),
+            SucesoCombate::LiberacionToca => self.liberacion_toca(id, t),
         }
     }
 
@@ -590,7 +596,7 @@ impl Nucleo {
         }
         // La carga sigue a los carros (M10): lo que la columna de una adjunta ya no puede llevar sin los carros perdidos iba en ellos y se pierde con ellos.
         let de_la_columna = if p.destruida {
-            self.perder_caravana(t, x)
+            self.perder_caravana_con(t, x, Some(CausaPerdida::Batalla), Some((p.carros_perdidos as u32, p.carga_perdida.clone())))
         } else {
             self.reajustar_plan_en_pausa(x, antes);
             self.tr.tocar(Clase::Caravana, x);
@@ -870,15 +876,13 @@ impl Nucleo {
         if !atac.escuadras.iter().any(Escuadra::con_soldados) {
             return Err(rechazo(rechazos::COMBATE_SIN_ATACANTES, "sin soldados no hay con quién combatir: un héroe solo no saquea un pueblo"));
         }
-
-        // La guarnición de serie nace completa la primera vez que se la necesita.
-        if !self.estado.combate.guarniciones.contains_key(&x) {
-            let sid = self.nuevo_id();
-            let aldea = self.pueblo(x).is_some_and(|(_, p)| p.es_aldea());
-            let escuadra = reglas_pueblo::guarnicion_de_serie(&cr, sid, aldea, t);
-            self.estado.combate.guarniciones.insert(x, crate::estado_combate::GuarnicionDePueblo { escuadra, repone_en: None });
-            self.tr.tocar(Clase::Pueblo, x);
+        // Ocupado por los rebeldes no se saquea: el enemigo de la dueña lucha contra ellos y, si vence, solo lo libera (Orden_Publico §10).
+        if pueblo.ocupado() {
+            self.atacar_ocupada(t, heroe, id, super::rebeldes::Estructura::Pueblo(x), guerra);
+            return Ok(());
         }
+
+        self.asegurar_guarnicion_de_pueblo(x, t);
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_pueblo(t, heroe, id, x, madre, donde);
             self.abrir_batalla_de_ataque(t, ap, guerra);
@@ -956,6 +960,18 @@ impl Nucleo {
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Pueblo(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, gana_atacante: gana, nivel_bandidos: None });
         Ok(())
+    }
+
+    /// La guarnición de serie de un pueblo nace completa la primera vez que se la necesita.
+    pub(super) fn asegurar_guarnicion_de_pueblo(&mut self, x: u64, t: Instante) {
+        if !self.estado.combate.guarniciones.contains_key(&x) {
+            let cr = self.estado.reglas.economia.combate.clone();
+            let sid = self.nuevo_id();
+            let aldea = self.pueblo(x).is_some_and(|(_, p)| p.es_aldea());
+            let escuadra = reglas_pueblo::guarnicion_de_serie(&cr, sid, aldea, t);
+            self.estado.combate.guarniciones.insert(x, crate::estado_combate::GuarnicionDePueblo { escuadra, repone_en: None });
+            self.tr.tocar(Clase::Pueblo, x);
+        }
     }
 
     /// Guarda la guarnición de serie de un pueblo tras un combate y, si quedó incompleta y no se estaba reponiendo, programa la vuelta del primer minero (Combate

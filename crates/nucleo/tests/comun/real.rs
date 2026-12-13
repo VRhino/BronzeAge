@@ -129,16 +129,28 @@ pub fn fundable_cerca(n: &Nucleo, centro: Punto, dx: Mil, dy: Mil, faccion: u32)
         .expect("hay sitio fundable cerca")
 }
 
-/// Funda en `p` una plaza de `faccion` con una columna de administración de la cuenta `dueno`; devuelve su id.
+/// Funda en `p` una plaza de `faccion` con una columna de administración de la cuenta `dueno`; devuelve su id. Desde el 2026-12-11 la plaza nace sin Gobernador: la administración le da el
+/// Líder, como hacía de oficio el motor, para las pruebas que dan órdenes de plaza (`fundar_sin_gobernador` la deja como nace).
 pub fn fundar(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto) -> u64 {
+    let (plaza, lider) = fundar_sin_gobernador(n, dueno, faccion, p);
+    let t = n.ahora();
+    let g = n.aplicar_en(t, Peticion::nueva("admin", &format!("gobernador-{dueno}-{plaza}"), Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider }).de_admin());
+    assert!(g.aceptada(), "{g:?}");
+    plaza
+}
+
+/// Como [`fundar`], sin Gobernador; devuelve la plaza y el Líder de la columna que la fundó.
+#[allow(dead_code)]
+pub fn fundar_sin_gobernador(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto) -> (u64, u64) {
     let t = n.ahora();
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     // Con la columna en el id: con solo la cuenta, una segunda plaza de la misma cuenta daba `Duplicada` (revisión del motor, 2026-11-29).
     let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("caravana-{dueno}-{e}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin());
     assert!(r.aceptada(), "{r:?}");
+    let lider = n.ejercito(e).unwrap().columna.lider;
     let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("fundar-{dueno}-{e}"), Comando::Fundar { ejercito: e }));
     assert!(r.aceptada(), "{r:?}");
-    r.creadas[0]
+    (r.creadas[0], lider)
 }
 
 /// La distancia de `p` al trazo del río más cercano, en milésimas (`ORILLA_RIO`, 2026-11-18), y si ese río es navegable.

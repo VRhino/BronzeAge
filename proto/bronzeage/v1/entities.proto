@@ -110,7 +110,7 @@ message Contrato {
   string mercenario_id = 1;
   string faccion_id = 2;                 // vacío en un Séquito personal (`comandante_id`): lo paga un héroe, no una Facción; lo lleva el permanente cedido, que sigue siendo de la Facción
   optional string asentamiento_id = 3;   // la plaza de la que cuelga: la del cargo local que lo firmó o, si lo firmó el Rey o el Embajador, donde reside quien firma (la del permanente, donde reside); ausente en un Séquito personal
-  string trabajo = 4;                    // defender | escoltar | atacar | acompanar | permanente | servicio_personal
+  string trabajo = 4;                    // temporal | permanente | servicio_personal (2026-12-12; antes defender | escoltar | atacar | acompanar)
   ObjetivoMercenario objetivo = 5;
   optional uint32 plazo_dias = 6;        // ausente en el permanente
   string firmado_por_id = 7;
@@ -128,10 +128,10 @@ message Contrato {
   optional Equipamiento equipamiento = 21;   // lo que lleva puesto el mercenario: solo en `Heroe.sequito`, para su comandante (el mercenario lo ve en su `Heroe.equipamiento`)
   repeated EquipoFijado equipo_fijado = 22;  // los huecos del equipo que su comandante tiene fijados (Mercenarios_Por_Contrato §3.7)
   optional string loadout_fijado_id = 23;    // el loadout que su comandante tiene fijado
-  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario.
+  // Lo que el comandante necesita para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): solo en `Heroe.sequito`, nunca en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario, salvo `ubicacion`.
   repeated EscuadraDelSequito escuadras = 25; // sus escuadras, las que puede llevar `fijar_loadout_de_mercenario`
   optional uint32 liderazgo = 26;            // su Liderazgo, el tope de su loadout
-  optional UbicacionHeroe ubicacion = 27;    // dónde está
+  optional UbicacionHeroe ubicacion = 27;    // dónde está; también en `Asentamiento.contratos` (2026-12-12), nunca en el `Heroe.contrato` del mercenario
   // Los premios de tropa del mercenario (Mercenarios_Por_Contrato §8.3): los gasta quien lo manda con `elegir_premio_de_tropa`.
   uint32 premios = 28;                       // los que tiene sin gastar (los mismos de su `FichaMercenario.premios`)
   repeated string tropas_de_premio = 29;     // las que puede elegir hoy (las que se entrenan en la plaza de quien lo manda, hasta el escalón de su rango); solo en `Heroe.sequito` y en `Asentamiento.contratos`, y vacío sin premios
@@ -198,13 +198,14 @@ message PropuestaCesion {
 
 // La orden vigente de un mercenario (§6.3).
 message OrdenMercenario {
-  string tipo = 1;                       // guardar | ir_a | atacar | unirse
+  string tipo = 1;                       // guardar | atacar | unirse (2026-12-12: sin `ir_a`; `atacar`, solo a unos bandidos)
   ObjetivoMercenario objetivo = 2;
   string dada_por_id = 3;
   optional string puesto = 4;            // como `Contrato.puesto_firma`; sin él, la orden inicial del contrato, que no tiene rango
   int64 dada_en_ms = 5;
-  optional int64 vence_en_ms = 6;        // ir_a y atacar
-  optional string contra_faccion_id = 7; // atacar: la dueña del objetivo al darla
+  optional int64 vence_en_ms = 6;        // atacar
+  reserved 7;                            // antes `contra_faccion_id`: desde el 2026-12-12 `atacar` solo vale contra unos bandidos, que no tienen dueña
+  reserved "contra_faccion_id";
   bool unido = 8;                        // unirse: ya estuvo dentro de ese ejército o convocatoria
 }
 
@@ -710,13 +711,21 @@ message Asentamiento {
   // Granja con la fertilidad de la zona y el Edicto de Cosecha, la Leñera con la densidad de su parcela, sin el tope del almacén. Lo que rinden de verdad es esto por
   // `mano_de_obra.ratio_pesants`. Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   Cantidades extraccion_con_todos = 79;
-  // 2026-12-11 (decisión del autor): el espacio de comercio de la plaza, en milésimas: lo que tienen apartado sus órdenes de mercado activas y lo que da su Mercado (1.000, 3.000 o 5.000 unidades;
-  // 0 sin Mercado activo). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  // 2026-12-11 (decisión del autor): el espacio de comercio de la plaza, en milésimas: lo que tienen apartado sus órdenes de venta activas (el de mercancía; el de oro
+  // va en `espacio_comercio_oro_usado`) y lo que da su Mercado a cada uno (1.000, 3.000 o 5.000 unidades; 0 sin Mercado activo). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   sint64 espacio_comercio_usado = 80;
   sint64 espacio_comercio_total = 81;
   // Los carros libres de la plaza (2026-12-11): los que quitó de sus caravanas y ninguna lleva, con su animal; su índice es el de `OrdenAsignarCarroLibre` y `OrdenDestruirCarroLibre`.
   // Cuentan en el cupo de carros. Interior, como `flota_ids`.
   repeated CarroCaravana carros_libres = 82;
+  // 2026-12-11 (decisión del autor): el espacio de comercio son dos espejo, cada uno de `espacio_comercio_total`: el de mercancía, que ocupan las ventas
+  // (`espacio_comercio_usado`), y el de oro, que ocupan las compras (este). Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  sint64 espacio_comercio_oro_usado = 83;
+  // Las caravanas de la plaza perdidas en las últimas 24 h (2026-12-12, decisión del autor), de la más vieja a la más nueva: la flota las enseña como fichas rotas.
+  // Descartar una en el taller no la apunta. Interior, como `flota_ids`.
+  repeated CaravanaPerdida caravanas_perdidas = 84;
+  // El orden público de la plaza (2026-12-13, Orden_Publico fase 1). Interior, como `flota_ids`: desde fuera no viaja nada del orden.
+  OrdenPublico orden_publico = 85;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
@@ -775,6 +784,20 @@ message TrazadoUrbano {
   repeated RectLocal caminos = 5;
 }
 
+// Un incidente de orden público sobre un pueblo o una atalaya (Orden_Publico §9 y §10), a la vista de todos. Ausente: sin incidente.
+enum TipoIncidente {
+  TIPO_INCIDENTE_DESCONOCIDO = 0;
+  TIPO_INCIDENTE_RESISTENCIA = 1;        // un extractor o una aldea se niegan a colaborar: producen la mitad (el extractor)
+  TIPO_INCIDENTE_OCUPACION = 2;          // los rebeldes la ocupan: no produce ni se usa
+}
+
+message Incidente {
+  TipoIncidente tipo = 1;
+  uint32 gravedad = 2;                   // 1 baja, 2 media, 3 alta, 4 colapso; 0 en la resistencia
+  int64 desde = 3;                       // ms de mundo en que empezó
+  uint32 nivel_plaza = 4;                // el nivel de la plaza madre fijado al ocupar; 0 en la resistencia
+}
+
 // Pueblo extractor: extractor de mapa + almacén local + carro de acarreo + guarnición de serie. No es un asentamiento.
 message Pueblo {
   string id = 1;
@@ -821,6 +844,8 @@ message Pueblo {
   optional EstiloEpoca estilo_epoca_madre = 24;
   // Su nombre (playtest del 2026-12-07, §6): de la lista de las ciudades al marcarlo, único entre plazas y pueblos vivos; lo cambia el Gobernador de la madre con `renombrar_pueblo`. Lo ven todos.
   string nombre = 25;
+  // Su resistencia u ocupación (Orden_Publico §13: la ve todo el mundo); ausente sin incidente.
+  Incidente incidente = 26;
 }
 
 enum EstadoAvanzada {
@@ -848,6 +873,8 @@ message Avanzada {
   // 2026-11-16 (Tecnologia_Aedas §4.2): el estilo de época de su plaza madre, para la vista 3D de dentro. A su Facción (en `FACCION` y `VISTA`) y a quien está dentro de una ajena; ausente
   // en la avistada desde fuera y en una ruina sin dueño.
   optional EstiloEpoca estilo_epoca_madre = 16;
+  // Su ocupación rebelde (Orden_Publico §13: la ve todo el mundo); ausente sin incidente.
+  Incidente incidente = 17;
 }
 
 enum TipoObra {
@@ -1048,6 +1075,27 @@ message Heroe {
   repeated EleccionPieza elecciones_pieza = 51;
   // Desde cuándo (ms) puede volver a usar `volver_a_base`; ausente = ya puede. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional int64 volver_a_base_desde_ms = 52;
+  // Las preguntas «¿la entregas o sigues con ella?» que le tocan contestar como Líder de su columna (2026-12-11): una caravana comercial adjunta a ella a la que un cargo de su plaza de origen ha
+  // mandado volver a casa. Se contestan con `responder_llamada_de_caravana` hasta `vence_en_ms`; pasado, se entrega. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated LlamadaDeCaravana llamadas_caravana = 53;
+  // El aviso de mudanza de una fundación pendiente de su columna, si es uno de sus fundadores y reside en una plaza (Fundacion_Y_Refundacion §5.6). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional MudanzaAlFundar mudanza_al_fundar = 54;
+}
+
+// Una caravana adjunta a la que han llamado a casa y espera la respuesta del Líder (`Heroe.llamadas_caravana`): `llamada_por_heroe_id` es quien la llamó y `vence_en_ms`, el instante en que, sin
+// respuesta, se entrega.
+message LlamadaDeCaravana {
+  string caravana_id = 1;
+  string llamada_por_heroe_id = 2;
+  int64 vence_en_ms = 3;
+}
+
+// La pregunta «¿te mudas a la plaza nueva?» de una fundación pendiente (`Heroe.mudanza_al_fundar`): se contesta con `responder_mudanza_al_fundar` hasta `vence_en_ms`; pasado, no te mudas.
+message MudanzaAlFundar {
+  string ejercito_id = 1;               // la columna que funda
+  Punto punto = 2;                      // donde se levantará la plaza
+  int64 vence_en_ms = 3;
+  optional bool ya_contestado = 4;      // su respuesta (`true` = se muda), si ya contestó; hasta que lo hagan todos o venza el plazo aún puede cambiarla
 }
 
 // El Mando de un comandante (`Heroe.mando`).
@@ -1195,6 +1243,9 @@ message Ejercito {
   // La Caravana de Fundación (`car-N`) que lleva enganchada (Fundacion_Y_Refundacion §6.1), en lo propio y en lo ajeno avistado: el cliente la pinta pegada detrás. Las comerciales van en
   // `caravanas_adjuntas_ids`.
   optional string caravana_fundacion_id = 25;
+  // Hasta cuándo (ms) espera la columna las respuestas de la mudanza de su fundación (Fundacion_Y_Refundacion §5.6): mientras tanto está parada y no admite órdenes que la muevan (`fundacion.en_mudanza`);
+  // el Líder puede cancelarla. Ausente = no hay fundación pendiente. Solo en lo propio.
+  optional int64 fundacion_pendiente_hasta_ms = 26;
 }
 
 enum EstadoCaravana {
@@ -1206,6 +1257,7 @@ enum EstadoCaravana {
   CARAVANA_EN_TRANSITO = 5;
   CARAVANA_RETORNANDO = 6;
   CARAVANA_ESPERANDO = 7;                // con encargo, dentro de una plaza (propia o ajena): no se ve ni se ataca
+  CARAVANA_EN_TALLER = 8;                // (2026-12-12) creándose o editándose en su origen: se le ponen y quitan carros, animales y escolta, y nada más la usa
 }
 
 enum TipoCaravana {
@@ -1213,6 +1265,49 @@ enum TipoCaravana {
   CARAVANA_COMERCIAL = 1;
   CARAVANA_DE_FUNDACION = 2;
   CARAVANA_DE_ACARREO = 3;               // ligada a un pueblo extractor; sale solo con el carro lleno
+}
+
+// Por qué se perdió una caravana (`CaravanaPerdida.causa` y el dato `causa` del hecho `comercio.caravana_perdida`, 2026-12-12).
+enum CausaPerdidaCaravana {
+  CAUSA_PERDIDA_NO_ESPECIFICADA = 0;
+  PERDIDA_EN_BATALLA = 1;               // cayó en una batalla o un asalto con todos sus carros
+  reserved 2;                           // PERDIDA_POR_BANDIDOS: el saqueo ya no pierde la caravana (Orden_Publico §8)
+  PERDIDA_SIN_CAMINO = 3;               // se quedó sin camino por tierra (de vuelta, o al deshacerse su columna)
+  PERDIDA_SIN_PLAZA = 4;                // su plaza de destino o de origen ya no existe
+  PERDIDA_SIN_PUEBLO = 5;               // destruyeron el pueblo de su carro de acarreo
+  PERDIDA_EN_RUINA = 6;                 // su plaza cayó en ruinas
+}
+
+// El orden público de una plaza (`Asentamiento.orden_publico`, 2026-12-13): todo en milésimas con signo (de -100.000 a +100.000) salvo los factores del tramo, que son ppm.
+message OrdenPublico {
+  sint64 efectivo = 1;
+  sint64 hacia = 2;                      // el objetivo: hacia dónde va el efectivo
+  sint64 sin_tope_de_comida = 3;         // el objetivo sin el máximo del estado alimentario («lo de arriba suma X, pero con hambre no pasa de Y»)
+  string estado = 4;                     // id del tramo: prosperidad | estabilidad | normalidad | tension | descontento | insurgencia | rebelion | colapso
+  repeated FactorDeOrden factores = 5;   // los que no valen 0
+  int64 guarnicion = 6;                  // milésimas de Liderazgo de la guarnición
+  int64 guarnicion_requerida = 7;        // la que pide el nivel de la plaza (0 = nivel 1, sin bonus)
+  int64 factor_produccion = 8;           // ppm del tramo
+  int64 factor_demografico = 9;          // ppm del tramo
+  sint64 sin_incidentes = 10;            // lo que valdría `hacia` sin los factores de incidentes (los campamentos de descontento): «sin incidentes sería X»
+}
+
+// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia` o `campamentos` (−5 por campamento de descontento vivo, hasta −30).
+message FactorDeOrden {
+  string id = 1;
+  sint64 puntos = 2;                     // milésimas con signo
+}
+
+// Una caravana perdida (`Asentamiento.caravanas_perdidas`, 2026-12-12): lo que era, por qué y dónde se perdió y lo que llevaba (milésimas, como `Caravana.contenido`).
+message CaravanaPerdida {
+  string caravana_id = 1;
+  string nombre = 2;                     // vacío = sin nombre (se muestra su id)
+  TipoCaravana tipo = 3;
+  CausaPerdidaCaravana causa = 4;
+  Punto posicion = 5;
+  Cantidades contenido = 6;
+  uint32 carros = 7;
+  sint64 perdida_en_ms = 8;
 }
 
 message CarroCaravana {
@@ -1263,6 +1358,11 @@ message Caravana {
   // 2026-12-07 (§7 de las peticiones del playtest): los mercenarios que van dentro de la caravana con su columna entera (no gastan el cupo de la escolta de tropas), por orden de entrada. Viaja
   // donde viaja `escolta` (la caravana propia y el carro de acarreo); nunca en la avistada. Su `escoltada` ya cuenta con ellos.
   repeated MercenarioEnCaravana escolta_mercenarios = 28;
+  // 2026-12-11 (pruebas del cliente, Víctor): lo que cabe en ella, en milésimas como `contenido`, con la «Carga Ampliada» de su origen. Solo en la caravana propia y el carro de
+  // acarreo; nunca en la avistada. Con ella el cliente sabe la carga de un ejército: un carro por héroe más el hueco libre (capacidad − contenido) de cada adjunta.
+  optional sint64 capacidad = 29;
+  // 2026-12-13 (Orden_Publico §8): hasta cuándo la protege su último saqueo de los bandidos (la marca «Protegida»). Solo en la caravana propia y el carro de acarreo; ausente si no está protegida.
+  optional int64 protegida_hasta_ms = 30;
 }
 
 // Un mercenario dentro de una caravana: quién es (el motor no guarda nombres de héroe: el cliente lo pinta con la ficha pública de `heroe_id`), su tropa y cuántos soldados le quedan. Su héroe
@@ -1336,6 +1436,13 @@ message CampamentoBandidos {
   optional string veta_id = 7;           // los de las vetas de estaño y oro
   uint32 nivel = 8;                      // 1..3
   uint32 poder = 9;
+  OrigenCampamento origen = 10;          // los interiores (fundacional y descontento) llevan además su plaza en `asentamiento_id`
+}
+
+enum OrigenCampamento {
+  ORIGEN_CAMPAMENTO_NO_ESPECIFICADO = 0; // exterior: plaza, anillo, veta o administración
+  ORIGEN_FUNDACIONAL = 1;                // uno de los tres de la plaza recién fundada, dentro de su zona
+  ORIGEN_DESCONTENTO = 2;                // el que aparece dentro de la zona por el descontento de la plaza
 }
 
 // Un alijo de exploración (Generacion_Del_Mundo §12): en el artefacto (`ArtefactoDeMundo.alijos`) y, desde 6G, en `HEROE` los que el héroe tiene a la vista
@@ -1410,6 +1517,7 @@ enum EstadoTrueque {
   TRUEQUE_RECHAZADO = 3;
   TRUEQUE_CUMPLIDO = 4;
   TRUEQUE_EXPIRADO = 5;
+  TRUEQUE_RETIRADO = 6;                  // (2026-12-12) quien lo propuso lo retiró antes de que lo aceptaran
 }
 
 message AcuerdoTrueque {
@@ -1422,6 +1530,8 @@ message AcuerdoTrueque {
   int64 creado_en_ms = 7;
   int64 expira_en_ms = 8;
   EstadoTrueque estado = 9;
+  // El héroe que lo propuso: el único que puede retirarlo (contrato 0.64.0). Vacío si lo puso el administrador.
+  string propuesto_por_heroe_id = 10;
 }
 
 enum EstadoOrden {

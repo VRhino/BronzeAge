@@ -72,6 +72,18 @@ impl Nucleo {
         }
     }
 
+    /// Un bando de una batalla con números que paga **solo experiencia** ([`super::batallas::paga_solo_experiencia`]): la de [`Nucleo::experiencia_de_bando`] más la de Facción de los héroes y la cuenta
+    /// de batallas de sus misiones. Ni monedas, ni botín, ni chatarra, ni prestigio.
+    pub(super) fn solo_experiencia_de_bando(&mut self, t: Instante, escuadras: &mut [Escuadra], bajas: &[Baja], heroes: &[u64], victoria: bool) {
+        self.experiencia_de_bando(t, escuadras, bajas, heroes, victoria);
+        let mut por_faccion = std::collections::BTreeMap::new();
+        for f in heroes.iter().filter_map(|&h| self.heroe(h).and_then(|x| x.faccion)) {
+            *por_faccion.entry(f).or_insert(0u32) += 1;
+        }
+        self.experiencia_de_batalla(t, por_faccion);
+        self.avance_de_heroes(t, heroes, "batallas", 1);
+    }
+
     /// El aviso al dueño de una escuadra cedida (guarnición de plaza, pueblo o avanzada, o escolta de caravana) que acaba de combatir, `escuadra.combatio`, **solo a su canal**: escuadra, tropa, dónde
     /// (`lugar` 1 plaza, 2 pueblo, 3 avanzada, 4 caravana, y su id en `donde`), `batalla` (la de Unity, 0 con números), si ganó su bando, las bajas, la experiencia ganada (milésimas) y si quedó
     /// aniquilada. El dueño oye además el informe del combate entero (`Transicion::duenos_de_cedidas`, que lee el hecho que lo resuelve). `s` es la escuadra con su estado de después.

@@ -74,7 +74,7 @@ Todos los contadores se **suman** salvo `plazasEnNivel.N`, que es un **récord**
 | `asedios.resistidosConResidentes` | lo anterior si además `conResidentes`; en Unity, si hubo algún héroe defensor |
 | `asedios.contraMurallaCompleta` | 1 por asedio `enCombate` contra una plaza con muralla completa (integridad ≥ 1) |
 | `conquistas.conMurallaCompleta` | 1 por `combate.asedio_conquista` contra una plaza con muralla completa; en Unity, ganador atacante con muralla completa |
-| `caravanas.destruidasOCapturadas` | 1 por `combate.caravana_interceptada_por_ejercito` con `capturada`; 1 por `bandidos.caravana_interceptada`; en Unity, ganador atacante de un asalto de caravana |
+| `caravanas.destruidasOCapturadas` | 1 por `combate.caravana_interceptada_por_ejercito` con `capturada`; 1 por `bandidos.caravana_interceptada` (hoy solo la Caravana de Fundación: el saqueo no cuenta); en Unity, ganador atacante de un asalto de caravana |
 | `bandidos.campamentosDestruidos` | 1 por `combate.campamento_destruido`; en Unity, ganador atacante contra un campamento |
 | `animales.comprados` | 1 por `comercio.caravana_animal_comprado` |
 | `reclutados.escuadrones` | 1 por cada escuadra **nueva** al reclutar (`antes == 0`), en una plaza (reponer incluido) **o en un campamento de mercenarios** (Q4 del autor, 2026-10-24) |
@@ -400,28 +400,30 @@ la Era de cada tecnología propia (decide lo que cuesta adoptarla o comprarla); 
 ```
 <!-- /parametros -->
 
+Los bienes de la tarifa (no el oro) se multiplicaron por diez el 2026-12-12, para que las tecnologías sirvan de sumidero de recursos.
+
 <!-- parametros:TARIFA_ADOPCION -->
 ```json
 {
   "reinos_palaciales": {
     "oro": 100,
-    "madera": 200
+    "madera": 2000
   },
   "crisis_adaptacion": {
     "oro": 300,
-    "lingoteBronce": 30
+    "lingoteBronce": 300
   },
   "polis_imperios": {
     "oro": 600,
-    "lingoteHierro": 30
+    "lingoteHierro": 300
   },
   "profesionalizacion_imperial": {
     "oro": 1000,
-    "lingoteHierro": 50
+    "lingoteHierro": 500
   },
   "hegemonia_macedonica": {
     "oro": 1500,
-    "lingoteHierro": 80
+    "lingoteHierro": 800
   }
 }
 ```

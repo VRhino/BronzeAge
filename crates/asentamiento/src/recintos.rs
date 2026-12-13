@@ -529,6 +529,10 @@ mod pruebas {
             felicidad_extra: UNO,
             nobleza_extra: UNO,
             recaudacion_extra: UNO,
+            ocupacion_conquista: false,
+            aedas_residentes: 0,
+            valor_guarnicion: 0,
+            campamentos: 0,
             cupo_para_recuperar: true,
         }
     }

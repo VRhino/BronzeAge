@@ -441,6 +441,7 @@ fn un_trueque_cumplido_entre_facciones_distintas_suma_el_comercio_a_las_dos() {
         let id = e.ok(cuenta, Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
         e.ok(cuenta, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
         e.ok(cuenta, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
+        e.ok(cuenta, Comando::TerminarCaravana { caravana: id });
     }
     let acuerdo = e.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Cobre, 60_000)], lineas_b: vec![(Estano, 30_000)] }).creadas[0];
     e.ok("beto", Comando::AceptarTrueque { acuerdo });

@@ -91,6 +91,10 @@ macro_rules! exterior {
             felicidad_extra: UNO,
             nobleza_extra: UNO,
             recaudacion_extra: UNO,
+            ocupacion_conquista: false,
+            aedas_residentes: 0,
+            valor_guarnicion: 0,
+            campamentos: 0,
             cupo_para_recuperar: true,
         }
     };
@@ -463,7 +467,7 @@ fn los_minerales_y_la_cantera_solo_van_por_pueblo() {
 
 /// Un pueblo activo de ese tipo sobre el nodo 1, sin pasar por la obra.
 fn pueblo_activo(r: &Reglas, tipo: Tipo, carro: Option<u64>) -> Pueblo {
-    Pueblo { id: 7, tipo, sitio: Sitio::Nodo(1), nivel: 1, mejora: None, rebano: None, estado: EstadoPueblo::Activo, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro, lleno: false, nombre: String::new() }
+    Pueblo { id: 7, tipo, sitio: Sitio::Nodo(1), nivel: 1, mejora: None, rebano: None, estado: EstadoPueblo::Activo, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro, lleno: false, nombre: String::new(), incidente: None }
 }
 
 #[test]

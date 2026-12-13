@@ -26,9 +26,10 @@
 //! Nada recurre por plaza: el reparto se reevalúa al aceptar un trueque y al quedar libre una caravana, y solo si queda un lado sin cargar
 //! (hay caravana libre pero falta mercancía) se programa un pulso de un minuto en esa plaza, que se detiene cuando ya no hay nada pendiente.
 
+use crate::estado_comercio::CausaPerdida;
 use super::escolta_mercenaria::Sale;
 use super::*;
-use crate::estado::SucesoComercio;
+use crate::estado::{Dato, SucesoComercio};
 use crate::estado_comercio::entidad_caravana;
 use crate::nucleo::flota::rechazo_de_caravana;
 use crate::nucleo::mercado::id32;
@@ -142,7 +143,7 @@ impl Nucleo {
     }
 
     /// Lo que una caravana adjunta añade a la capacidad de carga de su columna: su capacidad efectiva, con la «Carga Ampliada» de su origen.
-    pub(super) fn capacidad_de_caravana(&self, c: &Caravana) -> Mil {
+    pub fn capacidad_de_caravana(&self, c: &Caravana) -> Mil {
         c.capacidad_efectiva(&self.estado.reglas.economia.comercio.flota, self.estado.asentamientos.get(&(c.origen as u64)).map_or(UNO, |a| self.factores_de(a).capacidad))
     }
 
@@ -617,7 +618,7 @@ impl Nucleo {
                 let destino = destino as u64;
                 let Some(entrega) = self.liquidar_entrega(t, origen, destino, &contenido) else {
                     // Una de las dos plazas ya no existe: la caravana se pierde con su carga (la ruina la habría resuelto antes).
-                    self.perder_caravana(t, id);
+                    self.perder_caravana(t, id, Some(CausaPerdida::SinPlaza));
                     return;
                 };
                 if let Some((acuerdo, lado)) = origen_acuerdo {
@@ -658,7 +659,7 @@ impl Nucleo {
             }
             Llegada::Perdida { escolta, .. } => {
                 self.devolver_escolta(&escolta);
-                self.perder_caravana(t, id);
+                self.perder_caravana(t, id, Some(CausaPerdida::SinPlaza));
             }
             Llegada::Parada { punta } => self.llegada_a_parada(t, id, punta),
         }
@@ -815,7 +816,7 @@ impl Nucleo {
             if self.estado.asentamientos.contains_key(&origen) {
                 self.regresar_caravana(t, id, d);
             } else {
-                drop(self.perder_caravana(t, id));
+                drop(self.perder_caravana(t, id, Some(CausaPerdida::SinPlaza)));
             }
             self.emitir_propio(t, "comercio.caravana_sale_de_batalla", vec![origen], vec![("caravana", id as i64)]);
             return true;
@@ -844,10 +845,15 @@ impl Nucleo {
         let perdida = self.estado.comercio.flota[i].aplicar_perdida_de_carros(&flota, perdidos).ok()?;
         self.tr.tocar(Clase::Caravana, id);
         if perdida.destruida {
-            self.perder_caravana(t, id);
+            self.perder_caravana_con(t, id, Some(CausaPerdida::Batalla), Some((perdida.carros_perdidos as u32, perdida.carga_perdida.clone())));
         } else {
             self.reajustar_plan_en_pausa(id, antes);
-            self.emitir_propio(t, "comercio.carros_perdidos", vec![origen], vec![("caravana", id as i64), ("carros", perdida.carros_perdidos as i64), ("carga", total(&perdida.carga_perdida))]);
+            // Con su nombre y dónde, y también lo oye el Líder de la columna a la que va adjunta (2026-12-12).
+            let datos = vec![("caravana", id as i64), ("carros", perdida.carros_perdidos as i64), ("carga", total(&perdida.carga_perdida))];
+            let nombre = self.estado.comercio.flota[i].nombre.clone();
+            let lider = self.estado.ejercitos.values().find(|e| e.caravanas_adjuntas.contains(&id)).map(|e| e.columna.lider);
+            let punto = self.posicion_de_caravana(id, t);
+            self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![origen], punto, heroes: lider.into_iter().collect(), valores: vec![("nombre", Dato::Texto(nombre))], ..EventoNucleo::nuevo("comercio.carros_perdidos", t, datos) });
         }
         self.cerrar_version(t, true);
         Some(perdida)

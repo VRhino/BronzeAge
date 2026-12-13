@@ -8,7 +8,7 @@ use base::{Instante, MS_POR_MINUTO};
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
 use mercenarios::lealtad::Lealtad;
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::heroe::Controlador;
 use nucleo::{Comando, Nucleo, PagarCon};
 use tempfile::TempDir;
@@ -31,7 +31,6 @@ const HORA: Instante = 60 * MS_POR_MINUTO;
 struct E {
     n: Nucleo,
     rey: u64,
-    plaza: u64,
     cmd: u64,
     bot: u64,
     _dirs: Vec<TempDir>,
@@ -47,12 +46,12 @@ impl E {
         mc::residir_en(&mut n, rey, plaza);
         let cmd = mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano);
         let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
-        assert!(mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
+        assert!(mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Some(1), None).aceptada());
         let (n, dir) = mc::retocado(m, &n, |e| {
             e.militar.heroes.get_mut(&cmd).unwrap().heroe.monedas = monedas;
             e.contratos.lealtad.insert((cmd, bot), Lealtad { valor: lealtad, ..Lealtad::default() });
         });
-        E { n, rey, plaza, cmd, bot, _dirs: vec![dir] }
+        E { n, rey, cmd, bot, _dirs: vec![dir] }
     }
 
     fn vence(&self) -> Instante {
@@ -132,9 +131,9 @@ fn la_renovacion_automatica_se_intenta_antes_y_sin_fondos_empieza_la_retencion()
 fn un_contrato_de_plaza_acaba_al_vencer_sin_retencion() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, 100, 0);
-    let (rey, plaza) = (e.rey, e.plaza);
+    let rey = e.rey;
     let otro = mc::mercenario_ofrecido(&mut e.n, "bot-2", 0);
-    assert!(mc::contratar(&mut e.n, rey, otro, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None).aceptada());
+    assert!(mc::contratar(&mut e.n, rey, otro, Trabajo::Temporal, Some(1), None).aceptada());
     let vence = mc::contrato(&e.n, otro).unwrap().vence.unwrap();
     e.n.avanzar_hasta(vence);
     assert!(mc::contrato(&e.n, otro).is_none(), "solo el contrato personal se retiene");

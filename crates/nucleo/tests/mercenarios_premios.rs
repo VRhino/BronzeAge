@@ -9,7 +9,7 @@ use asentamiento::Cargo;
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
 use contrato::v1::{self as pb, entidad::Cuerpo};
-use mercenarios::{Medalla, Objetivo, Trabajo};
+use mercenarios::{Medalla, Trabajo};
 use militar::catalogo::Tropa;
 use militar::heroe::{Controlador, Residencia};
 use nucleo::proyeccion::propios::{self, Espectador};
@@ -82,7 +82,7 @@ impl E {
     /// Un comandante con un mercenario de Séquito a un día, que ya reside en la plaza: (comandante, mercenario).
     fn con_sequito(&mut self, cuenta: &str) -> (u64, u64) {
         let (cmd, bot) = (self.ciudadano(cuenta), self.bot(&format!("bot-{cuenta}")));
-        let r = mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None);
+        let r = mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Some(1), None);
         assert!(r.aceptada(), "{r:?}");
         let plaza = self.plaza;
         mc::residir_en(&mut self.n, cmd, plaza);
@@ -258,8 +258,8 @@ fn en_un_contrato_de_plaza_el_premio_lo_gasta_quien_firmo_y_se_entrena_en_la_pla
     // El Gobernador de la plaza firma el de `a`, y el Rey el de `b`.
     let gobernador = e.ciudadano("gob");
     mc::con_cargo(&mut e.n, "rey", rey, plaza, Cargo::Gobernador, gobernador);
-    assert!(mc::contratar(&mut e.n, gobernador, a, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None).aceptada());
-    assert!(mc::contratar(&mut e.n, rey, b, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None).aceptada());
+    assert!(mc::contratar(&mut e.n, gobernador, a, Trabajo::Temporal, Some(1), None).aceptada());
+    assert!(mc::contratar(&mut e.n, rey, b, Trabajo::Temporal, Some(1), None).aceptada());
     e.con_rango(m, a, 2);
     e.con_rango(m, b, 2);
 
@@ -290,7 +290,7 @@ fn el_cedido_lo_gasta_su_comandante_en_la_plaza_donde_reside() {
     let cmd = e.ciudadano("cmd");
     let bot = e.bot("bot-p");
     mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
-    assert!(mc::contratar(&mut e.n, rey, bot, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
+    assert!(mc::contratar(&mut e.n, rey, bot, Trabajo::Permanente, None, Some(plaza)).aceptada());
     mc::ok(&mut e.n, "rey", Comando::ProponerCesion { heroe: rey, mercenario: bot, a: cmd });
     mc::ok(&mut e.n, "cmd", Comando::ResponderCesion { heroe: cmd, mercenario: bot, acepta: true });
     e.con_rango(m, bot, 2);

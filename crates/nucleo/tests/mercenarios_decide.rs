@@ -7,7 +7,7 @@ mod comun;
 use base::{Instante, MS_POR_MINUTO};
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
-use mercenarios::{Eleccion, Objetivo, Trabajo};
+use mercenarios::{Eleccion, Trabajo};
 use militar::heroe::Controlador;
 use nucleo::proyeccion::propios;
 use nucleo::{rechazos, Comando, Nucleo};
@@ -58,7 +58,7 @@ impl E {
     /// Un mercenario de bot ofrecido, contratado por el Rey para su servicio personal a un día, y puesto en el nivel 10 (tier II) para que haya piezas que ofrecerle.
     fn personal_de_nivel_10(&mut self, m: &M) -> u64 {
         let bot = mc::mercenario_ofrecido(&mut self.n, "bot", 0);
-        let r = mc::contratar(&mut self.n, self.rey, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(self.rey), Some(1), None);
+        let r = mc::contratar(&mut self.n, self.rey, bot, Trabajo::ServicioPersonal, Some(1), None);
         assert!(r.aceptada(), "{r:?}");
         self.retocar(m, |s| s.militar.heroes.get_mut(&bot).unwrap().heroe.nivel = 10);
         bot
@@ -159,7 +159,7 @@ fn en_un_contrato_de_plaza_decide_quien_lo_firmo_si_conserva_el_cargo_y_si_no_se
     let m = con_mundo!();
     let mut e = E::nuevo(m, mc::nucleo(m));
     let bot = mc::mercenario_ofrecido(&mut e.n, "bot", 0);
-    let r = mc::contratar(&mut e.n, e.rey, bot, Trabajo::Defender, Objetivo::Plaza(e.plaza), Some(1), None);
+    let r = mc::contratar(&mut e.n, e.rey, bot, Trabajo::Temporal, Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     let plaza = e.plaza;
     e.retocar(m, |s| s.militar.heroes.get_mut(&bot).unwrap().heroe.nivel = 10);
@@ -172,7 +172,7 @@ fn en_un_contrato_de_plaza_decide_quien_lo_firmo_si_conserva_el_cargo_y_si_no_se
     assert_eq!(mc::rechazo(&mut e.n, "ciudadano", Comando::ElegirPiezaDeMercenario { heroe: ciudadano, mercenario: bot, hueco: Hueco::Casco }), rechazos::MERCENARIO_SIN_ELECCION);
     // Y si el firmante ya no tiene cargo al acabar el contrato, se aplica la automática en el acto.
     let otro = mc::mercenario_ofrecido(&mut e.n, "bot2", 0);
-    let r = mc::contratar(&mut e.n, e.rey, otro, Trabajo::Defender, Objetivo::Plaza(plaza), Some(1), None);
+    let r = mc::contratar(&mut e.n, e.rey, otro, Trabajo::Temporal, Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     e.retocar(m, |s| {
         s.militar.heroes.get_mut(&otro).unwrap().heroe.nivel = 10;
@@ -194,7 +194,7 @@ fn si_vuelve_a_ser_contratado_antes_de_elegir_se_pone_la_automatica_en_ese_momen
     e.retocar(m, |s| {
         s.contratos.elecciones.insert(bot, Eleccion { decide: rey, plaza: None, candidatas, vence: 10 * HORAS_72 });
     });
-    let r = mc::contratar(&mut e.n, rey, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(rey), Some(1), None);
+    let r = mc::contratar(&mut e.n, rey, bot, Trabajo::ServicioPersonal, Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     assert!(e.eleccion(bot).is_none());
     assert_eq!(e.n.heroe(bot).unwrap().heroe.equipo.casco, Some(pieza));
@@ -204,7 +204,7 @@ fn si_vuelve_a_ser_contratado_antes_de_elegir_se_pone_la_automatica_en_ese_momen
 fn con_motor(m: &M) -> (E, u64) {
     let mut e = E::nuevo(m, mc::nucleo_con_aparicion(m, |_| {}));
     let mercenario = e.n.estado().contratos.ofertas.iter().find(|(_, o)| o.campamento == 0).map(|(&h, _)| h).expect("hay ofrecidos en el campamento 0");
-    let r = mc::contratar(&mut e.n, e.rey, mercenario, Trabajo::ServicioPersonal, Objetivo::Heroe(e.rey), Some(1), None);
+    let r = mc::contratar(&mut e.n, e.rey, mercenario, Trabajo::ServicioPersonal, Some(1), None);
     assert!(r.aceptada(), "{r:?}");
     (e, mercenario)
 }

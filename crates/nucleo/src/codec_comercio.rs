@@ -6,22 +6,22 @@
 //! reputación{n u64 · n × (facción u32, valor i64, t0 i64, alianzas u32)} · última caravana{n u64 · n × (plaza u64, instante i64)} ·
 //! red{aristas{n u64 · n × (x0,y0,x1,y1 i64)} · rutas{n u64 · n × (origen u32, destino u32, facción u32, aristas{n u64 · n × arista}, último
 //! lanzamiento i64)}} · reparto{n u64 · n × (plaza u64, instante i64)} · mercenarios{contadores{carga} · repone{carga} (BAN27) · repone_en i64 · stock{n u64 · n ×
-//! (campamento u32, carga)} · pulso opt_i64} · rutas de acarreo{n u64 · n × (pueblo u64, facción u32, puntos{n u64 · n × punto}, costes{n u64 · n × i64}, paradas{n u64 · n × (ciudad u32, distancia i64)})} (BAN42) · carros libres{n u64 · n × (plaza u64, carros{n u64 · n × (tipo u8, animal u8)})}`. El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la columna
+//! (campamento u32, carga)} · pulso opt_i64} · rutas de acarreo{n u64 · n × (pueblo u64, facción u32, puntos{n u64 · n × punto}, costes{n u64 · n × i64}, paradas{n u64 · n × (ciudad u32, distancia i64)})} (BAN42) · carros libres{n u64 · n × (plaza u64, carros{n u64 · n × (tipo u8, animal u8)})} · llamadas a casa{n u64 · n × (caravana u64, por u64, vence i64)} (BAN79) · caravanas perdidas{n u64 · n × (plaza u64, perdidas{n u64 · n × (caravana u64, nombre texto, tipo u8, causa u8, posición punto, carga, carros u32, en i64)})} (BAN82)`. El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la columna
 //! (`estado`); la residencia, el almacén personal y el cupo diario de cada comprador, con su héroe (`codec_militar`).
 //! Un acuerdo: `id u64 · a u32 · b u32 · líneas_a{n u64 · n × (recurso u8, total i64, entregada i64)} · líneas_b · creado_en i64 ·
-//! aceptado_en opt_i64 · expira_en i64 · estado u8`. Una orden: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 ·
+//! aceptado_en opt_i64 · expira_en i64 · estado u8 · propuesto_por opt_u64 (BAN83)`. Una orden: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 ·
 //! precio i64 · apartado i64 · creado_en i64 · expira_en i64 · estado u8`. Una carga: `n u64 · n × (recurso u8, cantidad i64)`. Una caravana: `id u64 ·
 //! tipo u8 · origen u32 · destino opt_u64 · contenido{carga} · carros{n u64 · n × (tipo u8, animal u8: 255 ninguno)} · estado u8 ·
 //! posición · ruta{n u64 · n × punto} · costes{n u64 · n × i64} · plan{bool · generación u32 · n u32 · n × (punto, instante i64)} · peajes{n u64 · n × (ciudad u32,
 //! progreso i64)} · escalas{n u64 · n × (plaza u32, entra i64, sale i64)} (BAN68) · origen_acuerdo{bool · id u64 · lado u8} · prepara_hasta opt_i64 · escolta{n u64 · n × (id u64, héroe u64, liderazgo
 //! i64)} · escolta_mercenarios{n u64 · n × héroe u64} (mercenarios en la escolta, 2026-12-07) · reservada_manual bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64 · de_campamento bool · encargo{bool · modo u8 ·
-//! destino u32 · salir_en opt_i64 · parada del origen · parada del destino · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64 · detener bool (estos dos desde BAN56) · llego_en opt_i64 (BAN67) · mas{n u64 · n × (plaza u32, parada)} · tramo u8 (BAN69)} (BAN52) · nombre texto (BAN55) · ultima_salida i64`.
+//! destino u32 · salir_en opt_i64 · parada del origen · parada del destino · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64 · detener bool (estos dos desde BAN56) · llego_en opt_i64 (BAN67) · mas{n u64 · n × (plaza u32, parada)} · tramo u8 (BAN69)} (BAN52) · nombre texto (BAN55) · ultima_salida i64 · protegida_hasta opt_i64`.
 //! Una parada: `recoger{n u64 · n × (recurso u8, cantidad i64, precio_max opt_i64)} · esperar_existencias bool · dejar{n u64 · n × (recurso u8, tope opt_i64,
 //! precio_min opt_i64)} · desechar_sobrante bool`.
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
-use crate::estado_comercio::{EstadoComercio, EstadoMercenarios, RutaAcarreo, Trazado};
+use crate::estado_comercio::{CausaPerdida, CaravanaPerdida, EstadoComercio, EstadoMercenarios, Llamada, RutaAcarreo, Trazado};
 use base::{Plan, Vertice};
 use comercio::caravana::{Animal, Caravana, Carro, Escuadra, EstadoCaravana, TipoCaravana, TipoCarro};
 use comercio::encargo::{Encargo, Fase, LineaDejar, LineaRecoger, Modo, Parada, ParadaEn, Punta};
@@ -42,6 +42,7 @@ fn estado_trueque_a_u8(e: EstadoTrueque) -> u8 {
         EstadoTrueque::Cumplido => 2,
         EstadoTrueque::Expirado => 3,
         EstadoTrueque::Rechazado => 4,
+        EstadoTrueque::Retirado => 5,
     }
 }
 
@@ -52,6 +53,7 @@ fn estado_trueque_de_u8(i: u8) -> Result<EstadoTrueque, ErrorFormato> {
         2 => EstadoTrueque::Cumplido,
         3 => EstadoTrueque::Expirado,
         4 => EstadoTrueque::Rechazado,
+        5 => EstadoTrueque::Retirado,
         _ => return Err(ErrorFormato("estado de trueque desconocido")),
     })
 }
@@ -168,6 +170,7 @@ fn estado_caravana_a_u8(e: EstadoCaravana) -> u8 {
         EstadoCaravana::Adjunta => 5,
         EstadoCaravana::EnBatalla => 6,
         EstadoCaravana::Esperando => 7,
+        EstadoCaravana::EnTaller => 8,
     }
 }
 
@@ -181,6 +184,7 @@ fn estado_caravana_de_u8(i: u8) -> Result<EstadoCaravana, ErrorFormato> {
         5 => EstadoCaravana::Adjunta,
         6 => EstadoCaravana::EnBatalla,
         7 => EstadoCaravana::Esperando,
+        8 => EstadoCaravana::EnTaller,
         _ => return Err(ErrorFormato("estado de caravana desconocido")),
     })
 }
@@ -221,7 +225,7 @@ fn lineas_leer(r: &mut Lector) -> Result<Vec<Linea>, ErrorFormato> {
 }
 
 fn acuerdo_escribir(w: &mut Escritor, a: &AcuerdoTrueque) {
-    let AcuerdoTrueque { id, a: lado_a, b, lineas_a, lineas_b, creado_en, aceptado_en, expira_en, estado } = a;
+    let AcuerdoTrueque { id, a: lado_a, b, lineas_a, lineas_b, creado_en, aceptado_en, expira_en, estado, propuesto_por } = a;
     w.u64(*id);
     w.u32(*lado_a);
     w.u32(*b);
@@ -231,6 +235,7 @@ fn acuerdo_escribir(w: &mut Escritor, a: &AcuerdoTrueque) {
     w.opt_i64(*aceptado_en);
     w.i64(*expira_en);
     w.u8(estado_trueque_a_u8(*estado));
+    w.opt_u64(*propuesto_por);
 }
 
 fn acuerdo_leer(r: &mut Lector) -> Result<AcuerdoTrueque, ErrorFormato> {
@@ -244,6 +249,7 @@ fn acuerdo_leer(r: &mut Lector) -> Result<AcuerdoTrueque, ErrorFormato> {
         aceptado_en: r.opt_i64()?,
         expira_en: r.i64()?,
         estado: estado_trueque_de_u8(r.u8()?)?,
+        propuesto_por: r.opt_u64()?,
     })
 }
 
@@ -319,6 +325,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         encargo,
         nombre,
         ultima_salida,
+        protegida_hasta,
     } = c;
     w.u64(*id);
     w.u8(tipo_caravana_a_u8(*tipo));
@@ -387,6 +394,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
     }
     w.texto(nombre);
     w.i64(*ultima_salida);
+    w.opt_i64(*protegida_hasta);
 }
 
 pub(crate) fn modo_a_u8(m: Modo) -> u8 {
@@ -568,6 +576,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
     let encargo = if r.bool()? { Some(encargo_leer(r)?) } else { None };
     let nombre = r.texto()?;
     let ultima_salida = r.i64()?;
+    let protegida_hasta = r.opt_i64()?;
     Ok(Caravana {
         id,
         tipo,
@@ -594,6 +603,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         encargo,
         nombre,
         ultima_salida,
+        protegida_hasta,
     })
 }
 
@@ -667,7 +677,7 @@ fn mercenarios_leer(r: &mut Lector) -> Result<EstadoMercenarios, ErrorFormato> {
 }
 
 pub(crate) fn escribir(w: &mut Escritor, c: &EstadoComercio) {
-    let EstadoComercio { acuerdos, libro, flota, reputacion, ultima_caravana, red, reparto, mercenarios, rutas_acarreo, carros_libres, siguiente_acuerdo, siguiente_orden, siguiente_caravana } = c;
+    let EstadoComercio { acuerdos, libro, flota, reputacion, ultima_caravana, red, reparto, mercenarios, rutas_acarreo, carros_libres, llamadas, perdidas, siguiente_acuerdo, siguiente_orden, siguiente_caravana } = c;
     w.u64(*siguiente_acuerdo);
     w.u64(*siguiente_orden);
     w.u64(*siguiente_caravana);
@@ -720,6 +730,38 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoComercio) {
         w.u64(carros.len() as u64);
         carros.iter().for_each(|k| carro_escribir(w, k));
     }
+    w.u64(llamadas.len() as u64);
+    for (&caravana, l) in llamadas {
+        w.u64(caravana);
+        w.u64(l.por);
+        w.i64(l.vence);
+    }
+    w.u64(perdidas.len() as u64);
+    for (&plaza, lista) in perdidas {
+        w.u64(plaza);
+        w.u64(lista.len() as u64);
+        for p in lista {
+            w.u64(p.caravana);
+            w.texto(&p.nombre);
+            w.u8(tipo_caravana_a_u8(p.tipo));
+            w.u8(p.causa as u8);
+            w.punto(p.posicion);
+            carga_escribir(w, &p.contenido);
+            w.u32(p.carros);
+            w.i64(p.en);
+        }
+    }
+}
+
+fn causa_de_u8(i: u8) -> Result<CausaPerdida, ErrorFormato> {
+    Ok(match i {
+        1 => CausaPerdida::Batalla,
+        3 => CausaPerdida::SinCamino,
+        4 => CausaPerdida::SinPlaza,
+        5 => CausaPerdida::SinPueblo,
+        6 => CausaPerdida::Ruina,
+        _ => return Err(ErrorFormato("causa de pérdida de caravana desconocida")),
+    })
 }
 
 pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoComercio, ErrorFormato> {
@@ -769,6 +811,26 @@ pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoComercio, Er
             carros.push(carro_leer(r)?);
         }
         c.carros_libres.insert(plaza, carros);
+    }
+    for _ in 0..r.cuenta()? {
+        c.llamadas.insert(r.u64()?, Llamada { por: r.u64()?, vence: r.i64()? });
+    }
+    for _ in 0..r.cuenta()? {
+        let plaza = r.u64()?;
+        let mut lista = Vec::new();
+        for _ in 0..r.cuenta()? {
+            lista.push(CaravanaPerdida {
+                caravana: r.u64()?,
+                nombre: r.texto()?,
+                tipo: tipo_caravana_de_u8(r.u8()?)?,
+                causa: causa_de_u8(r.u8()?)?,
+                posicion: r.punto()?,
+                contenido: carga_leer(r)?,
+                carros: r.u32()?,
+                en: r.i64()?,
+            });
+        }
+        c.perdidas.insert(plaza, lista);
     }
     Ok(c)
 }
@@ -830,7 +892,7 @@ mod pruebas {
 
     #[test]
     fn un_encargo_completo_da_ida_y_vuelta_campo_a_campo() {
-        let original = estado_con(Caravana { nombre: "La de Tirinto".into(), ..caravana(Some(encargo_completo())) });
+        let original = estado_con(Caravana { nombre: "La de Tirinto".into(), protegida_hasta: Some(4_500_000), ..caravana(Some(encargo_completo())) });
         let bytes = bytes_de(&original);
         let mut r = Lector::nuevo(&bytes);
         let leido = leer(&mut r, &comercio::Reglas::cargar()).unwrap();
@@ -851,6 +913,27 @@ mod pruebas {
         let bytes = bytes_de(&original);
         let leido = leer(&mut Lector::nuevo(&bytes), &comercio::Reglas::cargar()).unwrap();
         assert_eq!(leido.carros_libres, original.carros_libres);
+        assert_eq!(bytes_de(&leido), bytes);
+    }
+
+    #[test]
+    fn las_caravanas_perdidas_dan_ida_y_vuelta() {
+        let mut original = EstadoComercio::default();
+        let p = CaravanaPerdida { caravana: 9, nombre: "Ánfora".into(), tipo: TipoCaravana::Acarreo, causa: CausaPerdida::SinCamino, posicion: Punto::new(3_000, 4_000), contenido: Carga::from([(Recurso::Madera, 200_000)]), carros: 2, en: 70_000 };
+        original.perdidas.insert(5, vec![p.clone(), CaravanaPerdida { causa: CausaPerdida::Ruina, ..p }]);
+        let bytes = bytes_de(&original);
+        let leido = leer(&mut Lector::nuevo(&bytes), &comercio::Reglas::cargar()).unwrap();
+        assert_eq!(leido.perdidas, original.perdidas);
+        assert_eq!(bytes_de(&leido), bytes);
+    }
+
+    #[test]
+    fn las_llamadas_a_casa_dan_ida_y_vuelta() {
+        let mut original = EstadoComercio::default();
+        original.llamadas.insert(4, Llamada { por: 7, vence: 130_000 });
+        let bytes = bytes_de(&original);
+        let leido = leer(&mut Lector::nuevo(&bytes), &comercio::Reglas::cargar()).unwrap();
+        assert_eq!(leido.llamadas, original.llamadas);
         assert_eq!(bytes_de(&leido), bytes);
     }
 

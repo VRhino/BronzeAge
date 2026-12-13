@@ -126,6 +126,8 @@ message LineaDejar {
 // A qué apunta un contrato o una orden de mercenario (Mercenarios_Por_Contrato §4 y §6; 2026-11-01). Lo comparten las órdenes y las entidades. `caravana_id` vale también
 // para el carro de acarreo de un pueblo, un encargo o una ruta: en el motor todo eso es una caravana. `campamento_id` es un campamento de bandidos. `punto`, solo para `ir_a`.
 message ObjetivoMercenario {
+  reserved 9;                // antes `punto` (de `ir_a`, que desaparece el 2026-12-12)
+  reserved "punto";
   oneof tipo {
     string asentamiento_id = 1;
     string pueblo_id = 2;
@@ -135,7 +137,6 @@ message ObjetivoMercenario {
     string ejercito_id = 6;
     string convocatoria_id = 7;
     string faccion_id = 8;
-    Punto punto = 9;
     string heroe_id = 10;     // `servicio_personal` y su `unirse`: el comandante
   }
 }

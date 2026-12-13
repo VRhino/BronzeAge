@@ -287,7 +287,7 @@ pub struct Medidas {
     pub batidas: u64,
     /// Escoltas cedidas al carro de un pueblo.
     pub escoltas_de_carros: u64,
-    /// Acosos de bandidos según lo que defiende la caravana: una columna (con sus héroes), una escolta cedida o los carreteros; cuántos y cuántos ganan los bandidos.
+    /// Saqueos de bandidos según lo que defiende la caravana: una columna (con sus héroes), una escolta cedida o nadie (robo directo, o los carreteros de la Caravana de Fundación); cuántos y cuántos ganan los bandidos.
     pub acosos_por_defensa: [[u64; 2]; 3],
     pub persecuciones_sin_alcance: u64,
     pub reclutados_por_tropa: BTreeMap<Tropa, i64>,
@@ -997,7 +997,9 @@ impl Sim<'_> {
         let heroe = self.bots[i].heroe;
         let con_la_mia: Vec<u64> = self.n.flota_de(p).iter().filter(|k| k.estado == EstadoCaravana::Disponible && k.escolta.iter().any(|e| e.heroe == heroe)).map(|k| k.id).collect();
         for caravana in con_la_mia {
+            self.suya(t, i, "LlevarCaravanaAlTaller", Comando::LlevarCaravanaAlTaller { caravana });
             self.suya(t, i, "QuitarEscolta", Comando::QuitarEscolta { caravana, heroe, escuadras: None });
+            self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
         }
         // Lo que trajo en el carro (el botín) va a su almacén personal: así sale con el carro libre.
         let cabe = self.n.estado().reglas.economia.comercio.mercenarios.capacidad_almacen_personal;
@@ -1237,6 +1239,10 @@ impl Sim<'_> {
             for k in con_animal..carros {
                 self.suya(t, i, "AnadirAnimal", Comando::AnadirAnimal { caravana, carro: k as u32, animal: Animal::Buey });
             }
+            // Montada (dos carros, cada uno con su buey), sale del taller.
+            if self.n.caravana(caravana).is_some_and(|k| k.estado == EstadoCaravana::EnTaller && k.carros.len() >= 2 && k.carros.iter().all(|x| x.animal.is_some())) {
+                self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
+            }
         }
     }
 
@@ -1386,6 +1392,8 @@ impl Sim<'_> {
         let Some(hermana) = self.n.plazas_de(f).filter(|a| a.id != p).min_by_key(|a| a.posicion.dist(posicion)).map(|a| a.id) else { return };
         let Some(caravana) = self.n.flota_de(p).iter().find(|k| k.estado == EstadoCaravana::Disponible && k.carros.iter().any(|x| x.animal.is_some())).map(|k| k.id) else { return };
         self.bots[i].proxima_caravana = t + CARAVANA_CADA_H * HORA;
+        // La escolta se cede y se quita en el taller: la caravana entra y sale de él en este mismo turno.
+        self.suya(t, i, "LlevarCaravanaAlTaller", Comando::LlevarCaravanaAlTaller { caravana });
         if self.n.caravana(caravana).is_some_and(|k| !k.escolta.is_empty()) {
             self.suya(t, i, "QuitarEscolta", Comando::QuitarEscolta { caravana, heroe, escuadras: None });
         }
@@ -1393,6 +1401,7 @@ impl Sim<'_> {
         let escuadras = self.del_campamento(i);
         let hace_falta = self.defensa_para_el_camino(p, hermana);
         if self.bots[i].adjunta && !escuadras.is_empty() {
+            self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
             // El convoy: los compañeros se le unen en la puerta mientras a la columna (con sus héroes) le falte defensa.
             let r = self.con_gasto(t, i, p, "MovilizarEjercito", Comando::MovilizarEjercito { asentamiento: p, heroe, escuadras, carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
             let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) else { return };
@@ -1426,6 +1435,7 @@ impl Sim<'_> {
                 self.medidas.unidos_a_caravanas += (j != i) as u64;
             }
         }
+        self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
         self.suya(t, i, "PrepararCaravana", Comando::PrepararCaravana { caravana, destino: hermana, carga: vec![(Recurso::Trigo, if self.tec.is_some() { tec::CARGA_DE_CARAVANA } else { CARGA_DE_CARAVANA })], salir_en: None, escolta: None });
     }
 
@@ -2015,11 +2025,12 @@ impl Sim<'_> {
                     *m.reclutados_por_tropa.entry(s.tropa).or_insert(0) += dato("reclutados");
                 }
             }
-            "bandidos.caravana_interceptada" | "bandidos.caravana_escapa" => {
-                let gana = codigo == "bandidos.caravana_interceptada";
+            // El saqueo (Orden_Publico §7) y, solo en la Caravana de Fundación, el acoso de antes: con robo frente a rechazado.
+            "bandidos.caravana_saqueada" | "bandidos.saqueo_rechazado" | "bandidos.caravana_interceptada" | "bandidos.caravana_escapa" => {
+                let gana = matches!(codigo, "bandidos.caravana_saqueada" | "bandidos.caravana_interceptada");
                 m.combates.push(Combate { tipo: "acoso", gana_atacante: gana, poder_a: dato("poderBandido"), poder_d: dato("defensa"), t });
                 let base = self.n.estado().reglas.economia.combate.poder.defensa_base_caravana;
-                let clase = if !ejercitos.is_empty() { 0 } else if dato("defensa") == base { 2 } else { 1 };
+                let clase = if !ejercitos.is_empty() { 0 } else if dato("defensa") == base || dato("directo") == 1 { 2 } else { 1 };
                 m.acosos_por_defensa[clase][0] += 1;
                 m.acosos_por_defensa[clase][1] += gana as u64;
             }
@@ -2069,10 +2080,10 @@ impl Sim<'_> {
         // Un herido lo está `heridoMinutos` como mucho.
         let herido = e.reglas.economia.militar.heroe.herido;
         v.herido += n.heroes().filter(|h| h.heroe.herido_hasta.is_some_and(|x| x > t + herido)).count() as u64;
-        // Sin servidores de batalla solo hay asedios con números en su convocatoria (M8): ninguna otra batalla, ninguna activa pasada su convocatoria y nada apartado
+        // Sin servidores de batalla solo hay asedios y saqueos de caravana con números en su convocatoria (M8): ninguna otra batalla, ninguna activa pasada su convocatoria y nada apartado
         // que no esté en una de ellas.
         let activas: Vec<&combate::ciclo::Batalla> = n.batallas_activas().collect();
-        v.batalla += n.batallas().filter(|b| !matches!(b.ticket.contexto, combate::ciclo::Contexto::Asedio { .. })).count() as u64;
+        v.batalla += n.batallas().filter(|b| !b.ticket.contexto.tiene_convocatoria()).count() as u64;
         v.batalla += activas.iter().filter(|b| !b.en_convocatoria(t)).count() as u64;
         v.batalla += e.ejercitos.values().filter(|x| x.en_batalla && !activas.iter().any(|b| b.bloqueo.ejercitos.contains(&x.id))).count() as u64;
         // El hambre: una columna sin víveres y con soldados tiene su cita de deserción, y una con víveres no.

@@ -67,6 +67,9 @@ pub struct Reparto<'a> {
 /// |---|---|
 /// | campal | nadie de fuera |
 /// | persecución | solo columnas personales, de cualquier Facción, y `lado` obligatorio |
+/// | saqueo de caravana | hace falta Facción: solo **defensor**, la del defensor o aliada para batalla, desde el mapa; nadie ayuda a los bandidos |
+/// | intento de ocupación | hace falta Facción: solo **defensor**, la del defensor o aliada para batalla, y desde **dentro**; nadie ayuda a los rebeldes |
+/// | contra rebeldes | hace falta Facción: solo **atacante**, la del atacante o aliada para batalla, desde el mapa; nadie ayuda a los rebeldes ni los defiende la dueña |
 /// | caravana | no pasa por aquí: lo reparte `lado_en_caravana` del núcleo (solo las facciones amigas de cada bando) |
 /// | asedio, pueblo, avanzada | hace falta Facción: **defensor** si es la del defensor o aliada para batalla; **atacante** la del atacante y sus amigas, y cualquier otra que no sea amiga del defensor solo si `rey_admite_otras` |
 ///
@@ -87,6 +90,36 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
                 return Err(ErrorUnion::NadieAyudaALosBandidos);
             }
             return if fuera { Ok(Lado::Atacante) } else { Err(ErrorUnion::HayQueEstarFuera) };
+        }
+        // Los bandidos de un saqueo no los ayuda nadie; a la caravana la defienden desde el mapa su Facción y las aliadas (como en una caravana).
+        Contexto::SaqueoCaravana { .. } => {
+            let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
+            if !rep.defensor.is_some_and(|d| d == f || (rep.aliadas_en_batalla)(f, d)) || pedido == Some(Lado::Atacante) {
+                return Err(ErrorUnion::NadieAyudaALosBandidos);
+            }
+            return if fuera { Ok(Lado::Defensor) } else { Err(ErrorUnion::HayQueEstarFuera) };
+        }
+        // Los rebeldes no los ayuda nadie; la estructura la defienden desde dentro su Facción y las aliadas.
+        Contexto::IntentoOcupacion { .. } => {
+            let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
+            if !rep.defensor.is_some_and(|d| d == f || (rep.aliadas_en_batalla)(f, d)) {
+                return Err(ErrorUnion::NoCombateAqui);
+            }
+            if rep.donde != Donde::Dentro {
+                return Err(ErrorUnion::HayQueEstarDentro);
+            }
+            Lado::Defensor
+        }
+        // Los rebeldes no los ayuda nadie; a quien los ataca, sea la dueña que recupera o un enemigo suyo, se unen desde el mapa su Facción y las aliadas.
+        Contexto::ContraRebeldes { .. } => {
+            let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
+            if !rep.atacante.is_some_and(|a| a == f || (rep.aliadas_en_batalla)(f, a)) {
+                return Err(ErrorUnion::NoCombateAqui);
+            }
+            if !fuera {
+                return Err(ErrorUnion::HayQueEstarFuera);
+            }
+            Lado::Atacante
         }
         Contexto::Caravana { .. } => return Err(ErrorUnion::NoCombateAqui),
         Contexto::Asedio { .. } | Contexto::SaqueoPueblo { .. } | Contexto::Avanzada { .. } => {
@@ -124,6 +157,8 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
 mod pruebas {
     use super::*;
     use crate::avanzada::Etapa;
+    use crate::caravana::Modalidad;
+    use crate::ciclo::{CaravanaEnBatalla, ClaseCaravana, EstructuraOcupable};
     use base::Punto;
 
     const ATACANTE: FaccionId = 1;
@@ -243,6 +278,52 @@ mod pruebas {
             assert_eq!(lado_para_unirse(&admite(c.clone()), Some(OTRA), false, None), Ok(Lado::Atacante));
             assert_eq!(lado_para_unirse(&r, None, false, None), Err(ErrorUnion::SinFaccion));
         }
+    }
+
+    #[test]
+    fn en_un_saqueo_de_caravana_solo_defienden_la_faccion_de_la_caravana_y_sus_aliadas_desde_el_mapa_y_a_los_bandidos_no_los_ayuda_nadie() {
+        let c = Contexto::SaqueoCaravana { campamento: 1, nivel: 2, caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2, lado: Lado::Defensor, clase: ClaseCaravana::Comercial }], punto: Punto::default(), modalidad: Modalidad::Disputa };
+        let r = admite(c.clone());
+        assert_eq!(lado_para_unirse(&r, Some(DEFENSOR), false, None), Ok(Lado::Defensor));
+        assert_eq!(lado_para_unirse(&r, Some(ALIADA_DEL_DEFENSOR), false, Some(Lado::Defensor)), Ok(Lado::Defensor));
+        for f in [ATACANTE, OTRA] {
+            assert_eq!(lado_para_unirse(&r, Some(f), false, None), Err(ErrorUnion::NadieAyudaALosBandidos), "ni un neutral que el Rey admite");
+        }
+        assert_eq!(lado_para_unirse(&r, Some(DEFENSOR), false, Some(Lado::Atacante)), Err(ErrorUnion::NadieAyudaALosBandidos));
+        assert_eq!(lado_para_unirse(&r, None, false, None), Err(ErrorUnion::SinFaccion));
+        assert_eq!(lado_para_unirse(&dentro(c), Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarFuera));
+    }
+
+    #[test]
+    fn en_un_intento_de_ocupacion_solo_defienden_desde_dentro_la_faccion_duena_y_sus_aliadas_y_a_los_rebeldes_no_los_ayuda_nadie() {
+        let c = Contexto::IntentoOcupacion { estructura: EstructuraOcupable::Aldea(1), nivel: 1, nivel_plaza: 2, gravedad: 3, punto: Punto::default() };
+        for f in [DEFENSOR, ALIADA_DEL_DEFENSOR] {
+            assert_eq!(lado_para_unirse(&dentro(c.clone()), Some(f), false, None), Ok(Lado::Defensor));
+        }
+        assert_eq!(lado_para_unirse(&dentro(c.clone()), Some(DEFENSOR), false, Some(Lado::Atacante)), Err(ErrorUnion::LadoDistinto(Lado::Defensor)), "el ataque es de los rebeldes");
+        for f in [ATACANTE, OTRA, ALIADA_DEL_ATACANTE] {
+            assert_eq!(lado_para_unirse(&dentro(c.clone()), Some(f), false, None), Err(ErrorUnion::NoCombateAqui), "ni desde dentro ni, con el Rey que admite otras, desde fuera");
+            assert_eq!(lado_para_unirse(&admite(c.clone()), Some(f), false, None), Err(ErrorUnion::NoCombateAqui));
+        }
+        // A la puerta o en otro lugar, ni la dueña defiende.
+        assert_eq!(lado_para_unirse(&rep(c.clone()), Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro));
+        assert_eq!(lado_para_unirse(&Reparto { donde: Donde::EnOtroLugar, ..rep(c.clone()) }, Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro));
+        assert_eq!(lado_para_unirse(&dentro(c), None, false, None), Err(ErrorUnion::SinFaccion));
+    }
+
+    #[test]
+    fn contra_rebeldes_solo_atacan_desde_el_mapa_la_faccion_atacante_y_sus_aliadas_y_nadie_defiende_ni_ayuda_a_los_rebeldes() {
+        let c = Contexto::ContraRebeldes { estructura: EstructuraOcupable::Atalaya(1), nivel: 1, nivel_plaza: 2, gravedad: 3, punto: Punto::default(), recuperacion: true };
+        for f in [ATACANTE, ALIADA_DEL_ATACANTE] {
+            assert_eq!(lado_para_unirse(&rep(c.clone()), Some(f), false, None), Ok(Lado::Atacante));
+        }
+        assert_eq!(lado_para_unirse(&rep(c.clone()), Some(ATACANTE), false, Some(Lado::Defensor)), Err(ErrorUnion::LadoDistinto(Lado::Atacante)));
+        // Ni el Rey que admite otras trae a quien no es de la Facción atacante ni de sus aliadas; la defensora de los rebeldes, tampoco.
+        for f in [DEFENSOR, ALIADA_DEL_DEFENSOR, OTRA] {
+            assert_eq!(lado_para_unirse(&admite(c.clone()), Some(f), false, None), Err(ErrorUnion::NoCombateAqui));
+        }
+        assert_eq!(lado_para_unirse(&dentro(c.clone()), Some(ATACANTE), false, None), Err(ErrorUnion::HayQueEstarFuera));
+        assert_eq!(lado_para_unirse(&rep(c), None, false, None), Err(ErrorUnion::SinFaccion));
     }
 
     #[test]

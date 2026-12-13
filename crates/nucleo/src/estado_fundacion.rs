@@ -13,6 +13,7 @@ use comercio::Carga as Mercancia;
 use std::collections::BTreeMap;
 
 const ETIQUETA_FUNDACION: u64 = 16 * ETIQUETA;
+const ETIQUETA_FUNDACION_PENDIENTE: u64 = 17 * ETIQUETA;
 
 /// Clave de entidad (de generación, de cola y de la rejilla de encuentros) de una Caravana de Fundación.
 pub fn entidad_fundacion(id: u64) -> u64 {
@@ -22,6 +23,11 @@ pub fn entidad_fundacion(id: u64) -> u64 {
 /// ¿Es esta clave de entidad la de una Caravana de Fundación? (la rejilla de encuentros la mezcla con columnas, caravanas y plazas).
 pub fn es_entidad_fundacion(entidad: u64) -> bool {
     entidad & !(ETIQUETA - 1) == ETIQUETA_FUNDACION
+}
+
+/// Clave de entidad (de generación y de cola) del aviso de mudanza de la fundación pendiente de una columna: su plazo se invalida sin tocar la generación de la columna ni la de la caravana.
+pub fn entidad_fundacion_pendiente(columna: u64) -> u64 {
+    ETIQUETA_FUNDACION_PENDIENTE | columna
 }
 
 /// De dónde salió: lo que costó vuelve allí.
@@ -75,9 +81,20 @@ impl CaravanaFundacion {
     }
 }
 
+/// Una fundación que espera la respuesta de sus fundadores (2026-12-11): la columna está parada hasta `vence` y, cuando todos han contestado o llega ese instante, funda. Se
+/// guarda por columna.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FundacionPendiente {
+    pub vence: Instante,
+    /// Los fundadores que residían en una plaza al dar la orden y a quienes se pregunta si se mudan, con su respuesta si ya contestaron. Quien no contesta no se muda.
+    pub preguntas: BTreeMap<u64, Option<bool>>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EstadoFundacion {
     pub caravanas: BTreeMap<u64, CaravanaFundacion>,
+    /// Las fundaciones que esperan respuestas, por columna.
+    pub pendientes: BTreeMap<u64, FundacionPendiente>,
     /// El fondo de refundación (`CampamentoMercenarios.fondos`): por campamento, lo que aportó cada héroe.
     pub fondos: BTreeMap<u32, BTreeMap<u64, Mercancia>>,
 }
@@ -139,6 +156,20 @@ pub(crate) fn escribir(w: &mut Escritor, f: &EstadoFundacion) {
         w.u32(k);
         mercancias_escribir(w, m);
     }
+    w.u64(f.pendientes.len() as u64);
+    for (&columna, p) in &f.pendientes {
+        w.u64(columna);
+        w.i64(p.vence);
+        w.u64(p.preguntas.len() as u64);
+        for (&h, &respuesta) in &p.preguntas {
+            w.u64(h);
+            match respuesta {
+                None => w.u8(0),
+                Some(false) => w.u8(1),
+                Some(true) => w.u8(2),
+            }
+        }
+    }
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoFundacion, ErrorFormato> {
@@ -166,6 +197,22 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoFundacion, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         let k = r.u32()?;
         f.fondos.insert(k, mercancias_leer(r)?);
+    }
+    for _ in 0..r.cuenta()? {
+        let (columna, vence) = (r.u64()?, r.i64()?);
+        let preguntas = (0..r.cuenta()?)
+            .map(|_| {
+                let h = r.u64()?;
+                let respuesta = match r.u8()? {
+                    0 => None,
+                    1 => Some(false),
+                    2 => Some(true),
+                    _ => return Err(ErrorFormato("respuesta de mudanza desconocida")),
+                };
+                Ok((h, respuesta))
+            })
+            .collect::<Result<_, ErrorFormato>>()?;
+        f.pendientes.insert(columna, FundacionPendiente { vence, preguntas });
     }
     Ok(f)
 }

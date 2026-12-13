@@ -720,7 +720,9 @@ fn f1_la_primera_plaza_es_la_capital() {
 fn f2_nombrar_un_embajador() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let a = x.plaza(m, "ana", 1, 0);
+    // Sin Gobernador de oficio: darlo ya contaría como un cargo (F2 pide uno).
+    let p = sitio_rico(&x.n, &m.0, 0, 1);
+    let (a, _) = real::fundar_sin_gobernador(&mut x.n, "ana", 1, p);
     let rey = x.rey("ana");
     let bea = x.heroe_en("bea", a);
     x.cumple(Dueno::Faccion(1), "F2", |x| {
@@ -801,6 +803,7 @@ fn f7_f8_cumplir_uno_y_cinco_trueques_con_otra_faccion() {
         let c = x.ok("admin", Comando::CrearCaravana { asentamiento: p }).creadas[0];
         x.ok("admin", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
         x.ok("admin", Comando::AnadirAnimal { caravana: c, carro: 0, animal: Animal::Buey });
+        x.ok("admin", Comando::TerminarCaravana { caravana: c });
     }
     let d = Dueno::Faccion(1);
     x.cumple(d, "F7", |x| trueque(x, a, b));

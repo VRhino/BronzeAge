@@ -16,6 +16,7 @@ use politica::relaciones::{RelacionPolitica, TipoRelacion};
 use crate::memoria::TipoInformeRegion;
 use crate::nucleo::{Nucleo, TokenDeJugador};
 use crate::recompensas::{Elemento, Fija, Recompensa};
+use asentamiento::orden::Incidente;
 use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, TipoObra};
 use asentamiento::pueblos::{EstadoPueblo, Pueblo};
 use asentamiento::{Almacen, Recurso};
@@ -243,6 +244,10 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         herido_hasta_ms: h.heroe.herido_hasta,
         volver_a_base_desde_ms: h.volver_a_base_en.map(|u| u + n.estado().reglas.economia.militar.movimiento.volver_a_base),
         desconecta_en_ms: h.heroe.presencia.desconecta_en,
+        mudanza_al_fundar: n.estado().fundacion.pendientes.iter().find_map(|(&ej, p)| {
+            let respuesta = *p.preguntas.get(&h.heroe.id)?;
+            Some(pb::MudanzaAlFundar { ejercito_id: ids::ejercito(ej), punto: Some(punto(n.ejercito(ej)?.posicion_en(n.ahora()))), vence_en_ms: p.vence, ya_contestado: respuesta })
+        }),
         fuera_carro: con_algo(&h.carro),
         escuadrones_ids: h.heroe.escuadras.iter().map(|s| ids::escuadra(s.id)).collect(),
         loadouts,
@@ -257,9 +262,18 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         solicitudes_faccion_ids: e.politica.facciones.iter().filter(|f| f.solicitudes.contains(&h.heroe.id)).map(|f| ids::faccion(f.id)).collect(),
         plazas_recordadas: h.plazas_recordadas.iter().map(|(&plaza, x)| (ids::asentamiento(u64::from(plaza)), interior_recordado(u64::from(plaza), x))).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Heroe(h.heroe.id)),
+        llamadas_caravana: llamadas_de_caravana(n, h.heroe.id),
         // Su contrato, su ficha entera y su marca, si es mercenario (Mercenarios_Por_Contrato §10).
         ..mercenarios::del_heroe(n, h.heroe.id, true)
     }
+}
+
+/// Las llamadas a casa que `heroe` ha de contestar como Líder de la columna a la que va adjunta la caravana, con la pregunta viva.
+fn llamadas_de_caravana(n: &Nucleo, heroe: u64) -> Vec<pb::LlamadaDeCaravana> {
+    let e = n.estado();
+    let suya = |c: u64| e.columna_de_llamada(c).is_some_and(|columna| e.ejercitos[&columna].columna.lider == heroe);
+    let viva = e.comercio.llamadas.iter().filter(|&(&c, l)| l.vence > n.ahora() && suya(c));
+    viva.map(|(&c, l)| pb::LlamadaDeCaravana { caravana_id: ids::caravana(c), llamada_por_heroe_id: ids::heroe(l.por), vence_en_ms: l.vence }).collect()
 }
 
 /// El id de una residencia: la plaza (`as-N`) o el campamento (`camp-N`).
@@ -524,6 +538,7 @@ pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
     // La marcha forzada solo la ve su dueño: `ejercito_base` (lo que también va a lo ajeno) la deja en false.
     x.marcha_forzada = e.columna.forzada;
     x.caravana_fundacion_id = n.estado().fundacion.de_columna(e.id).map(ids::caravana);
+    x.fundacion_pendiente_hasta_ms = n.estado().fundacion.pendientes.get(&e.id).map(|p| p.vence);
     x.batalla_id = e.en_batalla.then(|| n.batallas().find(|b| b.activa(n.ahora()) && b.bloqueo.ejercitos.contains(&e.id)).map(|b| n.uuid_de_batalla(b.id))).flatten();
     x.dentro_de = n.heroe(e.columna.lider).and_then(|h| match h.heroe.presencia.ubicacion {
         Ubicacion::Asentamiento(a) => Some(ids::asentamiento(u64::from(a))),
@@ -584,11 +599,21 @@ pub(super) fn carro(k: &Carro) -> pb::CarroCaravana {
     }
 }
 
+pub(super) fn tipo_caravana(t: TipoCaravana) -> pb::TipoCaravana {
+    match t {
+        TipoCaravana::Comercial => pb::TipoCaravana::CaravanaComercial,
+        TipoCaravana::Construccion => pb::TipoCaravana::CaravanaDeFundacion,
+        TipoCaravana::Acarreo => pb::TipoCaravana::CaravanaDeAcarreo,
+        TipoCaravana::Militar | TipoCaravana::Contrabando => pb::TipoCaravana::NoEspecificado,
+    }
+}
+
 pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
     let (e, t) = (n.estado(), n.ahora());
     let faccion = e.asentamientos.get(&u64::from(c.origen)).map(|a| ids::faccion(a.faccion));
     let estado = match if c.estado == EstadoCaravana::EnBatalla { c.antes_de_batalla.unwrap_or(EstadoCaravana::EnTransito) } else { c.estado } {
         EstadoCaravana::Disponible => pb::EstadoCaravana::CaravanaDisponible,
+        EstadoCaravana::EnTaller => pb::EstadoCaravana::CaravanaEnTaller,
         EstadoCaravana::Preparando => pb::EstadoCaravana::CaravanaPreparando,
         EstadoCaravana::Adjunta => pb::EstadoCaravana::CaravanaAdjunta,
         EstadoCaravana::Aparcada => pb::EstadoCaravana::CaravanaAparcada,
@@ -596,12 +621,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
         EstadoCaravana::Retornando => pb::EstadoCaravana::CaravanaRetornando,
         EstadoCaravana::Esperando => pb::EstadoCaravana::CaravanaEsperando,
     };
-    let tipo = match c.tipo {
-        TipoCaravana::Comercial => pb::TipoCaravana::CaravanaComercial,
-        TipoCaravana::Construccion => pb::TipoCaravana::CaravanaDeFundacion,
-        TipoCaravana::Acarreo => pb::TipoCaravana::CaravanaDeAcarreo,
-        TipoCaravana::Militar | TipoCaravana::Contrabando => pb::TipoCaravana::NoEspecificado,
-    };
+    let tipo = tipo_caravana(c.tipo);
     let pueblo = (c.tipo == TipoCaravana::Acarreo).then(|| e.asentamientos.values().flat_map(|a| &a.economia.pueblos).find(|p| p.carro == Some(c.id)).map(|p| ids::pueblo(p.id))).flatten();
     pb::Caravana {
         id: ids::caravana(c.id),
@@ -644,6 +664,8 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
                     .collect(),
             })
             .collect(),
+        capacidad: Some(n.capacidad_de_caravana(c)),
+        protegida_hasta_ms: c.protegida_hasta,
         reservada_manual: c.reservada_manual,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,
@@ -1143,7 +1165,16 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         nivel_madre: None,
         estilo_epoca_madre: None,
         nombre: p.nombre.clone(),
+        incidente: incidente(p.incidente),
     }
+}
+
+/// El incidente de un pueblo o una avanzada tal como lo ve todo el mundo (Orden_Publico §13); la gravedad y el nivel de la plaza van a 0 en la resistencia.
+pub fn incidente(i: Option<Incidente>) -> Option<pb::Incidente> {
+    i.map(|i| match i {
+        Incidente::Resistencia { desde } => pb::Incidente { tipo: pb::TipoIncidente::Resistencia as i32, gravedad: 0, desde, nivel_plaza: 0 },
+        Incidente::Ocupacion { desde, gravedad, nivel_plaza } => pb::Incidente { tipo: pb::TipoIncidente::Ocupacion as i32, gravedad: u32::from(gravedad), desde, nivel_plaza },
+    })
 }
 
 /// Lo que rinde ahora por minuto el pueblo `p` de la plaza `madre` ([`asentamiento::pueblos::Pueblo::produccion`]), con la mano de obra de la plaza y la tecnología de su Facción.
@@ -1227,6 +1258,7 @@ pub fn avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> pb::Avanzada {
             .collect(),
         // El de su plaza madre, para la vista 3D de dentro (Tecnologia_Aedas §4.2); una ruina sin dueño no lleva.
         estilo_epoca_madre: madre.and_then(|m| e.asentamientos.get(&m)).map(|a| super::estilo_epoca(a.estilo)),
+        incidente: incidente(v.incidente),
         ..Default::default()
     }
 }
@@ -1264,11 +1296,22 @@ pub fn campamento_bandidos(n: &Nucleo, b: &crate::estado_combate::CampamentoBand
         version: n.version_de(Clase::Bandidos, b.id),
         posicion: Some(punto(b.posicion)),
         bosque_id: b.bosque.map(|x| format!("bosque-{x}")).unwrap_or_default(),
-        asentamiento_id: if let OrigenBandidos::Plaza(a) = b.origen { Some(ids::asentamiento(a)) } else { None },
+        asentamiento_id: if let OrigenBandidos::Plaza(a) | OrigenBandidos::Fundacional(a) | OrigenBandidos::Descontento(a) = b.origen { Some(ids::asentamiento(a)) } else { None },
         campamento_mercenarios_id: if let OrigenBandidos::Anillo(c) = b.origen { Some(ids::campamento(c)) } else { None },
         veta_id: if let OrigenBandidos::Veta(v) = b.origen { Some(format!("veta-{v}")) } else { None },
         nivel: u32::from(b.nivel),
         poder: (combate::bandidos::nivel_de(r, b.nivel).poder / 1000).max(0) as u32,
+        origen: origen_de_campamento(b.origen) as i32,
+    }
+}
+
+/// El origen de un campamento en el contrato: solo los interiores se distinguen.
+pub(super) fn origen_de_campamento(origen: crate::estado_combate::OrigenBandidos) -> pb::OrigenCampamento {
+    use crate::estado_combate::OrigenBandidos;
+    match origen {
+        OrigenBandidos::Fundacional(_) => pb::OrigenCampamento::OrigenFundacional,
+        OrigenBandidos::Descontento(_) => pb::OrigenCampamento::OrigenDescontento,
+        _ => pb::OrigenCampamento::NoEspecificado,
     }
 }
 
@@ -1283,6 +1326,7 @@ pub fn trueque(n: &Nucleo, a: &AcuerdoTrueque) -> pb::AcuerdoTrueque {
         EstadoTrueque::Propuesto => pb::EstadoTrueque::TruequePropuesto,
         EstadoTrueque::Activo => pb::EstadoTrueque::TruequeActivo,
         EstadoTrueque::Rechazado => pb::EstadoTrueque::TruequeRechazado,
+        EstadoTrueque::Retirado => pb::EstadoTrueque::TruequeRetirado,
         EstadoTrueque::Cumplido => pb::EstadoTrueque::TruequeCumplido,
         EstadoTrueque::Expirado => pb::EstadoTrueque::TruequeExpirado,
     };
@@ -1296,6 +1340,7 @@ pub fn trueque(n: &Nucleo, a: &AcuerdoTrueque) -> pb::AcuerdoTrueque {
         creado_en_ms: a.creado_en,
         expira_en_ms: a.expira_en,
         estado: estado as i32,
+        propuesto_por_heroe_id: a.propuesto_por.map(ids::heroe).unwrap_or_default(),
     }
 }
 
@@ -1351,7 +1396,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 39] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 40] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1391,6 +1436,7 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 39] = [
     "extraccion_con_todos",
     "espacio_comercio_usado",
     "espacio_comercio_total",
+    "espacio_comercio_oro_usado",
 ];
 
 /// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
@@ -1446,6 +1492,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         extraccion_con_todos: i.extraccion_con_todos,
         espacio_comercio_usado: i.espacio_comercio_usado,
         espacio_comercio_total: i.espacio_comercio_total,
+        espacio_comercio_oro_usado: i.espacio_comercio_oro_usado,
         contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         ..ficha

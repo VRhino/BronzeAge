@@ -121,7 +121,8 @@ pub struct Muestra {
 
 pub const LLENADO: [Recurso; 5] = [Recurso::Madera, Recurso::Piedra, Recurso::Trigo, Recurso::Piel, Recurso::Oro];
 
-pub const ESTADOS: [(EstadoCaravana, &str); 7] = [
+pub const ESTADOS: [(EstadoCaravana, &str); 8] = [
+    (EstadoCaravana::EnTaller, "en taller"),
     (EstadoCaravana::Disponible, "disponible"),
     (EstadoCaravana::Preparando, "preparando"),
     (EstadoCaravana::EnTransito, "en tránsito"),
@@ -558,6 +559,10 @@ impl Sim<'_> {
         }
         for k in con_animal..carros {
             self.orden(t, &actor, "AnadirAnimal", Comando::AnadirAnimal { caravana, carro: k as u32, animal: Animal::Buey });
+        }
+        // Montada (los carros de la caravana, cada uno con su buey), sale del taller y entra en el reparto.
+        if self.n.caravana(caravana).is_some_and(|k| k.estado == EstadoCaravana::EnTaller && k.carros.len() >= CARROS_POR_CARAVANA && k.carros.iter().all(|x| x.animal.is_some())) {
+            self.orden(t, &actor, "TerminarCaravana", Comando::TerminarCaravana { caravana });
         }
     }
 

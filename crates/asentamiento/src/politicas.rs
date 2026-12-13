@@ -90,7 +90,7 @@ impl Politicas {
         if !a.cargo_ocupado {
             return Err(ErrorPolitica::CargoVacio);
         }
-        if self.activas.iter().any(|x| x.id == id && x.cargo == a.cargo) {
+        if self.activas.iter().any(|x| x.id == id) {
             return Err(ErrorPolitica::YaActiva);
         }
         let usadas = self.activas.iter().filter(|x| x.cargo == a.cargo).count() as u32;
@@ -170,10 +170,15 @@ mod pruebas {
         assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::MaestroObras), 1_000), Ok(1_000 + 150 * MS_POR_MINUTO));
         assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::MaestroObras), 2_000), Err(ErrorPolitica::YaActiva));
         assert_eq!(p.activar(&r, "postura_defensiva", &ctx(Cargo::MaestroObras), 2_000), Err(ErrorPolitica::SinSlot), "el Maestro de Obras solo tiene un slot");
+        // Una política no está activa dos veces en la plaza, la active el cargo que la active.
+        assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::Gobernador), 0), Err(ErrorPolitica::YaActiva));
         // El Gobernador, con pool completa, puede activar la de otro cargo con sus propios slots.
-        assert!(p.activar(&r, "via_rapida", &ctx(Cargo::Gobernador), 0).is_ok());
         assert!(p.activar(&r, "edicto_cosecha", &ctx(Cargo::Gobernador), 0).is_ok());
-        assert_eq!(p.activar(&r, "presion_fiscal", &ctx(Cargo::Gobernador), 0), Err(ErrorPolitica::SinSlot));
+        assert!(p.activar(&r, "plazas_mayores", &ctx(Cargo::Gobernador), 0).is_ok());
+        p.activar(&r, "presion_fiscal", &ctx(Cargo::Tesorero), 0).unwrap();
+        assert_eq!(p.activar(&r, "presion_fiscal", &ctx(Cargo::Gobernador), 0), Err(ErrorPolitica::YaActiva), "la tiene activa el Tesorero");
+        assert_eq!(p.activar(&r, "edicto_cosecha", &ctx(Cargo::Gobernador), 0), Err(ErrorPolitica::YaActiva));
+        assert_eq!(p.activar(&r, "postura_defensiva", &ctx(Cargo::Gobernador), 0), Err(ErrorPolitica::SinSlot));
     }
 
     #[test]

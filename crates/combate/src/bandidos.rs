@@ -91,10 +91,10 @@ pub fn punto_del_anillo(r: &Reglas, centro: Punto, rng: &mut Rng, mut valido: im
     None
 }
 
-/// ¿Puede el campamento acosar a esta caravana? No si está parada en una plaza (`disponible`, `preparando`, `aparcada`, `esperando`), ni si está dentro de
+/// ¿Puede el campamento acosar a esta caravana? No si está parada en una plaza (`disponible`, `en_taller`, `preparando`, `aparcada`, `esperando`), ni si está dentro de
 /// cualquier zona de influencia, ni en la protección de un campamento de mercenarios, ni más lejos que `radioAtaqueCaravana`.
 pub fn puede_acosar(r: &Reglas, estado: EstadoCaravana, distancia: Mil, en_zona: bool, en_proteccion_de_campamento: bool) -> bool {
-    !matches!(estado, EstadoCaravana::Disponible | EstadoCaravana::Preparando | EstadoCaravana::Aparcada | EstadoCaravana::Esperando)
+    !matches!(estado, EstadoCaravana::Disponible | EstadoCaravana::EnTaller | EstadoCaravana::Preparando | EstadoCaravana::Aparcada | EstadoCaravana::Esperando)
         && !en_zona
         && !en_proteccion_de_campamento
         && distancia <= r.bandidos.radio_ataque_caravana
@@ -112,29 +112,33 @@ pub struct Emboscada {
     pub bajas: Vec<Baja>,
 }
 
-/// Los bandidos atacan a la columna: `poder del campamento × tirada > poder de la columna` con **una** tirada, como [`resolver_campamento`] con los
-/// papeles cambiados. La columna sufre las bajas del combate (25 % si pierde, 5 % si gana) y los bandidos no tienen ventaja de tipo. Una columna
-/// sin nadie que combata no se defiende.
+/// Los bandidos atacan a la columna: [`resolver_ataque_fijo`] con el poder de su campamento de ese nivel.
 pub fn resolver_emboscada(r: &Reglas, nivel: u8, columna: Bando, rng: &mut Rng) -> Emboscada {
-    let poder = (nivel_de(r, nivel).poder as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
-    let defensa = poder_de_bando(r, columna.escuadras, columna.heroes.len());
+    resolver_ataque_fijo(r, nivel_de(r, nivel).poder, columna, rng)
+}
+
+/// Un atacante de poder fijo (bandidos, rebeldes) contra un bando: `poder × tirada > poder del bando` con **una** tirada, como [`resolver_campamento`] con los
+/// papeles cambiados. El bando sufre las bajas del combate (25 % si pierde, 5 % si gana) y el atacante no tiene ventaja de tipo. Un bando sin nadie que combata no se defiende.
+pub fn resolver_ataque_fijo(r: &Reglas, poder: Mil, bando: Bando, rng: &mut Rng) -> Emboscada {
+    let poder = (poder as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
+    let defensa = poder_de_bando(r, bando.escuadras, bando.heroes.len());
     let gana = ganador_de(poder, defensa) == Lado::Atacante;
     let n = &r.numericas;
-    let bajas = aplicar_bajas(r, columna.escuadras, if gana { n.bajas_fijas_perdedor } else { n.bajas_fijas_ganador }, !gana, &mut Carga::new());
+    let bajas = aplicar_bajas(r, bando.escuadras, if gana { n.bajas_fijas_perdedor } else { n.bajas_fijas_ganador }, !gana, &mut Carga::new());
     Emboscada { gana_el_bandido: gana, poder_bandido: poder, defensa, bajas }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Acoso {
-    /// La caravana desaparece (no hay quien reciba la carga) y su escolta sin héroe queda a 0 y vuelve al campamento de su héroe.
+    /// Los bandidos vencen a la defensa: roban a la caravana (o la Caravana de Fundación se pierde entera).
     pub gana_el_bandido: bool,
     pub poder_bandido: Mil,
     pub defensa: Mil,
     pub bajas_escolta: Vec<Baja>,
 }
 
-/// El acoso a una caravana que viaja sola: **una** tirada, `poder del campamento × tirada > defensa`. La defensa es la escolta sin héroe (25 % si el
-/// bandido gana, 5 % si no; a 0 si cae) o la base. Los bandidos no tienen ventaja de tipo. La que va con una columna es una [`Emboscada`].
+/// El saqueo a una caravana que viaja sola: **una** tirada, `poder del campamento × tirada > defensa`. La defensa es la escolta sin héroe (25 % de bajas si el
+/// bandido gana, 5 % si no) o la base. Los bandidos no tienen ventaja de tipo. La que va con una columna es una [`Emboscada`].
 pub fn resolver_acoso(r: &Reglas, nivel: u8, defensa: Defensa, rng: &mut Rng) -> Acoso {
     let poder = (nivel_de(r, nivel).poder as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
     let d = defensa_de(r, &defensa);
@@ -142,11 +146,7 @@ pub fn resolver_acoso(r: &Reglas, nivel: u8, defensa: Defensa, rng: &mut Rng) ->
     let n = &r.numericas;
     let bajas_escolta = match defensa {
         Defensa::Escolta(e) => {
-            let bajas = aplicar_bajas(r, e, if gana { n.bajas_fijas_perdedor } else { n.bajas_fijas_ganador }, !gana, &mut Carga::new());
-            if gana {
-                e.iter_mut().for_each(|x| x.cantidad = 0);
-            }
-            bajas
+            aplicar_bajas(r, e, if gana { n.bajas_fijas_perdedor } else { n.bajas_fijas_ganador }, !gana, &mut Carga::new())
         }
         Defensa::Base | Defensa::Ejercito(_) => vec![],
     };
@@ -164,19 +164,34 @@ pub struct AtaqueACampamento {
     pub heridos: Vec<HeroeId>,
 }
 
-/// Una columna ataca un campamento: `poder × tirada > poder del nivel` con **una** tirada. Gana → bajas del 5 %; pierde → del 25 %. Basta con
-/// un bando que combata (el TypeScript pedía soldados): un héroe solo puede atacar, pero nunca destruye ningún campamento (15 × 1,15 < 20,
-/// Combate §7.2).
-pub fn resolver_campamento(r: &Reglas, atacante: Bando, nivel: u8, rng: &mut Rng) -> Result<AtaqueACampamento, CombateInvalido> {
+/// Lo que sale de que un bando ataque algo de poder fijo (un campamento de bandidos, los rebeldes de una estructura ocupada).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AtaqueAPoderFijo {
+    pub gana_el_atacante: bool,
+    pub poder_atacante: Mil,
+    /// Las del atacante: el 5 % si gana y el 25 % si pierde.
+    pub bajas: Vec<Baja>,
+}
+
+/// Un bando ataca un objetivo de poder fijo `objetivo`: `poder × tirada > objetivo` con **una** tirada. Gana → bajas del 5 %; pierde → del 25 %. Basta con
+/// un bando que combata (el TypeScript pedía soldados): un héroe solo puede atacar.
+pub fn resolver_contra_poder_fijo(r: &Reglas, atacante: Bando, objetivo: Mil, rng: &mut Rng) -> Result<AtaqueAPoderFijo, CombateInvalido> {
     if atacante.escuadras.iter().all(|e| !e.con_soldados()) && atacante.heroes.is_empty() {
         return Err(CombateInvalido::BandoVacio(Lado::Atacante));
     }
     let poder = (poder_de_bando(r, atacante.escuadras, atacante.heroes.len()) as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
-    let objetivo = nivel_de(r, nivel).poder;
-    let destruido = ganador_de(poder, objetivo) == Lado::Atacante;
+    let gana = ganador_de(poder, objetivo) == Lado::Atacante;
     let n = &r.numericas;
-    let bajas = aplicar_bajas(r, atacante.escuadras, if destruido { n.bajas_fijas_ganador } else { n.bajas_fijas_perdedor }, destruido, &mut Carga::new());
-    Ok(AtaqueACampamento { destruido, poder_atacante: poder, poder_campamento: objetivo, bajas, heridos: if destruido { vec![] } else { atacante.heroes.to_vec() } })
+    let bajas = aplicar_bajas(r, atacante.escuadras, if gana { n.bajas_fijas_ganador } else { n.bajas_fijas_perdedor }, gana, &mut Carga::new());
+    Ok(AtaqueAPoderFijo { gana_el_atacante: gana, poder_atacante: poder, bajas })
+}
+
+/// Una columna ataca un campamento: [`resolver_contra_poder_fijo`] con el poder del nivel (un héroe solo nunca lo destruye: 15 × 1,15 < 20, Combate §7.2). Si el campamento aguanta, los héroes quedan heridos.
+pub fn resolver_campamento(r: &Reglas, atacante: Bando, nivel: u8, rng: &mut Rng) -> Result<AtaqueACampamento, CombateInvalido> {
+    let objetivo = nivel_de(r, nivel).poder;
+    let heroes = atacante.heroes;
+    let a = resolver_contra_poder_fijo(r, atacante, objetivo, rng)?;
+    Ok(AtaqueACampamento { destruido: a.gana_el_atacante, poder_atacante: a.poder_atacante, poder_campamento: objetivo, bajas: a.bajas, heridos: if a.gana_el_atacante { vec![] } else { heroes.to_vec() } })
 }
 
 /// El factor (ppm) de una vez más de algo con rendimientos decrecientes ([`Rendimientos`]). `recientes` son los instantes de las veces anteriores:
@@ -320,7 +335,7 @@ mod pruebas {
         assert!(!ok(EstadoCaravana::EnTransito, 7_001, false, false));
         assert!(!ok(EstadoCaravana::EnTransito, 1, true, false), "dentro de una zona (de quien sea)");
         assert!(!ok(EstadoCaravana::EnTransito, 1, false, true), "protección de un campamento de mercenarios");
-        for parada in [EstadoCaravana::Disponible, EstadoCaravana::Preparando, EstadoCaravana::Aparcada, EstadoCaravana::Esperando] {
+        for parada in [EstadoCaravana::Disponible, EstadoCaravana::EnTaller, EstadoCaravana::Preparando, EstadoCaravana::Aparcada, EstadoCaravana::Esperando] {
             assert!(!ok(parada, 1, false, false));
         }
     }
@@ -339,13 +354,13 @@ mod pruebas {
     }
 
     #[test]
-    fn la_escolta_pierde_el_25_si_cae_y_el_5_si_aguanta() {
+    fn la_escolta_pierde_el_25_si_gana_el_bandido_y_el_5_si_aguanta() {
         let r = r();
         let mut cae = [escuadra(1, 5, Tropa::MiliciaLanceros)];
         let a = resolver_acoso(r, 3, Defensa::Escolta(&mut cae), &mut Rng::nuevo(1));
         assert!(a.gana_el_bandido);
         assert_eq!(a.bajas_escolta[0].despues, 25 - 6);
-        assert_eq!((cae[0].cantidad, a.bajas_escolta[0].experiencia), (0, 500), "queda a 0 y vuelve a su héroe, con la experiencia de perder");
+        assert_eq!((cae[0].cantidad, a.bajas_escolta[0].experiencia), (25 - 6, 500), "la caravana sigue: la escolta sufre las bajas del 25 % y no queda a 0");
 
         let mut aguanta = [escuadra(2, 5, Tropa::ArquerosCompuesto), escuadra(3, 5, Tropa::ArquerosCompuesto)];
         let a = resolver_acoso(r, 1, Defensa::Escolta(&mut aguanta), &mut Rng::nuevo(1));
@@ -374,6 +389,20 @@ mod pruebas {
         let e = resolver_emboscada(r, 3, Bando { escuadras: &mut floja, heroes: &[] }, &mut Rng::nuevo(1));
         assert!(e.gana_el_bandido);
         assert_eq!((e.bajas[0].antes, e.bajas[0].despues, floja[0].cantidad), (25, 25 - 6, 25 - 6));
+    }
+
+    #[test]
+    fn un_ataque_de_poder_fijo_lleva_la_misma_tirada_y_las_mismas_bajas_que_la_emboscada() {
+        let r = r();
+        let poder = nivel_de(r, 3).poder;
+        let (mut a, mut b) = ([escuadra(5, 1, Tropa::MiliciaLanceros)], [escuadra(5, 1, Tropa::MiliciaLanceros)]);
+        let (mut rng, mut espejo) = (Rng::nuevo(1), Rng::nuevo(1));
+        let fijo = resolver_ataque_fijo(r, poder, Bando { escuadras: &mut a, heroes: &[] }, &mut rng);
+        assert_eq!(fijo, resolver_emboscada(r, 3, Bando { escuadras: &mut b, heroes: &[] }, &mut espejo));
+        assert_eq!(rng.estado(), espejo.estado(), "una tirada");
+        // El poder es el que se da, no el de un nivel: con 0 no gana nunca.
+        let e = resolver_ataque_fijo(r, 0, Bando { escuadras: &mut a, heroes: &[] }, &mut Rng::nuevo(2));
+        assert!(!e.gana_el_bandido && e.poder_bandido == 0);
     }
 
     #[test]
@@ -414,6 +443,18 @@ mod pruebas {
         assert!(!a.destruido);
         assert_eq!((a.bajas[0].despues, a.heridos), (25 - 6, vec![1, 2]));
         assert_eq!(a.bajas[0].experiencia, 500);
+    }
+
+    #[test]
+    fn contra_un_poder_fijo_cualquiera_gana_con_5_y_pierde_con_25_sin_heridos() {
+        let r = r();
+        let (mut fuerte, mut floja) = ([escuadra(1, 1, Tropa::ArquerosCompuesto)], [escuadra(1, 1, Tropa::MiliciaLanceros)]);
+        let g = resolver_contra_poder_fijo(r, Bando { escuadras: &mut fuerte, heroes: &[1] }, 120_000, &mut Rng::nuevo(2)).unwrap();
+        assert!(g.gana_el_atacante);
+        assert_eq!(g.bajas[0].antes - g.bajas[0].despues, 1, "5 %");
+        let p = resolver_contra_poder_fijo(r, Bando { escuadras: &mut floja, heroes: &[1] }, 120_000, &mut Rng::nuevo(2)).unwrap();
+        assert!(!p.gana_el_atacante);
+        assert_eq!(p.bajas[0].despues, 25 - 6, "25 %");
     }
 
     #[test]

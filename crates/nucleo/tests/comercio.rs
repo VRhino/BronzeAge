@@ -175,6 +175,7 @@ impl Escenario {
             self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
+        self.ok(actor, Comando::TerminarCaravana { caravana: id });
         self.ok("admin", Comando::AdjuntarCaravana { caravana: id, ejercito: columna });
         id
     }
@@ -442,6 +443,31 @@ fn una_propuesta_sin_contestar_caduca_a_su_instante_sin_penalizar() {
 }
 
 #[test]
+fn quien_propuso_un_trueque_lo_retira_mientras_nadie_lo_acepta() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let tr = e.trueque_sin_aceptar();
+    // La otra plaza no lo retira: lo rechaza.
+    assert_eq!(e.rechazada("beto", Comando::RetirarTrueque { acuerdo: tr }), rechazos::NO_AUTORIZADO);
+    e.ok("ana", Comando::RetirarTrueque { acuerdo: tr });
+    assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Retirado);
+    assert_eq!(dato(&hechos(&e.n, "comercio.trueque_retirado")[0], "acuerdo"), tr as i64);
+    assert_eq!(e.rechazada("beto", Comando::AceptarTrueque { acuerdo: tr }), rechazos::TRUEQUE_NO_ESTA_PROPUESTO, "retirado ya no se acepta");
+    // Aceptado ya no se retira.
+    let tr2 = e.trueque_sin_aceptar();
+    e.ok("beto", Comando::AceptarTrueque { acuerdo: tr2 });
+    assert_eq!(e.rechazada("ana", Comando::RetirarTrueque { acuerdo: tr2 }), rechazos::TRUEQUE_NO_ESTA_PROPUESTO);
+    e.avanzar(2 * DIA);
+    assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Retirado, "el retirado no caduca");
+    // Queda quién lo propuso (Víctor, 2026-12-12): el héroe de la sesión de ana; el que pone el administrador no tiene a nadie.
+    let ana = e.n.estado().militar.heroes_de_cuenta("ana")[0];
+    assert_eq!(e.n.acuerdo(tr).unwrap().propuesto_por, Some(ana));
+    let (pa, pb) = (e.a, e.b);
+    let tr3 = e.ok("admin", Comando::ProponerTrueque { a: pa, b: pb, lineas_a: vec![(Madera, 10_000)], lineas_b: vec![(Cobre, 10_000)] }).creadas[0];
+    assert_eq!(e.n.acuerdo(tr3).unwrap().propuesto_por, None);
+}
+
+#[test]
 fn un_trueque_activo_que_vence_penaliza_en_proporcion_a_lo_no_entregado_y_la_reputacion_se_recupera_sola() {
     let m = con_mundo!();
     let mut e = escenario(m, 7, true);
@@ -625,7 +651,7 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     e.avanzar_hasta(vence);
     assert_eq!(cantidad(&e.n, a, Piedra), piedra_apartada + 1_000, "al caducar, lo apartado vuelve al almacén");
     assert!(cantidad(&e.n, a, Oro) > oro_apartado);
-    assert_eq!(e.n.libro_ordenes().apartado_de(a as u32), 0);
+    assert_eq!(espacio_de_comercio(&e.n, a), (0, 0, 1_000_000), "nada queda apartado");
     assert!(e.n.libro_ordenes().ordenes.is_empty(), "todas las activas vencieron a la vez");
     assert_eq!(e.n.libro_ordenes().buscar(en_pie).unwrap().estado, EstadoOrden::Expirada);
     let ex = hechos(&e.n, "mercado.orden_expirada");
@@ -641,10 +667,10 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     assert_eq!(sin.rechazada("ana", Comando::ColocarOrdenMercado { asentamiento: a2, venta: false, recurso: Piedra, cantidad: 1, precio: Some(PUNTO) }), rechazos::MERCADO_SIN_MERCADO);
 }
 
-/// Lo que el Mercado de la plaza da de espacio de comercio y lo que tienen apartado sus órdenes, como lo ve el cliente (milésimas).
-fn espacio_de_comercio(n: &Nucleo, plaza: u64) -> (i64, i64) {
+/// Los espacios de comercio de la plaza como los ve el cliente (milésimas): lo que tienen apartado sus ventas (mercancía), sus compras (oro) y lo que da su Mercado a cada uno.
+fn espacio_de_comercio(n: &Nucleo, plaza: u64) -> (i64, i64, i64) {
     let i = nucleo::proyeccion::interior::asentamiento(n, plaza).unwrap();
-    (i.espacio_comercio_usado, i.espacio_comercio_total)
+    (i.espacio_comercio_usado, i.espacio_comercio_oro_usado, i.espacio_comercio_total)
 }
 
 #[test]
@@ -665,7 +691,7 @@ fn una_activa_por_recurso_y_sentido_y_lo_apartado_sale_del_almacen_y_vuelve_al_c
     // La compra del mismo recurso sí, y aparta el oro que cuesta: 10 × 1,5 = 15.
     let c = e.ok("ana", orden(false, Madera, 10_000, 1_500_000)).creadas[0];
     assert_eq!((cantidad(&e.n, a, Oro), e.n.libro_ordenes().orden(c).unwrap().apartado), (oro0 - 15_000, 15_000));
-    assert_eq!(espacio_de_comercio(&e.n, a), (65_000, 1_000_000), "el Mercado de nivel 1 da 1.000 unidades");
+    assert_eq!(espacio_de_comercio(&e.n, a), (50_000, 15_000, 1_000_000), "el Mercado de nivel 1 da 1.000 unidades a cada espacio");
     assert_eq!(e.rechazada("ana", orden(false, Madera, 1_000, PUNTO)), rechazos::ORDEN_REPETIDA);
     // Una compra sin el oro que cuesta se rechaza.
     let oro_ahora = cantidad(&e.n, a, Oro);
@@ -674,7 +700,7 @@ fn una_activa_por_recurso_y_sentido_y_lo_apartado_sale_del_almacen_y_vuelve_al_c
     e.ok("ana", Comando::CancelarOrdenMercado { orden: v });
     e.ok("ana", Comando::CancelarOrdenMercado { orden: c });
     assert_eq!((cantidad(&e.n, a, Madera), cantidad(&e.n, a, Oro)), (madera0, oro0));
-    assert_eq!(espacio_de_comercio(&e.n, a).0, 0);
+    assert_eq!(espacio_de_comercio(&e.n, a), (0, 0, 1_000_000));
     let (cancelada, cumplida) = (e.n.libro_ordenes().buscar(v).unwrap(), e.n.libro_ordenes().buscar(c).unwrap());
     assert_eq!((cancelada.estado, cancelada.apartado, cumplida.estado, cumplida.apartado), (EstadoOrden::Cancelada, 0, EstadoOrden::Cancelada, 0));
     e.ok("ana", orden(true, Madera, 1_000, PUNTO));
@@ -692,7 +718,13 @@ fn lo_apartado_ha_de_caber_en_el_espacio_del_mercado_y_lo_que_no_cabe_al_cancela
     // Quedan 300 de los 1.000: 400 de piedra no caben, 300 justo sí.
     assert_eq!(e.rechazada("ana", venta(Piedra, 400_000)), rechazos::ORDEN_SIN_ESPACIO);
     e.ok("ana", venta(Piedra, 300_000));
-    assert_eq!(espacio_de_comercio(&e.n, a), (1_000_000, 1_000_000));
+    assert_eq!(espacio_de_comercio(&e.n, a), (1_000_000, 0, 1_000_000));
+    // El oro de las compras va a su propio espacio, espejo del de mercancía: con este lleno aún caben 1.000 de oro, y ni uno más.
+    e.dar(a, Oro, 2_000_000);
+    let compra = |recurso, cantidad| Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso, cantidad, precio: Some(PUNTO) };
+    e.ok("ana", compra(Madera, 1_000_000));
+    assert_eq!(e.rechazada("ana", compra(Piedra, 1_000)), rechazos::ORDEN_SIN_ESPACIO);
+    assert_eq!(espacio_de_comercio(&e.n, a), (1_000_000, 1_000_000, 1_000_000));
     // Con el almacén de madera lleno otra vez, lo apartado que se cancela no cabe de vuelta y se pierde (y se dice en el hecho).
     e.dar(a, Madera, 10_000_000);
     let lleno = cantidad(&e.n, a, Madera);
@@ -745,7 +777,7 @@ fn la_flota_crece_hasta_los_cupos_del_mercado_y_cada_rechazo_tiene_su_codigo() {
     let t0 = e.n.ahora();
     let c1 = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     let casco = e.n.caravana(c1).unwrap();
-    assert_eq!((casco.estado, casco.carros.len(), casco.origen as u64, casco.posicion), (EstadoCaravana::Disponible, 0, a, pos(&e.n, a)));
+    assert_eq!((casco.estado, casco.carros.len(), casco.origen as u64, casco.posicion), (EstadoCaravana::EnTaller, 0, a, pos(&e.n, a)));
     assert_eq!(e.n.estado().comercio.ultima_caravana[&a], t0);
     // El cooldown de 10 minutos es de la plaza (el cupo aún no se alcanzó).
     assert_eq!(e.rechazada("ana", Comando::CrearCaravana { asentamiento: a }), rechazos::CARAVANA_EN_COOLDOWN);
@@ -815,12 +847,13 @@ fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_l
     let m = con_mundo!();
     let mut e = escenario_hermanas(m, 7);
     let (a, b) = (e.a, e.b);
-    // Un casco sin animal no tiene capacidad; con un solo carro no hay preparación y la salida sería inmediata (3B-2).
+    // En el taller nada la usa; con un solo carro no hay preparación y la salida sería inmediata (3B-2).
     let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     let preparar = |carga: Vec<(Recurso, i64)>, salir_en| Comando::PrepararCaravana { caravana: c, destino: b, carga, salir_en, escolta: None };
-    assert_eq!(e.rechazada("ana", preparar(vec![(Madera, 1_000)], None)), rechazos::CARAVANA_SIN_CAPACIDAD);
+    assert_eq!(e.rechazada("ana", preparar(vec![(Madera, 1_000)], None)), rechazos::CARAVANA_NO_DISPONIBLE);
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: Animal::Buey });
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
     let t = e.n.ahora();
     assert_eq!(e.rechazada("ana", preparar(vec![(Madera, 1_000)], Some(t))), rechazos::CARAVANA_SALIDA_INVALIDA);
     assert_eq!(e.rechazada("ana", preparar(vec![(Madera, 1_000)], Some(t + 3 * DIA + 1))), rechazos::CARAVANA_SALIDA_INVALIDA);
@@ -833,8 +866,10 @@ fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_l
     assert_eq!(e.rechazada("ana", Comando::PrepararCaravana { caravana: 999, destino: b, carga: vec![(Madera, 1_000)], salir_en: Some(t + HORA), escolta: None }), rechazos::CARAVANA_DESCONOCIDA);
     assert_eq!(e.n.caravana(c).unwrap().estado, EstadoCaravana::Disponible, "un rechazo no cambia nada");
     // Con dos carros, la preparación cuenta (2 min por carro de más) y la carga se reserva ya.
+    e.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: c });
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 1, animal: Animal::Buey });
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
     let (madera_a0, madera_mundo0) = (cantidad(&e.n, a, Madera), mundo_de(&e.n, Madera));
     let (v0, h0) = (e.n.version(), e.n.hash_estado());
     let r = e.ok("ana", preparar(vec![(Madera, 150_000), (Madera, 50_000)], None));
@@ -846,8 +881,9 @@ fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_l
     assert_eq!(mundo_de(&e.n, Madera), madera_mundo0, "la madera pasa del almacén a la caravana: no se crea ni se pierde");
     let ev = hechos(&e.n, "comercio.caravana_preparando");
     assert_eq!((ev.len(), ev[0].1.clone(), dato(&ev[0], "saleEn")), (1, vec![a, b], t + 2 * MIN));
-    // Ya no está disponible: no admite más carros, ni otra preparación.
-    assert_eq!(e.rechazada("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico }), rechazos::CARAVANA_NO_DISPONIBLE);
+    // Ya no está disponible: no va al taller, ni admite otra preparación.
+    assert_eq!(e.rechazada("ana", Comando::LlevarCaravanaAlTaller { caravana: c }), rechazos::CARAVANA_NO_DISPONIBLE);
+    assert_eq!(e.rechazada("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico }), rechazos::CARAVANA_NO_EN_TALLER);
     assert_eq!(e.rechazada("ana", preparar(vec![(Madera, 1_000)], Some(t + HORA))), rechazos::CARAVANA_NO_DISPONIBLE);
     assert_eq!(e.rechazada("ana", Comando::CancelarCaravana { caravana: 999 }), rechazos::CARAVANA_DESCONOCIDA);
     assert_eq!(e.rechazada("gus", Comando::CancelarCaravana { caravana: c }), rechazos::NO_AUTORIZADO);
@@ -997,6 +1033,7 @@ fn en_el_mismo_instante_el_fin_de_preparacion_sale_antes_que_las_caducidades() {
         e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
         e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: k, animal: Animal::Buey });
     }
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
     let t0 = e.n.ahora();
     let vence = t0 + DIA;
     // La caducidad del trueque se programa primero; el fin de preparación y la orden, después, todos para `vence`.
@@ -1033,6 +1070,8 @@ fn escenario_ruina(m: &M) -> (Escenario, u64, u64) {
     }
     // Un carro libre en A: se perderá con la plaza.
     e.ok("ana", Comando::QuitarCarro { caravana: caravanas[0], carro: 1 });
+    e.ok("ana", Comando::TerminarCaravana { caravana: caravanas[0] });
+    e.ok("beto", Comando::TerminarCaravana { caravana: caravanas[1] });
     (e, caravanas[0], caravanas[1])
 }
 
@@ -1135,6 +1174,7 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
         e.ok("ana", Comando::AnadirCarro { caravana: cb, tipo: TipoCarro::Basico });
         e.ok("ana", Comando::AnadirAnimal { caravana: cb, carro: k, animal: Animal::Buey });
     }
+    e.ok("ana", Comando::TerminarCaravana { caravana: cb });
     e.dar(d, Cobre, 100_000);
     let salir = e.n.ahora() + 2 * DIA;
     e.ok("ana", Comando::PrepararCaravana { caravana: cb, destino: a, carga: vec![(Cobre, 20_000)], salir_en: Some(salir), escolta: None });
@@ -1203,6 +1243,7 @@ fn guion(e: &mut Escenario, m: &M, avanzar: &dyn Fn(&mut Escenario, Instante)) {
         e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
         e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: k, animal: Animal::Buey });
     }
+    e.ok("ana", Comando::TerminarCaravana { caravana: c });
     // Reservada: el reparto automático no se la lleva y la lanza el guion a mano.
     e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
     let t1 = e.trueque(&[(Madera, 10_000)], &[(Cobre, 10_000)]);
@@ -1268,6 +1309,7 @@ fn recuperar_desde_foto_en_mitad_de_un_trueque_da_el_mismo_mundo() {
             e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
             e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: k, animal: Animal::Buey });
         }
+        e.ok("ana", Comando::TerminarCaravana { caravana: c });
         let salir = e.n.ahora() + 12 * HORA;
         e.ok("ana", Comando::PrepararCaravana { caravana: c, destino: c_destino, carga: vec![(Madera, 50_000)], salir_en: Some(salir), escolta: None });
         let v = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 30_000, precio: Some(PUNTO) }).creadas[0];
@@ -1385,7 +1427,7 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let rep = reglas.economia.comercio.reputacion.clone();
     let base = estado_con_comercio();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN86");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.comercio, base.comercio);
@@ -1596,7 +1638,7 @@ fn la_tabla_de_precios_se_rehace_cada_minuto_y_no_en_cada_cambio_del_stock_y_va_
 // ───────────────────────────── Carros libres (diseño 2026-12-11, §3) ─────────────────────────────
 
 #[test]
-fn quitar_carros_los_deja_libres_en_el_cupo_y_se_asignan_o_se_destruyen_y_las_vacias_se_disuelven() {
+fn quitar_carros_los_deja_libres_en_el_cupo_y_se_asignan_o_se_destruyen_y_las_del_taller_se_descartan() {
     let m = con_mundo!();
     let mut e = escenario_hermanas(m, 7);
     let (a, b) = (e.a, e.b);
@@ -1630,18 +1672,21 @@ fn quitar_carros_los_deja_libres_en_el_cupo_y_se_asignan_o_se_destruyen_y_las_va
     e.ok("ana", Comando::DestruirCarroLibre { asentamiento: a, carro: 0 });
     assert!(e.n.estado().comercio.carros_libres.is_empty());
     assert_eq!(cantidad(&e.n, a, Madera), madera, "sin devolver nada");
-    // Quitar con carga se rechaza: carga la caravana y prepárala (queda `preparando`, no disponible).
+    // Terminada y preparada (queda `preparando`), ya no es del taller: ni quitar carros ni descartarla.
+    e.ok("ana", Comando::TerminarCaravana { caravana: c1 });
     e.dar(a, Cobre, 10_000);
     e.ok("ana", Comando::PrepararCaravana { caravana: c1, destino: b, carga: vec![(Cobre, 1_000)], salir_en: Some(e.n.ahora() + 2 * DIA), escolta: None });
-    assert_eq!(e.rechazada("ana", Comando::QuitarCarro { caravana: c1, carro: 0 }), rechazos::CARAVANA_NO_DISPONIBLE);
-    assert_eq!(e.rechazada("ana", Comando::DisolverCaravana { caravana: c1 }), rechazos::CARAVANA_NO_DISPONIBLE);
-    // Disolver: con carros se rechaza; vacía libera el cupo de caravanas.
+    assert_eq!(e.rechazada("ana", Comando::QuitarCarro { caravana: c1, carro: 0 }), rechazos::CARAVANA_NO_EN_TALLER);
+    assert_eq!(e.rechazada("ana", Comando::DisolverCaravana { caravana: c1 }), rechazos::CARAVANA_NO_EN_TALLER);
+    // Descartar una en taller con carros: desaparece con ellos, sin devolver nada, y libera el cupo de caravanas.
     e.ok("ana", Comando::AnadirCarro { caravana: c2, tipo: TipoCarro::Basico });
-    assert_eq!(e.rechazada("ana", Comando::DisolverCaravana { caravana: c2 }), rechazos::CARAVANA_CON_CARROS);
-    e.ok("ana", Comando::QuitarCarro { caravana: c2, carro: 0 });
     e.avanzar(10 * MIN);
     assert_eq!(e.rechazada("ana", Comando::CrearCaravana { asentamiento: a }), rechazos::CARAVANA_CUPO_DE_CARAVANAS);
+    let madera = cantidad(&e.n, a, Madera);
+    assert_eq!(e.rechazada("beto", Comando::DisolverCaravana { caravana: c2 }), rechazos::NO_AUTORIZADO);
     e.ok("ana", Comando::DisolverCaravana { caravana: c2 });
     assert!(e.n.caravana(c2).is_none());
+    assert!(e.n.estado().comercio.carros_libres.is_empty(), "sus carros se pierden: no quedan libres");
+    assert_eq!(cantidad(&e.n, a, Madera), madera, "sin devolver nada");
     e.ok("ana", Comando::CrearCaravana { asentamiento: a });
 }

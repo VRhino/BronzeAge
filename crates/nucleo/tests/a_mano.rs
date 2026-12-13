@@ -127,7 +127,11 @@ fn fundar(e: &mut Esc, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let t = e.n.ahora();
     let col = e.n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    e.ok(dueno, Comando::Fundar { ejercito: col }).creadas[0]
+    let lider = e.n.ejercito(col).unwrap().columna.lider;
+    let plaza = e.ok(dueno, Comando::Fundar { ejercito: col }).creadas[0];
+    // La plaza nace sin Gobernador (2026-12-11): la administración le da el Líder, como hacía de oficio el motor.
+    e.ok("admin", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider });
+    plaza
 }
 
 // ───────────────────────────── 1. El almacén personal, en un campamento ─────────────────────────────
@@ -283,7 +287,9 @@ struct ConCaravana {
 }
 
 fn con_caravana(m: &M) -> ConCaravana {
-    let mut e = Esc::nuevo(m);
+    // Sin campamentos que aparecen solos: el saqueo de una caravana abre una convocatoria que bloquea a la columna al cruzar uno (Orden_Publico §8.2).
+    let a = arranque(m);
+    let mut e = Esc { n: Nucleo::nuevo(Arranque { reglas: comun::sin_bandidos_que_aparecen(a.reglas.clone()), ..a }), cuenta: 0 };
     let pa = sitio_rico(&e.n, &m.0, 0, 1);
     let a = fundar(&mut e, "ana", 1, pa);
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
@@ -299,6 +305,7 @@ fn con_caravana(m: &M) -> ConCaravana {
     e.ok("ana", Comando::ReservarCaravana { caravana: k, reservada: true });
     e.ok("ana", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    e.ok("ana", Comando::TerminarCaravana { caravana: k });
     let ana = e.heroe("ana", 0);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
     e.ok("admin", Comando::FijarResidencia { heroe: ana, residencia: Some(Residencia::Asentamiento(a as u32)) });
@@ -420,6 +427,7 @@ fn soltar_una_caravana_solo_vale_dentro_de_la_plaza_donde_entro_la_columna_y_en_
     e.ok("ana", Comando::ReservarCaravana { caravana: k2, reservada: true });
     e.ok("ana", Comando::AnadirCarro { caravana: k2, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: k2, carro: 0, animal: Animal::Buey });
+    e.ok("ana", Comando::TerminarCaravana { caravana: k2 });
     e.ok("ana", Comando::AdjuntarCaravana { caravana: k2, ejercito: ej });
     e.ok("ana", Comando::SoltarCaravana { ejercito: ej, caravana: k2, heroe: ana });
     assert_eq!((e.n.caravana(k2).unwrap().estado, e.n.caravana(k2).unwrap().anfitriona), (EstadoCaravana::Disponible, None));
@@ -496,7 +504,7 @@ fn renombrar_una_caravana_recorta_el_nombre_lo_proyecta_y_viaja_en_la_foto() {
     // Viaja en la foto (BAN55).
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN86");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!(s.comercio.flota.iter().find(|c| c.id == k).unwrap().nombre, "á".repeat(32));
     // Vacío: se queda sin nombre.

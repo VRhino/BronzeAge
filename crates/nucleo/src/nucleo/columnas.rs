@@ -19,6 +19,7 @@
 //! (`MarcharA`, `Estacionar`) son del Líder y de que vaya a bordo (un héroe dentro de un lugar no dirige su columna, que está dentro con él); las de «dentro de un
 //! ejército» (caravanas adjuntas, entregar, materiales) las puede dar cualquier participante.
 
+use crate::estado_comercio::CausaPerdida;
 use super::*;
 use crate::estado::{PlanEnPausa, SucesoMilitar, PRIO_LLEGADA, PRIO_SALIDA, PRIO_UMBRAL};
 use super::viaje::pausar_plan;
@@ -349,7 +350,7 @@ impl Nucleo {
                     self.instalar_plan(c, plan);
                     self.emitir_comercio(t, comercio::evento::Evento::CaravanaVuelve { caravana: c }, vec![origen], &[("sinNadie", 1)]);
                 }
-                None => drop(self.perder_caravana(t, c)),
+                None => drop(self.perder_caravana(t, c, Some(CausaPerdida::SinCamino))),
             }
         }
         self.evento("ejercito.disuelto", t, id, Some(posicion), vec![]);
@@ -364,7 +365,9 @@ impl Nucleo {
             SucesoMilitar::CaducaFormacion => self.caduca_formacion(crate::estado_comercio::id_de_entidad(entidad), t),
             SucesoMilitar::CaducaPeticion { columna } => self.caduca_peticion_de_union(columna, crate::estado_comercio::id_de_entidad(entidad), t),
             SucesoMilitar::CaducaPeticionDeConvocatoria { convocatoria } => self.caduca_peticion_de_convocatoria(convocatoria, crate::estado_comercio::id_de_entidad(entidad), t),
+            SucesoMilitar::CaducaLlamada => self.caduca_llamada(crate::estado_comercio::id_de_entidad(entidad), t),
             SucesoMilitar::PresaFueraDeVista { presa, presa_generacion } => self.presa_fuera_de_vista(entidad, presa, presa_generacion, t),
+            SucesoMilitar::VenceMudanza => self.vence_mudanza(crate::estado_comercio::id_de_entidad(entidad), t),
         }
     }
 

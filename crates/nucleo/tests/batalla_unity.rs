@@ -663,6 +663,7 @@ impl Esc {
         self.ok(actor, Comando::ReservarCaravana { caravana: id, reservada: true });
         self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
         self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
+        self.ok(actor, Comando::TerminarCaravana { caravana: id });
         id
     }
 }
@@ -738,30 +739,31 @@ async fn los_bandidos_que_acosan_a_una_columna_de_bots_juegan_una_batalla_sin_hu
     let (t0, fin) = (plan.inicio().unwrap(), plan.fin().unwrap());
     let donde = plan.posicion_en(t0 + (fin - t0) * 4 / 10).unwrap();
     let campamento = e.ok("admin", Comando::ColocarBandidos { posicion: donde, nivel: 3 }).creadas[0];
+    // Un carro vacío no se asalta (Orden_Publico §8.1): lleva diez de cobre.
+    e.ok("admin", Comando::DarRecursos { asentamiento: e.a, recurso: asentamiento::Recurso::Cobre, cantidad: 100_000 });
+    e.ok("admin", Comando::CargarCaravana { ejercito: col, caravana, asentamiento: e.a, recurso: asentamiento::Recurso::Cobre, cantidad: 10_000 });
     let (ahora, llegada) = (e.n.ahora(), llegada_al_radio(&plan, donde, e.n.ahora()));
     assert!(e.n.batallas().next().is_none());
     let w = arrancar_con(e.n).await;
     let (mut admin, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     let mut svc = Svc::entrar(&w, "srv").await;
 
-    // El mundo corre hasta que la columna cruza el radio del campamento: sin tirada con números, se abre una batalla y el servidor recibe su ticket.
-    let factor = ((llegada - ahora + 5_000) * 1_000 / 1_500).max(1_000);
+    // El mundo corre hasta que la columna cruza el radio del campamento y acaba la convocatoria de 30 s del saqueo: con un héroe a bordo se juega en Unity y el servidor recibe su ticket.
+    let factor = ((llegada - ahora + 35_000) * 1_000 / 1_500).max(1_000);
     fijar_factor(&mut admin, "r1", factor).await;
     let ticket = svc.ticket().await;
     fijar_factor(&mut admin, "r2", 1_000).await;
-    let Some(pb::contexto_estrategico::Tipo::Caravana(c)) = ticket.contexto_estrategico.as_ref().and_then(|c| c.tipo.clone()) else { panic!("una batalla de caravana") };
+    let Some(pb::contexto_estrategico::Tipo::SaqueoCaravana(c)) = ticket.contexto_estrategico.as_ref().and_then(|c| c.tipo.clone()) else { panic!("un saqueo de caravana") };
     let id_caravana = ids::caravana(caravana);
-    assert_eq!((c.caravana_id.as_str(), c.modalidad), (id_caravana.as_str(), pb::ModalidadCaravana::ModalidadDisputa as i32), "el acoso nunca ocurre dentro de una zona");
+    assert_eq!((c.campamento_id.as_str(), c.nivel, c.origen, c.asentamiento_id.as_deref(), c.modalidad), (ids::bandidos(campamento).as_str(), 3, pb::OrigenCampamento::NoEspecificado as i32, None, pb::ModalidadCaravana::ModalidadDisputa as i32), "el nivel y el origen del campamento; fuera de toda zona, en disputa");
     assert_eq!(c.caravanas.len(), 1);
     assert_eq!((c.caravanas[0].caravana_id.as_str(), c.caravanas[0].carros.iter().map(|k| k.carro_id.clone()).collect::<Vec<_>>()), (id_caravana.as_str(), vec![format!("{id_caravana}:0")]), "los carros se nombran con su caravana y su posición");
     let (atacante, defensor) = (ticket.atacante.as_ref().unwrap(), ticket.defensor.as_ref().unwrap());
-    assert_eq!((atacante.faccion_id.clone(), atacante.participantes.len(), atacante.escuadras_sin_heroe.len()), (None, 0, 1), "los bandidos no son de nadie ni llevan héroes");
+    assert_eq!((atacante.faccion_id.clone(), atacante.participantes.len(), atacante.escuadras_sin_heroe.len()), (None, 0, 0), "los bandidos no son de nadie ni llevan héroes ni escuadras: su composición es del servidor de batallas");
     let reservados = &politica::Reglas::default().sigilo;
     let bandera = |s: &Option<pb::Sigilo>| s.as_ref().map(|s| (s.emblema_id.clone(), s.color_primario_id.clone(), s.color_secundario_id.clone()));
     assert_eq!(bandera(&atacante.sigilo), Some((reservados.bandidos.emblema.clone(), reservados.bandidos.color_primario.clone(), reservados.bandidos.color_secundario.clone())), "los bandidos, con su sigilo reservado");
     assert!(reservados.emblemas.contains(&defensor.sigilo.as_ref().unwrap().emblema_id) && defensor.sigilo == defensor.participantes[0].sigilo, "la columna, con el de su Facción");
-    let bandidos = &atacante.escuadras_sin_heroe[0];
-    assert_eq!((bandidos.tropa_id.as_str(), bandidos.heroe_id.clone(), bandidos.nivel, bandidos.moral, bandidos.efectivos_autorizados as i64), ("milicia_lanceros", None, 1, 100, combate::Reglas::cargar().bandidos.niveles[2].unidades));
     assert_eq!((defensor.faccion_id.as_deref(), defensor.participantes.iter().map(|p| (p.heroe_id.clone(), p.es_bot)).collect::<Vec<_>>()), (Some("f-1"), vec![(ids::heroe(h_ana), true)]));
     assert!(matches!(ticket.mapa, Some(pb::battle_ticket::Mapa::MapaReferencia(_))), "fuera de un asedio el terreno es el artefacto de mundo");
 
@@ -1027,7 +1029,7 @@ async fn quien_no_llega_a_conectarse_reabre_la_batalla_con_un_ticket_nuevo_para_
 /// La foto de un núcleo con un ticket de asedio congelado (plaza, edificios, recintos) y con un informe de inspección de una plaza vuelve igual; la de antes del cambio, no.
 fn la_foto_vuelve_igual(n: &Nucleo, m: &M) {
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN86");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(false), &m.0.hash().to_string()).expect("la foto vuelve");
     assert_eq!(vuelta.serializar(), bytes);
 }

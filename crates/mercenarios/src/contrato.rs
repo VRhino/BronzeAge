@@ -1,32 +1,19 @@
-//! La firma de un contrato (diseño §3 y §5): quién puede firmar qué trabajo sobre qué objetivo, la tarifa y la orden inicial.
+//! La firma de un contrato (diseño §3 y §5): quién puede firmar qué trabajo, la tarifa y la orden inicial.
 
 use crate::datos::Datos;
-use crate::tipos::{Ambito, Contrato, Objetivo, Orden, Puesto, Situacion, TipoOrden, Trabajo};
+use crate::tipos::{Ambito, Contrato, Objetivo, Orden, Puesto, TipoOrden, Trabajo};
 use base::{Instante, Mil, MS_POR_MINUTO, UNIDAD};
 use std::cmp::Reverse;
 
 /// Por qué una firma no vale (§3, §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorFirma {
-    /// El objetivo no es de una clase que admita el trabajo o no vale para él.
-    ObjetivoInvalido,
     /// El plazo no es uno de la tabla, o no es el que lleva ese trabajo.
     PlazoInvalido,
-    /// Ninguno de los cargos de quien firma puede firmar ese trabajo sobre ese objetivo.
+    /// Ninguno de los cargos de quien firma puede firmar ese trabajo.
     SinAlcance,
     /// Firma el Rey o el Embajador y no reside en una plaza de su Facción: el contrato no tendría de qué plaza colgar.
     SinPlaza,
-}
-
-/// ¿Vale `objetivo` para `trabajo` de la Facción `faccion`? La clase la dice la tabla de trabajos (§4); además, defender, escoltar, acompañar y el permanente piden algo de la propia
-/// Facción, y atacar pide bandidos o algo de una Facción en guerra con ella (§3). `s` es lo que el núcleo averiguó del objetivo.
-pub fn objetivo_valido(d: &Datos, trabajo: Trabajo, objetivo: &Objetivo, faccion: u32, s: &Situacion) -> Result<(), ErrorFirma> {
-    let vale = d.trabajo(trabajo).objetivos.contains(&objetivo.clase())
-        && match trabajo {
-            Trabajo::Atacar => matches!(objetivo, Objetivo::Bandidos(_)) || s.en_guerra,
-            _ => s.duena == Some(faccion),
-        };
-    vale.then_some(()).ok_or(ErrorFirma::ObjetivoInvalido)
 }
 
 /// El renombre de terminar sin despido un contrato de este `trabajo` y este `plazo` (§8.2), si el plazo es el que le toca: el temporal lleva uno de la tabla y el permanente
@@ -39,27 +26,11 @@ pub fn renombre_del_plazo(d: &Datos, trabajo: Trabajo, plazo: Option<u8>) -> Res
     }
 }
 
-/// El puesto de más rango de `puestos` que puede firmar este trabajo sobre este objetivo (§3); con el mismo rango, el primero de la lista. `s` es lo que el núcleo averiguó del
-/// objetivo y `firmante`, quien firma.
-pub fn puesto_para_firmar(trabajo: Trabajo, objetivo: &Objetivo, s: &Situacion, puestos: &[Puesto], firmante: u64) -> Result<Puesto, ErrorFirma> {
-    puestos.iter().copied().filter(|&p| puede_firmar(p, trabajo, objetivo, s, firmante)).min_by_key(|p| Reverse(p.rango())).ok_or(ErrorFirma::SinAlcance)
-}
-
-/// La tabla de §3. «Su plaza» es aquella de la que cuelga el objetivo (`Situacion::plaza`: la plaza misma, la madre de un pueblo o una avanzada, el origen de una caravana) y «su
-/// zona», aquella en la que están los bandidos. El General de enemigos en guerra es cualquier objetivo de una Facción en guerra con la suya, esté donde esté (decisión 8 del plan).
-fn puede_firmar(puesto: Puesto, trabajo: Trabajo, objetivo: &Objetivo, s: &Situacion, firmante: u64) -> bool {
-    let su_plaza = |plaza: u64| s.plaza == Some(plaza);
-    let bandidos_de_su_zona = |plaza: u64| matches!(objetivo, Objetivo::Bandidos(_)) && s.en_zona_de.contains(&plaza);
-    match (puesto, trabajo) {
-        (Puesto::Rey | Puesto::Embajador, _) => true,
-        (Puesto::Gobernador(p), Trabajo::Defender | Trabajo::Escoltar) | (Puesto::General(p), Trabajo::Defender) | (Puesto::MaestroCaravanas(p), Trabajo::Escoltar) => su_plaza(p),
-        (Puesto::Gobernador(p), Trabajo::Atacar) => bandidos_de_su_zona(p),
-        (Puesto::General(p), Trabajo::Atacar) => bandidos_de_su_zona(p) || s.en_guerra,
-        // Acompañar: el General, solo a lo que encabeza él (decisión 8 del plan: su convocatoria es la que convocó él).
-        (Puesto::General(_), Trabajo::Acompanar) => s.cabeza == Some(firmante),
-        // El resto de la tabla de §3 es «no».
-        _ => false,
-    }
+/// El puesto de más rango de `puestos` que puede firmar este trabajo (§3); con el mismo rango, el primero de la lista. El Rey y el Embajador firman el temporal y el permanente; un cargo local, solo el temporal
+/// (el personal lo firma el comandante, sin cargos: no pasa por aquí).
+pub fn puesto_para_firmar(trabajo: Trabajo, puestos: &[Puesto]) -> Result<Puesto, ErrorFirma> {
+    let puede = |p: &Puesto| matches!(p, Puesto::Rey | Puesto::Embajador) || trabajo == Trabajo::Temporal;
+    puestos.iter().copied().filter(puede).min_by_key(|p| Reverse(p.rango())).ok_or(ErrorFirma::SinAlcance)
 }
 
 /// De quién es el contrato que firma ese puesto (§5): de la plaza del cargo local; si lo firma el Rey o el Embajador, de la plaza donde reside quien firma (`residencia`, solo si es de su
@@ -116,49 +87,23 @@ pub fn duracion(dias: u8) -> Instante {
     Instante::from(dias) * 24 * 60 * MS_POR_MINUTO
 }
 
-/// La orden inicial del contrato `c` (§6.3, §6.4): la que dice su fila de `TRABAJOS_MERCENARIOS` sobre su objetivo, dada por quien lo firmó en `t`, sin puesto: no tiene rango. La del permanente es `guardar`
-/// de la plaza donde reside (`residencia`), no de su objetivo, y sin plaza no tiene ninguna; la del cedido es la de un personal, `unirse` a su comandante (Mercenarios_Por_Contrato §6.7). `contra` es la Facción dueña del objetivo en `t`, que solo guarda un `atacar`;
-/// `ir_a` y `atacar` caducan a las `plazoOrdenHoras` (decisión 6 del plan).
-pub fn orden_inicial(d: &Datos, c: &Contrato, residencia: Option<u64>, contra: Option<u32>, t: Instante) -> Option<Orden> {
+/// La orden inicial del contrato `c` (§6.3, §6.4): la que dice su fila de `TRABAJOS_MERCENARIOS` sobre su objetivo, dada por quien lo firmó en `t`, sin puesto: no tiene rango. El de plaza no tiene ninguna
+/// (queda disponible); la del cedido es la de un personal, `unirse` a su comandante (Mercenarios_Por_Contrato §6.7).
+pub fn orden_inicial(d: &Datos, c: &Contrato, t: Instante) -> Option<Orden> {
     let (tipo, objetivo) = match c.cedido_a {
         Some(comandante) => (TipoOrden::Unirse, Objetivo::Heroe(comandante)),
-        None => (d.trabajo(c.trabajo).inicial, if c.trabajo == Trabajo::Permanente { Objetivo::Plaza(residencia?) } else { c.objetivo }),
+        None => (d.trabajo(c.trabajo).inicial?, c.objetivo),
     };
-    Some(Orden {
-        tipo,
-        objetivo,
-        dada_por: c.firmado_por,
-        puesto: None,
-        dada_en: t,
-        vence: matches!(tipo, TipoOrden::IrA | TipoOrden::Atacar).then_some(t + d.plazo_orden),
-        contra: contra.filter(|_| tipo == TipoOrden::Atacar),
-        unido: false,
-    })
+    Some(Orden { tipo, objetivo, dada_por: c.firmado_por, puesto: None, dada_en: t, vence: None, unido: false })
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use crate::tipos::{ClaseObjetivo, Contratante};
-    use base::Punto;
 
     fn datos() -> Datos {
         Datos::cargar()
-    }
-
-    /// Lo que cuelga de la plaza `plaza` de la Facción 1.
-    fn de_la_plaza(plaza: u64) -> Situacion {
-        Situacion { duena: Some(1), plaza: Some(plaza), ..Situacion::default() }
-    }
-
-    /// Unos bandidos en la zona de las plazas dadas.
-    fn bandidos_en(zonas: &[u64]) -> Situacion {
-        Situacion { en_zona_de: zonas.to_vec(), ..Situacion::default() }
-    }
-
-    /// Lo que firma `puesto` solo, sin más cargos, siendo el héroe 7 quien firma.
-    fn firma(puesto: Puesto, trabajo: Trabajo, objetivo: Objetivo, s: &Situacion) -> Result<Puesto, ErrorFirma> {
-        puesto_para_firmar(trabajo, &objetivo, s, &[puesto], 7)
     }
 
     /// Los ejemplos del diseño (Reposición pagada del Séquito §3), con la escuadra vacía: granjeros, milicia de lanceros, espartiatas, hequetai.
@@ -170,141 +115,37 @@ mod pruebas {
     }
 
     #[test]
-    fn el_rey_y_el_embajador_firman_todos_los_trabajos() {
+    fn el_rey_y_el_embajador_firman_todos_los_trabajos_y_un_cargo_local_solo_el_temporal() {
         for puesto in [Puesto::Rey, Puesto::Embajador] {
-            let casos = [
-                (Trabajo::Defender, Objetivo::Plaza(4), de_la_plaza(4)),
-                (Trabajo::Escoltar, Objetivo::Caravana(8), de_la_plaza(4)),
-                (Trabajo::Atacar, Objetivo::Plaza(9), Situacion { duena: Some(2), plaza: Some(9), en_guerra: true, ..Situacion::default() }),
-                (Trabajo::Acompanar, Objetivo::Ejercito(3), Situacion { duena: Some(1), cabeza: Some(99), ..Situacion::default() }),
-                (Trabajo::Permanente, Objetivo::Faccion(1), Situacion { duena: Some(1), ..Situacion::default() }),
-            ];
-            for (trabajo, objetivo, s) in casos {
-                assert_eq!(firma(puesto, trabajo, objetivo, &s), Ok(puesto), "{puesto:?} firma {trabajo:?}");
+            for trabajo in [Trabajo::Temporal, Trabajo::Permanente] {
+                assert_eq!(puesto_para_firmar(trabajo, &[puesto]), Ok(puesto), "{puesto:?} {trabajo:?}");
             }
         }
-    }
-
-    #[test]
-    fn el_gobernador_y_el_general_defienden_su_plaza_con_sus_pueblos_y_avanzadas_y_no_la_de_otra() {
-        let en_la_4 = de_la_plaza(4);
-        for puesto in [Puesto::Gobernador(4), Puesto::General(4)] {
-            assert_eq!(firma(puesto, Trabajo::Defender, Objetivo::Plaza(4), &en_la_4), Ok(puesto));
-            assert_eq!(firma(puesto, Trabajo::Defender, Objetivo::Pueblo(30), &en_la_4), Ok(puesto), "un pueblo de su plaza");
-            assert_eq!(firma(puesto, Trabajo::Defender, Objetivo::Avanzada(31), &en_la_4), Ok(puesto), "una avanzada de su plaza");
-            assert_eq!(firma(puesto, Trabajo::Defender, Objetivo::Plaza(5), &de_la_plaza(5)), Err(ErrorFirma::SinAlcance), "la plaza de otro");
-            assert_eq!(firma(puesto, Trabajo::Defender, Objetivo::Pueblo(32), &de_la_plaza(5)), Err(ErrorFirma::SinAlcance), "un pueblo de otra plaza");
-        }
-        assert_eq!(firma(Puesto::MaestroCaravanas(4), Trabajo::Defender, Objetivo::Plaza(4), &en_la_4), Err(ErrorFirma::SinAlcance), "el Maestro de Caravanas no contrata defensa");
-    }
-
-    #[test]
-    fn escoltan_el_gobernador_y_el_maestro_de_su_plaza_pero_no_el_general() {
-        let caravana = Objetivo::Caravana(8);
-        assert_eq!(firma(Puesto::Gobernador(4), Trabajo::Escoltar, caravana, &de_la_plaza(4)), Ok(Puesto::Gobernador(4)));
-        assert_eq!(firma(Puesto::MaestroCaravanas(4), Trabajo::Escoltar, caravana, &de_la_plaza(4)), Ok(Puesto::MaestroCaravanas(4)));
-        assert_eq!(firma(Puesto::MaestroCaravanas(4), Trabajo::Escoltar, caravana, &de_la_plaza(5)), Err(ErrorFirma::SinAlcance), "la caravana de otra plaza");
-        assert_eq!(firma(Puesto::Gobernador(4), Trabajo::Escoltar, caravana, &de_la_plaza(5)), Err(ErrorFirma::SinAlcance));
-        assert_eq!(firma(Puesto::General(4), Trabajo::Escoltar, caravana, &de_la_plaza(4)), Err(ErrorFirma::SinAlcance), "el General no escolta");
-    }
-
-    #[test]
-    fn el_gobernador_ataca_solo_bandidos_de_su_zona() {
-        let g = Puesto::Gobernador(4);
-        assert_eq!(firma(g, Trabajo::Atacar, Objetivo::Bandidos(50), &bandidos_en(&[3, 4])), Ok(g));
-        assert_eq!(firma(g, Trabajo::Atacar, Objetivo::Bandidos(50), &bandidos_en(&[3])), Err(ErrorFirma::SinAlcance), "bandidos fuera de su zona");
-        let enemigo = Situacion { duena: Some(2), plaza: Some(9), en_guerra: true, ..Situacion::default() };
-        assert_eq!(firma(g, Trabajo::Atacar, Objetivo::Plaza(9), &enemigo), Err(ErrorFirma::SinAlcance), "un enemigo en guerra no es cosa del Gobernador");
-    }
-
-    #[test]
-    fn el_general_ataca_bandidos_de_su_zona_y_cualquier_enemigo_en_guerra() {
-        let g = Puesto::General(4);
-        assert_eq!(firma(g, Trabajo::Atacar, Objetivo::Bandidos(50), &bandidos_en(&[4])), Ok(g));
-        assert_eq!(firma(g, Trabajo::Atacar, Objetivo::Bandidos(50), &bandidos_en(&[3])), Err(ErrorFirma::SinAlcance), "bandidos de otra zona");
-        let lejos = Situacion { duena: Some(2), plaza: Some(9), en_guerra: true, ..Situacion::default() };
-        assert_eq!(firma(g, Trabajo::Atacar, Objetivo::Plaza(9), &lejos), Ok(g), "un enemigo en guerra, esté donde esté");
-        let en_paz = Situacion { en_guerra: false, ..lejos };
-        assert_eq!(firma(g, Trabajo::Atacar, Objetivo::Plaza(9), &en_paz), Err(ErrorFirma::SinAlcance));
-        assert_eq!(firma(Puesto::MaestroCaravanas(4), Trabajo::Atacar, Objetivo::Bandidos(50), &bandidos_en(&[4])), Err(ErrorFirma::SinAlcance), "el Maestro de Caravanas no ataca");
-    }
-
-    #[test]
-    fn el_general_acompana_solo_lo_que_encabeza_y_el_gobernador_nunca() {
-        let suya = Situacion { duena: Some(1), cabeza: Some(7), ..Situacion::default() };
-        let ajena = Situacion { duena: Some(1), cabeza: Some(8), ..Situacion::default() };
-        assert_eq!(firma(Puesto::General(4), Trabajo::Acompanar, Objetivo::Convocatoria(2), &suya), Ok(Puesto::General(4)));
-        assert_eq!(firma(Puesto::General(4), Trabajo::Acompanar, Objetivo::Convocatoria(2), &ajena), Err(ErrorFirma::SinAlcance));
-        assert_eq!(firma(Puesto::Gobernador(4), Trabajo::Acompanar, Objetivo::Convocatoria(2), &suya), Err(ErrorFirma::SinAlcance));
-        assert_eq!(firma(Puesto::MaestroCaravanas(4), Trabajo::Acompanar, Objetivo::Convocatoria(2), &suya), Err(ErrorFirma::SinAlcance));
-    }
-
-    #[test]
-    fn el_permanente_solo_lo_firman_el_rey_y_el_embajador() {
-        let s = Situacion { duena: Some(1), ..Situacion::default() };
         for puesto in [Puesto::Gobernador(4), Puesto::General(4), Puesto::MaestroCaravanas(4)] {
-            assert_eq!(firma(puesto, Trabajo::Permanente, Objetivo::Faccion(1), &s), Err(ErrorFirma::SinAlcance), "{puesto:?}");
+            assert_eq!(puesto_para_firmar(Trabajo::Temporal, &[puesto]), Ok(puesto), "{puesto:?} temporal");
+            assert_eq!(puesto_para_firmar(Trabajo::Permanente, &[puesto]), Err(ErrorFirma::SinAlcance), "{puesto:?} permanente");
         }
     }
 
     #[test]
-    fn firma_el_puesto_de_mas_rango_que_puede_y_con_igual_rango_el_primero() {
-        let s = de_la_plaza(4);
-        let defender = |puestos: &[Puesto]| puesto_para_firmar(Trabajo::Defender, &Objetivo::Plaza(4), &s, puestos, 7);
-        assert_eq!(defender(&[Puesto::Gobernador(4), Puesto::Rey]), Ok(Puesto::Rey));
-        assert_eq!(defender(&[Puesto::General(4), Puesto::Gobernador(4)]), Ok(Puesto::General(4)));
-        assert_eq!(defender(&[Puesto::Gobernador(4), Puesto::General(4)]), Ok(Puesto::Gobernador(4)));
-        // El más alto que no puede no cuenta: el General no escolta, el Maestro sí.
-        let escolta = puesto_para_firmar(Trabajo::Escoltar, &Objetivo::Caravana(8), &s, &[Puesto::General(4), Puesto::MaestroCaravanas(4)], 7);
-        assert_eq!(escolta, Ok(Puesto::MaestroCaravanas(4)));
-        assert_eq!(defender(&[]), Err(ErrorFirma::SinAlcance), "sin cargos no se firma");
-    }
-
-    #[test]
-    fn el_objetivo_ha_de_ser_de_una_clase_que_admita_el_trabajo() {
-        let d = datos();
-        let propio = Situacion { duena: Some(1), plaza: Some(4), ..Situacion::default() };
-        let vale = |trabajo, objetivo: Objetivo| objetivo_valido(&d, trabajo, &objetivo, 1, &propio);
-        assert_eq!(vale(Trabajo::Defender, Objetivo::Plaza(4)), Ok(()));
-        assert_eq!(vale(Trabajo::Defender, Objetivo::Caravana(8)), Err(ErrorFirma::ObjetivoInvalido), "no se defiende una caravana");
-        assert_eq!(vale(Trabajo::Defender, Objetivo::Punto(Punto::new(0, 0))), Err(ErrorFirma::ObjetivoInvalido), "un punto es solo de `ir_a`");
-        assert_eq!(vale(Trabajo::Escoltar, Objetivo::Caravana(8)), Ok(()));
-        assert_eq!(vale(Trabajo::Escoltar, Objetivo::Plaza(4)), Err(ErrorFirma::ObjetivoInvalido), "no se escolta una plaza");
-        assert_eq!(vale(Trabajo::Permanente, Objetivo::Plaza(4)), Err(ErrorFirma::ObjetivoInvalido), "el permanente es de la Facción");
-        assert_eq!(vale(Trabajo::Acompanar, Objetivo::Avanzada(31)), Err(ErrorFirma::ObjetivoInvalido), "se acompaña a una convocatoria o a un ejército");
-    }
-
-    #[test]
-    fn defender_escoltar_acompanar_y_el_permanente_piden_algo_de_la_propia_faccion() {
-        let d = datos();
-        let ajeno = Situacion { duena: Some(2), plaza: Some(9), ..Situacion::default() };
-        assert_eq!(objetivo_valido(&d, Trabajo::Defender, &Objetivo::Plaza(9), 1, &ajeno), Err(ErrorFirma::ObjetivoInvalido));
-        assert_eq!(objetivo_valido(&d, Trabajo::Escoltar, &Objetivo::Caravana(8), 1, &ajeno), Err(ErrorFirma::ObjetivoInvalido));
-        assert_eq!(objetivo_valido(&d, Trabajo::Acompanar, &Objetivo::Ejercito(3), 1, &ajeno), Err(ErrorFirma::ObjetivoInvalido));
-        assert_eq!(objetivo_valido(&d, Trabajo::Permanente, &Objetivo::Faccion(2), 1, &Situacion { duena: Some(2), ..Situacion::default() }), Err(ErrorFirma::ObjetivoInvalido));
-        assert_eq!(objetivo_valido(&d, Trabajo::Permanente, &Objetivo::Faccion(1), 1, &Situacion { duena: Some(1), ..Situacion::default() }), Ok(()));
-        assert_eq!(objetivo_valido(&d, Trabajo::Acompanar, &Objetivo::Ejercito(3), 2, &ajeno), Ok(()), "cada una acompaña a lo suyo");
-    }
-
-    #[test]
-    fn atacar_pide_bandidos_o_una_faccion_en_guerra_pero_nunca_la_propia_ni_una_neutral() {
-        let d = datos();
-        let plaza = |duena: u32, en_guerra: bool| Situacion { duena: Some(duena), plaza: Some(9), en_guerra, ..Situacion::default() };
-        assert_eq!(objetivo_valido(&d, Trabajo::Atacar, &Objetivo::Bandidos(50), 1, &bandidos_en(&[4])), Ok(()));
-        assert_eq!(objetivo_valido(&d, Trabajo::Atacar, &Objetivo::Plaza(9), 1, &plaza(2, true)), Ok(()), "una Facción en guerra");
-        assert_eq!(objetivo_valido(&d, Trabajo::Atacar, &Objetivo::Plaza(9), 1, &plaza(2, false)), Err(ErrorFirma::ObjetivoInvalido), "sin guerra");
-        assert_eq!(objetivo_valido(&d, Trabajo::Atacar, &Objetivo::Plaza(4), 1, &plaza(1, false)), Err(ErrorFirma::ObjetivoInvalido), "la propia");
-        assert_eq!(objetivo_valido(&d, Trabajo::Atacar, &Objetivo::Faccion(2), 1, &plaza(2, true)), Err(ErrorFirma::ObjetivoInvalido), "una Facción entera no es un objetivo de ataque");
+    fn firma_el_puesto_de_mas_rango_y_con_igual_rango_el_primero() {
+        let temporal = |puestos: &[Puesto]| puesto_para_firmar(Trabajo::Temporal, puestos);
+        assert_eq!(temporal(&[Puesto::Gobernador(4), Puesto::Rey]), Ok(Puesto::Rey));
+        assert_eq!(temporal(&[Puesto::MaestroCaravanas(4), Puesto::General(4)]), Ok(Puesto::General(4)));
+        assert_eq!(temporal(&[Puesto::General(4), Puesto::Gobernador(4)]), Ok(Puesto::General(4)));
+        assert_eq!(temporal(&[Puesto::Gobernador(4), Puesto::General(4)]), Ok(Puesto::Gobernador(4)));
+        assert_eq!(puesto_para_firmar(Trabajo::Permanente, &[Puesto::General(4), Puesto::Embajador]), Ok(Puesto::Embajador));
+        assert_eq!(temporal(&[]), Err(ErrorFirma::SinAlcance), "sin cargos no se firma");
     }
 
     #[test]
     fn el_temporal_lleva_uno_de_los_plazos_de_la_tabla_y_el_permanente_ninguno() {
         let d = datos();
-        assert_eq!(renombre_del_plazo(&d, Trabajo::Defender, Some(1)), Ok(10));
-        assert_eq!(renombre_del_plazo(&d, Trabajo::Escoltar, Some(3)), Ok(25));
-        assert_eq!(renombre_del_plazo(&d, Trabajo::Atacar, Some(7)), Ok(50));
-        assert_eq!(renombre_del_plazo(&d, Trabajo::Acompanar, Some(2)), Err(ErrorFirma::PlazoInvalido), "dos días no es un plazo");
-        assert_eq!(renombre_del_plazo(&d, Trabajo::Defender, None), Err(ErrorFirma::PlazoInvalido), "un temporal sin plazo");
+        assert_eq!(renombre_del_plazo(&d, Trabajo::Temporal, Some(1)), Ok(10));
+        assert_eq!(renombre_del_plazo(&d, Trabajo::Temporal, Some(3)), Ok(25));
+        assert_eq!(renombre_del_plazo(&d, Trabajo::Temporal, Some(7)), Ok(50));
+        assert_eq!(renombre_del_plazo(&d, Trabajo::Temporal, Some(2)), Err(ErrorFirma::PlazoInvalido), "dos días no es un plazo");
+        assert_eq!(renombre_del_plazo(&d, Trabajo::Temporal, None), Err(ErrorFirma::PlazoInvalido), "un temporal sin plazo");
         assert_eq!(renombre_del_plazo(&d, Trabajo::Permanente, Some(7)), Err(ErrorFirma::PlazoInvalido), "un permanente con plazo");
         assert_eq!(renombre_del_plazo(&d, Trabajo::Permanente, None), Ok(0));
     }
@@ -395,17 +236,14 @@ mod pruebas {
     }
 
     #[test]
-    fn la_orden_inicial_de_cada_trabajo_sale_de_la_tabla_la_da_quien_firmo_y_no_tiene_rango() {
+    fn solo_el_servicio_personal_tiene_orden_inicial_y_la_da_quien_firmo_sin_rango() {
         let d = datos();
         let t = 5_000;
-        let dada = |tipo, objetivo| Orden { tipo, objetivo, dada_por: 2, puesto: None, dada_en: t, vence: None, contra: None, unido: false };
-        let inicial = |trabajo, objetivo| orden_inicial(&d, &contrato(trabajo, objetivo), None, Some(2), t);
-        assert_eq!(inicial(Trabajo::Defender, Objetivo::Pueblo(30)), Some(dada(TipoOrden::Guardar, Objetivo::Pueblo(30))), "guardar el objetivo; la dueña no se guarda");
-        assert_eq!(inicial(Trabajo::Escoltar, Objetivo::Caravana(8)), Some(dada(TipoOrden::Guardar, Objetivo::Caravana(8))));
-        assert_eq!(inicial(Trabajo::Acompanar, Objetivo::Convocatoria(2)), Some(dada(TipoOrden::Unirse, Objetivo::Convocatoria(2))), "sin haber estado dentro todavía");
-        let ataque = Orden { vence: Some(t + d.plazo_orden), contra: Some(2), ..dada(TipoOrden::Atacar, Objetivo::Plaza(9)) };
-        assert_eq!(inicial(Trabajo::Atacar, Objetivo::Plaza(9)), Some(ataque), "atacar caduca a las 24 h y recuerda de quién era el objetivo");
-        assert_eq!(inicial(Trabajo::ServicioPersonal, Objetivo::Heroe(2)), Some(dada(TipoOrden::Unirse, Objetivo::Heroe(2))), "acompañar a su comandante, sin haber estado dentro todavía");
+        let inicial = |trabajo, objetivo| orden_inicial(&d, &contrato(trabajo, objetivo), t);
+        assert_eq!(inicial(Trabajo::Temporal, Objetivo::Faccion(1)), None, "el temporal de plaza entra disponible");
+        assert_eq!(inicial(Trabajo::Permanente, Objetivo::Faccion(1)), None, "el permanente también");
+        let contigo = Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(2), dada_por: 2, puesto: None, dada_en: t, vence: None, unido: false };
+        assert_eq!(inicial(Trabajo::ServicioPersonal, Objetivo::Heroe(2)), Some(contigo), "acompañar a su comandante, sin haber estado dentro todavía");
     }
 
     #[test]
@@ -417,22 +255,13 @@ mod pruebas {
     }
 
     #[test]
-    fn el_cedido_empieza_acompanando_a_su_comandante_y_al_volver_al_pool_guarda_su_plaza() {
+    fn el_cedido_empieza_acompanando_a_su_comandante_y_al_volver_al_pool_queda_sin_orden() {
         let d = datos();
         let mut c = contrato(Trabajo::Permanente, Objetivo::Faccion(1));
         c.cedido_a = Some(7);
-        let orden = orden_inicial(&d, &c, None, None, 5_000).expect("el cedido no necesita plaza");
+        let orden = orden_inicial(&d, &c, 5_000).expect("el cedido va con su comandante");
         assert_eq!((orden.tipo, orden.objetivo, orden.vence, orden.puesto), (TipoOrden::Unirse, Objetivo::Heroe(7), None, None));
         c.cedido_a = None;
-        assert_eq!(orden_inicial(&d, &c, Some(6), None, 5_000).map(|o| (o.tipo, o.objetivo)), Some((TipoOrden::Guardar, Objetivo::Plaza(6))));
-    }
-
-    #[test]
-    fn el_permanente_guarda_la_plaza_donde_reside_y_sin_plaza_no_tiene_orden() {
-        let d = datos();
-        let c = contrato(Trabajo::Permanente, Objetivo::Faccion(1));
-        let orden = orden_inicial(&d, &c, Some(6), None, 5_000).expect("reside en una plaza");
-        assert_eq!((orden.tipo, orden.objetivo, orden.vence), (TipoOrden::Guardar, Objetivo::Plaza(6), None));
-        assert_eq!(orden_inicial(&d, &c, None, None, 5_000), None, "residiendo en un campamento no guarda nada");
+        assert_eq!(orden_inicial(&d, &c, 5_000), None);
     }
 }

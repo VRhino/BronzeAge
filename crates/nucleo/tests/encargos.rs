@@ -153,6 +153,7 @@ impl Escenario {
             self.admin(Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.admin(Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
+        self.admin(Comando::TerminarCaravana { caravana: id });
         id
     }
     fn k(&self, id: u64) -> &Caravana {
@@ -428,6 +429,30 @@ fn una_ruta_entre_dos_plazas_propias_da_varias_vueltas_sin_comision() {
 }
 
 #[test]
+fn descartar_una_caravana_del_taller_libera_su_escolta_y_su_cupo_y_un_encargo_no_la_usa_en_el_taller() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let (a, b) = (e.a, e.b);
+    let k = e.caravana(a, 1);
+    e.admin(Comando::LlevarCaravanaAlTaller { caravana: k });
+    assert_eq!(e.rechazada("admin", encargar(k, b, Modo::Envio, None, Parada::default(), Parada::default())), rechazos::CARAVANA_NO_DISPONIBLE, "en el taller nada la usa");
+    let carla = e.heroe_residente("carla", a);
+    let milicia = e.admin(Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("carla", Comando::AsignarEscolta { caravana: k, heroe: carla, escuadras: vec![milicia] });
+    assert!(matches!(e.n.heroe(carla).unwrap().heroe.escuadra(milicia).unwrap().contenedor, Contenedor::Escolta(_)));
+    // Descartarla la destruye con sus carros: la escolta vuelve al campamento y el cupo (2) queda libre.
+    e.admin(Comando::DisolverCaravana { caravana: k });
+    assert!(e.n.caravana(k).is_none());
+    assert_eq!(e.n.heroe(carla).unwrap().heroe.escuadra(milicia).unwrap().contenedor, Contenedor::Campamento);
+    for _ in 0..2 {
+        e.avanzar(11 * MIN);
+        e.admin(Comando::CrearCaravana { asentamiento: a });
+    }
+    e.avanzar(11 * MIN);
+    assert_eq!(e.rechazada("admin", Comando::CrearCaravana { asentamiento: a }), rechazos::CARAVANA_CUPO_DE_CARAVANAS);
+}
+
+#[test]
 fn un_envio_programado_a_otra_plaza_propia_espera_su_hora_deja_con_comision_vuelve_y_termina_cumplido() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
@@ -438,7 +463,9 @@ fn un_envio_programado_a_otra_plaza_propia_espera_su_hora_deja_con_comision_vuel
     // Una escolta cedida antes del encargo viaja con ella.
     let carla = e.heroe_residente("carla", a);
     let milicia = e.admin(Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: car });
     e.ok("carla", Comando::AsignarEscolta { caravana: car, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: car });
     let contenedor = |e: &Escenario| e.n.heroe(carla).unwrap().heroe.escuadra(milicia).unwrap().contenedor;
     assert!(matches!(contenedor(&e), Contenedor::Escolta(_)));
     let (cobre_a, cobre_b, estano_a) = (cantidad(&e.n, a, Cobre), cantidad(&e.n, b, Cobre), cantidad(&e.n, a, Estano));

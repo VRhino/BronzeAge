@@ -30,6 +30,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `fundacion.sin_caravana` | `SIN_CARAVANA` | — |
 | `fundacion.sin_faccion` | `FUNDACION_SIN_FACCION` | — |
 | `fundacion.sin_fundadores` | `FUNDACION_SIN_FUNDADORES` | Ningún héroe de la columna es ciudadano de la Facción de la caravana: no hay fundadores (`minFundadoresParaFaccionNueva`, 1). |
+| `fundacion.en_mudanza` | `FUNDACION_EN_MUDANZA` | La columna espera las respuestas de la mudanza de su fundación (60 s): está parada y no admite órdenes que la muevan o la cambien (Víctor, 2026-12-11). |
+| `fundacion.sin_pendiente` | `FUNDACION_SIN_PENDIENTE` | Contestar a una mudanza o cancelar una fundación cuando no hay ninguna pendiente para el héroe. |
 | `fundacion.cap_alcanzado` | `CAP_ALCANZADO` | — |
 | `nivel.invalido` | `NIVEL_INVALIDO` | — |
 | `parcela.sin_libres` | `PARCELA_SIN_LIBRES` | — |
@@ -129,7 +131,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.sin_oro` | `ORDEN_SIN_ORO` | Una compra aparta el oro que cuesta y la plaza no lo tiene en el almacén. |
 | `orden.recurso_oro` | `ORDEN_RECURSO_ORO` | Una orden sobre el oro nunca se puede servir. |
 | `orden.precio_no_positivo` | `ORDEN_PRECIO_NO_POSITIVO` | Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir. |
-| `orden.sin_espacio` | `ORDEN_SIN_ESPACIO` | Lo que la orden aparta no cabe en el espacio de comercio que le queda al Mercado de la plaza. |
+| `orden.sin_espacio` | `ORDEN_SIN_ESPACIO` | Lo que la orden aparta no cabe en lo que le queda al Mercado de la plaza del espacio de comercio de su sentido: el de mercancía para una venta, el de oro para una compra. |
 | `orden.repetida` | `ORDEN_REPETIDA` | Ya hay una orden activa de la plaza de ese recurso y sentido. |
 | `mostrador.no_es_lider` | `MOSTRADOR_NO_ES_LIDER` | — |
 | `mostrador.orden_ajena` | `MOSTRADOR_ORDEN_AJENA` | — |
@@ -160,7 +162,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `caravana.carro_ya_tiene_animal` | `CARAVANA_CARRO_YA_TIENE_ANIMAL` | — |
 | `caravana.carro_libre_inexistente` | `CARAVANA_CARRO_LIBRE_INEXISTENTE` | — |
 | `caravana.con_carga` | `CARAVANA_CON_CARGA` | — |
-| `caravana.con_carros` | `CARAVANA_CON_CARROS` | — |
+| `caravana.no_en_taller` | `CARAVANA_NO_EN_TALLER` | — |
+| `caravana.sin_carro_con_animal` | `CARAVANA_SIN_CARRO_CON_ANIMAL` | — |
 | `caravana.origen_distinto` | `CARAVANA_ORIGEN_DISTINTO` | — |
 | `caravana.sin_capacidad` | `CARAVANA_SIN_CAPACIDAD` | — |
 | `caravana.carga_invalida` | `CARAVANA_CARGA_INVALIDA` | — |
@@ -272,6 +275,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `avanzada.sin_almacen` | `AVANZADA_SIN_ALMACEN` | — |
 | `avanzada.almacen_lleno` | `AVANZADA_ALMACEN_LLENO` | — |
 | `avanzada.nada_que_depositar` | `AVANZADA_NADA_QUE_DEPOSITAR` | — |
+| `orden.estructura_ocupada` | `ORDEN_ESTRUCTURA_OCUPADA` | Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §10). |
+| `orden.no_ocupada` | `ORDEN_NO_OCUPADA` | «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §10). |
+| `orden.no_es_tuya` | `ORDEN_NO_ES_TUYA` | «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §10). |
 | `avanzada.no_resides` | `AVANZADA_NO_RESIDES` | — |
 | `avanzada.escuadra_fuera_de_tu_columna` | `AVANZADA_ESCUADRA_FUERA_DE_TU_COLUMNA` | — |
 | `avanzada.escuadra_no_esta` | `AVANZADA_ESCUADRA_NO_ESTA` | — |
@@ -337,7 +343,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.faccion_de_bots` | `MERCENARIO_FACCION_DE_BOTS` | Una Facción de bots no contrata mercenarios. |
 | `mercenario.solo_jugadores` | `MERCENARIO_SOLO_JUGADORES` | Solo un jugador contrata un Séquito: un bot no. |
 | `mercenario.sequito_lleno` | `MERCENARIO_SEQUITO_LLENO` | El Séquito del comandante no tiene plaza libre para otro mercenario. |
-| `mercenario.objetivo_invalido` | `MERCENARIO_OBJETIVO_INVALIDO` | El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él; o la residencia del permanente no es una plaza de la Facción. |
+| `mercenario.objetivo_invalido` | `MERCENARIO_OBJETIVO_INVALIDO` | El objetivo no es de una clase que admite el trabajo o la orden, no existe o no vale para él (`atacar` solo vale contra un campamento de bandidos); o la residencia del permanente no es una plaza de la Facción. |
 | `mercenario.plazo_invalido` | `MERCENARIO_PLAZO_INVALIDO` | Un temporal sin uno de los plazos de la tabla, o un permanente con plazo. |
 | `mercenarios.sin_plaza` | `MERCENARIOS_SIN_PLAZA` | `contratar_mercenario` del Rey o el Embajador sin residir en una plaza de su Facción: el contrato no tendría de qué plaza colgar (Mercenarios_Por_Contrato §2). |
 | `mercenario.sin_alcance` | `MERCENARIO_SIN_ALCANCE` | Ningún cargo de quien firma, ordena o valora le alcanza para ese contrato, esa orden o esa valoración. |
@@ -348,8 +354,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenario.no_esta_presente` | `MERCENARIO_NO_ESTA_PRESENTE` | El mercenario que se mete en una caravana no está donde puede entrar: en la plaza de su origen con la caravana parada allí, o en el mapa a `radioEncuentro` de ella (Peticiones del playtest 2026-12-07, §7). |
 | `mercenario.ya_va_en_caravana` | `MERCENARIO_YA_VA_EN_CARAVANA` | El mercenario ya va dentro de otra caravana. |
 | `mercenario.no_va_en_la_caravana` | `MERCENARIO_NO_VA_EN_LA_CARAVANA` | El mercenario que se quiere sacar de una caravana no va en ella. |
-| `mercenario.sin_orden` | `MERCENARIO_SIN_ORDEN` | Un marcado intenta algo que solo hace con una orden que se lo permita. |
-| `mercenario.orden_fuera_de_contrato` | `MERCENARIO_ORDEN_FUERA_DE_CONTRATO` | La orden no es de las que admite su trabajo, o su objetivo cae fuera del contrato. |
+| `mercenario.sin_orden` | `MERCENARIO_SIN_ORDEN` | Un marcado intenta algo que solo hace con una orden que se lo permita, o se termina la orden (`terminar_orden_mercenario`) de uno que no tiene ninguna que terminar. |
+| `mercenario.orden_fuera_de_contrato` | `MERCENARIO_ORDEN_FUERA_DE_CONTRATO` | La orden no es de las que admite su trabajo. |
 | `mercenario.orden_de_mas_rango` | `MERCENARIO_ORDEN_DE_MAS_RANGO` | Ya tiene una orden de un cargo de más rango que el de quien ordena. |
 | `mercenario.lista_invalida` | `MERCENARIO_LISTA_INVALIDA` | La lista de mercenarios de una orden está vacía, pasa de 16 o repite alguno; o la de `priorizar_sequito` no es el Séquito entero del comandante. |
 | `mercenario.marcado` | `MERCENARIO_MARCADO` | El héroe es un mercenario con marca: no deja la Facción por su cuenta ni recibe cargos, trono ni mando. |
@@ -552,6 +558,10 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `almacen.sin_sitio` | `ALMACEN_SIN_SITIO` | El almacén de la plaza no tiene sitio para ese recurso (2026-10-29). |
 | `caravana.no_reclamable` | `CARAVANA_NO_RECLAMABLE` | Reclamar una caravana que no es la Caravana de Fundación que vuelve sola a su origen (5G-a): solo esa se reclama en mundo abierto. |
 | `caravana.soltar_solo_dentro` | `CARAVANA_SOLTAR_SOLO_DENTRO` | Soltar o aparcar una caravana con la columna fuera de una plaza (a la puerta o en mundo abierto): solo se deja dentro, donde la columna entró con todo (5G-a, decisión 5G-a-5). |
+| `caravana.ya_en_casa` | `CARAVANA_YA_EN_CASA` | Llamar a casa una caravana que ya está en su origen, `disponible`, `preparando` o esperando entre dos pasos de su encargo (2026-12-11). |
+| `caravana.en_ruta` | `CARAVANA_EN_RUTA` | Llamar a casa una caravana que está en una ruta o en un encargo en marcha, o que ya vuelve: no se toca lo que reparte el comercio automático (2026-12-11). |
+| `caravana.llamada_pendiente` | `CARAVANA_LLAMADA_PENDIENTE` | Llamar a casa una caravana adjunta cuyo Líder ya tiene una llamada sin contestar (2026-12-11). |
+| `caravana.sin_llamada` | `CARAVANA_SIN_LLAMADA` | Responder a una llamada que no existe (ya contestada o caducada) o que el Líder de la columna no tiene (2026-12-11). |
 | `repostar.plaza_cerrada` | `REPOSTAR_PLAZA_CERRADA` | — |
 | `repostar.sin_existencias` | `REPOSTAR_SIN_EXISTENCIAS` | — |
 

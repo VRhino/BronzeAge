@@ -14,6 +14,7 @@ use crate::catalogo::Tipo;
 use crate::datos::{por, Reglas, UNO};
 use crate::edificio::{Edificio, Edificios, Estado, Fuente};
 use crate::mantenimiento::{self, Medidor};
+use crate::orden::Orden;
 use crate::poblacion::{self, Entorno, Poblacion, PoliticaAlimentaria};
 use crate::politicas::Politicas;
 use crate::produccion::{self, Fuentes};
@@ -116,6 +117,14 @@ pub struct Exterior<'a> {
     pub felicidad_extra: i64,
     pub nobleza_extra: i64,
     pub recaudacion_extra: i64,
+    /// Ocupación tras una conquista (factor `conquista` del orden público).
+    pub ocupacion_conquista: bool,
+    /// Aedas residentes en la plaza (factor `aedas` del orden público).
+    pub aedas_residentes: u32,
+    /// G de la guarnición, en milésimas de Liderazgo (factor `guarnicion` del orden público).
+    pub valor_guarnicion: Mil,
+    /// Campamentos de bandidos de descontento vivos de la plaza (factor `campamentos` del orden público).
+    pub campamentos: u32,
     /// Una plaza degradada (operativo bajo el alcanzado) puede recuperar el nivel siguiente: su Facción tiene cupo libre en él (`CUPO_NIVEL_ASENTAMIENTO`, que conoce quien
     /// conoce la Facción). Sin cupo se queda degradada hasta que lo haya (2026-11-04, decisión del autor). Sin degradar no se mira.
     pub cupo_para_recuperar: bool,
@@ -288,6 +297,8 @@ pub struct Asentamiento {
     /// Nivel alcanzado (monótono): fija el techo de población y de zona.
     pub nivel: u32,
     pub medidor: Medidor,
+    /// El orden público de la plaza (`orden.rs`).
+    pub orden: Orden,
     pub poblacion: Poblacion,
     pub almacen: Almacen,
     pub politicas: Politicas,
@@ -345,6 +356,7 @@ impl Asentamiento {
             fundado_en,
             nivel: 1,
             medidor: Medidor::nuevo(&r.mantenimiento),
+            orden: Orden::nuevo(&r.orden),
             poblacion: Poblacion::nueva(&r.poblacion),
             almacen,
             politicas: Politicas::default(),
@@ -439,10 +451,10 @@ impl Asentamiento {
     /// Lo que darían por minuto sus Granjas y Leñeras activas con todos sus pesants, por recurso (milésimas): con la fertilidad de la zona, el Edicto y la densidad de
     /// cada parcela, sin el tope del almacén. El cliente lo multiplica por el ratio de pesants (2026-12-07).
     pub fn extraccion_con_todos(&self, r: &Reglas, fertilidad: i64, densidad: &dyn Fn(u32) -> i64) -> Costo {
-        let factor_trigo = self.politicas.factor(&r.politicas, "factorProduccionTrigo");
+        let (factor_trigo, factor_orden) = (self.politicas.factor(&r.politicas, "factorProduccionTrigo"), self.estado_orden(r).factor_produccion);
         let mut total: Costo = vec![];
         for e in self.edificios.iter().filter(|e| e.activo()) {
-            let Some((recurso, n)) = produccion::deseado(&r.catalogo, e, UNO, fertilidad, factor_trigo, densidad) else { continue };
+            let Some((recurso, n)) = produccion::deseado(&r.catalogo, e, UNO, fertilidad, factor_trigo, factor_orden, densidad) else { continue };
             match total.iter_mut().find(|(x, _)| *x == recurso) {
                 Some(t) => t.1 += n,
                 None => total.push((recurso, n)),
@@ -465,6 +477,7 @@ impl Asentamiento {
             ciudadanos: x.ciudadanos,
             politica: self.politica_alimentaria,
             felicidad: por(self.politicas.factor(pol, "factorCrecimientoPoblacion"), x.felicidad_extra),
+            orden: self.estado_orden(r).factor_demografico,
             factor_nobleza: x.nobleza_extra,
             factor_recaudacion: por(self.politicas.factor(pol, "factorRecaudacion"), x.recaudacion_extra),
         }
@@ -511,6 +524,9 @@ impl Asentamiento {
         }
         let r = x.reglas;
 
+        // 0. Orden público: antes del resto del paso, con el estado alimentario del minuto anterior.
+        self.avanzar_orden(r, x);
+
         // 1. Construcción. Lo que acaba ya acabó en su instante (`cumplir_fines`); aquí arrancan las obras que esperaban (las que la
         //    auto-construcción comprometió en el minuto anterior, las reconstrucciones) y se reintentan las mejoras que esperaban hueco.
         self.completar_pueblos(t, r, &mut ev);
@@ -522,7 +538,7 @@ impl Asentamiento {
         let reserva_auto = self.reserva(r, x, true);
         let pausadas = self.recetas_pausadas.clone();
         let paradas = self.recetas_paradas(r);
-        let ctx = produccion::Contexto { fertilidad: x.fertilidad, factor_trigo: self.politicas.factor(&r.politicas, "factorProduccionTrigo"), factor_talleres: self.politicas.factor(&r.politicas, "factorProduccionTalleres"), factor_tecnologia: x.factor_tecnologia, tiene_tecnologia: x.tiene_tecnologia, recetas_pausadas: &pausadas, recetas_paradas: &paradas, factor_nutricion: self.poblacion.banda(&r.poblacion.alimentaria).factor_produccion };
+        let ctx = produccion::Contexto { fertilidad: x.fertilidad, factor_trigo: self.politicas.factor(&r.politicas, "factorProduccionTrigo"), factor_talleres: self.politicas.factor(&r.politicas, "factorProduccionTalleres"), factor_tecnologia: x.factor_tecnologia, tiene_tecnologia: x.tiene_tecnologia, recetas_pausadas: &pausadas, recetas_paradas: &paradas, factor_nutricion: self.poblacion.banda(&r.poblacion.alimentaria).factor_produccion, factor_orden: self.estado_orden(r).factor_produccion };
         produccion::extraer_y_cultivar(&r.catalogo, &mut self.edificios, &mut self.almacen, &mano, &ctx, x.fuentes);
         self.extraer_pueblos(r, &mano, &ctx, x.fuentes, &mut ev);
         for (recurso, n) in produccion::recetas(&r.catalogo, &mut self.edificios, &mut self.almacen, &mano, &ctx, &reserva_auto) {

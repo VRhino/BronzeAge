@@ -483,8 +483,8 @@ mod pruebas {
         assert_eq!((r.catalogo[0].id.as_str(), r.catalogo[1].id.as_str(), r.catalogo[2].id.as_str()), ("leva_comunal", "hostigamiento_tribal", "metalurgia_cobre"), "orden del documento");
         assert_eq!(r.eras.iter().map(|e| (e.id.as_str(), e.orden, e.plazo)).collect::<Vec<_>>(), vec![("reinos_palaciales", 1, 5 * SEMANA), ("crisis_adaptacion", 2, 6 * SEMANA), ("polis_imperios", 3, 7 * SEMANA), ("profesionalizacion_imperial", 4, 8 * SEMANA), ("hegemonia_macedonica", 5, 26 * SEMANA)]);
         assert!(r.eras.iter().all(|e| e.minimo == SEMANA), "cada Era dura al menos una semana");
-        assert_eq!(r.eras[0].tarifa, vec![(Recurso::Madera, 200_000), (Recurso::Oro, 100_000)]);
-        assert_eq!(r.eras[2].tarifa, vec![(Recurso::LingoteHierro, 30_000), (Recurso::Oro, 600_000)]);
+        assert_eq!(r.eras[0].tarifa, vec![(Recurso::Madera, 2_000_000), (Recurso::Oro, 100_000)]);
+        assert_eq!(r.eras[2].tarifa, vec![(Recurso::LingoteHierro, 300_000), (Recurso::Oro, 600_000)]);
         let a = &r.aedas;
         assert_eq!((a.retraso_conocimiento, a.estancia, a.llegada, a.enfriamiento_epica), (DIA, 6 * HORA, DIA, 6 * HORA));
         assert_eq!((a.facciones_por_aeda, a.minimo_itinerantes, a.velocidad, a.memoria_visitas), (3, 3, 20_000, 4));

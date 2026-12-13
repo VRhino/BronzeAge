@@ -128,19 +128,20 @@ pub struct Botin {
     pub perdido: Vec<(String, u32)>,
 }
 
-/// El resultado de una batalla de caravana: un objetivo por carro (todos para el ganador); si no, una bandera.
+/// El resultado de una batalla de caravana o del saqueo de una: un objetivo por carro (todos para el ganador); si no, una bandera.
 pub fn objetivos_de_batalla(b: &combate::ciclo::Batalla, ganador: combate::resolucion::Lado) -> Vec<(String, Option<combate::resolucion::Lado>)> {
     match &b.ticket.contexto {
-        combate::ciclo::Contexto::Caravana { caravanas, .. } => caravanas.iter().flat_map(|k| (0..k.carros).map(move |i| (format!("car-{}:{i}", k.id), Some(ganador)))).collect(),
+        combate::ciclo::Contexto::Caravana { caravanas, .. } | combate::ciclo::Contexto::SaqueoCaravana { caravanas, .. } => caravanas.iter().flat_map(|k| (0..k.carros).map(move |i| (format!("car-{}:{i}", k.id), Some(ganador)))).collect(),
         _ => vec![("bandera".into(), Some(ganador))],
     }
 }
 
-/// Los objetivos de un ticket de Unity: un id por carro del ticket si es de caravana; si no, una bandera.
+/// Los objetivos de un ticket de Unity: un id por carro del ticket si es de caravana o el saqueo de una; si no, una bandera.
 pub fn objetivos_del_ticket(ticket: &contrato::v1::BattleTicket) -> Vec<String> {
     use contrato::v1::contexto_estrategico::Tipo;
     match ticket.contexto_estrategico.as_ref().and_then(|c| c.tipo.as_ref()) {
         Some(Tipo::Caravana(c)) => c.caravanas.iter().flat_map(|k| &k.carros).map(|x| x.carro_id.clone()).collect(),
+        Some(Tipo::SaqueoCaravana(c)) => c.caravanas.iter().flat_map(|k| &k.carros).map(|x| x.carro_id.clone()).collect(),
         _ => vec!["bandera".to_string()],
     }
 }
@@ -247,6 +248,7 @@ pub fn mandaba(n: &Nucleo, actor: &str, c: &Comando) -> bool {
         | Comando::AlternarReabastecerAliados { asentamiento, .. } => plaza(*asentamiento),
         Comando::ProponerTrueque { a, .. } => plaza(*a),
         Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } => n.estado().comercio.acuerdos.iter().find(|x| x.id == *acuerdo).and_then(|x| plaza(u64::from(x.b))),
+        Comando::RetirarTrueque { acuerdo } => n.estado().comercio.acuerdos.iter().find(|x| x.id == *acuerdo).and_then(|x| plaza(u64::from(x.a))),
         Comando::CancelarOrdenMercado { orden } => n.estado().comercio.libro.buscar(*orden).and_then(|o| plaza(u64::from(o.asentamiento))),
         Comando::AnadirCarro { caravana, .. }
         | Comando::AnadirAnimal { caravana, .. }
@@ -408,7 +410,8 @@ pub fn fundador_sale(n: &mut Nucleo, plaza: u64) {
 /// las zonas y los bandidos depende del mundo, y así no se fija a mano. `None` si el plan no sale de las zonas antes de pasar junto a unos bandidos.
 pub fn tramo_libre(n: &Nucleo, plan: &base::Plan) -> Option<(Instante, Instante)> {
     let radio = n.estado().reglas.economia.combate.bandidos.radio_ataque_caravana + 1_000;
-    let campamentos: Vec<Punto> = n.campamentos_de_bandidos().map(|b| b.posicion).collect();
+    // Los interiores solo actúan dentro de la zona de su plaza (Orden_Publico §7.5), y este tramo es fuera de toda zona.
+    let campamentos: Vec<Punto> = n.campamentos_de_bandidos().filter(|b| !matches!(b.origen, nucleo::OrigenBandidos::Fundacional(_) | nucleo::OrigenBandidos::Descontento(_))).map(|b| b.posicion).collect();
     let (desde, hasta) = (plan.inicio()?, plan.fin()?);
     let acosado = |t: Instante| plan.posicion_en(t).is_some_and(|p| campamentos.iter().any(|b| b.dist(p) <= radio));
     let fuera = |t: Instante| plan.posicion_en(t).is_some_and(|p| n.estado().asentamientos.values().all(|a| a.posicion.dist(p) > a.radio));
@@ -434,6 +437,8 @@ pub fn tramo_libre_de_la_caravana(n: &Nucleo, caravana: u64) -> Option<(Instante
 pub fn sin_bandidos_que_aparecen(mut r: Reglas) -> Reglas {
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.por_plaza, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
+    // Tampoco los fundacionales de cada plaza: saquean a las caravanas que salen de ella pasadas sus primeras 24 h (Orden_Publico §8.1).
+    Arc::make_mut(&mut r.economia.datos).orden.fundacionales_cantidad = 0;
     r
 }
 

@@ -5,14 +5,14 @@
 //! población{pesants, artesanos, nobleza: i64 (habitantes enteros) · restos 3 × i64 (milésimas de habitante, uno por clase) · nutrición i64 · recuperando bool · historial{n u64 · n × (consumido i64, necesidad i64)}} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · políticas{n u64 ·
 //! n × (id texto, cargo u8, expira_en i64)} · edificios{n u64 · n × edificio} · pueblos{n u64 · n × pueblo} · avanzadas{n u64 · n × avanzada} · recintos{n u64 · n × recinto} · ingresos_acarreo{n u64 · n × (recurso u8, hora i64, cantidad i64)} · siguiente_edificio u32 · ascenso{opt: nivel_objetivo u32,
 //! iniciado_en i64, completa_en i64} · recetas_pausadas{n u64 · n × recurso u8} · consumo_pausado{n u64 · n × recurso u8} (BAN61) · política_alimentaria u8 (índice de `PoliticaAlimentaria`) · política_alimentaria_cambiada_en opt_i64 · auto_pausada bool · reserva_manual N × i64 · ocupado
-//! bool · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
+//! bool · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64} · orden{efectivo i64, minutos_bien u32, objetivo i64, estructural i64, sin_incidentes i64, factores{n u64 · n × (id texto, puntos i64)}, guarnicion i64, requerida i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
 //! Un edificio: `id u32 · tipo u8 · estado u8 · completa_en opt_i64 · prioridad i64 · nivel_interno u8 · mejora{bool, nivel u8,
 //! completa_en i64} · danado bool · fuente{u8: 0 ninguna, 1 nodo, 2 parcela; u32} · pausado_por_almacen bool · buey bool · receta{bool, recurso u8}` (BAN60: la receta activa de la bodega y la prensa).
 //! Un pueblo: `id u64 · tipo u8 · sitio{u8: 0 nodo → u32; 1 punto → punto, fertilidad i64, cultivo u8} · nivel u32 · estado{u8: 0 pendiente → requerido y entregado, cada uno
 //! n u64 · n × (recurso u8, i64); 1 en obra → completa_en i64; 2 activo} · mejora{opt: estado} · rebaño{opt: especie texto, cabezas i64} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · carro opt_u64 ·
-//! lleno bool` (BAN47, la aldea agrícola; antes `id · tipo · nodo u32 · estado · almacén · carro · lleno`, siempre sobre un nodo y de nivel 1).
+//! lleno bool · nombre texto · incidente` (BAN86, el incidente de orden público; BAN47, la aldea agrícola; antes `id · tipo · nodo u32 · estado · almacén · carro · lleno`, siempre sobre un nodo y de nivel 1).
 //! Una avanzada: `id u64 · posición punto · etapa u8 (0 atalaya, 1 fuerte, 2 ciudadela) · estado{u8: 0 en construcción, 1 operativa, 2 en ruinas → invulnerable_hasta opt_i64} ·
-//! obra{opt: tipo u8 (0 construir, 1 mejorar, 2 reparar) · requerido y entregado, cada uno n u64 · n × (recurso u8, i64) · completa_en opt_i64} · almacén{N × (cantidad i64, capacidad i64, resto i64)}`.
+//! obra{opt: tipo u8 (0 construir, 1 mejorar, 2 reparar) · requerido y entregado, cada uno n u64 · n × (recurso u8, i64) · completa_en opt_i64} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · incidente` (BAN86).
 //! Un recinto: `id u32 · nivel u8 · celdas{n u64 · n × (col i32, row i32, clase u8: 0 muro, 1 puerta, 2 torre)} · red_de_puertas{n u64 · n × (col i32, fila i32, camino bool)} ·
 //! tras_pieza u32 (los dos desde BAN26) · avance i32 · mejora{opt: nivel u8, avance i32} ·
 //! siguiente_celda_en opt_i64 · comprometido_en i64 · completado_en opt_i64`. La ciudad de la plaza (`codec_ciudad`) no guarda recintos: se derivan de estos al leer.
@@ -24,6 +24,7 @@ use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa, Obra, T
 use asentamiento::catalogo::{Tipo, TIPOS};
 use asentamiento::edificio::{Edificio, Estado, Fuente, Mejora};
 use asentamiento::mantenimiento::Medidor;
+use asentamiento::orden::{Calculo, Incidente, Orden};
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::politicas::Activa;
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo, Pueblo, Rebano, Sitio};
@@ -97,7 +98,7 @@ fn leer_almacen(r: &mut Lector) -> Result<Almacen, ErrorFormato> {
 }
 
 pub(crate) fn escribir_avanzada(w: &mut Escritor, a: &Avanzada) {
-    let Avanzada { id, posicion, etapa, estado, obra, almacen } = a;
+    let Avanzada { id, posicion, etapa, estado, obra, almacen, incidente } = a;
     w.u64(*id);
     w.punto(*posicion);
     w.u8(etapa.indice() as u8);
@@ -121,6 +122,33 @@ pub(crate) fn escribir_avanzada(w: &mut Escritor, a: &Avanzada) {
         None => w.bool(false),
     }
     escribir_almacen(w, almacen);
+    escribir_incidente(w, incidente);
+}
+
+/// `incidente{u8: 0 ninguno; 1 resistencia → desde i64; 2 ocupación → desde i64, gravedad u8, nivel_plaza u32}` (BAN86).
+fn escribir_incidente(w: &mut Escritor, i: &Option<Incidente>) {
+    match i {
+        None => w.u8(0),
+        Some(Incidente::Resistencia { desde }) => {
+            w.u8(1);
+            w.i64(*desde);
+        }
+        Some(Incidente::Ocupacion { desde, gravedad, nivel_plaza }) => {
+            w.u8(2);
+            w.i64(*desde);
+            w.u8(*gravedad);
+            w.u32(*nivel_plaza);
+        }
+    }
+}
+
+fn leer_incidente(r: &mut Lector) -> Result<Option<Incidente>, ErrorFormato> {
+    Ok(match r.u8()? {
+        0 => None,
+        1 => Some(Incidente::Resistencia { desde: r.i64()? }),
+        2 => Some(Incidente::Ocupacion { desde: r.i64()?, gravedad: r.u8()?, nivel_plaza: r.u32()? }),
+        _ => return Err(ErrorFormato("incidente desconocido")),
+    })
 }
 
 pub(crate) fn leer_avanzada(r: &mut Lector) -> Result<Avanzada, ErrorFormato> {
@@ -143,7 +171,7 @@ pub(crate) fn leer_avanzada(r: &mut Lector) -> Result<Avanzada, ErrorFormato> {
     } else {
         None
     };
-    Ok(Avanzada { id, posicion, etapa, estado, obra, almacen: leer_almacen(r)? })
+    Ok(Avanzada { id, posicion, etapa, estado, obra, almacen: leer_almacen(r)?, incidente: leer_incidente(r)? })
 }
 
 fn escribir_estado_pueblo(w: &mut Escritor, e: &EstadoPueblo) {
@@ -290,6 +318,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         ultimo_minuto,
         tendencia,
         aviso_solvencia: _,
+        orden,
     } = a;
     w.i64(*fundado_en);
     w.u32(*nivel);
@@ -349,7 +378,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         }
     }
     w.u64(pueblos.len() as u64);
-    for Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen, carro, lleno, nombre } in pueblos {
+    for Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen, carro, lleno, nombre, incidente } in pueblos {
         w.u64(*id);
         w.u8(tipo_a_u8(*tipo));
         match sitio {
@@ -379,6 +408,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.opt_u64(*carro);
         w.bool(*lleno);
         w.texto(nombre);
+        escribir_incidente(w, incidente);
     }
     w.u64(avanzadas.len() as u64);
     avanzadas.iter().for_each(|av| escribir_avanzada(w, av));
@@ -417,6 +447,16 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     tendencia.producido.iter().chain(&tendencia.consumido).for_each(|&x| w.i64(x));
     tendencia.comida_poblacion.iter().chain(&tendencia.comida_guarnicion).for_each(|&x| w.i64(x));
     [tendencia.necesidad_poblacion, tendencia.necesidad_guarnicion, tendencia.saciedad].iter().for_each(|&x| w.i64(x));
+    let Orden { efectivo, minutos_bien, calculo: Calculo { objetivo, estructural, sin_incidentes, factores, guarnicion, requerida } } = orden;
+    w.i64(*efectivo);
+    w.u32(*minutos_bien);
+    [objetivo, estructural, sin_incidentes].iter().for_each(|&&x| w.i64(x));
+    w.u64(factores.len() as u64);
+    for (id, puntos) in factores {
+        w.texto(id);
+        w.i64(*puntos);
+    }
+    [guarnicion, requerida].iter().for_each(|&&x| w.i64(x));
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
@@ -465,7 +505,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         let (nivel, estado) = (r.u32()?, leer_estado_pueblo(r)?);
         let mejora = if r.bool()? { Some(leer_estado_pueblo(r)?) } else { None };
         let rebano = if r.bool()? { Some(Rebano { especie: r.texto()?, cabezas: r.i64()? }) } else { None };
-        pueblos.push(Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen: leer_almacen(r)?, carro: r.opt_u64()?, lleno: r.bool()?, nombre: r.texto()? });
+        pueblos.push(Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen: leer_almacen(r)?, carro: r.opt_u64()?, lleno: r.bool()?, nombre: r.texto()?, incidente: leer_incidente(r)? });
     }
     let mut avanzadas = Vec::new();
     for _ in 0..r.cuenta()? {
@@ -536,7 +576,17 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
             t
         },
         aviso_solvencia: Default::default(),
+        orden: leer_orden(r)?,
     })
+}
+
+fn leer_orden(r: &mut Lector) -> Result<Orden, ErrorFormato> {
+    let (efectivo, minutos_bien, objetivo, estructural, sin_incidentes) = (r.i64()?, r.u32()?, r.i64()?, r.i64()?, r.i64()?);
+    let mut factores = Vec::new();
+    for _ in 0..r.cuenta()? {
+        factores.push((r.texto()?, r.i64()?));
+    }
+    Ok(Orden { efectivo, minutos_bien, calculo: Calculo { objetivo, estructural, sin_incidentes, factores, guarnicion: r.i64()?, requerida: r.i64()? } })
 }
 
 #[cfg(test)]

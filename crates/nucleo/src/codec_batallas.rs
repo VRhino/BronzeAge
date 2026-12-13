@@ -12,7 +12,7 @@
 //!   recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)})}`. Lado: 0 atacante, 1 defensor.
 //! - Contexto: `tag u8` y, según él, `0 asedio: plaza u32 · 1 campo abierto: punto, solitarios bool · 2 caravana: caravanas{n u64 · n × (caravana u64, carros u64: bit 62 = bando atacante, bit 61 = de fundación)}, punto, modalidad u8 (0 disputa,
 //!   1 aguante) · 3 campamento de bandidos: campamento u32, punto · 4 saqueo de pueblo: pueblo u64, punto · 5 avanzada: avanzada u64, etapa u8 (0 atalaya,
-//!   1 fuerte, 2 ciudadela), punto`.
+//!   1 fuerte, 2 ciudadela), punto · 6 saqueo de caravana: campamento u32, nivel u8, caravanas{n u64 · n × (caravana u64, carros u64: bit 61 = de fundación)}, punto, modalidad u8 (0 disputa, 1 aguante)`.
 //! - Bando: `facción opt_u64 · capacidad u64 · participantes{n u64 · n × participante} · sin_héroe{n u64 · n × escuadra}`.
 //! - Participante: `héroe u64 · facción opt_u64 · controlador u8 (el de `codec_militar`) · escuadras{n u64 · n × escuadra}`.
 //!   Escuadra de batalla: `id u64 · tropa u8 · dueño opt_u64 · efectivos i64 · nivel u8 · experiencia i64 · moral i64` (los tres últimos, del instante de abrir)
@@ -32,7 +32,7 @@ use crate::estado_batallas::EstadoBatallas;
 use asentamiento::edificio::Estado as EstadoEdificio;
 use combate::avanzada::Etapa;
 use combate::caravana::Modalidad;
-use combate::ciclo::{Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, EscuadraDeSalida, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
+use combate::ciclo::{Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, EstructuraOcupable, EscuadraDeSalida, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado, ResultadoEscuadra, ResultadoHeroe};
 
@@ -149,6 +149,51 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             w.u64(pueblo);
             w.punto(punto);
         }
+        Contexto::SaqueoCaravana { campamento, nivel, ref caravanas, punto, modalidad } => {
+            w.u8(6);
+            w.u32(campamento);
+            w.u8(nivel);
+            w.u64(caravanas.len() as u64);
+            for k in caravanas {
+                w.u64(k.id);
+                // shortcut: la clase de fundación en el bit alto, como en una caravana (arriba).
+                w.u64(k.carros as u64 | if k.clase == ClaseCaravana::Fundacion { CARAVANA_FUNDACION } else { 0 });
+            }
+            w.punto(punto);
+            w.u8(match modalidad {
+                Modalidad::Disputa => 0,
+                Modalidad::Aguante => 1,
+            });
+        }
+        Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, punto } => {
+            w.u8(7);
+            let (tipo, id) = match estructura {
+                EstructuraOcupable::Extractor(x) => (0, x),
+                EstructuraOcupable::Aldea(x) => (1, x),
+                EstructuraOcupable::Atalaya(x) => (2, x),
+            };
+            w.u8(tipo);
+            w.u64(id);
+            w.u32(nivel);
+            w.u32(nivel_plaza);
+            w.u8(gravedad);
+            w.punto(punto);
+        }
+        Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto, recuperacion } => {
+            w.u8(8);
+            let (tipo, id) = match estructura {
+                EstructuraOcupable::Extractor(x) => (0, x),
+                EstructuraOcupable::Aldea(x) => (1, x),
+                EstructuraOcupable::Atalaya(x) => (2, x),
+            };
+            w.u8(tipo);
+            w.u64(id);
+            w.u32(nivel);
+            w.u32(nivel_plaza);
+            w.u8(gravedad);
+            w.punto(punto);
+            w.bool(recuperacion);
+        }
         Contexto::Avanzada { avanzada, etapa, punto } => {
             w.u8(5);
             w.u64(avanzada);
@@ -191,6 +236,41 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
                 _ => return Err(ErrorFormato("etapa de avanzada desconocida")),
             };
             Contexto::Avanzada { avanzada, etapa, punto: r.punto()? }
+        }
+        6 => {
+            let (campamento, nivel) = (r.u32()?, r.u8()?);
+            let caravanas = (0..r.cuenta()?).map(|_| {
+                let (id, v) = (r.u64()?, r.u64()?);
+                let clase = if v & CARAVANA_FUNDACION != 0 { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial };
+                Ok(CaravanaEnBatalla { id, carros: (v & !CARAVANA_FUNDACION) as usize, lado: Lado::Defensor, clase })
+            }).collect::<Result<_, ErrorFormato>>()?;
+            let punto = r.punto()?;
+            let modalidad = match r.u8()? {
+                0 => Modalidad::Disputa,
+                1 => Modalidad::Aguante,
+                _ => return Err(ErrorFormato("modalidad de caravana desconocida")),
+            };
+            Contexto::SaqueoCaravana { campamento, nivel, caravanas, punto, modalidad }
+        }
+        7 => {
+            let (tipo, id) = (r.u8()?, r.u64()?);
+            let estructura = match tipo {
+                0 => EstructuraOcupable::Extractor(id),
+                1 => EstructuraOcupable::Aldea(id),
+                2 => EstructuraOcupable::Atalaya(id),
+                _ => return Err(ErrorFormato("tipo de estructura ocupable desconocido")),
+            };
+            Contexto::IntentoOcupacion { estructura, nivel: r.u32()?, nivel_plaza: r.u32()?, gravedad: r.u8()?, punto: r.punto()? }
+        }
+        8 => {
+            let (tipo, id) = (r.u8()?, r.u64()?);
+            let estructura = match tipo {
+                0 => EstructuraOcupable::Extractor(id),
+                1 => EstructuraOcupable::Aldea(id),
+                2 => EstructuraOcupable::Atalaya(id),
+                _ => return Err(ErrorFormato("tipo de estructura ocupable desconocido")),
+            };
+            Contexto::ContraRebeldes { estructura, nivel: r.u32()?, nivel_plaza: r.u32()?, gravedad: r.u8()?, punto: r.punto()?, recuperacion: r.bool()? }
         }
         _ => return Err(ErrorFormato("contexto de batalla desconocido")),
     })

@@ -447,6 +447,8 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert_eq!(codigo(&n.aplicar_en(t, pol("p2", "comercio_abierto", Cargo::MaestroObras))), rechazos::POLITICA_FUERA_DE_POOL);
     assert!(n.aplicar_en(t, pol("p3", "via_rapida", Cargo::MaestroObras)).aceptada());
     assert_eq!(codigo(&n.aplicar_en(t, pol("p4", "via_rapida", Cargo::MaestroObras))), rechazos::POLITICA_YA_ACTIVA);
+    // Tampoco la activa otro cargo: el Gobernador no puede activar la que ya tiene el Maestro de Obras.
+    assert_eq!(codigo(&n.aplicar_en(t, pol("p4b", "via_rapida", Cargo::Gobernador))), rechazos::POLITICA_YA_ACTIVA);
     assert_eq!(codigo(&n.aplicar_en(t, pol("p5", "postura_defensiva", Cargo::MaestroObras))), rechazos::POLITICA_SIN_SLOT);
     assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
     // Caduca sola a su hora exacta (150 min de la duración por defecto), con su cita en la cola.
@@ -544,8 +546,8 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     let de = |codigo: &str| hechos.iter().filter(|e| e.codigo == codigo).copied().collect::<Vec<_>>();
     assert_eq!(de("asentamiento.ruinas")[0].facciones, vec![1]);
     let disperso = de("bandidos.campamento_disperso");
-    // Sus diez campamentos de bandidos (`porPlaza`, 2026-11-02) se dispersan con ella.
-    let por_plaza = n.estado().reglas.economia.combate.bandidos.por_plaza as usize;
+    // Sus diez campamentos de bandidos (`porPlaza`, 2026-11-02) y los tres fundacionales (Orden_Publico §7.1) se dispersan con ella.
+    let por_plaza = n.estado().reglas.economia.combate.bandidos.por_plaza as usize + 3;
     assert!(disperso.len() == por_plaza && disperso.iter().all(|d| d.facciones == vec![1] && d.dato("asentamientoArruinado") == Some(id as i64)), "sus campamentos de bandidos se dispersan: {disperso:?}");
     let derrota = de("faccion.derrotada");
     assert!(derrota.len() == 1 && derrota[0].facciones == vec![1], "{derrota:?}");
@@ -588,7 +590,7 @@ fn estado_con_una_plaza() -> Estado {
     let eco = &s.reglas.economia.datos;
     let economia = asentamiento::asentamiento::Asentamiento::fundar(eco, 0, &eco.materiales_iniciales, eco.viviendas_iniciales);
     let urbe = nucleo::urbanismo::Urbe::fundar(&s.reglas.economia, 7, 1);
-    s.asentamientos.insert(1, nucleo::Asentamiento { id: 1, faccion: 1, posicion: Punto::new(1000, 2000), fundado_en: 0, radio: 6_000, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: true, fundadores: Vec::new(), forja: nucleo::Forja::de_partida(&s.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
+    s.asentamientos.insert(1, nucleo::Asentamiento { id: 1, faccion: 1, posicion: Punto::new(1000, 2000), fundado_en: 0, radio: 6_000, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: true, fundadores: Vec::new(), forja: nucleo::Forja::de_partida(&s.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
     s
 }
 
@@ -1074,7 +1076,7 @@ fn las_citas_de_fin_viajan_en_la_foto_y_cambian_el_hash() {
     let reglas = Reglas::default();
     let base = estado_con_una_plaza();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN86");
     let con = |carga: Carga, prioridad: u8, en: Instante| {
         let mut s = Estado::deserializar(&bytes, &reglas, "h").unwrap();
         let clave = s.generaciones.clave(1);
@@ -1257,4 +1259,52 @@ fn quitar_de_la_cola_una_mejora_deja_el_edificio_en_pie_con_su_pieza_y_devuelve_
     assert_eq!(n.economia(id).unwrap().almacen.cantidad(Recurso::Madera), madera, "devuelve lo pagado");
     assert!(n.estado().asentamientos[&id].urbe.ciudad().pieza(granero).is_some(), "su pieza sigue ocupando suelo");
     assert!(eventos(&n, "construccion.desencolada").is_empty(), "no se anuncia como un edificio que se va");
+}
+
+/// El orden público de la plaza en la proyección (2026-12-13): quien está dentro lo trae entero (efectivo, hacia dónde va, tramo, factores y los factores del tramo); desde fuera, ni
+/// la ficha ni la plaza propia de otro héroe de la Facción llevan nada del orden.
+#[test]
+fn el_orden_publico_viaja_dentro_de_la_plaza_y_no_desde_fuera() {
+    use nucleo::proyeccion::propios::{proyectar, Espectador};
+    let m = con_mundo!();
+    let (mut n, id) = plaza_quieta(m, 0);
+    let gobernador = comun::gobernador_de_oficio(&mut n, "ana", id);
+    let r = n.aplicar_en(0, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "presion_fiscal".into(), cargo: Cargo::Tesorero }));
+    assert!(r.aceptada(), "{r:?}");
+    n.avanzar_hasta(2 * MIN);
+    let o = nucleo::proyeccion::interior::asentamiento(&n, id).expect("existe").orden_publico.expect("dentro, el orden viaja");
+    let eco = n.economia(id).unwrap();
+    assert_eq!((o.efectivo, o.hacia, o.sin_tope_de_comida, o.estado.as_str()), (eco.orden.efectivo, 10_000, 10_000, "normalidad"));
+    assert_eq!(o.sin_incidentes, 10_000, "sin campamentos, igual que hacia");
+    assert_eq!(o.factores.iter().map(|f| (f.id.as_str(), f.puntos)).collect::<Vec<_>>(), vec![("politica:presion_fiscal", -20_000)]);
+    assert_eq!((o.guarnicion, o.guarnicion_requerida, o.factor_produccion, o.factor_demografico), (eco.orden.calculo.guarnicion, eco.orden.calculo.requerida, 1_000_000, 1_000_000));
+    for quien in [Espectador::Heroe(None), Espectador::Heroe(Some(gobernador))] {
+        for (_, _, cuerpo) in proyectar(&n, quien, nucleo::Clase::Asentamiento, id).existen {
+            let contrato::v1::entidad::Cuerpo::Asentamiento(a) = cuerpo else { panic!("se esperaba la plaza") };
+            assert!(a.orden_publico.is_none(), "desde fuera no viaja nada del orden");
+        }
+    }
+}
+
+/// Al cruzar un umbral del medidor se avisa `orden.tramo_cambio` una sola vez, con el índice del tramo de antes y el de ahora; mientras el tramo no cambia, no se avisa. Con la Presión Fiscal
+/// (−20) el objetivo es 10 y el efectivo baja 0,1 por minuto desde 30: pasa de normalidad (desde 20) a tensión (desde −10) en el minuto 101.
+#[test]
+fn el_cambio_de_tramo_del_orden_se_avisa_una_sola_vez_a_quien_esta_dentro_y_a_los_cargos() {
+    let m = con_mundo!();
+    let (mut n, id) = plaza_quieta(m, 0);
+    let gobernador = comun::gobernador_de_oficio(&mut n, "ana", id);
+    let r = n.aplicar_en(0, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "presion_fiscal".into(), cargo: Cargo::Tesorero }));
+    assert!(r.aceptada(), "{r:?}");
+    n.avanzar_hasta(100 * MIN);
+    assert_eq!(n.economia(id).unwrap().orden.efectivo, 20_000, "justo en el umbral sigue en normalidad");
+    assert!(eventos(&n, "orden.tramo_cambio").is_empty(), "sin cruzar el umbral no se avisa");
+    n.avanzar_hasta(140 * MIN);
+    assert!(n.economia(id).unwrap().orden.efectivo < 20_000);
+    let hechos = eventos(&n, "orden.tramo_cambio");
+    assert_eq!(hechos.len(), 1, "una sola vez: {hechos:?}");
+    let (en, plazas, datos) = &hechos[0];
+    assert_eq!((en / MIN, plazas.clone()), (101, vec![id]));
+    assert_eq!((dato(datos, "plaza"), dato(datos, "antes"), dato(datos, "ahora")), (Some(id as i64), Some(2), Some(3)));
+    let aviso = n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|e| e.codigo == "orden.tramo_cambio").unwrap();
+    assert!(aviso.heroes.contains(&gobernador), "el titular de un cargo lo oye aunque esté fuera: {:?}", aviso.heroes);
 }

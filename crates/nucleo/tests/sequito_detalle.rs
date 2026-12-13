@@ -7,7 +7,7 @@ mod comun;
 use comun::mercenarios as mc;
 use comun::real::{fundar, sitio_rico, M};
 use contrato::v1::{self as pb, entidad::Cuerpo};
-use mercenarios::{Objetivo, Trabajo};
+use mercenarios::Trabajo;
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::Controlador;
@@ -51,7 +51,7 @@ impl E {
         mc::residir_en(&mut n, rey, plaza);
         let (cmd, otro) = (mc::firmante(&mut n, "cmd", 1, 0, mc::ORO, Controlador::Humano), mc::firmante(&mut n, "otro", 1, 0, mc::ORO, Controlador::Humano));
         let cedido = mc::mercenario_ofrecido(&mut n, "bot-1", 0);
-        assert!(mc::contratar(&mut n, rey, cedido, Trabajo::Permanente, Objetivo::Faccion(1), None, Some(plaza)).aceptada());
+        assert!(mc::contratar(&mut n, rey, cedido, Trabajo::Permanente, None, Some(plaza)).aceptada());
         mc::ok(&mut n, "rey", Comando::ProponerCesion { heroe: rey, mercenario: cedido, a: cmd });
         mc::ok(&mut n, "cmd", Comando::ResponderCesion { heroe: cmd, mercenario: cedido, acepta: true });
         let personal = mc::mercenario_ofrecido(&mut n, "bot-2", 0);
@@ -61,7 +61,7 @@ impl E {
         let (mut n, _dir) = mc::retocado(m, &n, |s| {
             s.contratos.mando.insert(cmd, 1_620);
         });
-        assert!(mc::contratar(&mut n, cmd, personal, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(1), None).aceptada());
+        assert!(mc::contratar(&mut n, cmd, personal, Trabajo::ServicioPersonal, Some(1), None).aceptada());
         E { n, rey, plaza, cmd, otro, personal, cedido, _dir }
     }
 
@@ -87,8 +87,9 @@ impl E {
 }
 
 /// ¿Lleva el contrato algo de lo que solo ve el comandante?
+/// Lo que solo ve el comandante. Dónde está (`ubicacion`) no: va también en `Asentamiento.contratos` (2026-12-12).
 fn con_detalle(c: &pb::Contrato) -> bool {
-    !c.escuadras.is_empty() || c.liderazgo.is_some() || c.ubicacion.is_some() || c.equipamiento.is_some()
+    !c.escuadras.is_empty() || c.liderazgo.is_some() || c.equipamiento.is_some()
 }
 
 #[test]

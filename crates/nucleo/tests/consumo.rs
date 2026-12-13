@@ -263,7 +263,7 @@ fn la_plaza_enseña_lo_que_rinde_su_extraccion_con_todos() {
     };
     let (n, a) = plaza_con_guarnicion(m);
     let p = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap();
-    let (eco, datos) = (&n.estado().asentamientos[&a].economia, &n.estado().reglas.economia.datos);
+    let eco = &n.estado().asentamientos[&a].economia;
     let con_todos = p.extraccion_con_todos.clone().unwrap();
     let ratio = p.mano_de_obra.clone().unwrap().ratio_pesants;
     let mut vistos = 0;

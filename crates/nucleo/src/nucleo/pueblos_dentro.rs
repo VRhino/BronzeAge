@@ -59,6 +59,9 @@ impl Nucleo {
         if !pu.activo() {
             return Err(rechazo(rechazos::PUEBLO_NO_ESTA_ACTIVO, "el pueblo aún es una obra".into()));
         }
+        if pu.ocupado() {
+            return Err(rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "los rebeldes ocupan el pueblo".into()));
+        }
         self.autorizar_heroe(p, heroe, false)?;
         let h = self.heroe(heroe).expect("existe");
         if !p.admin {
@@ -85,6 +88,9 @@ impl Nucleo {
         let (madre, pu) = self.pueblo(pueblo).ok_or_else(|| rechazo(rechazos::PUEBLO_DESCONOCIDO, ids::pueblo(pueblo)))?;
         if !pu.activo() {
             return Err(rechazo(rechazos::PUEBLO_NO_ESTA_ACTIVO, "el pueblo aún es una obra".into()));
+        }
+        if pu.ocupado() {
+            return Err(rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "los rebeldes ocupan el pueblo".into()));
         }
         self.autorizar_heroe(p, heroe, false)?;
         let puerta = self.posicion_de_pueblo(pueblo).ok_or_else(|| rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado".into()))?;

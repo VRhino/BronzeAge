@@ -359,7 +359,20 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// acuerdos comerciales entre Facciones y su propuesta. BAN76 y anteriores ya no se leen.
 /// BAN78: BAN77 con el instante de «volver a la base» del héroe, la mejora en cola de un edificio y el catálogo de misiones únicas de la partida
 /// (2026-12-11, entrada 91). BAN77 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN78";
+/// BAN79: BAN78 con las llamadas a casa de las caravanas comerciales sin contestar (`EstadoComercio::llamadas`: por cada caravana adjunta, quién la llamó y cuándo vence la
+/// pregunta al Líder) y las fundaciones pendientes de mudanza (`EstadoFundacion::pendientes`, tras los fondos de refundación: por columna, el plazo y la respuesta de cada
+/// fundador que reside en una plaza), con sus plazos `SucesoMilitar::{CaducaLlamada, VenceMudanza}` en la cola (2026-12-11). `Asentamiento::fundadores` ya no se vacía al mudarse.
+/// BAN78 y anteriores ya no se leen.
+/// BAN80: BAN79 con los mercenarios sin orden (2026-12-12): `Trabajo` pasa a temporal, permanente y servicio personal; `TipoOrden` sin «ir a»; la orden ya no lleva `contra`; el
+/// objetivo ya no puede ser un punto; las medallas ya no llevan Asaltante. BAN79 y anteriores ya no se leen.
+/// BAN81: BAN80 con la caravana en taller (2026-12-12): `EstadoCaravana` gana `EnTaller` (8).
+/// BAN83: BAN82 con el héroe que propuso cada trueque (2026-12-12, al final de cada acuerdo). BAN82 y anteriores ya no se leen.
+/// BAN84: BAN83 con el orden público de cada plaza (2026-12-13: efectivo, minutos seguidos bien alimentada y su último cálculo, en la economía) y `conquistada_hasta` tras
+/// `protegida_hasta`. BAN83 y anteriores ya no se leen.
+/// BAN85: BAN84 con la fase 2 del orden público (2026-12-13): origen fundacional y de descontento y último saqueo de cada campamento, plazos de descontento por plaza,
+/// protección de la caravana saqueada, `sin_incidentes` en el cálculo del orden y el contexto de batalla del saqueo. BAN84 y anteriores ya no se leen.
+/// BAN86: BAN85 con la fase 3 del orden público (2026-12-13): el incidente (resistencia u ocupación) de cada pueblo y avanzada. BAN85 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN86";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -595,6 +608,8 @@ pub struct Asentamiento {
     pub urbe: Urbe,
     /// Inatacable hasta este instante (`OCUPACION.proteccionMinutos` tras una conquista): un asedio no se admite mientras `ahora < protegida_hasta`.
     pub protegida_hasta: Option<Instante>,
+    /// El factor `conquista` del orden público dura hasta este instante (lo mismo que la protección tras una conquista, pero la protección también se pone al fundar y se quita antes si hace falta).
+    pub conquistada_hasta: Option<Instante>,
     /// Ocupada hasta este instante (`OCUPACION.duracionMinutos`): su recaudación y su crecimiento valen el `factorRecaudacion` y el `factorCrecimiento` de la
     /// ocupación y su mantenimiento está congelado (`economia.ocupado`). Un evento de la cola la levanta.
     pub ocupada_hasta: Option<Instante>,
@@ -618,8 +633,8 @@ pub struct Asentamiento {
     pub almacen_cerrado_a_ciudadanos: bool,
     /// El Gobernador o un General cerró a los ciudadanos que no residen en ella el reclutar escuadras nuevas (`cerrarReclutamientoACiudadanos`, 2026-11-10; BAN61): solo reponen.
     pub reclutamiento_cerrado_a_ciudadanos: bool,
-    /// `heroesFundadoresIds` (5H, 5B-9): quienes la fundaron y siguen residiendo en ella, en su orden (el Líder primero). Quien se muda deja de serlo y la conquista la deja sin ninguno, como en
-    /// el TypeScript; el traslado de una Facción no los toca (la plaza se va con ellos).
+    /// `heroesFundadoresIds` (5H, 5B-9): quienes la fundaron, en su orden (el Líder primero), residan en ella o no: desde el 2026-12-11 «fundador» es solo un título y mudarse no lo quita. La
+    /// conquista la deja sin ninguno; el traslado de una Facción no los toca (la plaza se va con ellos).
     pub fundadores: Vec<u64>,
     /// La forja de su Armería para los de fuera y el fondo de su impuesto (Heroe_Y_Tropa §4.6; el fondo, Mercenarios_Por_Contrato §5.1).
     pub forja: Forja,
@@ -837,6 +852,16 @@ pub enum SucesoCombate {
     /// Acaba la obra de una avanzada (la entidad es `entidad_obra_de_avanzada`): en ese instante exacto la avanzada pasa a operativa, sube de etapa o sale de sus
     /// ruinas. Prioridad 1 ([`PRIO_FIN_DE_OBRAS`]), como el fin de cualquier obra de la plaza.
     FinObraAvanzada,
+    /// Toca que la plaza (la entidad es `entidad_descontento`) tenga otro campamento de bandidos de descontento (Orden_Publico §7.2). Prioridad 7.
+    DescontentoAparece,
+    /// Toca dispersar campamentos de descontento de la plaza (la entidad es `entidad_descontento`), uno o todos (Orden_Publico §7.4). Prioridad 7.
+    DescontentoDispersa,
+    /// Toca una resistencia nueva o retirar una de la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §9). Prioridad 7.
+    ResistenciaToca,
+    /// Toca un intento de ocupación rebelde en la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §10). Prioridad 7.
+    OcupacionToca,
+    /// Toca liberar una ocupación de la plaza por recuperación administrativa (la entidad es `entidad_incidentes`) (Orden_Publico §10). Prioridad 7.
+    LiberacionToca,
 }
 
 impl SucesoCombate {
@@ -850,6 +875,11 @@ impl SucesoCombate {
             SucesoCombate::FinInvulnerabilidad => 5,
             SucesoCombate::ReponeAvanzada => 6,
             SucesoCombate::FinObraAvanzada => 7,
+            SucesoCombate::DescontentoAparece => 8,
+            SucesoCombate::DescontentoDispersa => 9,
+            SucesoCombate::ResistenciaToca => 10,
+            SucesoCombate::OcupacionToca => 11,
+            SucesoCombate::LiberacionToca => 12,
         });
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -862,6 +892,11 @@ impl SucesoCombate {
             5 => SucesoCombate::FinInvulnerabilidad,
             6 => SucesoCombate::ReponeAvanzada,
             7 => SucesoCombate::FinObraAvanzada,
+            8 => SucesoCombate::DescontentoAparece,
+            9 => SucesoCombate::DescontentoDispersa,
+            10 => SucesoCombate::ResistenciaToca,
+            11 => SucesoCombate::OcupacionToca,
+            12 => SucesoCombate::LiberacionToca,
             _ => return Err(ErrorFormato("suceso de combate desconocido")),
         })
     }
@@ -880,10 +915,14 @@ pub enum SucesoMilitar {
     CaducaPeticion { columna: u64 },
     /// Caduca una petición de unión a una convocatoria (la entidad es `entidad_peticion_de_convocatoria(solicitante)`).
     CaducaPeticionDeConvocatoria { convocatoria: u64 },
+    /// Vence la pregunta al Líder sobre una caravana llamada a casa (la entidad es `entidad_caravana(caravana)`): si nadie contestó, se entrega (2026-12-11).
+    CaducaLlamada,
     /// La presa de la persecución de la columna (la entidad del evento) sale del alcance de vista de quien la persigue (Movimiento_Ejercitos §7): la
     /// persecución se cancela. Es el primer instante, plan contra plan, en que la distancia pasa de `alcanceDeVista`; se reprograma cada vez que
     /// cualquiera de las dos cambia de plan. `presa_generacion` es la de la presa al calcularlo (se compara al vencer).
     PresaFueraDeVista { presa: u64, presa_generacion: u32 },
+    /// Vence el plazo de la fundación pendiente de mudanza de la columna (la entidad es `entidad_fundacion_pendiente`): funda con lo contestado hasta ahora.
+    VenceMudanza,
 }
 
 impl SucesoMilitar {
@@ -904,6 +943,8 @@ impl SucesoMilitar {
                 w.u64(presa);
                 w.u32(presa_generacion);
             }
+            SucesoMilitar::CaducaLlamada => w.u8(5),
+            SucesoMilitar::VenceMudanza => w.u8(6),
         }
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -913,6 +954,8 @@ impl SucesoMilitar {
             2 => SucesoMilitar::CaducaPeticion { columna: r.u64()? },
             3 => SucesoMilitar::CaducaPeticionDeConvocatoria { convocatoria: r.u64()? },
             4 => SucesoMilitar::PresaFueraDeVista { presa: r.u64()?, presa_generacion: r.u32()? },
+            5 => SucesoMilitar::CaducaLlamada,
+            6 => SucesoMilitar::VenceMudanza,
             _ => return Err(ErrorFormato("suceso militar desconocido")),
         })
     }
@@ -1334,6 +1377,12 @@ impl Estado {
         self.militar.heroes.get(&heroe)?.columna
     }
 
+    /// La columna a la que va adjunta la caravana, si puede contestar a su llamada a casa: la caravana va `adjunta` y la columna no está apartada por una batalla.
+    pub fn columna_de_llamada(&self, caravana: u64) -> Option<u64> {
+        let k = self.comercio.caravana(caravana).filter(|k| k.estado == comercio::caravana::EstadoCaravana::Adjunta)?;
+        self.ejercitos.iter().find(|(_, e)| e.caravanas_adjuntas.contains(&k.id) && !e.en_batalla).map(|(&id, _)| id)
+    }
+
     /// La clase de la relación **activa** entre dos Facciones, en cualquier sentido (5D: la de `politica`, con su índice por par: O(log n)).
     pub fn relacion(&self, a: u32, b: u32) -> Option<Relacion> {
         self.politica.relaciones.activa_entre(a, b).map(|r| match r.tipo {
@@ -1433,6 +1482,7 @@ impl Estado {
             codec_economia::escribir(&mut w, &a.economia);
             codec_ciudad::escribir(&mut w, a.urbe.ciudad());
             w.opt_i64(a.protegida_hasta);
+            w.opt_i64(a.conquistada_hasta);
             w.opt_i64(a.ocupada_hasta);
             w.opt_u64(a.puerta.cerrada_a.map(|g| u64::from(g.bits())));
             w.u64(a.puerta.vetados.len() as u64);
@@ -1615,10 +1665,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN78`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN86`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN78): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN86): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1679,7 +1729,7 @@ impl Estado {
             let version = r.u64()?;
             let economia = codec_economia::leer(&mut r)?;
             let urbe = Urbe::desde_ciudad(codec_ciudad::leer(&mut r, asentamiento::recintos::proyeccion(&economia.recintos))?);
-            let (protegida_hasta, ocupada_hasta) = (r.opt_i64()?, r.opt_i64()?);
+            let (protegida_hasta, conquistada_hasta, ocupada_hasta) = (r.opt_i64()?, r.opt_i64()?, r.opt_i64()?);
             let cerrada_a = r.opt_u64()?.map(|b| politica::Grupos::desde_bits(b as u8));
             let mut vetados = BTreeSet::new();
             for _ in 0..r.cuenta()? {
@@ -1704,7 +1754,7 @@ impl Estado {
             for n in economia.pueblos.iter().filter_map(|p| p.nodo()) {
                 s.nodos_reclamados.insert(n, id);
             }
-            s.asentamientos.insert(id, Asentamiento { id, faccion, posicion, fundado_en, radio, parcelas, version, economia, urbe, protegida_hasta, ocupada_hasta, puerta, cargos, nombre, capital_de, de_la_faccion_desde, resto_tributo, permite_reabastecer_aliados, almacen_cerrado_a_ciudadanos, reclutamiento_cerrado_a_ciudadanos, fundadores, forja, estilo });
+            s.asentamientos.insert(id, Asentamiento { id, faccion, posicion, fundado_en, radio, parcelas, version, economia, urbe, protegida_hasta, conquistada_hasta, ocupada_hasta, puerta, cargos, nombre, capital_de, de_la_faccion_desde, resto_tributo, permite_reabastecer_aliados, almacen_cerrado_a_ciudadanos, reclutamiento_cerrado_a_ciudadanos, fundadores, forja, estilo });
         }
         for _ in 0..r.cuenta()? {
             let nodo = r.u32()?;

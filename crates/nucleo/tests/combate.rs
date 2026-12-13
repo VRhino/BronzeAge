@@ -488,19 +488,22 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     use nucleo::{CampamentoBandidos, GuarnicionDePueblo, OrigenBandidos, Reglas};
     let reglas = Reglas::default();
     let mut base = nucleo::Estado::nuevo(reglas.clone(), "h".into(), 1, 0);
-    base.combate.bandidos.insert(1, CampamentoBandidos { id: 1, posicion: Punto::new(10, 20), nivel: 2, origen: OrigenBandidos::Plaza(4), bosque: Some(3) });
-    base.combate.bandidos.insert(2, CampamentoBandidos { id: 2, posicion: Punto::new(-10, 20), nivel: 3, origen: OrigenBandidos::Anillo(1), bosque: None });
-    base.combate.bandidos.insert(3, CampamentoBandidos { id: 3, posicion: Punto::new(0, 0), nivel: 1, origen: OrigenBandidos::Veta(5), bosque: None });
-    base.combate.bandidos.insert(4, CampamentoBandidos { id: 4, posicion: Punto::new(1, 1), nivel: 1, origen: OrigenBandidos::Admin, bosque: None });
-    base.combate.siguiente_bandidos = 5;
+    base.combate.bandidos.insert(1, CampamentoBandidos { id: 1, posicion: Punto::new(10, 20), nivel: 2, origen: OrigenBandidos::Plaza(4), bosque: Some(3), ultimo_saqueo: Some(8_000) });
+    base.combate.bandidos.insert(2, CampamentoBandidos { id: 2, posicion: Punto::new(-10, 20), nivel: 3, origen: OrigenBandidos::Anillo(1), bosque: None, ultimo_saqueo: None });
+    base.combate.bandidos.insert(3, CampamentoBandidos { id: 3, posicion: Punto::new(0, 0), nivel: 1, origen: OrigenBandidos::Veta(5), bosque: None, ultimo_saqueo: None });
+    base.combate.bandidos.insert(4, CampamentoBandidos { id: 4, posicion: Punto::new(1, 1), nivel: 1, origen: OrigenBandidos::Admin, bosque: None, ultimo_saqueo: None });
+    base.combate.bandidos.insert(5, CampamentoBandidos { id: 5, posicion: Punto::new(2, 2), nivel: 1, origen: OrigenBandidos::Fundacional(4), bosque: None, ultimo_saqueo: None });
+    base.combate.bandidos.insert(6, CampamentoBandidos { id: 6, posicion: Punto::new(3, 3), nivel: 1, origen: OrigenBandidos::Descontento(4), bosque: None, ultimo_saqueo: None });
+    base.combate.siguiente_bandidos = 7;
     base.combate.reaparecen.insert(4, 3_600_000);
     base.combate.anillos.insert(1, 600_000);
     base.combate.guarniciones.insert(9, GuarnicionDePueblo { escuadra: combate::pueblo::guarnicion_de_serie(&mc(), 12, false, 0), repone_en: Some(7_000) });
     base.combate.destruidos.insert(6, vec![100, 200]);
+    base.combate.descontento.insert(4, nucleo::PlazosDeDescontento { ancla: Some(1_000), reintento_en: Some(2_000), aparece_en: Some(3_000), dispersa_en: Some(4_000) });
     base.combate.encuentros.insert((1, 2), vec![300, 400]);
     base.combate.encuentros.insert((2, 5), vec![500]);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN86");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -511,10 +514,18 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
         ("nivel", Box::new(|c| c.bandidos.get_mut(&1).unwrap().nivel = 3)),
         ("origen", Box::new(|c| c.bandidos.get_mut(&1).unwrap().origen = OrigenBandidos::Plaza(5))),
         ("bosque", Box::new(|c| c.bandidos.get_mut(&1).unwrap().bosque = None)),
+        ("último saqueo", Box::new(|c| c.bandidos.get_mut(&1).unwrap().ultimo_saqueo = None)),
         ("un campamento menos", Box::new(|c| drop(c.bandidos.remove(&4)))),
-        ("contador de ids", Box::new(|c| c.siguiente_bandidos = 6)),
+        ("origen interior", Box::new(|c| c.bandidos.get_mut(&5).unwrap().origen = OrigenBandidos::Descontento(4))),
+        ("plaza del origen interior", Box::new(|c| c.bandidos.get_mut(&6).unwrap().origen = OrigenBandidos::Descontento(5))),
+        ("contador de ids", Box::new(|c| c.siguiente_bandidos = 8)),
         ("reaparición de la plaza", Box::new(|c| c.reaparecen.insert(4, 3_600_001).map(drop).unwrap())),
         ("cita del anillo", Box::new(|c| c.anillos.insert(1, 600_001).map(drop).unwrap())),
+        ("ancla de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().ancla = None)),
+        ("reintento de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().reintento_en = None)),
+        ("cita de aparición de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().aparece_en = None)),
+        ("cita de dispersión de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().dispersa_en = None)),
+        ("plazos de descontento de otra plaza", Box::new(|c| drop(c.descontento.remove(&4)))),
         ("guarnición del pueblo", Box::new(|c| c.guarniciones.get_mut(&9).unwrap().escuadra.cantidad -= 1)),
         ("reposición de la guarnición", Box::new(|c| c.guarniciones.get_mut(&9).unwrap().repone_en = None)),
         ("héroe que destruyó", Box::new(|c| c.destruidos.get_mut(&6).unwrap().push(300))),
@@ -528,13 +539,13 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     }
     // Una carga nueva de la cola va y vuelve.
     let mut con_cola = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
-    for (i, s) in [nucleo::SucesoCombate::BandidosDeLaPlaza, nucleo::SucesoCombate::BandidosDelAnillo, nucleo::SucesoCombate::FinProteccion, nucleo::SucesoCombate::FinOcupacion, nucleo::SucesoCombate::ReponeGuarnicion].into_iter().enumerate() {
+    for (i, s) in [nucleo::SucesoCombate::BandidosDeLaPlaza, nucleo::SucesoCombate::BandidosDelAnillo, nucleo::SucesoCombate::FinProteccion, nucleo::SucesoCombate::FinOcupacion, nucleo::SucesoCombate::ReponeGuarnicion, nucleo::SucesoCombate::DescontentoAparece, nucleo::SucesoCombate::DescontentoDispersa].into_iter().enumerate() {
         con_cola.cola.programar(100 + i as i64, nucleo::PRIO_BANDIDOS, con_cola.generaciones.clave(i as u64 + 1), nucleo::Carga::Combate(s));
     }
     let bytes = con_cola.serializar();
     let otra = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(otra.serializar(), bytes);
-    assert_eq!(otra.cola.len(), 5);
+    assert_eq!(otra.cola.len(), 7);
 }
 
 // ═════════════════════════════ El mundo real ═════════════════════════════
@@ -550,6 +561,8 @@ use rutas::Rutas;
 use std::sync::Arc;
 
 const HORA: Instante = 60 * MIN;
+/// La convocatoria de 30 s con la que empieza un saqueo (`ORDEN_PUBLICO.saqueo`, Orden_Publico §8.2): la caravana se para y, al acabar, se decide.
+const CONVOCATORIA: Instante = 30_000;
 const DIA: Instante = 24 * HORA;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
@@ -696,17 +709,12 @@ fn montar(m: &M, semilla: u64, con_mercado: bool) -> Esc {
     montar_sobre(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado)
 }
 
-/// Como [`montar`], con la plaza B junto al campamento 3, lejos de la A: un camino largo entre las dos, fuera de toda zona a mitad.
-fn montar_lejos(m: &M, semilla: u64, con_mercado: bool) -> Esc {
-    montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 3, 2)
-}
-
 /// Como [`montar`], con la plaza B de la misma Facción que la A (una caravana sin encargo solo va a plazas de su Facción).
 fn montar_hermanas(m: &M, semilla: u64, con_mercado: bool) -> Esc {
     montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 0, 1)
 }
 
-/// Como [`montar_lejos`], con la plaza B de la misma Facción que la A.
+/// Como [`montar`], con la plaza B junto al campamento 3, lejos de la A (un camino largo entre las dos, fuera de toda zona a mitad), y de la misma Facción que la A.
 fn montar_hermanas_lejos(m: &M, semilla: u64, con_mercado: bool) -> Esc {
     montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 3, 1)
 }
@@ -980,6 +988,7 @@ impl Esc {
             self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });
         }
+        self.ok(actor, Comando::TerminarCaravana { caravana: id });
         id
     }
     /// Prepara la caravana de A hacia B con 100 de cobre y avanza hasta que sale. Devuelve el instante de salida.
@@ -1009,7 +1018,9 @@ fn una_caravana_atacada_dentro_de_su_zona_es_un_aguante_pierde_el_70_por_ciento_
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     let t0 = e.lanzar(ca);
     e.n.avanzar_hasta(t0);
     // En el instante de salir está en la puerta de su plaza: zona del dueño.
@@ -1463,7 +1474,7 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     let lejos = ca.iter().map(|c| c.posicion.dist(pa)).max().unwrap();
     println!("el más lejano de los diez de as-{a} está a {} u de la plaza", lejos / 1_000);
     let apariciones = hechos(&e.n, "bandidos.campamento_aparece");
-    assert_eq!(apariciones.iter().filter(|h| h.2 == vec![a]).count(), por_plaza);
+    assert_eq!(apariciones.iter().filter(|h| h.2 == vec![a]).count(), por_plaza + 3, "los diez exteriores y los tres fundacionales");
     assert!(ca.iter().all(|c| apariciones.iter().any(|h| h.2 == vec![a] && dato(h, "campamento") == c.id as i64 && dato(h, "nivel") == c.nivel as i64)));
     assert!(de_combate_pendientes(&e.n).is_empty(), "plazas y anillos satisfechos: no queda ninguna cita pendiente");
     let cola0 = e.n.eventos_en_cola();
@@ -1496,8 +1507,106 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     assert!(e.n.estado().combate.reaparecen.get(&a).is_none());
     assert_eq!(reaparece(&e.n), None);
     let tiempos: Vec<i64> = hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![a]).map(|h| h.0).collect();
-    assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza, 2, por_plaza + 2));
+    assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza + 3, 2, por_plaza + 5), "al fundar, los diez y los tres fundacionales; a las 2 h, los dos repuestos");
     assert!(de_combate_pendientes(&e.n).is_empty());
+}
+
+/// Orden_Publico §7.1: al fundar, tres campamentos de nivel 1 dentro de la zona, aparte de los diez de siempre; combatibles desde el inicio, sin reaparecer.
+#[test]
+fn al_fundar_la_plaza_recibe_tres_fundacionales_de_nivel_1_dentro_de_su_zona_que_se_atacan_y_no_reaparecen() {
+    use nucleo::OrigenBandidos::{Fundacional, Plaza};
+    let m = con_mundo!();
+    let mut e = montar(m, 7, false);
+    e.sin_proteccion();
+    let a = e.a;
+    let por_plaza = e.n.estado().reglas.economia.combate.bandidos.por_plaza as usize;
+    let de = |e: &Esc, origen| e.n.campamentos_de_bandidos().filter(|c| c.origen == origen).cloned().collect::<Vec<_>>();
+    let interiores = de(&e, Fundacional(a));
+    assert_eq!(interiores.len(), 3);
+    assert_eq!(de(&e, Plaza(a)).len(), por_plaza, "los diez exteriores siguen, y los interiores no cuentan entre ellos");
+    let pa = e.pos(a);
+    for c in &interiores {
+        assert!(c.nivel == 1 && c.bosque.is_none(), "{c:?}");
+        assert!(e.n.en_zona(a, c.posicion), "dentro de la zona de la plaza");
+        assert!(c.posicion.dist(pa) > 0);
+    }
+    assert!(interiores.iter().enumerate().all(|(i, x)| interiores[i + 1..].iter().all(|y| x.posicion.dist(y.posicion) > 5_000)), "repartidos, no apilados");
+    // La proyección dice qué son y de qué plaza: a quien ve el campamento en el mapa.
+    let proyectado = nucleo::proyeccion::propios::campamento_bandidos(&e.n, &interiores[0]);
+    assert_eq!((proyectado.origen(), proyectado.asentamiento_id.as_deref()), (contrato::v1::OrigenCampamento::OrigenFundacional, Some(nucleo::proyeccion::ids::asentamiento(a).as_str())));
+    let exterior = e.n.campamentos_de_bandidos().find(|c| c.origen == Plaza(a)).unwrap();
+    assert_eq!(nucleo::proyeccion::propios::campamento_bandidos(&e.n, exterior).origen(), contrato::v1::OrigenCampamento::NoEspecificado);
+    // Se atacan desde el principio, con el botín general (monedas del nivel, y recursos entre las 8 primeras del héroe), y al caer no reaparecen.
+    let tropas = [Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce];
+    let atacante = e.ejercito("gus", 3, interiores[0].posicion, &tropas);
+    assert!(e.atacar("gus", atacante.1, ObjetivoAtaque::Campamento(interiores[0].id), false).aceptada());
+    assert!(e.n.campamento_de_bandidos(interiores[0].id).is_none());
+    let destruido = hechos(&e.n, "combate.campamento_destruido");
+    let h = destruido.iter().find(|h| dato(h, "campamento") == interiores[0].id as i64).expect("el fundacional cae");
+    assert!(dato(h, "monedas") > 0 && dato(h, "madera") + dato(h, "piedra") + dato(h, "trigo") > 0, "{h:?}");
+    assert!(e.n.estado().combate.reaparecen.get(&a).is_none(), "no programa la oleada de los exteriores");
+    e.avanzar(3 * HORA);
+    assert_eq!((de(&e, Fundacional(a)).len(), de(&e, Plaza(a)).len()), (2, por_plaza));
+}
+
+/// Fuerza el cruce de la caravana de A con el primer fundacional de la plaza, que se pone a mano en un punto de su camino dentro (o fuera) de la zona de A y a ≥ 12 u de la plaza
+/// (técnica de `retocado`, que no reprograma al mover el campamento: lo que habría agendado `poner_bandidos` al nacer ahí). Con `retocar` se cambia además el estado antes (el origen
+/// del campamento, el orden de la plaza...). Devuelve cuántos saqueos hizo y lo que le queda de cobre a la caravana (llevaba 100 000).
+fn cruce_forzado(m: &'static M, espera: Instante, dentro: bool, retocar: impl FnOnce(&mut nucleo::Estado, u64, u64)) -> (usize, i64) {
+    let mut e = montar_hermanas(m, 7, true);
+    e.avanzar(espera);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 2);
+    e.lanzar(ca);
+    let (pa, t0) = (e.pos(a), e.n.ahora());
+    let (t, donde) = (t0..t0 + 2 * HORA).step_by(1_000).find_map(|t| e.n.caravana(ca).unwrap().plan.as_ref().unwrap().posicion_en(t).filter(|p| p.dist(pa) >= 12_000 && e.n.en_zona(a, *p) == dentro).map(|p| (t, p))).expect("un tramo del camino en ese lado de la zona");
+    let id = e.n.campamentos_de_bandidos().find(|c| c.origen == nucleo::OrigenBandidos::Fundacional(a)).unwrap().id;
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        s.combate.bandidos.get_mut(&id).unwrap().posicion = donde;
+        let (campamento, caravana) = (nucleo::entidad_bandidos(id), nucleo::entidad_caravana(ca));
+        let otra_generacion = s.generaciones.actual(caravana);
+        s.cola.programar(t, nucleo::PRIO_BANDIDOS, s.generaciones.clave(campamento), nucleo::Carga::Encuentro { otra: caravana, otra_generacion });
+        retocar(s, a, id);
+    });
+    e.n = n;
+    let version = e.n.version();
+    e.n.avanzar_hasta(t + CONVOCATORIA + 10_000);
+    let saqueos = e.n.cambios_desde(version).unwrap().flat_map(|c| c.eventos.iter()).filter(|h| h.codigo == "bandidos.caravana_saqueada" && h.dato("campamento") == Some(id as i64)).count();
+    (saqueos, lleva(&e.n, ca, Cobre))
+}
+
+/// Orden_Publico §7.1: un fundacional no saquea en sus primeras 24 h y, pasadas, roba con el tramo más suave (15 %).
+#[test]
+fn un_fundacional_no_saquea_en_sus_primeras_24_horas_y_despues_roba_el_15() {
+    let m = con_mundo!();
+    assert_eq!(cruce_forzado(m, 0, true, |_, _, _| {}), (0, 100_000), "recién fundada, el fundacional deja pasar a la caravana");
+    assert_eq!(cruce_forzado(m, DIA, true, |_, _, _| {}), (1, 85_000), "pasadas las 24 h roba el 15 %");
+}
+
+/// Orden_Publico §7.2 y §8.1: un campamento de descontento roba el porcentaje del tramo de orden de su plaza (15 / 20 / 25 / 30 %) y, con la plaza en −10 o más, no roba.
+#[test]
+fn un_campamento_de_descontento_roba_el_porcentaje_del_tramo_de_orden_de_su_plaza() {
+    let m = con_mundo!();
+    for (efectivo, restante) in [(-5_000, 100_000), (-15_000, 85_000), (-30_000, 80_000), (-50_000, 75_000), (-80_000, 70_000)] {
+        let r = cruce_forzado(m, 0, true, |s, a, id| {
+            s.combate.bandidos.get_mut(&id).unwrap().origen = nucleo::OrigenBandidos::Descontento(a);
+            s.asentamientos.get_mut(&a).unwrap().economia.orden.efectivo = efectivo;
+        });
+        assert_eq!(r, (usize::from(restante < 100_000), restante), "con el orden de la plaza en {efectivo}");
+    }
+}
+
+/// Orden_Publico §7.5: un interior solo saquea dentro de la zona de su plaza y un exterior no saquea dentro de ninguna zona.
+#[test]
+fn un_interior_saquea_dentro_de_su_zona_y_no_fuera_y_un_exterior_no_saquea_dentro_de_zonas() {
+    let m = con_mundo!();
+    let descontento = |s: &mut nucleo::Estado, a: u64, id: u64| {
+        s.combate.bandidos.get_mut(&id).unwrap().origen = nucleo::OrigenBandidos::Descontento(a);
+        s.asentamientos.get_mut(&a).unwrap().economia.orden.efectivo = -30_000;
+    };
+    assert_eq!(cruce_forzado(m, 0, true, descontento), (1, 80_000), "dentro de su zona");
+    assert_eq!(cruce_forzado(m, 0, false, descontento), (0, 100_000), "fuera de su zona");
+    assert_eq!(cruce_forzado(m, DIA, true, |s, _, id| s.combate.bandidos.get_mut(&id).unwrap().origen = nucleo::OrigenBandidos::Admin), (0, 100_000), "un exterior no saquea dentro de una zona");
 }
 
 #[test]
@@ -1619,7 +1728,7 @@ fn una_plaza_sin_bosque_libre_recibe_su_campamento_en_cuanto_se_libera_uno() {
     let nuevo = e.n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Plaza(espera)).max_by_key(|c| c.id).cloned().unwrap();
     assert_eq!((nuevo.bosque, nuevo.posicion), (libre.bosque, libre.posicion));
     // Todo pasa en el instante 0: los que tenía y el nuevo, cada uno con su aparición.
-    assert_eq!(hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![espera] && h.0 == t).count(), tenia + 1);
+    assert_eq!(hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![espera] && h.0 == t).count(), tenia + 1 + 3, "con los tres fundacionales de la plaza");
 }
 
 #[test]
@@ -1643,12 +1752,10 @@ fn nadie_inicia_un_combate_junto_a_un_campamento_de_mercenarios() {
     assert_eq!(e.rechazada("admin", Comando::ColocarBandidos { posicion: e.pos(a), nivel: 1 }), rechazos::BANDIDOS_SOBRE_UNA_ZONA);
 }
 
-/// Un campamento de bandidos de ese nivel en la ruta de la caravana, fuera de toda zona y antes de los que ya había ([`comun::tramo_libre`]). Devuelve su id y el instante exacto en que el plan de la
-/// caravana entra por primera vez a ≤ 7 u de él.
-fn bandidos_en_la_ruta(e: &mut Esc, caravana: u64, nivel: u8) -> (u64, Instante) {
-    // En el tramo del viaje fuera de toda zona y antes de los bandidos que ya hay (dónde caen depende del mundo).
-    let (desde, hasta) = comun::tramo_libre_de_la_caravana(&e.n, caravana).expect("un tramo del viaje fuera de toda zona y sin bandidos");
-    let donde = e.n.caravana(caravana).unwrap().plan.as_ref().unwrap().posicion_en(desde + (hasta - desde) * 6 / 10).unwrap();
+/// Un campamento de bandidos de ese nivel en la ruta de la caravana, a `parte` décimas de ese tramo `(desde, hasta)` del viaje fuera de toda zona y antes de los que ya había
+/// ([`comun::tramo_libre_de_la_caravana`]). Devuelve su id y el instante exacto en que el plan de la caravana entra por primera vez a ≤ 7 u de él.
+fn bandidos_en(e: &mut Esc, caravana: u64, nivel: u8, (desde, hasta): (Instante, Instante), parte: i64) -> (u64, Instante) {
+    let donde = e.n.caravana(caravana).unwrap().plan.as_ref().unwrap().posicion_en(desde + (hasta - desde) * parte / 10).unwrap();
     let id = e.ok("admin", Comando::ColocarBandidos { posicion: donde, nivel }).creadas[0];
     let radio = mc().bandidos.radio_ataque_caravana;
     let mut t = e.n.ahora();
@@ -1661,6 +1768,12 @@ fn bandidos_en_la_ruta(e: &mut Esc, caravana: u64, nivel: u8) -> (u64, Instante)
     (id, llegada)
 }
 
+/// Un campamento de bandidos de ese nivel al 60 % del tramo del viaje de la caravana fuera de toda zona y antes de los que ya había (dónde caen depende del mundo).
+fn bandidos_en_la_ruta(e: &mut Esc, caravana: u64, nivel: u8) -> (u64, Instante) {
+    let tramo = comun::tramo_libre_de_la_caravana(&e.n, caravana).expect("un tramo del viaje fuera de toda zona y sin bandidos");
+    bandidos_en(e, caravana, nivel, tramo, 6)
+}
+
 #[test]
 /// La escolta que vence a los bandidos que la acosan los destruye (2026-11-06, pedido del autor): su botín: los recursos, para la caravana, y las monedas, para el héroe de la escolta; la escolta sufre el 5 %.
 fn una_escolta_que_gana_el_acoso_destruye_el_campamento_y_su_botin_viaja_en_la_caravana() {
@@ -1670,18 +1783,21 @@ fn una_escolta_que_gana_el_acoso_destruye_el_campamento_y_su_botin_viaja_en_la_c
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let escolta: Vec<u64> = [(Tropa::ArquerosCompuesto, 12), (Tropa::EspadachinesBronce, 12)].iter().map(|&(t, cantidad)| e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: t, cantidad }).creadas[0]).collect();
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: escolta.clone() });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     e.lanzar(ca);
     let en_la_caravana = |e: &Esc, r| e.n.caravana(ca).unwrap().contenido.get(&r).copied().unwrap_or(0);
     let antes = [Madera, Piedra, Trigo, Oro].map(|r| en_la_caravana(&e, r));
     let monedas0 = e.n.heroe(carla).unwrap().heroe.monedas;
     let (b1, llegada) = bandidos_en_la_ruta(&mut e, ca, 1);
-    e.n.avanzar_hasta(llegada + 1_000);
+    e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
     let suyos = |codigo: &str| -> Vec<Hecho> { hechos(&e.n, codigo).into_iter().filter(|h| dato(h, "campamento") == b1 as i64).collect() };
-    assert_eq!(suyos("bandidos.caravana_escapa").len(), 1, "{:?}", suyos("bandidos.caravana_escapa"));
+    assert_eq!(suyos("bandidos.saqueo_rechazado").len(), 1, "{:?}", suyos("bandidos.saqueo_rechazado"));
     let vencido = suyos("bandidos.campamento_vencido");
     assert_eq!(vencido.len(), 1, "el campamento cae");
     assert!(e.n.campamento_de_bandidos(b1).is_none());
+    assert_eq!(e.n.caravana(ca).unwrap().protegida_hasta, None, "la protección solo se concede tras un saqueo, no tras una defensa");
     assert!(dato(&vencido[0], "madera") > 0 && dato(&vencido[0], "monedas") > 0, "el nivel 1 da recursos y monedas");
     // Por el camino puede vencer también a alguno de los de la plaza: cada victoria cuenta, trae su botín y cuesta el 5 % de la escolta.
     let todos = hechos(&e.n, "bandidos.campamento_vencido");
@@ -1695,52 +1811,154 @@ fn una_escolta_que_gana_el_acoso_destruye_el_campamento_y_su_botin_viaja_en_la_c
     assert_eq!(quedan, vec![tras, tras], "el 5 % de bajas por combate (redondeado)");
 }
 
-#[test]
-fn una_caravana_que_cruza_el_radio_de_un_campamento_de_bandidos_es_acosada_en_ese_instante_exacto() {
-    let m = con_mundo!();
-    // Nivel 3 (poder 120, 102 como mínimo) contra los carreteros (26): la caravana desaparece con su carga. Con las plazas lejos: entre vecinas el 40 % del camino puede caer
-    // dentro de una zona, donde no hay acoso.
-    let mut e = montar_hermanas_lejos(m, 7, true);
-    let (a, _) = (e.a, e.b);
-    let ca = e.caravana("ana", a, 2);
-    e.lanzar(ca);
-    let (b3, llegada) = bandidos_en_la_ruta(&mut e, ca, 3);
-    let suyos = |e: &Esc, codigo: &str, b: u64| -> Vec<Hecho> { hechos(&e.n, codigo).into_iter().filter(|h| dato(h, "campamento") == b as i64).collect() };
-    e.n.avanzar_hasta(llegada - 1_000);
-    assert!(e.n.caravana(ca).is_some(), "aún no ha llegado al radio");
-    assert!(suyos(&e, "bandidos.caravana_interceptada", b3).is_empty());
-    e.n.avanzar_hasta(llegada + 1_000);
-    let h = suyos(&e, "bandidos.caravana_interceptada", b3);
-    assert_eq!(h.len(), 1, "{h:?}");
-    assert!(h[0].0 > llegada - 1_000 && h[0].0 <= llegada, "el acoso es el cruce exacto del plan con el radio: {} frente a {llegada}", h[0].0);
-    assert_eq!((dato(&h[0], "campamento"), dato(&h[0], "caravana")), (b3 as i64, ca as i64));
-    assert!(e.n.caravana(ca).is_none(), "la caravana desaparece");
-    assert_eq!(e.n.tecnologia().contador(Contador::CaravanasDestruidasOCapturadas), 1, "el acoso que ganan los bandidos cuenta (6B)");
-    assert_eq!(hechos(&e.n, "comercio.caravana_perdida").len(), 1);
-    assert!(e.n.campamento_de_bandidos(b3).is_some(), "el campamento sigue donde estaba");
+/// Los saqueos de ese campamento a cualquier caravana.
+fn saqueos_de(n: &Nucleo, campamento: u64) -> Vec<Hecho> {
+    hechos(n, "bandidos.caravana_saqueada").into_iter().filter(|h| dato(h, "campamento") == campamento as i64).collect()
+}
 
-    // Nivel 1 (poder 20, 23 como mucho) contra los mismos carreteros: la caravana escapa y sigue su camino.
-    let mut e = montar_hermanas_lejos(m, 7, true);
+/// Lo que lleva la caravana de ese recurso.
+fn lleva(n: &Nucleo, caravana: u64, r: Recurso) -> i64 {
+    n.caravana(caravana).unwrap().contenido.get(&r).copied().unwrap_or(0)
+}
+
+/// El saqueo (Orden_Publico §8, 2026-12-13): sin escolta no hay tirada. Un campamento exterior roba, en el instante exacto del cruce, el 15 / 20 / 30 % de la carga según su nivel; la
+/// caravana sigue su viaje (no se pierde, con sus carros), queda protegida 60 minutos y el campamento no vuelve a robarla.
+#[test]
+fn una_caravana_sin_escolta_que_cruza_el_radio_de_un_campamento_es_saqueada_sin_tirada_en_ese_instante_exacto() {
+    let m = con_mundo!();
+    // Con las plazas lejos: entre vecinas el 40 % del camino puede caer dentro de una zona, donde los exteriores no actúan.
+    for (nivel, porcentaje) in [(3u8, 30), (1, 15)] {
+        let mut e = montar_hermanas_lejos(m, 7, true);
+        let a = e.a;
+        let ca = e.caravana("ana", a, 2);
+        e.lanzar(ca);
+        let (b, llegada) = bandidos_en_la_ruta(&mut e, ca, nivel);
+        e.n.avanzar_hasta(llegada - 1_000);
+        assert!(saqueos_de(&e.n, b).is_empty() && lleva(&e.n, ca, Cobre) == 100_000, "aún no ha llegado al radio");
+        // En el cruce exacto del plan con el radio la caravana se para y empieza la convocatoria; no pierde nada hasta que acaba.
+        e.n.avanzar_hasta(llegada + 1_000);
+        assert!(saqueos_de(&e.n, b).is_empty() && lleva(&e.n, ca, Cobre) == 100_000 && e.n.caravana(ca).unwrap().estado == EstadoCaravana::EnBatalla, "parada, en su convocatoria");
+        e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
+        let h = saqueos_de(&e.n, b);
+        assert_eq!(h.len(), 1, "{h:?}");
+        let en = h[0].0;
+        assert!(en > llegada + CONVOCATORIA - 1_000 && en <= llegada + CONVOCATORIA, "el saqueo se decide al acabar la convocatoria: {en} frente a {llegada}");
+        assert_eq!(h[0].2, vec![a], "lo oye la plaza de origen");
+        let datos = ["caravana", "origen", "nivel", "porcentaje", "robado", "directo"].map(|k| dato(&h[0], k));
+        assert_eq!(datos, [ca as i64, a as i64, nivel as i64, porcentaje * 10_000, porcentaje * 1_000, 1], "directo: sin escolta no hay tirada");
+        let k = e.n.caravana(ca).expect("la caravana no se pierde");
+        assert_eq!((k.contenido[&Cobre], k.estado, k.carros.len(), k.protegida_hasta), (100_000 - porcentaje * 1_000, EstadoCaravana::EnTransito, 2, Some(en + 60 * MIN)));
+        assert_eq!(e.n.campamento_de_bandidos(b).unwrap().ultimo_saqueo, Some(en), "el intervalo del campamento empieza al resolverse");
+        assert_eq!((e.n.tecnologia().contador(Contador::CaravanasDestruidasOCapturadas), hechos(&e.n, "comercio.caravana_perdida").len()), (0, 0), "no se pierde la caravana");
+        // La foto conserva la protección de la caravana y el intervalo del campamento.
+        let vuelta = nucleo::Estado::deserializar(&e.n.estado().serializar(), &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
+        assert_eq!((vuelta.comercio.caravana(ca).unwrap().protegida_hasta, vuelta.combate.bandidos[&b].ultimo_saqueo), (Some(en + 60 * MIN), Some(en)));
+        // Y no la vuelve a robar mientras el viaje siga.
+        let fin = e.n.caravana(ca).unwrap().plan.as_ref().unwrap().fin().unwrap();
+        e.n.avanzar_hasta(fin + MIN);
+        assert_eq!(saqueos_de(&e.n, b).len(), 1);
+    }
+}
+
+/// Orden_Publico §8.1 y §8.4: la protección de 60 minutos de un saqueo vale frente a cualquier campamento (y el que la respeta no gasta su intervalo), y pasada la protección otro
+/// robo se aplica a lo que queda: dos robos del 30 % dejan el 49 %.
+#[test]
+fn la_proteccion_de_60_minutos_vale_frente_a_otro_campamento_y_dos_robos_del_30_dejan_el_49() {
+    let m = con_mundo!();
+    // El tramo del viaje fuera de toda zona dura menos de una hora: la protección (`ORDEN_PUBLICO.saqueo.proteccionMinutos`) se acorta a 10 minutos para que quepan dos robos.
+    let mut arr = arranque(m, 7);
+    std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).orden.saqueo.proteccion = 10 * MIN;
+    let mut e = montar_en(Nucleo::nuevo(arr), m, true, 3, 1);
+    let a = e.a;
     let ca = e.caravana("ana", a, 2);
     e.lanzar(ca);
-    let (b1, llegada) = bandidos_en_la_ruta(&mut e, ca, 1);
+    let tramo = comun::tramo_libre_de_la_caravana(&e.n, ca).expect("un tramo del viaje fuera de toda zona y sin bandidos");
+    let ((b1, l1), (b2, l2), (b3, l3)) = (bandidos_en(&mut e, ca, 3, tramo, 2), bandidos_en(&mut e, ca, 3, tramo, 3), bandidos_en(&mut e, ca, 3, tramo, 9));
+    assert!(l2 - l1 < 10 * MIN && l3 - l1 > 10 * MIN, "el segundo cae dentro de la protección y el tercero fuera: {} y {} min", (l2 - l1) / MIN, (l3 - l1) / MIN);
+    e.n.avanzar_hasta(l3 + 2 * CONVOCATORIA + 1_000);
+    assert_eq!([b1, b2, b3].map(|b| saqueos_de(&e.n, b).len()), [1, 0, 1]);
+    assert_eq!(e.n.campamento_de_bandidos(b2).unwrap().ultimo_saqueo, None, "el que respeta la protección no gasta su intervalo");
+    assert_eq!(lleva(&e.n, ca, Cobre), 49_000, "el segundo 30 % se aplica a lo que quedaba");
+}
+
+/// Orden_Publico §8.1: el intervalo mínimo del campamento (30 min el de nivel 3) empieza al resolverse el saqueo: una segunda caravana que cruza antes no se toca, y no gasta
+/// ni su carga ni su protección; otra que cruza pasado el intervalo, sí se roba.
+#[test]
+fn un_campamento_no_vuelve_a_saquear_hasta_cumplir_su_intervalo_minimo() {
+    let m = con_mundo!();
+    for (espera, saqueada) in [(10 * MIN, false), (45 * MIN, true)] {
+        let mut e = montar_hermanas_lejos(m, 7, true);
+        let a = e.a;
+        let ca1 = e.caravana("ana", a, 1);
+        e.lanzar(ca1);
+        let (b, _) = bandidos_en_la_ruta(&mut e, ca1, 3);
+        e.avanzar(espera);
+        let ca2 = e.caravana("ana", a, 1);
+        e.lanzar(ca2);
+        // Hasta que cruza el radio del campamento: más allá del tramo libre pueden esperarla otros.
+        let (donde, radio) = (e.n.campamento_de_bandidos(b).unwrap().posicion, mc().bandidos.radio_ataque_caravana);
+        let plan = e.n.caravana(ca2).unwrap().plan.clone().unwrap();
+        let cruce = (e.n.ahora()..).step_by(1_000).find(|&t| plan.posicion_en(t).unwrap().dist(donde) <= radio).unwrap();
+        e.n.avanzar_hasta(cruce + CONVOCATORIA + 1_000);
+        let robadas: Vec<i64> = saqueos_de(&e.n, b).iter().map(|h| dato(h, "caravana")).collect();
+        let (cobre, protegida) = (lleva(&e.n, ca2, Cobre), e.n.caravana(ca2).unwrap().protegida_hasta.is_some());
+        assert_eq!((robadas, cobre, protegida), if saqueada { (vec![ca1 as i64, ca2 as i64], 70_000, true) } else { (vec![ca1 as i64], 100_000, false) }, "tras {} min", espera / MIN);
+    }
+}
+
+/// Orden_Publico §8.1: un carro vacío no se asalta ni gasta el intervalo del campamento.
+#[test]
+fn un_carro_vacio_no_se_asalta_ni_gasta_el_intervalo_del_campamento() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas_lejos(m, 7, true);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 2);
+    e.lanzar(ca);
+    // Se le vacía la carga (la foto es lo que lo permite).
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.comercio.flota.iter_mut().filter(|c| c.id == ca).for_each(|c| c.contenido.clear()));
+    e.n = n;
+    let (b, llegada) = bandidos_en_la_ruta(&mut e, ca, 3);
+    let version = e.n.version();
     e.n.avanzar_hasta(llegada + 1_000);
-    let h = suyos(&e, "bandidos.caravana_escapa", b1);
-    assert_eq!(h.len(), 1);
-    assert_eq!(e.n.tecnologia().contador(Contador::CaravanasDestruidasOCapturadas), 0, "la que escapa no cuenta");
-    assert!(e.n.caravana(ca).is_some_and(|k| k.estado == EstadoCaravana::EnTransito && k.carros.len() == 2));
-    // Y no vuelve a ser acosada por ese campamento durante ese mismo paso.
-    let fin = e.n.caravana(ca).unwrap().plan.as_ref().unwrap().fin().unwrap();
-    e.n.avanzar_hasta(fin + MIN);
-    assert_eq!(suyos(&e, "bandidos.caravana_escapa", b1).len(), 1);
+    let hechos_de_saqueo = e.n.cambios_desde(version).unwrap().flat_map(|c| c.eventos.iter()).filter(|h| h.codigo.starts_with("bandidos.") && h.dato("campamento") == Some(b as i64)).count();
+    assert_eq!(hechos_de_saqueo, 0);
+    assert_eq!((e.n.campamento_de_bandidos(b).unwrap().ultimo_saqueo, e.n.caravana(ca).unwrap().protegida_hasta), (None, None));
+}
+
+/// Orden_Publico §8.2 punto 5: si la escolta pierde, los bandidos roban el porcentaje y la caravana sigue; la escolta sufre las bajas normales (el 25 %) y no queda a 0.
+#[test]
+fn una_escolta_debil_pierde_los_bandidos_roban_y_la_caravana_sigue_con_su_escolta_diezmada() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas_lejos(m, 7, true);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 2);
+    let carla = e.heroe_en(&m.0, "carla", 1, a);
+    let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 4 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
+    e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
+    e.lanzar(ca);
+    let (b, llegada) = bandidos_en_la_ruta(&mut e, ca, 3);
+    e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
+    let h = saqueos_de(&e.n, b);
+    assert_eq!(h.len(), 1, "{h:?}");
+    assert_eq!((dato(&h[0], "directo"), dato(&h[0], "bajasEscolta")), (0, 1), "con tirada, y el 25 % de 4 soldados es 1");
+    let s = e.n.heroe(carla).unwrap().heroe.escuadra(milicia).unwrap();
+    assert_eq!((s.cantidad, s.contenedor), (3, militar::escuadra::Contenedor::Escolta(ca)), "la escolta sigue cedida a la caravana");
+    let k = e.n.caravana(ca).unwrap();
+    assert_eq!((k.contenido[&Cobre], k.protegida_hasta.is_some(), k.escolta.len()), (70_000, true, 1));
+    assert!(e.n.campamento_de_bandidos(b).is_some() && hechos(&e.n, "bandidos.campamento_vencido").is_empty(), "el campamento sigue");
+    aviso(&e.n, milicia, carla, 4, ca);
+    informe_oido_por(&e.n, "bandidos.caravana_saqueada", carla);
 }
 
 #[test]
-/// Y si la pierde, la carga sigue a los carros (calibración del sistema 4, M10): lo que la columna llevaba con la capacidad de la caravana se pierde con ella. Desde el
-/// 2026-11-06 (pedido del autor) es una emboscada: la columna combate con sus héroes y sufre las bajas del combate (25 % si pierde, 5 % si gana), y si gana el campamento cae.
+/// La columna y su escolta defienden juntas a la caravana adjunta en una emboscada con números (Orden_Publico §8.2 punto 7; desde el 2026-11-06 es un combate): la columna sufre
+/// las bajas del combate (25 % si pierde, 5 % si gana). Si ganan los bandidos roban a la caravana el 30 % de su carga (nivel 3) y ella sigue enganchada y protegida; si gana la columna,
+/// el campamento cae y la caravana no pierde nada ni queda protegida.
 fn una_caravana_adjunta_a_un_ejercito_se_defiende_en_una_emboscada_con_bajas_y_si_gana_la_columna_el_campamento_cae() {
     let m = con_mundo!();
-    for (tropas, cae) in [(&[Tropa::MiliciaLanceros][..], true), (&[Tropa::ArquerosCompuesto][..], false)] {
+    for (tropas, gana_el_bandido) in [(&[Tropa::MiliciaLanceros][..], true), (&[Tropa::ArquerosCompuesto][..], false)] {
         // Lejos, como en la anterior: el acoso es fuera de toda zona. Sin los campamentos que levanta el sistema (anillo y por plaza): con las zonas de 24 u
         // (2026-11-23) uno de ellos caía en el camino y emboscaba antes que el de la prueba.
         let mut arr = arranque(m, 7);
@@ -1751,6 +1969,8 @@ fn una_caravana_adjunta_a_un_ejercito_se_defiende_en_una_emboscada_con_bajas_y_s
         let ca = e.caravana("ana", a, 1);
         let col = e.ejercito("ana", 1, e.pos(a), tropas);
         e.ok("admin", Comando::AdjuntarCaravana { caravana: ca, ejercito: col.0 });
+        e.dar(a, Piedra, 100_000);
+        e.ok("ana", Comando::CargarCaravana { ejercito: col.0, caravana: ca, asentamiento: a, recurso: Piedra, cantidad: 40_000 });
         let lleno = e.n.capacidad_de_carga(col.0).unwrap();
         e.ok("admin", Comando::DarSuministro { ejercito: col.0, recurso: Madera, cantidad: lleno });
         let soldados0 = e.n.soldados_de_columna(col.0).unwrap();
@@ -1762,17 +1982,19 @@ fn una_caravana_adjunta_a_un_ejercito_se_defiende_en_una_emboscada_con_bajas_y_s
         // Hasta el final de ese tramo: pasado el suyo y antes de los demás.
         e.n.avanzar_hasta(hasta);
         let suyos = |codigo: &str| -> Vec<Hecho> { hechos(&e.n, codigo).into_iter().filter(|h| dato(h, "campamento") == mio as i64).collect() };
-        let (perdida, escapa) = (suyos("bandidos.caravana_interceptada"), suyos("bandidos.caravana_escapa"));
-        assert_eq!((perdida.len(), escapa.len()), (cae as usize, !cae as usize), "{tropas:?}: {perdida:?} {escapa:?}");
-        assert_eq!(e.n.caravana(ca).is_none(), cae);
-        let bajas = if cae { 25 } else { 5 };
+        let (saqueada, rechazado) = (suyos("bandidos.caravana_saqueada"), suyos("bandidos.saqueo_rechazado"));
+        assert_eq!((saqueada.len(), rechazado.len()), (gana_el_bandido as usize, !gana_el_bandido as usize), "{tropas:?}: {saqueada:?} {rechazado:?}");
+        let k = e.n.caravana(ca).expect("la caravana nunca se pierde");
+        assert_eq!((k.contenido[&Piedra], k.protegida_hasta.is_some()), (if gana_el_bandido { 28_000 } else { 40_000 }, gana_el_bandido), "{tropas:?}: el 30 % de la carga si ganan los bandidos");
+        let bajas = if gana_el_bandido { 25 } else { 5 };
         assert_eq!(e.n.soldados_de_columna(col.0).unwrap(), soldados0 - (soldados0 * bajas + 50) / 100, "{tropas:?}: el {bajas} % de bajas");
-        assert_eq!(e.n.estado().combate.bandidos.contains_key(&mio), cae, "{tropas:?}: el campamento cae si gana la columna");
-        assert_eq!(suyos("bandidos.campamento_vencido").len(), !cae as usize);
-        assert!(!e.n.ejercito(col.0).unwrap().caravanas_adjuntas.contains(&ca) || !cae);
+        assert_eq!(e.n.estado().combate.bandidos.contains_key(&mio), gana_el_bandido, "{tropas:?}: el campamento cae si gana la columna");
+        assert_eq!(suyos("bandidos.campamento_vencido").len(), !gana_el_bandido as usize);
+        assert!(e.n.ejercito(col.0).unwrap().caravanas_adjuntas.contains(&ca), "sigue enganchada");
+        assert_eq!(e.n.tecnologia().contador(Contador::CaravanasDestruidasOCapturadas), 0);
         let lleva: i64 = e.n.ejercito(col.0).unwrap().columna.carga.values().sum();
         let cabe = e.n.capacidad_de_carga(col.0).unwrap();
-        assert_eq!((lleva, cabe < lleno), (cabe, cae), "{tropas:?}: sin la caravana lleva lo que le cabe; con ella, todo");
+        assert_eq!((lleva, cabe), (lleno, lleno + if gana_el_bandido { 12_000 } else { 0 }), "{tropas:?}: lo robado es hueco que vuelve a tener la caravana");
     }
 }
 
@@ -2201,7 +2423,9 @@ fn la_escolta_cedida_de_una_caravana_asaltada_avisa_a_su_dueno_y_este_oye_el_inf
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let milicia = e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: vec![milicia] });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     let t0 = e.lanzar(ca);
     e.n.avanzar_hasta(t0);
     let atacante = e.ejercito("beto", 2, e.pos(a), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
@@ -2221,15 +2445,17 @@ fn la_escolta_cedida_que_gana_el_acoso_de_unos_bandidos_avisa_a_su_dueno_y_este_
     let ca = e.caravana("ana", a, 2);
     let carla = e.heroe_en(&m.0, "carla", 1, a);
     let escolta: Vec<u64> = [(Tropa::ArquerosCompuesto, 12), (Tropa::EspadachinesBronce, 12)].iter().map(|&(t, cantidad)| e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: t, cantidad }).creadas[0]).collect();
+    e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: ca });
     e.ok("carla", Comando::AsignarEscolta { caravana: ca, heroe: carla, escuadras: escolta.clone() });
+    e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     e.lanzar(ca);
     let (_, llegada) = bandidos_en_la_ruta(&mut e, ca, 1);
-    e.n.avanzar_hasta(llegada + 1_000);
+    e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
     for &s in &escolta {
         let (gana, bajas, xp, aniquilada) = aviso(&e.n, s, carla, 4, ca);
         assert_eq!((gana, bajas > 0, xp, aniquilada), (true, true, 1_000, false), "la escolta gana el acoso (5 % de bajas)");
     }
-    informe_oido_por(&e.n, "bandidos.caravana_escapa", carla);
+    informe_oido_por(&e.n, "bandidos.saqueo_rechazado", carla);
 }
 
 /// DISENO_CARAVANAS 9.7: con números, el ejército derrotado que lleva una caravana de fundación la pierde entera (se destruye).

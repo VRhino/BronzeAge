@@ -83,7 +83,7 @@ impl E {
 
     /// `cmd` contrata, con su cuenta, el servicio personal de `bot` siete días.
     fn contrata(&mut self, cmd: u64, bot: u64) -> Respuesta {
-        mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(7), None)
+        mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Some(7), None)
     }
 
     /// Un comandante de la Facción 1 con un mercenario de Séquito a siete días: (comandante, mercenario). Sus cuentas son `cuenta` y `bot-<cuenta>`.
@@ -467,6 +467,7 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
     mc::ok(&mut e.n, "admin", Comando::ReservarCaravana { caravana: k, reservada: true });
     mc::ok(&mut e.n, "admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
     mc::ok(&mut e.n, "admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
     k
 }
 
@@ -480,12 +481,11 @@ fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_co
         let plaza = e.plaza;
         let hermana = hermana(&mut e, m);
         let k = caravana_para_comerciar(&mut e);
-        // Con orden de guardar la caravana, o yendo a la plaza (que no es escoltar).
-        let punto = e.n.estado().asentamientos[&plaza].posicion;
+        // Con orden de guardar la caravana, o de guardar la plaza (que no es escoltar).
         if guarda {
             e.ordenar(cmd, bot, TipoOrden::Guardar, Objetivo::Caravana(k));
         } else {
-            e.ordenar(cmd, bot, TipoOrden::IrA, Objetivo::Punto(punto));
+            e.ordenar(cmd, bot, TipoOrden::Guardar, Objetivo::Plaza(plaza));
         }
         mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
         // Lo que el motor lo hubiera sacado a hacer, vuelve a la puerta para colocarlo en la plaza.
@@ -501,7 +501,9 @@ fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_co
         let codigo = mc::rechazo(&mut e.n, "cmd", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
         assert_eq!(codigo, if guarda { "no_autorizado" } else { rechazos::MERCENARIO_SIN_ORDEN });
         if guarda {
+            mc::ok(&mut e.n, "admin", Comando::LlevarCaravanaAlTaller { caravana: k });
             mc::ok(&mut e.n, "admin", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
+            mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
         }
         mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: hermana, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
         let sale = e.n.ahora() + 2 * MIN;
@@ -529,7 +531,7 @@ fn el_sequito_admite_el_segundo_mercenario_al_llegar_a_mando_diez_y_lo_rechaza_a
     let (uno, otro, tercero) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"));
     assert_eq!(e.n.plazas_de_sequito(cmd), 1);
     assert!(e.contrata(cmd, uno).aceptada());
-    let rechazo = |e: &mut E, bot: u64| mc::contratar_rechazado(&mut e.n, cmd, bot, Trabajo::ServicioPersonal, Objetivo::Heroe(cmd), Some(7), None);
+    let rechazo = |e: &mut E, bot: u64| mc::contratar_rechazado(&mut e.n, cmd, bot, Trabajo::ServicioPersonal, Some(7), None);
     assert_eq!(rechazo(&mut e, otro), rechazos::MERCENARIO_SEQUITO_LLENO);
 
     // Gana una batalla con su mercenario: 150 XP llevan su Mando al 10 y se abre la segunda plaza, que se oye.
@@ -610,7 +612,7 @@ fn el_mando_da_la_vuelta_por_la_foto() {
     batalla_de_campo(&mut e, m, "otro", otro, &[bot], Lado::Defensor);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN78");
+    assert_eq!(&bytes[..5], b"BAN86");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.mando, e.n.estado().contratos.mando);
