@@ -1396,7 +1396,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 40] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 41] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1437,10 +1437,17 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 40] = [
     "espacio_comercio_usado",
     "espacio_comercio_total",
     "espacio_comercio_oro_usado",
+    "levantamiento",
 ];
 
 /// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
 /// viajaba entera, con la zona y los demás campos de la ficha que el cliente no aplica).
+/// El levantamiento convocado contra la plaza (Orden_Publico §11): que lo hay lo ve todo el mundo; la hora de la batalla (`con_hora`), solo la Facción dueña.
+pub fn levantamiento(n: &Nucleo, plaza: u64, con_hora: bool) -> Option<pb::LevantamientoConvocado> {
+    let batalla_en = n.estado().combate.levantamientos.get(&plaza)?.batalla_en?;
+    Some(pb::LevantamientoConvocado { batalla_en_ms: con_hora.then_some(batalla_en) })
+}
+
 pub fn solo_lo_propio(x: &pb::Asentamiento) -> pb::Asentamiento {
     let mut solo = pb::Asentamiento { id: x.id.clone(), version: x.version, ..Default::default() };
     contrato::plaza::aplicar(&mut solo, x, &CAMPOS_DE_PLAZA_PROPIA.map(str::to_owned));
@@ -1495,6 +1502,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         espacio_comercio_oro_usado: i.espacio_comercio_oro_usado,
         contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
+        levantamiento: i.levantamiento,
         ..ficha
     }
 }
@@ -1511,7 +1519,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
             T::Asentamiento,
             ids::asentamiento(id),
             e.asentamientos.get(&id).map(|a| {
-                let ficha = pb::Asentamiento { cargos: Some(super::interior::cargos(&a.cargos)), fundadores_ids: a.fundadores.iter().map(|&h| ids::heroe(h)).collect(), ..super::ficha_de_asentamiento(a, &n.poligono_zona(a.id), batalla_sobre(n, Ubicacion::Asentamiento(a.id as u32))) };
+                let ficha = pb::Asentamiento { cargos: Some(super::interior::cargos(&a.cargos)), fundadores_ids: a.fundadores.iter().map(|&h| ids::heroe(h)).collect(), levantamiento: levantamiento(n, a.id, false), ..super::ficha_de_asentamiento(a, &n.poligono_zona(a.id), batalla_sobre(n, Ubicacion::Asentamiento(a.id as u32))) };
                 Cuerpo::Asentamiento(if de_su_faccion(n, quien, a.faccion) { plaza_propia(n, a.id, ficha) } else { ficha })
             }),
         ),

@@ -104,6 +104,10 @@ fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
     // «Recuperar»: lo mismo, con convocatoria; el ataque de un enemigo a la estructura ocupada, sin ella, como el de un pueblo.
     assert_eq!((RECUPERAR.capacidad(r), RECUPERAR.duracion(r)), (5, 15 * MIN));
     assert!(RECUPERAR.tiene_convocatoria() && !CONTRA_REBELDES.tiene_convocatoria());
+    // El levantamiento popular: capacidad y duración de asedio, con convocatoria (Orden_Publico §11).
+    let levantamiento = Contexto::Levantamiento { asentamiento: 1, nivel_plaza: 2, gravedad: 4, campamentos: vec![1], punto: p };
+    assert_eq!((levantamiento.capacidad(r), levantamiento.duracion(r)), (15, 30 * MIN));
+    assert!(levantamiento.tiene_convocatoria());
 }
 
 #[test]
