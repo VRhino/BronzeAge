@@ -173,6 +173,21 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             w.u8(gravedad);
             w.punto(punto);
         }
+        Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto, recuperacion } => {
+            w.u8(8);
+            let (tipo, id) = match estructura {
+                EstructuraOcupable::Extractor(x) => (0, x),
+                EstructuraOcupable::Aldea(x) => (1, x),
+                EstructuraOcupable::Atalaya(x) => (2, x),
+            };
+            w.u8(tipo);
+            w.u64(id);
+            w.u32(nivel);
+            w.u32(nivel_plaza);
+            w.u8(gravedad);
+            w.punto(punto);
+            w.bool(recuperacion);
+        }
         Contexto::Avanzada { avanzada, etapa, punto } => {
             w.u8(5);
             w.u64(avanzada);
@@ -232,6 +247,16 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
                 _ => return Err(ErrorFormato("tipo de estructura ocupable desconocido")),
             };
             Contexto::IntentoOcupacion { estructura, nivel: r.u32()?, nivel_plaza: r.u32()?, gravedad: r.u8()?, punto: r.punto()? }
+        }
+        8 => {
+            let (tipo, id) = (r.u8()?, r.u64()?);
+            let estructura = match tipo {
+                0 => EstructuraOcupable::Extractor(id),
+                1 => EstructuraOcupable::Aldea(id),
+                2 => EstructuraOcupable::Atalaya(id),
+                _ => return Err(ErrorFormato("tipo de estructura ocupable desconocido")),
+            };
+            Contexto::ContraRebeldes { estructura, nivel: r.u32()?, nivel_plaza: r.u32()?, gravedad: r.u8()?, punto: r.punto()?, recuperacion: r.bool()? }
         }
         _ => return Err(ErrorFormato("contexto de batalla desconocido")),
     })

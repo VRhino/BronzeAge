@@ -370,6 +370,7 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `asignar_escolta` | `AsignarEscolta` | la cuenta del héroe | escuadras suyas en el campamento del origen de la caravana o, de visita dentro del origen siendo de su Facción, en la columna con la que entró (2026-11-04); cupo de escolta |
 | `asignar_guarnicion` | `AsignarGuarnicion` | la cuenta del héroe | residente de la plaza o, de visita dentro de una plaza de su Facción, una escuadra de la columna con la que entró (2026-11-04); o, con la columna a la puerta de una plaza de su Facción, una escuadra de esa columna: a su campamento de guarnición si reside en ella, de visita si no (2026-11-10); cupo de guarnición |
 | `atacar` | `Atacar` | la cuenta del héroe | en guerra o con `declara_guerra` (`guerra.confirmar`); a la puerta del objetivo |
+| `recuperar_estructura` | `RecuperarEstructura` | la cuenta del héroe | héroe sano de la Facción dueña, a la puerta de su pueblo o atalaya ocupados (`orden.no_es_tuya`, `orden.no_ocupada`) |
 | `borrar_loadout` | `BorrarLoadout` | la cuenta del héroe | — |
 | `cambiar_seleccion_de_convocatoria` | `CambiarSeleccionDeConvocatoria` | la cuenta del héroe | integrante |
 | `cancelar_batalla` | `CancelarBatalla` | la cuenta del héroe | quien la inició, antes de que empiece la partida (`batalla.no_puede_cancelar`) |

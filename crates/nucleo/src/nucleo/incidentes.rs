@@ -14,10 +14,11 @@ use combate::ciclo::Bloqueos;
 use std::cmp::Ordering;
 
 /// El `causa` del hecho `orden.liberada`.
-mod causa {
+pub(super) mod causa {
     pub const ADMINISTRATIVA: i64 = 0;
     pub const CONQUISTA: i64 = 1;
     pub const RUINA: i64 = 2;
+    pub const BATALLA: i64 = 3;
 }
 
 fn desde(i: Incidente) -> Instante {
@@ -175,7 +176,7 @@ impl Nucleo {
     }
 
     /// Quita el incidente de la estructura y lo avisa.
-    fn terminar_incidente(&mut self, plaza: u64, estructura: Estructura, causa: i64, t: Instante) {
+    pub(super) fn terminar_incidente(&mut self, plaza: u64, estructura: Estructura, causa: i64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get_mut(&plaza) else { return };
         let previo = match estructura {
             Estructura::Pueblo(id) => a.economia.pueblos.iter_mut().find(|p| p.id == id).and_then(|p| p.incidente.take()),

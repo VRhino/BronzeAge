@@ -763,6 +763,11 @@ impl Nucleo {
         if !atac.escuadras.iter().any(Escuadra::con_soldados) {
             return Err(rechazo(rechazos::COMBATE_SIN_ATACANTES, "sin soldados no hay con quién combatir: un héroe solo no ataca una avanzada"));
         }
+        // Ocupada por los rebeldes no cae: el enemigo de la dueña lucha contra ellos y, si vence, solo la libera (Orden_Publico §10).
+        if self.avanzada(x).is_some_and(|(_, v)| v.ocupada()) {
+            self.atacar_ocupada(t, heroe, id, super::rebeldes::Estructura::Avanzada(x), guerra);
+            return Ok(());
+        }
         // Unas ruinas de ciudadela ya saqueadas no tienen nada que dar ni nada que derribar: la orden no cambia el mundo.
         if etapa == Etapa::Ciudadela && estado == (EstadoAvanzada::EnRuinas { invulnerable_hasta: None }) && vacia {
             return Err(Respuesta::sin_cambios(v));

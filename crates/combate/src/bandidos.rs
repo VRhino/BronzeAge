@@ -164,19 +164,34 @@ pub struct AtaqueACampamento {
     pub heridos: Vec<HeroeId>,
 }
 
-/// Una columna ataca un campamento: `poder × tirada > poder del nivel` con **una** tirada. Gana → bajas del 5 %; pierde → del 25 %. Basta con
-/// un bando que combata (el TypeScript pedía soldados): un héroe solo puede atacar, pero nunca destruye ningún campamento (15 × 1,15 < 20,
-/// Combate §7.2).
-pub fn resolver_campamento(r: &Reglas, atacante: Bando, nivel: u8, rng: &mut Rng) -> Result<AtaqueACampamento, CombateInvalido> {
+/// Lo que sale de que un bando ataque algo de poder fijo (un campamento de bandidos, los rebeldes de una estructura ocupada).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AtaqueAPoderFijo {
+    pub gana_el_atacante: bool,
+    pub poder_atacante: Mil,
+    /// Las del atacante: el 5 % si gana y el 25 % si pierde.
+    pub bajas: Vec<Baja>,
+}
+
+/// Un bando ataca un objetivo de poder fijo `objetivo`: `poder × tirada > objetivo` con **una** tirada. Gana → bajas del 5 %; pierde → del 25 %. Basta con
+/// un bando que combata (el TypeScript pedía soldados): un héroe solo puede atacar.
+pub fn resolver_contra_poder_fijo(r: &Reglas, atacante: Bando, objetivo: Mil, rng: &mut Rng) -> Result<AtaqueAPoderFijo, CombateInvalido> {
     if atacante.escuadras.iter().all(|e| !e.con_soldados()) && atacante.heroes.is_empty() {
         return Err(CombateInvalido::BandoVacio(Lado::Atacante));
     }
     let poder = (poder_de_bando(r, atacante.escuadras, atacante.heroes.len()) as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
-    let objetivo = nivel_de(r, nivel).poder;
-    let destruido = ganador_de(poder, objetivo) == Lado::Atacante;
+    let gana = ganador_de(poder, objetivo) == Lado::Atacante;
     let n = &r.numericas;
-    let bajas = aplicar_bajas(r, atacante.escuadras, if destruido { n.bajas_fijas_ganador } else { n.bajas_fijas_perdedor }, destruido, &mut Carga::new());
-    Ok(AtaqueACampamento { destruido, poder_atacante: poder, poder_campamento: objetivo, bajas, heridos: if destruido { vec![] } else { atacante.heroes.to_vec() } })
+    let bajas = aplicar_bajas(r, atacante.escuadras, if gana { n.bajas_fijas_ganador } else { n.bajas_fijas_perdedor }, gana, &mut Carga::new());
+    Ok(AtaqueAPoderFijo { gana_el_atacante: gana, poder_atacante: poder, bajas })
+}
+
+/// Una columna ataca un campamento: [`resolver_contra_poder_fijo`] con el poder del nivel (un héroe solo nunca lo destruye: 15 × 1,15 < 20, Combate §7.2). Si el campamento aguanta, los héroes quedan heridos.
+pub fn resolver_campamento(r: &Reglas, atacante: Bando, nivel: u8, rng: &mut Rng) -> Result<AtaqueACampamento, CombateInvalido> {
+    let objetivo = nivel_de(r, nivel).poder;
+    let heroes = atacante.heroes;
+    let a = resolver_contra_poder_fijo(r, atacante, objetivo, rng)?;
+    Ok(AtaqueACampamento { destruido: a.gana_el_atacante, poder_atacante: a.poder_atacante, poder_campamento: objetivo, bajas: a.bajas, heridos: if a.gana_el_atacante { vec![] } else { heroes.to_vec() } })
 }
 
 /// El factor (ppm) de una vez más de algo con rendimientos decrecientes ([`Rendimientos`]). `recientes` son los instantes de las veces anteriores:
@@ -428,6 +443,18 @@ mod pruebas {
         assert!(!a.destruido);
         assert_eq!((a.bajas[0].despues, a.heridos), (25 - 6, vec![1, 2]));
         assert_eq!(a.bajas[0].experiencia, 500);
+    }
+
+    #[test]
+    fn contra_un_poder_fijo_cualquiera_gana_con_5_y_pierde_con_25_sin_heridos() {
+        let r = r();
+        let (mut fuerte, mut floja) = ([escuadra(1, 1, Tropa::ArquerosCompuesto)], [escuadra(1, 1, Tropa::MiliciaLanceros)]);
+        let g = resolver_contra_poder_fijo(r, Bando { escuadras: &mut fuerte, heroes: &[1] }, 120_000, &mut Rng::nuevo(2)).unwrap();
+        assert!(g.gana_el_atacante);
+        assert_eq!(g.bajas[0].antes - g.bajas[0].despues, 1, "5 %");
+        let p = resolver_contra_poder_fijo(r, Bando { escuadras: &mut floja, heroes: &[1] }, 120_000, &mut Rng::nuevo(2)).unwrap();
+        assert!(!p.gana_el_atacante);
+        assert_eq!(p.bajas[0].despues, 25 - 6, "25 %");
     }
 
     #[test]

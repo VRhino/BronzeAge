@@ -116,6 +116,15 @@ fn carros(n: &Nucleo, caravana: u64) -> Vec<pb::CarroEnBatalla> {
         .collect()
 }
 
+/// El pueblo o la avanzada ocupables como los pide el contrato: su id y su tipo.
+fn ocupable(e: EstructuraOcupable) -> (Option<String>, Option<String>, pb::TipoEstructuraOcupable) {
+    match e {
+        EstructuraOcupable::Extractor(x) => (Some(ids::pueblo(x)), None, pb::TipoEstructuraOcupable::EstructuraExtractor),
+        EstructuraOcupable::Aldea(x) => (Some(ids::pueblo(x)), None, pb::TipoEstructuraOcupable::EstructuraAldea),
+        EstructuraOcupable::Atalaya(x) => (None, Some(ids::avanzada(x)), pb::TipoEstructuraOcupable::EstructuraAtalaya),
+    }
+}
+
 pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
     use pb::contexto_estrategico::Tipo;
     let tipo = match c {
@@ -161,12 +170,12 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
             Tipo::SaqueoPueblo(pb::ContextoSaqueoPueblo { pueblo_id: ids::pueblo(*pueblo), punto: Some(punto(*p)), protegido: Some(pb::Cantidades { por_id: protegido.into_iter().collect() }) })
         }
         Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, punto: p } => {
-            let (pueblo_id, avanzada_id, tipo) = match *estructura {
-                EstructuraOcupable::Extractor(x) => (Some(ids::pueblo(x)), None, pb::TipoEstructuraOcupable::EstructuraExtractor),
-                EstructuraOcupable::Aldea(x) => (Some(ids::pueblo(x)), None, pb::TipoEstructuraOcupable::EstructuraAldea),
-                EstructuraOcupable::Atalaya(x) => (None, Some(ids::avanzada(x)), pb::TipoEstructuraOcupable::EstructuraAtalaya),
-            };
+            let (pueblo_id, avanzada_id, tipo) = ocupable(*estructura);
             Tipo::IntentoOcupacion(pb::ContextoIntentoOcupacion { pueblo_id, avanzada_id, tipo: tipo as i32, nivel: *nivel, nivel_plaza: *nivel_plaza, gravedad: u32::from(*gravedad), punto: Some(punto(*p)) })
+        }
+        Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto: p, recuperacion } => {
+            let (pueblo_id, avanzada_id, tipo) = ocupable(*estructura);
+            Tipo::ContraRebeldes(pb::ContextoContraRebeldes { pueblo_id, avanzada_id, tipo: tipo as i32, nivel: *nivel, nivel_plaza: *nivel_plaza, gravedad: u32::from(*gravedad), punto: Some(punto(*p)), recuperacion: *recuperacion })
         }
         Contexto::Avanzada { avanzada, etapa, punto: p } => Tipo::Avanzada(pb::ContextoAvanzada { avanzada_id: ids::avanzada(*avanzada), etapa: etapa.indice() as u32 + 1, punto: Some(punto(*p)) }),
     };

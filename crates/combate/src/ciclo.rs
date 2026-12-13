@@ -58,6 +58,9 @@ pub enum Contexto {
     /// El intento de ocupación rebelde de un pueblo o una atalaya (Orden_Publico §10, 2026-12-13): atacan los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad`, 1 a 4); defienden la
     /// guarnición y los héroes de dentro o de la Facción dueña y sus aliadas que entren. `nivel` es el de la estructura y `nivel_plaza` el de su plaza madre, los dos al abrir.
     IntentoOcupacion { estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto },
+    /// La lucha contra los rebeldes de una estructura ocupada (Orden_Publico §10, 2026-12-13): atacan héroes de la Facción dueña y sus aliadas (`recuperacion`, «Recuperar») o de un enemigo suyo; defienden
+    /// los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad` fijada al ocupar). `nivel` es el de la estructura al abrir y `nivel_plaza` el fijado al ocuparla.
+    ContraRebeldes { estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto, recuperacion: bool },
 }
 
 impl Contexto {
@@ -83,10 +86,10 @@ impl Contexto {
         }
     }
 
-    /// Solo un asedio, el saqueo de una caravana y el intento de ocupación tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
+    /// Solo un asedio, el saqueo de una caravana, el intento de ocupación y «Recuperar» tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
     /// convocatoria (decisión del autor, 2026-10-22).
     pub fn tiene_convocatoria(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { recuperacion: true, .. })
     }
 }
 

@@ -117,7 +117,7 @@ impl Hecho {
     }
 }
 
-/// Qué es la batalla, como número de un hecho (`contexto`): 0 asedio, 1 campo abierto, 2 caravana, 3 campamento de bandidos, 4 saqueo de pueblo, 5 avanzada, 6 saqueo de caravana, 7 intento de ocupación.
+/// Qué es la batalla, como número de un hecho (`contexto`): 0 asedio, 1 campo abierto, 2 caravana, 3 campamento de bandidos, 4 saqueo de pueblo, 5 avanzada, 6 saqueo de caravana, 7 intento de ocupación, 8 lucha contra rebeldes (`recuperacion` los distingue).
 fn numero_de_contexto(c: &Contexto) -> i64 {
     match c {
         Contexto::Asedio { .. } => 0,
@@ -128,6 +128,7 @@ fn numero_de_contexto(c: &Contexto) -> i64 {
         Contexto::Avanzada { .. } => 5,
         Contexto::SaqueoCaravana { .. } => 6,
         Contexto::IntentoOcupacion { .. } => 7,
+        Contexto::ContraRebeldes { .. } => 8,
     }
 }
 
@@ -143,26 +144,35 @@ fn objetivo_de_contexto(c: &Contexto) -> Vec<(&'static str, i64)> {
         Contexto::SaqueoPueblo { pueblo, .. } => vec![("pueblo", *pueblo as i64)],
         Contexto::Avanzada { avanzada, etapa, .. } => vec![("avanzada", *avanzada as i64), ("etapa", etapa.indice() as i64)],
         Contexto::SaqueoCaravana { campamento, nivel, modalidad, .. } => vec![("campamento", i64::from(*campamento)), ("nivel", i64::from(*nivel)), ("modalidad", i64::from(*modalidad == Modalidad::Aguante))],
-        Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, .. } => {
-            let (lugar, id, tipo) = match *estructura {
-                EstructuraOcupable::Extractor(x) => ("pueblo", x, 0),
-                EstructuraOcupable::Aldea(x) => ("pueblo", x, 1),
-                EstructuraOcupable::Atalaya(x) => ("avanzada", x, 2),
-            };
-            vec![(lugar, id as i64), ("tipo", tipo), ("nivel", i64::from(*nivel)), ("nivelPlaza", i64::from(*nivel_plaza)), ("gravedad", i64::from(*gravedad))]
+        Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, .. } => objetivo_de_ocupable(*estructura, *nivel, *nivel_plaza, *gravedad),
+        Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, recuperacion, .. } => {
+            let mut d = objetivo_de_ocupable(*estructura, *nivel, *nivel_plaza, *gravedad);
+            d.push(("recuperacion", i64::from(*recuperacion)));
+            d
         }
     }
 }
 
-/// Un ataque de poder fijo (los bandidos de un saqueo, los rebeldes de un intento de ocupación): sin héroes ni escuadras atacantes, con convocatoria, y si se agota el tiempo gana el defensor.
+/// El pueblo o la avanzada ocupables, su `tipo` (0 extractor, 1 aldea, 2 atalaya), `nivel`, `nivelPlaza` y `gravedad`: lo que cuentan los hechos de apertura de una batalla sobre ellos.
+fn objetivo_de_ocupable(estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8) -> Vec<(&'static str, i64)> {
+    let (lugar, id, tipo) = match estructura {
+        EstructuraOcupable::Extractor(x) => ("pueblo", x, 0),
+        EstructuraOcupable::Aldea(x) => ("pueblo", x, 1),
+        EstructuraOcupable::Atalaya(x) => ("avanzada", x, 2),
+    };
+    vec![(lugar, id as i64), ("tipo", tipo), ("nivel", i64::from(nivel)), ("nivelPlaza", i64::from(nivel_plaza)), ("gravedad", i64::from(gravedad))]
+}
+
+/// Una batalla de poder fijo por un lado (los bandidos de un saqueo, los rebeldes de un intento de ocupación, los rebeldes que defienden una estructura ocupada): sin héroes ni escuadras de ese lado, y si se agota el
+/// tiempo gana el defensor.
 fn es_de_ataque_fijo(c: &Contexto) -> bool {
-    matches!(c, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. })
+    matches!(c, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. })
 }
 
 /// Una batalla que paga solo experiencia (héroes, tropas y Facción) y cuenta para las misiones de batallas: ni monedas, ni botín de objetos, ni chatarra, ni prestigio, ni puntos de participación. El intento de ocupación;
-/// «Recuperar» la añadirá aquí.
+/// y la lucha contra los rebeldes de una estructura ocupada («Recuperar» o el ataque de un enemigo).
 pub(super) fn paga_solo_experiencia(c: &Contexto) -> bool {
-    matches!(c, Contexto::IntentoOcupacion { .. })
+    matches!(c, Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. })
 }
 
 /// Lo que hace falta para abrir una batalla: qué se disputa, los dos bandos y lo que se queda quieto (`Apertura` del TypeScript).
@@ -568,6 +578,24 @@ impl Nucleo {
         }
     }
 
+    /// La lucha de los héroes de la columna `columna` contra los rebeldes de `estructura` (Orden_Publico §10): la abre `heroe` con «Recuperar» (`recuperacion`: convocatoria de 30 s) o por atacar un enemigo de la dueña la
+    /// estructura ocupada. Defienden los rebeldes, sin escuadras ni héroes (los compone el servidor de batalla con la `gravedad`); nadie de la dueña los defiende. La estructura queda reservada hasta el final.
+    pub(super) fn apertura_contra_rebeldes(&self, t: Instante, heroe: u64, columna: u64, estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto, recuperacion: bool) -> Apertura {
+        let bloqueo = match estructura {
+            EstructuraOcupable::Extractor(x) | EstructuraOcupable::Aldea(x) => Bloqueo { ejercitos: vec![columna], pueblo: Some(x), ..Default::default() },
+            EstructuraOcupable::Atalaya(x) => Bloqueo { ejercitos: vec![columna], avanzada: Some(x), ..Default::default() },
+        };
+        Apertura {
+            contexto: Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto, recuperacion },
+            punto,
+            iniciada_por: heroe,
+            atacante: self.bando_de_columna(columna, t),
+            defensor: BandoDeTicket::nuevo(None, vec![], vec![]),
+            bloqueo,
+            plaza: None,
+        }
+    }
+
     /// En un asedio defiende de oficio solo la guarnición sin héroe (Doc 5.15.1, 5.15.3). Los residentes y los amigos que están **dentro** (la Facción dueña, aliados, vasallos) no
     /// entran de oficio: se unen ellos con `UnirseABatalla`, durante la convocatoria o después (2026-10-22, tercera ronda). Sin nadie más, se juega igual.
     pub(super) fn apertura_de_asedio(&self, t: Instante, heroe: u64, id: u64, plaza: u64) -> Apertura {
@@ -844,7 +872,7 @@ impl Nucleo {
             Contexto::SaqueoPueblo { pueblo, .. } => vec![Objetivo::Pueblo(*pueblo)],
             Contexto::Avanzada { avanzada, .. } => vec![Objetivo::Avanzada(*avanzada)],
             // Los rebeldes no son nadie a quien atacar en una orden de mercenarios.
-            Contexto::IntentoOcupacion { .. } => vec![],
+            Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } => vec![],
         }
     }
 
@@ -964,7 +992,9 @@ impl Nucleo {
     /// si nadie defiende; la guarnición contra los rebeldes).
     fn fin_de_la_convocatoria_de_ataque_fijo(&mut self, t: Instante, id: u64) {
         let Some(b) = self.estado.batallas.batallas.get(&id).filter(|b| b.activa(t)) else { return };
-        if self.estado.reglas.batallas_en_unity && !b.ticket.defensor.participantes.is_empty() {
+        // Hay con quién jugarla en Unity si tiene héroes el lado de carne y hueso: el defensor de un saqueo o un intento, el atacante contra los rebeldes.
+        let con_heroes = if matches!(b.ticket.contexto, Contexto::ContraRebeldes { .. }) { &b.ticket.atacante } else { &b.ticket.defensor };
+        if self.estado.reglas.batallas_en_unity && !con_heroes.participantes.is_empty() {
             self.hecho_de_batalla(t, id, Hecho::ConvocatoriaCerrada, None);
             return;
         }
@@ -984,6 +1014,11 @@ impl Nucleo {
             (Contexto::IntentoOcupacion { .. }, true) => self.intento_con_numeros(t, &b),
             (Contexto::IntentoOcupacion { .. }, false) => {
                 self.cerrar_intento(t, &b, false);
+                false
+            }
+            (Contexto::ContraRebeldes { .. }, true) => self.contra_rebeldes_con_numeros(t, &b),
+            (Contexto::ContraRebeldes { .. }, false) => {
+                self.cerrar_contra_rebeldes(t, &b, false);
                 false
             }
             (_, true) => self.saqueo_con_numeros(t, &b),
@@ -1403,8 +1438,10 @@ impl Nucleo {
             }
         }
         self.reservar(&efectos.soltar, None);
-        // 1. Heridos.
-        self.herir_heroes(&efectos.heridos, t);
+        // 1. Heridos: quien pierde contra los rebeldes paga con sus bajas y puede repetir enseguida (Orden_Publico §10).
+        if !matches!(b.ticket.contexto, Contexto::ContraRebeldes { .. }) {
+            self.herir_heroes(&efectos.heridos, t);
+        }
         // 4-5. Consecuencias según el contexto y chatarra de los caídos.
         // Defender al vasallo (§5.9), antes de las consecuencias (una conquista cambiaría la señora de la vasalla): los héroes del bando defensor que participaron.
         let defendieron: Vec<u64> = self.participantes_del_lado(&b, Lado::Defensor).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
@@ -1604,7 +1641,7 @@ impl Nucleo {
                 muralla_completa: self.estado.asentamientos.get(&u64::from(asentamiento)).is_some_and(|a| asentamiento::recintos::muralla_completa(&a.economia.recintos)),
                 con_heroe_defensor: !self.participantes_del_lado(b, Lado::Defensor).is_empty(),
             }),
-            Contexto::Avanzada { .. } | Contexto::SaqueoPueblo { .. } | Contexto::IntentoOcupacion { .. } => None,
+            Contexto::Avanzada { .. } | Contexto::SaqueoPueblo { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } => None,
         };
         let mut d = match contexto {
             Some(c) => batalla_unity(c, res.ganador == Lado::Atacante, hoplitas),
@@ -1706,6 +1743,8 @@ impl Nucleo {
             Contexto::SaqueoCaravana { .. } => self.saqueo_de_batalla(t, b, ganador == Lado::Atacante, Some(res)),
             // El intento de ocupación: si ganan los rebeldes, la estructura queda ocupada. Las bajas ya las puso el cierre de Unity.
             Contexto::IntentoOcupacion { .. } => self.cerrar_intento(t, b, ganador == Lado::Atacante),
+            // La lucha contra los rebeldes: si vencen los atacantes, la estructura vuelve a su dueña. Las bajas ya las puso el cierre de Unity.
+            Contexto::ContraRebeldes { .. } => self.cerrar_contra_rebeldes(t, b, ganador == Lado::Atacante),
         }
         if !paga_solo_experiencia(&b.ticket.contexto) {
             self.recoger_chatarra(b, res);

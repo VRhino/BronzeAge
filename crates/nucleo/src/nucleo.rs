@@ -1496,6 +1496,10 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
+            Comando::RecuperarEstructura { heroe, objetivo } => match self.recuperar_estructura(t, p, *heroe, *objetivo) {
+                Ok(ids) => creadas.extend(ids),
+                Err(r) => return r,
+            },
             Comando::FijarControlador { .. }
             | Comando::UnirseABatalla { .. }
             | Comando::CancelarBatalla { .. }

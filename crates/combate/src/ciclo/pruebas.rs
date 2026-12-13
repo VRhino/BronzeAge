@@ -7,6 +7,8 @@ const MIN: i64 = MS_POR_MINUTO;
 const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 9 };
 const SAQUEO: Contexto = Contexto::SaqueoCaravana { campamento: 3, nivel: 2, caravanas: Vec::new(), punto: Punto { x: 0, y: 0 }, modalidad: Modalidad::Disputa };
 const INTENTO: Contexto = Contexto::IntentoOcupacion { estructura: EstructuraOcupable::Atalaya(4), nivel: 1, nivel_plaza: 3, gravedad: 2, punto: Punto { x: 0, y: 0 } };
+const RECUPERAR: Contexto = Contexto::ContraRebeldes { estructura: EstructuraOcupable::Atalaya(4), nivel: 1, nivel_plaza: 3, gravedad: 2, punto: Punto { x: 0, y: 0 }, recuperacion: true };
+const CONTRA_REBELDES: Contexto = Contexto::ContraRebeldes { estructura: EstructuraOcupable::Atalaya(4), nivel: 1, nivel_plaza: 3, gravedad: 2, punto: Punto { x: 0, y: 0 }, recuperacion: false };
 const CAMPAL: Contexto = Contexto::CampoAbierto { punto: Punto { x: 0, y: 0 }, solitarios: false };
 
 fn part(heroe: HeroeId, controlador: Controlador, escuadras: &[(EscuadraId, i64)]) -> Participante {
@@ -99,6 +101,9 @@ fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
     // El intento de ocupación, igual: cinco por bando, 15 minutos y convocatoria (Orden_Publico §10).
     assert_eq!((INTENTO.capacidad(r), INTENTO.duracion(r)), (5, 15 * MIN));
     assert!(INTENTO.tiene_convocatoria());
+    // «Recuperar»: lo mismo, con convocatoria; el ataque de un enemigo a la estructura ocupada, sin ella, como el de un pueblo.
+    assert_eq!((RECUPERAR.capacidad(r), RECUPERAR.duracion(r)), (5, 15 * MIN));
+    assert!(RECUPERAR.tiene_convocatoria() && !CONTRA_REBELDES.tiene_convocatoria());
 }
 
 #[test]
@@ -714,4 +719,16 @@ fn ninguna_secuencia_de_mensajes_deja_la_batalla_incoherente() {
             assert!(b.ticket.atacante.participantes.len() + b.ticket.defensor.participantes.len() + b.incorporaciones.len() >= combatientes.len());
         }
     }
+}
+
+#[test]
+fn recuperar_tiene_convocatoria_de_30_s_y_solo_quien_la_inicio_la_cancela() {
+    let ticket = Ticket::nuevo(r(), RECUPERAR, BandoDeTicket::nuevo(Some(1), vec![part(3, Controlador::Humano, &[(40, 25)])], vec![]), BandoDeTicket::nuevo(None, vec![], vec![]));
+    let abrir = || Batalla::abrir(r(), 1, 3, Punto::default(), ticket.clone(), Bloqueo::default(), 1_000);
+    let b = abrir();
+    assert_eq!((b.convocatoria_hasta, b.expira_en), (Some(1_000 + 30_000), 1_000 + 30_000 + 5 * MIN));
+    assert_eq!(abrir().cancelar(1_500, 4), Err(ErrorBatalla::NoPuedeCancelar), "nadie más la cancela");
+    let mut b = abrir();
+    assert_eq!(b.cancelar(1_500, 3), Ok(vec![40]));
+    assert_eq!(b.estado, EstadoBatalla::Cancelada);
 }

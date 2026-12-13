@@ -860,6 +860,11 @@ impl Nucleo {
         if !atac.escuadras.iter().any(Escuadra::con_soldados) {
             return Err(rechazo(rechazos::COMBATE_SIN_ATACANTES, "sin soldados no hay con quién combatir: un héroe solo no saquea un pueblo"));
         }
+        // Ocupado por los rebeldes no se saquea: el enemigo de la dueña lucha contra ellos y, si vence, solo lo libera (Orden_Publico §10).
+        if pueblo.ocupado() {
+            self.atacar_ocupada(t, heroe, id, super::rebeldes::Estructura::Pueblo(x), guerra);
+            return Ok(());
+        }
 
         self.asegurar_guarnicion_de_pueblo(x, t);
         if self.estado.reglas.batallas_en_unity {

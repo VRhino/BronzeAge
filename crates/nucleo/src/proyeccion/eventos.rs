@@ -163,14 +163,19 @@ fn contexto_del_hecho(ev: &EventoNucleo) -> Option<Contexto> {
             let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).map(|id| CaravanaEnBatalla { id, carros: 0 }).collect();
             Contexto::SaqueoCaravana { campamento: dato("campamento")?.try_into().ok()?, nivel: dato("nivel")?.try_into().ok()?, caravanas, punto, modalidad: if dato("modalidad")? == 1 { Modalidad::Aguante } else { Modalidad::Disputa } }
         }
-        7 => {
+        n @ (7 | 8) => {
             let estructura = match (dato("tipo")?, dato("pueblo"), dato("avanzada")) {
                 (0, Some(x), _) => EstructuraOcupable::Extractor(x as u64),
                 (1, Some(x), _) => EstructuraOcupable::Aldea(x as u64),
                 (2, _, Some(x)) => EstructuraOcupable::Atalaya(x as u64),
                 _ => return None,
             };
-            Contexto::IntentoOcupacion { estructura, nivel: dato("nivel")?.try_into().ok()?, nivel_plaza: dato("nivelPlaza")?.try_into().ok()?, gravedad: dato("gravedad")?.try_into().ok()?, punto }
+            let (nivel, nivel_plaza, gravedad) = (dato("nivel")?.try_into().ok()?, dato("nivelPlaza")?.try_into().ok()?, dato("gravedad")?.try_into().ok()?);
+            if n == 7 {
+                Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, punto }
+            } else {
+                Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto, recuperacion: dato("recuperacion")? == 1 }
+            }
         }
         _ => Contexto::Avanzada { avanzada: dato("avanzada")? as u64, etapa: *asentamiento::avanzadas::Etapa::TODAS.get(usize::try_from(dato("etapa")?).ok()?)?, punto },
     })
