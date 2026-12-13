@@ -546,7 +546,7 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     let de = |codigo: &str| hechos.iter().filter(|e| e.codigo == codigo).copied().collect::<Vec<_>>();
     assert_eq!(de("asentamiento.ruinas")[0].facciones, vec![1]);
     let disperso = de("bandidos.campamento_disperso");
-    // Sus diez campamentos de bandidos (`porPlaza`, 2026-11-02) y los tres fundacionales (Orden_Publico §7.1) se dispersan con ella.
+    // Sus diez campamentos de bandidos (`porPlaza`, 2026-11-02) y los tres fundacionales (Orden_Publico §6.1) se dispersan con ella.
     let por_plaza = n.estado().reglas.economia.combate.bandidos.por_plaza as usize + 3;
     assert!(disperso.len() == por_plaza && disperso.iter().all(|d| d.facciones == vec![1] && d.dato("asentamientoArruinado") == Some(id as i64)), "sus campamentos de bandidos se dispersan: {disperso:?}");
     let derrota = de("faccion.derrotada");

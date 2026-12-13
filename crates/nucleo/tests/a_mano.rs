@@ -287,7 +287,7 @@ struct ConCaravana {
 }
 
 fn con_caravana(m: &M) -> ConCaravana {
-    // Sin campamentos que aparecen solos: el saqueo de una caravana abre una convocatoria que bloquea a la columna al cruzar uno (Orden_Publico §8.2).
+    // Sin campamentos que aparecen solos: el saqueo de una caravana abre una convocatoria que bloquea a la columna al cruzar uno (Orden_Publico §7.6).
     let a = arranque(m);
     let mut e = Esc { n: Nucleo::nuevo(Arranque { reglas: comun::sin_bandidos_que_aparecen(a.reglas.clone()), ..a }), cuenta: 0 };
     let pa = sitio_rico(&e.n, &m.0, 0, 1);

@@ -95,20 +95,20 @@ fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
         assert!(!c.tiene_convocatoria());
     }
     assert!(ASEDIO.tiene_convocatoria());
-    // El saqueo de una caravana: cinco por bando, 15 minutos y convocatoria (Orden_Publico §8.2).
+    // El saqueo de una caravana: cinco por bando, 15 minutos y convocatoria (Orden_Publico §7.6).
     assert_eq!((SAQUEO.capacidad(r), SAQUEO.duracion(r)), (5, 15 * MIN));
     assert!(SAQUEO.tiene_convocatoria());
-    // El intento de ocupación, igual: cinco por bando, 15 minutos y convocatoria (Orden_Publico §10).
+    // El intento de ocupación, igual: cinco por bando, 15 minutos y convocatoria (Orden_Publico §8.3).
     assert_eq!((INTENTO.capacidad(r), INTENTO.duracion(r)), (5, 15 * MIN));
     assert!(INTENTO.tiene_convocatoria());
     // «Recuperar»: lo mismo, con convocatoria; el ataque de un enemigo a la estructura ocupada, sin ella, como el de un pueblo.
     assert_eq!((RECUPERAR.capacidad(r), RECUPERAR.duracion(r)), (5, 15 * MIN));
     assert!(RECUPERAR.tiene_convocatoria() && !CONTRA_REBELDES.tiene_convocatoria());
-    // El levantamiento popular: capacidad y duración de asedio, con convocatoria (Orden_Publico §11).
+    // El levantamiento popular: capacidad y duración de asedio, con convocatoria (Orden_Publico §9.3).
     let levantamiento = Contexto::Levantamiento { asentamiento: 1, nivel_plaza: 2, gravedad: 4, campamentos: vec![1], punto: p };
     assert_eq!((levantamiento.capacidad(r), levantamiento.duracion(r)), (15, 30 * MIN));
     assert!(levantamiento.tiene_convocatoria());
-    // La retoma de una plaza tomada, como un asedio: quince por bando, 30 minutos y convocatoria (Orden_Publico §11.4).
+    // La retoma de una plaza tomada, como un asedio: quince por bando, 30 minutos y convocatoria (Orden_Publico §10.5).
     let retoma = Contexto::Retoma { asentamiento: 1, nivel_plaza: 2, punto: p };
     assert_eq!((retoma.capacidad(r), retoma.duracion(r)), (15, 30 * MIN));
     assert!(retoma.tiene_convocatoria());

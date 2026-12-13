@@ -1,4 +1,4 @@
-//! Las órdenes sobre una plaza tomada por los rebeldes (Orden_Publico §11.4, §12): lo que se rechaza con `orden.plaza_tomada`, lo que sigue valiendo, volver a la base, lo que corta el encargo
+//! Las órdenes sobre una plaza tomada por los rebeldes (Orden_Publico §10): lo que se rechaza con `orden.plaza_tomada`, lo que sigue valiendo, volver a la base, lo que corta el encargo
 //! recurrente y que la conquista borra el estado. Sobre el artefacto de mundo real; se omiten si no está. Las transiciones (quedar tomada, retomar) están en las pruebas de `nucleo/tomada.rs`.
 
 mod comun;

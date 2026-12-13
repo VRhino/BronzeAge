@@ -275,12 +275,12 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `avanzada.sin_almacen` | `AVANZADA_SIN_ALMACEN` | — |
 | `avanzada.almacen_lleno` | `AVANZADA_ALMACEN_LLENO` | — |
 | `avanzada.nada_que_depositar` | `AVANZADA_NADA_QUE_DEPOSITAR` | — |
-| `orden.estructura_ocupada` | `ORDEN_ESTRUCTURA_OCUPADA` | Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §10). |
-| `orden.plaza_tomada` | `ORDEN_PLAZA_TOMADA` | Una plaza tomada por los rebeldes no se administra ni se saca nada de ella; tampoco se vuelve a la base a ella ni se muda uno a ella (Orden_Publico §11.4). |
-| `orden.levantamiento_convocado` | `ORDEN_LEVANTAMIENTO_CONVOCADO` | No se vuelve a la base a una plaza con un levantamiento convocado (Orden_Publico §11.2). |
-| `orden.no_ocupada` | `ORDEN_NO_OCUPADA` | «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §10). |
-| `orden.no_tomada` | `ORDEN_NO_TOMADA` | «Retomar» una plaza que los rebeldes no han tomado (Orden_Publico §11.4). |
-| `orden.no_es_tuya` | `ORDEN_NO_ES_TUYA` | «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §10). |
+| `orden.estructura_ocupada` | `ORDEN_ESTRUCTURA_OCUPADA` | Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §8.1). |
+| `orden.plaza_tomada` | `ORDEN_PLAZA_TOMADA` | Una plaza tomada por los rebeldes no se administra ni se saca nada de ella; tampoco se vuelve a la base a ella ni se muda uno a ella (Orden_Publico §10.4). |
+| `orden.levantamiento_convocado` | `ORDEN_LEVANTAMIENTO_CONVOCADO` | No se vuelve a la base a una plaza con un levantamiento convocado (Orden_Publico §9.1). |
+| `orden.no_ocupada` | `ORDEN_NO_OCUPADA` | «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §8.4). |
+| `orden.no_tomada` | `ORDEN_NO_TOMADA` | «Retomar» una plaza que los rebeldes no han tomado (Orden_Publico §10.5). |
+| `orden.no_es_tuya` | `ORDEN_NO_ES_TUYA` | «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §8.4). |
 | `avanzada.no_resides` | `AVANZADA_NO_RESIDES` | — |
 | `avanzada.escuadra_fuera_de_tu_columna` | `AVANZADA_ESCUADRA_FUERA_DE_TU_COLUMNA` | — |
 | `avanzada.escuadra_no_esta` | `AVANZADA_ESCUADRA_NO_ESTA` | — |

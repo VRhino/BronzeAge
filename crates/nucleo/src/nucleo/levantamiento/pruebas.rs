@@ -1,4 +1,4 @@
-//! El levantamiento popular (Orden_Publico §11) sobre el artefacto de mundo real. Los plazos se prueban llamando al paso de minuto de la plaza con el reloj puesto a mano (`en`), sin dejar que
+//! El levantamiento popular (Orden_Publico §9) sobre el artefacto de mundo real. Los plazos se prueban llamando al paso de minuto de la plaza con el reloj puesto a mano (`en`), sin dejar que
 //! corra el resto del paso (que mueve el orden); la batalla, avanzando la cola de verdad. Las ayudas son una copia mínima de las de `rebeldes/pruebas.rs` (no se pueden compartir entre módulos de prueba).
 
 use super::*;

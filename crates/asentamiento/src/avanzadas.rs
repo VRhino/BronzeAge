@@ -101,7 +101,7 @@ pub struct Avanzada {
     pub estado: Estado,
     pub obra: Option<Obra>,
     /// Lo que guardan los héroes en ella (los carros llenan; un ejército reposta; un atacante que gana se lleva lo que le quepa). La atalaya no tiene.
-    pub almacen: Almacen,    /// La ocupación rebelde de una atalaya (Orden_Publico §10); `None` sin incidente.
+    pub almacen: Almacen,    /// La ocupación rebelde de una atalaya (Orden_Publico §8); `None` sin incidente.
     pub incidente: Option<Incidente>,
 }
 
@@ -110,7 +110,7 @@ impl Avanzada {
         self.estado == Estado::Operativa
     }
 
-    /// ¿La ocupan los rebeldes (Orden_Publico §10)? Sigue siendo suya y paga mantenimiento, pero pierde sus funciones.
+    /// ¿La ocupan los rebeldes (Orden_Publico §8.1)? Sigue siendo suya y paga mantenimiento, pero pierde sus funciones.
     pub fn ocupada(&self) -> bool {
         matches!(self.incidente, Some(Incidente::Ocupacion { .. }))
     }
@@ -212,7 +212,7 @@ pub enum ErrorAvanzada {
     NoEstaPendiente,
     /// Lo que se ofrece no sirve a lo que falta.
     NadaQueEntregar,
-    /// La ocupan los rebeldes: no se mejora (Orden_Publico §10).
+    /// La ocupan los rebeldes: no se mejora (Orden_Publico §8.1).
     Ocupada,
     /// La ciudadela no se destruye a mano.
     NoSeDestruyeALaMano,

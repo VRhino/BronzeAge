@@ -2060,7 +2060,7 @@ fn columna_hacia_bandidos(e: &mut Esc, caravanas: &[u64], tropas: &[Tropa], nive
     }
     humano(&mut e.n, col.1);
     e.ok("admin", Comando::DarSuministro { ejercito: col.0, recurso: Madera, cantidad: 41_000 });
-    // Un carro vacío no se asalta (Orden_Publico §8.1): cada caravana lleva diez de cobre.
+    // Un carro vacío no se asalta (Orden_Publico §7.1): cada caravana lleva diez de cobre.
     let a = e.a;
     e.dar(a, Cobre, 100_000);
     for &caravana in caravanas {

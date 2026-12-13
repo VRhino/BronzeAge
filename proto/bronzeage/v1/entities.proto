@@ -726,11 +726,11 @@ message Asentamiento {
   repeated CaravanaPerdida caravanas_perdidas = 84;
   // El orden público de la plaza (2026-12-13, Orden_Publico fase 1). Interior, como `flota_ids`: desde fuera no viaja nada del orden.
   OrdenPublico orden_publico = 85;
-  // Tomada por los rebeldes (Orden_Publico §11.4, 2026-12-13): la ve todo el mundo; ausente si no lo está.
+  // Tomada por los rebeldes (Orden_Publico §10, 2026-12-13): la ve todo el mundo; ausente si no lo está.
   PlazaTomada tomada = 86;
-  // Su levantamiento convocado (Orden_Publico §11, 2026-12-13): que lo hay lo ve todo el mundo; ausente si no lo hay.
+  // Su levantamiento convocado (Orden_Publico §9, 2026-12-13): que lo hay lo ve todo el mundo; ausente si no lo hay.
   LevantamientoConvocado levantamiento = 87;
-  // La bonificación de orden por haberla retomado dura hasta aquí (Orden_Publico §11.4). Interior y plaza propia.
+  // La bonificación de orden por haberla retomado dura hasta aquí (Orden_Publico §10.6). Interior y plaza propia.
   optional int64 retomada_hasta_ms = 88;
 }
 
@@ -790,14 +790,14 @@ message TrazadoUrbano {
   repeated RectLocal caminos = 5;
 }
 
-// Un incidente de orden público sobre un pueblo o una atalaya (Orden_Publico §9 y §10), a la vista de todos. Ausente: sin incidente.
+// Un incidente de orden público sobre un pueblo o una atalaya (Orden_Publico §8), a la vista de todos. Ausente: sin incidente.
 enum TipoIncidente {
   TIPO_INCIDENTE_DESCONOCIDO = 0;
   TIPO_INCIDENTE_RESISTENCIA = 1;        // un extractor o una aldea se niegan a colaborar: producen la mitad (el extractor)
   TIPO_INCIDENTE_OCUPACION = 2;          // los rebeldes la ocupan: no produce ni se usa
 }
 
-// Una plaza tomada por los rebeldes (`Asentamiento.tomada`, Orden_Publico §11.4): no produce ni se administra hasta que su Facción la retome.
+// Una plaza tomada por los rebeldes (`Asentamiento.tomada`, Orden_Publico §10): no produce ni se administra hasta que su Facción la retome.
 message PlazaTomada {
   int64 desde_ms = 1;
   uint32 nivel = 2;                      // su nivel operativo al quedar tomada: el cupo que conserva su Facción y el que fija la fuerza de los rebeldes en la retoma
@@ -806,7 +806,7 @@ message PlazaTomada {
   optional int64 proximo_deterioro_ms = 4; // cuándo pierde el próximo nivel operativo; ausente si ya está en el nivel 1
 }
 
-// El levantamiento convocado contra una plaza (`Asentamiento.levantamiento`, Orden_Publico §11).
+// El levantamiento convocado contra una plaza (`Asentamiento.levantamiento`, Orden_Publico §9).
 message LevantamientoConvocado {
   optional int64 batalla_en_ms = 1;      // cuándo empieza la batalla: solo lo ve la Facción dueña (interior y plaza propia)
 }
@@ -864,7 +864,7 @@ message Pueblo {
   optional EstiloEpoca estilo_epoca_madre = 24;
   // Su nombre (playtest del 2026-12-07, §6): de la lista de las ciudades al marcarlo, único entre plazas y pueblos vivos; lo cambia el Gobernador de la madre con `renombrar_pueblo`. Lo ven todos.
   string nombre = 25;
-  // Su resistencia u ocupación (Orden_Publico §13: la ve todo el mundo); ausente sin incidente.
+  // Su resistencia u ocupación (Orden_Publico §8.5: la ve todo el mundo); ausente sin incidente.
   Incidente incidente = 26;
 }
 
@@ -893,7 +893,7 @@ message Avanzada {
   // 2026-11-16 (Tecnologia_Aedas §4.2): el estilo de época de su plaza madre, para la vista 3D de dentro. A su Facción (en `FACCION` y `VISTA`) y a quien está dentro de una ajena; ausente
   // en la avistada desde fuera y en una ruina sin dueño.
   optional EstiloEpoca estilo_epoca_madre = 16;
-  // Su ocupación rebelde (Orden_Publico §13: la ve todo el mundo); ausente sin incidente.
+  // Su ocupación rebelde (Orden_Publico §8.5: la ve todo el mundo); ausente sin incidente.
   Incidente incidente = 17;
 }
 
@@ -1291,7 +1291,7 @@ enum TipoCaravana {
 enum CausaPerdidaCaravana {
   CAUSA_PERDIDA_NO_ESPECIFICADA = 0;
   PERDIDA_EN_BATALLA = 1;               // cayó en una batalla o un asalto con todos sus carros
-  reserved 2;                           // PERDIDA_POR_BANDIDOS: el saqueo ya no pierde la caravana (Orden_Publico §8)
+  reserved 2;                           // PERDIDA_POR_BANDIDOS: el saqueo ya no pierde la caravana (Orden_Publico §7)
   PERDIDA_SIN_CAMINO = 3;               // se quedó sin camino por tierra (de vuelta, o al deshacerse su columna)
   PERDIDA_SIN_PLAZA = 4;                // su plaza de destino o de origen ya no existe
   PERDIDA_SIN_PUEBLO = 5;               // destruyeron el pueblo de su carro de acarreo
@@ -1312,7 +1312,7 @@ message OrdenPublico {
   sint64 sin_incidentes = 10;            // lo que valdría `hacia` sin los factores de incidentes (los campamentos de descontento): «sin incidentes sería X»
 }
 
-// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia` o `campamentos` (−5 por campamento de descontento vivo, hasta −30).
+// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias` o `ocupaciones`.
 message FactorDeOrden {
   string id = 1;
   sint64 puntos = 2;                     // milésimas con signo
@@ -1381,7 +1381,7 @@ message Caravana {
   // 2026-12-11 (pruebas del cliente, Víctor): lo que cabe en ella, en milésimas como `contenido`, con la «Carga Ampliada» de su origen. Solo en la caravana propia y el carro de
   // acarreo; nunca en la avistada. Con ella el cliente sabe la carga de un ejército: un carro por héroe más el hueco libre (capacidad − contenido) de cada adjunta.
   optional sint64 capacidad = 29;
-  // 2026-12-13 (Orden_Publico §8): hasta cuándo la protege su último saqueo de los bandidos (la marca «Protegida»). Solo en la caravana propia y el carro de acarreo; ausente si no está protegida.
+  // 2026-12-13 (Orden_Publico §7.4): hasta cuándo la protege su último saqueo de los bandidos (la marca «Protegida»). Solo en la caravana propia y el carro de acarreo; ausente si no está protegida.
   optional int64 protegida_hasta_ms = 30;
 }
 

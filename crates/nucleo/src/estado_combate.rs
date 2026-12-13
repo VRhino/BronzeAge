@@ -84,9 +84,9 @@ pub enum OrigenBandidos {
     Veta(u32),
     /// El que la administración coloca (escenarios y pruebas); no reaparece.
     Admin,
-    /// Uno de los tres de nivel 1 que una plaza recibe dentro de su zona al fundarse (Orden_Publico §7.1); solo actúa dentro de ella y no reaparece.
+    /// Uno de los tres de nivel 1 que una plaza recibe dentro de su zona al fundarse (Orden_Publico §6.1); solo actúa dentro de ella y no reaparece.
     Fundacional(u64),
-    /// El que aparece dentro de la zona de la plaza por su descontento (Orden_Publico §7.2); solo actúa dentro de ella y no reaparece.
+    /// El que aparece dentro de la zona de la plaza por su descontento (Orden_Publico §6.2); solo actúa dentro de ella y no reaparece.
     Descontento(u64),
 }
 
@@ -100,7 +100,7 @@ pub struct CampamentoBandidos {
     pub origen: OrigenBandidos,
     /// El bosque (índice del artefacto) sobre el que está, si lo hay: no se pone otro campamento encima.
     pub bosque: Option<u32>,
-    /// Cuándo resolvió su último saqueo (Orden_Publico §8.4): de ahí cuenta su intervalo mínimo.
+    /// Cuándo resolvió su último saqueo (Orden_Publico §7.2): de ahí cuenta su intervalo mínimo.
     pub ultimo_saqueo: Option<Instante>,
 }
 
@@ -126,7 +126,7 @@ pub struct GuarnicionDeAvanzada {
     pub repone_en: Option<Instante>,
 }
 
-/// Los plazos de los campamentos de descontento de una plaza (Orden_Publico §7.3 y §7.4). Existe mientras la plaza admita alguno o le quede alguno por dispersar.
+/// Los plazos de los campamentos de descontento de una plaza (Orden_Publico §6.2 y §6.3). Existe mientras la plaza admita alguno o le quede alguno por dispersar.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlazosDeDescontento {
     /// Desde cuándo corre el intervalo de aparición: la última aparición, la entrada en el tramo con campamentos o la última destrucción con el tope lleno. `None` sin tramo (orden ≥ −10).
@@ -139,7 +139,7 @@ pub struct PlazosDeDescontento {
     pub dispersa_en: Option<Instante>,
 }
 
-/// Los plazos de las resistencias y las ocupaciones de una plaza (Orden_Publico §9 y §10). Existe mientras alguna cita esté viva.
+/// Los plazos de las resistencias y las ocupaciones de una plaza (Orden_Publico §8.2). Existe mientras alguna cita esté viva.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlazosDeIncidentes {
     /// Cuándo toca una resistencia nueva (si faltan) o retirar una (si sobran); `None` con el tope cumplido.
@@ -150,7 +150,7 @@ pub struct PlazosDeIncidentes {
     pub liberacion_en: Option<Instante>,
 }
 
-/// Los plazos del levantamiento de una plaza (Orden_Publico §11). Existe mientras alguno esté vivo. No llevan cita: los mira el paso de minuto de la plaza.
+/// Los plazos del levantamiento de una plaza (Orden_Publico §9.1). Existe mientras alguno esté vivo. No llevan cita: los mira el paso de minuto de la plaza.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlazosDeLevantamiento {
     /// Desde cuándo puede convocarse: el efectivo lleva en el fondo de la escala desde `colapsoMinutos` antes; `None` si no está en el fondo o ya está convocado.

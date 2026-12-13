@@ -1127,9 +1127,9 @@ message OrdenRetirarTrueque {
   string acuerdo_id = 1;
 }
 
-// «Recuperar» (Orden_Publico §10, 2026-12-13): un héroe de la Facción dueña, con su columna junto al pueblo o la atalaya OCUPADOS, lanza la lucha contra sus rebeldes (contexto
+// «Recuperar» (Orden_Publico §8.4, 2026-12-13): un héroe de la Facción dueña, con su columna junto al pueblo o la atalaya OCUPADOS, lanza la lucha contra sus rebeldes (contexto
 // `contra_rebeldes` con `recuperacion`). Quien la lanza la cancela durante la convocatoria con `cancelar_batalla`. Con `asentamiento_id` es «Retomar» una plaza TOMADA de su Facción
-// (Orden_Publico §11.4; contexto `retoma`), con las mismas reglas.
+// (Orden_Publico §10.5; contexto `retoma`), con las mismas reglas.
 message OrdenRecuperarEstructura {
   string heroe_id = 1;
   oneof estructura {

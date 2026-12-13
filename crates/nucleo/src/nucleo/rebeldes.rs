@@ -1,4 +1,4 @@
-//! La ocupación rebelde de un pueblo o una atalaya (Orden_Publico §10): el intento de ocupación y, en la estructura ocupada, la lucha contra los rebeldes («Recuperar» y el ataque de un enemigo).
+//! La ocupación rebelde de un pueblo o una atalaya (Orden_Publico §8): el intento de ocupación y, en la estructura ocupada, la lucha contra los rebeldes («Recuperar» y el ataque de un enemigo).
 //!
 //! # El intento (decisión 11 del autor, 2026-12-13)
 //! Defienden la guarnición de serie, la de jugadores (sin su héroe) y los héroes de dentro. Sin nadie en pie, la ocupación sale directa. Con tropas de jugadores o héroes dentro y servidores de batalla,
@@ -15,7 +15,7 @@
 //! se decide con **una** tirada contra los atacantes, con las bajas fijas de 25 % el que pierde y 5 % el que gana. Los héroes que pierden no quedan heridos. Si vencen los atacantes la estructura se libera y vuelve a su
 //! dueña, sin saqueo ni destrucción; si no, sigue ocupada. Solo da experiencia.
 //!
-//! # La retoma de una plaza tomada (Orden_Publico §11.4)
+//! # La retoma de una plaza tomada (Orden_Publico §10.5)
 //! «Retomar» es `recuperarEstructura` con una plaza tomada de la Facción del héroe y su ejército a la puerta: batalla de contexto `Retoma` con convocatoria de 30 s y capacidad y duración de asedio. Defienden los rebeldes
 //! con el poder `plaza_por_nivel` × el nivel fijado al quedar tomada (la muralla no cuenta). Si vencen los atacantes la plaza se retoma ([`Nucleo::retomar_plaza`]); si no sigue tomada. Solo da experiencia.
 
@@ -267,7 +267,7 @@ impl Nucleo {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
-        // `Err(plaza)`: «Retomar» una plaza tomada (Orden_Publico §11.4), con las mismas reglas que recuperar una estructura.
+        // `Err(plaza)`: «Retomar» una plaza tomada (Orden_Publico §10.5), con las mismas reglas que recuperar una estructura.
         let meta = match objetivo {
             ObjetivoAtaque::Pueblo(x) => Ok(Estructura::Pueblo(x)),
             ObjetivoAtaque::Avanzada(x) => Ok(Estructura::Avanzada(x)),
@@ -287,7 +287,7 @@ impl Nucleo {
         let (madre, faccion, punto, huella, destino) = match meta {
             Ok(estructura) => {
                 let o = self.ocupada(estructura).ok_or_else(|| rechazo(rechazos::ORDEN_NO_OCUPADA, "esa estructura no está ocupada por los rebeldes"))?;
-                // Las ocupaciones de una plaza tomada quedan congeladas: se liberan al retomarla, no una a una (Orden_Publico §11.4).
+                // Las ocupaciones de una plaza tomada quedan congeladas: se liberan al retomarla, no una a una (Orden_Publico §10.2).
                 self.rechazar_si_tomada(p, o.madre)?;
                 (o.madre, self.estado.asentamientos[&o.madre].faccion, o.punto, o.huella, Destino::Estructura(estructura, o))
             }

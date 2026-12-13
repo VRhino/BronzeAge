@@ -49,7 +49,7 @@ fn sin_bandidos() -> Reglas {
     let mut r = Reglas::default();
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
-    // Tampoco los fundacionales (Orden_Publico §7.1): estas pruebas colocan avanzadas en sitios fijos de la zona, y un campamento al lado los pisa.
+    // Tampoco los fundacionales (Orden_Publico §6.1): estas pruebas colocan avanzadas en sitios fijos de la zona, y un campamento al lado los pisa.
     Arc::make_mut(&mut r.economia.datos).orden.fundacionales_cantidad = 0;
     r
 }
@@ -2416,7 +2416,7 @@ fn la_guarnicion_cedida_de_una_avanzada_en_una_batalla_de_unity_avisa_a_su_dueno
     assert_eq!(a.dato("batalla"), Some(id as i64), "dice qué batalla es, para abrir su informe");
 }
 
-// ───────────────────────────── 11. La ocupación rebelde (Orden_Publico §10, decisión 9) ─────────────────────────────
+// ───────────────────────────── 11. La ocupación rebelde (Orden_Publico §8, decisión 9) ─────────────────────────────
 
 /// Pone o quita la ocupación de la avanzada `av` de `e`, pasando por la foto (como `comun::mercenarios::retocado`, pero con los `ajustes` que pida la prueba): nadie crea
 /// incidentes todavía. El directorio temporal ha de vivir lo que viva el núcleo.

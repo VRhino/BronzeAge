@@ -17,7 +17,7 @@
 //! - **Los del mundo**: el artefacto trae los campamentos de las vetas de estaño y oro (`bandidos_iniciales`); nacen con la partida, no reaparecen.
 //! - **Los de administración** (`ColocarBandidos`): para escenarios y pruebas.
 //!
-//! # Cómo saquean (Orden_Publico §8, 2026-12-13; sustituye al acoso)
+//! # Cómo saquean (Orden_Publico §7, 2026-12-13; sustituye al acoso)
 //! A una caravana que pasa a ≤ `radioAtaqueCaravana` de un campamento: el cruce es un evento exacto del mismo tipo que los encuentros
 //! (`Carga::Encuentro`), pero de prioridad 7. Se programa cuando la caravana estrena plan o cuando el campamento aparece, y al vencer se mira con el estado de ese
 //! instante: una caravana parada en una plaza o en la protección de un campamento de mercenarios no es presa, ni una con la carga vacía o en su protección de 60 min
@@ -157,7 +157,7 @@ impl Nucleo {
                 let desde = self.estado.combate.anillos.get(&c).copied().unwrap_or(t).max(t);
                 self.programar_anillo(c, desde);
             }
-            // Los interiores no reaparecen (Orden_Publico §7.1, §7.4); los de descontento rehacen su cita, y con el tope lleno la destrucción reinicia el intervalo (§7.3).
+            // Los interiores no reaparecen (Orden_Publico §6.1, §6.3); los de descontento rehacen su cita, y con el tope lleno la destrucción reinicia el intervalo (§6.2).
             OrigenBandidos::Veta(_) | OrigenBandidos::Admin | OrigenBandidos::Fundacional(_) => {}
             OrigenBandidos::Descontento(plaza) => {
                 if let Some(d) = self.estado.combate.descontento.get_mut(&plaza).filter(|d| d.aparece_en.is_none()) {
@@ -336,7 +336,7 @@ impl Nucleo {
         self.plazas_sin_bosque_buscan(t);
     }
 
-    /// Los fundacionales de la plaza recién fundada (Orden_Publico §7.1): uno por sector de su zona (el primero empieza al norte), a `fundacionales.radio` de su radio, en el primer ángulo (de 10 en 10°) del sector con las
+    /// Los fundacionales de la plaza recién fundada (Orden_Publico §6.1): uno por sector de su zona (el primero empieza al norte), a `fundacionales.radio` de su radio, en el primer ángulo (de 10 en 10°) del sector con las
     /// comprobaciones de sitio del anillo (tierra firme, fuera del cauce) y dentro de la zona real de la plaza. El nivel es fijo: no gastan tirada. Nacen con la plaza: su `fundado_en` es su edad.
     /// shortcut: un sector sin sitio válido se queda sin su campamento, sin reintento; mejorar si el mundo real lo muestra.
     pub(super) fn fundacionales_de(&mut self, plaza: u64, t: Instante) {
@@ -362,7 +362,7 @@ impl Nucleo {
         self.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && self.en_zona(plaza, p) && !self.en_proteccion_de_campamento(p)
     }
 
-    // ───────────────────────────── Los campamentos de descontento (Orden_Publico §7.2 a §7.4) ─────────────────────────────
+    // ───────────────────────────── Los campamentos de descontento (Orden_Publico §6.2 y §6.3) ─────────────────────────────
 
     /// Los ids de los campamentos de descontento vivos de la plaza, del más antiguo al más nuevo (los ids crecen con el tiempo).
     // shortcut: recorre todos los campamentos del mundo en cada paso de minuto de cada plaza; llevar un contador por plaza si las partidas grandes lo notan.
@@ -374,7 +374,7 @@ impl Nucleo {
     /// dispersión. Es idempotente y solo toca la cola si cambia el instante de alguna cita. Se llama cada minuto de la plaza y al destruirse uno de sus campamentos.
     pub(super) fn sincronizar_descontento(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
-        // Una plaza tomada congela el descontento (Orden_Publico §11.4): sin plazos ni citas; los campamentos que ya hay siguen vivos.
+        // Una plaza tomada congela el descontento (Orden_Publico §10.2): sin plazos ni citas; los campamentos que ya hay siguen vivos.
         if a.economia.tomada.is_some() {
             if self.estado.combate.descontento.remove(&plaza).is_some() {
                 self.estado.generaciones.subir(entidad_descontento(plaza));
@@ -499,7 +499,7 @@ impl Nucleo {
         self.destruir_bandidos(id, t);
     }
 
-    /// La plaza fue conquistada (Orden_Publico §12): se dispersan sus campamentos de descontento sin botín (los fundacionales y los exteriores se quedan) y sus plazos empiezan de nuevo, como si
+    /// La plaza fue conquistada (Orden_Publico §6.3): se dispersan sus campamentos de descontento sin botín (los fundacionales y los exteriores se quedan) y sus plazos empiezan de nuevo, como si
     /// entrara ahora en el tramo. Los que estén en batalla o reservados por un saqueo se quedan; si sobran sobre el tope de la plaza, la cita de dispersión los recoge luego.
     pub(super) fn descontento_tras_conquista(&mut self, plaza: u64, t: Instante) {
         let en_batalla = self.bloqueos().campamentos;
@@ -513,7 +513,7 @@ impl Nucleo {
         self.sincronizar_descontento(plaza, t);
     }
 
-    /// La plaza fue retomada (Orden_Publico §11.4): sus campamentos de descontento se quedan y sus plazos empiezan de nuevo, como si entrara ahora en el tramo.
+    /// La plaza fue retomada (Orden_Publico §10.6): sus campamentos de descontento se quedan y sus plazos empiezan de nuevo, como si entrara ahora en el tramo.
     pub(super) fn descontento_tras_retoma(&mut self, plaza: u64, t: Instante) {
         if self.estado.combate.descontento.remove(&plaza).is_some() {
             self.estado.generaciones.subir(entidad_descontento(plaza));
@@ -618,7 +618,7 @@ impl Nucleo {
     }
 
     /// ¿Es presa de los bandidos de ese `origen` una caravana en ese estado y en ese punto? No si está parada en una plaza (`disponible`, `preparando`, `aparcada`), ni en la
-    /// protección de un campamento de mercenarios, ni dentro de una zona: salvo un interior, que solo actúa dentro de la zona de su plaza (Orden_Publico §7.5) y no fuera de ella. La distancia
+    /// protección de un campamento de mercenarios, ni dentro de una zona: salvo un interior, que solo actúa dentro de la zona de su plaza (Orden_Publico §7.1) y no fuera de ella. La distancia
     /// ya la garantiza el evento (exacto); la de las posiciones redondeadas podría pasarse de una milésima.
     pub(super) fn es_presa_de_bandidos(&self, origen: OrigenBandidos, estado: EstadoCaravana, donde: Punto) -> bool {
         let inmune = match origen {
@@ -629,13 +629,13 @@ impl Nucleo {
     }
 
     /// ¿Puede saquearla ahora un campamento de ese `origen` en `donde`? Es presa (arriba), lleva carga, no está en la protección de 60 min de su último saqueo ni apartada en una batalla
-    /// (Orden_Publico §8.1).
+    /// (Orden_Publico §7.1).
     pub(super) fn es_saqueable(&self, origen: OrigenBandidos, k: &Caravana, donde: Punto, t: Instante) -> bool {
         k.estado != EstadoCaravana::EnBatalla && self.es_presa_de_bandidos(origen, k.estado, donde) && total(&k.contenido) > 0 && k.protegida_hasta.is_none_or(|h| t >= h)
     }
 
     /// Lo que roba el campamento `idc` ahora y cuánto espera tras cada saqueo, o `None` si no puede actuar: un fundacional en sus primeras 24 h, uno de descontento cuya plaza ya no está por
-    /// debajo de −10 (se está dispersando) o el que aún espera su intervalo mínimo desde su último saqueo (Orden_Publico §8.1).
+    /// debajo de −10 (se está dispersando) o el que aún espera su intervalo mínimo desde su último saqueo (Orden_Publico §7.1).
     fn robo_de(&self, idc: u64, t: Instante) -> Option<Robo> {
         let b = self.estado.combate.bandidos.get(&idc)?;
         let saqueo = &self.estado.reglas.economia.datos.orden.saqueo;
@@ -653,7 +653,7 @@ impl Nucleo {
         b.ultimo_saqueo.is_none_or(|u| t >= u + robo.intervalo).then_some(robo)
     }
 
-    /// El saqueo (Orden_Publico §8): el campamento `idc` asalta a `objetivo`. Quiénes son presa se mira al dispararse; si hay alguna caravana comercial o de acarreo, **se para** y empieza la convocatoria de
+    /// El saqueo (Orden_Publico §7): el campamento `idc` asalta a `objetivo`. Quiénes son presa se mira al dispararse; si hay alguna caravana comercial o de acarreo, **se para** y empieza la convocatoria de
     /// 30 s ([`Nucleo::apertura_de_saqueo`], la de un asedio): el campamento y la caravana quedan reservados, los héroes de su Facción lo oyen (`bandidos.saqueo_convocado`) y pueden unirse; al acabar se
     /// decide ([`Nucleo::fin_de_la_convocatoria_de_ataque_fijo`]). Solo la Caravana de Fundación de una columna no tiene con quién jugarse una batalla: se decide al instante con números, como siempre.
     fn saquear(&mut self, idc: u64, objetivo: Saqueado, t: Instante) {
@@ -775,7 +775,7 @@ impl Nucleo {
 
     /// Quién gana el saqueo de `objetivo` a `caravanas` (las que son presa) y lo que cuesta a la defensa: el poder del campamento de ese `nivel` frente a la escolta de la caravana suelta (tropa
     /// cedida y mercenarios con la orden de guardarla, no la guarnición de la plaza) o a la columna con sus héroes, más las columnas `unidas` que se sumaron a la defensa en la convocatoria, con **una**
-    /// tirada y las bajas del combate (25 % si pierde, 5 % si gana). Una caravana sin tropa que la escolte no tiene con qué medirse: robo directo, sin tirada ni combate (Orden_Publico §8.2, puntos 6 y 10).
+    /// tirada y las bajas del combate (25 % si pierde, 5 % si gana). Una caravana sin tropa que la escolte no tiene con qué medirse: robo directo, sin tirada ni combate (Orden_Publico §7.3, punto 2).
     fn decidir_el_saqueo(&mut self, nivel: u8, objetivo: &Saqueado, caravanas: &[u64], unidas: &[u64], t: Instante) -> Decision {
         let cr = self.estado.reglas.economia.combate.clone();
         match *objetivo {
@@ -825,7 +825,7 @@ impl Nucleo {
         }
     }
 
-    /// Le quita a la caravana `k` el porcentaje de `robo` de su carga (lo robado desaparece) y la protege de todos los campamentos el tiempo que dicen las reglas (Orden_Publico §8.4). Devuelve lo robado.
+    /// Le quita a la caravana `k` el porcentaje de `robo` de su carga (lo robado desaparece) y la protege de todos los campamentos el tiempo que dicen las reglas (Orden_Publico §7.4). Devuelve lo robado.
     fn robar(&mut self, t: Instante, k: u64, robo: Robo) -> Mil {
         let proteccion = self.estado.reglas.economia.datos.orden.saqueo.proteccion;
         let Some(i) = self.estado.comercio.posicion_caravana(k) else { return 0 };

@@ -165,7 +165,7 @@ pub enum Comando {
     RechazarTrueque { acuerdo: u64 },
     /// La plaza que propuso un trueque lo retira antes de que lo acepten (2026-12-12).
     RetirarTrueque { acuerdo: u64 },
-    /// «Recuperar» (Orden_Publico §10, 2026-12-13; código extendido 206, subcódigo 64; orden 256 del contrato): un héroe de la Facción dueña, con su columna junto al pueblo o la atalaya OCUPADOS (`objetivo`:
+    /// «Recuperar» (Orden_Publico §8.4, 2026-12-13; código extendido 206, subcódigo 64; orden 256 del contrato): un héroe de la Facción dueña, con su columna junto al pueblo o la atalaya OCUPADOS (`objetivo`:
     /// solo `Pueblo` o `Avanzada`), abre la convocatoria de 30 s de la lucha contra los rebeldes. La cancela con `CancelarBatalla`.
     RecuperarEstructura { heroe: u64, objetivo: ObjetivoAtaque },
     /// Coloca una orden de compra o de venta en el mercado de la plaza. `precio` `None` = el de referencia. `creadas` lleva el id de la orden.
@@ -3824,17 +3824,17 @@ pub mod rechazos {
     pub const AVANZADA_SIN_ALMACEN: &str = "avanzada.sin_almacen";
     pub const AVANZADA_ALMACEN_LLENO: &str = "avanzada.almacen_lleno";
     pub const AVANZADA_NADA_QUE_DEPOSITAR: &str = "avanzada.nada_que_depositar";
-    /// Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §10).
+    /// Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §8.1).
     pub const ORDEN_ESTRUCTURA_OCUPADA: &str = "orden.estructura_ocupada";
-    /// Una plaza tomada por los rebeldes no se administra ni se saca nada de ella; tampoco se vuelve a la base a ella ni se muda uno a ella (Orden_Publico §11.4).
+    /// Una plaza tomada por los rebeldes no se administra ni se saca nada de ella; tampoco se vuelve a la base a ella ni se muda uno a ella (Orden_Publico §10.4).
     pub const ORDEN_PLAZA_TOMADA: &str = "orden.plaza_tomada";
-    /// No se vuelve a la base a una plaza con un levantamiento convocado (Orden_Publico §11.2).
+    /// No se vuelve a la base a una plaza con un levantamiento convocado (Orden_Publico §9.1).
     pub const ORDEN_LEVANTAMIENTO_CONVOCADO: &str = "orden.levantamiento_convocado";
-    /// «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §10).
+    /// «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §8.4).
     pub const ORDEN_NO_OCUPADA: &str = "orden.no_ocupada";
-    /// «Retomar» una plaza que los rebeldes no han tomado (Orden_Publico §11.4).
+    /// «Retomar» una plaza que los rebeldes no han tomado (Orden_Publico §10.5).
     pub const ORDEN_NO_TOMADA: &str = "orden.no_tomada";
-    /// «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §10).
+    /// «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §8.4).
     pub const ORDEN_NO_ES_TUYA: &str = "orden.no_es_tuya";
     pub const AVANZADA_NO_RESIDES: &str = "avanzada.no_resides";
     pub const AVANZADA_ESCUADRA_FUERA_DE_TU_COLUMNA: &str = "avanzada.escuadra_fuera_de_tu_columna";

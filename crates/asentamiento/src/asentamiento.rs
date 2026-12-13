@@ -32,7 +32,7 @@ pub struct Ascenso {
     pub completa_en: Instante,
 }
 
-/// Una plaza tomada por los rebeldes (Orden_Publico §11.4): lo que se fija al quedar tomada.
+/// Una plaza tomada por los rebeldes (Orden_Publico §10.1): lo que se fija al quedar tomada.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tomada {
     pub desde: Instante,
@@ -338,9 +338,9 @@ pub struct Asentamiento {
     pub reserva_manual: [Mil; N],
     /// Tras una conquista el mantenimiento se suspende.
     pub ocupado: bool,
-    /// Tomada por los rebeldes tras perder un levantamiento (Orden_Publico §11.4); `None` si no lo está.
+    /// Tomada por los rebeldes tras perder un levantamiento (Orden_Publico §10.1); `None` si no lo está.
     pub tomada: Option<Tomada>,
-    /// Hasta cuándo dura la bonificación de orden por haberla retomado (Orden_Publico §11.4).
+    /// Hasta cuándo dura la bonificación de orden por haberla retomado (Orden_Publico §10.6).
     pub retomada_hasta: Option<Instante>,
     /// Edificios completados desde la última lectura: el núcleo agranda la zona uno por cada uno.
     pub completados_pendientes: u32,
@@ -632,7 +632,7 @@ impl Asentamiento {
     /// `completa_en` de cada `ObraIniciada`, `MejoraIniciada` y `AscensoIniciado`.
     pub fn cumplir_fines(&mut self, t: Instante, x: &mut Exterior) -> Vec<Evento> {
         let mut ev = vec![];
-        // En una plaza tomada nada se acaba (Orden_Publico §11.4): lo que vence espera a que la retomen.
+        // En una plaza tomada nada se acaba (Orden_Publico §10.2): lo que vence espera a que la retomen.
         if self.destruido || self.tomada.is_some() {
             return ev;
         }

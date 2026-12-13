@@ -1,4 +1,4 @@
-//! La plaza tomada por los rebeldes (Orden_Publico §11.4): cómo entra en ese estado (pierde un levantamiento) y cómo sale de él (su Facción la retoma).
+//! La plaza tomada por los rebeldes (Orden_Publico §10): cómo entra en ese estado (pierde un levantamiento) y cómo sale de él (su Facción la retoma).
 
 use super::mercado::id32;
 use super::*;
@@ -18,7 +18,7 @@ impl Nucleo {
         self.estado.combate.levantamientos.get(&plaza).is_some_and(|l| l.batalla_en.is_some())
     }
 
-    /// El rechazo de una orden de administración sobre una plaza tomada; la administración del servidor no se rechaza (Orden_Publico §11.4).
+    /// El rechazo de una orden de administración sobre una plaza tomada; la administración del servidor no se rechaza (Orden_Publico §10.4).
     pub(super) fn rechazar_si_tomada(&self, p: &Peticion, plaza: u64) -> Result<(), Respuesta> {
         if p.admin || !self.es_tomada(plaza) {
             return Ok(());

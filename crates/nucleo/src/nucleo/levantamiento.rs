@@ -1,4 +1,4 @@
-//! El levantamiento popular de una plaza (Orden_Publico §11): cuándo se convoca, cuándo se cancela, la batalla y su resultado.
+//! El levantamiento popular de una plaza (Orden_Publico §9): cuándo se convoca, cuándo se cancela, la batalla y su resultado.
 //!
 //! # Plazos (decisiones del autor y del orquestador, 2026-12-13)
 //! Sin citas en la cola: todo lo mira el paso de minuto de la plaza ([`Nucleo::sincronizar_levantamiento`]) con [`PlazosDeLevantamiento`]. Con el efectivo en el fondo de la escala (`colapso`)
@@ -159,7 +159,7 @@ impl Nucleo {
         self.emitir_propio(t, "orden.levantamiento_sofocado", vec![plaza], vec![("plaza", plaza as i64)]);
     }
 
-    /// La plaza fue conquistada (Orden_Publico §12): se cancela el levantamiento convocado (`causa::CONQUISTA`, a la Facción que la perdió, `vieja`) y los plazos empiezan de nuevo.
+    /// La plaza fue conquistada (Orden_Publico §9.2): se cancela el levantamiento convocado (`causa::CONQUISTA`, a la Facción que la perdió, `vieja`) y los plazos empiezan de nuevo.
     pub(super) fn levantamiento_tras_conquista(&mut self, plaza: u64, vieja: u32, t: Instante) {
         let Some(punto) = self.estado.asentamientos.get(&plaza).map(|a| a.posicion) else { return };
         self.cancelar_levantamiento(plaza, vieja, causa::CONQUISTA, punto, t);
