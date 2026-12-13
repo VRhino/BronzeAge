@@ -184,6 +184,7 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
             campamentos: campamentos.iter().map(|&n| u32::from(n)).collect(),
             punto: Some(punto(*p)),
         }),
+        Contexto::Retoma { asentamiento, nivel_plaza, punto: p } => Tipo::Retoma(pb::ContextoRetoma { asentamiento_id: ids::asentamiento(u64::from(*asentamiento)), nivel_plaza: *nivel_plaza, punto: Some(punto(*p)) }),
         Contexto::Avanzada { avanzada, etapa, punto: p } => Tipo::Avanzada(pb::ContextoAvanzada { avanzada_id: ids::avanzada(*avanzada), etapa: etapa.indice() as u32 + 1, punto: Some(punto(*p)) }),
     };
     pb::ContextoEstrategico { tipo: Some(tipo) }

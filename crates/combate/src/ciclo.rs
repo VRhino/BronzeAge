@@ -64,12 +64,15 @@ pub enum Contexto {
     /// El levantamiento popular de una plaza (Orden_Publico §11, 2026-12-13): atacan los rebeldes, sin héroes ni escuadras (los compone Conquest con el nivel de la plaza, la `gravedad` y el nivel de cada campamento
     /// de descontento vivo); defienden la guarnición y los héroes de dentro, de la Facción dueña y sus aliadas. `nivel_plaza` es el operativo al abrir.
     Levantamiento { asentamiento: AsentamientoId, nivel_plaza: u32, gravedad: u8, campamentos: Vec<u8>, punto: Punto },
+    /// La retoma de una plaza tomada (Orden_Publico §11.4, 2026-12-13): la lanza un héroe de la Facción dueña con su ejército a la puerta; atacan héroes de la dueña y sus aliadas; defienden los rebeldes, sin héroes ni
+    /// escuadras (los compone Conquest). `nivel_plaza` es el fijado al quedar tomada. Con capacidad y duración de asedio y convocatoria.
+    Retoma { asentamiento: AsentamientoId, nivel_plaza: u32, punto: Punto },
 }
 
 impl Contexto {
-    /// Un asedio, una avanzada (que se juega como asedio) y un levantamiento admiten 15 héroes por bando y duran 30 minutos; el resto, 5 y 15.
+    /// Un asedio, una avanzada (que se juega como asedio), un levantamiento y la retoma de una plaza tomada admiten 15 héroes por bando y duran 30 minutos; el resto, 5 y 15.
     fn es_de_asedio(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Levantamiento { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. })
     }
 
     pub fn capacidad(&self, r: &Reglas) -> usize {
@@ -89,10 +92,10 @@ impl Contexto {
         }
     }
 
-    /// Solo un asedio, el saqueo de una caravana, el intento de ocupación y «Recuperar» tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
+    /// Solo un asedio, el saqueo de una caravana, el intento de ocupación, «Recuperar» y la retoma tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
     /// convocatoria (decisión del autor, 2026-10-22).
     pub fn tiene_convocatoria(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. } | Contexto::ContraRebeldes { recuperacion: true, .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. } | Contexto::ContraRebeldes { recuperacion: true, .. } | Contexto::Retoma { .. })
     }
 }
 

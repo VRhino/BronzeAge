@@ -108,6 +108,10 @@ fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
     let levantamiento = Contexto::Levantamiento { asentamiento: 1, nivel_plaza: 2, gravedad: 4, campamentos: vec![1], punto: p };
     assert_eq!((levantamiento.capacidad(r), levantamiento.duracion(r)), (15, 30 * MIN));
     assert!(levantamiento.tiene_convocatoria());
+    // La retoma de una plaza tomada, como un asedio: quince por bando, 30 minutos y convocatoria (Orden_Publico §11.4).
+    let retoma = Contexto::Retoma { asentamiento: 1, nivel_plaza: 2, punto: p };
+    assert_eq!((retoma.capacidad(r), retoma.duracion(r)), (15, 30 * MIN));
+    assert!(retoma.tiene_convocatoria());
 }
 
 #[test]

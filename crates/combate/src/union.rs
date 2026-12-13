@@ -66,7 +66,7 @@ pub struct Reparto<'a> {
 /// | persecución | solo columnas personales, de cualquier Facción, y `lado` obligatorio |
 /// | saqueo de caravana | hace falta Facción: solo **defensor**, la del defensor o aliada para batalla, desde el mapa; nadie ayuda a los bandidos |
 /// | intento de ocupación, levantamiento | hace falta Facción: solo **defensor**, la del defensor o aliada para batalla, y desde **dentro**; nadie ayuda a los rebeldes |
-/// | contra rebeldes | hace falta Facción: solo **atacante**, la del atacante o aliada para batalla, desde el mapa; nadie ayuda a los rebeldes ni los defiende la dueña |
+/// | contra rebeldes, retoma de una plaza tomada | hace falta Facción: solo **atacante**, la del atacante o aliada para batalla, desde el mapa; nadie ayuda a los rebeldes ni los defiende la dueña |
 /// | caravana | hace falta Facción: **defensor** si es la del defensor o aliada para batalla; **atacante** si es la del atacante o, si su Rey lo admite, de cualquier otra que no sea del defensor ni aliada suya |
 /// | asedio, pueblo, avanzada | hace falta Facción: **defensor** si es la del defensor o aliada para batalla; **atacante** cualquier otra (la del atacante y los neutrales y enemigos del dueño) |
 ///
@@ -108,7 +108,7 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
             Lado::Defensor
         }
         // Los rebeldes no los ayuda nadie; a quien los ataca, sea la dueña que recupera o un enemigo suyo, se unen desde el mapa su Facción y las aliadas.
-        Contexto::ContraRebeldes { .. } => {
+        Contexto::ContraRebeldes { .. } | Contexto::Retoma { .. } => {
             let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
             if !rep.atacante.is_some_and(|a| a == f || (rep.aliadas_en_batalla)(f, a)) {
                 return Err(ErrorUnion::NoCombateAqui);
@@ -315,6 +315,19 @@ mod pruebas {
         }
         assert_eq!(lado_para_unirse(&dentro(c.clone()), Some(ATACANTE), false, None), Err(ErrorUnion::HayQueEstarFuera));
         assert_eq!(lado_para_unirse(&rep(c, false), None, false, None), Err(ErrorUnion::SinFaccion));
+    }
+
+    #[test]
+    fn en_una_retoma_solo_atacan_desde_el_mapa_la_faccion_atacante_y_sus_aliadas_y_nadie_defiende_ni_ayuda_a_los_rebeldes() {
+        let c = Contexto::Retoma { asentamiento: 1, nivel_plaza: 2, punto: Punto::default() };
+        for f in [ATACANTE, ALIADA_DEL_ATACANTE] {
+            assert_eq!(lado_para_unirse(&rep(c.clone(), false), Some(f), false, None), Ok(Lado::Atacante));
+        }
+        assert_eq!(lado_para_unirse(&rep(c.clone(), false), Some(ATACANTE), false, Some(Lado::Defensor)), Err(ErrorUnion::LadoDistinto(Lado::Atacante)));
+        for f in [DEFENSOR, ALIADA_DEL_DEFENSOR, OTRA] {
+            assert_eq!(lado_para_unirse(&rep(c.clone(), true), Some(f), false, None), Err(ErrorUnion::NoCombateAqui));
+        }
+        assert_eq!(lado_para_unirse(&dentro(c), Some(ATACANTE), false, None), Err(ErrorUnion::HayQueEstarFuera));
     }
 
     #[test]

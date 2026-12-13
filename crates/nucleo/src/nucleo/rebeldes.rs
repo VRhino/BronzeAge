@@ -14,6 +14,10 @@
 //! ocupada ([`Nucleo::atacar_ocupada`]: como un ataque a un pueblo, sin convocatoria). Con servidores de batalla se juega en Unity, y si se agota el tiempo ganan los rebeldes; sin ellos, o sin héroes con quien jugarla,
 //! se decide con **una** tirada contra los atacantes, con las bajas fijas de 25 % el que pierde y 5 % el que gana. Los héroes que pierden no quedan heridos. Si vencen los atacantes la estructura se libera y vuelve a su
 //! dueña, sin saqueo ni destrucción; si no, sigue ocupada. Solo da experiencia.
+//!
+//! # La retoma de una plaza tomada (Orden_Publico §11.4)
+//! «Retomar» es `recuperarEstructura` con una plaza tomada de la Facción del héroe y su ejército a la puerta: batalla de contexto `Retoma` con convocatoria de 30 s y capacidad y duración de asedio. Defienden los rebeldes
+//! con el poder `plaza_por_nivel` × el nivel fijado al quedar tomada (la muralla no cuenta). Si vencen los atacantes la plaza se retoma ([`Nucleo::retomar_plaza`]); si no sigue tomada. Solo da experiencia.
 
 use super::combates::DefensoresDeDentro;
 use super::contratos::puerta::Desenlace;
@@ -47,6 +51,12 @@ struct Ocupada {
     punto: Punto,
     /// El radio de lo que ocupa en el mapa, para medir el alcance.
     huella: Mil,
+}
+
+/// Lo que se recupera con `recuperarEstructura`: una estructura ocupada o, con el nivel que tenía al quedar tomada, una plaza tomada.
+enum Destino {
+    Estructura(Estructura, Ocupada),
+    Plaza(u32),
 }
 
 /// La estructura como la entiende un incidente.
@@ -257,10 +267,12 @@ impl Nucleo {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
-        let estructura = match objetivo {
-            ObjetivoAtaque::Pueblo(x) => Estructura::Pueblo(x),
-            ObjetivoAtaque::Avanzada(x) => Estructura::Avanzada(x),
-            _ => return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "solo se recupera un pueblo o una atalaya")),
+        // `Err(plaza)`: «Retomar» una plaza tomada (Orden_Publico §11.4), con las mismas reglas que recuperar una estructura.
+        let meta = match objetivo {
+            ObjetivoAtaque::Pueblo(x) => Ok(Estructura::Pueblo(x)),
+            ObjetivoAtaque::Avanzada(x) => Ok(Estructura::Avanzada(x)),
+            ObjetivoAtaque::Asentamiento(x) => Err(x),
+            _ => return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "solo se recupera un pueblo o una atalaya, o se retoma una plaza")),
         };
         let (id, e) = self.columna_a_bordo(heroe)?;
         if e.en_batalla {
@@ -272,8 +284,17 @@ impl Nucleo {
         if self.heroe(heroe).is_some_and(|h| h.heroe.esta_herido(t)) {
             return Err(rechazo(rechazos::HEROE_HERIDO, "estás herido: no puedes entrar en batalla"));
         }
-        let o = self.ocupada(estructura).ok_or_else(|| rechazo(rechazos::ORDEN_NO_OCUPADA, "esa estructura no está ocupada por los rebeldes"))?;
-        let faccion = self.estado.asentamientos[&o.madre].faccion;
+        let (madre, faccion, punto, huella, destino) = match meta {
+            Ok(estructura) => {
+                let o = self.ocupada(estructura).ok_or_else(|| rechazo(rechazos::ORDEN_NO_OCUPADA, "esa estructura no está ocupada por los rebeldes"))?;
+                (o.madre, self.estado.asentamientos[&o.madre].faccion, o.punto, o.huella, Destino::Estructura(estructura, o))
+            }
+            Err(plaza) => {
+                let a = self.plaza_o_rechazo(plaza)?;
+                let tomada = a.economia.tomada.ok_or_else(|| rechazo(rechazos::ORDEN_NO_TOMADA, "esa plaza no está tomada por los rebeldes"))?;
+                (plaza, a.faccion, a.posicion, self.radio_de_plaza(a), Destino::Plaza(tomada.nivel_reservado))
+            }
+        };
         let Some(yo) = e.columna.faccion else { return Err(rechazo(rechazos::COMBATE_SIN_FACCION, "una columna sin Facción no recupera nada")) };
         if yo != faccion {
             return Err(rechazo(rechazos::ORDEN_NO_ES_TUYA, "solo la Facción dueña recupera su estructura"));
@@ -281,22 +302,36 @@ impl Nucleo {
         if !Self::es_ejercito(e) {
             return Err(rechazo(rechazos::COMBATE_SOLO_UN_EJERCITO, "solo un ejército recupera una estructura"));
         }
-        if self.en_batalla(o.estructura) {
-            return Err(rechazo(rechazos::BATALLA_BLOQUEADO, "esa estructura ya está en una batalla"));
+        // `implicados()` no mira la plaza: se comprueba aquí, como en `atacar_plaza`.
+        let en_batalla = match &destino {
+            Destino::Estructura(_, o) => self.en_batalla(o.estructura),
+            Destino::Plaza(_) => self.bloqueos().asentamientos.contains(&(madre as u32)),
+        };
+        if en_batalla {
+            return Err(rechazo(rechazos::BATALLA_BLOQUEADO, "ese lugar ya está en una batalla"));
         }
-        self.comprobar_agresion(e, t, o.punto, o.huella, None, false)?;
+        self.comprobar_agresion(e, t, punto, huella, None, false)?;
         let cr = self.estado.reglas.economia.combate.clone();
         if !self.tropa_de_columna(id, t, cr.batalla.capacidad_resto).escuadras.iter().any(Escuadra::con_soldados) {
             return Err(rechazo(rechazos::COMBATE_SIN_ATACANTES, "sin soldados no hay con quién combatir: un héroe solo no recupera una estructura"));
         }
-        let ap = self.apertura_contra_rebeldes(t, heroe, id, o.estructura, o.nivel, o.nivel_plaza, o.gravedad, o.punto, true);
+        let ap = match &destino {
+            Destino::Estructura(_, o) => self.apertura_contra_rebeldes(t, heroe, id, o.estructura, o.nivel, o.nivel_plaza, o.gravedad, o.punto, true),
+            Destino::Plaza(nivel_reservado) => self.apertura_de_retoma(t, heroe, id, madre, *nivel_reservado, punto),
+        };
         let batalla = self.abrir_batalla(t, ap);
         let empieza = self.estado.batallas.batallas[&batalla].convocatoria_hasta.unwrap_or(t);
         // Los oyen los héroes de la Facción dueña y los de sus aliadas, que son quienes pueden unirse.
         let facciones = self.estado.politica.facciones.iter().map(|f| f.id).filter(|&f| f == faccion || matches!(self.estado.relacion(f, faccion), Some(Relacion::Alianza | Relacion::Vasallaje))).collect();
-        let mut datos = vec![("plaza", o.madre as i64), ("batalla", batalla as i64), ("empiezaEn", empieza), ("heroe", heroe as i64)];
-        datos.extend(self.datos_de_estructura_propia(o.madre, estructura));
-        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed("orden.recuperacion_convocada"), en: t, asentamientos: vec![o.madre], punto: Some(o.punto), datos, facciones, ..Default::default() });
+        let mut datos = vec![("plaza", madre as i64), ("batalla", batalla as i64), ("empiezaEn", empieza), ("heroe", heroe as i64)];
+        let codigo = match destino {
+            Destino::Estructura(estructura, _) => {
+                datos.extend(self.datos_de_estructura_propia(madre, estructura));
+                "orden.recuperacion_convocada"
+            }
+            Destino::Plaza(_) => "orden.retoma_convocada",
+        };
+        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed(codigo), en: t, asentamientos: vec![madre], punto: Some(punto), datos, facciones, ..Default::default() });
         Ok(vec![])
     }
 
@@ -333,9 +368,22 @@ impl Nucleo {
     /// El combate con números de las `columnas` contra el poder fijo de los rebeldes de esa `gravedad`: una tirada, las bajas fijas, la experiencia y las columnas recompuestas; los héroes que pierden no quedan heridos.
     /// Devuelve si vencen los atacantes.
     fn pelear_contra_rebeldes(&mut self, t: Instante, columnas: &[u64], o: EstructuraOcupable, gravedad: u8) -> bool {
-        let cr = self.estado.reglas.economia.combate.clone();
         let poder = self.estado.reglas.economia.datos.orden.poder_rebelde(matches!(o, EstructuraOcupable::Atalaya(_)), gravedad);
-        let mut tropa = self.tropa_de_columnas(columnas, t, cr.batalla.capacidad_resto);
+        let capacidad = self.estado.reglas.economia.combate.batalla.capacidad_resto;
+        self.pelear_contra_poder_fijo(t, columnas, poder, capacidad)
+    }
+
+    /// La retoma con números: [`Self::pelear_contra_poder_fijo`] con el poder de los rebeldes de la plaza, `plaza_por_nivel` por el nivel fijado al quedar tomada (la muralla no cuenta) y la capacidad de un asedio.
+    fn pelear_retoma(&mut self, t: Instante, columnas: &[u64], nivel_plaza: u32) -> bool {
+        let poder = self.estado.reglas.economia.datos.orden.rebeldes.plaza_por_nivel * Mil::from(nivel_plaza);
+        let capacidad = self.estado.reglas.economia.combate.batalla.capacidad_asedio;
+        self.pelear_contra_poder_fijo(t, columnas, poder, capacidad)
+    }
+
+    /// El combate con números de las `columnas` contra un `poder` fijo: una tirada, las bajas fijas, la experiencia y las columnas recompuestas; los héroes que pierden no quedan heridos. Devuelve si vencen los atacantes.
+    fn pelear_contra_poder_fijo(&mut self, t: Instante, columnas: &[u64], poder: Mil, capacidad: usize) -> bool {
+        let cr = self.estado.reglas.economia.combate.clone();
+        let mut tropa = self.tropa_de_columnas(columnas, t, capacidad);
         let participantes: Vec<u64> = columnas.iter().flat_map(|c| Self::participantes_de(&self.estado.ejercitos[c])).collect();
         let reagrupar = self.columnas_de(&tropa.escuadras);
         let Ok(a) = resolver_contra_poder_fijo(&cr, Bando { escuadras: &mut tropa.escuadras, heroes: &tropa.heroes }, poder, &mut self.estado.rng) else { return false };
@@ -344,6 +392,27 @@ impl Nucleo {
         self.recomponer_tras_bajas(&reagrupar, t);
         self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &participantes, defensores: &[], gana_atacante: a.gana_el_atacante, nivel_bandidos: None });
         a.gana_el_atacante
+    }
+
+    /// La retoma `b` sin resultado de Unity ni héroes que la jueguen: la deciden los números con las columnas que atacan. Devuelve si vencen los atacantes.
+    pub(super) fn retoma_con_numeros(&mut self, t: Instante, b: &Batalla) -> bool {
+        let Contexto::Retoma { nivel_plaza, .. } = b.ticket.contexto else { unreachable!("solo la retoma") };
+        let columnas: Vec<u64> = b.bloqueo.ejercitos.iter().copied().filter(|c| self.estado.ejercitos.contains_key(c)).collect();
+        let gana = self.pelear_retoma(t, &columnas, nivel_plaza);
+        self.cerrar_retoma(t, b, gana);
+        gana
+    }
+
+    /// Lo que pasa al decidirse la retoma `b` (con números, por el resultado de Unity con las bajas ya puestas, o por agotarse el tiempo, que gana el defensor): si vencen los atacantes la plaza deja de estar tomada; si no
+    /// sigue tomada (`orden.retoma_fallida`) y se puede repetir enseguida.
+    pub(super) fn cerrar_retoma(&mut self, t: Instante, b: &Batalla, gana_el_atacante: bool) {
+        let Contexto::Retoma { asentamiento, .. } = b.ticket.contexto else { unreachable!("solo la retoma") };
+        let plaza = u64::from(asentamiento);
+        if gana_el_atacante {
+            self.retomar_plaza(t, plaza);
+        } else {
+            self.emitir_propio(t, "orden.retoma_fallida", vec![plaza], vec![("plaza", plaza as i64)]);
+        }
     }
 
     /// Lo que pasa al decidirse la lucha contra los rebeldes: si vencen los atacantes la estructura se libera y vuelve a su dueña (`orden.liberada`, causa batalla); si no sigue ocupada, y si era una recuperación se

@@ -117,7 +117,7 @@ impl Hecho {
     }
 }
 
-/// Qué es la batalla, como número de un hecho (`contexto`): 0 asedio, 1 campo abierto, 2 caravana, 3 campamento de bandidos, 4 saqueo de pueblo, 5 avanzada, 6 saqueo de caravana, 7 intento de ocupación, 8 lucha contra rebeldes (`recuperacion` los distingue), 9 levantamiento.
+/// Qué es la batalla, como número de un hecho (`contexto`): 0 asedio, 1 campo abierto, 2 caravana, 3 campamento de bandidos, 4 saqueo de pueblo, 5 avanzada, 6 saqueo de caravana, 7 intento de ocupación, 8 lucha contra rebeldes (`recuperacion` los distingue), 9 levantamiento, 10 retoma de una plaza tomada.
 fn numero_de_contexto(c: &Contexto) -> i64 {
     match c {
         Contexto::Asedio { .. } => 0,
@@ -130,6 +130,7 @@ fn numero_de_contexto(c: &Contexto) -> i64 {
         Contexto::IntentoOcupacion { .. } => 7,
         Contexto::ContraRebeldes { .. } => 8,
         Contexto::Levantamiento { .. } => 9,
+        Contexto::Retoma { .. } => 10,
     }
 }
 
@@ -152,6 +153,7 @@ fn objetivo_de_contexto(c: &Contexto) -> Vec<(&'static str, i64)> {
             d
         }
         Contexto::Levantamiento { asentamiento, nivel_plaza, gravedad, .. } => vec![("plaza", i64::from(*asentamiento)), ("nivelPlaza", i64::from(*nivel_plaza)), ("gravedad", i64::from(*gravedad))],
+        Contexto::Retoma { asentamiento, nivel_plaza, .. } => vec![("plaza", i64::from(*asentamiento)), ("nivelPlaza", i64::from(*nivel_plaza))],
     }
 }
 
@@ -168,13 +170,13 @@ fn objetivo_de_ocupable(estructura: EstructuraOcupable, nivel: u32, nivel_plaza:
 /// Una batalla de poder fijo por un lado (los bandidos de un saqueo, los rebeldes de un intento de ocupación, los rebeldes que defienden una estructura ocupada): sin héroes ni escuadras de ese lado, y si se agota el
 /// tiempo gana el defensor.
 fn es_de_ataque_fijo(c: &Contexto) -> bool {
-    matches!(c, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. })
+    matches!(c, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. })
 }
 
 /// Una batalla que paga solo experiencia (héroes, tropas y Facción) y cuenta para las misiones de batallas: ni monedas, ni botín de objetos, ni chatarra, ni prestigio, ni puntos de participación. El intento de ocupación;
-/// la lucha contra los rebeldes de una estructura ocupada («Recuperar» o el ataque de un enemigo); y el levantamiento popular.
+/// la lucha contra los rebeldes de una estructura ocupada («Recuperar» o el ataque de un enemigo); el levantamiento popular; y la retoma de una plaza tomada.
 pub(super) fn paga_solo_experiencia(c: &Contexto) -> bool {
-    matches!(c, Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. })
+    matches!(c, Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. })
 }
 
 /// Lo que hace falta para abrir una batalla: qué se disputa, los dos bandos y lo que se queda quieto (`Apertura` del TypeScript).
@@ -613,6 +615,20 @@ impl Nucleo {
         }
     }
 
+    /// La retoma de la plaza tomada `plaza` por el ejército `columna` de `heroe` (Orden_Publico §11.4): defienden los rebeldes, sin escuadras ni héroes (los compone el servidor de batalla con el nivel fijado al quedar
+    /// tomada); quien la lanza la cancela durante la convocatoria. La plaza queda reservada hasta el final.
+    pub(super) fn apertura_de_retoma(&self, t: Instante, heroe: u64, columna: u64, plaza: u64, nivel_plaza: u32, punto: Punto) -> Apertura {
+        Apertura {
+            contexto: Contexto::Retoma { asentamiento: plaza as u32, nivel_plaza, punto },
+            punto,
+            iniciada_por: heroe,
+            atacante: self.bando_de_columna(columna, t),
+            defensor: BandoDeTicket::nuevo(None, vec![], vec![]),
+            bloqueo: Bloqueo { ejercitos: vec![columna], asentamiento: Some(plaza as u32), ..Default::default() },
+            plaza: None,
+        }
+    }
+
     /// En un asedio defiende de oficio solo la guarnición sin héroe (Doc 5.15.1, 5.15.3). Los residentes y los amigos que están **dentro** (la Facción dueña, aliados, vasallos) no
     /// entran de oficio: se unen ellos con `UnirseABatalla`, durante la convocatoria o después (2026-10-22, tercera ronda). Sin nadie más, se juega igual.
     pub(super) fn apertura_de_asedio(&self, t: Instante, heroe: u64, id: u64, plaza: u64) -> Apertura {
@@ -892,7 +908,7 @@ impl Nucleo {
             Contexto::SaqueoPueblo { pueblo, .. } => vec![Objetivo::Pueblo(*pueblo)],
             Contexto::Avanzada { avanzada, .. } => vec![Objetivo::Avanzada(*avanzada)],
             // Los rebeldes no son nadie a quien atacar en una orden de mercenarios.
-            Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. } => vec![],
+            Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } => vec![],
         }
     }
 
@@ -1013,7 +1029,7 @@ impl Nucleo {
     fn fin_de_la_convocatoria_de_ataque_fijo(&mut self, t: Instante, id: u64) {
         let Some(b) = self.estado.batallas.batallas.get(&id).filter(|b| b.activa(t)) else { return };
         // Hay con quién jugarla en Unity si tiene héroes el lado de carne y hueso: el defensor de un saqueo o un intento, el atacante contra los rebeldes.
-        let con_heroes = if matches!(b.ticket.contexto, Contexto::ContraRebeldes { .. }) { &b.ticket.atacante } else { &b.ticket.defensor };
+        let con_heroes = if matches!(b.ticket.contexto, Contexto::ContraRebeldes { .. } | Contexto::Retoma { .. }) { &b.ticket.atacante } else { &b.ticket.defensor };
         if self.estado.reglas.batallas_en_unity && !con_heroes.participantes.is_empty() {
             self.hecho_de_batalla(t, id, Hecho::ConvocatoriaCerrada, None);
             return;
@@ -1044,6 +1060,11 @@ impl Nucleo {
             (Contexto::ContraRebeldes { .. }, true) => self.contra_rebeldes_con_numeros(t, &b),
             (Contexto::ContraRebeldes { .. }, false) => {
                 self.cerrar_contra_rebeldes(t, &b, false);
+                false
+            }
+            (Contexto::Retoma { .. }, true) => self.retoma_con_numeros(t, &b),
+            (Contexto::Retoma { .. }, false) => {
+                self.cerrar_retoma(t, &b, false);
                 false
             }
             (_, true) => self.saqueo_con_numeros(t, &b),
@@ -1463,7 +1484,7 @@ impl Nucleo {
             }
         }
         self.reservar(&efectos.soltar, None);
-        // 1. Heridos: quien pierde contra los rebeldes (un intento de ocupación, la lucha por una estructura ocupada, un levantamiento) paga con sus bajas y puede repetir enseguida (Orden_Publico §10 y §11).
+        // 1. Heridos: quien pierde contra los rebeldes (un intento de ocupación, la lucha por una estructura ocupada, un levantamiento, una retoma) paga con sus bajas y puede repetir enseguida (Orden_Publico §10 y §11).
         if !paga_solo_experiencia(&b.ticket.contexto) {
             self.herir_heroes(&efectos.heridos, t);
         }
@@ -1666,7 +1687,7 @@ impl Nucleo {
                 muralla_completa: self.estado.asentamientos.get(&u64::from(asentamiento)).is_some_and(|a| asentamiento::recintos::muralla_completa(&a.economia.recintos)),
                 con_heroe_defensor: !self.participantes_del_lado(b, Lado::Defensor).is_empty(),
             }),
-            Contexto::Avanzada { .. } | Contexto::SaqueoPueblo { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. } => None,
+            Contexto::Avanzada { .. } | Contexto::SaqueoPueblo { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } => None,
         };
         let mut d = match contexto {
             Some(c) => batalla_unity(c, res.ganador == Lado::Atacante, hoplitas),
@@ -1772,6 +1793,8 @@ impl Nucleo {
             Contexto::ContraRebeldes { .. } => self.cerrar_contra_rebeldes(t, b, ganador == Lado::Atacante),
             // El levantamiento: si ganan los rebeldes, la plaza queda tomada; si no, 48 h de calma. Las bajas ya las puso el cierre de Unity.
             Contexto::Levantamiento { .. } => self.cerrar_levantamiento(t, b, ganador == Lado::Atacante),
+            // La retoma: si vencen los atacantes, la plaza deja de estar tomada. Las bajas ya las puso el cierre de Unity.
+            Contexto::Retoma { .. } => self.cerrar_retoma(t, b, ganador == Lado::Atacante),
         }
         if !paga_solo_experiencia(&b.ticket.contexto) {
             self.recoger_chatarra(b, res);

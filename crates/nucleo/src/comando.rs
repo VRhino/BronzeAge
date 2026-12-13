@@ -3832,6 +3832,8 @@ pub mod rechazos {
     pub const ORDEN_LEVANTAMIENTO_CONVOCADO: &str = "orden.levantamiento_convocado";
     /// «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §10).
     pub const ORDEN_NO_OCUPADA: &str = "orden.no_ocupada";
+    /// «Retomar» una plaza que los rebeldes no han tomado (Orden_Publico §11.4).
+    pub const ORDEN_NO_TOMADA: &str = "orden.no_tomada";
     /// «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §10).
     pub const ORDEN_NO_ES_TUYA: &str = "orden.no_es_tuya";
     pub const AVANZADA_NO_RESIDES: &str = "avanzada.no_resides";
