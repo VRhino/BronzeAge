@@ -95,6 +95,8 @@ pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[base::Punto], batalla_id:
         mercado_activo: a.economia.edificios.activos(asentamiento::Tipo::Mercado) > 0,
         // Y de la Armería (Heroe_Y_Tropa §4.6, 2026-11-12): si hay alguna activa, sin su nivel ni su forja.
         armeria_activa: a.economia.edificios.activos(asentamiento::Tipo::Armeria) > 0,
+        // Que está tomada por los rebeldes lo ve todo el mundo (Orden_Publico §11.4), con lo que sirve para fiarse de ella: desde cuándo y con qué nivel. Lo demás es del interior.
+        tomada: a.economia.tomada.map(|t| pb::PlazaTomada { desde_ms: t.desde, nivel: t.nivel_reservado, ..Default::default() }),
         ..Default::default()
     }
 }

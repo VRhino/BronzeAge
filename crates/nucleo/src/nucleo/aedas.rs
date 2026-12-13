@@ -214,6 +214,7 @@ impl Nucleo {
         let Some((f, punto)) = self.estado.asentamientos.get(&asentamiento).map(|a| (a.faccion, a.posicion)) else {
             return Err(rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, "esa plaza no existe"));
         };
+        self.rechazar_si_tomada(p, asentamiento)?;
         self.autorizar_en_plaza(p, asentamiento, Some(heroe))?;
         let Some(aeda) = itinerantes::aeda_en(&self.estado.aedas, asentamiento as u32).map(|a| a.id) else {
             return Err(rechazo(rechazos::AEDAS_NO_HAY_AEDA, "no hay ningún Aeda en esta plaza"));

@@ -148,6 +148,26 @@ message ContextoContraRebeldes {
   bool recuperacion = 8;
 }
 
+// El levantamiento popular de una plaza (Orden_Publico §11, 2026-12-13): convocatoria de 30 s, 15 por bando y 30 minutos, como un asedio. Atacan los rebeldes y el motor NO los compone:
+// da el nivel de la plaza, la `gravedad` y los campamentos de descontento vivos, y Conquest decide las tropas. Defienden la guarnición y los héroes de dentro, de la Facción dueña o aliadas, que se
+// unen; nadie se une a los rebeldes. Si se agota el tiempo gana el defensor. Si ganan los rebeldes la plaza queda tomada. Solo da experiencia.
+message ContextoLevantamiento {
+  string asentamiento_id = 1;
+  uint32 nivel_plaza = 2;                // el operativo al abrir
+  uint32 gravedad = 3;                   // 1 a 4, la del orden de la plaza al abrir
+  repeated uint32 campamentos = 4;       // el nivel de cada campamento de descontento vivo de la plaza
+  Punto punto = 5;
+}
+
+// La retoma de una plaza TOMADA (Orden_Publico §11.4, 2026-12-13): la lanza un héroe de la Facción dueña con su ejército a la puerta; convocatoria de 30 s en la que se unen como atacantes
+// héroes de la dueña y sus aliadas, y quien la lanzó puede cancelarla; 15 por bando y 30 minutos. Defienden los rebeldes, que el motor NO compone: da el nivel fijado al quedar tomada y
+// Conquest decide las tropas. Si ganan los atacantes la plaza deja de estar tomada. Solo da experiencia.
+message ContextoRetoma {
+  string asentamiento_id = 1;
+  uint32 nivel_plaza = 2;                // el fijado al quedar tomada
+  Punto punto = 3;
+}
+
 message ContextoEstrategico {
   oneof tipo {
     ContextoAsedio asedio = 1;
@@ -159,6 +179,8 @@ message ContextoEstrategico {
     ContextoSaqueoCaravana saqueo_caravana = 7;
     ContextoIntentoOcupacion intento_ocupacion = 8;
     ContextoContraRebeldes contra_rebeldes = 9;
+    ContextoLevantamiento levantamiento = 10;
+    ContextoRetoma retoma = 11;
   }
 }
 

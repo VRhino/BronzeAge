@@ -13,7 +13,7 @@ use comercio::Carga as Mercancia;
 use std::collections::BTreeMap;
 
 const ETIQUETA_FUNDACION: u64 = 16 * ETIQUETA;
-const ETIQUETA_FUNDACION_PENDIENTE: u64 = 17 * ETIQUETA;
+const ETIQUETA_FUNDACION_PENDIENTE: u64 = 28 * ETIQUETA;
 
 /// Clave de entidad (de generación, de cola y de la rejilla de encuentros) de una Caravana de Fundación.
 pub fn entidad_fundacion(id: u64) -> u64 {

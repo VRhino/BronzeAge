@@ -71,13 +71,19 @@ pub enum Contexto {
     /// La lucha contra los rebeldes de una estructura ocupada (Orden_Publico §10, 2026-12-13): atacan héroes de la Facción dueña y sus aliadas (`recuperacion`, «Recuperar») o de un enemigo suyo; defienden
     /// los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad` fijada al ocupar). `nivel` es el de la estructura al abrir y `nivel_plaza` el fijado al ocuparla.
     ContraRebeldes { estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto, recuperacion: bool },
+    /// El levantamiento popular de una plaza (Orden_Publico §11, 2026-12-13): atacan los rebeldes, sin héroes ni escuadras (los compone Conquest con el nivel de la plaza, la `gravedad` y el nivel de cada campamento
+    /// de descontento vivo); defienden la guarnición y los héroes de dentro, de la Facción dueña y sus aliadas. `nivel_plaza` es el operativo al abrir.
+    Levantamiento { asentamiento: AsentamientoId, nivel_plaza: u32, gravedad: u8, campamentos: Vec<u8>, punto: Punto },
+    /// La retoma de una plaza tomada (Orden_Publico §11.4, 2026-12-13): la lanza un héroe de la Facción dueña con su ejército a la puerta; atacan héroes de la dueña y sus aliadas; defienden los rebeldes, sin héroes ni
+    /// escuadras (los compone Conquest). `nivel_plaza` es el fijado al quedar tomada. Con capacidad y duración de asedio y convocatoria.
+    Retoma { asentamiento: AsentamientoId, nivel_plaza: u32, punto: Punto },
 }
 
 impl Contexto {
-    /// Un asedio, una avanzada (que se juega como asedio) y una caravana (también la emboscada de bandidos; decisiones de Víctor, tercera ronda, 2026-12-11) admiten 15 héroes
-    /// por bando y duran 30 minutos; el resto, 5 y 15.
+    /// Un asedio, una avanzada (que se juega como asedio), un levantamiento, la retoma de una plaza tomada y una caravana (también la emboscada de bandidos; decisiones de Víctor, tercera ronda, 2026-12-11)
+    /// admiten 15 héroes por bando y duran 30 minutos; el resto, 5 y 15.
     fn es_de_asedio(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Caravana { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } | Contexto::Caravana { .. })
     }
 
     pub fn capacidad(&self, r: &Reglas) -> usize {
@@ -97,10 +103,10 @@ impl Contexto {
         }
     }
 
-    /// Solo un asedio, el saqueo de una caravana, el intento de ocupación y «Recuperar» tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
+    /// Solo un asedio, el saqueo de una caravana, el intento de ocupación, «Recuperar» y la retoma tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
     /// convocatoria (decisión del autor, 2026-10-22).
     pub fn tiene_convocatoria(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { recuperacion: true, .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. } | Contexto::ContraRebeldes { recuperacion: true, .. } | Contexto::Retoma { .. })
     }
 }
 
@@ -834,7 +840,7 @@ impl Batalla {
             self.ticket.defensor.participantes.retain(|p| p.heroe != heroe);
             self.incorporaciones.retain(|i| i.participante.heroe != heroe);
             // Un saqueo o un intento de ocupación no se cancelan por quedarse sin humanos: quien se une y se baja no puede salvar a la caravana ni a la estructura.
-            let sin_humanos = self.humanos() == 0 && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. });
+            let sin_humanos = self.humanos() == 0 && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. });
             if sin_humanos || (atacaba && self.en_el_lado(Lado::Atacante) == 0) {
                 aplicada.cancelada = true;
                 aplicada.liberar = self.escuadras_con_candado();

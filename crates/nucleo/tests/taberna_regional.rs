@@ -569,6 +569,25 @@ fn contratar_desde_la_taberna_paga_el_almacen_de_la_plaza_o_las_monedas_y_el_mer
     assert_eq!((e.oro(p1), e.n.heroe(b).unwrap().heroe.monedas - del_bot, monedas - e.n.heroe(eva).unwrap().heroe.monedas), (antes, 0, monedas_b));
 }
 
+/// La taberna de una plaza tomada no funciona (Orden_Publico §10.4): ni vende informes ni contrata, y los mercenarios de la plaza se quedan en ella sin recibir órdenes.
+#[test]
+fn en_una_plaza_tomada_la_taberna_no_vende_informes_ni_contrata_y_sus_mercenarios_no_reciben_ordenes() {
+    let m = con_mundo!();
+    let mut e = escenario(m, true);
+    let (a, b, _) = tres_bots(&mut e);
+    let (p1, eva) = (e.p1, e.eva);
+    let firma = |mercenario| Comando::ContratarMercenario { heroe: eva, mercenario, trabajo: mercenarios::Trabajo::Temporal, plazo: Some(1), residencia: None, pagar_con: None };
+    mc::ok(&mut e.n, "eva", firma(a));
+    let (n, _dir) = mc::retocado(m, &e.n, |s| s.asentamientos.get_mut(&p1).unwrap().economia.tomada = Some(asentamiento::asentamiento::Tomada { desde: 0, suelo_poblacion: 0, nivel_reservado: 1 }));
+    e.n = n;
+    let oro = e.oro(p1);
+    assert_eq!(e.comprar_rechazado(eva, TipoInformeRegion::Plazas), rechazos::ORDEN_PLAZA_TOMADA);
+    assert_eq!(mc::rechazo(&mut e.n, "eva", firma(b)), rechazos::ORDEN_PLAZA_TOMADA);
+    let unirse = Comando::OrdenarMercenario { heroe: eva, mercenarios: vec![a], tipo: mercenarios::TipoOrden::Unirse, objetivo: mercenarios::Objetivo::Heroe(eva) };
+    assert_eq!(mc::rechazo(&mut e.n, "eva", unirse), rechazos::ORDEN_PLAZA_TOMADA);
+    assert_eq!(e.oro(p1), oro, "el oro de la plaza no se toca");
+}
+
 #[test]
 fn desde_la_taberna_un_campamento_de_otra_region_un_pago_que_no_es_de_la_plaza_o_quien_no_firma_se_rechazan() {
     let m = con_mundo!();

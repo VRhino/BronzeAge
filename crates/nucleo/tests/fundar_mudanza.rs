@@ -308,7 +308,7 @@ fn lo_pendiente_va_en_la_foto() {
     let (col, _) = e.columna(&[ana]);
     e.ok("gus", Comando::Fundar { ejercito: col });
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN86");
+    assert_eq!(&bytes[..5], b"BAN87");
     let s = Estado::deserializar(&bytes, &Reglas::default(), &m.0.hash().to_string()).unwrap();
     assert_eq!(s.fundacion.pendientes, e.n.estado().fundacion.pendientes);
     assert_eq!(s.hash(), e.n.hash_estado());

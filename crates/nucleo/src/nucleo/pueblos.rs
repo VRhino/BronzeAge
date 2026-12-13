@@ -265,6 +265,7 @@ impl Nucleo {
                     return Err(rechazo(rechazos::NO_AUTORIZADO, "la columna no es tuya".into()));
                 }
                 let (plaza, pu) = self.pueblo(*pueblo).ok_or_else(|| de_pueblo(ErrorPueblo::NoExiste))?;
+                self.rechazar_si_tomada(p, plaza)?;
                 let faccion = self.estado.asentamientos[&plaza].faccion;
                 if e.columna.faccion != Some(faccion) {
                     return Err(rechazo(rechazos::PUEBLO_FACCION_AJENA, "la obra es de otra Facción".into()));

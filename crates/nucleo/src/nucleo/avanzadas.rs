@@ -348,6 +348,7 @@ impl Nucleo {
                     return Err(rechazo(rechazos::NO_AUTORIZADO, "la columna no es tuya".into()));
                 }
                 let (madre, av) = self.con_madre(*avanzada)?;
+                self.rechazar_si_tomada(p, madre)?;
                 let faccion = self.estado.asentamientos[&madre].faccion;
                 if e.columna.faccion != Some(faccion) {
                     return Err(rechazo(rechazos::AVANZADA_FACCION_AJENA, "la obra es de otra Facción".into()));

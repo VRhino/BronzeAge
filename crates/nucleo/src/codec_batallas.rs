@@ -194,6 +194,23 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             w.punto(punto);
             w.bool(recuperacion);
         }
+        Contexto::Levantamiento { asentamiento, nivel_plaza, gravedad, ref campamentos, punto } => {
+            w.u8(9);
+            w.u32(asentamiento);
+            w.u32(nivel_plaza);
+            w.u8(gravedad);
+            w.u64(campamentos.len() as u64);
+            for &n in campamentos {
+                w.u8(n);
+            }
+            w.punto(punto);
+        }
+        Contexto::Retoma { asentamiento, nivel_plaza, punto } => {
+            w.u8(10);
+            w.u32(asentamiento);
+            w.u32(nivel_plaza);
+            w.punto(punto);
+        }
         Contexto::Avanzada { avanzada, etapa, punto } => {
             w.u8(5);
             w.u64(avanzada);
@@ -272,6 +289,12 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
             };
             Contexto::ContraRebeldes { estructura, nivel: r.u32()?, nivel_plaza: r.u32()?, gravedad: r.u8()?, punto: r.punto()?, recuperacion: r.bool()? }
         }
+        9 => {
+            let (asentamiento, nivel_plaza, gravedad) = (r.u32()?, r.u32()?, r.u8()?);
+            let campamentos = (0..r.cuenta()?).map(|_| r.u8()).collect::<Result<_, ErrorFormato>>()?;
+            Contexto::Levantamiento { asentamiento, nivel_plaza, gravedad, campamentos, punto: r.punto()? }
+        }
+        10 => Contexto::Retoma { asentamiento: r.u32()?, nivel_plaza: r.u32()?, punto: r.punto()? },
         _ => return Err(ErrorFormato("contexto de batalla desconocido")),
     })
 }

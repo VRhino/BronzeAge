@@ -843,3 +843,124 @@ fn la_foto_a_mitad_de_los_plazos_y_dos_ejecuciones_dan_lo_mismo() {
     assert_eq!(incidentes(&a, pa), incidentes(&b, pb));
     assert_eq!(a.hash_estado(), b.hash_estado());
 }
+
+// ───────────────────────────── La plaza tomada: sus efectos (fase 4, bloque A) ─────────────────────────────
+
+use asentamiento::asentamiento::Tomada;
+
+/// Pone la plaza tomada desde `desde`, con el nivel que tenga ahora como reservado.
+fn tomar(e: &mut Estado, plaza: u64, desde: Instante) {
+    let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+    eco.tomada = Some(Tomada { desde, suelo_poblacion: 20, nivel_reservado: eco.nivel_actual() });
+}
+
+#[test]
+fn una_plaza_tomada_cuenta_en_el_cupo_de_su_nivel_reservado_y_al_dejar_de_estarlo_en_el_operativo() {
+    let m = con_mundo!();
+    let (mut n, plaza, _) = plaza_sola(m);
+    assert!(n.aplicar_en(0, admin("nf", Comando::FijarNivelFaccion { faccion: 1, nivel: 5 })).aceptada());
+    let ocupadas = |n: &Nucleo, nivel: u32| n.cupos_de_faccion(1).niveles.iter().find(|x| x.0 == nivel).unwrap().2;
+    let degradada = |e: &mut Estado| {
+        let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+        (eco.nivel, eco.medidor.nivel_actual) = (3, 3);
+    };
+    let (n3, _d3) = con(m, &n, degradada);
+    assert_eq!((ocupadas(&n3, 3), ocupadas(&n3, 2)), (1, 0), "sin tomar, cuenta por su nivel operativo");
+    // Tomada con el 3 reservado y ya degradada al 2: sigue ocupando el cupo del 3 y no el del 2.
+    let (n2, _d2) = con(m, &n, |e| {
+        degradada(e);
+        let ahora = 0;
+        tomar(e, plaza, ahora);
+        e.asentamientos.get_mut(&plaza).unwrap().economia.medidor.nivel_actual = 2;
+    });
+    assert_eq!((ocupadas(&n2, 3), ocupadas(&n2, 2)), (1, 0));
+    // Al dejar de estar tomada vuelve a contar por el operativo.
+    let (nr, _dr) = con(m, &n2, |e| {
+        let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+        eco.tomada = None;
+    });
+    assert_eq!((ocupadas(&nr, 3), ocupadas(&nr, 2)), (0, 1));
+}
+
+#[test]
+fn en_tomada_no_aparecen_campamentos_de_descontento_ni_se_dispersan_los_que_hay_y_sus_plazos_se_quitan() {
+    let m = con_mundo!();
+    let (n, plaza) = plaza_congelada(m, |_| {});
+    let (mut n, _dir) = con_efectivo(m, &n, plaza, -80_000, |_| {});
+    n.avanzar_hasta(n.ahora() + 4 * HORA);
+    let vivos: Vec<u64> = descontentos(&n, plaza).iter().map(|c| c.id).collect();
+    assert_eq!(vivos.len(), 6, "sin tomar, aparecen hasta el tope");
+    // Tomada y con el orden en −100 (tope 6): sin plazos, y con las citas viejas no pasa nada. Aunque el orden se «recuperase» hasta −10 (que dispersa todos), no se dispersa ninguno.
+    let ahora = n.ahora();
+    let (mut n, _dir) = con(m, &n, |e| tomar(e, plaza, ahora));
+    assert!(n.estado().combate.descontento.is_empty() && citas(&n).is_empty());
+    n.avanzar_hasta(n.ahora() + 2 * DIA);
+    assert_eq!(descontentos(&n, plaza).iter().map(|c| c.id).collect::<Vec<_>>(), vivos, "los que hay siguen vivos");
+    let (mut n, _dir) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -10_000);
+    n.avanzar_hasta(n.ahora() + DIA);
+    assert_eq!(descontentos(&n, plaza).len(), 6, "ni siquiera con el orden que dispersaría todos");
+    assert!(n.estado().combate.descontento.is_empty() && citas(&n).is_empty());
+    // Con la plaza tomada desde el principio, tampoco aparece ninguno nuevo.
+    let (n0, plaza0) = plaza_congelada(m, |_| {});
+    let (mut n0, _d0) = con_efectivo(m, &n0, plaza0, -80_000, |e| tomar(e, plaza0, 0));
+    n0.avanzar_hasta(n0.ahora() + 2 * DIA);
+    assert!(descontentos(&n0, plaza0).is_empty() && n0.estado().combate.descontento.is_empty() && citas(&n0).is_empty());
+}
+
+#[test]
+fn en_tomada_no_nacen_resistencias_ni_ocupaciones_ni_se_liberan_y_las_que_hay_se_conservan() {
+    let m = con_mundo!();
+    let (n, plaza) = plaza_congelada(m, |_| {});
+    let resistencia = |e: &mut Estado| {
+        let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+        eco.pueblos.push(pueblo(9_000, false, Some(Incidente::Resistencia { desde: 0 })));
+        eco.pueblos.push(pueblo(9_001, false, Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 1 })));
+        (0..4).for_each(|i| eco.pueblos.push(pueblo(9_100 + i, false, None)));
+    };
+    // Sin tomar y con el orden en −80, nacen más resistencias y hay citas.
+    let (mut libre, _dl) = con_efectivo(m, &n, plaza, -80_000, resistencia);
+    assert!(!citas_de_incidentes(&libre).is_empty());
+    libre.avanzar_hasta(libre.ahora() + 12 * HORA);
+    assert!(resistencias(&libre, plaza) > 1);
+    // Tomada: nada nuevo, nada liberado (con el orden en −10 se liberarían) y ni una cita.
+    let (mut n, _dir) = con_efectivo(m, &n, plaza, -80_000, |e| {
+        resistencia(e);
+        tomar(e, plaza, 0);
+    });
+    assert!(citas_de_incidentes(&n).is_empty() && !n.estado().combate.incidentes.contains_key(&plaza));
+    n.avanzar_hasta(n.ahora() + 12 * HORA);
+    assert_eq!((resistencias(&n, plaza), ocupadas(&n, plaza)), (1, 1));
+    let (mut n, _dir) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -10_000);
+    n.avanzar_hasta(n.ahora() + 12 * HORA);
+    assert_eq!((resistencias(&n, plaza), ocupadas(&n, plaza)), (1, 1));
+    assert!(citas_de_incidentes(&n).is_empty());
+}
+
+#[test]
+fn la_proyeccion_enseña_la_plaza_tomada_a_un_extraño_sin_los_campos_propios_y_al_interior_con_ellos() {
+    use nucleo::proyeccion::{interior, propios, vista};
+    let m = con_mundo!();
+    let (n, plaza, _) = plaza_sola(m);
+    let dia = n.estado().reglas.economia.datos.orden.tomada.deterioro;
+    let (n, _dir) = con(m, &n, |e| {
+        let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+        (eco.nivel, eco.medidor.nivel_actual) = (3, 3);
+        tomar(e, plaza, 5 * MIN);
+        e.asentamientos.get_mut(&plaza).unwrap().economia.retomada_hasta = Some(9 * MIN);
+    });
+    let fuera = vista::plaza_avistada(&n, plaza);
+    let t = fuera.tomada.expect("a la vista de todos");
+    assert_eq!((t.desde_ms, t.nivel, t.poblacion_minima, t.proximo_deterioro_ms), (5 * MIN, 3, 0, None), "sin los campos propios");
+    assert_eq!(fuera.retomada_hasta_ms, None);
+    let dentro = interior::asentamiento(&n, plaza).unwrap();
+    let t = dentro.tomada.expect("en el interior");
+    assert_eq!((t.desde_ms, t.nivel, t.poblacion_minima, t.proximo_deterioro_ms), (5 * MIN, 3, 20, Some(5 * MIN + dia)));
+    assert_eq!(dentro.retomada_hasta_ms, Some(9 * MIN));
+    assert_eq!(propios::solo_lo_propio(&dentro).tomada, dentro.tomada, "la plaza propia lo recibe por FACCION");
+    // En el nivel 1 ya no pierde más: no hay próximo deterioro.
+    let (n1, _d1) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.medidor.nivel_actual = 1);
+    assert_eq!(interior::asentamiento(&n1, plaza).unwrap().tomada.unwrap().proximo_deterioro_ms, None);
+    // Sin tomar, nada.
+    let (n0, _d0) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.tomada = None);
+    assert!(vista::plaza_avistada(&n0, plaza).tomada.is_none() && interior::asentamiento(&n0, plaza).unwrap().tomada.is_none());
+}

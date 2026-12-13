@@ -106,6 +106,7 @@ impl Nucleo {
                 if a.faccion != faccion {
                     return Err(rechazo(rechazos::INTEL_PLAZA_AJENA, "la taberna es de una plaza de otra Facción".into()));
                 }
+                self.rechazar_si_tomada(p, x)?;
                 self.autorizar_en_plaza(p, x, Some(heroe))?;
                 if h.heroe.presencia.ubicacion != Ubicacion::Asentamiento(x as u32) && !a_la_puerta(a) {
                     return Err(rechazo(rechazos::INTEL_NO_PRESENTE, "hay que estar en la plaza para comprar en su taberna".into()));

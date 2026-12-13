@@ -107,6 +107,8 @@ impl Nucleo {
             let c = aplicar_conquista(&cr, &datos, &mut a.economia, t);
             (a.protegida_hasta, a.conquistada_hasta, a.ocupada_hasta) = (Some(c.protegida_hasta), Some(c.protegida_hasta), Some(c.ocupacion_hasta));
             a.economia.limitar_orden_por_conquista(&datos);
+            // Una plaza tomada que conquistan deja de estarlo (Orden_Publico §12), antes de reiniciar su descontento y sus incidentes.
+            (a.economia.tomada, a.economia.retomada_hasta) = (None, None);
             c
         };
         if c.muralla_danada {
@@ -120,6 +122,7 @@ impl Nucleo {
         self.tr.tocar(Clase::Asentamiento, plaza);
         self.descontento_tras_conquista(plaza, t);
         self.incidentes_tras_conquista(plaza, t);
+        self.levantamiento_tras_conquista(plaza, vieja, t);
         self.cambiar_plaza_de_faccion(plaza, vieja, Some(conquistador));
         // Sus Aedas residentes pasan a la conquistadora y pierden la épica; el saqueo (el Palacio dañado, la nobleza perdida) puede bajar su cupo (6E).
         self.residentes_tras_la_conquista(t, plaza, vieja, conquistador);

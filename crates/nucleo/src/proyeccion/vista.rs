@@ -889,6 +889,7 @@ pub fn plaza_avistada(n: &Nucleo, id: u64) -> pb::Asentamiento {
     let mut p = ficha_de_asentamiento(a, &n.poligono_zona(id), propios::batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
     p.pueblos_ids.clear();
     p.avanzadas_ids.clear();
+    p.levantamiento = propios::levantamiento(n, id, false);
     p
 }
 

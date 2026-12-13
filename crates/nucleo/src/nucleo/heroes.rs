@@ -526,6 +526,7 @@ impl Nucleo {
         let v = self.estado.version;
         let mr = self.estado.reglas.economia.militar.clone();
         let (faccion, plaza32) = (self.plaza_o_rechazo(asentamiento)?.faccion, asentamiento as u32);
+        self.rechazar_si_tomada(p, asentamiento)?;
         self.autorizar_heroe(p, heroe, false)?;
         let h = self.heroe(heroe).expect("existe");
         let reside = h.heroe.residencia == Some(Residencia::Asentamiento(plaza32));
@@ -603,6 +604,10 @@ impl Nucleo {
     fn reponer_cedida(&mut self, t: Instante, p: &Peticion, heroe: u64, escuadra: u64) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
+        // Los reclutas salen de la población de su residencia: de una plaza tomada no sale nadie.
+        if let Some(Residencia::Asentamiento(a)) = self.heroe(heroe).expect("autorizado").heroe.residencia {
+            self.rechazar_si_tomada(p, u64::from(a))?;
+        }
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         let mr = self.estado.reglas.economia.militar.clone();

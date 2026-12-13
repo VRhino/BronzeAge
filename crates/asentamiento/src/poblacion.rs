@@ -107,6 +107,8 @@ pub struct Entorno {
     pub factor_nobleza: i64,
     /// `factorRecaudacion` de las políticas × ocupación (ppm).
     pub factor_recaudacion: i64,
+    /// La población por debajo de la cual ya no muere nadie de hambre (0 si no hay suelo: la plaza tomada fija el suyo).
+    pub suelo: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,9 +131,11 @@ fn acumular(resto: &mut Mil, delta: Mil) -> i64 {
     personas
 }
 
-/// Las muertes de un minuto en una clase: la `fraccion` de sus habitantes enteros va al resto, y salen las personas que se completan.
-fn mueren(clase: &mut i64, resto: &mut Mil, fraccion: i64) -> i64 {
-    let muertos = -acumular(resto, -por(*clase * 1000, fraccion));
+/// Las muertes de un minuto en una clase: la `fraccion` de sus habitantes enteros va al resto, y salen las personas que se completan, sin pasar de `margen`
+/// (lo que queda por encima del suelo de la población), que se gasta con ellas.
+fn mueren(clase: &mut i64, resto: &mut Mil, fraccion: i64, margen: &mut i64) -> i64 {
+    let muertos = (-acumular(resto, -por(*clase * 1000, fraccion))).min(*margen);
+    *margen -= muertos;
     *clase -= muertos;
     muertos
 }
@@ -287,9 +291,10 @@ impl Poblacion {
                 self.recuperando = false;
             }
             if self.mortalidad_activa(r) {
-                let mp = mueren(&mut self.pesants, &mut self.restos[0], h.muerte_por_minuto);
-                let ma = mueren(&mut self.artesanos, &mut self.restos[1], h.muerte_por_minuto);
-                let mn = mueren(&mut self.nobleza, &mut self.restos[2], h.muerte_nobleza_por_minuto);
+                let mut margen = (self.total() - e.suelo).max(0);
+                let mp = mueren(&mut self.pesants, &mut self.restos[0], h.muerte_por_minuto, &mut margen);
+                let ma = mueren(&mut self.artesanos, &mut self.restos[1], h.muerte_por_minuto, &mut margen);
+                let mn = mueren(&mut self.nobleza, &mut self.restos[2], h.muerte_nobleza_por_minuto, &mut margen);
                 if mp + ma + mn > 0 {
                     sucesos.push(Suceso::Hambruna { pesants: mp, artesanos: ma, nobleza: mn });
                 }
@@ -440,6 +445,7 @@ mod pruebas {
             orden: UNO,
             factor_nobleza: UNO,
             factor_recaudacion: UNO,
+            suelo: 0,
         }
     }
 
@@ -817,6 +823,24 @@ mod pruebas {
         (r.consumo_por_habitante, r.acompanamiento_por_cabeza) = (10_000, 200);
         (r.hambre.muerte_por_minuto, r.hambre.muerte_nobleza_por_minuto) = (500, 100);
         r
+    }
+
+    #[test]
+    fn con_suelo_la_hambruna_no_baja_la_poblacion_de_el_y_con_el_suelo_en_cero_mata_como_siempre() {
+        let r = reglas_de_diseno();
+        let (mut s, mut e) = (vec![], entorno());
+        e.suelo = 100;
+        let mut p = en_hambruna(con(600, 300, 100, 0));
+        for _ in 0..10_000 {
+            p.nutrir(&r, &e, &[], &mut trigo(0), &mut s);
+            assert!(p.total() >= 100, "nunca por debajo del suelo: {}", p.total());
+        }
+        assert_eq!(p.total(), 100, "llega al suelo exacto y se queda");
+        let mut q = en_hambruna(con(600, 300, 100, 0));
+        for _ in 0..10_000 {
+            q.nutrir(&r, &entorno(), &[], &mut trigo(0), &mut s);
+        }
+        assert!(q.total() < 100, "sin suelo sigue muriendo: {}", q.total());
     }
 
     fn en_hambruna(mut p: Poblacion) -> Poblacion {
