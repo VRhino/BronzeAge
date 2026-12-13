@@ -138,7 +138,9 @@ impl Nucleo {
         let Some(p) = self.estado.asentamientos.get_mut(&plaza).and_then(|a| a.economia.pueblos.iter_mut().find(|p| p.id == pueblo)) else { return };
         p.incidente = Some(Incidente::Resistencia { desde: t });
         self.tr.tocar(Clase::Pueblo, pueblo);
-        self.emitir_nombrando(t, "orden.resistencia", vec![plaza], vec![], vec![("plaza", plaza as i64), ("pueblo", pueblo as i64)]);
+        let mut datos = vec![("plaza", plaza as i64)];
+        datos.extend(self.datos_de_estructura_propia(plaza, Estructura::Pueblo(pueblo)));
+        self.emitir_nombrando(t, "orden.resistencia", vec![plaza], vec![], datos);
     }
 
     /// Vence la cita de ocupación de la plaza: si hay menos ocupadas que el tope y alguna estructura válida, los rebeldes lo intentan en una al azar con la gravedad del orden de ahora. Haya
@@ -190,12 +192,13 @@ impl Nucleo {
 
     /// El hecho de que el incidente acabó: `orden.resistencia_fin` o `orden.liberada`.
     fn avisar_fin_de_incidente(&mut self, plaza: u64, estructura: Estructura, incidente: Incidente, causa: i64, t: Instante) {
-        let (plaza_i, id) = (plaza as i64, id_de(estructura) as i64);
+        let mut datos = vec![("plaza", plaza as i64)];
+        datos.extend(self.datos_de_estructura_propia(plaza, estructura));
         if es_resistencia(&incidente) {
-            self.emitir_nombrando(t, "orden.resistencia_fin", vec![plaza], vec![], vec![("plaza", plaza_i), ("pueblo", id)]);
+            self.emitir_nombrando(t, "orden.resistencia_fin", vec![plaza], vec![], datos);
         } else {
-            let tipo = i64::from(matches!(estructura, Estructura::Avanzada(_)));
-            self.emitir_nombrando(t, "orden.liberada", vec![plaza], vec![], vec![("plaza", plaza_i), ("estructura", id), ("tipo", tipo), ("causa", causa)]);
+            datos.push(("causa", causa));
+            self.emitir_nombrando(t, "orden.liberada", vec![plaza], vec![], datos);
         }
     }
 

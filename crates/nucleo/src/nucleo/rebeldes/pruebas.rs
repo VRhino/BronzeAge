@@ -565,7 +565,7 @@ fn recuperar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_
     assert_eq!((b.convocatoria_hasta, b.bloqueo.pueblo, b.iniciada_por, b.ticket.atacante.faccion, b.ticket.defensor.faccion), (Some(t0 + 30_000), Some(aldea), h, Some(1), None));
     assert_eq!((b.ticket.defensor.participantes.len(), b.ticket.defensor.sin_heroe.len()), (0, 0), "los rebeldes los compone el servidor de batalla");
     let av = e.hechos("orden.recuperacion_convocada");
-    assert_eq!((av.len(), dato(&av[0], "plaza"), dato(&av[0], "estructura"), dato(&av[0], "tipo"), dato(&av[0], "batalla"), dato(&av[0], "heroe")), (1, plaza as i64, aldea as i64, 0, id as i64, h as i64));
+    assert_eq!((av.len(), dato(&av[0], "plaza"), dato(&av[0], "pueblo"), dato(&av[0], "tipo"), dato(&av[0], "batalla"), dato(&av[0], "heroe")), (1, plaza as i64, aldea as i64, 1, id as i64, h as i64));
     assert_eq!((dato(&av[0], "empiezaEn"), av[0].facciones.clone()), (t0 + 30_000, vec![1]));
     let abierta = e.hechos("batalla.abierta");
     assert_eq!((dato(&abierta[0], "contexto"), dato(&abierta[0], "pueblo"), dato(&abierta[0], "recuperacion")), (8, aldea as i64, 1));
@@ -622,7 +622,7 @@ fn recuperar_con_numeros_si_ganan_libera_la_estructura_con_solo_experiencia() {
     assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Aplicada);
     assert_eq!(e.incidente_aldea(), None, "libre");
     let l = e.hechos("orden.liberada");
-    assert_eq!((l.len(), dato(&l[0], "plaza"), dato(&l[0], "estructura"), dato(&l[0], "tipo"), dato(&l[0], "causa")), (1, plaza as i64, aldea as i64, 0, 3));
+    assert_eq!((l.len(), dato(&l[0], "plaza"), dato(&l[0], "pueblo"), dato(&l[0], "tipo"), dato(&l[0], "causa")), (1, plaza as i64, aldea as i64, 1, 3));
     assert_eq!(e.hechos("orden.recuperacion_fallida").len(), 0);
     let (s, hn) = (e.escuadra(h, s), e.n.heroe(h).unwrap());
     assert!(s.cantidad < 25 && s.cantidad >= 25 - 3, "bajas del 5 %: {}", s.cantidad);
@@ -651,7 +651,7 @@ fn recuperar_con_numeros_si_pierden_sigue_ocupada_sin_heridos_y_se_puede_repetir
     assert_eq!(e.escuadra(h, s).cantidad, 25 - 6, "25 % de bajas");
     assert!(!e.n.heroe(h).unwrap().heroe.esta_herido(e.n.ahora()), "sin heridos");
     let f = e.hechos("orden.recuperacion_fallida");
-    assert_eq!((f.len(), dato(&f[0], "plaza"), dato(&f[0], "estructura"), dato(&f[0], "tipo")), (1, plaza as i64, aldea as i64, 0));
+    assert_eq!((f.len(), dato(&f[0], "plaza"), dato(&f[0], "pueblo"), dato(&f[0], "tipo")), (1, plaza as i64, aldea as i64, 1));
     assert_eq!(e.hechos("orden.liberada").len(), 0);
     assert_eq!(e.n.bloqueos().pueblos.len(), 0);
     assert!(e.recuperar("bea", h, ObjetivoAtaque::Pueblo(aldea)).aceptada(), "se repite enseguida");
@@ -723,7 +723,7 @@ fn recuperar_una_atalaya_ocupada() {
     let b = e.n.batalla(e.batalla()).unwrap();
     assert_eq!((b.bloqueo.avanzada, b.convocatoria_hasta), (Some(atalaya), Some(t0 + 30_000)));
     let av = e.hechos("orden.recuperacion_convocada");
-    assert_eq!((dato(&av[0], "estructura"), dato(&av[0], "tipo")), (atalaya as i64, 1));
+    assert_eq!((dato(&av[0], "avanzada"), dato(&av[0], "tipo")), (atalaya as i64, 2));
     e.n.avanzar_hasta(t0 + 31_000);
     assert_eq!(e.incidente_atalaya(), None);
     let l = e.hechos("orden.liberada");
@@ -754,7 +754,7 @@ fn un_enemigo_que_ataca_un_pueblo_ocupado_lucha_contra_los_rebeldes_y_si_vence_s
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(e.incidente_aldea(), None, "vuelve a su dueña");
     let l = e.hechos("orden.liberada");
-    assert_eq!((l.len(), dato(&l[0], "plaza"), dato(&l[0], "estructura"), dato(&l[0], "causa")), (1, plaza as i64, aldea as i64, 3));
+    assert_eq!((l.len(), dato(&l[0], "plaza"), dato(&l[0], "pueblo"), dato(&l[0], "causa")), (1, plaza as i64, aldea as i64, 3));
     assert_eq!(e.n.pueblo(aldea).unwrap().1.almacen, almacen_de_la_aldea, "ni saqueo ni botín");
     assert_eq!(e.hechos("combate.pueblo_saqueado").len() + e.hechos("combate.pueblo_resiste").len(), 0);
     let h = e.n.heroe(enemigo).unwrap();

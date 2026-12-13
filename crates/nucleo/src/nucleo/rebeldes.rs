@@ -295,7 +295,7 @@ impl Nucleo {
         // Los oyen los héroes de la Facción dueña y los de sus aliadas, que son quienes pueden unirse.
         let facciones = self.estado.politica.facciones.iter().map(|f| f.id).filter(|&f| f == faccion || matches!(self.estado.relacion(f, faccion), Some(Relacion::Alianza | Relacion::Vasallaje))).collect();
         let mut datos = vec![("plaza", o.madre as i64), ("batalla", batalla as i64), ("empiezaEn", empieza), ("heroe", heroe as i64)];
-        datos.extend(datos_de_estructura_propia(estructura));
+        datos.extend(self.datos_de_estructura_propia(o.madre, estructura));
         self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed("orden.recuperacion_convocada"), en: t, asentamientos: vec![o.madre], punto: Some(o.punto), datos, facciones, ..Default::default() });
         Ok(vec![])
     }
@@ -355,17 +355,9 @@ impl Nucleo {
             self.sincronizar_incidentes(madre, t);
         } else if recuperacion {
             let mut datos = vec![("plaza", madre as i64)];
-            datos.extend(datos_de_estructura_propia(estructura_de(o)));
+            datos.extend(self.datos_de_estructura_propia(madre, estructura_de(o)));
             self.emitir_propio(t, "orden.recuperacion_fallida", vec![madre], datos);
         }
-    }
-}
-
-/// La estructura y su clase (0 pueblo, 1 avanzada), como la cuenta `orden.liberada`: los datos de los hechos de «Recuperar».
-fn datos_de_estructura_propia(e: Estructura) -> [(&'static str, i64); 2] {
-    match e {
-        Estructura::Pueblo(x) => [("estructura", x as i64), ("tipo", 0)],
-        Estructura::Avanzada(x) => [("estructura", x as i64), ("tipo", 1)],
     }
 }
 
@@ -381,3 +373,16 @@ fn datos_de_estructura(o: EstructuraOcupable, gravedad: u8) -> Vec<(&'static str
 
 #[cfg(test)]
 mod pruebas;
+
+impl Nucleo {
+    /// El pueblo o la avanzada de un hecho del orden de la plaza y su tipo (0 extractor, 1 aldea, 2 atalaya), como en los hechos del intento.
+    pub(super) fn datos_de_estructura_propia(&self, plaza: u64, e: Estructura) -> [(&'static str, i64); 2] {
+        match e {
+            Estructura::Pueblo(x) => {
+                let aldea = self.estado.asentamientos.get(&plaza).and_then(|a| a.economia.pueblos.iter().find(|p| p.id == x)).is_some_and(|p| p.es_aldea());
+                [("pueblo", x as i64), ("tipo", i64::from(aldea))]
+            }
+            Estructura::Avanzada(x) => [("avanzada", x as i64), ("tipo", 2)],
+        }
+    }
+}
