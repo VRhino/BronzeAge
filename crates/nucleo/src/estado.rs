@@ -371,7 +371,8 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// `protegida_hasta`. BAN83 y anteriores ya no se leen.
 /// BAN85: BAN84 con la fase 2 del orden público (2026-12-13): origen fundacional y de descontento y último saqueo de cada campamento, plazos de descontento por plaza,
 /// protección de la caravana saqueada, `sin_incidentes` en el cálculo del orden y el contexto de batalla del saqueo. BAN84 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN85";
+/// BAN86: BAN85 con la fase 3 del orden público (2026-12-13): el incidente (resistencia u ocupación) de cada pueblo y avanzada. BAN85 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN86";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -855,6 +856,12 @@ pub enum SucesoCombate {
     DescontentoAparece,
     /// Toca dispersar campamentos de descontento de la plaza (la entidad es `entidad_descontento`), uno o todos (Orden_Publico §7.4). Prioridad 7.
     DescontentoDispersa,
+    /// Toca una resistencia nueva o retirar una de la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §9). Prioridad 7.
+    ResistenciaToca,
+    /// Toca un intento de ocupación rebelde en la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §10). Prioridad 7.
+    OcupacionToca,
+    /// Toca liberar una ocupación de la plaza por recuperación administrativa (la entidad es `entidad_incidentes`) (Orden_Publico §10). Prioridad 7.
+    LiberacionToca,
 }
 
 impl SucesoCombate {
@@ -870,6 +877,9 @@ impl SucesoCombate {
             SucesoCombate::FinObraAvanzada => 7,
             SucesoCombate::DescontentoAparece => 8,
             SucesoCombate::DescontentoDispersa => 9,
+            SucesoCombate::ResistenciaToca => 10,
+            SucesoCombate::OcupacionToca => 11,
+            SucesoCombate::LiberacionToca => 12,
         });
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -884,6 +894,9 @@ impl SucesoCombate {
             7 => SucesoCombate::FinObraAvanzada,
             8 => SucesoCombate::DescontentoAparece,
             9 => SucesoCombate::DescontentoDispersa,
+            10 => SucesoCombate::ResistenciaToca,
+            11 => SucesoCombate::OcupacionToca,
+            12 => SucesoCombate::LiberacionToca,
             _ => return Err(ErrorFormato("suceso de combate desconocido")),
         })
     }
@@ -1652,10 +1665,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN85`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN86`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN85): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN86): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));

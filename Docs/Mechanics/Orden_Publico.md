@@ -1,6 +1,6 @@
 # Orden Público
 
-El orden público de una plaza: un medidor de −100 a +100 que dice cuánto se deja gobernar. Este documento recoge **solo lo implementado** (fases 1 y 2: el medidor y sus efectos, los campamentos interiores y el saqueo de caravanas). Lo que falta (resistencia, ocupación, levantamiento y plaza tomada) sigue en `Docs/Disenos_Por_Implementar/Orden_Publico.md`.
+El orden público de una plaza: un medidor de −100 a +100 que dice cuánto se deja gobernar. Este documento recoge **solo lo implementado** (fases 1 a 3: el medidor y sus efectos, los campamentos interiores, el saqueo de caravanas, la resistencia civil y la ocupación rebelde). Lo que falta (levantamiento y plaza tomada) sigue en `Docs/Disenos_Por_Implementar/Orden_Publico.md`.
 
 ## Parámetros
 
@@ -66,6 +66,14 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
       { "bajoDe": -40, "porcentaje": 0.25, "intervaloMinutos": 30 },
       { "bajoDe": -70, "porcentaje": 0.3, "intervaloMinutos": 30 }
     ]
+  },
+  "incidentes": { "resistenciaFactorExtractor": 0.5, "resistenciaPuntos": -5, "ocupacionPuntos": -10 },
+  "rebeldes": {
+    "poder": { "puebloOAldea": [200, 250, 300, 400], "atalaya": [300, 375, 450, 600] }
+  },
+  "cadencias": {
+    "resistencias": { "tramos": [ { "desde": -40, "tope": 0 }, { "desde": -70, "tope": 1 }, { "desde": -100, "tope": 2 } ], "intervaloMinutos": 120, "retiradaMinutos": 120 },
+    "ocupaciones": { "bajoDe": -70, "esperaMinutos": 240, "intervaloMinutos": 240, "tope": 2, "liberacionMinutos": 240, "gravedad": [-70, -80, -90, -100] }
   }
 }
 ```
@@ -85,6 +93,10 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `saqueo.interiores`: por tramo de orden de la plaza de origen. Cada fila vale mientras el efectivo esté por debajo de su `bajoDe` y vale la más dura que cumpla; con el efectivo en −10 o más no roban.
 - `saqueo.fundacionalInactivoHoras`: lo que un fundacional espera, desde que se funda su plaza, para empezar a saquear. Usa la primera fila de `interiores`.
 - `saqueo.proteccionMinutos`: lo que una caravana saqueada queda a salvo de todos los campamentos.
+- `incidentes`: lo que hace un incidente a su estructura (§9 y §10). `resistenciaFactorExtractor`: lo que rinde un extractor en resistencia, sobre lo ya modificado por el orden (la aldea rinde igual). `resistenciaPuntos` y `ocupacionPuntos`: lo que resta cada resistencia y cada ocupación al objetivo (factores `resistencias` y `ocupaciones`).
+- `rebeldes.poder`: el poder fijo de los rebeldes en un intento de ocupación, por gravedad (1 a 4) y tipo de estructura; lleva la misma tirada de ±15 % que los bandidos.
+- `cadencias.resistencias`: `tramos` (de mejor a peor, cada uno desde su `desde`) con el `tope` de resistencias de la plaza; una nueva cada `intervaloMinutos` hasta el tope y, si sobran, una se retira cada `retiradaMinutos`, la más antigua primero.
+- `cadencias.ocupaciones`: por debajo de `bajoDe` y tras `esperaMinutos` seguidos hay un intento de ocupación, y otro cada `intervaloMinutos` mientras haya menos de `tope`; con `bajoDe` o más se libera una cada `liberacionMinutos`, la más antigua primero. `gravedad` son los límites de baja, media, alta y colapso (§10 del diseño).
 
 ## 1. El medidor
 
@@ -105,6 +117,10 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 | `guarnicion` | `guarnicionMaximo × min(G, requerida) ÷ requerida` | G = Σ Liderazgo de la escuadra × vivos ÷ tamaño completo sobre la guarnición **de la plaza** (no pueblos, aldeas ni avanzadas); la tropa prestada por mercenarios no cuenta; `requerida` según el nivel de la plaza (nivel 1: sin bonus) |
 | `abundancia` | `abundanciaSostenida` | `abundanciaMinutos` seguidos en estado alimentario `bien` (se pierde al salir de `bien`) |
 | `campamentos` | `descontento.puntosPorCampamento` por campamento, hasta `descontento.puntosMaximo` | campamentos de bandidos de **descontento** vivos de la plaza (los fundacionales y los exteriores no cuentan) |
+| `resistencias` | `incidentes.resistenciaPuntos` por pueblo | pueblos de la plaza en resistencia civil (§8) |
+| `ocupaciones` | `incidentes.ocupacionPuntos` por estructura | pueblos y atalayas de la plaza ocupados por los rebeldes (§8) |
+
+`campamentos`, `resistencias` y `ocupaciones` son los **incidentes**: entran en «hacia dónde va» y quedan fuera de `sin_incidentes`.
 
 Una política solo puede estar activa una vez por plaza, la active el cargo que la active (Economia_Construccion §12).
 
@@ -229,8 +245,47 @@ La caravana saqueada queda **60 minutos** a salvo de **todos** los campamentos (
 - El resultado es el mismo por los dos caminos: gana la defensa y cae el campamento (botín a la caravana, monedas a los héroes); ganan los bandidos y roban el porcentaje a cada caravana, que queda protegida y sigue. Ya no se pierden carros.
 - La Caravana de Fundación de una columna sin caravanas comerciales se resuelve al instante con números y se pierde entera si ganan los bandidos.
 
+## 8. Resistencia civil y ocupación rebelde
+
+Un pueblo (extractor o aldea, también la ganadera) o una atalaya pueden tener **un incidente** a la vez (`Pueblo.incidente`, `Avanzada.incidente`): resistencia u ocupación. No cambia el dueño, el nivel ni las construcciones. Fuertes y ciudadelas nunca tienen incidente.
+
+### 8.1 Qué hace
+
+- **Resistencia** (solo pueblos): el extractor produce `incidentes.resistenciaFactorExtractor` (la mitad) de lo que ya da con el orden; la aldea produce igual (la comida no se toca). Resta `resistenciaPuntos` al orden. El carro sigue sacando lo almacenado. No hay combate: se va sola al mejorar el orden.
+- **Ocupación**: el pueblo no produce nada (tampoco comida, leche ni crías), su carro de acarreo no sale ni se repone, y no se entra, ni se guarnece o retira guarnición, ni se carga o deja en su almacén. La atalaya sigue pagando mantenimiento y contando como suya, pero no ve, no se entra, no se guarnece ni retira, no se reposta ni deposita, no se mejora y su guarnición de serie no se repone (`Avanzada::funciona()`). Todo eso se rechaza con `orden.estructura_ocupada`. Destruir sigue. Resta `ocupacionPuntos` al orden.
+
+### 8.2 Cuándo aparecen y se van (`cadencias`)
+
+- **Resistencias**: el tope sale de `cadencias.resistencias.tramos` (1 bajo −40, 2 bajo −70). Bajo el tope, una nueva cada `intervaloMinutos` (2 h; la primera, 2 h después de entrar en el tramo) en un extractor o una aldea activos al azar sin incidente y sin batalla. Por encima del tope, una se retira cada `retiradaMinutos`, la más antigua primero (`orden.resistencia_fin`).
+- **Ocupaciones**: tras `esperaMinutos` (4 h) seguidos por debajo de `bajoDe` (−70), un intento cada `intervaloMinutos` (4 h) mientras haya menos de `tope` (2), en un extractor, una aldea o una atalaya activos/operativos al azar sin incidente y sin batalla. Si el orden sube a −70 o más, la cuenta de las 4 h se reinicia. Un intento que no puede darse (tope lleno o sin sitio) espera al siguiente intervalo, sin acumular.
+- **Nunca la última aldea**: ni resistencia ni ocupación en la única aldea activa de la plaza sin incidente.
+- **Gravedad** de la ocupación, fijada al ocupar: 1 baja (−80 < orden < −70), 2 media (−90 < orden ≤ −80), 3 alta (−100 < orden ≤ −90), 4 colapso (−100).
+- **Recuperación administrativa**: con el orden en −70 o más, una ocupación se libera cada `liberacionMinutos` (4 h), la más antigua primero; si vuelve a bajar de −70 se cancela, y una estructura en batalla espera al siguiente intervalo.
+- **Conquista** de la plaza: se liberan todas sus resistencias y ocupaciones y se reinician estos plazos. **Ruina**: se avisa el fin de cada incidente y se borran los plazos.
+
+### 8.3 El intento de ocupación
+
+- Defienden la guarnición de serie, la de jugadores y los héroes de dentro. Los rebeldes tienen el poder de `rebeldes.poder` (por tipo de estructura y gravedad) con la tirada de ±15 % de los bandidos.
+- **Sin nadie** (ni serie viva): ocupada al momento.
+- **Solo la serie**, o sin `batallas_en_unity`: con números (`resolver_ataque_fijo`), bajas del 25 % al que pierde y del 5 % al que gana. La serie nunca aguanta.
+- **Con tropas de jugadores o héroes dentro** y `batallas_en_unity`: convocatoria de `BATALLA.convocatoria` (30 s) con el contexto `IntentoOcupacion` (`ContextoEstrategico.intento_ocupacion`: pueblo o avanzada, tipo, nivel, nivel de la plaza, gravedad y punto; el motor no compone a los rebeldes). Se unen como defensores, desde dentro, héroes de la Facción dueña y sus aliadas. Si al acabar la convocatoria no se unió ningún héroe, con números; si no, batalla de cinco por bando y 15 minutos, y si se agota el tiempo gana el defensor. La estructura queda reservada.
+- **Ganan los rebeldes**: la estructura queda ocupada; los héroes de dentro salen a la puerta (`heroe.expulsado`, motivo 4) y todas las tropas de jugadores de su guarnición vuelven al campamento de su héroe con sus bajas. **Gana la defensa**: no cambia nada salvo las bajas. En los dos casos solo hay experiencia (sin monedas, botín, chatarra ni prestigio), que cuenta para la experiencia de Facción y las misiones de batallas.
+
+### 8.4 Recuperar y atacar una ocupada
+
+- **Recuperar** (`recuperar_estructura`, comando 206/64): un héroe ciudadano de la Facción dueña, sano, con su ejército con soldados junto a la estructura ocupada y no reservada, abre una convocatoria de 30 s con el contexto `ContraRebeldes` (`ContextoEstrategico.contra_rebeldes`, con `recuperacion`). Se unen como atacantes, desde el mapa, héroes de la dueña y sus aliadas; nadie defiende a los rebeldes. Quien la lanzó la cancela con `cancelar_batalla` mientras no empiece. Rechazos propios: `orden.no_ocupada`, `orden.no_es_tuya`; el resto, los de atacar un pueblo.
+- Al acabar la convocatoria: con `batallas_en_unity` y héroes atacantes, batalla (si se agota el tiempo ganan los rebeldes); si no, con números (`resolver_contra_poder_fijo`: los atacantes con la tirada contra el poder fijo de su gravedad), bajas del 25/5 %. **Nadie queda herido**: se puede repetir enseguida.
+- **Un enemigo** que ataca un pueblo o una atalaya ocupados (con las comprobaciones de agresión de siempre) no saquea el pueblo ni hace caer la avanzada: lucha contra los rebeldes (`ContraRebeldes` sin `recuperacion`, sin convocatoria) y se unen su Facción y aliadas, nunca la dueña.
+- Si ganan los atacantes, la estructura se **libera y vuelve siempre a su dueño**. Solo da experiencia.
+
+### 8.5 Hechos y contrato
+
+- Todos llevan `plaza` y `pueblo` o `avanzada`, con `tipo` 0 extractor, 1 aldea, 2 atalaya: `orden.resistencia`, `orden.resistencia_fin`, `orden.ocupacion_convocada` (`batalla`, `empiezaEn`, `gravedad`; a la Facción dueña), `orden.ocupacion` y `orden.ocupacion_rechazada` (`gravedad`), `orden.liberada` (`causa`: 0 administrativa, 1 conquista, 2 ruina, 3 batalla), `orden.recuperacion_convocada` (`batalla`, `empiezaEn`, `heroe` que la lanzó; a la dueña y sus aliadas) y `orden.recuperacion_fallida`.
+- Contrato 0.67.0: `Incidente` (`tipo`, `gravedad`, `desde`, `nivel_plaza`) en `Pueblo` (campo 26) y `Avanzada` (17), en la vista propia y en la ajena (lo ve todo el mundo); contextos `intento_ocupacion` (8) y `contra_rebeldes` (9); orden `recuperar_estructura` (256).
+- La foto (BAN86) guarda el incidente de cada pueblo y avanzada y, por plaza, los plazos de resistencias, ocupaciones y liberación.
+
 <!-- eventos -->
 ```json
-["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado"]
+["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado", "orden.ocupacion_convocada", "orden.ocupacion", "orden.ocupacion_rechazada", "orden.resistencia", "orden.resistencia_fin", "orden.liberada", "orden.recuperacion_convocada", "orden.recuperacion_fallida"]
 ```
 <!-- /eventos -->

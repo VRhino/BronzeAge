@@ -10,9 +10,9 @@
 //! completa_en i64} · danado bool · fuente{u8: 0 ninguna, 1 nodo, 2 parcela; u32} · pausado_por_almacen bool · buey bool · receta{bool, recurso u8}` (BAN60: la receta activa de la bodega y la prensa).
 //! Un pueblo: `id u64 · tipo u8 · sitio{u8: 0 nodo → u32; 1 punto → punto, fertilidad i64, cultivo u8} · nivel u32 · estado{u8: 0 pendiente → requerido y entregado, cada uno
 //! n u64 · n × (recurso u8, i64); 1 en obra → completa_en i64; 2 activo} · mejora{opt: estado} · rebaño{opt: especie texto, cabezas i64} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · carro opt_u64 ·
-//! lleno bool` (BAN47, la aldea agrícola; antes `id · tipo · nodo u32 · estado · almacén · carro · lleno`, siempre sobre un nodo y de nivel 1).
+//! lleno bool · nombre texto · incidente` (BAN86, el incidente de orden público; BAN47, la aldea agrícola; antes `id · tipo · nodo u32 · estado · almacén · carro · lleno`, siempre sobre un nodo y de nivel 1).
 //! Una avanzada: `id u64 · posición punto · etapa u8 (0 atalaya, 1 fuerte, 2 ciudadela) · estado{u8: 0 en construcción, 1 operativa, 2 en ruinas → invulnerable_hasta opt_i64} ·
-//! obra{opt: tipo u8 (0 construir, 1 mejorar, 2 reparar) · requerido y entregado, cada uno n u64 · n × (recurso u8, i64) · completa_en opt_i64} · almacén{N × (cantidad i64, capacidad i64, resto i64)}`.
+//! obra{opt: tipo u8 (0 construir, 1 mejorar, 2 reparar) · requerido y entregado, cada uno n u64 · n × (recurso u8, i64) · completa_en opt_i64} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · incidente` (BAN86).
 //! Un recinto: `id u32 · nivel u8 · celdas{n u64 · n × (col i32, row i32, clase u8: 0 muro, 1 puerta, 2 torre)} · red_de_puertas{n u64 · n × (col i32, fila i32, camino bool)} ·
 //! tras_pieza u32 (los dos desde BAN26) · avance i32 · mejora{opt: nivel u8, avance i32} ·
 //! siguiente_celda_en opt_i64 · comprometido_en i64 · completado_en opt_i64`. La ciudad de la plaza (`codec_ciudad`) no guarda recintos: se derivan de estos al leer.
@@ -24,7 +24,7 @@ use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa, Obra, T
 use asentamiento::catalogo::{Tipo, TIPOS};
 use asentamiento::edificio::{Edificio, Estado, Fuente, Mejora};
 use asentamiento::mantenimiento::Medidor;
-use asentamiento::orden::{Calculo, Orden};
+use asentamiento::orden::{Calculo, Incidente, Orden};
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::politicas::Activa;
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo, Pueblo, Rebano, Sitio};
@@ -98,7 +98,7 @@ fn leer_almacen(r: &mut Lector) -> Result<Almacen, ErrorFormato> {
 }
 
 pub(crate) fn escribir_avanzada(w: &mut Escritor, a: &Avanzada) {
-    let Avanzada { id, posicion, etapa, estado, obra, almacen } = a;
+    let Avanzada { id, posicion, etapa, estado, obra, almacen, incidente } = a;
     w.u64(*id);
     w.punto(*posicion);
     w.u8(etapa.indice() as u8);
@@ -122,6 +122,33 @@ pub(crate) fn escribir_avanzada(w: &mut Escritor, a: &Avanzada) {
         None => w.bool(false),
     }
     escribir_almacen(w, almacen);
+    escribir_incidente(w, incidente);
+}
+
+/// `incidente{u8: 0 ninguno; 1 resistencia → desde i64; 2 ocupación → desde i64, gravedad u8, nivel_plaza u32}` (BAN86).
+fn escribir_incidente(w: &mut Escritor, i: &Option<Incidente>) {
+    match i {
+        None => w.u8(0),
+        Some(Incidente::Resistencia { desde }) => {
+            w.u8(1);
+            w.i64(*desde);
+        }
+        Some(Incidente::Ocupacion { desde, gravedad, nivel_plaza }) => {
+            w.u8(2);
+            w.i64(*desde);
+            w.u8(*gravedad);
+            w.u32(*nivel_plaza);
+        }
+    }
+}
+
+fn leer_incidente(r: &mut Lector) -> Result<Option<Incidente>, ErrorFormato> {
+    Ok(match r.u8()? {
+        0 => None,
+        1 => Some(Incidente::Resistencia { desde: r.i64()? }),
+        2 => Some(Incidente::Ocupacion { desde: r.i64()?, gravedad: r.u8()?, nivel_plaza: r.u32()? }),
+        _ => return Err(ErrorFormato("incidente desconocido")),
+    })
 }
 
 pub(crate) fn leer_avanzada(r: &mut Lector) -> Result<Avanzada, ErrorFormato> {
@@ -144,7 +171,7 @@ pub(crate) fn leer_avanzada(r: &mut Lector) -> Result<Avanzada, ErrorFormato> {
     } else {
         None
     };
-    Ok(Avanzada { id, posicion, etapa, estado, obra, almacen: leer_almacen(r)? })
+    Ok(Avanzada { id, posicion, etapa, estado, obra, almacen: leer_almacen(r)?, incidente: leer_incidente(r)? })
 }
 
 fn escribir_estado_pueblo(w: &mut Escritor, e: &EstadoPueblo) {
@@ -351,7 +378,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         }
     }
     w.u64(pueblos.len() as u64);
-    for Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen, carro, lleno, nombre } in pueblos {
+    for Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen, carro, lleno, nombre, incidente } in pueblos {
         w.u64(*id);
         w.u8(tipo_a_u8(*tipo));
         match sitio {
@@ -381,6 +408,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.opt_u64(*carro);
         w.bool(*lleno);
         w.texto(nombre);
+        escribir_incidente(w, incidente);
     }
     w.u64(avanzadas.len() as u64);
     avanzadas.iter().for_each(|av| escribir_avanzada(w, av));
@@ -477,7 +505,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         let (nivel, estado) = (r.u32()?, leer_estado_pueblo(r)?);
         let mejora = if r.bool()? { Some(leer_estado_pueblo(r)?) } else { None };
         let rebano = if r.bool()? { Some(Rebano { especie: r.texto()?, cabezas: r.i64()? }) } else { None };
-        pueblos.push(Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen: leer_almacen(r)?, carro: r.opt_u64()?, lleno: r.bool()?, nombre: r.texto()? });
+        pueblos.push(Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen: leer_almacen(r)?, carro: r.opt_u64()?, lleno: r.bool()?, nombre: r.texto()?, incidente: leer_incidente(r)? });
     }
     let mut avanzadas = Vec::new();
     for _ in 0..r.cuenta()? {

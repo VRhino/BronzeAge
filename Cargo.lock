@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "base",
  "serde_json",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "combate"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -188,7 +188,7 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
 name = "contrato"
-version = "0.66.0"
+version = "0.67.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.107.0"
+version = "0.108.0"
 dependencies = [
  "asentamiento",
  "base",

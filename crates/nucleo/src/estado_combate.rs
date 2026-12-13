@@ -23,6 +23,7 @@ const ETIQUETA_GUARNICION: u64 = 12 * ETIQUETA;
 const ETIQUETA_AVANZADA: u64 = 14 * ETIQUETA;
 const ETIQUETA_OBRA_DE_AVANZADA: u64 = 15 * ETIQUETA;
 const ETIQUETA_DESCONTENTO: u64 = 18 * ETIQUETA;
+const ETIQUETA_INCIDENTES: u64 = 19 * ETIQUETA;
 
 /// Clave de entidad (de generación, de cola y de la rejilla de encuentros) de un campamento de bandidos.
 pub fn entidad_bandidos(id: u64) -> u64 {
@@ -64,6 +65,11 @@ pub fn es_entidad_avanzada(entidad: u64) -> bool {
 /// Clave de entidad de las citas de los campamentos de descontento de una plaza (aparición y dispersión): propia, para que no la cancele la oleada de los exteriores.
 pub fn entidad_descontento(plaza: u64) -> u64 {
     ETIQUETA_DESCONTENTO | plaza
+}
+
+/// Clave de entidad de las citas de las resistencias y las ocupaciones de una plaza: propia, para que su generación no toque la del descontento.
+pub fn entidad_incidentes(plaza: u64) -> u64 {
+    ETIQUETA_INCIDENTES | plaza
 }
 
 /// De dónde sale un campamento de bandidos (Generacion_Del_Mundo §13).
@@ -132,6 +138,17 @@ pub struct PlazosDeDescontento {
     pub dispersa_en: Option<Instante>,
 }
 
+/// Los plazos de las resistencias y las ocupaciones de una plaza (Orden_Publico §9 y §10). Existe mientras alguna cita esté viva.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlazosDeIncidentes {
+    /// Cuándo toca una resistencia nueva (si faltan) o retirar una (si sobran); `None` con el tope cumplido.
+    pub resistencia_en: Option<Instante>,
+    /// Cuándo toca el próximo intento de ocupación; `Some` mientras el efectivo esté por debajo de `bajoDe` (el primero, a la espera de 4 h seguidas).
+    pub ocupacion_en: Option<Instante>,
+    /// Cuándo toca liberar una ocupación; `Some` con el efectivo en `bajoDe` o más y alguna ocupación.
+    pub liberacion_en: Option<Instante>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EstadoCombate {
     /// Los campamentos de bandidos vivos, por id ascendente.
@@ -144,6 +161,8 @@ pub struct EstadoCombate {
     pub anillos: BTreeMap<u32, Instante>,
     /// Plaza → los plazos de sus campamentos de descontento.
     pub descontento: BTreeMap<u64, PlazosDeDescontento>,
+    /// Plaza → los plazos de sus resistencias y ocupaciones.
+    pub incidentes: BTreeMap<u64, PlazosDeIncidentes>,
     /// Pueblo → su guarnición de serie, la que ya se necesitó alguna vez.
     pub guarniciones: BTreeMap<u64, GuarnicionDePueblo>,
     /// Avanzada → su guarnición de serie y las tropas elegidas.
@@ -159,6 +178,6 @@ pub struct EstadoCombate {
 
 impl Default for EstadoCombate {
     fn default() -> Self {
-        Self { bandidos: BTreeMap::new(), siguiente_bandidos: 1, reaparecen: BTreeMap::new(), anillos: BTreeMap::new(), descontento: BTreeMap::new(), guarniciones: BTreeMap::new(), avanzadas: BTreeMap::new(), huerfanas: BTreeMap::new(), destruidos: BTreeMap::new(), encuentros: BTreeMap::new() }
+        Self { bandidos: BTreeMap::new(), siguiente_bandidos: 1, reaparecen: BTreeMap::new(), anillos: BTreeMap::new(), descontento: BTreeMap::new(), incidentes: BTreeMap::new(), guarniciones: BTreeMap::new(), avanzadas: BTreeMap::new(), huerfanas: BTreeMap::new(), destruidos: BTreeMap::new(), encuentros: BTreeMap::new() }
     }
 }

@@ -83,7 +83,7 @@ impl Nucleo {
             // Cualquier cambio de lo que ve quien está dentro marca la plaza o su interior (`huella_de_plaza`). Tampoco se mira el almacén de un pueblo, su marca `lleno` ni las cabezas de su rebaño: los cambia el paso de minuto, que no marca nada (va por la secuencia interior de la plaza).
             m.insert((Clase::Asentamiento, a.id), self.huella_de_plaza(a));
             // Con el estilo de época de la madre, que llevan sus pueblos y avanzadas.
-            m.extend(a.economia.pueblos.iter().map(|p| ((Clase::Pueblo, p.id), huella(&(a.id, a.estilo, p.tipo, p.sitio, p.nivel, &p.estado, &p.mejora, p.rebano.as_ref().map(|r| &r.especie), p.carro, e.combate.guarniciones.get(&p.id))))));
+            m.extend(a.economia.pueblos.iter().map(|p| ((Clase::Pueblo, p.id), huella(&(a.id, a.estilo, p.tipo, p.sitio, p.nivel, &p.estado, &p.mejora, p.rebano.as_ref().map(|r| &r.especie), p.carro, p.incidente, e.combate.guarniciones.get(&p.id))))));
             m.extend(a.economia.avanzadas.iter().map(|v| ((Clase::Avanzada, v.id), huella(&(a.id, a.estilo, v, e.combate.avanzadas.get(&v.id))))));
         }
         m.extend(e.combate.huerfanas.iter().map(|(&id, v)| ((Clase::Avanzada, id), huella(&(v, e.combate.avanzadas.get(&id))))));

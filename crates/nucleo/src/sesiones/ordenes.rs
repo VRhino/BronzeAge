@@ -778,6 +778,15 @@ impl Ctx<'_> {
             Cuerpo::AceptarTrueque(o) => Comando::AceptarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
             Cuerpo::RechazarTrueque(o) => Comando::RechazarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
             Cuerpo::RetirarTrueque(o) => Comando::RetirarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
+            Cuerpo::RecuperarEstructura(o) => {
+                use pb::orden_recuperar_estructura::Estructura;
+                let objetivo = match o.estructura.as_ref() {
+                    Some(Estructura::PuebloId(s)) => ObjetivoAtaque::Pueblo(self.pueblo(s)?),
+                    Some(Estructura::AvanzadaId(s)) => ObjetivoAtaque::Avanzada(self.avanzada(s)?),
+                    None => return self.forma("la recuperación no trae estructura"),
+                };
+                Comando::RecuperarEstructura { heroe: self.heroe(&o.heroe_id)?, objetivo }
+            }
             Cuerpo::ColocarOrdenMercado(o) => {
                 let venta = match o.tipo.as_str() {
                     "venta" => true,

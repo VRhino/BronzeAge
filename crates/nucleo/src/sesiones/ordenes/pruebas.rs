@@ -218,6 +218,14 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             orden!(Atacar, OrdenAtacar, heroe_id: h.clone(), objetivo: Some(pb::orden_atacar::Objetivo { tipo: Some(Ataca::PuebloId(pueblo())) }), declara_guerra: Some(true)),
             Comando::Atacar { heroe: 7, objetivo: ObjetivoAtaque::Pueblo(4), declara_guerra: true },
         ),
+        (
+            orden!(RecuperarEstructura, OrdenRecuperarEstructura, heroe_id: h.clone(), estructura: Some(pb::orden_recuperar_estructura::Estructura::PuebloId(pueblo()))),
+            Comando::RecuperarEstructura { heroe: 7, objetivo: ObjetivoAtaque::Pueblo(4) },
+        ),
+        (
+            orden!(RecuperarEstructura, OrdenRecuperarEstructura, heroe_id: h.clone(), estructura: Some(pb::orden_recuperar_estructura::Estructura::AvanzadaId(s("av-6")))),
+            Comando::RecuperarEstructura { heroe: 7, objetivo: ObjetivoAtaque::Avanzada(6) },
+        ),
         (orden!(UnirseABatalla, OrdenUnirseABatalla, heroe_id: h.clone(), battle_id: s("uuid-9"), lado: Some(s("defensor"))), Comando::UnirseABatalla { heroe: 7, batalla: 9, lado: Some(Lado::Defensor), escuadras: vec![] }),
         (orden!(UnirseABatalla, OrdenUnirseABatalla, heroe_id: h.clone(), battle_id: s("uuid-9"), escuadron_ids: esc.clone()), Comando::UnirseABatalla { heroe: 7, batalla: 9, lado: None, escuadras: vec![1, 2] }),
         (orden!(CancelarBatalla, OrdenCancelarBatalla, battle_id: s("uuid-9")), Comando::CancelarBatalla { heroe: 7, batalla: 9 }),
@@ -832,7 +840,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let de_administracion: BTreeSet<String> = ordenes_de_administracion().iter().map(|(_, c)| nombre(c)).collect();
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (260, 232, 23, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (261, 233, 23, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -844,7 +852,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (230, 230), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (231, 231), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 /// El nombre de una orden en el contrato (el campo del `oneof`): la variante de `Cuerpo` en serpiente (`MarcharA` → `marchar_a`).
@@ -929,5 +937,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 232 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 233 + 23 + 5, "cada comando de una orden del jugador (dos órdenes dan dos), la administración, el servidor de batalla y las no disponibles");
 }

@@ -32,6 +32,14 @@ pub struct CaravanaEnBatalla {
     pub carros: usize,
 }
 
+/// La estructura de una plaza que los rebeldes intentan ocupar (Orden_Publico §10), con su id: el pueblo extractor, la aldea (agrícola o ganadera) o la atalaya.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EstructuraOcupable {
+    Extractor(u64),
+    Aldea(u64),
+    Atalaya(u64),
+}
+
 /// El contexto estratégico (el «tipo» de batalla): dónde y contra qué se juega.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Contexto {
@@ -47,6 +55,12 @@ pub enum Contexto {
     SaqueoCaravana { campamento: CampamentoId, nivel: u8, caravanas: Vec<CaravanaEnBatalla>, punto: Punto, modalidad: Modalidad },
     SaqueoPueblo { pueblo: u64, punto: Punto },
     Avanzada { avanzada: u64, etapa: Etapa, punto: Punto },
+    /// El intento de ocupación rebelde de un pueblo o una atalaya (Orden_Publico §10, 2026-12-13): atacan los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad`, 1 a 4); defienden la
+    /// guarnición y los héroes de dentro o de la Facción dueña y sus aliadas que entren. `nivel` es el de la estructura y `nivel_plaza` el de su plaza madre, los dos al abrir.
+    IntentoOcupacion { estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto },
+    /// La lucha contra los rebeldes de una estructura ocupada (Orden_Publico §10, 2026-12-13): atacan héroes de la Facción dueña y sus aliadas (`recuperacion`, «Recuperar») o de un enemigo suyo; defienden
+    /// los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad` fijada al ocupar). `nivel` es el de la estructura al abrir y `nivel_plaza` el fijado al ocuparla.
+    ContraRebeldes { estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto, recuperacion: bool },
 }
 
 impl Contexto {
@@ -72,10 +86,10 @@ impl Contexto {
         }
     }
 
-    /// Solo un asedio y el saqueo de una caravana tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
+    /// Solo un asedio, el saqueo de una caravana, el intento de ocupación y «Recuperar» tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
     /// convocatoria (decisión del autor, 2026-10-22).
     pub fn tiene_convocatoria(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { recuperacion: true, .. })
     }
 }
 
@@ -808,8 +822,8 @@ impl Batalla {
             self.ticket.atacante.participantes.retain(|p| p.heroe != heroe);
             self.ticket.defensor.participantes.retain(|p| p.heroe != heroe);
             self.incorporaciones.retain(|i| i.participante.heroe != heroe);
-            // Un saqueo no se cancela por quedarse sin humanos: quien se une y se baja no puede salvar a la caravana.
-            let sin_humanos = self.humanos() == 0 && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. });
+            // Un saqueo o un intento de ocupación no se cancelan por quedarse sin humanos: quien se une y se baja no puede salvar a la caravana ni a la estructura.
+            let sin_humanos = self.humanos() == 0 && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. });
             if sin_humanos || (atacaba && self.en_el_lado(Lado::Atacante) == 0) {
                 aplicada.cancelada = true;
                 aplicada.liberar = self.escuadras_con_candado();

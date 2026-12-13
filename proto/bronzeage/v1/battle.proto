@@ -104,6 +104,39 @@ message ContextoAvanzada {
   Punto punto = 3;
 }
 
+enum TipoEstructuraOcupable {
+  ESTRUCTURA_NO_ESPECIFICADA = 0;
+  ESTRUCTURA_EXTRACTOR = 1;
+  ESTRUCTURA_ALDEA = 2;
+  ESTRUCTURA_ATALAYA = 3;
+}
+
+// Intento de ocupación rebelde de un pueblo o una atalaya (Orden_Publico §10, 2026-12-13): convocatoria de 30 s, cinco por bando y 15 minutos. Atacan los rebeldes y el motor NO los compone: da la `gravedad`
+// (1 baja a 4 colapso) y Conquest decide las tropas; defienden la guarnición y los héroes de dentro, de la Facción dueña o aliadas, que se unen. Si se agota el tiempo gana el defensor.
+message ContextoIntentoOcupacion {
+  optional string pueblo_id = 1;         // extractor o aldea
+  optional string avanzada_id = 2;       // atalaya
+  TipoEstructuraOcupable tipo = 3;
+  uint32 nivel = 4;                      // el de la estructura al abrir
+  uint32 nivel_plaza = 5;                // el de su plaza madre al abrir
+  uint32 gravedad = 6;                   // 1 a 4
+  Punto punto = 7;
+}
+
+// La lucha contra los rebeldes de un pueblo o una atalaya OCUPADOS (Orden_Publico §10, 2026-12-13). Con `recuperacion` la lanza un héroe de la Facción dueña («Recuperar»): convocatoria de
+// 30 s en la que se unen como atacantes héroes de la dueña y sus aliadas, y quien la lanzó puede cancelarla. Sin `recuperacion` la ataca un enemigo de la dueña. Defienden los rebeldes, que el motor
+// NO compone: da la `gravedad` fijada al ocupar y Conquest decide las tropas. Si ganan los atacantes la estructura se libera y vuelve SIEMPRE a su dueño. Solo da experiencia.
+message ContextoContraRebeldes {
+  optional string pueblo_id = 1;         // extractor o aldea
+  optional string avanzada_id = 2;       // atalaya
+  TipoEstructuraOcupable tipo = 3;
+  uint32 nivel = 4;                      // el de la estructura al abrir
+  uint32 nivel_plaza = 5;                // el fijado al ocuparla
+  uint32 gravedad = 6;                   // 1 a 4, la fijada al ocuparla
+  Punto punto = 7;
+  bool recuperacion = 8;
+}
+
 message ContextoEstrategico {
   oneof tipo {
     ContextoAsedio asedio = 1;
@@ -113,6 +146,8 @@ message ContextoEstrategico {
     ContextoSaqueoPueblo saqueo_pueblo = 5;
     ContextoAvanzada avanzada = 6;
     ContextoSaqueoCaravana saqueo_caravana = 7;
+    ContextoIntentoOcupacion intento_ocupacion = 8;
+    ContextoContraRebeldes contra_rebeldes = 9;
   }
 }
 

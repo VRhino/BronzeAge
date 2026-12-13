@@ -233,7 +233,7 @@ impl Nucleo {
     /// Los ojos fijos de una plaza: su zona y sus avanzadas operativas.
     fn fijos_de(a: &crate::estado::Asentamiento, avanzada: Mil) -> Vec<(Sitio, Fijo)> {
         let mut v = vec![(Sitio::Plaza(a.id), Fijo { faccion: a.faccion, centro: a.posicion, radio: a.radio })];
-        v.extend(a.economia.avanzadas.iter().filter(|x| x.operativa()).map(|x| (Sitio::Avanzada(x.id), Fijo { faccion: a.faccion, centro: x.posicion, radio: avanzada })));
+        v.extend(a.economia.avanzadas.iter().filter(|x| x.funciona()).map(|x| (Sitio::Avanzada(x.id), Fijo { faccion: a.faccion, centro: x.posicion, radio: avanzada })));
         v
     }
 

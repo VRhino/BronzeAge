@@ -1702,6 +1702,7 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
         estado: EstadoAvanzada::EnRuinas { invulnerable_hasta: None },
         obra: None,
         almacen: asentamiento::Almacen::nuevo(10_000_000),
+        incidente: None,
     };
     base.combate.huerfanas.insert(5, ruinas);
     let mr = militar::Reglas::cargar();
@@ -1711,7 +1712,7 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     g.repone_en = Some(6_000);
     base.combate.avanzadas.insert(9, g);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN85");
+    assert_eq!(&bytes[..5], b"BAN86");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -2264,7 +2265,7 @@ fn una_foto_con_un_heroe_dentro_de_una_avanzada_se_recupera_y_sigue_igual_que_el
         let mut e = montar_con(n, m, 2);
         let (av, col, h) = guion(&mut e);
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN85");
+        assert_eq!(&bytes[..5], b"BAN86");
         let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
         assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Avanzada(av));
         assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.estado().hash()));
@@ -2413,4 +2414,128 @@ fn la_guarnicion_cedida_de_una_avanzada_en_una_batalla_de_unity_avisa_a_su_dueno
     assert_eq!((gana, bajas, aniquilada), (true, 3, false));
     let a = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|x| x.codigo == "escuadra.combatio").unwrap().clone();
     assert_eq!(a.dato("batalla"), Some(id as i64), "dice qué batalla es, para abrir su informe");
+}
+
+// ───────────────────────────── 11. La ocupación rebelde (Orden_Publico §10, decisión 9) ─────────────────────────────
+
+/// Pone o quita la ocupación de la avanzada `av` de `e`, pasando por la foto (como `comun::mercenarios::retocado`, pero con los `ajustes` que pida la prueba): nadie crea
+/// incidentes todavía. El directorio temporal ha de vivir lo que viva el núcleo.
+fn ocupar(m: &M, e: &mut Esc, av: u64, ocupada: bool, ajustes: Ajustes) -> tempfile::TempDir {
+    use persistencia::{Almacen, Config, Foto, Sincronia};
+    let incidente = ocupada.then_some(asentamiento::orden::Incidente::Ocupacion { desde: e.n.ahora(), gravedad: 2, nivel_plaza: 2 });
+    let reglas = e.n.estado().reglas.clone();
+    let mut estado = nucleo::Estado::deserializar(&e.n.estado().serializar(), &reglas, e.n.mundo_hash()).expect("la foto del estado se lee");
+    estado.asentamientos.values_mut().flat_map(|a| a.economia.avanzadas.iter_mut()).filter(|v| v.id == av).for_each(|v| v.incidente = incidente);
+    let dir = tempfile::tempdir().expect("directorio temporal");
+    let config = Config { sincronia: Sincronia::Nunca, ..Config::default() };
+    Almacen::abrir(dir.path(), config).expect("almacén nuevo").fotos().guardar(&Foto::nueva(0, e.n.ahora(), estado.serializar())).expect("foto escrita");
+    e.n = Nucleo::con_persistencia(Arranque { reglas, ajustes, ..arranque(m, 7) }, dir.path(), config).expect("el núcleo se recupera de la foto");
+    dir
+}
+
+#[test]
+fn una_atalaya_ocupada_no_deja_entrar_guarnecer_retirar_depositar_repostar_ni_mejorar_y_al_liberarla_todo_vuelve() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let (av, col, heroe) = e.atalaya();
+    e.residir(heroe);
+    let a = e.dar_escuadra(heroe, Tropa::MiliciaLanceros);
+    e.ok("ana", Comando::GuarnecerAvanzada { heroe, avanzada: av, escuadras: vec![a] });
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Trigo, cantidad: 10_000 });
+    let _dir = ocupar(m, &mut e, av, true, Ajustes::default());
+    assert!(e.avanzada(av).operativa() && e.avanzada(av).ocupada() && !e.avanzada(av).funciona(), "sigue operativa y suya, pero no funciona");
+
+    let ocupada = rechazos::ORDEN_ESTRUCTURA_OCUPADA;
+    assert_eq!(e.rechazada("ana", Comando::EntrarEnAvanzada { avanzada: av, heroe }), ocupada);
+    assert_eq!(e.rechazada("ana", Comando::GuarnecerAvanzada { heroe, avanzada: av, escuadras: vec![a] }), ocupada);
+    assert_eq!(e.rechazada("ana", Comando::RetirarDeAvanzada { heroe, avanzada: av, escuadras: vec![a] }), ocupada);
+    assert_eq!(e.rechazada("ana", Comando::DepositarEnAvanzada { ejercito: col, avanzada: av, recurso: Trigo, cantidad: 1_000 }), ocupada);
+    assert_eq!(e.rechazada("ana", Comando::RepostarEnAvanzada { heroe, avanzada: av }), ocupada);
+    assert_eq!(e.rechazada("ana", Comando::MejorarAvanzada { heroe, avanzada: av }), ocupada);
+    assert_ne!(e.n.lugar_de_repostar(heroe), Some(Ubicacion::Avanzada(av)), "`repostar` sin lugar no la elige");
+
+    // Liberada, vuelve a funcionar: se retira la guarnición y se mejora.
+    let _dir = ocupar(m, &mut e, av, false, Ajustes::default());
+    assert!(e.avanzada(av).funciona());
+    e.ok("ana", Comando::RetirarDeAvanzada { heroe, avanzada: av, escuadras: vec![a] });
+    e.ok("ana", Comando::MejorarAvanzada { heroe, avanzada: av });
+}
+
+#[test]
+fn una_atalaya_ocupada_no_ve() {
+    use nucleo::espacial::GeneradorVision;
+    let m = con_mundo!();
+    let ajustes = Ajustes { muestreo_ms: 250, ..Ajustes::default() };
+    let mut e = montar_con(Nucleo::nuevo(Arranque { ajustes, ..arranque(m, 7) }), m, 2);
+    let (plaza, pos) = (e.plaza, e.sitio());
+    let (av, col, heroe) = e.atalaya();
+    let centro = e.centro;
+    e.ok("ana", Comando::MarcharA { ejercito: col, destino: centro });
+    e.avanzar(2 * MIN);
+    e.ok("admin", Comando::Guarnecer { asentamiento: plaza, heroe });
+    let _dir = ocupar(m, &mut e, av, true, Ajustes { muestreo_ms: 250, ..Ajustes::default() });
+    e.n.agregar_generador(Box::new(GeneradorVision::nuevo()));
+    let desde = e.n.version();
+    // Una columna de la Facción 2 a 22 u de la atalaya, lejos de todo lo demás: ocupada no la ve.
+    e.columna("c2", 2, Punto::new(pos.x + 22_000, pos.y));
+    e.avanzar(MIN);
+    // Tras la foto el historial empieza en la versión de ahora: se mira lo que pasa desde aquí.
+    let ve = |e: &Esc, desde: u64| e.n.cambios_desde(desde).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "vision.contacto" && x.dato("faccionQueVe") == Some(1) && x.dato("faccionVista") == Some(2));
+    assert!(!ve(&e, desde), "ocupada, la atalaya no ve");
+    // Liberada, ve a la misma columna.
+    let _dir = ocupar(m, &mut e, av, false, Ajustes { muestreo_ms: 250, ..Ajustes::default() });
+    e.n.agregar_generador(Box::new(GeneradorVision::nuevo()));
+    let desde = e.n.version();
+    e.avanzar(MIN);
+    assert!(ve(&e, desde), "liberada, vuelve a ver");
+}
+
+#[test]
+fn una_avanzada_ocupada_no_repone_su_guarnicion_de_serie_hasta_que_se_libera() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let pos = e.sitio();
+    // Un fuerte (la atalaya cae con lo mismo): la reposición es la de toda avanzada y esta prueba mide solo que la ocupación la frena.
+    let (av, _, _) = e.avanzada_de(Etapa::Fuerte);
+    let (_, beto) = e.atacante(Punto::new(pos.x + 1_000, pos.y), &[Tropa::Lenadores]);
+    e.guerra();
+    let t = e.n.ahora();
+    assert!(e.atacar(beto, ObjetivoAtaque::Avanzada(av)).aceptada());
+    let paso = 6 * HORA / 125;
+    let soldados = |e: &Esc| e.n.guarnicion_de_serie_de_avanzada(av).iter().map(|s| s.cantidad).sum::<i64>();
+    let antes = soldados(&e);
+    let _dir = ocupar(m, &mut e, av, true, Ajustes::default());
+    e.hasta(t + 3 * paso);
+    assert_eq!(soldados(&e), antes, "ocupada, no vuelve nadie");
+    assert!(e.n.estado().combate.avanzadas[&av].repone_en.is_some(), "la cita sigue viva para cuando se libere");
+    let _dir = ocupar(m, &mut e, av, false, Ajustes::default());
+    e.avanzar(2 * paso);
+    assert!(soldados(&e) > antes, "liberada, vuelve a reponerse");
+}
+
+#[test]
+fn la_ocupacion_de_la_atalaya_viaja_en_su_proyeccion_propia_y_en_la_ajena() {
+    use contrato::v1::{entidad::Cuerpo, Incidente, TipoIncidente};
+    use nucleo::proyeccion::vista::{Mirada, Perspectiva};
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let (plaza, pos) = (e.plaza, e.sitio());
+    let (av, _, _) = e.atalaya();
+    // Una columna de la Facción 2 a 10 u de la atalaya: la ve desde fuera.
+    e.columna("c2", 2, Punto::new(pos.x + 10_000, pos.y));
+    let id = nucleo::proyeccion::ids::avanzada(av);
+    let propia = |e: &Esc| nucleo::proyeccion::propios::avanzada(&e.n, Some(plaza), e.avanzada(av)).incidente;
+    let avistada = |e: &Esc| {
+        let rect = vision::Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) };
+        let vista = Mirada::de(&e.n, Perspectiva::Faccion(2)).contenido(None, rect, &Default::default()).into_iter().filter_map(|v| v.cuerpo()).find_map(|c| match c {
+            Cuerpo::Avanzada(a) if a.id == id => Some(a),
+            _ => None,
+        });
+        vista.expect("la Facción 2 ve la atalaya desde su columna").incidente
+    };
+    assert_eq!((propia(&e), avistada(&e)), (None, None));
+    let _dir = ocupar(m, &mut e, av, true, Ajustes::default());
+    let Some(asentamiento::orden::Incidente::Ocupacion { desde, gravedad, nivel_plaza }) = e.avanzada(av).incidente else { panic!("ocupada") };
+    let esperado = Incidente { tipo: TipoIncidente::Ocupacion as i32, gravedad: u32::from(gravedad), desde, nivel_plaza };
+    assert_eq!((propia(&e), avistada(&e)), (Some(esperado.clone()), Some(esperado)), "la ocupación, a la vista de todos");
 }

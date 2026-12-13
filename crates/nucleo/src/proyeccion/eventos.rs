@@ -42,14 +42,14 @@
 //! `BatallaAbierta` sale de los datos del propio hecho (contra qué se juega, quién la inició, los dos bandos, el plazo de la convocatoria), así que se tipa igual aunque la batalla ya se haya
 //! retirado del estado al proyectarlo (una reanudación tardía); de su contexto, lo que el ticket no congela (los carros de una caravana, lo protegido de un pueblo) se lee del estado de ahora, como
 //! en el ticket. `ObraTerminada.nivel`: el de la mejora o del recinto, el nivel interno de un edificio recién terminado y la etapa de una avanzada (1 Atalaya, 2 Fuerte, 3 Ciudadela); un pueblo no
-//! tiene nivel. `HeroeExpulsado.motivo`: `puerta_cerrada`, `conquista`, `destruido` (lo destruye su dueño o un ataque), `ruina` (queda en ruinas o cae su plaza madre) o `desalojo`.
+//! tiene nivel. `HeroeExpulsado.motivo`: `puerta_cerrada`, `conquista`, `destruido` (lo destruye su dueño o un ataque), `ocupado` (lo ocupan los rebeldes), `ruina` (queda en ruinas o cae su plaza madre) o `desalojo`.
 
 use super::{batalla, ids, punto};
 use crate::estado::{Dato, EventoNucleo, SIN_BANDERA};
 use crate::nucleo::Nucleo;
 use asentamiento::recurso::TODOS as RECURSOS;
 use combate::caravana::Modalidad;
-use combate::ciclo::{CaravanaEnBatalla, Contexto, EstadoBatalla};
+use combate::ciclo::{CaravanaEnBatalla, Contexto, EstadoBatalla, EstructuraOcupable};
 use contrato::v1 as pb;
 use pb::evento_dominio::Tipado;
 use prost_types::{value::Kind, ListValue, Struct, Value};
@@ -163,6 +163,20 @@ fn contexto_del_hecho(ev: &EventoNucleo) -> Option<Contexto> {
             let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).map(|id| CaravanaEnBatalla { id, carros: 0 }).collect();
             Contexto::SaqueoCaravana { campamento: dato("campamento")?.try_into().ok()?, nivel: dato("nivel")?.try_into().ok()?, caravanas, punto, modalidad: if dato("modalidad")? == 1 { Modalidad::Aguante } else { Modalidad::Disputa } }
         }
+        n @ (7 | 8) => {
+            let estructura = match (dato("tipo")?, dato("pueblo"), dato("avanzada")) {
+                (0, Some(x), _) => EstructuraOcupable::Extractor(x as u64),
+                (1, Some(x), _) => EstructuraOcupable::Aldea(x as u64),
+                (2, _, Some(x)) => EstructuraOcupable::Atalaya(x as u64),
+                _ => return None,
+            };
+            let (nivel, nivel_plaza, gravedad) = (dato("nivel")?.try_into().ok()?, dato("nivelPlaza")?.try_into().ok()?, dato("gravedad")?.try_into().ok()?);
+            if n == 7 {
+                Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, punto }
+            } else {
+                Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto, recuperacion: dato("recuperacion")? == 1 }
+            }
+        }
         _ => Contexto::Avanzada { avanzada: dato("avanzada")? as u64, etapa: *asentamiento::avanzadas::Etapa::TODAS.get(usize::try_from(dato("etapa")?).ok()?)?, punto },
     })
 }
@@ -261,11 +275,12 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         }
         ("convocatoria.partio", _) => Tipado::ConvocatoriaPartio(pb::ConvocatoriaPartio { convocatoria_id: ids::convocatoria(id("convocatoria")?), ejercito_id: columna() }),
         ("heroe.expulsado", _) => {
-            // Los motivos de `nucleo::dentro`: 0 la puerta se cierra, 1 queda en ruinas o cae su plaza madre, 2 su plaza madre cambia de dueño, 3 se destruye.
+            // Los motivos de `nucleo::dentro`: 0 la puerta se cierra, 1 queda en ruinas o cae su plaza madre, 2 su plaza madre cambia de dueño, 3 se destruye, 4 lo ocupan los rebeldes.
             let motivo = match dato("motivo")? {
                 0 => "puerta_cerrada",
                 1 => "ruina",
                 2 => "conquista",
+                4 => "ocupado",
                 _ => "destruido",
             };
             Tipado::HeroeExpulsado(pb::HeroeExpulsado { heroe_id: heroe("heroe"), lugar_id: lugar_expulsado(ev, id("sitio")?)?, motivo: motivo.into(), ejercito_id: id("ejercito").map(ids::ejercito) })

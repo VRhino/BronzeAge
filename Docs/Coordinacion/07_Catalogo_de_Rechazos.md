@@ -275,6 +275,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `avanzada.sin_almacen` | `AVANZADA_SIN_ALMACEN` | — |
 | `avanzada.almacen_lleno` | `AVANZADA_ALMACEN_LLENO` | — |
 | `avanzada.nada_que_depositar` | `AVANZADA_NADA_QUE_DEPOSITAR` | — |
+| `orden.estructura_ocupada` | `ORDEN_ESTRUCTURA_OCUPADA` | Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §10). |
+| `orden.no_ocupada` | `ORDEN_NO_OCUPADA` | «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §10). |
+| `orden.no_es_tuya` | `ORDEN_NO_ES_TUYA` | «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §10). |
 | `avanzada.no_resides` | `AVANZADA_NO_RESIDES` | — |
 | `avanzada.escuadra_fuera_de_tu_columna` | `AVANZADA_ESCUADRA_FUERA_DE_TU_COLUMNA` | — |
 | `avanzada.escuadra_no_esta` | `AVANZADA_ESCUADRA_NO_ESTA` | — |

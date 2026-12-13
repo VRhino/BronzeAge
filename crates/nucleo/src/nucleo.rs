@@ -76,6 +76,7 @@ mod exploracion;
 mod fundacion;
 mod flota;
 mod heroes;
+mod incidentes;
 mod inspecciones;
 mod interiores;
 mod llamadas;
@@ -90,6 +91,7 @@ mod progresion;
 mod ciudadania;
 mod pueblos;
 mod pueblos_dentro;
+mod rebeldes;
 mod puerta;
 mod residentes;
 mod rios;
@@ -1491,6 +1493,10 @@ impl Nucleo {
                 Err(r) => return r,
             },
             Comando::Atacar { heroe, objetivo, declara_guerra } => match self.atacar(t, p, *heroe, *objetivo, *declara_guerra) {
+                Ok(ids) => creadas.extend(ids),
+                Err(r) => return r,
+            },
+            Comando::RecuperarEstructura { heroe, objetivo } => match self.recuperar_estructura(t, p, *heroe, *objetivo) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },

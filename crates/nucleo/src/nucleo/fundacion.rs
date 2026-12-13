@@ -180,6 +180,7 @@ impl Nucleo {
                 | Comando::PartirConvocatoria { .. }
                 | Comando::Perseguir { .. }
                 | Comando::Atacar { .. }
+                | Comando::RecuperarEstructura { .. }
                 | Comando::VolverABase { .. }
                 | Comando::EntrarEnCaravana { .. }
                 | Comando::AnadirAlEjercito { .. }

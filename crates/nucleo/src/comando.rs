@@ -165,6 +165,9 @@ pub enum Comando {
     RechazarTrueque { acuerdo: u64 },
     /// La plaza que propuso un trueque lo retira antes de que lo acepten (2026-12-12).
     RetirarTrueque { acuerdo: u64 },
+    /// «Recuperar» (Orden_Publico §10, 2026-12-13; código extendido 206, subcódigo 64; orden 256 del contrato): un héroe de la Facción dueña, con su columna junto al pueblo o la atalaya OCUPADOS (`objetivo`:
+    /// solo `Pueblo` o `Avanzada`), abre la convocatoria de 30 s de la lucha contra los rebeldes. La cancela con `CancelarBatalla`.
+    RecuperarEstructura { heroe: u64, objetivo: ObjetivoAtaque },
     /// Coloca una orden de compra o de venta en el mercado de la plaza. `precio` `None` = el de referencia. `creadas` lleva el id de la orden.
     ColocarOrdenMercado { asentamiento: u64, venta: bool, recurso: Recurso, cantidad: Mil, precio: Option<i64> },
     /// Retira una orden activa antes de su plazo (no figura en el documento de mecánicas: lo pidió el autor al encargar la fase 3B-1).
@@ -993,7 +996,8 @@ impl Comando {
             | Comando::ElegirPremioDeTropa { .. }
             | Comando::ElegirPiezaDeMercenario { .. }
             | Comando::ResponderLlamadaDeCaravana { .. }
-            | Comando::RepartirPuntosDeMercenario { .. } => CuentaDelHeroe,
+            | Comando::RepartirPuntosDeMercenario { .. }
+            | Comando::RecuperarEstructura { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::DesignarCapital { .. }
@@ -1178,7 +1182,7 @@ impl Comando {
                     Objetivo::Asentamiento(_) => {}
                 }
             }
-            Comando::Atacar { heroe, objetivo, declara_guerra: _ } => {
+            Comando::Atacar { heroe, objetivo, declara_guerra: _ } | Comando::RecuperarEstructura { heroe, objetivo } => {
                 i.heroes.push(*heroe);
                 match *objetivo {
                     ObjetivoAtaque::Ejercito(x) => i.ejercitos.push(x),
@@ -1935,6 +1939,12 @@ impl Peticion {
                 w.u8(EXTENDIDO);
                 w.u8(63);
                 w.u64(*acuerdo);
+            }
+            Comando::RecuperarEstructura { heroe, objetivo } => {
+                w.u8(EXTENDIDO);
+                w.u8(64);
+                w.u64(*heroe);
+                objetivo_de_ataque_escribir(&mut w, objetivo);
             }
             Comando::ReservarCaravana { caravana, reservada } => {
                 w.u8(31);
@@ -3516,6 +3526,7 @@ impl Peticion {
                 61 => Comando::LlevarCaravanaAlTaller { caravana: r.u64()? },
                 62 => Comando::TerminarCaravana { caravana: r.u64()? },
                 63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
+                64 => Comando::RecuperarEstructura { heroe: r.u64()?, objetivo: objetivo_de_ataque_leer(&mut r)? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3813,6 +3824,12 @@ pub mod rechazos {
     pub const AVANZADA_SIN_ALMACEN: &str = "avanzada.sin_almacen";
     pub const AVANZADA_ALMACEN_LLENO: &str = "avanzada.almacen_lleno";
     pub const AVANZADA_NADA_QUE_DEPOSITAR: &str = "avanzada.nada_que_depositar";
+    /// Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §10).
+    pub const ORDEN_ESTRUCTURA_OCUPADA: &str = "orden.estructura_ocupada";
+    /// «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §10).
+    pub const ORDEN_NO_OCUPADA: &str = "orden.no_ocupada";
+    /// «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §10).
+    pub const ORDEN_NO_ES_TUYA: &str = "orden.no_es_tuya";
     pub const AVANZADA_NO_RESIDES: &str = "avanzada.no_resides";
     pub const AVANZADA_ESCUADRA_FUERA_DE_TU_COLUMNA: &str = "avanzada.escuadra_fuera_de_tu_columna";
     pub const AVANZADA_ESCUADRA_NO_ESTA: &str = "avanzada.escuadra_no_esta";
@@ -4715,6 +4732,8 @@ mod pruebas {
             Comando::AceptarTrueque { acuerdo: 7 },
             Comando::RechazarTrueque { acuerdo: 7 },
             Comando::RetirarTrueque { acuerdo: 7 },
+            Comando::RecuperarEstructura { heroe: 2, objetivo: ObjetivoAtaque::Pueblo(6) },
+            Comando::RecuperarEstructura { heroe: 2, objetivo: ObjetivoAtaque::Avanzada(7) },
             Comando::ColocarOrdenMercado { asentamiento: 3, venta: true, recurso: Recurso::Piedra, cantidad: 9, precio: Some(-4) },
             Comando::ColocarOrdenMercado { asentamiento: 3, venta: false, recurso: Recurso::Piedra, cantidad: 9, precio: None },
             Comando::CancelarOrdenMercado { orden: 2 },
@@ -4820,6 +4839,7 @@ mod pruebas {
             Comando::GuarnecerAvanzada { heroe: 2, avanzada: 12, escuadras: vec![] },
             Comando::DepositarEnAvanzada { ejercito: 9, avanzada: 12, recurso: Recurso::Oro, cantidad: 1 },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Avanzada(12), declara_guerra: false },
+            Comando::RecuperarEstructura { heroe: 2, objetivo: ObjetivoAtaque::Avanzada(12) },
         ] {
             assert_eq!(c.implicados().avanzadas, vec![12], "{c:?}");
         }

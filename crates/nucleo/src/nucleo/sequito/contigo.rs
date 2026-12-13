@@ -241,11 +241,11 @@ impl Nucleo {
                 self.entrar_en_campamento(t, mercenario, c);
                 true
             }
-            Ubicacion::Pueblo(x) if self.pueblo(x).is_some_and(|(_, p)| p.activo()) && self.puede_entrar_en_pueblo(mercenario, x) == Some(true) => {
+            Ubicacion::Pueblo(x) if self.pueblo(x).is_some_and(|(_, p)| p.activo() && !p.ocupado()) && self.puede_entrar_en_pueblo(mercenario, x) == Some(true) => {
                 self.quedar_dentro_de_visita(t, mercenario, propia, sitio);
                 true
             }
-            Ubicacion::Avanzada(x) if self.avanzada(x).is_some_and(|(_, v)| v.operativa()) && self.puede_entrar_en_avanzada(mercenario, x) == Some(true) => {
+            Ubicacion::Avanzada(x) if self.avanzada(x).is_some_and(|(_, v)| v.funciona()) && self.puede_entrar_en_avanzada(mercenario, x) == Some(true) => {
                 self.quedar_dentro_de_visita(t, mercenario, propia, sitio);
                 true
             }
