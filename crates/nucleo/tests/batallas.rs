@@ -1395,14 +1395,7 @@ fn montar_hermanas(m: &M, semilla: u64) -> Esc {
     montar_con(Nucleo::nuevo(arranque_mundo(m, semilla)), m, 1)
 }
 
-/// Como [`montar`], sin los bandidos que aparecen solos ([`comun::sin_bandidos_que_aparecen`]).
-fn montar_sin_bandidos_que_aparecen(m: &M, semilla: u64) -> Esc {
-    let mut a = arranque_mundo(m, semilla);
-    a.reglas = comun::sin_bandidos_que_aparecen(a.reglas);
-    montar_con(Nucleo::nuevo(a), m, 2)
-}
-
-/// Como [`montar_sin_bandidos_que_aparecen`], con la plaza B de la misma Facción que la A.
+/// Como [`montar`], sin los bandidos que aparecen solos ([`comun::sin_bandidos_que_aparecen`]) y con la plaza B de la misma Facción que la A.
 fn montar_hermanas_sin_bandidos_que_aparecen(m: &M, semilla: u64) -> Esc {
     let mut a = arranque_mundo(m, semilla);
     a.reglas = comun::sin_bandidos_que_aparecen(a.reglas);

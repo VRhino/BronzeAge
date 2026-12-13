@@ -709,17 +709,12 @@ fn montar(m: &M, semilla: u64, con_mercado: bool) -> Esc {
     montar_sobre(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado)
 }
 
-/// Como [`montar`], con la plaza B junto al campamento 3, lejos de la A: un camino largo entre las dos, fuera de toda zona a mitad.
-fn montar_lejos(m: &M, semilla: u64, con_mercado: bool) -> Esc {
-    montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 3, 2)
-}
-
 /// Como [`montar`], con la plaza B de la misma Facción que la A (una caravana sin encargo solo va a plazas de su Facción).
 fn montar_hermanas(m: &M, semilla: u64, con_mercado: bool) -> Esc {
     montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 0, 1)
 }
 
-/// Como [`montar_lejos`], con la plaza B de la misma Facción que la A.
+/// Como [`montar`], con la plaza B junto al campamento 3, lejos de la A (un camino largo entre las dos, fuera de toda zona a mitad), y de la misma Facción que la A.
 fn montar_hermanas_lejos(m: &M, semilla: u64, con_mercado: bool) -> Esc {
     montar_en(Nucleo::nuevo(arranque(m, semilla)), m, con_mercado, 3, 1)
 }
