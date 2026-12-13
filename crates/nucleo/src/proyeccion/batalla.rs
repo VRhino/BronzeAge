@@ -16,7 +16,7 @@ use super::{ids, punto};
 use crate::estado_combate::OrigenBandidos;
 use crate::nucleo::Nucleo;
 use combate::caravana::Modalidad;
-use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, Contexto, EscuadraEnBatalla, EstructuraOcupable, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
+use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, ClaseCaravana, Contexto, EscuadraEnBatalla, EstructuraOcupable, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado};
 use contrato::v1 as pb;
@@ -131,8 +131,9 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
         Contexto::Asedio { asentamiento } => Tipo::Asedio(pb::ContextoAsedio { asentamiento_id: ids::asentamiento(u64::from(*asentamiento)) }),
         Contexto::CampoAbierto { punto: p, solitarios } => Tipo::CampoAbierto(pb::ContextoCampoAbierto { punto: Some(punto(*p)), solitarios: *solitarios }),
         Contexto::Caravana { caravanas, punto: p, modalidad } => {
-            let en_juego = |k: &CaravanaEnBatalla| pb::CaravanaEnJuego { caravana_id: ids::caravana(k.id), carros: carros(n, k.id) };
-            let primera = caravanas.first();
+            let en_juego = |k: &CaravanaEnBatalla| pb::CaravanaEnJuego { caravana_id: ids::caravana(k.id), carros: carros(n, k.id), lado: lado(k.lado) as i32, clase: if k.clase == ClaseCaravana::Fundacion { pb::ClaseCaravana::Fundacion } else { pb::ClaseCaravana::Comercial } as i32 };
+            // La «primera» (compat v1) es la primera caravana defensora.
+            let primera = caravanas.iter().find(|k| k.lado == Lado::Defensor);
             Tipo::Caravana(pb::ContextoCaravana {
                 caravana_id: primera.map(|k| ids::caravana(k.id)).unwrap_or_default(),
                 punto: Some(punto(*p)),
@@ -157,7 +158,7 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
                 asentamiento_id: origen.and_then(|o| if let OrigenBandidos::Fundacional(a) | OrigenBandidos::Descontento(a) = o { Some(ids::asentamiento(a)) } else { None }),
                 punto: Some(punto(*p)),
                 modalidad: if *modalidad == Modalidad::Disputa { pb::ModalidadCaravana::ModalidadDisputa } else { pb::ModalidadCaravana::ModalidadAguante } as i32,
-                caravanas: caravanas.iter().map(|k| pb::CaravanaEnJuego { caravana_id: ids::caravana(k.id), carros: carros(n, k.id) }).collect(),
+                caravanas: caravanas.iter().map(|k| pb::CaravanaEnJuego { caravana_id: ids::caravana(k.id), carros: carros(n, k.id), lado: lado(k.lado) as i32, clase: if k.clase == ClaseCaravana::Fundacion { pb::ClaseCaravana::Fundacion } else { pb::ClaseCaravana::Comercial } as i32 }).collect(),
             })
         }
         Contexto::SaqueoPueblo { pueblo, punto: p } => {
@@ -284,6 +285,8 @@ pub(super) fn razon(r: Razon) -> pb::RazonVictoria {
         Razon::ObjetivosCapturados => pb::RazonVictoria::ObjetivosCapturados,
         Razon::Aniquilacion => pb::RazonVictoria::Aniquilacion,
         Razon::TiempoAgotado => pb::RazonVictoria::TiempoAgotado,
+        Razon::Rendicion => pb::RazonVictoria::Rendicion,
+        Razon::TodosAsegurados => pb::RazonVictoria::TodosAsegurados,
     }
 }
 
@@ -297,7 +300,7 @@ pub fn resultado(n: &Nucleo, b: &Batalla, r: &Resultado) -> pb::BattleResult {
         intento_asignacion_id: r.intento.clone(),
         inicio_ms: r.inicio,
         fin_ms: r.fin,
-        ganador: lado(r.ganador) as i32,
+        ganador: if r.empate { pb::LadoId::LadoNoEspecificado } else { lado(r.ganador) } as i32,
         razon: razon(r.razon) as i32,
         objetivos: r.objetivos.iter().map(|(id, por)| pb::ObjetivoResultado { objetivo_id: id.clone(), capturado_por: por.map(|l| lado(l) as i32) }).collect(),
         por_escuadra: r
@@ -312,5 +315,6 @@ pub fn resultado(n: &Nucleo, b: &Batalla, r: &Resultado) -> pb::BattleResult {
             .collect(),
         version_servidor: r.version_servidor.clone(),
         carros_perdidos: r.carros_perdidos.clone(),
+        empate: r.empate,
     }
 }

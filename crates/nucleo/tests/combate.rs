@@ -2457,3 +2457,19 @@ fn la_escolta_cedida_que_gana_el_acoso_de_unos_bandidos_avisa_a_su_dueno_y_este_
     }
     informe_oido_por(&e.n, "bandidos.saqueo_rechazado", carla);
 }
+
+/// DISENO_CARAVANAS 9.7: con números, el ejército derrotado que lleva una caravana de fundación la pierde entera (se destruye).
+#[test]
+fn con_numeros_la_columna_derrotada_pierde_su_caravana_de_fundacion() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, true);
+    let a = e.a;
+    let col = e.ejercito("ana", 1, e.pos(a), &[Tropa::MiliciaLanceros]);
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col.0 });
+    assert!(e.n.estado().fundacion.de_columna(col.0).is_some());
+    let fuerte = e.ejercito("gus", 3, e.pos(a), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::EspadachinesBronce]);
+    assert!(e.atacar("gus", fuerte.1, ObjetivoAtaque::Ejercito(col.0), true).aceptada());
+    assert_eq!(dato(&hechos(&e.n, "combate.resuelto")[0], "ganaElAtacante"), 1);
+    assert!(e.n.estado().fundacion.caravanas.is_empty(), "se destruye");
+    assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
+}

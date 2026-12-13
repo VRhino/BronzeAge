@@ -13,6 +13,7 @@ mod comun;
 use asentamiento::recintos::Recinto;
 use asentamiento::Cargo;
 use comercio::caravana::{Animal, TipoCarro};
+use comercio::Carga as Mercancia;
 use base::{Instante, Punto, MS_POR_MINUTO};
 use comun::sesion::*;
 use contrato::v1::{self as pb, entidad::Cuerpo, mensaje_de_cliente as mc, mensaje_de_servidor as ms, mensaje_de_servidor_de_batalla as de_srv, mensaje_para_servidor_de_batalla as para, orden, TipoCliente};
@@ -353,6 +354,7 @@ fn resultado_de(ticket: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionB
         .collect();
     let sin_heroe = [ticket.atacante.as_ref().unwrap(), ticket.defensor.as_ref().unwrap()].into_iter().flat_map(|b| &b.escuadras_sin_heroe);
     let escuadras = participantes.iter().flat_map(|p| &p.escuadras).chain(sin_heroe);
+    let objetivos = comun::objetivos_del_ticket(ticket);
     de_srv::Cuerpo::Resultado(pb::BattleResult {
         schema_version: 1,
         battle_id: ticket.battle_id.clone(),
@@ -363,11 +365,12 @@ fn resultado_de(ticket: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionB
         fin_ms: 61_000,
         ganador: ganador as i32,
         razon: pb::RazonVictoria::ObjetivosCapturados as i32,
-        objetivos: vec![pb::ObjetivoResultado { objetivo_id: "bandera".into(), capturado_por: Some(ganador as i32) }],
+        objetivos: objetivos.into_iter().map(|objetivo_id| pb::ObjetivoResultado { objetivo_id, capturado_por: Some(ganador as i32) }).collect(),
         por_escuadra: escuadras.map(|e| pb::ResultadoEscuadra { squad_id: e.squad_id.clone(), desplegados: e.efectivos_autorizados, supervivientes_al_cierre: e.efectivos_autorizados - 1, muertos: 1 }).collect(),
         por_heroe: participantes.iter().map(|p| pb::ResultadoHeroe { heroe_id: p.heroe_id.clone(), participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     })
 }
 
@@ -409,6 +412,9 @@ async fn asedio_listo(m: &'static M) -> Asedio {
     let nora = e.ejercito("nora", 3, &[Tropa::MiliciaLanceros], Controlador::Humano);
     let fede = e.ejercito("fede", 1, &[Tropa::MiliciaLanceros], Controlador::Humano);
     let h = [ana.1, beto, carla, nora.1, fede.1].map(ids::heroe);
+    // El Rey atacante admite otras Facciones en sus ataques: «nora», neutral, se une al ataque.
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    e.ok("fundador_a", Comando::AdmitirOtrasFacciones { heroe: rey, faccion: 1, admitir: true });
     let w = arrancar_con(e.n).await;
     let (mut admin, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     let conectar = |cuenta: &'static str| w.conectar(hola(&format!("ok:{cuenta}"), TipoCliente::ClienteUnity));
@@ -819,9 +825,7 @@ fn residente_de_a(e: &mut Esc, m: &Mundo, cuenta: &str) -> (u64, u64) {
 
 /// Decisión del autor del 2026-10-24: con servidores de batalla, interceptar la Caravana de Fundación que vuelve sola abre una batalla de caravana en Unity, como con una comercial: un solo carro
 /// (`car-N:0`, con lo que costó) y los carreteros de defensa. Si gana el atacante fuera de la zona de su dueño (disputa), se la lleva entera.
-#[tokio::test]
-async fn la_caravana_de_fundacion_que_vuelve_sola_se_intercepta_en_una_batalla_de_unity_y_en_disputa_se_la_llevan_entera() {
-    let m = con_mundo!();
+async fn fundacion_interceptada(m: &M) -> (Nucleo, u64, Mercancia) {
     let mut e = montar(m, false);
     let a = e.a;
     e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
@@ -876,13 +880,25 @@ async fn la_caravana_de_fundacion_que_vuelve_sola_se_intercepta_en_una_batalla_d
     let uuid = ticket.battle_id.clone();
     aceptado(&svc.mandar(asignacion(&uuid, "intento", 0, &[])).await, "asignacion");
     aceptado(&svc.mandar(inicio(&uuid, "intento")).await, "inicio");
-    aceptado(&svc.mandar(resultado_de(&ticket, &[], "intento", pb::LadoId::Atacante)).await, "resultado");
+    // Unity dice que el único carro (`car-N:0`) es del atacante.
+    let de_srv::Cuerpo::Resultado(mut r) = resultado_de(&ticket, &[], "intento", pb::LadoId::Atacante) else { unreachable!() };
+    r.objetivos = vec![pb::ObjetivoResultado { objetivo_id: format!("{id_caravana}:0"), capturado_por: Some(pb::LadoId::Atacante as i32) }];
+    aceptado(&svc.mandar(de_srv::Cuerpo::Resultado(r)).await, "resultado");
     let n = w.parar().await;
     assert!(!n.estado().fundacion.caravanas.contains_key(&k), "interceptada en disputa, se pierde");
-    // Le cabe entera: carga lo que costó (más la chatarra de los carreteros caídos, como en toda batalla).
-    let carga = &n.ejercito(col).unwrap().columna.carga;
-    assert!(costo.iter().all(|(r, &c)| carga.get(r) == Some(&c)), "zed carga lo que costó: {carga:?} frente a {costo:?}");
     la_foto_vuelve_igual(&n, m);
+    (n, col, costo)
+}
+
+/// El carro de la Caravana de Fundación que se pierde pasa a una caravana nueva del ejército que la gana, con sus materiales dentro (DISENO_CARAVANAS §11): no se vuelcan a la carga del ejército.
+#[tokio::test]
+async fn la_fundacion_perdida_da_su_carro_con_sus_materiales_al_ejercito_que_la_gana() {
+    let m = con_mundo!();
+    let (n, col, costo) = fundacion_interceptada(m).await;
+    let e = n.ejercito(col).unwrap();
+    let robada: Vec<_> = e.caravanas_adjuntas.iter().filter_map(|&k| n.caravana(k)).collect();
+    assert_eq!((robada.len(), robada[0].carros.len(), &robada[0].contenido), (1, 1, &costo), "zed lleva una caravana nueva con el carro y lo que costó");
+    assert!(costo.keys().all(|r| e.columna.carga.get(r).is_none_or(|&c| c < costo[r])), "los materiales no van a la carga del ejército: {:?}", e.columna.carga);
 }
 
 // ───────────────────────────── Informe de inspección ─────────────────────────────

@@ -72,6 +72,7 @@ fn resultado(b: &Batalla) -> Resultado {
         por_heroe: b.heroes_que_combaten().map(|h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     }
 }
 
@@ -79,11 +80,14 @@ fn resultado(b: &Batalla) -> Resultado {
 fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
     let r = r();
     let p = Punto::default();
-    let asedio_like = [ASEDIO, Contexto::Avanzada { avanzada: 1, etapa: Etapa::Fuerte, punto: p }];
+    let asedio_like = [
+        ASEDIO,
+        Contexto::Avanzada { avanzada: 1, etapa: Etapa::Fuerte, punto: p },
+        Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3, lado: crate::resolucion::Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial }], punto: p, modalidad: Modalidad::Disputa },
+    ];
     let resto = [
         CAMPAL,
         Contexto::CampoAbierto { punto: p, solitarios: true },
-        Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3 }], punto: p, modalidad: Modalidad::Disputa },
         Contexto::CampamentoBandidos { campamento: 1, punto: p },
         Contexto::SaqueoPueblo { pueblo: 1, punto: p },
     ];
@@ -604,6 +608,19 @@ fn el_checklist_rechaza_cada_fallo_y_nunca_aplica_a_medias() {
 }
 
 #[test]
+fn una_batalla_de_caravana_admite_15_por_bando_y_dura_hasta_30_minutos() {
+    let b = en_caravana();
+    assert_eq!((b.ticket.atacante.capacidad, b.ticket.defensor.capacidad, b.ticket.duracion_maxima), (15, 15, 30 * MIN));
+    let mut res = resultado_caravana(&b);
+    res.razon = Razon::TiempoAgotado;
+    res.empate = true;
+    res.fin = res.inicio + 30 * MIN;
+    assert_eq!(b.validar_resultado("srv", &res), Ok(()));
+    res.fin += 1;
+    assert_eq!(b.validar_resultado("srv", &res), Err(ErrorResultado::Duracion));
+}
+
+#[test]
 fn el_tiempo_agotado_lo_gana_el_defensor_y_la_duracion_maxima_es_valida() {
     let b = en_curso(CAMPAL);
     let mut res = resultado(&b);
@@ -615,29 +632,107 @@ fn el_tiempo_agotado_lo_gana_el_defensor_y_la_duracion_maxima_es_valida() {
     assert_eq!(efectos.heridos, vec![1], "pierde el atacante");
 }
 
+/// Dos caravanas en juego: la 1 con 3 carros y la 7 con 2.
+fn en_caravana() -> Batalla {
+    let c = |id, carros| CaravanaEnBatalla { id, carros, lado: Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial };
+    en_curso(Contexto::Caravana { caravanas: vec![c(1, 3), c(7, 2)], punto: Punto::default(), modalidad: Modalidad::Disputa })
+}
+
+/// Un resultado válido de caravana: los 5 carros, `a` para el atacante y el resto para el defensor.
+fn resultado_caravana(b: &Batalla) -> Resultado {
+    let mut res = resultado(b);
+    res.objetivos = ["car-1:0", "car-1:1", "car-1:2", "car-7:0", "car-7:1"].iter().enumerate().map(|(n, c)| (c.to_string(), Some(if n < 2 { Lado::Atacante } else { Lado::Defensor }))).collect();
+    res
+}
+
 #[test]
-fn los_carros_perdidos_son_caravana_y_posicion_de_la_lista_sin_repetir() {
-    use ErrorResultado::CarroInexistente;
-    // Dos caravanas en juego (el acoso de los bandidos a una columna con varias adjuntas): la 1 con 3 carros y la 7 con 2.
-    let caravana = Contexto::Caravana { caravanas: vec![CaravanaEnBatalla { id: 1, carros: 3 }, CaravanaEnBatalla { id: 7, carros: 2 }], punto: Punto::default(), modalidad: Modalidad::Disputa };
-    let b = en_curso(caravana);
-    let con = |carros: &[&str]| {
-        let mut res = resultado(&b);
-        res.carros_perdidos = carros.iter().map(|c| c.to_string()).collect();
-        b.validar_resultado("srv", &res).map(|()| b.efectos_del_resultado(&res).carros_perdidos)
+fn en_caravana_cada_carro_del_ticket_va_una_vez_con_su_bando() {
+    use ErrorResultado::*;
+    let b = en_caravana();
+    let res = resultado_caravana(&b);
+    assert_eq!(b.validar_resultado("srv", &res), Ok(()));
+    let carros = b.efectos_del_resultado(&res).carros;
+    assert_eq!(carros, vec![(1, 0, Lado::Atacante), (1, 1, Lado::Atacante), (1, 2, Lado::Defensor), (7, 0, Lado::Defensor), (7, 1, Lado::Defensor)], "la posición 0 es de cada lista");
+    let con = |m: &dyn Fn(&mut Resultado)| {
+        let mut r = res.clone();
+        m(&mut r);
+        b.validar_resultado("srv", &r)
     };
-    assert_eq!(con(&["1:2", "1:0", "7:1"]), Ok(vec![(1, 2), (1, 0), (7, 1)]));
-    assert_eq!(con(&["7:0"]), Ok(vec![(7, 0)]), "la posición 0 es de cada lista: la 7 también tiene un carro 0");
-    assert_eq!(con(&[]), Ok(vec![]));
-    // Sin la caravana, la posición sola, una posición que la caravana no tiene (la 7 solo lleva 2), una caravana que no está en juego, un número mal escrito o un carro repetido.
-    for malo in [&["0"][..], &["1:3"], &["7:2"], &["9:0"], &["x:0"], &["1:x"], &["1:1", "1:1"], &["1:-1"], &[":0"]] {
-        assert!(matches!(con(malo), Err(CarroInexistente(_))), "{malo:?}");
+    assert_eq!(con(&|r| drop(r.objetivos.pop())), Err(CarroSinNombrar("car-7:1".into())));
+    assert_eq!(con(&|r| r.objetivos.clear()), Err(CarroSinNombrar("car-1:0".into())));
+    assert_eq!(con(&|r| r.objetivos[0].1 = None), Err(CarroSinBando("car-1:0".into())));
+    assert_eq!(con(&|r| r.objetivos[1] = r.objetivos[0].clone()), Err(CarroInexistente("car-1:0".into())), "repetido");
+    for malo in ["car-1:3", "car-7:2", "car-9:0", "car-x:0", "car-1:x", "1:0", "car-1", "car-1:-1", "bandera", ""] {
+        assert_eq!(con(&|r| r.objetivos.push((malo.into(), Some(Lado::Atacante)))), Err(CarroInexistente(malo.into())), "{malo:?}");
     }
-    // Fuera de una batalla de caravana no hay carros que perder.
+    // Fuera de una batalla de caravana los objetivos no son carros.
+    let campal = en_curso(CAMPAL);
+    assert_eq!(campal.validar_resultado("srv", &resultado(&campal)), Ok(()));
+    assert_eq!(campal.efectos_del_resultado(&resultado(&campal)).carros, vec![]);
+}
+
+#[test]
+fn el_empate_solo_vale_en_caravana_con_tiempo_o_todos_asegurados() {
+    use ErrorResultado::*;
+    let b = en_caravana();
+    for razon in [Razon::TiempoAgotado, Razon::TodosAsegurados] {
+        let mut res = resultado_caravana(&b);
+        (res.razon, res.empate) = (razon, true);
+        assert_eq!(b.validar_resultado("srv", &res), Ok(()), "{razon:?}");
+        let e = b.efectos_del_resultado(&res);
+        assert!(e.empate && e.heridos.is_empty() && e.heroes.iter().all(|h| h.victoria == Some(true)) && e.escuadras.iter().all(|x| x.victoria != Some(false)), "nadie herido y 4 de experiencia para todos");
+    }
+    for razon in [Razon::ObjetivosCapturados, Razon::Aniquilacion, Razon::Rendicion] {
+        let mut res = resultado_caravana(&b);
+        (res.razon, res.empate) = (razon, true);
+        assert_eq!(b.validar_resultado("srv", &res), Err(EmpateInvalido), "{razon:?}");
+    }
+    // Fuera de caravana, ni con tiempo agotado.
     let campal = en_curso(CAMPAL);
     let mut res = resultado(&campal);
-    res.carros_perdidos = vec!["1:0".into()];
-    assert_eq!(campal.validar_resultado("srv", &res), Err(CarroInexistente("1:0".into())));
+    (res.razon, res.empate) = (Razon::TiempoAgotado, true);
+    assert_eq!(campal.validar_resultado("srv", &res), Err(EmpateInvalido));
+}
+
+#[test]
+fn todos_asegurados_pide_empate_y_en_caravana_el_tiempo_agotado_tambien() {
+    use ErrorResultado::*;
+    let b = en_caravana();
+    for razon in [Razon::TodosAsegurados, Razon::TiempoAgotado] {
+        let mut res = resultado_caravana(&b);
+        res.razon = razon;
+        res.ganador = Lado::Defensor;
+        assert_eq!(b.validar_resultado("srv", &res), Err(RazonSinEmpate), "{razon:?}: no gana el defensor");
+    }
+    let campal = en_curso(CAMPAL);
+    let mut res = resultado(&campal);
+    res.razon = Razon::TodosAsegurados;
+    assert_eq!(campal.validar_resultado("srv", &res), Err(RazonSinEmpate));
+}
+
+#[test]
+fn la_ia_no_se_rinde() {
+    // El defensor del banco de pruebas es un bot.
+    let b = en_caravana();
+    let mut res = resultado_caravana(&b);
+    res.razon = Razon::Rendicion;
+    assert_eq!(b.validar_resultado("srv", &res), Err(ErrorResultado::RendicionInvalida), "el defensor sin humanos no se rinde");
+    res.razon = Razon::ObjetivosCapturados;
+    assert_eq!(b.validar_resultado("srv", &res), Ok(()));
+}
+
+#[test]
+fn la_rendicion_solo_vale_en_caravana_y_con_ganador() {
+    let mut b = en_caravana();
+    b.ticket.defensor.participantes[0].controlador = Controlador::Humano;
+    let mut res = resultado_caravana(&b);
+    res.razon = Razon::Rendicion;
+    assert_eq!(b.validar_resultado("srv", &res), Ok(()));
+    assert_eq!(b.efectos_del_resultado(&res).heridos, vec![2], "se rinde el defensor");
+    let campal = en_curso(CAMPAL);
+    let mut res = resultado(&campal);
+    res.razon = Razon::Rendicion;
+    assert_eq!(campal.validar_resultado("srv", &res), Err(ErrorResultado::RendicionInvalida));
 }
 
 #[test]

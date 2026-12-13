@@ -227,6 +227,7 @@ impl Esc {
             por_heroe: humanos.iter().map(|&h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
             version_servidor: "v1".into(),
             carros_perdidos: vec![],
+            empate: false,
         };
         for (k, c) in [Comando::RegistrarAsignacion { batalla: id, asignacion: a }, Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }, Comando::AplicarResultado { batalla: id, resultado: res }].into_iter().enumerate() {
             self.cuenta += 1;

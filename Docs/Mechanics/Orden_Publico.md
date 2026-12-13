@@ -197,7 +197,7 @@ El tramo de `descontento.tramos` sale del orden efectivo de la plaza: da cada cu
 
 ## 7. Saqueo de caravanas
 
-El saqueo **sustituye al acoso en todos los campamentos**, exteriores incluidos. El campamento no pierde la caravana entera: le roba un porcentaje de la carga y ella sigue su viaje. `CausaPerdidaCaravana.PERDIDA_POR_BANDIDOS` está retirada del contrato (la caravana comercial ya no se pierde por bandidos). El motor ya no compone milicia para los bandidos: el combate con números usa el poder de su nivel.
+El saqueo **sustituye al acoso en todos los campamentos**, exteriores incluidos. Con números el campamento no pierde la caravana entera: le roba un porcentaje de la carga y ella sigue su viaje. En Unity es una batalla de caravana y se juegan los carros (§7.6). `CausaPerdidaCaravana.PERDIDA_POR_BANDIDOS` está retirada del contrato (la caravana comercial ya no se pierde por bandidos). El motor ya no compone milicia para los bandidos: el combate con números usa el poder de su nivel.
 
 ### 7.1 Cuándo se dispara
 
@@ -236,7 +236,7 @@ Una sola ruta para todas:
 3. **Gana el bandido** (o robo directo): roba el porcentaje de §7.2 de cada caravana presa, lo robado desaparece y cada una queda protegida (§7.4). La defensa sufre el 25 % de bajas. El campamento anota el instante: de ahí cuenta su intervalo.
 4. **Gana la defensa**: la caravana no pierde nada, la defensa sufre el 5 % de bajas y **cae el campamento** con el premio de haberlo destruido (el botín de los héroes que defendieron, la experiencia de bandidos de su Facción, el contador de campamentos destruidos y las misiones de bandidos). Si defiende una escolta, los recursos del botín viajan en la caravana, lo que quepa; en una columna, en su carro.
 
-La **Caravana de Fundación** no se saquea: sigue como antes, con la tirada de los carreteros (suelta) o la de la columna (adjunta) y, si gana el bandido, se pierde entera (`bandidos.caravana_interceptada`, o `bandidos.caravana_escapa`). Es la única que conserva esos hechos.
+La **Caravana de Fundación** no se saquea por porcentaje: con números sigue como antes, con la tirada de los carreteros (suelta) o la de la columna (adjunta) y, si gana el bandido, se pierde entera (`bandidos.caravana_interceptada`, o `bandidos.caravana_escapa`). Es la única que conserva esos hechos. La adjunta entra en la batalla de Unity con su carro (§7.6).
 
 ### 7.4 Protección
 
@@ -244,8 +244,9 @@ La caravana saqueada queda **60 minutos** a salvo de **todos** los campamentos (
 
 ### 7.5 Hechos y contrato
 
-- `bandidos.caravana_saqueada`, uno por caravana robada: `campamento`, `caravana`, `origen` (la plaza de la caravana), `nivel`, `porcentaje`, `robado` (total de unidades), `directo` (1 si no hubo tirada) y `bajasEscolta`.
-- `bandidos.saqueo_rechazado`, uno por caravana defendida: `campamento`, `caravana`, `origen`, `nivel`, `poderBandido`, `defensa` y `bajasEscolta`.
+- `bandidos.caravana_saqueada`, uno por caravana robada: `campamento`, `caravana`, `origen` (la plaza de la caravana), `nivel`, `porcentaje`, `robado` (total de unidades), `directo` (1 si no hubo tirada) y `bajasEscolta`. Tras una batalla de Unity, en lugar de `porcentaje`, `robado` y `directo`, lleva `carrosPerdidos`.
+- `bandidos.saqueo_rechazado`, uno por caravana defendida: `campamento`, `caravana`, `origen`, `nivel`, `poderBandido`, `defensa` y `bajasEscolta`. Tras una batalla de Unity, `carrosPerdidos` en lugar de `poderBandido` y `defensa` (puede perder carros aunque gane la defensa).
+- Tras una batalla de Unity, la de Fundación da `bandidos.caravana_interceptada` (si los bandidos se quedan su carro) o `bandidos.caravana_escapa`, con `campamento`, `caravana`, `carrosPerdidos` y `bajasEscolta`.
 - Los oye la plaza de origen de la caravana, la columna (si va adjunta) y los dueños de la tropa cedida que defendió. Si la defensa gana se emite además `bandidos.campamento_vencido`.
 - Contrato: `CampamentoBandidos.origen`, `Caravana.protegida_hasta_ms` y `OrdenPublico.sin_incidentes` (campo 10), más el factor `campamentos`.
 
@@ -253,9 +254,10 @@ La caravana saqueada queda **60 minutos** a salvo de **todos** los campamentos (
 
 - Cuando un saqueo se dispara sobre una caravana suelta o adjunta a una columna, la caravana (y su columna) **se para** y empieza una convocatoria con la duración de `BATALLA.convocatoria` (30 s), la misma del asedio. Campamento y caravana quedan reservados: el campamento no saquea a otra ni se dispersa. Se emite `bandidos.saqueo_convocado` (uno por caravana: `campamento`, `caravana`, `origen`, `nivel`, `batalla`, `empiezaEn`) a la plaza de origen, a la Facción del defensor y a la columna.
 - Durante la convocatoria, y después con la batalla abierta, los héroes de la Facción del defensor o de una aliada se unen con `UnirseABatalla` como defensores; nadie se une a los bandidos. Bajarse no cancela el saqueo.
-- Al acabar la convocatoria: con `batallas_en_unity` y algún héroe entre los defensores (unidos, de la columna o mercenarios de la escolta) se abre la batalla con el contexto `SaqueoCaravana` (`ContextoEstrategico.saqueo_caravana`: campamento, nivel, origen, plaza, punto, modalidad y caravanas); el motor no compone a los bandidos. Cinco por bando, 15 minutos; si se agota el tiempo gana el defensor. Sin héroes, o sin `batallas_en_unity`, se resuelve con números (§7.3), contando las columnas unidas.
-- El resultado es el mismo por los dos caminos: gana la defensa y cae el campamento (botín a la caravana, monedas a los héroes); ganan los bandidos y roban el porcentaje a cada caravana, que queda protegida y sigue. Ya no se pierden carros.
-- La Caravana de Fundación de una columna sin caravanas comerciales se resuelve al instante con números y se pierde entera si ganan los bandidos.
+- Al acabar la convocatoria: con `batallas_en_unity` y algún héroe entre los defensores (unidos, de la columna o mercenarios de la escolta; un héroe herido no cuenta) se abre la batalla con el contexto `SaqueoCaravana` (`ContextoEstrategico.saqueo_caravana`: campamento, nivel, origen, plaza, punto, modalidad y caravanas, cada una con sus carros y su clase); el motor no compone a los bandidos. Cinco por bando, 15 minutos; si se agota el tiempo gana el defensor y nadie pierde carros. Sin héroes, o sin `batallas_en_unity`, se resuelve con números (§7.3), contando las columnas unidas.
+- **En Unity es una batalla de caravana** (decisión de Víctor, 2026-12-13): el resultado nombra cada carro (`car-N:i`) con el bando que se lo queda, como en una batalla de caravana, sin empate ni rendición. Los carros que se quedan los bandidos **se destruyen** con su carga (la de Fundación, su único carro con los materiales); **no se roba ningún porcentaje**. La escolta cedida paga solo las bajas del resultado. Gana la defensa: cae el campamento (botín a la caravana o a la columna, monedas a los héroes). Ganan los bandidos: cada caravana que sigue queda protegida (§7.4).
+- **Con números**, gana la defensa y cae el campamento, o ganan los bandidos y roban el porcentaje a cada caravana, que queda protegida y sigue: no se pierden carros.
+- La Caravana de Fundación de una columna entra en la batalla con su carro, también si la columna no lleva caravanas comerciales (decisión de Víctor, 2026-12-13); con números se pierde entera si ganan los bandidos.
 
 ## 8. Resistencia civil y ocupación rebelde
 

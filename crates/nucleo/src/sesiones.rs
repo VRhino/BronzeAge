@@ -570,6 +570,8 @@ impl Principal {
                     Ok(pb::RazonVictoria::ObjetivosCapturados) => Razon::ObjetivosCapturados,
                     Ok(pb::RazonVictoria::Aniquilacion) => Razon::Aniquilacion,
                     Ok(pb::RazonVictoria::TiempoAgotado) => Razon::TiempoAgotado,
+                    Ok(pb::RazonVictoria::Rendicion) => Razon::Rendicion,
+                    Ok(pb::RazonVictoria::TodosAsegurados) => Razon::TodosAsegurados,
                     _ => return Err(invalido("razón de victoria desconocida")),
                 };
                 let objetivos = r.objetivos.into_iter().map(|o| Ok((o.objetivo_id, o.capturado_por.map(lado).transpose()?))).collect::<Result<Vec<_>, Respuesta>>()?;
@@ -590,13 +592,14 @@ impl Principal {
                     intento: r.intento_asignacion_id,
                     inicio: r.inicio_ms,
                     fin: r.fin_ms,
-                    ganador: lado(r.ganador)?,
+                    ganador: if r.empate { Lado::Atacante } else { lado(r.ganador)? },
                     razon,
                     objetivos,
                     por_escuadra,
                     por_heroe,
                     version_servidor: r.version_servidor,
                     carros_perdidos: r.carros_perdidos,
+                    empate: r.empate,
                 };
                 (peticion, Comando::AplicarResultado { batalla: batalla(&r.battle_id)?, resultado })
             }
