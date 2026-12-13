@@ -198,7 +198,7 @@ pub struct Caravana {
     pub nombre: String,
     /// Solo el carro de acarreo: el instante de su última salida, o de cuando quedó disponible por primera vez (de ahí cuenta la espera de `ACARREO`).
     pub ultima_salida: Instante,
-    /// Hasta cuándo la protege su último saqueo exitoso frente a todos los campamentos de bandidos (Orden_Publico §8.4). Es de la caravana: no cambia con su zona, su escolta ni su destino.
+    /// Hasta cuándo la protege su último saqueo exitoso frente a todos los campamentos de bandidos (Orden_Publico §7.4). Es de la caravana: no cambia con su zona, su escolta ni su destino.
     pub protegida_hasta: Option<Instante>,
 }
 

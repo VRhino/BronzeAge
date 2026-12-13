@@ -333,7 +333,7 @@ pub struct Pueblo {
     /// El almacén se llenó y la extracción está parada (para avisar solo al llenarse).
     pub lleno: bool,
     /// Su nombre (de la lista de las ciudades, libre entre plazas y pueblos; lo cambia el Gobernador de la madre). Lo pone el núcleo al marcarlo: aquí nace vacío.
-    pub nombre: String,    /// La resistencia o la ocupación que sufre (Orden_Publico §9 y §10); `None` sin incidente.
+    pub nombre: String,    /// La resistencia o la ocupación que sufre (Orden_Publico §8); `None` sin incidente.
     pub incidente: Option<Incidente>,
 }
 
@@ -342,7 +342,7 @@ impl Pueblo {
         self.estado == EstadoPueblo::Activo
     }
 
-    /// ¿Lo ocupan los rebeldes (Orden_Publico §10)? Un pueblo ocupado sigue siendo suyo y cuenta para el mantenimiento y los cupos, pero no produce ni se usa.
+    /// ¿Lo ocupan los rebeldes (Orden_Publico §8.1)? Un pueblo ocupado sigue siendo suyo y cuenta para el mantenimiento y los cupos, pero no produce ni se usa.
     pub fn ocupado(&self) -> bool {
         matches!(self.incidente, Some(Incidente::Ocupacion { .. }))
     }

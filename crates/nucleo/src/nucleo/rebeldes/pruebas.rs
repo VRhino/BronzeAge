@@ -1,4 +1,4 @@
-//! El intento de ocupación (Orden_Publico §10, decisiones 3, 4, 10 y 11) sobre el artefacto de mundo real: sin nadie, con números, con la convocatoria y la batalla de Unity, el cierre y la foto.
+//! El intento de ocupación (Orden_Publico §8, decisiones 3, 4, 10 y 11) sobre el artefacto de mundo real: sin nadie, con números, con la convocatoria y la batalla de Unity, el cierre y la foto.
 //! Pruebas de dentro del crate porque quien llama al intento (las cadencias) no es una orden. Las ayudas de `tests/comun` no se pueden usar desde aquí (`nucleo::` es también el módulo `nucleo`):
 //! el escenario se monta con una copia mínima de ellas, abajo.
 
@@ -793,7 +793,7 @@ fn un_enemigo_que_ataca_una_atalaya_ocupada_en_unity_abre_la_batalla_sin_convoca
     assert_eq!((l.len(), dato(&l[0], "tipo"), dato(&l[0], "causa")), (1, 2, 3));
 }
 
-// ───────────────────────────── La retoma de una plaza tomada (Orden_Publico §11.4) ─────────────────────────────
+// ───────────────────────────── La retoma de una plaza tomada (Orden_Publico §10.5) ─────────────────────────────
 
 impl Esc {
     /// La plaza queda tomada con ese `nivel_reservado` (el operativo es 1) y sin protección, como estaría al perder un levantamiento.

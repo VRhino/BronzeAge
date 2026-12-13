@@ -39,7 +39,7 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 | `escuadrones` | héroe | recluta una escuadra **nueva** (en una plaza o en un campamento) |
 | `infanteria`, `tiro`, `caballeria` | héroe | soldados reclutados según el edificio de su tropa: Centro Urbano y Barracón; Galería de tiro; Caballerizas |
 | `uniones` | héroe | se une a una convocatoria o a un ejército en campo o desde la plaza |
-| `batallas` | héroe | combate en una batalla (con números o de Unity): cada héroe que combatió |
+| `batallas` | héroe | combate en una batalla (con números o de Unity): cada héroe que combatió; también las de los rebeldes (intento de ocupación, estructura ocupada, levantamiento, retoma), que además dan experiencia de Facción y no cuentan para `defensas` ni `victorias` ([`Orden_Publico.md`](Orden_Publico.md) §8-§10) |
 | `bandidos` | héroe y Facción | destruye un campamento de bandidos: cada héroe del ejército atacante (también el herido o el que va sin tropa; decisión del 2026-10-31) y su Facción |
 | `alijos` | héroe | abre un alijo: cuenta para todos los héroes de la columna de quien lo abre (decisión del 2026-10-31) |
 | `entregas` | héroe | entrega materiales a la obra de un pueblo o de una avanzada |
@@ -98,7 +98,7 @@ El destino lo decide quién cobra. Una misión **personal** (la cadena de héroe
 
 | Qué | Personal | Colectiva de plaza | Colectiva de Facción |
 |---|---|---|---|
-| Recursos y oro | Almacén personal del héroe | Almacén de la plaza | Almacén de la capital efectiva de la Facción ([`Diplomacia_Facciones.md`](Diplomacia_Facciones.md) §3.7) |
+| Recursos y oro | Almacén personal del héroe | Almacén de la plaza | Almacén de la capital efectiva de la Facción ([`Diplomacia_Facciones.md`](Diplomacia_Facciones.md) §3.7; una plaza tomada por los rebeldes no cuenta, [`Orden_Publico.md`](Orden_Publico.md) §10.2) |
 | Tropa | Campamento donde reside el héroe | No se da | No se da |
 | Objetos | Mochila del héroe; lo que no cabe, a su almacén de objetos, y si tampoco, se pierde | No se da | No se da |
 | Experiencia, la de la lista o la fija | Facción del héroe (también en una individual del tablón de una plaza); en una individual del tablón de una Facción, esa Facción | Facción de la plaza | Esa Facción (es la fija) |

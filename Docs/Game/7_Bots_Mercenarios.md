@@ -38,7 +38,7 @@ Un mercenario al que acaba su contrato vuelve solo a su campamento, repone su tr
 campamento, también desde dentro, con su almacén personal o con el carro que tiene allí (como en el mercado del campamento). La **tarifa** la fija
 el juego por el nivel del héroe, lo que vale su tropa completa y su equipo propio, multiplicada por el plazo y por su rango; el permanente es caro a propósito. Se paga **en oro** (el de su carro o su almacén personal, como arriba) o **con las monedas del héroe que firma**, en cualquier sitio y sin carro ni almacén, a 100 monedas por cada oro de la tarifa. **Lo que se paga desaparece**: el mercenario no recibe nada, no tiene monedas ni almacén (7.10), y nunca se devuelve. Vale al contratar y al prorrogar. Cuando se contrata o se renueva, el mercenario **llega con su tropa completa**.
 
-**Contratar desde la taberna (2026-11-08).** La **taberna activa de una plaza** enseña, **gratis**, el tablón de los mercenarios de todos los campamentos de su región del mapa, cada oferta con el campamento donde se ofrece, y se les puede contratar desde allí sin ir al campamento, estando dentro de la plaza. Se paga con el **almacén de la plaza** (es lo que se toma por defecto; firma entonces el Rey, el Embajador o el Gobernador, como la intel de la taberna), con el **fondo de la plaza** (desde el 2026-11-12: las monedas del impuesto de su forja, Doc 5.16.1, a la tarifa en monedas; firman los mismos) o con las **monedas** del héroe que firma (el cargo que alcance el trabajo, como siempre). No se puede pagar allí con el almacén personal ni con el carro, el campamento ha de caer en la región de la plaza, y **prorrogar sigue siendo en persona**. El mercenario contratado recibe su primera orden y se pone en camino solo.
+**Contratar desde la taberna (2026-11-08).** La **taberna activa de una plaza** enseña, **gratis**, el tablón de los mercenarios de todos los campamentos de su región del mapa, cada oferta con el campamento donde se ofrece, y se les puede contratar desde allí sin ir al campamento, estando dentro de la plaza. Se paga con el **almacén de la plaza** (es lo que se toma por defecto; firma entonces el Rey, el Embajador o el Gobernador, como la intel de la taberna), con el **fondo de la plaza** (desde el 2026-11-12: las monedas del impuesto de su forja, Doc 5.16.1, a la tarifa en monedas; firman los mismos) o con las **monedas** del héroe que firma (el cargo que alcance el trabajo, como siempre). No se puede pagar allí con el almacén personal ni con el carro, el campamento ha de caer en la región de la plaza, y **prorrogar sigue siendo en persona**. El mercenario contratado recibe su primera orden y se pone en camino solo. **Una plaza tomada por los rebeldes no contrata** (Doc 4.7.6): su taberna rechaza cualquier contrato, se pague con lo que se pague.
 
 **De qué plaza es el contrato** (decisión del autor, 2026-12-03). Lo que firma un cargo local cuelga **de su plaza**; lo que firman el **Rey** o el **Embajador** cuelga **de la plaza donde residen** (si no residen en una plaza de su Facción, no firman). El
 permanente cuelga de la plaza donde reside. El contrato se ve en la plaza, no en la Facción.
@@ -63,6 +63,8 @@ Una orden le dice al mercenario qué hacer y le da permiso para lo que sin ella 
 | **Atacar** unos bandidos (nunca una plaza, un ejército, una caravana, un pueblo o una avanzada) | atacarlos y unirse a la batalla contra ellos |
 | **Unirse** a una convocatoria o un ejército de su Facción | unirse a ese y a ningún otro |
 
+**En una plaza tomada por los rebeldes** (Doc 4.7.6) los mercenarios de su pool se quedan en ella y la defienden, pero no reciben órdenes, y a ningún mercenario se le manda **guardarla** (ni a sus pueblos, avanzadas o caravanas) mientras lo esté.
+
 Una orden se **termina** a mano (`terminar_orden_mercenario`, la da quien podría darla) y acaba sola al cumplirse, al caducar o si lo que acompañaba se deshace o se cancela; el de plaza queda entonces sin orden, disponible, y vuelve a su plaza.
 
 Cada trabajo admite unas órdenes. **Un contrato de plaza lo mandan los cargos de esa plaza, el Rey y el Embajador**, que también son los únicos que lo despiden y lo prorrogan. El General, el Gobernador y el Maestro de Caravanas ordenan con menos órdenes. Una orden solo la
@@ -70,7 +72,7 @@ cambia quien tiene igual o más rango que quien la dio. **Atacar es un solo ataq
 objetivo, gane o pierda, y nunca declara la guerra.
 
 **El juego mueve al mercenario.** Con una orden, el mercenario la cumple solo: sale de donde esté, marcha, entra en el sitio que guarda o deja su tropa en su guarnición, entra en la caravana que escolta (con su columna entera: Doc 3.13.4), se une al ejército
-y ataca. Si no puede ahora, reintenta al cabo de un rato. Si hay una batalla donde puede defender lo que guarda, se une antes que nada. Sin contrato no caza: espera ofrecido en su campamento.
+y ataca. Si no puede ahora, reintenta al cabo de un rato. Si hay una batalla donde puede defender lo que guarda, se une antes que nada: también si es el saqueo de una caravana que escolta, donde cuenta como escolta con héroe (Doc 4.7.3). Sin contrato no caza: espera ofrecido en su campamento.
 
 ## 7.5 Fin del contrato
 

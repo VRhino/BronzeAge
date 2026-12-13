@@ -39,7 +39,7 @@ Son **tres conceptos distintos** y conviene no mezclarlos — la jerarquía de e
 Enclave neutral del mundo abierto (Doc 1.9b): no es de ninguna Facción, no tiene zona de influencia, no se puede atacar y no desaparece. Se puede residir en él, y es la casa de quien se queda sin asentamiento; también se puede reclutar, pedir tropa prestada, comprar y refundar desde él (Doc 1.9b). No confundir con el *Campamento* de un héroe (arriba) ni con un campamento de bandidos (Doc 1.9).
 
 ## Guarnición
-Los escuadrones que cada Héroe residente **asigna** a la guarnición de su asentamiento, dentro de un cupo por héroe que dan los edificios y las políticas de ese asentamiento; no gasta su Liderazgo. Los maneja la IA del juego y defienden aunque su héroe no esté. El resto de escuadrones guardados en el asentamiento no combaten sin su héroe. Un asentamiento recién conquistado queda sin guarnición (Doc 5.15.3 y 5.15.5).
+Los escuadrones que cada Héroe residente **asigna** a la guarnición de su asentamiento, dentro de un cupo por héroe que dan los edificios y las políticas de ese asentamiento; no gasta su Liderazgo. Los maneja la IA del juego y defienden aunque su héroe no esté. El resto de escuadrones guardados en el asentamiento no combaten sin su héroe. Un asentamiento recién conquistado queda sin guarnición (Doc 5.15.3 y 5.15.5). El Liderazgo de la guarnición de la plaza suma además al **orden público** (Doc 4.7.2).
 
 ## Campamento
 Donde un Héroe guarda los escuadrones que no lleva consigo; está en el asentamiento donde reside. Puede estar en un asentamiento o en un campamento de mercenarios (abajo). El estado de huérfano ya no existe (Doc 5.15.2).
@@ -70,7 +70,7 @@ Estado de un Héroe tras perder una batalla. Lo sufre **todo héroe que Unity da
 Los escuadrones nunca quedan heridos: sus bajas son siempre permanentes.
 
 ## Batalla
-Con servidores de batalla, todo combate se juega como una partida aparte en Unity, también bot contra bot; sin ellos se resuelve con números (Doc 5.10). Mientras dura, **el mundo sigue**: solo queda bloqueado lo que interviene —la plaza asediada, o las columnas y la caravana que combaten, que en el mapa se ven como la batalla en su punto— y los héroes que combaten. Los héroes de la Facción de un bando pueden **unirse** a él mientras quede sitio. Quien la inició puede cancelarla antes de que empiece la partida (Doc 5.15.1). Los héroes del bando que pierde quedan **Heridos**.
+Con servidores de batalla, todo combate se juega como una partida aparte en Unity, también bot contra bot; sin ellos se resuelve con números (Doc 5.10). Mientras dura, **el mundo sigue**: solo queda bloqueado lo que interviene —la plaza asediada, o las columnas y la caravana que combaten, que en el mapa se ven como la batalla en su punto— y los héroes que combaten. Los héroes de la Facción de un bando pueden **unirse** a él mientras quede sitio. Quien la inició puede cancelarla antes de que empiece la partida (Doc 5.15.1). Los héroes del bando que pierde quedan **Heridos**, salvo en las batallas contra rebeldes (Doc 5.16.4).
 
 ## Huérfano
 **Ya no existe** (2026-10-02). Era el héroe sin residencia ni campamento. Ahora quien pierde su casa —por conquista, ruina o dejándola— pasa en el acto a residir en el campamento de mercenarios más cercano al sitio que perdió (Doc 1.9b, 5.15.5), con sus escuadrones. Solo quedan sin campamento los héroes aún sin Facción.
@@ -145,7 +145,43 @@ Lo que adopta una Facción para desbloquear tropas, edificios, niveles internos 
 Las dos condiciones de aparición de una tecnología: algo que ha pasado en todo el mundo (público, fijado para siempre, no dice qué tecnología abre) y algo que ha conseguido la propia Facción (Doc 6.3).
 
 ## Capital
-El asentamiento de la Facción donde el Rey adopta tecnología y que paga su adopción; también es el centro de poder del mantenimiento por distancia (Doc 4.5). La designa el Rey en un asentamiento con Palacio (Doc 2.2); mientras no la designa, o si la pierde, es el asentamiento vivo más antiguo de la Facción.
+El asentamiento de la Facción donde el Rey adopta tecnología y que paga su adopción; también es el centro de poder del mantenimiento por distancia (Doc 4.5). La designa el Rey en un asentamiento con Palacio (Doc 2.2); mientras no la designa, o si la pierde, es el asentamiento vivo más antiguo de la Facción. Una plaza **tomada** por los rebeldes no hace de capital mientras lo esté: la capital pasa a la siguiente plaza y vuelve al retomarla (Doc 2.2, 4.7.6).
+
+## Orden público
+Medidor de cada plaza, de −100 a +100, que dice cuánto se deja gobernar: empieza en 30 y se acerca despacio a lo que suman y restan el hambre, las políticas, la guarnición, el mantenimiento, los Aedas, una conquista reciente y los incidentes. Según su **tramo** (Prosperidad, Estabilidad, Normalidad, Tensión, Descontento, Insurgencia, Rebelión y Colapso) multiplica la producción de lo que no es comida y el crecimiento de población. Es información interior de la plaza (Doc 4.7).
+
+## Tramo (de orden público)
+Cada uno de los ocho escalones del orden público de una plaza, de Prosperidad (desde +80) a Colapso (−100 exacto), con su multiplicador de producción y de crecimiento (Doc 4.7.1).
+
+## Incidente
+Lo que el mal orden hace aparecer en una plaza y resta orden mientras dura y no se resuelve: un campamento de descontento, la resistencia civil de un pueblo o la ocupación rebelde de un pueblo o una atalaya. Los incidentes no se compensan con otros factores: restan mientras existan (Doc 4.7.2).
+
+## Campamento de bandidos
+Entidad del mundo, de nivel 1 a 3, que saquea caravanas y no es de nadie: los diez de cada plaza, los del anillo de los campamentos de mercenarios y las vetas actúan fuera de toda zona; los **interiores** (los tres fundacionales y los de descontento) actúan solo dentro de la zona de su plaza (Doc 1.9). Se destruyen con una columna y dan botín.
+
+## Campamento de descontento
+Campamento de bandidos que el mal orden de una plaza hace aparecer dentro de su zona: más cuanto peor el orden (hasta seis). Cada uno resta 5 puntos de orden (hasta −30), se dispersa al mejorar el orden o conquistar la plaza, y son la condición, junto con el fondo de la escala, del levantamiento popular (Doc 4.7.3 y 4.7.5).
+
+## Saqueo
+Lo que hace un campamento de bandidos a una caravana que pasa cerca: tras una convocatoria de 30 segundos para acudir a defenderla, se resuelve con números (le roba un porcentaje de la carga y la caravana sigue su viaje; solo la de Fundación se pierde entera) o, con héroes que la defiendan y servidores de batalla, en una batalla de caravana en la que los bandidos destruyen los carros que se quedan (Doc 4.7.3 y 5.15.1c). La caravana que sigue queda a salvo 60 minutos. No confundir con el saqueo de un pueblo (Doc 4.2.2) ni con el de una plaza conquistada (Doc 5.12.9).
+
+## Resistencia civil
+Incidente de un pueblo (extractor o aldea) de una plaza con el orden bajo −40: el extractor produce la mitad (la aldea, igual) y resta 5 puntos de orden, sin combate; se va sola al mejorar el orden (Doc 4.7.4).
+
+## Ocupación rebelde
+Incidente de un pueblo, una aldea o una atalaya de una plaza con el orden bajo −70 durante horas: los rebeldes ganan un intento de ocupación y la estructura deja de producir o funcionar y resta 10 puntos de orden, sin cambiar de dueño. Se libera con **Recuperar** o al mejorar el orden (Doc 4.7.4).
+
+## Recuperar
+Orden de un ejército de la Facción dueña: sobre una estructura ocupada por los rebeldes la libera; sobre una plaza tomada es la **retoma** (Doc 4.7.4 y 4.7.6).
+
+## Levantamiento popular
+Batalla de los rebeldes contra una plaza que lleva 12 horas con el orden en −100 y con cuatro o más campamentos de descontento, convocada con 24 horas de aviso. Si ganan los rebeldes, la plaza queda tomada (Doc 4.7.5).
+
+## Plaza tomada
+Estado de una plaza cuyo levantamiento ganaron los rebeldes: sigue siendo de su dueño y de su Facción, pero con el orden fijo en −100 no produce ni crece, su dueño no puede administrarla, no hace de capital y pierde un nivel operativo cada 24 horas. Dura hasta que se retoma o un enemigo la conquista (Doc 4.7.6).
+
+## Retoma
+Recuperar una plaza tomada: un ejército de su Facción, a su puerta, vence a los rebeldes. La plaza vuelve a gobernarse con el orden en −40 y 48 horas de ayuda (Doc 4.7.6).
 
 ## Oro
 Recurso/medio de intercambio: metal precioso en bruto pesado (no moneda acuñada), origen en minas ubicadas en el mapa. Se usa para servicios/NPCs (sueldos, mercenarios, tecnología) y también como recurso más de trueque entre Facciones. Es un recurso del **almacén del asentamiento**: no confundir con las monedas propias del héroe (bronce/plata/oro, Doc 5.16.1), que no tienen relación con él.

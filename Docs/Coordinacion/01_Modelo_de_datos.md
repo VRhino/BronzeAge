@@ -20,6 +20,8 @@
 
 > **Campos de la cebada y el sésamo (2026-11-09, contrato 0.20.0).** `Edificio.receta` y `Edificio.receta_parada` (la receta que trabaja una bodega o una prensa, por su insumo, y si está parada porque la plaza bajó de nivel); `Pueblo.cultivo` admite además `cebada` y `sesamo`; tres recursos nuevos (cebada, cerveza y sésamo: 41 en total); la orden `elegir_receta` (187). Las capas nuevas del mundo (`fertilidad_cebada`, `fertilidad_sesamo`) están en [`06_Contrato_de_Mundo.md`](06_Contrato_de_Mundo.md). Las fotos anteriores a `BAN60` ya no se leen.
 
+> **Campos del orden público (2026-12-13, contratos 0.65.0 a 0.68.0; [`Orden_Publico.md`](../Mechanics/Orden_Publico.md)).** `Asentamiento.orden_publico` (85, `OrdenPublico` y `FactorDeOrden`, solo interior), `Asentamiento.tomada` (86, `PlazaTomada`), `Asentamiento.levantamiento` (87, `LevantamientoConvocado`) y `Asentamiento.retomada_hasta_ms` (88); `Pueblo.incidente` (26) y `Avanzada.incidente` (17), con `Incidente` y `TipoIncidente` (resistencia u ocupación), a la vista de todos; `CampamentoBandidos.origen` (10, `OrigenCampamento`: fundacional o de descontento, los interiores); `Caravana.protegida_hasta_ms` (30); los contextos de batalla `ContextoSaqueoCaravana`, `ContextoIntentoOcupacion`, `ContextoContraRebeldes`, `ContextoLevantamiento` y `ContextoRetoma`; la orden `recuperar_estructura` (256); y `CausaPerdidaCaravana.PERDIDA_POR_BANDIDOS` retirada. Quién ve cada cosa: contrato 05 §3.
+
 ## 1. Reglas del modelo
 
 1. **Entidad con identidad** = mensaje con `id` y `version` (la versión de mundo del último cambio). Es lo que el almacén del cliente guarda por id.
@@ -35,14 +37,14 @@
 | Dominio | Mensajes (entities.proto) | Canon / Mechanics |
 |---|---|---|
 | **Facción y política** | `Faccion`, `RelacionPolitica`, `Propuesta` (relación, anexión, fusión), `Titulo`, `Sigilo` | Doc 2; `Diplomacia_Facciones` |
-| **Asentamiento** | `Asentamiento` (población y mantenimiento como `Ritmo`), `Edificio`, `Recinto`, `CeldaMuro`, `Cargos`, `PoliticaActiva`, `AscensoEnCurso`, `Existencia` | Doc 1.2-1.3, 4; `Economia_Construccion`, `Murallas`, `Trazado_Urbano` |
-| **Guerra logística** | `Pueblo`, `Avanzada`, `ObraDeMapa` | Doc 4.2.2, 5.17; `Economia_Construccion` §14 |
+| **Asentamiento** | `Asentamiento` (población y mantenimiento como `Ritmo`), `Edificio`, `Recinto`, `CeldaMuro`, `Cargos`, `PoliticaActiva`, `AscensoEnCurso`, `Existencia`, `OrdenPublico`, `PlazaTomada`, `LevantamientoConvocado` | Doc 1.2-1.3, 4; `Economia_Construccion`, `Murallas`, `Trazado_Urbano`, `Orden_Publico` |
+| **Guerra logística** | `Pueblo`, `Avanzada`, `ObraDeMapa`, `Incidente` | Doc 4.2.2, 5.17; `Economia_Construccion` §14; `Orden_Publico` §8 |
 | **Héroe y tropa** | `Heroe`, `Escuadron`, `Loadout`, `Equipamiento`, `ItemInstancia`, `InteriorRecordado`, `ContenedorEscuadron` | Doc 5.11, 5.15-5.16; `Heroe_Y_Tropa`, `Presencia_Y_Convocatoria` |
 | **Columnas y caravanas** | `Ejercito` (con `Plan`, víveres propios, sin origen), `Caravana` (plan, estado, carros), `Convocatoria` | Doc 5.12-5.14, 3.13; `Movimiento_Ejercitos`, `Comercio_Caravanas` |
 | **Campamentos y mundo vivo** | `CampamentoMercenarios`, `CampamentoBandidos`, `Alijo`, `NodoRecurso`, `ZonaBosque`, `ZonaFaccion` | Doc 1.4, 1.9-1.9c; `Campamentos_Mercenarios`, `Generacion_Del_Mundo` |
 | **Comercio** | `AcuerdoTrueque`, `LineaTrueque`, `OrdenMercado`, `RutaComercial`, `RedCaminos` | Doc 3; `Comercio_Caravanas` |
 | **Tecnología, Aedas, intel** | `TecnologiasFaccion`, `EstadoTecnologia`, `AedaResidente`, `AedaItinerante`, `EpicaEnCurso`, `MiradaIntel`, `InformePlaza`, `InformeRegion`, `MemoriaFaccion`, `FichaConocida`, `NieblaProyectada` | Doc 6, 5.12.7-5.12.10; `Tecnologia_Aedas`, `Niebla_De_Guerra` |
-| **Batalla de Unity** | `Batalla`, `BattleTicket`, `IncorporacionBatalla`, `BattleServerAssignment`, `TokensBatalla`, `InicioBatalla`, `SalidaBatalla`, `BattleResult`, y los contextos (asedio, campo abierto, caravana disputa/aguante, campamento de bandidos, saqueo de pueblo, avanzada) | Doc 5.15; `Batalla_Unity_Ciclo` |
+| **Batalla de Unity** | `Batalla`, `BattleTicket`, `IncorporacionBatalla`, `BattleServerAssignment`, `TokensBatalla`, `InicioBatalla`, `SalidaBatalla`, `BattleResult`, y los contextos (asedio, campo abierto, caravana disputa/aguante, campamento de bandidos, saqueo de pueblo, avanzada, saqueo de caravana, intento de ocupación, contra rebeldes, levantamiento, retoma) | Doc 5.15; `Batalla_Unity_Ciclo` |
 | **Mundo** | `ArtefactoDeMundo` y sus capas (`world.proto`) | [`06_Contrato_de_Mundo.md`](06_Contrato_de_Mundo.md) |
 
 ## 3. Invariantes del modelo
@@ -52,6 +54,7 @@
 - Un ejército es un conjunto de héroes con sus columnas y caravanas adjuntas: **no guarda tropa por su cuenta** y **no tiene destino fijo ni vuelve solo**.
 - Una caravana adjunta está en `caravanas_adjuntas_ids` de **exactamente** un ejército y su posición es la de él; una caravana aparcada en una plaza que cae **se destruye**.
 - El almacén nunca baja de 0 ni supera su capacidad y cambia en escalones (paso de minuto); la población es **entera** (habitantes enteros, con un resto de crecimiento oculto que no viaja); el medidor de mantenimiento ∈ [0, 100]; la reputación ∈ [−100, 100]; `nivel` es monótono.
+- El orden público de una plaza ∈ [−100, +100] (en milésimas); una plaza **tomada** lo tiene fijo en −100 y no se administra hasta que la retoman o la conquistan (`Orden_Publico` §10).
 - Un pueblo extractor o una avanzada **cuenta como edificio activo de su plaza madre**; los pueblos pasan al conquistador con la madre y desaparecen con su ruina.
 - Los `Plan` son monótonos en el tiempo (`en_ms` no decrece) y su primera posición es la de la entidad en el instante en que se emite.
 - El prestigio de una Facción **solo sube** (no se gasta ni se pierde) y `Heroe.monedas` nunca es negativo; un molino pierde su buey con el molino (ruinas, obra cancelada o dañado en una conquista).

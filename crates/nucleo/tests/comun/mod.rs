@@ -410,7 +410,7 @@ pub fn fundador_sale(n: &mut Nucleo, plaza: u64) {
 /// las zonas y los bandidos depende del mundo, y así no se fija a mano. `None` si el plan no sale de las zonas antes de pasar junto a unos bandidos.
 pub fn tramo_libre(n: &Nucleo, plan: &base::Plan) -> Option<(Instante, Instante)> {
     let radio = n.estado().reglas.economia.combate.bandidos.radio_ataque_caravana + 1_000;
-    // Los interiores solo actúan dentro de la zona de su plaza (Orden_Publico §7.5), y este tramo es fuera de toda zona.
+    // Los interiores solo actúan dentro de la zona de su plaza (Orden_Publico §7.1), y este tramo es fuera de toda zona.
     let campamentos: Vec<Punto> = n.campamentos_de_bandidos().filter(|b| !matches!(b.origen, nucleo::OrigenBandidos::Fundacional(_) | nucleo::OrigenBandidos::Descontento(_))).map(|b| b.posicion).collect();
     let (desde, hasta) = (plan.inicio()?, plan.fin()?);
     let acosado = |t: Instante| plan.posicion_en(t).is_some_and(|p| campamentos.iter().any(|b| b.dist(p) <= radio));
@@ -437,7 +437,7 @@ pub fn tramo_libre_de_la_caravana(n: &Nucleo, caravana: u64) -> Option<(Instante
 pub fn sin_bandidos_que_aparecen(mut r: Reglas) -> Reglas {
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.por_plaza, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
-    // Tampoco los fundacionales de cada plaza: saquean a las caravanas que salen de ella pasadas sus primeras 24 h (Orden_Publico §8.1).
+    // Tampoco los fundacionales de cada plaza: saquean a las caravanas que salen de ella pasadas sus primeras 24 h (Orden_Publico §7.1).
     Arc::make_mut(&mut r.economia.datos).orden.fundacionales_cantidad = 0;
     r
 }

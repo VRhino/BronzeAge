@@ -561,7 +561,7 @@ use rutas::Rutas;
 use std::sync::Arc;
 
 const HORA: Instante = 60 * MIN;
-/// La convocatoria de 30 s con la que empieza un saqueo (`ORDEN_PUBLICO.saqueo`, Orden_Publico §8.2): la caravana se para y, al acabar, se decide.
+/// La convocatoria de 30 s con la que empieza un saqueo (`ORDEN_PUBLICO.saqueo`, Orden_Publico §7.6): la caravana se para y, al acabar, se decide.
 const CONVOCATORIA: Instante = 30_000;
 const DIA: Instante = 24 * HORA;
 
@@ -1511,7 +1511,7 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     assert!(de_combate_pendientes(&e.n).is_empty());
 }
 
-/// Orden_Publico §7.1: al fundar, tres campamentos de nivel 1 dentro de la zona, aparte de los diez de siempre; combatibles desde el inicio, sin reaparecer.
+/// Orden_Publico §6.1: al fundar, tres campamentos de nivel 1 dentro de la zona, aparte de los diez de siempre; combatibles desde el inicio, sin reaparecer.
 #[test]
 fn al_fundar_la_plaza_recibe_tres_fundacionales_de_nivel_1_dentro_de_su_zona_que_se_atacan_y_no_reaparecen() {
     use nucleo::OrigenBandidos::{Fundacional, Plaza};
@@ -1575,7 +1575,7 @@ fn cruce_forzado(m: &'static M, espera: Instante, dentro: bool, retocar: impl Fn
     (saqueos, lleva(&e.n, ca, Cobre))
 }
 
-/// Orden_Publico §7.1: un fundacional no saquea en sus primeras 24 h y, pasadas, roba con el tramo más suave (15 %).
+/// Orden_Publico §6.1: un fundacional no saquea en sus primeras 24 h y, pasadas, roba con el tramo más suave (15 %).
 #[test]
 fn un_fundacional_no_saquea_en_sus_primeras_24_horas_y_despues_roba_el_15() {
     let m = con_mundo!();
@@ -1583,7 +1583,7 @@ fn un_fundacional_no_saquea_en_sus_primeras_24_horas_y_despues_roba_el_15() {
     assert_eq!(cruce_forzado(m, DIA, true, |_, _, _| {}), (1, 85_000), "pasadas las 24 h roba el 15 %");
 }
 
-/// Orden_Publico §7.2 y §8.1: un campamento de descontento roba el porcentaje del tramo de orden de su plaza (15 / 20 / 25 / 30 %) y, con la plaza en −10 o más, no roba.
+/// Orden_Publico §7.1 y §7.2: un campamento de descontento roba el porcentaje del tramo de orden de su plaza (15 / 20 / 25 / 30 %) y, con la plaza en −10 o más, no roba.
 #[test]
 fn un_campamento_de_descontento_roba_el_porcentaje_del_tramo_de_orden_de_su_plaza() {
     let m = con_mundo!();
@@ -1596,7 +1596,7 @@ fn un_campamento_de_descontento_roba_el_porcentaje_del_tramo_de_orden_de_su_plaz
     }
 }
 
-/// Orden_Publico §7.5: un interior solo saquea dentro de la zona de su plaza y un exterior no saquea dentro de ninguna zona.
+/// Orden_Publico §7.1: un interior solo saquea dentro de la zona de su plaza y un exterior no saquea dentro de ninguna zona.
 #[test]
 fn un_interior_saquea_dentro_de_su_zona_y_no_fuera_y_un_exterior_no_saquea_dentro_de_zonas() {
     let m = con_mundo!();
@@ -1821,7 +1821,7 @@ fn lleva(n: &Nucleo, caravana: u64, r: Recurso) -> i64 {
     n.caravana(caravana).unwrap().contenido.get(&r).copied().unwrap_or(0)
 }
 
-/// El saqueo (Orden_Publico §8, 2026-12-13): sin escolta no hay tirada. Un campamento exterior roba, en el instante exacto del cruce, el 15 / 20 / 30 % de la carga según su nivel; la
+/// El saqueo (Orden_Publico §7, 2026-12-13): sin escolta no hay tirada. Un campamento exterior roba, en el instante exacto del cruce, el 15 / 20 / 30 % de la carga según su nivel; la
 /// caravana sigue su viaje (no se pierde, con sus carros), queda protegida 60 minutos y el campamento no vuelve a robarla.
 #[test]
 fn una_caravana_sin_escolta_que_cruza_el_radio_de_un_campamento_es_saqueada_sin_tirada_en_ese_instante_exacto() {
@@ -1860,7 +1860,7 @@ fn una_caravana_sin_escolta_que_cruza_el_radio_de_un_campamento_es_saqueada_sin_
     }
 }
 
-/// Orden_Publico §8.1 y §8.4: la protección de 60 minutos de un saqueo vale frente a cualquier campamento (y el que la respeta no gasta su intervalo), y pasada la protección otro
+/// Orden_Publico §7.1 y §7.4: la protección de 60 minutos de un saqueo vale frente a cualquier campamento (y el que la respeta no gasta su intervalo), y pasada la protección otro
 /// robo se aplica a lo que queda: dos robos del 30 % dejan el 49 %.
 #[test]
 fn la_proteccion_de_60_minutos_vale_frente_a_otro_campamento_y_dos_robos_del_30_dejan_el_49() {
@@ -1881,7 +1881,7 @@ fn la_proteccion_de_60_minutos_vale_frente_a_otro_campamento_y_dos_robos_del_30_
     assert_eq!(lleva(&e.n, ca, Cobre), 49_000, "el segundo 30 % se aplica a lo que quedaba");
 }
 
-/// Orden_Publico §8.1: el intervalo mínimo del campamento (30 min el de nivel 3) empieza al resolverse el saqueo: una segunda caravana que cruza antes no se toca, y no gasta
+/// Orden_Publico §7.1: el intervalo mínimo del campamento (30 min el de nivel 3) empieza al resolverse el saqueo: una segunda caravana que cruza antes no se toca, y no gasta
 /// ni su carga ni su protección; otra que cruza pasado el intervalo, sí se roba.
 #[test]
 fn un_campamento_no_vuelve_a_saquear_hasta_cumplir_su_intervalo_minimo() {
@@ -1906,7 +1906,7 @@ fn un_campamento_no_vuelve_a_saquear_hasta_cumplir_su_intervalo_minimo() {
     }
 }
 
-/// Orden_Publico §8.1: un carro vacío no se asalta ni gasta el intervalo del campamento.
+/// Orden_Publico §7.1: un carro vacío no se asalta ni gasta el intervalo del campamento.
 #[test]
 fn un_carro_vacio_no_se_asalta_ni_gasta_el_intervalo_del_campamento() {
     let m = con_mundo!();
@@ -1925,7 +1925,7 @@ fn un_carro_vacio_no_se_asalta_ni_gasta_el_intervalo_del_campamento() {
     assert_eq!((e.n.campamento_de_bandidos(b).unwrap().ultimo_saqueo, e.n.caravana(ca).unwrap().protegida_hasta), (None, None));
 }
 
-/// Orden_Publico §8.2 punto 5: si la escolta pierde, los bandidos roban el porcentaje y la caravana sigue; la escolta sufre las bajas normales (el 25 %) y no queda a 0.
+/// Orden_Publico §7.3 punto 3: si la escolta pierde, los bandidos roban el porcentaje y la caravana sigue; la escolta sufre las bajas normales (el 25 %) y no queda a 0.
 #[test]
 fn una_escolta_debil_pierde_los_bandidos_roban_y_la_caravana_sigue_con_su_escolta_diezmada() {
     let m = con_mundo!();
@@ -1953,7 +1953,7 @@ fn una_escolta_debil_pierde_los_bandidos_roban_y_la_caravana_sigue_con_su_escolt
 }
 
 #[test]
-/// La columna y su escolta defienden juntas a la caravana adjunta en una emboscada con números (Orden_Publico §8.2 punto 7; desde el 2026-11-06 es un combate): la columna sufre
+/// La columna y su escolta defienden juntas a la caravana adjunta en una emboscada con números (Orden_Publico §7.3 punto 2; desde el 2026-11-06 es un combate): la columna sufre
 /// las bajas del combate (25 % si pierde, 5 % si gana). Si ganan los bandidos roban a la caravana el 30 % de su carga (nivel 3) y ella sigue enganchada y protegida; si gana la columna,
 /// el campamento cae y la caravana no pierde nada ni queda protegida.
 fn una_caravana_adjunta_a_un_ejercito_se_defiende_en_una_emboscada_con_bajas_y_si_gana_la_columna_el_campamento_cae() {

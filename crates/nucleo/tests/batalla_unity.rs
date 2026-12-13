@@ -739,7 +739,7 @@ async fn los_bandidos_que_acosan_a_una_columna_de_bots_juegan_una_batalla_sin_hu
     let (t0, fin) = (plan.inicio().unwrap(), plan.fin().unwrap());
     let donde = plan.posicion_en(t0 + (fin - t0) * 4 / 10).unwrap();
     let campamento = e.ok("admin", Comando::ColocarBandidos { posicion: donde, nivel: 3 }).creadas[0];
-    // Un carro vacío no se asalta (Orden_Publico §8.1): lleva diez de cobre.
+    // Un carro vacío no se asalta (Orden_Publico §7.1): lleva diez de cobre.
     e.ok("admin", Comando::DarRecursos { asentamiento: e.a, recurso: asentamiento::Recurso::Cobre, cantidad: 100_000 });
     e.ok("admin", Comando::CargarCaravana { ejercito: col, caravana, asentamiento: e.a, recurso: asentamiento::Recurso::Cobre, cantidad: 10_000 });
     let (ahora, llegada) = (e.n.ahora(), llegada_al_radio(&plan, donde, e.n.ahora()));

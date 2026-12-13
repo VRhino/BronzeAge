@@ -854,15 +854,15 @@ pub enum SucesoCombate {
     /// Acaba la obra de una avanzada (la entidad es `entidad_obra_de_avanzada`): en ese instante exacto la avanzada pasa a operativa, sube de etapa o sale de sus
     /// ruinas. Prioridad 1 ([`PRIO_FIN_DE_OBRAS`]), como el fin de cualquier obra de la plaza.
     FinObraAvanzada,
-    /// Toca que la plaza (la entidad es `entidad_descontento`) tenga otro campamento de bandidos de descontento (Orden_Publico §7.2). Prioridad 7.
+    /// Toca que la plaza (la entidad es `entidad_descontento`) tenga otro campamento de bandidos de descontento (Orden_Publico §6.2). Prioridad 7.
     DescontentoAparece,
-    /// Toca dispersar campamentos de descontento de la plaza (la entidad es `entidad_descontento`), uno o todos (Orden_Publico §7.4). Prioridad 7.
+    /// Toca dispersar campamentos de descontento de la plaza (la entidad es `entidad_descontento`), uno o todos (Orden_Publico §6.3). Prioridad 7.
     DescontentoDispersa,
-    /// Toca una resistencia nueva o retirar una de la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §9). Prioridad 7.
+    /// Toca una resistencia nueva o retirar una de la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §8.2). Prioridad 7.
     ResistenciaToca,
-    /// Toca un intento de ocupación rebelde en la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §10). Prioridad 7.
+    /// Toca un intento de ocupación rebelde en la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §8.2). Prioridad 7.
     OcupacionToca,
-    /// Toca liberar una ocupación de la plaza por recuperación administrativa (la entidad es `entidad_incidentes`) (Orden_Publico §10). Prioridad 7.
+    /// Toca liberar una ocupación de la plaza por recuperación administrativa (la entidad es `entidad_incidentes`) (Orden_Publico §8.2). Prioridad 7.
     LiberacionToca,
 }
 

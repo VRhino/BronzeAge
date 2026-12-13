@@ -259,7 +259,7 @@ impl Nucleo {
         let Some(g) = self.estado.combate.avanzadas.get_mut(&id).filter(|g| g.repone_en == Some(t)) else { return };
         g.repone_en = None;
         self.tr.tocar(Clase::Avanzada, id);
-        // Ocupada por los rebeldes no vuelve nadie (Orden_Publico §10): la cita pasa al intervalo siguiente hasta que se libere.
+        // Ocupada por los rebeldes no vuelve nadie (Orden_Publico §8.1): la cita pasa al intervalo siguiente hasta que se libere.
         if ocupada || !regla::reponer(&cr, &mut g.escuadras) {
             let en = regla::reposicion_en(&cr, &g.escuadras, t);
             return self.programar_soldado_de_avanzada(id, en);
@@ -764,7 +764,7 @@ impl Nucleo {
         if !atac.escuadras.iter().any(Escuadra::con_soldados) {
             return Err(rechazo(rechazos::COMBATE_SIN_ATACANTES, "sin soldados no hay con quién combatir: un héroe solo no ataca una avanzada"));
         }
-        // Ocupada por los rebeldes no cae: el enemigo de la dueña lucha contra ellos y, si vence, solo la libera (Orden_Publico §10).
+        // Ocupada por los rebeldes no cae: el enemigo de la dueña lucha contra ellos y, si vence, solo la libera (Orden_Publico §8.4).
         if self.avanzada(x).is_some_and(|(_, v)| v.ocupada()) {
             self.atacar_ocupada(t, heroe, id, super::rebeldes::Estructura::Avanzada(x), guerra);
             return Ok(());

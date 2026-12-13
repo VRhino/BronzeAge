@@ -1169,7 +1169,7 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
     }
 }
 
-/// El incidente de un pueblo o una avanzada tal como lo ve todo el mundo (Orden_Publico §13); la gravedad y el nivel de la plaza van a 0 en la resistencia.
+/// El incidente de un pueblo o una avanzada tal como lo ve todo el mundo (Orden_Publico §8.5); la gravedad y el nivel de la plaza van a 0 en la resistencia.
 pub fn incidente(i: Option<Incidente>) -> Option<pb::Incidente> {
     i.map(|i| match i {
         Incidente::Resistencia { desde } => pb::Incidente { tipo: pb::TipoIncidente::Resistencia as i32, gravedad: 0, desde, nivel_plaza: 0 },
@@ -1444,7 +1444,7 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 43] = [
 
 /// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
 /// viajaba entera, con la zona y los demás campos de la ficha que el cliente no aplica).
-/// El levantamiento convocado contra la plaza (Orden_Publico §11): que lo hay lo ve todo el mundo; la hora de la batalla (`con_hora`), solo la Facción dueña.
+/// El levantamiento convocado contra la plaza (Orden_Publico §9): que lo hay lo ve todo el mundo; la hora de la batalla (`con_hora`), solo la Facción dueña.
 pub fn levantamiento(n: &Nucleo, plaza: u64, con_hora: bool) -> Option<pb::LevantamientoConvocado> {
     let batalla_en = n.estado().combate.levantamientos.get(&plaza)?.batalla_en?;
     Some(pb::LevantamientoConvocado { batalla_en_ms: con_hora.then_some(batalla_en) })

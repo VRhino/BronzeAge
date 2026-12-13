@@ -103,7 +103,7 @@ de mercenarios (decisión del autor, 2026-10-24).
 ## 6.5 Adopción
 
 **La adopta el Rey, estando dentro de la capital (no basta su columna a la puerta), y la paga el almacén de la capital.** La adopción es instantánea. La capital
-la designa el Rey (Doc 2.2) y exige un Palacio activo, con enfriamiento entre designaciones; mientras no designe ninguna, o si la designada pierde el Palacio, es el asentamiento vivo más antiguo de la Facción.
+la designa el Rey (Doc 2.2) y exige un Palacio activo, con enfriamiento entre designaciones; mientras no designe ninguna, o si la designada pierde el Palacio, es el asentamiento vivo más antiguo de la Facción. Una plaza tomada por los rebeldes no hace de capital mientras lo esté (Doc 2.2, 4.7.6).
 Las Facciones de bots siguen la misma regla (5.15.6).
 
 | Era de la tecnología | Oro | Bien de la Era |
@@ -220,7 +220,7 @@ atacan ni se les ataca, no combaten y no se capturan ni se retienen. Son de dos 
   aparecido; lo que pasa a conocerse durante su estancia se revela en cuanto el retraso se cumple.
 - **Venden**: mientras están en un asentamiento, el Rey o el Gobernador de esa plaza puede comprarles una tecnología
   que conocen, de las **Eras I-III**, con el **logro del servidor ya cumplido** y la Era ya abierta. Cuesta **2 × el oro
-  de la tarifa de adopción de su Era** (6.5; 200 / 600 / 1.200), que sale del almacén de esa plaza. La Facción se salta el
+  de la tarifa de adopción de su Era** (6.5; 200 / 600 / 1.200), que sale del almacén de esa plaza. En una plaza tomada por los rebeldes (Doc 4.7.6) no se les compra. La Facción se salta el
   hito y la tecnología le **aparece**; la adopción se paga igual, por el Rey en la capital. Las Eras IV y V no se pueden
   comprar a un Aeda: solo llegan por hito propio o por la épica que se les asigna (6.7).
 - **Cantan** los logros del servidor (6.3) y los descubrimientos (crónica, abajo): hechos públicos, sin decir qué
@@ -240,7 +240,7 @@ atacan ni se les ataca, no combaten y no se capturan ni se retienen. Son de dos 
   queda libre (decisión del autor, 2026-10-25).
 - **Qué dan**: cada residente suma un 5 % de crecimiento de población (la felicidad) y un 25 % de crecimiento de nobleza
   (`AEDAS.residentes.bonoFelicidad` y `bonoNobleza`, placeholder), y cuenta para el título de prestigio **«Mecenas de los
-  Aedas»** (Doc 2.9): la Facción con mayor valor = épicas cumplidas × 10 + Aedas residentes. Sin efecto mecánico.
+  Aedas»** (Doc 2.9): la Facción con mayor valor = épicas cumplidas × 10 + Aedas residentes. Sin efecto mecánico el título. Cada residente suma además **+5 puntos de orden público** a la plaza, hasta +15 (Doc 4.7.2).
 
 #### Épica
 

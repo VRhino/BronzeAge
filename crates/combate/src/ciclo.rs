@@ -42,7 +42,7 @@ pub struct CaravanaEnBatalla {
     pub clase: ClaseCaravana,
 }
 
-/// La estructura de una plaza que los rebeldes intentan ocupar (Orden_Publico §10), con su id: el pueblo extractor, la aldea (agrícola o ganadera) o la atalaya.
+/// La estructura de una plaza que los rebeldes intentan ocupar (Orden_Publico §8), con su id: el pueblo extractor, la aldea (agrícola o ganadera) o la atalaya.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EstructuraOcupable {
     Extractor(u64),
@@ -59,29 +59,29 @@ pub enum Contexto {
     /// Las caravanas en juego: una si un ejército asalta una, todas las adjuntas a la columna si la acosan los bandidos (quinta ronda de Entrar con todo, 2026-10-22).
     Caravana { caravanas: Vec<CaravanaEnBatalla>, punto: Punto, modalidad: Modalidad },
     CampamentoBandidos { campamento: CampamentoId, punto: Punto },
-    /// El saqueo de unos bandidos a las caravanas que se juegan (Orden_Publico §8.2, 2026-12-13): una si viaja suelta, todas las adjuntas si va con una columna. Lleva el `nivel` del campamento
+    /// El saqueo de unos bandidos a las caravanas que se juegan (Orden_Publico §7.6, 2026-12-13): una si viaja suelta, todas las adjuntas si va con una columna. Lleva el `nivel` del campamento
     /// (lo que hay dentro lo compone Conquest) y la `modalidad` que corresponde a la zona donde se para la caravana. Atacan los bandidos, sin héroes ni escuadras; defienden los héroes que se unen
     /// y la escolta de las caravanas.
     SaqueoCaravana { campamento: CampamentoId, nivel: u8, caravanas: Vec<CaravanaEnBatalla>, punto: Punto, modalidad: Modalidad },
     SaqueoPueblo { pueblo: u64, punto: Punto },
     Avanzada { avanzada: u64, etapa: Etapa, punto: Punto },
-    /// El intento de ocupación rebelde de un pueblo o una atalaya (Orden_Publico §10, 2026-12-13): atacan los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad`, 1 a 4); defienden la
+    /// El intento de ocupación rebelde de un pueblo o una atalaya (Orden_Publico §8.3, 2026-12-13): atacan los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad`, 1 a 4); defienden la
     /// guarnición y los héroes de dentro o de la Facción dueña y sus aliadas que entren. `nivel` es el de la estructura y `nivel_plaza` el de su plaza madre, los dos al abrir.
     IntentoOcupacion { estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto },
-    /// La lucha contra los rebeldes de una estructura ocupada (Orden_Publico §10, 2026-12-13): atacan héroes de la Facción dueña y sus aliadas (`recuperacion`, «Recuperar») o de un enemigo suyo; defienden
+    /// La lucha contra los rebeldes de una estructura ocupada (Orden_Publico §8.4, 2026-12-13): atacan héroes de la Facción dueña y sus aliadas (`recuperacion`, «Recuperar») o de un enemigo suyo; defienden
     /// los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad` fijada al ocupar). `nivel` es el de la estructura al abrir y `nivel_plaza` el fijado al ocuparla.
     ContraRebeldes { estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto, recuperacion: bool },
-    /// El levantamiento popular de una plaza (Orden_Publico §11, 2026-12-13): atacan los rebeldes, sin héroes ni escuadras (los compone Conquest con el nivel de la plaza, la `gravedad` y el nivel de cada campamento
+    /// El levantamiento popular de una plaza (Orden_Publico §9.3, 2026-12-13): atacan los rebeldes, sin héroes ni escuadras (los compone Conquest con el nivel de la plaza, la `gravedad` y el nivel de cada campamento
     /// de descontento vivo); defienden la guarnición y los héroes de dentro, de la Facción dueña y sus aliadas. `nivel_plaza` es el operativo al abrir.
     Levantamiento { asentamiento: AsentamientoId, nivel_plaza: u32, gravedad: u8, campamentos: Vec<u8>, punto: Punto },
-    /// La retoma de una plaza tomada (Orden_Publico §11.4, 2026-12-13): la lanza un héroe de la Facción dueña con su ejército a la puerta; atacan héroes de la dueña y sus aliadas; defienden los rebeldes, sin héroes ni
+    /// La retoma de una plaza tomada (Orden_Publico §10.5, 2026-12-13): la lanza un héroe de la Facción dueña con su ejército a la puerta; atacan héroes de la dueña y sus aliadas; defienden los rebeldes, sin héroes ni
     /// escuadras (los compone Conquest). `nivel_plaza` es el fijado al quedar tomada. Con capacidad y duración de asedio y convocatoria.
     Retoma { asentamiento: AsentamientoId, nivel_plaza: u32, punto: Punto },
 }
 
 impl Contexto {
-    /// Un asedio, una avanzada (que se juega como asedio), un levantamiento, la retoma de una plaza tomada y una caravana (también la emboscada de bandidos; decisiones de Víctor, tercera ronda, 2026-12-11)
-    /// admiten 15 héroes por bando y duran 30 minutos; el resto, 5 y 15.
+    /// Un asedio, una avanzada (que se juega como asedio), un levantamiento, la retoma de una plaza tomada y una caravana (decisiones de Víctor, tercera ronda, 2026-12-11)
+    /// admiten 15 héroes por bando y duran 30 minutos; el resto, también el saqueo de bandidos a una caravana, 5 y 15.
     fn es_de_asedio(&self) -> bool {
         matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } | Contexto::Caravana { .. })
     }
@@ -600,7 +600,7 @@ impl Batalla {
         Some(liberar)
     }
 
-    /// El tiempo de un saqueo de caravana se agota (Orden_Publico §8.2): gana el defensor, también sin resultado de Unity. La batalla queda `aplicada` sin resultado y suelta todos sus
+    /// El tiempo de un saqueo de caravana se agota (Orden_Publico §7.6): gana el defensor, también sin resultado de Unity. La batalla queda `aplicada` sin resultado y suelta todos sus
     /// candados (los devuelve). `None` si no tocaba.
     pub fn agotar_el_tiempo(&mut self, ahora: Instante) -> Option<Vec<EscuadraId>> {
         if self.cerrada() || ahora < self.expira_en {

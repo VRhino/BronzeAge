@@ -547,7 +547,7 @@ impl Nucleo {
         self.batallas().any(|b| b.iniciada_por == SIN_HEROE && b.bloqueo.campamento == Some(campamento as u32) && b.bloqueo.ejercitos.contains(&columna))
     }
 
-    /// El saqueo del campamento `campamento` a `caravanas` (las que son presa) y a la Caravana de Fundación `fundacion` de la columna, si es presa, en `punto`, donde se paran (Orden_Publico §8.2): una batalla de
+    /// El saqueo del campamento `campamento` a `caravanas` (las que son presa) y a la Caravana de Fundación `fundacion` de la columna, si es presa, en `punto`, donde se paran (Orden_Publico §7.6): una batalla de
     /// contexto `SaqueoCaravana` con convocatoria, en la que atacan los bandidos (sin escuadras: su composición es del servidor de batallas, que recibe el nivel) y defienden la escolta de la caravana suelta (la tropa
     /// cedida y los mercenarios con la orden de guardarla, no la guarnición de la plaza) o la columna que las lleva adjuntas, más quien se una. Se juega como una batalla de caravana (decisión del autor del
     /// 2026-12-13): todos sus carros están en juego, la de fundación con su único carro, y el resultado dice de quién es cada uno. Nadie inicia la batalla (`SIN_HEROE`): ningún jugador puede cancelarla. La modalidad
@@ -577,7 +577,7 @@ impl Nucleo {
         }
     }
 
-    /// El intento de ocupación de `estructura`, de una plaza de la Facción `faccion` (Orden_Publico §10, decisión 11): una batalla de contexto `IntentoOcupacion` con convocatoria, en la que atacan los rebeldes
+    /// El intento de ocupación de `estructura`, de una plaza de la Facción `faccion` (Orden_Publico §8.3, decisión 11): una batalla de contexto `IntentoOcupacion` con convocatoria, en la que atacan los rebeldes
     /// (sin escuadras: su composición es del servidor de batallas, que recibe la gravedad) y defienden de oficio la guarnición de serie (sin dueño) y la de jugadores, sin su héroe; los héroes de dentro y los de
     /// la Facción y sus aliadas se unen ellos (`UnirseABatalla`). Nadie inicia la batalla (`SIN_HEROE`): ningún jugador puede cancelarla. La estructura queda reservada hasta el final.
     pub(super) fn apertura_de_intento(&self, t: Instante, estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, faccion: u32, punto: Punto) -> Apertura {
@@ -601,7 +601,7 @@ impl Nucleo {
         }
     }
 
-    /// El levantamiento de la plaza `plaza` (Orden_Publico §11): una batalla de contexto `Levantamiento` con convocatoria, en la que atacan los rebeldes (sin escuadras: su composición es del servidor de batallas) y
+    /// El levantamiento de la plaza `plaza` (Orden_Publico §9.3): una batalla de contexto `Levantamiento` con convocatoria, en la que atacan los rebeldes (sin escuadras: su composición es del servidor de batallas) y
     /// defiende de oficio la guarnición de la plaza, también las tropas prestadas; los héroes de dentro, de la Facción y sus aliadas, se unen ellos. Nadie la inicia (`SIN_HEROE`) y la plaza queda reservada hasta el final.
     pub(super) fn apertura_de_levantamiento(&self, t: Instante, plaza: u64, nivel_plaza: u32, gravedad: u8, campamentos: Vec<u8>, faccion: u32, punto: Punto) -> Apertura {
         let guarnicion = self.escuadras_de_guarnicion(plaza).into_iter().filter(|s| s.con_soldados()).map(|s| escuadra_en_batalla(s, t));
@@ -616,7 +616,7 @@ impl Nucleo {
         }
     }
 
-    /// La lucha de los héroes de la columna `columna` contra los rebeldes de `estructura` (Orden_Publico §10): la abre `heroe` con «Recuperar» (`recuperacion`: convocatoria de 30 s) o por atacar un enemigo de la dueña la
+    /// La lucha de los héroes de la columna `columna` contra los rebeldes de `estructura` (Orden_Publico §8.4): la abre `heroe` con «Recuperar» (`recuperacion`: convocatoria de 30 s) o por atacar un enemigo de la dueña la
     /// estructura ocupada. Defienden los rebeldes, sin escuadras ni héroes (los compone el servidor de batalla con la `gravedad`); nadie de la dueña los defiende. La estructura queda reservada hasta el final.
     pub(super) fn apertura_contra_rebeldes(&self, t: Instante, heroe: u64, columna: u64, estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto, recuperacion: bool) -> Apertura {
         let bloqueo = match estructura {
@@ -634,7 +634,7 @@ impl Nucleo {
         }
     }
 
-    /// La retoma de la plaza tomada `plaza` por el ejército `columna` de `heroe` (Orden_Publico §11.4): defienden los rebeldes, sin escuadras ni héroes (los compone el servidor de batalla con el nivel fijado al quedar
+    /// La retoma de la plaza tomada `plaza` por el ejército `columna` de `heroe` (Orden_Publico §10.5): defienden los rebeldes, sin escuadras ni héroes (los compone el servidor de batalla con el nivel fijado al quedar
     /// tomada, tras las murallas de la plaza, que viaja congelada); quien la lanza la cancela durante la convocatoria. La plaza queda reservada hasta el final.
     pub(super) fn apertura_de_retoma(&self, t: Instante, heroe: u64, columna: u64, plaza: u64, nivel_plaza: u32, punto: Punto) -> Apertura {
         Apertura {
@@ -1029,7 +1029,7 @@ impl Nucleo {
                     self.hecho_de_batalla(t, id, Hecho::ConvocatoriaCerrada, None);
                 }
             }
-            // Un saqueo o un intento de ocupación que agota su tiempo lo gana el defensor, haya o no resultado de Unity (Orden_Publico §8.2 y §10).
+            // Un saqueo o un intento de ocupación que agota su tiempo lo gana el defensor, haya o no resultado de Unity (Orden_Publico §7.6 y §8.3).
             SucesoBatalla::Vence if self.estado.batallas.batallas.get(&id).is_some_and(|b| es_de_ataque_fijo(&b.ticket.contexto)) => {
                 let Some(liberar) = self.estado.batallas.batallas.get_mut(&id).and_then(|b| b.agotar_el_tiempo(t)) else { return };
                 self.cerrar_ataque_fijo_sin_resultado(t, id, &liberar, false);
@@ -1068,7 +1068,7 @@ impl Nucleo {
         self.hecho_de_batalla(t, id, Hecho::Aplicada, Some(if cae { Lado::Atacante } else { Lado::Defensor }));
     }
 
-    /// Acaba la convocatoria de un saqueo o de un intento de ocupación (Orden_Publico §8.2, §10 y §17.3): con servidores de batalla y algún héroe con quien jugarlo (los que se unieron, los de la columna que lleva
+    /// Acaba la convocatoria de un saqueo o de un intento de ocupación (Orden_Publico §7.6, §8.3 y §7.3): con servidores de batalla y algún héroe con quien jugarlo (los que se unieron, los de la columna que lleva
     /// las caravanas o los mercenarios de su escolta: el ticket los lleva) la batalla sigue en Unity; si no, no se abre partida y se resuelve ya con números (la escolta contra el campamento, o el robo directo
     /// si nadie defiende; la guarnición contra los rebeldes).
     fn fin_de_la_convocatoria_de_ataque_fijo(&mut self, t: Instante, id: u64) {
@@ -1579,7 +1579,7 @@ impl Nucleo {
             }
         }
         self.reservar(&efectos.soltar, None);
-        // 1. Heridos: quien pierde contra los rebeldes (un intento de ocupación, la lucha por una estructura ocupada, un levantamiento, una retoma) paga con sus bajas y puede repetir enseguida (Orden_Publico §10 y §11).
+        // 1. Heridos: quien pierde contra los rebeldes (un intento de ocupación, la lucha por una estructura ocupada, un levantamiento, una retoma) paga con sus bajas y puede repetir enseguida (Orden_Publico §8, §9 y §10).
         if !paga_solo_experiencia(&b.ticket.contexto) {
             self.herir_heroes(&efectos.heridos, t);
         }
@@ -1929,7 +1929,7 @@ impl Nucleo {
             } else {
                 let Some((antes, escolta)) = self.estado.comercio.caravana(k.id).map(|c| (c.carros.clone(), c.escolta.iter().map(|e| e.id).collect::<Vec<_>>())) else { continue };
                 // La escolta cae (Doc 5.15.5, queda a 0 y `caer_caravana` la devuelve al campamento de su héroe) solo si su bando pierde de verdad: no por perder un carro en un empate o una victoria.
-                // En un saqueo no: la escolta paga las bajas que diga el resultado, como en el de los números (Orden_Publico §8).
+                // En un saqueo no: la escolta paga las bajas que diga el resultado, como en el de los números (Orden_Publico §7.3).
                 let cae = !res.empate && res.ganador != k.lado && matches!(b.ticket.contexto, Contexto::Caravana { .. });
                 if cae {
                     for id in escolta {

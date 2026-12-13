@@ -807,7 +807,7 @@ fn hasta_que_el_carro_vaya_cargado(e: &mut Escenario, pueblo: u64) -> u64 {
     carro
 }
 
-/// Orden_Publico §8.1: valen todas las caravanas, también el carro de acarreo de un pueblo. Un fundacional de la madre (sin su espera de 24 h) cruza el camino del carro dentro de la
+/// Orden_Publico §7.1: valen todas las caravanas, también el carro de acarreo de un pueblo. Un fundacional de la madre (sin su espera de 24 h) cruza el camino del carro dentro de la
 /// zona y le roba el 15 % de cada recurso (la técnica de `combate.rs`: se pone a mano en un punto del camino y se agenda el cruce); el carro sigue y queda protegido.
 #[test]
 fn el_carro_de_acarreo_de_un_pueblo_tambien_es_saqueado() {
@@ -2336,7 +2336,7 @@ fn cancelar_la_obra_de_un_pueblo_que_aun_no_se_levanta_lo_quita_como_destruirlo(
     assert_eq!(e.rechazada("admin", Comando::CancelarObraDePueblo { pueblo }), rechazos::PUEBLO_DESCONOCIDO);
 }
 
-// ───────────────────────────── 9. La resistencia y la ocupación rebelde de un pueblo (Orden_Publico §9 y §10) ─────────────────────────────
+// ───────────────────────────── 9. La resistencia y la ocupación rebelde de un pueblo (Orden_Publico §8) ─────────────────────────────
 
 /// Pone, cambia o quita el incidente del pueblo `id` de `e`, pasando por la foto: nadie crea incidentes todavía. El directorio temporal ha de vivir lo que viva el núcleo.
 fn con_incidente(m: &M, e: &mut Escenario, id: u64, incidente: Option<asentamiento::orden::Incidente>) -> tempfile::TempDir {

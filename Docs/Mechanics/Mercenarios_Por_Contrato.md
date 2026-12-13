@@ -275,7 +275,7 @@ Una orden le dice al mercenario qué hacer y le da permiso en el motor para lo q
 | Orden | Objetivo | Qué le deja hacer | Plazo |
 |---|---|---|---|
 | `guardar` | plaza, pueblo, avanzada o caravana de su Facción | guarnecer esa avanzada **sin residir en su madre**; adjuntarse a esa caravana o cederle escuadras de escolta; entrar en una batalla en el bando que defiende ese objetivo | no |
-| `atacar` | **solo** un campamento de bandidos (`mercenario.objetivo_invalido` con otro: los mercenarios no atacan plazas, ejércitos, caravanas, pueblos ni avanzadas) | `Atacar` ese campamento; entrar en una batalla en el bando que lo ataca | `plazoOrdenHoras` |
+| `atacar` | **solo** un campamento de bandidos (`mercenario.objetivo_invalido` con otro: los mercenarios no atacan plazas, ejércitos, caravanas, pueblos ni avanzadas) | `Atacar` ese campamento (exterior, fundacional o de descontento, [`Orden_Publico.md`](Orden_Publico.md) §6); entrar en una batalla en el bando que lo ataca | `plazoOrdenHoras` |
 | `unirse` | convocatoria o ejército de su Facción; el héroe comandante (Séquito: «Contigo», §3.4) | unirse a ese y a ningún otro | no |
 
 Sin una orden que le dé permiso, **solo se defiende**: «en defensiva» no es un estado, basta con que el motor rechace `Atacar` y unirse sin ella
@@ -344,6 +344,8 @@ En el servicio personal (§3.4) ordena **solo el comandante**, sin cargo y sin r
 vigente con la Facción de quien ordena (`mercenario.sin_contrato`), objetivo que existe y vale para la orden (`mercenario.objetivo_invalido`; `atacar` solo vale contra bandidos), alcance, trabajo que la admite y rango.
 Si uno falla no entra ninguna y el rechazo lo nombra. Quien ya tiene esa misma orden (tipo y objetivo) se queda como está; si la tienen todos, no cambia nada. Un hecho
 `mercenarios.ordenado` por mercenario, que oyen él y quien la dio. **Dar una orden despierta al mercenario**: el motor lo mueve para cumplirla (§6.8).
+
+**Plaza tomada por los rebeldes** ([`Orden_Publico.md`](Orden_Publico.md) §10): con `orden.plaza_tomada` se rechaza firmar en su taberna (la firma desde la taberna de una plaza, §3.3, se pague con lo que se pague), comprar miradas, informes o rumores en ella (`CompraIntel`) y dar órdenes a los mercenarios de contrato de **su** plaza; tampoco se manda `guardar` a su plaza, a sus pueblos, avanzadas ni caravanas. Los mercenarios del pool de la plaza se quedan en ella y la defienden sin recibir órdenes.
 
 En un **cedido** (§6.7) ordena solo su comandante, sin cargo ni rango; ni el Rey ni el Embajador ni ningún otro cargo lo alcanzan (`mercenario.sin_alcance`), y `atacar` es `mercenario.orden_fuera_de_contrato` aunque su trabajo, el permanente, lo admita. `terminar_orden_mercenario` sigue las mismas reglas de alcance.
 

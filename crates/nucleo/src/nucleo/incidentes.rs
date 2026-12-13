@@ -1,4 +1,4 @@
-//! Cuándo aparecen y se van las resistencias civiles y las ocupaciones rebeldes de una plaza (Orden_Publico §9, §10, §12 y §17.2), con los mismos plazos en la cola que los campamentos de
+//! Cuándo aparecen y se van las resistencias civiles y las ocupaciones rebeldes de una plaza (Orden_Publico §8), con los mismos plazos en la cola que los campamentos de
 //! descontento: `PlazosDeIncidentes` guarda las tres citas de la plaza (resistencia nueva o retirada, intento de ocupación y liberación administrativa) y [`Nucleo::sincronizar_incidentes`] las
 //! pone al día con el orden efectivo y los incidentes de ahora. Es idempotente y se llama cada minuto de la plaza; recontar lo que hay hace que un pueblo o una avanzada destruidos se noten solos.
 //! El cuerpo del intento de ocupación es de [`Nucleo::intentar_ocupacion`].
@@ -61,7 +61,7 @@ impl Nucleo {
     /// Lo de `sincronizar_incidentes`; con `reprogramar` rehace la cola aunque las citas no cambien (la que acaba de vencer ya salió de ella).
     fn ajustar_incidentes(&mut self, plaza: u64, t: Instante, reprogramar: bool) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
-        // Una plaza tomada congela sus incidentes (Orden_Publico §11.4): sin plazos ni citas; los que ya hay se conservan.
+        // Una plaza tomada congela sus incidentes (Orden_Publico §10.2): sin plazos ni citas; los que ya hay se conservan.
         if a.economia.tomada.is_some() {
             if self.estado.combate.incidentes.remove(&plaza).is_some() {
                 self.estado.generaciones.subir(entidad_incidentes(plaza));
@@ -102,7 +102,7 @@ impl Nucleo {
     }
 
     /// Las estructuras de la plaza que un incidente nuevo puede tomar: pueblos activos (y, si `con_atalayas`, atalayas operativas) sin incidente y sin batalla encima, salvo la última
-    /// aldea de la plaza sin incidente (Orden_Publico §9: protege la recuperación de la comida).
+    /// aldea de la plaza sin incidente (Orden_Publico §8.2: protege la recuperación de la comida).
     fn candidatas_a_incidente(&self, plaza: u64, con_atalayas: bool) -> Vec<Estructura> {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return vec![] };
         let bloqueos = self.bloqueos();
@@ -218,7 +218,7 @@ impl Nucleo {
         }
     }
 
-    /// La plaza fue conquistada (Orden_Publico §12): se liberan todas sus resistencias y ocupaciones y los plazos empiezan de nuevo, como si el orden entrara ahora en su tramo.
+    /// La plaza fue conquistada (Orden_Publico §8.2): se liberan todas sus resistencias y ocupaciones y los plazos empiezan de nuevo, como si el orden entrara ahora en su tramo.
     pub(super) fn incidentes_tras_conquista(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
         for (estructura, _) in Self::incidentes_de(&a.economia) {
@@ -230,7 +230,7 @@ impl Nucleo {
         self.sincronizar_incidentes(plaza, t);
     }
 
-    /// La plaza fue retomada (Orden_Publico §11.4): se liberan sus ocupaciones (las resistencias se quedan) y los plazos empiezan de nuevo, sin acumular lo que corrió mientras estuvo tomada.
+    /// La plaza fue retomada (Orden_Publico §10.6): se liberan sus ocupaciones (las resistencias se quedan) y los plazos empiezan de nuevo, sin acumular lo que corrió mientras estuvo tomada.
     pub(super) fn incidentes_tras_retoma(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
         for (estructura, _) in Self::incidentes_de(&a.economia).into_iter().filter(|(_, i)| !es_resistencia(i)) {
