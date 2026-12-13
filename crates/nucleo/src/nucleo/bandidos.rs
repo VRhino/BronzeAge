@@ -374,6 +374,13 @@ impl Nucleo {
     /// dispersión. Es idempotente y solo toca la cola si cambia el instante de alguna cita. Se llama cada minuto de la plaza y al destruirse uno de sus campamentos.
     pub(super) fn sincronizar_descontento(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        // Una plaza tomada congela el descontento (Orden_Publico §11.4): sin plazos ni citas; los campamentos que ya hay siguen vivos.
+        if a.economia.tomada.is_some() {
+            if self.estado.combate.descontento.remove(&plaza).is_some() {
+                self.estado.generaciones.subir(entidad_descontento(plaza));
+            }
+            return;
+        }
         let (ro, vivos) = (&self.estado.reglas.economia.datos.orden, self.descontentos_de(plaza).count() as u32);
         let (tramo, dispersion) = (*ro.tramo_descontento(a.economia.orden.efectivo), ro.dispersion_minutos * base::MS_POR_MINUTO);
         let antes = self.estado.combate.descontento.get(&plaza).cloned();
@@ -442,6 +449,9 @@ impl Nucleo {
     /// vuelve a correr desde ahora. Sin sitio no gasta la tirada de nivel y se reintenta a los `reintentoMinutos`.
     pub(super) fn descontento_aparece(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        if a.economia.tomada.is_some() {
+            return self.sincronizar_descontento(plaza, t);
+        }
         let ro = &self.estado.reglas.economia.datos.orden;
         let ((minimo, maximo), reintento, tope) = (ro.niveles_de_descontento(a.economia.nivel), ro.reintento_minutos * base::MS_POR_MINUTO, ro.tramo_descontento(a.economia.orden.efectivo).tope);
         // El orden pudo empeorar o mejorar desde el último paso de minuto de la plaza (una conquista lo recorta): sin hueco no hay aparición.
@@ -466,6 +476,9 @@ impl Nucleo {
     /// (`bandidos.campamento_disperso`). Si quedan de más, la cita se rehace a los `dispersionMinutos`.
     pub(super) fn descontento_dispersa(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        if a.economia.tomada.is_some() {
+            return self.sincronizar_descontento(plaza, t);
+        }
         let (tope, en_batalla) = (self.estado.reglas.economia.datos.orden.tramo_descontento(a.economia.orden.efectivo).tope, self.bloqueos().campamentos);
         if let Some(d) = self.estado.combate.descontento.get_mut(&plaza) {
             d.dispersa_en = None;
@@ -494,6 +507,14 @@ impl Nucleo {
         for id in suyos {
             self.dispersar_descontento(plaza, id, t);
         }
+        if self.estado.combate.descontento.remove(&plaza).is_some() {
+            self.estado.generaciones.subir(entidad_descontento(plaza));
+        }
+        self.sincronizar_descontento(plaza, t);
+    }
+
+    /// La plaza fue retomada (Orden_Publico §11.4): sus campamentos de descontento se quedan y sus plazos empiezan de nuevo, como si entrara ahora en el tramo.
+    pub(super) fn descontento_tras_retoma(&mut self, plaza: u64, t: Instante) {
         if self.estado.combate.descontento.remove(&plaza).is_some() {
             self.estado.generaciones.subir(entidad_descontento(plaza));
         }

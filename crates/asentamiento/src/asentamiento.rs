@@ -32,6 +32,16 @@ pub struct Ascenso {
     pub completa_en: Instante,
 }
 
+/// Una plaza tomada por los rebeldes (Orden_Publico §11.4): lo que se fija al quedar tomada.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tomada {
+    pub desde: Instante,
+    /// La población por debajo de la cual ya no muere nadie de hambre.
+    pub suelo_poblacion: i64,
+    /// El nivel operativo que tenía: su cupo de Facción sigue reservado mientras está tomada.
+    pub nivel_reservado: u32,
+}
+
 /// Lo que el trazado urbano necesita saber de la plaza en cada pregunta (cambia dentro del minuto: una obra que acaba agranda la
 /// ciudad). Lo calcula [`Asentamiento::urbano`]; el adaptador no ve la economía.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -328,6 +338,10 @@ pub struct Asentamiento {
     pub reserva_manual: [Mil; N],
     /// Tras una conquista el mantenimiento se suspende.
     pub ocupado: bool,
+    /// Tomada por los rebeldes tras perder un levantamiento (Orden_Publico §11.4); `None` si no lo está.
+    pub tomada: Option<Tomada>,
+    /// Hasta cuándo dura la bonificación de orden por haberla retomado (Orden_Publico §11.4).
+    pub retomada_hasta: Option<Instante>,
     /// Edificios completados desde la última lectura: el núcleo agranda la zona uno por cada uno.
     pub completados_pendientes: u32,
     pub destruido: bool,
@@ -374,6 +388,8 @@ impl Asentamiento {
             auto_pausada: false,
             reserva_manual: [0; N],
             ocupado: false,
+            tomada: None,
+            retomada_hasta: None,
             completados_pendientes: 0,
             destruido: false,
             ultimo_minuto: fundado_en,
@@ -480,6 +496,7 @@ impl Asentamiento {
             orden: self.estado_orden(r).factor_demografico,
             factor_nobleza: x.nobleza_extra,
             factor_recaudacion: por(self.politicas.factor(pol, "factorRecaudacion"), x.recaudacion_extra),
+            suelo: 0,
         }
     }
 
@@ -523,9 +540,13 @@ impl Asentamiento {
             return ev;
         }
         let r = x.reglas;
+        if let Some(tomada) = self.tomada {
+            self.avanzar_tomada(t, r, x, tomada, &mut ev);
+            return ev;
+        }
 
         // 0. Orden público: antes del resto del paso, con el estado alimentario del minuto anterior.
-        self.avanzar_orden(r, x);
+        self.avanzar_orden(t, r, x);
 
         // 1. Construcción. Lo que acaba ya acabó en su instante (`cumplir_fines`); aquí arrancan las obras que esperaban (las que la
         //    auto-construcción comprometió en el minuto anterior, las reconstrucciones) y se reintentan las mejoras que esperaban hueco.
@@ -588,13 +609,31 @@ impl Asentamiento {
         ev
     }
 
+    /// Un minuto de una plaza tomada por los rebeldes (§11.4): solo come (con el suelo de su mortalidad) y se deteriora, un nivel operativo cada `deterioro` desde que
+    /// quedó tomada, hasta el 1 y sin ruinas. No hay orden (queda fijo), obras, producción, gasto, crecimiento, recaudación ni mantenimiento.
+    fn avanzar_tomada(&mut self, t: Instante, r: &Reglas, x: &mut Exterior, tomada: Tomada, ev: &mut Vec<Evento>) {
+        let entorno = Entorno { suelo: tomada.suelo_poblacion, ..self.entorno_poblacion(r, x) };
+        let mut sucesos = vec![];
+        x.nutrido = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
+        ev.extend(sucesos.into_iter().filter_map(|s| match s {
+            poblacion::Suceso::Hambruna { pesants, artesanos, nobleza } => Some(Evento::Hambruna { pesants, artesanos, nobleza }),
+            _ => None,
+        }));
+        let dias = |instante: Instante| (instante - tomada.desde) / r.orden.tomada.deterioro;
+        if dias(t) > dias(self.ultimo_minuto) && self.medidor.nivel_actual > 1 {
+            self.medidor.nivel_actual -= 1;
+        }
+        self.ultimo_minuto = t;
+    }
+
     /// Lo que vence en el instante `t`: las obras que acaban (el edificio pasa a activo), las mejoras, el ascenso. Si acabó una obra o una mejora
     /// se libera su cuadrilla y la cola arranca **en ese mismo instante** lo que esperaba. Es idempotente: una cita que llega con la plaza ya
     /// cambiada (una conquista descartó el ascenso, por ejemplo) no encuentra nada que hacer. Quien lleva la cola programa una cita en el
     /// `completa_en` de cada `ObraIniciada`, `MejoraIniciada` y `AscensoIniciado`.
     pub fn cumplir_fines(&mut self, t: Instante, x: &mut Exterior) -> Vec<Evento> {
         let mut ev = vec![];
-        if self.destruido {
+        // En una plaza tomada nada se acaba (Orden_Publico §11.4): lo que vence espera a que la retomen.
+        if self.destruido || self.tomada.is_some() {
             return ev;
         }
         let r = x.reglas;

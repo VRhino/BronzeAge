@@ -108,6 +108,8 @@ mod recompensas;
 mod recurrentes;
 mod tecnologias;
 mod titulos;
+mod levantamiento;
+mod tomada;
 mod traslado;
 mod uniones;
 mod viaje;

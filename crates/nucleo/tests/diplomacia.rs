@@ -321,6 +321,26 @@ fn la_vasalla_paga_su_tributo_en_su_paso_de_minuto_en_enteros_y_lo_que_no_cabe_e
     assert_eq!(e.hechos("diplomacia.tributo_pagado").len(), n1);
 }
 
+#[test]
+fn la_vasalla_tomada_por_los_rebeldes_no_paga_tributo() {
+    let m = con_mundo!();
+    let (mut e, _a, b) = dos_plazas(m);
+    use asentamiento::Recurso::Oro;
+    let (ra, rb) = (e.rey(1), e.rey(2));
+    let p = e.ok("ana", Comando::ProponerRelacion { heroe: ra, a: 1, b: 2, vasallaje: true, tributo: Some((Oro, 1_500)) }).creadas[0];
+    e.ok("beto", Comando::ResponderRelacion { heroe: rb, propuesta: p, aceptar: true });
+    e.ok("admin", Comando::DarRecursos { asentamiento: b, recurso: Oro, cantidad: 50_000 });
+    let desde = e.n.ahora();
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        let eco = &mut s.asentamientos.get_mut(&b).unwrap().economia;
+        eco.tomada = Some(asentamiento::asentamiento::Tomada { desde, suelo_poblacion: 0, nivel_reservado: eco.nivel_actual() });
+    });
+    let mut e = E::de(n);
+    let v = e.n.version();
+    e.avanzar(4 * MIN);
+    assert!(!e.n.cambios_desde(v).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "diplomacia.tributo_pagado"), "tomada, no paga");
+}
+
 /// Una columna fuerte de F3 asedia `plaza` (sin defensores, cae sin combate al acabar la convocatoria).
 fn conquistar(e: &mut E, plaza: u64, cuenta: &str, f: u32) {
     let p = e.n.estado().asentamientos[&plaza].posicion;
@@ -439,7 +459,7 @@ fn la_diplomacia_es_determinista_viaja_en_la_foto_ban32_y_nada_espera_en_la_cola
     // La foto lleva las relaciones con su historia, la propuesta pendiente, el resto del tributo y la apertura a los aliados, y cada pieza mueve el hash.
     let (reglas, hash) = (normal.n.estado().reglas.clone(), m.0.hash().to_string());
     let bytes = normal.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN86");
+    assert_eq!(&bytes[..5], b"BAN87");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.politica.clone(), s.hash()), (normal.n.estado().politica.clone(), normal.n.hash_estado()));
     assert!(s.politica.relaciones.iter().count() >= 3 && s.politica.propuestas.iter().count() == 1);

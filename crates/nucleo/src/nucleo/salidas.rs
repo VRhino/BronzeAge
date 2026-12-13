@@ -168,6 +168,13 @@ impl Nucleo {
         match lugar {
             Lugar::Asentamiento(a) => {
                 let a = a as u64;
+                // De una plaza tomada se sale con lo propio: ni carga ni víveres del almacén.
+                if self.es_tomada(a) {
+                    if !pedido.is_empty() {
+                        return Err(rechazo(rechazos::ORDEN_PLAZA_TOMADA, format!("{} está tomada por los rebeldes: no se saca nada de su almacén", ids::asentamiento(a))));
+                    }
+                    return Ok(PlanDeSalida { heroe, lugar, escuadras: elegidas.to_vec(), carga: pedido, trigo: 0, racion_gratis: false, retoma: columna, liderazgo });
+                }
                 let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(a));
                 let almacen = reservas.almacen.get_or_insert_with(|| self.estado.asentamientos[&a].economia.almacen.clone());
                 for (&r, &n) in &pedido {
@@ -717,6 +724,12 @@ impl Nucleo {
         }
         if self.espacio.perseguidores.contains_key(&columna) {
             return Err(rechazo(rechazos::HEROE_VOLVER_BASE_PERSEGUIDO, "una columna te persigue".into()));
+        }
+        if let Residencia::Asentamiento(a) = residencia {
+            self.rechazar_si_tomada(p, u64::from(a))?;
+            if self.levantamiento_convocado(u64::from(a)) {
+                return Err(rechazo(rechazos::ORDEN_LEVANTAMIENTO_CONVOCADO, "hay un levantamiento convocado en tu plaza: no se vuelve a la base".into()));
+            }
         }
         let espera = self.estado.reglas.economia.militar.movimiento.volver_a_base;
         if let Some(libre_en) = hn.volver_a_base_en.map(|u| u + espera).filter(|&l| t < l) {

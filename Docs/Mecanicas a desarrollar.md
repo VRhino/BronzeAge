@@ -34,7 +34,6 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 85: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
-| 89 | ORDEN PÚBLICO / BANDIDOS | Orden público (diseño v2.4 aprobado por el autor el 2026-12-12, sin implementar; `Docs/Disenos_Por_Implementar/Orden_Publico.md`): un medidor de −100 a +100 por plaza que da efecto vivo a la «felicidad», con bandidos dentro de la zona, saqueo de caravanas como batalla (sustituye al acoso en todos los campamentos), resistencia civil, ocupación rebelde, levantamiento y estado «tomada». Sección «89» | fase 1 (2026-12-13, núcleo 0.106.0, contrato 0.65.0, foto BAN84): el medidor y sus efectos; fase 2 (2026-12-13): campamentos interiores (fundacionales y de descontento) y saqueo de caravanas, que sustituye al acoso (`Docs/Mechanics/Orden_Publico.md`); fase 3 (2026-12-13, núcleo 0.108.0, contrato 0.67.0, foto BAN86): resistencia civil y ocupación rebelde, con «Recuperar»; falta levantamiento y plaza tomada |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -515,23 +514,6 @@ El motor ya lo tiene todo (`Mechanics/Economia_Construccion.md` §9.2, `Comercio
 ## 88. Umbral por plaza de cada tecnología (punto 2 del playtest del 2026-12-07)
 
 Sin diseñar: el umbral por plaza de las tecnologías (hoy `porPlaza × N` con todas las plazas vivas, bots incluidos) pasará a ser distinto para cada tecnología. Lo demás del playtest se implementó en el motor y en el cliente el 2026-12-07 (entrada 87, borrada); fuera del motor solo queda que BotsBrain y el AdminClient sepan que renombrar una plaza o un pueblo es del Gobernador (`renombrar_asentamiento`, `renombrar_pueblo`).
-
-## 89. Orden público (diseño v2.4 aprobado el 2026-12-12, sin implementar)
-
-**Estado: diseño aprobado por el autor (v2.4). Implementadas el 2026-12-13 la fase 1 (el medidor, sus factores y sus efectos; una política solo una vez por plaza), la 2 (campamentos interiores y saqueo de caravanas) y la 3 (resistencia civil y ocupación rebelde, con «Recuperar»): `Docs/Mechanics/Orden_Publico.md`. Falta el levantamiento y la plaza tomada.** El texto completo, con sus cifras, está en `Docs/Disenos_Por_Implementar/Orden_Publico.md`. Nació como «bandidos por descontento» y se consolidó en «Public Order System v2.1», revisado contra `main` a977f7c (núcleo 0.92.0, contrato 0.53.0, foto BAN76). Nada de esto está en el canon ni en `Docs/Mechanics`.
-
-**Qué es.** Un medidor de orden público de −100 a +100 por plaza (objetivo y efectivo, base +30), que depende del hambre, las políticas, el mantenimiento, la ocupación tras conquista, la guarnición y los incidentes sin atender. Con él, la «felicidad» deja de ser un factor oculto: afecta a la producción y al crecimiento, y al bajar hace aparecer campamentos de bandidos dentro de la zona (que asaltan caravanas con una batalla de convocatoria de 30 s en la que defiende la escolta), resistencia civil, ocupaciones rebeldes y, en el fondo de la escala, un levantamiento que deja la plaza en estado «tomada».
-
-**Decisiones del autor que lo distinguen de la v2.1.** Austeridad y Racionamiento sin puntos propios; los incidentes sin atender restan; mantenimiento −25 si el nivel operativo está degradado; guarnición medida en Liderazgo × soldados vivos (45 / 90 / 180 / 270); −30 de ocupación las 24 h de protección; se mantienen los dos efectos de las políticas; sin «ciudad libre» (estado «tomada»: suspende producción y administración, mantiene consumo, mortalidad y deserción, y se retoma con una batalla); el levantamiento va aparte de la entrada 81, con aviso de 24 h y sin ventanas.
-
-**Fases.** (1) Medidor visible y diagnóstico estructural, contrato y foto nuevos (como mínimo 0.59.0 y BAN80; pide partida nueva). (2) Batch de 24 a 72 h para calibrar. (3) Consecuencias económicas y demográficas. (4) Campamentos interiores y saqueo, con BotsBrain preparado antes. (5) Resistencia y ocupación rebelde. (6) Levantamiento y «tomada» (necesita abrir un asedio sin ejército atacante y poder cancelarlo). (7) Batch integral de hasta 30 días y calibración final.
-
-**Lo que queda fuera del motor.**
-
-- **Conquest.** Los contextos de batalla nuevos (saqueo con escolta, estructura ocupada, retomar la plaza, levantamiento con atacante PvE compuesto por Conquest), la convocatoria de 30 s para ellos y los campamentos dentro de una zona. Sin comprobar qué admite hoy.
-- **Cliente de jugador (TypeScript).** El panel de orden público (efectivo, objetivo, desglose, guarnición), los incidentes sobre pueblos y avanzadas, los avisos de levantamiento y el estado «tomada».
-- **BotsBrain y AdminClient.** No activar Presión Fiscal con el orden bajo, usar la política alimentaria, guarnecer; sus paneles.
-- **Documentación.** Al implementar: Mechanics y canon según el apartado 20 del diseño.
 
 ## 90. Comercio y caravanas: lo que queda fuera del motor (2026-12-11)
 

@@ -726,6 +726,12 @@ message Asentamiento {
   repeated CaravanaPerdida caravanas_perdidas = 84;
   // El orden público de la plaza (2026-12-13, Orden_Publico fase 1). Interior, como `flota_ids`: desde fuera no viaja nada del orden.
   OrdenPublico orden_publico = 85;
+  // Tomada por los rebeldes (Orden_Publico §11.4, 2026-12-13): la ve todo el mundo; ausente si no lo está.
+  PlazaTomada tomada = 86;
+  // Su levantamiento convocado (Orden_Publico §11, 2026-12-13): que lo hay lo ve todo el mundo; ausente si no lo hay.
+  LevantamientoConvocado levantamiento = 87;
+  // La bonificación de orden por haberla retomado dura hasta aquí (Orden_Publico §11.4). Interior y plaza propia.
+  optional int64 retomada_hasta_ms = 88;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
@@ -789,6 +795,20 @@ enum TipoIncidente {
   TIPO_INCIDENTE_DESCONOCIDO = 0;
   TIPO_INCIDENTE_RESISTENCIA = 1;        // un extractor o una aldea se niegan a colaborar: producen la mitad (el extractor)
   TIPO_INCIDENTE_OCUPACION = 2;          // los rebeldes la ocupan: no produce ni se usa
+}
+
+// Una plaza tomada por los rebeldes (`Asentamiento.tomada`, Orden_Publico §11.4): no produce ni se administra hasta que su Facción la retome.
+message PlazaTomada {
+  int64 desde_ms = 1;
+  uint32 nivel = 2;                      // su nivel operativo al quedar tomada: el cupo que conserva su Facción y el que fija la fuerza de los rebeldes en la retoma
+  // Lo que sigue, solo interior y plaza propia (0 o ausente para los demás):
+  sint64 poblacion_minima = 3;           // habitantes: por debajo ya no muere nadie de hambre
+  optional int64 proximo_deterioro_ms = 4; // cuándo pierde el próximo nivel operativo; ausente si ya está en el nivel 1
+}
+
+// El levantamiento convocado contra una plaza (`Asentamiento.levantamiento`, Orden_Publico §11).
+message LevantamientoConvocado {
+  optional int64 batalla_en_ms = 1;      // cuándo empieza la batalla: solo lo ve la Facción dueña (interior y plaza propia)
 }
 
 message Incidente {

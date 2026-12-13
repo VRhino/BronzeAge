@@ -189,6 +189,18 @@ impl Nucleo {
         self.autorizar_heroe(p, heroe, false)?;
         let v = self.estado.version;
         Self::comprobar_lista(mercenarios, v)?;
+        if tipo == TipoOrden::Guardar {
+            let plaza = match objetivo {
+                Objetivo::Plaza(a) => Some(a),
+                Objetivo::Pueblo(x) => self.pueblo(x).map(|(a, _)| a),
+                Objetivo::Avanzada(x) => self.avanzada(x).and_then(|(madre, _)| madre),
+                Objetivo::Caravana(x) => self.caravana(x).map(|c| u64::from(c.origen)),
+                _ => None,
+            };
+            if let Some(plaza) = plaza {
+                self.rechazar_si_tomada(p, plaza)?;
+            }
+        }
         let d = self.estado.reglas.economia.contratos.clone();
         let faccion = self.heroe(heroe).and_then(|h| h.faccion);
         let puestos = self.puestos_de(heroe);
@@ -201,6 +213,10 @@ impl Nucleo {
                 nombra(codigo, mensaje)
             };
             let c = self.estado.contratos.contratos.get(&m).filter(|c| c.lo_paga(heroe, faccion)).ok_or_else(|| nombra(MERCENARIO_SIN_CONTRATO, "no tiene un contrato vigente contigo ni con tu Facción"))?;
+            // Los de una plaza tomada se quedan en ella y la defienden: no reciben órdenes (Orden_Publico §10.4).
+            if let Ambito::Plaza(suya) = c.ambito {
+                self.rechazar_si_tomada(p, suya)?;
+            }
             let s = situacion.as_ref().ok_or_else(|| nombra(MERCENARIO_OBJETIVO_INVALIDO, "el objetivo no existe"))?;
             // A quien va en un Séquito, también al cedido, solo le ordena su comandante; a los demás, un cargo (y a un cedido, ninguno le alcanza).
             let puesto = if c.comandante() == Some(heroe) {

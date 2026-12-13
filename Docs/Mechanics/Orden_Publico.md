@@ -1,6 +1,6 @@
 # Orden Público
 
-El orden público de una plaza: un medidor de −100 a +100 que dice cuánto se deja gobernar. Este documento recoge **solo lo implementado** (fases 1 a 3: el medidor y sus efectos, los campamentos interiores, el saqueo de caravanas, la resistencia civil y la ocupación rebelde). Lo que falta (levantamiento y plaza tomada) sigue en `Docs/Disenos_Por_Implementar/Orden_Publico.md`.
+El orden público de una plaza: un medidor de −100 a +100 que dice cuánto se deja gobernar. Este documento recoge **solo lo implementado** (fases 1 a 4, todo el sistema: el medidor y sus efectos, los campamentos interiores, el saqueo de caravanas, la resistencia civil y la ocupación rebelde, el levantamiento popular y la plaza tomada con su retoma).
 
 ## Parámetros
 
@@ -69,8 +69,11 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   },
   "incidentes": { "resistenciaFactorExtractor": 0.5, "resistenciaPuntos": -5, "ocupacionPuntos": -10 },
   "rebeldes": {
-    "poder": { "puebloOAldea": [200, 250, 300, 400], "atalaya": [300, 375, 450, 600] }
+    "poder": { "puebloOAldea": [200, 250, 300, 400], "atalaya": [300, 375, 450, 600] },
+    "poderDePlazaPorNivel": 400
   },
+  "levantamiento": { "colapsoMinutos": 720, "campamentos": 4, "avisoMinutos": 1440, "cancelaDesde": -40, "cancelaConMenosDe": 2, "calmaMinutos": 2880 },
+  "tomada": { "deterioroMinutos": 1440, "sueloHabitantes": 100, "sueloFraccion": 0.1, "ordenAlRetomar": -40, "retomaPuntos": 20, "retomaMinutos": 2880 },
   "cadencias": {
     "resistencias": { "tramos": [ { "desde": -40, "tope": 0 }, { "desde": -70, "tope": 1 }, { "desde": -100, "tope": 2 } ], "intervaloMinutos": 120, "retiradaMinutos": 120 },
     "ocupaciones": { "bajoDe": -70, "esperaMinutos": 240, "intervaloMinutos": 240, "tope": 2, "liberacionMinutos": 240, "gravedad": [-70, -80, -90, -100] }
@@ -81,7 +84,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 
 `guarnicionRequerida` va por nivel de plaza (1 a 5); 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
 
-`fundacionales` y `descontento` son los campamentos interiores (§6) y `saqueo` el robo de caravanas (§7). Cada clave:
+`fundacionales` y `descontento` son los campamentos interiores (§6), `saqueo` el robo de caravanas (§7), `levantamiento` el levantamiento popular (§9) y `tomada` la plaza tomada (§10). Cada clave:
 
 - `fundacionales`: `cantidad` de campamentos del `nivel` dado por plaza, a `radio` (fracción) del radio de la zona.
 - `descontento.tramos`: va de mejor a peor y cada tramo empieza en su `desde` (el efectivo en él o por encima). `intervaloMinutos` entre apariciones y `tope` de vivos de la plaza (0 = no hay).
@@ -95,14 +98,18 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `saqueo.proteccionMinutos`: lo que una caravana saqueada queda a salvo de todos los campamentos.
 - `incidentes`: lo que hace un incidente a su estructura (§9 y §10). `resistenciaFactorExtractor`: lo que rinde un extractor en resistencia, sobre lo ya modificado por el orden (la aldea rinde igual). `resistenciaPuntos` y `ocupacionPuntos`: lo que resta cada resistencia y cada ocupación al objetivo (factores `resistencias` y `ocupaciones`).
 - `rebeldes.poder`: el poder fijo de los rebeldes en un intento de ocupación, por gravedad (1 a 4) y tipo de estructura; lleva la misma tirada de ±15 % que los bandidos.
+- `rebeldes.poderDePlazaPorNivel`: el poder fijo de los rebeldes frente a una plaza, por cada nivel suyo: en el levantamiento con números (§9.3; con la tirada de ±15 % de los rebeldes) y en la retoma con números (§10.5; la tirada la llevan los atacantes, como en §8.4).
 - `cadencias.resistencias`: `tramos` (de mejor a peor, cada uno desde su `desde`) con el `tope` de resistencias de la plaza; una nueva cada `intervaloMinutos` hasta el tope y, si sobran, una se retira cada `retiradaMinutos`, la más antigua primero.
-- `cadencias.ocupaciones`: por debajo de `bajoDe` y tras `esperaMinutos` seguidos hay un intento de ocupación, y otro cada `intervaloMinutos` mientras haya menos de `tope`; con `bajoDe` o más se libera una cada `liberacionMinutos`, la más antigua primero. `gravedad` son los límites de baja, media, alta y colapso (§10 del diseño).
+- `cadencias.ocupaciones`: por debajo de `bajoDe` y tras `esperaMinutos` seguidos hay un intento de ocupación, y otro cada `intervaloMinutos` mientras haya menos de `tope`; con `bajoDe` o más se libera una cada `liberacionMinutos`, la más antigua primero. `gravedad` son los límites de baja, media, alta y colapso (§8.2).
+- `levantamiento`: lo que ha de llevar el orden efectivo en el fondo de la escala (−100) para convocarlo, `colapsoMinutos`, y con cuántos campamentos de descontento vivos, `campamentos`; `avisoMinutos`, lo que va de la convocatoria a la batalla; `cancelaDesde` y `cancelaConMenosDe`, con qué efectivo (o más) y con cuántos campamentos (menos de) se cancela antes de la batalla; `calmaMinutos`, lo que la plaza queda sin convocatorias nuevas tras sofocar un levantamiento o retomarla (§9).
+- `tomada`: `deterioroMinutos`, cada cuánto pierde un nivel operativo; `sueloHabitantes` y `sueloFraccion`, el suelo de su mortalidad (los habitantes dados o esa fracción de los que tenía al quedar tomada, lo que sea menos); `ordenAlRetomar`, el efectivo en que queda al retomarla; `retomaPuntos` y `retomaMinutos`, lo que suma al objetivo (factor `retoma`) y cuánto dura (§10).
 
 ## 1. El medidor
 
 - Cada plaza guarda su **orden efectivo**. Una plaza recién fundada empieza en `inicial`.
 - Cada minuto, antes del resto del paso de la plaza, se calcula **hacia dónde va**: `clamp(base + Σ factores, −100, +100)` y, después, como mucho el `maximoAlimentario` del estado alimentario del minuto anterior. El efectivo se acerca a ese valor sin pasarlo: baja como mucho `deterioroPorMinuto` y sube como mucho `recuperacionPorMinuto`.
 - El **estado** (tramo) es el primero de `estados` cuyo `desde` no pasa del efectivo.
+- Una plaza **tomada** no hace este cálculo: su efectivo queda fijo en −100 hasta que la retomen o la conquisten (§10.1).
 
 ## 2. Factores
 
@@ -112,6 +119,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 | `politica:<id>` | `politicas.<id>` | la política está activa en la plaza |
 | `mantenimiento` | `mantenimientoDegradado` | el nivel operativo está por debajo del nivel de la plaza |
 | `conquista` | `ocupacionTrasConquista` | las 24 h que siguen a una conquista (`conquistada_hasta`; fundar no lo pone, y no se quita si la protección acaba antes) |
+| `retoma` | `tomada.retomaPuntos` | las `tomada.retomaMinutos` que siguen a retomar una plaza tomada (`retomada_hasta`); entra en «hacia dónde va», con el máximo alimentario por encima (§10.6) |
 | `bonanza` | `bonanzaCumplida` | política alimentaria Bonanza cumplida |
 | `aedas` | `aedaResidente` por Aeda residente, hasta `aedasMaximo` | |
 | `guarnicion` | `guarnicionMaximo × min(G, requerida) ÷ requerida` | G = Σ Liderazgo de la escuadra × vivos ÷ tamaño completo sobre la guarnición **de la plaza** (no pueblos, aldeas ni avanzadas); la tropa prestada por mercenarios no cuenta; `requerida` según el nivel de la plaza (nivel 1: sin bonus) |
@@ -122,20 +130,23 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 
 `campamentos`, `resistencias` y `ocupaciones` son los **incidentes**: entran en «hacia dónde va» y quedan fuera de `sin_incidentes`.
 
+Austeridad y Racionamiento no puntúan: su efecto entra por el estado alimentario que fuerzan.
+
 Una política solo puede estar activa una vez por plaza, la active el cargo que la active (Economia_Construccion §12).
 
 ## 3. Efectos del estado
 
 - `factorProduccion` multiplica la producción de lo que **no es comida**: Leñera, extractores (pueblos de nodo) y talleres que no son de comida. Granjas, aldeas (también la ganadera), Molino, Horno, Quesera, Bodega y Prensa quedan exentos. La recaudación no cambia.
-- `factorDemografico` multiplica la tasa de crecimiento de las tres clases.
+- `factorDemografico` multiplica la tasa de crecimiento de las tres clases, además de los demás factores de la tasa (comida, espacio, felicidad y bienes): no toca la mortalidad ni hace crecer a quien ya tiene tasa 0. `factorProduccion` se acumula con el factor de nutrición.
+- Una plaza tomada no produce ni crece, sea cual sea su estado (§10.2).
 
 ## 4. Conquista
 
-Al conquistar una plaza su efectivo queda entre `conquista.minimo` y `conquista.maximo`, y lleva el factor `conquista` durante 24 h.
+Al conquistar una plaza su efectivo queda entre `conquista.minimo` y `conquista.maximo`, y lleva el factor `conquista` durante 24 h. Una plaza tomada que conquistan queda en `conquista.minimo` (estaba en −100) y deja de estar tomada (§10.7).
 
 ## 5. Quién lo ve y avisos
 
-- `Asentamiento.orden_publico` (campo 85, contrato 0.65.0) es dato **interior**: efectivo, hacia dónde va, la suma sin el tope de comida, lo que valdría «hacia» sin los campamentos de descontento (`sin_incidentes`, con el mismo tope de comida), el estado, los factores que no valen 0, G y la requerida, y los dos factores del estado. Desde fuera no viaja nada del orden.
+- `Asentamiento.orden_publico` (campo 85, contrato 0.65.0) es dato **interior**: efectivo, hacia dónde va, la suma sin el tope de comida, lo que valdría «hacia» sin los campamentos de descontento (`sin_incidentes`, con el mismo tope de comida), el estado, los factores que no valen 0, G y la requerida, y los dos factores del estado. Desde fuera no viaja nada del orden; solo que la plaza esté tomada o tenga un levantamiento convocado (§10.8).
 - Al cambiar de estado en el paso de la plaza se emite `orden.tramo_cambio` con `plaza`, `antes` y `ahora` (índice en `estados`, 0 = prosperidad … 7 = colapso), por la plaza y a sus cargos aunque estén fuera.
 - La foto guarda el efectivo, los minutos de abundancia, el último cálculo y `conquistada_hasta` y, de los campamentos de bandidos, su origen y su último saqueo y, por plaza, los plazos de aparición y de dispersión de descontento.
 
@@ -175,6 +186,7 @@ El tramo de `descontento.tramos` sale del orden efectivo de la plaza: da cada cu
 - Sin tirada y **sin botín**, con `bandidos.campamento_disperso` (`campamento`; lo oye la plaza). No toca a fundacionales ni exteriores.
 - Al **conquistar** la plaza se dispersan todos sus campamentos de descontento que no estén en batalla, sin botín y con el mismo hecho, y sus plazos de aparición y dispersión empiezan de nuevo (el intervalo corre desde la conquista, con el orden que deja). Los fundacionales se quedan.
 - Si la plaza cae en ruinas desaparecen con ella todos sus campamentos, exteriores e interiores, con el mismo hecho (más `asentamientoArruinado`).
+- Una plaza **tomada** congela el descontento: no aparece ni se dispersa ninguno y se borran sus plazos; los que hay siguen vivos (§10.2). Al retomarla, los plazos empiezan de nuevo.
 - Un campamento de descontento que cae a manos de un héroe da el botín de siempre (monedas del nivel y, en las 8 primeras de la ventana de 24 h, los recursos y la tabla de objetos). Con el tope lleno, ese instante es el ancla de la próxima aparición.
 
 ### 6.4 Factor `campamentos` y `sin_incidentes`
@@ -262,6 +274,7 @@ Un pueblo (extractor o aldea, también la ganadera) o una atalaya pueden tener *
 - **Gravedad** de la ocupación, fijada al ocupar: 1 baja (−80 < orden < −70), 2 media (−90 < orden ≤ −80), 3 alta (−100 < orden ≤ −90), 4 colapso (−100).
 - **Recuperación administrativa**: con el orden en −70 o más, una ocupación se libera cada `liberacionMinutos` (4 h), la más antigua primero; si vuelve a bajar de −70 se cancela, y una estructura en batalla espera al siguiente intervalo.
 - **Conquista** de la plaza: se liberan todas sus resistencias y ocupaciones y se reinician estos plazos. **Ruina**: se avisa el fin de cada incidente y se borran los plazos.
+- **Plaza tomada**: no aparece ni se libera ninguna; las que hay se conservan congeladas y se borran los plazos (§10.2). Al **retomarla** se liberan las ocupaciones (`orden.liberada`, causa 3), las resistencias se quedan y los plazos empiezan de nuevo (§10.6).
 
 ### 8.3 El intento de ocupación
 
@@ -269,11 +282,11 @@ Un pueblo (extractor o aldea, también la ganadera) o una atalaya pueden tener *
 - **Sin nadie** (ni serie viva): ocupada al momento.
 - **Solo la serie**, o sin `batallas_en_unity`: con números (`resolver_ataque_fijo`), bajas del 25 % al que pierde y del 5 % al que gana. La serie nunca aguanta.
 - **Con tropas de jugadores o héroes dentro** y `batallas_en_unity`: convocatoria de `BATALLA.convocatoria` (30 s) con el contexto `IntentoOcupacion` (`ContextoEstrategico.intento_ocupacion`: pueblo o avanzada, tipo, nivel, nivel de la plaza, gravedad y punto; el motor no compone a los rebeldes). Se unen como defensores, desde dentro, héroes de la Facción dueña y sus aliadas. Si al acabar la convocatoria no se unió ningún héroe, con números; si no, batalla de cinco por bando y 15 minutos, y si se agota el tiempo gana el defensor. La estructura queda reservada.
-- **Ganan los rebeldes**: la estructura queda ocupada; los héroes de dentro salen a la puerta (`heroe.expulsado`, motivo 4) y todas las tropas de jugadores de su guarnición vuelven al campamento de su héroe con sus bajas. **Gana la defensa**: no cambia nada salvo las bajas. En los dos casos solo hay experiencia (sin monedas, botín, chatarra ni prestigio), que cuenta para la experiencia de Facción y las misiones de batallas.
+- **Ganan los rebeldes**: la estructura queda ocupada; los héroes de dentro salen a la puerta (`heroe.expulsado`, motivo 4) y todas las tropas de jugadores de su guarnición vuelven al campamento de su héroe con sus bajas. **Gana la defensa**: no cambia nada salvo las bajas. En los dos casos solo hay experiencia (sin monedas, botín, chatarra ni prestigio), que cuenta para la experiencia de Facción y las misiones de batallas. Los héroes que pierden no quedan heridos, también con Unity (desde la fase 4; antes los hería).
 
 ### 8.4 Recuperar y atacar una ocupada
 
-- **Recuperar** (`recuperar_estructura`, comando 206/64): un héroe ciudadano de la Facción dueña, sano, con su ejército con soldados junto a la estructura ocupada y no reservada, abre una convocatoria de 30 s con el contexto `ContraRebeldes` (`ContextoEstrategico.contra_rebeldes`, con `recuperacion`). Se unen como atacantes, desde el mapa, héroes de la dueña y sus aliadas; nadie defiende a los rebeldes. Quien la lanzó la cancela con `cancelar_batalla` mientras no empiece. Rechazos propios: `orden.no_ocupada`, `orden.no_es_tuya`; el resto, los de atacar un pueblo.
+- **Recuperar** (`recuperar_estructura`, comando 206/64): un héroe ciudadano de la Facción dueña, sano, con su ejército con soldados junto a la estructura ocupada y no reservada, abre una convocatoria de 30 s con el contexto `ContraRebeldes` (`ContextoEstrategico.contra_rebeldes`, con `recuperacion`). Se unen como atacantes, desde el mapa, héroes de la dueña y sus aliadas; nadie defiende a los rebeldes. Quien la lanzó la cancela con `cancelar_batalla` mientras no empiece. Rechazos propios: `orden.no_ocupada`, `orden.no_es_tuya`; el resto, los de atacar un pueblo. La misma orden, con una plaza en vez de un pueblo o una atalaya, es «Retomar» una plaza tomada (§10.5).
 - Al acabar la convocatoria: con `batallas_en_unity` y héroes atacantes, batalla (si se agota el tiempo ganan los rebeldes); si no, con números (`resolver_contra_poder_fijo`: los atacantes con la tirada contra el poder fijo de su gravedad), bajas del 25/5 %. **Nadie queda herido**: se puede repetir enseguida.
 - **Un enemigo** que ataca un pueblo o una atalaya ocupados (con las comprobaciones de agresión de siempre) no saquea el pueblo ni hace caer la avanzada: lucha contra los rebeldes (`ContraRebeldes` sin `recuperacion`, sin convocatoria) y se unen su Facción y aliadas, nunca la dueña.
 - Si ganan los atacantes, la estructura se **libera y vuelve siempre a su dueño**. Solo da experiencia.
@@ -284,8 +297,130 @@ Un pueblo (extractor o aldea, también la ganadera) o una atalaya pueden tener *
 - Contrato 0.67.0: `Incidente` (`tipo`, `gravedad`, `desde`, `nivel_plaza`) en `Pueblo` (campo 26) y `Avanzada` (17), en la vista propia y en la ajena (lo ve todo el mundo); contextos `intento_ocupacion` (8) y `contra_rebeldes` (9); orden `recuperar_estructura` (256).
 - La foto (BAN86) guarda el incidente de cada pueblo y avanzada y, por plaza, los plazos de resistencias, ocupaciones y liberación.
 
+## 9. Levantamiento popular
+
+Una plaza que lleva tiempo en el fondo de la escala y con campamentos de descontento vivos acaba en un levantamiento: una batalla de los rebeldes contra ella. Si ganan, la plaza queda tomada (§10). No hay Facción rebelde ni ejército persistente: el motor da el nivel de la plaza, la gravedad y los campamentos, y las tropas rebeldes las compone el servidor de batallas. No hay ventanas de asedio.
+
+### 9.1 Cuándo se convoca
+
+Lo mira el paso de minuto de la plaza, sin citas en la cola (`PlazosDeLevantamiento`: `convoca_en`, `batalla_en`, `en_calma_hasta`). Hacen falta a la vez:
+
+- El efectivo **exactamente en −100** (estado `colapso`) durante `levantamiento.colapsoMinutos` seguidos. Al tocar el fondo, `convoca_en` pasa a ahora + `colapsoMinutos`; si el orden sale del fondo antes de convocar, se borra y la cuenta empieza de nuevo. No se exige hambre.
+- Al menos `levantamiento.campamentos` campamentos de descontento vivos (los fundacionales y los exteriores no cuentan).
+- **Ninguna protección en vigor** (`protegida_hasta`: la de fundar y la de después de una conquista).
+- Fuera de la calma de §9.4.
+
+Si la cuenta vence sin que se cumplan los demás requisitos, se queda vencida y convoca en el primer minuto en que se cumplan. Al convocar: `batalla_en` pasa a ahora + `levantamiento.avisoMinutos` y se emite `orden.levantamiento_convocado`. Con el levantamiento convocado **no se vuelve a la base** a la plaza (`orden.levantamiento_convocado`).
+
+### 9.2 Cuándo se cancela
+
+Antes de que abra la batalla, en el paso de minuto: con el efectivo en `levantamiento.cancelaDesde` o más (`causa` 0 del hecho) o con menos de `levantamiento.cancelaConMenosDe` campamentos de descontento vivos (`causa` 1). Se vacía `batalla_en` y, si la plaza sigue en el fondo, la cuenta de `colapsoMinutos` empieza de nuevo. Una batalla ya abierta no se cancela: se decide (§9.3).
+
+También lo cancela, con sus plazos, la **conquista** de la plaza (`causa` 2, a la Facción que la perdía) y su **ruina** (`causa` 3).
+
+### 9.3 La batalla
+
+- **A su hora** (`batalla_en`) abre, salvo que la plaza esté en otra batalla (`bloqueos().asentamientos`): entonces lo vuelve a mirar al minuto siguiente, sin límite (el aplazo).
+- **Atacan los rebeldes**, sin héroes ni escuadras. **Defienden** de oficio la guarnición de la plaza (también las tropas prestadas) y, si se unen, los héroes de dentro de la Facción dueña y sus aliadas.
+- **Sin nadie en pie** (ni escuadras con soldados ni héroes): la plaza queda tomada al momento, sin tirada.
+- **Sin `batallas_en_unity`**: con números, ahora. Una sola tirada del poder fijo de los rebeldes, `rebeldes.poderDePlazaPorNivel` por el nivel operativo de la plaza al abrir y con la tirada de ±15 % de los bandidos (`resolver_ataque_fijo`), contra la defensa de la plaza **sin el multiplicador de muralla** (los rebeldes salen de dentro). Bajas del 25 % al que pierde y del 5 % al que gana.
+- **Con `batallas_en_unity`**: convocatoria de `BATALLA.convocatoria` (30 s) con el contexto `Levantamiento` (`ContextoEstrategico.levantamiento`: plaza, nivel operativo al abrir, gravedad, nivel de cada campamento de descontento vivo y punto; el motor no compone a los rebeldes) y el hecho `orden.levantamiento_empieza`. Los héroes de la Facción dueña y de sus aliadas se unen con `UnirseABatalla` solo como defensores y desde dentro; nadie se une a los rebeldes. Nadie la lanza, así que nadie la cancela, y no se cancela por quedarse sin humanos. Capacidad y duración de asedio: 15 héroes por bando y 30 minutos; si se agota el tiempo gana el defensor.
+- La **gravedad** es la que da `cadencias.ocupaciones.gravedad` al efectivo del momento de abrir (§8.2).
+- Al acabar la convocatoria: con héroes unidos, batalla en Unity; sin ninguno, con números contra la guarnición (sin escuadras con soldados ganan los rebeldes).
+- **Solo experiencia** (héroes, tropas y Facción), que cuenta para las misiones de batallas; sin monedas, botín, chatarra, prestigio ni puntos de participación. Los héroes que pierden **no quedan heridos**: solo bajas. Es un contexto propio: no cuenta como asedio resistido.
+
+### 9.4 Resultado y calma
+
+- **Ganan los rebeldes**: se borran los plazos y la plaza queda tomada (§10.1).
+- **Gana el defensor**: la plaza se conserva, `orden.levantamiento_sofocado` y `levantamiento.calmaMinutos` (48 h) sin convocatorias nuevas (`en_calma_hasta`). El orden no mejora solo: si sigue en el fondo con los campamentos, pasada la calma se puede convocar otro. Los campamentos siguen.
+- La calma también la deja retomar una plaza (§10.6).
+
+### 9.5 Hechos
+
+- `orden.levantamiento_convocado`: `plaza`, `batallaEn` (cuándo abre la batalla). A la Facción dueña y a quien está dentro de la plaza.
+- `orden.levantamiento_cancelado`: `plaza`, `causa` (0 el orden se recuperó, 1 quedan pocos campamentos, 2 conquista, 3 ruina). A la Facción dueña (en la conquista, a la que la perdía).
+- `orden.levantamiento_empieza`: `plaza`, `batalla`, `empiezaEn`. Se abre la convocatoria de la batalla. A la Facción dueña, a sus aliadas y vasallas, y a quien está dentro.
+- `orden.levantamiento_sofocado`: `plaza`. Gana el defensor. A la Facción dueña y a quien está dentro.
+
+Los hechos de la batalla llevan `contexto` 9 y, en `campamentos`, el nivel de cada campamento (§10.8).
+
+## 10. Plaza tomada y retoma
+
+Si los rebeldes ganan el levantamiento, la plaza queda **tomada**. No cambia el dueño ni la Facción, y no hay ciudad libre ni Facción nueva. Es un estado de la plaza (`Tomada`: `desde`, `suelo_poblacion` y `nivel_reservado`) que dura hasta que su Facción la retoma o un enemigo la conquista.
+
+### 10.1 Al quedar tomada
+
+- El orden efectivo se **fija en −100** y ahí se queda.
+- Se fija el suelo de la mortalidad: `tomada.sueloHabitantes` o `tomada.sueloFraccion` de la población de ese momento, lo que sea menos; y el nivel que conserva, `nivel_reservado`: el operativo de ese momento.
+- **Se cancela y se devuelve lo pagado** de la cola de obras, de las obras en marcha (el edificio desaparece y su parcela se libera), de las mejoras (en marcha o en cola) y del ascenso. Lo que no cabe en el almacén se pierde. Un edificio dañado que espera su reconstrucción no ha pagado nada y no se toca; si ya la había empezado, vuelve a esperar y se devuelve lo pagado.
+- Se cancelan las **órdenes de mercado** activas (lo apartado vuelve al almacén) y se anulan **todos los trueques**, propuestos y activos, con el aviso a la otra plaza. La flota no se toca.
+- Se anulan las **políticas**, la política alimentaria vuelve a Normal y se vacía el consumo pausado.
+- Se borran los plazos del levantamiento. Hecho `orden.plaza_tomada`.
+
+### 10.2 Qué sigue vivo y qué se congela
+
+- **Sigue**: la población come y puede morir de hambre, pero **nunca por debajo de `suelo_poblacion`**; la guarnición come y deserta con las reglas de siempre; los mercenarios del pool se quedan y defienden; los residentes y la guarnición se quedan dentro. Los **campamentos** (de descontento, fundacionales y exteriores) siguen vivos, saquean con sus reglas y caen con el botín de siempre; los incidentes que ya hay (resistencias y ocupaciones) se conservan.
+- **Se congela**: el orden (fijo), el crecimiento, la producción, el gasto, la recaudación, el mantenimiento (por eso no hay ruinas) y toda obra: nada se acaba mientras está tomada, y lo que vence (obras de avanzadas, celdas de muralla) espera a la retoma. No hay acarreo de los pueblos, ni reposición de carros, ni repostaje de columnas de la zona, ni tributo.
+- **Sin incidentes nuevos**: no aparece ni se dispersa ningún campamento de descontento, no aparece ni se libera por sí sola ninguna resistencia u ocupación (no hay recuperación administrativa), y no se convoca ningún levantamiento. Se borran los plazos (de `descontento`, `incidentes` y `levantamientos`). La Facción dueña no «recupera» sus ocupaciones una a una (`orden.plaza_tomada`, §10.4): se liberan al retomar la plaza; el ataque de un enemigo a una estructura ocupada sigue valiendo (§8.4).
+- **Capital**: una plaza tomada no hace de capital de su Facción mientras lo esté: la capital pasa a la siguiente plaza (la designada vigente o la más antigua de las que no están tomadas) y con ella la tesorería de la Facción, y vuelve sola al retomarla (`Diplomacia_Facciones.md` §3.7). Con todas tomadas, la de siempre. Una tomada no se designa capital.
+- **Caravanas**: un encargo que cargaba del almacén de la plaza tomada termina (o la caravana sale sin carga, si cargaba fuera de su origen).
+
+### 10.3 Deterioro y cupo
+
+- Pierde **un nivel operativo cada `tomada.deterioroMinutos`** (24 h) contado desde que quedó tomada, hasta el nivel 1. No llega a ruinas: no hay mantenimiento. No se restaura solo.
+- Su Facción **conserva reservado su cupo de nivel**: para el cupo de la Facción cuenta con `nivel_reservado`, no con el operativo, así que otra plaza no puede ocupar ese puesto.
+
+### 10.4 Qué órdenes se rechazan
+
+Con `orden.plaza_tomada` (no se rechaza la administración del servidor):
+
+- **Toda la administración de la plaza**: lo que autorizan un cargo, residir y estar dentro, fijar la puerta, designar cargos o dirigir Aedas (obras, ascenso, políticas y política alimentaria, recintos, reservas, pausas, auto-construcción, recetas, marcar pueblos y avanzadas, puerta, vetos, almacén cerrado, crear y editar caravanas, renombrar), las órdenes de mercado y los trueques desde o hacia ella, y comprar a un Aeda.
+- **Sacar algo de su almacén**: cargarlo en una columna o una caravana, repostar y salir al mundo con carga del almacén (salir con lo propio vale). **Dejar** solo vale para un bien de consumo de la población (la comida).
+- **Reclutar** en ella y **reponer una escuadra cedida** con su gente (quien reside en ella).
+- **Su Taberna**: comprar miradas, informes o rumores y contratar mercenarios desde ella, se pague con lo que se pague.
+- **Sus mercenarios**: los de la plaza se quedan en ella y la defienden, sin recibir órdenes; y a ningún mercenario se le manda guardarla, ni a sus pueblos, avanzadas o caravanas.
+- **Llevar materiales** a las obras de sus pueblos y avanzadas.
+- **«Recuperar» una estructura suya ocupada**: sus ocupaciones quedan congeladas y se liberan todas al retomarla (§10.6), no una a una. Un enemigo sí puede atacarlas con las reglas de §8.4.
+- **Operar sus caravanas aparcadas** y llamar a casa las de su origen.
+- **Volver a la base** a ella y **mudarse** a ella (`cambiar_residencia`). Volver a la base a una plaza con un levantamiento convocado se rechaza con `orden.levantamiento_convocado`; el rechazo no gasta el enfriamiento.
+
+Siguen valiendo: entrar por la puerta y salir, guarnecerla desde la puerta, dejar comida, las operaciones militares y que los residentes se muden a otra plaza de la Facción.
+
+### 10.5 Retomar
+
+- «Retomar» es `recuperar_estructura` con `asentamiento_id` (§8.4): un héroe sano de la Facción dueña (no de una aliada), con su **ejército con soldados** a la puerta de la plaza tomada y sin batalla sobre ella, abre la convocatoria de `BATALLA.convocatoria` (30 s) con el contexto `Retoma` (`ContextoEstrategico.retoma`: plaza, nivel fijado al quedar tomada y punto). El ticket lleva la plaza congelada (edificios y recintos), como un asedio: el servidor de batalla monta el asalto con sus murallas. Hecho `orden.retoma_convocada`.
+- Se unen como atacantes, desde el mapa, héroes de la Facción dueña y de sus aliadas; nadie defiende a los rebeldes ni los ayuda. Quien la lanzó la cancela con `cancelar_batalla` mientras no empiece. Capacidad y duración de asedio: 15 héroes por bando y 30 minutos; si se agota el tiempo ganan los rebeldes.
+- Rechazos propios: `orden.no_tomada` (la plaza no está tomada) y `orden.no_es_tuya`; el resto, los de atacar y los de «Recuperar» (`combate.lejos`, `columna.en_batalla`, `heroe.herido`, `combate.sin_faccion`, `combate.solo_un_ejercito`, `combate.sin_atacantes`, `batalla.bloqueado`).
+- Al acabar la convocatoria: con `batallas_en_unity` y héroes atacantes, batalla en Unity; si no, con números (`resolver_contra_poder_fijo`: los atacantes con la tirada contra el poder fijo `rebeldes.poderDePlazaPorNivel` por **`nivel_reservado`**, el nivel que tenía al quedar tomada y no el operativo de ahora), con bajas del 25/5 %. **La muralla no cuenta** con números.
+- **Nadie queda herido**: se puede repetir enseguida; el precio son las bajas. **Solo experiencia**, igual que al defender un levantamiento.
+- Si vencen los atacantes, la plaza se retoma (§10.6). Si no, sigue tomada y se emite `orden.retoma_fallida`.
+
+### 10.6 Al retomarla
+
+- La plaza deja de estar tomada y su efectivo pasa a `tomada.ordenAlRetomar` (−40). Durante `tomada.retomaMinutos` (48 h, `retomada_hasta`) el objetivo suma `tomada.retomaPuntos` (+20, factor `retoma`), con el máximo alimentario por encima.
+- Queda `levantamiento.calmaMinutos` (48 h) sin levantamientos.
+- Las **ocupaciones se liberan** (`orden.liberada`, causa 3); las **resistencias y los campamentos se quedan**. Los plazos de incidentes y de descontento empiezan de nuevo, como si el orden entrara ahora en su tramo, sin acumular lo que corrió estando tomada.
+- Lo que venció estando tomada (obras de avanzadas, celdas de muralla) se acaba ahora. El nivel operativo perdido **no se restaura**: se recupera con el mantenimiento.
+- Hecho `orden.plaza_retomada`.
+
+### 10.7 Conquista de una tomada
+
+Cualquier enemigo puede asediarla y conquistarla con las reglas normales (§6 y §8 de `Combate.md`): no tiene protección y defienden la guarnición y los héroes de dentro. Al conquistarla se borran `tomada` y `retomada_hasta`, el efectivo queda en `conquista.minimo` (§4) con el factor `conquista` y se cancela su levantamiento (§9.2). El nivel operativo que haya perdido no se restaura.
+
+### 10.8 Hechos y contrato
+
+- `orden.plaza_tomada`: `plaza`. Los rebeldes ganan el levantamiento. A la Facción dueña y a quien está dentro.
+- `orden.retoma_convocada`: `plaza`, `batalla`, `empiezaEn`, `heroe` (el que la lanzó, que también la oye). A la Facción dueña y a sus aliadas y vasallas.
+- `orden.retoma_fallida`: `plaza`. A la Facción dueña y a quien está dentro.
+- `orden.plaza_retomada`: `plaza`. A la Facción dueña y a quien está dentro.
+- Los cuatro de §9.5. En el contrato `plaza`, `batalla` y `heroe` viajan como `plazaId`, `battleId` y `heroeId`.
+- Los hechos de batalla de estos contextos llevan `contexto` 9 (levantamiento, más `campamentos`: el nivel de cada campamento de descontento) y 10 (retoma), con `plaza`, `nivelPlaza` y, en el levantamiento, `gravedad`.
+- **Contrato 0.68.0**: mensaje `PlazaTomada` (`desde_ms`, `nivel`, `poblacion_minima`, `proximo_deterioro_ms`) y `LevantamientoConvocado` (`batalla_en_ms`); `Asentamiento.tomada` (86), `levantamiento` (87) y `retomada_hasta_ms` (88); contextos de batalla `levantamiento` (10) y `retoma` (11) en `ContextoEstrategico`; `OrdenRecuperarEstructura.asentamiento_id` (4); el factor `retoma` en `OrdenPublico.factores`.
+- **Quién lo ve**: que la plaza está tomada (`desde_ms` y `nivel`) y que tiene un levantamiento convocado lo ve todo el mundo, en la ficha y en la plaza avistada. Solo dentro de una plaza de la propia Facción y en la plaza propia vista desde fuera (`FACCION`): `poblacion_minima`, `proximo_deterioro_ms` (ausente en el nivel 1), la **hora** del levantamiento (`batalla_en_ms`) y `retomada_hasta_ms`. Los tres campos están entre los de la plaza propia que el paso de minuto renueva.
+- La foto (**BAN87**) guarda la plaza tomada (`desde`, `suelo_poblacion`, `nivel_reservado`) y `retomada_hasta` de cada plaza, los plazos del levantamiento por plaza y los contextos 9 y 10 de las batallas. BAN86 y anteriores ya no se leen.
+
 <!-- eventos -->
 ```json
-["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado", "orden.ocupacion_convocada", "orden.ocupacion", "orden.ocupacion_rechazada", "orden.resistencia", "orden.resistencia_fin", "orden.liberada", "orden.recuperacion_convocada", "orden.recuperacion_fallida"]
+["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado", "orden.ocupacion_convocada", "orden.ocupacion", "orden.ocupacion_rechazada", "orden.resistencia", "orden.resistencia_fin", "orden.liberada", "orden.recuperacion_convocada", "orden.recuperacion_fallida", "orden.plaza_tomada", "orden.plaza_retomada", "orden.levantamiento_convocado", "orden.levantamiento_cancelado", "orden.levantamiento_empieza", "orden.levantamiento_sofocado", "orden.retoma_convocada", "orden.retoma_fallida"]
 ```
 <!-- /eventos -->

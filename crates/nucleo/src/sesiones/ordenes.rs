@@ -783,6 +783,7 @@ impl Ctx<'_> {
                 let objetivo = match o.estructura.as_ref() {
                     Some(Estructura::PuebloId(s)) => ObjetivoAtaque::Pueblo(self.pueblo(s)?),
                     Some(Estructura::AvanzadaId(s)) => ObjetivoAtaque::Avanzada(self.avanzada(s)?),
+                    Some(Estructura::AsentamientoId(s)) => ObjetivoAtaque::Asentamiento(self.plaza(s)?),
                     None => return self.forma("la recuperación no trae estructura"),
                 };
                 Comando::RecuperarEstructura { heroe: self.heroe(&o.heroe_id)?, objetivo }

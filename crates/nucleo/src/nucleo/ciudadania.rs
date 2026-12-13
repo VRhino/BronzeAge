@@ -375,6 +375,7 @@ impl Nucleo {
             Comando::CambiarResidencia { heroe, asentamiento } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 let duena = self.plaza_o_rechazo(*asentamiento)?.faccion;
+                self.rechazar_si_tomada(p, *asentamiento)?;
                 let h = self.heroe(*heroe).expect("existe");
                 let (origen, destino) = (h.heroe.residencia, Residencia::Asentamiento(*asentamiento as u32));
                 // Un vetado de la plaza no se muda a ella (5E).

@@ -505,6 +505,10 @@ impl Nucleo {
             return self.terminar(t, id, MotivoEncargo::DestinoPerdido);
         }
         let plaza = if en_origen { u64::from(c.origen) } else { u64::from(e.plaza_fuera()) };
+        // Una plaza tomada no entrega nada de su almacén: el encargo que cargaba en ella termina, o sale la caravana si cargaba fuera de su origen.
+        if self.es_tomada(plaza) {
+            return if en_origen { self.terminar(t, id, MotivoEncargo::Cancelado) } else { self.salir(t, id) };
+        }
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return self.salir(t, id) };
         if !en_origen && self.destino_propio(c) == Some(false) {
             return self.comprar_en_ajena(t, id, i, plaza);
