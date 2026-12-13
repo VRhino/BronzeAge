@@ -228,18 +228,18 @@ impl Nucleo {
     /// caravana de [`CARROS_GRANDE`] carros o más. Cuentan los del ticket al abrir.
     fn batalla_grande(b: &Batalla) -> bool {
         let carros: usize = match &b.ticket.contexto {
-            Contexto::Caravana { caravanas, .. } => caravanas.iter().map(|k| k.carros).sum(),
+            Contexto::Caravana { caravanas, .. } | Contexto::SaqueoCaravana { caravanas, .. } => caravanas.iter().map(|k| k.carros).sum(),
             _ => 0,
         };
         let (a, d) = (&b.ticket.atacante, &b.ticket.defensor);
         a.participantes.len() >= HEROES_GRANDE || d.participantes.len() >= HEROES_GRANDE || (d.participantes.is_empty() && carros >= CARROS_GRANDE)
     }
 
-    /// El centro del recorte y el recorte del lugar de una batalla de campo abierto, de caravana o contra un campamento de bandidos (2026-12-03). `None` en los demás contextos o si el servidor no tiene
+    /// El centro del recorte y el recorte del lugar de una batalla de campo abierto, de caravana (también su saqueo) o contra un campamento de bandidos (2026-12-03). `None` en los demás contextos o si el servidor no tiene
     /// el paquete de relieve: entonces Conquest juega en su campo de siempre.
     // ponytail: se calcula en cada proyección del ticket (unos pocos ms); si pesa, guardarlo por batalla.
     pub(crate) fn lugar_de_batalla(&self, b: &Batalla) -> Option<(Punto, pb::RecorteDelLugar)> {
-        if !matches!(b.ticket.contexto, Contexto::CampoAbierto { .. } | Contexto::Caravana { .. } | Contexto::CampamentoBandidos { .. }) {
+        if !matches!(b.ticket.contexto, Contexto::CampoAbierto { .. } | Contexto::Caravana { .. } | Contexto::CampamentoBandidos { .. } | Contexto::SaqueoCaravana { .. }) {
             return None;
         }
         let mundo = self.geografia.as_ref()?.mundo();

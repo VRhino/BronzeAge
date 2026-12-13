@@ -801,13 +801,13 @@ fn el_carro_de_acarreo_de_un_pueblo_tambien_es_saqueado() {
     });
     e.n = n;
     let version = e.n.version();
-    e.n.avanzar_hasta(t + 10_000);
+    e.n.avanzar_hasta(t + 40_000);
     let saqueos: Vec<_> = e.n.cambios_desde(version).unwrap().flat_map(|c| c.eventos.iter()).filter(|h| h.codigo == "bandidos.caravana_saqueada").collect();
     assert_eq!(saqueos.len(), 1, "{saqueos:?}");
     assert_eq!((saqueos[0].dato("caravana"), saqueos[0].dato("directo")), (Some(carro as i64), Some(1)));
     let k = e.n.caravana(carro).expect("el carro no se pierde");
     let esperado: std::collections::BTreeMap<_, _> = antes.iter().map(|(&r, &n)| (r, n - (n * 15 / 100) / 1_000 * 1_000)).filter(|&(_, n)| n > 0).collect();
-    assert_eq!((&k.contenido, k.protegida_hasta), (&esperado, Some(t + 60 * MIN)));
+    assert_eq!((&k.contenido, k.protegida_hasta), (&esperado, Some(t + 30_000 + 60 * MIN)));
 }
 
 #[test]

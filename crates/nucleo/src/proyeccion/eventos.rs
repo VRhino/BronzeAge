@@ -158,6 +158,11 @@ fn contexto_del_hecho(ev: &EventoNucleo) -> Option<Contexto> {
         }
         3 => Contexto::CampamentoBandidos { campamento: dato("campamento")?.try_into().ok()?, punto },
         4 => Contexto::SaqueoPueblo { pueblo: dato("pueblo")? as u64, punto },
+        6 => {
+            let Some(Dato::Lista(lista)) = ev.valores.iter().find(|(k, _)| *k == "caravanasIds").map(|(_, d)| d) else { return None };
+            let caravanas = lista.iter().filter_map(|d| if let Dato::Texto(s) = d { ids::parse_caravana(s) } else { None }).map(|id| CaravanaEnBatalla { id, carros: 0 }).collect();
+            Contexto::SaqueoCaravana { campamento: dato("campamento")?.try_into().ok()?, nivel: dato("nivel")?.try_into().ok()?, caravanas, punto, modalidad: if dato("modalidad")? == 1 { Modalidad::Aguante } else { Modalidad::Disputa } }
+        }
         _ => Contexto::Avanzada { avanzada: dato("avanzada")? as u64, etapa: *asentamiento::avanzadas::Etapa::TODAS.get(usize::try_from(dato("etapa")?).ok()?)?, punto },
     })
 }
@@ -396,8 +401,11 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
 /// El contexto de `batalla.abierta` sin la carga de los carros de una caravana (revisión del 2026-11-29, hallazgo 22): el hecho lo oye toda la Facción de los dos
 /// bandos y la carga solo la ven los que combaten, en el ticket; los carros, con su id, se quedan.
 fn sin_carga(mut c: pb::ContextoEstrategico) -> pb::ContextoEstrategico {
-    if let Some(pb::contexto_estrategico::Tipo::Caravana(k)) = &mut c.tipo {
-        k.carros.iter_mut().chain(k.caravanas.iter_mut().flat_map(|x| x.carros.iter_mut())).for_each(|carro| carro.carga = None);
+    use pb::contexto_estrategico::Tipo;
+    match &mut c.tipo {
+        Some(Tipo::Caravana(k)) => k.carros.iter_mut().chain(k.caravanas.iter_mut().flat_map(|x| x.carros.iter_mut())).for_each(|carro| carro.carga = None),
+        Some(Tipo::SaqueoCaravana(k)) => k.caravanas.iter_mut().flat_map(|x| x.carros.iter_mut()).for_each(|carro| carro.carga = None),
+        _ => {}
     }
     c
 }

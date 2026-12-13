@@ -13,6 +13,7 @@
 
 use super::propios::{aspecto_de_heroe, atributos, celdas, equipamiento, nombre_de_heroe, sigilo};
 use super::{ids, punto};
+use crate::estado_combate::OrigenBandidos;
 use crate::nucleo::Nucleo;
 use combate::caravana::Modalidad;
 use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, Contexto, EscuadraEnBatalla, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
@@ -137,6 +138,19 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
             punto: Some(punto(*p)),
             nivel: n.campamento_de_bandidos(u64::from(*campamento)).map_or(0, |c| u32::from(c.nivel)),
         }),
+        // El origen sale del campamento, que sigue en pie mientras dura la batalla (sin él, el de un exterior).
+        Contexto::SaqueoCaravana { campamento, nivel, caravanas, punto: p, modalidad } => {
+            let origen = n.campamento_de_bandidos(u64::from(*campamento)).map(|c| c.origen);
+            Tipo::SaqueoCaravana(pb::ContextoSaqueoCaravana {
+                campamento_id: ids::bandidos(u64::from(*campamento)),
+                nivel: u32::from(*nivel),
+                origen: origen.map_or(pb::OrigenCampamento::NoEspecificado, super::propios::origen_de_campamento) as i32,
+                asentamiento_id: origen.and_then(|o| if let OrigenBandidos::Fundacional(a) | OrigenBandidos::Descontento(a) = o { Some(ids::asentamiento(a)) } else { None }),
+                punto: Some(punto(*p)),
+                modalidad: if *modalidad == Modalidad::Disputa { pb::ModalidadCaravana::ModalidadDisputa } else { pb::ModalidadCaravana::ModalidadAguante } as i32,
+                caravanas: caravanas.iter().map(|k| pb::CaravanaEnJuego { caravana_id: ids::caravana(k.id), carros: carros(n, k.id) }).collect(),
+            })
+        }
         Contexto::SaqueoPueblo { pueblo, punto: p } => {
             // Lo que el pueblo no deja llevarse: la fracción protegida de la capacidad de su almacén, del recurso que extrae.
             let e = n.estado();

@@ -561,6 +561,8 @@ use rutas::Rutas;
 use std::sync::Arc;
 
 const HORA: Instante = 60 * MIN;
+/// La convocatoria de 30 s con la que empieza un saqueo (`ORDEN_PUBLICO.saqueo`, Orden_Publico §8.2): la caravana se para y, al acabar, se decide.
+const CONVOCATORIA: Instante = 30_000;
 const DIA: Instante = 24 * HORA;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
@@ -1573,7 +1575,7 @@ fn cruce_forzado(m: &'static M, espera: Instante, dentro: bool, retocar: impl Fn
     });
     e.n = n;
     let version = e.n.version();
-    e.n.avanzar_hasta(t + 10_000);
+    e.n.avanzar_hasta(t + CONVOCATORIA + 10_000);
     let saqueos = e.n.cambios_desde(version).unwrap().flat_map(|c| c.eventos.iter()).filter(|h| h.codigo == "bandidos.caravana_saqueada" && h.dato("campamento") == Some(id as i64)).count();
     (saqueos, lleva(&e.n, ca, Cobre))
 }
@@ -1794,7 +1796,7 @@ fn una_escolta_que_gana_el_acoso_destruye_el_campamento_y_su_botin_viaja_en_la_c
     let antes = [Madera, Piedra, Trigo, Oro].map(|r| en_la_caravana(&e, r));
     let monedas0 = e.n.heroe(carla).unwrap().heroe.monedas;
     let (b1, llegada) = bandidos_en_la_ruta(&mut e, ca, 1);
-    e.n.avanzar_hasta(llegada + 1_000);
+    e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
     let suyos = |codigo: &str| -> Vec<Hecho> { hechos(&e.n, codigo).into_iter().filter(|h| dato(h, "campamento") == b1 as i64).collect() };
     assert_eq!(suyos("bandidos.saqueo_rechazado").len(), 1, "{:?}", suyos("bandidos.saqueo_rechazado"));
     let vencido = suyos("bandidos.campamento_vencido");
@@ -1838,11 +1840,14 @@ fn una_caravana_sin_escolta_que_cruza_el_radio_de_un_campamento_es_saqueada_sin_
         let (b, llegada) = bandidos_en_la_ruta(&mut e, ca, nivel);
         e.n.avanzar_hasta(llegada - 1_000);
         assert!(saqueos_de(&e.n, b).is_empty() && lleva(&e.n, ca, Cobre) == 100_000, "aún no ha llegado al radio");
+        // En el cruce exacto del plan con el radio la caravana se para y empieza la convocatoria; no pierde nada hasta que acaba.
         e.n.avanzar_hasta(llegada + 1_000);
+        assert!(saqueos_de(&e.n, b).is_empty() && lleva(&e.n, ca, Cobre) == 100_000 && e.n.caravana(ca).unwrap().estado == EstadoCaravana::EnBatalla, "parada, en su convocatoria");
+        e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
         let h = saqueos_de(&e.n, b);
         assert_eq!(h.len(), 1, "{h:?}");
         let en = h[0].0;
-        assert!(en > llegada - 1_000 && en <= llegada, "el saqueo es el cruce exacto del plan con el radio: {en} frente a {llegada}");
+        assert!(en > llegada + CONVOCATORIA - 1_000 && en <= llegada + CONVOCATORIA, "el saqueo se decide al acabar la convocatoria: {en} frente a {llegada}");
         assert_eq!(h[0].2, vec![a], "lo oye la plaza de origen");
         let datos = ["caravana", "origen", "nivel", "porcentaje", "robado", "directo"].map(|k| dato(&h[0], k));
         assert_eq!(datos, [ca as i64, a as i64, nivel as i64, porcentaje * 10_000, porcentaje * 1_000, 1], "directo: sin escolta no hay tirada");
@@ -1875,7 +1880,7 @@ fn la_proteccion_de_60_minutos_vale_frente_a_otro_campamento_y_dos_robos_del_30_
     let tramo = comun::tramo_libre_de_la_caravana(&e.n, ca).expect("un tramo del viaje fuera de toda zona y sin bandidos");
     let ((b1, l1), (b2, l2), (b3, l3)) = (bandidos_en(&mut e, ca, 3, tramo, 2), bandidos_en(&mut e, ca, 3, tramo, 3), bandidos_en(&mut e, ca, 3, tramo, 9));
     assert!(l2 - l1 < 10 * MIN && l3 - l1 > 10 * MIN, "el segundo cae dentro de la protección y el tercero fuera: {} y {} min", (l2 - l1) / MIN, (l3 - l1) / MIN);
-    e.n.avanzar_hasta(l3 + 1_000);
+    e.n.avanzar_hasta(l3 + 2 * CONVOCATORIA + 1_000);
     assert_eq!([b1, b2, b3].map(|b| saqueos_de(&e.n, b).len()), [1, 0, 1]);
     assert_eq!(e.n.campamento_de_bandidos(b2).unwrap().ultimo_saqueo, None, "el que respeta la protección no gasta su intervalo");
     assert_eq!(lleva(&e.n, ca, Cobre), 49_000, "el segundo 30 % se aplica a lo que quedaba");
@@ -1899,7 +1904,7 @@ fn un_campamento_no_vuelve_a_saquear_hasta_cumplir_su_intervalo_minimo() {
         let (donde, radio) = (e.n.campamento_de_bandidos(b).unwrap().posicion, mc().bandidos.radio_ataque_caravana);
         let plan = e.n.caravana(ca2).unwrap().plan.clone().unwrap();
         let cruce = (e.n.ahora()..).step_by(1_000).find(|&t| plan.posicion_en(t).unwrap().dist(donde) <= radio).unwrap();
-        e.n.avanzar_hasta(cruce + 1_000);
+        e.n.avanzar_hasta(cruce + CONVOCATORIA + 1_000);
         let robadas: Vec<i64> = saqueos_de(&e.n, b).iter().map(|h| dato(h, "caravana")).collect();
         let (cobre, protegida) = (lleva(&e.n, ca2, Cobre), e.n.caravana(ca2).unwrap().protegida_hasta.is_some());
         assert_eq!((robadas, cobre, protegida), if saqueada { (vec![ca1 as i64, ca2 as i64], 70_000, true) } else { (vec![ca1 as i64], 100_000, false) }, "tras {} min", espera / MIN);
@@ -1939,7 +1944,7 @@ fn una_escolta_debil_pierde_los_bandidos_roban_y_la_caravana_sigue_con_su_escolt
     e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     e.lanzar(ca);
     let (b, llegada) = bandidos_en_la_ruta(&mut e, ca, 3);
-    e.n.avanzar_hasta(llegada + 1_000);
+    e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
     let h = saqueos_de(&e.n, b);
     assert_eq!(h.len(), 1, "{h:?}");
     assert_eq!((dato(&h[0], "directo"), dato(&h[0], "bajasEscolta")), (0, 1), "con tirada, y el 25 % de 4 soldados es 1");
@@ -2450,7 +2455,7 @@ fn la_escolta_cedida_que_gana_el_acoso_de_unos_bandidos_avisa_a_su_dueno_y_este_
     e.ok("admin", Comando::TerminarCaravana { caravana: ca });
     e.lanzar(ca);
     let (_, llegada) = bandidos_en_la_ruta(&mut e, ca, 1);
-    e.n.avanzar_hasta(llegada + 1_000);
+    e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
     for &s in &escolta {
         let (gana, bajas, xp, aniquilada) = aviso(&e.n, s, carla, 4, ca);
         assert_eq!((gana, bajas > 0, xp, aniquilada), (true, true, 1_000, false), "la escolta gana el acoso (5 % de bajas)");

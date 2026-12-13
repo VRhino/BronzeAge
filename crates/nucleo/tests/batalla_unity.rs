@@ -742,14 +742,14 @@ async fn los_bandidos_que_acosan_a_una_columna_de_bots_juegan_una_batalla_sin_hu
     let (mut admin, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     let mut svc = Svc::entrar(&w, "srv").await;
 
-    // El mundo corre hasta que la columna cruza el radio del campamento: sin tirada con números, se abre una batalla y el servidor recibe su ticket.
-    let factor = ((llegada - ahora + 5_000) * 1_000 / 1_500).max(1_000);
+    // El mundo corre hasta que la columna cruza el radio del campamento y acaba la convocatoria de 30 s del saqueo: con un héroe a bordo se juega en Unity y el servidor recibe su ticket.
+    let factor = ((llegada - ahora + 35_000) * 1_000 / 1_500).max(1_000);
     fijar_factor(&mut admin, "r1", factor).await;
     let ticket = svc.ticket().await;
     fijar_factor(&mut admin, "r2", 1_000).await;
-    let Some(pb::contexto_estrategico::Tipo::Caravana(c)) = ticket.contexto_estrategico.as_ref().and_then(|c| c.tipo.clone()) else { panic!("una batalla de caravana") };
+    let Some(pb::contexto_estrategico::Tipo::SaqueoCaravana(c)) = ticket.contexto_estrategico.as_ref().and_then(|c| c.tipo.clone()) else { panic!("un saqueo de caravana") };
     let id_caravana = ids::caravana(caravana);
-    assert_eq!((c.caravana_id.as_str(), c.modalidad), (id_caravana.as_str(), pb::ModalidadCaravana::ModalidadDisputa as i32), "el acoso nunca ocurre dentro de una zona");
+    assert_eq!((c.campamento_id.as_str(), c.nivel, c.origen, c.asentamiento_id.as_deref(), c.modalidad), (ids::bandidos(campamento).as_str(), 3, pb::OrigenCampamento::NoEspecificado as i32, None, pb::ModalidadCaravana::ModalidadDisputa as i32), "el nivel y el origen del campamento; fuera de toda zona, en disputa");
     assert_eq!(c.caravanas.len(), 1);
     assert_eq!((c.caravanas[0].caravana_id.as_str(), c.caravanas[0].carros.iter().map(|k| k.carro_id.clone()).collect::<Vec<_>>()), (id_caravana.as_str(), vec![format!("{id_caravana}:0")]), "los carros se nombran con su caravana y su posición");
     let (atacante, defensor) = (ticket.atacante.as_ref().unwrap(), ticket.defensor.as_ref().unwrap());

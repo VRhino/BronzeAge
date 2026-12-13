@@ -41,6 +41,10 @@ pub enum Contexto {
     /// Las caravanas en juego: una si un ejército asalta una, todas las adjuntas a la columna si la acosan los bandidos (quinta ronda de Entrar con todo, 2026-10-22).
     Caravana { caravanas: Vec<CaravanaEnBatalla>, punto: Punto, modalidad: Modalidad },
     CampamentoBandidos { campamento: CampamentoId, punto: Punto },
+    /// El saqueo de unos bandidos a las caravanas que se juegan (Orden_Publico §8.2, 2026-12-13): una si viaja suelta, todas las adjuntas si va con una columna. Lleva el `nivel` del campamento
+    /// (lo que hay dentro lo compone Conquest) y la `modalidad` que corresponde a la zona donde se para la caravana. Atacan los bandidos, sin héroes ni escuadras; defienden los héroes que se unen
+    /// y la escolta de las caravanas.
+    SaqueoCaravana { campamento: CampamentoId, nivel: u8, caravanas: Vec<CaravanaEnBatalla>, punto: Punto, modalidad: Modalidad },
     SaqueoPueblo { pueblo: u64, punto: Punto },
     Avanzada { avanzada: u64, etapa: Etapa, punto: Punto },
 }
@@ -68,10 +72,10 @@ impl Contexto {
         }
     }
 
-    /// Solo un asedio tiene convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
+    /// Solo un asedio y el saqueo de una caravana tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
     /// convocatoria (decisión del autor, 2026-10-22).
     pub fn tiene_convocatoria(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. })
     }
 }
 
@@ -565,8 +569,20 @@ impl Batalla {
         Some(liberar)
     }
 
+    /// El tiempo de un saqueo de caravana se agota (Orden_Publico §8.2): gana el defensor, también sin resultado de Unity. La batalla queda `aplicada` sin resultado y suelta todos sus
+    /// candados (los devuelve). `None` si no tocaba.
+    pub fn agotar_el_tiempo(&mut self, ahora: Instante) -> Option<Vec<EscuadraId>> {
+        if self.cerrada() || ahora < self.expira_en {
+            return None;
+        }
+        let liberar = self.escuadras_con_candado();
+        self.aplicada_en = Some(ahora);
+        self.cerrar(EstadoBatalla::Aplicada, ahora);
+        Some(liberar)
+    }
+
     /// Sin servidores de batalla, un asedio se resuelve **con números** al acabar su convocatoria (calibración del sistema 4, M8): la batalla queda `aplicada` sin
-    /// resultado de Unity y suelta todos sus candados (los devuelve). `None` si no es un asedio activo o la convocatoria aún no acabó.
+    /// resultado de Unity y suelta todos sus candados (los devuelve). El saqueo de una caravana también, si no hay héroes con quien jugarlo en Unity. `None` si no está activa o la convocatoria aún no acabó.
     pub fn resolver_con_numeros(&mut self, ahora: Instante) -> Option<Vec<EscuadraId>> {
         if !self.activa(ahora) || self.convocatoria_hasta.is_none_or(|h| ahora < h) {
             return None;
@@ -792,7 +808,9 @@ impl Batalla {
             self.ticket.atacante.participantes.retain(|p| p.heroe != heroe);
             self.ticket.defensor.participantes.retain(|p| p.heroe != heroe);
             self.incorporaciones.retain(|i| i.participante.heroe != heroe);
-            if self.humanos() == 0 || (atacaba && self.en_el_lado(Lado::Atacante) == 0) {
+            // Un saqueo no se cancela por quedarse sin humanos: quien se une y se baja no puede salvar a la caravana.
+            let sin_humanos = self.humanos() == 0 && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. });
+            if sin_humanos || (atacaba && self.en_el_lado(Lado::Atacante) == 0) {
                 aplicada.cancelada = true;
                 aplicada.liberar = self.escuadras_con_candado();
                 aplicada.liberar.extend(suyas.iter().map(|e| e.id));

@@ -1290,11 +1290,17 @@ pub fn campamento_bandidos(n: &Nucleo, b: &crate::estado_combate::CampamentoBand
         veta_id: if let OrigenBandidos::Veta(v) = b.origen { Some(format!("veta-{v}")) } else { None },
         nivel: u32::from(b.nivel),
         poder: (combate::bandidos::nivel_de(r, b.nivel).poder / 1000).max(0) as u32,
-        origen: match b.origen {
-            OrigenBandidos::Fundacional(_) => pb::OrigenCampamento::OrigenFundacional,
-            OrigenBandidos::Descontento(_) => pb::OrigenCampamento::OrigenDescontento,
-            _ => pb::OrigenCampamento::NoEspecificado,
-        } as i32,
+        origen: origen_de_campamento(b.origen) as i32,
+    }
+}
+
+/// El origen de un campamento en el contrato: solo los interiores se distinguen.
+pub(super) fn origen_de_campamento(origen: crate::estado_combate::OrigenBandidos) -> pb::OrigenCampamento {
+    use crate::estado_combate::OrigenBandidos;
+    match origen {
+        OrigenBandidos::Fundacional(_) => pb::OrigenCampamento::OrigenFundacional,
+        OrigenBandidos::Descontento(_) => pb::OrigenCampamento::OrigenDescontento,
+        _ => pb::OrigenCampamento::NoEspecificado,
     }
 }
 
