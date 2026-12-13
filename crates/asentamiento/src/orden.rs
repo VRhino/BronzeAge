@@ -160,7 +160,7 @@ pub struct Calculo {
 }
 
 /// El orden público de una plaza.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Orden {
     /// Milésimas, de −100.000 a +100.000.
     pub efectivo: Mil,

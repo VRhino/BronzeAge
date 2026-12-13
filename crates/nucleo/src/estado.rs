@@ -603,6 +603,8 @@ pub struct Asentamiento {
     pub urbe: Urbe,
     /// Inatacable hasta este instante (`OCUPACION.proteccionMinutos` tras una conquista): un asedio no se admite mientras `ahora < protegida_hasta`.
     pub protegida_hasta: Option<Instante>,
+    /// El factor `conquista` del orden público dura hasta este instante (lo mismo que la protección tras una conquista, pero la protección también se pone al fundar y se quita antes si hace falta).
+    pub conquistada_hasta: Option<Instante>,
     /// Ocupada hasta este instante (`OCUPACION.duracionMinutos`): su recaudación y su crecimiento valen el `factorRecaudacion` y el `factorCrecimiento` de la
     /// ocupación y su mantenimiento está congelado (`economia.ocupado`). Un evento de la cola la levanta.
     pub ocupada_hasta: Option<Instante>,
@@ -1455,6 +1457,7 @@ impl Estado {
             codec_economia::escribir(&mut w, &a.economia);
             codec_ciudad::escribir(&mut w, a.urbe.ciudad());
             w.opt_i64(a.protegida_hasta);
+            w.opt_i64(a.conquistada_hasta);
             w.opt_i64(a.ocupada_hasta);
             w.opt_u64(a.puerta.cerrada_a.map(|g| u64::from(g.bits())));
             w.u64(a.puerta.vetados.len() as u64);
@@ -1701,7 +1704,7 @@ impl Estado {
             let version = r.u64()?;
             let economia = codec_economia::leer(&mut r)?;
             let urbe = Urbe::desde_ciudad(codec_ciudad::leer(&mut r, asentamiento::recintos::proyeccion(&economia.recintos))?);
-            let (protegida_hasta, ocupada_hasta) = (r.opt_i64()?, r.opt_i64()?);
+            let (protegida_hasta, conquistada_hasta, ocupada_hasta) = (r.opt_i64()?, r.opt_i64()?, r.opt_i64()?);
             let cerrada_a = r.opt_u64()?.map(|b| politica::Grupos::desde_bits(b as u8));
             let mut vetados = BTreeSet::new();
             for _ in 0..r.cuenta()? {
@@ -1726,7 +1729,7 @@ impl Estado {
             for n in economia.pueblos.iter().filter_map(|p| p.nodo()) {
                 s.nodos_reclamados.insert(n, id);
             }
-            s.asentamientos.insert(id, Asentamiento { id, faccion, posicion, fundado_en, radio, parcelas, version, economia, urbe, protegida_hasta, ocupada_hasta, puerta, cargos, nombre, capital_de, de_la_faccion_desde, resto_tributo, permite_reabastecer_aliados, almacen_cerrado_a_ciudadanos, reclutamiento_cerrado_a_ciudadanos, fundadores, forja, estilo });
+            s.asentamientos.insert(id, Asentamiento { id, faccion, posicion, fundado_en, radio, parcelas, version, economia, urbe, protegida_hasta, conquistada_hasta, ocupada_hasta, puerta, cargos, nombre, capital_de, de_la_faccion_desde, resto_tributo, permite_reabastecer_aliados, almacen_cerrado_a_ciudadanos, reclutamiento_cerrado_a_ciudadanos, fundadores, forja, estilo });
         }
         for _ in 0..r.cuenta()? {
             let nodo = r.u32()?;

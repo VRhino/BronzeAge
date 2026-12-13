@@ -215,6 +215,13 @@ impl Nucleo {
         self.residentes_en_el_paso(plaza).1
     }
 
+    /// G del orden público: el Liderazgo de la guarnición de la plaza, en milésimas, con cada escuadra a la parte de su tamaño completo que le queda con vida. Solo tropa propia: la
+    /// prestada por un campamento de mercenarios no cuenta (decisión del autor del 2026-12-13).
+    fn valor_guarnicion(&self, plaza: u64) -> Mil {
+        let mr = self.militar_de(self.estado.asentamientos.get(&plaza).map(|a| a.faccion));
+        self.escuadras_de_guarnicion(plaza).into_iter().filter(|e| e.prestada.is_none()).map(|e| militar::liderazgo::coste(&mr, e.tropa) * base::UNIDAD * e.cantidad / mr.tropas.tropa(e.tropa).unidades).sum()
+    }
+
     /// Lo que comen en un minuto la población y la guarnición de la plaza (en ese orden), por recurso, para las reservas de comida: de cada uno, lo más entre su previsión y lo
     /// que comió de verdad el último paso (2026-12-02, [`asentamiento::asentamiento::con_lo_comido`]).
     pub(super) fn comida_de_plaza(&self, plaza: u64) -> (Vec<(Recurso, Mil)>, Vec<(Recurso, Mil)>) {
@@ -247,6 +254,7 @@ impl Nucleo {
         let (es_capital, distancia_capital, faccion_tiene_gran_fundicion) = self.exterior_de_capital(id, nivel_faccion);
         let (maravilla_desbloqueada, estatuas_permitidas) = self.prestigio_para_obras(self.estado.asentamientos[&id].faccion);
         let residentes = self.residentes_en(id);
+        let valor_guarnicion = self.valor_guarnicion(id);
         let cupo_para_recuperar = self.cupo_para_recuperar(id, nivel_faccion);
         // La mejor fertilidad de su zona real: la comparten todas sus Granjas.
         let fertilidad = self.fertilidad_de_zona(id)?;
@@ -294,10 +302,9 @@ impl Nucleo {
                 felicidad_extra: extra.0,
                 nobleza_extra: extra.1,
                 recaudacion_extra: if a.ocupada_hasta.is_some() { reglas.economia.combate.ocupacion.factor_recaudacion } else { FACTOR_EXTRA },
-                // orden público: lo rellena el encargo C
-                ocupacion_conquista: false,
-                aedas_residentes: 0,
-                valor_guarnicion: 0,
+                ocupacion_conquista: a.conquistada_hasta.is_some_and(|h| t < h),
+                aedas_residentes: residentes,
+                valor_guarnicion,
                 cupo_para_recuperar,
             };
             let r = f(&mut a.economia, &mut x);
