@@ -110,6 +110,16 @@ impl Avanzada {
         self.estado == Estado::Operativa
     }
 
+    /// ¿La ocupan los rebeldes (Orden_Publico §10)? Sigue siendo suya y paga mantenimiento, pero pierde sus funciones.
+    pub fn ocupada(&self) -> bool {
+        matches!(self.incidente, Some(Incidente::Ocupacion { .. }))
+    }
+
+    /// Operativa y sin ocupación: la que da visión, deja entrar, guarnecer, repostar y depositar, se mejora y repone su guarnición de serie.
+    pub fn funciona(&self) -> bool {
+        self.operativa() && !self.ocupada()
+    }
+
     /// Las ruinas de una avanzada que no es de nadie: la madre desapareció y es una ciudadela.
     pub fn en_ruinas(&self) -> bool {
         matches!(self.estado, Estado::EnRuinas { .. })
@@ -202,6 +212,8 @@ pub enum ErrorAvanzada {
     NoEstaPendiente,
     /// Lo que se ofrece no sirve a lo que falta.
     NadaQueEntregar,
+    /// La ocupan los rebeldes: no se mejora (Orden_Publico §10).
+    Ocupada,
     /// La ciudadela no se destruye a mano.
     NoSeDestruyeALaMano,
     /// El sitio cae sobre la ciudad de la plaza madre.
@@ -266,6 +278,9 @@ impl Asentamiento {
     pub fn mejorar_avanzada(&mut self, r: &Reglas, id: u64, ev: &mut Vec<Evento>) -> Result<(), ErrorAvanzada> {
         let nivel = self.nivel_actual();
         let a = self.avanzadas.iter_mut().find(|a| a.id == id).ok_or(ErrorAvanzada::NoExiste)?;
+        if a.ocupada() {
+            return Err(ErrorAvanzada::Ocupada);
+        }
         let siguiente = a.etapa.siguiente().filter(|_| a.operativa()).ok_or(ErrorAvanzada::NoMejorable)?;
         if a.obra.is_some() {
             return Err(ErrorAvanzada::YaHayObra);
@@ -603,6 +618,22 @@ mod pruebas {
         assert_eq!(a.elementos_de_mapa_activos(), 1, "una en ruinas no funciona: no cuenta");
         let sin = madre(&r, 2).coste_mantenimiento(&r, 0);
         assert_ne!(a.coste_mantenimiento(&r, 0), sin, "la operativa sube el mantenimiento");
+    }
+
+    #[test]
+    fn una_atalaya_ocupada_sigue_pagando_mantenimiento_pero_no_funciona_ni_se_mejora() {
+        let r = Reglas::cargar();
+        let mut a = madre(&r, 2);
+        marcar(&mut a, &r, 1).unwrap();
+        (a.avanzadas[0].estado, a.avanzadas[0].obra) = (Estado::Operativa, None);
+        let libre = a.coste_mantenimiento(&r, 0);
+        a.avanzadas[0].incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
+        let v = a.avanzada(1).unwrap();
+        assert_eq!((v.operativa(), v.ocupada(), v.funciona()), (true, true, false));
+        assert_eq!((a.elementos_de_mapa_activos(), a.coste_mantenimiento(&r, 0)), (1, libre), "sigue contando como suya");
+        assert_eq!(a.mejorar_avanzada(&r, 1, &mut vec![]), Err(ErrorAvanzada::Ocupada));
+        a.avanzadas[0].incidente = None;
+        a.mejorar_avanzada(&r, 1, &mut vec![]).unwrap();
     }
 
     #[test]

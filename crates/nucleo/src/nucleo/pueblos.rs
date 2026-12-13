@@ -312,6 +312,9 @@ impl Nucleo {
                 if !pu.activo() {
                     return Err(rechazo(rechazos::PUEBLO_NO_ESTA_ACTIVO, "el pueblo aún no está levantado".into()));
                 }
+                if pu.ocupado() {
+                    return Err(rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "los rebeldes ocupan el pueblo: no se le repone el carro".into()));
+                }
                 if pu.carro.is_some() {
                     return Err(rechazo(rechazos::PUEBLO_YA_TIENE_CARRO, "el pueblo ya tiene carro: solo se repone si no tiene ninguno".into()));
                 }
@@ -494,7 +497,7 @@ impl Nucleo {
     /// cuanto la madre puede pagarlo. Mientras haya una batalla sobre el pueblo o sobre la madre, espera.
     pub(super) fn reponer_carros(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
-        let sin_carro: Vec<u64> = a.economia.pueblos.iter().filter(|p| p.activo() && p.carro.is_none()).map(|p| p.id).collect();
+        let sin_carro: Vec<u64> = a.economia.pueblos.iter().filter(|p| p.activo() && !p.ocupado() && p.carro.is_none()).map(|p| p.id).collect();
         if sin_carro.is_empty() || self.batalla_sobre(Ubicacion::Asentamiento(id32(plaza))).is_some() {
             return;
         }
@@ -521,7 +524,7 @@ impl Nucleo {
     pub(super) fn salir_acarreo(&mut self, plaza: u64, pueblo: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
         let Some(pu) = a.economia.pueblo(pueblo) else { return };
-        let Some(carro) = pu.carro else { return };
+        let Some(carro) = pu.carro.filter(|_| !pu.ocupado()) else { return };
         let flota = self.estado.reglas.economia.comercio.flota.clone();
         let datos = &self.estado.reglas.economia.datos;
         let Some(c) = self.estado.comercio.caravana(carro) else { return };

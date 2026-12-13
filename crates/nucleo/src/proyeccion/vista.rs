@@ -250,7 +250,7 @@ impl<'n> Mirada<'n> {
         let mut ojos: Vec<Ojo> = miran.into_iter().filter(|&i| de_todas.en_el_mapa[i]).map(|i| (columnas[i].1, n.radio_de_vista(columnas[i].0))).collect();
         for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion)) {
             ojos.push((a.posicion, a.radio));
-            ojos.extend(a.economia.avanzadas.iter().filter(|v| v.operativa()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
+            ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
         }
         // Las Miradas abiertas de la Facción y de sus aliados: ven, pero lo que ven no se explora (no entran en `celdas`).
         let prestados = ojos.len();
@@ -797,6 +797,7 @@ impl<'n> Mirada<'n> {
             let nodo = p.nodo().map(ids::nodo).unwrap_or_default();
             let rebano = p.rebano.as_ref().map(|r| (r.especie.clone(), r.cabezas));
             let nombre = p.nombre.clone();
+            let incidente = propios::incidente(p.incidente);
             // La cría sube las cabezas sin cambiar la versión del pueblo: las cabezas enteras van en el sello, así que el rebaño vuelve a viajar cuando cambia.
             let sello = Sello(version, rebano.as_ref().map_or(0, |r| r.1 / 1_000));
             return vec![visible(pb::TipoEntidad::Pueblo, pid, sello, move || {
@@ -812,6 +813,7 @@ impl<'n> Mirada<'n> {
                     rebano_especie: rebano.as_ref().map(|r| r.0.clone()),
                     rebano_cabezas: rebano.as_ref().map(|r| r.1),
                     nombre: nombre.clone(),
+                    incidente: incidente.clone(),
                     ..Default::default()
                 }))
             })];
@@ -836,6 +838,7 @@ impl<'n> Mirada<'n> {
                 _ => None,
             };
             let madre_id = madre_id.clone();
+            let incidente = propios::incidente(x.incidente);
             v.push(visible(pb::TipoEntidad::Avanzada, vid, Sello(version, i64::from(estilo.is_some())), move || {
                 Some(Cuerpo::Avanzada(pb::Avanzada {
                     id: ids::avanzada(vid),
@@ -848,6 +851,7 @@ impl<'n> Mirada<'n> {
                     invulnerable_hasta_ms: invulnerable,
                     batalla_id: propios::batalla_sobre(n, Ubicacion::Avanzada(vid)),
                     estilo_epoca_madre: estilo,
+                    incidente: incidente.clone(),
                     ..Default::default()
                 }))
             }));
@@ -936,6 +940,7 @@ pub fn pueblo_desde_dentro(n: &Nucleo, madre: u64, pid: u64, de_su_faccion: bool
             rebano_especie: p.rebano.as_ref().map(|r| r.especie.clone()),
             rebano_cabezas: p.rebano.as_ref().map(|r| r.cabezas),
             nombre: p.nombre.clone(),
+            incidente: propios::incidente(p.incidente),
             ..Default::default()
         }
     };

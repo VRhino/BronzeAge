@@ -68,6 +68,7 @@ fn rechazo_de_avanzada(e: ErrorAvanzada) -> (&'static str, &'static str) {
         ErrorAvanzada::YaHayObra => (AVANZADA_YA_HAY_OBRA, "la avanzada ya tiene una obra en marcha"),
         ErrorAvanzada::NoEstaPendiente => (AVANZADA_NO_ESTA_PENDIENTE, "la obra no está pendiente de materiales"),
         ErrorAvanzada::NadaQueEntregar => (AVANZADA_NADA_QUE_ENTREGAR, "la columna no lleva nada que la obra necesite"),
+        ErrorAvanzada::Ocupada => (ORDEN_ESTRUCTURA_OCUPADA, "la ocupan los rebeldes: no se mejora"),
         ErrorAvanzada::NoSeDestruyeALaMano => (AVANZADA_CIUDADELA_NO_SE_DESTRUYE, "una ciudadela no se destruye a mano"),
         ErrorAvanzada::DentroDelAsentamiento => (AVANZADA_DENTRO_DEL_ASENTAMIENTO, "una avanzada no se coloca sobre la ciudad de la plaza madre"),
         ErrorAvanzada::PisaOtroElemento => (AVANZADA_PISA_OTRO_ELEMENTO, "el sitio pisa otro elemento del mapa (una avanzada, un pueblo o un campamento)"),
@@ -254,10 +255,12 @@ impl Nucleo {
     pub(super) fn repone_avanzada(&mut self, entidad: u64, t: Instante) {
         let id = id_de_entidad(entidad);
         let cr = self.estado.reglas.economia.combate.clone();
+        let ocupada = self.avanzada(id).is_some_and(|(_, v)| v.ocupada());
         let Some(g) = self.estado.combate.avanzadas.get_mut(&id).filter(|g| g.repone_en == Some(t)) else { return };
         g.repone_en = None;
         self.tr.tocar(Clase::Avanzada, id);
-        if !regla::reponer(&cr, &mut g.escuadras) {
+        // Ocupada por los rebeldes no vuelve nadie (Orden_Publico §10): la cita pasa al intervalo siguiente hasta que se libere.
+        if ocupada || !regla::reponer(&cr, &mut g.escuadras) {
             let en = regla::reposicion_en(&cr, &g.escuadras, t);
             return self.programar_soldado_de_avanzada(id, en);
         }
@@ -436,6 +439,9 @@ impl Nucleo {
                 if !av.operativa() {
                     return Err(rechazo(rechazos::AVANZADA_NO_OPERATIVA, "en ruinas o en obra no funciona nada, ni el reabastecimiento".into()));
                 }
+                if av.ocupada() {
+                    return Err(rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "la ocupan los rebeldes: no abre su almacén".into()));
+                }
                 if av.almacen.capacidad(Recurso::Trigo) == 0 {
                     return Err(rechazo(rechazos::AVANZADA_SIN_ALMACEN, "una atalaya no tiene almacén".into()));
                 }
@@ -473,6 +479,9 @@ impl Nucleo {
                 }
                 if !av.operativa() {
                     return Err(rechazo(rechazos::AVANZADA_NO_OPERATIVA, "en ruinas o en obra no funciona nada, ni el almacén".into()));
+                }
+                if av.ocupada() {
+                    return Err(rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "la ocupan los rebeldes: no abre su almacén".into()));
                 }
                 if av.almacen.capacidad(*recurso) == 0 {
                     return Err(rechazo(rechazos::AVANZADA_SIN_ALMACEN, "una atalaya no tiene almacén".into()));
@@ -600,6 +609,9 @@ impl Nucleo {
         if !av.operativa() {
             return Err(rechazo(rechazos::AVANZADA_NO_OPERATIVA, "solo se guarnece una avanzada operativa".into()));
         }
+        if av.ocupada() {
+            return Err(rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "la ocupan los rebeldes: no se guarnece".into()));
+        }
         let h = &self.heroe(heroe).expect("existe").heroe;
         if !self.reside_como_miembro(heroe, madre as u32) && !self.guarda_la_avanzada(heroe, avanzada) {
             return Err(rechazo(rechazos::AVANZADA_NO_RESIDES, "solo los héroes residentes de la plaza madre, o un mercenario con la orden de guardarla, guarnecen sus avanzadas".into()));
@@ -648,6 +660,9 @@ impl Nucleo {
         let posicion = av.posicion;
         self.autorizar_heroe(p, heroe, false)?;
         let (cid, _) = self.columna_en_avanzada(p, t, heroe, avanzada, posicion)?;
+        if av.ocupada() {
+            return Err(rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "la ocupan los rebeldes: no se retira de ella".into()));
+        }
         if escuadras.is_empty() {
             return Err(rechazo(rechazos::SALIDA_SIN_ESCUADRAS, "hay que recoger al menos una escuadra".into()));
         }

@@ -64,6 +64,9 @@ impl Nucleo {
         if para_entrar && !pu.activo() {
             return Err(Respuesta::rechazo(rechazos::PUEBLO_NO_ESTA_ACTIVO, "el pueblo aún es una obra: no tiene puerta", v));
         }
+        if para_entrar && pu.ocupado() {
+            return Err(Respuesta::rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "los rebeldes ocupan el pueblo: no se entra", v));
+        }
         let puerta = self.posicion_de_pueblo(pueblo).ok_or_else(|| Respuesta::rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado", v))?;
         Ok(Sitio { lugar: Ubicacion::Pueblo(pueblo), id: pueblo, madre, puerta })
     }
@@ -76,6 +79,9 @@ impl Nucleo {
         };
         if para_entrar && !av.operativa() {
             return Err(Respuesta::rechazo(rechazos::AVANZADA_NO_OPERATIVA, "en obra o en ruinas no funciona nada, ni la puerta", v));
+        }
+        if para_entrar && av.ocupada() {
+            return Err(Respuesta::rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "los rebeldes ocupan la atalaya: no se entra", v));
         }
         Ok(Sitio { lugar: Ubicacion::Avanzada(avanzada), id: avanzada, madre, puerta: av.posicion })
     }
