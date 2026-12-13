@@ -16,7 +16,7 @@ La participación **se acumula para siempre**: no caduca ni se reinicia. Se suma
 |---|---|---|---|
 | Defender una plaza en un asedio con combate | esa plaza | cada héroe del bando defensor que combatió | `defensa` |
 | Defender un pueblo o una aldea en un saqueo con combate | la plaza madre | cada héroe que lo defendía dentro y combatió | `defensa` |
-| Defender una caravana comercial: de un ejército que la asalta (su escolta cedida, con números; el bando defensor, en Unity) o de los bandidos que la acosan (su escolta cedida o, si va adjunta, los héroes de la columna que la lleva) | la plaza de origen de la caravana | cada héroe que la defendió | `defensa` |
+| Defender una caravana comercial: de un ejército que la asalta (su escolta cedida, con números; el bando defensor, en Unity) o de los bandidos que la saquean (su escolta cedida o, si va adjunta, los héroes de la columna que la lleva) | la plaza de origen de la caravana | cada héroe que la defendió | `defensa` |
 | Ganar una batalla de cualquier tipo: entre columnas, asedio, saqueo de pueblo, ataque a una avanzada, asalto a una caravana, campamento de bandidos destruido (con números o en Unity) | la plaza donde reside el héroe | cada héroe del bando ganador que combatió | `batallaGanada` |
 | Reclamar una misión del tablón de la plaza (mecánica 55, Misiones_Recurrentes §5) | esa plaza | la individual, quien la cumplió; la grupal, a partes iguales entre quienes aportaron | la `participacion` de la misión |
 | Reclamar una misión única de la plaza, A1-A11 (recompensas flexibles, 2026-11-01, Misiones §4.2) | esa plaza | quien la reclama; nadie si la reclama la administración sin héroe | la `participacion` de la misión (10 en el catálogo inicial) |
@@ -24,7 +24,7 @@ La participación **se acumula para siempre**: no caduca ni se reinicia. Se suma
 - La participación de una misión es su recompensa fija en las de plaza: en la grupal se reparte con división entera (el resto se pierde) y no cuenta a los mercenarios contratados. Reclamar da todo o nada: si la recompensa se rechaza, no se apunta nada.
 - Un héroe sin residencia en una plaza (residente de un campamento) no suma por la batalla ganada: no tiene a qué plaza apuntarlo.
 - **Defender y ganar suman los dos** (decisión de implementación del 2026-10-28): quien defiende su plaza y gana se lleva `defensa` en esa plaza y `batallaGanada` en la suya.
-- El acoso de los bandidos no es una batalla: da `defensa`, nunca `batallaGanada` (como en las misiones, donde no cuenta como batalla).
+- El saqueo de los bandidos no es una batalla: da `defensa`, nunca `batallaGanada` (como en las misiones, donde no cuenta como batalla).
 - Un asedio, un saqueo o un ataque a una avanzada **sin combate** (cae sin defensores) no da nada a nadie.
 - La caravana que defienden los carreteros sola (sin escolta ni columna) no da nada: no hay héroe.
 

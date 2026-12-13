@@ -534,7 +534,7 @@ fn la_foto_con_una_persecucion_viva_conserva_la_presa_los_informes_las_relacione
     let mut n = nucleo(40, 5);
     let (p, q) = persecucion_viva(&mut n);
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN84");
+    assert_eq!(&bytes[..5], b"BAN85");
     let vuelta = nucleo::Estado::deserializar(&bytes, &comun::reglas(), "hash-de-prueba").expect("deserializa");
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.ejercitos[&p].persiguiendo, Some(q));
@@ -686,8 +686,8 @@ fn una_plaza_ajena_es_una_cosa_fija_del_espacio_y_una_columna_hostil_que_llega_d
     let bandidos = n.campamentos_de_bandidos().count();
     assert_eq!(n.cosas_en_el_espacio(), bandidos);
     let plaza = fundar(&mut n, 0, "ana", 1, p);
-    // La columna que fundó entra en la plaza (Fundacion_Y_Refundacion §5.5): solo la plaza se suma al espacio.
-    assert_eq!(n.cosas_en_el_espacio(), bandidos + 1);
+    // La columna que fundó entra en la plaza (Fundacion_Y_Refundacion §5.5): se suman la plaza y sus tres campamentos fundacionales.
+    assert_eq!(n.cosas_en_el_espacio(), bandidos + 1 + 3);
     // Una de la propia Facción pasa por la puerta sin dejar nada; una hostil, sí.
     let amiga = columna_cerca_de(&mut n, p, 1, "gus");
     let hostil = columna_cerca_de(&mut n, p, 2, "beto");

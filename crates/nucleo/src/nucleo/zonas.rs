@@ -611,6 +611,7 @@ impl Nucleo {
         self.proteger_al_fundar(id, t);
         self.programar_minuto(id, t + base::MS_POR_MINUTO);
         self.programar_bandidos_de_plaza(id, t);
+        self.fundacionales_de(id, t);
         self.gastar_fundacion(caravana);
         self.tr.tocar(Clase::Ejercito, ejercito);
         // Pasan a residir en ella (dejan la plaza o el campamento donde vivieran; su campamento se traslada con ellos) los que no tenían plaza y los que dijeron que sí, y la mudanza abre

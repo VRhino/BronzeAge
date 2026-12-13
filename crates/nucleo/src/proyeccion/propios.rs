@@ -664,6 +664,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
             })
             .collect(),
         capacidad: Some(n.capacidad_de_caravana(c)),
+        protegida_hasta_ms: c.protegida_hasta,
         reservada_manual: c.reservada_manual,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,
@@ -1284,11 +1285,22 @@ pub fn campamento_bandidos(n: &Nucleo, b: &crate::estado_combate::CampamentoBand
         version: n.version_de(Clase::Bandidos, b.id),
         posicion: Some(punto(b.posicion)),
         bosque_id: b.bosque.map(|x| format!("bosque-{x}")).unwrap_or_default(),
-        asentamiento_id: if let OrigenBandidos::Plaza(a) = b.origen { Some(ids::asentamiento(a)) } else { None },
+        asentamiento_id: if let OrigenBandidos::Plaza(a) | OrigenBandidos::Fundacional(a) | OrigenBandidos::Descontento(a) = b.origen { Some(ids::asentamiento(a)) } else { None },
         campamento_mercenarios_id: if let OrigenBandidos::Anillo(c) = b.origen { Some(ids::campamento(c)) } else { None },
         veta_id: if let OrigenBandidos::Veta(v) = b.origen { Some(format!("veta-{v}")) } else { None },
         nivel: u32::from(b.nivel),
         poder: (combate::bandidos::nivel_de(r, b.nivel).poder / 1000).max(0) as u32,
+        origen: origen_de_campamento(b.origen) as i32,
+    }
+}
+
+/// El origen de un campamento en el contrato: solo los interiores se distinguen.
+pub(super) fn origen_de_campamento(origen: crate::estado_combate::OrigenBandidos) -> pb::OrigenCampamento {
+    use crate::estado_combate::OrigenBandidos;
+    match origen {
+        OrigenBandidos::Fundacional(_) => pb::OrigenCampamento::OrigenFundacional,
+        OrigenBandidos::Descontento(_) => pb::OrigenCampamento::OrigenDescontento,
+        _ => pb::OrigenCampamento::NoEspecificado,
     }
 }
 

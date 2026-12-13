@@ -776,6 +776,40 @@ fn hasta_que_el_carro_vaya_cargado(e: &mut Escenario, pueblo: u64) -> u64 {
     carro
 }
 
+/// Orden_Publico §8.1: valen todas las caravanas, también el carro de acarreo de un pueblo. Un fundacional de la madre (sin su espera de 24 h) cruza el camino del carro dentro de la
+/// zona y le roba el 15 % de cada recurso (la técnica de `combate.rs`: se pone a mano en un punto del camino y se agenda el cruce); el carro sigue y queda protegido.
+#[test]
+fn el_carro_de_acarreo_de_un_pueblo_tambien_es_saqueado() {
+    let m = con_mundo!();
+    // Sin la espera de 24 h del fundacional: en un día sin cuidar la plaza se arruina.
+    let mut arr = arranque(m, 7);
+    Arc::make_mut(&mut arr.reglas.economia.datos).orden.saqueo.fundacional_inactivo = 0;
+    let mut e = montar_con(Nucleo::nuevo(arr), m, 2);
+    let (plaza, pueblo) = (e.plaza, e.pueblo_levantado());
+    let carro = hasta_que_el_carro_vaya_cargado(&mut e, pueblo);
+    let antes = e.n.caravana(carro).unwrap().contenido.clone();
+    assert!(!antes.is_empty() && e.n.caravana(carro).unwrap().tipo == comercio::caravana::TipoCaravana::Acarreo);
+    let plan = e.n.caravana(carro).unwrap().plan.clone().unwrap();
+    let t = e.n.ahora() + 30_000;
+    let donde = plan.posicion_en(t).expect("el carro sigue en camino");
+    let id = e.n.campamentos_de_bandidos().find(|c| c.origen == nucleo::OrigenBandidos::Fundacional(plaza)).expect("la plaza fundó con campamentos").id;
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        s.combate.bandidos.get_mut(&id).unwrap().posicion = donde;
+        let (campamento, caravana) = (nucleo::entidad_bandidos(id), nucleo::entidad_caravana(carro));
+        let otra_generacion = s.generaciones.actual(caravana);
+        s.cola.programar(t, nucleo::PRIO_BANDIDOS, s.generaciones.clave(campamento), nucleo::Carga::Encuentro { otra: caravana, otra_generacion });
+    });
+    e.n = n;
+    let version = e.n.version();
+    e.n.avanzar_hasta(t + 40_000);
+    let saqueos: Vec<_> = e.n.cambios_desde(version).unwrap().flat_map(|c| c.eventos.iter()).filter(|h| h.codigo == "bandidos.caravana_saqueada").collect();
+    assert_eq!(saqueos.len(), 1, "{saqueos:?}");
+    assert_eq!((saqueos[0].dato("caravana"), saqueos[0].dato("directo")), (Some(carro as i64), Some(1)));
+    let k = e.n.caravana(carro).expect("el carro no se pierde");
+    let esperado: std::collections::BTreeMap<_, _> = antes.iter().map(|(&r, &n)| (r, n - (n * 15 / 100) / 1_000 * 1_000)).filter(|&(_, n)| n > 0).collect();
+    assert_eq!((&k.contenido, k.protegida_hasta), (&esperado, Some(t + 30_000 + 60 * MIN)));
+}
+
 #[test]
 fn la_ruta_del_carro_se_traza_una_vez_al_levantarse_entra_en_la_red_y_se_olvida_con_el_pueblo() {
     let m = con_mundo!();
@@ -1431,7 +1465,7 @@ fn una_foto_con_un_heroe_dentro_de_un_pueblo_se_recupera_y_la_anterior_se_rechaz
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 10_000 });
     e.ok("neu", Comando::EntrarEnPueblo { pueblo, heroe: h });
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN84");
+    assert_eq!(&bytes[..5], b"BAN85");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Pueblo(pueblo));
     assert_eq!(vuelta.nodos_reclamados.get(&e.cobre), Some(&e.plaza), "el nodo del pueblo se vuelve a reclamar al leer la foto");

@@ -411,7 +411,7 @@ Decisión del autor del 2026-12-07 (Peticiones del playtest, §7). Un mercenario
 - **Comida.** Comen de los víveres de su propia columna.
 - **Conquista.** Si la plaza del origen cambia de dueño, los mercenarios de sus caravanas salen al mapa donde estén (sin su orden de escoltarla) y no pasan al conquistador; y al salir «en la plaza» solo entran en ella si su puerta les deja pasar, si no salen al mapa.
 - **Sin enganchar.** Una caravana con mercenarios dentro no se engancha a un ejército (`caravana.con_mercenarios`).
-- **Combate.** La escolta de tropa y los mercenarios defienden juntos, en el mismo combate numérico y en la misma batalla de Unity (el ticket lleva sus héroes con su tropa y sus columnas en el bloqueo). Una caravana con mercenarios cuenta como escoltada por héroe para el acoso de bandidos. `escoltaLlegada` y la Campaña cuentan como siempre (quien tiene `guardar` de ella al llegar).
+- **Combate.** La escolta de tropa y los mercenarios defienden juntos, en el mismo combate numérico y en la misma batalla de Unity (el ticket lleva sus héroes con su tropa y sus columnas en el bloqueo). Una caravana con mercenarios cuenta como escoltada por héroe para el saqueo de bandidos (con la orden de guardarla, su tropa es la escolta que se mide con el campamento: [`Orden_Publico.md`](Orden_Publico.md) §7.3). `escoltaLlegada` y la Campaña cuentan como siempre (quien tiene `guardar` de ella al llegar).
 - **Rechazos nuevos.** `caravana.con_mercenarios`, `mercenario.no_esta_presente`, `mercenario.ya_va_en_caravana`, `mercenario.no_va_en_la_caravana`.
 - **Hechos.** `mercenarios.entra_en_caravana` y `mercenarios.sale_de_caravana` (`enLaPlaza`).
 
@@ -461,7 +461,7 @@ El renombre es la experiencia propia del mercenario, aparte del nivel del héroe
 |---|---|
 | Termina un temporal sin despido | el del plazo (`plazos[].renombre`), sumado por cada plazo firmado o prorrogado |
 | Gana el ataque de su orden `atacar` a unos bandidos | `renombre.atacar` por nivel del campamento (`bandidosPorNivel`) |
-| Defiende el objetivo de su `guardar` en una batalla que el atacante no gana, o, **sin orden y dentro de su plaza (disponible, desde el 2026-12-12)**, esa plaza como si la guardara (también el acoso de bandidos a la caravana que guarda). Desde el 2026-11-29 (decisión del autor), en campo abierto la caravana adjunta al ejército en que va cuenta como atacada con él, y la escolta cedida que defiende su caravana da este renombre a su dueño también con Unity, como con números | `renombre.defensaGanada` |
+| Defiende el objetivo de su `guardar` en una batalla que el atacante no gana, o, **sin orden y dentro de su plaza (disponible, desde el 2026-12-12)**, esa plaza como si la guardara (también el saqueo de bandidos a la caravana que guarda). Desde el 2026-11-29 (decisión del autor), en campo abierto la caravana adjunta al ejército en que va cuenta como atacada con él, y la escolta cedida que defiende su caravana da este renombre a su dueño también con Unity, como con números | `renombre.defensaGanada` |
 | Llega a destino una caravana que guardaba yendo en su escolta cedida (entrega, acarreo o la parada de destino de un encargo; volver a casa no cuenta) | `renombre.escoltaLlegada` |
 | Cada grado nuevo de una medalla | `renombre.gradoMedalla` |
 
@@ -513,7 +513,7 @@ El **Mando** es la carrera del héroe jugador que lleva un Séquito (§3.4), de 
 |---|---:|
 | Batalla contra otra Facción | `batalla` (+ `victoriaBatalla` si gana su bando) |
 | Asedio (la batalla es contra una plaza) | `asedio` (+ `victoriaAsedio`); no suma la de batalla |
-| Batalla contra bandidos (un campamento, o su emboscada o su acoso a una caravana) | `bandidos` (+ `victoriaBandidos`) |
+| Batalla contra bandidos (un campamento, o su emboscada o su saqueo a una caravana) | `bandidos` (+ `victoriaBandidos`) |
 | Defensa efectiva: defender con `guardar` lo atacado (o, disponible, su plaza) y no perder | `defensa`, además de la de la batalla |
 | Escolta que llega a destino con `guardar` de su caravana | `escolta` |
 | Entrenar, moverse, dar órdenes, contratar o estar desconectado | 0 |

@@ -1,7 +1,7 @@
 # Orden Público — diseño consolidado (v2.4, al día el 13-12)
 
 
-**Fase 1 implementada el 2026-12-13** (medidor, factores sin incidentes, efectos en producción y demografía, límite al conquistar, contrato y avisos de cambio de estado; núcleo 0.106.0, contrato 0.65.0, foto BAN84): lo implementado vive en `Docs/Mechanics/Orden_Publico.md`. Este documento sigue hasta que estén todas las fases.
+**Fase 1 implementada el 2026-12-13** (medidor, factores sin incidentes, efectos en producción y demografía, límite al conquistar, contrato y avisos de cambio de estado; núcleo 0.106.0, contrato 0.65.0, foto BAN84). **Fase 2 implementada el 2026-12-13** (campamentos interiores, fundacionales y de descontento, y saqueo de caravanas, que sustituye al acoso). Lo implementado vive en `Docs/Mechanics/Orden_Publico.md`. Este documento sigue hasta que estén todas las fases (faltan resistencia, ocupación, levantamiento y plaza tomada).
 **Estado:** diseño aprobado por el autor (v2.3 el 10-12-2026; decisiones de la revisión técnica el 12-12-2026); pendiente de implementación y balance.
 **Base:** v2.3 revisada contra main b1ac73c (10-12), puesta al día contra main 75bf95c (12-12: núcleo 0.99.0, contrato 0.58.0, foto BAN79) y otra vez contra main dae4c26 (13-12: núcleo 0.105.0, contrato 0.64.0, foto BAN83). Las referencias [C] proceden de esas revisiones (`Public_Order_System_v2.3_revision_motor_2026-12-12.md`). [P] identifica propuestas técnicas pendientes de verificar; los parámetros de diseño aprobados siguen sujetos a calibración. [D] indica diseño o inferencia.
 **Alcance:** documento autocontenido que sustituye a la v2.3. No requiere migración de partidas. Conquest y BotsBrain actuales no se han verificado.

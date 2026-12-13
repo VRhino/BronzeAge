@@ -22,6 +22,7 @@ const ETIQUETA_ANILLO: u64 = 11 * ETIQUETA;
 const ETIQUETA_GUARNICION: u64 = 12 * ETIQUETA;
 const ETIQUETA_AVANZADA: u64 = 14 * ETIQUETA;
 const ETIQUETA_OBRA_DE_AVANZADA: u64 = 15 * ETIQUETA;
+const ETIQUETA_DESCONTENTO: u64 = 18 * ETIQUETA;
 
 /// Clave de entidad (de generación, de cola y de la rejilla de encuentros) de un campamento de bandidos.
 pub fn entidad_bandidos(id: u64) -> u64 {
@@ -60,6 +61,11 @@ pub fn es_entidad_avanzada(entidad: u64) -> bool {
     entidad & !(ETIQUETA - 1) == ETIQUETA_AVANZADA
 }
 
+/// Clave de entidad de las citas de los campamentos de descontento de una plaza (aparición y dispersión): propia, para que no la cancele la oleada de los exteriores.
+pub fn entidad_descontento(plaza: u64) -> u64 {
+    ETIQUETA_DESCONTENTO | plaza
+}
+
 /// De dónde sale un campamento de bandidos (Generacion_Del_Mundo §13).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OrigenBandidos {
@@ -71,6 +77,10 @@ pub enum OrigenBandidos {
     Veta(u32),
     /// El que la administración coloca (escenarios y pruebas); no reaparece.
     Admin,
+    /// Uno de los tres de nivel 1 que una plaza recibe dentro de su zona al fundarse (Orden_Publico §7.1); solo actúa dentro de ella y no reaparece.
+    Fundacional(u64),
+    /// El que aparece dentro de la zona de la plaza por su descontento (Orden_Publico §7.2); solo actúa dentro de ella y no reaparece.
+    Descontento(u64),
 }
 
 /// Un campamento de bandidos: una entidad fija del mapa.
@@ -83,6 +93,8 @@ pub struct CampamentoBandidos {
     pub origen: OrigenBandidos,
     /// El bosque (índice del artefacto) sobre el que está, si lo hay: no se pone otro campamento encima.
     pub bosque: Option<u32>,
+    /// Cuándo resolvió su último saqueo (Orden_Publico §8.4): de ahí cuenta su intervalo mínimo.
+    pub ultimo_saqueo: Option<Instante>,
 }
 
 /// La guarnición de serie de un pueblo: los mineros sin dueño. Nace completa la primera vez que se la necesita y se repone gratis al cabo del
@@ -107,6 +119,19 @@ pub struct GuarnicionDeAvanzada {
     pub repone_en: Option<Instante>,
 }
 
+/// Los plazos de los campamentos de descontento de una plaza (Orden_Publico §7.3 y §7.4). Existe mientras la plaza admita alguno o le quede alguno por dispersar.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlazosDeDescontento {
+    /// Desde cuándo corre el intervalo de aparición: la última aparición, la entrada en el tramo con campamentos o la última destrucción con el tope lleno. `None` sin tramo (orden ≥ −10).
+    pub ancla: Option<Instante>,
+    /// Hasta cuándo no se reintenta tras no encontrar sitio.
+    pub reintento_en: Option<Instante>,
+    /// Cuándo vence la cita de la próxima aparición (`ancla` más el intervalo del tramo, o el reintento); `None` con el tope lleno.
+    pub aparece_en: Option<Instante>,
+    /// Cuándo vence la cita de la próxima dispersión; `None` si no sobra ninguno.
+    pub dispersa_en: Option<Instante>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EstadoCombate {
     /// Los campamentos de bandidos vivos, por id ascendente.
@@ -117,6 +142,8 @@ pub struct EstadoCombate {
     pub reaparecen: BTreeMap<u64, Instante>,
     /// Campamento de mercenarios (índice) → desde cuándo puede aparecer otro en su anillo (`CampamentoMercenarios.bandidosEn`).
     pub anillos: BTreeMap<u32, Instante>,
+    /// Plaza → los plazos de sus campamentos de descontento.
+    pub descontento: BTreeMap<u64, PlazosDeDescontento>,
     /// Pueblo → su guarnición de serie, la que ya se necesitó alguna vez.
     pub guarniciones: BTreeMap<u64, GuarnicionDePueblo>,
     /// Avanzada → su guarnición de serie y las tropas elegidas.
@@ -132,6 +159,6 @@ pub struct EstadoCombate {
 
 impl Default for EstadoCombate {
     fn default() -> Self {
-        Self { bandidos: BTreeMap::new(), siguiente_bandidos: 1, reaparecen: BTreeMap::new(), anillos: BTreeMap::new(), guarniciones: BTreeMap::new(), avanzadas: BTreeMap::new(), huerfanas: BTreeMap::new(), destruidos: BTreeMap::new(), encuentros: BTreeMap::new() }
+        Self { bandidos: BTreeMap::new(), siguiente_bandidos: 1, reaparecen: BTreeMap::new(), anillos: BTreeMap::new(), descontento: BTreeMap::new(), guarniciones: BTreeMap::new(), avanzadas: BTreeMap::new(), huerfanas: BTreeMap::new(), destruidos: BTreeMap::new(), encuentros: BTreeMap::new() }
     }
 }

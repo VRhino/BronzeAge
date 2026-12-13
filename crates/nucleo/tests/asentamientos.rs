@@ -546,8 +546,8 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     let de = |codigo: &str| hechos.iter().filter(|e| e.codigo == codigo).copied().collect::<Vec<_>>();
     assert_eq!(de("asentamiento.ruinas")[0].facciones, vec![1]);
     let disperso = de("bandidos.campamento_disperso");
-    // Sus diez campamentos de bandidos (`porPlaza`, 2026-11-02) se dispersan con ella.
-    let por_plaza = n.estado().reglas.economia.combate.bandidos.por_plaza as usize;
+    // Sus diez campamentos de bandidos (`porPlaza`, 2026-11-02) y los tres fundacionales (Orden_Publico §7.1) se dispersan con ella.
+    let por_plaza = n.estado().reglas.economia.combate.bandidos.por_plaza as usize + 3;
     assert!(disperso.len() == por_plaza && disperso.iter().all(|d| d.facciones == vec![1] && d.dato("asentamientoArruinado") == Some(id as i64)), "sus campamentos de bandidos se dispersan: {disperso:?}");
     let derrota = de("faccion.derrotada");
     assert!(derrota.len() == 1 && derrota[0].facciones == vec![1], "{derrota:?}");
@@ -1076,7 +1076,7 @@ fn las_citas_de_fin_viajan_en_la_foto_y_cambian_el_hash() {
     let reglas = Reglas::default();
     let base = estado_con_una_plaza();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN84");
+    assert_eq!(&bytes[..5], b"BAN85");
     let con = |carga: Carga, prioridad: u8, en: Instante| {
         let mut s = Estado::deserializar(&bytes, &reglas, "h").unwrap();
         let clave = s.generaciones.clave(1);
@@ -1275,6 +1275,7 @@ fn el_orden_publico_viaja_dentro_de_la_plaza_y_no_desde_fuera() {
     let o = nucleo::proyeccion::interior::asentamiento(&n, id).expect("existe").orden_publico.expect("dentro, el orden viaja");
     let eco = n.economia(id).unwrap();
     assert_eq!((o.efectivo, o.hacia, o.sin_tope_de_comida, o.estado.as_str()), (eco.orden.efectivo, 10_000, 10_000, "normalidad"));
+    assert_eq!(o.sin_incidentes, 10_000, "sin campamentos, igual que hacia");
     assert_eq!(o.factores.iter().map(|f| (f.id.as_str(), f.puntos)).collect::<Vec<_>>(), vec![("politica:presion_fiscal", -20_000)]);
     assert_eq!((o.guarnicion, o.guarnicion_requerida, o.factor_produccion, o.factor_demografico), (eco.orden.calculo.guarnicion, eco.orden.calculo.requerida, 1_000_000, 1_000_000));
     for quien in [Espectador::Heroe(None), Espectador::Heroe(Some(gobernador))] {

@@ -349,7 +349,7 @@ fn la_foto_lleva_a_los_mercenarios_de_la_caravana_y_su_ubicacion_sin_cambiar_la_
     e.hasta(|n| matches!(n.heroe(bot).unwrap().heroe.presencia.ubicacion, Ubicacion::Caravana(_)));
     let reglas = e.n.estado().reglas.clone();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN84");
+    assert_eq!(&bytes[..5], b"BAN85");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, &e.n.estado().mundo_hash.clone()).unwrap();
     assert_eq!(vuelta.comercio.caravana(k).unwrap().escolta_mercenarios, vec![bot]);
     assert_eq!(vuelta.militar.heroes[&bot].heroe.presencia.ubicacion, Ubicacion::Caravana(k));
@@ -391,8 +391,8 @@ fn una_caravana_con_mercenario_cuenta_como_escoltada_para_el_acoso_de_bandidos_y
     let (ini, fin) = (plan.inicio().unwrap(), plan.fin().unwrap());
     let donde = plan.posicion_en(ini + (fin - ini) * 4 / 10).unwrap();
     mc::ok(&mut e.n, "admin", Comando::ColocarBandidos { posicion: donde, nivel: 1 });
-    e.hasta(|n| !mc::hechos(n, "bandidos.caravana_interceptada").is_empty() || !mc::hechos(n, "bandidos.caravana_escapa").is_empty());
-    let hecho = mc::hechos(&e.n, "bandidos.caravana_interceptada").into_iter().chain(mc::hechos(&e.n, "bandidos.caravana_escapa")).next().unwrap();
+    e.hasta(|n| !mc::hechos(n, "bandidos.caravana_saqueada").is_empty() || !mc::hechos(n, "bandidos.saqueo_rechazado").is_empty());
+    let hecho = mc::hechos(&e.n, "bandidos.caravana_saqueada").into_iter().chain(mc::hechos(&e.n, "bandidos.saqueo_rechazado")).next().unwrap();
     let bajas = hecho.datos.iter().find(|(c, _)| *c == "bajasEscolta").map(|(_, v)| *v).unwrap();
     assert!(bajas > 0, "defendió su tropa: {hecho:?}");
 }

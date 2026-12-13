@@ -271,6 +271,8 @@ impl Nucleo {
             SucesoCombate::FinInvulnerabilidad => self.fin_de_invulnerabilidad(entidad, t),
             SucesoCombate::ReponeAvanzada => self.repone_avanzada(entidad, t),
             SucesoCombate::FinObraAvanzada => self.fin_de_obra_de_avanzada(entidad, t),
+            SucesoCombate::DescontentoAparece => self.descontento_aparece(id, t),
+            SucesoCombate::DescontentoDispersa => self.descontento_dispersa(id, t),
         }
     }
 

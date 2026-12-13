@@ -255,6 +255,7 @@ impl Nucleo {
         let (maravilla_desbloqueada, estatuas_permitidas) = self.prestigio_para_obras(self.estado.asentamientos[&id].faccion);
         let residentes = self.residentes_en(id);
         let valor_guarnicion = self.valor_guarnicion(id);
+        let campamentos = self.descontentos_de(id).count() as u32;
         let cupo_para_recuperar = self.cupo_para_recuperar(id, nivel_faccion);
         // La mejor fertilidad de su zona real: la comparten todas sus Granjas.
         let fertilidad = self.fertilidad_de_zona(id)?;
@@ -306,6 +307,7 @@ impl Nucleo {
                 ocupacion_conquista: a.conquistada_hasta.is_some_and(|h| t < h),
                 aedas_residentes: residentes,
                 valor_guarnicion,
+                campamentos,
                 cupo_para_recuperar,
             };
             let r = f(&mut a.economia, &mut x);
@@ -404,6 +406,8 @@ impl Nucleo {
             self.arruinar(id, t);
             return;
         }
+        // Su orden cambió en este paso (o por una conquista): los plazos de sus campamentos de descontento se ajustan.
+        self.sincronizar_descontento(id, t);
         for s in &sucesos {
             match s {
                 EventoEco::PuebloCompletado { id: pueblo } => self.dar_carro_a_pueblo(id, *pueblo, t),

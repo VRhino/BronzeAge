@@ -64,6 +64,7 @@ pub struct Reparto<'a> {
 /// |---|---|
 /// | campal | nadie de fuera |
 /// | persecución | solo columnas personales, de cualquier Facción, y `lado` obligatorio |
+/// | saqueo de caravana | hace falta Facción: solo **defensor**, la del defensor o aliada para batalla, desde el mapa; nadie ayuda a los bandidos |
 /// | caravana | hace falta Facción: **defensor** si es la del defensor o aliada para batalla; **atacante** si es la del atacante o, si su Rey lo admite, de cualquier otra que no sea del defensor ni aliada suya |
 /// | asedio, pueblo, avanzada | hace falta Facción: **defensor** si es la del defensor o aliada para batalla; **atacante** cualquier otra (la del atacante y los neutrales y enemigos del dueño) |
 ///
@@ -84,6 +85,14 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
                 return Err(ErrorUnion::NadieAyudaALosBandidos);
             }
             return if fuera { Ok(Lado::Atacante) } else { Err(ErrorUnion::HayQueEstarFuera) };
+        }
+        // Los bandidos de un saqueo no los ayuda nadie; a la caravana la defienden desde el mapa su Facción y las aliadas (como en una caravana).
+        Contexto::SaqueoCaravana { .. } => {
+            let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
+            if !rep.defensor.is_some_and(|d| d == f || (rep.aliadas_en_batalla)(f, d)) || pedido == Some(Lado::Atacante) {
+                return Err(ErrorUnion::NadieAyudaALosBandidos);
+            }
+            return if fuera { Ok(Lado::Defensor) } else { Err(ErrorUnion::HayQueEstarFuera) };
         }
         Contexto::Asedio { .. } | Contexto::Caravana { .. } | Contexto::SaqueoPueblo { .. } | Contexto::Avanzada { .. } => {
             let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
@@ -223,6 +232,20 @@ mod pruebas {
             }
             assert_eq!(lado_para_unirse(&r, None, false, None), Err(ErrorUnion::SinFaccion));
         }
+    }
+
+    #[test]
+    fn en_un_saqueo_de_caravana_solo_defienden_la_faccion_de_la_caravana_y_sus_aliadas_desde_el_mapa_y_a_los_bandidos_no_los_ayuda_nadie() {
+        let c = Contexto::SaqueoCaravana { campamento: 1, nivel: 2, caravanas: vec![CaravanaEnBatalla { id: 1, carros: 2 }], punto: Punto::default(), modalidad: Modalidad::Disputa };
+        let r = rep(c.clone(), true);
+        assert_eq!(lado_para_unirse(&r, Some(DEFENSOR), false, None), Ok(Lado::Defensor));
+        assert_eq!(lado_para_unirse(&r, Some(ALIADA_DEL_DEFENSOR), false, Some(Lado::Defensor)), Ok(Lado::Defensor));
+        for f in [ATACANTE, OTRA] {
+            assert_eq!(lado_para_unirse(&r, Some(f), false, None), Err(ErrorUnion::NadieAyudaALosBandidos), "ni un neutral que el Rey admite");
+        }
+        assert_eq!(lado_para_unirse(&r, Some(DEFENSOR), false, Some(Lado::Atacante)), Err(ErrorUnion::NadieAyudaALosBandidos));
+        assert_eq!(lado_para_unirse(&r, None, false, None), Err(ErrorUnion::SinFaccion));
+        assert_eq!(lado_para_unirse(&dentro(c), Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarFuera));
     }
 
     #[test]

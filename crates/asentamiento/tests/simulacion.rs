@@ -115,6 +115,7 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
             ocupacion_conquista: false,
             aedas_residentes: 0,
             valor_guarnicion: 0,
+            campamentos: 0,
             cupo_para_recuperar: true,
         };
         let mut ev = a.avanzar_hasta(t, &mut x);
@@ -236,6 +237,7 @@ fn paso_de_hambre(a: &mut Asentamiento, reglas: &Reglas, minuto: i64) -> Vec<Eve
         ocupacion_conquista: false,
         aedas_residentes: 0,
         valor_guarnicion: 0,
+        campamentos: 0,
         cupo_para_recuperar: true,
     };
     a.avanzar_hasta(minuto * MS_POR_MINUTO, &mut x)
@@ -368,6 +370,7 @@ fn el_paso_de_minuto_le_dice_al_mundo_lo_que_fabrican_las_recetas_de_bronce() {
         ocupacion_conquista: false,
         aedas_residentes: 0,
         valor_guarnicion: 0,
+        campamentos: 0,
         cupo_para_recuperar: true,
     };
     let antes = a.almacen.disponible(Recurso::ArmaBronce);

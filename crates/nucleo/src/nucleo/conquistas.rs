@@ -118,6 +118,7 @@ impl Nucleo {
         self.estado.cola.programar(c.protegida_hasta, PRIO_ASENTAMIENTO, clave, Carga::Combate(SucesoCombate::FinProteccion));
         self.estado.cola.programar(c.ocupacion_hasta, PRIO_ASENTAMIENTO, clave, Carga::Combate(SucesoCombate::FinOcupacion));
         self.tr.tocar(Clase::Asentamiento, plaza);
+        self.descontento_tras_conquista(plaza, t);
         self.cambiar_plaza_de_faccion(plaza, vieja, Some(conquistador));
         // Sus Aedas residentes pasan a la conquistadora y pierden la épica; el saqueo (el Palacio dañado, la nobleza perdida) puede bajar su cupo (6E).
         self.residentes_tras_la_conquista(t, plaza, vieja, conquistador);

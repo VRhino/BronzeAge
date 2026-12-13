@@ -123,6 +123,8 @@ pub struct Exterior<'a> {
     pub aedas_residentes: u32,
     /// G de la guarnición, en milésimas de Liderazgo (factor `guarnicion` del orden público).
     pub valor_guarnicion: Mil,
+    /// Campamentos de bandidos de descontento vivos de la plaza (factor `campamentos` del orden público).
+    pub campamentos: u32,
     /// Una plaza degradada (operativo bajo el alcanzado) puede recuperar el nivel siguiente: su Facción tiene cupo libre en él (`CUPO_NIVEL_ASENTAMIENTO`, que conoce quien
     /// conoce la Facción). Sin cupo se queda degradada hasta que lo haya (2026-11-04, decisión del autor). Sin degradar no se mira.
     pub cupo_para_recuperar: bool,

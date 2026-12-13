@@ -77,6 +77,19 @@ message ContextoCampamentoBandidos {
   uint32 nivel = 3;
 }
 
+// Saqueo de una caravana (Orden_Publico §8, 2026-12-13): los bandidos de un campamento asaltan la caravana, o todas las adjuntas a la columna que las lleva. Atacan los bandidos y el motor NO los compone:
+// da el nivel y de dónde sale el campamento (Conquest decide la dificultad y las tropas); defienden los héroes que se unieron durante la convocatoria de 30 s y la escolta de las caravanas.
+// Duración máxima 15 minutos, cinco por bando y se entra tarde; si se agota el tiempo gana el defensor.
+message ContextoSaqueoCaravana {
+  string campamento_id = 1;
+  uint32 nivel = 2;                      // el del campamento al abrir (1..3)
+  OrigenCampamento origen = 3;           // fundacional y descontento son interiores y llevan su plaza en `asentamiento_id`; el resto es exterior
+  optional string asentamiento_id = 4;
+  Punto punto = 5;                       // donde se paró la caravana
+  ModalidadCaravana modalidad = 6;       // la de la zona donde está: disputa fuera de la del dueño y sus aliados, aguante dentro
+  repeated CaravanaEnJuego caravanas = 7;
+}
+
 // Saqueo de un pueblo extractor: nunca de conquista; el pueblo protege el 50 % de su capacidad.
 message ContextoSaqueoPueblo {
   string pueblo_id = 1;
@@ -99,6 +112,7 @@ message ContextoEstrategico {
     ContextoCampamentoBandidos campamento_bandidos = 4;
     ContextoSaqueoPueblo saqueo_pueblo = 5;
     ContextoAvanzada avanzada = 6;
+    ContextoSaqueoCaravana saqueo_caravana = 7;
   }
 }
 
