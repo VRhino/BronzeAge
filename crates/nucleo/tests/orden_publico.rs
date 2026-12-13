@@ -550,3 +550,296 @@ fn si_la_plaza_cae_en_ruinas_sus_campamentos_de_descontento_y_sus_citas_se_van_c
     assert!(n.estado().combate.descontento.is_empty() && citas(&n).is_empty());
     assert!(hechos(&n, v0, "bandidos.campamento_disperso") >= 6, "se dispersan con la plaza");
 }
+
+// ───────────────────────────── Las resistencias y las ocupaciones (fase 3, cadencias) ─────────────────────────────
+
+use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa};
+use asentamiento::orden::{Incidente, TramoResistencia};
+use asentamiento::pueblos::{Cultivo, EstadoPueblo, Pueblo, Sitio};
+
+fn pueblo(id: u64, aldea: bool, incidente: Option<Incidente>) -> Pueblo {
+    let sitio = if aldea { Sitio::Punto { pos: Punto::new(0, 0), fertilidad: 100, cultivo: Cultivo::Trigo } } else { Sitio::Nodo(0) };
+    let tipo = if aldea { asentamiento::Tipo::Granja } else { asentamiento::Tipo::Mina };
+    Pueblo { id, tipo, sitio, nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente }
+}
+
+fn avanzada(id: u64, etapa: Etapa) -> Avanzada {
+    Avanzada { id, posicion: Punto::new(0, 0), etapa, estado: EstadoAvanzada::Operativa, obra: None, almacen: asentamiento::Almacen::nuevo(0), incidente: None }
+}
+
+/// Los incidentes de la plaza: (estructura, resistencia?) con su `desde`.
+fn incidentes(n: &Nucleo, plaza: u64) -> Vec<(u64, bool, Instante)> {
+    let e = n.economia(plaza).unwrap();
+    let mut v: Vec<_> = e.pueblos.iter().filter_map(|p| p.incidente.map(|i| (p.id, i))).chain(e.avanzadas.iter().filter_map(|a| a.incidente.map(|i| (a.id, i)))).map(|(id, i)| match i {
+        Incidente::Resistencia { desde } => (id, true, desde),
+        Incidente::Ocupacion { desde, .. } => (id, false, desde),
+    }).collect();
+    v.sort_by_key(|&(id, _, d)| (d, id));
+    v
+}
+
+fn ocupadas(n: &Nucleo, plaza: u64) -> usize {
+    incidentes(n, plaza).iter().filter(|x| !x.1).count()
+}
+
+fn resistencias(n: &Nucleo, plaza: u64) -> usize {
+    incidentes(n, plaza).iter().filter(|x| x.1).count()
+}
+
+/// Las citas de incidentes vigentes en la cola.
+fn citas_de_incidentes(n: &Nucleo) -> Vec<(Instante, SucesoCombate)> {
+    let e = n.estado();
+    let mut v: Vec<_> = e.cola.volcar().into_iter().filter(|x| e.generaciones.es_vigente(x.clave)).filter_map(|x| match x.carga {
+        nucleo::Carga::Combate(s @ (SucesoCombate::ResistenciaToca | SucesoCombate::OcupacionToca | SucesoCombate::LiberacionToca)) => Some((x.instante, s)),
+        _ => None,
+    }).collect();
+    v.sort_by_key(|&(t, _)| t);
+    v
+}
+
+/// Una plaza congelada con esas estructuras y ese efectivo (`ajustar` retoca las reglas del orden). Devuelve el núcleo dos minutos después.
+fn con_estructuras(m: &comun::real::M, efectivo: i64, extractores: u64, aldeas: u64, atalayas: u64, fuertes: u64, ajustar: impl FnOnce(&mut asentamiento::orden::ReglasOrden)) -> (Nucleo, u64, tempfile::TempDir) {
+    let (n, plaza) = plaza_congelada(m, ajustar);
+    let (n, dir) = con_efectivo(m, &n, plaza, efectivo, |e| {
+        let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+        (0..extractores).for_each(|i| eco.pueblos.push(pueblo(9_000 + i, false, None)));
+        (0..aldeas).for_each(|i| eco.pueblos.push(pueblo(9_100 + i, true, None)));
+        (0..atalayas).for_each(|i| eco.avanzadas.push(avanzada(9_200 + i, Etapa::Atalaya)));
+        (0..fuertes).for_each(|i| eco.avanzadas.push(avanzada(9_300 + i, if i % 2 == 0 { Etapa::Fuerte } else { Etapa::Ciudadela })));
+    });
+    (n, plaza, dir)
+}
+
+/// Sin resistencias (tope 0 en todo el rango), para medir solo las ocupaciones.
+fn sin_resistencias(o: &mut asentamiento::orden::ReglasOrden) {
+    o.cadencias.resistencias = vec![TramoResistencia { desde: -100_000, tope: 0 }];
+}
+
+/// Sin ocupaciones (el umbral por debajo de todo), para medir solo las resistencias.
+fn sin_ocupaciones(o: &mut asentamiento::orden::ReglasOrden) {
+    o.cadencias.ocupacion_bajo_de = -100_001;
+}
+
+#[test]
+fn la_gravedad_y_el_tope_de_resistencias_cambian_en_los_bordes() {
+    let reglas = Reglas::default();
+    let c = &reglas.economia.datos.orden.cadencias;
+    for (efectivo, gravedad) in [(-70_001, 1), (-79_999, 1), (-80_000, 2), (-89_999, 2), (-90_000, 3), (-99_999, 3), (-100_000, 4)] {
+        assert_eq!(c.gravedad(efectivo), gravedad, "orden {efectivo}");
+    }
+    for (efectivo, tope) in [(-39_999, 0), (-40_000, 0), (-40_001, 1), (-70_000, 1), (-70_001, 2), (-100_000, 2)] {
+        assert_eq!(c.tope_de_resistencias(efectivo), tope, "orden {efectivo}");
+    }
+}
+
+#[test]
+fn una_resistencia_cada_2_horas_hasta_el_tope_del_tramo_y_no_mas() {
+    let m = con_mundo!();
+    for (efectivo, tope) in [(-30_000, 0), (-50_000, 1), (-80_000, 2)] {
+        let (mut n, plaza, _dir) = con_estructuras(m, efectivo, 4, 3, 0, 0, sin_ocupaciones);
+        let ancla = citas_de_incidentes(&n).first().map_or(n.ahora(), |c| c.0 - 2 * HORA);
+        assert_eq!(citas_de_incidentes(&n).len(), usize::from(tope > 0));
+        n.avanzar_hasta(ancla + 2 * HORA - 2 * MIN);
+        assert_eq!(resistencias(&n, plaza), 0, "orden {efectivo}: ninguna antes de las 2 h");
+        n.avanzar_hasta(ancla + 2 * HORA + MIN);
+        assert_eq!(resistencias(&n, plaza), tope.min(1), "orden {efectivo}: una a las 2 h");
+        n.avanzar_hasta(ancla + 4 * HORA + MIN);
+        assert_eq!(resistencias(&n, plaza), tope.min(2), "orden {efectivo}: dos a las 4 h");
+        n.avanzar_hasta(ancla + 12 * HORA);
+        assert_eq!(resistencias(&n, plaza), tope, "orden {efectivo}: el tope se respeta");
+        assert!(citas_de_incidentes(&n).is_empty(), "con el tope lleno no hay cita");
+    }
+}
+
+#[test]
+fn si_sobran_se_retira_una_cada_2_horas_la_mas_antigua_primero() {
+    let m = con_mundo!();
+    let (n, plaza, _dir) = con_estructuras(m, -80_000, 0, 0, 0, 0, sin_ocupaciones);
+    let (mut n, _d) = con_efectivo(m, &n, plaza, -30_000, |e| {
+        let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+        eco.pueblos.push(pueblo(9_001, false, Some(Incidente::Resistencia { desde: 50 })));
+        eco.pueblos.push(pueblo(9_002, false, Some(Incidente::Resistencia { desde: 10 })));
+    });
+    let v0 = n.estado().version;
+    let ancla = citas_de_incidentes(&n)[0].0 - 2 * HORA;
+    assert_eq!(citas_de_incidentes(&n).len(), 1);
+    n.avanzar_hasta(ancla + 2 * HORA - 2 * MIN);
+    assert_eq!(resistencias(&n, plaza), 2);
+    n.avanzar_hasta(ancla + 2 * HORA + MIN);
+    assert_eq!(incidentes(&n, plaza).iter().map(|x| x.0).collect::<Vec<_>>(), vec![9_001], "se va la de desde 10");
+    n.avanzar_hasta(ancla + 4 * HORA + MIN);
+    assert_eq!(resistencias(&n, plaza), 0);
+    assert_eq!(hechos(&n, v0, "orden.resistencia_fin"), 2);
+}
+
+#[test]
+fn nunca_una_resistencia_sobre_la_ultima_aldea_sin_incidente() {
+    let m = con_mundo!();
+    // Una sola aldea: nada, aunque el tramo admita dos.
+    let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 0, 1, 0, 0, sin_ocupaciones);
+    n.avanzar_hasta(n.ahora() + 12 * HORA);
+    assert_eq!(resistencias(&n, plaza), 0);
+    // Dos aldeas: solo una de las dos, aunque el tope sea 2.
+    let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 0, 2, 0, 0, sin_ocupaciones);
+    n.avanzar_hasta(n.ahora() + 12 * HORA);
+    assert_eq!(resistencias(&n, plaza), 1);
+    // Con un extractor sí llegan las dos: la aldea que queda y el extractor.
+    let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 1, 2, 0, 0, sin_ocupaciones);
+    n.avanzar_hasta(n.ahora() + 12 * HORA);
+    assert_eq!(resistencias(&n, plaza), 2);
+    assert!(incidentes(&n, plaza).iter().filter(|x| x.0 >= 9_100).count() <= 1);
+}
+
+#[test]
+fn la_ocupacion_llega_tras_4_horas_seguidas_bajo_70_un_intento_cada_4_horas_y_con_tope_2() {
+    let m = con_mundo!();
+    let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 3, 3, 2, 0, sin_resistencias);
+    let ancla = citas_de_incidentes(&n)[0].0 - 4 * HORA;
+    assert!(ancla <= n.ahora() && ancla > n.ahora() - 2 * MIN, "la cuenta empezó en el primer paso de minuto bajo −70");
+    assert_eq!(citas_de_incidentes(&n), vec![(ancla + 4 * HORA, SucesoCombate::OcupacionToca)]);
+    n.avanzar_hasta(ancla + 4 * HORA - 1);
+    assert_eq!(ocupadas(&n, plaza), 0);
+    n.avanzar_hasta(ancla + 4 * HORA);
+    assert_eq!(ocupadas(&n, plaza), 1);
+    n.avanzar_hasta(ancla + 8 * HORA - 1);
+    assert_eq!(ocupadas(&n, plaza), 1);
+    n.avanzar_hasta(ancla + 8 * HORA);
+    assert_eq!(ocupadas(&n, plaza), 2);
+    n.avanzar_hasta(ancla + 24 * HORA);
+    assert_eq!(ocupadas(&n, plaza), 2, "el tope es 2");
+    // La gravedad es la del orden de ese instante (−80: media).
+    let eco = n.economia(plaza).unwrap();
+    assert!(eco.pueblos.iter().filter_map(|p| p.incidente).chain(eco.avanzadas.iter().filter_map(|a| a.incidente)).all(|i| matches!(i, Incidente::Ocupacion { gravedad: 2, .. })));
+}
+
+#[test]
+fn fuertes_y_ciudadelas_nunca_se_ocupan_y_sin_objetivo_no_hay_intento() {
+    let m = con_mundo!();
+    let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 0, 0, 0, 4, sin_resistencias);
+    n.avanzar_hasta(n.ahora() + 24 * HORA);
+    assert!(incidentes(&n, plaza).is_empty());
+    // Sin acumular: aparece un objetivo y el intento llega en su turno, de uno en uno.
+    let (n2, _d) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.avanzadas.extend([avanzada(9_500, Etapa::Atalaya), avanzada(9_501, Etapa::Atalaya)]));
+    let mut n2 = n2;
+    n2.avanzar_hasta(n2.ahora() + 4 * HORA + MIN);
+    assert_eq!(ocupadas(&n2, plaza), 1, "un intento por intervalo, sin acumular los perdidos");
+}
+
+#[test]
+fn si_el_orden_sube_a_menos_70_la_cuenta_de_las_4_horas_se_reinicia() {
+    let m = con_mundo!();
+    let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 3, 0, 0, 0, sin_resistencias);
+    n.avanzar_hasta(n.ahora() + 3 * HORA);
+    let (mut n, _d) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -70_000);
+    assert!(citas_de_incidentes(&n).is_empty() && n.estado().combate.incidentes.is_empty(), "en −70 no hay ocupación ni cita");
+    n.avanzar_hasta(n.ahora() + 2 * HORA);
+    let (mut n, _d) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -80_000);
+    let nueva = n.estado().combate.incidentes[&plaza].ocupacion_en.expect("la cuenta vuelve a empezar");
+    assert!(nueva >= n.ahora() - 2 * MIN + 4 * HORA - 2 * MIN);
+    n.avanzar_hasta(nueva - 1);
+    assert_eq!(ocupadas(&n, plaza), 0, "las 3 h de antes no cuentan");
+    n.avanzar_hasta(nueva);
+    assert_eq!(ocupadas(&n, plaza), 1);
+}
+
+fn ocupacion(desde: Instante) -> Option<Incidente> {
+    Some(Incidente::Ocupacion { desde, gravedad: 1, nivel_plaza: 1 })
+}
+
+#[test]
+fn con_menos_de_70_o_mejor_se_libera_una_ocupacion_cada_4_horas_la_mas_antigua_primero() {
+    let m = con_mundo!();
+    let (n, plaza, _dir) = con_estructuras(m, -80_000, 0, 0, 0, 0, sin_resistencias);
+    let (mut n, _d) = con_efectivo(m, &n, plaza, -60_000, |e| {
+        let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+        eco.pueblos.push(pueblo(9_001, false, ocupacion(50)));
+        eco.pueblos.push(pueblo(9_002, false, ocupacion(10)));
+        eco.avanzadas.push(Avanzada { incidente: ocupacion(30), ..avanzada(9_200, Etapa::Atalaya) });
+    });
+    let (ancla, v0) = (citas_de_incidentes(&n)[0].0 - 4 * HORA, n.estado().version);
+    assert_eq!(citas_de_incidentes(&n), vec![(ancla + 4 * HORA, SucesoCombate::LiberacionToca)]);
+    n.avanzar_hasta(ancla + 4 * HORA - 1);
+    assert_eq!(ocupadas(&n, plaza), 3);
+    n.avanzar_hasta(ancla + 4 * HORA);
+    assert_eq!(incidentes(&n, plaza).iter().map(|x| x.0).collect::<Vec<_>>(), vec![9_200, 9_001], "se fue la de desde 10");
+    n.avanzar_hasta(ancla + 8 * HORA);
+    assert_eq!(incidentes(&n, plaza).iter().map(|x| x.0).collect::<Vec<_>>(), vec![9_001], "luego la de desde 30");
+    n.avanzar_hasta(ancla + 12 * HORA);
+    assert_eq!(ocupadas(&n, plaza), 0);
+    assert_eq!(hechos(&n, v0, "orden.liberada"), 3);
+    assert!(citas_de_incidentes(&n).is_empty());
+}
+
+#[test]
+fn la_liberacion_administrativa_se_cancela_si_el_orden_vuelve_a_bajar_de_menos_70() {
+    let m = con_mundo!();
+    let (n, plaza, _dir) = con_estructuras(m, -80_000, 0, 0, 0, 0, sin_resistencias);
+    let (mut n, _d) = con_efectivo(m, &n, plaza, -60_000, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.pueblos.push(pueblo(9_001, false, ocupacion(10))));
+    n.avanzar_hasta(n.ahora() + 3 * HORA);
+    let (mut n, _d) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -80_000);
+    assert!(n.estado().combate.incidentes[&plaza].liberacion_en.is_none());
+    n.avanzar_hasta(n.ahora() + 3 * HORA);
+    assert_eq!(ocupadas(&n, plaza), 1, "no se libera estando por debajo de −70");
+}
+
+#[test]
+fn la_conquista_libera_todas_las_resistencias_y_ocupaciones_y_reinicia_los_plazos() {
+    let m = con_mundo!();
+    let (n, b, _, fin, _dir) = asedio_con(m, -80_000, |e, b| {
+        let eco = &mut e.asentamientos.get_mut(&b).unwrap().economia;
+        eco.pueblos.push(pueblo(9_001, false, Some(Incidente::Resistencia { desde: 10 })));
+        eco.pueblos.push(pueblo(9_002, false, ocupacion(20)));
+        eco.avanzadas.push(Avanzada { incidente: ocupacion(30), ..avanzada(9_200, Etapa::Atalaya) });
+    });
+    assert_eq!(n.estado().asentamientos[&b].faccion, 1, "la plaza cayó");
+    assert!(incidentes(&n, b).is_empty(), "todo liberado");
+    let d = n.estado().combate.incidentes.get(&b);
+    assert!(d.is_none_or(|d| d.ocupacion_en.is_none_or(|en| en >= fin as Instante + 4 * HORA)), "los plazos empiezan en la conquista");
+}
+
+#[test]
+fn si_la_plaza_cae_en_ruinas_sus_incidentes_y_citas_se_van_con_ella() {
+    let m = con_mundo!();
+    let (mut n, plaza) = plaza_congelada(m, |_| {});
+    assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true })).aceptada());
+    let (mut n, _dir) = con_efectivo(m, &n, plaza, -80_000, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.pueblos.push(pueblo(9_002, false, ocupacion(20))));
+    assert!(!citas_de_incidentes(&n).is_empty());
+    let v0 = n.estado().version;
+    let mut dias = 0;
+    while n.economia(plaza).is_some() {
+        dias += 1;
+        assert!(dias <= 60, "debería haber caído en ruinas");
+        n.avanzar_hasta(n.ahora() + DIA);
+    }
+    assert!(n.estado().combate.incidentes.is_empty() && citas_de_incidentes(&n).is_empty());
+    assert!(hechos(&n, v0, "orden.liberada") >= 1);
+}
+
+#[test]
+fn la_foto_a_mitad_de_los_plazos_y_dos_ejecuciones_dan_lo_mismo() {
+    let m = con_mundo!();
+    let marcha = || {
+        let (mut n, plaza, dir) = con_estructuras(m, -80_000, 3, 2, 2, 0, |_| {});
+        n.avanzar_hasta(n.ahora() + 3 * HORA);
+        (n, plaza, dir)
+    };
+    let (mut n, plaza, _dir) = marcha();
+    let plazos = n.estado().combate.incidentes[&plaza].clone();
+    assert!(plazos.ocupacion_en.is_some() && plazos.resistencia_en.is_some() || resistencias(&n, plaza) > 0);
+    let reglas = n.estado().reglas.clone();
+    let vuelta = Estado::deserializar(&n.estado().serializar(), &reglas, n.mundo_hash()).expect("la foto se lee");
+    assert_eq!(vuelta.combate.incidentes[&plaza], plazos);
+    assert_eq!(vuelta.hash(), n.hash_estado());
+    let (mut reiniciado, _d2) = retocado(m, &n, |_| {});
+    let hasta = n.ahora() + 12 * HORA;
+    n.avanzar_hasta(hasta);
+    reiniciado.avanzar_hasta(hasta);
+    assert_eq!(reiniciado.hash_estado(), n.hash_estado());
+    assert!(ocupadas(&n, plaza) > 0 && resistencias(&n, plaza) > 0);
+    let (mut a, pa, _da) = marcha();
+    let (mut b, pb, _db) = marcha();
+    a.avanzar_hasta(hasta);
+    b.avanzar_hasta(hasta);
+    assert_eq!(incidentes(&a, pa), incidentes(&b, pb));
+    assert_eq!(a.hash_estado(), b.hash_estado());
+}

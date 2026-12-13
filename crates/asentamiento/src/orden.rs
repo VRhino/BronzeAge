@@ -86,6 +86,46 @@ pub struct ReglasOrden {
     pub ubicacion: UbicacionDescontento,
     /// El saqueo de caravanas (§8): cuánto tarda en actuar un fundacional, cuánto dura la protección de una caravana saqueada y cuánto roba cada campamento y cada cuánto.
     pub saqueo: ReglasSaqueo,
+    /// Cuándo aparecen y se van las resistencias y las ocupaciones (§9 y §10).
+    pub cadencias: Cadencias,
+}
+
+/// Un tramo de las resistencias civiles (`ORDEN_PUBLICO.cadencias.resistencias.tramos`): desde qué efectivo vale y cuántas admite la plaza a la vez.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TramoResistencia {
+    pub desde: Mil,
+    pub tope: u32,
+}
+
+/// `ORDEN_PUBLICO.cadencias`: los plazos de las resistencias y las ocupaciones (ms) y sus topes.
+#[derive(Clone, Debug)]
+pub struct Cadencias {
+    /// De mejor a peor efectivo; el último cubre todo lo que queda.
+    pub resistencias: Vec<TramoResistencia>,
+    /// Lo que tarda una resistencia nueva y lo que tarda en retirarse la que sobra.
+    pub resistencia_intervalo: Instante,
+    pub resistencia_retirada: Instante,
+    /// Por debajo de este efectivo hay ocupaciones: tras `ocupacion_espera` seguidos intentan la primera y luego una cada `ocupacion_intervalo`, hasta `ocupacion_tope`. Con este efectivo o más
+    /// se libera una cada `ocupacion_liberacion`.
+    pub ocupacion_bajo_de: Mil,
+    pub ocupacion_espera: Instante,
+    pub ocupacion_intervalo: Instante,
+    pub ocupacion_tope: u32,
+    pub ocupacion_liberacion: Instante,
+    /// Los límites de la gravedad de una ocupación (baja, media, alta, colapso): ver [`Cadencias::gravedad`].
+    pub gravedad_limites: [Mil; 4],
+}
+
+impl Cadencias {
+    /// Cuántas resistencias admite una plaza con ese efectivo: las del primer tramo (de mejor a peor) cuyo `desde` no pasa del efectivo.
+    pub fn tope_de_resistencias(&self, efectivo: Mil) -> u32 {
+        self.resistencias.iter().find(|t| efectivo >= t.desde).expect("el último tramo de resistencias cubre todo el rango").tope
+    }
+
+    /// La gravedad de una ocupación con ese efectivo: 1 baja (−80 < orden < −70), 2 media (−90 < orden ≤ −80), 3 alta (−100 < orden ≤ −90), 4 colapso (orden = −100).
+    pub fn gravedad(&self, efectivo: Mil) -> u8 {
+        1 + self.gravedad_limites[1..].iter().filter(|&&limite| efectivo <= limite).count() as u8
+    }
 }
 
 /// Cuánto roba un campamento (ppm de la carga) y cuánto espera entre un saqueo y el siguiente (ms).
@@ -177,6 +217,29 @@ impl ReglasOrden {
                 proteccion: num(b, "saqueo.proteccionMinutos") as Instante * MS_POR_MINUTO,
                 exteriores: b["saqueo"]["exteriores"].as_array().expect("ORDEN_PUBLICO.saqueo.exteriores").iter().map(robo).collect(),
                 interiores: b["saqueo"]["interiores"].as_array().expect("ORDEN_PUBLICO.saqueo.interiores").iter().map(|f| (mil(num(f, "bajoDe")), robo(f))).collect(),
+            },
+            cadencias: Cadencias {
+                resistencias: b["cadencias"]["resistencias"]["tramos"]
+                    .as_array()
+                    .expect("ORDEN_PUBLICO.cadencias.resistencias.tramos")
+                    .iter()
+                    .map(|t| TramoResistencia { desde: mil(num(t, "desde")), tope: num(t, "tope") as u32 })
+                    .collect(),
+                resistencia_intervalo: num(b, "cadencias.resistencias.intervaloMinutos") as Instante * MS_POR_MINUTO,
+                resistencia_retirada: num(b, "cadencias.resistencias.retiradaMinutos") as Instante * MS_POR_MINUTO,
+                ocupacion_bajo_de: puntos("cadencias.ocupaciones.bajoDe"),
+                ocupacion_espera: num(b, "cadencias.ocupaciones.esperaMinutos") as Instante * MS_POR_MINUTO,
+                ocupacion_intervalo: num(b, "cadencias.ocupaciones.intervaloMinutos") as Instante * MS_POR_MINUTO,
+                ocupacion_tope: num(b, "cadencias.ocupaciones.tope") as u32,
+                ocupacion_liberacion: num(b, "cadencias.ocupaciones.liberacionMinutos") as Instante * MS_POR_MINUTO,
+                gravedad_limites: b["cadencias"]["ocupaciones"]["gravedad"]
+                    .as_array()
+                    .expect("ORDEN_PUBLICO.cadencias.ocupaciones.gravedad")
+                    .iter()
+                    .map(|x| mil(x.as_f64().expect("límite de gravedad")))
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .expect("cuatro límites de gravedad"),
             },
         }
     }

@@ -273,6 +273,9 @@ impl Nucleo {
             SucesoCombate::FinObraAvanzada => self.fin_de_obra_de_avanzada(entidad, t),
             SucesoCombate::DescontentoAparece => self.descontento_aparece(id, t),
             SucesoCombate::DescontentoDispersa => self.descontento_dispersa(id, t),
+            SucesoCombate::ResistenciaToca => self.resistencia_toca(id, t),
+            SucesoCombate::OcupacionToca => self.ocupacion_toca(id, t),
+            SucesoCombate::LiberacionToca => self.liberacion_toca(id, t),
         }
     }
 

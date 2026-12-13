@@ -408,6 +408,7 @@ impl Nucleo {
         }
         // Su orden cambió en este paso (o por una conquista): los plazos de sus campamentos de descontento se ajustan.
         self.sincronizar_descontento(id, t);
+        self.sincronizar_incidentes(id, t);
         for s in &sucesos {
             match s {
                 EventoEco::PuebloCompletado { id: pueblo } => self.dar_carro_a_pueblo(id, *pueblo, t),
@@ -553,6 +554,7 @@ impl Nucleo {
         self.disolver_convocatorias_de_plaza(t, id);
         let Some(a) = self.estado.asentamientos.remove(&id) else { return };
         let nivel_actual = a.nivel_actual();
+        let incidentes_de_la_plaza = Nucleo::incidentes_de(&a.economia);
         self.contar_alcanzado(Some(a.nivel()), None);
         // Los hechos de la cascada que se atribuyen a la plaza (sus caravanas perdidas, su campamento de bandidos...) siguen llegando a su Facción.
         self.tr.arruinadas.push((id, a.faccion));
@@ -592,6 +594,7 @@ impl Nucleo {
         self.reubicar_residentes(id, a.posicion, t);
         self.cerrar_comercio(id, comercio::ruina::Motivo::Ruina, t);
         self.bandidos_de_plaza_arruinada(id, t);
+        self.incidentes_de_plaza_arruinada(id, incidentes_de_la_plaza, t);
         // La capital de su Facción puede cambiar (la Facción cambia); sin plazas, queda derrotada por colapso (`derrotadaPor` = nadie, §8).
         self.tr.tocar(Clase::Faccion, u64::from(a.faccion));
         if combate::conquista::faccion_derrotada(self.plazas_de(a.faccion).count()) {
