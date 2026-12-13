@@ -290,6 +290,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         ultimo_minuto,
         tendencia,
         aviso_solvencia: _,
+        // orden público: lo guarda el encargo C
+        orden: _,
     } = a;
     w.i64(*fundado_en);
     w.u32(*nivel);
@@ -498,6 +500,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         fundado_en,
         nivel,
         medidor,
+        // orden público: lo lee el encargo C
+        orden: Default::default(),
         poblacion,
         almacen,
         politicas: Politicas::desde_activas(activas),

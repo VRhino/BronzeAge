@@ -294,6 +294,10 @@ impl Nucleo {
                 felicidad_extra: extra.0,
                 nobleza_extra: extra.1,
                 recaudacion_extra: if a.ocupada_hasta.is_some() { reglas.economia.combate.ocupacion.factor_recaudacion } else { FACTOR_EXTRA },
+                // orden público: lo rellena el encargo C
+                ocupacion_conquista: false,
+                aedas_residentes: 0,
+                valor_guarnicion: 0,
                 cupo_para_recuperar,
             };
             let r = f(&mut a.economia, &mut x);
