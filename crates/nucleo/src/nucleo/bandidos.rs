@@ -474,9 +474,28 @@ impl Nucleo {
         let cuantos = if tope == 0 { sobran } else { sobran.min(1) };
         let dispersados: Vec<u64> = self.descontentos_de(plaza).filter(|&id| !en_batalla.contains(&(id as _))).take(cuantos as usize).collect();
         for id in dispersados {
-            let punto = self.estado.combate.bandidos[&id].posicion;
-            self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto: Some(punto), ..EventoNucleo::nuevo("bandidos.campamento_disperso", t, vec![("campamento", id as i64)]) });
-            self.destruir_bandidos(id, t);
+            self.dispersar_descontento(plaza, id, t);
+        }
+        self.sincronizar_descontento(plaza, t);
+    }
+
+    /// Dispersa un campamento de descontento de la plaza sin botín (`bandidos.campamento_disperso`).
+    fn dispersar_descontento(&mut self, plaza: u64, id: u64, t: Instante) {
+        let punto = self.estado.combate.bandidos[&id].posicion;
+        self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto: Some(punto), ..EventoNucleo::nuevo("bandidos.campamento_disperso", t, vec![("campamento", id as i64)]) });
+        self.destruir_bandidos(id, t);
+    }
+
+    /// La plaza fue conquistada (Orden_Publico §12): se dispersan sus campamentos de descontento sin botín (los fundacionales y los exteriores se quedan) y sus plazos empiezan de nuevo, como si
+    /// entrara ahora en el tramo. Los que estén en batalla o reservados por un saqueo se quedan; si sobran sobre el tope de la plaza, la cita de dispersión los recoge luego.
+    pub(super) fn descontento_tras_conquista(&mut self, plaza: u64, t: Instante) {
+        let en_batalla = self.bloqueos().campamentos;
+        let suyos: Vec<u64> = self.descontentos_de(plaza).filter(|&id| !en_batalla.contains(&(id as _))).collect();
+        for id in suyos {
+            self.dispersar_descontento(plaza, id, t);
+        }
+        if self.estado.combate.descontento.remove(&plaza).is_some() {
+            self.estado.generaciones.subir(entidad_descontento(plaza));
         }
         self.sincronizar_descontento(plaza, t);
     }

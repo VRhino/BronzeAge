@@ -141,6 +141,11 @@ fn la_foto_conserva_el_orden_de_la_plaza_con_su_calculo() {
 /// Dos plazas vecinas, la A de «ana» (Facción 1) y la B de «beto» (Facción 2) con su orden efectivo en `efectivo_b`, y un ejército de «ana» a la puerta de la B listo para
 /// asediarla: devuelve el núcleo, la B, el héroe de «ana» y el directorio de la foto.
 fn asedio(m: &comun::real::M, efectivo_b: i64) -> (Nucleo, u64, u64, u64, tempfile::TempDir) {
+    asedio_con(m, efectivo_b, |_, _| {})
+}
+
+/// Como [`asedio`], con `retocar(estado, B)` aplicado a la vez que el efectivo de la B.
+fn asedio_con(m: &comun::real::M, efectivo_b: i64, retocar: impl FnOnce(&mut Estado, u64)) -> (Nucleo, u64, u64, u64, tempfile::TempDir) {
     let mut reglas = Reglas::default();
     let combate = std::sync::Arc::make_mut(&mut reglas.economia.combate);
     combate.bandidos.anillo_maximo = combate.bandidos.anillo_minimo;
@@ -167,7 +172,10 @@ fn asedio(m: &comun::real::M, efectivo_b: i64) -> (Nucleo, u64, u64, u64, tempfi
         assert!(n.aplicar_en(n.ahora(), admin(&format!("tropa-{tropa:?}"), Comando::DarEscuadra { heroe: h, tropa, cantidad })).aceptada());
     }
     assert!(n.aplicar_en(n.ahora(), admin("guerra", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) })).aceptada());
-    let (mut n, dir) = retocado(m, &n, |e| e.asentamientos.get_mut(&b).unwrap().economia.orden.efectivo = efectivo_b);
+    let (mut n, dir) = retocado(m, &n, |e| {
+        e.asentamientos.get_mut(&b).unwrap().economia.orden.efectivo = efectivo_b;
+        retocar(e, b);
+    });
     let r = n.aplicar_en(n.ahora(), Peticion::nueva("ana", "asedio", Comando::Atacar { heroe: h, objetivo: ObjetivoAtaque::Asentamiento(b), declara_guerra: true }));
     assert!(r.aceptada(), "{r:?}");
     let fin = n.batallas_activas().filter_map(|x| x.convocatoria_hasta).max().expect("el asedio tiene su convocatoria");
@@ -435,6 +443,32 @@ fn con_orden_de_menos_10_o_mejor_se_dispersan_todos_a_la_vez_y_empeorar_cancela_
     assert_eq!(cancela.estado().combate.descontento[&plaza].dispersa_en, None);
     cancela.avanzar_hasta(cancela.ahora() + 6 * HORA);
     assert_eq!(descontentos(&cancela, plaza).len(), 6);
+}
+
+#[test]
+fn la_conquista_dispersa_los_campamentos_de_descontento_sin_botin_y_reinicia_el_intervalo() {
+    let m = con_mundo!();
+    let (n, b, _, fin, _dir) = asedio_con(m, -80_000, |e, b| {
+        let posicion = e.asentamientos[&b].posicion;
+        for _ in 0..2 {
+            let id = e.combate.siguiente_bandidos;
+            e.combate.siguiente_bandidos += 1;
+            e.combate.bandidos.insert(id, CampamentoBandidos { id, posicion, nivel: 1, origen: OrigenBandidos::Descontento(b), bosque: None, ultimo_saqueo: None });
+        }
+    });
+    assert_eq!(n.estado().asentamientos[&b].faccion, 1, "la plaza cayó");
+    assert!(descontentos(&n, b).is_empty(), "los de descontento se dispersan");
+    assert!(n.campamentos_de_bandidos().any(|c| c.origen == OrigenBandidos::Fundacional(b)), "el fundacional se queda");
+    let v0 = n.estado().version;
+    let d = &n.estado().combate.descontento[&b];
+    // El plazo empieza en la conquista: ni el ancla ni la cita vienen de antes.
+    assert!(d.ancla.is_some_and(|a| a >= fin as Instante), "el ancla es la conquista");
+    let aparece = d.aparece_en.expect("hay tramo con campamentos tras la conquista");
+    assert_eq!(citas(&n), vec![(aparece, SucesoCombate::DescontentoAparece)]);
+    let mut n = n;
+    n.avanzar_hasta(aparece - 1);
+    assert!(descontentos(&n, b).is_empty(), "no antes de cumplirse el intervalo desde la conquista");
+    assert_eq!(hechos(&n, v0, "bandidos.campamento_aparece"), 0);
 }
 
 #[test]

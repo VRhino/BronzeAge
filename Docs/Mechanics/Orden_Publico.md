@@ -157,6 +157,7 @@ El tramo de `descontento.tramos` sale del orden efectivo de la plaza: da cada cu
 
 - Si el tope baja por debajo de los vivos, se dispersa uno cada `dispersionMinutos` (2 h) hasta alcanzarlo: el **más antiguo que no esté en batalla**. Con tope 0 se dispersan todos los que no estén en batalla a la vez. La cita se anula si el orden vuelve a empeorar.
 - Sin tirada y **sin botín**, con `bandidos.campamento_disperso` (`campamento`; lo oye la plaza). No toca a fundacionales ni exteriores.
+- Al **conquistar** la plaza se dispersan todos sus campamentos de descontento que no estén en batalla, sin botín y con el mismo hecho, y sus plazos de aparición y dispersión empiezan de nuevo (el intervalo corre desde la conquista, con el orden que deja). Los fundacionales se quedan.
 - Si la plaza cae en ruinas desaparecen con ella todos sus campamentos, exteriores e interiores, con el mismo hecho (más `asentamientoArruinado`).
 - Un campamento de descontento que cae a manos de un héroe da el botín de siempre (monedas del nivel y, en las 8 primeras de la ventana de 24 h, los recursos y la tabla de objetos). Con el tope lleno, ese instante es el ancla de la próxima aparición.
 
