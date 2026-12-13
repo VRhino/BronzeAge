@@ -239,6 +239,18 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     (p.espacio_comercio_usado, p.espacio_comercio_oro_usado, p.espacio_comercio_total) = n.espacio_de_comercio_de(id);
     p.insolvencia_ascenso = eco.aviso_solvencia.0.iter().map(|f| pb::Insolvencia { recurso: f.recurso.nombre().to_owned(), llega: f.llega, pide: f.pide }).collect();
     p.ocupacion_hasta_ms = a.ocupada_hasta;
+    let (orden, tramo) = (&eco.orden, eco.estado_orden(datos));
+    p.orden_publico = Some(pb::OrdenPublico {
+        efectivo: orden.efectivo,
+        hacia: orden.calculo.objetivo,
+        sin_tope_de_comida: orden.calculo.estructural,
+        estado: tramo.id.clone(),
+        factores: orden.calculo.factores.iter().map(|(id, puntos)| pb::FactorDeOrden { id: id.clone(), puntos: *puntos }).collect(),
+        guarnicion: orden.calculo.guarnicion,
+        guarnicion_requerida: orden.calculo.requerida,
+        factor_produccion: tramo.factor_produccion,
+        factor_demografico: tramo.factor_demografico,
+    });
     p.bandidos_reaparecen_en_ms = e.combate.reaparecen.get(&id).copied();
     p.auto_construccion_pausada = eco.auto_pausada;
     p.recetas_pausadas = eco.recetas_pausadas.iter().map(|r| r.nombre().to_owned()).collect();

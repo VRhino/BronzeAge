@@ -724,6 +724,8 @@ message Asentamiento {
   // Las caravanas de la plaza perdidas en las últimas 24 h (2026-12-12, decisión del autor), de la más vieja a la más nueva: la flota las enseña como fichas rotas.
   // Descartar una en el taller no la apunta. Interior, como `flota_ids`.
   repeated CaravanaPerdida caravanas_perdidas = 84;
+  // El orden público de la plaza (2026-12-13, Orden_Publico fase 1). Interior, como `flota_ids`: desde fuera no viaja nada del orden.
+  OrdenPublico orden_publico = 85;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
@@ -1256,6 +1258,25 @@ enum CausaPerdidaCaravana {
   PERDIDA_SIN_PLAZA = 4;                // su plaza de destino o de origen ya no existe
   PERDIDA_SIN_PUEBLO = 5;               // destruyeron el pueblo de su carro de acarreo
   PERDIDA_EN_RUINA = 6;                 // su plaza cayó en ruinas
+}
+
+// El orden público de una plaza (`Asentamiento.orden_publico`, 2026-12-13): todo en milésimas con signo (de -100.000 a +100.000) salvo los factores del tramo, que son ppm.
+message OrdenPublico {
+  sint64 efectivo = 1;
+  sint64 hacia = 2;                      // el objetivo: hacia dónde va el efectivo
+  sint64 sin_tope_de_comida = 3;         // el objetivo sin el máximo del estado alimentario («lo de arriba suma X, pero con hambre no pasa de Y»)
+  string estado = 4;                     // id del tramo: prosperidad | estabilidad | normalidad | tension | descontento | insurgencia | rebelion | colapso
+  repeated FactorDeOrden factores = 5;   // los que no valen 0
+  int64 guarnicion = 6;                  // milésimas de Liderazgo de la guarnición
+  int64 guarnicion_requerida = 7;        // la que pide el nivel de la plaza (0 = nivel 1, sin bonus)
+  int64 factor_produccion = 8;           // ppm del tramo
+  int64 factor_demografico = 9;          // ppm del tramo
+}
+
+// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion` o `abundancia`.
+message FactorDeOrden {
+  string id = 1;
+  sint64 puntos = 2;                     // milésimas con signo
 }
 
 // Una caravana perdida (`Asentamiento.caravanas_perdidas`, 2026-12-12): lo que era, por qué y dónde se perdió y lo que llevaba (milésimas, como `Caravana.contenido`).

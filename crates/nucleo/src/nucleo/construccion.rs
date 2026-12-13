@@ -260,6 +260,7 @@ impl Nucleo {
         let fertilidad = self.fertilidad_de_zona(id)?;
         let mut a = self.estado.asentamientos.remove(&id)?;
         let (nivel_antes, nobleza_antes, alcanzado_antes, subida_antes) = (a.nivel_actual(), a.economia.poblacion.nobleza > 0, a.nivel(), a.economia.ascenso.map(|s| s.nivel_objetivo));
+        let tramo_antes = self.tramo_de_orden(&a);
         let (r, contado) = {
             let Estado { reglas, asentamientos, parcelas_ocupadas, yacimientos, contactos, tecnologia, .. } = &mut self.estado;
             let rt = &reglas.economia.tecnologia;
@@ -317,8 +318,14 @@ impl Nucleo {
         if subida_antes != a.economia.ascenso.map(|s| s.nivel_objetivo) {
             self.tr.tocar(Clase::Faccion, u64::from(faccion));
         }
+        let tramo_ahora = self.tramo_de_orden(&a);
+        // Los que tienen cargo en la plaza lo oyen aunque estén fuera; quien está dentro, por la plaza.
+        let con_cargo: Vec<u64> = politica::CARGOS.iter().filter_map(|&c| a.cargos.titular(c)).collect();
         self.estado.asentamientos.insert(id, a);
         self.contar_alcanzado(Some(alcanzado_antes), Some(alcanzado_ahora));
+        if tramo_antes != tramo_ahora {
+            self.emitir_nombrando(t, "orden.tramo_cambio", vec![id], con_cargo, vec![("plaza", id as i64), ("antes", tramo_antes as i64), ("ahora", tramo_ahora as i64)]);
+        }
         // El cupo de Aedas residentes solo cambia en el paso si la nobleza pasa de 0 a más (o al revés) o cambia el nivel actual (6E; el Palacio, en `anotar_sucesos` y la conquista).
         if nobleza_antes != nobleza_ahora || nivel_antes != nivel_ahora {
             self.revisar_residentes(id, t);
@@ -331,6 +338,13 @@ impl Nucleo {
             self.mirar_paso_de_capital(faccion);
         }
         Some(r)
+    }
+
+    /// El índice del tramo de orden público de la plaza `a` en la lista de reglas (0 = prosperidad ... 7 = colapso).
+    fn tramo_de_orden(&self, a: &crate::estado::Asentamiento) -> usize {
+        let r = &self.estado.reglas.economia.datos;
+        let id = &a.economia.estado_orden(r).id;
+        r.orden.estados.iter().position(|e| &e.id == id).expect("el estado de orden sale de la lista")
     }
 
     /// Los hechos de los yacimientos que tocó el paso de la plaza `a`: `construccion.yacimiento_agotado` con el pueblo que lo explota, y `mapa.yacimiento_regenerado`
