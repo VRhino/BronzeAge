@@ -22,15 +22,16 @@
 //! (`Carga::Encuentro`), pero de prioridad 7. Se programa cuando la caravana estrena plan o cuando el campamento aparece, y al vencer se mira con el estado de ese
 //! instante: una caravana parada en una plaza o en la protección de un campamento de mercenarios no es presa, ni una con la carga vacía o en su protección de 60 min
 //! ([`Nucleo::es_saqueable`]); y fuera de una zona solo la saquean los exteriores, dentro de la suya los interiores. El campamento tampoco actúa si espera su intervalo,
-//! si es un fundacional de menos de 24 h o si es de descontento y su plaza ya no está por debajo de −10 ([`Nucleo::robo_de`]). Si actúa ([`Nucleo::saquear`]): **una** tirada
-//! del poder del campamento contra la escolta (cedida y mercenaria) de la caravana, o contra la columna con sus héroes si va adjunta; sin escolta no hay tirada. Si ganan los bandidos
-//! roban el porcentaje que toca de la carga de cada caravana, que sigue su viaje protegida de todos los campamentos; si no, cae el campamento. La Caravana de Fundación se pierde entera.
+//! si es un fundacional de menos de 24 h o si es de descontento y su plaza ya no está por debajo de −10 ([`Nucleo::robo_de`]). Si actúa ([`Nucleo::saquear`]): la caravana (o las adjuntas a una columna) **se para y
+//! empieza una convocatoria de 30 s**, la de un asedio, con una batalla de contexto `SaqueoCaravana` ([`Nucleo::apertura_de_saqueo`]) que reserva al campamento y a la caravana; los héroes de su Facción lo oyen
+//! (`bandidos.saqueo_convocado`) y se unen con `UnirseABatalla`. Al acabar ([`Nucleo::fin_de_la_convocatoria_del_saqueo`]): con servidores de batalla y algún héroe con quien jugarlo (los que se unieron, los de
+//! la columna o los mercenarios de la escolta) la batalla sigue en Unity y su resultado decide; si no, **una** tirada del poder del campamento contra la escolta (cedida y mercenaria) y los que se unieron, o contra la
+//! columna con sus héroes, y sin nadie que defienda, robo directo sin tirada. Agotado el tiempo de la batalla gana el defensor. Si ganan los bandidos roban el porcentaje que toca de la carga de cada caravana, que sigue
+//! su viaje protegida de todos los campamentos; si no, cae el campamento. La Caravana de Fundación se pierde entera.
 //!
-//! # Con servidores de batalla (quinta ronda de Entrar con todo, 2026-10-22)
-//! Los bandidos no son bots ni jugadores. Si el acoso es a una columna que lleva caravanas adjuntas y **algún héroe sano** y el proceso tiene servidores de batalla, no se tira: se abre una
-//! batalla de caravana ([`Nucleo::apertura_de_acoso`]) con **todas** las caravanas adjuntas que son presa (decisión del autor, 2026-10-22), en la que atacan los bandidos y defienden los héroes de la columna, y Unity decide (haya humanos o no). Una caravana sin héroes
-//! —suelta, con escolta de tropa cedida o sin ella, o adjunta a una columna sin héroes sanos— se resuelve **siempre con números**, haya servidores o no. Un campamento no vuelve a
-//! acosar a la misma columna mientras se conserve su batalla ([`Nucleo::acoso_ya_jugado`]).
+//! # Con servidores de batalla
+//! Los bandidos no son bots ni jugadores: los compone el servidor de batallas a partir del nivel del campamento (y su origen) que lleva el contexto. Un campamento no vuelve a acosar a la misma columna mientras se
+//! conserve su batalla ([`Nucleo::acoso_ya_jugado`]).
 
 use super::contratos::puerta::Desenlace;
 use super::*;
@@ -42,6 +43,7 @@ use crate::estado_fundacion::{es_entidad_fundacion, Origen as OrigenFundacion, S
 use ::encuentros::{plan_quieto, Entradas};
 use ::mercenarios::Objetivo;
 use combate::bandidos::{campamentos_que_tocan, cuantos_crear_en_el_anillo, faltan_junto_a_plaza, nivel_al_azar, proxima_aparicion_en_el_anillo, punto_del_anillo, puede_acosar, reaparece_en, resolver_acoso, resolver_emboscada};
+use combate::ciclo::Batalla;
 use combate::resolucion::Bando;
 use super::combates::caidos;
 use asentamiento::orden::Robo;
@@ -571,7 +573,7 @@ impl Nucleo {
         } else if es_entidad_fundacion(presa) {
             self.acosar_fundacion(idc, crate::estado_comercio::id_de_entidad(presa), t);
         } else if self.estado.ejercitos.get(&presa).is_some_and(|e| self.columna_en_el_mapa(e) && !self.acoso_ya_jugado(idc, e.id)) {
-            self.acosar_columna(idc, presa, t);
+            self.saquear(idc, Saqueado::Columna(presa), t);
         }
     }
 
@@ -611,24 +613,9 @@ impl Nucleo {
         b.ultimo_saqueo.is_none_or(|u| t >= u + robo.intervalo).then_some(robo)
     }
 
-    /// El campamento `idc` acosa a la columna `columna`, que lleva caravanas adjuntas. Con servidores de batalla y algún héroe sano a bordo, los bandidos y la columna se juegan **todas** las
-    /// caravanas adjuntas en una sola batalla de Unity (quinta ronda de Entrar con todo, 2026-10-22; la columna queda apartada y ahí acaba el cruce). Si no, la columna y su escolta defienden juntas
-    /// con números ([`Nucleo::saquear`]). Los bandidos no son bots ni jugadores: sin héroes, siempre con números.
-    fn acosar_columna(&mut self, idc: u64, columna: u64, t: Instante) {
-        if self.estado.reglas.batallas_en_unity && self.robo_de(idc, t).is_some() {
-            let donde = self.estado.ejercitos[&columna].posicion_en(t);
-            if let Some(ap) = self.apertura_de_acoso(t, idc, columna, donde) {
-                self.abrir_batalla(t, ap);
-                return;
-            }
-        }
-        self.saquear(idc, Saqueado::Columna(columna), t);
-    }
-
-    /// El saqueo con números (Orden_Publico §8, 2026-12-13): el campamento `idc` roba a `objetivo` el porcentaje que le toca. **Un solo flujo**, en tres pasos: quiénes son presa, quién gana
-    /// ([`Nucleo::decidir_el_saqueo`], lo único que cambiará cuando el saqueo se juegue en el servidor de batallas) y qué pasa después. Si ganan los bandidos (o no hay escolta con que
-    /// medirse) roban a cada caravana ese porcentaje de su carga, que desaparece, y ella sigue su viaje protegida de todos los campamentos; la Caravana de Fundación que lleve una columna se
-    /// pierde entera, como en una disputa. Si gana la defensa cae el campamento con el premio de haberlo destruido y nadie pierde nada. El intervalo del campamento empieza al resolverse.
+    /// El saqueo (Orden_Publico §8): el campamento `idc` asalta a `objetivo`. Quiénes son presa se mira al dispararse; si hay alguna caravana comercial o de acarreo, **se para** y empieza la convocatoria de
+    /// 30 s ([`Nucleo::apertura_de_saqueo`], la de un asedio): el campamento y la caravana quedan reservados, los héroes de su Facción lo oyen (`bandidos.saqueo_convocado`) y pueden unirse; al acabar se
+    /// decide ([`Nucleo::fin_de_la_convocatoria_del_saqueo`]). Solo la Caravana de Fundación de una columna no tiene con quién jugarse una batalla: se decide al instante con números, como siempre.
     fn saquear(&mut self, idc: u64, objetivo: Saqueado, t: Instante) {
         let (Some(b), Some(robo)) = (self.estado.combate.bandidos.get(&idc), self.robo_de(idc, t)) else { return };
         let (nivel, origen) = (b.nivel, b.origen);
@@ -640,16 +627,80 @@ impl Nucleo {
             Saqueado::Columna(c) => (self.estado.ejercitos[&c].posicion_en(t), Some(c), self.estado.ejercitos[&c].caravanas_adjuntas.iter().copied().collect()),
         };
         let caravanas: Vec<u64> = adjuntas.into_iter().filter(|&k| self.estado.comercio.caravana(k).is_some_and(|c| self.es_saqueable(origen, c, donde, t))).collect();
-        let fundacion = columna.and_then(|c| self.estado.fundacion.de_columna(c)).filter(|_| self.es_presa_de_bandidos(origen, EstadoCaravana::Adjunta, donde));
+        let fundacion = self.fundacion_saqueable(origen, columna, donde);
         if caravanas.is_empty() && fundacion.is_none() {
             return;
         }
-        let d = self.decidir_el_saqueo(nivel, &objetivo, &caravanas, t);
+        if caravanas.is_empty() {
+            let d = self.decidir_el_saqueo(nivel, &objetivo, &caravanas, &[], t);
+            return self.cerrar_el_saqueo(idc, columna, &caravanas, fundacion, donde, Some(robo), d, t);
+        }
+        let ap = self.apertura_de_saqueo(t, idc, columna, &caravanas, donde);
+        let batalla = self.abrir_batalla(t, ap);
+        let (faccion, empieza) = (self.estado.batallas.batallas[&batalla].ticket.defensor.faccion, self.estado.batallas.batallas[&batalla].convocatoria_hasta.unwrap_or(t));
         for &k in &caravanas {
             let origen = self.estado.comercio.caravana(k).map_or(0, |c| c.origen as u64);
             let plazas = vec![origen].into_iter().filter(|o| self.estado.asentamientos.contains_key(o)).collect();
+            let datos = vec![("campamento", idc as i64), ("caravana", k as i64), ("origen", origen as i64), ("nivel", nivel as i64), ("batalla", batalla as i64), ("empiezaEn", empieza)];
+            self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed("bandidos.saqueo_convocado"), en: t, ejercitos: columna.into_iter().collect(), asentamientos: plazas, punto: Some(donde), datos, facciones: faccion.into_iter().collect(), ..Default::default() });
+        }
+    }
+
+    /// La Caravana de Fundación que lleva la `columna`, si es presa de los bandidos de ese `origen` en `donde`.
+    fn fundacion_saqueable(&self, origen: OrigenBandidos, columna: Option<u64>, donde: Punto) -> Option<u64> {
+        columna.and_then(|c| self.estado.fundacion.de_columna(c)).filter(|_| self.es_presa_de_bandidos(origen, EstadoCaravana::Adjunta, donde))
+    }
+
+    /// A quién saquea la batalla `b` de un saqueo, como estaba al abrirse: la columna que lleva las caravanas (si van adjuntas) y las caravanas que siguen en el estado.
+    fn objetivo_del_saqueo(&self, b: &Batalla) -> (Option<u64>, Vec<u64>) {
+        let caravanas: Vec<u64> = b.bloqueo.caravanas.iter().copied().filter(|&k| self.estado.comercio.caravana(k).is_some()).collect();
+        let columna = b.bloqueo.ejercitos.iter().copied().find(|c| self.estado.ejercitos.get(c).is_some_and(|e| caravanas.iter().any(|k| e.caravanas_adjuntas.contains(k))));
+        (columna, caravanas)
+    }
+
+    /// El saqueo de la batalla `b` sin servidor de batalla con quien jugarlo: lo deciden los números ([`Nucleo::decidir_el_saqueo`]) con la escolta y quienes se unieron en la convocatoria. Devuelve si ganan los bandidos.
+    // shortcut: si al acabar el campamento ya no puede robar (la orden de su plaza mejoró) el saqueo se anula sin consecuencias; mejorar si pasa a menudo.
+    pub(super) fn saqueo_con_numeros(&mut self, t: Instante, b: &Batalla) -> bool {
+        let Some(idc) = b.bloqueo.campamento.map(u64::from).filter(|i| self.estado.combate.bandidos.contains_key(i)) else { return false };
+        let (columna, caravanas) = self.objetivo_del_saqueo(b);
+        let (Some(robo), Some(&primera)) = (self.robo_de(idc, t), caravanas.first()) else { return false };
+        let (nivel, origen) = (self.estado.combate.bandidos[&idc].nivel, self.estado.combate.bandidos[&idc].origen);
+        let propias = columna.map_or_else(|| self.columnas_de_la_escolta(primera), |c| vec![c]);
+        let unidas: Vec<u64> = b.bloqueo.ejercitos.iter().copied().filter(|c| !propias.contains(c)).collect();
+        let objetivo = columna.map_or(Saqueado::Suelta(primera), Saqueado::Columna);
+        let fundacion = self.fundacion_saqueable(origen, columna, b.punto);
+        let d = self.decidir_el_saqueo(nivel, &objetivo, &caravanas, &unidas, t);
+        let gana_el_bandido = d.gana_el_bandido;
+        self.cerrar_el_saqueo(idc, columna, &caravanas, fundacion, b.punto, Some(robo), d, t);
+        gana_el_bandido
+    }
+
+    /// El saqueo de la batalla `b` ya decidido (por el resultado de Unity o por agotarse el tiempo, que gana el defensor): lo aplica con las bajas de la defensa y los héroes que lucharon.
+    // shortcut: si gana el bandido y el campamento ya no puede robar (la orden de su plaza mejoró) el saqueo se anula sin consecuencias; mejorar si pasa a menudo.
+    pub(super) fn cerrar_saqueo_de_batalla(&mut self, t: Instante, b: &Batalla, gana_el_bandido: bool, defensores: Vec<u64>, bajas: i64) {
+        let Some(idc) = b.bloqueo.campamento.map(u64::from).filter(|i| self.estado.combate.bandidos.contains_key(i)) else { return };
+        let (columna, caravanas) = self.objetivo_del_saqueo(b);
+        let robo = self.robo_de(idc, t);
+        if gana_el_bandido && robo.is_none() {
+            return;
+        }
+        let fundacion = self.fundacion_saqueable(self.estado.combate.bandidos[&idc].origen, columna, b.punto);
+        let botin = columna.map_or(Botin::Caravana(caravanas.first().copied().unwrap_or(0)), Botin::Columna);
+        let d = Decision { gana_el_bandido, directo: false, poder_bandido: 0, defensa: 0, bajas, defensores, botin, faccion: b.ticket.defensor.faccion, avisados: vec![] };
+        self.cerrar_el_saqueo(idc, columna, &caravanas, fundacion, b.punto, robo, d, t);
+    }
+
+    /// Lo que pasa después de decidir un saqueo, gane quien gane. Si ganan los bandidos (o no hay escolta con que medirse) roban a cada caravana el porcentaje de `robo` de su carga, que desaparece, y ella sigue su
+    /// viaje protegida de todos los campamentos; la Caravana de Fundación que lleve una columna se pierde entera, como en una disputa. Si gana la defensa cae el campamento con el premio de haberlo
+    /// destruido y nadie pierde nada. El intervalo del campamento empieza al resolverse.
+    #[allow(clippy::too_many_arguments)]
+    fn cerrar_el_saqueo(&mut self, idc: u64, columna: Option<u64>, caravanas: &[u64], fundacion: Option<u64>, donde: Punto, robo: Option<Robo>, d: Decision, t: Instante) {
+        let Some(nivel) = self.estado.combate.bandidos.get(&idc).map(|b| b.nivel) else { return };
+        for &k in caravanas {
+            let origen = self.estado.comercio.caravana(k).map_or(0, |c| c.origen as u64);
+            let plazas = vec![origen].into_iter().filter(|o| self.estado.asentamientos.contains_key(o)).collect();
             let mut datos = vec![("campamento", idc as i64), ("caravana", k as i64), ("origen", origen as i64), ("nivel", nivel as i64)];
-            let codigo = if d.gana_el_bandido {
+            let codigo = if let (true, Some(robo)) = (d.gana_el_bandido, robo) {
                 let robado = self.robar(t, k, robo);
                 datos.extend([("porcentaje", robo.porcentaje), ("robado", robado), ("directo", i64::from(d.directo)), ("bajasEscolta", d.bajas)]);
                 "bandidos.caravana_saqueada"
@@ -683,22 +734,27 @@ impl Nucleo {
     }
 
     /// Quién gana el saqueo de `objetivo` a `caravanas` (las que son presa) y lo que cuesta a la defensa: el poder del campamento de ese `nivel` frente a la escolta de la caravana suelta (tropa
-    /// cedida y mercenarios con la orden de guardarla, no la guarnición de la plaza) o a la columna con sus héroes, con **una** tirada y las bajas del combate (25 % si pierde, 5 % si gana).
-    /// Una caravana sin tropa que la escolte no tiene con qué medirse: robo directo, sin tirada ni combate (Orden_Publico §8.2, puntos 6 y 10).
-    fn decidir_el_saqueo(&mut self, nivel: u8, objetivo: &Saqueado, caravanas: &[u64], t: Instante) -> Decision {
+    /// cedida y mercenarios con la orden de guardarla, no la guarnición de la plaza) o a la columna con sus héroes, más las columnas `unidas` que se sumaron a la defensa en la convocatoria, con **una**
+    /// tirada y las bajas del combate (25 % si pierde, 5 % si gana). Una caravana sin tropa que la escolte no tiene con qué medirse: robo directo, sin tirada ni combate (Orden_Publico §8.2, puntos 6 y 10).
+    fn decidir_el_saqueo(&mut self, nivel: u8, objetivo: &Saqueado, caravanas: &[u64], unidas: &[u64], t: Instante) -> Decision {
         let cr = self.estado.reglas.economia.combate.clone();
         match *objetivo {
             Saqueado::Suelta(idk) => {
                 let origen = self.estado.comercio.caravana(idk).map_or(0, |k| k.origen as u64);
                 let faccion = self.estado.asentamientos.get(&origen).map(|a| a.faccion);
                 let mut escolta = self.escolta_en_combate(idk);
-                // La participación (Participacion §2): solo da la defensa a los héroes de la escolta cedida y a los mercenarios que la acompañan.
-                let defensores = self.defensores_de_la_caravana(idk, &escolta);
+                let unidos = self.tropa_de_columnas(unidas, t, cr.batalla.capacidad_resto);
+                escolta.extend(unidos.escuadras);
+                // La participación (Participacion §2): solo da la defensa a los héroes de la escolta cedida, a los mercenarios que la acompañan y a quienes se unieron.
+                let mut defensores = self.defensores_de_la_caravana(idk, &escolta);
+                defensores.extend(unidos.heroes.iter().copied());
+                defensores.sort_unstable();
+                defensores.dedup();
                 if !escolta.iter().any(Escuadra::con_soldados) {
                     return Decision { gana_el_bandido: true, directo: true, poder_bandido: 0, defensa: 0, bajas: 0, defensores, botin: Botin::Caravana(idk), faccion, avisados: vec![] };
                 }
                 let a = resolver_acoso(&cr, nivel, Defensa::Escolta(&mut escolta), &mut self.estado.rng);
-                self.experiencia_de_bando(t, &mut escolta, &a.bajas_escolta, &[], !a.gana_el_bandido);
+                self.experiencia_de_bando(t, &mut escolta, &a.bajas_escolta, &unidos.heroes, !a.gana_el_bandido);
                 let columnas = self.columnas_de(&escolta);
                 self.participacion_de_batalla(t, &[origen], &defensores, &[]);
                 self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(idk)], atacantes: &[], defensores: &defensores, gana_atacante: a.gana_el_bandido, nivel_bandidos: None });
@@ -709,9 +765,10 @@ impl Nucleo {
                 Decision { gana_el_bandido: a.gana_el_bandido, directo: false, poder_bandido: a.poder_bandido, defensa: a.defensa, bajas, defensores, botin: Botin::Caravana(idk), faccion, avisados }
             }
             Saqueado::Columna(columna) => {
-                let mut tropa = self.tropa_de_columna(columna, t, cr.batalla.capacidad_resto);
+                let todas: Vec<u64> = std::iter::once(columna).chain(unidas.iter().copied()).collect();
+                let mut tropa = self.tropa_de_columnas(&todas, t, cr.batalla.capacidad_resto);
                 let columnas = self.columnas_de(&tropa.escuadras);
-                let participantes = Self::participantes_de(&self.estado.ejercitos[&columna]);
+                let participantes: Vec<u64> = todas.iter().flat_map(|c| Self::participantes_de(&self.estado.ejercitos[c])).collect();
                 let e = resolver_emboscada(&cr, nivel, Bando { escuadras: &mut tropa.escuadras, heroes: &tropa.heroes }, &mut self.estado.rng);
                 self.experiencia_de_bando(t, &mut tropa.escuadras, &e.bajas, &tropa.heroes, !e.gana_el_bandido);
                 self.volcar_escuadras(&tropa.escuadras);

@@ -5,6 +5,7 @@ use base::MS_POR_MINUTO;
 
 const MIN: i64 = MS_POR_MINUTO;
 const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 9 };
+const SAQUEO: Contexto = Contexto::SaqueoCaravana { campamento: 3, nivel: 2, caravanas: Vec::new(), punto: Punto { x: 0, y: 0 }, modalidad: Modalidad::Disputa };
 const CAMPAL: Contexto = Contexto::CampoAbierto { punto: Punto { x: 0, y: 0 }, solitarios: false };
 
 fn part(heroe: HeroeId, controlador: Controlador, escuadras: &[(EscuadraId, i64)]) -> Participante {
@@ -91,6 +92,9 @@ fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
         assert!(!c.tiene_convocatoria());
     }
     assert!(ASEDIO.tiene_convocatoria());
+    // El saqueo de una caravana: cinco por bando, 15 minutos y convocatoria (Orden_Publico §8.2).
+    assert_eq!((SAQUEO.capacidad(r), SAQUEO.duracion(r)), (5, 15 * MIN));
+    assert!(SAQUEO.tiene_convocatoria());
 }
 
 #[test]
@@ -202,6 +206,39 @@ fn sin_servidores_el_asedio_se_resuelve_con_numeros_al_acabar_la_convocatoria() 
     assert_eq!((b.estado, b.cerrada_en, b.aplicada_en, b.resultado.is_none()), (EstadoBatalla::Aplicada, Some(31_000), Some(31_000), true));
     assert_eq!(b.resolver_con_numeros(31_001), None, "una vez");
     assert_eq!(batalla(CAMPAL).resolver_con_numeros(99_000), None, "solo lo que tiene convocatoria");
+}
+
+/// Los bandidos de un saqueo no tienen héroes y el defensor es solo `part(3)`, humano, con una escuadra.
+fn saqueo_con_un_humano(contexto: Contexto) -> Batalla {
+    let ticket = Ticket::nuevo(r(), contexto, BandoDeTicket::nuevo(None, vec![], vec![]), BandoDeTicket::nuevo(Some(2), vec![part(3, Controlador::Humano, &[(40, 25)])], vec![]));
+    Batalla::abrir(r(), 1, 0, Punto::default(), ticket, Bloqueo::default(), 1_000)
+}
+
+#[test]
+fn un_saqueo_tiene_convocatoria_de_30_s_y_quien_se_une_y_se_baja_no_lo_cancela() {
+    let mut b = saqueo_con_un_humano(SAQUEO);
+    assert_eq!((b.convocatoria_hasta, b.expira_en), (Some(1_000 + 30_000), 1_000 + 30_000 + 5 * MIN));
+    let sec = b.unirse(1_010, Lado::Defensor, vec![part(4, Controlador::Humano, &[(41, 25)])], Some(300)).unwrap();
+    assert!(sec.is_empty() && b.ticket.defensor.participantes.len() == 2, "en la convocatoria entra en el ticket");
+    // Se bajan los dos humanos: un asedio se cancela sin castigo, un saqueo sigue en pie (si no, bastaría unirse y bajarse para salvar a la caravana).
+    for h in [3, 4] {
+        assert!(!b.bajarse(r(), 1_020, h).unwrap().cancelada);
+    }
+    assert_eq!((b.estado, b.humanos()), (EstadoBatalla::Convocando, 0));
+    let mut a = saqueo_con_un_humano(ASEDIO);
+    assert!(a.bajarse(r(), 1_020, 3).unwrap().cancelada, "el asedio sí se cancela");
+}
+
+#[test]
+fn si_se_agota_el_tiempo_de_un_saqueo_queda_aplicada_sin_resultado_y_suelta_los_candados() {
+    for estado in [EstadoBatalla::Convocando, EstadoBatalla::EnCurso] {
+        let mut b = saqueo_con_un_humano(SAQUEO);
+        b.estado = estado;
+        assert_eq!(b.agotar_el_tiempo(b.expira_en - 1), None, "antes de su plazo no");
+        assert_eq!(b.agotar_el_tiempo(b.expira_en), Some(vec![40]));
+        assert_eq!((b.estado, b.aplicada_en, b.resultado.is_none()), (EstadoBatalla::Aplicada, Some(b.expira_en), true));
+        assert_eq!(b.agotar_el_tiempo(b.expira_en + 1), None, "una vez");
+    }
 }
 
 #[test]

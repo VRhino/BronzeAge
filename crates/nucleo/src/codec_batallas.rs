@@ -12,7 +12,7 @@
 //!   recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)})}`. Lado: 0 atacante, 1 defensor.
 //! - Contexto: `tag u8` y, según él, `0 asedio: plaza u32 · 1 campo abierto: punto, solitarios bool · 2 caravana: caravanas{n u64 · n × (caravana u64, carros u64)}, punto, modalidad u8 (0 disputa,
 //!   1 aguante) · 3 campamento de bandidos: campamento u32, punto · 4 saqueo de pueblo: pueblo u64, punto · 5 avanzada: avanzada u64, etapa u8 (0 atalaya,
-//!   1 fuerte, 2 ciudadela), punto`.
+//!   1 fuerte, 2 ciudadela), punto · 6 saqueo de caravana: campamento u32, nivel u8, caravanas{n u64 · n × (caravana u64, carros u64)}, punto, modalidad u8 (0 disputa, 1 aguante)`.
 //! - Bando: `facción opt_u64 · capacidad u64 · participantes{n u64 · n × participante} · sin_héroe{n u64 · n × escuadra}`.
 //! - Participante: `héroe u64 · facción opt_u64 · controlador u8 (el de `codec_militar`) · escuadras{n u64 · n × escuadra}`.
 //!   Escuadra de batalla: `id u64 · tropa u8 · dueño opt_u64 · efectivos i64 · nivel u8 · experiencia i64 · moral i64` (los tres últimos, del instante de abrir)
@@ -144,6 +144,21 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             w.u64(pueblo);
             w.punto(punto);
         }
+        Contexto::SaqueoCaravana { campamento, nivel, ref caravanas, punto, modalidad } => {
+            w.u8(6);
+            w.u32(campamento);
+            w.u8(nivel);
+            w.u64(caravanas.len() as u64);
+            for k in caravanas {
+                w.u64(k.id);
+                w.u64(k.carros as u64);
+            }
+            w.punto(punto);
+            w.u8(match modalidad {
+                Modalidad::Disputa => 0,
+                Modalidad::Aguante => 1,
+            });
+        }
         Contexto::Avanzada { avanzada, etapa, punto } => {
             w.u8(5);
             w.u64(avanzada);
@@ -182,6 +197,17 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
                 _ => return Err(ErrorFormato("etapa de avanzada desconocida")),
             };
             Contexto::Avanzada { avanzada, etapa, punto: r.punto()? }
+        }
+        6 => {
+            let (campamento, nivel) = (r.u32()?, r.u8()?);
+            let caravanas = (0..r.cuenta()?).map(|_| Ok(CaravanaEnBatalla { id: r.u64()?, carros: r.u64()? as usize })).collect::<Result<_, ErrorFormato>>()?;
+            let punto = r.punto()?;
+            let modalidad = match r.u8()? {
+                0 => Modalidad::Disputa,
+                1 => Modalidad::Aguante,
+                _ => return Err(ErrorFormato("modalidad de caravana desconocida")),
+            };
+            Contexto::SaqueoCaravana { campamento, nivel, caravanas, punto, modalidad }
         }
         _ => return Err(ErrorFormato("contexto de batalla desconocido")),
     })
