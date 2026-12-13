@@ -500,6 +500,14 @@ impl Nucleo {
         self.sincronizar_descontento(plaza, t);
     }
 
+    /// La plaza fue retomada (Orden_Publico §11.4): sus campamentos de descontento se quedan y sus plazos empiezan de nuevo, como si entrara ahora en el tramo.
+    pub(super) fn descontento_tras_retoma(&mut self, plaza: u64, t: Instante) {
+        if self.estado.combate.descontento.remove(&plaza).is_some() {
+            self.estado.generaciones.subir(entidad_descontento(plaza));
+        }
+        self.sincronizar_descontento(plaza, t);
+    }
+
     /// Vence la cita del anillo del campamento de mercenarios `c`.
     pub(super) fn bandidos_del_anillo(&mut self, c: u32, t: Instante) {
         let Some(centro) = self.geografia.as_ref().and_then(|g| g.mapa.campamentos.get(c as usize).copied()) else { return };

@@ -236,6 +236,7 @@ impl Nucleo {
             Comando::RenombrarAsentamiento { heroe, asentamiento, nombre } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 self.plaza_o_rechazo(*asentamiento)?;
+                self.rechazar_si_tomada(p, *asentamiento)?;
                 if !self.es_gobernador_residente(*heroe, *asentamiento) {
                     return Err(rechazo(rechazos::NO_AUTORIZADO, "solo el Gobernador de la plaza le cambia el nombre".into()));
                 }
@@ -256,6 +257,7 @@ impl Nucleo {
             Comando::RenombrarPueblo { heroe, pueblo, nombre } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 let (plaza, pu) = self.pueblo(*pueblo).ok_or_else(|| rechazo(rechazos::PUEBLO_DESCONOCIDO, ids::pueblo(*pueblo)))?;
+                self.rechazar_si_tomada(p, plaza)?;
                 if !self.es_gobernador_residente(*heroe, plaza) {
                     return Err(rechazo(rechazos::NO_AUTORIZADO, "solo el Gobernador de la plaza madre le cambia el nombre al pueblo".into()));
                 }

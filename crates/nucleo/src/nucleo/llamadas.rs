@@ -48,6 +48,7 @@ impl Nucleo {
         }
         let origen = k.origen as u64;
         self.plaza_o_rechazo(origen)?;
+        self.rechazar_si_tomada(p, origen)?;
         let Autoriza::CargoDondeSea(cargos) = p.comando.autoriza() else { unreachable!("llamar a casa es de un cargo, esté donde esté") };
         if !p.admin && !(Actor { yo: heroe, politica: &self.estado.politica, vista: self }).cargo_en_el_sitio(origen as u32, cargos) {
             return Err(rechazo(rechazos::NO_AUTORIZADO, "llamar a casa a una caravana es del Gobernador, el Tesorero o el Maestro de Caravanas de su plaza de origen"));

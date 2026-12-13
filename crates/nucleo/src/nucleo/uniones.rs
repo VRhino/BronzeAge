@@ -377,6 +377,7 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let mr = self.estado.reglas.economia.militar.clone();
         let plaza = self.plaza_o_rechazo(asentamiento)?;
+        self.rechazar_si_tomada(p, asentamiento)?;
         let (faccion, posicion, radio) = (plaza.faccion, plaza.posicion, self.radio_de_plaza(plaza));
         self.autorizar_heroe(p, heroe, false)?;
         let (id, e) = self.columna_a_bordo(heroe)?;
