@@ -2080,10 +2080,10 @@ impl Sim<'_> {
         // Un herido lo está `heridoMinutos` como mucho.
         let herido = e.reglas.economia.militar.heroe.herido;
         v.herido += n.heroes().filter(|h| h.heroe.herido_hasta.is_some_and(|x| x > t + herido)).count() as u64;
-        // Sin servidores de batalla solo hay asedios con números en su convocatoria (M8): ninguna otra batalla, ninguna activa pasada su convocatoria y nada apartado
+        // Sin servidores de batalla solo hay asedios y saqueos de caravana con números en su convocatoria (M8): ninguna otra batalla, ninguna activa pasada su convocatoria y nada apartado
         // que no esté en una de ellas.
         let activas: Vec<&combate::ciclo::Batalla> = n.batallas_activas().collect();
-        v.batalla += n.batallas().filter(|b| !matches!(b.ticket.contexto, combate::ciclo::Contexto::Asedio { .. })).count() as u64;
+        v.batalla += n.batallas().filter(|b| !b.ticket.contexto.tiene_convocatoria()).count() as u64;
         v.batalla += activas.iter().filter(|b| !b.en_convocatoria(t)).count() as u64;
         v.batalla += e.ejercitos.values().filter(|x| x.en_batalla && !activas.iter().any(|b| b.bloqueo.ejercitos.contains(&x.id))).count() as u64;
         // El hambre: una columna sin víveres y con soldados tiene su cita de deserción, y una con víveres no.
