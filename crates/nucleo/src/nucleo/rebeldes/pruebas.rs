@@ -1,0 +1,469 @@
+//! El intento de ocupación (Orden_Publico §10, decisiones 3, 4, 10 y 11) sobre el artefacto de mundo real: sin nadie, con números, con la convocatoria y la batalla de Unity, el cierre y la foto.
+//! Pruebas de dentro del crate porque quien llama al intento (las cadencias) no es una orden. Las ayudas de `tests/comun` no se pueden usar desde aquí (`nucleo::` es también el módulo `nucleo`):
+//! el escenario se monta con una copia mínima de ellas, abajo.
+
+use super::*;
+use asentamiento::almacen::Almacen;
+use asentamiento::pueblos::{Cultivo, EstadoPueblo, Pueblo, Sitio};
+use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada};
+use asentamiento::catalogo::Tipo;
+use base::MS_POR_MINUTO;
+use crate::{Ajustes, Arranque, Reglas};
+use mundo::{Mundo, OpcionesValidacion};
+use persistencia::{Config, Foto, Sincronia};
+use rutas::Rutas;
+use std::sync::{Arc, OnceLock};
+use combate::ciclo::{Asignacion, EstadoBatalla, Instancia, Token};
+use combate::resolucion::Lado;
+use combate::resultado::{Razon, Resultado as ResultadoDeBatalla, ResultadoEscuadra, ResultadoHeroe};
+use militar::catalogo::Tropa;
+use militar::escuadra::Contenedor;
+use crate::{Comando, Peticion};
+
+const MIN: Instante = MS_POR_MINUTO;
+
+type M = (Arc<Mundo>, Arc<Rutas>);
+
+/// El mundo acordado (`generador/mundo-acordado.json`), cargado una vez; `None` si el artefacto no está.
+fn mundo() -> Option<&'static M> {
+    static M: OnceLock<Option<M>> = OnceLock::new();
+    M.get_or_init(|| {
+        let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
+        let texto = std::fs::read_to_string(raiz.join("mundo-acordado.json")).expect("generador/mundo-acordado.json");
+        let tras = &texto[texto.find("\"hash\"").expect("el acordado lleva «hash»") + 6..];
+        let inicio = tras.find('"').expect("hash entre comillas") + 1;
+        let hash = &tras[inicio..inicio + tras[inicio..].find('"').expect("hash entre comillas")];
+        let bin = std::fs::read(raiz.join(format!("salida/mundo/mundo-{hash}.bin"))).ok()?;
+        let m = Mundo::cargar(&bin, &OpcionesValidacion::default()).expect("artefacto válido");
+        let r = Arc::new(Rutas::desde_mundo(&m));
+        Some((Arc::new(m), r))
+    })
+    .as_ref()
+}
+
+fn arranque(m: &M, reglas: Reglas) -> Arranque {
+    Arranque { reglas, ajustes: Ajustes::default(), semilla: 48, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) }
+}
+
+/// Un núcleo sobre el mundo real sin anillo de bandidos (nadie estorba) y con el Liderazgo de tope (los héroes llevan toda la milicia que se les da).
+fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
+    let mut reglas = Reglas::default();
+    let b = &mut Arc::make_mut(&mut reglas.economia.combate).bandidos;
+    (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
+    let l = &mut Arc::make_mut(&mut reglas.economia.militar).liderazgo;
+    l.base = l.tope;
+    ajustar(&mut reglas);
+    Nucleo::nuevo(arranque(m, reglas))
+}
+
+/// Un núcleo con el estado de `n` tras `retocar`, pasando por la foto como un reinicio.
+fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nucleo, tempfile::TempDir) {
+    let reglas = n.estado().reglas.clone();
+    let mut estado = crate::Estado::deserializar(&n.estado().serializar(), &reglas, n.mundo_hash()).expect("la foto del estado se lee");
+    retocar(&mut estado);
+    let dir = tempfile::tempdir().expect("directorio temporal");
+    let config = Config { sincronia: Sincronia::Nunca, ..Config::default() };
+    persistencia::Almacen::abrir(dir.path(), config).expect("almacén nuevo").fotos().guardar(&Foto::nueva(0, n.ahora(), estado.serializar())).expect("foto escrita");
+    (Nucleo::con_persistencia(arranque(m, reglas), dir.path(), config).expect("el núcleo se recupera de la foto"), dir)
+}
+
+/// El primer sitio verde con 3 parcelas en el techo, a 50 u o más del campamento 0, donde la Facción `faccion` puede fundar.
+fn sitio_rico(n: &Nucleo, m: &Mundo, faccion: u32) -> Punto {
+    let p = m.campamentos()[0].posicion.unwrap();
+    let c = Punto::new(p.x, p.y);
+    for r in (0..12).map(|k| 50_000 + k * 10_000) {
+        for g in 0..360 {
+            let (co, se) = trazado::cos_sen_1000(g);
+            let q = Punto::new(c.x + r * i64::from(co) / 1000, c.y + r * i64::from(se) / 1000);
+            if n.viabilidad(q, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
+                return q;
+            }
+        }
+    }
+    panic!("sin sitio rico cerca del campamento 0");
+}
+
+/// Funda en `p` una plaza de `faccion` de la cuenta `dueno`; devuelve la plaza.
+fn fundar_sin_gobernador(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto) -> (u64, u64) {
+    let t = n.ahora();
+    let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
+    let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("caravana-{dueno}-{e}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin());
+    assert!(r.aceptada(), "{r:?}");
+    let lider = n.ejercito(e).unwrap().columna.lider;
+    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("fundar-{dueno}-{e}"), Comando::Fundar { ejercito: e }));
+    assert!(r.aceptada(), "{r:?}");
+    (r.creadas[0], lider)
+}
+
+macro_rules! con_mundo {
+    () => {
+        match mundo() {
+            Some(m) => m,
+            None => {
+                eprintln!("sin artefacto de mundo real: se omite");
+                return;
+            }
+        }
+    };
+}
+
+struct Esc {
+    n: Nucleo,
+    plaza: u64,
+    aldea: u64,
+    atalaya: u64,
+    cuenta: u64,
+    _dir: tempfile::TempDir,
+}
+
+/// Una plaza de la Facción 1 con una aldea activa y una atalaya operativa a su lado, y la guarnición de serie de la aldea ya nacida (completa).
+fn montar(m: &M, unity: bool) -> Esc {
+    let mut n = nucleo_con(m, |r| r.batallas_en_unity = unity);
+    let p = sitio_rico(&n, &m.0, 1);
+    let (plaza, _) = fundar_sin_gobernador(&mut n, "ana", 1, p);
+    let (mut aldea, mut atalaya) = (0, 0);
+    let (n, dir) = retocado(m, &n, |e| {
+        (aldea, atalaya) = (e.siguiente_id, e.siguiente_id + 1);
+        e.siguiente_id += 2;
+        let a = e.asentamientos.get_mut(&plaza).unwrap();
+        let capacidad = e.reglas.economia.datos.pueblos.capacidad_almacen;
+        a.economia.pueblos.push(Pueblo {
+            id: aldea,
+            tipo: Tipo::Granja,
+            sitio: Sitio::Punto { pos: Punto::new(a.posicion.x + 3_000, a.posicion.y), fertilidad: 1_000_000, cultivo: Cultivo::Trigo },
+            nivel: 1,
+            estado: EstadoPueblo::Activo,
+            mejora: None,
+            rebano: None,
+            almacen: Almacen::nuevo(capacidad),
+            carro: None,
+            lleno: false,
+            nombre: String::new(),
+            incidente: None,
+        });
+        a.economia.avanzadas.push(Avanzada { id: atalaya, posicion: Punto::new(a.posicion.x - 3_000, a.posicion.y), etapa: Etapa::Atalaya, estado: EstadoAvanzada::Operativa, obra: None, almacen: Almacen::nuevo(0), incidente: None });
+    });
+    Esc { n, plaza, aldea, atalaya, cuenta: 0, _dir: dir }
+}
+
+impl Esc {
+    fn ok(&mut self, actor: &str, c: Comando) -> crate::Respuesta {
+        self.cuenta += 1;
+        let t = self.n.ahora();
+        let p = Peticion::nueva(actor, &format!("r{}", self.cuenta), c);
+        let r = self.n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p });
+        assert!(r.aceptada(), "{r:?}");
+        r
+    }
+
+    /// Un héroe de la cuenta (Facción 1), con una columna y una escuadra completa de milicia; devuelve (héroe, escuadra).
+    fn heroe_con_milicia(&mut self, cuenta: &str) -> (u64, u64) {
+        let (t, p) = (self.n.ahora(), self.n.estado().asentamientos[&self.plaza].posicion);
+        let col = self.n.crear_ejercito(t, cuenta, 1, Punto::new(p.x + 3_000, p.y), 500, 100_000).unwrap();
+        let heroe = self.n.ejercito(col).unwrap().columna.lider;
+        let tropa = Tropa::MiliciaLanceros;
+        let cantidad = militar::Reglas::cargar().tropas.tropa(tropa).unidades;
+        let escuadra = self.ok("admin", Comando::DarEscuadra { heroe, tropa, cantidad }).creadas[0];
+        (heroe, escuadra)
+    }
+
+    /// Deja la escuadra del héroe en la guarnición de jugadores de la aldea.
+    fn guarnecer_aldea(&mut self, heroe: u64, escuadra: u64) {
+        let pueblo = self.aldea;
+        self.ok("admin", Comando::GuarnecerPueblo { heroe, pueblo, escuadras: vec![escuadra] });
+    }
+
+    /// Deja la escuadra del héroe en la guarnición de jugadores de la atalaya.
+    fn guarnecer_atalaya(&mut self, heroe: u64, escuadra: u64) {
+        let (plaza, avanzada) = (self.plaza, self.atalaya);
+        self.ok("admin", Comando::FijarResidencia { heroe, residencia: Some(militar::heroe::Residencia::Asentamiento(plaza as u32)) });
+        self.ok("admin", Comando::GuarnecerAvanzada { heroe, avanzada, escuadras: vec![escuadra] });
+    }
+
+    fn entrar_en_aldea(&mut self, heroe: u64) {
+        let pueblo = self.aldea;
+        self.ok("admin", Comando::EntrarEnPueblo { pueblo, heroe });
+    }
+
+    /// Los rebeldes lo intentan ahora, con gravedad 1, y se cierra la versión.
+    fn intentar(&mut self, estructura: Estructura) {
+        let (plaza, t) = (self.plaza, self.n.ahora());
+        self.n.intentar_ocupacion(plaza, estructura, 1, t);
+        // Quien llama de verdad (una cadencia) cierra la versión al acabar su evento; aquí se cierra a mano.
+        self.n.cerrar_version(t, false);
+    }
+
+    fn incidente_aldea(&self) -> Option<Incidente> {
+        self.n.pueblo(self.aldea).unwrap().1.incidente
+    }
+
+    fn incidente_atalaya(&self) -> Option<Incidente> {
+        self.n.avanzada(self.atalaya).unwrap().1.incidente
+    }
+
+    fn hechos(&self, codigo: &str) -> Vec<crate::EventoNucleo> {
+        let desde = (0..=self.n.version()).find(|&v| self.n.cambios_desde(v).is_some()).expect("el registro llega a ahora");
+        self.n.cambios_desde(desde).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).cloned().collect()
+    }
+
+    fn escuadra(&self, heroe: u64, id: u64) -> militar::escuadra::Escuadra {
+        self.n.heroe(heroe).unwrap().heroe.escuadra(id).unwrap().clone()
+    }
+
+    /// La batalla única abierta.
+    fn batalla(&self) -> u64 {
+        let v: Vec<u64> = self.n.batallas().map(|b| b.id).collect();
+        assert_eq!(v.len(), 1, "una sola batalla");
+        v[0]
+    }
+
+    /// La foto vuelve idéntica, con las batallas.
+    fn foto(&self, m: &M) {
+        let bytes = self.n.estado().serializar();
+        let vuelta = crate::Estado::deserializar(&bytes, &self.n.estado().reglas, &m.0.hash().to_string()).unwrap();
+        assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes, self.n.estado().batallas.clone()));
+    }
+
+    /// Asigna, empieza y aplica un resultado en el que `ganador` vence y de cada escuadra mueren `muertos`.
+    fn jugar(&mut self, id: u64, ganador: Lado, muertos: i64) {
+        let t = self.n.ahora();
+        let b = self.n.batalla(id).unwrap();
+        let (revision, humanos): (u32, Vec<u64>) = (b.ticket.revision, b.heroes_que_combaten().collect());
+        let tokens = humanos.iter().filter(|&&h| b.participante(h).is_some_and(|p| p.controlador == militar::heroe::Controlador::Humano)).map(|&heroe| Token { heroe, token: format!("t{heroe}"), expira_en: 9_999_999 }).collect();
+        let a = Asignacion { intento: "a1".into(), servidor: "x".into(), revision, instancia: Instancia { host: "10.0.0.1".into(), puerto: 7777, protocolo: "udp".into() }, tokens };
+        let res = ResultadoDeBatalla {
+            resultado_id: format!("res-{id}"),
+            revision,
+            intento: "a1".into(),
+            inicio: 1_000,
+            fin: 61_000,
+            ganador,
+            razon: Razon::ObjetivosCapturados,
+            objetivos: vec![("bandera".into(), Some(ganador))],
+            por_escuadra: b.escuadras_de().map(|e| ResultadoEscuadra { escuadra: e.id, desplegados: e.efectivos, supervivientes_al_cierre: e.efectivos - muertos.min(e.efectivos), muertos: muertos.min(e.efectivos) }).collect(),
+            por_heroe: humanos.iter().map(|&h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
+            version_servidor: "v1".into(),
+            carros_perdidos: vec![],
+        };
+        for (k, c) in [Comando::RegistrarAsignacion { batalla: id, asignacion: a }, Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }, Comando::AplicarResultado { batalla: id, resultado: res }].into_iter().enumerate() {
+            self.cuenta += 1;
+            let r = self.n.aplicar_en(t, Peticion::de_servidor_de_batalla("srv", &format!("s{}-{k}", self.cuenta), c));
+            assert!(r.aceptada(), "{r:?}");
+        }
+    }
+}
+
+fn dato(e: &crate::EventoNucleo, k: &str) -> i64 {
+    e.dato(k).unwrap_or_else(|| panic!("el hecho no lleva «{k}»: {e:?}"))
+}
+
+// ───────────────────────────── Con números ─────────────────────────────
+
+/// Sin nadie que defienda (la guarnición de serie a 0 y sin jugadores ni héroes) la ocupación sale directa, con su hecho, aunque haya servidores de batalla.
+#[test]
+fn sin_nadie_la_ocupacion_sale_directa() {
+    let m = con_mundo!();
+    let mut e = montar(m, true);
+    let aldea = e.aldea;
+    e.n.asegurar_guarnicion_de_pueblo(aldea, 0);
+    e.n.estado.combate.guarniciones.get_mut(&aldea).unwrap().escuadra.cantidad = 0;
+    e.intentar(Estructura::Pueblo(aldea));
+    assert!(matches!(e.incidente_aldea(), Some(Incidente::Ocupacion { gravedad: 1, .. })), "{:?}", e.incidente_aldea());
+    assert_eq!(e.n.batallas().count(), 0);
+    let h = e.hechos("orden.ocupacion");
+    assert_eq!((h.len(), dato(&h[0], "pueblo"), dato(&h[0], "tipo"), dato(&h[0], "gravedad")), (1, aldea as i64, 1, 1));
+}
+
+/// Solo la guarnición de serie: con números al instante aunque haya servidores de batalla, y no aguanta (200 frente a 30,9): ocupada, con el 25 % de bajas y la serie en reposición.
+#[test]
+fn solo_la_guarnicion_de_serie_se_decide_con_numeros_y_nunca_aguanta() {
+    let m = con_mundo!();
+    let mut e = montar(m, true);
+    let aldea = e.aldea;
+    e.intentar(Estructura::Pueblo(aldea));
+    assert_eq!(e.n.batallas().count(), 0, "sin convocatoria");
+    assert!(matches!(e.incidente_aldea(), Some(Incidente::Ocupacion { gravedad: 1, nivel_plaza, .. }) if nivel_plaza == e.n.estado().asentamientos[&e.plaza].economia.nivel));
+    let g = &e.n.estado().combate.guarniciones[&aldea];
+    let completa = 30;
+    assert_eq!((g.escuadra.cantidad, g.repone_en.is_some()), (completa - (completa * 25 + 50) / 100, true), "cae el 25 %");
+    assert_eq!(e.hechos("orden.ocupacion").len(), 1);
+}
+
+/// Una estructura que ya está en una batalla no recibe otro intento, y una ya ocupada tampoco.
+#[test]
+fn un_intento_sobre_una_estructura_ocupada_no_hace_nada() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    let aldea = e.aldea;
+    e.intentar(Estructura::Pueblo(aldea));
+    let antes = e.incidente_aldea();
+    e.n.avanzar_hasta(e.n.ahora() + MIN);
+    e.intentar(Estructura::Pueblo(aldea));
+    assert_eq!((e.incidente_aldea(), e.hechos("orden.ocupacion").len()), (antes, 1), "la primera ocupación manda: ni otra fecha ni otro hecho");
+}
+
+/// Sin servidores de batalla, con jugadores y un héroe dentro: números al instante; ganan los rebeldes, el héroe sale a la puerta y la tropa de jugadores vuelve a su campamento con sus bajas;
+/// solo experiencia y ninguna batalla.
+#[test]
+fn con_jugadores_dentro_y_sin_servidores_se_decide_con_numeros_y_los_jugadores_vuelven_con_sus_bajas() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    let (hj, sj) = e.heroe_con_milicia("bea");
+    e.guarnecer_aldea(hj, sj);
+    let (hd, sd) = e.heroe_con_milicia("cora");
+    e.entrar_en_aldea(hd);
+    let (mon, xp) = (e.n.heroe(hd).unwrap().heroe.monedas, e.n.heroe(hd).unwrap().heroe.experiencia);
+    assert_eq!(e.escuadra(hj, sj).contenedor, Contenedor::Pueblo(e.aldea));
+    let antes = (e.escuadra(hj, sj).cantidad, e.escuadra(hd, sd).cantidad);
+    let aldea = e.aldea;
+    e.intentar(Estructura::Pueblo(aldea));
+    assert_eq!(e.n.batallas().count(), 0);
+    // La tirada es del rng semillado: con esta semilla 200 ± 15 % vence a una milicia, un héroe y la serie.
+    assert!(e.incidente_aldea().is_some(), "ocupada");
+    let (s, d) = (e.escuadra(hj, sj), e.escuadra(hd, sd));
+    assert_eq!(s.contenedor, Contenedor::Campamento, "la tropa de jugadores vuelve a su campamento");
+    assert!(s.cantidad > 0, "con sus bajas, no a 0");
+    assert_ne!(e.n.heroe(hd).unwrap().heroe.presencia.ubicacion, Ubicacion::Pueblo(aldea), "el héroe sale a la puerta");
+    assert_eq!(e.hechos("orden.ocupacion").len(), 1);
+    assert_eq!(e.hechos("heroe.expulsado").iter().filter(|x| dato(x, "motivo") == 4).count(), 1);
+    assert!(s.cantidad < antes.0 && d.cantidad < antes.1, "bajas fijas para los dos: el 25 % el que pierde, el 5 % el que gana");
+    let h = e.n.heroe(hd).unwrap();
+    assert_eq!(h.heroe.monedas, mon, "sin monedas");
+    assert!(h.heroe.experiencia > xp, "con experiencia");
+}
+
+// ───────────────────────────── Con la convocatoria ─────────────────────────────
+
+/// La aldea con una milicia de jugadores y un héroe dentro, con servidores de batalla y el intento ya abierto: (escenario, batalla, héroe de dentro, su escuadra, héroe y escuadra de jugadores, instante de apertura).
+fn convocada(m: &M) -> (Esc, u64, (u64, u64), (u64, u64), Instante) {
+    let mut e = montar(m, true);
+    let jugador = e.heroe_con_milicia("bea");
+    e.guarnecer_aldea(jugador.0, jugador.1);
+    let dentro = e.heroe_con_milicia("cora");
+    e.entrar_en_aldea(dentro.0);
+    let (aldea, t) = (e.aldea, e.n.ahora());
+    e.intentar(Estructura::Pueblo(aldea));
+    let id = e.batalla();
+    (e, id, dentro, jugador, t)
+}
+
+fn unirse(e: &mut Esc, cuenta: &str, heroe: u64, batalla: u64) -> crate::Respuesta {
+    e.cuenta += 1;
+    let t = e.n.ahora();
+    e.n.aplicar_en(t, Peticion::nueva(cuenta, &format!("u{}", e.cuenta), Comando::UnirseABatalla { heroe, batalla, lado: None, escuadras: vec![] }))
+}
+
+/// Con servidores de batalla y jugadores dentro: convocatoria de 30 s con el contexto nuevo y sus indicadores, la estructura reservada, el aviso a la Facción dueña; se une como defensor el héroe de
+/// dentro; la foto vuelve igual a mitad de la convocatoria y de la batalla; y si se agota el tiempo gana el defensor.
+#[test]
+fn con_unity_se_abre_la_convocatoria_y_si_se_agota_el_tiempo_de_la_batalla_gana_el_defensor() {
+    let m = con_mundo!();
+    let (mut e, id, dentro, jugador, t0) = convocada(m);
+    let (aldea, plaza) = (e.aldea, e.plaza);
+    let nivel_plaza = e.n.estado().asentamientos[&plaza].economia.nivel;
+    let b = e.n.batalla(id).unwrap();
+    assert_eq!(b.ticket.contexto, Contexto::IntentoOcupacion { estructura: EstructuraOcupable::Aldea(aldea), nivel: 1, nivel_plaza, gravedad: 1, punto: e.n.posicion_de_pueblo(aldea).unwrap() });
+    assert_eq!((b.convocatoria_hasta, b.bloqueo.pueblo, b.ticket.defensor.faccion, b.ticket.atacante.sin_heroe.len(), b.ticket.atacante.participantes.len()), (Some(t0 + 30_000), Some(aldea), Some(1), 0, 0));
+    assert_eq!(b.ticket.defensor.sin_heroe.len(), 2, "la serie y la milicia de jugadores; el héroe de dentro se une él");
+    assert_eq!(e.incidente_aldea(), None);
+    let av = e.hechos("orden.ocupacion_convocada");
+    assert_eq!((av.len(), dato(&av[0], "batalla"), dato(&av[0], "pueblo"), dato(&av[0], "tipo"), av[0].facciones.clone()), (1, id as i64, aldea as i64, 1, vec![1]));
+    assert_eq!(dato(&av[0], "empiezaEn"), t0 + 30_000);
+    let abierta = e.hechos("batalla.abierta");
+    assert_eq!((abierta.len(), dato(&abierta[0], "contexto"), dato(&abierta[0], "pueblo"), dato(&abierta[0], "gravedad")), (1, 7, aldea as i64, 1));
+    // Otro intento sobre ella no empieza nada: está reservada.
+    e.intentar(Estructura::Pueblo(aldea));
+    assert_eq!(e.n.batallas().count(), 1);
+    e.foto(m);
+    // Se une el héroe de dentro, de la Facción dueña: defiende. El de jugadores, que está en la columna de la guarnición, no está dentro: no.
+    let r = unirse(&mut e, "cora", dentro.0, id);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(e.n.batalla(id).unwrap().lado_de(dentro.0), Some(Lado::Defensor));
+    // Acaba la convocatoria con un héroe: la batalla sigue en Unity.
+    e.n.avanzar_hasta(t0 + 31_000);
+    assert_eq!((e.n.batalla(id).unwrap().estado, e.incidente_aldea()), (EstadoBatalla::Convocando, None));
+    e.foto(m);
+    let expira = e.n.batalla(id).unwrap().expira_en;
+    e.n.avanzar_hasta(expira + 1_000);
+    assert_eq!(e.incidente_aldea(), None, "gana el defensor si se agota el tiempo");
+    assert_eq!(e.hechos("orden.ocupacion_rechazada").len(), 1);
+    assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Aplicada);
+    assert_eq!(e.escuadra(jugador.0, jugador.1).contenedor, Contenedor::Pueblo(aldea), "sigue guarneciendo");
+    assert_eq!(e.n.bloqueos().pueblos.len(), 0, "ya no está reservada");
+}
+
+/// Ganan los rebeldes en Unity: ocupada, el héroe de dentro sale a la puerta, la milicia de jugadores vuelve a su campamento con sus bajas (no a 0), solo experiencia (ni monedas ni chatarra).
+#[test]
+fn si_ganan_los_rebeldes_en_unity_la_estructura_queda_ocupada_con_solo_experiencia() {
+    let m = con_mundo!();
+    let (mut e, id, dentro, jugador, t0) = convocada(m);
+    let (aldea, plaza) = (e.aldea, e.plaza);
+    assert!(unirse(&mut e, "cora", dentro.0, id).aceptada());
+    e.n.avanzar_hasta(t0 + 31_000);
+    let h = e.n.heroe(dentro.0).unwrap().heroe.clone();
+    let (monedas, xp, almacen) = (h.monedas, h.experiencia, e.n.estado().asentamientos[&plaza].economia.almacen.clone());
+    let xp_escuadra = e.escuadra(dentro.0, dentro.1).experiencia;
+    e.jugar(id, Lado::Atacante, 5);
+    assert!(matches!(e.incidente_aldea(), Some(Incidente::Ocupacion { gravedad: 1, .. })));
+    let s = e.escuadra(jugador.0, jugador.1);
+    assert_eq!((s.contenedor, s.cantidad), (Contenedor::Campamento, 25 - 5), "vuelve a su campamento con sus bajas");
+    assert_ne!(e.n.heroe(dentro.0).unwrap().heroe.presencia.ubicacion, Ubicacion::Pueblo(aldea), "sale a la puerta");
+    let h = e.n.heroe(dentro.0).unwrap();
+    assert_eq!(h.heroe.monedas, monedas, "sin monedas");
+    assert!(h.heroe.experiencia > xp && e.escuadra(dentro.0, dentro.1).experiencia > xp_escuadra, "con experiencia");
+    assert_eq!(e.n.estado().asentamientos[&plaza].economia.almacen, almacen, "sin chatarra para nadie");
+    assert_eq!(e.hechos("orden.ocupacion").len(), 1);
+    assert_eq!(e.n.bloqueos().pueblos.len(), 0);
+}
+
+/// Gana la defensa en Unity: sin incidente y solo las bajas.
+#[test]
+fn si_gana_la_defensa_en_unity_no_cambia_nada_salvo_las_bajas() {
+    let m = con_mundo!();
+    let (mut e, id, dentro, jugador, t0) = convocada(m);
+    let aldea = e.aldea;
+    assert!(unirse(&mut e, "cora", dentro.0, id).aceptada());
+    e.n.avanzar_hasta(t0 + 31_000);
+    e.jugar(id, Lado::Defensor, 3);
+    assert_eq!(e.incidente_aldea(), None);
+    let s = e.escuadra(jugador.0, jugador.1);
+    assert_eq!((s.contenedor, s.cantidad), (Contenedor::Pueblo(aldea), 25 - 3));
+    assert_eq!(e.n.heroe(dentro.0).unwrap().heroe.presencia.ubicacion, Ubicacion::Pueblo(aldea));
+    assert_eq!(e.hechos("orden.ocupacion_rechazada").len(), 1);
+}
+
+/// Con jugadores pero sin ningún héroe que se una, al acabar la convocatoria no hay partida que jugar: se decide con números, sin batalla en Unity.
+#[test]
+fn si_nadie_se_une_se_decide_con_numeros_al_acabar_la_convocatoria() {
+    let m = con_mundo!();
+    let mut e = montar(m, true);
+    let (hj, sj) = e.heroe_con_milicia("bea");
+    e.guarnecer_aldea(hj, sj);
+    let (aldea, t0) = (e.aldea, e.n.ahora());
+    e.intentar(Estructura::Pueblo(aldea));
+    let id = e.batalla();
+    e.n.avanzar_hasta(t0 + 31_000);
+    assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Aplicada);
+    assert_eq!(e.hechos("orden.ocupacion").len() + e.hechos("orden.ocupacion_rechazada").len(), 1);
+    assert_eq!(e.incidente_aldea().is_some(), e.hechos("orden.ocupacion").len() == 1);
+    assert!(e.escuadra(hj, sj).cantidad < 25, "bajas fijas");
+}
+
+/// La atalaya con números: la tropa de jugadores vuelve a su campamento con sus bajas.
+#[test]
+fn la_atalaya_ocupada_devuelve_a_los_jugadores_con_sus_bajas() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    let (hj, sj) = e.heroe_con_milicia("bea");
+    e.guarnecer_atalaya(hj, sj);
+    assert_eq!(e.escuadra(hj, sj).contenedor, Contenedor::Avanzada(e.atalaya));
+    let antes = e.escuadra(hj, sj).cantidad;
+    let atalaya = e.atalaya;
+    e.intentar(Estructura::Avanzada(atalaya));
+    let s = e.escuadra(hj, sj);
+    assert!(matches!(e.incidente_atalaya(), Some(Incidente::Ocupacion { gravedad: 1, .. })), "con esta semilla 300 ± 15 % vence");
+    assert!(s.cantidad < antes && s.cantidad > 0);
+    assert_eq!(s.contenedor, Contenedor::Campamento);
+    let h = e.hechos("orden.ocupacion");
+    assert_eq!((dato(&h[0], "avanzada"), dato(&h[0], "tipo")), (atalaya as i64, 2));
+}

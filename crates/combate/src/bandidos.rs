@@ -112,15 +112,19 @@ pub struct Emboscada {
     pub bajas: Vec<Baja>,
 }
 
-/// Los bandidos atacan a la columna: `poder del campamento × tirada > poder de la columna` con **una** tirada, como [`resolver_campamento`] con los
-/// papeles cambiados. La columna sufre las bajas del combate (25 % si pierde, 5 % si gana) y los bandidos no tienen ventaja de tipo. Una columna
-/// sin nadie que combata no se defiende.
+/// Los bandidos atacan a la columna: [`resolver_ataque_fijo`] con el poder de su campamento de ese nivel.
 pub fn resolver_emboscada(r: &Reglas, nivel: u8, columna: Bando, rng: &mut Rng) -> Emboscada {
-    let poder = (nivel_de(r, nivel).poder as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
-    let defensa = poder_de_bando(r, columna.escuadras, columna.heroes.len());
+    resolver_ataque_fijo(r, nivel_de(r, nivel).poder, columna, rng)
+}
+
+/// Un atacante de poder fijo (bandidos, rebeldes) contra un bando: `poder × tirada > poder del bando` con **una** tirada, como [`resolver_campamento`] con los
+/// papeles cambiados. El bando sufre las bajas del combate (25 % si pierde, 5 % si gana) y el atacante no tiene ventaja de tipo. Un bando sin nadie que combata no se defiende.
+pub fn resolver_ataque_fijo(r: &Reglas, poder: Mil, bando: Bando, rng: &mut Rng) -> Emboscada {
+    let poder = (poder as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
+    let defensa = poder_de_bando(r, bando.escuadras, bando.heroes.len());
     let gana = ganador_de(poder, defensa) == Lado::Atacante;
     let n = &r.numericas;
-    let bajas = aplicar_bajas(r, columna.escuadras, if gana { n.bajas_fijas_perdedor } else { n.bajas_fijas_ganador }, !gana, &mut Carga::new());
+    let bajas = aplicar_bajas(r, bando.escuadras, if gana { n.bajas_fijas_perdedor } else { n.bajas_fijas_ganador }, !gana, &mut Carga::new());
     Emboscada { gana_el_bandido: gana, poder_bandido: poder, defensa, bajas }
 }
 
@@ -370,6 +374,20 @@ mod pruebas {
         let e = resolver_emboscada(r, 3, Bando { escuadras: &mut floja, heroes: &[] }, &mut Rng::nuevo(1));
         assert!(e.gana_el_bandido);
         assert_eq!((e.bajas[0].antes, e.bajas[0].despues, floja[0].cantidad), (25, 25 - 6, 25 - 6));
+    }
+
+    #[test]
+    fn un_ataque_de_poder_fijo_lleva_la_misma_tirada_y_las_mismas_bajas_que_la_emboscada() {
+        let r = r();
+        let poder = nivel_de(r, 3).poder;
+        let (mut a, mut b) = ([escuadra(5, 1, Tropa::MiliciaLanceros)], [escuadra(5, 1, Tropa::MiliciaLanceros)]);
+        let (mut rng, mut espejo) = (Rng::nuevo(1), Rng::nuevo(1));
+        let fijo = resolver_ataque_fijo(r, poder, Bando { escuadras: &mut a, heroes: &[] }, &mut rng);
+        assert_eq!(fijo, resolver_emboscada(r, 3, Bando { escuadras: &mut b, heroes: &[] }, &mut espejo));
+        assert_eq!(rng.estado(), espejo.estado(), "una tirada");
+        // El poder es el que se da, no el de un nivel: con 0 no gana nunca.
+        let e = resolver_ataque_fijo(r, 0, Bando { escuadras: &mut a, heroes: &[] }, &mut Rng::nuevo(2));
+        assert!(!e.gana_el_bandido && e.poder_bandido == 0);
     }
 
     #[test]

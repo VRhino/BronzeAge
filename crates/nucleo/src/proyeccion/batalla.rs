@@ -16,7 +16,7 @@ use super::{ids, punto};
 use crate::estado_combate::OrigenBandidos;
 use crate::nucleo::Nucleo;
 use combate::caravana::Modalidad;
-use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, Contexto, EscuadraEnBatalla, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
+use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, Contexto, EscuadraEnBatalla, EstructuraOcupable, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado};
 use contrato::v1 as pb;
@@ -159,6 +159,14 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
                 (r.nombre().to_owned(), (i128::from(v.almacen.capacidad(r)) * i128::from(e.reglas.economia.combate.numericas.protegida_pueblo) / i128::from(asentamiento::datos::UNO)) as i64)
             });
             Tipo::SaqueoPueblo(pb::ContextoSaqueoPueblo { pueblo_id: ids::pueblo(*pueblo), punto: Some(punto(*p)), protegido: Some(pb::Cantidades { por_id: protegido.into_iter().collect() }) })
+        }
+        Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, punto: p } => {
+            let (pueblo_id, avanzada_id, tipo) = match *estructura {
+                EstructuraOcupable::Extractor(x) => (Some(ids::pueblo(x)), None, pb::TipoEstructuraOcupable::EstructuraExtractor),
+                EstructuraOcupable::Aldea(x) => (Some(ids::pueblo(x)), None, pb::TipoEstructuraOcupable::EstructuraAldea),
+                EstructuraOcupable::Atalaya(x) => (None, Some(ids::avanzada(x)), pb::TipoEstructuraOcupable::EstructuraAtalaya),
+            };
+            Tipo::IntentoOcupacion(pb::ContextoIntentoOcupacion { pueblo_id, avanzada_id, tipo: tipo as i32, nivel: *nivel, nivel_plaza: *nivel_plaza, gravedad: u32::from(*gravedad), punto: Some(punto(*p)) })
         }
         Contexto::Avanzada { avanzada, etapa, punto: p } => Tipo::Avanzada(pb::ContextoAvanzada { avanzada_id: ids::avanzada(*avanzada), etapa: etapa.indice() as u32 + 1, punto: Some(punto(*p)) }),
     };

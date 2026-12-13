@@ -28,6 +28,8 @@ pub(super) const MOTIVO_RUINA: i64 = 1;
 pub(super) const MOTIVO_CAMBIA_DE_DUENO: i64 = 2;
 /// El lugar se destruye: lo destruye su dueño o un ataque.
 pub(super) const MOTIVO_DESTRUIDO: i64 = 3;
+/// El lugar lo ocupan los rebeldes (Orden_Publico §10).
+pub(super) const MOTIVO_OCUPADO: i64 = 4;
 
 /// Un pueblo o una avanzada, visto como un sitio en el que se entra.
 struct Sitio {
