@@ -6,7 +6,7 @@
 //! avanzadas{n u64 · n × (avanzada u64, elegidas{k u64 · k × (escalón u8, tropa u8)}, escuadras{k u64 · k × escuadra}, repone_en opt_i64)} · huérfanas{n u64 · n × avanzada} ·
 //! destruidos{n u64 · n × (héroe u64, k u64, k × instante i64)} · encuentros{n u64 · n × (Facción menor u32, Facción mayor u32, k u64, k × instante i64)}`
 //! (el orden en que se escriben; hasta el 2026-11-29 este comentario ponía `destruidos` antes que `avanzadas`).
-//! Un campamento de bandidos: `id u64 · posición punto · nivel u8 · origen{u8 · u64: 0 plaza, 1 anillo, 2 veta, 3 administración, 4 fundacional, 5 descontento} · bosque opt_u64`.
+//! Un campamento de bandidos: `id u64 · posición punto · nivel u8 · origen{u8 · u64: 0 plaza, 1 anillo, 2 veta, 3 administración, 4 fundacional, 5 descontento} · bosque opt_u64 · ultimo_saqueo opt_i64`.
 //! Una escuadra, como en el estado militar (`codec_militar`); una avanzada, como en la economía de la plaza (`codec_economia`).
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
@@ -45,12 +45,13 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCombate) {
     let EstadoCombate { bandidos, siguiente_bandidos, reaparecen, anillos, descontento, guarniciones, avanzadas, huerfanas, destruidos, encuentros } = c;
     w.u64(bandidos.len() as u64);
     for b in bandidos.values() {
-        let CampamentoBandidos { id, posicion, nivel, origen, bosque } = b;
+        let CampamentoBandidos { id, posicion, nivel, origen, bosque, ultimo_saqueo } = b;
         w.u64(*id);
         w.punto(*posicion);
         w.u8(*nivel);
         origen_escribir(w, *origen);
         w.opt_u64(bosque.map(u64::from));
+        w.opt_i64(*ultimo_saqueo);
     }
     w.u64(*siguiente_bandidos);
     w.u64(reaparecen.len() as u64);
@@ -112,7 +113,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCombate, ErrorFormato> {
         let (id, posicion, nivel) = (r.u64()?, r.punto()?, r.u8()?);
         let origen = origen_leer(r)?;
         let bosque = r.opt_u64()?.map(|b| u32::try_from(b).map_err(|_| ErrorFormato("índice de bosque fuera de rango"))).transpose()?;
-        c.bandidos.insert(id, CampamentoBandidos { id, posicion, nivel, origen, bosque });
+        let ultimo_saqueo = r.opt_i64()?;
+        c.bandidos.insert(id, CampamentoBandidos { id, posicion, nivel, origen, bosque, ultimo_saqueo });
     }
     c.siguiente_bandidos = r.u64()?;
     for _ in 0..r.cuenta()? {

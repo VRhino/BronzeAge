@@ -733,6 +733,9 @@ async fn los_bandidos_que_acosan_a_una_columna_de_bots_juegan_una_batalla_sin_hu
     let (t0, fin) = (plan.inicio().unwrap(), plan.fin().unwrap());
     let donde = plan.posicion_en(t0 + (fin - t0) * 4 / 10).unwrap();
     let campamento = e.ok("admin", Comando::ColocarBandidos { posicion: donde, nivel: 3 }).creadas[0];
+    // Un carro vacío no se asalta (Orden_Publico §8.1): lleva diez de cobre.
+    e.ok("admin", Comando::DarRecursos { asentamiento: e.a, recurso: asentamiento::Recurso::Cobre, cantidad: 100_000 });
+    e.ok("admin", Comando::CargarCaravana { ejercito: col, caravana, asentamiento: e.a, recurso: asentamiento::Recurso::Cobre, cantidad: 10_000 });
     let (ahora, llegada) = (e.n.ahora(), llegada_al_radio(&plan, donde, e.n.ahora()));
     assert!(e.n.batallas().next().is_none());
     let w = arrancar_con(e.n).await;
@@ -750,13 +753,11 @@ async fn los_bandidos_que_acosan_a_una_columna_de_bots_juegan_una_batalla_sin_hu
     assert_eq!(c.caravanas.len(), 1);
     assert_eq!((c.caravanas[0].caravana_id.as_str(), c.caravanas[0].carros.iter().map(|k| k.carro_id.clone()).collect::<Vec<_>>()), (id_caravana.as_str(), vec![format!("{id_caravana}:0")]), "los carros se nombran con su caravana y su posición");
     let (atacante, defensor) = (ticket.atacante.as_ref().unwrap(), ticket.defensor.as_ref().unwrap());
-    assert_eq!((atacante.faccion_id.clone(), atacante.participantes.len(), atacante.escuadras_sin_heroe.len()), (None, 0, 1), "los bandidos no son de nadie ni llevan héroes");
+    assert_eq!((atacante.faccion_id.clone(), atacante.participantes.len(), atacante.escuadras_sin_heroe.len()), (None, 0, 0), "los bandidos no son de nadie ni llevan héroes ni escuadras: su composición es del servidor de batallas");
     let reservados = &politica::Reglas::default().sigilo;
     let bandera = |s: &Option<pb::Sigilo>| s.as_ref().map(|s| (s.emblema_id.clone(), s.color_primario_id.clone(), s.color_secundario_id.clone()));
     assert_eq!(bandera(&atacante.sigilo), Some((reservados.bandidos.emblema.clone(), reservados.bandidos.color_primario.clone(), reservados.bandidos.color_secundario.clone())), "los bandidos, con su sigilo reservado");
     assert!(reservados.emblemas.contains(&defensor.sigilo.as_ref().unwrap().emblema_id) && defensor.sigilo == defensor.participantes[0].sigilo, "la columna, con el de su Facción");
-    let bandidos = &atacante.escuadras_sin_heroe[0];
-    assert_eq!((bandidos.tropa_id.as_str(), bandidos.heroe_id.clone(), bandidos.nivel, bandidos.moral, bandidos.efectivos_autorizados as i64), ("milicia_lanceros", None, 1, 100, combate::Reglas::cargar().bandidos.niveles[2].unidades));
     assert_eq!((defensor.faccion_id.as_deref(), defensor.participantes.iter().map(|p| (p.heroe_id.clone(), p.es_bot)).collect::<Vec<_>>()), (Some("f-1"), vec![(ids::heroe(h_ana), true)]));
     assert!(matches!(ticket.mapa, Some(pb::battle_ticket::Mapa::MapaReferencia(_))), "fuera de un asedio el terreno es el artefacto de mundo");
 

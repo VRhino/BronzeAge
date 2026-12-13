@@ -104,8 +104,6 @@ pub struct Llamada {
 pub enum CausaPerdida {
     /// Cayó en una batalla o un asalto con todos sus carros.
     Batalla = 1,
-    /// La interceptaron los bandidos.
-    Bandidos = 2,
     /// Se quedó sin camino por tierra (de vuelta o al deshacerse su columna).
     SinCamino = 3,
     /// Su plaza de destino o de origen ya no existe.

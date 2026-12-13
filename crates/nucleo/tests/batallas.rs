@@ -2057,7 +2057,7 @@ fn tramo_sin_bandidos(e: &Esc) -> (Punto, Punto) {
     panic!("sin un tramo libre de bandidos cerca de A");
 }
 
-/// Una columna de ana con esas tropas y su héroe humano, con esas caravanas (ya creadas, de A) enganchadas y 41 000 de madera en el carro, que marcha 60 u por un tramo libre de bandidos, y
+/// Una columna de ana con esas tropas y su héroe humano, con esas caravanas (ya creadas, de A) enganchadas y con algo de cobre cada una, y 41 000 de madera en el carro, que marcha 60 u por un tramo libre de bandidos, y
 /// un campamento de bandidos de ese nivel al 40 % del camino. Devuelve la columna, el campamento y el instante exacto en que el plan entra a ≤ 7 u de él.
 fn columna_hacia_bandidos(e: &mut Esc, caravanas: &[u64], tropas: &[Tropa], nivel: u8) -> ((u64, u64), u64, Instante) {
     let (inicio, fin_del_tramo) = tramo_sin_bandidos(e);
@@ -2067,8 +2067,12 @@ fn columna_hacia_bandidos(e: &mut Esc, caravanas: &[u64], tropas: &[Tropa], nive
     }
     humano(&mut e.n, col.1);
     e.ok("admin", Comando::DarSuministro { ejercito: col.0, recurso: Madera, cantidad: 41_000 });
+    // Un carro vacío no se asalta (Orden_Publico §8.1): cada caravana lleva diez de cobre.
+    let a = e.a;
+    e.dar(a, Cobre, 100_000);
     for &caravana in caravanas {
         e.ok("admin", Comando::AdjuntarCaravana { caravana, ejercito: col.0 });
+        e.ok("admin", Comando::CargarCaravana { ejercito: col.0, caravana, asentamiento: a, recurso: Cobre, cantidad: 10_000 });
     }
     e.ok("ana", Comando::MarcharA { ejercito: col.0, destino: fin_del_tramo });
     let plan = e.n.ejercito(col.0).unwrap().plan.clone();
@@ -2094,17 +2098,14 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         e.n.avanzar_hasta(llegada + 1_000);
 
         // Con servidores de batalla y héroes a bordo no se tira con números: se abre una batalla de caravana en la que atacan los bandidos y defienden los héroes de la columna.
-        let con_numeros = hechos(&e.n, "bandidos.caravana_interceptada").len() + hechos(&e.n, "bandidos.caravana_escapa").len();
+        let con_numeros = hechos(&e.n, "bandidos.caravana_saqueada").len() + hechos(&e.n, "bandidos.saqueo_rechazado").len();
         assert_eq!((con_numeros, hechos(&e.n, "evento_pve.abierta").len(), e.n.batallas().count()), (0, 0, 1), "una batalla de caravana, sin tirada con números ni evento pve");
         let bt = e.n.batallas().next().unwrap();
         let id = bt.id;
         assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Disputa, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca, carros: 1 }]));
         assert_eq!(bt.iniciada_por, 0, "nadie la inicia: ningún héroe puede cancelarla");
         let (atacante, defensor) = (&bt.ticket.atacante, &bt.ticket.defensor);
-        assert_eq!((atacante.faccion, atacante.participantes.len(), atacante.sin_heroe.len()), (None, 0, 1), "los bandidos no son de nadie ni llevan héroes");
-        let bandidos = &atacante.sin_heroe[0];
-        assert_eq!((bandidos.tropa, bandidos.dueno, bandidos.efectivos), (Tropa::MiliciaLanceros, None, combate::Reglas::cargar().bandidos.niveles[2].unidades));
-        assert!(bandidos.id > col.1, "con un id de la partida");
+        assert_eq!((atacante.faccion, atacante.participantes.len(), atacante.sin_heroe.len()), (None, 0, 0), "los bandidos no son de nadie ni llevan héroes ni escuadras: su composición es del servidor de batallas");
         assert_eq!((defensor.faccion, defensor.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), defensor.sin_heroe.len()), (Some(1), vec![col.1], 0));
         assert_eq!((bt.bloqueo.ejercitos.clone(), bt.bloqueo.caravanas.clone(), bt.bloqueo.campamento), (vec![col.0], vec![ca], Some(camp as u32)));
         assert_eq!(hechos(&e.n, "batalla.abierta").len(), 1);
@@ -2168,7 +2169,7 @@ fn los_bandidos_que_acosan_una_caravana_sin_heroes_la_resuelven_con_numeros_aunq
     let rng0 = e.n.estado().rng.estado();
     e.n.avanzar_hasta(llegada + 1_000);
     let suyos = |e: &Esc, c: &str| hechos(&e.n, c).into_iter().filter(|h| dato(h, "campamento") == camp as i64).count();
-    assert_eq!(suyos(&e, "bandidos.caravana_interceptada") + suyos(&e, "bandidos.caravana_escapa"), 1, "una tirada con números");
+    assert_eq!(suyos(&e, "bandidos.caravana_saqueada") + suyos(&e, "bandidos.saqueo_rechazado"), 1, "una tirada con números");
     assert_eq!(e.n.batallas().count(), 0, "ninguna batalla de Unity");
     assert_ne!(e.n.estado().rng.estado(), rng0, "gastó la tirada");
 
@@ -2180,7 +2181,7 @@ fn los_bandidos_que_acosan_una_caravana_sin_heroes_la_resuelven_con_numeros_aunq
     e.ok("admin", Comando::HerirHeroe { heroe: col.1 });
     e.n.avanzar_hasta(llegada + 1_000);
     let suyos = |e: &Esc, c: &str| hechos(&e.n, c).into_iter().filter(|h| dato(h, "campamento") == camp as i64).count();
-    assert_eq!(suyos(&e, "bandidos.caravana_interceptada") + suyos(&e, "bandidos.caravana_escapa"), 1);
+    assert_eq!(suyos(&e, "bandidos.caravana_saqueada") + suyos(&e, "bandidos.saqueo_rechazado"), 1);
     assert_eq!(e.n.batallas().count(), 0);
 }
 
@@ -2208,7 +2209,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
         e.n.avanzar_hasta(llegada + 1_000);
 
         // Una sola batalla con las dos caravanas en el contexto, cada una con sus carros, y las dos bloqueadas junto a la columna y el campamento.
-        assert_eq!((hechos(&e.n, "bandidos.caravana_interceptada").len() + hechos(&e.n, "bandidos.caravana_escapa").len(), e.n.batallas().count()), (0, 1), "una batalla, sin tirada con números");
+        assert_eq!((hechos(&e.n, "bandidos.caravana_saqueada").len() + hechos(&e.n, "bandidos.saqueo_rechazado").len(), e.n.batallas().count()), (0, 1), "una batalla, sin tirada con números");
         let bt = e.n.batallas().next().unwrap();
         let id = bt.id;
         assert!(matches!(&bt.ticket.contexto, combate::ciclo::Contexto::Caravana { caravanas, modalidad: combate::caravana::Modalidad::Disputa, .. } if *caravanas == vec![CaravanaEnBatalla { id: ca1, carros: 1 }, CaravanaEnBatalla { id: ca2, carros: 2 }]));

@@ -6,7 +6,7 @@ use crate::asentamiento::{Asentamiento, Exterior};
 use crate::datos::{mil, num, ppm, Reglas};
 use crate::poblacion::EstadoAlimentario;
 use crate::politicas::Politicas;
-use base::Mil;
+use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
 
 /// Los extremos de la escala (±100 puntos), en milésimas.
@@ -84,6 +84,32 @@ pub struct ReglasOrden {
     pub campamento_puntos: Mil,
     pub campamentos_maximo: Mil,
     pub ubicacion: UbicacionDescontento,
+    /// El saqueo de caravanas (§8): cuánto tarda en actuar un fundacional, cuánto dura la protección de una caravana saqueada y cuánto roba cada campamento y cada cuánto.
+    pub saqueo: ReglasSaqueo,
+}
+
+/// Cuánto roba un campamento (ppm de la carga) y cuánto espera entre un saqueo y el siguiente (ms).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Robo {
+    pub porcentaje: i64,
+    pub intervalo: Instante,
+}
+
+#[derive(Clone, Debug)]
+pub struct ReglasSaqueo {
+    /// Lo que un fundacional espera, desde que se funda su plaza, para empezar a saquear.
+    pub fundacional_inactivo: Instante,
+    /// Lo que una caravana saqueada queda a salvo de todos los campamentos.
+    pub proteccion: Instante,
+    /// De los exteriores, por nivel de campamento (el primero es el nivel 1).
+    pub exteriores: Vec<Robo>,
+    /// De los interiores de descontento, de más suave a más duro: cada fila vale mientras el efectivo de la plaza esté por debajo de su primer valor (milésimas).
+    pub interiores: Vec<(Mil, Robo)>,
+}
+
+/// Una fila de `ORDEN_PUBLICO.saqueo`: `porcentaje` (fracción) e `intervaloMinutos`.
+fn robo(f: &Value) -> Robo {
+    Robo { porcentaje: ppm(num(f, "porcentaje")), intervalo: num(f, "intervaloMinutos") as Instante * MS_POR_MINUTO }
 }
 
 impl ReglasOrden {
@@ -145,6 +171,12 @@ impl ReglasOrden {
                 camino_max: puntos("descontento.ubicacion.caminoMax"),
                 intentos: num(b, "descontento.ubicacion.intentos") as u32,
                 corona: puntos("descontento.ubicacion.corona"),
+            },
+            saqueo: ReglasSaqueo {
+                fundacional_inactivo: num(b, "saqueo.fundacionalInactivoHoras") as Instante * 60 * MS_POR_MINUTO,
+                proteccion: num(b, "saqueo.proteccionMinutos") as Instante * MS_POR_MINUTO,
+                exteriores: b["saqueo"]["exteriores"].as_array().expect("ORDEN_PUBLICO.saqueo.exteriores").iter().map(robo).collect(),
+                interiores: b["saqueo"]["interiores"].as_array().expect("ORDEN_PUBLICO.saqueo.interiores").iter().map(|f| (mil(num(f, "bajoDe")), robo(f))).collect(),
             },
         }
     }

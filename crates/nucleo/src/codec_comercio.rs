@@ -15,7 +15,7 @@
 //! posición · ruta{n u64 · n × punto} · costes{n u64 · n × i64} · plan{bool · generación u32 · n u32 · n × (punto, instante i64)} · peajes{n u64 · n × (ciudad u32,
 //! progreso i64)} · escalas{n u64 · n × (plaza u32, entra i64, sale i64)} (BAN68) · origen_acuerdo{bool · id u64 · lado u8} · prepara_hasta opt_i64 · escolta{n u64 · n × (id u64, héroe u64, liderazgo
 //! i64)} · escolta_mercenarios{n u64 · n × héroe u64} (mercenarios en la escolta, 2026-12-07) · reservada_manual bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64 · de_campamento bool · encargo{bool · modo u8 ·
-//! destino u32 · salir_en opt_i64 · parada del origen · parada del destino · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64 · detener bool (estos dos desde BAN56) · llego_en opt_i64 (BAN67) · mas{n u64 · n × (plaza u32, parada)} · tramo u8 (BAN69)} (BAN52) · nombre texto (BAN55) · ultima_salida i64`.
+//! destino u32 · salir_en opt_i64 · parada del origen · parada del destino · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64 · detener bool (estos dos desde BAN56) · llego_en opt_i64 (BAN67) · mas{n u64 · n × (plaza u32, parada)} · tramo u8 (BAN69)} (BAN52) · nombre texto (BAN55) · ultima_salida i64 · protegida_hasta opt_i64`.
 //! Una parada: `recoger{n u64 · n × (recurso u8, cantidad i64, precio_max opt_i64)} · esperar_existencias bool · dejar{n u64 · n × (recurso u8, tope opt_i64,
 //! precio_min opt_i64)} · desechar_sobrante bool`.
 
@@ -325,6 +325,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         encargo,
         nombre,
         ultima_salida,
+        protegida_hasta,
     } = c;
     w.u64(*id);
     w.u8(tipo_caravana_a_u8(*tipo));
@@ -393,6 +394,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
     }
     w.texto(nombre);
     w.i64(*ultima_salida);
+    w.opt_i64(*protegida_hasta);
 }
 
 pub(crate) fn modo_a_u8(m: Modo) -> u8 {
@@ -574,6 +576,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
     let encargo = if r.bool()? { Some(encargo_leer(r)?) } else { None };
     let nombre = r.texto()?;
     let ultima_salida = r.i64()?;
+    let protegida_hasta = r.opt_i64()?;
     Ok(Caravana {
         id,
         tipo,
@@ -600,6 +603,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         encargo,
         nombre,
         ultima_salida,
+        protegida_hasta,
     })
 }
 
@@ -752,7 +756,6 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoComercio) {
 fn causa_de_u8(i: u8) -> Result<CausaPerdida, ErrorFormato> {
     Ok(match i {
         1 => CausaPerdida::Batalla,
-        2 => CausaPerdida::Bandidos,
         3 => CausaPerdida::SinCamino,
         4 => CausaPerdida::SinPlaza,
         5 => CausaPerdida::SinPueblo,
@@ -889,7 +892,7 @@ mod pruebas {
 
     #[test]
     fn un_encargo_completo_da_ida_y_vuelta_campo_a_campo() {
-        let original = estado_con(Caravana { nombre: "La de Tirinto".into(), ..caravana(Some(encargo_completo())) });
+        let original = estado_con(Caravana { nombre: "La de Tirinto".into(), protegida_hasta: Some(4_500_000), ..caravana(Some(encargo_completo())) });
         let bytes = bytes_de(&original);
         let mut r = Lector::nuevo(&bytes);
         let leido = leer(&mut r, &comercio::Reglas::cargar()).unwrap();
@@ -916,7 +919,7 @@ mod pruebas {
     #[test]
     fn las_caravanas_perdidas_dan_ida_y_vuelta() {
         let mut original = EstadoComercio::default();
-        let p = CaravanaPerdida { caravana: 9, nombre: "Ánfora".into(), tipo: TipoCaravana::Acarreo, causa: CausaPerdida::Bandidos, posicion: Punto::new(3_000, 4_000), contenido: Carga::from([(Recurso::Madera, 200_000)]), carros: 2, en: 70_000 };
+        let p = CaravanaPerdida { caravana: 9, nombre: "Ánfora".into(), tipo: TipoCaravana::Acarreo, causa: CausaPerdida::SinCamino, posicion: Punto::new(3_000, 4_000), contenido: Carga::from([(Recurso::Madera, 200_000)]), carros: 2, en: 70_000 };
         original.perdidas.insert(5, vec![p.clone(), CaravanaPerdida { causa: CausaPerdida::Ruina, ..p }]);
         let bytes = bytes_de(&original);
         let leido = leer(&mut Lector::nuevo(&bytes), &comercio::Reglas::cargar()).unwrap();

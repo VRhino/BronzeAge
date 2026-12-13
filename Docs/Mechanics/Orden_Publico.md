@@ -51,6 +51,21 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
     "puntosPorCampamento": -5,
     "puntosMaximo": -30,
     "ubicacion": { "distanciaPlaza": 12, "caminoMin": 3, "caminoMax": 6, "intentos": 20, "corona": 12 }
+  },
+  "saqueo": {
+    "fundacionalInactivoHoras": 24,
+    "proteccionMinutos": 60,
+    "exteriores": [
+      { "porcentaje": 0.15, "intervaloMinutos": 60 },
+      { "porcentaje": 0.2, "intervaloMinutos": 45 },
+      { "porcentaje": 0.3, "intervaloMinutos": 30 }
+    ],
+    "interiores": [
+      { "bajoDe": -10, "porcentaje": 0.15, "intervaloMinutos": 60 },
+      { "bajoDe": -25, "porcentaje": 0.2, "intervaloMinutos": 45 },
+      { "bajoDe": -40, "porcentaje": 0.25, "intervaloMinutos": 30 },
+      { "bajoDe": -70, "porcentaje": 0.3, "intervaloMinutos": 30 }
+    ]
   }
 }
 ```
@@ -61,6 +76,8 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 `fundacionales`: al fundar de verdad la plaza recibe `cantidad` campamentos de bandidos del `nivel` dado dentro de su zona, uno por sector, a `radio` (fracción) del radio de la zona; combatibles desde el inicio y sin reaparecer.
 
 `descontento`: los campamentos que aparecen dentro de la zona por el orden bajo. `tramos` va de mejor a peor y cada uno empieza en su `desde` (el efectivo en él o por encima): `intervaloMinutos` entre apariciones y `tope` de vivos de la plaza (0 = no hay). `nivelesPorNivelDePlaza` da el mínimo y el máximo del nivel del campamento por nivel de plaza (tirada igual entre los dos). Al bajar el tope se dispersa uno cada `dispersionMinutos` (el más antiguo que no esté en batalla; con tope 0, todos a la vez), sin botín y con `bandidos.campamento_disperso`; sin sitio válido se reintenta a los `reintentoMinutos`. Factor `campamentos` del medidor: `puntosPorCampamento` por campamento de descontento vivo, hasta `puntosMaximo` (los fundacionales no cuentan). `ubicacion`: a `distanciaPlaza` o más de la plaza, a entre `caminoMin` y `caminoMax` de un camino o ruta de acarreo (hasta `intentos` tiradas) o, sin caminos, en una corona de `corona` de ancho al borde de la zona.
+
+`saqueo`: el robo de caravanas (diseño §8). `exteriores` va por nivel de campamento (1 a 3); `interiores` por tramo de orden de la plaza de origen (cada fila vale mientras el efectivo esté por debajo de su `bajoDe`, y vale la más dura que cumpla; con el efectivo en −10 o más no roban); un fundacional usa la primera fila y no actúa hasta `fundacionalInactivoHoras` después de fundarse su plaza. `porcentaje` es la fracción de la carga que se llevan y `intervaloMinutos` lo que espera el campamento tras cada saqueo; la caravana saqueada queda `proteccionMinutos` a salvo de todos.
 
 ## 1. El medidor
 
@@ -101,6 +118,6 @@ Al conquistar una plaza su efectivo queda entre `conquista.minimo` y `conquista.
 
 <!-- eventos -->
 ```json
-["orden.tramo_cambio"]
+["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado"]
 ```
 <!-- /eventos -->

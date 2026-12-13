@@ -126,15 +126,15 @@ pub fn resolver_emboscada(r: &Reglas, nivel: u8, columna: Bando, rng: &mut Rng) 
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Acoso {
-    /// La caravana desaparece (no hay quien reciba la carga) y su escolta sin héroe queda a 0 y vuelve al campamento de su héroe.
+    /// Los bandidos vencen a la defensa: roban a la caravana (o la Caravana de Fundación se pierde entera).
     pub gana_el_bandido: bool,
     pub poder_bandido: Mil,
     pub defensa: Mil,
     pub bajas_escolta: Vec<Baja>,
 }
 
-/// El acoso a una caravana que viaja sola: **una** tirada, `poder del campamento × tirada > defensa`. La defensa es la escolta sin héroe (25 % si el
-/// bandido gana, 5 % si no; a 0 si cae) o la base. Los bandidos no tienen ventaja de tipo. La que va con una columna es una [`Emboscada`].
+/// El saqueo a una caravana que viaja sola: **una** tirada, `poder del campamento × tirada > defensa`. La defensa es la escolta sin héroe (25 % de bajas si el
+/// bandido gana, 5 % si no) o la base. Los bandidos no tienen ventaja de tipo. La que va con una columna es una [`Emboscada`].
 pub fn resolver_acoso(r: &Reglas, nivel: u8, defensa: Defensa, rng: &mut Rng) -> Acoso {
     let poder = (nivel_de(r, nivel).poder as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
     let d = defensa_de(r, &defensa);
@@ -142,11 +142,7 @@ pub fn resolver_acoso(r: &Reglas, nivel: u8, defensa: Defensa, rng: &mut Rng) ->
     let n = &r.numericas;
     let bajas_escolta = match defensa {
         Defensa::Escolta(e) => {
-            let bajas = aplicar_bajas(r, e, if gana { n.bajas_fijas_perdedor } else { n.bajas_fijas_ganador }, !gana, &mut Carga::new());
-            if gana {
-                e.iter_mut().for_each(|x| x.cantidad = 0);
-            }
-            bajas
+            aplicar_bajas(r, e, if gana { n.bajas_fijas_perdedor } else { n.bajas_fijas_ganador }, !gana, &mut Carga::new())
         }
         Defensa::Base | Defensa::Ejercito(_) => vec![],
     };
@@ -339,13 +335,13 @@ mod pruebas {
     }
 
     #[test]
-    fn la_escolta_pierde_el_25_si_cae_y_el_5_si_aguanta() {
+    fn la_escolta_pierde_el_25_si_gana_el_bandido_y_el_5_si_aguanta() {
         let r = r();
         let mut cae = [escuadra(1, 5, Tropa::MiliciaLanceros)];
         let a = resolver_acoso(r, 3, Defensa::Escolta(&mut cae), &mut Rng::nuevo(1));
         assert!(a.gana_el_bandido);
         assert_eq!(a.bajas_escolta[0].despues, 25 - 6);
-        assert_eq!((cae[0].cantidad, a.bajas_escolta[0].experiencia), (0, 500), "queda a 0 y vuelve a su héroe, con la experiencia de perder");
+        assert_eq!((cae[0].cantidad, a.bajas_escolta[0].experiencia), (25 - 6, 500), "la caravana sigue: la escolta sufre las bajas del 25 % y no queda a 0");
 
         let mut aguanta = [escuadra(2, 5, Tropa::ArquerosCompuesto), escuadra(3, 5, Tropa::ArquerosCompuesto)];
         let a = resolver_acoso(r, 1, Defensa::Escolta(&mut aguanta), &mut Rng::nuevo(1));
