@@ -230,6 +230,18 @@ impl Nucleo {
         self.sincronizar_incidentes(plaza, t);
     }
 
+    /// La plaza fue retomada (Orden_Publico §11.4): se liberan sus ocupaciones (las resistencias se quedan) y los plazos empiezan de nuevo, sin acumular lo que corrió mientras estuvo tomada.
+    pub(super) fn incidentes_tras_retoma(&mut self, plaza: u64, t: Instante) {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        for (estructura, _) in Self::incidentes_de(&a.economia).into_iter().filter(|(_, i)| !es_resistencia(i)) {
+            self.terminar_incidente(plaza, estructura, causa::BATALLA, t);
+        }
+        if self.estado.combate.incidentes.remove(&plaza).is_some() {
+            self.estado.generaciones.subir(entidad_incidentes(plaza));
+        }
+        self.sincronizar_incidentes(plaza, t);
+    }
+
     /// La plaza cae en ruinas: sus incidentes (los de `incidentes`, que se leyeron antes de quitarla) se van con ella y sus plazos también.
     pub(super) fn incidentes_de_plaza_arruinada(&mut self, plaza: u64, incidentes: Vec<(Estructura, Incidente)>, t: Instante) {
         for (estructura, incidente) in incidentes {

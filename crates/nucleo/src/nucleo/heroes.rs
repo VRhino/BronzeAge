@@ -526,6 +526,7 @@ impl Nucleo {
         let v = self.estado.version;
         let mr = self.estado.reglas.economia.militar.clone();
         let (faccion, plaza32) = (self.plaza_o_rechazo(asentamiento)?.faccion, asentamiento as u32);
+        self.rechazar_si_tomada(p, asentamiento)?;
         self.autorizar_heroe(p, heroe, false)?;
         let h = self.heroe(heroe).expect("existe");
         let reside = h.heroe.residencia == Some(Residencia::Asentamiento(plaza32));

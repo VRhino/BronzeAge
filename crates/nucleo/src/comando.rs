@@ -3826,6 +3826,10 @@ pub mod rechazos {
     pub const AVANZADA_NADA_QUE_DEPOSITAR: &str = "avanzada.nada_que_depositar";
     /// Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §10).
     pub const ORDEN_ESTRUCTURA_OCUPADA: &str = "orden.estructura_ocupada";
+    /// Una plaza tomada por los rebeldes no se administra ni se saca nada de ella; tampoco se vuelve a la base a ella ni se muda uno a ella (Orden_Publico §11.4).
+    pub const ORDEN_PLAZA_TOMADA: &str = "orden.plaza_tomada";
+    /// No se vuelve a la base a una plaza con un levantamiento convocado (Orden_Publico §11.2).
+    pub const ORDEN_LEVANTAMIENTO_CONVOCADO: &str = "orden.levantamiento_convocado";
     /// «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §10).
     pub const ORDEN_NO_OCUPADA: &str = "orden.no_ocupada";
     /// «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §10).

@@ -448,6 +448,8 @@ impl Nucleo {
             Comando::ProponerTrueque { a, b, lineas_a, lineas_b } => {
                 self.plaza_o_rechazo(*a)?;
                 self.plaza_o_rechazo(*b)?;
+                self.rechazar_si_tomada(p, *a)?;
+                self.rechazar_si_tomada(p, *b)?;
                 let puede = self.autorizar_en_plaza(p, *a, None).is_ok();
                 let id = self.estado.comercio.siguiente_acuerdo;
                 let mut acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
@@ -471,6 +473,7 @@ impl Nucleo {
                 let i = self.estado.comercio.posicion_acuerdo(*acuerdo).ok_or_else(|| rechazo(rechazos::TRUEQUE_DESCONOCIDO, format!("trueque-{acuerdo}")))?;
                 let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
                 self.plaza_o_rechazo(b)?;
+                self.rechazar_si_tomada(p, b)?;
                 let puede = self.autorizar_en_plaza(p, b, None).is_ok();
                 let ac = &mut self.estado.comercio.acuerdos[i];
                 if aceptar {
@@ -501,6 +504,7 @@ impl Nucleo {
                 Ok(None)
             }
             Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio } => {
+                self.rechazar_si_tomada(p, *asentamiento)?;
                 let plaza = self.plaza_o_rechazo(*asentamiento)?;
                 let tiene_mercado = nivel_mercado(plaza).is_some();
                 let disponible = plaza.economia.almacen.cantidad(if *venta { *recurso } else { Recurso::Oro });

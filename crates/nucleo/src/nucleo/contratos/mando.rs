@@ -189,6 +189,18 @@ impl Nucleo {
         self.autorizar_heroe(p, heroe, false)?;
         let v = self.estado.version;
         Self::comprobar_lista(mercenarios, v)?;
+        if tipo == TipoOrden::Guardar {
+            let plaza = match objetivo {
+                Objetivo::Plaza(a) => Some(a),
+                Objetivo::Pueblo(x) => self.pueblo(x).map(|(a, _)| a),
+                Objetivo::Avanzada(x) => self.avanzada(x).and_then(|(madre, _)| madre),
+                Objetivo::Caravana(x) => self.caravana(x).map(|c| u64::from(c.origen)),
+                _ => None,
+            };
+            if let Some(plaza) = plaza {
+                self.rechazar_si_tomada(p, plaza)?;
+            }
+        }
         let d = self.estado.reglas.economia.contratos.clone();
         let faccion = self.heroe(heroe).and_then(|h| h.faccion);
         let puestos = self.puestos_de(heroe);

@@ -640,7 +640,7 @@ impl Nucleo {
     }
 
     /// Libera la parcela que tenía tomada un edificio que desaparece de la cola.
-    fn liberar_fuente(&mut self, id: u64, fuente: Option<Fuente>) {
+    pub(super) fn liberar_fuente(&mut self, id: u64, fuente: Option<Fuente>) {
         match fuente {
             Some(Fuente::Parcela(p)) => {
                 self.estado.parcelas_ocupadas.remove(&p);

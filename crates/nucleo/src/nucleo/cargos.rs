@@ -82,6 +82,9 @@ impl Nucleo {
         if p.admin {
             return Ok(());
         }
+        if p.comando.autoriza().es_de_plaza() {
+            self.rechazar_si_tomada(p, a)?;
+        }
         let puede = match nombrado {
             Some(h) => {
                 self.autorizar_heroe(p, h, false)?;
@@ -98,6 +101,8 @@ impl Nucleo {
 
     /// `puedeOperarAparcada`: un héroe de la cuenta reside en el `origen` de la caravana y está dentro de la plaza `aparcada` donde está aparcada.
     pub(super) fn autorizar_aparcada(&self, p: &Peticion, origen: u64, aparcada: u64) -> Result<(), Respuesta> {
+        self.rechazar_si_tomada(p, origen)?;
+        self.rechazar_si_tomada(p, aparcada)?;
         if p.admin || self.heroes_en_el_mundo(&p.actor).any(|yo| (Actor { yo, politica: &self.estado.politica, vista: self }).opera_aparcada(origen as u32, aparcada as u32)) {
             return Ok(());
         }
@@ -108,7 +113,7 @@ impl Nucleo {
     /// plaza) o un héroe de la cuenta dentro del pueblo `pueblo` que reside en `a` y es titular de alguno de `cargos`.
     pub(super) fn autorizar_en_plaza_o_en_pueblo(&self, p: &Peticion, a: u64, pueblo: u64, cargos: &[politica::Cargo]) -> Result<(), Respuesta> {
         let en_la_plaza = self.autorizar_en_plaza(p, a, None);
-        if en_la_plaza.is_ok() {
+        if en_la_plaza.is_ok() || self.es_tomada(a) {
             return en_la_plaza;
         }
         let dentro = |yo: u64| self.heroe(yo).is_some_and(|h| h.heroe.presencia.ubicacion == militar::presencia::Ubicacion::Pueblo(pueblo));

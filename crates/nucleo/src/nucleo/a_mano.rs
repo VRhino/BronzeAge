@@ -149,6 +149,10 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
         let a = self.plaza_o_rechazo(plaza)?;
+        // En una plaza tomada solo se deja comida: sacar y dejar lo demás se rechaza.
+        if saca || !self.estado.reglas.economia.datos.poblacion.bienes.iter().any(|b| b.recurso == recurso) {
+            self.rechazar_si_tomada(p, plaza)?;
+        }
         let (duena, cerrado) = (a.faccion, a.almacen_cerrado_a_ciudadanos);
         // Con el almacén cerrado sacan el Gobernador y el Tesorero (2026-11-19).
         let con_cargo = [asentamiento::Cargo::Gobernador, asentamiento::Cargo::Tesorero].iter().any(|&c| a.cargos.titular(c) == Some(heroe));
@@ -293,6 +297,7 @@ impl Nucleo {
         }
         let (aqui, faccion) = (e.posicion_en(t), e.columna.faccion);
         let a = self.plaza_o_rechazo(plaza)?;
+        self.rechazar_si_tomada(p, plaza)?;
         if !p.admin && !self.en_la_puerta_de_plaza(a, aqui) {
             return Err(rechazo(rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA, "la columna no está a la puerta de la plaza".into()));
         }
