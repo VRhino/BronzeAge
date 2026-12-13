@@ -322,7 +322,7 @@ impl Nucleo {
         let batalla = self.abrir_batalla(t, ap);
         let empieza = self.estado.batallas.batallas[&batalla].convocatoria_hasta.unwrap_or(t);
         // Los oyen los héroes de la Facción dueña y los de sus aliadas, que son quienes pueden unirse.
-        let facciones = self.estado.politica.facciones.iter().map(|f| f.id).filter(|&f| f == faccion || matches!(self.estado.relacion(f, faccion), Some(Relacion::Alianza | Relacion::Vasallaje))).collect();
+        let facciones = self.faccion_y_aliadas(faccion);
         let mut datos = vec![("plaza", madre as i64), ("batalla", batalla as i64), ("empiezaEn", empieza), ("heroe", heroe as i64)];
         let codigo = match destino {
             Destino::Estructura(estructura, _) => {
@@ -444,6 +444,11 @@ fn datos_de_estructura(o: EstructuraOcupable, gravedad: u8) -> Vec<(&'static str
 mod pruebas;
 
 impl Nucleo {
+    /// La Facción y las aliadas o vasallas suyas: las que oyen una convocatoria contra los rebeldes, porque son quienes pueden unirse.
+    pub(super) fn faccion_y_aliadas(&self, faccion: u32) -> Vec<u32> {
+        self.estado.politica.facciones.iter().map(|f| f.id).filter(|&f| f == faccion || matches!(self.estado.relacion(f, faccion), Some(Relacion::Alianza | Relacion::Vasallaje))).collect()
+    }
+
     /// El pueblo o la avanzada de un hecho del orden de la plaza y su tipo (0 extractor, 1 aldea, 2 atalaya), como en los hechos del intento.
     pub(super) fn datos_de_estructura_propia(&self, plaza: u64, e: Estructura) -> [(&'static str, i64); 2] {
         match e {

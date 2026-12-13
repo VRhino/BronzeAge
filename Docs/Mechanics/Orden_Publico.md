@@ -289,6 +289,6 @@ Un pueblo (extractor o aldea, también la ganadera) o una atalaya pueden tener *
 
 <!-- eventos -->
 ```json
-["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado", "orden.ocupacion_convocada", "orden.ocupacion", "orden.ocupacion_rechazada", "orden.resistencia", "orden.resistencia_fin", "orden.liberada", "orden.recuperacion_convocada", "orden.recuperacion_fallida", "orden.plaza_tomada", "orden.plaza_retomada"]
+["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado", "orden.ocupacion_convocada", "orden.ocupacion", "orden.ocupacion_rechazada", "orden.resistencia", "orden.resistencia_fin", "orden.liberada", "orden.recuperacion_convocada", "orden.recuperacion_fallida", "orden.plaza_tomada", "orden.plaza_retomada", "orden.levantamiento_convocado", "orden.levantamiento_cancelado", "orden.levantamiento_empieza", "orden.levantamiento_sofocado", "orden.retoma_convocada", "orden.retoma_fallida"]
 ```
 <!-- /eventos -->

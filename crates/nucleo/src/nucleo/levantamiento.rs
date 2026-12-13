@@ -17,7 +17,6 @@ use super::combates::{DefensoresDeDentro, Tropa};
 use super::contratos::puerta::Desenlace;
 use super::*;
 use crate::estado_combate::PlazosDeLevantamiento;
-use crate::estado_militar::Relacion;
 use combate::bandidos::resolver_ataque_fijo;
 use combate::ciclo::{Batalla, Contexto};
 use combate::resolucion::Bando;
@@ -105,7 +104,7 @@ impl Nucleo {
         let batalla = self.abrir_batalla(t, ap);
         let empieza = self.estado.batallas.batallas[&batalla].convocatoria_hasta.unwrap_or(t);
         // Lo oyen los héroes de la Facción dueña y los de sus aliadas, que son quienes pueden unirse.
-        let facciones = self.estado.politica.facciones.iter().map(|f| f.id).filter(|&f| f == faccion || matches!(self.estado.relacion(f, faccion), Some(Relacion::Alianza | Relacion::Vasallaje))).collect();
+        let facciones = self.faccion_y_aliadas(faccion);
         let datos = vec![("plaza", plaza as i64), ("batalla", batalla as i64), ("empiezaEn", empieza)];
         self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed("orden.levantamiento_empieza"), en: t, asentamientos: vec![plaza], punto: Some(punto), datos, facciones, ..Default::default() });
     }

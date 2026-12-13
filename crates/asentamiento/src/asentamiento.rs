@@ -632,7 +632,8 @@ impl Asentamiento {
     /// `completa_en` de cada `ObraIniciada`, `MejoraIniciada` y `AscensoIniciado`.
     pub fn cumplir_fines(&mut self, t: Instante, x: &mut Exterior) -> Vec<Evento> {
         let mut ev = vec![];
-        if self.destruido {
+        // En una plaza tomada nada se acaba (Orden_Publico §11.4): lo que vence espera a que la retomen.
+        if self.destruido || self.tomada.is_some() {
             return ev;
         }
         let r = x.reglas;

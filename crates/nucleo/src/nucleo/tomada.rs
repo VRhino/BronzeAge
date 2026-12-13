@@ -89,6 +89,8 @@ impl Nucleo {
     pub(super) fn retomar_plaza(&mut self, t: Instante, plaza: u64) {
         let Some(a) = self.estado.asentamientos.get_mut(&plaza) else { return };
         a.economia.retomar(&self.estado.reglas.economia.datos, t);
+        // Lo que venció mientras estaba tomada (obras de avanzadas, celdas de muralla) se acaba ahora.
+        self.fines_de_plaza(plaza, t);
         self.incidentes_tras_retoma(plaza, t);
         self.descontento_tras_retoma(plaza, t);
         let calma = self.estado.reglas.economia.datos.orden.levantamiento.calma;

@@ -876,6 +876,19 @@ mod pruebas {
     }
 
     #[test]
+    fn en_una_plaza_tomada_nada_se_acaba_hasta_que_la_retoman() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        a.ascenso = Some(crate::asentamiento::Ascenso { nivel_objetivo: 2, iniciado_en: 0, completa_en: MS_POR_MINUTO });
+        a.quedar_tomada(&r, 0);
+        let mut x = exterior(&r, &mut mundo, &mut sitios);
+        assert!(a.cumplir_fines(2 * MS_POR_MINUTO, &mut x).is_empty() && a.ascenso.is_some() && a.nivel == 1, "tomada, el ascenso vencido espera");
+        a.retomar(&r, 3 * MS_POR_MINUTO);
+        assert!(!a.cumplir_fines(3 * MS_POR_MINUTO, &mut x).is_empty() && a.ascenso.is_none() && a.nivel == 2, "retomada, se acaba");
+    }
+
+    #[test]
     fn la_plaza_tomada_pierde_un_nivel_operativo_cada_24_horas_hasta_el_1_y_sin_ruinas() {
         let r = Reglas::cargar();
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
