@@ -12,6 +12,7 @@ use crate::almacen::Almacen;
 use crate::asentamiento::{Asentamiento, Evento};
 use crate::catalogo::costo;
 use crate::datos::{mil, por, ppm, Reglas};
+use crate::orden::Incidente;
 use crate::pueblos::{falta_de, tomar_materiales};
 use crate::recurso::{Costo, Recurso};
 use base::{Instante, Mil, Punto, MS_POR_MINUTO};
@@ -100,7 +101,8 @@ pub struct Avanzada {
     pub estado: Estado,
     pub obra: Option<Obra>,
     /// Lo que guardan los héroes en ella (los carros llenan; un ejército reposta; un atacante que gana se lleva lo que le quepa). La atalaya no tiene.
-    pub almacen: Almacen,
+    pub almacen: Almacen,    /// La ocupación rebelde de una atalaya (Orden_Publico §10); `None` sin incidente.
+    pub incidente: Option<Incidente>,
 }
 
 impl Avanzada {
@@ -242,7 +244,7 @@ impl Asentamiento {
         }
         let obra = Obra::nueva(TipoObra::Construir, av.costo(Etapa::Atalaya).clone());
         let almacen = Almacen::nuevo(av.capacidad_almacen[Etapa::Atalaya.indice()]);
-        self.avanzadas.push(Avanzada { id, posicion, etapa: Etapa::Atalaya, estado: Estado::EnConstruccion, obra: Some(obra), almacen });
+        self.avanzadas.push(Avanzada { id, posicion, etapa: Etapa::Atalaya, estado: Estado::EnConstruccion, obra: Some(obra), almacen, incidente: None });
         ev.push(Evento::AvanzadaObraMarcada { id, tipo: TipoObra::Construir, posicion });
         Ok(())
     }
@@ -606,7 +608,7 @@ mod pruebas {
     #[test]
     fn una_ciudadela_huerfana_se_adopta_si_cabe_en_el_cupo_y_el_nivel() {
         let r = Reglas::cargar();
-        let huerfana = Avanzada { id: 5, posicion: Punto::new(1, 1), etapa: Etapa::Ciudadela, estado: Estado::EnRuinas { invulnerable_hasta: None }, obra: None, almacen: Almacen::nuevo(10_000_000) };
+        let huerfana = Avanzada { id: 5, posicion: Punto::new(1, 1), etapa: Etapa::Ciudadela, estado: Estado::EnRuinas { invulnerable_hasta: None }, obra: None, almacen: Almacen::nuevo(10_000_000), incidente: None };
         let mut a = madre(&r, 2);
         assert_eq!(a.adoptar_avanzada(&r, huerfana.clone()), Err(ErrorAvanzada::NivelInsuficiente), "la ciudadela pide el nivel 3");
         let mut a = madre(&r, 3);

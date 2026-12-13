@@ -271,6 +271,15 @@ pub struct Calculo {
     pub requerida: Mil,
 }
 
+/// Un incidente de orden público sobre un pueblo o una atalaya de la plaza (Orden_Publico §9 y §10). Nace y se va con el orden de su plaza madre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Incidente {
+    /// Resistencia civil (§9), en un extractor o una aldea; nunca en una avanzada.
+    Resistencia { desde: Instante },
+    /// Ocupación rebelde (§10). La gravedad (1 baja, 2 media, 3 alta, 4 colapso) y el nivel de la plaza quedan fijados al ocupar.
+    Ocupacion { desde: Instante, gravedad: u8, nivel_plaza: u32 },
+}
+
 /// El orden público de una plaza.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Orden {
