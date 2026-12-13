@@ -41,3 +41,45 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 <!-- /parametros -->
 
 `guarnicionRequerida` va por nivel de plaza (1 a 5); 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
+
+## 1. El medidor
+
+- Cada plaza guarda su **orden efectivo**. Una plaza recién fundada empieza en `inicial`.
+- Cada minuto, antes del resto del paso de la plaza, se calcula **hacia dónde va**: `clamp(base + Σ factores, −100, +100)` y, después, como mucho el `maximoAlimentario` del estado alimentario del minuto anterior. El efectivo se acerca a ese valor sin pasarlo: baja como mucho `deterioroPorMinuto` y sube como mucho `recuperacionPorMinuto`.
+- El **estado** (tramo) es el primero de `estados` cuyo `desde` no pasa del efectivo.
+
+## 2. Factores
+
+| Factor (id) | Puntos | Cuándo |
+|---|---|---|
+| `hambre` | `hambre.<estado>` | según el estado alimentario |
+| `politica:<id>` | `politicas.<id>` | la política está activa en la plaza |
+| `mantenimiento` | `mantenimientoDegradado` | el nivel operativo está por debajo del nivel de la plaza |
+| `conquista` | `ocupacionTrasConquista` | las 24 h que siguen a una conquista (`conquistada_hasta`; fundar no lo pone, y no se quita si la protección acaba antes) |
+| `bonanza` | `bonanzaCumplida` | política alimentaria Bonanza cumplida |
+| `aedas` | `aedaResidente` por Aeda residente, hasta `aedasMaximo` | |
+| `guarnicion` | `guarnicionMaximo × min(G, requerida) ÷ requerida` | G = Σ Liderazgo de la escuadra × vivos ÷ tamaño completo sobre la guarnición **de la plaza** (no pueblos, aldeas ni avanzadas); la tropa prestada por mercenarios no cuenta; `requerida` según el nivel de la plaza (nivel 1: sin bonus) |
+| `abundancia` | `abundanciaSostenida` | `abundanciaMinutos` seguidos en estado alimentario `bien` (se pierde al salir de `bien`) |
+
+Una política solo puede estar activa una vez por plaza, la active el cargo que la active (Economia_Construccion §12).
+
+## 3. Efectos del estado
+
+- `factorProduccion` multiplica la producción de lo que **no es comida**: Leñera, extractores (pueblos de nodo) y talleres que no son de comida. Granjas, aldeas (también la ganadera), Molino, Horno, Quesera, Bodega y Prensa quedan exentos. La recaudación no cambia.
+- `factorDemografico` multiplica la tasa de crecimiento de las tres clases.
+
+## 4. Conquista
+
+Al conquistar una plaza su efectivo queda entre `conquista.minimo` y `conquista.maximo`, y lleva el factor `conquista` durante 24 h.
+
+## 5. Quién lo ve y avisos
+
+- `Asentamiento.orden_publico` (campo 85, contrato 0.65.0) es dato **interior**: efectivo, hacia dónde va, la suma sin el tope de comida, el estado, los factores que no valen 0, G y la requerida, y los dos factores del estado. Desde fuera no viaja nada del orden.
+- Al cambiar de estado en el paso de la plaza se emite `orden.tramo_cambio` con `plaza`, `antes` y `ahora` (índice en `estados`, 0 = prosperidad … 7 = colapso), por la plaza y a sus cargos aunque estén fuera.
+- La foto (`BAN84`) guarda el efectivo, los minutos de abundancia, el último cálculo y `conquistada_hasta`.
+
+<!-- eventos -->
+```json
+["orden.tramo_cambio"]
+```
+<!-- /eventos -->
