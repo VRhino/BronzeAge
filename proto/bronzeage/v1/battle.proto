@@ -123,6 +123,20 @@ message ContextoIntentoOcupacion {
   Punto punto = 7;
 }
 
+// La lucha contra los rebeldes de un pueblo o una atalaya OCUPADOS (Orden_Publico §10, 2026-12-13). Con `recuperacion` la lanza un héroe de la Facción dueña («Recuperar»): convocatoria de
+// 30 s en la que se unen como atacantes héroes de la dueña y sus aliadas, y quien la lanzó puede cancelarla. Sin `recuperacion` la ataca un enemigo de la dueña. Defienden los rebeldes, que el motor
+// NO compone: da la `gravedad` fijada al ocupar y Conquest decide las tropas. Si ganan los atacantes la estructura se libera y vuelve SIEMPRE a su dueño. Solo da experiencia.
+message ContextoContraRebeldes {
+  optional string pueblo_id = 1;         // extractor o aldea
+  optional string avanzada_id = 2;       // atalaya
+  TipoEstructuraOcupable tipo = 3;
+  uint32 nivel = 4;                      // el de la estructura al abrir
+  uint32 nivel_plaza = 5;                // el fijado al ocuparla
+  uint32 gravedad = 6;                   // 1 a 4, la fijada al ocuparla
+  Punto punto = 7;
+  bool recuperacion = 8;
+}
+
 message ContextoEstrategico {
   oneof tipo {
     ContextoAsedio asedio = 1;
@@ -133,6 +147,7 @@ message ContextoEstrategico {
     ContextoAvanzada avanzada = 6;
     ContextoSaqueoCaravana saqueo_caravana = 7;
     ContextoIntentoOcupacion intento_ocupacion = 8;
+    ContextoContraRebeldes contra_rebeldes = 9;
   }
 }
 
