@@ -4276,7 +4276,9 @@ pub mod rechazos {
     pub const BATALLA_NADIE_AYUDA_A_BANDIDOS: &str = "batalla.nadie_ayuda_a_bandidos";
     /// Hace falta Facción para unirse a un asedio, una caravana, un pueblo o una avanzada.
     pub const BATALLA_SIN_FACCION: &str = "batalla.sin_faccion";
-    /// Su Facción no combate aquí (en una caravana, si el Rey atacante no admite a otras Facciones).
+    /// Su ejército lleva caravanas: con ellas no se une a una batalla de caravana.
+    pub const BATALLA_LLEVA_CARAVANAS: &str = "batalla.lleva_caravanas";
+    /// Su Facción no combate aquí: en una caravana, si no es amiga de un bando; en un asedio, un pueblo o una avanzada, si no es la atacante ni amiga suya y su Rey no admite otras Facciones en los ataques.
     pub const BATALLA_NO_COMBATE_AQUI: &str = "batalla.no_combate_aqui";
     /// Pidió un bando distinto del que le toca (el mensaje dice cuál).
     pub const BATALLA_LADO_DISTINTO: &str = "batalla.lado_distinto";
@@ -5122,6 +5124,7 @@ mod pruebas {
                     ],
                     version_servidor: "v1".into(),
                     carros_perdidos: vec!["0".into(), "2".into()],
+                    empate: false,
                 },
             },
         ];

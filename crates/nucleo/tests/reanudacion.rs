@@ -372,6 +372,7 @@ fn resultado_de(t: &pb::BattleTicket, intento: &str, ganador: pb::LadoId) -> de_
         por_heroe: participantes.iter().map(|p| pb::ResultadoHeroe { heroe_id: p.heroe_id.clone(), participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     })
 }
 

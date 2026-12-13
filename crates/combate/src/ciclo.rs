@@ -24,12 +24,22 @@ use trazado::CeldaMuro;
 
 pub use crate::resultado::{Efectos, ErrorResultado, Resultado};
 
-/// Una caravana que se juega en una batalla de caravana. `carros`: cuántos lleva al abrir; Unity los nombra por su posición en su lista (`"<caravana>:<posición>"` en
-/// `carros_perdidos` del resultado).
+/// Clase de una caravana en una batalla de caravana: la comercial (varios carros, con mercancía) o la de fundación (un carro, con los materiales de fundar).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaseCaravana {
+    Comercial,
+    Fundacion,
+}
+
+/// Una caravana que se juega en una batalla de caravana. `carros`: cuántos lleva al abrir; Unity los nombra `car-N:i` (la caravana y la posición del carro en su lista) en los
+/// `objetivos` del resultado.
+/// `lado`: el bando de la caravana (de quién son sus carros al abrir); `clase`: comercial o de fundación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CaravanaEnBatalla {
     pub id: CaravanaId,
     pub carros: usize,
+    pub lado: Lado,
+    pub clase: ClaseCaravana,
 }
 
 /// La estructura de una plaza que los rebeldes intentan ocupar (Orden_Publico §8), con su id: el pueblo extractor, la aldea (agrícola o ganadera) o la atalaya.
@@ -70,9 +80,10 @@ pub enum Contexto {
 }
 
 impl Contexto {
-    /// Un asedio, una avanzada (que se juega como asedio), un levantamiento y la retoma de una plaza tomada admiten 15 héroes por bando y duran 30 minutos; el resto, 5 y 15.
+    /// Un asedio, una avanzada (que se juega como asedio), un levantamiento, la retoma de una plaza tomada y una caravana (decisiones de Víctor, tercera ronda, 2026-12-11)
+    /// admiten 15 héroes por bando y duran 30 minutos; el resto, también el saqueo de bandidos a una caravana, 5 y 15.
     fn es_de_asedio(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } | Contexto::Caravana { .. })
     }
 
     pub fn capacidad(&self, r: &Reglas) -> usize {

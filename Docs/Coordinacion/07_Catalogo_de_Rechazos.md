@@ -653,7 +653,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `batalla.lado_obligatorio` | `BATALLA_LADO_OBLIGATORIO` | En una persecución hay que elegir bando. |
 | `batalla.nadie_ayuda_a_bandidos` | `BATALLA_NADIE_AYUDA_A_BANDIDOS` | Contra un campamento de bandidos solo se ataca. |
 | `batalla.sin_faccion` | `BATALLA_SIN_FACCION` | Hace falta Facción para unirse a un asedio, una caravana, un pueblo o una avanzada. |
-| `batalla.no_combate_aqui` | `BATALLA_NO_COMBATE_AQUI` | Su Facción no combate aquí (en una caravana, si el Rey atacante no admite a otras Facciones). |
+| `batalla.lleva_caravanas` | `BATALLA_LLEVA_CARAVANAS` | Su ejército lleva caravanas: con ellas no se une a una batalla de caravana. |
+| `batalla.no_combate_aqui` | `BATALLA_NO_COMBATE_AQUI` | Su Facción no combate aquí: en una caravana, si no es amiga de un bando; en un asedio, un pueblo o una avanzada, si no es la atacante ni amiga suya y su Rey no admite otras Facciones en los ataques. |
 | `batalla.lado_distinto` | `BATALLA_LADO_DISTINTO` | Pidió un bando distinto del que le toca (el mensaje dice cuál). |
 | `batalla.no_puede_cancelar` | `BATALLA_NO_PUEDE_CANCELAR` | Solo quien la inició la cancela, y antes de que empiece la partida. |
 | `batalla.ya_empezada` | `BATALLA_YA_EMPEZADA` | `bajarse_de_batalla` con la partida ya empezada: se sale desde dentro y la salida la cuenta el servidor de batalla (2026-11-16). |

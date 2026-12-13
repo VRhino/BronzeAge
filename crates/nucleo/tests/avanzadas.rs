@@ -1211,6 +1211,7 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado, muertos: i64) -> ResultadoDeBat
         por_heroe: b.heroes_que_combaten().map(|h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     }
 }
 
@@ -2162,9 +2163,32 @@ fn durante_el_ataque_a_una_avanzada_quien_esta_dentro_y_no_se_unio_solo_puede_sa
     assert_eq!(e.rechazada("neu", Comando::VaciarCarro { heroe: neutral.1 }), rechazos::BATALLA_BLOQUEADO, "dentro, sin unirse, solo se puede salir");
     e.ok("neu", Comando::SalirDeAvanzada { avanzada: av, heroe: neutral.1 });
     assert_eq!((e.ubicacion(neutral.1), e.n.en_el_mapa(neutral.0)), (Ubicacion::Columna(neutral.0), true));
+    assert_eq!(e.rechazada("neu", Comando::UnirseABatalla { heroe: neutral.1, batalla: id, lado: None, escuadras: vec![] }), rechazos::BATALLA_NO_COMBATE_AQUI, "fuera, sin que el Rey atacante admita otras, el neutral no se une al ataque");
+}
+
+/// La opción del Rey atacante «admitir otras Facciones en ataques» es la regla de la avanzada: con ella, un neutral que está fuera se une al ataque; la amiga del defensor, dentro, sigue defendiendo.
+#[test]
+fn con_el_rey_atacante_admitiendo_otras_un_neutral_se_une_al_ataque_de_una_avanzada() {
+    let m = con_mundo!();
+    let mut e = montar_con(Nucleo::nuevo(arranque_unity(m, 7)), m, 2);
+    e.abrir_a_los_neutrales();
+    let pos = e.sitio();
+    let (av, _, _) = e.avanzada_de(Etapa::Fuerte);
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: 3, relacion: Some(Relacion::Alianza) });
+    let aliado = e.visita("alia", 3, &[Tropa::MiliciaLanceros]);
+    let neutral = e.visita("neu", 4, &[Tropa::MiliciaLanceros]);
+    e.ok("alia", Comando::EntrarEnAvanzada { avanzada: av, heroe: aliado.1 });
+    let (_, beto) = e.ejercito_fuerte(pos);
+    e.ok("beto", Comando::AdmitirOtrasFacciones { heroe: beto, faccion: 2, admitir: true });
+    e.guerra();
+    let r = e.atacar(beto, ObjetivoAtaque::Avanzada(av));
+    assert!(r.aceptada(), "{r:?}");
+    let id = e.n.batallas().next().expect("se abrió una batalla").id;
     let r = e.ord("neu", Comando::UnirseABatalla { heroe: neutral.1, batalla: id, lado: None, escuadras: vec![] });
-    assert!(r.aceptada(), "fuera, el neutral se une al ataque: {r:?}");
+    assert!(r.aceptada(), "con el Rey atacante admitiendo otras, el neutral se une al ataque: {r:?}");
     assert_eq!(e.n.batalla(id).unwrap().lado_de(neutral.1), Some(Lado::Atacante));
+    let r = e.ord("alia", Comando::UnirseABatalla { heroe: aliado.1, batalla: id, lado: Some(Lado::Atacante), escuadras: vec![] });
+    assert!(!r.aceptada(), "la amiga del defensor nunca ataca: {r:?}");
 }
 
 // ───────────────────────────── 14. Un guion con gente dentro: determinismo y foto ─────────────────────────────

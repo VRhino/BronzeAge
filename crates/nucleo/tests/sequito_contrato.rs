@@ -540,6 +540,7 @@ fn cerrar_batalla(n: &mut Nucleo, batalla: u64) {
         por_heroe,
         version_servidor: "v1".into(),
         carros_perdidos: vec![],
+        empate: false,
     };
     del_servidor(n, t, "resultado", Comando::AplicarResultado { batalla, resultado });
 }

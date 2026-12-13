@@ -51,7 +51,7 @@ Una columna nacida de **salir con su Líder** (con política de unión) desde un
 
 Un Ejército **nunca se queda vacío en campo abierto**: el último miembro es siempre su Líder y el Líder no puede separarse, así que para deshacerlo se entra en una plaza o campamento (Doc 5.14).
 
-Mientras está en campaña, un ejército **no come del almacén de su asentamiento**: lleva sus víveres (tope por Héroe, Doc 5.13) y, aparte, un carro de carga por Héroe, de capacidad fija. Puede además llevar **caravanas adjuntas** que amplían su alcance, y que pueden ir cargadas de mercancía (escolta de caravanas, Doc 5.13.2-5.13.3). Si el ejército es derrotado, entrega la mitad de su carro y cada caravana adjunta pierde la mitad de sus carros con su carga, que van al botín del vencedor (la que se queda sin carros desaparece).
+Mientras está en campaña, un ejército **no come del almacén de su asentamiento**: lleva sus víveres (tope por Héroe, Doc 5.13) y, aparte, un carro de carga por Héroe, de capacidad fija. Puede además llevar **caravanas adjuntas** que amplían su alcance, y que pueden ir cargadas de mercancía (escolta de caravanas, Doc 5.13.2-5.13.3). Si el ejército es derrotado en campo abierto, entrega la mitad de su carro y cada caravana adjunta pierde la mitad de sus carros con su carga, que van al botín del vencedor (la que se queda sin carros desaparece). Si lleva la Caravana de Fundación, el encuentro con otro ejército es una **batalla de caravana**: se disputan los carros, con su carga dentro, y no hay mitad del carro (Doc 5.15.1c; decisiones de Víctor, 2026-12-11 (batallas de caravana)).
 
 Cancelar la marcha **detiene la columna donde está** (no hay vuelta automática); para deshacerla se entra en una plaza o campamento (Doc 5.12.6).
 
@@ -163,7 +163,7 @@ Entidad del mundo, de nivel 1 a 3, que saquea caravanas y no es de nadie: los di
 Campamento de bandidos que el mal orden de una plaza hace aparecer dentro de su zona: más cuanto peor el orden (hasta seis). Cada uno resta 5 puntos de orden (hasta −30), se dispersa al mejorar el orden o conquistar la plaza, y son la condición, junto con el fondo de la escala, del levantamiento popular (Doc 4.7.3 y 4.7.5).
 
 ## Saqueo
-Lo que hace un campamento de bandidos a una caravana que pasa cerca: le roba un porcentaje de la carga y la caravana sigue su viaje, a salvo 60 minutos. La caravana no se pierde (salvo la de Fundación). Se resuelve en una convocatoria de 30 segundos y una batalla de saqueo (Doc 4.7.3). No confundir con el saqueo de un pueblo (Doc 4.2.2) ni con el de una plaza conquistada (Doc 5.12.9).
+Lo que hace un campamento de bandidos a una caravana que pasa cerca: tras una convocatoria de 30 segundos para acudir a defenderla, se resuelve con números (le roba un porcentaje de la carga y la caravana sigue su viaje; solo la de Fundación se pierde entera) o, con héroes que la defiendan y servidores de batalla, en una batalla de caravana en la que los bandidos destruyen los carros que se quedan (Doc 4.7.3 y 5.15.1c). La caravana que sigue queda a salvo 60 minutos. No confundir con el saqueo de un pueblo (Doc 4.2.2) ni con el de una plaza conquistada (Doc 5.12.9).
 
 ## Resistencia civil
 Incidente de un pueblo (extractor o aldea) de una plaza con el orden bajo −40: el extractor produce la mitad (la aldea, igual) y resta 5 puntos de orden, sin combate; se va sola al mejorar el orden (Doc 4.7.4).

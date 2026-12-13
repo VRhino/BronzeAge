@@ -461,3 +461,30 @@ fn una_caravana_con_mercenarios_dentro_no_se_engancha_a_un_ejercito() {
     mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });
     assert_eq!(mc::rechazo(&mut e.n, "admin", Comando::AdjuntarCaravana { caravana: k, ejercito: ej }), rechazos::CARAVANA_CON_MERCENARIOS);
 }
+
+/// En el asalto a una caravana sola, las columnas mercenarias que van en ella no son el «ejército atacado» (ese es el segundo del bloqueo solo en ejército contra ejército): todas se tratan igual
+/// y ninguna queda obligada a pelear.
+#[test]
+fn en_el_asalto_a_una_caravana_sola_ninguna_columna_mercenaria_es_el_ejercito_atacado() {
+    let m = con_mundo!();
+    let mut e = E::con(m, mc::nucleo_con(m, |r| r.batallas_en_unity = true));
+    let k = e.caravana();
+    let (a, b) = (e.escolta("bot-a", k), e.escolta("bot-b", k));
+    for bot in [a, b] {
+        mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 15 });
+    }
+    e.hasta(|n| [a, b].iter().all(|&h| matches!(n.heroe(h).unwrap().heroe.presencia.ubicacion, Ubicacion::Caravana(_))));
+    e.sale(k);
+    let aqui = e.n.posicion_de_caravana(k, e.n.ahora()).unwrap();
+    mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(nucleo::Relacion::Guerra) });
+    assert!(e.asalta(k, aqui).aceptada());
+    let bt = e.n.batallas().next().expect("se abrió una batalla");
+    assert_eq!(bt.bloqueo.ejercitos.len(), 3, "el atacante y las dos columnas mercenarias");
+    let id = bt.id;
+    let t = e.n.ahora();
+    for h in [a, b] {
+        let r = e.n.aplicar_en(t, nucleo::Peticion::nueva("admin", &format!("baja-{h}"), Comando::BajarseDeBatalla { heroe: h, batalla: id }).de_admin());
+        let rechazada = matches!(&r.resultado, nucleo::Resultado::Rechazada { codigo, .. } if *codigo == rechazos::BATALLA_OBLIGADA_A_PELEAR);
+        assert!(!rechazada, "{h} no es el ejército atacado: {r:?}");
+    }
+}

@@ -16,7 +16,7 @@ import net from 'node:net';
 import { spawn, exec } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 
@@ -31,7 +31,7 @@ const { configurations } = JSON.parse(readFileSync(path.join(RAIZ, '.claude/laun
 // `--puerto`) no se toca. «Arrancar» sigue arrancando el de mentira de launch.json.
 const CONQUEST = path.resolve(RAIZ, process.env.CONQUEST_RAIZ ?? '../Conquest_prototype');
 const PRUEBA_RED = path.join(CONQUEST, 'Builds', 'PruebaRed', process.platform === 'win32' ? 'PruebaRed.exe' : 'PruebaRed');
-// Qué lleva el lanzador en marcha ('mentira' o 'conquest') y la petición del botón mientras espera al servidor.
+// Qué lleva el lanzador en marcha ('mentira', 'conquest' o 'navegador') y la petición del botón mientras espera al servidor.
 const conquest = { modo: null, duracion: null, esperando: false, mensaje: null, fase: null };
 function envConquest(duracion) {
   const registro = path.join(CONQUEST, 'Logs', 'batalla_servidor.log');
@@ -43,6 +43,24 @@ function avisoConquest() {
   if (!existsSync(PRUEBA_RED)) return `falta ${PRUEBA_RED}: constrúyelo desde Conquest (menú de PruebaRedEditor, o Unity -batchmode -quit -executeMethod ConquestTactics.Net.Editor.PruebaRedEditor.Construir con el editor cerrado), o pon CONQUEST_RAIZ con la carpeta de Conquest`;
   return null;
 }
+// Las batallas en el navegador (2026-12-13, pedido del autor): el servidor de batallas de TypeScript del cliente jugador (`../BronzeAgeClient/servidor-batalla/`).
+// Una partida con batallas elige al crearla quién las juega (`servidor_batallas` en su partida.json: 'conquest' o 'navegador'; sin el campo, Conquest). Para el
+// navegador, «Jugar» y el botón del lanzador arrancan el servicio «bronzeage-batallas» (`npm run batallas`, con `SECRETO_RELE`, secreto del panel) y el lanzador
+// con el relé de ese repo como proceso de cada batalla (`node --import <tsx> rele.ts`); el cliente lo busca en el mismo host, puerto 8790.
+const CLIENTE = path.resolve(RAIZ, configurations.find((c) => c.name === 'bronzeage-batallas')?.cwd ?? '../BronzeAgeClient');
+const RELE = path.join(CLIENTE, 'servidor-batalla', 'rele.ts'), TSX = path.join(CLIENTE, 'node_modules', 'tsx', 'dist', 'loader.mjs');
+function avisoNavegador() {
+  if (!existsSync(RELE)) return `falta ${RELE}: el servidor de batallas va en el cliente jugador, junto al motor (../BronzeAgeClient), en su main`;
+  if (!existsSync(TSX)) return `faltan las dependencias del cliente jugador: npm install en ${CLIENTE}`;
+  // LANZADOR_ARGUMENTOS se parte por espacios.
+  return /\s/.test(RELE) ? `la ruta del relé (${RELE}) no puede llevar espacios: el lanzador parte sus argumentos por ellos` : null;
+}
+const envNavegador = () => ({ LANZADOR_PROCESO: 'node', LANZADOR_ARGUMENTOS: `--import ${pathToFileURL(TSX).href} ${RELE}`,
+  BATALLAS: `ws://127.0.0.1:${puertos['bronzeage-batallas']}`, SECRETO_RELE: secreto(configurations.find((c) => c.name === 'bronzeage-batallas'), 'SECRETO_RELE') });
+// Quién juega las batallas de la partida activa: 'conquest', 'navegador' o null (con números, o sin partida).
+const servidorBatallas = () => { const n = partidaActual(); return n ? infoPartida(n).servidor_batallas : null; };
+const avisoBatallas = () => (servidorBatallas() === 'navegador' ? avisoNavegador() : avisoConquest());
+
 // El campo del lugar (2026-11-27, pedido del autor; Conquest `Docs/Design/Campo_De_Batalla_Del_Lugar.md`): el servidor de batalla genera el campo de cada batalla
 // de campo abierto o de caravana con su propio código, así que un PruebaRed más viejo que el Conquest de al lado juega sin lo último. «Arrancar con Conquest»
 // (y «Jugar») lo reconstruye antes si algo de Conquest (`Assets/Scripts`, `Assets/Scenes` o `Assets/Plugins`) es más nuevo que lo compilado: Unity en batch, unos
@@ -97,6 +115,7 @@ const REGLAS = () => [
   { nombre: 'BronzeAge servidor', protocolo: 'TCP', puertos: String(puertos['bronzeage-servidor']) },
   { nombre: 'BronzeAge batallas', protocolo: 'UDP', puertos: puertosBatalla() },
   { nombre: 'BronzeAge cliente web', protocolo: 'TCP', puertos: String(puertos['bronzeage-cliente-jugador']) },
+  ...(servidorBatallas() === 'navegador' ? [{ nombre: 'BronzeAge batallas navegador', protocolo: 'TCP', puertos: String(puertos['bronzeage-batallas']) }] : []),
 ];
 // Si cada regla existe y lleva sus puertos de ahora. Fuera de Windows no se mira (null).
 async function cortafuegos() {
@@ -130,6 +149,8 @@ const SERVICIOS = {
   // Conquest, la ruta de su ejecutable y sus argumentos.
   'bronzeage-lanzador': { tipo: 'backend', parar: 'parar\n', aviso: avisoLanzador, secretos: ['CODIGO_REGISTRO_SERVIDORES', 'LANZADOR_CLAVE'], con: (p, P) => ({ env: {
     LANZADOR_MOTOR: `127.0.0.1:${P['bronzeage-servidor']}`, LANZADOR_NICK: 'lanzador-local', LANZADOR_HOST: red.abierta ? red.ip : '127.0.0.1' } }) },
+  // El servidor de batallas del navegador (ver «Las batallas en el navegador»): escucha en todas las interfaces, también con la red cerrada.
+  'bronzeage-batallas': { tipo: 'backend', secretos: ['SECRETO_RELE'], aviso: avisoNavegador, con: (p) => ({ env: { PUERTO_BATALLAS: p } }) },
   // Una tarea que termina sola: sin puerto. La semilla la elige POST /api/mundo.
   'generar-mundo': { tipo: 'tarea', con: () => ({ args: [String(mundo.semilla)] }) },
   // `BOTS_REGISTROS` (2026-11-03, aviso de los bots): la ruta absoluta de `partidas/`. Los bots guardan sus registros dentro de cada partida
@@ -191,6 +212,7 @@ function respaldosDe(n) {
 function infoPartida(n) {
   const meta = leerJson(path.join(carpetaPartida(n), 'partida.json')) ?? {};
   return { nombre: n, carpeta: carpetaPartida(n), semilla: meta.semilla ?? 42, mundo: meta.mundo ?? null, creada_ms: meta.creada_ms ?? null, batallas_en_unity: meta.batallas_en_unity === true,
+    servidor_batallas: meta.batallas_en_unity !== true ? null : meta.servidor_batallas === 'navegador' ? 'navegador' : 'conquest',
     respaldos: respaldosDe(n).length, actual: n === partidaActual(), en_marcha: n === partidaActual() && enMarcha() };
 }
 // El entorno del servidor para la partida actual: su carpeta, su semilla, si juega las batallas en Unity (una regla de la partida: se fija al crearla) y su artefacto (si lo fijó al crearla).
@@ -237,7 +259,7 @@ function arrancar(c, extra = {}) {
   const P = Object.fromEntries(Object.entries(puertos).map(([k, v]) => [k, String(v)]));
   const { args = [], env: base = {} } = SERVICIOS[c.name]?.con(P[c.name], P) ?? {};
   const env = { ...base, ...extra };
-  if (c.name === 'bronzeage-lanzador') { conquest.modo = extra.LANZADOR_PROCESO === PRUEBA_RED ? 'conquest' : 'mentira'; conquest.duracion = extra.CONQUEST_DURACION ?? null; }
+  if (c.name === 'bronzeage-lanzador') { conquest.modo = extra.LANZADOR_PROCESO === PRUEBA_RED ? 'conquest' : extra.BATALLAS ? 'navegador' : 'mentira'; conquest.duracion = extra.CONQUEST_DURACION ?? null; }
   for (const k of SERVICIOS[c.name]?.secretos ?? []) env[k] = secreto(c, k);
   const p = { log: [], red: redDe() };
   // detached fuera de Windows: el hijo encabeza su grupo de procesos y parar() lo corta entero (shell:true deja un sh en medio).
@@ -278,21 +300,23 @@ function parar(nombre) {
   setTimeout(() => { if (procesos[nombre]?.hijo === h) matar(h, 'SIGKILL'); }, 20000);
 }
 
-// El botón «Arrancar con Conquest»: el servidor si hace falta (y si puede), y el lanzador con Conquest en cuanto el servidor escucha (cargo puede tardar en compilar).
+// El botón «Arrancar con Conquest» (o «con el navegador», según la partida): el servidor si hace falta (y si puede), y el lanzador con Conquest, o con el relé del
+// navegador tras su servidor de batallas, en cuanto el servidor escucha (cargo puede tardar en compilar).
 async function arrancarConquest(duracion, mentira = false) {
   const s = configurations.find((x) => x.name === 'bronzeage-servidor'), l = configurations.find((x) => x.name === 'bronzeage-lanzador');
   if (!s || !l || conquest.esperando || procesos[l.name]?.hijo) return;
-  const no = (mentira ? null : avisoConquest()) ?? SERVICIOS[l.name].aviso?.(l);
+  const navegador = !mentira && servidorBatallas() === 'navegador';
+  const no = (mentira ? null : avisoBatallas()) ?? SERVICIOS[l.name].aviso?.(l);
   if (no) { conquest.mensaje = no; return; }
   conquest.esperando = true; conquest.mensaje = null;
   try {
-    if (!mentira && pruebaRedVieja()) {
+    if (!mentira && !navegador && pruebaRedVieja()) {
       conquest.fase = 'reconstruyendo PruebaRed con el Conquest de ahora (Unity en batch, unos minutos)…';
       const fallo = await construirPruebaRed();
       if (fallo) conquest.mensaje = `no se pudo reconstruir PruebaRed, se arranca con el de antes: ${fallo}`;
     }
     conquest.fase = null;
-    if (!mentira && !conRelieve()) conquest.mensaje = [conquest.mensaje, 'el mundo no tiene su relieve-<hash>.bin al lado: las batallas irán en el suelo plano de Conquest, sin el campo del lugar (regenera el mundo)'].filter(Boolean).join(' · ');
+    if (!mentira && !conRelieve()) conquest.mensaje = [conquest.mensaje, 'el mundo no tiene su relieve-<hash>.bin al lado: las batallas irán en suelo plano, sin el campo del lugar (regenera el mundo)'].filter(Boolean).join(' · ');
     if (!(await escucha(puertos[s.name]))) {
       const noServidor = SERVICIOS[s.name].aviso?.(s);
       if (noServidor) { conquest.mensaje = `el servidor no puede arrancar: ${noServidor}`; return; }
@@ -304,8 +328,28 @@ async function arrancarConquest(duracion, mentira = false) {
         await new Promise((ok) => setTimeout(ok, 1000));
       }
     }
-    arrancar(l, mentira ? {} : envConquest(duracion));
+    if (navegador) {
+      const b = configurations.find((x) => x.name === 'bronzeage-batallas');
+      if (!(await escucha(puertos[b.name]))) {
+        arrancar(b);
+        const limite = Date.now() + 60_000;
+        while (!(await escucha(puertos[b.name]))) {
+          if (!procesos[b.name]?.hijo || Date.now() > limite) { conquest.mensaje = 'el servidor de batallas no escucha: mira su registro'; return; }
+          await new Promise((ok) => setTimeout(ok, 500));
+        }
+      }
+    }
+    arrancar(l, mentira ? {} : navegador ? envNavegador() : envConquest(duracion));
   } finally { conquest.esperando = false; conquest.fase = null; }
+}
+
+// Al crear o activar una partida con batallas, también las batallas (Conquest o el navegador, como «Jugar»), no solo el servidor (2026-12-13: con solo el
+// servidor, la batalla se abría y nadie la recogía).
+// El lanzador de la partida de antes se para: podía ir con el otro servidor de batallas.
+async function arrancarBatallas() {
+  const l = 'bronzeage-lanzador';
+  if (procesos[l]?.hijo) { const p = procesos[l]; parar(l); await p.fin; }
+  if (servidorBatallas()) await arrancarConquest(null, !!avisoBatallas());
 }
 
 // Lo que escucha distinto con la red abierta: si arrancó con la red de antes, «Aplicar» y «Jugar» lo reinician.
@@ -317,11 +361,11 @@ async function aplicarRed() {
   const l = 'bronzeage-lanzador', antes = procesos[l]?.hijo ? { modo: conquest.modo, duracion: conquest.duracion } : null;
   if (antes) { const p = procesos[l]; parar(l); await p.fin; }
   if (await pararServidor()) arrancar(servidor());
-  if (antes) await arrancarConquest(antes.duracion, antes.modo !== 'conquest');
+  if (antes) await arrancarConquest(antes.duracion, antes.modo === 'mentira');
 }
 
 // «Jugar» (pestaña Inicio, 2026-11-15): arranca lo que falte para jugar la partida activa: el servidor y, si la partida juega las batallas en Unity,
-// el lanzador con Conquest (con el de mentira si Conquest no está construido). No espera a cargo: el progreso lo enseña el estado. Devuelve por qué no puede, o null.
+// el lanzador con Conquest o con el navegador, según la partida (con el de mentira si no está listo). No espera a cargo: el progreso lo enseña el estado. Devuelve por qué no puede, o null.
 // `conRed` (si viene) abre o cierra la red local antes; con la red abierta, abre el cortafuegos si hace falta (Windows pide permiso) y reinicia lo que arrancó con la red de antes.
 async function jugar(conRed) {
   const n = partidaActual(), s = servidor();
@@ -339,7 +383,7 @@ async function jugar(conRed) {
     if (red.abierta && cw && !(await escucha(puertos[cw.name]))) arrancar(cw);
     if (!infoPartida(n).batallas_en_unity) { if (!(await escucha(puertos[s.name]))) arrancar(s); return; }
     conquest.mensaje = null;
-    arrancarConquest(null, !!avisoConquest()); // arranca también el servidor si hace falta
+    arrancarConquest(null, !!avisoBatallas()); // arranca también el servidor si hace falta
   };
   if (CON_RED.some((x) => procesos[x]?.hijo && procesos[x].red !== redDe())) aplicarRed().then(seguir);
   else await seguir();
@@ -361,7 +405,7 @@ async function estado() {
       llave_admin: p?.hijo ? p.llave_admin ?? null : null,
       falta: !existsSync(carpeta(c)), aviso: SERVICIOS[c.name]?.aviso?.(c) ?? null,
       escucha: puertos[c.name] ? await escucha(puertos[c.name]) : false, lanzado: !!p?.hijo, log: p?.log.slice(-200) ?? [], red: p?.hijo ? p.red : null,
-      ...(c.name === 'bronzeage-lanzador' ? { conquest: { exe: PRUEBA_RED, aviso: avisoConquest(), modo: p?.hijo ? conquest.modo : null, duracion: conquest.duracion,
+      ...(c.name === 'bronzeage-lanzador' ? { conquest: { exe: PRUEBA_RED, servidor: servidorBatallas(), aviso: avisoBatallas(), modo: p?.hijo ? conquest.modo : null, duracion: conquest.duracion,
         esperando: conquest.esperando, mensaje: conquest.mensaje, fase: conquest.fase } } : {}),
     };
   }));
@@ -435,7 +479,7 @@ select{background:#0d0b08;color:var(--txt);border:1px solid var(--borde);border-
 <div class="card"><div class="form"><label>Nombre<input id="n-nombre" placeholder="misiones" maxlength="40"></label>
 <label>Semilla<input id="n-semilla" type="number" min="0" value="42"></label>
 <label>Mundo<select id="n-mundo"></select></label>
-<label style="flex-direction:row;align-items:center" title="Las juega el lanzador (bronzeage-lanzador) en vez de resolverse con números. Es una regla de la partida: no se cambia después"><input id="n-unity" type="checkbox" style="width:auto"> batallas en Unity</label>
+<label title="Con Conquest o en el navegador las juega el lanzador (bronzeage-lanzador) en vez de resolverse con números. Se fija al crear la partida: no se cambia después">Batallas<select id="n-batallas"><option value="numeros">con números</option><option value="conquest">Conquest</option><option value="navegador">en el navegador</option></select></label>
 <label style="flex-direction:row;align-items:center"><input id="n-activar" type="checkbox" checked style="width:auto"> activarla y arrancar el servidor</label>
 <button id="n-crear">Crear</button></div><div class="msg" id="n-msg"></div></div></details>
 <details open data-seccion="mundo"><summary>Mundo</summary>
@@ -487,7 +531,7 @@ async function pintarPartidas(){
   document.getElementById('p-cuenta').textContent='· '+d.partidas.length+(d.actual?' · activa: '+d.actual:' · ninguna activa');
   for(const p of d.partidas){
     const tr=document.createElement('tr'),n=encodeURIComponent(p.nombre);
-    celda(tr,p.nombre,p.actual?'activa':'');celda(tr,String(p.semilla));celda(tr,p.mundo?p.mundo.slice(6,18)+'…':'el último');celda(tr,p.batallas_en_unity?'en Unity':'con números');celda(tr,fecha(p.creada_ms));
+    celda(tr,p.nombre,p.actual?'activa':'');celda(tr,String(p.semilla));celda(tr,p.mundo?p.mundo.slice(6,18)+'…':'el último');celda(tr,batallasDe(p));celda(tr,fecha(p.creada_ms));
     celda(tr,p.actual?(p.en_marcha?'activa · servidor en marcha':'activa · servidor parado'):'guardada');
     const acc=celda(tr,'');acc.innerHTML='<div class="fila"></div>';
     if(!p.actual)boton(acc,'Activar',()=>api('POST','/api/partidas/'+n+'/activar',null,'p-msg'));
@@ -527,7 +571,7 @@ async function pintarPartidas(){
   document.getElementById('m-estado').textContent=m.generando?'generando con la semilla '+m.semilla+'…':m.ultima?('último: semilla '+m.ultima.semilla+(m.ultima.codigo===0?', bien':', falló (código '+m.ultima.codigo+'; mira su registro en Avanzado)')):'';
 }
 document.getElementById('n-crear').onclick=()=>api('POST','/api/partidas',{nombre:document.getElementById('n-nombre').value,semilla:Number(document.getElementById('n-semilla').value),
-  mundo:document.getElementById('n-mundo').value||undefined,batallas_en_unity:document.getElementById('n-unity').checked,activar:document.getElementById('n-activar').checked},'n-msg');
+  mundo:document.getElementById('n-mundo').value||undefined,batallas_en_unity:document.getElementById('n-batallas').value!=='numeros',servidor_batallas:document.getElementById('n-batallas').value,activar:document.getElementById('n-activar').checked},'n-msg');
 document.getElementById('m-generar').onclick=()=>api('POST','/api/mundo',{semilla:Number(document.getElementById('m-semilla').value)},'m-msg');
 pintarPartidas();setInterval(pintarPartidas,4000);
 // La red local: el interruptor, la IP, el cortafuegos y qué falta para que entre otro equipo.
@@ -553,7 +597,8 @@ document.querySelector('#i-llave button').onclick=e=>navigator.clipboard.writeTe
 document.querySelector('#r-otro button').onclick=e=>navigator.clipboard.writeText(document.querySelector('#r-otro code').textContent).then(()=>{e.target.textContent='Copiado';setTimeout(()=>e.target.textContent='Copiar',1500)});
 pintarRed();setInterval(pintarRed,5000);
 // ───── Inicio: el estado de un vistazo y los botones de siempre ─────
-const NOMBRES={'bronzeage-servidor':'Servidor del mundo','bronzeage-lanzador':'Lanzador de batallas','generar-mundo':'Generar mundo','bronzeage-bots':'Bots',
+const BATALLAS={conquest:'con Conquest',navegador:'en el navegador'},batallasDe=p=>BATALLAS[p.servidor_batallas]??'con números';
+const NOMBRES={'bronzeage-servidor':'Servidor del mundo','bronzeage-lanzador':'Lanzador de batallas','bronzeage-batallas':'Servidor de batallas (navegador)','generar-mundo':'Generar mundo','bronzeage-bots':'Bots',
   'bronzeage-admin':'Admin web','bronzeage-cliente-jugador':'Cliente jugador (web)'};
 let P=null,M=null,RED=null,ESTADO=[]; // lo último de /api/partidas, /api/mundo, /api/red y /api/estado
 function paso(ul,color,titulo,texto,accion){
@@ -567,7 +612,7 @@ function pintarInicio(datos){
   const de=n=>datos.find(d=>d.nombre===n),s=de('bronzeage-servidor'),l=de('bronzeage-lanzador'),q=l?.conquest??{},p=P.partidas.find(x=>x.actual);
   const sel=document.getElementById('i-partida');
   if(document.activeElement!==sel){sel.textContent='';if(!p)sel.append(new Option('— ninguna activa —',''));
-    for(const x of P.partidas)sel.append(new Option(x.nombre+(x.batallas_en_unity?' · batallas en Unity':' · batallas con números'),x.nombre));
+    for(const x of P.partidas)sel.append(new Option(x.nombre+' · batallas '+batallasDe(x),x.nombre));
     sel.append(new Option('+ Nueva partida…','+'));sel.value=p?.nombre??''}
   const ul=document.getElementById('i-pasos');ul.textContent='';
   if(!p)paso(ul,'off','Partida','no hay ninguna activa: elige una arriba o crea una nueva',['Nueva partida',()=>{verVista('partidas');document.getElementById('n-nombre').focus()}]);
@@ -580,9 +625,9 @@ function pintarInicio(datos){
   else if(s.lanzado)paso(ul,'wait','Servidor','arrancando… (si hay que compilar, tarda unos minutos)');
   else paso(ul,'off','Servidor','apagado');
   if(p&&!p.batallas_en_unity)paso(ul,'sub','Batallas','se resuelven con números: no hace falta el lanzador');
-  else if(p&&l.lanzado)paso(ul,'on','Batallas',q.modo==='conquest'?'con Conquest':'con el servidor de batalla de mentira'+(q.aviso?' (Conquest no está construido)':''));
+  else if(p&&l.lanzado)paso(ul,'on','Batallas',BATALLAS[q.modo]??'con el servidor de batalla de mentira'+(q.aviso?' ('+q.aviso+')':''));
   else if(p&&q.esperando)paso(ul,'wait','Batallas','esperando a que arranque el servidor…');
-  else if(p)paso(ul,'off','Batallas',q.mensaje||('apagado'+(q.aviso?' · Conquest no está construido: irán con el de mentira':'')));
+  else if(p)paso(ul,'off','Batallas',q.mensaje||('apagado'+(q.aviso?' · irán con el de mentira: '+q.aviso:'')));
   const fwMal=!!RED?.abierta&&!!RED.cortafuegos?.some(x=>!x.ok),viejos=!!RED?.en_marcha.some(x=>x.red!==RED.con);
   if(RED&&!RED.abierta)paso(ul,'sub','Red','solo este equipo'+(viejos?' · el servidor sigue abierto a la red: pulsa «Jugar» para cerrarla':''));
   else if(RED&&RED.sordos?.length)paso(ul,'off','Red','abierta, pero '+RED.sordos.map(n=>NOMBRES[n]??n).join(' y ')+' solo escucha en este equipo'+(RED.sordos.some(n=>!ESTADO.find(d=>d.nombre===n)?.lanzado)?': se arrancó fuera del panel; ciérralo y pulsa «Jugar»':': pulsa «Jugar» para reiniciarlo'));
@@ -639,7 +684,7 @@ async function pintar(){
       c.innerHTML='<div class="top"><span class="dot"></span><span class="nom"></span><span class="est"></span></div><div class="cmd"></div><div class="aviso"></div><div class="token fila" hidden><span class="est">token de control</span><code></code><button>Copiar</button></div><div class="token llave fila" hidden><span class="est">llave de administrador (un solo uso)</span><code></code><button>Copiar</button></div>'
         +'<div class="fila"><button data-a="arrancar">Arrancar</button><button data-a="parar">Parar</button><button class="abrir">Abrir ↗</button>'
         +'<label>puerto <input type="number" min="1" max="65535"></label></div>'
-        +(d.conquest?'<div class="fila conquest"><button class="con">Arrancar con Conquest</button><label style="margin-left:0">duración (s) <input class="dur" type="number" min="10" placeholder="ticket"></label><span class="est cq"></span></div><div class="aviso cqa"></div>':'')
+        +(d.conquest?'<div class="fila conquest"><button class="con">Arrancar con las batallas</button><label style="margin-left:0">duración (s) <input class="dur" type="number" min="10" placeholder="ticket"></label><span class="est cq"></span></div><div class="aviso cqa"></div>':'')
         +'<details class="reg"><summary>Registro</summary><pre></pre></details>';
       if(d.conquest)c.querySelector('.con').onclick=()=>{const v=c.querySelector('.dur').value;post('/api/conquest/'+n+(v?'/'+v:''))};
       c.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>post('/api/'+b.dataset.a+'/'+n));
@@ -655,8 +700,9 @@ async function pintar(){
     c.querySelector('.llave').hidden=!d.llave_admin;c.querySelector('.llave code').textContent=d.llave_admin??'';
     c.querySelector('label').style.display=d.tipo==='tarea'||!d.puerto?'none':'';
     if(d.conquest){const q=d.conquest;
+      c.querySelector('.con').textContent='Arrancar '+(BATALLAS[q.servidor]??'con Conquest');c.querySelector('.dur').parentElement.style.display=q.servidor==='navegador'?'none':'';
       c.querySelector('.con').disabled=!!q.aviso||!!d.aviso||d.lanzado||q.esperando;c.querySelector('.dur').disabled=d.lanzado||q.esperando;
-      c.querySelector('.cq').textContent=q.esperando?(q.fase??'arrancando el servidor y esperando a que escuche…'):d.lanzado?(q.modo==='conquest'?'con Conquest'+(q.duracion?' · batallas de '+q.duracion+' s':''):'con el servidor de batalla de mentira'):'';
+      c.querySelector('.cq').textContent=q.esperando?(q.fase??'arrancando el servidor y esperando a que escuche…'):d.lanzado?(q.modo==='conquest'?'con Conquest'+(q.duracion?' · batallas de '+q.duracion+' s':''):BATALLAS[q.modo]??'con el servidor de batalla de mentira'):'';
       c.querySelector('.cqa').textContent=q.aviso??q.mensaje??'';
       c.querySelector('.cmd').textContent=d.nombre+' · '+d.comando+(d.lanzado&&q.modo==='conquest'?'  [Conquest: '+q.exe+']':'');}
     const inp=c.querySelector('label input');
@@ -705,8 +751,9 @@ async function apiPartidas(metodo, partes, cuerpo) {
     const semilla = Number(cuerpo?.semilla ?? 42);
     if (!Number.isSafeInteger(semilla) || semilla < 0) return [400, { error: 'datos_invalidos', mensaje: 'la semilla es un entero ≥ 0' }];
     mkdirSync(path.join(PARTIDAS, n), { recursive: true });
-    writeFileSync(path.join(PARTIDAS, n, 'partida.json'), JSON.stringify({ nombre: n, semilla, mundo: elegido.archivo, batallas_en_unity: cuerpo?.batallas_en_unity === true, creada_ms: Date.now() }, null, 2));
-    if (cuerpo?.activar !== false) { await pararServidor(); ponerActual(n); arrancar(servidor()); }
+    writeFileSync(path.join(PARTIDAS, n, 'partida.json'), JSON.stringify({ nombre: n, semilla, mundo: elegido.archivo, batallas_en_unity: cuerpo?.batallas_en_unity === true,
+      ...(cuerpo?.batallas_en_unity === true ? { servidor_batallas: cuerpo?.servidor_batallas === 'navegador' ? 'navegador' : 'conquest' } : {}), creada_ms: Date.now() }, null, 2));
+    if (cuerpo?.activar !== false) { await pararServidor(); ponerActual(n); arrancar(servidor()); void arrancarBatallas(); }
     return [201, { ...infoPartida(n), ...arranque() }];
   }
   if (!nombresDePartida().includes(nombre)) return [404, { error: 'no_encontrada', mensaje: `no hay partida ${nombre}` }];
@@ -742,7 +789,7 @@ async function apiPartidas(metodo, partes, cuerpo) {
     return [201, { respaldo: r, ...(seguia ? arranque() : { arrancado: false, aviso: null }) }];
   }
   if (accion === 'activar') {
-    await pararServidor(); ponerActual(nombre); arrancar(servidor());
+    await pararServidor(); ponerActual(nombre); arrancar(servidor()); void arrancarBatallas();
     return [200, { ...infoPartida(nombre), ...arranque() }];
   }
   if (accion === 'restaurar') {
