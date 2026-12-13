@@ -16,6 +16,7 @@ use politica::relaciones::{RelacionPolitica, TipoRelacion};
 use crate::memoria::TipoInformeRegion;
 use crate::nucleo::{Nucleo, TokenDeJugador};
 use crate::recompensas::{Elemento, Fija, Recompensa};
+use asentamiento::orden::Incidente;
 use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, TipoObra};
 use asentamiento::pueblos::{EstadoPueblo, Pueblo};
 use asentamiento::{Almacen, Recurso};
@@ -1164,7 +1165,16 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         nivel_madre: None,
         estilo_epoca_madre: None,
         nombre: p.nombre.clone(),
+        incidente: incidente(p.incidente),
     }
+}
+
+/// El incidente de un pueblo o una avanzada tal como lo ve todo el mundo (Orden_Publico §13); la gravedad y el nivel de la plaza van a 0 en la resistencia.
+pub fn incidente(i: Option<Incidente>) -> Option<pb::Incidente> {
+    i.map(|i| match i {
+        Incidente::Resistencia { desde } => pb::Incidente { tipo: pb::TipoIncidente::Resistencia as i32, gravedad: 0, desde, nivel_plaza: 0 },
+        Incidente::Ocupacion { desde, gravedad, nivel_plaza } => pb::Incidente { tipo: pb::TipoIncidente::Ocupacion as i32, gravedad: u32::from(gravedad), desde, nivel_plaza },
+    })
 }
 
 /// Lo que rinde ahora por minuto el pueblo `p` de la plaza `madre` ([`asentamiento::pueblos::Pueblo::produccion`]), con la mano de obra de la plaza y la tecnología de su Facción.
@@ -1248,6 +1258,7 @@ pub fn avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> pb::Avanzada {
             .collect(),
         // El de su plaza madre, para la vista 3D de dentro (Tecnologia_Aedas §4.2); una ruina sin dueño no lleva.
         estilo_epoca_madre: madre.and_then(|m| e.asentamientos.get(&m)).map(|a| super::estilo_epoca(a.estilo)),
+        incidente: incidente(v.incidente),
         ..Default::default()
     }
 }

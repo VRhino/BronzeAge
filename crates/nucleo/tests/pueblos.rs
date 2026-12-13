@@ -2304,3 +2304,114 @@ fn cancelar_la_obra_de_un_pueblo_que_aun_no_se_levanta_lo_quita_como_destruirlo(
     assert_eq!(hechos(&e.n, "pueblo.destruido").len(), 1);
     assert_eq!(e.rechazada("admin", Comando::CancelarObraDePueblo { pueblo }), rechazos::PUEBLO_DESCONOCIDO);
 }
+
+// ───────────────────────────── 9. La resistencia y la ocupación rebelde de un pueblo (Orden_Publico §9 y §10) ─────────────────────────────
+
+/// Pone, cambia o quita el incidente del pueblo `id` de `e`, pasando por la foto: nadie crea incidentes todavía. El directorio temporal ha de vivir lo que viva el núcleo.
+fn con_incidente(m: &M, e: &mut Escenario, id: u64, incidente: Option<asentamiento::orden::Incidente>) -> tempfile::TempDir {
+    let (n, dir) = comun::mercenarios::retocado(m, &e.n, |s| s.asentamientos.values_mut().flat_map(|a| a.economia.pueblos.iter_mut()).filter(|p| p.id == id).for_each(|p| p.incidente = incidente));
+    e.n = n;
+    dir
+}
+
+fn ocupacion(e: &Escenario) -> Option<asentamiento::orden::Incidente> {
+    Some(asentamiento::orden::Incidente::Ocupacion { desde: e.n.ahora(), gravedad: 3, nivel_plaza: 2 })
+}
+
+#[test]
+fn el_carro_de_un_pueblo_ocupado_no_sale_ni_se_repone_y_al_liberarlo_todo_vuelve() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let id = e.pueblo_levantado();
+    let carro = e.pueblo(id).carro.unwrap();
+    // Sin carro y ocupado: ni la madre lo repone sola ni se repone a mano.
+    let t = e.n.ahora();
+    assert!(e.n.aplicar_perdida_de_carros(t, carro, &[0]).unwrap().destruida);
+    let incidente = ocupacion(&e);
+    let _a = con_incidente(m, &mut e, id, incidente);
+    e.avanzar(3 * MIN);
+    assert!(e.pueblo(id).carro.is_none(), "ocupado, la madre no le repone el carro");
+    assert_eq!(e.rechazada("ana", Comando::ReponerCarro { pueblo: id }), rechazos::ORDEN_ESTRUCTURA_OCUPADA);
+    let _b = con_incidente(m, &mut e, id, None);
+    e.avanzar(MIN);
+    let carro = e.pueblo(id).carro.expect("liberado, la madre se lo repone");
+    // Con el carro en casa y algo en el almacén, ocupado no sale ni extrae.
+    let almacen = e.pueblo(id).almacen.cantidad(Cobre);
+    let incidente = ocupacion(&e);
+    let _c = con_incidente(m, &mut e, id, incidente);
+    e.avanzar(40 * MIN);
+    assert_eq!(e.n.caravana(carro).unwrap().estado, EstadoCaravana::Disponible, "pasada la espera de 30 min, sigue en casa");
+    assert_eq!(e.pueblo(id).almacen.cantidad(Cobre), almacen, "ocupado no extrae");
+    let _d = con_incidente(m, &mut e, id, None);
+    e.avanzar(2 * MIN);
+    assert_ne!(e.n.caravana(carro).unwrap().estado, EstadoCaravana::Disponible, "liberado, sale con lo que había (la plaza está a 13 u: ya puede venir de vuelta)");
+}
+
+#[test]
+fn a_un_pueblo_ocupado_no_se_entra_ni_se_guarnece_ni_se_retira_ni_se_carga_ni_se_deja() {
+    let m = con_mundo!();
+    let a = arranque(m, 7);
+    let mut e = montar_con(Nucleo::nuevo(Arranque { reglas: comun::con_liderazgo_de_tope(a.reglas.clone()), ..a }), m, 2);
+    let pueblo = e.pueblo_levantado();
+    let (c0, h0) = e.visita("ana", 1, pueblo);
+    let (guardada, otra) = (e.milicia(h0), e.milicia(h0));
+    e.ok("ana", Comando::GuarnecerPueblo { heroe: h0, pueblo, escuadras: vec![guardada] });
+    e.ok("admin", Comando::DarSuministro { ejercito: c0, recurso: Cobre, cantidad: 1_000 });
+    let incidente = ocupacion(&e);
+    let _a = con_incidente(m, &mut e, pueblo, incidente);
+    let ocupado = rechazos::ORDEN_ESTRUCTURA_OCUPADA;
+    e.avanzar(0);
+    let (v, hash) = (e.n.version(), e.n.hash_estado());
+    assert_eq!(e.rechazada("ana", Comando::EntrarEnPueblo { pueblo, heroe: h0 }), ocupado);
+    assert_eq!(e.rechazada("ana", Comando::GuarnecerPueblo { heroe: h0, pueblo, escuadras: vec![otra] }), ocupado);
+    assert_eq!(e.rechazada("ana", Comando::RetirarDePueblo { heroe: h0, pueblo, escuadras: vec![guardada] }), ocupado);
+    assert_eq!(e.rechazada("ana", Comando::DejarEnPueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 1_000 }), ocupado);
+    assert_eq!(e.rechazada("ana", Comando::CargarDePueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 1_000 }), ocupado);
+    assert_eq!((e.n.version(), e.n.hash_estado()), (v, hash), "sin rastro");
+    // «Destruir» sigue permitido; antes, liberado, todo vuelve.
+    let _b = con_incidente(m, &mut e, pueblo, None);
+    e.ok("ana", Comando::RetirarDePueblo { heroe: h0, pueblo, escuadras: vec![guardada] });
+    e.ok("ana", Comando::EntrarEnPueblo { pueblo, heroe: h0 });
+    e.ok("ana", Comando::SalirDePueblo { pueblo, heroe: h0 });
+    let incidente = ocupacion(&e);
+    let _c = con_incidente(m, &mut e, pueblo, incidente);
+    e.ok("ana", Comando::DestruirPueblo { pueblo });
+}
+
+#[test]
+fn el_incidente_del_pueblo_viaja_en_su_proyeccion_propia_y_en_la_ajena() {
+    use contrato::v1::{entidad::Cuerpo, Incidente, TipoIncidente};
+    use nucleo::proyeccion::vista::{Mirada, Perspectiva};
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let (plaza, pueblo) = (e.plaza, e.pueblo_levantado());
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    // Una columna de F2 a 10 u del pueblo, fuera de lo que ocupa cualquier plaza: lo ve desde fuera.
+    let plazas: Vec<(Punto, i64)> = e.n.estado().asentamientos.values().map(|a| (a.posicion, e.n.radio_de_plaza(a))).collect();
+    let libre = |q: &Punto| plazas.iter().all(|&(c, r)| q.dist(c) > r + 1_000);
+    let junto = (0..36).map(|g| comun::real::hacia(sitio, 10_000, (g * 10) as i32)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
+    e.columna("beto", 2, junto);
+    let id = nucleo::proyeccion::ids::pueblo(pueblo);
+    let propio = |e: &Escenario| nucleo::proyeccion::propios::pueblo(&e.n, plaza, e.pueblo(pueblo)).incidente;
+    let desde_dentro = |e: &Escenario| match nucleo::proyeccion::vista::pueblo_desde_dentro(&e.n, plaza, pueblo, false) {
+        Some(Cuerpo::Pueblo(p)) => p.incidente,
+        otro => panic!("el pueblo visto desde dentro: {otro:?}"),
+    };
+    let avistado = |e: &Escenario| {
+        let rect = vision::Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) };
+        let visto = Mirada::de(&e.n, Perspectiva::Faccion(2)).contenido(None, rect, &Default::default()).into_iter().filter_map(|v| v.cuerpo()).find_map(|c| match c {
+            Cuerpo::Pueblo(p) if p.id == id => Some(p),
+            _ => None,
+        });
+        visto.expect("F2 ve el pueblo desde su columna").incidente
+    };
+    assert_eq!((propio(&e), desde_dentro(&e), avistado(&e)), (None, None, None), "sin incidente, nada");
+
+    let resistencia = Incidente { tipo: TipoIncidente::Resistencia as i32, gravedad: 0, desde: 5 * MIN, nivel_plaza: 0 };
+    let _a = con_incidente(m, &mut e, pueblo, Some(asentamiento::orden::Incidente::Resistencia { desde: 5 * MIN }));
+    assert_eq!((propio(&e), desde_dentro(&e), avistado(&e)), (Some(resistencia.clone()), Some(resistencia.clone()), Some(resistencia)), "la resistencia, a la vista de todos");
+
+    let ocupado = Incidente { tipo: TipoIncidente::Ocupacion as i32, gravedad: 3, desde: 7 * MIN, nivel_plaza: 2 };
+    let _b = con_incidente(m, &mut e, pueblo, Some(asentamiento::orden::Incidente::Ocupacion { desde: 7 * MIN, gravedad: 3, nivel_plaza: 2 }));
+    assert_eq!((propio(&e), desde_dentro(&e), avistado(&e)), (Some(ocupado.clone()), Some(ocupado.clone()), Some(ocupado)), "la ocupación, con su gravedad y el nivel de la plaza");
+}

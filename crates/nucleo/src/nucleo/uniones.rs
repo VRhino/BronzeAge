@@ -464,7 +464,7 @@ impl Nucleo {
         let aqui = self.columna_del_heroe(heroe)?.posicion_en(self.estado.ahora);
         // Desde el borde de cada una (2026-11-23).
         let plazas = self.estado.asentamientos.values().map(|a| (Self::desde_el_borde(a.posicion, self.radio_de_plaza(a), aqui), 0, a.id, Ubicacion::Asentamiento(a.id as u32)));
-        let avanzadas = self.estado.asentamientos.values().flat_map(|a| &a.economia.avanzadas).filter(|v| v.operativa()).map(|v| (Self::desde_el_borde(v.posicion, self.radio_de_avanzada(v), aqui), 1, v.id, Ubicacion::Avanzada(v.id)));
+        let avanzadas = self.estado.asentamientos.values().flat_map(|a| &a.economia.avanzadas).filter(|v| v.funciona()).map(|v| (Self::desde_el_borde(v.posicion, self.radio_de_avanzada(v), aqui), 1, v.id, Ubicacion::Avanzada(v.id)));
         plazas.chain(avanzadas).filter(|&(d, ..)| d <= self.radio_puerta()).min_by_key(|&(d, rango, id, _)| (d, rango, id)).map(|(.., lugar)| lugar)
     }
 }

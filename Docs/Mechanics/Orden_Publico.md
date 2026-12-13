@@ -66,7 +66,8 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
       { "bajoDe": -40, "porcentaje": 0.25, "intervaloMinutos": 30 },
       { "bajoDe": -70, "porcentaje": 0.3, "intervaloMinutos": 30 }
     ]
-  }
+  },
+  "incidentes": { "resistenciaFactorExtractor": 0.5, "resistenciaPuntos": -5, "ocupacionPuntos": -10 }
 }
 ```
 <!-- /parametros -->
@@ -85,6 +86,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `saqueo.interiores`: por tramo de orden de la plaza de origen. Cada fila vale mientras el efectivo esté por debajo de su `bajoDe` y vale la más dura que cumpla; con el efectivo en −10 o más no roban.
 - `saqueo.fundacionalInactivoHoras`: lo que un fundacional espera, desde que se funda su plaza, para empezar a saquear. Usa la primera fila de `interiores`.
 - `saqueo.proteccionMinutos`: lo que una caravana saqueada queda a salvo de todos los campamentos.
+- `incidentes`: lo que hace un incidente a su estructura (§9 y §10). `resistenciaFactorExtractor`: lo que rinde un extractor en resistencia, sobre lo ya modificado por el orden (la aldea rinde igual). `resistenciaPuntos` y `ocupacionPuntos`: lo que resta cada resistencia y cada ocupación al objetivo (factores `resistencias` y `ocupaciones`).
 
 ## 1. El medidor
 

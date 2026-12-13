@@ -14,6 +14,9 @@ const ESCALA: Mil = 100_000;
 
 /// El id del factor de los campamentos de descontento vivos.
 const CAMPAMENTOS: &str = "campamentos";
+/// Los ids de los factores de las resistencias y de las ocupaciones de la plaza (incidentes, como los campamentos).
+const RESISTENCIAS: &str = "resistencias";
+const OCUPACIONES: &str = "ocupaciones";
 
 /// Un estado del medidor (`ORDEN_PUBLICO.estados`): empieza en `desde` y sus dos factores (ppm).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,6 +89,10 @@ pub struct ReglasOrden {
     pub ubicacion: UbicacionDescontento,
     /// El saqueo de caravanas (§8): cuánto tarda en actuar un fundacional, cuánto dura la protección de una caravana saqueada y cuánto roba cada campamento y cada cuánto.
     pub saqueo: ReglasSaqueo,
+    /// Lo que rinde un extractor en resistencia (ppm, sobre lo ya modificado por el orden) y lo que resta al objetivo cada resistencia y cada ocupación (§9 y §10).
+    pub resistencia_factor_extractor: i64,
+    pub resistencia_puntos: Mil,
+    pub ocupacion_puntos: Mil,
 }
 
 /// Cuánto roba un campamento (ppm de la carga) y cuánto espera entre un saqueo y el siguiente (ms).
@@ -178,6 +185,9 @@ impl ReglasOrden {
                 exteriores: b["saqueo"]["exteriores"].as_array().expect("ORDEN_PUBLICO.saqueo.exteriores").iter().map(robo).collect(),
                 interiores: b["saqueo"]["interiores"].as_array().expect("ORDEN_PUBLICO.saqueo.interiores").iter().map(|f| (mil(num(f, "bajoDe")), robo(f))).collect(),
             },
+            resistencia_factor_extractor: ppm(num(b, "incidentes.resistenciaFactorExtractor")),
+            resistencia_puntos: puntos("incidentes.resistenciaPuntos"),
+            ocupacion_puntos: puntos("incidentes.ocupacionPuntos"),
         }
     }
 
@@ -220,13 +230,15 @@ impl ReglasOrden {
                 ("guarnicion".to_string(), guarnicion),
                 ("abundancia".to_string(), si(s.minutos_bien >= self.abundancia_minutos, self.abundancia_sostenida)),
                 (CAMPAMENTOS.to_string(), (Mil::from(s.campamentos) * self.campamento_puntos).max(self.campamentos_maximo)),
+                (RESISTENCIAS.to_string(), Mil::from(s.resistencias) * self.resistencia_puntos),
+                (OCUPACIONES.to_string(), Mil::from(s.ocupaciones) * self.ocupacion_puntos),
             ])
             .filter(|&(_, puntos)| puntos != 0)
             .collect();
         let suma = self.base + factores.iter().map(|f| f.1).sum::<Mil>();
         let maximo = self.maximo_alimentario[s.alimentario as usize];
-        // Lo que valdría el objetivo sin los incidentes (los campamentos de descontento): el orden estructural del diseño, con el mismo máximo alimentario.
-        let incidentes: Mil = factores.iter().filter(|f| f.0 == CAMPAMENTOS).map(|f| f.1).sum();
+        // Lo que valdría el objetivo sin los incidentes (los campamentos de descontento, las resistencias y las ocupaciones): el orden estructural del diseño, con el mismo máximo alimentario.
+        let incidentes: Mil = factores.iter().filter(|f| [CAMPAMENTOS, RESISTENCIAS, OCUPACIONES].contains(&f.0.as_str())).map(|f| f.1).sum();
         let estructural = suma.clamp(-ESCALA, ESCALA);
         Calculo { objetivo: estructural.min(maximo), estructural, sin_incidentes: (suma - incidentes).clamp(-ESCALA, ESCALA).min(maximo), factores, guarnicion: s.guarnicion, requerida }
     }
@@ -252,6 +264,9 @@ pub struct Situacion<'a> {
     pub minutos_bien: u32,
     /// Campamentos de bandidos de descontento vivos de la plaza (factor `campamentos`).
     pub campamentos: u32,
+    /// Pueblos de la plaza en resistencia (factor `resistencias`) y pueblos y avanzadas ocupados (factor `ocupaciones`).
+    pub resistencias: u32,
+    pub ocupaciones: u32,
 }
 
 /// El último cálculo del objetivo, para que la proyección lo enseñe sin recalcular.
@@ -262,9 +277,9 @@ pub struct Calculo {
     /// Base más factores, acotado a la escala y sin el máximo alimentario. Se guardan los dos porque el máximo depende del estado
     /// alimentario del momento del cálculo.
     pub estructural: Mil,
-    /// Lo que valdría `objetivo` sin los factores de incidentes (los campamentos de descontento).
+    /// Lo que valdría `objetivo` sin los factores de incidentes (los campamentos de descontento, las resistencias y las ocupaciones).
     pub sin_incidentes: Mil,
-    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos`) y sus puntos.
+    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos`, `resistencias`, `ocupaciones`) y sus puntos.
     pub factores: Vec<(String, Mil)>,
     /// G de la guarnición y el G requerido por el nivel de la plaza (milésimas de Liderazgo).
     pub guarnicion: Mil,
@@ -325,6 +340,8 @@ impl Asentamiento {
             nivel: self.nivel,
             minutos_bien: self.orden.minutos_bien,
             campamentos: x.campamentos,
+            resistencias: self.pueblos.iter().filter(|p| matches!(p.incidente, Some(Incidente::Resistencia { .. }))).count() as u32,
+            ocupaciones: (self.pueblos.iter().filter(|p| p.ocupado()).count() + self.avanzadas.iter().filter(|v| v.ocupada()).count()) as u32,
         });
         let efectivo = self.orden.efectivo;
         self.orden.efectivo = if calculo.objetivo < efectivo { (efectivo - ro.deterioro_por_minuto).max(calculo.objetivo) } else { (efectivo + ro.recuperacion_por_minuto).min(calculo.objetivo) };
@@ -347,7 +364,7 @@ mod pruebas {
 
     /// Una plaza de nivel 1, bien alimentada y sin nada que sumar: la recién fundada.
     fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
-        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, bonanza: false, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0, campamentos: 0 }
+        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, bonanza: false, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
     }
 
     fn objetivo(s: &Situacion) -> Mil {
@@ -473,6 +490,45 @@ mod pruebas {
         // Ambos se acotan a la escala: con todo en contra, −145 y −115 quedan en −100.
         let con_todo = r.calcular(&Situacion { campamentos: 6, alimentario: Hambruna, politicas: &activas(&["presion_fiscal"]), degradada: true, conquista: true, ..base(&p) });
         assert_eq!((con_todo.estructural, con_todo.sin_incidentes), (-100_000, -100_000));
+    }
+
+    #[test]
+    fn cada_resistencia_resta_5_y_cada_ocupacion_10_al_objetivo_y_no_cuentan_en_el_orden_sin_incidentes() {
+        let r = Reglas::cargar().orden;
+        let p = activas(&[]);
+        let con = |resistencias, ocupaciones, alimentario| r.calcular(&Situacion { resistencias, ocupaciones, alimentario, ..base(&p) });
+        assert!(con(0, 0, Bien).factores.is_empty());
+        let c = con(2, 0, Bien);
+        assert_eq!((c.factores, c.objetivo, c.estructural, c.sin_incidentes), (vec![("resistencias".to_string(), -10_000)], 20_000, 20_000, 30_000));
+        let c = con(0, 3, Bien);
+        assert_eq!((c.factores, c.objetivo, c.estructural, c.sin_incidentes), (vec![("ocupaciones".to_string(), -30_000)], 0, 0, 30_000));
+        // Con los campamentos, todos son incidentes: con hambruna (−70, tope −50), la suma es −65 y el orden sin incidentes, el tope.
+        let c = r.calcular(&Situacion { campamentos: 2, resistencias: 1, ocupaciones: 1, alimentario: Hambruna, ..base(&p) });
+        assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-65_000, -65_000, -50_000));
+    }
+
+    #[test]
+    fn la_plaza_cuenta_sus_resistencias_y_sus_ocupaciones_de_pueblos_y_atalayas() {
+        use crate::catalogo::Tipo;
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        a.nivel = 2;
+        a.medidor.nivel_actual = 2;
+        for id in 1..=3 {
+            a.iniciar_pueblo(&r, &|_| true, id, Tipo::MinaCobre, id as u32, &vec![], &mut vec![]).unwrap();
+        }
+        a.iniciar_avanzada(&r, 4, base::Punto::new(4_000, 0), &mut vec![]).unwrap();
+        let x = exterior(&r, &mut mundo, &mut sitios);
+        a.avanzar_orden(&r, &x);
+        assert!(a.orden.calculo.factores.is_empty());
+        a.pueblos[0].incidente = Some(Incidente::Resistencia { desde: 0 });
+        a.pueblos[1].incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
+        a.avanzadas[0].incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
+        a.avanzar_orden(&r, &x);
+        let c = &a.orden.calculo;
+        assert_eq!(c.factores, vec![("resistencias".to_string(), -5_000), ("ocupaciones".to_string(), -20_000)]);
+        assert_eq!((c.objetivo, c.sin_incidentes), (5_000, 30_000));
     }
 
     struct SinMundo;

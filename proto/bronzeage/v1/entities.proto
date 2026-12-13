@@ -784,6 +784,20 @@ message TrazadoUrbano {
   repeated RectLocal caminos = 5;
 }
 
+// Un incidente de orden público sobre un pueblo o una atalaya (Orden_Publico §9 y §10), a la vista de todos. Ausente: sin incidente.
+enum TipoIncidente {
+  TIPO_INCIDENTE_DESCONOCIDO = 0;
+  TIPO_INCIDENTE_RESISTENCIA = 1;        // un extractor o una aldea se niegan a colaborar: producen la mitad (el extractor)
+  TIPO_INCIDENTE_OCUPACION = 2;          // los rebeldes la ocupan: no produce ni se usa
+}
+
+message Incidente {
+  TipoIncidente tipo = 1;
+  uint32 gravedad = 2;                   // 1 baja, 2 media, 3 alta, 4 colapso; 0 en la resistencia
+  int64 desde = 3;                       // ms de mundo en que empezó
+  uint32 nivel_plaza = 4;                // el nivel de la plaza madre fijado al ocupar; 0 en la resistencia
+}
+
 // Pueblo extractor: extractor de mapa + almacén local + carro de acarreo + guarnición de serie. No es un asentamiento.
 message Pueblo {
   string id = 1;
@@ -830,6 +844,8 @@ message Pueblo {
   optional EstiloEpoca estilo_epoca_madre = 24;
   // Su nombre (playtest del 2026-12-07, §6): de la lista de las ciudades al marcarlo, único entre plazas y pueblos vivos; lo cambia el Gobernador de la madre con `renombrar_pueblo`. Lo ven todos.
   string nombre = 25;
+  // Su resistencia u ocupación (Orden_Publico §13: la ve todo el mundo); ausente sin incidente.
+  Incidente incidente = 26;
 }
 
 enum EstadoAvanzada {
@@ -857,6 +873,8 @@ message Avanzada {
   // 2026-11-16 (Tecnologia_Aedas §4.2): el estilo de época de su plaza madre, para la vista 3D de dentro. A su Facción (en `FACCION` y `VISTA`) y a quien está dentro de una ajena; ausente
   // en la avistada desde fuera y en una ruina sin dueño.
   optional EstiloEpoca estilo_epoca_madre = 16;
+  // Su ocupación rebelde (Orden_Publico §13: la ve todo el mundo); ausente sin incidente.
+  Incidente incidente = 17;
 }
 
 enum TipoObra {

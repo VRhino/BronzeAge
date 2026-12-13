@@ -3813,6 +3813,8 @@ pub mod rechazos {
     pub const AVANZADA_SIN_ALMACEN: &str = "avanzada.sin_almacen";
     pub const AVANZADA_ALMACEN_LLENO: &str = "avanzada.almacen_lleno";
     pub const AVANZADA_NADA_QUE_DEPOSITAR: &str = "avanzada.nada_que_depositar";
+    /// Un pueblo o una atalaya ocupados por los rebeldes no se usan: ni entrar, guarnecer, cargar, dejar, repostar ni mejorar (Orden_Publico §10).
+    pub const ORDEN_ESTRUCTURA_OCUPADA: &str = "orden.estructura_ocupada";
     pub const AVANZADA_NO_RESIDES: &str = "avanzada.no_resides";
     pub const AVANZADA_ESCUADRA_FUERA_DE_TU_COLUMNA: &str = "avanzada.escuadra_fuera_de_tu_columna";
     pub const AVANZADA_ESCUADRA_NO_ESTA: &str = "avanzada.escuadra_no_esta";
