@@ -122,6 +122,7 @@ impl Nucleo {
         self.tr.tocar(Clase::Asentamiento, plaza);
         self.descontento_tras_conquista(plaza, t);
         self.incidentes_tras_conquista(plaza, t);
+        self.levantamiento_tras_conquista(plaza, vieja, t);
         self.cambiar_plaza_de_faccion(plaza, vieja, Some(conquistador));
         // Sus Aedas residentes pasan a la conquistadora y pierden la épica; el saqueo (el Palacio dañado, la nobleza perdida) puede bajar su cupo (6E).
         self.residentes_tras_la_conquista(t, plaza, vieja, conquistador);

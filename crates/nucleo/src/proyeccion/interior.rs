@@ -262,6 +262,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         factor_demografico: tramo.factor_demografico,
     });
     p.bandidos_reaparecen_en_ms = e.combate.reaparecen.get(&id).copied();
+    p.levantamiento = super::propios::levantamiento(n, id, true);
     p.auto_construccion_pausada = eco.auto_pausada;
     p.recetas_pausadas = eco.recetas_pausadas.iter().map(|r| r.nombre().to_owned()).collect();
     p.consumo_pausado = eco.consumo_pausado.iter().map(|r| r.nombre().to_owned()).collect();

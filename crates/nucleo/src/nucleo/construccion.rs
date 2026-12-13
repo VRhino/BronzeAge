@@ -409,6 +409,7 @@ impl Nucleo {
         // Su orden cambió en este paso (o por una conquista): los plazos de sus campamentos de descontento se ajustan.
         self.sincronizar_descontento(id, t);
         self.sincronizar_incidentes(id, t);
+        self.sincronizar_levantamiento(id, t);
         for s in &sucesos {
             match s {
                 EventoEco::PuebloCompletado { id: pueblo } => self.dar_carro_a_pueblo(id, *pueblo, t),
@@ -601,6 +602,7 @@ impl Nucleo {
         self.cerrar_comercio(id, comercio::ruina::Motivo::Ruina, t);
         self.bandidos_de_plaza_arruinada(id, t);
         self.incidentes_de_plaza_arruinada(id, incidentes_de_la_plaza, t);
+        self.levantamiento_de_plaza_arruinada(id, a.faccion, a.posicion, t);
         // La capital de su Facción puede cambiar (la Facción cambia); sin plazas, queda derrotada por colapso (`derrotadaPor` = nadie, §8).
         self.tr.tocar(Clase::Faccion, u64::from(a.faccion));
         if combate::conquista::faccion_derrotada(self.plazas_de(a.faccion).count()) {
