@@ -70,6 +70,10 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   "incidentes": { "resistenciaFactorExtractor": 0.5, "resistenciaPuntos": -5, "ocupacionPuntos": -10 },
   "rebeldes": {
     "poder": { "puebloOAldea": [200, 250, 300, 400], "atalaya": [300, 375, 450, 600] }
+  },
+  "cadencias": {
+    "resistencias": { "tramos": [ { "desde": -40, "tope": 0 }, { "desde": -70, "tope": 1 }, { "desde": -100, "tope": 2 } ], "intervaloMinutos": 120, "retiradaMinutos": 120 },
+    "ocupaciones": { "bajoDe": -70, "esperaMinutos": 240, "intervaloMinutos": 240, "tope": 2, "liberacionMinutos": 240, "gravedad": [-70, -80, -90, -100] }
   }
 }
 ```
@@ -91,6 +95,8 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `saqueo.proteccionMinutos`: lo que una caravana saqueada queda a salvo de todos los campamentos.
 - `incidentes`: lo que hace un incidente a su estructura (§9 y §10). `resistenciaFactorExtractor`: lo que rinde un extractor en resistencia, sobre lo ya modificado por el orden (la aldea rinde igual). `resistenciaPuntos` y `ocupacionPuntos`: lo que resta cada resistencia y cada ocupación al objetivo (factores `resistencias` y `ocupaciones`).
 - `rebeldes.poder`: el poder fijo de los rebeldes en un intento de ocupación, por gravedad (1 a 4) y tipo de estructura; lleva la misma tirada de ±15 % que los bandidos.
+- `cadencias.resistencias`: `tramos` (de mejor a peor, cada uno desde su `desde`) con el `tope` de resistencias de la plaza; una nueva cada `intervaloMinutos` hasta el tope y, si sobran, una se retira cada `retiradaMinutos`, la más antigua primero.
+- `cadencias.ocupaciones`: por debajo de `bajoDe` y tras `esperaMinutos` seguidos hay un intento de ocupación, y otro cada `intervaloMinutos` mientras haya menos de `tope`; con `bajoDe` o más se libera una cada `liberacionMinutos`, la más antigua primero. `gravedad` son los límites de baja, media, alta y colapso (§10 del diseño).
 
 ## 1. El medidor
 
@@ -237,6 +243,6 @@ La caravana saqueada queda **60 minutos** a salvo de **todos** los campamentos (
 
 <!-- eventos -->
 ```json
-["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado", "orden.ocupacion_convocada", "orden.ocupacion", "orden.ocupacion_rechazada"]
+["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado", "orden.ocupacion_convocada", "orden.ocupacion", "orden.ocupacion_rechazada", "orden.resistencia", "orden.resistencia_fin", "orden.liberada"]
 ```
 <!-- /eventos -->

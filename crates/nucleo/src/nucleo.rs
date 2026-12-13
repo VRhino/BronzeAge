@@ -76,6 +76,7 @@ mod exploracion;
 mod fundacion;
 mod flota;
 mod heroes;
+mod incidentes;
 mod inspecciones;
 mod interiores;
 mod llamadas;

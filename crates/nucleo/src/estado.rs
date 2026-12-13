@@ -856,6 +856,12 @@ pub enum SucesoCombate {
     DescontentoAparece,
     /// Toca dispersar campamentos de descontento de la plaza (la entidad es `entidad_descontento`), uno o todos (Orden_Publico §7.4). Prioridad 7.
     DescontentoDispersa,
+    /// Toca una resistencia nueva o retirar una de la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §9). Prioridad 7.
+    ResistenciaToca,
+    /// Toca un intento de ocupación rebelde en la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §10). Prioridad 7.
+    OcupacionToca,
+    /// Toca liberar una ocupación de la plaza por recuperación administrativa (la entidad es `entidad_incidentes`) (Orden_Publico §10). Prioridad 7.
+    LiberacionToca,
 }
 
 impl SucesoCombate {
@@ -871,6 +877,9 @@ impl SucesoCombate {
             SucesoCombate::FinObraAvanzada => 7,
             SucesoCombate::DescontentoAparece => 8,
             SucesoCombate::DescontentoDispersa => 9,
+            SucesoCombate::ResistenciaToca => 10,
+            SucesoCombate::OcupacionToca => 11,
+            SucesoCombate::LiberacionToca => 12,
         });
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -885,6 +894,9 @@ impl SucesoCombate {
             7 => SucesoCombate::FinObraAvanzada,
             8 => SucesoCombate::DescontentoAparece,
             9 => SucesoCombate::DescontentoDispersa,
+            10 => SucesoCombate::ResistenciaToca,
+            11 => SucesoCombate::OcupacionToca,
+            12 => SucesoCombate::LiberacionToca,
             _ => return Err(ErrorFormato("suceso de combate desconocido")),
         })
     }
