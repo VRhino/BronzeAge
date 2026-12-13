@@ -37,6 +37,16 @@
       }
     },
     {
+      "name": "bronzeage-batallas",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "batallas"
+      ],
+      "cwd": "../BronzeAgeClient",
+      "port": 8790
+    },
+    {
       "name": "bronzeage-bots",
       "runtimeExecutable": "cargo",
       "runtimeArgs": [
