@@ -23,10 +23,11 @@ Los asentamientos tienen eventos propios como, por ejemplo, ser sitiados por ban
 cierta cantidad de horas para formular la defensa y jugar la defensa). Pensar en otro tipo de eventos que
 mantengan entretenido el juego.
 
-*Base ya disponible:* los campamentos de bandidos existen y atacan caravanas cada tick
-(`engine/bandidos.ts`), pero nunca asedian un asentamiento.
+*Base ya disponible:* los campamentos de bandidos saquean caravanas (`Mechanics/Orden_Publico.md` §7) pero nunca asedian un
+asentamiento; y el orden público ya da a la plaza sus propios eventos: resistencia civil, ocupación rebelde, levantamiento y plaza
+tomada (§8 a §10).
 
-*Incluye:* **NPCs hostiles más allá de los bandidos** — hoy los bandidos son la única amenaza no-jugador del
+*Incluye:* **NPCs hostiles más allá de los bandidos** — hoy los bandidos y los rebeldes son las únicas amenazas no-jugador del
 mundo. Fauna peligrosa, incursores estacionales, u otros agresores ambientales caben aquí.
 
 ## 11. Progresión de Liderazgo del jugador
@@ -173,7 +174,7 @@ Salen de los documentos de decisión que se retiran. Ninguno tiene código.
 - **Insignias de títulos de jugador-poseedor**, cuando exista el título «general con más victorias».
 - **Rumores de las tabernas de campamento y «Estado de Facción»**: sin diseñar.
 - **Después de una conquista** (antes pendientes de `Ocupacion_Post_Conquista` y `Economia_Del_Oro`): consolidación explícita de lo
-  conquistado (enviar colonos, un coste que hace la posesión permanente), revuelta de un asentamiento ocupado con felicidad baja,
+  conquistado (enviar colonos, un coste que hace la posesión permanente),
   sueldos de tropa en oro (upkeep continuo) y recaudación reducida en un asentamiento degradado.
 - **Progresión de imperio**: qué diferencia mecánicamente a un imperio de una alianza grande, qué pasa cuando se fragmenta y la lista
   completa de títulos disponibles (antes `Preguntas_Abiertas` §6).

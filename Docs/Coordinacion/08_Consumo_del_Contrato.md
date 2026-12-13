@@ -66,6 +66,7 @@ Conviene guardar la revisión usada en el propio repositorio del cliente (en el 
 - **Cómo se escribe un cliente**: la sección del mismo nombre en `contratos/README.md` (conectar, guardar por ámbito, ordenar, la `VISTA`, reconectar y la crónica) y su ejemplo, `crates/nucleo/tests/cliente_de_ejemplo.rs`.
 - **Los dorados**: `contratos/golden/` (`<Tipo>__<caso>.json` y `.bin`). Un cliente puede usarlos como prueba propia de que decodifica lo mismo que el servidor.
 - **Quién puede dar cada orden**: `Docs/Mechanics/Proyecciones_Y_Autorizacion.md` §5.1. **Los rechazos**: `07_Catalogo_de_Rechazos.md` (se decide por el código, nunca por el texto). **La forma de cada orden**: `Docs/Mechanics/Comandos_Parametros.md`.
+- **Lo que un cliente hace con el orden público** (contratos 0.65.0 a 0.68.0): pinta `Asentamiento.tomada` y `levantamiento` de toda plaza, también ajena, y `Pueblo.incidente` y `Avanzada.incidente` de todo pueblo y atalaya; el orden de la plaza (`orden_publico`) solo existe dentro de ella; ofrece «Recuperar» y «Retomar» con `recuperar_estructura` (`pueblo_id`, `avanzada_id` o `asentamiento_id`); decide por el código los rechazos `orden.plaza_tomada`, `orden.estructura_ocupada`, `orden.levantamiento_convocado`, `orden.no_ocupada`, `orden.no_tomada` y `orden.no_es_tuya`; y trata los hechos `orden.*` y `bandidos.*` de [`Orden_Publico.md`](../Mechanics/Orden_Publico.md) (su bloque de eventos). Lo que debe componer el servidor de batalla, en [`Trabajo_En_Conquest.md`](Trabajo_En_Conquest.md).
 
 ## El servidor y el acceso (tanda 7B)
 

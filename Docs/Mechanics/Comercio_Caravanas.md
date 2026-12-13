@@ -984,6 +984,10 @@ Las caravanas comerciales **no rodean las plazas**: las atraviesan y paran en el
 ```
 <!-- /parametros -->
 
+### 7.6 Saqueo de bandidos en el camino
+
+Un campamento de bandidos (exterior, fundacional o de descontento) saquea a la caravana que pasa a ≤ `radioAtaqueCaravana` de él: **le roba un porcentaje de la carga y la caravana sigue su viaje**; ya no se pierde entera (solo la de Fundación). Los exteriores roban el 15/20/30 % según su nivel; los interiores, según el orden de su plaza. Tras un saqueo la caravana queda **60 min** protegida de todos los campamentos y cada campamento espera su intervalo. Defiende la **escolta** de la caravana (tropa cedida y mercenarios con la orden de guardarla); sin escolta con soldados, y sin nadie que se una, el robo es directo. Se convoca 30 s y, con héroes y servidores de batalla, se juega como `SaqueoCaravana`; si no, con números. Los bandidos actúan también dentro de las zonas (un interior, solo en la de su plaza). Reglas, cifras y hechos: [`Orden_Publico.md`](Orden_Publico.md) §7.
+
 ## 8. El mercado de una plaza
 
 ### 8.1 Colocar una orden (`colocarOrdenMercado`)
@@ -1148,6 +1152,16 @@ En el instante del evento de ruina (antes de cualquier evento de comercio del mi
   - Las demás siguen como estaban.
 
 La red de caminos se poda sola al faltar un extremo (§7.4).
+
+### 10.1 Plaza tomada por los rebeldes
+
+Una plaza **tomada** ([`Orden_Publico.md`](Orden_Publico.md) §10) no cambia de dueño ni cierra nada como la ruina o la conquista: su comercio se congela.
+
+- Sus **órdenes de mercado** activas se cancelan (`mercado.orden_cancelada`, lo apartado vuelve al almacén) y **todos sus trueques**, propuestos y activos, se anulan con `comercio.trueque_cancelado` a la plaza socia. No se puede colocar órdenes ni proponer o aceptar trueques desde o hacia ella (`orden.plaza_tomada`).
+- Su **flota** no se toca ni se traspasa. No se crean ni editan caravanas, no se llama a casa a las de su origen, no se operan las aparcadas en ella (`orden.plaza_tomada`) y no se saca nada de su almacén. Un **encargo** que cargaba en ella termina (`cancelado`, 1) si era su origen; si cargaba fuera de su origen, la caravana sale sin cargar.
+- Una caravana de otra plaza que **llega** a una tomada no se rechaza (la entrega usa el mismo camino de siempre).
+- Una tomada **no hace de capital**: la tesorería de la Facción (comisiones, peajes, oro de las compras en paradas ajenas: `Nucleo::plaza_de_oro`) pasa a la siguiente plaza que no esté tomada y vuelve al retomarla; con todas tomadas, la de siempre.
+- Llevar materiales con una columna a las obras de sus pueblos y avanzadas se rechaza (`orden.plaza_tomada`).
 
 ## 11. Quién puede qué (`autorizacion.ts`)
 
@@ -1362,11 +1376,11 @@ Cada pueblo extractor (Economia_Construccion §pueblos) tiene un carro propio: u
 
 Valores calibrados (2026-10-12): `COMISION.distanciaParaBonusMax` y `ASIGNACION_CARAVANA.distanciaReferencia` 600 → **120** (desde el 2026-10-28 los bloques de arriba ya llevan 120, 8 y 100; antes eran los de TypeScript y el código los sobrescribía); velocidades de los animales ×1,5 (desde el 2026-11-11 el bloque `ANIMAL_CATALOGO` ya lleva las calibradas, 24, 36 y 28,5, y el código las lee tal cual); `NAVEGACION.espaciadoMin` 45 → **8** y vados cada 100.
 
-> **Implementado en Rust (2026-10-20, fase 4D: el combate de las caravanas).** Se retira `cerrar_comercio_por_conquista`: la conquista de una plaza llama al cierre interno con `Motivo::Conquista` (flota y pueblos pasan al conquistador, los trueques se anulan, la caravana aparcada en la plaza se destruye). Una caravana suelta o adjunta que pierde carros lo hace con `aplicar_perdida_de_carros` (la carga se pierde en proporción; si no queda ningún carro desaparece). El asalto A (la caravana resiste sola o con escolta) y el B (columna adjunta) se deciden con `Nucleo::en_zona` en el instante del ataque. Los campamentos de bandidos saquean a las caravanas que pasan a ≤ `radioAtaqueCaravana` (una vez por cruce; hasta el 2026-12-12 las acosaban y perdían la caravana entera, hoy roban un porcentaje de la carga y ella sigue: [`Orden_Publico.md`](Orden_Publico.md) §7); la escolta destruida pierde soldados. **Provisional:** una escolta sin soldados cuenta como sin escolta; si queda un solo carro, la carga salvada vuelve al origen.
+> **Implementado en Rust (2026-10-20, fase 4D: el combate de las caravanas).** Se retira `cerrar_comercio_por_conquista`: la conquista de una plaza llama al cierre interno con `Motivo::Conquista` (flota y pueblos pasan al conquistador, los trueques se anulan, la caravana aparcada en la plaza se destruye). Una caravana suelta o adjunta que pierde carros lo hace con `aplicar_perdida_de_carros` (la carga se pierde en proporción; si no queda ningún carro desaparece). El asalto A (la caravana resiste sola o con escolta) y el B (columna adjunta) se deciden con `Nucleo::en_zona` en el instante del ataque. Los campamentos de bandidos saquean a las caravanas que pasan a ≤ `radioAtaqueCaravana` (el cruce es un evento exacto; roban un porcentaje de la carga y la caravana sigue, con protección de 60 min y un intervalo por campamento: [`Orden_Publico.md`](Orden_Publico.md) §7); la escolta destruida pierde soldados. **Provisional:** una escolta sin soldados cuenta como sin escolta; si queda un solo carro, la carga salvada vuelve al origen.
 >
-> **Implementado en Rust (2026-10-22, quinta ronda de Entrar con todo).** El acoso de bandidos (hoy saqueo, [`Orden_Publico.md`](Orden_Publico.md) §7: con números la caravana ya no se pierde entera) a una caravana **adjunta a una columna con algún héroe sano** se juega en Unity cuando hay servidores de batalla (la caravana queda `EnBatalla` y, al acabar, vuelve a `Adjunta` o desaparece según los carros que dé Unity por perdidos); a una caravana sin héroes (suelta, aun con escolta de tropa cedida) se le sigue tirando con números, con y sin servidores. Ver [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §4.
+> **Implementado en Rust (2026-10-22, quinta ronda de Entrar con todo).** El saqueo de bandidos ([`Orden_Publico.md`](Orden_Publico.md) §7.6) a una caravana suelta o **adjunta a una columna** abre una convocatoria de 30 s y, con héroes entre los defensores y servidores de batalla, se juega en Unity (contexto `SaqueoCaravana`; la caravana queda `EnBatalla` y, al acabar, vuelve a su viaje o a `Adjunta`); sin héroes o sin servidores se resuelve con números. La caravana comercial no se pierde: si ganan los bandidos le roban un porcentaje de la carga. Ver [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §4.
 
-> **Implementado en Rust (2026-10-22, decisiones del autor sobre la quinta ronda).** Foto `BAN19`. Cuando el acoso de bandidos va a Unity, entran **todas** las caravanas adjuntas a la columna que son presa, no solo una: todas quedan `EnBatalla`, Unity dice los carros perdidos de cada una, la que pierde todos desaparece (con su carga, que no se lleva nadie) y la escolta cedida de todas ellas queda a 0 si ganan los bandidos. Al acabar, las que siguen vuelven a `Adjunta`. Ver [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §4.
+> **Implementado en Rust (2026-10-22, decisiones del autor sobre la quinta ronda).** Foto `BAN19`. Cuando el saqueo de bandidos va a Unity, entran **todas** las caravanas adjuntas a la columna que son presa (no la que está en su protección de 60 min), no solo una: todas quedan `EnBatalla` y, si ganan los bandidos, a cada una le roban su porcentaje de la carga y queda protegida (`bandidos.caravana_saqueada`); si gana la defensa, cae el campamento (`bandidos.saqueo_rechazado`). Al acabar, vuelven a `Adjunta`. Ver [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §4.
 
 > **Implementado en Rust (2026-10-21, fase 4E).** Contra una caravana atacada por un humano la batalla se juega en Unity: la caravana queda apartada (`apartar_caravana`: plan en pausa, `EnBatalla`) y al acabar vuelve a su viaje con el plan desplazado; si gana el atacante, Unity dice qué carros se pierden (`carros_perdidos`, por su posición en la lista de carros) y el servidor aplica `caer_caravana` con ellos: en una disputa (A) los carros perdidos con su animal y su carga, en un aguante (B) el 70 % de la carga y la mitad de los carros sin perder nunca el último (el 30 % salvado sigue en él, Combate §7.1), la escolta a 0 y de vuelta al campamento de su héroe y, sin carros (solo en A), la caravana desaparece. Detalle: [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md).
 

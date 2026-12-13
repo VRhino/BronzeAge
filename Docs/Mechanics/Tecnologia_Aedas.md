@@ -75,7 +75,7 @@ Todos los contadores se **suman** salvo `plazasEnNivel.N`, que es un **récord**
 | `asedios.contraMurallaCompleta` | 1 por asedio `enCombate` contra una plaza con muralla completa (integridad ≥ 1) |
 | `conquistas.conMurallaCompleta` | 1 por `combate.asedio_conquista` contra una plaza con muralla completa; en Unity, ganador atacante con muralla completa |
 | `caravanas.destruidasOCapturadas` | 1 por `combate.caravana_interceptada_por_ejercito` con `capturada`; 1 por `bandidos.caravana_interceptada` (hoy solo la Caravana de Fundación: el saqueo no cuenta); en Unity, ganador atacante de un asalto de caravana |
-| `bandidos.campamentosDestruidos` | 1 por `combate.campamento_destruido`; en Unity, ganador atacante contra un campamento |
+| `bandidos.campamentosDestruidos` | 1 por `combate.campamento_destruido`; 1 por `bandidos.campamento_vencido` (la defensa de una caravana o de una columna vence el saqueo o la emboscada y cae el campamento, [`Orden_Publico.md`](Orden_Publico.md) §7.3); en Unity, ganador atacante contra un campamento |
 | `animales.comprados` | 1 por `comercio.caravana_animal_comprado` |
 | `reclutados.escuadrones` | 1 por cada escuadra **nueva** al reclutar (`antes == 0`), en una plaza (reponer incluido) **o en un campamento de mercenarios** (Q4 del autor, 2026-10-24) |
 | `reclutados.caballeria` | soldados reclutados de una tropa cuyo edificio es Caballerizas, **× 5** si es `carros_guerra`, × 1 el resto |
@@ -159,7 +159,7 @@ El servidor arranca en la Era I (`reinos_palaciales`) y tiene cinco: I a III, IV
 
 ## 4. Adopción (`adoptarTecnologia`)
 
-La pide el **Rey**, estando en la **capital**, y la paga el almacén de la capital; es instantánea.
+La pide el **Rey**, estando en la **capital**, y la paga el almacén de la capital; es instantánea. Una plaza tomada por los rebeldes no hace de capital mientras lo esté ([`Orden_Publico.md`](Orden_Publico.md) §10.2): la capital, y con ella la tarifa, pasa a la siguiente plaza.
 
 ```
 exige: la tecnología existe;  la Facción tiene Rey;  tiene capital (encontrarCapital);  el Rey está en la capital (estaEnAsentamiento);
@@ -261,12 +261,12 @@ En cada evaluación, por cada Aeda **detenido en una plaza** cuya Facción exist
 ### 6.4 Vender (`venderTecnologia`, comando `comprarTecnologiaAeda`)
 
 Hay un Aeda detenido en la plaza (`aedaEn`). Validaciones, en orden: la tecnología existe; su Era es vendible (`orden ≤ AEDAS.venta.ordenEraMaximo`); el Aeda la **conoce**; no está ya aparecida; la Facción tiene **adoptadas** las tecnologías de su hito (`aedas.falta_previa`; 2026-12-07);
-el almacén de **la plaza** tiene el oro: `precio = TARIFA_ADOPCION[era].oro × AEDAS.venta.factorOro`.
+el almacén de **la plaza** tiene el oro: `precio = TARIFA_ADOPCION[era].oro × AEDAS.venta.factorOro`. En una plaza tomada se rechaza comprar (`orden.plaza_tomada`, [`Orden_Publico.md`](Orden_Publico.md) §10.4).
 Efecto: la plaza paga; la tecnología pasa a **aparecida** (no a adoptada: adoptarla se paga igual, §4); evento `aedas.venta` (privado). **Se salta el hito salvo sus tecnologías previas, nunca el logro del servidor.**
 
 ## 7. Aedas residentes
 
-Viven en un asentamiento con **Palacio activo** y **Nobleza > 0**. Dan felicidad y crecimiento de nobleza ([`Economia_Construccion.md`](Economia_Construccion.md) §9.1) y cuentan para el título de prestigio «Mecenas de los Aedas» (Doc 2.9: valor = épicas cumplidas × 10 + Aedas residentes).
+Viven en un asentamiento con **Palacio activo** y **Nobleza > 0**. Dan felicidad y crecimiento de nobleza ([`Economia_Construccion.md`](Economia_Construccion.md) §9.1), puntos de orden público (factor `aedas` del medidor, [`Orden_Publico.md`](Orden_Publico.md) §2) y cuentan para el título de prestigio «Mecenas de los Aedas» (Doc 2.9: valor = épicas cumplidas × 10 + Aedas residentes).
 
 ### 7.1 Ciclo de vida (`avanzarResidentes`, en el tick, tras tecnología y Aedas itinerantes)
 

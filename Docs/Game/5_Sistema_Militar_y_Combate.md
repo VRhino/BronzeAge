@@ -29,6 +29,8 @@ El combate ocurre en INSTANCIAS separadas del mapa global (aunque se desencadene
 3. **Defensa/intercepción de caravanas**: combate asimétrico móvil (ver Doc 3, sección 3.10). Igual que el anterior, la proximidad de una columna a una caravana ofrece interceptarla, y el jugador decide (5.12.3). Dos tipos según dónde esté respecto a su dueño: **A, disputa de carros**, y **B, aguante** (3.10).
    - **3b. Saqueo de un pueblo extractor**: batalla propia de saqueo, nunca de conquista (4.2.2).
    - **3c. Avanzada**: la abre solo un ejército y dura 30 minutos, como un asedio (5.17).
+   - **3d. Saqueo de una caravana por bandidos**: la dispara el campamento que la alcanza; la defienden los héroes de su Facción (Doc 4.7.3).
+   - **3e. Batallas contra rebeldes** (orden público, Doc 4.7): el intento de ocupación de un pueblo, una aldea o una atalaya, «Recuperar» una estructura ocupada, el levantamiento popular contra una plaza y su retoma (5.15.1b).
 4. **Entrenamiento/matchmaking** (pospuesto a una fase posterior a Fase 0/1): 15v15 puro, sin permadeath, para probar tácticas. Requiere lo mismo que el Attack Timer (5.6).
 ### 5.2.5 Resolución numérica y varianza de combate
 
@@ -300,7 +302,7 @@ Una columna se acerca a algo y el juego le ofrece lo que puede hacer con ello; e
 | Campamento de bandidos | **Atacar**, un ejército o una Columna personal (evento PvE, 5.15.1) |
 | Batalla en curso | **Unirse** al bando que te corresponda, mientras quede sitio (5.15.1) |
 
-*Los bandidos son la excepción, y por el motivo obvio: un campamento no tiene a nadie que pulse. Siguen atacando caravanas por su cuenta — su intención es su política. No son bots ni jugadores y cuentan de otra manera (2026-10-22, quinta ronda): si saquean una caravana escoltada por héroes (adjunta a una columna con algún héroe a bordo) se dispara una batalla de caravana, que con servidores de batalla va a Unity como cualquier otra y sin ellos se resuelve con números; si saquean una caravana sin héroes —de un bot o de un jugador, también con escolta de tropa cedida— se resuelve siempre con números, haya o no servidores. Los héroes bot no lo son: juegan con las mismas reglas que un jugador, así que al llegar a la plaza enemiga o al alcanzar a quien persiguen se les ofrece atacar, y atacan si lo piden.*
+*Los bandidos son la excepción, y por el motivo obvio: un campamento no tiene a nadie que pulse. Siguen atacando caravanas por su cuenta — su intención es su política. No son bots ni jugadores y cuentan de otra manera (2026-10-22, quinta ronda): si saquean una caravana se dispara una batalla de saqueo con 30 segundos de convocatoria para que se unan a defenderla los héroes de su Facción y de sus aliadas; con héroes (los que se unieron, los de la columna a la que va adjunta o mercenarios de su escolta) y servidores de batalla va a Unity como cualquier otra, y en cualquier otro caso se resuelve con números. Los héroes bot no lo son: juegan con las mismas reglas que un jugador, así que al llegar a la plaza enemiga o al alcanzar a quien persiguen se les ofrece atacar, y atacan si lo piden.*
 
 #### Los tres anillos
 
@@ -360,6 +362,8 @@ Un asentamiento lo defienden **los héroes que están dentro cuando lo atacan** 
 Eso permite **plantarse frente a una ciudad enemiga sin atacarla.** Bloquear, sitiar sin asaltar, esperar refuerzos o negociar con el ejército a la vista son jugadas legítimas.
 
 El asedio es **una sola batalla**, cuando se ordena. Un ejército acampado junto a una plaza no la muele a asaltos tick tras tick.
+
+**No todo ataque a una plaza viene de fuera.** Una plaza con el orden público en el fondo puede sufrir el **levantamiento** de sus propios rebeldes (Doc 4.7.5): la defienden de oficio su guarnición (también la prestada) y los héroes que están dentro y se unen, y su muralla no cuenta. Si ganan los rebeldes la plaza queda **tomada** (Doc 4.7.6): sigue siendo de su dueño, que ya no puede administrarla, hasta que la retome con «Recuperar» o un enemigo la conquiste.
 
 Si el asedio **resiste**, el ejército se queda acampado fuera con sus escuadrones. Si **conquista**, se aplica 5.15.5: la plaza queda **sin guarnición** y el ejército conquistador sigue siendo una columna fuera; sus héroes pueden trasladar allí su campamento y asignar guarnición. Ver 5.12.9.
 
@@ -506,6 +510,8 @@ Diseño en `typescript-final:Consideraciones/Ocupacion_Post_Conquista_Definicion
 
 **Al vencer** cada reloj (tiempo fijo, nada los acorta) se limpia su campo y la plaza vuelve a las reglas normales. Pasada la protección, la defiende quien se haya instalado: los héroes conquistadores que trasladaron allí su campamento, con su guarnición y en persona. Sin nadie, un asedio se juega sin defensores (5.12.4). Consolidar la conquista —reclutar escuadrones nuevos ahí, asignar guarnición, ejercer cargos, recaudación al 100%— exige residir en la plaza tomada (`cambiarResidencia`, Doc 2.5).
 
+**Orden público (Doc 4.7):** la plaza conquistada queda con el orden entre −40 y +30 (si tenía más o menos, se recorta a ese margen) y, mientras dura la protección (un día), el orden lleva además −30 puntos. Los campamentos de bandidos de descontento de la plaza se dispersan en el acto (sin botín; los fundacionales se quedan) y empiezan de nuevo sus plazos de aparición; se liberan todas las resistencias y ocupaciones rebeldes de sus pueblos y atalayas y se cancela un levantamiento convocado. Una plaza **tomada** por los rebeldes que conquistan deja de estar tomada y queda en −40.
+
 **Supervivencia:** el saqueo nunca toca el Centro Urbano ni deja al asentamiento sin una Granja y una Leñera activas, el mantenimiento queda suspendido toda la ventana y la reconstrucción es barata — para que un asentamiento pequeño saqueado no colapse por la penalización.
 
 ### 5.12.10 Intel: lo que se compra en la taberna (2026-10-05)
@@ -616,7 +622,7 @@ En la práctica son tres actos del jugador:
 2. **Cargar** lo que quiera del almacén de una plaza que le abra la puerta —la propia siempre, una aliada si tiene la opción activa—, con el ejército **en su puerta**. Son las mismas plazas donde puede repostar.
 3. **Entregar**, al llegar a la puerta del destino: interactuando con un asentamiento se ven los **trueques activos**, cuánto falta **por tu parte** en cada uno, y se entrega de lo que la caravana lleve. Se entrega el menor de lo cargado y lo que falta, y el destino cobra su comisión exactamente igual que en una entrega automática — el camino manual no es una puerta trasera con otras reglas.
 
-**Los bandidos atacan a la columna, no a la caravana**: una caravana escoltada se resuelve contra el poder de combate del ejército y no contra la defensa base fija. Si no, escoltar no protegería de los bandidos. Con servidores de batalla y héroes en la columna, el saqueo es una batalla de Unity entre los bandidos y esos héroes (5.2.5, 5.15.6).
+**Los bandidos atacan a la columna, no a la caravana**: una caravana escoltada se resuelve contra el poder de combate del ejército y no contra la defensa base fija. Si no, escoltar no protegería de los bandidos. Con servidores de batalla y héroes en la columna, el saqueo es una batalla de Unity entre los bandidos y esos héroes (5.2.5, 5.15.6). Un saqueo que gana el bandido no destruye la caravana: le roba un porcentaje de la carga y la deja a salvo 60 minutos (Doc 4.7.3).
 
 La regla de velocidad lo equilibra sola: escoltar baja el ejército a la velocidad de la caravana, así que **no se puede escoltar y depredar a la vez**.
 
@@ -757,13 +763,14 @@ Las batallas no son automáticas, salvo las de una partida sin servidores de bat
 
 Las escuadras de un héroe que no está en la batalla no combaten, estén donde estén. Solo hay dos excepciones, en las que una escuadra combate sin su héroe, manejada por la IA del juego: la **guarnición** de un asentamiento (5.15.3) y la **escolta** de una caravana (5.15.4).
 
-Los topes de una batalla cuentan **héroes**: **15 por bando** en un asedio (y en una avanzada, que se juega como asedio) y **5 por bando** en el resto —batalla campal, contra una caravana, contra un campamento de bandidos o saqueo—. En una partida de Unity los que sobran esperan en cola y entran a medida que caen otros; en una que se resuelve con números (5.15.6) entran los de **más nivel** y, a igual nivel, los de **escuadras más fuertes**, y el resto no combate. **Si en el bando hay algún humano** (2026-12-02, Doc 7.8), entran primero los humanos, luego los mercenarios de sus Séquitos por rondas y al final los demás bots, en los dos tipos de batalla: el ticket de Unity lleva ya ese orden. Las escuadras sin héroe no ocupan plaza.
+Los topes de una batalla cuentan **héroes**: **15 por bando** en un asedio (y en una avanzada, un levantamiento y una retoma, que se juegan como asedio) y **5 por bando** en el resto —batalla campal, contra una caravana, contra un campamento de bandidos, saqueo de un pueblo, saqueo de una caravana por bandidos, intento de ocupación y «Recuperar» una estructura—. En una partida de Unity los que sobran esperan en cola y entran a medida que caen otros; en una que se resuelve con números (5.15.6) entran los de **más nivel** y, a igual nivel, los de **escuadras más fuertes**, y el resto no combate. **Si en el bando hay algún humano** (2026-12-02, Doc 7.8), entran primero los humanos, luego los mercenarios de sus Séquitos por rondas y al final los demás bots, en los dos tipos de batalla: el ticket de Unity lleva ya ese orden. Las escuadras sin héroe no ocupan plaza.
 
-Una partida dura como mucho **30 minutos en un asedio** y **15 en el resto**. Si agota su tiempo, **gana el defensor**, en cualquier batalla; el atacante es siempre quien inicia el combate. En un asedio gana la plaza (5.2); en campo abierto, el atacado; contra una caravana, la caravana; y contra un campamento de bandidos, los bandidos: los héroes que lo atacaron pierden.
+Una partida dura como mucho **30 minutos en un asedio** (y en una avanzada, un levantamiento y una retoma) y **15 en el resto**. Si agota su tiempo, **gana el defensor**, en cualquier batalla; el atacante es siempre quien inicia el combate. En un asedio gana la plaza (5.2); en campo abierto, el atacado; contra una caravana, la caravana; y contra un campamento de bandidos, los bandidos: los héroes que lo atacaron pierden.
 
 **Mientras se juega, el mundo sigue** (decisión del usuario, 2026-09-15). La batalla es una instancia aparte y solo se bloquea lo que interviene en ella:
 
 - **En un asedio, el asentamiento.** Nadie entra, y dentro no se dan órdenes (construir, reclutar, guarnición, residencia, mercado, caravanas); solo sale, al mapa y con todo lo suyo, quien está dentro y no se ha unido a la defensa (2026-10-22). Su economía sigue produciendo. Un ejército que llega a una plaza asediada espera a la puerta.
+- **En un levantamiento o una retoma, la plaza** (como en un asedio, aunque sin ventana de asedio).
 - **En mundo abierto** (contra una columna, una caravana o un campamento de bandidos), las columnas y la caravana que combaten se quedan quietas y sin órdenes, y nadie más puede atacarlas ni perseguirlas. En el mapa se ve la batalla en su punto, bajo la niebla de guerra, en lugar de ellas.
 - **Los héroes que combaten** no pueden hacer nada más hasta que acaba. Quien la inició puede cancelarla antes de que empiece la partida, sin que nadie pierda nada.
 - **Unirse.** Mientras no haya terminado, un héroe sano puede unirse con su columna si está a distancia de ataque (1) del punto de la batalla o de la plaza asediada, ya no está en otra batalla y el bando que le corresponde (5.15.1b) no está lleno. Si está lleno, no entra: la cola de arriba es solo para los que ya estaban al empezar. Sus escuadras quedan bloqueadas como las demás: mientras dura la batalla no se reponen ni entran o salen de la guarnición (los loadouts no se ven afectados: la misma escuadra puede estar en varios).
@@ -782,6 +789,10 @@ Una partida dura como mucho **30 minutos en un asedio** y **15 en el resto**. Si
 | **Saqueo de un pueblo** | Un ejército que ataca un pueblo extractor (4.2.2) | **Atacante:** su Facción y los neutrales o enemigos del dueño del pueblo, **estando fuera** (2026-10-22: sin el Rey). **Defensor:** la Facción dueña del pueblo y sus aliados, **estando dentro y uniéndose** (los residentes también); defienden de oficio sus mineros |
 | **Avanzada** | Solo un ejército, 30 minutos (5.17) | Como el asedio: atacante y defensor igual que en una plaza, **estando fuera para atacar y dentro y uniéndose para defender**; defienden de oficio sus guarniciones |
 | **Campamento de bandidos** (evento PvE) | Un ejército o una Columna personal | Cualquier héroe, de cualquier Facción, **siempre en el bando atacante**. Nadie puede ayudar a los bandidos |
+| **Saqueo de una caravana** | Un campamento de bandidos que la alcanza; 30 s de convocatoria (4.7.3) | **Defensor:** los héroes de la Facción dueña de la caravana y de sus aliadas, y los de la columna a la que va adjunta. Nadie se une a los bandidos |
+| **Intento de ocupación** | Los rebeldes de una plaza con mal orden, sobre un pueblo, una aldea o una atalaya suyos; 30 s de convocatoria (4.7.4) | **Defensor:** la Facción dueña y sus aliadas, **estando dentro y uniéndose**; defiende de oficio su guarnición. Nadie se une a los rebeldes |
+| **Recuperar** (contra rebeldes) | Un ejército de la Facción dueña, sobre su estructura ocupada (4.7.4) o su plaza tomada (retoma, 4.7.6); 30 s de convocatoria | **Atacante:** los héroes de la Facción dueña y de sus aliadas, **estando fuera**. Nadie defiende a los rebeldes. Un enemigo que ataca una estructura ocupada lucha también contra los rebeldes, con su Facción y sus aliadas, nunca la dueña |
+| **Levantamiento popular** | Nadie: lo convoca el orden de la plaza (4.7.5) | **Defensor:** de oficio, la guarnición; y los héroes de la Facción dueña y de sus aliadas **estando dentro y uniéndose**. Nadie se une a los rebeldes ni lo cancela |
 
 - **Toda agresión entre Facciones exige guerra o la declara** (2.4.1); unirse a un asedio ajeno como atacante no la declara.
 - **Vasallo y señor cuentan como aliados para unirse a una batalla**: pueden defenderse entre sí, y ninguno puede unirse al ataque contra el otro.
@@ -818,6 +829,7 @@ El campamento es donde un héroe guarda las escuadras que no lleva consigo, y es
 - En un asedio entra directamente, sin ocupar plaza de héroe.
 - Si el cupo baja por debajo de lo que ya tiene asignado (expira la política, se daña un edificio), lo asignado se queda; solo se impide asignar más.
 - Si no hay héroes defensores presentes, la guarnición es la única defensa: la batalla se juega igual, con ella, o sin defensores si no hay guarnición.
+- **La guarnición también pesa en el orden público** (Doc 4.7.2): el Liderazgo de las escuadras de la guarnición de la **plaza** (cada una por los soldados que le quedan con vida) suma hasta +30 puntos de orden, en proporción a lo que pide su nivel (nada en el nivel 1; 45 / 90 / 180 / 270 en los niveles 2 a 5). No cuentan las guarniciones de pueblos, aldeas ni avanzadas ni la tropa prestada por un campamento de mercenarios. Contra un levantamiento, la guarnición defiende de oficio (4.7.5).
 
 ### 5.15.4 La escolta
 
@@ -833,7 +845,7 @@ Si los atacantes conquistan un asentamiento:
 - **Nadie se queda dentro de un asentamiento enemigo** (decisión del usuario, 2026-09-14): los que estaban dentro sin defender también salen, **al mapa y con todo lo suyo, sin perder nada** (2026-10-22): un visitante sale con la columna con la que entró, también si era neutral o enemigo y por eso no defendió; un residente que no defendió sale con su carro y sus víveres, y sus escuadras, que no combatieron, corren la suerte del resto del campamento. Quien defendió queda sujeto a lo que le pase en la defensa. Los pueblos extractores y las avanzadas de la plaza pasan al conquistador con el acceso heredado de la plaza (2026-10-22): de los que estaban dentro de ellos salen al mapa, con todo lo suyo, solo quienes ese acceso ya no dejaría entrar con el dueño nuevo (sus enemigos y los que el acceso cierra); los demás se quedan dentro. **El acceso de la plaza conquistada vuelve al de por defecto** (todos menos los enemigos, respecto al dueño nuevo; 2026-10-22), y el nuevo dueño lo cambia luego; es el que heredan sus pueblos y avanzadas.
 - **El resto de las escuadras de sus residentes, guarnición incluida, quedan a 0 unidades** y se van con el campamento de su héroe al asentamiento más cercano de su Facción, **donde el héroe pasa a residir**. Si la Facción no tiene ninguno, quedan a 0 unidades y **se van con su héroe al campamento de mercenarios más cercano a la plaza perdida**, donde pasa a residir (Doc 1.9b, 2.5); siguen siendo suyas, con su experiencia y su nivel.
 - **No hay captura**: la guarnición no pasa al conquistador. Cae a 0 y sigue siendo de su héroe.
-- **El asentamiento conquistado queda sin guarnición**. Nadie lo guarnece solo por haberlo ganado: los héroes conquistadores pueden trasladar allí su campamento (pasar a residir) y asignar guarnición dentro del cupo que dé el asentamiento. **Si se quiere defender algo, hay que defenderlo activamente.** La protección tras la conquista (5.12.9) le da un día de inmunidad; después, sin guarnición ni defensores presentes, un asedio se juega sin defensores.
+- **El asentamiento conquistado queda sin guarnición**. Nadie lo guarnece solo por haberlo ganado: los héroes conquistadores pueden trasladar allí su campamento (pasar a residir) y asignar guarnición dentro del cupo que dé el asentamiento. **Si se quiere defender algo, hay que defenderlo activamente.** La protección tras la conquista (5.12.9) le da un día de inmunidad; después, sin guarnición ni defensores presentes, un asedio se juega sin defensores. Una plaza **tomada** por los rebeldes (Doc 4.7.6) no tiene esa protección: un enemigo puede asediarla y conquistarla como a cualquier otra, y al conquistarla deja de estar tomada.
 
 ### 5.15.6 Héroes bot
 
@@ -845,7 +857,7 @@ una Facción de bots es una Facción cuyos ciudadanos son bots, con las reglas d
 disuelve: sus héroes vuelven a un campamento y repiten el ciclo (D59). Quien ataca a una Facción de bots combate
 contra sus héroes bot y su guarnición; con servidores de batalla también bot contra bot es una partida en Unity (el bot entra y Unity la resuelve como pueda), y sin ellos se resuelve con números.
 
-**Un héroe que ataca un campamento de bandidos también combate en Unity**: su columna contra las tropas del campamento, manejadas por la IA del juego (Doc 1.9). **Los bandidos que saquean una caravana escoltada por héroes** (adjunta a una columna con algún héroe a bordo) también: las tropas del campamento atacan y los héroes de la columna defienden, en una batalla de caravana (2026-10-22, quinta ronda); a una caravana sin héroes se le tira siempre con números, haya o no servidores de batalla.
+**Un héroe que ataca un campamento de bandidos también combate en Unity**: su columna contra las tropas del campamento, manejadas por la IA del juego (Doc 1.9). **Los bandidos que saquean una caravana** también, si hay héroes que la defiendan (los de la columna a la que va adjunta, mercenarios de su escolta o quienes se unen en la convocatoria): las tropas del campamento atacan y esos héroes defienden, en una batalla de saqueo (Doc 4.7.3); si ningún héroe la defiende, se resuelve con números, haya o no servidores de batalla.
 
 Un bando puede no tener ningún humano (solo héroes bot, solo guarnición o escolta, o nadie), y una batalla puede no tener ninguno en total (bot contra bot): con servidores de batalla se abre y se juega en Unity igual, sin tokens de jugador.
 
@@ -884,6 +896,7 @@ El detalle de datos del héroe está en `typescript-final:Docs/Coordinacion/01_M
 - Como es por héroe, una columna se puede atacar mientras lleve algún héroe sano; los heridos no entran en esa batalla. Si todos los héroes de la columna están heridos, nadie puede tocarla.
 - Las escuadras de un héroe herido tampoco combaten: sin su héroe solo combaten la escolta de una caravana y la guarnición (decisión del usuario, 2026-09-14). Si una columna con algún herido pierde en mundo abierto, pierde igualmente la mitad entera del carro, porque el carro es de la columna.
 - En un asedio, el loadout de un residente herido no defiende (la guarnición sí). Un ejército con todos sus héroes heridos espera a la puerta a que alguno sane antes de asediar (decisión del usuario, 2026-09-14).
+- **Excepción**: quien pierde contra los rebeldes (un intento de ocupación, «Recuperar» una estructura o una plaza, un levantamiento) no queda herido: paga con sus bajas y puede repetir enseguida (Doc 4.7.4 a 4.7.6).
 - Perder cuenta también cuando una caravana se zafa del ataque o un campamento de bandidos aguanta. Sin combate —una plaza que cae sin defensores, o una ocupada que rebota el asedio— no pierde nadie.
 
 ### 5.16.5 Loadout

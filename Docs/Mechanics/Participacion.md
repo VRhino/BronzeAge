@@ -25,6 +25,7 @@ La participación **se acumula para siempre**: no caduca ni se reinicia. Se suma
 - Un héroe sin residencia en una plaza (residente de un campamento) no suma por la batalla ganada: no tiene a qué plaza apuntarlo.
 - **Defender y ganar suman los dos** (decisión de implementación del 2026-10-28): quien defiende su plaza y gana se lleva `defensa` en esa plaza y `batallaGanada` en la suya.
 - El saqueo de los bandidos no es una batalla: da `defensa`, nunca `batallaGanada` (como en las misiones, donde no cuenta como batalla).
+- Las batallas contra los rebeldes (intento de ocupación, lucha por una estructura ocupada, levantamiento y retoma; [`Orden_Publico.md`](Orden_Publico.md) §8 a §10) pagan solo experiencia: no dan `defensa` ni `batallaGanada`, con números ni en Unity.
 - Un asedio, un saqueo o un ataque a una avanzada **sin combate** (cae sin defensores) no da nada a nadie.
 - La caravana que defienden los carreteros sola (sin escolta ni columna) no da nada: no hay héroe.
 

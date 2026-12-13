@@ -67,7 +67,7 @@ El catálogo de las recurrentes (cuáles hay, sus condiciones, topes, recompensa
 
 ## 7. Contadores
 
-Son los del héroe de `Misiones.md` §3, sumados en origen: `salidas`, `prestamos`, `llegadas`, `repostajes`, `escuadrones`, `infanteria`, `tiro`, `caballeria`, `uniones`, `batallas`, `bandidos`, `alijos` y `entregas`; y dos más, del mismo sitio que la participación (Participacion §2): `defensas` (defiende una plaza, un pueblo, una aldea o una caravana, también del acoso de bandidos) y `victorias` (está en el bando ganador de una batalla). Lo que cuenta un héroe va al tablón de la plaza donde reside y al de su Facción.
+Son los del héroe de `Misiones.md` §3, sumados en origen: `salidas`, `prestamos`, `llegadas`, `repostajes`, `escuadrones`, `infanteria`, `tiro`, `caballeria`, `uniones`, `batallas`, `bandidos`, `alijos` y `entregas`; y dos más, del mismo sitio que la participación (Participacion §2): `defensas` (defiende una plaza, un pueblo, una aldea o una caravana, también del saqueo de bandidos a una caravana) y `victorias` (está en el bando ganador de una batalla). Las batallas contra los rebeldes (intento de ocupación, estructura ocupada, levantamiento, retoma; [`Orden_Publico.md`](Orden_Publico.md) §8-§10) cuentan como `batallas`, pero no como `defensas` ni `victorias`. Lo que cuenta un héroe va al tablón de la plaza donde reside y al de su Facción.
 
 ## 8. Proyección
 
