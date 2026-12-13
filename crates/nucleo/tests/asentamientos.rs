@@ -1260,3 +1260,50 @@ fn quitar_de_la_cola_una_mejora_deja_el_edificio_en_pie_con_su_pieza_y_devuelve_
     assert!(n.estado().asentamientos[&id].urbe.ciudad().pieza(granero).is_some(), "su pieza sigue ocupando suelo");
     assert!(eventos(&n, "construccion.desencolada").is_empty(), "no se anuncia como un edificio que se va");
 }
+
+/// El orden público de la plaza en la proyección (2026-12-13): quien está dentro lo trae entero (efectivo, hacia dónde va, tramo, factores y los factores del tramo); desde fuera, ni
+/// la ficha ni la plaza propia de otro héroe de la Facción llevan nada del orden.
+#[test]
+fn el_orden_publico_viaja_dentro_de_la_plaza_y_no_desde_fuera() {
+    use nucleo::proyeccion::propios::{proyectar, Espectador};
+    let m = con_mundo!();
+    let (mut n, id) = plaza_quieta(m, 0);
+    let gobernador = comun::gobernador_de_oficio(&mut n, "ana", id);
+    let r = n.aplicar_en(0, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "presion_fiscal".into(), cargo: Cargo::Tesorero }));
+    assert!(r.aceptada(), "{r:?}");
+    n.avanzar_hasta(2 * MIN);
+    let o = nucleo::proyeccion::interior::asentamiento(&n, id).expect("existe").orden_publico.expect("dentro, el orden viaja");
+    let eco = n.economia(id).unwrap();
+    assert_eq!((o.efectivo, o.hacia, o.sin_tope_de_comida, o.estado.as_str()), (eco.orden.efectivo, 10_000, 10_000, "normalidad"));
+    assert_eq!(o.factores.iter().map(|f| (f.id.as_str(), f.puntos)).collect::<Vec<_>>(), vec![("politica:presion_fiscal", -20_000)]);
+    assert_eq!((o.guarnicion, o.guarnicion_requerida, o.factor_produccion, o.factor_demografico), (eco.orden.calculo.guarnicion, eco.orden.calculo.requerida, 1_000_000, 1_000_000));
+    for quien in [Espectador::Heroe(None), Espectador::Heroe(Some(gobernador))] {
+        for (_, _, cuerpo) in proyectar(&n, quien, nucleo::Clase::Asentamiento, id).existen {
+            let contrato::v1::entidad::Cuerpo::Asentamiento(a) = cuerpo else { panic!("se esperaba la plaza") };
+            assert!(a.orden_publico.is_none(), "desde fuera no viaja nada del orden");
+        }
+    }
+}
+
+/// Al cruzar un umbral del medidor se avisa `orden.tramo_cambio` una sola vez, con el índice del tramo de antes y el de ahora; mientras el tramo no cambia, no se avisa. Con la Presión Fiscal
+/// (−20) el objetivo es 10 y el efectivo baja 0,1 por minuto desde 30: pasa de normalidad (desde 20) a tensión (desde −10) en el minuto 101.
+#[test]
+fn el_cambio_de_tramo_del_orden_se_avisa_una_sola_vez_a_quien_esta_dentro_y_a_los_cargos() {
+    let m = con_mundo!();
+    let (mut n, id) = plaza_quieta(m, 0);
+    let gobernador = comun::gobernador_de_oficio(&mut n, "ana", id);
+    let r = n.aplicar_en(0, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "presion_fiscal".into(), cargo: Cargo::Tesorero }));
+    assert!(r.aceptada(), "{r:?}");
+    n.avanzar_hasta(100 * MIN);
+    assert_eq!(n.economia(id).unwrap().orden.efectivo, 20_000, "justo en el umbral sigue en normalidad");
+    assert!(eventos(&n, "orden.tramo_cambio").is_empty(), "sin cruzar el umbral no se avisa");
+    n.avanzar_hasta(140 * MIN);
+    assert!(n.economia(id).unwrap().orden.efectivo < 20_000);
+    let hechos = eventos(&n, "orden.tramo_cambio");
+    assert_eq!(hechos.len(), 1, "una sola vez: {hechos:?}");
+    let (en, plazas, datos) = &hechos[0];
+    assert_eq!((en / MIN, plazas.clone()), (101, vec![id]));
+    assert_eq!((dato(datos, "plaza"), dato(datos, "antes"), dato(datos, "ahora")), (Some(id as i64), Some(2), Some(3)));
+    let aviso = n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|e| e.codigo == "orden.tramo_cambio").unwrap();
+    assert!(aviso.heroes.contains(&gobernador), "el titular de un cargo lo oye aunque esté fuera: {:?}", aviso.heroes);
+}

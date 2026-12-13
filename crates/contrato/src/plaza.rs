@@ -85,4 +85,5 @@ cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     carros_libres,
     espacio_comercio_oro_usado,
     caravanas_perdidas,
+    orden_publico,
 ]);
