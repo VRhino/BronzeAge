@@ -67,7 +67,10 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
       { "bajoDe": -70, "porcentaje": 0.3, "intervaloMinutos": 30 }
     ]
   },
-  "incidentes": { "resistenciaFactorExtractor": 0.5, "resistenciaPuntos": -5, "ocupacionPuntos": -10 }
+  "incidentes": { "resistenciaFactorExtractor": 0.5, "resistenciaPuntos": -5, "ocupacionPuntos": -10 },
+  "rebeldes": {
+    "poder": { "puebloOAldea": [200, 250, 300, 400], "atalaya": [300, 375, 450, 600] }
+  }
 }
 ```
 <!-- /parametros -->
@@ -87,6 +90,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `saqueo.fundacionalInactivoHoras`: lo que un fundacional espera, desde que se funda su plaza, para empezar a saquear. Usa la primera fila de `interiores`.
 - `saqueo.proteccionMinutos`: lo que una caravana saqueada queda a salvo de todos los campamentos.
 - `incidentes`: lo que hace un incidente a su estructura (§9 y §10). `resistenciaFactorExtractor`: lo que rinde un extractor en resistencia, sobre lo ya modificado por el orden (la aldea rinde igual). `resistenciaPuntos` y `ocupacionPuntos`: lo que resta cada resistencia y cada ocupación al objetivo (factores `resistencias` y `ocupaciones`).
+- `rebeldes.poder`: el poder fijo de los rebeldes en un intento de ocupación, por gravedad (1 a 4) y tipo de estructura; lleva la misma tirada de ±15 % que los bandidos.
 
 ## 1. El medidor
 
@@ -233,6 +237,6 @@ La caravana saqueada queda **60 minutos** a salvo de **todos** los campamentos (
 
 <!-- eventos -->
 ```json
-["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado"]
+["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado", "orden.ocupacion_convocada", "orden.ocupacion", "orden.ocupacion_rechazada"]
 ```
 <!-- /eventos -->

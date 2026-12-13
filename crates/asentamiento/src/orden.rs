@@ -93,6 +93,15 @@ pub struct ReglasOrden {
     pub resistencia_factor_extractor: i64,
     pub resistencia_puntos: Mil,
     pub ocupacion_puntos: Mil,
+    /// El poder fijo de los rebeldes en un intento de ocupación (§10), por gravedad (el primero es la 1).
+    pub rebeldes: ReglasRebeldes,
+}
+
+/// El poder de los rebeldes por tipo de estructura y gravedad (`ORDEN_PUBLICO.rebeldes.poder`), en milésimas.
+#[derive(Clone, Debug)]
+pub struct ReglasRebeldes {
+    pub pueblo_o_aldea: Vec<Mil>,
+    pub atalaya: Vec<Mil>,
 }
 
 /// Cuánto roba un campamento (ppm de la carga) y cuánto espera entre un saqueo y el siguiente (ms).
@@ -117,6 +126,11 @@ pub struct ReglasSaqueo {
 /// Una fila de `ORDEN_PUBLICO.saqueo`: `porcentaje` (fracción) e `intervaloMinutos`.
 fn robo(f: &Value) -> Robo {
     Robo { porcentaje: ppm(num(f, "porcentaje")), intervalo: num(f, "intervaloMinutos") as Instante * MS_POR_MINUTO }
+}
+
+/// Una fila de `ORDEN_PUBLICO.rebeldes.poder`: el poder por gravedad de 1 a 4.
+fn poder_rebelde(b: &Value, tipo: &str) -> Vec<Mil> {
+    b["rebeldes"]["poder"][tipo].as_array().unwrap_or_else(|| panic!("ORDEN_PUBLICO.rebeldes.poder.{tipo}")).iter().map(|x| mil(x.as_f64().expect("poder rebelde"))).collect()
 }
 
 impl ReglasOrden {
@@ -188,6 +202,7 @@ impl ReglasOrden {
             resistencia_factor_extractor: ppm(num(b, "incidentes.resistenciaFactorExtractor")),
             resistencia_puntos: puntos("incidentes.resistenciaPuntos"),
             ocupacion_puntos: puntos("incidentes.ocupacionPuntos"),
+            rebeldes: ReglasRebeldes { pueblo_o_aldea: poder_rebelde(b, "puebloOAldea"), atalaya: poder_rebelde(b, "atalaya") },
         }
     }
 
@@ -204,6 +219,12 @@ impl ReglasOrden {
     /// El mínimo y el máximo del nivel de un campamento de descontento de una plaza de ese nivel; fuera de la tabla, los del último nivel.
     pub fn niveles_de_descontento(&self, nivel_de_plaza: u32) -> (u8, u8) {
         self.descontento_niveles[(nivel_de_plaza.max(1) as usize).min(self.descontento_niveles.len()) - 1]
+    }
+
+    /// El poder de los rebeldes frente a una atalaya o un pueblo o aldea con esa gravedad (1 a 4).
+    pub fn poder_rebelde(&self, atalaya: bool, gravedad: u8) -> Mil {
+        let tabla = if atalaya { &self.rebeldes.atalaya } else { &self.rebeldes.pueblo_o_aldea };
+        tabla[(gravedad.max(1) as usize).min(tabla.len()) - 1]
     }
 
     /// El G requerido (milésimas de Liderazgo) para una plaza de ese nivel; fuera de la tabla, el del último nivel.

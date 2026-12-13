@@ -24,7 +24,7 @@
 //! ([`Nucleo::es_saqueable`]); y fuera de una zona solo la saquean los exteriores, dentro de la suya los interiores. El campamento tampoco actúa si espera su intervalo,
 //! si es un fundacional de menos de 24 h o si es de descontento y su plaza ya no está por debajo de −10 ([`Nucleo::robo_de`]). Si actúa ([`Nucleo::saquear`]): la caravana (o las adjuntas a una columna) **se para y
 //! empieza una convocatoria de 30 s**, la de un asedio, con una batalla de contexto `SaqueoCaravana` ([`Nucleo::apertura_de_saqueo`]) que reserva al campamento y a la caravana; los héroes de su Facción lo oyen
-//! (`bandidos.saqueo_convocado`) y se unen con `UnirseABatalla`. Al acabar ([`Nucleo::fin_de_la_convocatoria_del_saqueo`]): con servidores de batalla y algún héroe con quien jugarlo (los que se unieron, los de
+//! (`bandidos.saqueo_convocado`) y se unen con `UnirseABatalla`. Al acabar ([`Nucleo::fin_de_la_convocatoria_de_ataque_fijo`]): con servidores de batalla y algún héroe con quien jugarlo (los que se unieron, los de
 //! la columna o los mercenarios de la escolta) la batalla sigue en Unity y su resultado decide; si no, **una** tirada del poder del campamento contra la escolta (cedida y mercenaria) y los que se unieron, o contra la
 //! columna con sus héroes, y sin nadie que defienda, robo directo sin tirada. Agotado el tiempo de la batalla gana el defensor. Si ganan los bandidos roban el porcentaje que toca de la carga de cada caravana, que sigue
 //! su viaje protegida de todos los campamentos; si no, cae el campamento. La Caravana de Fundación se pierde entera.
@@ -634,7 +634,7 @@ impl Nucleo {
 
     /// El saqueo (Orden_Publico §8): el campamento `idc` asalta a `objetivo`. Quiénes son presa se mira al dispararse; si hay alguna caravana comercial o de acarreo, **se para** y empieza la convocatoria de
     /// 30 s ([`Nucleo::apertura_de_saqueo`], la de un asedio): el campamento y la caravana quedan reservados, los héroes de su Facción lo oyen (`bandidos.saqueo_convocado`) y pueden unirse; al acabar se
-    /// decide ([`Nucleo::fin_de_la_convocatoria_del_saqueo`]). Solo la Caravana de Fundación de una columna no tiene con quién jugarse una batalla: se decide al instante con números, como siempre.
+    /// decide ([`Nucleo::fin_de_la_convocatoria_de_ataque_fijo`]). Solo la Caravana de Fundación de una columna no tiene con quién jugarse una batalla: se decide al instante con números, como siempre.
     fn saquear(&mut self, idc: u64, objetivo: Saqueado, t: Instante) {
         let (Some(b), Some(robo)) = (self.estado.combate.bandidos.get(&idc), self.robo_de(idc, t)) else { return };
         let (nivel, origen) = (b.nivel, b.origen);

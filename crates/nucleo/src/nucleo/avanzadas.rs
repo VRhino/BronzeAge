@@ -183,7 +183,7 @@ impl Nucleo {
     }
 
     /// Las escuadras de jugadores dejan la avanzada y vuelven al campamento de su héroe, con 0 soldados si la causa es una derrota (Doc 5.15.2b). Devuelve cuántas.
-    fn liberar_guarnicion_de_jugadores(&mut self, avanzada: u64, derrota: bool) -> usize {
+    pub(super) fn liberar_guarnicion_de_jugadores(&mut self, avanzada: u64, derrota: bool) -> usize {
         let mut liberadas = 0;
         for h in self.estado.militar.heroes.values_mut() {
             let antes = liberadas;
@@ -205,7 +205,7 @@ impl Nucleo {
     // ───────────────────────────── La guarnición de serie ─────────────────────────────
 
     /// La guarnición de serie nace completa la primera vez que se la necesita (un ataque): con la tropa por defecto o la que eligió el Gobernador en cada escalón.
-    fn asegurar_guarnicion(&mut self, id: u64, etapa: Etapa, t: Instante) {
+    pub(super) fn asegurar_guarnicion(&mut self, id: u64, etapa: Etapa, t: Instante) {
         if self.estado.combate.avanzadas.get(&id).is_some_and(|g| !g.escuadras.is_empty()) {
             return;
         }
