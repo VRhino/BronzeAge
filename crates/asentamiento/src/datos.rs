@@ -16,6 +16,9 @@ pub const ECONOMIA: &str = include_str!("../../../Docs/Mechanics/Economia_Constr
 /// El documento de los recintos de muralla: de él sale el bloque `MURALLA` (sus costes, su obra y su bono defensivo).
 pub const MURALLAS: &str = include_str!("../../../Docs/Mechanics/Murallas.md");
 
+/// El documento del orden público: de él sale el bloque `ORDEN_PUBLICO` (el medidor de orden de cada plaza).
+pub const ORDEN_PUBLICO: &str = include_str!("../../../Docs/Mechanics/Orden_Publico.md");
+
 /// 1,0 en ppm.
 pub const UNO: i64 = 1_000_000;
 
@@ -34,7 +37,7 @@ pub fn bloque_de(doc: &str, nombre: &str) -> Result<Value, String> {
 /// su hash es la identidad de las reglas (editar el texto del documento no la cambia; editar una cifra, sí). Con el bloque `MURALLA` de los recintos.
 pub fn texto_de_parametros() -> String {
     let muralla = bloque_de(MURALLAS, "MURALLA").unwrap_or_else(|e| panic!("{e}"));
-    texto_de_parametros_de(ECONOMIA) + &format!("<!-- parametros:MURALLA -->\n{muralla}\n<!-- /parametros -->\n")
+    texto_de_parametros_de(ECONOMIA) + &format!("<!-- parametros:MURALLA -->\n{muralla}\n<!-- /parametros -->\n") + &texto_de_parametros_de(ORDEN_PUBLICO)
 }
 
 /// Lo mismo para cualquier documento de Mechanics (el núcleo suma así los bloques del Trazado urbano a la identidad de las reglas). Los finales de
@@ -66,7 +69,7 @@ pub fn mil(x: f64) -> Mil {
     (x * 1000.0).round() as Mil
 }
 
-fn num(v: &Value, ruta: &str) -> f64 {
+pub(crate) fn num(v: &Value, ruta: &str) -> f64 {
     ruta.split('.').try_fold(v, |v, k| v.get(k)).and_then(Value::as_f64).unwrap_or_else(|| panic!("falta el número «{ruta}»"))
 }
 
@@ -271,6 +274,8 @@ pub struct Reglas {
     /// `OCUPACION.fraccionCosteReconstruccion` (de `Murallas.md`), en ppm: lo que cuesta y tarda reconstruir un edificio dañado por un saqueo,
     /// sobre su coste y su tiempo de catálogo (y lo que devuelve quitarlo de la cola).
     pub fraccion_reconstruccion: i64,
+    /// `ORDEN_PUBLICO` (de `Orden_Publico.md`): el medidor de orden de cada plaza, sus factores y sus estados.
+    pub orden: crate::orden::ReglasOrden,
     /// `ORILLA_RIO`: a qué distancia del trazo de un río se puede levantar cada cosa (Economia_Construccion §14.3, decisión del autor del 2026-11-18).
     pub orilla: OrillaRio,
 }
@@ -388,7 +393,11 @@ impl TamanosMapa {
 
 impl Reglas {
     pub fn cargar() -> Self {
-        Self::de(&|n| if n == "MURALLA" || n == "OCUPACION" { bloque_de(MURALLAS, n).unwrap_or_else(|e| panic!("{e}")) } else { bloque(n) })
+        Self::de(&|n| match n {
+            "MURALLA" | "OCUPACION" => bloque_de(MURALLAS, n).unwrap_or_else(|e| panic!("{e}")),
+            "ORDEN_PUBLICO" => bloque_de(ORDEN_PUBLICO, n).unwrap_or_else(|e| panic!("{e}")),
+            _ => bloque(n),
+        })
     }
 
     fn de(b: &dyn Fn(&str) -> Value) -> Self {
@@ -503,6 +512,7 @@ impl Reglas {
             avanzadas: crate::avanzadas::ReglasAvanzadas::de(&b("AVANZADAS"), &tamanos),
             tamanos,
             muralla: crate::recintos::ReglasMuralla::de(&b("MURALLA")),
+            orden: crate::orden::ReglasOrden::de(&b("ORDEN_PUBLICO")),
         }
     }
 }

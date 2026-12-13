@@ -101,6 +101,8 @@ pub struct Entorno {
     pub politica: PoliticaAlimentaria,
     /// Felicidad (ppm): `factorCrecimientoPoblacion` × ocupación × Aedas. La estabilidad vale 1.
     pub felicidad: i64,
+    /// Factor demográfico del orden público de la plaza (ppm): multiplica la tasa de crecimiento de las tres clases, aparte del alimentario.
+    pub orden: i64,
     /// `1 +` el bono de Aedas a la nobleza (ppm).
     pub factor_nobleza: i64,
     /// `factorRecaudacion` de las políticas × ocupación (ppm).
@@ -329,10 +331,15 @@ impl Poblacion {
         a.estados[self.estado(a) as usize].factor_crecimiento
     }
 
-    /// El bonus de crecimiento de Bonanza (ppm): solo con la política activa y las coberturas instantánea y media en su mínimo; si no, `UNO`.
-    pub fn bonus_bonanza(&self, a: &ReglasAlimentarias, politica: PoliticaAlimentaria) -> i64 {
+    /// Bonanza cumplida: la política activa y las coberturas instantánea y media en su mínimo.
+    pub fn bonanza_cumplida(&self, a: &ReglasAlimentarias, politica: PoliticaAlimentaria) -> bool {
         let minima = a.bonanza_cobertura_minima;
-        if politica == PoliticaAlimentaria::Bonanza && llega(a, self.cobertura_instantanea(a), minima) && llega(a, self.cobertura_media(), minima) { a.bonanza_factor } else { UNO }
+        politica == PoliticaAlimentaria::Bonanza && llega(a, self.cobertura_instantanea(a), minima) && llega(a, self.cobertura_media(), minima)
+    }
+
+    /// El bonus de crecimiento de Bonanza (ppm): solo con Bonanza cumplida; si no, `UNO`.
+    pub fn bonus_bonanza(&self, a: &ReglasAlimentarias, politica: PoliticaAlimentaria) -> i64 {
+        if self.bonanza_cumplida(a, politica) { a.bonanza_factor } else { UNO }
     }
 
     /// El tramo de nutrición de la plaza, con los factores de los talleres no alimentarios y de la recaudación.
@@ -355,7 +362,7 @@ impl Poblacion {
         }
         let comida = h.factor_crecimiento_minimo + por(UNO - h.factor_crecimiento_minimo, razon(self.nutricion, 100_000));
         let espacio = |p: Mil, cap: Mil| if cap <= 0 { 0 } else { razon(cap - p, cap).clamp(0, UNO) };
-        let tasa = |base: i64, esp: i64, clase: usize| por(por(por(por(base, comida), esp), e.felicidad), modificadores[clase]);
+        let tasa = |base: i64, esp: i64, clase: usize| por(por(por(por(por(base, comida), esp), e.felicidad), modificadores[clase]), e.orden);
         let con_resto = |personas: i64, resto: Mil| personas * 1000 + resto.max(0);
 
         let (pes, art, nob) = (con_resto(self.pesants, self.restos[0]), con_resto(self.artesanos, self.restos[1]), con_resto(self.nobleza, self.restos[2]));
@@ -430,6 +437,7 @@ mod pruebas {
             ciudadanos: 0,
             politica: PoliticaAlimentaria::Normal,
             felicidad: UNO,
+            orden: UNO,
             factor_nobleza: UNO,
             factor_recaudacion: UNO,
         }
@@ -983,5 +991,18 @@ mod pruebas {
             (p, s)
         };
         assert_eq!(correr(), correr());
+    }
+
+    #[test]
+    fn el_factor_demografico_del_orden_multiplica_la_tasa_y_no_hace_crecer_a_quien_no_crece() {
+        let r = Reglas::cargar().poblacion;
+        let paso = |orden: i64, p: &mut Poblacion| p.crecer(&r, &Entorno { orden, ..entorno() }, SIN_BIENES, &mut vec![]);
+        let (mut normal, mut rebelion, mut sin_nutricion) = (con(20, 0, 0, 100_000), con(20, 0, 0, 100_000), con(20, 0, 0, 0));
+        paso(UNO, &mut normal);
+        paso(500_000, &mut rebelion);
+        paso(1_150_000, &mut sin_nutricion);
+        assert_eq!(rebelion.restos[0] + rebelion.pesants * 1000 - 20_000, (normal.restos[0] + normal.pesants * 1000 - 20_000) / 2, "Rebelión: ×0,5");
+        assert!(normal.restos[0] > 0);
+        assert_eq!((sin_nutricion.pesants, sin_nutricion.restos[0]), (20, 0), "con la tasa en 0 el orden no hace crecer");
     }
 }

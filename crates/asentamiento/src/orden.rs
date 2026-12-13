@@ -1,0 +1,475 @@
+//! Orden público de una plaza, fase 1: el medidor y sus efectos (`Docs/Mechanics/Orden_Publico.md`). Cada plaza guarda su orden **efectivo**, de −100 a +100 en
+//! milésimas, que cada minuto se acerca a un **objetivo** (la base más los factores, con el máximo que deja el estado alimentario) sin pasarlo. Del tramo del
+//! efectivo salen dos factores: el de la producción de lo que no es comida y el demográfico, que multiplica la tasa de crecimiento. Todo en enteros.
+
+use crate::asentamiento::{Asentamiento, Exterior};
+use crate::datos::{mil, num, ppm, Reglas};
+use crate::poblacion::EstadoAlimentario;
+use crate::politicas::Politicas;
+use base::Mil;
+use serde_json::Value;
+
+/// Los extremos de la escala (±100 puntos), en milésimas.
+const ESCALA: Mil = 100_000;
+
+/// Un estado del medidor (`ORDEN_PUBLICO.estados`): empieza en `desde` y sus dos factores (ppm).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TramoOrden {
+    pub id: String,
+    pub desde: Mil,
+    pub factor_produccion: i64,
+    pub factor_demografico: i64,
+}
+
+/// `ORDEN_PUBLICO`: puntos en milésimas y factores en ppm.
+#[derive(Clone, Debug)]
+pub struct ReglasOrden {
+    pub inicial: Mil,
+    pub base: Mil,
+    /// Lo máximo que baja y que sube el efectivo por minuto.
+    pub deterioro_por_minuto: Mil,
+    pub recuperacion_por_minuto: Mil,
+    /// De mejor a peor.
+    pub estados: Vec<TramoOrden>,
+    /// Por [`EstadoAlimentario`], en su orden.
+    pub hambre: [Mil; 5],
+    pub maximo_alimentario: [Mil; 5],
+    /// Los puntos de cada política que puntúa, por id.
+    pub politicas: Vec<(String, Mil)>,
+    pub mantenimiento_degradado: Mil,
+    pub ocupacion_tras_conquista: Mil,
+    pub bonanza_cumplida: Mil,
+    pub aeda_residente: Mil,
+    pub aedas_maximo: Mil,
+    pub abundancia_sostenida: Mil,
+    pub abundancia_minutos: u32,
+    pub guarnicion_maximo: Mil,
+    /// G requerido por nivel de plaza (el primero es el nivel 1), en milésimas de Liderazgo; 0 = sin bonus.
+    pub guarnicion_requerida: Vec<Mil>,
+    /// Entre qué extremos queda el efectivo de una plaza conquistada.
+    pub conquista_minimo: Mil,
+    pub conquista_maximo: Mil,
+}
+
+impl ReglasOrden {
+    pub fn de(b: &Value) -> Self {
+        let puntos = |ruta: &str| mil(num(b, ruta));
+        let estados = b["estados"]
+            .as_array()
+            .expect("ORDEN_PUBLICO.estados")
+            .iter()
+            .map(|e| TramoOrden {
+                id: e["id"].as_str().expect("id del estado de orden").to_string(),
+                desde: mil(num(e, "desde")),
+                factor_produccion: ppm(num(e, "factorProduccion")),
+                factor_demografico: ppm(num(e, "factorDemografico")),
+            })
+            .collect();
+        ReglasOrden {
+            inicial: puntos("inicial"),
+            base: puntos("base"),
+            deterioro_por_minuto: puntos("deterioroPorMinuto"),
+            recuperacion_por_minuto: puntos("recuperacionPorMinuto"),
+            estados,
+            hambre: EstadoAlimentario::TODOS.map(|e| puntos(&format!("hambre.{}", e.nombre()))),
+            maximo_alimentario: EstadoAlimentario::TODOS.map(|e| puntos(&format!("maximoAlimentario.{}", e.nombre()))),
+            politicas: b["politicas"].as_object().expect("ORDEN_PUBLICO.politicas").keys().map(|id| (id.clone(), puntos(&format!("politicas.{id}")))).collect(),
+            mantenimiento_degradado: puntos("mantenimientoDegradado"),
+            ocupacion_tras_conquista: puntos("ocupacionTrasConquista"),
+            bonanza_cumplida: puntos("bonanzaCumplida"),
+            aeda_residente: puntos("aedaResidente"),
+            aedas_maximo: puntos("aedasMaximo"),
+            abundancia_sostenida: puntos("abundanciaSostenida"),
+            abundancia_minutos: num(b, "abundanciaMinutos") as u32,
+            guarnicion_maximo: puntos("guarnicionMaximo"),
+            guarnicion_requerida: b["guarnicionRequerida"].as_array().expect("ORDEN_PUBLICO.guarnicionRequerida").iter().map(|x| mil(x.as_f64().expect("guarnicionRequerida"))).collect(),
+            conquista_minimo: puntos("conquista.minimo"),
+            conquista_maximo: puntos("conquista.maximo"),
+        }
+    }
+
+    /// El estado de un efectivo: el primero de la lista (de mejor a peor) cuyo `desde` no pasa del efectivo, comparando en milésimas.
+    pub fn estado(&self, efectivo: Mil) -> &TramoOrden {
+        self.estados.iter().find(|e| efectivo >= e.desde).expect("el último estado de orden cubre todo el rango")
+    }
+
+    /// El G requerido (milésimas de Liderazgo) para una plaza de ese nivel; fuera de la tabla, el del último nivel.
+    pub fn guarnicion_requerida(&self, nivel: u32) -> Mil {
+        self.guarnicion_requerida[(nivel.max(1) as usize).min(self.guarnicion_requerida.len()) - 1]
+    }
+
+    /// El objetivo de orden de una plaza en la situación `s`: `clamp(base + Σ factores, −100, +100)` y después, como mucho, el máximo del estado alimentario. Solo se
+    /// listan los factores que no valen 0.
+    pub fn calcular(&self, s: &Situacion) -> Calculo {
+        let requerida = self.guarnicion_requerida(s.nivel);
+        // Se multiplica antes de dividir, y el cociente se redondea al más cercano.
+        let guarnicion = if requerida > 0 { (self.guarnicion_maximo * s.guarnicion.clamp(0, requerida) + requerida / 2) / requerida } else { 0 };
+        let si = |cumple: bool, puntos: Mil| if cumple { puntos } else { 0 };
+        let politicas = self.politicas.iter().map(|(id, puntos)| (format!("politica:{id}"), si(s.politicas.activas().iter().any(|a| &a.id == id), *puntos)));
+        let factores: Vec<(String, Mil)> = [("hambre".to_string(), self.hambre[s.alimentario as usize])]
+            .into_iter()
+            .chain(politicas)
+            .chain([
+                ("mantenimiento".to_string(), si(s.degradada, self.mantenimiento_degradado)),
+                ("conquista".to_string(), si(s.conquista, self.ocupacion_tras_conquista)),
+                ("bonanza".to_string(), si(s.bonanza, self.bonanza_cumplida)),
+                ("aedas".to_string(), (Mil::from(s.aedas) * self.aeda_residente).min(self.aedas_maximo)),
+                ("guarnicion".to_string(), guarnicion),
+                ("abundancia".to_string(), si(s.minutos_bien >= self.abundancia_minutos, self.abundancia_sostenida)),
+            ])
+            .filter(|&(_, puntos)| puntos != 0)
+            .collect();
+        let estructural = (self.base + factores.iter().map(|f| f.1).sum::<Mil>()).clamp(-ESCALA, ESCALA);
+        Calculo { objetivo: estructural.min(self.maximo_alimentario[s.alimentario as usize]), estructural, factores, guarnicion: s.guarnicion, requerida }
+    }
+}
+
+/// Lo que mira el cálculo del objetivo de una plaza.
+pub struct Situacion<'a> {
+    /// El estado alimentario del minuto anterior.
+    pub alimentario: EstadoAlimentario,
+    pub politicas: &'a Politicas,
+    /// El nivel operativo está por debajo del nivel de la plaza.
+    pub degradada: bool,
+    /// Ocupación tras una conquista.
+    pub conquista: bool,
+    /// Política alimentaria Bonanza cumplida.
+    pub bonanza: bool,
+    pub aedas: u32,
+    /// G: la guarnición, en milésimas de Liderazgo.
+    pub guarnicion: Mil,
+    /// Nivel de la plaza.
+    pub nivel: u32,
+    /// Minutos seguidos en estado alimentario `bien`.
+    pub minutos_bien: u32,
+}
+
+/// El último cálculo del objetivo, para que la proyección lo enseñe sin recalcular.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Calculo {
+    /// `estructural` con el máximo del estado alimentario.
+    pub objetivo: Mil,
+    /// Base más factores, acotado a la escala y sin el máximo alimentario (no hay incidentes en esta fase). Se guardan los dos porque el máximo depende del estado
+    /// alimentario del momento del cálculo.
+    pub estructural: Mil,
+    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia`) y sus puntos.
+    pub factores: Vec<(String, Mil)>,
+    /// G de la guarnición y el G requerido por el nivel de la plaza (milésimas de Liderazgo).
+    pub guarnicion: Mil,
+    pub requerida: Mil,
+}
+
+/// El orden público de una plaza.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Orden {
+    /// Milésimas, de −100.000 a +100.000.
+    pub efectivo: Mil,
+    /// Minutos seguidos en estado alimentario `bien`, hasta `abundanciaMinutos`: se pierde al salir de `bien`.
+    pub minutos_bien: u32,
+    pub calculo: Calculo,
+}
+
+impl Orden {
+    /// El de una plaza recién fundada: su efectivo inicial, con el cálculo de una plaza sin nada que sumar ni restar.
+    pub fn nuevo(r: &ReglasOrden) -> Self {
+        Orden { efectivo: r.inicial, minutos_bien: 0, calculo: Calculo { objetivo: r.base, estructural: r.base, ..Default::default() } }
+    }
+}
+
+impl Asentamiento {
+    /// El estado de orden de la plaza (su tramo, con id y factores).
+    pub fn estado_orden<'r>(&self, r: &'r Reglas) -> &'r TramoOrden {
+        r.orden.estado(self.orden.efectivo)
+    }
+
+    /// Una conquista deja el efectivo de la plaza entre `conquista.minimo` y `conquista.maximo`.
+    pub fn limitar_orden_por_conquista(&mut self, r: &Reglas) {
+        self.orden.efectivo = self.orden.efectivo.clamp(r.orden.conquista_minimo, r.orden.conquista_maximo);
+    }
+
+    /// El orden de un minuto, antes del resto del paso (con el estado alimentario del minuto anterior): recalcula el objetivo y acerca el efectivo, que baja como mucho
+    /// `deterioroPorMinuto` y sube como mucho `recuperacionPorMinuto`, sin pasarlo.
+    pub(crate) fn avanzar_orden(&mut self, r: &Reglas, x: &Exterior) {
+        let (ro, a) = (&r.orden, &r.poblacion.alimentaria);
+        let alimentario = self.poblacion.estado(a);
+        self.orden.minutos_bien = if alimentario == EstadoAlimentario::Bien { (self.orden.minutos_bien + 1).min(ro.abundancia_minutos) } else { 0 };
+        let calculo = ro.calcular(&Situacion {
+            alimentario,
+            politicas: &self.politicas,
+            degradada: self.nivel_actual() < self.nivel,
+            conquista: x.ocupacion_conquista,
+            bonanza: self.poblacion.bonanza_cumplida(a, self.politica_alimentaria),
+            aedas: x.aedas_residentes,
+            guarnicion: x.valor_guarnicion,
+            nivel: self.nivel,
+            minutos_bien: self.orden.minutos_bien,
+        });
+        let efectivo = self.orden.efectivo;
+        self.orden.efectivo = if calculo.objetivo < efectivo { (efectivo - ro.deterioro_por_minuto).max(calculo.objetivo) } else { (efectivo + ro.recuperacion_por_minuto).min(calculo.objetivo) };
+        self.orden.calculo = calculo;
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::datos::UNO;
+    use crate::politicas::{Activa, Cargo};
+    use crate::produccion::Fuentes;
+
+    use EstadoAlimentario::{Bien, Grave, Hambruna, Leve, Moderada};
+
+    fn activas(ids: &[&str]) -> Politicas {
+        Politicas::desde_activas(ids.iter().map(|id| Activa { id: id.to_string(), cargo: Cargo::Gobernador, expira_en: i64::MAX }).collect())
+    }
+
+    /// Una plaza de nivel 1, bien alimentada y sin nada que sumar: la recién fundada.
+    fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
+        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, bonanza: false, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0 }
+    }
+
+    fn objetivo(s: &Situacion) -> Mil {
+        Reglas::cargar().orden.calcular(s).objetivo
+    }
+
+    #[test]
+    fn las_reglas_cargan_en_milesimas_y_ppm() {
+        let r = Reglas::cargar().orden;
+        assert_eq!((r.inicial, r.base, r.deterioro_por_minuto, r.recuperacion_por_minuto), (30_000, 30_000, 100, 50));
+        assert_eq!((r.hambre, r.maximo_alimentario), ([0, -10_000, -25_000, -45_000, -70_000], [100_000, 60_000, 20_000, -20_000, -50_000]));
+        assert_eq!(r.guarnicion_requerida, vec![0, 45_000, 90_000, 180_000, 270_000]);
+        assert_eq!((r.estados[0].factor_produccion, r.estados[0].factor_demografico, r.estados[7].desde), (1_100_000, 1_150_000, -100_000));
+        assert_eq!((r.conquista_minimo, r.conquista_maximo, r.abundancia_minutos), (-40_000, 30_000, 1440));
+    }
+
+    #[test]
+    fn la_tabla_del_diseno_3_4_sale_de_la_formula() {
+        let (ninguna, fiscal, mayores, ambas) = (activas(&[]), activas(&["presion_fiscal"]), activas(&["plazas_mayores"]), activas(&["presion_fiscal", "plazas_mayores"]));
+        let sana = Situacion { minutos_bien: 1440, ..base(&ninguna) };
+        let completa = Situacion { nivel: 2, guarnicion: 45_000, ..sana };
+        let casos: Vec<(&str, Mil, Mil)> = vec![
+            ("recién fundada", objetivo(&base(&ninguna)), 30_000),
+            ("sana 24 h", objetivo(&sana), 40_000),
+            ("sana 24 h con guarnición completa", objetivo(&completa), 70_000),
+            ("con Bonanza y Plazas Mayores", objetivo(&Situacion { bonanza: true, politicas: &mayores, ..completa }), 90_000),
+            ("todo a favor", objetivo(&Situacion { bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 100_000),
+            ("Austeridad (hambre leve)", objetivo(&Situacion { alimentario: Leve, ..base(&ninguna) }), 20_000),
+            ("leve, todo a favor: tope +60", objetivo(&Situacion { alimentario: Leve, bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 60_000),
+            ("Racionamiento (moderada)", objetivo(&Situacion { alimentario: Moderada, ..base(&ninguna) }), 5_000),
+            ("moderada, todo a favor: tope +20", objetivo(&Situacion { alimentario: Moderada, bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 20_000),
+            ("moderada y Presión Fiscal", objetivo(&Situacion { alimentario: Moderada, ..base(&fiscal) }), -15_000),
+            ("grave (tope −20)", objetivo(&Situacion { alimentario: Grave, ..base(&ninguna) }), -20_000),
+            ("hambruna (tope −50)", objetivo(&Situacion { alimentario: Hambruna, ..base(&ninguna) }), -50_000),
+            ("hambruna y Presión Fiscal", objetivo(&Situacion { alimentario: Hambruna, ..base(&fiscal) }), -60_000),
+            ("hambruna, Presión Fiscal y Plazas Mayores", objetivo(&Situacion { alimentario: Hambruna, ..base(&ambas) }), -50_000),
+        ];
+        for (nombre, sale, debe) in casos {
+            assert_eq!(sale, debe, "{nombre}");
+        }
+    }
+
+    #[test]
+    fn el_desglose_lista_solo_los_factores_distintos_de_cero_con_su_id() {
+        let p = activas(&["presion_fiscal", "plazas_mayores"]);
+        let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Leve, degradada: true, conquista: true, aedas: 2, ..base(&p) });
+        let ids: Vec<(&str, Mil)> = c.factores.iter().map(|(i, n)| (i.as_str(), *n)).collect();
+        assert_eq!(ids, [("hambre", -10_000), ("politica:plazas_mayores", 10_000), ("politica:presion_fiscal", -20_000), ("mantenimiento", -25_000), ("conquista", -30_000), ("aedas", 10_000)]);
+        assert_eq!((c.estructural, c.objetivo), (-35_000, -35_000));
+        // El estructural es el de antes del máximo alimentario.
+        let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Moderada, ..base(&p) });
+        assert_eq!((c.estructural, c.objetivo), (-5_000, -5_000));
+        let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Hambruna, ..base(&activas(&[])) });
+        assert_eq!((c.estructural, c.objetivo), (-40_000, -50_000));
+        assert!(Reglas::cargar().orden.calcular(&base(&activas(&[]))).factores.is_empty());
+    }
+
+    #[test]
+    fn las_aedas_topan_y_la_abundancia_pide_sus_minutos_exactos() {
+        let p = activas(&[]);
+        assert_eq!([0, 1, 3, 4, 9].map(|n| objetivo(&Situacion { aedas: n, ..base(&p) })), [30_000, 35_000, 45_000, 45_000, 45_000]);
+        assert_eq!([1439, 1440].map(|m| objetivo(&Situacion { minutos_bien: m, ..base(&p) })), [30_000, 40_000]);
+    }
+
+    #[test]
+    fn la_guarnicion_parcial_da_la_parte_proporcional_sin_redondear_antes_y_el_nivel_1_no_tiene_bonus() {
+        let p = activas(&[]);
+        let g = |nivel, guarnicion| Reglas::cargar().orden.calcular(&Situacion { nivel, guarnicion, ..base(&p) });
+        assert_eq!(g(2, 22_500).objetivo, 45_000, "la mitad de 45");
+        assert_eq!(g(2, 1_000).objetivo, 30_000 + 667, "30 × 1/45 = 0,667");
+        assert_eq!(g(3, 200_000).objetivo, 60_000, "el exceso no suma");
+        assert_eq!(g(5, 135_000).objetivo, 45_000);
+        assert_eq!(g(1, 500_000).objetivo, 30_000, "nivel 1: sin bonus");
+        let c = g(4, 90_000);
+        assert_eq!((c.guarnicion, c.requerida, c.objetivo), (90_000, 180_000, 45_000));
+    }
+
+    #[test]
+    fn los_estados_cambian_en_su_umbral_exacto_en_milesimas() {
+        let r = Reglas::cargar().orden;
+        let casos = [
+            (100_000, "prosperidad"), (80_000, "prosperidad"), (79_999, "estabilidad"), (50_000, "estabilidad"), (49_999, "normalidad"), (20_000, "normalidad"),
+            (19_999, "tension"), (-10_000, "tension"), (-10_001, "descontento"), (-40_000, "descontento"), (-40_001, "insurgencia"), (-70_000, "insurgencia"),
+            (-70_001, "rebelion"), (-99_999, "rebelion"), (-100_000, "colapso"),
+        ];
+        for (efectivo, id) in casos {
+            assert_eq!(r.estado(efectivo).id, id, "{efectivo}");
+        }
+        let (r1, r2) = (r.estado(-70_001), r.estado(-100_000));
+        assert_eq!((r1.factor_produccion, r1.factor_demografico, r2.factor_demografico), (800_000, 500_000, 500_000));
+    }
+
+    struct SinMundo;
+    impl Fuentes for SinMundo {
+        fn densidad_parcela(&self, _: u32) -> i64 {
+            0
+        }
+        fn extraer(&mut self, _: u32, _: Mil) -> Mil {
+            0
+        }
+    }
+
+    fn exterior<'a>(r: &'a Reglas, f: &'a mut SinMundo, s: &'a mut crate::asentamiento::SitiosLibres) -> Exterior<'a> {
+        Exterior {
+            reglas: r,
+            fuentes: f,
+            sitios: s,
+            fertilidad: UNO,
+            tiene_tecnologia: &|_| false,
+            factor_tecnologia: &|_| UNO,
+            nivel_faccion: 1,
+            maravilla_desbloqueada: false,
+            estatuas_permitidas: 0,
+            es_capital: true,
+            faccion_tiene_gran_fundicion: false,
+            ciudadanos: 1,
+            distancia_capital: 0,
+            comida_guarnicion: vec![],
+            nutrido: Default::default(),
+            felicidad_extra: UNO,
+            nobleza_extra: UNO,
+            recaudacion_extra: UNO,
+            ocupacion_conquista: false,
+            aedas_residentes: 0,
+            valor_guarnicion: 0,
+            cupo_para_recuperar: true,
+        }
+    }
+
+    fn plaza(r: &Reglas) -> Asentamiento {
+        Asentamiento::fundar(r, 0, &[], r.viviendas_iniciales)
+    }
+
+    #[test]
+    fn una_plaza_recien_fundada_empieza_en_30_normalidad() {
+        let r = Reglas::cargar();
+        let a = plaza(&r);
+        assert_eq!((a.orden.efectivo, a.estado_orden(&r).id.as_str(), a.orden.calculo.objetivo), (30_000, "normalidad", 30_000));
+    }
+
+    #[test]
+    fn el_efectivo_baja_6_puntos_por_hora_sube_3_y_no_pasa_el_objetivo() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        // Hambruna: objetivo −50; en 60 minutos baja 6 puntos.
+        a.poblacion.historial = vec![(0, 1_000); 15];
+        let x = exterior(&r, &mut mundo, &mut sitios);
+        for _ in 0..60 {
+            a.avanzar_orden(&r, &x);
+        }
+        assert_eq!((a.orden.efectivo, a.orden.calculo.objetivo, a.orden.minutos_bien), (24_000, -50_000, 0));
+        // Sin sobrepasarlo por abajo.
+        a.orden.efectivo = -49_950;
+        a.avanzar_orden(&r, &x);
+        assert_eq!(a.orden.efectivo, -50_000);
+        // Recupera comida: sube 3 puntos por hora hacia +30.
+        a.poblacion.historial.clear();
+        a.avanzar_orden(&r, &x);
+        assert_eq!((a.orden.efectivo, a.orden.minutos_bien), (-49_950, 1));
+        for _ in 0..59 {
+            a.avanzar_orden(&r, &x);
+        }
+        assert_eq!(a.orden.efectivo, -47_000);
+        // Sin sobrepasarlo por arriba.
+        a.orden.efectivo = 29_970;
+        a.avanzar_orden(&r, &x);
+        assert_eq!(a.orden.efectivo, 30_000);
+        a.orden.efectivo = 30_050;
+        a.avanzar_orden(&r, &x);
+        assert_eq!(a.orden.efectivo, 30_000, "por encima del objetivo baja hasta él y no más");
+    }
+
+    #[test]
+    fn la_abundancia_se_alcanza_a_1440_minutos_en_bien_y_se_pierde_al_salir() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let (mut a, x) = (plaza(&r), exterior(&r, &mut mundo, &mut sitios));
+        for _ in 0..1439 {
+            a.avanzar_orden(&r, &x);
+        }
+        assert_eq!(a.orden.calculo.objetivo, 30_000);
+        a.avanzar_orden(&r, &x);
+        assert_eq!((a.orden.minutos_bien, a.orden.calculo.objetivo), (1440, 40_000));
+        a.avanzar_orden(&r, &x);
+        assert_eq!(a.orden.minutos_bien, 1440, "se queda en el tope");
+        a.poblacion.historial = vec![(900, 1_000); 15];
+        a.avanzar_orden(&r, &x);
+        assert_eq!((a.orden.minutos_bien, a.orden.calculo.objetivo), (0, 20_000), "cobertura del 90 %: leve");
+    }
+
+    #[test]
+    fn el_exterior_trae_conquista_aedas_y_guarnicion_al_objetivo_y_el_mantenimiento_degradado_resta() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        let mut x = exterior(&r, &mut mundo, &mut sitios);
+        x.ocupacion_conquista = true;
+        x.aedas_residentes = 1;
+        a.nivel = 2;
+        x.valor_guarnicion = 45_000;
+        a.avanzar_orden(&r, &x);
+        // 30 − 30 (conquista) + 5 (Aeda) + 30 (guarnición) − 25 (nivel operativo 1 bajo el nivel 2).
+        assert_eq!(a.orden.calculo.objetivo, 10_000);
+        assert_eq!(a.orden.calculo.factores.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["mantenimiento", "conquista", "aedas", "guarnicion"]);
+    }
+
+    #[test]
+    fn bonanza_cumplida_puntua_y_bonanza_sin_cobertura_no() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let (mut a, x) = (plaza(&r), exterior(&r, &mut mundo, &mut sitios));
+        a.politica_alimentaria = crate::poblacion::PoliticaAlimentaria::Bonanza;
+        a.poblacion.historial = vec![(1_100, 1_000); 15];
+        a.avanzar_orden(&r, &x);
+        assert_eq!(a.orden.calculo.factores, vec![("bonanza".to_string(), 10_000)]);
+        a.poblacion.historial = vec![(1_000, 1_000); 15];
+        a.avanzar_orden(&r, &x);
+        assert!(a.orden.calculo.factores.is_empty(), "con cobertura del 100 % no se cumple el 110 %");
+    }
+
+    #[test]
+    fn la_conquista_deja_el_efectivo_entre_su_minimo_y_su_maximo() {
+        let r = Reglas::cargar();
+        let mut a = plaza(&r);
+        let tras = |a: &mut Asentamiento, e| {
+            a.orden.efectivo = e;
+            a.limitar_orden_por_conquista(&r);
+            a.orden.efectivo
+        };
+        assert_eq!([tras(&mut a, 90_000), tras(&mut a, 10_000), tras(&mut a, -10_000), tras(&mut a, -90_000)], [30_000, 10_000, -10_000, -40_000]);
+    }
+
+    #[test]
+    fn el_estado_de_orden_de_la_plaza_llega_a_su_factor_de_produccion_y_al_entorno_de_la_poblacion() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let (mut a, mut b) = (plaza(&r), plaza(&r));
+        a.orden.efectivo = -80_000;
+        let (e, ref_) = (a.estado_orden(&r), b.estado_orden(&r));
+        assert_eq!((e.id.as_str(), e.factor_produccion, ref_.factor_produccion), ("rebelion", 800_000, UNO));
+        let n = (a.entorno_poblacion(&r, &exterior(&r, &mut mundo, &mut sitios)).orden, b.entorno_poblacion(&r, &exterior(&r, &mut mundo, &mut sitios)).orden);
+        assert_eq!(n, (500_000, UNO), "el factor demográfico llega al entorno de la población");
+        b.orden.efectivo = 85_000;
+        assert_eq!(b.entorno_poblacion(&r, &exterior(&r, &mut mundo, &mut sitios)).orden, 1_150_000);
+    }
+}
