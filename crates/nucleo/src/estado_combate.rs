@@ -71,6 +71,10 @@ pub enum OrigenBandidos {
     Veta(u32),
     /// El que la administración coloca (escenarios y pruebas); no reaparece.
     Admin,
+    /// Uno de los tres de nivel 1 que una plaza recibe dentro de su zona al fundarse (Orden_Publico §7.1); solo actúa dentro de ella y no reaparece.
+    Fundacional(u64),
+    /// El que aparece dentro de la zona de la plaza por su descontento (Orden_Publico §7.2); solo actúa dentro de ella y no reaparece.
+    Descontento(u64),
 }
 
 /// Un campamento de bandidos: una entidad fija del mapa.

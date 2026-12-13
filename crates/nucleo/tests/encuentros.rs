@@ -686,8 +686,8 @@ fn una_plaza_ajena_es_una_cosa_fija_del_espacio_y_una_columna_hostil_que_llega_d
     let bandidos = n.campamentos_de_bandidos().count();
     assert_eq!(n.cosas_en_el_espacio(), bandidos);
     let plaza = fundar(&mut n, 0, "ana", 1, p);
-    // La columna que fundó entra en la plaza (Fundacion_Y_Refundacion §5.5): solo la plaza se suma al espacio.
-    assert_eq!(n.cosas_en_el_espacio(), bandidos + 1);
+    // La columna que fundó entra en la plaza (Fundacion_Y_Refundacion §5.5): se suman la plaza y sus tres campamentos fundacionales.
+    assert_eq!(n.cosas_en_el_espacio(), bandidos + 1 + 3);
     // Una de la propia Facción pasa por la puerta sin dejar nada; una hostil, sí.
     let amiga = columna_cerca_de(&mut n, p, 1, "gus");
     let hostil = columna_cerca_de(&mut n, p, 2, "beto");

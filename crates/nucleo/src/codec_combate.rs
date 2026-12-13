@@ -6,7 +6,7 @@
 //! avanzadas{n u64 · n × (avanzada u64, elegidas{k u64 · k × (escalón u8, tropa u8)}, escuadras{k u64 · k × escuadra}, repone_en opt_i64)} · huérfanas{n u64 · n × avanzada} ·
 //! destruidos{n u64 · n × (héroe u64, k u64, k × instante i64)} · encuentros{n u64 · n × (Facción menor u32, Facción mayor u32, k u64, k × instante i64)}`
 //! (el orden en que se escriben; hasta el 2026-11-29 este comentario ponía `destruidos` antes que `avanzadas`).
-//! Un campamento de bandidos: `id u64 · posición punto · nivel u8 · origen{u8 · u64: 0 plaza, 1 anillo, 2 veta, 3 administración} · bosque opt_u64`.
+//! Un campamento de bandidos: `id u64 · posición punto · nivel u8 · origen{u8 · u64: 0 plaza, 1 anillo, 2 veta, 3 administración, 4 fundacional, 5 descontento} · bosque opt_u64`.
 //! Una escuadra, como en el estado militar (`codec_militar`); una avanzada, como en la economía de la plaza (`codec_economia`).
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
@@ -20,6 +20,8 @@ fn origen_escribir(w: &mut Escritor, o: OrigenBandidos) {
         OrigenBandidos::Anillo(c) => (1, c as u64),
         OrigenBandidos::Veta(v) => (2, v as u64),
         OrigenBandidos::Admin => (3, 0),
+        OrigenBandidos::Fundacional(p) => (4, p),
+        OrigenBandidos::Descontento(p) => (5, p),
     };
     w.u8(tag);
     w.u64(valor);
@@ -33,6 +35,8 @@ fn origen_leer(r: &mut Lector) -> Result<OrigenBandidos, ErrorFormato> {
         1 => OrigenBandidos::Anillo(como_u32()?),
         2 => OrigenBandidos::Veta(como_u32()?),
         3 => OrigenBandidos::Admin,
+        4 => OrigenBandidos::Fundacional(valor),
+        5 => OrigenBandidos::Descontento(valor),
         _ => return Err(ErrorFormato("origen de campamento de bandidos desconocido")),
     })
 }

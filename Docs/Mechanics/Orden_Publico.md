@@ -35,12 +35,15 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   "abundanciaMinutos": 1440,
   "guarnicionMaximo": 30,
   "guarnicionRequerida": [0, 45, 90, 180, 270],
-  "conquista": { "minimo": -40, "maximo": 30 }
+  "conquista": { "minimo": -40, "maximo": 30 },
+  "fundacionales": { "cantidad": 3, "nivel": 1, "radio": 0.6 }
 }
 ```
 <!-- /parametros -->
 
 `guarnicionRequerida` va por nivel de plaza (1 a 5); 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
+
+`fundacionales`: al fundar de verdad la plaza recibe `cantidad` campamentos de bandidos del `nivel` dado dentro de su zona, uno por sector, a `radio` (fracción) del radio de la zona; combatibles desde el inicio y sin reaparecer.
 
 ## 1. El medidor
 

@@ -49,6 +49,8 @@ fn sin_bandidos() -> Reglas {
     let mut r = Reglas::default();
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
+    // Tampoco los fundacionales (Orden_Publico §7.1): estas pruebas colocan avanzadas en sitios fijos de la zona, y un campamento al lado los pisa.
+    Arc::make_mut(&mut r.economia.datos).orden.fundacionales_cantidad = 0;
     r
 }
 

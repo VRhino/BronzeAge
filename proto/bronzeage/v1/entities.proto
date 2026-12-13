@@ -1415,6 +1415,13 @@ message CampamentoBandidos {
   optional string veta_id = 7;           // los de las vetas de estaño y oro
   uint32 nivel = 8;                      // 1..3
   uint32 poder = 9;
+  OrigenCampamento origen = 10;          // los interiores (fundacional y descontento) llevan además su plaza en `asentamiento_id`
+}
+
+enum OrigenCampamento {
+  ORIGEN_CAMPAMENTO_NO_ESPECIFICADO = 0; // exterior: plaza, anillo, veta o administración
+  ORIGEN_FUNDACIONAL = 1;                // uno de los tres de la plaza recién fundada, dentro de su zona
+  ORIGEN_DESCONTENTO = 2;                // el que aparece dentro de la zona por el descontento de la plaza
 }
 
 // Un alijo de exploración (Generacion_Del_Mundo §12): en el artefacto (`ArtefactoDeMundo.alijos`) y, desde 6G, en `HEROE` los que el héroe tiene a la vista

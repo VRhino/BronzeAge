@@ -504,12 +504,13 @@ impl Nucleo {
     /// 2026-10-22): son parte del combate, y Unity nombra los carros perdidos de cada una. `None` si la columna no lleva ningún héroe sano o ninguna de sus caravanas es presa: sin héroes el
     /// acoso se resuelve siempre con números. Nadie inicia la batalla (`SIN_HEROE`): ningún jugador puede cancelarla.
     pub(super) fn apertura_de_acoso(&self, t: Instante, campamento: u64, columna: u64, punto: Punto) -> Option<Apertura> {
+        let origen = self.estado.combate.bandidos.get(&campamento)?.origen;
         let defensor = self.bando_de_columna(columna, t);
         if defensor.participantes.is_empty() {
             return None;
         }
         let caravanas: Vec<CaravanaEnBatalla> =
-            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).filter(|k| self.es_presa_de_bandidos(k.estado, punto)).map(|k| CaravanaEnBatalla { id: k.id, carros: k.carros.len() }).collect();
+            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).filter(|k| self.es_presa_de_bandidos(origen, k.estado, punto)).map(|k| CaravanaEnBatalla { id: k.id, carros: k.carros.len() }).collect();
         if caravanas.is_empty() {
             return None;
         }

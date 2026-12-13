@@ -492,7 +492,9 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     base.combate.bandidos.insert(2, CampamentoBandidos { id: 2, posicion: Punto::new(-10, 20), nivel: 3, origen: OrigenBandidos::Anillo(1), bosque: None });
     base.combate.bandidos.insert(3, CampamentoBandidos { id: 3, posicion: Punto::new(0, 0), nivel: 1, origen: OrigenBandidos::Veta(5), bosque: None });
     base.combate.bandidos.insert(4, CampamentoBandidos { id: 4, posicion: Punto::new(1, 1), nivel: 1, origen: OrigenBandidos::Admin, bosque: None });
-    base.combate.siguiente_bandidos = 5;
+    base.combate.bandidos.insert(5, CampamentoBandidos { id: 5, posicion: Punto::new(2, 2), nivel: 1, origen: OrigenBandidos::Fundacional(4), bosque: None });
+    base.combate.bandidos.insert(6, CampamentoBandidos { id: 6, posicion: Punto::new(3, 3), nivel: 1, origen: OrigenBandidos::Descontento(4), bosque: None });
+    base.combate.siguiente_bandidos = 7;
     base.combate.reaparecen.insert(4, 3_600_000);
     base.combate.anillos.insert(1, 600_000);
     base.combate.guarniciones.insert(9, GuarnicionDePueblo { escuadra: combate::pueblo::guarnicion_de_serie(&mc(), 12, false, 0), repone_en: Some(7_000) });
@@ -512,7 +514,9 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
         ("origen", Box::new(|c| c.bandidos.get_mut(&1).unwrap().origen = OrigenBandidos::Plaza(5))),
         ("bosque", Box::new(|c| c.bandidos.get_mut(&1).unwrap().bosque = None)),
         ("un campamento menos", Box::new(|c| drop(c.bandidos.remove(&4)))),
-        ("contador de ids", Box::new(|c| c.siguiente_bandidos = 6)),
+        ("origen interior", Box::new(|c| c.bandidos.get_mut(&5).unwrap().origen = OrigenBandidos::Descontento(4))),
+        ("plaza del origen interior", Box::new(|c| c.bandidos.get_mut(&6).unwrap().origen = OrigenBandidos::Descontento(5))),
+        ("contador de ids", Box::new(|c| c.siguiente_bandidos = 8)),
         ("reaparición de la plaza", Box::new(|c| c.reaparecen.insert(4, 3_600_001).map(drop).unwrap())),
         ("cita del anillo", Box::new(|c| c.anillos.insert(1, 600_001).map(drop).unwrap())),
         ("guarnición del pueblo", Box::new(|c| c.guarniciones.get_mut(&9).unwrap().escuadra.cantidad -= 1)),
@@ -1466,7 +1470,7 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     let lejos = ca.iter().map(|c| c.posicion.dist(pa)).max().unwrap();
     println!("el más lejano de los diez de as-{a} está a {} u de la plaza", lejos / 1_000);
     let apariciones = hechos(&e.n, "bandidos.campamento_aparece");
-    assert_eq!(apariciones.iter().filter(|h| h.2 == vec![a]).count(), por_plaza);
+    assert_eq!(apariciones.iter().filter(|h| h.2 == vec![a]).count(), por_plaza + 3, "los diez exteriores y los tres fundacionales");
     assert!(ca.iter().all(|c| apariciones.iter().any(|h| h.2 == vec![a] && dato(h, "campamento") == c.id as i64 && dato(h, "nivel") == c.nivel as i64)));
     assert!(de_combate_pendientes(&e.n).is_empty(), "plazas y anillos satisfechos: no queda ninguna cita pendiente");
     let cola0 = e.n.eventos_en_cola();
@@ -1499,8 +1503,73 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     assert!(e.n.estado().combate.reaparecen.get(&a).is_none());
     assert_eq!(reaparece(&e.n), None);
     let tiempos: Vec<i64> = hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![a]).map(|h| h.0).collect();
-    assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza, 2, por_plaza + 2));
+    assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza + 3, 2, por_plaza + 5), "al fundar, los diez y los tres fundacionales; a las 2 h, los dos repuestos");
     assert!(de_combate_pendientes(&e.n).is_empty());
+}
+
+/// Orden_Publico §7.1: al fundar, tres campamentos de nivel 1 dentro de la zona, aparte de los diez de siempre; combatibles desde el inicio, sin reaparecer.
+#[test]
+fn al_fundar_la_plaza_recibe_tres_fundacionales_de_nivel_1_dentro_de_su_zona_que_se_atacan_y_no_reaparecen() {
+    use nucleo::OrigenBandidos::{Fundacional, Plaza};
+    let m = con_mundo!();
+    let mut e = montar(m, 7, false);
+    e.sin_proteccion();
+    let a = e.a;
+    let por_plaza = e.n.estado().reglas.economia.combate.bandidos.por_plaza as usize;
+    let de = |e: &Esc, origen| e.n.campamentos_de_bandidos().filter(|c| c.origen == origen).cloned().collect::<Vec<_>>();
+    let interiores = de(&e, Fundacional(a));
+    assert_eq!(interiores.len(), 3);
+    assert_eq!(de(&e, Plaza(a)).len(), por_plaza, "los diez exteriores siguen, y los interiores no cuentan entre ellos");
+    let pa = e.pos(a);
+    for c in &interiores {
+        assert!(c.nivel == 1 && c.bosque.is_none(), "{c:?}");
+        assert!(e.n.en_zona(a, c.posicion), "dentro de la zona de la plaza");
+        assert!(c.posicion.dist(pa) > 0);
+    }
+    assert!(interiores.iter().enumerate().all(|(i, x)| interiores[i + 1..].iter().all(|y| x.posicion.dist(y.posicion) > 5_000)), "repartidos, no apilados");
+    // La proyección dice qué son y de qué plaza: a quien ve el campamento en el mapa.
+    let proyectado = nucleo::proyeccion::propios::campamento_bandidos(&e.n, &interiores[0]);
+    assert_eq!((proyectado.origen(), proyectado.asentamiento_id.as_deref()), (contrato::v1::OrigenCampamento::OrigenFundacional, Some(nucleo::proyeccion::ids::asentamiento(a).as_str())));
+    let exterior = e.n.campamentos_de_bandidos().find(|c| c.origen == Plaza(a)).unwrap();
+    assert_eq!(nucleo::proyeccion::propios::campamento_bandidos(&e.n, exterior).origen(), contrato::v1::OrigenCampamento::NoEspecificado);
+    // Se atacan desde el principio, con el botín general (monedas del nivel, y recursos entre las 8 primeras del héroe), y al caer no reaparecen.
+    let tropas = [Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce];
+    let atacante = e.ejercito("gus", 3, interiores[0].posicion, &tropas);
+    assert!(e.atacar("gus", atacante.1, ObjetivoAtaque::Campamento(interiores[0].id), false).aceptada());
+    assert!(e.n.campamento_de_bandidos(interiores[0].id).is_none());
+    let destruido = hechos(&e.n, "combate.campamento_destruido");
+    let h = destruido.iter().find(|h| dato(h, "campamento") == interiores[0].id as i64).expect("el fundacional cae");
+    assert!(dato(h, "monedas") > 0 && dato(h, "madera") + dato(h, "piedra") + dato(h, "trigo") > 0, "{h:?}");
+    assert!(e.n.estado().combate.reaparecen.get(&a).is_none(), "no programa la oleada de los exteriores");
+    e.avanzar(3 * HORA);
+    assert_eq!((de(&e, Fundacional(a)).len(), de(&e, Plaza(a)).len()), (2, por_plaza));
+}
+
+/// Hasta que llegue el saqueo (Orden_Publico §8) los interiores no acosan: una caravana que pasa por su radio dentro de su zona sigue su camino.
+#[test]
+fn un_fundacional_aun_no_acosa_a_la_caravana_que_pasa_a_su_lado_dentro_de_su_zona() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas(m, 7, true);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 2);
+    e.lanzar(ca);
+    let (pa, t0) = (e.pos(a), e.n.ahora());
+    // Un punto del camino dentro de la zona y lejos de la puerta.
+    let (t, donde) = (t0..t0 + 2 * HORA).step_by(1_000).find_map(|t| e.n.caravana(ca).unwrap().plan.as_ref().unwrap().posicion_en(t).filter(|p| p.dist(pa) >= 12_000 && e.n.en_zona(a, *p)).map(|p| (t, p))).expect("un tramo del camino dentro de la zona");
+    let id = e.n.campamentos_de_bandidos().find(|c| c.origen == nucleo::OrigenBandidos::Fundacional(a)).unwrap().id;
+    // El cruce con la caravana, que `retocado` no reprograma al mover el campamento: lo que habría agendado `poner_bandidos` al nacer ahí.
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        s.combate.bandidos.get_mut(&id).unwrap().posicion = donde;
+        let (campamento, caravana) = (nucleo::entidad_bandidos(id), nucleo::entidad_caravana(ca));
+        let otra_generacion = s.generaciones.actual(caravana);
+        s.cola.programar(t, nucleo::PRIO_BANDIDOS, s.generaciones.clave(campamento), nucleo::Carga::Encuentro { otra: caravana, otra_generacion });
+    });
+    e.n = n;
+    let version = e.n.version();
+    e.n.avanzar_hasta(t + 10_000);
+    let acosos = e.n.cambios_desde(version).unwrap().flat_map(|c| c.eventos.iter()).filter(|h| h.codigo.starts_with("bandidos.caravana_") && h.dato("campamento") == Some(id as i64)).count();
+    assert_eq!(acosos, 0);
+    assert!(e.n.campamento_de_bandidos(id).is_some() && e.n.caravana(ca).is_some_and(|k| k.estado == EstadoCaravana::EnTransito));
 }
 
 #[test]
@@ -1622,7 +1691,7 @@ fn una_plaza_sin_bosque_libre_recibe_su_campamento_en_cuanto_se_libera_uno() {
     let nuevo = e.n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Plaza(espera)).max_by_key(|c| c.id).cloned().unwrap();
     assert_eq!((nuevo.bosque, nuevo.posicion), (libre.bosque, libre.posicion));
     // Todo pasa en el instante 0: los que tenía y el nuevo, cada uno con su aparición.
-    assert_eq!(hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![espera] && h.0 == t).count(), tenia + 1);
+    assert_eq!(hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![espera] && h.0 == t).count(), tenia + 1 + 3, "con los tres fundacionales de la plaza");
 }
 
 #[test]

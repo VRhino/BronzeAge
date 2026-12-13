@@ -1284,11 +1284,16 @@ pub fn campamento_bandidos(n: &Nucleo, b: &crate::estado_combate::CampamentoBand
         version: n.version_de(Clase::Bandidos, b.id),
         posicion: Some(punto(b.posicion)),
         bosque_id: b.bosque.map(|x| format!("bosque-{x}")).unwrap_or_default(),
-        asentamiento_id: if let OrigenBandidos::Plaza(a) = b.origen { Some(ids::asentamiento(a)) } else { None },
+        asentamiento_id: if let OrigenBandidos::Plaza(a) | OrigenBandidos::Fundacional(a) | OrigenBandidos::Descontento(a) = b.origen { Some(ids::asentamiento(a)) } else { None },
         campamento_mercenarios_id: if let OrigenBandidos::Anillo(c) = b.origen { Some(ids::campamento(c)) } else { None },
         veta_id: if let OrigenBandidos::Veta(v) = b.origen { Some(format!("veta-{v}")) } else { None },
         nivel: u32::from(b.nivel),
         poder: (combate::bandidos::nivel_de(r, b.nivel).poder / 1000).max(0) as u32,
+        origen: match b.origen {
+            OrigenBandidos::Fundacional(_) => pb::OrigenCampamento::OrigenFundacional,
+            OrigenBandidos::Descontento(_) => pb::OrigenCampamento::OrigenDescontento,
+            _ => pb::OrigenCampamento::NoEspecificado,
+        } as i32,
     }
 }
 

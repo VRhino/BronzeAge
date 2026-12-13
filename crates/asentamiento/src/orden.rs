@@ -49,6 +49,10 @@ pub struct ReglasOrden {
     /// Entre qué extremos queda el efectivo de una plaza conquistada.
     pub conquista_minimo: Mil,
     pub conquista_maximo: Mil,
+    /// Los campamentos de bandidos que recibe una plaza al fundarse dentro de su zona: cuántos, de qué nivel y a qué fracción (ppm) del radio de la zona.
+    pub fundacionales_cantidad: i64,
+    pub fundacionales_nivel: u8,
+    pub fundacionales_radio: i64,
 }
 
 impl ReglasOrden {
@@ -85,6 +89,9 @@ impl ReglasOrden {
             guarnicion_requerida: b["guarnicionRequerida"].as_array().expect("ORDEN_PUBLICO.guarnicionRequerida").iter().map(|x| mil(x.as_f64().expect("guarnicionRequerida"))).collect(),
             conquista_minimo: puntos("conquista.minimo"),
             conquista_maximo: puntos("conquista.maximo"),
+            fundacionales_cantidad: num(b, "fundacionales.cantidad") as i64,
+            fundacionales_nivel: num(b, "fundacionales.nivel") as u8,
+            fundacionales_radio: ppm(num(b, "fundacionales.radio")),
         }
     }
 

@@ -126,16 +126,24 @@ impl Nucleo {
                 let desde = self.estado.combate.anillos.get(&c).copied().unwrap_or(t).max(t);
                 self.programar_anillo(c, desde);
             }
-            OrigenBandidos::Veta(_) | OrigenBandidos::Admin => {}
+            // Los interiores no reaparecen (Orden_Publico §7.1, §7.4).
+            OrigenBandidos::Veta(_) | OrigenBandidos::Admin | OrigenBandidos::Fundacional(_) | OrigenBandidos::Descontento(_) => {}
         }
         if b.bosque.is_some() {
             self.plazas_sin_bosque_buscan(t);
         }
     }
 
-    /// La plaza cae en ruinas: su campamento de bandidos desaparece con ella (sin reaparecer, `bandidos.campamento_disperso`, Comercio_Caravanas §10) y su plazo de reaparición también.
+    /// La plaza cae en ruinas: sus campamentos de bandidos, exteriores e interiores, desaparecen con ella (sin botín ni reaparecer, `bandidos.campamento_disperso`, Comercio_Caravanas §10) y su plazo de reaparición también.
     pub(super) fn bandidos_de_plaza_arruinada(&mut self, plaza: u64, t: Instante) {
-        let suyos: Vec<(u64, Punto)> = self.estado.combate.bandidos.values().filter(|b| b.origen == OrigenBandidos::Plaza(plaza)).map(|b| (b.id, b.posicion)).collect();
+        let suyos: Vec<(u64, Punto)> = self
+            .estado
+            .combate
+            .bandidos
+            .values()
+            .filter(|b| matches!(b.origen, OrigenBandidos::Plaza(p) | OrigenBandidos::Fundacional(p) | OrigenBandidos::Descontento(p) if p == plaza))
+            .map(|b| (b.id, b.posicion))
+            .collect();
         for (id, punto) in suyos {
             let datos = vec![("campamento", id as i64), ("asentamientoArruinado", plaza as i64)];
             self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto: Some(punto), ..EventoNucleo::nuevo("bandidos.campamento_disperso", t, datos) });
@@ -288,6 +296,27 @@ impl Nucleo {
         self.plazas_sin_bosque_buscan(t);
     }
 
+    /// Los fundacionales de la plaza recién fundada (Orden_Publico §7.1): uno por sector de su zona (el primero empieza al norte), a `fundacionales.radio` de su radio, en el primer ángulo (de 10 en 10°) del sector con las
+    /// comprobaciones de sitio del anillo (tierra firme, fuera del cauce) y dentro de la zona real de la plaza. El nivel es fijo: no gastan tirada. Nacen con la plaza: su `fundado_en` es su edad.
+    /// shortcut: un sector sin sitio válido se queda sin su campamento, sin reintento; mejorar si el mundo real lo muestra.
+    pub(super) fn fundacionales_de(&mut self, plaza: u64, t: Instante) {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        let (centro, o) = (a.posicion, &self.estado.reglas.economia.datos.orden);
+        let (cantidad, nivel, distancia) = (o.fundacionales_cantidad, o.fundacionales_nivel, asentamiento::datos::por(a.radio, o.fundacionales_radio));
+        let orilla = self.estado.reglas.economia.datos.orilla;
+        let valido = |p: Punto| self.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && self.en_zona(plaza, p) && !self.en_proteccion_de_campamento(p);
+        let sitios: Vec<Punto> = (0..cantidad)
+            .filter_map(|k| {
+                let sector = 360 / cantidad;
+                (0..sector / 10).map(|j| 90 + k * sector + j * 10).map(|g| trazado::cos_sen_1000(g as i32)).map(|(cos, sen)| Punto::new(centro.x + distancia * cos as i64 / 1000, centro.y + distancia * sen as i64 / 1000)).find(|&p| valido(p))
+            })
+            .collect();
+        for p in sitios {
+            let id = self.poner_bandidos(p, nivel, OrigenBandidos::Fundacional(plaza), None, t);
+            self.aparecio(id, t, vec![plaza]);
+        }
+    }
+
     /// Vence la cita del anillo del campamento de mercenarios `c`.
     pub(super) fn bandidos_del_anillo(&mut self, c: u32, t: Instante) {
         let Some(centro) = self.geografia.as_ref().and_then(|g| g.mapa.campamentos.get(c as usize).copied()) else { return };
@@ -374,6 +403,10 @@ impl Nucleo {
         if self.bloqueos().campamentos.contains(&(idc as _)) {
             return;
         }
+        // shortcut: los interiores aún no acosan a nadie (su saqueo llega con Orden_Publico §8), quitar esta condición al implementarlo.
+        if matches!(self.estado.combate.bandidos[&idc].origen, OrigenBandidos::Fundacional(_) | OrigenBandidos::Descontento(_)) {
+            return;
+        }
         if es_entidad_caravana(presa) {
             let idk = crate::estado_comercio::id_de_entidad(presa);
             self.acosar(idc, idk, t);
@@ -384,10 +417,15 @@ impl Nucleo {
         }
     }
 
-    /// ¿Es presa de los bandidos una caravana en ese estado y en ese punto? No si está parada en una plaza (`disponible`, `preparando`, `aparcada`), ni dentro de cualquier zona, ni en la
-    /// protección de un campamento de mercenarios. La distancia ya la garantiza el evento (exacto); la de las posiciones redondeadas podría pasarse de una milésima.
-    pub(super) fn es_presa_de_bandidos(&self, estado: EstadoCaravana, donde: Punto) -> bool {
-        puede_acosar(&self.estado.reglas.economia.combate, estado, 0, self.zona_en(donde, None) != Zona::Ninguna, self.en_proteccion_de_campamento(donde))
+    /// ¿Es presa de los bandidos de ese `origen` una caravana en ese estado y en ese punto? No si está parada en una plaza (`disponible`, `preparando`, `aparcada`), ni en la
+    /// protección de un campamento de mercenarios, ni dentro de una zona: salvo un interior, que solo actúa dentro de la zona de su plaza (Orden_Publico §7.5) y no fuera de ella. La distancia
+    /// ya la garantiza el evento (exacto); la de las posiciones redondeadas podría pasarse de una milésima.
+    pub(super) fn es_presa_de_bandidos(&self, origen: OrigenBandidos, estado: EstadoCaravana, donde: Punto) -> bool {
+        let inmune = match origen {
+            OrigenBandidos::Fundacional(plaza) | OrigenBandidos::Descontento(plaza) => !self.en_zona(plaza, donde),
+            _ => self.zona_en(donde, None) != Zona::Ninguna,
+        };
+        puede_acosar(&self.estado.reglas.economia.combate, estado, 0, inmune, self.en_proteccion_de_campamento(donde))
     }
 
     /// El campamento `idc` acosa a la columna `columna`, que lleva caravanas adjuntas. Con servidores de batalla y algún héroe sano a bordo, los bandidos y la columna se juegan **todas** las
@@ -408,11 +446,11 @@ impl Nucleo {
     /// ([`combate::bandidos::resolver_emboscada`]). Defiende la tropa de la columna con sus héroes, que sufre bajas gane o pierda. Si ganan los bandidos se pierden **todas** las
     /// caravanas adjuntas que son presa (y la de Fundación), como en la batalla de Unity; si gana la columna, el campamento cae y da su oro y su experiencia como si lo hubiera atacado.
     fn emboscar_columna(&mut self, idc: u64, columna: u64, t: Instante) {
-        let Some(nivel) = self.estado.combate.bandidos.get(&idc).map(|b| b.nivel) else { return };
+        let Some((nivel, origen)) = self.estado.combate.bandidos.get(&idc).map(|b| (b.nivel, b.origen)) else { return };
         let donde = self.estado.ejercitos[&columna].posicion_en(t);
         let caravanas: Vec<u64> =
-            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().copied().filter(|&k| self.estado.comercio.caravana(k).is_some_and(|c| self.es_presa_de_bandidos(c.estado, donde))).collect();
-        let fundacion = self.estado.fundacion.de_columna(columna).filter(|_| self.es_presa_de_bandidos(EstadoCaravana::Adjunta, donde));
+            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().copied().filter(|&k| self.estado.comercio.caravana(k).is_some_and(|c| self.es_presa_de_bandidos(origen, c.estado, donde))).collect();
+        let fundacion = self.estado.fundacion.de_columna(columna).filter(|_| self.es_presa_de_bandidos(origen, EstadoCaravana::Adjunta, donde));
         if caravanas.is_empty() && fundacion.is_none() {
             return;
         }
@@ -500,10 +538,10 @@ impl Nucleo {
     /// salva con la emboscada de la columna ([`Nucleo::emboscar_columna`]).
     fn acosar_fundacion(&mut self, idc: u64, x: u64, t: Instante) {
         let (Some(b), Some(k)) = (self.estado.combate.bandidos.get(&idc), self.estado.fundacion.caravanas.get(&x)) else { return };
-        let (nivel, origen) = (b.nivel, k.origen);
+        let (nivel, origen, de_bandidos) = (b.nivel, k.origen, b.origen);
         let SituacionFundacion::Retornando(_) = k.situacion else { return };
         let donde = k.posicion_en(t);
-        if !self.es_presa_de_bandidos(EstadoCaravana::Retornando, donde) {
+        if !self.es_presa_de_bandidos(de_bandidos, EstadoCaravana::Retornando, donde) {
             return;
         }
         let cr = self.estado.reglas.economia.combate.clone();
@@ -524,9 +562,9 @@ impl Nucleo {
     /// gana, el campamento cae (2026-11-06, pedido del autor): su botín, para los héroes de la escolta, va en la caravana. Contra los carreteros solo se salva la caravana.
     fn acosar(&mut self, idc: u64, idk: u64, t: Instante) {
         let (Some(b), Some(k)) = (self.estado.combate.bandidos.get(&idc), self.estado.comercio.caravana(idk)) else { return };
-        let (nivel, origen, estado) = (b.nivel, k.origen as u64, k.estado);
+        let (nivel, origen, estado, de_bandidos) = (b.nivel, k.origen as u64, k.estado, b.origen);
         let donde = self.posicion_de_caravana(idk, t).unwrap_or(k.posicion);
-        if !self.es_presa_de_bandidos(estado, donde) {
+        if !self.es_presa_de_bandidos(de_bandidos, estado, donde) {
             return;
         }
         let cr = self.estado.reglas.economia.combate.clone();
