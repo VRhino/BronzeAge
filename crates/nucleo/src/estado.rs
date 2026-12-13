@@ -849,6 +849,10 @@ pub enum SucesoCombate {
     /// Acaba la obra de una avanzada (la entidad es `entidad_obra_de_avanzada`): en ese instante exacto la avanzada pasa a operativa, sube de etapa o sale de sus
     /// ruinas. Prioridad 1 ([`PRIO_FIN_DE_OBRAS`]), como el fin de cualquier obra de la plaza.
     FinObraAvanzada,
+    /// Toca que la plaza (la entidad es `entidad_descontento`) tenga otro campamento de bandidos de descontento (Orden_Publico §7.2). Prioridad 7.
+    DescontentoAparece,
+    /// Toca dispersar campamentos de descontento de la plaza (la entidad es `entidad_descontento`), uno o todos (Orden_Publico §7.4). Prioridad 7.
+    DescontentoDispersa,
 }
 
 impl SucesoCombate {
@@ -862,6 +866,8 @@ impl SucesoCombate {
             SucesoCombate::FinInvulnerabilidad => 5,
             SucesoCombate::ReponeAvanzada => 6,
             SucesoCombate::FinObraAvanzada => 7,
+            SucesoCombate::DescontentoAparece => 8,
+            SucesoCombate::DescontentoDispersa => 9,
         });
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -874,6 +880,8 @@ impl SucesoCombate {
             5 => SucesoCombate::FinInvulnerabilidad,
             6 => SucesoCombate::ReponeAvanzada,
             7 => SucesoCombate::FinObraAvanzada,
+            8 => SucesoCombate::DescontentoAparece,
+            9 => SucesoCombate::DescontentoDispersa,
             _ => return Err(ErrorFormato("suceso de combate desconocido")),
         })
     }

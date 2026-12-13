@@ -532,6 +532,7 @@ mod pruebas {
             ocupacion_conquista: false,
             aedas_residentes: 0,
             valor_guarnicion: 0,
+            campamentos: 0,
             cupo_para_recuperar: true,
         }
     }

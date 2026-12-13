@@ -36,7 +36,7 @@ use super::contratos::puerta::Desenlace;
 use super::*;
 use super::botin_de_objetos::Fuente;
 use crate::estado::{SucesoCombate, PRIO_BANDIDOS};
-use crate::estado_combate::{entidad_anillo, entidad_bandidos, es_entidad_bandidos, CampamentoBandidos, OrigenBandidos};
+use crate::estado_combate::{entidad_anillo, entidad_bandidos, entidad_descontento, es_entidad_bandidos, CampamentoBandidos, OrigenBandidos};
 use crate::estado_comercio::es_entidad_caravana;
 use crate::estado_fundacion::{es_entidad_fundacion, Origen as OrigenFundacion, Situacion as SituacionFundacion};
 use ::encuentros::{plan_quieto, Entradas};
@@ -126,8 +126,14 @@ impl Nucleo {
                 let desde = self.estado.combate.anillos.get(&c).copied().unwrap_or(t).max(t);
                 self.programar_anillo(c, desde);
             }
-            // Los interiores no reaparecen (Orden_Publico §7.1, §7.4).
-            OrigenBandidos::Veta(_) | OrigenBandidos::Admin | OrigenBandidos::Fundacional(_) | OrigenBandidos::Descontento(_) => {}
+            // Los interiores no reaparecen (Orden_Publico §7.1, §7.4); los de descontento rehacen su cita, y con el tope lleno la destrucción reinicia el intervalo (§7.3).
+            OrigenBandidos::Veta(_) | OrigenBandidos::Admin | OrigenBandidos::Fundacional(_) => {}
+            OrigenBandidos::Descontento(plaza) => {
+                if let Some(d) = self.estado.combate.descontento.get_mut(&plaza).filter(|d| d.aparece_en.is_none()) {
+                    d.ancla = d.ancla.map(|_| t);
+                }
+                self.sincronizar_descontento(plaza, t);
+            }
         }
         if b.bosque.is_some() {
             self.plazas_sin_bosque_buscan(t);
@@ -153,6 +159,9 @@ impl Nucleo {
             self.espacio.rejilla.quitar(entidad_bandidos(id));
         }
         self.estado.combate.reaparecen.remove(&plaza);
+        if self.estado.combate.descontento.remove(&plaza).is_some() {
+            self.estado.generaciones.subir(entidad_descontento(plaza));
+        }
         // Su zona ya no está (y quizá tampoco su campamento): algún bosque puede valer ahora para otra plaza.
         self.plazas_sin_bosque_buscan(t);
     }
@@ -303,8 +312,7 @@ impl Nucleo {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
         let (centro, o) = (a.posicion, &self.estado.reglas.economia.datos.orden);
         let (cantidad, nivel, distancia) = (o.fundacionales_cantidad, o.fundacionales_nivel, asentamiento::datos::por(a.radio, o.fundacionales_radio));
-        let orilla = self.estado.reglas.economia.datos.orilla;
-        let valido = |p: Punto| self.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && self.en_zona(plaza, p) && !self.en_proteccion_de_campamento(p);
+        let valido = |p: Punto| self.es_sitio_de_bandidos_interiores(plaza, p);
         let sitios: Vec<Punto> = (0..cantidad)
             .filter_map(|k| {
                 let sector = 360 / cantidad;
@@ -315,6 +323,131 @@ impl Nucleo {
             let id = self.poner_bandidos(p, nivel, OrigenBandidos::Fundacional(plaza), None, t);
             self.aparecio(id, t, vec![plaza]);
         }
+    }
+
+    /// ¿Vale `p` para un campamento interior de la plaza? Tierra firme, fuera del cauce de los ríos, dentro de la zona real de la plaza y fuera de la protección de un campamento de mercenarios.
+    fn es_sitio_de_bandidos_interiores(&self, plaza: u64, p: Punto) -> bool {
+        let orilla = self.estado.reglas.economia.datos.orilla;
+        self.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && self.en_zona(plaza, p) && !self.en_proteccion_de_campamento(p)
+    }
+
+    // ───────────────────────────── Los campamentos de descontento (Orden_Publico §7.2 a §7.4) ─────────────────────────────
+
+    /// Los ids de los campamentos de descontento vivos de la plaza, del más antiguo al más nuevo (los ids crecen con el tiempo).
+    // shortcut: recorre todos los campamentos del mundo en cada paso de minuto de cada plaza; llevar un contador por plaza si las partidas grandes lo notan.
+    pub(super) fn descontentos_de(&self, plaza: u64) -> impl Iterator<Item = u64> + '_ {
+        self.estado.combate.bandidos.values().filter(move |b| b.origen == OrigenBandidos::Descontento(plaza)).map(|b| b.id)
+    }
+
+    /// Pone al día los plazos de descontento de la plaza con su orden efectivo y sus campamentos de ahora: la cita de la próxima aparición (`ancla` más el intervalo del tramo) y la de la próxima
+    /// dispersión. Es idempotente y solo toca la cola si cambia el instante de alguna cita. Se llama cada minuto de la plaza y al destruirse uno de sus campamentos.
+    pub(super) fn sincronizar_descontento(&mut self, plaza: u64, t: Instante) {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        let (ro, vivos) = (&self.estado.reglas.economia.datos.orden, self.descontentos_de(plaza).count() as u32);
+        let (tramo, dispersion) = (*ro.tramo_descontento(a.economia.orden.efectivo), ro.dispersion_minutos * base::MS_POR_MINUTO);
+        let antes = self.estado.combate.descontento.get(&plaza).cloned();
+        if tramo.tope == 0 && vivos == 0 && antes.is_none() {
+            return;
+        }
+        let mut d = antes.clone().unwrap_or_default();
+        d.ancla = if tramo.tope == 0 { None } else { d.ancla.or(Some(t)) };
+        d.aparece_en = d.ancla.filter(|_| vivos < tramo.tope).map(|ancla| (ancla + tramo.intervalo_minutos * base::MS_POR_MINUTO).max(d.reintento_en.unwrap_or(0)));
+        if d.aparece_en.is_none() {
+            d.reintento_en = None;
+        }
+        d.dispersa_en = (vivos > tramo.tope).then(|| d.dispersa_en.unwrap_or(t + dispersion));
+        let citas = |x: Option<&crate::estado_combate::PlazosDeDescontento>| x.map_or((None, None), |x| (x.aparece_en, x.dispersa_en));
+        let cambian = citas(antes.as_ref()) != citas(Some(&d));
+        if d.ancla.is_none() && d.dispersa_en.is_none() {
+            self.estado.combate.descontento.remove(&plaza);
+        } else {
+            self.estado.combate.descontento.insert(plaza, d.clone());
+        }
+        if cambian {
+            // Las dos citas comparten entidad: subir su generación descarta las viejas y se programan las que valen.
+            let entidad = entidad_descontento(plaza);
+            self.estado.generaciones.subir(entidad);
+            let clave = self.estado.generaciones.clave(entidad);
+            for (en, suceso) in [(d.aparece_en, SucesoCombate::DescontentoAparece), (d.dispersa_en, SucesoCombate::DescontentoDispersa)] {
+                if let Some(en) = en {
+                    self.estado.cola.programar(en.max(t), PRIO_BANDIDOS, clave, Carga::Combate(suceso));
+                }
+            }
+        }
+    }
+
+    /// Un sitio para un campamento de descontento de la plaza: hasta `intentos` puntos a 3-6 u de un camino de la red o de una ruta de acarreo de la plaza (o, sin caminos, en la corona del borde de la
+    /// zona), a ≥ 12 u de la plaza y válidos como los de los fundacionales. Gasta tiradas del generador de la partida aunque no haya sitio.
+    // shortcut: no mira la distancia a pueblos, aldeas ni nodos (el diseño pide «lejos» sin cifra); añadirla cuando el autor dé la distancia.
+    fn sitio_de_descontento(&mut self, plaza: u64) -> Option<Punto> {
+        let a = &self.estado.asentamientos[&plaza];
+        let (centro, radio, u) = (a.posicion, a.radio, self.estado.reglas.economia.datos.orden.ubicacion);
+        let cerca = |p: Punto| p.dist(centro) <= radio + u.camino_max;
+        let de_la_red = self.estado.comercio.red.aristas().map(|&((x1, y1), (x2, y2))| (Punto::new(x1 * 1000, y1 * 1000), Punto::new(x2 * 1000, y2 * 1000)));
+        let de_acarreo = a.economia.pueblos.iter().filter_map(|p| self.estado.comercio.rutas_acarreo.get(&p.id)).flat_map(|r| r.trazado.puntos.windows(2).map(|w| (w[0], w[1])));
+        let tramos: Vec<(Punto, Punto)> = de_la_red.chain(de_acarreo).filter(|&(p, q)| p != q && (cerca(p) || cerca(q))).collect();
+        for _ in 0..u.intentos {
+            let rng = &mut self.estado.rng;
+            let punto = if tramos.is_empty() {
+                let (cos, sen) = trazado::cos_sen_1000(rng.por_debajo(360) as i32);
+                let distancia = radio - u.corona + rng.por_debajo(u.corona as u64 + 1) as i64;
+                Punto::new(centro.x + distancia * cos as i64 / 1000, centro.y + distancia * sen as i64 / 1000)
+            } else {
+                // Un punto del tramo y, a un lado u otro, a 3-6 u en perpendicular.
+                let (p, q) = tramos[rng.por_debajo(tramos.len() as u64) as usize];
+                let (a_lo_largo, lado, distancia) = (rng.por_debajo(1001) as i64, 2 * rng.por_debajo(2) as i64 - 1, u.camino_min + rng.por_debajo((u.camino_max - u.camino_min + 1) as u64) as i64);
+                let largo = p.dist(q);
+                let (sobre_x, sobre_y) = (p.x + (q.x - p.x) * a_lo_largo / 1000, p.y + (q.y - p.y) * a_lo_largo / 1000);
+                Punto::new(sobre_x - lado * (q.y - p.y) * distancia / largo, sobre_y + lado * (q.x - p.x) * distancia / largo)
+            };
+            if punto.dist(centro) >= u.distancia_plaza && self.es_sitio_de_bandidos_interiores(plaza, punto) {
+                return Some(punto);
+            }
+        }
+        None
+    }
+
+    /// Vence la cita de aparición de la plaza: nace un campamento de descontento en un sitio válido, con la tirada del nivel según el de la plaza (entre el mínimo y el máximo de la tabla), y el intervalo
+    /// vuelve a correr desde ahora. Sin sitio no gasta la tirada de nivel y se reintenta a los `reintentoMinutos`.
+    pub(super) fn descontento_aparece(&mut self, plaza: u64, t: Instante) {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        let ro = &self.estado.reglas.economia.datos.orden;
+        let ((minimo, maximo), reintento, tope) = (ro.niveles_de_descontento(a.economia.nivel), ro.reintento_minutos * base::MS_POR_MINUTO, ro.tramo_descontento(a.economia.orden.efectivo).tope);
+        // El orden pudo empeorar o mejorar desde el último paso de minuto de la plaza (una conquista lo recorta): sin hueco no hay aparición.
+        if self.descontentos_de(plaza).count() as u32 >= tope {
+            return self.sincronizar_descontento(plaza, t);
+        }
+        let sitio = self.sitio_de_descontento(plaza);
+        let Some(d) = self.estado.combate.descontento.get_mut(&plaza) else { return };
+        match sitio {
+            None => d.reintento_en = Some(t + reintento),
+            Some(punto) => {
+                (d.ancla, d.reintento_en) = (Some(t), None);
+                let nivel = if maximo > minimo { minimo + self.estado.rng.por_debajo(u64::from(maximo - minimo) + 1) as u8 } else { minimo };
+                let id = self.poner_bandidos(punto, nivel, OrigenBandidos::Descontento(plaza), None, t);
+                self.aparecio(id, t, vec![plaza]);
+            }
+        }
+        self.sincronizar_descontento(plaza, t);
+    }
+
+    /// Vence la cita de dispersión de la plaza: con el tope por debajo de los que hay, se dispersa el más antiguo que no esté en batalla (con orden ≥ −10, todos los que no lo estén), sin botín
+    /// (`bandidos.campamento_disperso`). Si quedan de más, la cita se rehace a los `dispersionMinutos`.
+    pub(super) fn descontento_dispersa(&mut self, plaza: u64, t: Instante) {
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        let (tope, en_batalla) = (self.estado.reglas.economia.datos.orden.tramo_descontento(a.economia.orden.efectivo).tope, self.bloqueos().campamentos);
+        if let Some(d) = self.estado.combate.descontento.get_mut(&plaza) {
+            d.dispersa_en = None;
+        }
+        let sobran = (self.descontentos_de(plaza).count() as u32).saturating_sub(tope);
+        let cuantos = if tope == 0 { sobran } else { sobran.min(1) };
+        let dispersados: Vec<u64> = self.descontentos_de(plaza).filter(|&id| !en_batalla.contains(&(id as _))).take(cuantos as usize).collect();
+        for id in dispersados {
+            let punto = self.estado.combate.bandidos[&id].posicion;
+            self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto: Some(punto), ..EventoNucleo::nuevo("bandidos.campamento_disperso", t, vec![("campamento", id as i64)]) });
+            self.destruir_bandidos(id, t);
+        }
+        self.sincronizar_descontento(plaza, t);
     }
 
     /// Vence la cita del anillo del campamento de mercenarios `c`.

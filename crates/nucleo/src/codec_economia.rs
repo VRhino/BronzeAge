@@ -5,7 +5,7 @@
 //! población{pesants, artesanos, nobleza: i64 (habitantes enteros) · restos 3 × i64 (milésimas de habitante, uno por clase) · nutrición i64 · recuperando bool · historial{n u64 · n × (consumido i64, necesidad i64)}} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · políticas{n u64 ·
 //! n × (id texto, cargo u8, expira_en i64)} · edificios{n u64 · n × edificio} · pueblos{n u64 · n × pueblo} · avanzadas{n u64 · n × avanzada} · recintos{n u64 · n × recinto} · ingresos_acarreo{n u64 · n × (recurso u8, hora i64, cantidad i64)} · siguiente_edificio u32 · ascenso{opt: nivel_objetivo u32,
 //! iniciado_en i64, completa_en i64} · recetas_pausadas{n u64 · n × recurso u8} · consumo_pausado{n u64 · n × recurso u8} (BAN61) · política_alimentaria u8 (índice de `PoliticaAlimentaria`) · política_alimentaria_cambiada_en opt_i64 · auto_pausada bool · reserva_manual N × i64 · ocupado
-//! bool · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64} · orden{efectivo i64, minutos_bien u32, objetivo i64, estructural i64, factores{n u64 · n × (id texto, puntos i64)}, guarnicion i64, requerida i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
+//! bool · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64} · orden{efectivo i64, minutos_bien u32, objetivo i64, estructural i64, sin_incidentes i64, factores{n u64 · n × (id texto, puntos i64)}, guarnicion i64, requerida i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
 //! Un edificio: `id u32 · tipo u8 · estado u8 · completa_en opt_i64 · prioridad i64 · nivel_interno u8 · mejora{bool, nivel u8,
 //! completa_en i64} · danado bool · fuente{u8: 0 ninguna, 1 nodo, 2 parcela; u32} · pausado_por_almacen bool · buey bool · receta{bool, recurso u8}` (BAN60: la receta activa de la bodega y la prensa).
 //! Un pueblo: `id u64 · tipo u8 · sitio{u8: 0 nodo → u32; 1 punto → punto, fertilidad i64, cultivo u8} · nivel u32 · estado{u8: 0 pendiente → requerido y entregado, cada uno
@@ -419,10 +419,10 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     tendencia.producido.iter().chain(&tendencia.consumido).for_each(|&x| w.i64(x));
     tendencia.comida_poblacion.iter().chain(&tendencia.comida_guarnicion).for_each(|&x| w.i64(x));
     [tendencia.necesidad_poblacion, tendencia.necesidad_guarnicion, tendencia.saciedad].iter().for_each(|&x| w.i64(x));
-    let Orden { efectivo, minutos_bien, calculo: Calculo { objetivo, estructural, factores, guarnicion, requerida } } = orden;
+    let Orden { efectivo, minutos_bien, calculo: Calculo { objetivo, estructural, sin_incidentes, factores, guarnicion, requerida } } = orden;
     w.i64(*efectivo);
     w.u32(*minutos_bien);
-    [objetivo, estructural].iter().for_each(|&&x| w.i64(x));
+    [objetivo, estructural, sin_incidentes].iter().for_each(|&&x| w.i64(x));
     w.u64(factores.len() as u64);
     for (id, puntos) in factores {
         w.texto(id);
@@ -553,12 +553,12 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
 }
 
 fn leer_orden(r: &mut Lector) -> Result<Orden, ErrorFormato> {
-    let (efectivo, minutos_bien, objetivo, estructural) = (r.i64()?, r.u32()?, r.i64()?, r.i64()?);
+    let (efectivo, minutos_bien, objetivo, estructural, sin_incidentes) = (r.i64()?, r.u32()?, r.i64()?, r.i64()?, r.i64()?);
     let mut factores = Vec::new();
     for _ in 0..r.cuenta()? {
         factores.push((r.texto()?, r.i64()?));
     }
-    Ok(Orden { efectivo, minutos_bien, calculo: Calculo { objetivo, estructural, factores, guarnicion: r.i64()?, requerida: r.i64()? } })
+    Ok(Orden { efectivo, minutos_bien, calculo: Calculo { objetivo, estructural, sin_incidentes, factores, guarnicion: r.i64()?, requerida: r.i64()? } })
 }
 
 #[cfg(test)]

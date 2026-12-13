@@ -2,7 +2,7 @@
 //! **entera** (sin `..`): si el estado gana un campo, esto deja de compilar y obliga a decidir cómo se guarda.
 //!
 //! Formato (little endian, el de `codec`): `bandidos{n u64 · n × campamento} · siguiente_bandidos u64 · reaparecen{n u64 · n × (plaza u64, en i64)}
-//! · anillos{n u64 · n × (campamento u32, en i64)} · guarniciones{n u64 · n × (pueblo u64, escuadra, repone_en opt_i64)} ·
+//! · anillos{n u64 · n × (campamento u32, en i64)} · descontento{n u64 · n × (plaza u64, ancla opt_i64, reintento_en opt_i64, aparece_en opt_i64, dispersa_en opt_i64)} · guarniciones{n u64 · n × (pueblo u64, escuadra, repone_en opt_i64)} ·
 //! avanzadas{n u64 · n × (avanzada u64, elegidas{k u64 · k × (escalón u8, tropa u8)}, escuadras{k u64 · k × escuadra}, repone_en opt_i64)} · huérfanas{n u64 · n × avanzada} ·
 //! destruidos{n u64 · n × (héroe u64, k u64, k × instante i64)} · encuentros{n u64 · n × (Facción menor u32, Facción mayor u32, k u64, k × instante i64)}`
 //! (el orden en que se escriben; hasta el 2026-11-29 este comentario ponía `destruidos` antes que `avanzadas`).
@@ -12,7 +12,7 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{escribir_avanzada, leer_avanzada};
 use crate::codec_militar::{escuadra_escribir, escuadra_leer, tropa_a_u8, tropa_de_u8};
-use crate::estado_combate::{CampamentoBandidos, EstadoCombate, GuarnicionDeAvanzada, GuarnicionDePueblo, OrigenBandidos};
+use crate::estado_combate::{CampamentoBandidos, EstadoCombate, GuarnicionDeAvanzada, GuarnicionDePueblo, OrigenBandidos, PlazosDeDescontento};
 
 fn origen_escribir(w: &mut Escritor, o: OrigenBandidos) {
     let (tag, valor) = match o {
@@ -42,7 +42,7 @@ fn origen_leer(r: &mut Lector) -> Result<OrigenBandidos, ErrorFormato> {
 }
 
 pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCombate) {
-    let EstadoCombate { bandidos, siguiente_bandidos, reaparecen, anillos, guarniciones, avanzadas, huerfanas, destruidos, encuentros } = c;
+    let EstadoCombate { bandidos, siguiente_bandidos, reaparecen, anillos, descontento, guarniciones, avanzadas, huerfanas, destruidos, encuentros } = c;
     w.u64(bandidos.len() as u64);
     for b in bandidos.values() {
         let CampamentoBandidos { id, posicion, nivel, origen, bosque } = b;
@@ -62,6 +62,12 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCombate) {
     for (&campamento, &en) in anillos {
         w.u32(campamento);
         w.i64(en);
+    }
+    w.u64(descontento.len() as u64);
+    for (&plaza, d) in descontento {
+        let PlazosDeDescontento { ancla, reintento_en, aparece_en, dispersa_en } = d;
+        w.u64(plaza);
+        [ancla, reintento_en, aparece_en, dispersa_en].iter().for_each(|&&x| w.opt_i64(x));
     }
     w.u64(guarniciones.len() as u64);
     for (&pueblo, g) in guarniciones {
@@ -114,6 +120,10 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCombate, ErrorFormato> {
     }
     for _ in 0..r.cuenta()? {
         c.anillos.insert(r.u32()?, r.i64()?);
+    }
+    for _ in 0..r.cuenta()? {
+        let plaza = r.u64()?;
+        c.descontento.insert(plaza, PlazosDeDescontento { ancla: r.opt_i64()?, reintento_en: r.opt_i64()?, aparece_en: r.opt_i64()?, dispersa_en: r.opt_i64()? });
     }
     for _ in 0..r.cuenta()? {
         let pueblo = r.u64()?;

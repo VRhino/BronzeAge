@@ -12,6 +12,9 @@ use serde_json::Value;
 /// Los extremos de la escala (±100 puntos), en milésimas.
 const ESCALA: Mil = 100_000;
 
+/// El id del factor de los campamentos de descontento vivos.
+const CAMPAMENTOS: &str = "campamentos";
+
 /// Un estado del medidor (`ORDEN_PUBLICO.estados`): empieza en `desde` y sus dos factores (ppm).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TramoOrden {
@@ -19,6 +22,24 @@ pub struct TramoOrden {
     pub desde: Mil,
     pub factor_produccion: i64,
     pub factor_demografico: i64,
+}
+
+/// Un tramo de los campamentos de descontento (`ORDEN_PUBLICO.descontento.tramos`): desde qué efectivo vale, cada cuántos minutos aparece uno y cuántos vivos admite la plaza.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TramoDescontento {
+    pub desde: Mil,
+    pub intervalo_minutos: i64,
+    pub tope: u32,
+}
+
+/// Dónde se pone un campamento de descontento (`ORDEN_PUBLICO.descontento.ubicacion`), en milésimas de unidad de mapa.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UbicacionDescontento {
+    pub distancia_plaza: Mil,
+    pub camino_min: Mil,
+    pub camino_max: Mil,
+    pub intentos: u32,
+    pub corona: Mil,
 }
 
 /// `ORDEN_PUBLICO`: puntos en milésimas y factores en ppm.
@@ -53,6 +74,16 @@ pub struct ReglasOrden {
     pub fundacionales_cantidad: i64,
     pub fundacionales_nivel: u8,
     pub fundacionales_radio: i64,
+    /// De mejor a peor efectivo; el último cubre todo lo que queda.
+    pub descontento: Vec<TramoDescontento>,
+    /// Mínimo y máximo del nivel del campamento de descontento por nivel de plaza (el primero es el nivel 1).
+    pub descontento_niveles: Vec<(u8, u8)>,
+    pub dispersion_minutos: i64,
+    pub reintento_minutos: i64,
+    /// Puntos de cada campamento de descontento vivo y lo máximo que restan (negativos).
+    pub campamento_puntos: Mil,
+    pub campamentos_maximo: Mil,
+    pub ubicacion: UbicacionDescontento,
 }
 
 impl ReglasOrden {
@@ -92,12 +123,45 @@ impl ReglasOrden {
             fundacionales_cantidad: num(b, "fundacionales.cantidad") as i64,
             fundacionales_nivel: num(b, "fundacionales.nivel") as u8,
             fundacionales_radio: ppm(num(b, "fundacionales.radio")),
+            descontento: b["descontento"]["tramos"]
+                .as_array()
+                .expect("ORDEN_PUBLICO.descontento.tramos")
+                .iter()
+                .map(|t| TramoDescontento { desde: mil(num(t, "desde")), intervalo_minutos: num(t, "intervaloMinutos") as i64, tope: num(t, "tope") as u32 })
+                .collect(),
+            descontento_niveles: b["descontento"]["nivelesPorNivelDePlaza"]
+                .as_array()
+                .expect("ORDEN_PUBLICO.descontento.nivelesPorNivelDePlaza")
+                .iter()
+                .map(|n| (n[0].as_u64().expect("nivel mínimo") as u8, n[1].as_u64().expect("nivel máximo") as u8))
+                .collect(),
+            dispersion_minutos: num(b, "descontento.dispersionMinutos") as i64,
+            reintento_minutos: num(b, "descontento.reintentoMinutos") as i64,
+            campamento_puntos: puntos("descontento.puntosPorCampamento"),
+            campamentos_maximo: puntos("descontento.puntosMaximo"),
+            ubicacion: UbicacionDescontento {
+                distancia_plaza: puntos("descontento.ubicacion.distanciaPlaza"),
+                camino_min: puntos("descontento.ubicacion.caminoMin"),
+                camino_max: puntos("descontento.ubicacion.caminoMax"),
+                intentos: num(b, "descontento.ubicacion.intentos") as u32,
+                corona: puntos("descontento.ubicacion.corona"),
+            },
         }
     }
 
     /// El estado de un efectivo: el primero de la lista (de mejor a peor) cuyo `desde` no pasa del efectivo, comparando en milésimas.
     pub fn estado(&self, efectivo: Mil) -> &TramoOrden {
         self.estados.iter().find(|e| efectivo >= e.desde).expect("el último estado de orden cubre todo el rango")
+    }
+
+    /// El tramo de los campamentos de descontento de un efectivo: el primero (de mejor a peor) cuyo `desde` no pasa del efectivo.
+    pub fn tramo_descontento(&self, efectivo: Mil) -> &TramoDescontento {
+        self.descontento.iter().find(|t| efectivo >= t.desde).expect("el último tramo de descontento cubre todo el rango")
+    }
+
+    /// El mínimo y el máximo del nivel de un campamento de descontento de una plaza de ese nivel; fuera de la tabla, los del último nivel.
+    pub fn niveles_de_descontento(&self, nivel_de_plaza: u32) -> (u8, u8) {
+        self.descontento_niveles[(nivel_de_plaza.max(1) as usize).min(self.descontento_niveles.len()) - 1]
     }
 
     /// El G requerido (milésimas de Liderazgo) para una plaza de ese nivel; fuera de la tabla, el del último nivel.
@@ -123,11 +187,16 @@ impl ReglasOrden {
                 ("aedas".to_string(), (Mil::from(s.aedas) * self.aeda_residente).min(self.aedas_maximo)),
                 ("guarnicion".to_string(), guarnicion),
                 ("abundancia".to_string(), si(s.minutos_bien >= self.abundancia_minutos, self.abundancia_sostenida)),
+                (CAMPAMENTOS.to_string(), (Mil::from(s.campamentos) * self.campamento_puntos).max(self.campamentos_maximo)),
             ])
             .filter(|&(_, puntos)| puntos != 0)
             .collect();
-        let estructural = (self.base + factores.iter().map(|f| f.1).sum::<Mil>()).clamp(-ESCALA, ESCALA);
-        Calculo { objetivo: estructural.min(self.maximo_alimentario[s.alimentario as usize]), estructural, factores, guarnicion: s.guarnicion, requerida }
+        let suma = self.base + factores.iter().map(|f| f.1).sum::<Mil>();
+        let maximo = self.maximo_alimentario[s.alimentario as usize];
+        // Lo que valdría el objetivo sin los incidentes (los campamentos de descontento): el orden estructural del diseño, con el mismo máximo alimentario.
+        let incidentes: Mil = factores.iter().filter(|f| f.0 == CAMPAMENTOS).map(|f| f.1).sum();
+        let estructural = suma.clamp(-ESCALA, ESCALA);
+        Calculo { objetivo: estructural.min(maximo), estructural, sin_incidentes: (suma - incidentes).clamp(-ESCALA, ESCALA).min(maximo), factores, guarnicion: s.guarnicion, requerida }
     }
 }
 
@@ -149,6 +218,8 @@ pub struct Situacion<'a> {
     pub nivel: u32,
     /// Minutos seguidos en estado alimentario `bien`.
     pub minutos_bien: u32,
+    /// Campamentos de bandidos de descontento vivos de la plaza (factor `campamentos`).
+    pub campamentos: u32,
 }
 
 /// El último cálculo del objetivo, para que la proyección lo enseñe sin recalcular.
@@ -156,10 +227,12 @@ pub struct Situacion<'a> {
 pub struct Calculo {
     /// `estructural` con el máximo del estado alimentario.
     pub objetivo: Mil,
-    /// Base más factores, acotado a la escala y sin el máximo alimentario (no hay incidentes en esta fase). Se guardan los dos porque el máximo depende del estado
+    /// Base más factores, acotado a la escala y sin el máximo alimentario. Se guardan los dos porque el máximo depende del estado
     /// alimentario del momento del cálculo.
     pub estructural: Mil,
-    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia`) y sus puntos.
+    /// Lo que valdría `objetivo` sin los factores de incidentes (los campamentos de descontento).
+    pub sin_incidentes: Mil,
+    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos`) y sus puntos.
     pub factores: Vec<(String, Mil)>,
     /// G de la guarnición y el G requerido por el nivel de la plaza (milésimas de Liderazgo).
     pub guarnicion: Mil,
@@ -179,7 +252,7 @@ pub struct Orden {
 impl Orden {
     /// El de una plaza recién fundada: su efectivo inicial, con el cálculo de una plaza sin nada que sumar ni restar.
     pub fn nuevo(r: &ReglasOrden) -> Self {
-        Orden { efectivo: r.inicial, minutos_bien: 0, calculo: Calculo { objetivo: r.base, estructural: r.base, ..Default::default() } }
+        Orden { efectivo: r.inicial, minutos_bien: 0, calculo: Calculo { objetivo: r.base, estructural: r.base, sin_incidentes: r.base, ..Default::default() } }
     }
 }
 
@@ -210,6 +283,7 @@ impl Asentamiento {
             guarnicion: x.valor_guarnicion,
             nivel: self.nivel,
             minutos_bien: self.orden.minutos_bien,
+            campamentos: x.campamentos,
         });
         let efectivo = self.orden.efectivo;
         self.orden.efectivo = if calculo.objetivo < efectivo { (efectivo - ro.deterioro_por_minuto).max(calculo.objetivo) } else { (efectivo + ro.recuperacion_por_minuto).min(calculo.objetivo) };
@@ -232,7 +306,7 @@ mod pruebas {
 
     /// Una plaza de nivel 1, bien alimentada y sin nada que sumar: la recién fundada.
     fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
-        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, bonanza: false, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0 }
+        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, bonanza: false, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0, campamentos: 0 }
     }
 
     fn objetivo(s: &Situacion) -> Mil {
@@ -325,6 +399,41 @@ mod pruebas {
         assert_eq!((r1.factor_produccion, r1.factor_demografico, r2.factor_demografico), (800_000, 500_000, 500_000));
     }
 
+    #[test]
+    fn los_tramos_de_descontento_cambian_en_su_umbral_exacto_y_el_nivel_sale_de_la_tabla() {
+        let r = Reglas::cargar().orden;
+        let tramo = |e| {
+            let t = r.tramo_descontento(e);
+            (t.intervalo_minutos, t.tope)
+        };
+        let casos = [(100_000, (0, 0)), (-10_000, (0, 0)), (-10_001, (240, 1)), (-25_000, (240, 1)), (-25_001, (120, 2)), (-40_000, (120, 2)), (-40_001, (60, 4)), (-70_000, (60, 4)), (-70_001, (30, 6)), (-100_000, (30, 6))];
+        for (efectivo, debe) in casos {
+            assert_eq!(tramo(efectivo), debe, "{efectivo}");
+        }
+        assert_eq!([0, 1, 2, 3, 4, 5, 9].map(|n| r.niveles_de_descontento(n)), [(1, 1), (1, 1), (1, 2), (2, 2), (2, 3), (3, 3), (3, 3)]);
+        assert_eq!((r.dispersion_minutos, r.reintento_minutos, r.ubicacion.distancia_plaza, r.ubicacion.intentos), (120, 30, 12_000, 20));
+    }
+
+    #[test]
+    fn cada_campamento_de_descontento_resta_5_hasta_30_y_el_objetivo_sin_incidentes_no_los_cuenta() {
+        let r = Reglas::cargar().orden;
+        let p = activas(&[]);
+        let con = |campamentos, alimentario| r.calcular(&Situacion { campamentos, alimentario, ..base(&p) });
+        assert!(con(0, Bien).factores.is_empty());
+        let casos = [(1, -5_000), (3, -15_000), (6, -30_000), (7, -30_000), (40, -30_000)];
+        for (n, puntos) in casos {
+            let c = con(n, Bien);
+            assert_eq!(c.factores, vec![("campamentos".to_string(), puntos)], "{n} campamentos");
+            assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (30_000 + puntos, 30_000 + puntos, 30_000));
+        }
+        // El máximo alimentario también limita el objetivo sin incidentes: con hambruna (−70 y tope −50) es −50, y con los campamentos sigue en −70.
+        let c = con(6, Hambruna);
+        assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-70_000, -70_000, -50_000));
+        // Ambos se acotan a la escala: con todo en contra, −145 y −115 quedan en −100.
+        let con_todo = r.calcular(&Situacion { campamentos: 6, alimentario: Hambruna, politicas: &activas(&["presion_fiscal"]), degradada: true, conquista: true, ..base(&p) });
+        assert_eq!((con_todo.estructural, con_todo.sin_incidentes), (-100_000, -100_000));
+    }
+
     struct SinMundo;
     impl Fuentes for SinMundo {
         fn densidad_parcela(&self, _: u32) -> i64 {
@@ -358,6 +467,7 @@ mod pruebas {
             ocupacion_conquista: false,
             aedas_residentes: 0,
             valor_guarnicion: 0,
+            campamentos: 0,
             cupo_para_recuperar: true,
         }
     }

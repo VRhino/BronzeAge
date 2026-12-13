@@ -287,6 +287,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         ocupacion_conquista: false,
         aedas_residentes: 0,
         valor_guarnicion: 0,
+        campamentos: 0,
         cupo_para_recuperar: true,
     };
     let (nivel_antes, nutricion_antes) = (a.nivel, a.poblacion.nutricion);

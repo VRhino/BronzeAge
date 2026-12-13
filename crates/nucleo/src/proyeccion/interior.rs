@@ -244,6 +244,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         efectivo: orden.efectivo,
         hacia: orden.calculo.objetivo,
         sin_tope_de_comida: orden.calculo.estructural,
+        sin_incidentes: orden.calculo.sin_incidentes,
         estado: tramo.id.clone(),
         factores: orden.calculo.factores.iter().map(|(id, puntos)| pb::FactorDeOrden { id: id.clone(), puntos: *puntos }).collect(),
         guarnicion: orden.calculo.guarnicion,

@@ -499,6 +499,7 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     base.combate.anillos.insert(1, 600_000);
     base.combate.guarniciones.insert(9, GuarnicionDePueblo { escuadra: combate::pueblo::guarnicion_de_serie(&mc(), 12, false, 0), repone_en: Some(7_000) });
     base.combate.destruidos.insert(6, vec![100, 200]);
+    base.combate.descontento.insert(4, nucleo::PlazosDeDescontento { ancla: Some(1_000), reintento_en: Some(2_000), aparece_en: Some(3_000), dispersa_en: Some(4_000) });
     base.combate.encuentros.insert((1, 2), vec![300, 400]);
     base.combate.encuentros.insert((2, 5), vec![500]);
     let bytes = base.serializar();
@@ -519,6 +520,11 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
         ("contador de ids", Box::new(|c| c.siguiente_bandidos = 8)),
         ("reaparición de la plaza", Box::new(|c| c.reaparecen.insert(4, 3_600_001).map(drop).unwrap())),
         ("cita del anillo", Box::new(|c| c.anillos.insert(1, 600_001).map(drop).unwrap())),
+        ("ancla de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().ancla = None)),
+        ("reintento de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().reintento_en = None)),
+        ("cita de aparición de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().aparece_en = None)),
+        ("cita de dispersión de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().dispersa_en = None)),
+        ("plazos de descontento de otra plaza", Box::new(|c| drop(c.descontento.remove(&4)))),
         ("guarnición del pueblo", Box::new(|c| c.guarniciones.get_mut(&9).unwrap().escuadra.cantidad -= 1)),
         ("reposición de la guarnición", Box::new(|c| c.guarniciones.get_mut(&9).unwrap().repone_en = None)),
         ("héroe que destruyó", Box::new(|c| c.destruidos.get_mut(&6).unwrap().push(300))),
@@ -532,13 +538,13 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     }
     // Una carga nueva de la cola va y vuelve.
     let mut con_cola = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
-    for (i, s) in [nucleo::SucesoCombate::BandidosDeLaPlaza, nucleo::SucesoCombate::BandidosDelAnillo, nucleo::SucesoCombate::FinProteccion, nucleo::SucesoCombate::FinOcupacion, nucleo::SucesoCombate::ReponeGuarnicion].into_iter().enumerate() {
+    for (i, s) in [nucleo::SucesoCombate::BandidosDeLaPlaza, nucleo::SucesoCombate::BandidosDelAnillo, nucleo::SucesoCombate::FinProteccion, nucleo::SucesoCombate::FinOcupacion, nucleo::SucesoCombate::ReponeGuarnicion, nucleo::SucesoCombate::DescontentoAparece, nucleo::SucesoCombate::DescontentoDispersa].into_iter().enumerate() {
         con_cola.cola.programar(100 + i as i64, nucleo::PRIO_BANDIDOS, con_cola.generaciones.clave(i as u64 + 1), nucleo::Carga::Combate(s));
     }
     let bytes = con_cola.serializar();
     let otra = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(otra.serializar(), bytes);
-    assert_eq!(otra.cola.len(), 5);
+    assert_eq!(otra.cola.len(), 7);
 }
 
 // ═════════════════════════════ El mundo real ═════════════════════════════

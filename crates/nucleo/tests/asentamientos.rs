@@ -1275,6 +1275,7 @@ fn el_orden_publico_viaja_dentro_de_la_plaza_y_no_desde_fuera() {
     let o = nucleo::proyeccion::interior::asentamiento(&n, id).expect("existe").orden_publico.expect("dentro, el orden viaja");
     let eco = n.economia(id).unwrap();
     assert_eq!((o.efectivo, o.hacia, o.sin_tope_de_comida, o.estado.as_str()), (eco.orden.efectivo, 10_000, 10_000, "normalidad"));
+    assert_eq!(o.sin_incidentes, 10_000, "sin campamentos, igual que hacia");
     assert_eq!(o.factores.iter().map(|f| (f.id.as_str(), f.puntos)).collect::<Vec<_>>(), vec![("politica:presion_fiscal", -20_000)]);
     assert_eq!((o.guarnicion, o.guarnicion_requerida, o.factor_produccion, o.factor_demografico), (eco.orden.calculo.guarnicion, eco.orden.calculo.requerida, 1_000_000, 1_000_000));
     for quien in [Espectador::Heroe(None), Espectador::Heroe(Some(gobernador))] {

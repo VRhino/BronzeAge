@@ -36,7 +36,22 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   "guarnicionMaximo": 30,
   "guarnicionRequerida": [0, 45, 90, 180, 270],
   "conquista": { "minimo": -40, "maximo": 30 },
-  "fundacionales": { "cantidad": 3, "nivel": 1, "radio": 0.6 }
+  "fundacionales": { "cantidad": 3, "nivel": 1, "radio": 0.6 },
+  "descontento": {
+    "tramos": [
+      { "desde": -10, "intervaloMinutos": 0, "tope": 0 },
+      { "desde": -25, "intervaloMinutos": 240, "tope": 1 },
+      { "desde": -40, "intervaloMinutos": 120, "tope": 2 },
+      { "desde": -70, "intervaloMinutos": 60, "tope": 4 },
+      { "desde": -100, "intervaloMinutos": 30, "tope": 6 }
+    ],
+    "nivelesPorNivelDePlaza": [[1, 1], [1, 2], [2, 2], [2, 3], [3, 3]],
+    "dispersionMinutos": 120,
+    "reintentoMinutos": 30,
+    "puntosPorCampamento": -5,
+    "puntosMaximo": -30,
+    "ubicacion": { "distanciaPlaza": 12, "caminoMin": 3, "caminoMax": 6, "intentos": 20, "corona": 12 }
+  }
 }
 ```
 <!-- /parametros -->
@@ -44,6 +59,8 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 `guarnicionRequerida` va por nivel de plaza (1 a 5); 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
 
 `fundacionales`: al fundar de verdad la plaza recibe `cantidad` campamentos de bandidos del `nivel` dado dentro de su zona, uno por sector, a `radio` (fracción) del radio de la zona; combatibles desde el inicio y sin reaparecer.
+
+`descontento`: los campamentos que aparecen dentro de la zona por el orden bajo. `tramos` va de mejor a peor y cada uno empieza en su `desde` (el efectivo en él o por encima): `intervaloMinutos` entre apariciones y `tope` de vivos de la plaza (0 = no hay). `nivelesPorNivelDePlaza` da el mínimo y el máximo del nivel del campamento por nivel de plaza (tirada igual entre los dos). Al bajar el tope se dispersa uno cada `dispersionMinutos` (el más antiguo que no esté en batalla; con tope 0, todos a la vez), sin botín y con `bandidos.campamento_disperso`; sin sitio válido se reintenta a los `reintentoMinutos`. Factor `campamentos` del medidor: `puntosPorCampamento` por campamento de descontento vivo, hasta `puntosMaximo` (los fundacionales no cuentan). `ubicacion`: a `distanciaPlaza` o más de la plaza, a entre `caminoMin` y `caminoMax` de un camino o ruta de acarreo (hasta `intentos` tiradas) o, sin caminos, en una corona de `corona` de ancho al borde de la zona.
 
 ## 1. El medidor
 
@@ -63,6 +80,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 | `aedas` | `aedaResidente` por Aeda residente, hasta `aedasMaximo` | |
 | `guarnicion` | `guarnicionMaximo × min(G, requerida) ÷ requerida` | G = Σ Liderazgo de la escuadra × vivos ÷ tamaño completo sobre la guarnición **de la plaza** (no pueblos, aldeas ni avanzadas); la tropa prestada por mercenarios no cuenta; `requerida` según el nivel de la plaza (nivel 1: sin bonus) |
 | `abundancia` | `abundanciaSostenida` | `abundanciaMinutos` seguidos en estado alimentario `bien` (se pierde al salir de `bien`) |
+| `campamentos` | `descontento.puntosPorCampamento` por campamento, hasta `descontento.puntosMaximo` | campamentos de bandidos de **descontento** vivos de la plaza (los fundacionales y los exteriores no cuentan) |
 
 Una política solo puede estar activa una vez por plaza, la active el cargo que la active (Economia_Construccion §12).
 
@@ -77,7 +95,7 @@ Al conquistar una plaza su efectivo queda entre `conquista.minimo` y `conquista.
 
 ## 5. Quién lo ve y avisos
 
-- `Asentamiento.orden_publico` (campo 85, contrato 0.65.0) es dato **interior**: efectivo, hacia dónde va, la suma sin el tope de comida, el estado, los factores que no valen 0, G y la requerida, y los dos factores del estado. Desde fuera no viaja nada del orden.
+- `Asentamiento.orden_publico` (campo 85, contrato 0.65.0) es dato **interior**: efectivo, hacia dónde va, la suma sin el tope de comida, lo que valdría «hacia» sin los campamentos (`sin_incidentes`), el estado, los factores que no valen 0, G y la requerida, y los dos factores del estado. Desde fuera no viaja nada del orden.
 - Al cambiar de estado en el paso de la plaza se emite `orden.tramo_cambio` con `plaza`, `antes` y `ahora` (índice en `estados`, 0 = prosperidad … 7 = colapso), por la plaza y a sus cargos aunque estén fuera.
 - La foto (`BAN84`) guarda el efectivo, los minutos de abundancia, el último cálculo y `conquistada_hasta`.
 

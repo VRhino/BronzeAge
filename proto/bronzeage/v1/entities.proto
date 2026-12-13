@@ -1271,9 +1271,10 @@ message OrdenPublico {
   int64 guarnicion_requerida = 7;        // la que pide el nivel de la plaza (0 = nivel 1, sin bonus)
   int64 factor_produccion = 8;           // ppm del tramo
   int64 factor_demografico = 9;          // ppm del tramo
+  sint64 sin_incidentes = 10;            // lo que valdría `hacia` sin los factores de incidentes (los campamentos de descontento): «sin incidentes sería X»
 }
 
-// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion` o `abundancia`.
+// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia` o `campamentos` (−5 por campamento de descontento vivo, hasta −30).
 message FactorDeOrden {
   string id = 1;
   sint64 puntos = 2;                     // milésimas con signo
