@@ -188,6 +188,12 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             w.punto(punto);
             w.bool(recuperacion);
         }
+        Contexto::Retoma { asentamiento, nivel_plaza, punto } => {
+            w.u8(10);
+            w.u32(asentamiento);
+            w.u32(nivel_plaza);
+            w.punto(punto);
+        }
         Contexto::Avanzada { avanzada, etapa, punto } => {
             w.u8(5);
             w.u64(avanzada);
@@ -258,6 +264,7 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
             };
             Contexto::ContraRebeldes { estructura, nivel: r.u32()?, nivel_plaza: r.u32()?, gravedad: r.u8()?, punto: r.punto()?, recuperacion: r.bool()? }
         }
+        10 => Contexto::Retoma { asentamiento: r.u32()?, nivel_plaza: r.u32()?, punto: r.punto()? },
         _ => return Err(ErrorFormato("contexto de batalla desconocido")),
     })
 }

@@ -177,6 +177,7 @@ fn contexto_del_hecho(ev: &EventoNucleo) -> Option<Contexto> {
                 Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto, recuperacion: dato("recuperacion")? == 1 }
             }
         }
+        10 => Contexto::Retoma { asentamiento: u32::try_from(dato("plaza")?).ok()?, nivel_plaza: dato("nivelPlaza")?.try_into().ok()?, punto },
         _ => Contexto::Avanzada { avanzada: dato("avanzada")? as u64, etapa: *asentamiento::avanzadas::Etapa::TODAS.get(usize::try_from(dato("etapa")?).ok()?)?, punto },
     })
 }

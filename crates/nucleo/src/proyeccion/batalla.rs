@@ -177,6 +177,7 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
             let (pueblo_id, avanzada_id, tipo) = ocupable(*estructura);
             Tipo::ContraRebeldes(pb::ContextoContraRebeldes { pueblo_id, avanzada_id, tipo: tipo as i32, nivel: *nivel, nivel_plaza: *nivel_plaza, gravedad: u32::from(*gravedad), punto: Some(punto(*p)), recuperacion: *recuperacion })
         }
+        Contexto::Retoma { asentamiento, nivel_plaza, punto: p } => Tipo::Retoma(pb::ContextoRetoma { asentamiento_id: ids::asentamiento(u64::from(*asentamiento)), nivel_plaza: *nivel_plaza, punto: Some(punto(*p)) }),
         Contexto::Avanzada { avanzada, etapa, punto: p } => Tipo::Avanzada(pb::ContextoAvanzada { avanzada_id: ids::avanzada(*avanzada), etapa: etapa.indice() as u32 + 1, punto: Some(punto(*p)) }),
     };
     pb::ContextoEstrategico { tipo: Some(tipo) }

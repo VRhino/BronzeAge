@@ -791,3 +791,204 @@ fn un_enemigo_que_ataca_una_atalaya_ocupada_en_unity_abre_la_batalla_sin_convoca
     let l = e.hechos("orden.liberada");
     assert_eq!((l.len(), dato(&l[0], "tipo"), dato(&l[0], "causa")), (1, 2, 3));
 }
+
+// ───────────────────────────── La retoma de una plaza tomada (Orden_Publico §11.4) ─────────────────────────────
+
+impl Esc {
+    /// La plaza queda tomada con ese `nivel_reservado` (el operativo es 1) y sin protección, como estaría al perder un levantamiento.
+    fn tomar_la_plaza(&mut self, m: &M, nivel_reservado: u32) {
+        let plaza = self.plaza;
+        let (n, dir) = retocado(m, &self.n, |e| {
+            let a = e.asentamientos.get_mut(&plaza).unwrap();
+            a.economia.tomada = Some(asentamiento::asentamiento::Tomada { desde: 0, suelo_poblacion: 0, nivel_reservado });
+            a.protegida_hasta = None;
+        });
+        (self.n, self._dir) = (n, dir);
+    }
+
+    fn tomada(&self) -> bool {
+        self.n.estado().asentamientos[&self.plaza].economia.tomada.is_some()
+    }
+
+    fn retomar(&mut self, cuenta: &str, heroe: u64) -> crate::Respuesta {
+        let plaza = self.plaza;
+        self.recuperar(cuenta, heroe, ObjetivoAtaque::Asentamiento(plaza))
+    }
+
+    /// Los rebeldes de una plaza pesan `plaza_por_nivel` (milésimas) por nivel.
+    fn con_poder_de_plaza(&mut self, plaza_por_nivel: Mil) {
+        Arc::make_mut(&mut self.n.estado.reglas.economia.datos).orden.rebeldes.plaza_por_nivel = plaza_por_nivel;
+    }
+}
+
+/// «Retomar» se rechaza con una plaza que no está tomada, de otra Facción o con otra batalla encima (un asedio enemigo), y un enemigo que ataca una plaza tomada abre el asedio de siempre.
+#[test]
+fn retomar_se_rechaza_si_no_esta_tomada_no_es_tuya_o_esta_en_batalla_y_un_enemigo_la_asedia_como_siempre() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    let (plaza, p) = (e.plaza, e.n.estado().asentamientos[&e.plaza].posicion);
+    let (h, _) = e.heroe_con_milicia("bea");
+    assert_eq!(codigo(&e.retomar("bea", h)), rechazos::ORDEN_NO_TOMADA);
+    e.tomar_la_plaza(m, 1);
+    let (h, _) = e.heroe_con_milicia("bea");
+    let (ajeno, _) = e.heroe_en("dan", 2, Punto::new(p.x + 3_000, p.y));
+    assert_eq!(codigo(&e.retomar("dan", ajeno)), rechazos::ORDEN_NO_ES_TUYA);
+    let (lejos, _) = e.heroe_en("eva", 1, Punto::new(p.x + 90_000, p.y));
+    assert_eq!(codigo(&e.retomar("eva", lejos)), rechazos::COMBATE_LEJOS);
+    assert_eq!(e.n.batallas().count(), 0, "nada de eso abrió una batalla");
+    // Un enemigo asedia la plaza tomada con las reglas normales de asedio.
+    let r = e.ord("dan", Comando::Atacar { heroe: ajeno, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
+    assert!(r.aceptada(), "{r:?}");
+    let b = e.n.batalla(e.batalla()).unwrap();
+    assert_eq!((&b.ticket.contexto, b.bloqueo.asentamiento), (&Contexto::Asedio { asentamiento: plaza as u32 }, Some(plaza as u32)));
+    // Con la plaza en esa batalla, no se retoma.
+    assert_eq!(codigo(&e.retomar("bea", h)), rechazos::BATALLA_BLOQUEADO);
+}
+
+/// La convocatoria: 30 s, capacidad de asedio, el contexto con el nivel fijado al quedar tomada (no el operativo), la plaza reservada, el aviso a la dueña; se unen como atacantes los de la dueña y no otros, y solo quien la lanzó la
+/// cancela; la foto vuelve igual.
+#[test]
+fn retomar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_la_cancela() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    let (plaza, p) = (e.plaza, e.n.estado().asentamientos[&e.plaza].posicion);
+    e.tomar_la_plaza(m, 3);
+    assert_eq!(e.n.estado().asentamientos[&plaza].economia.nivel, 1, "el operativo es otro");
+    let (h, _) = e.heroe_con_milicia("bea");
+    let t0 = e.n.ahora();
+    assert!(e.retomar("bea", h).aceptada());
+    let id = e.batalla();
+    let b = e.n.batalla(id).unwrap();
+    assert_eq!(b.ticket.contexto, Contexto::Retoma { asentamiento: plaza as u32, nivel_plaza: 3, punto: p });
+    assert_eq!((b.convocatoria_hasta, b.bloqueo.asentamiento, b.iniciada_por, b.ticket.atacante.faccion, b.ticket.defensor.faccion), (Some(t0 + 30_000), Some(plaza as u32), h, Some(1), None));
+    assert_eq!((b.ticket.defensor.participantes.len(), b.ticket.defensor.sin_heroe.len()), (0, 0), "los rebeldes los compone el servidor de batalla");
+    let cr = &e.n.estado().reglas.economia.combate;
+    assert_eq!((b.ticket.contexto.capacidad(cr), b.ticket.contexto.duracion(cr)), (cr.batalla.capacidad_asedio, cr.batalla.duracion_asedio));
+    let av = e.hechos("orden.retoma_convocada");
+    assert_eq!((av.len(), dato(&av[0], "plaza"), dato(&av[0], "batalla"), dato(&av[0], "heroe"), dato(&av[0], "empiezaEn"), av[0].facciones.clone()), (1, plaza as i64, id as i64, h as i64, t0 + 30_000, vec![1]));
+    let abierta = e.hechos("batalla.abierta");
+    assert_eq!((dato(&abierta[0], "contexto"), dato(&abierta[0], "plaza"), dato(&abierta[0], "nivelPlaza")), (10, plaza as i64, 3));
+    e.foto(m);
+    // Se une otro héroe de la dueña, como atacante; uno de otra Facción no, y nadie defiende a los rebeldes.
+    let (otro, _) = e.heroe_en("fer", 1, Punto::new(p.x + 3_000, p.y));
+    assert_eq!(codigo(&unirse_como(&mut e, "fer", otro, id, Some(Lado::Defensor))), rechazos::BATALLA_LADO_DISTINTO);
+    assert!(unirse(&mut e, "fer", otro, id).aceptada());
+    assert_eq!(e.n.batalla(id).unwrap().lado_de(otro), Some(Lado::Atacante));
+    let (ajeno, _) = e.heroe_en("dan", 2, Punto::new(p.x + 3_000, p.y));
+    assert!(!unirse(&mut e, "dan", ajeno, id).aceptada());
+    e.foto(m);
+    // Solo quien la lanzó la cancela; la plaza sigue tomada y vuelve a quedar libre de batalla.
+    assert_eq!(codigo(&e.ord("fer", Comando::CancelarBatalla { heroe: otro, batalla: id })), rechazos::BATALLA_NO_PUEDE_CANCELAR);
+    assert!(e.ord("bea", Comando::CancelarBatalla { heroe: h, batalla: id }).aceptada());
+    assert_eq!((e.n.batalla(id).unwrap().estado, e.n.bloqueos().asentamientos.len(), e.tomada()), (EstadoBatalla::Cancelada, 0, true));
+}
+
+/// Con números gana: la plaza deja de estar tomada (`orden.plaza_retomada`), con el 5 % de bajas, solo experiencia (ni monedas ni chatarra) y sin heridos.
+#[test]
+fn retomar_con_numeros_si_ganan_la_plaza_deja_de_estar_tomada_con_solo_experiencia() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    let plaza = e.plaza;
+    e.tomar_la_plaza(m, 1);
+    e.con_poder_de_plaza(VENCIBLES);
+    let (h, s) = e.heroe_con_milicia("bea");
+    let (monedas, xp, xp_escuadra, almacen) = (e.n.heroe(h).unwrap().heroe.monedas, e.n.heroe(h).unwrap().heroe.experiencia, e.escuadra(h, s).experiencia, e.n.estado().asentamientos[&plaza].economia.almacen.clone());
+    let t0 = e.n.ahora();
+    assert!(e.retomar("bea", h).aceptada());
+    let id = e.batalla();
+    e.n.avanzar_hasta(t0 + 29_000);
+    assert!(e.tomada() && e.n.batalla(id).unwrap().estado == EstadoBatalla::Convocando, "aún en la convocatoria");
+    e.n.avanzar_hasta(t0 + 31_000);
+    assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Aplicada);
+    assert!(!e.tomada(), "retomada");
+    assert_eq!((e.hechos("orden.plaza_retomada").len(), e.hechos("orden.retoma_fallida").len()), (1, 0));
+    let (s, hn) = (e.escuadra(h, s), e.n.heroe(h).unwrap());
+    assert!(s.cantidad < 25 && s.cantidad >= 25 - 3, "bajas del 5 %: {}", s.cantidad);
+    assert!(hn.heroe.experiencia > xp && s.experiencia > xp_escuadra, "con experiencia");
+    assert_eq!(hn.heroe.monedas, monedas, "sin monedas");
+    assert!(!hn.heroe.esta_herido(e.n.ahora()));
+    assert_eq!(e.n.estado().asentamientos[&plaza].economia.almacen, almacen, "sin chatarra");
+    assert_eq!(e.n.bloqueos().asentamientos.len(), 0);
+    e.foto(m);
+}
+
+/// Pierden los atacantes: sigue tomada, con el 25 % de bajas, sin heridos y con el aviso; se puede repetir enseguida.
+#[test]
+fn retomar_con_numeros_si_pierden_sigue_tomada_sin_heridos_y_se_puede_repetir() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    let plaza = e.plaza;
+    e.tomar_la_plaza(m, 1);
+    e.con_poder_de_plaza(INVENCIBLES);
+    let (h, s) = e.heroe_con_milicia("bea");
+    let t0 = e.n.ahora();
+    assert!(e.retomar("bea", h).aceptada());
+    e.n.avanzar_hasta(t0 + 31_000);
+    assert!(e.tomada(), "sigue tomada");
+    assert_eq!(e.escuadra(h, s).cantidad, 25 - 6, "25 % de bajas");
+    assert!(!e.n.heroe(h).unwrap().heroe.esta_herido(e.n.ahora()), "sin heridos");
+    let f = e.hechos("orden.retoma_fallida");
+    assert_eq!((f.len(), dato(&f[0], "plaza"), e.hechos("orden.plaza_retomada").len()), (1, plaza as i64, 0));
+    assert_eq!(e.n.bloqueos().asentamientos.len(), 0);
+    assert!(e.retomar("bea", h).aceptada(), "se repite enseguida");
+}
+
+/// La fuerza de los rebeldes es `plaza_por_nivel` por el nivel fijado al quedar tomada, no el operativo: con la mitad del poder de los atacantes por nivel, un nivel fijado de 1 se vence y uno de 3 no, aunque el
+/// operativo sea 1 en los dos.
+#[test]
+fn la_fuerza_de_los_rebeldes_en_la_retoma_usa_el_nivel_fijado_al_quedar_tomada() {
+    let m = con_mundo!();
+    for (reservado, gana) in [(1, true), (3, false)] {
+        let mut e = montar(m, false);
+        e.tomar_la_plaza(m, reservado);
+        let (h, s) = e.heroe_con_milicia("bea");
+        let poder = combate::resolucion::poder_de_bando(&e.n.estado().reglas.economia.combate, &[e.escuadra(h, s)], 1);
+        e.con_poder_de_plaza(poder / 2);
+        let t0 = e.n.ahora();
+        assert!(e.retomar("bea", h).aceptada());
+        e.n.avanzar_hasta(t0 + 31_000);
+        assert_eq!(!e.tomada(), gana, "nivel fijado {reservado}");
+    }
+}
+
+/// Con servidores de batalla se juega en Unity: si se agota el tiempo gana el defensor; si pierden los atacantes no quedan heridos aunque Unity los dé por derrotados; si ganan, la plaza se retoma con solo experiencia.
+#[test]
+fn retomar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decide_sin_heridos() {
+    let m = con_mundo!();
+    let mut e = montar(m, true);
+    let plaza = e.plaza;
+    e.tomar_la_plaza(m, 1);
+    let (h, _) = e.heroe_con_milicia("bea");
+    let t0 = e.n.ahora();
+    assert!(e.retomar("bea", h).aceptada());
+    let id = e.batalla();
+    e.n.avanzar_hasta(t0 + 31_000);
+    assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Convocando, "con héroe y servidores, la partida sigue en Unity");
+    e.foto(m);
+    let expira = e.n.batalla(id).unwrap().expira_en;
+    e.n.avanzar_hasta(expira + 1_000);
+    assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Aplicada);
+    assert!(e.tomada(), "gana el defensor");
+    assert_eq!(e.hechos("orden.retoma_fallida").len(), 1);
+    // Pierden en Unity: sigue tomada y el héroe, derrotado, no queda herido.
+    let t1 = e.n.ahora();
+    assert!(e.retomar("bea", h).aceptada());
+    let id = e.batalla_abierta();
+    e.n.avanzar_hasta(t1 + 31_000);
+    e.jugar(id, Lado::Defensor, 4);
+    assert!(e.tomada());
+    assert!(!e.n.heroe(h).unwrap().heroe.esta_herido(e.n.ahora()), "se puede repetir");
+    assert_eq!(e.hechos("orden.retoma_fallida").len(), 2);
+    // Ganan: retomada, solo experiencia.
+    let (monedas, xp, almacen) = (e.n.heroe(h).unwrap().heroe.monedas, e.n.heroe(h).unwrap().heroe.experiencia, e.n.estado().asentamientos[&plaza].economia.almacen.clone());
+    let t2 = e.n.ahora();
+    assert!(e.retomar("bea", h).aceptada());
+    let id = e.batalla_abierta();
+    e.n.avanzar_hasta(t2 + 31_000);
+    e.jugar(id, Lado::Atacante, 2);
+    assert!(!e.tomada());
+    let hn = e.n.heroe(h).unwrap();
+    assert_eq!((hn.heroe.monedas, hn.heroe.experiencia > xp, e.n.estado().asentamientos[&plaza].economia.almacen == almacen), (monedas, true, true), "solo experiencia");
+    assert_eq!(e.hechos("orden.plaza_retomada").len(), 1);
+    e.foto(m);
+}

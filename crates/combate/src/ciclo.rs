@@ -61,12 +61,15 @@ pub enum Contexto {
     /// La lucha contra los rebeldes de una estructura ocupada (Orden_Publico §10, 2026-12-13): atacan héroes de la Facción dueña y sus aliadas (`recuperacion`, «Recuperar») o de un enemigo suyo; defienden
     /// los rebeldes, sin héroes ni escuadras (los compone Conquest con la `gravedad` fijada al ocupar). `nivel` es el de la estructura al abrir y `nivel_plaza` el fijado al ocuparla.
     ContraRebeldes { estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto, recuperacion: bool },
+    /// La retoma de una plaza tomada (Orden_Publico §11.4, 2026-12-13): la lanza un héroe de la Facción dueña con su ejército a la puerta; atacan héroes de la dueña y sus aliadas; defienden los rebeldes, sin héroes ni
+    /// escuadras (los compone Conquest). `nivel_plaza` es el fijado al quedar tomada. Con capacidad y duración de asedio y convocatoria.
+    Retoma { asentamiento: AsentamientoId, nivel_plaza: u32, punto: Punto },
 }
 
 impl Contexto {
-    /// Un asedio y una avanzada (que se juega como asedio) admiten 15 héroes por bando y duran 30 minutos; el resto, 5 y 15.
+    /// Un asedio, una avanzada (que se juega como asedio) y la retoma de una plaza tomada admiten 15 héroes por bando y duran 30 minutos; el resto, 5 y 15.
     fn es_de_asedio(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Retoma { .. })
     }
 
     pub fn capacidad(&self, r: &Reglas) -> usize {
@@ -86,10 +89,10 @@ impl Contexto {
         }
     }
 
-    /// Solo un asedio, el saqueo de una caravana, el intento de ocupación y «Recuperar» tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
+    /// Solo un asedio, el saqueo de una caravana, el intento de ocupación, «Recuperar» y la retoma tienen convocatoria; los demás salen hacia Unity al abrirse. Una avanzada se juega como un asedio en capacidad y duración, pero sin
     /// convocatoria (decisión del autor, 2026-10-22).
     pub fn tiene_convocatoria(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { recuperacion: true, .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { recuperacion: true, .. } | Contexto::Retoma { .. })
     }
 }
 
