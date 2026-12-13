@@ -77,7 +77,7 @@ impl Nucleo {
     // ───────────────────────────── Consultas ─────────────────────────────
 
     /// La plaza donde reside `heroe`, si reside en una.
-    pub(in crate::nucleo) fn plaza_de_residencia(&self, heroe: u64) -> Option<u64> {
+    pub(super) fn plaza_de_residencia(&self, heroe: u64) -> Option<u64> {
         match self.heroe(heroe)?.heroe.residencia {
             Some(Residencia::Asentamiento(a)) => Some(u64::from(a)),
             _ => None,

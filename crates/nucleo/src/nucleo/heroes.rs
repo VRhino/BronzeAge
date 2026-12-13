@@ -605,8 +605,8 @@ impl Nucleo {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
         // Los reclutas salen de la población de su residencia: de una plaza tomada no sale nadie.
-        if let Some(residencia) = self.plaza_de_residencia(heroe) {
-            self.rechazar_si_tomada(p, residencia)?;
+        if let Some(Residencia::Asentamiento(a)) = self.heroe(heroe).expect("autorizado").heroe.residencia {
+            self.rechazar_si_tomada(p, u64::from(a))?;
         }
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
