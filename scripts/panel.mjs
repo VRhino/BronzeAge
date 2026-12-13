@@ -343,6 +343,15 @@ async function arrancarConquest(duracion, mentira = false) {
   } finally { conquest.esperando = false; conquest.fase = null; }
 }
 
+// Al crear o activar una partida con batallas, también las batallas (Conquest o el navegador, como «Jugar»), no solo el servidor (2026-12-13: con solo el
+// servidor, la batalla se abría y nadie la recogía).
+// El lanzador de la partida de antes se para: podía ir con el otro servidor de batallas.
+async function arrancarBatallas() {
+  const l = 'bronzeage-lanzador';
+  if (procesos[l]?.hijo) { const p = procesos[l]; parar(l); await p.fin; }
+  if (servidorBatallas()) await arrancarConquest(null, !!avisoBatallas());
+}
+
 // Lo que escucha distinto con la red abierta: si arrancó con la red de antes, «Aplicar» y «Jugar» lo reinician.
 const CON_RED = ['bronzeage-servidor', 'bronzeage-lanzador', 'bronzeage-cliente-jugador'];
 // «Aplicar» de la red: vuelve a arrancar el servidor, el lanzador y el cliente web que estén en marcha, para que tomen la red de ahora (el lanzador, como estaba: con Conquest o de mentira).
@@ -744,7 +753,7 @@ async function apiPartidas(metodo, partes, cuerpo) {
     mkdirSync(path.join(PARTIDAS, n), { recursive: true });
     writeFileSync(path.join(PARTIDAS, n, 'partida.json'), JSON.stringify({ nombre: n, semilla, mundo: elegido.archivo, batallas_en_unity: cuerpo?.batallas_en_unity === true,
       ...(cuerpo?.batallas_en_unity === true ? { servidor_batallas: cuerpo?.servidor_batallas === 'navegador' ? 'navegador' : 'conquest' } : {}), creada_ms: Date.now() }, null, 2));
-    if (cuerpo?.activar !== false) { await pararServidor(); ponerActual(n); arrancar(servidor()); }
+    if (cuerpo?.activar !== false) { await pararServidor(); ponerActual(n); arrancar(servidor()); void arrancarBatallas(); }
     return [201, { ...infoPartida(n), ...arranque() }];
   }
   if (!nombresDePartida().includes(nombre)) return [404, { error: 'no_encontrada', mensaje: `no hay partida ${nombre}` }];
@@ -780,7 +789,7 @@ async function apiPartidas(metodo, partes, cuerpo) {
     return [201, { respaldo: r, ...(seguia ? arranque() : { arrancado: false, aviso: null }) }];
   }
   if (accion === 'activar') {
-    await pararServidor(); ponerActual(nombre); arrancar(servidor());
+    await pararServidor(); ponerActual(nombre); arrancar(servidor()); void arrancarBatallas();
     return [200, { ...infoPartida(nombre), ...arranque() }];
   }
   if (accion === 'restaurar') {
