@@ -727,7 +727,7 @@ fn recuperar_una_atalaya_ocupada() {
     e.n.avanzar_hasta(t0 + 31_000);
     assert_eq!(e.incidente_atalaya(), None);
     let l = e.hechos("orden.liberada");
-    assert_eq!((dato(&l[0], "plaza"), dato(&l[0], "tipo"), dato(&l[0], "causa")), (plaza as i64, 1, 3));
+    assert_eq!((dato(&l[0], "plaza"), dato(&l[0], "tipo"), dato(&l[0], "causa")), (plaza as i64, 2, 3));
 }
 
 /// Un enemigo de la dueña que ataca el pueblo ocupado no lo saquea: lucha contra los rebeldes con números al instante y, si vence, solo lo libera, sin botín y con solo experiencia. Si pierde, sigue ocupado.
@@ -789,5 +789,5 @@ fn un_enemigo_que_ataca_una_atalaya_ocupada_en_unity_abre_la_batalla_sin_convoca
     let (madre, v) = e.n.avanzada(atalaya).unwrap();
     assert!(madre == Some(plaza) && v.operativa(), "ni cae ni se destruye, y vuelve a su dueña");
     let l = e.hechos("orden.liberada");
-    assert_eq!((l.len(), dato(&l[0], "tipo"), dato(&l[0], "causa")), (1, 1, 3));
+    assert_eq!((l.len(), dato(&l[0], "tipo"), dato(&l[0], "causa")), (1, 2, 3));
 }
