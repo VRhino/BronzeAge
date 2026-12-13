@@ -616,7 +616,7 @@ impl Nucleo {
     }
 
     /// La retoma de la plaza tomada `plaza` por el ejército `columna` de `heroe` (Orden_Publico §11.4): defienden los rebeldes, sin escuadras ni héroes (los compone el servidor de batalla con el nivel fijado al quedar
-    /// tomada); quien la lanza la cancela durante la convocatoria. La plaza queda reservada hasta el final.
+    /// tomada, tras las murallas de la plaza, que viaja congelada); quien la lanza la cancela durante la convocatoria. La plaza queda reservada hasta el final.
     pub(super) fn apertura_de_retoma(&self, t: Instante, heroe: u64, columna: u64, plaza: u64, nivel_plaza: u32, punto: Punto) -> Apertura {
         Apertura {
             contexto: Contexto::Retoma { asentamiento: plaza as u32, nivel_plaza, punto },
@@ -625,7 +625,7 @@ impl Nucleo {
             atacante: self.bando_de_columna(columna, t),
             defensor: BandoDeTicket::nuevo(None, vec![], vec![]),
             bloqueo: Bloqueo { ejercitos: vec![columna], asentamiento: Some(plaza as u32), ..Default::default() },
-            plaza: None,
+            plaza: Some(self.plaza_congelada(plaza)),
         }
     }
 

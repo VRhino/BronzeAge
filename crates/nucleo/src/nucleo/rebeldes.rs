@@ -287,6 +287,8 @@ impl Nucleo {
         let (madre, faccion, punto, huella, destino) = match meta {
             Ok(estructura) => {
                 let o = self.ocupada(estructura).ok_or_else(|| rechazo(rechazos::ORDEN_NO_OCUPADA, "esa estructura no está ocupada por los rebeldes"))?;
+                // Las ocupaciones de una plaza tomada quedan congeladas: se liberan al retomarla, no una a una (Orden_Publico §11.4).
+                self.rechazar_si_tomada(p, o.madre)?;
                 (o.madre, self.estado.asentamientos[&o.madre].faccion, o.punto, o.huella, Destino::Estructura(estructura, o))
             }
             Err(plaza) => {

@@ -102,6 +102,9 @@ impl Nucleo {
         if !self.estado.asentamientos.get(&plaza).is_some_and(|a| Some(a.faccion) == h.faccion) || !self.tiene_taberna_activa(plaza) {
             return Err(fuera_de_la_puerta());
         }
+        if self.es_tomada(plaza) {
+            return Err(Respuesta::rechazo(rechazos::ORDEN_PLAZA_TOMADA, "la plaza está tomada por los rebeldes: su taberna no contrata", v));
+        }
         if !self.campamentos_de_la_region(plaza).contains(&campamento) {
             return Err(Respuesta::rechazo(rechazos::MERCENARIO_FUERA_DE_LA_REGION, "ese campamento no cae en la región de la plaza", v));
         }

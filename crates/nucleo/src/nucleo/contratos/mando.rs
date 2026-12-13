@@ -77,7 +77,7 @@ impl Nucleo {
     // ───────────────────────────── Consultas ─────────────────────────────
 
     /// La plaza donde reside `heroe`, si reside en una.
-    pub(super) fn plaza_de_residencia(&self, heroe: u64) -> Option<u64> {
+    pub(in crate::nucleo) fn plaza_de_residencia(&self, heroe: u64) -> Option<u64> {
         match self.heroe(heroe)?.heroe.residencia {
             Some(Residencia::Asentamiento(a)) => Some(u64::from(a)),
             _ => None,
@@ -213,6 +213,10 @@ impl Nucleo {
                 nombra(codigo, mensaje)
             };
             let c = self.estado.contratos.contratos.get(&m).filter(|c| c.lo_paga(heroe, faccion)).ok_or_else(|| nombra(MERCENARIO_SIN_CONTRATO, "no tiene un contrato vigente contigo ni con tu Facción"))?;
+            // Los de una plaza tomada se quedan en ella y la defienden: no reciben órdenes (Orden_Publico §10.4).
+            if let Ambito::Plaza(suya) = c.ambito {
+                self.rechazar_si_tomada(p, suya)?;
+            }
             let s = situacion.as_ref().ok_or_else(|| nombra(MERCENARIO_OBJETIVO_INVALIDO, "el objetivo no existe"))?;
             // A quien va en un Séquito, también al cedido, solo le ordena su comandante; a los demás, un cargo (y a un cedido, ninguno le alcanza).
             let puesto = if c.comandante() == Some(heroe) {

@@ -821,6 +821,22 @@ impl Esc {
     }
 }
 
+/// Las ocupaciones de una plaza tomada quedan congeladas (se liberan al retomarla, no una a una) y a sus obras de fuera no se les lleva material.
+#[test]
+fn en_una_plaza_tomada_no_se_recupera_una_estructura_ocupada_ni_se_entrega_material_a_sus_obras() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    e.ocupar_la_aldea();
+    let (aldea, atalaya) = (e.aldea, e.atalaya);
+    e.tomar_la_plaza(m, 1);
+    let (h, _) = e.heroe_con_milicia("bea");
+    let ejercito = e.n.estado().ejercito_de_heroe(h).unwrap();
+    assert_eq!(codigo(&e.recuperar("bea", h, ObjetivoAtaque::Pueblo(aldea))), rechazos::ORDEN_PLAZA_TOMADA);
+    assert_eq!(codigo(&e.ord("bea", Comando::EntregarMateriales { ejercito, pueblo: aldea })), rechazos::ORDEN_PLAZA_TOMADA);
+    assert_eq!(codigo(&e.ord("bea", Comando::EntregarMaterialesAAvanzada { ejercito, avanzada: atalaya })), rechazos::ORDEN_PLAZA_TOMADA);
+    assert_eq!(e.n.batallas().count(), 0);
+}
+
 /// «Retomar» se rechaza con una plaza que no está tomada, de otra Facción o con otra batalla encima (un asedio enemigo), y un enemigo que ataca una plaza tomada abre el asedio de siempre.
 #[test]
 fn retomar_se_rechaza_si_no_esta_tomada_no_es_tuya_o_esta_en_batalla_y_un_enemigo_la_asedia_como_siempre() {
@@ -862,6 +878,7 @@ fn retomar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_la
     assert_eq!(b.ticket.contexto, Contexto::Retoma { asentamiento: plaza as u32, nivel_plaza: 3, punto: p });
     assert_eq!((b.convocatoria_hasta, b.bloqueo.asentamiento, b.iniciada_por, b.ticket.atacante.faccion, b.ticket.defensor.faccion), (Some(t0 + 30_000), Some(plaza as u32), h, Some(1), None));
     assert_eq!((b.ticket.defensor.participantes.len(), b.ticket.defensor.sin_heroe.len()), (0, 0), "los rebeldes los compone el servidor de batalla");
+    assert!(b.ticket.plaza.is_some(), "el asalto se monta con las murallas de la plaza");
     let cr = &e.n.estado().reglas.economia.combate;
     assert_eq!((b.ticket.contexto.capacidad(cr), b.ticket.contexto.duracion(cr)), (cr.batalla.capacidad_asedio, cr.batalla.duracion_asedio));
     let av = e.hechos("orden.retoma_convocada");

@@ -47,8 +47,8 @@ impl Nucleo {
         let l = ro.levantamiento;
         let (efectivo, protegida) = (a.economia.orden.efectivo, combate::conquista::esta_protegida(a.protegida_hasta, t));
         let (faccion, punto, en_colapso) = (a.faccion, a.posicion, ro.estado(efectivo).id == "colapso");
+        let Some(antes) = self.estado.combate.levantamientos.get(&plaza).cloned().or_else(|| en_colapso.then(PlazosDeLevantamiento::default)) else { return };
         let campamentos = self.descontentos_de(plaza).count() as u32;
-        let antes = self.estado.combate.levantamientos.get(&plaza).cloned().unwrap_or_default();
         let mut d = antes.clone();
         d.en_calma_hasta = d.en_calma_hasta.filter(|&h| t < h);
         d.convoca_en = (en_colapso && d.batalla_en.is_none()).then(|| d.convoca_en.unwrap_or(t + l.colapso));
@@ -56,11 +56,11 @@ impl Nucleo {
         if d.batalla_en.is_some() {
             if !self.batalla_de_levantamiento(plaza) && (efectivo >= l.cancela_desde || campamentos < l.cancela_con_menos_de) {
                 d.batalla_en = None;
-                aviso = Some((if efectivo >= l.cancela_desde { causa::ORDEN_RECUPERADO } else { causa::POCOS_CAMPAMENTOS }, "orden.levantamiento_cancelado"));
+                aviso = Some(("orden.levantamiento_cancelado", ("causa", if efectivo >= l.cancela_desde { causa::ORDEN_RECUPERADO } else { causa::POCOS_CAMPAMENTOS })));
             }
         } else if d.convoca_en.is_some_and(|c| t >= c) && campamentos >= l.campamentos && !protegida && d.en_calma_hasta.is_none() {
             (d.batalla_en, d.convoca_en) = (Some(t + l.aviso), None);
-            aviso = Some((t + l.aviso, "orden.levantamiento_convocado"));
+            aviso = Some(("orden.levantamiento_convocado", ("batallaEn", t + l.aviso)));
         }
         if d == PlazosDeLevantamiento::default() {
             self.estado.combate.levantamientos.remove(&plaza);
@@ -70,10 +70,8 @@ impl Nucleo {
         if antes.batalla_en != d.batalla_en {
             self.tr.tocar(Clase::Asentamiento, plaza);
         }
-        match aviso {
-            Some((en, "orden.levantamiento_convocado")) => self.avisar_a_la_duena(t, "orden.levantamiento_convocado", plaza, punto, faccion, vec![("plaza", plaza as i64), ("batallaEn", en)]),
-            Some((causa, codigo)) => self.avisar_a_la_duena(t, codigo, plaza, punto, faccion, vec![("plaza", plaza as i64), ("causa", causa)]),
-            None => {}
+        if let Some((codigo, dato)) = aviso {
+            self.avisar_a_la_duena(t, codigo, plaza, punto, faccion, vec![("plaza", plaza as i64), dato]);
         }
         // A su hora: otra batalla sobre la plaza (también la propia ya abierta) lo deja para el minuto siguiente.
         if d.batalla_en.is_some_and(|en| t >= en) && !self.bloqueos().asentamientos.contains(&(plaza as u32)) {
@@ -146,6 +144,10 @@ impl Nucleo {
 
     /// Lo que pasa al decidirse el levantamiento: si ganan los rebeldes la plaza queda tomada; si no se conserva, sin convocatorias nuevas durante `calmaMinutos` (`orden.levantamiento_sofocado`).
     fn concluir_levantamiento(&mut self, t: Instante, plaza: u64, gana_el_rebelde: bool) {
+        // La plaza pudo caer en ruinas con la batalla abierta: sus plazos ya se fueron con ella.
+        if !self.estado.asentamientos.contains_key(&plaza) {
+            return;
+        }
         if gana_el_rebelde {
             self.estado.combate.levantamientos.remove(&plaza);
             return self.quedar_tomada(t, plaza);

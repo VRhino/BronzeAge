@@ -136,6 +136,8 @@ fn administracion(a: u64, b: u64, rey: u64, car: u64) -> Vec<(&'static str, Coma
         ("reclutar", Comando::ReclutarTropa { asentamiento: a, heroe: rey, tropa: Tropa::EspadachinesBronce }),
         ("mercenario a guardarla", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![999], tipo: mercenarios::TipoOrden::Guardar, objetivo: mercenarios::Objetivo::Plaza(a) }),
         ("llamar una caravana a casa", Comando::LlamarCaravanaACasa { heroe: rey, caravana: car }),
+        ("mirada en su taberna", Comando::ComprarMirada { heroe: rey, origen: nucleo::memoria::OrigenIntel::Plaza(a), centro: Punto::new(0, 0) }),
+        ("reponer una cedida con su gente", Comando::ReponerCedida { heroe: rey, escuadra: 999 }),
     ]
 }
 

@@ -419,6 +419,10 @@ fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_
     assert!(!r.aceptada(), "a los rebeldes no se une nadie");
     let r = e.n.aplicar_en(t, Peticion::nueva("ana", "u2", Comando::UnirseABatalla { heroe: e.lider, batalla: id, lado: None, escuadras: vec![] }));
     assert!(r.aceptada(), "{r:?}");
+    // La foto guarda la batalla con su contexto (los niveles de los campamentos) y los plazos.
+    let bytes = e.n.estado.serializar();
+    let vuelta = crate::Estado::deserializar(&bytes, &e.n.estado.reglas, &m.0.hash().to_string()).unwrap();
+    assert_eq!((vuelta.serializar(), &vuelta.batallas, &vuelta.combate.levantamientos), (bytes, &e.n.estado.batallas, &e.n.estado.combate.levantamientos));
     // Al minuto siguiente, con la plaza reservada, no abre otra.
     e.en(12 * 60 + 24 * 60 + 1);
     assert_eq!(e.n.batallas().count(), 1);
@@ -487,6 +491,20 @@ fn con_otra_batalla_en_la_plaza_se_aplaza_al_minuto_siguiente() {
 }
 
 // ───────────────────────────── Limpieza y proyección ─────────────────────────────
+
+/// Una plaza que cae en ruinas con la batalla abierta ya no tiene plazos: al decidirse la batalla no deja nada colgado ni avisa.
+#[test]
+fn el_levantamiento_de_una_plaza_que_ya_no_existe_no_deja_plazos_ni_avisa() {
+    let m = con_mundo!();
+    let mut e = montar(m, false, POCO);
+    let t = e.n.ahora();
+    for gana_el_rebelde in [false, true] {
+        e.n.concluir_levantamiento(t, 999_999, gana_el_rebelde);
+    }
+    e.n.cerrar_version(t, false);
+    assert!(!e.n.estado.combate.levantamientos.contains_key(&999_999));
+    assert_eq!((e.hechos("orden.levantamiento_sofocado").len(), e.hechos("orden.plaza_tomada").len()), (0, 0));
+}
 
 /// La conquista cancela el levantamiento convocado (causa 2) y la ruina también (causa 3); sin convocar no avisan de nada.
 #[test]
