@@ -105,7 +105,8 @@ impl Nucleo {
             a.forja = Forja { fondo: a.forja.fondo, ..forja_de_partida };
             // La marca de capital sobrevive al cambio de dueño y deja de valer (Diplomacia_Facciones §3.7).
             let c = aplicar_conquista(&cr, &datos, &mut a.economia, t);
-            (a.protegida_hasta, a.ocupada_hasta) = (Some(c.protegida_hasta), Some(c.ocupacion_hasta));
+            (a.protegida_hasta, a.conquistada_hasta, a.ocupada_hasta) = (Some(c.protegida_hasta), Some(c.protegida_hasta), Some(c.ocupacion_hasta));
+            a.economia.limitar_orden_por_conquista(&datos);
             c
         };
         if c.muralla_danada {

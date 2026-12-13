@@ -32,6 +32,8 @@ pub struct Contexto<'a> {
     pub factor_talleres: i64,
     /// Factor de la nutrición acumulada (ppm) sobre los talleres que no son de comida.
     pub factor_nutricion: i64,
+    /// Factor de producción del orden público (ppm) sobre lo que no es comida: la Leñera, los talleres que no son de comida y los pueblos extractores.
+    pub factor_orden: i64,
     /// Producto de los `bonusProduccion.factor` de las tecnologías adoptadas para ese recurso (ppm; `canteria` ×1,5 la piedra).
     pub factor_tecnologia: &'a dyn Fn(Recurso) -> i64,
     /// ¿La Facción tiene adoptada esa tecnología?
@@ -88,7 +90,7 @@ pub fn extraer_y_cultivar(cat: &Catalogo, edificios: &mut [Edificio], almacen: &
         None => producido.push((r, n)),
     };
     for e in edificios.iter_mut().filter(|e| e.activo() && e.tipo.usa_pesants()) {
-        let Some((recurso, deseado)) = deseado(cat, e, mano.pesants, ctx.fertilidad, ctx.factor_trigo, &|p| fuentes.densidad_parcela(p)) else { continue };
+        let Some((recurso, deseado)) = deseado(cat, e, mano.pesants, ctx.fertilidad, ctx.factor_trigo, ctx.factor_orden, &|p| fuentes.densidad_parcela(p)) else { continue };
         let entra = almacen.producir(recurso, deseado);
         e.pausado_por_almacen = entra < deseado;
         sumar(recurso, entra);
@@ -97,8 +99,9 @@ pub fn extraer_y_cultivar(cat: &Catalogo, edificios: &mut [Edificio], almacen: &
 }
 
 /// Lo que quiere sacar en un minuto una Granja o una Leñera con ese `ratio` de pesants (milésimas, antes del tope del almacén): la Granja, su base por
-/// la fertilidad de la zona y el Edicto (`factor_trigo`); la Leñera, su base por la densidad de su parcela. `None` si no es de las dos.
-pub fn deseado(cat: &Catalogo, e: &Edificio, ratio: i64, fertilidad: i64, factor_trigo: i64, densidad: &dyn Fn(u32) -> i64) -> Option<(Recurso, Mil)> {
+/// la fertilidad de la zona y el Edicto (`factor_trigo`); la Leñera, su base por la densidad de su parcela y el factor del orden público (`factor_orden`, que la
+/// comida no lleva). `None` si no es de las dos.
+pub fn deseado(cat: &Catalogo, e: &Edificio, ratio: i64, fertilidad: i64, factor_trigo: i64, factor_orden: i64, densidad: &dyn Fn(u32) -> i64) -> Option<(Recurso, Mil)> {
     let def = cat.tipo(e.tipo);
     match e.tipo {
         Tipo::Granja => {
@@ -111,7 +114,7 @@ pub fn deseado(cat: &Catalogo, e: &Edificio, ratio: i64, fertilidad: i64, factor
                 Some(Fuente::Parcela(p)) => densidad(p),
                 _ => 0,
             };
-            Some((Recurso::Madera, por(por(base, densidad), ratio)))
+            Some((Recurso::Madera, por(por(por(base, densidad), ratio), factor_orden)))
         }
         _ => None,
     }
@@ -147,8 +150,8 @@ pub fn recetas(cat: &Catalogo, edificios: &mut [Edificio], almacen: &mut Almacen
             {
                 continue;
             }
-            let factor_nutricion = if e.tipo.de_comida() { UNO } else { ctx.factor_nutricion };
-            let mut cantidad = por(por(por(por(rc.produccion_base, ratio), ctx.factor_talleres), factor_buey), factor_nutricion);
+            let (factor_nutricion, factor_orden) = if e.tipo.de_comida() { (UNO, UNO) } else { (ctx.factor_nutricion, ctx.factor_orden) };
+            let mut cantidad = por(por(por(por(por(rc.produccion_base, ratio), ctx.factor_talleres), factor_buey), factor_nutricion), factor_orden);
             for &(insumo, por_unidad) in &rc.consume_por_unidad {
                 let disponible = (almacen.disponible(insumo) - reserva[insumo.indice()]).max(0);
                 cantidad = cantidad.min(disponible * 1000 / por_unidad.max(1));
@@ -220,6 +223,7 @@ mod pruebas {
             factor_trigo: UNO,
             factor_talleres: UNO,
             factor_nutricion: UNO,
+            factor_orden: UNO,
             factor_tecnologia: &|_| UNO,
             tiene_tecnologia: Box::leak(Box::new(move |t: &str| tecnologias.contains(&t))),
             recetas_pausadas: pausadas,
@@ -518,5 +522,36 @@ mod pruebas {
         let e = vec![activo(1, Tipo::Granja), activo(2, Tipo::Granja), Edificio::nuevo(3, Tipo::Granja, Estado::EnCola)];
         let m = mano_de_obra(&cat, &e, 20, 0, 0);
         assert_eq!(produccion_trigo_por_minuto(&cat, &e, &m, UNO, UNO), 16_000, "8 + 8; la que está en cola no cuenta");
+    }
+
+    #[test]
+    fn el_factor_de_orden_baja_la_lenera_y_los_talleres_que_no_son_de_comida_y_no_la_comida() {
+        let cat = Reglas::cargar().catalogo;
+        let c = Contexto { factor_orden: 800_000, ..ctx(&[], &[]) };
+        let mut w = Mundo::default();
+        w.parcelas.insert(3, UNO);
+        // La Leñera da el 80 % (6,4: entran 6); la Granja, lo de siempre (8).
+        let (mut a, mut b) = (Almacen::nuevo(400_000), Almacen::nuevo(400_000));
+        let mut l = activo(1, Tipo::Lenera);
+        l.fuente = Some(Fuente::Parcela(3));
+        let mut e = vec![l, activo(2, Tipo::Granja)];
+        let m = mano_de_obra(&cat, &e, 20, 0, 0);
+        extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
+        extraer_y_cultivar(&cat, &mut e, &mut b, &m, &ctx(&[], &[]), &mut w);
+        assert_eq!((a.cantidad(Recurso::Madera), a.cantidad(Recurso::Trigo)), (6_000, 8_000));
+        assert_eq!(b.cantidad(Recurso::Madera), 8_000, "sin el factor, 8 enteros; con él 6,4 y el resto queda oculto");
+        // La Fundición (5 lingotes de techo) da 4; el Molino, lo mismo con y sin el factor.
+        let (mut f, mut fe) = (Almacen::nuevo(400_000), vec![activo(1, Tipo::Fundicion)]);
+        f.poner(Recurso::Cobre, 100_000);
+        let mano = mano_de_obra(&cat, &fe, 0, 4, 0);
+        recetas(&cat, &mut fe, &mut f, &mano, &c, &[0; N]);
+        assert_eq!(f.disponible(Recurso::LingoteCobre), 4_000);
+        let (mut con, mut sin, mut m1) = (Almacen::nuevo(400_000), Almacen::nuevo(400_000), vec![activo(1, Tipo::Molino)]);
+        con.poner(Recurso::Trigo, 100_000);
+        sin.poner(Recurso::Trigo, 100_000);
+        let mano = mano_de_obra(&cat, &m1, 20, 0, 0);
+        recetas(&cat, &mut m1, &mut con, &mano, &c, &[0; N]);
+        recetas(&cat, &mut m1, &mut sin, &mano, &ctx(&[], &[]), &[0; N]);
+        assert!(sin.disponible(Recurso::Harina) > 0 && con.disponible(Recurso::Harina) == sin.disponible(Recurso::Harina), "la comida no cambia con el orden");
     }
 }

@@ -16,6 +16,7 @@ pub mod mantenimiento;
 pub mod necesidades;
 pub mod nivel;
 pub mod obras;
+pub mod orden;
 pub mod politicas;
 pub mod poblacion;
 pub mod produccion;

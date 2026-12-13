@@ -367,7 +367,9 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// objetivo ya no puede ser un punto; las medallas ya no llevan Asaltante. BAN79 y anteriores ya no se leen.
 /// BAN81: BAN80 con la caravana en taller (2026-12-12): `EstadoCaravana` gana `EnTaller` (8).
 /// BAN83: BAN82 con el héroe que propuso cada trueque (2026-12-12, al final de cada acuerdo). BAN82 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN83";
+/// BAN84: BAN83 con el orden público de cada plaza (2026-12-13: efectivo, minutos seguidos bien alimentada y su último cálculo, en la economía) y `conquistada_hasta` tras
+/// `protegida_hasta`. BAN83 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN84";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -603,6 +605,8 @@ pub struct Asentamiento {
     pub urbe: Urbe,
     /// Inatacable hasta este instante (`OCUPACION.proteccionMinutos` tras una conquista): un asedio no se admite mientras `ahora < protegida_hasta`.
     pub protegida_hasta: Option<Instante>,
+    /// El factor `conquista` del orden público dura hasta este instante (lo mismo que la protección tras una conquista, pero la protección también se pone al fundar y se quita antes si hace falta).
+    pub conquistada_hasta: Option<Instante>,
     /// Ocupada hasta este instante (`OCUPACION.duracionMinutos`): su recaudación y su crecimiento valen el `factorRecaudacion` y el `factorCrecimiento` de la
     /// ocupación y su mantenimiento está congelado (`economia.ocupado`). Un evento de la cola la levanta.
     pub ocupada_hasta: Option<Instante>,
@@ -1455,6 +1459,7 @@ impl Estado {
             codec_economia::escribir(&mut w, &a.economia);
             codec_ciudad::escribir(&mut w, a.urbe.ciudad());
             w.opt_i64(a.protegida_hasta);
+            w.opt_i64(a.conquistada_hasta);
             w.opt_i64(a.ocupada_hasta);
             w.opt_u64(a.puerta.cerrada_a.map(|g| u64::from(g.bits())));
             w.u64(a.puerta.vetados.len() as u64);
@@ -1637,10 +1642,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN83`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN84`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN83): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN84): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1701,7 +1706,7 @@ impl Estado {
             let version = r.u64()?;
             let economia = codec_economia::leer(&mut r)?;
             let urbe = Urbe::desde_ciudad(codec_ciudad::leer(&mut r, asentamiento::recintos::proyeccion(&economia.recintos))?);
-            let (protegida_hasta, ocupada_hasta) = (r.opt_i64()?, r.opt_i64()?);
+            let (protegida_hasta, conquistada_hasta, ocupada_hasta) = (r.opt_i64()?, r.opt_i64()?, r.opt_i64()?);
             let cerrada_a = r.opt_u64()?.map(|b| politica::Grupos::desde_bits(b as u8));
             let mut vetados = BTreeSet::new();
             for _ in 0..r.cuenta()? {
@@ -1726,7 +1731,7 @@ impl Estado {
             for n in economia.pueblos.iter().filter_map(|p| p.nodo()) {
                 s.nodos_reclamados.insert(n, id);
             }
-            s.asentamientos.insert(id, Asentamiento { id, faccion, posicion, fundado_en, radio, parcelas, version, economia, urbe, protegida_hasta, ocupada_hasta, puerta, cargos, nombre, capital_de, de_la_faccion_desde, resto_tributo, permite_reabastecer_aliados, almacen_cerrado_a_ciudadanos, reclutamiento_cerrado_a_ciudadanos, fundadores, forja, estilo });
+            s.asentamientos.insert(id, Asentamiento { id, faccion, posicion, fundado_en, radio, parcelas, version, economia, urbe, protegida_hasta, conquistada_hasta, ocupada_hasta, puerta, cargos, nombre, capital_de, de_la_faccion_desde, resto_tributo, permite_reabastecer_aliados, almacen_cerrado_a_ciudadanos, reclutamiento_cerrado_a_ciudadanos, fundadores, forja, estilo });
         }
         for _ in 0..r.cuenta()? {
             let nodo = r.u32()?;

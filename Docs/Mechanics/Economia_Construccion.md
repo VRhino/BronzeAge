@@ -698,7 +698,7 @@ Si `instante ≥ completaEn`: `nivel = nivelObjetivo` y, **solo si `nivelActual 
 
 ## 12. Políticas que tocan la economía
 
-`activarPolitica(cargo, politicaId)`: la política existe; si el cargo no es el Gobernador, la política es de su pool (`def.cargo == cargo`); el cargo está ocupado; no está ya activa para ese cargo; hay slot libre
+`activarPolitica(cargo, politicaId)`: la política existe; si el cargo no es el Gobernador, la política es de su pool (`def.cargo == cargo`); el cargo está ocupado; no está ya activa en la plaza (sea cual sea el cargo que la activó); hay slot libre
 (`slotsDisponibles`: Gobernador `min(maximo, base + floor(nivelFaccion / nivelFaccionPorSlotExtraGobernador)) + (Sala del Consejo activa ? slotSalaConsejo : 0)`; el resto, `base`). Dura `duracionMinutosPorDefecto`, no se cancela,
 y `avanzarPoliticas` la borra cuando `instante ≥ expiraEn` (evento `politica.expirada`).
 
