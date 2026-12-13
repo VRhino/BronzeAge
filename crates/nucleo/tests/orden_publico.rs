@@ -447,7 +447,7 @@ fn cada_campamento_de_descontento_vivo_resta_5_hasta_30_y_los_fundacionales_no_c
             for _ in 0..cuantos {
                 let id = e.combate.siguiente_bandidos;
                 e.combate.siguiente_bandidos += 1;
-                e.combate.bandidos.insert(id, CampamentoBandidos { id, posicion, nivel: 1, origen: OrigenBandidos::Descontento(plaza), bosque: None });
+                e.combate.bandidos.insert(id, CampamentoBandidos { id, posicion, nivel: 1, origen: OrigenBandidos::Descontento(plaza), bosque: None, ultimo_saqueo: None });
             }
         })
     };

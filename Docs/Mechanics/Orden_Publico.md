@@ -220,8 +220,16 @@ La caravana saqueada queda **60 minutos** a salvo de **todos** los campamentos (
 - Los oye la plaza de origen de la caravana, la columna (si va adjunta) y los dueños de la tropa cedida que defendió. Si la defensa gana se emite además `bandidos.campamento_vencido`.
 - Contrato: `CampamentoBandidos.origen`, `Caravana.protegida_hasta_ms` y `OrdenPublico.sin_incidentes` (campo 10), más el factor `campamentos`.
 
+### 7.6 Convocatoria y batalla
+
+- Cuando un saqueo se dispara sobre una caravana suelta o adjunta a una columna, la caravana (y su columna) **se para** y empieza una convocatoria con la duración de `BATALLA.convocatoria` (30 s), la misma del asedio. Campamento y caravana quedan reservados: el campamento no saquea a otra ni se dispersa. Se emite `bandidos.saqueo_convocado` (uno por caravana: `campamento`, `caravana`, `origen`, `nivel`, `batalla`, `empiezaEn`) a la plaza de origen, a la Facción del defensor y a la columna.
+- Durante la convocatoria, y después con la batalla abierta, los héroes de la Facción del defensor o de una aliada se unen con `UnirseABatalla` como defensores; nadie se une a los bandidos. Bajarse no cancela el saqueo.
+- Al acabar la convocatoria: con `batallas_en_unity` y algún héroe entre los defensores (unidos, de la columna o mercenarios de la escolta) se abre la batalla con el contexto `SaqueoCaravana` (`ContextoEstrategico.saqueo_caravana`: campamento, nivel, origen, plaza, punto, modalidad y caravanas); el motor no compone a los bandidos. Cinco por bando, 15 minutos; si se agota el tiempo gana el defensor. Sin héroes, o sin `batallas_en_unity`, se resuelve con números (§7.3), contando las columnas unidas.
+- El resultado es el mismo por los dos caminos: gana la defensa y cae el campamento (botín a la caravana, monedas a los héroes); ganan los bandidos y roban el porcentaje a cada caravana, que queda protegida y sigue. Ya no se pierden carros.
+- La Caravana de Fundación de una columna sin caravanas comerciales se resuelve al instante con números y se pierde entera si ganan los bandidos.
+
 <!-- eventos -->
 ```json
-["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado"]
+["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado", "bandidos.saqueo_convocado"]
 ```
 <!-- /eventos -->
