@@ -61,6 +61,13 @@ impl Nucleo {
     /// Lo de `sincronizar_incidentes`; con `reprogramar` rehace la cola aunque las citas no cambien (la que acaba de vencer ya salió de ella).
     fn ajustar_incidentes(&mut self, plaza: u64, t: Instante, reprogramar: bool) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        // Una plaza tomada congela sus incidentes (Orden_Publico §11.4): sin plazos ni citas; los que ya hay se conservan.
+        if a.economia.tomada.is_some() {
+            if self.estado.combate.incidentes.remove(&plaza).is_some() {
+                self.estado.generaciones.subir(entidad_incidentes(plaza));
+            }
+            return;
+        }
         let c = &self.estado.reglas.economia.datos.orden.cadencias;
         let (efectivo, incidentes) = (a.economia.orden.efectivo, Self::incidentes_de(&a.economia));
         let resistencias = incidentes.iter().filter(|(_, i)| es_resistencia(i)).count() as u32;
@@ -115,6 +122,9 @@ impl Nucleo {
     /// `intervaloMinutos` (o `retiradaMinutos`) mientras no se cumpla el tope, haya o no estructura válida: sin acumular.
     pub(super) fn resistencia_toca(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        if a.economia.tomada.is_some() {
+            return self.sincronizar_incidentes(plaza, t);
+        }
         let tope = self.estado.reglas.economia.datos.orden.cadencias.tope_de_resistencias(a.economia.orden.efectivo);
         let resistencias: Vec<Estructura> = Self::incidentes_de(&a.economia).into_iter().filter(|(_, i)| es_resistencia(i)).map(|(e, _)| e).collect();
         if let Some(d) = self.estado.combate.incidentes.get_mut(&plaza) {
@@ -147,6 +157,9 @@ impl Nucleo {
     /// intento o no, el siguiente es a los `intervaloMinutos`: sin acumular.
     pub(super) fn ocupacion_toca(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        if a.economia.tomada.is_some() {
+            return self.sincronizar_incidentes(plaza, t);
+        }
         let c = &self.estado.reglas.economia.datos.orden.cadencias;
         let (efectivo, tope, intervalo, bajo_de, gravedad) = (a.economia.orden.efectivo, c.ocupacion_tope, c.ocupacion_intervalo, c.ocupacion_bajo_de, c.gravedad(a.economia.orden.efectivo));
         let ocupadas = Self::incidentes_de(&a.economia).iter().filter(|(_, i)| !es_resistencia(i)).count() as u32;
@@ -166,6 +179,9 @@ impl Nucleo {
     /// `liberacionMinutos`).
     pub(super) fn liberacion_toca(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        if a.economia.tomada.is_some() {
+            return self.sincronizar_incidentes(plaza, t);
+        }
         let bajo = a.economia.orden.efectivo < self.estado.reglas.economia.datos.orden.cadencias.ocupacion_bajo_de;
         let mas_antigua = Self::incidentes_de(&a.economia).into_iter().find(|(_, i)| !es_resistencia(i)).map(|(e, _)| e);
         if let Some(d) = self.estado.combate.incidentes.get_mut(&plaza) {

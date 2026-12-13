@@ -321,6 +321,26 @@ fn la_vasalla_paga_su_tributo_en_su_paso_de_minuto_en_enteros_y_lo_que_no_cabe_e
     assert_eq!(e.hechos("diplomacia.tributo_pagado").len(), n1);
 }
 
+#[test]
+fn la_vasalla_tomada_por_los_rebeldes_no_paga_tributo() {
+    let m = con_mundo!();
+    let (mut e, _a, b) = dos_plazas(m);
+    use asentamiento::Recurso::Oro;
+    let (ra, rb) = (e.rey(1), e.rey(2));
+    let p = e.ok("ana", Comando::ProponerRelacion { heroe: ra, a: 1, b: 2, vasallaje: true, tributo: Some((Oro, 1_500)) }).creadas[0];
+    e.ok("beto", Comando::ResponderRelacion { heroe: rb, propuesta: p, aceptar: true });
+    e.ok("admin", Comando::DarRecursos { asentamiento: b, recurso: Oro, cantidad: 50_000 });
+    let desde = e.n.ahora();
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        let eco = &mut s.asentamientos.get_mut(&b).unwrap().economia;
+        eco.tomada = Some(asentamiento::asentamiento::Tomada { desde, suelo_poblacion: 0, nivel_reservado: eco.nivel_actual() });
+    });
+    let mut e = E::de(n);
+    let v = e.n.version();
+    e.avanzar(4 * MIN);
+    assert!(!e.n.cambios_desde(v).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "diplomacia.tributo_pagado"), "tomada, no paga");
+}
+
 /// Una columna fuerte de F3 asedia `plaza` (sin defensores, cae sin combate al acabar la convocatoria).
 fn conquistar(e: &mut E, plaza: u64, cuenta: &str, f: u32) {
     let p = e.n.estado().asentamientos[&plaza].posicion;

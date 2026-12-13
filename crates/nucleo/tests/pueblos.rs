@@ -556,6 +556,37 @@ fn con_el_almacen_de_la_madre_lleno_el_acarreo_se_pierde_pero_cuenta_para_la_sol
 }
 
 #[test]
+fn en_tomada_el_carro_no_sale_ni_se_repone_y_sin_tomar_sale_de_inmediato() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let (plaza, id) = (e.plaza, e.pueblo_levantado());
+    let carro = e.pueblo(id).carro.unwrap();
+    let ahora = e.n.ahora();
+    // El almacén del pueblo con carga de sobra para llenar el carro: sin tomar sale en el primer minuto.
+    let con_carga = |s: &mut nucleo::Estado, tomada: bool| {
+        let eco = &mut s.asentamientos.get_mut(&plaza).unwrap().economia;
+        eco.pueblos[0].almacen.poner(Cobre, 1_000_000);
+        if tomada {
+            eco.tomada = Some(asentamiento::asentamiento::Tomada { desde: ahora, suelo_poblacion: 0, nivel_reservado: eco.nivel_actual() });
+        }
+    };
+    let (mut libre, _dl) = comun::mercenarios::retocado(m, &e.n, |s| con_carga(s, false));
+    let v = libre.version();
+    libre.avanzar_hasta(ahora + 2 * MIN);
+    assert!(libre.cambios_desde(v).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "acarreo.sale"), "el control: sin tomar, sale");
+    let (mut tomada, _dt) = comun::mercenarios::retocado(m, &e.n, |s| con_carga(s, true));
+    let v = tomada.version();
+    tomada.avanzar_hasta(ahora + 2 * HORA);
+    assert!(!tomada.cambios_desde(v).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "acarreo.sale"), "tomada, no sale");
+    assert_eq!(tomada.pueblo(id).unwrap().1.carro, Some(carro));
+    // Ni repone el carro perdido.
+    let t = tomada.ahora();
+    assert!(tomada.aplicar_perdida_de_carros(t, carro, &[0]).unwrap().destruida);
+    tomada.avanzar_hasta(t + 2 * MIN);
+    assert_eq!(tomada.pueblo(id).unwrap().1.carro, None, "tomada, no repone carros");
+}
+
+#[test]
 fn con_poco_en_el_almacen_el_carro_no_sale_antes_de_30_minutos_y_el_que_se_repone_cuenta_desde_que_esta_en_casa() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);

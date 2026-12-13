@@ -358,6 +358,7 @@ impl ReglasOrden {
             .chain([
                 ("mantenimiento".to_string(), si(s.degradada, self.mantenimiento_degradado)),
                 ("conquista".to_string(), si(s.conquista, self.ocupacion_tras_conquista)),
+                ("retoma".to_string(), si(s.retoma, self.tomada.retoma_puntos)),
                 ("bonanza".to_string(), si(s.bonanza, self.bonanza_cumplida)),
                 ("aedas".to_string(), (Mil::from(s.aedas) * self.aeda_residente).min(self.aedas_maximo)),
                 ("guarnicion".to_string(), guarnicion),
@@ -386,6 +387,8 @@ pub struct Situacion<'a> {
     pub degradada: bool,
     /// Ocupación tras una conquista.
     pub conquista: bool,
+    /// Recién retomada a los rebeldes (§11.4): dura `retomaMinutos` desde la retoma.
+    pub retoma: bool,
     /// Política alimentaria Bonanza cumplida.
     pub bonanza: bool,
     pub aedas: u32,
@@ -412,7 +415,7 @@ pub struct Calculo {
     pub estructural: Mil,
     /// Lo que valdría `objetivo` sin los factores de incidentes (los campamentos de descontento, las resistencias y las ocupaciones).
     pub sin_incidentes: Mil,
-    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos`, `resistencias`, `ocupaciones`) y sus puntos.
+    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos`, `resistencias`, `ocupaciones`) y sus puntos.
     pub factores: Vec<(String, Mil)>,
     /// G de la guarnición y el G requerido por el nivel de la plaza (milésimas de Liderazgo).
     pub guarnicion: Mil,
@@ -472,7 +475,7 @@ impl Asentamiento {
 
     /// El orden de un minuto, antes del resto del paso (con el estado alimentario del minuto anterior): recalcula el objetivo y acerca el efectivo, que baja como mucho
     /// `deterioroPorMinuto` y sube como mucho `recuperacionPorMinuto`, sin pasarlo.
-    pub(crate) fn avanzar_orden(&mut self, r: &Reglas, x: &Exterior) {
+    pub(crate) fn avanzar_orden(&mut self, t: Instante, r: &Reglas, x: &Exterior) {
         let (ro, a) = (&r.orden, &r.poblacion.alimentaria);
         let alimentario = self.poblacion.estado(a);
         self.orden.minutos_bien = if alimentario == EstadoAlimentario::Bien { (self.orden.minutos_bien + 1).min(ro.abundancia_minutos) } else { 0 };
@@ -481,6 +484,7 @@ impl Asentamiento {
             politicas: &self.politicas,
             degradada: self.nivel_actual() < self.nivel,
             conquista: x.ocupacion_conquista,
+            retoma: self.retomada_hasta.is_some_and(|h| t < h),
             bonanza: self.poblacion.bonanza_cumplida(a, self.politica_alimentaria),
             aedas: x.aedas_residentes,
             guarnicion: x.valor_guarnicion,
@@ -501,6 +505,7 @@ mod pruebas {
     use super::*;
     use crate::datos::UNO;
     use crate::politicas::{Activa, Cargo};
+    use crate::recurso::Recurso;
     use crate::produccion::Fuentes;
 
     use EstadoAlimentario::{Bien, Grave, Hambruna, Leve, Moderada};
@@ -511,7 +516,7 @@ mod pruebas {
 
     /// Una plaza de nivel 1, bien alimentada y sin nada que sumar: la recién fundada.
     fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
-        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, bonanza: false, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
+        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
     }
 
     fn objetivo(s: &Situacion) -> Mil {
@@ -667,12 +672,12 @@ mod pruebas {
         }
         a.iniciar_avanzada(&r, 4, base::Punto::new(4_000, 0), &mut vec![]).unwrap();
         let x = exterior(&r, &mut mundo, &mut sitios);
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert!(a.orden.calculo.factores.is_empty());
         a.pueblos[0].incidente = Some(Incidente::Resistencia { desde: 0 });
         a.pueblos[1].incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
         a.avanzadas[0].incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         let c = &a.orden.calculo;
         assert_eq!(c.factores, vec![("resistencias".to_string(), -5_000), ("ocupaciones".to_string(), -20_000)]);
         assert_eq!((c.objetivo, c.sin_incidentes), (5_000, 30_000));
@@ -736,27 +741,27 @@ mod pruebas {
         a.poblacion.historial = vec![(0, 1_000); 15];
         let x = exterior(&r, &mut mundo, &mut sitios);
         for _ in 0..60 {
-            a.avanzar_orden(&r, &x);
+            a.avanzar_orden(0, &r, &x);
         }
         assert_eq!((a.orden.efectivo, a.orden.calculo.objetivo, a.orden.minutos_bien), (24_000, -50_000, 0));
         // Sin sobrepasarlo por abajo.
         a.orden.efectivo = -49_950;
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.efectivo, -50_000);
         // Recupera comida: sube 3 puntos por hora hacia +30.
         a.poblacion.historial.clear();
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert_eq!((a.orden.efectivo, a.orden.minutos_bien), (-49_950, 1));
         for _ in 0..59 {
-            a.avanzar_orden(&r, &x);
+            a.avanzar_orden(0, &r, &x);
         }
         assert_eq!(a.orden.efectivo, -47_000);
         // Sin sobrepasarlo por arriba.
         a.orden.efectivo = 29_970;
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.efectivo, 30_000);
         a.orden.efectivo = 30_050;
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.efectivo, 30_000, "por encima del objetivo baja hasta él y no más");
     }
 
@@ -766,15 +771,15 @@ mod pruebas {
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
         let (mut a, x) = (plaza(&r), exterior(&r, &mut mundo, &mut sitios));
         for _ in 0..1439 {
-            a.avanzar_orden(&r, &x);
+            a.avanzar_orden(0, &r, &x);
         }
         assert_eq!(a.orden.calculo.objetivo, 30_000);
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert_eq!((a.orden.minutos_bien, a.orden.calculo.objetivo), (1440, 40_000));
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.minutos_bien, 1440, "se queda en el tope");
         a.poblacion.historial = vec![(900, 1_000); 15];
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert_eq!((a.orden.minutos_bien, a.orden.calculo.objetivo), (0, 20_000), "cobertura del 90 %: leve");
     }
 
@@ -788,7 +793,7 @@ mod pruebas {
         x.aedas_residentes = 1;
         a.nivel = 2;
         x.valor_guarnicion = 45_000;
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         // 30 − 30 (conquista) + 5 (Aeda) + 30 (guarnición) − 25 (nivel operativo 1 bajo el nivel 2).
         assert_eq!(a.orden.calculo.objetivo, 10_000);
         assert_eq!(a.orden.calculo.factores.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["mantenimiento", "conquista", "aedas", "guarnicion"]);
@@ -801,10 +806,10 @@ mod pruebas {
         let (mut a, x) = (plaza(&r), exterior(&r, &mut mundo, &mut sitios));
         a.politica_alimentaria = crate::poblacion::PoliticaAlimentaria::Bonanza;
         a.poblacion.historial = vec![(1_100, 1_000); 15];
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.calculo.factores, vec![("bonanza".to_string(), 10_000)]);
         a.poblacion.historial = vec![(1_000, 1_000); 15];
-        a.avanzar_orden(&r, &x);
+        a.avanzar_orden(0, &r, &x);
         assert!(a.orden.calculo.factores.is_empty(), "con cobertura del 100 % no se cumple el 110 %");
     }
 
@@ -832,5 +837,64 @@ mod pruebas {
         assert_eq!(n, (500_000, UNO), "el factor demográfico llega al entorno de la población");
         b.orden.efectivo = 85_000;
         assert_eq!(b.entorno_poblacion(&r, &exterior(&r, &mut mundo, &mut sitios)).orden, 1_150_000);
+    }
+
+    #[test]
+    fn en_tomada_el_objetivo_gana_el_factor_retoma_mientras_dura_y_despues_caduca() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        a.retomada_hasta = Some(1_000);
+        let x = exterior(&r, &mut mundo, &mut sitios);
+        a.avanzar_orden(999, &r, &x);
+        assert_eq!(a.orden.calculo.factores, vec![("retoma".to_string(), 20_000)]);
+        assert_eq!(a.orden.calculo.objetivo, 50_000);
+        a.avanzar_orden(1_000, &r, &x);
+        assert!(a.orden.calculo.factores.is_empty(), "al cumplirse el plazo ya no suma");
+    }
+
+    #[test]
+    fn la_plaza_tomada_solo_come_y_se_deteriora_y_no_produce_ni_crece_ni_recauda_ni_cobra_mantenimiento_ni_cambia_el_orden() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        a.nivel = 3;
+        a.medidor.nivel_actual = 3;
+        a.poblacion.pesants = 500;
+        a.poblacion.historial = vec![(1_000, 1_000); 15];
+        a.almacen.ampliar_todos(1_000_000);
+        a.almacen.poner(Recurso::Trigo, 500_000);
+        a.quedar_tomada(&r, 0);
+        let (oro, madera, valor, orden, pesants, trigo) = (a.almacen.cantidad(Recurso::Oro), a.almacen.cantidad(Recurso::Madera), a.medidor.valor, a.orden.clone(), a.poblacion.pesants, a.almacen.cantidad(Recurso::Trigo));
+        let mut x = exterior(&r, &mut mundo, &mut sitios);
+        for k in 1..=60 {
+            a.avanzar_minuto(k * MS_POR_MINUTO, &mut x);
+        }
+        assert_eq!((a.almacen.cantidad(Recurso::Oro), a.almacen.cantidad(Recurso::Madera), a.medidor.valor, a.orden.clone(), a.poblacion.pesants), (oro, madera, valor, orden, pesants), "ni recauda, ni produce, ni cobra, ni crece, ni cambia el orden");
+        assert!(a.almacen.cantidad(Recurso::Trigo) < trigo, "la población sigue comiendo");
+        assert_eq!(a.ultimo_minuto, 60 * MS_POR_MINUTO);
+    }
+
+    #[test]
+    fn la_plaza_tomada_pierde_un_nivel_operativo_cada_24_horas_hasta_el_1_y_sin_ruinas() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        a.nivel = 3;
+        a.medidor.nivel_actual = 3;
+        a.quedar_tomada(&r, 0);
+        let dia = r.orden.tomada.deterioro;
+        let mut x = exterior(&r, &mut mundo, &mut sitios);
+        let mut niveles = vec![];
+        for k in 1..=(3 * dia / MS_POR_MINUTO) {
+            let t = k * MS_POR_MINUTO;
+            let ev = a.avanzar_minuto(t, &mut x);
+            assert!(!ev.iter().any(|e| matches!(e, crate::asentamiento::Evento::Ruinas { .. })) && !a.destruido, "nunca ruinas");
+            if t == dia - MS_POR_MINUTO || t == dia || t == 2 * dia || t == 3 * dia {
+                niveles.push(a.nivel_actual());
+            }
+        }
+        assert_eq!(niveles, vec![3, 2, 1, 1], "antes de las 24 h, a las 24, a las 48 y a las 72");
+        assert_eq!(a.nivel, 3, "el nivel alcanzado no se toca");
     }
 }

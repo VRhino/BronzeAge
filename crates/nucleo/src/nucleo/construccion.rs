@@ -417,18 +417,24 @@ impl Nucleo {
         }
         // El carro en casa sale en cuanto el almacén local tiene para llenarlo o ha pasado la espera de `ACARREO` (aquí, cada minuto), no solo al llenarse ese almacén: desde el 2026-11-05 (almacenes al doble, carros igual) el
         // almacén local es mayor que el carro y guarda lo que se extrae mientras el carro va y viene.
-        let con_carro: Vec<u64> = self.estado.asentamientos[&id].economia.pueblos.iter().filter(|p| p.carro.is_some()).map(|p| p.id).collect();
+        // Una plaza tomada por los rebeldes no acarrea, no repone carros, no reposta a nadie ni paga tributo (Orden_Publico §11.4); su guarnición sí come.
+        let tomada = self.es_tomada(id);
+        let con_carro: Vec<u64> = if tomada { vec![] } else { self.estado.asentamientos[&id].economia.pueblos.iter().filter(|p| p.carro.is_some()).map(|p| p.id).collect() };
         for pueblo in con_carro {
             self.salir_acarreo(id, pueblo, t);
         }
         // Los pueblos sin carro lo reponen en cuanto la madre puede pagarlo (2026-10-27).
-        self.reponer_carros(id, t);
+        if !tomada {
+            self.reponer_carros(id, t);
+        }
         // La guarnición come después de la población (Reloj_Y_Eventos §2), la ración de este mismo paso.
         self.alimentar_guarnicion(id, t, racion, saciedad);
         // El tributo de la vasalla, al final de su paso, tras comer su guarnición, para que la plaza atienda antes lo suyo (Q3; regla por decisión del autor, 2026-10-25, 5D-3).
         // Las columnas personales de su Facción que están en su zona repostan de lo que le sobra, antes del tributo (2026-10-27).
-        self.repostar_en_la_zona(id, t);
-        self.pagar_tributo(id, t);
+        if !tomada {
+            self.repostar_en_la_zona(id, t);
+            self.pagar_tributo(id, t);
+        }
     }
 
     /// Acaba una obra, una mejora o un ascenso de la plaza `id` en `t` (el evento `Carga::FinDeObras`): el edificio pasa a activo, la zona crece
@@ -609,7 +615,7 @@ impl Nucleo {
 
     /// Plazas de la Facción (salvo `id`) que ocupan un puesto en el nivel `objetivo`: lo tienen como nivel actual o van hacia él.
     fn cupo_ocupado(&self, id: u64, faccion: u32, objetivo: u32) -> u32 {
-        self.plazas_de(faccion).filter(|o| o.id != id && (o.nivel_actual() == objetivo || o.economia.ascenso.is_some_and(|s| s.nivel_objetivo == objetivo))).count() as u32
+        self.plazas_de(faccion).filter(|o| o.id != id && (o.economia.tomada.map_or(o.nivel_actual(), |tm| tm.nivel_reservado) == objetivo || o.economia.ascenso.is_some_and(|s| s.nivel_objetivo == objetivo))).count() as u32
     }
 
     /// El cap de fundación y los cupos por nivel de la Facción, con lo que gasta y ocupa cada uno (2026-11-04, `Faccion.cap_fundacion` y `Faccion.cupos_de_nivel`).

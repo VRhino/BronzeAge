@@ -496,6 +496,7 @@ impl Asentamiento {
             orden: self.estado_orden(r).factor_demografico,
             factor_nobleza: x.nobleza_extra,
             factor_recaudacion: por(self.politicas.factor(pol, "factorRecaudacion"), x.recaudacion_extra),
+            suelo: 0,
         }
     }
 
@@ -539,9 +540,13 @@ impl Asentamiento {
             return ev;
         }
         let r = x.reglas;
+        if let Some(tomada) = self.tomada {
+            self.avanzar_tomada(t, r, x, tomada, &mut ev);
+            return ev;
+        }
 
         // 0. Orden público: antes del resto del paso, con el estado alimentario del minuto anterior.
-        self.avanzar_orden(r, x);
+        self.avanzar_orden(t, r, x);
 
         // 1. Construcción. Lo que acaba ya acabó en su instante (`cumplir_fines`); aquí arrancan las obras que esperaban (las que la
         //    auto-construcción comprometió en el minuto anterior, las reconstrucciones) y se reintentan las mejoras que esperaban hueco.
@@ -602,6 +607,23 @@ impl Asentamiento {
         }
         self.ultimo_minuto = t;
         ev
+    }
+
+    /// Un minuto de una plaza tomada por los rebeldes (§11.4): solo come (con el suelo de su mortalidad) y se deteriora, un nivel operativo cada `deterioro` desde que
+    /// quedó tomada, hasta el 1 y sin ruinas. No hay orden (queda fijo), obras, producción, gasto, crecimiento, recaudación ni mantenimiento.
+    fn avanzar_tomada(&mut self, t: Instante, r: &Reglas, x: &mut Exterior, tomada: Tomada, ev: &mut Vec<Evento>) {
+        let entorno = Entorno { suelo: tomada.suelo_poblacion, ..self.entorno_poblacion(r, x) };
+        let mut sucesos = vec![];
+        x.nutrido = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
+        ev.extend(sucesos.into_iter().filter_map(|s| match s {
+            poblacion::Suceso::Hambruna { pesants, artesanos, nobleza } => Some(Evento::Hambruna { pesants, artesanos, nobleza }),
+            _ => None,
+        }));
+        let dias = |instante: Instante| (instante - tomada.desde) / r.orden.tomada.deterioro;
+        if dias(t) > dias(self.ultimo_minuto) && self.medidor.nivel_actual > 1 {
+            self.medidor.nivel_actual -= 1;
+        }
+        self.ultimo_minuto = t;
     }
 
     /// Lo que vence en el instante `t`: las obras que acaban (el edificio pasa a activo), las mejoras, el ascenso. Si acabó una obra o una mejora

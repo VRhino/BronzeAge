@@ -239,6 +239,15 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     (p.espacio_comercio_usado, p.espacio_comercio_oro_usado, p.espacio_comercio_total) = n.espacio_de_comercio_de(id);
     p.insolvencia_ascenso = eco.aviso_solvencia.0.iter().map(|f| pb::Insolvencia { recurso: f.recurso.nombre().to_owned(), llega: f.llega, pide: f.pide }).collect();
     p.ocupacion_hasta_ms = a.ocupada_hasta;
+    // Tomada (Orden_Publico §11.4): por dentro, con el suelo de su población y cuándo pierde el próximo nivel (el siguiente múltiplo del deterioro desde que quedó tomada, contado desde su último minuto).
+    let deterioro = datos.orden.tomada.deterioro;
+    p.tomada = eco.tomada.map(|t| pb::PlazaTomada {
+        desde_ms: t.desde,
+        nivel: t.nivel_reservado,
+        poblacion_minima: t.suelo_poblacion,
+        proximo_deterioro_ms: (eco.nivel_actual() > 1).then(|| t.desde + ((eco.ultimo_minuto - t.desde) / deterioro + 1) * deterioro),
+    });
+    p.retomada_hasta_ms = eco.retomada_hasta;
     let (orden, tramo) = (&eco.orden, eco.estado_orden(datos));
     p.orden_publico = Some(pb::OrdenPublico {
         efectivo: orden.efectivo,

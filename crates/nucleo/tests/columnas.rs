@@ -1017,6 +1017,26 @@ fn una_columna_personal_de_la_faccion_reposta_sola_en_la_zona_de_lo_que_sobra_y_
     assert!(hechos(&e.n, "ejercito.reabastecido").is_empty(), "el goteo no es noticia");
 }
 
+#[test]
+fn una_columna_a_la_puerta_de_una_plaza_tomada_no_reposta_sola() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let pl = e.a;
+    e.avanzar(24 * HORA);
+    e.dar(pl, Trigo, 5_000_000);
+    let (a, milicia_a) = e.con_milicia("ana");
+    let quieta = e.ok("ana", Comando::SalirAlMundo { asentamiento: pl, heroe: a, escuadras: vec![milicia_a], carga: vec![] }).creadas[0];
+    let tope = e.ejercito(quieta).columna.viveres.maximo.unwrap();
+    let desde = e.n.ahora();
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        let eco = &mut s.asentamientos.get_mut(&pl).unwrap().economia;
+        eco.tomada = Some(asentamiento::asentamiento::Tomada { desde, suelo_poblacion: 0, nivel_reservado: eco.nivel_actual() });
+    });
+    e.n = n;
+    e.avanzar(10 * HORA);
+    assert!(tope - e.viveres(quieta) > 4_000, "tomada, no reposta: {} de {tope}", e.viveres(quieta));
+}
+
 // ───────────────────────────── 10. Convocatorias ─────────────────────────────
 
 fn convocar(e: &mut Escenario, cuenta: &str, h: u64, ids: &[u64], politica: Politica) -> u64 {
