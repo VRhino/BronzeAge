@@ -5,7 +5,7 @@
 //! población{pesants, artesanos, nobleza: i64 (habitantes enteros) · restos 3 × i64 (milésimas de habitante, uno por clase) · nutrición i64 · recuperando bool · historial{n u64 · n × (consumido i64, necesidad i64)}} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · políticas{n u64 ·
 //! n × (id texto, cargo u8, expira_en i64)} · edificios{n u64 · n × edificio} · pueblos{n u64 · n × pueblo} · avanzadas{n u64 · n × avanzada} · recintos{n u64 · n × recinto} · ingresos_acarreo{n u64 · n × (recurso u8, hora i64, cantidad i64)} · siguiente_edificio u32 · ascenso{opt: nivel_objetivo u32,
 //! iniciado_en i64, completa_en i64} · recetas_pausadas{n u64 · n × recurso u8} · consumo_pausado{n u64 · n × recurso u8} (BAN61) · política_alimentaria u8 (índice de `PoliticaAlimentaria`) · política_alimentaria_cambiada_en opt_i64 · auto_pausada bool · reserva_manual N × i64 · ocupado
-//! bool · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64} · orden{efectivo i64, minutos_bien u32, objetivo i64, estructural i64, sin_incidentes i64, factores{n u64 · n × (id texto, puntos i64)}, guarnicion i64, requerida i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
+//! bool · tomada{opt: desde i64, suelo_poblacion i64, nivel_reservado u32} · retomada_hasta opt_i64 (BAN87) · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64} · orden{efectivo i64, minutos_bien u32, objetivo i64, estructural i64, sin_incidentes i64, factores{n u64 · n × (id texto, puntos i64)}, guarnicion i64, requerida i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
 //! Un edificio: `id u32 · tipo u8 · estado u8 · completa_en opt_i64 · prioridad i64 · nivel_interno u8 · mejora{bool, nivel u8,
 //! completa_en i64} · danado bool · fuente{u8: 0 ninguna, 1 nodo, 2 parcela; u32} · pausado_por_almacen bool · buey bool · receta{bool, recurso u8}` (BAN60: la receta activa de la bodega y la prensa).
 //! Un pueblo: `id u64 · tipo u8 · sitio{u8: 0 nodo → u32; 1 punto → punto, fertilidad i64, cultivo u8} · nivel u32 · estado{u8: 0 pendiente → requerido y entregado, cada uno
@@ -19,7 +19,7 @@
 //! Los tipos y recursos van por su índice en el enum (`Tipo as u8`, `Recurso::indice`).
 
 use crate::codec::{ErrorFormato, Escritor, Lector};
-use asentamiento::asentamiento::{Ascenso, Asentamiento, Tendencia};
+use asentamiento::asentamiento::{Ascenso, Asentamiento, Tendencia, Tomada};
 use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa, Obra, TipoObra};
 use asentamiento::catalogo::{Tipo, TIPOS};
 use asentamiento::edificio::{Edificio, Estado, Fuente, Mejora};
@@ -313,6 +313,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         auto_pausada,
         reserva_manual,
         ocupado,
+        tomada,
+        retomada_hasta,
         completados_pendientes,
         destruido,
         ultimo_minuto,
@@ -439,6 +441,13 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     w.bool(*auto_pausada);
     reserva_manual.iter().for_each(|&x| w.i64(x));
     w.bool(*ocupado);
+    w.bool(tomada.is_some());
+    if let Some(Tomada { desde, suelo_poblacion, nivel_reservado }) = tomada {
+        w.i64(*desde);
+        w.i64(*suelo_poblacion);
+        w.u32(*nivel_reservado);
+    }
+    w.opt_i64(*retomada_hasta);
     w.u32(*completados_pendientes);
     w.bool(*destruido);
     w.i64(*ultimo_minuto);
@@ -534,6 +543,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         *x = r.i64()?;
     }
     let ocupado = r.bool()?;
+    let tomada = if r.bool()? { Some(Tomada { desde: r.i64()?, suelo_poblacion: r.i64()?, nivel_reservado: r.u32()? }) } else { None };
+    let retomada_hasta = r.opt_i64()?;
     Ok(Asentamiento {
         fundado_en,
         nivel,
@@ -555,6 +566,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         auto_pausada,
         reserva_manual,
         ocupado,
+        tomada,
+        retomada_hasta,
         completados_pendientes: r.u32()?,
         destruido: r.bool()?,
         ultimo_minuto: r.i64()?,

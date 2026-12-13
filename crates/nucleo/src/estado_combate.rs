@@ -22,8 +22,9 @@ const ETIQUETA_ANILLO: u64 = 11 * ETIQUETA;
 const ETIQUETA_GUARNICION: u64 = 12 * ETIQUETA;
 const ETIQUETA_AVANZADA: u64 = 14 * ETIQUETA;
 const ETIQUETA_OBRA_DE_AVANZADA: u64 = 15 * ETIQUETA;
-const ETIQUETA_DESCONTENTO: u64 = 18 * ETIQUETA;
-const ETIQUETA_INCIDENTES: u64 = 19 * ETIQUETA;
+// Las etiquetas 16 a 24 son de `estado_fundacion` y de `estado.rs` (títulos, Era, tecnología, Aedas, residentes, precios, tablón y contratos).
+const ETIQUETA_DESCONTENTO: u64 = 25 * ETIQUETA;
+const ETIQUETA_INCIDENTES: u64 = 26 * ETIQUETA;
 
 /// Clave de entidad (de generación, de cola y de la rejilla de encuentros) de un campamento de bandidos.
 pub fn entidad_bandidos(id: u64) -> u64 {
@@ -149,6 +150,17 @@ pub struct PlazosDeIncidentes {
     pub liberacion_en: Option<Instante>,
 }
 
+/// Los plazos del levantamiento de una plaza (Orden_Publico §11). Existe mientras alguno esté vivo. No llevan cita: los mira el paso de minuto de la plaza.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlazosDeLevantamiento {
+    /// Desde cuándo puede convocarse: el efectivo lleva en el fondo de la escala desde `colapsoMinutos` antes; `None` si no está en el fondo o ya está convocado.
+    pub convoca_en: Option<Instante>,
+    /// Cuándo empieza la batalla del levantamiento convocado; `Some` desde la convocatoria hasta que se cancela o la batalla se decide.
+    pub batalla_en: Option<Instante>,
+    /// Sin convocatorias nuevas hasta este instante (tras defenderlo o retomar la plaza).
+    pub en_calma_hasta: Option<Instante>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EstadoCombate {
     /// Los campamentos de bandidos vivos, por id ascendente.
@@ -163,6 +175,8 @@ pub struct EstadoCombate {
     pub descontento: BTreeMap<u64, PlazosDeDescontento>,
     /// Plaza → los plazos de sus resistencias y ocupaciones.
     pub incidentes: BTreeMap<u64, PlazosDeIncidentes>,
+    /// Plaza → los plazos de su levantamiento.
+    pub levantamientos: BTreeMap<u64, PlazosDeLevantamiento>,
     /// Pueblo → su guarnición de serie, la que ya se necesitó alguna vez.
     pub guarniciones: BTreeMap<u64, GuarnicionDePueblo>,
     /// Avanzada → su guarnición de serie y las tropas elegidas.
@@ -178,6 +192,55 @@ pub struct EstadoCombate {
 
 impl Default for EstadoCombate {
     fn default() -> Self {
-        Self { bandidos: BTreeMap::new(), siguiente_bandidos: 1, reaparecen: BTreeMap::new(), anillos: BTreeMap::new(), descontento: BTreeMap::new(), incidentes: BTreeMap::new(), guarniciones: BTreeMap::new(), avanzadas: BTreeMap::new(), huerfanas: BTreeMap::new(), destruidos: BTreeMap::new(), encuentros: BTreeMap::new() }
+        Self { bandidos: BTreeMap::new(), siguiente_bandidos: 1, reaparecen: BTreeMap::new(), anillos: BTreeMap::new(), descontento: BTreeMap::new(), incidentes: BTreeMap::new(), levantamientos: BTreeMap::new(), guarniciones: BTreeMap::new(), avanzadas: BTreeMap::new(), huerfanas: BTreeMap::new(), destruidos: BTreeMap::new(), encuentros: BTreeMap::new() }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::estado::{entidad_aeda, entidad_contrato, entidad_era, entidad_precios, entidad_residentes, entidad_tablon, entidad_tecnologia, entidad_titulos};
+    use crate::estado_batallas::entidad_batalla;
+    use crate::estado_comercio::{entidad_caravana, entidad_mercenarios, entidad_orden, entidad_reputacion, entidad_trueque};
+    use crate::estado_fundacion::{entidad_fundacion, entidad_fundacion_pendiente};
+    use crate::estado_militar::{entidad_formacion, entidad_peticion_de_convocatoria, entidad_peticion_de_union};
+
+    /// Cada familia de entidades tiene su etiqueta: si dos la comparten, subir la generación de una descarta las citas de la otra (pasó con los incidentes de una plaza y las
+    /// citas de la tecnología del mismo número).
+    #[test]
+    fn ninguna_etiqueta_de_entidad_se_repite() {
+        let claves = [
+            entidad_trueque(1),
+            entidad_orden(1),
+            entidad_caravana(1),
+            entidad_reputacion(1),
+            entidad_mercenarios(),
+            entidad_formacion(1),
+            entidad_peticion_de_union(1),
+            entidad_peticion_de_convocatoria(1),
+            entidad_bandidos(1),
+            entidad_conquista(1),
+            entidad_anillo(1),
+            entidad_guarnicion(1),
+            entidad_batalla(1),
+            entidad_avanzada(1),
+            entidad_obra_de_avanzada(1),
+            entidad_fundacion(1),
+            entidad_fundacion_pendiente(1),
+            entidad_titulos(),
+            entidad_era(),
+            entidad_tecnologia(1),
+            entidad_aeda(1),
+            entidad_residentes(1),
+            entidad_precios(),
+            entidad_tablon(),
+            entidad_contrato(1),
+            entidad_descontento(1),
+            entidad_incidentes(1),
+        ];
+        let mut etiquetas: Vec<u64> = claves.iter().map(|c| c / ETIQUETA).collect();
+        etiquetas.sort_unstable();
+        etiquetas.dedup();
+        assert_eq!(etiquetas.len(), claves.len());
     }
 }

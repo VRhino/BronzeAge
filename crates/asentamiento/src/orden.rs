@@ -2,8 +2,8 @@
 //! milésimas, que cada minuto se acerca a un **objetivo** (la base más los factores, con el máximo que deja el estado alimentario) sin pasarlo. Del tramo del
 //! efectivo salen dos factores: el de la producción de lo que no es comida y el demográfico, que multiplica la tasa de crecimiento. Todo en enteros.
 
-use crate::asentamiento::{Asentamiento, Exterior};
-use crate::datos::{mil, num, ppm, Reglas};
+use crate::asentamiento::{Asentamiento, Exterior, Tomada};
+use crate::datos::{mil, num, por, ppm, Reglas};
 use crate::poblacion::EstadoAlimentario;
 use crate::politicas::Politicas;
 use base::{Instante, Mil, MS_POR_MINUTO};
@@ -97,6 +97,8 @@ pub struct ReglasOrden {
     pub rebeldes: ReglasRebeldes,
     /// Cuándo aparecen y se van las resistencias y las ocupaciones (§9 y §10).
     pub cadencias: Cadencias,
+    pub levantamiento: ReglasLevantamiento,
+    pub tomada: ReglasTomada,
 }
 
 /// Un tramo de las resistencias civiles (`ORDEN_PUBLICO.cadencias.resistencias.tramos`): desde qué efectivo vale y cuántas admite la plaza a la vez.
@@ -142,6 +144,37 @@ impl Cadencias {
 pub struct ReglasRebeldes {
     pub pueblo_o_aldea: Vec<Mil>,
     pub atalaya: Vec<Mil>,
+    /// El de una plaza, por cada nivel suyo (`poderDePlazaPorNivel`): en el levantamiento y en la retoma (§11).
+    pub plaza_por_nivel: Mil,
+}
+
+/// `ORDEN_PUBLICO.levantamiento` (§11): plazos en ms, puntos en milésimas.
+#[derive(Clone, Copy, Debug)]
+pub struct ReglasLevantamiento {
+    /// Lo que el efectivo ha de llevar seguido en el fondo de la escala para convocarlo, y con cuántos campamentos de descontento.
+    pub colapso: Instante,
+    pub campamentos: u32,
+    /// Lo que va de la convocatoria a la batalla.
+    pub aviso: Instante,
+    /// Se cancela antes de la batalla con este efectivo o más, o con menos campamentos de descontento que estos.
+    pub cancela_desde: Mil,
+    pub cancela_con_menos_de: u32,
+    /// Sin convocatorias nuevas tras defenderlo o retomar la plaza.
+    pub calma: Instante,
+}
+
+/// `ORDEN_PUBLICO.tomada` (§11.4): plazos en ms, puntos en milésimas.
+#[derive(Clone, Copy, Debug)]
+pub struct ReglasTomada {
+    /// Cada cuánto pierde un nivel operativo.
+    pub deterioro: Instante,
+    /// El suelo de la mortalidad: estos habitantes o esta fracción (ppm) de los que tenía al quedar tomada, lo que sea menos.
+    pub suelo_habitantes: i64,
+    pub suelo_fraccion: i64,
+    /// Al retomarla: el efectivo en que queda, y lo que suma al objetivo y cuánto dura.
+    pub orden_al_retomar: Mil,
+    pub retoma_puntos: Mil,
+    pub retoma: Instante,
 }
 
 /// Cuánto roba un campamento (ppm de la carga) y cuánto espera entre un saqueo y el siguiente (ms).
@@ -242,7 +275,23 @@ impl ReglasOrden {
             resistencia_factor_extractor: ppm(num(b, "incidentes.resistenciaFactorExtractor")),
             resistencia_puntos: puntos("incidentes.resistenciaPuntos"),
             ocupacion_puntos: puntos("incidentes.ocupacionPuntos"),
-            rebeldes: ReglasRebeldes { pueblo_o_aldea: poder_rebelde(b, "puebloOAldea"), atalaya: poder_rebelde(b, "atalaya") },
+            rebeldes: ReglasRebeldes { pueblo_o_aldea: poder_rebelde(b, "puebloOAldea"), atalaya: poder_rebelde(b, "atalaya"), plaza_por_nivel: puntos("rebeldes.poderDePlazaPorNivel") },
+            levantamiento: ReglasLevantamiento {
+                colapso: num(b, "levantamiento.colapsoMinutos") as Instante * MS_POR_MINUTO,
+                campamentos: num(b, "levantamiento.campamentos") as u32,
+                aviso: num(b, "levantamiento.avisoMinutos") as Instante * MS_POR_MINUTO,
+                cancela_desde: puntos("levantamiento.cancelaDesde"),
+                cancela_con_menos_de: num(b, "levantamiento.cancelaConMenosDe") as u32,
+                calma: num(b, "levantamiento.calmaMinutos") as Instante * MS_POR_MINUTO,
+            },
+            tomada: ReglasTomada {
+                deterioro: num(b, "tomada.deterioroMinutos") as Instante * MS_POR_MINUTO,
+                suelo_habitantes: num(b, "tomada.sueloHabitantes") as i64,
+                suelo_fraccion: ppm(num(b, "tomada.sueloFraccion")),
+                orden_al_retomar: puntos("tomada.ordenAlRetomar"),
+                retoma_puntos: puntos("tomada.retomaPuntos"),
+                retoma: num(b, "tomada.retomaMinutos") as Instante * MS_POR_MINUTO,
+            },
             cadencias: Cadencias {
                 resistencias: b["cadencias"]["resistencias"]["tramos"]
                     .as_array()
@@ -405,6 +454,20 @@ impl Asentamiento {
     /// Una conquista deja el efectivo de la plaza entre `conquista.minimo` y `conquista.maximo`.
     pub fn limitar_orden_por_conquista(&mut self, r: &Reglas) {
         self.orden.efectivo = self.orden.efectivo.clamp(r.orden.conquista_minimo, r.orden.conquista_maximo);
+    }
+
+    /// Los rebeldes ganan el levantamiento (§11.4): la plaza queda tomada, con el efectivo en el fondo de la escala, y se fijan el suelo de su mortalidad y el nivel cuyo cupo conserva.
+    pub fn quedar_tomada(&mut self, r: &Reglas, t: Instante) {
+        let suelo_poblacion = r.orden.tomada.suelo_habitantes.min(por(self.poblacion.total(), r.orden.tomada.suelo_fraccion));
+        self.tomada = Some(Tomada { desde: t, suelo_poblacion, nivel_reservado: self.nivel_actual() });
+        self.orden.efectivo = -ESCALA;
+    }
+
+    /// La Facción retoma la plaza (§11.4): deja de estar tomada, el efectivo pasa a `ordenAlRetomar` y el objetivo gana `retomaPuntos` durante `retomaMinutos`.
+    pub fn retomar(&mut self, r: &Reglas, t: Instante) {
+        self.tomada = None;
+        self.orden.efectivo = r.orden.tomada.orden_al_retomar;
+        self.retomada_hasta = Some(t + r.orden.tomada.retoma);
     }
 
     /// El orden de un minuto, antes del resto del paso (con el estado alimentario del minuto anterior): recalcula el objetivo y acerca el efectivo, que baja como mucho

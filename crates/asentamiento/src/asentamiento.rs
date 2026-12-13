@@ -32,6 +32,16 @@ pub struct Ascenso {
     pub completa_en: Instante,
 }
 
+/// Una plaza tomada por los rebeldes (Orden_Publico §11.4): lo que se fija al quedar tomada.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tomada {
+    pub desde: Instante,
+    /// La población por debajo de la cual ya no muere nadie de hambre.
+    pub suelo_poblacion: i64,
+    /// El nivel operativo que tenía: su cupo de Facción sigue reservado mientras está tomada.
+    pub nivel_reservado: u32,
+}
+
 /// Lo que el trazado urbano necesita saber de la plaza en cada pregunta (cambia dentro del minuto: una obra que acaba agranda la
 /// ciudad). Lo calcula [`Asentamiento::urbano`]; el adaptador no ve la economía.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -328,6 +338,10 @@ pub struct Asentamiento {
     pub reserva_manual: [Mil; N],
     /// Tras una conquista el mantenimiento se suspende.
     pub ocupado: bool,
+    /// Tomada por los rebeldes tras perder un levantamiento (Orden_Publico §11.4); `None` si no lo está.
+    pub tomada: Option<Tomada>,
+    /// Hasta cuándo dura la bonificación de orden por haberla retomado (Orden_Publico §11.4).
+    pub retomada_hasta: Option<Instante>,
     /// Edificios completados desde la última lectura: el núcleo agranda la zona uno por cada uno.
     pub completados_pendientes: u32,
     pub destruido: bool,
@@ -374,6 +388,8 @@ impl Asentamiento {
             auto_pausada: false,
             reserva_manual: [0; N],
             ocupado: false,
+            tomada: None,
+            retomada_hasta: None,
             completados_pendientes: 0,
             destruido: false,
             ultimo_minuto: fundado_en,
