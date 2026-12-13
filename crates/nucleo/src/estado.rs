@@ -371,7 +371,8 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// `protegida_hasta`. BAN83 y anteriores ya no se leen.
 /// BAN85: BAN84 con la fase 2 del orden público (2026-12-13): origen fundacional y de descontento y último saqueo de cada campamento, plazos de descontento por plaza,
 /// protección de la caravana saqueada, `sin_incidentes` en el cálculo del orden y el contexto de batalla del saqueo. BAN84 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN85";
+/// BAN86: BAN85 con la fase 3 del orden público (2026-12-13): el incidente (resistencia u ocupación) de cada pueblo y avanzada. BAN85 y anteriores ya no se leen.
+const MAGIA: &[u8; 5] = b"BAN86";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
