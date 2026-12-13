@@ -145,9 +145,12 @@ impl Nucleo {
         })
     }
 
-    /// La capital efectiva de la Facción (`encontrarCapital`): la designada vigente o la plaza viva más antigua. `None` si no le queda ninguna.
+    /// La capital efectiva de la Facción (`encontrarCapital`): la designada vigente o la plaza viva más antigua. `None` si no le queda ninguna. Una plaza tomada por los rebeldes no hace
+    /// de capital mientras lo esté (decisión del autor, 2026-12-13): pasa a la siguiente y vuelve sola al retomarla; con todas tomadas, la de siempre.
     pub fn capital_de(&self, faccion: u32) -> Option<u64> {
-        capital::efectiva(faccion, self.plazas_de_capital(faccion, false)).map(u64::from)
+        let plazas = self.plazas_de_capital(faccion, false);
+        let libres = plazas.clone().filter(|p| !self.es_tomada(u64::from(p.id)));
+        capital::efectiva(faccion, libres).or_else(|| capital::efectiva(faccion, plazas)).map(u64::from)
     }
 
     /// Lo que el paso de la plaza `id` mira de su capital: si es la capital, la distancia a ella en milésimas (0 si lo es) y si la Facción tiene ya Gran Fundición en alguna plaza, en
@@ -215,6 +218,7 @@ impl Nucleo {
                     return Err(rechazo(rechazos::NO_AUTORIZADO, "solo el Rey designa la capital".into()));
                 }
                 self.plaza_o_rechazo(*asentamiento)?;
+                self.rechazar_si_tomada(p, *asentamiento)?;
                 let (r, plazas) = (self.estado.reglas.economia.politica.clone(), self.plazas_de_capital(*faccion, true).collect::<Vec<_>>());
                 let quitar = self.estado.politica.facciones.designar_capital(&r, *faccion, &plazas, *asentamiento as u32, t).expect("la Facción existe").map_err(|e| {
                     let (c, m) = rechazo_de_capital(e);

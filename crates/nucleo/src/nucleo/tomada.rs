@@ -81,6 +81,7 @@ impl Nucleo {
         }
         self.estado.combate.levantamientos.remove(&plaza);
         self.tr.tocar(Clase::Asentamiento, plaza);
+        self.tocar_capital_de(plaza);
         self.emitir_propio(t, "orden.plaza_tomada", vec![plaza], vec![("plaza", plaza as i64)]);
     }
 
@@ -96,7 +97,15 @@ impl Nucleo {
         let calma = self.estado.reglas.economia.datos.orden.levantamiento.calma;
         self.estado.combate.levantamientos.entry(plaza).or_default().en_calma_hasta = Some(t + calma);
         self.tr.tocar(Clase::Asentamiento, plaza);
+        self.tocar_capital_de(plaza);
         self.emitir_propio(t, "orden.plaza_retomada", vec![plaza], vec![("plaza", plaza as i64)]);
+    }
+
+    /// La capital de la Facción de la plaza puede haber cambiado (una tomada no hace de capital): la Facción la vuelve a contar.
+    fn tocar_capital_de(&mut self, plaza: u64) {
+        if let Some(a) = self.estado.asentamientos.get(&plaza) {
+            self.tr.tocar(Clase::Faccion, u64::from(a.faccion));
+        }
     }
 }
 
@@ -242,6 +251,26 @@ mod pruebas {
 
     fn pueblo(id: u64, incidente: Option<Incidente>) -> Pueblo {
         Pueblo { id, tipo: Tipo::Mina, sitio: Sitio::Nodo(0), nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente }
+    }
+
+    /// La capital sin designar es la plaza más antigua; tomada, pasa a la siguiente y vuelve al retomarla; con todas tomadas es la de siempre, y una tomada no se designa.
+    #[test]
+    fn una_plaza_tomada_no_hace_de_capital_mientras_lo_este() {
+        let Some((mut n, vieja, nueva)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let t = n.ahora();
+        assert_eq!(n.capital_de(1), Some(vieja));
+        n.quedar_tomada(t, vieja);
+        assert_eq!((n.capital_de(1), n.plaza_de_oro(nueva)), (Some(nueva), nueva), "la tesorería se va con la capital");
+        let rey = n.faccion(1).and_then(|f| f.rey).expect("F1 tiene Rey");
+        let cuenta = n.heroe(rey).unwrap().cuenta.clone();
+        let r = n.aplicar_en(t, Peticion::nueva(&cuenta, "capital", Comando::DesignarCapital { heroe: rey, faccion: 1, asentamiento: vieja }));
+        assert!(matches!(r.resultado, Resultado::Rechazada { codigo: rechazos::ORDEN_PLAZA_TOMADA, .. }), "{r:?}");
+        n.quedar_tomada(t, nueva);
+        assert_eq!(n.capital_de(1), Some(vieja), "con todas tomadas, la de siempre");
+        n.retomar_plaza(t, nueva);
+        assert_eq!(n.capital_de(1), Some(nueva));
+        n.retomar_plaza(t, vieja);
+        assert_eq!(n.capital_de(1), Some(vieja), "vuelve al retomarla");
     }
 
     #[test]
