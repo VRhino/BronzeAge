@@ -300,7 +300,7 @@ Una columna se acerca a algo y el juego le ofrece lo que puede hacer con ello; e
 | Campamento de bandidos | **Atacar**, un ejército o una Columna personal (evento PvE, 5.15.1) |
 | Batalla en curso | **Unirse** al bando que te corresponda, mientras quede sitio (5.15.1) |
 
-*Los bandidos son la excepción, y por el motivo obvio: un campamento no tiene a nadie que pulse. Siguen atacando caravanas por su cuenta — su intención es su política. No son bots ni jugadores y cuentan de otra manera (2026-10-22, quinta ronda): si acosan una caravana escoltada por héroes (adjunta a una columna con algún héroe a bordo) se dispara una batalla de caravana, que con servidores de batalla va a Unity como cualquier otra y sin ellos se resuelve con números; si acosan una caravana sin héroes —de un bot o de un jugador, también con escolta de tropa cedida— se resuelve siempre con números, haya o no servidores. Los héroes bot no lo son: juegan con las mismas reglas que un jugador, así que al llegar a la plaza enemiga o al alcanzar a quien persiguen se les ofrece atacar, y atacan si lo piden.*
+*Los bandidos son la excepción, y por el motivo obvio: un campamento no tiene a nadie que pulse. Siguen atacando caravanas por su cuenta — su intención es su política. No son bots ni jugadores y cuentan de otra manera (2026-10-22, quinta ronda): si saquean una caravana escoltada por héroes (adjunta a una columna con algún héroe a bordo) se dispara una batalla de caravana, que con servidores de batalla va a Unity como cualquier otra y sin ellos se resuelve con números; si saquean una caravana sin héroes —de un bot o de un jugador, también con escolta de tropa cedida— se resuelve siempre con números, haya o no servidores. Los héroes bot no lo son: juegan con las mismas reglas que un jugador, así que al llegar a la plaza enemiga o al alcanzar a quien persiguen se les ofrece atacar, y atacan si lo piden.*
 
 #### Los tres anillos
 
@@ -616,7 +616,7 @@ En la práctica son tres actos del jugador:
 2. **Cargar** lo que quiera del almacén de una plaza que le abra la puerta —la propia siempre, una aliada si tiene la opción activa—, con el ejército **en su puerta**. Son las mismas plazas donde puede repostar.
 3. **Entregar**, al llegar a la puerta del destino: interactuando con un asentamiento se ven los **trueques activos**, cuánto falta **por tu parte** en cada uno, y se entrega de lo que la caravana lleve. Se entrega el menor de lo cargado y lo que falta, y el destino cobra su comisión exactamente igual que en una entrega automática — el camino manual no es una puerta trasera con otras reglas.
 
-**Los bandidos atacan a la columna, no a la caravana**: una caravana escoltada se resuelve contra el poder de combate del ejército y no contra la defensa base fija. Si no, escoltar no protegería de los bandidos. Con servidores de batalla y héroes en la columna, el acoso es una batalla de Unity entre los bandidos y esos héroes (5.2.5, 5.15.6).
+**Los bandidos atacan a la columna, no a la caravana**: una caravana escoltada se resuelve contra el poder de combate del ejército y no contra la defensa base fija. Si no, escoltar no protegería de los bandidos. Con servidores de batalla y héroes en la columna, el saqueo es una batalla de Unity entre los bandidos y esos héroes (5.2.5, 5.15.6).
 
 La regla de velocidad lo equilibra sola: escoltar baja el ejército a la velocidad de la caravana, así que **no se puede escoltar y depredar a la vez**.
 
@@ -845,7 +845,7 @@ una Facción de bots es una Facción cuyos ciudadanos son bots, con las reglas d
 disuelve: sus héroes vuelven a un campamento y repiten el ciclo (D59). Quien ataca a una Facción de bots combate
 contra sus héroes bot y su guarnición; con servidores de batalla también bot contra bot es una partida en Unity (el bot entra y Unity la resuelve como pueda), y sin ellos se resuelve con números.
 
-**Un héroe que ataca un campamento de bandidos también combate en Unity**: su columna contra las tropas del campamento, manejadas por la IA del juego (Doc 1.9). **Los bandidos que acosan a una caravana escoltada por héroes** (adjunta a una columna con algún héroe a bordo) también: las tropas del campamento atacan y los héroes de la columna defienden, en una batalla de caravana (2026-10-22, quinta ronda); a una caravana sin héroes se le tira siempre con números, haya o no servidores de batalla.
+**Un héroe que ataca un campamento de bandidos también combate en Unity**: su columna contra las tropas del campamento, manejadas por la IA del juego (Doc 1.9). **Los bandidos que saquean una caravana escoltada por héroes** (adjunta a una columna con algún héroe a bordo) también: las tropas del campamento atacan y los héroes de la columna defienden, en una batalla de caravana (2026-10-22, quinta ronda); a una caravana sin héroes se le tira siempre con números, haya o no servidores de batalla.
 
 Un bando puede no tener ningún humano (solo héroes bot, solo guarnición o escolta, o nadie), y una batalla puede no tener ninguno en total (bot contra bot): con servidores de batalla se abre y se juega en Unity igual, sin tokens de jugador.
 

@@ -287,7 +287,7 @@ pub struct Medidas {
     pub batidas: u64,
     /// Escoltas cedidas al carro de un pueblo.
     pub escoltas_de_carros: u64,
-    /// Acosos de bandidos según lo que defiende la caravana: una columna (con sus héroes), una escolta cedida o los carreteros; cuántos y cuántos ganan los bandidos.
+    /// Saqueos de bandidos según lo que defiende la caravana: una columna (con sus héroes), una escolta cedida o nadie (robo directo, o los carreteros de la Caravana de Fundación); cuántos y cuántos ganan los bandidos.
     pub acosos_por_defensa: [[u64; 2]; 3],
     pub persecuciones_sin_alcance: u64,
     pub reclutados_por_tropa: BTreeMap<Tropa, i64>,
@@ -2025,11 +2025,12 @@ impl Sim<'_> {
                     *m.reclutados_por_tropa.entry(s.tropa).or_insert(0) += dato("reclutados");
                 }
             }
-            "bandidos.caravana_interceptada" | "bandidos.caravana_escapa" => {
-                let gana = codigo == "bandidos.caravana_interceptada";
+            // El saqueo (Orden_Publico §7) y, solo en la Caravana de Fundación, el acoso de antes: con robo frente a rechazado.
+            "bandidos.caravana_saqueada" | "bandidos.saqueo_rechazado" | "bandidos.caravana_interceptada" | "bandidos.caravana_escapa" => {
+                let gana = matches!(codigo, "bandidos.caravana_saqueada" | "bandidos.caravana_interceptada");
                 m.combates.push(Combate { tipo: "acoso", gana_atacante: gana, poder_a: dato("poderBandido"), poder_d: dato("defensa"), t });
                 let base = self.n.estado().reglas.economia.combate.poder.defensa_base_caravana;
-                let clase = if !ejercitos.is_empty() { 0 } else if dato("defensa") == base { 2 } else { 1 };
+                let clase = if !ejercitos.is_empty() { 0 } else if dato("defensa") == base || dato("directo") == 1 { 2 } else { 1 };
                 m.acosos_por_defensa[clase][0] += 1;
                 m.acosos_por_defensa[clase][1] += gana as u64;
             }

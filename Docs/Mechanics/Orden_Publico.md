@@ -1,6 +1,6 @@
 # Orden Público
 
-El orden público de una plaza: un medidor de −100 a +100 que dice cuánto se deja gobernar. Este documento recoge **solo lo implementado** (fase 1: el medidor y sus efectos). Lo que falta (campamentos de descontento, saqueo, resistencia, ocupación, levantamiento y plaza tomada) sigue en `Docs/Disenos_Por_Implementar/Orden_Publico.md`.
+El orden público de una plaza: un medidor de −100 a +100 que dice cuánto se deja gobernar. Este documento recoge **solo lo implementado** (fases 1 y 2: el medidor y sus efectos, los campamentos interiores y el saqueo de caravanas). Lo que falta (resistencia, ocupación, levantamiento y plaza tomada) sigue en `Docs/Disenos_Por_Implementar/Orden_Publico.md`.
 
 ## Parámetros
 
@@ -73,11 +73,18 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 
 `guarnicionRequerida` va por nivel de plaza (1 a 5); 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
 
-`fundacionales`: al fundar de verdad la plaza recibe `cantidad` campamentos de bandidos del `nivel` dado dentro de su zona, uno por sector, a `radio` (fracción) del radio de la zona; combatibles desde el inicio y sin reaparecer.
+`fundacionales` y `descontento` son los campamentos interiores (§6) y `saqueo` el robo de caravanas (§7). Cada clave:
 
-`descontento`: los campamentos que aparecen dentro de la zona por el orden bajo. `tramos` va de mejor a peor y cada uno empieza en su `desde` (el efectivo en él o por encima): `intervaloMinutos` entre apariciones y `tope` de vivos de la plaza (0 = no hay). `nivelesPorNivelDePlaza` da el mínimo y el máximo del nivel del campamento por nivel de plaza (tirada igual entre los dos). Al bajar el tope se dispersa uno cada `dispersionMinutos` (el más antiguo que no esté en batalla; con tope 0, todos a la vez), sin botín y con `bandidos.campamento_disperso`; sin sitio válido se reintenta a los `reintentoMinutos`. Factor `campamentos` del medidor: `puntosPorCampamento` por campamento de descontento vivo, hasta `puntosMaximo` (los fundacionales no cuentan). `ubicacion`: a `distanciaPlaza` o más de la plaza, a entre `caminoMin` y `caminoMax` de un camino o ruta de acarreo (hasta `intentos` tiradas) o, sin caminos, en una corona de `corona` de ancho al borde de la zona.
-
-`saqueo`: el robo de caravanas (diseño §8). `exteriores` va por nivel de campamento (1 a 3); `interiores` por tramo de orden de la plaza de origen (cada fila vale mientras el efectivo esté por debajo de su `bajoDe`, y vale la más dura que cumpla; con el efectivo en −10 o más no roban); un fundacional usa la primera fila y no actúa hasta `fundacionalInactivoHoras` después de fundarse su plaza. `porcentaje` es la fracción de la carga que se llevan y `intervaloMinutos` lo que espera el campamento tras cada saqueo; la caravana saqueada queda `proteccionMinutos` a salvo de todos.
+- `fundacionales`: `cantidad` de campamentos del `nivel` dado por plaza, a `radio` (fracción) del radio de la zona.
+- `descontento.tramos`: va de mejor a peor y cada tramo empieza en su `desde` (el efectivo en él o por encima). `intervaloMinutos` entre apariciones y `tope` de vivos de la plaza (0 = no hay).
+- `descontento.nivelesPorNivelDePlaza`: el mínimo y el máximo del nivel del campamento por nivel de plaza (tirada igual entre los dos).
+- `descontento.dispersionMinutos` y `reintentoMinutos`: lo que espera la dispersión de uno y lo que se espera para reintentar una aparición sin sitio.
+- `descontento.puntosPorCampamento` y `puntosMaximo`: el factor `campamentos` del medidor (§2).
+- `descontento.ubicacion`: a `distanciaPlaza` o más de la plaza, a entre `caminoMin` y `caminoMax` de un camino o ruta de acarreo (hasta `intentos` tiradas) o, sin caminos, en una corona de `corona` de ancho al borde de la zona.
+- `saqueo.exteriores`: por nivel de campamento (1 a 3), `porcentaje` de la carga que se llevan e `intervaloMinutos` que espera el campamento tras cada saqueo.
+- `saqueo.interiores`: por tramo de orden de la plaza de origen. Cada fila vale mientras el efectivo esté por debajo de su `bajoDe` y vale la más dura que cumpla; con el efectivo en −10 o más no roban.
+- `saqueo.fundacionalInactivoHoras`: lo que un fundacional espera, desde que se funda su plaza, para empezar a saquear. Usa la primera fila de `interiores`.
+- `saqueo.proteccionMinutos`: lo que una caravana saqueada queda a salvo de todos los campamentos.
 
 ## 1. El medidor
 
@@ -112,9 +119,106 @@ Al conquistar una plaza su efectivo queda entre `conquista.minimo` y `conquista.
 
 ## 5. Quién lo ve y avisos
 
-- `Asentamiento.orden_publico` (campo 85, contrato 0.65.0) es dato **interior**: efectivo, hacia dónde va, la suma sin el tope de comida, lo que valdría «hacia» sin los campamentos (`sin_incidentes`), el estado, los factores que no valen 0, G y la requerida, y los dos factores del estado. Desde fuera no viaja nada del orden.
+- `Asentamiento.orden_publico` (campo 85, contrato 0.65.0) es dato **interior**: efectivo, hacia dónde va, la suma sin el tope de comida, lo que valdría «hacia» sin los campamentos de descontento (`sin_incidentes`, con el mismo tope de comida), el estado, los factores que no valen 0, G y la requerida, y los dos factores del estado. Desde fuera no viaja nada del orden.
 - Al cambiar de estado en el paso de la plaza se emite `orden.tramo_cambio` con `plaza`, `antes` y `ahora` (índice en `estados`, 0 = prosperidad … 7 = colapso), por la plaza y a sus cargos aunque estén fuera.
-- La foto (`BAN84`) guarda el efectivo, los minutos de abundancia, el último cálculo y `conquistada_hasta`.
+- La foto guarda el efectivo, los minutos de abundancia, el último cálculo y `conquistada_hasta` y, de los campamentos de bandidos, su origen y su último saqueo y, por plaza, los plazos de aparición y de dispersión de descontento.
+
+## 6. Campamentos interiores
+
+Los campamentos de bandidos de una plaza que están **dentro de su zona**. Hay dos orígenes, `Fundacional(plaza)` y `Descontento(plaza)`; los exteriores (los de la plaza, el anillo y las vetas, fuera de toda zona) no cambian y no se mezclan con ellos: los diez de la plaza siguen siendo `Plaza(plaza)`. Un interior lleva su plaza en `asentamiento_id` y su origen en `CampamentoBandidos.origen` (`ORIGEN_FUNDACIONAL`, `ORIGEN_DESCONTENTO`).
+
+### 6.1 Fundacionales
+
+- Al **fundar de verdad** (no al avisar de la mudanza) la plaza recibe `fundacionales.cantidad` (3) campamentos de nivel `fundacionales.nivel` (1) dentro de su zona. Nivel fijo: no gastan tirada.
+- Uno por sector: la zona se parte en `360 ÷ cantidad` grados, el primero desde el norte. En cada sector, a `fundacionales.radio` (0,6) del radio de la zona, el primer ángulo (de 10 en 10°) que vale. No dependen de caminos.
+- Un sitio vale si es tierra firme, está fuera del cauce de los ríos (como los del anillo), dentro de la zona real de la plaza y fuera de la protección de un campamento de mercenarios. Un sector sin sitio válido se queda sin campamento y no se reintenta.
+- Combatibles desde el inicio. No cuentan para el tope de descontento ni para el factor `campamentos`, no se dispersan al mejorar el orden y **no reaparecen** al destruirlos. Su edad es la de su plaza: no saquean hasta `fundacionalInactivoHoras` (24 h) después de fundarse.
+
+### 6.2 Aparición por descontento
+
+El tramo de `descontento.tramos` sale del orden efectivo de la plaza: da cada cuánto aparece uno y cuántos puede haber vivos (`tope`). Con el efectivo en −10 o más el tope es 0.
+
+| Efectivo | Cada | Tope |
+|---|---:|---:|
+| −10 o más | — | 0 |
+| bajo −10 | 4 h | 1 |
+| bajo −25 | 2 h | 2 |
+| bajo −40 | 1 h | 4 |
+| bajo −70 | 30 min | 6 |
+
+- **Una cita por plaza**, con entidad propia (no muere con la oleada de los exteriores). Vence en `ancla + intervalo del tramo`. El **ancla** es la entrada en un tramo con tope, la última aparición o la última destrucción con el tope lleno. Nunca aparece uno al entrar en el tramo sin haber cumplido su intervalo. Al cambiar de tramo se recalcula con la misma ancla; con el tope lleno no hay cita.
+- Sin sitio válido no gasta la tirada de nivel y se reintenta a los `reintentoMinutos` (30).
+- **Nivel**: tirada igual entre el mínimo y el máximo de `nivelesPorNivelDePlaza` para el nivel de la plaza (1: 1; 2: 1 o 2; 3: 2; 4: 2 o 3; 5: 3).
+- **Ubicación**: hasta `intentos` (20) puntos a entre 3 y 6 u de un camino de la red o de una ruta de acarreo de la plaza, a 12 u o más de ella, con las mismas comprobaciones de sitio que los fundacionales. Sin caminos cerca, en una corona de 12 u de ancho al borde de la zona.
+- shortcut: no mira la distancia a pueblos, aldeas ni nodos; pendiente de que el autor dé la cifra de «lejos».
+- Nace con `bandidos.campamento_aparece` (`campamento`, `nivel`; lo oye la plaza).
+
+### 6.3 Dispersión
+
+- Si el tope baja por debajo de los vivos, se dispersa uno cada `dispersionMinutos` (2 h) hasta alcanzarlo: el **más antiguo que no esté en batalla**. Con tope 0 se dispersan todos los que no estén en batalla a la vez. La cita se anula si el orden vuelve a empeorar.
+- Sin tirada y **sin botín**, con `bandidos.campamento_disperso` (`campamento`; lo oye la plaza). No toca a fundacionales ni exteriores.
+- Si la plaza cae en ruinas desaparecen con ella todos sus campamentos, exteriores e interiores, con el mismo hecho (más `asentamientoArruinado`).
+- Un campamento de descontento que cae a manos de un héroe da el botín de siempre (monedas del nivel y, en las 8 primeras de la ventana de 24 h, los recursos y la tabla de objetos). Con el tope lleno, ese instante es el ancla de la próxima aparición.
+
+### 6.4 Factor `campamentos` y `sin_incidentes`
+
+- Cada campamento de descontento vivo resta `puntosPorCampamento` (−5) al objetivo, hasta `puntosMaximo` (−30, o sea 6). Los fundacionales y los exteriores no cuentan. Es el factor `campamentos` (§2).
+- **Es persistente**: el campamento vivo sigue restando hasta que se destruye o se dispersa, aunque el resto del orden mejore.
+- `sin_incidentes` es lo que valdría el objetivo sin los campamentos, con el mismo tope de comida. Es el «sin incidentes sería X» que ve el dueño. `estructural` y `objetivo` valen lo mismo mientras no haya otros incidentes.
+
+## 7. Saqueo de caravanas
+
+El saqueo **sustituye al acoso en todos los campamentos**, exteriores incluidos. El campamento no pierde la caravana entera: le roba un porcentaje de la carga y ella sigue su viaje. `CausaPerdidaCaravana.PERDIDA_POR_BANDIDOS` está retirada del contrato (la caravana comercial ya no se pierde por bandidos). El motor ya no compone milicia para los bandidos: el combate con números usa el poder de su nivel.
+
+### 7.1 Cuándo se dispara
+
+La caravana pasa a ≤ `radioAtaqueCaravana` (7 u) de un campamento: el cruce es un evento exacto, como los encuentros, que se programa cuando la caravana estrena plan o aparece el campamento y se mira con el estado del instante en que vence. No hay saqueo si:
+
+- La caravana está parada en una plaza (`disponible`, `en_taller`, `preparando`, `aparcada`, `esperando`), en la protección de un campamento de mercenarios o `en_batalla`.
+- La carga está vacía.
+- Está en su **protección** de `proteccionMinutos` (60) desde su último saqueo, frente a cualquier campamento (§7.4).
+- **Zona**: un exterior no actúa dentro de ninguna zona; un interior, solo dentro de **la zona de su plaza** (fuera de ella la caravana no es presa suya).
+- El campamento está en una batalla, espera su intervalo (§7.3) o no puede actuar: un fundacional en sus primeras 24 h, o uno de descontento cuya plaza ya no está por debajo de −10 (se está dispersando).
+
+### 7.2 Cuánto roban
+
+| Campamento | Porcentaje de la carga | Intervalo |
+|---|---:|---:|
+| Exterior, nivel 1 | 15 % | 60 min |
+| Exterior, nivel 2 | 20 % | 45 min |
+| Exterior, nivel 3 | 30 % | 30 min |
+| Fundacional (pasadas 24 h) | 15 % | 60 min |
+| Descontento, plaza bajo −10 | 15 % | 60 min |
+| Descontento, bajo −25 | 20 % | 45 min |
+| Descontento, bajo −40 | 25 % | 30 min |
+| Descontento, bajo −70 | 30 % | 30 min |
+
+Un interior de descontento roba con la fila de **la plaza de su origen de ahora**, no con la de cuando apareció. Roba **recurso a recurso**, en unidades enteras hacia abajo (`perder_fraccion_de_carga`). Valen todas las caravanas, también los carros de acarreo de los pueblos.
+
+### 7.3 Resolución con números
+
+Una sola ruta para todas:
+
+1. **Quiénes son presa**: la caravana suelta, o todas las adjuntas de una columna que cumplan §7.1 (una caravana de la columna en protección no entra).
+2. **Quién gana**, con **una** tirada: el poder del nivel del campamento (20 / 60 / 120, por la tirada de combate) contra:
+   - la **escolta** de la caravana suelta (la tropa cedida y los mercenarios con la orden de guardarla; no la guarnición de la plaza), o
+   - la **columna con sus héroes**, si va adjunta (como una emboscada).
+   Una caravana suelta **sin escolta con soldados** no tiene con qué medirse: robo **directo**, sin tirada ni combate.
+3. **Gana el bandido** (o robo directo): roba el porcentaje de §7.2 de cada caravana presa, lo robado desaparece y cada una queda protegida (§7.4). La defensa sufre el 25 % de bajas. El campamento anota el instante: de ahí cuenta su intervalo.
+4. **Gana la defensa**: la caravana no pierde nada, la defensa sufre el 5 % de bajas y **cae el campamento** con el premio de haberlo destruido (el botín de los héroes que defendieron, la experiencia de bandidos de su Facción, el contador de campamentos destruidos y las misiones de bandidos). Si defiende una escolta, los recursos del botín viajan en la caravana, lo que quepa; en una columna, en su carro.
+
+La **Caravana de Fundación** no se saquea: sigue como antes, con la tirada de los carreteros (suelta) o la de la columna (adjunta) y, si gana el bandido, se pierde entera (`bandidos.caravana_interceptada`, o `bandidos.caravana_escapa`). Es la única que conserva esos hechos.
+
+### 7.4 Protección
+
+La caravana saqueada queda **60 minutos** a salvo de **todos** los campamentos (`protegida_hasta`, en la caravana). Viaja en el contrato como `Caravana.protegida_hasta_ms` (solo la propia y el carro de acarreo; ausente si no está protegida) y se guarda en la foto.
+
+### 7.5 Hechos y contrato
+
+- `bandidos.caravana_saqueada`, uno por caravana robada: `campamento`, `caravana`, `origen` (la plaza de la caravana), `nivel`, `porcentaje`, `robado` (total de unidades), `directo` (1 si no hubo tirada) y `bajasEscolta`.
+- `bandidos.saqueo_rechazado`, uno por caravana defendida: `campamento`, `caravana`, `origen`, `nivel`, `poderBandido`, `defensa` y `bajasEscolta`.
+- Los oye la plaza de origen de la caravana, la columna (si va adjunta) y los dueños de la tropa cedida que defendió. Si la defensa gana se emite además `bandidos.campamento_vencido`.
+- Contrato: `CampamentoBandidos.origen`, `Caravana.protegida_hasta_ms` y `OrdenPublico.sin_incidentes` (campo 10), más el factor `campamentos`.
 
 <!-- eventos -->
 ```json

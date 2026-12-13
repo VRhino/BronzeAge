@@ -333,7 +333,7 @@ Dos edificios lo amplían, y no compiten: el **Almacén** sube la capacidad de T
 - Al llegar a 0 el asentamiento **pierde un nivel efectivo** y el medidor vuelve a empezar; con el pago íntegro sostenido (`MANTENIMIENTO.minutosSanosParaRecuperarNivel`) lo recupera, **si su Facción tiene cupo libre en ese nivel** (Doc 2.2.1; 2026-11-04); si no, espera degradado a que se libere. Solo si ya está en nivel efectivo 1, al llegar a 0 se DESTRUYE y cae en RUINAS → se limpia la zona → queda disponible para otro jugador/grupo. Esta es la MISMA ruta mecánica que el caso de abandono total (sea el asentamiento literalmente abandonado o simplemente mal gestionado mientras sigue activo).
 - **Al caer en ruinas, lo que dependía de él se resuelve en el acto** (decidido el 2026-10-02):
   - Sus residentes pasan a la plaza más cercana de su Facción o, si no le queda ninguna, al campamento de mercenarios más cercano (Doc 2.5).
-  - Su campamento de bandidos se dispersa (Doc 1.9).
+  - Sus campamentos de bandidos (los de la plaza y los interiores de su zona) se dispersan (Doc 1.9).
   - Sus trueques activos o propuestos se cancelan **sin penalizar a nadie** (Doc 2.7): el socio no puede cumplir un pacto con una plaza que ya no existe.
   - Las caravanas que iban hacia él dan la vuelta y **vuelven a casa con su carga**; las que se preparaban para salir hacia él la devuelven al almacén; las aparcadas en él vuelven a su origen. Sin camino por tierra de vuelta, se pierden.
   - Las caravanas que salían de él se pierden, y su escolta vuelve al campamento de su héroe.
