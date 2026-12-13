@@ -419,6 +419,8 @@ pub fn tramo_libre_de_la_caravana(n: &Nucleo, caravana: u64) -> Option<(Instante
 pub fn sin_bandidos_que_aparecen(mut r: Reglas) -> Reglas {
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.por_plaza, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
+    // Tampoco los fundacionales de cada plaza: saquean a las caravanas que salen de ella pasadas sus primeras 24 h (Orden_Publico §8.1).
+    Arc::make_mut(&mut r.economia.datos).orden.fundacionales_cantidad = 0;
     r
 }
 

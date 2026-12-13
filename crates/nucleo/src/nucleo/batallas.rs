@@ -471,13 +471,6 @@ impl Nucleo {
         }
     }
 
-    /// La escuadra de milicia con las unidades del nivel de un campamento de bandidos, sin dueño ni Facción: la del acoso a una columna.
-    fn bandidos_en_batalla(&self, campamento: u64) -> EscuadraEnBatalla {
-        let nivel = self.estado.combate.bandidos[&campamento].nivel;
-        let unidades = combate::bandidos::nivel_de(&self.estado.reglas.economia.combate, nivel).unidades;
-        EscuadraEnBatalla::sin_dueno(SIN_ID, militar::Tropa::MiliciaLanceros, unidades)
-    }
-
     /// Contra un campamento de bandidos el bando defensor va vacío: el ticket solo dice que es un campamento y de qué nivel (`ContextoCampamentoBandidos.nivel`,
     /// en la proyección), y lo que hay dentro —sus escuadras, sus banderas y dónde forman— lo pone Conquest con la plantilla de ese nivel (autor, 2026-12-03).
     pub(super) fn apertura_de_campamento(&self, t: Instante, heroe: u64, id: u64, x: u64) -> Apertura {
@@ -499,8 +492,8 @@ impl Nucleo {
         self.batallas().any(|b| b.iniciada_por == SIN_HEROE && b.bloqueo.campamento == Some(campamento as u32) && b.bloqueo.ejercitos.contains(&columna))
     }
 
-    /// Los bandidos del campamento `campamento` acosan a la columna `columna` (quinta ronda, 2026-10-22): una batalla de caravana en la que los bandidos atacan (una escuadra de milicia
-    /// sin dueño, sin héroes ni tokens) y defienden los héroes sanos de la columna con lo que llevan. **Todas** las caravanas adjuntas que son presa están en juego (decisión del autor,
+    /// Los bandidos del campamento `campamento` acosan a la columna `columna` (quinta ronda, 2026-10-22): una batalla de caravana en la que los bandidos atacan (sin escuadras: su composición es del servidor
+    /// de batallas) y defienden los héroes sanos de la columna con lo que llevan. **Todas** las caravanas adjuntas que son presa están en juego (decisión del autor,
     /// 2026-10-22): son parte del combate, y Unity nombra los carros perdidos de cada una. `None` si la columna no lleva ningún héroe sano o ninguna de sus caravanas es presa: sin héroes el
     /// acoso se resuelve siempre con números. Nadie inicia la batalla (`SIN_HEROE`): ningún jugador puede cancelarla.
     pub(super) fn apertura_de_acoso(&self, t: Instante, campamento: u64, columna: u64, punto: Punto) -> Option<Apertura> {
@@ -510,7 +503,7 @@ impl Nucleo {
             return None;
         }
         let caravanas: Vec<CaravanaEnBatalla> =
-            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).filter(|k| self.es_presa_de_bandidos(origen, k.estado, punto)).map(|k| CaravanaEnBatalla { id: k.id, carros: k.carros.len() }).collect();
+            self.estado.ejercitos[&columna].caravanas_adjuntas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).filter(|k| self.es_saqueable(origen, k, punto, t)).map(|k| CaravanaEnBatalla { id: k.id, carros: k.carros.len() }).collect();
         if caravanas.is_empty() {
             return None;
         }
@@ -520,7 +513,7 @@ impl Nucleo {
             contexto: Contexto::Caravana { caravanas, punto, modalidad: Modalidad::Disputa },
             punto,
             iniciada_por: SIN_HEROE,
-            atacante: BandoDeTicket::nuevo(None, vec![], vec![self.bandidos_en_batalla(campamento)]),
+            atacante: BandoDeTicket::nuevo(None, vec![], vec![]),
             defensor,
             bloqueo: Bloqueo { ejercitos: vec![columna], caravanas: bloqueadas, campamento: Some(campamento as u32), ..Default::default() },
             plaza: None,

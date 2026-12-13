@@ -36,7 +36,22 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   "guarnicionMaximo": 30,
   "guarnicionRequerida": [0, 45, 90, 180, 270],
   "conquista": { "minimo": -40, "maximo": 30 },
-  "fundacionales": { "cantidad": 3, "nivel": 1, "radio": 0.6 }
+  "fundacionales": { "cantidad": 3, "nivel": 1, "radio": 0.6 },
+  "saqueo": {
+    "fundacionalInactivoHoras": 24,
+    "proteccionMinutos": 60,
+    "exteriores": [
+      { "porcentaje": 0.15, "intervaloMinutos": 60 },
+      { "porcentaje": 0.2, "intervaloMinutos": 45 },
+      { "porcentaje": 0.3, "intervaloMinutos": 30 }
+    ],
+    "interiores": [
+      { "bajoDe": -10, "porcentaje": 0.15, "intervaloMinutos": 60 },
+      { "bajoDe": -25, "porcentaje": 0.2, "intervaloMinutos": 45 },
+      { "bajoDe": -40, "porcentaje": 0.25, "intervaloMinutos": 30 },
+      { "bajoDe": -70, "porcentaje": 0.3, "intervaloMinutos": 30 }
+    ]
+  }
 }
 ```
 <!-- /parametros -->
@@ -44,6 +59,8 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 `guarnicionRequerida` va por nivel de plaza (1 a 5); 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
 
 `fundacionales`: al fundar de verdad la plaza recibe `cantidad` campamentos de bandidos del `nivel` dado dentro de su zona, uno por sector, a `radio` (fracción) del radio de la zona; combatibles desde el inicio y sin reaparecer.
+
+`saqueo`: el robo de caravanas (diseño §8). `exteriores` va por nivel de campamento (1 a 3); `interiores` por tramo de orden de la plaza de origen (cada fila vale mientras el efectivo esté por debajo de su `bajoDe`, y vale la más dura que cumpla; con el efectivo en −10 o más no roban); un fundacional usa la primera fila y no actúa hasta `fundacionalInactivoHoras` después de fundarse su plaza. `porcentaje` es la fracción de la carga que se llevan y `intervaloMinutos` lo que espera el campamento tras cada saqueo; la caravana saqueada queda `proteccionMinutos` a salvo de todos.
 
 ## 1. El medidor
 
@@ -83,6 +100,6 @@ Al conquistar una plaza su efectivo queda entre `conquista.minimo` y `conquista.
 
 <!-- eventos -->
 ```json
-["orden.tramo_cambio"]
+["orden.tramo_cambio", "bandidos.caravana_saqueada", "bandidos.saqueo_rechazado"]
 ```
 <!-- /eventos -->

@@ -87,6 +87,8 @@ pub struct CampamentoBandidos {
     pub origen: OrigenBandidos,
     /// El bosque (índice del artefacto) sobre el que está, si lo hay: no se pone otro campamento encima.
     pub bosque: Option<u32>,
+    /// Cuándo resolvió su último saqueo (Orden_Publico §8.4): de ahí cuenta su intervalo mínimo.
+    pub ultimo_saqueo: Option<Instante>,
 }
 
 /// La guarnición de serie de un pueblo: los mineros sin dueño. Nace completa la primera vez que se la necesita y se repone gratis al cabo del

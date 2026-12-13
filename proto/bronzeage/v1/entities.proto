@@ -1253,7 +1253,7 @@ enum TipoCaravana {
 enum CausaPerdidaCaravana {
   CAUSA_PERDIDA_NO_ESPECIFICADA = 0;
   PERDIDA_EN_BATALLA = 1;               // cayó en una batalla o un asalto con todos sus carros
-  PERDIDA_POR_BANDIDOS = 2;             // la interceptaron los bandidos
+  reserved 2;                           // PERDIDA_POR_BANDIDOS: el saqueo ya no pierde la caravana (Orden_Publico §8)
   PERDIDA_SIN_CAMINO = 3;               // se quedó sin camino por tierra (de vuelta, o al deshacerse su columna)
   PERDIDA_SIN_PLAZA = 4;                // su plaza de destino o de origen ya no existe
   PERDIDA_SIN_PUEBLO = 5;               // destruyeron el pueblo de su carro de acarreo
@@ -1342,6 +1342,8 @@ message Caravana {
   // 2026-12-11 (pruebas del cliente, Víctor): lo que cabe en ella, en milésimas como `contenido`, con la «Carga Ampliada» de su origen. Solo en la caravana propia y el carro de
   // acarreo; nunca en la avistada. Con ella el cliente sabe la carga de un ejército: un carro por héroe más el hueco libre (capacidad − contenido) de cada adjunta.
   optional sint64 capacidad = 29;
+  // 2026-12-13 (Orden_Publico §8): hasta cuándo la protege su último saqueo de los bandidos (la marca «Protegida»). Solo en la caravana propia y el carro de acarreo; ausente si no está protegida.
+  optional int64 protegida_hasta_ms = 30;
 }
 
 // Un mercenario dentro de una caravana: quién es (el motor no guarda nombres de héroe: el cliente lo pinta con la ficha pública de `heroe_id`), su tropa y cuántos soldados le quedan. Su héroe
