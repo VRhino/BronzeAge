@@ -254,6 +254,7 @@ message OfertaMercenario {
   repeated TarifaMercenario tarifas = 6;
   string campamento_id = 7;  // el campamento del tablón donde se ofrece: en el tablón de la región de una plaza vienen los de varios
   Equipamiento equipamiento = 8;  // lo que lleva puesto: los siete huecos, lo mismo que es público en el héroe de la `VISTA`, sin mochila ni atributos
+  uint32 nivel = 9;               // su nivel (2026-12-14): para elegir a quién contratar; el héroe de la `VISTA` ya no lo lleva si no es de tu Facción
 }
 
 enum EstadoMision {

@@ -360,6 +360,9 @@ fn el_tablon_lleva_a_cada_ofrecido_del_campamento_con_su_ficha_su_tropa_su_herid
     assert_eq!(a.tropa, [pb::EscuadraQueLleva { tropa_id, cantidad: 10, nivel: 1 }]);
     assert_eq!((b.tropa.len(), b.herido_hasta_ms), (0, None));
     assert_eq!(a.herido_hasta_ms, herido_hasta);
+    // Su nivel, que el héroe público de otra Facción ya no lleva (2026-12-14).
+    assert_eq!((a.nivel, b.nivel), (e.n.heroe(con_tropa).unwrap().heroe.nivel, e.n.heroe(sin_tropa).unwrap().heroe.nivel));
+    assert!(a.nivel >= 1);
     // Una tarifa por cada plazo y la del permanente: sin tropa, las del nivel 1; con ella, más.
     assert_eq!(tarifas(b), [Some(1), Some(3), Some(7), None].map(|p| (p, mc::tarifa(&e.n, 0, sin_tropa, p.map(|d| d as u8)))));
     // La tarifa en monedas es la de oro, ya reducida, a `monedasPorOro` monedas por cada oro entero.

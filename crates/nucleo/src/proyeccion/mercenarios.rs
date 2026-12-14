@@ -297,6 +297,7 @@ pub(super) fn tablon_de(n: &Nucleo, cs: &[u32]) -> Vec<pb::OfertaMercenario> {
                 ficha: Some(ficha(&e.reglas.economia.contratos, f, true)),
                 tropa: h.heroe.escuadras.iter().filter(|s| s.prestada.is_none() && s.con_soldados()).map(super::vista::escuadra_que_lleva).collect(),
                 herido_hasta_ms: h.heroe.herido_hasta,
+                nivel: h.heroe.nivel,
                 equipamiento: Some(super::propios::equipamiento(&e.reglas.economia.militar.objetos, &h.heroe.equipo)),
                 tarifas: plazos
                     .clone()
