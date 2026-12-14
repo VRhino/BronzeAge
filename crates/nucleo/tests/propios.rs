@@ -1146,6 +1146,13 @@ async fn la_batalla_de_unity_llega_a_sus_combatientes_en_su_ambito_y_resumida_a_
     assert!(de_beto.iter().all(|m| !etiqueta(m).starts_with("foto BATALLA")), "no combate: no tiene su ámbito");
     let b = batallas(nuevas(deltas_de(&de_beto, "FACCION:f-1")[0]));
     assert_eq!((b.len(), b[0].id.as_str(), b[0].lado_propio, b[0].ticket.is_none()), (1, uuid.as_str(), None, true));
+    // Sin ticket, pero con su resumen (contrato 0.72.0): de qué es y cuántos héroes hay y caben en cada bando, para pintarla y saber si queda hueco. El combatiente no lo lleva.
+    let r = b[0].resumen.as_ref().expect("quien no combate la ve resumida");
+    assert!(matches!(r.contexto.as_ref().and_then(|c| c.tipo.as_ref()), Some(pb::contexto_estrategico::Tipo::CampoAbierto(_))));
+    let (at, de) = (r.atacante.as_ref().unwrap(), r.defensor.as_ref().unwrap());
+    assert_eq!((at.faccion_id.as_deref(), at.heroes, de.faccion_id.as_deref(), de.heroes), (Some("f-1"), 1, Some("f-2"), 1));
+    assert!(at.capacidad_maxima >= 1 && de.capacidad_maxima >= 1);
+    assert!(batalla.resumen.is_none(), "el combatiente la ve entera, sin resumen");
     w.parar().await;
 }
 

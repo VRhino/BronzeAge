@@ -498,7 +498,7 @@ message Batalla {
   repeated string bloqueo_ejercito_ids = 8;
   repeated string bloqueo_caravana_ids = 9;
   optional string bloqueo_asentamiento_id = 10;
-  optional string bloqueo_campamento_id = 11;
+  optional string bloqueo_campamento_id = 11; // el campamento de bandidos, con su id (`band-N`; hasta el contrato 0.72.0 salía por error como `camp-N`)
   int64 expira_en_ms = 12;
   optional int64 convocatoria_hasta_ms = 13;
   optional int64 iniciada_en_ms = 14;
@@ -518,6 +518,21 @@ message Batalla {
   // aplicarse) hasta que se retira, para enseñarle el informe; ya sin `asignacion_propia`. `lado_propio` sigue diciendo su bando si salió con la partida
   // en curso; si salió antes de empezar ya no está en el ticket y no lo lleva.
   optional SalidaPropia salida_propia = 22;
+  // Solo en la proyección y solo a quien no la ve entera (contrato 0.72.0, 2026-12-14): de qué es la batalla y cuántos héroes hay y caben en cada bando, para pintarla en el
+  // mapa y saber si queda hueco. Sin escuadras, sin héroes y sin la carga de los carros.
+  optional ResumenBatalla resumen = 23;
+}
+
+message ResumenBatalla {
+  ContextoEstrategico contexto = 1;      // el del ticket, con los carros sin `carga`
+  BandoResumido atacante = 2;
+  BandoResumido defensor = 3;
+}
+
+message BandoResumido {
+  optional string faccion_id = 1;        // ausente: los bandidos o un bando de nadie
+  uint32 heroes = 2;                     // los que combaten ahora en él (ticket e incorporaciones, sin los que salieron)
+  uint32 capacidad_maxima = 3;
 }
 
 message SalidaPropia {

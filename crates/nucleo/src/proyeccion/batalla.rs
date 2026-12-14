@@ -249,6 +249,23 @@ pub fn ticket(n: &Nucleo, b: &Batalla) -> pb::BattleTicket {
     }
 }
 
+/// La batalla resumida para quien no la ve entera (contrato 0.72.0): su contexto, con los carros sin carga, y cuántos héroes hay y caben en cada bando.
+pub fn resumen(n: &Nucleo, b: &Batalla) -> pb::ResumenBatalla {
+    let mut contexto = contexto(n, &b.ticket.contexto);
+    if let Some(pb::contexto_estrategico::Tipo::Caravana(c)) = &mut contexto.tipo {
+        c.carros.iter_mut().chain(c.caravanas.iter_mut().flat_map(|k| k.carros.iter_mut())).for_each(|x| x.carga = None);
+    }
+    if let Some(pb::contexto_estrategico::Tipo::SaqueoCaravana(c)) = &mut contexto.tipo {
+        c.caravanas.iter_mut().flat_map(|k| k.carros.iter_mut()).for_each(|x| x.carga = None);
+    }
+    let bando = |l: Lado| pb::BandoResumido {
+        faccion_id: b.ticket.bando(l).faccion.map(ids::faccion),
+        heroes: b.heroes_que_combaten().filter(|&h| b.lado_de(h) == Some(l)).count() as u32,
+        capacidad_maxima: b.ticket.bando(l).capacidad as u32,
+    };
+    pb::ResumenBatalla { contexto: Some(contexto), atacante: Some(bando(Lado::Atacante)), defensor: Some(bando(Lado::Defensor)) }
+}
+
 /// Quien se unió después del ticket.
 pub fn incorporacion(n: &Nucleo, b: &Batalla, i: &Incorporacion) -> pb::IncorporacionBatalla {
     pb::IncorporacionBatalla { schema_version: SCHEMA_VERSION, battle_id: n.uuid_de_batalla(b.id), secuencia: i.secuencia, lado: lado(i.lado) as i32, participante: Some(participante(n, &i.participante)) }
