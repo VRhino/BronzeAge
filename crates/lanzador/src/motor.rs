@@ -19,9 +19,17 @@ use crate::Evento;
 
 /// Un `POST` con un cuerpo JSON al HTTP del motor: el estado y el cuerpo de la respuesta.
 async fn post(motor: &str, ruta: &str, cuerpo: serde_json::Value) -> Result<(u16, serde_json::Value), String> {
-    let cuerpo = cuerpo.to_string();
+    http(motor, "POST", ruta, &cuerpo.to_string()).await
+}
+
+/// Un `GET` al HTTP del motor (el relé pide así `/v1/datos`): el estado y el cuerpo JSON de la respuesta.
+pub async fn get(motor: &str, ruta: &str) -> Result<(u16, serde_json::Value), String> {
+    http(motor, "GET", ruta, "").await
+}
+
+async fn http(motor: &str, metodo: &str, ruta: &str, cuerpo: &str) -> Result<(u16, serde_json::Value), String> {
     let mut tcp = timeout(Duration::from_secs(10), TcpStream::connect(motor)).await.map_err(|_| "el motor no contesta".to_owned())?.map_err(|e| format!("conectar con {motor}: {e}"))?;
-    let peticion = format!("POST {ruta} HTTP/1.1\r\nHost: {motor}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{cuerpo}", cuerpo.len());
+    let peticion = format!("{metodo} {ruta} HTTP/1.1\r\nHost: {motor}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{cuerpo}", cuerpo.len());
     tcp.write_all(peticion.as_bytes()).await.map_err(|e| format!("{ruta}: {e}"))?;
     let mut respuesta = Vec::new();
     timeout(Duration::from_secs(30), tcp.read_to_end(&mut respuesta)).await.map_err(|_| format!("{ruta}: sin respuesta"))?.map_err(|e| format!("{ruta}: {e}"))?;

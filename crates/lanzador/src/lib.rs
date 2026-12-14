@@ -16,6 +16,7 @@
 pub mod marco;
 pub mod mentira;
 pub mod motor;
+pub mod rele;
 
 use std::{
     collections::BTreeMap,
