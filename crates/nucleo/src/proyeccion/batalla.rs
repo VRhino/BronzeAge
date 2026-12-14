@@ -125,6 +125,22 @@ fn ocupable(e: EstructuraOcupable) -> (Option<String>, Option<String>, pb::TipoE
     }
 }
 
+/// Cómo es el pueblo `id` para montarlo en el campo de su batalla; `None` si ya no existe.
+fn pueblo_en_batalla(n: &Nucleo, id: u64) -> Option<pb::PuebloEnBatalla> {
+    let (_, p) = n.pueblo(id)?;
+    let datos = &n.estado().reglas.economia.datos;
+    let tipo = if p.es_aldea() { pb::TipoEstructuraOcupable::EstructuraAldea } else { pb::TipoEstructuraOcupable::EstructuraExtractor };
+    Some(pb::PuebloEnBatalla { tipo: tipo as i32, nivel: p.nivel, recurso: p.recurso(datos).nombre().to_owned(), cultivo: p.cultivo().map(|c| c.nombre().to_owned()) })
+}
+
+/// El pueblo de una estructura ocupable; `None` en una atalaya.
+fn pueblo_ocupable(n: &Nucleo, e: EstructuraOcupable) -> Option<pb::PuebloEnBatalla> {
+    match e {
+        EstructuraOcupable::Extractor(x) | EstructuraOcupable::Aldea(x) => pueblo_en_batalla(n, x),
+        EstructuraOcupable::Atalaya(_) => None,
+    }
+}
+
 pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
     use pb::contexto_estrategico::Tipo;
     let tipo = match c {
@@ -168,15 +184,15 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
                 let r = v.recurso(&e.reglas.economia.datos);
                 (r.nombre().to_owned(), (i128::from(v.almacen.capacidad(r)) * i128::from(e.reglas.economia.combate.numericas.protegida_pueblo) / i128::from(asentamiento::datos::UNO)) as i64)
             });
-            Tipo::SaqueoPueblo(pb::ContextoSaqueoPueblo { pueblo_id: ids::pueblo(*pueblo), punto: Some(punto(*p)), protegido: Some(pb::Cantidades { por_id: protegido.into_iter().collect() }) })
+            Tipo::SaqueoPueblo(pb::ContextoSaqueoPueblo { pueblo_id: ids::pueblo(*pueblo), punto: Some(punto(*p)), protegido: Some(pb::Cantidades { por_id: protegido.into_iter().collect() }), pueblo: pueblo_en_batalla(n, *pueblo) })
         }
         Contexto::IntentoOcupacion { estructura, nivel, nivel_plaza, gravedad, punto: p } => {
             let (pueblo_id, avanzada_id, tipo) = ocupable(*estructura);
-            Tipo::IntentoOcupacion(pb::ContextoIntentoOcupacion { pueblo_id, avanzada_id, tipo: tipo as i32, nivel: *nivel, nivel_plaza: *nivel_plaza, gravedad: u32::from(*gravedad), punto: Some(punto(*p)) })
+            Tipo::IntentoOcupacion(pb::ContextoIntentoOcupacion { pueblo_id, avanzada_id, tipo: tipo as i32, nivel: *nivel, nivel_plaza: *nivel_plaza, gravedad: u32::from(*gravedad), punto: Some(punto(*p)), pueblo: pueblo_ocupable(n, *estructura) })
         }
         Contexto::ContraRebeldes { estructura, nivel, nivel_plaza, gravedad, punto: p, recuperacion } => {
             let (pueblo_id, avanzada_id, tipo) = ocupable(*estructura);
-            Tipo::ContraRebeldes(pb::ContextoContraRebeldes { pueblo_id, avanzada_id, tipo: tipo as i32, nivel: *nivel, nivel_plaza: *nivel_plaza, gravedad: u32::from(*gravedad), punto: Some(punto(*p)), recuperacion: *recuperacion })
+            Tipo::ContraRebeldes(pb::ContextoContraRebeldes { pueblo_id, avanzada_id, tipo: tipo as i32, nivel: *nivel, nivel_plaza: *nivel_plaza, gravedad: u32::from(*gravedad), punto: Some(punto(*p)), recuperacion: *recuperacion, pueblo: pueblo_ocupable(n, *estructura) })
         }
         Contexto::Levantamiento { asentamiento, nivel_plaza, gravedad, campamentos, punto: p } => Tipo::Levantamiento(pb::ContextoLevantamiento {
             asentamiento_id: ids::asentamiento(u64::from(*asentamiento)),

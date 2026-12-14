@@ -106,6 +106,15 @@ message ContextoSaqueoPueblo {
   string pueblo_id = 1;
   Punto punto = 2;
   Cantidades protegido = 3;              // lo que NO se puede llevar el atacante (la mitad de la capacidad)
+  PuebloEnBatalla pueblo = 4;            // cómo es, para montarlo en el campo (2026-12-14)
+}
+
+// Cómo es el pueblo o la aldea de una batalla, para montarlo en el campo (batallas de los pueblos, 2026-12-14): se lee del estado al proyectar.
+message PuebloEnBatalla {
+  TipoEstructuraOcupable tipo = 1;       // extractor o aldea
+  uint32 nivel = 2;
+  string recurso = 3;                    // lo que extrae el extractor o da la aldea (`cobre`, `madera`, `trigo`…)
+  optional string cultivo = 4;           // el de la aldea; vacío en un extractor
 }
 
 // Ataque a una avanzada: solo un ejército, 30 minutos; un mapa interior por etapa.
@@ -132,6 +141,7 @@ message ContextoIntentoOcupacion {
   uint32 nivel_plaza = 5;                // el de su plaza madre al abrir
   uint32 gravedad = 6;                   // 1 a 4
   Punto punto = 7;
+  PuebloEnBatalla pueblo = 8;            // el pueblo o la aldea; vacío en una atalaya
 }
 
 // La lucha contra los rebeldes de un pueblo o una atalaya OCUPADOS (Orden_Publico §8.4, 2026-12-13). Con `recuperacion` la lanza un héroe de la Facción dueña («Recuperar»): convocatoria de
@@ -146,6 +156,7 @@ message ContextoContraRebeldes {
   uint32 gravedad = 6;                   // 1 a 4, la fijada al ocuparla
   Punto punto = 7;
   bool recuperacion = 8;
+  PuebloEnBatalla pueblo = 9;            // el pueblo o la aldea; vacío en una atalaya
 }
 
 // El levantamiento popular de una plaza (Orden_Publico §9.3, 2026-12-13): convocatoria de 30 s, 15 por bando y 30 minutos, como un asedio. Atacan los rebeldes y el motor NO los compone:

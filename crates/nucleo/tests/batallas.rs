@@ -2530,6 +2530,10 @@ fn el_saqueo_de_un_pueblo_en_unity_se_lleva_lo_que_hay_sobre_la_mitad_y_la_guarn
     assert!(matches!(bt.ticket.contexto, combate::ciclo::Contexto::SaqueoPueblo { pueblo: p, .. } if p == pueblo));
     assert_eq!((bt.ticket.defensor.faccion, bt.ticket.defensor.sin_heroe.len(), bt.ticket.defensor.sin_heroe[0].efectivos), (Some(1), 1, 30), "los 30 mineros de serie, con la Facción de la plaza madre");
     assert_eq!(bt.bloqueo.pueblo, Some(pueblo));
+    // El ticket dice cómo es el pueblo, para montarlo en el campo (2026-12-14).
+    let Some(contrato::v1::contexto_estrategico::Tipo::SaqueoPueblo(c)) = nucleo::proyeccion::batalla::ticket(&e.n, bt).contexto_estrategico.and_then(|c| c.tipo) else { panic!("debía ser un saqueo de pueblo") };
+    let p = c.pueblo.expect("el ticket lleva el pueblo");
+    assert_eq!((p.tipo(), p.nivel, p.recurso.as_str(), p.cultivo), (contrato::v1::TipoEstructuraOcupable::EstructuraExtractor, 1, "cobre", None));
     assert_eq!(codigo(&e.ord("!ana", Comando::DestruirPueblo { pueblo })), rechazos::BATALLA_BLOQUEADO, "un pueblo en una batalla no recibe órdenes");
     let uuid = e.n.uuid_de_batalla(id);
     assert_eq!(nucleo::proyeccion::propios::pueblo(&e.n, madre, e.n.pueblo(pueblo).unwrap().1).batalla_id, Some(uuid), "el asedio se ve desde fuera: el pueblo lleva la batalla que se juega contra él");
