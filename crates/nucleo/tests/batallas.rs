@@ -890,6 +890,15 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     dar(&mut x.n, "dg", otra.1, Tropa::EspadachinesBronce);
     humano(&mut x.n, otra.1);
     assert_eq!(codigo(&atacar(&mut x.n, 11 * MIN, "gus", "x1", otra.1, ObjetivoAtaque::Campamento(x.campamento), false)), rechazos::BATALLA_BLOQUEADO);
+    // Gus la ve sin ticket pero con su resumen (contrato 0.72.0): un campamento de bandidos, el mismo id que el campamento del mapa, un héroe de 5 y a qué bando unirse.
+    let vista = |x: &Bandidos, h: u64| nucleo::proyeccion::propios::batalla(&x.n, x.n.batalla(id).unwrap(), nucleo::proyeccion::propios::Espectador::Heroe(Some(h)));
+    let de_gus = vista(&x, otra.1);
+    let r = de_gus.resumen.as_ref().expect("resumida");
+    let Some(contrato::v1::contexto_estrategico::Tipo::CampamentoBandidos(ctx)) = r.contexto.as_ref().and_then(|c| c.tipo.clone()) else { panic!("contexto de bandidos") };
+    assert_eq!(de_gus.bloqueo_campamento_id.as_deref(), Some(ctx.campamento_id.as_str()), "el campamento bloqueado con el id del campamento del mapa");
+    assert!(de_gus.ticket.is_none() && de_gus.lado_para_unirse == Some(contrato::v1::LadoId::Atacante as i32));
+    let at = r.atacante.as_ref().unwrap();
+    assert_eq!((at.heroes, at.capacidad_maxima, r.defensor.as_ref().unwrap().faccion_id.as_deref()), (1, 5, None));
 
     // Unirse: sin candado de batalla, pero con sus condiciones.
     let une = |x: &mut Bandidos, t: Instante, actor: &str, i: &str, heroe: u64, lado: Option<Lado>| x.n.aplicar_en(t, Peticion::nueva(actor, i, Comando::UnirseABatalla { heroe, batalla: id, lado, escuadras: vec![] }));
@@ -937,6 +946,7 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
         }
     }
     assert_eq!(x.n.batalla(id).unwrap().incorporaciones.len(), 4);
+    assert_eq!(vista(&x, mas[3].1).resumen.unwrap().atacante.unwrap().heroes, 5, "el resumen dice que ya no queda hueco");
     assert_eq!(x.n.incorporaciones_vigentes(id).iter().map(|i| i.secuencia).collect::<Vec<_>>(), vec![1, 2, 3, 4]);
     assert_eq!(x.n.ticket_publicado(id).map(|t| t.revision), Some(0));
 

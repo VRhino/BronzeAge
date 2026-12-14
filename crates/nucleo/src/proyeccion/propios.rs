@@ -819,7 +819,7 @@ pub fn batalla(n: &Nucleo, b: &Batalla, quien: Espectador) -> pb::Batalla {
         bloqueo_ejercito_ids: b.bloqueo.ejercitos.iter().map(|&e| ids::ejercito(e)).collect(),
         bloqueo_caravana_ids: b.bloqueo.caravanas.iter().map(|&c| ids::caravana(c)).collect(),
         bloqueo_asentamiento_id: b.bloqueo.asentamiento.map(|a| ids::asentamiento(u64::from(a))),
-        bloqueo_campamento_id: b.bloqueo.campamento.map(ids::campamento),
+        bloqueo_campamento_id: b.bloqueo.campamento.map(|c| ids::bandidos(u64::from(c))),
         expira_en_ms: b.expira_en,
         convocatoria_hasta_ms: b.convocatoria_hasta,
         iniciada_en_ms: b.iniciada_en,
@@ -831,6 +831,7 @@ pub fn batalla(n: &Nucleo, b: &Batalla, quien: Espectador) -> pb::Batalla {
         asignacion_propia,
         asignacion: b.asignacion.as_ref().filter(|_| admin).map(|a| batalla::asignacion_sin_tokens(n, b, a)),
         salida_propia: salida.map(|s| pb::SalidaPropia { motivo: batalla::motivo(s.motivo) as i32, derrotado: s.derrotado, en_ms: s.en }),
+        resumen: (!entera).then(|| batalla::resumen(n, b)),
     }
 }
 
