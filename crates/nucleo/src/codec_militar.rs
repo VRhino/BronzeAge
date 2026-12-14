@@ -22,8 +22,8 @@
 //! cantidad i64 · nivel u8 · experiencia i64 · moral{valor i64, t0 i64, por_minuto i64, máximo opt_i64, mínimo opt_i64} · contenedor{u8 · u64:
 //! 0 campamento, 1 columna, 2 escolta de una caravana, 3 fuera, 4 avanzada, 5 pueblo, 6 guarnición de una plaza de su Facción donde no reside (2026-11-04)} · en_guarnicion bool · reserva_batalla opt_u64 · prestada opt_u64 · formación u8` (BAN62: la familia de formación elegida, posición en `FORMACIONES`).
 //! Un informe de inspección: `objetivo{u8: 0 columna, 1 caravana, 2 plaza · u64} · visto_en i64 · expira_en i64 · donde punto · contenido{u8 · payload}`: 0
-//! columna `facción opt_u64 · héroes{n u64 · n × u64} · escuadras{n u64 · n × avistada}`, 1 caravana `escoltada bool · recursos{n u64 · n × u8}`, 2 plaza
-//! `facción u32 · héroes · guarnición{n u64 · n × avistada} · recintos{n u64 · n × (nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)}, avance u32)}` (BAN21), con una avistada `tropa u8 · cantidad i64 · héroe u64`.
+//! columna `facción opt_u64 · héroes{n u64 · n × (héroe u64, nivel u32, herido_hasta opt_i64)} · escuadras{n u64 · n × avistada}` (BAN88), 1 caravana `escoltada bool · recursos{n u64 · n × u8}`, 2 plaza
+//! `facción u32 · héroes · guarnición{n u64 · n × avistada} · recintos{n u64 · n × (nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)}, avance u32)}` (BAN21), con una avistada `tropa u8 · cantidad i64 · nivel u8 · héroe u64` (el nivel, desde BAN88).
 //! Una carga: `n u64 · n × (recurso u8, cantidad i64)`.
 //! Unos atributos: `fuerza, destreza, armadura, vitalidad: 4 × i64`; unas cifras por daño: `perforante, cortante, contundente: 3 × i64`. Un equipo: `arma{pieza} ·
 //! casco, torso, guantes, pantalones, botas y montura: 6 × (bool · pieza si lo hay)`. Un inventario: `capacidad u32 · casillas{n u64 · n × (casilla u32 · pieza ·
@@ -40,7 +40,7 @@ use militar::catalogo::{Origen, Tropa, TROPAS};
 use militar::convocatoria::{Convocatoria, Integrante, Lugar, Peticion, Seleccion};
 use militar::escuadra::{Contenedor, Escuadra};
 use militar::heroe::{Controlador, Heroe, Loadout, Residencia};
-use militar::inspeccion::{Avistada, Contenido, Informe, Objetivo, RecintoAvistado};
+use militar::inspeccion::{Avistada, Contenido, HeroeVisto, Informe, Objetivo, RecintoAvistado};
 use militar::mercenarios::Reclutas;
 use militar::presencia::{Presencia, Ubicacion};
 use objetos::datos::{Atributos, Cifras, Hueco, PorDano};
@@ -486,15 +486,16 @@ pub(crate) fn objetivo_leer(r: &mut Lector) -> Result<Objetivo, ErrorFormato> {
 
 fn avistadas_escribir(w: &mut Escritor, v: &[Avistada]) {
     w.u64(v.len() as u64);
-    for Avistada { tropa, cantidad, heroe } in v {
+    for Avistada { tropa, cantidad, nivel, heroe } in v {
         w.u8(tropa_a_u8(*tropa));
         w.i64(*cantidad);
+        w.u8(*nivel);
         w.u64(*heroe);
     }
 }
 
 fn avistadas_leer(r: &mut Lector) -> Result<Vec<Avistada>, ErrorFormato> {
-    (0..r.cuenta()?).map(|_| Ok(Avistada { tropa: tropa_de_u8(r.u8()?)?, cantidad: r.i64()?, heroe: r.u64()? })).collect()
+    (0..r.cuenta()?).map(|_| Ok(Avistada { tropa: tropa_de_u8(r.u8()?)?, cantidad: r.i64()?, nivel: r.u8()?, heroe: r.u64()? })).collect()
 }
 
 fn informe_escribir(w: &mut Escritor, i: &Informe) {
@@ -512,7 +513,12 @@ pub(crate) fn contenido_escribir(w: &mut Escritor, contenido: &Contenido) {
         Contenido::Columna { faccion, heroes, escuadras } => {
             w.u8(0);
             w.opt_u64(faccion.map(u64::from));
-            lista_u64_escribir(w, heroes);
+            w.u64(heroes.len() as u64);
+            for HeroeVisto { heroe, nivel, herido_hasta } in heroes {
+                w.u64(*heroe);
+                w.u32(*nivel);
+                w.opt_i64(*herido_hasta);
+            }
             avistadas_escribir(w, escuadras);
         }
         Contenido::Caravana { escoltada, recursos } => {
@@ -544,7 +550,11 @@ fn informe_leer(r: &mut Lector) -> Result<Informe, ErrorFormato> {
 
 pub(crate) fn contenido_leer(r: &mut Lector) -> Result<Contenido, ErrorFormato> {
     Ok(match r.u8()? {
-        0 => Contenido::Columna { faccion: opt_u32(r.opt_u64()?)?, heroes: lista_u64_leer(r)?, escuadras: avistadas_leer(r)? },
+        0 => {
+            let faccion = opt_u32(r.opt_u64()?)?;
+            let heroes = (0..r.cuenta()?).map(|_| Ok(HeroeVisto { heroe: r.u64()?, nivel: r.u32()?, herido_hasta: r.opt_i64()? })).collect::<Result<_, ErrorFormato>>()?;
+            Contenido::Columna { faccion, heroes, escuadras: avistadas_leer(r)? }
+        }
         1 => Contenido::Caravana { escoltada: r.bool()?, recursos: (0..r.cuenta()?).map(|_| recurso_de_u8(r.u8()?)).collect::<Result<_, _>>()? },
         2 => {
             let (faccion, heroes, guarnicion) = (r.u32()?, lista_u64_leer(r)?, avistadas_leer(r)?);

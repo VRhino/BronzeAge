@@ -118,7 +118,7 @@ fn nadie_mas_ve_lo_del_mercenario_ni_el_propio_mercenario_ni_la_faccion_ni_otro_
     for mercenario in [e.personal, e.cedido] {
         let suyo = e.su_heroe(mercenario).contrato.expect("su contrato");
         assert!(!con_detalle(&suyo), "el mercenario no lo recibe en su contrato: {suyo:?}");
-        assert!(vista::heroe_publico(&e.n, mercenario).contrato.is_none());
+        assert!(vista::heroe_publico(&e.n, mercenario, true).contrato.is_none());
     }
     // El cedido va en los contratos de su plaza, que ven todos los miembros: sin nada de esto.
     for quien in [e.rey, e.cmd, e.otro] {
@@ -130,7 +130,7 @@ fn nadie_mas_ve_lo_del_mercenario_ni_el_propio_mercenario_ni_la_faccion_ni_otro_
     for quien in [e.rey, e.otro] {
         assert!(e.su_heroe(quien).sequito.is_empty());
     }
-    assert!(vista::heroe_publico(&e.n, e.cmd).sequito.is_empty());
+    assert!(vista::heroe_publico(&e.n, e.cmd, true).sequito.is_empty());
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn nadie_mas_ve_el_precio_de_reponer() {
     for mercenario in [e.personal, e.cedido] {
         let suyo = e.su_heroe(mercenario).contrato.expect("su contrato");
         assert!(!con_precio(&suyo), "ni el propio mercenario: {suyo:?}");
-        assert!(vista::heroe_publico(&e.n, mercenario).contrato.is_none());
+        assert!(vista::heroe_publico(&e.n, mercenario, true).contrato.is_none());
     }
     for quien in [e.rey, e.cmd, e.otro] {
         assert!(e.plaza_de(quien).contratos.iter().all(|c| !con_precio(c)), "ni la plaza ni la Facción");
@@ -229,5 +229,5 @@ fn nadie_mas_ve_el_precio_de_reponer() {
     for quien in [e.rey, e.otro] {
         assert!(e.su_heroe(quien).sequito.is_empty());
     }
-    assert!(vista::heroe_publico(&e.n, e.cmd).sequito.is_empty());
+    assert!(vista::heroe_publico(&e.n, e.cmd, true).sequito.is_empty());
 }

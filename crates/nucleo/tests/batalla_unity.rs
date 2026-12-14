@@ -950,6 +950,10 @@ async fn el_informe_de_inspeccion_de_una_columna_una_caravana_y_una_plaza_con_su
     let Some(pb::informe_inspeccion::Contenido::Columna(c)) = todos.iter().find(|i| i.objetivo_id == ids::ejercito(gus.0)).and_then(|i| i.contenido.clone()) else { panic!("una columna") };
     assert_eq!((c.faccion_id.as_deref(), c.heroes_ids, c.escuadras.len()), (Some("f-2"), vec![ids::heroe(gus.1)], 1));
     assert_eq!((c.escuadras[0].tropa_id.as_str(), c.escuadras[0].cantidad as i64, c.escuadras[0].heroe_id.as_str()), ("milicia_lanceros", completa(Tropa::MiliciaLanceros), ids::heroe(gus.1).as_str()));
+    // Y de cada héroe lo que fuera del informe no se ve (2026-12-14): su nivel, su herida y sus escuadras con cantidad y nivel.
+    let [hg] = <[_; 1]>::try_from(c.heroes.clone()).expect("uno por héroe");
+    assert_eq!((hg.heroe_id.as_str(), hg.herido_hasta_ms, hg.contratado.clone(), hg.escuadras.len()), (ids::heroe(gus.1).as_str(), None, None, 1));
+    assert_eq!((hg.escuadras[0].tropa_id.as_str(), i64::from(hg.escuadras[0].cantidad), hg.escuadras[0].nivel), ("milicia_lanceros", completa(Tropa::MiliciaLanceros), 1), "una escuadra nueva es de nivel 1");
     let (previos, r) = dar(&mut ana_c, "i-caravana", mirar(Objetivo::CaravanaId(ids::caravana(caravana)))).await;
     aceptada(&r);
     let todos = informes(&previos);
@@ -1029,7 +1033,7 @@ async fn quien_no_llega_a_conectarse_reabre_la_batalla_con_un_ticket_nuevo_para_
 /// La foto de un núcleo con un ticket de asedio congelado (plaza, edificios, recintos) y con un informe de inspección de una plaza vuelve igual; la de antes del cambio, no.
 fn la_foto_vuelve_igual(n: &Nucleo, m: &M) {
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN87");
+    assert_eq!(&bytes[..5], b"BAN88");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(false), &m.0.hash().to_string()).expect("la foto vuelve");
     assert_eq!(vuelta.serializar(), bytes);
 }

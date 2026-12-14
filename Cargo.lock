@@ -188,7 +188,7 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
 name = "contrato"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.111.0"
+version = "0.112.0"
 dependencies = [
  "asentamiento",
  "base",

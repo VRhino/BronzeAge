@@ -350,10 +350,10 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     assert!(hasta <= t + vision::radios::HORIZONTE_MS && hasta > t, "el tramo acaba en el horizonte: {hasta} desde {t}");
     assert!(tramo.iter().all(|v| v.p.as_ref().unwrap().x < destino.x - 100 * U), "y no revela el destino");
     assert_eq!(x.sello, Sello(e.n.ejercito(col).unwrap().version, hasta));
-    // El héroe que va en ella, solo con lo público: sus escuadras (tropa, cantidad y nivel), no si es bot ni su campamento.
+    // El héroe que va en ella, solo con lo público: la tropa de sus escuadras, no si es bot ni su campamento. Es de otra Facción: ni cuántos, ni su nivel, ni el suyo (2026-12-14).
     let Some(Cuerpo::Heroe(hp)) = contenido.iter().find(|v| v.clave == (TipoEntidad::Heroe as i32, h_gus)).and_then(|v| v.cuerpo()) else { panic!("el héroe ajeno se ve") };
     assert_eq!((hp.jugador_id.clone(), hp.ubicacion.clone(), hp.escuadrones_ids.len(), hp.escuadras_que_lleva.len()), (None, None, 0, 1));
-    assert_eq!(hp.escuadras_que_lleva[0].cantidad, 10);
+    assert_eq!((hp.escuadras_que_lleva[0].tropa_id.is_empty(), hp.escuadras_que_lleva[0].cantidad, hp.escuadras_que_lleva[0].nivel, hp.nivel), (false, 0, 0, 0));
     // Lo que lleva puesto es público (canon 5.16), con su clase; la mochila y el almacén de objetos no (2026-11-12). Un héroe de campo nace con la primera clase por id.
     let arma = hp.equipamiento.as_ref().and_then(|x| x.arma.as_ref()).map(|p| p.item_definition_id.as_str());
     assert_eq!((hp.class_definition_id.as_str(), arma), ("arco_lanza", Some("arco_lanza_inicio")));
@@ -443,7 +443,7 @@ fn la_memoria_es_la_misma_con_sesiones_y_sin_ellas_y_avanzando_a_trozos_y_viaja_
     assert!(mem.exploracion.contains_key(&1) && mem.fichas.contains_key(&1) && !mem.personal.is_empty() && !mem.vigias.is_empty(), "la partida graba de todo");
 
     let bytes = a.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN87");
+    assert_eq!(&bytes[..5], b"BAN88");
     let vuelta = Estado::deserializar(&bytes, &reglas(), m.0.hash()).expect("la foto vuelve");
     assert_eq!(vuelta.memoria, *mem);
     assert_eq!(vuelta.serializar(), bytes);

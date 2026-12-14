@@ -363,7 +363,8 @@ impl Nucleo {
             return Err(rechazo(rechazos::COMBATE_CLASE_DISTINTA, "un ejército y una columna personal no combaten entre sí"));
         }
         if !self.tiene_heroe_sano(o, t) {
-            return Err(rechazo(rechazos::COMBATE_SIN_HEROE_SANO, "esa columna solo lleva héroes heridos: no se la puede tocar"));
+            let m = if self.sabe_como_va(id, x) { "esa columna solo lleva héroes heridos: no se la puede tocar" } else { "esa columna no se puede tocar ahora" };
+            return Err(rechazo(rechazos::COMBATE_SIN_HEROE_SANO, m));
         }
         let guerra = self.comprobar_agresion(e, t, o.posicion_en(t), 0, o.columna.faccion, declara_guerra)?;
         if self.estado.reglas.batallas_en_unity {

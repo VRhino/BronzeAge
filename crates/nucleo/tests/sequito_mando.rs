@@ -592,7 +592,7 @@ fn el_jugador_ve_su_mando_en_su_heroe_y_en_admin_y_nadie_mas() {
     assert_eq!(heroe_de(&e.n, Espectador::Admin, cmd).mando, esperado);
     // El público no lo ve (el héroe de otro solo llega por la `VISTA`); un jugador sin XP lo ve en su carrera de partida; un bot, nunca.
     let otro = mc::firmante(&mut e.n, "otro-cmd", 1, 0, mc::ORO, Controlador::Humano);
-    assert_eq!(vista::heroe_publico(&e.n, cmd).mando, None);
+    assert_eq!(vista::heroe_publico(&e.n, cmd, true).mando, None);
     assert_eq!(heroe_de(&e.n, Espectador::Heroe(Some(otro)), otro).mando, Some(pb::Mando { xp: 0, nivel: 1, plazas: 1 }));
     assert_eq!(heroe_de(&e.n, Espectador::Heroe(Some(bot)), bot).mando, None);
 
@@ -612,7 +612,7 @@ fn el_mando_da_la_vuelta_por_la_foto() {
     batalla_de_campo(&mut e, m, "otro", otro, &[bot], Lado::Defensor);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN87");
+    assert_eq!(&bytes[..5], b"BAN88");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.mando, e.n.estado().contratos.mando);

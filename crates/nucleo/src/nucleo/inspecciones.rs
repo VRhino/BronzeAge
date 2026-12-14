@@ -2,12 +2,12 @@
 //! una plaza de otra Facción. Las condiciones y la forma del informe son de `militar::inspeccion`; aquí se mira el estado, se guarda el informe en el héroe
 //! y se avisa al observado: obtener información cuesta ser visto.
 //!
-//! Lo que se ve es lo que la niebla niega de lejos y nada más: de una columna, sus héroes y cada escuadra con soldados (tropa, cuántos, de quién); de una
+//! Lo que se ve es lo que la niebla niega de lejos y nada más: de una columna, sus héroes (su nivel y su herida) y cada escuadra con soldados (tropa, cuántos, su nivel, de quién); de una
 //! caravana, si va escoltada y **qué** recursos lleva (nunca cuántos); de una plaza, la guarnición de sus residentes, los héroes que hay dentro y sus recintos de muralla con
 //! cuántas celdas hay levantadas (nunca su almacén). El informe dura `INSPECCION.informeMinutos` y se lee con [`Nucleo::informes_de_inspeccion`].
 
 use super::*;
-use militar::inspeccion::{self, Avistada, Contenido, ErrorInspeccion, Informe, Objetivo, RecintoAvistado};
+use militar::inspeccion::{self, Avistada, Contenido, ErrorInspeccion, HeroeVisto, Informe, Objetivo, RecintoAvistado};
 use militar::presencia::Ubicacion;
 
 impl Nucleo {
@@ -17,9 +17,16 @@ impl Nucleo {
         let a = &self.estado.asentamientos[&x];
         let dentro = self.heroes().filter(|h| h.heroe.presencia.ubicacion == Ubicacion::Asentamiento(x as u32)).map(|h| h.heroe.id).collect();
         let guarnicion = self.escuadras_de_guarnicion(x).into_iter().filter(|s| s.con_soldados());
-        let guarnicion = guarnicion.map(|s| Avistada { tropa: s.tropa, cantidad: s.cantidad, heroe: s.heroe }).collect();
+        let guarnicion = guarnicion.map(|s| Avistada { tropa: s.tropa, cantidad: s.cantidad, nivel: s.nivel, heroe: s.heroe }).collect();
         let recintos = a.economia.recintos.iter().filter(|r| r.levantadas() > 0).map(|r| RecintoAvistado { nivel: r.nivel, celdas: r.celdas.clone(), avance: r.levantadas() as u32 }).collect();
         Contenido::Plaza { faccion: a.faccion, heroes: dentro, guarnicion, recintos }
+    }
+
+    /// ¿Tiene alguno de los héroes de la columna `id` un informe vigente de la columna `x`? Sin él, un rechazo no dice que la otra solo lleva heridos: la herida de un héroe de otra Facción
+    /// solo se sabe inspeccionando (decisión del autor del 2026-12-14).
+    pub(super) fn sabe_como_va(&self, id: u64, x: u64) -> bool {
+        let Some(e) = self.estado.ejercitos.get(&id) else { return false };
+        Self::participantes_de(e).into_iter().any(|h| self.informes_de_inspeccion(h).iter().any(|i| i.objetivo == Objetivo::Ejercito(x)))
     }
 
     /// Los informes de inspección vigentes de un héroe, en el orden en que los hizo.
@@ -51,8 +58,9 @@ impl Nucleo {
                 if !self.columna_en_el_mapa(o) {
                     return Err(a_cubierto());
                 }
-                let escuadras = self.escuadras_de_columna(x).into_iter().filter(|s| s.con_soldados()).map(|s| Avistada { tropa: s.tropa, cantidad: s.cantidad, heroe: s.heroe }).collect();
-                let heroes = Self::participantes_de(o);
+                let escuadras = self.escuadras_de_columna(x).into_iter().filter(|s| s.con_soldados()).map(|s| Avistada { tropa: s.tropa, cantidad: s.cantidad, nivel: s.nivel, heroe: s.heroe }).collect();
+                let visto = |h: u64| self.heroe(h).map_or(HeroeVisto { heroe: h, nivel: 0, herido_hasta: None }, |x| HeroeVisto { heroe: h, nivel: x.heroe.nivel, herido_hasta: x.heroe.herido_hasta });
+                let heroes = Self::participantes_de(o).into_iter().map(visto).collect();
                 (o.posicion_en(t), x == id, Contenido::Columna { faccion: o.columna.faccion, heroes, escuadras }, ("columna.observada", Some(x), vec![]))
             }
             // La Caravana de Fundación se mira como una caravana más (paridad P3): la que vuelve sola o la que va en una columna en el mapa; parada en su origen, a cubierto.

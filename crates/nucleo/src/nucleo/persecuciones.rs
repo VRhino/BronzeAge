@@ -350,7 +350,11 @@ impl Nucleo {
             return Err(de_error(ErrorPersecucion::ASiMisma));
         }
         let distancia = aqui.dist(donde);
-        persecucion::validar(&perseguidor, &info, en_el_mapa, distancia, alcance).map_err(de_error)?;
+        persecucion::validar(&perseguidor, &info, en_el_mapa, distancia, alcance).map_err(|er| match er {
+            // Sin informe de la presa, el rechazo no dice que van heridos (decisión del autor del 2026-12-14).
+            ErrorPersecucion::PresaSinHeroeSano if !self.sabe_como_va(id, presa) => rechazo(rechazos::PERSECUCION_PRESA_SIN_HEROE_SANO, "esa columna no se puede perseguir ahora"),
+            er => de_error(er),
+        })?;
         if e.persiguiendo == Some(presa) {
             return Err(Respuesta::sin_cambios(v));
         }

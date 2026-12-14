@@ -235,7 +235,7 @@ fn el_heroe_nace_en_un_campamento_con_su_progresion_inicial_y_cada_rechazo_tiene
     assert_eq!(e.n.estado().siguiente_id, id_antes);
     e.ok("admin", con_nombre("eva", "Arkanthos II"));
     assert_eq!(nucleo::proyeccion::propios::heroe(&e.n, e.n.heroe(dora).unwrap()).display_name, "Arkanthos");
-    assert_eq!(nucleo::proyeccion::vista::heroe_publico(&e.n, dora).display_name, "Arkanthos", "también el héroe que ven los demás");
+    assert_eq!(nucleo::proyeccion::vista::heroe_publico(&e.n, dora, true).display_name, "Arkanthos", "también el héroe que ven los demás");
     assert_eq!(nucleo::proyeccion::propios::heroe(&e.n, e.n.heroe(bot).unwrap()).display_name, format!("Héroe {bot}"));
     let vuelta = nucleo::Estado::deserializar(&e.n.estado().serializar(), &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.militar.nombres.get(&dora).map(String::as_str), Some("Arkanthos"), "el nombre va en la foto (BAN43)");
@@ -252,7 +252,7 @@ fn el_heroe_nace_en_un_campamento_con_su_progresion_inicial_y_cada_rechazo_tiene
     let propio = nucleo::proyeccion::propios::heroe(&e.n, e.n.heroe(fede).unwrap());
     let avatar = pb::Avatar { cabeza_id: "head_03".into(), pelo_id: "hair_01".into(), barba_id: String::new(), cejas_id: "eyebrows-2".into() };
     assert_eq!((propio.femenino, propio.avatar.as_ref()), (true, Some(&avatar)));
-    let publico = nucleo::proyeccion::vista::heroe_publico(&e.n, fede);
+    let publico = nucleo::proyeccion::vista::heroe_publico(&e.n, fede, true);
     assert_eq!((publico.femenino, publico.avatar.as_ref()), (true, Some(&avatar)), "también el héroe que ven los demás");
     let sin = nucleo::proyeccion::propios::heroe(&e.n, e.n.heroe(dora).unwrap());
     assert_eq!((sin.femenino, sin.avatar), (false, Some(pb::Avatar::default())), "sin aspecto elegido, masculino y piezas vacías");
@@ -1481,7 +1481,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
     let reglas = Reglas::default();
     let base = estado_con_heroes();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN87");
+    assert_eq!(&bytes[..5], b"BAN88");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.militar, base.militar, "incluido el índice de residentes, que se reconstruye");

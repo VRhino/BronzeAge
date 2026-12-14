@@ -20,12 +20,21 @@ pub enum Objetivo {
     Asentamiento(u64),
 }
 
-/// Una escuadra vista de cerca: qué tropa, cuántos soldados en pie y de qué héroe. Nada de nivel, moral ni experiencia.
+/// Una escuadra vista de cerca: qué tropa, cuántos soldados en pie, su nivel y de qué héroe. Nada de moral ni experiencia.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Avistada {
     pub tropa: Tropa,
     pub cantidad: i64,
+    pub nivel: u8,
     pub heroe: HeroeId,
+}
+
+/// Un héroe de una columna ajena visto de cerca (2026-12-14): su nivel y hasta cuándo está herido, que fuera del informe no se ven.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeroeVisto {
+    pub heroe: HeroeId,
+    pub nivel: u32,
+    pub herido_hasta: Option<Instante>,
 }
 
 /// Un recinto de muralla visto de cerca (Murallas §9.1): su anillo entero y cuántas celdas hay levantadas. Solo se ven los que ya tienen alguna.
@@ -42,8 +51,8 @@ pub struct RecintoAvistado {
 /// Lo que se saca de mirar de cerca.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Contenido {
-    /// Una columna ajena: su Facción, los héroes que lleva y cada escuadra con soldados.
-    Columna { faccion: Option<FaccionId>, heroes: Vec<HeroeId>, escuadras: Vec<Avistada> },
+    /// Una columna ajena: su Facción, los héroes que lleva (con su nivel y su herida) y cada escuadra con soldados.
+    Columna { faccion: Option<FaccionId>, heroes: Vec<HeroeVisto>, escuadras: Vec<Avistada> },
     /// Una caravana: si va escoltada y **qué** recursos lleva (nombres, ordenados), nunca cuánto.
     Caravana { escoltada: bool, recursos: Vec<Recurso> },
     /// La defensa de una plaza ajena: la guarnición de sus residentes, los héroes que hay dentro y sus recintos de muralla. El almacén, no.
@@ -124,7 +133,7 @@ mod pruebas {
         let r = Reglas::cargar();
         let mut informes = Vec::new();
         anotar(&r, &mut informes, Objetivo::Caravana(7), 0, Punto::new(1, 2), caravana(false));
-        anotar(&r, &mut informes, Objetivo::Ejercito(9), 4 * MS_POR_MINUTO, Punto::new(3, 4), Contenido::Columna { faccion: None, heroes: vec![1], escuadras: vec![] });
+        anotar(&r, &mut informes, Objetivo::Ejercito(9), 4 * MS_POR_MINUTO, Punto::new(3, 4), Contenido::Columna { faccion: None, heroes: vec![HeroeVisto { heroe: 1, nivel: 1, herido_hasta: None }], escuadras: vec![] });
         assert_eq!(informes.len(), 2);
         assert!(informes[0].vigente(10 * MS_POR_MINUTO - 1) && !informes[0].vigente(10 * MS_POR_MINUTO));
         // Mirar otra vez la caravana, ya escoltada, sustituye al viejo informe; el de la columna sigue.

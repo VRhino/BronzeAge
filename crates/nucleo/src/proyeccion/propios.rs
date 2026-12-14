@@ -499,7 +499,21 @@ pub fn informe_de_inspeccion(n: &Nucleo, heroe: u64, i: &Informe) -> pb::Informe
     use pb::informe_inspeccion::Contenido as C;
     let objetivo = objetivo_de_informe(i);
     let contenido = match &i.contenido {
-        Contenido::Columna { faccion, heroes, escuadras } => C::Columna(pb::InspeccionColumna { faccion_id: faccion.map(ids::faccion), heroes_ids: heroes.iter().map(|&h| ids::heroe(h)).collect(), escuadras: avistadas(escuadras) }),
+        Contenido::Columna { faccion, heroes, escuadras } => C::Columna(pb::InspeccionColumna {
+            faccion_id: faccion.map(ids::faccion),
+            heroes_ids: heroes.iter().map(|h| ids::heroe(h.heroe)).collect(),
+            escuadras: avistadas(escuadras),
+            heroes: heroes
+                .iter()
+                .map(|h| {
+                    // shortcut: si es mercenario y su ficha se leen de ahora, no de cuando se miró; guardarlos en el informe si llegan a cambiar en sus 10 minutos.
+                    let m = mercenarios::del_heroe(n, h.heroe, false);
+                    let suyas = escuadras.iter().filter(|s| s.heroe == h.heroe);
+                    let escuadras = suyas.map(|s| pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: s.cantidad.max(0) as u32, nivel: u32::from(s.nivel) }).collect();
+                    pb::HeroeInspeccionado { heroe_id: ids::heroe(h.heroe), nivel: h.nivel, herido_hasta_ms: h.herido_hasta, contratado: m.contratado, ficha_mercenario: m.ficha_mercenario, escuadras }
+                })
+                .collect(),
+        }),
         Contenido::Caravana { escoltada, recursos } => C::Caravana(pb::InspeccionCaravana { escoltada: *escoltada, recursos: recursos.iter().map(|r| r.nombre().to_owned()).collect() }),
         Contenido::Plaza { faccion, heroes, guarnicion, recintos } => C::Plaza(pb::InspeccionPlaza {
             faccion_id: ids::faccion(*faccion),

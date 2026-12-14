@@ -701,8 +701,8 @@ fn lo_publico_dice_sequito_aunque_el_comandante_no_tenga_faccion() {
     let mut e = E::nuevo(m);
     let (cmd, bot) = (e.sin_faccion("sin"), e.bot("bot-sin"));
     assert!(e.personal(cmd, bot, Some(3)).aceptada());
-    assert_eq!((e.marca(bot), vista::heroe_publico(&e.n, bot).contratado.as_deref()), (None, Some("sequito")), "sale del contrato, no de la marca");
-    assert_eq!(vista::heroe_publico(&e.n, cmd).contratado, None, "el comandante no es mercenario");
+    assert_eq!((e.marca(bot), vista::heroe_publico(&e.n, bot, true).contratado.as_deref()), (None, Some("sequito")), "sale del contrato, no de la marca");
+    assert_eq!(vista::heroe_publico(&e.n, cmd, true).contratado, None, "el comandante no es mercenario");
 }
 
 // ───────────────────────────── 7. Lo que se ve y la foto ─────────────────────────────
@@ -737,8 +737,8 @@ fn el_comandante_ve_su_sequito_el_mercenario_ve_a_su_comandante_y_la_faccion_no_
     assert_eq!(c.objetivo.and_then(|o| o.tipo), Some(pb::objetivo_mercenario::Tipo::HeroeId(ids::heroe(cmd))));
     assert!(h.sequito.is_empty());
     // El público ve la marca, no el contrato; y la Facción no lo lista ni lo cuenta como miembro.
-    assert_eq!(vista::heroe_publico(&e.n, bot).contratado.as_deref(), Some("sequito"));
-    assert!(vista::heroe_publico(&e.n, bot).contrato.is_none() && vista::heroe_publico(&e.n, bot).sequito.is_empty());
+    assert_eq!(vista::heroe_publico(&e.n, bot, true).contratado.as_deref(), Some("sequito"));
+    assert!(vista::heroe_publico(&e.n, bot, true).contrato.is_none() && vista::heroe_publico(&e.n, bot, true).sequito.is_empty());
     assert!(interior::asentamiento(&e.n, e.plaza).unwrap().contratos.is_empty(), "el Séquito no es de ninguna plaza");
     let f = propios::faccion(&e.n, 1);
     assert!(f.miembros.iter().all(|x| x.heroe_id != ids::heroe(bot)));
@@ -758,7 +758,7 @@ fn el_sequito_vivo_da_la_vuelta_por_la_foto_y_conserva_marca_orden_y_espera() {
     assert!(e.despedir(otro, despedido).aceptada());
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN87");
+    assert_eq!(&bytes[..5], b"BAN88");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos, e.n.estado().contratos);

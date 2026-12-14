@@ -7,7 +7,7 @@ mod comun;
 use asentamiento::Recurso;
 use base::{Instante, Punto, Rng, MS_POR_MINUTO};
 use comun::{c, marchar, nucleo};
-use militar::inspeccion::{Contenido, Objetivo};
+use militar::inspeccion::{Contenido, HeroeVisto, Objetivo};
 use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Nucleo, Peticion, Relacion, Reglas, Resultado, Respuesta};
 use rutas::Rutas;
@@ -23,6 +23,13 @@ fn hechos(n: &Nucleo, codigo: &str) -> Vec<Hecho> {
 
 fn dato(h: &Hecho, clave: &str) -> i64 {
     h.3.iter().find(|(k, _)| *k == clave).unwrap_or_else(|| panic!("el hecho no lleva «{clave}»: {h:?}")).1
+}
+
+fn mensaje(r: &Respuesta) -> &str {
+    match &r.resultado {
+        Resultado::Rechazada { mensaje, .. } => mensaje,
+        otro => panic!("se esperaba un rechazo: {otro:?}"),
+    }
 }
 
 fn codigo(r: &Respuesta) -> &'static str {
@@ -406,7 +413,11 @@ fn perseguir_se_rechaza_sin_vista_con_los_tuyos_y_con_lo_que_las_reglas_prohiben
     // Un herido ni persigue ni es perseguido.
     let hq = heroe(&n, q);
     n.aplicar_en(1, admin("h1", Comando::HerirHeroe { heroe: hq }));
-    assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(q))), rechazos::PERSECUCION_PRESA_SIN_HEROE_SANO);
+    let r = orden(&mut n, "ana", Objetivo::Ejercito(q));
+    // Sin informe de la presa, el rechazo no dice que van heridos; con él, sí (decisión del autor del 2026-12-14).
+    assert_eq!((codigo(&r), mensaje(&r)), (rechazos::PERSECUCION_PRESA_SIN_HEROE_SANO, "esa columna no se puede perseguir ahora"));
+    assert!(inspeccionar(&mut n, 1, "ana", "i", p, Objetivo::Ejercito(q)).aceptada());
+    assert!(mensaje(&orden(&mut n, "ana", Objetivo::Ejercito(q))).contains("solo lleva héroes heridos"));
     n.aplicar_en(1, admin("h2", Comando::HerirHeroe { heroe: hp }));
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(q))), rechazos::PERSECUCION_SIN_HEROE_SANO);
     assert!(n.persiguiendo(p).is_none() && n.perseguidores_de(Objetivo::Ejercito(q)).is_empty());
@@ -534,7 +545,7 @@ fn la_foto_con_una_persecucion_viva_conserva_la_presa_los_informes_las_relacione
     let mut n = nucleo(40, 5);
     let (p, q) = persecucion_viva(&mut n);
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN87");
+    assert_eq!(&bytes[..5], b"BAN88");
     let vuelta = nucleo::Estado::deserializar(&bytes, &comun::reglas(), "hash-de-prueba").expect("deserializa");
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.ejercitos[&p].persiguiendo, Some(q));
@@ -592,7 +603,9 @@ fn inspeccionar_guarda_un_informe_diez_minutos_avisa_al_observado_y_se_comprueba
     assert_eq!(informes.len(), 1);
     let i = informes[0];
     assert_eq!((i.objetivo, i.visto_en, i.expira_en, i.donde), (Objetivo::Ejercito(b), 1_000, 1_000 + 10 * MIN, c(1, 2)));
-    assert_eq!(i.contenido, Contenido::Columna { faccion: Some(2), heroes: vec![heroe(&n, b)], escuadras: vec![] });
+    let hb = heroe(&n, b);
+    let visto = HeroeVisto { heroe: hb, nivel: n.heroe(hb).unwrap().heroe.nivel, herido_hasta: None };
+    assert_eq!(i.contenido, Contenido::Columna { faccion: Some(2), heroes: vec![visto], escuadras: vec![] });
     // El aviso es del observado.
     let aviso = hechos(&n, "columna.observada");
     assert_eq!((aviso.len(), aviso[0].1.clone(), dato(&aviso[0], "observador")), (1, vec![b], ha as i64));

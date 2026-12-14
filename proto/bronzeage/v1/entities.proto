@@ -1057,8 +1057,10 @@ message Heroe {
   map<string, InteriorRecordado> plazas_recordadas = 33;
   // Dónde reside (4H T3b): la plaza (`as-N`) o el campamento de mercenarios (`camp-N`) donde guarda su almacén personal y cuenta su cupo diario. Ausente si no reside en ninguno.
   optional string residencia_id = 34;
-  // El héroe ajeno visto en la `VISTA` (4H T3d, `HeroePublico`, Doc 5.16.7): solo `id`, `version`, `display_name`, `class_definition_id`, `avatar`, `nivel`,
-  // `herido_hasta_ms` y las escuadras que lleva consigo en su columna (tropa, cantidad y nivel). Nada de su campamento, sus puntos, su Liderazgo ni si es humano o bot.
+  // El héroe ajeno visto en la `VISTA` (4H T3d, `HeroePublico`, Doc 5.16.7): solo `id`, `version`, `display_name`, `class_definition_id`, `avatar`, `femenino`, `equipamiento`,
+  // `faccion_id` y las escuadras que lleva consigo en su columna, de cada una solo `tropa_id`. Desde el 2026-12-14, `nivel`, `herido_hasta_ms`, `contratado`, `ficha_mercenario` y la cantidad y
+  // el nivel de cada escuadra los lleva solo el de tu Facción; del de otra (o sin Facción) se saben con el informe de inspección de su columna (`InspeccionColumna.heroes`). Nada de su
+  // campamento, sus puntos, su Liderazgo ni si es humano o bot.
   repeated EscuadraQueLleva escuadras_que_lleva = 35;
   // Cuánto cabe en total en su almacén personal (5G-a, derivado de `ALMACEN_PERSONAL.capacidad`; milésimas): lo que pueden llenar `guardar_en_almacen_personal` y las compras del residente.
   sint64 capacidad_almacen_personal = 36;
@@ -1069,7 +1071,8 @@ message Heroe {
   // Sus misiones (Misiones §5): solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated Mision misiones = 39;
   // Mercenarios por contrato (Mercenarios_Por_Contrato §10): su contrato vigente, solo en su propio `HEROE` (y en `ADMIN`); su ficha, entera en su `HEROE` y reducida en el héroe
-  // público; y `contratado`, público: temporal | permanente | sequito si tiene contrato. Un héroe que nunca se ofreció no lleva nada de esto.
+  // público de los de tu Facción; y `contratado` (temporal | permanente | sequito si tiene contrato), en el héroe público de los de tu Facción. Del de otra Facción, las dos cosas van en el
+  // informe de inspección de su columna (2026-12-14). Un héroe que nunca se ofreció no lleva nada de esto.
   optional Contrato contrato = 40;
   optional FichaMercenario ficha_mercenario = 41;
   optional string contratado = 42;
@@ -1782,7 +1785,19 @@ message InformeInspeccion {
 message InspeccionColumna {
   optional string faccion_id = 1;
   repeated string heroes_ids = 2;
-  repeated GuarnicionInforme escuadras = 3;   // cada escuadra con soldados en pie: tropa, cantidad y héroe; sin nivel, moral ni experiencia
+  repeated GuarnicionInforme escuadras = 3;   // cada escuadra con soldados en pie: tropa, cantidad y héroe; sin nivel, moral ni experiencia (el nivel va en `heroes`)
+  // Lo que de un héroe de otra Facción solo se sabe inspeccionando (2026-12-14): su nivel, su herida, si es mercenario y su ficha reducida, y sus escuadras con cantidad y nivel. Uno por cada
+  // héroe de `heroes_ids`, en el mismo orden.
+  repeated HeroeInspeccionado heroes = 4;
+}
+
+message HeroeInspeccionado {
+  string heroe_id = 1;
+  uint32 nivel = 2;
+  optional int64 herido_hasta_ms = 3;
+  optional string contratado = 4;              // como `Heroe.contratado`: temporal | permanente | sequito
+  optional FichaMercenario ficha_mercenario = 5;  // la reducida, como la que lleva el héroe público de los tuyos
+  repeated EscuadraQueLleva escuadras = 6;     // las suyas con soldados en pie
 }
 
 // Nunca cuánto: solo qué recursos lleva y si va escoltada.

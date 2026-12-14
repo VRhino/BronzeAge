@@ -173,7 +173,7 @@ fn un_heroe_sin_ficha_no_lleva_nada_de_mercenario() {
     let e = E::nuevo(m);
     let h = su_heroe(&e.n, e.rey);
     assert_eq!((h.contrato, h.ficha_mercenario, h.contratado), (None, None, None));
-    let h = vista::heroe_publico(&e.n, e.rey);
+    let h = vista::heroe_publico(&e.n, e.rey, true);
     assert_eq!((h.contrato, h.ficha_mercenario, h.contratado), (None, None, None));
 }
 
@@ -186,18 +186,22 @@ fn el_publico_ve_la_marca_el_rango_y_el_grado_de_las_medallas_pero_ni_el_histori
     let bot = e.bot("bot-1");
 
     // En el tablón, sin contrato: ya tiene ficha pública y todavía no marca.
-    let h = vista::heroe_publico(&e.n, bot);
+    let h = vista::heroe_publico(&e.n, bot, true);
     assert_eq!((h.contrato, h.contratado), (None, None));
     assert!(h.ficha_mercenario.is_some());
 
     e.contratar(bot, Trabajo::Temporal, Some(1));
-    let h = vista::heroe_publico(&e.n, bot);
+    let h = vista::heroe_publico(&e.n, bot, true);
     assert_eq!((h.contrato, h.contratado.as_deref()), (None, Some("temporal")), "el contrato es del mercenario y de su Facción");
     let f = h.ficha_mercenario.expect("la ficha pública");
     assert_eq!((f.rango, f.rango_id.as_str(), f.renombre), (1, "a_sueldo", 0));
     assert_eq!((f.renombre_siguiente_rango, f.historial, f.premios), (None, None, 0), "ni lo que le falta, ni su historial, ni sus premios");
     assert_eq!(f.medallas.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), Medalla::TODAS.map(Medalla::id));
     assert!(f.medallas.iter().all(|m| (m.grado, m.cuenta, m.siguiente_umbral) == (0, 0, None)), "el grado de cada medalla, sin su cuenta ni su umbral");
+    // De otra Facción, ni su marca ni su ficha, ni su nivel: eso se sabe inspeccionando su columna (decisión del autor del 2026-12-14).
+    let ajeno = vista::heroe_publico(&e.n, bot, false);
+    assert_eq!((ajeno.contratado, ajeno.ficha_mercenario, ajeno.nivel, ajeno.herido_hasta_ms), (None, None, 0, None));
+    assert_eq!((ajeno.display_name, ajeno.class_definition_id, ajeno.faccion_id), (h.display_name.clone(), h.class_definition_id.clone(), h.faccion_id.clone()), "lo que pinta el mapa sigue");
 }
 
 // ───────────────────────────── 3. La Facción: sus contratos y sus miembros ─────────────────────────────

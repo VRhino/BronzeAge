@@ -683,7 +683,7 @@ fn el_comandante_ve_la_lealtad_con_cada_integrante_y_la_renovacion_automatica_y_
     assert_eq!(heroe_de(&e.n, Espectador::Heroe(Some(cmd)), cmd).sequito[1].renovacion_automatica_dias, None);
     assert_eq!(heroe_de(&e.n, Espectador::Heroe(Some(otro)), otro).contrato.unwrap().renovacion_automatica_dias, None);
     let ajeno = e.comandante("ajeno");
-    let publico = vista::heroe_publico(&e.n, cmd);
+    let publico = vista::heroe_publico(&e.n, cmd, true);
     assert_eq!((publico.lealtades.len(), publico.lealtad_con_comandante), (0, None));
     let sin = heroe_de(&e.n, Espectador::Heroe(Some(ajeno)), ajeno);
     assert_eq!((sin.lealtades.len(), sin.lealtad_con_comandante), (0, None));
@@ -703,7 +703,7 @@ fn la_lealtad_y_la_renovacion_automatica_con_sus_avisos_dan_la_vuelta_por_la_fot
     assert!(e.n.estado().contratos.lealtad[&(cmd, bot)].servicio);
 
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN87");
+    assert_eq!(&bytes[..5], b"BAN88");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.contratos.lealtad, e.n.estado().contratos.lealtad);

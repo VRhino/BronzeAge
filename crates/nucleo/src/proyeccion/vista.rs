@@ -596,7 +596,9 @@ impl<'n> Mirada<'n> {
         heroes.dedup();
         for h in heroes.into_iter().filter(|&h| Some(h) != viewer) {
             let Some(version) = self.de_todas.version_de_heroe(n, h) else { continue };
-            v.push(visible(pb::TipoEntidad::Heroe, h, Sello(version, 0), move || Some(Cuerpo::Heroe(heroe_publico(n, h)))));
+            // El de otra Facción va recortado: si cambia de Facción, el sello lo vuelve a mandar.
+            let suyo = self.faccion.is_some() && n.heroe(h).is_some_and(|x| x.faccion == self.faccion);
+            v.push(visible(pb::TipoEntidad::Heroe, h, Sello(version, i64::from(suyo)), move || Some(Cuerpo::Heroe(heroe_publico(n, h, suyo)))));
         }
 
         // La zona de la Facción, fundida: el contorno de la unión de las zonas recortadas de sus plazas (las de la misma Facción se solapan), con los huecos que rodea sin reclamar.
@@ -962,12 +964,15 @@ pub(super) fn escuadra_que_lleva(s: &Escuadra) -> pb::EscuadraQueLleva {
     pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: u32::try_from(s.cantidad.max(0)).unwrap_or(u32::MAX), nivel: u32::from(s.nivel) }
 }
 
-/// El héroe ajeno (`HeroePublico`): nombre, clase, nivel, lo que lleva puesto (canon 5.16), hasta cuándo está herido y las escuadras que lleva en su columna y su Facción. Nada de su
+/// El héroe ajeno (`HeroePublico`): nombre, clase, lo que lleva puesto (canon 5.16), su Facción y la tropa de cada escuadra que lleva en su columna. Nada de su
 /// campamento, sus puntos, su Liderazgo, su mochila, su almacén de objetos ni si es humano o bot.
-/// Si es mercenario, además su marca y su ficha pública: rango, renombre y grado de cada medalla, nunca su historial ni su contrato (Mercenarios_Por_Contrato §10).
-pub fn heroe_publico(n: &Nucleo, id: u64) -> pb::Heroe {
+/// Si es de los tuyos (`suyo`: de la Facción de quien mira), además su nivel, hasta cuándo está herido, cuántos soldados y de qué nivel lleva cada escuadra y, si es mercenario, su marca
+/// y su ficha pública: rango, renombre y grado de cada medalla, nunca su historial ni su contrato (Mercenarios_Por_Contrato §10). Del de otra Facción eso se sabe inspeccionando su columna
+/// (decisión del autor del 2026-12-14).
+pub fn heroe_publico(n: &Nucleo, id: u64, suyo: bool) -> pb::Heroe {
     let (h, r) = (n.heroe(id).expect("el héroe existe"), &n.estado().reglas.economia.militar);
-    pb::Heroe {
+    let en_columna = h.heroe.escuadras.iter().filter(|s| matches!(s.contenedor, Contenedor::Ejercito(_)));
+    let entero = pb::Heroe {
         id: ids::heroe(id),
         version: h.heroe.escuadras.iter().map(|s| n.version_de(Clase::Escuadra, s.id)).fold(n.version_de(Clase::Heroe, id), u64::max),
         display_name: propios::nombre_de_heroe(n, id),
@@ -979,9 +984,14 @@ pub fn heroe_publico(n: &Nucleo, id: u64) -> pb::Heroe {
         herido_hasta_ms: h.heroe.herido_hasta,
         // Su ciudadanía es pública (decisión del autor del 2026-10-27): la dice su Facción en `ciudadanos_ids` y así se sabe también de un héroe que se ve sin columna.
         faccion_id: h.faccion.map(ids::faccion),
-        escuadras_que_lleva: h.heroe.escuadras.iter().filter(|s| matches!(s.contenedor, Contenedor::Ejercito(_))).map(escuadra_que_lleva).collect(),
+        escuadras_que_lleva: en_columna.clone().map(escuadra_que_lleva).collect(),
         ..mercenarios::del_heroe(n, id, false)
+    };
+    if suyo {
+        return entero;
     }
+    let escuadras_que_lleva = en_columna.map(|s| pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), ..Default::default() }).collect();
+    pb::Heroe { nivel: 0, herido_hasta_ms: None, contratado: None, ficha_mercenario: None, escuadras_que_lleva, ..entero }
 }
 
 /// Del equipo de otro héroe, qué pieza lleva en cada hueco (tanda 5 de tráfico, 2026-12-07): es lo que viste su modelo en el mapa y lo que dice su ficha; sus cifras de forja, su precio y su

@@ -311,7 +311,7 @@ Cada distancia significa una cosa distinta, y las tres juntas son el corazón de
 | Distancia | Qué habilita | Quién se entera |
 |---|---|---|
 | **30 / 15** (columna con tropas / jugador solo) | Ves que hay algo y de quién es | Nadie |
-| **8 — inspección** | Ver la composición: qué tropas, de quién. De una caravana, si lleva escolta y **qué** recursos carga, nunca cuántos. De una plaza ajena, **su defensa**: la guarnición (qué tropa y cuánta) y los héroes que hay dentro; su almacén no | **El inspeccionado recibe aviso** (de una plaza, su Facción) |
+| **8 — inspección** | Ver la composición: qué tropas, de quién, cuántas y de qué nivel, y de cada héroe su nivel, si está herido y, si es mercenario, su marca y su ficha (5.16.7). De una caravana, si lleva escolta y **qué** recursos carga, nunca cuántos. De una plaza ajena, **su defensa**: la guarnición (qué tropa y cuánta) y los héroes que hay dentro; su almacén no | **El inspeccionado recibe aviso** (de una plaza, su Facción) |
 | **1 — encuentro** | Se cierra una persecución y se ofrece atacar | Los dos |
 
 **El anillo de inspección es lo que convierte el reconocimiento en un juego de dos.** Mirar cuesta ser visto mirando; y el que mira puede huir, porque va más rápido que una columna entera y porque no ha tenido que meterse hasta los 3. De lejos, un ejército ajeno sigue siendo lo que siempre fue: una bandera y unos estandartes, sin composición ni poder (5.12.7).
@@ -940,7 +940,8 @@ Un héroe derrotado en una partida real pierde **parte de las tropas que llevó 
 
 ### 5.16.7 Qué ven los demás de un héroe
 
-- **Público:** nombre, clase, nivel, si está herido (y hasta cuándo), los escuadrones que lleva consigo (tipo, unidades y nivel) y el equipo que lleva puesto (desde el 2026-11-12 la ficha pública lo lleva de verdad, con la clase que da su arma).
+- **Público:** nombre, clase, su Facción, el tipo de los escuadrones que lleva consigo y el equipo que lleva puesto (desde el 2026-11-12 la ficha pública lo lleva de verdad, con la clase que da su arma). Es lo que pinta el mapa.
+- **Solo para los de su Facción, o inspeccionando su columna** (decisión del usuario, 2026-12-14): su nivel, si está herido (y hasta cuándo), las unidades y el nivel de cada escuadrón y, si es mercenario, su marca y su ficha pública (rango, renombre y medallas). De un héroe de otra Facción eso solo se sabe con el informe de inspección (5.12.3), que vale 10 minutos y avisa al inspeccionado. Sin ese informe, ni siquiera el rechazo al atacarlo o perseguirlo dice que su columna solo lleva heridos.
 - **Privado, solo para su jugador:** todo lo demás — experiencia, puntos sin gastar, atributos, Liderazgo, residencia, los escuadrones de su campamento, loadouts, inventario (la mochila y el almacén de objetos de su residencia), monedas, género, avatar y si es humano o bot.
 - **Entre compañeros de Facción:** cada ciudadano conoce el **nombre** de todos los demás ciudadanos de su Facción, los vea o no (decisión del usuario, 2026-09-14). El resto de su ficha sigue la regla de lo público.
 
