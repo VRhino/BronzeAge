@@ -153,9 +153,13 @@ async fn con_el_mismo_numero_de_version_y_otro_estado_la_huella_separa_la_replic
     // la huella de la tanda 512 las separa. Entonces llega la `Foto` de todos sus ámbitos (los de antes y la `VISTA`) y la orden siguiente va por la réplica nueva.
     let (_, r1) = dar(&mut ana, "m1", marchar_a("heroe-2", c(9, 1))).await;
     assert_eq!(r1.resultado, pb::Resultado::OrdenAceptada as i32);
+    // Hasta la huella ana no recibe nada, y `esperar` falla tras 5 s de silencio: en Windows el temporizador despierta cada ~15 ms, no cada 1, y las 512 tandas tardan unos 8 s.
+    // Se espera a trozos de 4 s (cortar la espera no pierde mensajes), con un tope de 60.
     let mut ambitos = std::collections::BTreeSet::new();
+    let tope = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while ambitos.len() < b.ambitos.len() + 1 {
-        if let Some(ms::Cuerpo::Foto(f)) = ana.esperar().await.cuerpo {
+        assert!(std::time::Instant::now() < tope, "la huella no separó la réplica en 60 s");
+        if let Ok(Some(ms::Cuerpo::Foto(f))) = tokio::time::timeout(std::time::Duration::from_secs(4), ana.esperar()).await.map(|m| m.cuerpo) {
             let a = f.ambito.unwrap();
             ambitos.insert((a.tipo, a.id));
         }

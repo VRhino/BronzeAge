@@ -353,6 +353,23 @@ async fn limite_de_ordenes_pendientes() {
     }
 }
 
+/// El ritmo de órdenes: pasada la ráfaga, la siguiente se rechaza con `demasiadas_ordenes` sin cerrar la sesión y no llega al núcleo.
+#[tokio::test]
+async fn ritmo_de_ordenes() {
+    let (srv, nucleo) = arrancar(Config { ordenes_por_s: 0.0, rafaga_ordenes: 3.0, ..Config::default() }).await;
+    let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    c.esperar().await;
+    for i in 0..3 {
+        c.orden(&format!("o{i}")).await;
+        c.esperar().await;
+        assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Resultado(_))));
+    }
+    c.orden("o3").await;
+    let Some(ms::Cuerpo::Error(e)) = c.esperar().await.cuerpo else { panic!("se esperaba ErrorSesion") };
+    assert_eq!((e.codigo.as_str(), e.fatal), ("demasiadas_ordenes", false));
+    assert_eq!(nucleo.ordenes_recibidas(), 3, "la cuarta no llegó al núcleo");
+}
+
 /// `PedirCronica` llega al núcleo y su `Cronica` vuelve con el mismo `peticion_id`; ocupa un hueco de pendientes como una orden.
 #[tokio::test]
 async fn la_cronica_se_pide_y_cuenta_como_pendiente() {

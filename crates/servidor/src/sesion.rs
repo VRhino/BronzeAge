@@ -443,6 +443,7 @@ async fn bucle<A: Autenticador>(
 ) {
     let mut parada = ctx.parada.clone();
     let mut pendientes: u32 = 0;
+    let mut cubo = Cubo::nuevo(&ctx.config, abierta.rol);
     // Freno de la vista: `vista_libre` es el instante desde el que puede pasar otra al núcleo; una que llega antes se guarda en `vista_pendiente` (pisando la anterior) y sale al cumplirse el plazo.
     let mut vista_libre = Instant::now();
     let mut vista_pendiente: Option<CambiarVista> = None;
@@ -540,14 +541,14 @@ async fn bucle<A: Autenticador>(
                         continue;
                     }
                     Some(mc::Cuerpo::Orden(orden)) => {
-                        let Ok(admitida) = admitir(em, &mut pendientes, ctx.config.max_ordenes_pendientes, &orden.peticion_id).await else { return };
+                        let Ok(admitida) = admitir(em, &mut pendientes, &mut cubo, ctx.config.max_ordenes_pendientes, &orden.peticion_id).await else { return };
                         if !admitida {
                             continue;
                         }
                         ComandoSesion::Orden { sesion: id, orden }
                     }
                     Some(mc::Cuerpo::PedirCronica(pedir)) => {
-                        let Ok(admitida) = admitir(em, &mut pendientes, ctx.config.max_ordenes_pendientes, &pedir.peticion_id).await else { return };
+                        let Ok(admitida) = admitir(em, &mut pendientes, &mut cubo, ctx.config.max_ordenes_pendientes, &pedir.peticion_id).await else { return };
                         if !admitida {
                             continue;
                         }
@@ -593,14 +594,43 @@ async fn bucle<A: Autenticador>(
     }
 }
 
-/// Una orden (o un `PedirCronica`) más, si cabe en el límite de pendientes: `Ok(false)` si no cabe (ya se contestó `demasiadas_ordenes`), `Err` si el socket falló.
-async fn admitir(em: &mut Emisor, pendientes: &mut u32, maximo: u32, peticion_id: &str) -> Result<bool, ()> {
-    if *pendientes >= maximo {
-        let msg = format!("más de {maximo} órdenes pendientes; la orden {peticion_id} no se ejecuta");
-        return if em.error(error(codigos::DEMASIADAS_ORDENES, &msg, false)).await { Ok(false) } else { Err(()) };
+/// El ritmo de órdenes de una sesión ([`Config::ordenes_por_s`]): fichas que se rellenan con el tiempo hasta la ráfaga; cada orden gasta una.
+struct Cubo {
+    fichas: f64,
+    rafaga: f64,
+    por_s: f64,
+    desde: Instant,
+}
+
+impl Cubo {
+    fn nuevo(config: &Config, rol: TipoCliente) -> Cubo {
+        let rafaga = if rol == TipoCliente::ClienteAdminWeb { f64::INFINITY } else { config.rafaga_ordenes };
+        Cubo { fichas: rafaga, rafaga, por_s: config.ordenes_por_s, desde: Instant::now() }
     }
-    *pendientes += 1;
-    Ok(true)
+
+    fn gastar(&mut self) -> bool {
+        let ahora = Instant::now();
+        self.fichas = (self.fichas + ahora.duration_since(self.desde).as_secs_f64() * self.por_s).min(self.rafaga);
+        self.desde = ahora;
+        if self.fichas < 1.0 {
+            return false;
+        }
+        self.fichas -= 1.0;
+        true
+    }
+}
+
+/// Una orden (o un `PedirCronica`) más, si cabe en el límite de pendientes y en el ritmo: `Ok(false)` si no cabe (ya se contestó `demasiadas_ordenes`), `Err` si el socket falló.
+async fn admitir(em: &mut Emisor, pendientes: &mut u32, cubo: &mut Cubo, maximo: u32, peticion_id: &str) -> Result<bool, ()> {
+    let msg = if *pendientes >= maximo {
+        format!("más de {maximo} órdenes pendientes; la orden {peticion_id} no se ejecuta")
+    } else if !cubo.gastar() {
+        format!("más de {} órdenes por segundo; la orden {peticion_id} no se ejecuta", cubo.por_s)
+    } else {
+        *pendientes += 1;
+        return Ok(true);
+    };
+    if em.error(error(codigos::DEMASIADAS_ORDENES, &msg, false)).await { Ok(false) } else { Err(()) }
 }
 
 async fn aviso(em: &mut Emisor, codigo: &str, mensaje: &str) {

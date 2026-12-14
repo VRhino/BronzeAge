@@ -539,6 +539,54 @@ async fn el_cambio_de_una_plaza_llega_a_todos_los_que_la_tienen_abierta_en_orden
     w.parar().await;
 }
 
+/// La plaza propia en `FACCION` (2026-12-14, coste en AWS): cuando una orden la toca (alguien sale o entra), a quien ya la recibió por el registro le llega solo lo que cambió, no su almacén, su zona
+/// ni sus edificios de nuevo; y lo que tiene el cliente al final es lo mismo que le daría una foto nueva.
+#[tokio::test]
+async fn la_plaza_propia_en_faccion_llega_parcial_tras_la_primera_vez_y_sin_divergir() {
+    let m = con_mundo!();
+    let x = aldea(m, Ajustes::default(), true);
+    let (plaza, as_, h_ana) = (x.plaza, ids::asentamiento(x.plaza), ids::heroe(x.ana));
+    let w = arrancar_con(x.n).await;
+    let (mut ana, _, _) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[])).await;
+    let (mut beto, _, fotos) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
+    let mut almacen = contrato::almacen::Almacen::default();
+    almacen.aplicar_todo(&fotos);
+    let mut de_la_plaza = Vec::new();
+    for i in 0..3 {
+        let salir = orden::Cuerpo::SalirAlMundo(pb::OrdenSalirAlMundo { asentamiento_id: as_.clone(), heroe_id: h_ana.clone(), escuadron_ids: vec![], carga: None });
+        let entrar = orden::Cuerpo::EntrarEnAsentamiento(pb::OrdenEntrarEnAsentamiento { asentamiento_id: as_.clone(), heroe_id: h_ana.clone() });
+        for (k, o) in [salir, entrar].into_iter().enumerate() {
+            let (_, r) = dar_todo(&mut ana, &format!("o{i}{k}"), o).await;
+            assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+        }
+        for msj in pendiente(&mut beto).await {
+            if let ms::Cuerpo::Delta(d) = &msj {
+                de_la_plaza.extend(d.cambios.iter().filter(|c| c.id == as_).map(|c| (c.reemplaza, c.campos.clone())));
+            }
+            almacen.aplicar(&msj);
+        }
+    }
+    // Antes llegaba entera en cada salida y entrada (seis veces); ahora, entera la primera y luego solo si cambia algo de lo que se ve desde fuera.
+    assert!(!de_la_plaza.is_empty() && de_la_plaza[0].0, "la primera vez, entera: {de_la_plaza:?}");
+    for (reemplaza, campos) in &de_la_plaza[1..] {
+        assert!(!reemplaza && !campos.iter().any(|c| c == "zona" || c == "edificios"), "después, solo lo que cambió: {campos:?}");
+    }
+    // Lo que tiene beto es lo que le daría una foto nueva.
+    let plaza_de = |a: &contrato::almacen::Almacen| {
+        let f = a.ambitos.iter().find(|(k, _)| k.starts_with("FACCION")).expect("su FACCION").1;
+        f.entidades.values().find_map(|c| match c { pb::entidad::Cuerpo::Asentamiento(x) if x.id == as_ => Some(x.clone()), _ => None }).expect("la plaza")
+    };
+    let tiene = plaza_de(&almacen);
+    let (_otra, _, fotos) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
+    let mut nuevo = contrato::almacen::Almacen::default();
+    nuevo.aplicar_todo(&fotos);
+    // Salvo la versión de la entidad: un toque que no cambia nada de lo que se ve no viaja (las versiones solas no son un cambio, como en `ASENTAMIENTO`).
+    let foto = pb::Asentamiento { version: tiene.version, ..plaza_de(&nuevo) };
+    assert_eq!(tiene, foto);
+    let n = w.parar().await;
+    assert!(n.estado().asentamientos.contains_key(&plaza));
+}
+
 // ───────────────────────────── 6. CambiarVista ─────────────────────────────
 
 fn rect(a: Punto, b: Punto) -> mc::Cuerpo {

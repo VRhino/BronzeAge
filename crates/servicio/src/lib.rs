@@ -226,6 +226,9 @@ pub async fn arrancar(
         red: red.clone(),
         origenes,
         ips_admin: ips_admin.clone(),
+        // El ritmo de órdenes del juego (contrato 05 §6): 2 por segundo sostenidas, ráfagas de 20.
+        ordenes_por_s: 2.0,
+        rafaga_ordenes: 20.0,
         ..Config::default()
     };
     let admin = admin::Admin { acceso: acceso.clone(), nucleo: tx.clone(), carpeta: datos.to_owned(), mundo_hash: informe.mundo_hash.clone(), semilla, id_partida, ips_admin, red };

@@ -97,6 +97,9 @@ pub(super) struct Sesion {
     /// De cada plaza de su Facción, la secuencia interior con la que su `FACCION` la tiene (2026-11-04: lo de [`propios::plaza_propia`] que cambia el paso de minuto, [`Mesa::propias_al_dia`]).
     /// Una que no está se da por recibida entera (en la foto o por el registro) con la secuencia de hoy.
     pub(super) propias: BTreeMap<u64, u64>,
+    /// Las plazas de su Facción tal como el cliente las tiene en su `FACCION`, de las que le llegaron por el registro: contra ellas va la máscara de la siguiente (2026-12-14, coste en AWS: entrar o
+    /// salir de una plaza mandaba la plaza propia entera, almacén, zona y edificios, a toda la Facción). Una que no está llega entera.
+    pub(super) faccion: BTreeMap<u64, pb::Asentamiento>,
 }
 
 /// Lo que no pasa por el registro de cambios y `ADMIN` ve igual (6G): el estado de tecnología del mundo con sus contadores (los suma el paso de minuto, que no sube la versión; sin las tecnologías de
@@ -157,7 +160,7 @@ pub(super) struct Mapa {
 impl Sesion {
     pub(super) fn nueva(n: &Nucleo, cliente: String, rol: pb::TipoCliente, tx: mpsc::Sender<Difusion>) -> Self {
         let heroe = es_jugador(rol).then(|| heroe_de_cuenta(n, &cliente)).flatten();
-        Sesion { cliente, rol, tx, heroe, abiertos: BTreeMap::new(), vista: None, pausa: false, plazas: BTreeMap::new(), mapa: None, moderador: false, alijos: None, informes: None, contadores: None, campamento: None, admin_visto: None, pueblo_dentro: None, propias: BTreeMap::new() }
+        Sesion { cliente, rol, tx, heroe, abiertos: BTreeMap::new(), vista: None, pausa: false, plazas: BTreeMap::new(), mapa: None, moderador: false, alijos: None, informes: None, contadores: None, campamento: None, admin_visto: None, pueblo_dentro: None, propias: BTreeMap::new(), faccion: BTreeMap::new() }
     }
 
     pub(super) fn es_admin(&self) -> bool {
@@ -382,7 +385,34 @@ pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, c
         }
         if clase == Clase::Asentamiento {
             let propia = n.estado().asentamientos.get(&id).is_some_and(|x| propios::de_su_faccion(n, s.espectador(), x.faccion));
-            cambios.extend(proyectadas.plazas.entry((id, pertenece, propia)).or_insert_with(|| propios::cambios(n, s.espectador(), clase, id, pertenece)).iter().cloned());
+            let completos = proyectadas.plazas.entry((id, pertenece, propia)).or_insert_with(|| propios::cambios(n, s.espectador(), clase, id, pertenece));
+            // La plaza propia en `FACCION`: solo lo que cambió desde la que tiene el cliente (nada, si nada cambió).
+            let ahora = completos.iter().find_map(|c| match c.datos.as_ref().and_then(|d| d.cuerpo.as_ref()) {
+                Some(pb::entidad::Cuerpo::Asentamiento(x)) => Some(x),
+                _ => None,
+            });
+            match (a, ahora) {
+                (Ambito::Faccion(_), Some(ahora)) if propia => {
+                    match s.faccion.get(&id) {
+                        Some(antes) => cambios.extend(contrato::plaza::mascara(antes, ahora).map(|(campos, datos)| pb::Cambio {
+                            tipo: pb::TipoCambio::CambioActualiza as i32,
+                            entidad: pb::TipoEntidad::Asentamiento as i32,
+                            id: crate::proyeccion::ids::asentamiento(id),
+                            datos: Some(pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Asentamiento(datos)) }),
+                            reemplaza: false,
+                            campos,
+                            ..Default::default()
+                        })),
+                        None => cambios.extend(completos.iter().cloned()),
+                    }
+                    plazas.push((id, Some(ahora.clone())));
+                }
+                (Ambito::Faccion(_), _) => {
+                    cambios.extend(completos.iter().cloned());
+                    plazas.push((id, None));
+                }
+                _ => cambios.extend(completos.iter().cloned()),
+            }
             continue;
         }
         cambios.extend(propios::cambios(n, s.espectador(), clase, id, pertenece));
@@ -513,6 +543,9 @@ impl Mesa {
         if let Some(s) = self.sesiones.get_mut(&id) {
             s.abiertos.insert(a, version);
             s.plazas.extend(plazas_de(n, a));
+            if let Ambito::Faccion(_) = a {
+                s.faccion.clear();
+            }
             self.suscriptores.entry(a).or_default().insert(id);
         }
     }
@@ -524,7 +557,10 @@ impl Mesa {
                 Ambito::Asentamiento(p) => drop(s.plazas.remove(&p)),
                 Ambito::Admin => s.plazas.clear(),
                 Ambito::Vista(_) => s.mapa = None,
-                Ambito::Faccion(_) => s.propias.clear(),
+                Ambito::Faccion(_) => {
+                    s.propias.clear();
+                    s.faccion.clear();
+                }
                 Ambito::Campamento(_) => s.campamento = None,
                 _ => {}
             }
@@ -548,10 +584,12 @@ impl Mesa {
         if let Some(c) = campamento {
             s.campamento = c;
         }
+        // Las plazas de `FACCION` se recuerdan aparte: no son las de dentro (`ASENTAMIENTO`) sino la plaza propia vista desde fuera.
+        let recordadas = if let Ambito::Faccion(_) = a { &mut s.faccion } else { &mut s.plazas };
         for (p, x) in plazas {
             match x {
-                Some(x) => drop(s.plazas.insert(p, x)),
-                None => drop(s.plazas.remove(&p)),
+                Some(x) => drop(recordadas.insert(p, x)),
+                None => drop(recordadas.remove(&p)),
             }
         }
     }
@@ -1124,6 +1162,10 @@ fn cambios_de_propias(
             },
             None => (campos.get_or_insert_with(|| ["version"].into_iter().chain(propios::CAMPOS_DE_PLAZA_PROPIA).map(str::to_owned).collect()).clone(), ahora.clone()),
         };
+        // La que el cliente tiene en su `FACCION` queda como él la deja al aplicar este parcial.
+        if let Some(x) = s.faccion.get_mut(&p) {
+            contrato::plaza::aplicar(x, &datos, &campos);
+        }
         cambios.push(pb::Cambio {
             tipo: pb::TipoCambio::CambioActualiza as i32,
             entidad: pb::TipoEntidad::Asentamiento as i32,

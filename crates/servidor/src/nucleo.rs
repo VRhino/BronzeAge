@@ -170,6 +170,12 @@ pub enum Difusion {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub max_ordenes_pendientes: u32,
+    /// Ritmo de órdenes (y `PedirCronica`) de una sesión: `ordenes_por_s` sostenidas con ráfagas de hasta `rafaga_ordenes` (un cubo de fichas). La de más no llega al núcleo
+    /// y se contesta `demasiadas_ordenes`, como el límite de pendientes. Cada orden se reparte a la Facción y a la vista de otros: un cliente que repite órdenes sin parar
+    /// multiplicaba el tráfico de salida (2026-12-14: 15 bots en bucle, 1 MB/s). La administración no tiene tope. Por defecto, sin tope (las pruebas dan órdenes a toda velocidad):
+    /// el servicio pone el del juego.
+    pub ordenes_por_s: f64,
+    pub rafaga_ordenes: f64,
     /// Tiempo máximo para recibir `Hola` y que el núcleo conteste.
     pub timeout_hola: Duration,
     /// Tiempo máximo para escribir una trama a un cliente; si lo supera, la sesión se cierra (cliente lento).
@@ -210,6 +216,8 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             max_ordenes_pendientes: 64,
+            ordenes_por_s: 2.0,
+            rafaga_ordenes: f64::INFINITY,
             timeout_hola: Duration::from_secs(5),
             timeout_escritura: Duration::from_secs(10),
             latido_ws: Duration::from_secs(10),
