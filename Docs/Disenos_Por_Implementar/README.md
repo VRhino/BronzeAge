@@ -7,3 +7,4 @@ Diseños **cerrados con el autor pero sin implementar**. Aquí viven mientras no
 | Documento | Diseño | Entrada |
 |---|---|---|
 | [`Informes_De_Taberna.md`](Informes_De_Taberna.md) | 2026-10-31 | `Mecanicas a desarrollar.md` 65 |
+| [`Equilibrio_Arranque_Progresion.md`](Equilibrio_Arranque_Progresion.md) | 2026-12-15/16 | `Mecanicas a desarrollar.md` 92 |
