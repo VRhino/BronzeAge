@@ -841,7 +841,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 470,
-      "dano": { "perforante": 0, "cortante": 0, "contundente": 126 },
+      "dano": { "perforante": 0, "cortante": 0, "contundente": 76 },
       "penetracion": { "perforante": 0, "cortante": 0, "contundente": 2 },
       "defensa": { "perforante": 0, "cortante": 0, "contundente": 0 },
       "alivio": { "perforante": 0, "cortante": 0, "contundente": 0 },
@@ -869,7 +869,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 800,
-      "dano": { "perforante": 208, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 125, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 5, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 5, "cortante": 5, "contundente": 5 },
       "alivio": { "perforante": 5, "cortante": 5, "contundente": 10 },
@@ -897,7 +897,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 700,
-      "dano": { "perforante": 193, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 116, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 10, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 10, "cortante": 10, "contundente": 10 },
       "alivio": { "perforante": 10, "cortante": 10, "contundente": 10 },
@@ -925,7 +925,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1050,
-      "dano": { "perforante": 261, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 157, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 10, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 10, "cortante": 10, "contundente": 10 },
       "alivio": { "perforante": 10, "cortante": 10, "contundente": 10 },
@@ -1110,7 +1110,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 700,
-      "dano": { "perforante": 0, "cortante": 0, "contundente": 168 },
+      "dano": { "perforante": 0, "cortante": 0, "contundente": 101 },
       "penetracion": { "perforante": 0, "cortante": 0, "contundente": 20 },
       "defensa": { "perforante": 5, "cortante": 5, "contundente": 5 },
       "alivio": { "perforante": 5, "cortante": 5, "contundente": 10 },
@@ -1137,7 +1137,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1200,
-      "dano": { "perforante": 281, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 169, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 20, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 0, "cortante": 0, "contundente": 0 },
       "alivio": { "perforante": 5, "cortante": 0, "contundente": 0 },
@@ -1166,7 +1166,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 700,
-      "dano": { "perforante": 193, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 116, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 10, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 5, "cortante": 5, "contundente": 5 },
       "alivio": { "perforante": 5, "cortante": 5, "contundente": 10 },
@@ -1247,7 +1247,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1580,
-      "dano": { "perforante": 348, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 209, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 20, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 5, "cortante": 5, "contundente": 5 },
       "alivio": { "perforante": 5, "cortante": 5, "contundente": 10 },
@@ -1328,7 +1328,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 15,
     "combate": {
       "vida": 1420,
-      "dano": { "perforante": 158, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 95, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 25, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 10, "cortante": 10, "contundente": 10 },
       "alivio": { "perforante": 15, "cortante": 10, "contundente": 10 },
@@ -1356,7 +1356,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1200,
-      "dano": { "perforante": 281, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 169, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 25, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 5, "cortante": 5, "contundente": 5 },
       "alivio": { "perforante": 10, "cortante": 5, "contundente": 10 },
@@ -1544,7 +1544,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1800,
-      "dano": { "perforante": 375, "cortante": 0, "contundente": 0 },
+      "dano": { "perforante": 225, "cortante": 0, "contundente": 0 },
       "penetracion": { "perforante": 25, "cortante": 0, "contundente": 0 },
       "defensa": { "perforante": 5, "cortante": 5, "contundente": 5 },
       "alivio": { "perforante": 5, "cortante": 5, "contundente": 10 },
@@ -1566,11 +1566,11 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
 
 <!-- parametros:VERSION_CATALOGO_TROPAS -->
 ```json
-{ "version": 2 }
+{ "version": 3 }
 ```
 <!-- /parametros -->
 
-`VERSION_CATALOGO_TROPAS`: la versión de `TROPAS_RECLUTABLES`, que el ticket de una batalla de Unity manda en `BattleRules.version_catalogo_tropas` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2) para que Conquest sepa qué cifras leer. Se sube a mano al cambiar cualquier tropa. La 2 es la de las cifras de combate (2026-11-12); el 1 fijo era el de antes.
+`VERSION_CATALOGO_TROPAS`: la versión de `TROPAS_RECLUTABLES`, que el ticket de una batalla de Unity manda en `BattleRules.version_catalogo_tropas` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2) para que Conquest sepa qué cifras leer. Se sube a mano al cambiar cualquier tropa. La 3 (2026-12-15) baja un 40 % el `dano` de todas las tropas de distancia (las que llevan `municion`): con todos sus hombres tirando a la vez, los honderos de tier 2 hacían casi tanto como una milicia trabada y los arqueros más que cualquier cuerpo a cuerpo de su tier. La 2 es la de las cifras de combate (2026-11-12); el 1 fijo era el de antes.
 
 <!-- parametros:FORMACIONES -->
 ```json
