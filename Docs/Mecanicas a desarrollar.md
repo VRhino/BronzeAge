@@ -34,6 +34,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 85: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
+| 92 | ECONOMÍA / MILITAR | Equilibrio del arranque y la progresión (diseño del 2026-12-15/16; `Docs/Disenos_Por_Implementar/Equilibrio_Arranque_Progresion.md`): curva de obras y ascenso, fundación con empuje de 24 h, una receta a la vez, cinco materiales raros, bandas de reposición y 14 recetas de tropa, impuestos según la cesta importada, acuñado solo entre Facciones con flujo neto, Tesoro y saqueo del oro, gastos de oro nuevos, castigos de orden por la cesta, Camino Real, levas del héroe, fiestas y oro en las murallas. Sección «92» | todo como en `main` del 2026-12-15 (`04b6ddb`) |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -532,3 +533,7 @@ El motor ya lo tiene todo: el botín de los bandidos (monedas siempre; recursos 
 - **BotsBrain.** Las mejoras de edificio ya no arrancan al momento: entran en la cola y esperan cuadrilla (las manuales con la banda 900, las automáticas con la 500); el consumo de víveres en marcha es el doble (y la parada, el mismo); y el botín de bandidos cambia (monedas siempre, el resto solo en las 8 primeras de la ventana).
 - **Cliente web.** Hecho aparte.
 - **Aviso de código.** `crates/batch/src/simmil/tec.rs` (~485) usa `activo() && mejora.is_none()` como «sin mejora» y no ve `mejora_en_cola`: una mejora en cola cuenta como «sin mejora» en la simulación.
+
+## 92. Equilibrio del arranque y la progresión (2026-12-15/16)
+
+Diseño cerrado con el autor y sin implementar: `Docs/Disenos_Por_Implementar/Equilibrio_Arranque_Progresion.md`. Pide partida nueva. Sus §14 son valores iniciales sin confirmar uno a uno, que se ajustan jugando. Al implementarlo, su contenido pasa a `Docs/Mechanics/` (ver el §13 del diseño), y esta entrada y el documento se borran.
