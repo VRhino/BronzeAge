@@ -152,8 +152,8 @@ impl Nucleo {
         self.estado.grupos.invitaciones.retain(|i| !(i.grupo == grupo && i.para == heroe));
         self.tr.tocar(Clase::Heroe, heroe);
         if si {
-            if !self.estado.grupos.grupos.contains_key(&grupo) {
-                self.estado.grupos.grupos.insert(grupo, Grupo { id: grupo, jefe: inv.de, miembros: vec![inv.de] });
+            if let std::collections::btree_map::Entry::Vacant(nuevo) = self.estado.grupos.grupos.entry(grupo) {
+                nuevo.insert(Grupo { id: grupo, jefe: inv.de, miembros: vec![inv.de] });
                 self.tr.tocar(Clase::Heroe, inv.de);
                 self.hecho_de_grupo(t, "grupo.creado", vec![inv.de], vec![("grupo", grupo as i64), ("heroe", inv.de as i64)], vec![]);
             }
