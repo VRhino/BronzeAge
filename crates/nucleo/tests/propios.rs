@@ -408,14 +408,15 @@ async fn la_foto_inicial_de_heroe_y_faccion_lleva_todo_lo_propio_y_nada_de_otra_
     assert_eq!(h.inventario.iter().map(|p| p.item_definition_id.as_str()).collect::<Vec<_>>(), ["vale_contrato_7d"], "nace con su vale de contrato");
     assert_eq!(h.ubicacion.as_ref().and_then(|u| u.donde.clone()), Some(pb::ubicacion_heroe::Donde::AsentamientoId(as_a.clone())));
     assert_eq!(h.residencia_id.as_deref(), Some(as_a.as_str()), "reside en su plaza");
-    assert_eq!(h.escuadrones_ids, [ids::escuadra(escuadra)]);
+    assert!(h.escuadrones_ids.len() == 4 && h.escuadrones_ids.contains(&ids::escuadra(escuadra)), "sus tres levas de nacimiento y la que reclutó: {:?}", h.escuadrones_ids);
     assert_eq!((h.loadouts.len(), h.loadouts[0].display_name.as_str(), h.loadouts[0].activo), (1, "Default", true));
     // La progresión (Heroe_Y_Tropa §4.3): nace en el nivel 1 con 14 de Liderazgo, sin puntos y con los 3 que pide el nivel 2 por delante (en milésimas; curva del 2026-11-13).
     assert_eq!((h.liderazgo_base, h.puntos_de_atributo_sin_gastar, h.experiencia_hacia_siguiente_nivel), (14, 0, 3_000));
     assert_eq!(i64::from(h.cupo_guarnicion), cupo, "derivado: el cupo de la guarnición de su residencia");
     assert!(h.monedas > 0);
     let e = escuadrones(&propia.entidades);
-    assert_eq!(e.len(), 1);
+    assert_eq!(e.len(), 4, "las tres levas de nacimiento y la reclutada");
+    let e: Vec<_> = e.into_iter().filter(|s| s.id == ids::escuadra(escuadra)).collect();
     assert_eq!((e[0].id.as_str(), e[0].heroe_id.as_str(), e[0].tropa_id.as_str(), e[0].origen.as_str(), e[0].nivel), (ids::escuadra(escuadra).as_str(), h_ana.as_str(), "milicia_lanceros", "pesants", 1));
     assert_eq!(e[0].contenedor.as_ref().and_then(|c| c.donde.clone()), Some(pb::contenedor_escuadron::Donde::Campamento(true)));
     assert!(e[0].cantidad > 0 && e[0].moral.is_some());
@@ -464,7 +465,7 @@ async fn la_foto_inicial_de_heroe_y_faccion_lleva_todo_lo_propio_y_nada_de_otra_
     assert_eq!(ids_de(&relaciones(&f2.entidades), |r| &r.id), [rel12.as_str()]);
     assert!(caravanas(&f2.entidades).is_empty() && ordenes(&f2.entidades).is_empty(), "la flota y las órdenes de F1 no son de F2");
     assert_eq!(facciones(&f2.entidades)[0].ciudadanos_ids, [ids::heroe(x.fundadores[1]), ids::heroe(x.gus)], "ni un ciudadano de F1");
-    assert!(foto_de(&mensajes, &format!("HEROE:{}", ids::heroe(x.gus))).entidades.iter().all(|e| !matches!(e.cuerpo, Some(Cuerpo::Escuadron(_)))), "las escuadras de ana no son de gus");
+    assert!(foto_de(&mensajes, &format!("HEROE:{}", ids::heroe(x.gus))).entidades.iter().all(|e| !matches!(&e.cuerpo, Some(Cuerpo::Escuadron(s)) if s.heroe_id == h_ana)), "las escuadras de ana no son de gus");
     w.parar().await;
 }
 
@@ -532,8 +533,10 @@ async fn reclutar_y_guardar_un_loadout_llegan_a_su_heroe_y_a_nadie_mas() {
     let del_heroe = deltas_de(&previos, &format!("HEROE:{h_ana}"));
     assert_eq!(del_heroe.len(), 1, "{:?}", etiquetas(&previos));
     let (nuevos_h, nuevas_e) = (heroes(nuevas(del_heroe[0])), escuadrones(nuevas(del_heroe[0])));
-    assert_eq!((nuevos_h.len(), nuevos_h[0].escuadrones_ids.clone()), (1, vec![escuadra.id.clone()]));
-    assert_eq!((nuevas_e.len(), nuevas_e[0].id.as_str(), nuevas_e[0].tropa_id.as_str(), nuevas_e[0].heroe_id.as_str()), (1, escuadra.id.as_str(), "milicia_lanceros", h_ana.as_str()));
+    assert_eq!((nuevos_h.len(), nuevos_h[0].escuadrones_ids.len(), nuevos_h[0].escuadrones_ids.contains(&escuadra.id)), (1, 4, true), "las tres levas de nacimiento y la nueva");
+    let nuevas_e: Vec<_> = nuevas_e.into_iter().filter(|s| s.id == escuadra.id).collect();
+    assert_eq!(nuevas_e.len(), 1);
+    assert_eq!((nuevas_e[0].id.as_str(), nuevas_e[0].tropa_id.as_str(), nuevas_e[0].heroe_id.as_str()), (escuadra.id.as_str(), "milicia_lanceros", h_ana.as_str()));
     assert!(quitas(del_heroe[0]).is_empty());
     vista_ana.aplicar(del_heroe[0]);
 
@@ -668,7 +671,7 @@ async fn una_caravana_es_del_heroe_mientras_la_escolta_o_va_en_su_columna_y_de_l
     let d = deltas_de(&previos, &ambito_h)[0];
     let k = caravanas(nuevas(d));
     assert_eq!((k.len(), k[0].id.as_str(), k[0].escolta_ids.clone(), k[0].escoltada), (1, caravana.as_str(), vec![escuadra.clone()], true));
-    let e = escuadrones(nuevas(d));
+    let e: Vec<_> = escuadrones(nuevas(d)).into_iter().filter(|s| s.id == escuadra).collect();
     assert_eq!(e[0].contenedor.as_ref().and_then(|c| c.donde.clone()), Some(pb::contenedor_escuadron::Donde::CaravanaId(caravana.clone())));
     vista.aplicar(d);
     let de_beto = pendiente(&mut beto).await;
@@ -1049,7 +1052,7 @@ async fn el_heroe_y_la_faccion_se_reanudan_por_deltas_aunque_el_heroe_cambiara_y
     assert_eq!(etiquetas(&mensajes), [format!("delta {k_heroe}"), format!("delta {k_faccion}"), format!("delta {k_plaza}")]);
     let (d_heroe, d_faccion) = (deltas_de(&mensajes, &k_heroe)[0], deltas_de(&mensajes, &k_faccion)[0]);
     assert_eq!((d_heroe.desde, d_faccion.desde), (v, v));
-    assert_eq!(escuadrones(nuevas(d_heroe)).len(), 1, "la escuadra que le dieron");
+    assert!(escuadrones(nuevas(d_heroe)).iter().any(|s| s.tropa_id == "milicia_lanceros"), "la escuadra que le dieron");
     assert_eq!(quitas(d_faccion), [(TipoEntidad::RelacionPolitica, rel12.clone())], "la relación que desapareció mientras estaba fuera");
     heroe.aplicar(d_heroe);
     faccion.aplicar(d_faccion);

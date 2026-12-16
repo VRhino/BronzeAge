@@ -239,6 +239,10 @@ pub struct ReglasMercenarios {
     pub valor_equipo_en_oro: Mil,
     pub poblacion_por_vivienda: i64,
     pub poblacion_por_hora: i64,
+    /// Reclutas que suma al tope del campamento cada héroe que reside en él.
+    pub poblacion_por_heroe: i64,
+    /// Oro de cada soldado de una leva (escalón 1) en el campamento (milésimas).
+    pub oro_por_soldado_de_leva: Mil,
     /// Edificios militares entre los que la posición elige el de cada campamento (`edificiosMilitares`, en ese orden).
     pub edificios_militares: Vec<Tipo>,
     /// Viviendas de un campamento (las de `edificiosFijos`).
@@ -375,6 +379,8 @@ impl Reglas {
                 valor_equipo_en_oro: mil(num(&me, "valorEquipoEnOro")),
                 poblacion_por_vivienda: entero(&me, "poblacionPorVivienda"),
                 poblacion_por_hora: entero(&me, "poblacionPorHora"),
+                poblacion_por_heroe: entero(&me, "poblacionPorHeroe"),
+                oro_por_soldado_de_leva: mil(num(&me, "oroPorSoldadoDeLeva")),
                 edificios_militares: nombres(&me, "edificiosMilitares").iter().map(|n| Tipo::desde_nombre(n).unwrap_or_else(|| panic!("edificio «{n}» desconocido"))).collect(),
                 viviendas: nombres(&me, "edificiosFijos").iter().filter(|n| *n == "vivienda").count(),
                 radio_proteccion: mil(num(&me, "radioProteccion")),
@@ -489,7 +495,7 @@ mod pruebas {
     fn los_mercenarios_y_el_campamento() {
         let m = Reglas::cargar().mercenarios;
         assert_eq!((m.recargo, m.descuento_sin_asentamientos, m.nivel_edificios), (1_500_000, 600_000, 3));
-        assert_eq!((m.valor_equipo_en_oro, m.poblacion_por_vivienda, m.poblacion_por_hora), (8_000, 10, 10));
+        assert_eq!((m.valor_equipo_en_oro, m.poblacion_por_vivienda, m.poblacion_por_hora, m.poblacion_por_heroe, m.oro_por_soldado_de_leva), (8_000, 10, 30, 30, 1_000));
         assert_eq!((m.edificios_militares, m.viviendas, m.porcentaje_facciones), (vec![Tipo::Barracon, Tipo::GaleriaDeTiro, Tipo::Caballerizas], 16, 500_000));
         assert_eq!(m.racion_cada, 30 * MS_POR_MINUTO, "la ración gratis del campamento, cada 30 minutos");
         assert_eq!(m.radio_proteccion, 10_000, "nadie inicia un combate a 10 unidades de un campamento");

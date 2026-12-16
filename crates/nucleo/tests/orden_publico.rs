@@ -63,11 +63,10 @@ fn con(m: &comun::real::M, n: &Nucleo, retocar: impl FnOnce(&mut Estado)) -> (Nu
     (n, dir)
 }
 
-/// Mete en la guarnición de la plaza una escuadra del héroe: propia (con `cantidad` soldados) o prestada por un campamento de mercenarios.
-fn guarnecer(e: &mut Estado, heroe: u64, id: u64, tropa: Tropa, cantidad: i64, prestada: bool) {
+/// Mete en la guarnición de la plaza una escuadra del héroe con `cantidad` soldados.
+fn guarnecer(e: &mut Estado, heroe: u64, id: u64, tropa: Tropa, cantidad: i64) {
     let mr = e.reglas.economia.militar.clone();
-    let mut s = if prestada { Escuadra::prestada(&mr, id, heroe, tropa, 0, 0) } else { Escuadra::nueva(&mr, id, heroe, tropa, cantidad, None, 0) };
-    s.cantidad = cantidad;
+    let mut s = Escuadra::nueva(&mr, id, heroe, tropa, cantidad, None, 0);
     s.en_guarnicion = true;
     e.militar.heroes.get_mut(&heroe).unwrap().heroe.escuadras.push(s);
 }
@@ -84,27 +83,21 @@ fn g_es_el_liderazgo_de_la_guarnicion_propia_por_los_vivos_sobre_el_tamano_compl
     // Una milicia (Liderazgo 14, 25 por escuadra) completa y con 10 vivos: 14.000 y 14.000 × 10 / 25 = 5.600. Unos leñadores (Liderazgo 7, 30 por escuadra) con 1 superviviente:
     // 7.000 / 30 = 233 (se multiplica antes de dividir; al revés saldría 0).
     assert_eq!(g(&|_| {}), 0, "sin guarnición");
-    assert_eq!(g(&|e| guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 25, false)), 14_000);
-    assert_eq!(g(&|e| guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 10, false)), 5_600);
-    assert_eq!(g(&|e| guarnecer(e, lider, 9_002, Tropa::Lenadores, 1, false)), 233);
+    assert_eq!(g(&|e| guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 25)), 14_000);
+    assert_eq!(g(&|e| guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 10)), 5_600);
+    assert_eq!(g(&|e| guarnecer(e, lider, 9_002, Tropa::Lenadores, 1)), 233);
     // Se suman las escuadras, y una aniquilada no suma nada.
     assert_eq!(
         g(&|e| {
-            guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 10, false);
-            guarnecer(e, lider, 9_002, Tropa::Lenadores, 30, false);
-            guarnecer(e, lider, 9_003, Tropa::Hequetai, 0, false);
+            guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 10);
+            guarnecer(e, lider, 9_002, Tropa::Lenadores, 30);
+            guarnecer(e, lider, 9_003, Tropa::Hequetai, 0);
         }),
         12_600
     );
-    // La tropa prestada por un campamento de mercenarios no cuenta, completa o no.
-    assert_eq!(g(&|e| guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 25, true)), 0);
-    assert_eq!(g(&|e| {
-        guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 25, true);
-        guarnecer(e, lider, 9_002, Tropa::Lenadores, 30, false);
-    }), 7_000);
     // Lo que no es guarnición (la tropa en el campamento del héroe) tampoco.
     assert_eq!(g(&|e| {
-        guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 25, false);
+        guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 25);
         e.militar.heroes.get_mut(&lider).unwrap().heroe.escuadras[0].en_guarnicion = false;
     }), 0);
 }

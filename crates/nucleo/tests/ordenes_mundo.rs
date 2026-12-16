@@ -184,10 +184,8 @@ async fn un_jugador_nuevo_crea_su_heroe_pide_tropa_sale_del_campamento_y_marcha_
     aceptada(&r);
     let (_, r) = dar(&mut carla, "o2e", orden::Cuerpo::DesequiparObjeto(pb::OrdenDesequiparObjeto { hueco: s("anillo") })).await;
     assert_eq!(rechazo(&r), "orden.forma_invalida");
-    let (_, r) = dar(&mut carla, "o3", orden::Cuerpo::PedirPrestamo(pb::OrdenPedirPrestamo { tropa_ids: vec![s("milicia_lanceros")] })).await;
-    aceptada(&r);
-    let escuadra = creadas(&r)[0].clone();
-    assert_eq!(escuadra.0, TipoEntidad::Escuadron);
+    // Nace con sus levas: sale con la primera.
+    let escuadra = (TipoEntidad::Escuadron, suyo.escuadrones_ids[0].clone());
 
     // Columnas: sale del campamento con la escuadra; la columna llega en la `Delta` que precede al resultado. Vuelve a entrar y sale otra vez.
     let salir = |peticion: &str, escuadras: Vec<String>| (peticion.to_owned(), orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: s("camp-0"), heroe_id: heroe.1.clone(), escuadron_ids: escuadras, ..Default::default() }));
@@ -238,12 +236,17 @@ async fn con_la_columna_parada_a_la_puerta_de_un_campamento_se_tiene_su_ambito_y
         };
         que == tipo && a.is_some_and(|a| a.tipo == pb::AmbitoTipo::AmbitoCampamento as i32 && a.id == "camp-0")
     };
-    let (_, r) = dar(&mut carla, "o1", orden::Cuerpo::CrearHeroe(pb::OrdenCrearHeroe { display_name: s("Carla"), campamento_id: s("camp-0"), class_definition_id: s("espada_escudo_mediano"), genero: s("femenino"), avatar: None })).await;
+    let (llegado, r) = dar_todo(&mut carla, "o1", orden::Cuerpo::CrearHeroe(pb::OrdenCrearHeroe { display_name: s("Carla"), campamento_id: s("camp-0"), class_definition_id: s("espada_escudo_mediano"), genero: s("femenino"), avatar: None })).await;
     aceptada(&r);
     let heroe = creadas(&r)[0].clone();
-    let (_, r) = dar(&mut carla, "o2", orden::Cuerpo::PedirPrestamo(pb::OrdenPedirPrestamo { tropa_ids: vec![s("milicia_lanceros")] })).await;
-    aceptada(&r);
-    let escuadra = creadas(&r)[0].clone();
+    // Nace con sus levas: sale con la primera.
+    let suyo = llegado.iter().flat_map(|m| match m {
+        ms::Cuerpo::Foto(f) => f.entidades.iter().collect::<Vec<_>>(),
+        ms::Cuerpo::Delta(d) => d.cambios.iter().filter_map(|c| c.datos.as_ref()).collect(),
+        _ => vec![],
+    });
+    let suyo = suyo.into_iter().find_map(|e| if let Some(pb::entidad::Cuerpo::Heroe(h)) = e.cuerpo.as_ref() { Some(h.clone()) } else { None }).expect("su héroe llega al crearlo");
+    let escuadra = (TipoEntidad::Escuadron, suyo.escuadrones_ids[0].clone());
 
     // Sale con su columna: a la puerta, parada, sigue con el campamento.
     let salir = orden::Cuerpo::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: s("camp-0"), heroe_id: heroe.1.clone(), escuadron_ids: vec![escuadra.1.clone()], ..Default::default() });

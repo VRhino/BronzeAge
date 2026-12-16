@@ -121,12 +121,12 @@ impl Nucleo {
     }
 
     /// Lo que cobra hoy el tablón por contratar a `mercenario`: `plazo` son los días de un temporal, o `None` el permanente. Su valor es 20 de oro por nivel más lo que costaría
-    /// reclutar hoy cada escuadra suya, no prestada, **completa** (la tropa se le repone al firmar), sin recargo de reputación ni descuento (duda 1 del plan), más el precio de catálogo
+    /// reclutar hoy cada escuadra suya **completa** (la tropa se le repone al firmar), sin recargo de reputación ni descuento (duda 1 del plan), más el precio de catálogo
     /// de su equipo propio (lo que lleva puesto y es suyo, y lo suyo que apartó un préstamo; no lo prestado); lo demás lo hace [`::mercenarios::contrato::tarifa`]. El plazo ha de ser uno de la tabla.
     pub(crate) fn tarifa_de(&self, mercenario: u64, plazo: Option<u8>) -> Mil {
         let e = &self.estado.reglas.economia;
         let h = &self.heroe(mercenario).expect("el mercenario existe").heroe;
-        let tropa: Mil = h.escuadras.iter().filter(|s| s.prestada.is_none()).map(|s| precio(&e.militar, e.militar.tropas.tropa(s.tropa), e.militar.tropas.tropa(s.tropa).unidades, UNO, false)).sum();
+        let tropa: Mil = h.escuadras.iter().map(|s| precio(&e.militar, e.militar.tropas.tropa(s.tropa), e.militar.tropas.tropa(s.tropa).unidades, UNO, false)).sum();
         let prestadas = self.estado.contratos.fijado.get(&mercenario).map(|f| &f.prestadas);
         let equipo_en_monedas: i64 = Hueco::TODOS
             .iter()

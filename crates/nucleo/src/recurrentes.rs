@@ -26,7 +26,7 @@ pub const HUECOS: usize = 7;
 
 /// Los contadores que puede usar una recurrente (Misiones_Recurrentes §7): los del héroe y los dos de la participación.
 pub const CONTADORES: &[&str] = &[
-    "salidas", "prestamos", "llegadas", "repostajes", "escuadrones", "infanteria", "tiro", "caballeria", "uniones", "batallas", "bandidos", "alijos", "entregas", "defensas", "victorias",
+    "salidas", "llegadas", "repostajes", "escuadrones", "infanteria", "tiro", "caballeria", "uniones", "batallas", "bandidos", "alijos", "entregas", "defensas", "victorias",
 ];
 /// Los cargos que puede pedir una recurrente de plaza (las claves de `asentamiento::Cargo`) y una de Facción.
 pub const CARGOS_DE_PLAZA: &[&str] = &["gobernador", "tesorero", "general", "maestroObras", "maestroCaravanas"];

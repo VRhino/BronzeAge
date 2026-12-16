@@ -215,11 +215,10 @@ impl Nucleo {
         self.residentes_en_el_paso(plaza).1
     }
 
-    /// G del orden público: el Liderazgo de la guarnición de la plaza, en milésimas, con cada escuadra a la parte de su tamaño completo que le queda con vida. Solo tropa propia: la
-    /// prestada por un campamento de mercenarios no cuenta (decisión del autor del 2026-12-13).
+    /// G del orden público: el Liderazgo de la guarnición de la plaza, en milésimas, con cada escuadra a la parte de su tamaño completo que le queda con vida. 
     fn valor_guarnicion(&self, plaza: u64) -> Mil {
         let mr = self.militar_de(self.estado.asentamientos.get(&plaza).map(|a| a.faccion));
-        self.escuadras_de_guarnicion(plaza).into_iter().filter(|e| e.prestada.is_none()).map(|e| militar::liderazgo::coste(&mr, e.tropa) * base::UNIDAD * e.cantidad / mr.tropas.tropa(e.tropa).unidades).sum()
+        self.escuadras_de_guarnicion(plaza).into_iter().map(|e| militar::liderazgo::coste(&mr, e.tropa) * base::UNIDAD * e.cantidad / mr.tropas.tropa(e.tropa).unidades).sum()
     }
 
     /// Lo que comen en un minuto la población y la guarnición de la plaza (en ese orden), por recurso, para las reservas de comida: de cada uno, lo más entre su previsión y lo

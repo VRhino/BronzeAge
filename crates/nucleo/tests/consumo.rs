@@ -51,7 +51,7 @@ fn plaza_con_guarnicion(m: &M) -> (Nucleo, u64) {
         let t = n.ahora();
         n.avanzar_hasta(t + HORA);
     }
-    let lenadores = orden(&mut n, Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     orden(&mut n, Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros });
     orden(&mut n, Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
     (n, a)

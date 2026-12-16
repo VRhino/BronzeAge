@@ -52,17 +52,16 @@ impl Nucleo {
         ))
     }
 
-    /// El campamento `c` como lo ve quien está dentro, sin proyectarlo: su stock (el inicial mientras no se toca), el mercado global, los reclutas, quienes residen y están en él, sus préstamos y las
+    /// El campamento `c` como lo ve quien está dentro, sin proyectarlo: su stock (el inicial mientras no se toca), el mercado global, los reclutas, quienes residen y están en él y las
     /// tecnologías que desbloquea sin contar el plazo tras la primera (6C): ese cambia solo con el tiempo, en la cita de campamento de cada tecnología, que toca todos los campamentos (si se mirara
     /// aquí, un suceso del mismo instante anterior a la cita lo vería ya cambiado).
     fn huella_de_campamento(&self, c: u32, inicial: &comercio::mercenarios::StockCampamento) -> String {
         let e = &self.estado;
         let residentes: Vec<u64> = e.militar.heroes.values().filter(|h| h.heroe.residencia == Some(Residencia::Campamento(c))).map(|h| h.heroe.id).collect();
         let presentes: Vec<u64> = e.militar.heroes.values().filter(|h| h.heroe.presencia.ubicacion == militar::presencia::Ubicacion::Mercenarios(c)).map(|h| h.heroe.id).collect();
-        let prestamos: Vec<u64> = e.militar.heroes.values().flat_map(|h| &h.heroe.escuadras).filter(|s| s.prestada == Some(c)).map(|s| s.id).collect();
         let vivas: Vec<u32> = self.espacio.plazas_por_faccion.keys().copied().collect();
         let tecnologias = e.tecnologia.tecnologias_del_campamento(&e.reglas.economia.tecnologia, &vivas, Instante::MIN);
-        huella(&(e.comercio.mercenarios.stock.get(&c).unwrap_or(inicial), &e.comercio.mercenarios.mercado, residentes, presentes, prestamos, e.militar.reclutas.get(&c), tecnologias, e.fundacion.fondos.get(&c)))
+        huella(&(e.comercio.mercenarios.stock.get(&c).unwrap_or(inicial), &e.comercio.mercenarios.mercado, residentes, presentes, e.militar.reclutas.get(&c), tecnologias, e.fundacion.fondos.get(&c)))
     }
 
     fn huellas(&self) -> Huellas {
@@ -90,7 +89,7 @@ impl Nucleo {
         m.extend(e.combate.bandidos.iter().map(|(&id, b)| ((Clase::Bandidos, id), huella(b))));
         m.extend(e.militar.convocatorias.iter().map(|(&id, c)| ((Clase::Convocatoria, id), huella(c))));
         m.extend(e.batallas.batallas.iter().map(|(&id, b)| ((Clase::Batalla, id), huella(b))));
-        // Un campamento de mercenarios es lo que se proyecta a quien está dentro: su stock (el inicial mientras no se toca), el mercado global, los reclutas, quienes residen y están en él y sus préstamos.
+        // Un campamento de mercenarios es lo que se proyecta a quien está dentro: su stock (el inicial mientras no se toca), el mercado global, los reclutas, quienes residen y están en él.
         let n = self.geografia.as_ref().map_or(0, |g| g.mapa.campamentos.len() as u32);
         let inicial = comercio::mercenarios::StockCampamento::nuevo(&e.reglas.economia.comercio);
         m.extend((0..n).map(|c| ((Clase::Campamento, c as u64), self.huella_de_campamento(c, &inicial))));

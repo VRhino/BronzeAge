@@ -154,7 +154,6 @@ fn el_comandante_gasta_un_premio_en_una_tropa_de_su_plaza_y_el_mercenario_recibe
     assert_eq!(escuadras(&e.n, bot), vec![(Tropa::MiliciaLanceros, completa(Tropa::MiliciaLanceros))]);
     let s = &e.n.heroe(bot).unwrap().heroe.escuadras[0];
     assert_eq!(r.creadas, vec![s.id], "la orden devuelve la escuadra nueva");
-    assert_eq!(s.prestada, None, "es suya");
     assert_eq!(premios(&e.n, bot), 0);
     let hecho = &mc::hechos(&e.n, "mercenarios.premio_reclamado")[0];
     assert_eq!((hecho.dato("heroe"), hecho.dato("manda"), hecho.dato("plaza"), hecho.dato("nueva")), (Some(bot as i64), Some(cmd as i64), Some(e.plaza as i64), Some(1)));

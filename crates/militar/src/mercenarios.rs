@@ -1,5 +1,5 @@
-//! La tropa en un campamento de mercenarios (Campamentos_Mercenarios §4-§6, Doc 5.8 y 1.9b): reclutar con oro y población del campamento, la
-//! tropa **prestada** y su retirada. La planta, el mercado y el almacén personal son de otros módulos y sistemas.
+//! La tropa en un campamento de mercenarios (Campamentos_Mercenarios §4-§6, Doc 5.8 y 1.9b): reclutar con oro y población del campamento.
+//! La planta, el mercado y el almacén personal son de otros módulos y sistemas.
 
 use crate::catalogo::{DefTropa, Tropa};
 use crate::datos::Reglas;
@@ -12,8 +12,8 @@ use asentamiento::Tipo;
 use base::{Instante, Mil, MS_POR_MINUTO};
 
 const MS_POR_HORA: i64 = 60 * MS_POR_MINUTO;
-/// La única tecnología de la tropa prestada: la leva comunal (milicia, leñadores, granjeros y mineros).
-pub const TECNOLOGIA_DE_LEVA: &str = "leva_comunal";
+/// El escalón de las levas (leñadores, granjeros y mineros): el campamento las ofrece siempre y las cobra a `oroPorSoldadoDeLeva`.
+pub const ESCALON_LEVA: u8 = 1;
 
 /// Los reclutas de un campamento: se guardan como valor e instante y la cantidad de ahora se calcula al mirar (no se escribe por minuto).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,39 +24,43 @@ pub struct Reclutas {
 }
 
 impl Reclutas {
-    /// Un campamento nace lleno.
-    pub fn llenos(r: &Reglas, viviendas: usize, ahora: Instante) -> Self {
-        Self { poblacion: tope(r, viviendas), en: ahora }
+    /// Un campamento nace lleno hasta `tope`.
+    pub fn llenos(tope: Mil, ahora: Instante) -> Self {
+        Self { poblacion: tope, en: ahora }
     }
 
     /// Reclutas disponibles en `t`, en milésimas: `min(tope, poblacion + horas(t − en) × poblacionPorHora)`.
-    pub fn actual(&self, r: &Reglas, viviendas: usize, t: Instante) -> Mil {
+    pub fn actual(&self, r: &Reglas, tope: Mil, t: Instante) -> Mil {
         let crece = (t - self.en).max(0) as i128 * (r.mercenarios.poblacion_por_hora * 1_000) as i128 / MS_POR_HORA as i128;
-        (self.poblacion as i128 + crece).min(tope(r, viviendas) as i128) as Mil
+        (self.poblacion as i128 + crece).min(tope as i128) as Mil
     }
 }
 
-/// El tope de reclutas: viviendas × `poblacionPorVivienda`, en milésimas.
-pub fn tope(r: &Reglas, viviendas: usize) -> Mil {
-    viviendas as i64 * r.mercenarios.poblacion_por_vivienda * 1_000
+/// El tope de reclutas: viviendas × `poblacionPorVivienda` más `poblacionPorHeroe` por cada héroe que reside en el campamento, en milésimas.
+pub fn tope(r: &Reglas, viviendas: usize, residentes: usize) -> Mil {
+    (viviendas as i64 * r.mercenarios.poblacion_por_vivienda + residentes as i64 * r.mercenarios.poblacion_por_heroe) * 1_000
 }
 
-/// Las tropas que un campamento ofrece (`tropasDelCampamento`): su edificio existe en él (Barracón, Galería de tiro o Caballerizas; el
-/// Centro Urbano no, así que la leva de arranque no se recluta), su nivel entra en `nivelEdificios` y su tecnología está desbloqueada en el
-/// campamento (`tecnologia`, del sistema 6).
+/// Las tropas que un campamento ofrece (`tropasDelCampamento`): su edificio existe en él (Barracón, Galería de tiro o Caballerizas) o es una
+/// leva (`ESCALON_LEVA`, del Centro Urbano, que el campamento no tiene), su nivel entra en `nivelEdificios` y su tecnología está desbloqueada
+/// en el campamento (`tecnologia`, del sistema 6).
 pub fn tropas_del_campamento(r: &Reglas, edificios: &[Tipo], tecnologia: &dyn Fn(&str) -> bool) -> Vec<Tropa> {
     r.tropas
         .iter()
-        .filter(|d| d.edificio != Tipo::CentroUrbano && edificios.contains(&d.edificio) && d.nivel_requerido <= r.mercenarios.nivel_edificios && tecnologia(&d.tecnologia))
+        .filter(|d| (d.escalon == ESCALON_LEVA || edificios.contains(&d.edificio)) && d.nivel_requerido <= r.mercenarios.nivel_edificios && tecnologia(&d.tecnologia))
         .map(|d| d.tropa)
         .collect()
 }
 
-/// Lo que cobra el campamento por reclutar `cantidad` soldados, en oro y en milésimas (siempre unidades enteras de oro):
+/// Lo que cobra el campamento por reclutar `cantidad` soldados, en oro y en milésimas (siempre unidades enteras de oro). Una leva (`ESCALON_LEVA`)
+/// cuesta `oroPorSoldadoDeLeva` por soldado, sin recargo ni descuento; el resto:
 /// `base = oroDelEscalón + caballos × oroPorCaballo + unidadesDeEquipo × valorEquipoEnOro`, `× recargo × factorReputación`, y
 /// `× descuentoSinAsentamientos` si la Facción no tiene ninguno; el total se redondea hacia arriba. El campamento **cobra todo en oro**: no
 /// recibe equipo fabricado. Un héroe sin Facción no tiene recargo por reputación ni descuento (`UNO`, `false`).
 pub fn precio(r: &Reglas, def: &DefTropa, cantidad: i64, factor_reputacion: i64, sin_asentamientos: bool) -> Mil {
+    if def.escalon == ESCALON_LEVA {
+        return r.mercenarios.oro_por_soldado_de_leva * cantidad;
+    }
     let equipo: Mil = def.costo_equipo.iter().map(|&(_, n)| n).sum::<Mil>() * r.mercenarios.valor_equipo_en_oro / 1_000;
     let base = r.reclutamiento.oro_por_escalon[def.escalon as usize - 1] + def.caballos * r.reclutamiento.oro_por_caballo + equipo;
     let descuento = if sin_asentamientos { r.mercenarios.descuento_sin_asentamientos } else { UNO };
@@ -68,6 +72,9 @@ pub fn precio(r: &Reglas, def: &DefTropa, cantidad: i64, factor_reputacion: i64,
 /// Lo que cuesta un soldado de `def` antes de redondear (milésimas de oro, truncado): el `base × recargo × factorReputación × descuento` de [`precio`], que cobra
 /// `⌈precio_por_soldado × cantidad / 1.000⌉` unidades de oro. Lo enseña el campamento a su residente (2026-10-27).
 pub fn precio_por_soldado(r: &Reglas, def: &DefTropa, factor_reputacion: i64, sin_asentamientos: bool) -> Mil {
+    if def.escalon == ESCALON_LEVA {
+        return r.mercenarios.oro_por_soldado_de_leva;
+    }
     let equipo: Mil = def.costo_equipo.iter().map(|&(_, n)| n).sum::<Mil>() * r.mercenarios.valor_equipo_en_oro / 1_000;
     let base = r.reclutamiento.oro_por_escalon[def.escalon as usize - 1] + def.caballos * r.reclutamiento.oro_por_caballo + equipo;
     let descuento = if sin_asentamientos { r.mercenarios.descuento_sin_asentamientos } else { UNO };
@@ -88,20 +95,14 @@ pub enum ErrorMercenarios {
     /// El campamento no tiene tantos reclutas.
     SinReclutas { hacen_falta: i64, hay: i64 },
     SinOro,
-    /// Un préstamo pide al menos una tropa.
-    SinTropas,
-    /// Solo la leva comunal se presta.
-    NoSePresta,
-    Repetida,
-    YaPrestada,
-    NadaQueReponer,
     /// La escuadra que se repondría está reservada para una batalla (como al reponer en una plaza).
     Reservada,
 }
 
 pub struct Campamento<'a> {
     pub id: CampamentoId,
-    pub viviendas: usize,
+    /// El tope de reclutas de ahora (`tope`).
+    pub tope: Mil,
     pub reclutas: &'a mut Reclutas,
     /// Qué ofrece (`tropas_del_campamento`).
     pub ofrece: &'a [Tropa],
@@ -169,7 +170,7 @@ pub fn reclutar(r: &Reglas, campamento: Campamento, pedido: Pedido, nuevo_id: im
     if cantidad <= 0 {
         return Err(ErrorMercenarios::AlTope);
     }
-    let hay = campamento.reclutas.actual(r, campamento.viviendas, ahora);
+    let hay = campamento.reclutas.actual(r, campamento.tope, ahora);
     if hay < cantidad * 1_000 {
         return Err(ErrorMercenarios::SinReclutas { hacen_falta: cantidad, hay: hay / 1_000 });
     }
@@ -179,7 +180,7 @@ pub fn reclutar(r: &Reglas, campamento: Campamento, pedido: Pedido, nuevo_id: im
     }
 
     *campamento.reclutas = Reclutas { poblacion: hay - cantidad * 1_000, en: ahora };
-    if let Some(e) = heroe.escuadras.iter_mut().find(|e| e.tropa == tropa && e.prestada.is_none()) {
+    if let Some(e) = heroe.escuadras.iter_mut().find(|e| e.tropa == tropa) {
         e.cantidad += cantidad;
         return Ok(Reclutado { escuadra: e.id, cantidad, oro, se_une: None });
     }
@@ -192,63 +193,6 @@ pub fn reclutar(r: &Reglas, campamento: Campamento, pedido: Pedido, nuevo_id: im
     }
     heroe.escuadras.push(nueva);
     Ok(Reclutado { escuadra: id, cantidad, oro, se_une })
-}
-
-/// `pedirPrestamo`: al menos una tropa, solo de leva comunal, sin repetir y sin una que ya tenga prestada. Cada una nace completa
-/// (`unidades`) en el campamento del héroe, con la moral al máximo, marcada como prestada. Todo o nada. Devuelve los ids creados.
-pub fn pedir_prestamo(r: &Reglas, heroe: &mut Heroe, campamento: CampamentoId, tropas: &[Tropa], ids: &mut dyn FnMut() -> EscuadraId, ahora: Instante) -> Result<Vec<EscuadraId>, ErrorMercenarios> {
-    if tropas.is_empty() {
-        return Err(ErrorMercenarios::SinTropas);
-    }
-    for (i, &t) in tropas.iter().enumerate() {
-        if r.tropas.tropa(t).tecnologia != TECNOLOGIA_DE_LEVA {
-            return Err(ErrorMercenarios::NoSePresta);
-        }
-        if tropas[..i].contains(&t) {
-            return Err(ErrorMercenarios::Repetida);
-        }
-        if heroe.escuadras.iter().any(|e| e.tropa == t && e.prestada.is_some()) {
-            return Err(ErrorMercenarios::YaPrestada);
-        }
-    }
-    let creadas: Vec<Escuadra> = tropas.iter().map(|&t| Escuadra::prestada(r, ids(), heroe.id, t, campamento, ahora)).collect();
-    let nuevos = creadas.iter().map(|e| e.id).collect();
-    heroe.escuadras.extend(creadas);
-    Ok(nuevos)
-}
-
-/// `reponerPrestamo`: repone **gratis** hasta su tamaño completo las prestadas de este campamento que estén en él o en una columna a su
-/// puerta. Devuelve cuántas escuadras repuso; si no había nada que reponer, error.
-pub fn reponer_prestamo(r: &Reglas, heroe: &mut Heroe, campamento: CampamentoId, distancia_de_columna: &dyn Fn(ColumnaId) -> Option<Mil>) -> Result<usize, ErrorMercenarios> {
-    let mut repuestas = 0;
-    for e in heroe.escuadras.iter_mut().filter(|e| e.prestada == Some(campamento)) {
-        let aqui = match e.contenedor {
-            Contenedor::Campamento => true,
-            Contenedor::Ejercito(c) => distancia_de_columna(c).is_some_and(|d| d <= r.movimiento.radio_puerta),
-            Contenedor::Escolta(_) | Contenedor::Fuera | Contenedor::Avanzada(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_) => false,
-        };
-        let completa = r.tropas.tropa(e.tropa).unidades;
-        if aqui && e.cantidad < completa {
-            e.cantidad = completa;
-            repuestas += 1;
-        }
-    }
-    if repuestas == 0 {
-        return Err(ErrorMercenarios::NadaQueReponer);
-    }
-    Ok(repuestas)
-}
-
-/// La retirada de la tropa prestada: toda escuadra prestada por un campamento donde su héroe ya no reside se retira **de donde esté** (de la
-/// columna, de una escolta, de la guarnición) y de sus loadouts (2026-11-03: si no, el loadout guardaba una escuadra que ya no es suya y volver a
-/// guardarlo se rechazaba con `escuadra.ajena`). Devuelve las retiradas para que quien llama las quite de las listas de ids y lo narre.
-pub fn retirar_prestamos_ajenos(heroe: &mut Heroe, reside_en: &dyn Fn(CampamentoId) -> bool) -> Vec<Escuadra> {
-    let (ajenas, propias): (Vec<_>, Vec<_>) = std::mem::take(&mut heroe.escuadras).into_iter().partition(|e| e.prestada.is_some_and(|c| !reside_en(c)));
-    heroe.escuadras = propias;
-    for l in &mut heroe.loadouts {
-        l.escuadras.retain(|id| !ajenas.iter().any(|e| e.id == *id));
-    }
-    ajenas
 }
 
 #[cfg(test)]
@@ -285,14 +229,14 @@ mod pruebas {
 
     fn mundo() -> Mundo {
         let r = r();
-        Mundo { h: heroe(), reclutas: Reclutas::llenos(&r, 10, 0), ofrece: ofrece(&r), oro: 100_000_000, columna: None, columnas: vec![], reside: true, esta: true }
+        Mundo { h: heroe(), reclutas: Reclutas::llenos(tope(&r, 10, 0), 0), ofrece: ofrece(&r), oro: 100_000_000, columna: None, columnas: vec![], reside: true, esta: true }
     }
 
     fn recluta(m: &mut Mundo, tropa: Tropa, ahora: Instante) -> Result<Reclutado, ErrorMercenarios> {
         let r = r();
         let cs = m.columnas.clone();
         let busca = move |c: ColumnaId| cs.iter().find(|(k, _)| *k == c).map(|x| x.1);
-        let camp = Campamento { id: 3, viviendas: 10, reclutas: &mut m.reclutas, ofrece: &m.ofrece };
+        let camp = Campamento { id: 3, tope: tope(&r, 10, 0), reclutas: &mut m.reclutas, ofrece: &m.ofrece };
         let pedido = Pedido {
             heroe: &mut m.h,
             tropa,
@@ -310,28 +254,37 @@ mod pruebas {
     // ───────────── reclutas del campamento ─────────────
 
     #[test]
-    fn nace_lleno_cien_con_diez_viviendas_y_recupera_diez_por_hora() {
+    fn nace_lleno_cien_con_diez_viviendas_y_recupera_treinta_por_hora() {
         let r = r();
-        let rc = Reclutas::llenos(&r, 10, 0);
-        assert_eq!(rc.actual(&r, 10, 0), 100_000);
+        let t = tope(&r, 10, 0);
+        assert_eq!(Reclutas::llenos(t, 0).actual(&r, t, 0), 100_000);
         let gastado = Reclutas { poblacion: 20_000, en: 0 };
-        assert_eq!(gastado.actual(&r, 10, 0), 20_000);
-        assert_eq!(gastado.actual(&r, 10, MS_POR_HORA / 2), 25_000, "5 recuperados en media hora");
-        assert_eq!(gastado.actual(&r, 10, 3 * MS_POR_HORA), 50_000);
-        assert_eq!(gastado.actual(&r, 10, 100 * MS_POR_HORA), 100_000, "no pasa del tope");
-        assert_eq!(gastado.actual(&r, 5, 100 * MS_POR_HORA), 50_000, "el tope son las viviendas × 10");
-        assert_eq!(gastado.actual(&r, 10, -MS_POR_HORA), 20_000, "el tiempo no es negativo");
+        assert_eq!(gastado.actual(&r, t, 0), 20_000);
+        assert_eq!(gastado.actual(&r, t, MS_POR_HORA / 2), 35_000, "15 recuperados en media hora");
+        assert_eq!(gastado.actual(&r, t, 2 * MS_POR_HORA), 80_000);
+        assert_eq!(gastado.actual(&r, t, 100 * MS_POR_HORA), 100_000, "no pasa del tope");
+        assert_eq!(gastado.actual(&r, tope(&r, 5, 0), 100 * MS_POR_HORA), 50_000, "el tope son las viviendas × 10");
+        assert_eq!(gastado.actual(&r, t, -MS_POR_HORA), 20_000, "el tiempo no es negativo");
     }
 
     #[test]
-    fn el_campamento_ofrece_solo_las_tropas_de_sus_edificios_militares_nunca_la_leva_de_arranque() {
+    fn el_tope_suma_treinta_por_heroe_residente() {
+        let r = r();
+        assert_eq!(tope(&r, 16, 0), 160_000);
+        assert_eq!(tope(&r, 16, 1), 190_000);
+        assert_eq!(tope(&r, 16, 4), 280_000);
+    }
+
+    #[test]
+    fn el_campamento_ofrece_las_tropas_de_sus_edificios_militares_y_las_levas_pero_no_la_milicia() {
         let r = r();
         let todas = ofrece(&r);
-        assert!(!todas.contains(&Tropa::MiliciaLanceros) && !todas.contains(&Tropa::Mineros), "el Centro Urbano no existe aquí");
+        assert!(!todas.contains(&Tropa::MiliciaLanceros), "la milicia la da la misión, no se recluta aquí");
+        assert!(todas.contains(&Tropa::Lenadores) && todas.contains(&Tropa::Granjeros) && todas.contains(&Tropa::Mineros), "las tres levas de escalón 1");
         assert!(todas.contains(&Tropa::Arqueros) && todas.contains(&Tropa::ArquerosCompuesto) && todas.contains(&Tropa::CarrosGuerra));
-        assert_eq!(todas.len(), 37 - 4, "las 33 tropas de Barracón, Galería y Caballerizas (nivel ≤ 3), con las de las Eras IV y V");
+        assert_eq!(todas.len(), 37 - 1, "las 33 tropas de Barracón, Galería y Caballerizas (nivel ≤ 3) y las tres levas");
         let solo_barracon = tropas_del_campamento(&r, &[Tipo::Barracon], &|_| true);
-        assert!(solo_barracon.contains(&Tropa::Shardana) && !solo_barracon.contains(&Tropa::Arqueros));
+        assert!(solo_barracon.contains(&Tropa::Shardana) && !solo_barracon.contains(&Tropa::Arqueros) && solo_barracon.contains(&Tropa::Mineros));
         let sin_hierro = tropas_del_campamento(&r, &TODOS_LOS_EDIFICIOS, &|t| t != "forja_hierro_temprana" && t != "equitacion_militar");
         assert!(!sin_hierro.contains(&Tropa::GuerrerosFilisteos) && !sin_hierro.contains(&Tropa::JinetesAsirios), "la tecnología tiene que estar desbloqueada en el campamento");
         assert!(sin_hierro.contains(&Tropa::Arqueros));
@@ -346,6 +299,17 @@ mod pruebas {
         assert_eq!(precio(&r, r.tropas.tropa(Tropa::LancerosMimbre), 25, UNO, false), 375_000);
         // Carros de guerra: escalón 4 (7) + 2 caballos × 5 + (1 carro + 1 arma) × 8 = 33; × 1,5 = 49,5; 15 soldados = 742,5 → 743.
         assert_eq!(precio(&r, r.tropas.tropa(Tropa::CarrosGuerra), 15, UNO, false), 743_000);
+    }
+
+    #[test]
+    fn una_leva_cuesta_un_oro_por_soldado_sin_recargo_ni_descuento() {
+        let r = r();
+        for t in [Tropa::Lenadores, Tropa::Granjeros, Tropa::Mineros] {
+            let d = r.tropas.tropa(t);
+            assert_eq!(precio(&r, d, 30, UNO, false), 30_000, "{t:?}");
+            assert_eq!(precio(&r, d, 30, 1_500_000, true), 30_000, "ni la reputación ni la Facción sin plazas la tocan");
+            assert_eq!(precio_por_soldado(&r, d, 1_500_000, true), 1_000);
+        }
     }
 
     #[test]
@@ -389,7 +353,7 @@ mod pruebas {
         assert_eq!(res, Reclutado { escuadra: 50, cantidad: 25, oro: 375_000, se_une: None });
         assert_eq!(m.reclutas, Reclutas { poblacion: 75_000, en: 0 });
         let e = m.h.escuadra(50).unwrap();
-        assert_eq!((e.cantidad, e.contenedor, e.plaza_origen, e.prestada), (25, Contenedor::Campamento, None, None));
+        assert_eq!((e.cantidad, e.contenedor, e.plaza_origen), (25, Contenedor::Campamento, None));
     }
 
     #[test]
@@ -422,7 +386,18 @@ mod pruebas {
         m.esta = false;
         assert_eq!(recluta(&mut m, Tropa::Arqueros, 0), Err(ErrorMercenarios::Lejos));
         m.esta = true;
-        assert_eq!(recluta(&mut m, Tropa::MiliciaLanceros, 0), Err(ErrorMercenarios::NoDisponible), "la leva de arranque no se recluta aquí");
+        assert_eq!(recluta(&mut m, Tropa::MiliciaLanceros, 0), Err(ErrorMercenarios::NoDisponible), "la milicia no se recluta aquí");
+    }
+
+    #[test]
+    fn reponer_una_leva_cuesta_un_oro_por_soldado_y_gasta_reclutas() {
+        let r = r();
+        let mut m = mundo();
+        m.h.escuadras.push(Escuadra::nueva(&r, 7, 1, Tropa::Mineros, 10, None, 0));
+        let res = recluta(&mut m, Tropa::Mineros, 0).unwrap();
+        assert_eq!((res.escuadra, res.cantidad, res.oro), (7, 20, 20_000), "faltan 20 de 30: 20 de oro");
+        assert_eq!(m.reclutas.poblacion, 100_000 - 20_000);
+        assert_eq!(m.h.escuadra(7).unwrap().cantidad, 30);
     }
 
     #[test]
@@ -478,93 +453,5 @@ mod pruebas {
         m.h.escuadra_mut(50).unwrap().contenedor = Contenedor::Campamento;
         assert_eq!(recluta(&mut m, Tropa::Arqueros, 0).map(|x| x.se_une), Ok(None));
         assert_eq!(m.h.escuadra(50).unwrap().contenedor, Contenedor::Campamento);
-    }
-
-    // ───────────── la tropa prestada ─────────────
-
-    fn ids() -> impl FnMut() -> EscuadraId {
-        let mut n = 100;
-        move || {
-            n += 1;
-            n
-        }
-    }
-
-    #[test]
-    fn el_prestamo_da_escuadras_completas_de_leva_sin_experiencia_y_marcadas() {
-        let r = r();
-        let mut h = heroe();
-        let creadas = pedir_prestamo(&r, &mut h, 3, &[Tropa::Granjeros, Tropa::Mineros], &mut ids(), 0).unwrap();
-        assert_eq!(creadas, vec![101, 102]);
-        let e = h.escuadra(102).unwrap();
-        assert_eq!((e.tropa, e.cantidad, e.prestada, e.contenedor, e.moral_en(0)), (Tropa::Mineros, 30, Some(3), Contenedor::Campamento, 100_000));
-        assert!(h.escuadra_de(Tropa::Granjeros).is_none(), "la prestada no cuenta como «una escuadra por tropa»");
-    }
-
-    #[test]
-    fn el_prestamo_es_todo_o_nada_y_solo_de_leva_comunal() {
-        let r = r();
-        let mut h = heroe();
-        assert_eq!(pedir_prestamo(&r, &mut h, 3, &[], &mut ids(), 0), Err(ErrorMercenarios::SinTropas));
-        assert_eq!(pedir_prestamo(&r, &mut h, 3, &[Tropa::Granjeros, Tropa::Arqueros], &mut ids(), 0), Err(ErrorMercenarios::NoSePresta));
-        assert_eq!(pedir_prestamo(&r, &mut h, 3, &[Tropa::Granjeros, Tropa::Granjeros], &mut ids(), 0), Err(ErrorMercenarios::Repetida));
-        assert!(h.escuadras.is_empty(), "un rechazo no crea nada");
-        pedir_prestamo(&r, &mut h, 3, &[Tropa::MiliciaLanceros], &mut ids(), 0).unwrap();
-        assert_eq!(pedir_prestamo(&r, &mut h, 3, &[Tropa::Lenadores, Tropa::MiliciaLanceros], &mut ids(), 0), Err(ErrorMercenarios::YaPrestada));
-        assert_eq!(h.escuadras.len(), 1);
-    }
-
-    #[test]
-    fn una_prestada_no_impide_reclutar_la_propia_de_esa_tropa() {
-        let r = r();
-        let mut h = heroe();
-        pedir_prestamo(&r, &mut h, 3, &[Tropa::MiliciaLanceros], &mut ids(), 0).unwrap();
-        assert!(h.escuadra_de(Tropa::MiliciaLanceros).is_none());
-        h.escuadras.push(Escuadra::nueva(&r, 7, 1, Tropa::MiliciaLanceros, 25, Some(2), 0));
-        assert_eq!(h.escuadra_de(Tropa::MiliciaLanceros).map(|e| e.id), Some(7));
-    }
-
-    #[test]
-    fn reponer_el_prestamo_es_gratis_y_solo_donde_esta_a_la_puerta() {
-        let r = r();
-        let mut h = heroe();
-        pedir_prestamo(&r, &mut h, 3, &[Tropa::Granjeros, Tropa::Lenadores, Tropa::MiliciaLanceros], &mut ids(), 0).unwrap();
-        h.escuadras[0].cantidad = 4; // en el campamento
-        h.escuadras[1].cantidad = 6;
-        h.escuadras[1].contenedor = Contenedor::Ejercito(8); // en una columna lejos
-        h.escuadras[2].cantidad = 9;
-        h.escuadras[2].contenedor = Contenedor::Ejercito(9); // en una columna a la puerta
-        let busca = |c: ColumnaId| if c == 9 { Some(1_000) } else { Some(1_001) };
-        assert_eq!(reponer_prestamo(&r, &mut h, 3, &busca), Ok(2));
-        assert_eq!((h.escuadras[0].cantidad, h.escuadras[1].cantidad, h.escuadras[2].cantidad), (30, 6, 25));
-        assert_eq!(reponer_prestamo(&r, &mut h, 3, &busca), Err(ErrorMercenarios::NadaQueReponer));
-        assert_eq!(reponer_prestamo(&r, &mut h, 4, &busca), Err(ErrorMercenarios::NadaQueReponer), "las de otro campamento no se tocan");
-    }
-
-    #[test]
-    fn dejar_de_residir_retira_la_prestada_de_donde_este() {
-        let r = r();
-        let mut h = heroe();
-        pedir_prestamo(&r, &mut h, 3, &[Tropa::Granjeros, Tropa::Lenadores], &mut ids(), 0).unwrap();
-        h.escuadras[1].contenedor = Contenedor::Escolta(5);
-        h.escuadras.push(Escuadra::nueva(&r, 9, 1, Tropa::Arqueros, 18, Some(2), 0));
-        // Sigue residiendo allí: no se retira nada.
-        assert!(retirar_prestamos_ajenos(&mut h, &|c| c == 3).is_empty());
-        // Se muda: salen las dos prestadas, también la que iba de escolta; la propia se queda.
-        let retiradas = retirar_prestamos_ajenos(&mut h, &|_| false);
-        assert_eq!(retiradas.iter().map(|e| (e.id, e.contenedor)).collect::<Vec<_>>(), vec![(101, Contenedor::Campamento), (102, Contenedor::Escolta(5))]);
-        assert_eq!(h.escuadras.iter().map(|e| e.id).collect::<Vec<_>>(), vec![9]);
-    }
-
-    #[test]
-    fn la_prestada_que_se_retira_sale_tambien_de_los_loadouts() {
-        let r = r();
-        let mut h = heroe();
-        pedir_prestamo(&r, &mut h, 3, &[Tropa::Granjeros, Tropa::Lenadores], &mut ids(), 0).unwrap();
-        h.escuadras.push(Escuadra::nueva(&r, 9, 1, Tropa::Arqueros, 18, Some(2), 0));
-        h.loadouts[0].escuadras = vec![101, 9, 102];
-        h.loadouts.push(crate::heroe::Loadout { id: 7, nombre: "Prestadas".into(), escuadras: vec![102], activo: false });
-        retirar_prestamos_ajenos(&mut h, &|_| false);
-        assert_eq!(h.loadouts.iter().map(|l| (l.id, l.escuadras.clone())).collect::<Vec<_>>(), vec![(h.loadouts[0].id, vec![9]), (7, vec![])], "queda la propia, en su orden; el loadout no se borra");
     }
 }

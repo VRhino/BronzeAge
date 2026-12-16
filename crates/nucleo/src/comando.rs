@@ -228,8 +228,8 @@ pub enum Comando {
     /// Llena los víveres del héroe (los de su columna, si va en una), gratis y sin gastar el stock del mercado.
     RepostarEnCampamento { heroe: u64, campamento: u32 },
     // ── Andamiaje de administración, provisional hasta el sistema político (residencia, ciudadanía y almacén personal) y el de columnas. ──
-    /// Fija (o quita, con `None`) la residencia del héroe: una plaza o un campamento. Al mudarse suelta la guarnición y se retira la tropa
-    /// prestada de otro campamento. Solo administración; lo sustituirán `cambiarResidencia`, `residirEnCampamento` y la fundación.
+    /// Fija (o quita, con `None`) la residencia del héroe: una plaza o un campamento. Al mudarse suelta la guarnición.
+    /// Solo administración; lo sustituirán `cambiarResidencia`, `residirEnCampamento` y la fundación.
     FijarResidencia { heroe: u64, residencia: Option<Residencia> },
     /// Añade al almacén personal de un héroe con residencia. Solo administración; lo sustituirá `guardarEnAlmacenPersonal` con las columnas.
     DarAlmacenPersonal { heroe: u64, recurso: Recurso, cantidad: Mil },
@@ -271,10 +271,6 @@ pub enum Comando {
     /// Recluta tropa en el campamento donde reside el héroe, con el oro de su almacén personal o el de su columna. `creadas` lleva el id de la
     /// escuadra si es nueva.
     ReclutarEnCampamento { heroe: u64, tropa: Tropa, pagar_con: PagarCon },
-    /// Pide prestada tropa de leva comunal en el campamento donde reside el héroe (gratis). `creadas` lleva los ids de las escuadras.
-    PedirPrestamo { heroe: u64, tropas: Vec<Tropa> },
-    /// Repone gratis la tropa prestada que está en el campamento o en una columna a su puerta.
-    ReponerPrestamo { heroe: u64 },
     /// Guarda un loadout (nuevo si `loadout` es `None`) o reescribe uno. `creadas` lleva el id del nuevo.
     GuardarLoadout { heroe: u64, loadout: Option<u64>, nombre: String, escuadras: Vec<u64>, activo: Option<bool> },
     BorrarLoadout { heroe: u64, loadout: u64 },
@@ -882,8 +878,6 @@ impl Comando {
             Comando::Conectarse { .. } | Comando::CancelarConvocatoria { .. } => CuentaDelHeroeAunqueFuera,
             Comando::ReclutarTropa { .. }
             | Comando::ReclutarEnCampamento { .. }
-            | Comando::PedirPrestamo { .. }
-            | Comando::ReponerPrestamo { .. }
             | Comando::GuardarLoadout { .. }
             | Comando::BorrarLoadout { .. }
             | Comando::RepartirPuntos { .. }
@@ -1113,7 +1107,6 @@ impl Comando {
             Comando::CrearHeroe { .. } => Heroe,
             Comando::ReclutarTropa { .. }
             | Comando::ReclutarEnCampamento { .. }
-            | Comando::PedirPrestamo { .. }
             | Comando::DarEscuadra { .. }
             | Comando::ElegirPremioDeTropa { .. } => Escuadra,
             Comando::GuardarLoadout { .. } => Loadout,
@@ -1375,8 +1368,6 @@ impl Comando {
             | Comando::FijarResidencia { heroe, .. }
             | Comando::DarAlmacenPersonal { heroe, .. }
             | Comando::ReclutarEnCampamento { heroe, .. }
-            | Comando::PedirPrestamo { heroe, .. }
-            | Comando::ReponerPrestamo { heroe }
             | Comando::GuardarLoadout { heroe, .. }
             | Comando::BorrarLoadout { heroe, .. }
             | Comando::RepartirPuntos { heroe, .. }
@@ -2077,16 +2068,6 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u8(tropa_a_u8(*tropa));
                 w.u8(*pagar_con as u8);
-            }
-            Comando::PedirPrestamo { heroe, tropas } => {
-                w.u8(52);
-                w.u64(*heroe);
-                w.u64(tropas.len() as u64);
-                tropas.iter().for_each(|&t| w.u8(tropa_a_u8(t)));
-            }
-            Comando::ReponerPrestamo { heroe } => {
-                w.u8(53);
-                w.u64(*heroe);
             }
             Comando::GuardarLoadout { heroe, loadout, nombre, escuadras, activo } => {
                 w.u8(54);
@@ -3258,8 +3239,7 @@ impl Peticion {
             49 => Comando::CrearHeroe { cuenta: r.texto()?, campamento: r.u32()?, controlador: controlador_de_u8(r.u8()?)?, nombre: None, clase: r.texto()?, aspecto: crate::codec_militar::aspecto_leer(&mut r)? },
             50 => Comando::ReclutarTropa { asentamiento: r.u64()?, heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
             51 => Comando::ReclutarEnCampamento { heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)?, pagar_con: pagar_con_de_u8(r.u8()?)? },
-            52 => Comando::PedirPrestamo { heroe: r.u64()?, tropas: (0..r.cuenta()?).map(|_| tropa_de_u8(r.u8()?)).collect::<Result<_, _>>()? },
-            53 => Comando::ReponerPrestamo { heroe: r.u64()? },
+            52 | 53 => return Err(ErrorFormato("comando retirado: el 52 y el 53 eran `PedirPrestamo` y `ReponerPrestamo`; el héroe nace con sus levas y las repone reclutando (2026-12-16)")),
             54 => Comando::GuardarLoadout {
                 heroe: r.u64()?,
                 loadout: r.opt_u64()?,
@@ -3878,17 +3858,12 @@ pub mod rechazos {
     pub const MERCENARIOS_SIN_FONDO: &str = "mercenarios.sin_fondo";
     pub const MERCENARIOS_SIN_SITIO: &str = "mercenarios.sin_sitio";
     pub const MERCENARIOS_VIVERES_LLENOS: &str = "mercenarios.viveres_llenos";
-    // Reclutar en un campamento (`ErrorMercenarios`) y la tropa prestada.
+    // Reclutar en un campamento (`ErrorMercenarios`).
     pub const MERCENARIOS_NO_RESIDES: &str = "mercenarios.no_resides";
     pub const MERCENARIOS_TROPA_NO_DISPONIBLE: &str = "mercenarios.tropa_no_disponible";
     pub const MERCENARIOS_YA_LA_TIENES_FUERA: &str = "mercenarios.ya_la_tienes_fuera";
     pub const MERCENARIOS_AL_TOPE: &str = "mercenarios.al_tope";
     pub const MERCENARIOS_SIN_RECLUTAS: &str = "mercenarios.sin_reclutas";
-    pub const MERCENARIOS_PRESTAMO_SIN_TROPAS: &str = "mercenarios.prestamo_sin_tropas";
-    pub const MERCENARIOS_NO_SE_PRESTA: &str = "mercenarios.no_se_presta";
-    pub const MERCENARIOS_PRESTAMO_REPETIDA: &str = "mercenarios.prestamo_repetida";
-    pub const MERCENARIOS_YA_PRESTADA: &str = "mercenarios.ya_prestada";
-    pub const MERCENARIOS_NADA_QUE_REPONER: &str = "mercenarios.nada_que_reponer";
     // Mercenarios por contrato (entrada 48, Mercenarios_Por_Contrato).
     /// El héroe no está en el tablón de ningún campamento.
     pub const MERCENARIO_NO_OFRECIDO: &str = "mercenario.no_ofrecido";
@@ -3958,7 +3933,7 @@ pub mod rechazos {
     pub const SEQUITO_NO_VA_EN_EL_EJERCITO: &str = "sequito.no_va_en_el_ejercito";
     /// El comandante y el mercenario no están los dos dentro de la residencia del comandante: reponer su tropa se paga estando juntos en su plaza o su campamento.
     pub const SEQUITO_NO_ESTAN_JUNTOS: &str = "sequito.no_estan_juntos";
-    /// No hay nada que reponer: la tropa del mercenario está completa, en batalla, prestada o fuera, o la escuadra pedida no es de las que se pueden reponer.
+    /// No hay nada que reponer: la tropa del mercenario está completa, en batalla o fuera, o la escuadra pedida no es de las que se pueden reponer.
     pub const SEQUITO_NADA_QUE_REPONER: &str = "sequito.nada_que_reponer";
     /// No hay una pieza pendiente de elegir por ti para ese mercenario, o ya no tienes cargo para elegirla.
     pub const MERCENARIO_SIN_ELECCION: &str = "mercenario.sin_eleccion";
@@ -4070,8 +4045,6 @@ pub mod rechazos {
     pub const FORJA_SIN_MATERIALES: &str = "forja.sin_materiales";
     /// `usar_objeto`: no es un consumible.
     pub const OBJETO_NO_SE_USA: &str = "objeto.no_se_usa";
-    /// `usar_objeto`: una medalla de tropa sobre tropa prestada, que no es del héroe (Objetos_Del_Heroe §3.5).
-    pub const ESCUADRA_PRESTADA: &str = "escuadra.prestada";
     /// `usar_objeto`: una medalla de tropa sobre una escuadra que ya está en `nivelMaximoEscuadra`.
     pub const ESCUADRA_NIVEL_MAXIMO: &str = "escuadra.nivel_maximo";
     // Presencia: dónde está el héroe y si está en el mundo.
@@ -4707,6 +4680,19 @@ mod pruebas {
         }
     }
 
+    /// 2026-12-16: el 52 y el 53 eran `PedirPrestamo` y `ReponerPrestamo`; el héroe nace con sus levas y una petición vieja con ellos ya no se lee.
+    #[test]
+    fn pedir_y_reponer_el_prestamo_ya_no_se_leen_del_registro() {
+        let b = Peticion::nueva("ana", "p", Comando::VaciarCarro { heroe: 2 }).codificar();
+        for codigo in [52, 53] {
+            let mut viejo = b[..b.len() - 9].to_vec();
+            viejo.push(codigo);
+            viejo.extend(3u64.to_le_bytes());
+            let e = Peticion::decodificar(&viejo).expect_err("el comando está retirado");
+            assert!(e.0.contains("PedirPrestamo"), "{}", e.0);
+        }
+    }
+
     #[test]
     fn las_ordenes_de_economia_dan_la_vuelta_por_el_registro() {
         let comandos = vec![
@@ -4867,8 +4853,6 @@ mod pruebas {
             Comando::ReclutarTropa { asentamiento: 3, heroe: 2, tropa: Tropa::Espartiatas },
             Comando::ReclutarEnCampamento { heroe: 2, tropa: Tropa::LancerosMimbre, pagar_con: PagarCon::Carro },
             Comando::ReclutarEnCampamento { heroe: 2, tropa: Tropa::MiliciaLanceros, pagar_con: PagarCon::AlmacenPersonal },
-            Comando::PedirPrestamo { heroe: 2, tropas: vec![Tropa::Granjeros, Tropa::Mineros] },
-            Comando::ReponerPrestamo { heroe: 2 },
             Comando::GuardarLoadout { heroe: 2, loadout: None, nombre: "Asalto".into(), escuadras: vec![5, 6], activo: None },
             Comando::GuardarLoadout { heroe: 2, loadout: Some(8), nombre: "Defensa".into(), escuadras: vec![], activo: Some(true) },
             Comando::GuardarLoadout { heroe: 2, loadout: Some(8), nombre: "Defensa".into(), escuadras: vec![5], activo: Some(false) },

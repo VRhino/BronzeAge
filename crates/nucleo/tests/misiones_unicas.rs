@@ -67,7 +67,7 @@ impl X {
     /// Un héroe de «ana» que ha salido del campamento: H1 cumplida.
     fn heroe_que_salio(&mut self) -> u64 {
         let h = self.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
-        let escuadras = self.ok("ana", Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros] }).creadas;
+        let escuadras = vec![self.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Granjeros).expect("nace con sus levas").id];
         self.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras, carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
         assert_eq!(self.cumplidas(Dueno::Heroe(h)), ["H1"]);
         h
@@ -101,7 +101,7 @@ fn fijar_cambia_la_recompensa_que_cobra_quien_reclama_despues_y_conserva_lo_cump
     x.ok("ana", reclamar(h, d, "H1"));
     assert_eq!(x.oro_personal(h), antes + 77 * UNIDAD);
     assert_eq!(x.rechazo("ana", reclamar(h, d, "H1")), rechazos::MISION_YA_RECLAMADA);
-    // La nueva está activa desde ya (sin previa) y lleva el texto propio al cliente; H2 (previa H1 cumplida) también.
+    // La nueva está activa desde ya (sin previa) y lleva el texto propio al cliente; H3 (previa H1 cumplida) también.
     let vistas = nucleo::proyeccion::propios::misiones(&x.n, d);
     let hn = vistas.iter().find(|v| v.id == "HN").expect("HN activa");
     assert_eq!((hn.estado, hn.titulo.as_deref(), hn.texto.as_deref()), (pb::EstadoMision::MisionActiva as i32, Some("Nueva"), Some("Haz algo")));

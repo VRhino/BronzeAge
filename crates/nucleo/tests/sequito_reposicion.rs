@@ -1,5 +1,5 @@
 //! La reposición pagada del Séquito (entrada 86; Mercenarios_Por_Contrato §3.6): el comandante paga con sus monedas para dejar completas las escuadras propias de su mercenario, juntos en su residencia;
-//! cuánto cuesta (la tabla por escalón), todo o nada, y lo que no se puede reponer (no es de su Séquito, no están juntos, escuadras completas, en batalla o prestadas). Sobre el artefacto de mundo real
+//! cuánto cuesta (la tabla por escalón), todo o nada, y lo que no se puede reponer (no es de su Séquito, no están juntos, escuadras completas o en batalla). Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
 mod comun;
@@ -141,7 +141,7 @@ fn si_no_estan_juntos_en_su_residencia_se_rechaza() {
 }
 
 #[test]
-fn nada_que_reponer_si_esta_completa_en_batalla_prestada_o_no_existe() {
+fn nada_que_reponer_si_esta_completa_en_batalla_o_no_existe() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let id = e.faltas()[0].0;
@@ -149,7 +149,6 @@ fn nada_que_reponer_si_esta_completa_en_batalla_prestada_o_no_existe() {
     for (nombre, f) in [
         ("completa", (|x: &mut militar::escuadra::Escuadra, c: i64| x.cantidad = c) as fn(&mut _, i64)),
         ("en batalla", |x, _| x.reserva_batalla = Some(1)),
-        ("prestada", |x, _| x.prestada = Some(0)),
     ] {
         let (mut e, id) = (E::nuevo(m), id);
         let completas = e.n.estado().reglas.economia.militar.tropas.clone();

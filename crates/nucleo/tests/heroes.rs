@@ -1,5 +1,5 @@
 //! Los héroes y su tropa en el núcleo (fase 4B-1, Heroe_Y_Tropa, Campamentos_Mercenarios, Presencia_Y_Convocatoria §7): crear al héroe, reclutar
-//! en una plaza y en un campamento, la tropa prestada, loadouts, guarnición con su ración, escolta de caravanas, herido, conectarse y
+//! en una plaza y en un campamento, las levas de nacimiento, loadouts, guarnición con su ración, escolta de caravanas, herido, conectarse y
 //! desconectarse, la ruina de la plaza donde se reside, y determinismo y recuperación desde foto. Sobre el artefacto de mundo real
 //! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
 
@@ -204,10 +204,10 @@ fn el_heroe_nace_en_un_campamento_con_su_progresion_inicial_y_cada_rechazo_tiene
     assert_eq!((hn.heroe.nivel, hn.heroe.monedas, hn.heroe.liderazgo_base), (1, 1_500, 14));
     assert_eq!(hn.heroe.residencia, Some(Residencia::Campamento(2)), "nace dentro de un campamento, donde reside");
     assert_eq!(hn.heroe.presencia.ubicacion, Ubicacion::Mercenarios(2));
-    assert!(hn.heroe.escuadras.is_empty() && hn.almacen_personal.is_empty());
+    assert!(hn.almacen_personal.is_empty());
     assert_eq!(hn.heroe.loadouts.len(), 1);
     assert_eq!((hn.heroe.loadouts[0].nombre.as_str(), hn.heroe.loadouts[0].activo, hn.heroe.loadouts[0].id), ("Default", true, h + 1), "el id del héroe y el de su loadout salen del contador común");
-    assert_eq!(e.n.estado().siguiente_id, id0 + 2);
+    assert_eq!(e.n.estado().siguiente_id, id0 + 5, "el héroe, su loadout y sus tres levas");
     assert_eq!(e.n.heroe_de_cuenta("ana").map(|x| x.heroe.id), Some(h));
     assert!(!e.n.heroe_herido(h));
     assert_eq!(e.rechazada("ana", crear("ana", 0, Controlador::Humano)), rechazos::HEROE_YA_EXISTE, "uno por cuenta y partida");
@@ -247,7 +247,7 @@ fn el_heroe_nace_en_un_campamento_con_su_progresion_inicial_y_cada_rechazo_tiene
         match pieza { "cabeza" => a.cabeza = malo.into(), "pelo" => a.pelo = malo.into(), "barba" => a.barba = malo.into(), _ => a.cejas = malo.into() }
         assert_eq!(e.rechazada("admin", con_aspecto("fede", a)), rechazos::HEROE_ASPECTO_INVALIDO, "{pieza} «{malo}»");
     }
-    assert_eq!(e.n.estado().siguiente_id, id_antes + 2, "el rechazo no gasta ids");
+    assert_eq!(e.n.estado().siguiente_id, id_antes + 5, "el rechazo no gasta ids");
     let fede = e.ok("admin", con_aspecto("fede", aspecto.clone())).creadas[0];
     let propio = nucleo::proyeccion::propios::heroe(&e.n, e.n.heroe(fede).unwrap());
     let avatar = pb::Avatar { cabeza_id: "head_03".into(), pelo_id: "hair_01".into(), barba_id: String::new(), cejas_id: "eyebrows-2".into() };
@@ -441,11 +441,15 @@ fn reclutar_en_una_plaza_valida_en_orden_paga_del_almacen_y_resta_poblacion() {
 
     // «Leva Forzosa» (General): el equipo cuesta el 70 %.
     e.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "leva_forzosa".into(), cargo: asentamiento::Cargo::General });
+    // Los leñadores nacen completos: se repone una leva diezmada a 1.
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).unwrap().id;
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&h).unwrap().heroe.escuadra_mut(lenadores).unwrap().cantidad = 1);
+    e.n = n;
     let madera1 = e.almacen(Madera);
     e.ok("ana", reclutar(h, Tropa::Lenadores));
-    assert_eq!(madera1 - e.almacen(Madera), 21_000, "30 soldados × 1 de madera × 0,7");
-    // Los logros (6B): dos escuadras nuevas reclutadas en la plaza (ni la milicia ni los leñadores tienen contador de soldados propio).
-    assert_eq!(comun::logros_de_hechos(&e.n), vec![(tecnologia::Contador::ReclutadosEscuadrones, 2)]);
+    assert_eq!(madera1 - e.almacen(Madera), 21_000, "30 soldados × 1 de madera × 0,7: la reposición cobra el equipo de la escuadra entera");
+    // Los logros (6B): una escuadra nueva reclutada en la plaza (la milicia; reponer una leva no cuenta ni tienen contador de soldados propio).
+    assert_eq!(comun::logros_de_hechos(&e.n), vec![(tecnologia::Contador::ReclutadosEscuadrones, 1)]);
 }
 
 /// 2026-11-10 (decisión del autor): un ciudadano de la Facción de la plaza que no reside en ella recluta también escuadras nuevas, que se van a la columna con la que entró y comen de sus
@@ -458,6 +462,10 @@ fn un_ciudadano_de_visita_recluta_escuadras_nuevas_a_su_columna_salvo_que_la_pla
     let a = e.a;
     // «dora», de la Facción 1, recluta en la plaza, sale con su tropa, se muda al campamento de mercenarios y vuelve de visita con su columna.
     let h = e.heroe_en_la_plaza("dora");
+    // Sin sus leñadores ni granjeros de nacimiento, para que reclutarlos sea una escuadra nueva.
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&h).unwrap().heroe.escuadras.retain(|s| !matches!(s.tropa, Tropa::Lenadores | Tropa::Granjeros)));
+    e.n = n;
+    let v0 = e.n.version();
     let milicia = e.ok("dora", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
     let col = e.ok("dora", Comando::SalirAlMundo { asentamiento: a, heroe: h, escuadras: vec![milicia], carga: vec![] }).creadas[0];
     e.ok("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Campamento(0)) });
@@ -473,7 +481,7 @@ fn un_ciudadano_de_visita_recluta_escuadras_nuevas_a_su_columna_salvo_que_la_pla
     assert!(e.n.estado().ejercitos[&col].columna.escuadras.contains(&lenadores), "y la columna la lleva");
     assert_eq!((madera0 - e.almacen(Madera), pesants0 - e.n.economia(a).unwrap().poblacion.pesants), (30_000, 30), "paga la plaza: el equipo y la población");
     assert_eq!(e.n.soldados_de_guarnicion(a), 0, "no come del almacén: come de los víveres de la columna");
-    let h1 = hechos(&e.n, "tropas.reclutadas");
+    let h1 = hechos_desde(&e.n, v0, "tropas.reclutadas");
     assert_eq!((dato(&h1[h1.len() - 1], "escuadra"), dato(&h1[h1.len() - 1], "nueva")), (lenadores as i64, 1));
     assert_eq!(e.rechazada("dora", reclutar(Tropa::Lenadores)), rechazos::RECLUTAMIENTO_AL_TOPE, "una escuadra por tropa, y la columna está a la puerta");
 
@@ -483,7 +491,7 @@ fn un_ciudadano_de_visita_recluta_escuadras_nuevas_a_su_columna_salvo_que_la_pla
     e.ok("admin", cerrar(true));
     assert_eq!(e.ord("admin", cerrar(true)).resultado, Resultado::SinCambios);
     assert!(nucleo::proyeccion::interior::asentamiento(&e.n, a).unwrap().reclutamiento_cerrado_a_ciudadanos, "se ve dentro");
-    let cierres = hechos(&e.n, "reclutamiento.cierre_a_ciudadanos");
+    let cierres = hechos_desde(&e.n, v0, "reclutamiento.cierre_a_ciudadanos");
     assert_eq!((cierres.len(), dato(&cierres[0], "cerrado")), (1, 1));
     assert_eq!(e.rechazada("dora", reclutar(Tropa::Granjeros)), rechazos::RECLUTAMIENTO_SOLO_REPONER);
     // Abierto otra vez, vuelve a poder.
@@ -546,7 +554,7 @@ fn reclutar_en_un_campamento_cobra_oro_del_almacen_personal_o_del_carro_y_gasta_
     assert_eq!(e.rechazada("ana", Comando::ReclutarEnCampamento { heroe: h, tropa: Tropa::MiliciaLanceros, pagar_con: personal }), rechazos::MERCENARIOS_TROPA_NO_DISPONIBLE);
     assert_eq!(e.rechazada("ana", honderos(h, personal)), rechazos::MERCENARIOS_SIN_ORO);
     assert_eq!(e.rechazada("ana", honderos(h, PagarCon::Carro)), rechazos::HEROE_SIN_COLUMNA, "para pagar con el carro hay que ir en una columna");
-    assert_eq!(e.n.reclutas_de_campamento(camp), Some(160_000), "un campamento nace lleno: 16 viviendas × 10");
+    assert_eq!(e.n.reclutas_de_campamento(camp), Some(220_000), "un campamento nace lleno: 16 viviendas × 10 y 30 por cada uno de los dos héroes que residen");
 
     // Con el oro en el almacén personal: precio = (2 de escalón + 1 de arma de madera × 8) × 1,5 = 15 por soldado, 20 soldados.
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Oro, cantidad: 1_000_000 });
@@ -556,16 +564,16 @@ fn reclutar_en_un_campamento_cobra_oro_del_almacen_personal_o_del_carro_y_gasta_
     assert_eq!(r.creadas.len(), 1);
     let hn = e.n.heroe(h).unwrap();
     let esc = hn.heroe.escuadra(r.creadas[0]).unwrap();
-    assert_eq!((esc.tropa, esc.cantidad, esc.contenedor, esc.plaza_origen, esc.prestada), (Tropa::Honderos, 20, Contenedor::Campamento, None, None));
+    assert_eq!((esc.tropa, esc.cantidad, esc.contenedor, esc.plaza_origen), (Tropa::Honderos, 20, Contenedor::Campamento, None));
     assert_eq!(hn.almacen_personal[&Oro], 1_000_000 - precio);
-    assert_eq!(e.n.reclutas_de_campamento(camp), Some(140_000));
+    assert_eq!(e.n.reclutas_de_campamento(camp), Some(200_000));
     let reclutado = hechos(&e.n, "mercenarios.reclutado");
     assert_eq!((reclutado.len(), dato(&reclutado[0], "cantidad"), dato(&reclutado[0], "oro")), (1, 20, precio));
     assert_eq!(e.rechazada("ana", honderos(h, personal)), rechazos::MERCENARIOS_AL_TOPE);
-    // Los reclutas se recuperan a 10 por hora, sin ningún evento.
+    // Los reclutas se recuperan a 30 por hora, sin ningún evento.
     let cola = en_cola(&e.n);
-    e.avanzar(HORA);
-    assert_eq!(e.n.reclutas_de_campamento(camp), Some(150_000));
+    e.avanzar(HORA / 2);
+    assert_eq!(e.n.reclutas_de_campamento(camp), Some(215_000));
     assert!(en_cola(&e.n) <= cola, "reponer los reclutas no programa nada");
 
     // Con el oro del carro de su columna, a la puerta del campamento.
@@ -576,7 +584,7 @@ fn reclutar_en_un_campamento_cobra_oro_del_almacen_personal_o_del_carro_y_gasta_
     e.ok("admin", Comando::ColocarHeroe { heroe: beto, ubicacion: Ubicacion::Columna(col) });
     e.ok("beto", honderos(beto, PagarCon::Carro));
     assert_eq!(e.n.suministro(col)[&Oro], 400_000 - precio);
-    assert_eq!(e.n.reclutas_de_campamento(camp), Some(130_000));
+    assert_eq!(e.n.reclutas_de_campamento(camp), Some(195_000));
     assert_eq!(e.n.soldados_de_guarnicion(e.a), 0, "los reclutas de un campamento no comen de ninguna plaza");
 
     // Lejos del campamento no se recluta, y solo donde se reside.
@@ -588,40 +596,71 @@ fn reclutar_en_un_campamento_cobra_oro_del_almacen_personal_o_del_carro_y_gasta_
     assert_eq!(comun::logros_de_hechos(&e.n), vec![(tecnologia::Contador::ReclutadosEscuadrones, 2)]);
 }
 
-// ───────────────────────────── 4. La tropa prestada ─────────────────────────────
+// ───────────────────────────── 4. Las levas de nacimiento ─────────────────────────────
 
 #[test]
-fn la_tropa_prestada_es_gratis_de_leva_comunal_y_se_retira_al_dejar_de_residir() {
+fn el_heroe_nace_con_las_tres_levas_completas_y_suyas_sin_deber_nada_y_con_su_liderazgo_saca_dos() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let reclutas = e.n.reclutas_de_campamento(0);
+    let h = e.heroe("ana", 0);
+    let hn = e.n.heroe(h).unwrap();
+    assert_eq!(hn.heroe.escuadras.iter().map(|x| x.tropa).collect::<Vec<_>>(), [Tropa::Lenadores, Tropa::Granjeros, Tropa::Mineros]);
+    for esc in &hn.heroe.escuadras {
+        assert_eq!((esc.cantidad, esc.contenedor, esc.plaza_origen, esc.nivel, esc.experiencia), (30, Contenedor::Campamento, None, 1, 0), "{:?}", esc.tropa);
+    }
+    assert!(hn.almacen_personal.is_empty() && hn.heroe.monedas == 1_500, "no cuesta oro ni deja deuda");
+    assert_eq!(e.n.reclutas_de_campamento(0).map(|x| x - 30_000), reclutas, "nacer no gasta reclutas: solo suma los 30 del residente");
+    // Con 14 de Liderazgo (7 cada una) salen dos en la columna, no las tres.
+    let ids: Vec<u64> = hn.heroe.escuadras.iter().map(|x| x.id).collect();
+    let salir = |escuadras: &[u64]| Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: escuadras.to_vec(), carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None };
+    assert_eq!(e.rechazada("ana", salir(&ids)), rechazos::LIDERAZGO_SUPERADO);
+    e.ok("ana", salir(&ids[..2]));
+}
+
+#[test]
+fn reponer_una_leva_en_su_campamento_cuesta_un_oro_por_soldado_y_gasta_reclutas() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let h = e.heroe("ana", 0);
-    let pedir = |tropas: &[Tropa]| Comando::PedirPrestamo { heroe: h, tropas: tropas.to_vec() };
-    assert_eq!(e.rechazada("ana", pedir(&[])), rechazos::MERCENARIOS_PRESTAMO_SIN_TROPAS);
-    assert_eq!(e.rechazada("ana", pedir(&[Tropa::Honderos])), rechazos::MERCENARIOS_NO_SE_PRESTA, "solo la leva comunal se presta");
-    assert_eq!(e.rechazada("ana", pedir(&[Tropa::Granjeros, Tropa::Granjeros])), rechazos::MERCENARIOS_PRESTAMO_REPETIDA);
-    assert!(e.n.heroe(h).unwrap().heroe.escuadras.is_empty(), "un rechazo no crea nada");
-    let ids0 = e.n.estado().siguiente_id;
-    let r = e.ok("ana", pedir(&[Tropa::Granjeros, Tropa::Mineros]));
-    assert_eq!(r.creadas.len(), 2);
-    assert_eq!(e.n.estado().siguiente_id, ids0 + 2);
-    for (id, tropa) in r.creadas.iter().zip([Tropa::Granjeros, Tropa::Mineros]) {
-        let esc = e.n.heroe(h).unwrap().heroe.escuadra(*id).unwrap();
-        assert_eq!((esc.tropa, esc.cantidad, esc.prestada, esc.contenedor, esc.experiencia), (tropa, 30, Some(0), Contenedor::Campamento, 0));
-    }
-    assert_eq!(e.rechazada("ana", pedir(&[Tropa::Lenadores, Tropa::Granjeros])), rechazos::MERCENARIOS_YA_PRESTADA);
-    assert_eq!(e.rechazada("ana", Comando::ReponerPrestamo { heroe: h }), rechazos::MERCENARIOS_NADA_QUE_REPONER, "ya están completas");
-    // Una prestada no cuenta para «una escuadra por tropa»: reclutar la propia de esa tropa no choca con ella.
-    assert!(e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Granjeros).is_none());
-    // Fuera del campamento no se pide, y la tropa prestada solo es del campamento donde se reside.
-    e.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(e.a as u32) });
-    assert_eq!(e.rechazada("ana", pedir(&[Tropa::Lenadores])), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA);
-    e.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Mercenarios(0) });
-    // Mudarse de campamento la retira, de donde esté, y lo cuenta.
+    let reponer = Comando::ReclutarEnCampamento { heroe: h, tropa: Tropa::Mineros, pagar_con: PagarCon::AlmacenPersonal };
+    assert_eq!(e.rechazada("ana", reponer.clone()), rechazos::MERCENARIOS_AL_TOPE, "nace completa");
+    let mineros = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Mineros).unwrap().id;
+    let quedan = e.n.reclutas_de_campamento(0).unwrap();
+    // Diezmada a 10: faltan 20, a un oro cada uno, sin recargo.
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&h).unwrap().heroe.escuadra_mut(mineros).unwrap().cantidad = 10);
+    e.n = n;
+    assert_eq!(e.rechazada("ana", reponer.clone()), rechazos::MERCENARIOS_SIN_ORO);
+    e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Oro, cantidad: 100_000 });
+    e.ok("ana", reponer);
+    let hn = e.n.heroe(h).unwrap();
+    assert_eq!(hn.heroe.escuadra(mineros).unwrap().cantidad, 30);
+    assert_eq!(hn.almacen_personal[&Oro], 100_000 - 20_000, "20 soldados a 1 de oro");
+    assert_eq!(e.n.reclutas_de_campamento(0), Some(quedan - 20_000), "gasta 20 reclutas del campamento");
+}
+
+#[test]
+fn los_reclutas_del_campamento_vuelven_a_treinta_por_hora_y_su_tope_suma_treinta_por_heroe_residente() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    assert_eq!(e.n.reclutas_de_campamento(0), Some(160_000), "16 viviendas × 10 sin residentes");
+    let h = e.heroe("ana", 0);
+    assert_eq!(e.n.reclutas_de_campamento(0), Some(190_000), "un residente: 160 + 30");
+    e.heroe("beto", 0);
+    assert_eq!(e.n.reclutas_de_campamento(0), Some(220_000));
     e.ok("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Campamento(1)) });
-    assert!(e.n.heroe(h).unwrap().heroe.escuadras.is_empty());
-    let retiro = hechos(&e.n, "mercenarios.prestamo_retirado");
-    assert_eq!((retiro.len(), dato(&retiro[0], "escuadras")), (1, 2));
-    assert_eq!(hechos(&e.n, "mercenarios.prestamo").len(), 1);
+    assert_eq!(e.n.reclutas_de_campamento(0), Some(190_000), "al mudarse deja de sumar");
+    // Gastados 100 de los 190, vuelven 30 por hora hasta el tope.
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        s.militar.reclutas.insert(0, militar::mercenarios::Reclutas { poblacion: 90_000, en: 0 });
+    });
+    e.n = n;
+    let t = e.n.ahora();
+    let antes = e.n.reclutas_de_campamento(0).unwrap();
+    e.n.avanzar_hasta(t + HORA);
+    assert_eq!(e.n.reclutas_de_campamento(0), Some((antes + 30_000).min(190_000)));
+    e.n.avanzar_hasta(t + 10 * HORA);
+    assert_eq!(e.n.reclutas_de_campamento(0), Some(190_000));
 }
 
 // ───────────────────────────── 5. Loadouts, orden de las escuadras y puntos ─────────────────────────────
@@ -631,8 +670,9 @@ fn los_loadouts_el_orden_de_las_escuadras_y_el_reparto_de_puntos_validan_cada_un
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let h = e.heroe("ana", 0);
-    let ids = e.ok("ana", Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Lenadores, Tropa::MiliciaLanceros, Tropa::Mineros] }).creadas;
-    let (s1, s2, s3, s4) = (ids[0], ids[1], ids[2], ids[3]);
+    let de = |e: &Escenario, t| e.n.heroe(h).unwrap().heroe.escuadra_de(t).expect("nace con sus levas").id;
+    let milicia = e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    let (s1, s2, s3, s4) = (de(&e, Tropa::Granjeros), de(&e, Tropa::Lenadores), milicia, de(&e, Tropa::Mineros));
     let guardar = |loadout, nombre: &str, escuadras: &[u64], activo| Comando::GuardarLoadout { heroe: h, loadout, nombre: nombre.into(), escuadras: escuadras.to_vec(), activo };
     assert_eq!(e.rechazada("ana", guardar(None, "  ", &[s1], None)), rechazos::LOADOUT_SIN_NOMBRE);
     assert_eq!(e.rechazada("ana", guardar(Some(55), "x", &[s1], None)), rechazos::LOADOUT_DESCONOCIDO);
@@ -687,7 +727,7 @@ fn la_formacion_de_una_escuadra_empieza_en_reposo_y_las_cerradas_piden_disciplin
     let mut e = escenario(m, 7);
     let h = e.heroe("ana", 0);
     let beto = e.heroe("beto", 0);
-    let s = e.ok("ana", Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::MiliciaLanceros] }).creadas[0];
+    let s = e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
     let formacion = |e: &Escenario| e.n.escuadra(s).unwrap().1.formacion;
     let elegir = |heroe, formacion: &str| Comando::ElegirFormacion { heroe, escuadra: s, formacion: formacion.into() };
     let reglas = e.n.estado().reglas.economia.militar.formaciones.clone();
@@ -790,13 +830,13 @@ fn desconectarse_programa_la_salida_a_dos_minutos_y_medio_y_conectarse_la_cancel
     assert!(e.n.heroe(h).unwrap().heroe.presencia.fuera);
     let sale = hechos(&e.n, "heroe.sale_del_mundo");
     assert_eq!((sale.len(), sale[0].0), (1, t + 150_000));
-    assert_eq!(e.rechazada("ana", Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros] }), rechazos::HEROE_FUERA_DEL_MUNDO);
+    assert_eq!(e.rechazada("ana", Comando::OrdenarEscuadras { heroe: h, escuadras: vec![] }), rechazos::HEROE_FUERA_DEL_MUNDO);
     assert_eq!(e.rechazada("ana", Comando::Desconectarse { heroe: h }), rechazos::HEROE_FUERA_DEL_MUNDO);
     assert_eq!(e.rechazada("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Mercenarios(1) }), rechazos::HEROE_FUERA_DEL_MUNDO);
     e.ok("ana", Comando::Conectarse { heroe: h });
     assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera);
     assert_eq!(hechos(&e.n, "heroe.vuelve_al_mundo").len(), 1);
-    e.ok("ana", Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros] });
+    e.ok("ana", Comando::GuardarLoadout { heroe: h, loadout: None, nombre: "Vuelto".into(), escuadras: vec![], activo: None });
 
     // En campo (andamiaje de administración: el resto de las columnas está en `columnas.rs`): una columna admite a varios héroes, y cada uno va en una.
     let puerta = campamento(&m.0, 0);
@@ -837,7 +877,7 @@ fn la_guarnicion_respeta_el_cupo_de_sus_edificios_y_se_retira_sin_gastar_lideraz
     e.avanzar(24 * HORA);
     let h = e.heroe_en_la_plaza("ana");
     let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
-    let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     let asignar = |escuadra| Comando::AsignarGuarnicion { heroe: h, escuadra };
     // Sin Barracón, Galería ni Caballerizas no hay guarnición.
     assert_eq!(e.n.cupo_de_guarnicion(a), Some(0));
@@ -906,7 +946,7 @@ fn el_campamento_de_la_plaza_come_del_almacen_justo_despues_de_la_poblacion_y_si
         let h = e.heroe_en_la_plaza("ana");
         let a = e.a;
         let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
-        let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+        let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
         assert_eq!(e.n.soldados_de_guarnicion(a), 0, "la tropa en la base del héroe no come de la plaza");
         e.ok("ana", Comando::AsignarGuarnicion { heroe: h, escuadra: milicia });
         e.ok("ana", Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
@@ -942,7 +982,7 @@ fn sin_trigo_baja_la_moral_y_con_la_moral_a_cero_desertan_los_soldados_hasta_que
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
     let h = e.heroe_en_la_plaza("ana");
     let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
-    let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     e.ok("ana", Comando::AsignarGuarnicion { heroe: h, escuadra: milicia });
     e.ok("ana", Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
     let moral = |e: &Escenario, id| e.n.escuadra(id).unwrap().1.moral_en(e.n.ahora());
@@ -1016,7 +1056,7 @@ fn la_escolta_se_cede_con_la_caravana_parada_en_su_origen_y_vuelve_al_campamento
     let a = e.a;
     let h = e.heroe_en_la_plaza("ana");
     let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
-    let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     let caravana = |e: &mut Escenario| {
         let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
         e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
@@ -1123,7 +1163,7 @@ fn de_visita_en_una_plaza_de_su_faccion_guarnece_y_escolta_con_lo_que_trae_y_al_
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
     // «dora», de la Facción 1, recluta en la plaza, sale con su tropa, se muda al campamento de mercenarios y vuelve de visita con su columna.
     let h = e.heroe_en_la_plaza("dora");
-    let lenadores = e.ok("dora", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     let milicia = e.ok("dora", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
     let col = e.ok("dora", Comando::SalirAlMundo { asentamiento: a, heroe: h, escuadras: vec![lenadores, milicia], carga: vec![] }).creadas[0];
     e.ok("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Campamento(0)) });
@@ -1199,7 +1239,7 @@ fn de_la_puerta_de_una_plaza_de_su_faccion_se_guarnece_y_se_recoge_con_la_column
 
     // Ana reside en la plaza: sale con sus Leñadores y, desde la puerta, los deja de guarnición en su campamento.
     let ana = e.heroe_en_la_plaza("ana");
-    let suyos = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: ana, tropa: Tropa::Lenadores }).creadas[0];
+    let suyos = e.n.heroe(ana).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: ana, tropa: Tropa::MiliciaLanceros }).creadas[0];
     let col = e.ok("ana", Comando::SalirAlMundo { asentamiento: a, heroe: ana, escuadras: vec![suyos, milicia], carga: vec![] }).creadas[0];
     assert_eq!(e.rechazada("ana", Comando::AsignarGuarnicion { heroe: ana, escuadra: milicia }), rechazos::GUARNICION_SUPERA_EL_CUPO, "con el cupo de siempre");
@@ -1217,7 +1257,7 @@ fn de_la_puerta_de_una_plaza_de_su_faccion_se_guarnece_y_se_recoge_con_la_column
 
     // Dora, de la Facción 1, no reside: desde la puerta los deja de visita y los recoge igual.
     let dora = e.heroe_en_la_plaza("dora");
-    let lenadores = e.ok("dora", Comando::ReclutarTropa { asentamiento: a, heroe: dora, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(dora).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     let suya = e.ok("dora", Comando::SalirAlMundo { asentamiento: a, heroe: dora, escuadras: vec![lenadores], carga: vec![] }).creadas[0];
     e.ok("admin", Comando::FijarResidencia { heroe: dora, residencia: Some(Residencia::Campamento(0)) });
     e.ok("dora", Comando::AsignarGuarnicion { heroe: dora, escuadra: lenadores });
@@ -1247,7 +1287,7 @@ fn la_escolta_tambien_se_cede_al_preparar_la_caravana_y_si_algo_falla_no_se_cede
     let a = e.a;
     let h = e.heroe_en_la_plaza("ana");
     let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
-    let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
@@ -1438,7 +1478,6 @@ fn estado_con_heroes() -> nucleo::Estado {
     h.escuadras[0].experiencia = 5_500;
     h.escuadras[0].nivel = 2;
     h.escuadras[0].moral = base::Ritmo { valor_en_t0: 60_000, t0: 10, por_minuto: -20_000, maximo: Some(100_000), minimo: Some(0) };
-    h.escuadras[4].prestada = Some(1);
     h.escuadras[4].plaza_origen = None;
     s.militar.insertar(nucleo::HeroeNucleo { almacen_personal: [(Oro, 8)].into_iter().collect(), cupo: CupoDiario { dia: 4, comprado: [(Madera, 9)].into_iter().collect() }, columna: Some(77), carro: [(Cobre, 3)].into_iter().collect(), ..nucleo::HeroeNucleo::nuevo(h, "ana", Some(1)) });
     let mut otro = Heroe::nuevo(&mr, 20, Controlador::Bot, 1, 21, "dagas").unwrap();
@@ -1549,7 +1588,6 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
         ("escuadra.contenedor", Box::new(|m| h5(m).escuadras[1].contenedor = Contenedor::Ejercito(5))),
         ("escuadra.en_guarnicion", Box::new(|m| h5(m).escuadras[0].en_guarnicion = false)),
         ("escuadra.reserva", Box::new(|m| h5(m).escuadras[0].reserva_batalla = None)),
-        ("escuadra.prestada", Box::new(|m| h5(m).escuadras[4].prestada = Some(2))),
         ("escuadra.plaza_origen", Box::new(|m| h5(m).escuadras[1].plaza_origen = Some(9))),
         ("escuadra.formacion", Box::new(|m| h5(m).escuadras[1].formacion = 2)),
         ("escuadra.orden", Box::new(|m| h5(m).escuadras.swap(0, 1))),
@@ -1589,7 +1627,7 @@ impl Escenario {
     }
 }
 
-/// Un guion militar: dos héroes, tropa en la plaza y prestada, loadout, una salida pendiente, un herido, volver y mudarse. Todas las órdenes llevan
+/// Un guion militar: dos héroes, tropa en la plaza y de leva, loadout, una salida pendiente, un herido, volver y mudarse. Todas las órdenes llevan
 /// su instante (como en el registro), de modo que da igual cuándo avance el reloj entre una y otra.
 fn guion(e: &mut Escenario, avanzar: &dyn Fn(&mut Escenario, Instante)) {
     let (a, base) = (e.a, 24 * HORA);
@@ -1601,9 +1639,9 @@ fn guion(e: &mut Escenario, avanzar: &dyn Fn(&mut Escenario, Instante)) {
     e.ok_en(base, "admin", Comando::ColocarHeroe { heroe: ana, ubicacion: Ubicacion::Asentamiento(a as u32) });
     e.ok_en(base, "admin", Comando::DarAlmacenPersonal { heroe: beto, recurso: Oro, cantidad: 500_000 });
     let milicia = e.ok_en(base, "ana", Comando::ReclutarTropa { asentamiento: a, heroe: ana, tropa: Tropa::MiliciaLanceros }).creadas[0];
-    let prestadas = e.ok_en(base, "beto", Comando::PedirPrestamo { heroe: beto, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
-    e.ok_en(base, "beto", Comando::GuardarLoadout { heroe: beto, loadout: None, nombre: "Leva".into(), escuadras: prestadas.clone(), activo: Some(true) });
-    e.ok_en(base, "beto", Comando::OrdenarEscuadras { heroe: beto, escuadras: vec![prestadas[1]] });
+    let leva: Vec<u64> = [Tropa::Granjeros, Tropa::Mineros].map(|t| e.n.heroe(beto).unwrap().heroe.escuadra_de(t).expect("nace con sus levas").id).to_vec();
+    e.ok_en(base, "beto", Comando::GuardarLoadout { heroe: beto, loadout: None, nombre: "Leva".into(), escuadras: leva.clone(), activo: Some(true) });
+    e.ok_en(base, "beto", Comando::OrdenarEscuadras { heroe: beto, escuadras: vec![leva[1]] });
     avanzar(e, base + 10 * MIN);
     e.ok_en(base + 10 * MIN, "beto", Comando::Desconectarse { heroe: beto });
     e.ok_en(base + 10 * MIN, "admin", Comando::HerirHeroe { heroe: ana });
@@ -1642,9 +1680,9 @@ fn mismas_ordenes_dan_el_mismo_hash_normal_acelerado_y_a_trozos() {
     // El guion hizo de verdad lo que se espera.
     let ana = normal.heroe_de_cuenta("ana").unwrap();
     let beto = normal.heroe_de_cuenta("beto").unwrap();
-    assert_eq!(ana.heroe.escuadras.len(), 1);
-    assert_eq!((beto.heroe.escuadras.len(), beto.heroe.residencia), (0, Some(Residencia::Campamento(1))), "la prestada se retiró al mudarse");
-    assert!(beto.heroe.loadouts.iter().all(|l| l.escuadras.is_empty()), "y salió de su loadout, que se puede volver a guardar");
+    assert_eq!(ana.heroe.escuadras.len(), 4, "sus tres levas y la milicia");
+    assert_eq!((beto.heroe.escuadras.len(), beto.heroe.residencia), (3, Some(Residencia::Campamento(1))), "sus levas son suyas: no se retiran al mudarse");
+    assert!(beto.heroe.loadouts.iter().any(|l| l.nombre == "Leva" && l.escuadras.len() == 2), "y siguen en su loadout");
     assert!(!hechos(&normal, "heroe.sale_del_mundo").is_empty() || !hechos(&normal, "heroe.vuelve_al_mundo").is_empty());
     // El hash se mueve con el estado militar: el mismo mundo sin el guion da otro.
     let mut sin_guion = escenario(m, 3);
@@ -1658,14 +1696,13 @@ fn recuperar_desde_foto_con_tropa_guarnicion_herido_y_una_salida_pendiente_da_el
     let dir = tempfile::tempdir().unwrap();
     let ajustes = Ajustes { foto_cada: 0, latido_ms: 0, ..Ajustes::default() };
     let con = |ajustes: Ajustes| Arranque { ajustes, ..arranque(m, 9) };
-    // Antes de la foto: tropa propia y prestada, un herido y una desconexión a medias. Después: el hambre de la guarnición, la salida y volver.
+    // Antes de la foto: tropa propia y de leva, un herido y una desconexión a medias. Después: el hambre de la guarnición, la salida y volver.
     let primera_mitad = |e: &mut Escenario| {
         let a = e.a;
         e.avanzar(24 * HORA);
         let ana = e.heroe_en_la_plaza("ana");
         let beto = e.heroe("beto", 0);
         e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: ana, tropa: Tropa::MiliciaLanceros });
-        e.ok("beto", Comando::PedirPrestamo { heroe: beto, tropas: vec![Tropa::Granjeros, Tropa::Lenadores] });
         e.ok("admin", Comando::HerirHeroe { heroe: ana });
         e.avanzar(MIN);
         e.ok("beto", Comando::Desconectarse { heroe: beto });
@@ -1725,22 +1762,20 @@ fn reponer_a_distancia_una_escuadra_en_guarnicion_ajena_paga_del_almacen_persona
     let b = fundar(&mut e.n, t, "b", "carla", 2, pb);
     let (ana, beto) = (e.heroe_en_la_plaza("ana"), e.heroe("beto", 1));
     let ajena = e.ok("admin", Comando::DarEscuadra { heroe: beto, tropa: Tropa::Lenadores, cantidad: 3 }).creadas[0];
-    let en_base = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: ana, tropa: Tropa::Lenadores }).creadas[0];
+    let en_base = e.n.heroe(ana).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: ana, tropa: Tropa::MiliciaLanceros }).creadas[0];
     let unidades = e.n.estado().reglas.economia.militar.tropas.tropa(Tropa::Arqueros).unidades;
     let completa = e.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: Tropa::Arqueros, cantidad: unidades }).creadas[0];
-    let (prestada, reservada, mimbre) = (
-        e.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: Tropa::Honderos, cantidad: 5 }).creadas[0],
+    let (reservada, mimbre) = (
         e.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: Tropa::Espartiatas, cantidad: 5 }).creadas[0],
         e.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: Tropa::LancerosMimbre, cantidad: 5 }).creadas[0],
     );
     let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
         let h = &mut s.militar.heroes.get_mut(&ana).unwrap().heroe;
-        for id in [milicia, completa, prestada, reservada, mimbre] {
+        for id in [milicia, completa, reservada, mimbre] {
             h.escuadra_mut(id).unwrap().contenedor = Contenedor::Plaza(b);
         }
         h.escuadra_mut(milicia).unwrap().cantidad = 5;
-        h.escuadra_mut(prestada).unwrap().prestada = Some(0);
         h.escuadra_mut(reservada).unwrap().reserva_batalla = Some(1);
     });
     e.n = n;
@@ -1748,7 +1783,6 @@ fn reponer_a_distancia_una_escuadra_en_guarnicion_ajena_paga_del_almacen_persona
     assert_eq!(e.rechazada("beto", reponer(milicia)), rechazos::NO_AUTORIZADO);
     assert_eq!(e.rechazada("ana", reponer(ajena)), rechazos::ESCUADRA_AJENA, "la escuadra de otro héroe");
     assert_eq!(e.rechazada("ana", reponer(99_999)), rechazos::ESCUADRA_AJENA);
-    assert_eq!(e.rechazada("ana", reponer(prestada)), rechazos::ESCUADRA_PRESTADA);
     assert_eq!(e.rechazada("ana", reponer(en_base)), rechazos::ESCUADRA_NO_CEDIDA, "en tu base se repone reclutando");
     assert_eq!(e.rechazada("ana", reponer(reservada)), rechazos::ESCUADRA_EN_BATALLA);
     assert_eq!(e.rechazada("ana", reponer(completa)), rechazos::RECLUTAMIENTO_AL_TOPE);
@@ -1759,8 +1793,8 @@ fn reponer_a_distancia_una_escuadra_en_guarnicion_ajena_paga_del_almacen_persona
     // La proyección de la escuadra propia enseña el precio solo si la reposición pasaría hoy salvo el pago.
     let precio = |e: &Escenario, id| nucleo::proyeccion::propios::escuadron(&e.n, e.n.escuadra(id).unwrap().1).precio_reponer.map(|c| c.por_id.into_iter().collect::<Vec<_>>());
     assert_eq!(precio(&e, milicia), Some(vec![("madera".to_owned(), 40_000)]), "cedida, le faltan 20 y cumple todo menos el pago");
-    for sin in [en_base, completa, prestada, reservada, mimbre] {
-        assert_eq!(precio(&e, sin), None, "no cedida, completa, prestada, reservada o sin edificio: sin precio");
+    for sin in [en_base, completa, reservada, mimbre] {
+        assert_eq!(precio(&e, sin), None, "no cedida, completa, reservada o sin edificio: sin precio");
     }
     // El almacén de la plaza no vale: se paga del personal.
     e.dar(a, Madera, 500_000);
@@ -1822,7 +1856,7 @@ fn reponer_a_distancia_con_residencia_en_un_campamento_cobra_oro_y_gasta_recluta
     e.ok("ana", reponer(honderos));
     assert_eq!(e.n.escuadra(honderos).unwrap().1.cantidad, 20, "completa, al instante, estando en otra plaza");
     assert_eq!(e.n.heroe(h).unwrap().almacen_personal[&Oro], 1_000_000 - precio);
-    assert_eq!(e.n.reclutas_de_campamento(camp), Some(145_000), "16 viviendas × 10, menos los 15 de la reposición");
+    assert_eq!(e.n.reclutas_de_campamento(camp), Some(175_000), "16 viviendas × 10 y 30 de su héroe, menos los 15 de la reposición");
     let hecho = hechos_desde(&e.n, v0, "escuadra.repuesta_a_distancia");
     assert_eq!((hecho.len(), dato(&hecho[0], "soldados")), (1, 15));
     assert_eq!(e.rechazada("ana", reponer(honderos)), rechazos::RECLUTAMIENTO_AL_TOPE);

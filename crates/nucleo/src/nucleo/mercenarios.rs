@@ -1,5 +1,5 @@
 //! Los campamentos de mercenarios dentro del núcleo (Comercio_Caravanas §9, Campamentos_Mercenarios §4-§6): comprar, repostar gratis, reclutar
-//! con oro, la tropa prestada, la residencia del héroe y la reposición cada `cadaHoras` del mercado con lo comerciado entre Facciones. Las
+//! con oro, la residencia del héroe y la reposición cada `cadaHoras` del mercado con lo comerciado entre Facciones. Las
 //! cuentas son de los crates `comercio::mercenarios` (mercado) y `militar::mercenarios` (reclutas y tropa); aquí están el estado, la puerta del
 //! campamento, el reloj de la reposición y el traslado a eventos.
 //!
@@ -63,11 +63,6 @@ fn rechazo_de_leva(e: ErrorLeva) -> (&'static str, String) {
         ErrorLeva::AlTope => (MERCENARIOS_AL_TOPE, "la escuadra ya está completa".into()),
         ErrorLeva::SinReclutas { hacen_falta, hay } => (MERCENARIOS_SIN_RECLUTAS, format!("hacen falta {hacen_falta} reclutas y el campamento tiene {hay}")),
         ErrorLeva::SinOro => (MERCENARIOS_SIN_ORO, "no hay oro bastante".into()),
-        ErrorLeva::SinTropas => (MERCENARIOS_PRESTAMO_SIN_TROPAS, "un préstamo pide al menos una tropa".into()),
-        ErrorLeva::NoSePresta => (MERCENARIOS_NO_SE_PRESTA, "solo se presta la tropa de leva comunal".into()),
-        ErrorLeva::Repetida => (MERCENARIOS_PRESTAMO_REPETIDA, "una tropa no puede repetirse en el préstamo".into()),
-        ErrorLeva::YaPrestada => (MERCENARIOS_YA_PRESTADA, "esa tropa ya está prestada".into()),
-        ErrorLeva::NadaQueReponer => (MERCENARIOS_NADA_QUE_REPONER, "no hay tropa prestada que reponer".into()),
         ErrorLeva::Reservada => (RECLUTAMIENTO_RESERVADA, "la escuadra está reservada para una batalla".into()),
     }
 }
@@ -89,7 +84,7 @@ impl Nucleo {
     /// Los reclutas que tiene el campamento ahora, en milésimas. `None` si no existe.
     pub fn reclutas_de_campamento(&self, campamento: u32) -> Option<Mil> {
         self.puerta_de_campamento(campamento)?;
-        Some(self.reclutas_de(campamento).actual(&self.estado.reglas.economia.militar, self.estado.reglas.economia.militar.mercenarios.viviendas, self.estado.ahora))
+        Some(self.reclutas_de(campamento).actual(&self.estado.reglas.economia.militar, self.tope_de_reclutas(campamento), self.estado.ahora))
     }
 
     /// Las tropas que ofrece el campamento ahora (su edificio militar, su nivel y la tecnología desbloqueada). `None` si no existe.
@@ -116,7 +111,7 @@ impl Nucleo {
         let edificio = self.edificio_militar(campamento)?;
         let mr = &self.estado.reglas.economia.militar;
         let libre = self.tecnologia_del_campamento();
-        Some(mr.tropas.iter().filter(|d| d.edificio != asentamiento::Tipo::CentroUrbano && d.edificio == edificio && d.nivel_requerido <= mr.mercenarios.nivel_edificios).map(|d| (d.tropa, libre(&d.tecnologia))).collect())
+        Some(mr.tropas.iter().filter(|d| (d.escalon == leva::ESCALON_LEVA || d.edificio == edificio) && d.nivel_requerido <= mr.mercenarios.nivel_edificios).map(|d| (d.tropa, libre(&d.tecnologia))).collect())
     }
 
     // ───────────────────────────── Ayudas ─────────────────────────────
@@ -168,10 +163,16 @@ impl Nucleo {
         Some(lista[campamento as usize % lista.len()])
     }
 
+    /// El tope de reclutas del campamento ahora, en milésimas: sus viviendas y los héroes que residen en él (sin los mercenarios del motor).
+    pub fn tope_de_reclutas(&self, campamento: u32) -> Mil {
+        let mr = &self.estado.reglas.economia.militar;
+        let residentes = self.heroes().filter(|h| !h.del_motor() && h.heroe.residencia == Some(Residencia::Campamento(campamento))).count();
+        militar::mercenarios::tope(mr, mr.mercenarios.viviendas, residentes)
+    }
+
     /// Los reclutas del campamento: los guardados, o el campamento lleno si nadie lo ha tocado.
     pub fn reclutas_de(&self, campamento: u32) -> Reclutas {
-        let mr = &self.estado.reglas.economia.militar;
-        self.estado.militar.reclutas.get(&campamento).copied().unwrap_or_else(|| Reclutas::llenos(mr, mr.mercenarios.viviendas, 0))
+        self.estado.militar.reclutas.get(&campamento).copied().unwrap_or_else(|| Reclutas::llenos(self.tope_de_reclutas(campamento), 0))
     }
 
     /// ¿Desbloquea el campamento esa tecnología (Tecnologia_Aedas §5, 6C)? Las de arranque siempre; las demás, si alguien la desbloqueó y pasaron `horasTrasLaPrimera` o si la tienen
@@ -254,8 +255,7 @@ impl Nucleo {
         }
     }
 
-    /// Cambia la residencia del héroe: suelta su guarnición y retira la tropa prestada por un campamento donde ya no reside, de donde esté (también
-    /// de la escolta de una caravana). La reubicación forzosa de una ruina y `FijarResidencia` pasan por aquí.
+    /// Cambia la residencia del héroe: suelta su guarnición. La reubicación forzosa de una ruina y `FijarResidencia` pasan por aquí.
     pub(super) fn mudar_de_residencia(&mut self, heroe: u64, nueva: Option<Residencia>) {
         let t = self.estado.ahora;
         let antes = self.heroe(heroe).and_then(|h| h.heroe.residencia);
@@ -281,41 +281,10 @@ impl Nucleo {
         for c in [antes, nueva].into_iter().flatten().filter_map(|r| if let Residencia::Campamento(c) = r { Some(c) } else { None }) {
             self.reprogramar_anillo(c, t);
         }
-        let velocidades: std::collections::BTreeMap<u64, Mil> = self.heroe(heroe).map_or_else(Default::default, |h| h.heroe.escuadras.iter().filter_map(|e| if let Contenedor::Ejercito(c) = e.contenedor { Some((c, self.velocidad_de_ejercito(c)?)) } else { None }).collect());
         let h = &mut self.estado.militar.heroes.get_mut(&heroe).expect("existe").heroe;
         guarnicion::soltar(h);
         // La guarnición de una avanzada es también de la plaza donde se reside: al mudarse, esas escuadras vuelven al campamento, intactas (final normal).
         h.escuadras.iter_mut().filter(|e| matches!(e.contenedor, Contenedor::Avanzada(_))).for_each(|e| e.contenedor = Contenedor::Campamento);
-        let retiradas = leva::retirar_prestamos_ajenos(h, &|c| nueva == Some(Residencia::Campamento(c)));
-        self.tr.tocar_todos(Clase::Escuadra, retiradas.iter().map(|e| e.id));
-        let mut columnas = Vec::new();
-        for e in &retiradas {
-            match e.contenedor {
-                Contenedor::Escolta(c) => {
-                    if let Some(i) = self.estado.comercio.posicion_caravana(c) {
-                        self.estado.comercio.flota[i].escolta.retain(|x| x.id != e.id);
-                        self.tr.tocar(Clase::Caravana, c);
-                    }
-                }
-                Contenedor::Ejercito(c) => {
-                    if let Some(col) = self.estado.ejercitos.get_mut(&c) {
-                        col.columna.escuadras.retain(|x| *x != e.id);
-                        self.tr.tocar(Clase::Ejercito, c);
-                        columnas.push(c);
-                    }
-                }
-                Contenedor::Campamento | Contenedor::Fuera | Contenedor::Avanzada(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_) => {}
-            }
-        }
-        columnas.sort_unstable();
-        columnas.dedup();
-        // La tropa que se va de una columna cambia lo que come y a qué velocidad marcha.
-        for c in columnas {
-            self.recomponer_columna(c, t, velocidades.get(&c).copied().unwrap_or(0));
-        }
-        if !retiradas.is_empty() {
-            self.emitir_propio(t, "mercenarios.prestamo_retirado", vec![], vec![("heroe", heroe as i64), ("escuadras", retiradas.len() as i64)]);
-        }
         // Su Séquito reside donde él, en el mismo instante (Mercenarios_Por_Contrato §3.4): los cedidos, no, que siguen en la plaza de su contrato.
         for m in self.sequito_de(heroe) {
             if self.es_personal(m) && self.heroe(m).is_some_and(|h| h.heroe.residencia != nueva) {
@@ -495,6 +464,7 @@ impl Nucleo {
                 let (factor_reputacion, sin_asentamientos) = self.condiciones_de_recluta(*heroe, t);
                 let ofrece = self.tropas_del_campamento(campamento).expect("el campamento existe");
                 let mut reclutas = self.reclutas_de(campamento);
+                let tope = self.tope_de_reclutas(campamento);
                 let (puerta, radio) = (self.puerta_de_campamento(campamento).expect("existe"), self.radio_de_campamento());
                 let Estado { militar, ejercitos, siguiente_id, .. } = &mut self.estado;
                 let h = &mut militar.heroes.get_mut(heroe).expect("existe").heroe;
@@ -502,7 +472,7 @@ impl Nucleo {
                 let distancia = |c: u64| ejercitos.get(&c).map(|e| Self::desde_el_borde(puerta, radio, e.posicion_en(t)));
                 let hecho = leva::reclutar(
                     &mr,
-                    Campamento { id: campamento, viviendas: mr.mercenarios.viviendas, reclutas: &mut reclutas, ofrece: &ofrece },
+                    Campamento { id: campamento, tope, reclutas: &mut reclutas, ofrece: &ofrece },
                     Pedido {
                         heroe: &mut *h,
                         tropa: *tropa,
@@ -554,49 +524,6 @@ impl Nucleo {
                 self.contar(t, reclutado);
                 self.avance_de_reclutamiento(t, *heroe, mr.tropas.tropa(*tropa).edificio, hecho.cantidad.max(0) as u64, nueva);
                 Ok(if nueva { vec![hecho.escuadra] } else { vec![] })
-            }
-            Comando::PedirPrestamo { heroe, tropas } => {
-                self.autorizar_heroe(p, *heroe, false)?;
-                let campamento = self.campamento_de_residencia(*heroe).ok_or_else(|| de_leva(ErrorLeva::NoResides))?;
-                if !self.esta_en_el_campamento(*heroe, campamento, t) {
-                    return Err(de_leva(ErrorLeva::Lejos));
-                }
-                let Estado { militar, siguiente_id, .. } = &mut self.estado;
-                let h = &mut militar.heroes.get_mut(heroe).expect("existe").heroe;
-                let creadas = leva::pedir_prestamo(
-                    &mr,
-                    h,
-                    campamento,
-                    tropas,
-                    &mut || {
-                        *siguiente_id += 1;
-                        *siguiente_id - 1
-                    },
-                    t,
-                )
-                .map_err(de_leva)?;
-                self.emitir_propio(t, "mercenarios.prestamo", vec![], vec![("campamento", campamento as i64), ("heroe", *heroe as i64), ("escuadras", creadas.len() as i64)]);
-                self.avance(t, Dueno::Heroe(*heroe), "prestamos", 1);
-                Ok(creadas)
-            }
-            Comando::ReponerPrestamo { heroe } => {
-                self.autorizar_heroe(p, *heroe, false)?;
-                let campamento = self.campamento_de_residencia(*heroe).ok_or_else(|| de_leva(ErrorLeva::NoResides))?;
-                if !self.esta_en_el_campamento(*heroe, campamento, t) {
-                    return Err(de_leva(ErrorLeva::Lejos));
-                }
-                let columna = self.columna_de(*heroe);
-                let velocidad_antes = columna.and_then(|c| self.velocidad_de_ejercito(c)).unwrap_or(0);
-                let (puerta, radio) = (self.puerta_de_campamento(campamento).expect("existe"), self.radio_de_campamento());
-                let Estado { militar, ejercitos, .. } = &mut self.estado;
-                let distancia = |c: u64| ejercitos.get(&c).map(|e| Self::desde_el_borde(puerta, radio, e.posicion_en(t)));
-                let repuestas = leva::reponer_prestamo(&mr, &mut militar.heroes.get_mut(heroe).expect("existe").heroe, campamento, &distancia).map_err(de_leva)?;
-                // La tropa repuesta que va en la columna a su puerta come más: se vuelve a anotar el consumo.
-                if let Some(c) = columna {
-                    self.recomponer_columna(c, t, velocidad_antes);
-                }
-                self.emitir_propio(t, "mercenarios.prestamo_repuesto", vec![], vec![("heroe", *heroe as i64), ("repuestas", repuestas as i64)]);
-                Ok(vec![])
             }
             _ => unreachable!("solo se llama con órdenes de los campamentos"),
         }

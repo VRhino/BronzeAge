@@ -3,7 +3,7 @@
 
 use crate::catalogo::{Origen, Tropa};
 use crate::datos::Reglas;
-use crate::tipos::{AsentamientoId, AvanzadaId, BatallaId, CampamentoId, CaravanaId, ColumnaId, EscuadraId, HeroeId};
+use crate::tipos::{AsentamientoId, AvanzadaId, BatallaId, CaravanaId, ColumnaId, EscuadraId, HeroeId};
 use asentamiento::datos::{por, UNO};
 use base::{Instante, Mil, Ritmo};
 
@@ -40,7 +40,7 @@ pub struct Escuadra {
     pub tropa: Tropa,
     /// La clase de población de la que salió.
     pub origen: Origen,
-    /// La plaza donde se reclutó: a ella se atribuyen los avisos de deserción. `None` en la tropa prestada.
+    /// La plaza donde se reclutó: a ella se atribuyen los avisos de deserción. `None` si no salió de una plaza.
     pub plaza_origen: Option<AsentamientoId>,
     /// Soldados. Persiste a 0 y se repone reclutando; nunca desaparece.
     pub cantidad: i64,
@@ -55,8 +55,6 @@ pub struct Escuadra {
     pub en_guarnicion: bool,
     /// Candado mientras está reservada para una batalla de Unity.
     pub reserva_batalla: Option<BatallaId>,
-    /// Tropa prestada por un campamento de mercenarios: no es del héroe, no gana experiencia y se pierde al dejar de residir allí.
-    pub prestada: Option<CampamentoId>,
     /// La familia de formación elegida (posición en `FORMACIONES`; 0 = la de reposo, Heroe_Y_Tropa §10.4).
     pub formacion: u8,
 }
@@ -95,14 +93,8 @@ impl Escuadra {
             contenedor: Contenedor::Campamento,
             en_guarnicion: false,
             reserva_batalla: None,
-            prestada: None,
             formacion: crate::formaciones::REPOSO,
         }
-    }
-
-    /// Una escuadra prestada por un campamento: completa (`unidades` de su tropa) y sin plaza de origen.
-    pub fn prestada(r: &Reglas, id: EscuadraId, heroe: HeroeId, tropa: Tropa, campamento: CampamentoId, ahora: Instante) -> Self {
-        Self { prestada: Some(campamento), ..Self::nueva(r, id, heroe, tropa, r.tropas.tropa(tropa).unidades, None, ahora) }
     }
 
     /// ¿Queda alguien en pie? Una escuadra aniquilada no frena a nadie, no come y no combate.
@@ -176,11 +168,8 @@ impl Escuadra {
         n
     }
 
-    /// Suma experiencia y sube el nivel que toque. La tropa prestada no gana (D45).
+    /// Suma experiencia y sube el nivel que toque.
     pub fn con_experiencia(&mut self, r: &Reglas, ganada: Mil) {
-        if self.prestada.is_some() {
-            return;
-        }
         self.experiencia += ganada;
         self.nivel = nivel_de_escuadra(r, self.experiencia);
     }
@@ -209,7 +198,7 @@ mod pruebas {
     fn nace_en_el_campamento_con_la_moral_al_maximo_y_sin_progreso() {
         let e = escuadra(Tropa::MiliciaLanceros);
         assert_eq!((e.cantidad, e.nivel, e.experiencia, e.moral_en(0)), (25, 1, 0, 100_000));
-        assert_eq!((e.contenedor, e.en_guarnicion, e.reserva_batalla, e.prestada), (Contenedor::Campamento, false, None, None));
+        assert_eq!((e.contenedor, e.en_guarnicion, e.reserva_batalla), (Contenedor::Campamento, false, None));
         assert_eq!((e.origen, e.plaza_origen), (Origen::Pesants, Some(7)));
         assert!(e.con_soldados());
     }
@@ -235,15 +224,6 @@ mod pruebas {
         assert_eq!((e.experiencia, e.nivel), (10_000, 2));
         e.con_experiencia(&r, 500); // derrota: 0,5
         assert_eq!((e.experiencia, e.nivel), (10_500, 2));
-    }
-
-    #[test]
-    fn la_tropa_prestada_no_gana_experiencia() {
-        let r = r();
-        let mut p = Escuadra::prestada(&r, 2, 10, Tropa::Granjeros, 3, 0);
-        assert_eq!((p.cantidad, p.prestada, p.plaza_origen), (30, Some(3), None));
-        p.con_experiencia(&r, 50_000);
-        assert_eq!((p.experiencia, p.nivel), (0, 1));
     }
 
     #[test]

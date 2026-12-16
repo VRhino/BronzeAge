@@ -225,7 +225,7 @@ pub fn reclutar(r: &Reglas, plaza: Plaza, pedido: Pedido, nuevo_id: impl FnOnce(
         Origen::Nobleza => &mut plaza.poblacion.nobleza,
     };
     *clase -= cantidad;
-    let (escuadra, nueva) = match heroe.escuadras.iter_mut().find(|e| e.tropa == tropa && e.prestada.is_none()) {
+    let (escuadra, nueva) = match heroe.escuadras.iter_mut().find(|e| e.tropa == tropa) {
         Some(e) => {
             e.cantidad += cantidad;
             (e.id, false)

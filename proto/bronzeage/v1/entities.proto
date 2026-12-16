@@ -166,7 +166,7 @@ message EscuadraDelSequito {
   string tropa_id = 2;
   uint32 cantidad = 3;
   uint32 nivel = 4;
-  bool prestada = 5;                     // prestada por un campamento
+  reserved 5;                            // antes `prestada`: desde el 2026-12-16 no hay tropa prestada por un campamento
   uint32 liderazgo = 6;                  // lo que gasta de su Liderazgo
   bool en_loadout_activo = 7;
   uint32 unidades = 8;                   // los soldados de la escuadra completa (`cantidad` sobre `unidades`)
@@ -1184,7 +1184,7 @@ message Escuadron {
   ContenedorEscuadron contenedor = 14;
   bool en_guarnicion = 15;
   optional ReservaBatalla reserva_batalla = 16;
-  optional string prestada_por_campamento_id = 17;
+  reserved 17;                           // antes `prestada_por_campamento_id`: desde el 2026-12-16 no hay tropa prestada por un campamento
   // 2026-11-11: la familia de formación elegida, por su id de `FORMACIONES` (Heroe_Y_Tropa §10.4); nace en `reposo`. Las que permite la tecnología de
   // la Facción se derivan de `TecnologiasFaccion` y del bloque.
   string formacion = 18;

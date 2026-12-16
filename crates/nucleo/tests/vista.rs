@@ -1022,7 +1022,7 @@ fn la_vista_del_campamento_no_dice_quien_esta_dentro() {
     let dora = x.dora;
     let vista = mira_todo(&x.n, Perspectiva::Heroe(dora), dora);
     let Some(Cuerpo::CampamentoMercenarios(c)) = vista.get(&(TipoEntidad::CampamentoMercenarios as i32, ids::campamento(0))) else { panic!("ve el campamento donde está") };
-    assert!(c.presentes_ids.is_empty() && c.residentes_ids.is_empty() && c.prestamos_ids.is_empty(), "{c:?}");
+    assert!(c.presentes_ids.is_empty() && c.residentes_ids.is_empty(), "{c:?}");
 }
 
 /// Hallazgo 102: la caravana ajena que vuelve a casa desde tu plaza lleva en `destino` tu plaza, pero no es tuya: fuera de la vista no se ve (antes llegaba entera, con su carga, su

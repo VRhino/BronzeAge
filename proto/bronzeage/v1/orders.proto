@@ -781,10 +781,6 @@ message OrdenPasarAViveres {
   sint64 cantidad = 1;
 }
 
-message OrdenPedirPrestamo {
-  repeated string tropa_ids = 1;
-}
-
 message OrdenPerseguir {
   message Objetivo {
     oneof tipo {
@@ -1234,9 +1230,6 @@ message OrdenMejorarCarroDeAcarreo {
   string pueblo_id = 2;
 }
 
-message OrdenReponerPrestamo {
-}
-
 message OrdenRepostar {
   string heroe_id = 1;
   // La plaza (`as-N`) o la avanzada (`av-N`) donde repostar. Si falta, el servidor busca la plaza o avanzada operativa a `radioPuerta` de la columna (la más
@@ -1628,7 +1621,6 @@ message Orden {
     OrdenOrganizarEjercito organizar_ejercito = 92;
     OrdenPartirConvocatoria partir_convocatoria = 93;
     OrdenPasarAViveres pasar_a_viveres = 94;
-    OrdenPedirPrestamo pedir_prestamo = 95;
     OrdenPerseguir perseguir = 96;
     OrdenPrepararCaravana preparar_caravana = 97;
     OrdenProponerAnexion proponer_anexion = 98;
@@ -1647,7 +1639,6 @@ message Orden {
     OrdenRepararAvanzada reparar_avanzada = 111;
     OrdenRepartirPuntos repartir_puntos = 112;
     OrdenReponerCarroDeAcarreo reponer_carro_de_acarreo = 113;
-    OrdenReponerPrestamo reponer_prestamo = 114;
     OrdenRepostar repostar = 115;
     OrdenRepostarEnCampamento repostar_en_campamento = 116;
     OrdenReservarCaravana reservar_caravana = 117;
@@ -1785,4 +1776,6 @@ message Orden {
   reserved "reclamar_premio_de_rango";
   reserved 171, 172;                     // antes `ofrecerse_como_mercenario` y `retirar_oferta`: desde el 2026-12-03 el motor crea y ofrece a los mercenarios, sin cuenta
   reserved "ofrecerse_como_mercenario", "retirar_oferta";
+  reserved 95, 114;                      // antes `pedir_prestamo` y `reponer_prestamo`: desde el 2026-12-16 el héroe nace con sus levas y las repone reclutando en su campamento
+  reserved "pedir_prestamo", "reponer_prestamo";
 }

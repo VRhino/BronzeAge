@@ -88,7 +88,7 @@ impl Nucleo {
             .into_iter()
             .map(|h| {
                 let hn = self.heroe(h).expect("ofrecido existe");
-                let tropa = hn.heroe.escuadras.iter().filter(|e| e.prestada.is_none()).map(|e| e.cantidad).sum();
+                let tropa = hn.heroe.escuadras.iter().map(|e| e.cantidad).sum();
                 Aptitud { heroe: h, nivel: hn.heroe.nivel, tropa, renombre: self.estado.contratos.fichas.get(&h).map_or(0, |f| f.renombre) }
             })
             .collect();

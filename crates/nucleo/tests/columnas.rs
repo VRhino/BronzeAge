@@ -160,12 +160,16 @@ impl Escenario {
         let r = self.ok(cuenta, Comando::ReclutarTropa { asentamiento: self.a, heroe: h, tropa: Tropa::MiliciaLanceros });
         (h, r.creadas[0])
     }
-    /// Un héroe de la cuenta, ciudadano de la Facción 1, residente del campamento `c` con dos escuadras prestadas (30 granjeros y 30 mineros).
+    /// Un héroe de la cuenta, ciudadano de la Facción 1, residente del campamento `c` con sus levas de nacimiento (30 granjeros y 30 mineros, entre otras).
     fn con_prestamo(&mut self, cuenta: &str, c: u32) -> (u64, Vec<u64>) {
         let h = self.heroe(cuenta, c);
         self.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
-        let ids = self.ok(cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
+        let ids = self.leva(h);
         (h, ids)
+    }
+    /// Las escuadras de granjeros y mineros con las que nace el héroe `h` (30 de cada una, sus levas de escalón 1).
+    fn leva(&self, h: u64) -> Vec<u64> {
+        [Tropa::Granjeros, Tropa::Mineros].map(|t| self.n.heroe(h).unwrap().heroe.escuadra_de(t).expect("nace con sus levas").id).to_vec()
     }
     /// Sube la plaza a nivel 2 y espera a que levante un Barracón (cupo de guarnición de 7 por héroe residente).
     fn con_barracon(&mut self) {
@@ -274,7 +278,7 @@ fn salir_al_mundo_deja_al_heroe_la_foto_del_interior_de_su_plaza() {
     e.avanzar(24 * HORA);
     let (h, milicia) = e.con_milicia("ana");
     let a = e.a;
-    let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     e.con_barracon();
     e.ok("ana", Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
@@ -326,7 +330,7 @@ fn salir_sin_tropa_es_legitimo_y_la_escuadra_en_la_guarnicion_no_sale() {
     e.avanzar(24 * HORA);
     let (h, milicia) = e.con_milicia("ana");
     let a = e.a;
-    let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     e.con_barracon();
     let salir = |escuadras: &[u64]| Comando::SalirAlMundo { asentamiento: a, heroe: h, escuadras: escuadras.to_vec(), carga: vec![] };
     e.ok("ana", Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
@@ -1203,11 +1207,11 @@ impl Escenario {
     fn avanzar_hasta(&mut self, t: Instante) {
         self.n.avanzar_hasta(t);
     }
-    /// Un héroe de la Facción 1 en el campamento 0 con un préstamo de 30 granjeros y 30 mineros, creado en el instante `t`.
+    /// Un héroe de la Facción 1 en el campamento 0 con sus levas de nacimiento (30 granjeros y 30 mineros, entre otras), creado en el instante `t`.
     fn leva_en(&mut self, t: Instante, cuenta: &str) -> (u64, Vec<u64>) {
         let h = self.ok_en(t, cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         self.ok_en(t, "admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
-        let ids = self.ok_en(t, cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
+        let ids = self.leva(h);
         (h, ids)
     }
 }

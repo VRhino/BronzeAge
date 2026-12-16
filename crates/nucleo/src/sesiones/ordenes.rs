@@ -469,8 +469,6 @@ impl Ctx<'_> {
                 };
                 Comando::ReclutarEnCampamento { heroe: self.mi_heroe()?, tropa: self.tropa(&o.tropa_id)?, pagar_con }
             }
-            Cuerpo::PedirPrestamo(o) => Comando::PedirPrestamo { heroe: self.mi_heroe()?, tropas: o.tropa_ids.iter().map(|t| self.tropa(t)).collect::<R<_>>()? },
-            Cuerpo::ReponerPrestamo(_) => Comando::ReponerPrestamo { heroe: self.mi_heroe()? },
             Cuerpo::GuardarLoadout(o) => Comando::GuardarLoadout {
                 heroe: self.mi_heroe()?,
                 loadout: o.loadout_id.as_deref().map(|s| self.loadout(s)).transpose()?,
