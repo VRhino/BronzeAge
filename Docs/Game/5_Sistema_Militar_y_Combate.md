@@ -103,7 +103,7 @@ Catálogo en `TROPAS_RECLUTABLES`. Terminología (Doc 0): son tres conceptos y l
 
 El roster no se organiza por Tier abstracto: cada tropa se recluta en Centro Urbano, Barracón, Galería de tiro o Caballerizas, según el NIVEL INTERNO del edificio (1-3, ver Doc 4.2.1; Centro Urbano no tiene niveles), con la tecnología adoptada por la Facción (Doc 6) y pagando el equipo correspondiente, fabricado en Armería, Carpintería o comprado (caballos). "Costo" en las tablas de abajo es POR SOLDADO — el costo real de reclutar es ese valor × "Unidades". Cada tropa tiene además un `poderBase` (placeholder) que usan las batallas que se resuelven con números (5.2.5). "Asent." es el nivel de asentamiento que hace falta de verdad: el mayor entre el del edificio y el del equipo.
 
-**Coste de oro por reclutar** (`typescript-final:Consideraciones/Economia_Del_Oro_Definicion.md`): además del equipo, reclutar cuesta **oro por soldado según el escalón de la tropa** (`RECLUTAMIENTO_ORO_POR_ESCALON` en `constants.ts`, PLACEHOLDER 1/2/4/7/11 para escalones 1-5 — curva que sube más deprisa que el poder, igual criterio que `LIDERAZGO.costePorEscalon`), más **5 de oro por caballo** en la caballería y los carros. **Única excepción: las tropas del Centro Urbano** (milicia de lanceros, leñadores, granjeros y mineros), que no pagan oro: la defensa mínima no depende del tesoro. Todo lo demás cuesta oro, escalón 1 incluido. Reponer bajas vuelve a pagar oro por los soldados repuestos. `factorCostoReclutamiento` ("Leva Forzosa", Doc 4.4) toca **solo el equipo, no el oro** — no se conscribe moneda. Regla de motor uniforme: se cobra igual a NPC y jugador.
+**Coste de oro por reclutar** (`typescript-final:Consideraciones/Economia_Del_Oro_Definicion.md`): además del equipo, reclutar cuesta **oro por soldado según la banda de la tropa** (desde el 2026-12-16, decisión del autor: cada tropa cae en una de cinco bandas de reposición, `RECLUTAMIENTO_ORO_POR_BANDA`; antes iba por escalón, `RECLUTAMIENTO_ORO_POR_ESCALON`; ver Mechanics/Heroe_Y_Tropa §12.1), más **5 de oro por caballo** en la caballería y los carros. **Única excepción: las tropas del Centro Urbano** (milicia de lanceros, leñadores, granjeros y mineros), que no pagan oro en una plaza: la defensa mínima no depende del tesoro. En un campamento de mercenarios las levas cuestan 1 de oro por soldado. Además, la guarnición de una plaza cobra un **sueldo** diario en oro, una cuarta parte del precio de reclutar de la banda de cada soldado (Mechanics/Heroe_Y_Tropa §7). Todo lo demás cuesta oro, escalón 1 incluido. Reponer bajas vuelve a pagar oro por los soldados repuestos. `factorCostoReclutamiento` ("Leva Forzosa", Doc 4.4) toca **solo el equipo, no el oro** — no se conscribe moneda. Regla de motor uniforme: se cobra igual a NPC y jugador.
 
 **Centro Urbano (defensa mínima, sin edificio dedicado):**
 
@@ -114,7 +114,7 @@ El roster no se organiza por Tier abstracto: cada tropa se recluta en Centro Urb
 | Granjeros | `leva_comunal` (I) | nada (sus herramientas) | 1 | 1 | 30 | 30 | 1 |
 | Mineros | `leva_comunal` (I) | 1 Piedra (su pico), sin oro | 1 | 1 | 30 | 30 | 1 |
 
-Leñadores, granjeros y mineros son muy malos en combate y muy desorganizados: en la batalla no forman (Unity). Los mineros entran también en la tropa prestada del campamento de mercenarios y son la guarnición de serie de los pueblos extractores (4.2.2).
+Leñadores, granjeros y mineros son muy malos en combate y muy desorganizados: en la batalla no forman (Unity). Los mineros son una de las tres levas con las que nace el héroe y son la guarnición de serie de los pueblos extractores (4.2.2).
 
 **Barracón (cuerpo a cuerpo):**
 
@@ -363,7 +363,7 @@ Eso permite **plantarse frente a una ciudad enemiga sin atacarla.** Bloquear, si
 
 El asedio es **una sola batalla**, cuando se ordena. Un ejército acampado junto a una plaza no la muele a asaltos tick tras tick.
 
-**No todo ataque a una plaza viene de fuera.** Una plaza con el orden público en el fondo puede sufrir el **levantamiento** de sus propios rebeldes (Doc 4.7.5): la defienden de oficio su guarnición (también la prestada) y los héroes que están dentro y se unen, y su muralla no cuenta. Si ganan los rebeldes la plaza queda **tomada** (Doc 4.7.6): sigue siendo de su dueño, que ya no puede administrarla, hasta que la retome con «Recuperar» o un enemigo la conquiste.
+**No todo ataque a una plaza viene de fuera.** Una plaza con el orden público en el fondo puede sufrir el **levantamiento** de sus propios rebeldes (Doc 4.7.5): la defienden de oficio su guarnición y los héroes que están dentro y se unen, y su muralla no cuenta. Si ganan los rebeldes la plaza queda **tomada** (Doc 4.7.6): sigue siendo de su dueño, que ya no puede administrarla, hasta que la retome con «Recuperar» o un enemigo la conquiste.
 
 Si el asedio **resiste**, el ejército se queda acampado fuera con sus escuadrones. Si **conquista**, se aplica 5.15.5: la plaza queda **sin guarnición** y el ejército conquistador sigue siendo una columna fuera; sus héroes pueden trasladar allí su campamento y asignar guarnición. Ver 5.12.9.
 
@@ -592,7 +592,7 @@ La capacidad de los víveres **no es un número elegido, es una consecuencia**. 
 
 > **Un jugador solo, con sus víveres, tiene que poder recorrer al menos un cuarto del mapa ida y vuelta con la comida que lleva.**
 
-Sobre el mapa de 2.667×2.000 eso son unas 1.333 unidades de recorrido, 44 minutos a velocidad ligera (30). La tropa prestada completa de un campamento (85 soldados, Doc 1.9b) más su héroe comen en marcha `(85 × 0.015 + 0.05) × 0.5 ≈ 0,66` por minuto: unos 29 en ese trayecto. Los **35** de víveres por héroe (la ración, el consumo por participante y la capacidad bajaron a la décima parte el 2026-12-05) llegan por poco a lo que exige la regla (a recalibrar con batch).
+Sobre el mapa de 2.667×2.000 eso son unas 1.333 unidades de recorrido, 44 minutos a velocidad ligera (30). Una columna de 85 soldados más su héroe comen en marcha `(85 × 0.015 + 0.05) × 0.5 ≈ 0,66` por minuto: unos 29 en ese trayecto. Los **35** de víveres por héroe (la ración, el consumo por participante y la capacidad bajaron a la décima parte el 2026-12-05) llegan por poco a lo que exige la regla (a recalibrar con batch).
 
 Como la autonomía se mide en **ticks** y no en distancia, **la velocidad pasa a ser también un atributo logístico**: un ejército rápido cubre más mapa con la misma comida. Un ejército pesado tiene la mitad de alcance con el mismo carro — y por eso necesita caravanas.
 

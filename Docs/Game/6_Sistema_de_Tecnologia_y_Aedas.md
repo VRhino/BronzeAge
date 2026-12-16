@@ -229,7 +229,7 @@ atacan ni se les ataca, no combaten y no se capturan ni se retienen. Son de dos 
 ### Residentes
 
 - **Dónde**: en un asentamiento con **Palacio** activo y **Nobleza**; si pierde toda su nobleza, los Aedas se van. Con el
-  Palacio desde el nivel 2 (Doc 4.2.1), pueden vivir allí desde ese nivel.
+  Palacio desde el nivel 3 (Doc 4.2.1, desde el 2026-12-16), pueden vivir allí desde ese nivel.
 - **Cupo por asentamiento** (por nivel actual): nivel 2, 1; nivel 3, 2; nivel 4, 3; nivel 5, 4
   (`AEDAS.residentes.cupoPorNivel`). Si el nivel baja y sobran, se va el último en llegar.
 - **Llegada**: con cupo libre, llega uno cada 24 horas (`AEDAS.residentes.llegadaMinutos`, placeholder). Una Facción con

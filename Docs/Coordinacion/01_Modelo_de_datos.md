@@ -50,7 +50,7 @@
 ## 3. Invariantes del modelo
 
 - Un héroe tiene **una** ubicación: plaza, columna, campamento o fuera del mundo (solo si salió con su columna).
-- Una escuadra tiene **un** contenedor. **La tropa que va con su héroe se queda con él; la prestada** (guarnición, escolta) **vuelve sin viaje al campamento de su héroe** cuando no puede seguir donde está (Doc 5.15.2b).
+- Una escuadra tiene **un** contenedor. **La tropa que va con su héroe se queda con él; la cedida** (guarnición, escolta) **vuelve sin viaje al campamento de su héroe** cuando no puede seguir donde está (Doc 5.15.2b).
 - Un ejército es un conjunto de héroes con sus columnas y caravanas adjuntas: **no guarda tropa por su cuenta** y **no tiene destino fijo ni vuelve solo**.
 - Una caravana adjunta está en `caravanas_adjuntas_ids` de **exactamente** un ejército y su posición es la de él; una caravana aparcada en una plaza que cae **se destruye**.
 - El almacén nunca baja de 0 ni supera su capacidad y cambia en escalones (paso de minuto); la población es **entera** (habitantes enteros, con un resto de crecimiento oculto que no viaja); el medidor de mantenimiento ∈ [0, 100]; la reputación ∈ [−100, 100]; `nivel` es monótono.

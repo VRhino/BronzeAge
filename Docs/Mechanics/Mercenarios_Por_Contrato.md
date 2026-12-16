@@ -159,7 +159,7 @@ columnas, caravanas, bandidos, pueblos, avanzadas y plazas; el mínimo de tres e
 
 Decisión del autor del 2026-12-03: el mercenario no tiene economía propia.
 
-- **Repone gratis.** Su tropa propia (no la prestada por un campamento) se deja **completa, gratis**, cuando firma o renueva su contrato (también el juramento) y cuando vuelve a su campamento base
+- **Repone gratis.** Su tropa propia se deja **completa, gratis**, cuando firma o renueva su contrato (también el juramento) y cuando vuelve a su campamento base
   (`reponer_tropa`). Al firmar o renovar llega completo. No gasta oro ni reclutas del campamento. La escuadra que está en una batalla se queda como está (sumarle soldados los perdería: `escuadra.en_batalla`).
 - **Reposición pagada** (decisión del autor del 2026-12-03). Además de esos puntos gratis, el comandante puede pagar con sus monedas (`Heroe.monedas`) para dejar completas las escuadras propias de un
   mercenario de su Séquito (personal o cedido; vigente, retenido o juramentado): `reponer_mercenario` (§13), con `escuadra_id` una, sin ella todas las reponibles por la suma de sus precios. Instantánea.
@@ -167,7 +167,7 @@ Decisión del autor del 2026-12-03: el mercenario no tiene economía propia.
   no está en una batalla, que está con el mercenario allí (en su columna; no en una guarnición ni de escolta) y a la que le faltan soldados (`unidades − cantidad`; a 0 también). Precio por escuadra: los
   soldados que faltan × `reposicion.monedasPorSoldado` del escalón de su tropa (§17: 3, 7, 12, 20 y 30 monedas), sin pasar por oro, sin descuento de lealtad, sin tope ni espera; lo pagado desaparece.
   Si las monedas no llegan no repone nada (`heroe.sin_monedas`). El comandante ve en su `Heroe.sequito` el precio de cada escuadra y el de todas mientras se pueden reponer (§10).
-- **No recluta.** No usa el mercado del campamento ni pide préstamo de tropa; no tiene a quién pagar.
+- **No recluta.** No usa el mercado del campamento; no tiene a quién pagar.
 - **Su paga desaparece.** Lo que se paga por contratarlo o renovarlo (oro o monedas del firmante) **no llega a él**: sale del firmante y no entra en ningún sitio. Un mercenario no tiene monedas, ni almacén
   personal, ni **mochila**: solo los huecos de armadura, armas y montura. El botín de objetos y las recompensas en bienes que le tocarían no le llegan. Ya no existe la orden «Entregar recursos»
   (`entregar_al_mercenario`) ni el campo `mochila` del contrato.
@@ -238,7 +238,7 @@ plaza y el Rey y el Embajador; despiden y prorrogan solo esos (§6.5). Si la pla
 
 ### 5.1 La tarifa y el pago
 
-Valor del mercenario = `oroPorNivelHeroe` × su nivel + lo que costaría hoy reclutar en su campamento cada escuadra suya **no prestada con la escuadra completa** (precio de
+Valor del mercenario = `oroPorNivelHeroe` × su nivel + lo que costaría hoy reclutar en su campamento cada escuadra suya **con la escuadra completa** (precio de
 `Campamentos_Mercenarios.md` §5.2, sin recargo de reputación ni descuento) + el **precio de catálogo** de su equipo propio (lo que lleva puesto y es suyo, y lo suyo que apartó un préstamo; no lo
 prestado). **Tarifa** = ⌈valor × `tarifaPct` del plazo (o `permanentePct`) × `tarifaPct` del rango × `factorOroPct`⌉, en oro
 entero. La calcula el motor (`Nucleo::tarifa_de`); nadie fija precio. El tablón la muestra para cada plazo y para el permanente con el valor de ese momento.
@@ -451,8 +451,7 @@ la Facción tiene otras plazas, la reubicación de siempre ya lo dejó en una.
 
 ### 8.1 Por qué
 
-Cada campamento tiene un solo edificio militar y solo ofrece las tropas cuya tecnología ha llegado a él (`Campamentos_Mercenarios.md` §5.1); la leva prestada no gana experiencia y se
-pierde al dejar de residir. Para que un mercenario sea útil desde el primer contrato y crezca, tiene una progresión propia: renombre (§8.2), rangos con leva propia y premios de tropa (§8.3), medallas (§9)
+Cada campamento tiene un solo edificio militar y solo ofrece las tropas cuya tecnología ha llegado a él (`Campamentos_Mercenarios.md` §5.1). Para que un mercenario sea útil desde el primer contrato y crezca, tiene una progresión propia: renombre (§8.2), rangos con leva propia y premios de tropa (§8.3), medallas (§9)
 y equipo propio por trabajo (§3.7).
 
 ### 8.2 Renombre y valoración
@@ -496,7 +495,7 @@ Si un renombre salta varios rangos de golpe, da un premio y un hecho `mercenario
 es igual para todos los héroes.
 
 - **Leva propia.** Al nacer (§3.1) recibe gratis, una sola vez, una escuadra completa y **suya** de cada tropa de `levaPropia`, en su campamento; si ya tenía una de esas
-  tropas, se la completan (una escuadra por tropa en toda la partida). No es prestada: gana experiencia y no se pierde al mudarse. La **repone gratis** (§3.6). Hecho `mercenarios.leva_recibida`. Encarece su tarifa, porque es tropa suya.
+  tropas, se la completan (una escuadra por tropa en toda la partida). Gana experiencia y no se pierde al mudarse. La **repone gratis** (§3.6). Hecho `mercenarios.leva_recibida`. Encarece su tarifa, porque es tropa suya.
 - **Premio de tropa** (decisión del autor del 2026-12-03). Se gana **uno por cada rango alcanzado** (del 2 al 5) y **uno por cada grado nuevo de una medalla** (§9); son acumulables (`FichaMercenario.premios`). Lo gasta
   **solo quien manda al mercenario** (§3.7: el comandante, o el firmante de un contrato de plaza), con `elegir_premio_de_tropa` (`ElegirPremioDeTropa`, comando 243: mercenario, tropa), eligiendo entre las **tropas que se
   entrenan hoy en su plaza** (la de residencia del comandante, o aquella de la que cuelga el contrato de plaza: un edificio suyo activo y del nivel que pide la tropa, con su tecnología adoptada por la Facción, mire
@@ -602,7 +601,7 @@ firmar y sigue creciendo con sus ojos, y al irse no se lleva la de la Facción (
 - **Almacén de la plaza**: el permanente lo usa como cualquier ciudadano; cerrarlo a los ciudadanos también le corta el reclutamiento en ella.
 - **Vetos**: la plaza puede vetar a un permanente que reside en ella; vetarlo le quita esa residencia y vuelve a su campamento base **sin perder el contrato**.
 - **Herido**: se le puede contratar herido (el tablón lo muestra) y el plazo corre igual.
-- **Leva prestada**: puede pedirla como cualquier residente el jugador; un mercenario no la pide ni la necesita (repone gratis, §3.6); no cuenta para la tarifa.
+- **Levas**: el héroe del jugador nace con las tres del escalón 1 (`Heroe_Y_Tropa.md` §3); un mercenario no las necesita (repone gratis, §3.6).
 - **Muchos permanentes** (decisión del autor): cuentan como residentes para la nobleza; lo que frena es el precio (`permanentePct`) y el **tope de permanentes de la Facción** según su nivel (`Diplomacia_Facciones.md` §3.5, `TOPE_PERMANENTES`: de 15 a 50): firmar otro con el tope alcanzado o superado es `mercenario.tope_permanentes` (no cuentan los temporales; una Facción por encima no despide a nadie). El tope es **por Facción**, aunque el contrato cuelgue de una plaza.
 
 ## 12. El modelo en el motor

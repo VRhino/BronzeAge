@@ -2,29 +2,31 @@
 
 > **Reescrito el 2026-10-13** para el mundo reactivo: sin tick, la retirada de la tropa prestada ocurre al cambiar la residencia (Doc 5.15.2b: la tropa prestada vuelve sin viaje al campamento de su héroe). Los campamentos están a 600 unos de otros (Doc 1.9c). El «cómo funcionaba» está en `typescript-final:Docs/Mechanics/Campamentos_Mercenarios.md`.
 
-> **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3 y §8.3) y mercenarios del motor (2026-12-03, entrada 85).** El campamento es donde **nacen** los mercenarios: los crea el motor, sin cuenta (mínimo de tres ofrecidos por campamento, uno más por cada jugador humano que nace en él, máximo de cien) y esperan **ofrecidos en su tablón**, que va en el ámbito `CAMPAMENTO` con la ficha de cada ofrecido, su tropa y su tarifa; allí lo contrata en persona un cargo de una Facción humana (o un jugador para su Séquito), pagando con el carro, el almacén personal o las monedas **del firmante** (lo pagado desaparece: el mercenario no tiene almacén, §3.6 de ese documento). Ningún jugador se ofrece ni lleva a un mercenario, y un mercenario **no recluta ni pide préstamo** en el campamento: repone gratis su tropa propia (la leva propia: lanceros de milicia, granjeros, mineros y leñadores, que el campamento no recluta) al firmar o renovar y al volver a su campamento base. Ya no hay licencia de reclutar por rango ni orden de reclamar el premio de rango: los premios de tropa los gasta quien manda al mercenario, con las tropas que se entrenan en su plaza (`elegir_premio_de_tropa`). Los mercenarios del motor no cuentan entre los residentes del campamento que enseña la pantalla de elección.
+> **Equilibrio del arranque (2026-12-16, decisión del autor; equilibrio del arranque y la progresión).** Se quita el **préstamo de tropa** (órdenes `PedirPrestamo` 52 y `ReponerPrestamo` 53 retiradas, sin hechos `mercenarios.prestamo*` ni escuadra «prestada»): el héroe **nace con sus tres levas** y las repone aquí reclutando (§6). Los **reclutas** suben a **30 por hora** y el tope suma **30 por héroe residente** (§4). El campamento recluta ahora las tres **levas** (leñadores, granjeros y mineros) a **1 de oro por soldado**, sin recargo, reputación ni descuento (§5.2), y el precio del resto sale de la **banda** de la tropa (`RECLUTAMIENTO_ORO_POR_BANDA`). Vende además los **cinco materiales raros** a 50 de oro con cupo diario (`Comercio_Caravanas.md` §9). Pide **partida nueva**.
+
+> **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3 y §8.3) y mercenarios del motor (2026-12-03, entrada 85).** El campamento es donde **nacen** los mercenarios: los crea el motor, sin cuenta (mínimo de tres ofrecidos por campamento, uno más por cada jugador humano que nace en él, máximo de cien) y esperan **ofrecidos en su tablón**, que va en el ámbito `CAMPAMENTO` con la ficha de cada ofrecido, su tropa y su tarifa; allí lo contrata en persona un cargo de una Facción humana (o un jugador para su Séquito), pagando con el carro, el almacén personal o las monedas **del firmante** (lo pagado desaparece: el mercenario no tiene almacén, §3.6 de ese documento). Ningún jugador se ofrece ni lleva a un mercenario, y un mercenario **no recluta** en el campamento: repone gratis su tropa propia (la leva propia: lanceros de milicia, granjeros, mineros y leñadores) al firmar o renovar y al volver a su campamento base. Ya no hay licencia de reclutar por rango ni orden de reclamar el premio de rango: los premios de tropa los gasta quien manda al mercenario, con las tropas que se entrenan en su plaza (`elegir_premio_de_tropa`). Los mercenarios del motor no cuentan entre los residentes del campamento que enseña la pantalla de elección.
 
 > **Implementado en Rust (2026-11-08, tanda 69; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3.3 y §10).** El tablón del campamento ya no se ve solo desde dentro: la **taberna de una plaza** (Taberna activa) enseña, gratis, en `Asentamiento.mercenarios_region` el tablón de todos los campamentos que caen en su misma región del relieve, y desde allí se contrata sin ir al campamento (pagando con el almacén de la plaza, `almacenPlaza`, o con monedas; si la plaza está **tomada** por los rebeldes la taberna no contrata, `orden.plaza_tomada`, [`Orden_Publico.md`](Orden_Publico.md) §10.4). Por eso cada `OfertaMercenario` lleva ahora `campamento_id`, el campamento donde se ofrece. La compra de intel de la taberna del propio campamento (Niebla §6) no cambia.
 
 ## 1. Alcance y fuentes
 
 Un campamento de mercenarios es un **enclave neutral** del mundo abierto: sin Facción, sin zona de influencia, que no crece ni desaparece y al que se puede entrar, residir, comprar, reclutar y refundar. Su mecánica está repartida en varios documentos; este es el **índice** de todas
-ellas (§3) y el lugar donde se describe lo que aún no tenía documento: la **población de reclutas**, el **reclutamiento**, la **tropa prestada** y la **planta** del campamento.
+ellas (§3) y el lugar donde se describe lo que aún no tenía documento: la **población de reclutas**, el **reclutamiento**, las **levas** y la **planta** del campamento.
 
 - **Verificado contra:** `6a71770` (2026-10-12).
-- **Fuentes de lo nuevo:** `engine/reclutamientoMercenario.ts`, `engine/layoutCampamento.ts`, `session/proyecciones/escenaCampamento.ts`, `session/comandos/mercenarios.ts` (`reclutarEnCampamento`, `pedirPrestamo`, `reponerPrestamo`, `exigirEn`), `engine/simulation.ts` (`sinPrestamosAjenos`, al cambiar la residencia del héroe).
+- **Fuentes de lo nuevo:** `engine/reclutamientoMercenario.ts`, `engine/layoutCampamento.ts`, `session/proyecciones/escenaCampamento.ts`, `session/comandos/mercenarios.ts` (`reclutarEnCampamento`, `exigirEn`; el préstamo del TypeScript, `pedirPrestamo`, `reponerPrestamo` y `sinPrestamosAjenos`, ya no existe en Rust).
 - **Canon:** [`Docs/Game/1_Sistema_de_Mundo_y_Territorio.md`](../Game/1_Sistema_de_Mundo_y_Territorio.md) 1.9b, Doc 2.5 (residencia), Doc 5.8 (reclutar).
 
-> **Implementado en Rust (2026-10-19, fase 4A-1: reglas puras).** Crate `crates/militar`, módulo `mercenarios`: los reclutas del campamento (§4: valor e instante, la cantidad de ahora se calcula al mirar), las tropas que ofrece (§5.1; la tecnología del campamento llega como una función, es del sistema 6), el precio (§5.2, redondeado hacia arriba **una vez sobre el total**), reclutar (§5.3, con «se une a la columna» si cabe en el Liderazgo) y la tropa prestada (§6: pedir, reponer, retirar). Quien paga (el almacén personal o el carro) lo descuenta el llamador. La planta, el mercado y el almacén personal no están en este crate.
+> **Implementado en Rust (2026-10-19, fase 4A-1: reglas puras).** Crate `crates/militar`, módulo `mercenarios`: los reclutas del campamento (§4: valor e instante, la cantidad de ahora se calcula al mirar), las tropas que ofrece (§5.1; la tecnología del campamento llega como una función, es del sistema 6), el precio (§5.2, redondeado hacia arriba **una vez sobre el total**), reclutar (§5.3, con «se une a la columna» si cabe en el Liderazgo) y, hasta el 2026-12-16, la tropa prestada (quitada: §6). Quien paga (el almacén personal o el carro) lo descuenta el llamador. La planta, el mercado y el almacén personal no están en este crate.
 >
-> **Implementado en Rust (2026-10-20, fase 4B-1: el campamento real en el núcleo).** `crates/nucleo/src/nucleo/mercenarios.rs` sustituye el andamiaje de 3B (la columna hacía de héroe) por el héroe: reclutar, comprar, repostar, el préstamo y la residencia son órdenes de un **héroe**, que debe estar dentro del campamento (`ubicacion = mercenarios`) o con su columna a la puerta (`campamento.fuera_de_la_puerta`): a `radioPuerta` de su borde, 1 u desde el 2026-11-23 (2 del centro hasta entonces).
+> **Implementado en Rust (2026-10-20, fase 4B-1: el campamento real en el núcleo).** `crates/nucleo/src/nucleo/mercenarios.rs` sustituye el andamiaje de 3B (la columna hacía de héroe) por el héroe: reclutar, comprar, repostar y la residencia (y, hasta el 2026-12-16, el préstamo) son órdenes de un **héroe**, que debe estar dentro del campamento (`ubicacion = mercenarios`) o con su columna a la puerta (`campamento.fuera_de_la_puerta`): a `radioPuerta` de su borde, 1 u desde el 2026-11-23 (2 del centro hasta entonces).
 
-> **Implementado en Rust (2026-10-23, fase 4H T3c): el campamento visto desde dentro por la sesión.** El ámbito `CAMPAMENTO:camp-N` lleva el `CampamentoMercenarios` completo (`proyeccion::interior::campamento`): los reclutas como un ritmo (valor e instante, tope por viviendas), el stock en venta, los contadores y la próxima reposición del mercado, los residentes y los presentes (residentes y visitantes), las escuadras prestadas, las tropas que ofrece y el tope diario por bien; lo comprado hoy y el almacén personal de cada héroe van en su `Heroe`. Se marca el campamento cuando cambia el stock, los reclutas o quién vive, está o tiene tropa prestada allí, y al cambiar las tecnologías. La planta del campamento (§7) viaja desde la paridad P7 (nota de §7).
+> **Implementado en Rust (2026-10-23, fase 4H T3c): el campamento visto desde dentro por la sesión.** El ámbito `CAMPAMENTO:camp-N` lleva el `CampamentoMercenarios` completo (`proyeccion::interior::campamento`): los reclutas como un ritmo (valor e instante, tope por viviendas), el stock en venta, los contadores y la próxima reposición del mercado, los residentes y los presentes (residentes y visitantes), las tropas que ofrece y el tope diario por bien; lo comprado hoy y el almacén personal de cada héroe van en su `Heroe`. Se marca el campamento cuando cambia el stock, los reclutas o quién vive o está allí, y al cambiar las tecnologías. La planta del campamento (§7) viaja desde la paridad P7 (nota de §7).
 
-> **Implementado en Rust (2026-10-20, fase 4B-2: el campamento con las columnas).** `SalirDelCampamento` (71) y `EntrarEnCampamento` (75) cierran el diagrama. **Salir** lo comprueba todo antes de tocar nada (`validar_salida`, `Movimiento_Ejercitos.md` §3): quien sale con otra política que `rechazar` lo hace como ejército; el **residente** elige tropa y carga de su almacén personal; **la ración gratis** (§8) llena sus víveres si pasaron `racion.cadaMinutos` (30) desde la última (`Heroe.racion_en`; no se acumula) y, si no, sale con los que lleva; el que está **de visita** sale con la columna con la que entró. **Entrar** devuelve la tropa al campamento y los víveres pasan al héroe; el carro, **desde el 2026-10-22 (entrar con todo), no se vuelca solo en el almacén personal**: se queda con el héroe (`vaciarCarro` lo pasa al almacén, hasta donde quepa) y sale con él. Entrar ya no rechaza por caravanas adjuntas (viajan con la columna). Un **ejército** entra entero si lo ordena su Líder y se desarma. **Reclutar** o **reponer el préstamo** con la columna a la puerta **ya se une a la columna** (§5.3) si cabe en el Liderazgo, y la recompone; mudarse de campamento retira de las columnas la tropa prestada. Hechos: `jugador.{sale_de_campamento, entra_en_campamento}`, `ejercito.entra_en_campamento`.
+> **Implementado en Rust (2026-10-20, fase 4B-2: el campamento con las columnas).** `SalirDelCampamento` (71) y `EntrarEnCampamento` (75) cierran el diagrama. **Salir** lo comprueba todo antes de tocar nada (`validar_salida`, `Movimiento_Ejercitos.md` §3): quien sale con otra política que `rechazar` lo hace como ejército; el **residente** elige tropa y carga de su almacén personal; **la ración gratis** (§8) llena sus víveres si pasaron `racion.cadaMinutos` (30) desde la última (`Heroe.racion_en`; no se acumula) y, si no, sale con los que lleva; el que está **de visita** sale con la columna con la que entró. **Entrar** devuelve la tropa al campamento y los víveres pasan al héroe; el carro, **desde el 2026-10-22 (entrar con todo), no se vuelca solo en el almacén personal**: se queda con el héroe (`vaciarCarro` lo pasa al almacén, hasta donde quepa) y sale con él. Entrar ya no rechaza por caravanas adjuntas (viajan con la columna). Un **ejército** entra entero si lo ordena su Líder y se desarma. **Reclutar** con la columna a la puerta **ya se une a la columna** (§5.3) si cabe en el Liderazgo, y la recompone. Hechos: `jugador.{sale_de_campamento, entra_en_campamento}`, `ejercito.entra_en_campamento`.
 > - **El campamento** sale del artefacto de mundo (su índice y su posición). Su **edificio militar** es `edificiosMilitares[índice mod 3]` (desde el 2026-11-26; antes `huella mod 3` con `huella = |⌊x⌋·31 + ⌊y⌋·17 + índice|`, que en el mundo df603e9d no dejaba ninguna Galería de tiro: así todo mundo tiene de los tres; nada se guarda); sus viviendas, las de `edificiosFijos` (16 desde el 2026-11-19; antes 10); sus **reclutas**, `militar::mercenarios::Reclutas` (valor e instante) solo para los campamentos que alguien ha tocado: el que falta está lleno y nada los escribe por minuto. `Nucleo::{tropas_del_campamento, reclutas_de_campamento}` lo consultan.
 > - **`ReclutarEnCampamento { heroe, tropa, pagar_con }`** (código 51): el campamento es donde el héroe reside (`mercenarios.no_resides`); `pagar_con` = `AlmacenPersonal` (por defecto en el TypeScript) o `Carro` (la columna del héroe a la puerta: `heroe.sin_columna` si no va en una). Rechazos de las reglas: `mercenarios.{tropa_no_disponible, ya_la_tienes_fuera, al_tope, sin_reclutas}`, `mercenarios.sin_oro`, `campamento.fuera_de_la_puerta` y, como en una plaza, `reclutamiento.reservada` si la escuadra que se repondría está reservada para una batalla (2026-11-29). La escuadra nueva que entra en una columna se pone al día con su hambre al momento (2026-11-29: en una columna que marchaba sin víveres no pasaba hambre hasta que algo la reprogramaba). El precio usa el factor de reputación de la Facción del héroe (×1,5 con la reputación en el umbral bajo) y el descuento de la Facción sin plazas; un héroe sin Facción no tiene ninguno. Hecho `mercenarios.reclutado`.
-> - **`PedirPrestamo { heroe, tropas }`** (52) y **`ReponerPrestamo { heroe }`** (53): `mercenarios.{prestamo_sin_tropas, no_se_presta, prestamo_repetida, ya_prestada, nada_que_reponer}`; hechos `mercenarios.prestamo` y `mercenarios.prestamo_repuesto`. Dejar de residir en el campamento retira la prestada de donde esté (`mercenarios.prestamo_retirado`), también de sus loadouts (desde el 2026-11-03; antes se quedaba en ellos y volver a guardarlos respondía `escuadra.ajena`).
+> - **`PedirPrestamo`** (52) y **`ReponerPrestamo`** (53): **retirados el 2026-12-16** (§6); el código se queda como «comando retirado» y no se reutiliza. Con ellos se fueron los rechazos `mercenarios.{prestamo_sin_tropas, no_se_presta, prestamo_repetida, ya_prestada, nada_que_reponer}` y los hechos `mercenarios.{prestamo, prestamo_repuesto, prestamo_retirado}`.
 > - **`ComprarEnCampamento` / `RepostarEnCampamento`** toman `heroe`: el residente (cuya residencia es ese campamento) paga de su almacén personal y compra con su cupo diario; el visitante, con el carro de su columna, a la puerta o dentro, donde la columna que trajo lo espera (`heroe.sin_columna` si no trajo ninguna). Repostar llena los víveres de la columna del héroe, también la que lo espera dentro de visita, o, sin columna, los suyos (`capacidadViveresPorHeroe`). *(Corregido el 2026-10-28: dentro de visita se buscaba solo la columna en la que va a bordo y la compra se rechazaba con `heroe.sin_columna`.)*
 > - **Tecnologías del campamento (§5.1, Tecnologia_Aedas §5), provisional:** las de arranque siempre; las demás cuando las tienen adoptadas al menos `porcentajeFacciones` (0,5) de las Facciones **vivas** (las que conservan alguna plaza) según `FijarTecnologias`. El plazo de `horasTrasLaPrimera` (72 h) no existe hasta el sistema de tecnología.
 > - **Provisional:** la escuadra nueva de un héroe con columna a la puerta **nace en el campamento** (no «se une a la columna»: la columna no guarda aún sus escuadras, 4B-2); `FijarResidencia` y `DarAlmacenPersonal` (administración) siguen siendo el único modo de residir y de llenar el almacén personal hasta `cambiarResidencia`/`residirEnCampamento` y `guardarEnAlmacenPersonal` *(esta, hecha en 5G-a, 2026-10-24: orden 138, desde el carro de la columna a la puerta de la residencia; Movimiento_Ejercitos §9)*; no hay ración gratis al salir del campamento (4B-2).
@@ -59,17 +61,18 @@ ellas (§3) y el lugar donde se describe lo que aún no tenía documento: la **p
 | **Tecnología propia** del campamento (cuándo desbloquea cada una) | [`Tecnologia_Aedas.md`](Tecnologia_Aedas.md) |
 | **Aedas**, taberna e intel (Miradas, Informes) | `Tecnologia_Aedas.md`; [`Niebla_De_Guerra.md`](Niebla_De_Guerra.md) (de visita se paga con el carro de la columna, que solo usa su Líder: `columna.solo_el_lider`, desde el 2026-11-29) |
 | **Protección** (a `radioProteccion` nadie inicia un combate) | [`Combate.md`](Combate.md) §2 |
-| **Reclutar**, **población**, **tropa prestada**, **planta** | este documento |
+| **Reclutar**, **población**, **levas**, **planta** | este documento |
 
 ## 4. Población y reclutas
 
 ```
-tope(c)      = (nº de viviendas en c.edificios) × MERCENARIOS.poblacionPorVivienda          ; 16 viviendas × 10 = 160
+tope(c)      = (nº de viviendas en c.edificios) × MERCENARIOS.poblacionPorVivienda
+               + (héroes que residen en c) × MERCENARIOS.poblacionPorHeroe                 ; 16 × 10 + 30 por héroe = 160, 190, 220…
 actual(c, t) = min( tope(c),  c.poblacion + horas(t − c.poblacionEn) × MERCENARIOS.poblacionPorHora )
                horas = max(0, t − poblacionEn) / 60 min
 ```
 
-La población **no se escribe nunca por minuto**: lo guardado es el valor y el instante, y la cantidad de ahora se calcula al mirar. Nace llena (`poblacion = tope`). Al reclutar se guarda `poblacion = actual − cantidad` y `poblacionEn = ahora`. No come ni cuesta mantenimiento; añadir viviendas al layout subiría el tope sin tocar nada más.
+Desde el 2026-12-16 (decisión del autor) recupera **30 por hora** (antes 10) y el tope **crece con los héroes que residen** en él: 30 cada uno (`Nucleo::tope_de_reclutas`; no cuentan los mercenarios del motor). La población **no se escribe nunca por minuto**: lo guardado es el valor y el instante, y la cantidad de ahora se calcula al mirar. Nace llena (`poblacion = tope`). Al reclutar se guarda `poblacion = actual − cantidad` y `poblacionEn = ahora`. No come ni cuesta mantenimiento; añadir viviendas al layout subiría el tope sin tocar nada más.
 
 ## 5. Reclutar en el campamento (`reclutarEnCampamento`)
 
@@ -79,7 +82,7 @@ Solo **donde se reside**, y estando en él: dentro, o con la columna a la puerta
 
 Una tropa del catálogo `TROPAS_RECLUTABLES` está disponible si **todas** se cumplen:
 
-1. Su edificio existe en el campamento: `barracon`, `galeriaDeTiro` o `caballerizas` (el Centro Urbano no existe aquí, así que **la leva de arranque no se recluta**) y el campamento lo tiene en `edificios`.
+1. Su edificio existe en el campamento: `barracon`, `galeriaDeTiro` o `caballerizas` y el campamento lo tiene en `edificios`. **Excepción, las levas** (escalón 1: leñadores, granjeros y mineros, que son del Centro Urbano, que el campamento no tiene): se ofrecen siempre (2026-12-16). La **milicia de lanceros** (escalón 2, también del Centro Urbano) no se recluta aquí: la da la misión H1.
 2. `tropa.nivelRequerido ≤ MERCENARIOS.nivelEdificios` (3: todas sus tropas, limitadas por la tecnología).
 3. Su `tecnologia` está en las **tecnologías del campamento** (`tecnologiasDelCampamento`): las de arranque siempre; las demás, cuando la tiene al menos `MERCENARIOS.tecnologia.porcentajeFacciones` de las Facciones humanas **vivas** (las que conservan algún asentamiento; los bots cuentan igual) **o** han pasado `horasTrasLaPrimera` desde que la primera la desbloqueó, lo que llegue antes.
    Una tecnología que nadie ha desbloqueado (por hito, épica o compra) no está; sin Facciones vivas manda solo el plazo. Detalle en [`Tecnologia_Aedas.md`](Tecnologia_Aedas.md).
@@ -87,14 +90,14 @@ Una tropa del catálogo `TROPAS_RECLUTABLES` está disponible si **todas** se cu
 ### 5.2 El precio (`precioPorSoldado`)
 
 ```
-base     = RECLUTAMIENTO_ORO_POR_ESCALON[escalón] + (caballos ?? 0) × ORO_POR_CABALLO + (Σ unidades de equipo de tropa.costoEquipo) × MERCENARIOS.valorEquipoEnOro
+base     = RECLUTAMIENTO_ORO_POR_BANDA[banda] + (caballos ?? 0) × ORO_POR_CABALLO + (Σ unidades de equipo de tropa.costoEquipo) × MERCENARIOS.valorEquipoEnOro
 conRecargo = base × MERCENARIOS.recargo × factorComisionPorReputacion(Facción)       ; la mala reputación (≤ −40) lo multiplica por 1,5
 precio   = conRecargo                                    si la Facción tiene asentamientos (o el héroe no tiene Facción)
          = conRecargo × MERCENARIOS.descuentoSinAsentamientos   si la Facción no tiene ninguno
 oro total = ceil(precio × cantidad)
 ```
 
-El campamento **cobra todo en oro** (no recibe equipo fabricado): cada unidad de equipo vale `valorEquipoEnOro`. Para el héroe sin Facción no hay recargo por reputación ni descuento.
+El campamento **cobra todo en oro** (no recibe equipo fabricado): cada unidad de equipo vale `valorEquipoEnOro`. Para el héroe sin Facción no hay recargo por reputación ni descuento. **Las levas** (escalón 1) cuestan `MERCENARIOS.oroPorSoldadoDeLeva` (**1**) por soldado, sin recargo, sin reputación y sin descuento (`militar::mercenarios::precio`); el resto de la banda 1 sigue a 4 de la banda.
 
 ### 5.3 Condiciones y efecto, en orden
 
@@ -102,24 +105,23 @@ Todas lanzan `MercenariosInvalidoError`:
 
 1. Reside en un campamento («solo se recluta en el campamento donde se reside») y el héroe existe.
 2. La tropa está disponible (§5.1).
-3. **Una escuadra por tropa**: si ya tiene la suya (no prestada) y no es reponible aquí (campamento, o columna a la puerta del campamento; nunca escolta ni fuera), rechaza.
+3. **Una escuadra por tropa**: si ya tiene la suya y no es reponible aquí (campamento, o columna a la puerta del campamento; nunca escolta ni fuera), rechaza.
 4. `cantidad = unidadesPorDefecto − (existente?.cantidad ?? 0)`; si ≤ 0, ya está al tope.
 5. `actual(campamento) ≥ cantidad` («no tiene reclutas suficientes»).
 6. **Pago**: con `almacenPersonal`, `heroe.almacenPersonal.oro ≥ oro`; con `carro`, debe ser el Líder de una columna a `≤ radioPuerta` del campamento y llevar el oro en el carro. El oro se descuenta (la clave se borra si queda en 0).
 
 Efecto: si la escuadra existe, `cantidad +=` (moral, nivel y experiencia no cambian); si no, nace `escuadron-{campamento.id}-{n}` en `contenedor: campamento` con la progresión inicial y `moral 100`.
-**Se une a la columna**: si es nueva y su Líder tiene una columna a la puerta y la escuadra **cabe en su Liderazgo** contando lo que ya lleva en una columna (`puedeLlevar(héroe, [en columna + nueva])`; lo prestado a guarniciones o escoltas no cuenta, Rust 2026-11-18), nace directamente en esa columna (`contenedor: ejercito`, y se añade a `escuadronIds`) para no obligarle a entrar y volver a salir. Una escuadra que se repone no se mueve.
+**Se une a la columna**: si es nueva y su Líder tiene una columna a la puerta y la escuadra **cabe en su Liderazgo** contando lo que ya lleva en una columna (`puedeLlevar(héroe, [en columna + nueva])`; lo cedido a guarniciones o escoltas no cuenta, Rust 2026-11-18), nace directamente en esa columna (`contenedor: ejercito`, y se añade a `escuadronIds`) para no obligarle a entrar y volver a salir. Una escuadra que se repone no se mueve.
 `poblacion = actual − cantidad`, `poblacionEn = ahora`. Evento `mercenarios.reclutado { campamentoId, heroeId, tropaId, cantidad, oro, seUne }`. Resultado `{ cantidad, oro, seUne }`.
 Como en una plaza, **suma los contadores de tecnología** `reclutados.*` ([`Tecnologia_Aedas.md`](Tecnologia_Aedas.md) §2.1, Q4 del autor del 2026-10-24); a diferencia de la plaza, **no exige reserva de trigo ni población de plaza**.
 
-## 6. La tropa prestada
+## 6. Las levas del héroe (antes, la tropa prestada)
 
-Gratis, para **quien reside** en el campamento, para aprender a usar tropa antes de tener la propia.
+Desde el 2026-12-16 (decisión del autor) **no hay tropa prestada**: se quitaron el préstamo, su reposición gratuita, la marca «prestada» de la escuadra (`Escuadron.prestada_por_campamento_id` 17 y `EscuadraDelSequito.prestada` 5, reservados en el proto), la retirada al dejar de residir, los hechos `mercenarios.{prestamo, prestamo_repuesto, prestamo_retirado}` y el contador de misión `prestamos` (con la misión H2). En su lugar:
 
-- **`pedirPrestamo { tropaIds }`** (estando en su campamento): al menos una; solo **leva comunal** (`tropa.tecnologia = leva_comunal`: milicia de lanceros, leñadores, granjeros; una, dos o las tres, sin repetir ids); rechaza una tropa que ya tiene prestada. Crea por cada una `prestada-{héroe}-{tropaId}` completa (`unidadesPorDefecto`), `moral 100`, en `contenedor: campamento`, con `prestada: { campamentoId }`. Evento `mercenarios.prestamo`.
-- **No es tropa del héroe**: no gana experiencia (`conExperiencia` la deja igual), no cuenta para «una escuadra por tropa», no come mientras vive en el campamento (la ración es de la guarnición/campamento de plazas).
-- **`reponerPrestamo`**: repone **gratis** hasta su tamaño completo (`tamanoPrestada` = `unidadesPorDefecto` de su tropa) las prestadas que estén en el campamento o en la columna a su puerta; rechaza si no hay nada que reponer. Evento `mercenarios.prestamo_repuesto { heroeId, repuestas }`.
-- **Retirada** (`sinPrestamosAjenos`, paso 23 del tick): toda escuadra con `prestada` cuyo campamento ya no tiene al héroe en `residentesIds` se **retira** de donde esté —del héroe, de su columna (`escuadronIds`) y de una escolta (`escoltaIds`)—, narrada con `mercenarios.prestamo_retirado { heroeId, campamentoId, escuadras[{ escuadronId, tropaId, cantidad }] }` (asentamiento `''` = de nadie; solo lo recibe el héroe del payload). Sin ella, al jugador le desaparecían las escuadras sin explicación.
+- **Nace con ellas.** `CrearHeroe` deja al héroe, dentro de su campamento, con las **tres levas de escalón 1** (leñadores, granjeros y mineros) **completas, suyas y gratis**, hasta donde llega su Liderazgo (con 14, dos de las tres: cada una gasta 7; `Heroe_Y_Tropa.md` §3). Los héroes creados con `CrearEjercito` no las llevan.
+- **Se reponen aquí, reclutando.** El campamento ofrece las tres levas (§5.1) con el `ReclutarEnCampamento` de siempre, a **1 de oro por soldado** (§5.2) y con sus reclutas (§4). Lo paga el héroe de su almacén personal o su carro, como cualquier recluta.
+- **Son del héroe.** Ganan experiencia, cuentan para «una escuadra por tropa» y no se retiran al mudarse de residencia: como cualquier escuadra del héroe, una conquista de la plaza donde están las deja a 0, sin quitárselas.
 
 ## 7. La planta del campamento (`layoutCampamento`)
 
@@ -149,7 +151,7 @@ Con las cifras del TypeScript, un campamento típico (taberna, mercado, barracó
 |---|---|---|
 | Residir | cualquier héroe, sin límite, cuesta el cooldown de residencia | `residirEnCampamento`, no exige estar allí |
 | Entrar / salir | cualquiera con columna a la puerta (propio o ajeno) | [`Presencia_Y_Convocatoria.md`](Presencia_Y_Convocatoria.md) §5 |
-| Reclutar, tropa prestada, comprar con el almacén personal | **solo el residente** | dentro o con la columna a la puerta |
+| Reclutar (levas incluidas), comprar con el almacén personal | **solo el residente** | dentro o con la columna a la puerta |
 | Comprar de visita | cualquiera, con el oro del carro (sin trigo) | `Comercio_Caravanas.md` §9.2 |
 | Repostar víveres | cualquiera, gratis | `Comercio_Caravanas.md` §9.2b |
 | Comprar y vender objetos en su Armería de nivel 1 (2026-11-19) | cualquiera, con sus monedas; solo lo que no pide tecnología (el tier I y las monturas), sin forja | dentro ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §4.6) |
@@ -263,18 +265,17 @@ Con las cifras del TypeScript, un campamento típico (taberna, mercado, barracó
 ```
 <!-- /parametros -->
 
-(`RECLUTAMIENTO_ORO_POR_ESCALON` y `ORO_POR_CABALLO` en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12; `REPUTACION.umbralBajoParaComision` (−40) y `factorComisionPorReputacionBaja` (1,5) en [`Diplomacia_Facciones.md`](Diplomacia_Facciones.md); `MERCADO_PUESTOS_POR_NIVEL` en `constants.ts`.)
+(`RECLUTAMIENTO_ORO_POR_BANDA` y `ORO_POR_CABALLO` en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12; `REPUTACION.umbralBajoParaComision` (−40) y `factorComisionPorReputacionBaja` (1,5) en [`Diplomacia_Facciones.md`](Diplomacia_Facciones.md); `MERCADO_PUESTOS_POR_NIVEL` en `constants.ts`.)
 
 ## 10. Invariantes
 
 | Invariante | Test que lo vigila |
 |---|---|
 | Colocación: separación mínima, lejos del borde, misma seed ⇒ mismos, nunca sobre agua, pegados a un bosque | `engine/__tests__/mercenarios.test.ts` |
-| Población: el tope son sus viviendas por lo que da cada una y recupera por hora; más viviendas, más tope; lo gastado se recupera sin ningún evento | `engine/__tests__/reclutamientoMercenario.test.ts` |
+| Población: el tope son sus viviendas por lo que da cada una más 30 por héroe residente y recupera 30 por hora; más viviendas, más tope; lo gastado se recupera sin ningún evento | `engine/__tests__/reclutamientoMercenario.test.ts` |
 | Qué se recluta: edificio y tecnología; la tecnología del campamento por porcentaje de Facciones o por plazo; sin Facciones manda el plazo | `reclutamientoMercenario.test.ts` |
-| Precio: oro del escalón, caballos y equipo × recargo; la mala reputación lo encarece; sin asentamientos lo abarata | `reclutamientoMercenario.test.ts` |
+| Precio: oro de la banda, caballos y equipo × recargo; la mala reputación lo encarece; sin asentamientos lo abarata; una leva cuesta 1 por soldado sin nada de eso | `reclutamientoMercenario.test.ts` |
 | Reclutar: crea la escuadra, cobra del almacén personal o del carro y gasta población; repone solo lo que falta; se une a la columna si cabe en el Liderazgo (contando lo que ya lleva en una columna); rechaza no residente, tropa que no ofrece, sin oro, sin reclutas, al tope | `reclutamientoMercenario.test.ts` |
-| Tropa prestada: se pide gratis una, dos o las tres, no gana experiencia; se repone gratis; al dejar de residir se retira, también de la columna, con evento | `session/__tests__/entrarSalirCampamento.test.ts`, `reclutamientoMercenario.test.ts` |
 | Planta: todo colocado, con calles, sin solapes y dentro de la empalizada; determinista y distinta por campamento | `engine/__tests__/layoutCampamento.test.ts`, `contratos/v1/__tests__/contratos.test.ts` |
 | Residir y reubicar de una ruina | `session/__tests__/residenciaMercenaria.test.ts` |
 | Mercado de campamento | `engine/__tests__/mercadoMercenario.test.ts` |
@@ -285,9 +286,8 @@ Con las cifras del TypeScript, un campamento típico (taberna, mercado, barracó
 - **Reclutar aquí no pide reserva de trigo ni población de plaza**: el campamento cobra todo en oro y gasta solo sus reclutas; por eso es la vía para recomponerse de quien no alcanza una tropa por edificio o materiales.
 - **Una Facción sin plazas paga menos** (`descuentoSinAsentamientos`) **y una de mala reputación paga más** (×1,5): los dos factores se multiplican.
 - **La escuadra reclutada puede nacer ya en la columna** si cabe en el Liderazgo; si no cabe, nace en el campamento aunque el héroe tenga la columna a la puerta.
-- **«Una escuadra por tropa»** cuenta también la que esté en la columna a la puerta (se repone allí); la prestada nunca cuenta.
-- **El préstamo dura lo que dura la residencia**: mudarse (o quedarse sin casa) retira la tropa prestada en el mismo instante, aunque esté en una columna lejos.
-- **El Centro Urbano no existe en el campamento**: la tropa de leva de arranque que sale de él no se recluta aquí (solo se **presta**).
+- **«Una escuadra por tropa»** cuenta también la que esté en la columna a la puerta (se repone allí).
+- **El Centro Urbano no existe en el campamento**: lo que sale de él no se recluta aquí, salvo las tres levas de escalón 1 (§5.1); la milicia de lanceros la da la misión H1.
 - **La empalizada no defiende**: es decorado; la protección real es el radio `radioProteccion`, donde nadie inicia combates.
 
 ## 12. Divergencias
