@@ -510,7 +510,7 @@ mod pruebas {
     fn la_reserva_protege_cada_bien_que_se_come_y_nada_de_lo_pausado() {
         use crate::poblacion::Poblacion;
         let r = Reglas::cargar().poblacion;
-        let p = Poblacion { pesants: 200, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![] };
+        let p = Poblacion { pesants: 200, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![], cesta: vec![] };
         let mut almacen = Almacen::nuevo(10_000_000);
         [(Recurso::Pan, 50_000), (Recurso::Carne, 50_000), (Recurso::Trigo, 50_000)].iter().for_each(|&(rec, n)| almacen.poner(rec, n));
         let reserva = |pausados: &[Recurso]| reserva_dinamica(&vec![], &p.comida_prevista(&r, crate::poblacion::PoliticaAlimentaria::Normal, pausados, &almacen), 8, 8);

@@ -47,6 +47,7 @@ macro_rules! exterior {
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            importado_24h: &|_| 0,
         }
     };
 }

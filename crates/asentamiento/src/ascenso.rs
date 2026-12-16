@@ -21,6 +21,8 @@ pub enum Bloqueo {
     FaltanEdificios,
     /// Falta el pueblo activo (aldea agrícola o extractor) que pide el nivel (el 2).
     FaltaPueblo,
+    /// La plaza no come entera la cesta del nivel al que sube (Equilibrio_Arranque_Progresion §9.2).
+    SinCesta,
     SinCupoDeFaccion,
     RecursosInsuficientes,
 }
@@ -86,6 +88,9 @@ impl Asentamiento {
                 Falta::Edificios => Bloqueo::FaltanEdificios,
                 Falta::Pueblo => Bloqueo::FaltaPueblo,
             });
+        }
+        if !r.orden.cesta_entera(objetivo, &self.poblacion) {
+            b.push(Bloqueo::SinCesta);
         }
         if sin_cupo_de_faccion {
             b.push(Bloqueo::SinCupoDeFaccion);

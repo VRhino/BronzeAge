@@ -113,6 +113,7 @@ fn rechazo_de_bloqueo(b: &Bloqueo) -> (&'static str, String) {
         Bloqueo::FaltaPoblacion => (ASCENSO_FALTA_POBLACION, "falta población".into()),
         Bloqueo::FaltanEdificios => (ASCENSO_FALTAN_EDIFICIOS, "faltan edificios".into()),
         Bloqueo::FaltaPueblo => (ASCENSO_FALTA_ALDEA, "falta un pueblo activo: una aldea agrícola o un pueblo extractor".into()),
+        Bloqueo::SinCesta => (ASCENSO_SIN_CESTA, "la plaza no come entera la cesta de ese nivel".into()),
         Bloqueo::SinCupoDeFaccion => (ASCENSO_SIN_CUPO_DE_FACCION, "la Facción no tiene cupo para ese nivel".into()),
         Bloqueo::RecursosInsuficientes => (ASCENSO_RECURSOS_INSUFICIENTES, "faltan recursos para la obra de ascenso".into()),
     }
@@ -257,6 +258,8 @@ impl Nucleo {
         let valor_guarnicion = self.valor_guarnicion(id);
         let campamentos = self.descontentos_de(id).count() as u32;
         let cupo_para_recuperar = self.cupo_para_recuperar(id, nivel_faccion);
+        let importado: Vec<(Recurso, Mil)> = self.estado.reglas.economia.datos.poblacion.bienes.iter().map(|b| (b.recurso, self.importado_24h(id, b.recurso, t))).collect();
+        let importado_24h = |recurso: Recurso| importado.iter().find(|i| i.0 == recurso).map_or(0, |i| i.1);
         // La mejor fertilidad de su zona real: la comparten todas sus Granjas.
         let fertilidad = self.fertilidad_de_zona(id)?;
         let mut a = self.estado.asentamientos.remove(&id)?;
@@ -309,6 +312,7 @@ impl Nucleo {
                 valor_guarnicion,
                 campamentos,
                 cupo_para_recuperar,
+                importado_24h: &importado_24h,
             };
             let r = f(&mut a.economia, &mut x);
             (r, (fuentes.contado, fuentes.agotados, fuentes.regenerados))

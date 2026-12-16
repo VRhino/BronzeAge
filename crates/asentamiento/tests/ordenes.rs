@@ -34,9 +34,10 @@ impl Fuentes for Veta {
     }
 }
 
-/// Un asentamiento rico para probar órdenes sin esperar a la economía.
+/// Un asentamiento rico para probar órdenes sin esperar a la economía, que comió entera la cesta de todos los niveles el minuto anterior.
 fn rico(r: &Reglas) -> Asentamiento {
     let mut a = Asentamiento::fundar(r, 0, &[], 3);
+    a.poblacion.cesta = r.poblacion.bienes.iter().filter(|b| b.aporte > 0).map(|b| (b.recurso, 1_000, UNO)).collect();
     for &rec in asentamiento::recurso::TODOS.iter() {
         a.almacen.ampliar(rec, 10_000_000);
         a.almacen.poner(rec, 5_000_000);
@@ -96,6 +97,7 @@ macro_rules! exterior {
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            importado_24h: &|_| 0,
         }
     };
 }
@@ -277,6 +279,25 @@ fn el_empuje_de_fundacion_dura_24_horas_desde_fundado_en_y_acelera_el_crecimient
 }
 
 #[test]
+fn con_solo_trigo_se_cobra_el_20_por_ciento_de_los_impuestos_salvo_en_el_empuje_de_fundacion() {
+    // Equilibrio_Arranque_Progresion §8.1: la misma plaza, el mismo minuto, dentro y fuera del empuje de fundación.
+    let r = Reglas::cargar();
+    let oro_del_minuto = |fundado_en: i64| {
+        let mut a = Asentamiento::fundar(&r, 0, &r.materiales_iniciales, r.viviendas_iniciales);
+        a.fundado_en = fundado_en;
+        a.auto_pausada = true;
+        a.poblacion.pesants = 10_000;
+        let (mut s, mut w) = (SitiosLibres, SinMundo);
+        let mut x = exterior!(&r, s, w);
+        let antes = a.almacen.cantidad(Recurso::Oro);
+        a.avanzar_minuto(MS_POR_MINUTO, &mut x);
+        a.almacen.cantidad(Recurso::Oro) - antes
+    };
+    let (dentro, fuera) = (oro_del_minuto(0), oro_del_minuto(-48 * 60 * MS_POR_MINUTO));
+    assert!(fuera > 0 && (dentro - 5 * fuera).abs() <= 5, "dentro {dentro}, fuera {fuera}");
+}
+
+#[test]
 fn mover_en_cola_intercambia_prioridades_con_el_vecino() {
     let r = Reglas::cargar();
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
@@ -402,7 +423,7 @@ fn el_ascenso_informa_todos_los_bloqueos_a_la_vez_y_la_insolvencia_es_solo_una_a
     let (mut a, mut s, mut w) = (Asentamiento::fundar(&r, 0, &[(Recurso::Madera, 50_000)], 3), SitiosLibres, SinMundo);
     let x = exterior!(&r, s, w);
     let b = a.bloqueos_de_ascenso(&r, false);
-    assert_eq!(b, vec![Bloqueo::FaltaPoblacion, Bloqueo::FaltanEdificios, Bloqueo::FaltaPueblo, Bloqueo::RecursosInsuficientes], "la insolvencia ya no bloquea (2026-11-10)");
+    assert_eq!(b, vec![Bloqueo::FaltaPoblacion, Bloqueo::FaltanEdificios, Bloqueo::FaltaPueblo, Bloqueo::SinCesta, Bloqueo::RecursosInsuficientes], "la insolvencia ya no bloquea (2026-11-10)");
     // Sin pueblo de cantera no hay ingreso de piedra para el nivel 2: es la advertencia, con lo que llega y lo que pide.
     let aviso = a.insolvencia_de_ascenso(0, &r, &x);
     let piedra = aviso.iter().find(|f| f.recurso == Recurso::Piedra).expect("advierte de la piedra");
@@ -464,6 +485,37 @@ fn del_nivel_4_se_sube_al_5_pagando_tambien_mil_de_vino_cerveza_y_los_dos_aceite
     assert_eq!(a.solicitar_ascenso(0, &r, false, &mut ev), Ok(()));
     assert_eq!(a.ascenso.map(|x| x.nivel_objetivo), Some(5));
     assert_eq!(bienes.map(|b| a.almacen.cantidad(b)), [4_000_000; 4], "cobra los 1.000 de cada bien");
+}
+
+#[test]
+fn subir_pide_comer_entera_la_cesta_del_nivel_el_minuto_anterior() {
+    // Equilibrio_Arranque_Progresion §9.2: 2 carne; 3 además pan y queso; 4 además vino y cerveza; 5 además los dos aceites. «Entera» es la cobertura sin castigo de orden.
+    use Recurso::*;
+    let r = Reglas::cargar();
+    let a = lista_para_el_nivel_5(&r);
+    let sin = |bien: Recurso, cobertura: i64| {
+        let mut b = lista_para_el_nivel_5(&r);
+        b.poblacion.cesta.iter_mut().filter(|c| c.0 == bien).for_each(|c| c.2 = cobertura);
+        b.bloqueos_de_ascenso(&r, false)
+    };
+    assert_eq!(a.bloqueos_de_ascenso(&r, false), vec![], "con la cesta entera sube");
+    for bien in [Vino, Cerveza, Aceite, AceiteSesamo] {
+        assert_eq!(sin(bien, UNO - 1), vec![Bloqueo::SinCesta], "al 5 pide {bien:?} entero");
+        assert_eq!(sin(bien, 0), vec![Bloqueo::SinCesta]);
+    }
+    // La carne, el pan y el queso también cuentan en el nivel 5; el castigo de orden y la subida piden lo mismo.
+    for bien in [Carne, Pan, Queso] {
+        assert_eq!(sin(bien, 500_000), vec![Bloqueo::SinCesta], "al 5 pide {bien:?} entero");
+    }
+    // Al 2 solo pide la carne.
+    let mut b = rico(&r);
+    b.poblacion.cesta = vec![(Carne, 1_000, UNO)];
+    assert!(r.orden.cesta_entera(2, &b.poblacion) && !r.orden.cesta_entera(3, &b.poblacion));
+    // Con una plaza que sí pide subir, el rechazo no cobra nada.
+    let mut c = lista_para_el_nivel_5(&r);
+    c.poblacion.cesta.clear();
+    assert_eq!(c.solicitar_ascenso(0, &r, false, &mut vec![]), Err(vec![Bloqueo::SinCesta]));
+    assert!(c.ascenso.is_none() && c.almacen.cantidad(Madera) == 5_000_000);
 }
 
 #[test]

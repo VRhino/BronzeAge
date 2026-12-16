@@ -75,6 +75,7 @@ fn con_ciudad<R>(re: &ReglasEconomia, urbe: &mut Urbe, f: impl FnOnce(&mut Exter
         valor_guarnicion: 0,
         campamentos: 0,
         cupo_para_recuperar: true,
+        importado_24h: &|_| 0,
     };
     f(&mut x)
 }

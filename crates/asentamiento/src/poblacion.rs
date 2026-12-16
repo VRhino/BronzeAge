@@ -32,6 +32,9 @@ pub struct Poblacion {
     /// Los últimos minutos de `(consumido exacto, necesidad)` en milésimas, del más viejo al más nuevo. Vacío es el historial neutro (cobertura 100 %): el de
     /// una plaza recién fundada o repoblada, que se llena con su primera comida.
     pub historial: Vec<(Mil, Mil)>,
+    /// La cesta del último minuto (Equilibrio_Arranque_Progresion §8.1, §9): de cada bien que suma a la saciedad y que se comió, `(bien, comido, cobertura)` con la cobertura en ppm (de 0 a `UNO`).
+    /// Un bien que no está es que no se comió. Alimenta los impuestos, el castigo de orden y la subida de nivel.
+    pub cesta: Vec<(Recurso, Mil, i64)>,
 }
 
 /// La política alimentaria de una plaza (Economia_Construccion §9.2). El orden es el de `POLITICAS_ALIMENTARIAS.politicas`.
@@ -107,6 +110,8 @@ pub struct Entorno {
     pub factor_nobleza: i64,
     /// `factorRecaudacion` de las políticas × ocupación (ppm).
     pub factor_recaudacion: i64,
+    /// La cesta del último minuto (ppm, de 0 a `UNO`): [`Poblacion::cesta_de_impuestos`].
+    pub cesta: i64,
     /// La población por debajo de la cual ya no muere nadie de hambre (0 si no hay suelo: la plaza tomada fija el suyo).
     pub suelo: i64,
     /// La plaza está en el empuje de fundación: sus pesants crecen a `tasa_pesants_empuje`.
@@ -192,7 +197,28 @@ pub fn repartir_entre_basicos<'a>(basicos: impl Iterator<Item = &'a BienDeConsum
 
 impl Poblacion {
     pub fn nueva(r: &ReglasPoblacion) -> Self {
-        Self { pesants: r.pesants_inicial / 1000, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: r.hambre.nutricion_inicial, recuperando: false, historial: vec![] }
+        Self { pesants: r.pesants_inicial / 1000, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: r.hambre.nutricion_inicial, recuperando: false, historial: vec![], cesta: vec![] }
+    }
+
+    /// La cobertura (ppm) con la que comió `recurso` el último minuto; 0 si no lo comió.
+    pub fn cobertura_de(&self, recurso: Recurso) -> i64 {
+        self.cesta.iter().find(|c| c.0 == recurso).map_or(0, |c| c.2)
+    }
+
+    /// La cesta de los impuestos (§8.1, ppm de 0 a `UNO`): Σ aporte × cobertura × rinde ÷ Σ aportes, con rinde 1 para la parte importada de otra Facción y `rinde_propio` para el resto.
+    /// La parte importada es `min(1, importado en 24 h ÷ lo que come en 24 h)`.
+    // shortcut: lo que come en 24 h se toma como lo del último minuto × los minutos de la ventana, y no la suma real; afinarlo si la comida cambia mucho dentro del día.
+    pub fn cesta_de_impuestos(&self, r: &ReglasPoblacion, importado_24h: &dyn Fn(Recurso) -> Mil) -> i64 {
+        let suma: i64 = self
+            .cesta
+            .iter()
+            .map(|&(recurso, comido, cobertura)| {
+                let aporte = r.bienes.iter().find(|b| b.recurso == recurso).map_or(0, |b| b.aporte);
+                let importada = razon(importado_24h(recurso), comido * r.minutos_de_cesta).min(UNO);
+                por(por(aporte, cobertura), r.rinde_propio + por(UNO - r.rinde_propio, importada))
+            })
+            .sum();
+        razon(suma, r.bienes.iter().map(|b| b.aporte).sum())
     }
 
     /// Total de habitantes.
@@ -277,6 +303,7 @@ impl Poblacion {
                 modificadores[clase] = por(modificadores[clase], UNO + por(toma.bien.modificador - UNO, toma.cobertura));
             }
         }
+        self.cesta = comida.tomas.iter().filter(|t| t.bien.aporte > 0 && t.comido > 0).map(|t| (t.bien.recurso, t.comido, t.cobertura)).collect();
         if self.total() == 0 {
             self.historial.clear();
         } else {
@@ -406,10 +433,11 @@ impl Poblacion {
         self.nobleza += acumular(&mut self.restos[2], por(inc_n, factor));
     }
 
-    /// Oro que recauda en un minuto (`recaudacionOro`): Σ habitantes de la clase × tasa de la clase × factor.
+    /// Oro que recauda en un minuto (`recaudacionOro`): Σ habitantes de la clase × tasa de la clase × factor × (`factorMinimo` + el resto × la cesta); en el empuje de fundación, sin el último.
     pub fn recaudacion_por_minuto(&self, r: &ReglasPoblacion, e: &Entorno) -> Mil {
         let base = por(self.pesants * 1000, r.impuesto_pesants) + por(self.artesanos * 1000, r.impuesto_artesanos) + por(self.nobleza * 1000, r.impuesto_nobleza);
-        por(por(base, e.factor_recaudacion), self.factor_recaudacion(&r.alimentaria, e.politica))
+        let impuestos = if e.empuje { UNO } else { r.impuesto_minimo + por(UNO - r.impuesto_minimo, e.cesta) };
+        por(por(por(base, e.factor_recaudacion), self.factor_recaudacion(&r.alimentaria, e.politica)), impuestos)
     }
 }
 
@@ -448,6 +476,7 @@ mod pruebas {
             factor_nobleza: UNO,
             factor_recaudacion: UNO,
             suelo: 0,
+            cesta: UNO,
             empuje: false,
         }
     }
@@ -458,7 +487,7 @@ mod pruebas {
     }
 
     fn con(pesants: i64, artesanos: i64, nobleza: i64, nutricion: Mil) -> Poblacion {
-        Poblacion { pesants, artesanos, nobleza, restos: [0; 3], nutricion, recuperando: false, historial: vec![] }
+        Poblacion { pesants, artesanos, nobleza, restos: [0; 3], nutricion, recuperando: false, historial: vec![], cesta: vec![] }
     }
 
     #[test]
@@ -676,15 +705,53 @@ mod pruebas {
     #[test]
     fn el_acompanamiento_come_su_parte_y_el_grueso_se_reparte_a_partes_iguales_entre_los_basicos() {
         let r = Reglas::cargar().poblacion;
-        // Con vino (2 por cada 10.000 habitantes y minuto, entre la saciedad 1,3) y 3 básicos de sobra: S = 1 + 0,3 (vino) + 0,15 (carne) + 0,15 (pan).
+        // Con vino (4 por cada 10.000 habitantes y minuto, entre la saciedad 1,6) y 3 básicos de sobra: S = 1 + 0,3 (vino) + 0,15 (carne) + 0,15 (pan).
         let p = con(10_000, 0, 0, 100_000);
         let mut a = con_de_sobra(&[Trigo, Carne, Pan, Vino]);
         let s = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).saciedad;
         assert_eq!(s, 1_600_000);
         let comido = |x| 10_000_000 - a.disponible(x);
-        assert_eq!(comido(Vino), razon(2_000, s));
+        assert_eq!(comido(Vino), razon(4_000, s));
         let grueso = razon(100_000, s) - comido(Vino);
         assert!([Trigo, Carne, Pan].iter().all(|&b| (comido(b) - grueso / 3).abs() <= 2), "un tercio del grueso cada uno: {grueso}");
+    }
+
+    #[test]
+    fn el_vino_la_cerveza_y_los_dos_aceites_se_comen_a_doble_en_plaza_llena() {
+        // Equilibrio_Arranque_Progresion §9.3, a plaza llena (techo de población del nivel). Nivel 5: 5,2 por minuto de cada uno, como dice el diseño. Nivel 4: 4,68 (24.000 × 0,0004 entre la
+        // saciedad 2,05); el diseño dice 1,6, que sale de la saciedad 3,05 del nivel 5 y del consumo de antes del ×2 (DUDA, en el informe).
+        let r = Reglas::cargar().poblacion;
+        for (habitantes, bienes, saciedad, por_minuto) in [(24_000, [Trigo, Carne, Pan, Queso, Vino, Cerveza].as_slice(), 2_050_000, 4_683), (40_000, &[Trigo, Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo], 3_050_000, 5_246)] {
+            let mut a = con_de_sobra(bienes);
+            let n = con(habitantes, 0, 0, 100_000).nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
+            assert_eq!(n.saciedad, saciedad);
+            let comido = |b| n.comido.iter().find(|c| c.0 == b).unwrap().1;
+            assert_eq!(comido(Vino), por_minuto, "{habitantes} habitantes");
+            assert!([Vino, Cerveza, Aceite, AceiteSesamo].iter().filter(|b| bienes.contains(b)).all(|&b| comido(b) == razon(por(habitantes * 1000, 400), saciedad)), "el doble de 0,0002 por cabeza y minuto");
+        }
+    }
+
+    #[test]
+    fn la_tabla_de_impuestos_del_diseno_sale_de_la_cesta_importada_o_propia_y_el_empuje_cobra_entero() {
+        // Equilibrio_Arranque_Progresion §8.1: % de la recaudación de hoy según lo que come la plaza, todo importado o todo propio.
+        let r = Reglas::cargar().poblacion;
+        let escalon = [&[][..], &[Carne, Pan, Queso], &[Vino, Cerveza], &[Aceite, AceiteSesamo]];
+        let mut cesta = vec![];
+        let (mut importados, mut propios) = (vec![], vec![]);
+        for bienes in escalon {
+            cesta.extend(bienes.iter().map(|&b| (b, 1_000, UNO)));
+            let p = Poblacion { cesta: cesta.clone(), ..con(1_000, 0, 0, 100_000) };
+            let pct = |importado: i64, empuje: bool| {
+                let e = Entorno { cesta: p.cesta_de_impuestos(&r, &|_| importado), empuje, ..entorno() };
+                let entera = p.recaudacion_por_minuto(&r, &Entorno { cesta: UNO, ..entorno() });
+                (p.recaudacion_por_minuto(&r, &e) * 200 + entera) / (2 * entera)
+            };
+            // Lo que come en 24 h es 1.000 × 1.440 de cada bien: todo importado es lo mismo; nada, todo propio.
+            importados.push(pct(1_000 * r.minutos_de_cesta, false));
+            propios.push(pct(0, false));
+            assert_eq!(pct(0, true), 100, "en el empuje de fundación se cobra entero");
+        }
+        assert_eq!((importados, propios), (vec![20, 38, 61, 100], vec![20, 29, 41, 60]));
     }
 
     #[test]
@@ -706,11 +773,11 @@ mod pruebas {
     #[test]
     fn una_cobertura_a_medias_da_medio_aporte_y_medio_salto_de_crecimiento() {
         let r = Reglas::cargar().poblacion;
-        // La nobleza pide vino a 2 por 10.000 habitantes y minuto entre la saciedad; hay solo 1 de vino en el almacén: cobertura = 1 / (2 / S), y S = 1 + 0,3 × cobertura (punto fijo).
+        // La nobleza pide vino a 4 por 10.000 habitantes y minuto entre la saciedad; hay solo 2 de vino en el almacén: cobertura = 2 / (4 / S), y S = 1 + 0,3 × cobertura (punto fijo).
         let mut p = con(0, 0, 10_000, 100_000);
-        let mut a = con_bienes(&[(Trigo, 10_000_000), (Vino, 1_000)]);
+        let mut a = con_bienes(&[(Trigo, 10_000_000), (Vino, 2_000)]);
         let Nutrido { modificadores: m, saciedad: s, .. } = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
-        let cobertura = razon(1_000, razon(2_000, s));
+        let cobertura = razon(2_000, razon(4_000, s));
         assert!((500_000..700_000).contains(&cobertura), "algo más de la mitad, porque la saciedad baja la parte: {cobertura}");
         assert!((s - (UNO + por(300_000, cobertura))).abs() <= 2, "la saciedad es el punto fijo: {s}");
         assert!((m[2] - (UNO + por(500_000, cobertura))).abs() <= 2, "vino ×1,5 con su cobertura: {}", m[2]);

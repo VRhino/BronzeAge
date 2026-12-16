@@ -138,6 +138,8 @@ pub struct Exterior<'a> {
     /// Una plaza degradada (operativo bajo el alcanzado) puede recuperar el nivel siguiente: su Facción tiene cupo libre en él (`CUPO_NIVEL_ASENTAMIENTO`, que conoce quien
     /// conoce la Facción). Sin cupo se queda degradada hasta que lo haya (2026-11-04, decisión del autor). Sin degradar no se mira.
     pub cupo_para_recuperar: bool,
+    /// Lo que ha llegado a la plaza de cada bien desde otras Facciones en las últimas 24 h (milésimas): la cesta importada de los impuestos (Equilibrio_Arranque_Progresion §8.1).
+    pub importado_24h: &'a dyn Fn(Recurso) -> Mil,
 }
 
 /// Lo que el reclutamiento de tropa mira de una plaza (ver [`Asentamiento::resumen_de_reclutamiento`]).
@@ -508,6 +510,7 @@ impl Asentamiento {
             factor_recaudacion: por(self.politicas.factor(pol, "factorRecaudacion"), x.recaudacion_extra),
             suelo: 0,
             empuje: false,
+            cesta: self.poblacion.cesta_de_impuestos(&r.poblacion, x.importado_24h),
         }
     }
 
@@ -597,10 +600,12 @@ impl Asentamiento {
         }
 
         // 2. Comida y hambre, crecimiento y recaudación.
-        let entorno = Entorno { empuje: self.en_empuje(r, t), ..self.entorno_poblacion(r, x) };
+        let mut entorno = Entorno { empuje: self.en_empuje(r, t), ..self.entorno_poblacion(r, x) };
         let mut sucesos = vec![];
         x.nutrido = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
         self.poblacion.crecer(&r.poblacion, &entorno, x.nutrido.modificadores, &mut sucesos);
+        // Los impuestos miran lo que comió la plaza este minuto, no el anterior.
+        entorno.cesta = self.poblacion.cesta_de_impuestos(&r.poblacion, x.importado_24h);
         self.almacen.producir(Recurso::Oro, self.poblacion.recaudacion_por_minuto(&r.poblacion, &entorno));
         for s in sucesos {
             ev.push(match s {

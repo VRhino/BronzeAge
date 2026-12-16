@@ -35,6 +35,12 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   "abundanciaMinutos": 1440,
   "guarnicionMaximo": 30,
   "guarnicionRequerida": [0, 45, 90, 180, 270],
+  "cesta": [
+    { "nivel": 2, "bienes": ["carne"], "puntos": -10 },
+    { "nivel": 3, "bienes": ["pan", "queso"], "puntos": -7.5 },
+    { "nivel": 4, "bienes": ["vino", "cerveza"], "puntos": -10 },
+    { "nivel": 5, "bienes": ["aceite", "aceiteSesamo"], "puntos": -15 }
+  ],
   "conquista": { "minimo": -40, "maximo": 30 },
   "fundacionales": { "cantidad": 3, "nivel": 1, "radio": 0.6 },
   "descontento": {

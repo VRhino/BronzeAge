@@ -89,6 +89,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `ascenso.falta_poblacion` | `ASCENSO_FALTA_POBLACION` | — |
 | `ascenso.faltan_edificios` | `ASCENSO_FALTAN_EDIFICIOS` | — |
 | `ascenso.falta_aldea` | `ASCENSO_FALTA_ALDEA` | — |
+| `ascenso.sin_cesta` | `ASCENSO_SIN_CESTA` | — |
 | `ascenso.sin_cupo_de_faccion` | `ASCENSO_SIN_CUPO_DE_FACCION` | — |
 | `ascenso.recursos_insuficientes` | `ASCENSO_RECURSOS_INSUFICIENTES` | — |
 
