@@ -236,6 +236,17 @@ fn ficha(d: &Datos, f: &Ficha, completa: bool) -> pb::FichaMercenario {
     }
 }
 
+/// Un mercenario del Séquito de un miembro de grupo, para la tira del grupo: nombre, nivel y rango (0 sin ficha). `None` si el héroe ya no existe.
+pub(super) fn del_miembro(n: &Nucleo, m: u64) -> Option<pb::MercenarioDelMiembro> {
+    let h = n.heroe(m)?;
+    Some(pb::MercenarioDelMiembro {
+        heroe_id: ids::heroe(m),
+        nombre: super::propios::nombre_de_heroe(n, m),
+        nivel: h.heroe.nivel,
+        rango: n.estado().contratos.fichas.get(&m).map_or(0, |f| u32::from(f.rango)),
+    })
+}
+
 /// Lo que un héroe lleva de mercenario, en un `Heroe` con solo esos campos para completarlo con `..`: la marca (`contratado`) y la ficha, si la tiene (nace al primer ofrecimiento); y, si es
 /// el héroe `propio` (`HEROE` y `ADMIN`) y no el público de la `VISTA`, su contrato y la ficha entera.
 pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
