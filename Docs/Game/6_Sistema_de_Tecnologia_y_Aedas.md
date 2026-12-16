@@ -183,6 +183,7 @@ Las escalas, las defensas de campaña y el equipo de asedio de Carpintería 2 no
 | `infanteria_profesional` | epílektoi, Inmortales | 1 × N batallas ganadas por el bando que empezó con menos soldados | `ejercito_permanente` + Barracón 3 en una plaza de nivel 4 |
 | `hostigadores_profesionales` | peltastas de Ifícrates | 2 × N escuadrones de escalón 4 o 5 destruidos, de cualquier bando | `pantalla_escaramuzadores` + Galería 3 |
 | `carga_caballeria` | caballería tesalia, caballería noble persa | 1 × N batallas a campo abierto ganadas con caballería | `caballeria_organizada` + Caballerizas 3 |
+| `camino_real` | el Palacio puede subir al nivel 3 (2026-12-16) | 40.000 × N unidades de mercancía que acuña el comercio entre Facciones, contadas solo desde el inicio de la Era IV (lo que el flujo neto semanal no acuña no cuenta, Doc 3.5) | Mercado 3 en una plaza de nivel 4 |
 
 **Era V — Hegemonía macedónica** (desde el 2026-11-12)
 
