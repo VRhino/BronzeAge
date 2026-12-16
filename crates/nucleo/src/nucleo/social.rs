@@ -31,8 +31,7 @@ impl Nucleo {
     // shortcut: solo se encuentra al que eligió nombre al crearse (no al «Héroe N» de por defecto), y se recorre la tabla entera; con un índice por nombre si pesa.
     fn heroe_social(&self, nombre: &str) -> Result<u64, Respuesta> {
         let v = self.estado.version;
-        let buscado = nombre.trim().to_lowercase();
-        let id = self.estado.militar.nombres.iter().find(|(_, n)| n.to_lowercase() == buscado).map(|(&id, _)| id);
+        let id = self.estado.militar.heroe_por_nombre(nombre.trim());
         let id = id.ok_or_else(|| Respuesta::rechazo(rechazos::SOCIAL_HEROE_DESCONOCIDO, format!("no hay ningún héroe llamado «{}»", nombre.trim()), v))?;
         self.exigir_de_jugador(id)?;
         Ok(id)
