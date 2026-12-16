@@ -41,6 +41,11 @@ fn heroe(n: &mut Nucleo, nombre: &str, campamento: u32) -> u64 {
     mc::ok(n, &cuenta.clone(), Comando::CrearHeroe { cuenta, campamento, controlador: Controlador::Humano, nombre: Some(nombre.into()), clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0]
 }
 
+/// El héroe sale de su campamento con su columna, que queda a la puerta, en el mapa (dentro del campamento no tiene región, sino el canal de dentro).
+fn fuera(n: &mut Nucleo, cuenta: &str, heroe: u64, campamento: u32) {
+    mc::ok(n, cuenta, Comando::SalirDelCampamento { campamento, heroe, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
+}
+
 /// El servidor real con el actor del núcleo y la centralita del chat sin límites.
 struct Banco {
     srv: Servidor,
@@ -166,18 +171,23 @@ impl J {
 async fn dos_en_la_misma_region_se_oyen_y_uno_de_otra_no_y_dentro_de_una_plaza_se_oye_la_plaza() {
     let m = con_mundo!();
     let mut n = mc::nucleo(m);
-    let (ana, _beto) = (heroe(&mut n, "Ana", REGION_8[0]), heroe(&mut n, "Beto", REGION_8[1]));
-    let (cris, _dani) = (heroe(&mut n, "Cris", REGION_4), heroe(&mut n, "Dani", REGION_3));
+    // Eva, Beto y Dani salen al mapa; Ana y Cris se quedan dentro de su campamento (sin región) hasta entrar en la plaza.
+    let (ana, beto, eva) = (heroe(&mut n, "Ana", REGION_8[0]), heroe(&mut n, "Beto", REGION_8[1]), heroe(&mut n, "Eva", REGION_8[0]));
+    let (cris, dani) = (heroe(&mut n, "Cris", REGION_4), heroe(&mut n, "Dani", REGION_3));
+    for (cuenta, h, c) in [("eva", eva, REGION_8[0]), ("beto", beto, REGION_8[1]), ("dani", dani, REGION_3)] {
+        fuera(&mut n, cuenta, h, c);
+    }
     let sitio = sitio_rico(&n, &m.0, 2, 1);
     let plaza = fundar(&mut n, "fundador", 1, sitio);
     let mut b = arrancar(n).await;
     let (mut ana_c, mut beto_c, mut cris_c, mut dani_c) = (b.jugador("Ana").await, b.jugador("Beto").await, b.jugador("Cris").await, b.jugador("Dani").await);
+    let mut eva_c = b.jugador("Eva").await;
 
-    // La región: Ana y Beto (8) se oyen; Cris (4) y Dani (3), no.
-    ana_c.hablar(CanalChat::CanalRegion, "uno").await;
-    assert_eq!(ana_c.oye().await, ["uno"]);
+    // La región: Eva y Beto (8) se oyen; Dani (3), no; ni Ana ni Cris, dentro de un campamento.
+    eva_c.hablar(CanalChat::CanalRegion, "uno").await;
+    assert_eq!(eva_c.oye().await, ["uno"]);
     assert_eq!(beto_c.oye().await, ["uno"]);
-    assert_eq!((cris_c.oye().await, dani_c.oye().await), (vec![], vec![]));
+    assert_eq!((ana_c.oye().await, cris_c.oye().await, dani_c.oye().await), (vec![], vec![], vec![]));
 
     // Ana y Cris entran en la plaza: dejan de tener la región (Ana no puede hablar en ella) y tienen la plaza, que Beto (en el mapa) no oye.
     for (k, h) in [ana, cris].into_iter().enumerate() {
@@ -194,15 +204,41 @@ async fn dos_en_la_misma_region_se_oyen_y_uno_de_otra_no_y_dentro_de_una_plaza_s
     b.parar().await;
 }
 
+/// Dentro de un campamento de mercenarios (también un pueblo o una avanzada) se habla por el canal de dentro, que es de ese sitio, y no por la región (Víctor 2026-12-16).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn dentro_de_un_campamento_se_oye_el_campamento_y_no_la_region() {
+    let m = con_mundo!();
+    let mut n = mc::nucleo(m);
+    let (_eli, _fede) = (heroe(&mut n, "Eli", REGION_4), heroe(&mut n, "Fede", REGION_4));
+    let gus = heroe(&mut n, "Gus", REGION_4);
+    let _hugo = heroe(&mut n, "Hugo", REGION_8[0]);
+    // Gus, a la puerta del mismo campamento: en el mapa, en su región
+    fuera(&mut n, "gus", gus, REGION_4);
+    let mut b = arrancar(n).await;
+    let (mut eli_c, mut fede_c, mut gus_c, mut hugo_c) = (b.jugador("Eli").await, b.jugador("Fede").await, b.jugador("Gus").await, b.jugador("Hugo").await);
+
+    eli_c.hablar(CanalChat::CanalPlaza, "dentro").await;
+    assert_eq!((eli_c.oye().await, fede_c.oye().await), (vec!["dentro".to_owned()], vec!["dentro".to_owned()]));
+    // ni quien está fuera, a la puerta, ni quien está dentro de otro campamento
+    assert_eq!((gus_c.oye().await, hugo_c.oye().await), (vec![], vec![]));
+    eli_c.hablar(CanalChat::CanalRegion, "fuera").await;
+    assert_eq!(eli_c.rechazos().await, ["chat.sin_canal"]);
+    gus_c.hablar(CanalChat::CanalRegion, "region").await;
+    assert_eq!((eli_c.oye().await, fede_c.oye().await, gus_c.oye().await), (vec![], vec![], vec!["region".to_owned()]));
+    b.parar().await;
+}
+
 // ───────────────────────────── La región de quien anda ─────────────────────────────
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn la_region_de_una_columna_que_anda_se_pone_al_dia_sin_tocar_al_heroe() {
     let m = con_mundo!();
     let mut n = mc::nucleo(m);
-    let (ana, _beto) = (heroe(&mut n, "Ana", REGION_8[0]), heroe(&mut n, "Beto", REGION_8[1]));
-    let _cris = heroe(&mut n, "Cris", REGION_4);
-    mc::ok(&mut n, "ana", Comando::SalirDelCampamento { campamento: REGION_8[0], heroe: ana, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
+    let (ana, beto) = (heroe(&mut n, "Ana", REGION_8[0]), heroe(&mut n, "Beto", REGION_8[1]));
+    let cris = heroe(&mut n, "Cris", REGION_4);
+    for (cuenta, h, c) in [("ana", ana, REGION_8[0]), ("beto", beto, REGION_8[1]), ("cris", cris, REGION_4)] {
+        fuera(&mut n, cuenta, h, c);
+    }
     let columna = n.heroe(ana).and_then(|h| h.columna).expect("sale con su columna");
     let destino = campamento(&m.0, REGION_4 as usize);
     mc::ok(&mut n, "ana", Comando::MarcharA { ejercito: columna, destino });
