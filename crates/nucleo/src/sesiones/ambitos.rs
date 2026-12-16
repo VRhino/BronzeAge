@@ -212,9 +212,10 @@ pub(super) fn derechos(n: &Nucleo, s: &Sesion) -> BTreeSet<Ambito> {
     // (duda 3 del plan de los mercenarios, Mercenarios_Por_Contrato §10).
     let faccion = h.faccion.filter(|_| n.estado().politica.facciones.marca_de(h.heroe.id).is_none());
     d.extend(faccion.map(Ambito::Faccion));
-    // La vista es de su Facción o, sin bandera, la suya (su niebla personal).
+    // La vista es de su Facción o, sin bandera, la suya (su niebla personal); con grupo, además la de las columnas de sus compañeros.
     if s.vista.is_some() {
-        d.insert(Ambito::Vista(faccion.map_or(Perspectiva::Heroe(h.heroe.id), Perspectiva::Faccion)));
+        let en_grupo = n.estado().grupos.de_heroe(h.heroe.id).is_some();
+        d.insert(Ambito::Vista(if en_grupo { Perspectiva::Grupo { faccion, heroe: h.heroe.id } } else { faccion.map_or(Perspectiva::Heroe(h.heroe.id), Perspectiva::Faccion) }));
     }
     match h.heroe.presencia.ubicacion {
         Ubicacion::Asentamiento(a) if n.estado().asentamientos.get(&u64::from(a)).is_some_and(|p| Some(p.faccion) == h.faccion) => {

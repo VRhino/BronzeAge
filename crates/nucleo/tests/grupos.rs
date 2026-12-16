@@ -4,11 +4,13 @@
 mod comun;
 
 use base::Instante;
-use comun::real::M;
+use comun::real::{campamento, en_tierra, fundable_cerca, fundar, M};
 use contrato::v1 as pb;
+use militar::columna::Politica;
 use militar::heroe::Controlador;
 use nucleo::proyeccion::ambito::Ambito;
 use nucleo::proyeccion::propios::{proyectar, Espectador};
+use nucleo::proyeccion::vista::{Mirada, Perspectiva};
 use nucleo::proyeccion::{audiencia, ids};
 use nucleo::{rechazos, Ajustes, Arranque, Clase, Comando, Estado, Nucleo, Peticion, Reglas, Resultado, Respuesta};
 use pb::entidad::Cuerpo;
@@ -285,4 +287,61 @@ fn la_foto_guarda_y_recupera_los_grupos_con_sus_invitaciones() {
     let bytes = e.n.estado().serializar();
     let leido = Estado::deserializar(&bytes, &e.n.estado().reglas, &e.n.estado().mundo_hash).unwrap();
     assert_eq!(leido.grupos, guardado);
+}
+
+/// Ana (F1) y Beto (F2) en un grupo, cada uno en su columna: la de Beto, lejos de la de Ana, junto a una plaza de F3 y una columna de F3; una plaza de F2 lejos de todo. Devuelve el núcleo, los
+/// héroes, esa plaza de F3, su columna y la plaza de F2.
+fn con_columnas_lejos(m: &M) -> (E, u64, u64, u64, u64, u64) {
+    let mut e = E::nuevo(m);
+    let (a, b) = (e.heroe("Ana"), e.heroe("Beto"));
+    let t = e.n.ahora();
+    for (h, f) in [(a, 1), (b, 2)] {
+        e.n.aplicar_en(t, Peticion::nueva("admin", &format!("f{h}"), Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(f) }).de_admin());
+    }
+    let c0 = campamento(&m.0, 0);
+    let p3 = fundable_cerca(&e.n, c0, 120_000, 0, 3);
+    let plaza3 = fundar(&mut e.n, "f3", 3, p3);
+    let p2 = fundable_cerca(&e.n, c0, 260_000, 0, 2);
+    let plaza2 = fundar(&mut e.n, "f2", 2, p2);
+    let salida = |h| Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None };
+    e.ok("Ana", salida(a));
+    let col_b = e.ok("Beto", salida(b)).creadas[0];
+    e.grupo(("Ana", a), &[("Beto", b)]);
+    let destino = en_tierra(&m.0, p3, 12_000, 0);
+    e.ok("Beto", Comando::MarcharA { ejercito: col_b, destino });
+    let fin = e.n.ejercito(col_b).unwrap().plan.fin().expect("marcha");
+    e.n.avanzar_hasta(fin);
+    let col_f3 = e.n.crear_ejercito(e.n.ahora(), "nora", 3, en_tierra(&m.0, destino, 0, 4_000), 500, 100_000).unwrap();
+    (e, a, b, plaza3, col_f3, plaza2)
+}
+
+fn lo_que_ve(n: &Nucleo, h: u64, p: Perspectiva) -> std::collections::BTreeSet<(i32, u64)> {
+    let rect = vision::Rect { min: base::Punto::new(0, 0), max: base::Punto::new(2_667_000, 2_000_000) };
+    Mirada::de(n, p).contenido(Some(h), rect, &Default::default()).into_iter().map(|x| x.clave).collect()
+}
+
+#[test]
+fn el_grupo_ve_por_la_columna_del_companero_y_al_salir_deja_de_verla() {
+    let m = con_mundo!();
+    let (mut e, a, b, plaza3, col_f3, plaza2) = con_columnas_lejos(m);
+    let plaza = |id: u64| (pb::TipoEntidad::Asentamiento as i32, id);
+    let columna = |id: u64| (pb::TipoEntidad::Ejercito as i32, id);
+    let con_grupo = Perspectiva::Grupo { faccion: Some(1), heroe: a };
+    let vista = lo_que_ve(&e.n, a, con_grupo);
+    assert!(vista.contains(&plaza(plaza3)) && vista.contains(&columna(col_f3)), "ve lo que rodea a la columna de Beto: {vista:?}");
+    assert!(!vista.contains(&plaza(plaza2)), "no ve las plazas de la Facción de Beto");
+    let sin = lo_que_ve(&e.n, a, Perspectiva::Faccion(1));
+    assert!(!sin.contains(&plaza(plaza3)) && !sin.contains(&columna(col_f3)), "sin grupo, lo de siempre: {sin:?}");
+    // Beto, por su Facción, sigue viendo su plaza.
+    assert!(lo_que_ve(&e.n, b, Perspectiva::Grupo { faccion: Some(2), heroe: b }).contains(&plaza(plaza2)));
+    // Lo visto por Beto no queda en la memoria de la Facción de Ana: ni la ficha de la plaza de F3 ni su celda explorada.
+    let mem = &e.n.estado().memoria;
+    let p3 = e.n.estado().asentamientos[&plaza3].posicion;
+    assert!(mem.fichas.get(&1).is_none_or(|f| !f.contains_key(&nucleo::memoria::Sitio::Plaza(plaza3))), "sin ficha");
+    assert!(!mem.exploracion.get(&1).is_some_and(|x| x.explorado_en(p3)), "sin exploración");
+    assert!(mem.fichas[&2].contains_key(&nucleo::memoria::Sitio::Plaza(plaza3)), "Beto sí la recuerda: la prueba ve algo que recordar");
+    // Al salir Beto del grupo, Ana deja de verlo.
+    e.ok("Beto", Comando::SalirDelGrupo { heroe: b });
+    let fuera = lo_que_ve(&e.n, a, con_grupo);
+    assert!(!fuera.contains(&plaza(plaza3)) && !fuera.contains(&columna(col_f3)), "{fuera:?}");
 }
