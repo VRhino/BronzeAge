@@ -78,8 +78,7 @@ pub fn bonus_por_distancia(r: &ReglasComision, distancia_recta: Mil) -> i64 {
 /// Lo que hace falta saber de una entrega para cobrar su comisión.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContextoComision {
-    /// Origen y destino son el mismo asentamiento: llevarse la carga a uno mismo no es comerciar.
-    pub mismo_asentamiento: bool,
+    /// Solo acuña el comercio entre Facciones distintas (Equilibrio_Arranque_Progresion §8.2): llevarse la carga a uno mismo tampoco.
     pub misma_faccion: bool,
     /// Producto de `factorComisionExterna` en las políticas activas del destino (ppm; `UNO` si no hay).
     pub factor_comision_externa: i64,
@@ -87,14 +86,24 @@ pub struct ContextoComision {
     pub distancia_recta: Mil,
 }
 
-/// Comisión de una entrega de trueque o de caravana (§3.3): `valor × tasa × bonus`, 0 si origen y destino son el mismo asentamiento.
+/// Comisión de una entrega de trueque o de caravana (§3.3): `valor × tasaExterna × bonus`, 0 dentro de una misma Facción.
 /// Se **acuña** (se suma al destino, topada por su capacidad de oro; no se resta de nadie).
 pub fn comision_de_entrega(r: &ReglasComision, valor_total: Mil, c: &ContextoComision) -> Mil {
-    if c.mismo_asentamiento || valor_total <= 0 {
+    if c.misma_faccion {
         return 0;
     }
+    acunado_externo(r, valor_total, c.factor_comision_externa, Some(c.distancia_recta))
+}
+
+/// Lo que se acuña por `valor_total` (a precio de referencia) movido entre Facciones: `valor × tasaExterna × factor de las políticas × bonus`. Sin distancia
+/// (`None`, el mostrador en persona) no hay bonus.
+pub fn acunado_externo(r: &ReglasComision, valor_total: Mil, factor_comision_externa: i64, distancia_recta: Option<Mil>) -> Mil {
+    if valor_total <= 0 {
+        return 0;
+    }
+    let bonus = distancia_recta.map_or(UNO, |d| bonus_por_distancia(r, d));
     // Un solo redondeo para toda la cadena de factores.
-    let p = valor_total as i128 * tasa(r, c.misma_faccion, c.factor_comision_externa) as i128 * bonus_por_distancia(r, c.distancia_recta) as i128;
+    let p = valor_total as i128 * tasa(r, false, factor_comision_externa) as i128 * bonus as i128;
     let d = UNO as i128 * UNO as i128;
     ((p + d / 2) / d) as Mil
 }
@@ -207,21 +216,24 @@ mod pruebas {
     #[test]
     fn comision_de_los_ejemplos_del_documento() {
         let c = Reglas::cargar().comision;
-        let ctx = |misma, dist| ContextoComision { mismo_asentamiento: false, misma_faccion: misma, factor_comision_externa: UNO, distancia_recta: dist };
-        // 1000 de oro de valor, misma Facción, distancia máxima: 3 % × 1,5 = 4,5 % → 45.
-        assert_eq!(comision_de_entrega(&c, 1_000_000, &ctx(true, 120_000)), 45_000);
+        let ctx = |misma, dist| ContextoComision { misma_faccion: misma, factor_comision_externa: UNO, distancia_recta: dist };
+        // 1000 de oro de valor, misma Facción: no se acuña nada, ni a distancia máxima.
+        assert_eq!(comision_de_entrega(&c, 1_000_000, &ctx(true, 120_000)), 0);
         // Externa: 8 % × 1,5 = 12 % → 120.
         assert_eq!(comision_de_entrega(&c, 1_000_000, &ctx(false, 999_000)), 120_000);
-        // Mitad de la distancia: bonus ×1,25 → 3 % × 1,25 = 3,75 %.
-        assert_eq!(comision_de_entrega(&c, 1_000_000, &ctx(true, 60_000)), 37_500);
+        // Mitad de la distancia: bonus ×1,25 → 8 % × 1,25 = 10 %.
+        assert_eq!(comision_de_entrega(&c, 1_000_000, &ctx(false, 60_000)), 100_000);
+        // Sin distancia (el mostrador en persona) no hay bonus; con las políticas del destino (Comercio Abierto ×0,6) baja.
+        assert_eq!(acunado_externo(&c, 1_000_000, UNO, None), 80_000);
+        assert_eq!(acunado_externo(&c, 1_000_000, 600_000, None), 48_000);
     }
 
     #[test]
-    fn llevarse_la_carga_a_uno_mismo_o_el_oro_no_acuna() {
+    fn el_oro_o_dentro_de_la_misma_faccion_no_acuna() {
         let c = Reglas::cargar().comision;
-        let mismo = ContextoComision { mismo_asentamiento: true, misma_faccion: true, factor_comision_externa: UNO, distancia_recta: 0 };
+        let mismo = ContextoComision { misma_faccion: true, factor_comision_externa: UNO, distancia_recta: 0 };
         assert_eq!(comision_de_entrega(&c, 1_000_000, &mismo), 0);
-        let otro = ContextoComision { mismo_asentamiento: false, ..mismo };
+        let otro = ContextoComision { misma_faccion: false, ..mismo };
         assert_eq!(comision_de_entrega(&c, 0, &otro), 0, "un trueque de oro por oro vale 0 y no acuña nada");
     }
 

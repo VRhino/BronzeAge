@@ -1,4 +1,4 @@
-//! Los 36 contadores de los logros del servidor (TA §2.1) y de qué vía sale cada uno. Decisión técnica 3 del plan: **se cuentan en origen**, tipados,
+//! Los 37 contadores de los logros del servidor (TA §2.1) y de qué vía sale cada uno. Decisión técnica 3 del plan: **se cuentan en origen**, tipados,
 //! sin reparsear los hechos de la versión; el núcleo llama a estas funciones donde ocurre el hecho (6B) y suma el [`Delta`] con
 //! [`crate::EstadoTecnologia::aplicar`]. Las vías de un solo contador (la caravana capturada o interceptada, el campamento de bandidos destruido, el
 //! animal comprado, el encuentro en campo abierto) son `Delta::uno`; las de varios tienen su función.
@@ -17,6 +17,7 @@
 //! | `batallas.conTresHeroes`, `.ganadasEnInferioridad`, `.campoAbiertoConCaballeria`, `.armasCombinadas`, `.contraCoalicion`, `.conRey`, `.campoAbiertoConCaballeriaElite`, `escuadras.eliteDestruidas` | [`de_batalla`], con un [`ResumenBatalla`] |
 //! | `persecuciones.deCaballeria` | [`persecucion`], con el bando atacante |
 //! | `escuadras.veteranas` | la experiencia de la escuadra (lo cuenta el núcleo) |
+//! | `comercio.entreFacciones` | la mercancía que acuña entre Facciones distintas (lo cuenta el núcleo, desde que empieza la Era de su logro) |
 
 use crate::FaccionId;
 use asentamiento::{Recurso, Tipo};
@@ -55,6 +56,8 @@ contadores! {
     BatallasCampoAbiertoConCaballeria = "batallas.campoAbiertoConCaballeria", BatallasArmasCombinadas = "batallas.armasCombinadas",
     BatallasContraCoalicion = "batallas.contraCoalicion", BatallasConRey = "batallas.conRey", PersecucionesDeCaballeria = "persecuciones.deCaballeria",
     BatallasCampoAbiertoConCaballeriaElite = "batallas.campoAbiertoConCaballeriaElite", FabricadoArmaHierroCalidad = "fabricado.armaHierroCalidad",
+    // Era IV (Equilibrio_Arranque_Progresion §9.3).
+    ComercioEntreFacciones = "comercio.entreFacciones",
 }
 
 impl Contador {
@@ -305,8 +308,8 @@ mod pruebas {
     }
 
     #[test]
-    fn los_nombres_son_los_del_ts_y_hay_36() {
-        assert_eq!(Contador::TODOS.len(), 36);
+    fn los_nombres_son_los_del_ts_y_hay_37() {
+        assert_eq!(Contador::TODOS.len(), 37);
         for (i, c) in Contador::TODOS.into_iter().enumerate() {
             assert_eq!(c.indice(), i);
             assert_eq!(Contador::desde_nombre(c.nombre()), Some(c));

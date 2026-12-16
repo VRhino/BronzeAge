@@ -3,8 +3,10 @@
 //! (`codec_comercio`). Las reglas puras viven en el crate `comercio`; aquí solo está lo que el núcleo guarda y las claves con las que sus
 //! eventos se invalidan en la cola.
 
+use asentamiento::Recurso;
 use base::{Instante, Mil, Punto};
 use comercio::caravana::{Caravana, Carro, TipoCaravana};
+use comercio::flujo::Cuenta;
 use comercio::Carga;
 use comercio::mercenarios::{MercadoMercenario, StockCampamento};
 use comercio::orden_mercado::LibroOrdenes;
@@ -157,6 +159,10 @@ pub struct EstadoComercio {
     pub llamadas: BTreeMap<u64, Llamada>,
     /// Las caravanas perdidas de cada plaza de origen en las últimas [`VIDA_PERDIDA`], de la más vieja a la más nueva (BAN82). Se podan al apuntar otra.
     pub perdidas: BTreeMap<u64, Vec<CaravanaPerdida>>,
+    /// El flujo neto de cada pareja de Facciones (la menor primero) y bien: lo neto que ha ido de la menor a la mayor (Equilibrio_Arranque_Progresion §8.2). Se borra solo a su vida.
+    pub flujo: BTreeMap<(u32, u32, Recurso), Cuenta>,
+    /// Lo que ha llegado a cada plaza de un bien de la cesta desde otras Facciones (§8.1). Se borra solo a su vida.
+    pub importado: BTreeMap<(u64, Recurso), Cuenta>,
     pub siguiente_acuerdo: AcuerdoId,
     pub siguiente_orden: OrdenId,
     pub siguiente_caravana: CaravanaId,
@@ -177,6 +183,8 @@ impl Default for EstadoComercio {
             carros_libres: BTreeMap::new(),
             llamadas: BTreeMap::new(),
             perdidas: BTreeMap::new(),
+            flujo: BTreeMap::new(),
+            importado: BTreeMap::new(),
             siguiente_acuerdo: 1,
             siguiente_orden: 1,
             siguiente_caravana: 1,

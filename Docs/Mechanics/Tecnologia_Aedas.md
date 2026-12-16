@@ -1152,6 +1152,22 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
       }
     ]
   },
+  "camino_real": {
+    "nombre": "Camino Real",
+    "era": "profesionalizacion_imperial",
+    "logro": {
+      "contador": "comercio.entreFacciones",
+      "porPlaza": 40000
+    },
+    "hito": [
+      {
+        "tipo": "edificioEnPlazaDeNivel",
+        "edificio": "mercado",
+        "nivelInterno": 3,
+        "nivelPlaza": 4
+      }
+    ]
+  },
   "reforma_macedonica": {
     "nombre": "Reforma macedónica",
     "era": "hegemonia_macedonica",
@@ -2037,6 +2053,36 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
       {
         "hecho": "conquista",
         "cantidad": 1
+      }
+    ]
+  },
+  "camino_real": {
+    "nombre": "Canto de la ruta del rey",
+    "capitulos": [
+      {
+        "hecho": "obra",
+        "cantidad": 1,
+        "edificio": "mercado"
+      },
+      {
+        "hecho": "caravana",
+        "cantidad": 3
+      },
+      {
+        "hecho": "adopcion",
+        "cantidad": 1
+      },
+      {
+        "hecho": "caravana",
+        "cantidad": 3
+      },
+      {
+        "hecho": "ascenso",
+        "cantidad": 1
+      },
+      {
+        "hecho": "caravana",
+        "cantidad": 2
       }
     ]
   },

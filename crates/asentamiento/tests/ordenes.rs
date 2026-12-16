@@ -247,6 +247,21 @@ fn la_granja_de_la_fundacion_no_sube_de_nivel() {
 }
 
 #[test]
+fn el_palacio_no_sube_al_nivel_3_sin_camino_real() {
+    // Equilibrio_Arranque_Progresion §9.3: la mejora a 3 pide la tecnología Camino Real.
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    (a.nivel, a.medidor.nivel_actual) = (4, 4);
+    let mut palacio = Edificio::nuevo(500, Tipo::Palacio, Estado::Activo);
+    palacio.nivel_interno = 2;
+    a.edificios.push(palacio);
+    let mut x = exterior!(&r, s, w);
+    assert_eq!(a.mejorar_ahora(0, &r, &mut x, 500, &mut vec![]), Err(ErrorObra::NoEsMejorable));
+    x.tiene_tecnologia = &|t| t == "camino_real";
+    assert_eq!(a.mejorar_ahora(0, &r, &mut x, 500, &mut vec![]), Ok(()));
+}
+
+#[test]
 fn una_mejora_manual_paga_ocupa_cuadrilla_y_sube_el_nivel_al_terminar() {
     let r = con_granja_mejorable();
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);

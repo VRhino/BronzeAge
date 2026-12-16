@@ -17,6 +17,7 @@
 //! | `bandidos.campamentosDestruidos` | el campamento destruido con números y la batalla de Unity contra un campamento que gana el atacante |
 //! | `animales.comprados` | `ComprarAnimalCaravana` |
 //! | `reclutados.*` | reclutar (y reponer) en una plaza y en un campamento de mercenarios (Q4); no la guarnición de serie de las avanzadas ni la tropa prestada |
+//! | `comercio.entreFacciones` | `acunable_entre_facciones`: lo que acuña el comercio entre Facciones (entregas y órdenes servidas), solo con la Era de Camino Real abierta |
 //! | `plazasEnNivel.N` | el récord, al subir el número de plazas con nivel actual ≥ N (el índice derivado `Espacio::plazas_por_nivel`) |
 //!
 //! # Umbrales por plaza (2026-11-07)
@@ -143,6 +144,19 @@ impl Nucleo {
             fijados.extend(tecnologia.sumar_milesimas(&reglas.economia.tecnologia, Contador::TODOS[i], n as u64, t));
         }
         self.tras_logros(t, &fijados);
+    }
+
+    /// Suma a `comercio.entreFacciones` (milésimas) lo que acuña el comercio entre Facciones, solo desde que empieza la Era del logro que lo mira (Camino Real; Equilibrio_Arranque_Progresion §9.3).
+    pub(super) fn contar_comercio_entre_facciones(&mut self, t: Instante, mil: Mil) {
+        let r = &self.estado.reglas.economia.tecnologia;
+        let camino_real = r.buscar("camino_real").expect("camino_real está en TECNOLOGIAS");
+        if mil <= 0 || !self.estado.tecnologia.era_abierta(r, camino_real) {
+            return;
+        }
+        let mut contado = [0; Contador::N];
+        contado[Contador::ComercioEntreFacciones.indice()] = mil;
+        self.contar_flujos(t, &contado);
+        self.contadores_en = self.estado.version + 1;
     }
 
     /// Una plaza de `faccion` pasa del nivel actual `antes` a `ahora` (`None`: no existía o ya no existe). Mantiene el índice y, si sube, los récords `plazasEnNivel.N` y la aparición de la

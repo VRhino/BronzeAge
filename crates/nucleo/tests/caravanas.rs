@@ -248,7 +248,7 @@ fn comision_esperada(n: &Nucleo, origen: u64, destino: u64, carga: &[(Recurso, i
     let precios = n.tabla_de_precios();
     let c: Mercancia = carga.iter().copied().collect();
     let (po, pd) = (&e.asentamientos[&origen], &e.asentamientos[&destino]);
-    comision_de_entrega(&r.comision, precios.valor(&c), &ContextoComision { mismo_asentamiento: false, misma_faccion: po.faccion == pd.faccion, factor_comision_externa: UNO, distancia_recta: po.posicion.dist(pd.posicion) })
+    comision_de_entrega(&r.comision, precios.valor(&c), &ContextoComision { misma_faccion: po.faccion == pd.faccion, factor_comision_externa: UNO, distancia_recta: po.posicion.dist(pd.posicion) })
 }
 
 /// Duración de un viaje por tierra entre dos plazas con el A* sin red: coste de terreno × espaciado / velocidad (milésimas por minuto).
