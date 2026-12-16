@@ -724,6 +724,21 @@ pub enum Comando {
     ElegirPiezaDeMercenario { heroe: u64, mercenario: u64, hueco: Hueco },
     /// Quien manda a un mercenario con contrato reparte puntos de atributo de los que ha ganado a su servicio, con las mismas reglas que `RepartirPuntos` (código 165).
     RepartirPuntosDeMercenario { heroe: u64, mercenario: u64, fuerza: i64, destreza: i64, armadura: i64, vitalidad: i64 },
+    // ── El grupo (Grupos_Y_Chat §2; código extendido 206, subcódigos 66 a 72; órdenes 258 a 264 del contrato). El actor es el héroe de la cuenta. ──
+    /// Invita al héroe de ese nombre, que tiene que estar en el mundo: el jefe de su grupo o, si no tiene, cualquiera (el grupo nace cuando el invitado acepta). Caduca a los 60 s.
+    InvitarAGrupo { heroe: u64, nombre: String },
+    /// El invitado acepta (`si`) o rechaza la invitación al grupo `grupo`.
+    ResponderInvitacionGrupo { heroe: u64, grupo: u64, si: bool },
+    /// Pide entrar en el grupo del héroe de ese nombre (un miembro); solo el jefe la contesta. Caduca a los 60 s.
+    PedirEntrarEnGrupo { heroe: u64, nombre: String },
+    /// El jefe acepta (`si`) o rechaza la solicitud de `solicitante`.
+    ResponderSolicitudGrupo { heroe: u64, solicitante: u64, si: bool },
+    /// Sale del grupo.
+    SalirDelGrupo { heroe: u64 },
+    /// El jefe echa a `miembro`.
+    ExpulsarDelGrupo { heroe: u64, miembro: u64 },
+    /// El jefe pasa el mando a `miembro`.
+    PasarMandoDelGrupo { heroe: u64, miembro: u64 },
 }
 
 /// El prefijo del actor de los mensajes del servidor de batalla: `batalla-servidor:<id>` (§8).
@@ -995,6 +1010,13 @@ impl Comando {
             | Comando::ElegirPiezaDeMercenario { .. }
             | Comando::ResponderLlamadaDeCaravana { .. }
             | Comando::RepartirPuntosDeMercenario { .. }
+            | Comando::InvitarAGrupo { .. }
+            | Comando::ResponderInvitacionGrupo { .. }
+            | Comando::PedirEntrarEnGrupo { .. }
+            | Comando::ResponderSolicitudGrupo { .. }
+            | Comando::SalirDelGrupo { .. }
+            | Comando::ExpulsarDelGrupo { .. }
+            | Comando::PasarMandoDelGrupo { .. }
             | Comando::RecuperarEstructura { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
@@ -1396,6 +1418,13 @@ impl Comando {
             | Comando::Conectarse { heroe }
             | Comando::VaciarCarro { heroe }
             | Comando::VolverABase { heroe }
+            | Comando::InvitarAGrupo { heroe, .. }
+            | Comando::ResponderInvitacionGrupo { heroe, .. }
+            | Comando::PedirEntrarEnGrupo { heroe, .. }
+            | Comando::ResponderSolicitudGrupo { heroe, .. }
+            | Comando::SalirDelGrupo { heroe }
+            | Comando::ExpulsarDelGrupo { heroe, .. }
+            | Comando::PasarMandoDelGrupo { heroe, .. }
             | Comando::AbrirAlijo { heroe, .. }
             | Comando::ReclamarRecompensa { heroe, .. }
             | Comando::AceptarMision { heroe, .. }
@@ -2673,6 +2702,49 @@ impl Peticion {
                 w.u64(*asentamiento);
                 w.u8(*fiesta as u8);
             }
+            Comando::InvitarAGrupo { heroe, nombre } => {
+                w.u8(EXTENDIDO);
+                w.u8(66);
+                w.u64(*heroe);
+                w.texto(nombre);
+            }
+            Comando::ResponderInvitacionGrupo { heroe, grupo, si } => {
+                w.u8(EXTENDIDO);
+                w.u8(67);
+                w.u64(*heroe);
+                w.u64(*grupo);
+                w.bool(*si);
+            }
+            Comando::PedirEntrarEnGrupo { heroe, nombre } => {
+                w.u8(EXTENDIDO);
+                w.u8(68);
+                w.u64(*heroe);
+                w.texto(nombre);
+            }
+            Comando::ResponderSolicitudGrupo { heroe, solicitante, si } => {
+                w.u8(EXTENDIDO);
+                w.u8(69);
+                w.u64(*heroe);
+                w.u64(*solicitante);
+                w.bool(*si);
+            }
+            Comando::SalirDelGrupo { heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(70);
+                w.u64(*heroe);
+            }
+            Comando::ExpulsarDelGrupo { heroe, miembro } => {
+                w.u8(EXTENDIDO);
+                w.u8(71);
+                w.u64(*heroe);
+                w.u64(*miembro);
+            }
+            Comando::PasarMandoDelGrupo { heroe, miembro } => {
+                w.u8(EXTENDIDO);
+                w.u8(72);
+                w.u64(*heroe);
+                w.u64(*miembro);
+            }
             Comando::ComprarRumor { heroe, origen, tipo } => {
                 w.u8(220);
                 w.u64(*heroe);
@@ -3520,6 +3592,13 @@ impl Peticion {
                 63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
                 64 => Comando::RecuperarEstructura { heroe: r.u64()?, objetivo: objetivo_de_ataque_leer(&mut r)? },
                 65 => Comando::CelebrarFiesta { asentamiento: r.u64()?, fiesta: *Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))? },
+                66 => Comando::InvitarAGrupo { heroe: r.u64()?, nombre: r.texto()? },
+                67 => Comando::ResponderInvitacionGrupo { heroe: r.u64()?, grupo: r.u64()?, si: r.bool()? },
+                68 => Comando::PedirEntrarEnGrupo { heroe: r.u64()?, nombre: r.texto()? },
+                69 => Comando::ResponderSolicitudGrupo { heroe: r.u64()?, solicitante: r.u64()?, si: r.bool()? },
+                70 => Comando::SalirDelGrupo { heroe: r.u64()? },
+                71 => Comando::ExpulsarDelGrupo { heroe: r.u64()?, miembro: r.u64()? },
+                72 => Comando::PasarMandoDelGrupo { heroe: r.u64()?, miembro: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3611,6 +3690,23 @@ pub mod rechazos {
     pub const RECETA_TOPE_POR_PLAZA: &str = "receta.tope_por_plaza";
     /// Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02).
     pub const CONSUMO_NO_SE_PAUSA: &str = "consumo.no_se_pausa";
+    // El grupo (`InvitarAGrupo` y compañía, 2026-12-16).
+    /// El héroe de ese nombre no está en el mundo, no existe o te ha bloqueado: el mismo texto para los tres, sin decir cuál.
+    pub const GRUPO_NO_CONECTADO: &str = "grupo.no_conectado";
+    /// Un bloqueo entre los dos: con el mismo texto que `grupo.no_conectado`, para que no se sepa quién bloqueó a quién.
+    pub const GRUPO_BLOQUEADO: &str = "grupo.bloqueado";
+    /// Los bots no entran en grupos ni los forman.
+    pub const GRUPO_ES_BOT: &str = "grupo.es_bot";
+    /// El grupo ya tiene `GRUPO.maximo` miembros.
+    pub const GRUPO_LLENO: &str = "grupo.lleno";
+    /// El héroe (o quien invitas) ya está en un grupo.
+    pub const GRUPO_YA_EN_GRUPO: &str = "grupo.ya_en_grupo";
+    /// Solo el jefe del grupo invita, contesta solicitudes, expulsa y pasa el mando.
+    pub const GRUPO_NO_ERES_JEFE: &str = "grupo.no_eres_jefe";
+    /// La invitación o la solicitud ya no existe o venció (`GRUPO.invitacionSegundos`).
+    pub const GRUPO_INVITACION_CADUCADA: &str = "grupo.invitacion_caducada";
+    /// El héroe no está en un grupo (o ese no lo es de tu grupo).
+    pub const GRUPO_NO_EN_GRUPO: &str = "grupo.no_en_grupo";
     // Las fiestas (`CelebrarFiesta`, 2026-12-16).
     /// La plaza no tiene el nivel que pide esa fiesta (banquete desde la plaza 1, festival desde la 3, juegos desde la 4).
     pub const FIESTA_NIVEL_INSUFICIENTE: &str = "fiesta.nivel_insuficiente";
@@ -5083,6 +5179,13 @@ mod pruebas {
             Comando::QuitarDelEjercito { heroe: 2, mercenario: 8 },
             Comando::ElegirPiezaDeMercenario { heroe: 2, mercenario: 8, hueco: Hueco::Torso },
             Comando::RepartirPuntosDeMercenario { heroe: 2, mercenario: 8, fuerza: 3, destreza: 0, armadura: 1, vitalidad: 2 },
+            Comando::InvitarAGrupo { heroe: 2, nombre: "Beto".into() },
+            Comando::ResponderInvitacionGrupo { heroe: 2, grupo: 9, si: true },
+            Comando::PedirEntrarEnGrupo { heroe: 2, nombre: "Beto".into() },
+            Comando::ResponderSolicitudGrupo { heroe: 2, solicitante: 5, si: false },
+            Comando::SalirDelGrupo { heroe: 2 },
+            Comando::ExpulsarDelGrupo { heroe: 2, miembro: 5 },
+            Comando::PasarMandoDelGrupo { heroe: 2, miembro: 5 },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Ejercito(9), declara_guerra: false },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Caravana(4), declara_guerra: true },
             Comando::Atacar { heroe: 2, objetivo: ObjetivoAtaque::Campamento(1), declara_guerra: false },

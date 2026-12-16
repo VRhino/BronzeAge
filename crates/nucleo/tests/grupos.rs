@@ -1,0 +1,288 @@
+//! Los grupos (Grupos_Y_Chat §2): invitar y pedir entrar, el tope de 5, el jefe, la caducidad a los 60 s, el mando al más antiguo, deshacerse con uno, salir del mundo, la entidad `Grupo`
+//! en el `HEROE` de los miembros y la foto. Sobre el artefacto de mundo real; se omiten si no está.
+
+mod comun;
+
+use base::Instante;
+use comun::real::M;
+use contrato::v1 as pb;
+use militar::heroe::Controlador;
+use nucleo::proyeccion::ambito::Ambito;
+use nucleo::proyeccion::propios::{proyectar, Espectador};
+use nucleo::proyeccion::{audiencia, ids};
+use nucleo::{rechazos, Ajustes, Arranque, Clase, Comando, Estado, Nucleo, Peticion, Reglas, Resultado, Respuesta};
+use pb::entidad::Cuerpo;
+
+macro_rules! con_mundo {
+    () => {
+        match comun::real::mundo() {
+            Some(m) => m,
+            None => {
+                eprintln!("sin artefacto de mundo real: se omite");
+                return;
+            }
+        }
+    };
+}
+
+struct E {
+    n: Nucleo,
+    k: u64,
+}
+
+impl E {
+    fn nuevo(m: &M) -> Self {
+        let mut reglas = Reglas::default();
+        let b = &mut std::sync::Arc::make_mut(&mut reglas.economia.combate).bandidos;
+        (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
+        let mut n = Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes::default(), semilla: 9, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
+        n.seguir_pertenencias();
+        E { n, k: 0 }
+    }
+    fn ord(&mut self, actor: &str, c: Comando) -> Respuesta {
+        self.k += 1;
+        let t = self.n.ahora();
+        self.n.aplicar_en(t, Peticion::nueva(actor, &format!("o{}", self.k), c))
+    }
+    fn ok(&mut self, actor: &str, c: Comando) -> Respuesta {
+        let r = self.ord(actor, c);
+        assert!(r.aceptada(), "{r:?}");
+        r
+    }
+    fn no(&mut self, actor: &str, c: Comando) -> &'static str {
+        match self.ord(actor, c).resultado {
+            Resultado::Rechazada { codigo, .. } => codigo,
+            otro => panic!("se esperaba un rechazo: {otro:?}"),
+        }
+    }
+    /// El héroe de la cuenta, con su nombre (la cuenta y el nombre son el mismo texto).
+    fn heroe(&mut self, nombre: &str) -> u64 {
+        self.ok(nombre, Comando::CrearHeroe { cuenta: nombre.into(), campamento: 0, controlador: Controlador::Humano, nombre: Some(nombre.into()), clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0]
+    }
+    fn avanzar(&mut self, ms: Instante) {
+        let t = self.n.ahora() + ms;
+        self.n.avanzar_hasta(t);
+    }
+    fn invitar(&mut self, de: &str, hde: u64, a: &str) -> Respuesta {
+        self.ok(de, Comando::InvitarAGrupo { heroe: hde, nombre: a.into() })
+    }
+    /// `jefe` invita a cada uno de los otros y todos aceptan: un grupo con `jefe` y ellos.
+    fn grupo(&mut self, jefe: (&str, u64), otros: &[(&str, u64)]) -> u64 {
+        for &(c, h) in otros {
+            self.invitar(jefe.0, jefe.1, c);
+            let g = self.n.estado().grupos.invitaciones.iter().find(|i| i.para == h).expect("invitación").grupo;
+            self.ok(c, Comando::ResponderInvitacionGrupo { heroe: h, grupo: g, si: true });
+        }
+        self.n.estado().grupos.de_heroe(jefe.1).expect("grupo").id
+    }
+    fn hechos(&self, codigo: &str) -> usize {
+        self.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).count()
+    }
+    fn grupo_de(&self, h: u64) -> Option<(u64, Vec<u64>)> {
+        self.n.estado().grupos.de_heroe(h).map(|g| (g.jefe, g.miembros.clone()))
+    }
+    fn proyeccion(&self, quien: u64, id: u64) -> Option<pb::Grupo> {
+        match proyectar(&self.n, Espectador::Heroe(Some(quien)), Clase::Grupo, id).existen.into_iter().next().map(|x| x.2) {
+            Some(Cuerpo::Grupo(g)) => Some(g),
+            _ => None,
+        }
+    }
+}
+
+fn heroe_proyectado(n: &Nucleo, h: u64) -> pb::Heroe {
+    match proyectar(n, Espectador::Heroe(Some(h)), Clase::Heroe, h).existen.into_iter().next().map(|x| x.2) {
+        Some(Cuerpo::Heroe(x)) => x,
+        otro => panic!("{otro:?}"),
+    }
+}
+
+#[test]
+fn invitar_y_aceptar_crea_el_grupo_y_rechazar_o_aceptar_dos_veces_no() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b) = (e.heroe("Ana"), e.heroe("Beto"));
+    e.invitar("Ana", a, "beto");
+    assert_eq!(e.grupo_de(a), None, "el grupo nace cuando el invitado acepta");
+    let g = e.n.estado().grupos.invitaciones[0].grupo;
+    let inv = &heroe_proyectado(&e.n, b).invitaciones_grupo;
+    assert_eq!((inv.len(), inv[0].grupo_id.as_str(), inv[0].de_nombre.as_str(), inv[0].vence_en_ms), (1, ids::grupo(g).as_str(), "Ana", 60_000));
+    assert_eq!(e.no("Beto", Comando::ResponderInvitacionGrupo { heroe: b, grupo: g + 1, si: true }), rechazos::GRUPO_INVITACION_CADUCADA);
+    e.ok("Beto", Comando::ResponderInvitacionGrupo { heroe: b, grupo: g, si: true });
+    assert_eq!(e.grupo_de(a), Some((a, vec![a, b])));
+    assert_eq!((e.hechos("grupo.invitado"), e.hechos("grupo.creado"), e.hechos("grupo.entra")), (1, 1, 1));
+    assert_eq!(e.no("Beto", Comando::ResponderInvitacionGrupo { heroe: b, grupo: g, si: true }), rechazos::GRUPO_INVITACION_CADUCADA, "la invitación ya se usó");
+    // Invitar a quien ya está en un grupo, a uno mismo, a un bot o a quien no existe.
+    assert_eq!(e.no("Ana", Comando::InvitarAGrupo { heroe: a, nombre: "Beto".into() }), rechazos::GRUPO_YA_EN_GRUPO);
+    assert_eq!(e.no("Ana", Comando::InvitarAGrupo { heroe: a, nombre: "Nadie".into() }), rechazos::GRUPO_NO_CONECTADO);
+    // Un bot no es invitable ni invita.
+    let bot = e.ok("Robot", Comando::CrearHeroe { cuenta: "Robot".into(), campamento: 0, controlador: Controlador::Bot, nombre: Some("Robot".into()), clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    assert_eq!(e.no("Ana", Comando::InvitarAGrupo { heroe: a, nombre: "Robot".into() }), rechazos::GRUPO_ES_BOT);
+    assert_eq!(e.no("Robot", Comando::InvitarAGrupo { heroe: bot, nombre: "Ana".into() }), rechazos::GRUPO_ES_BOT);
+    // Fuera del mundo no se invita.
+    let f = e.heroe("Fuera");
+    e.ok("Fuera", Comando::CerrarSesion { heroe: f });
+    assert_eq!(e.no("Ana", Comando::InvitarAGrupo { heroe: a, nombre: "fuera".into() }), rechazos::GRUPO_NO_CONECTADO);
+    // Rechazar la invitación la quita sin crear nada.
+    let c = e.heroe("Cris");
+    e.invitar("Ana", a, "Cris");
+    let g2 = e.n.estado().grupos.invitaciones[0].grupo;
+    e.ok("Cris", Comando::ResponderInvitacionGrupo { heroe: c, grupo: g2, si: false });
+    assert!(e.n.estado().grupos.invitaciones.is_empty() && e.grupo_de(c).is_none());
+}
+
+#[test]
+fn el_sexto_se_rechaza_solo_el_jefe_invita_y_un_heroe_esta_en_un_solo_grupo() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let hs: Vec<(String, u64)> = ["Ana", "Beto", "Cris", "Dora", "Eva", "Fede"].iter().map(|n| (n.to_string(), e.heroe(n))).collect();
+    let r = |i: usize| (hs[i].0.as_str(), hs[i].1);
+    let g = e.grupo(r(0), &[r(1), r(2), r(3), r(4)]);
+    assert_eq!(e.grupo_de(r(0).1).unwrap().1.len(), 5);
+    assert_eq!(e.no("Ana", Comando::InvitarAGrupo { heroe: r(0).1, nombre: "Fede".into() }), rechazos::GRUPO_LLENO);
+    assert_eq!(e.no("Fede", Comando::PedirEntrarEnGrupo { heroe: r(5).1, nombre: "Beto".into() }), rechazos::GRUPO_LLENO);
+    assert_eq!(e.no("Beto", Comando::InvitarAGrupo { heroe: r(1).1, nombre: "Fede".into() }), rechazos::GRUPO_NO_ERES_JEFE);
+    assert_eq!(e.no("Beto", Comando::ExpulsarDelGrupo { heroe: r(1).1, miembro: r(2).1 }), rechazos::GRUPO_NO_ERES_JEFE);
+    assert_eq!(e.no("Beto", Comando::PasarMandoDelGrupo { heroe: r(1).1, miembro: r(2).1 }), rechazos::GRUPO_NO_ERES_JEFE);
+    assert_eq!(e.no("Fede", Comando::ExpulsarDelGrupo { heroe: r(5).1, miembro: r(1).1 }), rechazos::GRUPO_NO_EN_GRUPO);
+    assert_eq!(e.no("Fede", Comando::SalirDelGrupo { heroe: r(5).1 }), rechazos::GRUPO_NO_EN_GRUPO);
+    // Fede, fuera, invita a Ana (que está en un grupo) y a otro grupo: «ya en grupo».
+    assert_eq!(e.no("Fede", Comando::InvitarAGrupo { heroe: r(5).1, nombre: "Ana".into() }), rechazos::GRUPO_YA_EN_GRUPO);
+    // Invitado a un grupo con sitio, que se llena antes de contestar: lleno al aceptar.
+    e.ok("Ana", Comando::ExpulsarDelGrupo { heroe: r(0).1, miembro: r(4).1 });
+    e.invitar("Ana", r(0).1, "Fede");
+    e.invitar("Ana", r(0).1, "Eva");
+    e.ok("Eva", Comando::ResponderInvitacionGrupo { heroe: r(4).1, grupo: g, si: true });
+    assert_eq!(e.no("Fede", Comando::ResponderInvitacionGrupo { heroe: r(5).1, grupo: g, si: true }), rechazos::GRUPO_LLENO);
+    assert_eq!(e.hechos("grupo.sale"), 1, "el expulsado");
+}
+
+#[test]
+fn la_solicitud_la_acepta_el_jefe_y_solo_el_jefe_la_ve() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, c) = (e.heroe("Ana"), e.heroe("Beto"), e.heroe("Cris"));
+    let g = e.grupo(("Ana", a), &[("Beto", b)]);
+    // Pide entrar por el nombre de un miembro que no es el jefe.
+    e.ok("Cris", Comando::PedirEntrarEnGrupo { heroe: c, nombre: "Beto".into() });
+    assert_eq!(e.proyeccion(a, g).unwrap().solicitudes.iter().map(|s| s.heroe_id.clone()).collect::<Vec<_>>(), vec![ids::heroe(c)]);
+    assert!(e.proyeccion(b, g).unwrap().solicitudes.is_empty(), "solo el jefe las ve");
+    assert_eq!(e.no("Beto", Comando::ResponderSolicitudGrupo { heroe: b, solicitante: c, si: true }), rechazos::GRUPO_NO_ERES_JEFE);
+    e.ok("Ana", Comando::ResponderSolicitudGrupo { heroe: a, solicitante: c, si: true });
+    assert_eq!(e.grupo_de(a), Some((a, vec![a, b, c])));
+    assert!(e.n.estado().grupos.solicitudes.is_empty());
+    assert_eq!(e.no("Ana", Comando::ResponderSolicitudGrupo { heroe: a, solicitante: c, si: true }), rechazos::GRUPO_INVITACION_CADUCADA);
+    // Rechazada, no entra; y quien ya está en un grupo no pide entrar.
+    let d = e.heroe("Dora");
+    e.ok("Dora", Comando::PedirEntrarEnGrupo { heroe: d, nombre: "Ana".into() });
+    e.ok("Ana", Comando::ResponderSolicitudGrupo { heroe: a, solicitante: d, si: false });
+    assert_eq!(e.grupo_de(d), None);
+    assert_eq!(e.no("Cris", Comando::PedirEntrarEnGrupo { heroe: c, nombre: "Ana".into() }), rechazos::GRUPO_YA_EN_GRUPO);
+    assert_eq!(e.no("Dora", Comando::PedirEntrarEnGrupo { heroe: d, nombre: "Nadie".into() }), rechazos::GRUPO_NO_CONECTADO);
+    e.heroe("Eva");
+    assert_eq!(e.no("Dora", Comando::PedirEntrarEnGrupo { heroe: d, nombre: "Eva".into() }), rechazos::GRUPO_NO_EN_GRUPO);
+    assert_eq!(e.hechos("grupo.solicitado"), 2);
+}
+
+#[test]
+fn la_invitacion_y_la_solicitud_caducan_a_los_60_segundos() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, c) = (e.heroe("Ana"), e.heroe("Beto"), e.heroe("Cris"));
+    let g = e.grupo(("Ana", a), &[("Beto", b)]);
+    let t = e.n.ahora();
+    e.invitar("Ana", a, "Cris");
+    e.ok("Cris", Comando::PedirEntrarEnGrupo { heroe: c, nombre: "Ana".into() });
+    e.n.avanzar_hasta(t + 59_999);
+    assert!(heroe_proyectado(&e.n, c).invitaciones_grupo.len() == 1, "aún vale");
+    e.n.avanzar_hasta(t + 60_000);
+    assert_eq!(e.no("Cris", Comando::ResponderInvitacionGrupo { heroe: c, grupo: g, si: true }), rechazos::GRUPO_INVITACION_CADUCADA);
+    assert_eq!(e.no("Ana", Comando::ResponderSolicitudGrupo { heroe: a, solicitante: c, si: true }), rechazos::GRUPO_INVITACION_CADUCADA);
+    // La siguiente orden de grupo aceptada las poda y avisa a quien las veía.
+    assert!(!e.n.estado().grupos.invitaciones.is_empty());
+    e.ok("Ana", Comando::PasarMandoDelGrupo { heroe: a, miembro: b });
+    assert!(e.n.estado().grupos.invitaciones.is_empty() && e.n.estado().grupos.solicitudes.is_empty());
+    assert!(heroe_proyectado(&e.n, c).invitaciones_grupo.is_empty());
+}
+
+#[test]
+fn el_mando_pasa_al_mas_antiguo_y_con_uno_solo_el_grupo_se_deshace() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, c) = (e.heroe("Ana"), e.heroe("Beto"), e.heroe("Cris"));
+    let g = e.grupo(("Ana", a), &[("Beto", b), ("Cris", c)]);
+    e.ok("Ana", Comando::PasarMandoDelGrupo { heroe: a, miembro: c });
+    assert_eq!(e.grupo_de(a).unwrap().0, c);
+    assert_eq!(e.hechos("grupo.mando"), 1);
+    // Se va el jefe (Cris): el mando es del que más lleva, que es Ana (entró primero), no Beto.
+    e.ok("Cris", Comando::SalirDelGrupo { heroe: c });
+    assert_eq!(e.grupo_de(a), Some((a, vec![a, b])));
+    assert_eq!(e.hechos("grupo.mando"), 2);
+    assert!(e.proyeccion(c, g).unwrap().miembros.len() == 2, "la proyección es del grupo, quien la pide no importa");
+    // Con uno solo, se deshace.
+    e.ok("Beto", Comando::SalirDelGrupo { heroe: b });
+    assert!(e.n.estado().grupos.grupos.is_empty());
+    assert_eq!((e.grupo_de(a), e.hechos("grupo.deshecho"), e.hechos("grupo.sale")), (None, 1, 2));
+    assert!(e.proyeccion(a, g).is_none());
+}
+
+#[test]
+fn salir_del_mundo_saca_del_grupo_a_los_dos_y_medio_y_al_cerrar_sesion() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, c, d) = (e.heroe("Ana"), e.heroe("Beto"), e.heroe("Cris"), e.heroe("Dora"));
+    e.grupo(("Ana", a), &[("Beto", b), ("Cris", c)]);
+    // Una invitación pendiente de Ana a Dora y una solicitud de Dora a... Dora se va con la suya.
+    e.invitar("Ana", a, "Dora");
+    e.ok("Beto", Comando::Desconectarse { heroe: b });
+    e.avanzar(150_000 - 1);
+    assert!(e.grupo_de(b).is_some(), "un corte breve no saca a nadie");
+    e.avanzar(1);
+    assert_eq!(e.grupo_de(b), None);
+    assert_eq!(e.grupo_de(a), Some((a, vec![a, c])));
+    e.ok("Ana", Comando::CerrarSesion { heroe: a });
+    assert!(e.n.estado().grupos.grupos.is_empty(), "Ana se va y Cris se queda sola");
+    assert!(e.n.estado().grupos.invitaciones.is_empty(), "su invitación a Dora se fue con ella");
+    assert!(heroe_proyectado(&e.n, d).invitaciones_grupo.is_empty());
+    let motivos: Vec<_> = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|x| x.codigo == "grupo.sale").map(|x| x.valores[0].1.clone()).collect();
+    assert_eq!(motivos.len(), 2);
+    assert!(motivos.iter().all(|v| *v == nucleo::Dato::Texto("fuera_del_mundo".into())), "{motivos:?}");
+}
+
+#[test]
+fn la_entidad_grupo_llega_al_heroe_de_los_miembros_y_se_quita_al_salir() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, c) = (e.heroe("Ana"), e.heroe("Beto"), e.heroe("Cris"));
+    let g = e.grupo(("Ana", a), &[("Beto", b), ("Cris", c)]);
+    assert_eq!(audiencia::de(e.n.estado(), Clase::Grupo, g), vec![Ambito::Heroe(a), Ambito::Heroe(b), Ambito::Heroe(c)]);
+    let x = e.proyeccion(b, g).unwrap();
+    assert_eq!((x.id.as_str(), x.jefe_id.as_str(), x.miembros.len()), (ids::grupo(g).as_str(), ids::heroe(a).as_str(), 3));
+    assert_eq!((x.miembros[1].nombre.as_str(), x.miembros[1].nivel, x.miembros[1].plaza_id.clone(), x.miembros[1].batalla_id.clone()), ("Beto", 1, None, None));
+    assert_eq!(heroe_proyectado(&e.n, b).grupo_id, Some(ids::grupo(g)));
+    // Al salir Cris, el grupo se le quita (`QUITA` por la pertenencia) y el `HEROE` suyo ya no lo nombra.
+    e.ok("Cris", Comando::SalirDelGrupo { heroe: c });
+    let ultimo = e.n.cambios_desde(0).unwrap().last().unwrap().pertenencias.clone();
+    let p = ultimo.iter().find(|p| p.clase == Clase::Grupo && p.id == g).expect("el grupo cambió");
+    assert_eq!((p.ahora.clone(), p.quitan.clone()), (vec![Ambito::Heroe(a), Ambito::Heroe(b)], vec![Ambito::Heroe(c)]));
+    assert_eq!(heroe_proyectado(&e.n, c).grupo_id, None);
+    // Deshecho: se quita a los dos que quedaban.
+    e.ok("Beto", Comando::SalirDelGrupo { heroe: b });
+    let ultimo = e.n.cambios_desde(0).unwrap().last().unwrap().pertenencias.clone();
+    let p = ultimo.iter().find(|p| p.clase == Clase::Grupo && p.id == g).expect("el grupo cambió");
+    assert_eq!((p.ahora.is_empty(), p.quitan.clone()), (true, vec![Ambito::Heroe(a), Ambito::Heroe(b)]));
+}
+
+#[test]
+fn la_foto_guarda_y_recupera_los_grupos_con_sus_invitaciones() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, c) = (e.heroe("Ana"), e.heroe("Beto"), e.heroe("Cris"));
+    e.grupo(("Ana", a), &[("Beto", b)]);
+    e.invitar("Ana", a, "Cris");
+    e.ok("Cris", Comando::PedirEntrarEnGrupo { heroe: c, nombre: "Ana".into() });
+    let guardado = e.n.estado().grupos.clone();
+    assert_eq!((guardado.grupos.len(), guardado.invitaciones.len(), guardado.solicitudes.len()), (1, 1, 1));
+    let bytes = e.n.estado().serializar();
+    let leido = Estado::deserializar(&bytes, &e.n.estado().reglas, &e.n.estado().mundo_hash).unwrap();
+    assert_eq!(leido.grupos, guardado);
+}

@@ -262,8 +262,41 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         plazas_recordadas: h.plazas_recordadas.iter().map(|(&plaza, x)| (ids::asentamiento(u64::from(plaza)), interior_recordado(u64::from(plaza), x))).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Heroe(h.heroe.id)),
         llamadas_caravana: llamadas_de_caravana(n, h.heroe.id),
+        grupo_id: e.grupos.de_heroe(h.heroe.id).map(|g| ids::grupo(g.id)),
+        invitaciones_grupo: e.grupos.invitaciones.iter().filter(|i| i.para == h.heroe.id && i.vence > n.ahora()).map(|i| pb::InvitacionGrupo { grupo_id: ids::grupo(i.grupo), de_heroe_id: ids::heroe(i.de), de_nombre: nombre_de_heroe(n, i.de), vence_en_ms: i.vence }).collect(),
         // Su contrato, su ficha entera y su marca, si es mercenario (Mercenarios_Por_Contrato §10).
         ..mercenarios::del_heroe(n, h.heroe.id, true)
+    }
+}
+
+/// El grupo para `quien`: las solicitudes pendientes solo las ve su jefe. Cada miembro dice dónde está: la plaza si está dentro, la batalla si combate, o el mapa (sin ninguno de los dos).
+// shortcut: sin la región del mapa (cambiaría con cada paso de una columna y obligaría a re-proyectar el grupo), añadirla si el cliente la pide.
+fn grupo(n: &Nucleo, g: &crate::grupos::Grupo, quien: Espectador) -> pb::Grupo {
+    let e = n.estado();
+    let miembros = g.miembros.iter().filter_map(|&m| n.heroe(m)).map(|h| {
+        let faccion = h.faccion.and_then(|f| e.politica.facciones.get(f));
+        let plaza = match h.heroe.presencia.ubicacion {
+            Ubicacion::Asentamiento(a) => Some(ids::asentamiento(u64::from(a))),
+            _ => None,
+        };
+        pb::MiembroGrupo {
+            heroe_id: ids::heroe(h.heroe.id),
+            nombre: nombre_de_heroe(n, h.heroe.id),
+            nivel: h.heroe.nivel,
+            faccion_id: faccion.map(|f| ids::faccion(f.id)),
+            faccion_nombre: faccion.map(|f| f.nombre.clone()),
+            plaza_id: plaza,
+            batalla_id: n.batallas().find(|b| b.activa(n.ahora()) && b.participante(h.heroe.id).is_some()).map(|b| n.uuid_de_batalla(b.id)),
+        }
+    });
+    let es_el_jefe = quien == Espectador::Heroe(Some(g.jefe));
+    let solicitudes = e.grupos.solicitudes.iter().filter(|s| es_el_jefe && s.grupo == g.id && s.vence > n.ahora());
+    pb::Grupo {
+        id: ids::grupo(g.id),
+        version: n.version_de(Clase::Grupo, g.id),
+        jefe_id: ids::heroe(g.jefe),
+        miembros: miembros.collect(),
+        solicitudes: solicitudes.map(|s| pb::SolicitudGrupo { heroe_id: ids::heroe(s.heroe), nombre: nombre_de_heroe(n, s.heroe), nivel: n.heroe(s.heroe).map_or(0, |h| h.heroe.nivel), vence_en_ms: s.vence }).collect(),
     }
 }
 
@@ -1586,6 +1619,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
             };
             Proyeccion { posibles: vec![(T::Faccion, ids::faccion(f)), (T::TecnologiaFaccion, ids::faccion(f))], existen }
         }
+        Clase::Grupo => un(T::Grupo, ids::grupo(id), e.grupos.grupos.get(&id).map(|g| Cuerpo::Grupo(grupo(n, g, quien)))),
         Clase::Residente => un(T::Aeda, ids::aeda_residente(id as u32), e.residentes.get(id as u32).map(|a| Cuerpo::AedaResidente(aeda_residente(n, a, quien)))),
         Clase::Tecnologia => un(T::EstadoTecnologia, ID_ESTADO_TECNOLOGIA.into(), Some(Cuerpo::EstadoTecnologia(estado_tecnologia(n, quien)))),
         Clase::Titulo => {

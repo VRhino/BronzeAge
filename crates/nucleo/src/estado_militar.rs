@@ -247,6 +247,12 @@ impl EstadoMilitar {
         self.nombres.values().any(|n| n.to_lowercase() == buscado)
     }
 
+    /// El héroe que lleva ese nombre, sin distinguir mayúsculas (son únicos: [`Self::nombre_en_uso`]).
+    pub fn heroe_por_nombre(&self, nombre: &str) -> Option<u64> {
+        let buscado = nombre.to_lowercase();
+        self.nombres.iter().find(|(_, n)| n.to_lowercase() == buscado).map(|(&id, _)| id)
+    }
+
     /// El héroe de una cuenta, si lo hay (uno por cuenta y partida).
     pub fn heroe_de_cuenta(&self, cuenta: &str) -> Option<&HeroeNucleo> {
         self.heroes_de_cuenta(cuenta).iter().filter_map(|id| self.heroes.get(id)).find(|h| !h.sintetico)
