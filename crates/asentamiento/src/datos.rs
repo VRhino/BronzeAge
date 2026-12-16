@@ -146,6 +146,9 @@ pub struct ReglasAlimentarias {
 pub struct ReglasPoblacion {
     pub pesants_inicial: Mil,
     pub tasa_pesants: i64,
+    /// La tasa de los pesants durante el empuje de fundación y lo que dura desde `fundado_en` (ms).
+    pub tasa_pesants_empuje: i64,
+    pub duracion_empuje: i64,
     pub tasa_artesanos: i64,
     pub tasa_nobleza: i64,
     pub min_ciudadanos_nobleza: u32,
@@ -437,6 +440,8 @@ impl Reglas {
         let poblacion = ReglasPoblacion {
             pesants_inicial: mil(num(&p, "pesants.inicial")),
             tasa_pesants: ppm(num(&p, "pesants.tasaCrecimientoBase")),
+            tasa_pesants_empuje: ppm(num(&p, "empujeFundacion.tasaCrecimientoPesants")),
+            duracion_empuje: num(&p, "empujeFundacion.duracionHoras") as i64 * 3_600_000,
             tasa_artesanos: ppm(num(&p, "artesanos.tasaCrecimientoBase")),
             tasa_nobleza: ppm(num(&p, "nobleza.tasaCrecimientoBase")),
             min_ciudadanos_nobleza: num(&p, "nobleza.minCiudadanos") as u32,
@@ -569,7 +574,8 @@ mod pruebas {
     fn las_reglas_cargan_con_las_cifras_de_mechanics() {
         let r = Reglas::cargar();
         let p = &r.poblacion;
-        assert_eq!((p.pesants_inicial, p.tasa_pesants, p.tasa_artesanos, p.tasa_nobleza), (20_000, 24_000, 30_000, 2_000));
+        assert_eq!((p.pesants_inicial, p.tasa_pesants, p.tasa_artesanos, p.tasa_nobleza), (60_000, 24_000, 30_000, 2_000));
+        assert_eq!((p.tasa_pesants_empuje, p.duracion_empuje), (60_000, 24 * 3_600_000));
         assert_eq!((p.consumo_por_habitante, p.min_ciudadanos_nobleza), (10_000, 3));
         assert_eq!((p.hambre.nutricion_inicial, p.hambre.umbral_recuperacion, p.hambre.umbral_cobertura_mortalidad), (100_000, 40_000, 350_000));
         assert_eq!((p.hambre.factor_crecimiento_minimo, p.hambre.muerte_por_minuto, p.hambre.muerte_nobleza_por_minuto), (200_000, 500, 100));

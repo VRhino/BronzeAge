@@ -562,20 +562,20 @@ fn dentro_de_una_plaza_o_a_su_puerta_el_ciudadano_carga_su_carro_del_almacen_y_s
     let r = e.ord("admin", Comando::CerrarAlmacenACiudadanos { asentamiento: c, cerrado: true });
     assert_eq!(r.resultado, Resultado::SinCambios);
 
-    // Gus, de F2, dentro de C: no saca; deja solo si F2 es aliada.
+    // Gus, de F2, dentro de C: no saca; deja solo si F2 es aliada (estaño, no oro: el almacén de oro de C ya se llena solo con la recaudación).
     let t = e.n.ahora();
     let gus_col = e.n.crear_ejercito(t, "gus", 2, en_tierra(&m.0, pc, 1_000, 0), 500, 100_000).unwrap();
     let gus = e.n.ejercito(gus_col).unwrap().columna.lider;
-    e.ok("admin", Comando::DarSuministro { ejercito: gus_col, recurso: Oro, cantidad: 8_000 });
+    e.ok("admin", Comando::DarSuministro { ejercito: gus_col, recurso: Estano, cantidad: 8_000 });
     e.ok("admin", comun::acceso(c, true, true, false));
     e.llevar("gus", gus_col, pc);
     e.ok("gus", Comando::Guarnecer { asentamiento: c, heroe: gus });
     assert_eq!(e.no("gus", cargar(gus, c, Madera, 1_000)), rechazos::ALMACEN_SOLO_CIUDADANOS);
-    assert_eq!(e.no("gus", dejar(gus, c, Oro, 3_000)), rechazos::ALMACEN_NI_FACCION_NI_ALIADA);
+    assert_eq!(e.no("gus", dejar(gus, c, Estano, 3_000)), rechazos::ALMACEN_NI_FACCION_NI_ALIADA);
     e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(nucleo::Relacion::Alianza) });
-    let oro = e.almacen(c, Oro);
-    e.ok("gus", dejar(gus, c, Oro, 3_000));
-    assert_eq!((e.almacen(c, Oro), e.carro(gus_col, Oro)), (oro + 3_000, 5_000));
+    let estano = e.almacen(c, Estano);
+    e.ok("gus", dejar(gus, c, Estano, 3_000));
+    assert_eq!((e.almacen(c, Estano), e.carro(gus_col, Estano)), (estano + 3_000, 5_000));
 
 }
 

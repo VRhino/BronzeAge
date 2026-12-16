@@ -733,6 +733,8 @@ message Asentamiento {
   LevantamientoConvocado levantamiento = 87;
   // La bonificación de orden por haberla retomado dura hasta aquí (Orden_Publico §10.6). Interior y plaza propia.
   optional int64 retomada_hasta_ms = 88;
+  // El empuje de fundación (Equilibrio_Arranque_Progresion §4) dura hasta aquí; ausente si ya pasó. Interior y plaza propia.
+  optional int64 empuje_hasta_ms = 89;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,

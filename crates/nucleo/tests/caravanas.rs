@@ -508,7 +508,7 @@ fn plaza_en_el_camino(e: &mut Escenario, m: &M, faccion: u32) -> u64 {
         .expect("un sitio fundable en el camino");
     let t = e.n.ahora();
     if faccion == 1 {
-        e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 3 });
+        e.ord("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 3 }); // con obras más cortas la Facción puede haberlo alcanzado ya
     }
     fundar(&mut e.n, t, "c", if faccion == 1 { "ana" } else { "carlos" }, faccion, p)
 }
@@ -650,14 +650,14 @@ fn si_el_oro_de_la_capital_no_alcanza_lo_que_falta_se_paga_en_especie_a_la_ciuda
     let mut e = escenario_hermanas(m, 7);
     let (a, b) = (e.a, e.b);
     let c = plaza_en_el_camino(&mut e, m, 3);
-    // Medio millar de armas de bronce valen (a 70,8 de oro cada una) mucho más de lo que A tiene para pagar el 2 %: la capital paga lo que tiene.
-    e.dar(a, ArmaBronce, 500_000);
+    // Medio millar de armas de bronce de calidad valen (a mucho más de 70 de oro cada una) mucho más de lo que A tiene para pagar el 2 %: la capital paga lo que tiene.
+    e.dar(a, ArmaBronceCalidad, 500_000);
     let car = e.caravana("ana", a, 1, true);
-    let carga = [(ArmaBronce, 500_000)];
+    let carga = [(ArmaBronceCalidad, 500_000)];
     e.ok("ana", Comando::PrepararCaravana { caravana: car, destino: b, carga: carga.to_vec(), salir_en: None, escolta: None });
     let cruce = entrada_en(&e, car, c);
     e.avanzar_hasta(cruce - 1);
-    let (debido, oro_a, armas_c0) = (peaje_en_oro(&e.n, &carga), cantidad(&e.n, a, Oro), cantidad(&e.n, c, ArmaBronce));
+    let (debido, oro_a, armas_c0) = (peaje_en_oro(&e.n, &carga), cantidad(&e.n, a, Oro), cantidad(&e.n, c, ArmaBronceCalidad));
     assert!(oro_a > 0 && oro_a < debido, "la capital tiene {oro_a} y el peaje son {debido}");
     e.avanzar_hasta(cruce);
     let peaje = hechos(&e.n, "comercio.peaje_paso");
@@ -666,9 +666,9 @@ fn si_el_oro_de_la_capital_no_alcanza_lo_que_falta_se_paga_en_especie_a_la_ciuda
     let tasa = comercio::Reglas::cargar().peaje;
     let especie = base::entero((500_000i128 * tasa as i128 / UNO as i128 * (debido - oro_a) as i128 / debido as i128) as i64);
     assert!(especie > 0);
-    assert_eq!(dato(&peaje[0], "armaBronce"), especie);
-    assert_eq!(cantidad(&e.n, c, ArmaBronce) - armas_c0, especie, "la especie va a la ciudad cruzada");
-    assert_eq!(e.caravana_de(car).contenido[&ArmaBronce], 500_000 - especie);
+    assert_eq!(dato(&peaje[0], "armaBronceCalidad"), especie);
+    assert_eq!(cantidad(&e.n, c, ArmaBronceCalidad) - armas_c0, especie, "la especie va a la ciudad cruzada");
+    assert_eq!(e.caravana_de(car).contenido[&ArmaBronceCalidad], 500_000 - especie);
 }
 
 #[test]

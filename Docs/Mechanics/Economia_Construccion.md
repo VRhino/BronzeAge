@@ -800,7 +800,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 20
     },
-    "tiempoConstruccionMinutos": 240,
+    "tiempoConstruccionMinutos": 20,
     "produccionBasePiedra": 10,
     "trabajadoresRequeridos": 4
   },
@@ -816,14 +816,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 50
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 15,
     "capacidadPorRecursoAdicional": 600
   },
   "granero": {
     "costo": {
       "madera": 50
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 20,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -835,6 +835,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [],
         "capacidadTrigo": 6000,
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 40,
         "costoMejora": {
           "madera": 100,
           "piedra": 30
@@ -845,6 +846,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [],
         "capacidadTrigo": 8000,
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 80,
         "costoMejora": {
           "madera": 200,
           "piedra": 60
@@ -855,6 +857,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [],
         "capacidadTrigo": 12000,
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 160,
         "costoMejora": {
           "madera": 400,
           "piedra": 120
@@ -866,7 +869,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 40
     },
-    "tiempoConstruccionMinutos": 480,
+    "tiempoConstruccionMinutos": 20,
     "produccionBaseOro": 10,
     "trabajadoresRequeridos": 6
   },
@@ -874,7 +877,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 30
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 20,
     "produccionBaseCobre": 10,
     "trabajadoresRequeridos": 8
   },
@@ -882,7 +885,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 50
     },
-    "tiempoConstruccionMinutos": 480,
+    "tiempoConstruccionMinutos": 20,
     "produccionBaseEstano": 10,
     "trabajadoresRequeridos": 8
   },
@@ -890,7 +893,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 30
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 20,
     "produccionBaseHierro": 10,
     "trabajadoresRequeridos": 8,
     "requiereTecnologia": "forja_hierro_temprana"
@@ -908,7 +911,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "piedra": 100,
       "oro": 50
     },
-    "tiempoConstruccionMinutos": 5,
+    "tiempoConstruccionMinutos": 1440,
     "nivelFaccionMinimo": 6,
     "requisitoNivelAsentamientoConstruccion": 4,
     "niveles": {
@@ -945,8 +948,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 80,
       "piedra": 40
     },
-    "tiempoConstruccionMinutos": 5,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 20,
+    "requisitoNivelAsentamientoConstruccion": 1,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 4,
@@ -962,6 +965,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "costoMejora": {
           "madera": 150,
           "piedra": 100
@@ -1005,6 +1009,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 4,
+        "obraMinutos": 1440,
         "requiereTecnologia": "forja_hierro_estandarizada",
         "costoMejora": {
           "madera": 300,
@@ -1054,7 +1059,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 80,
       "piedra": 30
     },
-    "tiempoConstruccionMinutos": 5,
+    "tiempoConstruccionMinutos": 20,
     "requisitoNivelAsentamientoConstruccion": 2,
     "niveles": {
       "1": {
@@ -1071,6 +1076,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "costoMejora": {
           "madera": 150,
           "piedra": 100
@@ -1095,6 +1101,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "costoMejora": {
           "madera": 450,
           "piedra": 200
@@ -1132,8 +1139,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 80,
       "piedra": 30
     },
-    "tiempoConstruccionMinutos": 5,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 20,
+    "requisitoNivelAsentamientoConstruccion": 1,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 4,
@@ -1165,6 +1172,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "requiereEdificio": "fundicion",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1226,6 +1234,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "requiereEdificio": "fundicion",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1332,7 +1341,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 60,
       "piedra": 20
     },
-    "tiempoConstruccionMinutos": 5,
+    "tiempoConstruccionMinutos": 20,
     "requisitoNivelAsentamientoConstruccion": 2,
     "niveles": {
       "1": {
@@ -1341,6 +1350,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "costoMejora": {
           "madera": 120,
           "piedra": 60
@@ -1365,8 +1375,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 30
     },
-    "tiempoConstruccionMinutos": 720,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 20,
+    "requisitoNivelAsentamientoConstruccion": 1,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1374,6 +1384,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 120,
         "requiereEdificio": "carpinteria",
         "costoMejora": {
           "madera": 100,
@@ -1384,6 +1395,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "requiereEdificio": "carpinteria",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1399,8 +1411,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 50
     },
-    "tiempoConstruccionMinutos": 720,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 20,
+    "requisitoNivelAsentamientoConstruccion": 1,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1408,6 +1420,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 120,
         "requiereEdificio": "carpinteria",
         "costoMejora": {
           "madera": 140,
@@ -1418,6 +1431,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "requiereEdificio": "carpinteria",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1433,7 +1447,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 30
     },
-    "tiempoConstruccionMinutos": 720,
+    "tiempoConstruccionMinutos": 30,
     "requiereTecnologia": "cria_caballar",
     "requisitoNivelAsentamientoConstruccion": 2,
     "niveles": {
@@ -1443,6 +1457,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 120,
         "requiereEdificio": "carpinteria",
         "costoMejora": {
           "madera": 100,
@@ -1453,6 +1468,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "requiereEdificio": "carpinteria",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1471,7 +1487,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "oro": 300
     },
     "requiereTecnologia": "instituciones_civicas",
-    "tiempoConstruccionMinutos": 2880,
+    "tiempoConstruccionMinutos": 480,
     "requisitoNivelAsentamientoConstruccion": 3
   },
   "taberna": {
@@ -1479,7 +1495,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 150,
       "piedra": 60
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 30,
     "requisitoNivelAsentamientoConstruccion": 2,
     "niveles": {
       "1": {
@@ -1493,7 +1509,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           "madera": 250,
           "piedra": 120
         },
-        "obraMinutos": 720,
+        "obraMinutos": 60,
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoMiradas": 2
@@ -1504,7 +1520,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           "madera": 500,
           "piedra": 250
         },
-        "obraMinutos": 1440,
+        "obraMinutos": 360,
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoMiradas": 3
@@ -1517,8 +1533,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "piedra": 400,
       "oro": 100
     },
-    "tiempoConstruccionMinutos": 4320,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 480,
+    "requisitoNivelAsentamientoConstruccion": 3,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1532,7 +1548,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           "piedra": 1000,
           "oro": 300
         },
-        "obraMinutos": 7200,
+        "obraMinutos": 8640,
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "capacidadNobles": 240
@@ -1544,7 +1560,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           "piedra": 2500,
           "oro": 800
         },
-        "obraMinutos": 10080,
+        "obraMinutos": 17280,
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "capacidadNobles": 400
@@ -1555,7 +1571,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 100
     },
-    "tiempoConstruccionMinutos": 480,
+    "tiempoConstruccionMinutos": 30,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1566,6 +1582,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "costoMejora": {
           "madera": 150,
           "piedra": 100
@@ -1578,6 +1595,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "costoMejora": {
           "madera": 450,
           "piedra": 200
@@ -1594,7 +1612,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 80
     },
-    "tiempoConstruccionMinutos": 240,
+    "tiempoConstruccionMinutos": 30,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1605,6 +1623,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "costoMejora": {
           "madera": 120,
           "piedra": 80
@@ -1618,6 +1637,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "costoMejora": {
           "madera": 300,
           "piedra": 150
@@ -1796,7 +1816,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "piedra": 100
     },
-    "tiempoConstruccionMinutos": 60
+    "tiempoConstruccionMinutos": 15
   }
 }
 ```
@@ -1819,12 +1839,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
   "maximoEnCola": 4,
   "maximoEnConstruccionSimultanea": 2,
   "maximoTransformacionPorNivel": {
+    "1": 2,
     "2": 3,
     "3": 5,
     "4": 5,
     "5": 5
   },
   "nivelGateAnclas": 2,
+  "nivelAutoTalleres": 2,
   "nivelGateAnclasIndustria": 1,
   "reservaManualMaxima": 999
 }
@@ -1985,12 +2007,12 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "minFundadoresParaFaccionNueva": 1,
   "exigeCiudadaniaPrevia": false,
   "materialesIniciales": {
-    "madera": 50,
-    "piedra": 20,
+    "madera": 150,
+    "piedra": 60,
     "trigo": 10,
     "oro": 100
   },
-  "viviendasIniciales": 3,
+  "viviendasIniciales": 6,
   "costoMaderaExtraCaravana": 50,
   "caducidadCaravanaHoras": 48,
   "densidadBosqueMaximaParaFundar": 0.7,
@@ -2040,8 +2062,12 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 ```json
 {
   "pesants": {
-    "inicial": 20,
+    "inicial": 60,
     "tasaCrecimientoBase": 0.024
+  },
+  "empujeFundacion": {
+    "tasaCrecimientoPesants": 0.06,
+    "duracionHoras": 24
   },
   "artesanos": {
     "tasaCrecimientoBase": 0.03
@@ -2241,7 +2267,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
         "piedra": 400,
         "oro": 150
       },
-      "obraMinutos": 10
+      "obraMinutos": 30
     },
     "3": {
       "costo": {
@@ -2250,7 +2276,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
         "oro": 400,
         "lingoteBronce": 100
       },
-      "obraMinutos": 10
+      "obraMinutos": 360
     },
     "4": {
       "costo": {
@@ -2259,7 +2285,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
         "oro": 1000,
         "lingoteBronce": 150
       },
-      "obraMinutos": 10
+      "obraMinutos": 1440
     },
     "5": {
       "costo": {
@@ -2271,7 +2297,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
         "aceite": 1000,
         "aceiteSesamo": 1000
       },
-      "obraMinutos": 10
+      "obraMinutos": 4320
     }
   }
 }
@@ -2564,7 +2590,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
           "madera": 180,
           "piedra": 60
         },
-        "obraMinutos": 120
+        "obraMinutos": 60
       },
       "3": {
         "factor": 3,
@@ -2573,7 +2599,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
           "madera": 360,
           "piedra": 120
         },
-        "obraMinutos": 120
+        "obraMinutos": 180
       }
     }
   },
@@ -2591,7 +2617,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
         "coste": {
           "madera": 30
         },
-        "obraMinutos": 240
+        "obraMinutos": 30
       },
       "2": {
         "granjas": 4,
@@ -2600,7 +2626,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
           "madera": 180,
           "piedra": 60
         },
-        "obraMinutos": 120
+        "obraMinutos": 60
       },
       "3": {
         "granjas": 6,
@@ -2609,7 +2635,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
           "madera": 360,
           "piedra": 120
         },
-        "obraMinutos": 120
+        "obraMinutos": 180
       }
     },
     "especieInicial": "vacuno",

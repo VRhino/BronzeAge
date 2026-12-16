@@ -463,8 +463,8 @@ fn tomar_una_orden_de_venta_envia_la_caravana_que_vuelve_con_lo_comprado_y_el_or
     assert_eq!(e.cantidad(p1, Hierro) - hierro, 50_000, "trae lo comprado y lo deja en el almacén de la plaza");
     assert_eq!(e.n.libro_ordenes().buscar(venta).map(|o| (o.cantidad_cumplida, o.apartado)), Some((50_000, 0)), "la orden se vació de lo que tenía apartado");
     let (pagado, movido, plazas) = (oro_p1 - e.oro(p1), oro_movido(&e.n), e.n.estado().asentamientos.len() as i64);
-    // La capital (la única plaza de la Facción) paga lo movido; en el viaje cada plaza recauda hasta una unidad.
-    assert!(movido > 0 && (pagado - movido).abs() <= 1_000 * plazas, "movido {movido}, pagado por la capital {pagado}");
+    // La capital (la única plaza de la Facción) paga lo movido; en el viaje cada plaza recauda hasta diez unidades (la fundación trae 60 campesinos).
+    assert!(movido > 0 && (pagado - movido).abs() <= 10_000 * plazas, "movido {movido}, pagado por la capital {pagado}");
 }
 
 #[test]

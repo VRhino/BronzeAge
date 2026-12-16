@@ -5,7 +5,7 @@
 use asentamiento::asentamiento::{Ascenso, Asentamiento, Evento, Exterior, Gratuito, Sitios, Urbano};
 use asentamiento::catalogo::Tipo;
 use asentamiento::datos::{Reglas, UNO};
-use asentamiento::edificio::{Edificios, Fuente};
+use asentamiento::edificio::{Edificio, Edificios, Estado, Fuente};
 use asentamiento::produccion::Fuentes;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::recurso::{Recurso, TODOS};
@@ -74,8 +74,11 @@ fn correr(dias: i64, semilla_hambre: bool) -> (Asentamiento, Vec<(i64, Evento)>)
 /// Como [`correr`]; con `apagar_en`, el Gobernador apaga la auto-construcción en ese minuto.
 fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asentamiento, Vec<(i64, Evento)>) {
     let reglas = Reglas::cargar();
-    let materiales: Vec<(Recurso, Mil)> = vec![(Recurso::Madera, 50_000), (Recurso::Piedra, 20_000), (Recurso::Trigo, 100_000), (Recurso::Oro, 100_000)];
-    let mut a = Asentamiento::fundar(&reglas, 0, &materiales, 3);
+    let materiales: Vec<(Recurso, Mil)> = vec![(Recurso::Madera, 150_000), (Recurso::Piedra, 60_000), (Recurso::Trigo, 100_000), (Recurso::Oro, 100_000)];
+    let mut a = Asentamiento::fundar(&reglas, 0, &materiales, reglas.viviendas_iniciales);
+    // Con la fundación de hoy el trigo no llena el almacén en 10 días y nadie pide el Granero: se parte de uno hecho, que es lo que la plaza mejora sola al llegar al nivel 2.
+    a.edificios.push(Edificio::nuevo(a.siguiente_edificio, Tipo::Granero, Estado::Activo));
+    a.siguiente_edificio += 1;
     if semilla_hambre {
         a.almacen.poner(Recurso::Trigo, 0);
         a.edificios.retain(|e| e.tipo != Tipo::Granja);
@@ -207,7 +210,7 @@ fn es_determinista() {
 fn sin_trigo_ni_granja_la_gente_muere_y_la_nutricion_llega_a_cero() {
     let (a, ev) = correr(1, true);
     assert_eq!(a.medidor.nivel_actual, 1);
-    assert!(a.poblacion.pesants < 20, "la población se ha reducido: {}", a.poblacion.pesants);
+    assert!(a.poblacion.pesants < 60, "la población se ha reducido: {}", a.poblacion.pesants);
     assert!(primer(&ev, |e| matches!(e, Evento::Hambruna { .. })).is_some());
 }
 
@@ -262,7 +265,7 @@ fn el_molino_y_el_horno_no_traen_artesanos_y_la_quesera_si() {
 #[test]
 fn tras_tocar_cero_de_nutricion_la_plaza_no_crece_hasta_recuperar_cuarenta() {
     let reglas = Reglas::cargar();
-    let mut a = Asentamiento::fundar(&reglas, 0, &[(Recurso::Oro, 100_000)], 3);
+    let mut a = Asentamiento::fundar(&reglas, 0, &[(Recurso::Oro, 100_000)], reglas.viviendas_iniciales);
     a.edificios.retain(|e| e.tipo != Tipo::Granja);
     a.auto_pausada = true;
     // Sin trigo la cobertura media cae y la hambruna gasta la nutrición (unos 720 minutos). Al tocar 0 entra en recuperación.

@@ -109,6 +109,8 @@ pub struct Entorno {
     pub factor_recaudacion: i64,
     /// La población por debajo de la cual ya no muere nadie de hambre (0 si no hay suelo: la plaza tomada fija el suyo).
     pub suelo: i64,
+    /// La plaza está en el empuje de fundación: sus pesants crecen a `tasa_pesants_empuje`.
+    pub empuje: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -372,7 +374,7 @@ impl Poblacion {
 
         let (pes, art, nob) = (con_resto(self.pesants, self.restos[0]), con_resto(self.artesanos, self.restos[1]), con_resto(self.nobleza, self.restos[2]));
         let (esp_p, esp_a, esp_n) = (espacio(pes, e.capacidad_pesants), espacio(art, e.capacidad_artesanos), espacio(nob, e.capacidad_nobles));
-        let mut inc_p = por(pes, tasa(r.tasa_pesants, esp_p, 0));
+        let mut inc_p = por(pes, tasa(if e.empuje { r.tasa_pesants_empuje } else { r.tasa_pesants }, esp_p, 0));
         let (mut inc_a, mut inc_n) = (0, 0);
 
         // Un multiplicador de estado en 0 tampoco deja entrar al primer artesano ni al primer noble.
@@ -446,6 +448,7 @@ mod pruebas {
             factor_nobleza: UNO,
             factor_recaudacion: UNO,
             suelo: 0,
+            empuje: false,
         }
     }
 
@@ -459,10 +462,10 @@ mod pruebas {
     }
 
     #[test]
-    fn nace_con_veinte_pesants_enteros_y_nutricion_llena() {
+    fn nace_con_sesenta_pesants_enteros_y_nutricion_llena() {
         let r = Reglas::cargar().poblacion;
         let p = Poblacion::nueva(&r);
-        assert_eq!((p.enteros(), p.restos, p.nutricion, p.recuperando, p.historial.len()), ((20, 0, 0), [0; 3], 100_000, false, 0));
+        assert_eq!((p.enteros(), p.restos, p.nutricion, p.recuperando, p.historial.len()), ((60, 0, 0), [0; 3], 100_000, false, 0));
     }
 
     #[test]
@@ -497,8 +500,8 @@ mod pruebas {
     fn el_consumo_es_el_de_la_regla_por_habitante_y_la_politica_lo_escala() {
         let r = Reglas::cargar().poblacion;
         let p = Poblacion::nueva(&r);
-        let n = por(20_000, r.consumo_por_habitante);
-        assert_eq!(p.comida_prevista(&r, PoliticaAlimentaria::Normal, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, n)], "20 habitantes, solo de trigo");
+        let n = por(60_000, r.consumo_por_habitante);
+        assert_eq!(p.comida_prevista(&r, PoliticaAlimentaria::Normal, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, n)], "60 habitantes, solo de trigo");
         assert_eq!(p.comida_prevista(&r, PoliticaAlimentaria::Racionamiento, &[], &trigo(1_000_000)), vec![(Recurso::Trigo, por_arriba(n, 650_000))]);
     }
 
@@ -523,7 +526,7 @@ mod pruebas {
     fn el_primer_ritmo_es_el_de_siempre_y_el_resto_guarda_lo_que_no_llega_a_persona() {
         // 20 pesants, tasa 0,024 × comida 1 × espacio (1 − 20/150) = 0,0208 → +0,416 por minuto: no entra nadie y queda 0,416 de resto.
         let r = Reglas::cargar().poblacion;
-        let (mut p, e) = (Poblacion::nueva(&r), entorno());
+        let (mut p, e) = (con(20, 0, 0, 100_000), entorno());
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);
         assert_eq!((p.pesants, p.restos[0]), (20, 416));
         // El segundo minuto crece sobre 20,416 (con su resto), no sobre 20: +0,423 y el resto pasa a 0,839.
@@ -793,9 +796,20 @@ mod pruebas {
     }
 
     #[test]
+    fn el_empuje_de_fundacion_crece_a_0_06_y_sin_el_a_0_024() {
+        // 20 pesants con 150 de cupo: 0,06 × (1 − 20/150) = 0,052 → +1,04 por minuto; sin empuje, 0,024 → +0,416.
+        let r = Reglas::cargar().poblacion;
+        let (mut con_empuje, mut sin_empuje) = (con(20, 0, 0, 100_000), con(20, 0, 0, 100_000));
+        con_empuje.crecer(&r, &Entorno { empuje: true, ..entorno() }, SIN_BIENES, &mut vec![]);
+        sin_empuje.crecer(&r, &entorno(), SIN_BIENES, &mut vec![]);
+        assert_eq!((con_empuje.pesants, con_empuje.restos[0]), (21, 40));
+        assert_eq!((sin_empuje.pesants, sin_empuje.restos[0]), (20, 416));
+    }
+
+    #[test]
     fn el_techo_recorta_lo_que_se_anade_pero_no_purga() {
         let r = Reglas::cargar().poblacion;
-        let (mut p, mut e) = (Poblacion::nueva(&r), entorno());
+        let (mut p, mut e) = (con(20, 0, 0, 100_000), entorno());
         e.techo = 21_000;
         p.restos[0] = 900;
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);

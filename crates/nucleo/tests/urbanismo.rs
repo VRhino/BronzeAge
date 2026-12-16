@@ -110,7 +110,7 @@ fn la_fundacion_pone_en_la_ciudad_los_mismos_edificios_iniciales_que_en_la_econo
     let (a, urbe) = plaza_rica(&re);
     let c = urbe.ciudad();
     let pares: Vec<(u32, Tipo)> = c.piezas().iter().map(|p| (p.id, TIPOS[p.tipo as usize])).collect();
-    assert_eq!(pares, vec![(0, Tipo::CentroUrbano), (1, Tipo::Vivienda), (2, Tipo::Vivienda), (3, Tipo::Vivienda), (4, Tipo::Granja)]);
+    assert_eq!(pares, vec![(0, Tipo::CentroUrbano), (1, Tipo::Vivienda), (2, Tipo::Vivienda), (3, Tipo::Vivienda), (4, Tipo::Vivienda), (5, Tipo::Vivienda), (6, Tipo::Vivienda), (7, Tipo::Granja)]);
     assert_eq!(a.edificios.iter().map(|e| (e.id, e.tipo)).collect::<Vec<_>>(), pares, "mismos ids y tipos que Asentamiento::fundar");
     ciudad_y_economia_cuadran(&re, &a, c);
     // Dos plazas, dos ciudades; la misma plaza en el mismo mundo, la misma ciudad.
@@ -168,11 +168,11 @@ fn una_obra_de_industria_en_nivel_2_crea_su_ancla_al_proponer_como_edificio_grat
     a.medidor.nivel_actual = 2;
     let mut ev = vec![];
     let id = con_ciudad(&re, &mut urbe, |x| a.anadir_manual(0, &re.datos, x, Tipo::Fundicion, &mut ev)).expect("cabe");
-    assert_eq!(id, 6, "el ancla nace al proponer: su id va antes que el del proyecto");
+    assert_eq!(id, 9, "el ancla nace al proponer: su id va antes que el del proyecto");
     let patio = a.edificios.iter().find(|e| e.tipo == Tipo::PatioDeGremios).expect("el trazado creó el ancla");
-    assert_eq!((patio.id, patio.estado, patio.nivel_interno), (5, EstadoEdificio::Activo, 1));
-    assert_eq!(a.siguiente_edificio, 7);
-    assert!(ev.contains(&Evento::EdificioGratuito { id: 5, tipo: Tipo::PatioDeGremios, nivel: 1 }), "{ev:?}");
+    assert_eq!((patio.id, patio.estado, patio.nivel_interno), (8, EstadoEdificio::Activo, 1));
+    assert_eq!(a.siguiente_edificio, 10);
+    assert!(ev.contains(&Evento::EdificioGratuito { id: 8, tipo: Tipo::PatioDeGremios, nivel: 1 }), "{ev:?}");
     assert_eq!(a.edificio(id).unwrap().estado, EstadoEdificio::EnConstruccion, "hay cuadrilla libre: arranca en el instante de la orden");
     ciudad_y_economia_cuadran(&re, &a, urbe.ciudad());
     // Las anclas son piezas gratuitas: cuentan a la mitad en el mantenimiento y no agrandan la ciudad.
@@ -345,7 +345,7 @@ fn con_granja_mejorable() -> ReglasEconomia {
 fn la_mejora_de_la_granja_la_muda_a_un_hueco_de_su_huella_nueva() {
     let re = con_granja_mejorable();
     let (mut a, mut urbe) = plaza_rica(&re);
-    let granja = 4;
+    let granja = 7;
     let antes = urbe.ciudad().pieza(granja).unwrap().clone();
     assert_eq!((antes.rect.ancho, antes.rect.alto), (2, 2));
     let posicion = urbe.ciudad().piezas().iter().position(|p| p.id == granja).unwrap();
@@ -366,7 +366,7 @@ fn la_mejora_de_la_granja_la_muda_a_un_hueco_de_su_huella_nueva() {
 fn la_mejora_de_la_granja_espera_su_hueco_y_la_manual_lo_exige() {
     let re = con_granja_mejorable();
     let (mut a, mut urbe) = plaza_rica(&re);
-    let granja = 4;
+    let granja = 7;
 
     // Manual sin hueco: se rechaza antes de cobrar nada.
     urbe.set_recintos(vec![Recinto { muros: muros_menos(urbe.ciudad(), granja), puertas: vec![], completo: false, ..Default::default() }]);
@@ -440,9 +440,9 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     let mut economia = Asentamiento::fundar(eco, 0, &eco.materiales_iniciales, eco.viviendas_iniciales);
     economia.registrar_acarreo(5_000_000, asentamiento::Recurso::Piedra, 7_000);
     let mut urbe = Urbe::fundar(&s.reglas.economia, 7, 1);
-    let mut ids = 5;
+    let mut ids = 8;
     for k in 0..10 {
-        urbe.tomar(&s.reglas.economia.urbanismo, 5 + k, Tipo::Vivienda, &urbano(1), &mut ids).unwrap();
+        urbe.tomar(&s.reglas.economia.urbanismo, 8 + k, Tipo::Vivienda, &urbano(1), &mut ids).unwrap();
     }
     // Los recintos viven en la economía de la plaza; la ciudad guarda solo su proyección y la foto no la persiste.
     let anillo = vec![CeldaMuro { celda: Celda::new(40, 40), clase: ClaseCelda::Muro }, CeldaMuro { celda: Celda::new(41, 40), clase: ClaseCelda::Muro }, CeldaMuro { celda: Celda::new(42, 40), clase: ClaseCelda::Puerta }];
