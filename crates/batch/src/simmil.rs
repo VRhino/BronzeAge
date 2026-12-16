@@ -829,9 +829,22 @@ impl Sim<'_> {
         self.n.estado().asentamientos.get(&p).map(|a| a.faccion)
     }
 
-    /// Las escuadras del héroe en su campamento, con soldados y fuera de la guarnición: las que puede sacar o con las que defiende.
+    /// Las escuadras del héroe en su campamento, con soldados y fuera de la guarnición, hasta donde llega su Liderazgo: las que puede sacar o con las que defiende. Nace con tres
+    /// levas y le caben dos (Equilibrio del arranque §9), así que se queda con las primeras que caben, sin que una que no cabe corte a las de detrás.
     fn del_campamento(&self, i: usize) -> Vec<u64> {
-        self.heroe(i).map(|h| h.heroe.escuadras.iter().filter(|s| s.contenedor == Contenedor::Campamento && !s.en_guarnicion && s.cantidad > 0).map(|s| s.id).collect()).unwrap_or_default()
+        let Some(h) = self.heroe(i) else { return vec![] };
+        let mr = &self.n.estado().reglas.economia.militar;
+        let mut libre = h.heroe.liderazgo_base;
+        h.heroe.escuadras.iter().filter(|s| s.contenedor == Contenedor::Campamento && !s.en_guarnicion && s.cantidad > 0).filter(|s| {
+            let coste = militar::liderazgo::coste(mr, s.tropa);
+            let cabe = coste <= libre;
+            if cabe {
+                libre -= coste;
+            }
+            cabe
+        })
+        .map(|s| s.id)
+        .collect()
     }
 
     /// Lo más cercano a `desde`, a `radio` como mucho.
