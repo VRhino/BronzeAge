@@ -1642,7 +1642,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
 ```
 <!-- /parametros -->
 
-`VERSION_CATALOGO_TROPAS`: la versión de `TROPAS_RECLUTABLES`, que el ticket de una batalla de Unity manda en `BattleRules.version_catalogo_tropas` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2) para que Conquest sepa qué cifras leer. Se sube a mano al cambiar cualquier tropa. La 2 es la de las cifras de combate (2026-11-12); el 1 fijo era el de antes.
+`VERSION_CATALOGO_TROPAS`: la versión de `TROPAS_RECLUTABLES`, que el ticket de una batalla de Unity manda en `BattleRules.version_catalogo_tropas` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2) para que Conquest sepa qué cifras leer. Se sube a mano al cambiar cualquier tropa. La 2 es la de las cifras de combate (2026-11-12) y la 3, la del equilibrio del arranque (2026-12-16); el 1 fijo era el de antes.
 
 <!-- parametros:FORMACIONES -->
 ```json
