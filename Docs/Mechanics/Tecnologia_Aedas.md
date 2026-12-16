@@ -541,7 +541,12 @@ Los bienes de la tarifa (no el oro) se multiplicaron por diez el 2026-12-12, par
       "uva",
       "aceituna",
       "cebada",
-      "sesamo"
+      "sesamo",
+      "alumbre",
+      "cobreArsenical",
+      "casiteritaPura",
+      "hierroMeteorico",
+      "pielDeToro"
     ]
   },
   "refundacion": {

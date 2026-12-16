@@ -343,6 +343,7 @@ fn el_paso_de_minuto_le_dice_al_mundo_lo_que_fabrican_las_recetas_de_bronce() {
     a.auto_pausada = true;
     let mut taller_de_bronce = asentamiento::edificio::Edificio::nuevo(90, tipo, asentamiento::edificio::Estado::Activo);
     taller_de_bronce.nivel_interno = nivel;
+    taller_de_bronce.receta = Some(Recurso::ArmaBronce);
     a.edificios.push(taller_de_bronce);
     a.poblacion.artesanos = 50;
     for &(insumo, _) in &receta.consume_por_unidad {

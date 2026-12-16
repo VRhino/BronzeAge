@@ -542,17 +542,18 @@ fn una_plaza_tiene_como_mucho_50_ordenes_activas_y_50_trueques_propuestos() {
     let (a, b) = (e.a, e.b);
     e.dar(a, Madera, 100_000);
     e.dar(a, Oro, 100_000);
-    // Una activa por recurso y sentido: 41 ventas (todos los recursos salvo el oro) y 9 compras hacen las 50.
+    // Una activa por recurso y sentido: 46 ventas (todos los recursos salvo el oro) y 4 compras hacen las 50.
     let recursos: Vec<Recurso> = asentamiento::recurso::TODOS.into_iter().filter(|&r| r != Oro).collect();
+    let compras = 50 - recursos.len();
     let orden = |venta, recurso| Comando::ColocarOrdenMercado { asentamiento: a, venta, recurso, cantidad: 1_000, precio: Some(PUNTO) };
     for &r in &recursos {
         e.dar(a, r, 1_000);
         e.ok("ana", orden(true, r));
     }
-    for &r in &recursos[..9] {
+    for &r in &recursos[..compras] {
         e.ok("ana", orden(false, r));
     }
-    assert_eq!(e.rechazada("ana", orden(false, recursos[9])), rechazos::ORDEN_DEMASIADAS);
+    assert_eq!(e.rechazada("ana", orden(false, recursos[compras])), rechazos::ORDEN_DEMASIADAS);
     let trueque = Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 1_000)], lineas_b: vec![(Piedra, 1_000)] };
     for _ in 0..50 {
         e.ok("ana", trueque.clone());

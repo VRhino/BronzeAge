@@ -45,7 +45,7 @@ pub struct Edificio {
     pub pausado_por_almacen: bool,
     /// El molino tiene su buey (tanda 69 §10): se compra una vez y se queda allí.
     pub buey: bool,
-    /// Bodega y prensa (2026-11-09): el insumo de su única receta activa (`TALLERES_DE_UNA_RECETA`); `None` en los demás edificios.
+    /// Los talleres con varias recetas (`Tipo::de_una_receta`): el recurso que produce su única receta activa; `None` en los demás edificios.
     pub receta: Option<Recurso>,
 }
 

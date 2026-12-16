@@ -139,20 +139,20 @@ fn elegir_la_receta_de_una_bodega_la_cambia_la_proyecta_y_deja_su_hecho() {
     let m = con_mundo!();
     let mut p = Plaza::fundar(m, 5, 2_000_000);
     let bodega = p.levantar(Tipo::Bodega);
-    assert_eq!((p.receta(bodega), p.proyectado(bodega)), (Some(Uva), (Some("uva".into()), false)), "nace con la primera receta del catálogo");
-    let r = p.elegir(bodega, Cebada);
+    assert_eq!((p.receta(bodega), p.proyectado(bodega)), (Some(Vino), (Some("vino".into()), false)), "nace con la primera receta del catálogo");
+    let r = p.elegir(bodega, Cerveza);
     assert!(r.aceptada(), "{r:?}");
-    assert_eq!((p.receta(bodega), p.proyectado(bodega)), (Some(Cebada), (Some("cebada".into()), false)));
-    assert_eq!(p.hechos(), vec![(vec![p.id], vec![("edificio", bodega as i64), ("insumo", Cebada.indice() as i64)])]);
+    assert_eq!((p.receta(bodega), p.proyectado(bodega)), (Some(Cerveza), (Some("cerveza".into()), false)));
+    assert_eq!(p.hechos(), vec![(vec![p.id], vec![("edificio", bodega as i64), ("insumo", Cerveza.indice() as i64)])]);
     // Elegir la misma otra vez no cambia nada y no deja otro hecho.
-    let r = p.elegir(bodega, Cebada);
+    let r = p.elegir(bodega, Cerveza);
     assert_eq!(r.resultado, Resultado::SinCambios);
     assert_eq!(p.hechos().len(), 1);
     // Una plaza de nivel 5 trabaja vino y cerveza a la vez; la nueva bodega nace con la receta que la plaza ya trabaja.
     let otra = p.levantar(Tipo::Bodega);
-    assert_eq!(p.receta(otra), Some(Cebada), "la que trabaja la plaza");
-    assert!(p.elegir(otra, Uva).aceptada());
-    assert_eq!((p.receta(bodega), p.receta(otra)), (Some(Cebada), Some(Uva)));
+    assert_eq!(p.receta(otra), Some(Cerveza), "la que trabaja la plaza");
+    assert!(p.elegir(otra, Vino).aceptada());
+    assert_eq!((p.receta(bodega), p.receta(otra)), (Some(Cerveza), Some(Vino)));
 }
 
 #[test]
@@ -162,24 +162,47 @@ fn cada_rechazo_de_elegir_receta_lleva_su_codigo_y_no_deja_rastro() {
     let (b1, b2, prensa) = (p.levantar(Tipo::Bodega), p.levantar(Tipo::Bodega), p.levantar(Tipo::Prensa));
     let granja = p.n.economia(p.id).unwrap().edificios.iter().find(|e| e.tipo == Tipo::Granja).unwrap().id;
     let rastro = p.n.hash_estado();
-    assert_eq!(codigo(&p.elegir(9_999, Uva)), rechazos::EDIFICIO_DESCONOCIDO);
+    assert_eq!(codigo(&p.elegir(9_999, Vino)), rechazos::EDIFICIO_DESCONOCIDO);
     assert_eq!(codigo(&p.elegir(granja, Trigo)), rechazos::RECETA_NO_SE_ELIGE, "la granja no elige");
-    assert_eq!(codigo(&p.elegir(b1, Aceituna)), rechazos::RECETA_DESCONOCIDA, "la bodega no consume aceituna");
-    assert_eq!(codigo(&p.elegir(prensa, Uva)), rechazos::RECETA_DESCONOCIDA);
+    assert_eq!(codigo(&p.elegir(b1, Aceite)), rechazos::RECETA_DESCONOCIDA, "la bodega no produce aceite");
+    assert_eq!(codigo(&p.elegir(prensa, Vino)), rechazos::RECETA_DESCONOCIDA);
     // Nivel 4: una sola bebida distinta, y una sola fuente de aceite.
-    assert_eq!(codigo(&p.elegir(b1, Cebada)), rechazos::RECETA_TOPE_POR_PLAZA, "con dos bodegas de vino, cambiar una a cerveza son dos bebidas");
+    assert_eq!(codigo(&p.elegir(b1, Cerveza)), rechazos::RECETA_TOPE_POR_PLAZA, "con dos bodegas de vino, cambiar una a cerveza son dos bebidas");
     assert_eq!(p.n.hash_estado(), rastro, "ningún rechazo toca el estado");
     // Sin permiso en la plaza.
     let t = p.n.ahora();
-    let r = p.n.aplicar_en(t, Peticion::nueva("luis", "x", Comando::ElegirReceta { asentamiento: p.id, edificio: b2, insumo: Uva }));
+    let r = p.n.aplicar_en(t, Peticion::nueva("luis", "x", Comando::ElegirReceta { asentamiento: p.id, edificio: b2, insumo: Vino }));
     assert_eq!(codigo(&r), rechazos::NO_AUTORIZADO);
     // Con una sola bodega de vino sí cabe cambiarla: se cancela la segunda y la primera pasa a cerveza.
     assert!(p.manda(Comando::CancelarConstruccion { asentamiento: p.id, edificio: b2 }).aceptada());
-    assert!(p.elegir(b1, Cebada).aceptada());
+    assert!(p.elegir(b1, Cerveza).aceptada());
     // La prensa, una sola fuente de aceite.
     let prensa2 = p.levantar(Tipo::Prensa);
-    assert_eq!(codigo(&p.elegir(prensa2, Sesamo)), rechazos::RECETA_TOPE_POR_PLAZA, "aceituna y sésamo a la vez, nunca");
-    assert_eq!(p.receta(prensa2), Some(Aceituna));
+    assert_eq!(codigo(&p.elegir(prensa2, AceiteSesamo)), rechazos::RECETA_TOPE_POR_PLAZA, "aceite de oliva y de sésamo a la vez, nunca");
+    assert_eq!(p.receta(prensa2), Some(Aceite));
+}
+
+#[test]
+fn la_armeria_elige_receta_con_la_misma_orden_y_la_armadura_basica_no_sale_en_la_armeria_1() {
+    let m = con_mundo!();
+    let mut p = Plaza::fundar(m, 2, 2_000_000);
+    let armeria = p.levantar(Tipo::Armeria);
+    assert_eq!((p.receta(armeria), p.proyectado(armeria)), (Some(ArmaMadera), (Some("armaMadera".into()), false)), "nace con la primera receta del catálogo");
+    let rastro = p.n.hash_estado();
+    assert_eq!(codigo(&p.elegir(armeria, ArmaduraBasica)), rechazos::RECETA_DESCONOCIDA, "la armadura básica es de la armería de nivel 2");
+    assert_eq!(codigo(&p.elegir(armeria, LingoteCobre)), rechazos::RECETA_DESCONOCIDA);
+    assert_eq!(p.n.hash_estado(), rastro, "ningún rechazo toca el estado");
+    let t = p.n.ahora();
+    let r = p.n.aplicar_en(t, Peticion::nueva("luis", "x", Comando::ElegirReceta { asentamiento: p.id, edificio: armeria, insumo: ArmaCobre }));
+    assert_eq!(codigo(&r), rechazos::NO_AUTORIZADO, "solo el Gobernador o el Maestro de Obras");
+    let r = p.elegir(armeria, ArmaCobre);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!((p.receta(armeria), p.proyectado(armeria)), (Some(ArmaCobre), (Some("armaCobre".into()), false)));
+    assert_eq!(p.elegir(armeria, ArmaCobre).resultado, Resultado::SinCambios);
+    // Sin tope de recetas distintas: una segunda armería trabaja otra receta a la vez.
+    let otra = p.levantar(Tipo::Armeria);
+    assert_eq!(p.receta(otra), Some(ArmaCobre), "la que trabaja la plaza");
+    assert!(p.elegir(otra, ArmaMadera).aceptada());
 }
 
 #[test]
@@ -203,8 +226,8 @@ fn al_bajar_de_nivel_la_receta_que_sobra_se_proyecta_parada() {
     let m = con_mundo!();
     let mut p = Plaza::fundar(m, 5, 300_000);
     let (vino, cerveza) = (p.levantar(Tipo::Bodega), p.levantar(Tipo::Bodega));
-    assert!(p.elegir(cerveza, Cebada).aceptada());
-    assert_eq!((p.proyectado(vino), p.proyectado(cerveza)), ((Some("uva".into()), false), (Some("cebada".into()), false)), "en el nivel 5 trabajan las dos");
+    assert!(p.elegir(cerveza, Cerveza).aceptada());
+    assert_eq!((p.proyectado(vino), p.proyectado(cerveza)), ((Some("vino".into()), false), (Some("cerveza".into()), false)), "en el nivel 5 trabajan las dos");
     // Sin auto-construcción ni más materiales, el mantenimiento acaba por colapsar y baja el nivel operativo de la plaza (el primer día y medio).
     for _ in 0..24 * 12 {
         let t = p.n.ahora() + HORA;
@@ -215,6 +238,6 @@ fn al_bajar_de_nivel_la_receta_que_sobra_se_proyecta_parada() {
         }
     }
     assert_eq!(p.n.estado().asentamientos[&p.id].nivel_actual(), 4);
-    assert_eq!((p.proyectado(vino), p.proyectado(cerveza)), ((Some("uva".into()), false), (Some("cebada".into()), true)), "con una sola bebida cabida, para la del mayor id");
-    assert_eq!(p.receta(cerveza), Some(Cebada), "parar no cambia la receta elegida");
+    assert_eq!((p.proyectado(vino), p.proyectado(cerveza)), ((Some("vino".into()), false), (Some("cerveza".into()), true)), "con una sola bebida cabida, para la del mayor id");
+    assert_eq!(p.receta(cerveza), Some(Cerveza), "parar no cambia la receta elegida");
 }

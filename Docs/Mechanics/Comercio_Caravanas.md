@@ -192,7 +192,12 @@ Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por r
   "uva": 1.5,
   "aceituna": 1.5,
   "cebada": 1.5,
-  "sesamo": 1.5
+  "sesamo": 1.5,
+  "alumbre": 40,
+  "cobreArsenical": 40,
+  "casiteritaPura": 40,
+  "hierroMeteorico": 40,
+  "pielDeToro": 40
 }
 ```
 <!-- /parametros -->

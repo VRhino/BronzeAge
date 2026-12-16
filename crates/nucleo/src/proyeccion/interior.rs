@@ -19,7 +19,7 @@ use super::{ficha_de_asentamiento, ids, punto};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
 use asentamiento::edificio::{Estado as EstadoEdificio, Fuente};
-use asentamiento::recetas_unicas::insumo_activo;
+use asentamiento::recetas_unicas::receta_activa;
 use asentamiento::recurso::TODOS;
 use contrato::v1 as pb;
 use militar::presencia::Ubicacion;
@@ -178,7 +178,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         .iter()
         .map(|b| pb::Edificio {
             // La receta que trabaja (la de partida si no se eligió) y, si la plaza bajó de nivel y ya no cabe, que está parada (2026-11-09).
-            receta: insumo_activo(&datos.catalogo, b).map(|r| r.nombre().to_owned()),
+            receta: receta_activa(&datos.catalogo, b).map(|r| r.nombre().to_owned()),
             receta_parada: paradas.contains(&b.id),
             ..edificio(id, b, &ciudad)
         })

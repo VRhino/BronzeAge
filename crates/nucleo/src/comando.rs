@@ -137,8 +137,8 @@ pub enum Comando {
     MejorarEdificio { asentamiento: u64, edificio: u32 },
     /// Compra el buey de un molino (tanda 69 §10): cobra el precio del buey de una caravana del almacén de la plaza y el molino produce el doble.
     AsignarBuey { asentamiento: u64, edificio: u32 },
-    /// Elige la receta activa de una bodega o una prensa por su insumo (2026-11-09): cada una trabaja una sola, dentro del tope de recetas
-    /// distintas de la plaza (`TALLERES_DE_UNA_RECETA`).
+    /// Elige la receta activa de un taller con varias recetas (`Tipo::de_una_receta`), por el recurso que produce (`insumo` es el nombre de la orden): cada uno trabaja una sola;
+    /// la bodega y la prensa, además, dentro del tope de recetas distintas de la plaza (`TALLERES_DE_UNA_RECETA`, 2026-11-09).
     ElegirReceta { asentamiento: u64, edificio: u32, insumo: Recurso },
     /// Pausa o reanuda la auto-construcción (solo la detección de necesidades nuevas).
     AlternarAutoConstruccion { asentamiento: u64, pausada: bool },
