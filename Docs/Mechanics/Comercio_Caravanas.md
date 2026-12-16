@@ -17,6 +17,7 @@ peajes, red de caminos) y lo que ocurre con todo ello cuando una plaza cae en ru
   - **Campamento** (§9): las compras ya eran enteras. La reposición (§9.3) se anota **por comercio**: `proporcionRepone` (3 %) de lo comerciado, en unidades enteras hacia abajo y **como mínimo una** por comercio (EE-5; `MercadoMercenario::repone`, que viaja en la foto); los contadores de lo comerciado siguen igual.
   - **Pérdida de carros, Aguante y reparto de la carga entre carros** (§15, Combate §7.1): proporcional y hacia abajo **a unidades**, recurso a recurso; lo que deja el redondeo no va en ningún carro.
   - El acarreo (§12) mueve la capacidad del carro (500, entera) y su almacén local va en enteros con resto oculto en la extracción.
+- **Equilibrio del arranque (2026-12-16, decisión del autor).** El oro que acuña el comercio cambia de reglas: **solo acuña el comercio entre Facciones distintas** (§3.3 y §3.5); dentro de una Facción no se acuña nada. Las **órdenes de mercado servidas entre Facciones** también acuñan (§3.5, §5.8.8, §8.3), se anota lo que cada plaza **importa** de los bienes de la cesta (§3.5; lo usan los impuestos, `Economia_Construccion.md` §9.2b) y los **cinco materiales raros** entran en `PRECIO_BASE` (§3.1) y se venden en los campamentos a 50 de oro con cupo (§9.1). Pide **partida nueva**.
 - **Fuentes:** `engine/trade.ts`, `engine/trueque.ts`, `engine/caravanas.ts`, `engine/market.ts`, `engine/mercadoMercenario.ts`, `engine/redCaminos.ts`, `engine/ruina.ts`, `engine/reputacion.ts`,
   `engine/politicas.ts`, `engine/asentamientoQuery.ts` (cupos), `world/rutas.ts`, `world/grafoNavegacion.ts`, `session/comandos/comercio.ts`, `session/comandos/mercenarios.ts` (`comprarEnCampamento`),
   `session/comandos/ejercitos.ts` (`entregarDeCaravana`), `session/comandos/autorizacion.ts`, `session/proyecciones/jugador.ts` (lo que se ve).
@@ -137,7 +138,7 @@ Es **global** (suma todas las plazas de todas las Facciones, también de bots) y
 ### 3.2 Tasa de comisión
 
 ```
-si origen.faccionId == destino.faccionId :  COMISION.tasaMismaFaccion
+si origen.faccionId == destino.faccionId :  COMISION.tasaMismaFaccion      ; solo la del mostrador (§8.3): una entrega o un encargo dentro de la Facción no acuña (2026-12-16)
 si no                                    :  COMISION.tasaExterna × factorComisionExterna(destino)
 ```
 
@@ -150,11 +151,11 @@ de Obras; 1 si no hay ninguna; ver `POLITICA_CATALOGO` en `Economia_Construccion
 valorTotal = Σ cantidad × calcularPrecioReferencia(recurso)       ; el oro vale 0
 distancia  = max(1, distancia en LÍNEA RECTA origen→destino)       ; no la longitud de la ruta
 bonus      = 1 + min(1, distancia / distanciaParaBonusMax) × (bonusPorDistanciaMax − 1)
-comisión   = origen.id == destino.id ? 0 : valorTotal × tasa × bonus
+comisión   = misma Facción ? 0 : acunable × tasaExterna × factorComisionExterna(destino) × bonus      ; valor de lo que acuña (flujo neto, §3.5), a precio de referencia
 ```
 
-La comisión se **acuña**: se suma como oro al almacén de la **capital de la Facción del destino** (tanda 69; si esa Facción no tiene capital, o el destino ya lo es, al del propio destino; topada por la capacidad de oro de ese almacén; **lo que no cabe se pierde**, decisión del autor del 2026-10-24, C7) y no se resta de nadie. Es una de las fuentes de oro del juego (Doc 3.1). **Solo entre dos asentamientos
-distintos**: llevarse la carga a uno mismo no es comerciar (decidido el 2026-10-11).
+La comisión se **acuña**: se suma como oro al almacén de la **capital de la Facción del destino** (tanda 69; si esa Facción no tiene capital, o el destino ya lo es, al del propio destino; topada por la capacidad de oro de ese almacén; **lo que no cabe se pierde**, decisión del autor del 2026-10-24, C7) y no se resta de nadie. Es una de las fuentes de oro del juego (Doc 3.1). **Solo entre dos Facciones
+distintas** (decisión del autor, 2026-12-16; hasta entonces, entre dos asentamientos distintos, con `tasaMismaFaccion` dentro de la Facción): llevarse la carga a uno mismo o a una plaza de la propia Facción no es comerciar, y no acuña. La carga llega entera; lo que acuña es el valor de **lo que el flujo neto deja acuñar** (§3.5), no de todo lo que lleva.
 
 **Recargo por mala reputación** (`recargoPorReputacion`, decidido el 2026-10-11): si las Facciones de origen y destino son **distintas** y la reputación de la del **origen** es
 `≤ REPUTACION.umbralBajoParaComision`, esa Facción paga **de su bolsillo** un extra: `min( comisión × (factorComisionPorReputacionBaja − 1), oro del almacén de origen )`. Sale del oro del almacén
@@ -164,7 +165,16 @@ de origen y se suma al del destino (no se acuña: se conserva). Entre plazas de 
 
 ### 3.4 Comisión en el mostrador
 
-Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por reputación.
+Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por reputación. Entre Facciones, el mostrador acuña además aparte (§3.5).
+
+### 3.5 Lo que acuña el comercio (2026-12-16, decisión del autor)
+
+**Solo acuña el comercio entre Facciones.** Entre plazas de la misma Facción no se acuña nada: ni la entrega de un trueque, ni un envío programado a una plaza propia, ni la caravana preparada a mano hacia una plaza propia (hasta entonces acuñaban `tasaMismaFaccion`, el 3 %).
+
+- **Qué acuña.** La entrega entre Facciones (trueque o caravana manual) y **toda orden de mercado servida entre Facciones**: en el mostrador en persona (§8.3), con una caravana con encargo en una plaza ajena (§5.8.8) o tomada a distancia (§5.8.10). Es lo mismo que un trueque: `tasaExterna` (8 %) del valor de lo que acuña **a precio de referencia del motor** (nunca al precio de la orden) × `factorComisionExterna` de las políticas de la plaza que **recibe** la mercancía × el bonus por distancia (hasta 1,5; en el mostrador en persona no lo hay), y entra en la **capital de la Facción que recibe la mercancía**, topada por su hueco de oro (`Nucleo::acunar_orden_servida`; el valor que sale en `mercado.comercio_en_plaza` como `acunado` es lo que entró de verdad). La comisión que cobra la plaza dueña de la orden sigue aparte, como coste de usar su mercado.
+- **Siguen como estaban:** el trueque entre Facciones, las rutas entre plazas propias (sin comisión), el mostrador dentro de la misma Facción (su `tasaMismaFaccion` se queda en la plaza), los peajes y el recargo por mala reputación (pasan oro de una capital a otra) y el mercado de los campamentos de mercenarios (el oro que cobra se destruye).
+- **Flujo neto, sin bucle** (`COMISION.flujoNetoDias`, 7). Para cada pareja de Facciones y cada bien (el oro no cuenta), lo que **solo devuelve lo que la otra mandó** en la semana no acuña ni cuenta para Camino Real (`Tecnologia_Aedas.md`, contador `comercio.entreFacciones`). Es un número por pareja y bien (`comercio.flujo`, `comercio::flujo::Cuenta`): lo neto que ha ido de la Facción menor a la mayor, con una **ventana fija** que empieza con la primera anotación y a los 7 días vale 0 (no es deslizante; se rehace al tocarla). Ejemplo: A manda 1.000 de cobre a B y acuña los 1.000; si B le devuelve 800 esa semana, esos 800 no acuñan; si le devuelve 1.200, acuñan 200. Cambiar cobre por vino acuña entero (son dos bienes). La carga **llega entera**: el flujo solo decide cuánto acuña.
+- **Cesta importada** (`COMISION.cestaImportadaHoras`, 24). Por plaza y por bien que aporta saciedad (`aporte > 0`: carne, pan, queso, vino, cerveza y los dos aceites; el trigo no), se anota lo que le ha llegado de **otras Facciones** (`comercio.importado`; lo de los aliados cuenta como importado), con la misma ventana fija, que a las 24 h vale 0. Lo suma la entrega de una caravana a la plaza y la orden servida que **recibe una plaza** (la orden de compra de la plaza); no lo suma la mercancía que lleva el carro de un héroe en el mostrador. Si la caravana con encargo **compra** en una plaza ajena, lo anota en su plaza de origen **al comprar**, aunque aún no haya llegado (`// shortcut` de `acunar_orden_servida`: si pesa, anotarlo al descargar en casa). Lo consumen los impuestos (`Economia_Construccion.md` §9.2b).
 
 <!-- parametros:COMISION -->
 ```json
@@ -178,6 +188,8 @@ Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por r
 }
 ```
 <!-- /parametros -->
+
+`flujoNetoDias` y `cestaImportadaHoras` son de §3.5.
 
 <!-- parametros:PRECIO_BASE -->
 ```json
@@ -203,6 +215,8 @@ Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por r
 }
 ```
 <!-- /parametros -->
+
+> **Los cinco raros (2026-12-16, decisión del autor).** `alumbre`, `cobreArsenical`, `casiteritaPura`, `hierroMeteorico` y `pielDeToro` (`Economia_Construccion.md` §2) cotizan a **40** de base cada uno: como materias primas, tienen fila en `PRECIO_BASE` y, con ellos, las recetas que los llevan suben de precio derivado (el curtido lleva 0,2 de alumbre; el cuero de calidad, 0,4 de piel de toro; la armadura de bronce, que pide 2,5 de cuero de calidad, cuesta `21,6 + 2,5 × 35,5`). Los campamentos los venden a un precio fijo (§9.1).
 
 > **Implementado en Rust (2026-12-02, entrada 83).** La `piel` sustituye al ganado en `PRECIO_BASE` (mismo precio, 2) y, con ella, en el mercado de los campamentos (§9.1: un bien en venta más, con su stock inicial y su reposición como los demás), en las entregas con comisión, en los trueques y en las órdenes de mercado. El ganado ya no existe como recurso de almacén ni de carro; la carne y la leche, que salen del mismo rebaño, no cambian de precio.
 
@@ -697,14 +711,14 @@ Cada descarga y cada carga tarda un tiempo **por carro del paso**: `fin_paso = a
 
 #### 5.8.6 Comisión, peajes y escolta
 
-**Comisión.** El encargo cuida de no acuñar oro sin fin entre dos plazas propias:
+**Comisión.** El encargo no acuña oro entre plazas propias, y entre Facciones solo acuña el comercio de una parada ajena (§3.5):
 
 | Caso | Comisión |
 |---|---|
 | **Ruta**, en cualquier parada | Ninguna: lo que deja entra directo al almacén |
-| **Envío**, al dejar en el destino (plaza propia) | La de una entrega (§3.3): `tasaMismaFaccion` con el bonus por distancia en línea recta, sobre lo que entra, acuñada en la capital de la Facción del destino y topada por su hueco de oro. Sale en `comision` de `comercio.caravana_descarga`. No hay recargo por reputación (es la misma Facción) |
+| **Envío**, al dejar en el destino (plaza propia) | Ninguna: dentro de una Facción no se acuña nada (desde el 2026-12-16 `tasaMismaFaccion` ya no acuña en las entregas; antes, la de una entrega, §3.3, con el bonus por distancia). No hay recargo por reputación (es la misma Facción) |
 | **Envío**, al volver y dejar en el origen | Ninguna |
-| **Envío** a una plaza ajena | No hay entrega sino comercio: la tasa del mostrador, que se queda en la plaza (§5.8.8). No se acuña nada |
+| **Envío** a una plaza ajena | No hay entrega sino comercio: la tasa del mostrador, que se queda en la plaza, y además **acuña** lo que el flujo neto deja (§5.8.8, §3.5) |
 
 **Peajes.** Cada salida traza su ruta de nuevo (§7.2, con la red de caminos vigente) y la registra en la red (§7.4); el regreso **no desanda** la ida. Los peajes de las zonas ajenas que cruce el tramo se cobran (§7.3) **a la ida y a la vuelta**: el 2 % del valor de lo que lleve en ese momento, en oro de la capital de su Facción, así que un tramo sin carga no paga.
 
@@ -771,11 +785,11 @@ Solo se pueden elegir recursos que estén en órdenes (una línea sin precio ya 
 - **Dejar es vender.** Por cada línea de `dejar`, en su orden: toma las órdenes de **compra** de ese recurso, activas y sin caducar, con precio ≥ `precio_min`, de la que mejor paga a la que peor (a igual precio, por id ascendente), hasta el `tope` (sin tope, todo lo que lleve).
 - **Recoger es comprar.** Por cada línea de `recoger`, en su orden: toma las órdenes de **venta** de ese recurso con precio ≤ `precio_max`, de la más barata a la más cara (a igual precio, por id ascendente), hasta la `cantidad` pedida. **No lleva oro**: paga con el de la **capital** de la Facción de su origen (la propia plaza de origen si la Facción no tiene capital) y lo que cobra entra en ella; el oro que lleve como mercancía no cuenta para pagar. Una compra con la capital sin oro se sirve hasta donde llegue.
 - **Primero vende y luego compra**, porque la descarga va antes que la carga: lo cobrado sirve para comprar en el mismo viaje. Una línea de oro o sin precio no comercia.
-- **Las cuentas** son las del mostrador (§8.3) con la tasa externa y el factor de las políticas de la plaza; la comisión **se queda en la plaza** y el oro se conserva. Topes: lo pendiente de cada orden, el almacén de la plaza que vende, el hueco y el oro de la plaza que compra, y el oro de la capital de la caravana y el espacio del carro (que solo ocupa la mercancía, no el oro). Una orden que el mostrador no puede servir se salta.
+- **Las cuentas** son las del mostrador (§8.3) con la tasa externa y el factor de las políticas de la plaza; la comisión **se queda en la plaza** y el oro se conserva. **Además acuña** (2026-12-16, §3.5): por cada orden servida, `tasaExterna` × el valor de lo servido que el flujo neto deja acuñar (a precio de referencia) × las políticas de la plaza que recibe × el bonus por distancia entre la plaza de origen de la caravana y la plaza de la orden, en la capital de la Facción que **recibe la mercancía** (la de la plaza si la orden compra; la de la caravana si la orden vende). Topes: lo pendiente de cada orden, el almacén de la plaza que vende, el hueco y el oro de la plaza que compra, y el oro de la capital de la caravana y el espacio del carro (que solo ocupa la mercancía, no el oro). Una orden que el mostrador no puede servir se salta.
 - **`esperar_existencias` y `desechar_sobrante` no cuentan allí**: la caravana no espera órdenes y no tira ni regala nada; lo que no se vende vuelve a bordo. Si un aliado quiere recibir mercancía, pone una orden de compra.
 - **Sin Mercado activo** en la plaza al llegar, el encargo se cancela (`sin_mercado`, arriba). Si el Mercado está y la comprobación pasa, pero entre tanto la orden se llenó (otro la tomó) y el mostrador no puede servir nada, la descarga y la carga no mueven nada y tampoco tardan.
 - **Tiempos:** `carros_del_paso` de lo vendido y de lo comprado (§5.8.5).
-- **Hechos:** cada orden servida emite `mercado.comercio_en_plaza` con la `caravana` y `entreFacciones`, y suma al comercio entre Facciones que repone los campamentos de mercenarios (§9.3); la descarga y la carga llevan lo vendido y lo comprado (§12).
+- **Hechos:** cada orden servida emite `mercado.comercio_en_plaza` con la `caravana`, `entreFacciones` y `acunado` (lo que entró de verdad en la capital), y suma al comercio entre Facciones que repone los campamentos de mercenarios (§9.3); la descarga y la carga llevan lo vendido y lo comprado (§12).
 - **Qué se ve.** Con acuerdo comercial (o alianza o vasallaje), la Facción ve **en vivo** las órdenes activas de las plazas de la otra (§8.4). Las órdenes caducan a los 200 minutos. La caravana sirve contra lo que quede de ellas al llegar: toma lo que hay **apartado** (§8.1), así que el oro de una compra y la mercancía de una venta ya existen; la orden no se reserva para ella.
 
 > **Implementado en Rust (2026-11-08, tanda 69):** la caravana con encargo **ya no lleva oro**. `vender` y `comprar` (`crates/comercio/src/mostrador.rs`) reciben una `bolsa` en lugar de leer el oro del carro: `Nucleo::comerciar_caravana` (`nucleo/encargos.rs`) la llena con el oro del almacén de la capital de la Facción del origen (`plaza_de_oro`), la caravana compra y vende contra ella, y al terminar la parada se ajusta ese almacén por lo comprado y lo cobrado (lo que no cabe en él se pierde). `Carro.oro_ocupa` es falso con la bolsa, así que el oro no cuenta para el espacio del carro y solo la mercancía lo llena; el comando de un héroe en persona (§8.3) sigue pagando con el oro de su carro (`oro_ocupa` verdadero). Una compra con la capital sin oro se sirve hasta donde llegue, y una orden que no se puede servir se salta.
@@ -832,7 +846,7 @@ En la primera vuelta A no lleva nada y solo recoge. Lo que se deja no pasa de lo
 - **Lo que sobra sigue a bordo** de vuelta en vuelta. Al recoger solo toma lo que cabe en el hueco, así que la ruta no se atasca por ir llena: recoge menos.
 - **Tiempos:** los de cada parada (§5.8.5), con la parada mínima de 2 min.
 - **Peajes y escalas:** cada tramo se traza al salir (el primero, del origen, con la ruta comercial; los demás, con el A\* desde la parada en que está, con la Facción del origen) y cruza las plazas del camino como escalas (§7.5). La red de caminos guarda cada tramo como una ruta por el par de plazas sin orden, con la Facción del origen (§7.4): el que toca el origen, del origen a la otra plaza, así que la ida y la vuelta son la misma ruta; el que va entre dos paradas de fuera, entre las dos (decisión del autor del 2026-11-29: antes también del origen a la otra plaza, y en un circuito A → B → C → A el tramo B → C y el C → A se pisaban). Ese último comparte clave con la ruta que lance a mano la Facción de una de ellas a la otra, y la sustituye.
-- **Comisión.** En una **ruta**, ninguna parada propia cobra comisión: ir y venir entre plazas propias no acuña oro. En un **envío**, cada parada propia distinta del origen cobra la de una entrega (§5.8.6) por lo que entra. En las ajenas, la tasa del mostrador se queda en la plaza.
+- **Comisión.** Ninguna parada propia cobra comisión ni acuña oro, sea ruta o envío: ir y venir entre plazas propias no acuña (desde el 2026-12-16; antes, en un envío, cada parada propia distinta del origen cobraba la de una entrega). En las ajenas, la tasa del mostrador se queda en la plaza y, además, la orden servida acuña (§5.8.8).
 - **Una parada que deja de valer** se **salta** y emite `comercio.parada_saltada` (`caravana`, `plaza`), lo oye el origen. Vale si existe y, en una ruta, si es de la Facción del origen o es una parada de plaza ajena (con líneas, y todas con precio: una parada propia no puede llevar precio, así que así se sabe que se dio como ajena; una sin líneas en una plaza que ya no es de la Facción se salta); en un envío, si existe. Se mira al salir de cada parada (se salta a la siguiente que valga) y al llegar a una (sale en el acto hacia la siguiente, sin estancia). Si al salir del origen no queda ninguna, el encargo termina `destino_perdido`. **Una parada que cae mientras la caravana va hacia ella** (en ruinas o conquistada) sigue las caídas de siempre (§10): la caravana vuelve a su origen.
 - **Cancelar** desde una parada de fuera, o de camino, la manda **ya al origen** por el camino más corto, sin pasar por las que faltan; al llegar termina. **Detener** acaba la vuelta en curso comerciando en las paradas que faltan, deja en el origen y termina `detenido`.
 - **Cambiar:** las plazas del circuito (cuáles y en qué orden) solo cambian con la caravana esperando en su origen; las líneas de cualquier parada, siempre (valen desde el paso siguiente). Con `CambiarEncargo` se pasa de dos paradas a varias y al revés.
@@ -1019,7 +1033,7 @@ Un jugador toma una orden **en persona**. Condiciones (cada una es un `OrdenInva
 (`distancia ≤ MOVIMIENTO.radioPuerta`); la plaza sigue teniendo Mercado activo; `cantidad > 0`. (El precio ya es > 0 desde que se coloca, §8.1; `mostrador.precio_no_positivo` queda para una comisión que se come el precio y `mostrador.recurso_oro` desapareció: el oro ni se coloca.)
 
 ```
-tasa            = misma Facción ? tasaMismaFaccion : tasaExterna × factorComisionExterna(plaza)        ; sin factor de reputación ni bonus
+tasa            = misma Facción ? tasaMismaFaccion : tasaExterna × factorComisionExterna(plaza)        ; sin factor de reputación ni bonus; la tasa se queda en la plaza
 pendiente       = orden.cantidad − cantidadCumplida
 espacioCarro    = max(0, capacidadCargaDe(columna, caravanas) − Σ suministro)
 precioNeto      = venta ? precio × (1 + tasa) : precio × (1 − tasa)                                    ; comprando se paga de más, vendiendo se cobra de menos
@@ -1037,7 +1051,7 @@ las entradas a 0 se borran del carro ; cantidadCumplida += cantidad ; estado = c
 
 **Cierre de la compra que ya no paga una unidad** (2026-12-11): el oro de cada toma se cobra hacia arriba, así que el apartado de una compra puede quedarse corto antes de llegar a su cantidad (3 unidades a 0,5 de oro apartan 2; la tercera ya no tiene con qué). Si lo que queda no paga ni una unidad entera más, la orden se **cierra como `cumplida`** en vez de quedarse ocupando su recurso (y su sobrante vuelve al almacén, §8.1). Prueba: `la_compra_no_paga_mas_de_lo_apartado` (`mostrador.rs`).
 
-El **oro se conserva**: lo que la comisión quita a quien comercia se queda en la plaza (es lo que cuesta usar el mercado de otro); el oro cobrado por una venta entra en el almacén y el pagado por una compra sale de lo apartado. El oro ocupa carro como cualquier recurso. Una orden `cumplida` sale de
+El **oro se conserva** en lo que se paga: lo que la comisión quita a quien comercia se queda en la plaza (es lo que cuesta usar el mercado de otro); el oro cobrado por una venta entra en el almacén y el pagado por una compra sale de lo apartado. **Entre Facciones, además, se acuña** (2026-12-16, §3.5): `tasaExterna` × el valor, a precio de referencia, de lo servido que el flujo neto deja acuñar × las políticas de la plaza que recibe la mercancía, **sin bonus por distancia**, en la capital de la Facción que la recibe (la de la plaza si la orden compra, la del héroe si vende). No lo paga nadie: es oro nuevo, topado por el hueco de la capital. Dentro de la misma Facción no se acuña nada. El oro ocupa carro como cualquier recurso. Una orden `cumplida` sale de
 `estado.ordenes` hacia el historial. El comando emite `mercado.comercio_en_plaza` con `entreFacciones` = el héroe es ciudadano de alguna Facción y **no** de la de la plaza (un héroe sin Facción cuenta como no
 `entreFacciones`). (El motor no emite evento propio: lo emite el comando.)
 
@@ -1063,7 +1077,7 @@ La proyección del jugador incluye: los `acuerdos` donde **alguno de los dos lad
 
 ### 9.1 Qué vende y a cuánto
 
-Solo **vende**. En venta: los bienes con `PRECIO_BASE` (`BIENES_EN_VENTA`); el oro no. Precio unitario = `calcularPrecioReferencia(recurso) × MERCENARIOS.mercado.margen` (parámetros al final de esta sección; también en `Tecnologia_Aedas.md`). Un bien sin precio no se vende. El **oro cobrado se destruye** (sumidero).
+Solo **vende**. En venta: los bienes con `PRECIO_BASE` (`BIENES_EN_VENTA`); el oro no. Precio unitario = `calcularPrecioReferencia(recurso) × MERCENARIOS.mercado.margen` (parámetros al final de esta sección; también en `Tecnologia_Aedas.md`), **salvo los cinco raros** (`alumbre`, `cobreArsenical`, `casiteritaPura`, `hierroMeteorico`, `pielDeToro`, desde el 2026-12-16): se venden a un **precio fijo de 50** de oro la unidad (`mercado.precioFijo`), que ignora el precio de referencia y el margen, y con un cupo diario de 20 por héroe residente (§9.2). Un bien sin precio no se vende. El **oro cobrado se destruye** (sumidero).
 
 Un campamento nace con `stockInicial` de cada bien en venta y, **sobre eso**, sus **pilas** propias (`madera`, `piedra`, `trigo`; las pilas sustituyen al stock inicial de esos tres).
 
@@ -1071,7 +1085,7 @@ Un campamento nace con `stockInicial` de cada bien en venta y, **sobre eso**, su
 
 El héroe tiene que estar **en el campamento** (dentro, o con su columna en la puerta: `MOVIMIENTO.radioPuerta`). Cantidades **enteras**: pedir menos de 1, o pedir oro, se rechaza.
 
-- **Reside en él** ⇒ compra cualquier bien en venta; lo comprado va a su **almacén personal**; con **cupo diario** por héroe en `cupoDiario` (madera y piedra; el día es `floor(instante / 86 400 000)`).
+- **Reside en él** ⇒ compra cualquier bien en venta; lo comprado va a su **almacén personal**; con **cupo diario** por héroe en `cupoDiario` (madera y piedra y, desde el 2026-12-16, 20 de cada raro; el día es `floor(instante / 86 400 000)`).
 - **No reside** ⇒ compra **cualquier bien en venta desde la puerta, salvo el trigo** (cobre, estaño, madera… decidido el 2026-10-11; el trigo se reposta gratis a víveres con `repostarEnCampamento` y nunca va al carro: pedirlo es un error), al mismo precio, **pagando con el oro de su carro** y llevándoselo **al carro de su
   columna** (hace falta la columna); **sin cupo diario**, pero compite por el mismo stock. No toca su almacén personal.
 - **Con qué paga: `pagar_con`** (Rust, pedido del autor del 2026-11-02: el mercado del campamento ve también lo que hay en el carro). `almacenPersonal` o `carro`; sin él, el almacén personal si reside en el campamento y el carro si no (lo de arriba).
@@ -1130,7 +1144,7 @@ Emite `mercenarios.repostado { campamentoId, heroeId, cantidad }` (la cantidad c
 - **Solo lo que está en venta** (Rust, 2026-11-29): la reposición solo sube los bienes en venta (los de `PRECIO_BASE` sin `fueraDeVenta`, §9.1); un manufacturado o un cultivo comerciado entre Facciones cuenta en los contadores pero no aparece en los campamentos, y `ComprarEnCampamento` no vende lo que no esté en venta aunque un estado viejo lo tenga en el stock. Hasta entonces bastaba un trueque de armas o de uva entre dos Facciones para que cada campamento las vendiese.
 - **Rust, economía entera (2026-10-24, EE-5).** Lo que sube cada bien se anota **por comercio** al registrarlo: `proporcionRepone` de lo comerciado, en unidades enteras hacia abajo y **como mínimo una** (`MercadoMercenario::repone`, vuelve a `{}` con los contadores). Un trueque de 30 de estaño repone 1 (el 3 % sería 0,9) y uno de 60 de cobre, 1 (1,8).
 
-Las cifras de `MERCENARIOS.mercado` (`cadaHoras`, `proporcionRepone`, `topePorBien`, `stockInicial`, `pilas`, `cupoDiario`, `margen`) están en el bloque `MERCENARIOS` de `Tecnologia_Aedas.md`.
+Las cifras de `MERCENARIOS.mercado` (`cadaHoras`, `proporcionRepone`, `topePorBien`, `stockInicial`, `pilas`, `cupoDiario`, `precioFijo`, `margen`) están en el bloque `MERCENARIOS` de `Tecnologia_Aedas.md`.
 
 ## 10. Cuando una plaza cae en ruinas (`cerrarDependientesDeRuina`)
 
@@ -1305,7 +1319,7 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
 | «Carga Ampliada» vale para la caravana aparcada (y, con la misma función, adjunta y de ejército) | `comercioDecisiones.test.ts` |
 | Un encargo se valida en el orden `mismo_origen`, `demasiadas_paradas`, `parada_repetida`, hora de salida, líneas, precios, `deja_sin_recoger` y capacidad del peor tramo | `comercio/src/encargo.rs` (`mod pruebas`) y `nucleo/tests/encargos.rs::cada_rechazo_del_encargo_sale_con_su_codigo_y_no_cambia_el_estado` |
 | Lo que entra al almacén al dejar y lo que se toma al recoger, en unidades enteras y topado; los carros del paso (mínimo 1 si se mueve algo, 0 si nada) | `comercio/src/encargo.rs` (`mod pruebas`) |
-| Una ruta entre dos plazas propias da varias vueltas sin comisión y no acuña ni pierde nada; un envío deja con la comisión de una entrega y termina `cumplido` | `nucleo/tests/encargos.rs` (`una_ruta_entre_dos_plazas_propias_da_varias_vueltas_sin_comision`, `un_envio_programado_a_otra_plaza_propia_…`) |
+| Una ruta entre dos plazas propias da varias vueltas sin comisión y no acuña ni pierde nada; un envío deja sin comisión (no se acuña dentro de la Facción, 2026-12-16) y termina `cumplido` | `nucleo/tests/encargos.rs` (`una_ruta_entre_dos_plazas_propias_da_varias_vueltas_sin_comision`, `un_envio_programado_a_otra_plaza_propia_…`) |
 | Esperar existencias espera con un pulso por minuto y carga en cuanto hay todo; sin esperar sale con lo que haya | `nucleo/tests/encargos.rs` (`esperar_existencias_espera_con_su_pulso_…`, `sin_esperar_existencias_sale_con_lo_que_haya`) |
 | Los peajes se cobran a la ida y a la vuelta cargada | `nucleo/tests/encargos.rs::una_plaza_ajena_en_el_camino_cobra_peaje_a_la_ida_y_a_la_vuelta_cargada` |
 | Cancelar esperando en el origen, esperando en el destino y en ruta; cambiar paradas, destino y hora | `nucleo/tests/encargos.rs` (sección «Cancelar» y `cambiar_…`) |
@@ -1329,7 +1343,7 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
 - **Las órdenes apartan lo que prometen** (2026-12-11, §8.1): la mercancía de una venta y el oro de una compra salen del almacén al colocarlas, así que una orden nunca se queda sin lo suyo; a cambio ocupan el espacio de comercio del Mercado (el de mercancía las ventas, el de oro las compras) y solo sirven a su orden.
 - **Una orden sobre el oro o con precio ≤ 0 se rechaza al colocarla** (2026-12-11: `orden.recurso_oro`, `orden.precio_no_positivo`, también con el precio de referencia cuando no se da); antes se colocaba y no se liquidaba.
 - **`prepararCaravana` registra la ruta en la red al lanzar, no al salir**: cancelar deja el camino.
-- **Los trueques entre plazas de la misma Facción no tocan la reputación, la experiencia ni el mercado de mercenarios** (decisión del 2026-09-27 para los dos últimos; del 2026-10-11 para la reputación). Sí pagan la comisión del 3 %.
+- **Los trueques entre plazas de la misma Facción no tocan la reputación, la experiencia ni el mercado de mercenarios** (decisión del 2026-09-27 para los dos últimos; del 2026-10-11 para la reputación). No acuñan nada (desde el 2026-12-16 solo acuña el comercio entre Facciones, §3.5; hasta entonces pagaban la comisión del 3 %).
 - **El oro vale 0 al calcular la comisión** (`PRECIO_BASE` no lo tiene): un trueque de oro por oro no acuña nada.
 - **El `distanciaTotal` del bonus es en línea recta**, no la longitud de la ruta ni los peajes.
 - **Un destino perdido gana a un encargo cancelado** (§5.8.7): una caravana cancelada que vuelve a un origen cuyo destino ya no vale termina con `destino_perdido`, no con `cancelado`.

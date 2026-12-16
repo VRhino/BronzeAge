@@ -75,7 +75,8 @@ Los HÉROES son una categoría SEPARADA de estas 3 clases.
 - **Trabajadores**: pesants de la plaza madre; el pueblo no tiene población propia.
 - **Almacén local**: 500 (placeholder). Lo extraído se queda ahí; con el almacén lleno, la extracción para.
 - **Nodo agotado**: espera a que se regenere (`REGENERACION_NODOS`) sin mudarse. Los pueblos no entran en el reemplazo automático ni en `EXTRACCION_MAXIMOS`.
-- **Niveles del extractor (decidido el 2026-11-10)**: la Cantera y las minas suben de nivel como la aldea, del 1 al **3**, y cada nivel saca más: **10 / 20 / 30 por minuto** de base (el nivel multiplica la producción y los trabajadores que pide: una mina de 8 pasa a 16 y a 24). El nivel está **atado al de la plaza madre**: el 2 pide la madre en nivel 2 y el 3 en nivel 3. Se marca con la misma orden que la aldea, desde la plaza o desde dentro del pueblo, y es otra obra de mapa sin dejar de producir: 180 madera + 60 piedra para el nivel 2 y 360 + 120 para el 3, 2 horas de obra cada una (placeholder, las mismas cifras que la aldea). La guarnición de jugadores crece con el nivel como en la aldea.
+- **Niveles del extractor (decidido el 2026-11-10)**: la Cantera y las minas suben de nivel como la aldea, del 1 al **3**, y cada nivel saca más: **10 / 20 / 30 por minuto** de base (3 / 6 / 9 en la mina de oro desde el 2026-12-16; el nivel multiplica la producción y los trabajadores que pide: una mina de 8 pasa a 16 y a 24). El nivel está **atado al de la plaza madre**: el 2 pide la madre en nivel 2 y el 3 en nivel 3. Se marca con la misma orden que la aldea, desde la plaza o desde dentro del pueblo, y es otra obra de mapa sin dejar de producir: 180 madera + 60 piedra para el nivel 2 y 360 + 120 para el 3, 1 hora y 3 horas de obra (desde el 2026-12-16; antes 2 horas cada una; placeholder, las mismas cifras que la aldea). La guarnición de jugadores crece con el nivel como en la aldea.
+- **Materias raras** (decidido el 2026-12-16): por cada 30 unidades del recurso común que saca, el extractor da **una materia rara** (la Cantera, alumbre; la mina de cobre, cobre arsenical; la de estaño, casiterita pura; la de hierro, hierro meteórico; la de oro, ninguna) y la cría da **piel de toro**. Las piden las recetas de calidad de los talleres (Mechanics/Economia_Construccion §5.3).
 - **Destruirlo a mano** libera el cupo y no recupera nada; quien estaba dentro sale al mapa con lo suyo.
 - **Cancelar su obra o su mejora** (decidido el 2026-11-19): el Gobernador o el Maestro de Obras de la madre cancela la obra de levantar un pueblo o una aldea, o su subida de nivel (pendiente o ya levantándose), desde la plaza madre, desde dentro del pueblo o con su columna a la puerta de la obra. Lo entregado se pierde; si era una mejora, el pueblo sigue en su nivel.
 - **Sacar del almacén local al carro y dejar en él** también con la columna a la puerta del pueblo, sin entrar, como en las plazas (decidido el 2026-11-19): solo el Líder de la columna.
@@ -85,7 +86,7 @@ Los HÉROES son una categoría SEPARADA de estas 3 clases.
 
 **La aldea agrícola (decidida el 2026-10-26, implementada el 2026-10-27).** Un pueblo más de la plaza madre, desde su **nivel 1**, que no va sobre un nodo sino en un **punto** de la zona con tierra fértil (fertilidad mínima), a distancia de otras plazas y pueblos y con ruta por tierra a la madre. Lleva **granjas** por niveles fijos (1: 2 granjas; 2: 4; 3: 6), que se suben con otra obra de mapa sin dejar de producir, y, si es ganadera, **los únicos corrales del juego** (1, 2 y 4 corrales por nivel; 3 en el nivel 3 hasta el 2026-12-02). **Desde el 2026-11-11 la de trigo y la ganadera son dos aldeas distintas**: la de trigo solo cultiva (sin corrales) y la **aldea ganadera** solo cría (los corrales de su nivel, 1, 2 y 4, con su rebaño, su leche, su piel y su carne, y ninguna granja); la ganadera se elige al marcar la aldea, como un cultivo más, desde el **nivel 1** de la madre, y pide la misma tierra que el trigo. **Cada aldea es de un solo cultivo, que se elige al marcarla (desde el 2026-11-08)**: **trigo**, **vid** (da uva), **oliva** (da aceituna) y, desde el 2026-11-09, **cebada** y **sésamo**. La vid y la cebada piden el **nivel 3** y la oliva y el sésamo el **nivel 4**; el trigo, el 1. **Desde el 2026-11-09 ese nivel lo pone la Facción, no la madre**: basta que **alguna plaza de la Facción** lo haya alcanzado, y la madre puede ser de cualquier nivel (sigue contando su propio cupo de pueblos); si esa plaza se pierde, las aldeas que ya hay siguen, pero no se marcan nuevas de ese cultivo. Lo que dan sus granjas depende de la fertilidad de su punto **para ese cultivo**: el mundo trae una fertilidad distinta para el trigo, la vid (laderas soleadas y secas), la oliva (tierra baja cerca de la costa), la cebada (la del trigo en la tierra húmeda y alta) y el sésamo (la del trigo en la tierra húmeda y baja); la cebada y el sésamo llevan los bienes de la nobleza a las tierras húmedas, donde no crecen ni la vid ni la oliva. Solo la aldea ganadera tiene corrales: crían un **rebaño** (Doc 1.4) que da **leche** cada minuto sin sacrificarse (6 por cabeza y hora desde el 2026-12-05) y, lo que pasa del pie de cría, se sacrifica y sale como **carne y piel** (60 de carne y 60 de piel por cabeza desde el 2026-12-05; cifras provisionales). El carro lleva carne, piel y leche. Comparte un almacén local (1.000 entre todo lo que produce) y el carro se lleva todo a la madre. Su guarnición de serie son **30 granjeros** (no mineros); quien la saquea se lleva también la mitad del rebaño, sacrificado. Es la primera misión de una plaza nueva (Misiones, A1) y cuenta como el pueblo activo que pide el nivel 2 (4.5). **Por anillos** (decidido el 2026-11-01, para que no se levanten todas juntas): las aldeas que caben en el cupo del nivel 1 van en la zona del nivel 1 (hasta 30 u de la plaza), y cada una de más va en el anillo de zona que gana el nivel cuyo cupo la admite (la tercera, de 30 a 50 u; la cuarta, de 50 a 70 u; y así, con los techos de zona del 2026-11-23). Costes, rendimientos y cría son placeholders.
 
-**Mineros.** Tropa nueva del Centro Urbano (5.8), que entra también en la tropa prestada del campamento de mercenarios. **Todo pueblo trae de serie una escuadra de 30 mineros sin dueño**, manejada por la IA y fuera de cupo, que gana siempre a un héroe solo y se repone gratis **minero a minero, uno cada 12 minutos desde la primera baja** (30 en 6 horas; placeholder).
+**Mineros.** Tropa nueva del Centro Urbano (5.8), que es también una de las tres levas con las que nace el héroe. **Todo pueblo trae de serie una escuadra de 30 mineros sin dueño**, manejada por la IA y fuera de cupo, que gana siempre a un héroe solo y se repone gratis **minero a minero, uno cada 12 minutos desde la primera baja** (30 en 6 horas; placeholder).
 
 **Dentro del pueblo o de la aldea (2026-10-29).** Quien está dentro y es **ciudadano de la Facción de la plaza madre** gestiona el pueblo con la columna con la que entró (nadie reside en un pueblo): deja escuadras de **guarnición** (y las recoge; desde el 2026-11-10, también con su columna a la puerta, sin entrar) con un cupo propio de Liderazgo (30 en el nivel 1 y 15 más por cada nivel del pueblo, aldea o extractor), que comen del almacén de la plaza madre (desde el 2026-12-02; antes, como su campamento), defienden el pueblo aunque él no esté y vuelven a su campamento si deja la Facción, si la madre cambia de dueño o si el pueblo desaparece; **escolta el carro de acarreo** con escuadras de su columna (el cupo de siempre); el Gobernador de la madre puede **ponerle nombre** al pueblo o a la aldea (único entre plazas y pueblos, como el de una plaza); **carga** en su carro lo que haya en el almacén local y **deja** en él solo lo que el pueblo produce (en cuanto tiene para llenar el carro de acarreo, sale el carro; el almacén local es el doble que el carro desde el 2026-11-05). El Gobernador o el Maestro de Obras de la madre también **suben de nivel el pueblo** (la aldea o, desde el 2026-11-10, el extractor) desde dentro. El corral y el rebaño siguen automáticos (Economia_Construccion §14.0.1).
 
@@ -106,13 +107,13 @@ Algunos edificios, niveles internos y recetas piden además una **tecnología ad
 
 ### Alojamiento
 
-**Palacio** — desbloquea la aparición de Nobleza. Adición MANUAL de Gobernador/Maestro de Obras a la cola (ver 4.2), no auto-construcción. Se construye desde el nivel 2 y se mejora hasta el nivel interno 3, que es requisito para subir a nivel 5 (4.5). Motivo: la tropa de escalón 4-5 se recluta con Nobleza (Doc 5.8), y la de las Eras I-II está en nivel 3. Cada nivel cuesta más o menos lo mismo que la subida al nivel de asentamiento en que se construye, con oro, que es el recurso de la nobleza.
+**Palacio** — desbloquea la aparición de Nobleza. Adición MANUAL de Gobernador/Maestro de Obras a la cola (ver 4.2), no auto-construcción. Se construye desde el nivel 3 (desde el 2026-12-16; antes, el 2) y se mejora hasta el nivel interno 3, que exige la tecnología Camino Real (Era IV) y es requisito para subir a nivel 5 (4.5). Motivo: la tropa de escalón 4-5 se recluta con Nobleza (Doc 5.8), y la de las Eras I-II está en nivel 3. Cada nivel cuesta más o menos lo mismo que la subida al nivel de asentamiento en que se construye, con oro, que es el recurso de la nobleza.
 
 | Palacio | Asentamiento | Cupo de nobles | Coste | Obra |
 |---|---|---|---|---|
-| 1 (construcción) | nivel 2 | 80 | 600 madera + 400 piedra + 100 oro | 3 días |
-| 2 (mejora) | nivel 3 | 240 | 1.200 madera + 1.000 piedra + 300 oro | 5 días |
-| 3 (mejora) | nivel 4 | 400 | 2.500 madera + 2.500 piedra + 800 oro | 1 semana |
+| 1 (construcción) | nivel 3 | 80 | 600 madera + 400 piedra + 100 oro | 8 horas |
+| 2 (mejora) | nivel 3 | 240 | 1.200 madera + 1.000 piedra + 300 oro | 6 días |
+| 3 (mejora) | nivel 4, y Camino Real | 400 | 2.500 madera + 2.500 piedra + 800 oro | 12 días |
 
 **Vivienda** — auto-construcción. CUPO DIVIDIDO POR CLASE: cada Vivienda aporta cupos SEPARADOS, no un pool compartido — 15 espacios para Pesants + 10 espacios para Artesanos por unidad (escala linealmente: 2 Viviendas = 30+20, etc.). La Nobleza no usa Vivienda (cupo propio en el Palacio).
 - Coste: 10 madera. Obra: 10 minutos (arranque rápido, 2026-10-28).
@@ -122,14 +123,14 @@ Algunos edificios, niveles internos y recetas piden además una **tecnología ad
 
 | Edificio | Recurso | Coste | Trabajadores | Tiempo | Producción base |
 |---|---|---|---|---|---|
-| Cantera | Piedra | 20 madera | 4 | 4 h | 10 piedra |
+| Cantera | Piedra | 20 madera | 4 | 20 min (4 h hasta el 2026-12-16) | 10 piedra |
 | Leñera | Madera | 10 madera | 4 | 2 min | 8 madera (5 hasta el 2026-11-01) |
 | Granja | Trigo | 30 madera | 4 | 5 min | **8 trigo** (un solo nivel; ÷10 desde el 2026-12-05, antes 80) |
 | Corral | Rebaño (ganado vacuno) | 30 madera | 4 | 4 h | no extrae de ningún nodo (desde el 2026-12-02; antes 3 de ganado): solo en la aldea ganadera, de la cría salen carne, piel y leche (4.2.2) |
-| Mina de oro | Oro | 40 madera | 6 | 8 h | 10 oro (4 hasta el 2026-11-09) |
-| Mina de cobre | Cobre | 30 madera | 8 | 6 h | 10 cobre (5 hasta el 2026-11-09) |
-| Mina de estaño | Estaño | 50 madera | 8 | 8 h | 10 estaño (3 hasta el 2026-11-09) |
-| Mina de hierro (pide `forja_hierro_temprana`) | Mineral de hierro | 30 madera | 8 | 6 h | 10 mineral de hierro (5 hasta el 2026-11-09) |
+| Mina de oro | Oro | 40 madera | 6 | 20 min (8 h hasta el 2026-12-16) | **3 oro** (desde el 2026-12-16; 10 del 2026-11-09 al 2026-12-16; 4 antes) |
+| Mina de cobre | Cobre | 30 madera | 8 | 20 min (6 h hasta el 2026-12-16) | 10 cobre (5 hasta el 2026-11-09) |
+| Mina de estaño | Estaño | 50 madera | 8 | 20 min (8 h hasta el 2026-12-16) | 10 estaño (3 hasta el 2026-11-09) |
+| Mina de hierro (pide `forja_hierro_temprana`) | Mineral de hierro | 30 madera | 8 | 20 min (6 h hasta el 2026-12-16) | 10 mineral de hierro (5 hasta el 2026-11-09) |
 
 Los extractores de nivel 1 se pagan solo con madera: son justo lo que hay que construir para subir a nivel 2 (4.5). La tecnología `canteria` (Doc 6.6) multiplica por 1,5 lo que sacan las Canteras de la Facción. Cantera y minas ligan a un nodo finito (Doc 1.4) y solo se levantan como pueblo extractor (4.2.2); el Corral, solo en la aldea agrícola.
 
@@ -309,14 +310,14 @@ Dos edificios lo amplían, y no compiten: el **Almacén** sube la capacidad de T
 
   | Subida | Coste de la obra | Duración |
   |---|---|---|
-  | 1 → 2 | 600 madera, 400 piedra, 150 oro | 10 min (de prueba; antes 3 días) |
-  | 2 → 3 | 1.200 madera, 1.000 piedra, 400 oro, 100 lingotes de bronce | 10 min (de prueba; antes 1 semana) |
-  | 3 → 4 | 2.500 madera, 2.500 piedra, 1.000 oro, 150 lingotes de bronce | 10 min (de prueba; antes 2 semanas) |
-  | 4 → 5 | 5.000 madera, 5.000 piedra, 2.500 oro, 1.000 vino, 1.000 cerveza, 1.000 aceite de oliva y 1.000 aceite de sésamo (decidido el 2026-11-11) | 10 min (de prueba; antes 3 semanas) |
+  | 1 → 2 | 600 madera, 400 piedra, 150 oro | 30 min (desde el 2026-12-16; la duración de prueba de 10 min se acabó) |
+  | 2 → 3 | 1.200 madera, 1.000 piedra, 400 oro, 100 lingotes de bronce | 6 h |
+  | 3 → 4 | 2.500 madera, 2.500 piedra, 1.000 oro, 150 lingotes de bronce | 24 h |
+  | 4 → 5 | 5.000 madera, 5.000 piedra, 2.500 oro, 1.000 vino, 1.000 cerveza, 1.000 aceite de oliva y 1.000 aceite de sésamo (decidido el 2026-11-11) | 72 h |
 
   **Los bienes de la subida al nivel 5 piden comerciar o tener más de una plaza**: en los niveles 3 y 4 una plaza hace una sola bebida y la Prensa un solo aceite (4.2.1), así que la que sube trae de otra plaza o del mercado la otra bebida y el otro aceite.
 
-  **Duración de prueba (decisión del autor del 2026-11-02):** mientras se hacen pruebas, toda subida de nivel tarda 10 minutos. Las duraciones de la columna «antes» son las del ritmo aprobado y vuelven cuando acaben las pruebas.
+  **Duraciones (decisión del autor del 2026-12-16):** 30 minutos, 6 h, 24 h y 72 h para los niveles 2 a 5; terminó la duración de prueba de 10 minutos del 2026-11-02. Además, subir al nivel N pide que la plaza **coma entera la cesta** de ese nivel (Mechanics/Economia_Construccion §9.2b), y ningún ascenso pide una Era.
 
   **Ritmo aprobado (2026-10-13), probado con el batch y funcionando bien.** Las cifras de arriba son las vigentes para los niveles 2 y 3: el nivel 2 se alcanza en torno a los 3 días (casi todo es la obra), con la subida pedida a las pocas horas de cumplir los requisitos, y el nivel 3 llega en la Era II (en las semanas 4-5 desde la fundación en la medición). Objetivos por nivel: nivel 2 dentro de la Era I; nivel 3 en la Era II; nivel 4 en las Eras III-IV; nivel 5 en la Era V. Las cifras de los niveles 4 y 5 (población, costes, obras y bienes de lujo) son las de la tabla de arriba desde el 2026-11-12 y siguen siendo placeholder, como las demás.
 
@@ -383,7 +384,7 @@ Cada plaza lleva un **medidor de orden público** de −100 a +100 que dice cuá
 | Pueblos en resistencia | −5 cada uno | 4.7.4 |
 | Estructuras ocupadas por rebeldes | −10 cada una | 4.7.4 |
 
-- **Guarnición**: cuenta el Liderazgo de las escuadras de la guarnición de la **plaza** (5.15.3), cada una por la parte de su tamaño que le queda con vida. No cuentan las guarniciones de pueblos, aldeas ni avanzadas ni la tropa prestada por un campamento de mercenarios. El bonus es proporcional a lo que se cubre de lo que pide el nivel de la plaza: **nada en el nivel 1** y 45 / 90 / 180 / 270 de Liderazgo en los niveles 2 a 5; con la mitad de lo pedido, +15; con todo, +30.
+- **Guarnición**: cuenta el Liderazgo de las escuadras de la guarnición de la **plaza** (5.15.3), cada una por la parte de su tamaño que le queda con vida. No cuentan las guarniciones de pueblos, aldeas ni avanzadas. El bonus es proporcional a lo que se cubre de lo que pide el nivel de la plaza: **nada en el nivel 1** y 45 / 90 / 180 / 270 de Liderazgo en los niveles 2 a 5; con la mitad de lo pedido, +15; con todo, +30.
 - Austeridad y Racionamiento (4.1) no puntúan por sí mismos: pesan por el hambre que provocan.
 - Los **incidentes** (campamentos de descontento, resistencias y ocupaciones) son **persistentes**: siguen restando mientras existan, aunque todo lo demás mejore. La plaza enseña a su dueño cuánto valdría el orden sin ellos.
 - **Conquista**: al conquistar una plaza su orden queda como mucho en +30 y como poco en −40 (5.12.9).

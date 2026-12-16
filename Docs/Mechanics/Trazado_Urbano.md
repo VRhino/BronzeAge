@@ -513,7 +513,7 @@ La clave es el contenido exacto, no un hash: una colisión daría una red equivo
 
 ## 11. Fundación
 
-`edificiosIniciales`: el Centro Urbano en `(0,0)`; `FUNDACION.viviendasIniciales` (3) viviendas colocadas con `sitioEnBarrio` (cada una ve las anteriores); la granja inicial con `sitioEnBarrio` (si no cabe, **cae al
+`edificiosIniciales`: el Centro Urbano en `(0,0)`; `FUNDACION.viviendasIniciales` (6 desde el 2026-12-16; antes 3) viviendas colocadas con `sitioEnBarrio` (cada una ve las anteriores); la granja inicial con `sitioEnBarrio` (si no cabe, **cae al
 origen** `(0,0)`, encima del Centro Urbano: el fallback es defensivo); contexto de colocación `{ id, radioCiudad: RADIO_CIUDAD.inicial }`.
 
 ## 12. Parámetros
