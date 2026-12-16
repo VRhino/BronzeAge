@@ -130,7 +130,7 @@ impl Urbanismo {
             Tipo::CentroUrbano => (Residencial, Rol::Centro, false),
             Tipo::Granja => (Afueras, Rol::Normal, false),
             Tipo::Corral => (Afueras, Rol::Normal, true),
-            Tipo::Palacio | Tipo::Almacen | Tipo::Granero | Tipo::Lenera | Tipo::Taberna | Tipo::SalaConsejo => (Generico, Rol::Normal, true),
+            Tipo::Palacio | Tipo::Almacen | Tipo::Granero | Tipo::Lenera | Tipo::Taberna | Tipo::SalaConsejo | Tipo::Tesoro => (Generico, Rol::Normal, true),
             Tipo::Vivienda => (Residencial, Rol::Normal, true),
             Tipo::Fundicion | Tipo::Curtiduria | Tipo::Armeria | Tipo::GranFundicion | Tipo::Maravilla => (Industria, Rol::Normal, true),
             // El molino y el horno van con los talleres (autor, 2026-11-10): se hacen desde el nivel 1, y el barrio de la industria crea su ancla

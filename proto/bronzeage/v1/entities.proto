@@ -733,6 +733,9 @@ message Asentamiento {
   LevantamientoConvocado levantamiento = 87;
   // La bonificación de orden por haberla retomado dura hasta aquí (Orden_Publico §10.6). Interior y plaza propia.
   optional int64 retomada_hasta_ms = 88;
+  // La parte del oro de la plaza que no se puede robar (Equilibrio_Arranque_Progresion §8.4), en milésimas: la de su Tesoro activo según su nivel (2.000, 12.000 o 45.000 unidades; 0 sin Tesoro).
+  // Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  sint64 oro_protegido = 90;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,

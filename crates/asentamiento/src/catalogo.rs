@@ -32,6 +32,8 @@ tipos! {
     AlbergueCaravanas = "albergueCaravanas",
     // Los de la comida y el prestigio de la tanda 69 (2026-11-08).
     Molino = "molino", Horno = "horno", Quesera = "quesera", Bodega = "bodega", Prensa = "prensa", Estatua = "estatua",
+    // El Tesoro de Equilibrio_Arranque_Progresion §8.4.
+    Tesoro = "tesoro",
 }
 
 impl Tipo {
@@ -103,6 +105,9 @@ pub struct NivelInterno {
     pub obra_minutos: Option<i64>,
     pub capacidad_nobles: Mil,
     pub capacidad_trigo: Mil,
+    /// Lo que suma a la capacidad del oro y la parte de ella que no se puede robar (solo el Tesoro).
+    pub capacidad_oro: Mil,
+    pub oro_protegido: Mil,
     pub produccion_base_trigo: Mil,
     pub cupo_caravanas: u32,
     pub cupo_carros: u32,
@@ -263,6 +268,8 @@ fn nivel_interno(v: &Value) -> NivelInterno {
         obra_minutos: f(v, "obraMinutos").map(|x| x as i64),
         capacidad_nobles: mil(f(v, "capacidadNobles").unwrap_or(0.0)),
         capacidad_trigo: mil(f(v, "capacidadTrigo").unwrap_or(0.0)),
+        capacidad_oro: mil(f(v, "capacidadOro").unwrap_or(0.0)),
+        oro_protegido: mil(f(v, "oroProtegido").unwrap_or(0.0)),
         produccion_base_trigo: mil(f(v, "produccionBaseTrigo").unwrap_or(0.0)),
         cupo_caravanas: f(v, "cupoCaravanas").unwrap_or(0.0) as u32,
         cupo_carros: f(v, "cupoCarros").unwrap_or(0.0) as u32,
@@ -395,9 +402,9 @@ mod pruebas {
     use crate::datos::Reglas;
 
     #[test]
-    fn los_38_tipos_se_leen_y_sus_nombres_son_coherentes() {
+    fn los_39_tipos_se_leen_y_sus_nombres_son_coherentes() {
         let r = Reglas::cargar();
-        assert_eq!(TIPOS.len(), 38);
+        assert_eq!(TIPOS.len(), 39);
         for &t in TIPOS {
             assert_eq!(Tipo::desde_nombre(t.nombre()), Some(t));
             assert_eq!(r.catalogo.tipo(t).tipo, t);
@@ -419,6 +426,12 @@ mod pruebas {
         assert_eq!(c.tipo(Tipo::Almacen).capacidad_por_recurso, 600_000, "almacenes al doble desde el 2026-11-05");
         assert_eq!(c.tipo(Tipo::Palacio).nivel(3).unwrap().capacidad_nobles, 400_000);
         assert_eq!(c.tipo(Tipo::Granero).nivel(4).unwrap().capacidad_trigo, 12_000_000);
+        assert_eq!(c.tipo(Tipo::Mina).produccion, Some((Recurso::Oro, 3_000)), "la mina de oro da 3 por minuto");
+        let tesoro = c.tipo(Tipo::Tesoro);
+        assert_eq!((tesoro.nivel_construccion, tesoro.tiempo_minutos, tesoro.max_nivel_interno()), (2, 60, 3));
+        assert_eq!([1, 2, 3].map(|n| tesoro.nivel(n).unwrap().capacidad_oro), [20_000_000, 60_000_000, 150_000_000]);
+        assert_eq!([1, 2, 3].map(|n| tesoro.nivel(n).unwrap().oro_protegido), [2_000_000, 12_000_000, 45_000_000]);
+        assert_eq!([2, 3].map(|n| (tesoro.nivel(n).unwrap().requisito_nivel_asentamiento, tesoro.nivel(n).unwrap().obra_minutos)), [(3, Some(360)), (4, Some(1_440))]);
         let fundicion = c.tipo(Tipo::Fundicion);
         assert_eq!(fundicion.nivel(2).unwrap().trabajadores, 8_000);
         let bronce = fundicion.nivel(2).unwrap().recetas.iter().find(|r| r.produce == Recurso::LingoteBronce).unwrap();
@@ -448,7 +461,7 @@ mod pruebas {
         assert_eq!(r.necesidades.maximo_transformacion_por_nivel[&2], 3);
         assert_eq!((r.bandas.supervivencia, r.bandas.transformacion), (10_000, 500));
         assert_eq!(r.necesidades.umbral_vivienda_ocupada, 850_000);
-        assert!(r.unicos.contains(&Tipo::Palacio) && !r.unicos.contains(&Tipo::Vivienda));
+        assert!(r.unicos.contains(&Tipo::Palacio) && !r.unicos.contains(&Tipo::Vivienda) && r.unicos.contains(&Tipo::Tesoro) && r.con_niveles.contains(&Tipo::Tesoro));
         assert_eq!(r.recurso_propio[&Tipo::Granja], Recurso::Trigo);
         assert_eq!((r.horizonte_mantenimiento_min, r.horizonte_comida_min), (8, 8));
     }

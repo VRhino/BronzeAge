@@ -248,6 +248,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         proximo_deterioro_ms: (eco.nivel_actual() > 1).then(|| t.desde + ((eco.ultimo_minuto - t.desde) / deterioro + 1) * deterioro),
     });
     p.retomada_hasta_ms = eco.retomada_hasta;
+    p.oro_protegido = eco.oro_protegido(datos);
     let (orden, tramo) = (&eco.orden, eco.estado_orden(datos));
     p.orden_publico = Some(pb::OrdenPublico {
         efectivo: orden.efectivo,
