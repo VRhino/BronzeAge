@@ -4,7 +4,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 
 - **De dónde sale.** El bloque de abajo se escribe a partir del módulo `rechazos` de `crates/nucleo/src/comando.rs` (una constante por código, agrupadas por los comentarios del módulo, con lo que dice cada una). La prueba `cada_rechazo_del_nucleo_esta_en_el_catalogo_de_rechazos` (`crates/nucleo/tests/catalogo.rs`) falla si un rechazo del núcleo no está aquí, si aquí sobra alguno o si cambió lo que dice; `BRONZEAGE_REGENERAR=1 cargo test -p nucleo --test catalogo` lo reescribe. Todo rechazo del núcleo es una de estas constantes: un literal `"familia.nombre"` suelto en el código lo detecta la prueba del catálogo de eventos de la misma fuente.
 - **Detalle.** Algunos llevan además `RechazoOrden.detalle` (`google.protobuf.Struct`) con lo que el cliente necesita para actuar: hoy `guerra.confirmar` (`{ objetivo: "f-N", facciones: [...] }`, contrato 05 §6) y `economia.politica_alimentaria_en_enfriamiento` (`{ disponible_en: <ms> }`).
-- **Qué no está aquí.** Los errores de la sesión, que no son rechazos de una orden sino del protocolo (`ErrorSesion`: `hola.repetido`, `partida_no_disponible`, `acceso.*`...), y los códigos de `Aviso` (`reloj.cambiado`, `vista.invalida`, `vista.sin_derecho`): están en el contrato 05 (§2, §4 y §11). Tampoco los hechos de dominio, que tienen su propio catálogo en cada documento de `Docs/Mechanics` (bloques `<!-- eventos -->`).
+- **Qué no está aquí.** Los errores de la sesión, que no son rechazos de una orden sino del protocolo (`ErrorSesion`: `hola.repetido`, `partida_no_disponible`, `acceso.*`...), y los códigos de `Aviso` (`reloj.cambiado`, `vista.invalida`, `vista.sin_derecho`): están en el contrato 05 (§2, §4 y §11). Tampoco los del chat (`chat.sin_canal`, `chat.texto_invalido`, `chat.demasiado_largo`, `chat.no_conectado` y `chat.demasiado_rapido`, 2026-12-16), que van por `ChatRechazado` y no por una orden (contrato 05 §6; [`Grupos_Y_Chat.md`](../Mechanics/Grupos_Y_Chat.md) §6.4). Tampoco los hechos de dominio, que tienen su propio catálogo en cada documento de `Docs/Mechanics` (bloques `<!-- eventos -->`).
 - **Duplicadas.** Una orden repetida con la misma `peticion_id` no es un rechazo: vuelve como `ORDEN_DUPLICADA` con la versión de entonces (contrato 05 §6).
 
 <!-- rechazos -->
@@ -78,6 +78,20 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `receta.desconocida` | `RECETA_DESCONOCIDA` | Ese recurso no es el de ninguna receta del edificio. |
 | `receta.tope_por_plaza` | `RECETA_TOPE_POR_PLAZA` | La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`). |
 | `consumo.no_se_pausa` | `CONSUMO_NO_SE_PAUSA` | Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02). |
+
+### El grupo (`InvitarAGrupo` y compañía, 2026-12-16)
+
+| Código | Constante | Qué dice |
+|---|---|---|
+| `grupo.no_conectado` | `GRUPO_NO_CONECTADO` | El héroe de ese nombre no está en el mundo, no existe o te ha bloqueado: el mismo texto para los tres, sin decir cuál. |
+| `grupo.es_bot` | `GRUPO_ES_BOT` | Los bots no entran en grupos ni los forman. |
+| `grupo.lleno` | `GRUPO_LLENO` | El grupo ya tiene `GRUPO.maximo` miembros. |
+| `grupo.ya_en_grupo` | `GRUPO_YA_EN_GRUPO` | El héroe (o quien invitas) ya está en un grupo. |
+| `grupo.no_eres_jefe` | `GRUPO_NO_ERES_JEFE` | Solo el jefe del grupo invita, contesta solicitudes, expulsa y pasa el mando. |
+| `grupo.invitacion_caducada` | `GRUPO_INVITACION_CADUCADA` | La invitación o la solicitud ya no existe o venció (`GRUPO.invitacionSegundos`). |
+| `grupo.no_en_grupo` | `GRUPO_NO_EN_GRUPO` | El héroe no está en un grupo (o ese no lo es de tu grupo). |
+| `grupo.companero` | `GRUPO_COMPANERO` | No se abre un ataque contra una columna o una caravana donde va un compañero de grupo. |
+| `grupo.companero_enfrente` | `GRUPO_COMPANERO_ENFRENTE` | Un compañero de grupo ya está en el bando contrario de esa batalla (o lo estaría al entrar en el grupo). |
 
 ### Las fiestas (`CelebrarFiesta`, 2026-12-16)
 
@@ -856,4 +870,18 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mision.unicas_cambia_de_dueno` | `MISION_UNICAS_CAMBIA_DE_DUENO` | `fijar_misiones_unicas`: una misión existente cambia de dueño (héroe, plaza o Facción). |
 | `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón: no es una plaza ni una Facción que exista. |
 | `tablon.eleccion_invalida` | `TABLON_ELECCION_INVALIDA` | Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración. |
+
+### Amigos y bloqueados (Grupos_Y_Chat §5)
+
+| Código | Constante | Qué dice |
+|---|---|---|
+| `social.heroe_desconocido` | `SOCIAL_HEROE_DESCONOCIDO` | No hay ningún héroe con ese nombre. |
+| `social.es_bot` | `SOCIAL_ES_BOT` | Quien da la orden o a quien va dirigida es un bot (o no es el héroe de un jugador): los bots no hacen amigos ni bloquean. |
+| `social.uno_mismo` | `SOCIAL_UNO_MISMO` | La orden apunta al propio héroe. |
+| `social.ya_amigos` | `SOCIAL_YA_AMIGOS` | Ya sois amigos. |
+| `social.bloqueado` | `SOCIAL_BLOQUEADO` | Le tienes bloqueado: desbloquéalo antes de pedirle amistad. |
+| `social.tope_amigos` | `SOCIAL_TOPE_AMIGOS` | Uno de los dos tiene ya los amigos que permite `SOCIAL.maxAmigos`. |
+| `social.tope_bloqueados` | `SOCIAL_TOPE_BLOQUEADOS` | Ya tienes los bloqueados que permite `SOCIAL.maxBloqueados`. |
+| `social.tope_solicitudes` | `SOCIAL_TOPE_SOLICITUDES` | Ya tienes las solicitudes de amistad enviadas que permite `SOCIAL.maxSolicitudes`. |
+| `social.sin_solicitud` | `SOCIAL_SIN_SOLICITUD` | Ese héroe no te ha pedido amistad. |
 <!-- /rechazos -->

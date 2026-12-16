@@ -51,7 +51,13 @@ fn ids_de_heroe(bytes: &[u8]) -> std::collections::BTreeSet<u64> {
     let mut i = 0;
     while let Some(p) = bytes[i..].windows(PREFIJO.len()).position(|w| w == PREFIJO) {
         let inicio = i + p + PREFIJO.len();
-        let fin = inicio + bytes[inicio..].iter().take_while(|b| b.is_ascii_digit()).count();
+        let mut fin = inicio + bytes[inicio..].iter().take_while(|b| b.is_ascii_digit()).count();
+        // Si es una cadena de Protobuf (la precede su largo), acaba donde dice el largo: el byte que sigue puede ser la marca de otro campo, y la de un `bool` es un dígito (`0x30`, «0»).
+        if let Some(largo) = (i + p).checked_sub(1).map(|l| usize::from(bytes[l])).filter(|&l| l > PREFIJO.len() && l < 0x80) {
+            if fin > inicio + largo - PREFIJO.len() && bytes[inicio..inicio + largo - PREFIJO.len()].iter().all(u8::is_ascii_digit) {
+                fin = inicio + largo - PREFIJO.len();
+            }
+        }
         if fin > inicio {
             if let Some(id) = std::str::from_utf8(&bytes[inicio..fin]).ok().and_then(|s| s.parse().ok()) {
                 ids.insert(id);
@@ -72,6 +78,8 @@ mod pruebas {
         d.poner(7, "Arkanthos");
         d.poner(12, "Vrhino");
         assert_eq!(ids_de_heroe(b"\x07heroe-7\x08heroe-12\x07heroe-7heroe-x heroe-"), [7, 12].into());
+        // Un id al final de un mensaje anidado, seguido de la marca `0x30` de un campo `bool` (un dígito ASCII), es el 7 y no el 70.
+        assert_eq!(ids_de_heroe(b"\x07heroe-7\x30\x01"), [7].into());
         let m = MensajeDeServidor { secuencia: 3, ..Default::default() };
         let mut bytes = m.encode_to_vec();
         // Sin héroes nombrados no se añade nada.

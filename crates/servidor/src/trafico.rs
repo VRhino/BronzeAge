@@ -32,7 +32,7 @@ pub struct Parte {
 /// Las partes de un `MensajeDeServidor`: suman su `encoded_len`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Desglose {
-    /// El `case` del cuerpo: `Bienvenida`, `Foto`, `Delta`, `ResultadoOrden`, `Pong`, `Revocado`, `Aviso`, `Error`, `Batalla` o `Cronica`.
+    /// El `case` del cuerpo: `Bienvenida`, `Foto`, `Delta`, `ResultadoOrden`, `Pong`, `Revocado`, `Aviso`, `Error`, `Batalla`, `Cronica`, `Dicho`, `ChatRechazado`, `Ficha` o `AmigosConectados`.
     pub tipo: &'static str,
     /// En una `Foto` o una `Delta`, su ámbito (`HEROE`, `VISTA`...); en los demás, `None` y una sola parte `resto`.
     pub ambito: Option<&'static str>,
@@ -105,6 +105,11 @@ pub fn desglose(m: &MensajeDeServidor) -> Desglose {
         Some(ms::Cuerpo::Error(_)) => ("Error", None),
         Some(ms::Cuerpo::Batalla(_)) => ("Batalla", None),
         Some(ms::Cuerpo::Cronica(_)) => ("Cronica", None),
+        // Del chat solo se cuentan mensajes y bytes: el desglose no mira el texto.
+        Some(ms::Cuerpo::Dicho(_)) => ("Dicho", None),
+        Some(ms::Cuerpo::ChatRechazado(_)) => ("ChatRechazado", None),
+        Some(ms::Cuerpo::Ficha(_)) => ("Ficha", None),
+        Some(ms::Cuerpo::AmigosConectados(_)) => ("AmigosConectados", None),
         None => ("vacio", None),
     };
     let dentro: u64 = partes.iter().map(|p| p.bytes).sum();

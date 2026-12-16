@@ -1231,6 +1231,7 @@ impl Nucleo {
         self.autorizar_heroe(p, heroe, false)?;
         let b = self.batalla_mut(id)?.clone();
         let (lado, donde, columna) = self.elegibilidad(t, heroe, &b, pedido)?;
+        self.exigir_sin_companero_enfrente(&b, heroe, lado)?;
         let hn = self.heroe(heroe).expect("autorizado");
         let entran = match donde {
             Donde::Dentro if elegidas.is_empty() => vec![self.defensor_de_dentro(t, hn, hn.heroe.presencia.ubicacion)],
@@ -1546,12 +1547,14 @@ impl Nucleo {
         let saqueo = matches!(b.ticket.contexto, Contexto::SaqueoCaravana { .. });
         let contra_bandidos = saqueo || matches!(b.ticket.contexto, Contexto::CampamentoBandidos { .. });
         let solo_xp = paga_solo_experiencia(&b.ticket.contexto);
+        let participo = |h: u64| res.por_heroe.iter().any(|x| x.heroe == h && x.participo);
         for e in &efectos.escuadras {
             let ganada = xp(e.victoria);
             if let Some(mut s) = self.escuadra(e.escuadra).map(|(_, s)| s.clone()) {
                 let (antes, xp_antes) = (s.cantidad, s.experiencia);
                 s.cantidad = e.cantidad;
-                self.experiencia_de_escuadra(t, &mut s, ganada);
+                let con_grupo = self.con_bono_de_grupo(ganada, s.heroe);
+                self.experiencia_de_escuadra(t, &mut s, con_grupo);
                 // Una salida anticipada (`victoria` ausente) no es haber combatido hasta el final: no avisa.
                 if let Some(gana) = e.victoria {
                     self.avisar_cedida_que_combate(t, &s, gana, antes - s.cantidad, s.experiencia - xp_antes, id);
@@ -1573,7 +1576,7 @@ impl Nucleo {
             }
         }
         for e in &efectos.heroes {
-            self.experiencia_de_heroe(t, e.heroe, xp(e.victoria));
+            self.experiencia_de_heroe(t, e.heroe, self.con_bono_de_grupo(xp(e.victoria), e.heroe));
             if let Some(gana) = e.victoria.filter(|_| !contra_bandidos && !solo_xp) {
                 self.botin_de_objetos(t, e.heroe, Fuente::Unity { gana });
             }
@@ -1666,7 +1669,6 @@ impl Nucleo {
         }
         // La experiencia de Facción: por cada héroe que participó, a la Facción con la que entró (la del ticket), sin filtro de dignidad (5C). Contra un campamento de bandidos, solo la
         // de bandidos al destruirlo (5C-4, decisión del autor del 2026-10-24): el mismo premio con Unity que con números.
-        let participo = |h: u64| res.por_heroe.iter().any(|x| x.heroe == h && x.participo);
         let mut por_faccion = std::collections::BTreeMap::new();
         if !matches!(b.ticket.contexto, Contexto::CampamentoBandidos { .. }) {
             for p in [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)) {

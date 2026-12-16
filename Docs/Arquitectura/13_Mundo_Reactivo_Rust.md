@@ -164,6 +164,7 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   segundo, el principal el 4,4 % y cada repartidor el 14 %, una orden p95 15 ms. Ninguna réplica separada en dos
   horas de medidas. Lo que cuesta: cada réplica repite lo aplicado (con 2.000: 13 ms por segundo con un
   repartidor, 55 con 4, 139 con 8) y ocupa unos 90 MB; con 2.000 sesiones, 8 repartidores no mejoran a 4.
+- **Implementado (2026-12-16, chat): la centralita.** El chat no es estado del mundo y no pasa por el núcleo: lo reparte una **tarea tokio propia** del crate `servidor` (`centralita.rs`), aparte del hilo principal y de los repartidores. Las sesiones le pasan lo que dicen los clientes y los repartidores le pasan, tras cada tanda, el **padrón** (la ficha de chat de cada sesión de héroe: región, plaza, batalla, grupo, amigos y bloqueados; sin texto). Ni ella espera al núcleo ni el núcleo a ella (cola de entrada sin tope, entrega a cada sesión con `try_send`), y nada se guarda. Detalle en `Docs/Mechanics/Grupos_Y_Chat.md` §6.
 - **Partir el núcleo por regiones** (simulación paralela de eventos con sincronización conservadora en los bordes)
   solo si una medición lo exige. Las entidades se diseñan con afinidad a una región para poder hacerlo sin rehacer.
 - **Números:** posiciones y tiempos en **punto fijo** (`i64`), no `f64`, para que las reproducciones sean idénticas

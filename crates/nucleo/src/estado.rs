@@ -374,9 +374,10 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// BAN86: BAN85 con la fase 3 del orden público (2026-12-13): el incidente (resistencia u ocupación) de cada pueblo y avanzada. BAN85 y anteriores ya no se leen.
 /// BAN87: BAN86 con la fase 4 del orden público (2026-12-13): la plaza tomada y su bonificación al retomarla (en la economía), los plazos del levantamiento por plaza y los
 /// contextos de batalla del levantamiento y de la retoma. BAN86 y anteriores ya no se leen.
+/// BAN90: BAN89 con los grupos (Grupos_Y_Chat, 2026-12-16) y los amigos, solicitudes de amistad y bloqueados de cada héroe. BAN89 y anteriores ya no se leen.
 /// BAN89: BAN88 con el equilibrio del arranque (2026-12-16): 47 recursos (los cinco raros), el Tesoro en el catálogo, la cesta de la población, la última fiesta y el descanso del Tesoro de la plaza, el flujo neto y la cesta importada del comercio, y sin la tropa prestada. BAN88 y anteriores ya no se leen.
 /// BAN88: BAN87 con el informe de una columna ajena completo (2026-12-14): el nivel y la herida de cada héroe, y el nivel de cada escuadra. BAN87 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN89";
+const MAGIA: &[u8; 5] = b"BAN90";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -434,10 +435,14 @@ pub struct ReglasEconomia {
     pub misiones: Arc<crate::misiones::Reglas>,
     /// Los puntos de participación (`PARTICIPACION` de Participacion.md, mecánica 54).
     pub participacion: Arc<crate::participacion::Reglas>,
+    /// El tamaño del grupo y lo que viven sus invitaciones (`GRUPO` de Grupos_Y_Chat.md).
+    pub grupos: Arc<crate::grupos::Reglas>,
     /// El catálogo inicial de las misiones recurrentes (`MISIONES_RECURRENTES` de Misiones_Recurrentes.md, mecánica 55); el vigente es `EstadoRecurrentes::catalogo`.
     pub recurrentes: Arc<crate::recurrentes::Catalogo>,
     /// Los contratos de mercenarios: plazos, tarifas, renombre, rangos, trabajos y medallas (Mercenarios_Por_Contrato, entrada 48).
     pub contratos: Arc<mercenarios::Datos>,
+    /// Los topes de amigos, bloqueados y solicitudes (`SOCIAL` de Grupos_Y_Chat.md).
+    pub social: Arc<crate::social::Reglas>,
     huella: String,
 }
 
@@ -453,7 +458,9 @@ impl ReglasEconomia {
             + &asentamiento::datos::texto_de_parametros_de(crate::misiones::DOC_MISIONES)
             + &asentamiento::datos::texto_de_parametros_de(crate::participacion::DOC_PARTICIPACION)
             + &asentamiento::datos::texto_de_parametros_de(crate::recurrentes::DOC_RECURRENTES)
-            + &mercenarios::datos::texto_de_parametros();
+            + &mercenarios::datos::texto_de_parametros()
+            + &asentamiento::datos::texto_de_parametros_de(crate::grupos::DOC_GRUPOS)
+            + &asentamiento::datos::texto_de_parametros_de(crate::social::DOC_SOCIAL);
         let huella = crate::hex(&Sha256::digest(bloques).into());
         let datos = asentamiento::Reglas::cargar();
         let urbanismo = Arc::new(Urbanismo::cargar(&datos));
@@ -462,7 +469,7 @@ impl ReglasEconomia {
         let unicas: Vec<&str> = misiones.misiones.iter().map(|m| m.id.as_str()).collect();
         let recurrentes = crate::recurrentes::Catalogo::desde(&crate::recurrentes::Catalogo::cargar(&militar).a_json(), &unicas, &militar)
             .unwrap_or_else(|e| panic!("bloque MISIONES_RECURRENTES: {e}"));
-        Self { datos: Arc::new(datos), urbanismo, comercio: Arc::new(comercio::Reglas::cargar()), militar: Arc::new(militar), combate: Arc::new(combate::Reglas::cargar()), politica: Arc::new(politica::Reglas::cargar()), tecnologia: Arc::new(tecnologia::Reglas::cargar()), misiones: Arc::new(misiones), participacion: Arc::new(crate::participacion::Reglas::cargar()), recurrentes: Arc::new(recurrentes), contratos: Arc::new(mercenarios::Datos::cargar()), huella }
+        Self { datos: Arc::new(datos), urbanismo, comercio: Arc::new(comercio::Reglas::cargar()), militar: Arc::new(militar), combate: Arc::new(combate::Reglas::cargar()), politica: Arc::new(politica::Reglas::cargar()), tecnologia: Arc::new(tecnologia::Reglas::cargar()), misiones: Arc::new(misiones), participacion: Arc::new(crate::participacion::Reglas::cargar()), grupos: Arc::new(crate::grupos::Reglas::cargar()), recurrentes: Arc::new(recurrentes), contratos: Arc::new(mercenarios::Datos::cargar()), social: Arc::new(crate::social::Reglas::cargar()), huella }
     }
     /// Identidad de las reglas (sha256 en hexadecimal de los bloques de parámetros de los documentos de Mechanics de los que salen).
     pub fn huella(&self) -> &str {
@@ -1173,10 +1180,12 @@ pub enum Clase {
     /// La parte pública del estado de tecnología del mundo (6G; id 0): la Era, los logros, las descubridoras y lo cantado. Va a `HEROE` de todos (es pública) y a `ADMIN`; sus contadores no
     /// se marcan (los cambia el paso de minuto): `ADMIN` los mira en cada reparto.
     Tecnologia,
+    /// Un grupo de héroes (`Estado::grupos`): su id es el de `grupo-N`. Va a `HEROE` de cada miembro.
+    Grupo,
 }
 
 impl Clase {
-    pub const TODAS: [Clase; 20] = [
+    pub const TODAS: [Clase; 21] = [
         Clase::Ejercito,
         Clase::Asentamiento,
         Clase::Interior,
@@ -1197,12 +1206,13 @@ impl Clase {
         Clase::Propuesta,
         Clase::Residente,
         Clase::Tecnologia,
+        Clase::Grupo,
     ];
 }
 
 /// Las entidades cuyo estado cambió en una versión, por clase. Al cerrar la versión cada lista queda ordenada y sin repetir.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Tocados([Vec<u64>; 20]);
+pub struct Tocados([Vec<u64>; 21]);
 
 impl Tocados {
     pub fn marcar(&mut self, clase: Clase, id: u64) {
@@ -1312,9 +1322,13 @@ pub struct Estado {
     pub recurrentes: crate::recurrentes::EstadoRecurrentes,
     /// Las ofertas del tablón, los contratos, las fichas de progresión, las esperas tras un despido y lo que aún se puede valorar (Mercenarios_Por_Contrato; BAN54).
     pub contratos: mercenarios::EstadoContratos,
+    /// Los amigos, las solicitudes de amistad y los bloqueados de cada héroe (Grupos_Y_Chat §5).
+    pub social: crate::social::EstadoSocial,
     /// Los pares `(Facción que ve, Facción vista)` que ya tuvieron su primer contacto (`vision.contacto`, Niebla_De_Guerra §3): lo lleva la visión muestreada
     /// (`espacial::GeneradorVision`) y va en la foto, para que un reinicio no repita contactos (BAN71).
     pub contactos_vision: BTreeSet<(u32, u32)>,
+    /// Los grupos de héroes con sus invitaciones y solicitudes (Grupos_Y_Chat §3).
+    pub grupos: crate::grupos::EstadoGrupos,
     pub generaciones: Generaciones,
     pub cola: Cola<Carga>,
     /// De cada actor, sus últimas `peticion_id` aceptadas en orden de llegada, con la versión que produjeron (a lo sumo `Reglas::limite_idempotencia`).
@@ -1363,7 +1377,9 @@ impl Estado {
             participacion: Default::default(),
             recurrentes,
             contratos: Default::default(),
+            social: Default::default(),
             contactos_vision: BTreeSet::new(),
+            grupos: Default::default(),
             generaciones: Generaciones::nuevas(),
             cola: Cola::nueva(),
             vistos: BTreeMap::new(),
@@ -1561,6 +1577,8 @@ impl Estado {
             w.u32(a);
             w.u32(b);
         }
+        crate::grupos::escribir(&mut w, &self.grupos);
+        crate::social::escribir(&mut w, &self.social);
 
         let gens = self.generaciones.volcar();
         w.u64(gens.len() as u64);
@@ -1669,10 +1687,10 @@ impl Estado {
     /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN89`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN90`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN89): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN90): ya no se admite" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
@@ -1803,6 +1821,8 @@ impl Estado {
         for _ in 0..r.cuenta()? {
             s.contactos_vision.insert((r.u32()?, r.u32()?));
         }
+        s.grupos = crate::grupos::leer(&mut r)?;
+        s.social = crate::social::leer(&mut r)?;
 
         let mut gens = Vec::new();
         for _ in 0..r.cuenta()? {

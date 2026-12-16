@@ -51,7 +51,7 @@ use crate::proyeccion::{cambio_quita, interior, propios, vista};
 use base::Punto;
 use contrato::v1 as pb;
 use militar::presencia::Ubicacion;
-use servidor::{Difusion, SesionId};
+use servidor::{Centralita, Difusion, FichaDeChat, Lugar, SesionId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use rayon::prelude::*;
 use std::sync::{Arc, OnceLock};
@@ -100,6 +100,8 @@ pub(super) struct Sesion {
     /// Las plazas de su Facción tal como el cliente las tiene en su `FACCION`, de las que le llegaron por el registro: contra ellas va la máscara de la siguiente (2026-12-14, coste en AWS: entrar o
     /// salir de una plaza mandaba la plaza propia entera, almacén, zona y edificios, a toda la Facción). Una que no está llega entera.
     pub(super) faccion: BTreeMap<u64, pb::Asentamiento>,
+    /// La última ficha que se mandó de ella a la centralita del chat (`Mesa::fichas_de_chat`).
+    chat: Option<FichaDeChat>,
 }
 
 /// Lo que no pasa por el registro de cambios y `ADMIN` ve igual (6G): el estado de tecnología del mundo con sus contadores (los suma el paso de minuto, que no sube la versión; sin las tecnologías de
@@ -160,7 +162,7 @@ pub(super) struct Mapa {
 impl Sesion {
     pub(super) fn nueva(n: &Nucleo, cliente: String, rol: pb::TipoCliente, tx: mpsc::Sender<Difusion>) -> Self {
         let heroe = es_jugador(rol).then(|| heroe_de_cuenta(n, &cliente)).flatten();
-        Sesion { cliente, rol, tx, heroe, abiertos: BTreeMap::new(), vista: None, pausa: false, plazas: BTreeMap::new(), mapa: None, moderador: false, alijos: None, informes: None, contadores: None, campamento: None, admin_visto: None, pueblo_dentro: None, propias: BTreeMap::new(), faccion: BTreeMap::new() }
+        Sesion { cliente, rol, tx, heroe, abiertos: BTreeMap::new(), vista: None, pausa: false, plazas: BTreeMap::new(), mapa: None, moderador: false, alijos: None, informes: None, contadores: None, campamento: None, admin_visto: None, pueblo_dentro: None, propias: BTreeMap::new(), faccion: BTreeMap::new(), chat: None }
     }
 
     pub(super) fn es_admin(&self) -> bool {
@@ -212,9 +214,10 @@ pub(super) fn derechos(n: &Nucleo, s: &Sesion) -> BTreeSet<Ambito> {
     // (duda 3 del plan de los mercenarios, Mercenarios_Por_Contrato §10).
     let faccion = h.faccion.filter(|_| n.estado().politica.facciones.marca_de(h.heroe.id).is_none());
     d.extend(faccion.map(Ambito::Faccion));
-    // La vista es de su Facción o, sin bandera, la suya (su niebla personal).
+    // La vista es de su Facción o, sin bandera, la suya (su niebla personal); con grupo, además la de las columnas de sus compañeros.
     if s.vista.is_some() {
-        d.insert(Ambito::Vista(faccion.map_or(Perspectiva::Heroe(h.heroe.id), Perspectiva::Faccion)));
+        let en_grupo = n.estado().grupos.de_heroe(h.heroe.id).is_some();
+        d.insert(Ambito::Vista(if en_grupo { Perspectiva::Grupo { faccion, heroe: h.heroe.id } } else { faccion.map_or(Perspectiva::Heroe(h.heroe.id), Perspectiva::Faccion) }));
     }
     match h.heroe.presencia.ubicacion {
         Ubicacion::Asentamiento(a) if n.estado().asentamientos.get(&u64::from(a)).is_some_and(|p| Some(p.faccion) == h.faccion) => {
@@ -498,6 +501,24 @@ impl Mesa {
     pub(super) fn a_bordo_de(&self, n: &Nucleo, columnas: &BTreeSet<u64>) -> Vec<SesionId> {
         let a_bordo = |s: &Sesion| s.heroe.and_then(|h| n.heroe(h)).is_some_and(|h| matches!(h.heroe.presencia.ubicacion, Ubicacion::Columna(c) if columnas.contains(&c)));
         self.sesiones.iter().filter(|(_, s)| a_bordo(s)).map(|(&id, _)| id).collect()
+    }
+
+    /// Pone al día el padrón del chat: la ficha de cada sesión de Unity (la de `solo`, si se da) va a la `centralita` solo si cambió desde la última que se mandó, y `None` si su héroe dejó de ser de
+    /// jugador. Barato: dos índices que se arman una vez (grupos y combatientes) y una ficha por sesión, sin recorrer el estado.
+    pub(super) fn fichas_de_chat(&mut self, n: &Nucleo, centralita: &Centralita, solo: Option<SesionId>) {
+        let mut sesiones = self.sesiones.iter_mut().filter(|(id, s)| s.rol == pb::TipoCliente::ClienteUnity && solo.is_none_or(|u| u == **id)).peekable();
+        if sesiones.peek().is_none() {
+            return;
+        }
+        let grupos: HashMap<u64, u64> = n.estado().grupos.grupos.values().flat_map(|g| g.miembros.iter().map(|&m| (m, g.id))).collect();
+        let combatientes: HashMap<u64, u64> = n.batallas_activas().flat_map(|b| b.heroes_que_combaten().map(|h| (h, b.id))).collect();
+        for (&id, s) in sesiones {
+            let ficha = s.heroe.and_then(|h| ficha_de_chat(n, h, &grupos, &combatientes));
+            if ficha != s.chat {
+                centralita.ficha(id, ficha.clone());
+                s.chat = ficha;
+            }
+        }
     }
 
     pub(super) fn sesiones(&self) -> impl Iterator<Item = (SesionId, &Sesion)> {
@@ -1304,8 +1325,14 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
 /// bandidos», los avisos de la plaza) siguen al día con el mapa cerrado. Sin héroe, o fuera del mundo, un rectángulo donde no hay nada.
 fn donde_esta(n: &Nucleo, heroe: Option<u64>) -> Rect {
     const MARGEN: i64 = 100_000;
+    let p = heroe.and_then(|h| posicion_de(n, h)).unwrap_or(Punto::new(-MARGEN * 10, -MARGEN * 10));
+    Rect { min: Punto::new(p.x - MARGEN, p.y - MARGEN), max: Punto::new(p.x + MARGEN, p.y + MARGEN) }
+}
+
+/// Dónde está el héroe en el mapa: su plaza, su campamento, su pueblo o su avanzada, su columna o la caravana que escolta; `None` si no existe o está fuera del mundo.
+fn posicion_de(n: &Nucleo, heroe: u64) -> Option<Punto> {
     let e = n.estado();
-    let punto = heroe.and_then(|h| n.heroe(h)).and_then(|h| match h.heroe.presencia.ubicacion {
+    n.heroe(heroe).and_then(|h| match h.heroe.presencia.ubicacion {
         Ubicacion::Asentamiento(a) => e.asentamientos.get(&u64::from(a)).map(|x| x.posicion),
         Ubicacion::Mercenarios(c) => n.puerta_de_campamento(c),
         Ubicacion::Columna(c) => e.ejercitos.get(&u64::from(c)).map(|x| x.posicion_en(n.ahora())),
@@ -1313,9 +1340,30 @@ fn donde_esta(n: &Nucleo, heroe: Option<u64>) -> Rect {
         Ubicacion::Avanzada(x) => n.posicion_de_avanzada(u64::from(x)),
         Ubicacion::Caravana(c) => n.posicion_de_caravana(c, n.ahora()),
         Ubicacion::Desconectado(_) => None,
-    });
-    let p = punto.unwrap_or(Punto::new(-MARGEN * 10, -MARGEN * 10));
-    Rect { min: Punto::new(p.x - MARGEN, p.y - MARGEN), max: Punto::new(p.x + MARGEN, p.y + MARGEN) }
+    })
+}
+
+/// La ficha del héroe `h` para el chat. `grupos` dice el grupo de cada miembro y `combatientes` la batalla de cada héroe que combate (se arman una vez por reparto: ver `Mesa::fichas_de_chat`).
+/// `None` si no es un jugador de verdad (un bot, un mercenario, uno de campo del andamiaje).
+fn ficha_de_chat(n: &Nucleo, h: u64, grupos: &HashMap<u64, u64>, combatientes: &HashMap<u64, u64>) -> Option<FichaDeChat> {
+    let x = n.heroe(h).filter(|_| n.es_de_jugador(h))?;
+    let lugar = match (combatientes.get(&h).and_then(|&b| n.batalla(b)), x.heroe.presencia.ubicacion) {
+        (Some(b), _) => Lugar::Batalla { batalla: b.id, lado: b.lado_de(h).map_or(0, |l| l as u8) },
+        (None, Ubicacion::Asentamiento(a)) => Lugar::Plaza(u64::from(a)),
+        // shortcut: sin mundo o fuera del mapa (dentro de un campamento, de un pueblo...) cae en la región 255, una más que oye a quien esté igual; darle canal propio si hace falta.
+        (None, _) => Lugar::Region(posicion_de(n, h).and_then(|p| n.region_en(p)).unwrap_or(u8::MAX)),
+    };
+    let relaciones = n.estado().social.get(&h);
+    Some(FichaDeChat {
+        heroe: h,
+        nombre: n.estado().militar.nombres.get(&h).cloned().unwrap_or_else(|| format!("Héroe {h}")),
+        nivel: x.heroe.nivel,
+        faccion: x.faccion.and_then(|f| n.estado().politica.facciones.get(f)).map(|f| (u64::from(f.id), f.nombre.clone())),
+        lugar,
+        grupo: grupos.get(&h).copied(),
+        amigos: relaciones.map(|r| r.amigos.iter().copied().collect()).unwrap_or_default(),
+        bloqueados: relaciones.map(|r| r.bloqueados.iter().copied().collect()).unwrap_or_default(),
+    })
 }
 
 /// Lo que `reconciliar_vistas` reparte entre hilos tiene que poder compartirse (2026-11-05): si una pieza nueva del núcleo deja de ser `Sync`, esto no compila.

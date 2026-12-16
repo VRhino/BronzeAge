@@ -52,7 +52,7 @@ impl Nucleo {
     }
 
     /// La región del relieve del artefacto en `p`; `None` sin mundo o fuera del mapa.
-    fn region_en(&self, p: Punto) -> Option<u8> {
+    pub(crate) fn region_en(&self, p: Punto) -> Option<u8> {
         self.geografia.as_ref()?.region_en(p)
     }
 

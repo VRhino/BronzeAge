@@ -101,7 +101,35 @@ message MensajeDeCliente {
     CambiarVista vista = 4;
     MensajeDeServidorDeBatalla batalla = 5;
     PedirCronica pedir_cronica = 6;
+    Hablar hablar = 7;                   // chat (no es una orden: no gasta el tope de órdenes ni cuenta como pendiente)
+    PedirFicha pedir_ficha = 8;
   }
+}
+
+// ───────────────────────────── Chat (Grupos_Y_Chat §6) ─────────────────────────────
+// La centralita del servidor reparte cada mensaje en el acto y no guarda nada. Los héroes se nombran por id (`heroe-N`), como en el resto del contrato.
+
+enum CanalChat {
+  CANAL_CHAT_NO_ESPECIFICADO = 0;
+  CANAL_REGION = 1;
+  CANAL_PLAZA = 2;
+  CANAL_FACCION = 3;
+  CANAL_GRUPO = 4;
+  CANAL_PRIVADO = 5;
+  CANAL_BATALLA = 6;
+  CANAL_BANDO = 7;
+}
+
+// Subida: hablar en un canal. `destino_heroe_id` solo en PRIVADO. Una línea de hasta 200 caracteres; rechazos por `ChatRechazado`.
+message Hablar {
+  CanalChat canal = 1;
+  string destino_heroe_id = 2;
+  string texto = 3;
+}
+
+// Subida: la tarjeta de un héroe conectado (Mayús+clic en su nombre).
+message PedirFicha {
+  string heroe_id = 1;
 }
 
 // ───────────────────────────── Servidor → cliente ─────────────────────────────
@@ -214,6 +242,7 @@ message Entidad {
     InformeInspeccion informe_inspeccion = 30;
     FichaConocida ficha_conocida = 31;   // VISTA: lo que se recuerda de un sitio ajeno que ya no se ve
     FaccionDelDirectorio faccion_del_directorio = 33;  // VISTA: cada Facción del mundo, en ligero (id `f-N`)
+    Grupo grupo = 34;                    // HEROE de cada miembro: su grupo (id `grupo-N`)
   }
   reserved 32;                           // antes `directorio_facciones`, todas las Facciones en una entidad: desde el 2026-12-08, una por Facción
 }
@@ -365,9 +394,43 @@ message MensajeDeServidor {
     ErrorSesion error = 9;
     MensajeParaServidorDeBatalla batalla = 10;
     Cronica cronica = 11;
+    Dicho dicho = 13;
+    ChatRechazado chat_rechazado = 14;
+    FichaDeHeroe ficha = 15;
+    AmigosConectados amigos_conectados = 16;
   }
   // Los nombres de los héroes con nombre cuyo id (`heroe-N`) aparece en este mensaje, por id (2026-10-27): el contrato nombra a los héroes por id
   // (la Facción, la convocatoria, las columnas, los cargos, los hechos...) y el cliente los pinta con esto. El que falta no tiene nombre: «Héroe N».
   // Cada nombre va una sola vez por conexión, la primera que lo nombra (2026-12-07): el cliente los guarda toda la sesión; al reconectar vuelven a llegar.
   map<string, string> nombres_heroes = 12;
+}
+
+// Bajada: un mensaje de chat. `hora_ms` es la hora del servidor (ms desde 1970). En PRIVADO lleva además `destino_heroe_id`, para que quien habla vea su propio mensaje.
+message Dicho {
+  CanalChat canal = 1;
+  string autor_heroe_id = 2;
+  string autor_nombre = 3;
+  string texto = 4;
+  int64 hora_ms = 5;
+  string destino_heroe_id = 6;
+}
+
+// Bajada: el mensaje no se mandó. Códigos: `chat.demasiado_rapido`, `chat.demasiado_largo`, `chat.texto_invalido` (vacío o de varias líneas), `chat.sin_canal`, `chat.no_conectado`.
+message ChatRechazado {
+  string codigo = 1;
+  string mensaje = 2;
+}
+
+// Bajada: la respuesta a `PedirFicha`. `faccion_nombre` vacío si no tiene Facción.
+message FichaDeHeroe {
+  string heroe_id = 1;
+  string nombre = 2;
+  uint32 nivel = 3;
+  string faccion_nombre = 4;
+}
+
+// Bajada: qué amigos están conectados (con una sesión de héroe abierta). Al entrar llega la lista entera en `conectados`; después, solo los cambios.
+message AmigosConectados {
+  repeated string conectados = 1;
+  repeated string desconectados = 2;
 }

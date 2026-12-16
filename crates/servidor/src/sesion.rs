@@ -305,6 +305,9 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         ctx.config.red.trafico.desconecta(c);
     }
     if limpieza.conectada {
+        if let Some(c) = &ctx.config.centralita {
+            c.baja(id);
+        }
         // Solo un cierre es la caída (Proyecciones §7.1): la sesión nueva que sustituye a esta ya se anotó en el registro, y apagar el servidor no desconecta a nadie.
         let reemplazada = limpieza.cliente_id.as_ref().is_some_and(|c| ctx.registro.lock().unwrap_or_else(|e| e.into_inner()).get(c).is_some_and(|v| v.id != id));
         let fin = if *ctx.parada.borrow() {
@@ -392,6 +395,10 @@ async fn handshake<A: Autenticador>(
     let (difusion_tx, difusion_rx) = mpsc::channel(ctx.config.capacidad_difusion);
     let (respuesta, esperar) = tokio::sync::oneshot::channel();
     limpieza.conectada = true;
+    // Antes del `Conecta`: el núcleo puede mandar la ficha en cuanto lo atiende.
+    if let Some(c) = &ctx.config.centralita {
+        c.alta(id, rol, difusion_tx.downgrade());
+    }
     let cmd = ComandoSesion::Conecta { sesion: id, identidad, hola, difusion: difusion_tx, respuesta };
     if ctx.nucleo.send(cmd).await.is_err() {
         em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
@@ -444,6 +451,8 @@ async fn bucle<A: Autenticador>(
     let mut parada = ctx.parada.clone();
     let mut pendientes: u32 = 0;
     let mut cubo = Cubo::nuevo(&ctx.config, abierta.rol);
+    // El chat tiene su propio ritmo en la centralita, por héroe; este, por sesión y antes de la cola, solo impide llenar la cola de la centralita: lo que pase de él se tira sin contestar.
+    let mut cubo_chat = Cubo::con(CHAT_RAFAGA_SESION, CHAT_POR_S_SESION);
     // Freno de la vista: `vista_libre` es el instante desde el que puede pasar otra al núcleo; una que llega antes se guarda en `vista_pendiente` (pisando la anterior) y sale al cumplirse el plazo.
     let mut vista_libre = Instant::now();
     let mut vista_pendiente: Option<CambiarVista> = None;
@@ -494,6 +503,10 @@ async fn bucle<A: Autenticador>(
                             pendientes = pendientes.saturating_sub(1);
                             (ms::Cuerpo::Cronica(x), false)
                         }
+                        Difusion::Dicho(x) => (ms::Cuerpo::Dicho(x), false),
+                        Difusion::ChatRechazado(x) => (ms::Cuerpo::ChatRechazado(x), false),
+                        Difusion::Ficha(x) => (ms::Cuerpo::Ficha(x), false),
+                        Difusion::Amigos(x) => (ms::Cuerpo::AmigosConectados(x), false),
                         Difusion::Cerrar(e) => {
                             let f = e.fatal;
                             (ms::Cuerpo::Error(e), f)
@@ -564,6 +577,19 @@ async fn bucle<A: Autenticador>(
                         vista_pendiente = Some(vista);
                         continue;
                     }
+                    // El chat no es una orden: va a la centralita (si hay) sin gastar el tope de órdenes ni pasar por el núcleo.
+                    Some(mc::Cuerpo::Hablar(hablar)) => {
+                        if let Some(c) = ctx.config.centralita.as_ref().filter(|_| cubo_chat.gastar()) {
+                            c.hablar(id, hablar);
+                        }
+                        continue;
+                    }
+                    Some(mc::Cuerpo::PedirFicha(pedir)) => {
+                        if let Some(c) = ctx.config.centralita.as_ref().filter(|_| cubo_chat.gastar()) {
+                            c.pedir_ficha(id, pedir.heroe_id);
+                        }
+                        continue;
+                    }
                     Some(mc::Cuerpo::Hola(_)) => {
                         // Reanudar es reconectar: un segundo Hola no se pasa al núcleo (contrato 05 §7).
                         if !em.error(error(codigos::HOLA_REPETIDO, "Hola solo puede ser el primer mensaje; para reanudar, reconecta", false)).await {
@@ -595,20 +621,28 @@ async fn bucle<A: Autenticador>(
 }
 
 /// El ritmo de órdenes de una sesión ([`Config::ordenes_por_s`]): fichas que se rellenan con el tiempo hasta la ráfaga; cada orden gasta una.
-struct Cubo {
+pub(crate) struct Cubo {
     fichas: f64,
     rafaga: f64,
     por_s: f64,
     desde: Instant,
 }
 
+/// Lo que una sesión puede mandar a la centralita (`Hablar` y `PedirFicha`), muy por encima del ritmo del chat: es un tope de la cola, no una regla.
+const CHAT_RAFAGA_SESION: f64 = 20.0;
+const CHAT_POR_S_SESION: f64 = 10.0;
+
 impl Cubo {
     fn nuevo(config: &Config, rol: TipoCliente) -> Cubo {
         let rafaga = if rol == TipoCliente::ClienteAdminWeb { f64::INFINITY } else { config.rafaga_ordenes };
-        Cubo { fichas: rafaga, rafaga, por_s: config.ordenes_por_s, desde: Instant::now() }
+        Cubo::con(rafaga, config.ordenes_por_s)
     }
 
-    fn gastar(&mut self) -> bool {
+    pub(crate) fn con(rafaga: f64, por_s: f64) -> Cubo {
+        Cubo { fichas: rafaga, rafaga, por_s, desde: Instant::now() }
+    }
+
+    pub(crate) fn gastar(&mut self) -> bool {
         let ahora = Instant::now();
         self.fichas = (self.fichas + ahora.duration_since(self.desde).as_secs_f64() * self.por_s).min(self.rafaga);
         self.desde = ahora;

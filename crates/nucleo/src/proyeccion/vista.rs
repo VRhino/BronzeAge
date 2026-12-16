@@ -44,6 +44,8 @@ type Ojo = (Punto, Mil);
 pub enum Perspectiva {
     Faccion(u32),
     Heroe(u64),
+    /// La de `heroe` (con su Facción, si la tiene) más los ojos de las columnas donde van sus compañeros de grupo (Grupos_Y_Chat §4). Una por héroe con grupo: cada uno ve por los demás, no por sí.
+    Grupo { faccion: Option<u32>, heroe: u64 },
 }
 
 /// La identidad de una entidad de la vista: su clase del contrato y el número de su id (escalado, 2026-12-08: con el id en texto, buscar lo que cada sesión tiene era lo que más costaba
@@ -229,13 +231,19 @@ impl<'n> Mirada<'n> {
     pub fn con(n: &'n Nucleo, perspectiva: Perspectiva, de_todas: Arc<DeTodas<'n>>) -> Self {
         let (e, t) = (n.estado(), n.ahora());
         let mem = &e.memoria;
+        let (perspectiva, en_grupo) = match perspectiva {
+            // shortcut: una Mirada por héroe con grupo (cada una clona la de su base); una por grupo si pesa con muchos grupos.
+            Perspectiva::Grupo { faccion, heroe } => (faccion.map_or(Perspectiva::Heroe(heroe), Perspectiva::Faccion), Some(heroe)),
+            p => (p, None),
+        };
         let faccion = match perspectiva {
             Perspectiva::Faccion(f) => Some(f),
-            Perspectiva::Heroe(_) => None,
+            _ => None,
         };
         let propias: BTreeSet<u64> = match perspectiva {
             Perspectiva::Faccion(f) => de_todas.de_faccion.get(&f),
             Perspectiva::Heroe(h) => cuenta_de(n, h).and_then(|c| de_todas.de_cuenta.get(c)),
+            Perspectiva::Grupo { .. } => unreachable!("ya es la de su Facción o la del héroe"),
         }
         .cloned()
         .unwrap_or_default();
@@ -247,7 +255,7 @@ impl<'n> Mirada<'n> {
         miran.sort_unstable();
         miran.dedup();
         // Una columna que entró con todo en un lugar ni ve ni la ven hasta que vuelve al mapa (Niebla_De_Guerra §2.3; revisión del 2026-11-29, hallazgo 101).
-        let mut ojos: Vec<Ojo> = miran.into_iter().filter(|&i| de_todas.en_el_mapa[i]).map(|i| (columnas[i].1, n.radio_de_vista(columnas[i].0))).collect();
+        let mut ojos: Vec<Ojo> = miran.iter().filter(|&&i| de_todas.en_el_mapa[i]).map(|&i| (columnas[i].1, n.radio_de_vista(columnas[i].0))).collect();
         for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion)) {
             ojos.push((a.posicion, a.radio));
             ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
@@ -255,11 +263,17 @@ impl<'n> Mirada<'n> {
         // Las Miradas abiertas de la Facción y de sus aliados: ven, pero lo que ven no se explora (no entran en `celdas`).
         let prestados = ojos.len();
         ojos.extend(mem.miradas.iter().filter(|m| grupo.contains(&m.faccion) && m.activa(t)).map(|m| (m.centro, m.radio)));
+        // Las columnas donde van los compañeros de grupo (Grupos_Y_Chat §4): solo ven; ni su Facción ni sus plazas, ni lo que ven se explora ni deja ficha.
+        if let Some(h) = en_grupo {
+            let suyas: Vec<u64> = e.grupos.de_heroe(h).into_iter().flat_map(|g| &g.miembros).filter(|&&m| m != h).filter_map(|&m| e.ejercito_de_heroe(m)).collect();
+            ojos.extend(de_todas.indices(&suyas).filter(|&i| de_todas.en_el_mapa[i] && miran.binary_search(&i).is_err()).map(|i| (columnas[i].1, n.radio_de_vista(columnas[i].0))));
+        }
 
         // Lo explorado: la memoria de la Facción (o la del héroe sin bandera) más lo que lleva andado cada columna propia, que es lo que se grabará.
         let explorado = match perspectiva {
             Perspectiva::Faccion(f) => mem.exploracion.get(&f),
             Perspectiva::Heroe(h) => mem.personal.get(&h),
+            Perspectiva::Grupo { .. } => unreachable!("ya es la de su Facción o la del héroe"),
         };
         let celdas = mem.vacia().map(|vacia| {
             let mut m = explorado.cloned().unwrap_or(vacia);

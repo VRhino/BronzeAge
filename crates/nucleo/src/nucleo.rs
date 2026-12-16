@@ -74,6 +74,7 @@ mod espacio;
 mod experiencia;
 mod exploracion;
 mod fundacion;
+mod grupos;
 mod flota;
 mod heroes;
 mod incidentes;
@@ -106,6 +107,7 @@ pub use participacion::Miembro;
 
 mod recompensas;
 mod recurrentes;
+mod social;
 mod tecnologias;
 mod titulos;
 mod levantamiento;
@@ -810,6 +812,7 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
         // El `HEROE` del comandante enseña lo de cada mercenario de su Séquito (`Heroe.sequito`): lo que toca al mercenario o a una de sus escuadras toca a su comandante.
         self.tocar_comandantes();
+        self.tocar_grupos();
         self.tocar_plazas_del_pool();
         self.auditar_cambios();
         if self.tr.tocados.esta_vacio() && self.tr.eventos.is_empty() && !forzar {
@@ -1228,6 +1231,17 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
+            Comando::InvitarAGrupo { .. }
+            | Comando::ResponderInvitacionGrupo { .. }
+            | Comando::PedirEntrarEnGrupo { .. }
+            | Comando::ResponderSolicitudGrupo { .. }
+            | Comando::SalirDelGrupo { .. }
+            | Comando::ExpulsarDelGrupo { .. }
+            | Comando::PasarMandoDelGrupo { .. } => {
+                if let Err(r) = self.ejecutar_grupos(t, p) {
+                    return r;
+                }
+            }
             Comando::GuardarEnAlmacenPersonal { .. }
             | Comando::SacarDelAlmacenPersonal { .. }
             | Comando::CargarCaravana { .. }
@@ -1242,6 +1256,11 @@ impl Nucleo {
                     Err(r) => return r,
                 }
             }
+            Comando::PedirAmistad { .. } | Comando::ResponderAmistad { .. } | Comando::QuitarAmistad { .. } | Comando::Bloquear { .. } | Comando::Desbloquear { .. } => match self.ejecutar_social(p) {
+                Ok(true) => {}
+                Ok(false) => return sin_cambios(),
+                Err(r) => return r,
+            },
             Comando::AbrirAlijo { .. } => match self.ejecutar_alijo(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

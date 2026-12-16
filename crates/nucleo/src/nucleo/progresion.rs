@@ -62,14 +62,14 @@ impl Nucleo {
         for b in bajas {
             if let Some(e) = escuadras.iter_mut().find(|e| e.id == b.escuadra) {
                 let antes = e.experiencia;
-                self.experiencia_de_escuadra(t, e, b.experiencia);
+                self.experiencia_de_escuadra(t, e, self.con_bono_de_grupo(b.experiencia, e.heroe));
                 self.avisar_cedida_que_combate(t, e, victoria, b.antes - e.cantidad, e.experiencia - antes, 0);
             }
         }
         let p = &self.estado.reglas.economia.combate.poder;
         let ganada = if victoria { p.xp_victoria } else { p.xp_derrota };
         for &h in heroes {
-            self.experiencia_de_heroe(t, h, ganada);
+            self.experiencia_de_heroe(t, h, self.con_bono_de_grupo(ganada, h));
         }
     }
 
@@ -174,6 +174,33 @@ mod pruebas {
         assert_eq!(e.experiencia, 2_100, "con ella, 1,1");
         n.experiencia_de_heroe(0, HEROE, 1_000);
         assert_eq!(n.heroe(HEROE).unwrap().heroe.experiencia, 1_000, "el héroe, no");
+    }
+
+    #[test]
+    fn estar_en_un_grupo_suma_un_10_por_ciento_fijo_al_heroe_y_a_sus_escuadras() {
+        let mut n = nucleo_con_heroe();
+        let mr = n.estado.reglas.economia.militar.clone();
+        for h in 11..=16 {
+            n.estado.militar.insertar(HeroeNucleo::nuevo(Heroe::nuevo(&mr, h, Controlador::Humano, 0, h, "dagas").expect("una clase del catálogo"), "x", Some(FACCION)));
+        }
+        let grupo = |n: &mut Nucleo, miembros: &[u64]| {
+            n.estado.grupos.grupos.insert(1, crate::grupos::Grupo { id: 1, jefe: miembros[0], miembros: miembros.to_vec() });
+        };
+        // Gana el bando: lo que suma a cada héroe y a la escuadra del 11 (que gana 1 punto sin bono).
+        let gana = |n: &mut Nucleo, bando: &[u64]| -> (Vec<i64>, i64) {
+            let antes: Vec<i64> = bando.iter().map(|&h| n.heroe(h).unwrap().heroe.experiencia).collect();
+            let mut e = Escuadra::nueva(&mr, 21, 11, Tropa::MiliciaLanceros, 10, None, 0);
+            let baja = Baja { escuadra: 21, tropa: e.tropa, antes: 10, despues: 10, experiencia: 1_000 };
+            n.experiencia_de_bando(0, std::slice::from_mut(&mut e), &[baja], bando, true);
+            (bando.iter().zip(antes).map(|(&h, a)| n.heroe(h).unwrap().heroe.experiencia - a).collect(), e.experiencia)
+        };
+        let todos = [11, 12, 13, 14, 15, 16];
+        assert_eq!(gana(&mut n, &todos), (vec![1_000; 6], 1_000), "sin grupo, 1 punto como siempre");
+        grupo(&mut n, &[11, 12]);
+        assert_eq!(gana(&mut n, &todos), (vec![1_100, 1_100, 1_000, 1_000, 1_000, 1_000], 1_100), "en grupo: +10 % al héroe y a su escuadra");
+        assert_eq!(gana(&mut n, &[11, 13, 16]).0, vec![1_100, 1_000, 1_000], "también sin el compañero en la batalla");
+        grupo(&mut n, &[11, 12, 13, 14, 15]);
+        assert_eq!(gana(&mut n, &todos), (vec![1_100, 1_100, 1_100, 1_100, 1_100, 1_000], 1_100), "con cinco sigue en +10 %; el sexto, sin grupo, no cambia");
     }
 
     #[test]

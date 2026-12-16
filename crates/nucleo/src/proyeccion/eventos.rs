@@ -101,7 +101,8 @@ fn id_del_contrato(n: &Nucleo, ev: &EventoNucleo, clave: &str, v: i64) -> Option
     let (u, plaza) = (v as u64, ev.asentamientos.first().copied());
     let faccion = || id_de_faccion(v).unwrap_or_default();
     Some(match clave {
-        "heroe" | "lider" | "sucesor" | "solicitante" | "observador" | "iniciador" => ids::heroe(u),
+        "heroe" | "lider" | "sucesor" | "solicitante" | "observador" | "iniciador" | "de" => ids::heroe(u),
+        "grupo" => ids::grupo(u),
         "ejercito" | "ejercitoA" | "ejercitoB" | "columna" | "presa" => ids::ejercito(u),
         "caravana" | "caravanaB" => ids::caravana(u),
         "plaza" | "ciudad" | "destino" | "socia" | "asentamientoArruinado" => ids::asentamiento(u),

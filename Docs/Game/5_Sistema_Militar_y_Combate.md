@@ -435,6 +435,8 @@ De lo ajeno se ve **quién es y dónde está, nunca su interior**:
 
 El **nivel** de una plaza sí se ve porque una ciudad grande se ve grande desde fuera; no dice cuánta tropa tiene dentro, que es lo que decidiría un ataque.
 
+**Los ojos de un grupo** (2026-12-16, decisión del autor; 5.16.8): las columnas donde va un compañero de grupo se suman a lo que ves en cada momento, igual que la visión compartida de una alianza. Solo columnas —ni las plazas del compañero ni lo de su Facción—, y se ven como se ve cualquier columna ajena: dónde está, no qué lleva. Esos ojos no exploran ni dejan memoria ni informes.
+
 **Lo que se mira se guarda un rato** (2026-10-09): el resultado de inspeccionar no se pierde al recargar; queda como informe, con la fecha y el lugar donde se vio, durante `INSPECCION.informeMinutos` (10 minutos de mundo). Es solo del que miró, y para renovarlo hay que volver a acercarse y delatarse.
 
 **Salvo que te acerques a mirar.** Esa tabla describe lo que llega A DISTANCIA DE VISTA, y sigue siendo la regla general. Dentro del **anillo de inspección (8)** se puede pedir ver la composición de una columna ajena —qué tropas y de quién son—, de una caravana, si lleva escolta y qué recursos carga, nunca cuántos, y de una plaza ajena su defensa: la guarnición y los héroes que hay dentro, nunca su almacén (5.12.3). No es gratis: **el inspeccionado recibe aviso de que lo están mirando**. La telemetría de rival que esta sección prohíbe se paga acercándose y delatándose, que es lo contrario de obtenerla desde el sofá. **O pagándola en una taberna** (5.12.10): una Mirada presta ojos sobre una zona durante un rato y un Informe da la foto, con fecha, del layout y la defensa de una plaza.
@@ -947,6 +949,20 @@ Un héroe derrotado en una partida real pierde **parte de las tropas que llevó 
 - **Entre compañeros de Facción:** cada ciudadano conoce el **nombre** de todos los demás ciudadanos de su Facción, los vea o no (decisión del usuario, 2026-09-14). El resto de su ficha sigue la regla de lo público.
 
 "Público" significa que lo ve cualquiera que pueda ver al héroe. Dónde está un héroe sigue sujeto a la niebla de guerra (5.12.7), y su memoria y exploración son solo suyas (5.12.8).
+
+### 5.16.8 Grupos, amigos y chat (decidido con el autor el 2026-12-16)
+
+Tres piezas sociales para los héroes de jugador, con o sin Facción. Los bots quedan fuera de las tres: no se les invita, no son amigos ni bloqueados y no hablan. El cómo, con cifras y casos límite, está en [`Mechanics/Grupos_Y_Chat.md`](../Mechanics/Grupos_Y_Chat.md).
+
+**El grupo.** Hasta **cinco héroes** (nunca uno solo) que se juntan para combatir, sin mirar su Facción: pueden ser de Facciones distintas y hasta de Facciones en guerra. Tiene un **jefe**, que es quien invita, acepta las solicitudes, expulsa y pasa el mando. Se forma invitando a otro héroe por su nombre (el grupo nace cuando acepta) o pidiendo entrar en el de otro, y cada invitación o solicitud vale **un minuto**. Se sale cuando uno quiere; si sale el jefe, el mando pasa al que más tiempo lleva en el grupo, y con un solo miembro el grupo se deshace. **Salir del mundo es salir del grupo**: un corte breve de conexión no echa a nadie. Lo que da el grupo en el juego es poco y claro:
+
+- **Nunca contra un compañero.** No se puede atacar una columna ni una caravana donde va un compañero, y no se puede unir uno a una batalla por el bando contrario al de otro compañero que ya combate en ella. Cada uno entra, por lo demás, con las reglas de siempre de su Facción: el grupo no crea bandos nuevos. Un asedio a una plaza donde hay dentro un compañero sí se puede abrir.
+- **Experiencia.** Estar en un grupo da **un 10 % más de experiencia de combate**, fijo, sean dos o cinco, al héroe y a sus escuadras.
+- **Visión.** Las columnas donde va un compañero se suman a lo que ves en cada momento, como la visión compartida de una alianza, pero solo columnas: ni sus plazas ni lo de su Facción. Esos ojos no exploran ni dejan memoria.
+
+**Amigos y bloqueados.** La amistad es mutua: se pide por nombre y el otro acepta; cualquiera de los dos la rompe; hasta cien amigos, y la lista dice quiénes están conectados. **Bloquear** (hasta cien) corta lo social y el grupo —no ves nada suyo en el chat, no te manda privados, no te pide amistad, no te invita— y rompe la amistad, pero **no toca el juego**: os seguís viendo en el mapa y podéis cruzaros en una batalla. El bloqueado no se entera de que lo está: lo que manda se pierde sin aviso.
+
+**El chat.** Por canales: **región** (los héroes de la misma región del mapa), **plaza** (los que están dentro de ella), **Facción**, **grupo**, **privado** (a un héroe conectado, por su nombre), y, mientras se combate, **batalla** (los dos bandos) y **bando** (el propio), que sustituyen a región y plaza. Mensajes de una línea y hasta 200 caracteres, con un ritmo limitado (uno cada 2 segundos con ráfaga de 5; en la región, uno cada 5 segundos). **No se guarda nada en el servidor**: el mensaje se reparte en el acto a quien toca y se olvida; quien quiera conservar lo que ha oído lo guarda su cliente. Al pulsar un nombre se puede escribir en privado, invitar o pedir entrar en su grupo, pedirle amistad o bloquearle, y se puede ver su tarjeta (nombre, Facción y nivel).
 
 ## 5.17 Avanzadas (decidido el 2026-10-11)
 

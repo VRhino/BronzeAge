@@ -10,7 +10,7 @@ use std::{
 
 use base::{Instante, RelojMundo};
 use contrato::v1::{
-    Aviso, Bienvenida, Cronica, Delta, ErrorSesion, Foto, Hola, MensajeDeServidorDeBatalla, MensajeParaServidorDeBatalla, Orden,
+    AmigosConectados, Aviso, Bienvenida, ChatRechazado, Cronica, Delta, Dicho, ErrorSesion, FichaDeHeroe, Foto, Hola, MensajeDeServidorDeBatalla, MensajeParaServidorDeBatalla, Orden,
     CambiarVista, PedirCronica, Reloj, ResultadoOrden, Revocado, TipoCliente,
 };
 use tokio::sync::{mpsc, oneshot};
@@ -164,6 +164,11 @@ pub enum Difusion {
     Cronica(Cronica),
     /// Error de sesión originado en el núcleo; si es `fatal`, la sesión se cierra tras enviarlo.
     Cerrar(ErrorSesion),
+    /// Del chat (la centralita): se entregan con `try_send` y, con el canal lleno, se pierden.
+    Dicho(Dicho),
+    ChatRechazado(ChatRechazado),
+    Ficha(FichaDeHeroe),
+    Amigos(AmigosConectados),
 }
 
 /// Parámetros del servidor.
@@ -210,6 +215,8 @@ pub struct Config {
     pub ips_admin: Vec<std::net::IpAddr>,
     /// Tiempo mínimo entre dos `CambiarVista` de una sesión que pasan al núcleo (rehacer la `Foto` de `VISTA` es lo más caro del servidor): las que llegan antes se fusionan y pasa la última al cumplirse el plazo.
     pub intervalo_vista: Duration,
+    /// La centralita del chat, si la hay (`Centralita::arrancar`): sin ella el chat no existe (los `Hablar` se ignoran). El núcleo recibe la misma vía para pasarle las fichas.
+    pub centralita: Option<crate::Centralita>,
 }
 
 impl Default for Config {
@@ -234,6 +241,7 @@ impl Default for Config {
             origenes: Vec::new(),
             ips_admin: Vec::new(),
             intervalo_vista: Duration::from_millis(250),
+            centralita: None,
         }
     }
 }

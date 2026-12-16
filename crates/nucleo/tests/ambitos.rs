@@ -673,6 +673,31 @@ async fn cambiar_vista_abre_la_vista_de_la_faccion_con_lo_que_cae_en_el_rectangu
     w.parar().await;
 }
 
+#[tokio::test]
+async fn con_grupo_la_vista_de_la_faccion_trae_la_columna_del_companero_de_otra_faccion_bajo_el_mismo_ambito() {
+    // Ana, en su plaza (F1), y gus (F2), que sale del campamento 0 con su columna, lejos de ella: sin grupo ana no la ve; en grupo, sí, y su vista sigue siendo `VISTA:f-1`.
+    let m = con_mundo!();
+    let mut x = aldea(m, Ajustes::default(), true);
+    let ana = x.ana;
+    // Gus no tiene nombre (no se le puede invitar): un héroe nuevo, de la Facción 2, con el suyo.
+    let gus = x.ok("rolo", Comando::CrearHeroe { cuenta: "rolo".into(), campamento: 0, controlador: Controlador::Humano, nombre: Some("Rolo".into()), clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: gus, faccion: Some(2) });
+    x.ok("rolo", Comando::SalirDelCampamento { campamento: 0, heroe: gus, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
+    let todo = Punto::new(2_667_000, 2_000_000);
+    let rect_todo = vision::Rect { min: Punto::new(0, 0), max: todo };
+    let columnas_de = |n: &Nucleo, p| nucleo::proyeccion::vista::Mirada::de(n, p).contenido(Some(ana), rect_todo, &Default::default()).into_iter().filter(|v| v.clave.0 == pb::TipoEntidad::Ejercito as i32).count();
+    assert_eq!(columnas_de(&x.n, nucleo::proyeccion::vista::Perspectiva::Faccion(1)), 0, "sin grupo, ana no ve la columna de gus");
+    x.ok("ana", Comando::InvitarAGrupo { heroe: ana, nombre: "Rolo".into() });
+    let grupo = x.n.estado().grupos.invitaciones[0].grupo;
+    x.ok("rolo", Comando::ResponderInvitacionGrupo { heroe: gus, grupo, si: true });
+    let w = arrancar_con(x.n).await;
+    let (mut ana, _, _) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[])).await;
+    ana.enviar(rect(Punto::new(0, 0), todo)).await;
+    let ms::Cuerpo::Foto(f) = ana.esperar().await.cuerpo.unwrap() else { panic!("se esperaba la Foto de la vista") };
+    assert_eq!((ambito(&f.ambito), columnas(&f.entidades).len()), ("VISTA:f-1".to_owned(), 1));
+    w.parar().await;
+}
+
 // ───────────────────────────── 7. Una plaza que desaparece ─────────────────────────────
 
 /// Cuándo cae en ruinas la plaza de la aldea sin provisiones: la misma partida (misma semilla, mismas órdenes) avanzada día a día hasta que desaparece.

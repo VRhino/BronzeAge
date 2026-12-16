@@ -162,6 +162,8 @@ struct Repartidor {
     carga: carga::Parte,
     avisos: mpsc::UnboundedSender<AvisoDeRepartidor>,
     con_vistas: Arc<AtomicUsize>,
+    /// El padrón del chat: a ella va la ficha de cada sesión de jugador de Unity cuando cambia.
+    centralita: Option<servidor::Centralita>,
     /// Si alguna de sus sesiones tenía `VISTA` abierta tras el último encargo.
     tiene_vistas: bool,
     /// La réplica dejó de coincidir con el núcleo: hasta que llegue la nueva no se repiten más pasos y lo demás espera en `aplazados`.
@@ -191,11 +193,12 @@ fn cuantos_repartidores() -> usize {
 /// Arranca el actor del núcleo. Termina (devolviendo el [`Nucleo`], ya apagado) cuando se cierran todos los emisores de `rx`.
 /// Conecta el reloj al núcleo: a partir de aquí el mundo avanza al ritmo del reloj.
 pub fn lanzar(nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>) -> JoinHandle<Nucleo> {
-    lanzar_con_red(nucleo, reloj, rx, None)
+    lanzar_con_red(nucleo, reloj, rx, None, None)
 }
 
-/// Como [`lanzar`], con los contadores de red de las sesiones (`servidor::Config::red`) para la medida de carga.
-pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>, red: Option<std::sync::Arc<servidor::MetricasRed>>) -> JoinHandle<Nucleo> {
+/// Como [`lanzar`], con los contadores de red de las sesiones (`servidor::Config::red`) para la medida de carga y la centralita del chat (`servidor::Config::centralita`), a la que cada repartidor
+/// pasa la ficha de sus sesiones de jugador.
+pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>, red: Option<std::sync::Arc<servidor::MetricasRed>>, centralita: Option<servidor::Centralita>) -> JoinHandle<Nucleo> {
     nucleo.conectar_reloj(reloj.clone());
     nucleo.seguir_pertenencias();
     nucleo.publicar_pasos(true);
@@ -225,6 +228,7 @@ pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Rece
                 carga: carga.parte(indice),
                 avisos: tx_avisos.clone(),
                 con_vistas: con_vistas.clone(),
+                centralita: centralita.clone(),
                 tiene_vistas: false,
                 separado: false,
                 aplazados: Vec::new(),
@@ -661,6 +665,7 @@ impl Repartidor {
             }
             Encargo::Desconecta(sesion) => {
                 self.mesa.quitar(sesion);
+                self.centralita.iter().for_each(|c| c.ficha(sesion, None));
             }
             Encargo::AvisoDeReloj => self.avisar_reloj(),
             Encargo::Replica(n) => {
@@ -677,6 +682,13 @@ impl Repartidor {
                     self.atender(e);
                 }
             }
+        }
+    }
+
+    /// Pone al día el padrón del chat: la ficha de `solo` o, sin ella, la de cada sesión de jugador de Unity, que va a la centralita solo si cambió desde la última.
+    fn fichas_de_chat(&mut self, solo: Option<SesionId>) {
+        if let Some(c) = &self.centralita {
+            self.mesa.fichas_de_chat(&self.nucleo, c, solo);
         }
     }
 
@@ -718,6 +730,7 @@ impl Repartidor {
         let (heroe_id, faccion_id) = (heroe.map(|h| ids::heroe(h.heroe.id)), heroe.and_then(|h| h.faccion).map(ids::faccion));
         let campamentos = if heroe.is_none() && es_jugador(rol) { self.campamentos_para_elegir() } else { Vec::new() };
         self.mesa.insertar(sesion, s);
+        self.fichas_de_chat(Some(sesion));
         // El tramo que le falta a lo que reanuda, de la versión más vieja que conserva; de los hechos, solo los posteriores a la mayor que declara (los anteriores ya los oyó).
         let oido = hola.versiones_conocidas.values().copied().max().unwrap_or(0);
         let mut cubos = match reanudan.values().min() {
@@ -999,6 +1012,10 @@ impl Repartidor {
         let fase = self.carga.inicio_detalle();
         self.mesa.entregar(envios);
         self.carga.fase("entregar", fase);
+        // La región cambia sin que el núcleo dé un paso (las columnas se mueven con el reloj): cada tanda, que llega al menos cada 500 ms con el reloj en marcha, repasa el padrón.
+        let fase = self.carga.inicio_detalle();
+        self.fichas_de_chat(None);
+        self.carga.fase("chat", fase);
         let fase = self.carga.inicio_detalle();
         self.publicar_batallas();
         self.carga.fase("batallas", fase);
