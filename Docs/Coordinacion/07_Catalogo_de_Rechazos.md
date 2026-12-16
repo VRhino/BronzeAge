@@ -872,7 +872,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón: no es una plaza ni una Facción que exista. |
 | `tablon.eleccion_invalida` | `TABLON_ELECCION_INVALIDA` | Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración. |
 
-### Amigos y bloqueados (Grupos_Y_Chat §3)
+### Amigos y bloqueados (Grupos_Y_Chat §5)
 
 | Código | Constante | Qué dice |
 |---|---|---|
