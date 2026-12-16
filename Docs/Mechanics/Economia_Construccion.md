@@ -624,6 +624,8 @@ Lo producido en la propia Facción rinde `rindePropio`; lo **importado de otra F
 2. **Orden público** ([`Orden_Publico.md`](Orden_Publico.md) §2.1): cada bien de la cesta del nivel que falta el minuto anterior resta.
 3. **El ascenso** (§11.2): subir al nivel N pide que la plaza **coma entera** (cobertura 1) la cesta de ese nivel; si no, `ascenso.sin_cesta`.
 
+La cobertura de cada bien del último minuto viaja al cliente en `Poblacion.cesta` (contrato 0.75.0, 2026-12-16; interior y plaza propia): así ve qué le falta para subir antes de pedirlo.
+
 > **Atajo (`shortcut`):** la compra se anota a la plaza de origen de la caravana que la hace, no a la que luego se lo come; y la parte importada se mide contra lo comido en el minuto, no contra lo que entró.
 
 ### 9.3 Recaudación de oro

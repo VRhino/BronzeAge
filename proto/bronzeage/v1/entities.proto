@@ -562,6 +562,9 @@ message Poblacion {
   Ritmo nobleza = 3;
   // La plaza tocó nutrición 0 y no vuelve a crecer hasta recuperar `umbral_recuperacion` (40; Comida_Y_Logistica §8): la marca de recuperación, que el cliente rotula junto a la nutrición. Es estado de juego (no se deduce de la nutrición).
   bool en_recuperacion = 4;
+  // La cesta del último minuto (Economia_Construccion §9.2b, Orden_Publico §2.1): por bien que suma a la saciedad y se comió, su cobertura en ppm (0 a 1.000.000); el que falta es que no se comió.
+  // Con ella el cliente enseña qué falta para subir de nivel (`ascenso.sin_cesta` pide cobertura entera en cada bien de la cesta del nivel objetivo).
+  map<string, sint64> cesta = 5;
 }
 
 message Asentamiento {
