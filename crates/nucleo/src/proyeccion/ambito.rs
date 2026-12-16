@@ -42,7 +42,8 @@ impl Ambito {
         match self {
             Ambito::Heroe(h) => ids::heroe(h),
             Ambito::Faccion(f) | Ambito::Vista(Perspectiva::Faccion(f)) => ids::faccion(f),
-            Ambito::Vista(Perspectiva::Heroe(h)) => ids::heroe(h),
+            Ambito::Vista(Perspectiva::Heroe(h) | Perspectiva::Grupo { faccion: None, heroe: h }) => ids::heroe(h),
+            Ambito::Vista(Perspectiva::Grupo { faccion: Some(f), .. }) => ids::faccion(f),
             Ambito::Asentamiento(a) => ids::asentamiento(a),
             Ambito::Campamento(c) => ids::campamento(c),
             Ambito::Batalla(b) => uuid_de_batalla(b),
