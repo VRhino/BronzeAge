@@ -463,7 +463,7 @@ mod pruebas {
         assert_eq!((r.liderazgo.base, r.liderazgo.nivel_del_tope, r.liderazgo.tope, r.liderazgo.coste_por_escalon), (14, 25, 100, [7, 14, 22, 32, 45]));
         assert_eq!(r.progresion, ReglasProgresion { experiencia_base: 3_000, incrementos: vec![(2, 3_000), (10, 10_000), (20, 20_000)], nivel_de_tope: 50 });
         assert_eq!((r.heroe.monedas_iniciales, r.heroe.tope_atributo, r.heroe.herido), (1_500, 100, 2 * MS_POR_MINUTO));
-        assert_eq!(r.version_catalogo_tropas, 3, "la de las cifras de combate de las tropas (Heroe_Y_Tropa §12)");
+        assert_eq!(r.version_catalogo_tropas, 4, "la de las cifras de combate de las tropas (Heroe_Y_Tropa §12)");
         assert_eq!(r.guarnicion.por_nivel_edificio, vec![7, 14, 22]);
         assert_eq!(r.guarnicion.por_nivel_caballerizas, vec![0, 14, 32]);
         assert_eq!(r.guarnicion.recinto_completo_por_nivel, vec![10, 15, 20]);
