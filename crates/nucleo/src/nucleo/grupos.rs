@@ -67,12 +67,6 @@ impl Nucleo {
         self.heroe(heroe).is_some_and(|h| h.heroe.controlador == militar::heroe::Controlador::Humano && !h.del_motor() && !h.sintetico)
     }
 
-    /// ¿`a` tiene bloqueado a `b`? El texto del rechazo es el de «no conectado»: no se dice quién bloqueó a quién.
-    // shortcut: sin bloqueos aún, la rellena el encargo B al integrar
-    fn bloquea(&self, _a: u64, _b: u64) -> bool {
-        false
-    }
-
     fn miembros_del_grupo(&self, grupo: u64) -> Vec<u64> {
         self.estado.grupos.grupos.get(&grupo).map(|g| g.miembros.clone()).unwrap_or_default()
     }

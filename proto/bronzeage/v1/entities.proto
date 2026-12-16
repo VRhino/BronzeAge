@@ -1128,6 +1128,11 @@ message Heroe {
   optional string grupo_id = 55;
   // Las invitaciones a un grupo que le han hecho y no han caducado. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated InvitacionGrupo invitaciones_grupo = 56;
+  // Sus amigos, las solicitudes de amistad que le han mandado y las que ha mandado, y los héroes que tiene bloqueados (Grupos_Y_Chat §3): ids de héroe, con el nombre en `nombres_heroes`. Solo en el héroe propio (`HEROE`).
+  repeated string amigos = 57;
+  repeated string solicitudes_amistad_recibidas = 58;
+  repeated string solicitudes_amistad_enviadas = 59;
+  repeated string bloqueados = 60;
 }
 
 // Una invitación a un grupo, a contestar con `responder_invitacion_grupo` hasta `vence_en_ms`. Si quien invita no tiene grupo, `grupo_id` es el que tendrá al aceptar.

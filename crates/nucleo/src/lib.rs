@@ -91,6 +91,7 @@ pub mod participacion;
 pub mod grupos;
 pub mod recompensas;
 pub mod recurrentes;
+pub mod social;
 mod generadores;
 pub mod memoria;
 mod nucleo;

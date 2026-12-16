@@ -1,4 +1,4 @@
-# Grupos y chat
+# Grupos, amigos y chat
 
 <!-- parametros:GRUPO -->
 ```json
@@ -14,3 +14,13 @@
 ["grupo.creado", "grupo.invitado", "grupo.solicitado", "grupo.entra", "grupo.sale", "grupo.mando", "grupo.deshecho"]
 ```
 <!-- /eventos -->
+
+<!-- parametros:SOCIAL -->
+```json
+{
+  "maxAmigos": 100,
+  "maxBloqueados": 100,
+  "maxSolicitudes": 100
+}
+```
+<!-- /parametros -->

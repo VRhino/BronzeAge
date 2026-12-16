@@ -316,6 +316,11 @@ impl Nucleo {
             | Comando::ResponderFusion { .. }
             | Comando::RetirarFusion { .. }
             | Comando::AbrirAlijo { .. }
+            | Comando::PedirAmistad { .. }
+            | Comando::ResponderAmistad { .. }
+            | Comando::QuitarAmistad { .. }
+            | Comando::Bloquear { .. }
+            | Comando::Desbloquear { .. }
             | Comando::ReclamarRecompensa { .. }
             | Comando::ElegirTablon { .. }
             | Comando::FijarCatalogoMisiones { .. }

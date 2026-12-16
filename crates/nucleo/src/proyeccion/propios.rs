@@ -264,6 +264,10 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         llamadas_caravana: llamadas_de_caravana(n, h.heroe.id),
         grupo_id: e.grupos.de_heroe(h.heroe.id).map(|g| ids::grupo(g.id)),
         invitaciones_grupo: e.grupos.invitaciones.iter().filter(|i| i.para == h.heroe.id && i.vence > n.ahora()).map(|i| pb::InvitacionGrupo { grupo_id: ids::grupo(i.grupo), de_heroe_id: ids::heroe(i.de), de_nombre: nombre_de_heroe(n, i.de), vence_en_ms: i.vence }).collect(),
+        amigos: ids_de_heroes(n, h.heroe.id, |r| &r.amigos),
+        solicitudes_amistad_recibidas: ids_de_heroes(n, h.heroe.id, |r| &r.recibidas),
+        solicitudes_amistad_enviadas: ids_de_heroes(n, h.heroe.id, |r| &r.enviadas),
+        bloqueados: ids_de_heroes(n, h.heroe.id, |r| &r.bloqueados),
         // Su contrato, su ficha entera y su marca, si es mercenario (Mercenarios_Por_Contrato §10).
         ..mercenarios::del_heroe(n, h.heroe.id, true)
     }
@@ -298,6 +302,11 @@ fn grupo(n: &Nucleo, g: &crate::grupos::Grupo, quien: Espectador) -> pb::Grupo {
         miembros: miembros.collect(),
         solicitudes: solicitudes.map(|s| pb::SolicitudGrupo { heroe_id: ids::heroe(s.heroe), nombre: nombre_de_heroe(n, s.heroe), nivel: n.heroe(s.heroe).map_or(0, |h| h.heroe.nivel), vence_en_ms: s.vence }).collect(),
     }
+}
+
+/// Una de las listas de relaciones de `heroe` (amigos, solicitudes o bloqueados) como ids de héroe; los nombres los añade la sesión.
+fn ids_de_heroes(n: &Nucleo, heroe: u64, lista: fn(&crate::social::Relaciones) -> &std::collections::BTreeSet<u64>) -> Vec<String> {
+    n.estado().social.get(&heroe).map(|r| lista(r).iter().map(|&h| ids::heroe(h)).collect()).unwrap_or_default()
 }
 
 /// Las llamadas a casa que `heroe` ha de contestar como Líder de la columna a la que va adjunta la caravana, con la pregunta viva.

@@ -890,6 +890,11 @@ impl Ctx<'_> {
             Cuerpo::SalirDePueblo(o) => Comando::SalirDePueblo { pueblo: self.pueblo(&o.pueblo_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::VaciarCarro(o) => Comando::VaciarCarro { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::VolverABase(o) => Comando::VolverABase { heroe: self.heroe(&o.heroe_id)? },
+            Cuerpo::PedirAmistad(o) => Comando::PedirAmistad { heroe: self.mi_heroe()?, nombre: o.nombre.clone() },
+            Cuerpo::ResponderAmistad(o) => Comando::ResponderAmistad { heroe: self.mi_heroe()?, de: self.heroe(&o.heroe_id)?, si: o.si },
+            Cuerpo::QuitarAmistad(o) => Comando::QuitarAmistad { heroe: self.mi_heroe()?, otro: self.heroe(&o.heroe_id)? },
+            Cuerpo::Bloquear(o) => Comando::Bloquear { heroe: self.mi_heroe()?, nombre: o.nombre.clone() },
+            Cuerpo::Desbloquear(o) => Comando::Desbloquear { heroe: self.mi_heroe()?, otro: self.heroe(&o.heroe_id)? },
 
             // ── Administración ──
             Cuerpo::FijarMisionesUnicas(o) => Comando::FijarMisionesUnicas { catalogo: o.catalogo.clone() },
