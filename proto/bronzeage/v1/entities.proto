@@ -1161,6 +1161,15 @@ message MiembroGrupo {
   optional string faccion_nombre = 5;
   optional string plaza_id = 6;
   optional string batalla_id = 7;
+  repeated MercenarioDelMiembro mercenarios = 8;   // los mercenarios que manda (su Séquito), en su orden de prioridad
+}
+
+// Un mercenario que manda un miembro del grupo: lo que pinta la tira del grupo (nombre, nivel y el escudo de su rango).
+message MercenarioDelMiembro {
+  string heroe_id = 1;
+  string nombre = 2;
+  uint32 nivel = 3;
+  uint32 rango = 4;   // 1 a 5, como `FichaMercenario.rango`; 0 si aún no tiene ficha
 }
 
 // Alguien que pide entrar en el grupo y espera al jefe hasta `vence_en_ms`.

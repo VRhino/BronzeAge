@@ -5,7 +5,7 @@ use std::time::Duration;
 use contrato::v1::{mensaje_de_servidor as ms, CanalChat, Dicho, Hablar, PedirFicha, TipoCliente};
 use servidor::{
     prueba::{hola, AutenticadorDePrueba, ClientePrueba, NucleoFalso},
-    servir, Centralita, Config, Difusion, FichaDeChat, LimitesChat, Lugar, RelojCompartido,
+    servir, Centralita, Config, Difusion, FichaDeChat, LimitesChat, Lugar, RelojCompartido, Sitio,
 };
 use tokio::sync::mpsc;
 
@@ -131,9 +131,9 @@ fn mundo(b: &mut Banco) -> Mundo {
         beto: b.entra(beto),
         cris: b.entra(con_faccion(ficha(3, "Cris", Lugar::Region(3)), 11)),
         dani: b.entra(ficha(4, "Dani", Lugar::Region(4))),
-        eva: b.entra(con_faccion(ficha(5, "Eva", Lugar::Plaza(7)), 10)),
-        fito: b.entra(ficha(6, "Fito", Lugar::Plaza(7))),
-        gus: b.entra(ficha(7, "Gus", Lugar::Plaza(8))),
+        eva: b.entra(con_faccion(ficha(5, "Eva", Lugar::Dentro(Sitio::Plaza(7))), 10)),
+        fito: b.entra(ficha(6, "Fito", Lugar::Dentro(Sitio::Plaza(7)))),
+        gus: b.entra(ficha(7, "Gus", Lugar::Dentro(Sitio::Plaza(8)))),
         b8: b.entra(con_faccion(ficha(8, "H8", batalla(1, 0)), 10)),
         b9: b.entra(ficha(9, "H9", batalla(1, 0))),
         b10: b.entra(ficha(10, "H10", batalla(1, 1))),
@@ -193,6 +193,30 @@ async fn plaza_solo_dentro_de_la_plaza() {
     let mut m = mundo(&mut b);
     b.c.hablar(m.eva.id, hablar(CanalChat::CanalPlaza, "en la plaza"));
     assert_eq!(quienes(&m.oyentes(&mut b).await), ["eva", "fito"]);
+}
+
+#[tokio::test]
+async fn el_canal_de_dentro_es_de_cada_sitio_tambien_campamento_pueblo_y_avanzada() {
+    let mut b = Banco::nuevo(LimitesChat::default());
+    let mut m = mundo(&mut b);
+    // el campamento 7 no es la plaza 7 (de Eva y Fito)
+    let mut ia = b.entra(ficha(20, "Ia", Lugar::Dentro(Sitio::Campamento(7))));
+    let mut jon = b.entra(ficha(21, "Jon", Lugar::Dentro(Sitio::Campamento(7))));
+    let mut kai = b.entra(ficha(22, "Kai", Lugar::Dentro(Sitio::Pueblo(7))));
+    let mut leo = b.entra(ficha(23, "Leo", Lugar::Dentro(Sitio::Avanzada(7))));
+    b.c.hablar(ia.id, hablar(CanalChat::CanalPlaza, "en el campamento"));
+    assert!(m.oyentes(&mut b).await.is_empty());
+    let oyen = [(&mut ia, "ia"), (&mut jon, "jon"), (&mut kai, "kai"), (&mut leo, "leo")];
+    let mut r = vec![];
+    for (s, n) in oyen {
+        if !b.chat(s).await.is_empty() {
+            r.push(n);
+        }
+    }
+    assert_eq!(r, ["ia", "jon"]);
+    // y dentro no se habla en la región
+    b.c.hablar(kai.id, hablar(CanalChat::CanalRegion, "fuera"));
+    assert!(m.oyentes(&mut b).await.is_empty());
 }
 
 #[tokio::test]
