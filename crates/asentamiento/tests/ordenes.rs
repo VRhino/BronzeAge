@@ -34,9 +34,10 @@ impl Fuentes for Veta {
     }
 }
 
-/// Un asentamiento rico para probar órdenes sin esperar a la economía.
+/// Un asentamiento rico para probar órdenes sin esperar a la economía, que comió entera la cesta de todos los niveles el minuto anterior.
 fn rico(r: &Reglas) -> Asentamiento {
     let mut a = Asentamiento::fundar(r, 0, &[], 3);
+    a.poblacion.cesta = r.poblacion.bienes.iter().filter(|b| b.aporte > 0).map(|b| (b.recurso, 1_000, UNO)).collect();
     for &rec in asentamiento::recurso::TODOS.iter() {
         a.almacen.ampliar(rec, 10_000_000);
         a.almacen.poner(rec, 5_000_000);
@@ -96,6 +97,7 @@ macro_rules! exterior {
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            importado_24h: &|_| 0,
         }
     };
 }
@@ -111,7 +113,7 @@ fn la_cola_manual_paga_al_encolar_respeta_los_topes_y_se_reembolsa_entera_al_qui
     assert_eq!(a.almacen.cantidad(Recurso::Madera), antes - 10_000, "paga los 10 de madera al encolar");
     assert_eq!(a.edificio(id).unwrap().prioridad, 900, "banda «manual»");
     assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::CentroUrbano, &mut vec![]), Err(ErrorObra::TipoNoManual));
-    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Palacio, &mut vec![]), Err(ErrorObra::NivelInsuficiente), "el Palacio pide nivel 2");
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Palacio, &mut vec![]), Err(ErrorObra::NivelInsuficiente), "el Palacio pide nivel 3");
     assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Maravilla, &mut vec![]), Err(ErrorObra::PrestigioInsuficiente), "la Maravilla pide el umbral de prestigio de la Facción, no una Era");
     a.quitar_de_cola(&r, id).unwrap();
     assert_eq!(a.almacen.cantidad(Recurso::Madera), antes, "se devuelve el coste completo");
@@ -196,6 +198,104 @@ fn los_tipos_unicos_y_los_topes_de_nivel_se_hacen_cumplir() {
 }
 
 #[test]
+fn en_la_plaza_1_se_encargan_barracon_galeria_armeria_y_fundicion_con_tope_de_dos_talleres_y_el_palacio_pide_la_3() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    let mut x = exterior!(&r, s, w);
+    let encargar = |a: &mut Asentamiento, x: &mut Exterior, tipo| {
+        let id = a.anadir_manual(0, &r, x, tipo, &mut vec![])?;
+        a.edificios.iter_mut().find(|e| e.id == id).unwrap().estado = Estado::EnConstruccion; // libera el cupo de la cola
+        Ok::<u32, ErrorObra>(id)
+    };
+    assert_eq!(a.nivel_actual(), 1);
+    assert!(encargar(&mut a, &mut x, Tipo::Barracon).is_ok() && encargar(&mut a, &mut x, Tipo::GaleriaDeTiro).is_ok());
+    for taller in [Tipo::Armeria, Tipo::Fundicion] {
+        assert!(encargar(&mut a, &mut x, taller).is_ok() && encargar(&mut a, &mut x, taller).is_ok(), "{taller:?}: dos en la plaza 1");
+        assert_eq!(encargar(&mut a, &mut x, taller), Err(ErrorObra::TopeTransformacion), "{taller:?}: la tercera, no");
+    }
+    assert_eq!(encargar(&mut a, &mut x, Tipo::Curtiduria), Err(ErrorObra::NivelInsuficiente), "la Curtiduría sigue en la plaza 2");
+    assert_eq!(r.catalogo.tipo(Tipo::Caballerizas).nivel_construccion, 2, "las Caballerizas se quedan en la plaza 2");
+    a.medidor.nivel_actual = 2;
+    assert_eq!(encargar(&mut a, &mut x, Tipo::Palacio), Err(ErrorObra::NivelInsuficiente), "el Palacio, no en la plaza 2");
+    a.medidor.nivel_actual = 3;
+    assert!(encargar(&mut a, &mut x, Tipo::Palacio).is_ok(), "sí en la 3");
+}
+
+#[test]
+fn la_auto_construccion_levanta_talleres_ya_en_la_plaza_1() {
+    // Sus artesanos cuentan para los 400 habitantes del nivel 2 (2026-12-16), así que no frenan el ascenso.
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    (a.nivel, a.medidor.nivel_actual) = (1, 1);
+    let mut x = exterior!(&r, s, w);
+    a.avanzar_hasta(60 * MS_POR_MINUTO, &mut x);
+    assert!([Tipo::Armeria, Tipo::Fundicion].iter().any(|&t| a.edificios.en_cualquier_estado(t) > 0));
+}
+
+#[test]
+fn las_obras_nuevas_tardan_lo_de_cada_tramo_de_plaza() {
+    let r = Reglas::cargar();
+    let (obra, mejora) = (|t| r.catalogo.tipo(t).tiempo_minutos, |t, n| r.catalogo.tipo(t).nivel(n).and_then(|n| n.obra_minutos));
+    // Plaza 1, 2, 3 y 4: construir (barracón, taberna, palacio, gran fundición) y mejorar (palacio a 2 en la plaza 3 y a 3 en la 4).
+    assert_eq!([Tipo::Barracon, Tipo::Taberna, Tipo::Palacio, Tipo::GranFundicion].map(obra), [20, 30, 480, 1440]);
+    assert_eq!([mejora(Tipo::Barracon, 2), mejora(Tipo::Barracon, 3), mejora(Tipo::Palacio, 2), mejora(Tipo::Palacio, 3)], [Some(120), Some(360), Some(8640), Some(17280)]);
+    assert_eq!([mejora(Tipo::Granero, 2), mejora(Tipo::Granero, 3), mejora(Tipo::Granero, 4), mejora(Tipo::Fundicion, 3)], [Some(40), Some(80), Some(160), Some(1440)]);
+    assert_eq!([2, 3, 4, 5].map(|n| r.nivel.ascenso[&n].obra_minutos), [30, 360, 1440, 4320], "ascenso: 30 min, 6 h, 24 h y 72 h");
+    // Pueblos y aldeas: extractor y aldea a nivel 1, y los niveles 2 y 3 de ambos.
+    assert_eq!(obra(Tipo::MinaCobre), 20);
+    let p = &r.pueblos;
+    assert_eq!((p.aldea.niveles[&1].obra_minutos, p.aldea.niveles[&2].obra_minutos, p.aldea.niveles[&3].obra_minutos), (30, 60, 180));
+    assert_eq!((p.extractor.niveles[&2].obra_minutos, p.extractor.niveles[&3].obra_minutos), (60, 180));
+}
+
+#[test]
+fn la_fundacion_trae_60_campesinos_6_viviendas_150_de_madera_y_60_de_piedra() {
+    let r = Reglas::cargar();
+    let a = Asentamiento::fundar(&r, 0, &r.materiales_iniciales, r.viviendas_iniciales);
+    assert_eq!((a.poblacion.pesants, a.edificios.en_cualquier_estado(Tipo::Vivienda)), (60, 6));
+    assert_eq!((a.almacen.cantidad(Recurso::Madera), a.almacen.cantidad(Recurso::Piedra), a.almacen.cantidad(Recurso::Oro)), (150_000, 60_000, 100_000));
+}
+
+#[test]
+fn el_empuje_de_fundacion_dura_24_horas_desde_fundado_en_y_acelera_el_crecimiento() {
+    let r = Reglas::cargar();
+    let fundado = 5 * MS_POR_MINUTO;
+    let (mut con, mut sin) = (Asentamiento::fundar(&r, fundado, &r.materiales_iniciales, r.viviendas_iniciales), Asentamiento::fundar(&r, fundado, &r.materiales_iniciales, r.viviendas_iniciales));
+    let fin = fundado + 24 * 60 * MS_POR_MINUTO;
+    assert_eq!((con.empuje_hasta(&r), con.en_empuje(&r, fundado), con.en_empuje(&r, fin - 1), con.en_empuje(&r, fin)), (fin, true, true, false));
+    // Un minuto dentro del empuje frente a uno de la misma plaza fuera de él: crece más deprisa dentro.
+    let (mut s1, mut w1, mut s2, mut w2) = (SitiosLibres, SinMundo, SitiosLibres, SinMundo);
+    con.auto_pausada = true;
+    sin.auto_pausada = true;
+    sin.fundado_en = fundado - 24 * 60 * MS_POR_MINUTO;
+    let (mut x1, mut x2) = (exterior!(&r, s1, w1), exterior!(&r, s2, w2));
+    for m in 1..=30 {
+        con.avanzar_hasta(fundado + m * MS_POR_MINUTO, &mut x1);
+        sin.avanzar_hasta(fundado + m * MS_POR_MINUTO, &mut x2);
+    }
+    assert!(con.poblacion.pesants > sin.poblacion.pesants, "con empuje {} frente a sin él {}", con.poblacion.pesants, sin.poblacion.pesants);
+}
+
+#[test]
+fn con_solo_trigo_se_cobra_el_20_por_ciento_de_los_impuestos_salvo_en_el_empuje_de_fundacion() {
+    // Economia_Construccion §9.2b: la misma plaza, el mismo minuto, dentro y fuera del empuje de fundación.
+    let r = Reglas::cargar();
+    let oro_del_minuto = |fundado_en: i64| {
+        let mut a = Asentamiento::fundar(&r, 0, &r.materiales_iniciales, r.viviendas_iniciales);
+        a.fundado_en = fundado_en;
+        a.auto_pausada = true;
+        a.poblacion.pesants = 10_000;
+        let (mut s, mut w) = (SitiosLibres, SinMundo);
+        let mut x = exterior!(&r, s, w);
+        let antes = a.almacen.cantidad(Recurso::Oro);
+        a.avanzar_minuto(MS_POR_MINUTO, &mut x);
+        a.almacen.cantidad(Recurso::Oro) - antes
+    };
+    let (dentro, fuera) = (oro_del_minuto(0), oro_del_minuto(-48 * 60 * MS_POR_MINUTO));
+    assert!(fuera > 0 && (dentro - 5 * fuera).abs() <= 5, "dentro {dentro}, fuera {fuera}");
+}
+
+#[test]
 fn mover_en_cola_intercambia_prioridades_con_el_vecino() {
     let r = Reglas::cargar();
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
@@ -244,6 +344,21 @@ fn la_granja_de_la_fundacion_no_sube_de_nivel() {
     assert_eq!(a.mejorar_ahora(0, &r, &mut x, granja, &mut vec![]), Err(ErrorObra::NoEsMejorable));
     a.avanzar_minuto(MS_POR_MINUTO, &mut x);
     assert!(a.edificio(granja).unwrap().mejora.is_none(), "la auto-construcción tampoco la mejora");
+}
+
+#[test]
+fn el_palacio_no_sube_al_nivel_3_sin_camino_real() {
+    // Tecnologia_Aedas: la mejora a 3 pide la tecnología Camino Real.
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    (a.nivel, a.medidor.nivel_actual) = (4, 4);
+    let mut palacio = Edificio::nuevo(500, Tipo::Palacio, Estado::Activo);
+    palacio.nivel_interno = 2;
+    a.edificios.push(palacio);
+    let mut x = exterior!(&r, s, w);
+    assert_eq!(a.mejorar_ahora(0, &r, &mut x, 500, &mut vec![]), Err(ErrorObra::NoEsMejorable));
+    x.tiene_tecnologia = &|t| t == "camino_real";
+    assert_eq!(a.mejorar_ahora(0, &r, &mut x, 500, &mut vec![]), Ok(()));
 }
 
 #[test]
@@ -306,7 +421,7 @@ fn el_ascenso_informa_todos_los_bloqueos_a_la_vez_y_la_insolvencia_es_solo_una_a
     let (mut a, mut s, mut w) = (Asentamiento::fundar(&r, 0, &[(Recurso::Madera, 50_000)], 3), SitiosLibres, SinMundo);
     let x = exterior!(&r, s, w);
     let b = a.bloqueos_de_ascenso(&r, false);
-    assert_eq!(b, vec![Bloqueo::FaltaPoblacion, Bloqueo::FaltanEdificios, Bloqueo::FaltaPueblo, Bloqueo::RecursosInsuficientes], "la insolvencia ya no bloquea (2026-11-10)");
+    assert_eq!(b, vec![Bloqueo::FaltaPoblacion, Bloqueo::FaltanEdificios, Bloqueo::FaltaPueblo, Bloqueo::SinCesta, Bloqueo::RecursosInsuficientes], "la insolvencia ya no bloquea (2026-11-10)");
     // Sin pueblo de cantera no hay ingreso de piedra para el nivel 2: es la advertencia, con lo que llega y lo que pide.
     let aviso = a.insolvencia_de_ascenso(0, &r, &x);
     let piedra = aviso.iter().find(|f| f.recurso == Recurso::Piedra).expect("advierte de la piedra");
@@ -325,7 +440,7 @@ fn una_plaza_que_no_cubre_el_mantenimiento_del_nivel_siguiente_sube_igual() {
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
     // Cumple los requisitos del nivel 2: la población, los edificios (con su nivel) y dos pueblos activos (2026-11-11), minas de cobre, que no traen piedra.
     let req = &r.nivel.requisitos[&2];
-    (a.poblacion.pesants, a.poblacion.artesanos) = (req.pesants, req.artesanos);
+    (a.poblacion.pesants, a.poblacion.artesanos) = (req.pesants.max(req.poblacion), req.artesanos);
     let mut id = 500;
     for (t, nivel) in req.edificios.iter().map(|&t| (t, req.nivel_interno_minimo.get(&t).copied().unwrap_or(1))).chain(req.con_nivel.iter().map(|(&t, &n)| (t, n))) {
         let mut e = Edificio::nuevo(id, t, Estado::Activo);
@@ -368,6 +483,37 @@ fn del_nivel_4_se_sube_al_5_pagando_tambien_mil_de_vino_cerveza_y_los_dos_aceite
     assert_eq!(a.solicitar_ascenso(0, &r, false, &mut ev), Ok(()));
     assert_eq!(a.ascenso.map(|x| x.nivel_objetivo), Some(5));
     assert_eq!(bienes.map(|b| a.almacen.cantidad(b)), [4_000_000; 4], "cobra los 1.000 de cada bien");
+}
+
+#[test]
+fn subir_pide_comer_entera_la_cesta_del_nivel_el_minuto_anterior() {
+    // Economia_Construccion §11.2: 2 carne; 3 además pan y queso; 4 además vino y cerveza; 5 además los dos aceites. «Entera» es la cobertura sin castigo de orden.
+    use Recurso::*;
+    let r = Reglas::cargar();
+    let a = lista_para_el_nivel_5(&r);
+    let sin = |bien: Recurso, cobertura: i64| {
+        let mut b = lista_para_el_nivel_5(&r);
+        b.poblacion.cesta.iter_mut().filter(|c| c.0 == bien).for_each(|c| c.2 = cobertura);
+        b.bloqueos_de_ascenso(&r, false)
+    };
+    assert_eq!(a.bloqueos_de_ascenso(&r, false), vec![], "con la cesta entera sube");
+    for bien in [Vino, Cerveza, Aceite, AceiteSesamo] {
+        assert_eq!(sin(bien, UNO - 1), vec![Bloqueo::SinCesta], "al 5 pide {bien:?} entero");
+        assert_eq!(sin(bien, 0), vec![Bloqueo::SinCesta]);
+    }
+    // La carne, el pan y el queso también cuentan en el nivel 5; el castigo de orden y la subida piden lo mismo.
+    for bien in [Carne, Pan, Queso] {
+        assert_eq!(sin(bien, 500_000), vec![Bloqueo::SinCesta], "al 5 pide {bien:?} entero");
+    }
+    // Al 2 solo pide la carne.
+    let mut b = rico(&r);
+    b.poblacion.cesta = vec![(Carne, 1_000, UNO)];
+    assert!(r.orden.cesta_entera(2, &b.poblacion) && !r.orden.cesta_entera(3, &b.poblacion));
+    // Con una plaza que sí pide subir, el rechazo no cobra nada.
+    let mut c = lista_para_el_nivel_5(&r);
+    c.poblacion.cesta.clear();
+    assert_eq!(c.solicitar_ascenso(0, &r, false, &mut vec![]), Err(vec![Bloqueo::SinCesta]));
+    assert!(c.ascenso.is_none() && c.almacen.cantidad(Madera) == 5_000_000);
 }
 
 #[test]
@@ -442,7 +588,7 @@ fn la_politica_alimentaria_se_cambia_con_enfriamiento_de_24_horas_sin_salida_de_
 fn la_politica_alimentaria_de_la_plaza_fija_su_racion() {
     let r = Reglas::cargar();
     let mut a = Asentamiento::fundar(&r, 0, &[(Recurso::Trigo, 100_000)], 3);
-    let n = asentamiento::datos::por(20_000, r.poblacion.consumo_por_habitante);
+    let n = asentamiento::datos::por(60_000, r.poblacion.consumo_por_habitante);
     assert_eq!(a.comida_de_poblacion(&r), vec![(Recurso::Trigo, n)]);
     a.elegir_politica_alimentaria(&r, 0, Racionamiento).unwrap();
     let t = a.comida_de_poblacion(&r)[0].1;
@@ -737,4 +883,38 @@ fn la_mejora_automatica_se_encola_pagada_en_la_banda_baja_y_deja_un_hueco_de_col
     b.avanzar_minuto(MS_POR_MINUTO, &mut x);
     let granja_b = b.edificios.iter().find(|e| e.tipo == Tipo::Granja).unwrap();
     assert!(!granja_b.mejora_en_cola, "el último hueco de la cola es de los edificios nuevos");
+}
+
+#[test]
+fn el_tesoro_pide_plaza_2_es_unico_y_guarda_oro_con_una_parte_que_no_se_roba() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    let mut x = exterior!(&r, s, w);
+    let (base, minuto) = (a.almacen.capacidad(Recurso::Oro), MS_POR_MINUTO);
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Tesoro, &mut vec![]), Err(ErrorObra::NivelInsuficiente), "plaza 1");
+    // Sin Tesoro todo el oro es robable.
+    a.almacen.poner(Recurso::Oro, 5_000_000);
+    assert_eq!((a.oro_protegido(&r), a.oro_robable(&r)), (0, 5_000_000));
+    (a.nivel, a.medidor.nivel_actual) = (2, 2);
+    let tesoro = a.anadir_manual(0, &r, &mut x, Tipo::Tesoro, &mut vec![]).expect("plaza 2");
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Tesoro, &mut vec![]), Err(ErrorObra::Unico));
+    // En obra no guarda ni protege nada.
+    assert_eq!((a.almacen.capacidad(Recurso::Oro), a.oro_protegido(&r)), (base, 0));
+    // Nivel 1 (1 h): 20.000 de capacidad y 2.000 protegidas.
+    a.cumplir_fines(60 * minuto, &mut x);
+    assert_eq!((a.almacen.capacidad(Recurso::Oro), a.oro_protegido(&r), a.oro_robable(&r)), (base + 20_000_000, 2_000_000, 3_000_000));
+    // Robable: lo guardado menos lo protegido, nunca negativo.
+    a.almacen.poner(Recurso::Oro, 1_000_000);
+    assert_eq!(a.oro_robable(&r), 0);
+    // Nivel 2 (6 h, plaza 3) y nivel 3 (24 h, plaza 4): la mejora suma el delta.
+    for (plaza, nivel, desde, horas, capacidad, protegido) in [(3, 2, 60, 6, 60_000_000, 12_000_000), (4, 3, 420, 24, 150_000_000, 45_000_000)] {
+        (a.nivel, a.medidor.nivel_actual) = (plaza, plaza);
+        a.mejorar_ahora(desde * minuto, &r, &mut x, tesoro, &mut vec![]).unwrap();
+        a.cumplir_fines((desde + horas * 60) * minuto, &mut x);
+        assert_eq!(a.edificio(tesoro).unwrap().nivel_interno, nivel);
+        assert_eq!((a.almacen.capacidad(Recurso::Oro), a.oro_protegido(&r)), (base + capacidad, protegido));
+    }
+    // Lo que hace una conquista al dañarlo: quita su capacidad (y, al no estar activo, ya no protege).
+    a.aplicar_capacidad(&r, Tipo::Tesoro, 3, -1);
+    assert_eq!(a.almacen.capacidad(Recurso::Oro), base);
 }

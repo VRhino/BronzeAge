@@ -33,6 +33,7 @@
 use super::*;
 use crate::estado::{Forja, SucesoCombate, PRIO_ASENTAMIENTO};
 use crate::estado_combate::entidad_conquista;
+use asentamiento::Recurso;
 use combate::conquista::{aplicar_conquista, aplicar_desalojo, faccion_derrotada, planear_desalojo, refugio, residencia_tras_desalojo, Afectado, Salida};
 use comercio::ruina::Motivo as MotivoDeCierre;
 use militar::columna::{Columna, Politica, TipoColumna};
@@ -52,6 +53,40 @@ impl Nucleo {
     /// Hasta cuándo está ocupada la plaza (recaudación y crecimiento a la mitad), si lo está todavía.
     pub fn ocupada_hasta(&self, plaza: u64) -> Option<Instante> {
         self.estado.asentamientos.get(&plaza)?.ocupada_hasta
+    }
+
+    // ───────────────────────────── El saqueo del oro ─────────────────────────────
+
+    /// El saqueo del oro de `plaza` (Combate §8.1) por la conquista o la bandera del Tesoro: sale del almacén de la plaza ([`combate::conquista::saquear_oro`]) y
+    /// llega **directo**, a partes iguales, a la plaza de residencia de cada héroe de `atacantes` (los que participaron) que reside en una (quien no, no cuenta en el
+    /// reparto: decisión del autor del 2026-12-16). Lo que no cabe en una plaza y el resto de la división se pierden, y todo si ninguno reside en una plaza. Se llama
+    /// **antes** de [`Nucleo::conquistar_plaza`], que daña el Tesoro.
+    pub(super) fn saquear_oro(&mut self, t: Instante, plaza: u64, atacantes: &[u64]) {
+        if atacantes.is_empty() {
+            return;
+        }
+        let (cr, datos) = (self.estado.reglas.economia.combate.clone(), self.estado.reglas.economia.datos.clone());
+        let robado = combate::conquista::saquear_oro(&cr, &datos, &mut self.estado.asentamientos.get_mut(&plaza).expect("existe").economia, t);
+        if robado == 0 {
+            return;
+        }
+        self.tr.tocar(Clase::Asentamiento, plaza);
+        let casas: Vec<u64> = atacantes
+            .iter()
+            .filter_map(|&h| match self.heroe(h)?.heroe.residencia {
+                Some(Residencia::Asentamiento(casa)) => Some(u64::from(casa)),
+                _ => None,
+            })
+            .filter(|casa| self.estado.asentamientos.contains_key(casa))
+            .collect();
+        if casas.is_empty() {
+            return;
+        }
+        let parte = robado / casas.len() as i64;
+        for casa in casas {
+            self.estado.asentamientos.get_mut(&casa).expect("filtrada").economia.almacen.agregar(Recurso::Oro, parte);
+            self.tr.tocar(Clase::Asentamiento, casa);
+        }
     }
 
     // ───────────────────────────── La conquista ─────────────────────────────

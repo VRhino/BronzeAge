@@ -137,12 +137,15 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
     let fundada = 90_123; // una fase que no es múltiplo de minuto: los pasos caen en `fundado_en + k·60 s`
     let id = fundar_en(&mut n, fundada, "a", 1, p);
-    let mut pesants_al_pedir = None;
+    let mut poblacion_al_pedir = None;
     for hora in 2..=12 * 24 {
         hora_de_jugador(&mut n, id, hora);
+        // El nivel 2 pide comer carne (Economia_Construccion §11.2): el jugador la compra cada hora y la plaza la come el minuto siguiente.
+        assert!(n.aplicar_en(hora * HORA, admin(&format!("carne{hora}"), Comando::DarRecursos { asentamiento: id, recurso: Recurso::Carne, cantidad: 300_000 })).aceptada());
         let eco = n.economia(id).expect("la plaza sigue viva");
-        if pesants_al_pedir.is_none() && eco.ascenso.is_some() {
-            pesants_al_pedir = Some(eco.poblacion.pesants);
+        if poblacion_al_pedir.is_none() && eco.ascenso.is_some() {
+            let (p, a, n) = eco.poblacion.enteros();
+            poblacion_al_pedir = Some(p + a + n);
         }
         if hora == 2 {
             // La piedra del mantenimiento del nivel 2 sale de un pueblo de cantera (2026-11-01): el jugador lo levanta enseguida.
@@ -160,10 +163,10 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     assert!(de_tipo(Tipo::Lenera) >= 1 && de_tipo(Tipo::Cantera) == 0, "construye su Leñera sola, y ninguna Cantera: {completados:?}");
     assert!(eventos(&n, "asentamiento.nivel_subio").iter().any(|(_, _, d)| d.contains(&("nivel", 2))), "sube al nivel 2 pidiéndolo");
     assert_eq!((eco.nivel, eco.nivel_actual()), (2, 2));
-    // Tanda 69: el nivel 2 pide el doble de pesants que antes (400, no 200); el gate de 399 frente a 400 lo fija `asentamiento` (`nivel.rs`).
-    let pedidos = n.estado().reglas.economia.datos.nivel.requisitos[&2].pesants;
+    // El nivel 2 pide 400 de población total (desde el 2026-12-16; antes 400 pesants); el gate de 399 frente a 400 lo fija `asentamiento` (`nivel.rs`).
+    let pedidos = n.estado().reglas.economia.datos.nivel.requisitos[&2].poblacion;
     assert_eq!(pedidos, 400);
-    assert!(pesants_al_pedir.is_some_and(|p| p >= pedidos), "se pidió la subida con {pesants_al_pedir:?} pesants");
+    assert!(poblacion_al_pedir.is_some_and(|p| p >= pedidos), "se pidió la subida con {poblacion_al_pedir:?} habitantes");
     assert!(eco.poblacion.pesants > 20, "la población crece: {}", eco.poblacion.pesants);
     assert!(eco.almacen.cantidad(Recurso::Madera) >= 0);
     // Los pasos de minuto caen en `fundado_en + k·60 s`, mirando o no; lo que acaba no espera al paso: cae en el instante exacto que dijo al empezar.
@@ -931,20 +934,20 @@ fn una_mejora_y_una_politica_acaban_en_su_milisegundo() {
     las_citas_cuadran(&n, id);
     assert_eq!(citas_de_la_plaza(&n, id), (vec![fin_mejora], vec![expira]));
 
-    // La política caduca antes (150 min) que la mejora (720, la del Granero).
-    n.avanzar_hasta(expira - 1);
-    assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
-    n.avanzar_hasta(expira);
-    assert!(n.economia(id).unwrap().politicas.activas().is_empty());
-    assert_eq!(eventos(&n, "politica.expirada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![expira]);
-    las_citas_cuadran(&n, id);
-
+    // La mejora (40 min, la del Granero) acaba antes que la política caduca (150 min).
     n.avanzar_hasta(fin_mejora - 1);
     assert_eq!(n.economia(id).unwrap().edificio(granja).unwrap().nivel_interno, 1);
     n.avanzar_hasta(fin_mejora);
     assert_eq!(n.economia(id).unwrap().edificio(granja).unwrap().nivel_interno, 2);
     assert_eq!(eventos(&n, "construccion.mejora_completada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![fin_mejora]);
     assert_eq!(n.economia(id).unwrap().edificios.iter().filter(|e| e.ocupa_cuadrilla()).count(), 0, "la cuadrilla queda libre");
+    las_citas_cuadran(&n, id);
+
+    n.avanzar_hasta(expira - 1);
+    assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
+    n.avanzar_hasta(expira);
+    assert!(n.economia(id).unwrap().politicas.activas().is_empty());
+    assert_eq!(eventos(&n, "politica.expirada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![expira]);
     las_citas_cuadran(&n, id);
 }
 
@@ -1076,7 +1079,7 @@ fn las_citas_de_fin_viajan_en_la_foto_y_cambian_el_hash() {
     let reglas = Reglas::default();
     let base = estado_con_una_plaza();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let con = |carga: Carga, prioridad: u8, en: Instante| {
         let mut s = Estado::deserializar(&bytes, &reglas, "h").unwrap();
         let clave = s.generaciones.clave(1);

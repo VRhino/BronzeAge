@@ -12,7 +12,7 @@
 //! - **La tienda de los campamentos de mercenarios** (2026-11-19): todos tienen una Armería de nivel 1 en la que se compra y se vende como en una plaza, pero sin Facción no
 //!   abren ningún metal: venden lo que no pide tecnología (el tier I y las monturas). No se forja.
 //! - **Configurar la forja**: el Tesorero o el Gobernador, residente y dentro, abre o cierra la forja a un grupo de fuera con un recargo de `OBJETOS.forja.recargosPct`.
-//! - **Usar** (D2): donde se equipa. Una medalla de tropa, sobre una escuadra suya que no sea prestada ni esté en el nivel máximo, sin el bonus de Ejército permanente (lo que sobra
+//! - **Usar** (D2): donde se equipa. Una medalla de tropa, sobre una escuadra suya que no esté en el nivel máximo, sin el bonus de Ejército permanente (lo que sobra
 //!   al llegar al máximo se pierde); una del héroe, su porcentaje de lo que pide su nivel para el siguiente; el cofre, una montura que llega como lo que llega sin pedirlo (D17 y
 //!   D22: a la mochila, si no cabe al almacén de objetos y si tampoco se pierde).
 
@@ -68,12 +68,9 @@ fn rechazo_de_uso(e: ErrorUso) -> (&'static str, &'static str) {
     }
 }
 
-/// La escuadra del héroe que recibe una medalla de tropa (Objetos_Del_Heroe §3.5): suya, no prestada y por debajo del nivel máximo. Se mira antes de gastar la medalla.
+/// La escuadra del héroe que recibe una medalla de tropa (Objetos_Del_Heroe §3.5): suya y por debajo del nivel máximo. Se mira antes de gastar la medalla.
 fn escuadra_para_medalla(r: &militar::Reglas, h: &Heroe, escuadra: Option<u64>) -> Result<u64, (&'static str, &'static str)> {
     let e = escuadra.and_then(|id| h.escuadra(id)).ok_or((rechazos::ESCUADRA_AJENA, "una medalla de tropa se usa sobre una escuadra tuya"))?;
-    if e.prestada.is_some() {
-        return Err((rechazos::ESCUADRA_PRESTADA, "la tropa prestada no es tuya: no gana experiencia"));
-    }
     if e.nivel >= r.militar.nivel_maximo {
         return Err((rechazos::ESCUADRA_NIVEL_MAXIMO, "la escuadra ya está en el nivel máximo"));
     }
@@ -742,13 +739,10 @@ mod pruebas {
         assert_eq!(orden(&mut n, usar(1, Some(ESCUADRA))), Ok(()));
         let x = heroe(&mut n).heroe.escuadra(ESCUADRA).unwrap().clone();
         assert_eq!((x.nivel, x.experiencia, n.tecnologia().contador(Contador::EscuadrasVeteranas)), (5, 185_000, 1));
-        // Ajena, prestada o en el nivel máximo: la medalla no se gasta.
+        // Ajena o en el nivel máximo: la medalla no se gasta.
         assert_eq!(orden(&mut n, usar(0, None)), Err(rechazos::ESCUADRA_AJENA));
         assert_eq!(orden(&mut n, usar(0, Some(99))), Err(rechazos::ESCUADRA_AJENA));
-        heroe(&mut n).heroe.escuadra_mut(ESCUADRA).unwrap().prestada = Some(0);
-        assert_eq!(orden(&mut n, usar(0, Some(ESCUADRA))), Err(rechazos::ESCUADRA_PRESTADA));
-        let e = heroe(&mut n).heroe.escuadra_mut(ESCUADRA).unwrap();
-        (e.prestada, e.nivel) = (None, 10);
+        heroe(&mut n).heroe.escuadra_mut(ESCUADRA).unwrap().nivel = 10;
         assert_eq!(orden(&mut n, usar(0, Some(ESCUADRA))), Err(rechazos::ESCUADRA_NIVEL_MAXIMO));
         // A un paso del máximo, lo que sobra se pierde: llega al 10 y no pasa.
         let e = heroe(&mut n).heroe.escuadra_mut(ESCUADRA).unwrap();

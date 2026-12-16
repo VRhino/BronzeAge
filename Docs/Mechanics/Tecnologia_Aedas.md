@@ -84,6 +84,7 @@ Todos los contadores se **suman** salvo `plazasEnNivel.N`, que es un **récord**
 | `fabricado.armaHierroCalidad` | lo fabricado de `armaHierroCalidad`, como los demás `fabricado.*` (Eras IV y V) |
 | `caminos.compartidos` | **récord**, 0 o 1: pasa a 1 cuando se abre el primer camino compartido (un tramo fuera de toda zona que pisan 10 rutas o más de 3 Facciones o más; `caminoCompartidoAbierto`, [`Comercio_Caravanas.md`](Comercio_Caravanas.md) §7.4). Se mira al registrar una ruta en la red, mientras sigue a 0 |
 | `escuadras.veteranas` | una escuadra que llega al nivel 5 (una vez por escuadra, al cruzarlo) |
+| `comercio.entreFacciones` | la mercancía (en unidades, a 1.000 milésimas por unidad) que **acuña** el comercio entre Facciones distintas (2026-12-16): cada entrega entre Facciones y cada orden de mercado servida entre Facciones, **solo desde que está abierta la Era del logro** (la IV, `profesionalizacion_imperial`; antes no cuenta nada). Lo que el flujo neto no acuña (lo que solo devuelve lo que la otra Facción mandó en la semana, `Comercio_Caravanas.md` §3.5) no cuenta. Lo suma `Nucleo::contar_comercio_entre_facciones`, desde `acunable_entre_facciones` |
 | `batallas.conTresHeroes` | en una batalla, algún bando lleva 3 héroes o más |
 | `batallas.ganadasEnInferioridad` | gana el bando que empezó con menos soldados |
 | `escuadras.eliteDestruidas` | 1 por cada escuadra de escalón 4 o 5, de cualquier bando, que acaba la batalla sin soldados |
@@ -94,7 +95,7 @@ Todos los contadores se **suman** salvo `plazasEnNivel.N`, que es un **récord**
 | `batallas.conRey` | combate el Rey de alguna Facción |
 | `persecuciones.deCaballeria` | una columna con alguna escuadra de Caballerizas ataca a otra columna o a una caravana (también la de Fundación), con números o en Unity, gane o pierda |
 
-Todos los `reclutados.*` cuentan igual en una plaza y en un campamento de mercenarios (Q4 del autor, 2026-10-24; el TS solo contaba la plaza). La guarnición de serie de las avanzadas y la tropa prestada no cuentan.
+Todos los `reclutados.*` cuentan igual en una plaza y en un campamento de mercenarios (Q4 del autor, 2026-10-24; el TS solo contaba la plaza). La guarnición de serie de las avanzadas y las levas con las que nace el héroe no cuentan (nacer no es reclutar).
 
 **Los contadores de batalla de las Eras IV y V** (todos los de arriba menos `fabricado.armaHierroCalidad`, `caminos.compartidos`, `escuadras.veteranas` y `persecuciones.deCaballeria`) se cuentan en las mismas batallas que `batallas.libradas`: el encuentro de dos columnas con números (que es a campo abierto) y toda batalla de Unity (a campo abierto la de contexto `campo_abierto`). En Rust el núcleo arma un **resumen puro** de la batalla (`tecnologia::contador::ResumenBatalla`): cada bando con las Facciones de los héroes que combaten (en Unity, los que `participo`), cuántos son, sus soldados al empezar y sus escuadras que empezaron con alguno, cada una con el edificio y el escalón de su tropa y si acabó sin soldados (en Unity, los `supervivientesAlCierre` del resultado); si combate un Rey; quién gana y si es a campo abierto. `de_batalla` dice qué contadores suben. `persecuciones.deCaballeria` (`persecucion`) mira solo el bando atacante, y cuenta también en el asalto a una caravana con números, que no es una batalla librada; en Unity, en las de campo abierto y de caravana con atacantes (el acoso de unos bandidos no es una columna). El escalón de élite (4) y los tres héroes son la definición de los contadores, no cifras de calibración.
 
@@ -511,7 +512,9 @@ Los bienes de la tarifa (no el oro) se multiplicaron por diez el 2026-12-12, par
   "margenBosque": 100,
   "pegadoAlBorde": 10,
   "poblacionPorVivienda": 10,
-  "poblacionPorHora": 10,
+  "poblacionPorHora": 30,
+  "poblacionPorHeroe": 30,
+  "oroPorSoldadoDeLeva": 1,
   "recargo": 1.5,
   "descuentoSinAsentamientos": 0.6,
   "nivelEdificios": 3,
@@ -532,7 +535,19 @@ Los bienes de la tarifa (no el oro) se multiplicaron por diez el 2026-12-12, par
     },
     "cupoDiario": {
       "madera": 60,
-      "piedra": 10
+      "piedra": 10,
+      "alumbre": 20,
+      "cobreArsenical": 20,
+      "casiteritaPura": 20,
+      "hierroMeteorico": 20,
+      "pielDeToro": 20
+    },
+    "precioFijo": {
+      "alumbre": 50,
+      "cobreArsenical": 50,
+      "casiteritaPura": 50,
+      "hierroMeteorico": 50,
+      "pielDeToro": 50
     },
     "margen": 1.3,
     "fueraDeVenta": [
@@ -571,6 +586,8 @@ Los bienes de la tarifa (no el oro) se multiplicaron por diez el 2026-12-12, par
 ### 11.1 Catálogo de tecnologías
 
 Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?}` (el umbral es la X del logro: **calibrado con batch para la Era I**; las de las Eras II y III siguen siendo placeholder; `porPlaza` es la X por plaza viva del mundo y `ademas` una segunda parte que se pide a la vez, §2, decisión del autor del 2026-11-07), `hito[]` y `bonusProduccion?`.
+
+**Camino Real (2026-12-16, decisión del autor).** Tecnología nueva de la **Era IV** (`profesionalizacion_imperial`; con ella, **39 tecnologías**, y **37 contadores**). Sin ella el **Palacio no sube al nivel 3** (`requiereTecnologia: camino_real` en su nivel 3, `Economia_Construccion.md` §14.1). Logro: `comercio.entreFacciones` con `porPlaza: 40.000`, **proporcional a las plazas del mundo y contado solo desde el inicio de la Era IV** (unas 6 semanas de comercio activo). Hito: `edificioEnPlazaDeNivel` mercado de nivel interno 3 en una plaza de nivel 4 (**cualquier plaza** de la Facción, no solo la capital). Épica de 6 capítulos (obra de un mercado, tres caravanas, una adopción, tres caravanas, un ascenso y dos caravanas: «Canto de la ruta del rey», en `EPICAS`). Con la subida de nivel de plaza (`Economia_Construccion.md` §11) y el Palacio 3, el primer nivel 5 sale hacia las semanas 22 a 26.
 
 <!-- parametros:TECNOLOGIAS -->
 ```json
@@ -1149,6 +1166,22 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
         "tipo": "edificio",
         "edificio": "caballerizas",
         "nivelInterno": 3
+      }
+    ]
+  },
+  "camino_real": {
+    "nombre": "Camino Real",
+    "era": "profesionalizacion_imperial",
+    "logro": {
+      "contador": "comercio.entreFacciones",
+      "porPlaza": 40000
+    },
+    "hito": [
+      {
+        "tipo": "edificioEnPlazaDeNivel",
+        "edificio": "mercado",
+        "nivelInterno": 3,
+        "nivelPlaza": 4
       }
     ]
   },
@@ -2037,6 +2070,36 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
       {
         "hecho": "conquista",
         "cantidad": 1
+      }
+    ]
+  },
+  "camino_real": {
+    "nombre": "Canto de la ruta del rey",
+    "capitulos": [
+      {
+        "hecho": "obra",
+        "cantidad": 1,
+        "edificio": "mercado"
+      },
+      {
+        "hecho": "caravana",
+        "cantidad": 3
+      },
+      {
+        "hecho": "adopcion",
+        "cantidad": 1
+      },
+      {
+        "hecho": "caravana",
+        "cantidad": 3
+      },
+      {
+        "hecho": "ascenso",
+        "cantidad": 1
+      },
+      {
+        "hecho": "caravana",
+        "cantidad": 2
       }
     ]
   },

@@ -48,6 +48,7 @@ fn clase(b: &Bloqueo) -> usize {
         Bloqueo::FaltanEdificios | Bloqueo::FaltaPueblo => 3,
         Bloqueo::SinCupoDeFaccion => 4,
         Bloqueo::RecursosInsuficientes => 5,
+        Bloqueo::SinCesta => 7,
     }
 }
 
@@ -75,7 +76,7 @@ pub struct Registro {
     pub colapsos: u32,
     pub pesants_max: i64,
     /// Minuto en que los pesants llegaron por primera vez al requisito del nivel 2 (`NIVEL_ASENTAMIENTO`).
-    pub pesants_nivel2: Option<i64>,
+    pub poblacion_nivel2: Option<i64>,
     /// Pesants al final de cada día, del 0 al último.
     pub pesants_dia: Vec<i64>,
     pub viviendas_dia: Vec<u32>,
@@ -91,10 +92,10 @@ pub struct Registro {
     /// Minuto en que el trazado creó la primera ancla de saturación.
     pub primera_ancla: Option<i64>,
     /// En cuántas comprobaciones horarias (con el nivel 1) pesó cada bloqueo.
-    pub bloqueos_horas: [u32; 7],
+    pub bloqueos_horas: [u32; 8],
     pub comprobaciones_n1: u32,
     /// Minuto en que por primera vez dejó de pesar cada bloqueo.
-    pub libre_de: [Option<i64>; 7],
+    pub libre_de: [Option<i64>; 8],
     pub ultimos_bloqueos: Vec<usize>,
     /// La muralla (paso 7 del plan de Murallas): minuto en que se comprometió la empalizada y en que se cerró, celdas y puertas del anillo, lo que cuesta
     /// levantarlo entero y, si nunca se pudo trazar, el último motivo.
@@ -289,6 +290,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         valor_guarnicion: 0,
         campamentos: 0,
         cupo_para_recuperar: true,
+        importado_24h: &|_| 0,
     };
     let (nivel_antes, nutricion_antes) = (a.nivel, a.poblacion.nutricion);
     let mut ev = a.avanzar_hasta(t, &mut x);
@@ -339,7 +341,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
                 clases.push(6);
             }
             reg.comprobaciones_n1 += 1;
-            for k in 0..7 {
+            for k in 0..8 {
                 if clases.contains(&k) {
                     reg.bloqueos_horas[k] += 1;
                 } else {
@@ -424,8 +426,8 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
     reg.medidor_min = reg.medidor_min.min(a.medidor.valor);
     reg.degradacion_max = reg.degradacion_max.max(a.nivel.saturating_sub(a.medidor.nivel_actual));
     reg.pesants_max = reg.pesants_max.max(a.poblacion.pesants);
-    if a.poblacion.pesants >= reglas.nivel.requisitos[&2].pesants {
-        reg.pesants_nivel2.get_or_insert(minuto);
+    if <[i64; 3]>::from(a.poblacion.enteros()).iter().sum::<i64>() >= reglas.nivel.requisitos[&2].poblacion {
+        reg.poblacion_nivel2.get_or_insert(minuto);
     }
     // Fuera de [0, capacidad], o con una fracción (C3b: el almacén guarda unidades enteras y un resto oculto en (−1000, 1000)).
     let (cantidad, _, resto) = a.almacen.partes();

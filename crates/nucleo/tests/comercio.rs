@@ -10,9 +10,10 @@ use asentamiento::catalogo::Tipo;
 use asentamiento::datos::UNO;
 use asentamiento::Recurso::{self, *};
 use base::{Instante, Punto, MS_POR_MINUTO};
+use comercio::flujo::Cuenta;
 use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use comercio::orden_mercado::EstadoOrden;
-use comercio::precio::{comision_de_entrega, recargo_por_reputacion, ContextoComision};
+use comercio::precio::{acunado_externo, comision_de_entrega, recargo_por_reputacion, ContextoComision};
 use comercio::trueque::EstadoTrueque;
 use comercio::{Carga as Mercancia, Lado};
 use mundo::Mundo;
@@ -278,8 +279,15 @@ fn comision_esperada(n: &Nucleo, origen: u64, destino: u64, carga: &[(Recurso, i
     comision_de_entrega(
         &r.comision,
         precios.valor(&c),
-        &ContextoComision { mismo_asentamiento: false, misma_faccion: po.faccion == pd.faccion, factor_comision_externa: UNO, distancia_recta: po.posicion.dist(pd.posicion) },
+        &ContextoComision { misma_faccion: po.faccion == pd.faccion, factor_comision_externa: UNO, distancia_recta: po.posicion.dist(pd.posicion) },
     )
+}
+
+/// Lo que acuña en la capital `capital` servir `cantidad` de `recurso` en el mostrador en persona entre Facciones distintas (sin bonus de distancia ni políticas), a los precios de ahora
+/// y sin flujo previo de vuelta (Comercio_Caravanas §3.3): unidades enteras, hacia abajo, y topado por el hueco de oro de la capital.
+fn acunado_en_mostrador(n: &Nucleo, capital: u64, recurso: Recurso, cantidad: i64) -> i64 {
+    let valor = n.tabla_de_precios().valor(&[(recurso, cantidad)].into_iter().collect());
+    base::entero(acunado_externo(&comercio::Reglas::cargar().comision, valor, UNO, None)).min(n.economia(capital).unwrap().almacen.espacio(Oro))
 }
 
 /// Lo que debe acuñar y cobrar de más una entrega: `(comisión, recargo)` efectivos, con el tope de oro del almacén de destino (la comisión
@@ -374,14 +382,13 @@ fn un_trueque_entero_entre_facciones_con_entrega_manual_se_cumple_con_comision_y
 }
 
 #[test]
-fn un_trueque_entre_plazas_de_la_misma_faccion_cobra_el_3_por_ciento_y_no_toca_la_reputacion() {
+fn un_trueque_entre_plazas_de_la_misma_faccion_no_acuna_nada_y_no_toca_la_reputacion() {
     let m = con_mundo!();
     let mut e = escenario(m, 7, true);
     let a = e.a;
     let c = tercera_plaza(&mut e, m);
     let (col_en_c, col_en_a) = (e.columna_en("ana", 1, c), e.columna_en("ana", 1, a));
     e.dar(c, Piedra, 100_000);
-    // 300 de madera: con 40, el 3 % de su valor no llegaba a una unidad de oro y no se acuñaba nada (C3b: la comisión va en unidades enteras, hacia abajo).
     e.dar(a, Madera, 300_000);
     let tr = e.ok("ana", Comando::ProponerTrueque { a, b: c, lineas_a: vec![(Madera, 300_000)], lineas_b: vec![(Piedra, 20_000)] }).creadas[0];
     e.ok("ana", Comando::AceptarTrueque { acuerdo: tr });
@@ -391,21 +398,17 @@ fn un_trueque_entre_plazas_de_la_misma_faccion_cobra_el_3_por_ciento_y_no_toca_l
     e.cargar(ca, Madera, 300_000);
     let cc = e.caravana_adjunta("ana", c, col_en_a, 1);
     e.cargar(cc, Piedra, 20_000);
-    let (comision_1, _) = entrega_esperada(&e.n, a, c, &[(Madera, 300_000)]);
-    assert!(comision_1 > 0);
     let oro0 = oro(&e.n);
     e.ok("ana", Comando::EntregarDeCaravana { ejercito: col_en_c, caravana: ca, acuerdo: tr });
-    assert_eq!(oro(&e.n) - oro0, comision_1);
-    // Misma Facción: 3 % del valor de la madera por el bonus de distancia, no el 8 % de la tasa externa.
-    let valor = {
-        e.n.tabla_de_precios().valor(&[(Madera, 300_000)].into_iter().collect())
-    };
-    assert!((comision_1 - valor * 3 / 100).abs() < 1_000, "el 3 %, en unidades enteras: {comision_1} {valor}");
+    // Misma Facción: no se acuña nada (antes, el 3 %).
+    assert_eq!(oro(&e.n), oro0);
     e.ok("ana", Comando::EntregarDeCaravana { ejercito: col_en_a, caravana: cc, acuerdo: tr });
+    assert_eq!(oro(&e.n), oro0);
     assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Cumplido);
     let cumplidos = hechos(&e.n, "comercio.trueque_cumplido");
     assert_eq!((cumplidos.len(), dato(&cumplidos[0], "entreFacciones")), (1, 0), "el hecho sale igual, con entreFacciones falso");
     assert_eq!((e.n.reputacion(1), hechos(&e.n, "faccion.experiencia").iter().filter(|h| dato(h, "motivo") == 1).count()), (0, 0), "la reputación y la experiencia del trueque son entre Facciones");
+    assert!(e.n.estado().comercio.flujo.is_empty() && e.n.estado().comercio.importado.is_empty(), "entre propias no hay flujo ni importado");
 }
 
 // ───────────────────────────── 2. Caducidad por evento ─────────────────────────────
@@ -542,17 +545,18 @@ fn una_plaza_tiene_como_mucho_50_ordenes_activas_y_50_trueques_propuestos() {
     let (a, b) = (e.a, e.b);
     e.dar(a, Madera, 100_000);
     e.dar(a, Oro, 100_000);
-    // Una activa por recurso y sentido: 41 ventas (todos los recursos salvo el oro) y 9 compras hacen las 50.
+    // Una activa por recurso y sentido: 46 ventas (todos los recursos salvo el oro) y 4 compras hacen las 50.
     let recursos: Vec<Recurso> = asentamiento::recurso::TODOS.into_iter().filter(|&r| r != Oro).collect();
+    let compras = 50 - recursos.len();
     let orden = |venta, recurso| Comando::ColocarOrdenMercado { asentamiento: a, venta, recurso, cantidad: 1_000, precio: Some(PUNTO) };
     for &r in &recursos {
         e.dar(a, r, 1_000);
         e.ok("ana", orden(true, r));
     }
-    for &r in &recursos[..9] {
+    for &r in &recursos[..compras] {
         e.ok("ana", orden(false, r));
     }
-    assert_eq!(e.rechazada("ana", orden(false, recursos[9])), rechazos::ORDEN_DEMASIADAS);
+    assert_eq!(e.rechazada("ana", orden(false, recursos[compras])), rechazos::ORDEN_DEMASIADAS);
     let trueque = Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 1_000)], lineas_b: vec![(Piedra, 1_000)] };
     for _ in 0..50 {
         e.ok("ana", trueque.clone());
@@ -595,32 +599,36 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     let lejos = e.columna_en("beto", 2, b);
     assert_eq!(e.rechazada("beto", Comando::ComerciarEnPlaza { ejercito: lejos, orden: v, cantidad: 1_000 }), rechazos::MOSTRADOR_FUERA_DE_LA_PUERTA);
     let (oro0, madera_mundo0, madera_a0, oro_a0, carro0) = (oro(&e.n), mundo_de(&e.n, Madera), cantidad(&e.n, a, Madera), cantidad(&e.n, a, Oro), e.n.suministro(col));
+    // Entre Facciones, además de la comisión de la plaza, se acuña en la capital de quien recibe la mercancía (la de Beto, B).
+    let mut acunado = acunado_en_mostrador(&e.n, b, Madera, 20_000);
     e.ok("beto", comerciar(v, 20_000));
     assert_eq!(cantidad(&e.n, a, Madera), madera_a0, "la madera sale de lo apartado, no del almacén");
     assert_eq!(cantidad(&e.n, a, Oro), oro_a0 + 44_000, "20 × 2,16 = 43,2, que se cobran como 44 (oro en unidades enteras, hacia arriba): la comisión se queda en la plaza");
     let carro = e.n.suministro(col);
     assert_eq!((carro[&Oro], carro[&Madera]), (carro0[&Oro] - 44_000, 20_000));
-    assert_eq!((oro(&e.n), mundo_de(&e.n, Madera)), (oro0, madera_mundo0), "el oro y la madera del mundo no cambian");
+    assert_eq!((oro(&e.n) - oro0, mundo_de(&e.n, Madera)), (acunado, madera_mundo0), "la madera del mundo no cambia y el oro solo crece por lo acuñado");
     let o = e.n.libro_ordenes().orden(v).unwrap();
     assert_eq!((o.cantidad_cumplida, o.apartado, o.estado), (20_000, 30_000, EstadoOrden::Activa));
     let cp = hechos(&e.n, "mercado.comercio_en_plaza");
     assert_eq!((cp.len(), dato(&cp[0], "cantidad"), dato(&cp[0], "entreFacciones"), dato(&cp[0], "oroMovido"), dato(&cp[0], "comision")), (1, 20_000, 1, 44_000, 3_200));
 
     // Lo que queda de la orden: se sirve lo pendiente (30) aunque se pida más, y la orden sale al historial sin evento.
+    acunado += acunado_en_mostrador(&e.n, b, Madera, 30_000);
     e.ok("beto", comerciar(v, 400_000));
     assert_eq!(e.n.suministro(col)[&Madera], 50_000);
     assert!(e.n.libro_ordenes().orden(v).is_none());
     assert_eq!((e.n.libro_ordenes().buscar(v).unwrap().estado, e.n.libro_ordenes().buscar(v).unwrap().apartado), (EstadoOrden::Cumplida, 0));
     assert_eq!(e.rechazada("beto", comerciar(v, 1_000)), rechazos::ORDEN_NO_ACTIVA);
-    assert_eq!(oro(&e.n), oro0);
+    assert_eq!(oro(&e.n) - oro0, acunado);
     assert_eq!(e.rechazada("ana", Comando::CancelarOrdenMercado { orden: v }), rechazos::ORDEN_NO_ACTIVA);
 
     // La plaza compra: 5 × 0,92 = 4,6 por unidad → 50 de cobre son 230 de oro, que salen de los 250 apartados; los 20 que sobran vuelven al almacén al cumplirse.
-    let (oro_a1, cobre_a1) = (cantidad(&e.n, a, Oro), cantidad(&e.n, a, Cobre));
+    // Aquí recibe la mercancía A, y se acuña en su capital.
+    let (oro_a1, cobre_a1, acunado_a) = (cantidad(&e.n, a, Oro), cantidad(&e.n, a, Cobre), acunado_en_mostrador(&e.n, a, Cobre, 50_000));
     e.ok("beto", comerciar(c, 50_000));
-    assert_eq!((cantidad(&e.n, a, Oro), cantidad(&e.n, a, Cobre)), (oro_a1 + 20_000, cobre_a1 + 50_000));
+    assert_eq!((cantidad(&e.n, a, Oro), cantidad(&e.n, a, Cobre)), (oro_a1 + 20_000 + acunado_a, cobre_a1 + 50_000));
     assert_eq!(e.n.suministro(col).get(&Cobre), None, "las entradas a cero se borran del carro");
-    assert_eq!(oro(&e.n), oro0);
+    assert_eq!(oro(&e.n) - oro0, acunado + acunado_a);
 
     // Una orden sin precio positivo o sobre el oro nunca se coloca.
     assert_eq!(e.rechazada("ana", venta(1_000, Some(0))), rechazos::ORDEN_PRECIO_NO_POSITIVO);
@@ -665,6 +673,129 @@ fn las_ordenes_y_el_mostrador_mueven_el_almacen_real_y_conservan_el_oro() {
     let mut sin = escenario(m, 7, false);
     let a2 = sin.a;
     assert_eq!(sin.rechazada("ana", Comando::ColocarOrdenMercado { asentamiento: a2, venta: false, recurso: Piedra, cantidad: 1, precio: Some(PUNTO) }), rechazos::MERCADO_SIN_MERCADO);
+}
+
+/// Una orden de `plaza` que aparta oro (una compra de hierro a 5 la unidad) para que su almacén tenga hueco de oro donde acuñar.
+fn hacer_hueco_de_oro(e: &mut Escenario, actor: &str, plaza: u64) {
+    e.dar(plaza, Oro, 500_000);
+    e.ok(actor, Comando::ColocarOrdenMercado { asentamiento: plaza, venta: false, recurso: Hierro, cantidad: 100_000, precio: Some(5 * PUNTO) });
+}
+
+#[test]
+fn la_orden_servida_en_el_mostrador_entre_facciones_acuna_en_la_capital_de_quien_recibe_sin_bonus_y_la_comision_de_la_plaza_sigue_aparte() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    hacer_hueco_de_oro(&mut e, "beto", b);
+    let col = e.columna_en("beto", 2, a);
+    e.dar(a, Madera, 100_000);
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 300_000 });
+    let v = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: Some(2 * PUNTO) }).creadas[0];
+    let (oro_a0, oro_b0, acunado) = (cantidad(&e.n, a, Oro), cantidad(&e.n, b, Oro), acunado_en_mostrador(&e.n, b, Madera, 50_000));
+    assert!(acunado > 0, "la prueba ha de acuñar algo");
+    e.ok("beto", Comando::ComerciarEnPlaza { ejercito: col, orden: v, cantidad: 50_000 });
+    // La Facción 2 recibe la madera: lo acuñado va a su capital (B), sin bonus por distancia, a precio de referencia y no al de la orden.
+    assert_eq!(cantidad(&e.n, b, Oro) - oro_b0, acunado);
+    // La comisión de la plaza dueña de la orden sigue aparte y se queda en ella: 50 × 2 × 1,08 = 108.
+    assert_eq!(cantidad(&e.n, a, Oro) - oro_a0, 108_000);
+    // Una orden de la propia Facción (Ana, en su plaza) sigue sin acuñar: solo el 3 % que se queda en la plaza.
+    let col_ana = e.columna_en("ana", 1, a);
+    e.ok("admin", Comando::DarSuministro { ejercito: col_ana, recurso: Oro, cantidad: 100_000 });
+    let v2 = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 10_000, precio: Some(2 * PUNTO) }).creadas[0];
+    let oro1 = oro(&e.n);
+    e.ok("ana", Comando::ComerciarEnPlaza { ejercito: col_ana, orden: v2, cantidad: 10_000 });
+    assert_eq!(oro(&e.n), oro1);
+}
+
+#[test]
+fn el_flujo_neto_no_acuna_ni_cuenta_para_camino_real_lo_que_solo_devuelve_y_solo_cuenta_desde_la_era_iv() {
+    use tecnologia::Contador::ComercioEntreFacciones;
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    hacer_hueco_de_oro(&mut e, "ana", a);
+    hacer_hueco_de_oro(&mut e, "beto", b);
+    let (col_beto, col_ana) = (e.columna_en("beto", 2, a), e.columna_en("ana", 1, b));
+    e.dar(a, Cobre, 50_000);
+    e.dar(b, Cobre, 100_000);
+    e.dar(b, Vino, 50_000);
+    for col in [col_beto, col_ana] {
+        e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Oro, cantidad: 300_000 });
+    }
+    let vende = |e: &mut Escenario, actor: &str, plaza, recurso, cantidad| {
+        e.ok(actor, Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso, cantidad, precio: Some(3 * PUNTO) }).creadas[0]
+    };
+    let toma = |e: &mut Escenario, actor: &str, ejercito, orden, cantidad| {
+        e.ok(actor, Comando::ComerciarEnPlaza { ejercito, orden, cantidad });
+    };
+    let neto = |e: &Escenario, r: Recurso| e.n.estado().comercio.flujo[&(1, 2, r)].valor;
+
+    // A manda 50 de cobre a B (Era I): acuña entero, pero aún no cuenta para Camino Real.
+    let (oro_b0, acunado) = (cantidad(&e.n, b, Oro), acunado_en_mostrador(&e.n, b, Cobre, 50_000));
+    assert!(acunado > 0);
+    let o = vende(&mut e, "ana", a, Cobre, 50_000);
+    toma(&mut e, "beto", col_beto, o, 50_000);
+    assert_eq!(cantidad(&e.n, b, Oro) - oro_b0, acunado);
+    assert_eq!((neto(&e, Cobre), e.n.tecnologia().contador(ComercioEntreFacciones)), (50_000, 0), "antes de la Era IV no cuenta");
+
+    // Empieza la Era IV (índice 3).
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.tecnologia.era = 3);
+    e.n = n;
+    assert_eq!(e.n.tecnologia().contador(ComercioEntreFacciones), 0);
+
+    // B le devuelve 40 esa semana: ni acuña ni cuenta. Quedan 10 de A a B.
+    let oro_a0 = cantidad(&e.n, a, Oro);
+    let o = vende(&mut e, "beto", b, Cobre, 40_000);
+    toma(&mut e, "ana", col_ana, o, 40_000);
+    assert_eq!(cantidad(&e.n, a, Oro), oro_a0, "lo que solo devuelve no acuña");
+    assert_eq!((neto(&e, Cobre), e.n.tecnologia().contador(ComercioEntreFacciones)), (10_000, 0));
+
+    // Otros 20: 10 devuelven lo que quedaba y 10 acuñan y cuentan.
+    let acunado = acunado_en_mostrador(&e.n, a, Cobre, 10_000);
+    assert!(acunado > 0);
+    let o = vende(&mut e, "beto", b, Cobre, 20_000);
+    toma(&mut e, "ana", col_ana, o, 20_000);
+    assert_eq!(cantidad(&e.n, a, Oro) - oro_a0, acunado);
+    assert_eq!((neto(&e, Cobre), e.n.tecnologia().contador(ComercioEntreFacciones)), (-10_000, 10), "10 unidades");
+
+    // Cobre por vino acuña entero: son bienes distintos.
+    let (oro_a1, acunado) = (cantidad(&e.n, a, Oro), acunado_en_mostrador(&e.n, a, Vino, 10_000));
+    assert!(acunado > 0);
+    let o = vende(&mut e, "beto", b, Vino, 10_000);
+    toma(&mut e, "ana", col_ana, o, 10_000);
+    assert_eq!(cantidad(&e.n, a, Oro) - oro_a1, acunado);
+    assert_eq!(e.n.tecnologia().contador(ComercioEntreFacciones), 20);
+
+    // La cuenta se borra sola a los 7 días: lo de vuelta de entonces acuña entero (la cuenta ya no existe aunque siga guardada).
+    let vida = e.n.estado().reglas.economia.comercio.comision.vida_flujo_neto;
+    assert_eq!(vida, 7 * DIA);
+}
+
+#[test]
+fn la_cesta_importada_suma_lo_que_llega_a_la_plaza_de_otra_faccion_y_caduca_a_las_24_horas() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    let col = e.columna_en("ana", 1, b);
+    e.dar(b, Oro, 500_000);
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Carne, cantidad: 40_000 });
+    e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Cobre, cantidad: 40_000 });
+    let t0 = e.n.ahora();
+    // La plaza B (Facción 2) compra carne y cobre a la columna de Ana (Facción 1): la carne es de la cesta y entra a B; el cobre no.
+    let compra = |e: &mut Escenario, recurso| e.ok("beto", Comando::ColocarOrdenMercado { asentamiento: b, venta: false, recurso, cantidad: 40_000, precio: Some(5 * PUNTO) }).creadas[0];
+    let (carne, cobre) = (compra(&mut e, Carne), compra(&mut e, Cobre));
+    assert_eq!(e.n.importado_24h(b, Carne, t0), 0);
+    e.ok("ana", Comando::ComerciarEnPlaza { ejercito: col, orden: carne, cantidad: 25_000 });
+    e.ok("ana", Comando::ComerciarEnPlaza { ejercito: col, orden: cobre, cantidad: 25_000 });
+    assert_eq!((e.n.importado_24h(b, Carne, t0), e.n.importado_24h(b, Cobre, t0), e.n.importado_24h(a, Carne, t0)), (25_000, 0, 0), "solo la cesta, y solo en la plaza que recibe");
+    e.ok("ana", Comando::ComerciarEnPlaza { ejercito: col, orden: carne, cantidad: 10_000 });
+    assert_eq!(e.n.importado_24h(b, Carne, t0), 35_000, "suma");
+    // Se borra solo a las 24 h de la primera llegada.
+    assert_eq!((e.n.importado_24h(b, Carne, t0 + DIA - 1), e.n.importado_24h(b, Carne, t0 + DIA)), (35_000, 0));
+    // Y va en la foto.
+    let estado = e.n.estado();
+    let vuelta = Estado::deserializar(&estado.serializar(), &estado.reglas, e.n.mundo_hash()).unwrap();
+    assert_eq!(vuelta.comercio.importado, estado.comercio.importado);
 }
 
 /// Los espacios de comercio de la plaza como los ve el cliente (milésimas): lo que tienen apartado sus ventas (mercancía), sus compras (oro) y lo que da su Mercado a cada uno.
@@ -995,9 +1126,9 @@ fn con_mala_reputacion_la_entrega_paga_recargo_del_oro_del_origen_y_la_reputacio
     // al carro y se conserva) para hacer sitio.
     e.ok("admin", Comando::DarSuministro { ejercito: col_b_en_a, recurso: Cobre, cantidad: 100_000 });
     let compra = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso: Cobre, cantidad: 100_000, precio: Some(5 * PUNTO) }).creadas[0];
-    let oro_antes = oro(&e.n);
+    let (oro_antes, acunado) = (oro(&e.n), acunado_en_mostrador(&e.n, a, Cobre, 100_000));
     e.ok("beto", Comando::ComerciarEnPlaza { ejercito: col_b_en_a, orden: compra, cantidad: 100_000 });
-    assert_eq!(oro(&e.n), oro_antes);
+    assert_eq!(oro(&e.n) - oro_antes, acunado, "servir una orden entre Facciones acuña; lo demás se conserva");
     assert!(e.n.economia(a).unwrap().almacen.espacio(Oro) > 100_000);
     e.dar(b, Cobre, 100_000);
     let cb = e.caravana_adjunta("beto", b, col_b_en_a, 1);
@@ -1250,6 +1381,8 @@ fn guion(e: &mut Escenario, m: &M, avanzar: &dyn Fn(&mut Escenario, Instante)) {
     e.ok("beto", Comando::ProponerTrueque { a: b, b: a, lineas_a: vec![(Piedra, 5_000)], lineas_b: vec![(Madera, 5_000)] });
     let v = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: Some(2 * PUNTO) }).creadas[0];
     avanzar(e, base + 10 * MIN);
+    // La recaudación llena el oro de A (con los talleres de la plaza 1, desde el 2026-12-16): una compra de estaño aparta 50 y deja sitio a lo que cobra la venta.
+    e.ok_en(base + 10 * MIN, "ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso: Estano, cantidad: 50_000, precio: Some(PUNTO) });
     e.ok_en(base + 10 * MIN, "beto", Comando::ComerciarEnPlaza { ejercito: col, orden: v, cantidad: 20_000 });
     e.ok_en(base + 10 * MIN, "ana", Comando::PrepararCaravana { caravana: c, destino: c_destino, carga: vec![(Madera, 100_000)], salir_en: Some(base + 3 * HORA), escolta: None });
     avanzar(e, base + HORA);
@@ -1408,6 +1541,8 @@ fn estado_con_comercio() -> Estado {
     s.comercio.red.registrar_ruta(1, 2, 1, &[Punto::new(1_000, 1_000), Punto::new(9_000, 1_000), Punto::new(9_000, 9_000)], 5);
     s.comercio.red.registrar_ruta(2, 1, 2, &[Punto::new(9_000, 9_000), Punto::new(1_000, 1_000)], 6);
     s.comercio.reparto.insert(1, 60_000);
+    s.comercio.flujo.insert((1, 2, Cobre), Cuenta { desde: 5, valor: -800 });
+    s.comercio.importado.insert((1, Vino), Cuenta { desde: 7, valor: 300 });
     s.comercio.mercenarios.mercado.contadores.insert(Cobre, 7_000);
     s.comercio.mercenarios.mercado.repone_en = 123;
     s.comercio.mercenarios.stock.insert(2, comercio::mercenarios::StockCampamento::nuevo(&cr));
@@ -1427,7 +1562,7 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let rep = reglas.economia.comercio.reputacion.clone();
     let base = estado_con_comercio();
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.comercio, base.comercio);
@@ -1499,6 +1634,8 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
             c.red.registrar_ruta(3, 4, 1, &[Punto::new(20_000, 20_000), Punto::new(30_000, 20_000)], 6);
         })),
         ("reparto", Box::new(|c| *c.reparto.get_mut(&1).unwrap() += 1)),
+        ("flujo", Box::new(|c| c.flujo.get_mut(&(1, 2, Cobre)).unwrap().valor += 1)),
+        ("importado", Box::new(|c| c.importado.get_mut(&(1, Vino)).unwrap().valor += 1)),
         ("mercenarios.contadores", Box::new(|c| *c.mercenarios.mercado.contadores.get_mut(&Cobre).unwrap() += 1)),
         ("mercenarios.repone_en", Box::new(|c| c.mercenarios.mercado.repone_en += 1)),
         ("mercenarios.stock", Box::new(|c| *c.mercenarios.stock.get_mut(&2).unwrap().stock.get_mut(&Cobre).unwrap() += 1)),

@@ -602,7 +602,7 @@ impl Nucleo {
     }
 
     /// El levantamiento de la plaza `plaza` (Orden_Publico §9.3): una batalla de contexto `Levantamiento` con convocatoria, en la que atacan los rebeldes (sin escuadras: su composición es del servidor de batallas) y
-    /// defiende de oficio la guarnición de la plaza, también las tropas prestadas; los héroes de dentro, de la Facción y sus aliadas, se unen ellos. Nadie la inicia (`SIN_HEROE`) y la plaza queda reservada hasta el final.
+    /// defiende de oficio la guarnición de la plaza; los héroes de dentro, de la Facción y sus aliadas, se unen ellos. Nadie la inicia (`SIN_HEROE`) y la plaza queda reservada hasta el final.
     pub(super) fn apertura_de_levantamiento(&self, t: Instante, plaza: u64, nivel_plaza: u32, gravedad: u8, campamentos: Vec<u8>, faccion: u32, punto: Punto) -> Apertura {
         let guarnicion = self.escuadras_de_guarnicion(plaza).into_iter().filter(|s| s.con_soldados()).map(|s| escuadra_en_batalla(s, t));
         Apertura {
@@ -1830,6 +1830,12 @@ impl Nucleo {
             // reporta daño: lo pone el saqueo. Ganado por el defensor, nada más (no hay pérdida de carro en un asedio).
             &Contexto::Asedio { asentamiento } => {
                 let plaza = asentamiento as u64;
+                // El oro se saquea con la conquista o con solo la bandera del Tesoro (Combate §8.1), antes de que la conquista dañe el Tesoro; un asedio perdido sin la bandera no se lleva nada.
+                let enemiga = b.ticket.atacante.faccion.filter(|&f| self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion != f));
+                if enemiga.is_some() && (ganador == Lado::Atacante || res.bandera_del_tesoro()) {
+                    let atacantes: Vec<u64> = self.participantes_del_lado(b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
+                    self.saquear_oro(t, plaza, &atacantes);
+                }
                 if let Some(f) = b.ticket.atacante.faccion.filter(|_| ganador == Lado::Atacante) {
                     if self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion != f) {
                         let lucharon: Vec<(u64, Vec<u64>)> = self.participantes_del_lado(b, Lado::Defensor).iter().map(|p| (p.heroe, p.escuadras.iter().map(|e| e.id).collect())).collect();

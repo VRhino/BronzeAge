@@ -204,8 +204,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         .map(|l| pb::Loadout {
             id: ids::loadout(l.id),
             display_name: l.nombre.clone(),
-            // Solo las escuadras que aún son suyas: una partida de antes del 2026-11-03 pudo guardar en el loadout una prestada que ya se retiró.
-            squad_ids: l.escuadras.iter().filter(|&&s| h.heroe.escuadra(s).is_some()).map(|&s| ids::escuadra(s)).collect(),
+            squad_ids: l.escuadras.iter().map(|&s| ids::escuadra(s)).collect(),
             activo: l.activo,
             liderazgo_total: u32::try_from(h.heroe.liderazgo_de_loadout(r, l)).unwrap_or(0),
         })
@@ -466,7 +465,6 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
         contenedor: Some(pb::ContenedorEscuadron { donde: Some(contenedor) }),
         en_guarnicion: e.en_guarnicion,
         reserva_batalla: e.reserva_batalla.map(|b| pb::ReservaBatalla { battle_id: n.uuid_de_batalla(b) }),
-        prestada_por_campamento_id: e.prestada.map(ids::campamento),
         // shortcut: el precio depende de la residencia (población, edificios, reclutas que crecen) pero solo se vuelve a mandar cuando cambia la escuadra; la orden decide. Tocar las cedidas del héroe al cambiar su residencia si el cliente lo pide.
         precio_reponer: Some(n.precio_de_reponer_cedida(e)).filter(|c| !c.is_empty()).map(|c| pb::Cantidades { por_id: c.into_iter().map(|(r, x)| (r.nombre().to_owned(), x)).collect() }),
         ..Default::default()
@@ -1411,7 +1409,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
 
 /// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
 /// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 43] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 48] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1454,7 +1452,12 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 43] = [
     "espacio_comercio_oro_usado",
     "tomada",
     "retomada_hasta_ms",
+    "empuje_hasta_ms",
     "levantamiento",
+    "oro_protegido",
+    "tesoro_sin_saqueo_hasta_ms",
+    "fiesta",
+    "fiesta_descanso_hasta_ms",
 ];
 
 /// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
@@ -1521,7 +1524,12 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         estilo_epoca: i.estilo_epoca,
         tomada: i.tomada,
         retomada_hasta_ms: i.retomada_hasta_ms,
+        empuje_hasta_ms: i.empuje_hasta_ms,
         levantamiento: i.levantamiento,
+        oro_protegido: i.oro_protegido,
+        tesoro_sin_saqueo_hasta_ms: i.tesoro_sin_saqueo_hasta_ms,
+        fiesta: i.fiesta,
+        fiesta_descanso_hasta_ms: i.fiesta_descanso_hasta_ms,
         ..ficha
     }
 }

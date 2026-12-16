@@ -37,9 +37,10 @@ use comercio::encargo::Modo;
 use comercio::entrega::{entregar, DatosEntrega, ResultadoEntrega};
 use comercio::evento::{Evento as EventoComercio, MotivoEncargo};
 use comercio::flota::{cupos, Cupos, FactoresPolitica};
+use comercio::flujo::Cuenta;
 use comercio::mostrador::{comerciar, Carro, ContextoMostrador, ErrorMostrador, Trato};
 use comercio::orden_mercado::{ErrorOrden, EstadoOrden, OrdenMercado, TipoOrden};
-use comercio::precio::{ContextoComision, TablaPrecios};
+use comercio::precio::{acunado_externo, ContextoComision, TablaPrecios};
 use comercio::reputacion::Suceso;
 use comercio::trueque::{podar, AcuerdoTrueque, ErrorTrueque, Vencimiento};
 use comercio::{total, Carga as Mercancia, Lado};
@@ -150,10 +151,10 @@ fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
             d.extend([("carros", *carros as i64), ("finPaso", *fin_paso)]);
             d
         }
-        CaravanaDescarga { caravana, plaza, entra, tirado, a_bordo, carros, fin_paso, comision } => {
+        CaravanaDescarga { caravana, plaza, entra, tirado, a_bordo, carros, fin_paso } => {
             let mut d = vec![("caravana", *caravana as i64), ("plaza", *plaza as i64)];
             d.extend(entra.iter().map(|(r, n)| (r.nombre(), *n)));
-            d.extend([("tirado", *tirado), ("aBordo", *a_bordo), ("carros", *carros as i64), ("finPaso", *fin_paso), ("comision", *comision)]);
+            d.extend([("tirado", *tirado), ("aBordo", *a_bordo), ("carros", *carros as i64), ("finPaso", *fin_paso)]);
             d
         }
         EncargoTerminado { caravana, motivo, volcado, perdido } => vec![
@@ -627,7 +628,7 @@ impl Nucleo {
         *sum.entry(recurso).or_insert(0) += s.delta_carro_recurso;
         sum.retain(|_, n| *n > 0);
         self.tr.tocar(Clase::Ejercito, ejercito);
-        self.tras_servir(t, plaza_id, &antes, ("ejercito", ejercito), faccion_columna, &[Trato { orden, servido: s }]);
+        self.tras_servir(t, plaza_id, &antes, ("ejercito", ejercito), (faccion_columna, None), &[Trato { orden, servido: s }]);
         Ok(None)
     }
 
@@ -644,8 +645,9 @@ impl Nucleo {
 
     /// Lo que pasa tras servir órdenes de la plaza `plaza_id` (§8.3) a `quien` (`(clave, id)` del hecho: `ejercito` del mostrador o `caravana` de un encargo), de la Facción `faccion`;
     /// `antes` son las órdenes del libro de antes de servir. Archiva las cumplidas y sube la generación de su entidad, anota las órdenes cambiadas, toca la plaza, registra lo comerciado
-    /// entre Facciones para los mercenarios (§9.3) y emite `mercado.comercio_en_plaza` por orden servida. `tratos` no está vacío.
-    pub(super) fn tras_servir(&mut self, t: Instante, plaza_id: u64, antes: &std::collections::BTreeSet<u64>, quien: (&'static str, u64), faccion: u32, tratos: &[Trato]) {
+    /// entre Facciones para los mercenarios (§9.3) y emite `mercado.comercio_en_plaza` por orden servida. Entre Facciones, además, acuña (`acunar_orden_servida`). `desde` es la plaza de origen de la
+    /// caravana que toma las órdenes (`None` en el mostrador en persona). `tratos` no está vacío.
+    pub(super) fn tras_servir(&mut self, t: Instante, plaza_id: u64, antes: &std::collections::BTreeSet<u64>, quien: (&'static str, u64), (faccion, desde): (u32, Option<u64>), tratos: &[Trato]) {
         let servido = self.por_recurso(tratos);
         let cumplidas: Vec<u64> = tratos.iter().filter(|x| x.servido.cumplida).map(|x| x.orden).collect();
         if !cumplidas.is_empty() {
@@ -673,10 +675,40 @@ impl Nucleo {
                     self.dar_prestigio(t, f, ganado, super::prestigio::motivo::COMERCIO);
                 }
             }
+            let acunado = duena.map_or(0, |duena| self.acunar_orden_servida(t, plaza_id, desde, (faccion, duena), x));
             let s = x.servido;
             let hecho = EventoComercio::ComercioEnPlaza { orden: x.orden, cantidad: s.cantidad, entre_facciones };
-            self.emitir_comercio(t, hecho, vec![plaza_id], &[(quien.0, quien.1 as i64), ("valor", s.valor), ("comision", s.comision), ("oroMovido", s.oro_movido), ("perdido", perdido)]);
+            self.emitir_comercio(t, hecho, vec![plaza_id], &[(quien.0, quien.1 as i64), ("valor", s.valor), ("comision", s.comision), ("oroMovido", s.oro_movido), ("perdido", perdido), ("acunado", acunado)]);
         }
+    }
+
+    /// Una orden de la plaza `plaza_id`, de la Facción `duena`, servida a la Facción `toma` (distinta; Comercio_Caravanas §3.3): la mercancía pasa de la que vende a la que compra, y
+    /// lo que no solo devuelve lo que la otra mandó acuña `tasaExterna` × su valor a precio de referencia × las políticas de la plaza que la recibe × el bonus por distancia de la caravana
+    /// (`desde`: su plaza de origen; sin él, en el mostrador en persona, no hay bonus), en la capital de la Facción que la recibe. Si la recibe la plaza, suma a lo importado (§8.1). Devuelve lo
+    /// que entró de verdad en la capital (topado por su hueco de oro), que sale en `mercado.comercio_en_plaza`.
+    fn acunar_orden_servida(&mut self, t: Instante, plaza_id: u64, desde: Option<u64>, (toma, duena): (u32, u32), x: &Trato) -> Mil {
+        let Some(o) = self.estado.comercio.libro.buscar(x.orden) else { return 0 };
+        let (recurso, plaza_vende) = (o.recurso, o.tipo == TipoOrden::Venta);
+        let llegado = Mercancia::from([(recurso, x.servido.cantidad)]);
+        let (de, a) = if plaza_vende { (duena, toma) } else { (toma, duena) };
+        let acunable = self.acunable_entre_facciones(t, de, a, &llegado);
+        // Quien recibe: la plaza de la orden si compra; si vende, la plaza de origen de la caravana o, en persona, la capital de quien toma (la mercancía va en el carro de la columna).
+        let receptora = if plaza_vende { desde.or_else(|| self.capital_de(toma)) } else { Some(plaza_id) };
+        match (plaza_vende, desde) {
+            (false, _) => self.anotar_importado(t, plaza_id, &llegado),
+            // shortcut: lo que compra una caravana cuenta como importado de su plaza de origen aunque aún no haya llegado (ni lo descargue allí); si pesa, anotarlo al descargar en casa.
+            (true, Some(origen)) => self.anotar_importado(t, origen, &llegado),
+            (true, None) => {}
+        }
+        let Some(receptora) = receptora else { return 0 };
+        let (Some(pr), Some(pp)) = (self.estado.asentamientos.get(&receptora), self.estado.asentamientos.get(&plaza_id)) else { return 0 };
+        let distancia = desde.and_then(|o| self.estado.asentamientos.get(&o)).map(|po| po.posicion.dist(pp.posicion));
+        let valor = self.tabla_de_precios().valor(&acunable);
+        let acunado = acunado_externo(&self.estado.reglas.economia.comercio.comision, valor, self.factores_de(pr).comision_externa, distancia);
+        let capital = self.plaza_de_oro(receptora);
+        let Some(c) = self.estado.asentamientos.get_mut(&capital) else { return 0 };
+        self.tr.tocar(Clase::Asentamiento, capital);
+        c.economia.almacen.agregar(Recurso::Oro, acunado)
     }
 
     // ───────────────────────────── La tabla de precios ─────────────────────────────
@@ -730,23 +762,26 @@ impl Nucleo {
         self.estado.asentamientos.get(&plaza).and_then(|a| self.capital_de(a.faccion)).unwrap_or(plaza)
     }
 
-    /// Entrega `contenido` en el almacén de la plaza `destino` (§4.4, §3.3): cada recurso topado por su capacidad, la comisión **acuñada** en la capital de su Facción y,
-    /// si procede, el recargo por mala reputación que sale del oro del almacén de `origen` (se conserva). Devuelve lo que ocurrió, o `None`
-    /// si alguna de las dos plazas ya no existe. No abona nada a ningún trueque.
+    /// Entrega `contenido` en el almacén de la plaza `destino` (§4.4, §3.3): cada recurso topado por su capacidad, la comisión **acuñada** en la capital de su Facción (solo entre Facciones, y
+    /// solo por lo que no devuelve lo que la otra mandó, [`Nucleo::acunable_entre_facciones`]) y, si procede, el recargo por mala reputación que sale del oro del almacén de `origen` (se
+    /// conserva). Lo que llega de otra Facción suma a lo importado por el destino. Devuelve lo que ocurrió, o `None` si alguna de las dos plazas ya no existe. No abona nada a ningún trueque.
     pub(super) fn liquidar_entrega(&mut self, t: Instante, origen: u64, destino: u64, contenido: &Mercancia) -> Option<ResultadoEntrega> {
         let cr = self.estado.reglas.economia.comercio.clone();
+        let (faccion_origen, faccion_destino) = (self.estado.asentamientos.get(&origen)?.faccion, self.estado.asentamientos.get(&destino)?.faccion);
+        let entre_facciones = faccion_origen != faccion_destino;
+        let acunable = if entre_facciones { self.acunable_entre_facciones(t, faccion_origen, faccion_destino, contenido) } else { Mercancia::new() };
         let (po, pd) = (self.estado.asentamientos.get(&origen)?, self.estado.asentamientos.get(&destino)?);
         let precios = self.tabla_de_precios().into_owned();
         let datos = DatosEntrega {
             comision: ContextoComision {
-                mismo_asentamiento: origen == destino,
-                misma_faccion: po.faccion == pd.faccion,
+                misma_faccion: !entre_facciones,
                 factor_comision_externa: self.factores_de(pd).comision_externa,
                 distancia_recta: po.posicion.dist(pd.posicion),
             },
             reputacion_origen: self.estado.comercio.reputacion_en(po.faccion, t),
             oro_origen: po.economia.almacen.cantidad(Recurso::Oro),
             precios: &precios,
+            acunable: &acunable,
         };
         // La comisión se acuña en la capital de la Facción del destino. Si es otra plaza, su almacén se saca un momento para tener los dos a la vez.
         let capital = self.plaza_de_oro(destino);
@@ -759,8 +794,45 @@ impl Nucleo {
             // El recargo sale del oro del origen: el crate lo suma al destino y aquí se resta, así el oro se conserva.
             self.estado.asentamientos.get_mut(&origen)?.economia.almacen.quitar(Recurso::Oro, res.recargo);
         }
+        if entre_facciones {
+            self.anotar_importado(t, destino, &res.ingresado);
+        }
         self.tr.tocar_todos(Clase::Asentamiento, [origen, destino, capital]);
         Some(res)
+    }
+
+    /// Una mercancía pasa de la Facción `de` a la `a` (Comercio_Caravanas §3.3): apunta el flujo neto de la pareja y devuelve lo que **acuña**, que es también lo que cuenta para
+    /// Camino Real (§9.3): lo que no solo devuelve lo que la otra mandó en la semana. El oro no cuenta. `de` y `a` son distintas.
+    // shortcut: las cuentas caducadas se quedan en el estado hasta la siguiente entrega de su pareja y bien (acotado por parejas × bienes), y la ventana es fija desde la primera entrega; si pesa, podar al hacer la foto.
+    fn acunable_entre_facciones(&mut self, t: Instante, de: u32, a: u32, carga: &Mercancia) -> Mercancia {
+        let vida = self.estado.reglas.economia.comercio.comision.vida_flujo_neto;
+        let mut acunable = Mercancia::new();
+        for (&recurso, &n) in carga.iter().filter(|(&r, &n)| n > 0 && r != Recurso::Oro) {
+            let cuenta = self.estado.comercio.flujo.entry((de.min(a), de.max(a), recurso)).or_insert(Cuenta { desde: t, valor: 0 });
+            let acuna = cuenta.fluir(t, vida, de < a, n);
+            if acuna > 0 {
+                acunable.insert(recurso, acuna);
+            }
+        }
+        self.contar_comercio_entre_facciones(t, total(&acunable));
+        acunable
+    }
+
+    /// Lo que ha llegado a la plaza `plaza` de `recurso` desde otras Facciones en las últimas 24 h, en milésimas, mirado en `t`: el número de la cesta importada (§8.1; los aliados cuentan
+    /// como importado). Solo lo llevan los bienes de la cesta; 0 para el resto.
+    pub fn importado_24h(&self, plaza: u64, recurso: Recurso, t: Instante) -> Mil {
+        self.estado.comercio.importado.get(&(plaza, recurso)).map_or(0, |c| c.en(t, self.estado.reglas.economia.comercio.comision.vida_cesta_importada))
+    }
+
+    /// Suma a lo importado por la plaza `plaza` lo que le ha llegado de otra Facción, de los bienes de la cesta (los que aportan saciedad, el trigo no).
+    fn anotar_importado(&mut self, t: Instante, plaza: u64, llegado: &Mercancia) {
+        let Estado { reglas, comercio, .. } = &mut self.estado;
+        let vida = reglas.economia.comercio.comision.vida_cesta_importada;
+        for (&recurso, &n) in llegado.iter().filter(|(_, &n)| n > 0) {
+            if reglas.economia.datos.poblacion.bienes.iter().any(|b| b.recurso == recurso && b.aporte > 0) {
+                comercio.importado.entry((plaza, recurso)).or_insert(Cuenta { desde: t, valor: 0 }).sumar(t, vida, n);
+            }
+        }
     }
 
     /// `aplicarEntregaATrueque` (§4.4): abona lo entregado al `lado` del trueque; si salda los dos lados lo cierra (`cumplido`), emite el

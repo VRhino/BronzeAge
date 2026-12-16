@@ -434,6 +434,9 @@ impl Sim<'_> {
             }
             if f <= FACCIONES_MINERALES {
                 self.programar(DIA_MINERALES * DIA + f as i64 * 5 * MIN, Accion::Sondeo { plaza, tipo: Clase::Minerales });
+                if let Some(&segunda) = self.facciones[f as usize - 1].get(1) {
+                    self.programar(DIA_MINERALES * DIA + f as i64 * 5 * MIN, Accion::Sondeo { plaza: segunda, tipo: Clase::Minerales });
+                }
             }
         }
     }
@@ -798,7 +801,7 @@ impl Sim<'_> {
                 let compras: Vec<(Recurso, i64)> = match tipo {
                     Clase::Pueblo => self.falta_del_pueblo(id, pueblo.expect("lleva pueblo")).into_iter().filter(|(r, _)| *r != Recurso::Oro).collect(),
                     Clase::Cupo => vec![(Recurso::Madera, 30_000), (Recurso::Madera, 30_000), (Recurso::Madera, 30_000), (Recurso::Piedra, 6_000), (Recurso::Piedra, 6_000), (Recurso::Piedra, 6_000)],
-                    Clase::Minerales => vec![(Recurso::Cobre, 15_000), (Recurso::Estano, 8_000)],
+                    Clase::Minerales => vec![self.minerales_de(id, faccion)],
                 };
                 for (recurso, cantidad) in compras {
                     self.orden(t, &cuenta, "ComprarEnCampamento", Comando::ComprarEnCampamento { heroe, campamento: camp, recurso, cantidad, pagar_con: None });
@@ -822,17 +825,22 @@ impl Sim<'_> {
                 self.ir(t, id, self.pjs[&id].info.pos, Paso::Fin);
             }
             (Clase::Minerales, Paso::Vender) => {
-                for (recurso, cantidad) in [(Recurso::Cobre, 15_000), (Recurso::Estano, 8_000)] {
-                    let r = self.orden(t, &gobernador(id), "ColocarOrdenMercado", Comando::ColocarOrdenMercado { asentamiento: id, venta: false, recurso, cantidad, precio: None });
-                    if let Some(&orden) = r.creadas.first().filter(|_| r.aceptada()) {
-                        self.orden(t, &actor, "ComerciarEnPlaza", Comando::ComerciarEnPlaza { ejercito: columna, orden, cantidad });
-                    }
+                let (recurso, cantidad) = self.minerales_de(id, faccion);
+                let r = self.orden(t, &gobernador(id), "ColocarOrdenMercado", Comando::ColocarOrdenMercado { asentamiento: id, venta: false, recurso, cantidad, precio: None });
+                if let Some(&orden) = r.creadas.first().filter(|_| r.aceptada()) {
+                    self.orden(t, &actor, "ComerciarEnPlaza", Comando::ComerciarEnPlaza { ejercito: columna, orden, cantidad });
                 }
                 self.terminar(t, id, true);
             }
             (_, Paso::Fin) => self.terminar(t, id, true),
             _ => self.terminar(t, id, false),
         }
+    }
+
+    /// Lo que compra a los mercenarios la columna de una plaza: la primera de su Facción cobre y la segunda estaño, de modo que una plaza con uno de los dos pide el otro a su vecina. Con las
+    /// plazas ya llenas de pan, harina y alumbre desde el primer día (desde el 2026-12-16), ya no hay ningún otro bien que a una plaza le falte y a su vecina le sobre.
+    fn minerales_de(&self, id: u64, faccion: u32) -> (Recurso, i64) {
+        if self.facciones[faccion as usize - 1].get(1) == Some(&id) { (Recurso::Estano, 10_000) } else { (Recurso::Cobre, 15_000) }
     }
 
     fn sondeo(&mut self, t: Instante, id: u64, tipo: Clase) {

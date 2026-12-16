@@ -1,6 +1,7 @@
-//! Bodega y prensa (`TALLERES_DE_UNA_RECETA`, 2026-11-09): cada edificio trabaja una sola de sus recetas, la que dice su insumo
-//! activo (`Edificio.receta`). La plaza tiene un tope de edificios de cada tipo y otro de insumos distintos según su nivel operativo;
-//! si el nivel baja y sobran recetas, paran las de los insumos que empezaron a usarse más tarde. Nada de esto se guarda: se deriva.
+//! Los talleres con varias recetas (`Tipo::de_una_receta`; bodega y prensa desde 2026-11-09, el resto desde Economia_Construccion §5.3): cada
+//! edificio trabaja una sola de sus recetas, la que dice el recurso que produce (`Edificio.receta`). La bodega y la prensa tienen además un tope de
+//! edificios por plaza y otro de recetas distintas según su nivel operativo (`TALLERES_DE_UNA_RECETA`); si el nivel baja y sobran recetas, paran las
+//! que empezaron a usarse más tarde. Nada de esto se guarda: se deriva.
 
 use crate::asentamiento::Asentamiento;
 use crate::catalogo::{Catalogo, Tipo};
@@ -12,69 +13,68 @@ use crate::recurso::Recurso;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorReceta {
     NoExiste,
-    /// El edificio no es una bodega ni una prensa.
+    /// El edificio no es un taller con varias recetas.
     NoSeElige,
-    /// Ninguna receta del nivel interno del edificio consume ese insumo.
+    /// Ninguna receta del nivel interno del edificio produce ese recurso.
     Desconocida,
-    /// Con el cambio, la plaza trabajaría más insumos distintos en ese tipo de los que caben en su nivel.
+    /// Con el cambio, la plaza trabajaría más recetas distintas en ese tipo de las que caben en su nivel.
     TopePorPlaza,
-    /// Ya trabaja con ese insumo.
+    /// Ya trabaja esa receta.
     SinCambios,
 }
 
-/// El insumo de la primera receta del catálogo del tipo (vino←uva, aceite←aceituna): la receta de partida.
-pub fn insumo_por_defecto(cat: &Catalogo, tipo: Tipo) -> Option<Recurso> {
-    let primera = cat.tipo(tipo).nivel(1)?.recetas.first()?;
-    primera.consume_por_unidad.first().map(|&(insumo, _)| insumo)
+/// El producto de la primera receta del catálogo del tipo (vino, aceite, lingote de cobre, arma de madera): la receta de partida.
+pub fn receta_por_defecto(cat: &Catalogo, tipo: Tipo) -> Option<Recurso> {
+    cat.tipo(tipo).nivel(1)?.recetas.first().map(|rc| rc.produce)
 }
 
-/// El insumo de la receta que trabaja el edificio: el elegido o, sin elegir, el de partida. `None` si el tipo no trabaja una sola receta.
-pub fn insumo_activo(cat: &Catalogo, e: &Edificio) -> Option<Recurso> {
+/// El producto de la receta que trabaja el edificio: el elegido o, sin elegir, el de partida. `None` si el tipo no trabaja una sola receta.
+pub fn receta_activa(cat: &Catalogo, e: &Edificio) -> Option<Recurso> {
     if !e.tipo.de_una_receta() {
         return None;
     }
-    e.receta.or_else(|| insumo_por_defecto(cat, e.tipo))
+    e.receta.or_else(|| receta_por_defecto(cat, e.tipo))
 }
 
-/// ¿Alguna receta del nivel interno del edificio consume ese insumo?
-fn consume_el_insumo(cat: &Catalogo, e: &Edificio, insumo: Recurso) -> bool {
-    cat.tipo(e.tipo).nivel(e.nivel_interno).is_some_and(|n| n.recetas.iter().any(|rc| rc.consume_por_unidad.iter().any(|&(i, _)| i == insumo)))
+/// ¿Alguna receta del nivel interno del edificio produce ese recurso?
+fn tiene_la_receta(cat: &Catalogo, e: &Edificio, producto: Recurso) -> bool {
+    cat.tipo(e.tipo).nivel(e.nivel_interno).is_some_and(|n| n.recetas.iter().any(|rc| rc.produce == producto))
 }
 
-/// Los insumos distintos que trabajan los edificios de ese tipo (de cualquier estado), por el menor id que usa cada uno.
-/// `cambio` sustituye el insumo de un edificio (el que se está eligiendo).
-fn insumos_distintos(cat: &Catalogo, edificios: &[Edificio], tipo: Tipo, cambio: Option<(u32, Recurso)>) -> Vec<Recurso> {
+/// Las recetas distintas que trabajan los edificios de ese tipo (de cualquier estado), por el menor id que usa cada una.
+/// `cambio` sustituye la receta de un edificio (el que se está eligiendo).
+fn recetas_trabajadas(cat: &Catalogo, edificios: &[Edificio], tipo: Tipo, cambio: Option<(u32, Recurso)>) -> Vec<Recurso> {
     let mut usos: Vec<(u32, Recurso)> = edificios
         .iter()
         .filter(|e| e.tipo == tipo)
         .filter_map(|e| match cambio {
-            Some((id, insumo)) if id == e.id => Some((e.id, insumo)),
-            _ => insumo_activo(cat, e).map(|i| (e.id, i)),
+            Some((id, producto)) if id == e.id => Some((e.id, producto)),
+            _ => receta_activa(cat, e).map(|p| (e.id, p)),
         })
         .collect();
     usos.sort_unstable_by_key(|&(id, _)| id);
-    let mut distintos: Vec<Recurso> = vec![];
-    for (_, insumo) in usos {
-        if !distintos.contains(&insumo) {
-            distintos.push(insumo);
+    let mut distintas: Vec<Recurso> = vec![];
+    for (_, producto) in usos {
+        if !distintas.contains(&producto) {
+            distintas.push(producto);
         }
     }
-    distintos
+    distintas
 }
 
 /// Los ids de los edificios cuya receta está parada porque la plaza, en ese nivel operativo, no cabe en su tope de recetas distintas:
-/// siguen trabajando los primeros insumos por el menor id que los usa. Orden ascendente por id.
+/// siguen trabajando las primeras recetas por el menor id que las usa. Orden ascendente por id.
 pub fn recetas_paradas(r: &Reglas, edificios: &[Edificio], nivel: u32) -> Vec<u32> {
     let mut paradas: Vec<u32> = vec![];
     for (&tipo, taller) in &r.construccion.talleres_de_una_receta {
-        let distintos = insumos_distintos(&r.catalogo, edificios, tipo, None);
+        let distintos = recetas_trabajadas(&r.catalogo, edificios, tipo, None);
         let caben = taller.recetas_distintas(nivel) as usize;
         if distintos.len() <= caben {
             continue;
         }
         let sobran = &distintos[caben..];
         let del_tipo = edificios.iter().filter(|e| e.tipo == tipo);
-        paradas.extend(del_tipo.filter(|e| insumo_activo(&r.catalogo, e).is_some_and(|i| sobran.contains(&i))).map(|e| e.id));
+        paradas.extend(del_tipo.filter(|e| receta_activa(&r.catalogo, e).is_some_and(|i| sobran.contains(&i))).map(|e| e.id));
     }
     paradas.sort_unstable();
     paradas
@@ -94,7 +94,7 @@ impl Asentamiento {
         }
         let paradas = recetas_paradas(r, &self.edificios, self.nivel_actual());
         let vigente = self.edificios.iter().filter(|e| e.tipo == tipo && !paradas.contains(&e.id)).min_by_key(|e| e.id);
-        vigente.and_then(|e| insumo_activo(&r.catalogo, e)).or_else(|| insumo_por_defecto(&r.catalogo, tipo))
+        vigente.and_then(|e| receta_activa(&r.catalogo, e)).or_else(|| receta_por_defecto(&r.catalogo, tipo))
     }
 
     /// Los ids de los edificios con la receta parada en el nivel operativo de ahora.
@@ -102,22 +102,25 @@ impl Asentamiento {
         recetas_paradas(r, &self.edificios, self.nivel_actual())
     }
 
-    /// `elegirReceta`: el edificio pasa a trabajar la receta de ese insumo. Se comprueba el tope de recetas distintas del nivel operativo
-    /// al elegir (con el cambio hecho, contando los edificios de cualquier estado).
-    pub fn elegir_receta(&mut self, r: &Reglas, edificio: u32, insumo: Recurso) -> Result<(), ErrorReceta> {
+    /// `elegirReceta`: el edificio pasa a trabajar la receta que produce `producto`. En la bodega y la prensa se comprueba el tope de recetas distintas del
+    /// nivel operativo al elegir (con el cambio hecho, contando los edificios de cualquier estado).
+    pub fn elegir_receta(&mut self, r: &Reglas, edificio: u32, producto: Recurso) -> Result<(), ErrorReceta> {
         let i = self.edificios.iter().position(|e| e.id == edificio).ok_or(ErrorReceta::NoExiste)?;
         let e = &self.edificios[i];
-        let Some(taller) = r.construccion.talleres_de_una_receta.get(&e.tipo) else { return Err(ErrorReceta::NoSeElige) };
-        if !consume_el_insumo(&r.catalogo, e, insumo) {
+        if !e.tipo.de_una_receta() {
+            return Err(ErrorReceta::NoSeElige);
+        }
+        if !tiene_la_receta(&r.catalogo, e, producto) {
             return Err(ErrorReceta::Desconocida);
         }
-        if insumo_activo(&r.catalogo, e) == Some(insumo) {
+        if receta_activa(&r.catalogo, e) == Some(producto) {
             return Err(ErrorReceta::SinCambios);
         }
-        if insumos_distintos(&r.catalogo, &self.edificios, e.tipo, Some((edificio, insumo))).len() as u32 > taller.recetas_distintas(self.nivel_actual()) {
+        let con_tope = r.construccion.talleres_de_una_receta.get(&e.tipo);
+        if con_tope.is_some_and(|t| recetas_trabajadas(&r.catalogo, &self.edificios, e.tipo, Some((edificio, producto))).len() as u32 > t.recetas_distintas(self.nivel_actual())) {
             return Err(ErrorReceta::TopePorPlaza);
         }
-        self.edificios[i].receta = Some(insumo);
+        self.edificios[i].receta = Some(producto);
         Ok(())
     }
 }

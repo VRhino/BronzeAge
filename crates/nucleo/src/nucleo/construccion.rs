@@ -38,6 +38,7 @@ use asentamiento::catalogo::Tipo;
 use asentamiento::datos::UNO;
 use asentamiento::edificio::{Edificios, Fuente};
 use asentamiento::obras::ErrorObra;
+use asentamiento::orden::ErrorFiesta;
 use asentamiento::recetas_unicas::ErrorReceta;
 use asentamiento::politicas::{Activador, ErrorPolitica};
 use asentamiento::Recurso;
@@ -113,6 +114,7 @@ fn rechazo_de_bloqueo(b: &Bloqueo) -> (&'static str, String) {
         Bloqueo::FaltaPoblacion => (ASCENSO_FALTA_POBLACION, "falta población".into()),
         Bloqueo::FaltanEdificios => (ASCENSO_FALTAN_EDIFICIOS, "faltan edificios".into()),
         Bloqueo::FaltaPueblo => (ASCENSO_FALTA_ALDEA, "falta un pueblo activo: una aldea agrícola o un pueblo extractor".into()),
+        Bloqueo::SinCesta => (ASCENSO_SIN_CESTA, "la plaza no come entera la cesta de ese nivel".into()),
         Bloqueo::SinCupoDeFaccion => (ASCENSO_SIN_CUPO_DE_FACCION, "la Facción no tiene cupo para ese nivel".into()),
         Bloqueo::RecursosInsuficientes => (ASCENSO_RECURSOS_INSUFICIENTES, "faltan recursos para la obra de ascenso".into()),
     }
@@ -215,11 +217,10 @@ impl Nucleo {
         self.residentes_en_el_paso(plaza).1
     }
 
-    /// G del orden público: el Liderazgo de la guarnición de la plaza, en milésimas, con cada escuadra a la parte de su tamaño completo que le queda con vida. Solo tropa propia: la
-    /// prestada por un campamento de mercenarios no cuenta (decisión del autor del 2026-12-13).
+    /// G del orden público: el Liderazgo de la guarnición de la plaza, en milésimas, con cada escuadra a la parte de su tamaño completo que le queda con vida. 
     fn valor_guarnicion(&self, plaza: u64) -> Mil {
         let mr = self.militar_de(self.estado.asentamientos.get(&plaza).map(|a| a.faccion));
-        self.escuadras_de_guarnicion(plaza).into_iter().filter(|e| e.prestada.is_none()).map(|e| militar::liderazgo::coste(&mr, e.tropa) * base::UNIDAD * e.cantidad / mr.tropas.tropa(e.tropa).unidades).sum()
+        self.escuadras_de_guarnicion(plaza).into_iter().map(|e| militar::liderazgo::coste(&mr, e.tropa) * base::UNIDAD * e.cantidad / mr.tropas.tropa(e.tropa).unidades).sum()
     }
 
     /// Lo que comen en un minuto la población y la guarnición de la plaza (en ese orden), por recurso, para las reservas de comida: de cada uno, lo más entre su previsión y lo
@@ -257,6 +258,8 @@ impl Nucleo {
         let valor_guarnicion = self.valor_guarnicion(id);
         let campamentos = self.descontentos_de(id).count() as u32;
         let cupo_para_recuperar = self.cupo_para_recuperar(id, nivel_faccion);
+        let importado: Vec<(Recurso, Mil)> = self.estado.reglas.economia.datos.poblacion.bienes.iter().map(|b| (b.recurso, self.importado_24h(id, b.recurso, t))).collect();
+        let importado_24h = |recurso: Recurso| importado.iter().find(|i| i.0 == recurso).map_or(0, |i| i.1);
         // La mejor fertilidad de su zona real: la comparten todas sus Granjas.
         let fertilidad = self.fertilidad_de_zona(id)?;
         let mut a = self.estado.asentamientos.remove(&id)?;
@@ -309,6 +312,7 @@ impl Nucleo {
                 valor_guarnicion,
                 campamentos,
                 cupo_para_recuperar,
+                importado_24h: &importado_24h,
             };
             let r = f(&mut a.economia, &mut x);
             (r, (fuentes.contado, fuentes.agotados, fuentes.regenerados))
@@ -671,6 +675,7 @@ impl Nucleo {
         | Comando::AlternarReceta { asentamiento, .. }
         | Comando::PausarConsumo { asentamiento, .. }
         | Comando::ElegirPoliticaAlimentaria { asentamiento, .. }
+        | Comando::CelebrarFiesta { asentamiento, .. }
         | Comando::CalibrarReserva { asentamiento, .. }
         | Comando::SolicitarAscenso { asentamiento }
         | Comando::ActivarPolitica { asentamiento, .. }) = &p.comando
@@ -770,8 +775,8 @@ impl Nucleo {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
                 eco.elegir_receta(&datos, *edificio, *insumo).map_err(|e| match e {
                     ErrorReceta::NoExiste => rechazo_obra(ErrorObra::NoExiste),
-                    ErrorReceta::NoSeElige => rechazo(rechazos::RECETA_NO_SE_ELIGE, format!("ed-{edificio} no elige receta: solo la bodega y la prensa")),
-                    ErrorReceta::Desconocida => rechazo(rechazos::RECETA_DESCONOCIDA, format!("ed-{edificio} no tiene ninguna receta con ese insumo")),
+                    ErrorReceta::NoSeElige => rechazo(rechazos::RECETA_NO_SE_ELIGE, format!("ed-{edificio} no elige receta: solo los talleres con varias recetas")),
+                    ErrorReceta::Desconocida => rechazo(rechazos::RECETA_DESCONOCIDA, format!("ed-{edificio} no tiene ninguna receta que produzca eso")),
                     ErrorReceta::TopePorPlaza => rechazo(rechazos::RECETA_TOPE_POR_PLAZA, "la plaza ya trabaja tantas recetas distintas de ese edificio como permite su nivel".into()),
                     ErrorReceta::SinCambios => sin_cambios(),
                 })?;
@@ -796,6 +801,15 @@ impl Nucleo {
                     Ok(true) => {}
                 }
                 self.emitir_propio(t, "consumo.pausado", vec![id], vec![("recurso", recurso_a_u8(*recurso) as i64), ("pausado", *pausado as i64)]);
+            }
+            Comando::CelebrarFiesta { fiesta, .. } => {
+                match self.estado.asentamientos.get_mut(&id).expect("existe").economia.celebrar_fiesta(&datos, t, *fiesta) {
+                    Err(ErrorFiesta::NivelInsuficiente) => return Err(rechazo(rechazos::FIESTA_NIVEL_INSUFICIENTE, format!("el nivel de la plaza no alcanza para un {}", fiesta.nombre()))),
+                    Err(ErrorFiesta::EnCurso) => return Err(rechazo(rechazos::FIESTA_EN_CURSO, "ya hay una fiesta en curso: una a la vez".into())),
+                    Err(ErrorFiesta::EnDescanso) => return Err(rechazo(rechazos::FIESTA_EN_DESCANSO, "la plaza descansa de su última fiesta".into())),
+                    Err(ErrorFiesta::SinBienes) => return Err(rechazo(rechazos::FIESTA_SIN_BIENES, format!("faltan oro o bienes para un {}", fiesta.nombre()))),
+                    Ok(()) => {}
+                }
             }
             Comando::ElegirPoliticaAlimentaria { politica, .. } => {
                 match self.estado.asentamientos.get_mut(&id).expect("existe").economia.elegir_politica_alimentaria(&datos, t, *politica) {

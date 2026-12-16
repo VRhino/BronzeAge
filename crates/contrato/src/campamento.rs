@@ -18,7 +18,6 @@ cambio_parcial!(CampamentoMercenarios, siempre: [version], campos: [
     repone_en_ms,
     contadores_mercado,
     presentes_ids,
-    prestamos_ids,
     tropas_ofrecidas,
     cupo_diario,
     planta,

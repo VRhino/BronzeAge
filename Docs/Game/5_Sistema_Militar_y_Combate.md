@@ -103,7 +103,7 @@ Catálogo en `TROPAS_RECLUTABLES`. Terminología (Doc 0): son tres conceptos y l
 
 El roster no se organiza por Tier abstracto: cada tropa se recluta en Centro Urbano, Barracón, Galería de tiro o Caballerizas, según el NIVEL INTERNO del edificio (1-3, ver Doc 4.2.1; Centro Urbano no tiene niveles), con la tecnología adoptada por la Facción (Doc 6) y pagando el equipo correspondiente, fabricado en Armería, Carpintería o comprado (caballos). "Costo" en las tablas de abajo es POR SOLDADO — el costo real de reclutar es ese valor × "Unidades". Cada tropa tiene además un `poderBase` (placeholder) que usan las batallas que se resuelven con números (5.2.5). "Asent." es el nivel de asentamiento que hace falta de verdad: el mayor entre el del edificio y el del equipo.
 
-**Coste de oro por reclutar** (`typescript-final:Consideraciones/Economia_Del_Oro_Definicion.md`): además del equipo, reclutar cuesta **oro por soldado según el escalón de la tropa** (`RECLUTAMIENTO_ORO_POR_ESCALON` en `constants.ts`, PLACEHOLDER 1/2/4/7/11 para escalones 1-5 — curva que sube más deprisa que el poder, igual criterio que `LIDERAZGO.costePorEscalon`), más **5 de oro por caballo** en la caballería y los carros. **Única excepción: las tropas del Centro Urbano** (milicia de lanceros, leñadores, granjeros y mineros), que no pagan oro: la defensa mínima no depende del tesoro. Todo lo demás cuesta oro, escalón 1 incluido. Reponer bajas vuelve a pagar oro por los soldados repuestos. `factorCostoReclutamiento` ("Leva Forzosa", Doc 4.4) toca **solo el equipo, no el oro** — no se conscribe moneda. Regla de motor uniforme: se cobra igual a NPC y jugador.
+**Coste de oro por reclutar** (`typescript-final:Consideraciones/Economia_Del_Oro_Definicion.md`): además del equipo, reclutar cuesta **oro por soldado según la banda de la tropa** (desde el 2026-12-16, decisión del autor: cada tropa cae en una de cinco bandas de reposición, `RECLUTAMIENTO_ORO_POR_BANDA`; antes iba por escalón, `RECLUTAMIENTO_ORO_POR_ESCALON`; ver Mechanics/Heroe_Y_Tropa §12.1), más **5 de oro por caballo** en la caballería y los carros. **Única excepción: las tropas del Centro Urbano** (milicia de lanceros, leñadores, granjeros y mineros), que no pagan oro en una plaza: la defensa mínima no depende del tesoro. En un campamento de mercenarios las levas cuestan 1 de oro por soldado. Además, la guarnición de una plaza cobra un **sueldo** diario en oro, una cuarta parte del precio de reclutar de la banda de cada soldado (Mechanics/Heroe_Y_Tropa §7). Todo lo demás cuesta oro, escalón 1 incluido. Reponer bajas vuelve a pagar oro por los soldados repuestos. `factorCostoReclutamiento` ("Leva Forzosa", Doc 4.4) toca **solo el equipo, no el oro** — no se conscribe moneda. Regla de motor uniforme: se cobra igual a NPC y jugador.
 
 **Centro Urbano (defensa mínima, sin edificio dedicado):**
 
@@ -114,41 +114,41 @@ El roster no se organiza por Tier abstracto: cada tropa se recluta en Centro Urb
 | Granjeros | `leva_comunal` (I) | nada (sus herramientas) | 1 | 1 | 30 | 30 | 1 |
 | Mineros | `leva_comunal` (I) | 1 Piedra (su pico), sin oro | 1 | 1 | 30 | 30 | 1 |
 
-Leñadores, granjeros y mineros son muy malos en combate y muy desorganizados: en la batalla no forman (Unity). Los mineros entran también en la tropa prestada del campamento de mercenarios y son la guarnición de serie de los pueblos extractores (4.2.2).
+Leñadores, granjeros y mineros son muy malos en combate y muy desorganizados: en la batalla no forman (Unity). Los mineros son una de las tres levas con las que nace el héroe y son la guarnición de serie de los pueblos extractores (4.2.2).
 
 **Barracón (cuerpo a cuerpo):**
 
 | Nivel | Tropa | Tecnología (Era) | Costo (por soldado) | Escalón | poderBase | Unidades | Velocidad | Asent. |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Lanceros con escudo de mimbre | `escudos_ligeros` (I) | 1 Arma de Madera | 2 | 3 | 25 | 30 | 2 |
-| 1 | Espadachines de espada corta de cobre | `armamento_palacial` (I) | 1 Arma de Cobre + 1 Armadura Básica | 2 | 4 | 20 | 24 | 2 |
-| 2 | Hacheros ligeros | `armamento_palacial` (I) | 1 Arma de Bronce + 1 Armadura Básica | 3 | 7 | 18 | 24 | 2 |
+| 1 | Hacheros ligeros | `metalurgia_cobre` (I) | 1 Arma de Cobre | 2 | 2 | 18 | 24 | 1 |
+| 2 | Lanceros con escudo de mimbre | `escudos_ligeros` (I) | 1 Arma de Madera + 1 Armadura Básica | 2 | 3 | 25 | 30 | 2 |
+| 2 | Espadachines de espada corta de cobre | `armamento_palacial` (I) | 1 Arma de Cobre + 1 Armadura Básica | 2 | 4 | 20 | 24 | 2 |
 | 2 | Espadachines con espadas y escudos de bronce | `aleacion_bronce` (I) | 2 Arma de Bronce + 1 Armadura Intermedia | 3 | 9 | 18 | 24 | 2 |
 | 2 | Hacheros armados (armadura media) | `aleacion_bronce` (I) | 1 Arma de Bronce + 1 Armadura Intermedia | 3 | 12 | 15 | 18 | 2 |
 | 2 | Guerreros filisteos (Peleset) | `forja_hierro_temprana` (II) | 1 Arma de Hierro + 1 Armadura Intermedia | 3 | 9 | 18 | 24 | 2 |
-| 2 | Shardana | `bronce_calidad_militar` (II) | 1 Arma de Bronce de Calidad + 1 Armadura Básica | 4 | 15 | 15 | 24 | 3 |
-| 2 | Hoplitas ciudadanos | `ciudadania_militar` (III) | 1 Arma de Hierro + 1 Armadura de Bronce | 3 | 10 | 18 | 24 | 3 |
+| 2 | Shardana | `bronce_calidad_militar` (II) | 1 Arma de Bronce de Calidad + 1 Armadura de Bronce | 4 | 15 | 15 | 24 | 3 |
+| 2 | Hoplitas ciudadanos | `ciudadania_militar` (III) | 2 Arma de Hierro + 1 Armadura de Bronce | 3 | 10 | 18 | 24 | 3 |
 | 2 | Epílektoi | `infanteria_profesional` (IV) | 1 Arma de Hierro de Calidad + 1 Armadura de Bronce | 3 | 10 | 18 | 24 | 4 |
 | 2 | Falangitas (sarisa) | `falange_sarisa` (V) | 1 Arma de Hierro de Calidad + 1 Armadura Intermedia | 4 | 14 | 32 | 18 | 4 |
 | 3 | Lanceros pesados micénicos (escudos grandes) | `panoplia_bronce` (II) | 2 Arma de Bronce + 1 Armadura de Bronce | 4 | 14 | 15 | 18 | 3 |
-| 3 | Hequetai (guardia de bronce) | `panoplia_bronce` (II) | 1 Arma de Bronce de Calidad + 1 Armadura de Bronce | 5 | 17 | 18 | 18 | 3 |
+| 3 | Hequetai (guardia de bronce) | `panoplia_bronce` (II) | 1 Arma de Bronce de Calidad + 1 Armadura de Bronce de Calidad | 5 | 17 | 18 | 18 | 3 |
 | 3 | Espartiatas | `falange_hoplita` (III) | 1 Arma de Hierro de Calidad + 1 Armadura de Bronce de Calidad | 4 | 17 | 16 | 18 | 4 |
-| 3 | Inmortales | `infanteria_profesional` (IV) | 1 Arma de Hierro de Calidad + 1 Arma de Bronce + 1 Armadura Intermedia | 5 | 15 | 15 | 24 | 4 |
+| 3 | Inmortales | `infanteria_profesional` (IV) | 1 Arma de Hierro de Calidad + 1 Arma de Bronce + 1 Armadura de Bronce | 5 | 15 | 15 | 24 | 4 |
 | 3 | Hipaspistas | `cuerpo_hipaspistas` (V) | 1 Arma de Hierro de Calidad + 1 Armadura de Bronce de Calidad | 5 | 17 | 20 | 24 | 4 |
 
 **Galería de tiro (a distancia):**
 
 | Nivel | Tropa | Tecnología (Era) | Costo (por soldado) | Escalón | poderBase | Unidades | Velocidad | Asent. |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Honderos (escaramuzadores) | `hostigamiento_tribal` (I) | 1 Arma de Madera | 2 | 5 | 20 | 30 | 2 |
+| 1 | Honderos (escaramuzadores) | `hostigamiento_tribal` (I) | 1 Arma de Madera | 2 | 5 | 20 | 30 | 1 |
 | 2 | Escaramuzadores con jabalina | `hostigamiento_tribal` (I) | 1 Arma de Cobre + 1 Armadura Básica | 3 | 8 | 20 | 30 | 2 |
 | 2 | Arqueros | `arqueria_palacial` (I) | 1 Arma de Bronce + 1 Armadura Intermedia | 3 | 9 | 20 | 24 | 2 |
-| 2 | Peltastas | `pantalla_escaramuzadores` (III) | 2 Arma de Hierro (jabalinas), sin armadura | 3 | 9 | 20 | 30 | 2 |
+| 2 | Peltastas | `pantalla_escaramuzadores` (III) | 2 Arma de Hierro (jabalinas) + 1 Armadura de Bronce | 3 | 9 | 20 | 30 | 2 |
 | 2 | Honderos rodios | `pantalla_escaramuzadores` (III) | 1 Arma de Hierro + 1 Armadura Básica | 3 | 9 | 20 | 30 | 2 |
 | 3 | Arqueros con arco compuesto | `arco_compuesto` (II) | 3 Arma de Bronce + 2 Armadura Intermedia | 5 | 15 | 20 | 18 | 3 |
-| 3 | Arqueros escitas | `arqueria_especializada` (III) | 1 Arma de Hierro + 1 Armadura Básica | 5 | 17 | 20 | 24 | 3 |
-| 3 | Peltastas de Ifícrates | `hostigadores_profesionales` (IV) | 2 Arma de Hierro de Calidad + 1 Armadura Básica | 4 | 14 | 20 | 30 | 4 |
-| 3 | Agrianos | `reforma_macedonica` (V) | 2 Arma de Hierro de Calidad + 1 Armadura Básica | 5 | 17 | 20 | 30 | 4 |
+| 3 | Arqueros escitas | `arqueria_especializada` (III) | 1 Arma de Hierro de Calidad + 1 Armadura de Bronce de Calidad | 5 | 17 | 20 | 24 | 3 |
+| 3 | Peltastas de Ifícrates | `hostigadores_profesionales` (IV) | 1 Arma de Hierro de Calidad + 1 Arma de Hierro + 1 Armadura de Bronce | 4 | 14 | 20 | 30 | 4 |
+| 3 | Agrianos | `reforma_macedonica` (V) | 2 Arma de Hierro de Calidad + 1 Armadura de Bronce | 5 | 17 | 20 | 30 | 4 |
 
 **Caballerizas (caballería y carros):**
 
@@ -156,12 +156,12 @@ Leñadores, granjeros y mineros son muy malos en combate y muy desorganizados: e
 |---|---|---|---|---|---|---|---|---|
 | 1 | Exploradores a caballo | `cria_caballar` (I) | 1 Arma de Cobre + 1 caballo | 2 | 3 | 20 | 84 | 2 |
 | 1 | Jinetes asirios | `equitacion_militar` (II) | 1 Arma de Hierro + 1 caballo | 2 | 5 | 20 | 84 | 2 |
-| 2 | Carros de guerra | `carros_guerra` (I) | 1 Carro de Guerra + 2 caballos + 1 Arma de Bronce | 4 | 13 | 15 | 30 | 3 |
+| 2 | Carros de guerra | `carros_guerra` (I) | 1 Carro de Guerra + 2 caballos + 1 Arma de Bronce + 1 Armadura de Bronce | 4 | 13 | 15 | 30 | 3 |
 | 2 | Jinetes escitas | `caballeria_organizada` (III) | 1 Arma de Bronce + 1 Armadura Básica + 1 caballo | 3 | 8 | 20 | 84 | 2 |
-| 2 | Caballería asiria | `caballeria_organizada` (III) | 1 Arma de Hierro + 1 Armadura de Bronce + 1 caballo | 3 | 10 | 18 | 84 | 3 |
+| 2 | Caballería asiria | `caballeria_organizada` (III) | 2 Arma de Hierro + 1 Armadura de Bronce + 1 caballo | 3 | 10 | 18 | 84 | 3 |
 | 2 | Pródromos | `formacion_cuna` (V) | 1 Arma de Hierro + 1 caballo | 3 | 9 | 18 | 84 | 2 |
-| 3 | Caballería tesalia | `carga_caballeria` (IV) | 1 Arma de Hierro de Calidad + 1 Armadura Intermedia + 1 caballo | 4 | 14 | 15 | 84 | 4 |
-| 3 | Caballería noble persa | `carga_caballeria` (IV) | 2 Arma de Hierro + 1 Armadura de Bronce + 1 caballo | 4 | 17 | 16 | 84 | 3 |
+| 3 | Caballería tesalia | `carga_caballeria` (IV) | 1 Arma de Hierro de Calidad + 1 Armadura de Bronce + 1 caballo | 4 | 14 | 15 | 84 | 4 |
+| 3 | Caballería noble persa | `carga_caballeria` (IV) | 1 Arma de Hierro de Calidad + 1 Arma de Hierro + 1 Armadura de Bronce de Calidad + 1 caballo | 4 | 17 | 16 | 84 | 3 |
 | 3 | Compañeros (hetairoi) | `companeros_reales` (V) | 1 Arma de Hierro de Calidad + 1 Armadura de Bronce de Calidad + 1 caballo | 5 | 17 | 16 | 84 | 4 |
 
 Los exploradores a caballo son caballería de exploración, floja en combate. Una tropa puede depender de una tecnología y su arma de otra (los escaramuzadores esperan al Arma de Cobre de `metalurgia_cobre`, los jinetes asirios al Arma de Hierro de `forja_hierro_temprana`): es el patrón normal de las cuatro puertas. Las tropas de las Eras IV y V (desde el 2026-11-12) se reclutan en los mismos tres edificios, sin niveles nuevos; casi todas piden el Arma de Hierro de Calidad, que llega con la Fundición 3 y por eso con el asentamiento de nivel 4 (Doc 4).
@@ -185,10 +185,10 @@ Los exploradores a caballo son caballería de exploración, floja en combate. Un
 |---|---|
 | Reclutar un escuadrón **NUEVO** | Residir en el asentamiento **y** estar en él, y no tener ya un escuadrón de esa tropa en ninguna parte. **Desde el 2026-11-10** también un ciudadano de la Facción de la plaza que no reside en ella, dentro y sin veto: el escuadrón nuevo se va a la columna con la que entró (tiene que haber entrado con una y caber en su Liderazgo), lo paga la plaza y come de los víveres de la columna. El Gobernador o un General pueden cerrarlo a los ciudadanos (asunto militar): entonces solo reponen |
 | **Reponer** un escuadrón que ya tienes | Estar donde está el escuadrón (en tu campamento o en tu columna), dentro de una plaza **de tu Facción** que lo permita (sin veto). Gasta población y almacén de esa plaza, autolimitado por la reserva de trigo |
-| **Reponer a distancia** una escuadra propia **cedida** (en la guarnición de una plaza de visita, de un pueblo, de una aldea o de una avanzada, o de escolta de una caravana) | Desde donde esté el héroe, sin ir hasta ella. Paga de su almacén personal y toma la población de su residencia, como reclutar allí. No vale para la tropa prestada ni para la guarnición de su propia base (esa se repone reclutando allí) |
+| **Reponer a distancia** una escuadra propia **cedida** (en la guarnición de una plaza de visita, de un pueblo, de una aldea o de una avanzada, o de escolta de una caravana) | Desde donde esté el héroe, sin ir hasta ella. Paga de su almacén personal y toma la población de su residencia, como reclutar allí. No vale para la guarnición de su propia base (esa se repone reclutando allí) |
 | **Mover** escuadrones propios | Donde estén |
 
-**Reclutar en un campamento de mercenarios** (2026-10-02, Doc 1.9b; `reclutarEnCampamento`): el héroe tiene que residir en él. Solo se ofrecen las tropas de los **edificios del campamento** (barracón, galería de tiro o caballeriza, al nivel que fija `MERCENARIOS.nivelEdificios`; no la leva del Centro Urbano) cuya **tecnología desbloquee el campamento** (Doc 6.5b). Cuesta **solo oro** y **población del campamento**, sin equipo fabricado ni reserva de trigo: precio por soldado = oro de su escalón + caballos + el equipo a `MERCENARIOS.valorEquipoEnOro` la unidad → **×1,5** del campamento → recargo por reputación (Doc 2.7) → **×0,6** si la Facción no tiene asentamientos. Un escuadrón por tropa en toda la partida (arriba): si ya lo tiene, repone hasta el tope y solo cobra lo que falta; un escuadrón que va en una columna se repone con la columna a la puerta. Paga el residente con su almacén personal (Doc 2.5) o, siendo el Líder de una columna a la puerta, con el oro del carro. El escuadrón nuevo nace en su campamento, **salvo que su héroe sea el Líder de una columna a la puerta y le quede Liderazgo** (Doc 5.11, contando lo que ya lleva fuera del campamento): entonces se une a la columna, para no obligarle a entrar y volver a salir. Reponer un escuadrón que ya tiene no lo mueve. La población del campamento (tope = viviendas × `poblacionPorVivienda`, recupera `poblacionPorHora`) se calcula al mirar, no por tick.
+**Reclutar en un campamento de mercenarios** (2026-10-02, Doc 1.9b; `reclutarEnCampamento`): el héroe tiene que residir en él. Solo se ofrecen las tropas de los **edificios del campamento** (barracón, galería de tiro o caballeriza, al nivel que fija `MERCENARIOS.nivelEdificios`) y, siempre, las tres levas del escalón 1 (leñadores, granjeros y mineros, a 1 de oro por soldado: el héroe nace con ellas y las repone aquí; la milicia de lanceros no se recluta aquí), cuya **tecnología desbloquee el campamento** (Doc 6.5b). Cuesta **solo oro** y **población del campamento**, sin equipo fabricado ni reserva de trigo: precio por soldado = oro de su banda (Doc 5.8, arriba) + caballos + el equipo a `MERCENARIOS.valorEquipoEnOro` la unidad → **×1,5** del campamento → recargo por reputación (Doc 2.7) → **×0,6** si la Facción no tiene asentamientos. Un escuadrón por tropa en toda la partida (arriba): si ya lo tiene, repone hasta el tope y solo cobra lo que falta; un escuadrón que va en una columna se repone con la columna a la puerta. Paga el residente con su almacén personal (Doc 2.5) o, siendo el Líder de una columna a la puerta, con el oro del carro. El escuadrón nuevo nace en su campamento, **salvo que su héroe sea el Líder de una columna a la puerta y le quede Liderazgo** (Doc 5.11, contando lo que ya lleva fuera del campamento): entonces se une a la columna, para no obligarle a entrar y volver a salir. Reponer un escuadrón que ya tiene no lo mueve. La población del campamento (tope = viviendas × `poblacionPorVivienda` + `poblacionPorHeroe` por héroe residente, recupera `poblacionPorHora`: 30 por hora) se calcula al mirar, no por tick.
 
 Consolidar una plaza —reclutar escuadrones nuevos para su campamento, asignar guarnición, ejercer cargos, recaudación al 100%— exige residir en ella, es decir, trasladar allí el campamento (`cambiarResidencia`, Doc 2.5).
 
@@ -363,7 +363,7 @@ Eso permite **plantarse frente a una ciudad enemiga sin atacarla.** Bloquear, si
 
 El asedio es **una sola batalla**, cuando se ordena. Un ejército acampado junto a una plaza no la muele a asaltos tick tras tick.
 
-**No todo ataque a una plaza viene de fuera.** Una plaza con el orden público en el fondo puede sufrir el **levantamiento** de sus propios rebeldes (Doc 4.7.5): la defienden de oficio su guarnición (también la prestada) y los héroes que están dentro y se unen, y su muralla no cuenta. Si ganan los rebeldes la plaza queda **tomada** (Doc 4.7.6): sigue siendo de su dueño, que ya no puede administrarla, hasta que la retome con «Recuperar» o un enemigo la conquiste.
+**No todo ataque a una plaza viene de fuera.** Una plaza con el orden público en el fondo puede sufrir el **levantamiento** de sus propios rebeldes (Doc 4.7.5): la defienden de oficio su guarnición y los héroes que están dentro y se unen, y su muralla no cuenta. Si ganan los rebeldes la plaza queda **tomada** (Doc 4.7.6): sigue siendo de su dueño, que ya no puede administrarla, hasta que la retome con «Recuperar» o un enemigo la conquiste.
 
 Si el asedio **resiste**, el ejército se queda acampado fuera con sus escuadrones. Si **conquista**, se aplica 5.15.5: la plaza queda **sin guarnición** y el ejército conquistador sigue siendo una columna fuera; sus héroes pueden trasladar allí su campamento y asignar guarnición. Ver 5.12.9.
 
@@ -493,6 +493,7 @@ Diseño en `typescript-final:Consideraciones/Ocupacion_Post_Conquista_Definicion
 
 1. **La plaza queda sin guarnición** (5.15.5): los escuadrones de los antiguos residentes, guarnición incluida, quedan a 0 unidades y se van con el campamento de su héroe; no hay captura. El ejército conquistador sigue siendo una columna fuera.
 2. **Saqueo determinista** (sin azar): `pesants`, `artesanos` y `nobleza` pierden `OCUPACION.fraccionSaqueoPoblacion`; una fracción `OCUPACION.fraccionEdificiosDanados` de los edificios activos —por orden de id, **exentos Centro Urbano y al menos una Granja y una Leñera**— pasan a la cola marcados `danado` (un Almacén o Granero dañado deja de aportar capacidad hasta reconstruirse, y lo guardado que ya no cabe se pierde; un Molino dañado pierde su buey); cada recinto de muralla completo pierde `OCUPACION.fraccionDanoMuralla` de su `avance` (la muralla no cae: deja de dar el multiplicador defensivo pleno, el cupo y el requisito del nivel 4 hasta repararse sola por la vía normal de obra, a costa del nuevo dueño; un recinto en obra o en mejora no recibe daño).
+2b. **Saqueo del oro** (desde el 2026-12-16, decisión del autor; Mechanics/Combate §8.1): antes de dañar nada, el atacante que conquista —o que solo toma la **bandera del Tesoro**, una bandera opcional del asedio— se lleva el 30 % del oro **no protegido** de la plaza (el Tesoro protege el 10, 20 o 30 % de su capacidad según su nivel, Doc 4.2.1). El oro no va en carros: llega directo, a partes iguales, a la plaza de residencia de cada héroe atacante que la tenga; quien no reside en una plaza no cuenta en el reparto (lo que no cabe se pierde). Tras un saqueo que se llevó oro, la plaza no se vuelve a saquear de oro durante 24 horas.
 3. `medidorMantenimiento` a 100 y arrancan la **protección** (`Asentamiento.protegidaHasta`, `OCUPACION.proteccionMinutos`: un día de mundo) y la **ventana de ocupación** (`Asentamiento.ocupacionHasta`, `OCUPACION.duracionMinutos`, mismo orden que el período de gracia de fundación).
 4. **Las decisiones del gobierno derrotado caen con él** (decidido el 2026-10-02): se cancelan sus políticas activas, la reserva manual del Tesorero, la pausa de la auto-construcción y las recetas paradas. El nuevo dueño no hereda decisiones de quien ya no manda.
 
@@ -592,7 +593,7 @@ La capacidad de los víveres **no es un número elegido, es una consecuencia**. 
 
 > **Un jugador solo, con sus víveres, tiene que poder recorrer al menos un cuarto del mapa ida y vuelta con la comida que lleva.**
 
-Sobre el mapa de 2.667×2.000 eso son unas 1.333 unidades de recorrido, 44 minutos a velocidad ligera (30). La tropa prestada completa de un campamento (85 soldados, Doc 1.9b) más su héroe comen en marcha `(85 × 0.015 + 0.05) × 0.5 ≈ 0,66` por minuto: unos 29 en ese trayecto. Los **35** de víveres por héroe (la ración, el consumo por participante y la capacidad bajaron a la décima parte el 2026-12-05) llegan por poco a lo que exige la regla (a recalibrar con batch).
+Sobre el mapa de 2.667×2.000 eso son unas 1.333 unidades de recorrido, 44 minutos a velocidad ligera (30). Una columna de 85 soldados más su héroe comen en marcha `(85 × 0.015 + 0.05) × 0.5 ≈ 0,66` por minuto: unos 29 en ese trayecto. Los **35** de víveres por héroe (la ración, el consumo por participante y la capacidad bajaron a la décima parte el 2026-12-05) llegan por poco a lo que exige la regla (a recalibrar con batch).
 
 Como la autonomía se mide en **ticks** y no en distancia, **la velocidad pasa a ser también un atributo logístico**: un ejército rápido cubre más mapa con la misma comida. Un ejército pesado tiene la mitad de alcance con el mismo carro — y por eso necesita caravanas.
 

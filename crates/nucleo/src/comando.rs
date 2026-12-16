@@ -13,6 +13,7 @@ use crate::codec_militar::{controlador_a_u8, controlador_de_u8, hueco_a_u8, huec
 use crate::estado_militar::{Aspecto, Relacion};
 pub use crate::memoria::{OrigenIntel, TipoInformeRegion, TipoRumor};
 use crate::memoria::{tipo_informe_region_leer, tipo_rumor_leer};
+use asentamiento::orden::Fiesta;
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::{Cargo, Recurso, Tipo};
@@ -137,8 +138,8 @@ pub enum Comando {
     MejorarEdificio { asentamiento: u64, edificio: u32 },
     /// Compra el buey de un molino (tanda 69 §10): cobra el precio del buey de una caravana del almacén de la plaza y el molino produce el doble.
     AsignarBuey { asentamiento: u64, edificio: u32 },
-    /// Elige la receta activa de una bodega o una prensa por su insumo (2026-11-09): cada una trabaja una sola, dentro del tope de recetas
-    /// distintas de la plaza (`TALLERES_DE_UNA_RECETA`).
+    /// Elige la receta activa de un taller con varias recetas (`Tipo::de_una_receta`), por el recurso que produce (`insumo` es el nombre de la orden): cada uno trabaja una sola;
+    /// la bodega y la prensa, además, dentro del tope de recetas distintas de la plaza (`TALLERES_DE_UNA_RECETA`, 2026-11-09).
     ElegirReceta { asentamiento: u64, edificio: u32, insumo: Recurso },
     /// Pausa o reanuda la auto-construcción (solo la detección de necesidades nuevas).
     AlternarAutoConstruccion { asentamiento: u64, pausada: bool },
@@ -149,6 +150,9 @@ pub enum Comando {
     PausarConsumo { asentamiento: u64, recurso: Recurso, pausado: bool },
     /// Elige la política alimentaria de la plaza (Economia_Construccion §9.2). Tras cada cambio hay que esperar el enfriamiento; la misma política es `SinCambios`. El Gobernador o el Tesorero.
     ElegirPoliticaAlimentaria { asentamiento: u64, politica: PoliticaAlimentaria },
+    /// Celebra una fiesta en la plaza (Orden_Publico §11; código extendido 206, subcódigo 65; orden 257 del contrato): cobra su coste de una vez y suma al orden `duracion`.
+    /// Una a la vez, con descanso después. El Gobernador o el Tesorero.
+    CelebrarFiesta { asentamiento: u64, fiesta: Fiesta },
     /// Reserva manual del Tesorero para un recurso (milésimas; se recorta al máximo).
     CalibrarReserva { asentamiento: u64, recurso: Recurso, valor: Mil },
     /// Pide la subida al nivel siguiente (obra de ascenso).
@@ -228,8 +232,8 @@ pub enum Comando {
     /// Llena los víveres del héroe (los de su columna, si va en una), gratis y sin gastar el stock del mercado.
     RepostarEnCampamento { heroe: u64, campamento: u32 },
     // ── Andamiaje de administración, provisional hasta el sistema político (residencia, ciudadanía y almacén personal) y el de columnas. ──
-    /// Fija (o quita, con `None`) la residencia del héroe: una plaza o un campamento. Al mudarse suelta la guarnición y se retira la tropa
-    /// prestada de otro campamento. Solo administración; lo sustituirán `cambiarResidencia`, `residirEnCampamento` y la fundación.
+    /// Fija (o quita, con `None`) la residencia del héroe: una plaza o un campamento. Al mudarse suelta la guarnición.
+    /// Solo administración; lo sustituirán `cambiarResidencia`, `residirEnCampamento` y la fundación.
     FijarResidencia { heroe: u64, residencia: Option<Residencia> },
     /// Añade al almacén personal de un héroe con residencia. Solo administración; lo sustituirá `guardarEnAlmacenPersonal` con las columnas.
     DarAlmacenPersonal { heroe: u64, recurso: Recurso, cantidad: Mil },
@@ -271,10 +275,6 @@ pub enum Comando {
     /// Recluta tropa en el campamento donde reside el héroe, con el oro de su almacén personal o el de su columna. `creadas` lleva el id de la
     /// escuadra si es nueva.
     ReclutarEnCampamento { heroe: u64, tropa: Tropa, pagar_con: PagarCon },
-    /// Pide prestada tropa de leva comunal en el campamento donde reside el héroe (gratis). `creadas` lleva los ids de las escuadras.
-    PedirPrestamo { heroe: u64, tropas: Vec<Tropa> },
-    /// Repone gratis la tropa prestada que está en el campamento o en una columna a su puerta.
-    ReponerPrestamo { heroe: u64 },
     /// Guarda un loadout (nuevo si `loadout` es `None`) o reescribe uno. `creadas` lleva el id del nuevo.
     GuardarLoadout { heroe: u64, loadout: Option<u64>, nombre: String, escuadras: Vec<u64>, activo: Option<bool> },
     BorrarLoadout { heroe: u64, loadout: u64 },
@@ -882,8 +882,6 @@ impl Comando {
             Comando::Conectarse { .. } | Comando::CancelarConvocatoria { .. } => CuentaDelHeroeAunqueFuera,
             Comando::ReclutarTropa { .. }
             | Comando::ReclutarEnCampamento { .. }
-            | Comando::PedirPrestamo { .. }
-            | Comando::ReponerPrestamo { .. }
             | Comando::GuardarLoadout { .. }
             | Comando::BorrarLoadout { .. }
             | Comando::RepartirPuntos { .. }
@@ -1054,7 +1052,8 @@ impl Comando {
             | Comando::AlternarReabastecerAliados { .. }
             | Comando::ConfigurarForja { .. }
             | Comando::PausarConsumo { .. }
-            | Comando::ElegirPoliticaAlimentaria { .. } => Cargo(GOBERNADOR_O_TESORERO),
+            | Comando::ElegirPoliticaAlimentaria { .. }
+            | Comando::CelebrarFiesta { .. } => Cargo(GOBERNADOR_O_TESORERO),
             Comando::CerrarReclutamientoACiudadanos { .. } => Cargo(GOBERNADOR_O_GENERAL),
             Comando::EncargarCaravana { .. } | Comando::CambiarEncargo { .. } | Comando::CancelarEncargo { .. } | Comando::DetenerEncargo { .. } | Comando::TomarOrdenADistancia { .. } => Cargo(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
             Comando::LlamarCaravanaACasa { .. } => CargoDondeSea(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
@@ -1113,7 +1112,6 @@ impl Comando {
             Comando::CrearHeroe { .. } => Heroe,
             Comando::ReclutarTropa { .. }
             | Comando::ReclutarEnCampamento { .. }
-            | Comando::PedirPrestamo { .. }
             | Comando::DarEscuadra { .. }
             | Comando::ElegirPremioDeTropa { .. } => Escuadra,
             Comando::GuardarLoadout { .. } => Loadout,
@@ -1322,6 +1320,7 @@ impl Comando {
             | Comando::AlternarReceta { asentamiento, .. }
             | Comando::PausarConsumo { asentamiento, .. }
             | Comando::ElegirPoliticaAlimentaria { asentamiento, .. }
+            | Comando::CelebrarFiesta { asentamiento, .. }
             | Comando::CalibrarReserva { asentamiento, .. }
             | Comando::SolicitarAscenso { asentamiento }
             | Comando::ActivarPolitica { asentamiento, .. }
@@ -1375,8 +1374,6 @@ impl Comando {
             | Comando::FijarResidencia { heroe, .. }
             | Comando::DarAlmacenPersonal { heroe, .. }
             | Comando::ReclutarEnCampamento { heroe, .. }
-            | Comando::PedirPrestamo { heroe, .. }
-            | Comando::ReponerPrestamo { heroe }
             | Comando::GuardarLoadout { heroe, .. }
             | Comando::BorrarLoadout { heroe, .. }
             | Comando::RepartirPuntos { heroe, .. }
@@ -2078,16 +2075,6 @@ impl Peticion {
                 w.u8(tropa_a_u8(*tropa));
                 w.u8(*pagar_con as u8);
             }
-            Comando::PedirPrestamo { heroe, tropas } => {
-                w.u8(52);
-                w.u64(*heroe);
-                w.u64(tropas.len() as u64);
-                tropas.iter().for_each(|&t| w.u8(tropa_a_u8(t)));
-            }
-            Comando::ReponerPrestamo { heroe } => {
-                w.u8(53);
-                w.u64(*heroe);
-            }
             Comando::GuardarLoadout { heroe, loadout, nombre, escuadras, activo } => {
                 w.u8(54);
                 w.u64(*heroe);
@@ -2680,6 +2667,12 @@ impl Peticion {
                 w.u64(*asentamiento);
                 w.u8(*politica as u8);
             }
+            Comando::CelebrarFiesta { asentamiento, fiesta } => {
+                w.u8(EXTENDIDO);
+                w.u8(65);
+                w.u64(*asentamiento);
+                w.u8(*fiesta as u8);
+            }
             Comando::ComprarRumor { heroe, origen, tipo } => {
                 w.u8(220);
                 w.u64(*heroe);
@@ -3258,8 +3251,7 @@ impl Peticion {
             49 => Comando::CrearHeroe { cuenta: r.texto()?, campamento: r.u32()?, controlador: controlador_de_u8(r.u8()?)?, nombre: None, clase: r.texto()?, aspecto: crate::codec_militar::aspecto_leer(&mut r)? },
             50 => Comando::ReclutarTropa { asentamiento: r.u64()?, heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
             51 => Comando::ReclutarEnCampamento { heroe: r.u64()?, tropa: tropa_de_u8(r.u8()?)?, pagar_con: pagar_con_de_u8(r.u8()?)? },
-            52 => Comando::PedirPrestamo { heroe: r.u64()?, tropas: (0..r.cuenta()?).map(|_| tropa_de_u8(r.u8()?)).collect::<Result<_, _>>()? },
-            53 => Comando::ReponerPrestamo { heroe: r.u64()? },
+            52 | 53 => return Err(ErrorFormato("comando retirado: el 52 y el 53 eran `PedirPrestamo` y `ReponerPrestamo`; el héroe nace con sus levas y las repone reclutando (2026-12-16)")),
             54 => Comando::GuardarLoadout {
                 heroe: r.u64()?,
                 loadout: r.opt_u64()?,
@@ -3527,6 +3519,7 @@ impl Peticion {
                 62 => Comando::TerminarCaravana { caravana: r.u64()? },
                 63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
                 64 => Comando::RecuperarEstructura { heroe: r.u64()?, objetivo: objetivo_de_ataque_leer(&mut r)? },
+                65 => Comando::CelebrarFiesta { asentamiento: r.u64()?, fiesta: *Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3609,15 +3602,24 @@ pub mod rechazos {
     pub const MOLINO_NO_ES_MOLINO: &str = "molino.no_es_molino";
     /// El molino ya tiene su buey.
     pub const MOLINO_YA_TIENE_BUEY: &str = "molino.ya_tiene_buey";
-    // La receta de la bodega y de la prensa (2026-11-09).
-    /// El edificio no elige receta: solo la bodega y la prensa trabajan una sola a la vez.
+    // La receta de un taller con varias recetas (bodega y prensa, 2026-11-09; armería, fundición, curtiduría y gran fundición).
+    /// El edificio no elige receta: solo los talleres con varias recetas trabajan una sola a la vez.
     pub const RECETA_NO_SE_ELIGE: &str = "receta.no_se_elige";
-    /// Ese insumo no es de ninguna receta del edificio.
+    /// Ese recurso no es el de ninguna receta del edificio.
     pub const RECETA_DESCONOCIDA: &str = "receta.desconocida";
     /// La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`).
     pub const RECETA_TOPE_POR_PLAZA: &str = "receta.tope_por_plaza";
     /// Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02).
     pub const CONSUMO_NO_SE_PAUSA: &str = "consumo.no_se_pausa";
+    // Las fiestas (`CelebrarFiesta`, 2026-12-16).
+    /// La plaza no tiene el nivel que pide esa fiesta (banquete desde la plaza 1, festival desde la 3, juegos desde la 4).
+    pub const FIESTA_NIVEL_INSUFICIENTE: &str = "fiesta.nivel_insuficiente";
+    /// Ya hay una fiesta en curso en la plaza: una a la vez.
+    pub const FIESTA_EN_CURSO: &str = "fiesta.en_curso";
+    /// La plaza descansa de su última fiesta (`ORDEN_PUBLICO.fiestas`, 48 h tras acabar).
+    pub const FIESTA_EN_DESCANSO: &str = "fiesta.en_descanso";
+    /// Faltan en el almacén el oro o los bienes que pide la fiesta para toda la población.
+    pub const FIESTA_SIN_BIENES: &str = "fiesta.sin_bienes";
     /// La política alimentaria se cambió hace menos del enfriamiento (`POLITICAS_ALIMENTARIAS.enfriamientoMinutos`): el `detalle` lleva el instante en que se podrá (`disponible_en`).
     pub const POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO: &str = "economia.politica_alimentaria_en_enfriamiento";
     // Ascenso (`Bloqueo`): el rechazo lleva el código del primero y todos en el mensaje.
@@ -3626,6 +3628,7 @@ pub mod rechazos {
     pub const ASCENSO_FALTA_POBLACION: &str = "ascenso.falta_poblacion";
     pub const ASCENSO_FALTAN_EDIFICIOS: &str = "ascenso.faltan_edificios";
     pub const ASCENSO_FALTA_ALDEA: &str = "ascenso.falta_aldea";
+    pub const ASCENSO_SIN_CESTA: &str = "ascenso.sin_cesta";
     pub const ASCENSO_SIN_CUPO_DE_FACCION: &str = "ascenso.sin_cupo_de_faccion";
     pub const ASCENSO_RECURSOS_INSUFICIENTES: &str = "ascenso.recursos_insuficientes";
     // Políticas (`ErrorPolitica`).
@@ -3878,17 +3881,12 @@ pub mod rechazos {
     pub const MERCENARIOS_SIN_FONDO: &str = "mercenarios.sin_fondo";
     pub const MERCENARIOS_SIN_SITIO: &str = "mercenarios.sin_sitio";
     pub const MERCENARIOS_VIVERES_LLENOS: &str = "mercenarios.viveres_llenos";
-    // Reclutar en un campamento (`ErrorMercenarios`) y la tropa prestada.
+    // Reclutar en un campamento (`ErrorMercenarios`).
     pub const MERCENARIOS_NO_RESIDES: &str = "mercenarios.no_resides";
     pub const MERCENARIOS_TROPA_NO_DISPONIBLE: &str = "mercenarios.tropa_no_disponible";
     pub const MERCENARIOS_YA_LA_TIENES_FUERA: &str = "mercenarios.ya_la_tienes_fuera";
     pub const MERCENARIOS_AL_TOPE: &str = "mercenarios.al_tope";
     pub const MERCENARIOS_SIN_RECLUTAS: &str = "mercenarios.sin_reclutas";
-    pub const MERCENARIOS_PRESTAMO_SIN_TROPAS: &str = "mercenarios.prestamo_sin_tropas";
-    pub const MERCENARIOS_NO_SE_PRESTA: &str = "mercenarios.no_se_presta";
-    pub const MERCENARIOS_PRESTAMO_REPETIDA: &str = "mercenarios.prestamo_repetida";
-    pub const MERCENARIOS_YA_PRESTADA: &str = "mercenarios.ya_prestada";
-    pub const MERCENARIOS_NADA_QUE_REPONER: &str = "mercenarios.nada_que_reponer";
     // Mercenarios por contrato (entrada 48, Mercenarios_Por_Contrato).
     /// El héroe no está en el tablón de ningún campamento.
     pub const MERCENARIO_NO_OFRECIDO: &str = "mercenario.no_ofrecido";
@@ -3958,7 +3956,7 @@ pub mod rechazos {
     pub const SEQUITO_NO_VA_EN_EL_EJERCITO: &str = "sequito.no_va_en_el_ejercito";
     /// El comandante y el mercenario no están los dos dentro de la residencia del comandante: reponer su tropa se paga estando juntos en su plaza o su campamento.
     pub const SEQUITO_NO_ESTAN_JUNTOS: &str = "sequito.no_estan_juntos";
-    /// No hay nada que reponer: la tropa del mercenario está completa, en batalla, prestada o fuera, o la escuadra pedida no es de las que se pueden reponer.
+    /// No hay nada que reponer: la tropa del mercenario está completa, en batalla o fuera, o la escuadra pedida no es de las que se pueden reponer.
     pub const SEQUITO_NADA_QUE_REPONER: &str = "sequito.nada_que_reponer";
     /// No hay una pieza pendiente de elegir por ti para ese mercenario, o ya no tienes cargo para elegirla.
     pub const MERCENARIO_SIN_ELECCION: &str = "mercenario.sin_eleccion";
@@ -4070,8 +4068,6 @@ pub mod rechazos {
     pub const FORJA_SIN_MATERIALES: &str = "forja.sin_materiales";
     /// `usar_objeto`: no es un consumible.
     pub const OBJETO_NO_SE_USA: &str = "objeto.no_se_usa";
-    /// `usar_objeto`: una medalla de tropa sobre tropa prestada, que no es del héroe (Objetos_Del_Heroe §3.5).
-    pub const ESCUADRA_PRESTADA: &str = "escuadra.prestada";
     /// `usar_objeto`: una medalla de tropa sobre una escuadra que ya está en `nivelMaximoEscuadra`.
     pub const ESCUADRA_NIVEL_MAXIMO: &str = "escuadra.nivel_maximo";
     // Presencia: dónde está el héroe y si está en el mundo.
@@ -4707,6 +4703,19 @@ mod pruebas {
         }
     }
 
+    /// 2026-12-16: el 52 y el 53 eran `PedirPrestamo` y `ReponerPrestamo`; el héroe nace con sus levas y una petición vieja con ellos ya no se lee.
+    #[test]
+    fn pedir_y_reponer_el_prestamo_ya_no_se_leen_del_registro() {
+        let b = Peticion::nueva("ana", "p", Comando::VaciarCarro { heroe: 2 }).codificar();
+        for codigo in [52, 53] {
+            let mut viejo = b[..b.len() - 9].to_vec();
+            viejo.push(codigo);
+            viejo.extend(3u64.to_le_bytes());
+            let e = Peticion::decodificar(&viejo).expect_err("el comando está retirado");
+            assert!(e.0.contains("PedirPrestamo"), "{}", e.0);
+        }
+    }
+
     #[test]
     fn las_ordenes_de_economia_dan_la_vuelta_por_el_registro() {
         let comandos = vec![
@@ -4867,8 +4876,6 @@ mod pruebas {
             Comando::ReclutarTropa { asentamiento: 3, heroe: 2, tropa: Tropa::Espartiatas },
             Comando::ReclutarEnCampamento { heroe: 2, tropa: Tropa::LancerosMimbre, pagar_con: PagarCon::Carro },
             Comando::ReclutarEnCampamento { heroe: 2, tropa: Tropa::MiliciaLanceros, pagar_con: PagarCon::AlmacenPersonal },
-            Comando::PedirPrestamo { heroe: 2, tropas: vec![Tropa::Granjeros, Tropa::Mineros] },
-            Comando::ReponerPrestamo { heroe: 2 },
             Comando::GuardarLoadout { heroe: 2, loadout: None, nombre: "Asalto".into(), escuadras: vec![5, 6], activo: None },
             Comando::GuardarLoadout { heroe: 2, loadout: Some(8), nombre: "Defensa".into(), escuadras: vec![], activo: Some(true) },
             Comando::GuardarLoadout { heroe: 2, loadout: Some(8), nombre: "Defensa".into(), escuadras: vec![5], activo: Some(false) },
@@ -5012,6 +5019,7 @@ mod pruebas {
             Comando::CerrarReclutamientoACiudadanos { asentamiento: 5, cerrado: true },
             Comando::PausarConsumo { asentamiento: 5, recurso: Recurso::Carne, pausado: true },
             Comando::ElegirPoliticaAlimentaria { asentamiento: 5, politica: PoliticaAlimentaria::Racionamiento },
+            Comando::CelebrarFiesta { asentamiento: 5, fiesta: Fiesta::Festival },
             Comando::ComprarRumor { heroe: 2, origen: OrigenIntel::Campamento(1), tipo: TipoRumor::VetasEstano },
             Comando::EncargarCaravana {
                 caravana: 4,

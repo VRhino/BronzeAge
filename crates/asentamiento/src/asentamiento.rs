@@ -14,7 +14,7 @@ use crate::catalogo::Tipo;
 use crate::datos::{por, Reglas, UNO};
 use crate::edificio::{Edificio, Edificios, Estado, Fuente};
 use crate::mantenimiento::{self, Medidor};
-use crate::orden::Orden;
+use crate::orden::{Fiesta, Orden};
 use crate::poblacion::{self, Entorno, Poblacion, PoliticaAlimentaria};
 use crate::politicas::Politicas;
 use crate::produccion::{self, Fuentes};
@@ -138,6 +138,8 @@ pub struct Exterior<'a> {
     /// Una plaza degradada (operativo bajo el alcanzado) puede recuperar el nivel siguiente: su Facción tiene cupo libre en él (`CUPO_NIVEL_ASENTAMIENTO`, que conoce quien
     /// conoce la Facción). Sin cupo se queda degradada hasta que lo haya (2026-11-04, decisión del autor). Sin degradar no se mira.
     pub cupo_para_recuperar: bool,
+    /// Lo que ha llegado a la plaza de cada bien desde otras Facciones en las últimas 24 h (milésimas): la cesta importada de los impuestos (Economia_Construccion §9.2b).
+    pub importado_24h: &'a dyn Fn(Recurso) -> Mil,
 }
 
 /// Lo que el reclutamiento de tropa mira de una plaza (ver [`Asentamiento::resumen_de_reclutamiento`]).
@@ -342,6 +344,10 @@ pub struct Asentamiento {
     pub tomada: Option<Tomada>,
     /// Hasta cuándo dura la bonificación de orden por haberla retomado (Orden_Publico §10.6).
     pub retomada_hasta: Option<Instante>,
+    /// La última fiesta que se celebró y cuándo empezó (Orden_Publico §11): de ahí salen la fiesta en curso y el descanso.
+    pub ultima_fiesta: Option<(Fiesta, Instante)>,
+    /// Hasta cuándo no se puede volver a saquear el oro del Tesoro (§8.5), tras un saqueo.
+    pub tesoro_sin_saqueo_hasta: Option<Instante>,
     /// Edificios completados desde la última lectura: el núcleo agranda la zona uno por cada uno.
     pub completados_pendientes: u32,
     pub destruido: bool,
@@ -354,8 +360,8 @@ pub struct Asentamiento {
 }
 
 impl Asentamiento {
-    /// Estado inicial de una fundación (Economia_Construccion §3): Centro Urbano, tres Viviendas y una Granja ya activos, 20
-    /// pesants, los materiales iniciales en el almacén y todos los recursos con la capacidad de partida.
+    /// Estado inicial de una fundación (Economia_Construccion §3): Centro Urbano, las Viviendas iniciales y una Granja ya activos, los
+    /// pesants iniciales, los materiales iniciales en el almacén y todos los recursos con la capacidad de partida.
     pub fn fundar(r: &Reglas, fundado_en: Instante, materiales: &[(Recurso, Mil)], viviendas_iniciales: u32) -> Self {
         let mut almacen = Almacen::nuevo(r.capacidad_inicial);
         materiales.iter().for_each(|&(rec, n)| almacen.poner(rec, n));
@@ -390,6 +396,8 @@ impl Asentamiento {
             ocupado: false,
             tomada: None,
             retomada_hasta: None,
+            ultima_fiesta: None,
+            tesoro_sin_saqueo_hasta: None,
             completados_pendientes: 0,
             destruido: false,
             ultimo_minuto: fundado_en,
@@ -457,6 +465,16 @@ impl Asentamiento {
         mantenimiento::coste(&r.mantenimiento, &self.edificios, self.elementos_de_mapa_activos(), self.nivel_actual(), distancia_capital, &recintos::upkeep(&r.muralla, &self.recintos))
     }
 
+    /// La parte del oro que no se puede robar: la de su Tesoro activo según su nivel (0 sin Tesoro; uno dañado ya no está activo).
+    pub fn oro_protegido(&self, r: &Reglas) -> Mil {
+        self.edificios.iter().find(|e| e.tipo == Tipo::Tesoro && e.activo()).and_then(|e| r.catalogo.tipo(Tipo::Tesoro).nivel(e.nivel_interno)).map_or(0, |n| n.oro_protegido)
+    }
+
+    /// El oro que se puede robar de la plaza: lo que hay menos la parte protegida, nunca negativo (§8.4).
+    pub fn oro_robable(&self, r: &Reglas) -> Mil {
+        (self.almacen.cantidad(Recurso::Oro) - self.oro_protegido(r)).max(0)
+    }
+
     /// La mano de obra de ahora (`ratioManoObra` de pesants y de artesanos) y, aparte, los pesants que piden sus pueblos: lo que el cliente enseña (2026-12-07).
     pub fn mano_de_obra(&self, r: &Reglas) -> (produccion::Mano, Mil) {
         let (pesants, artesanos, _) = self.poblacion.enteros();
@@ -497,7 +515,19 @@ impl Asentamiento {
             factor_nobleza: x.nobleza_extra,
             factor_recaudacion: por(self.politicas.factor(pol, "factorRecaudacion"), x.recaudacion_extra),
             suelo: 0,
+            empuje: false,
+            cesta: self.poblacion.cesta_de_impuestos(&r.poblacion, x.importado_24h),
         }
+    }
+
+    /// Hasta cuándo dura el empuje de fundación (Economia_Construccion §3): los pesants crecen más deprisa y los impuestos se cobran enteros.
+    pub fn empuje_hasta(&self, r: &Reglas) -> Instante {
+        self.fundado_en + r.poblacion.duracion_empuje
+    }
+
+    /// ¿Está la plaza en el empuje de fundación en el instante `t`?
+    pub fn en_empuje(&self, r: &Reglas, t: Instante) -> bool {
+        t < self.empuje_hasta(r)
     }
 
     /// Reserva mínima de construcción (§6.3): lo que el mantenimiento y la comida van a cobrar en los próximos minutos (la comida, [`con_lo_comido`]; la de la guarnición
@@ -576,10 +606,12 @@ impl Asentamiento {
         }
 
         // 2. Comida y hambre, crecimiento y recaudación.
-        let entorno = self.entorno_poblacion(r, x);
+        let mut entorno = Entorno { empuje: self.en_empuje(r, t), ..self.entorno_poblacion(r, x) };
         let mut sucesos = vec![];
         x.nutrido = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
         self.poblacion.crecer(&r.poblacion, &entorno, x.nutrido.modificadores, &mut sucesos);
+        // Los impuestos miran lo que comió la plaza este minuto, no el anterior.
+        entorno.cesta = self.poblacion.cesta_de_impuestos(&r.poblacion, x.importado_24h);
         self.almacen.producir(Recurso::Oro, self.poblacion.recaudacion_por_minuto(&r.poblacion, &entorno));
         for s in sucesos {
             ev.push(match s {

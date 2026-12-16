@@ -6,6 +6,7 @@ sistema que corre **dentro de cada asentamiento, con un paso de un minuto por pl
 - **Reescrito el 2026-10-13** para el mundo reactivo: §1 pasa de «orden dentro del tick» a ritmos y eventos, el crecimiento de población es continuo (sin redondeo estocástico) y se añaden los pueblos extractores y la calibración (§14). Las fórmulas «por tick» de las demás secciones son **ritmos por minuto**, idénticos; donde el texto diga «cada tick» léase «continuamente, con eventos en los umbrales». El «cómo funcionaba» por tick está en `typescript-final:Docs/Mechanics/Economia_Construccion.md`.
 - **Corregido el 2026-10-22** ([`Economia_Por_Minuto_Definicion.md`](../../Consideraciones/Economia_Por_Minuto_Definicion.md)): la economía **no** es continua. Sustituye al plan de «economía continua», descartado ese día. Se queda **un paso de un minuto por plaza** (producción, consumo, recaudación, mantenimiento, población y evaluación de la auto-construcción) y solo lo que el jugador nota va en su instante exacto: el inicio de una obra encargada a mano (al clic), el fin de obra, de mejora y de ascenso, y la caducidad de política. La población es **siempre entera**, con un resto oculto, y el hambre sigue D7 y D8 (§9.2). Donde el texto de abajo diga «ritmo» o «continuo» (reescritura del 2026-10-13) léase «por minuto»; §1 y §9 están al día.
 - **Corregido el 2026-10-24** (decisión C3b, [`Calibracion_Sistema4_Decisiones.md`](../../Consideraciones/Calibracion_Sistema4_Decisiones.md)): **todo lo almacenado va en enteros**. Los almacenes guardan unidades enteras y los flujos por minuto llevan un resto oculto por recurso (§4); lo discreto se redondea hacia abajo y los costes hacia arriba.
+- **Equilibrio del arranque y la progresión (2026-12-16, decisión del autor).** Rehace los tiempos y los costes de la subida de la plaza 1 a la 5 y mete en la economía lo que faltaba para sostenerla: obras de plaza 1 más cortas y un cupo de talleres en la plaza 1 (§6.5, §6.7), cuatro talleres de una receta (§5.3), materias raras que dan los extractores y piden las recetas (§5.2, §5.3), la cesta de la plaza y el factor de impuestos (§9.2b, §9.3), el Tesoro y el oro que se protege o se paga de mantenimiento (§9.4, §10.1), la fundación con empuje (§3), el ascenso sin Era y con cesta (§11.2) y el consumo de acompañamiento al doble (§9.2). Las cifras están en los bloques `parametros` de cada sección; la prosa de abajo explica la regla y remite a ellos. Lo que toca a otros sistemas (saqueo del oro, acuñado del comercio, bandas y sueldo de la tropa, fiestas) está en [`Combate.md`](Combate.md) §8.1, [`Comercio_Caravanas.md`](Comercio_Caravanas.md) §3.5, [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12.1 y [`Orden_Publico.md`](Orden_Publico.md) §11.
 - **Verificado contra:** `d406eed` (2026-10-10) y revisado el 2026-10-11 con las decisiones del usuario sobre las divergencias (piezas gratuitas, almacén lleno, Gran Fundición, reembolso de dañados, sin líneas de producción).
 - **Módulos:** `src/engine/construction.ts` (≈1.870 líneas: cola de obras, auto-construcción, producción, recetas, mejoras, comandos manuales),
   `settlement.ts` (fundación y viabilidad), `almacen.ts` (primitivas de almacén), `asentamientoQuery.ts` (cupos, mano de obra, progreso de nivel),
@@ -55,9 +56,9 @@ Decidido por el autor el 2026-10-22 ([`Economia_Por_Minuto_Definicion.md`](../..
 RecursoAlmacenado = { cantidad, capacidad }          Asentamiento.almacen: Record<RecursoTipo, RecursoAlmacenado>
 ```
 
-42 tipos de recurso (`RECURSOS_TIPO`): madera, piedra, trigo, cobre, estano, oro, piel, hierro; intermedios (lingoteCobre/Estano/Bronce/Hierro, cuero, cueroCurtido,
+47 tipos de recurso (`RECURSOS_TIPO`; desde el 2026-12-16, con cinco raros más, abajo): madera, piedra, trigo, cobre, estano, oro, piel, hierro; intermedios (lingoteCobre/Estano/Bronce/Hierro, cuero, cueroCurtido,
 cueroCalidad); equipo (armaMadera/Cobre/Bronce/BronceCalidad/Hierro/HierroCalidad, armaduraBasica/Intermedia/Bronce/BronceCalidad, carroGuerra); chatarra (Cobre/Bronce/Hierro);
-y **la comida de la tanda 69** (harina, pan, carne, leche, queso, uva, aceituna, vino y aceite), **la de las zonas húmedas** (cebada, cerveza y sésamo, 2026-11-09) y el **aceite de sésamo** (`aceiteSesamo`, el 42, 2026-11-12, entrada 74). El aceite son dos bienes: `aceite` es el **aceite de oliva** («Aceite de oliva»; el id no cambia, para no tocar a los bots ni a los clientes que ya lo leen) y `aceiteSesamo`, el **aceite de sésamo** («Aceite de sésamo»). **Todos** nacen en el almacén (cantidad 0 o inicial, capacidad 800 desde el 2026-11-05, antes 400) para que la capacidad exista desde el principio.
+y **la comida de la tanda 69** (harina, pan, carne, leche, queso, uva, aceituna, vino y aceite), **la de las zonas húmedas** (cebada, cerveza y sésamo, 2026-11-09) y el **aceite de sésamo** (`aceiteSesamo`, el 42, 2026-11-12, entrada 74) y, desde el 2026-12-16, **cinco materias raras** (`alumbre`, `cobreArsenical`, `casiteritaPura`, `hierroMeteorico` y `pielDeToro`: las dan los extractores y las piden las recetas de calidad, §5.2 y §5.3; no se comen ni se gastan en mantenimiento). El aceite son dos bienes: `aceite` es el **aceite de oliva** («Aceite de oliva»; el id no cambia, para no tocar a los bots ni a los clientes que ya lo leen) y `aceiteSesamo`, el **aceite de sésamo** («Aceite de sésamo»). **Todos** nacen en el almacén (cantidad 0 o inicial, capacidad 800 desde el 2026-11-05, antes 400) para que la capacidad exista desde el principio.
 
 > **Implementado en Rust (2026-12-02, entrada 83): la `piel` sustituye a `livestock`.** El ganado deja de ser un recurso de almacén: son solo las cabezas del rebaño de la aldea ganadera (§14.0). El recurso `piel` ocupa su sitio en la lista (siguen siendo 42 y el mismo orden; el nombre `livestock` desaparece de almacenes, carros, mercados, campamentos, comercio y órdenes) y sale de sacrificar las cabezas del rebaño, junto a la carne. La piel la gasta la Curtiduría (§5.2, §14.1) y la Maravilla (§14.1). **Pide partida nueva** (huella de las reglas y foto): el ganado de una partida en curso desaparece sin convertirse en nada.
 
@@ -123,6 +124,8 @@ cargos         = todos null;  casasCompradas = fundadores;  politicasActivas = [
 protegidaHasta = fundadoEn + OCUPACION.proteccionMinutos         (nace protegida un día, como una plaza recién conquistada)
 ```
 
+**La fundación con empuje (2026-12-16, decisión del autor).** La plaza nace con `POBLACION.pesants.inicial` pesants y `FUNDACION.viviendasIniciales` viviendas (§14.3, §14.4), y durante las primeras horas de `POBLACION.empujeFundacion.duracionHoras` tiene **empuje**: el factor de impuestos vale 1 (§9.3, sin mirar la cesta) y los pesants crecen con `empujeFundacion.tasaCrecimientoPesants` en lugar de `pesants.tasaCrecimientoBase` (§9.1). Al acabar el empuje vuelve la regla de siempre. La proyección lo enseña en `Asentamiento.empuje_hasta_ms` (campo 89), ausente cuando ya no hay empuje. El coste de la caravana que funda y el de la refundación están en [`Fundacion_Y_Refundacion.md`](Fundacion_Y_Refundacion.md).
+
 A la Facción se le quita `derrotadaPor` (quien vuelve a tener un asentamiento ya no está derrotado), cada fundador recibe ciudadanía, se borran sus solicitudes de ingreso y, **si la Facción ya tenía
 algún asentamiento**, gana `NIVEL_FACCION.xp.fundacion` de experiencia (el primero no: es nacer, no crecer). La fundación no cobra nada al almacén (el gasto es el de la caravana de fundación, fuera de aquí). La plaza nace con el orden público en `inicial` (30) y, dentro de su zona, con 3 campamentos de bandidos fundacionales de nivel 1 ([`Orden_Publico.md`](Orden_Publico.md) §1, §6.1).
 
@@ -158,7 +161,7 @@ La zona es un **disco** (centro = la plaza). Nace con `radioInicial` (24) y **so
 > - La foto guarda, por recurso, cantidad, capacidad y resto (`codec_economia`). La auditoría de cambios (`BRONZEAGE_AUDITAR_CAMBIOS=1`) y el batch comprueban en cada versión que **ninguna cantidad almacenada** (almacenes, carros, caravanas, almacén personal, existencias, lo pactado y entregado de un trueque, las órdenes del mercado) tenga fracción (`Nucleo::fracciones_almacenadas`).
 > - Diseño y reparto por operación: `Economia_Entera_Plan.md` (retirado el 2026-11-23; sigue en git).
 - `ampliarCapacidad(a, r, extra)`: `capacidad = max(0, capacidad + extra)` y `cantidad = min(cantidad, capacidad)` (lo que no cabe se pierde).
-- **Capacidad por edificio** (`aplicarCapacidadDeEdificio`, `signo` ±1): el Almacén suma `signo × capacidadPorRecursoAdicional` (600) a **cada recurso que exista**; el Granero suma `signo × capacidadTrigo[nivel]` (4.000 / 6.000 / 8.000 / 12.000) al trigo. **Los almacenes van al doble desde el 2026-11-05** (decisión del autor: se quedaban cortos): la base de la plaza `ALMACEN.capacidadInicialPorRecurso` 800 (antes 400), el Almacén +600 (antes +300; el tope de Almacenes por nivel no cambia), el Granero ×2 (antes 2.000 a 6.000), el almacén local de pueblos y aldeas 1.000 (antes 500), el de las avanzadas 4.000 el fuerte y 20.000 la ciudadela (antes 2.000 y 10.000) y el almacén personal del héroe 2.000 (antes 1.000; `Comercio_Caravanas.md` §9.2). Caravanas, carros y víveres no cambian.
+- **Capacidad por edificio** (`aplicarCapacidadDeEdificio`, `signo` ±1): el Almacén suma `signo × capacidadPorRecursoAdicional` (600) a **cada recurso que exista**; el Granero suma `signo × capacidadTrigo[nivel]` (4.000 / 6.000 / 8.000 / 12.000) al trigo. El Tesoro suma `signo × capacidadOro` del nivel (20.000 / 60.000 / 150.000, §9.4) al oro. **Los almacenes van al doble desde el 2026-11-05** (decisión del autor: se quedaban cortos): la base de la plaza `ALMACEN.capacidadInicialPorRecurso` 800 (antes 400), el Almacén +600 (antes +300; el tope de Almacenes por nivel no cambia), el Granero ×2 (antes 2.000 a 6.000), el almacén local de pueblos y aldeas 1.000 (antes 500), el de las avanzadas 4.000 el fuerte y 20.000 la ciudadela (antes 2.000 y 10.000) y el almacén personal del héroe 2.000 (antes 1.000; `Comercio_Caravanas.md` §9.2). Caravanas, carros y víveres no cambian.
   Se suma al **entrar en servicio** (obra o reconstrucción terminada) y se resta al dejar de estarlo (daño de un saqueo). Una mejora de Granero suma el **delta** entre niveles.
 - Tope de Almacenes por nivel operativo: `NECESIDADES.maximoAlmacenesPorNivel[nivelActual]`, contando los de **cualquier estado**. Tope de Viviendas: §6.5.
 
@@ -192,7 +195,9 @@ pesants → el excedente; artesanos → `artesanos − trabajadoresTransformacio
 
 > **Una parcela produce más (decisión del autor del 2026-11-01).** Con el bosque en manchas del generador (`Generacion_Del_Mundo.md` §8) hay parcelas por todo el mapa, pero menos juntas: junto a los campamentos, una plaza nueva tiene ahora 2 parcelas libres en la zona de su techo del nivel 1 (10 u), donde antes lo normal eran 4. El autor no quiere más parcelas juntas: las 4 parcelas son todo el espacio inicial de una plaza, así que tenerlas debe ser raro. Una plaza debe **sobrevivir con 1 parcela, ir bien con 2, ir sobrada con 3 y sobradísima con 4**. Por eso sube lo que da cada parcela: `produccionBaseMadera` de la Leñera pasa de 5 a **8**. Con la densidad mediana de una parcela (0,63, igual que antes), una Leñera con toda su mano de obra da unos 5 de madera por minuto, el doble del mantenimiento de madera de una plaza con 40 edificios (~2,5); dos dan unos 10, lo que daba la madera potencial mediana de una plaza nueva antes del cambio (9,9). El umbral de plaza condenada (`MADERA_MINIMA_POTENCIAL`, 3 por minuto) no cambia; como se mide con la producción de la Leñera (`produccionBaseMadera × Σ densidades`), basta con una parcela de densidad 0,375. Medido con la semilla 42 (mundo `e5c637d4…`) en los sitios verdes a 50-160 u de cada campamento: la mediana de madera potencial pasa de unos 6.400 milésimas (con 5) a unos 10.200 (con 8).
 
-> **Todas las minas a 10 por minuto (decisión del autor del 2026-11-09).** La Mina (oro), la de cobre, la de estaño y la de hierro producen de base **10** por minuto, lo mismo que la Cantera (antes 4, 5, 3 y 5). La escasez del estaño ya la dan sus pocos yacimientos (máximo 2 vetas por región, `Generacion_Del_Mundo.md`), así que su mina no tiene por qué rendir además menos que las demás. Solo cambia la producción: el coste en madera, el tiempo de obra y los trabajadores de cada extractor siguen igual, y la Leñera (8 por la densidad de su parcela) y el Corral no se tocan. **2026-11-10:** sus nodos eran además los más pequeños (50 a 150) y, con 10 minutos de regeneración por cada vez que se vacían, el estaño sacaba de media la mitad que los demás; desde entonces nacen con 300 a 600 ([`Generacion_Del_Mundo.md`](Generacion_Del_Mundo.md), nodos de estaño grandes), y la Cantera y las minas suben hasta el nivel 3 (10 / 20 / 30 por minuto, §14).
+> **Todas las minas a 10 por minuto (decisión del autor del 2026-11-09; la de oro baja a 3 el 2026-12-16, abajo).** La Mina (oro), la de cobre, la de estaño y la de hierro producen de base **10** por minuto, lo mismo que la Cantera (antes 4, 5, 3 y 5). La escasez del estaño ya la dan sus pocos yacimientos (máximo 2 vetas por región, `Generacion_Del_Mundo.md`), así que su mina no tiene por qué rendir además menos que las demás. Solo cambia la producción: el coste en madera, el tiempo de obra y los trabajadores de cada extractor siguen igual, y la Leñera (8 por la densidad de su parcela) y el Corral no se tocan. **2026-11-10:** sus nodos eran además los más pequeños (50 a 150) y, con 10 minutos de regeneración por cada vez que se vacían, el estaño sacaba de media la mitad que los demás; desde entonces nacen con 300 a 600 ([`Generacion_Del_Mundo.md`](Generacion_Del_Mundo.md), nodos de estaño grandes), y la Cantera y las minas suben hasta el nivel 3 (10 / 20 / 30 por minuto, §14).
+
+**Materias raras y mina de oro (2026-12-16, decisión del autor).** Cada extractor de mapa da, además de su recurso, una **materia rara** por cada `PUEBLOS_EXTRACTORES.comunPorRaro` unidades del recurso común que saca: la Cantera da alumbre, la mina de cobre cobre arsenical, la de estaño casiterita pura y la de hierro hierro meteórico (`PUEBLOS_EXTRACTORES.extractor.raros`; la mina de oro no da ninguna). La piel de toro la da la cría: `ESPECIES.vacuno.productos.pielDeToro`, por cabeza (§14.0). Los raros son recursos como los demás (se comercian a un precio base propio, [`Comercio_Caravanas.md`](Comercio_Caravanas.md) §3.1) y los piden las recetas de calidad (§5.3). La **mina de oro** produce `produccionBaseOro` por minuto, por el factor de su nivel (§14).
 
 **Lo que se enseña (2026-12-07, decisión del autor).** Lo que darían sus Granjas y Leñeras activas con toda la mano de obra, por recurso y minuto (la fórmula de arriba con `ratioManoObra = 1`, sin el tope del almacén), viaja en `Asentamiento.extraccion_con_todos` (contrato 0.48.0; `Nucleo::extraccion_de_plaza`, con la fertilidad de la zona y la densidad de cada parcela del paso de minuto; las dos usan `asentamiento::produccion::deseado`). Por `mano_de_obra.ratio_pesants` es lo que entra: la Extracción del cliente lo enseñaba con la base del catálogo, sin densidad ni fertilidad. Prueba: `la_plaza_enseña_lo_que_rinde_su_extraccion_con_todos` (`nucleo`, `tests/consumo.rs`).
 
@@ -248,13 +253,13 @@ descontar  porUnidad × cantidad  de cada insumo;  añadir cantidad de receta.pr
 >
 > | Edificio | Nivel de plaza | Receta (por minuto, con la mano de obra entera) | Trabajadores |
 > |---|---|---|---|
-> | **Molino** | 1 | 10 de **harina** de 5 de trigo (medio por unidad: 1 trigo da 2 harinas, desde el 2026-12-02; antes 1 por unidad) | 2 pesants |
-> | **Horno** | 1 | 10 de **pan** de 10 de harina (1 por unidad) | 2 pesants |
-> | **Quesera** | 2 | 5 de **queso** de 10 de leche (2 por unidad) | 2 artesanos |
-> | **Bodega** | 3 | 8 de **vino** de 16 de uva, u 8 de **cerveza** de 16 de cebada (2 por unidad; una de las dos, abajo) | 3 artesanos |
-> | **Prensa** | 4 | 8 de **aceite** (de oliva) de 16 de aceituna, u 8 de **aceite de sésamo** de 16 de sésamo (2 por unidad; una de las dos, abajo; hasta el 2026-11-12 las dos daban `aceite`) | 3 artesanos |
+> | **Molino** | 1 | 4 de **harina** de 2 de trigo (medio por unidad: 1 trigo da 2 harinas, desde el 2026-12-02; antes 1 por unidad) | 2 pesants |
+> | **Horno** | 1 | 4 de **pan** de 4 de harina (1 por unidad) | 2 pesants |
+> | **Quesera** | 2 | 4 de **queso** de 8 de leche (2 por unidad) | 2 artesanos |
+> | **Bodega** | 3 | 1 de **vino** de 2 de uva, o 1 de **cerveza** de 2 de cebada (2 por unidad; una de las dos, abajo) | 3 artesanos |
+> | **Prensa** | 4 | 1 de **aceite** (de oliva) de 2 de aceituna, o 1 de **aceite de sésamo** de 2 de sésamo (2 por unidad; una de las dos, abajo; hasta el 2026-11-12 las dos daban `aceite`) | 3 artesanos |
 >
-> **Las cifras de las recetas son provisionales, a calibrar con el batch.** Desde el 2026-12-02 (entrada 83) son las de la tabla: antes eran 4 de harina y de pan, 2 de queso y 1 de vino, cerveza y cada aceite por minuto, pensadas para la ración fija de unas 100 cabezas; con la saciedad (§9.2) una plaza llena pide mucho más. Los insumos por unidad, el buey del molino, los topes por plaza y las recetas únicas de la bodega y la prensa no cambian. Con 3 prensas (el tope por plaza) salen 24 de aceite por minuto. Como cualquier receta, produce solo lo que cabe en el almacén y lo que alcanzan los insumos (`disponible − reserva`).
+> **Las cifras de las recetas son provisionales, a calibrar con el batch.** Son las del catálogo (`EDIFICIO_CATALOGO`, §14.1). El 2026-12-02 (entrada 83) subieron a 10 de harina y de pan, 5 de queso y 8 de vino, cerveza y cada aceite por minuto (antes eran 4 de harina y de pan, 2 de queso y 1 de vino, cerveza y cada aceite, pensadas para la ración fija de unas 100 cabezas), porque con la saciedad (§9.2) una plaza llena pide mucho más; el 2026-12-05 (Comida y logística, constantes ÷10) volvieron a las de la tabla. Los insumos por unidad, el buey del molino, los topes por plaza y las recetas únicas de la bodega y la prensa no cambian. Con 3 prensas (el tope por plaza) salen 3 de aceite por minuto. Como cualquier receta, produce solo lo que cabe en el almacén y lo que alcanzan los insumos (`disponible − reserva`).
 >
 > **Implementado en Rust (2026-12-02, entrada 83).** `produccionBase` de las recetas del molino, el horno, la quesera, la bodega y la prensa en `EDIFICIO_CATALOGO` (§14.1).
 >
@@ -270,6 +275,12 @@ descontar  porUnidad × cantidad  de cada insumo;  añadir cantidad de receta.pr
 > - **Receta de partida.** Un edificio nuevo nace con la receta que ya trabaja la plaza en ese tipo (la del de menor id que no esté parado) o, si no hay ninguno, con la primera del catálogo (vino; aceite de oliva). Uno sin receta guardada trabaja también la primera.
 > - **Recetas paradas.** Si la plaza baja de nivel y trabaja más recetas distintas de las que caben (vino y cerveza al bajar del 5), siguen las primeras por el menor id de edificio que las usa y **paran** las demás: sus edificios no producen (siguen contando como puestos de trabajo) hasta que la plaza recupere el nivel o se les elija otra receta. No se guarda: se deriva cada minuto (`recetas_paradas`) y la proyección lo dice en `Edificio.receta_parada`.
 > - `alternarReceta` (§5.4) sigue valiendo encima: para por el recurso producido en todos los talleres.
+
+> **Talleres de una receta y raros (2026-12-16, decisión del autor).** La regla de la bodega y la prensa se extiende a **todos los talleres con varias recetas por nivel**: la bodega, la prensa, la **armería**, la **fundición**, la **curtiduría** y la **gran fundición** (`Tipo::de_una_receta`) trabajan **una sola receta a la vez**, la elegida con `elegirReceta` (§6.4). Lo que cambia es el nombre de la elección: el campo sigue llamándose `insumo` en el contrato, pero ahora es el **recurso que se produce** (vino, cerveza, aceite, aceite de sésamo, arma de cobre, lingote de cobre…), no lo que se consume. El tope de edificios por plaza de `TALLERES_DE_UNA_RECETA` solo sigue limitando la bodega y la prensa; la armería, la fundición y la curtiduría se limitan por `NECESIDADES.maximoTransformacionPorNivel` (§6.5) y la gran fundición es una por Facción. Un edificio nuevo nace con la receta que la plaza ya trabaja en ese tipo o, si no hay ninguna, con la primera de su primer nivel (la armería, el arma de madera).
+>
+> - **Ritmos por nivel.** En la **armería** cada receta rinde ×1, ×1,5 y ×2 en los niveles 1, 2 y 3 (la fundición y la curtiduría no siguen esa escala: sus cifras por nivel son las del catálogo); la armadura básica sale de la armería de nivel 2 en adelante. Las cifras de cada receta, en `EDIFICIO_CATALOGO` (§14.1).
+> - **Raros en las recetas.** Las recetas de calidad piden materias raras (el curtido pide alumbre y el cuero de calidad piel de toro; el resto, en el catálogo) y la armadura de bronce pide además cuero de calidad. Los raros salen de los extractores y de la cría (§5.2) o se compran en el mercado (el campamento de mercenarios los vende a 50 con cupo, [`Comercio_Caravanas.md`](Comercio_Caravanas.md) §9).
+> - **Las tropas.** Las recetas de arma y armadura de la armería y la fundición dan lo que piden las recetas de la tropa de reposición ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12.1).
 
 <!-- parametros:TALLERES_DE_UNA_RECETA -->
 ```json
@@ -352,8 +363,10 @@ Cada candidato recibe `score = base de su banda + urgencia(0–100, recortada) +
 | 4 | **Vivienda** | (`capacidad de pesants = 0` ∨ `ocupaciónMáx ≥ umbralViviendaOcupada`) ∧ ¬pendiente ∧ ¬`alcanzoTopeDeViviendas` ∧ `puedePagar` | crecimiento + `ocupaciónMáx × 100` |
 | 5 | **Granero** | trigo `cantidad/capacidad ≥ umbralAlmacenAmpliacion` ∧ no hay granero activo ∧ ¬pendiente ∧ `puedePagar` | crecimiento + `ocupaciónTrigo × 100` |
 | 6 | **Almacén** | mayor ocupación de cualquier recurso con capacidad > 0 `≥ umbralAlmacenAmpliacion` ∧ ¬pendiente ∧ ¬`alcanzoTopeDeAlmacenes` ∧ `puedePagar` | crecimiento + `ocupaciónMáx × 100` |
-| 7 | **Curtiduría / Armería / Fundición** (a lo sumo **una** en vuelo de las tres, y solo **una** propuesta por pasada: el primero de la lista que valga) | `nivelActual ≥ requisitoNivelBase('fundicion')` (= 2) ∧ ninguna de las tres pendiente; para cada tipo en ese orden: ¬`alcanzoTopeDeTransformacion` ∧ `tieneInsumoDeArranque` ∧ `puedePagar` ∧ hay sitio | transformación (sin urgencia) |
+| 7 | **Curtiduría / Armería / Fundición** (a lo sumo **una** en vuelo de las tres, y solo **una** propuesta por pasada: el primero de la lista que valga) | `nivelActual ≥ requisitoNivelBase('fundicion')` (= 1 desde el 2026-12-16; antes 2) ∧ ninguna de las tres pendiente; para cada tipo en ese orden: ¬`alcanzoTopeDeTransformacion` ∧ `tieneInsumoDeArranque` ∧ `puedePagar` ∧ hay sitio | transformación (sin urgencia) |
 | 8 | **Carpintería** | `nivelActual ≥ requisitoNivelAsentamientoConstruccion` (2) ∧ ¬tope ∧ ¬pendiente ∧ `puedePagar` ∧ hay sitio | transformación |
+
+> **Talleres desde la plaza 1 (2026-12-16).** El candidato 7 mira el nivel de construcción de la Fundición, que desde ese día es 1: la auto-construcción levanta armería y fundición ya en la plaza 1. La Curtiduría sigue en la 2: cada tipo pide además su propio nivel de construcción, y en la plaza 1 la Curtiduría no se propone (antes se proponía, la obra se rechazaba y la pasada se perdía para los otros dos). Sus artesanos cuentan para los 400 habitantes que pide el nivel 2 (§11.1), así que no frenan el ascenso.
 
 > **Implementado en Rust (2026-11-08, tanda 69):** la auto-construcción **no propone ninguno de los cinco edificios de la comida ni la estatua** (molino, horno, quesera, bodega, prensa y estatua solo se hacen a mano, §6.4); no están entre los candidatos de arriba. Prueba: `la_auto_construccion_nunca_levanta_ninguno_de_los_cinco_edificios_de_la_comida` (`crates/nucleo/tests/molino.rs`).
 
@@ -430,23 +443,40 @@ puede perder parte del reembolso). `moverEnCola(arriba|abajo)` (la lista incluye
 
 `asignarBuey(cargo, edificioId)` (tanda 69, §5.3): el Gobernador o el Maestro de Obras compran el buey de un **molino** (`molino.no_es_molino` si el edificio es de otro tipo, `molino.ya_tiene_buey` si ya lo tiene, `obra.recursos_insuficientes` si el almacén de la plaza no tiene su precio, 12 de oro; `edificio.desconocido` si la plaza no tiene tal edificio). Cobra del almacén y no mira el estado del molino (vale con la obra en curso). Evento `construccion.buey_asignado { edificio }`.
 
-`elegirReceta(cargo, edificioId, insumo)` (2026-11-09, §5.3): el Gobernador o el Maestro de Obras eligen la receta de una **bodega** o una **prensa** por el insumo que consume (`uva` o `cebada`; `aceituna` o `sesamo`). Rechazos: `edificio.desconocido` si la plaza no tiene tal edificio, `receta.no_se_elige` si no es una bodega ni una prensa, `receta.desconocida` si ninguna receta de su nivel interno consume ese insumo y `receta.tope_por_plaza` si, con el cambio, la plaza trabajaría en ese tipo más recetas distintas de las que caben en su nivel operativo; la misma que ya tiene, sin cambios. No mira el estado del edificio (vale con la obra en curso). Evento `construccion.receta_elegida { edificio, insumo }` (el insumo, por su índice de recurso, como `construccion.receta_alternada`).
+`elegirReceta(cargo, edificioId, insumo)` (2026-11-09, §5.3): el Gobernador o el Maestro de Obras eligen la receta de una **bodega** o una **prensa** por el insumo que consume (`uva` o `cebada`; `aceituna` o `sesamo`); desde el 2026-12-16 se elige por el recurso que se produce y vale para más talleres (abajo). Rechazos: `edificio.desconocido` si la plaza no tiene tal edificio, `receta.no_se_elige` si no es un taller de una receta, `receta.desconocida` si ninguna receta de su nivel interno produce ese recurso y `receta.tope_por_plaza` si, con el cambio, la plaza trabajaría en ese tipo más recetas distintas de las que caben en su nivel operativo; la misma que ya tiene, sin cambios. No mira el estado del edificio (vale con la obra en curso). Evento `construccion.receta_elegida { edificio, insumo }` (el insumo, por su índice de recurso, como `construccion.receta_alternada`).
+
+**`elegirReceta` ampliada (2026-12-16).** Vale para **todo taller de una receta** (bodega, prensa, armería, fundición, curtiduría, gran fundición; §5.3), no solo la bodega y la prensa, y su tercer parámetro, que sigue llamándose `insumo`, es ahora el **recurso producido** que se elige (`vino`, `cerveza`, `aceite`, `aceiteSesamo`, `armaCobre`, `lingoteCobre`…). `receta.desconocida` si ninguna receta del nivel interno produce ese recurso, y `receta.no_se_elige` si el edificio no es un taller con varias recetas (una granja, un almacén; ya no solo «ni bodega ni prensa»). `edificio.desconocido` y la misma receta que ya tiene, como arriba; `receta.tope_por_plaza` solo sale con la bodega y la prensa, las únicas con tope de recetas distintas. En el contrato el campo sigue siendo `insumo` ([`Comandos_Parametros.md`](Comandos_Parametros.md)).
+
+**Construir a mano en la plaza 1 (2026-12-16).** La armería, la fundición, el barracón y la galería de tiro se piden desde el nivel 1 de plaza (§6.7). La auto-construcción ya propone la armería y la fundición en la plaza 1 (§6.2, fila 7; la curtiduría sigue pidiendo la plaza 2, y el barracón y la galería son siempre a mano); unas y otras con el tope de cada tipo de `NECESIDADES.maximoTransformacionPorNivel."1"` (§6.5). Prueba: `la_auto_construccion_levanta_talleres_ya_en_la_plaza_1` (`crates/asentamiento/tests/ordenes.rs`).
 
 `cancelarConstruccion(cargo, edificioId)` (desde el 2026-11-06, pedido del autor): para la obra que **ya empezó** y **no devuelve nada**. Un edificio `en_construccion` (también la reconstrucción de uno `danado`) desaparece con su pieza del trazado y, si es una Leñera, su parcela; una mejora en curso se abandona y el edificio sigue activo en su nivel. La cuadrilla queda libre y la cola arranca **en ese mismo instante** lo que esperaba. Un edificio en la cola se quita con `quitarDeCola` (`obra.no_esta_en_curso`). Con la auto-construcción encendida, la necesidad que lo pidió puede volver a encolarlo en el paso de minuto siguiente.
 
 ### 6.5 Topes por nivel
 
 - **Almacenes**: `NECESIDADES.maximoAlmacenesPorNivel[nivelActual]`.
-- **Viviendas** (`maximoViviendasPorNivel(n)`): si existe el requisito del nivel `n+1`: `max( ceil(pesants_{n+1}/capacidadPesants), ceil(artesanos_{n+1}/capacidadArtesanos) ) + MARGEN_VIVIENDAS (2)`; en el nivel máximo, `ceil(techoPoblacion[n]/capacidadPesants)`. **El margen de 2 se decidió el 2026-10-18**: con el cupo justo (40 Viviendas × 10 = 400 artesanos para un requisito de 400) la población logística se acerca al cupo sin tocarlo y el requisito no se cumpliría nunca; con el margen el cupo es 420.
+- **Viviendas** (`maximoViviendasPorNivel(n)`): si existe el requisito del nivel `n+1`: `max( ceil(max(pesants_{n+1}, poblacion_{n+1})/capacidadPesants), ceil(artesanos_{n+1}/capacidadArtesanos) ) + MARGEN_VIVIENDAS (2)`; en el nivel máximo, `ceil(techoPoblacion[n]/capacidadPesants)`. **El margen de 2 se decidió el 2026-10-18**: con el cupo justo (40 Viviendas × 10 = 400 artesanos para un requisito de 400) la población logística se acerca al cupo sin tocarlo y el requisito no se cumpliría nunca; con el margen el cupo es 420.
   Cuenta Viviendas de cualquier estado.
 
   > **Implementado en Rust (2026-11-08, tanda 69):** como los requisitos de población y los techos van al doble (§11.1), los topes salen solos: con `capacidadPesants` 15 y `capacidadArtesanos` 10, **29 / 82 / 162 / 322 / 2.667** Viviendas en los niveles 1 a 5 (antes 16 / 42 / 82 / 162 / 1.334). El doble de Viviendas ocupa el doble de ciudad (cabida del trazado en la zona y separación de 20 u entre plazas) y sube el mantenimiento por edificio: se mide con el batch.
+
+- **Talleres de transformación** (`maximoTransformacionPorNivel[nivelActual]`): desde el 2026-12-16 también la **plaza 1** tiene cupo (2 **de cada tipo**: dos armerías y dos fundiciones), para que se pueda construir una armería y una fundición desde el principio (§6.7). Cuenta los talleres de ese tipo en cualquier estado, como hasta ahora.
 
 ### 6.6 Puestos del Mercado
 
 El Mercado es una **zona**: al completarse crea sus puestos del nivel 1 y al mejorar a cada nivel los de ese nivel, **gratis, ya `activo`**, sin pasar por la cola. Para cada forma de `MERCADO_PUESTOS_POR_NIVEL[nivel]` (en ese orden) busca sitio con
 `sitioEnTrazado(..., 'puestoMercado', forma)`; si no hay, **se salta en silencio**. El puesto lleva en `nivelInterno` su forma (no es progresión) y `PUESTO_MERCADO_FORMA[forma]` es su huella. Los puestos son edificios `activo`
 a todos los efectos (cuentan en el mantenimiento, §10.1).
+
+### 6.7 Tiempos de obra por nivel de plaza (2026-12-16, decisión del autor)
+
+Los tiempos de obra siguen una escalera pensada para la subida: **lo que se hace con la plaza 1 tarda minutos** (la granja, la leñera, la vivienda, el almacén, las canteras y las minas), **lo que da la plaza 2** (la taberna, las caballerizas, el tesoro) **tarda de media hora a una hora**, **lo de la plaza 3** (el palacio, la sala del consejo) **horas** y **la gran fundición y la maravilla, días**. Los niveles 2 y siguientes de cada edificio llevan su `obraMinutos` explícito en el catálogo (§14.1) en lugar de derivarlo del tiempo base por `MEJORA_EDIFICIO.multiplicadorPorNivel` (§7). Lo que cambia respecto de antes:
+
+- **Barracón, galería de tiro, armería y fundición** se piden desde la **plaza 1**; la tropa de reposición necesita un barracón desde el principio ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12.1).
+- El **Palacio** se pide desde la **plaza 3** (antes, la 2); su mejora al nivel 3 pide la tecnología `camino_real` ([`Tecnologia_Aedas.md`](Tecnologia_Aedas.md)). La **sala del consejo** pide la plaza 3.
+- El **Tesoro** (§9.4) y los **pueblos extractores**, con sus tres niveles de obra, y las aldeas (§14, §14.0).
+- Se acabaron los **talleres de prueba de 5 minutos** y la **subida de nivel de 10 minutos** (§7, §11.2): las obras de talleres y el ascenso vuelven a tiempos reales.
+
+Los tiempos concretos, los costes y los requisitos de cada edificio están en el bloque `EDIFICIO_CATALOGO` (§14.1) y los del ascenso en `ASCENSO_ASENTAMIENTO` (§14.5).
 
 ## 7. Mejoras de nivel interno
 
@@ -456,16 +486,16 @@ Tipos que mejoran: `EDIFICIOS_CON_NIVELES` (§14.2).
 la Facción tiene `siguiente.requiereTecnologia`; si hay `requiereEdificio`, **algún** edificio activo de ese tipo tiene `nivelInterno ≥ requiereEdificioNivel` (por defecto 1).
 
 **Duración** (`minutosDeMejora`): `max(1, round( (niveles[siguiente].obraMinutos ?? tiempoConstruccionMinutos × MEJORA_EDIFICIO.multiplicadorPorNivel^(siguiente − 1)) × factorTiempoConstruccion ))`.
-O sea, la obra base ×2 para el nivel 2, ×4 para el 3, ×8 para el 4, salvo los `obraMinutos` propios (Taberna y Palacio; la Granja los tuvo del 2026-10-28 al 2026-11-11, 240, 480 y 960 minutos, hasta que dejó de tener mejoras).
+O sea, la obra base ×2 para el nivel 2, ×4 para el 3, ×8 para el 4, salvo los `obraMinutos` propios (Taberna y Palacio; la Granja los tuvo del 2026-10-28 al 2026-11-11, 240, 480 y 960 minutos, hasta que dejó de tener mejoras). **Desde el 2026-12-16 todo nivel 2 o superior del catálogo lleva su `obraMinutos`** (§6.7), así que el multiplicador ya no decide ninguna mejora del catálogo vigente; queda como respaldo.
 
-**Talleres de fabricación de prueba (decisión del autor del 2026-11-04).** Mientras se hacen pruebas, la Fundición, la Curtiduría, la Armería, la Carpintería y la Gran Fundición levantan su nivel 1 en **5 minutos** (`tiempoConstruccionMinutos`; antes 720, y 2.880 la Gran Fundición), y como no tienen `obraMinutos` sus mejoras bajan en proporción: 10 minutos el nivel 2 y 20 el 3 (antes 1.440 y 2.880). Los cuarteles (Barracón, Galería de tiro, Caballerizas) no cambian. Se vuelve a las de antes cuando acaben las pruebas.
+**Los talleres ya no son de prueba (2026-12-16, decisión del autor).** Del 2026-11-04 al 2026-12-16 la Fundición, la Curtiduría, la Armería, la Carpintería y la Gran Fundición levantaban su nivel 1 en 5 minutos y sus mejoras en 10 y 20. Desde el equilibrio del arranque cada tipo lleva sus tiempos propios en el catálogo (§6.7, §14.1). Los cuarteles (Barracón, Galería de tiro, Caballerizas) tampoco son los de antes.
 
 > **La Armería también es la tienda y la forja del héroe (2026-11-12, D1).** Una Armería **activa** (cualquier nivel interno) deja al héroe que está dentro de la plaza comprar y vender objetos con sus monedas (`comprar_objeto`, `vender_objeto`) y forjarlos (`forjar_objeto`): desde el 2026-11-12 en cualquier plaza con la Armería activa cuya forja esté abierta a su grupo, con un impuesto en monedas que va al fondo de la plaza (`Asentamiento::forja`, que fijan el Tesorero o el Gobernador con `configurar_forja`). El metal lo abre la tecnología de la Facción de la plaza. No cambia nada de sus recetas, sus artesanos ni su producción. Reglas y rechazos en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §4.6.
 
 **Cada tick** (`avanzarMejoras`), dos pasos *(en Rust, el primero ocurre en el instante de fin de la mejora y el segundo en el paso de minuto)*:
 
 1. **Terminar**: para cada edificio con `mejora` y `instante ≥ completaEn` → `aplicarMejoraTerminada`: si la huella cambia de tamaño (lo hacía la Granja, 2×2, 2×3, 4×3, 6×6, hasta que el 2026-11-11 dejó de tener niveles; hoy ningún edificio del catálogo cambia de huella, pero la regla sigue y se prueba con una Granja de cuatro niveles) se muda a un hueco con `reubicarPorTamano`;
-   **si no hay hueco, la mejora espera** (conserva `mejora` y su cuadrilla) y se reintenta el tick siguiente *(en Rust: el paso de minuto siguiente)*. Al terminar sube `nivelInterno`, borra `mejora`, y: Mercado → crea los puestos del nivel nuevo; Granero → `ampliarCapacidad(trigo, capacidadTrigo[nuevo] − capacidadTrigo[viejo])`.
+   **si no hay hueco, la mejora espera** (conserva `mejora` y su cuadrilla) y se reintenta el tick siguiente *(en Rust: el paso de minuto siguiente)*. Al terminar sube `nivelInterno`, borra `mejora`, y: Mercado → crea los puestos del nivel nuevo; Granero → `ampliarCapacidad(trigo, capacidadTrigo[nuevo] − capacidadTrigo[viejo])`; Tesoro → lo mismo con `capacidadOro` y el oro.
    Evento `construccion.mejora_completada`.
 2. **Encolar las automáticas** (2026-12-11, diseño del autor; antes arrancaban al momento y dejaban una cuadrilla libre): `cupo = maximoEnCola − enCola − 1`, es decir, **dejan siempre un hueco de la cola libre** para las necesidades nuevas (en lugar de una cuadrilla libre: la cola ya reparte las cuadrillas por prioridad). Recorre los edificios en orden del array mientras `cupo > 0`:
    si es elegible (**y no tiene ya una mejora en cola**), `puedeIniciarConstruccion(costoMejora)` (con la reserva) y, **si la huella cambia, ya hay hueco para reubicar** (como la manual; decisión del autor, 2026-10-23: el TypeScript arrancaba sin mirarlo y una Granja sin hueco retenía su cuadrilla), **paga** al encolar, marca `mejora_en_cola` con `prioridad = SCORE_BANDAS.transformacion` (500, la banda más baja: los edificios nuevos y las manuales pasan antes) y `cupo −= 1`. Cuando le toca por prioridad y hay cuadrilla, **arranca**: `mejora = {nivelObjetivo, completaEn: instante + minutos}` (la duración se calcula entonces, con el factor de tiempo de ese momento) y evento `construccion.mejora_iniciada`. Se mejora todo lo que se pueda pagar, de cualquier tipo.
@@ -492,7 +522,7 @@ comidaFactor = factorCrecimientoMinimo + (1 − factorCrecimientoMinimo) × nutr
 felicidad    = factorCrecimientoPoblacion(políticas) × (ocupado ? OCUPACION.factorCrecimiento : 1) × (1 + AEDAS.residentes.bonoFelicidad × aedasResidentes)
 
 Pesants:   espacio = capacidadPesants ≤ 0 ? 0 : clamp(1 − pesants/capacidadPesants, 0, 1)      (capacidad = nº de Viviendas activas × 15)
-           tasa = pesants.tasaCrecimientoBase × comida × espacio × felicidad × modificadorDeBienes(pesants)
+           tasa = pesants.tasaCrecimientoBase × comida × espacio × felicidad × modificadorDeBienes(pesants)      (en el empuje de la fundación, §3, `empujeFundacion.tasaCrecimientoPesants` en lugar de la base)
 Artesanos: solo si hay ALGÚN taller activo (fundicion, curtiduria, armeria, carpinteria; en Rust, cualquier taller de artesanos, `Tipo::pide_artesanos`: también granFundicion y, desde la tanda 69, quesera, bodega y prensa; el molino y el horno no, que los trabajan los pesants) y espacio > 0 (capacidad = Viviendas activas × 10):
            si artesanos = 0 → +1 sin tirar el dado (evento poblacion.primeros_artesanos);  si no, tasa = artesanos.tasaCrecimientoBase × comida × espacio × felicidad × modificadorDeBienes(artesanos)
 Nobleza:   solo si residentes ≥ nobleza.minCiudadanos ∧ hay Palacio activo ∧ espacio > 0 (capacidad = capacidadNobles del nivel del Palacio, 80/240/400);
@@ -517,7 +547,7 @@ Crecen las tres clases **solo** si la plaza puede crecer (§9.2: nutrición mayo
 >
 > ```
 > N0         = total × consumoComidaPorHabitante (0,01)                                       ; la necesidad base, la clase no importa; la política no la toca
-> acompaña   = total × acompanamientoPorCabeza (0,0002) × ración de la política               ; la parte de cada intermedio y de cada lujo
+> acompaña   = total × acompanamientoPorCabeza (0,0004) × ración de la política               ; la parte de cada intermedio y de cada lujo
 > candidatos = bienes de BIENES_DE_CONSUMO.bienes no pausados con algo (> 0) en el almacén CUANDO COME (tras producir y tras los talleres del paso)
 > con una saciedad S:
 >     necesidad = N0 ÷ S                                    ; N: lo que necesita la plaza en total (la política no la cambia)
@@ -539,7 +569,7 @@ Crecen las tres clases **solo** si la plaza puede crecer (§9.2: nutrición mayo
 > | Intermedios | vino, cerveza | +0,30 cada uno |
 > | Lujo | aceite de oliva (`aceite`), aceite de sésamo (`aceiteSesamo`) | +0,50 cada uno |
 >
-> Los intermedios y el lujo son **acompañamiento**: cada uno tiene una parte pequeña (0,0002 por cabeza y minuto, por la ración de la política y dividida por la saciedad), y lo que comen cuenta en la necesidad como cualquier comida; el grueso lo ponen los básicos.
+> Los intermedios y el lujo son **acompañamiento**: cada uno tiene una parte pequeña (0,0004 por cabeza y minuto desde el 2026-12-16, el doble que antes; por la ración de la política y dividida por la saciedad), y lo que comen cuenta en la necesidad como cualquier comida; el grueso lo ponen los básicos.
 >
 > | Come (cada bien a su parte entera) | Saciedad | Come de su necesidad base |
 > |---|---|---|
@@ -578,10 +608,34 @@ Crecen las tres clases **solo** si la plaza puede crecer (§9.2: nutrición mayo
 
 La nutrición **no** degrada el medidor de mantenimiento: son dos medidores independientes.
 
+### 9.2b La cesta de la plaza (2026-12-16, decisión del autor)
+
+La **cesta** mide **cuánto de lo que come la plaza vale**: el consumo de §9.2 da a cada bien con aporte (pan, carne, queso, vino, cerveza y los dos aceites; el trigo no) una cobertura de 0 a 1, y la cesta es
+
+```
+cesta = Σ aporte(bien) × cobertura(bien) × rinde(bien) ÷ Σ aporte(bien)          ; 0 a 1; el divisor es la saciedad máxima, 2,05
+rinde = rindePropio + (1 − rindePropio) × importada                                ; IMPUESTOS.rindePropio (0,5)
+importada = min(1, lo importado de ese bien en las últimas cestaImportadaMinutos ÷ (lo que come por minuto × cestaImportadaMinutos))
+```
+
+Lo producido en la propia Facción rinde `rindePropio`; lo **importado de otra Facción** rinde entero. Lo importado lo anota el comercio ([`Comercio_Caravanas.md`](Comercio_Caravanas.md) §3.5): la caravana que compra en una plaza ajena lo apunta a su plaza de origen al comprar. La cesta hace tres cosas:
+
+1. **Impuestos** (§9.3): el factor de la recaudación va de `IMPUESTOS.factorMinimo` (0,2, con la cesta vacía) a 1.
+2. **Orden público** ([`Orden_Publico.md`](Orden_Publico.md) §2.1): cada bien de la cesta del nivel que falta el minuto anterior resta.
+3. **El ascenso** (§11.2): subir al nivel N pide que la plaza **coma entera** (cobertura 1) la cesta de ese nivel; si no, `ascenso.sin_cesta`.
+
+> **Atajo (`shortcut`):** la compra se anota a la plaza de origen de la caravana que la hace, no a la que luego se lo come; y la parte importada se mide contra lo comido en el minuto, no contra lo que entró.
+
 ### 9.3 Recaudación de oro
 
-`recaudacionOro = (pesants × tasaPesants + artesanos × tasaArtesanos + nobleza × tasaNobleza) × factorRecaudacion(políticas) × (ocupado ? OCUPACION.factorRecaudacion : 1)`; en Rust, desde el 2026-12-05, además `× factor del tramo de nutrición × factor de la política alimentaria` (§9.2: Austeridad ×0,9; los dos entran una sola vez). No depende de la distancia a la capital ni del nivel, y el orden público no la cambia ([`Orden_Publico.md`](Orden_Publico.md) §3); una plaza tomada no recauda. Se suma al almacén con tope de capacidad
+`recaudacionOro = (pesants × tasaPesants + artesanos × tasaArtesanos + nobleza × tasaNobleza) × factorRecaudacion(políticas) × (ocupado ? OCUPACION.factorRecaudacion : 1)`; en Rust, desde el 2026-12-05, además `× factor del tramo de nutrición × factor de la política alimentaria` (§9.2: Austeridad ×0,9; los dos entran una sola vez) y, desde el 2026-12-16, `× factor de la cesta` (`IMPUESTOS.factorMinimo + (1 − factorMinimo) × cesta`, §9.2b), que vale 1 durante el empuje de la fundación (§3). No depende de la distancia a la capital ni del nivel, y el orden público no la cambia ([`Orden_Publico.md`](Orden_Publico.md) §3); una plaza tomada no recauda. Se suma al almacén con tope de capacidad
 (§1, paso 7).
+
+### 9.4 El oro de la plaza: Tesoro, minas y gastos (2026-12-16, decisión del autor)
+
+El **Tesoro** es un edificio **único** que se pide desde la plaza 2 (obra de una hora) y tiene tres niveles (las mejoras, de 6 y 24 h). Los tres suben dos cosas: la **capacidad de oro** del almacén (`capacidadOro`, que **se suma** a la capacidad base del almacén, como el Granero con el trigo: con el Tesoro 1 caben 20.800 de oro, no 20.000) y el **oro protegido** (`oroProtegido`, una cantidad fija por nivel): lo protegido no se puede saquear ([`Combate.md`](Combate.md) §8.1); solo el resto (`oro_robable`) sí. Un Tesoro en obra, en cola o dañado **ni guarda, ni protege, ni paga mantenimiento**. La proyección lo enseña en `Asentamiento.oro_protegido` (campo 90). Las cifras, en el catálogo (§14.1).
+
+El oro entra por los **impuestos** (§9.3), el comercio ([`Comercio_Caravanas.md`](Comercio_Caravanas.md) §3.5) y, desde el 2026-12-16, la **mina de oro** (§5.2); y sale por el **mantenimiento en oro de los edificios** (§10.1), el **sueldo de la guarnición** ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §7), el reclutamiento por bandas, el coste de las **murallas** ([`Murallas.md`](Murallas.md), que cobra oro por celda). Tras un saqueo que se llevó oro, el Tesoro no se vuelve a saquear durante `OCUPACION.tesoroSinSaqueoMinutos` (`Asentamiento.tesoro_sin_saqueo_hasta_ms`, campo 91).
 
 ## 10. Mantenimiento y nivel operativo
 
@@ -595,6 +649,7 @@ coste.madera = costoBase.madera × escala
 si nivel ≥ nivelParaPiedra: coste.piedra = piedraBase × escala
 si nivel ≥ nivelParaOro:    coste.oro    = oroBase × escala
 + upkeepDeRecintos(recintos)   (Murallas.md §9.4: las celdas en pie de cada anillo a su nivel, sumado sin escala)
+coste.oro += Σ oroFijoPorNivel[tipo][nivelInterno] de los edificios activos     (palacio, salaConsejo, tesoro; sin escala, sin mirar nivelParaOro)
 ```
 
 El **trigo no forma parte** del coste (se descuenta una sola vez, donde se consume). La **capital** (`encontrarCapital`) es la designada (`capitalDeFaccionId == faccionId` y con un Palacio activo, `capitalDesignada`) y, si no hay,
@@ -603,6 +658,8 @@ el asentamiento vivo más antiguo (`fundadoEn` menor) de la Facción.
 > **Implementado en Rust (2026-10-24, 5C):** el paso de minuto de cada plaza busca la capital de su Facción (`Nucleo::exterior_de_capital`, entre las plazas de la Facción) y pasa al `Exterior` `es_capital`, `distancia_capital` (la distancia entre las dos plazas en milésimas, 0 en la capital) y, en la capital, si la Facción tiene ya Gran Fundición en alguna plaza y en cualquier estado. Con `escalaDistancia` = 80 u, una plaza a 80 u pagaba el doble y una a 1.000 u, ×13,5. Empate de antigüedad: el id menor.
 
 > **Calibración del batch político (decisión del autor del 2026-10-25, P1):** `escalaDistancia` pasa de 80 u a **300 u** (la fórmula lineal no cambia: `1 + d/300`). Un reino sostiene **media región** (~300 u) alrededor de su capital —×2 a 300 u— y sigue limitado más allá: ×3 a 600 u, ×4,3 a 1.000 u. Prueba: `asentamiento::mantenimiento::pruebas::la_escala_de_distancia_vigente_es_300_media_region` (y `politica.rs::la_distancia_a_la_capital_sube_el_mantenimiento_de_la_plaza_lejana`, con la plaza lejana a más de 1.000 u). Desde el 2026-10-26 la cifra está en el bloque `MANTENIMIENTO` (§14.5) y el código la lee de él. Cifras medidas: P1 de `crates/batch/decisiones/politica.json` y `Sistema5_Contraste_y_Plan.md` (retirado el 2026-11-23; sigue en git) («Calibración del batch político»).
+
+**Oro fijo de los edificios (2026-12-16, decisión del autor).** El **Palacio**, la **Sala del Consejo** y el **Tesoro** cuestan además una cantidad fija de oro por minuto según su nivel interno (`MANTENIMIENTO.oroFijoPorNivel`). Es **fijo**: no lo escala el número de edificios ni la distancia a la capital, y se cobra **desde la plaza 1**, sin esperar a `nivelParaOro`, como el upkeep de los recintos. Solo cuentan los edificios `activo` (un Tesoro en obra, en cola o dañado no paga). Se suma a `coste.oro` y viaja en `Asentamiento.mantenimiento`.
 
 **Lo que se enseña (2026-12-07, decisión del autor).** El coste de ahora, por recurso y minuto, viaja en `Asentamiento.mantenimiento` (contrato 0.47.0; `Nucleo::mantenimiento_de_plaza`, con la misma distancia a la capital que el paso de minuto), para la ventana del Estado del cliente. Prueba: `la_plaza_enseña_su_mantenimiento_y_su_mano_de_obra` (`nucleo`, `tests/consumo.rs`).
 
@@ -648,7 +705,7 @@ bandidos se dispersa, sus trueques se cancelan sin penalizar y las caravanas que
 ### 11.1 Gates (`evaluarGatesDeNivel(a, nivelObjetivo)`)
 
 ```
-poblacion = pesants ≥ req.pesants ∧ artesanos ≥ req.artesanos           (la nobleza no cuenta; la población es entera desde el 2026-10-22, así que ya no hay que redondear: antes se leía redondeada al entero más cercano)
+poblacion = pesants + artesanos + nobleza ≥ req.poblacion (por defecto 0) ∧ pesants ≥ req.pesants ∧ artesanos ≥ req.artesanos           (la nobleza solo cuenta en req.poblacion; la población es entera desde el 2026-10-22, así que ya no hay que redondear: antes se leía redondeada al entero más cercano)
 construidos = nº de tipos de req.edificios con algún edificio ACTIVO cuyo nivelInterno ≥ req.nivelInternoMinimo[tipo] (por defecto 1)
 cumpleRecinto = req.recintoCompletoNivelMinimo indefinido ∨ algún recinto con nivel ≥ ese mínimo e integridad ≥ 1      ; una mejora o una ampliación en obra no lo quita: cuenta el anillo en pie con su nivel de antes (Murallas.md §9.3)
 conNivel = para cada (tipo, n) de req.edificiosConNivel (por defecto vacío): algún edificio ACTIVO de ese tipo con nivelInterno ≥ n
@@ -676,6 +733,8 @@ pueblo = pueblos ACTIVOS de la plaza (aldeas agrícolas y extractores) ≥ req.p
 | 4 | 1.000 → 2.000 | 800 → 1.600 | 12.000 → 24.000 |
 | 5 | 2.000 → 4.000 | 1.600 → 3.200 | 20.000 → 40.000 |
 
+**Cambio del 2026-12-16 (decisión del autor): el nivel 2 pide 400 habitantes, no 400 pesants** (`poblacion: 400` en `NIVEL_ASENTAMIENTO`, `Requisito::poblacion`; cuentan pesants, artesanos y nobleza). Desde ese día la plaza 1 ya tiene talleres (§6.5) y sus artesanos comparten el techo de 600 con los pesants: con 400 pesants exigidos, unos 220 artesanos de dos armerías dejaban la plaza clavada en unos 380 pesants. Los niveles 3 a 5 siguen pidiendo pesants y artesanos por separado. El tope de Viviendas del nivel 1 sale igual (cuenta los 400 como pesants: 29). Pruebas: `el_nivel_2_pide_400_pesants_una_lenera_y_dos_pueblos_activos` (`nivel.rs`, con 180 pesants y 220 artesanos también sube) y `la_auto_construccion_levanta_talleres_ya_en_la_plaza_1` (`asentamiento/tests/ordenes.rs`).
+
 Código: `crates/asentamiento/src/nivel.rs` (lee el bloque); los topes de Viviendas que salen de ellos, en §6.5. La mortalidad, el crecimiento y el espacio de Viviendas no cambian de fórmula: con el mismo ritmo, llegar a cada requisito tarda más (el batch `poblacion` lo mide).
 
 Devuelve `null` si el nivel no tiene requisito. `calcularNivelAsentamiento` encadena los gates desde `nivel` y dice hasta dónde se cumplirían (la usan los bots para decidir si piden la subida; **no sube nada**).
@@ -685,7 +744,7 @@ Devuelve `null` si el nivel no tiene requisito. `calcularNivelAsentamiento` enca
 *(Atajo de administración, `FijarNivelAsentamiento`: fija el nivel alcanzado y el operativo; una obra de ascenso en curso hacia un nivel que el atajo ya concede **se descarta**, porque al acabar bajaría el nivel. Decisión del autor, 2026-10-23.)*
 
 Solo el **Gobernador** (residente y presente). Bloqueos posibles, **todos a la vez**: `nivel_maximo` (la plaza ya está en `NIVEL_ASENTAMIENTO.nivelMaximo`, el 5; hasta el 2026-11-12 también si `nivelObjetivo > ASCENSO_ASENTAMIENTO.nivelTechoProvisional`, el 4, que ya no existe), `ascenso_en_curso`, `falta_poblacion`, `faltan_edificios`, `sin_cupo_de_faccion`,
-`recursos_insuficientes` (el coste de `porNivelObjetivo[objetivo]` no está entero en el almacén). Hasta el 2026-11-10 también `insolvente`: desde entonces la solvencia es una **advertencia** que no bloquea (abajo).
+`recursos_insuficientes` (el coste de `porNivelObjetivo[objetivo]` no está entero en el almacén) y, desde el 2026-12-16, `sin_cesta` (la plaza no come entera la cesta del nivel al que sube, §9.2b: cobertura 1 en cada bien de la cesta de ese nivel, [`Orden_Publico.md`](Orden_Publico.md) §2.1). Hasta el 2026-11-10 también `insolvente`: desde entonces la solvencia es una **advertencia** que no bloquea (abajo).
 
 - **Cupo de la Facción** (`cupoLibreParaNivel`): existe para los niveles objetivo 2 a 5 (el 4 y el 5 desde el 2026-11-04, decisión del autor: como mucho tres plazas en el 4 y una en el 5). Ocupan plaza los asentamientos de la Facción con `nivelActual == objetivo` **o** con una obra de ascenso hacia ese nivel; hay cupo si
   `ocupadas < calcularCupoNivel(nivel de Facción, objetivo)` (curvas `CUPO_NIVEL_ASENTAMIENTO.maxNivel2/3/4/5` en `Diplomacia_Facciones.md` §3.5, índice = `clamp(nivel de Facción, 1, 10) − 1`). Antes del 2026-11-04 los niveles 4 y 5 no tenían cupo.
@@ -694,7 +753,7 @@ Solo el **Gobernador** (residente y presente). Bloqueos posibles, **todos a la v
   en la plaza en las últimas 24 h** (decidido por el autor el 2026-10-19; antes, la producción nominal de los pueblos con carro). **Desde el 2026-11-01 cuenta todo lo que llega, quepa o no** en el almacén (decisión del autor): antes contaba solo lo que entraba, y una plaza con el almacén de piedra lleno se quedaba insolvente para el nivel 2 aunque su cantera trajese de sobra. **Desde el 2026-11-03 es la media desde que llega** (decisión del autor): lo llegado en la ventana se divide entre los minutos que van desde el principio de la hora de su primera llegada en la ventana más una hora (lo que tarda el primer carro en llenarse y viajar), con 24 h como mucho; antes, siempre entre 1.440 minutos, y una cantera nueva no contaba entera hasta llevar un día entregando. Hasta el 2026-11-10 era el rechazo `ascenso.insolvente`, que decía por cada recurso que falta cuánto llega y cuánto pide por minuto («no cubriría el mantenimiento del nivel nuevo: piedra (llegan 2,1 por minuto y pide 4,3)»); ahora esas mismas cifras viajan en la advertencia.
 - **La subida al nivel 5 (autor, 2026-11-11, entrada 74; implementada el 2026-11-12):** sin tecnología ni edificio nuevo, la obra cuesta, además de 5.000 de madera, 5.000 de piedra y 2.500 de oro, **1.000 de vino, 1.000 de cerveza, 1.000 de aceite de oliva y 1.000 de aceite de sésamo** (`ASCENSO_ASENTAMIENTO.porNivelObjetivo.5`). Los requisitos siguen como estaban (4.000 pesants, 3.200 artesanos y el Palacio 3) y no depende de ninguna Era. Como una plaza de los niveles 3 y 4 hace una sola bebida y la Prensa un solo aceite (§5.3), la que sube trae de otra plaza o del mercado la otra bebida y el otro aceite. Pruebas: `del_nivel_4_se_sube_al_5_pagando_…` y `sin_alguno_de_los_cuatro_bienes_no_se_sube_al_nivel_5` (`asentamiento/tests/ordenes.rs`).
 - Si todo va bien: cobra el coste entero del almacén y fija `ascenso = { nivelObjetivo, iniciadoEn, completaEn: instante + max(1, round(obraMinutos × factorTiempoConstruccion)) }` (evento `asentamiento.ascenso_iniciado`). El factor de la Vía Rápida cuenta desde el 2026-11-15 (pedido del autor: toda obra lo usa), al arrancar: una subida ya empezada no cambia. Prueba: `la_via_rapida_acorta_la_subida_de_nivel_de_la_plaza_al_arrancar` (`asentamiento`, `tests/ordenes.rs`).
-- **Duración de prueba (decisión del autor del 2026-11-02):** mientras se hacen pruebas, `obraMinutos` es **10** para todos los niveles objetivo (antes 4.320, 10.080, 20.160 y 30.240: 3 días, 1, 2 y 3 semanas). Se vuelve a las de antes cuando acaben las pruebas.
+- **Duración (2026-12-16, decisión del autor):** `ASCENSO_ASENTAMIENTO.porNivelObjetivo[nivel].obraMinutos` es de **30 minutos, 6 h, 24 h y 72 h** para los niveles 2, 3, 4 y 5; terminó la duración de prueba de 10 minutos (2026-11-02). **Ningún ascenso pide una Era**: lo condicionan la población, los edificios, la cesta, el cupo de la Facción y el coste.
 
 ### 11.3 Durante la obra
 
@@ -758,6 +817,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
 `obraMinutos`, `recetas`, `capacidadNobles`, `cupoCaravanas`, `cupoCarros`, `cupoMiradas`, `capacidadTrigo`, `produccionBaseTrigo`, `tamano`. Los edificios sin coste (`centroUrbano`, `puestoMercado`, `plaza`, `plazaDeArmas`, `patioDeGremios`, `pozo`, `parque`) nunca pasan por la cola: nacen gratis
 (fundación, mejora del Mercado, ancla).
 
+> **Implementado en Rust (2026-12-16, equilibrio del arranque).** Catálogo de edificios con tiempos de obra escalonados (§6.7); tipos nuevos de recurso (los cinco raros, §5.2), `Tesoro` (§9.4, único, desde la plaza 2) y `oroFijoPorNivel` (§10.1); el Palacio pasa a plaza 3 y su mejora al nivel 3 pide `camino_real`; la Sala del Consejo, plaza 3; barracón, galería, armería y fundición, plaza 1; las recetas de la armería, la fundición y la curtiduría llevan raros y se eligen de una en una (§5.3).
+
 > **Implementado en Rust (2026-12-02, entrada 83).** La **Curtiduría** hace el cuero con **piel** en la misma proporción de antes con el ganado (nivel 1: 0,5 de piel por cuero; nivel 2: 1/3; nivel 3: 1/4; el cuero sale igual y las recetas de cuero curtido y de calidad no cambian), la **Maravilla** pide **200 de piel** en lugar de 200 de ganado (el resto de su coste y de sus requisitos no cambia) y el **Corral** pierde su producción base de ganado: ya no extrae de ningún nodo, solo cría en la aldea ganadera (§14.0). Las recetas de la comida suben su producción (§5.3). Prueba: `cifras_del_canon_en_el_catalogo` (`catalogo.rs`).
 
 > **Implementado en Rust (2026-11-08, tanda 69):** seis tipos nuevos al final del catálogo (38 en total, `Tipo` en `crates/asentamiento/src/catalogo.rs`). El **molino** (nivel de plaza 1; `factorBuey` 2), el **horno** (1), la **quesera** (2), la **bodega** (3) y la **prensa** (4) son los talleres de la comida de §5.3: `costo` en madera y piedra, 5 minutos de obra, un solo nivel con sus `trabajadoresRequeridos` y su receta, sin tecnología; la quesera, la bodega y la prensa piden desde el nivel de plaza de su cultivo (Pueblos §14.0). La **estatua** (100 de piedra, 60 minutos, sin nivel ni tecnología) es decorativa: la desbloquea el prestigio y solo se levanta en la capital (§6.4). La **Maravilla** pierde el `ordenEraMinimo` y pide en su lugar el umbral de prestigio (§6.4); sigue pidiendo el nivel de plaza 5. Las cifras de las recetas son provisionales, a calibrar con el batch.
@@ -800,7 +861,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 20
     },
-    "tiempoConstruccionMinutos": 240,
+    "tiempoConstruccionMinutos": 20,
     "produccionBasePiedra": 10,
     "trabajadoresRequeridos": 4
   },
@@ -816,14 +877,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 50
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 15,
     "capacidadPorRecursoAdicional": 600
   },
   "granero": {
     "costo": {
       "madera": 50
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 20,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -835,6 +896,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [],
         "capacidadTrigo": 6000,
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 40,
         "costoMejora": {
           "madera": 100,
           "piedra": 30
@@ -845,6 +907,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [],
         "capacidadTrigo": 8000,
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 80,
         "costoMejora": {
           "madera": 200,
           "piedra": 60
@@ -855,6 +918,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [],
         "capacidadTrigo": 12000,
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 160,
         "costoMejora": {
           "madera": 400,
           "piedra": 120
@@ -866,15 +930,15 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 40
     },
-    "tiempoConstruccionMinutos": 480,
-    "produccionBaseOro": 10,
+    "tiempoConstruccionMinutos": 20,
+    "produccionBaseOro": 3,
     "trabajadoresRequeridos": 6
   },
   "minaCobre": {
     "costo": {
       "madera": 30
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 20,
     "produccionBaseCobre": 10,
     "trabajadoresRequeridos": 8
   },
@@ -882,7 +946,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 50
     },
-    "tiempoConstruccionMinutos": 480,
+    "tiempoConstruccionMinutos": 20,
     "produccionBaseEstano": 10,
     "trabajadoresRequeridos": 8
   },
@@ -890,7 +954,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 30
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 20,
     "produccionBaseHierro": 10,
     "trabajadoresRequeridos": 8,
     "requiereTecnologia": "forja_hierro_temprana"
@@ -908,7 +972,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "piedra": 100,
       "oro": 50
     },
-    "tiempoConstruccionMinutos": 5,
+    "tiempoConstruccionMinutos": 1440,
     "nivelFaccionMinimo": 6,
     "requisitoNivelAsentamientoConstruccion": 4,
     "niveles": {
@@ -945,8 +1009,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 80,
       "piedra": 40
     },
-    "tiempoConstruccionMinutos": 5,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 20,
+    "requisitoNivelAsentamientoConstruccion": 1,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 4,
@@ -962,6 +1026,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "costoMejora": {
           "madera": 150,
           "piedra": 100
@@ -1005,6 +1070,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 4,
+        "obraMinutos": 1440,
         "requiereTecnologia": "forja_hierro_estandarizada",
         "costoMejora": {
           "madera": 300,
@@ -1054,7 +1120,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 80,
       "piedra": 30
     },
-    "tiempoConstruccionMinutos": 5,
+    "tiempoConstruccionMinutos": 20,
     "requisitoNivelAsentamientoConstruccion": 2,
     "niveles": {
       "1": {
@@ -1071,6 +1137,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "costoMejora": {
           "madera": 150,
           "piedra": 100
@@ -1088,13 +1155,15 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cueroCurtido",
             "produccionBase": 2,
             "consumePorUnidad": {
-              "cuero": 3
+              "cuero": 3,
+              "alumbre": 0.2
             }
           }
         ]
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "costoMejora": {
           "madera": 450,
           "piedra": 200
@@ -1112,7 +1181,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cueroCurtido",
             "produccionBase": 3,
             "consumePorUnidad": {
-              "cuero": 3
+              "cuero": 3,
+              "alumbre": 0.2
             }
           },
           {
@@ -1120,7 +1190,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produccionBase": 1,
             "consumePorUnidad": {
               "cueroCurtido": 2,
-              "cuero": 1
+              "cuero": 1,
+              "pielDeToro": 0.4
             }
           }
         ]
@@ -1132,39 +1203,33 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 80,
       "piedra": 30
     },
-    "tiempoConstruccionMinutos": 5,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 20,
+    "requisitoNivelAsentamientoConstruccion": 1,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 4,
         "recetas": [
           {
+            "produce": "armaMadera",
+            "produccionBase": 1,
+            "consumePorUnidad": {
+              "madera": 2
+            }
+          },
+          {
             "produce": "armaCobre",
-            "produccionBase": 3,
+            "produccionBase": 1,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "madera": 1
             },
             "requiereTecnologia": "metalurgia_cobre"
-          },
-          {
-            "produce": "armaduraBasica",
-            "produccionBase": 3,
-            "consumePorUnidad": {
-              "cuero": 5
-            }
-          },
-          {
-            "produce": "armaMadera",
-            "produccionBase": 2,
-            "consumePorUnidad": {
-              "madera": 2
-            }
           }
         ]
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "requiereEdificio": "fundicion",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1175,7 +1240,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "armaCobre",
-            "produccionBase": 3,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "madera": 1
@@ -1184,14 +1249,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraBasica",
-            "produccionBase": 3,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "cuero": 5
             }
           },
           {
             "produce": "armaBronce",
-            "produccionBase": 2,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "lingoteBronce": 1,
               "madera": 2
@@ -1200,7 +1265,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaHierro",
-            "produccionBase": 2,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "lingoteHierro": 1,
               "madera": 2
@@ -1209,7 +1274,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraIntermedia",
-            "produccionBase": 2,
+            "produccionBase": 0.75,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "cueroCurtido": 5
@@ -1217,7 +1282,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaMadera",
-            "produccionBase": 2,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "madera": 2
             }
@@ -1226,6 +1291,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "requiereEdificio": "fundicion",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1236,7 +1302,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "armaCobre",
-            "produccionBase": 3,
+            "produccionBase": 2,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "madera": 1
@@ -1245,7 +1311,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraBasica",
-            "produccionBase": 3,
+            "produccionBase": 2,
             "consumePorUnidad": {
               "cuero": 5
             }
@@ -1270,7 +1336,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraIntermedia",
-            "produccionBase": 2,
+            "produccionBase": 1,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "cueroCurtido": 5
@@ -1278,28 +1344,31 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaBronceCalidad",
-            "produccionBase": 1,
+            "produccionBase": 0.4,
             "consumePorUnidad": {
               "lingoteBronce": 5,
-              "madera": 5
+              "madera": 5,
+              "cobreArsenical": 2,
+              "casiteritaPura": 2
             },
             "requiereTecnologia": "bronce_calidad_militar"
           },
           {
             "produce": "armaduraBronce",
-            "produccionBase": 1,
+            "produccionBase": 0.5,
             "consumePorUnidad": {
               "lingoteBronce": 1,
-              "cueroCalidad": 5
+              "cueroCalidad": 2.5
             },
             "requiereTecnologia": "bronce_calidad_militar"
           },
           {
             "produce": "armaHierroCalidad",
-            "produccionBase": 1,
+            "produccionBase": 0.4,
             "consumePorUnidad": {
               "lingoteHierro": 2,
-              "madera": 3
+              "madera": 3,
+              "hierroMeteorico": 4
             },
             "requiereTecnologia": "forja_hierro_estandarizada",
             "requiereEdificio": {
@@ -1309,10 +1378,12 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraBronceCalidad",
-            "produccionBase": 1,
+            "produccionBase": 0.4,
             "consumePorUnidad": {
               "lingoteBronce": 2,
-              "cueroCalidad": 5
+              "cueroCalidad": 5,
+              "cobreArsenical": 2,
+              "casiteritaPura": 2
             },
             "requiereTecnologia": "bronce_laminado"
           },
@@ -1332,7 +1403,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 60,
       "piedra": 20
     },
-    "tiempoConstruccionMinutos": 5,
+    "tiempoConstruccionMinutos": 20,
     "requisitoNivelAsentamientoConstruccion": 2,
     "niveles": {
       "1": {
@@ -1341,6 +1412,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "costoMejora": {
           "madera": 120,
           "piedra": 60
@@ -1365,8 +1437,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 30
     },
-    "tiempoConstruccionMinutos": 720,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 20,
+    "requisitoNivelAsentamientoConstruccion": 1,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1374,6 +1446,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 120,
         "requiereEdificio": "carpinteria",
         "costoMejora": {
           "madera": 100,
@@ -1384,6 +1457,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "requiereEdificio": "carpinteria",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1399,8 +1473,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 50
     },
-    "tiempoConstruccionMinutos": 720,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 20,
+    "requisitoNivelAsentamientoConstruccion": 1,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1408,6 +1482,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 120,
         "requiereEdificio": "carpinteria",
         "costoMejora": {
           "madera": 140,
@@ -1418,6 +1493,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "requiereEdificio": "carpinteria",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1433,7 +1509,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 30
     },
-    "tiempoConstruccionMinutos": 720,
+    "tiempoConstruccionMinutos": 30,
     "requiereTecnologia": "cria_caballar",
     "requisitoNivelAsentamientoConstruccion": 2,
     "niveles": {
@@ -1443,6 +1519,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 120,
         "requiereEdificio": "carpinteria",
         "costoMejora": {
           "madera": 100,
@@ -1453,6 +1530,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "requiereEdificio": "carpinteria",
         "requiereEdificioNivel": 2,
         "costoMejora": {
@@ -1471,7 +1549,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "oro": 300
     },
     "requiereTecnologia": "instituciones_civicas",
-    "tiempoConstruccionMinutos": 2880,
+    "tiempoConstruccionMinutos": 480,
     "requisitoNivelAsentamientoConstruccion": 3
   },
   "taberna": {
@@ -1479,7 +1557,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 150,
       "piedra": 60
     },
-    "tiempoConstruccionMinutos": 360,
+    "tiempoConstruccionMinutos": 30,
     "requisitoNivelAsentamientoConstruccion": 2,
     "niveles": {
       "1": {
@@ -1493,7 +1571,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           "madera": 250,
           "piedra": 120
         },
-        "obraMinutos": 720,
+        "obraMinutos": 60,
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoMiradas": 2
@@ -1504,7 +1582,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           "madera": 500,
           "piedra": 250
         },
-        "obraMinutos": 1440,
+        "obraMinutos": 360,
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "cupoMiradas": 3
@@ -1517,8 +1595,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "piedra": 400,
       "oro": 100
     },
-    "tiempoConstruccionMinutos": 4320,
-    "requisitoNivelAsentamientoConstruccion": 2,
+    "tiempoConstruccionMinutos": 480,
+    "requisitoNivelAsentamientoConstruccion": 3,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1532,19 +1610,20 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           "piedra": 1000,
           "oro": 300
         },
-        "obraMinutos": 7200,
+        "obraMinutos": 8640,
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "capacidadNobles": 240
       },
       "3": {
         "requisitoNivelAsentamiento": 4,
+        "requiereTecnologia": "camino_real",
         "costoMejora": {
           "madera": 2500,
           "piedra": 2500,
           "oro": 800
         },
-        "obraMinutos": 10080,
+        "obraMinutos": 17280,
         "trabajadoresRequeridos": 0,
         "recetas": [],
         "capacidadNobles": 400
@@ -1555,7 +1634,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "madera": 100
     },
-    "tiempoConstruccionMinutos": 480,
+    "tiempoConstruccionMinutos": 30,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1566,6 +1645,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "costoMejora": {
           "madera": 150,
           "piedra": 100
@@ -1578,6 +1658,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "costoMejora": {
           "madera": 450,
           "piedra": 200
@@ -1590,11 +1671,51 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       }
     }
   },
+  "tesoro": {
+    "costo": {
+      "madera": 150,
+      "piedra": 50
+    },
+    "tiempoConstruccionMinutos": 60,
+    "requisitoNivelAsentamientoConstruccion": 2,
+    "niveles": {
+      "1": {
+        "trabajadoresRequeridos": 0,
+        "recetas": [],
+        "capacidadOro": 20000,
+        "oroProtegido": 2000
+      },
+      "2": {
+        "requisitoNivelAsentamiento": 3,
+        "costoMejora": {
+          "madera": 150,
+          "piedra": 100
+        },
+        "obraMinutos": 360,
+        "trabajadoresRequeridos": 0,
+        "recetas": [],
+        "capacidadOro": 60000,
+        "oroProtegido": 12000
+      },
+      "3": {
+        "requisitoNivelAsentamiento": 4,
+        "costoMejora": {
+          "madera": 450,
+          "piedra": 200
+        },
+        "obraMinutos": 1440,
+        "trabajadoresRequeridos": 0,
+        "recetas": [],
+        "capacidadOro": 150000,
+        "oroProtegido": 45000
+      }
+    }
+  },
   "albergueCaravanas": {
     "costo": {
       "madera": 80
     },
-    "tiempoConstruccionMinutos": 240,
+    "tiempoConstruccionMinutos": 30,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 0,
@@ -1605,6 +1726,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "2": {
         "requisitoNivelAsentamiento": 2,
+        "obraMinutos": 60,
         "costoMejora": {
           "madera": 120,
           "piedra": 80
@@ -1618,6 +1740,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 3,
+        "obraMinutos": 360,
         "costoMejora": {
           "madera": 300,
           "piedra": 150
@@ -1796,7 +1919,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "costo": {
       "piedra": 100
     },
-    "tiempoConstruccionMinutos": 60
+    "tiempoConstruccionMinutos": 15
   }
 }
 ```
@@ -1819,6 +1942,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
   "maximoEnCola": 4,
   "maximoEnConstruccionSimultanea": 2,
   "maximoTransformacionPorNivel": {
+    "1": 2,
     "2": 3,
     "3": 5,
     "4": 5,
@@ -1826,6 +1950,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
   },
   "nivelGateAnclas": 2,
   "nivelGateAnclasIndustria": 1,
+  "nivelGateAnclasMilitar": 1,
   "reservaManualMaxima": 999
 }
 ```
@@ -1938,6 +2063,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "salaConsejo",
   "taberna",
   "mercado",
+  "tesoro",
   "albergueCaravanas",
   "granFundicion",
   "maravilla"
@@ -1960,7 +2086,8 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "albergueCaravanas",
   "granja",
   "granero",
-  "taberna"
+  "taberna",
+  "tesoro"
 ]
 ```
 <!-- /parametros -->
@@ -1974,7 +2101,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 ```
 <!-- /parametros -->
 
-`NECESIDADES.maximoTransformacionPorNivel` es el tope de cada tipo de transformación por nivel operativo (§6.2), `nivelGateAnclas` el nivel mínimo para crear un ancla nueva, `nivelGateAnclasIndustria` el del barrio de la industria (el patio de gremios nace ya en el nivel 1 para que el molino y el horno vayan con los talleres; autor, 2026-11-10) y `reservaManualMaxima` el recorte de la reserva manual (§13).
+`NECESIDADES.maximoTransformacionPorNivel` es el tope de cada tipo de transformación por nivel operativo (§6.2), `nivelGateAnclas` el nivel mínimo para crear un ancla nueva, `nivelGateAnclasIndustria` el del barrio de la industria (el patio de gremios nace ya en el nivel 1 para que el molino y el horno vayan con los talleres; autor, 2026-11-10), `nivelGateAnclasMilitar` el del barrio militar (la plaza de armas nace ya en el nivel 1 desde el 2026-12-16, porque el barracón y la galería de tiro son de la plaza 1) y `reservaManualMaxima` el recorte de la reserva manual (§13).
 
 ### 14.3 Fundación y zona
 
@@ -1985,12 +2112,12 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "minFundadoresParaFaccionNueva": 1,
   "exigeCiudadaniaPrevia": false,
   "materialesIniciales": {
-    "madera": 50,
-    "piedra": 20,
+    "madera": 150,
+    "piedra": 60,
     "trigo": 10,
     "oro": 100
   },
-  "viviendasIniciales": 3,
+  "viviendasIniciales": 6,
   "costoMaderaExtraCaravana": 50,
   "caducidadCaravanaHoras": 48,
   "densidadBosqueMaximaParaFundar": 0.7,
@@ -2040,8 +2167,12 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 ```json
 {
   "pesants": {
-    "inicial": 20,
+    "inicial": 60,
     "tasaCrecimientoBase": 0.024
+  },
+  "empujeFundacion": {
+    "tasaCrecimientoPesants": 0.06,
+    "duracionHoras": 24
   },
   "artesanos": {
     "tasaCrecimientoBase": 0.03
@@ -2120,7 +2251,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
     "aceite": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.5, "clases": ["nobleza"] },
     "aceiteSesamo": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.25, "clases": ["nobleza"] }
   },
-  "acompanamientoPorCabeza": 0.0002
+  "acompanamientoPorCabeza": 0.0004
 }
 ```
 <!-- /parametros -->
@@ -2130,7 +2261,10 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 {
   "tasaPesants": 0.004,
   "tasaArtesanos": 0.015,
-  "tasaNobleza": 0.06
+  "tasaNobleza": 0.06,
+  "factorMinimo": 0.2,
+  "rindePropio": 0.5,
+  "cestaImportadaMinutos": 1440
 }
 ```
 <!-- /parametros -->
@@ -2148,6 +2282,11 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "piedraBase": 3,
   "nivelParaOro": 3,
   "oroBase": 2,
+  "oroFijoPorNivel": {
+    "palacio": [5, 10, 20],
+    "salaConsejo": [10],
+    "tesoro": [2, 5, 10]
+  },
   "edificiosReferencia": 50,
   "pesoVivienda": 0.5,
   "pesoPiezaGratuita": 0.5,
@@ -2183,8 +2322,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "nivelMaximo": 5,
   "requisitos": {
     "2": {
-      "pesants": 400,
-      "artesanos": 0,
+      "poblacion": 400,
       "edificios": [
         "lenera"
       ],
@@ -2241,7 +2379,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
         "piedra": 400,
         "oro": 150
       },
-      "obraMinutos": 10
+      "obraMinutos": 30
     },
     "3": {
       "costo": {
@@ -2250,7 +2388,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
         "oro": 400,
         "lingoteBronce": 100
       },
-      "obraMinutos": 10
+      "obraMinutos": 360
     },
     "4": {
       "costo": {
@@ -2259,7 +2397,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
         "oro": 1000,
         "lingoteBronce": 150
       },
-      "obraMinutos": 10
+      "obraMinutos": 1440
     },
     "5": {
       "costo": {
@@ -2271,7 +2409,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
         "aceite": 1000,
         "aceiteSesamo": 1000
       },
-      "obraMinutos": 10
+      "obraMinutos": 4320
     }
   }
 }
@@ -2469,7 +2607,7 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 - **Requisitos**: madre de **nivel 1 o más** (2 o más hasta el 2026-10-31), el nodo dentro de su zona y **con ruta por tierra hasta la madre** (decisión del autor, 2026-10-23: un pueblo sin ella no podría acarrear nunca, así que no se funda; rechazo `pueblo.sin_ruta`). **Cupo** por nivel de la madre: 2 / 3 / 4 / 5 / 6 pueblos (niveles 1 a 5; en el nivel 1 caben dos desde el 2026-11-01, la cantera y la aldea agrícola; del 2026-10-27 al 2026-11-01 cabía uno).
 - **Trabajadores**: pesants de la madre; el pueblo no tiene población propia ni crece.
 - **Extracción**: **ritmo** `produccionBase × ratioManoObra × factorTecnología` contra el almacén local; con el almacén lleno, la extracción para (evento «almacén lleno»). Con el nodo agotado espera a la regeneración (`REGENERACION_NODOS`) sin mudarse; los pueblos **no** entran en el reemplazo automático ni en `EXTRACCION_MAXIMOS`.
-- **Niveles (decisión del autor del 2026-11-10).** La Cantera y las cuatro minas tienen niveles **1 a 3** (`PUEBLOS_EXTRACTORES.extractor.niveles`): el `factor` del nivel (1 / 2 / 3) multiplica la `produccionBase` del extractor (las minas y la Cantera, **10 / 20 / 30** por minuto, antes de `ratioManoObra` y `factorTecnología`) y los trabajadores que pide (`trabajadores_de_pueblos`: una mina de 8 pide 16 y 24). Cada nivel pide la plaza madre en el nivel operativo `nivelMadre` (el 2, nivel 2; el 3, nivel 3). Se sube con la orden de la aldea, `MejorarAldea { pueblo }` (184, la misma autorización: Gobernador o Maestro de Obras de la madre, en la plaza o dentro del pueblo; `Asentamiento::mejorar_pueblo`): deja una mejora «pendiente de materiales» con el `coste` del nivel siguiente (2: 180 madera y 60 piedra; 3: 360 y 120, las cifras de la aldea), que se entrega con `EntregarMateriales`; entregada, obra de `obraMinutos` (120) por el `factorTiempoConstruccion` de la madre, y el pueblo **sigue extrayendo con su nivel de antes** mientras tanto. Rechazos: `pueblo.no_esta_activo`, `pueblo.mejora_en_curso`, `pueblo.nivel_maximo` y, con la madre por debajo, `pueblo.nivel_insuficiente`; `pueblo.no_es_aldea` ya no sale. Hechos nuevos: `pueblo.mejora_marcada` y `pueblo.subio` (pueblo, nivel; los de la aldea siguen siendo `aldea.mejora_marcada` y `aldea.subio`). El nivel ya iba en la foto (sin formato nuevo); el bloque nuevo cambia la huella de las reglas (**partida nueva**). En el contrato, el `Pueblo` lleva ahora su nivel en `nivel_aldea` (13) también en un extractor (antes ausente), y la mejora en marcha llega como `ObraDeMapa` de tipo `OBRA_MEJORA_ALDEA`, como la de la aldea. Si la madre baja de nivel, el pueblo conserva el suyo. Placeholders: costes, obras y factores. Prueba: `el_extractor_sube_hasta_el_nivel_3_atado_al_de_la_madre_y_saca_10_20_y_30` (`asentamiento`, `pueblos.rs`).
+- **Niveles (decisión del autor del 2026-11-10).** La Cantera y las cuatro minas tienen niveles **1 a 3** (`PUEBLOS_EXTRACTORES.extractor.niveles`): el `factor` del nivel (1 / 2 / 3) multiplica la `produccionBase` del extractor (la Cantera y las minas de cobre, estaño y hierro, **10 / 20 / 30** por minuto, y la mina de oro, **3 / 6 / 9** desde el 2026-12-16, `produccionBaseOro`; todo antes de `ratioManoObra` y `factorTecnología`) y los trabajadores que pide (`trabajadores_de_pueblos`: una mina de 8 pide 16 y 24). Cada nivel pide la plaza madre en el nivel operativo `nivelMadre` (el 2, nivel 2; el 3, nivel 3). Se sube con la orden de la aldea, `MejorarAldea { pueblo }` (184, la misma autorización: Gobernador o Maestro de Obras de la madre, en la plaza o dentro del pueblo; `Asentamiento::mejorar_pueblo`): deja una mejora «pendiente de materiales» con el `coste` del nivel siguiente (2: 180 madera y 60 piedra; 3: 360 y 120, las cifras de la aldea), que se entrega con `EntregarMateriales`; entregada, obra de `obraMinutos` (desde el 2026-12-16, **60** el nivel 2 y **180** el 3; el nivel 1 es la obra del propio extractor, 20; la aldea, 30, 60 y 180) por el `factorTiempoConstruccion` de la madre, y el pueblo **sigue extrayendo con su nivel de antes** mientras tanto. Rechazos: `pueblo.no_esta_activo`, `pueblo.mejora_en_curso`, `pueblo.nivel_maximo` y, con la madre por debajo, `pueblo.nivel_insuficiente`; `pueblo.no_es_aldea` ya no sale. Hechos nuevos: `pueblo.mejora_marcada` y `pueblo.subio` (pueblo, nivel; los de la aldea siguen siendo `aldea.mejora_marcada` y `aldea.subio`). El nivel ya iba en la foto (sin formato nuevo); el bloque nuevo cambia la huella de las reglas (**partida nueva**). En el contrato, el `Pueblo` lleva ahora su nivel en `nivel_aldea` (13) también en un extractor (antes ausente), y la mejora en marcha llega como `ObraDeMapa` de tipo `OBRA_MEJORA_ALDEA`, como la de la aldea. Si la madre baja de nivel, el pueblo conserva el suyo. Placeholders: costes, obras y factores. Prueba: `el_extractor_sube_hasta_el_nivel_3_atado_al_de_la_madre_y_saca_10_20_y_30` (`asentamiento`, `pueblos.rs`).
 - **Destruirlo a mano** libera el cupo y no recupera nada. Tamaño: su radio de `TAMANOS_MAPA` (§14.1; 0,2 hasta el 2026-11-23).
 - **Conquista de la madre**: los pueblos pasan al conquistador; **ruina** de la madre: desaparecen.
 - **Orden público**: un pueblo extractor o una aldea pueden sufrir **resistencia civil** (el extractor rinde la mitad de lo que ya da con el orden, la aldea igual) u **ocupación rebelde** (no produce ni acarrea, y no se entra, guarnece, carga ni deja nada en él); cada incidente resta puntos al orden de la madre ([`Orden_Publico.md`](Orden_Publico.md) §8). Con la madre tomada no hay acarreo ni reposición de carros y sus incidentes se conservan congelados (§10.5).
@@ -2477,7 +2615,7 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 
 **Obras de mapa** (pueblos y avanzadas): no pasan por la cola de construcción. (1) Panel en la plaza madre (Gobernador o Maestro de Obras presentes): candidatos = nodos de la zona sin pueblo; una avanzada no tiene candidatos (la coloca el héroe en el sitio, dentro de la zona). (2) La obra aparece en el mapa **«pendiente de materiales»** y ocupa cupo. (3) Los materiales se **llevan físicamente** en los carros de las columnas o en caravanas adjuntas a un ejército, y se entregan con la columna a `radioPuerta`. (4) Con todo entregado arranca la obra (corta; evento de fin). (5) Cancelar o destruir no recupera lo entregado. Pendiente, se ve pero no se puede atacar. Costes (placeholder): pueblo = su extractor + 50 madera + carro (20 madera) + buey (12 oro), obra de 4-8 h.
 
-**Mineros**: tropa nueva del Centro Urbano (leva, escalón 1, 30 unidades, velocidad 30, 1 de piedra por soldado, sin oro); entran en la tropa prestada del campamento.
+**Mineros**: tropa nueva del Centro Urbano (leva, escalón 1, 30 unidades, velocidad 30, 1 de piedra por soldado, sin oro). Desde el 2026-12-16 no hay tropa prestada del campamento: son las levas con las que nace el héroe, junto a los leñadores y los granjeros ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §3).
 
 ### 14.0 La aldea agrícola y la cría (mecánicas 50 y 51)
 
@@ -2501,6 +2639,7 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 > **Otra vez al doble (2026-12-02, decisión del autor: «la producción actual no es suficiente»).** Leche y carne **×2 por corral** y la piel igual: `lechePorCabezaYHora` 6 → **12** y `productos.carne` 120 → **240** (la piel sigue en 60), y la aldea de **nivel 3 tiene 4 corrales** (antes 3; el tope del rebaño, el pie de cría y los trabajadores de sus corrales suben con ellos). Con esto un corral da unos 12 de carne y 4 de leche por minuto, y una aldea ganadera de nivel 3 unos 48 de carne. Pruebas: el módulo `pueblos` de `asentamiento`. **Pide partida nueva.**
 
 > **Comida ÷10 (2026-12-05, Comida y logística v2.1).** El consumo de comida baja a la décima parte; la carne por cabeza baja a la cuarta parte y la leche a la mitad de lo de arriba: `lechePorCabezaYHora` 12 → **6** y `productos.carne` 240 → **60** (la piel sigue en 60). Con eso un corral da unos 3 de carne y 2 de leche por minuto, y una aldea ganadera de nivel 3 (4 corrales) unos 12 de carne, 8 de leche y 12 de piel; las cifras de carne por minuto de arriba son las anteriores. Los cultivos de la aldea llevan su producción por granja en `PUEBLOS_EXTRACTORES.aldea.cultivos.<cultivo>.produccion` (antes usaban la de la Granja): trigo **8**, cebada y vid **2**, sésamo y olivo **1**. **Pide partida nueva.**
+- **Piel de toro (2026-12-16, decisión del autor).** Cada cabeza sacrificada da además **2 de piel de toro** (`ESPECIES.vacuno.productos.pielDeToro`: 1 por cada 30 de piel, el mismo ritmo que la materia rara de un extractor, §5.2). Va al almacén local de la aldea ganadera con la piel, la carne y la leche, el carro la lleva la última (`Pueblo::recursos`) y el saqueo del rebaño se la lleva con la piel y la carne. Pruebas: los módulos de `pueblos.rs` (`crates/asentamiento`).
 - **Ganado del mundo.** Los nodos de ganado desaparecen del mundo (el artefacto regenerado el 2026-10-27 no los trae): el ganado sale solo de los rebaños. Desde el 2026-12-02 el motor ya no los reconoce: un mundo viejo con nodos de ganado los ignora.
 - **Tecnología.** El hito «Corral activo» de `cria_caballar` y el capítulo «obra de corral» de su épica miran ahora la aldea: cuenta como Corral activo de la plaza mientras tenga una aldea activa **con corrales** (desde el 2026-11-11, la ganadera), y completarla anota el hecho de la obra de corral (las demás aldeas, el de la obra de su Granja).
 - **Panel.** `Nucleo::sitio_de_aldea(plaza, cultivo)` propone el punto más fértil de la zona para el cultivo (anillos de 0,5 u y 24 rumbos desde la separación mínima, con la tabla entera de seno y coseno desde el 2026-11-29: el mismo punto en cualquier máquina) donde `MarcarAldea` se aceptaría ahora, y por eso dentro del anillo de la siguiente aldea; lo usa el batch.
@@ -2552,7 +2691,14 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "cupo": 30,
     "porNivel": 15
   },
+  "comunPorRaro": 30,
   "extractor": {
+    "raros": {
+      "cantera": "alumbre",
+      "minaCobre": "cobreArsenical",
+      "minaEstano": "casiteritaPura",
+      "minaHierro": "hierroMeteorico"
+    },
     "niveles": {
       "1": {
         "factor": 1
@@ -2564,7 +2710,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
           "madera": 180,
           "piedra": 60
         },
-        "obraMinutos": 120
+        "obraMinutos": 60
       },
       "3": {
         "factor": 3,
@@ -2573,7 +2719,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
           "madera": 360,
           "piedra": 120
         },
-        "obraMinutos": 120
+        "obraMinutos": 180
       }
     }
   },
@@ -2591,7 +2737,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
         "coste": {
           "madera": 30
         },
-        "obraMinutos": 240
+        "obraMinutos": 30
       },
       "2": {
         "granjas": 4,
@@ -2600,7 +2746,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
           "madera": 180,
           "piedra": 60
         },
-        "obraMinutos": 120
+        "obraMinutos": 60
       },
       "3": {
         "granjas": 6,
@@ -2609,7 +2755,7 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
           "madera": 360,
           "piedra": 120
         },
-        "obraMinutos": 120
+        "obraMinutos": 180
       }
     },
     "especieInicial": "vacuno",
@@ -2637,7 +2783,8 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "lechePorCabezaYHora": 6,
     "productos": {
       "piel": 60,
-      "carne": 60
+      "carne": 60,
+      "pielDeToro": 2
     }
   }
 }

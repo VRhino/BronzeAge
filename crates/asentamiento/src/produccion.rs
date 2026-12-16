@@ -136,12 +136,12 @@ pub fn recetas(cat: &Catalogo, edificios: &mut [Edificio], almacen: &mut Almacen
         }
         let Some(nivel) = cat.tipo(e.tipo).nivel(e.nivel_interno) else { continue };
         let factor_buey = if e.buey { cat.tipo(e.tipo).factor_buey } else { UNO };
-        let insumo_activo = recetas_unicas::insumo_activo(cat, e);
+        let receta_activa = recetas_unicas::receta_activa(cat, e);
         let ratio = if e.tipo.taller_de_pesants() { mano.pesants } else { mano.artesanos };
         let mut limitado = false;
         for rc in &nivel.recetas {
-            // La bodega y la prensa solo trabajan la receta de su insumo activo (2026-11-09).
-            if insumo_activo.is_some_and(|ins| !rc.consume_por_unidad.iter().any(|&(i, _)| i == ins)) {
+            // Los talleres con varias recetas solo trabajan la activa (la bodega y la prensa, 2026-11-09; el resto, Economia_Construccion §5.3).
+            if receta_activa.is_some_and(|activa| rc.produce != activa) {
                 continue;
             }
             if ctx.recetas_pausadas.contains(&rc.produce)
@@ -340,7 +340,7 @@ mod pruebas {
     fn el_arma_de_hierro_de_calidad_pide_una_fundicion_de_nivel_3() {
         let cat = Reglas::cargar().catalogo;
         assert_eq!(cat.tipo(Tipo::Armeria).nivel(3).unwrap().recetas.iter().find(|r| r.produce == Recurso::ArmaHierroCalidad).unwrap().requiere_edificio, Some((Tipo::Fundicion, 3)));
-        let mut armeria = activo(1, Tipo::Armeria);
+        let mut armeria = Edificio { receta: Some(Recurso::ArmaHierroCalidad), ..activo(1, Tipo::Armeria) };
         armeria.nivel_interno = 3;
         let mut fundicion = activo(2, Tipo::Fundicion);
         fundicion.nivel_interno = 2;
@@ -350,18 +350,19 @@ mod pruebas {
         let mut a = Almacen::nuevo(400_000);
         a.poner(Recurso::LingoteHierro, 100_000);
         a.poner(Recurso::Madera, 100_000);
+        a.poner(Recurso::HierroMeteorico, 100_000);
         recetas(&cat, &mut e, &mut a, &m, &c, &[0; N]);
         assert_eq!(a.cantidad(Recurso::ArmaHierroCalidad), 0, "con la Fundición a nivel 2 no se fabrica");
         e[1].nivel_interno = 3;
         recetas(&cat, &mut e, &mut a, &m, &c, &[0; N]);
-        assert!(a.cantidad(Recurso::ArmaHierroCalidad) > 0, "con la Fundición a nivel 3, sí");
+        assert!(a.disponible(Recurso::ArmaHierroCalidad) > 0, "con la Fundición a nivel 3, sí (0,4 por minuto: una unidad no llega a entera)");
     }
 
     #[test]
     fn la_tecnologia_abre_recetas_y_el_almacen_lleno_pausa_el_taller() {
         let cat = Reglas::cargar().catalogo;
         let mut a = Almacen::nuevo(400_000);
-        let mut f = activo(1, Tipo::Fundicion);
+        let mut f = Edificio { receta: Some(Recurso::LingoteEstano), ..activo(1, Tipo::Fundicion) };
         f.nivel_interno = 2;
         let mut e = vec![f];
         let m = mano_de_obra(&cat, &e, 0, 8, 0);
@@ -404,7 +405,7 @@ mod pruebas {
     #[test]
     fn la_bodega_hace_cerveza_de_cebada_si_esa_es_su_receta_y_la_prensa_aceite_de_sesamo() {
         let cat = Reglas::cargar().catalogo;
-        // (edificio, insumo elegido, otro insumo del edificio, bien, bien por minuto): la receta elegida gasta 2 por unidad y la otra no se toca. El sésamo da
+        // (edificio, insumo de la receta elegida, insumo de la otra, bien, bien por minuto): la receta elegida gasta 2 por unidad y la otra no se toca. El sésamo da
         // aceite de sésamo y la aceituna, aceite de oliva (Economia_Construccion §5.3).
         let casos = [
             (Tipo::Bodega, Recurso::Cebada, Recurso::Uva, Recurso::Cerveza),
@@ -416,7 +417,7 @@ mod pruebas {
             let mut a = Almacen::nuevo(400_000);
             a.poner(elegido, 100_000);
             a.poner(otro, 100_000);
-            let mut e = vec![Edificio { receta: Some(elegido), ..activo(1, tipo) }];
+            let mut e = vec![Edificio { receta: Some(bien), ..activo(1, tipo) }];
             let m = mano_de_obra(&cat, &e, 3, 3, 0);
             let hecho = recetas(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &[0; N]);
             assert_eq!(hecho, vec![(bien, 1_000)], "{tipo:?} con {elegido:?}: una sola receta, 1 por minuto");
@@ -445,12 +446,31 @@ mod pruebas {
         let mut a = Almacen::nuevo(400_000);
         a.poner(Recurso::Uva, 100_000);
         a.poner(Recurso::Cebada, 100_000);
-        let mut e = vec![Edificio { receta: Some(Recurso::Uva), ..activo(1, Tipo::Bodega) }, Edificio { receta: Some(Recurso::Cebada), ..activo(2, Tipo::Bodega) }];
+        let mut e = vec![Edificio { receta: Some(Recurso::Vino), ..activo(1, Tipo::Bodega) }, Edificio { receta: Some(Recurso::Cerveza), ..activo(2, Tipo::Bodega) }];
         e[1].pausado_por_almacen = true;
         let m = mano_de_obra(&cat, &e, 3, 6, 0);
         let c = Contexto { recetas_paradas: &[2], ..ctx(&[], &[]) };
         assert_eq!(recetas(&cat, &mut e, &mut a, &m, &c, &[0; N]), vec![(Recurso::Vino, 1_000)], "la cerveza, parada");
         assert_eq!((a.cantidad(Recurso::Cebada), e[1].pausado_por_almacen), (100_000, false));
+    }
+
+    #[test]
+    fn la_armeria_solo_fabrica_la_receta_elegida_y_el_nivel_multiplica_el_ritmo() {
+        let cat = Reglas::cargar().catalogo;
+        let c = ctx(&[], &["metalurgia_cobre"]);
+        // Sin elegir, la primera del catálogo (arma de madera); el nivel 2 y el 3 fabrican a ×1,5 y ×2 (Economia_Construccion §5.3).
+        for (nivel, por_minuto) in [(1, 1_000), (2, 1_500), (3, 2_000)] {
+            let mut a = Almacen::nuevo(400_000);
+            a.poner(Recurso::Madera, 100_000);
+            a.poner(Recurso::LingoteCobre, 100_000);
+            let mut e = vec![Edificio { nivel_interno: nivel, ..activo(1, Tipo::Armeria) }];
+            let m = mano_de_obra(&cat, &e, 0, 100, 0);
+            assert_eq!(recetas(&cat, &mut e, &mut a, &m, &c, &[0; N]), vec![(Recurso::ArmaMadera, por_minuto)], "armería {nivel}: solo la de madera");
+            assert_eq!(a.cantidad(Recurso::LingoteCobre), 100_000, "no toca lo de la otra receta");
+            e[0].receta = Some(Recurso::ArmaCobre);
+            assert_eq!(recetas(&cat, &mut e, &mut a, &m, &c, &[0; N]), vec![(Recurso::ArmaCobre, por_minuto)], "armería {nivel}: elegida la de cobre, solo esa");
+            assert_eq!(a.cantidad(Recurso::ArmaMadera), por_minuto / 1_000 * 1_000, "la de madera no se hizo más");
+        }
     }
 
     #[test]
@@ -490,7 +510,7 @@ mod pruebas {
     fn la_reserva_protege_cada_bien_que_se_come_y_nada_de_lo_pausado() {
         use crate::poblacion::Poblacion;
         let r = Reglas::cargar().poblacion;
-        let p = Poblacion { pesants: 200, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![] };
+        let p = Poblacion { pesants: 200, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![], cesta: vec![] };
         let mut almacen = Almacen::nuevo(10_000_000);
         [(Recurso::Pan, 50_000), (Recurso::Carne, 50_000), (Recurso::Trigo, 50_000)].iter().for_each(|&(rec, n)| almacen.poner(rec, n));
         let reserva = |pausados: &[Recurso]| reserva_dinamica(&vec![], &p.comida_prevista(&r, crate::poblacion::PoliticaAlimentaria::Normal, pausados, &almacen), 8, 8);

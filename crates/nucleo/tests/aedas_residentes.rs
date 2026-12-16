@@ -3,7 +3,7 @@
 //! y la parte de épicas de `session/__tests__/comandosTecnologia.test.ts` (empezar, abandonar, quién las dirige, un hecho de la partida que cierra el último capítulo y la crónica que lo canta sin
 //! nombrar la tecnología); las reglas puras están en el crate `tecnologia` (6A).
 //!
-//! El escenario: una plaza de nivel 2 con la auto-construcción parada, que levanta su Almacén y su Palacio por orden (como `tests/politica.rs`); la nobleza pide un solo ciudadano (el fundador)
+//! El escenario: una plaza de nivel 3 con la auto-construcción parada, que levanta su Almacén y su Palacio por orden (como `tests/politica.rs`); la nobleza pide un solo ciudadano (el fundador)
 //! para no esperar a tres residentes. La cantería tiene el logro de `plazasEnNivel.2 ≥ 1` (lo cumple `FijarNivelAsentamiento`) y, para la prueba, una épica de dos capítulos de obra.
 
 mod comun;
@@ -52,6 +52,8 @@ fn reglas(mas: impl FnOnce(&mut tecnologia::Reglas)) -> Reglas {
         capitulos: vec![Capitulo { hecho: HechoEpico::Obra, cantidad: 1, edificio: Some(Tipo::Almacen) }, Capitulo { hecho: HechoEpico::Obra, cantidad: 1, edificio: None }],
     });
     mas(t);
+    // El Palacio pide la plaza 3: las pruebas viven un nivel más arriba y el cupo de cada nivel pasa al siguiente.
+    t.aedas.cupo_por_nivel = vec![0, 0, 0, 1, 2, 3];
     t.indexar();
     r
 }
@@ -155,7 +157,7 @@ impl Escenario {
     }
 }
 
-/// La plaza de la Facción 1 de nivel 2 con su Palacio en pie y aún sin nobleza; el Rey dentro.
+/// La plaza de la Facción 1 de nivel 3 con su Palacio en pie y aún sin nobleza; el Rey dentro.
 fn con_palacio(m: &M, r: Reglas) -> Escenario {
     con_palacio_y(m, r, 20_000_000)
 }
@@ -172,7 +174,7 @@ fn con_palacio_en(m: &M, mut n: Nucleo, cantidad: i64) -> Escenario {
     let rey = n.heroes().find(|h| h.cuenta == "ana").unwrap().heroe.id;
     let mut e = Escenario { n, plaza, rey, k: 0, cantidad };
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
-    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 2 });
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 3 });
     e.anadir(Tipo::Almacen);
     e.hasta(DIA, "el Almacén", |n| n.economia(plaza).is_none_or(|x| x.edificios.activos(Tipo::Almacen) > 0));
     // Sin Palacio no hay cupo: nada espera, nada en la cola.
@@ -225,13 +227,13 @@ fn llega_uno_cuando_se_cumple_el_plazo_con_cupo_libre_y_no_mas_que_el_cupo_y_sin
     let a = &e.n.residentes().aedas[0];
     assert_eq!((a.id, a.nombre(), a.plaza, a.faccion, a.llegada_en), (1, "Femio", e.plaza as u32, 1, desde + llegada));
     assert_eq!(e.n.residentes_en(e.plaza), 1);
-    // Con el cupo lleno (1 en el nivel 2), ninguna espera y nada en la cola, aunque pasen días.
+    // Con el cupo lleno (1 en el nivel 3), ninguna espera y nada en la cola, aunque pasen días.
     assert!(e.citas().is_empty() && e.n.estado().residentes_citas.is_empty() && e.n.estado().residentes.espera_desde.is_empty());
     e.avanzar(3 * DIA);
     assert_eq!(e.n.residentes().aedas.len(), 1, "no más que el cupo");
-    // Nivel 3: cupo 2, la espera empieza ahora y llega el segundo a las 24 h.
+    // Nivel 4: cupo 2, la espera empieza ahora y llega el segundo a las 24 h.
     let p = e.plaza;
-    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: p, nivel: 3 });
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: p, nivel: 4 });
     let t = e.n.ahora();
     assert_eq!(e.citas(), vec![t + llegada]);
     e.n.avanzar_hasta(t + llegada);
@@ -290,8 +292,8 @@ fn empezar_una_epica_con_sus_rechazos_abandonarla_y_la_que_aparece_por_otra_via_
     );
     assert_eq!(e.n.residentes().aedas[0].epica, Some(tecnologia::Epica::nueva(canteria)));
     assert_eq!(e.rechazo("ana", e.empezar(1, "canteria")), rechazos::EPICA_YA_CANTA);
-    // Un segundo Aeda (nivel 3, cupo 2) no puede cantar la misma.
-    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 3 });
+    // Un segundo Aeda (nivel 4, cupo 2) no puede cantar la misma.
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 4 });
     e.hasta(2 * DIA, "el segundo Aeda", |n| n.residentes().aedas.len() == 2);
     assert_eq!(e.rechazo("ana", e.empezar(2, "canteria")), rechazos::EPICA_OTRO_LA_CANTA);
     // Abandonar la borra con lo avanzado (motivo `orden`).
@@ -382,7 +384,7 @@ fn las_obras_de_la_plaza_avanzan_la_epica_y_el_ultimo_capitulo_la_hace_aparecer_
 fn ida_y_vuelta(e: &Escenario) {
     let (reglas, mundo_hash) = (e.n.estado().reglas.clone(), e.n.estado().mundo_hash.clone());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let vuelta = Estado::deserializar(&bytes, &reglas, &mundo_hash).unwrap();
     assert_eq!(vuelta.serializar(), bytes);
     assert_eq!(vuelta.hash(), e.n.estado().hash());
@@ -396,7 +398,7 @@ fn la_foto_ban40_lleva_los_residentes_y_la_cita_de_llegada() {
     let m = con_mundo!();
     let mut e = con_residente(m, reglas(|_| {}));
     let plaza = e.plaza;
-    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 3 });
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 4 });
     assert_eq!(e.citas().len(), 1, "una plaza que espera");
     ida_y_vuelta(&e);
 }
@@ -553,10 +555,10 @@ fn la_conquista_pasa_los_residentes_a_la_conquistadora_y_pierden_la_epica() {
 fn cuando_el_cupo_baja_el_aeda_se_va_y_la_ruina_no_deja_nada_en_la_cola() {
     let m = con_mundo!();
     // Con pocos recursos: sin auto-construcción, el mantenimiento colapsa y la plaza acaba en ruinas.
-    let mut e = con_palacio_y(m, reglas(|_| {}), 8_000_000);
+    let mut e = con_palacio_y(m, reglas(|_| {}), 3_000_000);
     let plaza = e.plaza;
     e.hasta(2 * DIA, "el primer Aeda", |n| !n.residentes().aedas.is_empty());
-    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 3 });
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 4 });
     let fin = e.n.ahora() + 30 * DIA;
     while e.n.economia(plaza).is_some() {
         assert!(e.n.ahora() < fin, "la plaza no cae");
@@ -567,4 +569,20 @@ fn cuando_el_cupo_baja_el_aeda_se_va_y_la_ruina_no_deja_nada_en_la_cola() {
     assert_eq!(se_van.iter().map(|h| (h.dato("aedaResidente"), h.dato("cupo"), h.asentamientos.clone())).collect::<Vec<_>>(), vec![(Some(1), Some(0), vec![plaza])]);
     assert!(e.n.residentes().aedas.is_empty() && e.n.estado().residentes.espera_desde.is_empty() && e.n.estado().residentes_citas.is_empty(), "la ruina se los lleva");
     assert!(e.citas().is_empty() && e.n.residentes_en(plaza) == 0, "nada en la cola");
+}
+
+#[test]
+fn el_tesoro_se_proyecta_con_su_parte_protegida_y_el_palacio_y_el_tesoro_cobran_su_oro_fijo() {
+    let m = con_mundo!();
+    // Sin el oro de mantenimiento de la plaza (que pide plaza 3, la del Palacio desde el 2026-12-16), para ver solo el oro fijo de los edificios.
+    let mut r = reglas(|_| {});
+    std::sync::Arc::make_mut(&mut r.economia.datos).mantenimiento.nivel_para_oro = u32::MAX;
+    let mut e = con_palacio(m, r);
+    let plaza = e.plaza;
+    let ficha = |e: &Escenario| nucleo::proyeccion::interior::asentamiento(&e.n, plaza).unwrap();
+    // Con el Palacio de nivel 1 (5 de oro por minuto) y sin Tesoro: nada protegido; el oro es solo el del Palacio.
+    assert_eq!((ficha(&e).oro_protegido, ficha(&e).mantenimiento.unwrap().por_id.get("oro").copied()), (0, Some(5_000)));
+    e.anadir(Tipo::Tesoro);
+    e.hasta(DIA, "el Tesoro", |n| n.economia(plaza).is_none_or(|x| x.edificios.activos(Tipo::Tesoro) > 0));
+    assert_eq!((ficha(&e).oro_protegido, ficha(&e).mantenimiento.unwrap().por_id.get("oro").copied()), (2_000_000, Some(7_000)), "Palacio 5 + Tesoro 2");
 }

@@ -35,7 +35,7 @@ struct E {
 
 impl E {
     fn nuevo(m: &M, nivel: u32, medallas: u32, era: u8, plazo: u8, retocar: impl FnOnce(&mut nucleo::Estado, u64)) -> Self {
-        let mut n = mc::nucleo(m);
+        let mut n = mc::nucleo_con_semilla(m, 9, |_| {});
         let cmd = mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano);
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: cmd, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });
         let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);

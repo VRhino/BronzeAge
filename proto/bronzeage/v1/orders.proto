@@ -102,6 +102,14 @@ message OrdenElegirPoliticaAlimentaria {
   string politica = 2;  // bonanza | normal | austeridad | racionamiento
 }
 
+// El Gobernador o el Tesorero celebra una fiesta en la plaza (Orden_Publico §11): cobra de una vez su coste por habitante (oro y bienes de la cesta) y suma al orden
+// público 24 h; una a la vez, y deja 48 h de descanso. Banquete desde la plaza 1, festival desde la 3 y juegos desde la 4.
+// Rechazos: `fiesta.nivel_insuficiente`, `fiesta.en_curso`, `fiesta.en_descanso`, `fiesta.sin_bienes`.
+message OrdenCelebrarFiesta {
+  string asentamiento_id = 1;
+  string fiesta = 2;  // banquete | festival | juegos
+}
+
 message OrdenAnadirEdificioManualmente {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -781,10 +789,6 @@ message OrdenPasarAViveres {
   sint64 cantidad = 1;
 }
 
-message OrdenPedirPrestamo {
-  repeated string tropa_ids = 1;
-}
-
 message OrdenPerseguir {
   message Objetivo {
     oneof tipo {
@@ -1075,15 +1079,15 @@ message OrdenAsignarBuey {
   string edificio_id = 3;
 }
 
-// La receta activa de una bodega o una prensa (2026-11-09): cada una trabaja una sola a la vez, la que consume `insumo` (bodega: uva → vino,
-// cebada → cerveza; prensa: aceituna → aceite, sésamo → aceiteSesamo). La plaza tiene un tope de recetas distintas por tipo y nivel (`TALLERES_DE_UNA_RECETA`):
+// La receta activa de un taller con varias recetas (bodega y prensa, 2026-11-09; armería, fundición, curtiduría y gran fundición): cada uno trabaja una sola a la vez, la que produce `insumo`
+// (el nombre del campo es el de siempre: es el recurso producido). La bodega y la prensa tienen un tope de recetas distintas por plaza y nivel (`TALLERES_DE_UNA_RECETA`):
 // la bodega, una en los niveles 3 y 4 y dos en el 5; la prensa, siempre una. Rechazos: `receta.no_se_elige`, `receta.desconocida`,
 // `receta.tope_por_plaza`, `edificio.desconocido`.
 message OrdenElegirReceta {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
   string edificio_id = 3;
-  string insumo = 4;  // id de catálogo del recurso que consume la receta: uva | cebada | aceituna | sesamo
+  string insumo = 4;  // id de catálogo del recurso que produce la receta: vino | cerveza | aceite | aceiteSesamo | armaCobre | lingoteCobre…
 }
 
 // Quien arma una caravana parada en su origen mete en ella a un mercenario presente en la plaza (de su Séquito, o del pool de la plaza que puede mandar): entra con su columna entera, fuera del mapa
@@ -1232,9 +1236,6 @@ message OrdenReponerCarroDeAcarreo {
 message OrdenMejorarCarroDeAcarreo {
   string heroe_id = 1;
   string pueblo_id = 2;
-}
-
-message OrdenReponerPrestamo {
 }
 
 message OrdenRepostar {
@@ -1628,7 +1629,6 @@ message Orden {
     OrdenOrganizarEjercito organizar_ejercito = 92;
     OrdenPartirConvocatoria partir_convocatoria = 93;
     OrdenPasarAViveres pasar_a_viveres = 94;
-    OrdenPedirPrestamo pedir_prestamo = 95;
     OrdenPerseguir perseguir = 96;
     OrdenPrepararCaravana preparar_caravana = 97;
     OrdenProponerAnexion proponer_anexion = 98;
@@ -1647,7 +1647,6 @@ message Orden {
     OrdenRepararAvanzada reparar_avanzada = 111;
     OrdenRepartirPuntos repartir_puntos = 112;
     OrdenReponerCarroDeAcarreo reponer_carro_de_acarreo = 113;
-    OrdenReponerPrestamo reponer_prestamo = 114;
     OrdenRepostar repostar = 115;
     OrdenRepostarEnCampamento repostar_en_campamento = 116;
     OrdenReservarCaravana reservar_caravana = 117;
@@ -1776,6 +1775,7 @@ message Orden {
     OrdenTerminarCaravana terminar_caravana = 254;
     OrdenRetirarTrueque retirar_trueque = 255;
     OrdenRecuperarEstructura recuperar_estructura = 256;
+    OrdenCelebrarFiesta celebrar_fiesta = 257;
   }
   reserved 146;
   reserved "aparcar_caravana";
@@ -1785,4 +1785,6 @@ message Orden {
   reserved "reclamar_premio_de_rango";
   reserved 171, 172;                     // antes `ofrecerse_como_mercenario` y `retirar_oferta`: desde el 2026-12-03 el motor crea y ofrece a los mercenarios, sin cuenta
   reserved "ofrecerse_como_mercenario", "retirar_oferta";
+  reserved 95, 114;                      // antes `pedir_prestamo` y `reponer_prestamo`: desde el 2026-12-16 el héroe nace con sus levas y las repone reclutando en su campamento
+  reserved "pedir_prestamo", "reponer_prestamo";
 }

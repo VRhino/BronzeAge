@@ -183,6 +183,7 @@ Las escalas, las defensas de campaña y el equipo de asedio de Carpintería 2 no
 | `infanteria_profesional` | epílektoi, Inmortales | 1 × N batallas ganadas por el bando que empezó con menos soldados | `ejercito_permanente` + Barracón 3 en una plaza de nivel 4 |
 | `hostigadores_profesionales` | peltastas de Ifícrates | 2 × N escuadrones de escalón 4 o 5 destruidos, de cualquier bando | `pantalla_escaramuzadores` + Galería 3 |
 | `carga_caballeria` | caballería tesalia, caballería noble persa | 1 × N batallas a campo abierto ganadas con caballería | `caballeria_organizada` + Caballerizas 3 |
+| `camino_real` | el Palacio puede subir al nivel 3 (2026-12-16) | 40.000 × N unidades de mercancía que acuña el comercio entre Facciones, contadas solo desde el inicio de la Era IV (lo que el flujo neto semanal no acuña no cuenta, Doc 3.5) | Mercado 3 en una plaza de nivel 4 |
 
 **Era V — Hegemonía macedónica** (desde el 2026-11-12)
 
@@ -229,7 +230,7 @@ atacan ni se les ataca, no combaten y no se capturan ni se retienen. Son de dos 
 ### Residentes
 
 - **Dónde**: en un asentamiento con **Palacio** activo y **Nobleza**; si pierde toda su nobleza, los Aedas se van. Con el
-  Palacio desde el nivel 2 (Doc 4.2.1), pueden vivir allí desde ese nivel.
+  Palacio desde el nivel 3 (Doc 4.2.1, desde el 2026-12-16), pueden vivir allí desde ese nivel.
 - **Cupo por asentamiento** (por nivel actual): nivel 2, 1; nivel 3, 2; nivel 4, 3; nivel 5, 4
   (`AEDAS.residentes.cupoPorNivel`). Si el nivel baja y sobran, se va el último en llegar.
 - **Llegada**: con cupo libre, llega uno cada 24 horas (`AEDAS.residentes.llegadaMinutos`, placeholder). Una Facción con

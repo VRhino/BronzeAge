@@ -51,7 +51,7 @@ fn plaza_con_guarnicion(m: &M) -> (Nucleo, u64) {
         let t = n.ahora();
         n.avanzar_hasta(t + HORA);
     }
-    let lenadores = orden(&mut n, Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     orden(&mut n, Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros });
     orden(&mut n, Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
     (n, a)
@@ -101,6 +101,29 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
     let dentro = nucleo::proyeccion::interior::asentamiento(&con, a).unwrap();
     assert_eq!((dentro.necesidad_poblacion, dentro.necesidad_guarnicion, dentro.saciedad), (poblacion, guarnicion, saciedad));
     assert_eq!(dentro.comida_guarnicion.unwrap().por_id.values().sum::<i64>(), tc.comida_guarnicion.iter().sum::<i64>(), "lo que comió de verdad, no la previsión");
+}
+
+/// Heroe_Y_Tropa §12.1: la guarnición cobra al día un cuarto de lo que costó reclutarla (por soldado y banda), del oro de la plaza, repartido por minuto.
+#[test]
+fn la_guarnicion_cobra_su_sueldo_del_oro_de_la_plaza_un_cuarto_del_precio_de_reclutar_por_dia() {
+    let Some(m) = mundo() else {
+        eprintln!("sin artefacto de mundo real: se omite");
+        return;
+    };
+    let (mut n, a) = plaza_con_guarnicion(m);
+    // Oro de sobra para el día: si el almacén ya está lleno, la orden no cambia nada.
+    let t = n.ahora();
+    n.aplicar_en(t, Peticion::nueva("admin", "oro", Comando::DarRecursos { asentamiento: a, recurso: Oro, cantidad: 1_000_000 }).de_admin());
+    assert_eq!(n.soldados_de_guarnicion(a), 30);
+    let mut pagado = 0;
+    for minuto in 0..24 * 60 {
+        // Con trigo de sobra cada minuto, para que nadie deserte de hambre en el día.
+        let t = n.ahora();
+        n.aplicar_en(t, Peticion::nueva("admin", &format!("trigo-{minuto}"), Comando::DarRecursos { asentamiento: a, recurso: Trigo, cantidad: 7_000_000 }).de_admin());
+        n.avanzar_hasta(t + MIN);
+        pagado += n.economia(a).unwrap().tendencia.consumido[Oro.indice()];
+    }
+    assert_eq!(pagado, 30 * 1_000, "30 leñadores (banda 1: 4 de oro al reclutar) cobran 1 de oro cada uno al día");
 }
 
 /// 2026-11-10 (decisión del autor): con la carne pausada (`pausarConsumo`, del Gobernador o el Tesorero) ni la población ni la guarnición la comen: se queda entera en el almacén y el

@@ -294,7 +294,7 @@ fn comprometer_es_gratis_congela_el_trazo_ocupa_suelo_y_levanta_la_primera_celda
     let red = red_de(c);
     assert!(p.trazo.celdas.iter().filter(|x| fuera_de_la_red(x, &red)).all(|x| !c.esta_ocupada(x.celda)), "antes de comprometer el suelo del anillo está libre");
     let t0 = e.n.ahora();
-    let antes = [e.almacen(Recurso::Madera), e.almacen(Recurso::Piedra)];
+    let antes = [e.almacen(Recurso::Madera), e.almacen(Recurso::Piedra), e.almacen(Recurso::Oro)];
     e.las_citas_cuadran();
 
     let r = e.comprometer(1);
@@ -309,7 +309,8 @@ fn comprometer_es_gratis_congela_el_trazo_ocupa_suelo_y_levanta_la_primera_celda
     let coste = e.muralla().coste_de_celda(ClaseCelda::Puerta, 1);
     assert_eq!(antes[0] - e.almacen(Recurso::Madera), gasto(&coste, Recurso::Madera));
     assert_eq!(antes[1] - e.almacen(Recurso::Piedra), gasto(&coste, Recurso::Piedra));
-    assert_eq!(gasto(&coste, Recurso::Madera), 80_000);
+    assert_eq!(antes[2] - e.almacen(Recurso::Oro), gasto(&coste, Recurso::Oro));
+    assert_eq!((gasto(&coste, Recurso::Madera), gasto(&coste, Recurso::Oro)), (80_000, 16_000), "la puerta de la empalizada, ×4: 16 de oro");
     // Desde el compromiso las celdas de muro (levantadas o no) ocupan suelo, y la ciudad guarda la proyección.
     let c = e.n.ciudad(a).unwrap();
     assert_eq!(c.recintos(), recintos::proyeccion(e.recintos()));
@@ -374,9 +375,13 @@ fn cada_celda_se_levanta_en_su_cita_exacta_y_cobra_su_clase_hasta_cerrar_el_anil
 #[test]
 fn sin_materiales_no_avanza_ni_programa_nada_y_el_paso_de_minuto_reintenta() {
     let m = con_mundo!();
-    // La partida trae 50 de madera y 20 de piedra: no alcanza ni para la puerta (80 de madera), y todavía hay que dejar la reserva del mantenimiento.
+    // La partida trae 150 de madera y 60 de piedra: dos Almacenes (50 cada uno) la dejan sin lo que pide la puerta (80 de madera), y todavía hay que dejar la reserva del mantenimiento.
     let mut e = escenario(m, 7, None);
     e.nivel(2);
+    let a = e.a;
+    for _ in 0..2 {
+        e.ok("ana", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::Almacen });
+    }
     e.hasta(30_000);
     let r = e.comprometer(1);
     assert!(r.aceptada(), "comprometer no cobra: {r:?}");
@@ -705,7 +710,7 @@ fn la_foto_a_mitad_de_obra_conserva_la_cita() {
 
     let reglas = reglas(true, |_| {});
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let vuelta = Estado::deserializar(&bytes, &reglas, &m.0.hash().to_string()).unwrap();
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.asentamientos, e.n.estado().asentamientos);
@@ -735,7 +740,7 @@ fn recuperar_a_mitad_de_obra_de_una_muralla_no_cambia_el_mundo() {
         let admin = |i: &str, c| Peticion::nueva("admin", i, c).de_admin();
         assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
         n.avanzar_hasta(4 * MIN + 55_000);
-        for r in [Recurso::Madera, Recurso::Piedra] {
+        for r in [Recurso::Madera, Recurso::Piedra, Recurso::Oro] {
             n.aplicar_en(4 * MIN + 55_000, admin(&format!("dar-{r:?}"), Comando::DarRecursos { asentamiento: id, recurso: r, cantidad: 60_000_000 }));
         }
         assert!(n.aplicar_en(4 * MIN + 55_000, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 3 })).aceptada());
@@ -793,7 +798,7 @@ fn correr(m: &M, escaso: bool, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> (Resu
     avanzar(&mut n, t);
     n.aplicar_en(t, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 3 }));
     let regalo = if escaso { 800_000 } else { 60_000_000 };
-    for r in [Recurso::Madera, Recurso::Piedra] {
+    for r in [Recurso::Madera, Recurso::Piedra, Recurso::Oro] {
         n.aplicar_en(t, admin(&format!("dar-{r:?}"), Comando::DarRecursos { asentamiento: id, recurso: r, cantidad: regalo }));
     }
     let horas = if escaso { 22 } else { 40 };

@@ -12,10 +12,11 @@
 use crate::datos::Reglas;
 use asentamiento::asentamiento::Asentamiento;
 use asentamiento::catalogo::Tipo;
-use asentamiento::datos::UNO;
+use asentamiento::datos::{por, UNO};
 use asentamiento::edificio::Estado;
 use asentamiento::recintos;
 use asentamiento::recurso::N;
+use asentamiento::Recurso;
 use base::{Instante, Mil};
 use militar::escuadra::Contenedor;
 use militar::heroe::{Heroe, Residencia};
@@ -102,6 +103,20 @@ pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut As
     }
 }
 
+/// El saqueo del oro de una plaza (Combate §8.1): el atacante que conquista o toma la bandera del Tesoro se lleva `fraccionSaqueoOro` del oro robable
+/// (el que no protege el Tesoro), en unidades enteras hacia abajo, y el Tesoro no se vuelve a saquear hasta pasadas `tesoroSinSaqueoMinutos`. Devuelve lo que sale del almacén
+/// (0 si el Tesoro aún está a salvo del saqueo anterior). Se llama **antes** de [`aplicar_conquista`]: la conquista daña edificios y un Tesoro dañado ya no protege.
+pub fn saquear_oro(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentamiento, ahora: Instante) -> Mil {
+    if a.tesoro_sin_saqueo_hasta.is_some_and(|h| ahora < h) {
+        return 0;
+    }
+    let robado = a.almacen.quitar(Recurso::Oro, por(a.oro_robable(economia), r.ocupacion.saqueo_oro));
+    if robado > 0 {
+        a.tesoro_sin_saqueo_hasta = Some(ahora + r.ocupacion.tesoro_sin_saqueo);
+    }
+    robado
+}
+
 /// Un héroe al que afecta la caída: un residente (esté o no dentro) o un visitante que estaba dentro.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Afectado {
@@ -161,8 +176,7 @@ pub fn planear_desalojo(afectados: &[Afectado], residencia_nueva: Residencia) ->
         .collect()
 }
 
-/// Aplica el desalojo a un héroe residente: pasa a residir donde dice el plan y **el resto de su campamento** (guarnición incluida: tropa
-/// prestada que ya no puede seguir donde está, Doc 5.15.2b) queda a 0 y se va con él, suyo, con su nivel y su experiencia. Lo que llevaba fuera
+/// Aplica el desalojo a un héroe residente: pasa a residir donde dice el plan y **el resto de su campamento** (guarnición incluida, Doc 5.15.2b) queda a 0 y se va con él, suyo, con su nivel y su experiencia. Lo que llevaba fuera
 /// (en su columna o de escolta) no se toca, ni las escuadras con las que sale a la calle (`Salida::ColumnaNueva` o `Salida::ALaColumna`): esas las mueve el núcleo.
 pub fn aplicar_desalojo(heroe: &mut Heroe, d: &Desalojo) {
     let Some(residencia) = d.residencia else { return };
@@ -200,6 +214,39 @@ mod pruebas {
         let mut a = Asentamiento::fundar(economia(), 0, &[], 3);
         a.edificios = tipos.iter().enumerate().map(|(i, &t)| Edificio::nuevo(i as u32, t, Estado::Activo)).collect();
         a
+    }
+
+    #[test]
+    fn el_saqueo_se_lleva_el_30_por_ciento_del_oro_no_protegido_y_el_tesoro_descansa_24_horas() {
+        use asentamiento::Recurso::Oro;
+        let r = r();
+        let dia = 1440 * MS_POR_MINUTO;
+        let mut a = plaza(&[Tipo::CentroUrbano, Tipo::Tesoro]);
+        a.aplicar_capacidad(economia(), Tipo::Tesoro, 1, 1);
+        // Tesoro de nivel 1: 2.000 protegidas de las 12.000 que hay; el 30 % de las 10.000 robables son 3.000.
+        a.almacen.poner(Oro, 12_000_000);
+        assert_eq!(saquear_oro(r, economia(), &mut a, 1_000), 3_000_000);
+        assert_eq!((a.almacen.cantidad(Oro), a.tesoro_sin_saqueo_hasta), (9_000_000, Some(1_000 + dia)));
+        // Dentro de las 24 h no se vuelve a saquear: ni oro ni plazo nuevo.
+        assert_eq!(saquear_oro(r, economia(), &mut a, 1_000 + dia - 1), 0);
+        assert_eq!((a.almacen.cantidad(Oro), a.tesoro_sin_saqueo_hasta), (9_000_000, Some(1_000 + dia)));
+        // Pasadas, sí: el 30 % de las 7.000 robables son 2.100.
+        assert_eq!(saquear_oro(r, economia(), &mut a, 1_000 + dia), 2_100_000);
+        assert_eq!((a.almacen.cantidad(Oro), a.tesoro_sin_saqueo_hasta), (6_900_000, Some(1_000 + 2 * dia)));
+    }
+
+    #[test]
+    fn el_saqueo_sin_tesoro_roba_del_oro_entero_en_unidades_y_sin_oro_robable_no_deja_descanso() {
+        use asentamiento::Recurso::Oro;
+        let r = r();
+        let mut a = plaza(&[Tipo::CentroUrbano]);
+        a.almacen.poner(Oro, 101_000);
+        assert_eq!(saquear_oro(r, economia(), &mut a, 0), 30_000, "el 30 % de 101 son 30,3: 30 unidades");
+        let mut b = plaza(&[Tipo::CentroUrbano, Tipo::Tesoro]);
+        b.aplicar_capacidad(economia(), Tipo::Tesoro, 1, 1);
+        b.almacen.poner(Oro, 2_000_000);
+        assert_eq!(saquear_oro(r, economia(), &mut b, 0), 0, "todo el oro es protegido");
+        assert_eq!((b.almacen.cantidad(Oro), b.tesoro_sin_saqueo_hasta), (2_000_000, None), "sin saqueo no hay descanso");
     }
 
     #[test]

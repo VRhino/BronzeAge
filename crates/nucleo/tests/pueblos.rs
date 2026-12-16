@@ -6,7 +6,7 @@
 mod comun;
 use asentamiento::edificio::Edificios;
 use asentamiento::catalogo::Tipo;
-use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo};
+use asentamiento::pueblos::{Cultivo, EstadoPueblo};
 use asentamiento::Recurso::{self, *};
 use base::{Instante, Punto, MS_POR_MINUTO};
 use comercio::caravana::{EstadoCaravana, TipoCaravana};
@@ -416,16 +416,16 @@ fn los_materiales_se_entregan_en_el_sitio_con_una_columna_de_la_faccion_y_con_to
     let t = e.n.ahora();
     e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo: id });
     assert_eq!(e.n.suministro(col)[&Madera], 10_000);
-    assert_eq!(e.pueblo(id).estado, EstadoPueblo::EnObra { completa_en: t + 6 * HORA }, "la obra de una mina de cobre dura 6 h");
+    assert_eq!(e.pueblo(id).estado, EstadoPueblo::EnObra { completa_en: t + 20 * MIN }, "la obra de una mina de cobre dura 20 min");
     assert_eq!(e.rechazada("ana", Comando::EntregarMateriales { ejercito: col, pueblo: id }), rechazos::PUEBLO_NO_ESTA_PENDIENTE);
     assert_eq!((hechos(&e.n, "pueblo.materiales_entregados").len(), hechos(&e.n, "pueblo.obra_iniciada").len()), (4, 1));
     // Mientras se levanta no extrae ni tiene carro; acaba en el primer paso de minuto de la plaza que alcanza su hora (precisión de un minuto).
-    e.n.avanzar_hasta(t + 6 * HORA - 1);
+    e.n.avanzar_hasta(t + 20 * MIN - 1);
     assert!(!e.pueblo(id).activo());
-    e.n.avanzar_hasta(t + 6 * HORA + MIN);
+    e.n.avanzar_hasta(t + 20 * MIN + MIN);
     let fin = hechos(&e.n, "pueblo.completado");
     assert_eq!(fin.len(), 1);
-    assert!(fin[0].0 >= t + 6 * HORA && fin[0].0 < t + 6 * HORA + MIN, "acaba dentro del minuto de su hora");
+    assert!(fin[0].0 >= t + 20 * MIN && fin[0].0 < t + 20 * MIN + MIN, "acaba dentro del minuto de su hora");
     // Nace su carro de acarreo, parado en el pueblo, de la flota de la madre pero sin contar contra sus cupos.
     let carro = e.pueblo(id).carro.expect("nace con su carro");
     let c = e.n.caravana(carro).unwrap();
@@ -515,11 +515,14 @@ fn el_pueblo_extrae_contra_su_almacen_y_el_carro_sale_a_la_espera_vuelca_en_la_m
     // El almacén de la madre admite 800 de cada recurso (desde el 2026-11-05): cabe todo.
     assert_eq!((ingresado, perdido), (carga, 0));
     // Lo que el carro vuelca en la madre no se cuenta otra vez: el contador es lo que salió del nodo, en los carros y en el almacén del pueblo.
+    // Los carros llevan también el cobre arsenical (1 por cada 30 de cobre); lo que sobra del cobre extraído es solo eso.
     let salido: i64 = hechos(&e.n, "acarreo.sale").iter().map(|h| dato(h, "carga")).sum::<i64>() + e.pueblo(id).almacen.cantidad(Cobre);
-    assert_eq!(extraido(&e) as i64 * 1_000, salido);
+    let raro = salido - extraido(&e) as i64 * 1_000;
+    assert!(0 < raro && raro <= extraido(&e) as i64 * 1_000 / 30, "cobre arsenical en los carros: {raro}");
     // La ventana de la solvencia guarda lo que traía el carro, también lo que no cupo (2026-11-01), en la hora de la llegada.
     let eco = e.n.economia(plaza).unwrap();
-    assert_eq!(eco.ingresos_acarreo, vec![IngresoAcarreo { recurso: Cobre, hora: llega_en / HORA, cantidad: carga }]);
+    assert_eq!(eco.ingresos_acarreo.iter().map(|i| (i.recurso, i.hora)).collect::<Vec<_>>(), vec![(Cobre, llega_en / HORA), (CobreArsenical, llega_en / HORA)]);
+    assert_eq!(eco.ingresos_acarreo.iter().map(|i| i.cantidad).sum::<i64>(), carga);
     let vuelve = hechos(&e.n, "acarreo.vuelve");
     // Dentro de la madre descarga 2 min (un carro a `tiempoDescarga`, nunca menos de `paradaMinimaMinutos`) y vuelve vacío por la misma ruta, en el mismo tiempo.
     assert_eq!((dato(&vuelve[0], "caravana"), vuelve[0].0 - llega_en), (carro as i64, llega_en - sale_en + 2 * MIN), "descarga 2 min y vuelve en lo que tardó");
@@ -528,7 +531,7 @@ fn el_pueblo_extrae_contra_su_almacen_y_el_carro_sale_a_la_espera_vuelca_en_la_m
     assert!((c.posicion.dist(sitio) - e.n.radio_en(sitio)).abs() <= 2, "vuelve al borde de su pueblo, donde entra");
     assert!(e.n.caravana(carro).unwrap().contenido.is_empty());
     // Con el carro en casa y el almacén vacío, todo vuelve a empezar; mientras tanto, el almacén de la madre guarda lo que entró.
-    assert!(e.almacen(Cobre) >= carga || hechos(&e.n, "acarreo.sale").len() > 1);
+    assert!(e.almacen(Cobre) + e.almacen(CobreArsenical) >= carga || hechos(&e.n, "acarreo.sale").len() > 1);
 }
 
 #[test]
@@ -537,6 +540,7 @@ fn con_el_almacen_de_la_madre_lleno_el_acarreo_se_pierde_pero_cuenta_para_la_sol
     let mut e = montar(m, 7, 2);
     let plaza = e.plaza;
     e.dar(Cobre, 800_000);
+    e.dar(CobreArsenical, 800_000);
     assert_eq!(e.almacen(Cobre), 800_000, "el almacén de la madre admite 800 de cada recurso (desde el 2026-11-05) y queda lleno");
     let id = e.pueblo_levantado();
     let activo_desde = hechos(&e.n, "pueblo.completado")[0].0;
@@ -1150,11 +1154,11 @@ fn una_foto_a_mitad_de_obra_y_otra_con_el_carro_en_camino_recuperan_el_mismo_mun
             let col = e.llevar_materiales(id);
             e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo: id });
             if carro_en_camino {
-                e.avanzar(6 * HORA + MIN);
+                e.avanzar(21 * MIN);
                 let carro = hasta_que_el_carro_vaya_cargado(&mut e, id);
                 assert_eq!(e.n.caravana(carro).unwrap().estado, EstadoCaravana::EnTransito, "la foto pilla el viaje en mitad");
             } else {
-                e.avanzar(3 * HORA);
+                e.avanzar(10 * MIN);
                 assert!(matches!(e.pueblo(id).estado, EstadoPueblo::EnObra { .. }), "la foto pilla la obra en mitad");
             }
             e.n.foto_ahora();
@@ -1496,7 +1500,7 @@ fn una_foto_con_un_heroe_dentro_de_un_pueblo_se_recupera_y_la_anterior_se_rechaz
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 10_000 });
     e.ok("neu", Comando::EntrarEnPueblo { pueblo, heroe: h });
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Pueblo(pueblo));
     assert_eq!(vuelta.nodos_reclamados.get(&e.cobre), Some(&e.plaza), "el nodo del pueblo se vuelve a reclamar al leer la foto");

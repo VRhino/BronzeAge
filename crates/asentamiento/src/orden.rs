@@ -3,11 +3,20 @@
 //! efectivo salen dos factores: el de la producción de lo que no es comida y el demográfico, que multiplica la tasa de crecimiento. Todo en enteros.
 
 use crate::asentamiento::{Asentamiento, Exterior, Tomada};
-use crate::datos::{mil, num, por, ppm, Reglas};
-use crate::poblacion::EstadoAlimentario;
+use crate::datos::{mil, num, por, ppm, Reglas, UNO};
+use crate::poblacion::{EstadoAlimentario, Poblacion};
+use crate::recurso::Recurso;
 use crate::politicas::Politicas;
 use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
+
+/// Un tramo de la cesta (`ORDEN_PUBLICO.cesta`): los bienes que se añaden al alcanzar `nivel` y lo que resta cada uno si falta (negativo).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TramoCesta {
+    pub nivel: u32,
+    pub bienes: Vec<Recurso>,
+    pub puntos: Mil,
+}
 
 /// Los extremos de la escala (±100 puntos), en milésimas.
 const ESCALA: Mil = 100_000;
@@ -70,6 +79,8 @@ pub struct ReglasOrden {
     pub guarnicion_maximo: Mil,
     /// G requerido por nivel de plaza (el primero es el nivel 1), en milésimas de Liderazgo; 0 = sin bonus.
     pub guarnicion_requerida: Vec<Mil>,
+    /// La cesta por nivel de plaza (Orden_Publico §2.1): cada nivel suma sus bienes a los de los anteriores.
+    pub cesta: Vec<TramoCesta>,
     /// Entre qué extremos queda el efectivo de una plaza conquistada.
     pub conquista_minimo: Mil,
     pub conquista_maximo: Mil,
@@ -99,6 +110,7 @@ pub struct ReglasOrden {
     pub cadencias: Cadencias,
     pub levantamiento: ReglasLevantamiento,
     pub tomada: ReglasTomada,
+    pub fiestas: ReglasFiestas,
 }
 
 /// Un tramo de las resistencias civiles (`ORDEN_PUBLICO.cadencias.resistencias.tramos`): desde qué efectivo vale y cuántas admite la plaza a la vez.
@@ -177,6 +189,54 @@ pub struct ReglasTomada {
     pub retoma: Instante,
 }
 
+/// Una fiesta de la plaza (Orden_Publico §11): el orden de `ORDEN_PUBLICO.fiestas.tipos`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fiesta {
+    Banquete,
+    Festival,
+    Juegos,
+}
+
+impl Fiesta {
+    pub const TODAS: [Self; 3] = [Self::Banquete, Self::Festival, Self::Juegos];
+
+    /// El `id` que tiene en `ORDEN_PUBLICO.fiestas.tipos`.
+    pub fn nombre(self) -> &'static str {
+        ["banquete", "festival", "juegos"][self as usize]
+    }
+}
+
+/// Lo que pide y da una fiesta (`ORDEN_PUBLICO.fiestas.tipos`).
+#[derive(Clone, Debug)]
+pub struct TipoFiesta {
+    /// El nivel operativo de plaza desde el que se celebra.
+    pub plaza: u32,
+    /// Lo que suma al objetivo de orden mientras dura (factor `fiesta`).
+    pub puntos: Mil,
+    /// Lo que se cobra de una vez por habitante, de todas las clases (milésimas de unidad).
+    pub coste_por_habitante: Vec<(Recurso, Mil)>,
+}
+
+/// `ORDEN_PUBLICO.fiestas`: plazos en ms.
+#[derive(Clone, Debug)]
+pub struct ReglasFiestas {
+    pub duracion: Instante,
+    /// Lo que se espera, desde que acaba una, para celebrar otra.
+    pub descanso: Instante,
+    /// En el orden de [`Fiesta::TODAS`].
+    pub tipos: Vec<TipoFiesta>,
+}
+
+/// Por qué no se celebra una fiesta.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ErrorFiesta {
+    NivelInsuficiente,
+    /// Ya hay una en curso: una a la vez.
+    EnCurso,
+    EnDescanso,
+    SinBienes,
+}
+
 /// Cuánto roba un campamento (ppm de la carga) y cuánto espera entre un saqueo y el siguiente (ms).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Robo {
@@ -238,6 +298,16 @@ impl ReglasOrden {
             abundancia_minutos: num(b, "abundanciaMinutos") as u32,
             guarnicion_maximo: puntos("guarnicionMaximo"),
             guarnicion_requerida: b["guarnicionRequerida"].as_array().expect("ORDEN_PUBLICO.guarnicionRequerida").iter().map(|x| mil(x.as_f64().expect("guarnicionRequerida"))).collect(),
+            cesta: b["cesta"]
+                .as_array()
+                .expect("ORDEN_PUBLICO.cesta")
+                .iter()
+                .map(|t| TramoCesta {
+                    nivel: num(t, "nivel") as u32,
+                    bienes: t["bienes"].as_array().expect("bienes de la cesta").iter().map(|n| n.as_str().and_then(Recurso::desde_nombre).expect("bien de la cesta")).collect(),
+                    puntos: mil(num(t, "puntos")),
+                })
+                .collect(),
             conquista_minimo: puntos("conquista.minimo"),
             conquista_maximo: puntos("conquista.maximo"),
             fundacionales_cantidad: num(b, "fundacionales.cantidad") as i64,
@@ -292,6 +362,21 @@ impl ReglasOrden {
                 retoma_puntos: puntos("tomada.retomaPuntos"),
                 retoma: num(b, "tomada.retomaMinutos") as Instante * MS_POR_MINUTO,
             },
+            fiestas: ReglasFiestas {
+                duracion: num(b, "fiestas.duracionMinutos") as Instante * MS_POR_MINUTO,
+                descanso: num(b, "fiestas.descansoMinutos") as Instante * MS_POR_MINUTO,
+                tipos: Fiesta::TODAS
+                    .map(|f| {
+                        let t = b["fiestas"]["tipos"].as_array().expect("ORDEN_PUBLICO.fiestas.tipos").iter().find(|t| t["id"] == f.nombre()).unwrap_or_else(|| panic!("ORDEN_PUBLICO.fiestas.tipos: falta {}", f.nombre()));
+                        let coste = t["costePorHabitante"].as_object().expect("costePorHabitante").iter();
+                        TipoFiesta {
+                            plaza: num(t, "plaza") as u32,
+                            puntos: mil(num(t, "puntos")),
+                            coste_por_habitante: coste.map(|(r, n)| (Recurso::desde_nombre(r).unwrap_or_else(|| panic!("recurso de fiesta desconocido: {r}")), mil(n.as_f64().expect("coste de fiesta")))).collect(),
+                        }
+                    })
+                    .to_vec(),
+            },
             cadencias: Cadencias {
                 resistencias: b["cadencias"]["resistencias"]["tramos"]
                     .as_array()
@@ -344,6 +429,21 @@ impl ReglasOrden {
         self.guarnicion_requerida[(nivel.max(1) as usize).min(self.guarnicion_requerida.len()) - 1]
     }
 
+    /// Los bienes de la cesta de una plaza de ese nivel, con lo que resta cada uno si falta.
+    fn cesta_hasta(&self, nivel: u32) -> impl Iterator<Item = (Recurso, Mil)> + '_ {
+        self.cesta.iter().filter(move |t| t.nivel <= nivel).flat_map(|t| t.bienes.iter().map(move |&b| (b, t.puntos)))
+    }
+
+    /// Lo que resta la cesta que falta a una plaza de ese nivel (nivel alcanzado): de cada bien, sus puntos por la parte sin cubrir de lo que comió el último minuto.
+    pub fn castigo_de_cesta(&self, nivel: u32, poblacion: &Poblacion) -> Mil {
+        self.cesta_hasta(nivel).map(|(bien, puntos)| por(puntos, UNO - poblacion.cobertura_de(bien))).sum()
+    }
+
+    /// ¿Come entera la cesta de ese nivel (sin castigo) la población el último minuto?
+    pub fn cesta_entera(&self, nivel: u32, poblacion: &Poblacion) -> bool {
+        self.cesta_hasta(nivel).all(|(bien, _)| poblacion.cobertura_de(bien) >= UNO)
+    }
+
     /// El objetivo de orden de una plaza en la situación `s`: `clamp(base + Σ factores, −100, +100)` y después, como mucho, el máximo del estado alimentario. Solo se
     /// listan los factores que no valen 0.
     pub fn calcular(&self, s: &Situacion) -> Calculo {
@@ -360,8 +460,10 @@ impl ReglasOrden {
                 ("conquista".to_string(), si(s.conquista, self.ocupacion_tras_conquista)),
                 ("retoma".to_string(), si(s.retoma, self.tomada.retoma_puntos)),
                 ("bonanza".to_string(), si(s.bonanza, self.bonanza_cumplida)),
+                ("fiesta".to_string(), s.fiesta),
                 ("aedas".to_string(), (Mil::from(s.aedas) * self.aeda_residente).min(self.aedas_maximo)),
                 ("guarnicion".to_string(), guarnicion),
+                ("cesta".to_string(), s.cesta),
                 ("abundancia".to_string(), si(s.minutos_bien >= self.abundancia_minutos, self.abundancia_sostenida)),
                 (CAMPAMENTOS.to_string(), (Mil::from(s.campamentos) * self.campamento_puntos).max(self.campamentos_maximo)),
                 (RESISTENCIAS.to_string(), Mil::from(s.resistencias) * self.resistencia_puntos),
@@ -391,11 +493,15 @@ pub struct Situacion<'a> {
     pub retoma: bool,
     /// Política alimentaria Bonanza cumplida.
     pub bonanza: bool,
+    /// Lo que suma la fiesta en curso, si la hay (factor `fiesta`).
+    pub fiesta: Mil,
     pub aedas: u32,
     /// G: la guarnición, en milésimas de Liderazgo.
     pub guarnicion: Mil,
     /// Nivel de la plaza.
     pub nivel: u32,
+    /// Lo que resta la cesta que falta ([`ReglasOrden::castigo_de_cesta`]; 0 o negativo).
+    pub cesta: Mil,
     /// Minutos seguidos en estado alimentario `bien`.
     pub minutos_bien: u32,
     /// Campamentos de bandidos de descontento vivos de la plaza (factor `campamentos`).
@@ -415,7 +521,7 @@ pub struct Calculo {
     pub estructural: Mil,
     /// Lo que valdría `objetivo` sin los factores de incidentes (los campamentos de descontento, las resistencias y las ocupaciones).
     pub sin_incidentes: Mil,
-    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos`, `resistencias`, `ocupaciones`) y sus puntos.
+    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `fiesta`, `aedas`, `guarnicion`, `cesta`, `abundancia`, `campamentos`, `resistencias`, `ocupaciones`) y sus puntos.
     pub factores: Vec<(String, Mil)>,
     /// G de la guarnición y el G requerido por el nivel de la plaza (milésimas de Liderazgo).
     pub guarnicion: Mil,
@@ -473,6 +579,41 @@ impl Asentamiento {
         self.retomada_hasta = Some(t + r.orden.tomada.retoma);
     }
 
+    /// La fiesta en curso y cuándo acaba, si la hay.
+    pub fn fiesta_en_curso(&self, r: &Reglas, t: Instante) -> Option<(Fiesta, Instante)> {
+        let (fiesta, desde) = self.ultima_fiesta?;
+        let hasta = desde + r.orden.fiestas.duracion;
+        (t < hasta).then_some((fiesta, hasta))
+    }
+
+    /// Hasta cuándo no se puede celebrar otra fiesta (la que está en curso, y el descanso que deja), si todavía no se puede.
+    pub fn fiesta_descanso_hasta(&self, r: &Reglas, t: Instante) -> Option<Instante> {
+        let (_, desde) = self.ultima_fiesta?;
+        let hasta = desde + r.orden.fiestas.duracion + r.orden.fiestas.descanso;
+        (t < hasta).then_some(hasta)
+    }
+
+    /// El Gobernador o el Tesorero celebra una fiesta (§11): cobra de una vez su coste por habitante, de todas las clases, y su factor `fiesta` suma al objetivo de orden `duracion`.
+    pub fn celebrar_fiesta(&mut self, r: &Reglas, t: Instante, fiesta: Fiesta) -> Result<(), ErrorFiesta> {
+        let tipo = &r.orden.fiestas.tipos[fiesta as usize];
+        if self.nivel_actual() < tipo.plaza {
+            return Err(ErrorFiesta::NivelInsuficiente);
+        }
+        if self.fiesta_en_curso(r, t).is_some() {
+            return Err(ErrorFiesta::EnCurso);
+        }
+        if self.fiesta_descanso_hasta(r, t).is_some() {
+            return Err(ErrorFiesta::EnDescanso);
+        }
+        let habitantes = self.poblacion.total();
+        let costo: Vec<_> = tipo.coste_por_habitante.iter().map(|&(rec, n)| (rec, n * habitantes)).collect();
+        if !self.almacen.pagar(&costo) {
+            return Err(ErrorFiesta::SinBienes);
+        }
+        self.ultima_fiesta = Some((fiesta, t));
+        Ok(())
+    }
+
     /// El orden de un minuto, antes del resto del paso (con el estado alimentario del minuto anterior): recalcula el objetivo y acerca el efectivo, que baja como mucho
     /// `deterioroPorMinuto` y sube como mucho `recuperacionPorMinuto`, sin pasarlo.
     pub(crate) fn avanzar_orden(&mut self, t: Instante, r: &Reglas, x: &Exterior) {
@@ -486,9 +627,11 @@ impl Asentamiento {
             conquista: x.ocupacion_conquista,
             retoma: self.retomada_hasta.is_some_and(|h| t < h),
             bonanza: self.poblacion.bonanza_cumplida(a, self.politica_alimentaria),
+            fiesta: self.fiesta_en_curso(r, t).map_or(0, |(f, _)| ro.fiestas.tipos[f as usize].puntos),
             aedas: x.aedas_residentes,
             guarnicion: x.valor_guarnicion,
             nivel: self.nivel,
+            cesta: ro.castigo_de_cesta(self.nivel, &self.poblacion),
             minutos_bien: self.orden.minutos_bien,
             campamentos: x.campamentos,
             resistencias: self.pueblos.iter().filter(|p| matches!(p.incidente, Some(Incidente::Resistencia { .. }))).count() as u32,
@@ -516,7 +659,7 @@ mod pruebas {
 
     /// Una plaza de nivel 1, bien alimentada y sin nada que sumar: la recién fundada.
     fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
-        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
+        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, fiesta: 0, aedas: 0, guarnicion: 0, nivel: 1, cesta: 0, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
     }
 
     fn objetivo(s: &Situacion) -> Mil {
@@ -667,6 +810,7 @@ mod pruebas {
         let mut a = plaza(&r);
         a.nivel = 2;
         a.medidor.nivel_actual = 2;
+        a.poblacion.cesta = vec![(Recurso::Carne, 1_000, UNO)];
         for id in 1..=3 {
             a.iniciar_pueblo(&r, &|_| true, id, Tipo::MinaCobre, id as u32, &vec![], &mut vec![]).unwrap();
         }
@@ -718,6 +862,7 @@ mod pruebas {
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            importado_24h: &|_| 0,
         }
     }
 
@@ -784,6 +929,36 @@ mod pruebas {
     }
 
     #[test]
+    fn la_cesta_que_falta_resta_por_el_nivel_alcanzado_con_cobertura_entera_parcial_o_nula() {
+        use Recurso::*;
+        let o = Reglas::cargar().orden;
+        let cesta = |bienes: &[Recurso], cobertura| Poblacion { cesta: bienes.iter().map(|&b| (b, 1_000, cobertura)).collect(), ..Poblacion::nueva(&Reglas::cargar().poblacion) };
+        let todo = [Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo];
+        // Sin nada que comer: el máximo de cada nivel (§9.1); el nivel 1 no cuenta ningún bien.
+        assert_eq!([1, 2, 3, 4, 5].map(|n| o.castigo_de_cesta(n, &cesta(&[], 0))), [0, -10_000, -25_000, -45_000, -75_000]);
+        // Entera: nada. Parcial: la parte que falta (60 % de la carne = −4). El castigo lo fija el nivel, no lo que se come de más.
+        assert_eq!([2, 5].map(|n| o.castigo_de_cesta(n, &cesta(&todo, UNO))), [0, 0]);
+        assert_eq!(o.castigo_de_cesta(2, &cesta(&[Carne], 600_000)), -4_000);
+        assert_eq!(o.castigo_de_cesta(3, &cesta(&[Carne, Queso], UNO)), -7_500, "solo falta el pan");
+        assert_eq!(o.castigo_de_cesta(3, &cesta(&[Vino], UNO)), -25_000, "lo que no es de su nivel no compensa");
+    }
+
+    #[test]
+    fn el_factor_cesta_entra_en_el_objetivo_con_su_id() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        let x = exterior(&r, &mut mundo, &mut sitios);
+        a.nivel = 2;
+        a.medidor.nivel_actual = 2;
+        a.avanzar_orden(0, &r, &x);
+        assert_eq!(a.orden.calculo.factores, [("cesta".to_string(), -10_000)], "sin carne: −10");
+        a.poblacion.cesta = vec![(Recurso::Carne, 1_000, UNO)];
+        a.avanzar_orden(0, &r, &x);
+        assert!(a.orden.calculo.factores.is_empty());
+    }
+
+    #[test]
     fn el_exterior_trae_conquista_aedas_y_guarnicion_al_objetivo_y_el_mantenimiento_degradado_resta() {
         let r = Reglas::cargar();
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
@@ -792,6 +967,7 @@ mod pruebas {
         x.ocupacion_conquista = true;
         x.aedas_residentes = 1;
         a.nivel = 2;
+        a.poblacion.cesta = vec![(Recurso::Carne, 1_000, UNO)];
         x.valor_guarnicion = 45_000;
         a.avanzar_orden(0, &r, &x);
         // 30 − 30 (conquista) + 5 (Aeda) + 30 (guarnición) − 25 (nivel operativo 1 bajo el nivel 2).
@@ -909,5 +1085,93 @@ mod pruebas {
         }
         assert_eq!(niveles, vec![3, 2, 1, 1], "antes de las 24 h, a las 24, a las 48 y a las 72");
         assert_eq!(a.nivel, 3, "el nivel alcanzado no se toca");
+    }
+
+    /// Una plaza de ese nivel operativo con 100 pesants y 20 artesanos (120 habitantes) y 500 de cada bien de las fiestas.
+    fn plaza_de_fiestas(r: &Reglas, nivel: u32) -> Asentamiento {
+        let mut a = plaza(r);
+        (a.nivel, a.medidor.nivel_actual) = (nivel, nivel);
+        (a.poblacion.pesants, a.poblacion.artesanos, a.poblacion.nobleza) = (100, 20, 0);
+        for rec in [Recurso::Oro, Recurso::Carne, Recurso::Pan, Recurso::Vino, Recurso::Cerveza, Recurso::Aceite, Recurso::AceiteSesamo] {
+            a.almacen.poner(rec, 500_000);
+        }
+        a
+    }
+
+    #[test]
+    fn cada_fiesta_se_celebra_desde_su_nivel_de_plaza() {
+        use Fiesta::*;
+        let r = Reglas::cargar();
+        let tipos = &r.orden.fiestas.tipos;
+        assert_eq!([Banquete, Festival, Juegos].map(|f| (tipos[f as usize].plaza, tipos[f as usize].puntos)), [(1, 10_000), (3, 20_000), (4, 30_000)]);
+        for (nivel, permitidas) in [(1, [true, false, false]), (2, [true, false, false]), (3, [true, true, false]), (4, [true, true, true]), (5, [true, true, true])] {
+            for (f, permitida) in [Banquete, Festival, Juegos].into_iter().zip(permitidas) {
+                let mut a = plaza_de_fiestas(&r, nivel);
+                let antes = a.almacen.clone();
+                let hecho = a.celebrar_fiesta(&r, 0, f);
+                assert_eq!(hecho, if permitida { Ok(()) } else { Err(ErrorFiesta::NivelInsuficiente) }, "{} en la plaza {nivel}", f.nombre());
+                assert!(permitida == (a.almacen != antes) && permitida == a.ultima_fiesta.is_some(), "rechazada no cobra ni apunta nada");
+            }
+        }
+    }
+
+    #[test]
+    fn la_fiesta_cobra_de_una_vez_su_coste_por_habitante_de_todas_las_clases() {
+        let r = Reglas::cargar();
+        let mut a = plaza_de_fiestas(&r, 4);
+        a.celebrar_fiesta(&r, 0, Fiesta::Juegos).unwrap();
+        // 120 habitantes: 1 de oro, 0,05 de carne y de pan, 0,02 de vino y de cerveza y 0,01 de cada aceite por cabeza.
+        let pagado = [Recurso::Oro, Recurso::Carne, Recurso::Pan, Recurso::Vino, Recurso::Cerveza, Recurso::Aceite, Recurso::AceiteSesamo].map(|rec| 500_000 - a.almacen.cantidad(rec));
+        assert_eq!(pagado, [120_000, 6_000, 6_000, 3_000, 3_000, 2_000, 2_000], "hacia arriba a unidades: 2,4 son 3 y 1,2 son 2");
+        let mut b = plaza_de_fiestas(&r, 1);
+        b.celebrar_fiesta(&r, 0, Fiesta::Banquete).unwrap();
+        assert_eq!([Recurso::Oro, Recurso::Carne, Recurso::Pan, Recurso::Vino].map(|rec| 500_000 - b.almacen.cantidad(rec)), [30_000, 6_000, 6_000, 0], "el banquete no pide vino");
+    }
+
+    #[test]
+    fn sin_todo_el_coste_la_fiesta_se_rechaza_y_no_cobra_nada() {
+        let r = Reglas::cargar();
+        let mut a = plaza_de_fiestas(&r, 3);
+        a.almacen.poner(Recurso::Cerveza, 2_000);
+        let antes = a.clone();
+        assert_eq!(a.celebrar_fiesta(&r, 0, Fiesta::Festival), Err(ErrorFiesta::SinBienes), "el festival pide 2,4 de cerveza: 3 unidades");
+        assert_eq!(a, antes);
+        assert_eq!(a.celebrar_fiesta(&r, 0, Fiesta::Banquete), Ok(()), "el banquete no pide cerveza");
+    }
+
+    #[test]
+    fn una_fiesta_a_la_vez_dura_24_horas_y_deja_48_de_descanso() {
+        let r = Reglas::cargar();
+        let mut a = plaza_de_fiestas(&r, 4);
+        let (t, hora) = (5 * MS_POR_MINUTO, 60 * MS_POR_MINUTO);
+        a.celebrar_fiesta(&r, t, Fiesta::Banquete).unwrap();
+        assert_eq!((a.fiesta_en_curso(&r, t), a.fiesta_descanso_hasta(&r, t)), (Some((Fiesta::Banquete, t + 24 * hora)), Some(t + 72 * hora)));
+        assert_eq!(a.celebrar_fiesta(&r, t + 24 * hora - 1, Fiesta::Juegos), Err(ErrorFiesta::EnCurso), "una a la vez, sea cual sea");
+        assert_eq!((a.fiesta_en_curso(&r, t + 24 * hora), a.fiesta_descanso_hasta(&r, t + 24 * hora)), (None, Some(t + 72 * hora)), "acabó y descansa");
+        assert_eq!(a.celebrar_fiesta(&r, t + 24 * hora, Fiesta::Banquete), Err(ErrorFiesta::EnDescanso));
+        assert_eq!(a.celebrar_fiesta(&r, t + 72 * hora - 1, Fiesta::Juegos), Err(ErrorFiesta::EnDescanso));
+        assert_eq!((a.fiesta_en_curso(&r, t + 72 * hora), a.fiesta_descanso_hasta(&r, t + 72 * hora)), (None, None));
+        assert_eq!(a.celebrar_fiesta(&r, t + 72 * hora, Fiesta::Juegos), Ok(()), "pasado el descanso, otra");
+        assert_eq!(a.ultima_fiesta, Some((Fiesta::Juegos, t + 72 * hora)));
+    }
+
+    #[test]
+    fn la_fiesta_es_un_factor_mas_del_orden_mientras_dura_y_el_orden_sube_a_su_ritmo() {
+        // Sin los castigos de la cesta (la plaza de prueba no come carne), para ver solo la fiesta.
+        let mut r = Reglas::cargar();
+        r.orden.cesta.clear();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let (mut a, x) = (plaza_de_fiestas(&r, 4), exterior(&r, &mut mundo, &mut sitios));
+        let dia = 24 * 60 * MS_POR_MINUTO;
+        a.avanzar_orden(0, &r, &x);
+        assert!(a.orden.calculo.factores.is_empty());
+        a.celebrar_fiesta(&r, 0, Fiesta::Juegos).unwrap();
+        a.avanzar_orden(0, &r, &x);
+        assert_eq!(a.orden.calculo.factores, vec![("fiesta".to_string(), 30_000)]);
+        assert_eq!((a.orden.calculo.objetivo, a.orden.efectivo), (60_000, 30_050), "el objetivo sube 30 puntos y el efectivo, a 3 por hora");
+        a.avanzar_orden(dia - 1, &r, &x);
+        assert_eq!(a.orden.calculo.factores.len(), 1, "hasta el último instante");
+        a.avanzar_orden(dia, &r, &x);
+        assert!(a.orden.calculo.factores.is_empty(), "a las 24 h ya no cuenta");
     }
 }

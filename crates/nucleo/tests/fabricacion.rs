@@ -115,6 +115,9 @@ fn un_taller_de_bronce_suma_a_su_contador_exactamente_lo_que_fabrica() {
         x.levantar(otro, nv);
     }
     x.levantar(tipo, nivel);
+    // El taller trabaja una sola receta: la de las armas de bronce.
+    let (taller, _, _) = x.edificio(tipo).unwrap();
+    x.ok(Comando::ElegirReceta { asentamiento: plaza, edificio: taller, insumo: Recurso::ArmaBronce });
     // Hasta que el taller fabrica de verdad (artesanos y lingotes).
     let fin = x.n.ahora() + 7 * DIA;
     while x.medida().0 == 0 {

@@ -28,10 +28,15 @@ pub fn nucleo(m: &M) -> Nucleo {
 
 /// Como [`nucleo`], con las reglas que `ajustar` cambie: un catálogo de misiones recurrentes propio, las batallas en Unity...
 pub fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
+    nucleo_con_semilla(m, SEMILLA, ajustar)
+}
+
+/// Como [`nucleo_con`], con otra semilla: la clase con la que nace un mercenario sale de ella y de su id, y las pruebas de equipo piden una de peso medio.
+pub fn nucleo_con_semilla(m: &M, semilla: u64, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
     let mut reglas = con_llegadas(reglas_sin_estorbos());
     Arc::make_mut(&mut reglas.economia.contratos).leva_propia.clear();
     ajustar(&mut reglas);
-    Nucleo::nuevo(arranque(m, reglas))
+    Nucleo::nuevo(Arranque { semilla, ..arranque(m, reglas) })
 }
 
 /// Como [`nucleo`], con la leva propia de las reglas: el mercenario que nace recibe sus cuatro escuadras (y su tarifa las cuenta).
@@ -61,8 +66,10 @@ fn reglas_sin_estorbos() -> Reglas {
     super::con_liderazgo_de_tope(reglas)
 }
 
+const SEMILLA: u64 = 48;
+
 fn arranque(m: &M, reglas: Reglas) -> Arranque {
-    Arranque { reglas, ajustes: Ajustes::default(), semilla: 48, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) }
+    Arranque { reglas, ajustes: Ajustes::default(), semilla: SEMILLA, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) }
 }
 
 /// Un núcleo con el estado de `n` tras `retocar`, que cambia lo que ningún comando da todavía (una ficha con rango y premios, una escuadra herida). Pasa por la foto, como un reinicio del

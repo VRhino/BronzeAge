@@ -170,9 +170,9 @@ impl Heroe {
         self.escuadras.iter_mut().find(|e| e.id == id)
     }
 
-    /// Su escuadra de esta tropa, sin contar la prestada: como mucho una en toda la partida.
+    /// Su escuadra de esta tropa: como mucho una en toda la partida.
     pub fn escuadra_de(&self, tropa: crate::catalogo::Tropa) -> Option<&Escuadra> {
-        self.escuadras.iter().find(|e| e.tropa == tropa && e.prestada.is_none())
+        self.escuadras.iter().find(|e| e.tropa == tropa)
     }
 
     /// Lo que le falta para el siguiente nivel (milésimas).

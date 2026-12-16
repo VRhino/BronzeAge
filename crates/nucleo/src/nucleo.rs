@@ -1211,6 +1211,7 @@ impl Nucleo {
             | Comando::AlternarReceta { .. }
             | Comando::PausarConsumo { .. }
             | Comando::ElegirPoliticaAlimentaria { .. }
+            | Comando::CelebrarFiesta { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
             | Comando::ActivarPolitica { .. } => match self.ejecutar_economia(t, p) {
@@ -1331,9 +1332,7 @@ impl Nucleo {
             | Comando::RepostarEnCampamento { .. }
             | Comando::FijarResidencia { .. }
             | Comando::DarAlmacenPersonal { .. }
-            | Comando::ReclutarEnCampamento { .. }
-            | Comando::PedirPrestamo { .. }
-            | Comando::ReponerPrestamo { .. } => match self.ejecutar_mercenarios(t, p) {
+            | Comando::ReclutarEnCampamento { .. } => match self.ejecutar_mercenarios(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },

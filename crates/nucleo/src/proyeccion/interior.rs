@@ -6,7 +6,7 @@
 //!   caravanas aparcadas y la flota, y el asedio si lo hay. Es función del estado, no del instante en que se pide: dos proyecciones del mismo estado son iguales.
 //! - [`mascara`] y [`aplicar`]: la plaza viaja con **cambios parciales con máscara** (decisión 2 del autor): del cambio solo van los campos que cambiaron, y la máscara dice cuáles, de modo que el paso
 //!   de minuto manda el almacén, la población y poco más, no la ciudad entera. `aplicar` es lo que hace el cliente.
-//! - [`campamento`]: el campamento de mercenarios completo (viaja entero, como todo lo demás): reclutas, stock en venta, contadores del mercado, residentes y presentes, préstamos y tropas que ofrece.
+//! - [`campamento`]: el campamento de mercenarios completo (viaja entero, como todo lo demás): reclutas, stock en venta, contadores del mercado, residentes y presentes y tropas que ofrece.
 //!
 //! Del sistema 5 (5E y 5H) viajan también los cargos, los fundadores, la puerta con sus vetos, si abre su almacén a los aliados y cuándo creó su última caravana.
 //!
@@ -19,7 +19,7 @@ use super::{ficha_de_asentamiento, ids, punto};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
 use asentamiento::edificio::{Estado as EstadoEdificio, Fuente};
-use asentamiento::recetas_unicas::insumo_activo;
+use asentamiento::recetas_unicas::receta_activa;
 use asentamiento::recurso::TODOS;
 use contrato::v1 as pb;
 use militar::presencia::Ubicacion;
@@ -178,7 +178,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         .iter()
         .map(|b| pb::Edificio {
             // La receta que trabaja (la de partida si no se eligió) y, si la plaza bajó de nivel y ya no cabe, que está parada (2026-11-09).
-            receta: insumo_activo(&datos.catalogo, b).map(|r| r.nombre().to_owned()),
+            receta: receta_activa(&datos.catalogo, b).map(|r| r.nombre().to_owned()),
             receta_parada: paradas.contains(&b.id),
             ..edificio(id, b, &ciudad)
         })
@@ -248,6 +248,11 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         proximo_deterioro_ms: (eco.nivel_actual() > 1).then(|| t.desde + ((eco.ultimo_minuto - t.desde) / deterioro + 1) * deterioro),
     });
     p.retomada_hasta_ms = eco.retomada_hasta;
+    p.empuje_hasta_ms = eco.en_empuje(datos, n.ahora()).then(|| eco.empuje_hasta(datos));
+    p.oro_protegido = eco.oro_protegido(datos);
+    p.tesoro_sin_saqueo_hasta_ms = eco.tesoro_sin_saqueo_hasta.filter(|&h| n.ahora() < h);
+    p.fiesta = eco.fiesta_en_curso(datos, n.ahora()).map(|(f, hasta_ms)| pb::FiestaEnCurso { id: f.nombre().to_owned(), hasta_ms });
+    p.fiesta_descanso_hasta_ms = eco.fiesta_descanso_hasta(datos, n.ahora());
     let (orden, tramo) = (&eco.orden, eco.estado_orden(datos));
     p.orden_publico = Some(pb::OrdenPublico {
         efectivo: orden.efectivo,
@@ -334,7 +339,6 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
     let stock = n.stock_de_campamento(c)?;
     let mercado = &e.comercio.mercenarios.mercado;
     let residente = |h: &crate::estado_militar::HeroeNucleo| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c));
-    let prestamos = n.heroes().flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.prestada == Some(c)).map(|s| ids::escuadra(s.id));
     // Los que están dentro ahora: residentes y visitantes.
     let dentro = |h: &crate::estado_militar::HeroeNucleo| h.heroe.presencia.ubicacion == Ubicacion::Mercenarios(c);
     let planta = n.planta_de_campamento(c)?;
@@ -351,7 +355,7 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
             valor_en_t0: reclutas.poblacion,
             t0_ms: reclutas.en,
             por_minuto: mr.mercenarios.poblacion_por_hora * 1_000 / 60,
-            maximo: Some(militar::mercenarios::tope(mr, mr.mercenarios.viviendas)),
+            maximo: Some(n.tope_de_reclutas(c)),
             minimo: Some(0),
             ..Default::default()
         }),
@@ -359,7 +363,6 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
         contadores_mercado: mercado.contadores.iter().map(|(r, &v)| (r.nombre().to_owned(), u32::try_from(v).unwrap_or(u32::MAX))).collect(),
         repone_en_ms: mercado.repone_en,
         presentes_ids: n.heroes().filter(|h| dentro(h)).map(|h| ids::heroe(h.heroe.id)).collect(),
-        prestamos_ids: prestamos.collect(),
         tropas_ofrecidas: n.tropas_del_campamento(c)?.into_iter().map(|t| t.nombre().to_owned()).collect(),
         cupo_diario: Some(cantidades(cm.mercenarios.cupo_diario.iter().map(|(&r, &v)| (r, v)))),
         ..campamento_de_fuera(n, c)?
@@ -544,7 +547,7 @@ fn lo_que_cobra(n: &Nucleo, c: u32, faccion: Option<u32>, reside: bool) -> (BTre
     let (cr, mr) = (&e.reglas.economia.comercio, &e.reglas.economia.militar);
     let Some(stock) = n.stock_de_campamento(c) else { return Default::default() };
     let tabla = n.tabla_de_precios();
-    let precios = stock.stock.keys().filter_map(|&r| Some((r.nombre().to_owned(), comercio::mercenarios::precio_unitario(&cr.mercenarios, tabla.precio(r))?))).collect();
+    let precios = stock.stock.keys().filter_map(|&r| Some((r.nombre().to_owned(), comercio::mercenarios::precio_unitario(&cr.mercenarios, r, tabla.precio(r))?))).collect();
     let reclutables = reside
         .then(|| {
             let (factor, sin_plazas) = n.condiciones_de_recluta_de(faccion, n.ahora());

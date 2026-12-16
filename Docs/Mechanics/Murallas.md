@@ -6,7 +6,7 @@
 > - **Q1, defiende lo que está en pie.** Mientras un recinto se mejora o se amplía, el mejor recinto completo (con su nivel de antes) sigue dando multiplicador, cupo de guarnición y requisito del nivel 4; lo nuevo cuenta al cerrarse. Es igual con números que en Unity, y el mantenimiento cuenta las celdas en pie. Sustituye la regla del 2026-10-09 de «integridad 0 al mejorar»: el progreso de una mejora ya no se guarda en `avance`, sino en una `mejora` aparte (§2, §6).
 > - **Q2.** Tras una conquista la reparación sigue sola a costa del nuevo dueño; un recinto que alguna vez estuvo completo no se puede abandonar (solo los que nunca se cerraron) (§7, §9.6).
 > - **Q3.** Ampliar solo exige el arrabal: recinto anterior completo y ≥ 6 edificios extramuros, sin nivel de plaza propio (§8).
-> - **Q4, tarifas acumuladas.** Construir directamente en un nivel cuesta lo mismo que subir nivel a nivel: el coste directo del nivel N es la suma de las tarifas de los niveles 1..N (por celda llana: empalizada 22, piedra 52, adarve 82). Se sigue pudiendo comprometer directamente en cualquier nivel (2026-10-10) (§4, §5, §11).
+> - **Q4, tarifas acumuladas.** Construir directamente en un nivel cuesta lo mismo que subir nivel a nivel: el coste directo del nivel N es la suma de las tarifas de los niveles 1..N (por celda llana, con el oro de abajo: empalizada 26, piedra 72, adarve 142; antes del 2026-12-16, 22, 52 y 82). Se sigue pudiendo comprometer directamente en cualquier nivel (2026-10-10) (§4, §5, §11).
 > - **Q5.** Esta fase da solo `recintos_en_pie(plaza)` y el dibujo (`VistaCiudad.murallas`); el ticket del asedio y el informe de inspección de una plaza los congela y proyecta la fase 4H (§9.1).
 >
 > Además se corrigieron restos del TypeScript (el texto viejo del multiplicador, el recálculo de torres al mejorar, el upkeep de una mejora) y se dejó **una sola copia** del bloque `GUARNICION` (la de [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §7). La lista de lo resuelto está en §13.
@@ -103,7 +103,7 @@ red := la red de calles de la ciudad SIN recintos: el trazo se calcula sobre la 
 - **La red de las puertas** (`red_de_puertas`, `LAYOUT_VERSION` 5): por cada puerta, la puerta y el tramo de la red de antes del muro que la toca a cada lado sin cruzar el anillo (desde la 6, también el tramo a cada lado de cada **cruce cortado** por `limitarPuertas`, sin la celda, que es muro: al sembrarlo, lo que no toca la red se une a ella por el corredor más corto por suelo libre, que rodea el muro hasta la puerta más cercana); se congela con el anillo al comprometer (`Recinto.red_de_puertas` y `tras_pieza`, en la foto desde `BAN26`) y la ciudad la siembra conectada al rehacer la red ([`Trazado_Urbano.md`](Trazado_Urbano.md) §5.2). Con la empalizada temprana (nivel 2, ~45 piezas, `franjaDeRonda` 1) la Granja conserva su camino y la ciudad sigue creciendo por fuera del muro.
 - **`marcarTorres`** (solo niveles con `pasoTorres`: 2 y 3; la empalizada no tiene): **primero borra las torres que hubiera** (al mejorar de nivel se recalculan sobre las celdas de muro y no quedan torres juntas), después recorre el anillo ya ordenado con un contador `desdeLaUltima` que empieza en `paso`. En cada celda: si es puerta, solo cuenta; si no,
   se convierte en torre cuando `desdeLaUltima ≥ paso` **y** es **esquina convexa** (la región está en su vertical y en su horizontal), o cuando se llevan `2 × paso` sin ninguna. Una puerta nunca es torre. Marcar las torres del nivel 3 sobre el anillo del nivel 2 da exactamente el trazo directo del nivel 3.
-- **Coste del trazo**: `Σ tarifaPorCelda[nivel] × factor(clase)` (la tarifa es la **acumulada**, §11), con `factor` = `factorPuerta` (4) para puertas, `factorTorre` (3) para torres, 1 para muro; redondeado por recurso.
+- **Coste del trazo**: `Σ tarifaPorCelda[nivel] × factor(clase)` (la tarifa es la **acumulada**, §11), con `factor` = `factorPuerta` (4) para puertas, `factorTorre` (3) para torres, 1 para muro; redondeado por recurso. **Desde el 2026-12-16 la tarifa lleva también oro** (§11): 4 la empalizada, 20 la de piedra y 60 el adarve por celda llana, con los mismos factores de puerta y torre. Sin oro la obra espera, como hoy sin madera o sin piedra (el oro, como los otros dos, no baja de la reserva del almacén), y la **reparación tras una conquista** también lo paga. Una primera empalizada de unas 55 celdas cuesta unos 240 de oro; un muro de piedra de unas 100 celdas, unos 2.400; un adarve de unas 150 celdas, unos 10.800 en total. **El recinto no paga mantenimiento en oro** (`upkeepPorCelda` sigue sin oro).
 - **Consultas sobre un anillo ya trazado** (todas puras): `interior_de(celdas)` (inundación 4-conexa desde el Centro Urbano que no cruza el anillo, **puertas incluidas**: la puerta es un hueco para quien camina, no un agujero en la contabilidad del interior; da el mismo resultado que la región del trazo), el área encerrada (el tamaño del interior),
   `contiene_a(nuevo, anterior)` (§4) y `edificios_extramuros(interior)` (§4).
 
@@ -155,7 +155,7 @@ para cada recinto en obra, dañado o con mejora:
 - Se avanza **una celda por pasada** (el contador `siguienteCeldaEn` espacia el ritmo): 15 / 30 / 60 minutos por celda a empalizada / piedra / adarve.
 - **Reloj.** Cada celda es una cita en `siguienteCeldaEn` (obra de fin programado, como las demás: ver «fines exactos» en [`Economia_Construccion.md`](Economia_Construccion.md)). Si cuando llega no hay materiales o se bajaría de la reserva, no se programa otra y el paso de minuto reintenta la obra; con la plaza ocupada tras una conquista el mantenimiento está congelado pero la obra sigue; en una plaza **tomada** por los rebeldes la obra se pausa (nada se acaba: ni las celdas con cita ni el reintento del minuto) y las celdas que vencieron se levantan al retomarla ([`Orden_Publico.md`](Orden_Publico.md) §10.2, §10.6).
 - El orden de levantamiento es el del anillo: se ve cerrarse desde la puerta principal.
-- **El coste de mejorar es la diferencia de tarifas acumuladas**, de modo que 1→2→3 cuesta lo mismo que comprometer directamente el 3 (por celda llana: 22 + 30 + 30 = 82). La clase de la celda que se paga es la que tiene en el anillo en pie; las torres nuevas se marcan al terminar, así que la suma de subir nivel a nivel puede diferir del directo en las celdas que cambian de clase.
+- **El coste de mejorar es la diferencia de tarifas acumuladas**, de modo que 1→2→3 cuesta lo mismo que comprometer directamente el 3 (por celda llana: 26 + 46 + 70 = 142, con 4 + 16 + 40 de oro). La clase de la celda que se paga es la que tiene en el anillo en pie; las torres nuevas se marcan al terminar, así que la suma de subir nivel a nivel puede diferir del directo en las celdas que cambian de clase.
 
 ## 6. Mejorar de nivel
 
@@ -241,7 +241,7 @@ Eventos de la obra: `construccion.recinto_completado` y `construccion.recinto_me
 
 ## 11. Parámetros
 
-`tarifaPorCelda` es la tarifa **acumulada** (Q4): lo que cuesta una celda llana construida directamente en ese nivel (22, 52 y 82 en total); mejorar cuesta la diferencia con el nivel anterior (§5).
+`tarifaPorCelda` es la tarifa **acumulada** (Q4): lo que cuesta una celda llana construida directamente en ese nivel (26, 72 y 142 en total desde el 2026-12-16, con 4, 20 y 60 de oro; antes, 22, 52 y 82); mejorar cuesta la diferencia con el nivel anterior (§5): de empalizada a piedra, 5 de madera, 25 de piedra y 16 de oro; de piedra a adarve, 10, 20 y 40.
 
 <!-- parametros:MURALLA -->
 ```json
@@ -272,15 +272,18 @@ Eventos de la obra: `construccion.recinto_completado` y `construccion.recinto_me
   "tarifaPorCelda": {
     "1": {
       "madera": 20,
-      "piedra": 2
+      "piedra": 2,
+      "oro": 4
     },
     "2": {
       "madera": 25,
-      "piedra": 27
+      "piedra": 27,
+      "oro": 20
     },
     "3": {
       "madera": 35,
-      "piedra": 47
+      "piedra": 47,
+      "oro": 60
     }
   },
   "upkeepPorCelda": {
@@ -313,7 +316,9 @@ Eventos de la obra: `construccion.recinto_completado` y `construccion.recinto_me
   "fraccionCosteReconstruccion": 0.5,
   "fraccionDanoMuralla": 0.3,
   "factorRecaudacion": 0.5,
-  "factorCrecimiento": 0.5
+  "factorCrecimiento": 0.5,
+  "fraccionSaqueoOro": 0.3,
+  "tesoroSinSaqueoMinutos": 1440
 }
 ```
 <!-- /parametros -->
@@ -321,6 +326,8 @@ Eventos de la obra: `construccion.recinto_completado` y `construccion.recinto_me
 El bloque `GUARNICION` (cupo por edificios y `recintoCompletoPorNivel`) vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §7.
 
 Los valores de `tarifaPorCelda` (acumuladas desde el 2026-10-22; antes eran las de mejora, 22 / 30 / 30, importadas del TypeScript), `upkeepPorCelda` y los ritmos son **placeholder sin calibrar**: nunca se midieron (se calibran con el batch, al final de la fase de Murallas). `fraccionDanoMuralla` está en `OCUPACION`; `ventajaDefensor` en `MILITAR`.
+
+`OCUPACION` lleva además, desde el 2026-12-16, las dos claves del **saqueo del oro** (`Combate.md` §8.1): `fraccionSaqueoOro` (0,3, la parte del oro robable que se lleva el atacante) y `tesoroSinSaqueoMinutos` (1440: lo que el Tesoro no se puede volver a saquear tras un saqueo).
 
 ## 12. Invariantes
 

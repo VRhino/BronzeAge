@@ -155,6 +155,7 @@ impl Nucleo {
             | Comando::AlternarReceta { .. }
             | Comando::PausarConsumo { .. }
             | Comando::ElegirPoliticaAlimentaria { .. }
+            | Comando::CelebrarFiesta { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
             | Comando::ActivarPolitica { .. }
@@ -198,8 +199,6 @@ impl Nucleo {
             | Comando::MejorarAldea { .. }
             | Comando::CrearHeroe { .. }
             | Comando::ReclutarEnCampamento { .. }
-            | Comando::PedirPrestamo { .. }
-            | Comando::ReponerPrestamo { .. }
             | Comando::RepartirPuntos { .. }
             | Comando::OrdenarEscuadras { .. }
             | Comando::ElegirFormacion { .. }

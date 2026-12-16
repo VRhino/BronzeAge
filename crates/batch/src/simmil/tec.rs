@@ -276,9 +276,11 @@ impl Sim<'_> {
             let r = self.segura(t0, &cuenta, "CrearHeroe", Comando::CrearHeroe { cuenta: cuenta.clone(), campamento, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() });
             let Some(&heroe) = r.creadas.first().filter(|_| r.aceptada()) else { continue };
             // Andamiaje declarado: el oro de los alijos (unas pocas unidades cada uno) no paga un recluta de campamento, así que la administración le da al nacer el de dos reclutas de la
-            // tropa más barata de su campamento, para ejercitar la vía de Q4 (`reclutados.*` también en el campamento).
+            // tropa más barata de su campamento que aún no tiene (nace con las tres levas completas y reponer una completa se rechaza), para ejercitar la vía de Q4 (`reclutados.*` también
+            // en el campamento).
             let mr = self.n.estado().reglas.economia.militar.clone();
-            let precio = self.n.tropas_del_campamento(campamento).unwrap_or_default().into_iter().map(|x| militar::mercenarios::precio(&mr, mr.tropas.tropa(x), mr.tropas.tropa(x).unidades, asentamiento::datos::UNO, false)).min();
+            let suyas = self.n.heroe(heroe).map(|h| h.heroe.escuadras.clone()).unwrap_or_default();
+            let precio = self.n.tropas_del_campamento(campamento).unwrap_or_default().into_iter().filter(|x| !suyas.iter().any(|e| e.tropa == *x)).map(|x| militar::mercenarios::precio(&mr, mr.tropas.tropa(x), mr.tropas.tropa(x).unidades, asentamiento::datos::UNO, false)).min();
             if let Some(precio) = precio {
                 self.admin(t0, "DarAlmacenPersonal", Comando::DarAlmacenPersonal { heroe, recurso: Recurso::Oro, cantidad: 2 * precio });
                 let m = &mut self.t_().m;

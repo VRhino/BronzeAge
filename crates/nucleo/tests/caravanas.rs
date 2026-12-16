@@ -248,7 +248,7 @@ fn comision_esperada(n: &Nucleo, origen: u64, destino: u64, carga: &[(Recurso, i
     let precios = n.tabla_de_precios();
     let c: Mercancia = carga.iter().copied().collect();
     let (po, pd) = (&e.asentamientos[&origen], &e.asentamientos[&destino]);
-    comision_de_entrega(&r.comision, precios.valor(&c), &ContextoComision { mismo_asentamiento: false, misma_faccion: po.faccion == pd.faccion, factor_comision_externa: UNO, distancia_recta: po.posicion.dist(pd.posicion) })
+    comision_de_entrega(&r.comision, precios.valor(&c), &ContextoComision { misma_faccion: po.faccion == pd.faccion, factor_comision_externa: UNO, distancia_recta: po.posicion.dist(pd.posicion) })
 }
 
 /// Duración de un viaje por tierra entre dos plazas con el A* sin red: coste de terreno × espaciado / velocidad (milésimas por minuto).
@@ -508,7 +508,7 @@ fn plaza_en_el_camino(e: &mut Escenario, m: &M, faccion: u32) -> u64 {
         .expect("un sitio fundable en el camino");
     let t = e.n.ahora();
     if faccion == 1 {
-        e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 3 });
+        e.ord("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 3 }); // con obras más cortas la Facción puede haberlo alcanzado ya
     }
     fundar(&mut e.n, t, "c", if faccion == 1 { "ana" } else { "carlos" }, faccion, p)
 }
@@ -650,14 +650,14 @@ fn si_el_oro_de_la_capital_no_alcanza_lo_que_falta_se_paga_en_especie_a_la_ciuda
     let mut e = escenario_hermanas(m, 7);
     let (a, b) = (e.a, e.b);
     let c = plaza_en_el_camino(&mut e, m, 3);
-    // Medio millar de armas de bronce valen (a 70,8 de oro cada una) mucho más de lo que A tiene para pagar el 2 %: la capital paga lo que tiene.
-    e.dar(a, ArmaBronce, 500_000);
+    // Medio millar de armas de bronce de calidad valen (a mucho más de 70 de oro cada una) mucho más de lo que A tiene para pagar el 2 %: la capital paga lo que tiene.
+    e.dar(a, ArmaBronceCalidad, 500_000);
     let car = e.caravana("ana", a, 1, true);
-    let carga = [(ArmaBronce, 500_000)];
+    let carga = [(ArmaBronceCalidad, 500_000)];
     e.ok("ana", Comando::PrepararCaravana { caravana: car, destino: b, carga: carga.to_vec(), salir_en: None, escolta: None });
     let cruce = entrada_en(&e, car, c);
     e.avanzar_hasta(cruce - 1);
-    let (debido, oro_a, armas_c0) = (peaje_en_oro(&e.n, &carga), cantidad(&e.n, a, Oro), cantidad(&e.n, c, ArmaBronce));
+    let (debido, oro_a, armas_c0) = (peaje_en_oro(&e.n, &carga), cantidad(&e.n, a, Oro), cantidad(&e.n, c, ArmaBronceCalidad));
     assert!(oro_a > 0 && oro_a < debido, "la capital tiene {oro_a} y el peaje son {debido}");
     e.avanzar_hasta(cruce);
     let peaje = hechos(&e.n, "comercio.peaje_paso");
@@ -666,9 +666,9 @@ fn si_el_oro_de_la_capital_no_alcanza_lo_que_falta_se_paga_en_especie_a_la_ciuda
     let tasa = comercio::Reglas::cargar().peaje;
     let especie = base::entero((500_000i128 * tasa as i128 / UNO as i128 * (debido - oro_a) as i128 / debido as i128) as i64);
     assert!(especie > 0);
-    assert_eq!(dato(&peaje[0], "armaBronce"), especie);
-    assert_eq!(cantidad(&e.n, c, ArmaBronce) - armas_c0, especie, "la especie va a la ciudad cruzada");
-    assert_eq!(e.caravana_de(car).contenido[&ArmaBronce], 500_000 - especie);
+    assert_eq!(dato(&peaje[0], "armaBronceCalidad"), especie);
+    assert_eq!(cantidad(&e.n, c, ArmaBronceCalidad) - armas_c0, especie, "la especie va a la ciudad cruzada");
+    assert_eq!(e.caravana_de(car).contenido[&ArmaBronceCalidad], 500_000 - especie);
 }
 
 #[test]
@@ -1119,6 +1119,31 @@ fn un_camino_compartido_abierto_pide_diez_rutas_de_tres_facciones_fuera_de_las_z
 
 
 // ───────────────────────────── 6. Mercado de mercenarios ─────────────────────────────
+
+/// Economia_Construccion §5.2: los cinco raros se venden en los campamentos a 50 de oro la unidad, con un cupo de 20 al día de cada uno por héroe.
+#[test]
+fn el_raro_se_vende_en_el_campamento_a_50_con_un_cupo_de_20_al_dia_por_heroe() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(MIN);
+    let mut crear = |cuenta: &str| e.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    let (ana, beto) = (crear("ana"), crear("beto"));
+    for h in [ana, beto] {
+        e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Oro, cantidad: 1_500_000 });
+    }
+    let alumbre = |heroe, cantidad| Comando::ComprarEnCampamento { heroe, campamento: 0, recurso: Alumbre, cantidad, pagar_con: None };
+    e.ok("ana", alumbre(ana, 25_000));
+    let a = &e.n.heroe(ana).unwrap().almacen_personal;
+    assert_eq!((a[&Alumbre], a[&Oro]), (20_000, 500_000), "20 de los 25 pedidos, a 50 de oro cada uno");
+    assert_eq!(e.rechazada("ana", alumbre(ana, 1_000)), rechazos::MERCENARIOS_CUPO_AGOTADO);
+    // El cupo es de cada héroe: el otro tiene el suyo entero.
+    e.ok("beto", alumbre(beto, 20_000));
+    assert_eq!(e.n.heroe(beto).unwrap().almacen_personal[&Alumbre], 20_000);
+    // Y se renueva con el día.
+    e.avanzar(DIA);
+    e.ok("ana", alumbre(ana, 1_000));
+    assert_eq!(e.n.heroe(ana).unwrap().almacen_personal[&Alumbre], 21_000);
+}
 
 #[test]
 fn el_mercado_de_mercenarios_vende_reposta_y_se_repone_solo_si_algo_cambio() {

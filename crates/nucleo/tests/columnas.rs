@@ -160,12 +160,16 @@ impl Escenario {
         let r = self.ok(cuenta, Comando::ReclutarTropa { asentamiento: self.a, heroe: h, tropa: Tropa::MiliciaLanceros });
         (h, r.creadas[0])
     }
-    /// Un héroe de la cuenta, ciudadano de la Facción 1, residente del campamento `c` con dos escuadras prestadas (30 granjeros y 30 mineros).
-    fn con_prestamo(&mut self, cuenta: &str, c: u32) -> (u64, Vec<u64>) {
+    /// Un héroe de la cuenta, ciudadano de la Facción 1, residente del campamento `c` con sus levas de nacimiento (30 granjeros y 30 mineros, entre otras).
+    fn con_levas(&mut self, cuenta: &str, c: u32) -> (u64, Vec<u64>) {
         let h = self.heroe(cuenta, c);
         self.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
-        let ids = self.ok(cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
+        let ids = self.leva(h);
         (h, ids)
+    }
+    /// Las escuadras de granjeros y mineros con las que nace el héroe `h` (30 de cada una, sus levas de escalón 1).
+    fn leva(&self, h: u64) -> Vec<u64> {
+        [Tropa::Granjeros, Tropa::Mineros].map(|t| self.n.heroe(h).unwrap().heroe.escuadra_de(t).expect("nace con sus levas").id).to_vec()
     }
     /// Sube la plaza a nivel 2 y espera a que levante un Barracón (cupo de guarnición de 7 por héroe residente).
     fn con_barracon(&mut self) {
@@ -274,7 +278,7 @@ fn salir_al_mundo_deja_al_heroe_la_foto_del_interior_de_su_plaza() {
     e.avanzar(24 * HORA);
     let (h, milicia) = e.con_milicia("ana");
     let a = e.a;
-    let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     e.con_barracon();
     e.ok("ana", Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
@@ -326,7 +330,7 @@ fn salir_sin_tropa_es_legitimo_y_la_escuadra_en_la_guarnicion_no_sale() {
     e.avanzar(24 * HORA);
     let (h, milicia) = e.con_milicia("ana");
     let a = e.a;
-    let lenadores = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::Lenadores }).creadas[0];
+    let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
     e.con_barracon();
     let salir = |escuadras: &[u64]| Comando::SalirAlMundo { asentamiento: a, heroe: h, escuadras: escuadras.to_vec(), carga: vec![] };
     e.ok("ana", Comando::AsignarGuarnicion { heroe: h, escuadra: lenadores });
@@ -361,7 +365,7 @@ fn movilizar_exige_una_escuadra_y_el_ejercito_nace_quieto_con_su_politica() {
 fn el_hambre_de_una_columna_baja_la_moral_y_la_tropa_deserta_en_su_fase_hasta_que_vuelve_la_racion() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (h, ids) = e.con_prestamo("ana", 0);
+    let (h, ids) = e.con_levas("ana", 0);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Trigo, cantidad: 100_000 });
     let t0 = e.n.ahora();
     let salir = Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids.clone(), carga: vec![(Trigo, 100_000)], politica: Politica::Rechazar, caravana_fundacion: None };
@@ -417,7 +421,7 @@ fn el_hambre_de_una_columna_baja_la_moral_y_la_tropa_deserta_en_su_fase_hasta_qu
 fn marchar_come_un_cuarto_de_racion_la_velocidad_es_la_de_la_tropa_mas_lenta_y_al_llegar_acampa() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (h, ids) = e.con_prestamo("ana", 0);
+    let (h, ids) = e.con_levas("ana", 0);
     let col = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids.clone(), carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let (lento, granjeros) = (mr().tropas.tropa(Tropa::Mineros).velocidad.min(mr().tropas.tropa(Tropa::Granjeros).velocidad), mr().tropas.tropa(Tropa::Granjeros).velocidad);
     assert_eq!(e.n.velocidad_de_ejercito(col), Some(lento / 60));
@@ -445,7 +449,7 @@ fn marchar_come_un_cuarto_de_racion_la_velocidad_es_la_de_la_tropa_mas_lenta_y_a
 fn la_marcha_forzada_va_un_cincuenta_por_ciento_mas_deprisa_come_el_doble_solo_marchando_y_va_en_la_foto() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (h, ids) = e.con_prestamo("ana", 0);
+    let (h, ids) = e.con_levas("ana", 0);
     let col = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let normal = e.n.velocidad_de_ejercito(col).unwrap();
     let forzada = |activa| Comando::MarchaForzada { ejercito: col, activa };
@@ -481,7 +485,7 @@ fn la_marcha_forzada_va_un_cincuenta_por_ciento_mas_deprisa_come_el_doble_solo_m
     assert!(e.ejercito(col).plan.fin().unwrap() < fin_normal);
     // Va en la foto.
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert!(vuelta.ejercitos[&col].columna.forzada, "la marcha forzada va en la foto");
     assert_eq!(vuelta.serializar(), bytes);
@@ -531,7 +535,7 @@ fn entrar_en_la_propia_residencia_deja_el_carro_con_el_heroe_y_en_otra_plaza_la_
     assert!(e.ejercito(col2).columna.carga.is_empty());
 
     // De visita: un ciudadano de la misma Facción que reside en un campamento entra con su columna, que queda dentro.
-    let (b, ids) = e.con_prestamo("beto", 0);
+    let (b, ids) = e.con_levas("beto", 0);
     let cb = e.ok("beto", Comando::SalirDelCampamento { campamento: 0, heroe: b, escuadras: ids.clone(), carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let destino = e.plaza();
     assert_eq!(e.rechazada("beto", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: b }), rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA, "hay que estar a la puerta");
@@ -561,7 +565,7 @@ fn entrar_en_la_propia_residencia_deja_el_carro_con_el_heroe_y_en_otra_plaza_la_
 fn salir_del_campamento_da_la_racion_gratis_cada_media_hora_y_entrar_en_el_deja_el_carro_con_el_heroe() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (h, ids) = e.con_prestamo("ana", 0);
+    let (h, ids) = e.con_levas("ana", 0);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Oro, cantidad: 50_000 });
     let salir = |escuadras: &[u64], carga: &[(Recurso, i64)], politica| Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: escuadras.to_vec(), carga: carga.to_vec(), politica, caravana_fundacion: None };
     let (v, hash) = (e.n.version(), e.n.hash_estado());
@@ -608,8 +612,8 @@ fn salir_del_campamento_da_la_racion_gratis_cada_media_hora_y_entrar_en_el_deja_
 
 /// Dos héroes de la Facción 1 a la puerta del campamento 0: «ana» al mando de un ejército (política dada) y «beto» con su columna personal.
 fn ejercito_y_viajero(e: &mut Escenario, politica: Politica) -> ((u64, u64, Vec<u64>), (u64, u64, Vec<u64>)) {
-    let (a, ia) = e.con_prestamo("ana", 0);
-    let (b, ib) = e.con_prestamo("beto", 0);
+    let (a, ia) = e.con_levas("ana", 0);
+    let (b, ib) = e.con_levas("beto", 0);
     let ejercito = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: a, escuadras: ia.clone(), carga: vec![], politica, caravana_fundacion: None }).creadas[0];
     let personal = e.ok("beto", Comando::SalirDelCampamento { campamento: 0, heroe: b, escuadras: ib.clone(), carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     ((a, ejercito, ia), (b, personal, ib))
@@ -625,7 +629,7 @@ fn unirse_en_campo_funde_la_columna_con_lo_que_lleva_y_cada_condicion_tiene_su_r
     assert_eq!(e.rechazada("beto", unirse(b, 9_999)), rechazos::EJERCITO_DESCONOCIDO);
     assert_eq!(e.rechazada("beto", unirse(b, per)), rechazos::COLUMNA_YA_VAS_EN_ELLA);
     // Una columna de otra Facción tampoco se une, ni siquiera siendo aliada.
-    let (c, ic) = e.con_prestamo("carla", 0);
+    let (c, ic) = e.con_levas("carla", 0);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: c, faccion: Some(2) });
     e.ok("carla", Comando::SalirDelCampamento { campamento: 0, heroe: c, escuadras: ic, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
     assert_eq!(e.rechazada("carla", unirse(c, ej)), rechazos::COLUMNA_OTRA_FACCION);
@@ -689,7 +693,7 @@ fn dos_peticiones_del_mismo_heroe_caducan_cada_una_con_su_aviso() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let ((_, ej, _), (b, _, _)) = ejercito_y_viajero(&mut e, Politica::Preguntar);
-    let (c, ic) = e.con_prestamo("carla", 0);
+    let (c, ic) = e.con_levas("carla", 0);
     let ej2 = e.ok("carla", Comando::SalirDelCampamento { campamento: 0, heroe: c, escuadras: ic, carga: vec![], politica: Politica::Preguntar, caravana_fundacion: None }).creadas[0];
     let t = e.n.ahora();
     e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej });
@@ -755,9 +759,9 @@ fn separarse_te_lleva_lo_tuyo_el_lider_cede_antes_y_el_mando_pasa_al_mas_antiguo
 fn organizar_un_ejercito_espera_tres_diez_minutos_y_si_no_llega_se_deshace() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (a, ia) = e.con_prestamo("ana", 0);
-    let (b, ib) = e.con_prestamo("beto", 0);
-    let (c, ic) = e.con_prestamo("carla", 0);
+    let (a, ia) = e.con_levas("ana", 0);
+    let (b, ib) = e.con_levas("beto", 0);
+    let (c, ic) = e.con_levas("carla", 0);
     let personal = |e: &mut Escenario, cuenta, h, ids: &[u64]| e.ok(cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids.to_vec(), carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let ca = personal(&mut e, "ana", a, &ia);
     personal(&mut e, "beto", b, &ib);
@@ -780,8 +784,8 @@ fn organizar_un_ejercito_espera_tres_diez_minutos_y_si_no_llega_se_deshace() {
     assert_eq!(e.ejercito(ca).columna.tipo, TipoColumna::Ejercito);
 
     // Otra formación que no llega a tres se deshace sola a los diez minutos: cada uno vuelve a su columna personal con lo suyo.
-    let (d, id_) = e.con_prestamo("dana", 0);
-    let (f, if_) = e.con_prestamo("fede", 0);
+    let (d, id_) = e.con_levas("dana", 0);
+    let (f, if_) = e.con_levas("fede", 0);
     let cd = personal(&mut e, "dana", d, &id_);
     let cf = personal(&mut e, "fede", f, &if_);
     let t = e.n.ahora();
@@ -800,7 +804,7 @@ fn organizar_un_ejercito_espera_tres_diez_minutos_y_si_no_llega_se_deshace() {
     assert_eq!(e.ejercito(suelta).columna.escuadras, if_, "se lleva lo suyo");
     assert_eq!(hechos(&e.n, "columna.formacion_disuelta").len(), 1);
     // El Líder también puede cancelar la suya antes de tiempo.
-    let (g, ig) = e.con_prestamo("gema", 0);
+    let (g, ig) = e.con_levas("gema", 0);
     let cg = personal(&mut e, "gema", g, &ig);
     e.ok("gema", Comando::OrganizarEjercito { heroe: g, politica: Politica::Aceptar });
     assert_eq!(e.rechazada("beto", Comando::CancelarFormacion { heroe: b }), rechazos::COLUMNA_NO_ES_UNA_FORMACION);
@@ -868,7 +872,7 @@ fn guarnecer_desarma_el_ejercito_en_la_puerta_el_residente_entra_con_su_carro_y_
     let pl = e.a;
     let ej = e.ok("ana", Comando::MovilizarEjercito { asentamiento: pl, heroe: a, escuadras: vec![milicia], carga: vec![(Madera, 20_000)], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];
     // «beto», de la misma Facción pero residente de un campamento, llega a la puerta por la que salió el ejército y se une en campo.
-    let (b, ib) = e.con_prestamo("beto", 0);
+    let (b, ib) = e.con_levas("beto", 0);
     let cb = e.ok("beto", Comando::SalirDelCampamento { campamento: 0, heroe: b, escuadras: ib.clone(), carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let puerta = e.ejercito(ej).posicion;
     e.ok("beto", Comando::MarcharA { ejercito: cb, destino: puerta });
@@ -935,7 +939,7 @@ fn unirse_a_un_ejercito_desde_la_plaza_saca_tropa_fresca_y_la_politica_rechazar_
     let ej = e.ok("ana", Comando::MovilizarEjercito { asentamiento: pl, heroe: a, escuadras: vec![milicia], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];
     let unirse = |heroe, escuadras: &[u64]| Comando::UnirseAEjercito { asentamiento: pl, heroe, ejercito: ej, escuadras: escuadras.to_vec(), carga: vec![] };
     assert_eq!(e.rechazada("beto", unirse(c, &[milicia_c])), rechazos::NO_AUTORIZADO);
-    let (b, ib) = e.con_prestamo("beto", 0);
+    let (b, ib) = e.con_levas("beto", 0);
     assert_eq!(e.rechazada("beto", unirse(b, &ib)), rechazos::SALIDA_SOLO_DE_TU_RESIDENCIA, "solo un residente saca tropas de la plaza");
     assert_eq!(e.rechazada("carla", unirse(c, &[])), rechazos::SALIDA_SIN_ESCUADRAS);
     let viveres0 = e.viveres(ej);
@@ -1051,9 +1055,9 @@ fn unirse_a(h: u64, convocatoria: u64, ids: &[u64]) -> Comando {
 fn convocar_y_unirse_piden_el_mismo_lugar_la_misma_faccion_y_una_salida_posible_y_no_dejan_rastro_al_rechazar() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (a, ia) = e.con_prestamo("ana", 0);
-    let (b, ib) = e.con_prestamo("beto", 0);
-    let (d, id_) = e.con_prestamo("dana", 0);
+    let (a, ia) = e.con_levas("ana", 0);
+    let (b, ib) = e.con_levas("beto", 0);
+    let (d, id_) = e.con_levas("dana", 0);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: d, faccion: Some(2) });
     let c = e.heroe_en_la_plaza("carla");
     let convocar_ana = |politica, ids: &[u64]| Comando::ConvocarEjercito { heroe: a, escuadras: ids.to_vec(), carga: vec![], politica };
@@ -1106,8 +1110,8 @@ fn convocar_y_unirse_piden_el_mismo_lugar_la_misma_faccion_y_una_salida_posible_
 fn con_preguntar_la_peticion_a_la_convocatoria_vive_diez_segundos_y_el_silencio_es_un_no() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (a, ia) = e.con_prestamo("ana", 0);
-    let (b, ib) = e.con_prestamo("beto", 0);
+    let (a, ia) = e.con_levas("ana", 0);
+    let (b, ib) = e.con_levas("beto", 0);
     let conv = convocar(&mut e, "ana", a, &ia, Politica::Preguntar);
     let t = e.n.ahora();
     e.ok("beto", unirse_a(b, conv, &ib));
@@ -1141,8 +1145,8 @@ fn con_preguntar_la_peticion_a_la_convocatoria_vive_diez_segundos_y_el_silencio_
 fn partir_es_todo_o_nada_y_sale_un_ejercito_con_lo_que_cada_uno_eligio() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (a, ia) = e.con_prestamo("ana", 0);
-    let (b, ib) = e.con_prestamo("beto", 0);
+    let (a, ia) = e.con_levas("ana", 0);
+    let (b, ib) = e.con_levas("beto", 0);
     let conv = convocar(&mut e, "ana", a, &ia, Politica::Preguntar);
     e.ok("beto", unirse_a(b, conv, &ib));
     e.ok("ana", Comando::ResponderPeticionDeConvocatoria { heroe: a, convocatoria: conv, solicitante: b, aceptar: true });
@@ -1169,9 +1173,9 @@ fn partir_es_todo_o_nada_y_sale_un_ejercito_con_lo_que_cada_uno_eligio() {
 fn quien_sale_del_lugar_por_su_cuenta_se_queda_fuera_de_la_convocatoria_al_partir() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (a, ia) = e.con_prestamo("ana", 0);
-    let (b, ib) = e.con_prestamo("beto", 0);
-    let (c, ic) = e.con_prestamo("carla", 0);
+    let (a, ia) = e.con_levas("ana", 0);
+    let (b, ib) = e.con_levas("beto", 0);
+    let (c, ic) = e.con_levas("carla", 0);
     let conv = convocar(&mut e, "ana", a, &ia, Politica::Aceptar);
     e.ok("beto", unirse_a(b, conv, &ib));
     e.ok("carla", unirse_a(c, conv, &ic));
@@ -1183,7 +1187,7 @@ fn quien_sale_del_lugar_por_su_cuenta_se_queda_fuera_de_la_convocatoria_al_parti
     assert_eq!(c1.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), vec![a, c], "el que se fue no parte");
     assert_eq!(c1.escuadras.len(), ia.len() + ic.len());
     // Si el Líder ya no está dentro, no se parte.
-    let (d, id_) = e.con_prestamo("dana", 0);
+    let (d, id_) = e.con_levas("dana", 0);
     convocar(&mut e, "dana", d, &id_, Politica::Aceptar);
     e.ok("dana", Comando::Desconectarse { heroe: d });
     e.avanzar(150_000);
@@ -1203,11 +1207,11 @@ impl Escenario {
     fn avanzar_hasta(&mut self, t: Instante) {
         self.n.avanzar_hasta(t);
     }
-    /// Un héroe de la Facción 1 en el campamento 0 con un préstamo de 30 granjeros y 30 mineros, creado en el instante `t`.
+    /// Un héroe de la Facción 1 en el campamento 0 con sus levas de nacimiento (30 granjeros y 30 mineros, entre otras), creado en el instante `t`.
     fn leva_en(&mut self, t: Instante, cuenta: &str) -> (u64, Vec<u64>) {
         let h = self.ok_en(t, cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         self.ok_en(t, "admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
-        let ids = self.ok_en(t, cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
+        let ids = self.leva(h);
         (h, ids)
     }
 }
@@ -1392,8 +1396,8 @@ fn una_columna_que_pasa_junto_a_una_plaza_la_rodea_en_vez_de_cruzarla() {
 fn en_una_formacion_no_se_deja_la_faccion() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
-    let (a, ia) = e.con_prestamo("ana", 0);
-    let (b, ib) = e.con_prestamo("beto", 0);
+    let (a, ia) = e.con_levas("ana", 0);
+    let (b, ib) = e.con_levas("beto", 0);
     let personal = |e: &mut Escenario, cuenta, h, ids: &[u64]| e.ok(cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids.to_vec(), carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let ca = personal(&mut e, "ana", a, &ia);
     personal(&mut e, "beto", b, &ib);
