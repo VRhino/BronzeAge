@@ -640,7 +640,9 @@ fn la_lealtad_se_conserva_al_acabar_el_contrato_y_rebaja_si_el_jugador_lo_contra
     });
     let oro = sin / monedas_por_oro(&e.n);
     assert!(con < sin, "{con} < {sin}");
-    assert_eq!(con, con_descuento(oro * UNIDAD, 20) / UNIDAD * monedas_por_oro(&e.n));
+    // `sin` es la tarifa truncada a oro entero: la de verdad está entre `oro` y `oro + 1`, y el 80 % se trunca después.
+    let rebajada = |o: i64| con_descuento(o * UNIDAD, 20) / UNIDAD * monedas_por_oro(&e.n);
+    assert!((rebajada(oro)..=rebajada(oro + 1)).contains(&con), "{con} entre {} y {}", rebajada(oro), rebajada(oro + 1));
 }
 
 // ───────────────────────────── Lo que se ve y la foto ─────────────────────────────

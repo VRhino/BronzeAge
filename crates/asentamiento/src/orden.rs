@@ -1157,7 +1157,9 @@ mod pruebas {
 
     #[test]
     fn la_fiesta_es_un_factor_mas_del_orden_mientras_dura_y_el_orden_sube_a_su_ritmo() {
-        let r = Reglas::cargar();
+        // Sin los castigos de la cesta (la plaza de prueba no come carne), para ver solo la fiesta.
+        let mut r = Reglas::cargar();
+        r.orden.cesta.clear();
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
         let (mut a, x) = (plaza_de_fiestas(&r, 4), exterior(&r, &mut mundo, &mut sitios));
         let dia = 24 * 60 * MS_POR_MINUTO;

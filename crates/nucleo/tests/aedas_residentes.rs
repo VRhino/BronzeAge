@@ -574,10 +574,13 @@ fn cuando_el_cupo_baja_el_aeda_se_va_y_la_ruina_no_deja_nada_en_la_cola() {
 #[test]
 fn el_tesoro_se_proyecta_con_su_parte_protegida_y_el_palacio_y_el_tesoro_cobran_su_oro_fijo() {
     let m = con_mundo!();
-    let mut e = con_palacio(m, reglas(|_| {}));
+    // Sin el oro de mantenimiento de la plaza (que pide plaza 3, la del Palacio desde el equilibrio del arranque), para ver solo el oro fijo de los edificios.
+    let mut r = reglas(|_| {});
+    std::sync::Arc::make_mut(&mut r.economia.datos).mantenimiento.nivel_para_oro = u32::MAX;
+    let mut e = con_palacio(m, r);
     let plaza = e.plaza;
     let ficha = |e: &Escenario| nucleo::proyeccion::interior::asentamiento(&e.n, plaza).unwrap();
-    // Con el Palacio de nivel 1 (5 de oro por minuto) y sin Tesoro: nada protegido; el oro de la plaza de nivel 2 es solo el del Palacio.
+    // Con el Palacio de nivel 1 (5 de oro por minuto) y sin Tesoro: nada protegido; el oro es solo el del Palacio.
     assert_eq!((ficha(&e).oro_protegido, ficha(&e).mantenimiento.unwrap().por_id.get("oro").copied()), (0, Some(5_000)));
     e.anadir(Tipo::Tesoro);
     e.hasta(DIA, "el Tesoro", |n| n.economia(plaza).is_none_or(|x| x.edificios.activos(Tipo::Tesoro) > 0));
