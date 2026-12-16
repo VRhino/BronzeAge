@@ -219,7 +219,7 @@ impl EstadoMilitar {
         self.por_cuenta.get(cuenta).map_or(&[], Vec::as_slice)
     }
 
-    /// Cambia la residencia de un héroe y mantiene el índice. No suelta la guarnición ni retira la tropa prestada: eso es de quien la cambia.
+    /// Cambia la residencia de un héroe y mantiene el índice. No suelta la guarnición: eso es de quien la cambia.
     pub fn mudar(&mut self, id: u64, nueva: Option<Residencia>) {
         let Some(h) = self.heroes.get_mut(&id) else { return };
         if let Some(Residencia::Asentamiento(plaza)) = h.heroe.residencia {

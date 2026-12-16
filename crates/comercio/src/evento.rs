@@ -63,7 +63,7 @@ pub enum Evento {
     /// Carga `tomado` en `plaza` y sale al cabo de `carros × tiempoCarga` (`fin_paso`).
     CaravanaCarga { caravana: CaravanaId, plaza: AsentamientoId, tomado: Carga, carros: u32, fin_paso: Instante },
     /// Descarga en `plaza`: `entra` es lo que pasa al almacén; `fin_paso` es 0 si no hay espera.
-    CaravanaDescarga { caravana: CaravanaId, plaza: AsentamientoId, entra: Carga, tirado: Mil, a_bordo: Mil, carros: u32, fin_paso: Instante, comision: Mil },
+    CaravanaDescarga { caravana: CaravanaId, plaza: AsentamientoId, entra: Carga, tirado: Mil, a_bordo: Mil, carros: u32, fin_paso: Instante },
     /// `volcado` es lo que entró en el almacén del origen y `perdido` lo que no cupo.
     EncargoTerminado { caravana: CaravanaId, motivo: MotivoEncargo, volcado: Mil, perdido: Mil },
     // --- Mercado de una plaza ---
@@ -155,7 +155,7 @@ mod pruebas {
             Evento::EncargoDado { caravana: 1, destino: 2, modo: Modo::Ruta },
             Evento::CaravanaEspera { caravana: 1, plaza: 2, falta: c.clone() },
             Evento::CaravanaCarga { caravana: 1, plaza: 2, tomado: c.clone(), carros: 1, fin_paso: 0 },
-            Evento::CaravanaDescarga { caravana: 1, plaza: 2, entra: c.clone(), tirado: 0, a_bordo: 0, carros: 1, fin_paso: 0, comision: 0 },
+            Evento::CaravanaDescarga { caravana: 1, plaza: 2, entra: c.clone(), tirado: 0, a_bordo: 0, carros: 1, fin_paso: 0 },
             Evento::EncargoTerminado { caravana: 1, motivo: MotivoEncargo::Cumplido, volcado: 0, perdido: 0 },
             Evento::OrdenColocada { orden: 1 },
             Evento::OrdenExpirada { orden: 1 },

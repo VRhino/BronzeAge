@@ -70,12 +70,12 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `molino.no_es_molino` | `MOLINO_NO_ES_MOLINO` | El edificio al que se asigna el buey no es un molino. |
 | `molino.ya_tiene_buey` | `MOLINO_YA_TIENE_BUEY` | El molino ya tiene su buey. |
 
-### La receta de la bodega y de la prensa (2026-11-09)
+### La receta de un taller con varias recetas (bodega y prensa, 2026-11-09; armería, fundición, curtiduría y gran fundición)
 
 | Código | Constante | Qué dice |
 |---|---|---|
-| `receta.no_se_elige` | `RECETA_NO_SE_ELIGE` | El edificio no elige receta: solo la bodega y la prensa trabajan una sola a la vez. |
-| `receta.desconocida` | `RECETA_DESCONOCIDA` | Ese insumo no es de ninguna receta del edificio. |
+| `receta.no_se_elige` | `RECETA_NO_SE_ELIGE` | El edificio no elige receta: solo los talleres con varias recetas trabajan una sola a la vez. |
+| `receta.desconocida` | `RECETA_DESCONOCIDA` | Ese recurso no es el de ninguna receta del edificio. |
 | `receta.tope_por_plaza` | `RECETA_TOPE_POR_PLAZA` | La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`). |
 | `consumo.no_se_pausa` | `CONSUMO_NO_SE_PAUSA` | Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02). |
 | `fiesta.nivel_insuficiente` | `FIESTA_NIVEL_INSUFICIENTE` | — |

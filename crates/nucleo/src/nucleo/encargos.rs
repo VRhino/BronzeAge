@@ -423,7 +423,7 @@ impl Nucleo {
     }
 
     /// Paso 2 · Descarga: en una plaza propia deja lo que dice la parada y tira o conserva el sobrante. Una ruta, y toda descarga en el origen, deja directo en el almacén; un envío en
-    /// su destino la liquida como una entrega (comisión y recargo). En una plaza ajena vende a sus órdenes de compra ([`Nucleo::comerciar_caravana`]). Tarda `tiempoDescarga` por carro que mueve algo.
+    /// su destino la liquida como una entrega. En una plaza ajena vende a sus órdenes de compra ([`Nucleo::comerciar_caravana`]). Tarda `tiempoDescarga` por carro que mueve algo.
     fn descargar(&mut self, t: Instante, id: u64) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let c = &self.estado.comercio.flota[i];
@@ -438,21 +438,20 @@ impl Nucleo {
         let reparto = repartir_descarga(&c.contenido, &parada.dejar, parada.desechar_sobrante, &a.economia.almacen);
         let carros = carros_del_paso(total(&reparto.entra) + total(&reparto.tirado), self.capacidad_de_caravana(c), c.carros_con_traccion().count());
         let liquida = e.modo == Modo::Envio && !en_origen;
-        let comision = if liquida {
-            self.liquidar_entrega(t, origen, plaza, &reparto.entra).map_or(0, |entrega| entrega.comision)
+        if liquida {
+            self.liquidar_entrega(t, origen, plaza, &reparto.entra);
         } else {
             let almacen = &mut self.estado.asentamientos.get_mut(&plaza).expect("existe").economia.almacen;
             for (&r, &n) in &reparto.entra {
                 almacen.agregar(r, n);
             }
-            0
-        };
+        }
         let c = &mut self.estado.comercio.flota[i];
         for (r, &n) in reparto.entra.iter().chain(&reparto.tirado) {
             *c.contenido.get_mut(r).expect("lo que deja lo lleva") -= n;
         }
         c.contenido.retain(|_, n| *n > 0);
-        self.cerrar_descarga(t, id, reparto.entra, total(&reparto.tirado), carros, comision);
+        self.cerrar_descarga(t, id, reparto.entra, total(&reparto.tirado), carros);
     }
 
     /// Comercio_Caravanas §5.8.8 · Descarga en una plaza ajena: sin Mercado activo la caravana sale ya con lo que lleva; con él, vende y tarda `tiempoDescarga` por carro de lo vendido. No tira nada.
@@ -460,11 +459,11 @@ impl Nucleo {
         let Some(vendido) = self.comerciar_caravana(t, i, plaza, true) else { return self.salir(t, id) };
         let c = &self.estado.comercio.flota[i];
         let carros = carros_del_paso(total(&vendido), self.capacidad_de_caravana(c), c.carros_con_traccion().count());
-        self.cerrar_descarga(t, id, vendido, 0, carros, 0);
+        self.cerrar_descarga(t, id, vendido, 0, carros);
     }
 
     /// Cierra el paso de descarga ya aplicado a la caravana: lo anota en su encargo, emite el hecho y espera lo que tarden sus `carros` o sigue ya.
-    fn cerrar_descarga(&mut self, t: Instante, id: u64, entra: Mercancia, tirado: Mil, carros: u32, comision: Mil) {
+    fn cerrar_descarga(&mut self, t: Instante, id: u64, entra: Mercancia, tirado: Mil, carros: u32) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let Some(plaza) = plaza_de_parada(&self.estado.comercio.flota[i]) else { return };
         let fin_paso = (carros > 0).then(|| t + self.estado.reglas.economia.comercio.encargo.tiempo_descarga * i64::from(carros));
@@ -474,7 +473,7 @@ impl Nucleo {
         (e.fase, e.fin_paso, e.inicio_paso) = (Fase::Descarga, fin_paso, fin_paso.map(|_| t));
         self.tr.tocar(Clase::Caravana, id);
         self.tr.tocar(Clase::Asentamiento, plaza);
-        let hecho = EventoComercio::CaravanaDescarga { caravana: id, plaza: id32(plaza), entra, tirado, a_bordo, carros, fin_paso: fin_paso.unwrap_or(0), comision };
+        let hecho = EventoComercio::CaravanaDescarga { caravana: id, plaza: id32(plaza), entra, tirado, a_bordo, carros, fin_paso: fin_paso.unwrap_or(0) };
         self.emitir_comercio(t, hecho, oyentes, &[]);
         match fin_paso {
             Some(fin) => self.programar_comercio(fin, entidad_caravana(id), SucesoComercio::FinPasoEncargo),

@@ -602,7 +602,7 @@ impl Nucleo {
     }
 
     /// El levantamiento de la plaza `plaza` (Orden_Publico §9.3): una batalla de contexto `Levantamiento` con convocatoria, en la que atacan los rebeldes (sin escuadras: su composición es del servidor de batallas) y
-    /// defiende de oficio la guarnición de la plaza, también las tropas prestadas; los héroes de dentro, de la Facción y sus aliadas, se unen ellos. Nadie la inicia (`SIN_HEROE`) y la plaza queda reservada hasta el final.
+    /// defiende de oficio la guarnición de la plaza; los héroes de dentro, de la Facción y sus aliadas, se unen ellos. Nadie la inicia (`SIN_HEROE`) y la plaza queda reservada hasta el final.
     pub(super) fn apertura_de_levantamiento(&self, t: Instante, plaza: u64, nivel_plaza: u32, gravedad: u8, campamentos: Vec<u8>, faccion: u32, punto: Punto) -> Apertura {
         let guarnicion = self.escuadras_de_guarnicion(plaza).into_iter().filter(|s| s.con_soldados()).map(|s| escuadra_en_batalla(s, t));
         Apertura {

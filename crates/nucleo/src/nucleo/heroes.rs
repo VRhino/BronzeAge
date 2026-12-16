@@ -2,7 +2,7 @@
 //! en una plaza, loadouts, orden de las escuadras, puntos, guarnición con su ración, escolta de caravanas, conectarse, desconectarse y cerrar sesión, y el
 //! andamiaje de administración que sustituye al sistema político hasta que llegue (Facción, tecnologías, colocar y herir). Las
 //! reglas puras son el crate `militar`; aquí están el estado, el reloj, la autorización provisional y el traslado a eventos y versiones. Reclutar
-//! en un campamento, y la residencia están en [`mercenarios`](super::mercenarios).
+//! en un campamento y la residencia están en [`mercenarios`](super::mercenarios).
 //!
 //! # La ración de la guarnición sin coste por plaza ociosa
 //! El «campamento» de una plaza son las escuadras en `Contenedor::Campamento` de los héroes que residen en ella, más las que dejaron en la guarnición de sus avanzadas
@@ -900,8 +900,8 @@ impl Nucleo {
         }
     }
 
-    /// `heroe` acaba de cambiar de Facción: sus escuadras cedidas como escolta a caravanas cuyo origen ya no es de su Facción vuelven a su campamento, sin viaje, como la tropa
-    /// prestada al mudarse (2026-12-01: el mercenario que acababa su contrato seguía escoltando las caravanas de la Facción que dejó).
+    /// `heroe` acaba de cambiar de Facción: sus escuadras cedidas como escolta a caravanas cuyo origen ya no es de su Facción vuelven a su campamento, sin viaje
+    /// (2026-12-01: el mercenario que acababa su contrato seguía escoltando las caravanas de la Facción que dejó).
     pub(super) fn escolta_tras_cambiar_de_faccion(&mut self, heroe: u64) {
         let Some(h) = self.heroe(heroe) else { return };
         let faccion = h.faccion;

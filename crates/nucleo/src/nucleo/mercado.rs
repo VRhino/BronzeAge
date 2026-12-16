@@ -151,10 +151,10 @@ fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
             d.extend([("carros", *carros as i64), ("finPaso", *fin_paso)]);
             d
         }
-        CaravanaDescarga { caravana, plaza, entra, tirado, a_bordo, carros, fin_paso, comision } => {
+        CaravanaDescarga { caravana, plaza, entra, tirado, a_bordo, carros, fin_paso } => {
             let mut d = vec![("caravana", *caravana as i64), ("plaza", *plaza as i64)];
             d.extend(entra.iter().map(|(r, n)| (r.nombre(), *n)));
-            d.extend([("tirado", *tirado), ("aBordo", *a_bordo), ("carros", *carros as i64), ("finPaso", *fin_paso), ("comision", *comision)]);
+            d.extend([("tirado", *tirado), ("aBordo", *a_bordo), ("carros", *carros as i64), ("finPaso", *fin_paso)]);
             d
         }
         EncargoTerminado { caravana, motivo, volcado, perdido } => vec![

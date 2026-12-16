@@ -30,8 +30,7 @@ impl Nucleo {
         self.sumar_experiencia_de_escuadra(t, e, ganada);
     }
 
-    /// La experiencia que gana una escuadra (milésimas), sin bonus: sube los niveles que cruce y cuenta `escuadras.veteranas` si cruza el nivel 5. La tropa prestada no gana
-    /// (`Escuadra::con_experiencia`). La usan el combate y la medalla de tropa (Objetos_Del_Heroe §3.5), que no lleva el bonus de Ejército permanente.
+    /// La experiencia que gana una escuadra (milésimas), sin bonus: sube los niveles que cruce y cuenta `escuadras.veteranas` si cruza el nivel 5. La usan el combate y la medalla de tropa (Objetos_Del_Heroe §3.5), que no lleva el bonus de Ejército permanente.
     pub(super) fn sumar_experiencia_de_escuadra(&mut self, t: Instante, e: &mut Escuadra, ganada: Mil) {
         let mr = &self.estado.reglas.economia.militar;
         let antes = e.nivel;

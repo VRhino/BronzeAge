@@ -16,7 +16,7 @@
 //! | `caravanas.destruidasOCapturadas` | la caravana interceptada con números (también la de Fundación), el acoso que ganan los bandidos y la batalla de caravana de Unity que gana el atacante |
 //! | `bandidos.campamentosDestruidos` | el campamento destruido con números y la batalla de Unity contra un campamento que gana el atacante |
 //! | `animales.comprados` | `ComprarAnimalCaravana` |
-//! | `reclutados.*` | reclutar (y reponer) en una plaza y en un campamento de mercenarios (Q4); no la guarnición de serie de las avanzadas ni la tropa prestada |
+//! | `reclutados.*` | reclutar (y reponer) en una plaza y en un campamento de mercenarios (Q4); no la guarnición de serie de las avanzadas |
 //! | `comercio.entreFacciones` | `acunable_entre_facciones`: lo que acuña el comercio entre Facciones (entregas y órdenes servidas), solo con la Era de Camino Real abierta |
 //! | `plazasEnNivel.N` | el récord, al subir el número de plazas con nivel actual ≥ N (el índice derivado `Espacio::plazas_por_nivel`) |
 //!
