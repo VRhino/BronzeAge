@@ -736,7 +736,7 @@ message Asentamiento {
   // El empuje de fundación (Economia_Construccion §3) dura hasta aquí; ausente si ya pasó. Interior y plaza propia.
   optional int64 empuje_hasta_ms = 89;
   // La parte del oro de la plaza que no se puede robar (Economia_Construccion §9.4), en milésimas: la de su Tesoro activo según su nivel (2.000, 12.000 o 45.000 unidades; 0 sin Tesoro).
-  // Interior, plaza propia (también en `FACCION`) y `ADMIN`.
+  // Interior, plaza propia y `ADMIN`.
   sint64 oro_protegido = 90;
   // Hasta cuándo no se puede volver a saquear el oro de la plaza tras un saqueo (Combate §8.1); ausente si ya se puede. Interior, plaza propia y `ADMIN`.
   optional int64 tesoro_sin_saqueo_hasta_ms = 91;

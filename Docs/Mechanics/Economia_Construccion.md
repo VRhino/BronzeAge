@@ -1950,6 +1950,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
   },
   "nivelGateAnclas": 2,
   "nivelGateAnclasIndustria": 1,
+  "nivelGateAnclasMilitar": 1,
   "reservaManualMaxima": 999
 }
 ```
@@ -2100,7 +2101,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 ```
 <!-- /parametros -->
 
-`NECESIDADES.maximoTransformacionPorNivel` es el tope de cada tipo de transformación por nivel operativo (§6.2), `nivelGateAnclas` el nivel mínimo para crear un ancla nueva, `nivelGateAnclasIndustria` el del barrio de la industria (el patio de gremios nace ya en el nivel 1 para que el molino y el horno vayan con los talleres; autor, 2026-11-10) y `reservaManualMaxima` el recorte de la reserva manual (§13).
+`NECESIDADES.maximoTransformacionPorNivel` es el tope de cada tipo de transformación por nivel operativo (§6.2), `nivelGateAnclas` el nivel mínimo para crear un ancla nueva, `nivelGateAnclasIndustria` el del barrio de la industria (el patio de gremios nace ya en el nivel 1 para que el molino y el horno vayan con los talleres; autor, 2026-11-10), `nivelGateAnclasMilitar` el del barrio militar (la plaza de armas nace ya en el nivel 1 desde el 2026-12-16, porque el barracón y la galería de tiro son de la plaza 1) y `reservaManualMaxima` el recorte de la reserva manual (§13).
 
 ### 14.3 Fundación y zona
 

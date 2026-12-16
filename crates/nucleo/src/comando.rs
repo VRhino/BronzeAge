@@ -3611,9 +3611,14 @@ pub mod rechazos {
     pub const RECETA_TOPE_POR_PLAZA: &str = "receta.tope_por_plaza";
     /// Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02).
     pub const CONSUMO_NO_SE_PAUSA: &str = "consumo.no_se_pausa";
+    // Las fiestas (`CelebrarFiesta`, 2026-12-16).
+    /// La plaza no tiene el nivel que pide esa fiesta (banquete desde la plaza 1, festival desde la 3, juegos desde la 4).
     pub const FIESTA_NIVEL_INSUFICIENTE: &str = "fiesta.nivel_insuficiente";
+    /// Ya hay una fiesta en curso en la plaza: una a la vez.
     pub const FIESTA_EN_CURSO: &str = "fiesta.en_curso";
+    /// La plaza descansa de su última fiesta (`ORDEN_PUBLICO.fiestas`, 48 h tras acabar).
     pub const FIESTA_EN_DESCANSO: &str = "fiesta.en_descanso";
+    /// Faltan en el almacén el oro o los bienes que pide la fiesta para toda la población.
     pub const FIESTA_SIN_BIENES: &str = "fiesta.sin_bienes";
     /// La política alimentaria se cambió hace menos del enfriamiento (`POLITICAS_ALIMENTARIAS.enfriamientoMinutos`): el `detalle` lleva el instante en que se podrá (`disponible_en`).
     pub const POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO: &str = "economia.politica_alimentaria_en_enfriamiento";

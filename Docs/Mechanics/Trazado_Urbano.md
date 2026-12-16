@@ -393,7 +393,7 @@ para col, row en [centro±maxCeldas]:
 
 ### 6.4 Genéricos (palacio, almacén, granero, leñera, taberna, Sala del Consejo)
 
-> **Implementado en Rust (2026-11-08, tanda 69; molino y horno, 2026-11-10):** el **molino** y el **horno**, la quesera, la bodega y la prensa son satélites del barrio de la industria (`crates/nucleo/src/urbanismo.rs`), y la estatua, del barrio residencial. El molino y el horno se levantan desde el nivel 1 de la plaza, así que el barrio de la industria crea su ancla (el patio de gremios) **desde el nivel 1** (`NECESIDADES.nivelGateAnclasIndustria`, Economia_Construccion §14.2; autor, 2026-11-10); los demás barrios siguen esperando a `NIVEL_GATE_ANCLAS` (2). Hasta el 2026-11-10 el molino y el horno iban sueltos, como genéricos: los que ya estaban puestos no se mueven. Las huellas están en `EDIFICIO_TAMANO` (molino 2×2, horno 2×1, quesera 2×1, bodega 2×2, prensa 2×1); la estatua usa `EDIFICIO_TAMANO_POR_DEFECTO` (1×1). Sin cambios de algoritmo.
+> **Implementado en Rust (2026-11-08, tanda 69; molino y horno, 2026-11-10):** el **molino** y el **horno**, la quesera, la bodega y la prensa son satélites del barrio de la industria (`crates/nucleo/src/urbanismo.rs`), y la estatua, del barrio residencial. El molino y el horno se levantan desde el nivel 1 de la plaza, así que el barrio de la industria crea su ancla (el patio de gremios) **desde el nivel 1** (`NECESIDADES.nivelGateAnclasIndustria`, Economia_Construccion §14.2; autor, 2026-11-10); los demás barrios siguen esperando a `NIVEL_GATE_ANCLAS` (2). **Desde el 2026-12-16 el barrio militar también abre en el nivel 1** (`NECESIDADES.nivelGateAnclasMilitar`), porque el barracón y la galería de tiro se construyen desde la plaza 1: el primero que se propone crea la plaza de armas. Prueba: `el_gate_de_anclas_los_barrios_de_la_industria_y_militar_nacen_ya_en_el_1` (`crates/nucleo/tests/urbanismo.rs`). Hasta el 2026-11-10 el molino y el horno iban sueltos, como genéricos: los que ya estaban puestos no se mueven. Las huellas están en `EDIFICIO_TAMANO` (molino 2×2, horno 2×1, quesera 2×1, bodega 2×2, prensa 2×1); la estatua usa `EDIFICIO_TAMANO_POR_DEFECTO` (1×1). Sin cambios de algoritmo.
 
 Sin ancla ni barrio: todos los candidatos del radio urbano con `distanciaMinima = 0`, ordenados **del más cercano al origen** (desempate `semillaCandidato`), y después la preferencia intramuros (§6.6).
 
@@ -448,7 +448,7 @@ categoria := CATEGORIA_POR_TIPO[tipo]; si no hay → nada
                                                            // prueban y no sirven se devuelven como "recién llenas"
 marcar anclaLlena = true en las llenas
 si instancia ≠ null → fin
-si nivelActual < NIVEL_GATE_ANCLAS (= 2) → fin                // en Rust, para la industria, `nivelGateAnclasIndustria` (= 1; 2026-11-10)
+si nivelActual < NIVEL_GATE_ANCLAS (= 2) → fin                // en Rust, para la industria, `nivelGateAnclasIndustria` (= 1; 2026-11-10), y para el barrio militar, `nivelGateAnclasMilitar` (= 1; 2026-12-16)
 tipoAncla := tipoAnclaParaCategoria(categoria, idNuevo)    // sorteo determinista entre las de saturación; null para mercado
 resultado := crearAnclaNueva(...)                           // §7.2
 si null → fin

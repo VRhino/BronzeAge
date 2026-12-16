@@ -51,6 +51,8 @@ pub struct Urbanismo {
     radio: (i32, i32, [i32; 5]),
     /// `NECESIDADES.nivelGateAnclasIndustria`: el nivel operativo desde el que el barrio de la industria crea su ancla (T §7.1).
     gate_industria: u32,
+    /// `NECESIDADES.nivelGateAnclasMilitar`: lo mismo para el barrio militar (plaza de armas), que desde el 2026-12-16 también abre en el nivel 1.
+    gate_militar: u32,
     /// `TRAZADO` (T §12): las filas, la banda de las afueras, la separación de las anclas, el ancho de las calles y los topes de los corredores.
     /// El resto de los [`Parametros`] son las dos constantes locales del crate `trazado` o vienen de la economía y de `RADIO_CIUDAD`.
     trazado: Parametros,
@@ -105,7 +107,7 @@ impl Urbanismo {
             layout["radioLocal"].as_i64().expect("MERCENARIOS.layout.radioLocal en unidades locales enteras") as i32,
             layout["nivelMercado"].as_u64().expect("MERCENARIOS.layout.nivelMercado") as u8,
         );
-        Self { defecto, por_tipo, forma_puesto, puestos_por_nivel, granja, radio, gate_industria: eco.construccion.necesidades.nivel_gate_anclas_industria, trazado, campamento }
+        Self { defecto, por_tipo, forma_puesto, puestos_por_nivel, granja, radio, gate_industria: eco.construccion.necesidades.nivel_gate_anclas_industria, gate_militar: eco.construccion.necesidades.nivel_gate_anclas_militar, trazado, campamento }
     }
 
     /// Huella sin girar de un tipo a ese nivel interno: la Granja por nivel, el puesto del Mercado por su forma, el resto por tipo.
@@ -149,10 +151,10 @@ impl Urbanismo {
     }
 
     /// El nivel que el trazado compara con su gate de anclas (`nivelGateAnclas`) para un tipo de la categoría `c` en una plaza de nivel operativo
-    /// `nivel`. El barrio de la industria abre el suyo antes (`nivelGateAnclasIndustria`): desde ese nivel se le da por abierto.
+    /// `nivel`. Los barrios de la industria y el militar abren el suyo antes (`nivelGateAnclasIndustria`, `nivelGateAnclasMilitar`): desde ese nivel se les da por abierto.
     fn nivel_para_anclas(&self, c: Categoria, nivel: u32, gate: u8) -> u8 {
         let n = nivel.min(255) as u8;
-        if c == Categoria::Industria && nivel >= self.gate_industria {
+        if c == Categoria::Industria && nivel >= self.gate_industria || c == Categoria::Militar && nivel >= self.gate_militar {
             n.max(gate)
         } else {
             n

@@ -121,14 +121,9 @@ fn la_fundacion_pone_en_la_ciudad_los_mismos_edificios_iniciales_que_en_la_econo
 }
 
 #[test]
-fn el_gate_de_anclas_el_barrio_militar_espera_al_nivel_2_y_el_de_la_industria_nace_ya_en_el_1() {
+fn el_gate_de_anclas_los_barrios_de_la_industria_y_militar_nacen_ya_en_el_1() {
     let re = ReglasEconomia::default();
     let mut urbe = Urbe::fundar(&re, 7, 1);
-    for t in [Tipo::Barracon, Tipo::Carpinteria] {
-        let mut ids = 100;
-        let (cabe, anclas) = urbe.proponer(&re.urbanismo, t, &urbano(1), &mut ids);
-        assert!(!cabe && anclas.is_empty() && ids == 100, "{t:?}: sin ancla de su barrio no hay sitio en el nivel 1, ni se crea");
-    }
     // El Almacén y la Vivienda no tienen ancla que esperar (genérico y residencial: el Centro Urbano es su ancla).
     for t in [Tipo::Almacen, Tipo::Vivienda] {
         assert_eq!(urbe.proponer(&re.urbanismo, t, &urbano(1), &mut 100), (true, vec![]), "{t:?}");
@@ -153,9 +148,10 @@ fn el_gate_de_anclas_el_barrio_militar_espera_al_nivel_2_y_el_de_la_industria_na
     let gratuitos = urbe.tomar(&re.urbanismo, 51, Tipo::Molino, &urbano(1), &mut 52).expect("hay sitio");
     assert!(gratuitos.is_empty());
     assert_eq!(urbe.ciudad().pieza(51).unwrap().categoria, Categoria::Industria);
-    // Los demás barrios siguen esperando al nivel 2: allí el Barracón crea la Plaza de Armas al proponer.
+    // El barrio militar también abre en el nivel 1 (`nivelGateAnclasMilitar`, 2026-12-16: barracón y galería de tiro son de la plaza 1):
+    // el Barracón crea la Plaza de Armas al proponer.
     let mut ids = 52;
-    let (cabe, anclas) = urbe.proponer(&re.urbanismo, Tipo::Barracon, &urbano(2), &mut ids);
+    let (cabe, anclas) = urbe.proponer(&re.urbanismo, Tipo::Barracon, &urbano(1), &mut ids);
     assert!(cabe);
     assert_eq!((anclas.len(), anclas[0].tipo, ids), (1, Tipo::PlazaDeArmas, 53));
 }

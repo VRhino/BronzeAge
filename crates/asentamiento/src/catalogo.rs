@@ -164,6 +164,8 @@ pub struct Necesidades {
     /// El nivel desde el que el barrio de la industria crea su ancla (el patio de gremios): antes que los demás, para que el molino y el horno,
     /// que se hacen desde el nivel 1, vayan con los talleres (`nivelGateAnclasIndustria`, autor, 2026-11-10).
     pub nivel_gate_anclas_industria: u32,
+    /// Lo mismo para el barrio militar (`nivelGateAnclasMilitar`, 2026-12-16): el barracón y la galería de tiro se hacen desde la plaza 1.
+    pub nivel_gate_anclas_militar: u32,
     pub reserva_manual_maxima: Mil,
 }
 
@@ -363,6 +365,7 @@ impl ReglasConstruccion {
                 maximo_transformacion_por_nivel: mapa_niveles(&n["maximoTransformacionPorNivel"]),
                 nivel_gate_anclas: g(&n, "nivelGateAnclas") as u32,
                 nivel_gate_anclas_industria: g(&n, "nivelGateAnclasIndustria") as u32,
+                nivel_gate_anclas_militar: g(&n, "nivelGateAnclasMilitar") as u32,
                 reserva_manual_maxima: mil(g(&n, "reservaManualMaxima")),
             },
             bandas: Bandas {

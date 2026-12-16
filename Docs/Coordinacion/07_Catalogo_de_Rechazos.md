@@ -78,10 +78,15 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `receta.desconocida` | `RECETA_DESCONOCIDA` | Ese recurso no es el de ninguna receta del edificio. |
 | `receta.tope_por_plaza` | `RECETA_TOPE_POR_PLAZA` | La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`). |
 | `consumo.no_se_pausa` | `CONSUMO_NO_SE_PAUSA` | Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02). |
-| `fiesta.nivel_insuficiente` | `FIESTA_NIVEL_INSUFICIENTE` | — |
-| `fiesta.en_curso` | `FIESTA_EN_CURSO` | — |
-| `fiesta.en_descanso` | `FIESTA_EN_DESCANSO` | — |
-| `fiesta.sin_bienes` | `FIESTA_SIN_BIENES` | — |
+
+### Las fiestas (`CelebrarFiesta`, 2026-12-16)
+
+| Código | Constante | Qué dice |
+|---|---|---|
+| `fiesta.nivel_insuficiente` | `FIESTA_NIVEL_INSUFICIENTE` | La plaza no tiene el nivel que pide esa fiesta (banquete desde la plaza 1, festival desde la 3, juegos desde la 4). |
+| `fiesta.en_curso` | `FIESTA_EN_CURSO` | Ya hay una fiesta en curso en la plaza: una a la vez. |
+| `fiesta.en_descanso` | `FIESTA_EN_DESCANSO` | La plaza descansa de su última fiesta (`ORDEN_PUBLICO.fiestas`, 48 h tras acabar). |
+| `fiesta.sin_bienes` | `FIESTA_SIN_BIENES` | Faltan en el almacén el oro o los bienes que pide la fiesta para toda la población. |
 | `economia.politica_alimentaria_en_enfriamiento` | `POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO` | La política alimentaria se cambió hace menos del enfriamiento (`POLITICAS_ALIMENTARIAS.enfriamientoMinutos`): el `detalle` lleva el instante en que se podrá (`disponible_en`). |
 
 ### Ascenso (`Bloqueo`): el rechazo lleva el código del primero y todos en el mensaje
