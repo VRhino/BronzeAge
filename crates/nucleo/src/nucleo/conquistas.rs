@@ -58,8 +58,9 @@ impl Nucleo {
     // ───────────────────────────── El saqueo del oro ─────────────────────────────
 
     /// El saqueo del oro de `plaza` (Combate §8.1) por la conquista o la bandera del Tesoro: sale del almacén de la plaza ([`combate::conquista::saquear_oro`]) y
-    /// llega **directo**, a partes iguales, a la plaza de residencia de cada héroe de `atacantes` (los que participaron). Lo que no cabe en una plaza, el resto de la división y la parte de
-    /// quien no reside en una plaza se pierden. Se llama **antes** de [`Nucleo::conquistar_plaza`], que daña el Tesoro.
+    /// llega **directo**, a partes iguales, a la plaza de residencia de cada héroe de `atacantes` (los que participaron) que reside en una (quien no, no cuenta en el
+    /// reparto: decisión del autor del 2026-12-16). Lo que no cabe en una plaza y el resto de la división se pierden, y todo si ninguno reside en una plaza. Se llama
+    /// **antes** de [`Nucleo::conquistar_plaza`], que daña el Tesoro.
     pub(super) fn saquear_oro(&mut self, t: Instante, plaza: u64, atacantes: &[u64]) {
         if atacantes.is_empty() {
             return;
@@ -70,19 +71,21 @@ impl Nucleo {
             return;
         }
         self.tr.tocar(Clase::Asentamiento, plaza);
-        let parte = robado / atacantes.len() as i64;
         let casas: Vec<u64> = atacantes
             .iter()
             .filter_map(|&h| match self.heroe(h)?.heroe.residencia {
                 Some(Residencia::Asentamiento(casa)) => Some(u64::from(casa)),
                 _ => None,
             })
+            .filter(|casa| self.estado.asentamientos.contains_key(casa))
             .collect();
+        if casas.is_empty() {
+            return;
+        }
+        let parte = robado / casas.len() as i64;
         for casa in casas {
-            if let Some(a) = self.estado.asentamientos.get_mut(&casa) {
-                a.economia.almacen.agregar(Recurso::Oro, parte);
-                self.tr.tocar(Clase::Asentamiento, casa);
-            }
+            self.estado.asentamientos.get_mut(&casa).expect("filtrada").economia.almacen.agregar(Recurso::Oro, parte);
+            self.tr.tocar(Clase::Asentamiento, casa);
         }
     }
 

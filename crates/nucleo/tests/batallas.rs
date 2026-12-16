@@ -1728,6 +1728,19 @@ fn la_conquista_se_lleva_el_30_por_ciento_del_oro_y_lo_reparte_entre_las_plazas_
     assert!(robado > 0 && s.e.n.ejercito(s.ana.0).unwrap().columna.carga.get(&Oro).is_none_or(|&o| o == 0), "el oro no va en carros");
 }
 
+/// Decisión del autor del 2026-12-16: la parte de quien no reside en ninguna plaza no se pierde, se reparte entre los que sí.
+#[test]
+fn el_atacante_sin_plaza_de_residencia_no_cuenta_en_el_reparto_del_oro() {
+    let m = con_mundo!();
+    let mut s = saqueo(m);
+    let gus = s.gus.1;
+    s.e.ok("admin", Comando::FijarResidencia { heroe: gus, residencia: None });
+    let (_, [a0, b0, c0]) = s.asediar(Lado::Atacante, None);
+    let (robado, _) = robado_y_parte(b0);
+    let [a1, b1, c1] = s.oro();
+    assert_eq!((b0 - b1, a1 - a0, c1 - c0), (robado, robado, 0), "todo a la plaza de «ana», la única con residencia");
+}
+
 #[test]
 fn la_bandera_del_tesoro_sin_conquista_tambien_saquea_y_el_asedio_perdido_sin_bandera_no_se_lleva_nada() {
     let m = con_mundo!();
