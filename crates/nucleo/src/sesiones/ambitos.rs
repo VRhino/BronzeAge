@@ -51,7 +51,7 @@ use crate::proyeccion::{cambio_quita, interior, propios, vista};
 use base::Punto;
 use contrato::v1 as pb;
 use militar::presencia::Ubicacion;
-use servidor::{Centralita, Difusion, FichaDeChat, Lugar, SesionId};
+use servidor::{Centralita, Difusion, FichaDeChat, Lugar, SesionId, Sitio};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use rayon::prelude::*;
 use std::sync::{Arc, OnceLock};
@@ -1349,8 +1349,11 @@ fn ficha_de_chat(n: &Nucleo, h: u64, grupos: &HashMap<u64, u64>, combatientes: &
     let x = n.heroe(h).filter(|_| n.es_de_jugador(h))?;
     let lugar = match (combatientes.get(&h).and_then(|&b| n.batalla(b)), x.heroe.presencia.ubicacion) {
         (Some(b), _) => Lugar::Batalla { batalla: b.id, lado: b.lado_de(h).map_or(0, |l| l as u8) },
-        (None, Ubicacion::Asentamiento(a)) => Lugar::Plaza(u64::from(a)),
-        // shortcut: sin mundo o fuera del mapa (dentro de un campamento, de un pueblo...) cae en la región 255, una más que oye a quien esté igual; darle canal propio si hace falta.
+        (None, Ubicacion::Asentamiento(a)) => Lugar::Dentro(Sitio::Plaza(u64::from(a))),
+        (None, Ubicacion::Mercenarios(c)) => Lugar::Dentro(Sitio::Campamento(u64::from(c))),
+        (None, Ubicacion::Pueblo(p)) => Lugar::Dentro(Sitio::Pueblo(p)),
+        (None, Ubicacion::Avanzada(a)) => Lugar::Dentro(Sitio::Avanzada(u64::from(a))),
+        // shortcut: sin mundo o fuera de él (desconectado sin punto) cae en la región 255, una más que oye a quien esté igual; darle canal propio si hace falta.
         (None, _) => Lugar::Region(posicion_de(n, h).and_then(|p| n.region_en(p)).unwrap_or(u8::MAX)),
     };
     let relaciones = n.estado().social.get(&h);

@@ -25,12 +25,22 @@ pub mod codigos {
     pub const TEXTO_INVALIDO: &str = "chat.texto_invalido";
 }
 
-/// Dónde está un héroe, para el chat: en el mapa (su región), dentro de una plaza o combatiendo.
+/// Dónde está un héroe, para el chat: en el mapa (su región), dentro de un sitio o combatiendo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lugar {
     Region(u8),
-    Plaza(u64),
+    /// Su canal es el de plaza (`CANAL_PLAZA`), uno por sitio.
+    Dentro(Sitio),
     Batalla { batalla: u64, lado: u8 },
+}
+
+/// Un sitio con interior donde se habla aparte, sin región (Víctor 2026-12-16: también el campamento, el pueblo y la avanzada, no solo la plaza).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sitio {
+    Plaza(u64),
+    Campamento(u64),
+    Pueblo(u64),
+    Avanzada(u64),
 }
 
 /// Lo que la centralita sabe de una sesión de héroe (el padrón). Los ids son los numéricos del héroe (`heroe-N`).
@@ -155,7 +165,7 @@ fn mismo_canal(canal: CanalChat, a: &FichaDeChat, b: &FichaDeChat) -> bool {
     use Lugar::*;
     match (canal, &a.lugar, &b.lugar) {
         (CanalChat::CanalRegion, Region(x), Region(y)) => x == y,
-        (CanalChat::CanalPlaza, Plaza(x), Plaza(y)) => x == y,
+        (CanalChat::CanalPlaza, Dentro(x), Dentro(y)) => x == y,
         (CanalChat::CanalFaccion, _, _) => a.faccion.as_ref().zip(b.faccion.as_ref()).is_some_and(|(x, y)| x.0 == y.0),
         (CanalChat::CanalGrupo, _, _) => a.grupo.is_some() && a.grupo == b.grupo,
         (CanalChat::CanalBatalla, Batalla { batalla: x, .. }, Batalla { batalla: y, .. }) => x == y,

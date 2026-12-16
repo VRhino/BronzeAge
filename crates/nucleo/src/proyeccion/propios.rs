@@ -273,7 +273,8 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     }
 }
 
-/// El grupo para `quien`: las solicitudes pendientes solo las ve su jefe. Cada miembro dice dónde está: la plaza si está dentro, la batalla si combate, o el mapa (sin ninguno de los dos).
+/// El grupo para `quien`: las solicitudes pendientes solo las ve su jefe. Cada miembro dice dónde está: la plaza si está dentro, la batalla si combate, o el mapa (sin ninguno de los dos), y
+/// los mercenarios que manda.
 // shortcut: sin la región del mapa (cambiaría con cada paso de una columna y obligaría a re-proyectar el grupo), añadirla si el cliente la pide.
 fn grupo(n: &Nucleo, g: &crate::grupos::Grupo, quien: Espectador) -> pb::Grupo {
     let e = n.estado();
@@ -291,6 +292,17 @@ fn grupo(n: &Nucleo, g: &crate::grupos::Grupo, quien: Espectador) -> pb::Grupo {
             faccion_nombre: faccion.map(|f| f.nombre.clone()),
             plaza_id: plaza,
             batalla_id: n.batallas().find(|b| b.activa(n.ahora()) && b.participante(h.heroe.id).is_some() && !b.salio(h.heroe.id)).map(|b| n.uuid_de_batalla(b.id)),
+            mercenarios: n
+                .sequito_de(h.heroe.id)
+                .into_iter()
+                .filter_map(|m| n.heroe(m))
+                .map(|x| pb::MercenarioDelMiembro {
+                    heroe_id: ids::heroe(x.heroe.id),
+                    nombre: nombre_de_heroe(n, x.heroe.id),
+                    nivel: x.heroe.nivel,
+                    rango: e.contratos.fichas.get(&x.heroe.id).map_or(0, |f| u32::from(f.rango)),
+                })
+                .collect(),
         }
     });
     let es_el_jefe = quien == Espectador::Heroe(Some(g.jefe));

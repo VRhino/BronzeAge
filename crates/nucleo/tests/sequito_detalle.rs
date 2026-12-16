@@ -231,3 +231,38 @@ fn nadie_mas_ve_el_precio_de_reponer() {
     }
     assert!(vista::heroe_publico(&e.n, e.cmd, true).sequito.is_empty());
 }
+
+/// La tira del grupo (Grupos_Y_Chat): cada miembro lleva los mercenarios que manda, con nombre, nivel y rango; y un cambio del mercenario vuelve a mandar el grupo
+/// (`tocar_comandantes` toca al comandante y `tocar_grupos`, a su grupo).
+#[test]
+fn el_grupo_ensena_los_mercenarios_de_cada_miembro_y_se_vuelve_a_mandar_si_cambian() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (cmd, otro, personal, cedido) = (e.cmd, e.otro, e.personal, e.cedido);
+    // «otro» nació sin nombre (`heroe_en`); se invita por nombre
+    let (n, _dir) = mc::retocado(m, &e.n, |s| {
+        s.militar.nombres.insert(otro, "Otro".into());
+    });
+    e.n = n;
+    mc::ok(&mut e.n, "cmd", Comando::InvitarAGrupo { heroe: cmd, nombre: "Otro".into() });
+    let g = e.n.estado().grupos.invitaciones.iter().find(|i| i.para == otro).expect("invitación").grupo;
+    mc::ok(&mut e.n, "otro", Comando::ResponderInvitacionGrupo { heroe: otro, grupo: g, si: true });
+    let grupo = |e: &E| match propios::proyectar(&e.n, Espectador::Heroe(Some(otro)), Clase::Grupo, g).existen.into_iter().next() {
+        Some((_, _, Cuerpo::Grupo(x))) => x,
+        r => panic!("se esperaba el grupo: {r:?}"),
+    };
+    let x = grupo(&e);
+    let del = |id: u64| x.miembros.iter().find(|y| y.heroe_id == ids::heroe(id)).unwrap();
+    let mercs: Vec<_> = del(cmd).mercenarios.iter().map(|y| y.heroe_id.clone()).collect();
+    assert_eq!(mercs.len(), 2);
+    assert!(mercs.contains(&ids::heroe(personal)) && mercs.contains(&ids::heroe(cedido)));
+    let p = del(cmd).mercenarios.iter().find(|y| y.heroe_id == ids::heroe(personal)).unwrap();
+    assert!(!p.nombre.is_empty() && p.nivel > 0 && (1..=5).contains(&p.rango), "{p:?}");
+    assert!(del(otro).mercenarios.is_empty());
+    let antes = e.n.version_de(Clase::Grupo, g);
+    let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
+    mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: personal, tropa: Tropa::MiliciaLanceros, cantidad: lanceros });
+    assert!(e.n.version_de(Clase::Grupo, g) > antes, "el grupo se vuelve a mandar");
+    mc::ok(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: cmd, mercenario: personal });
+    assert_eq!(grupo(&e).miembros.iter().find(|y| y.heroe_id == ids::heroe(cmd)).unwrap().mercenarios.len(), 1);
+}
