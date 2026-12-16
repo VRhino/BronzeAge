@@ -1,4 +1,4 @@
-//! Los grupos (`Docs/Disenos_Por_Implementar/Grupos_Y_Chat.md` §2, `Docs/Mechanics/Grupos_Y_Chat.md`): de 2 a 5 héroes con un jefe. Aquí está lo puro: las cifras del bloque `GRUPO`, el estado y su
+//! Los grupos (`Docs/Mechanics/Grupos_Y_Chat.md` §3): de 2 a 5 héroes con un jefe. Aquí está lo puro: las cifras del bloque `GRUPO`, el estado y su
 //! foto; las órdenes y sus reglas son de `nucleo::grupos` y la proyección, de `proyeccion::propios`.
 //!
 //! Formato en la foto: `grupos{n u64 · n × (id u64, jefe u64, miembros{n u64 · n × u64})} · invitaciones{n u64 · n × (grupo u64, de u64, para u64, vence i64)} · solicitudes{n u64 · n × (grupo u64, héroe u64, vence i64)}`.

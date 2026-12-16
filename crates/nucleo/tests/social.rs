@@ -1,4 +1,4 @@
-//! Amigos y bloqueados en el núcleo (Grupos_Y_Chat §3): pedir, aceptar, rechazar y quitar amistad, los topes, bloquear (rompe la amistad y quita las solicitudes), el bloqueo que no se
+//! Amigos y bloqueados en el núcleo (Grupos_Y_Chat §5): pedir, aceptar, rechazar y quitar amistad, los topes, bloquear (rompe la amistad y quita las solicitudes), el bloqueo que no se
 //! nota, `bloquea` en los dos sentidos, los bots fuera, la foto y la proyección (solo al dueño). Sobre el artefacto de mundo real; las pruebas se omiten si no está.
 
 mod comun;

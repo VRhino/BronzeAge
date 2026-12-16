@@ -1,4 +1,4 @@
-//! La centralita del chat (Grupos_Y_Chat §4): reparte cada mensaje por las sesiones que le tocan, en su propia tarea y aparte del núcleo.
+//! La centralita del chat (Grupos_Y_Chat §6): reparte cada mensaje por las sesiones que le tocan, en su propia tarea y aparte del núcleo.
 //!
 //! Sabe quién es quién por un **padrón**: la [`FichaDeChat`] de cada sesión de héroe, que le pasa el núcleo con [`Centralita::ficha`] cuando algo cambia.
 //! Ni el núcleo espera a la centralita (la cola es sin tope y escribir no bloquea) ni ella al núcleo (entrega con `try_send`: si el canal de una sesión

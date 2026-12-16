@@ -1124,11 +1124,11 @@ message Heroe {
   repeated LlamadaDeCaravana llamadas_caravana = 53;
   // El aviso de mudanza de una fundación pendiente de su columna, si es uno de sus fundadores y reside en una plaza (Fundacion_Y_Refundacion §5.6). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional MudanzaAlFundar mudanza_al_fundar = 54;
-  // Su grupo (Grupos_Y_Chat §2, `grupo-N`; el grupo mismo viaja como la entidad `Grupo`); ausente si no está en ninguno. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  // Su grupo (Grupos_Y_Chat §3, `grupo-N`; el grupo mismo viaja como la entidad `Grupo`); ausente si no está en ninguno. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional string grupo_id = 55;
   // Las invitaciones a un grupo que le han hecho y no han caducado. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated InvitacionGrupo invitaciones_grupo = 56;
-  // Sus amigos, las solicitudes de amistad que le han mandado y las que ha mandado, y los héroes que tiene bloqueados (Grupos_Y_Chat §3): ids de héroe, con el nombre en `nombres_heroes`. Solo en el héroe propio (`HEROE`).
+  // Sus amigos, las solicitudes de amistad que le han mandado y las que ha mandado, y los héroes que tiene bloqueados (Grupos_Y_Chat §5): ids de héroe, con el nombre en `nombres_heroes`. Solo en el héroe propio (`HEROE`).
   repeated string amigos = 57;
   repeated string solicitudes_amistad_recibidas = 58;
   repeated string solicitudes_amistad_enviadas = 59;
@@ -1143,7 +1143,7 @@ message InvitacionGrupo {
   int64 vence_en_ms = 4;
 }
 
-// Un grupo de 2 a 5 héroes (Grupos_Y_Chat §2), en el `HEROE` de cada miembro. `miembros` va en orden de entrada (el primero que queda recibe el mando si el jefe se va).
+// Un grupo de 2 a 5 héroes (Grupos_Y_Chat §3), en el `HEROE` de cada miembro. `miembros` va en orden de entrada (el primero que queda recibe el mando si el jefe se va).
 message Grupo {
   string id = 1;
   uint64 version = 2;

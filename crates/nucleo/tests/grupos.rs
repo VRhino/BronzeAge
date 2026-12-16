@@ -1,4 +1,4 @@
-//! Los grupos (Grupos_Y_Chat §2): invitar y pedir entrar, el tope de 5, el jefe, la caducidad a los 60 s, el mando al más antiguo, deshacerse con uno, salir del mundo, la entidad `Grupo`
+//! Los grupos (Grupos_Y_Chat §3): invitar y pedir entrar, el tope de 5, el jefe, la caducidad a los 60 s, el mando al más antiguo, deshacerse con uno, salir del mundo, la entidad `Grupo`
 //! en el `HEROE` de los miembros y la foto. Sobre el artefacto de mundo real; se omiten si no está.
 
 mod comun;

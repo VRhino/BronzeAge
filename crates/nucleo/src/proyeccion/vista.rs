@@ -44,7 +44,7 @@ type Ojo = (Punto, Mil);
 pub enum Perspectiva {
     Faccion(u32),
     Heroe(u64),
-    /// La de `heroe` (con su Facción, si la tiene) más los ojos de las columnas donde van sus compañeros de grupo (Grupos_Y_Chat §2.3). Una por héroe con grupo: cada uno ve por los demás, no por sí.
+    /// La de `heroe` (con su Facción, si la tiene) más los ojos de las columnas donde van sus compañeros de grupo (Grupos_Y_Chat §4). Una por héroe con grupo: cada uno ve por los demás, no por sí.
     Grupo { faccion: Option<u32>, heroe: u64 },
 }
 
@@ -262,7 +262,7 @@ impl<'n> Mirada<'n> {
         // Las Miradas abiertas de la Facción y de sus aliados: ven, pero lo que ven no se explora (no entran en `celdas`).
         let prestados = ojos.len();
         ojos.extend(mem.miradas.iter().filter(|m| grupo.contains(&m.faccion) && m.activa(t)).map(|m| (m.centro, m.radio)));
-        // Las columnas donde van los compañeros de grupo (Grupos_Y_Chat §2.3): solo ven; ni su Facción ni sus plazas, ni lo que ven se explora ni deja ficha.
+        // Las columnas donde van los compañeros de grupo (Grupos_Y_Chat §4): solo ven; ni su Facción ni sus plazas, ni lo que ven se explora ni deja ficha.
         if let Some(h) = en_grupo {
             let suyas: Vec<u64> = e.grupos.de_heroe(h).into_iter().flat_map(|g| &g.miembros).filter(|&&m| m != h).filter_map(|&m| e.ejercito_de_heroe(m)).collect();
             ojos.extend(de_todas.indices(&suyas).filter(|&i| de_todas.en_el_mapa[i] && miran.binary_search(&i).is_err()).map(|i| (columnas[i].1, n.radio_de_vista(columnas[i].0))));

@@ -215,7 +215,7 @@ pub async fn arrancar(
     let nombres = servidor::NombresHeroes::default();
     n.conectar_nombres(nombres.clone());
     let red = std::sync::Arc::new(servidor::MetricasRed::default());
-    // El chat del juego (Grupos_Y_Chat §4.3): 200 caracteres, un mensaje cada 2 s con ráfaga de 5, y en la región uno cada 5 s. El núcleo le pasa el padrón (las fichas) y el servidor, lo que dicen las sesiones.
+    // El chat del juego (Grupos_Y_Chat §6.4): 200 caracteres, un mensaje cada 2 s con ráfaga de 5, y en la región uno cada 5 s. El núcleo le pasa el padrón (las fichas) y el servidor, lo que dicen las sesiones.
     let centralita = servidor::Centralita::arrancar(servidor::LimitesChat { largo_maximo: 200, por_s: 0.5, rafaga: 5.0, region_por_s: 0.2, region_rafaga: 1.0 });
     let actor = sesiones::lanzar_con_red(n, reloj.clone(), rx, Some(red.clone()), Some(centralita.clone()));
     let mundo = artefacto.map(|b| (informe.mundo_hash.clone(), b));

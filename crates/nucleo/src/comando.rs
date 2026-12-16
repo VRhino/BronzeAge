@@ -467,7 +467,7 @@ pub enum Comando {
     VaciarCarro { heroe: u64 },
     /// Vuelve al instante dentro de su residencia (plaza o campamento de mercenarios) con su columna personal, sin ir a la puerta (Movimiento_Ejercitos, volver a la base).
     VolverABase { heroe: u64 },
-    // ── Amigos y bloqueados (Grupos_Y_Chat §3; códigos extendidos 73 a 77; órdenes 265 a 269 del contrato). `heroe` es el de la cuenta que da la orden. ──
+    // ── Amigos y bloqueados (Grupos_Y_Chat §5; códigos extendidos 73 a 77; órdenes 265 a 269 del contrato). `heroe` es el de la cuenta que da la orden. ──
     /// Pide amistad al héroe de nombre `nombre`, esté o no en el mundo. Si él ya te la había pedido, queda hecha. Si te tiene bloqueado, se acepta igual y no llega (no se revela el bloqueo).
     PedirAmistad { heroe: u64, nombre: String },
     /// Acepta (`si`) o rechaza la solicitud de amistad que `de` te mandó.
@@ -735,7 +735,7 @@ pub enum Comando {
     ElegirPiezaDeMercenario { heroe: u64, mercenario: u64, hueco: Hueco },
     /// Quien manda a un mercenario con contrato reparte puntos de atributo de los que ha ganado a su servicio, con las mismas reglas que `RepartirPuntos` (código 165).
     RepartirPuntosDeMercenario { heroe: u64, mercenario: u64, fuerza: i64, destreza: i64, armadura: i64, vitalidad: i64 },
-    // ── El grupo (Grupos_Y_Chat §2; código extendido 206, subcódigos 66 a 72; órdenes 258 a 264 del contrato). El actor es el héroe de la cuenta. ──
+    // ── El grupo (Grupos_Y_Chat §3; código extendido 206, subcódigos 66 a 72; órdenes 258 a 264 del contrato). El actor es el héroe de la cuenta. ──
     /// Invita al héroe de ese nombre, que tiene que estar en el mundo: el jefe de su grupo o, si no tiene, cualquiera (el grupo nace cuando el invitado acepta). Caduca a los 60 s.
     InvitarAGrupo { heroe: u64, nombre: String },
     /// El invitado acepta (`si`) o rechaza la invitación al grupo `grupo`.
@@ -4697,7 +4697,7 @@ pub mod rechazos {
     pub const TABLON_DESCONOCIDO: &str = "tablon.desconocido";
     /// Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración.
     pub const TABLON_ELECCION_INVALIDA: &str = "tablon.eleccion_invalida";
-    // Amigos y bloqueados (Grupos_Y_Chat §3).
+    // Amigos y bloqueados (Grupos_Y_Chat §5).
     /// No hay ningún héroe con ese nombre.
     pub const SOCIAL_HEROE_DESCONOCIDO: &str = "social.heroe_desconocido";
     /// Quien da la orden o a quien va dirigida es un bot (o no es el héroe de un jugador): los bots no hacen amigos ni bloquean.

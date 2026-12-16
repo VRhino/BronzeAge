@@ -1,4 +1,4 @@
-//! Amigos y bloqueados en el núcleo (Grupos_Y_Chat §3). El estado y la foto son de `crate::social`; la proyección, de `proyeccion::propios`.
+//! Amigos y bloqueados en el núcleo (Grupos_Y_Chat §5). El estado y la foto son de `crate::social`; la proyección, de `proyeccion::propios`.
 //!
 //! La amistad es mutua: se pide por nombre y el otro acepta (si los dos se piden, queda hecha). Bloquear rompe la amistad y quita las solicitudes entre los dos. Quien te tiene bloqueado no
 //! lo nota: tu solicitud se acepta como la de cualquiera y se queda sin llegar. Ninguna orden emite hechos: lo que cambia llega por el `Heroe` propio de cada uno.

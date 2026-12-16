@@ -1,4 +1,4 @@
-//! Los grupos (Grupos_Y_Chat §2): las siete órdenes, sus reglas y salir del grupo al salir del mundo. El estado y su foto son de [`crate::grupos`].
+//! Los grupos (Grupos_Y_Chat §3): las siete órdenes, sus reglas y salir del grupo al salir del mundo. El estado y su foto son de [`crate::grupos`].
 //!
 //! Invitar y pedir entrar no tocan nada más que la invitación o la solicitud, que viven `GRUPO.invitacionSegundos` y se miran con `vence` al contestarlas. Las vencidas se podan al
 //! final de la siguiente orden de grupo aceptada ([`Nucleo::podar_grupos`]): una orden rechazada no deja rastro, así que no puede podar. Si quien invita no tiene grupo, la invitación

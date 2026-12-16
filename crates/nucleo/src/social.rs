@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const DOC_SOCIAL: &str = include_str!("../../../Docs/Mechanics/Grupos_Y_Chat.md");
 
-/// Los topes (Grupos_Y_Chat §3).
+/// Los topes (Grupos_Y_Chat §5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
     pub max_amigos: usize,

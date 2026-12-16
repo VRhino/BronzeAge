@@ -1,4 +1,4 @@
-//! El padrón del chat (Grupos_Y_Chat §4): el núcleo manda a la centralita la ficha de cada sesión de jugador de Unity y la mantiene al día. De extremo a extremo, con el servidor real
+//! El padrón del chat (Grupos_Y_Chat §6): el núcleo manda a la centralita la ficha de cada sesión de jugador de Unity y la mantiene al día. De extremo a extremo, con el servidor real
 //! (WebSocket), el actor del núcleo y la centralita: quién oye a quién por región, plaza, Facción y grupo, el bloqueado que no llega, los amigos conectados y la región de quien anda por
 //! el mapa. Sobre el artefacto de mundo real; las pruebas se omiten si no está.
 

@@ -1322,12 +1322,12 @@ pub struct Estado {
     pub recurrentes: crate::recurrentes::EstadoRecurrentes,
     /// Las ofertas del tablón, los contratos, las fichas de progresión, las esperas tras un despido y lo que aún se puede valorar (Mercenarios_Por_Contrato; BAN54).
     pub contratos: mercenarios::EstadoContratos,
-    /// Los amigos, las solicitudes de amistad y los bloqueados de cada héroe (Grupos_Y_Chat §3).
+    /// Los amigos, las solicitudes de amistad y los bloqueados de cada héroe (Grupos_Y_Chat §5).
     pub social: crate::social::EstadoSocial,
     /// Los pares `(Facción que ve, Facción vista)` que ya tuvieron su primer contacto (`vision.contacto`, Niebla_De_Guerra §3): lo lleva la visión muestreada
     /// (`espacial::GeneradorVision`) y va en la foto, para que un reinicio no repita contactos (BAN71).
     pub contactos_vision: BTreeSet<(u32, u32)>,
-    /// Los grupos de héroes con sus invitaciones y solicitudes (Grupos_Y_Chat §2).
+    /// Los grupos de héroes con sus invitaciones y solicitudes (Grupos_Y_Chat §3).
     pub grupos: crate::grupos::EstadoGrupos,
     pub generaciones: Generaciones,
     pub cola: Cola<Carga>,

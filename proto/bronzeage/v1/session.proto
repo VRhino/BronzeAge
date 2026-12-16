@@ -106,7 +106,7 @@ message MensajeDeCliente {
   }
 }
 
-// ───────────────────────────── Chat (Grupos_Y_Chat §4) ─────────────────────────────
+// ───────────────────────────── Chat (Grupos_Y_Chat §6) ─────────────────────────────
 // La centralita del servidor reparte cada mensaje en el acto y no guarda nada. Los héroes se nombran por id (`heroe-N`), como en el resto del contrato.
 
 enum CanalChat {
