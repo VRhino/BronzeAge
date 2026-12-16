@@ -534,14 +534,22 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
 ```
 <!-- /parametros -->
 
-<!-- parametros:RECLUTAMIENTO_ORO_POR_ESCALON -->
+<!-- parametros:RECLUTAMIENTO_ORO_POR_BANDA -->
 ```json
 {
-  "1": 1,
-  "2": 2,
-  "3": 4,
-  "4": 7,
-  "5": 11
+  "1": 4,
+  "2": 10,
+  "3": 20,
+  "4": 40,
+  "5": 80
+}
+```
+<!-- /parametros -->
+
+<!-- parametros:SUELDO_GUARNICION -->
+```json
+{
+  "fraccionDelPrecioPorDia": 0.25
 }
 ```
 <!-- /parametros -->
@@ -585,6 +593,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 30,
     "escalon": 2,
     "tier": 2,
+    "banda": 1,
     "unidadesPorDefecto": 25,
     "combate": {
       "vida": 800,
@@ -610,6 +619,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 30,
     "escalon": 1,
     "tier": 1,
+    "banda": 1,
     "unidadesPorDefecto": 30,
     "combate": {
       "vida": 450,
@@ -633,6 +643,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 30,
     "escalon": 1,
     "tier": 1,
+    "banda": 1,
     "unidadesPorDefecto": 30,
     "combate": {
       "vida": 450,
@@ -658,6 +669,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 30,
     "escalon": 1,
     "tier": 1,
+    "banda": 1,
     "unidadesPorDefecto": 30,
     "combate": {
       "vida": 450,
@@ -675,14 +687,16 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "tecnologia": "escudos_ligeros",
     "nombre": "Lanceros con escudo de mimbre",
     "edificio": "barracon",
-    "nivelRequerido": 1,
+    "nivelRequerido": 2,
     "costoEquipo": {
-      "armaMadera": 1
+      "armaMadera": 1,
+      "armaduraBasica": 1
     },
     "poderBase": 3,
     "velocidad": 30,
     "escalon": 2,
     "tier": 3,
+    "banda": 1,
     "unidadesPorDefecto": 25,
     "combate": {
       "vida": 1200,
@@ -700,7 +714,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "tecnologia": "armamento_palacial",
     "nombre": "Espadachines de espada corta de cobre",
     "edificio": "barracon",
-    "nivelRequerido": 1,
+    "nivelRequerido": 2,
     "costoEquipo": {
       "armaCobre": 1,
       "armaduraBasica": 1
@@ -709,6 +723,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 24,
     "escalon": 2,
     "tier": 3,
+    "banda": 1,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1000,
@@ -723,27 +738,27 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
   },
   {
     "id": "hacheros_ligeros",
-    "tecnologia": "armamento_palacial",
+    "tecnologia": "metalurgia_cobre",
     "nombre": "Hacheros ligeros",
     "edificio": "barracon",
-    "nivelRequerido": 2,
+    "nivelRequerido": 1,
     "costoEquipo": {
-      "armaBronce": 1,
-      "armaduraBasica": 1
+      "armaCobre": 1
     },
-    "poderBase": 7,
+    "poderBase": 2,
     "velocidad": 24,
-    "escalon": 3,
-    "tier": 3,
+    "escalon": 2,
+    "tier": 2,
+    "banda": 1,
     "unidadesPorDefecto": 18,
     "combate": {
-      "vida": 850,
-      "dano": { "perforante": 0, "cortante": 101, "contundente": 43 },
-      "penetracion": { "perforante": 0, "cortante": 10, "contundente": 10 },
-      "defensa": { "perforante": 5, "cortante": 5, "contundente": 5 },
-      "alivio": { "perforante": 5, "cortante": 5, "contundente": 10 },
+      "vida": 800,
+      "dano": { "perforante": 0, "cortante": 45, "contundente": 19 },
+      "penetracion": { "perforante": 0, "cortante": 0, "contundente": 0 },
+      "defensa": { "perforante": 0, "cortante": 0, "contundente": 0 },
+      "alivio": { "perforante": 0, "cortante": 0, "contundente": 0 },
       "bloqueo": 0,
-      "cadencia": 1.8,
+      "cadencia": 1.5,
       "alcance": 2
     }
   },
@@ -761,6 +776,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 24,
     "escalon": 3,
     "tier": 3,
+    "banda": 2,
     "unidadesPorDefecto": 18,
     "combate": {
       "vida": 1000,
@@ -787,6 +803,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 18,
     "escalon": 4,
     "tier": 4,
+    "banda": 3,
     "unidadesPorDefecto": 15,
     "combate": {
       "vida": 1800,
@@ -813,6 +830,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 18,
     "escalon": 3,
     "tier": 3,
+    "banda": 2,
     "unidadesPorDefecto": 15,
     "combate": {
       "vida": 850,
@@ -838,6 +856,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 30,
     "escalon": 2,
     "tier": 2,
+    "banda": 1,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 470,
@@ -866,6 +885,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 30,
     "escalon": 3,
     "tier": 3,
+    "banda": 1,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 800,
@@ -894,6 +914,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 24,
     "escalon": 3,
     "tier": 3,
+    "banda": 2,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 700,
@@ -922,6 +943,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 18,
     "escalon": 5,
     "tier": 4,
+    "banda": 3,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1050,
@@ -950,6 +972,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 84,
     "escalon": 2,
     "tier": 2,
+    "banda": 1,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 540,
@@ -970,13 +993,15 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "nivelRequerido": 2,
     "costoEquipo": {
       "carroGuerra": 1,
-      "armaBronce": 1
+      "armaBronce": 1,
+      "armaduraBronce": 1
     },
     "caballos": 2,
     "poderBase": 13,
     "velocidad": 30,
     "escalon": 4,
     "tier": 4,
+    "banda": 3,
     "unidadesPorDefecto": 15,
     "combate": {
       "vida": 1650,
@@ -1003,6 +1028,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 84,
     "escalon": 2,
     "tier": 3,
+    "banda": 1,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 900,
@@ -1029,6 +1055,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 24,
     "escalon": 3,
     "tier": 3,
+    "banda": 2,
     "unidadesPorDefecto": 18,
     "combate": {
       "vida": 1000,
@@ -1049,12 +1076,13 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "nivelRequerido": 2,
     "costoEquipo": {
       "armaBronceCalidad": 1,
-      "armaduraBasica": 1
+      "armaduraBronce": 1
     },
     "poderBase": 15,
     "velocidad": 24,
     "escalon": 4,
     "tier": 4,
+    "banda": 4,
     "unidadesPorDefecto": 15,
     "combate": {
       "vida": 1500,
@@ -1075,12 +1103,13 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "nivelRequerido": 3,
     "costoEquipo": {
       "armaBronceCalidad": 1,
-      "armaduraBronce": 1
+      "armaduraBronceCalidad": 1
     },
     "poderBase": 17,
     "velocidad": 18,
     "escalon": 5,
     "tier": 5,
+    "banda": 5,
     "unidadesPorDefecto": 18,
     "combate": {
       "vida": 2480,
@@ -1107,6 +1136,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 30,
     "escalon": 3,
     "tier": 3,
+    "banda": 1,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 700,
@@ -1128,12 +1158,14 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "edificio": "galeriaDeTiro",
     "nivelRequerido": 2,
     "costoEquipo": {
-      "armaHierro": 2
+      "armaHierro": 2,
+      "armaduraBronce": 1
     },
     "poderBase": 9,
     "velocidad": 30,
     "escalon": 3,
     "tier": 4,
+    "banda": 3,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1200,
@@ -1163,6 +1195,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 84,
     "escalon": 3,
     "tier": 3,
+    "banda": 1,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 700,
@@ -1184,13 +1217,14 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "edificio": "barracon",
     "nivelRequerido": 2,
     "costoEquipo": {
-      "armaHierro": 1,
+      "armaHierro": 2,
       "armaduraBronce": 1
     },
     "poderBase": 10,
     "velocidad": 24,
     "escalon": 3,
     "tier": 4,
+    "banda": 3,
     "unidadesPorDefecto": 18,
     "combate": {
       "vida": 1800,
@@ -1210,7 +1244,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "edificio": "caballerizas",
     "nivelRequerido": 2,
     "costoEquipo": {
-      "armaHierro": 1,
+      "armaHierro": 2,
       "armaduraBronce": 1
     },
     "caballos": 1,
@@ -1218,6 +1252,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 84,
     "escalon": 3,
     "tier": 4,
+    "banda": 3,
     "unidadesPorDefecto": 18,
     "combate": {
       "vida": 1500,
@@ -1237,13 +1272,14 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "edificio": "galeriaDeTiro",
     "nivelRequerido": 3,
     "costoEquipo": {
-      "armaHierro": 1,
-      "armaduraBasica": 1
+      "armaHierroCalidad": 1,
+      "armaduraBronceCalidad": 1
     },
     "poderBase": 17,
     "velocidad": 24,
     "escalon": 5,
     "tier": 5,
+    "banda": 5,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1580,
@@ -1272,6 +1308,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 18,
     "escalon": 4,
     "tier": 5,
+    "banda": 5,
     "unidadesPorDefecto": 16,
     "combate": {
       "vida": 2700,
@@ -1298,6 +1335,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 24,
     "escalon": 3,
     "tier": 4,
+    "banda": 4,
     "unidadesPorDefecto": 18,
     "combate": {
       "vida": 1800,
@@ -1319,12 +1357,13 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "costoEquipo": {
       "armaHierroCalidad": 1,
       "armaBronce": 1,
-      "armaduraIntermedia": 1
+      "armaduraBronce": 1
     },
     "poderBase": 15,
     "velocidad": 24,
     "escalon": 5,
     "tier": 4,
+    "banda": 4,
     "unidadesPorDefecto": 15,
     "combate": {
       "vida": 1420,
@@ -1346,13 +1385,15 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "edificio": "galeriaDeTiro",
     "nivelRequerido": 3,
     "costoEquipo": {
-      "armaHierroCalidad": 2,
-      "armaduraBasica": 1
+      "armaHierroCalidad": 1,
+      "armaHierro": 1,
+      "armaduraBronce": 1
     },
     "poderBase": 14,
     "velocidad": 30,
     "escalon": 4,
     "tier": 4,
+    "banda": 4,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1200,
@@ -1375,13 +1416,14 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "nivelRequerido": 3,
     "costoEquipo": {
       "armaHierroCalidad": 1,
-      "armaduraIntermedia": 1
+      "armaduraBronce": 1
     },
     "caballos": 1,
     "poderBase": 14,
     "velocidad": 84,
     "escalon": 4,
     "tier": 4,
+    "banda": 4,
     "unidadesPorDefecto": 15,
     "combate": {
       "vida": 1500,
@@ -1401,14 +1443,16 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "edificio": "caballerizas",
     "nivelRequerido": 3,
     "costoEquipo": {
-      "armaHierro": 2,
-      "armaduraBronce": 1
+      "armaHierroCalidad": 1,
+      "armaHierro": 1,
+      "armaduraBronceCalidad": 1
     },
     "caballos": 1,
     "poderBase": 17,
     "velocidad": 84,
     "escalon": 4,
     "tier": 5,
+    "banda": 5,
     "unidadesPorDefecto": 16,
     "combate": {
       "vida": 2250,
@@ -1435,6 +1479,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 84,
     "escalon": 3,
     "tier": 3,
+    "banda": 1,
     "unidadesPorDefecto": 18,
     "combate": {
       "vida": 900,
@@ -1461,6 +1506,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 18,
     "escalon": 4,
     "tier": 4,
+    "banda": 4,
     "unidadesPorDefecto": 32,
     "poblacion": "artesanos",
     "combate": {
@@ -1488,6 +1534,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 24,
     "escalon": 5,
     "tier": 5,
+    "banda": 5,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 2480,
@@ -1515,6 +1562,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "velocidad": 84,
     "escalon": 5,
     "tier": 5,
+    "banda": 5,
     "unidadesPorDefecto": 16,
     "combate": {
       "vida": 2250,
@@ -1535,12 +1583,13 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
     "nivelRequerido": 3,
     "costoEquipo": {
       "armaHierroCalidad": 2,
-      "armaduraBasica": 1
+      "armaduraBronce": 1
     },
     "poderBase": 17,
     "velocidad": 30,
     "escalon": 5,
     "tier": 5,
+    "banda": 5,
     "unidadesPorDefecto": 20,
     "combate": {
       "vida": 1800,
@@ -1566,7 +1615,7 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
 
 <!-- parametros:VERSION_CATALOGO_TROPAS -->
 ```json
-{ "version": 2 }
+{ "version": 3 }
 ```
 <!-- /parametros -->
 

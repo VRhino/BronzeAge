@@ -103,6 +103,27 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
     assert_eq!(dentro.comida_guarnicion.unwrap().por_id.values().sum::<i64>(), tc.comida_guarnicion.iter().sum::<i64>(), "lo que comió de verdad, no la previsión");
 }
 
+/// Equilibrio_Arranque_Progresion §7.3: la guarnición cobra al día un cuarto de lo que costó reclutarla (por soldado y banda), del oro de la plaza, repartido por minuto.
+#[test]
+fn la_guarnicion_cobra_su_sueldo_del_oro_de_la_plaza_un_cuarto_del_precio_de_reclutar_por_dia() {
+    let Some(m) = mundo() else {
+        eprintln!("sin artefacto de mundo real: se omite");
+        return;
+    };
+    let (mut n, a) = plaza_con_guarnicion(m);
+    dar(&mut n, a, Oro, 1_000_000);
+    assert_eq!(n.soldados_de_guarnicion(a), 30);
+    let mut pagado = 0;
+    for minuto in 0..24 * 60 {
+        // Con trigo de sobra cada minuto, para que nadie deserte de hambre en el día.
+        let t = n.ahora();
+        n.aplicar_en(t, Peticion::nueva("admin", &format!("trigo-{minuto}"), Comando::DarRecursos { asentamiento: a, recurso: Trigo, cantidad: 7_000_000 }).de_admin());
+        n.avanzar_hasta(t + MIN);
+        pagado += n.economia(a).unwrap().tendencia.consumido[Oro.indice()];
+    }
+    assert_eq!(pagado, 30 * 1_000, "30 leñadores (banda 1: 4 de oro al reclutar) cobran 1 de oro cada uno al día");
+}
+
 /// 2026-11-10 (decisión del autor): con la carne pausada (`pausarConsumo`, del Gobernador o el Tesorero) ni la población ni la guarnición la comen: se queda entera en el almacén y el
 /// trigo pone lo que falta, igual que en el mundo sin carne. Reanudarla la devuelve a la mesa. Lo que no es un bien de consumo no se pausa, y lo pausado se ve dentro y en la plaza propia.
 #[test]

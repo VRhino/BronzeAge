@@ -1120,6 +1120,31 @@ fn un_camino_compartido_abierto_pide_diez_rutas_de_tres_facciones_fuera_de_las_z
 
 // ───────────────────────────── 6. Mercado de mercenarios ─────────────────────────────
 
+/// Equilibrio_Arranque_Progresion §6: los cinco raros se venden en los campamentos a 50 de oro la unidad, con un cupo de 20 al día de cada uno por héroe.
+#[test]
+fn el_raro_se_vende_en_el_campamento_a_50_con_un_cupo_de_20_al_dia_por_heroe() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(MIN);
+    let mut crear = |cuenta: &str| e.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    let (ana, beto) = (crear("ana"), crear("beto"));
+    for h in [ana, beto] {
+        e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Oro, cantidad: 1_500_000 });
+    }
+    let alumbre = |heroe, cantidad| Comando::ComprarEnCampamento { heroe, campamento: 0, recurso: Alumbre, cantidad, pagar_con: None };
+    e.ok("ana", alumbre(ana, 25_000));
+    let a = &e.n.heroe(ana).unwrap().almacen_personal;
+    assert_eq!((a[&Alumbre], a[&Oro]), (20_000, 500_000), "20 de los 25 pedidos, a 50 de oro cada uno");
+    assert_eq!(e.rechazada("ana", alumbre(ana, 1_000)), rechazos::MERCENARIOS_CUPO_AGOTADO);
+    // El cupo es de cada héroe: el otro tiene el suyo entero.
+    e.ok("beto", alumbre(beto, 20_000));
+    assert_eq!(e.n.heroe(beto).unwrap().almacen_personal[&Alumbre], 20_000);
+    // Y se renueva con el día.
+    e.avanzar(DIA);
+    e.ok("ana", alumbre(ana, 1_000));
+    assert_eq!(e.n.heroe(ana).unwrap().almacen_personal[&Alumbre], 21_000);
+}
+
 #[test]
 fn el_mercado_de_mercenarios_vende_reposta_y_se_repone_solo_si_algo_cambio() {
     let m = con_mundo!();

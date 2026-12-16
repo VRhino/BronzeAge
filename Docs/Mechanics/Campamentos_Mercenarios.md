@@ -227,7 +227,19 @@ Con las cifras del TypeScript, un campamento típico (taberna, mercado, barracó
     },
     "cupoDiario": {
       "madera": 60,
-      "piedra": 10
+      "piedra": 10,
+      "alumbre": 20,
+      "cobreArsenical": 20,
+      "casiteritaPura": 20,
+      "hierroMeteorico": 20,
+      "pielDeToro": 20
+    },
+    "precioFijo": {
+      "alumbre": 50,
+      "cobreArsenical": 50,
+      "casiteritaPura": 50,
+      "hierroMeteorico": 50,
+      "pielDeToro": 50
     },
     "margen": 1.3,
     "fueraDeVenta": [
@@ -236,12 +248,7 @@ Con las cifras del TypeScript, un campamento típico (taberna, mercado, barracó
       "uva",
       "aceituna",
       "cebada",
-      "sesamo",
-      "alumbre",
-      "cobreArsenical",
-      "casiteritaPura",
-      "hierroMeteorico",
-      "pielDeToro"
+      "sesamo"
     ]
   },
   "refundacion": {

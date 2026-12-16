@@ -53,12 +53,12 @@ pub fn tropas_del_campamento(r: &Reglas, edificios: &[Tipo], tecnologia: &dyn Fn
 }
 
 /// Lo que cobra el campamento por reclutar `cantidad` soldados, en oro y en milésimas (siempre unidades enteras de oro):
-/// `base = oroDelEscalón + caballos × oroPorCaballo + unidadesDeEquipo × valorEquipoEnOro`, `× recargo × factorReputación`, y
+/// `base = oroDeLaBanda + caballos × oroPorCaballo + unidadesDeEquipo × valorEquipoEnOro`, `× recargo × factorReputación`, y
 /// `× descuentoSinAsentamientos` si la Facción no tiene ninguno; el total se redondea hacia arriba. El campamento **cobra todo en oro**: no
 /// recibe equipo fabricado. Un héroe sin Facción no tiene recargo por reputación ni descuento (`UNO`, `false`).
 pub fn precio(r: &Reglas, def: &DefTropa, cantidad: i64, factor_reputacion: i64, sin_asentamientos: bool) -> Mil {
     let equipo: Mil = def.costo_equipo.iter().map(|&(_, n)| n).sum::<Mil>() * r.mercenarios.valor_equipo_en_oro / 1_000;
-    let base = r.reclutamiento.oro_por_escalon[def.escalon as usize - 1] + def.caballos * r.reclutamiento.oro_por_caballo + equipo;
+    let base = r.reclutamiento.oro_por_banda[def.banda as usize - 1] + def.caballos * r.reclutamiento.oro_por_caballo + equipo;
     let descuento = if sin_asentamientos { r.mercenarios.descuento_sin_asentamientos } else { UNO };
     let numerador = base as i128 * r.mercenarios.recargo as i128 * factor_reputacion as i128 * descuento as i128 * cantidad as i128;
     let denominador = 1_000 * UNO as i128 * UNO as i128 * UNO as i128;
@@ -69,7 +69,7 @@ pub fn precio(r: &Reglas, def: &DefTropa, cantidad: i64, factor_reputacion: i64,
 /// `⌈precio_por_soldado × cantidad / 1.000⌉` unidades de oro. Lo enseña el campamento a su residente (2026-10-27).
 pub fn precio_por_soldado(r: &Reglas, def: &DefTropa, factor_reputacion: i64, sin_asentamientos: bool) -> Mil {
     let equipo: Mil = def.costo_equipo.iter().map(|&(_, n)| n).sum::<Mil>() * r.mercenarios.valor_equipo_en_oro / 1_000;
-    let base = r.reclutamiento.oro_por_escalon[def.escalon as usize - 1] + def.caballos * r.reclutamiento.oro_por_caballo + equipo;
+    let base = r.reclutamiento.oro_por_banda[def.banda as usize - 1] + def.caballos * r.reclutamiento.oro_por_caballo + equipo;
     let descuento = if sin_asentamientos { r.mercenarios.descuento_sin_asentamientos } else { UNO };
     (base as i128 * r.mercenarios.recargo as i128 * factor_reputacion as i128 * descuento as i128 / (UNO as i128 * UNO as i128 * UNO as i128)) as Mil
 }
@@ -340,12 +340,12 @@ mod pruebas {
     // ───────────── el precio ─────────────
 
     #[test]
-    fn el_precio_es_oro_escalon_mas_caballos_mas_equipo_a_ocho_por_recargo() {
+    fn el_precio_es_oro_de_banda_mas_caballos_mas_equipo_a_ocho_por_recargo() {
         let r = r();
-        // Lanceros de mimbre: escalón 2 (2) + 1 arma de madera × 8 = 10; × 1,5 = 15 por soldado; 25 soldados.
-        assert_eq!(precio(&r, r.tropas.tropa(Tropa::LancerosMimbre), 25, UNO, false), 375_000);
-        // Carros de guerra: escalón 4 (7) + 2 caballos × 5 + (1 carro + 1 arma) × 8 = 33; × 1,5 = 49,5; 15 soldados = 742,5 → 743.
-        assert_eq!(precio(&r, r.tropas.tropa(Tropa::CarrosGuerra), 15, UNO, false), 743_000);
+        // Lanceros de mimbre: banda 1 (4) + (1 arma de madera + 1 armadura básica) × 8 = 20; × 1,5 = 30 por soldado; 25 soldados.
+        assert_eq!(precio(&r, r.tropas.tropa(Tropa::LancerosMimbre), 25, UNO, false), 750_000);
+        // Carros de guerra: banda 3 (20) + 2 caballos × 5 + (1 carro + 1 arma + 1 armadura) × 8 = 54; × 1,5 = 81; 15 soldados = 1.215.
+        assert_eq!(precio(&r, r.tropas.tropa(Tropa::CarrosGuerra), 15, UNO, false), 1_215_000);
     }
 
     #[test]
@@ -365,19 +365,19 @@ mod pruebas {
     fn la_mala_reputacion_recarga_y_la_faccion_sin_asentamientos_tiene_descuento() {
         let r = r();
         let d = r.tropas.tropa(Tropa::LancerosMimbre);
-        assert_eq!(precio(&r, d, 25, 1_500_000, false), 563_000, "375 × 1,5 = 562,5 → 563");
-        assert_eq!(precio(&r, d, 25, UNO, true), 225_000, "× 0,6");
-        assert_eq!(precio(&r, d, 25, 1_500_000, true), 338_000, "375 × 1,5 × 0,6 = 337,5 → 338");
+        assert_eq!(precio(&r, d, 25, 1_500_000, false), 1_125_000, "750 × 1,5");
+        assert_eq!(precio(&r, d, 25, UNO, true), 450_000, "× 0,6");
+        assert_eq!(precio(&r, d, 25, 1_500_000, true), 675_000, "750 × 1,5 × 0,6");
         assert_eq!(precio(&r, d, 0, UNO, false), 0);
     }
 
     #[test]
     fn el_precio_se_redondea_hacia_arriba_una_sola_vez_sobre_el_total() {
         let r = r();
-        // Un soldado de lanceros de mimbre cuesta 15; de espadachines de cobre (esc. 2: 2 + (1 arma + 1 armadura) × 8 = 18 → 27).
-        assert_eq!(precio(&r, r.tropas.tropa(Tropa::EspadachinesCobre), 1, UNO, false), 27_000);
-        // Con 0,6: 16,2 por soldado → 16,2 × 3 = 48,6 → 49 (y no 3 × 17).
-        assert_eq!(precio(&r, r.tropas.tropa(Tropa::EspadachinesCobre), 3, UNO, true), 49_000);
+        // Un soldado de arqueros (banda 2: 10 + (1 arma + 1 armadura) × 8 = 26 → 39).
+        assert_eq!(precio(&r, r.tropas.tropa(Tropa::Arqueros), 1, UNO, false), 39_000);
+        // Con 0,6: 23,4 por soldado → 23,4 × 3 = 70,2 → 71 (y no 3 × 24).
+        assert_eq!(precio(&r, r.tropas.tropa(Tropa::Arqueros), 3, UNO, true), 71_000);
     }
 
     // ───────────── reclutar ─────────────
@@ -386,7 +386,7 @@ mod pruebas {
     fn recluta_cobra_el_oro_gasta_reclutas_y_deja_la_escuadra_nueva_en_el_campamento() {
         let mut m = mundo();
         let res = recluta(&mut m, Tropa::LancerosMimbre, 0).unwrap();
-        assert_eq!(res, Reclutado { escuadra: 50, cantidad: 25, oro: 375_000, se_une: None });
+        assert_eq!(res, Reclutado { escuadra: 50, cantidad: 25, oro: 750_000, se_une: None });
         assert_eq!(m.reclutas, Reclutas { poblacion: 75_000, en: 0 });
         let e = m.h.escuadra(50).unwrap();
         assert_eq!((e.cantidad, e.contenedor, e.plaza_origen, e.prestada), (25, Contenedor::Campamento, None, None));
@@ -408,7 +408,7 @@ mod pruebas {
         recluta(&mut m, Tropa::LancerosMimbre, 0).unwrap();
         m.h.escuadra_mut(50).unwrap().cantidad = 15;
         let res = recluta(&mut m, Tropa::LancerosMimbre, 0).unwrap();
-        assert_eq!((res.cantidad, res.oro, res.se_une, res.escuadra), (10, 150_000, None, 50));
+        assert_eq!((res.cantidad, res.oro, res.se_une, res.escuadra), (10, 300_000, None, 50));
         assert_eq!(m.h.escuadra(50).unwrap().cantidad, 25);
         assert_eq!(recluta(&mut m, Tropa::LancerosMimbre, 0), Err(ErrorMercenarios::AlTope));
     }
@@ -430,9 +430,9 @@ mod pruebas {
         let mut m = mundo();
         m.reclutas = Reclutas { poblacion: 24_000, en: 0 };
         assert_eq!(recluta(&mut m, Tropa::LancerosMimbre, 0), Err(ErrorMercenarios::SinReclutas { hacen_falta: 25, hay: 24 }));
-        assert_eq!(recluta(&mut m, Tropa::LancerosMimbre, MS_POR_HORA / 10), Ok(Reclutado { escuadra: 50, cantidad: 25, oro: 375_000, se_une: None }), "una hora después hay uno más: justo 25");
+        assert_eq!(recluta(&mut m, Tropa::LancerosMimbre, MS_POR_HORA / 10), Ok(Reclutado { escuadra: 50, cantidad: 25, oro: 750_000, se_une: None }), "una hora después hay uno más: justo 25");
         let mut m = mundo();
-        m.oro = 374_999;
+        m.oro = 749_999;
         assert_eq!(recluta(&mut m, Tropa::LancerosMimbre, 0), Err(ErrorMercenarios::SinOro));
         assert_eq!((m.reclutas.poblacion, m.h.escuadras.len()), (100_000, 0));
     }

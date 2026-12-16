@@ -546,7 +546,7 @@ fn lo_que_cobra(n: &Nucleo, c: u32, faccion: Option<u32>, reside: bool) -> (BTre
     let (cr, mr) = (&e.reglas.economia.comercio, &e.reglas.economia.militar);
     let Some(stock) = n.stock_de_campamento(c) else { return Default::default() };
     let tabla = n.tabla_de_precios();
-    let precios = stock.stock.keys().filter_map(|&r| Some((r.nombre().to_owned(), comercio::mercenarios::precio_unitario(&cr.mercenarios, tabla.precio(r))?))).collect();
+    let precios = stock.stock.keys().filter_map(|&r| Some((r.nombre().to_owned(), comercio::mercenarios::precio_unitario(&cr.mercenarios, r, tabla.precio(r))?))).collect();
     let reclutables = reside
         .then(|| {
             let (factor, sin_plazas) = n.condiciones_de_recluta_de(faccion, n.ahora());

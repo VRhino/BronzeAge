@@ -295,18 +295,30 @@ impl Esc {
             assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
         }
     }
-    /// Levanta un Barracón en la madre (el tiempo que haga falta): con él se reclutan los lanceros de mimbre.
+    /// Levanta un Barracón de nivel 2 en la madre (el tiempo que haga falta; el nivel 2 pide Carpintería y materiales): con él se reclutan los lanceros de mimbre.
     fn con_barracon(&mut self) {
         let plaza = self.plaza;
-        self.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Barracon });
-        let activo = |e: &Esc| e.n.economia(plaza).unwrap().edificios.iter().any(|x| x.tipo == Tipo::Barracon && x.activo());
-        for _ in 0..80 {
-            if activo(self) {
-                break;
-            }
-            self.avanzar(HORA);
+        for recurso in [Madera, Piedra] {
+            self.ord("admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad: 1_000_000 }); // sin cambios si ya está lleno
         }
-        assert!(activo(self), "el Barracón acaba por levantarse");
+        let activo = |e: &Esc, tipo: Tipo, nivel: u8| e.n.economia(plaza).unwrap().edificios.iter().any(|x| x.tipo == tipo && x.activo() && x.nivel_interno >= nivel);
+        for (tipo, nivel) in [(Tipo::Carpinteria, 1), (Tipo::Barracon, 1), (Tipo::Barracon, 2)] {
+            if nivel == 1 {
+                let r = self.ord("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo });
+                assert!(r.aceptada(), "{tipo:?}: {r:?}");
+            } else {
+                let edificio = self.n.economia(plaza).unwrap().edificios.iter().find(|x| x.tipo == tipo).unwrap().id;
+                let r = self.ord("admin", Comando::MejorarEdificio { asentamiento: plaza, edificio });
+                assert!(r.aceptada(), "mejorar {tipo:?}: {r:?}");
+            }
+            for _ in 0..80 {
+                if activo(self, tipo, nivel) {
+                    break;
+                }
+                self.avanzar(HORA);
+            }
+            assert!(activo(self, tipo, nivel), "{tipo:?} acaba por levantarse al nivel {nivel}");
+        }
     }
     /// Las citas de fin de obra de avanzada que siguen vigentes, por instante.
     fn fines_de_avanzada(&self) -> Vec<Instante> {
