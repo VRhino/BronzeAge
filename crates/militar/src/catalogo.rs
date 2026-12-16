@@ -64,7 +64,7 @@ pub struct DefTropa {
     pub velocidad: Mil,
     /// 1 (leva) a 5 (élite): fija el coste de Liderazgo y la clase de población.
     pub escalon: u8,
-    /// 1 a 5, según lo que cuesta reponerla (Equilibrio_Arranque_Progresion §7.1): fija el oro de reclutar y el sueldo de la guarnición.
+    /// 1 a 5, según lo que cuesta reponerla (Heroe_Y_Tropa §12.1): fija el oro de reclutar y el sueldo de la guarnición.
     pub banda: u8,
     /// Tope de soldados de la escuadra: el jugador nunca elige cuántos.
     pub unidades: i64,
@@ -298,7 +298,7 @@ mod pruebas {
         assert_eq!(c.tropa(Tropa::Peltastas).costo_equipo, vec![(Recurso::ArmaHierro, 2_000), (Recurso::ArmaduraBronce, 1_000)]);
     }
 
-    /// Equilibrio_Arranque_Progresion §7.2: las 14 recetas que cambian (una por soldado), de a una por tipo de cambio: armadura que se añade o sube, arma que se duplica o se
+    /// Heroe_Y_Tropa §12.1: las 14 recetas que cambian (una por soldado), de a una por tipo de cambio: armadura que se añade o sube, arma que se duplica o se
     /// cambia por una de calidad, y el arma de cobre sin armadura de los hacheros ligeros.
     #[test]
     fn las_14_recetas_nuevas_del_equilibrio_del_arranque() {

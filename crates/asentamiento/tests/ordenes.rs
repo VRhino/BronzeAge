@@ -280,7 +280,7 @@ fn el_empuje_de_fundacion_dura_24_horas_desde_fundado_en_y_acelera_el_crecimient
 
 #[test]
 fn con_solo_trigo_se_cobra_el_20_por_ciento_de_los_impuestos_salvo_en_el_empuje_de_fundacion() {
-    // Equilibrio_Arranque_Progresion §8.1: la misma plaza, el mismo minuto, dentro y fuera del empuje de fundación.
+    // Economia_Construccion §9.2b: la misma plaza, el mismo minuto, dentro y fuera del empuje de fundación.
     let r = Reglas::cargar();
     let oro_del_minuto = |fundado_en: i64| {
         let mut a = Asentamiento::fundar(&r, 0, &r.materiales_iniciales, r.viviendas_iniciales);
@@ -350,7 +350,7 @@ fn la_granja_de_la_fundacion_no_sube_de_nivel() {
 
 #[test]
 fn el_palacio_no_sube_al_nivel_3_sin_camino_real() {
-    // Equilibrio_Arranque_Progresion §9.3: la mejora a 3 pide la tecnología Camino Real.
+    // Tecnologia_Aedas: la mejora a 3 pide la tecnología Camino Real.
     let r = Reglas::cargar();
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
     (a.nivel, a.medidor.nivel_actual) = (4, 4);
@@ -489,7 +489,7 @@ fn del_nivel_4_se_sube_al_5_pagando_tambien_mil_de_vino_cerveza_y_los_dos_aceite
 
 #[test]
 fn subir_pide_comer_entera_la_cesta_del_nivel_el_minuto_anterior() {
-    // Equilibrio_Arranque_Progresion §9.2: 2 carne; 3 además pan y queso; 4 además vino y cerveza; 5 además los dos aceites. «Entera» es la cobertura sin castigo de orden.
+    // Economia_Construccion §11.2: 2 carne; 3 además pan y queso; 4 además vino y cerveza; 5 además los dos aceites. «Entera» es la cobertura sin castigo de orden.
     use Recurso::*;
     let r = Reglas::cargar();
     let a = lista_para_el_nivel_5(&r);

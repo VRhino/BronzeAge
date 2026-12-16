@@ -21,7 +21,7 @@ pub enum Bloqueo {
     FaltanEdificios,
     /// Falta el pueblo activo (aldea agrícola o extractor) que pide el nivel (el 2).
     FaltaPueblo,
-    /// La plaza no come entera la cesta del nivel al que sube (Equilibrio_Arranque_Progresion §9.2).
+    /// La plaza no come entera la cesta del nivel al que sube (Economia_Construccion §11.2).
     SinCesta,
     SinCupoDeFaccion,
     RecursosInsuficientes,

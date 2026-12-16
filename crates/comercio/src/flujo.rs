@@ -1,4 +1,4 @@
-//! Las cuentas que se borran solas (Equilibrio_Arranque_Progresion §8.1 y §8.2): el flujo neto entre dos Facciones para un bien (lo que solo
+//! Las cuentas que se borran solas (Economia_Construccion §9.2b y Comercio_Caravanas §3.3): el flujo neto entre dos Facciones para un bien (lo que solo
 //! devuelve lo que la otra mandó no acuña ni cuenta para Camino Real) y lo importado por una plaza de un bien de la cesta. Cada una es un
 //! número con una ventana fija: nace con la primera anotación y vale 0 pasada su vida, sin reloj propio ni tarea que lo borre (se rehace al
 //! tocarlo).

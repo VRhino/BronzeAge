@@ -199,7 +199,7 @@ pub struct ReglasPueblos {
     /// el 2026-11-10, del extractor).
     pub cupo_guarnicion: i64,
     pub cupo_guarnicion_por_nivel: i64,
-    /// Cuánto de material común da cada unidad de raro (Equilibrio_Arranque_Progresion §6): el extractor saca `1 / comunPorRaro` de lo que extrae.
+    /// Cuánto de material común da cada unidad de raro (Economia_Construccion §5.2): el extractor saca `1 / comunPorRaro` de lo que extrae.
     pub comun_por_raro: i64,
     pub extractor: ReglasExtractor,
     pub aldea: ReglasAldea,
@@ -1227,7 +1227,7 @@ mod pruebas {
         }
         assert_eq!((minutos, a.pueblos[0].almacen.cantidad(Recurso::Piel), a.pueblos[0].rebano.as_ref().unwrap().cabezas), (20, 60_000, 20_016), "el rebaño crece sobre lo que ya creció");
         assert_eq!(a.pueblos[0].almacen.cantidad(Recurso::Carne), 60_000, "la carne sale al sacrificar, junto a la piel: 60 por cabeza (ESPECIES, desde el 2026-12-05)");
-        assert_eq!(a.pueblos[0].almacen.cantidad(Recurso::PielDeToro), 2_000, "y 2 de piel de toro: 1 por cada 30 de piel (Equilibrio_Arranque_Progresion §6)");
+        assert_eq!(a.pueblos[0].almacen.cantidad(Recurso::PielDeToro), 2_000, "y 2 de piel de toro: 1 por cada 30 de piel (Economia_Construccion §5.2)");
         assert_eq!(a.pueblos[0].carga_del_carro(&r, 500_000)[0].0, Recurso::Piel, "el carro empieza por la piel");
     }
 

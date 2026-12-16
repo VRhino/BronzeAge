@@ -19,7 +19,7 @@ pub struct ReglasMantenimiento {
     pub nivel_para_oro: u32,
     pub oro_base: Mil,
     /// Oro por minuto de cada edificio activo según su nivel interno (índice 0 = nivel 1), sin escala de edificios ni de distancia
-    /// (`oroFijoPorNivel`, Equilibrio_Arranque_Progresion §8.6).
+    /// (`oroFijoPorNivel`, Economia_Construccion §9.4).
     pub oro_fijo_por_nivel: BTreeMap<Tipo, Vec<Mil>>,
     pub edificios_referencia: i64,
     pub peso_vivienda: i64,

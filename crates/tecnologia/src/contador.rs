@@ -56,7 +56,7 @@ contadores! {
     BatallasCampoAbiertoConCaballeria = "batallas.campoAbiertoConCaballeria", BatallasArmasCombinadas = "batallas.armasCombinadas",
     BatallasContraCoalicion = "batallas.contraCoalicion", BatallasConRey = "batallas.conRey", PersecucionesDeCaballeria = "persecuciones.deCaballeria",
     BatallasCampoAbiertoConCaballeriaElite = "batallas.campoAbiertoConCaballeriaElite", FabricadoArmaHierroCalidad = "fabricado.armaHierroCalidad",
-    // Era IV (Equilibrio_Arranque_Progresion §9.3).
+    // Era IV (Tecnologia_Aedas).
     ComercioEntreFacciones = "comercio.entreFacciones",
 }
 

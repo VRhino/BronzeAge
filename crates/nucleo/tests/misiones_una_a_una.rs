@@ -527,7 +527,7 @@ fn a4_subir_la_plaza_a_nivel_2_pidiendolo() {
             if hora == 24 {
                 comun::levantar_aldea(&mut x.n, "ana", a).expect("hay sitio fértil para la aldea");
             }
-            // El nivel 2 pide comer carne (Equilibrio_Arranque_Progresion §9.2): la compra cada hora.
+            // El nivel 2 pide comer carne (Economia_Construccion §11.2): la compra cada hora.
             let _ = x.ord("admin", Comando::DarRecursos { asentamiento: a, recurso: asentamiento::Recurso::Carne, cantidad: 300_000 });
             let _ = x.ord("admin", Comando::SolicitarAscenso { asentamiento: a });
             if x.cumplida(d, "A4") {

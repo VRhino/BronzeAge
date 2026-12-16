@@ -159,7 +159,7 @@ pub struct EstadoComercio {
     pub llamadas: BTreeMap<u64, Llamada>,
     /// Las caravanas perdidas de cada plaza de origen en las últimas [`VIDA_PERDIDA`], de la más vieja a la más nueva (BAN82). Se podan al apuntar otra.
     pub perdidas: BTreeMap<u64, Vec<CaravanaPerdida>>,
-    /// El flujo neto de cada pareja de Facciones (la menor primero) y bien: lo neto que ha ido de la menor a la mayor (Equilibrio_Arranque_Progresion §8.2). Se borra solo a su vida.
+    /// El flujo neto de cada pareja de Facciones (la menor primero) y bien: lo neto que ha ido de la menor a la mayor (Comercio_Caravanas §3.3). Se borra solo a su vida.
     pub flujo: BTreeMap<(u32, u32, Recurso), Cuenta>,
     /// Lo que ha llegado a cada plaza de un bien de la cesta desde otras Facciones (§8.1). Se borra solo a su vida.
     pub importado: BTreeMap<(u64, Recurso), Cuenta>,

@@ -32,7 +32,7 @@ tipos! {
     AlbergueCaravanas = "albergueCaravanas",
     // Los de la comida y el prestigio de la tanda 69 (2026-11-08).
     Molino = "molino", Horno = "horno", Quesera = "quesera", Bodega = "bodega", Prensa = "prensa", Estatua = "estatua",
-    // El Tesoro de Equilibrio_Arranque_Progresion §8.4.
+    // El Tesoro de Economia_Construccion §9.4.
     Tesoro = "tesoro",
 }
 
@@ -66,7 +66,7 @@ impl Tipo {
         matches!(self, Tipo::Molino | Tipo::Horno | Tipo::Quesera | Tipo::Bodega | Tipo::Prensa)
     }
 
-    /// Los talleres con varias recetas en el catálogo: trabajan una sola a la vez, la activa (bodega y prensa desde 2026-11-09; el resto, Equilibrio_Arranque_Progresion §5).
+    /// Los talleres con varias recetas en el catálogo: trabajan una sola a la vez, la activa (bodega y prensa desde 2026-11-09; el resto, Economia_Construccion §5.3).
     pub fn de_una_receta(self) -> bool {
         matches!(self, Tipo::Bodega | Tipo::Prensa | Tipo::Armeria | Tipo::Fundicion | Tipo::Curtiduria | Tipo::GranFundicion)
     }
@@ -485,7 +485,7 @@ mod pruebas {
         use Recurso::*;
         let c = Reglas::cargar().catalogo;
         let ritmo = |nivel: u8, pieza: Recurso| c.tipo(Tipo::Armeria).nivel(nivel).unwrap().recetas.iter().find(|rc| rc.produce == pieza).map(|rc| rc.produccion_base);
-        // Valores iniciales (Equilibrio_Arranque_Progresion §14) en el nivel 1, o los de su primer nivel dividido por el multiplicador de ese nivel.
+        // Valores iniciales (Economia_Construccion §5.3) en el nivel 1, o los de su primer nivel dividido por el multiplicador de ese nivel.
         for (pieza, base) in [(ArmaMadera, 1_000), (ArmaCobre, 1_000), (ArmaBronce, 1_000), (ArmaHierro, 1_000), (ArmaduraBasica, 1_000), (ArmaduraIntermedia, 500), (ArmaduraBronce, 250), (ArmaBronceCalidad, 200), (ArmaHierroCalidad, 200), (ArmaduraBronceCalidad, 200)] {
             for (nivel, factor) in [(1u8, 1_000), (2, 1_500), (3, 2_000)] {
                 if let Some(rinde) = ritmo(nivel, pieza) {

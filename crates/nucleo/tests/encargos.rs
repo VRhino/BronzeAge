@@ -298,7 +298,7 @@ fn servidas(e: &Escenario, car: u64) -> Vec<(i64, i64)> {
     todos.iter().map(|h| (dato(h, "orden"), dato(h, "cantidad"))).collect()
 }
 
-/// Lo que se acuñó al servir órdenes (Equilibrio_Arranque_Progresion §8.2): la suma del `acunado` de los hechos `mercado.comercio_en_plaza`.
+/// Lo que se acuñó al servir órdenes (Comercio_Caravanas §3.3): la suma del `acunado` de los hechos `mercado.comercio_en_plaza`.
 fn acunado(e: &Escenario) -> i64 {
     hechos(&e.n, "mercado.comercio_en_plaza").iter().map(|h| dato(h, "acunado")).sum()
 }
@@ -475,7 +475,7 @@ fn un_envio_programado_a_otra_plaza_propia_espera_su_hora_deja_sin_acunar_vuelve
     e.avanzar_hasta(salir + carga);
     assert_eq!(e.k(car).estado, EstadoCaravana::EnTransito);
 
-    // En el destino, de su misma Facción, deja sin acuñar nada (Equilibrio_Arranque_Progresion §8.2).
+    // En el destino, de su misma Facción, deja sin acuñar nada (Comercio_Caravanas §3.3).
     let llegada = e.fin_del_plan(car);
     e.avanzar_hasta(llegada - 1);
     let (oro_b, oro_a) = (cantidad(&e.n, b, Oro), cantidad(&e.n, a, Oro));

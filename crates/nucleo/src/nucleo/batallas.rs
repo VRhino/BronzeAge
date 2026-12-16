@@ -1830,7 +1830,7 @@ impl Nucleo {
             // reporta daño: lo pone el saqueo. Ganado por el defensor, nada más (no hay pérdida de carro en un asedio).
             &Contexto::Asedio { asentamiento } => {
                 let plaza = asentamiento as u64;
-                // El oro se saquea con la conquista o con solo la bandera del Tesoro (Equilibrio_Arranque_Progresion §8.5), antes de que la conquista dañe el Tesoro; un asedio perdido sin la bandera no se lleva nada.
+                // El oro se saquea con la conquista o con solo la bandera del Tesoro (Combate §8.1), antes de que la conquista dañe el Tesoro; un asedio perdido sin la bandera no se lleva nada.
                 let enemiga = b.ticket.atacante.faccion.filter(|&f| self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion != f));
                 if enemiga.is_some() && (ganador == Lado::Atacante || res.bandera_del_tesoro()) {
                     let atacantes: Vec<u64> = self.participantes_del_lado(b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();

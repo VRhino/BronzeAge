@@ -140,7 +140,7 @@ pub fn recetas(cat: &Catalogo, edificios: &mut [Edificio], almacen: &mut Almacen
         let ratio = if e.tipo.taller_de_pesants() { mano.pesants } else { mano.artesanos };
         let mut limitado = false;
         for rc in &nivel.recetas {
-            // Los talleres con varias recetas solo trabajan la activa (la bodega y la prensa, 2026-11-09; el resto, Equilibrio_Arranque_Progresion §5).
+            // Los talleres con varias recetas solo trabajan la activa (la bodega y la prensa, 2026-11-09; el resto, Economia_Construccion §5.3).
             if receta_activa.is_some_and(|activa| rc.produce != activa) {
                 continue;
             }
@@ -458,7 +458,7 @@ mod pruebas {
     fn la_armeria_solo_fabrica_la_receta_elegida_y_el_nivel_multiplica_el_ritmo() {
         let cat = Reglas::cargar().catalogo;
         let c = ctx(&[], &["metalurgia_cobre"]);
-        // Sin elegir, la primera del catálogo (arma de madera); el nivel 2 y el 3 fabrican a ×1,5 y ×2 (Equilibrio_Arranque_Progresion §14).
+        // Sin elegir, la primera del catálogo (arma de madera); el nivel 2 y el 3 fabrican a ×1,5 y ×2 (Economia_Construccion §5.3).
         for (nivel, por_minuto) in [(1, 1_000), (2, 1_500), (3, 2_000)] {
             let mut a = Almacen::nuevo(400_000);
             a.poner(Recurso::Madera, 100_000);

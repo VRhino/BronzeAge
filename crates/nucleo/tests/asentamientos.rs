@@ -140,7 +140,7 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     let mut pesants_al_pedir = None;
     for hora in 2..=12 * 24 {
         hora_de_jugador(&mut n, id, hora);
-        // El nivel 2 pide comer carne (Equilibrio_Arranque_Progresion §9.2): el jugador la compra cada hora y la plaza la come el minuto siguiente.
+        // El nivel 2 pide comer carne (Economia_Construccion §11.2): el jugador la compra cada hora y la plaza la come el minuto siguiente.
         assert!(n.aplicar_en(hora * HORA, admin(&format!("carne{hora}"), Comando::DarRecursos { asentamiento: id, recurso: Recurso::Carne, cantidad: 300_000 })).aceptada());
         let eco = n.economia(id).expect("la plaza sigue viva");
         if pesants_al_pedir.is_none() && eco.ascenso.is_some() {

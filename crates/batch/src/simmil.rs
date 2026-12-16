@@ -830,7 +830,7 @@ impl Sim<'_> {
     }
 
     /// Las escuadras del héroe en su campamento, con soldados y fuera de la guarnición, hasta donde llega su Liderazgo: las que puede sacar o con las que defiende. Nace con tres
-    /// levas y le caben dos (Equilibrio del arranque §9), así que se queda con las primeras que caben, sin que una que no cabe corte a las de detrás.
+    /// levas y le caben dos (Orden_Publico §2.1), así que se queda con las primeras que caben, sin que una que no cabe corte a las de detrás.
     fn del_campamento(&self, i: usize) -> Vec<u64> {
         let Some(h) = self.heroe(i) else { return vec![] };
         let mr = &self.n.estado().reglas.economia.militar;

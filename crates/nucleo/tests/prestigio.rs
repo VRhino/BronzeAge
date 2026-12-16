@@ -406,7 +406,7 @@ fn subir_una_plaza_de_nivel_suma_el_prestigio_por_nivel_por_el_nivel_nuevo() {
         let t = hora * HORA;
         n.avanzar_hasta(t);
         n.aplicar_en(t, comun::como_dueno(Peticion::nueva("ana", &format!("asc{hora}"), Comando::SolicitarAscenso { asentamiento: plaza })));
-        // El nivel 2 pide comer carne (Equilibrio_Arranque_Progresion §9.2): la compra cada hora.
+        // El nivel 2 pide comer carne (Economia_Construccion §11.2): la compra cada hora.
         n.aplicar_en(t, Peticion::nueva("admin", &format!("carne{hora}"), Comando::DarRecursos { asentamiento: plaza, recurso: asentamiento::Recurso::Carne, cantidad: 300_000 }).de_admin());
         if hora == 2 {
             comun::levantar_cantera(&mut n, "ana", plaza).expect("hay piedra en la zona");

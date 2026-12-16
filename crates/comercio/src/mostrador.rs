@@ -5,7 +5,7 @@
 //! **El oro se conserva**: se calcula `oroMovido` **una vez** y se aplica simétrico (lo que sale de uno entra en el otro). La cantidad
 //! servida se redondea hacia abajo y el coste hacia arriba, de modo que ni la plaza ni el carro pagan más de lo que tienen. La comisión
 //! no se acuña: la paga quien toma la orden y se la queda la plaza (comprando se paga de más, vendiendo se cobra de menos); no lleva
-//! bonus por distancia ni recargo por reputación. Lo que se acuña entre Facciones (Equilibrio_Arranque_Progresion §8.2) no es esta comisión: lo calcula el núcleo aparte con
+//! bonus por distancia ni recargo por reputación. Lo que se acuña entre Facciones (Comercio_Caravanas §3.3) no es esta comisión: lo calcula el núcleo aparte con
 //! [`crate::precio::acunado_externo`].
 //!
 //! La caravana con encargo usa las mismas cuentas en una plaza ajena: [`vender`] y [`comprar`] sirven sus líneas a las órdenes de la plaza con

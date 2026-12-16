@@ -284,7 +284,7 @@ fn comision_esperada(n: &Nucleo, origen: u64, destino: u64, carga: &[(Recurso, i
 }
 
 /// Lo que acuña en la capital `capital` servir `cantidad` de `recurso` en el mostrador en persona entre Facciones distintas (sin bonus de distancia ni políticas), a los precios de ahora
-/// y sin flujo previo de vuelta (Equilibrio_Arranque_Progresion §8.2): unidades enteras, hacia abajo, y topado por el hueco de oro de la capital.
+/// y sin flujo previo de vuelta (Comercio_Caravanas §3.3): unidades enteras, hacia abajo, y topado por el hueco de oro de la capital.
 fn acunado_en_mostrador(n: &Nucleo, capital: u64, recurso: Recurso, cantidad: i64) -> i64 {
     let valor = n.tabla_de_precios().valor(&[(recurso, cantidad)].into_iter().collect());
     base::entero(acunado_externo(&comercio::Reglas::cargar().comision, valor, UNO, None)).min(n.economia(capital).unwrap().almacen.espacio(Oro))

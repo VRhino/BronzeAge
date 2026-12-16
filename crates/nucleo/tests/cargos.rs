@@ -270,7 +270,7 @@ fn la_politica_alimentaria_la_eligen_el_gobernador_o_el_tesorero_con_enfriamient
     assert_eq!(e.n.economia(plaza).unwrap().politica_alimentaria, PoliticaAlimentaria::Racionamiento);
 }
 
-/// Equilibrio_Arranque_Progresion §11: el Gobernador o el Tesorero celebran una fiesta; cobra de una vez por habitante (sin todo el coste, se rechaza sin cobrar nada), una a la vez, su factor `fiesta` entra en el
+/// Orden_Publico §11: el Gobernador o el Tesorero celebran una fiesta; cobra de una vez por habitante (sin todo el coste, se rechaza sin cobrar nada), una a la vez, su factor `fiesta` entra en el
 /// orden y se proyecta, y la foto la guarda con su descanso. Los niveles, los plazos y las cifras, en `asentamiento::orden`.
 #[test]
 fn las_fiestas_las_celebra_el_gobernador_o_el_tesorero_cobran_de_una_vez_y_su_factor_sale_en_el_orden() {

@@ -96,7 +96,7 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
         if apagar_en == Some(minuto) {
             assert!(a.alternar_auto_construccion(true));
         }
-        // La carne llega de fuera (comprada): sin ella la plaza cobra el mínimo de impuestos y no puede subir al nivel 2 (Equilibrio_Arranque_Progresion §8.1 y §9.2).
+        // La carne llega de fuera (comprada): sin ella la plaza cobra el mínimo de impuestos y no puede subir al nivel 2 (Economia_Construccion §9.2b y Economia_Construccion §11.2).
         if !semilla_hambre {
             a.almacen.poner(Recurso::Carne, 1_000_000);
         }

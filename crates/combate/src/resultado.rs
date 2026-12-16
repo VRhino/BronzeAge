@@ -134,7 +134,7 @@ fn cerrados<T: Ord + Clone>(a: impl Iterator<Item = T>, b: impl Iterator<Item = 
 }
 
 impl Resultado {
-    /// El id del objetivo que Unity nombra en `objetivos` del asedio de una plaza con Tesoro: la bandera opcional del Tesoro (Equilibrio_Arranque_Progresion §8.5).
+    /// El id del objetivo que Unity nombra en `objetivos` del asedio de una plaza con Tesoro: la bandera opcional del Tesoro (Combate §8.1).
     pub const OBJETIVO_TESORO: &'static str = "tesoro";
 
     /// ¿Tomó el atacante la bandera del Tesoro? (Una conquista completa la cuenta siempre como tomada, pero eso lo mira quien aplica el resultado.)

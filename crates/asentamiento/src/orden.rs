@@ -79,7 +79,7 @@ pub struct ReglasOrden {
     pub guarnicion_maximo: Mil,
     /// G requerido por nivel de plaza (el primero es el nivel 1), en milésimas de Liderazgo; 0 = sin bonus.
     pub guarnicion_requerida: Vec<Mil>,
-    /// La cesta por nivel de plaza (§9.1 de Equilibrio_Arranque_Progresion): cada nivel suma sus bienes a los de los anteriores.
+    /// La cesta por nivel de plaza (Orden_Publico §2.1): cada nivel suma sus bienes a los de los anteriores.
     pub cesta: Vec<TramoCesta>,
     /// Entre qué extremos queda el efectivo de una plaza conquistada.
     pub conquista_minimo: Mil,
@@ -189,7 +189,7 @@ pub struct ReglasTomada {
     pub retoma: Instante,
 }
 
-/// Una fiesta de la plaza (Equilibrio_Arranque_Progresion §11): el orden de `ORDEN_PUBLICO.fiestas.tipos`.
+/// Una fiesta de la plaza (Orden_Publico §11): el orden de `ORDEN_PUBLICO.fiestas.tipos`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fiesta {
     Banquete,

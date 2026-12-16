@@ -1120,7 +1120,7 @@ fn un_camino_compartido_abierto_pide_diez_rutas_de_tres_facciones_fuera_de_las_z
 
 // ───────────────────────────── 6. Mercado de mercenarios ─────────────────────────────
 
-/// Equilibrio_Arranque_Progresion §6: los cinco raros se venden en los campamentos a 50 de oro la unidad, con un cupo de 20 al día de cada uno por héroe.
+/// Economia_Construccion §5.2: los cinco raros se venden en los campamentos a 50 de oro la unidad, con un cupo de 20 al día de cada uno por héroe.
 #[test]
 fn el_raro_se_vende_en_el_campamento_a_50_con_un_cupo_de_20_al_dia_por_heroe() {
     let m = con_mundo!();

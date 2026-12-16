@@ -146,7 +146,7 @@ impl Nucleo {
         self.tras_logros(t, &fijados);
     }
 
-    /// Suma a `comercio.entreFacciones` (milésimas) lo que acuña el comercio entre Facciones, solo desde que empieza la Era del logro que lo mira (Camino Real; Equilibrio_Arranque_Progresion §9.3).
+    /// Suma a `comercio.entreFacciones` (milésimas) lo que acuña el comercio entre Facciones, solo desde que empieza la Era del logro que lo mira (Camino Real; Tecnologia_Aedas).
     pub(super) fn contar_comercio_entre_facciones(&mut self, t: Instante, mil: Mil) {
         let r = &self.estado.reglas.economia.tecnologia;
         let camino_real = r.buscar("camino_real").expect("camino_real está en TECNOLOGIAS");

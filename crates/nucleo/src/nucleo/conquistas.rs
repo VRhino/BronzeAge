@@ -57,7 +57,7 @@ impl Nucleo {
 
     // ───────────────────────────── El saqueo del oro ─────────────────────────────
 
-    /// El saqueo del oro de `plaza` (Equilibrio_Arranque_Progresion §8.5) por la conquista o la bandera del Tesoro: sale del almacén de la plaza ([`combate::conquista::saquear_oro`]) y
+    /// El saqueo del oro de `plaza` (Combate §8.1) por la conquista o la bandera del Tesoro: sale del almacén de la plaza ([`combate::conquista::saquear_oro`]) y
     /// llega **directo**, a partes iguales, a la plaza de residencia de cada héroe de `atacantes` (los que participaron). Lo que no cabe en una plaza, el resto de la división y la parte de
     /// quien no reside en una plaza se pierden. Se llama **antes** de [`Nucleo::conquistar_plaza`], que daña el Tesoro.
     pub(super) fn saquear_oro(&mut self, t: Instante, plaza: u64, atacantes: &[u64]) {

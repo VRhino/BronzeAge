@@ -32,7 +32,7 @@ pub struct Poblacion {
     /// Los últimos minutos de `(consumido exacto, necesidad)` en milésimas, del más viejo al más nuevo. Vacío es el historial neutro (cobertura 100 %): el de
     /// una plaza recién fundada o repoblada, que se llena con su primera comida.
     pub historial: Vec<(Mil, Mil)>,
-    /// La cesta del último minuto (Equilibrio_Arranque_Progresion §8.1, §9): de cada bien que suma a la saciedad y que se comió, `(bien, comido, cobertura)` con la cobertura en ppm (de 0 a `UNO`).
+    /// La cesta del último minuto (Economia_Construccion §9.2b y Orden_Publico §2.1): de cada bien que suma a la saciedad y que se comió, `(bien, comido, cobertura)` con la cobertura en ppm (de 0 a `UNO`).
     /// Un bien que no está es que no se comió. Alimenta los impuestos, el castigo de orden y la subida de nivel.
     pub cesta: Vec<(Recurso, Mil, i64)>,
 }
@@ -718,7 +718,7 @@ mod pruebas {
 
     #[test]
     fn el_vino_la_cerveza_y_los_dos_aceites_se_comen_a_doble_en_plaza_llena() {
-        // Equilibrio_Arranque_Progresion §9.3, a plaza llena (techo de población del nivel). Nivel 5: 5,2 por minuto de cada uno, como dice el diseño. Nivel 4: 4,68 (24.000 × 0,0004 entre la
+        // Economia_Construccion §9.2, a plaza llena (techo de población del nivel). Nivel 5: 5,2 por minuto de cada uno, como dice el diseño. Nivel 4: 4,68 (24.000 × 0,0004 entre la
         // saciedad 2,05); el diseño dice 1,6, que sale de la saciedad 3,05 del nivel 5 y del consumo de antes del ×2 (DUDA, en el informe).
         let r = Reglas::cargar().poblacion;
         for (habitantes, bienes, saciedad, por_minuto) in [(24_000, [Trigo, Carne, Pan, Queso, Vino, Cerveza].as_slice(), 2_050_000, 4_683), (40_000, &[Trigo, Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo], 3_050_000, 5_246)] {
@@ -733,7 +733,7 @@ mod pruebas {
 
     #[test]
     fn la_tabla_de_impuestos_del_diseno_sale_de_la_cesta_importada_o_propia_y_el_empuje_cobra_entero() {
-        // Equilibrio_Arranque_Progresion §8.1: % de la recaudación de hoy según lo que come la plaza, todo importado o todo propio.
+        // Economia_Construccion §9.2b: % de la recaudación de hoy según lo que come la plaza, todo importado o todo propio.
         let r = Reglas::cargar().poblacion;
         let escalon = [&[][..], &[Carne, Pan, Queso], &[Vino, Cerveza], &[Aceite, AceiteSesamo]];
         let mut cesta = vec![];

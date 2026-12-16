@@ -268,7 +268,7 @@ impl Nucleo {
                 let heroe = Heroe::nuevo(&mr, id, *controlador, *campamento, loadout, clase).map_err(de_heroe)?;
                 self.estado.siguiente_id += 2;
                 self.estado.militar.insertar(HeroeNucleo::nuevo(heroe, cuenta, None));
-                // Nace con las levas de escalón 1 completas y suyas, sin deuda ni coste (Equilibrio_Arranque_Progresion §10): con su Liderazgo salen las que caben.
+                // Nace con las levas de escalón 1 completas y suyas, sin deuda ni coste (Heroe_Y_Tropa §12.1): con su Liderazgo salen las que caben.
                 for d in mr.tropas.iter().filter(|d| d.escalon == militar::mercenarios::ESCALON_LEVA) {
                     self.sumar_soldados(t, id, d.tropa, d.unidades);
                 }
@@ -1126,7 +1126,7 @@ impl Nucleo {
         let sueldo = reclutamiento::sueldo_del_minuto(&mr, self.comensales(plaza).iter().map(|(_, e)| (e.tropa, e.cantidad)), t.div_euclid(base::MS_POR_MINUTO));
         let Estado { militar, asentamientos, reglas, .. } = &mut self.estado;
         let Some(a) = asentamientos.get_mut(&plaza) else { return };
-        // El sueldo de la guarnición (Equilibrio_Arranque_Progresion §7.3) sale del oro del almacén; si no alcanza, paga lo que haya y nadie deserta por ello.
+        // El sueldo de la guarnición (Heroe_Y_Tropa §12.1) sale del oro del almacén; si no alcanza, paga lo que haya y nadie deserta por ello.
         let pagado = a.economia.almacen.consumir(Recurso::Oro, sueldo);
         a.economia.tendencia.almacen[Recurso::Oro.indice()] -= pagado;
         a.economia.tendencia.consumido[Recurso::Oro.indice()] += pagado;

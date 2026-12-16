@@ -1,4 +1,4 @@
-//! Los talleres con varias recetas (`Tipo::de_una_receta`; bodega y prensa desde 2026-11-09, el resto desde Equilibrio_Arranque_Progresion §5): cada
+//! Los talleres con varias recetas (`Tipo::de_una_receta`; bodega y prensa desde 2026-11-09, el resto desde Economia_Construccion §5.3): cada
 //! edificio trabaja una sola de sus recetas, la que dice el recurso que produce (`Edificio.receta`). La bodega y la prensa tienen además un tope de
 //! edificios por plaza y otro de recetas distintas según su nivel operativo (`TALLERES_DE_UNA_RECETA`); si el nivel baja y sobran recetas, paran las
 //! que empezaron a usarse más tarde. Nada de esto se guarda: se deriva.

@@ -396,7 +396,7 @@ fn oro_movido(n: &Nucleo) -> i64 {
     mc::hechos(n, "mercado.comercio_en_plaza").iter().map(|h| h.dato("oroMovido").expect("el hecho lleva el oro movido")).sum()
 }
 
-/// Lo que se acuñó al servir esas órdenes entre Facciones (Equilibrio_Arranque_Progresion §8.2), según los hechos del mercado.
+/// Lo que se acuñó al servir esas órdenes entre Facciones (Comercio_Caravanas §3.3), según los hechos del mercado.
 fn oro_acunado(n: &Nucleo) -> i64 {
     mc::hechos(n, "mercado.comercio_en_plaza").iter().map(|h| h.dato("acunado").expect("el hecho lleva lo acuñado")).sum()
 }

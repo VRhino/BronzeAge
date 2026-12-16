@@ -682,7 +682,7 @@ impl Nucleo {
         }
     }
 
-    /// Una orden de la plaza `plaza_id`, de la Facción `duena`, servida a la Facción `toma` (distinta; Equilibrio_Arranque_Progresion §8.2): la mercancía pasa de la que vende a la que compra, y
+    /// Una orden de la plaza `plaza_id`, de la Facción `duena`, servida a la Facción `toma` (distinta; Comercio_Caravanas §3.3): la mercancía pasa de la que vende a la que compra, y
     /// lo que no solo devuelve lo que la otra mandó acuña `tasaExterna` × su valor a precio de referencia × las políticas de la plaza que la recibe × el bonus por distancia de la caravana
     /// (`desde`: su plaza de origen; sin él, en el mostrador en persona, no hay bonus), en la capital de la Facción que la recibe. Si la recibe la plaza, suma a lo importado (§8.1). Devuelve lo
     /// que entró de verdad en la capital (topado por su hueco de oro), que sale en `mercado.comercio_en_plaza`.
@@ -801,7 +801,7 @@ impl Nucleo {
         Some(res)
     }
 
-    /// Una mercancía pasa de la Facción `de` a la `a` (Equilibrio_Arranque_Progresion §8.2): apunta el flujo neto de la pareja y devuelve lo que **acuña**, que es también lo que cuenta para
+    /// Una mercancía pasa de la Facción `de` a la `a` (Comercio_Caravanas §3.3): apunta el flujo neto de la pareja y devuelve lo que **acuña**, que es también lo que cuenta para
     /// Camino Real (§9.3): lo que no solo devuelve lo que la otra mandó en la semana. El oro no cuenta. `de` y `a` son distintas.
     // shortcut: las cuentas caducadas se quedan en el estado hasta la siguiente entrega de su pareja y bien (acotado por parejas × bienes), y la ventana es fija desde la primera entrega; si pesa, podar al hacer la foto.
     fn acunable_entre_facciones(&mut self, t: Instante, de: u32, a: u32, carga: &Mercancia) -> Mercancia {

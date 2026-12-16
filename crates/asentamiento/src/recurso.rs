@@ -1,6 +1,6 @@
 //! Los 47 tipos de recurso de un almacén (`RECURSOS_TIPO`, Economia_Construccion §2): los 29 de siempre, los nueve de la comida de la tanda 69
 //! (harina, pan, carne, leche, queso, uva, aceituna, vino y aceite, 2026-11-08), los tres de las zonas húmedas (cebada, cerveza y sésamo,
-//! 2026-11-09), el aceite de sésamo (Economia_Construccion §2, 2026-11-12) y los cinco materiales raros (Equilibrio_Arranque_Progresion §6).
+//! 2026-11-09), el aceite de sésamo (Economia_Construccion §2, 2026-11-12) y los cinco materiales raros (Economia_Construccion §5.2).
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Recurso {
@@ -50,7 +50,7 @@ pub enum Recurso {
     Sesamo,
     /// El aceite de sésamo, el recurso 42 (Economia_Construccion §2): el de la receta de sésamo de la Prensa.
     AceiteSesamo,
-    // Los materiales raros de los extractores (Equilibrio_Arranque_Progresion §6).
+    // Los materiales raros de los extractores (Economia_Construccion §5.2).
     Alumbre,
     CobreArsenical,
     CasiteritaPura,

@@ -150,7 +150,7 @@ pub enum Comando {
     PausarConsumo { asentamiento: u64, recurso: Recurso, pausado: bool },
     /// Elige la política alimentaria de la plaza (Economia_Construccion §9.2). Tras cada cambio hay que esperar el enfriamiento; la misma política es `SinCambios`. El Gobernador o el Tesorero.
     ElegirPoliticaAlimentaria { asentamiento: u64, politica: PoliticaAlimentaria },
-    /// Celebra una fiesta en la plaza (Equilibrio_Arranque_Progresion §11; código extendido 206, subcódigo 65; orden 257 del contrato): cobra su coste de una vez y suma al orden `duracion`.
+    /// Celebra una fiesta en la plaza (Orden_Publico §11; código extendido 206, subcódigo 65; orden 257 del contrato): cobra su coste de una vez y suma al orden `duracion`.
     /// Una a la vez, con descanso después. El Gobernador o el Tesorero.
     CelebrarFiesta { asentamiento: u64, fiesta: Fiesta },
     /// Reserva manual del Tesorero para un recurso (milésimas; se recorta al máximo).

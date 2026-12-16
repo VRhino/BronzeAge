@@ -838,7 +838,7 @@ impl Sim<'_> {
     }
 
     /// Lo que compra a los mercenarios la columna de una plaza: la primera de su Facción cobre y la segunda estaño, de modo que una plaza con uno de los dos pide el otro a su vecina. Con las
-    /// plazas ya llenas de pan, harina y alumbre desde el primer día (Equilibrio del arranque), ya no hay ningún otro bien que a una plaza le falte y a su vecina le sobre.
+    /// plazas ya llenas de pan, harina y alumbre desde el primer día (desde el 2026-12-16), ya no hay ningún otro bien que a una plaza le falte y a su vecina le sobre.
     fn minerales_de(&self, id: u64, faccion: u32) -> (Recurso, i64) {
         if self.facciones[faccion as usize - 1].get(1) == Some(&id) { (Recurso::Estano, 10_000) } else { (Recurso::Cobre, 15_000) }
     }

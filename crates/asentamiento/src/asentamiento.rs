@@ -138,7 +138,7 @@ pub struct Exterior<'a> {
     /// Una plaza degradada (operativo bajo el alcanzado) puede recuperar el nivel siguiente: su Facción tiene cupo libre en él (`CUPO_NIVEL_ASENTAMIENTO`, que conoce quien
     /// conoce la Facción). Sin cupo se queda degradada hasta que lo haya (2026-11-04, decisión del autor). Sin degradar no se mira.
     pub cupo_para_recuperar: bool,
-    /// Lo que ha llegado a la plaza de cada bien desde otras Facciones en las últimas 24 h (milésimas): la cesta importada de los impuestos (Equilibrio_Arranque_Progresion §8.1).
+    /// Lo que ha llegado a la plaza de cada bien desde otras Facciones en las últimas 24 h (milésimas): la cesta importada de los impuestos (Economia_Construccion §9.2b).
     pub importado_24h: &'a dyn Fn(Recurso) -> Mil,
 }
 
@@ -344,7 +344,7 @@ pub struct Asentamiento {
     pub tomada: Option<Tomada>,
     /// Hasta cuándo dura la bonificación de orden por haberla retomado (Orden_Publico §10.6).
     pub retomada_hasta: Option<Instante>,
-    /// La última fiesta que se celebró y cuándo empezó (Equilibrio_Arranque_Progresion §11): de ahí salen la fiesta en curso y el descanso.
+    /// La última fiesta que se celebró y cuándo empezó (Orden_Publico §11): de ahí salen la fiesta en curso y el descanso.
     pub ultima_fiesta: Option<(Fiesta, Instante)>,
     /// Hasta cuándo no se puede volver a saquear el oro del Tesoro (§8.5), tras un saqueo.
     pub tesoro_sin_saqueo_hasta: Option<Instante>,
@@ -520,7 +520,7 @@ impl Asentamiento {
         }
     }
 
-    /// Hasta cuándo dura el empuje de fundación (Equilibrio_Arranque_Progresion §4): los pesants crecen más deprisa y los impuestos se cobran enteros.
+    /// Hasta cuándo dura el empuje de fundación (Economia_Construccion §3): los pesants crecen más deprisa y los impuestos se cobran enteros.
     pub fn empuje_hasta(&self, r: &Reglas) -> Instante {
         self.fundado_en + r.poblacion.duracion_empuje
     }

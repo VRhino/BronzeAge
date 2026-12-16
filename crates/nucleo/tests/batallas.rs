@@ -1636,7 +1636,7 @@ fn un_asedio_que_gana_el_defensor_no_conquista_hiere_al_atacante_y_la_chatarra_s
     assert_eq!(cuenta, [1, 1, 1, 0]);
 }
 
-// ───────────────────────────── Saqueo del oro (Equilibrio_Arranque_Progresion §8.5) ─────────────────────────────
+// ───────────────────────────── Saqueo del oro (Combate §8.1) ─────────────────────────────
 
 /// «ana» (que reside en la plaza A) y «gus» (en la C), de F1, asedian la plaza B de «beto» (F2), que guarda 10 000 de oro sin Tesoro. Almacenes enormes, así que todo cabe en todas.
 struct Saqueo {

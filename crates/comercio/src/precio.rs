@@ -78,7 +78,7 @@ pub fn bonus_por_distancia(r: &ReglasComision, distancia_recta: Mil) -> i64 {
 /// Lo que hace falta saber de una entrega para cobrar su comisión.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContextoComision {
-    /// Solo acuña el comercio entre Facciones distintas (Equilibrio_Arranque_Progresion §8.2): llevarse la carga a uno mismo tampoco.
+    /// Solo acuña el comercio entre Facciones distintas (Comercio_Caravanas §3.3): llevarse la carga a uno mismo tampoco.
     pub misma_faccion: bool,
     /// Producto de `factorComisionExterna` en las políticas activas del destino (ppm; `UNO` si no hay).
     pub factor_comision_externa: i64,
@@ -158,7 +158,7 @@ mod pruebas {
         assert_eq!(en_base(Recurso::ArmaCobre), 7_000_000, "un lingote de cobre y 1 de madera");
         assert_eq!(en_base(Recurso::Cuero), 500_000, "la receta de la Curtiduría nivel 3 (0,25 de piel) es la más barata");
         assert_eq!(en_base(Recurso::ArmaduraBasica), 2_500_000, "5 de cuero");
-        // Con los raros (40 cada uno, Equilibrio_Arranque_Progresion §6): el curtido lleva 0,2 de alumbre (9,5) y el cuero de calidad 0,4 de piel de toro (2 curtidos, 1 cuero: 35,5).
+        // Con los raros (40 cada uno, Economia_Construccion §5.2): el curtido lleva 0,2 de alumbre (9,5) y el cuero de calidad 0,4 de piel de toro (2 curtidos, 1 cuero: 35,5).
         assert_eq!(en_base(Recurso::ArmaduraBronce), 21_600_000 + 2_500 * 35_500, "un lingote de bronce y 2,5 de cuero de calidad");
         assert_eq!(en_base(Recurso::Alumbre), 40_000_000, "los raros cotizan a su precio base");
         // Comercio_Caravanas §3.1: el aceite de sésamo tiene el precio del aceite (de oliva): 2 de sésamo y 2 de aceituna, a 1,5.

@@ -103,7 +103,7 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
     assert_eq!(dentro.comida_guarnicion.unwrap().por_id.values().sum::<i64>(), tc.comida_guarnicion.iter().sum::<i64>(), "lo que comió de verdad, no la previsión");
 }
 
-/// Equilibrio_Arranque_Progresion §7.3: la guarnición cobra al día un cuarto de lo que costó reclutarla (por soldado y banda), del oro de la plaza, repartido por minuto.
+/// Heroe_Y_Tropa §12.1: la guarnición cobra al día un cuarto de lo que costó reclutarla (por soldado y banda), del oro de la plaza, repartido por minuto.
 #[test]
 fn la_guarnicion_cobra_su_sueldo_del_oro_de_la_plaza_un_cuarto_del_precio_de_reclutar_por_dia() {
     let Some(m) = mundo() else {

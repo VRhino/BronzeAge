@@ -574,7 +574,7 @@ fn cuando_el_cupo_baja_el_aeda_se_va_y_la_ruina_no_deja_nada_en_la_cola() {
 #[test]
 fn el_tesoro_se_proyecta_con_su_parte_protegida_y_el_palacio_y_el_tesoro_cobran_su_oro_fijo() {
     let m = con_mundo!();
-    // Sin el oro de mantenimiento de la plaza (que pide plaza 3, la del Palacio desde el equilibrio del arranque), para ver solo el oro fijo de los edificios.
+    // Sin el oro de mantenimiento de la plaza (que pide plaza 3, la del Palacio desde el 2026-12-16), para ver solo el oro fijo de los edificios.
     let mut r = reglas(|_| {});
     std::sync::Arc::make_mut(&mut r.economia.datos).mantenimiento.nivel_para_oro = u32::MAX;
     let mut e = con_palacio(m, r);

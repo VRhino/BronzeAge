@@ -16,7 +16,7 @@ pub struct DatosEntrega<'a> {
     /// Oro del almacén de origen (el recargo no puede pasar de él; si el origen no existe, 0).
     pub oro_origen: Mil,
     pub precios: &'a TablaPrecios,
-    /// Lo de `contenido` que acuña: entre Facciones, lo que no solo devuelve lo que la otra mandó (flujo neto, Equilibrio_Arranque_Progresion §8.2). El valor de la comisión sale de aquí.
+    /// Lo de `contenido` que acuña: entre Facciones, lo que no solo devuelve lo que la otra mandó (flujo neto, Comercio_Caravanas §3.3). El valor de la comisión sale de aquí.
     pub acunable: &'a Carga,
 }
 

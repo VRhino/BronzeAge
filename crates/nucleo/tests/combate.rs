@@ -894,7 +894,7 @@ fn una_plaza_recien_fundada_nace_protegida_un_dia_y_luego_se_la_puede_asediar() 
     tras_la_convocatoria(&mut e.n);
 }
 
-/// Equilibrio_Arranque_Progresion §8.5: la conquista con números se lleva el 30 % del oro de la plaza sin Tesoro y llega directo a la plaza de residencia del héroe atacante (hasta donde quepa).
+/// Combate §8.1: la conquista con números se lleva el 30 % del oro de la plaza sin Tesoro y llega directo a la plaza de residencia del héroe atacante (hasta donde quepa).
 #[test]
 fn la_conquista_con_numeros_se_lleva_el_30_por_ciento_del_oro_a_la_plaza_de_residencia_del_atacante() {
     let m = con_mundo!();

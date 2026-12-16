@@ -103,7 +103,7 @@ pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut As
     }
 }
 
-/// El saqueo del oro de una plaza (Equilibrio_Arranque_Progresion §8.5): el atacante que conquista o toma la bandera del Tesoro se lleva `fraccionSaqueoOro` del oro robable
+/// El saqueo del oro de una plaza (Combate §8.1): el atacante que conquista o toma la bandera del Tesoro se lleva `fraccionSaqueoOro` del oro robable
 /// (el que no protege el Tesoro), en unidades enteras hacia abajo, y el Tesoro no se vuelve a saquear hasta pasadas `tesoroSinSaqueoMinutos`. Devuelve lo que sale del almacén
 /// (0 si el Tesoro aún está a salvo del saqueo anterior). Se llama **antes** de [`aplicar_conquista`]: la conquista daña edificios y un Tesoro dañado ya no protege.
 pub fn saquear_oro(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentamiento, ahora: Instante) -> Mil {

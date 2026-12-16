@@ -733,12 +733,12 @@ message Asentamiento {
   LevantamientoConvocado levantamiento = 87;
   // La bonificación de orden por haberla retomado dura hasta aquí (Orden_Publico §10.6). Interior y plaza propia.
   optional int64 retomada_hasta_ms = 88;
-  // El empuje de fundación (Equilibrio_Arranque_Progresion §4) dura hasta aquí; ausente si ya pasó. Interior y plaza propia.
+  // El empuje de fundación (Economia_Construccion §3) dura hasta aquí; ausente si ya pasó. Interior y plaza propia.
   optional int64 empuje_hasta_ms = 89;
-  // La parte del oro de la plaza que no se puede robar (Equilibrio_Arranque_Progresion §8.4), en milésimas: la de su Tesoro activo según su nivel (2.000, 12.000 o 45.000 unidades; 0 sin Tesoro).
+  // La parte del oro de la plaza que no se puede robar (Economia_Construccion §9.4), en milésimas: la de su Tesoro activo según su nivel (2.000, 12.000 o 45.000 unidades; 0 sin Tesoro).
   // Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   sint64 oro_protegido = 90;
-  // Hasta cuándo no se puede volver a saquear el oro de la plaza tras un saqueo (Equilibrio_Arranque_Progresion §8.5); ausente si ya se puede. Interior, plaza propia y `ADMIN`.
+  // Hasta cuándo no se puede volver a saquear el oro de la plaza tras un saqueo (Combate §8.1); ausente si ya se puede. Interior, plaza propia y `ADMIN`.
   optional int64 tesoro_sin_saqueo_hasta_ms = 91;
   // La fiesta en curso (§11); ausente si no hay. Interior y plaza propia.
   FiestaEnCurso fiesta = 96;
@@ -746,7 +746,7 @@ message Asentamiento {
   optional int64 fiesta_descanso_hasta_ms = 97;
 }
 
-// La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Equilibrio_Arranque_Progresion §11): `id` es `banquete`, `festival` o `juegos`.
+// La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.
 message FiestaEnCurso {
   string id = 1;
   int64 hasta_ms = 2;
