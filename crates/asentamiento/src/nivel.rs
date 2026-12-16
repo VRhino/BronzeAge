@@ -151,9 +151,9 @@ mod pruebas {
         assert_eq!([2, 3, 4, 5].map(|n| (r.requisitos[&n].pesants, r.requisitos[&n].artesanos)), [(400, 0), (1_000, 800), (2_000, 1_600), (4_000, 3_200)]);
         assert_eq!([1, 2, 3, 4, 5].map(|n| r.techo(n)), [600_000, 3_000_000, 12_000_000, 24_000_000, 40_000_000]);
         let a2 = &r.ascenso[&2];
-        // 10 minutos cada subida mientras duren las pruebas (2026-11-02, decisión del autor; antes 4.320, 10.080, 20.160 y 30.240).
-        assert_eq!((a2.obra_minutos, a2.costo.clone()), (10, vec![(Recurso::Madera, 600_000), (Recurso::Oro, 150_000), (Recurso::Piedra, 400_000)]));
-        assert_eq!([3, 4, 5].map(|n| r.ascenso[&n].obra_minutos), [10, 10, 10]);
+        // 30 min, 6 h, 24 h y 72 h (Equilibrio_Arranque_Progresion §3.5).
+        assert_eq!((a2.obra_minutos, a2.costo.clone()), (30, vec![(Recurso::Madera, 600_000), (Recurso::Oro, 150_000), (Recurso::Piedra, 400_000)]));
+        assert_eq!([3, 4, 5].map(|n| r.ascenso[&n].obra_minutos), [360, 1_440, 4_320]);
         // Economia_Construccion §11.2 (autor, 2026-11-11): la obra del nivel 5 pide además 1.000 de vino, de cerveza, de aceite de oliva y de aceite de sésamo.
         let a5 = &r.ascenso[&5].costo;
         for bien in [Recurso::Vino, Recurso::Cerveza, Recurso::Aceite, Recurso::AceiteSesamo] {

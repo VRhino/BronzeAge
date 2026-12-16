@@ -1453,6 +1453,9 @@ fn si_la_madre_es_conquistada_sus_avanzadas_pasan_con_ella_y_su_guarnicion_y_ele
     let cosas = e.n.cosas_en_el_espacio();
     // Los que están dentro (el héroe de la avanzada y quien fundó la plaza, que entró al fundarla) salen al mapa, cada uno con su columna.
     let dentro = e.n.estado().militar.heroes.values().filter(|h| h.heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32)).count();
+    if let Some(fin) = e.n.protegida_hasta(plaza) {
+        e.hasta(fin.max(e.n.ahora()));
+    }
     e.ok("beto", Comando::Atacar { heroe: beto, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
     tras_la_convocatoria(&mut e.n);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2);

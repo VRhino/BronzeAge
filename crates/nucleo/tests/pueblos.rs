@@ -416,16 +416,16 @@ fn los_materiales_se_entregan_en_el_sitio_con_una_columna_de_la_faccion_y_con_to
     let t = e.n.ahora();
     e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo: id });
     assert_eq!(e.n.suministro(col)[&Madera], 10_000);
-    assert_eq!(e.pueblo(id).estado, EstadoPueblo::EnObra { completa_en: t + 6 * HORA }, "la obra de una mina de cobre dura 6 h");
+    assert_eq!(e.pueblo(id).estado, EstadoPueblo::EnObra { completa_en: t + 20 * MIN }, "la obra de una mina de cobre dura 20 min");
     assert_eq!(e.rechazada("ana", Comando::EntregarMateriales { ejercito: col, pueblo: id }), rechazos::PUEBLO_NO_ESTA_PENDIENTE);
     assert_eq!((hechos(&e.n, "pueblo.materiales_entregados").len(), hechos(&e.n, "pueblo.obra_iniciada").len()), (4, 1));
     // Mientras se levanta no extrae ni tiene carro; acaba en el primer paso de minuto de la plaza que alcanza su hora (precisión de un minuto).
-    e.n.avanzar_hasta(t + 6 * HORA - 1);
+    e.n.avanzar_hasta(t + 20 * MIN - 1);
     assert!(!e.pueblo(id).activo());
-    e.n.avanzar_hasta(t + 6 * HORA + MIN);
+    e.n.avanzar_hasta(t + 20 * MIN + MIN);
     let fin = hechos(&e.n, "pueblo.completado");
     assert_eq!(fin.len(), 1);
-    assert!(fin[0].0 >= t + 6 * HORA && fin[0].0 < t + 6 * HORA + MIN, "acaba dentro del minuto de su hora");
+    assert!(fin[0].0 >= t + 20 * MIN && fin[0].0 < t + 20 * MIN + MIN, "acaba dentro del minuto de su hora");
     // Nace su carro de acarreo, parado en el pueblo, de la flota de la madre pero sin contar contra sus cupos.
     let carro = e.pueblo(id).carro.expect("nace con su carro");
     let c = e.n.caravana(carro).unwrap();
@@ -1150,11 +1150,11 @@ fn una_foto_a_mitad_de_obra_y_otra_con_el_carro_en_camino_recuperan_el_mismo_mun
             let col = e.llevar_materiales(id);
             e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo: id });
             if carro_en_camino {
-                e.avanzar(6 * HORA + MIN);
+                e.avanzar(21 * MIN);
                 let carro = hasta_que_el_carro_vaya_cargado(&mut e, id);
                 assert_eq!(e.n.caravana(carro).unwrap().estado, EstadoCaravana::EnTransito, "la foto pilla el viaje en mitad");
             } else {
-                e.avanzar(3 * HORA);
+                e.avanzar(10 * MIN);
                 assert!(matches!(e.pueblo(id).estado, EstadoPueblo::EnObra { .. }), "la foto pilla la obra en mitad");
             }
             e.n.foto_ahora();

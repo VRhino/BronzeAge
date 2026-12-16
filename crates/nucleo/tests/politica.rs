@@ -580,9 +580,9 @@ fn la_capital_es_la_mas_antigua_hasta_que_el_rey_designa_otra_con_palacio_y_solo
         }
     };
     let gf = asentamiento::Tipo::GranFundicion;
-    // El Palacio de B (nivel 2, y un Almacén para que quepan sus 600 de madera).
+    // El Palacio de B (nivel 3, y un Almacén para que quepan sus 600 de madera).
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: b, pausada: true });
-    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 2 });
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 3 });
     llenar(&mut e, b);
     e.ok("admin", Comando::AnadirEdificio { asentamiento: b, tipo: asentamiento::Tipo::Almacen });
     e.avanzar(7 * 60 * MS_POR_MINUTO);

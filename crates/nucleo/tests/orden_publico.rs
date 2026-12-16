@@ -964,3 +964,21 @@ fn la_proyeccion_enseña_la_plaza_tomada_a_un_extraño_sin_los_campos_propios_y_
     let (n0, _d0) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.tomada = None);
     assert!(vista::plaza_avistada(&n0, plaza).tomada.is_none() && interior::asentamiento(&n0, plaza).unwrap().tomada.is_none());
 }
+
+#[test]
+fn la_proyeccion_da_el_fin_del_empuje_de_fundacion_mientras_dura_y_nada_despues() {
+    use nucleo::proyeccion::{interior, propios};
+    let m = con_mundo!();
+    let (n, plaza, _) = plaza_sola(m);
+    let fundado = n.estado().asentamientos[&plaza].fundado_en;
+    let dentro = interior::asentamiento(&n, plaza).unwrap();
+    assert_eq!(dentro.empuje_hasta_ms, Some(fundado + 24 * 60 * MIN));
+    assert_eq!(propios::solo_lo_propio(&dentro).empuje_hasta_ms, dentro.empuje_hasta_ms, "la plaza propia lo recibe por FACCION");
+    // Una plaza fundada hace 25 horas ya no está en el empuje: ausente.
+    let (n2, _dir) = con(m, &n, |e| {
+        let a = e.asentamientos.get_mut(&plaza).unwrap();
+        a.fundado_en -= 25 * 60 * MIN;
+        a.economia.fundado_en -= 25 * 60 * MIN;
+    });
+    assert_eq!(interior::asentamiento(&n2, plaza).unwrap().empuje_hasta_ms, None);
+}

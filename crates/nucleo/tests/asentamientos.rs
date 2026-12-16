@@ -931,20 +931,20 @@ fn una_mejora_y_una_politica_acaban_en_su_milisegundo() {
     las_citas_cuadran(&n, id);
     assert_eq!(citas_de_la_plaza(&n, id), (vec![fin_mejora], vec![expira]));
 
-    // La política caduca antes (150 min) que la mejora (720, la del Granero).
-    n.avanzar_hasta(expira - 1);
-    assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
-    n.avanzar_hasta(expira);
-    assert!(n.economia(id).unwrap().politicas.activas().is_empty());
-    assert_eq!(eventos(&n, "politica.expirada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![expira]);
-    las_citas_cuadran(&n, id);
-
+    // La mejora (40 min, la del Granero) acaba antes que la política caduca (150 min).
     n.avanzar_hasta(fin_mejora - 1);
     assert_eq!(n.economia(id).unwrap().edificio(granja).unwrap().nivel_interno, 1);
     n.avanzar_hasta(fin_mejora);
     assert_eq!(n.economia(id).unwrap().edificio(granja).unwrap().nivel_interno, 2);
     assert_eq!(eventos(&n, "construccion.mejora_completada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![fin_mejora]);
     assert_eq!(n.economia(id).unwrap().edificios.iter().filter(|e| e.ocupa_cuadrilla()).count(), 0, "la cuadrilla queda libre");
+    las_citas_cuadran(&n, id);
+
+    n.avanzar_hasta(expira - 1);
+    assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
+    n.avanzar_hasta(expira);
+    assert!(n.economia(id).unwrap().politicas.activas().is_empty());
+    assert_eq!(eventos(&n, "politica.expirada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![expira]);
     las_citas_cuadran(&n, id);
 }
 

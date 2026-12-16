@@ -354,8 +354,8 @@ pub struct Asentamiento {
 }
 
 impl Asentamiento {
-    /// Estado inicial de una fundación (Economia_Construccion §3): Centro Urbano, tres Viviendas y una Granja ya activos, 20
-    /// pesants, los materiales iniciales en el almacén y todos los recursos con la capacidad de partida.
+    /// Estado inicial de una fundación (Economia_Construccion §3): Centro Urbano, las Viviendas iniciales y una Granja ya activos, los
+    /// pesants iniciales, los materiales iniciales en el almacén y todos los recursos con la capacidad de partida.
     pub fn fundar(r: &Reglas, fundado_en: Instante, materiales: &[(Recurso, Mil)], viviendas_iniciales: u32) -> Self {
         let mut almacen = Almacen::nuevo(r.capacidad_inicial);
         materiales.iter().for_each(|&(rec, n)| almacen.poner(rec, n));
@@ -497,7 +497,18 @@ impl Asentamiento {
             factor_nobleza: x.nobleza_extra,
             factor_recaudacion: por(self.politicas.factor(pol, "factorRecaudacion"), x.recaudacion_extra),
             suelo: 0,
+            empuje: false,
         }
+    }
+
+    /// Hasta cuándo dura el empuje de fundación (Equilibrio_Arranque_Progresion §4): los pesants crecen más deprisa y los impuestos se cobran enteros.
+    pub fn empuje_hasta(&self, r: &Reglas) -> Instante {
+        self.fundado_en + r.poblacion.duracion_empuje
+    }
+
+    /// ¿Está la plaza en el empuje de fundación en el instante `t`?
+    pub fn en_empuje(&self, r: &Reglas, t: Instante) -> bool {
+        t < self.empuje_hasta(r)
     }
 
     /// Reserva mínima de construcción (§6.3): lo que el mantenimiento y la comida van a cobrar en los próximos minutos (la comida, [`con_lo_comido`]; la de la guarnición
@@ -576,7 +587,7 @@ impl Asentamiento {
         }
 
         // 2. Comida y hambre, crecimiento y recaudación.
-        let entorno = self.entorno_poblacion(r, x);
+        let entorno = Entorno { empuje: self.en_empuje(r, t), ..self.entorno_poblacion(r, x) };
         let mut sucesos = vec![];
         x.nutrido = self.poblacion.nutrir(&r.poblacion, &entorno, &self.consumo_pausado, &mut self.almacen, &mut sucesos);
         self.poblacion.crecer(&r.poblacion, &entorno, x.nutrido.modificadores, &mut sucesos);

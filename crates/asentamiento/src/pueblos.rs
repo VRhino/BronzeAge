@@ -975,8 +975,8 @@ mod pruebas {
         let factor = a.politicas.factor(&r.politicas, "factorTiempoConstruccion");
         assert!(factor < crate::datos::UNO, "la Vía Rápida acorta");
         a.entregar_a_pueblo(1_000, &r, 1, &[(Recurso::Madera, 500_000), (Recurso::Oro, 12_000)], &mut vec![]).unwrap();
-        let fin = 1_000 + crate::obras::minutos(360, factor) * MS_POR_MINUTO;
-        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "las 6 h de la mina de cobre, por el factor");
+        let fin = 1_000 + crate::obras::minutos(20, factor) * MS_POR_MINUTO;
+        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "los 20 min de la mina de cobre, por el factor");
     }
 
     #[test]
@@ -993,8 +993,8 @@ mod pruebas {
         assert_eq!(a.entregar_a_pueblo(1_000, &r, 1, &[(Recurso::Piedra, 5)], &mut ev), Err(ErrorPueblo::NadaQueEntregar));
         let t = a.entregar_a_pueblo(2_000, &r, 1, &[(Recurso::Madera, 500_000), (Recurso::Oro, 12_000)], &mut ev).unwrap();
         assert_eq!(t, vec![(Recurso::Madera, 40_000), (Recurso::Oro, 12_000)]);
-        let fin = 2_000 + 360 * MS_POR_MINUTO;
-        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "6 h de obra de mina de cobre");
+        let fin = 2_000 + 20 * MS_POR_MINUTO;
+        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "20 min de obra de mina de cobre");
         assert_eq!(Asentamiento::costo_de_obra(&r, a.pueblo(1).unwrap(), &carro()), vec![(Recurso::Madera, 100_000), (Recurso::Oro, 12_000)], "en obra, lo pedido sale de las reglas");
         assert!(ev.contains(&Evento::PuebloObraIniciada { id: 1, completa_en: fin }));
         assert_eq!(a.entregar_a_pueblo(3_000, &r, 1, &[(Recurso::Madera, 1)], &mut ev), Err(ErrorPueblo::NoEstaPendiente));
@@ -1313,8 +1313,8 @@ mod pruebas {
         let mut ev = vec![];
         assert_eq!(a.mejorar_pueblo(&r, 1, &mut ev), Err(ErrorPueblo::NoEstaActivo));
         a.entregar_a_pueblo(0, &r, 1, &[(Recurso::Madera, 100_000), (Recurso::Oro, 12_000)], &mut ev).unwrap();
-        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: 240 * MS_POR_MINUTO }, "4 h la del nivel 1");
-        a.completar_pueblos(240 * MS_POR_MINUTO, &r, &mut ev);
+        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: 30 * MS_POR_MINUTO }, "30 min la del nivel 1");
+        a.completar_pueblos(30 * MS_POR_MINUTO, &r, &mut ev);
         assert!(a.pueblo(1).unwrap().activo());
         ev.clear();
         a.mejorar_pueblo(&r, 1, &mut ev).unwrap();
@@ -1324,11 +1324,11 @@ mod pruebas {
         assert!(a.pueblo(1).unwrap().activo(), "sigue activa mientras espera los materiales");
         let t = 1_000 * MS_POR_MINUTO;
         a.entregar_a_pueblo(t, &r, 1, &[(Recurso::Madera, 180_000), (Recurso::Piedra, 60_000)], &mut ev).unwrap();
-        assert_eq!(a.pueblo(1).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 120 * MS_POR_MINUTO }));
+        assert_eq!(a.pueblo(1).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 60 * MS_POR_MINUTO }));
         assert_eq!(Asentamiento::costo_de_obra(&r, a.pueblo(1).unwrap(), &carro()), vec![(Recurso::Madera, 180_000), (Recurso::Piedra, 60_000)], "la del nivel 2");
-        a.completar_pueblos(t + 119 * MS_POR_MINUTO, &r, &mut ev);
+        a.completar_pueblos(t + 59 * MS_POR_MINUTO, &r, &mut ev);
         assert_eq!(a.pueblo(1).unwrap().nivel, 1);
-        a.completar_pueblos(t + 120 * MS_POR_MINUTO, &r, &mut ev);
+        a.completar_pueblos(t + 60 * MS_POR_MINUTO, &r, &mut ev);
         let p = a.pueblo(1).unwrap();
         assert_eq!((p.nivel, p.mejora.clone()), (2, None));
         assert!(ev.contains(&Evento::AldeaSubio { id: 1, nivel: 2 }));
@@ -1365,8 +1365,8 @@ mod pruebas {
         assert_eq!(saca(&mut m), 10_000, "mientras espera los materiales sigue con su nivel");
         let t = 1_000 * MS_POR_MINUTO;
         m.entregar_a_pueblo(t, &r, 2, &[(Recurso::Madera, 180_000), (Recurso::Piedra, 60_000)], &mut ev).unwrap();
-        assert_eq!(m.pueblo(2).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 120 * MS_POR_MINUTO }), "2 h, no las 8 de la obra de la mina");
-        m.completar_pueblos(t + 120 * MS_POR_MINUTO, &r, &mut ev);
+        assert_eq!(m.pueblo(2).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 60 * MS_POR_MINUTO }), "1 h, no los 20 min de la obra de la mina");
+        m.completar_pueblos(t + 60 * MS_POR_MINUTO, &r, &mut ev);
         assert!(ev.contains(&Evento::ExtractorSubio { id: 2, nivel: 2 }));
         assert_eq!((saca(&mut m), m.trabajadores_de_pueblos(&r)), (20_000, 16_000), "nivel 2: 20 por minuto, 16 trabajadores");
         assert_eq!(m.mejorar_pueblo(&r, 2, &mut ev), Err(ErrorPueblo::NivelInsuficiente), "el nivel 3 pide una madre de nivel 3");
@@ -1375,7 +1375,7 @@ mod pruebas {
         m.mejorar_pueblo(&r, 2, &mut ev).unwrap();
         assert_eq!(m.pueblo(2).unwrap().falta(), vec![(Recurso::Madera, 360_000), (Recurso::Piedra, 120_000)]);
         m.entregar_a_pueblo(t, &r, 2, &[(Recurso::Madera, 360_000), (Recurso::Piedra, 120_000)], &mut ev).unwrap();
-        m.completar_pueblos(t + 120 * MS_POR_MINUTO, &r, &mut ev);
+        m.completar_pueblos(t + 180 * MS_POR_MINUTO, &r, &mut ev);
         assert_eq!((saca(&mut m), m.trabajadores_de_pueblos(&r)), (30_000, 24_000), "nivel 3: 30 por minuto, 24 trabajadores");
         assert_eq!(r.pueblos.cupo_de_guarnicion(m.pueblo(2).unwrap().nivel), 60, "la guarnición de jugadores crece como en la aldea");
         m.nivel = 5;

@@ -643,7 +643,7 @@ fn a8_completar_una_avanzada() {
 fn a10_tener_nobles() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let a = x.plaza_quieta(m, 2);
+    let a = x.plaza_quieta(m, 3);
     x.levantar(a, Tipo::Almacen);
     let d = Dueno::Asentamiento(a);
     x.cumple(d, "A10", |x| {
@@ -860,7 +860,7 @@ fn f11_conquistar_una_plaza() {
 fn f12_empezar_una_epica() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let a = x.plaza_quieta(m, 2);
+    let a = x.plaza_quieta(m, 3);
     let rey = x.rey("ana");
     x.levantar(a, Tipo::Almacen);
     x.levantar(a, Tipo::Palacio);

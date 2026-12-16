@@ -374,9 +374,13 @@ fn cada_celda_se_levanta_en_su_cita_exacta_y_cobra_su_clase_hasta_cerrar_el_anil
 #[test]
 fn sin_materiales_no_avanza_ni_programa_nada_y_el_paso_de_minuto_reintenta() {
     let m = con_mundo!();
-    // La partida trae 50 de madera y 20 de piedra: no alcanza ni para la puerta (80 de madera), y todavía hay que dejar la reserva del mantenimiento.
+    // La partida trae 150 de madera y 60 de piedra: dos Almacenes (50 cada uno) la dejan sin lo que pide la puerta (80 de madera), y todavía hay que dejar la reserva del mantenimiento.
     let mut e = escenario(m, 7, None);
     e.nivel(2);
+    let a = e.a;
+    for _ in 0..2 {
+        e.ok("ana", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::Almacen });
+    }
     e.hasta(30_000);
     let r = e.comprometer(1);
     assert!(r.aceptada(), "comprometer no cobra: {r:?}");

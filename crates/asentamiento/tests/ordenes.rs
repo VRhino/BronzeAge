@@ -111,7 +111,7 @@ fn la_cola_manual_paga_al_encolar_respeta_los_topes_y_se_reembolsa_entera_al_qui
     assert_eq!(a.almacen.cantidad(Recurso::Madera), antes - 10_000, "paga los 10 de madera al encolar");
     assert_eq!(a.edificio(id).unwrap().prioridad, 900, "banda «manual»");
     assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::CentroUrbano, &mut vec![]), Err(ErrorObra::TipoNoManual));
-    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Palacio, &mut vec![]), Err(ErrorObra::NivelInsuficiente), "el Palacio pide nivel 2");
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Palacio, &mut vec![]), Err(ErrorObra::NivelInsuficiente), "el Palacio pide nivel 3");
     assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Maravilla, &mut vec![]), Err(ErrorObra::PrestigioInsuficiente), "la Maravilla pide el umbral de prestigio de la Facción, no una Era");
     a.quitar_de_cola(&r, id).unwrap();
     assert_eq!(a.almacen.cantidad(Recurso::Madera), antes, "se devuelve el coste completo");
@@ -193,6 +193,87 @@ fn los_tipos_unicos_y_los_topes_de_nivel_se_hacen_cumplir() {
         a.edificios.iter_mut().find(|e| e.id == id).unwrap().estado = Estado::EnConstruccion; // libera el cupo de la cola
     }
     assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Fundicion, &mut vec![]), Err(ErrorObra::TopeTransformacion));
+}
+
+#[test]
+fn en_la_plaza_1_se_encargan_barracon_galeria_armeria_y_fundicion_con_tope_de_dos_talleres_y_el_palacio_pide_la_3() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    let mut x = exterior!(&r, s, w);
+    let encargar = |a: &mut Asentamiento, x: &mut Exterior, tipo| {
+        let id = a.anadir_manual(0, &r, x, tipo, &mut vec![])?;
+        a.edificios.iter_mut().find(|e| e.id == id).unwrap().estado = Estado::EnConstruccion; // libera el cupo de la cola
+        Ok::<u32, ErrorObra>(id)
+    };
+    assert_eq!(a.nivel_actual(), 1);
+    assert!(encargar(&mut a, &mut x, Tipo::Barracon).is_ok() && encargar(&mut a, &mut x, Tipo::GaleriaDeTiro).is_ok());
+    for taller in [Tipo::Armeria, Tipo::Fundicion] {
+        assert!(encargar(&mut a, &mut x, taller).is_ok() && encargar(&mut a, &mut x, taller).is_ok(), "{taller:?}: dos en la plaza 1");
+        assert_eq!(encargar(&mut a, &mut x, taller), Err(ErrorObra::TopeTransformacion), "{taller:?}: la tercera, no");
+    }
+    assert_eq!(encargar(&mut a, &mut x, Tipo::Curtiduria), Err(ErrorObra::NivelInsuficiente), "la Curtiduría sigue en la plaza 2");
+    assert_eq!(r.catalogo.tipo(Tipo::Caballerizas).nivel_construccion, 2, "las Caballerizas se quedan en la plaza 2");
+    a.medidor.nivel_actual = 2;
+    assert_eq!(encargar(&mut a, &mut x, Tipo::Palacio), Err(ErrorObra::NivelInsuficiente), "el Palacio, no en la plaza 2");
+    a.medidor.nivel_actual = 3;
+    assert!(encargar(&mut a, &mut x, Tipo::Palacio).is_ok(), "sí en la 3");
+}
+
+#[test]
+fn la_auto_construccion_no_levanta_talleres_en_la_plaza_1_y_si_en_la_2() {
+    let r = Reglas::cargar();
+    for (nivel, talleres) in [(1, false), (2, true)] {
+        let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+        (a.nivel, a.medidor.nivel_actual) = (nivel, nivel);
+        let mut x = exterior!(&r, s, w);
+        a.avanzar_hasta(60 * MS_POR_MINUTO, &mut x);
+        let hechos = [Tipo::Curtiduria, Tipo::Armeria, Tipo::Fundicion].iter().any(|&t| a.edificios.en_cualquier_estado(t) > 0);
+        assert_eq!(hechos, talleres, "plaza {nivel}");
+    }
+}
+
+#[test]
+fn las_obras_nuevas_tardan_lo_de_cada_tramo_de_plaza() {
+    let r = Reglas::cargar();
+    let (obra, mejora) = (|t| r.catalogo.tipo(t).tiempo_minutos, |t, n| r.catalogo.tipo(t).nivel(n).and_then(|n| n.obra_minutos));
+    // Plaza 1, 2, 3 y 4: construir (barracón, taberna, palacio, gran fundición) y mejorar (palacio a 2 en la plaza 3 y a 3 en la 4).
+    assert_eq!([Tipo::Barracon, Tipo::Taberna, Tipo::Palacio, Tipo::GranFundicion].map(obra), [20, 30, 480, 1440]);
+    assert_eq!([mejora(Tipo::Barracon, 2), mejora(Tipo::Barracon, 3), mejora(Tipo::Palacio, 2), mejora(Tipo::Palacio, 3)], [Some(120), Some(360), Some(8640), Some(17280)]);
+    assert_eq!([mejora(Tipo::Granero, 2), mejora(Tipo::Granero, 3), mejora(Tipo::Granero, 4), mejora(Tipo::Fundicion, 3)], [Some(40), Some(80), Some(160), Some(1440)]);
+    assert_eq!([2, 3, 4, 5].map(|n| r.nivel.ascenso[&n].obra_minutos), [30, 360, 1440, 4320], "ascenso: 30 min, 6 h, 24 h y 72 h");
+    // Pueblos y aldeas: extractor y aldea a nivel 1, y los niveles 2 y 3 de ambos.
+    assert_eq!(obra(Tipo::MinaCobre), 20);
+    let p = &r.pueblos;
+    assert_eq!((p.aldea.niveles[&1].obra_minutos, p.aldea.niveles[&2].obra_minutos, p.aldea.niveles[&3].obra_minutos), (30, 60, 180));
+    assert_eq!((p.extractor.niveles[&2].obra_minutos, p.extractor.niveles[&3].obra_minutos), (60, 180));
+}
+
+#[test]
+fn la_fundacion_trae_60_campesinos_6_viviendas_150_de_madera_y_60_de_piedra() {
+    let r = Reglas::cargar();
+    let a = Asentamiento::fundar(&r, 0, &r.materiales_iniciales, r.viviendas_iniciales);
+    assert_eq!((a.poblacion.pesants, a.edificios.en_cualquier_estado(Tipo::Vivienda)), (60, 6));
+    assert_eq!((a.almacen.cantidad(Recurso::Madera), a.almacen.cantidad(Recurso::Piedra), a.almacen.cantidad(Recurso::Oro)), (150_000, 60_000, 100_000));
+}
+
+#[test]
+fn el_empuje_de_fundacion_dura_24_horas_desde_fundado_en_y_acelera_el_crecimiento() {
+    let r = Reglas::cargar();
+    let fundado = 5 * MS_POR_MINUTO;
+    let (mut con, mut sin) = (Asentamiento::fundar(&r, fundado, &r.materiales_iniciales, r.viviendas_iniciales), Asentamiento::fundar(&r, fundado, &r.materiales_iniciales, r.viviendas_iniciales));
+    let fin = fundado + 24 * 60 * MS_POR_MINUTO;
+    assert_eq!((con.empuje_hasta(&r), con.en_empuje(&r, fundado), con.en_empuje(&r, fin - 1), con.en_empuje(&r, fin)), (fin, true, true, false));
+    // Un minuto dentro del empuje frente a uno de la misma plaza fuera de él: crece más deprisa dentro.
+    let (mut s1, mut w1, mut s2, mut w2) = (SitiosLibres, SinMundo, SitiosLibres, SinMundo);
+    con.auto_pausada = true;
+    sin.auto_pausada = true;
+    sin.fundado_en = fundado - 24 * 60 * MS_POR_MINUTO;
+    let (mut x1, mut x2) = (exterior!(&r, s1, w1), exterior!(&r, s2, w2));
+    for m in 1..=30 {
+        con.avanzar_hasta(fundado + m * MS_POR_MINUTO, &mut x1);
+        sin.avanzar_hasta(fundado + m * MS_POR_MINUTO, &mut x2);
+    }
+    assert!(con.poblacion.pesants > sin.poblacion.pesants, "con empuje {} frente a sin él {}", con.poblacion.pesants, sin.poblacion.pesants);
 }
 
 #[test]
@@ -442,7 +523,7 @@ fn la_politica_alimentaria_se_cambia_con_enfriamiento_de_24_horas_sin_salida_de_
 fn la_politica_alimentaria_de_la_plaza_fija_su_racion() {
     let r = Reglas::cargar();
     let mut a = Asentamiento::fundar(&r, 0, &[(Recurso::Trigo, 100_000)], 3);
-    let n = asentamiento::datos::por(20_000, r.poblacion.consumo_por_habitante);
+    let n = asentamiento::datos::por(60_000, r.poblacion.consumo_por_habitante);
     assert_eq!(a.comida_de_poblacion(&r), vec![(Recurso::Trigo, n)]);
     a.elegir_politica_alimentaria(&r, 0, Racionamiento).unwrap();
     let t = a.comida_de_poblacion(&r)[0].1;

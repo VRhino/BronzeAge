@@ -1192,11 +1192,11 @@ fn el_oro_se_conserva_lo_que_paga_la_plaza_es_lo_que_cobra_la_caravana_y_la_comi
     acuerdo(&mut e);
     e.dar(a, Cobre, 300_000);
     e.dar(c, Madera, 50_000);
-    let compra_cobre = orden(&mut e, c, false, Cobre, 200_000, 2 * PUNTO);
+    let compra_cobre = orden(&mut e, c, false, Cobre, 120_000, 2 * PUNTO);
     orden(&mut e, c, true, Madera, 50_000, PUNTO);
     let car = e.caravana(a, 1);
     let en_destino = Parada { dejar: vec![vende(Cobre, None, PUNTO)], recoger: vec![compra(Madera, 50_000, 2 * PUNTO)], ..Parada::default() };
-    e.admin(encargar(car, c, Modo::Envio, None, parada(&[(Cobre, 200_000)], &[Madera, Oro]), en_destino));
+    e.admin(encargar(car, c, Modo::Envio, None, parada(&[(Cobre, 120_000)], &[Madera, Oro]), en_destino));
     e.avanzar_hasta(e.encargo(car).fin_paso.unwrap());
     let llegada = e.fin_del_plan(car);
     e.avanzar_hasta(llegada - 1);
