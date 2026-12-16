@@ -1548,14 +1548,12 @@ impl Nucleo {
         let contra_bandidos = saqueo || matches!(b.ticket.contexto, Contexto::CampamentoBandidos { .. });
         let solo_xp = paga_solo_experiencia(&b.ticket.contexto);
         let participo = |h: u64| res.por_heroe.iter().any(|x| x.heroe == h && x.participo);
-        // Los de su bando que combatieron: de ellos cuenta el bono de grupo (`GRUPO.bonoExperienciaPorCompanero`), con el grupo de ahora.
-        let del_bando = |n: &Nucleo, h: u64| -> Vec<u64> { b.lado_de(h).map(|l| n.participantes_del_lado(&b, l).iter().map(|q| q.heroe).filter(|&q| participo(q)).collect()).unwrap_or_default() };
         for e in &efectos.escuadras {
             let ganada = xp(e.victoria);
             if let Some(mut s) = self.escuadra(e.escuadra).map(|(_, s)| s.clone()) {
                 let (antes, xp_antes) = (s.cantidad, s.experiencia);
                 s.cantidad = e.cantidad;
-                let con_grupo = self.con_bono_de_grupo(ganada, s.heroe, &del_bando(self, s.heroe));
+                let con_grupo = self.con_bono_de_grupo(ganada, s.heroe);
                 self.experiencia_de_escuadra(t, &mut s, con_grupo);
                 // Una salida anticipada (`victoria` ausente) no es haber combatido hasta el final: no avisa.
                 if let Some(gana) = e.victoria {
@@ -1578,7 +1576,7 @@ impl Nucleo {
             }
         }
         for e in &efectos.heroes {
-            self.experiencia_de_heroe(t, e.heroe, self.con_bono_de_grupo(xp(e.victoria), e.heroe, &del_bando(self, e.heroe)));
+            self.experiencia_de_heroe(t, e.heroe, self.con_bono_de_grupo(xp(e.victoria), e.heroe));
             if let Some(gana) = e.victoria.filter(|_| !contra_bandidos && !solo_xp) {
                 self.botin_de_objetos(t, e.heroe, Fuente::Unity { gana });
             }

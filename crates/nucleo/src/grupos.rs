@@ -16,7 +16,7 @@ pub struct Reglas {
     pub maximo: usize,
     /// Lo que viven una invitación y una solicitud, en ms (`invitacionSegundos`).
     pub invitacion: Instante,
-    /// Lo que suma la experiencia de combate por cada compañero de grupo en el mismo bando, en ppm (`bonoExperienciaPorCompanero`, en milésimas).
+    /// Lo que suma la experiencia de combate a quien está en un grupo, sea cual sea su tamaño, en ppm (`bonoExperiencia`, en milésimas).
     pub bono_experiencia: i64,
 }
 
@@ -24,7 +24,7 @@ impl Reglas {
     pub fn cargar() -> Self {
         let v = asentamiento::datos::bloque_de(DOC_GRUPOS, "GRUPO").unwrap_or_else(|e| panic!("{e}"));
         let campo = |c: &str| v.get(c).and_then(|x| x.as_u64()).unwrap_or_else(|| panic!("bloque GRUPO: falta `{c}`"));
-        Self { maximo: campo("maximo") as usize, invitacion: campo("invitacionSegundos") as Instante * 1_000, bono_experiencia: campo("bonoExperienciaPorCompanero") as i64 * 1_000 }
+        Self { maximo: campo("maximo") as usize, invitacion: campo("invitacionSegundos") as Instante * 1_000, bono_experiencia: campo("bonoExperiencia") as i64 * 1_000 }
     }
 }
 

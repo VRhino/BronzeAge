@@ -497,3 +497,30 @@ async fn el_chat_por_el_servidor() {
     }
     assert_eq!(nucleo.ordenes_recibidas(), 1, "el chat no gastó la ráfaga de órdenes (era de una)");
 }
+
+/// Una ráfaga de `Hablar` por encima del tope de la sesión (20 de golpe): lo que pasa de él se tira antes de la centralita, aunque la centralita no tenga límites.
+#[tokio::test]
+async fn la_sesion_tira_el_chat_que_pasa_de_su_tope_antes_de_la_centralita() {
+    let reloj = RelojCompartido::nuevo(1_000_000);
+    let nucleo = NucleoFalso::arrancar(reloj.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let centralita = Centralita::arrancar(LimitesChat::default());
+    let config = Config { centralita: Some(centralita.clone()), ..Config::default() };
+    let srv = servir(listener, nucleo.comandos.clone(), AutenticadorDePrueba, reloj, config).await;
+    let id = |b: &contrato::v1::Bienvenida| b.sesion_id.trim_start_matches('s').parse::<u64>().unwrap();
+    let (mut ana, ba) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
+    let (mut beto, bb) = ClientePrueba::entrar(srv.direccion, hola("ok:beto", TipoCliente::ClienteUnity)).await;
+    centralita.ficha(id(&ba), Some(ficha(1, "Ana", Lugar::Region(3))));
+    centralita.ficha(id(&bb), Some(ficha(2, "Beto", Lugar::Region(3))));
+    for _ in 0..40 {
+        ana.enviar(contrato::v1::mensaje_de_cliente::Cuerpo::Hablar(hablar(CanalChat::CanalRegion, "hola"))).await;
+    }
+    let mut dichos = 0;
+    while let Ok(m) = tokio::time::timeout(std::time::Duration::from_millis(300), beto.esperar()).await {
+        if let Some(ms::Cuerpo::Dicho(_)) = m.cuerpo {
+            dichos += 1;
+        }
+    }
+    // 20 de la ráfaga y, como mucho, alguno que rellenó el cubo mientras llegaban.
+    assert!((20..=22).contains(&dichos), "{dichos}");
+}

@@ -45,14 +45,14 @@ impl Nucleo {
         }
     }
 
-    /// Hace amigos a `a` y a `b`, si ninguno está en el tope.
+    /// Hace amigos a `a` y a `b`, si ninguno está en el tope, y quita las solicitudes entre los dos en los dos sentidos.
     fn hacer_amigos(&mut self, a: u64, b: u64) -> Result<(), Respuesta> {
         let tope = self.estado.reglas.economia.social.max_amigos;
         if [a, b].iter().any(|h| self.estado.social.get(h).is_some_and(|r| r.amigos.len() >= tope)) {
             return Err(Respuesta::rechazo(rechazos::SOCIAL_TOPE_AMIGOS, format!("uno de los dos ya tiene {tope} amigos"), self.estado.version));
         }
-        self.cambiar_relaciones(a, |r| r.amigos.insert(b));
-        self.cambiar_relaciones(b, |r| r.amigos.insert(a));
+        self.cambiar_relaciones(a, |r| r.amigos.insert(b) | r.enviadas.remove(&b) | r.recibidas.remove(&b));
+        self.cambiar_relaciones(b, |r| r.amigos.insert(a) | r.enviadas.remove(&a) | r.recibidas.remove(&a));
         Ok(())
     }
 
@@ -81,8 +81,6 @@ impl Nucleo {
                 }
                 if tuyas.recibidas.contains(&b) {
                     self.hacer_amigos(a, b)?;
-                    self.cambiar_relaciones(a, |r| r.recibidas.remove(&b));
-                    self.cambiar_relaciones(b, |r| r.enviadas.remove(&a));
                     return Ok(true);
                 }
                 if !tuyas.enviadas.contains(&b) && tuyas.enviadas.len() >= reglas.max_solicitudes {

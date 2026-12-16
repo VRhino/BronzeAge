@@ -197,6 +197,22 @@ fn quien_te_bloquea_no_recibe_tu_solicitud_y_no_lo_notas() {
     assert_eq!(rel(&n, cai).recibidas, conj([beto, ana]));
 }
 
+/// Ana pide a Cai, que la tiene bloqueada (no le llega); Cai desbloquea y le pide él; Ana acepta: no queda colgada la que Ana mandó.
+#[test]
+fn hacerse_amigos_quita_las_solicitudes_en_los_dos_sentidos() {
+    let m = con_mundo!();
+    let E { mut n, ana, cai, .. } = E::nuevo(m);
+    mc::ok(&mut n, "cai", Comando::Bloquear { heroe: cai, nombre: "Ana".into() });
+    mc::ok(&mut n, "ana", pedir(ana, "Cai"));
+    mc::ok(&mut n, "cai", Comando::Desbloquear { heroe: cai, otro: ana });
+    mc::ok(&mut n, "cai", pedir(cai, "Ana"));
+    mc::ok(&mut n, "ana", responder(ana, cai, true));
+    for (h, otro) in [(ana, cai), (cai, ana)] {
+        let r = rel(&n, h);
+        assert_eq!((r.amigos, r.enviadas, r.recibidas), (conj([otro]), conj([]), conj([])), "{h}");
+    }
+}
+
 #[test]
 fn bloquea_vale_en_los_dos_sentidos() {
     let m = con_mundo!();

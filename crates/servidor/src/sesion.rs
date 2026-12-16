@@ -451,6 +451,8 @@ async fn bucle<A: Autenticador>(
     let mut parada = ctx.parada.clone();
     let mut pendientes: u32 = 0;
     let mut cubo = Cubo::nuevo(&ctx.config, abierta.rol);
+    // El chat tiene su propio ritmo en la centralita, por héroe; este, por sesión y antes de la cola, solo impide llenar la cola de la centralita: lo que pase de él se tira sin contestar.
+    let mut cubo_chat = Cubo::con(CHAT_RAFAGA_SESION, CHAT_POR_S_SESION);
     // Freno de la vista: `vista_libre` es el instante desde el que puede pasar otra al núcleo; una que llega antes se guarda en `vista_pendiente` (pisando la anterior) y sale al cumplirse el plazo.
     let mut vista_libre = Instant::now();
     let mut vista_pendiente: Option<CambiarVista> = None;
@@ -577,13 +579,13 @@ async fn bucle<A: Autenticador>(
                     }
                     // El chat no es una orden: va a la centralita (si hay) sin gastar el tope de órdenes ni pasar por el núcleo.
                     Some(mc::Cuerpo::Hablar(hablar)) => {
-                        if let Some(c) = &ctx.config.centralita {
+                        if let Some(c) = ctx.config.centralita.as_ref().filter(|_| cubo_chat.gastar()) {
                             c.hablar(id, hablar);
                         }
                         continue;
                     }
                     Some(mc::Cuerpo::PedirFicha(pedir)) => {
-                        if let Some(c) = &ctx.config.centralita {
+                        if let Some(c) = ctx.config.centralita.as_ref().filter(|_| cubo_chat.gastar()) {
                             c.pedir_ficha(id, pedir.heroe_id);
                         }
                         continue;
@@ -625,6 +627,10 @@ pub(crate) struct Cubo {
     por_s: f64,
     desde: Instant,
 }
+
+/// Lo que una sesión puede mandar a la centralita (`Hablar` y `PedirFicha`), muy por encima del ritmo del chat: es un tope de la cola, no una regla.
+const CHAT_RAFAGA_SESION: f64 = 20.0;
+const CHAT_POR_S_SESION: f64 = 10.0;
 
 impl Cubo {
     fn nuevo(config: &Config, rol: TipoCliente) -> Cubo {

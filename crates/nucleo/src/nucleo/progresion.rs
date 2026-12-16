@@ -62,14 +62,14 @@ impl Nucleo {
         for b in bajas {
             if let Some(e) = escuadras.iter_mut().find(|e| e.id == b.escuadra) {
                 let antes = e.experiencia;
-                self.experiencia_de_escuadra(t, e, self.con_bono_de_grupo(b.experiencia, e.heroe, heroes));
+                self.experiencia_de_escuadra(t, e, self.con_bono_de_grupo(b.experiencia, e.heroe));
                 self.avisar_cedida_que_combate(t, e, victoria, b.antes - e.cantidad, e.experiencia - antes, 0);
             }
         }
         let p = &self.estado.reglas.economia.combate.poder;
         let ganada = if victoria { p.xp_victoria } else { p.xp_derrota };
         for &h in heroes {
-            self.experiencia_de_heroe(t, h, self.con_bono_de_grupo(ganada, h, heroes));
+            self.experiencia_de_heroe(t, h, self.con_bono_de_grupo(ganada, h));
         }
     }
 
@@ -177,7 +177,7 @@ mod pruebas {
     }
 
     #[test]
-    fn cada_companero_de_grupo_en_el_mismo_bando_suma_un_10_por_ciento_al_heroe_y_a_sus_escuadras() {
+    fn estar_en_un_grupo_suma_un_10_por_ciento_fijo_al_heroe_y_a_sus_escuadras() {
         let mut n = nucleo_con_heroe();
         let mr = n.estado.reglas.economia.militar.clone();
         for h in 11..=16 {
@@ -197,10 +197,10 @@ mod pruebas {
         let todos = [11, 12, 13, 14, 15, 16];
         assert_eq!(gana(&mut n, &todos), (vec![1_000; 6], 1_000), "sin grupo, 1 punto como siempre");
         grupo(&mut n, &[11, 12]);
-        assert_eq!(gana(&mut n, &todos), (vec![1_100, 1_100, 1_000, 1_000, 1_000, 1_000], 1_100), "un compañero: +10 % al héroe y a su escuadra");
-        assert_eq!(gana(&mut n, &[11, 13, 16]).0, vec![1_000; 3], "un compañero que no está en el bando no cuenta");
+        assert_eq!(gana(&mut n, &todos), (vec![1_100, 1_100, 1_000, 1_000, 1_000, 1_000], 1_100), "en grupo: +10 % al héroe y a su escuadra");
+        assert_eq!(gana(&mut n, &[11, 13, 16]).0, vec![1_100, 1_000, 1_000], "también sin el compañero en la batalla");
         grupo(&mut n, &[11, 12, 13, 14, 15]);
-        assert_eq!(gana(&mut n, &todos), (vec![1_400, 1_400, 1_400, 1_400, 1_400, 1_000], 1_400), "cuatro compañeros: +40 %; el sexto, sin grupo, no cambia");
+        assert_eq!(gana(&mut n, &todos), (vec![1_100, 1_100, 1_100, 1_100, 1_100, 1_000], 1_100), "con cinco sigue en +10 %; el sexto, sin grupo, no cambia");
     }
 
     #[test]

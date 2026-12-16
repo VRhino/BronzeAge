@@ -84,7 +84,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | Código | Constante | Qué dice |
 |---|---|---|
 | `grupo.no_conectado` | `GRUPO_NO_CONECTADO` | El héroe de ese nombre no está en el mundo, no existe o te ha bloqueado: el mismo texto para los tres, sin decir cuál. |
-| `grupo.bloqueado` | `GRUPO_BLOQUEADO` | Un bloqueo entre los dos: con el mismo texto que `grupo.no_conectado`, para que no se sepa quién bloqueó a quién. |
 | `grupo.es_bot` | `GRUPO_ES_BOT` | Los bots no entran en grupos ni los forman. |
 | `grupo.lleno` | `GRUPO_LLENO` | El grupo ya tiene `GRUPO.maximo` miembros. |
 | `grupo.ya_en_grupo` | `GRUPO_YA_EN_GRUPO` | El héroe (o quien invitas) ya está en un grupo. |

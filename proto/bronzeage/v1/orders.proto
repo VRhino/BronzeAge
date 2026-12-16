@@ -110,7 +110,7 @@ message OrdenCelebrarFiesta {
   string fiesta = 2;  // banquete | festival | juegos
 }
 
-// El grupo (Grupos_Y_Chat §3). El actor es el héroe de la cuenta. Rechazos: `grupo.lleno`, `grupo.ya_en_grupo`, `grupo.no_eres_jefe`, `grupo.no_conectado`, `grupo.invitacion_caducada`, `grupo.es_bot`, `grupo.no_en_grupo`, `grupo.bloqueado` (con el texto de `grupo.no_conectado`), `grupo.companero_enfrente` (al aceptar).
+// El grupo (Grupos_Y_Chat §3). El actor es el héroe de la cuenta. Rechazos: `grupo.lleno`, `grupo.ya_en_grupo`, `grupo.no_eres_jefe`, `grupo.no_conectado` (también si hay un bloqueo entre los dos, sin decirlo), `grupo.invitacion_caducada`, `grupo.es_bot`, `grupo.no_en_grupo`, `grupo.companero_enfrente` (al aceptar).
 // Invita, por su nombre, a un héroe que está en el mundo: el jefe de su grupo o, si no tiene, cualquiera (el grupo nace cuando el invitado acepta). Caduca a los 60 s.
 message OrdenInvitarAGrupo {
   string nombre = 1;

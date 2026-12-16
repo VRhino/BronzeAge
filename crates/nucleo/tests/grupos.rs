@@ -405,23 +405,23 @@ fn invitar_a_quien_te_bloquea_y_pedir_entrar_donde_te_bloquea_el_jefe_dicen_lo_m
     let ausente = mensaje(e.ord("Ana", Comando::InvitarAGrupo { heroe: a, nombre: "Nadie".into() }));
     // Ana invita a Cris, que la tiene bloqueada.
     let r = e.ord("Ana", Comando::InvitarAGrupo { heroe: a, nombre: "Cris".into() });
-    assert!(matches!(&r.resultado, Resultado::Rechazada { codigo, .. } if *codigo == rechazos::GRUPO_BLOQUEADO), "{r:?}");
+    assert!(matches!(&r.resultado, Resultado::Rechazada { codigo, .. } if *codigo == rechazos::GRUPO_NO_CONECTADO), "{r:?}");
     assert_eq!(mensaje(r), ausente);
     // Cris pide entrar en el grupo de Ana, tanto por el nombre del jefe como por el de otro miembro.
     for nombre in ["Ana", "Beto"] {
         let r = e.ord("Cris", Comando::PedirEntrarEnGrupo { heroe: c, nombre: nombre.into() });
-        assert!(matches!(&r.resultado, Resultado::Rechazada { codigo, .. } if *codigo == rechazos::GRUPO_BLOQUEADO), "{nombre}: {r:?}");
+        assert!(matches!(&r.resultado, Resultado::Rechazada { codigo, .. } if *codigo == rechazos::GRUPO_NO_CONECTADO), "{nombre}: {r:?}");
         assert_eq!(mensaje(r), ausente);
     }
     assert!(e.n.estado().grupos.invitaciones.is_empty() && e.n.estado().grupos.solicitudes.is_empty());
 }
 
 #[test]
-fn cada_companero_en_el_mismo_bando_suma_un_10_por_ciento_de_experiencia_al_cerrar_una_batalla_de_unity() {
+fn estar_en_un_grupo_suma_un_10_por_ciento_fijo_de_experiencia_al_cerrar_una_batalla_de_unity() {
     let m = con_mundo!();
     let (mut e, h) = escena(m, &[("Cris", 1), ("Dora", 2), ("Hugo", 1), ("Gus", 1)]);
     let (c, d, hu, g) = (h[0], h[1], h[2], h[3]);
-    e.grupo(("Cris", c), &[("Hugo", hu)]);
+    e.grupo(("Cris", c), &[("Hugo", hu), ("Gus", g)]);
     let cd = e.columna_de(d);
     e.ok("Cris", Comando::Atacar { heroe: c, objetivo: nucleo::ObjetivoAtaque::Ejercito(cd), declara_guerra: false });
     let id = e.n.batallas().next().expect("se abrió").id;
@@ -459,8 +459,8 @@ fn cada_companero_en_el_mismo_bando_suma_un_10_por_ciento_de_experiencia_al_cerr
     };
     assert!(msg(&mut e, "res", Comando::AplicarResultado { batalla: id, resultado }).aceptada());
     let xp = |h: u64| e.n.heroe(h).unwrap().heroe.experiencia;
-    // Ganar da 4 puntos: Cris y Hugo, del mismo grupo y del mismo bando, 4,4; Gus, sin grupo, 4; Dora perdió y no tiene compañeros.
-    assert_eq!((xp(c), xp(hu), xp(g), xp(d)), (4_400, 4_400, 4_000, 2_000));
+    // Ganar da 4 puntos: Cris, Hugo y Gus, un grupo de tres, 4,4 cada uno (el +10 % no crece con el grupo); Dora perdió y no tiene grupo.
+    assert_eq!((xp(c), xp(hu), xp(g), xp(d)), (4_400, 4_400, 4_400, 2_000));
 }
 
 /// Ana (F1) y Beto (F2) en un grupo, cada uno en su columna: la de Beto, lejos de la de Ana, junto a una plaza de F3 y una columna de F3; una plaza de F2 lejos de todo. Devuelve el núcleo, los

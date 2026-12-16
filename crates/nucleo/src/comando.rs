@@ -3748,8 +3748,6 @@ pub mod rechazos {
     // El grupo (`InvitarAGrupo` y compañía, 2026-12-16).
     /// El héroe de ese nombre no está en el mundo, no existe o te ha bloqueado: el mismo texto para los tres, sin decir cuál.
     pub const GRUPO_NO_CONECTADO: &str = "grupo.no_conectado";
-    /// Un bloqueo entre los dos: con el mismo texto que `grupo.no_conectado`, para que no se sepa quién bloqueó a quién.
-    pub const GRUPO_BLOQUEADO: &str = "grupo.bloqueado";
     /// Los bots no entran en grupos ni los forman.
     pub const GRUPO_ES_BOT: &str = "grupo.es_bot";
     /// El grupo ya tiene `GRUPO.maximo` miembros.

@@ -106,18 +106,19 @@ impl Nucleo {
         Ok(())
     }
 
-    /// La experiencia `ganada` de `heroe` (o de una escuadra suya) con el bono del grupo: `GRUPO.bonoExperienciaPorCompanero` por cada compañero suyo en `bando`, los del mismo bando de la batalla.
-    pub(super) fn con_bono_de_grupo(&self, ganada: Mil, heroe: u64, bando: &[u64]) -> Mil {
-        let Some(g) = self.estado.grupos.de_heroe(heroe) else { return ganada };
-        let companeros = bando.iter().filter(|&&h| h != heroe && g.miembros.contains(&h)).count() as i64;
-        por(ganada, UNO + companeros * self.estado.reglas.economia.grupos.bono_experiencia)
+    /// La experiencia `ganada` de `heroe` (o de una escuadra suya) con el bono del grupo: `GRUPO.bonoExperiencia` fijo si está en un grupo, sean cuantos sean.
+    pub(super) fn con_bono_de_grupo(&self, ganada: Mil, heroe: u64) -> Mil {
+        if self.estado.grupos.de_heroe(heroe).is_none() {
+            return ganada;
+        }
+        por(ganada, UNO + self.estado.reglas.economia.grupos.bono_experiencia)
     }
 
     /// El grupo de `heroe`, que ha de ser su jefe, y `miembro`, que ha de ser otro miembro suyo (expulsar y pasar el mando).
     fn exigir_miembro_al_jefe(&self, heroe: u64, miembro: u64) -> Result<u64, Respuesta> {
         let Some(g) = self.estado.grupos.de_heroe(heroe) else { return Err(self.no(rechazos::GRUPO_NO_EN_GRUPO, "no estás en un grupo")) };
         if g.jefe != heroe {
-            return Err(self.no(rechazos::GRUPO_NO_ERES_JEFE, "solo el jefe del grupo lo manda"));
+            return Err(self.no(rechazos::GRUPO_NO_ERES_JEFE, "solo el líder del grupo lo manda"));
         }
         if miembro == heroe || !g.miembros.contains(&miembro) {
             return Err(self.no(rechazos::GRUPO_NO_EN_GRUPO, "ese héroe no es otro miembro de tu grupo"));
@@ -136,7 +137,7 @@ impl Nucleo {
             return Err(no_conectado());
         }
         if self.bloquea(id, actor) {
-            return Err(self.no(rechazos::GRUPO_BLOQUEADO, "ese héroe no está conectado"));
+            return Err(no_conectado());
         }
         Ok(id)
     }
@@ -145,7 +146,7 @@ impl Nucleo {
         let propio = self.estado.grupos.de_heroe(heroe).map(|g| (g.id, g.jefe, g.miembros.len()));
         if let Some((_, jefe, miembros)) = propio {
             if jefe != heroe {
-                return Err(self.no(rechazos::GRUPO_NO_ERES_JEFE, "solo el jefe del grupo invita"));
+                return Err(self.no(rechazos::GRUPO_NO_ERES_JEFE, "solo el líder del grupo invita"));
             }
             if miembros >= self.estado.reglas.economia.grupos.maximo {
                 return Err(self.no(rechazos::GRUPO_LLENO, "el grupo está lleno"));
@@ -214,7 +215,7 @@ impl Nucleo {
             return Err(self.no(rechazos::GRUPO_LLENO, "el grupo está lleno"));
         }
         if self.bloquea(jefe, heroe) {
-            return Err(self.no(rechazos::GRUPO_BLOQUEADO, "ese héroe no está conectado"));
+            return Err(self.no(rechazos::GRUPO_NO_CONECTADO, "ese héroe no está conectado"));
         }
         let vence = t + self.estado.reglas.economia.grupos.invitacion;
         let solicitudes = &mut self.estado.grupos.solicitudes;
@@ -228,7 +229,7 @@ impl Nucleo {
     fn responder_solicitud(&mut self, t: Instante, heroe: u64, solicitante: u64, si: bool) -> Result<(), Respuesta> {
         let Some(g) = self.estado.grupos.de_heroe(heroe) else { return Err(self.no(rechazos::GRUPO_NO_EN_GRUPO, "no estás en un grupo")) };
         if g.jefe != heroe {
-            return Err(self.no(rechazos::GRUPO_NO_ERES_JEFE, "solo el jefe del grupo contesta las solicitudes"));
+            return Err(self.no(rechazos::GRUPO_NO_ERES_JEFE, "solo el líder del grupo contesta las solicitudes"));
         }
         let (id, miembros) = (g.id, g.miembros.len());
         if !self.estado.grupos.solicitudes.iter().any(|s| s.grupo == id && s.heroe == solicitante && s.vence > t) {
