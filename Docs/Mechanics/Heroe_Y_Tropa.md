@@ -430,7 +430,7 @@ si tropa.edificio ≠ centroUrbano:                                             
     equipo.oro   += oroPorSoldado × cantidad                                            ; el factor de Leva Forzosa NO toca el oro
 ```
 
-El oro y el equipo salen del **almacén de la plaza** (no del almacén personal del héroe). Un jinete de banda 1 cuesta 9 de oro (4 más 5 por su caballo); un héroe con el Liderazgo lleno paga unos 400 de oro por su tropa de banda 1 y unos 2.900 por la de banda 5. En un campamento de mercenarios se paga lo mismo, con el recargo de allí y la excepción de las levas (`Campamentos_Mercenarios.md` §5.2).
+El oro y el equipo salen del **almacén de la plaza** (no del almacén personal del héroe). Un jinete de banda 1 cuesta 9 de oro (4 más 5 por su caballo); un héroe con el Liderazgo lleno paga unos 400 de oro por su tropa de banda 1 y unos 2.900 por la de banda 5. En un campamento de mercenarios se paga el oro de la banda más el equipo a `valorEquipoEnOro` la unidad, con el recargo de allí y la excepción de las levas (`Campamentos_Mercenarios.md` §5.2).
 
 ### 11.4 Efecto
 
@@ -549,11 +549,11 @@ Cada una de las 37 tropas lleva un campo `banda` (1 a 5) en `TROPAS_RECLUTABLES`
 | 4 | Tier 4 experta (6) | Común en alto volumen, raro alto, cadena larga | 5 o 6 | 14 |
 | 5 | Tier 5 (7) | Como la banda 4 | 10 a 12 | 16 |
 
-Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en unas 8 a 10 h. Los jinetes escitas, los honderos rodios, los jinetes asirios y los pródromos están en la banda 1, pero sus armas de bronce o de hierro salen de armerías de más nivel, así que las 2,5 h no van con ellos. La escuadra aniquilada vuelve a nacer en nivel 1, como siempre. El raro de cada receta (alumbre, cobre arsenical, casiterita pura, hierro meteórico, piel de toro) llega por la armería y la curtiduría (`Economia_Construccion.md` §5.5), no por la receta de la tropa.
+Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en unas 8 a 10 h. Los jinetes escitas, los honderos rodios, los jinetes asirios y los pródromos están en la banda 1, pero sus armas de bronce o de hierro salen de armerías de más nivel, así que las 2,5 h no van con ellos. La escuadra aniquilada vuelve a nacer en nivel 1, como siempre. El raro de cada receta (alumbre, cobre arsenical, casiterita pura, hierro meteórico, piel de toro) llega por la armería y la curtiduría (`Economia_Construccion.md` §5.2 y §5.3), no por la receta de la tropa.
 
 **14 recetas cambian** (la receta es por soldado; las 23 restantes se quedan): hacheros ligeros (ahora solo arma de cobre); lanceros de mimbre (+ armadura básica); hoplitas ciudadanos, caballería asiria y peltastas (2 armas de hierro y armadura de bronce); carros de guerra (+ armadura de bronce); Shardana (arma de bronce de calidad y armadura de bronce); caballería tesalia, Inmortales y peltastas de Ifícrates (arma de hierro de calidad y armadura de bronce, con el arma extra de siempre en los dos últimos); Hequetai, caballería noble persa y arqueros escitas (armadura de bronce de calidad); agrianos (2 armas de hierro de calidad y armadura de bronce). Los falangitas conservan la armadura intermedia porque su escuadra es de 32.
 
-**Hacheros ligeros** bajan del todo a tier 2: escalón 2 (salen de campesinos y cuestan 14 de Liderazgo), barracón de nivel 1, tecnología `metalurgia_cobre` (antes `armamento_palacial`), solo el arma de cobre, `poderBase` 2 y el combate de la milicia de lanceros. **Lanceros de mimbre y espadachines de cobre** (tier 3 básica) piden el **barracón de nivel 2** (plaza 2, que pide Carpintería). Las caballerizas se quedan en la plaza 2: los exploradores a caballo son la excepción de tier 2 que no sale en la plaza 1.
+**Hacheros ligeros** bajan del todo a tier 2: escalón 2 (salen de campesinos y cuestan 14 de Liderazgo), barracón de nivel 1, tecnología `metalurgia_cobre` (antes `armamento_palacial`), solo el arma de cobre, `poderBase` 2 y la vida, la cadencia, el alcance y las defensas de la milicia de lanceros (800, 1,5 s, 2 y ninguna), con su daño de hacha rebajado (45 cortante y 19 contundente). **Lanceros de mimbre y espadachines de cobre** (tier 3 básica) piden el **barracón de nivel 2** (plaza 2, que pide Carpintería). Las caballerizas se quedan en la plaza 2: los exploradores a caballo son la excepción de tier 2 que no sale en la plaza 1.
 
 **Oro de reclutar.** `RECLUTAMIENTO_ORO_POR_BANDA` (4, 10, 20, 40 y 80 por soldado) sustituye a `RECLUTAMIENTO_ORO_POR_ESCALON`; `ORO_POR_CABALLO` se sigue sumando. Lo paga quien lo pagaba: la plaza al reclutar en ella, el héroe al reclutar en un campamento (§11.3 y `Campamentos_Mercenarios.md` §5.2). El sueldo de la guarnición es de §7. `VERSION_CATALOGO_TROPAS` es 3 (cambian las cifras de combate de los hacheros ligeros).
 
@@ -1632,7 +1632,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
 <!-- /parametros -->
 
 `TROPAS_RECLUTABLES` lleva de cada tropa, además de lo que usa el motor, su **tier** de combate y su bloque **`combate`** (2026-11-12, entrada 72). Son datos para Conquest y el cliente, que los leen de `GET /v1/datos`: el motor no los usa.
-- **`tier`**, del 1 (leva) al 5 (élite): la rareza de la escuadra en Conquest. Es otro número que el `escalon`, que sigue fijando el Liderazgo, el oro y la clase de población.
+- **`tier`**, del 1 (leva) al 5 (élite): la rareza de la escuadra en Conquest. Es otro número que el `escalon`, que sigue fijando el Liderazgo y la clase de población (el oro de reclutar sale de la `banda`, §12.1).
 - **`combate`**: `vida` por soldado; `dano`, `penetracion`, `defensa` y `alivio` (en %), cada uno con su terna `perforante`/`cortante`/`contundente`; `bloqueo` del escudo; `cadencia` (segundos entre golpes) y `alcance` (metros). Las tropas de distancia (`alcance` de más de 2) llevan además `precision` (1-100) y `municion`.
 - **`unidadesPorDefecto`** son los soldados que fijó el autor el 2026-11-11, propios de cada tropa y que ya no bajan con el escalón: las de distancia, 20 todas; las falangitas, 32; los hipaspistas, 20; los hequetai, 18; los espartiatas y las caballerías de tier V, 16.
 
@@ -1678,7 +1678,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
 | Dos héroes reclutan la misma tropa en la misma plaza → dos escuadras; reclutar de nuevo repone hasta el tope sin crear otra; al tope se rechaza | `engine/__tests__/tropas.test.ts` |
 | Otra Facción no recluta; un ciudadano que no reside solo repone su columna a la puerta; reclutar no exige General; sin la tecnología no se recluta | `tropas.test.ts` |
 | La clase de población sale del escalón; una tropa de nobleza sin nobles no se recluta | `tropas.test.ts` |
-| Oro: la milicia del Centro Urbano no cuesta; el resto cuesta oro por escalón y soldado; la caballería paga 5 por caballo; el coste es creciente y positivo | `engine/__tests__/reclutamientoOro.test.ts` |
+| Oro: la milicia del Centro Urbano no cuesta; el resto cuesta oro por escalón y soldado (desde el 2026-12-16, por banda: §12.1); la caballería paga 5 por caballo; el coste es creciente y positivo | `engine/__tests__/reclutamientoOro.test.ts` |
 | Hambre: sube la moral con trigo, cae sin él, nunca se consume más del disponible; a moral 0 hay deserción narrada; una escuadra aniquilada conserva su identidad | `engine/__tests__/avanzarRacion.test.ts`, `eventosDominioTropas.test.ts` |
 
 **Sin test propio:** la conversión de vistas (`conTropa`/`sinTropa`/`conEscolta`), el orden de las escuadras (`ordenarEscuadras`), `herir`/`estaHerido` fuera de los combates, la chatarra, la reserva de trigo al reclutar y el veto en `puedeReclutarEn`.
@@ -1694,7 +1694,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
 - **Reponer no cura moral ni cambia nivel**: solo añade soldados; la experiencia de la escuadra se «diluye» sin que el motor la corrija.
 - **El pool de reclutamiento no es la población total** sino lo que no hace falta para producir: un reclutamiento puede fallar con población de sobra si toda ella trabaja.
 - **Reclutar gasta la población que pide el siguiente ascenso**: el pool no se reserva para el nivel 2 (el batch militar lo vio: con los bots reclutando todo lo que pueden, ninguna plaza llega al nivel 2 en 5 días). **Es la regla** (decisión del autor del 2026-10-24, calibración del sistema 4, M9): crecer o armarse lo decide el jugador; los bots de la fase 7 lo han de tener en cuenta.
-- **La tropa del Centro Urbano es gratis en oro**: solo cuesta su equipo; el resto de edificios añaden oro por escalón y por caballo.
+- **La tropa del Centro Urbano es gratis en oro**: solo cuesta su equipo; el resto de edificios añaden oro por banda (§12.1) y por caballo.
 - **Sin loadout activo no defiende en persona**: borrar el activo no activa otro. La guarnición sigue defendiendo.
 - **El candado `reservaBatalla`** (decidido el 2026-10-12) impide abrir otra batalla con esa escuadra, **reponerla** y **entrar o salir de la guarnición** mientras dura la batalla. **No** afecta a los loadouts: son selecciones, no mueven nada, y la misma escuadra puede estar en varios.
 - **`guardarLoadout` no mira dónde están las escuadras**, ni si están heridas; solo que sean suyas y quepan.
