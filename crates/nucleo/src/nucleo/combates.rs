@@ -366,6 +366,7 @@ impl Nucleo {
             let m = if self.sabe_como_va(id, x) { "esa columna solo lleva héroes heridos: no se la puede tocar" } else { "esa columna no se puede tocar ahora" };
             return Err(rechazo(rechazos::COMBATE_SIN_HEROE_SANO, m));
         }
+        self.exigir_sin_companeros(&Self::participantes_de(e), &Self::participantes_de(o))?;
         let guerra = self.comprobar_agresion(e, t, o.posicion_en(t), 0, o.columna.faccion, declara_guerra)?;
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_columna(t, heroe, id, x);
@@ -509,6 +510,7 @@ impl Nucleo {
         }
         let (origen, dueno) = (k.origen as u64, self.estado.asentamientos.get(&(k.origen as u64)).map(|a| a.faccion));
         let donde = self.posicion_de_caravana(x, t).unwrap_or(k.posicion);
+        self.exigir_sin_companeros(&Self::participantes_de(e), &self.defensores_de_la_caravana(x, &self.escolta_en_combate(x)))?;
         let guerra = self.comprobar_agresion(e, t, donde, 0, dueno, declara_guerra)?;
 
         let modalidad = asalto::modalidad_de(self.zona_en(donde, dueno));

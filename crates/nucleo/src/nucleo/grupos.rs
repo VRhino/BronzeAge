@@ -7,6 +7,9 @@
 use super::*;
 use crate::estado::{Dato, EventoNucleo};
 use crate::grupos::{Grupo, Invitacion, Solicitud};
+use asentamiento::datos::{por, UNO};
+use combate::ciclo::Batalla;
+use combate::resolucion::Lado;
 
 /// Por qué sale alguien del grupo (`grupo.sale.motivo`).
 pub(super) const POR_SU_PIE: &str = "propio";
@@ -69,6 +72,45 @@ impl Nucleo {
 
     fn miembros_del_grupo(&self, grupo: u64) -> Vec<u64> {
         self.estado.grupos.grupos.get(&grupo).map(|g| g.miembros.clone()).unwrap_or_default()
+    }
+
+    /// Si alguno de `miembros` (menos `heroe`) combate en el bando `lado` de la batalla `b`.
+    fn companero_en_el_lado(b: &Batalla, miembros: &[u64], heroe: u64, lado: Lado) -> bool {
+        miembros.iter().any(|&m| m != heroe && !b.salio(m) && b.lado_de(m) == Some(lado))
+    }
+
+    /// Unirse a `b` por `lado` no puede dejar a `heroe` frente a un compañero de grupo que ya combate en ella (`grupo.companero_enfrente`).
+    pub(super) fn exigir_sin_companero_enfrente(&self, b: &Batalla, heroe: u64, lado: Lado) -> Result<(), Respuesta> {
+        let miembros = self.estado.grupos.de_heroe(heroe).map_or(&[][..], |g| &g.miembros[..]);
+        if Self::companero_en_el_lado(b, miembros, heroe, lado.otro()) {
+            return Err(self.no(rechazos::GRUPO_COMPANERO_ENFRENTE, "tu compañero de grupo está en el otro bando"));
+        }
+        Ok(())
+    }
+
+    /// Que `nuevo` entre en el grupo de `miembros` no puede dejar a dos en bandos contrarios de una batalla viva (`grupo.companero_enfrente`).
+    fn exigir_sin_enfrentados(&self, t: Instante, miembros: &[u64], nuevo: u64) -> Result<(), Respuesta> {
+        let enfrente = |b: &Batalla| b.lado_de(nuevo).filter(|_| !b.salio(nuevo)).is_some_and(|l| Self::companero_en_el_lado(b, miembros, nuevo, l.otro()));
+        if self.estado.batallas.batallas.values().filter(|b| b.activa(t)).any(enfrente) {
+            return Err(self.no(rechazos::GRUPO_COMPANERO_ENFRENTE, "tu compañero de grupo está en el otro bando"));
+        }
+        Ok(())
+    }
+
+    /// No se abre un ataque contra una columna o una caravana donde va un compañero de grupo de quien ataca (`grupo.companero`).
+    pub(super) fn exigir_sin_companeros(&self, atacantes: &[u64], defensores: &[u64]) -> Result<(), Respuesta> {
+        let juntos = |a: &u64| self.estado.grupos.de_heroe(*a).is_some_and(|g| defensores.iter().any(|d| g.miembros.contains(d)));
+        if atacantes.iter().any(juntos) {
+            return Err(self.no(rechazos::GRUPO_COMPANERO, "no se ataca a un compañero de grupo"));
+        }
+        Ok(())
+    }
+
+    /// La experiencia `ganada` de `heroe` (o de una escuadra suya) con el bono del grupo: `GRUPO.bonoExperienciaPorCompanero` por cada compañero suyo en `bando`, los del mismo bando de la batalla.
+    pub(super) fn con_bono_de_grupo(&self, ganada: Mil, heroe: u64, bando: &[u64]) -> Mil {
+        let Some(g) = self.estado.grupos.de_heroe(heroe) else { return ganada };
+        let companeros = bando.iter().filter(|&&h| h != heroe && g.miembros.contains(&h)).count() as i64;
+        por(ganada, UNO + companeros * self.estado.reglas.economia.grupos.bono_experiencia)
     }
 
     /// El grupo de `heroe`, que ha de ser su jefe, y `miembro`, que ha de ser otro miembro suyo (expulsar y pasar el mando).
@@ -142,6 +184,11 @@ impl Nucleo {
                 None if self.estado.grupos.de_heroe(inv.de).is_some() => return Err(self.no(rechazos::GRUPO_INVITACION_CADUCADA, "quien te invitó ya está en otro grupo")),
                 None => {}
             }
+            let mut miembros = self.miembros_del_grupo(grupo);
+            if miembros.is_empty() {
+                miembros.push(inv.de);
+            }
+            self.exigir_sin_enfrentados(t, &miembros, heroe)?;
         }
         self.estado.grupos.invitaciones.retain(|i| !(i.grupo == grupo && i.para == heroe));
         self.tr.tocar(Clase::Heroe, heroe);
@@ -194,6 +241,7 @@ impl Nucleo {
             if miembros >= self.estado.reglas.economia.grupos.maximo {
                 return Err(self.no(rechazos::GRUPO_LLENO, "el grupo está lleno"));
             }
+            self.exigir_sin_enfrentados(t, &self.miembros_del_grupo(id), solicitante)?;
         }
         self.estado.grupos.solicitudes.retain(|s| !(s.grupo == id && s.heroe == solicitante));
         self.tr.tocar(Clase::Grupo, id);
