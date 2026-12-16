@@ -38,6 +38,7 @@ use asentamiento::catalogo::Tipo;
 use asentamiento::datos::UNO;
 use asentamiento::edificio::{Edificios, Fuente};
 use asentamiento::obras::ErrorObra;
+use asentamiento::orden::ErrorFiesta;
 use asentamiento::recetas_unicas::ErrorReceta;
 use asentamiento::politicas::{Activador, ErrorPolitica};
 use asentamiento::Recurso;
@@ -671,6 +672,7 @@ impl Nucleo {
         | Comando::AlternarReceta { asentamiento, .. }
         | Comando::PausarConsumo { asentamiento, .. }
         | Comando::ElegirPoliticaAlimentaria { asentamiento, .. }
+        | Comando::CelebrarFiesta { asentamiento, .. }
         | Comando::CalibrarReserva { asentamiento, .. }
         | Comando::SolicitarAscenso { asentamiento }
         | Comando::ActivarPolitica { asentamiento, .. }) = &p.comando
@@ -796,6 +798,15 @@ impl Nucleo {
                     Ok(true) => {}
                 }
                 self.emitir_propio(t, "consumo.pausado", vec![id], vec![("recurso", recurso_a_u8(*recurso) as i64), ("pausado", *pausado as i64)]);
+            }
+            Comando::CelebrarFiesta { fiesta, .. } => {
+                match self.estado.asentamientos.get_mut(&id).expect("existe").economia.celebrar_fiesta(&datos, t, *fiesta) {
+                    Err(ErrorFiesta::NivelInsuficiente) => return Err(rechazo(rechazos::FIESTA_NIVEL_INSUFICIENTE, format!("el nivel de la plaza no alcanza para un {}", fiesta.nombre()))),
+                    Err(ErrorFiesta::EnCurso) => return Err(rechazo(rechazos::FIESTA_EN_CURSO, "ya hay una fiesta en curso: una a la vez".into())),
+                    Err(ErrorFiesta::EnDescanso) => return Err(rechazo(rechazos::FIESTA_EN_DESCANSO, "la plaza descansa de su última fiesta".into())),
+                    Err(ErrorFiesta::SinBienes) => return Err(rechazo(rechazos::FIESTA_SIN_BIENES, format!("faltan oro o bienes para un {}", fiesta.nombre()))),
+                    Ok(()) => {}
+                }
             }
             Comando::ElegirPoliticaAlimentaria { politica, .. } => {
                 match self.estado.asentamientos.get_mut(&id).expect("existe").economia.elegir_politica_alimentaria(&datos, t, *politica) {

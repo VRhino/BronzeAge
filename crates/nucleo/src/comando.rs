@@ -13,6 +13,7 @@ use crate::codec_militar::{controlador_a_u8, controlador_de_u8, hueco_a_u8, huec
 use crate::estado_militar::{Aspecto, Relacion};
 pub use crate::memoria::{OrigenIntel, TipoInformeRegion, TipoRumor};
 use crate::memoria::{tipo_informe_region_leer, tipo_rumor_leer};
+use asentamiento::orden::Fiesta;
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::{Cargo, Recurso, Tipo};
@@ -149,6 +150,9 @@ pub enum Comando {
     PausarConsumo { asentamiento: u64, recurso: Recurso, pausado: bool },
     /// Elige la política alimentaria de la plaza (Economia_Construccion §9.2). Tras cada cambio hay que esperar el enfriamiento; la misma política es `SinCambios`. El Gobernador o el Tesorero.
     ElegirPoliticaAlimentaria { asentamiento: u64, politica: PoliticaAlimentaria },
+    /// Celebra una fiesta en la plaza (Equilibrio_Arranque_Progresion §11; código extendido 206, subcódigo 65; orden 257 del contrato): cobra su coste de una vez y suma al orden `duracion`.
+    /// Una a la vez, con descanso después. El Gobernador o el Tesorero.
+    CelebrarFiesta { asentamiento: u64, fiesta: Fiesta },
     /// Reserva manual del Tesorero para un recurso (milésimas; se recorta al máximo).
     CalibrarReserva { asentamiento: u64, recurso: Recurso, valor: Mil },
     /// Pide la subida al nivel siguiente (obra de ascenso).
@@ -1054,7 +1058,8 @@ impl Comando {
             | Comando::AlternarReabastecerAliados { .. }
             | Comando::ConfigurarForja { .. }
             | Comando::PausarConsumo { .. }
-            | Comando::ElegirPoliticaAlimentaria { .. } => Cargo(GOBERNADOR_O_TESORERO),
+            | Comando::ElegirPoliticaAlimentaria { .. }
+            | Comando::CelebrarFiesta { .. } => Cargo(GOBERNADOR_O_TESORERO),
             Comando::CerrarReclutamientoACiudadanos { .. } => Cargo(GOBERNADOR_O_GENERAL),
             Comando::EncargarCaravana { .. } | Comando::CambiarEncargo { .. } | Comando::CancelarEncargo { .. } | Comando::DetenerEncargo { .. } | Comando::TomarOrdenADistancia { .. } => Cargo(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
             Comando::LlamarCaravanaACasa { .. } => CargoDondeSea(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
@@ -1322,6 +1327,7 @@ impl Comando {
             | Comando::AlternarReceta { asentamiento, .. }
             | Comando::PausarConsumo { asentamiento, .. }
             | Comando::ElegirPoliticaAlimentaria { asentamiento, .. }
+            | Comando::CelebrarFiesta { asentamiento, .. }
             | Comando::CalibrarReserva { asentamiento, .. }
             | Comando::SolicitarAscenso { asentamiento }
             | Comando::ActivarPolitica { asentamiento, .. }
@@ -2680,6 +2686,12 @@ impl Peticion {
                 w.u64(*asentamiento);
                 w.u8(*politica as u8);
             }
+            Comando::CelebrarFiesta { asentamiento, fiesta } => {
+                w.u8(EXTENDIDO);
+                w.u8(65);
+                w.u64(*asentamiento);
+                w.u8(*fiesta as u8);
+            }
             Comando::ComprarRumor { heroe, origen, tipo } => {
                 w.u8(220);
                 w.u64(*heroe);
@@ -3527,6 +3539,7 @@ impl Peticion {
                 62 => Comando::TerminarCaravana { caravana: r.u64()? },
                 63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
                 64 => Comando::RecuperarEstructura { heroe: r.u64()?, objetivo: objetivo_de_ataque_leer(&mut r)? },
+                65 => Comando::CelebrarFiesta { asentamiento: r.u64()?, fiesta: *Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),
@@ -3618,6 +3631,10 @@ pub mod rechazos {
     pub const RECETA_TOPE_POR_PLAZA: &str = "receta.tope_por_plaza";
     /// Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02).
     pub const CONSUMO_NO_SE_PAUSA: &str = "consumo.no_se_pausa";
+    pub const FIESTA_NIVEL_INSUFICIENTE: &str = "fiesta.nivel_insuficiente";
+    pub const FIESTA_EN_CURSO: &str = "fiesta.en_curso";
+    pub const FIESTA_EN_DESCANSO: &str = "fiesta.en_descanso";
+    pub const FIESTA_SIN_BIENES: &str = "fiesta.sin_bienes";
     /// La política alimentaria se cambió hace menos del enfriamiento (`POLITICAS_ALIMENTARIAS.enfriamientoMinutos`): el `detalle` lleva el instante en que se podrá (`disponible_en`).
     pub const POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO: &str = "economia.politica_alimentaria_en_enfriamiento";
     // Ascenso (`Bloqueo`): el rechazo lleva el código del primero y todos en el mensaje.
@@ -5012,6 +5029,7 @@ mod pruebas {
             Comando::CerrarReclutamientoACiudadanos { asentamiento: 5, cerrado: true },
             Comando::PausarConsumo { asentamiento: 5, recurso: Recurso::Carne, pausado: true },
             Comando::ElegirPoliticaAlimentaria { asentamiento: 5, politica: PoliticaAlimentaria::Racionamiento },
+            Comando::CelebrarFiesta { asentamiento: 5, fiesta: Fiesta::Festival },
             Comando::ComprarRumor { heroe: 2, origen: OrigenIntel::Campamento(1), tipo: TipoRumor::VetasEstano },
             Comando::EncargarCaravana {
                 caravana: 4,

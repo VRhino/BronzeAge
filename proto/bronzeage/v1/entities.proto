@@ -738,6 +738,18 @@ message Asentamiento {
   // La parte del oro de la plaza que no se puede robar (Equilibrio_Arranque_Progresion §8.4), en milésimas: la de su Tesoro activo según su nivel (2.000, 12.000 o 45.000 unidades; 0 sin Tesoro).
   // Interior, plaza propia (también en `FACCION`) y `ADMIN`.
   sint64 oro_protegido = 90;
+  // Hasta cuándo no se puede volver a saquear el oro de la plaza tras un saqueo (Equilibrio_Arranque_Progresion §8.5); ausente si ya se puede. Interior, plaza propia y `ADMIN`.
+  optional int64 tesoro_sin_saqueo_hasta_ms = 91;
+  // La fiesta en curso (§11); ausente si no hay. Interior y plaza propia.
+  FiestaEnCurso fiesta = 96;
+  // Hasta cuándo no se puede celebrar otra fiesta: lo que queda de la en curso más su descanso; ausente si ya se puede. Interior y plaza propia.
+  optional int64 fiesta_descanso_hasta_ms = 97;
+}
+
+// La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Equilibrio_Arranque_Progresion §11): `id` es `banquete`, `festival` o `juegos`.
+message FiestaEnCurso {
+  string id = 1;
+  int64 hasta_ms = 2;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,

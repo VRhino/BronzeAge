@@ -73,6 +73,9 @@ pub struct ReglasOcupacion {
     pub dano_muralla: i64,
     pub factor_recaudacion: i64,
     pub factor_crecimiento: i64,
+    /// Fracción del oro robable de la plaza que se lleva el saqueo (ppm) y cuánto tarda el Tesoro en poder volver a saquearse (ms).
+    pub saqueo_oro: i64,
+    pub tesoro_sin_saqueo: i64,
 }
 
 /// El ciclo de una batalla de Unity (`BATALLA`).
@@ -317,6 +320,8 @@ impl Reglas {
                 dano_muralla: ppm(num(&oc, "fraccionDanoMuralla")),
                 factor_recaudacion: ppm(num(&oc, "factorRecaudacion")),
                 factor_crecimiento: ppm(num(&oc, "factorCrecimiento")),
+                saqueo_oro: ppm(num(&oc, "fraccionSaqueoOro")),
+                tesoro_sin_saqueo: minutos(&oc, "tesoroSinSaqueoMinutos"),
             },
             batalla: ReglasBatalla {
                 capacidad_asedio: entero(&ba, "capacidad.asedio") as usize,
@@ -400,6 +405,7 @@ mod pruebas {
         let r = r();
         assert_eq!((r.ocupacion.proteccion, r.ocupacion.duracion), (1440 * MS_POR_MINUTO, 90 * MS_POR_MINUTO));
         assert_eq!((r.ocupacion.saqueo_poblacion, r.ocupacion.edificios_danados, r.ocupacion.dano_muralla), (250_000, 250_000, 300_000));
+        assert_eq!((r.ocupacion.saqueo_oro, r.ocupacion.tesoro_sin_saqueo), (300_000, 1440 * MS_POR_MINUTO));
         let b = &r.batalla;
         assert_eq!((b.capacidad_asedio, b.capacidad_resto), (15, 5), "15 contra 15 en el asedio (2026-10-13)");
         assert_eq!((b.duracion_asedio, b.duracion_resto), (30 * MS_POR_MINUTO, 15 * MS_POR_MINUTO));

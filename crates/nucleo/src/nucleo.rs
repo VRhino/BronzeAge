@@ -1211,6 +1211,7 @@ impl Nucleo {
             | Comando::AlternarReceta { .. }
             | Comando::PausarConsumo { .. }
             | Comando::ElegirPoliticaAlimentaria { .. }
+            | Comando::CelebrarFiesta { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
             | Comando::ActivarPolitica { .. } => match self.ejecutar_economia(t, p) {

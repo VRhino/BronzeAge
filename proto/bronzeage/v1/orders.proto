@@ -102,6 +102,14 @@ message OrdenElegirPoliticaAlimentaria {
   string politica = 2;  // bonanza | normal | austeridad | racionamiento
 }
 
+// El Gobernador o el Tesorero celebra una fiesta en la plaza (Equilibrio_Arranque_Progresion §11): cobra de una vez su coste por habitante (oro y bienes de la cesta) y suma al orden
+// público 24 h; una a la vez, y deja 48 h de descanso. Banquete desde la plaza 1, festival desde la 3 y juegos desde la 4.
+// Rechazos: `fiesta.nivel_insuficiente`, `fiesta.en_curso`, `fiesta.en_descanso`, `fiesta.sin_bienes`.
+message OrdenCelebrarFiesta {
+  string asentamiento_id = 1;
+  string fiesta = 2;  // banquete | festival | juegos
+}
+
 message OrdenAnadirEdificioManualmente {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -1776,6 +1784,7 @@ message Orden {
     OrdenTerminarCaravana terminar_caravana = 254;
     OrdenRetirarTrueque retirar_trueque = 255;
     OrdenRecuperarEstructura recuperar_estructura = 256;
+    OrdenCelebrarFiesta celebrar_fiesta = 257;
   }
   reserved 146;
   reserved "aparcar_caravana";

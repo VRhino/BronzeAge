@@ -74,6 +74,15 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   },
   "levantamiento": { "colapsoMinutos": 720, "campamentos": 4, "avisoMinutos": 1440, "cancelaDesde": -40, "cancelaConMenosDe": 2, "calmaMinutos": 2880 },
   "tomada": { "deterioroMinutos": 1440, "sueloHabitantes": 100, "sueloFraccion": 0.1, "ordenAlRetomar": -40, "retomaPuntos": 20, "retomaMinutos": 2880 },
+  "fiestas": {
+    "duracionMinutos": 1440,
+    "descansoMinutos": 2880,
+    "tipos": [
+      { "id": "banquete", "plaza": 1, "puntos": 10, "costePorHabitante": { "oro": 0.25, "carne": 0.05, "pan": 0.05 } },
+      { "id": "festival", "plaza": 3, "puntos": 20, "costePorHabitante": { "oro": 0.5, "carne": 0.05, "pan": 0.05, "vino": 0.02, "cerveza": 0.02 } },
+      { "id": "juegos", "plaza": 4, "puntos": 30, "costePorHabitante": { "oro": 1, "carne": 0.05, "pan": 0.05, "vino": 0.02, "cerveza": 0.02, "aceite": 0.01, "aceiteSesamo": 0.01 } }
+    ]
+  },
   "cadencias": {
     "resistencias": { "tramos": [ { "desde": -40, "tope": 0 }, { "desde": -70, "tope": 1 }, { "desde": -100, "tope": 2 } ], "intervaloMinutos": 120, "retiradaMinutos": 120 },
     "ocupaciones": { "bajoDe": -70, "esperaMinutos": 240, "intervaloMinutos": 240, "tope": 2, "liberacionMinutos": 240, "gravedad": [-70, -80, -90, -100] }

@@ -77,6 +77,15 @@ fn resultado(b: &Batalla) -> Resultado {
 }
 
 #[test]
+fn la_bandera_del_tesoro_es_el_objetivo_tesoro_capturado_por_el_atacante() {
+    let b = en_curso(Contexto::Asedio { asentamiento: 3 });
+    let con = |objetivos: Vec<(String, Option<Lado>)>| Resultado { objetivos, ..resultado(&b) }.bandera_del_tesoro();
+    assert!(!con(vec![("bandera".into(), Some(Lado::Atacante))]), "la bandera final no es la del Tesoro");
+    assert!(con(vec![("bandera".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(Lado::Atacante))]));
+    assert!(!con(vec![("tesoro".into(), Some(Lado::Defensor))]) && !con(vec![("tesoro".into(), None)]), "en manos del defensor o de nadie no se toma");
+}
+
+#[test]
 fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
     let r = r();
     let p = Punto::default();

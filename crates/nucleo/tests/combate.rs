@@ -894,6 +894,25 @@ fn una_plaza_recien_fundada_nace_protegida_un_dia_y_luego_se_la_puede_asediar() 
     tras_la_convocatoria(&mut e.n);
 }
 
+/// Equilibrio_Arranque_Progresion §8.5: la conquista con números se lleva el 30 % del oro de la plaza sin Tesoro y llega directo a la plaza de residencia del héroe atacante (hasta donde quepa).
+#[test]
+fn la_conquista_con_numeros_se_lleva_el_30_por_ciento_del_oro_a_la_plaza_de_residencia_del_atacante() {
+    let m = con_mundo!();
+    let mut s = asedio(m, 7, &[Tropa::MiliciaLanceros], &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
+    let (a, b, ana) = (s.e.a, s.e.b, s.ana);
+    s.e.dar(b, Oro, 800_000);
+    s.e.ok("admin", Comando::FijarResidencia { heroe: ana.1, residencia: Some(Residencia::Asentamiento(a as u32)) });
+    let (oro_a, oro_b) = (almacen(&s.e.n, a, Oro), almacen(&s.e.n, b, Oro));
+    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    tras_la_convocatoria(&mut s.e.n);
+    assert_eq!(s.e.n.estado().asentamientos[&b].faccion, 1, "la plaza cae");
+    let robado = oro_b * 3 / 10 / 1_000 * 1_000;
+    assert_eq!(almacen(&s.e.n, b, Oro), oro_b - robado);
+    assert_eq!(almacen(&s.e.n, a, Oro), oro_a + robado.min(s.e.n.economia(a).unwrap().almacen.capacidad(Oro) - oro_a), "llega directo; lo que no cabe, se pierde");
+    assert!(robado > 0 && s.e.n.ejercito(ana.0).unwrap().columna.carga.get(&Oro).is_none_or(|&o| o == 0), "no va en carros");
+    assert_eq!(s.e.n.estado().asentamientos[&b].economia.tesoro_sin_saqueo_hasta, Some(s.e.n.ahora() + 24 * HORA));
+}
+
 #[test]
 fn un_asedio_que_pierde_hiere_a_todo_el_ejercito_y_la_chatarra_se_queda_en_la_plaza() {
     let m = con_mundo!();

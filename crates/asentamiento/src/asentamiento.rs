@@ -14,7 +14,7 @@ use crate::catalogo::Tipo;
 use crate::datos::{por, Reglas, UNO};
 use crate::edificio::{Edificio, Edificios, Estado, Fuente};
 use crate::mantenimiento::{self, Medidor};
-use crate::orden::Orden;
+use crate::orden::{Fiesta, Orden};
 use crate::poblacion::{self, Entorno, Poblacion, PoliticaAlimentaria};
 use crate::politicas::Politicas;
 use crate::produccion::{self, Fuentes};
@@ -342,6 +342,10 @@ pub struct Asentamiento {
     pub tomada: Option<Tomada>,
     /// Hasta cuándo dura la bonificación de orden por haberla retomado (Orden_Publico §10.6).
     pub retomada_hasta: Option<Instante>,
+    /// La última fiesta que se celebró y cuándo empezó (Equilibrio_Arranque_Progresion §11): de ahí salen la fiesta en curso y el descanso.
+    pub ultima_fiesta: Option<(Fiesta, Instante)>,
+    /// Hasta cuándo no se puede volver a saquear el oro del Tesoro (§8.5), tras un saqueo.
+    pub tesoro_sin_saqueo_hasta: Option<Instante>,
     /// Edificios completados desde la última lectura: el núcleo agranda la zona uno por cada uno.
     pub completados_pendientes: u32,
     pub destruido: bool,
@@ -390,6 +394,8 @@ impl Asentamiento {
             ocupado: false,
             tomada: None,
             retomada_hasta: None,
+            ultima_fiesta: None,
+            tesoro_sin_saqueo_hasta: None,
             completados_pendientes: 0,
             destruido: false,
             ultimo_minuto: fundado_en,

@@ -316,7 +316,9 @@ Eventos de la obra: `construccion.recinto_completado` y `construccion.recinto_me
   "fraccionCosteReconstruccion": 0.5,
   "fraccionDanoMuralla": 0.3,
   "factorRecaudacion": 0.5,
-  "factorCrecimiento": 0.5
+  "factorCrecimiento": 0.5,
+  "fraccionSaqueoOro": 0.3,
+  "tesoroSinSaqueoMinutos": 1440
 }
 ```
 <!-- /parametros -->

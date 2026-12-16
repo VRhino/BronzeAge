@@ -134,6 +134,16 @@ fn cerrados<T: Ord + Clone>(a: impl Iterator<Item = T>, b: impl Iterator<Item = 
     a.collect::<BTreeSet<_>>() == b.collect::<BTreeSet<_>>()
 }
 
+impl Resultado {
+    /// El id del objetivo que Unity nombra en `objetivos` del asedio de una plaza con Tesoro: la bandera opcional del Tesoro (Equilibrio_Arranque_Progresion §8.5).
+    pub const OBJETIVO_TESORO: &'static str = "tesoro";
+
+    /// ¿Tomó el atacante la bandera del Tesoro? (Una conquista completa la cuenta siempre como tomada, pero eso lo mira quien aplica el resultado.)
+    pub fn bandera_del_tesoro(&self) -> bool {
+        self.objetivos.iter().any(|(o, bando)| o == Self::OBJETIVO_TESORO && *bando == Some(Lado::Atacante))
+    }
+}
+
 impl Batalla {
     /// El checklist: cualquier fallo rechaza el resultado entero.
     pub fn validar_resultado(&self, servidor: &str, res: &Resultado) -> Result<(), ErrorResultado> {
