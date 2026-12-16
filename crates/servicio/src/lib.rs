@@ -229,6 +229,8 @@ pub async fn arrancar(
         // El ritmo de órdenes del juego (contrato 05 §6): 2 por segundo sostenidas, ráfagas de 20.
         ordenes_por_s: 2.0,
         rafaga_ordenes: 20.0,
+        // El chat del juego (Grupos_Y_Chat §4.3): 200 caracteres, un mensaje cada 2 s con ráfaga de 5, y en la región uno cada 5 s.
+        centralita: Some(servidor::Centralita::arrancar(servidor::LimitesChat { largo_maximo: 200, por_s: 0.5, rafaga: 5.0, region_por_s: 0.2, region_rafaga: 1.0 })),
         ..Config::default()
     };
     let admin = admin::Admin { acceso: acceso.clone(), nucleo: tx.clone(), carpeta: datos.to_owned(), mundo_hash: informe.mundo_hash.clone(), semilla, id_partida, ips_admin, red };

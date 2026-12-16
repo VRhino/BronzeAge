@@ -138,6 +138,10 @@ fn cuerpo(d: Difusion) -> Option<ms::Cuerpo> {
         Difusion::Aviso(a) => ms::Cuerpo::Aviso(a),
         Difusion::Batalla(b) => ms::Cuerpo::Batalla(b),
         Difusion::Cronica(c) => ms::Cuerpo::Cronica(c),
+        Difusion::Dicho(x) => ms::Cuerpo::Dicho(x),
+        Difusion::ChatRechazado(x) => ms::Cuerpo::ChatRechazado(x),
+        Difusion::Ficha(x) => ms::Cuerpo::Ficha(x),
+        Difusion::Amigos(x) => ms::Cuerpo::AmigosConectados(x),
         Difusion::Cerrar(_) => return None,
     })
 }
