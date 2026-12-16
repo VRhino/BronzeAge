@@ -4,7 +4,8 @@
 ```json
 {
   "maximo": 5,
-  "invitacionSegundos": 60
+  "invitacionSegundos": 60,
+  "bonoExperienciaPorCompanero": 100
 }
 ```
 <!-- /parametros -->

@@ -3762,6 +3762,10 @@ pub mod rechazos {
     pub const GRUPO_INVITACION_CADUCADA: &str = "grupo.invitacion_caducada";
     /// El héroe no está en un grupo (o ese no lo es de tu grupo).
     pub const GRUPO_NO_EN_GRUPO: &str = "grupo.no_en_grupo";
+    /// No se abre un ataque contra una columna o una caravana donde va un compañero de grupo.
+    pub const GRUPO_COMPANERO: &str = "grupo.companero";
+    /// Un compañero de grupo ya está en el bando contrario de esa batalla (o lo estaría al entrar en el grupo).
+    pub const GRUPO_COMPANERO_ENFRENTE: &str = "grupo.companero_enfrente";
     // Las fiestas (`CelebrarFiesta`, 2026-12-16).
     /// La plaza no tiene el nivel que pide esa fiesta (banquete desde la plaza 1, festival desde la 3, juegos desde la 4).
     pub const FIESTA_NIVEL_INSUFICIENTE: &str = "fiesta.nivel_insuficiente";

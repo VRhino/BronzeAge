@@ -16,13 +16,15 @@ pub struct Reglas {
     pub maximo: usize,
     /// Lo que viven una invitación y una solicitud, en ms (`invitacionSegundos`).
     pub invitacion: Instante,
+    /// Lo que suma la experiencia de combate por cada compañero de grupo en el mismo bando, en ppm (`bonoExperienciaPorCompanero`, en milésimas).
+    pub bono_experiencia: i64,
 }
 
 impl Reglas {
     pub fn cargar() -> Self {
         let v = asentamiento::datos::bloque_de(DOC_GRUPOS, "GRUPO").unwrap_or_else(|e| panic!("{e}"));
         let campo = |c: &str| v.get(c).and_then(|x| x.as_u64()).unwrap_or_else(|| panic!("bloque GRUPO: falta `{c}`"));
-        Self { maximo: campo("maximo") as usize, invitacion: campo("invitacionSegundos") as Instante * 1_000 }
+        Self { maximo: campo("maximo") as usize, invitacion: campo("invitacionSegundos") as Instante * 1_000, bono_experiencia: campo("bonoExperienciaPorCompanero") as i64 * 1_000 }
     }
 }
 
@@ -112,7 +114,7 @@ mod pruebas {
 
     #[test]
     fn las_cifras_del_documento_y_la_foto_de_ida_y_vuelta() {
-        assert_eq!(Reglas::cargar(), Reglas { maximo: 5, invitacion: 60_000 });
+        assert_eq!(Reglas::cargar(), Reglas { maximo: 5, invitacion: 60_000, bono_experiencia: 100_000 });
         let mut e = EstadoGrupos::default();
         e.grupos.insert(3, Grupo { id: 3, jefe: 7, miembros: vec![9, 7, 4] });
         e.invitaciones.push(Invitacion { grupo: 3, de: 7, para: 11, vence: 60_000 });

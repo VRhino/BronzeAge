@@ -91,6 +91,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `grupo.no_eres_jefe` | `GRUPO_NO_ERES_JEFE` | Solo el jefe del grupo invita, contesta solicitudes, expulsa y pasa el mando. |
 | `grupo.invitacion_caducada` | `GRUPO_INVITACION_CADUCADA` | La invitación o la solicitud ya no existe o venció (`GRUPO.invitacionSegundos`). |
 | `grupo.no_en_grupo` | `GRUPO_NO_EN_GRUPO` | El héroe no está en un grupo (o ese no lo es de tu grupo). |
+| `grupo.companero` | `GRUPO_COMPANERO` | No se abre un ataque contra una columna o una caravana donde va un compañero de grupo. |
+| `grupo.companero_enfrente` | `GRUPO_COMPANERO_ENFRENTE` | Un compañero de grupo ya está en el bando contrario de esa batalla (o lo estaría al entrar en el grupo). |
 
 ### Las fiestas (`CelebrarFiesta`, 2026-12-16)
 

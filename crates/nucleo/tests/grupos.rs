@@ -4,6 +4,9 @@
 mod comun;
 
 use base::Instante;
+use combate::ciclo::{Asignacion, Instancia, Token};
+use combate::resolucion::Lado;
+use combate::resultado::{Razon, Resultado as ResultadoDeBatalla, ResultadoHeroe};
 use comun::real::M;
 use contrato::v1 as pb;
 use militar::heroe::Controlador;
@@ -32,7 +35,11 @@ struct E {
 
 impl E {
     fn nuevo(m: &M) -> Self {
-        let mut reglas = Reglas::default();
+        Self::con_unity(m, false)
+    }
+    /// Con `unity`, atacar a un humano abre una batalla de Unity en vez de resolverse con números.
+    fn con_unity(m: &M, unity: bool) -> Self {
+        let mut reglas = Reglas { batallas_en_unity: unity, ..Reglas::default() };
         let b = &mut std::sync::Arc::make_mut(&mut reglas.economia.combate).bandidos;
         (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
         let mut n = Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes::default(), semilla: 9, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
@@ -42,7 +49,8 @@ impl E {
     fn ord(&mut self, actor: &str, c: Comando) -> Respuesta {
         self.k += 1;
         let t = self.n.ahora();
-        self.n.aplicar_en(t, Peticion::nueva(actor, &format!("o{}", self.k), c))
+        let p = Peticion::nueva(actor, &format!("o{}", self.k), c);
+        self.n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p })
     }
     fn ok(&mut self, actor: &str, c: Comando) -> Respuesta {
         let r = self.ord(actor, c);
@@ -285,4 +293,170 @@ fn la_foto_guarda_y_recupera_los_grupos_con_sus_invitaciones() {
     let bytes = e.n.estado().serializar();
     let leido = Estado::deserializar(&bytes, &e.n.estado().reglas, &e.n.estado().mundo_hash).unwrap();
     assert_eq!(leido.grupos, guardado);
+}
+
+impl E {
+    /// Un héroe humano de la Facción `faccion` con su columna personal fuera del campamento 0 (todos en el mismo punto).
+    fn en_columna(&mut self, nombre: &str, faccion: u32) -> u64 {
+        let h = self.heroe(nombre);
+        self.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
+        self.ok(nombre, Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
+        h
+    }
+    /// Las columnas de esos héroes marchan juntas a un punto a 40 u del campamento 0, lejos de toda protección de campamento.
+    fn lejos(&mut self, m: &M, heroes: &[(&str, u64)]) {
+        let destino = comun::real::pisable(&m.0, comun::real::campamento(&m.0, 0), 40_000, 0);
+        for &(c, h) in heroes {
+            let ejercito = self.columna_de(h);
+            self.ok(c, Comando::MarcharA { ejercito, destino });
+        }
+        self.avanzar(2 * 60 * 60_000);
+        for &(_, h) in heroes {
+            let col = self.n.ejercito(self.columna_de(h)).unwrap();
+            assert!(col.posicion_en(self.n.ahora()).dist(destino) < 2_000, "la columna llegó");
+        }
+    }
+    fn columna_de(&self, h: u64) -> u64 {
+        self.n.estado().ejercito_de_heroe(h).expect("va en una columna")
+    }
+}
+
+/// La explicación de un rechazo.
+fn mensaje(r: Respuesta) -> String {
+    match r.resultado {
+        Resultado::Rechazada { mensaje, .. } => mensaje,
+        otro => panic!("se esperaba un rechazo: {otro:?}"),
+    }
+}
+
+/// Una escena de guerra en campo abierto: Ana y Cris de la Facción 1, Beto y Dora de la 2 (y quien se añada), con sus columnas juntas y lejos de todo campamento.
+fn escena(m: &M, nombres: &[(&str, u32)]) -> (E, Vec<u64>) {
+    let mut e = E::con_unity(m, true);
+    let heroes: Vec<u64> = nombres.iter().map(|&(c, f)| e.en_columna(c, f)).collect();
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(nucleo::Relacion::Guerra) });
+    let juntos: Vec<(&str, u64)> = nombres.iter().map(|n| n.0).zip(heroes.iter().copied()).collect();
+    e.lejos(m, &juntos);
+    (e, heroes)
+}
+
+#[test]
+fn no_se_abre_un_ataque_contra_la_columna_de_un_companero_y_sin_grupo_si() {
+    let m = con_mundo!();
+    let (mut e, h) = escena(m, &[("Ana", 1), ("Beto", 2), ("Cris", 1), ("Dora", 2)]);
+    let (a, b, c, d) = (h[0], h[1], h[2], h[3]);
+    e.grupo(("Ana", a), &[("Beto", b)]);
+    let ataque = |e: &E, h: u64, contra: u64| Comando::Atacar { heroe: h, objetivo: nucleo::ObjetivoAtaque::Ejercito(e.columna_de(contra)), declara_guerra: false };
+    let (ab, ba) = (ataque(&e, a, b), ataque(&e, b, a));
+    assert_eq!(e.no("Ana", ab), rechazos::GRUPO_COMPANERO);
+    assert_eq!(e.no("Beto", ba), rechazos::GRUPO_COMPANERO);
+    assert_eq!(e.n.batallas().count(), 0, "no se abrió nada");
+    // Sin grupo, la guerra de siempre.
+    let cd = ataque(&e, c, d);
+    e.ok("Cris", cd);
+    assert_eq!(e.n.batallas().count(), 1);
+}
+
+#[test]
+fn unirse_a_una_batalla_en_el_bando_contrario_a_un_companero_se_rechaza_y_en_el_mismo_no() {
+    let m = con_mundo!();
+    let (mut e, h) = escena(m, &[("Cris", 1), ("Dora", 2), ("Eva", 1), ("Fran", 2), ("Gus", 1)]);
+    let (c, d, ev, f, g) = (h[0], h[1], h[2], h[3], h[4]);
+    // Eva (de la Facción atacante) y Fran (de la defensora) son del grupo de Dora, que será atacada por Cris.
+    e.grupo(("Dora", d), &[("Eva", ev), ("Fran", f)]);
+    let cd = e.columna_de(d);
+    e.ok("Cris", Comando::Atacar { heroe: c, objetivo: nucleo::ObjetivoAtaque::Ejercito(cd), declara_guerra: false });
+    let batalla = e.n.batallas().next().expect("se abrió").id;
+    let unirse = |heroe: u64, lado: Lado| Comando::UnirseABatalla { heroe, batalla, lado: Some(lado), escuadras: vec![] };
+    assert_eq!(e.no("Eva", unirse(ev, Lado::Atacante)), rechazos::GRUPO_COMPANERO_ENFRENTE, "Dora defiende y Eva iría con quien la ataca");
+    e.ok("Fran", unirse(f, Lado::Defensor));
+    // Quien no es del grupo se une por sus reglas de siempre.
+    e.ok("Gus", unirse(g, Lado::Atacante));
+}
+
+#[test]
+fn aceptar_una_invitacion_o_una_solicitud_con_companeros_enfrentados_se_rechaza() {
+    let m = con_mundo!();
+    let (mut e, h) = escena(m, &[("Cris", 1), ("Dora", 2), ("Hugo", 1)]);
+    let (c, d, hu) = (h[0], h[1], h[2]);
+    e.grupo(("Cris", c), &[("Hugo", hu)]);
+    e.invitar("Cris", c, "Dora");
+    let g = e.n.estado().grupos.invitaciones[0].grupo;
+    e.ok("Dora", Comando::PedirEntrarEnGrupo { heroe: d, nombre: "Cris".into() });
+    // Hugo ataca a Dora: en bandos contrarios de una batalla viva, y Cris, el jefe que contesta, no combate.
+    let cd = e.columna_de(d);
+    e.ok("Hugo", Comando::Atacar { heroe: hu, objetivo: nucleo::ObjetivoAtaque::Ejercito(cd), declara_guerra: false });
+    assert_eq!(e.no("Cris", Comando::ResponderSolicitudGrupo { heroe: c, solicitante: d, si: true }), rechazos::GRUPO_COMPANERO_ENFRENTE);
+    // Quien combate no contesta invitaciones (la batalla lo impide antes); como administración sí se llega a la regla del grupo.
+    assert_eq!(e.no("Dora", Comando::ResponderInvitacionGrupo { heroe: d, grupo: g, si: true }), rechazos::BATALLA_BLOQUEADO);
+    assert_eq!(e.no("admin", Comando::ResponderInvitacionGrupo { heroe: d, grupo: g, si: true }), rechazos::GRUPO_COMPANERO_ENFRENTE);
+    assert_eq!(e.grupo_de(d), None);
+}
+
+#[test]
+fn invitar_a_quien_te_bloquea_y_pedir_entrar_donde_te_bloquea_el_jefe_dicen_lo_mismo_que_no_conectado() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, c) = (e.heroe("Ana"), e.heroe("Beto"), e.heroe("Cris"));
+    e.grupo(("Ana", a), &[("Beto", b)]);
+    e.ok("Cris", Comando::Bloquear { heroe: c, nombre: "Ana".into() });
+    e.ok("Ana", Comando::Bloquear { heroe: a, nombre: "Cris".into() });
+    let ausente = mensaje(e.ord("Ana", Comando::InvitarAGrupo { heroe: a, nombre: "Nadie".into() }));
+    // Ana invita a Cris, que la tiene bloqueada.
+    let r = e.ord("Ana", Comando::InvitarAGrupo { heroe: a, nombre: "Cris".into() });
+    assert!(matches!(&r.resultado, Resultado::Rechazada { codigo, .. } if *codigo == rechazos::GRUPO_BLOQUEADO), "{r:?}");
+    assert_eq!(mensaje(r), ausente);
+    // Cris pide entrar en el grupo de Ana, tanto por el nombre del jefe como por el de otro miembro.
+    for nombre in ["Ana", "Beto"] {
+        let r = e.ord("Cris", Comando::PedirEntrarEnGrupo { heroe: c, nombre: nombre.into() });
+        assert!(matches!(&r.resultado, Resultado::Rechazada { codigo, .. } if *codigo == rechazos::GRUPO_BLOQUEADO), "{nombre}: {r:?}");
+        assert_eq!(mensaje(r), ausente);
+    }
+    assert!(e.n.estado().grupos.invitaciones.is_empty() && e.n.estado().grupos.solicitudes.is_empty());
+}
+
+#[test]
+fn cada_companero_en_el_mismo_bando_suma_un_10_por_ciento_de_experiencia_al_cerrar_una_batalla_de_unity() {
+    let m = con_mundo!();
+    let (mut e, h) = escena(m, &[("Cris", 1), ("Dora", 2), ("Hugo", 1), ("Gus", 1)]);
+    let (c, d, hu, g) = (h[0], h[1], h[2], h[3]);
+    e.grupo(("Cris", c), &[("Hugo", hu)]);
+    let cd = e.columna_de(d);
+    e.ok("Cris", Comando::Atacar { heroe: c, objetivo: nucleo::ObjetivoAtaque::Ejercito(cd), declara_guerra: false });
+    let id = e.n.batallas().next().expect("se abrió").id;
+    for (cuenta, heroe) in [("Hugo", hu), ("Gus", g)] {
+        e.ok(cuenta, Comando::UnirseABatalla { heroe, batalla: id, lado: Some(Lado::Atacante), escuadras: vec![] });
+    }
+    // El servidor de batalla la juega y gana el ataque.
+    let revision = e.n.batalla(id).unwrap().ticket.revision;
+    let asignacion = Asignacion {
+        intento: "a1".into(),
+        servidor: "ignorado".into(),
+        revision,
+        instancia: Instancia { host: "10.0.0.1".into(), puerto: 7777, protocolo: "udp".into() },
+        tokens: h.iter().map(|&heroe| Token { heroe, token: format!("t{heroe}"), expira_en: 9_999_999 }).collect(),
+    };
+    let t = e.n.ahora();
+    let msg = |e: &mut E, i: &str, comando| e.n.aplicar_en(t, Peticion::de_servidor_de_batalla("srv", i, comando));
+    assert!(msg(&mut e, "as", Comando::RegistrarAsignacion { batalla: id, asignacion }).aceptada());
+    assert!(msg(&mut e, "in", Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }).aceptada());
+    let b = e.n.batalla(id).unwrap();
+    let resultado = ResultadoDeBatalla {
+        resultado_id: "res".into(),
+        revision,
+        intento: "a1".into(),
+        inicio: t,
+        fin: t + 60_000,
+        ganador: Lado::Atacante,
+        razon: Razon::ObjetivosCapturados,
+        objetivos: comun::objetivos_de_batalla(&b, Lado::Atacante),
+        por_escuadra: vec![],
+        por_heroe: b.heroes_que_combaten().map(|heroe| ResultadoHeroe { heroe, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
+        version_servidor: "v1".into(),
+        carros_perdidos: vec![],
+        empate: false,
+    };
+    assert!(msg(&mut e, "res", Comando::AplicarResultado { batalla: id, resultado }).aceptada());
+    let xp = |h: u64| e.n.heroe(h).unwrap().heroe.experiencia;
+    // Ganar da 4 puntos: Cris y Hugo, del mismo grupo y del mismo bando, 4,4; Gus, sin grupo, 4; Dora perdió y no tiene compañeros.
+    assert_eq!((xp(c), xp(hu), xp(g), xp(d)), (4_400, 4_400, 4_000, 2_000));
 }
