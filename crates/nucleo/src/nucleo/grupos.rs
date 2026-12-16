@@ -63,7 +63,7 @@ impl Nucleo {
     }
 
     /// Un jugador de verdad: ni un bot, ni un héroe del motor (un mercenario), ni uno de campo del andamiaje.
-    fn es_de_jugador(&self, heroe: u64) -> bool {
+    pub(crate) fn es_de_jugador(&self, heroe: u64) -> bool {
         self.heroe(heroe).is_some_and(|h| h.heroe.controlador == militar::heroe::Controlador::Humano && !h.del_motor() && !h.sintetico)
     }
 
