@@ -96,6 +96,10 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
         if apagar_en == Some(minuto) {
             assert!(a.alternar_auto_construccion(true));
         }
+        // La carne llega de fuera (comprada): sin ella la plaza cobra el mínimo de impuestos y no puede subir al nivel 2 (Equilibrio_Arranque_Progresion §8.1 y §9.2).
+        if !semilla_hambre {
+            a.almacen.poner(Recurso::Carne, 1_000_000);
+        }
         let mut x = Exterior {
             reglas: &reglas,
             fuentes: &mut mundo,
@@ -120,6 +124,7 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            importado_24h: &|_| 0,
         };
         let mut ev = a.avanzar_hasta(t, &mut x);
         // El jugador levanta primero el pueblo de cantera (la piedra del mantenimiento del nivel 2 ya no sale de la plaza) y luego la aldea
@@ -242,6 +247,7 @@ fn paso_de_hambre(a: &mut Asentamiento, reglas: &Reglas, minuto: i64) -> Vec<Eve
         valor_guarnicion: 0,
         campamentos: 0,
         cupo_para_recuperar: true,
+        importado_24h: &|_| 0,
     };
     a.avanzar_hasta(minuto * MS_POR_MINUTO, &mut x)
 }
@@ -376,6 +382,7 @@ fn el_paso_de_minuto_le_dice_al_mundo_lo_que_fabrican_las_recetas_de_bronce() {
         valor_guarnicion: 0,
         campamentos: 0,
         cupo_para_recuperar: true,
+        importado_24h: &|_| 0,
     };
     let antes = a.almacen.disponible(Recurso::ArmaBronce);
     a.avanzar_minuto(MS_POR_MINUTO, &mut x);

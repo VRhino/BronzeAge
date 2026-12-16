@@ -2190,7 +2190,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
     "aceite": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.5, "clases": ["nobleza"] },
     "aceiteSesamo": { "categoria": "lujo", "aporte": 0.5, "modificador": 1.25, "clases": ["nobleza"] }
   },
-  "acompanamientoPorCabeza": 0.0002
+  "acompanamientoPorCabeza": 0.0004
 }
 ```
 <!-- /parametros -->
@@ -2200,7 +2200,10 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 {
   "tasaPesants": 0.004,
   "tasaArtesanos": 0.015,
-  "tasaNobleza": 0.06
+  "tasaNobleza": 0.06,
+  "factorMinimo": 0.2,
+  "rindePropio": 0.5,
+  "cestaImportadaMinutos": 1440
 }
 ```
 <!-- /parametros -->

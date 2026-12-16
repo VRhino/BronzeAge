@@ -160,6 +160,11 @@ pub struct ReglasPoblacion {
     pub impuesto_pesants: i64,
     pub impuesto_artesanos: i64,
     pub impuesto_nobleza: i64,
+    /// La recaudación con la cesta vacía (ppm; `IMPUESTOS.factorMinimo`), lo que rinde la parte producida en la propia Facción frente a la importada (`rindePropio`) y la ventana de lo importado,
+    /// en minutos (`cestaImportadaMinutos`: la misma que `cestaImportadaHoras` de Comercio).
+    pub impuesto_minimo: i64,
+    pub rinde_propio: i64,
+    pub minutos_de_cesta: i64,
     /// `BIENES_DE_CONSUMO.bienes`: los bienes de comida, el trigo incluido (Consumo_Y_Saciedad §2), en el orden del bloque.
     pub bienes: Vec<BienDeConsumo>,
     /// `BIENES_DE_CONSUMO.acompanamientoPorCabeza`: lo que pide cada intermedio o lujo por habitante y minuto (ppm de unidad).
@@ -451,6 +456,9 @@ impl Reglas {
             impuesto_pesants: ppm(num(&i, "tasaPesants")),
             impuesto_artesanos: ppm(num(&i, "tasaArtesanos")),
             impuesto_nobleza: ppm(num(&i, "tasaNobleza")),
+            impuesto_minimo: ppm(num(&i, "factorMinimo")),
+            rinde_propio: ppm(num(&i, "rindePropio")),
+            minutos_de_cesta: num(&i, "cestaImportadaMinutos") as i64,
             bienes: BienDeConsumo::de(&c),
             acompanamiento_por_cabeza: ppm(num(&c, "acompanamientoPorCabeza")),
         };
@@ -595,7 +603,7 @@ mod pruebas {
         assert_eq!(bien(Recurso::Trigo), &BienDeConsumo { recurso: Recurso::Trigo, categoria: Categoria::Basico, aporte: 0, clases: [false; 3], modificador: UNO });
         assert_eq!((bien(Recurso::Queso).clases, bien(Recurso::Vino).clases, bien(Recurso::Aceite).aporte), ([false, true, false], [false, false, true], 500_000));
         assert_eq!((bien(Recurso::Cerveza).categoria, bien(Recurso::Cerveza).aporte, bien(Recurso::AceiteSesamo).categoria), (Categoria::Intermedio, 300_000, Categoria::Lujo));
-        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 200));
+        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 400));
         assert_eq!(r.capacidad_inicial, 800_000, "almacenes al doble desde el 2026-11-05");
         assert_eq!(r.politicas.catalogo.len(), 14);
         assert_eq!(r.politicas.slots["gobernador"].maximo, 5);

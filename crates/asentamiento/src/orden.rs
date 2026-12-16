@@ -3,12 +3,21 @@
 //! efectivo salen dos factores: el de la producción de lo que no es comida y el demográfico, que multiplica la tasa de crecimiento. Todo en enteros.
 
 use crate::asentamiento::{Asentamiento, Exterior, Tomada};
-use crate::datos::{mil, num, por, ppm, Reglas};
-use crate::poblacion::EstadoAlimentario;
+use crate::datos::{mil, num, por, ppm, Reglas, UNO};
+use crate::poblacion::{EstadoAlimentario, Poblacion};
+use crate::recurso::Recurso;
 use crate::politicas::Politicas;
 use crate::recurso::Recurso;
 use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
+
+/// Un tramo de la cesta (`ORDEN_PUBLICO.cesta`): los bienes que se añaden al alcanzar `nivel` y lo que resta cada uno si falta (negativo).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TramoCesta {
+    pub nivel: u32,
+    pub bienes: Vec<Recurso>,
+    pub puntos: Mil,
+}
 
 /// Los extremos de la escala (±100 puntos), en milésimas.
 const ESCALA: Mil = 100_000;
@@ -71,6 +80,8 @@ pub struct ReglasOrden {
     pub guarnicion_maximo: Mil,
     /// G requerido por nivel de plaza (el primero es el nivel 1), en milésimas de Liderazgo; 0 = sin bonus.
     pub guarnicion_requerida: Vec<Mil>,
+    /// La cesta por nivel de plaza (§9.1 de Equilibrio_Arranque_Progresion): cada nivel suma sus bienes a los de los anteriores.
+    pub cesta: Vec<TramoCesta>,
     /// Entre qué extremos queda el efectivo de una plaza conquistada.
     pub conquista_minimo: Mil,
     pub conquista_maximo: Mil,
@@ -288,6 +299,16 @@ impl ReglasOrden {
             abundancia_minutos: num(b, "abundanciaMinutos") as u32,
             guarnicion_maximo: puntos("guarnicionMaximo"),
             guarnicion_requerida: b["guarnicionRequerida"].as_array().expect("ORDEN_PUBLICO.guarnicionRequerida").iter().map(|x| mil(x.as_f64().expect("guarnicionRequerida"))).collect(),
+            cesta: b["cesta"]
+                .as_array()
+                .expect("ORDEN_PUBLICO.cesta")
+                .iter()
+                .map(|t| TramoCesta {
+                    nivel: num(t, "nivel") as u32,
+                    bienes: t["bienes"].as_array().expect("bienes de la cesta").iter().map(|n| n.as_str().and_then(Recurso::desde_nombre).expect("bien de la cesta")).collect(),
+                    puntos: mil(num(t, "puntos")),
+                })
+                .collect(),
             conquista_minimo: puntos("conquista.minimo"),
             conquista_maximo: puntos("conquista.maximo"),
             fundacionales_cantidad: num(b, "fundacionales.cantidad") as i64,
@@ -409,6 +430,21 @@ impl ReglasOrden {
         self.guarnicion_requerida[(nivel.max(1) as usize).min(self.guarnicion_requerida.len()) - 1]
     }
 
+    /// Los bienes de la cesta de una plaza de ese nivel, con lo que resta cada uno si falta.
+    fn cesta_hasta(&self, nivel: u32) -> impl Iterator<Item = (Recurso, Mil)> + '_ {
+        self.cesta.iter().filter(move |t| t.nivel <= nivel).flat_map(|t| t.bienes.iter().map(move |&b| (b, t.puntos)))
+    }
+
+    /// Lo que resta la cesta que falta a una plaza de ese nivel (nivel alcanzado): de cada bien, sus puntos por la parte sin cubrir de lo que comió el último minuto.
+    pub fn castigo_de_cesta(&self, nivel: u32, poblacion: &Poblacion) -> Mil {
+        self.cesta_hasta(nivel).map(|(bien, puntos)| por(puntos, UNO - poblacion.cobertura_de(bien))).sum()
+    }
+
+    /// ¿Come entera la cesta de ese nivel (sin castigo) la población el último minuto?
+    pub fn cesta_entera(&self, nivel: u32, poblacion: &Poblacion) -> bool {
+        self.cesta_hasta(nivel).all(|(bien, _)| poblacion.cobertura_de(bien) >= UNO)
+    }
+
     /// El objetivo de orden de una plaza en la situación `s`: `clamp(base + Σ factores, −100, +100)` y después, como mucho, el máximo del estado alimentario. Solo se
     /// listan los factores que no valen 0.
     pub fn calcular(&self, s: &Situacion) -> Calculo {
@@ -428,6 +464,7 @@ impl ReglasOrden {
                 ("fiesta".to_string(), s.fiesta),
                 ("aedas".to_string(), (Mil::from(s.aedas) * self.aeda_residente).min(self.aedas_maximo)),
                 ("guarnicion".to_string(), guarnicion),
+                ("cesta".to_string(), s.cesta),
                 ("abundancia".to_string(), si(s.minutos_bien >= self.abundancia_minutos, self.abundancia_sostenida)),
                 (CAMPAMENTOS.to_string(), (Mil::from(s.campamentos) * self.campamento_puntos).max(self.campamentos_maximo)),
                 (RESISTENCIAS.to_string(), Mil::from(s.resistencias) * self.resistencia_puntos),
@@ -464,6 +501,8 @@ pub struct Situacion<'a> {
     pub guarnicion: Mil,
     /// Nivel de la plaza.
     pub nivel: u32,
+    /// Lo que resta la cesta que falta ([`ReglasOrden::castigo_de_cesta`]; 0 o negativo).
+    pub cesta: Mil,
     /// Minutos seguidos en estado alimentario `bien`.
     pub minutos_bien: u32,
     /// Campamentos de bandidos de descontento vivos de la plaza (factor `campamentos`).
@@ -483,7 +522,7 @@ pub struct Calculo {
     pub estructural: Mil,
     /// Lo que valdría `objetivo` sin los factores de incidentes (los campamentos de descontento, las resistencias y las ocupaciones).
     pub sin_incidentes: Mil,
-    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `fiesta`, `aedas`, `guarnicion`, `abundancia`, `campamentos`, `resistencias`, `ocupaciones`) y sus puntos.
+    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `fiesta`, `aedas`, `guarnicion`, `cesta`, `abundancia`, `campamentos`, `resistencias`, `ocupaciones`) y sus puntos.
     pub factores: Vec<(String, Mil)>,
     /// G de la guarnición y el G requerido por el nivel de la plaza (milésimas de Liderazgo).
     pub guarnicion: Mil,
@@ -593,6 +632,7 @@ impl Asentamiento {
             aedas: x.aedas_residentes,
             guarnicion: x.valor_guarnicion,
             nivel: self.nivel,
+            cesta: ro.castigo_de_cesta(self.nivel, &self.poblacion),
             minutos_bien: self.orden.minutos_bien,
             campamentos: x.campamentos,
             resistencias: self.pueblos.iter().filter(|p| matches!(p.incidente, Some(Incidente::Resistencia { .. }))).count() as u32,
@@ -620,7 +660,7 @@ mod pruebas {
 
     /// Una plaza de nivel 1, bien alimentada y sin nada que sumar: la recién fundada.
     fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
-        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, fiesta: 0, aedas: 0, guarnicion: 0, nivel: 1, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
+        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, fiesta: 0, aedas: 0, guarnicion: 0, nivel: 1, cesta: 0, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
     }
 
     fn objetivo(s: &Situacion) -> Mil {
@@ -771,6 +811,7 @@ mod pruebas {
         let mut a = plaza(&r);
         a.nivel = 2;
         a.medidor.nivel_actual = 2;
+        a.poblacion.cesta = vec![(Recurso::Carne, 1_000, UNO)];
         for id in 1..=3 {
             a.iniciar_pueblo(&r, &|_| true, id, Tipo::MinaCobre, id as u32, &vec![], &mut vec![]).unwrap();
         }
@@ -822,6 +863,7 @@ mod pruebas {
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            importado_24h: &|_| 0,
         }
     }
 
@@ -888,6 +930,36 @@ mod pruebas {
     }
 
     #[test]
+    fn la_cesta_que_falta_resta_por_el_nivel_alcanzado_con_cobertura_entera_parcial_o_nula() {
+        use Recurso::*;
+        let o = Reglas::cargar().orden;
+        let cesta = |bienes: &[Recurso], cobertura| Poblacion { cesta: bienes.iter().map(|&b| (b, 1_000, cobertura)).collect(), ..Poblacion::nueva(&Reglas::cargar().poblacion) };
+        let todo = [Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo];
+        // Sin nada que comer: el máximo de cada nivel (§9.1); el nivel 1 no cuenta ningún bien.
+        assert_eq!([1, 2, 3, 4, 5].map(|n| o.castigo_de_cesta(n, &cesta(&[], 0))), [0, -10_000, -25_000, -45_000, -75_000]);
+        // Entera: nada. Parcial: la parte que falta (60 % de la carne = −4). El castigo lo fija el nivel, no lo que se come de más.
+        assert_eq!([2, 5].map(|n| o.castigo_de_cesta(n, &cesta(&todo, UNO))), [0, 0]);
+        assert_eq!(o.castigo_de_cesta(2, &cesta(&[Carne], 600_000)), -4_000);
+        assert_eq!(o.castigo_de_cesta(3, &cesta(&[Carne, Queso], UNO)), -7_500, "solo falta el pan");
+        assert_eq!(o.castigo_de_cesta(3, &cesta(&[Vino], UNO)), -25_000, "lo que no es de su nivel no compensa");
+    }
+
+    #[test]
+    fn el_factor_cesta_entra_en_el_objetivo_con_su_id() {
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        let x = exterior(&r, &mut mundo, &mut sitios);
+        a.nivel = 2;
+        a.medidor.nivel_actual = 2;
+        a.avanzar_orden(0, &r, &x);
+        assert_eq!(a.orden.calculo.factores, [("cesta".to_string(), -10_000)], "sin carne: −10");
+        a.poblacion.cesta = vec![(Recurso::Carne, 1_000, UNO)];
+        a.avanzar_orden(0, &r, &x);
+        assert!(a.orden.calculo.factores.is_empty());
+    }
+
+    #[test]
     fn el_exterior_trae_conquista_aedas_y_guarnicion_al_objetivo_y_el_mantenimiento_degradado_resta() {
         let r = Reglas::cargar();
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
@@ -896,6 +968,7 @@ mod pruebas {
         x.ocupacion_conquista = true;
         x.aedas_residentes = 1;
         a.nivel = 2;
+        a.poblacion.cesta = vec![(Recurso::Carne, 1_000, UNO)];
         x.valor_guarnicion = 45_000;
         a.avanzar_orden(0, &r, &x);
         // 30 − 30 (conquista) + 5 (Aeda) + 30 (guarnición) − 25 (nivel operativo 1 bajo el nivel 2).

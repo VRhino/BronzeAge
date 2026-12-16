@@ -2,7 +2,7 @@
 //! desestructura **entera** (sin `..`): si el crate añade un campo, esto deja de compilar y obliga a decidir cómo se guarda.
 //!
 //! Formato (BAN27: los almacenes guardan unidades enteras —cantidad múltiplo de 1000— y el resto oculto de sus flujos, en `(−1000, 1000)`; BAN20: BAN15 más los recintos de muralla de cada plaza, que ya no se guardan con su ciudad; BAN15 era BAN14, con la población entera, sus restos y la marca de recuperación del hambre, más las avanzadas de cada plaza; little endian, el de `codec`): `fundado_en i64 · nivel u32 · medidor{valor i64, racha u32, nivel_actual u32} ·
-//! población{pesants, artesanos, nobleza: i64 (habitantes enteros) · restos 3 × i64 (milésimas de habitante, uno por clase) · nutrición i64 · recuperando bool · historial{n u64 · n × (consumido i64, necesidad i64)}} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · políticas{n u64 ·
+//! población{pesants, artesanos, nobleza: i64 (habitantes enteros) · restos 3 × i64 (milésimas de habitante, uno por clase) · nutrición i64 · recuperando bool · historial{n u64 · n × (consumido i64, necesidad i64)} · cesta{n u64 · n × (recurso u8, comido i64, cobertura i64)}} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · políticas{n u64 ·
 //! n × (id texto, cargo u8, expira_en i64)} · edificios{n u64 · n × edificio} · pueblos{n u64 · n × pueblo} · avanzadas{n u64 · n × avanzada} · recintos{n u64 · n × recinto} · ingresos_acarreo{n u64 · n × (recurso u8, hora i64, cantidad i64)} · siguiente_edificio u32 · ascenso{opt: nivel_objetivo u32,
 //! iniciado_en i64, completa_en i64} · recetas_pausadas{n u64 · n × recurso u8} · consumo_pausado{n u64 · n × recurso u8} (BAN61) · política_alimentaria u8 (índice de `PoliticaAlimentaria`) · política_alimentaria_cambiada_en opt_i64 · auto_pausada bool · reserva_manual N × i64 · ocupado
 //! bool · tomada{opt: desde i64, suelo_poblacion i64, nivel_reservado u32} · retomada_hasta opt_i64 (BAN87) · ultima_fiesta{opt: fiesta u8, desde i64} · tesoro_sin_saqueo_hasta opt_i64 · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64} · orden{efectivo i64, minutos_bien u32, objetivo i64, estructural i64, sin_incidentes i64, factores{n u64 · n × (id texto, puntos i64)}, guarnicion i64, requerida i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
@@ -330,7 +330,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     w.i64(*valor);
     w.u32(*racha);
     w.u32(*nivel_actual);
-    let Poblacion { pesants, artesanos, nobleza, restos, nutricion, recuperando, historial } = poblacion;
+    let Poblacion { pesants, artesanos, nobleza, restos, nutricion, recuperando, historial, cesta } = poblacion;
     [pesants, artesanos, nobleza].iter().for_each(|&&x| w.i64(x));
     restos.iter().for_each(|&x| w.i64(x));
     w.i64(*nutricion);
@@ -339,6 +339,12 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     historial.iter().for_each(|&(consumido, necesidad)| {
         w.i64(consumido);
         w.i64(necesidad);
+    });
+    w.u64(cesta.len() as u64);
+    cesta.iter().for_each(|&(bien, comido, cobertura)| {
+        w.u8(recurso_a_u8(bien));
+        w.i64(comido);
+        w.i64(cobertura);
     });
     escribir_almacen(w, almacen);
     w.u64(politicas.activas().len() as u64);
@@ -483,7 +489,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
     let restos = [r.i64()?, r.i64()?, r.i64()?];
     let (nutricion, recuperando) = (r.i64()?, r.bool()?);
     let historial = (0..r.cuenta()?).map(|_| Ok((r.i64()?, r.i64()?))).collect::<Result<Vec<_>, ErrorFormato>>()?;
-    let poblacion = Poblacion { pesants, artesanos, nobleza, restos, nutricion, recuperando, historial };
+    let cesta = (0..r.cuenta()?).map(|_| Ok((recurso_de_u8(r.u8()?)?, r.i64()?, r.i64()?))).collect::<Result<Vec<_>, ErrorFormato>>()?;
+    let poblacion = Poblacion { pesants, artesanos, nobleza, restos, nutricion, recuperando, historial, cesta };
     let almacen = leer_almacen(r)?;
     let mut activas = Vec::new();
     for _ in 0..r.cuenta()? {
@@ -646,16 +653,18 @@ mod pruebas {
     }
 
     #[test]
-    fn la_politica_alimentaria_su_plazo_y_el_historial_de_cobertura_entran_en_la_foto() {
+    fn la_politica_alimentaria_su_plazo_el_historial_de_cobertura_y_la_cesta_entran_en_la_foto() {
         let r = asentamiento::Reglas::cargar();
         let mut a = Asentamiento::fundar(&r, 0, &[], 3);
         a.elegir_politica_alimentaria(&r, 90_000, PoliticaAlimentaria::Racionamiento).unwrap();
         a.poblacion.historial = vec![(1_500, 2_000), (0, 2_000)];
         a.poblacion.recuperando = true;
+        a.poblacion.cesta = vec![(Recurso::Carne, 1_500, 600_000), (Recurso::Vino, 2_000, 1_000_000)];
         let bytes = bytes_de(&a);
         let leida = leer(&mut Lector::nuevo(&bytes)).unwrap();
         assert_eq!((leida.politica_alimentaria, leida.politica_alimentaria_cambiada_en), (PoliticaAlimentaria::Racionamiento, Some(90_000)));
         assert_eq!((&leida.poblacion.historial[..], leida.poblacion.recuperando), (&[(1_500, 2_000), (0, 2_000)][..], true));
+        assert_eq!(leida.poblacion.cesta, a.poblacion.cesta);
         assert_eq!(bytes_de(&leida), bytes);
     }
 }

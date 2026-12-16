@@ -3643,6 +3643,7 @@ pub mod rechazos {
     pub const ASCENSO_FALTA_POBLACION: &str = "ascenso.falta_poblacion";
     pub const ASCENSO_FALTAN_EDIFICIOS: &str = "ascenso.faltan_edificios";
     pub const ASCENSO_FALTA_ALDEA: &str = "ascenso.falta_aldea";
+    pub const ASCENSO_SIN_CESTA: &str = "ascenso.sin_cesta";
     pub const ASCENSO_SIN_CUPO_DE_FACCION: &str = "ascenso.sin_cupo_de_faccion";
     pub const ASCENSO_RECURSOS_INSUFICIENTES: &str = "ascenso.recursos_insuficientes";
     // Políticas (`ErrorPolitica`).
