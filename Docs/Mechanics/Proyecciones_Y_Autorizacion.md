@@ -424,14 +424,12 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `organizar_ejercito` | `OrganizarEjercito` | la cuenta del héroe | el Líder |
 | `partir_convocatoria` | `PartirConvocatoria` | la cuenta del héroe | el Líder de la convocatoria |
 | `pasar_a_viveres` | `PasarAViveres` | la cuenta del héroe | el héroe es el Líder de su columna (`columna.solo_el_lider`) |
-| `pedir_prestamo` | `PedirPrestamo` | la cuenta del héroe | dentro del campamento |
 | `perseguir` | `Perseguir` | la cuenta del héroe | el héroe es el Líder de su columna (`columna.solo_el_lider`) |
 | `quitar_escolta` | `QuitarEscolta` | la cuenta del héroe | las escuadras que él cedió |
 | `reclamar_caravana` | `ReclamarCaravana` | la cuenta del héroe | a bordo de su columna, en mundo abierto, a `radioEncuentro` (`caravana.lejos`) de la Caravana de Fundación de su Facción (`caravana.faccion_ajena`) que vuelve sola (`caravana.no_reclamable`); su columna personal pasa a ser un ejército (5G-b) |
 | `reclutar_en_campamento` | `ReclutarEnCampamento` | la cuenta del héroe | dentro del campamento o a su puerta |
 | `reclutar_tropa` | `ReclutarTropa` | la cuenta del héroe | dentro de la plaza; residente (todo) o de la Facción dueña sin veto: escuadra nueva, que va a la columna con la que entró (`heroe.sin_columna`, `liderazgo.superado`), y reponer; con el reclutamiento cerrado a los ciudadanos, solo reponer (`reclutamiento.solo_reponer`) (2026-11-10) |
 | `repartir_puntos` | `RepartirPuntos` | la cuenta del héroe | — |
-| `reponer_prestamo` | `ReponerPrestamo` | la cuenta del héroe | dentro del campamento |
 | `repostar` | `Repostar` | la cuenta del héroe | el héroe es el Líder de su columna (`columna.solo_el_lider`); su columna a la puerta (`radioPuerta`) de la plaza (`repostar.sin_lugar`) |
 | `repostar` | `RepostarEnAvanzada` | la cuenta del héroe | el héroe es el Líder de su columna (`columna.solo_el_lider`); su columna a la puerta (`radioPuerta`) de la avanzada, o él dentro con ella (2026-11-07) |
 | `repostar_en_campamento` | `RepostarEnCampamento` | la cuenta del héroe | a la puerta del campamento |

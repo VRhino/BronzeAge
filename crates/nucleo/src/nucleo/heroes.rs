@@ -2,7 +2,7 @@
 //! en una plaza, loadouts, orden de las escuadras, puntos, guarnición con su ración, escolta de caravanas, conectarse, desconectarse y cerrar sesión, y el
 //! andamiaje de administración que sustituye al sistema político hasta que llegue (Facción, tecnologías, colocar y herir). Las
 //! reglas puras son el crate `militar`; aquí están el estado, el reloj, la autorización provisional y el traslado a eventos y versiones. Reclutar
-//! en un campamento, la tropa prestada y la residencia están en [`mercenarios`](super::mercenarios).
+//! en un campamento, y la residencia están en [`mercenarios`](super::mercenarios).
 //!
 //! # La ración de la guarnición sin coste por plaza ociosa
 //! El «campamento» de una plaza son las escuadras en `Contenedor::Campamento` de los héroes que residen en ella, más las que dejaron en la guarnición de sus avanzadas
@@ -268,6 +268,10 @@ impl Nucleo {
                 let heroe = Heroe::nuevo(&mr, id, *controlador, *campamento, loadout, clase).map_err(de_heroe)?;
                 self.estado.siguiente_id += 2;
                 self.estado.militar.insertar(HeroeNucleo::nuevo(heroe, cuenta, None));
+                // Nace con las levas de escalón 1 completas y suyas, sin deuda ni coste (Equilibrio_Arranque_Progresion §10): con su Liderazgo salen las que caben.
+                for d in mr.tropas.iter().filter(|d| d.escalon == militar::mercenarios::ESCALON_LEVA) {
+                    self.sumar_soldados(t, id, d.tropa, d.unidades);
+                }
                 if let Some(x) = nombre {
                     self.estado.militar.nombres.insert(id, x.clone());
                     if let Some(d) = &self.nombres {
@@ -613,9 +617,6 @@ impl Nucleo {
         let mr = self.estado.reglas.economia.militar.clone();
         let h = &self.heroe(heroe).expect("autorizado").heroe;
         let s = h.escuadra(escuadra).ok_or_else(|| rechazo(ESCUADRA_AJENA, "la escuadra no es tuya"))?.clone();
-        if s.prestada.is_some() {
-            return Err(rechazo(ESCUADRA_PRESTADA, "la tropa prestada no es tuya"));
-        }
         if !matches!(s.contenedor, Contenedor::Plaza(_) | Contenedor::Pueblo(_) | Contenedor::Avanzada(_) | Contenedor::Escolta(_)) {
             return Err(rechazo(ESCUADRA_NO_CEDIDA, "la escuadra no está cedida: en tu base se repone reclutando"));
         }
@@ -676,7 +677,7 @@ impl Nucleo {
                 if !self.tropas_del_campamento(c).is_some_and(|o| o.contains(&tropa)) {
                     return Err((MERCENARIOS_TROPA_NO_DISPONIBLE, "el campamento no ofrece esa tropa".into()));
                 }
-                let hay = self.reclutas_de(c).actual(mr, mr.mercenarios.viviendas, t);
+                let hay = self.reclutas_de(c).actual(mr, self.tope_de_reclutas(c), t);
                 if hay < faltan * 1_000 {
                     return Err((MERCENARIOS_SIN_RECLUTAS, format!("hacen falta {faltan} reclutas y el campamento tiene {}", hay / 1_000)));
                 }
@@ -686,12 +687,12 @@ impl Nucleo {
         }
     }
 
-    /// El precio de reponer a distancia la escuadra `e` de un héroe si hoy pasaría todo menos el pago: cedida, no prestada, no reservada, con soldados que faltan y con lo que pide su residencia.
+    /// El precio de reponer a distancia la escuadra `e` de un héroe si hoy pasaría todo menos el pago: cedida, no reservada, con soldados que faltan y con lo que pide su residencia.
     /// Vacío si no se puede. Lo enseña la proyección (`Escuadron.precio_reponer`).
     pub(crate) fn precio_de_reponer_cedida(&self, e: &militar::escuadra::Escuadra) -> asentamiento::Costo {
         let faltan = self.estado.reglas.economia.militar.tropas.tropa(e.tropa).unidades - e.cantidad;
         let cedida = matches!(e.contenedor, Contenedor::Plaza(_) | Contenedor::Pueblo(_) | Contenedor::Avanzada(_) | Contenedor::Escolta(_));
-        if !cedida || e.prestada.is_some() || e.reserva_batalla.is_some() || faltan <= 0 {
+        if !cedida || e.reserva_batalla.is_some() || faltan <= 0 {
             return Vec::new();
         }
         self.reposicion_en_residencia(e.heroe, e.tropa, faltan, self.estado.ahora).map(|(c, _)| c).unwrap_or_default()

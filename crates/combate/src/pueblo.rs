@@ -91,7 +91,7 @@ mod pruebas {
     fn los_30_mineros_son_una_escuadra_sin_dueno_de_poder_30() {
         let r = r();
         let g = guarnicion_de_serie(r, 5, false, 0);
-        assert_eq!((g.tropa, g.cantidad, g.heroe, g.prestada, g.plaza_origen), (Tropa::Mineros, 30, SIN_DUENO, None, None));
+        assert_eq!((g.tropa, g.cantidad, g.heroe, g.plaza_origen), (Tropa::Mineros, 30, SIN_DUENO, None));
         assert_eq!(g.poder(&r.militar), 30_900, "30 mineros de poder 1, con el +3 % del nivel 1");
     }
 

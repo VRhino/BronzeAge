@@ -1034,7 +1034,7 @@ impl Sim<'_> {
         let Some(h) = self.heroe(i) else { return };
         let mr = &self.n.estado().reglas.economia.militar;
         let a = &self.n.estado().asentamientos[&p];
-        let usado: i64 = h.heroe.escuadras.iter().filter(|s| s.prestada.is_none()).map(|s| militar::liderazgo::coste(mr, s.tropa)).sum();
+        let usado: i64 = h.heroe.escuadras.iter().map(|s| militar::liderazgo::coste(mr, s.tropa)).sum();
         let tope = ESCUADRAS_POR_PAPEL[self.bots[i].rol as usize];
         // Mientras la plaza no llega al nivel 2, cada héroe solo tiene una escuadra y no recluta más si se queda por debajo de los pesants que pide el ascenso.
         let requisito = self.n.estado().reglas.economia.datos.nivel.requisitos.get(&2).map_or(0, |q| q.pesants);
@@ -2128,7 +2128,7 @@ impl Sim<'_> {
         for h in self.bots.iter().filter_map(|b| n.heroe(b.heroe)) {
             niveles.push(h.heroe.nivel);
             liderazgos.push(h.heroe.liderazgo_base);
-            escuadras_propias.push(h.heroe.escuadras.iter().filter(|s| s.prestada.is_none() && s.cantidad > 0).count());
+            escuadras_propias.push(h.heroe.escuadras.iter().filter(|s| s.cantidad > 0).count());
         }
         let (nivel_heroe, liderazgo_mediano, escuadras_por_heroe) = (cuantiles(&mut niveles), cuantiles(&mut liderazgos)[0], cuantiles(&mut escuadras_propias)[0]);
         self.muestras.push(Muestra {

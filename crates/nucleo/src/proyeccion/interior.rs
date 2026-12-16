@@ -6,7 +6,7 @@
 //!   caravanas aparcadas y la flota, y el asedio si lo hay. Es función del estado, no del instante en que se pide: dos proyecciones del mismo estado son iguales.
 //! - [`mascara`] y [`aplicar`]: la plaza viaja con **cambios parciales con máscara** (decisión 2 del autor): del cambio solo van los campos que cambiaron, y la máscara dice cuáles, de modo que el paso
 //!   de minuto manda el almacén, la población y poco más, no la ciudad entera. `aplicar` es lo que hace el cliente.
-//! - [`campamento`]: el campamento de mercenarios completo (viaja entero, como todo lo demás): reclutas, stock en venta, contadores del mercado, residentes y presentes, préstamos y tropas que ofrece.
+//! - [`campamento`]: el campamento de mercenarios completo (viaja entero, como todo lo demás): reclutas, stock en venta, contadores del mercado, residentes y presentes y tropas que ofrece.
 //!
 //! Del sistema 5 (5E y 5H) viajan también los cargos, los fundadores, la puerta con sus vetos, si abre su almacén a los aliados y cuándo creó su última caravana.
 //!
@@ -339,7 +339,6 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
     let stock = n.stock_de_campamento(c)?;
     let mercado = &e.comercio.mercenarios.mercado;
     let residente = |h: &crate::estado_militar::HeroeNucleo| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c));
-    let prestamos = n.heroes().flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.prestada == Some(c)).map(|s| ids::escuadra(s.id));
     // Los que están dentro ahora: residentes y visitantes.
     let dentro = |h: &crate::estado_militar::HeroeNucleo| h.heroe.presencia.ubicacion == Ubicacion::Mercenarios(c);
     let planta = n.planta_de_campamento(c)?;
@@ -356,7 +355,7 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
             valor_en_t0: reclutas.poblacion,
             t0_ms: reclutas.en,
             por_minuto: mr.mercenarios.poblacion_por_hora * 1_000 / 60,
-            maximo: Some(militar::mercenarios::tope(mr, mr.mercenarios.viviendas)),
+            maximo: Some(n.tope_de_reclutas(c)),
             minimo: Some(0),
             ..Default::default()
         }),
@@ -364,7 +363,6 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
         contadores_mercado: mercado.contadores.iter().map(|(r, &v)| (r.nombre().to_owned(), u32::try_from(v).unwrap_or(u32::MAX))).collect(),
         repone_en_ms: mercado.repone_en,
         presentes_ids: n.heroes().filter(|h| dentro(h)).map(|h| ids::heroe(h.heroe.id)).collect(),
-        prestamos_ids: prestamos.collect(),
         tropas_ofrecidas: n.tropas_del_campamento(c)?.into_iter().map(|t| t.nombre().to_owned()).collect(),
         cupo_diario: Some(cantidades(cm.mercenarios.cupo_diario.iter().map(|(&r, &v)| (r, v)))),
         ..campamento_de_fuera(n, c)?

@@ -184,12 +184,16 @@ impl Escenario {
         self.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(a) });
         h
     }
-    /// Un héroe de la cuenta, de la Facción dada, residente del campamento 0 con dos escuadras prestadas (30 granjeros y 30 mineros).
+    /// Un héroe de la cuenta, de la Facción dada, residente del campamento 0 con sus levas de nacimiento (30 granjeros y 30 mineros, entre otras).
     fn con_prestamo(&mut self, cuenta: &str, faccion: u32) -> (u64, Vec<u64>) {
         let h = self.heroe(cuenta, 0);
         self.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
-        let ids = self.ok(cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
+        let ids = self.leva(h);
         (h, ids)
+    }
+    /// Las escuadras de granjeros y mineros con las que nace el héroe `h` (30 de cada una, sus levas de escalón 1).
+    fn leva(&self, h: u64) -> Vec<u64> {
+        [Tropa::Granjeros, Tropa::Mineros].map(|t| self.n.heroe(h).unwrap().heroe.escuadra_de(t).expect("nace con sus levas").id).to_vec()
     }
     /// La columna sale del campamento 0 con lo dado y marcha hasta la puerta de la plaza.
     fn viaja_a_la_plaza(&mut self, cuenta: &str, h: u64, escuadras: &[u64], carga: &[(Recurso, i64)], politica: Politica) -> u64 {
@@ -635,7 +639,7 @@ impl Escenario {
     fn prestamo_en(&mut self, t: Instante, cuenta: &str, faccion: u32) -> (u64, Vec<u64>) {
         let h = self.ok_en(t, cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         self.ok_en(t, "admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
-        let ids = self.ok_en(t, cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
+        let ids = self.leva(h);
         (h, ids)
     }
 }

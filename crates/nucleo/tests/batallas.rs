@@ -1576,11 +1576,11 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     // Asignada a los dos humanos del lado de los defensores y a ana, en curso y resultado: gana el atacante.
     let defensores = [beto, visitante.1, tarde.1];
     en_curso(&mut e.n, id, t + 50_000, &[ana.1, beto]);
-    // Lo que lleva cada defensor y cuántas de sus escuadras entran en la batalla (de cada una mueren 4).
+    // Lo que llevan a la batalla los defensores y cuántas de sus escuadras entran (de cada una mueren 4); lo que el residente dejaba en su campamento (sus levas) se pierde con la plaza, no en la batalla.
     let en_batalla: Vec<u64> = e.n.batalla(id).unwrap().escuadras_de().map(|s| s.id).collect();
     let vivos0 = defensores.map(|h| {
         let x = &e.n.heroe(h).unwrap().heroe.escuadras;
-        (x.iter().map(|s| s.cantidad).sum::<i64>(), x.iter().filter(|s| en_batalla.contains(&s.id)).count() as i64)
+        (x.iter().filter(|s| en_batalla.contains(&s.id)).map(|s| s.cantidad).sum::<i64>(), x.iter().filter(|s| en_batalla.contains(&s.id)).count() as i64)
     });
     let res = resultado(&e.n, id, Lado::Atacante, 4);
     assert_eq!(res.por_heroe.len(), 4, "ana, beto, carla (en el ticket) y dora (incorporada)");
@@ -1599,7 +1599,7 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     assert_eq!(e.n.heroe(beto).unwrap().heroe.residencia, Some(Residencia::Campamento(campamento_mas_cercano(&m.0, e.pos(b)))));
     // Con las escuadras que les quedaron, medidas después del resultado (revisión del 2026-11-29, hallazgo 110: antes se medía antes de aplicarlo).
     for (&h, &(antes, k)) in defensores.iter().zip(&vivos0) {
-        let ahora: i64 = e.n.heroe(h).unwrap().heroe.escuadras.iter().map(|s| s.cantidad).sum();
+        let ahora: i64 = e.n.heroe(h).unwrap().heroe.escuadras.iter().filter(|s| en_batalla.contains(&s.id)).map(|s| s.cantidad).sum();
         assert!(k > 0 && ahora == antes - 4 * k, "héroe {h}: {antes} − 4 × {k} ≠ {ahora}");
     }
     assert_eq!(hechos(&e.n, "batalla.aplicada")[0].0, t + 5 * MIN);

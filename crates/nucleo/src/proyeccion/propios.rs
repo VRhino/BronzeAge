@@ -204,7 +204,6 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         .map(|l| pb::Loadout {
             id: ids::loadout(l.id),
             display_name: l.nombre.clone(),
-            // Solo las escuadras que aún son suyas: una partida de antes del 2026-11-03 pudo guardar en el loadout una prestada que ya se retiró.
             squad_ids: l.escuadras.iter().filter(|&&s| h.heroe.escuadra(s).is_some()).map(|&s| ids::escuadra(s)).collect(),
             activo: l.activo,
             liderazgo_total: u32::try_from(h.heroe.liderazgo_de_loadout(r, l)).unwrap_or(0),
@@ -466,7 +465,6 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
         contenedor: Some(pb::ContenedorEscuadron { donde: Some(contenedor) }),
         en_guarnicion: e.en_guarnicion,
         reserva_batalla: e.reserva_batalla.map(|b| pb::ReservaBatalla { battle_id: n.uuid_de_batalla(b) }),
-        prestada_por_campamento_id: e.prestada.map(ids::campamento),
         // shortcut: el precio depende de la residencia (población, edificios, reclutas que crecen) pero solo se vuelve a mandar cuando cambia la escuadra; la orden decide. Tocar las cedidas del héroe al cambiar su residencia si el cliente lo pide.
         precio_reponer: Some(n.precio_de_reponer_cedida(e)).filter(|c| !c.is_empty()).map(|c| pb::Cantidades { por_id: c.into_iter().map(|(r, x)| (r.nombre().to_owned(), x)).collect() }),
         ..Default::default()

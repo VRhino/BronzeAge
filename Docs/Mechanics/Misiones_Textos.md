@@ -19,7 +19,6 @@ El catálogo de textos que el cliente enseña de cada misión: su **título**, u
 {
   "misiones": {
     "H1": { "titulo": "Primeros pasos", "texto": "Sal al mundo desde tu plaza o tu campamento", "explicacion": "Tu héroe empieza dentro de su plaza o de su campamento. Sal al mapa: solo, con tu ejército o con una convocatoria que parte. Desde fuera se explora, se comercia y se combate." },
-    "H2": { "titulo": "Tropa de préstamo", "texto": "Pide tropa prestada en un campamento de mercenarios", "explicacion": "Los campamentos de mercenarios prestan tropa a los héroes que pasan por ellos. Entra en uno y pide un préstamo: es la forma más rápida de tener soldados sin plaza propia." },
     "H3": { "titulo": "Hasta el final del camino", "texto": "Marcha y llega a tu destino", "explicacion": "Traza un camino en el mapa y deja que tu columna lo recorra hasta el final. Cuenta para todos los héroes que van en ella al llegar." },
     "H4": { "titulo": "Repostar", "texto": "Rellena los víveres de tu columna en una plaza, avanzada o campamento", "explicacion": "Una columna en marcha gasta víveres. Cuando estés en una plaza, una avanzada o un campamento, rellénalos antes de seguir. La ración gratuita de los campamentos no cuenta." },
     "H5": { "titulo": "Ciudadano", "texto": "Entra en una Facción", "explicacion": "Las Facciones agrupan a los héroes: comparten plazas, cargos y misiones. Pide entrar en una que ya exista o crea la tuya." },
@@ -63,7 +62,6 @@ El catálogo de textos que el cliente enseña de cada misión: su **título**, u
   },
   "contadores": {
     "salidas": "salidas al mundo",
-    "prestamos": "préstamos",
     "llegadas": "llegadas",
     "repostajes": "repostajes",
     "ciudadania": "ciudadanía",

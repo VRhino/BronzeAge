@@ -172,16 +172,6 @@ fn h1_salir_al_mundo() {
 }
 
 #[test]
-fn h2_pedir_tropa_prestada() {
-    let m = con_mundo!();
-    let mut x = X::nuevo(m);
-    let h = x.heroe("ana", 0);
-    x.cumple(Dueno::Heroe(h), "H2", |x| {
-        x.ok("ana", Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros] });
-    });
-}
-
-#[test]
 fn h3_llegar_al_final_del_camino() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
@@ -240,12 +230,12 @@ fn h6_reclutar_una_escuadra_nueva() {
 
 #[test]
 fn h7_reclutar_un_ejercito_de_verdad() {
-    // 50 de infantería (milicia y granjeros, del Centro Urbano), 20 de tiro (honderos, de la Galería de tiro) y 10 de caballería (exploradores, de las Caballerizas).
+    // 50 de infantería (milicia, del Centro Urbano, y lanceros de mimbre, del Barracón: los granjeros ya nacen con el héroe y no se reclutan), 20 de tiro (honderos, de la Galería de tiro) y 10 de caballería (exploradores, de las Caballerizas).
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza_quieta(m, 2);
-    x.ok("admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec!["hostigamiento_tribal".into(), "cria_caballar".into()] });
-    for t in [Tipo::GaleriaDeTiro, Tipo::Caballerizas] {
+    x.ok("admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec!["hostigamiento_tribal".into(), "cria_caballar".into(), "escudos_ligeros".into()] });
+    for t in [Tipo::GaleriaDeTiro, Tipo::Caballerizas, Tipo::Barracon] {
         x.levantar(a, t);
     }
     // Población que no haga falta para producir: la plaza vuelve a construir sola (Viviendas) unos días.
@@ -256,7 +246,7 @@ fn h7_reclutar_un_ejercito_de_verdad() {
     }
     let h = x.heroe_en("ana", a);
     x.cumple(Dueno::Heroe(h), "H7", |x| {
-        for tropa in [Tropa::MiliciaLanceros, Tropa::Granjeros, Tropa::Honderos, Tropa::ExploradoresCaballo] {
+        for tropa in [Tropa::MiliciaLanceros, Tropa::LancerosMimbre, Tropa::Honderos, Tropa::ExploradoresCaballo] {
             let r = x.ord("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa });
             assert!(r.aceptada(), "{tropa:?}: {r:?} con {:?}", x.n.economia(a).unwrap().poblacion);
         }
@@ -878,7 +868,7 @@ fn f12_empezar_una_epica() {
 
 /// Las misiones que prueba este archivo, una a una: todo el catálogo. Una misión nueva sin su prueba aquí la hace fallar.
 const PROBADAS: &[&str] = &[
-    "H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18", "H19", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
+    "H1", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18", "H19", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
     "F9", "F10", "F11", "F12",
 ];
 

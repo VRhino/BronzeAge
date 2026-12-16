@@ -206,7 +206,9 @@ Con las cifras del TypeScript, un campamento típico (taberna, mercado, barracó
   "margenBosque": 100,
   "pegadoAlBorde": 10,
   "poblacionPorVivienda": 10,
-  "poblacionPorHora": 10,
+  "poblacionPorHora": 30,
+  "poblacionPorHeroe": 30,
+  "oroPorSoldadoDeLeva": 1,
   "recargo": 1.5,
   "descuentoSinAsentamientos": 0.6,
   "nivelEdificios": 3,
@@ -304,7 +306,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
 <!-- eventos -->
 ```json
 [
-  "mercenarios.prestamo", "mercenarios.prestamo_repuesto", "mercenarios.prestamo_retirado", "mercenarios.reclutado", "mercenarios.repostado"
+  "mercenarios.reclutado", "mercenarios.repostado"
 ]
 ```
 <!-- /eventos -->

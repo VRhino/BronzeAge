@@ -294,8 +294,17 @@ async fn el_heroe_nuevo_abre_su_ambito_en_caliente_y_gana_la_faccion_cuando_se_l
     assert!(nombres[1..].iter().all(|n| !n.contains_key(&heroe)), "{nombres:?}");
     assert_eq!(etiquetas(&previos), [format!("foto HEROE:{heroe}"), format!("foto CAMPAMENTO:{}", ids::campamento(0))]);
     assert!(
-        matches!(foto_de(&previos[0]).entidades[..], [pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Heroe(_)) }, pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::EstadoTecnologia(_)) }]),
-        "su ámbito es su héroe recién nacido, sin Facción ni escuadras, y lo público de la tecnología (6G)"
+        matches!(
+            foto_de(&previos[0]).entidades[..],
+            [
+                pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Heroe(_)) },
+                pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Escuadron(_)) },
+                pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Escuadron(_)) },
+                pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::Escuadron(_)) },
+                pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::EstadoTecnologia(_)) }
+            ]
+        ),
+        "su ámbito es su héroe recién nacido, sin Facción, con sus tres levas, y lo público de la tecnología (6G)"
     );
 
     // La administración le da Facción: llega la foto de su ámbito. Y quien no administra no da Facción a nadie.

@@ -106,10 +106,9 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     let mut x = X { n: nucleo(m), cuenta: 0 };
     let h = x.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     let d = Dueno::Heroe(h);
-    // El préstamo antes de salir no cuenta: H2 aún no está activa (pide H1).
-    let escuadras = x.ok("ana", Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros] }).creadas;
+    // Nace con sus levas (no hay préstamo ni H2): sale con la de granjeros.
+    let escuadras = vec![x.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Granjeros).expect("nace con sus levas").id];
     assert!(x.cumplidas(d).is_empty());
-    assert_eq!(x.n.misiones_de(d), None, "sin misión activa que lo use, el préstamo no deja contador");
     let col = x.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     assert_eq!(x.cumplidas(d), ["H1"], "salir cumple H1");
     // Marchar y llegar cumple H3.
@@ -125,7 +124,7 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     assert_eq!(x.hechos("mision.cumplida").len(), 2);
     // Reclamar: solo su cuenta, una vez y lo cumplido.
     assert_eq!(x.rechazo("beto", reclamar(h, d, "H1")), rechazos::NO_AUTORIZADO);
-    assert_eq!(x.rechazo("ana", reclamar(h, d, "H2")), rechazos::MISION_NO_CUMPLIDA);
+    assert_eq!(x.rechazo("ana", reclamar(h, d, "H4")), rechazos::MISION_NO_CUMPLIDA);
     assert_eq!(x.rechazo("ana", reclamar(h, d, "A2")), rechazos::MISION_DESCONOCIDA, "A2 es de una plaza, no de un héroe");
     x.ok("ana", reclamar(h, d, "H1"));
     assert_eq!(x.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::MiliciaLanceros).map(|e| e.cantidad), Some(25), "una milicia de lanceros completa, suya");
@@ -136,12 +135,11 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     let vistas = nucleo::proyeccion::propios::misiones(&x.n, d);
     let estados: Vec<(&str, i32)> = vistas.iter().map(|v| (v.id.as_str(), v.estado)).collect();
     let (activa, cumplida, reclamada) = (pb::EstadoMision::MisionActiva as i32, pb::EstadoMision::MisionCumplida as i32, pb::EstadoMision::MisionReclamada as i32);
-    assert_eq!(estados, [("H1", reclamada), ("H2", activa), ("H3", cumplida), ("H4", activa), ("H5", activa), ("H11", activa), ("H13", activa), ("H14", activa), ("H19", activa)]);
-    let h3 = &vistas[2];
+    assert_eq!(estados, [("H1", reclamada), ("H3", cumplida), ("H4", activa), ("H5", activa), ("H11", activa), ("H13", activa), ("H14", activa), ("H19", activa)]);
+    let h3 = &vistas[1];
     assert_eq!((h3.condiciones[0].contador.as_str(), h3.condiciones[0].avance, h3.condiciones[0].umbral), ("llegadas", 1, 1));
     assert_eq!(h3.previa.as_deref(), Some("H1"));
     assert_eq!(h3.recompensas, [pb::RecompensaMision { tipo: "oro".into(), clave: String::new(), cantidad: 10 * UNIDAD }]);
-    assert_eq!(vistas[1].condiciones[0].avance, 0, "el préstamo de antes no cuenta para H2");
     // La foto lleva las misiones (desde BAN46) y se lee igual.
     let bytes = x.n.estado().serializar();
     assert_eq!(&bytes[..5], b"BAN88");

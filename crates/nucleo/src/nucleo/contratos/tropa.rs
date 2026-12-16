@@ -75,7 +75,7 @@ impl Nucleo {
 
     // ───────────────────────────── Órdenes ─────────────────────────────
 
-    /// La leva propia del rango 1 (§8.3): la primera vez que `heroe` se ofrece recibe una escuadra completa y suya de cada tropa de `levaPropia`, en su campamento. No es prestada: gana
+    /// La leva propia del rango 1 (§8.3): la primera vez que `heroe` se ofrece recibe una escuadra completa y suya de cada tropa de `levaPropia`, en su campamento. Gana
     /// experiencia, no se pierde al mudarse y la repone gratis ([`Nucleo::reponer_tropa`]). Devuelve las escuadras nuevas (la que ya tenía se repone). Las veces siguientes no hace nada.
     pub(super) fn dar_leva_propia(&mut self, t: Instante, heroe: u64) -> Vec<u64> {
         let d = self.estado.reglas.economia.contratos.clone();
@@ -89,11 +89,11 @@ impl Nucleo {
         nuevas
     }
 
-    /// Deja completas, gratis, todas las escuadras propias de `mercenario` (no las prestadas por un campamento): es lo que recibe al firmarse o renovarse su contrato y, el otro paso, al volver
+    /// Deja completas, gratis, todas las escuadras propias de `mercenario` es lo que recibe al firmarse o renovarse su contrato y, el otro paso, al volver
     /// a su campamento base (Mercenarios_Por_Contrato §8.3). La que está en una batalla se queda como está: sumarle soldados los perdería (`escuadra_libre_de_batalla`).
     pub(super) fn reponer_tropa(&mut self, t: Instante, mercenario: u64) {
         let completas = self.estado.reglas.economia.militar.clone();
-        let faltan: Vec<(Tropa, i64)> = self.heroe(mercenario).expect("el mercenario existe").heroe.escuadras.iter().filter(|e| e.prestada.is_none() && e.reserva_batalla.is_none()).map(|e| (e.tropa, completas.tropas.tropa(e.tropa).unidades - e.cantidad)).filter(|&(_, n)| n > 0).collect();
+        let faltan: Vec<(Tropa, i64)> = self.heroe(mercenario).expect("el mercenario existe").heroe.escuadras.iter().filter(|e| e.reserva_batalla.is_none()).map(|e| (e.tropa, completas.tropas.tropa(e.tropa).unidades - e.cantidad)).filter(|&(_, n)| n > 0).collect();
         for (tropa, n) in faltan {
             self.sumar_soldados(t, mercenario, tropa, n);
         }

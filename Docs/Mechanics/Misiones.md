@@ -168,7 +168,6 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
 {
   "heroe": [
     { "id": "H1", "condiciones": { "salidas": 1 }, "recompensas": [{ "tipo": "tropa", "tropa": "milicia_lanceros", "cantidad": 25 }] },
-    { "id": "H2", "previa": "H1", "condiciones": { "prestamos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H3", "previa": "H1", "condiciones": { "llegadas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H4", "previa": "H3", "condiciones": { "repostajes": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H5", "previa": "H1", "condiciones": { "ciudadania": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 20 }] },

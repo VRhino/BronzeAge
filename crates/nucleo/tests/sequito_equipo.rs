@@ -46,7 +46,7 @@ impl E {
     }
 
     fn con_reglas(m: &M, del_bot: &[&str], del_cmd: &[&str], ajustar: impl FnOnce(&mut nucleo::Reglas)) -> Self {
-        let mut n = mc::nucleo_con(m, ajustar);
+        let mut n = mc::nucleo_con_semilla(m, 9, ajustar);
         let cmd = mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano);
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: cmd, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });
         let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
