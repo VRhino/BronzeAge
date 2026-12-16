@@ -201,7 +201,7 @@ No son órdenes ni cuentan en el tope de órdenes pendientes ni en el ritmo de �
 - `Heroe.grupo_id` (55) e `invitaciones_grupo` (56, `InvitacionGrupo { grupo_id, de_heroe_id, de_nombre, vence_en_ms }`; las vencidas no salen), **solo en el héroe propio** y en `ADMIN`.
 - `Grupo { id, version, jefe_id, miembros, solicitudes }`: los miembros **en orden de entrada**, cada uno con `heroe_id`, `nombre`, `nivel`, `faccion_id` y `faccion_nombre` (ausentes sin Facción), `plaza_id` si está dentro de una plaza y `batalla_id` si combate; sin ninguno de los dos, está en el mapa (la región no se manda: atajo). Las `solicitudes` (`heroe_id`, `nombre`, `nivel`, `vence_en_ms`) **solo las ve el jefe**.
 - El grupo se toca **cada vez que se toca el héroe de un miembro** (`tocar_grupos`; atajo: busca el grupo recorriendo los grupos).
-- `Heroe.amigos` (57), `solicitudes_amistad_recibidas` (58), `solicitudes_amistad_enviadas` (59) y `bloqueados` (60): ids `heroe-N`, con el nombre en `nombres_heroes`, **solo en el héroe propio**, nunca en el público.
+- `Heroe.amigos` (57), `solicitudes_amistad_recibidas` (58), `solicitudes_amistad_enviadas` (59) y `bloqueados` (60): ids `heroe-N`, con el nombre en `nombres_heroes`, **solo en el héroe propio** y en `ADMIN`, nunca en el público.
 - El chat **no es un ámbito**: viaja por la centralita (§6), fuera de las versiones y de la reanudación. La administración ve los grupos en `ADMIN`; el chat, no.
 
 ## 8. Casos límite y decisiones que parecen raras
