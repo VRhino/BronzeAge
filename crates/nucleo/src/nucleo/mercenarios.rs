@@ -350,7 +350,7 @@ impl Nucleo {
                     return Err(rechazo(rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA, "el héroe no está en el campamento ni con la columna a su puerta".into()));
                 }
                 let referencia = self.tabla_de_precios().precio(*recurso);
-                let precio = precio_unitario(&cr.mercenarios, referencia);
+                let precio = precio_unitario(&cr.mercenarios, *recurso, referencia);
                 // Lo que no está en venta no se compra aunque un estado viejo lo tenga en el stock (§9.1).
                 let stock = if bienes_en_venta(&cr).contains(recurso) { self.stock_de_campamento(*campamento).expect("el campamento existe").de(*recurso) } else { 0 };
                 let residente = self.campamento_de_residencia(*heroe) == Some(*campamento);

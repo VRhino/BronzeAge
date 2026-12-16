@@ -62,8 +62,10 @@ pub struct DefTropa {
     pub poder_base: i64,
     /// Unidades de mapa por minuto, en milésimas.
     pub velocidad: Mil,
-    /// 1 (leva) a 5 (élite): fija el coste de Liderazgo, el oro y la clase de población.
+    /// 1 (leva) a 5 (élite): fija el coste de Liderazgo y la clase de población.
     pub escalon: u8,
+    /// 1 a 5, según lo que cuesta reponerla (Equilibrio_Arranque_Progresion §7.1): fija el oro de reclutar y el sueldo de la guarnición.
+    pub banda: u8,
     /// Tope de soldados de la escuadra: el jugador nunca elige cuántos.
     pub unidades: i64,
     /// La clase de población cuando no es la de su escalón (`poblacion` en los datos).
@@ -118,6 +120,7 @@ impl Catalogo {
                 poder_base: entero("poderBase"),
                 velocidad: mil(x["velocidad"].as_f64().expect("velocidad")),
                 escalon: entero("escalon") as u8,
+                banda: entero("banda") as u8,
                 unidades: entero("unidadesPorDefecto"),
                 poblacion: x.get("poblacion").and_then(Value::as_str).map(|p| match p {
                     "pesants" => Origen::Pesants,
@@ -286,12 +289,62 @@ mod pruebas {
         let c = catalogo();
         let carros = c.tropa(Tropa::CarrosGuerra);
         assert_eq!(carros.caballos, 2);
-        assert_eq!(carros.costo_equipo, vec![(Recurso::ArmaBronce, 1_000), (Recurso::CarroGuerra, 1_000)]);
+        assert_eq!(carros.costo_equipo, vec![(Recurso::ArmaBronce, 1_000), (Recurso::ArmaduraBronce, 1_000), (Recurso::CarroGuerra, 1_000)]);
         assert_eq!((carros.edificio, carros.nivel_requerido, carros.poder_base, carros.unidades), (Tipo::Caballerizas, 2, 13, 15));
         let compuesto = c.tropa(Tropa::ArquerosCompuesto);
         assert_eq!(compuesto.costo_equipo, vec![(Recurso::ArmaBronce, 3_000), (Recurso::ArmaduraIntermedia, 2_000)]);
         assert_eq!((compuesto.edificio, compuesto.nivel_requerido, compuesto.tecnologia.as_str()), (Tipo::GaleriaDeTiro, 3, "arco_compuesto"));
         assert_eq!(c.tropa(Tropa::Granjeros).costo_equipo, vec![]);
-        assert_eq!(c.tropa(Tropa::Peltastas).costo_equipo, vec![(Recurso::ArmaHierro, 2_000)]);
+        assert_eq!(c.tropa(Tropa::Peltastas).costo_equipo, vec![(Recurso::ArmaHierro, 2_000), (Recurso::ArmaduraBronce, 1_000)]);
+    }
+
+    /// Equilibrio_Arranque_Progresion §7.2: las 14 recetas que cambian (una por soldado), de a una por tipo de cambio: armadura que se añade o sube, arma que se duplica o se
+    /// cambia por una de calidad, y el arma de cobre sin armadura de los hacheros ligeros.
+    #[test]
+    fn las_14_recetas_nuevas_del_equilibrio_del_arranque() {
+        use Recurso::*;
+        let c = catalogo();
+        for (t, receta) in [
+            (Tropa::HacherosLigeros, vec![(ArmaCobre, 1_000)]),
+            (Tropa::LancerosMimbre, vec![(ArmaMadera, 1_000), (ArmaduraBasica, 1_000)]),
+            (Tropa::HoplitasCiudadanos, vec![(ArmaHierro, 2_000), (ArmaduraBronce, 1_000)]),
+            (Tropa::CaballeriaAsiria, vec![(ArmaHierro, 2_000), (ArmaduraBronce, 1_000)]),
+            (Tropa::Peltastas, vec![(ArmaHierro, 2_000), (ArmaduraBronce, 1_000)]),
+            (Tropa::CarrosGuerra, vec![(ArmaBronce, 1_000), (ArmaduraBronce, 1_000), (CarroGuerra, 1_000)]),
+            (Tropa::Shardana, vec![(ArmaBronceCalidad, 1_000), (ArmaduraBronce, 1_000)]),
+            (Tropa::CaballeriaTesalia, vec![(ArmaHierroCalidad, 1_000), (ArmaduraBronce, 1_000)]),
+            (Tropa::Inmortales, vec![(ArmaBronce, 1_000), (ArmaHierroCalidad, 1_000), (ArmaduraBronce, 1_000)]),
+            (Tropa::PeltastasIficrates, vec![(ArmaHierro, 1_000), (ArmaHierroCalidad, 1_000), (ArmaduraBronce, 1_000)]),
+            (Tropa::Hequetai, vec![(ArmaBronceCalidad, 1_000), (ArmaduraBronceCalidad, 1_000)]),
+            (Tropa::CaballeriaNoblePersa, vec![(ArmaHierro, 1_000), (ArmaHierroCalidad, 1_000), (ArmaduraBronceCalidad, 1_000)]),
+            (Tropa::ArquerosEscitas, vec![(ArmaHierroCalidad, 1_000), (ArmaduraBronceCalidad, 1_000)]),
+            (Tropa::Agrianos, vec![(ArmaHierroCalidad, 2_000), (ArmaduraBronce, 1_000)]),
+        ] {
+            assert_eq!(c.tropa(t).costo_equipo, receta, "{}", t.nombre());
+        }
+    }
+
+    /// §3.6 y §7.2: los hacheros ligeros bajan a tier 2 y escalón 2 (campesinos, 14 de Liderazgo), con el hacha de cobre en el barracón de nivel 1 y la Metalurgia del cobre;
+    /// los lanceros de mimbre y los espadachines de cobre piden el barracón de nivel 2.
+    #[test]
+    fn los_hacheros_ligeros_son_de_tier_2_y_el_barracon_2_abre_la_tropa_basica_de_tier_3() {
+        let c = catalogo();
+        let h = c.tropa(Tropa::HacherosLigeros);
+        assert_eq!((h.edificio, h.nivel_requerido, h.tecnologia.as_str(), h.escalon, h.origen(), h.banda), (Tipo::Barracon, 1, "metalurgia_cobre", 2, Origen::Pesants, 1));
+        let json = bloque(HEROE_Y_TROPA, "TROPAS_RECLUTABLES");
+        let tier = |id| json.as_array().unwrap().iter().find(|t| t["id"] == id).unwrap()["tier"].as_u64().unwrap();
+        assert_eq!(tier("hacheros_ligeros"), 2);
+        for t in [Tropa::LancerosMimbre, Tropa::EspadachinesCobre] {
+            assert_eq!((c.tropa(t).edificio, c.tropa(t).nivel_requerido), (Tipo::Barracon, 2), "{}", t.nombre());
+        }
+        assert_eq!(c.tropa(Tropa::ExploradoresCaballo).edificio, Tipo::Caballerizas);
+    }
+
+    #[test]
+    fn las_37_tropas_caen_en_las_cinco_bandas_de_la_tabla() {
+        let c = catalogo();
+        let por_banda = |b: u8| c.iter().filter(|d| d.banda == b).count();
+        assert_eq!((1..=5).map(por_banda).collect::<Vec<_>>(), vec![14, 4, 6, 6, 7]);
+        assert_eq!((c.tropa(Tropa::Lenadores).banda, c.tropa(Tropa::Arqueros).banda, c.tropa(Tropa::Peltastas).banda, c.tropa(Tropa::Falangitas).banda, c.tropa(Tropa::Agrianos).banda), (1, 2, 3, 4, 5));
     }
 }

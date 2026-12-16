@@ -548,10 +548,10 @@ fn reclutar_en_un_campamento_cobra_oro_del_almacen_personal_o_del_carro_y_gasta_
     assert_eq!(e.rechazada("ana", honderos(h, PagarCon::Carro)), rechazos::HEROE_SIN_COLUMNA, "para pagar con el carro hay que ir en una columna");
     assert_eq!(e.n.reclutas_de_campamento(camp), Some(160_000), "un campamento nace lleno: 16 viviendas × 10");
 
-    // Con el oro en el almacén personal: precio = (2 de escalón + 1 de arma de madera × 8) × 1,5 = 15 por soldado, 20 soldados.
+    // Con el oro en el almacén personal: precio = (4 de la banda 1 + 1 de arma de madera × 8) × 1,5 = 18 por soldado, 20 soldados.
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Oro, cantidad: 1_000_000 });
     let precio = militar::mercenarios::precio(&mr, mr.tropas.tropa(Tropa::Honderos), 20, asentamiento::datos::UNO, false);
-    assert_eq!(precio, 300_000);
+    assert_eq!(precio, 360_000);
     let r = e.ok("ana", honderos(h, personal));
     assert_eq!(r.creadas.len(), 1);
     let hn = e.n.heroe(h).unwrap();

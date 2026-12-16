@@ -1122,8 +1122,13 @@ impl Nucleo {
         }
         let mr = self.estado.reglas.economia.militar.clone();
         let comensales: Vec<(u64, u64)> = self.comensales(plaza).iter().map(|&(h, e)| (h, e.id)).collect();
+        let sueldo = reclutamiento::sueldo_del_minuto(&mr, self.comensales(plaza).iter().map(|(_, e)| (e.tropa, e.cantidad)), t.div_euclid(base::MS_POR_MINUTO));
         let Estado { militar, asentamientos, reglas, .. } = &mut self.estado;
         let Some(a) = asentamientos.get_mut(&plaza) else { return };
+        // El sueldo de la guarnición (Equilibrio_Arranque_Progresion §7.3) sale del oro del almacén; si no alcanza, paga lo que haya y nadie deserta por ello.
+        let pagado = a.economia.almacen.consumir(Recurso::Oro, sueldo);
+        a.economia.tendencia.almacen[Recurso::Oro.indice()] -= pagado;
+        a.economia.tendencia.consumido[Recurso::Oro.indice()] += pagado;
         let necesidad = razon(racion, saciedad);
         a.economia.tendencia.necesidad_guarnicion = necesidad;
         let mut consumido = 0;

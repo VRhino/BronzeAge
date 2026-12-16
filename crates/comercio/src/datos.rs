@@ -220,6 +220,8 @@ pub struct ReglasMercenarios {
     pub stock_inicial: Mil,
     pub pilas: BTreeMap<Recurso, Mil>,
     pub cupo_diario: BTreeMap<Recurso, Mil>,
+    /// `MERCENARIOS.mercado.precioFijo`: lo que cobra el campamento por unidad de estos bienes (los raros), en ppm de oro, sin margen ni precio de referencia.
+    pub precio_fijo: BTreeMap<Recurso, i64>,
     pub margen: i64,
     /// `ALMACEN_PERSONAL.capacidad`.
     pub capacidad_almacen_personal: Mil,
@@ -367,6 +369,7 @@ impl Reglas {
             stock_inicial: mil(num(&mer, "mercado.stockInicial")),
             pilas: por_recurso("pilas"),
             cupo_diario: por_recurso("cupoDiario"),
+            precio_fijo: mer["mercado"]["precioFijo"].as_object().expect("precioFijo").iter().map(|(k, v)| (Recurso::desde_nombre(k).expect("recurso"), ppm(v.as_f64().expect("precio")))).collect(),
             margen: ppm(num(&mer, "mercado.margen")),
             capacidad_almacen_personal: mil(num(&b("ALMACEN_PERSONAL"), "capacidad")),
             capacidad_viveres_por_heroe: mil(num(&bloque(MOVIMIENTO, "LOGISTICA"), "capacidadViveresPorHeroe")),

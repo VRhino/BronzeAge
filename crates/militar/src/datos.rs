@@ -90,8 +90,10 @@ pub struct ReglasGuarnicion {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasReclutamiento {
-    /// Oro por soldado y escalón (1 a 5), en milésimas.
-    pub oro_por_escalon: [Mil; 5],
+    /// Oro por soldado y banda de reposición (1 a 5), en milésimas (`RECLUTAMIENTO_ORO_POR_BANDA`).
+    pub oro_por_banda: [Mil; 5],
+    /// Parte del oro de reclutar que cobra al día la guarnición, por soldado (`SUELDO_GUARNICION.fraccionDelPrecioPorDia`, ppm).
+    pub sueldo_por_dia: i64,
     pub oro_por_caballo: Mil,
     /// Minutos de ración que debe cubrir el trigo del almacén al reclutar (`RESERVA_CONSTRUCCION.horizonteMinutosComida`).
     pub horizonte_comida: i64,
@@ -283,7 +285,7 @@ pub struct Reglas {
 impl Reglas {
     pub fn cargar() -> Self {
         let (l, h, g) = (bloque(HEROE_Y_TROPA, "LIDERAZGO"), bloque(HEROE_Y_TROPA, "HEROE"), bloque(HEROE_Y_TROPA, "GUARNICION"));
-        let (oro, lg, mv) = (bloque(HEROE_Y_TROPA, "RECLUTAMIENTO_ORO_POR_ESCALON"), bloque(MOVIMIENTO, "LOGISTICA"), bloque(MOVIMIENTO, "MOVIMIENTO"));
+        let (oro, lg, mv) = (bloque(HEROE_Y_TROPA, "RECLUTAMIENTO_ORO_POR_BANDA"), bloque(MOVIMIENTO, "LOGISTICA"), bloque(MOVIMIENTO, "MOVIMIENTO"));
         let (fm, vs, mi) = (bloque(MOVIMIENTO, "FORMACION_EJERCITO"), bloque(MOVIMIENTO, "VISION"), bloque(COMBATE, "MILITAR"));
         let (pr, me) = (bloque(PRESENCIA, "PRESENCIA"), bloque(CAMPAMENTOS, "MERCENARIOS"));
         let enteros = |v: Vec<f64>| v.into_iter().map(|x| x as i64).collect::<Vec<_>>();
@@ -305,7 +307,8 @@ impl Reglas {
                 recinto_completo_por_nivel: enteros(lista(&g, "recintoCompletoPorNivel")),
             },
             reclutamiento: ReglasReclutamiento {
-                oro_por_escalon: por_escalon(&oro).map(mil),
+                oro_por_banda: por_escalon(&oro).map(mil),
+                sueldo_por_dia: ppm(num(&bloque(HEROE_Y_TROPA, "SUELDO_GUARNICION"), "fraccionDelPrecioPorDia")),
                 oro_por_caballo: mil(bloque(HEROE_Y_TROPA, "ORO_POR_CABALLO").as_f64().expect("ORO_POR_CABALLO")),
                 horizonte_comida: entero(&bloque(HEROE_Y_TROPA, "RESERVA_CONSTRUCCION"), "horizonteMinutosComida"),
             },
@@ -454,11 +457,11 @@ mod pruebas {
         assert_eq!((r.liderazgo.base, r.liderazgo.nivel_del_tope, r.liderazgo.tope, r.liderazgo.coste_por_escalon), (14, 25, 100, [7, 14, 22, 32, 45]));
         assert_eq!(r.progresion, ReglasProgresion { experiencia_base: 3_000, incrementos: vec![(2, 3_000), (10, 10_000), (20, 20_000)], nivel_de_tope: 50 });
         assert_eq!((r.heroe.monedas_iniciales, r.heroe.tope_atributo, r.heroe.herido), (1_500, 100, 2 * MS_POR_MINUTO));
-        assert_eq!(r.version_catalogo_tropas, 2, "la de las cifras de combate de las tropas (Heroe_Y_Tropa §12)");
+        assert_eq!(r.version_catalogo_tropas, 3, "la de las cifras de combate de las tropas (Heroe_Y_Tropa §12)");
         assert_eq!(r.guarnicion.por_nivel_edificio, vec![7, 14, 22]);
         assert_eq!(r.guarnicion.por_nivel_caballerizas, vec![0, 14, 32]);
         assert_eq!(r.guarnicion.recinto_completo_por_nivel, vec![10, 15, 20]);
-        assert_eq!(r.reclutamiento.oro_por_escalon, [1_000, 2_000, 4_000, 7_000, 11_000]);
+        assert_eq!((r.reclutamiento.oro_por_banda, r.reclutamiento.sueldo_por_dia), ([4_000, 10_000, 20_000, 40_000, 80_000], 250_000));
         assert_eq!((r.reclutamiento.oro_por_caballo, r.reclutamiento.horizonte_comida), (5_000, 8));
         // Calibración de distancias (Movimiento_Ejercitos §14): los bloques ya traen lo vigente.
         assert_eq!((r.logistica.capacidad_carro, r.logistica.capacidad_viveres, r.logistica.radio_encuentro), (500_000, 35_000, 2_000));

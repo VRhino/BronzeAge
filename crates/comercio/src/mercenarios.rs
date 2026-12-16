@@ -19,9 +19,9 @@ pub fn bienes_en_venta(r: &Reglas) -> Vec<Recurso> {
     r.precio.base.keys().copied().filter(|b| !r.mercenarios.fuera_de_venta.contains(b)).collect()
 }
 
-/// Precio unitario (ppm) de un bien: `precioReferencia × margen`. Un bien sin precio no se vende.
-pub fn precio_unitario(r: &ReglasMercenarios, precio_referencia: i64) -> Option<i64> {
-    (precio_referencia > 0).then(|| por(precio_referencia, r.margen))
+/// Precio unitario (ppm) de un bien: el `precioFijo` si lo tiene (los raros) y, si no, `precioReferencia × margen`. Un bien sin precio no se vende.
+pub fn precio_unitario(r: &ReglasMercenarios, recurso: Recurso, precio_referencia: i64) -> Option<i64> {
+    r.precio_fijo.get(&recurso).copied().or_else(|| (precio_referencia > 0).then(|| por(precio_referencia, r.margen)))
 }
 
 /// El stock en venta de un campamento.
@@ -268,7 +268,7 @@ mod pruebas {
         assert_eq!((c.de(Cobre), c.de(Estano), c.de(Hierro), c.de(Piel)), (100_000, 100_000, 100_000, 100_000));
         assert_eq!((c.de(Madera), c.de(Piedra), c.de(Trigo)), (300_000, 60_000, 300_000), "las pilas sustituyen al stock inicial");
         assert_eq!(c.de(Oro), 0, "el oro no está en venta");
-        assert_eq!(bienes_en_venta(&r).len(), 7);
+        assert_eq!(bienes_en_venta(&r).len(), 12, "con los cinco raros desde el 2026-12-16");
         assert!(!bienes_en_venta(&r).contains(&Recurso::Uva), "lo de las aldeas de cultivo tiene precio pero no se vende (tanda 69)");
         assert!(!bienes_en_venta(&r).contains(&Recurso::ArmaMadera), "los manufacturados cotizan (comisión) pero los mercenarios no los venden");
     }
@@ -276,8 +276,9 @@ mod pruebas {
     #[test]
     fn precio_con_margen_30_por_ciento_y_sin_precio_no_se_vende() {
         let r = reglas().mercenarios;
-        assert_eq!(precio_unitario(&r, 3_000_000), Some(3_900_000));
-        assert_eq!(precio_unitario(&r, 0), None);
+        assert_eq!(precio_unitario(&r, Cobre, 3_000_000), Some(3_900_000));
+        assert_eq!(precio_unitario(&r, Cobre, 0), None);
+        assert_eq!(precio_unitario(&r, Alumbre, 40_000_000), Some(50_000_000), "el raro vale 50 sea cual sea su precio de referencia");
     }
 
     #[test]
@@ -328,6 +329,22 @@ mod pruebas {
         assert!(m.reponer(&r, 3 * 3_600_000, &mut camps));
         assert_eq!(camps[0].de(Uva), 0, "la uva se comercia pero no se vende aquí");
         assert!(camps[0].de(Cobre) > 100_000, "el cobre sí se repone");
+    }
+
+    #[test]
+    fn el_raro_se_vende_con_cupo_de_20_al_dia_por_heroe() {
+        let r = reglas();
+        for raro in [Alumbre, CobreArsenical, CasiteritaPura, HierroMeteorico, PielDeToro] {
+            assert!(bienes_en_venta(&r).contains(&raro), "{raro:?} en venta");
+            assert_eq!(CupoDiario::default().restante(&r.mercenarios, raro, 0), Some(20_000));
+        }
+        // Un héroe que ya compró sus 20 hoy se queda sin cupo; otro héroe tiene el suyo entero.
+        let (mut uno, otro) = (CupoDiario::default(), CupoDiario::default());
+        uno.anotar(Alumbre, 20_000, 5);
+        assert_eq!((uno.restante(&r.mercenarios, Alumbre, 6), otro.restante(&r.mercenarios, Alumbre, 6)), (Some(0), Some(20_000)));
+        let c = comprar_residente(Alumbre, Some(50_000_000), 20_000, 100_000, otro.restante(&r.mercenarios, Alumbre, 6), 2_000_000, 900_000).unwrap();
+        assert_eq!((c.cantidad, c.oro_cobrado), (20_000, 1_000_000), "20 a 50 de oro");
+        assert_eq!(comprar_residente(Alumbre, Some(50_000_000), 1_000, 100_000, uno.restante(&r.mercenarios, Alumbre, 6), 2_000_000, 900_000), Err(ErrorMercenarios::CupoAgotado));
     }
 
     #[test]
