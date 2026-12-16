@@ -1381,6 +1381,8 @@ fn guion(e: &mut Escenario, m: &M, avanzar: &dyn Fn(&mut Escenario, Instante)) {
     e.ok("beto", Comando::ProponerTrueque { a: b, b: a, lineas_a: vec![(Piedra, 5_000)], lineas_b: vec![(Madera, 5_000)] });
     let v = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: Some(2 * PUNTO) }).creadas[0];
     avanzar(e, base + 10 * MIN);
+    // La recaudación llena el oro de A (con los talleres de la plaza 1, desde el 2026-12-16): una compra de estaño aparta 50 y deja sitio a lo que cobra la venta.
+    e.ok_en(base + 10 * MIN, "ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso: Estano, cantidad: 50_000, precio: Some(PUNTO) });
     e.ok_en(base + 10 * MIN, "beto", Comando::ComerciarEnPlaza { ejercito: col, orden: v, cantidad: 20_000 });
     e.ok_en(base + 10 * MIN, "ana", Comando::PrepararCaravana { caravana: c, destino: c_destino, carga: vec![(Madera, 100_000)], salir_en: Some(base + 3 * HORA), escolta: None });
     avanzar(e, base + HORA);

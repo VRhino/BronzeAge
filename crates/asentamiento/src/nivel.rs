@@ -15,6 +15,9 @@ pub const MARGEN_VIVIENDAS: u32 = 2;
 
 #[derive(Clone, Debug, Default)]
 pub struct Requisito {
+    /// Población total que pide, de cualquier clase (`poblacion`; el nivel 2 la pide desde el 2026-12-16 en vez de 400 pesants: en la plaza 1 ya hay talleres y sus
+    /// artesanos ocupaban el techo de 600 que los pesants necesitaban).
+    pub poblacion: i64,
     pub pesants: i64,
     pub artesanos: i64,
     pub edificios: Vec<Tipo>,
@@ -64,6 +67,7 @@ impl ReglasNivel {
             .into_iter()
             .map(|(n, v)| {
                 let r = Requisito {
+                    poblacion: v["poblacion"].as_f64().unwrap_or(0.0) as i64,
                     pesants: v["pesants"].as_f64().unwrap_or(0.0) as i64,
                     artesanos: v["artesanos"].as_f64().unwrap_or(0.0) as i64,
                     edificios: tipos(&v["edificios"]),
@@ -95,10 +99,10 @@ impl ReglasNivel {
 
     /// `evaluarGatesDeNivel`: lo que falta para el nivel objetivo (vacío = se cumple). `None` si ese nivel no tiene requisito.
     /// `recinto_nivel` es el nivel del mejor recinto completo (0 si no hay); `pueblos`, los pueblos activos de la plaza (aldeas agrícolas y extractores).
-    pub fn gates(&self, objetivo: u32, edificios: &[Edificio], pesants: i64, artesanos: i64, recinto_nivel: u32, pueblos: u32) -> Option<Vec<Falta>> {
+    pub fn gates(&self, objetivo: u32, edificios: &[Edificio], (pesants, artesanos, nobleza): (i64, i64, i64), recinto_nivel: u32, pueblos: u32) -> Option<Vec<Falta>> {
         let req = self.requisitos.get(&objetivo)?;
         let mut faltas = vec![];
-        if pesants < req.pesants || artesanos < req.artesanos {
+        if pesants + artesanos + nobleza < req.poblacion || pesants < req.pesants || artesanos < req.artesanos {
             faltas.push(Falta::Poblacion);
         }
         let construidos = req.edificios.iter().filter(|&&t| edificios.hay_activo_con_nivel(t, req.nivel_interno_minimo.get(&t).copied().unwrap_or(1))).count();
@@ -113,13 +117,14 @@ impl ReglasNivel {
         Some(faltas)
     }
 
-    /// `maximoViviendasPorNivel(n)` (cupos por Vivienda en habitantes enteros): las que da el nivel siguiente (mayor de los cupos de pesants y artesanos que exige)
+    /// `maximoViviendasPorNivel(n)` (cupos por Vivienda en habitantes enteros): las que da el nivel siguiente (mayor de los cupos de pesants y artesanos que exige;
+    /// la población total cuenta como si fueran todos pesants)
     /// más un margen de `MARGEN_VIVIENDAS` (decidido el 2026-10-18: con el cupo justo, una clase nunca llega al requisito), o, en el
     /// nivel máximo, las que llenan el techo de población. Más Viviendas de las necesarias no sirven hasta subir.
     pub fn maximo_viviendas(&self, nivel: u32, capacidad_pesants: i64, capacidad_artesanos: i64) -> u32 {
         let techo_alcanza = |hab: i64, cap: i64| if cap <= 0 { 0 } else { (hab + cap - 1) / cap };
         match self.requisitos.get(&(nivel + 1)) {
-            Some(r) => techo_alcanza(r.pesants, capacidad_pesants).max(techo_alcanza(r.artesanos, capacidad_artesanos)) as u32 + MARGEN_VIVIENDAS,
+            Some(r) => techo_alcanza(r.pesants.max(r.poblacion), capacidad_pesants).max(techo_alcanza(r.artesanos, capacidad_artesanos)) as u32 + MARGEN_VIVIENDAS,
             None => techo_alcanza(self.techo(nivel) / 1000, capacidad_pesants) as u32,
         }
     }
@@ -146,9 +151,9 @@ mod pruebas {
     #[test]
     fn requisitos_techos_y_costes_de_ascenso_son_los_del_canon() {
         let r = Reglas::cargar().nivel;
-        assert_eq!((r.requisitos[&2].pesants, r.requisitos[&3].artesanos, r.requisitos[&4].recinto_nivel_minimo), (400, 800, Some(2)));
-        // Tanda 69: la población de los requisitos y todos los techos van al doble.
-        assert_eq!([2, 3, 4, 5].map(|n| (r.requisitos[&n].pesants, r.requisitos[&n].artesanos)), [(400, 0), (1_000, 800), (2_000, 1_600), (4_000, 3_200)]);
+        assert_eq!((r.requisitos[&2].poblacion, r.requisitos[&3].artesanos, r.requisitos[&4].recinto_nivel_minimo), (400, 800, Some(2)));
+        // Tanda 69: la población de los requisitos y todos los techos van al doble. Desde el 2026-12-16 el nivel 2 pide 400 de población total, no de pesants.
+        assert_eq!([2, 3, 4, 5].map(|n| (r.requisitos[&n].poblacion, r.requisitos[&n].pesants, r.requisitos[&n].artesanos)), [(400, 0, 0), (0, 1_000, 800), (0, 2_000, 1_600), (0, 4_000, 3_200)]);
         assert_eq!([1, 2, 3, 4, 5].map(|n| r.techo(n)), [600_000, 3_000_000, 12_000_000, 24_000_000, 40_000_000]);
         let a2 = &r.ascenso[&2];
         // 30 min, 6 h, 24 h y 72 h (Economia_Construccion §11.2).
@@ -167,14 +172,15 @@ mod pruebas {
         let r = Reglas::cargar().nivel;
         // Desde el 2026-11-01 la Cantera es de pueblo extractor: ni ella, ni el Corral ni las minas cuentan.
         let uno = activos(&[(Tipo::Cantera, 1), (Tipo::Corral, 1), (Tipo::Mina, 1), (Tipo::Granja, 1)]);
-        assert_eq!(r.gates(2, &uno, 400, 0, 0, 2), Some(vec![Falta::Edificios]), "sin Leñera no se sube");
+        assert_eq!(r.gates(2, &uno, (400, 0, 0), 0, 2), Some(vec![Falta::Edificios]), "sin Leñera no se sube");
         // Desde el 2026-11-11 la Granja no cuenta (ni sube de nivel) y hacen falta dos pueblos activos.
         let dos = activos(&[(Tipo::Lenera, 1)]);
-        assert_eq!(r.gates(2, &dos, 400, 0, 0, 2), Some(vec![]));
-        assert_eq!(r.gates(2, &dos, 400, 0, 0, 1), Some(vec![Falta::Pueblo]), "con un solo pueblo no basta");
-        assert_eq!(r.gates(2, &dos, 400, 0, 0, 0), Some(vec![Falta::Pueblo]));
-        assert_eq!(r.gates(2, &dos, 399, 0, 0, 2), Some(vec![Falta::Poblacion]));
-        assert_eq!(r.gates(9, &dos, 0, 0, 0, 0), None);
+        assert_eq!(r.gates(2, &dos, (400, 0, 0), 0, 2), Some(vec![]));
+        assert_eq!(r.gates(2, &dos, (400, 0, 0), 0, 1), Some(vec![Falta::Pueblo]), "con un solo pueblo no basta");
+        assert_eq!(r.gates(2, &dos, (400, 0, 0), 0, 0), Some(vec![Falta::Pueblo]));
+        assert_eq!(r.gates(2, &dos, (399, 0, 0), 0, 2), Some(vec![Falta::Poblacion]));
+        assert_eq!(r.gates(2, &dos, (180, 220, 0), 0, 2), Some(vec![]), "cuenta toda la población: los artesanos de los talleres de la plaza 1 también");
+        assert_eq!(r.gates(9, &dos, (0, 0, 0), 0, 0), None);
         assert_eq!(r.requisitos[&3].pueblos, 0, "solo el nivel 2 pide el pueblo");
     }
 
@@ -182,11 +188,11 @@ mod pruebas {
     fn el_nivel_4_pide_un_recinto_de_piedra_y_el_5_el_palacio_a_nivel_3() {
         let r = Reglas::cargar().nivel;
         let e = activos(&[(Tipo::SalaConsejo, 1)]);
-        assert_eq!(r.gates(4, &e, 2000, 1600, 1, 0), Some(vec![Falta::Edificios]), "la empalizada (nivel 1) no basta");
-        assert_eq!(r.gates(4, &e, 2000, 1600, 2, 0), Some(vec![]));
+        assert_eq!(r.gates(4, &e, (2000, 1600, 0), 1, 0), Some(vec![Falta::Edificios]), "la empalizada (nivel 1) no basta");
+        assert_eq!(r.gates(4, &e, (2000, 1600, 0), 2, 0), Some(vec![]));
         let p = activos(&[(Tipo::Palacio, 2)]);
-        assert_eq!(r.gates(5, &p, 4000, 3200, 0, 0), Some(vec![Falta::Edificios]));
-        assert_eq!(r.gates(5, &activos(&[(Tipo::Palacio, 3)]), 4000, 3200, 0, 0), Some(vec![]));
+        assert_eq!(r.gates(5, &p, (4000, 3200, 0), 0, 0), Some(vec![Falta::Edificios]));
+        assert_eq!(r.gates(5, &activos(&[(Tipo::Palacio, 3)]), (4000, 3200, 0), 0, 0), Some(vec![]));
     }
 
     #[test]

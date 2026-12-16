@@ -270,15 +270,15 @@ fn poblacion(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
     let v = &c.villas;
     let en_dia = |d: usize| mediana(&v.iter().map(|p| p.reg.pesants_dia.get(d).copied().unwrap_or(0) as f64).collect::<Vec<_>>());
-    let con_nivel2 = v.iter().filter(|p| p.reg.pesants_nivel2.is_some()).count();
-    let dias_nivel2 = dias_de(v, |p| p.reg.pesants_nivel2);
+    let con_nivel2 = v.iter().filter(|p| p.reg.poblacion_nivel2.is_some()).count();
+    let dias_nivel2 = dias_de(v, |p| p.reg.poblacion_nivel2);
     vec![
         metrica("pesants_dia_foto", &format!("Pesants a los {} días (mediana)", c.dia_foto), "habitantes", INFO, en_dia(c.dia_foto as usize), "Economia_Construccion §9.1 (crecimiento logístico)", "Pesants enteros al final del día, mediana de las plazas."),
         metrica("pesants_fin", &format!("Pesants a los {} días (mediana)", x.e.dias), "habitantes", INFO, en_dia(x.e.dias as usize), "Economia_Construccion §9.1", "Pesants al final de la simulación, mediana de las plazas."),
         metrica("artesanos_max", "Artesanos de la plaza que más tiene al final", "habitantes", INFO, v.iter().map(|p| p.a.poblacion.artesanos).max().map(|m| m as f64), "Doc 4.5 (requisito de artesanos del nivel 3)", "Artesanos enteros."),
         metrica("nivel3_pct", "Plazas que llegan al nivel 3", "%", INFO, pct(v.iter().filter(|p| p.reg.nivel3.is_some()).count(), v.len()), "Doc 4.5 (ritmo de niveles 2-3 aprobado)", "Este batch no da órdenes manuales ni sube la Facción de nivel 1: Barracón y Galería de tiro solo se añaden a mano y el cupo de nivel 3 de una Facción de nivel 1 es 0. Informativa."),
-        metrica("pesants_nivel2_pct", "Plazas que alcanzan los pesants del nivel 2", "%", INFO, pct(con_nivel2, v.len()), "Doc 4.5 (requisito del nivel 2)", "Pesants máximos ≥ el requisito de pesants del nivel 2 (`NIVEL_ASENTAMIENTO`) en algún momento."),
-        metrica("pesants_nivel2_mediana_dias", "Día mediano en que se alcanzan los pesants del nivel 2", "días", INFO, mediana_censurada(&dias_nivel2, MIN_POR_DIA, x.e.dias as f64), "Doc 4.5", "Las que nunca llegan cuentan como el tope."),
+        metrica("poblacion_nivel2_pct", "Plazas que alcanzan la población del nivel 2", "%", INFO, pct(con_nivel2, v.len()), "Doc 4.5 (requisito del nivel 2)", "Población total ≥ el requisito de población del nivel 2 (`NIVEL_ASENTAMIENTO`) en algún momento."),
+        metrica("poblacion_nivel2_mediana_dias", "Día mediano en que se alcanza la población del nivel 2", "días", INFO, mediana_censurada(&dias_nivel2, MIN_POR_DIA, x.e.dias as f64), "Doc 4.5", "Las que nunca llegan cuentan como el tope."),
     ]
 }
 

@@ -1049,15 +1049,15 @@ impl Sim<'_> {
         let a = &self.n.estado().asentamientos[&p];
         let usado: i64 = h.heroe.escuadras.iter().map(|s| militar::liderazgo::coste(mr, s.tropa)).sum();
         let tope = ESCUADRAS_POR_PAPEL[self.bots[i].rol as usize];
-        // Mientras la plaza no llega al nivel 2, cada héroe solo tiene una escuadra y no recluta más si se queda por debajo de los pesants que pide el ascenso.
-        let requisito = self.n.estado().reglas.economia.datos.nivel.requisitos.get(&2).map_or(0, |q| q.pesants);
-        let pesants = a.economia.poblacion.enteros().0;
+        // Mientras la plaza no llega al nivel 2, cada héroe solo tiene una escuadra y no recluta más si se queda por debajo de la población que pide el ascenso.
+        let requisito = self.n.estado().reglas.economia.datos.nivel.requisitos.get(&2).map_or(0, |q| q.poblacion);
+        let poblacion: i64 = <[i64; 3]>::from(a.economia.poblacion.enteros()).iter().sum();
         let crece = a.economia.nivel_actual() < 2;
         let mut tropas: Vec<&militar::catalogo::DefTropa> = TROPAS.iter().map(|&x| mr.tropas.tropa(x)).collect();
         tropas.sort_by_key(|d| (Reverse(d.escalon), Reverse(d.poder_base), d.tropa as usize));
         let elegibles: Vec<Tropa> = tropas.into_iter().filter(|d| {
             let puede = self.n.tiene_tecnologia(a.faccion, &d.tecnologia) && militar::reclutamiento::edificio_basta(d, &a.economia.edificios);
-            let sin_frenar = !crece || pesants >= requisito + d.unidades;
+            let sin_frenar = !crece || poblacion >= requisito + d.unidades;
             match h.heroe.escuadras.iter().find(|s| s.tropa == d.tropa) {
                 Some(s) => puede && sin_frenar && s.contenedor == Contenedor::Campamento && s.cantidad < d.unidades,
                 None => puede && (h.heroe.escuadras.is_empty() || sin_frenar && h.heroe.escuadras.len() < tope) && usado + militar::liderazgo::coste(mr, d.tropa) <= h.heroe.liderazgo_base,

@@ -943,8 +943,10 @@ fn el_campamento_de_la_plaza_come_del_almacen_justo_despues_de_la_poblacion_y_si
         e.avanzar(24 * HORA);
         con_cupo_de_guarnicion(&mut e);
         e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: e.a, pausada: true });
-        let h = e.heroe_en_la_plaza("ana");
         let a = e.a;
+        // Trigo para los 8 minutos: los artesanos de los talleres de la plaza 1 (2026-12-16) dejan el granero casi vacío.
+        e.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Trigo, cantidad: 2_000_000 });
+        let h = e.heroe_en_la_plaza("ana");
         let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
         let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
         assert_eq!(e.n.soldados_de_guarnicion(a), 0, "la tropa en la base del héroe no come de la plaza");

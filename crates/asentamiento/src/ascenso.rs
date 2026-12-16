@@ -81,8 +81,7 @@ impl Asentamiento {
         if self.ascenso.is_some() {
             b.push(Bloqueo::AscensoEnCurso);
         }
-        let (pesants, artesanos, _) = self.poblacion.enteros();
-        for f in r.nivel.gates(objetivo, &self.edificios, pesants, artesanos, recintos::nivel_del_mejor_completo(&self.recintos), self.pueblos_activos() as u32).unwrap_or_default() {
+        for f in r.nivel.gates(objetivo, &self.edificios, self.poblacion.enteros(), recintos::nivel_del_mejor_completo(&self.recintos), self.pueblos_activos() as u32).unwrap_or_default() {
             b.push(match f {
                 Falta::Poblacion => Bloqueo::FaltaPoblacion,
                 Falta::Edificios => Bloqueo::FaltanEdificios,

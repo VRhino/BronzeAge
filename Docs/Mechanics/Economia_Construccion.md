@@ -363,10 +363,10 @@ Cada candidato recibe `score = base de su banda + urgencia(0–100, recortada) +
 | 4 | **Vivienda** | (`capacidad de pesants = 0` ∨ `ocupaciónMáx ≥ umbralViviendaOcupada`) ∧ ¬pendiente ∧ ¬`alcanzoTopeDeViviendas` ∧ `puedePagar` | crecimiento + `ocupaciónMáx × 100` |
 | 5 | **Granero** | trigo `cantidad/capacidad ≥ umbralAlmacenAmpliacion` ∧ no hay granero activo ∧ ¬pendiente ∧ `puedePagar` | crecimiento + `ocupaciónTrigo × 100` |
 | 6 | **Almacén** | mayor ocupación de cualquier recurso con capacidad > 0 `≥ umbralAlmacenAmpliacion` ∧ ¬pendiente ∧ ¬`alcanzoTopeDeAlmacenes` ∧ `puedePagar` | crecimiento + `ocupaciónMáx × 100` |
-| 7 | **Curtiduría / Armería / Fundición** (a lo sumo **una** en vuelo de las tres, y solo **una** propuesta por pasada: el primero de la lista que valga) | `nivelActual ≥ requisitoNivelBase('fundicion')` (= 2) ∧ ninguna de las tres pendiente; para cada tipo en ese orden: ¬`alcanzoTopeDeTransformacion` ∧ `tieneInsumoDeArranque` ∧ `puedePagar` ∧ hay sitio | transformación (sin urgencia) |
+| 7 | **Curtiduría / Armería / Fundición** (a lo sumo **una** en vuelo de las tres, y solo **una** propuesta por pasada: el primero de la lista que valga) | `nivelActual ≥ requisitoNivelBase('fundicion')` (= 1 desde el 2026-12-16; antes 2) ∧ ninguna de las tres pendiente; para cada tipo en ese orden: ¬`alcanzoTopeDeTransformacion` ∧ `tieneInsumoDeArranque` ∧ `puedePagar` ∧ hay sitio | transformación (sin urgencia) |
 | 8 | **Carpintería** | `nivelActual ≥ requisitoNivelAsentamientoConstruccion` (2) ∧ ¬tope ∧ ¬pendiente ∧ `puedePagar` ∧ hay sitio | transformación |
 
-> **La auto-construcción espera a la plaza 2 para los talleres (2026-12-16, decisión del autor).** Con la armería, la fundición y el resto de las obras de plaza 1 más baratas y rápidas (§6.7), el candidato 7 (curtiduría, armería, fundición) pide `NECESIDADES.nivelAutoTalleres` (2): la auto-construcción **no levanta** esos talleres antes de la plaza 2, aunque a mano sí se pueden construir desde la 1 (§6.4, §6.5). El parámetro no estaba en el diseño: lo añadió la implementación.
+> **Talleres desde la plaza 1 (2026-12-16).** El candidato 7 mira el nivel de construcción de la Fundición, que desde ese día es 1: la auto-construcción levanta armería y fundición ya en la plaza 1. La Curtiduría sigue en la 2: cada tipo pide además su propio nivel de construcción, y en la plaza 1 la Curtiduría no se propone (antes se proponía, la obra se rechazaba y la pasada se perdía para los otros dos). Sus artesanos cuentan para los 400 habitantes que pide el nivel 2 (§11.1), así que no frenan el ascenso.
 
 > **Implementado en Rust (2026-11-08, tanda 69):** la auto-construcción **no propone ninguno de los cinco edificios de la comida ni la estatua** (molino, horno, quesera, bodega, prensa y estatua solo se hacen a mano, §6.4); no están entre los candidatos de arriba. Prueba: `la_auto_construccion_nunca_levanta_ninguno_de_los_cinco_edificios_de_la_comida` (`crates/nucleo/tests/molino.rs`).
 
@@ -454,7 +454,7 @@ puede perder parte del reembolso). `moverEnCola(arriba|abajo)` (la lista incluye
 ### 6.5 Topes por nivel
 
 - **Almacenes**: `NECESIDADES.maximoAlmacenesPorNivel[nivelActual]`.
-- **Viviendas** (`maximoViviendasPorNivel(n)`): si existe el requisito del nivel `n+1`: `max( ceil(pesants_{n+1}/capacidadPesants), ceil(artesanos_{n+1}/capacidadArtesanos) ) + MARGEN_VIVIENDAS (2)`; en el nivel máximo, `ceil(techoPoblacion[n]/capacidadPesants)`. **El margen de 2 se decidió el 2026-10-18**: con el cupo justo (40 Viviendas × 10 = 400 artesanos para un requisito de 400) la población logística se acerca al cupo sin tocarlo y el requisito no se cumpliría nunca; con el margen el cupo es 420.
+- **Viviendas** (`maximoViviendasPorNivel(n)`): si existe el requisito del nivel `n+1`: `max( ceil(max(pesants_{n+1}, poblacion_{n+1})/capacidadPesants), ceil(artesanos_{n+1}/capacidadArtesanos) ) + MARGEN_VIVIENDAS (2)`; en el nivel máximo, `ceil(techoPoblacion[n]/capacidadPesants)`. **El margen de 2 se decidió el 2026-10-18**: con el cupo justo (40 Viviendas × 10 = 400 artesanos para un requisito de 400) la población logística se acerca al cupo sin tocarlo y el requisito no se cumpliría nunca; con el margen el cupo es 420.
   Cuenta Viviendas de cualquier estado.
 
   > **Implementado en Rust (2026-11-08, tanda 69):** como los requisitos de población y los techos van al doble (§11.1), los topes salen solos: con `capacidadPesants` 15 y `capacidadArtesanos` 10, **29 / 82 / 162 / 322 / 2.667** Viviendas en los niveles 1 a 5 (antes 16 / 42 / 82 / 162 / 1.334). El doble de Viviendas ocupa el doble de ciudad (cabida del trazado en la zona y separación de 20 u entre plazas) y sube el mantenimiento por edificio: se mide con el batch.
@@ -705,7 +705,7 @@ bandidos se dispersa, sus trueques se cancelan sin penalizar y las caravanas que
 ### 11.1 Gates (`evaluarGatesDeNivel(a, nivelObjetivo)`)
 
 ```
-poblacion = pesants ≥ req.pesants ∧ artesanos ≥ req.artesanos           (la nobleza no cuenta; la población es entera desde el 2026-10-22, así que ya no hay que redondear: antes se leía redondeada al entero más cercano)
+poblacion = pesants + artesanos + nobleza ≥ req.poblacion (por defecto 0) ∧ pesants ≥ req.pesants ∧ artesanos ≥ req.artesanos           (la nobleza solo cuenta en req.poblacion; la población es entera desde el 2026-10-22, así que ya no hay que redondear: antes se leía redondeada al entero más cercano)
 construidos = nº de tipos de req.edificios con algún edificio ACTIVO cuyo nivelInterno ≥ req.nivelInternoMinimo[tipo] (por defecto 1)
 cumpleRecinto = req.recintoCompletoNivelMinimo indefinido ∨ algún recinto con nivel ≥ ese mínimo e integridad ≥ 1      ; una mejora o una ampliación en obra no lo quita: cuenta el anillo en pie con su nivel de antes (Murallas.md §9.3)
 conNivel = para cada (tipo, n) de req.edificiosConNivel (por defecto vacío): algún edificio ACTIVO de ese tipo con nivelInterno ≥ n
@@ -732,6 +732,8 @@ pueblo = pueblos ACTIVOS de la plaza (aldeas agrícolas y extractores) ≥ req.p
 | 3 | 500 → 1.000 | 400 → 800 | 6.000 → 12.000 |
 | 4 | 1.000 → 2.000 | 800 → 1.600 | 12.000 → 24.000 |
 | 5 | 2.000 → 4.000 | 1.600 → 3.200 | 20.000 → 40.000 |
+
+**Cambio del 2026-12-16 (decisión del autor): el nivel 2 pide 400 habitantes, no 400 pesants** (`poblacion: 400` en `NIVEL_ASENTAMIENTO`, `Requisito::poblacion`; cuentan pesants, artesanos y nobleza). Desde ese día la plaza 1 ya tiene talleres (§6.5) y sus artesanos comparten el techo de 600 con los pesants: con 400 pesants exigidos, unos 220 artesanos de dos armerías dejaban la plaza clavada en unos 380 pesants. Los niveles 3 a 5 siguen pidiendo pesants y artesanos por separado. El tope de Viviendas del nivel 1 sale igual (cuenta los 400 como pesants: 29). Pruebas: `el_nivel_2_pide_400_pesants_una_lenera_y_dos_pueblos_activos` (`nivel.rs`, con 180 pesants y 220 artesanos también sube) y `la_auto_construccion_levanta_talleres_ya_en_la_plaza_1` (`asentamiento/tests/ordenes.rs`).
 
 Código: `crates/asentamiento/src/nivel.rs` (lee el bloque); los topes de Viviendas que salen de ellos, en §6.5. La mortalidad, el crecimiento y el espacio de Viviendas no cambian de fórmula: con el mismo ritmo, llegar a cada requisito tarda más (el batch `poblacion` lo mide).
 
@@ -1947,7 +1949,6 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "5": 5
   },
   "nivelGateAnclas": 2,
-  "nivelAutoTalleres": 2,
   "nivelGateAnclasIndustria": 1,
   "reservaManualMaxima": 999
 }
@@ -2320,8 +2321,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "nivelMaximo": 5,
   "requisitos": {
     "2": {
-      "pesants": 400,
-      "artesanos": 0,
+      "poblacion": 400,
       "edificios": [
         "lenera"
       ],

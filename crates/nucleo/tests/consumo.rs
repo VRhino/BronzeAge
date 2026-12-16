@@ -111,7 +111,9 @@ fn la_guarnicion_cobra_su_sueldo_del_oro_de_la_plaza_un_cuarto_del_precio_de_rec
         return;
     };
     let (mut n, a) = plaza_con_guarnicion(m);
-    dar(&mut n, a, Oro, 1_000_000);
+    // Oro de sobra para el día: si el almacén ya está lleno, la orden no cambia nada.
+    let t = n.ahora();
+    n.aplicar_en(t, Peticion::nueva("admin", "oro", Comando::DarRecursos { asentamiento: a, recurso: Oro, cantidad: 1_000_000 }).de_admin());
     assert_eq!(n.soldados_de_guarnicion(a), 30);
     let mut pagado = 0;
     for minuto in 0..24 * 60 {

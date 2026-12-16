@@ -107,11 +107,12 @@ impl Asentamiento {
         }
 
         // 7. Curtiduría / Armería / Fundición: una en vuelo de las tres y solo una propuesta por pasada.
-        // Desde la plaza 2, aunque los talleres se encarguen a mano desde la 1: sus artesanos se comerían el techo de pesants que pide el ascenso.
+        let base_fundicion = r.catalogo.tipo(Tipo::Fundicion).nivel_construccion;
         let tres = [Tipo::Curtiduria, Tipo::Armeria, Tipo::Fundicion];
-        if self.nivel_actual() >= n.nivel_auto_talleres && !tres.iter().any(|&t| self.pendiente(t)) {
+        if self.nivel_actual() >= base_fundicion && !tres.iter().any(|&t| self.pendiente(t)) {
             for tipo in tres {
-                if self.alcanzo_tope_transformacion(r, tipo, 0) || !self.tiene_insumo_de_arranque(r, tipo) || !self.puede_pagar(r, x, tipo, reserva) {
+                // La Curtiduría sigue en la plaza 2: en la 1 no se propone, y no le quita la pasada a la armería y la fundición.
+                if self.nivel_actual() < r.catalogo.tipo(tipo).nivel_construccion || self.alcanzo_tope_transformacion(r, tipo, 0) || !self.tiene_insumo_de_arranque(r, tipo) || !self.puede_pagar(r, x, tipo, reserva) {
                     continue;
                 }
                 if let Some(fuente) = self.proponer(x, tipo, &u, ev) {

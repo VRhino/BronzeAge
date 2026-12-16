@@ -222,16 +222,14 @@ fn en_la_plaza_1_se_encargan_barracon_galeria_armeria_y_fundicion_con_tope_de_do
 }
 
 #[test]
-fn la_auto_construccion_no_levanta_talleres_en_la_plaza_1_y_si_en_la_2() {
+fn la_auto_construccion_levanta_talleres_ya_en_la_plaza_1() {
+    // Sus artesanos cuentan para los 400 habitantes del nivel 2 (2026-12-16), así que no frenan el ascenso.
     let r = Reglas::cargar();
-    for (nivel, talleres) in [(1, false), (2, true)] {
-        let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
-        (a.nivel, a.medidor.nivel_actual) = (nivel, nivel);
-        let mut x = exterior!(&r, s, w);
-        a.avanzar_hasta(60 * MS_POR_MINUTO, &mut x);
-        let hechos = [Tipo::Curtiduria, Tipo::Armeria, Tipo::Fundicion].iter().any(|&t| a.edificios.en_cualquier_estado(t) > 0);
-        assert_eq!(hechos, talleres, "plaza {nivel}");
-    }
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    (a.nivel, a.medidor.nivel_actual) = (1, 1);
+    let mut x = exterior!(&r, s, w);
+    a.avanzar_hasta(60 * MS_POR_MINUTO, &mut x);
+    assert!([Tipo::Armeria, Tipo::Fundicion].iter().any(|&t| a.edificios.en_cualquier_estado(t) > 0));
 }
 
 #[test]
@@ -442,7 +440,7 @@ fn una_plaza_que_no_cubre_el_mantenimiento_del_nivel_siguiente_sube_igual() {
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
     // Cumple los requisitos del nivel 2: la población, los edificios (con su nivel) y dos pueblos activos (2026-11-11), minas de cobre, que no traen piedra.
     let req = &r.nivel.requisitos[&2];
-    (a.poblacion.pesants, a.poblacion.artesanos) = (req.pesants, req.artesanos);
+    (a.poblacion.pesants, a.poblacion.artesanos) = (req.pesants.max(req.poblacion), req.artesanos);
     let mut id = 500;
     for (t, nivel) in req.edificios.iter().map(|&t| (t, req.nivel_interno_minimo.get(&t).copied().unwrap_or(1))).chain(req.con_nivel.iter().map(|(&t, &n)| (t, n))) {
         let mut e = Edificio::nuevo(id, t, Estado::Activo);
