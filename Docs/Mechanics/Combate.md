@@ -93,7 +93,7 @@ Un comando, un objetivo: `ejercito` · `caravana` · `campamento` (de bandidos) 
 
 Llegar a un sitio **no** ataca; atacar siempre se ordena (humano o bot).
 
-> **Implementado en Rust (2026-12-16): el ataque a un compañero de grupo.** Se rechaza con `grupo.companero` abrir un ataque contra una **columna** donde va un héroe del mismo grupo que algún atacante (cualquier héroe en `participantes`, aunque esté herido) y contra una **caravana** cuya escolta o cuyos mercenarios a bordo son de un compañero (`nucleo/combates.rs`, `exigir_sin_companeros`); se comprueba antes de `comprobar_agresion`. El asedio, el pueblo, la avanzada y el campamento no se tocan: un asedio a una plaza con un compañero dentro sí se abre. Quién es compañero y por qué, en [`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) §4.1.
+> **Implementado en Rust (2026-12-16): el ataque a un compañero de grupo.** Se rechaza con `grupo.companero` abrir un ataque contra una **columna** donde va un héroe del mismo grupo que algún atacante (cualquier héroe en `participantes`, aunque esté herido) y contra una **caravana** cuya escolta o cuyos mercenarios a bordo son de un compañero (`nucleo/combates.rs`, `exigir_sin_companeros`); se comprueba antes de `comprobar_agresion`. El asedio, el pueblo, la avanzada y el campamento no se tocan: un asedio a una plaza con un compañero dentro sí se abre (con números, ese compañero defiende de oficio según §3.2: el grupo no lo impide). Quién es compañero y por qué, en [`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) §4.1.
 
 ## 3. Quién combate
 
