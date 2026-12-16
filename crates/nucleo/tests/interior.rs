@@ -473,8 +473,8 @@ async fn el_paso_de_minuto_manda_solo_lo_que_cambia_con_su_mascara_y_la_tendenci
     // El paso de minuto avanza la secuencia propia del interior (de uno en uno) y no la versión de la plaza (que sale en la misma máscara).
     assert_eq!(ana.plaza.version_interior, antes.version_interior + 1);
     assert_eq!(ana.plaza.version, antes.version, "la ficha de la plaza no cambió: la versión de la plaza es la del mundo en que cambió por última vez");
-    // La advertencia de solvencia del nivel siguiente (2026-11-10) la recalcula el paso de minuto: lo que llega cambia con la producción.
-    let permitidos = ["version", "version_interior", "almacen", "poblacion", "nutricion", "medidor_mantenimiento", "racha_mantenimiento_sano", "insolvencia_ascenso", "comida_poblacion", "comida_guarnicion", "necesidad_poblacion", "necesidad_guarnicion", "saciedad"];
+    // La advertencia de solvencia del nivel siguiente (2026-11-10) la recalcula el paso de minuto: lo que llega cambia con la producción. El orden público también se mueve cada minuto (la cesta que falta resta).
+    let permitidos = ["version", "version_interior", "almacen", "poblacion", "nutricion", "medidor_mantenimiento", "racha_mantenimiento_sano", "insolvencia_ascenso", "comida_poblacion", "comida_guarnicion", "necesidad_poblacion", "necesidad_guarnicion", "saciedad", "orden_publico"];
     assert!(cambio.campos.iter().all(|c| permitidos.contains(&c.as_str())), "solo el almacén y la población, no la ciudad: {:?}", cambio.campos);
     assert!(cambio.campos.iter().any(|c| c == "almacen"));
     let datos = match cambio.datos.as_ref().unwrap().cuerpo.as_ref().unwrap() {
@@ -516,6 +516,16 @@ async fn el_paso_de_minuto_manda_solo_lo_que_cambia_con_su_mascara_y_la_tendenci
     assert_eq!(n.estado().asentamientos[&plaza].economia.tendencia.almacen[Trigo.indice()], existencia(&ana.plaza, "trigo").por_minuto, "la tendencia que viaja es la guardada");
 }
 
+
+/// La cesta del último minuto viaja con la población (2026-12-16): por bien comido, su cobertura en ppm; con ella el cliente enseña qué falta para subir de nivel.
+#[test]
+fn la_cesta_del_ultimo_minuto_viaja_con_la_poblacion() {
+    let m = con_mundo!();
+    let x = aldea(m);
+    let (n, _dir) = comun::mercenarios::retocado(m, &x.n, |s| s.asentamientos.get_mut(&x.plaza).unwrap().economia.poblacion.cesta = vec![(Carne, 1_000, 600_000), (Pan, 2_000, 1_000_000)]);
+    let cesta = proyeccion(&n, x.plaza).poblacion.unwrap().cesta;
+    assert_eq!(cesta, [("carne".to_owned(), 600_000), ("pan".to_owned(), 1_000_000)].into());
+}
 
 // ───────────────────────────── 2b. El almacén local de los pueblos con el paso de minuto ─────────────────────────────
 
@@ -936,7 +946,7 @@ fn deltas_de(previos: Vec<ms::Cuerpo>) -> Vec<ms::Cuerpo> {
 }
 
 #[tokio::test]
-async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una_leva_y_un_prestamo_lo_cambian() {
+async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_y_una_leva_lo_cambian() {
     let m = con_mundo!();
     let x = aldea(m);
     let (camp, h_beto, h_gus) = (ids::campamento(0), ids::heroe(x.beto), ids::heroe(x.gus));
@@ -956,7 +966,7 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     assert!(c.mercado.as_ref().unwrap().por_id["madera"] > 0 && c.mercado.as_ref().unwrap().por_id.len() > 3);
     assert!(c.residentes_ids.contains(&h_beto) && c.residentes_ids.contains(&h_gus));
     assert!(c.presentes_ids.is_empty(), "quién está dentro no lo ve el jugador (tanda 5 de tráfico, 2026-12-07)");
-    assert!(c.edificios.len() > 1 && c.prestamos_ids.is_empty(), "{:?} {:?}", c.edificios, c.prestamos_ids);
+    assert!(c.edificios.len() > 1, "{:?}", c.edificios);
     assert!(!c.tropas_ofrecidas.is_empty(), "con las tecnologías adoptadas, el campamento ofrece tropa");
     assert_eq!(c.cupo_diario.as_ref().unwrap().por_id["madera"], 60_000);
     let sin_reclutar = |x: &pb::CampamentoMercenarios| pb::CampamentoMercenarios { reclutables: Vec::new(), ..x.clone() };
@@ -988,19 +998,13 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_una
     assert_eq!(campamento_de(&deltas_de(pendiente(&mut gus).await), Some(&de_gus)).as_ref().map(sin_reclutar), Some(sin_reclutar(&c)), "el otro de dentro lo ve igual");
 
     // Una leva: gasta reclutas del campamento (el ritmo vuelve a empezar de un valor menor).
-    let tropa = c.tropas_ofrecidas[0].clone();
+    // Las levas de escalón 1 que ofrece ya van completas en su héroe: se recluta una del edificio militar.
+    let tropa = c.tropas_ofrecidas.iter().find(|t| !["lenadores", "granjeros", "mineros"].contains(&t.as_str())).expect("una tropa del edificio militar").clone();
     let (previos, r) = dar_todo(&mut beto, "c2", orden::Cuerpo::ReclutarEnCampamento(pb::OrdenReclutarEnCampamento { tropa_id: tropa, pagar_con: Some(s("almacenPersonal")) })).await;
     aceptada(&r);
     c = campamento_de(&previos, Some(&c)).expect("la delta del campamento");
     let ahora = c.poblacion.unwrap();
     assert!(ahora.valor_en_t0 < reclutas.valor_en_t0 && ahora.t0_ms >= reclutas.t0_ms, "{ahora:?}");
-
-    // Un préstamo: la escuadra prestada figura en el campamento.
-    let (previos, r) = dar_todo(&mut beto, "c3", orden::Cuerpo::PedirPrestamo(pb::OrdenPedirPrestamo { tropa_ids: vec![s("milicia_lanceros")] })).await;
-    aceptada(&r);
-    let prestada = r.creadas[0].id.clone();
-    c = campamento_de(&previos, Some(&c)).expect("la delta del campamento");
-    assert_eq!(c.prestamos_ids, [prestada]);
 
     // El precio sigue al stock de todas las plazas sin que cambie el campamento, con la tabla de precios de cada minuto: con mucha madera en la plaza de ana, la madera del campamento
     // se abarata en la tabla siguiente y beto lo ve.

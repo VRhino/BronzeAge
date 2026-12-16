@@ -422,7 +422,7 @@ fn la_foto_lleva_las_citas_de_cada_descubrimiento() {
     let reglas = e.n.estado().reglas.clone();
     let mundo_hash = e.n.estado().mundo_hash.clone();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let vuelta = Estado::deserializar(&bytes, &reglas, &mundo_hash).unwrap();
     assert_eq!(vuelta.serializar(), bytes);
     assert_eq!(vuelta.hash(), e.n.estado().hash());
@@ -541,7 +541,7 @@ async fn por_la_sesion_el_heroe_ve_los_contadores_en_curso_y_le_llegan_agrupados
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
     let (mut c, _, recibido) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
     let antes = recibido.iter().find_map(estado).expect("en su HEROE");
-    assert_eq!((antes.contadores.len(), antes.logros.is_empty()), (36, true), "los 36 contadores, sin qué tecnología abre cada logro");
+    assert_eq!((antes.contadores.len(), antes.logros.is_empty()), (37, true), "los 37 contadores, sin qué tecnología abre cada logro");
     let piedra = antes.contadores["extraido.piedra"];
     // Al minuto el pueblo de cantera saca piedra, pero a ana, que tiene los contadores de hace menos de un minuto, aún no le llegan.
     let (_, r) = dar(&mut adm, "r3", reloj("avanzar_hasta", Some(desde + MIN + MIN / 3))).await;

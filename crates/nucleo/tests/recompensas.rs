@@ -127,13 +127,13 @@ impl X {
         self.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         h
     }
-    /// Un héroe de la cuenta (de esa Facción) que reside en el campamento 0 y sale de él con un préstamo: va en una columna y ha cumplido las cadenas de héroe de la prueba. Devuelve (héroe, columna).
+    /// Un héroe de la cuenta (de esa Facción) que reside en el campamento 0 y sale de él con su leva de granjeros: va en una columna y ha cumplido las cadenas de héroe de la prueba. Devuelve (héroe, columna).
     fn saliendo(&mut self, cuenta: &str, faccion: Option<u32>) -> (u64, u64) {
         let h = self.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         if faccion.is_some() {
             self.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion });
         }
-        let escuadras = self.ok(cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros] }).creadas;
+        let escuadras = vec![self.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Granjeros).expect("nace con sus levas").id];
         let col = self.ok(cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
         (h, col)
     }
@@ -271,7 +271,7 @@ fn la_tropa_nueva_nace_en_el_campamento_aunque_el_heroe_vaya_en_columna_y_el_hec
     assert!(x.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Arqueros).is_none());
     x.ok("ana", reclamar(h, Dueno::Heroe(h), "HNUEVA"));
     let e = x.escuadra(h, Tropa::Arqueros);
-    assert_eq!((e.cantidad, e.contenedor, e.plaza_origen, e.prestada), (4, Contenedor::Campamento, None, None), "nace en el campamento, no en la columna");
+    assert_eq!((e.cantidad, e.contenedor, e.plaza_origen), (4, Contenedor::Campamento, None), "nace en el campamento, no en la columna");
     let id = e.id;
     let (datos, valores) = lo_dado(&x.reclamadas()[0]);
     assert_eq!((datos, valores), (vec![], vec![("escuadras", lista(vec![lista(vec![texto("arqueros"), Dato::Numero(4), texto(&ids::escuadra(id))])]))]));

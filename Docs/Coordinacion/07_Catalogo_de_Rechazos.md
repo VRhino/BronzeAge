@@ -70,14 +70,23 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `molino.no_es_molino` | `MOLINO_NO_ES_MOLINO` | El edificio al que se asigna el buey no es un molino. |
 | `molino.ya_tiene_buey` | `MOLINO_YA_TIENE_BUEY` | El molino ya tiene su buey. |
 
-### La receta de la bodega y de la prensa (2026-11-09)
+### La receta de un taller con varias recetas (bodega y prensa, 2026-11-09; armería, fundición, curtiduría y gran fundición)
 
 | Código | Constante | Qué dice |
 |---|---|---|
-| `receta.no_se_elige` | `RECETA_NO_SE_ELIGE` | El edificio no elige receta: solo la bodega y la prensa trabajan una sola a la vez. |
-| `receta.desconocida` | `RECETA_DESCONOCIDA` | Ese insumo no es de ninguna receta del edificio. |
+| `receta.no_se_elige` | `RECETA_NO_SE_ELIGE` | El edificio no elige receta: solo los talleres con varias recetas trabajan una sola a la vez. |
+| `receta.desconocida` | `RECETA_DESCONOCIDA` | Ese recurso no es el de ninguna receta del edificio. |
 | `receta.tope_por_plaza` | `RECETA_TOPE_POR_PLAZA` | La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`). |
 | `consumo.no_se_pausa` | `CONSUMO_NO_SE_PAUSA` | Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02). |
+
+### Las fiestas (`CelebrarFiesta`, 2026-12-16)
+
+| Código | Constante | Qué dice |
+|---|---|---|
+| `fiesta.nivel_insuficiente` | `FIESTA_NIVEL_INSUFICIENTE` | La plaza no tiene el nivel que pide esa fiesta (banquete desde la plaza 1, festival desde la 3, juegos desde la 4). |
+| `fiesta.en_curso` | `FIESTA_EN_CURSO` | Ya hay una fiesta en curso en la plaza: una a la vez. |
+| `fiesta.en_descanso` | `FIESTA_EN_DESCANSO` | La plaza descansa de su última fiesta (`ORDEN_PUBLICO.fiestas`, 48 h tras acabar). |
+| `fiesta.sin_bienes` | `FIESTA_SIN_BIENES` | Faltan en el almacén el oro o los bienes que pide la fiesta para toda la población. |
 | `economia.politica_alimentaria_en_enfriamiento` | `POLITICA_ALIMENTARIA_EN_ENFRIAMIENTO` | La política alimentaria se cambió hace menos del enfriamiento (`POLITICAS_ALIMENTARIAS.enfriamientoMinutos`): el `detalle` lleva el instante en que se podrá (`disponible_en`). |
 
 ### Ascenso (`Bloqueo`): el rechazo lleva el código del primero y todos en el mensaje
@@ -89,6 +98,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `ascenso.falta_poblacion` | `ASCENSO_FALTA_POBLACION` | — |
 | `ascenso.faltan_edificios` | `ASCENSO_FALTAN_EDIFICIOS` | — |
 | `ascenso.falta_aldea` | `ASCENSO_FALTA_ALDEA` | — |
+| `ascenso.sin_cesta` | `ASCENSO_SIN_CESTA` | — |
 | `ascenso.sin_cupo_de_faccion` | `ASCENSO_SIN_CUPO_DE_FACCION` | — |
 | `ascenso.recursos_insuficientes` | `ASCENSO_RECURSOS_INSUFICIENTES` | — |
 
@@ -323,7 +333,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenarios.sin_sitio` | `MERCENARIOS_SIN_SITIO` | — |
 | `mercenarios.viveres_llenos` | `MERCENARIOS_VIVERES_LLENOS` | — |
 
-### Reclutar en un campamento (`ErrorMercenarios`) y la tropa prestada
+### Reclutar en un campamento (`ErrorMercenarios`)
 
 | Código | Constante | Qué dice |
 |---|---|---|
@@ -332,11 +342,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenarios.ya_la_tienes_fuera` | `MERCENARIOS_YA_LA_TIENES_FUERA` | — |
 | `mercenarios.al_tope` | `MERCENARIOS_AL_TOPE` | — |
 | `mercenarios.sin_reclutas` | `MERCENARIOS_SIN_RECLUTAS` | — |
-| `mercenarios.prestamo_sin_tropas` | `MERCENARIOS_PRESTAMO_SIN_TROPAS` | — |
-| `mercenarios.no_se_presta` | `MERCENARIOS_NO_SE_PRESTA` | — |
-| `mercenarios.prestamo_repetida` | `MERCENARIOS_PRESTAMO_REPETIDA` | — |
-| `mercenarios.ya_prestada` | `MERCENARIOS_YA_PRESTADA` | — |
-| `mercenarios.nada_que_reponer` | `MERCENARIOS_NADA_QUE_REPONER` | — |
 
 ### Mercenarios por contrato (entrada 48, Mercenarios_Por_Contrato)
 
@@ -376,7 +381,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `sequito.no_esta_presente` | `SEQUITO_NO_ESTA_PRESENTE` | El mercenario no está dentro del lugar donde el comandante prepara su ejército. |
 | `sequito.no_va_en_el_ejercito` | `SEQUITO_NO_VA_EN_EL_EJERCITO` | El mercenario no fue añadido por su comandante al ejército que prepara. |
 | `sequito.no_estan_juntos` | `SEQUITO_NO_ESTAN_JUNTOS` | El comandante y el mercenario no están los dos dentro de la residencia del comandante: reponer su tropa se paga estando juntos en su plaza o su campamento. |
-| `sequito.nada_que_reponer` | `SEQUITO_NADA_QUE_REPONER` | No hay nada que reponer: la tropa del mercenario está completa, en batalla, prestada o fuera, o la escuadra pedida no es de las que se pueden reponer. |
+| `sequito.nada_que_reponer` | `SEQUITO_NADA_QUE_REPONER` | No hay nada que reponer: la tropa del mercenario está completa, en batalla o fuera, o la escuadra pedida no es de las que se pueden reponer. |
 | `mercenario.sin_eleccion` | `MERCENARIO_SIN_ELECCION` | No hay una pieza pendiente de elegir por ti para ese mercenario, o ya no tienes cargo para elegirla. |
 | `mercenario.pieza_invalida` | `MERCENARIO_PIEZA_INVALIDA` | El hueco elegido no es el de ninguna de las piezas que se ofrecen. |
 | `consigna.sin_pieza` | `CONSIGNA_SIN_PIEZA` | No hay pieza en esa casilla de la consigna del héroe. |
@@ -463,7 +468,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `forja.sin_crisoles` | `FORJA_SIN_CRISOLES` | `forjar_objeto`: no hay en la mochila los crisoles de su tier. |
 | `forja.sin_materiales` | `FORJA_SIN_MATERIALES` | `forjar_objeto`: el almacén personal (en su residencia) y el carro no tienen los materiales de la receta (Heroe_Y_Tropa §4.6). |
 | `objeto.no_se_usa` | `OBJETO_NO_SE_USA` | `usar_objeto`: no es un consumible. |
-| `escuadra.prestada` | `ESCUADRA_PRESTADA` | `usar_objeto`: una medalla de tropa sobre tropa prestada, que no es del héroe (Objetos_Del_Heroe §3.5). |
 | `escuadra.nivel_maximo` | `ESCUADRA_NIVEL_MAXIMO` | `usar_objeto`: una medalla de tropa sobre una escuadra que ya está en `nivelMaximoEscuadra`. |
 
 ### Presencia: dónde está el héroe y si está en el mundo

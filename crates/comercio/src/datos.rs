@@ -9,7 +9,7 @@
 
 use asentamiento::datos::{bloque_de, mil, ppm, texto_de_parametros_de};
 use asentamiento::Recurso;
-use base::{Mil, MS_POR_MINUTO};
+use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -50,6 +50,10 @@ pub struct ReglasComision {
     pub tasa_externa: i64,
     pub bonus_por_distancia_max: i64,
     pub distancia_para_bonus_max: Mil,
+    /// `COMISION.flujoNetoDias`: cuánto dura el número del flujo neto de una pareja de Facciones y un bien desde su primera entrega.
+    pub vida_flujo_neto: Instante,
+    /// `COMISION.cestaImportadaHoras`: cuánto dura lo importado por una plaza de un bien de la cesta desde su primera llegada.
+    pub vida_cesta_importada: Instante,
 }
 
 impl ReglasPrecio {
@@ -216,6 +220,8 @@ pub struct ReglasMercenarios {
     pub stock_inicial: Mil,
     pub pilas: BTreeMap<Recurso, Mil>,
     pub cupo_diario: BTreeMap<Recurso, Mil>,
+    /// `MERCENARIOS.mercado.precioFijo`: lo que cobra el campamento por unidad de estos bienes (los raros), en ppm de oro, sin margen ni precio de referencia.
+    pub precio_fijo: BTreeMap<Recurso, i64>,
     pub margen: i64,
     /// `ALMACEN_PERSONAL.capacidad`.
     pub capacidad_almacen_personal: Mil,
@@ -269,6 +275,8 @@ impl Reglas {
             tasa_externa: ppm(num(&c, "tasaExterna")),
             bonus_por_distancia_max: ppm(num(&c, "bonusPorDistanciaMax")),
             distancia_para_bonus_max: mil(num(&c, "distanciaParaBonusMax")),
+            vida_flujo_neto: num(&c, "flujoNetoDias") as i64 * 24 * 60 * MS_POR_MINUTO,
+            vida_cesta_importada: num(&c, "cestaImportadaHoras") as i64 * 60 * MS_POR_MINUTO,
         };
         let pb = b("PRECIO_BASE");
         let base = pb
@@ -361,6 +369,7 @@ impl Reglas {
             stock_inicial: mil(num(&mer, "mercado.stockInicial")),
             pilas: por_recurso("pilas"),
             cupo_diario: por_recurso("cupoDiario"),
+            precio_fijo: mer["mercado"]["precioFijo"].as_object().expect("precioFijo").iter().map(|(k, v)| (Recurso::desde_nombre(k).expect("recurso"), ppm(v.as_f64().expect("precio")))).collect(),
             margen: ppm(num(&mer, "mercado.margen")),
             capacidad_almacen_personal: mil(num(&b("ALMACEN_PERSONAL"), "capacidad")),
             capacidad_viveres_por_heroe: mil(num(&bloque(MOVIMIENTO, "LOGISTICA"), "capacidadViveresPorHeroe")),

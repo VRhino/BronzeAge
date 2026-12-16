@@ -160,7 +160,6 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
         tropa_id: s.tropa.nombre().to_owned(),
         cantidad: s.cantidad.max(0) as u32,
         nivel: u32::from(s.nivel),
-        prestada: s.prestada.is_some(),
         liderazgo: militar::liderazgo::coste(r, s.tropa).max(0) as u32,
         en_loadout_activo: activo.contains(&s.id),
         unidades: r.tropas.tropa(s.tropa).unidades.max(0) as u32,
@@ -275,7 +274,7 @@ pub(super) fn contratos_de(n: &Nucleo, plaza: u64) -> Vec<pb::Contrato> {
         .collect()
 }
 
-/// El tablón del campamento `c` (§3 y §10): una oferta por cada mercenario ofrecido en él, con el campamento, su ficha entera, su tropa (la suya, no la prestada), si está herido, lo que lleva puesto y lo que cobra, en oro y en monedas, por cada plazo y por el
+/// El tablón del campamento `c` (§3 y §10): una oferta por cada mercenario ofrecido en él, con el campamento, su ficha entera, su tropa, si está herido, lo que lleva puesto y lo que cobra, en oro y en monedas, por cada plazo y por el
 /// permanente, que es lo que cobraría la firma de hoy ([`Nucleo::tarifa_de`]). Por orden de héroe.
 pub(super) fn tablon(n: &Nucleo, c: u32) -> Vec<pb::OfertaMercenario> {
     tablon_de(n, &[c])
@@ -295,7 +294,7 @@ pub(super) fn tablon_de(n: &Nucleo, cs: &[u32]) -> Vec<pb::OfertaMercenario> {
                 heroe_id: ids::heroe(heroe),
                 desde_ms: oferta.desde,
                 ficha: Some(ficha(&e.reglas.economia.contratos, f, true)),
-                tropa: h.heroe.escuadras.iter().filter(|s| s.prestada.is_none() && s.con_soldados()).map(super::vista::escuadra_que_lleva).collect(),
+                tropa: h.heroe.escuadras.iter().filter(|s| s.con_soldados()).map(super::vista::escuadra_que_lleva).collect(),
                 herido_hasta_ms: h.heroe.herido_hasta,
                 nivel: h.heroe.nivel,
                 equipamiento: Some(super::propios::equipamiento(&e.reglas.economia.militar.objetos, &h.heroe.equipo)),

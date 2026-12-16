@@ -116,6 +116,7 @@ fn administracion(a: u64, b: u64, rey: u64, car: u64) -> Vec<(&'static str, Coma
         ("recinto", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::Gobernador, nivel: 1 }),
         ("política alimentaria", Comando::ElegirPoliticaAlimentaria { asentamiento: a, politica: PoliticaAlimentaria::Bonanza }),
         ("pausar consumo", Comando::PausarConsumo { asentamiento: a, recurso: Trigo, pausado: true }),
+        ("fiesta", Comando::CelebrarFiesta { asentamiento: a, fiesta: asentamiento::orden::Fiesta::Banquete }),
         ("reserva", Comando::CalibrarReserva { asentamiento: a, recurso: Madera, valor: 1_000 }),
         ("auto-construcción", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: false }),
         ("receta", Comando::AlternarReceta { asentamiento: a, recurso: Madera, pausada: true }),

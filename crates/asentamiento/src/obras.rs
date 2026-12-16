@@ -56,8 +56,8 @@ impl Asentamiento {
         self.almacen.tiene(costo) && costo.iter().all(|&(rec, n)| Some(rec) == propio || reserva[rec.indice()] <= 0 || self.almacen.cantidad(rec) - n >= reserva[rec.indice()])
     }
 
-    /// El Almacén suma 300 a cada recurso y el Granero suma a la capacidad del trigo; se aplica al entrar en servicio
-    /// (`signo` = 1) y se quita al dejar de estarlo (`signo` = −1). Una mejora de Granero suma el delta entre niveles.
+    /// El Almacén suma 300 a cada recurso, el Granero suma a la capacidad del trigo y el Tesoro a la del oro; se aplica al entrar en servicio
+    /// (`signo` = 1) y se quita al dejar de estarlo (`signo` = −1). Una mejora de Granero o de Tesoro suma el delta entre niveles.
     pub fn aplicar_capacidad(&mut self, r: &Reglas, tipo: Tipo, nivel: u8, signo: i64) {
         let def = r.catalogo.tipo(tipo);
         match tipo {
@@ -65,6 +65,10 @@ impl Asentamiento {
             Tipo::Granero => {
                 let cap = def.nivel(nivel).map_or(0, |n| n.capacidad_trigo);
                 self.almacen.ampliar(Recurso::Trigo, signo * cap);
+            }
+            Tipo::Tesoro => {
+                let cap = def.nivel(nivel).map_or(0, |n| n.capacidad_oro);
+                self.almacen.ampliar(Recurso::Oro, signo * cap);
             }
             _ => {}
         }
@@ -182,7 +186,7 @@ impl Asentamiento {
             if !x.sitios.reubicar(id, tipo, m.nivel_objetivo, &u) {
                 continue;
             }
-            if tipo == Tipo::Granero {
+            if matches!(tipo, Tipo::Granero | Tipo::Tesoro) {
                 // El delta entre niveles.
                 self.aplicar_capacidad(r, tipo, m.nivel_objetivo, 1);
                 self.aplicar_capacidad(r, tipo, viejo, -1);

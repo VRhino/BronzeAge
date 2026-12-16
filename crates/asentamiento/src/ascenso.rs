@@ -21,6 +21,8 @@ pub enum Bloqueo {
     FaltanEdificios,
     /// Falta el pueblo activo (aldea agrícola o extractor) que pide el nivel (el 2).
     FaltaPueblo,
+    /// La plaza no come entera la cesta del nivel al que sube (Economia_Construccion §11.2).
+    SinCesta,
     SinCupoDeFaccion,
     RecursosInsuficientes,
 }
@@ -79,13 +81,15 @@ impl Asentamiento {
         if self.ascenso.is_some() {
             b.push(Bloqueo::AscensoEnCurso);
         }
-        let (pesants, artesanos, _) = self.poblacion.enteros();
-        for f in r.nivel.gates(objetivo, &self.edificios, pesants, artesanos, recintos::nivel_del_mejor_completo(&self.recintos), self.pueblos_activos() as u32).unwrap_or_default() {
+        for f in r.nivel.gates(objetivo, &self.edificios, self.poblacion.enteros(), recintos::nivel_del_mejor_completo(&self.recintos), self.pueblos_activos() as u32).unwrap_or_default() {
             b.push(match f {
                 Falta::Poblacion => Bloqueo::FaltaPoblacion,
                 Falta::Edificios => Bloqueo::FaltanEdificios,
                 Falta::Pueblo => Bloqueo::FaltaPueblo,
             });
+        }
+        if !r.orden.cesta_entera(objetivo, &self.poblacion) {
+            b.push(Bloqueo::SinCesta);
         }
         if sin_cupo_de_faccion {
             b.push(Bloqueo::SinCupoDeFaccion);

@@ -108,8 +108,8 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
         let esperado: serde_json::Map<String, Value> = coste.iter().map(|(x, &n)| (x.nombre().to_owned(), json!(n))).collect();
         assert_eq!(v["derivados"][clave], Value::Object(esperado), "{clave}");
     }
-    assert_eq!(v["derivados"]["costo_caravana_fundacion"]["madera"], json!(160_000));
-    assert_eq!(v["derivados"]["costo_refundacion"]["madera"], json!(64_000));
+    assert_eq!(v["derivados"]["costo_caravana_fundacion"]["madera"], json!(290_000));
+    assert_eq!(v["derivados"]["costo_refundacion"]["madera"], json!(116_000));
     // Un token que no es de este servicio no entra.
     let mut c = ClientePrueba::conectar(dir).await;
     c.enviar(mc::Cuerpo::Hola(hola("ok:bot-1", TipoCliente::ClienteBot))).await;

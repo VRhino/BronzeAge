@@ -108,17 +108,26 @@ pub struct Reclutado {
 }
 
 /// Qué cuesta reclutar `cantidad` soldados de esta tropa en una plaza: el equipo por soldado (× «Leva Forzosa») y, salvo en el Centro Urbano,
-/// el oro de su escalón más el de sus caballos (que la Leva Forzosa **no** toca: no se conscribe moneda).
+/// el oro de su banda más el de sus caballos (que la Leva Forzosa **no** toca: no se conscribe moneda).
 pub fn costo(r: &Reglas, def: &DefTropa, cantidad: i64, factor_costo: i64) -> Costo {
     let mut c: Costo = def.costo_equipo.iter().map(|&(rec, n)| (rec, por(n * cantidad, factor_costo))).filter(|&(_, n)| n > 0).collect();
     if def.edificio != Tipo::CentroUrbano {
-        let oro = (r.reclutamiento.oro_por_escalon[def.escalon as usize - 1] + def.caballos * r.reclutamiento.oro_por_caballo) * cantidad;
+        let oro = (r.reclutamiento.oro_por_banda[def.banda as usize - 1] + def.caballos * r.reclutamiento.oro_por_caballo) * cantidad;
         if oro > 0 {
             c.push((Recurso::Oro, oro));
         }
     }
     c.sort();
     c
+}
+
+/// El sueldo de la guarnición en el minuto `minuto` (contado desde el origen del mundo), en milésimas de oro: cada soldado cobra al día `sueldoPorDia` de lo que costó reclutarlo
+/// (el oro de su banda, sin caballos). El día se reparte exacto: lo que toca hasta este minuto menos lo que tocó hasta el anterior, así que un soldado suelto tampoco cobra 0 por redondeo.
+pub fn sueldo_del_minuto(r: &Reglas, soldados: impl Iterator<Item = (Tropa, i64)>, minuto: i64) -> Mil {
+    const MINUTOS_POR_DIA: i64 = 1_440;
+    let al_dia: i64 = soldados.map(|(t, n)| por(r.reclutamiento.oro_por_banda[r.tropas.tropa(t).banda as usize - 1], r.reclutamiento.sueldo_por_dia) * n).sum();
+    let m = minuto.rem_euclid(MINUTOS_POR_DIA);
+    ((al_dia as i128 * (m + 1) as i128) / MINUTOS_POR_DIA as i128 - (al_dia as i128 * m as i128) / MINUTOS_POR_DIA as i128) as Mil
 }
 
 /// ¿Tiene la plaza activo el edificio que pide la tropa, al nivel que pide? Es la infraestructura de las cuatro puertas (Doc 6.1): la única condición de plaza de
@@ -225,7 +234,7 @@ pub fn reclutar(r: &Reglas, plaza: Plaza, pedido: Pedido, nuevo_id: impl FnOnce(
         Origen::Nobleza => &mut plaza.poblacion.nobleza,
     };
     *clase -= cantidad;
-    let (escuadra, nueva) = match heroe.escuadras.iter_mut().find(|e| e.tropa == tropa && e.prestada.is_none()) {
+    let (escuadra, nueva) = match heroe.escuadras.iter_mut().find(|e| e.tropa == tropa) {
         Some(e) => {
             e.cantidad += cantidad;
             (e.id, false)
@@ -284,7 +293,7 @@ mod pruebas {
         Mundo {
             edificios: vec![edificio(0, Tipo::CentroUrbano, 1), edificio(1, Tipo::Barracon, 2), edificio(2, Tipo::GaleriaDeTiro, 1), edificio(3, Tipo::Caballerizas, 2)],
             almacen,
-            poblacion: Poblacion { pesants: 200, artesanos: 100, nobleza: 50, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![] },
+            poblacion: Poblacion { pesants: 200, artesanos: 100, nobleza: 50, restos: [0; 3], nutricion: 100_000, recuperando: false, historial: vec![], cesta: vec![] },
             heroe,
             disponibles: [200, 100, 50],
             factor_costo: UNO,
@@ -359,16 +368,31 @@ mod pruebas {
     }
 
     #[test]
-    fn el_oro_va_por_escalon_y_soldado_y_la_caballeria_paga_cinco_por_caballo() {
+    fn el_oro_va_por_banda_y_soldado_y_la_caballeria_paga_cinco_por_caballo() {
         let r = r();
-        // Lanceros de mimbre (barracón, escalón 2): 1 arma de madera + 2 de oro por soldado; 25 soldados.
-        assert_eq!(costo(&r, r.tropas.tropa(Tropa::LancerosMimbre), 25, UNO), vec![(Recurso::Oro, 50_000), (Recurso::ArmaMadera, 25_000)]);
-        // Carros de guerra (escalón 4: 7 de oro + 2 caballos × 5): 15 soldados → 17 × 15 = 255 de oro.
+        let oro = |t, n| costo(&r, r.tropas.tropa(t), n, UNO).into_iter().find(|&(rec, _)| rec == Recurso::Oro).map(|(_, o)| o);
+        // Un soldado de banda 1 cuesta 4 y uno de banda 5 cuesta 80 (los espartiatas, de a 16).
+        assert_eq!(oro(Tropa::LancerosMimbre, 1), Some(4_000));
+        assert_eq!(oro(Tropa::Espartiatas, 1), Some(80_000));
+        // Espadachines de bronce (banda 2): 10 por soldado.
+        assert_eq!(oro(Tropa::EspadachinesBronce, 18), Some(180_000));
+        // Carros de guerra (banda 3: 20 de oro + 2 caballos × 5): 15 soldados → 30 × 15 = 450 de oro.
         let carros = costo(&r, r.tropas.tropa(Tropa::CarrosGuerra), 15, UNO);
-        assert!(carros.contains(&(Recurso::Oro, 255_000)));
-        assert!(carros.contains(&(Recurso::ArmaBronce, 15_000)) && carros.contains(&(Recurso::CarroGuerra, 15_000)));
-        // Jinetes asirios (escalón 2: 2 de oro + 1 caballo): 7 por soldado, 20 soldados.
-        assert!(costo(&r, r.tropas.tropa(Tropa::JinetesAsirios), 20, UNO).contains(&(Recurso::Oro, 140_000)));
+        assert!(carros.contains(&(Recurso::Oro, 450_000)));
+        assert!(carros.contains(&(Recurso::ArmaBronce, 15_000)) && carros.contains(&(Recurso::CarroGuerra, 15_000)) && carros.contains(&(Recurso::ArmaduraBronce, 15_000)));
+        // Jinetes asirios (banda 1: 4 de oro + 1 caballo): 9 por soldado, 20 soldados.
+        assert_eq!(oro(Tropa::JinetesAsirios, 20), Some(180_000));
+    }
+
+    #[test]
+    fn el_sueldo_del_dia_es_un_cuarto_del_precio_por_soldado_y_banda_y_se_reparte_por_minutos() {
+        let r = r();
+        // 1.440 minutos suman justo el día: 18 hacheros ligeros (banda 1: 1 de oro al día) y 16 espartiatas (banda 5: 20 al día).
+        let guarnicion = || [(Tropa::HacherosLigeros, 18), (Tropa::Espartiatas, 16)].into_iter();
+        assert_eq!((0..1_440).map(|m| sueldo_del_minuto(&r, guarnicion(), m)).sum::<Mil>(), (18 + 16 * 20) * 1_000);
+        // Un soldado suelto de banda 2 (2,5 al día) tampoco cobra 0 por redondeo, y la guarnición vacía no cobra nada.
+        assert_eq!((0..1_440).map(|m| sueldo_del_minuto(&r, [(Tropa::Arqueros, 1)].into_iter(), m)).sum::<Mil>(), 2_500);
+        assert_eq!(sueldo_del_minuto(&r, std::iter::empty(), 7), 0);
     }
 
     #[test]
@@ -376,10 +400,10 @@ mod pruebas {
         let r = r();
         let normal = costo(&r, r.tropas.tropa(Tropa::EspadachinesBronce), 18, UNO);
         let leva = costo(&r, r.tropas.tropa(Tropa::EspadachinesBronce), 18, 700_000);
-        // 2 armas de bronce + 1 armadura intermedia por soldado, 18 soldados: 36 y 18; con 0,7: 25,2 y 12,6. Oro: escalón 3 → 4 × 18 = 72, intacto.
+        // 2 armas de bronce + 1 armadura intermedia por soldado, 18 soldados: 36 y 18; con 0,7: 25,2 y 12,6. Oro: banda 2 → 10 × 18 = 180, intacto.
         assert!(normal.contains(&(Recurso::ArmaBronce, 36_000)) && normal.contains(&(Recurso::ArmaduraIntermedia, 18_000)));
         assert!(leva.contains(&(Recurso::ArmaBronce, 25_200)) && leva.contains(&(Recurso::ArmaduraIntermedia, 12_600)));
-        assert!(normal.contains(&(Recurso::Oro, 72_000)) && leva.contains(&(Recurso::Oro, 72_000)), "no se conscribe moneda");
+        assert!(normal.contains(&(Recurso::Oro, 180_000)) && leva.contains(&(Recurso::Oro, 180_000)), "no se conscribe moneda");
     }
 
     #[test]
@@ -420,8 +444,10 @@ mod pruebas {
     #[test]
     fn la_poblacion_sale_de_la_clase_del_escalon() {
         let mut m = mundo();
-        reclutar_de(&mut m, Tropa::HacherosLigeros).unwrap(); // escalón 3: 18 artesanos
-        assert_eq!((m.poblacion.pesants, m.poblacion.artesanos, m.poblacion.nobleza), (200, 100 - 18, 50));
+        reclutar_de(&mut m, Tropa::HacherosLigeros).unwrap(); // escalón 2: 18 campesinos
+        assert_eq!((m.poblacion.pesants, m.poblacion.artesanos, m.poblacion.nobleza), (200 - 18, 100, 50));
+        reclutar_de(&mut m, Tropa::HacherosArmados).unwrap(); // escalón 3: 15 artesanos
+        assert_eq!(m.poblacion.artesanos, 100 - 15);
         reclutar_de(&mut m, Tropa::CarrosGuerra).unwrap(); // escalón 4: 15 nobles
         assert_eq!(m.poblacion.nobleza, 50 - 15);
     }

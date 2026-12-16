@@ -519,7 +519,7 @@ fn la_politica_viaja_en_la_foto() {
     let e = guion(m, &|e, ms| e.avanzar(ms));
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.politica.clone(), s.hash()), (e.n.estado().politica.clone(), e.n.hash_estado()));
     // Una sola: Micenas, que ana creó y dejó sin plaza ni relaciones, se borró (2026-11-29), y la foto lo conserva.
@@ -580,9 +580,9 @@ fn la_capital_es_la_mas_antigua_hasta_que_el_rey_designa_otra_con_palacio_y_solo
         }
     };
     let gf = asentamiento::Tipo::GranFundicion;
-    // El Palacio de B (nivel 2, y un Almacén para que quepan sus 600 de madera).
+    // El Palacio de B (nivel 3, y un Almacén para que quepan sus 600 de madera).
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: b, pausada: true });
-    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 2 });
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 3 });
     llenar(&mut e, b);
     e.ok("admin", Comando::AnadirEdificio { asentamiento: b, tipo: asentamiento::Tipo::Almacen });
     e.avanzar(7 * 60 * MS_POR_MINUTO);

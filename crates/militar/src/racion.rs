@@ -147,13 +147,13 @@ mod pruebas {
     #[test]
     fn los_ejemplos_numericos_del_canon_5_11_y_5_13() {
         let r = r();
-        // Tropa prestada completa de un campamento (85 soldados) más su héroe: ≈ 0,66 de trigo por minuto en marcha.
-        let prestada = racion_columna(&r, 85, 1, Estado::Marchando);
-        assert_eq!(prestada, 663);
+        // Una columna completa de campamento (85 soldados) más su héroe: ≈ 0,66 de trigo por minuto en marcha.
+        let completa = racion_columna(&r, 85, 1, Estado::Marchando);
+        assert_eq!(completa, 663);
         // 1.333 unidades a velocidad ligera (30) son 44 minutos y 29,4 de trigo: los 35 de víveres llegan.
         let minutos = 1_333_000 / 30_000;
         assert_eq!(minutos, 44);
-        assert_eq!(prestada * minutos / 1_000, 29, "≈ 29,4 en el trayecto de 44,4 min");
+        assert_eq!(completa * minutos / 1_000, 29, "≈ 29,4 en el trayecto de 44,4 min");
         // La hueste de leva (14 escuadras de 25 = 350 hombres) vacía un carro de 500 en unos 190 minutos (el carro no se escaló).
         let hueste = racion_guarnicion(&r, 350) / 2; // en marcha, sin héroe
         assert_eq!(500_000 / hueste, 190);

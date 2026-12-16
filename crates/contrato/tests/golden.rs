@@ -86,7 +86,7 @@ fn los_dorados_de_4h_dicen_lo_que_deben() {
     // El campamento visto desde dentro.
     let ms::Cuerpo::Foto(f) = de_servidor("foto_campamento_mercenarios") else { panic!() };
     let Some(entidad::Cuerpo::CampamentoMercenarios(c)) = f.entidades[0].cuerpo.clone() else { panic!() };
-    assert_eq!((c.presentes_ids.len(), c.prestamos_ids.as_slice(), c.tropas_ofrecidas.len()), (2, &["esc-31".to_owned()][..], 2));
+    assert_eq!((c.presentes_ids.len(), c.tropas_ofrecidas.len()), (2, 2));
     assert_eq!(c.cupo_diario.unwrap().por_id["madera"], 60_000);
 
     // La ubicación dentro de un pueblo, la columna dentro de un lugar y la avanzada con sus elecciones por escalón.

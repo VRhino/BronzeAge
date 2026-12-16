@@ -19,7 +19,6 @@ El catálogo de textos que el cliente enseña de cada misión: su **título**, u
 {
   "misiones": {
     "H1": { "titulo": "Primeros pasos", "texto": "Sal al mundo desde tu plaza o tu campamento", "explicacion": "Tu héroe empieza dentro de su plaza o de su campamento. Sal al mapa: solo, con tu ejército o con una convocatoria que parte. Desde fuera se explora, se comercia y se combate." },
-    "H2": { "titulo": "Tropa de préstamo", "texto": "Pide tropa prestada en un campamento de mercenarios", "explicacion": "Los campamentos de mercenarios prestan tropa a los héroes que pasan por ellos. Entra en uno y pide un préstamo: es la forma más rápida de tener soldados sin plaza propia." },
     "H3": { "titulo": "Hasta el final del camino", "texto": "Marcha y llega a tu destino", "explicacion": "Traza un camino en el mapa y deja que tu columna lo recorra hasta el final. Cuenta para todos los héroes que van en ella al llegar." },
     "H4": { "titulo": "Repostar", "texto": "Rellena los víveres de tu columna en una plaza, avanzada o campamento", "explicacion": "Una columna en marcha gasta víveres. Cuando estés en una plaza, una avanzada o un campamento, rellénalos antes de seguir. La ración gratuita de los campamentos no cuenta." },
     "H5": { "titulo": "Ciudadano", "texto": "Entra en una Facción", "explicacion": "Las Facciones agrupan a los héroes: comparten plazas, cargos y misiones. Pide entrar en una que ya exista o crea la tuya." },
@@ -32,7 +31,7 @@ El catálogo de textos que el cliente enseña de cada misión: su **título**, u
     "H12": { "titulo": "Manos a la obra", "texto": "Entrega materiales a la obra de un pueblo o una avanzada", "explicacion": "Los pueblos y las avanzadas se levantan con los materiales que traen los héroes. Lleva madera, piedra u otro material a una de esas obras y entrégalo." },
     "H13": { "titulo": "Forjar al héroe", "texto": "Reparte tus puntos de atributo", "explicacion": "Al subir, tu héroe gana puntos de atributo. Repártelos para hacerlo más fuerte en lo que prefieras." },
     "H14": { "titulo": "Tu primera plaza: una Facción", "texto": "Funda una Facción o entra en una", "explicacion": "Una plaza siempre es de una Facción. Crea la tuya desde el campamento o pide entrar en una que aún no tenga plaza: así fundáis juntos." },
-    "H15": { "titulo": "Tu primera plaza: el botín", "texto": "Destruye un campamento de bandidos", "explicacion": "Fundar cuesta madera, piedra y trigo, y los bandidos del anillo de tu campamento los guardan. Sal con tropa (puedes pedirla prestada), ataca un campamento y vuelve con su botín en el carro." },
+    "H15": { "titulo": "Tu primera plaza: el botín", "texto": "Destruye un campamento de bandidos", "explicacion": "Fundar cuesta madera, piedra y trigo, y los bandidos del anillo de tu campamento los guardan. Sal con tu tropa, ataca un campamento y vuelve con su botín en el carro." },
     "H16": { "titulo": "Tu primera plaza: el Fondo", "texto": "Aporta 20 al Fondo del campamento", "explicacion": "Lo que tu Facción reúne para fundar se guarda en el Fondo del campamento. Entra con el carro lleno y aporta el botín: cuenta cada unidad de madera, piedra o trigo que pongas." },
     "H17": { "titulo": "Tu primera plaza: la caravana", "texto": "Compra la Caravana de Fundación", "explicacion": "Cuando el Fondo cubre el precio, cualquiera de la Facción compra la Caravana de Fundación. Cuenta para quien la compra y para todos los que aportaron." },
     "H18": { "titulo": "Tu primera plaza", "texto": "Funda tu plaza", "explicacion": "Sal del campamento como ejército llevando la caravana, aléjate al menos 20 de cualquier campamento y de otras plazas, busca tierra llana fuera del bosque y del río, y funda. Cuenta para todos los de la columna." },
@@ -63,7 +62,6 @@ El catálogo de textos que el cliente enseña de cada misión: su **título**, u
   },
   "contadores": {
     "salidas": "salidas al mundo",
-    "prestamos": "préstamos",
     "llegadas": "llegadas",
     "repostajes": "repostajes",
     "ciudadania": "ciudadanía",

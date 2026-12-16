@@ -51,7 +51,7 @@ estancia de los Aedas (§42). Bitácora del TypeScript: `typescript-final:Consid
 
 **2026-10-08:** la columna ya no come del carro sino de los **víveres** (350 por héroe, a un cuarto de ración en marcha y a una décima de eso acampada;
 Doc 5.13). Lo que hay que volver a medir es si las plazas llenan esos 350 sin bajar de su reserva, y si 350 sostiene el
-radio operativo con tropa propia (calculado con la prestada completa, 85 soldados).
+radio operativo con tropa propia (calculado con la tropa prestada completa, 85 soldados; la tropa prestada se quitó el 2026-12-16 y el héroe nace con tres levas de 30).
 
 **Estado: medido el 2026-09-04, sin decidir.** La capacidad del carro (Doc 5.13.1) se derivó del radio
 operativo sin comprobar que hubiera trigo con el que llenarlo. En batch, ningún asentamiento llegaba a llenar un
@@ -77,7 +77,7 @@ Plan: `12_NPC_Fuera_Del_Motor.md` (retirado el 2026-11-23; sigue en git).
 cifras de `MERCENARIOS` (`Campamentos_Mercenarios.md`) son placeholder. Medido con `batch comercio` (2026-10-24): el
 18,1 % de las compras se rechaza por falta de existencias (23,9 % con la semilla 7) con 219 obras de pueblo, con 1 viaje
 de compra por obra y sin bloqueo (pila de 300 de madera, reposición cada 3 h, cupo diario de residentes de 60 de madera
-y 10 de piedra). Desde el 2026-10-08 la tropa prestada sale **completa** (25-30 por escuadra, antes 15): el anillo de
+y 10 de piedra). Desde el 2026-10-08 la tropa prestada sale **completa** (25-30 por escuadra, antes 15; la tropa prestada se quitó el 2026-12-16): el anillo de
 bandidos se calculó contra 15 lanceros (`typescript-final:Consideraciones/Campamentos_Entrada_Fundacion_Definicion.md`
 §423). Medir si los niveles de bandido siguen siendo un reto.
 

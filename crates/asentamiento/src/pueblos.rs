@@ -49,10 +49,11 @@ pub struct NivelExtractor {
     pub obra_minutos: i64,
 }
 
-/// `PUEBLOS_EXTRACTORES.extractor`: los niveles de la Cantera y las minas de pueblo.
+/// `PUEBLOS_EXTRACTORES.extractor`: los niveles de la Cantera y las minas de pueblo y el material raro que da cada una (la mina de oro no).
 #[derive(Clone, Debug)]
 pub struct ReglasExtractor {
     pub niveles: BTreeMap<u32, NivelExtractor>,
+    pub raros: BTreeMap<Tipo, Recurso>,
 }
 
 impl ReglasExtractor {
@@ -198,6 +199,8 @@ pub struct ReglasPueblos {
     /// el 2026-11-10, del extractor).
     pub cupo_guarnicion: i64,
     pub cupo_guarnicion_por_nivel: i64,
+    /// Cuánto de material común da cada unidad de raro (Economia_Construccion §5.2): el extractor saca `1 / comunPorRaro` de lo que extrae.
+    pub comun_por_raro: i64,
     pub extractor: ReglasExtractor,
     pub aldea: ReglasAldea,
 }
@@ -271,6 +274,12 @@ impl ReglasPueblos {
                     (k.parse().expect("nivel"), NivelExtractor { factor: crate::catalogo::entero(num(v, "factor"), "extractor.niveles.factor"), nivel_madre, coste: costo(v.get("coste")), obra_minutos })
                 })
                 .collect(),
+            raros: b["extractor"]["raros"]
+                .as_object()
+                .expect("extractor.raros")
+                .iter()
+                .map(|(k, v)| (Tipo::desde_nombre(k).unwrap_or_else(|| panic!("tipo «{k}» en extractor.raros")), v.as_str().and_then(Recurso::desde_nombre).unwrap_or_else(|| panic!("recurso del raro de «{k}»"))))
+                .collect(),
         };
         Self {
             nivel_madre_minimo: num(&b["nivelMadreMinimo"], "extractor") as u32,
@@ -282,6 +291,7 @@ impl ReglasPueblos {
             minutos_por_minero: num(&b["mineros"], "minutosPorMinero") as i64,
             cupo_guarnicion: num(&b["guarnicionJugadores"], "cupo") as i64,
             cupo_guarnicion_por_nivel: num(&b["guarnicionJugadores"], "porNivel") as i64,
+            comun_por_raro: num(b, "comunPorRaro") as i64,
             extractor,
             aldea,
         }
@@ -362,7 +372,10 @@ impl Pueblo {
                 // El nivel del extractor multiplica su producción base (10 / 20 / 30 en las minas, 2026-11-10).
                 let base = base * r.pueblos.extractor.nivel(self.nivel).factor;
                 let resistencia = if matches!(self.incidente, Some(Incidente::Resistencia { .. })) { r.orden.resistencia_factor_extractor } else { UNO };
-                vec![(recurso, por(por(por(por(base, mano), factor_orden), resistencia), factor_tecnologia(recurso)))]
+                let comun = por(por(por(por(base, mano), factor_orden), resistencia), factor_tecnologia(recurso));
+                let mut v = vec![(recurso, comun)];
+                v.extend(self.raro(r).map(|raro| (raro, comun / r.pueblos.comun_por_raro)));
+                v
             }
             Sitio::Punto { fertilidad, cultivo, .. } => {
                 let a = &r.pueblos.aldea;
@@ -378,6 +391,11 @@ impl Pueblo {
                 v
             }
         }
+    }
+
+    /// El material raro que da además de su recurso (solo un extractor que lo tiene: la mina de oro no); el de la aldea ganadera va con su piel (`ESPECIES`).
+    pub fn raro(&self, r: &Reglas) -> Option<Recurso> {
+        r.pueblos.extractor.raros.get(&self.tipo).copied()
     }
 
     /// ¿Es una aldea agrícola?
@@ -419,14 +437,15 @@ impl Pueblo {
         r.catalogo.tipo(self.tipo).produccion.expect("un extractor produce un recurso").0
     }
 
-    /// Lo que guarda el almacén local, en el orden en que lo carga el carro: el recurso del extractor, o el del cultivo de la aldea y, si lleva
-    /// corrales, piel, carne y leche.
+    /// Lo que guarda el almacén local, en el orden en que lo carga el carro: el recurso del extractor y su raro, o el del cultivo de la aldea y, si lleva
+    /// corrales, piel, carne, leche y piel de toro.
     pub fn recursos(&self, r: &Reglas) -> Vec<Recurso> {
         let regla = self.cultivo().map(|c| r.pueblos.aldea.cultivo(c));
         // La ganadera no tiene granjas: solo lo del rebaño.
         let mut recursos = if regla.is_some_and(|x| !x.granjas) { vec![] } else { vec![self.recurso(r)] };
+        recursos.extend(self.raro(r));
         if regla.is_some_and(|x| x.corrales) {
-            recursos.extend([Recurso::Piel, Recurso::Carne, Recurso::Leche]);
+            recursos.extend([Recurso::Piel, Recurso::Carne, Recurso::Leche, Recurso::PielDeToro]);
         }
         recursos
     }
@@ -797,6 +816,10 @@ impl Asentamiento {
                     let pedido = deseado.min(p.almacen.hueco(recurso));
                     let salido = if pedido > 0 { fuentes.extraer(nodo, pedido) } else { 0 };
                     p.almacen.producir(recurso, salido);
+                    if let Some(raro) = p.raro(r) {
+                        // shortcut: la división trunca (10 de cobre dan 0,333 y no 0,3333…: un 0,1 % menos de raro), llevar el resto si algún día importa.
+                        p.almacen.producir(raro, salido / r.pueblos.comun_por_raro);
+                    }
                     p.almacen.hueco(recurso) == 0
                 }
                 Sitio::Punto { cultivo, .. } => {
@@ -975,8 +998,8 @@ mod pruebas {
         let factor = a.politicas.factor(&r.politicas, "factorTiempoConstruccion");
         assert!(factor < crate::datos::UNO, "la Vía Rápida acorta");
         a.entregar_a_pueblo(1_000, &r, 1, &[(Recurso::Madera, 500_000), (Recurso::Oro, 12_000)], &mut vec![]).unwrap();
-        let fin = 1_000 + crate::obras::minutos(360, factor) * MS_POR_MINUTO;
-        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "las 6 h de la mina de cobre, por el factor");
+        let fin = 1_000 + crate::obras::minutos(20, factor) * MS_POR_MINUTO;
+        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "los 20 min de la mina de cobre, por el factor");
     }
 
     #[test]
@@ -993,8 +1016,8 @@ mod pruebas {
         assert_eq!(a.entregar_a_pueblo(1_000, &r, 1, &[(Recurso::Piedra, 5)], &mut ev), Err(ErrorPueblo::NadaQueEntregar));
         let t = a.entregar_a_pueblo(2_000, &r, 1, &[(Recurso::Madera, 500_000), (Recurso::Oro, 12_000)], &mut ev).unwrap();
         assert_eq!(t, vec![(Recurso::Madera, 40_000), (Recurso::Oro, 12_000)]);
-        let fin = 2_000 + 360 * MS_POR_MINUTO;
-        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "6 h de obra de mina de cobre");
+        let fin = 2_000 + 20 * MS_POR_MINUTO;
+        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: fin }, "20 min de obra de mina de cobre");
         assert_eq!(Asentamiento::costo_de_obra(&r, a.pueblo(1).unwrap(), &carro()), vec![(Recurso::Madera, 100_000), (Recurso::Oro, 12_000)], "en obra, lo pedido sale de las reglas");
         assert!(ev.contains(&Evento::PuebloObraIniciada { id: 1, completa_en: fin }));
         assert_eq!(a.entregar_a_pueblo(3_000, &r, 1, &[(Recurso::Madera, 1)], &mut ev), Err(ErrorPueblo::NoEstaPendiente));
@@ -1025,6 +1048,37 @@ mod pruebas {
         marcar(&mut a, r, 1, Tipo::MinaCobre).unwrap();
         a.pueblos[0].estado = EstadoPueblo::Activo;
         a
+    }
+
+    #[test]
+    fn cada_extractor_da_su_raro_a_uno_por_cada_30_de_lo_que_extrae_y_la_mina_de_oro_ninguno() {
+        let r = Reglas::cargar();
+        let sin_tec = |_: Recurso| UNO;
+        let casos = [(Tipo::Cantera, Recurso::Piedra, Recurso::Alumbre), (Tipo::MinaCobre, Recurso::Cobre, Recurso::CobreArsenical), (Tipo::MinaEstano, Recurso::Estano, Recurso::CasiteritaPura), (Tipo::MinaHierro, Recurso::Hierro, Recurso::HierroMeteorico)];
+        for (tipo, comun, raro) in casos {
+            let mut a = madre(&r);
+            marcar(&mut a, &r, 1, tipo).unwrap();
+            a.pueblos[0].estado = EstadoPueblo::Activo;
+            assert_eq!((a.pueblos[0].recurso(&r), a.pueblos[0].raro(&r), a.pueblos[0].recursos(&r)), (comun, Some(raro), vec![comun, raro]), "{tipo:?}");
+            let mano = mano_de_obra(&r.catalogo, &a.edificios, 20, 0, a.trabajadores_de_pueblos(&r));
+            // El nivel 1 da 1 de raro cada 3 minutos (10 de común por minuto); el 2 y el 3, el doble y el triple.
+            for nivel in 1..=3 {
+                a.pueblos[0].nivel = nivel;
+                let rinde = a.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec);
+                assert_eq!(rinde, vec![(comun, 10_000 * i64::from(nivel)), (raro, 10_000 * i64::from(nivel) / 30)], "{tipo:?} nivel {nivel}");
+            }
+            // Contra el almacén: 30 minutos de nivel 1 son 300 de común y 9,99 de raro (la división trunca).
+            a.pueblos[0].nivel = 1;
+            let (mut w, mut ev) = (Mundo::default(), vec![]);
+            for _ in 0..30 {
+                a.extraer_pueblos(&r, &mano, &ctx(), &mut w, &mut ev);
+            }
+            assert_eq!((a.pueblos[0].almacen.disponible(comun), a.pueblos[0].almacen.disponible(raro)), (300_000, 9_990), "{tipo:?}");
+        }
+        let mut a = madre(&r);
+        marcar(&mut a, &r, 1, Tipo::Mina).unwrap();
+        a.pueblos[0].estado = EstadoPueblo::Activo;
+        assert_eq!((a.pueblos[0].raro(&r), a.pueblos[0].recursos(&r)), (None, vec![Recurso::Oro]), "la mina de oro no da raro");
     }
 
     #[test]
@@ -1173,6 +1227,7 @@ mod pruebas {
         }
         assert_eq!((minutos, a.pueblos[0].almacen.cantidad(Recurso::Piel), a.pueblos[0].rebano.as_ref().unwrap().cabezas), (20, 60_000, 20_016), "el rebaño crece sobre lo que ya creció");
         assert_eq!(a.pueblos[0].almacen.cantidad(Recurso::Carne), 60_000, "la carne sale al sacrificar, junto a la piel: 60 por cabeza (ESPECIES, desde el 2026-12-05)");
+        assert_eq!(a.pueblos[0].almacen.cantidad(Recurso::PielDeToro), 2_000, "y 2 de piel de toro: 1 por cada 30 de piel (Economia_Construccion §5.2)");
         assert_eq!(a.pueblos[0].carga_del_carro(&r, 500_000)[0].0, Recurso::Piel, "el carro empieza por la piel");
     }
 
@@ -1185,9 +1240,10 @@ mod pruebas {
         for x in todo {
             g.almacen.poner(x, 10_000);
         }
-        assert_eq!((g.recurso(&r), g.recursos(&r)), (Recurso::Piel, vec![Recurso::Piel, Recurso::Carne, Recurso::Leche]));
+        assert_eq!((g.recurso(&r), g.recursos(&r)), (Recurso::Piel, vec![Recurso::Piel, Recurso::Carne, Recurso::Leche, Recurso::PielDeToro]));
+        g.almacen.poner(Recurso::PielDeToro, 10_000);
         let carga = g.carga_del_carro(&r, 500_000);
-        assert_eq!(carga, vec![(Recurso::Piel, 10_000), (Recurso::Carne, 10_000), (Recurso::Leche, 10_000)], "ni trigo ni uva");
+        assert_eq!(carga, vec![(Recurso::Piel, 10_000), (Recurso::Carne, 10_000), (Recurso::Leche, 10_000), (Recurso::PielDeToro, 10_000)], "ni trigo ni uva");
         assert_eq!(g.carga_del_carro(&r, 25_000).iter().map(|x| x.1).sum::<Mil>(), 25_000, "el carro se llena en ese orden y no pasa de su capacidad");
         let mut trigo = con_aldea(&r, Cultivo::Trigo);
         let t = &mut trigo.pueblos[0];
@@ -1215,17 +1271,17 @@ mod pruebas {
         // El extractor: 10 de cobre por minuto con la mano de obra completa, también con el almacén lleno (lo que dan sus edificios, 2026-12-02).
         let mut a = con_pueblo_activo(&r);
         let mano = mano_de_obra(&r.catalogo, &a.edificios, 20, 0, a.trabajadores_de_pueblos(&r));
-        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec), vec![(Recurso::Cobre, 10_000)]);
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec), vec![(Recurso::Cobre, 10_000), (Recurso::CobreArsenical, 333)], "más 1 de cobre arsenical por cada 30 de cobre");
         a.pueblos[0].almacen.producir(Recurso::Cobre, 1_000_000);
-        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec), vec![(Recurso::Cobre, 10_000)], "lleno, sigue diciendo lo que da");
-        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants / 2, UNO, UNO, &sin_tec), vec![(Recurso::Cobre, 5_000)], "con media mano de obra, la mitad");
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec), vec![(Recurso::Cobre, 10_000), (Recurso::CobreArsenical, 333)], "lleno, sigue diciendo lo que da");
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants / 2, UNO, UNO, &sin_tec), vec![(Recurso::Cobre, 5_000), (Recurso::CobreArsenical, 166)], "con media mano de obra, la mitad");
         // La ganadera: la leche de sus 20 cabezas y, de la piel y la carne, lo que crece el rebaño (0,05 cabezas por minuto) por lo que da cada cabeza.
         let mut g = con_aldea(&r, Cultivo::Ganado);
         g.pueblos[0].estado = EstadoPueblo::Activo;
         g.pueblos[0].rebano = Some(Rebano { especie: "vacuno".into(), cabezas: 20_000 });
         let mano = mano_de_obra(&r.catalogo, &g.edificios, 40, 0, g.trabajadores_de_pueblos(&r));
         let rinde = g.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec);
-        assert_eq!(rinde, vec![(Recurso::Leche, 2_000), (Recurso::Carne, 3_000), (Recurso::Piel, 3_000)], "20 × 6 / 60 de leche; 0,05 × 60 de piel y 0,05 × 60 de carne");
+        assert_eq!(rinde, vec![(Recurso::Leche, 2_000), (Recurso::Carne, 3_000), (Recurso::Piel, 3_000), (Recurso::PielDeToro, 100)], "20 × 6 / 60 de leche; 0,05 × 60 de piel y 0,05 × 60 de carne; 0,05 × 2 de piel de toro (1 por cada 30 de piel)");
         // Lo mismo que entra en su almacén al extraer (la leche, en el mismo minuto).
         let (mut w, mut ev) = (Mundo::default(), vec![]);
         g.extraer_pueblos(&r, &mano, &ctx(), &mut w, &mut ev);
@@ -1313,8 +1369,8 @@ mod pruebas {
         let mut ev = vec![];
         assert_eq!(a.mejorar_pueblo(&r, 1, &mut ev), Err(ErrorPueblo::NoEstaActivo));
         a.entregar_a_pueblo(0, &r, 1, &[(Recurso::Madera, 100_000), (Recurso::Oro, 12_000)], &mut ev).unwrap();
-        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: 240 * MS_POR_MINUTO }, "4 h la del nivel 1");
-        a.completar_pueblos(240 * MS_POR_MINUTO, &r, &mut ev);
+        assert_eq!(a.pueblo(1).unwrap().estado, EstadoPueblo::EnObra { completa_en: 30 * MS_POR_MINUTO }, "30 min la del nivel 1");
+        a.completar_pueblos(30 * MS_POR_MINUTO, &r, &mut ev);
         assert!(a.pueblo(1).unwrap().activo());
         ev.clear();
         a.mejorar_pueblo(&r, 1, &mut ev).unwrap();
@@ -1324,11 +1380,11 @@ mod pruebas {
         assert!(a.pueblo(1).unwrap().activo(), "sigue activa mientras espera los materiales");
         let t = 1_000 * MS_POR_MINUTO;
         a.entregar_a_pueblo(t, &r, 1, &[(Recurso::Madera, 180_000), (Recurso::Piedra, 60_000)], &mut ev).unwrap();
-        assert_eq!(a.pueblo(1).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 120 * MS_POR_MINUTO }));
+        assert_eq!(a.pueblo(1).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 60 * MS_POR_MINUTO }));
         assert_eq!(Asentamiento::costo_de_obra(&r, a.pueblo(1).unwrap(), &carro()), vec![(Recurso::Madera, 180_000), (Recurso::Piedra, 60_000)], "la del nivel 2");
-        a.completar_pueblos(t + 119 * MS_POR_MINUTO, &r, &mut ev);
+        a.completar_pueblos(t + 59 * MS_POR_MINUTO, &r, &mut ev);
         assert_eq!(a.pueblo(1).unwrap().nivel, 1);
-        a.completar_pueblos(t + 120 * MS_POR_MINUTO, &r, &mut ev);
+        a.completar_pueblos(t + 60 * MS_POR_MINUTO, &r, &mut ev);
         let p = a.pueblo(1).unwrap();
         assert_eq!((p.nivel, p.mejora.clone()), (2, None));
         assert!(ev.contains(&Evento::AldeaSubio { id: 1, nivel: 2 }));
@@ -1365,8 +1421,8 @@ mod pruebas {
         assert_eq!(saca(&mut m), 10_000, "mientras espera los materiales sigue con su nivel");
         let t = 1_000 * MS_POR_MINUTO;
         m.entregar_a_pueblo(t, &r, 2, &[(Recurso::Madera, 180_000), (Recurso::Piedra, 60_000)], &mut ev).unwrap();
-        assert_eq!(m.pueblo(2).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 120 * MS_POR_MINUTO }), "2 h, no las 8 de la obra de la mina");
-        m.completar_pueblos(t + 120 * MS_POR_MINUTO, &r, &mut ev);
+        assert_eq!(m.pueblo(2).unwrap().mejora, Some(EstadoPueblo::EnObra { completa_en: t + 60 * MS_POR_MINUTO }), "1 h, no los 20 min de la obra de la mina");
+        m.completar_pueblos(t + 60 * MS_POR_MINUTO, &r, &mut ev);
         assert!(ev.contains(&Evento::ExtractorSubio { id: 2, nivel: 2 }));
         assert_eq!((saca(&mut m), m.trabajadores_de_pueblos(&r)), (20_000, 16_000), "nivel 2: 20 por minuto, 16 trabajadores");
         assert_eq!(m.mejorar_pueblo(&r, 2, &mut ev), Err(ErrorPueblo::NivelInsuficiente), "el nivel 3 pide una madre de nivel 3");
@@ -1375,7 +1431,7 @@ mod pruebas {
         m.mejorar_pueblo(&r, 2, &mut ev).unwrap();
         assert_eq!(m.pueblo(2).unwrap().falta(), vec![(Recurso::Madera, 360_000), (Recurso::Piedra, 120_000)]);
         m.entregar_a_pueblo(t, &r, 2, &[(Recurso::Madera, 360_000), (Recurso::Piedra, 120_000)], &mut ev).unwrap();
-        m.completar_pueblos(t + 120 * MS_POR_MINUTO, &r, &mut ev);
+        m.completar_pueblos(t + 180 * MS_POR_MINUTO, &r, &mut ev);
         assert_eq!((saca(&mut m), m.trabajadores_de_pueblos(&r)), (30_000, 24_000), "nivel 3: 30 por minuto, 24 trabajadores");
         assert_eq!(r.pueblos.cupo_de_guarnicion(m.pueblo(2).unwrap().nivel), 60, "la guarnición de jugadores crece como en la aldea");
         m.nivel = 5;
@@ -1392,7 +1448,7 @@ mod pruebas {
         a.completar_pueblos(240 * MS_POR_MINUTO, &r, &mut ev);
         assert_eq!(a.pueblo(1).unwrap().rebano, Some(Rebano { especie: "vacuno".into(), cabezas: 20_000 }), "20 por corral, 1 corral");
         // Caben 6 cabezas en los carros: quiere 10 (la mitad de 20) y se lleva 6, con su carne y su piel.
-        assert_eq!(a.saquear_rebano(&r, 1, |_| 6), (6, vec![(Recurso::Carne, 360_000), (Recurso::Piel, 360_000)]), "60 de carne y 60 de piel por cabeza");
+        assert_eq!(a.saquear_rebano(&r, 1, |_| 6), (6, vec![(Recurso::Carne, 360_000), (Recurso::Piel, 360_000), (Recurso::PielDeToro, 12_000)]), "60 de carne, 60 de piel y 2 de piel de toro por cabeza");
         assert_eq!(a.pueblo(1).unwrap().rebano.as_ref().unwrap().cabezas, 14_000);
         assert_eq!(a.saquear_rebano(&r, 1, |_| 100).0, 7, "la mitad de 14");
         assert_eq!(a.saquear_rebano(&r, 99, |_| 100), (0, vec![]), "sin rebaño no hay nada que llevarse");
@@ -1404,7 +1460,7 @@ mod pruebas {
         let sin_tec = |_: Recurso| UNO;
         let a = con_pueblo_activo(&r);
         let mano = mano_de_obra(&r.catalogo, &a.edificios, 20, 0, a.trabajadores_de_pueblos(&r));
-        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, 800_000, &sin_tec), vec![(Recurso::Cobre, 8_000)]);
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, 800_000, &sin_tec), vec![(Recurso::Cobre, 8_000), (Recurso::CobreArsenical, 266)]);
         let mut g = con_aldea(&r, Cultivo::Trigo);
         g.pueblos[0].estado = EstadoPueblo::Activo;
         let mano = mano_de_obra(&r.catalogo, &g.edificios, 40, 0, g.trabajadores_de_pueblos(&r));
@@ -1420,8 +1476,8 @@ mod pruebas {
         let mut a = con_pueblo_activo(&r);
         let mano = mano_de_obra(&r.catalogo, &a.edificios, 20, 0, a.trabajadores_de_pueblos(&r));
         a.pueblos[0].incidente = resistencia;
-        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec), vec![(Recurso::Cobre, 5_000)]);
-        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, 900_000, &sin_tec), vec![(Recurso::Cobre, 4_500)], "100 base, Insurgencia −10 %, resistencia −50 % = 45");
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec), vec![(Recurso::Cobre, 5_000), (Recurso::CobreArsenical, 166)]);
+        assert_eq!(a.pueblos[0].produccion(&r, mano.pesants, UNO, 900_000, &sin_tec), vec![(Recurso::Cobre, 4_500), (Recurso::CobreArsenical, 150)], "100 base, Insurgencia −10 %, resistencia −50 % = 45");
         let mut g = con_aldea(&r, Cultivo::Ganado);
         g.pueblos[0].estado = EstadoPueblo::Activo;
         g.pueblos[0].rebano = Some(Rebano { especie: "vacuno".into(), cabezas: 20_000 });

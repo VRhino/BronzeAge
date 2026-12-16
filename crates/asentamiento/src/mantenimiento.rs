@@ -8,6 +8,7 @@ use crate::edificio::Edificio;
 use crate::recurso::{Costo, Recurso};
 use base::Mil;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug)]
 pub struct ReglasMantenimiento {
@@ -17,6 +18,9 @@ pub struct ReglasMantenimiento {
     pub piedra_base: Mil,
     pub nivel_para_oro: u32,
     pub oro_base: Mil,
+    /// Oro por minuto de cada edificio activo según su nivel interno (índice 0 = nivel 1), sin escala de edificios ni de distancia
+    /// (`oroFijoPorNivel`, Economia_Construccion §9.4).
+    pub oro_fijo_por_nivel: BTreeMap<Tipo, Vec<Mil>>,
     pub edificios_referencia: i64,
     pub peso_vivienda: i64,
     pub peso_pieza_gratuita: i64,
@@ -40,6 +44,12 @@ impl ReglasMantenimiento {
             piedra_base: mil(g("piedraBase")),
             nivel_para_oro: g("nivelParaOro") as u32,
             oro_base: mil(g("oroBase")),
+            oro_fijo_por_nivel: b["oroFijoPorNivel"]
+                .as_object()
+                .expect("oroFijoPorNivel")
+                .iter()
+                .map(|(k, v)| (Tipo::desde_nombre(k).unwrap_or_else(|| panic!("tipo «{k}» de oroFijoPorNivel")), v.as_array().expect("niveles").iter().map(|x| mil(x.as_f64().expect("oro"))).collect()))
+                .collect(),
             edificios_referencia: g("edificiosReferencia") as i64,
             peso_vivienda: ppm(g("pesoVivienda")),
             peso_pieza_gratuita: ppm(g("pesoPiezaGratuita")),
@@ -85,7 +95,7 @@ pub enum Resultado {
 }
 
 /// `calcularCostoMantenimiento`: madera siempre, piedra desde el nivel 2, oro desde el 3; todo × (1 + edificios/ref) × (1 + dist/escala).
-/// `upkeep_recintos` se suma sin escala (Murallas §9.4). Cada uno de los `pueblos` extractores activos cuenta como un edificio activo más
+/// `upkeep_recintos` y el oro fijo de palacio, consejo y Tesoro se suman sin escala (Murallas §9.4). Cada uno de los `pueblos` extractores activos cuenta como un edificio activo más
 /// (Doc 4.2.2).
 pub fn coste(r: &ReglasMantenimiento, edificios: &[Edificio], pueblos: usize, nivel_actual: u32, distancia_capital: Mil, upkeep_recintos: &Costo) -> Costo {
     let suma = pueblos as i64 * UNO + edificios
@@ -110,7 +120,10 @@ pub fn coste(r: &ReglasMantenimiento, edificios: &[Edificio], pueblos: usize, ni
     if nivel_actual >= r.nivel_para_oro {
         c.push((Recurso::Oro, por(r.oro_base, escala)));
     }
-    for &(rec, n) in upkeep_recintos {
+    // El oro fijo de los edificios, como el de los recintos: sin escala.
+    let oro_fijo: Mil = edificios.iter().filter(|e| e.activo()).filter_map(|e| r.oro_fijo_por_nivel.get(&e.tipo)?.get(e.nivel_interno as usize - 1)).sum();
+    let oro_fijo = (oro_fijo > 0).then_some((Recurso::Oro, oro_fijo));
+    for &(rec, n) in upkeep_recintos.iter().chain(&oro_fijo) {
         match c.iter_mut().find(|(x, _)| *x == rec) {
             Some(f) => f.1 += n,
             None => c.push((rec, n)),
@@ -205,6 +218,21 @@ mod pruebas {
         assert_eq!(coste(&r, &e2, 0, 1, 0, &vec![]), vec![(Recurso::Madera, 1_650)]);
         // El upkeep de recintos se suma sin escala.
         assert_eq!(coste(&r, &e, 0, 1, 300_000, &vec![(Recurso::Madera, 500)])[0], (Recurso::Madera, 3_800));
+    }
+
+    #[test]
+    fn el_oro_fijo_de_palacio_consejo_y_tesoro_suma_sin_escala_y_segun_el_nivel() {
+        let r = reglas();
+        let mut e = activos(&[Tipo::CentroUrbano, Tipo::Palacio, Tipo::SalaConsejo, Tipo::Tesoro]);
+        let oro = |e: &[Edificio]| coste(&r, e, 0, 1, 300_000, &vec![]).into_iter().find(|&(rc, _)| rc == Recurso::Oro).map(|(_, n)| n);
+        // Nivel 1 de cada uno: 5 + 10 + 2, sin el factor de edificios ni el de distancia (a 300 u el resto duplicaría el coste).
+        assert_eq!(oro(&e), Some(17_000));
+        // Palacio 3 (20) y Tesoro 2 (5): lo que dice su nivel interno.
+        (e[1].nivel_interno, e[3].nivel_interno) = (3, 2);
+        assert_eq!(oro(&e), Some(35_000));
+        // Una obra pendiente no paga, y sin ninguno el oro no sale antes del nivel 3.
+        e.iter_mut().for_each(|x| x.estado = Estado::EnCola);
+        assert_eq!(oro(&e), None);
     }
 
     #[test]

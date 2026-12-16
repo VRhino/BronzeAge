@@ -75,6 +75,7 @@ fn con_ciudad<R>(re: &ReglasEconomia, urbe: &mut Urbe, f: impl FnOnce(&mut Exter
         valor_guarnicion: 0,
         campamentos: 0,
         cupo_para_recuperar: true,
+        importado_24h: &|_| 0,
     };
     f(&mut x)
 }
@@ -110,7 +111,7 @@ fn la_fundacion_pone_en_la_ciudad_los_mismos_edificios_iniciales_que_en_la_econo
     let (a, urbe) = plaza_rica(&re);
     let c = urbe.ciudad();
     let pares: Vec<(u32, Tipo)> = c.piezas().iter().map(|p| (p.id, TIPOS[p.tipo as usize])).collect();
-    assert_eq!(pares, vec![(0, Tipo::CentroUrbano), (1, Tipo::Vivienda), (2, Tipo::Vivienda), (3, Tipo::Vivienda), (4, Tipo::Granja)]);
+    assert_eq!(pares, vec![(0, Tipo::CentroUrbano), (1, Tipo::Vivienda), (2, Tipo::Vivienda), (3, Tipo::Vivienda), (4, Tipo::Vivienda), (5, Tipo::Vivienda), (6, Tipo::Vivienda), (7, Tipo::Granja)]);
     assert_eq!(a.edificios.iter().map(|e| (e.id, e.tipo)).collect::<Vec<_>>(), pares, "mismos ids y tipos que Asentamiento::fundar");
     ciudad_y_economia_cuadran(&re, &a, c);
     // Dos plazas, dos ciudades; la misma plaza en el mismo mundo, la misma ciudad.
@@ -120,14 +121,9 @@ fn la_fundacion_pone_en_la_ciudad_los_mismos_edificios_iniciales_que_en_la_econo
 }
 
 #[test]
-fn el_gate_de_anclas_el_barrio_militar_espera_al_nivel_2_y_el_de_la_industria_nace_ya_en_el_1() {
+fn el_gate_de_anclas_los_barrios_de_la_industria_y_militar_nacen_ya_en_el_1() {
     let re = ReglasEconomia::default();
     let mut urbe = Urbe::fundar(&re, 7, 1);
-    for t in [Tipo::Barracon, Tipo::Carpinteria] {
-        let mut ids = 100;
-        let (cabe, anclas) = urbe.proponer(&re.urbanismo, t, &urbano(1), &mut ids);
-        assert!(!cabe && anclas.is_empty() && ids == 100, "{t:?}: sin ancla de su barrio no hay sitio en el nivel 1, ni se crea");
-    }
     // El Almacén y la Vivienda no tienen ancla que esperar (genérico y residencial: el Centro Urbano es su ancla).
     for t in [Tipo::Almacen, Tipo::Vivienda] {
         assert_eq!(urbe.proponer(&re.urbanismo, t, &urbano(1), &mut 100), (true, vec![]), "{t:?}");
@@ -152,9 +148,10 @@ fn el_gate_de_anclas_el_barrio_militar_espera_al_nivel_2_y_el_de_la_industria_na
     let gratuitos = urbe.tomar(&re.urbanismo, 51, Tipo::Molino, &urbano(1), &mut 52).expect("hay sitio");
     assert!(gratuitos.is_empty());
     assert_eq!(urbe.ciudad().pieza(51).unwrap().categoria, Categoria::Industria);
-    // Los demás barrios siguen esperando al nivel 2: allí el Barracón crea la Plaza de Armas al proponer.
+    // El barrio militar también abre en el nivel 1 (`nivelGateAnclasMilitar`, 2026-12-16: barracón y galería de tiro son de la plaza 1):
+    // el Barracón crea la Plaza de Armas al proponer.
     let mut ids = 52;
-    let (cabe, anclas) = urbe.proponer(&re.urbanismo, Tipo::Barracon, &urbano(2), &mut ids);
+    let (cabe, anclas) = urbe.proponer(&re.urbanismo, Tipo::Barracon, &urbano(1), &mut ids);
     assert!(cabe);
     assert_eq!((anclas.len(), anclas[0].tipo, ids), (1, Tipo::PlazaDeArmas, 53));
 }
@@ -168,11 +165,11 @@ fn una_obra_de_industria_en_nivel_2_crea_su_ancla_al_proponer_como_edificio_grat
     a.medidor.nivel_actual = 2;
     let mut ev = vec![];
     let id = con_ciudad(&re, &mut urbe, |x| a.anadir_manual(0, &re.datos, x, Tipo::Fundicion, &mut ev)).expect("cabe");
-    assert_eq!(id, 6, "el ancla nace al proponer: su id va antes que el del proyecto");
+    assert_eq!(id, 9, "el ancla nace al proponer: su id va antes que el del proyecto");
     let patio = a.edificios.iter().find(|e| e.tipo == Tipo::PatioDeGremios).expect("el trazado creó el ancla");
-    assert_eq!((patio.id, patio.estado, patio.nivel_interno), (5, EstadoEdificio::Activo, 1));
-    assert_eq!(a.siguiente_edificio, 7);
-    assert!(ev.contains(&Evento::EdificioGratuito { id: 5, tipo: Tipo::PatioDeGremios, nivel: 1 }), "{ev:?}");
+    assert_eq!((patio.id, patio.estado, patio.nivel_interno), (8, EstadoEdificio::Activo, 1));
+    assert_eq!(a.siguiente_edificio, 10);
+    assert!(ev.contains(&Evento::EdificioGratuito { id: 8, tipo: Tipo::PatioDeGremios, nivel: 1 }), "{ev:?}");
     assert_eq!(a.edificio(id).unwrap().estado, EstadoEdificio::EnConstruccion, "hay cuadrilla libre: arranca en el instante de la orden");
     ciudad_y_economia_cuadran(&re, &a, urbe.ciudad());
     // Las anclas son piezas gratuitas: cuentan a la mitad en el mantenimiento y no agrandan la ciudad.
@@ -345,7 +342,7 @@ fn con_granja_mejorable() -> ReglasEconomia {
 fn la_mejora_de_la_granja_la_muda_a_un_hueco_de_su_huella_nueva() {
     let re = con_granja_mejorable();
     let (mut a, mut urbe) = plaza_rica(&re);
-    let granja = 4;
+    let granja = 7;
     let antes = urbe.ciudad().pieza(granja).unwrap().clone();
     assert_eq!((antes.rect.ancho, antes.rect.alto), (2, 2));
     let posicion = urbe.ciudad().piezas().iter().position(|p| p.id == granja).unwrap();
@@ -366,7 +363,7 @@ fn la_mejora_de_la_granja_la_muda_a_un_hueco_de_su_huella_nueva() {
 fn la_mejora_de_la_granja_espera_su_hueco_y_la_manual_lo_exige() {
     let re = con_granja_mejorable();
     let (mut a, mut urbe) = plaza_rica(&re);
-    let granja = 4;
+    let granja = 7;
 
     // Manual sin hueco: se rechaza antes de cobrar nada.
     urbe.set_recintos(vec![Recinto { muros: muros_menos(urbe.ciudad(), granja), puertas: vec![], completo: false, ..Default::default() }]);
@@ -440,9 +437,9 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     let mut economia = Asentamiento::fundar(eco, 0, &eco.materiales_iniciales, eco.viviendas_iniciales);
     economia.registrar_acarreo(5_000_000, asentamiento::Recurso::Piedra, 7_000);
     let mut urbe = Urbe::fundar(&s.reglas.economia, 7, 1);
-    let mut ids = 5;
+    let mut ids = 8;
     for k in 0..10 {
-        urbe.tomar(&s.reglas.economia.urbanismo, 5 + k, Tipo::Vivienda, &urbano(1), &mut ids).unwrap();
+        urbe.tomar(&s.reglas.economia.urbanismo, 8 + k, Tipo::Vivienda, &urbano(1), &mut ids).unwrap();
     }
     // Los recintos viven en la economía de la plaza; la ciudad guarda solo su proyección y la foto no la persiste.
     let anillo = vec![CeldaMuro { celda: Celda::new(40, 40), clase: ClaseCelda::Muro }, CeldaMuro { celda: Celda::new(41, 40), clase: ClaseCelda::Muro }, CeldaMuro { celda: Celda::new(42, 40), clase: ClaseCelda::Puerta }];
@@ -451,7 +448,7 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     assert_eq!(urbe.ciudad().recintos(), &[Recinto { muros: vec![Celda::new(40, 40), Celda::new(41, 40)], puertas: vec![Celda::new(42, 40)], red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(42, 40), camino: false }], tras_pieza: 3, completo: true }]);
     s.asentamientos.insert(1, nucleo::Asentamiento { id: 1, faccion: 1, posicion: Punto::new(1000, 2000), fundado_en: 0, radio: 6_000, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores: Vec::new(), forja: nucleo::Forja::de_partida(&s.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
     let bytes = s.serializar();
-    assert_eq!(&bytes[..5], b"BAN88", "la foto es BAN67: ya no se admite ningún formato anterior");
+    assert_eq!(&bytes[..5], b"BAN89", "la foto es BAN67: ya no se admite ningún formato anterior");
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.asentamientos, s.asentamientos);

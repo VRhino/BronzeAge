@@ -146,6 +146,9 @@ pub struct ReglasAlimentarias {
 pub struct ReglasPoblacion {
     pub pesants_inicial: Mil,
     pub tasa_pesants: i64,
+    /// La tasa de los pesants durante el empuje de fundación y lo que dura desde `fundado_en` (ms).
+    pub tasa_pesants_empuje: i64,
+    pub duracion_empuje: i64,
     pub tasa_artesanos: i64,
     pub tasa_nobleza: i64,
     pub min_ciudadanos_nobleza: u32,
@@ -157,6 +160,11 @@ pub struct ReglasPoblacion {
     pub impuesto_pesants: i64,
     pub impuesto_artesanos: i64,
     pub impuesto_nobleza: i64,
+    /// La recaudación con la cesta vacía (ppm; `IMPUESTOS.factorMinimo`), lo que rinde la parte producida en la propia Facción frente a la importada (`rindePropio`) y la ventana de lo importado,
+    /// en minutos (`cestaImportadaMinutos`: la misma que `cestaImportadaHoras` de Comercio).
+    pub impuesto_minimo: i64,
+    pub rinde_propio: i64,
+    pub minutos_de_cesta: i64,
     /// `BIENES_DE_CONSUMO.bienes`: los bienes de comida, el trigo incluido (Consumo_Y_Saciedad §2), en el orden del bloque.
     pub bienes: Vec<BienDeConsumo>,
     /// `BIENES_DE_CONSUMO.acompanamientoPorCabeza`: lo que pide cada intermedio o lujo por habitante y minuto (ppm de unidad).
@@ -437,6 +445,8 @@ impl Reglas {
         let poblacion = ReglasPoblacion {
             pesants_inicial: mil(num(&p, "pesants.inicial")),
             tasa_pesants: ppm(num(&p, "pesants.tasaCrecimientoBase")),
+            tasa_pesants_empuje: ppm(num(&p, "empujeFundacion.tasaCrecimientoPesants")),
+            duracion_empuje: num(&p, "empujeFundacion.duracionHoras") as i64 * 3_600_000,
             tasa_artesanos: ppm(num(&p, "artesanos.tasaCrecimientoBase")),
             tasa_nobleza: ppm(num(&p, "nobleza.tasaCrecimientoBase")),
             min_ciudadanos_nobleza: num(&p, "nobleza.minCiudadanos") as u32,
@@ -446,6 +456,9 @@ impl Reglas {
             impuesto_pesants: ppm(num(&i, "tasaPesants")),
             impuesto_artesanos: ppm(num(&i, "tasaArtesanos")),
             impuesto_nobleza: ppm(num(&i, "tasaNobleza")),
+            impuesto_minimo: ppm(num(&i, "factorMinimo")),
+            rinde_propio: ppm(num(&i, "rindePropio")),
+            minutos_de_cesta: num(&i, "cestaImportadaMinutos") as i64,
             bienes: BienDeConsumo::de(&c),
             acompanamiento_por_cabeza: ppm(num(&c, "acompanamientoPorCabeza")),
         };
@@ -569,7 +582,8 @@ mod pruebas {
     fn las_reglas_cargan_con_las_cifras_de_mechanics() {
         let r = Reglas::cargar();
         let p = &r.poblacion;
-        assert_eq!((p.pesants_inicial, p.tasa_pesants, p.tasa_artesanos, p.tasa_nobleza), (20_000, 24_000, 30_000, 2_000));
+        assert_eq!((p.pesants_inicial, p.tasa_pesants, p.tasa_artesanos, p.tasa_nobleza), (60_000, 24_000, 30_000, 2_000));
+        assert_eq!((p.tasa_pesants_empuje, p.duracion_empuje), (60_000, 24 * 3_600_000));
         assert_eq!((p.consumo_por_habitante, p.min_ciudadanos_nobleza), (10_000, 3));
         assert_eq!((p.hambre.nutricion_inicial, p.hambre.umbral_recuperacion, p.hambre.umbral_cobertura_mortalidad), (100_000, 40_000, 350_000));
         assert_eq!((p.hambre.factor_crecimiento_minimo, p.hambre.muerte_por_minuto, p.hambre.muerte_nobleza_por_minuto), (200_000, 500, 100));
@@ -589,7 +603,7 @@ mod pruebas {
         assert_eq!(bien(Recurso::Trigo), &BienDeConsumo { recurso: Recurso::Trigo, categoria: Categoria::Basico, aporte: 0, clases: [false; 3], modificador: UNO });
         assert_eq!((bien(Recurso::Queso).clases, bien(Recurso::Vino).clases, bien(Recurso::Aceite).aporte), ([false, true, false], [false, false, true], 500_000));
         assert_eq!((bien(Recurso::Cerveza).categoria, bien(Recurso::Cerveza).aporte, bien(Recurso::AceiteSesamo).categoria), (Categoria::Intermedio, 300_000, Categoria::Lujo));
-        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 200));
+        assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 400));
         assert_eq!(r.capacidad_inicial, 800_000, "almacenes al doble desde el 2026-11-05");
         assert_eq!(r.politicas.catalogo.len(), 14);
         assert_eq!(r.politicas.slots["gobernador"].maximo, 5);

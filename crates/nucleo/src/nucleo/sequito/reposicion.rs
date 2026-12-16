@@ -47,7 +47,7 @@ impl Nucleo {
         let (mr, d) = (&self.estado.reglas.economia.militar, &self.estado.reglas.economia.contratos);
         m.escuadras
             .iter()
-            .filter(|s| s.prestada.is_none() && s.reserva_batalla.is_none() && con_el(s.contenedor))
+            .filter(|s| s.reserva_batalla.is_none() && con_el(s.contenedor))
             .filter_map(|s| {
                 let tropa = mr.tropas.tropa(s.tropa);
                 let faltan = tropa.unidades - s.cantidad.max(0);

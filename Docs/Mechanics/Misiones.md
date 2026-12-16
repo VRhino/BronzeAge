@@ -10,7 +10,7 @@
 
 > **Cadena «Tu primera plaza» (2026-11-22).** Tras el playtest del 22 (los jugadores nuevos no encontraban cómo fundar), H14 a H18 llevan al héroe por el camino de la refundación desde un campamento: Facción, bandidos, aportar 20 al Fondo, comprar la Caravana de Fundación y fundar. Las recompensas son medallas, tres de cada (decisión del autor del 22 a las 11:54), y 1 de trigo (5 hasta el 2026-12-05), a propósito pequeñas para no quitar la pelea con los bandidos (decisión del autor). Contadores nuevos del héroe: `aportes`, `caravanas` y `fundaciones` (antes solo de Facción). Quien entra en una Facción que ya tiene plaza recibe H16 a H18 por cumplidas (`conPlaza`, §2). Cambia la huella de las reglas: hace falta partida nueva.
 
-> **Misiones únicas editables desde el admin (2026-12-11, diseño del autor; contrato `fijar_misiones_unicas`, foto `BAN78`).** El catálogo de las únicas (H, A y F: el bloque `MISIONES` de §6) ya no se fija al compilar: **vive en la partida** (`EstadoMisiones::catalogo`, en la foto) y **empieza siendo el del bloque**. El admin lo **lee** con `GET /v1/admin/misiones/unicas` (el mismo JSON que el bloque: `{ heroe, asentamiento, faccion }`) y lo **fija** con la orden de administración `fijar_misiones_unicas` (comando extendido 206/40, orden 247), como `fijar_catalogo_misiones` hace con las recurrentes. Se puede **modificar** el contenido de una existente (condiciones, recompensas, previa, `conPlaza`, `habilitada`…) y **crear** nuevas; **no se puede borrar** ni cambiar de dueño una existente. Reglas en §6.1. **Desde el 2026-12-11 H1 da una milicia de lanceros completa** (`tropa` `milicia_lanceros`, 25 soldados) **en lugar de** sus 10 de oro; el préstamo de las tres levas (H2) sigue como antes.
+> **Misiones únicas editables desde el admin (2026-12-11, diseño del autor; contrato `fijar_misiones_unicas`, foto `BAN78`).** El catálogo de las únicas (H, A y F: el bloque `MISIONES` de §6) ya no se fija al compilar: **vive en la partida** (`EstadoMisiones::catalogo`, en la foto) y **empieza siendo el del bloque**. El admin lo **lee** con `GET /v1/admin/misiones/unicas` (el mismo JSON que el bloque: `{ heroe, asentamiento, faccion }`) y lo **fija** con la orden de administración `fijar_misiones_unicas` (comando extendido 206/40, orden 247), como `fijar_catalogo_misiones` hace con las recurrentes. Se puede **modificar** el contenido de una existente (condiciones, recompensas, previa, `conPlaza`, `habilitada`…) y **crear** nuevas; **no se puede borrar** ni cambiar de dueño una existente. Reglas en §6.1. **Desde el 2026-12-11 H1 da una milicia de lanceros completa** (`tropa` `milicia_lanceros`, 25 soldados) **en lugar de** sus 10 de oro; **desde el 2026-12-16 la misión H2 (pedir las tres levas prestadas) ya no existe**: el héroe nace con ellas (`Heroe_Y_Tropa.md` §3) y el préstamo se quitó. El contador `prestamos` se fue con ella.
 
 ## 1. Alcance
 
@@ -32,7 +32,6 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 | Contador | Dueño | Se suma o se lee |
 |---|---|---|
 | `salidas` | héroe | sale al mundo (`salirAlMundo`, `movilizarEjercito`, `salirDelCampamento`, partir una convocatoria) |
-| `prestamos` | héroe | pide tropa prestada en un campamento (`mercenarios.prestamo`) |
 | `llegadas` | héroe | su columna llega al final de su plan (`ejercito.llega`): cada participante |
 | `repostajes` | héroe | reposta su columna en una plaza, una avanzada o un campamento (el Líder que la manda; la ración gratuita del campamento no cuenta) |
 | `ciudadania` | héroe | entra como ciudadano en una Facción (`faccion.ciudadania_union`) |
@@ -168,7 +167,6 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
 {
   "heroe": [
     { "id": "H1", "condiciones": { "salidas": 1 }, "recompensas": [{ "tipo": "tropa", "tropa": "milicia_lanceros", "cantidad": 25 }] },
-    { "id": "H2", "previa": "H1", "condiciones": { "prestamos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H3", "previa": "H1", "condiciones": { "llegadas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H4", "previa": "H3", "condiciones": { "repostajes": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
     { "id": "H5", "previa": "H1", "condiciones": { "ciudadania": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 20 }] },
@@ -227,7 +225,7 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
 
 ## 8. Casos límite y decisiones que parecen raras
 
-- **Contadores que empiezan al activarse.** Lo que pasó antes de que una misión estuviera activa no cuenta (H7 cuenta los reclutados desde que se cumple H6), salvo los contadores de estado, que se leen al activarse: una plaza que ya tenía Mercado cumple A2 en cuanto se mira.
+- **Contadores que empiezan al activarse.** Lo que pasó antes de que una misión estuviera activa no cuenta (H7 cuenta los reclutados desde que se cumple H6; desde el 2026-12-16 las levas con las que nace el héroe **no cuentan**, así que la infantería de H7 hay que reclutarla), salvo los contadores de estado, que se leen al activarse: una plaza que ya tenía Mercado cumple A2 en cuanto se mira.
 - **Partidas que ya estaban en marcha.** Al cargar una foto anterior a las misiones, todos los dueños empiezan con todo a 0; los contadores de estado se miran en ese momento, sin hecho.
 - **Conquista.** La plaza conserva sus misiones al cambiar de Facción: son de la plaza, no de su dueña. Lo que se cobre después va al almacén de la plaza, sea de quien sea, y la experiencia, a la Facción que sea su dueña al reclamar.
 - **La experiencia de un héroe va a su Facción, no a la de la plaza.** En una misión personal, incluida una individual del tablón de una plaza, la cobra la Facción del héroe (decisión del 2026-11-01); antes la de una individual de plaza iba a la Facción de la plaza.

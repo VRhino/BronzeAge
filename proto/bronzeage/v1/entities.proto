@@ -166,7 +166,7 @@ message EscuadraDelSequito {
   string tropa_id = 2;
   uint32 cantidad = 3;
   uint32 nivel = 4;
-  bool prestada = 5;                     // prestada por un campamento
+  reserved 5;                            // antes `prestada`: desde el 2026-12-16 no hay tropa prestada por un campamento
   uint32 liderazgo = 6;                  // lo que gasta de su Liderazgo
   bool en_loadout_activo = 7;
   uint32 unidades = 8;                   // los soldados de la escuadra completa (`cantidad` sobre `unidades`)
@@ -485,7 +485,7 @@ message Edificio {
   uint32 ancho = 16;
   uint32 alto = 17;
   bool buey = 18;                        // el molino tiene su buey y produce el doble (tanda 69 §10)
-  // Bodega y prensa (2026-11-09): el insumo de su única receta activa (uva | cebada | aceituna | sesamo); `receta_parada` si la plaza bajó
+  // Talleres con varias recetas: el recurso que produce su única receta activa (vino | cerveza | aceite | aceiteSesamo | armaCobre…); `receta_parada` si la plaza bajó
   // de nivel y esa receta ya no cabe en su tope de recetas distintas (no produce hasta que la plaza recupere el nivel o se elija otra).
   optional string receta = 19;
   bool receta_parada = 20;
@@ -562,6 +562,9 @@ message Poblacion {
   Ritmo nobleza = 3;
   // La plaza tocó nutrición 0 y no vuelve a crecer hasta recuperar `umbral_recuperacion` (40; Comida_Y_Logistica §8): la marca de recuperación, que el cliente rotula junto a la nutrición. Es estado de juego (no se deduce de la nutrición).
   bool en_recuperacion = 4;
+  // La cesta del último minuto (Economia_Construccion §9.2b, Orden_Publico §2.1): por bien que suma a la saciedad y se comió, su cobertura en ppm (0 a 1.000.000); el que falta es que no se comió.
+  // Con ella el cliente enseña qué falta para subir de nivel (`ascenso.sin_cesta` pide cobertura entera en cada bien de la cesta del nivel objetivo).
+  map<string, sint64> cesta = 5;
 }
 
 message Asentamiento {
@@ -733,6 +736,23 @@ message Asentamiento {
   LevantamientoConvocado levantamiento = 87;
   // La bonificación de orden por haberla retomado dura hasta aquí (Orden_Publico §10.6). Interior y plaza propia.
   optional int64 retomada_hasta_ms = 88;
+  // El empuje de fundación (Economia_Construccion §3) dura hasta aquí; ausente si ya pasó. Interior y plaza propia.
+  optional int64 empuje_hasta_ms = 89;
+  // La parte del oro de la plaza que no se puede robar (Economia_Construccion §9.4), en milésimas: la de su Tesoro activo según su nivel (2.000, 12.000 o 45.000 unidades; 0 sin Tesoro).
+  // Interior, plaza propia y `ADMIN`.
+  sint64 oro_protegido = 90;
+  // Hasta cuándo no se puede volver a saquear el oro de la plaza tras un saqueo (Combate §8.1); ausente si ya se puede. Interior, plaza propia y `ADMIN`.
+  optional int64 tesoro_sin_saqueo_hasta_ms = 91;
+  // La fiesta en curso (§11); ausente si no hay. Interior y plaza propia.
+  FiestaEnCurso fiesta = 96;
+  // Hasta cuándo no se puede celebrar otra fiesta: lo que queda de la en curso más su descanso; ausente si ya se puede. Interior y plaza propia.
+  optional int64 fiesta_descanso_hasta_ms = 97;
+}
+
+// La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.
+message FiestaEnCurso {
+  string id = 1;
+  int64 hasta_ms = 2;
 }
 
 // La mano de obra de una plaza (`Asentamiento.mano_de_obra`, Economia_Construccion): dos demandas agregadas, sin reparto por edificio. Los pesants trabajan extractores, Granjas, Leñeras,
@@ -1179,7 +1199,7 @@ message Escuadron {
   ContenedorEscuadron contenedor = 14;
   bool en_guarnicion = 15;
   optional ReservaBatalla reserva_batalla = 16;
-  optional string prestada_por_campamento_id = 17;
+  reserved 17;                           // antes `prestada_por_campamento_id`: desde el 2026-12-16 no hay tropa prestada por un campamento
   // 2026-11-11: la familia de formación elegida, por su id de `FORMACIONES` (Heroe_Y_Tropa §10.4); nace en `reposo`. Las que permite la tecnología de
   // la Facción se derivan de `TecnologiasFaccion` y del bloque.
   string formacion = 18;
@@ -1497,7 +1517,8 @@ message CampamentoMercenarios {
   map<string, uint32> contadores_mercado = 14;
   // El campamento visto desde dentro (4H T3c):
   repeated string presentes_ids = 15;    // los héroes que están dentro ahora: residentes y visitantes
-  repeated string prestamos_ids = 16;    // las escuadras (`esc-N`) que este campamento tiene prestadas, estén donde estén
+  reserved 16;                           // antes `prestamos_ids`: desde el 2026-12-16 no hay tropa prestada por un campamento
+  reserved "prestamos_ids";
   repeated string tropas_ofrecidas = 17; // las tropas que se pueden reclutar (su edificio militar, su nivel y las tecnologías desbloqueadas)
   Cantidades cupo_diario = 18;           // el tope diario por bien con cupo (lo comprado hoy de cada héroe está en `Heroe.cupo_campamento`)
   // La planta (paridad P7, `layoutCampamento`): presentación pura, siempre la misma para el mismo campamento. Las piezas van como los `Edificio` de una plaza

@@ -105,8 +105,8 @@ fn el_comandante_ve_las_escuadras_el_liderazgo_y_donde_esta_cada_mercenario_de_s
     let c = e.del_sequito(e.personal).unwrap();
     let r = militar::Reglas::cargar();
     let s = &c.escuadras[0];
-    let esperada = (Tropa::MiliciaLanceros.nombre(), r.tropas.tropa(Tropa::MiliciaLanceros).unidades as u32, false, militar::liderazgo::coste(&r, Tropa::MiliciaLanceros) as u32, false);
-    assert_eq!((s.tropa_id.as_str(), s.cantidad, s.prestada, s.liderazgo, s.en_loadout_activo), esperada);
+    let esperada = (Tropa::MiliciaLanceros.nombre(), r.tropas.tropa(Tropa::MiliciaLanceros).unidades as u32, militar::liderazgo::coste(&r, Tropa::MiliciaLanceros) as u32, false);
+    assert_eq!((s.tropa_id.as_str(), s.cantidad, s.liderazgo, s.en_loadout_activo), esperada);
 }
 
 #[test]

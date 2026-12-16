@@ -111,7 +111,8 @@ impl Asentamiento {
         let tres = [Tipo::Curtiduria, Tipo::Armeria, Tipo::Fundicion];
         if self.nivel_actual() >= base_fundicion && !tres.iter().any(|&t| self.pendiente(t)) {
             for tipo in tres {
-                if self.alcanzo_tope_transformacion(r, tipo, 0) || !self.tiene_insumo_de_arranque(r, tipo) || !self.puede_pagar(r, x, tipo, reserva) {
+                // La Curtiduría sigue en la plaza 2: en la 1 no se propone, y no le quita la pasada a la armería y la fundición.
+                if self.nivel_actual() < r.catalogo.tipo(tipo).nivel_construccion || self.alcanzo_tope_transformacion(r, tipo, 0) || !self.tiene_insumo_de_arranque(r, tipo) || !self.puede_pagar(r, x, tipo, reserva) {
                     continue;
                 }
                 if let Some(fuente) = self.proponer(x, tipo, &u, ev) {

@@ -35,6 +35,12 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   "abundanciaMinutos": 1440,
   "guarnicionMaximo": 30,
   "guarnicionRequerida": [0, 45, 90, 180, 270],
+  "cesta": [
+    { "nivel": 2, "bienes": ["carne"], "puntos": -10 },
+    { "nivel": 3, "bienes": ["pan", "queso"], "puntos": -7.5 },
+    { "nivel": 4, "bienes": ["vino", "cerveza"], "puntos": -10 },
+    { "nivel": 5, "bienes": ["aceite", "aceiteSesamo"], "puntos": -15 }
+  ],
   "conquista": { "minimo": -40, "maximo": 30 },
   "fundacionales": { "cantidad": 3, "nivel": 1, "radio": 0.6 },
   "descontento": {
@@ -74,6 +80,15 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   },
   "levantamiento": { "colapsoMinutos": 720, "campamentos": 4, "avisoMinutos": 1440, "cancelaDesde": -40, "cancelaConMenosDe": 2, "calmaMinutos": 2880 },
   "tomada": { "deterioroMinutos": 1440, "sueloHabitantes": 100, "sueloFraccion": 0.1, "ordenAlRetomar": -40, "retomaPuntos": 20, "retomaMinutos": 2880 },
+  "fiestas": {
+    "duracionMinutos": 1440,
+    "descansoMinutos": 2880,
+    "tipos": [
+      { "id": "banquete", "plaza": 1, "puntos": 10, "costePorHabitante": { "oro": 0.25, "carne": 0.05, "pan": 0.05 } },
+      { "id": "festival", "plaza": 3, "puntos": 20, "costePorHabitante": { "oro": 0.5, "carne": 0.05, "pan": 0.05, "vino": 0.02, "cerveza": 0.02 } },
+      { "id": "juegos", "plaza": 4, "puntos": 30, "costePorHabitante": { "oro": 1, "carne": 0.05, "pan": 0.05, "vino": 0.02, "cerveza": 0.02, "aceite": 0.01, "aceiteSesamo": 0.01 } }
+    ]
+  },
   "cadencias": {
     "resistencias": { "tramos": [ { "desde": -40, "tope": 0 }, { "desde": -70, "tope": 1 }, { "desde": -100, "tope": 2 } ], "intervaloMinutos": 120, "retiradaMinutos": 120 },
     "ocupaciones": { "bajoDe": -70, "esperaMinutos": 240, "intervaloMinutos": 240, "tope": 2, "liberacionMinutos": 240, "gravedad": [-70, -80, -90, -100] }
@@ -121,8 +136,10 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 | `conquista` | `ocupacionTrasConquista` | las 24 h que siguen a una conquista (`conquistada_hasta`; fundar no lo pone, y no se quita si la protección acaba antes) |
 | `retoma` | `tomada.retomaPuntos` | las `tomada.retomaMinutos` que siguen a retomar una plaza tomada (`retomada_hasta`); entra en «hacia dónde va», con el máximo alimentario por encima (§10.6) |
 | `bonanza` | `bonanzaCumplida` | política alimentaria Bonanza cumplida |
+| `fiesta` | `fiestas.tipos[].puntos` de la fiesta en curso | una fiesta celebrada hace menos de `fiestas.duracionMinutos` (§11) |
 | `aedas` | `aedaResidente` por Aeda residente, hasta `aedasMaximo` | |
-| `guarnicion` | `guarnicionMaximo × min(G, requerida) ÷ requerida` | G = Σ Liderazgo de la escuadra × vivos ÷ tamaño completo sobre la guarnición **de la plaza** (no pueblos, aldeas ni avanzadas); la tropa prestada por mercenarios no cuenta; `requerida` según el nivel de la plaza (nivel 1: sin bonus) |
+| `guarnicion` | `guarnicionMaximo × min(G, requerida) ÷ requerida` | G = Σ Liderazgo de la escuadra × vivos ÷ tamaño completo sobre la guarnición **de la plaza** (no pueblos, aldeas ni avanzadas); `requerida` según el nivel de la plaza (nivel 1: sin bonus) |
+| `cesta` | Σ `cesta[].puntos` × la parte sin cubrir de cada bien (negativo) | los bienes de la cesta que faltan, por el nivel **alcanzado** de la plaza (§2.1) |
 | `abundancia` | `abundanciaSostenida` | `abundanciaMinutos` seguidos en estado alimentario `bien` (se pierde al salir de `bien`) |
 | `campamentos` | `descontento.puntosPorCampamento` por campamento, hasta `descontento.puntosMaximo` | campamentos de bandidos de **descontento** vivos de la plaza (los fundacionales y los exteriores no cuentan) |
 | `resistencias` | `incidentes.resistenciaPuntos` por pueblo | pueblos de la plaza en resistencia civil (§8) |
@@ -133,6 +150,22 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 Austeridad y Racionamiento no puntúan: su efecto entra por el estado alimentario que fuerzan.
 
 Una política solo puede estar activa una vez por plaza, la active el cargo que la active (Economia_Construccion §12).
+
+### 2.1 La cesta (2026-12-16, decisión del autor)
+
+Cada bien de la cesta que falta resta orden público, y los castigos se suman por nivel de plaza (`ORDEN_PUBLICO.cesta`, bloque de arriba):
+
+| Nivel de plaza | Bienes que cuenta | Castigo por bien | Máximo sin cesta |
+|---|---|---|---|
+| 2 | Carne | −10 | −10 |
+| 3 | Además pan y queso | −7,5 cada uno | −25 |
+| 4 | Además vino y cerveza | −10 cada uno | −45 |
+| 5 | Además aceite de oliva y de sésamo | −15 cada uno | −75 |
+
+- Con cobertura parcial resta la **parte que falta** (60 % de la carne = −4): lo comido el **minuto anterior**, como el hambre (`Poblacion.cesta`, la cobertura de cada bien que aporta saciedad; `ReglasOrden::castigo_de_cesta`). Un bien **pausado** (`pausarConsumo`, Economia_Construccion §9.2) cuenta como no comido.
+- Cuentan por el nivel **alcanzado** (`nivel`), aunque se haya perdido el operativo.
+- Los efectos de no tener la cesta los llevan **solo el orden público y los impuestos** (Economia_Construccion §9.3): el techo de población no se toca.
+- **Subir pide la cesta**: la subida al nivel 2 a 5 pide haber comido **entera** (cobertura ≥ 1) la cesta del nivel objetivo el minuto anterior; si no, `ascenso.sin_cesta` (Economia_Construccion §11.2). La cesta del ascenso sale del mismo bloque.
 
 ## 3. Efectos del estado
 
@@ -324,7 +357,7 @@ También lo cancela, con sus plazos, la **conquista** de la plaza (`causa` 2, a 
 ### 9.3 La batalla
 
 - **A su hora** (`batalla_en`) abre, salvo que la plaza esté en otra batalla (`bloqueos().asentamientos`): entonces lo vuelve a mirar al minuto siguiente, sin límite (el aplazo).
-- **Atacan los rebeldes**, sin héroes ni escuadras. **Defienden** de oficio la guarnición de la plaza (también las tropas prestadas) y, si se unen, los héroes de dentro de la Facción dueña y sus aliadas.
+- **Atacan los rebeldes**, sin héroes ni escuadras. **Defienden** de oficio la guarnición de la plaza y, si se unen, los héroes de dentro de la Facción dueña y sus aliadas.
 - **Sin nadie en pie** (ni escuadras con soldados ni héroes): la plaza queda tomada al momento, sin tirada.
 - **Sin `batallas_en_unity`**: con números, ahora. Una sola tirada del poder fijo de los rebeldes, `rebeldes.poderDePlazaPorNivel` por el nivel operativo de la plaza al abrir y con la tirada de ±15 % de los bandidos (`resolver_ataque_fijo`), contra la defensa de la plaza **sin el multiplicador de muralla** (los rebeldes salen de dentro). Bajas del 25 % al que pierde y del 5 % al que gana.
 - **Con `batallas_en_unity`**: convocatoria de `BATALLA.convocatoria` (30 s) con el contexto `Levantamiento` (`ContextoEstrategico.levantamiento`: plaza, nivel operativo al abrir, gravedad, nivel de cada campamento de descontento vivo y punto; el motor no compone a los rebeldes) y el hecho `orden.levantamiento_empieza`. El ticket lleva la plaza congelada, con su muralla. Los héroes de la Facción dueña y de sus aliadas se unen con `UnirseABatalla` solo como defensores y desde dentro; nadie se une a los rebeldes. Nadie la lanza, así que nadie la cancela, y no se cancela por quedarse sin humanos. Capacidad y duración de asedio: 15 héroes por bando y 30 minutos; si se agota el tiempo gana el defensor.
@@ -421,6 +454,23 @@ Cualquier enemigo puede asediarla y conquistarla con las reglas normales (§6 y 
 - **Contrato 0.68.0**: mensaje `PlazaTomada` (`desde_ms`, `nivel`, `poblacion_minima`, `proximo_deterioro_ms`) y `LevantamientoConvocado` (`batalla_en_ms`); `Asentamiento.tomada` (86), `levantamiento` (87) y `retomada_hasta_ms` (88); contextos de batalla `levantamiento` (10) y `retoma` (11) en `ContextoEstrategico`; `OrdenRecuperarEstructura.asentamiento_id` (4); el factor `retoma` en `OrdenPublico.factores`.
 - **Quién lo ve**: que la plaza está tomada (`desde_ms` y `nivel`) y que tiene un levantamiento convocado lo ve todo el mundo, en la ficha y en la plaza avistada. Solo dentro de una plaza de la propia Facción y en la plaza propia vista desde fuera (`FACCION`): `poblacion_minima`, `proximo_deterioro_ms` (ausente en el nivel 1), la **hora** del levantamiento (`batalla_en_ms`) y `retomada_hasta_ms`. Los tres campos están entre los de la plaza propia que el paso de minuto renueva.
 - La foto (**BAN87**) guarda la plaza tomada (`desde`, `suelo_poblacion`, `nivel_reservado`) y `retomada_hasta` de cada plaza, los plazos del levantamiento por plaza y los contextos 9 y 10 de las batallas. BAN86 y anteriores ya no se leen.
+
+## 11. Fiestas (2026-12-16, decisión del autor)
+
+Orden `celebrar_fiesta` (257, `OrdenCelebrarFiesta`, `Comando::CelebrarFiesta`; extendido 206 subcódigo 65): el **Gobernador o el Tesorero** de la plaza, residente y dentro, celebra una fiesta (`banquete`, `festival` o `juegos`; otra, forma inválida). Las cifras están en `ORDEN_PUBLICO.fiestas`:
+
+| Fiesta | Desde plaza | Orden | Coste por habitante (cobrado de una vez, de todas las clases) |
+|---|---|---|---|
+| Banquete | 1 | +10 | 0,25 de oro, 0,05 de carne y 0,05 de pan |
+| Festival | 3 | +20 | 0,5 de oro, lo del banquete y 0,02 de vino y de cerveza |
+| Juegos | 4 | +30 | 1 de oro, lo del festival y 0,01 de cada aceite |
+
+- **Una a la vez**: dura `duracionMinutos` (24 h) y deja `descansoMinutos` (48 h) de descanso desde que acaba. Se guarda la última (`ultima_fiesta`: cuál y desde cuándo) y de ella salen la que está en curso y el fin del descanso.
+- **Nivel**: el de la fila, contado por el nivel **operativo** de la plaza (`nivel_actual`).
+- **Coste**: `costePorHabitante × la población total` (pesants, artesanos y nobleza), pagado del almacén de la plaza **de una vez**; si falta algo, no se cobra nada (`fiesta.sin_bienes`).
+- **Efecto**: mientras dura, el factor `fiesta` (§2) suma los puntos de la fiesta al «hacia dónde va». El efectivo sube como mucho `recuperacionPorMinuto` (0,05, o sea 3 puntos por hora), así que una fiesta se nota unas horas y se va en un día. No se cancela si la plaza cae (conquista o toma).
+- **Rechazos**: `fiesta.nivel_insuficiente`, `fiesta.en_curso`, `fiesta.en_descanso`, `fiesta.sin_bienes` (`Coordinacion/07_Catalogo_de_Rechazos.md`).
+- **Contrato**: `Asentamiento.fiesta` (96, `FiestaEnCurso { id, hasta_ms }`; ausente si no hay) y `Asentamiento.fiesta_descanso_hasta_ms` (97, lo que queda de la en curso más su descanso; ausente si ya se puede), en el interior y la plaza propia. Permisos: `Proyecciones_Y_Autorizacion.md` §5.1.
 
 <!-- eventos -->
 ```json

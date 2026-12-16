@@ -98,8 +98,7 @@ pub struct EfectoEscuadra {
     /// `cantidad = supervivientesAlCierre`.
     pub cantidad: i64,
     /// Si gana la experiencia de Unity: `Some(gana su bando)` para las que entraron (las de los héroes que participaron y las sin héroe: guarniciones,
-    /// escolta, guarnición de serie de un pueblo o una avanzada); `None` para las de un héroe que no participó. La tropa prestada no gana: lo decide
-    /// `Escuadra::con_experiencia`.
+    /// escolta, guarnición de serie de un pueblo o una avanzada); `None` para las de un héroe que no participó.
     pub victoria: Option<bool>,
 }
 
@@ -132,6 +131,16 @@ fn repetidos<T: Ord>(v: impl Iterator<Item = T>) -> bool {
 
 fn cerrados<T: Ord + Clone>(a: impl Iterator<Item = T>, b: impl Iterator<Item = T>) -> bool {
     a.collect::<BTreeSet<_>>() == b.collect::<BTreeSet<_>>()
+}
+
+impl Resultado {
+    /// El id del objetivo que Unity nombra en `objetivos` del asedio de una plaza con Tesoro: la bandera opcional del Tesoro (Combate §8.1).
+    pub const OBJETIVO_TESORO: &'static str = "tesoro";
+
+    /// ¿Tomó el atacante la bandera del Tesoro? (Una conquista completa la cuenta siempre como tomada, pero eso lo mira quien aplica el resultado.)
+    pub fn bandera_del_tesoro(&self) -> bool {
+        self.objetivos.iter().any(|(o, bando)| o == Self::OBJETIVO_TESORO && *bando == Some(Lado::Atacante))
+    }
 }
 
 impl Batalla {

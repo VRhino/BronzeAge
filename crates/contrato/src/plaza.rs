@@ -89,4 +89,9 @@ cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     tomada,
     levantamiento,
     retomada_hasta_ms,
+    empuje_hasta_ms,
+    oro_protegido,
+    tesoro_sin_saqueo_hasta_ms,
+    fiesta,
+    fiesta_descanso_hasta_ms,
 ]);

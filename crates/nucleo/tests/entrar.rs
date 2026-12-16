@@ -184,12 +184,16 @@ impl Escenario {
         self.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(a) });
         h
     }
-    /// Un héroe de la cuenta, de la Facción dada, residente del campamento 0 con dos escuadras prestadas (30 granjeros y 30 mineros).
-    fn con_prestamo(&mut self, cuenta: &str, faccion: u32) -> (u64, Vec<u64>) {
+    /// Un héroe de la cuenta, de la Facción dada, residente del campamento 0 con sus levas de nacimiento (30 granjeros y 30 mineros, entre otras).
+    fn con_levas(&mut self, cuenta: &str, faccion: u32) -> (u64, Vec<u64>) {
         let h = self.heroe(cuenta, 0);
         self.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
-        let ids = self.ok(cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
+        let ids = self.leva(h);
         (h, ids)
+    }
+    /// Las escuadras de granjeros y mineros con las que nace el héroe `h` (30 de cada una, sus levas de escalón 1).
+    fn leva(&self, h: u64) -> Vec<u64> {
+        [Tropa::Granjeros, Tropa::Mineros].map(|t| self.n.heroe(h).unwrap().heroe.escuadra_de(t).expect("nace con sus levas").id).to_vec()
     }
     /// La columna sale del campamento 0 con lo dado y marcha hasta la puerta de la plaza.
     fn viaja_a_la_plaza(&mut self, cuenta: &str, h: u64, escuadras: &[u64], carga: &[(Recurso, i64)], politica: Politica) -> u64 {
@@ -242,7 +246,7 @@ fn el_visitante_entra_con_todo_come_de_sus_viveres_y_sale_con_todo() {
     let mut e = escenario(m, 7);
     e.avanzar(24 * HORA);
     let a = e.a;
-    let (b, ids) = e.con_prestamo("beto", 1);
+    let (b, ids) = e.con_levas("beto", 1);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: b, recurso: Oro, cantidad: 30_000 });
     let cb = e.viaja_a_la_plaza("beto", b, &ids, &[(Oro, 20_000)], Politica::Rechazar);
     let soldados_de_la_plaza = e.n.soldados_de_guarnicion(a);
@@ -357,7 +361,7 @@ fn las_caravanas_de_otro_origen_entran_y_salen_con_el_ejercito_en_una_plaza_y_en
     // Un visitante: el ejército de «beto» (Facción 1, residente del campamento 0) lleva otra caravana de C y entra de visita en A.
     e.avanzar(11 * MIN); // el cooldown de creación de caravanas de C es de 10 minutos
     let k2 = e.caravana(c);
-    let (b, ids) = e.con_prestamo("beto", 1);
+    let (b, ids) = e.con_levas("beto", 1);
     let eb = e.ok("beto", Comando::SalirDelCampamento { campamento: 0, heroe: b, escuadras: ids.clone(), carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];
     e.ok("admin", Comando::AdjuntarCaravana { caravana: k2, ejercito: eb });
     // Entra en su campamento con ella enganchada (antes se rechazaba): la columna sigue dentro para llevarla y vuelve a salir con todo.
@@ -415,7 +419,7 @@ fn el_residente_no_vacia_el_carro_al_entrar_el_carro_ocupa_su_capacidad_y_vaciar
     e.ok("ana", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: h });
     assert_eq!(e.rechazada("beto", Comando::VaciarCarro { heroe: h }), rechazos::NO_AUTORIZADO);
     // Un visitante tiene su carro en su columna, no en su residencia.
-    let (b, ids) = e.con_prestamo("beto", 1);
+    let (b, ids) = e.con_levas("beto", 1);
     e.viaja_a_la_plaza("beto", b, &ids, &[], Politica::Rechazar);
     assert_eq!(e.rechazada("beto", Comando::VaciarCarro { heroe: b }), rechazos::VACIAR_SOLO_EN_TU_RESIDENCIA, "a la puerta, en el mapa");
     e.ok("beto", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: b });
@@ -446,7 +450,7 @@ fn una_convocatoria_parte_con_el_carro_del_residente_y_con_la_columna_entera_del
     let col = e.ok("ana", Comando::SalirAlMundo { asentamiento: a, heroe: ana, escuadras: vec![], carga: vec![] }).creadas[0];
     e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 40_000 });
     e.ok("ana", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: ana });
-    let (b, ids) = e.con_prestamo("beto", 1);
+    let (b, ids) = e.con_levas("beto", 1);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: b, recurso: Oro, cantidad: 30_000 });
     let cb = e.viaja_a_la_plaza("beto", b, &ids, &[(Oro, 20_000)], Politica::Rechazar);
     e.ok("beto", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: b });
@@ -529,11 +533,11 @@ fn la_orden_de_entrar_la_respeta_un_enemigo_a_la_puerta_no_entra_hasta_que_se_le
     let a = e.a;
     e.ok("admin", Comando::FijarRelacion { a: 1, b: 5, relacion: Some(Relacion::Guerra) });
     e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Alianza) });
-    let (en, ie) = e.con_prestamo("en", 5);
+    let (en, ie) = e.con_levas("en", 5);
     let ce = e.viaja_a_la_plaza("en", en, &ie, &[], Politica::Rechazar);
-    let (al, ia) = e.con_prestamo("al", 2);
+    let (al, ia) = e.con_levas("al", 2);
     let ca = e.viaja_a_la_plaza("al", al, &ia, &[], Politica::Rechazar);
-    let (ci, ic) = e.con_prestamo("ci", 1);
+    let (ci, ic) = e.con_levas("ci", 1);
     let cc = e.viaja_a_la_plaza("ci", ci, &ic, &[], Politica::Rechazar);
     assert_eq!(e.rechazada("en", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: en }), rechazos::PUERTA_CERRADA);
     let (v, hash) = (e.n.version(), e.n.hash_estado());
@@ -563,7 +567,7 @@ fn una_foto_con_el_acceso_cambiado_se_recupera_y_la_anterior_se_rechaza() {
     e.avanzar(HORA);
     e.ok("admin", comun::acceso(e.a, false, true, true));
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.asentamientos[&e.a].puerta.cerrada_a, Some(politica::Grupos::de([politica::Grupo::Aliados])));
     assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes.clone(), e.n.estado().hash()));
@@ -582,7 +586,7 @@ fn al_arruinarse_la_plaza_el_visitante_sale_al_mapa_con_su_columna_y_su_carga_si
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
     let ana = e.residente("ana");
     // «beto», de visita, con su columna, su tropa y 20 000 de oro en el carro; «ana», residente, con el suyo.
-    let (b, ids) = e.con_prestamo("beto", 1);
+    let (b, ids) = e.con_levas("beto", 1);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: b, recurso: Oro, cantidad: 30_000 });
     let cb = e.viaja_a_la_plaza("beto", b, &ids, &[(Oro, 20_000)], Politica::Rechazar);
     // La columna se queda donde llegó, en el contorno de la plaza.
@@ -631,11 +635,11 @@ impl Escenario {
         let r = self.ok_en(t, cuenta, Comando::ReclutarTropa { asentamiento: self.a, heroe: h, tropa: Tropa::MiliciaLanceros });
         (h, r.creadas[0])
     }
-    /// Como `con_prestamo`, pero con cada orden en el instante `t`.
-    fn prestamo_en(&mut self, t: Instante, cuenta: &str, faccion: u32) -> (u64, Vec<u64>) {
+    /// Como `con_levas`, pero con cada orden en el instante `t`.
+    fn con_levas_en(&mut self, t: Instante, cuenta: &str, faccion: u32) -> (u64, Vec<u64>) {
         let h = self.ok_en(t, cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         self.ok_en(t, "admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
-        let ids = self.ok_en(t, cuenta, Comando::PedirPrestamo { heroe: h, tropas: vec![Tropa::Granjeros, Tropa::Mineros] }).creadas;
+        let ids = self.leva(h);
         (h, ids)
     }
 }
@@ -648,7 +652,7 @@ fn guion(e: &mut Escenario, avanzar: &dyn Fn(&mut Escenario, Instante)) {
     let (ana, milicia) = e.milicia_en(base, "ana");
     let col = e.ok_en(base, "ana", Comando::SalirAlMundo { asentamiento: a, heroe: ana, escuadras: vec![milicia], carga: vec![] }).creadas[0];
     e.ok_en(base, "admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 40_000 });
-    let (b, ids) = e.prestamo_en(base, "beto", 1);
+    let (b, ids) = e.con_levas_en(base, "beto", 1);
     e.ok_en(base, "admin", Comando::DarAlmacenPersonal { heroe: b, recurso: Oro, cantidad: 30_000 });
     let cb = e.ok_en(base, "beto", Comando::SalirDelCampamento { campamento: 0, heroe: b, escuadras: ids, carga: vec![(Oro, 20_000)], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     let destino = e.plaza();
@@ -715,7 +719,7 @@ fn una_foto_con_un_visitante_dentro_y_un_carro_en_la_residencia_recupera_el_mism
         let (ana, milicia) = e.con_milicia("ana");
         let col = e.ok("ana", Comando::SalirAlMundo { asentamiento: a, heroe: ana, escuadras: vec![milicia], carga: vec![] }).creadas[0];
         e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Madera, cantidad: 40_000 });
-        let (b, ids) = e.con_prestamo("beto", 1);
+        let (b, ids) = e.con_levas("beto", 1);
         let cb = e.viaja_a_la_plaza("beto", b, &ids, &[], Politica::Rechazar);
         e.ok("ana", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: ana });
         e.ok("beto", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: b });
@@ -779,7 +783,7 @@ fn cerrar_la_puerta_saca_al_mapa_al_instante_y_con_todo_lo_suyo_a_quien_ya_no_pu
     e.ok("admin", comun::acceso(a, true, true, true));
     let mut visitas = vec![];
     for (cuenta, faccion) in [("al", 2), ("ne", 4), ("en", 5), ("ci", 1)] {
-        let (h, ids) = e.con_prestamo(cuenta, faccion);
+        let (h, ids) = e.con_levas(cuenta, faccion);
         e.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Oro, cantidad: 30_000 });
         let col = e.viaja_a_la_plaza(cuenta, h, &ids, &[(Oro, 20_000)], Politica::Rechazar);
         e.ok(cuenta, Comando::EntrarEnAsentamiento { asentamiento: a, heroe: h });
@@ -894,7 +898,7 @@ fn el_desalojo_de_una_conquista_cumple_el_canon_el_defensor_sale_con_lo_que_uso_
     e.loadout(cai, vec![mc]);
     e.con_carro("cai", cai, &[(Madera, 30_000)]);
     // «vis», de otra Facción, de visita con su columna y 20 000 de oro: sale con ella sin perder nada.
-    let (vis, ids) = e.con_prestamo("vis", 3);
+    let (vis, ids) = e.con_levas("vis", 3);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: vis, recurso: Oro, cantidad: 30_000 });
     let cv = e.viaja_a_la_plaza("vis", vis, &ids, &[(Oro, 20_000)], Politica::Rechazar);
     e.ok("vis", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: vis });
@@ -1175,7 +1179,7 @@ fn volver_a_la_base_de_un_residente_del_campamento_lo_mete_en_su_campamento() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     e.avanzar(24 * HORA);
-    let (h, ids) = e.con_prestamo("ana", 1);
+    let (h, ids) = e.con_levas("ana", 1);
     let col = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: ids, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     e.llega("ana", col);
     e.ok("ana", Comando::VolverABase { heroe: h });

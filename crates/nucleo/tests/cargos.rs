@@ -6,6 +6,7 @@
 mod comun;
 
 use asentamiento::catalogo::Tipo;
+use asentamiento::orden::Fiesta;
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::{Cargo, Recurso};
 use comun::real::{fundar, sitio_rico, M};
@@ -269,6 +270,54 @@ fn la_politica_alimentaria_la_eligen_el_gobernador_o_el_tesorero_con_enfriamient
     assert_eq!(e.n.economia(plaza).unwrap().politica_alimentaria, PoliticaAlimentaria::Racionamiento);
 }
 
+/// Orden_Publico §11: el Gobernador o el Tesorero celebran una fiesta; cobra de una vez por habitante (sin todo el coste, se rechaza sin cobrar nada), una a la vez, su factor `fiesta` entra en el
+/// orden y se proyecta, y la foto la guarda con su descanso. Los niveles, los plazos y las cifras, en `asentamiento::orden`.
+#[test]
+fn las_fiestas_las_celebra_el_gobernador_o_el_tesorero_cobran_de_una_vez_y_su_factor_sale_en_el_orden() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, ana, bea, eli, plaza) = (e.rey, e.ana, e.bea, e.eli, e.plaza);
+    assert!(e.asignar("rey", rey, Cargo::Gobernador, ana).aceptada());
+    assert!(e.asignar("ana", ana, Cargo::Tesorero, bea).aceptada());
+    assert!(e.asignar("ana", ana, Cargo::MaestroObras, eli).aceptada());
+    let fiesta = |f| Comando::CelebrarFiesta { asentamiento: plaza, fiesta: f };
+    assert_eq!(e.no("eli", fiesta(Fiesta::Banquete)), rechazos::NO_AUTORIZADO, "el Maestro de Obras no");
+    // Sin la carne y el pan que pide, se rechaza y no cobra el oro.
+    let oro0 = e.n.economia(plaza).unwrap().almacen.cantidad(Recurso::Oro);
+    assert_eq!(e.no("bea", fiesta(Fiesta::Banquete)), rechazos::FIESTA_SIN_BIENES);
+    assert_eq!(e.n.economia(plaza).unwrap().almacen.cantidad(Recurso::Oro), oro0);
+    for r in [Recurso::Carne, Recurso::Pan] {
+        e.ok("admin", Comando::DarRecursos { asentamiento: plaza, recurso: r, cantidad: 300_000 });
+    }
+    assert_eq!(e.no("bea", fiesta(Fiesta::Festival)), rechazos::FIESTA_NIVEL_INSUFICIENTE, "el festival, desde la plaza 3");
+    // El Tesorero celebra el banquete: oro, carne y pan, por todos los habitantes.
+    let eco = e.n.economia(plaza).unwrap();
+    let (habitantes, antes) = (eco.poblacion.total(), [Recurso::Oro, Recurso::Carne, Recurso::Pan].map(|r| eco.almacen.cantidad(r)));
+    let t = e.n.ahora();
+    e.ok("bea", fiesta(Fiesta::Banquete));
+    let eco = e.n.economia(plaza).unwrap();
+    let pagado: Vec<i64> = [Recurso::Oro, Recurso::Carne, Recurso::Pan].iter().zip(antes).map(|(&r, a)| a - eco.almacen.cantidad(r)).collect();
+    let arriba = |milesimas: i64| (habitantes * milesimas + 999) / 1_000 * 1_000;
+    assert_eq!(pagado, vec![arriba(250), arriba(50), arriba(50)]);
+    assert_eq!(eco.ultima_fiesta, Some((Fiesta::Banquete, t)));
+    // Una a la vez, también para el Gobernador.
+    assert_eq!(e.no("ana", fiesta(Fiesta::Banquete)), rechazos::FIESTA_EN_CURSO);
+    // Su factor entra en el orden, que sigue subiendo a su ritmo, y la proyección la pinta, a la plaza propia también.
+    e.n.avanzar_hasta(t + 60_000);
+    let eco = e.n.economia(plaza).unwrap();
+    assert!(eco.orden.calculo.factores.contains(&("fiesta".to_string(), 10_000)), "{:?}", eco.orden.calculo.factores);
+    assert!(eco.orden.efectivo <= 30_100, "el orden no salta: {}", eco.orden.efectivo);
+    let dentro = nucleo::proyeccion::interior::asentamiento(&e.n, plaza).unwrap();
+    assert_eq!(dentro.fiesta.clone().map(|f| (f.id, f.hasta_ms)), Some(("banquete".to_string(), t + 24 * 3_600_000)));
+    assert_eq!(dentro.fiesta_descanso_hasta_ms, Some(t + 72 * 3_600_000));
+    assert_eq!(nucleo::proyeccion::propios::solo_lo_propio(&dentro).fiesta_descanso_hasta_ms, dentro.fiesta_descanso_hasta_ms);
+    // La foto la guarda.
+    let (bytes, reglas) = (e.n.estado().serializar(), e.n.estado().reglas.clone());
+    let vuelta = Estado::deserializar(&bytes, &reglas, &e.n.estado().mundo_hash).unwrap();
+    assert_eq!(vuelta.asentamientos[&plaza].economia.ultima_fiesta, Some((Fiesta::Banquete, t)));
+    assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.hash_estado()));
+}
+
 /// Acciones a la puerta (decisión del autor del 2026-11-10): el mercado interno y la flota de la plaza se mandan también con la columna a su puerta, sin entrar; con la misma matriz (residir y
 /// el cargo). Las demás órdenes de plaza, como las obras, siguen pidiendo estar dentro.
 #[test]
@@ -393,7 +442,7 @@ fn los_cargos_y_la_puerta_viajan_en_la_foto() {
     e.ok("ana", Comando::VetarJugador { heroe: ana, asentamiento: plaza, vetado: cai, vetar: true });
     assert!(hash0 != hash1 && hash1 != hash2 && hash2 != e.n.hash_estado(), "cada pieza mueve el hash");
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN88");
+    assert_eq!(&bytes[..5], b"BAN89");
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, &e.n.estado().mundo_hash).unwrap();
     let a = &vuelta.asentamientos[&plaza];
@@ -451,11 +500,11 @@ fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_lee_el_formato_vigente() {
     assert!(e.asignar("ana", ana, Cargo::Tesorero, bea).aceptada());
     let reglas = e.n.estado().reglas.clone();
     let hash = e.n.estado().mundo_hash.clone();
-    // Solo se lee el formato vigente (BAN88): cualquier otro se rechaza sin mirar el resto, y lo que no empieza por «BAN» no es una foto del núcleo.
+    // Solo se lee el formato vigente (BAN89): cualquier otro se rechaza sin mirar el resto, y lo que no empieza por «BAN» no es una foto del núcleo.
     let mut vieja = e.n.estado().serializar();
-    for magia in [b"BAN10", b"BAN27", b"BAN51", b"BAN61", b"BAN62", b"BAN63", b"BAN64", b"BAN65", b"BAN66", b"BAN67", b"BAN68", b"BAN69", b"BAN70", b"BAN71", b"BAN72", b"BAN73", b"BAN74", b"BAN75", b"BAN76", b"BAN81", b"BAN82", b"BAN85"] {
+    for magia in [b"BAN10", b"BAN27", b"BAN51", b"BAN61", b"BAN62", b"BAN63", b"BAN64", b"BAN65", b"BAN66", b"BAN67", b"BAN68", b"BAN69", b"BAN70", b"BAN71", b"BAN72", b"BAN73", b"BAN74", b"BAN75", b"BAN76", b"BAN81", b"BAN82", b"BAN85", b"BAN88"] {
         vieja[..5].copy_from_slice(magia);
-        assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m.contains("BAN88") && m.contains("ya no se admite")), "{}", String::from_utf8_lossy(magia));
+        assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m.contains("BAN89") && m.contains("ya no se admite")), "{}", String::from_utf8_lossy(magia));
     }
     vieja[..5].copy_from_slice(b"XXXXX");
     assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m == "no es un estado del núcleo"));
