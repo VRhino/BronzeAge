@@ -64,9 +64,9 @@ impl Tipo {
         matches!(self, Tipo::Molino | Tipo::Horno | Tipo::Quesera | Tipo::Bodega | Tipo::Prensa)
     }
 
-    /// Bodega y prensa (2026-11-09): trabajan una sola receta a la vez, la de su insumo activo (`TALLERES_DE_UNA_RECETA`).
+    /// Los talleres con varias recetas en el catálogo: trabajan una sola a la vez, la activa (bodega y prensa desde 2026-11-09; el resto, Equilibrio_Arranque_Progresion §5).
     pub fn de_una_receta(self) -> bool {
-        matches!(self, Tipo::Bodega | Tipo::Prensa)
+        matches!(self, Tipo::Bodega | Tipo::Prensa | Tipo::Armeria | Tipo::Fundicion | Tipo::Curtiduria | Tipo::GranFundicion)
     }
 
     /// Los talleres que trabajan los pesants: el molino y el horno, de pesants para pesants (autor, 2026-11-08). No traen artesanos.
@@ -182,7 +182,7 @@ pub struct ReglasConstruccion {
     pub recurso_propio: BTreeMap<Tipo, Recurso>,
     pub horizonte_mantenimiento_min: i64,
     pub horizonte_comida_min: i64,
-    /// `TALLERES_DE_UNA_RECETA` (2026-11-09): la bodega y la prensa, que trabajan una sola receta a la vez.
+    /// `TALLERES_DE_UNA_RECETA` (2026-11-09): los topes por plaza de la bodega y la prensa (el resto de talleres de una receta no tiene).
     pub talleres_de_una_receta: BTreeMap<Tipo, TallerDeUnaReceta>,
 }
 
@@ -441,6 +441,78 @@ mod pruebas {
     }
 
     #[test]
+    fn de_una_receta_es_todo_taller_con_varias_recetas_en_el_catalogo() {
+        let c = Reglas::cargar().catalogo;
+        for &tipo in TIPOS.iter() {
+            let varias = c.tipo(tipo).niveles.iter().any(|n| n.recetas.len() > 1);
+            assert_eq!(tipo.de_una_receta(), varias, "{tipo:?}");
+        }
+    }
+
+    fn recetas_de(c: &Catalogo, tipo: Tipo, nivel: u8) -> Vec<Recurso> {
+        c.tipo(tipo).nivel(nivel).unwrap().recetas.iter().map(|rc| rc.produce).collect()
+    }
+
+    #[test]
+    fn la_armeria_y_la_fundicion_de_nivel_1_solo_hacen_lo_de_la_tropa_basica_y_la_armadura_basica_es_de_la_armeria_2() {
+        use Recurso::*;
+        let c = Reglas::cargar().catalogo;
+        assert_eq!(recetas_de(&c, Tipo::Armeria, 1), vec![ArmaMadera, ArmaCobre]);
+        assert_eq!(recetas_de(&c, Tipo::Fundicion, 1), vec![LingoteCobre]);
+        for nivel in [2, 3] {
+            assert!(recetas_de(&c, Tipo::Armeria, nivel).contains(&ArmaduraBasica), "la armería {nivel} sí hace armadura básica");
+        }
+    }
+
+    #[test]
+    fn el_ritmo_de_las_piezas_de_la_armeria_se_multiplica_por_1_1_5_y_2_segun_el_nivel() {
+        use Recurso::*;
+        let c = Reglas::cargar().catalogo;
+        let ritmo = |nivel: u8, pieza: Recurso| c.tipo(Tipo::Armeria).nivel(nivel).unwrap().recetas.iter().find(|rc| rc.produce == pieza).map(|rc| rc.produccion_base);
+        // Valores iniciales (Equilibrio_Arranque_Progresion §14) en el nivel 1, o los de su primer nivel dividido por el multiplicador de ese nivel.
+        for (pieza, base) in [(ArmaMadera, 1_000), (ArmaCobre, 1_000), (ArmaBronce, 1_000), (ArmaHierro, 1_000), (ArmaduraBasica, 1_000), (ArmaduraIntermedia, 500), (ArmaduraBronce, 250), (ArmaBronceCalidad, 200), (ArmaHierroCalidad, 200), (ArmaduraBronceCalidad, 200)] {
+            for (nivel, factor) in [(1u8, 1_000), (2, 1_500), (3, 2_000)] {
+                if let Some(rinde) = ritmo(nivel, pieza) {
+                    assert_eq!(rinde, base * factor / 1_000, "{pieza:?} en la armería {nivel}");
+                }
+            }
+        }
+        assert_eq!((ritmo(1, ArmaMadera), ritmo(2, ArmaMadera), ritmo(3, ArmaMadera)), (Some(1_000), Some(1_500), Some(2_000)));
+    }
+
+    /// El material raro que lleva dentro una unidad de `rec` (en milésimas por raro), bajando por la primera receta del catálogo que la produce.
+    fn raros_dentro(c: &Catalogo, rec: Recurso) -> BTreeMap<Recurso, Mil> {
+        use Recurso::*;
+        if [Alumbre, CobreArsenical, CasiteritaPura, HierroMeteorico, PielDeToro].contains(&rec) {
+            return BTreeMap::from([(rec, 1_000)]);
+        }
+        let mut total = BTreeMap::new();
+        if let Some(rc) = c.recetas().find(|rc| rc.produce == rec) {
+            for &(insumo, n) in &rc.consume_por_unidad {
+                for (raro, cuanto) in raros_dentro(c, insumo) {
+                    *total.entry(raro).or_insert(0) += n * cuanto / 1_000;
+                }
+            }
+        }
+        total
+    }
+
+    #[test]
+    fn cada_pieza_lleva_dentro_el_material_raro_de_la_tabla() {
+        use Recurso::*;
+        let c = Reglas::cargar().catalogo;
+        let dentro = |rec| raros_dentro(&c, rec).into_iter().collect::<Vec<_>>();
+        for sin_raro in [ArmaMadera, ArmaCobre, ArmaBronce, ArmaHierro, ArmaduraBasica] {
+            assert_eq!(dentro(sin_raro), vec![], "{sin_raro:?}");
+        }
+        assert_eq!(dentro(ArmaduraIntermedia), vec![(Alumbre, 1_000)]);
+        assert_eq!(dentro(ArmaduraBronce), vec![(Alumbre, 1_000), (PielDeToro, 1_000)]);
+        assert_eq!(dentro(ArmaBronceCalidad), vec![(CobreArsenical, 2_000), (CasiteritaPura, 2_000)]);
+        assert_eq!(dentro(ArmaHierroCalidad), vec![(HierroMeteorico, 4_000)]);
+        assert_eq!(dentro(ArmaduraBronceCalidad), vec![(Alumbre, 2_000), (CobreArsenical, 2_000), (CasiteritaPura, 2_000), (PielDeToro, 2_000)]);
+    }
+
+    #[test]
     fn reglas_de_construccion() {
         let r = Reglas::cargar().construccion;
         assert_eq!((r.necesidades.maximo_en_cola, r.necesidades.maximo_en_construccion_simultanea), (4, 2));
@@ -457,8 +529,7 @@ mod pruebas {
     fn la_bodega_y_la_prensa_trabajan_una_receta_con_topes_por_plaza() {
         let r = Reglas::cargar();
         let t = &r.construccion.talleres_de_una_receta;
-        assert_eq!(t.keys().copied().collect::<Vec<_>>(), vec![Tipo::Bodega, Tipo::Prensa]);
-        assert!(TIPOS.iter().all(|tipo| tipo.de_una_receta() == t.contains_key(tipo)), "`Tipo::de_una_receta` dice lo mismo que el bloque");
+        assert_eq!(t.keys().copied().collect::<Vec<_>>(), vec![Tipo::Bodega, Tipo::Prensa], "solo ellas llevan topes");
         let (bodega, prensa) = (&t[&Tipo::Bodega], &t[&Tipo::Prensa]);
         assert_eq!((bodega.maximo_por_plaza, prensa.maximo_por_plaza), (3, 3));
         // Bebidas: una en los niveles 3 y 4, las dos en el 5; un nivel por debajo del primero usa el primero.

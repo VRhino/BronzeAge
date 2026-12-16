@@ -770,8 +770,8 @@ impl Nucleo {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
                 eco.elegir_receta(&datos, *edificio, *insumo).map_err(|e| match e {
                     ErrorReceta::NoExiste => rechazo_obra(ErrorObra::NoExiste),
-                    ErrorReceta::NoSeElige => rechazo(rechazos::RECETA_NO_SE_ELIGE, format!("ed-{edificio} no elige receta: solo la bodega y la prensa")),
-                    ErrorReceta::Desconocida => rechazo(rechazos::RECETA_DESCONOCIDA, format!("ed-{edificio} no tiene ninguna receta con ese insumo")),
+                    ErrorReceta::NoSeElige => rechazo(rechazos::RECETA_NO_SE_ELIGE, format!("ed-{edificio} no elige receta: solo los talleres con varias recetas")),
+                    ErrorReceta::Desconocida => rechazo(rechazos::RECETA_DESCONOCIDA, format!("ed-{edificio} no tiene ninguna receta que produzca eso")),
                     ErrorReceta::TopePorPlaza => rechazo(rechazos::RECETA_TOPE_POR_PLAZA, "la plaza ya trabaja tantas recetas distintas de ese edificio como permite su nivel".into()),
                     ErrorReceta::SinCambios => sin_cambios(),
                 })?;

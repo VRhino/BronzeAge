@@ -236,7 +236,12 @@ Con las cifras del TypeScript, un campamento típico (taberna, mercado, barracó
       "uva",
       "aceituna",
       "cebada",
-      "sesamo"
+      "sesamo",
+      "alumbre",
+      "cobreArsenical",
+      "casiteritaPura",
+      "hierroMeteorico",
+      "pielDeToro"
     ]
   },
   "refundacion": {

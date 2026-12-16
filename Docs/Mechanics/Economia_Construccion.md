@@ -1088,7 +1088,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cueroCurtido",
             "produccionBase": 2,
             "consumePorUnidad": {
-              "cuero": 3
+              "cuero": 3,
+              "alumbre": 0.2
             }
           }
         ]
@@ -1112,7 +1113,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produce": "cueroCurtido",
             "produccionBase": 3,
             "consumePorUnidad": {
-              "cuero": 3
+              "cuero": 3,
+              "alumbre": 0.2
             }
           },
           {
@@ -1120,7 +1122,8 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
             "produccionBase": 1,
             "consumePorUnidad": {
               "cueroCurtido": 2,
-              "cuero": 1
+              "cuero": 1,
+              "pielDeToro": 0.4
             }
           }
         ]
@@ -1139,27 +1142,20 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "trabajadoresRequeridos": 4,
         "recetas": [
           {
+            "produce": "armaMadera",
+            "produccionBase": 1,
+            "consumePorUnidad": {
+              "madera": 2
+            }
+          },
+          {
             "produce": "armaCobre",
-            "produccionBase": 3,
+            "produccionBase": 1,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "madera": 1
             },
             "requiereTecnologia": "metalurgia_cobre"
-          },
-          {
-            "produce": "armaduraBasica",
-            "produccionBase": 3,
-            "consumePorUnidad": {
-              "cuero": 5
-            }
-          },
-          {
-            "produce": "armaMadera",
-            "produccionBase": 2,
-            "consumePorUnidad": {
-              "madera": 2
-            }
           }
         ]
       },
@@ -1175,7 +1171,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "armaCobre",
-            "produccionBase": 3,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "madera": 1
@@ -1184,14 +1180,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraBasica",
-            "produccionBase": 3,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "cuero": 5
             }
           },
           {
             "produce": "armaBronce",
-            "produccionBase": 2,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "lingoteBronce": 1,
               "madera": 2
@@ -1200,7 +1196,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaHierro",
-            "produccionBase": 2,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "lingoteHierro": 1,
               "madera": 2
@@ -1209,7 +1205,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraIntermedia",
-            "produccionBase": 2,
+            "produccionBase": 0.75,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "cueroCurtido": 5
@@ -1217,7 +1213,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaMadera",
-            "produccionBase": 2,
+            "produccionBase": 1.5,
             "consumePorUnidad": {
               "madera": 2
             }
@@ -1236,7 +1232,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
         "recetas": [
           {
             "produce": "armaCobre",
-            "produccionBase": 3,
+            "produccionBase": 2,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "madera": 1
@@ -1245,7 +1241,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraBasica",
-            "produccionBase": 3,
+            "produccionBase": 2,
             "consumePorUnidad": {
               "cuero": 5
             }
@@ -1270,7 +1266,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraIntermedia",
-            "produccionBase": 2,
+            "produccionBase": 1,
             "consumePorUnidad": {
               "lingoteCobre": 1,
               "cueroCurtido": 5
@@ -1278,28 +1274,31 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaBronceCalidad",
-            "produccionBase": 1,
+            "produccionBase": 0.4,
             "consumePorUnidad": {
               "lingoteBronce": 5,
-              "madera": 5
+              "madera": 5,
+              "cobreArsenical": 2,
+              "casiteritaPura": 2
             },
             "requiereTecnologia": "bronce_calidad_militar"
           },
           {
             "produce": "armaduraBronce",
-            "produccionBase": 1,
+            "produccionBase": 0.5,
             "consumePorUnidad": {
               "lingoteBronce": 1,
-              "cueroCalidad": 5
+              "cueroCalidad": 2.5
             },
             "requiereTecnologia": "bronce_calidad_militar"
           },
           {
             "produce": "armaHierroCalidad",
-            "produccionBase": 1,
+            "produccionBase": 0.4,
             "consumePorUnidad": {
               "lingoteHierro": 2,
-              "madera": 3
+              "madera": 3,
+              "hierroMeteorico": 4
             },
             "requiereTecnologia": "forja_hierro_estandarizada",
             "requiereEdificio": {
@@ -1309,10 +1308,12 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
           },
           {
             "produce": "armaduraBronceCalidad",
-            "produccionBase": 1,
+            "produccionBase": 0.4,
             "consumePorUnidad": {
               "lingoteBronce": 2,
-              "cueroCalidad": 5
+              "cueroCalidad": 5,
+              "cobreArsenical": 2,
+              "casiteritaPura": 2
             },
             "requiereTecnologia": "bronce_laminado"
           },
@@ -2552,7 +2553,14 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "cupo": 30,
     "porNivel": 15
   },
+  "comunPorRaro": 30,
   "extractor": {
+    "raros": {
+      "cantera": "alumbre",
+      "minaCobre": "cobreArsenical",
+      "minaEstano": "casiteritaPura",
+      "minaHierro": "hierroMeteorico"
+    },
     "niveles": {
       "1": {
         "factor": 1
@@ -2637,7 +2645,8 @@ Todo se hace con el héroe **dentro** del pueblo o la aldea (`entrarEnPueblo`) y
     "lechePorCabezaYHora": 6,
     "productos": {
       "piel": 60,
-      "carne": 60
+      "carne": 60,
+      "pielDeToro": 2
     }
   }
 }

@@ -149,7 +149,9 @@ mod pruebas {
         assert_eq!(en_base(Recurso::ArmaCobre), 7_000_000, "un lingote de cobre y 1 de madera");
         assert_eq!(en_base(Recurso::Cuero), 500_000, "la receta de la Curtiduría nivel 3 (0,25 de piel) es la más barata");
         assert_eq!(en_base(Recurso::ArmaduraBasica), 2_500_000, "5 de cuero");
-        assert_eq!(en_base(Recurso::ArmaduraBronce), 21_600_000 + 5 * 3_500_000, "un lingote de bronce y 5 de cuero de calidad");
+        // Con los raros (40 cada uno, Equilibrio_Arranque_Progresion §6): el curtido lleva 0,2 de alumbre (9,5) y el cuero de calidad 0,4 de piel de toro (2 curtidos, 1 cuero: 35,5).
+        assert_eq!(en_base(Recurso::ArmaduraBronce), 21_600_000 + 2_500 * 35_500, "un lingote de bronce y 2,5 de cuero de calidad");
+        assert_eq!(en_base(Recurso::Alumbre), 40_000_000, "los raros cotizan a su precio base");
         // Comercio_Caravanas §3.1: el aceite de sésamo tiene el precio del aceite (de oliva): 2 de sésamo y 2 de aceituna, a 1,5.
         assert_eq!((en_base(Recurso::Aceite), en_base(Recurso::AceiteSesamo)), (3_000_000, 3_000_000));
         // Las materias primas conservan su precio de `PRECIO_BASE`, y lo que no se fabrica ni cotiza (oro, chatarra) sigue en 0.
