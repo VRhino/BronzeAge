@@ -34,7 +34,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 85: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
-| 93 | SOCIAL | Grupos de hasta 5 héroes, amigos y bloqueados, y chat por canales sin guardar nada en el servidor (diseño cerrado el 2026-12-16: `Docs/Disenos_Por_Implementar/Grupos_Y_Chat.md`). Sección «93» | nada |
+| 93 | SOCIAL / CLIENTES | Grupos, amigos y chat (2026-12-16, implementado en `Mechanics/Grupos_Y_Chat.md`), lo que queda fuera del motor: el cliente de jugador, Conquest, el AdminClient, BotsBrain y la moderación. Sección «93» | el motor lo tiene todo; faltan los clientes y la moderación |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -534,6 +534,12 @@ El motor ya lo tiene todo: el botín de los bandidos (monedas siempre; recursos 
 - **Cliente web.** Hecho aparte.
 - **Aviso de código.** `crates/batch/src/simmil/tec.rs` (~485) usa `activo() && mejora.is_none()` como «sin mejora» y no ve `mejora_en_cola`: una mejora en cola cuenta como «sin mejora» en la simulación.
 
-## 93. Grupos, amigos y chat por canales (2026-12-16)
+## 93. Grupos, amigos y chat: lo que queda fuera del motor (2026-12-16)
 
-Diseño cerrado con el autor el 2026-12-16, sin implementar: [`Disenos_Por_Implementar/Grupos_Y_Chat.md`](Disenos_Por_Implementar/Grupos_Y_Chat.md). El grupo y los amigos van en el núcleo; el chat, en una centralita del servidor aparte del núcleo que no guarda nada. Queda fuera de este diseño la moderación (§6 del documento). Al implementarlo, el contenido pasa a `Docs/Mechanics/` y se borran esta entrada y el documento.
+El motor ya lo tiene todo (`Mechanics/Grupos_Y_Chat.md`, contrato 0.76.0, foto `BAN90`): el grupo de hasta 5 héroes, amigos y bloqueados, y la centralita del chat. Queda fuera del motor:
+
+- **Cliente de jugador (TypeScript).** El chat (una pestaña por canal y los privados; los últimos 100 mensajes por canal en el `localStorage`, que se borran al cerrar sesión y al entrar con otra cuenta; clic en un nombre para privado, invitar, pedir entrar, pedir amistad o bloquear; Mayús+clic para la tarjeta), los paneles del grupo, de amigos y de bloqueados, y tolerar `Revocado` y `Foto` del ámbito `VISTA` al entrar o salir de un grupo y los rechazos nuevos.
+- **Conquest.** Lo mismo, cuando toque.
+- **AdminClient.** Ver los grupos en `ADMIN` (y lo social, si se quiere). El chat no: no se guarda.
+- **BotsBrain.** Nada (los bots quedan fuera de todo esto), salvo regenerar el contrato.
+- **Moderación** (capa aparte, por decidir y pendiente): denunciar (solo podría llevar lo que el denunciante tiene en pantalla, porque nada se guarda), silenciar o expulsar una cuenta desde la administración y un filtro de palabras.

@@ -162,6 +162,8 @@ Lo `activo` no entra: es público y viaja vivo en la ficha.
 `faccionesQueComparten` = Facciones con una relación `activa` de **alianza o vasallaje** con la propia (cualquier dirección) — `compartenVision`. Sus plazas y columnas se suman a los **ojos** («ojosAsent», «ojosEjercito») para lo visible ahora.
 `miradasVistas` = Miradas activas (`expiraEn > ahora`) de la Facción y de las que comparten visión.
 
+> **Implementado en Rust (2026-12-16): los ojos del grupo** ([`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) §4.3). Un héroe con grupo mira con `Perspectiva::Grupo { faccion, heroe }`: la Mirada de siempre de su base (la de su Facción o, sin bandera, la del héroe) **más, como ojos, las columnas de sus compañeros** (`ejercito_de_heroe`, solo en el mapa: ni las plazas ni lo demás de su Facción). Funcionan como la visión compartida de una alianza: valen para lo **visible ahora** y **no exploran, no dejan fichas ni informes y no olvidan**. La columna del compañero se ve como cualquier columna **ajena**: dónde está, no qué lleva. El id del ámbito no cambia (`VISTA:f-N` o `VISTA:heroe-N`); al entrar o salir del grupo el servidor manda `Revocado` y una `Foto` nueva de ese mismo ámbito. Se calcula **una Mirada por héroe con grupo** (atajo; se mejora si pesa).
+
 ### 5.3 La máscara (`nieblaDe`)
 
 ```

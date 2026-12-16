@@ -93,6 +93,8 @@ Un comando, un objetivo: `ejercito` · `caravana` · `campamento` (de bandidos) 
 
 Llegar a un sitio **no** ataca; atacar siempre se ordena (humano o bot).
 
+> **Implementado en Rust (2026-12-16): el ataque a un compañero de grupo.** Se rechaza con `grupo.companero` abrir un ataque contra una **columna** donde va un héroe del mismo grupo que algún atacante (cualquier héroe en `participantes`, aunque esté herido) y contra una **caravana** cuya escolta o cuyos mercenarios a bordo son de un compañero (`nucleo/combates.rs`, `exigir_sin_companeros`); se comprueba antes de `comprobar_agresion`. El asedio, el pueblo, la avanzada y el campamento no se tocan: un asedio a una plaza con un compañero dentro sí se abre. Quién es compañero y por qué, en [`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) §4.1.
+
 ## 3. Quién combate
 
 ### 3.1 Un ejército que ataca (`enBatalla`)
@@ -157,6 +159,7 @@ bajasPerdedor = 0,30 + 0,40 · (1 − ratio)
 > - **Con números**: `combate` anota en cada `Baja` la experiencia base (`experienciaGanadaPorVictoria` 1, `experienciaGanadaPorDerrota` 0,5) y el núcleo se la da a cada escuadra que combatió; **cada héroe sano que combatió con ellas gana lo mismo, una vez por combate** (no una por escuadra). Vale en el encuentro entre columnas (§5), el asedio (§6; no en las ramas sin combate), el asalto a una caravana y a la Caravana de Fundación (§7.1; la escolta cedida gana, sus héroes no, porque no están), el campamento de bandidos (§7.2, gana si lo destruye), la emboscada y el acoso de los bandidos, el saqueo de un pueblo (§7.3) y el ataque a una avanzada (§7.4).
 > - **En una batalla de Unity** ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §9): `experienciaUnityPorVictoria` (4) o `experienciaUnityPorDerrota` (2) según gane su bando, a cada escuadra que entró (las de los héroes que participaron y las guarniciones y escoltas del ticket) y a cada héroe que participó. El motor **no lee** la experiencia de Unity (D7: `xp_ganada` sale del contrato). Una salida anticipada no da nada.
 > - **Ejército permanente** (`bonusExperiencia`): las escuadras de los héroes de una Facción que tiene la tecnología ganan un 10 % más. El héroe, no.
+> - **Grupo** (2026-12-16; [`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) §4.2): `GRUPO.bonoExperienciaPorCompanero` (+10 %) **por cada compañero del grupo en el mismo bando** de esa batalla, al héroe **y** a sus escuadras. Lo suma `Nucleo::con_bono_de_grupo`, que llaman `aplicar_resultado` (Unity) y `experiencia_de_bando` (con números: también contra rebeldes, levantamiento y bandidos) **antes** de pasar por el punto de entrada de la experiencia. Cuenta el grupo **del momento de aplicar el resultado** y solo los compañeros que participaron en ese bando y no salieron antes. **Va antes del bono de Ejército permanente y los dos se multiplican.** La escolta cedida y la guarnición sin héroe no reciben bono.
 > - **`escuadras.veteranas`**: +1 al logro cada vez que una escuadra cruza el nivel 5.
 > - El héroe que sube de nivel emite `heroe.nivel_subio` ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §4.3).
 

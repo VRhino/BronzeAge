@@ -7,4 +7,3 @@ Diseños **cerrados con el autor pero sin implementar**. Aquí viven mientras no
 | Documento | Diseño | Entrada |
 |---|---|---|
 | [`Informes_De_Taberna.md`](Informes_De_Taberna.md) | 2026-10-31 | `Mecanicas a desarrollar.md` 65 |
-| [`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) | 2026-12-16 | `Mecanicas a desarrollar.md` 93 |

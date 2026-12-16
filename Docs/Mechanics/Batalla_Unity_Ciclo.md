@@ -238,6 +238,8 @@ Entra **su columna entera**: todos sus héroes sanos con lo que llevan en ella (
 
 **Quién cuenta como aliado para unirse**: el vasallaje también, para que señor y vasallo se defiendan entre sí y ninguno se una al ataque contra el otro (decisión del autor, 2026-10-06).
 
+> **Implementado en Rust (2026-12-16): nunca contra un compañero de grupo** ([`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) §4.1). El grupo **no abre bandos nuevos**: cada uno entra con las reglas de arriba. Pero `unirse_a_batalla`, **tras la elegibilidad y con el lado ya resuelto** (`elegibilidad`, antes de mirar la capacidad), se rechaza con `grupo.companero_enfrente` («tu compañero de grupo está en el otro bando») si algún compañero del mismo grupo ya combate en esa batalla en el bando contrario (quien salió no cuenta). Un asedio a una plaza con un compañero dentro sí se abre; lo que ese compañero no podrá hacer es unirse a los defensores si quien ataca es del grupo, ni al revés. El mismo código lo da **aceptar una invitación o una solicitud de grupo** si el grupo resultante tendría a dos en bandos contrarios de una batalla viva (alcanzable en la práctica solo por la solicitud: quien combate no da órdenes de grupo, porque lleva el candado de §5).
+
 ## 8. Lo que manda Conquest
 
 **Rutas** (`/v1/batallas/*`, sin `/admin` ni `/jugador`), con `Authorization: batalla-servidor <token>`:
