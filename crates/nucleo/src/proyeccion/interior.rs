@@ -167,6 +167,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         artesanos: Some(ritmo_en_escalones(entera(artesanos), entera(t.poblacion[1]), None)),
         nobleza: Some(ritmo_en_escalones(entera(nobleza), entera(t.poblacion[2]), None)),
         en_recuperacion: eco.poblacion.recuperando,
+        cesta: eco.poblacion.cesta.iter().map(|&(r, _, cobertura)| (r.nombre().to_owned(), cobertura)).collect(),
     });
     p.almacen = TODOS.iter().map(|&r| (r.nombre().to_owned(), existencia(&eco.almacen, r, Some(t)))).collect();
     p.medidor_mantenimiento = Some(ritmo_en_escalones(eco.medidor.valor, 0, Some(100_000)));

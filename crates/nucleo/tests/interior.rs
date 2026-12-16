@@ -517,6 +517,16 @@ async fn el_paso_de_minuto_manda_solo_lo_que_cambia_con_su_mascara_y_la_tendenci
 }
 
 
+/// La cesta del último minuto viaja con la población (2026-12-16): por bien comido, su cobertura en ppm; con ella el cliente enseña qué falta para subir de nivel.
+#[test]
+fn la_cesta_del_ultimo_minuto_viaja_con_la_poblacion() {
+    let m = con_mundo!();
+    let x = aldea(m);
+    let (n, _dir) = comun::mercenarios::retocado(m, &x.n, |s| s.asentamientos.get_mut(&x.plaza).unwrap().economia.poblacion.cesta = vec![(Carne, 1_000, 600_000), (Pan, 2_000, 1_000_000)]);
+    let cesta = proyeccion(&n, x.plaza).poblacion.unwrap().cesta;
+    assert_eq!(cesta, [("carne".to_owned(), 600_000), ("pan".to_owned(), 1_000_000)].into());
+}
+
 // ───────────────────────────── 2b. El almacén local de los pueblos con el paso de minuto ─────────────────────────────
 
 /// El pueblo de la plaza viaja con ella: el paso de minuto refresca su almacén local sin subir la versión del mundo, con la secuencia interior de su plaza madre (`Pueblo.version_interior`); la Facción, en
