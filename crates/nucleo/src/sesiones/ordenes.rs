@@ -16,6 +16,7 @@ use crate::comando::{rechazos, AccionReloj, Comando, LadoDelFondo, ObjetivoAtaqu
 use crate::estado_militar::{Aspecto, Relacion};
 use crate::nucleo::Nucleo;
 use crate::proyeccion::ids;
+use asentamiento::orden::Fiesta;
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::{Cargo, Recurso, Tipo};
@@ -313,6 +314,10 @@ impl Ctx<'_> {
 
     fn politica_alimentaria(&self, s: &str) -> R<PoliticaAlimentaria> {
         PoliticaAlimentaria::TODAS.into_iter().find(|p| p.nombre() == s).map_or_else(|| self.forma(format!("política alimentaria desconocida: {s}")), Ok)
+    }
+
+    fn fiesta(&self, s: &str) -> R<Fiesta> {
+        Fiesta::TODAS.into_iter().find(|f| f.nombre() == s).map_or_else(|| self.forma(format!("fiesta desconocida: {s}")), Ok)
     }
 
     fn politica(&self, s: &str) -> R<Politica> {
@@ -764,6 +769,7 @@ impl Ctx<'_> {
             Cuerpo::AlternarAutoConstruccion(o) => Comando::AlternarAutoConstruccion { asentamiento: self.plaza(&o.asentamiento_id)?, pausada: o.pausada },
             Cuerpo::AlternarReceta(o) => Comando::AlternarReceta { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, pausada: o.pausada },
             Cuerpo::PausarConsumo(o) => Comando::PausarConsumo { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, pausado: o.pausado },
+            Cuerpo::CelebrarFiesta(o) => Comando::CelebrarFiesta { asentamiento: self.plaza(&o.asentamiento_id)?, fiesta: self.fiesta(&o.fiesta)? },
             Cuerpo::ElegirPoliticaAlimentaria(o) => Comando::ElegirPoliticaAlimentaria { asentamiento: self.plaza(&o.asentamiento_id)?, politica: self.politica_alimentaria(&o.politica)? },
             Cuerpo::CalibrarReservaManual(o) => Comando::CalibrarReserva { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, valor: o.valor },
             Cuerpo::SolicitarAscenso(o) => Comando::SolicitarAscenso { asentamiento: self.plaza(&o.asentamiento_id)? },

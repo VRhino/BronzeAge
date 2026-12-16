@@ -250,6 +250,9 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.retomada_hasta_ms = eco.retomada_hasta;
     p.empuje_hasta_ms = eco.en_empuje(datos, n.ahora()).then(|| eco.empuje_hasta(datos));
     p.oro_protegido = eco.oro_protegido(datos);
+    p.tesoro_sin_saqueo_hasta_ms = eco.tesoro_sin_saqueo_hasta.filter(|&h| n.ahora() < h);
+    p.fiesta = eco.fiesta_en_curso(datos, n.ahora()).map(|(f, hasta_ms)| pb::FiestaEnCurso { id: f.nombre().to_owned(), hasta_ms });
+    p.fiesta_descanso_hasta_ms = eco.fiesta_descanso_hasta(datos, n.ahora());
     let (orden, tramo) = (&eco.orden, eco.estado_orden(datos));
     p.orden_publico = Some(pb::OrdenPublico {
         efectivo: orden.efectivo,

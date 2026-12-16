@@ -1636,6 +1636,154 @@ fn un_asedio_que_gana_el_defensor_no_conquista_hiere_al_atacante_y_la_chatarra_s
     assert_eq!(cuenta, [1, 1, 1, 0]);
 }
 
+// ───────────────────────────── Saqueo del oro (Equilibrio_Arranque_Progresion §8.5) ─────────────────────────────
+
+/// «ana» (que reside en la plaza A) y «gus» (en la C), de F1, asedian la plaza B de «beto» (F2), que guarda 10 000 de oro sin Tesoro. Almacenes enormes, así que todo cabe en todas.
+struct Saqueo {
+    e: Esc,
+    c: u64,
+    beto: u64,
+    ana: (u64, u64),
+    gus: (u64, u64),
+}
+
+fn saqueo(m: &'static M) -> Saqueo {
+    let mut reglas = reglas_unity();
+    std::sync::Arc::make_mut(&mut reglas.economia.datos).capacidad_inicial = 100_000_000;
+    let mut n = Nucleo::nuevo(Arranque { reglas, ..arranque_mundo(m, 7) });
+    assert!(n.aplicar_en(0, Peticion::nueva("admin", "nivel", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 }).de_admin()).aceptada());
+    let (pa, pb, pc) = (sitio_rico(&n, &m.0, 0, 1), sitio_rico(&n, &m.0, 3, 2), sitio_rico(&n, &m.0, 1, 1));
+    let (a, b) = (fundar(&mut n, 0, "a", "ana", 1, pa), fundar(&mut n, 0, "b", "beto", 2, pb));
+    let c = fundar(&mut n, 0, "c", "gus", 1, pc);
+    let mut e = Esc { n, a, b, cuenta: 0 };
+    for plaza in [a, b, c] {
+        e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
+        for r in [Madera, Piedra, Trigo, Oro] {
+            e.dar(plaza, r, 50_000_000);
+        }
+    }
+    e.sin_proteccion();
+    e.dar(b, Oro, 10_000_000);
+    let beto = e.heroe_en(&m.0, "beto", 2, b);
+    e.defensor(beto, &[Tropa::MiliciaLanceros]);
+    let ana = e.ejercito("ana", 1, e.pos(b), &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
+    let gus = e.ejercito("gus", 1, e.pos(b), &[Tropa::EspadachinesBronce]);
+    for (h, plaza) in [(ana.1, a), (gus.1, c)] {
+        e.ord("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
+        assert_eq!(e.n.heroe(h).unwrap().heroe.residencia, Some(Residencia::Asentamiento(plaza as u32)));
+    }
+    Saqueo { e, c, beto, ana, gus }
+}
+
+impl Saqueo {
+    /// El oro de las plazas A, B y C.
+    fn oro(&self) -> [i64; 3] {
+        [self.e.a, self.e.b, self.c].map(|p| self.e.n.economia(p).unwrap_or_else(|| panic!("as-{p} no existe; hay {:?}", self.e.n.estado().asentamientos.keys().collect::<Vec<_>>())).almacen.cantidad(Oro))
+    }
+
+    /// Un asedio a B: «gus» se une al ataque y «beto», a la defensa. Lo aplica a los 5 minutos con el ganador y el bando que dice Unity que tomó la bandera del Tesoro (si nombra esa bandera).
+    /// Devuelve el instante del resultado y el oro de A, B y C justo antes de aplicarlo.
+    fn asediar(&mut self, ganador: Lado, tesoro: Option<Lado>) -> (Instante, [i64; 3]) {
+        let (b, ana, gus, beto) = (self.e.b, self.ana, self.gus, self.beto);
+        let t = self.e.n.ahora();
+        let r = self.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true);
+        assert!(r.aceptada(), "{r:?}");
+        let id = self.e.n.batallas().map(|x| x.id).max().unwrap();
+        assert!(self.e.n.aplicar_en(t + 1_000, Peticion::nueva("beto", &format!("ub{t}"), Comando::UnirseABatalla { heroe: beto, batalla: id, lado: None, escuadras: vec![] })).aceptada());
+        assert!(self.e.n.aplicar_en(t + 2_000, Peticion::nueva("gus", &format!("ug{t}"), Comando::UnirseABatalla { heroe: gus.1, batalla: id, lado: None, escuadras: vec![] })).aceptada());
+        self.e.n.avanzar_hasta(t + 40_000);
+        en_curso(&mut self.e.n, id, t + 40_000, &[ana.1, gus.1, beto]);
+        let mut res = resultado(&self.e.n, id, ganador, 4);
+        res.objetivos = vec![("bandera".into(), Some(ganador))];
+        res.objetivos.extend(tesoro.map(|l| ("tesoro".to_string(), Some(l))));
+        let ahora = t + 5 * MIN;
+        self.e.n.avanzar_hasta(ahora);
+        let antes = self.oro();
+        let r = aplicar(&mut self.e.n, ahora, &format!("res{t}"), id, res);
+        assert!(r.aceptada(), "{r:?}");
+        (ahora, antes)
+    }
+
+    fn sin_saqueo_hasta(&self) -> Option<Instante> {
+        self.e.n.estado().asentamientos[&self.e.b].economia.tesoro_sin_saqueo_hasta
+    }
+}
+
+/// Lo que se lleva el saqueo de `oro` milésimas (el 30 %, en unidades enteras) y lo que le toca a cada uno de los dos héroes (también en unidades enteras).
+fn robado_y_parte(oro: i64) -> (i64, i64) {
+    let robado = oro * 3 / 10 / 1_000 * 1_000;
+    (robado, robado / 2 / 1_000 * 1_000)
+}
+
+#[test]
+fn la_conquista_se_lleva_el_30_por_ciento_del_oro_y_lo_reparte_entre_las_plazas_de_residencia_de_los_heroes() {
+    let m = con_mundo!();
+    let mut s = saqueo(m);
+    let (ahora, [a0, b0, c0]) = s.asediar(Lado::Atacante, None);
+    assert_eq!(s.e.n.estado().asentamientos[&s.e.b].faccion, 1, "la plaza cae");
+    let (robado, parte) = robado_y_parte(b0);
+    let [a1, b1, c1] = s.oro();
+    assert_eq!((b0 - b1, a1 - a0, c1 - c0), (robado, parte, parte), "el 30 % sale de B y llega directo, a partes iguales, a la plaza de cada héroe");
+    assert_eq!(s.sin_saqueo_hasta(), Some(ahora + 24 * HORA));
+    assert!(robado > 0 && s.e.n.ejercito(s.ana.0).unwrap().columna.carga.get(&Oro).is_none_or(|&o| o == 0), "el oro no va en carros");
+}
+
+#[test]
+fn la_bandera_del_tesoro_sin_conquista_tambien_saquea_y_el_asedio_perdido_sin_bandera_no_se_lleva_nada() {
+    let m = con_mundo!();
+    let mut s = saqueo(m);
+    // Gana el defensor y el atacante no toca el Tesoro: nada.
+    let (_, antes) = s.asediar(Lado::Defensor, None);
+    assert_eq!(s.oro(), antes);
+    assert_eq!(s.sin_saqueo_hasta(), None);
+    s.e.avanzar(HORA);
+    let (_, antes) = s.asediar(Lado::Defensor, Some(Lado::Defensor));
+    assert_eq!(s.oro(), antes, "la bandera del Tesoro en manos del defensor no es saqueo");
+    assert_eq!(s.sin_saqueo_hasta(), None);
+    s.e.avanzar(HORA);
+    // Gana el defensor pero los atacantes tomaron la bandera del Tesoro: saqueo sin conquista, y la plaza sigue siendo de F2.
+    let (ahora, [a0, b0, c0]) = s.asediar(Lado::Defensor, Some(Lado::Atacante));
+    assert_eq!(s.e.n.estado().asentamientos[&s.e.b].faccion, 2, "no hay conquista");
+    let (robado, parte) = robado_y_parte(b0);
+    let [a1, b1, c1] = s.oro();
+    assert_eq!((b0 - b1, a1 - a0, c1 - c0), (robado, parte, parte));
+    assert_eq!(s.sin_saqueo_hasta(), Some(ahora + 24 * HORA));
+}
+
+#[test]
+fn tras_un_saqueo_el_tesoro_no_se_vuelve_a_saquear_en_24_horas_aunque_la_plaza_siga_siendo_atacable() {
+    let m = con_mundo!();
+    let mut s = saqueo(m);
+    let (primero, _) = s.asediar(Lado::Defensor, Some(Lado::Atacante));
+    s.e.avanzar(2 * HORA);
+    // Dentro de las 24 h la plaza se asedia otra vez y toman otra vez la bandera, pero el oro no se mueve y el plazo sigue siendo el del primer saqueo.
+    let (_, antes) = s.asediar(Lado::Defensor, Some(Lado::Atacante));
+    assert_eq!(s.oro(), antes);
+    assert_eq!(s.sin_saqueo_hasta(), Some(primero + 24 * HORA));
+    // Pasadas las 24 h, vuelve a saquearse.
+    s.e.n.avanzar_hasta(primero + 24 * HORA);
+    let (ahora, [a0, b0, c0]) = s.asediar(Lado::Defensor, Some(Lado::Atacante));
+    let (robado, parte) = robado_y_parte(b0);
+    let [a1, b1, c1] = s.oro();
+    assert_eq!((b0 - b1, a1 - a0, c1 - c0), (robado, parte, parte));
+    assert_eq!(s.sin_saqueo_hasta(), Some(ahora + 24 * HORA));
+}
+
+#[test]
+fn el_oro_que_no_cabe_en_la_plaza_de_destino_se_pierde() {
+    let m = con_mundo!();
+    let mut s = saqueo(m);
+    let a = s.e.a;
+    // La plaza A, la de «ana», está llena de oro.
+    let cap = s.e.n.economia(a).unwrap().almacen.capacidad(Oro);
+    s.e.dar(a, Oro, cap);
+    let (_, [a0, b0, c0]) = s.asediar(Lado::Atacante, None);
+    assert_eq!(a0, cap, "llena");
+    let (robado, parte) = robado_y_parte(b0);
+    let [a1, b1, c1] = s.oro();
+    assert_eq!((b0 - b1, a1 - a0, c1 - c0), (robado, 0, parte), "la mitad de A no cabe y se pierde; el oro robado no se crea ni se queda en B");
+}
+
 /// Un asedio de Unity ganado por el atacante contra una plaza con su empalizada completa: la conquista daña el anillo igual que con números (Murallas §9.6) y la
 /// reparación sigue sola. La plaza B lleva almacenes enormes, nivel 2 y la empalizada cerrada antes de que llegue el ejército.
 #[test]

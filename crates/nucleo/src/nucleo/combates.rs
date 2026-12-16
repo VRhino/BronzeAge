@@ -840,6 +840,7 @@ impl Nucleo {
         self.hecho_epico(if conquistada { tecnologia::epicas::Hecho::conquista(en_combate, x as u32, yo, t) } else { tecnologia::epicas::Hecho::defensa(en_combate, x as u32, faccion_vieja, t) });
         if conquistada {
             // Los residentes que defendieron pierden la mitad del carro: es del vencedor, repartida entre sus columnas hasta donde quepa.
+            self.saquear_oro(t, x, &participantes);
             let robado = self.conquistar_plaza(t, x, yo, id, &defensa.lucharon);
             self.repartir_en_columnas(atacantes, &robado);
         }
