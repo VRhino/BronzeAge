@@ -130,6 +130,7 @@ struct Estado {
     limites: LimitesChat,
     sesiones: HashMap<SesionId, Sesion>,
     /// Los cubos de ritmo por héroe (general y región); se quedan aunque el héroe se desconecte, para que reconectar no los rellene.
+    // shortcut: no se podan nunca (crece con cada héroe que ha hablado desde que arrancó el servidor); podar los llenos al dar de baja si pesa.
     cubos: HashMap<u64, (Cubo, Cubo)>,
 }
 

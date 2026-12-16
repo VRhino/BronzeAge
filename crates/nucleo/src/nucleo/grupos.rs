@@ -255,8 +255,7 @@ impl Nucleo {
     fn entrar_en_grupo(&mut self, t: Instante, grupo: u64, heroe: u64) {
         let g = &mut self.estado.grupos;
         g.grupos.get_mut(&grupo).expect("existe").miembros.push(heroe);
-        g.invitaciones.retain(|i| i.para != heroe);
-        g.solicitudes.retain(|s| s.heroe != heroe);
+        self.retirar_pendientes(|i| i.para == heroe, |s| s.heroe == heroe);
         self.tr.tocar(Clase::Grupo, grupo);
         self.tr.tocar(Clase::Heroe, heroe);
         self.hecho_de_grupo(t, "grupo.entra", self.miembros_del_grupo(grupo), vec![("grupo", grupo as i64), ("heroe", heroe as i64)], vec![]);
@@ -267,14 +266,13 @@ impl Nucleo {
         let Some(g) = self.estado.grupos.de_heroe(heroe) else { return };
         let (id, oyen) = (g.id, g.miembros.clone());
         let restantes: Vec<u64> = oyen.iter().copied().filter(|&m| m != heroe).collect();
-        self.estado.grupos.invitaciones.retain(|i| i.de != heroe);
+        self.retirar_pendientes(|i| i.de == heroe, |_| false);
         self.tr.tocar(Clase::Heroe, heroe);
         self.tr.tocar(Clase::Grupo, id);
         self.hecho_de_grupo(t, "grupo.sale", oyen, vec![("grupo", id as i64), ("heroe", heroe as i64)], vec![("motivo", Dato::Texto(motivo.into()))]);
         if restantes.len() < 2 {
             self.estado.grupos.grupos.remove(&id);
-            self.estado.grupos.invitaciones.retain(|i| i.grupo != id);
-            self.estado.grupos.solicitudes.retain(|s| s.grupo != id);
+            self.retirar_pendientes(|i| i.grupo == id, |s| s.grupo == id);
             self.tr.tocar_todos(Clase::Heroe, restantes.iter().copied());
             self.hecho_de_grupo(t, "grupo.deshecho", restantes, vec![("grupo", id as i64)], vec![]);
             return;
@@ -290,24 +288,21 @@ impl Nucleo {
     /// Salir del mundo es salir del grupo, y sus invitaciones y solicitudes pendientes, las que hizo y las que recibió, dejan de valer (`heroe.sale_del_mundo`).
     pub(super) fn salir_del_grupo_al_irse(&mut self, t: Instante, heroe: u64) {
         self.sacar_del_grupo(t, heroe, FUERA_DEL_MUNDO);
-        let g = &mut self.estado.grupos;
-        let (invitaciones, solicitudes) = (g.invitaciones.len(), g.solicitudes.len());
-        g.invitaciones.retain(|i| i.de != heroe && i.para != heroe);
-        let propias: Vec<u64> = g.solicitudes.iter().filter(|s| s.heroe == heroe).map(|s| s.grupo).collect();
-        g.solicitudes.retain(|s| s.heroe != heroe);
-        if invitaciones != g.invitaciones.len() || solicitudes != g.solicitudes.len() {
-            self.tr.tocar(Clase::Heroe, heroe);
-            self.tr.tocar_todos(Clase::Grupo, propias);
-        }
+        self.retirar_pendientes(|i| i.de == heroe || i.para == heroe, |s| s.heroe == heroe);
     }
 
     /// Quita las invitaciones y solicitudes vencidas y toca a quien las veía.
     fn podar_grupos(&mut self, t: Instante) {
+        self.retirar_pendientes(|i| i.vence <= t, |s| s.vence <= t);
+    }
+
+    /// Quita las invitaciones y solicitudes que cumplen `inv` y `sol` y toca a quien las ve: el invitado (en su `HEROE`) y el grupo al que se pedía entrar (lo ve su jefe).
+    fn retirar_pendientes(&mut self, inv: impl Fn(&crate::grupos::Invitacion) -> bool, sol: impl Fn(&crate::grupos::Solicitud) -> bool) {
         let g = &mut self.estado.grupos;
-        let heroes: Vec<u64> = g.invitaciones.iter().filter(|i| i.vence <= t).map(|i| i.para).collect();
-        let grupos: Vec<u64> = g.solicitudes.iter().filter(|s| s.vence <= t).map(|s| s.grupo).collect();
-        g.invitaciones.retain(|i| i.vence > t);
-        g.solicitudes.retain(|s| s.vence > t);
+        let heroes: Vec<u64> = g.invitaciones.iter().filter(|i| inv(i)).map(|i| i.para).collect();
+        let grupos: Vec<u64> = g.solicitudes.iter().filter(|s| sol(s)).map(|s| s.grupo).collect();
+        g.invitaciones.retain(|i| !inv(i));
+        g.solicitudes.retain(|s| !sol(s));
         self.tr.tocar_todos(Clase::Heroe, heroes);
         self.tr.tocar_todos(Clase::Grupo, grupos);
     }

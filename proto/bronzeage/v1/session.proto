@@ -415,7 +415,7 @@ message Dicho {
   string destino_heroe_id = 6;
 }
 
-// Bajada: el mensaje no se mandó. Códigos: `chat.demasiado_rapido`, `chat.demasiado_largo`, `chat.sin_canal`, `chat.no_conectado`.
+// Bajada: el mensaje no se mandó. Códigos: `chat.demasiado_rapido`, `chat.demasiado_largo`, `chat.texto_invalido` (vacío o de varias líneas), `chat.sin_canal`, `chat.no_conectado`.
 message ChatRechazado {
   string codigo = 1;
   string mensaje = 2;

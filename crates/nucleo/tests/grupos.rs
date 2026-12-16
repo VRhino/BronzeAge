@@ -519,3 +519,27 @@ fn el_grupo_ve_por_la_columna_del_companero_y_al_salir_deja_de_verla() {
     let fuera = lo_que_ve(&e.n, a, con_grupo);
     assert!(!fuera.contains(&plaza(plaza3)) && !fuera.contains(&columna(col_f3)), "{fuera:?}");
 }
+
+#[test]
+fn retirar_una_invitacion_o_una_solicitud_la_quita_de_lo_que_ve_quien_la_tenia() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, c, d, f) = (e.heroe("Ana"), e.heroe("Beto"), e.heroe("Cris"), e.heroe("Dora"), e.heroe("Eli"));
+    let g = e.grupo(("Ana", a), &[("Beto", b)]);
+    let tocados = |e: &E, clase: Clase| -> Vec<u64> { e.n.cambios_desde(0).unwrap().last().unwrap().pertenencias.iter().filter(|p| p.clase == clase).map(|p| p.id).collect() };
+    // Ana invita a Cris y se va del grupo: la invitación deja de valer y el `HEROE` de Cris se pone al día.
+    e.invitar("Ana", a, "Cris");
+    e.ok("Ana", Comando::SalirDelGrupo { heroe: a });
+    assert!(heroe_proyectado(&e.n, c).invitaciones_grupo.is_empty());
+    assert!(tocados(&e, Clase::Heroe).contains(&c), "el héroe de Cris se toca");
+    // Dora pide entrar en el grupo de Beto y entra en el de Eli: su solicitud se quita del grupo de Beto, que lo ve su jefe.
+    let g2 = e.grupo(("Beto", b), &[("Ana", a)]);
+    e.ok("Dora", Comando::PedirEntrarEnGrupo { heroe: d, nombre: "Beto".into() });
+    assert_eq!(e.proyeccion(b, g2).unwrap().solicitudes.len(), 1);
+    e.invitar("Eli", f, "Dora");
+    let gi = e.n.estado().grupos.invitaciones.iter().find(|i| i.para == d).unwrap().grupo;
+    e.ok("Dora", Comando::ResponderInvitacionGrupo { heroe: d, grupo: gi, si: true });
+    assert!(e.proyeccion(b, g2).unwrap().solicitudes.is_empty());
+    assert!(tocados(&e, Clase::Grupo).contains(&g2), "el grupo de Beto se toca");
+    let _ = g;
+}

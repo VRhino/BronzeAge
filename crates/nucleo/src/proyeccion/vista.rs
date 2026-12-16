@@ -232,6 +232,7 @@ impl<'n> Mirada<'n> {
         let (e, t) = (n.estado(), n.ahora());
         let mem = &e.memoria;
         let (perspectiva, en_grupo) = match perspectiva {
+            // shortcut: una Mirada por héroe con grupo (cada una clona la de su base); una por grupo si pesa con muchos grupos.
             Perspectiva::Grupo { faccion, heroe } => (faccion.map_or(Perspectiva::Heroe(heroe), Perspectiva::Faccion), Some(heroe)),
             p => (p, None),
         };

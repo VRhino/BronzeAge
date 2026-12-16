@@ -290,7 +290,7 @@ fn grupo(n: &Nucleo, g: &crate::grupos::Grupo, quien: Espectador) -> pb::Grupo {
             faccion_id: faccion.map(|f| ids::faccion(f.id)),
             faccion_nombre: faccion.map(|f| f.nombre.clone()),
             plaza_id: plaza,
-            batalla_id: n.batallas().find(|b| b.activa(n.ahora()) && b.participante(h.heroe.id).is_some()).map(|b| n.uuid_de_batalla(b.id)),
+            batalla_id: n.batallas().find(|b| b.activa(n.ahora()) && b.participante(h.heroe.id).is_some() && !b.salio(h.heroe.id)).map(|b| n.uuid_de_batalla(b.id)),
         }
     });
     let es_el_jefe = quien == Espectador::Heroe(Some(g.jefe));

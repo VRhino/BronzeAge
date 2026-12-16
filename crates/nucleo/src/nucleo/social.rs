@@ -8,7 +8,7 @@ use crate::social::Relaciones;
 use militar::heroe::Controlador;
 
 impl Nucleo {
-    /// «`a` tiene bloqueado a `b` o `b` a `a`»: lo mira el grupo (invitar, pedir entrar) y lo mirará el chat.
+    /// «`a` tiene bloqueado a `b` o `b` a `a`»: lo mira el grupo (invitar, pedir entrar) (el chat lo mira con los bloqueados de la ficha de cada sesión).
     pub fn bloquea(&self, a: u64, b: u64) -> bool {
         let bloqueado = |de: u64, a_quien: u64| self.estado.social.get(&de).is_some_and(|r| r.bloqueados.contains(&a_quien));
         bloqueado(a, b) || bloqueado(b, a)
