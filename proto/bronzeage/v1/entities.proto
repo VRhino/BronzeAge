@@ -1124,6 +1124,11 @@ message Heroe {
   repeated LlamadaDeCaravana llamadas_caravana = 53;
   // El aviso de mudanza de una fundación pendiente de su columna, si es uno de sus fundadores y reside en una plaza (Fundacion_Y_Refundacion §5.6). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional MudanzaAlFundar mudanza_al_fundar = 54;
+  // Sus amigos, las solicitudes de amistad que le han mandado y las que ha mandado, y los héroes que tiene bloqueados (Grupos_Y_Chat §3): ids de héroe, con el nombre en `nombres_heroes`. Solo en el héroe propio (`HEROE`).
+  repeated string amigos = 57;
+  repeated string solicitudes_amistad_recibidas = 58;
+  repeated string solicitudes_amistad_enviadas = 59;
+  repeated string bloqueados = 60;
 }
 
 // Una caravana adjunta a la que han llamado a casa y espera la respuesta del Líder (`Heroe.llamadas_caravana`): `llamada_por_heroe_id` es quien la llamó y `vence_en_ms`, el instante en que, sin

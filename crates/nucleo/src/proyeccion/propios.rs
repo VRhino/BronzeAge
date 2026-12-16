@@ -262,9 +262,18 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         plazas_recordadas: h.plazas_recordadas.iter().map(|(&plaza, x)| (ids::asentamiento(u64::from(plaza)), interior_recordado(u64::from(plaza), x))).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Heroe(h.heroe.id)),
         llamadas_caravana: llamadas_de_caravana(n, h.heroe.id),
+        amigos: ids_de_heroes(n, h.heroe.id, |r| &r.amigos),
+        solicitudes_amistad_recibidas: ids_de_heroes(n, h.heroe.id, |r| &r.recibidas),
+        solicitudes_amistad_enviadas: ids_de_heroes(n, h.heroe.id, |r| &r.enviadas),
+        bloqueados: ids_de_heroes(n, h.heroe.id, |r| &r.bloqueados),
         // Su contrato, su ficha entera y su marca, si es mercenario (Mercenarios_Por_Contrato §10).
         ..mercenarios::del_heroe(n, h.heroe.id, true)
     }
+}
+
+/// Una de las listas de relaciones de `heroe` (amigos, solicitudes o bloqueados) como ids de héroe; los nombres los añade la sesión.
+fn ids_de_heroes(n: &Nucleo, heroe: u64, lista: fn(&crate::social::Relaciones) -> &std::collections::BTreeSet<u64>) -> Vec<String> {
+    n.estado().social.get(&heroe).map(|r| lista(r).iter().map(|&h| ids::heroe(h)).collect()).unwrap_or_default()
 }
 
 /// Las llamadas a casa que `heroe` ha de contestar como Líder de la columna a la que va adjunta la caravana, con la pregunta viva.

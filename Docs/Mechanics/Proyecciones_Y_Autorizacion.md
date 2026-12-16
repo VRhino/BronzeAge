@@ -490,6 +490,11 @@ Las **190 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `unirse_en_campo` | `UnirseEnCampo` | la cuenta del héroe | a la vista de la columna; la política de unión |
 | `vaciar_carro` | `VaciarCarro` | la cuenta del héroe | dentro de su residencia |
 | `volver_a_base` | `VolverABase` | la cuenta del héroe | con residencia; su columna personal en el mapa, no en un ejército ni en formación ni en batalla; sin perseguidor (`heroe.volver_base_perseguido`); con el enfriamiento cumplido (`heroe.volver_base_enfriamiento`); su residencia no es una plaza tomada (`orden.plaza_tomada`) ni tiene un levantamiento convocado (`orden.levantamiento_convocado`); no mira la puerta |
+| `pedir_amistad` | `PedirAmistad` | la cuenta del héroe, aunque esté fuera | a un héroe de jugador por su nombre, esté o no en el mundo; `social.heroe_desconocido`, `social.es_bot`, `social.uno_mismo`, `social.ya_amigos`, `social.bloqueado`, `social.tope_solicitudes`; si te tiene bloqueado se acepta igual y no le llega (Grupos_Y_Chat §3; comando extendido 206, subcódigo 73, orden 265) |
+| `responder_amistad` | `ResponderAmistad` | la cuenta del héroe, aunque esté fuera | con una solicitud suya sin contestar; `social.sin_solicitud`, `social.tope_amigos` (subcódigo 74, orden 266) |
+| `quitar_amistad` | `QuitarAmistad` | la cuenta del héroe, aunque esté fuera | deshace la amistad y retira la solicitud que mandaste; sin nada que quitar, sin cambios (subcódigo 75, orden 267) |
+| `bloquear` | `Bloquear` | la cuenta del héroe, aunque esté fuera | a un héroe de jugador por su nombre; rompe la amistad y quita las solicitudes entre los dos; `social.tope_bloqueados` (subcódigo 76, orden 268) |
+| `desbloquear` | `Desbloquear` | la cuenta del héroe, aunque esté fuera | sin cambios si no lo tenía bloqueado (subcódigo 77, orden 269) |
 
 **La Facción, la ciudadanía y la residencia (sistema 5, 5B)**
 

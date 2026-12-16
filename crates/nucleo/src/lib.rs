@@ -90,6 +90,7 @@ pub mod misiones;
 pub mod participacion;
 pub mod recompensas;
 pub mod recurrentes;
+pub mod social;
 mod generadores;
 pub mod memoria;
 mod nucleo;

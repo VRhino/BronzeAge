@@ -856,4 +856,18 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mision.unicas_cambia_de_dueno` | `MISION_UNICAS_CAMBIA_DE_DUENO` | `fijar_misiones_unicas`: una misión existente cambia de dueño (héroe, plaza o Facción). |
 | `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón: no es una plaza ni una Facción que exista. |
 | `tablon.eleccion_invalida` | `TABLON_ELECCION_INVALIDA` | Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración. |
+
+### Amigos y bloqueados (Grupos_Y_Chat §3)
+
+| Código | Constante | Qué dice |
+|---|---|---|
+| `social.heroe_desconocido` | `SOCIAL_HEROE_DESCONOCIDO` | No hay ningún héroe con ese nombre. |
+| `social.es_bot` | `SOCIAL_ES_BOT` | Quien da la orden o a quien va dirigida es un bot (o no es el héroe de un jugador): los bots no hacen amigos ni bloquean. |
+| `social.uno_mismo` | `SOCIAL_UNO_MISMO` | La orden apunta al propio héroe. |
+| `social.ya_amigos` | `SOCIAL_YA_AMIGOS` | Ya sois amigos. |
+| `social.bloqueado` | `SOCIAL_BLOQUEADO` | Le tienes bloqueado: desbloquéalo antes de pedirle amistad. |
+| `social.tope_amigos` | `SOCIAL_TOPE_AMIGOS` | Uno de los dos tiene ya los amigos que permite `SOCIAL.maxAmigos`. |
+| `social.tope_bloqueados` | `SOCIAL_TOPE_BLOQUEADOS` | Ya tienes los bloqueados que permite `SOCIAL.maxBloqueados`. |
+| `social.tope_solicitudes` | `SOCIAL_TOPE_SOLICITUDES` | Ya tienes las solicitudes de amistad enviadas que permite `SOCIAL.maxSolicitudes`. |
+| `social.sin_solicitud` | `SOCIAL_SIN_SOLICITUD` | Ese héroe no te ha pedido amistad. |
 <!-- /rechazos -->

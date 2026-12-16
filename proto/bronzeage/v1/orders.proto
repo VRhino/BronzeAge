@@ -110,6 +110,33 @@ message OrdenCelebrarFiesta {
   string fiesta = 2;  // banquete | festival | juegos
 }
 
+// Amigos y bloqueados (Grupos_Y_Chat §3). Las da el héroe de la cuenta, esté o no en el mundo. Rechazos: `social.heroe_desconocido`, `social.es_bot`, `social.uno_mismo`, `social.ya_amigos`, `social.bloqueado`,
+// `social.tope_amigos`, `social.tope_bloqueados`, `social.tope_solicitudes`, `social.sin_solicitud`.
+// Pide amistad al héroe de ese nombre. Si él ya te la había pedido, queda hecha. Si te tiene bloqueado se acepta igual y no le llega.
+message OrdenPedirAmistad {
+  string nombre = 1;
+}
+
+// Acepta (`si`) o rechaza la solicitud que te mandó `heroe_id`.
+message OrdenResponderAmistad {
+  string heroe_id = 1;
+  bool si = 2;
+}
+
+// Deshace la amistad con `heroe_id` y retira la solicitud que le hubieras mandado.
+message OrdenQuitarAmistad {
+  string heroe_id = 1;
+}
+
+// Bloquea al héroe de ese nombre: rompe la amistad y quita las solicitudes entre los dos.
+message OrdenBloquear {
+  string nombre = 1;
+}
+
+message OrdenDesbloquear {
+  string heroe_id = 1;
+}
+
 message OrdenAnadirEdificioManualmente {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -1776,6 +1803,11 @@ message Orden {
     OrdenRetirarTrueque retirar_trueque = 255;
     OrdenRecuperarEstructura recuperar_estructura = 256;
     OrdenCelebrarFiesta celebrar_fiesta = 257;
+    OrdenPedirAmistad pedir_amistad = 265;
+    OrdenResponderAmistad responder_amistad = 266;
+    OrdenQuitarAmistad quitar_amistad = 267;
+    OrdenBloquear bloquear = 268;
+    OrdenDesbloquear desbloquear = 269;
   }
   reserved 146;
   reserved "aparcar_caravana";

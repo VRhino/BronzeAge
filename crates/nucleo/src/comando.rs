@@ -467,6 +467,17 @@ pub enum Comando {
     VaciarCarro { heroe: u64 },
     /// Vuelve al instante dentro de su residencia (plaza o campamento de mercenarios) con su columna personal, sin ir a la puerta (Movimiento_Ejercitos, volver a la base).
     VolverABase { heroe: u64 },
+    // ── Amigos y bloqueados (Grupos_Y_Chat §3; códigos extendidos 73 a 77; órdenes 265 a 269 del contrato). `heroe` es el de la cuenta que da la orden. ──
+    /// Pide amistad al héroe de nombre `nombre`, esté o no en el mundo. Si él ya te la había pedido, queda hecha. Si te tiene bloqueado, se acepta igual y no llega (no se revela el bloqueo).
+    PedirAmistad { heroe: u64, nombre: String },
+    /// Acepta (`si`) o rechaza la solicitud de amistad que `de` te mandó.
+    ResponderAmistad { heroe: u64, de: u64, si: bool },
+    /// Deshace la amistad con `otro` y retira la solicitud que le hubieras mandado.
+    QuitarAmistad { heroe: u64, otro: u64 },
+    /// Bloquea al héroe de nombre `nombre`: rompe la amistad y quita las solicitudes entre los dos.
+    Bloquear { heroe: u64, nombre: String },
+    /// Quita el bloqueo a `otro`.
+    Desbloquear { heroe: u64, otro: u64 },
     // ── Entrar en un pueblo extractor o en una avanzada (2026-10-22). ──
     /// Entra en un pueblo extractor, a su puerta y activo, si el acceso de su plaza madre se lo permite, con todo lo suyo (solo, o el ejército entero desarmándose; solo
     /// su Líder). Dentro defiende con la regla de relación. Fuera del mapa, come de sus víveres.
@@ -879,7 +890,13 @@ impl Comando {
             | Comando::FijarMisionesUnicas { .. } => Administracion,
             Comando::RegistrarAsignacion { .. } | Comando::ConfirmarInicio { .. } | Comando::RegistrarTokens { .. } | Comando::RegistrarSalida { .. } | Comando::AplicarResultado { .. } => ServidorDeBatalla,
             Comando::CrearHeroe { .. } => SuCuenta,
-            Comando::Conectarse { .. } | Comando::CancelarConvocatoria { .. } => CuentaDelHeroeAunqueFuera,
+            Comando::Conectarse { .. }
+            | Comando::CancelarConvocatoria { .. }
+            | Comando::PedirAmistad { .. }
+            | Comando::ResponderAmistad { .. }
+            | Comando::QuitarAmistad { .. }
+            | Comando::Bloquear { .. }
+            | Comando::Desbloquear { .. } => CuentaDelHeroeAunqueFuera,
             Comando::ReclutarTropa { .. }
             | Comando::ReclutarEnCampamento { .. }
             | Comando::GuardarLoadout { .. }
@@ -1504,6 +1521,8 @@ impl Comando {
                 i.heroes.push(*heroe);
                 i.asentamientos.push(*asentamiento);
             }
+            // Las órdenes de amigos y bloqueados no son sobre una batalla ni sobre el mapa: ningún héroe lleva su candado.
+            Comando::PedirAmistad { .. } | Comando::ResponderAmistad { .. } | Comando::QuitarAmistad { .. } | Comando::Bloquear { .. } | Comando::Desbloquear { .. } => {}
             Comando::CrearEjercito { .. }
             | Comando::Reloj(_)
             | Comando::FijarCatalogoMisiones { .. }
@@ -2586,6 +2605,37 @@ impl Peticion {
                 w.u8(20);
                 w.u64(*heroe);
             }
+            Comando::PedirAmistad { heroe, nombre } => {
+                w.u8(EXTENDIDO);
+                w.u8(73);
+                w.u64(*heroe);
+                w.texto(nombre);
+            }
+            Comando::ResponderAmistad { heroe, de, si } => {
+                w.u8(EXTENDIDO);
+                w.u8(74);
+                w.u64(*heroe);
+                w.u64(*de);
+                w.bool(*si);
+            }
+            Comando::QuitarAmistad { heroe, otro } => {
+                w.u8(EXTENDIDO);
+                w.u8(75);
+                w.u64(*heroe);
+                w.u64(*otro);
+            }
+            Comando::Bloquear { heroe, nombre } => {
+                w.u8(EXTENDIDO);
+                w.u8(76);
+                w.u64(*heroe);
+                w.texto(nombre);
+            }
+            Comando::Desbloquear { heroe, otro } => {
+                w.u8(EXTENDIDO);
+                w.u8(77);
+                w.u64(*heroe);
+                w.u64(*otro);
+            }
             Comando::AbrirAlijo { heroe, alijo } => {
                 w.u8(174);
                 w.u64(*heroe);
@@ -3519,6 +3569,11 @@ impl Peticion {
                 62 => Comando::TerminarCaravana { caravana: r.u64()? },
                 63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
                 64 => Comando::RecuperarEstructura { heroe: r.u64()?, objetivo: objetivo_de_ataque_leer(&mut r)? },
+                73 => Comando::PedirAmistad { heroe: r.u64()?, nombre: r.texto()? },
+                74 => Comando::ResponderAmistad { heroe: r.u64()?, de: r.u64()?, si: r.bool()? },
+                75 => Comando::QuitarAmistad { heroe: r.u64()?, otro: r.u64()? },
+                76 => Comando::Bloquear { heroe: r.u64()?, nombre: r.texto()? },
+                77 => Comando::Desbloquear { heroe: r.u64()?, otro: r.u64()? },
                 65 => Comando::CelebrarFiesta { asentamiento: r.u64()?, fiesta: *Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
@@ -4542,6 +4597,25 @@ pub mod rechazos {
     pub const TABLON_DESCONOCIDO: &str = "tablon.desconocido";
     /// Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración.
     pub const TABLON_ELECCION_INVALIDA: &str = "tablon.eleccion_invalida";
+    // Amigos y bloqueados (Grupos_Y_Chat §3).
+    /// No hay ningún héroe con ese nombre.
+    pub const SOCIAL_HEROE_DESCONOCIDO: &str = "social.heroe_desconocido";
+    /// Quien da la orden o a quien va dirigida es un bot (o no es el héroe de un jugador): los bots no hacen amigos ni bloquean.
+    pub const SOCIAL_ES_BOT: &str = "social.es_bot";
+    /// La orden apunta al propio héroe.
+    pub const SOCIAL_UNO_MISMO: &str = "social.uno_mismo";
+    /// Ya sois amigos.
+    pub const SOCIAL_YA_AMIGOS: &str = "social.ya_amigos";
+    /// Le tienes bloqueado: desbloquéalo antes de pedirle amistad.
+    pub const SOCIAL_BLOQUEADO: &str = "social.bloqueado";
+    /// Uno de los dos tiene ya los amigos que permite `SOCIAL.maxAmigos`.
+    pub const SOCIAL_TOPE_AMIGOS: &str = "social.tope_amigos";
+    /// Ya tienes los bloqueados que permite `SOCIAL.maxBloqueados`.
+    pub const SOCIAL_TOPE_BLOQUEADOS: &str = "social.tope_bloqueados";
+    /// Ya tienes las solicitudes de amistad enviadas que permite `SOCIAL.maxSolicitudes`.
+    pub const SOCIAL_TOPE_SOLICITUDES: &str = "social.tope_solicitudes";
+    /// Ese héroe no te ha pedido amistad.
+    pub const SOCIAL_SIN_SOLICITUD: &str = "social.sin_solicitud";
 }
 
 /// Lo que un rechazo cuenta además de su código, para que el cliente decida con ello (`RechazoOrden.detalle`).
@@ -4955,6 +5029,11 @@ mod pruebas {
             Comando::FijarRelacion { a: 3, b: 2, relacion: None },
             Comando::VaciarCarro { heroe: 2 },
             Comando::VolverABase { heroe: 2 },
+            Comando::PedirAmistad { heroe: 2, nombre: "Arkanthos".into() },
+            Comando::ResponderAmistad { heroe: 2, de: 9, si: true },
+            Comando::QuitarAmistad { heroe: 2, otro: 9 },
+            Comando::Bloquear { heroe: 2, nombre: "Arkanthos".into() },
+            Comando::Desbloquear { heroe: 2, otro: 9 },
             Comando::EntrarEnPueblo { pueblo: 6, heroe: 2 },
             Comando::SalirDePueblo { pueblo: 6, heroe: 2 },
             Comando::EntrarEnAvanzada { avanzada: 7, heroe: 2 },

@@ -106,6 +106,7 @@ pub use participacion::Miembro;
 
 mod recompensas;
 mod recurrentes;
+mod social;
 mod tecnologias;
 mod titulos;
 mod levantamiento;
@@ -1242,6 +1243,11 @@ impl Nucleo {
                     Err(r) => return r,
                 }
             }
+            Comando::PedirAmistad { .. } | Comando::ResponderAmistad { .. } | Comando::QuitarAmistad { .. } | Comando::Bloquear { .. } | Comando::Desbloquear { .. } => match self.ejecutar_social(p) {
+                Ok(true) => {}
+                Ok(false) => return sin_cambios(),
+                Err(r) => return r,
+            },
             Comando::AbrirAlijo { .. } => match self.ejecutar_alijo(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

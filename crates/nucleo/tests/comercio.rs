@@ -1698,7 +1698,9 @@ fn la_huella_de_las_reglas_incluye_los_bloques_de_comercio_militares_combate_y_p
     let con_participacion = con_misiones.clone() + &asentamiento::datos::texto_de_parametros_de(nucleo::participacion::DOC_PARTICIPACION);
     let con_recurrentes = con_participacion + &asentamiento::datos::texto_de_parametros_de(nucleo::recurrentes::DOC_RECURRENTES);
     let con_contratos = con_recurrentes.clone() + &mercenarios::datos::texto_de_parametros();
-    assert_eq!(r.economia.huella(), nucleo::hex(&Sha256::digest(con_contratos).into()));
+    let con_social = con_contratos.clone() + &asentamiento::datos::texto_de_parametros_de(nucleo::social::DOC_SOCIAL);
+    assert_eq!(r.economia.huella(), nucleo::hex(&Sha256::digest(con_social).into()));
+    assert_ne!(r.economia.huella(), nucleo::hex(&Sha256::digest(con_contratos).into()), "los topes de amigos y bloqueados entran en la huella");
     assert_ne!(r.economia.huella(), nucleo::hex(&Sha256::digest(con_recurrentes).into()), "los contratos de mercenarios entran en la huella");
     assert_ne!(r.economia.huella(), nucleo::hex(&Sha256::digest(con_misiones.clone()).into()), "los puntos de participación entran en la huella");
     assert_ne!(r.economia.huella(), nucleo::hex(&Sha256::digest(con_politica).into()), "el catálogo de misiones entra en la huella");
