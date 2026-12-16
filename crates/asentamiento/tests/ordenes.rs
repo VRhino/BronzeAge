@@ -906,7 +906,10 @@ fn el_tesoro_pide_plaza_2_es_unico_y_guarda_oro_con_una_parte_que_no_se_roba() {
     // Robable: lo guardado menos lo protegido, nunca negativo.
     a.almacen.poner(Recurso::Oro, 1_000_000);
     assert_eq!(a.oro_robable(&r), 0);
-    // Nivel 2 (6 h, plaza 3) y nivel 3 (24 h, plaza 4): la mejora suma el delta.
+    // Nivel 2 (6 h, plaza 3) y nivel 3 (24 h, plaza 4): la mejora suma el delta. Las mejoras piden además bronce, hierro y oro.
+    for (rec, n) in [(Recurso::Piedra, 10_000_000), (Recurso::LingoteBronce, 500_000), (Recurso::LingoteHierro, 200_000), (Recurso::Oro, 5_000_000)] {
+        a.almacen.poner(rec, n);
+    }
     for (plaza, nivel, desde, horas, capacidad, protegido) in [(3, 2, 60, 6, 60_000_000, 12_000_000), (4, 3, 420, 24, 150_000_000, 45_000_000)] {
         (a.nivel, a.medidor.nivel_actual) = (plaza, plaza);
         a.mejorar_ahora(desde * minuto, &r, &mut x, tesoro, &mut vec![]).unwrap();

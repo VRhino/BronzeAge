@@ -635,7 +635,7 @@ La cobertura de cada bien del último minuto viaja al cliente en `Poblacion.cest
 
 ### 9.4 El oro de la plaza: Tesoro, minas y gastos (2026-12-16, decisión del autor)
 
-El **Tesoro** es un edificio **único** que se pide desde la plaza 2 (obra de una hora) y tiene tres niveles (las mejoras, de 6 y 24 h). Los tres suben dos cosas: la **capacidad de oro** del almacén (`capacidadOro`, que **se suma** a la capacidad base del almacén, como el Granero con el trigo: con el Tesoro 1 caben 20.800 de oro, no 20.000) y el **oro protegido** (`oroProtegido`, una cantidad fija por nivel): lo protegido no se puede saquear ([`Combate.md`](Combate.md) §8.1); solo el resto (`oro_robable`) sí. Un Tesoro en obra, en cola o dañado **ni guarda, ni protege, ni paga mantenimiento**. La proyección lo enseña en `Asentamiento.oro_protegido` (campo 90). Las cifras, en el catálogo (§14.1).
+El **Tesoro** es un edificio **único** que se pide desde la plaza 2 (obra de una hora) y tiene tres niveles (las mejoras, de 6 y 24 h). Los tres suben dos cosas: la **capacidad de oro** del almacén (`capacidadOro`, que **se suma** a la capacidad base del almacén, como el Granero con el trigo: con el Tesoro 1 caben 20.800 de oro, no 20.000) y el **oro protegido** (`oroProtegido`, una cantidad fija por nivel): lo protegido no se puede saquear ([`Combate.md`](Combate.md) §8.1); solo el resto (`oro_robable`) sí. Un Tesoro en obra, en cola o dañado **ni guarda, ni protege, ni paga mantenimiento**. La proyección lo enseña en `Asentamiento.oro_protegido` (campo 90). Construirlo es barato (madera y piedra); sus **mejoras** piden además lingotes de bronce y oro, y la del nivel 3 también lingotes de hierro (decisión del autor del 2026-12-16, tras la implantación: las primeras cifras eran demasiado baratas). Las cifras, en el catálogo (§14.1).
 
 El oro entra por los **impuestos** (§9.3), el comercio ([`Comercio_Caravanas.md`](Comercio_Caravanas.md) §3.5) y, desde el 2026-12-16, la **mina de oro** (§5.2); y sale por el **mantenimiento en oro de los edificios** (§10.1), el **sueldo de la guarnición** ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §7), el reclutamiento por bandas, el coste de las **murallas** ([`Murallas.md`](Murallas.md), que cobra oro por celda). Tras un saqueo que se llevó oro, el Tesoro no se vuelve a saquear durante `OCUPACION.tesoroSinSaqueoMinutos` (`Asentamiento.tesoro_sin_saqueo_hasta_ms`, campo 91).
 
@@ -1690,8 +1690,10 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "2": {
         "requisitoNivelAsentamiento": 3,
         "costoMejora": {
-          "madera": 150,
-          "piedra": 100
+          "madera": 800,
+          "piedra": 1200,
+          "lingoteBronce": 80,
+          "oro": 300
         },
         "obraMinutos": 360,
         "trabajadoresRequeridos": 0,
@@ -1702,8 +1704,11 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "3": {
         "requisitoNivelAsentamiento": 4,
         "costoMejora": {
-          "madera": 450,
-          "piedra": 200
+          "madera": 2500,
+          "piedra": 5000,
+          "lingoteBronce": 300,
+          "lingoteHierro": 120,
+          "oro": 2000
         },
         "obraMinutos": 1440,
         "trabajadoresRequeridos": 0,
