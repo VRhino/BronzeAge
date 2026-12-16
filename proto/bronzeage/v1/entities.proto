@@ -1514,7 +1514,8 @@ message CampamentoMercenarios {
   map<string, uint32> contadores_mercado = 14;
   // El campamento visto desde dentro (4H T3c):
   repeated string presentes_ids = 15;    // los héroes que están dentro ahora: residentes y visitantes
-  repeated string prestamos_ids = 16;    // las escuadras (`esc-N`) que este campamento tiene prestadas, estén donde estén
+  reserved 16;                           // antes `prestamos_ids`: desde el 2026-12-16 no hay tropa prestada por un campamento
+  reserved "prestamos_ids";
   repeated string tropas_ofrecidas = 17; // las tropas que se pueden reclutar (su edificio militar, su nivel y las tecnologías desbloqueadas)
   Cantidades cupo_diario = 18;           // el tope diario por bien con cupo (lo comprado hoy de cada héroe está en `Heroe.cupo_campamento`)
   // La planta (paridad P7, `layoutCampamento`): presentación pura, siempre la misma para el mismo campamento. Las piezas van como los `Edificio` de una plaza

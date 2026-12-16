@@ -176,8 +176,7 @@ pub fn planear_desalojo(afectados: &[Afectado], residencia_nueva: Residencia) ->
         .collect()
 }
 
-/// Aplica el desalojo a un héroe residente: pasa a residir donde dice el plan y **el resto de su campamento** (guarnición incluida: tropa
-/// prestada que ya no puede seguir donde está, Doc 5.15.2b) queda a 0 y se va con él, suyo, con su nivel y su experiencia. Lo que llevaba fuera
+/// Aplica el desalojo a un héroe residente: pasa a residir donde dice el plan y **el resto de su campamento** (guarnición incluida, Doc 5.15.2b) queda a 0 y se va con él, suyo, con su nivel y su experiencia. Lo que llevaba fuera
 /// (en su columna o de escolta) no se toca, ni las escuadras con las que sale a la calle (`Salida::ColumnaNueva` o `Salida::ALaColumna`): esas las mueve el núcleo.
 pub fn aplicar_desalojo(heroe: &mut Heroe, d: &Desalojo) {
     let Some(residencia) = d.residencia else { return };

@@ -3602,10 +3602,10 @@ pub mod rechazos {
     pub const MOLINO_NO_ES_MOLINO: &str = "molino.no_es_molino";
     /// El molino ya tiene su buey.
     pub const MOLINO_YA_TIENE_BUEY: &str = "molino.ya_tiene_buey";
-    // La receta de la bodega y de la prensa (2026-11-09).
-    /// El edificio no elige receta: solo la bodega y la prensa trabajan una sola a la vez.
+    // La receta de un taller con varias recetas (bodega y prensa, 2026-11-09; armería, fundición, curtiduría y gran fundición).
+    /// El edificio no elige receta: solo los talleres con varias recetas trabajan una sola a la vez.
     pub const RECETA_NO_SE_ELIGE: &str = "receta.no_se_elige";
-    /// Ese insumo no es de ninguna receta del edificio.
+    /// Ese recurso no es el de ninguna receta del edificio.
     pub const RECETA_DESCONOCIDA: &str = "receta.desconocida";
     /// La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`).
     pub const RECETA_TOPE_POR_PLAZA: &str = "receta.tope_por_plaza";

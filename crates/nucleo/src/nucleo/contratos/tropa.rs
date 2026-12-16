@@ -89,7 +89,7 @@ impl Nucleo {
         nuevas
     }
 
-    /// Deja completas, gratis, todas las escuadras propias de `mercenario` es lo que recibe al firmarse o renovarse su contrato y, el otro paso, al volver
+    /// Deja completas, gratis, todas las escuadras propias de `mercenario`: es lo que recibe al firmarse o renovarse su contrato y, el otro paso, al volver
     /// a su campamento base (Mercenarios_Por_Contrato §8.3). La que está en una batalla se queda como está: sumarle soldados los perdería (`escuadra_libre_de_batalla`).
     pub(super) fn reponer_tropa(&mut self, t: Instante, mercenario: u64) {
         let completas = self.estado.reglas.economia.militar.clone();

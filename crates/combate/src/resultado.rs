@@ -98,8 +98,7 @@ pub struct EfectoEscuadra {
     /// `cantidad = supervivientesAlCierre`.
     pub cantidad: i64,
     /// Si gana la experiencia de Unity: `Some(gana su bando)` para las que entraron (las de los héroes que participaron y las sin héroe: guarniciones,
-    /// escolta, guarnición de serie de un pueblo o una avanzada); `None` para las de un héroe que no participó. La tropa prestada no gana: lo decide
-    /// `Escuadra::con_experiencia`.
+    /// escolta, guarnición de serie de un pueblo o una avanzada); `None` para las de un héroe que no participó.
     pub victoria: Option<bool>,
 }
 

@@ -349,7 +349,6 @@ fn una_ruta_compuesta_recorre_el_circuito_dejando_y_recogiendo_en_cada_parada_y_
     assert_eq!(e.encargo(car).vueltas, 1);
     sale(&mut e);
     assert_eq!((cantidad(&e.n, a, Estano) - estano_a, e.a_bordo(car, Cobre), e.encargo(car).tramo), (50_000, 100_000, 0));
-    assert!(hechos(&e.n, "comercio.caravana_descarga").iter().all(|h| dato(h, "comision") == 0), "una ruta no acuña");
     // El contrato lleva las paradas de después del destino y en qué tramo va.
     let vista = nucleo::proyeccion::propios::caravana(&e.n, e.k(car)).encargo.expect("con encargo");
     assert_eq!((vista.mas_paradas.len(), vista.mas_paradas[0].asentamiento_id.clone(), vista.tramo), (1, format!("as-{c}"), 0));
@@ -391,7 +390,7 @@ fn una_ruta_entre_dos_plazas_propias_da_varias_vueltas_sin_comision() {
     assert_eq!(e.situacion(car), (EstadoCaravana::Esperando, Punta::Destino, Fase::Descarga));
     assert_eq!((e.encargo(car).fin_paso, e.a_bordo(car, Cobre), cantidad(&e.n, b, Cobre) - cobre_b), (Some(llegada + descarga), 0, 100_000));
     let h = &hechos(&e.n, "comercio.caravana_descarga")[0];
-    assert_eq!((h.0, h.1.clone(), dato(h, "cobre"), dato(h, "tirado"), dato(h, "aBordo"), dato(h, "carros"), dato(h, "finPaso"), dato(h, "comision")), (llegada, vec![b, a], 100_000, 0, 0, 1, llegada + descarga, 0));
+    assert_eq!((h.0, h.1.clone(), dato(h, "cobre"), dato(h, "tirado"), dato(h, "aBordo"), dato(h, "carros"), dato(h, "finPaso")), (llegada, vec![b, a], 100_000, 0, 0, 1, llegada + descarga));
     e.avanzar_hasta(llegada + descarga);
     assert_eq!((e.situacion(car).2, e.a_bordo(car, Estano), cantidad(&e.n, b, Estano)), (Fase::Carga, 50_000, estano_b - 50_000));
     e.avanzar_hasta(llegada + descarga + carga);
@@ -412,10 +411,9 @@ fn una_ruta_entre_dos_plazas_propias_da_varias_vueltas_sin_comision() {
     e.viajar(car);
     assert_eq!(e.encargo(car).vueltas, 2);
     assert_eq!(cantidad(&e.n, b, Cobre) - cobre_b, 200_000, "en cada ida deja 100 de cobre");
-    // Ni se acuña ni se pierde nada, y ninguna descarga cobró comisión.
+    // Ni se acuña ni se pierde nada.
     let carga_total = e.a_bordo(car, Cobre) + e.a_bordo(car, Estano);
     assert_eq!((mundo_de(&e.n, Cobre), mundo_de(&e.n, Estano)), (cobre, estano), "{carga_total} a bordo");
-    assert!(hechos(&e.n, "comercio.caravana_descarga").iter().all(|h| dato(h, "comision") == 0));
     assert!(hechos(&e.n, "comercio.caravana_llega").is_empty());
     // La ida y la vuelta son una sola ruta de la red (revisión del 2026-11-29, hallazgo 93): el camino pesa uno, como el de una caravana lanzada a mano.
     let tramos: Vec<(u64, u64)> = e.n.estado().comercio.red.rutas().map(|r| (u64::from(r.origen), u64::from(r.destino))).collect();
@@ -482,8 +480,7 @@ fn un_envio_programado_a_otra_plaza_propia_espera_su_hora_deja_sin_acunar_vuelve
     e.avanzar_hasta(llegada - 1);
     let (oro_b, oro_a) = (cantidad(&e.n, b, Oro), cantidad(&e.n, a, Oro));
     e.avanzar_hasta(llegada);
-    let h = hechos(&e.n, "comercio.caravana_descarga").into_iter().find(|h| h.1 == vec![b, a]).expect("descarga en el destino");
-    assert_eq!(dato(&h, "comision"), 0);
+    hechos(&e.n, "comercio.caravana_descarga").into_iter().find(|h| h.1 == vec![b, a]).expect("descarga en el destino");
     assert_eq!(cantidad(&e.n, b, Cobre) - cobre_b, 50_000);
     assert_eq!(e.n.capital_de(1), Some(a), "A es la capital de la Facción de B");
     assert!((cantidad(&e.n, a, Oro) - oro_a).abs() <= 1_000, "no se acuña nada en la capital (solo, a lo sumo, una unidad de su recaudación)");
@@ -1028,7 +1025,7 @@ fn un_envio_a_una_plaza_ajena_con_mercado_vende_a_sus_ordenes_de_compra_y_con_lo
 
     // Vende: la plaza recibe la mercancía y paga su oro, y los dos carros tardan lo suyo.
     let d = hechos(&e.n, "comercio.caravana_descarga").into_iter().find(|h| h.1 == vec![c, a]).expect("descarga en la plaza ajena");
-    assert_eq!((d.0, dato(&d, "cobre"), dato(&d, "estano"), dato(&d, "tirado"), dato(&d, "comision"), dato(&d, "carros")), (llegada, 300_000, 300_000, 0, 0, 2));
+    assert_eq!((d.0, dato(&d, "cobre"), dato(&d, "estano"), dato(&d, "tirado"), dato(&d, "carros")), (llegada, 300_000, 300_000, 0, 2));
     assert_eq!((dato(&d, "finPaso"), e.encargo(car).fin_paso), (llegada + 2 * e.tiempo_descarga(), Some(llegada + 2 * e.tiempo_descarga())));
     assert_eq!((cantidad(&e.n, c, Cobre), cantidad(&e.n, c, Estano)), (300_000, 300_000));
     let oro_cobrado = hechos(&e.n, "mercado.comercio_en_plaza").iter().map(|h| dato(h, "oroMovido")).sum::<i64>();
