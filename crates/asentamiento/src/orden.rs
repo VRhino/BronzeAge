@@ -7,7 +7,6 @@ use crate::datos::{mil, num, por, ppm, Reglas, UNO};
 use crate::poblacion::{EstadoAlimentario, Poblacion};
 use crate::recurso::Recurso;
 use crate::politicas::Politicas;
-use crate::recurso::Recurso;
 use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
 
