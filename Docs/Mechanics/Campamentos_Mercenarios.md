@@ -1,6 +1,6 @@
 # Campamentos de mercenarios
 
-> **Reescrito el 2026-10-13** para el mundo reactivo: sin tick, la retirada de la tropa prestada ocurre al cambiar la residencia (Doc 5.15.2b: la tropa prestada vuelve sin viaje al campamento de su héroe). Los campamentos están a 600 unos de otros (Doc 1.9c). El «cómo funcionaba» está en `typescript-final:Docs/Mechanics/Campamentos_Mercenarios.md`.
+> **Reescrito el 2026-10-13** para el mundo reactivo: sin tick, la retirada de la tropa prestada ocurría al cambiar la residencia (Doc 5.15.2b); desde el 2026-12-16 esa tropa ya no existe (§6). Los campamentos están a 600 unos de otros (Doc 1.9c). El «cómo funcionaba» está en `typescript-final:Docs/Mechanics/Campamentos_Mercenarios.md`.
 
 > **Equilibrio del arranque (2026-12-16, decisión del autor; equilibrio del arranque y la progresión).** Se quita el **préstamo de tropa** (órdenes `PedirPrestamo` 52 y `ReponerPrestamo` 53 retiradas, sin hechos `mercenarios.prestamo*` ni escuadra «prestada»): el héroe **nace con sus tres levas** y las repone aquí reclutando (§6). Los **reclutas** suben a **30 por hora** y el tope suma **30 por héroe residente** (§4). El campamento recluta ahora las tres **levas** (leñadores, granjeros y mineros) a **1 de oro por soldado**, sin recargo, reputación ni descuento (§5.2), y el precio del resto sale de la **banda** de la tropa (`RECLUTAMIENTO_ORO_POR_BANDA`). Vende además los **cinco materiales raros** a 50 de oro con cupo diario (`Comercio_Caravanas.md` §9). Pide **partida nueva**.
 
