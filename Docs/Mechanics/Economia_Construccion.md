@@ -870,7 +870,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 40
     },
     "tiempoConstruccionMinutos": 20,
-    "produccionBaseOro": 10,
+    "produccionBaseOro": 3,
     "trabajadoresRequeridos": 6
   },
   "minaCobre": {
@@ -1609,6 +1609,46 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       }
     }
   },
+  "tesoro": {
+    "costo": {
+      "madera": 150,
+      "piedra": 50
+    },
+    "tiempoConstruccionMinutos": 60,
+    "requisitoNivelAsentamientoConstruccion": 2,
+    "niveles": {
+      "1": {
+        "trabajadoresRequeridos": 0,
+        "recetas": [],
+        "capacidadOro": 20000,
+        "oroProtegido": 2000
+      },
+      "2": {
+        "requisitoNivelAsentamiento": 3,
+        "costoMejora": {
+          "madera": 150,
+          "piedra": 100
+        },
+        "obraMinutos": 360,
+        "trabajadoresRequeridos": 0,
+        "recetas": [],
+        "capacidadOro": 60000,
+        "oroProtegido": 12000
+      },
+      "3": {
+        "requisitoNivelAsentamiento": 4,
+        "costoMejora": {
+          "madera": 450,
+          "piedra": 200
+        },
+        "obraMinutos": 1440,
+        "trabajadoresRequeridos": 0,
+        "recetas": [],
+        "capacidadOro": 150000,
+        "oroProtegido": 45000
+      }
+    }
+  },
   "albergueCaravanas": {
     "costo": {
       "madera": 80
@@ -1961,6 +2001,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "salaConsejo",
   "taberna",
   "mercado",
+  "tesoro",
   "albergueCaravanas",
   "granFundicion",
   "maravilla"
@@ -1983,7 +2024,8 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "albergueCaravanas",
   "granja",
   "granero",
-  "taberna"
+  "taberna",
+  "tesoro"
 ]
 ```
 <!-- /parametros -->
@@ -2175,6 +2217,11 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "piedraBase": 3,
   "nivelParaOro": 3,
   "oroBase": 2,
+  "oroFijoPorNivel": {
+    "palacio": [5, 10, 20],
+    "salaConsejo": [10],
+    "tesoro": [2, 5, 10]
+  },
   "edificiosReferencia": 50,
   "pesoVivienda": 0.5,
   "pesoPiezaGratuita": 0.5,

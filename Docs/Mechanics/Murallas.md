@@ -272,15 +272,18 @@ Eventos de la obra: `construccion.recinto_completado` y `construccion.recinto_me
   "tarifaPorCelda": {
     "1": {
       "madera": 20,
-      "piedra": 2
+      "piedra": 2,
+      "oro": 4
     },
     "2": {
       "madera": 25,
-      "piedra": 27
+      "piedra": 27,
+      "oro": 20
     },
     "3": {
       "madera": 35,
-      "piedra": 47
+      "piedra": 47,
+      "oro": 60
     }
   },
   "upkeepPorCelda": {

@@ -564,7 +564,7 @@ mod pruebas {
         assert_eq!((m.nivel_maximo, m.franja_de_ronda, m.arrabal_minimo, m.factor_puerta, m.factor_torre), (3, 1, 6, 4, 3));
         assert_eq!((m.puertas_maximas, m.puertas_normales, m.ancho_maximo_puerta, m.desplazamiento_maximo_puerta), (4, [2, 3], 2, 3));
         assert_eq!((m.nivel_de_plaza, m.paso_torres, m.minutos_por_celda, m.bono_defensa), ([2, 3, 4], [0, 8, 5], [15, 30, 60], [1_300_000, 1_800_000, 2_500_000]));
-        assert_eq!(m.tarifa_por_celda[0], vec![(Recurso::Madera, 20_000), (Recurso::Piedra, 2_000)]);
+        assert_eq!(m.tarifa_por_celda[0], vec![(Recurso::Madera, 20_000), (Recurso::Piedra, 2_000), (Recurso::Oro, 4_000)]);
         assert_eq!(m.upkeep_por_celda[2], vec![(Recurso::Piedra, 40)]);
         assert_eq!(m.parametros_de_trazo(), ParametrosMuralla::default());
     }
@@ -573,11 +573,11 @@ mod pruebas {
     fn el_coste_es_la_tarifa_acumulada_y_mejorar_cuesta_la_diferencia() {
         let m = reglas().muralla;
         let total = |c: &Costo| c.iter().map(|&(_, n)| n).sum::<i64>();
-        // Una celda llana construida directamente: 22, 52 y 82 en total (Q4).
-        assert_eq!([1, 2, 3].map(|n| total(&m.coste_de_celda(ClaseCelda::Muro, n))), [22_000, 52_000, 82_000]);
-        // Mejorar cuesta la diferencia con el nivel anterior: 1→2 son 5 de madera y 25 de piedra; 2→3, 10 y 20.
-        assert_eq!(m.coste_de_mejora_de_celda(ClaseCelda::Muro, 2), vec![(Recurso::Madera, 5_000), (Recurso::Piedra, 25_000)]);
-        assert_eq!(m.coste_de_mejora_de_celda(ClaseCelda::Muro, 3), vec![(Recurso::Madera, 10_000), (Recurso::Piedra, 20_000)]);
+        // Una celda llana construida directamente: 26, 72 y 142 en total, con el oro de 4, 20 y 60 (Q4).
+        assert_eq!([1, 2, 3].map(|n| total(&m.coste_de_celda(ClaseCelda::Muro, n))), [26_000, 72_000, 142_000]);
+        // Mejorar cuesta la diferencia con el nivel anterior: 1→2 son 5 de madera, 25 de piedra y 16 de oro; 2→3, 10, 20 y 40.
+        assert_eq!(m.coste_de_mejora_de_celda(ClaseCelda::Muro, 2), vec![(Recurso::Madera, 5_000), (Recurso::Piedra, 25_000), (Recurso::Oro, 16_000)]);
+        assert_eq!(m.coste_de_mejora_de_celda(ClaseCelda::Muro, 3), vec![(Recurso::Madera, 10_000), (Recurso::Piedra, 20_000), (Recurso::Oro, 40_000)]);
         // Y subir nivel a nivel cuesta lo mismo que construir directamente, por clase y por recurso.
         for clase in [ClaseCelda::Muro, ClaseCelda::Puerta, ClaseCelda::Torre] {
             let mut subiendo = m.coste_de_celda(clase, 1);
@@ -589,12 +589,13 @@ mod pruebas {
             assert_eq!(subiendo, m.coste_de_celda(clase, 3), "{clase:?}");
         }
         // Una puerta cuesta ×4 y una torre ×3.
-        assert_eq!(total(&m.coste_de_celda(ClaseCelda::Puerta, 1)), 88_000);
-        assert_eq!(total(&m.coste_de_celda(ClaseCelda::Torre, 3)), 246_000);
+        assert_eq!(total(&m.coste_de_celda(ClaseCelda::Puerta, 1)), 104_000);
+        assert_eq!(m.coste_de_celda(ClaseCelda::Puerta, 1).last(), Some(&(Recurso::Oro, 16_000)), "la puerta de la empalizada, 16 de oro");
+        assert_eq!(total(&m.coste_de_celda(ClaseCelda::Torre, 3)), 426_000);
         // El trazo: Σ por clase (10 celdas de las cuales 2 puertas y 1 torre = 7 + 8 + 3 = 18 unidades).
         let trazo = anillo(10, &[0, 5], 10);
         assert_eq!(trazo.iter().filter(|c| c.clase == ClaseCelda::Torre).count(), 1);
-        assert_eq!(m.coste_de_trazo(&trazo, 2), vec![(Recurso::Madera, 25_000 * 18), (Recurso::Piedra, 27_000 * 18)]);
+        assert_eq!(m.coste_de_trazo(&trazo, 2), vec![(Recurso::Madera, 25_000 * 18), (Recurso::Piedra, 27_000 * 18), (Recurso::Oro, 20_000 * 18)]);
     }
 
     #[test]
@@ -631,11 +632,12 @@ mod pruebas {
         let celdas = anillo(4, &[0], 0);
         a.comprometer_recinto(0, 1, celdas, vec![], 0, &mut vec![]);
         let reserva = [0; N];
-        let madera = a.almacen.cantidad(Recurso::Madera);
-        // La primera celda es la puerta (×4): 80 de madera y 8 de piedra.
+        let (madera, oro) = (a.almacen.cantidad(Recurso::Madera), a.almacen.cantidad(Recurso::Oro));
+        // La primera celda es la puerta (×4): 80 de madera, 8 de piedra y 16 de oro.
         let ev = pasada(&r, &mut a, 0, &reserva);
         assert_eq!(ev, vec![Evento::RecintoCelda { recinto: 1, levantadas: 1, siguiente_en: Some(15 * MIN) }]);
         assert_eq!(madera - a.almacen.cantidad(Recurso::Madera), 80_000);
+        assert_eq!(oro - a.almacen.cantidad(Recurso::Oro), 16_000, "la puerta de la empalizada cobra 16 de oro");
         assert_eq!(a.recintos[0].avance, 0);
         // Antes de la cita no se levanta otra, aunque se pida; en la cita, sí, y el instante de la siguiente cuenta desde el de esta.
         assert!(pasada(&r, &mut a, 15 * MIN - 1, &reserva).is_empty());
@@ -680,6 +682,32 @@ mod pruebas {
         a.almacen.poner(Recurso::Madera, 0);
         assert!(pasada(&r, &mut a, 15 * MIN, &[0; N]).is_empty());
         assert!(a.recintos[0].vence(16 * MIN), "sigue esperando su celda");
+    }
+
+    #[test]
+    fn sin_oro_la_celda_espera_y_con_oro_cobra_4() {
+        let r = reglas();
+        let mut a = plaza(&r, 2);
+        a.comprometer_recinto(0, 1, anillo(3, &[], 0), vec![], 0, &mut vec![]);
+        a.almacen.poner(Recurso::Oro, 3_000);
+        let madera = a.almacen.cantidad(Recurso::Madera);
+        assert!(pasada(&r, &mut a, 0, &[0; N]).is_empty());
+        assert_eq!((a.almacen.cantidad(Recurso::Madera), a.almacen.cantidad(Recurso::Oro), a.recintos[0].avance), (madera, 3_000, -1), "sin los 4 de oro no cobra nada ni avanza");
+        a.almacen.poner(Recurso::Oro, 4_000);
+        assert_eq!(pasada(&r, &mut a, 0, &[0; N]).len(), 1);
+        assert_eq!(a.almacen.cantidad(Recurso::Oro), 0, "la celda de la empalizada cobró 4 de oro");
+    }
+
+    #[test]
+    fn mejorar_de_piedra_a_adarve_cobra_40_de_oro_por_celda() {
+        let r = reglas();
+        let mut a = plaza(&r, 4);
+        a.comprometer_recinto(0, 1, anillo(3, &[], 0), vec![], 0, &mut vec![]);
+        a.recintos[0] = recinto(1, 2, anillo(3, &[], 0), 2, true);
+        a.iniciar_mejora(1, &mut vec![]);
+        let oro = a.almacen.cantidad(Recurso::Oro);
+        assert_eq!(pasada(&r, &mut a, 0, &[0; N]).len(), 1);
+        assert_eq!(oro - a.almacen.cantidad(Recurso::Oro), 40_000);
     }
 
     #[test]

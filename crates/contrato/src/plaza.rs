@@ -90,4 +90,5 @@ cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     levantamiento,
     retomada_hasta_ms,
     empuje_hasta_ms,
+    oro_protegido,
 ]);

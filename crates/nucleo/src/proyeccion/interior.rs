@@ -249,6 +249,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     });
     p.retomada_hasta_ms = eco.retomada_hasta;
     p.empuje_hasta_ms = eco.en_empuje(datos, n.ahora()).then(|| eco.empuje_hasta(datos));
+    p.oro_protegido = eco.oro_protegido(datos);
     let (orden, tramo) = (&eco.orden, eco.estado_orden(datos));
     p.orden_publico = Some(pb::OrdenPublico {
         efectivo: orden.efectivo,

@@ -570,3 +570,16 @@ fn cuando_el_cupo_baja_el_aeda_se_va_y_la_ruina_no_deja_nada_en_la_cola() {
     assert!(e.n.residentes().aedas.is_empty() && e.n.estado().residentes.espera_desde.is_empty() && e.n.estado().residentes_citas.is_empty(), "la ruina se los lleva");
     assert!(e.citas().is_empty() && e.n.residentes_en(plaza) == 0, "nada en la cola");
 }
+
+#[test]
+fn el_tesoro_se_proyecta_con_su_parte_protegida_y_el_palacio_y_el_tesoro_cobran_su_oro_fijo() {
+    let m = con_mundo!();
+    let mut e = con_palacio(m, reglas(|_| {}));
+    let plaza = e.plaza;
+    let ficha = |e: &Escenario| nucleo::proyeccion::interior::asentamiento(&e.n, plaza).unwrap();
+    // Con el Palacio de nivel 1 (5 de oro por minuto) y sin Tesoro: nada protegido; el oro de la plaza de nivel 2 es solo el del Palacio.
+    assert_eq!((ficha(&e).oro_protegido, ficha(&e).mantenimiento.unwrap().por_id.get("oro").copied()), (0, Some(5_000)));
+    e.anadir(Tipo::Tesoro);
+    e.hasta(DIA, "el Tesoro", |n| n.economia(plaza).is_none_or(|x| x.edificios.activos(Tipo::Tesoro) > 0));
+    assert_eq!((ficha(&e).oro_protegido, ficha(&e).mantenimiento.unwrap().por_id.get("oro").copied()), (2_000_000, Some(7_000)), "Palacio 5 + Tesoro 2");
+}

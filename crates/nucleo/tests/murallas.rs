@@ -294,7 +294,7 @@ fn comprometer_es_gratis_congela_el_trazo_ocupa_suelo_y_levanta_la_primera_celda
     let red = red_de(c);
     assert!(p.trazo.celdas.iter().filter(|x| fuera_de_la_red(x, &red)).all(|x| !c.esta_ocupada(x.celda)), "antes de comprometer el suelo del anillo está libre");
     let t0 = e.n.ahora();
-    let antes = [e.almacen(Recurso::Madera), e.almacen(Recurso::Piedra)];
+    let antes = [e.almacen(Recurso::Madera), e.almacen(Recurso::Piedra), e.almacen(Recurso::Oro)];
     e.las_citas_cuadran();
 
     let r = e.comprometer(1);
@@ -309,7 +309,8 @@ fn comprometer_es_gratis_congela_el_trazo_ocupa_suelo_y_levanta_la_primera_celda
     let coste = e.muralla().coste_de_celda(ClaseCelda::Puerta, 1);
     assert_eq!(antes[0] - e.almacen(Recurso::Madera), gasto(&coste, Recurso::Madera));
     assert_eq!(antes[1] - e.almacen(Recurso::Piedra), gasto(&coste, Recurso::Piedra));
-    assert_eq!(gasto(&coste, Recurso::Madera), 80_000);
+    assert_eq!(antes[2] - e.almacen(Recurso::Oro), gasto(&coste, Recurso::Oro));
+    assert_eq!((gasto(&coste, Recurso::Madera), gasto(&coste, Recurso::Oro)), (80_000, 16_000), "la puerta de la empalizada, ×4: 16 de oro");
     // Desde el compromiso las celdas de muro (levantadas o no) ocupan suelo, y la ciudad guarda la proyección.
     let c = e.n.ciudad(a).unwrap();
     assert_eq!(c.recintos(), recintos::proyeccion(e.recintos()));
@@ -739,7 +740,7 @@ fn recuperar_a_mitad_de_obra_de_una_muralla_no_cambia_el_mundo() {
         let admin = |i: &str, c| Peticion::nueva("admin", i, c).de_admin();
         assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
         n.avanzar_hasta(4 * MIN + 55_000);
-        for r in [Recurso::Madera, Recurso::Piedra] {
+        for r in [Recurso::Madera, Recurso::Piedra, Recurso::Oro] {
             n.aplicar_en(4 * MIN + 55_000, admin(&format!("dar-{r:?}"), Comando::DarRecursos { asentamiento: id, recurso: r, cantidad: 60_000_000 }));
         }
         assert!(n.aplicar_en(4 * MIN + 55_000, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 3 })).aceptada());
@@ -797,7 +798,7 @@ fn correr(m: &M, escaso: bool, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> (Resu
     avanzar(&mut n, t);
     n.aplicar_en(t, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 3 }));
     let regalo = if escaso { 800_000 } else { 60_000_000 };
-    for r in [Recurso::Madera, Recurso::Piedra] {
+    for r in [Recurso::Madera, Recurso::Piedra, Recurso::Oro] {
         n.aplicar_en(t, admin(&format!("dar-{r:?}"), Comando::DarRecursos { asentamiento: id, recurso: r, cantidad: regalo }));
     }
     let horas = if escaso { 22 } else { 40 };

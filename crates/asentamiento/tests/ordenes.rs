@@ -819,3 +819,37 @@ fn la_mejora_automatica_se_encola_pagada_en_la_banda_baja_y_deja_un_hueco_de_col
     let granja_b = b.edificios.iter().find(|e| e.tipo == Tipo::Granja).unwrap();
     assert!(!granja_b.mejora_en_cola, "el último hueco de la cola es de los edificios nuevos");
 }
+
+#[test]
+fn el_tesoro_pide_plaza_2_es_unico_y_guarda_oro_con_una_parte_que_no_se_roba() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    let mut x = exterior!(&r, s, w);
+    let (base, minuto) = (a.almacen.capacidad(Recurso::Oro), MS_POR_MINUTO);
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Tesoro, &mut vec![]), Err(ErrorObra::NivelInsuficiente), "plaza 1");
+    // Sin Tesoro todo el oro es robable.
+    a.almacen.poner(Recurso::Oro, 5_000_000);
+    assert_eq!((a.oro_protegido(&r), a.oro_robable(&r)), (0, 5_000_000));
+    (a.nivel, a.medidor.nivel_actual) = (2, 2);
+    let tesoro = a.anadir_manual(0, &r, &mut x, Tipo::Tesoro, &mut vec![]).expect("plaza 2");
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Tesoro, &mut vec![]), Err(ErrorObra::Unico));
+    // En obra no guarda ni protege nada.
+    assert_eq!((a.almacen.capacidad(Recurso::Oro), a.oro_protegido(&r)), (base, 0));
+    // Nivel 1 (1 h): 20.000 de capacidad y 2.000 protegidas.
+    a.cumplir_fines(60 * minuto, &mut x);
+    assert_eq!((a.almacen.capacidad(Recurso::Oro), a.oro_protegido(&r), a.oro_robable(&r)), (base + 20_000_000, 2_000_000, 3_000_000));
+    // Robable: lo guardado menos lo protegido, nunca negativo.
+    a.almacen.poner(Recurso::Oro, 1_000_000);
+    assert_eq!(a.oro_robable(&r), 0);
+    // Nivel 2 (6 h, plaza 3) y nivel 3 (24 h, plaza 4): la mejora suma el delta.
+    for (plaza, nivel, desde, horas, capacidad, protegido) in [(3, 2, 60, 6, 60_000_000, 12_000_000), (4, 3, 420, 24, 150_000_000, 45_000_000)] {
+        (a.nivel, a.medidor.nivel_actual) = (plaza, plaza);
+        a.mejorar_ahora(desde * minuto, &r, &mut x, tesoro, &mut vec![]).unwrap();
+        a.cumplir_fines((desde + horas * 60) * minuto, &mut x);
+        assert_eq!(a.edificio(tesoro).unwrap().nivel_interno, nivel);
+        assert_eq!((a.almacen.capacidad(Recurso::Oro), a.oro_protegido(&r)), (base + capacidad, protegido));
+    }
+    // Lo que hace una conquista al dañarlo: quita su capacidad (y, al no estar activo, ya no protege).
+    a.aplicar_capacidad(&r, Tipo::Tesoro, 3, -1);
+    assert_eq!(a.almacen.capacidad(Recurso::Oro), base);
+}

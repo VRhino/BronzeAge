@@ -457,6 +457,16 @@ impl Asentamiento {
         mantenimiento::coste(&r.mantenimiento, &self.edificios, self.elementos_de_mapa_activos(), self.nivel_actual(), distancia_capital, &recintos::upkeep(&r.muralla, &self.recintos))
     }
 
+    /// La parte del oro que no se puede robar: la de su Tesoro activo según su nivel (0 sin Tesoro; uno dañado ya no está activo).
+    pub fn oro_protegido(&self, r: &Reglas) -> Mil {
+        self.edificios.iter().find(|e| e.tipo == Tipo::Tesoro && e.activo()).and_then(|e| r.catalogo.tipo(Tipo::Tesoro).nivel(e.nivel_interno)).map_or(0, |n| n.oro_protegido)
+    }
+
+    /// El oro que se puede robar de la plaza: lo que hay menos la parte protegida, nunca negativo (§8.4).
+    pub fn oro_robable(&self, r: &Reglas) -> Mil {
+        (self.almacen.cantidad(Recurso::Oro) - self.oro_protegido(r)).max(0)
+    }
+
     /// La mano de obra de ahora (`ratioManoObra` de pesants y de artesanos) y, aparte, los pesants que piden sus pueblos: lo que el cliente enseña (2026-12-07).
     pub fn mano_de_obra(&self, r: &Reglas) -> (produccion::Mano, Mil) {
         let (pesants, artesanos, _) = self.poblacion.enteros();
