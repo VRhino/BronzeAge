@@ -172,7 +172,9 @@ Distinta: se **conserva** (§8.3). No lleva bonus por distancia ni recargo por r
   "tasaMismaFaccion": 0.03,
   "tasaExterna": 0.08,
   "bonusPorDistanciaMax": 1.5,
-  "distanciaParaBonusMax": 120
+  "distanciaParaBonusMax": 120,
+  "flujoNetoDias": 7,
+  "cestaImportadaHoras": 24
 }
 ```
 <!-- /parametros -->

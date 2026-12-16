@@ -134,10 +134,11 @@ fn trueque(con_peaje: bool) -> Resultado {
             let (_, lado) = origen_acuerdo.unwrap();
             let (origen, dest) = if destino == B { (&mut alm_a, &mut alm_b) } else { (&mut alm_b, &mut alm_a) };
             let d = DatosEntrega {
-                comision: ContextoComision { mismo_asentamiento: false, misma_faccion: false, factor_comision_externa: UNO, distancia_recta: pos(A).dist(pos(B)) },
+                comision: ContextoComision { misma_faccion: false, factor_comision_externa: UNO, distancia_recta: pos(A).dist(pos(B)) },
                 reputacion_origen: 0,
                 oro_origen: origen.cantidad(Oro),
                 precios: &precios,
+                acunable: &contenido,
             };
             let e = entregar(&r, &contenido, dest, None, &d);
             comisiones += e.comision;
@@ -261,13 +262,15 @@ fn caso_limite_llevar_la_carga_al_propio_origen_no_acuna() {
     let r = Reglas::cargar();
     let mut alm = almacen(&[]);
     let precios = TablaPrecios::de(&r.precio, [&alm]);
+    let lleva = [(Cobre, 100_000)].into_iter().collect();
     let d = DatosEntrega {
-        comision: ContextoComision { mismo_asentamiento: true, misma_faccion: true, factor_comision_externa: UNO, distancia_recta: 0 },
+        comision: ContextoComision { misma_faccion: true, factor_comision_externa: UNO, distancia_recta: 0 },
         reputacion_origen: 0,
         oro_origen: 0,
         precios: &precios,
+        acunable: &lleva,
     };
-    let e = entregar(&r, &[(Cobre, 100_000)].into_iter().collect(), &mut alm, None, &d);
+    let e = entregar(&r, &lleva, &mut alm, None, &d);
     assert_eq!((e.comision, alm.cantidad(Oro)), (0, 0));
 }
 

@@ -602,7 +602,7 @@ impl Nucleo {
         self.tr.tocar(Clase::Asentamiento, capital);
         let servido = self.por_recurso(&tratos);
         if !tratos.is_empty() {
-            self.tras_servir(t, plaza, &antes, ("caravana", id), faccion, &tratos);
+            self.tras_servir(t, plaza, &antes, ("caravana", id), (faccion, Some(u64::from(self.estado.comercio.flota[i].origen))), &tratos);
         }
         Some(servido)
     }

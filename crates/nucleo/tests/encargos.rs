@@ -11,8 +11,7 @@ use base::{Instante, Punto, MS_POR_MINUTO};
 use comercio::caravana::{Animal, Caravana, EstadoCaravana, TipoCarro};
 use comercio::encargo::{Encargo, Fase, LineaDejar, LineaRecoger, Modo, Parada, Punta};
 use comercio::orden_mercado::EstadoOrden;
-use comercio::precio::{comision_de_entrega, ContextoComision};
-use comercio::Carga as Mercancia;
+use comercio::precio::acunado_externo;
 use comun::real::{fundar, sitio_rico, M};
 
 /// La parada mínima de un encargo (`ENCARGO.paradaMinimaMinutos`, 2 min; bloque E, 2026-11-23).
@@ -299,14 +298,9 @@ fn servidas(e: &Escenario, car: u64) -> Vec<(i64, i64)> {
     todos.iter().map(|h| (dato(h, "orden"), dato(h, "cantidad"))).collect()
 }
 
-/// La comisión que debe acuñar la entrega de `carga` de `origen` a `destino` con el estado de ahora.
-fn comision_esperada(n: &Nucleo, origen: u64, destino: u64, carga: &[(Recurso, i64)]) -> i64 {
-    let r = comercio::Reglas::cargar();
-    let e = n.estado();
-    let precios = n.tabla_de_precios();
-    let c: Mercancia = carga.iter().copied().collect();
-    let (po, pd) = (&e.asentamientos[&origen], &e.asentamientos[&destino]);
-    comision_de_entrega(&r.comision, precios.valor(&c), &ContextoComision { mismo_asentamiento: false, misma_faccion: po.faccion == pd.faccion, factor_comision_externa: UNO, distancia_recta: po.posicion.dist(pd.posicion) })
+/// Lo que se acuñó al servir órdenes (Equilibrio_Arranque_Progresion §8.2): la suma del `acunado` de los hechos `mercado.comercio_en_plaza`.
+fn acunado(e: &Escenario) -> i64 {
+    hechos(&e.n, "mercado.comercio_en_plaza").iter().map(|h| dato(h, "acunado")).sum()
 }
 
 // ───────────────────────────── 1. El ciclo ─────────────────────────────
@@ -453,7 +447,7 @@ fn descartar_una_caravana_del_taller_libera_su_escolta_y_su_cupo_y_un_encargo_no
 }
 
 #[test]
-fn un_envio_programado_a_otra_plaza_propia_espera_su_hora_deja_con_comision_vuelve_y_termina_cumplido() {
+fn un_envio_programado_a_otra_plaza_propia_espera_su_hora_deja_sin_acunar_vuelve_y_termina_cumplido() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let (a, b) = (e.a, e.b);
@@ -483,18 +477,17 @@ fn un_envio_programado_a_otra_plaza_propia_espera_su_hora_deja_con_comision_vuel
     e.avanzar_hasta(salir + carga);
     assert_eq!(e.k(car).estado, EstadoCaravana::EnTransito);
 
-    // En el destino deja con la comisión de una entrega.
+    // En el destino, de su misma Facción, deja sin acuñar nada (Equilibrio_Arranque_Progresion §8.2).
     let llegada = e.fin_del_plan(car);
     e.avanzar_hasta(llegada - 1);
-    let (esperada, oro_b, oro_a) = (comision_esperada(&e.n, a, b, &[(Cobre, 50_000)]), cantidad(&e.n, b, Oro), cantidad(&e.n, a, Oro));
+    let (oro_b, oro_a) = (cantidad(&e.n, b, Oro), cantidad(&e.n, a, Oro));
     e.avanzar_hasta(llegada);
     let h = hechos(&e.n, "comercio.caravana_descarga").into_iter().find(|h| h.1 == vec![b, a]).expect("descarga en el destino");
-    let comision = dato(&h, "comision");
-    assert!(comision > 0 && comision <= esperada && esperada - comision < 1_000, "comisión {comision} contra {esperada}: se acuña en unidades enteras, hacia abajo");
+    assert_eq!(dato(&h, "comision"), 0);
     assert_eq!(cantidad(&e.n, b, Cobre) - cobre_b, 50_000);
     assert_eq!(e.n.capital_de(1), Some(a), "A es la capital de la Facción de B");
-    assert!((cantidad(&e.n, a, Oro) - oro_a - comision).abs() <= 1_000, "la comisión se acuña en la capital de la Facción del destino");
-    assert!((cantidad(&e.n, b, Oro) - oro_b).abs() <= 1_000, "y no en el destino");
+    assert!((cantidad(&e.n, a, Oro) - oro_a).abs() <= 1_000, "no se acuña nada en la capital (solo, a lo sumo, una unidad de su recaudación)");
+    assert!((cantidad(&e.n, b, Oro) - oro_b).abs() <= 1_000, "ni en el destino");
     e.avanzar_hasta(llegada + descarga + carga);
     assert_eq!((e.k(car).estado, e.a_bordo(car, Estano)), (EstadoCaravana::Retornando, 20_000));
 
@@ -1012,13 +1005,15 @@ fn una_parada_en_plaza_ajena_exige_acuerdo_mercado_y_una_orden_que_sirva_cada_li
 #[test]
 fn un_envio_a_una_plaza_ajena_con_mercado_vende_a_sus_ordenes_de_compra_y_con_lo_cobrado_compra_en_el_mismo_viaje() {
     let m = con_mundo!();
-    // Con el almacén de antes (400; 800 desde el 2026-11-05), el oro de la plaza ajena está a tope y lo que recauda durante el viaje no se suma al que paga.
+    // Con más sitio de oro que el de serie, a la plaza ajena le queda, tras acuñar en su capital lo que recibe, para cobrar la madera (los almacenes de 2.000 de oro).
     let mut arr = arranque(m, 7);
-    std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).capacidad_inicial = 400_000;
+    std::sync::Arc::make_mut(&mut arr.reglas.economia.datos).capacidad_inicial = 2_000_000;
     let mut e = escenario_de(Nucleo::nuevo(arr), m);
     let a = e.a;
     let c = ajena_con_mercado(&mut e, m);
     acuerdo(&mut e);
+    // El oro de la capital de la caravana está a tope y lo que recauda durante el viaje no se suma al que paga.
+    e.dar(a, Oro, 10_000_000);
     e.dar(a, Cobre, 300_000);
     e.dar(a, Estano, 300_000);
     e.dar(c, Madera, 100_000);
@@ -1210,9 +1205,12 @@ fn el_oro_se_conserva_lo_que_paga_la_plaza_es_lo_que_cobra_la_caravana_y_la_comi
     assert!(oro_a + movido <= tope, "cabe entero en la capital: {oro_a} + {movido} de {tope}");
     // Cumplida, la orden suelta lo que le sobra del oro apartado (la comisión que no se paga) y vuelve al almacén de la plaza, que pagó lo movido de lo apartado.
     assert_eq!((e.n.libro_ordenes().buscar(compra_cobre).unwrap().apartado, e.a_bordo(car, Oro)), (0, 0), "el oro de la plaza va a la capital, no a la caravana");
-    assert!((apartado_c - (cantidad(&e.n, c, Oro) - oro_c) - movido).abs() < 1_000 * e.n.estado().asentamientos.len() as i64, "lo paga de lo apartado");
+    // Entre Facciones, vender acuña en la capital de quien recibe (la plaza ajena, que es la de la Facción 2).
+    let acunado_venta = acunado(&e);
+    assert!(acunado_venta > 0);
+    assert!((apartado_c - (cantidad(&e.n, c, Oro) - oro_c - acunado_venta) - movido).abs() < 1_000 * e.n.estado().asentamientos.len() as i64, "lo paga de lo apartado");
     assert!((cantidad(&e.n, a, Oro) - oro_a - movido).abs() <= 1_000, "y lo cobra la capital (más, a lo sumo, una unidad de su recaudación)");
-    assert!((0..=1_000 * e.n.estado().asentamientos.len() as i64).contains(&(mundo_de(&e.n, Oro) - oro_mundo)), "no se acuña oro al vender: solo entra la recaudación");
+    assert!((acunado_venta..=acunado_venta + 1_000 * e.n.estado().asentamientos.len() as i64).contains(&(mundo_de(&e.n, Oro) - oro_mundo)), "al vender solo entra lo acuñado y la recaudación");
     // La compra paga con ese oro y el mundo sigue igual. En los minutos de la descarga las plazas siguen recaudando (unas décimas de oro por minuto), así que
     // cada una puede completar una unidad: es lo único que entra.
     let (oro_a, oro_c) = (cantidad(&e.n, a, Oro), cantidad(&e.n, c, Oro));
@@ -1221,9 +1219,10 @@ fn el_oro_se_conserva_lo_que_paga_la_plaza_es_lo_que_cobra_la_caravana_y_la_comi
     let (pagado, cobrado) = (oro_a - cantidad(&e.n, a, Oro), cantidad(&e.n, c, Oro) - oro_c);
     let plazas = e.n.estado().asentamientos.len() as i64;
     let movido = dato(hechos(&e.n, "mercado.comercio_en_plaza").last().unwrap(), "oroMovido");
-    // Cada plaza puede completar una unidad con su recaudación en esos minutos: la capital paga lo movido menos lo que recauda, y la plaza cobra lo movido más lo que recauda.
-    assert!(movido > 0 && (movido - pagado).abs() <= 1_000 * plazas && (cobrado - movido).abs() <= 1_000 * plazas, "movido {movido}, pagado por la capital {pagado}, cobrado por la plaza {cobrado}");
-    assert!((0..=1_000 * plazas).contains(&(mundo_de(&e.n, Oro) - oro_mundo)), "ni al comprar se acuña: solo entra la recaudación");
+    // La compra acuña en la capital de A (la Facción que recibe la madera): paga lo movido y recibe lo acuñado. Cada plaza puede completar una unidad con su recaudación en esos minutos.
+    let acunado_compra = dato(hechos(&e.n, "mercado.comercio_en_plaza").last().unwrap(), "acunado");
+    assert!(movido > 0 && acunado_compra > 0 && (movido - acunado_compra - pagado).abs() <= 1_000 * plazas && (cobrado - movido).abs() <= 1_000 * plazas, "movido {movido}, pagado por la capital {pagado}, cobrado por la plaza {cobrado}");
+    assert!((acunado(&e)..=acunado(&e) + 1_000 * plazas).contains(&(mundo_de(&e.n, Oro) - oro_mundo)), "ni al comprar entra más oro que lo acuñado y la recaudación");
 }
 
 /// Un envío de A a la plaza ajena `c` con lo que lleve cada parada, hasta el instante anterior a la llegada (para tomar las cuentas de oro justo antes de comerciar).
@@ -1284,7 +1283,29 @@ fn un_encargo_que_vende_cobra_en_su_capital_y_no_a_bordo() {
     assert!(movido > 0 && oro_a + movido <= tope);
     assert_eq!((e.a_bordo(car, Cobre), e.a_bordo(car, Oro)), (0, 0), "vendió todo y no lleva oro");
     assert!((cantidad(&e.n, a, Oro) - oro_a - movido).abs() <= 1_000 * plazas, "lo cobra la capital: {movido}");
-    assert!((apartado_c - (cantidad(&e.n, c, Oro) - oro_c) - movido).abs() <= 1_000 * plazas, "y lo paga la plaza de lo que tenía apartado: el sobrante vuelve a su almacén");
+    // Y entre Facciones acuña en la capital de quien recibe el cobre (la plaza ajena, de la Facción 2).
+    assert!((apartado_c - (cantidad(&e.n, c, Oro) - oro_c - acunado(&e)) - movido).abs() <= 1_000 * plazas, "y lo paga la plaza de lo que tenía apartado: el sobrante vuelve a su almacén");
+}
+
+#[test]
+fn una_caravana_que_vende_en_una_plaza_ajena_acuna_con_el_bonus_de_distancia_en_la_capital_de_quien_recibe() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let a = e.a;
+    let c = ajena_con_mercado(&mut e, m);
+    acuerdo(&mut e);
+    e.dar(a, Cobre, 50_000);
+    orden(&mut e, c, false, Cobre, 50_000, 2 * PUNTO);
+    let car = e.caravana(a, 1);
+    let en_destino = Parada { dejar: vec![vende(Cobre, None, PUNTO)], ..Parada::default() };
+    let llegada = enviar_hasta_la_llegada(&mut e, car, c, parada(&[(Cobre, 50_000)], &[]), en_destino);
+    // `tasaExterna` × el valor a precio de referencia (no al de la orden) × el bonus por la distancia en línea recta entre el origen de la caravana y la plaza (hasta ×1,5).
+    let valor = e.n.tabla_de_precios().valor(&[(Cobre, 50_000)].into_iter().collect());
+    let comision = comercio::Reglas::cargar().comision;
+    let (con_bonus, sin_bonus) = (acunado_externo(&comision, valor, UNO, Some(pos(&e.n, a).dist(pos(&e.n, c)))), acunado_externo(&comision, valor, UNO, None));
+    assert!(base::entero(con_bonus) > base::entero(sin_bonus), "la prueba ha de distinguir el bonus: {con_bonus} contra {sin_bonus}");
+    comerciar_tras_llegar(&mut e, car, llegada);
+    assert_eq!(acunado(&e), base::entero(con_bonus));
 }
 
 #[test]
@@ -1309,7 +1330,7 @@ fn lo_que_no_cabe_en_el_almacen_de_la_capital_que_cobra_se_pierde() {
     assert!(oro_a + movido > tope, "lo cobrado ({movido}) no cabe en {oro_a} de {tope}");
     assert_eq!(cantidad(&e.n, a, Oro), tope, "la capital se llena");
     let plazas = e.n.estado().asentamientos.len() as i64;
-    assert!(mundo_de(&e.n, Oro) - oro_mundo <= 1_000 * plazas - (oro_a + movido - tope), "el exceso se pierde: no queda a bordo ni en otra plaza");
+    assert!(mundo_de(&e.n, Oro) - oro_mundo <= 1_000 * plazas - (oro_a + movido - tope) + acunado(&e), "el exceso se pierde: no queda a bordo ni en otra plaza (aparte de lo acuñado)");
 }
 
 // ───────────────────────────── 9. Rechazos y autorización ─────────────────────────────

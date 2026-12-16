@@ -1556,6 +1556,7 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       },
       "3": {
         "requisitoNivelAsentamiento": 4,
+        "requiereTecnologia": "camino_real",
         "costoMejora": {
           "madera": 2500,
           "piedra": 2500,
