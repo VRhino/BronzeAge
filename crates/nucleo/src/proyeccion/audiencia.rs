@@ -14,6 +14,7 @@
 //! | `Relacion` | `FACCION` de las dos Facciones, mientras exista |
 //! | `Propuesta` | `FACCION` de las dos Facciones de su par, mientras esté en el almacén (5H) |
 //! | `Residente` | `FACCION` de la dueña de su plaza (6G: los rivales no ven los suyos) |
+//! | `Grupo` | `HEROE` de cada miembro |
 //!
 //! `Tecnologia` (la forma pública del estado de tecnología del mundo, 6G) es de todos: no tiene pertenencia, la sesión la manda a cada `HEROE` cuando la versión la toca (`Mesa::repartir`), como
 //! un hecho público.
@@ -36,7 +37,7 @@ use ::mercenarios::Objetivo;
 use std::collections::BTreeSet;
 
 /// Las clases cuyas entidades viajan a un ámbito de jugador, en el orden en que se proyectan.
-pub const CLASES: [Clase; 15] = [
+pub const CLASES: [Clase; 16] = [
     Clase::Ejercito,
     Clase::Asentamiento,
     Clase::Faccion,
@@ -52,6 +53,7 @@ pub const CLASES: [Clase; 15] = [
     Clase::Relacion,
     Clase::Propuesta,
     Clase::Residente,
+    Clase::Grupo,
 ];
 
 /// El héroe de la sesión de una cuenta: el de verdad si lo hay y, si no, el primer héroe de campo.
@@ -160,6 +162,7 @@ pub fn de(e: &Estado, clase: Clase, id: u64) -> Vec<Ambito> {
             [Ambito::Faccion(a), Ambito::Faccion(b)]
         })),
         Clase::Residente => v.extend(e.residentes.get(id as u32).map(|a| Ambito::Faccion(a.faccion))),
+        Clase::Grupo => v = heroes_de(e, e.grupos.grupos.get(&id).into_iter().flat_map(|g| g.miembros.iter().copied())),
         // Los títulos son públicos: van a la `VISTA` de todos (la decide `proyeccion::vista`) y a `ADMIN`, no a un ámbito de jugador. El estado de tecnología, a cada `HEROE` (`Mesa::repartir`).
         Clase::Campamento | Clase::Bandidos | Clase::Interior | Clase::Titulo | Clase::Tecnologia => {}
     }
@@ -214,6 +217,7 @@ pub fn todas(e: &Estado, clase: Clase) -> Vec<u64> {
         Clase::Relacion => e.politica.relaciones.activas().map(|r| r.id).collect(),
         Clase::Propuesta => e.politica.propuestas.iter().map(|p| p.id).collect(),
         Clase::Residente => e.residentes.aedas.iter().map(|a| u64::from(a.id)).collect(),
+        Clase::Grupo => e.grupos.grupos.keys().copied().collect(),
         Clase::Campamento | Clase::Bandidos | Clase::Interior | Clase::Titulo | Clase::Tecnologia => Vec::new(),
     }
 }

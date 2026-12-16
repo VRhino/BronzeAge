@@ -149,6 +149,9 @@ impl Ctx<'_> {
 
     // ───────────────────────────── Entidades ─────────────────────────────
 
+    fn grupo(&self, s: &str) -> R<u64> {
+        self.id(ids::parse_grupo, rechazos::GRUPO_INVITACION_CADUCADA, s)
+    }
     fn heroe(&self, s: &str) -> R<u64> {
         self.id(ids::parse_heroe, rechazos::HEROE_DESCONOCIDO, s)
     }
@@ -767,6 +770,13 @@ impl Ctx<'_> {
             Cuerpo::AlternarAutoConstruccion(o) => Comando::AlternarAutoConstruccion { asentamiento: self.plaza(&o.asentamiento_id)?, pausada: o.pausada },
             Cuerpo::AlternarReceta(o) => Comando::AlternarReceta { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, pausada: o.pausada },
             Cuerpo::PausarConsumo(o) => Comando::PausarConsumo { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, pausado: o.pausado },
+            Cuerpo::InvitarAGrupo(o) => Comando::InvitarAGrupo { heroe: self.mi_heroe()?, nombre: o.nombre.clone() },
+            Cuerpo::ResponderInvitacionGrupo(o) => Comando::ResponderInvitacionGrupo { heroe: self.mi_heroe()?, grupo: self.grupo(&o.grupo_id)?, si: o.si },
+            Cuerpo::PedirEntrarEnGrupo(o) => Comando::PedirEntrarEnGrupo { heroe: self.mi_heroe()?, nombre: o.nombre.clone() },
+            Cuerpo::ResponderSolicitudGrupo(o) => Comando::ResponderSolicitudGrupo { heroe: self.mi_heroe()?, solicitante: self.heroe(&o.heroe_id)?, si: o.si },
+            Cuerpo::SalirDelGrupo(_) => Comando::SalirDelGrupo { heroe: self.mi_heroe()? },
+            Cuerpo::ExpulsarDelGrupo(o) => Comando::ExpulsarDelGrupo { heroe: self.mi_heroe()?, miembro: self.heroe(&o.heroe_id)? },
+            Cuerpo::PasarMandoDelGrupo(o) => Comando::PasarMandoDelGrupo { heroe: self.mi_heroe()?, miembro: self.heroe(&o.heroe_id)? },
             Cuerpo::CelebrarFiesta(o) => Comando::CelebrarFiesta { asentamiento: self.plaza(&o.asentamiento_id)?, fiesta: self.fiesta(&o.fiesta)? },
             Cuerpo::ElegirPoliticaAlimentaria(o) => Comando::ElegirPoliticaAlimentaria { asentamiento: self.plaza(&o.asentamiento_id)?, politica: self.politica_alimentaria(&o.politica)? },
             Cuerpo::CalibrarReservaManual(o) => Comando::CalibrarReserva { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, valor: o.valor },

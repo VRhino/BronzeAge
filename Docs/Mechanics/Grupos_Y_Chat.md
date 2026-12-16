@@ -1,0 +1,16 @@
+# Grupos y chat
+
+<!-- parametros:GRUPO -->
+```json
+{
+  "maximo": 5,
+  "invitacionSegundos": 60
+}
+```
+<!-- /parametros -->
+
+<!-- eventos -->
+```json
+["grupo.creado", "grupo.invitado", "grupo.solicitado", "grupo.entra", "grupo.sale", "grupo.mando", "grupo.deshecho"]
+```
+<!-- /eventos -->

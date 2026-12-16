@@ -200,6 +200,8 @@ enum TipoEntidad {
   // (nombre, sigilo, nivel, cuántos ciudadanos tiene y si está derrotada). La forma pública completa sigue llegando como `FACCION` de las que nombra lo que se ve.
   // Hasta el 2026-12-08 era una sola entidad con todas, y viajaba entera a todo el mundo cada vez que cambiaba una (225 KB/s con 1.000 jugadores).
   FACCION_DEL_DIRECTORIO = 36;
+  // El grupo de un héroe (Grupos_Y_Chat §2, ámbito `HEROE` de cada miembro): id `grupo-N`. Es el 37 y no el 35 que se pensó: el 35 está reservado (antes `DIRECTORIO_FACCIONES`).
+  GRUPO = 37;
 }
 
 // Ámbito de suscripción de una sesión. El servidor suscribe solo lo que corresponde al héroe (jamás lo pide el cliente):

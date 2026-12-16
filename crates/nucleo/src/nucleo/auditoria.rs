@@ -71,7 +71,7 @@ impl Nucleo {
         for (&id, h) in &e.militar.heroes {
             // Con sus solicitudes de ingreso (5H: viajan en su `Heroe`).
             let solicitudes: Vec<u32> = e.politica.facciones.iter().filter(|f| f.solicitudes.contains(&id)).map(|f| f.id).collect();
-            m.insert((Clase::Heroe, id), huella(&(h, solicitudes)));
+            m.insert((Clase::Heroe, id), huella(&(h, solicitudes, e.grupos.de_heroe(id).map(|g| g.id), e.grupos.invitaciones.iter().filter(|i| i.para == id).collect::<Vec<_>>())));
             m.extend(h.heroe.escuadras.iter().map(|x| ((Clase::Escuadra, x.id), huella(x))));
         }
         m.extend(e.comercio.flota.iter().map(|c| ((Clase::Caravana, c.id), huella(c))));
@@ -107,6 +107,7 @@ impl Nucleo {
         // 6G: cada Aeda residente con su épica, y la parte pública del estado de tecnología (los contadores no: los mira `ADMIN` en cada reparto; las descubridoras sin cantar tampoco: no son
         // públicas, y la de una cantada ya no cambia).
         m.extend(e.residentes.aedas.iter().map(|a| ((Clase::Residente, u64::from(a.id)), huella(a))));
+        m.extend(e.grupos.grupos.values().map(|g| ((Clase::Grupo, g.id), huella(&(g, e.grupos.solicitudes.iter().filter(|s| s.grupo == g.id).collect::<Vec<_>>())))));
         let t = &e.tecnologia;
         m.insert((Clase::Tecnologia, 0), huella(&(t.era, t.era_desde, &t.logros, &t.plazas_al_cumplir, t.plazas, t.cantadas)));
         m

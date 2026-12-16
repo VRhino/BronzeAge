@@ -35,6 +35,7 @@ ids! {
     // Una relación entre dos Facciones (5D: con su id propio, porque un mismo par tiene varias a lo largo del tiempo) y una propuesta de relación.
     u64, "rel", relacion, parse_relacion;
     u64, "prop", propuesta, parse_propuesta;
+    u64, "grupo", grupo, parse_grupo;
 }
 
 /// Una pieza forjada, `obj-N` (D13: solo las forjadas llevan id propio, del contador del estado).

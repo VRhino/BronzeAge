@@ -356,7 +356,14 @@ impl Nucleo {
             | Comando::ReponerMercenario { .. }
             | Comando::QuitarDelEjercito { .. }
             | Comando::ElegirPiezaDeMercenario { .. }
-            | Comando::RepartirPuntosDeMercenario { .. } => None,
+            | Comando::RepartirPuntosDeMercenario { .. }
+            | Comando::InvitarAGrupo { .. }
+            | Comando::ResponderInvitacionGrupo { .. }
+            | Comando::PedirEntrarEnGrupo { .. }
+            | Comando::ResponderSolicitudGrupo { .. }
+            | Comando::SalirDelGrupo { .. }
+            | Comando::ExpulsarDelGrupo { .. }
+            | Comando::PasarMandoDelGrupo { .. } => None,
         }
     }
 }

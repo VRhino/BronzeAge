@@ -51,6 +51,7 @@ pub fn clave(c: &Cuerpo) -> Clave {
         Cuerpo::Relacion(x) => (TipoEntidad::RelacionPolitica, x.id.clone()),
         Cuerpo::Propuesta(x) => (TipoEntidad::Propuesta, x.id.clone()),
         Cuerpo::Titulo(x) => (TipoEntidad::Titulo, x.titulo_id.clone()),
+        Cuerpo::Grupo(x) => (TipoEntidad::Grupo, x.id.clone()),
         Cuerpo::Pueblo(x) => (TipoEntidad::Pueblo, x.id.clone()),
         Cuerpo::Obra(x) => (TipoEntidad::ObraDeMapa, x.id.clone()),
         Cuerpo::Avanzada(x) => (TipoEntidad::Avanzada, x.id.clone()),

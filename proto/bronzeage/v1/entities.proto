@@ -1124,6 +1124,46 @@ message Heroe {
   repeated LlamadaDeCaravana llamadas_caravana = 53;
   // El aviso de mudanza de una fundación pendiente de su columna, si es uno de sus fundadores y reside en una plaza (Fundacion_Y_Refundacion §5.6). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional MudanzaAlFundar mudanza_al_fundar = 54;
+  // Su grupo (Grupos_Y_Chat §2, `grupo-N`; el grupo mismo viaja como la entidad `Grupo`); ausente si no está en ninguno. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional string grupo_id = 55;
+  // Las invitaciones a un grupo que le han hecho y no han caducado. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  repeated InvitacionGrupo invitaciones_grupo = 56;
+}
+
+// Una invitación a un grupo, a contestar con `responder_invitacion_grupo` hasta `vence_en_ms`. Si quien invita no tiene grupo, `grupo_id` es el que tendrá al aceptar.
+message InvitacionGrupo {
+  string grupo_id = 1;
+  string de_heroe_id = 2;
+  string de_nombre = 3;
+  int64 vence_en_ms = 4;
+}
+
+// Un grupo de 2 a 5 héroes (Grupos_Y_Chat §2), en el `HEROE` de cada miembro. `miembros` va en orden de entrada (el primero que queda recibe el mando si el jefe se va).
+message Grupo {
+  string id = 1;
+  uint64 version = 2;
+  string jefe_id = 3;
+  repeated MiembroGrupo miembros = 4;
+  repeated SolicitudGrupo solicitudes = 5;   // solo en el del jefe
+}
+
+// Un miembro del grupo. Dónde está: `plaza_id` si está dentro de una plaza, `batalla_id` si combate; sin ninguno de los dos, en el mapa.
+message MiembroGrupo {
+  string heroe_id = 1;
+  string nombre = 2;
+  uint32 nivel = 3;
+  optional string faccion_id = 4;
+  optional string faccion_nombre = 5;
+  optional string plaza_id = 6;
+  optional string batalla_id = 7;
+}
+
+// Alguien que pide entrar en el grupo y espera al jefe hasta `vence_en_ms`.
+message SolicitudGrupo {
+  string heroe_id = 1;
+  string nombre = 2;
+  uint32 nivel = 3;
+  int64 vence_en_ms = 4;
 }
 
 // Una caravana adjunta a la que han llamado a casa y espera la respuesta del Líder (`Heroe.llamadas_caravana`): `llamada_por_heroe_id` es quien la llamó y `vence_en_ms`, el instante en que, sin

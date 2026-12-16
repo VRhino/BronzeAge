@@ -110,6 +110,41 @@ message OrdenCelebrarFiesta {
   string fiesta = 2;  // banquete | festival | juegos
 }
 
+// El grupo (Grupos_Y_Chat §2). El actor es el héroe de la cuenta. Rechazos: `grupo.lleno`, `grupo.ya_en_grupo`, `grupo.no_eres_jefe`, `grupo.no_conectado`, `grupo.invitacion_caducada`, `grupo.es_bot`, `grupo.no_en_grupo`.
+// Invita, por su nombre, a un héroe que está en el mundo: el jefe de su grupo o, si no tiene, cualquiera (el grupo nace cuando el invitado acepta). Caduca a los 60 s.
+message OrdenInvitarAGrupo {
+  string nombre = 1;
+}
+
+// Acepta (`si`) o rechaza la invitación que `Heroe.invitaciones_grupo` trae de ese grupo.
+message OrdenResponderInvitacionGrupo {
+  string grupo_id = 1;
+  bool si = 2;
+}
+
+// Pide entrar en el grupo del héroe de ese nombre (un miembro); solo el jefe la contesta. Caduca a los 60 s.
+message OrdenPedirEntrarEnGrupo {
+  string nombre = 1;
+}
+
+// El jefe acepta (`si`) o rechaza la solicitud de ese héroe (`Grupo.solicitudes`).
+message OrdenResponderSolicitudGrupo {
+  string heroe_id = 1;
+  bool si = 2;
+}
+
+message OrdenSalirDelGrupo {}
+
+// El jefe echa a otro miembro.
+message OrdenExpulsarDelGrupo {
+  string heroe_id = 1;
+}
+
+// El jefe pasa el mando a otro miembro.
+message OrdenPasarMandoDelGrupo {
+  string heroe_id = 1;
+}
+
 message OrdenAnadirEdificioManualmente {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -1776,6 +1811,13 @@ message Orden {
     OrdenRetirarTrueque retirar_trueque = 255;
     OrdenRecuperarEstructura recuperar_estructura = 256;
     OrdenCelebrarFiesta celebrar_fiesta = 257;
+    OrdenInvitarAGrupo invitar_a_grupo = 258;
+    OrdenResponderInvitacionGrupo responder_invitacion_grupo = 259;
+    OrdenPedirEntrarEnGrupo pedir_entrar_en_grupo = 260;
+    OrdenResponderSolicitudGrupo responder_solicitud_grupo = 261;
+    OrdenSalirDelGrupo salir_del_grupo = 262;
+    OrdenExpulsarDelGrupo expulsar_del_grupo = 263;
+    OrdenPasarMandoDelGrupo pasar_mando_del_grupo = 264;
   }
   reserved 146;
   reserved "aparcar_caravana";

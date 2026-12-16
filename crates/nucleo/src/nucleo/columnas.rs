@@ -442,6 +442,7 @@ impl Nucleo {
     /// sus escuadras (`fuera`), su parte del carro y sus víveres, y reaparecerá en su punto: si la columna es un ejército con más gente se separa con lo
     /// suyo y el mando pasa a quien dice [`Nucleo::sucesor_automatico`]; si iba solo, la columna deja de existir y sus caravanas adjuntas vuelven solas a su origen.
     pub(super) fn sale_del_mundo(&mut self, id: u64, t: Instante) {
+        self.salir_del_grupo_al_irse(t, id);
         let mr = self.militar_de(self.heroe(id).and_then(|h| h.faccion));
         let residencia = self.heroe(id).and_then(|h| match h.heroe.residencia {
             Some(militar::heroe::Residencia::Asentamiento(a)) => Some(a as u64),

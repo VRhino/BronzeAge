@@ -79,6 +79,19 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `receta.tope_por_plaza` | `RECETA_TOPE_POR_PLAZA` | La plaza ya trabaja tantas recetas distintas en ese tipo de edificio como permite su nivel (`TALLERES_DE_UNA_RECETA.recetasDistintasPorNivel`). |
 | `consumo.no_se_pausa` | `CONSUMO_NO_SE_PAUSA` | Ese recurso no es un bien de consumo que se pueda pausar: solo los de `BIENES_DE_CONSUMO` (trigo, pan, carne, queso, vino, cerveza, aceite y aceiteSesamo; el trigo desde el 2026-12-02). |
 
+### El grupo (`InvitarAGrupo` y compañía, 2026-12-16)
+
+| Código | Constante | Qué dice |
+|---|---|---|
+| `grupo.no_conectado` | `GRUPO_NO_CONECTADO` | El héroe de ese nombre no está en el mundo, no existe o te ha bloqueado: el mismo texto para los tres, sin decir cuál. |
+| `grupo.bloqueado` | `GRUPO_BLOQUEADO` | Un bloqueo entre los dos: con el mismo texto que `grupo.no_conectado`, para que no se sepa quién bloqueó a quién. |
+| `grupo.es_bot` | `GRUPO_ES_BOT` | Los bots no entran en grupos ni los forman. |
+| `grupo.lleno` | `GRUPO_LLENO` | El grupo ya tiene `GRUPO.maximo` miembros. |
+| `grupo.ya_en_grupo` | `GRUPO_YA_EN_GRUPO` | El héroe (o quien invitas) ya está en un grupo. |
+| `grupo.no_eres_jefe` | `GRUPO_NO_ERES_JEFE` | Solo el jefe del grupo invita, contesta solicitudes, expulsa y pasa el mando. |
+| `grupo.invitacion_caducada` | `GRUPO_INVITACION_CADUCADA` | La invitación o la solicitud ya no existe o venció (`GRUPO.invitacionSegundos`). |
+| `grupo.no_en_grupo` | `GRUPO_NO_EN_GRUPO` | El héroe no está en un grupo (o ese no lo es de tu grupo). |
+
 ### Las fiestas (`CelebrarFiesta`, 2026-12-16)
 
 | Código | Constante | Qué dice |
