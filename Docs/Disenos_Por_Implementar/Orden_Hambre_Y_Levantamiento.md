@@ -1,0 +1,66 @@
+# Hambre, ritmo del orden y levantamiento (diseño del 2026-12-17)
+
+**Cerrado con el autor, sin implementar.** Entrada 94 de `Docs/Mecanicas a desarrollar.md`. Cambia lo que hoy cuenta [`Mechanics/Orden_Publico.md`](../Mechanics/Orden_Publico.md) §1, §2, §9 y el bloque `ORDEN_PUBLICO`.
+
+## Por qué
+
+Medido con el motor (main `f18d99e`, plaza de nivel 1, 400 pesants, toda la comida en pausa): con el hambre sola el orden **se queda para siempre en −60** (−65 con pueblos) y nunca hay levantamiento. La hambruna resta 70 (30 − 70 = −40, techo −50), entre −40 y −70 solo caben 4 campamentos (−20) y 1 resistencia (−5), y lo que lleva a −100 (6 campamentos, 2 resistencias, ocupaciones) solo se enciende por debajo de −70. Además el levantamiento pide 12 h seguidas en −100 y 4 campamentos vivos, y se cancela con menos de 2: hacía falta juntar todos los negativos.
+
+La idea del autor: **el hambre, en la vida real, es el mayor motivo de levantamiento**; hambruna y muerte de hambre llevan al levantamiento seguro. **−100 es levantamiento**, y hay más de un motivo que puede llevar ahí por su cuenta; todo lo demás (campamentos, resistencias, ocupaciones) solo ayuda a llegar o a salir.
+
+## 1. Ritmo del orden ×2
+
+| Parámetro | Hoy | Nuevo |
+|---|---|---|
+| `deterioroPorMinuto` | 0,1 (6 por hora) | **0,2** (12 por hora) |
+| `recuperacionPorMinuto` | 0,05 (3 por hora) | **0,1** (6 por hora) |
+
+## 2. El hambre pesa más
+
+| Estado alimentario | `hambre` hoy | `hambre` nuevo | `maximoAlimentario` hoy | `maximoAlimentario` nuevo |
+|---|---|---|---|---|
+| bien | 0 | 0 | 100 | 100 |
+| leve | −10 | **−20** | 60 | **40** |
+| moderada | −25 | **−40** | 20 | **0** |
+| grave | −45 | **−65** | −20 | **−50** |
+| hambruna | −70 | **−100** | −50 | **−100** |
+
+- **La hambruna apaga los positivos**: con el techo en −100, «hacia dónde va» es −100 diga lo que diga el resto de factores, y la plaza acaba en levantamiento. En **grave** los positivos siguen contando (con su techo de −50).
+
+## 3. Levantamiento: −100 es levantamiento
+
+| Hoy | Nuevo |
+|---|---|
+| Convoca tras `colapsoMinutos` (12 h) seguidos en −100 | Convoca **en el minuto en que el efectivo llega a −100** (`colapsoMinutos` fuera) |
+| Pide `campamentos` (4) de descontento vivos | **Sin requisito de campamentos** |
+| Se cancela con el efectivo en −40 o más (`cancelaDesde`) o con menos de 2 campamentos (`cancelaConMenosDe`) | **Ineludible**: una vez convocado, la batalla llega aunque el orden suba o se destruyan los campamentos (`cancelaDesde` y `cancelaConMenosDe` fuera) |
+| `avisoMinutos` 1440 (24 h) | **720 (12 h)** |
+| Lo frena cualquier protección (`protegida_hasta`: fundar y conquista) | Lo frena **solo la de después de una conquista** (`conquistada_hasta`). La de la fundación **no**: si una plaza nueva llega a −100, aplica igual |
+| `calmaMinutos` 2880 (48 h) tras ganar el defensor | **1440 (24 h)** |
+
+- Siguen cancelándolo la **conquista** y la **ruina** de la plaza (causas 2 y 3).
+- Ganar no arregla el orden: si la plaza sigue en −100 al acabar la calma, se convoca otro al momento.
+- Los campamentos de descontento siguen restando mientras viven y se combaten destruyéndolos; ya no son requisito ni freno del levantamiento.
+- **Sin suelo** a la muerte por hambre (decisión del autor): sigue la de hoy.
+- *Pendiente de confirmar*: la orden **«Sofocar el levantamiento»** (abrir la batalla durante el aviso, Gobernador o héroe de la Facción dueña dentro de la plaza, con la convocatoria de 30 s de siempre), y si `calmaMinutos` también vale para la calma tras retomar una plaza tomada (§10.6 la comparte hoy).
+
+## 4. Resultado esperado (cálculo con el motor, reglas 1 y 2 y convocatoria a −100)
+
+Plaza de nivel 1, 400 habitantes, toda la comida en pausa. Horas de mundo (a ×10, en tiempo real):
+
+| Momento | Cuándo |
+|---|---|
+| Descontento | 4 h (24 min) |
+| Primer campamento | 6 h (36 min) |
+| Rebelión | 9 h (54 min) |
+| −100: levantamiento convocado | 10 h 50 (65 min) |
+| Nutrición 0, empieza a morir gente | 12 h (72 min) |
+| Batalla | ~22 h 50 (2,3 h) |
+
+Las horas hasta −100 están medidas con el motor; la convocatoria a −100 y el aviso de 12 h, calculados.
+
+## 5. Lo que toca al implementar
+
+- `ORDEN_PUBLICO` (parámetros de arriba), `ReglasOrden`, `levantamiento.rs` (convocar sin plazo ni campamentos, sin cancelaciones por orden o campamentos, mirar `conquistada_hasta` en vez de `protegida_hasta`), pruebas de `orden_publico.rs`, `orden_tomada.rs` y `orden.rs`.
+- Huella de reglas nueva: **partida nueva**.
+- Fuera del motor: los textos del cliente de jugador (el aviso ya no se cancela; el «sin incidentes»), Conquest y BotsBrain (sus reglas del orden).

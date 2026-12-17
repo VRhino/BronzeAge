@@ -35,6 +35,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
 | 93 | SOCIAL / CLIENTES | Grupos, amigos y chat (2026-12-16, implementado en `Mechanics/Grupos_Y_Chat.md`), lo que queda fuera del motor: el cliente de jugador, Conquest, el AdminClient, BotsBrain y la moderación. Sección «93» | el motor lo tiene todo; faltan los clientes y la moderación |
+| 94 | ORDEN PÚBLICO | Hambre, ritmo del orden y levantamiento (diseño del 2026-12-17): orden ×2, el hambre pesa más y la hambruna lleva a −100, −100 es levantamiento ineludible con 12 h de aviso. `Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md` | el hambre sola se queda en −60 y nunca levanta la plaza |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -543,3 +544,7 @@ El motor ya lo tiene todo (`Mechanics/Grupos_Y_Chat.md`, contrato 0.76.0, foto `
 - **AdminClient.** Ver los grupos en `ADMIN` (y lo social, si se quiere). El chat no: no se guarda.
 - **BotsBrain.** Nada (los bots quedan fuera de todo esto), salvo regenerar el contrato.
 - **Moderación** (capa aparte, por decidir y pendiente): denunciar (solo podría llevar lo que el denunciante tiene en pantalla, porque nada se guarda), silenciar o expulsar una cuenta desde la administración y un filtro de palabras.
+
+## 94. Hambre, ritmo del orden y levantamiento (2026-12-17)
+
+Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md`](Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md). Pide partida nueva. Pendiente de confirmar: la orden «Sofocar el levantamiento» y si la calma de 24 h vale también tras retomar una plaza.
