@@ -59,17 +59,19 @@ Para que haya más de un motivo, sin hambre, que lleve a −100. Entran en «hac
 | Tesoro vacío: el minuto en que la plaza **no puede pagar entero** el sueldo de la guarnición o el oro de mantenimiento (el oro a 0 sin deber nada no cuenta) | −15 | mientras dure |
 | Sin guarnición, plazas de nivel 2 o más | −10 | mientras dure |
 | La Facción es vasalla de otra | −10 | mientras dure |
+| Sin muralla completa (ningún recinto con integridad ≥ 1, Murallas §6): plaza de nivel 3, 4 o 5 | −5 / −10 / −15 | mientras dure |
 | Imperio demasiado grande: −2 × distancia a la capital ÷ `escalaDistancia` (300 u, la del mantenimiento): 0 en la capital, −2 a 300 u, −4 a 600 u | **tope −15** | mientras dure |
 
 «Sin Gobernador» cuenta **de inmediato**, también en una plaza de nivel 1 recién fundada.
 
 ### 4.1 Factores positivos nuevos (decididos el 2026-12-17)
 
-Hoy la prosperidad (80) solo llega desde el nivel 2 con la guarnición completa. Dos caminos más:
+Hoy la prosperidad (80) solo llega desde el nivel 2 con la guarnición completa. Tres caminos más:
 
 | Factor | Puntos | Cuándo |
 |---|---|---|
 | Tesoro lleno | +10 | con un Tesoro activo y el oro de la plaza al 80 % o más de su capacidad |
+| Muralla completa (≥ 1 recinto con integridad ≥ 1, el mismo predicado que los logros de Carpintería y el cupo de guarnición; una dañada por una conquista no cuenta hasta repararse) | +10 | mientras la tenga, en cualquier nivel |
 | Capital | +10 | la plaza es la capital de su Facción (`Nucleo::capital_de`; una tomada no lo es) |
 
 
