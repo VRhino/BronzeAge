@@ -65,6 +65,16 @@ Para que haya más de un motivo, sin hambre, que lleve a −100. Entran en «hac
 - Tesoro vacío (★ el minuto en que la plaza no puede pagar entero el sueldo de la guarnición o el oro de mantenimiento).
 - Imperio grande (★ −2 × distancia a la capital ÷ `escalaDistancia` de 300 u: 0 en la capital, −2 a 300 u, −4 a 600 u, −6,7 a 1.000 u, con tope −10).
 
+### 4.1 Factores positivos nuevos (decididos el 2026-12-17)
+
+Hoy la prosperidad (80) solo llega desde el nivel 2 con la guarnición completa. Dos caminos más:
+
+| Factor | Puntos | Cuándo |
+|---|---|---|
+| Tesoro lleno | +10 | mientras el oro de la plaza esté lleno (*pendiente*: ★ 80 % o más de la capacidad de oro con un Tesoro activo) |
+| Capital | +10 | la plaza es la capital de su Facción (`Nucleo::capital_de`; una tomada no lo es) |
+
+
 ## 5. Resultado esperado (cálculo con el motor, reglas 1 y 2 y convocatoria a −100)
 
 Plaza de nivel 1, 400 habitantes, toda la comida en pausa. Horas de mundo (a ×10, en tiempo real):
