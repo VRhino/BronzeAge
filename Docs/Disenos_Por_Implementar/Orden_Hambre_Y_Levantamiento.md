@@ -1,6 +1,6 @@
 # Hambre, ritmo del orden y levantamiento (diseño del 2026-12-17)
 
-**Cerrado con el autor, sin implementar.** Entrada 94 de `Docs/Mecanicas a desarrollar.md`. Cambia lo que hoy cuenta [`Mechanics/Orden_Publico.md`](../Mechanics/Orden_Publico.md) §1, §2, §9 y el bloque `ORDEN_PUBLICO`.
+**Cerrado con el autor el 2026-12-17, sin implementar.** Entrada 94 de `Docs/Mecanicas a desarrollar.md`. Cambia lo que hoy cuenta [`Mechanics/Orden_Publico.md`](../Mechanics/Orden_Publico.md) §1, §2, §9 y el bloque `ORDEN_PUBLICO`.
 
 ## Por qué
 
@@ -42,7 +42,8 @@ La idea del autor: **el hambre, en la vida real, es el mayor motivo de levantami
 - Ganar no arregla el orden: si la plaza sigue en −100 al acabar la calma, se convoca otro al momento.
 - Los campamentos de descontento siguen restando mientras viven y se combaten destruyéndolos; ya no son requisito ni freno del levantamiento.
 - **Sin suelo** a la muerte por hambre (decisión del autor): sigue la de hoy.
-- *Pendiente de confirmar*: la orden **«Sofocar el levantamiento»** (abrir la batalla durante el aviso, Gobernador o héroe de la Facción dueña dentro de la plaza, con la convocatoria de 30 s de siempre), y si `calmaMinutos` también vale para la calma tras retomar una plaza tomada (§10.6 la comparte hoy).
+- **«Sofocar el levantamiento»** (orden nueva): durante el aviso, el Gobernador o un héroe de la Facción dueña dentro de la plaza abre ya la batalla, con la convocatoria de 30 s de siempre para que se unan los suyos y los aliados. Si gana el defensor, 24 h de calma, la abra quien la abra.
+- La calma tras **retomar** una plaza tomada (§10.6, que comparte `calmaMinutos`) también pasa a 24 h.
 
 ## 4. Factores negativos nuevos (decididos el 2026-12-17)
 
@@ -60,7 +61,7 @@ Para que haya más de un motivo, sin hambre, que lleve a −100. Entran en «hac
 | La Facción es vasalla de otra | −10 | mientras dure |
 | Imperio demasiado grande: −2 × distancia a la capital ÷ `escalaDistancia` (300 u, la del mantenimiento): 0 en la capital, −2 a 300 u, −4 a 600 u | **tope −15** | mientras dure |
 
-*Pendiente*: si «sin Gobernador» vale ya en una plaza de nivel 1 recién fundada.
+«Sin Gobernador» cuenta **de inmediato**, también en una plaza de nivel 1 recién fundada.
 
 ### 4.1 Factores positivos nuevos (decididos el 2026-12-17)
 
