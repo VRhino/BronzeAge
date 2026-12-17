@@ -50,20 +50,17 @@ Para que haya más de un motivo, sin hambre, que lleve a −100. Entran en «hac
 
 | Factor | Puntos | Cuánto dura |
 |---|---|---|
-| Pueblo, aldea o avanzada propios saqueados | −10 cada uno | 12 h desde el saqueo |
-| Caravana propia destruida | −5 cada una | 12 h desde que se pierde |
-| Plaza sin Gobernador | −15 | mientras dure |
-| Tesoro vacío | −15 | mientras dure |
+| Pueblo o aldea propios saqueados, o avanzada propia caída | −10 cada uno, **tope −30** | 12 h desde el saqueo o la caída |
+| Caravana propia destruida: se pierde entera, o pierde un carro destruido en una batalla de saqueo | −10 cada una | 12 h |
+| Caravana propia saqueada: los bandidos le roban un porcentaje de la carga | −5 cada una | 12 h |
+| (las dos de caravanas juntas) | **tope −15** | |
+| Plaza sin Gobernador: el **cargo vacío** (ausente no cuenta) | −15 | mientras dure |
+| Tesoro vacío: el minuto en que la plaza **no puede pagar entero** el sueldo de la guarnición o el oro de mantenimiento (el oro a 0 sin deber nada no cuenta) | −15 | mientras dure |
 | Sin guarnición, plazas de nivel 2 o más | −10 | mientras dure |
 | La Facción es vasalla de otra | −10 | mientras dure |
-| Imperio demasiado grande | −2 escalado por la distancia a la capital, como el mantenimiento | mientras dure |
+| Imperio demasiado grande: −2 × distancia a la capital ÷ `escalaDistancia` (300 u, la del mantenimiento): 0 en la capital, −2 a 300 u, −4 a 600 u | **tope −15** | mientras dure |
 
-*Pendiente de concretar con el autor* (propuesta entre paréntesis):
-- Saqueado: qué cuenta en una avanzada, que hoy cae en lugar de saquearse (★ caer o ser saqueada cuenta igual), y si hay tope (★ −30).
-- Caravana destruida: qué cuenta (★ la que se pierde entera y cada carro destruido en una batalla de saqueo; el robo de un porcentaje no) y tope (★ −15).
-- Sin Gobernador: cargo vacío, no ausente (★); ¿también en la plaza 1 recién fundada?
-- Tesoro vacío (★ el minuto en que la plaza no puede pagar entero el sueldo de la guarnición o el oro de mantenimiento).
-- Imperio grande (★ −2 × distancia a la capital ÷ `escalaDistancia` de 300 u: 0 en la capital, −2 a 300 u, −4 a 600 u, −6,7 a 1.000 u, con tope −10).
+*Pendiente*: si «sin Gobernador» vale ya en una plaza de nivel 1 recién fundada.
 
 ### 4.1 Factores positivos nuevos (decididos el 2026-12-17)
 
@@ -71,7 +68,7 @@ Hoy la prosperidad (80) solo llega desde el nivel 2 con la guarnición completa.
 
 | Factor | Puntos | Cuándo |
 |---|---|---|
-| Tesoro lleno | +10 | mientras el oro de la plaza esté lleno (*pendiente*: ★ 80 % o más de la capacidad de oro con un Tesoro activo) |
+| Tesoro lleno | +10 | con un Tesoro activo y el oro de la plaza al 80 % o más de su capacidad |
 | Capital | +10 | la plaza es la capital de su Facción (`Nucleo::capital_de`; una tomada no lo es) |
 
 
