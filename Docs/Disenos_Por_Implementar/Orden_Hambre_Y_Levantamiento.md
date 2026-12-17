@@ -91,6 +91,7 @@ Las horas hasta −100 están medidas con el motor; la convocatoria a −100 y e
 ## 6. Lo que toca al implementar
 
 - `ORDEN_PUBLICO` (parámetros de arriba), `ReglasOrden`, `levantamiento.rs` (convocar sin plazo ni campamentos, sin cancelaciones por orden o campamentos, mirar `conquistada_hasta` en vez de `protegida_hasta`), pruebas de `orden_publico.rs`, `orden_tomada.rs` y `orden.rs`.
+- La orden «Sofocar el levantamiento» va al `proto/` (sube `contrato`) con sus rechazos.
 - Huella de reglas nueva: **partida nueva**.
 - Los factores de §4: un registro por plaza de saqueos y caravanas perdidas con su hora, y el resto leído del estado (cargos, oro, guarnición, diplomacia, distancia a la capital).
 - Fuera del motor: los textos del cliente de jugador (el aviso ya no se cancela; el «sin incidentes»), Conquest y BotsBrain (sus reglas del orden).
