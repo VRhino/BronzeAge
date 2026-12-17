@@ -44,7 +44,28 @@ La idea del autor: **el hambre, en la vida real, es el mayor motivo de levantami
 - **Sin suelo** a la muerte por hambre (decisión del autor): sigue la de hoy.
 - *Pendiente de confirmar*: la orden **«Sofocar el levantamiento»** (abrir la batalla durante el aviso, Gobernador o héroe de la Facción dueña dentro de la plaza, con la convocatoria de 30 s de siempre), y si `calmaMinutos` también vale para la calma tras retomar una plaza tomada (§10.6 la comparte hoy).
 
-## 4. Resultado esperado (cálculo con el motor, reglas 1 y 2 y convocatoria a −100)
+## 4. Factores negativos nuevos (decididos el 2026-12-17)
+
+Para que haya más de un motivo, sin hambre, que lleve a −100. Entran en «hacia dónde va» como los demás factores (Orden_Publico §2).
+
+| Factor | Puntos | Cuánto dura |
+|---|---|---|
+| Pueblo, aldea o avanzada propios saqueados | −10 cada uno | 12 h desde el saqueo |
+| Caravana propia destruida | −5 cada una | 12 h desde que se pierde |
+| Plaza sin Gobernador | −15 | mientras dure |
+| Tesoro vacío | −15 | mientras dure |
+| Sin guarnición, plazas de nivel 2 o más | −10 | mientras dure |
+| La Facción es vasalla de otra | −10 | mientras dure |
+| Imperio demasiado grande | −2 escalado por la distancia a la capital, como el mantenimiento | mientras dure |
+
+*Pendiente de concretar con el autor* (propuesta entre paréntesis):
+- Saqueado: qué cuenta en una avanzada, que hoy cae en lugar de saquearse (★ caer o ser saqueada cuenta igual), y si hay tope (★ −30).
+- Caravana destruida: qué cuenta (★ la que se pierde entera y cada carro destruido en una batalla de saqueo; el robo de un porcentaje no) y tope (★ −15).
+- Sin Gobernador: cargo vacío, no ausente (★); ¿también en la plaza 1 recién fundada?
+- Tesoro vacío (★ el minuto en que la plaza no puede pagar entero el sueldo de la guarnición o el oro de mantenimiento).
+- Imperio grande (★ −2 × distancia a la capital ÷ `escalaDistancia` de 300 u: 0 en la capital, −2 a 300 u, −4 a 600 u, −6,7 a 1.000 u, con tope −10).
+
+## 5. Resultado esperado (cálculo con el motor, reglas 1 y 2 y convocatoria a −100)
 
 Plaza de nivel 1, 400 habitantes, toda la comida en pausa. Horas de mundo (a ×10, en tiempo real):
 
@@ -59,8 +80,9 @@ Plaza de nivel 1, 400 habitantes, toda la comida en pausa. Horas de mundo (a ×1
 
 Las horas hasta −100 están medidas con el motor; la convocatoria a −100 y el aviso de 12 h, calculados.
 
-## 5. Lo que toca al implementar
+## 6. Lo que toca al implementar
 
 - `ORDEN_PUBLICO` (parámetros de arriba), `ReglasOrden`, `levantamiento.rs` (convocar sin plazo ni campamentos, sin cancelaciones por orden o campamentos, mirar `conquistada_hasta` en vez de `protegida_hasta`), pruebas de `orden_publico.rs`, `orden_tomada.rs` y `orden.rs`.
 - Huella de reglas nueva: **partida nueva**.
+- Los factores de §4: un registro por plaza de saqueos y caravanas perdidas con su hora, y el resto leído del estado (cargos, oro, guarnición, diplomacia, distancia a la capital).
 - Fuera del motor: los textos del cliente de jugador (el aviso ya no se cancela; el «sin incidentes»), Conquest y BotsBrain (sus reglas del orden).
