@@ -211,6 +211,8 @@ fn salir_al_mundo_valida_en_orden_carga_el_carro_llena_los_viveres_y_un_rechazo_
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     e.avanzar(24 * HORA);
+    // La Granja de la plaza da 2/3 desde el 2026-12-17: trigo de sobra sobre la reserva para llenar víveres.
+    e.dar(e.a, Trigo, 1_000_000);
     let (h, milicia) = e.con_milicia("ana");
     let a = e.a;
     let salir = |heroe, escuadras: &[u64], carga: &[(Recurso, i64)]| Comando::SalirAlMundo { asentamiento: a, heroe, escuadras: escuadras.to_vec(), carga: carga.to_vec() };
@@ -276,6 +278,8 @@ fn salir_al_mundo_deja_al_heroe_la_foto_del_interior_de_su_plaza() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     e.avanzar(24 * HORA);
+    // La Granja de la plaza da 2/3 desde el 2026-12-17: trigo de sobra sobre la reserva para llenar víveres.
+    e.dar(e.a, Trigo, 1_000_000);
     let (h, milicia) = e.con_milicia("ana");
     let a = e.a;
     let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).expect("nace con sus levas").id;
@@ -933,6 +937,8 @@ fn unirse_a_un_ejercito_desde_la_plaza_saca_tropa_fresca_y_la_politica_rechazar_
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     e.avanzar(96 * HORA);
+    // La Granja de la plaza da 2/3 desde el 2026-12-17: trigo de sobra sobre la reserva para llenar víveres.
+    e.dar(e.a, Trigo, 1_000_000);
     let (a, milicia) = e.con_milicia("ana");
     let (c, milicia_c) = e.con_milicia("carla");
     let pl = e.a;
@@ -967,6 +973,8 @@ fn repostar_llena_los_viveres_en_una_plaza_propia_sin_bajar_de_su_reserva_y_solo
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     e.avanzar(24 * HORA);
+    // La Granja de la plaza da 2/3 desde el 2026-12-17: trigo de sobra sobre la reserva para llenar víveres.
+    e.dar(e.a, Trigo, 1_000_000);
     let (a, milicia) = e.con_milicia("ana");
     let pl = e.a;
     let col = e.ok("ana", Comando::MovilizarEjercito { asentamiento: pl, heroe: a, escuadras: vec![milicia], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];

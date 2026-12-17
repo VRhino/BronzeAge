@@ -251,16 +251,16 @@ mod pruebas {
     }
 
     #[test]
-    fn la_granja_produce_8_de_trigo_a_plena_mano_de_obra_y_el_edicto_la_sube() {
+    fn la_granja_produce_5_333_de_trigo_a_plena_mano_de_obra_y_el_edicto_la_sube() {
         let cat = Reglas::cargar().catalogo;
         let (mut a, mut e, mut w) = (Almacen::nuevo(400_000), vec![activo(1, Tipo::Granja)], Mundo::default());
         let m = mano_de_obra(&cat, &e, 20, 0, 0);
         let p = extraer_y_cultivar(&cat, &mut e, &mut a, &m, &ctx(&[], &[]), &mut w);
-        // 8 por minuto desde el 2026-12-05 (80 desde el 2026-11-11).
-        assert_eq!((a.cantidad(Recurso::Trigo), p), (8_000, vec![(Recurso::Trigo, 8_000)]));
+        // 5,333 por minuto desde el 2026-12-17 (8 desde el 2026-12-05, 80 desde el 2026-11-11): entran 5 y el resto queda oculto.
+        assert_eq!((a.cantidad(Recurso::Trigo), p), (5_000, vec![(Recurso::Trigo, 5_333)]));
         let c = Contexto { factor_trigo: 1_500_000, fertilidad: 500_000, ..ctx(&[], &[]) };
         extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
-        assert_eq!(a.cantidad(Recurso::Trigo), 8_000 + 6_000, "8 × fertilidad 0,5 × Edicto 1,5");
+        assert_eq!(a.cantidad(Recurso::Trigo), 9_000, "5,333 + 5,333 × fertilidad 0,5 × Edicto 1,5 = 9,33: entran 9");
     }
 
     #[test]
@@ -541,7 +541,7 @@ mod pruebas {
         let cat = Reglas::cargar().catalogo;
         let e = vec![activo(1, Tipo::Granja), activo(2, Tipo::Granja), Edificio::nuevo(3, Tipo::Granja, Estado::EnCola)];
         let m = mano_de_obra(&cat, &e, 20, 0, 0);
-        assert_eq!(produccion_trigo_por_minuto(&cat, &e, &m, UNO, UNO), 16_000, "8 + 8; la que está en cola no cuenta");
+        assert_eq!(produccion_trigo_por_minuto(&cat, &e, &m, UNO, UNO), 10_666, "5,333 + 5,333; la que está en cola no cuenta");
     }
 
     #[test]
@@ -550,7 +550,7 @@ mod pruebas {
         let c = Contexto { factor_orden: 800_000, ..ctx(&[], &[]) };
         let mut w = Mundo::default();
         w.parcelas.insert(3, UNO);
-        // La Leñera da el 80 % (6,4: entran 6); la Granja, lo de siempre (8).
+        // La Leñera da el 80 % (6,4: entran 6); la Granja, lo de siempre (5,333: entran 5).
         let (mut a, mut b) = (Almacen::nuevo(400_000), Almacen::nuevo(400_000));
         let mut l = activo(1, Tipo::Lenera);
         l.fuente = Some(Fuente::Parcela(3));
@@ -558,7 +558,7 @@ mod pruebas {
         let m = mano_de_obra(&cat, &e, 20, 0, 0);
         extraer_y_cultivar(&cat, &mut e, &mut a, &m, &c, &mut w);
         extraer_y_cultivar(&cat, &mut e, &mut b, &m, &ctx(&[], &[]), &mut w);
-        assert_eq!((a.cantidad(Recurso::Madera), a.cantidad(Recurso::Trigo)), (6_000, 8_000));
+        assert_eq!((a.cantidad(Recurso::Madera), a.cantidad(Recurso::Trigo)), (6_000, 5_000));
         assert_eq!(b.cantidad(Recurso::Madera), 8_000, "sin el factor, 8 enteros; con él 6,4 y el resto queda oculto");
         // La Fundición (5 lingotes de techo) da 4; el Molino, lo mismo con y sin el factor.
         let (mut f, mut fe) = (Almacen::nuevo(400_000), vec![activo(1, Tipo::Fundicion)]);

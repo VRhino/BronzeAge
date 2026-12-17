@@ -189,7 +189,7 @@ pesants → el excedente; artesanos → `artesanos − trabajadoresTransformacio
 
 | Edificio | Producción por tick | Notas |
 |---|---|---|
-| Granja | `produccionTrigoDeGranja(nivelInterno) × fertilidadZona × ratioManoObra × factorProduccionTrigo` | `produccionTrigoDeGranja` = `niveles[nivel].produccionBaseTrigo`: **8** (÷10 desde el 2026-12-05, Comida y logística; eran 80), y la Granja **no sube de nivel** (decisión del autor del 2026-11-11: un solo nivel y 2/3 de los 120 de antes; del 2026-10-27 al 2026-11-11 tenía cuatro niveles, 120/180/240/360, el doble de las del TypeScript, 60/90/120/180). Las granjas de las aldeas usan la misma cifra (§14.0) |
+| Granja | `produccionTrigoDeGranja(nivelInterno) × fertilidadZona × ratioManoObra × factorProduccionTrigo` | `produccionTrigoDeGranja` = `niveles[nivel].produccionBaseTrigo`: **5,333** (2/3 de 8 desde el 2026-12-17, decisión del autor: con la fertilidad 0,75 da 4 en vez de 6, y el trigo de la plaza sostiene unos 400 habitantes en vez de los 600 del tope del nivel 1, para que el jugador busque otras fuentes de comida; 8 desde el 2026-12-05, Comida y logística; eran 80), y la Granja **no sube de nivel** (decisión del autor del 2026-11-11: un solo nivel y 2/3 de los 120 de antes; del 2026-10-27 al 2026-11-11 tenía cuatro niveles, 120/180/240/360, el doble de las del TypeScript, 60/90/120/180). Las granjas de las aldeas llevan la suya desde el 2026-12-05 (`cultivos.<cultivo>.produccion`, trigo 8; §14.0) |
 | Leñera | `produccionBaseMadera × bosque.densidad × ratioManoObra` | no usa fertilidad ni tecnología; si el bosque no existe, no produce. `produccionBaseMadera` = **8** desde el 2026-11-01 (antes 5; nota de abajo) |
 | Cantera, Mina (oro), Mina de cobre / estaño / hierro, Corral (en Rust, todos fuera de la ciudad: la Cantera y las minas solo en un pueblo extractor, §14, la Cantera desde el 2026-11-01; el Corral, solo en la aldea ganadera desde el 2026-10-27, §14.0, que no usa esta fórmula: desde el 2026-12-02 ya no tiene producción base y no extrae de ningún nodo) | `mapa.extraer(nodo del pueblo, produccionBase × ratioManoObra × factorTecnologia)` | rinde piedra, oro, cobre, estaño, hierro. Solo si el nodo tiene stock. `produccionBase` = **10** en la Cantera y en las cuatro minas desde el 2026-11-09 (antes oro 4, cobre 5, estaño 3 y hierro 5; nota de abajo) |
 
@@ -845,13 +845,13 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
       "madera": 30
     },
     "tiempoConstruccionMinutos": 5,
-    "produccionBaseTrigo": 8,
+    "produccionBaseTrigo": 5.333,
     "trabajadoresRequeridos": 4,
     "niveles": {
       "1": {
         "trabajadoresRequeridos": 4,
         "recetas": [],
-        "produccionBaseTrigo": 8,
+        "produccionBaseTrigo": 5.333,
         "tamano": {
           "ancho": 2,
           "alto": 2
