@@ -298,6 +298,8 @@ Lo que toca al motor:
 
 **El problema (autor, 2026-11-28).** El mundo está vivo 24 h, los jugadores son de Europa, unos juegan mucho y otros poco, y se conectan a horas distintas. Una ciudad cuesta meses de trabajo de toda la Facción y hoy se puede perder mientras nadie está conectado o por sorpresa. La conquista y la defensa las tienen que jugar jugadores: dejar la defensa a la guarnición y a los mercenarios no es la solución. Solo preocupa la conquista de la ciudad; el resto de la guerra puede seguir a cualquier hora.
 
+> **2026-12-17 (decisiones del autor, contraste con `main` `1399bd1`; detalle en 81.15).** Una plaza **tomada por los rebeldes** se conquista sin campaña ni cita; un **levantamiento** sigue igual aunque haya una campaña declarada; el **asedio libre** (a cualquier hora) queda como **saqueo de ciudad**, sin cambio de dueño; la **protección** tras una conquista es de **24 h**; las batallas de conquista duran **30 min sin muralla y 45 min con muralla** (cualquier recinto en pie, aunque esté dañado) y solo la plaza de **nivel 5** tiene **dos fases** (Murallas e Interior); fases y efectos del desgaste se prueban en las **batallas del navegador**. Donde las secciones de abajo digan otra cosa, vale esta nota.
+
 **Los cinco pilares de la propuesta.** (1) La guerra no requiere que todos estén conectados. (2) La conquista requiere una oportunidad razonable de defensa. (3) La superioridad numérica no garantiza la victoria. (4) El crecimiento territorial no equivale al crecimiento demográfico. (5) Conquistar una ciudad debe ser más fácil que mantener un imperio.
 
 ### 81.1 Facciones: miembros y ciudades fundables
@@ -321,7 +323,7 @@ A cualquier hora, sin mirar el horario del enemigo:
 
 | Objetivo | Saquear | Arrasar | Conquistar |
 |---|:---:|:---:|:---:|
-| Ciudad | Sí | No | Solo por campaña (81.3) |
+| Ciudad | Sí (el asedio libre: bandera del Tesoro, sin cambio de dueño; 2026-12-17) | No | Solo por campaña (81.3), salvo una plaza tomada por los rebeldes (2026-12-17) |
 | Aldea agrícola, pueblo extractor | Sí | Sí | No |
 | Atalaya, fuerte, ciudadela | Sí | Sí | No |
 | Caravana | Sí | no aplica | No |
@@ -355,15 +357,15 @@ Lo hecho en el mundo se traslada **físicamente** a la batalla, no como un modif
 
 ### 81.6 Las batallas de conquista
 
-15 héroes contra 15, unos 45 minutos (30 a 45 según el tamaño de la ciudad: autor, 2026-11-28). Cada jugador con sus tropas y su equipo; las bajas son permanentes. Los aliados autorizados participan; los mercenarios bot apoyan, no sustituyen a los jugadores. Si un bando no se presenta, la batalla se juega con los que haya.
+15 héroes contra 15. **Duración (autor, 2026-12-17):** 30 minutos una plaza sin muralla y 45 una con muralla (cualquier recinto en pie, aunque esté dañado); sustituye los «30 a 45 según el tamaño» del 2026-11-28 y la tabla de abajo. Cada jugador con sus tropas y su equipo; las bajas son permanentes. Los aliados autorizados participan; los mercenarios bot apoyan, no sustituyen a los jugadores. Si un bando no se presenta, la batalla se juega con los que haya.
 
-| Ciudad | Batallas | Fases | Combate si el atacante las gana todas |
+| Plaza | Batallas | Fases | Combate si el atacante las gana todas |
 |---|---:|---|---:|
-| Nivel bajo | 1 | Conquista | 45 min |
-| Desarrollada | 2 | Murallas, Interior | 90 min |
-| Gran ciudad o capital | 3 | Murallas, Interior, Palacio | 135 min |
+| Niveles 1 a 4, sin muralla | 1 | Conquista | 30 min |
+| Niveles 1 a 4, con muralla | 1 | Conquista | 45 min |
+| Nivel 5 | 2 | Murallas, Interior (45 min cada una) | 90 min |
 
-Entre batallas, de 24 a 48 h. El avance se conserva de una a otra y el defensor puede recuperar posiciones con contraataques programados. Al ganar, el atacante recibe la ciudad, su zona, sus construcciones y los pueblos y avanzadas que sigan en pie, y tiene que consolidar: guarnición, cargos y reparaciones.
+(Tabla del 2026-12-17: sin fase de Palacio ni trato aparte de la capital. La del 2026-11-28 tenía 1, 2 o 3 batallas según «nivel bajo», «desarrollada» y «gran ciudad o capital».) La segunda fase se juega **entre 24 y 48 h** después de la primera: ni antes de 24 h ni después de 48 h. El avance se conserva de una a otra y el defensor puede recuperar posiciones con contraataques programados. Al ganar, el atacante recibe la ciudad, su zona, sus construcciones y los pueblos y avanzadas que sigan en pie, y tiene que consolidar: guarnición, cargos y reparaciones.
 
 ### 81.7 Capacidad de guerra y simultaneidad
 
@@ -404,10 +406,10 @@ Todo el mundo puede producir, comerciar, transportar suministros, administrar, r
 | Miembros por Facción | de 30 a 100 (**establecido**) |
 | Ciudades fundables | hasta 10; conquistables, sin límite fijo; plazas de miembro por conquista, 0 (**establecido**) |
 | Guerra abierta | 24 h |
-| Batalla de conquista | 15 contra 15, unos 45 min, de 1 a 3 fases, 24 a 48 h entre ellas |
+| Batalla de conquista | 15 contra 15; 30 min sin muralla, 45 con muralla; dos fases solo en el nivel 5, la segunda entre 24 y 48 h después (2026-12-17) |
 | Preaviso de asedio | 48 h |
 | Disponibilidad militar | 18 h semanales; un cambio tarda 7 días |
-| Recuperación tras una campaña | 48 h |
+| Recuperación tras una campaña | 48 h (la protección tras una conquista es de 24 h: 2026-12-17) |
 | Aliados | autorizados; mercenarios bot, de apoyo |
 | Bajas | permanentes |
 | Destruir ciudades | no se puede |
@@ -476,6 +478,30 @@ Añadidos al contrastarla (2026-11-28):
 ### 81.14 Otras opciones que se miraron (2026-11-28)
 
 Antes de la propuesta se compararon seis: ventana de vulnerabilidad elegida por el defensor; declarar y citarse; cerco sostenido y asalto; desgaste 24 h con asalto en ventana; días de guerra fijos para todo el servidor (el Attack Timer); y abrir el asalto solo con defensores conectados, descartada porque premia desconectarse. La propuesta del autor combina las cuatro primeras: cita con preaviso, dentro del calendario de las dos Facciones, con un campamento que hay que sostener y un desgaste con tope.
+
+### 81.15 Contraste con el motor del 2026-12-17 (`main` `1399bd1`, cliente 0.271.6) y decisiones del autor
+
+**Lo que ha cambiado desde el 2026-11-28 y toca a la propuesta:**
+
+- **Ya hecho:** el máximo de miembros por nivel (entrada 82, 2026-12-02). El coste del imperio que pedía 81.1 tiene piezas reales: sueldo de la guarnición y mantenimiento en oro, el castigo de la cesta en el orden y el Tesoro (equilibrio del arranque, 2026-12-16) y, con la entrada 94 (diseño cerrado, sin implementar), los factores de orden por distancia a la capital (tope −15), sin Gobernador (−15), sin guarnición (−10), sin muralla completa (−5 a −15) y capital (+10). La guerra logística de 81.5 pesa en el orden de la víctima: pueblos o aldeas saqueados (−10, tope −30) y caravanas perdidas o saqueadas (tope −15) durante 12 h.
+- **Saqueo de ciudad sin conquista:** existe a medias con la **bandera del Tesoro** (`Combate.md` §8.1): el 30 % del oro robable, sin conquistar, con 24 h de descanso del Tesoro. Solo oro, y aún no está en las batallas del navegador.
+- **El levantamiento** (`Orden_Publico.md` §9 y §10, y la entrada 94: −100 convoca una batalla ineludible a las 12 h) es otra forma de perder una ciudad sin cita: si ganan los rebeldes la plaza queda tomada, y una tomada se conquista sin protección.
+- **Batallas del navegador** (producción hasta que Conquest esté al 100 %): el asedio dura 30 min en un campo llano con dos banderas y una base; no dibuja la plaza ni sus murallas y no tiene fases. El ticket ya trae la plaza congelada con sus recintos, y ceder el mando de escuadras a un aliado (cliente 0.271) ayuda a un bando con pocos jugadores.
+- **Grupos y chat** (entrada 93): el chat no se guarda, así que los avisos de una campaña tienen que ser hechos del juego; un grupo puede mezclar Facciones y «nunca en bandos contrarios» sigue valiendo.
+- **Sin cambios:** el cap de fundación sigue en `[1,2,3,3,4,5,5,6,6,7]` y el asedio de hoy sigue siendo un clic de `atacar` a cualquier hora.
+
+**Decisiones del autor (2026-12-17):**
+
+1. **Plaza tomada por los rebeldes:** se conquista **sin campaña ni cita**, como hoy (`Orden_Publico.md` §10.7).
+2. **Levantamiento durante una campaña:** sigue igual; la campaña no lo aplaza ni lo cita.
+3. **Asedio libre = saqueo de ciudad:** el asedio a cualquier hora se queda, pero **no cambia el dueño**: se lleva la bandera del Tesoro, la chatarra y el carro del derrotado. Solo la batalla citada de una campaña conquista.
+4. **Los factores de orden de saqueos y caravanas perdidas** (entrada 94) **se borran al conquistar** la plaza: el conquistador no hereda el daño que hizo.
+5. **Protección tras una conquista: 24 h**, como hoy.
+6. **Fases y efectos del desgaste:** se prueban en las **batallas del navegador**. Para eso el asedio tiene que dibujar la plaza y su muralla (las brechas salen de las celdas caídas; las reservas, de los suministros) y cada fase es un mapa distinto.
+7. **Grupo con un compañero en el bando contrario:** como hoy (`Grupos_Y_Chat.md` §4.1: no se une quien tiene un compañero enfrente).
+8. **Duración y fases:** 30 min una plaza sin muralla y 45 con muralla (cualquier recinto en pie, aunque esté dañado); solo el **nivel 5** tiene dos fases, **Murallas e Interior**, de 45 min cada una, y la segunda se juega entre 24 y 48 h después de la primera (ni antes ni después). Sin fase de Palacio ni trato aparte de la capital.
+
+**Huecos que quedan de 81.12 tras esto:** el de la duración de la campaña se acota (como mucho dos batallas separadas de 24 a 48 h); el de «saquear la ciudad durante el preaviso» se resuelve con el asedio libre (decisión 3). Los demás siguen abiertos.
 
 ## 82. Séquito: lo que queda fuera del motor
 
