@@ -233,6 +233,11 @@ fn la_plaza_enseña_su_politica_alimentaria_su_estado_y_sus_multiplicadores() {
         return;
     };
     let (mut n, a) = plaza_con_guarnicion(m);
+    // Granero lleno: la Granja de la plaza da 2/3 desde el 2026-12-17 y esto mide la cobertura de la política, no la falta de trigo.
+    // Con su ventana de cobertura (15 min) ya llena de minutos bien comidos.
+    dar(&mut n, a, Recurso::Trigo, 3_000_000);
+    let t = n.ahora();
+    n.avanzar_hasta(t + 15 * MIN);
     let antes = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap();
     assert_eq!((antes.politica_alimentaria.as_str(), antes.politica_alimentaria_libre_desde_ms, antes.umbral_recuperacion), ("normal", None, 40_000));
     let t = n.ahora();

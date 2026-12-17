@@ -127,7 +127,7 @@ Algunos edificios, niveles internos y recetas piden además una **tecnología ad
 |---|---|---|---|---|---|
 | Cantera | Piedra | 20 madera | 4 | 20 min (4 h hasta el 2026-12-16) | 10 piedra |
 | Leñera | Madera | 10 madera | 4 | 2 min | 8 madera (5 hasta el 2026-11-01) |
-| Granja | Trigo | 30 madera | 4 | 5 min | **8 trigo** (un solo nivel; ÷10 desde el 2026-12-05, antes 80) |
+| Granja | Trigo | 30 madera | 4 | 5 min | **5,33 trigo** (un solo nivel; 2/3 de 8 desde el 2026-12-17; 8 desde el 2026-12-05, antes 80) |
 | Corral | Rebaño (ganado vacuno) | 30 madera | 4 | 4 h | no extrae de ningún nodo (desde el 2026-12-02; antes 3 de ganado): solo en la aldea ganadera, de la cría salen carne, piel y leche (4.2.2) |
 | Mina de oro | Oro | 40 madera | 6 | 20 min (8 h hasta el 2026-12-16) | **3 oro** (desde el 2026-12-16; 10 del 2026-11-09 al 2026-12-16; 4 antes) |
 | Mina de cobre | Cobre | 30 madera | 8 | 20 min (6 h hasta el 2026-12-16) | 10 cobre (5 hasta el 2026-11-09) |
@@ -136,7 +136,7 @@ Algunos edificios, niveles internos y recetas piden además una **tecnología ad
 
 Los extractores de nivel 1 se pagan solo con madera: son justo lo que hay que construir para subir a nivel 2 (4.5). La tecnología `canteria` (Doc 6.6) multiplica por 1,5 lo que sacan las Canteras de la Facción. Cantera y minas ligan a un nodo finito (Doc 1.4) y solo se levantan como pueblo extractor (4.2.2); el Corral, solo en la aldea agrícola.
 
-**Granja: un solo nivel desde el 2026-11-11** (decisión del autor): **8** trigo por minuto (÷10 desde el 2026-12-05; 80 antes), también en cada granja de una aldea de trigo (las de cebada y vid dan 2 y las de sésamo y olivo 1) (antes cuatro niveles internos, 120 / 180 / 240 / 360, que se mejoraban con madera y piedra). El trigo de más sale de las aldeas de trigo.
+**Granja: un solo nivel desde el 2026-11-11** (decisión del autor): **5,33** trigo por minuto (desde el 2026-12-17, decisión del autor: con la fertilidad 0,75 da 4 en vez de 6 y alimenta a unos 400 habitantes, no a los 600 del tope del nivel 1, para que la plaza tenga que buscar más comida; 8 desde el 2026-12-05 y 80 antes). Cada granja de una aldea de trigo sigue dando **8** (las de cebada y vid dan 2 y las de sésamo y olivo 1) (antes cuatro niveles internos, 120 / 180 / 240 / 360, que se mejoraban con madera y piedra). El trigo de más sale de las aldeas de trigo.
 
 ### Especiales
 
