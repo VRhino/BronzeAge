@@ -385,8 +385,11 @@ impl Pueblo {
                 if let Some(reb) = &self.rebano {
                     let (esp, factor) = (a.especie(&reb.especie), factor_tecnologia(Recurso::Piel));
                     v.push((Recurso::Leche, leche(reb.cabezas, esp, mano, factor)));
-                    let crece = crecimiento(reb.cabezas, esp, mano, factor);
-                    v.extend(esp.productos.iter().map(|&(x, n)| (x, n * crece / 1000)));
+                    // Por debajo del pie de cría lo que crece se queda en el rebaño: aún no hay piel ni carne.
+                    if reb.cabezas >= esp.pie_por_corral * i64::from(a.corrales(cultivo, self.nivel)) {
+                        let crece = crecimiento(reb.cabezas, esp, mano, factor);
+                        v.extend(esp.productos.iter().map(|&(x, n)| (x, n * crece / 1000)));
+                    }
                 }
                 v
             }
@@ -802,6 +805,12 @@ impl Asentamiento {
             if matches!(p.mejora, Some(EstadoPueblo::EnObra { completa_en }) if t >= completa_en) {
                 p.mejora = None;
                 p.nivel += 1;
+                // Los corrales nuevos llegan con su pie de cría, como los de la obra: si no, el pie sube y no se sacrifica nada en horas.
+                if let (Some(c), Some(reb)) = (p.cultivo(), p.rebano.as_mut()) {
+                    let a = &r.pueblos.aldea;
+                    let nuevos = i64::from(a.corrales(c, p.nivel)) - i64::from(a.corrales(c, p.nivel - 1));
+                    reb.cabezas += a.especie(&reb.especie).pie_por_corral * nuevos.max(0);
+                }
                 ev.push(if p.es_aldea() { Evento::AldeaSubio { id: p.id, nivel: p.nivel } } else { Evento::ExtractorSubio { id: p.id, nivel: p.nivel } });
             }
         }
@@ -1452,6 +1461,23 @@ mod pruebas {
         assert_eq!(a.pueblo(1).unwrap().rebano.as_ref().unwrap().cabezas, 14_000);
         assert_eq!(a.saquear_rebano(&r, 1, |_| 100).0, 7, "la mitad de 14");
         assert_eq!(a.saquear_rebano(&r, 99, |_| 100), (0, vec![]), "sin rebaño no hay nada que llevarse");
+    }
+
+    #[test]
+    fn la_ganadera_que_sube_de_nivel_trae_el_pie_de_sus_corrales_nuevos_y_sin_pie_no_promete_piel() {
+        let r = Reglas::cargar();
+        let sin_tec = |_: Recurso| UNO;
+        let mut g = con_aldea(&r, Cultivo::Ganado);
+        g.pueblos[0].estado = EstadoPueblo::Activo;
+        g.pueblos[0].rebano = Some(Rebano { especie: "vacuno".into(), cabezas: 20_000 });
+        g.pueblos[0].mejora = Some(EstadoPueblo::EnObra { completa_en: 0 });
+        g.completar_pueblos(1, &r, &mut vec![]);
+        assert_eq!((g.pueblos[0].nivel, g.pueblos[0].rebano.as_ref().unwrap().cabezas), (2, 40_000), "nivel 2: 2 corrales, 20 de pie cada uno");
+        let mano = mano_de_obra(&r.catalogo, &g.edificios, 40, 0, g.trabajadores_de_pueblos(&r));
+        let tiene_piel = |g: &Asentamiento| g.pueblos[0].produccion(&r, mano.pesants, UNO, UNO, &sin_tec).iter().any(|&(x, _)| x == Recurso::Piel);
+        assert!(tiene_piel(&g), "con el pie completo, lo que crece se sacrifica");
+        g.pueblos[0].rebano.as_mut().unwrap().cabezas = 23_000;
+        assert!(!tiene_piel(&g), "23 de 40: lo que crece se queda en el rebaño");
     }
 
     #[test]
