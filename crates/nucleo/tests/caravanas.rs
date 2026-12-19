@@ -1929,7 +1929,8 @@ fn com_04_05_trueque_con_el_destino_lleno_se_liquida_por_lo_transportado() {
     eprintln!("cobre perdido {}, comisión {}, variación de oro {}", dato(&h, "perdido"), comision, cantidad(&e.n, b, Oro) - oro);
     assert_eq!(cantidad(&e.n, b, Cobre), lleno);
     assert_eq!(dato(&h, "perdido"), 60_000);
-    assert!(comision > 0);
-    assert!((cantidad(&e.n, b, Oro) - oro - comision).abs() <= 1_000);
     assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Cumplido);
+    assert_eq!((e.n.reputacion(1), e.n.reputacion(2)), (5 * PUNTO, 5 * PUNTO));
+    assert_eq!(comision, 0);
+    assert!((cantidad(&e.n, b, Oro) - oro - comision).abs() <= 1_000);
 }
