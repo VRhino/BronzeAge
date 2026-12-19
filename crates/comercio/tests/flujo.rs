@@ -374,3 +374,284 @@ fn las_transiciones_de_una_caravana_siempre_son_validas_y_deterministas() {
     let vistos: std::collections::BTreeSet<String> = (0..40).flat_map(|s| recorrido_aleatorio(s).0).map(|e| format!("{e:?}")).collect();
     assert!(vistos.len() >= 5, "estados alcanzados: {vistos:?}");
 }
+
+fn pedido_de_trigo(n: Mil) -> comercio::caravana::Lanzamiento {
+    comercio::caravana::Lanzamiento {
+        destino: B,
+        carga: [(Trigo, n)].into_iter().collect(),
+        escolta_nueva: vec![],
+        cupo_escolta: 100,
+        salir_en: None,
+        factor_capacidad: UNO,
+        ruta: Some(vec![pos(A), pos(B)]),
+        peajes: vec![],
+    }
+}
+
+fn lado_de_trigo() -> comercio::reparto::LadoPendiente {
+    comercio::reparto::LadoPendiente {
+        acuerdo: 1,
+        lado: Lado::A,
+        origen: A,
+        destino: B,
+        lineas: vec![(Trigo, 10_000)],
+        score: 1,
+    }
+}
+
+#[test]
+fn com_01_02_carro_vacio_conserva_el_trigo_por_ambas_vias() {
+    let r = Reglas::cargar();
+    for manual in [true, false] {
+        let mut a = almacen(&[(Trigo, 30_000)]);
+        let mut b = almacen(&[]);
+        let mut c = buey(1, A);
+        let ruta = [pos(A), pos(B)];
+        if manual {
+            let prep = c.preparar(&r.flota, pedido_de_trigo(10_000), &mut a, 0).unwrap();
+            let plan = plan_uniforme(&ruta, prep.sale_en, c.velocidad(&r.flota), 1).unwrap();
+            c.salir(prep.sale_en, plan).unwrap();
+        } else {
+            let candidatas = candidatas_de_reparto(std::slice::from_ref(&c), &r.flota, A, UNO);
+            let s = asignar_origen(A, &[lado_de_trigo()], &candidatas, &mut a, &mut |_, _| Some(ruta.to_vec()))
+                .pop()
+                .unwrap();
+            let plan = plan_uniforme(&s.trazado, 0, c.velocidad(&r.flota), 1).unwrap();
+            c.salir_por_reparto(s.destino, s.carga, s.acuerdo, s.lado, s.trazado, vec![], plan)
+                .unwrap();
+        }
+        assert_eq!(c.contenido[&Trigo], 10_000);
+        assert_eq!(mundo(Trigo, &[&a, &b], &[&c]), 30_000);
+        let Llegada::Entrega { contenido, destino, .. } = c.llegar(c.llegada_en().unwrap()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(destino, B);
+        assert_eq!(b.agregar(Trigo, contenido[&Trigo]), 10_000);
+        assert_eq!(mundo(Trigo, &[&a, &b], &[&c]), 30_000);
+    }
+}
+
+#[test]
+fn com_06_sin_ruta_no_se_retira_stock_en_ninguna_via() {
+    let r = Reglas::cargar();
+    let mut a = almacen(&[(Trigo, 30_000)]);
+    let antes = a.clone();
+    let mut c = buey(1, A);
+    let mut p = pedido_de_trigo(10_000);
+    p.ruta = None;
+    assert!(c.preparar(&r.flota, p, &mut a, 0).is_err());
+    assert_eq!(a, antes);
+    assert_eq!(c, buey(1, A));
+    let candidatas = candidatas_de_reparto(&[c], &r.flota, A, UNO);
+    assert!(asignar_origen(A, &[lado_de_trigo()], &candidatas, &mut a, &mut |_, _| None::<()>).is_empty());
+    assert_eq!(a, antes);
+}
+
+#[test]
+fn com_06_una_candidata_obsoleta_deja_el_lote_fuera_del_almacen_al_fallar_la_salida() {
+    // Se fuerza el cambio de estado entre las dos llamadas. No simula concurrencia del núcleo.
+    let r = Reglas::cargar();
+    let mut a = almacen(&[(Trigo, 30_000)]);
+    let mut c = buey(1, A);
+    let candidatas = candidatas_de_reparto(std::slice::from_ref(&c), &r.flota, A, UNO);
+    let s = asignar_origen(A, &[lado_de_trigo()], &candidatas, &mut a, &mut |_, _| Some(vec![pos(A), pos(B)]))
+        .pop()
+        .unwrap();
+    c.adjuntar().unwrap();
+    let plan = plan_uniforme(&s.trazado, 0, c.velocidad(&r.flota), 1).unwrap();
+    assert!(c
+        .salir_por_reparto(s.destino, s.carga, s.acuerdo, s.lado, s.trazado, vec![], plan)
+        .is_err());
+    assert_eq!(mundo(Trigo, &[&a], &[&c]), 20_000);
+}
+
+#[test]
+fn com_07_cancelar_con_hueco_parcial_y_repetir() {
+    let r = Reglas::cargar();
+    let mut a = Almacen::nuevo(30_000);
+    a.poner(Trigo, 30_000);
+    let mut c = buey(1, A);
+    c.preparar(&r.flota, pedido_de_trigo(10_000), &mut a, 0).unwrap();
+    assert_eq!(a.agregar(Trigo, 7_000), 7_000);
+    c.cancelar(&mut a).unwrap();
+    assert_eq!(a.cantidad(Trigo), 30_000);
+    assert!(c.contenido.is_empty());
+    assert_eq!(c.estado, EstadoCaravana::Disponible);
+    assert!(c.cancelar(&mut a).is_err());
+    assert_eq!(a.cantidad(Trigo), 30_000);
+}
+
+#[test]
+fn com_08_09_el_exceso_de_trigo_no_sustituye_al_cobre_y_el_cierre_tardio_es_unico() {
+    let r = Reglas::cargar();
+    let mut a = AcuerdoTrueque::proponer(&r.trueque, 1, A, B, &[(Trigo, 90_000), (Cobre, 10_000)], &[(Piedra, 20_000)], 0, true).unwrap();
+    a.aceptar(&r.trueque, 0, true).unwrap();
+    let abonar = |a: &mut AcuerdoTrueque, l, r, n| a.abonar(l, &[(r, n)].into_iter().collect(), (1, 2));
+    assert!(abonar(&mut a, Lado::A, Trigo, 100_000).is_none());
+    assert_eq!(a.fraccion_incumplida(Lado::A), 100_000);
+    assert!(abonar(&mut a, Lado::B, Piedra, 20_000).is_none());
+    assert!(a.vencer(a.expira_en, (1, 2)).is_some());
+    assert!(abonar(&mut a, Lado::A, Cobre, 10_000).unwrap().tras_vencer);
+    let cerrado = a.clone();
+    assert!(abonar(&mut a, Lado::A, Cobre, 10_000).is_none());
+    assert_eq!(a, cerrado);
+}
+
+#[test]
+fn com_11_el_orden_de_flota_desempata_sin_duplicar_el_lote() {
+    let r = Reglas::cargar();
+    for ids in [[2, 1], [1, 2]] {
+        let mut a = almacen(&[(Trigo, 30_000)]);
+        let cs = candidatas_de_reparto(&ids.map(|id| buey(id, A)), &r.flota, A, UNO);
+        let lotes = asignar_origen(A, &[lado_de_trigo()], &cs, &mut a, &mut |_, _| Some(()));
+        assert_eq!(lotes.len(), 1);
+        assert_eq!(lotes[0].caravana, ids[0]);
+        assert_eq!(lotes[0].carga[&Trigo] + a.cantidad(Trigo), 30_000);
+    }
+}
+
+#[test]
+fn com_12_13_batalla_no_se_reabre_y_la_perdida_del_carro_se_contabiliza() {
+    let r = Reglas::cargar();
+    let mut c = buey(1, A);
+    c.adjuntar().unwrap();
+    c.contenido.insert(Cobre, 30_000);
+    c.entrar_en_batalla().unwrap();
+    let antes = c.clone();
+    assert!(c.entrar_en_batalla().is_err());
+    assert_eq!(c, antes);
+    let baja = c.aplicar_perdida_de_carros(&r.flota, &[0]).unwrap();
+    assert!(baja.destruida);
+    assert_eq!(baja.carga_perdida[&Cobre], 30_000);
+    assert!(c.contenido.is_empty());
+}
+
+fn mostrador_de_prueba() -> comercio::mostrador::ContextoMostrador {
+    comercio::mostrador::ContextoMostrador {
+        ahora: 1,
+        es_lider: true,
+        en_puerta: true,
+        mercado_activo: true,
+        misma_faccion: true,
+        factor_comision_externa: UNO,
+    }
+}
+
+#[test]
+fn com_03_el_oro_redondeado_no_sobrepasa_el_espacio_del_carro() {
+    use comercio::{
+        mostrador::{comerciar, Carro as Saldos, ErrorMostrador},
+        orden_mercado::{OrdenMercado, TipoOrden},
+    };
+    let r = Reglas::cargar();
+    for tipo in [TipoOrden::Compra, TipoOrden::Venta] {
+        for precio in [100_000, 500_000, 970_000, 1_000_000, 1_031_000, 1_500_000, 3_000_000] {
+            for espacio in [0, 1, 499, 999, 1_000, 1_001, 2_000, 9_000] {
+                for oro_ocupa in [true, false] {
+                    let mut o =
+                        OrdenMercado::colocar(&r.mercado, 1, A, tipo, Madera, 20_000, Some(precio), 0, 0, true, true, 100_000, 100_000).unwrap();
+                    let mut plaza = almacen(&[]);
+                    let carro = Saldos {
+                        oro: 100_000,
+                        oro_ocupa,
+                        recurso: 20_000,
+                        espacio,
+                    };
+                    let antes = o.clone();
+                    match comerciar(&r, &mut o, A, &mut plaza, &carro, 20_000, &mostrador_de_prueba()) {
+                        Ok(s) => {
+                            let uso = s.delta_carro_recurso + if oro_ocupa { s.delta_carro_oro } else { 0 };
+                            assert!(uso <= espacio, "{tipo:?}, precio {precio}, espacio {espacio}, {s:?}");
+                            assert_eq!(s.oro_movido % 1000, 0);
+                            assert_eq!(s.cantidad % 1000, 0);
+                        }
+                        Err(ErrorMostrador::NadaQueServir) => {
+                            assert_eq!(o, antes);
+                            assert_eq!(plaza, almacen(&[]));
+                        }
+                        Err(e) => panic!("{e:?}"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn com_10_comprar_por_unidades_agota_el_oro_antes_de_servir_toda_la_orden() {
+    use comercio::{
+        mostrador::{comerciar, Carro as Saldos},
+        orden_mercado::{EstadoOrden, OrdenMercado, TipoOrden},
+    };
+    let r = Reglas::cargar();
+    let mut o = OrdenMercado::colocar(
+        &r.mercado,
+        1,
+        A,
+        TipoOrden::Compra,
+        Madera,
+        3000,
+        Some(500_000),
+        0,
+        0,
+        true,
+        true,
+        100_000,
+        100_000,
+    )
+    .unwrap();
+    let mut plaza = almacen(&[]);
+    let mut carro = Saldos {
+        oro: 0,
+        oro_ocupa: true,
+        recurso: 3000,
+        espacio: 0,
+    };
+    assert_eq!(o.apartado, 2000);
+    for _ in 0..2 {
+        let s = comerciar(&r, &mut o, A, &mut plaza, &carro, 1000, &mostrador_de_prueba()).unwrap();
+        carro.recurso += s.delta_carro_recurso;
+        carro.oro += s.delta_carro_oro;
+    }
+    assert_eq!((carro.oro, plaza.cantidad(Madera), o.apartado), (2000, 2000, 0));
+    assert_eq!((o.estado, o.pendiente()), (EstadoOrden::Cumplida, 1000));
+}
+
+#[test]
+fn com_01_02_tres_de_cobre_con_trigo_y_cancelacion() {
+    let r = Reglas::cargar();
+    let mut fallos = vec![];
+    for manual in [true, false] {
+        let mut a = Almacen::nuevo(100_000);
+        a.poner(Cobre, 100_000);
+        a.poner(Trigo, 20_000);
+        let b = almacen(&[]);
+        let mut c = buey(1, A);
+        c.contenido.insert(Cobre, 3_000);
+        let saldos = |a: &Almacen, c: &Caravana| [Cobre, Trigo].map(|rec| {
+            (a.cantidad(rec), c.contenido.get(&rec).copied().unwrap_or(0), b.cantidad(rec))
+        });
+        let antes = saldos(&a, &c);
+        if manual {
+            if c.preparar(&r.flota, pedido_de_trigo(10_000), &mut a, 0).is_ok() {
+                eprintln!("manual en preparación {:?}", saldos(&a, &c));
+                c.cancelar(&mut a).unwrap();
+            }
+        } else {
+            let cs = candidatas_de_reparto(std::slice::from_ref(&c), &r.flota, A, UNO);
+            for s in asignar_origen(A, &[lado_de_trigo()], &cs, &mut a, &mut |_, _| Some(vec![pos(A), pos(B)])) {
+                let plan = plan_uniforme(&s.trazado, 0, c.velocidad(&r.flota), 1).unwrap();
+                c.salir_por_reparto(s.destino, s.carga, s.acuerdo, s.lado, s.trazado, vec![], plan).unwrap();
+                let en_ruta = c.clone();
+                assert!(c.cancelar(&mut a).is_err());
+                assert_eq!(c, en_ruta);
+            }
+        }
+        let despues = saldos(&a, &c);
+        eprintln!("manual={manual}, (origen, caravana, destino) por cobre y trigo: {antes:?} -> {despues:?}");
+        if despues.map(|(o, t, d)| o + t + d) != antes.map(|(o, t, d)| o + t + d) {
+            fallos.push((manual, despues));
+        }
+    }
+    assert!(fallos.is_empty(), "{fallos:?}");
+}
