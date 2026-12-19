@@ -585,3 +585,74 @@ fn una_cola_del_registro_cortada_se_recupera_y_avisa() {
     assert!(!n.avisos_de_recuperacion().is_empty());
     assert_eq!(n.hash_estado(), hash, "lo escrito entero se recupera igual");
 }
+
+fn partida_de_auditoria(foto: bool, distintas: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let hash = {
+        let mut n = persistencia_en(dir.path(), 0);
+        let id = alta(&mut n, "ana", c(1, 1), 4_000, 35_000);
+        assert!(n.aplicar_en(0, marchar("ana", "tec", id, c(9, 1))).aceptada());
+        if foto {
+            n.foto_ahora();
+            n.esperar_fotos();
+        }
+        n.hash_estado()
+    };
+    assert_eq!(fotos_en(dir.path()) > 0, foto);
+    let mut ar = arranque(reticula(30, 30));
+    ar.ajustes = Ajustes { foto_cada: 0, latido_ms: 0, ..Ajustes::default() };
+    if distintas {
+        ar.reglas.batallas_en_unity = !ar.reglas.batallas_en_unity;
+    }
+    let cfg = Config { max_segmento: 64 << 10, sincronia: Sincronia::Nunca, fotos_conservadas: 3 };
+    match Nucleo::con_persistencia(ar, dir.path(), cfg) {
+        Ok(n) => {
+            assert!(n.recuperado());
+            assert!(!distintas, "reprodujo con otras reglas, coincide el estado: {}", n.hash_estado() == hash);
+            assert_eq!(n.hash_estado(), hash);
+        }
+        Err(e) => assert!(distintas && e.to_string().contains("BRONZEAGE_BATALLAS_EN_UNITY"), "{e}"),
+    }
+}
+
+#[test]
+fn tec_08_nuc_02_mismas_reglas_con_y_sin_foto() {
+    partida_de_auditoria(false, false);
+    partida_de_auditoria(true, false);
+}
+
+#[test]
+fn tec_08_nuc_02_reglas_distintas_con_foto() {
+    partida_de_auditoria(true, true);
+}
+
+#[test]
+fn tec_08_nuc_02_reglas_distintas_antes_de_la_primera_foto() {
+    partida_de_auditoria(false, true);
+}
+
+#[test]
+fn tec_08_reordenar_dos_tecnologias_no_debe_cambiar_una_adopcion_en_silencio() {
+    let r = Reglas::default();
+    let mut s = Estado::nuevo(r.clone(), "tec".into(), 7, 0);
+    let t = &r.economia.tecnologia;
+    let mut ids = t.todas().iter().filter(|&i| !t.de_arranque.contiene(i));
+    let (a, b) = (ids.next().unwrap(), ids.next().unwrap());
+    let id = t.def(a).id.clone();
+    let propias = s.tecnologia.de_mut(t, 1);
+    propias.aparecidas.poner(a);
+    propias.adoptadas.poner(a);
+    let bytes = s.serializar();
+    let control = Estado::deserializar(&bytes, &r, "tec").unwrap();
+    assert!(control.tecnologia.tiene(t, 1, a));
+    assert!(!control.tecnologia.tiene(t, 1, b));
+    // Cambio en memoria tras fijar la huella de los documentos. Aísla la dependencia de los índices.
+    let mut otra = r.clone();
+    let u = Arc::make_mut(&mut otra.economia.tecnologia);
+    u.catalogo.swap(a as usize, b as usize);
+    u.indexar();
+    if let Ok(vuelta) = Estado::deserializar(&bytes, &otra, "tec") {
+        let nuevo = &otra.economia.tecnologia;
+        assert!(vuelta.tecnologia.tiene(nuevo, 1, nuevo.buscar(&id).unwrap()), "{id} pasó a {}", nuevo.def(a).id);
+    }
+}
