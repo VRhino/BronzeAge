@@ -40,3 +40,24 @@ describe('parcelas de bosque', () => {
     expect(generarParcelas(L, densidad, campamentos)).toEqual({ masas, parcelas });
   });
 });
+
+it('MUN-01 asigna cada parcela a las celdas de su propia masa irregular', () => {
+  const lado = P.celda * FACTOR;
+  const celdas = [
+    new Set(['0,0', '1,0', '2,0', '3,0', '4,0', '5,0', '6,0', '6,1', '6,2']),
+    new Set(['0,3', '1,3', '2,3', '3,3']),
+  ];
+  const clave = (p: { x: number; y: number }) => [Math.floor(p.x / lado), Math.floor(p.y / lado)].join(',');
+  const r = generarParcelas({ ancho: 7 * lado, alto: 4 * lado },
+    p => celdas.some(c => c.has(clave(p))) ? 0.8 : 0, campamentos);
+  expect(r.masas).toHaveLength(2);
+  expect(r.parcelas.length).toBeGreaterThan(2);
+  for (const masa of r.masas) {
+    const propias = celdas.find(c => c.size * lado ** 2 === masa.area)!;
+    const asignadas = r.parcelas.filter(p => p.masaId === masa.id);
+    expect(asignadas.map(p => p.id)).toEqual(masa.parcelasIds);
+    expect(asignadas.length).toBeGreaterThan(0);
+    for (const p of asignadas) expect(propias.has(clave(p.centro))).toBe(true);
+  }
+  expect(r.parcelas.some(p => dist(p.centro, r.masas[0]!.centro) > r.masas[0]!.radio && p.masaId === r.masas[0]!.id)).toBe(true);
+});
