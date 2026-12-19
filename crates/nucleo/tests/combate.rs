@@ -2492,3 +2492,42 @@ fn con_numeros_la_columna_derrotada_pierde_su_caravana_de_fundacion() {
     assert!(e.n.estado().fundacion.caravanas.is_empty(), "se destruye");
     assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
 }
+
+fn botin_de_auditoria(objeto: &str, cantidad: u32) -> comun::Botin {
+    use objetos::datos::{Entrada, Tabla};
+    let mut a = comun::arranque(comun::reticula(40, 5));
+    let cat = &mut std::sync::Arc::make_mut(&mut a.reglas.economia.militar).objetos;
+    let fija = |id: &str, n| Entrada::Fija { objeto: id.into(), cantidad: n, probabilidad: 1_000_000, solo_si_gana: false };
+    cat.botin.bandidos.insert(1, Tabla(vec![fija("crisol", 1), fija(objeto, cantidad)]));
+    let mut n = Nucleo::nuevo(a);
+    let ana = columna(&mut n, "ana", 1, c(10, 2));
+    dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto, completa(Tropa::ArquerosCompuesto));
+    let b = colocar(&mut n, "b1", Punto::new(c(10, 2).x + 1_000, c(10, 2).y), 1);
+    let r = atacar(&mut n, MIN, "ana", "a1", ana.1, ObjetivoAtaque::Campamento(b), false);
+    assert!(r.aceptada() && n.campamento_de_bandidos(b).is_none());
+    let mut hechos = comun::botines(&n);
+    assert_eq!(hechos.len(), 1);
+    let hecho = hechos.pop().unwrap();
+    assert_eq!(hecho.heroe, ana.1);
+    assert_eq!(hecho.mochila, [("crisol".into(), 1)]);
+    assert!(hecho.almacen.is_empty());
+    let h = &n.heroe(ana.1).unwrap().heroe;
+    assert_eq!(h.mochila.casillas.len(), 1);
+    assert_eq!(h.mochila.casillas[&0].cantidad, 1);
+    assert!(h.almacen_objetos.casillas.is_empty());
+    hecho
+}
+
+#[test]
+fn obj_06_un_lote_que_no_cabe_en_ningun_destino_se_pierde() {
+    let cat = objetos::Catalogo::default();
+    let lote = 1 + cat.casillas_mochila.max(cat.casillas_almacen);
+    assert_eq!(botin_de_auditoria("dagas_inicio", lote).perdido, [("dagas_inicio".into(), lote)]);
+}
+
+#[test]
+fn obj_06_una_referencia_invalida_no_es_perdida_por_espacio() {
+    // Se inyecta el error después de cargar el catálogo.
+    let hecho = botin_de_auditoria("objeto_inexistente", 1);
+    assert!(hecho.perdido.is_empty(), "{:?}", hecho.perdido);
+}
