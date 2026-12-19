@@ -46,7 +46,7 @@ fn ter_01_12_no_fundar_sobre_el_limite_con_separacion_suficiente() {
 }
 
 #[test]
-fn ter_02_recorte_lateral_por_frontera_recta() {
+fn ter_02_solo_se_recorta_donde_llegan_ambas_plazas() {
     let a = disco(0, 90000, 1);
     let b = disco(90000, 30000, 2);
     let q = p(68000, 40000);
@@ -54,7 +54,10 @@ fn ter_02_recorte_lateral_por_frontera_recta() {
     assert!(!en_zona(q, &b, []));
     assert!(!en_zona(q, &b, [&a]));
     assert!(en_zona(p(67499, 40000), &a, [&b]));
-    assert!(!en_zona(q, &a, [&b]));
+    // A la misma distancia horizontal, dentro del solapamiento manda la roja.
+    assert!(!en_zona(p(68000, 0), &a, [&b]));
+    assert!(en_zona(p(68000, 0), &b, [&a]));
+    assert!(en_zona(q, &a, [&b]));
 }
 
 #[test]
