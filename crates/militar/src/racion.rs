@@ -271,4 +271,16 @@ mod pruebas {
         es[1].cantidad = 0;
         assert_eq!(soldados(&es), 18, "una escuadra aniquilada no come");
     }
+
+    #[test]
+    fn base_04_reanotar_el_mismo_consumo_no_retrasa_el_hambre() {
+        let mut v = viveres(&r(), 1, 35_000, 0);
+        anotar_consumo(&mut v, 0, 181);
+        let continua = v;
+        anotar_consumo(&mut v, MIN / 2, 181);
+        let fin = se_acaban_en(&continua, 0).unwrap();
+        assert_eq!(continua.valor_en(MIN), 34_819);
+        assert_eq!(continua.valor_en(fin), 0);
+        assert_eq!((v.valor_en(MIN), se_acaban_en(&v, MIN)), (34_819, Some(fin)));
+    }
 }
