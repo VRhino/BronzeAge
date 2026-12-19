@@ -946,3 +946,142 @@ fn tra_01_perder_el_sitio_antes_de_pagar_no_da_de_alta_ni_cobra() {
     assert!(eventos.is_empty());
     assert_eq!((saldo(&a), a.siguiente_edificio, a.edificios.len()), antes);
 }
+
+#[test]
+fn ase_03_quitar_una_vivienda_en_cola_devuelve_el_importe_cobrado_con_espacio() {
+    let mut r = Reglas::cargar();
+    let mut b = asentamiento::datos::bloque("EDIFICIO_CATALOGO");
+    b["vivienda"]["costo"]["madera"] = serde_json::json!(10.5);
+    r.catalogo = asentamiento::catalogo::Catalogo::de(&b);
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    ocupar_cuadrillas(&mut a, &r);
+    let mut x = exterior!(&r, s, w);
+    let antes = a.almacen.cantidad(Recurso::Madera);
+    let id = a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap();
+    assert_eq!(antes - a.almacen.cantidad(Recurso::Madera), 11_000);
+    a.quitar_de_cola(&r, id).unwrap();
+    assert_eq!(a.almacen.cantidad(Recurso::Madera), antes);
+}
+
+#[test]
+fn ase_03_la_devolucion_con_almacen_lleno_no_supera_el_tope_ni_se_repite() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    ocupar_cuadrillas(&mut a, &r);
+    let mut x = exterior!(&r, s, w);
+    let id = a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap();
+    a.almacen.agregar(Recurso::Madera, a.almacen.espacio(Recurso::Madera));
+    let lleno = a.almacen.clone();
+    a.quitar_de_cola(&r, id).unwrap();
+    assert_eq!(a.almacen.cantidad(Recurso::Madera), lleno.cantidad(Recurso::Madera));
+    let tras = a.almacen.clone();
+    assert_eq!(a.quitar_de_cola(&r, id), Err(ErrorObra::NoExiste));
+    assert_eq!(a.almacen, tras);
+}
+
+#[test]
+fn ase_07_un_salto_de_tres_minutos_no_equivale_a_tres_pasos() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    a.auto_pausada = true;
+    let mut b = a.clone();
+    let mut x = exterior!(&r, s, w);
+    for k in 1..=3 {
+        a.avanzar_hasta(k * MS_POR_MINUTO, &mut x);
+    }
+    b.avanzar_hasta(3 * MS_POR_MINUTO, &mut x);
+    assert_eq!(a.ultimo_minuto, b.ultimo_minuto);
+    assert_ne!(a.almacen, b.almacen);
+}
+
+#[test]
+fn ase_08_fin_de_obra_antes_del_minuto_coincide_con_el_paso_del_batch() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    a.auto_pausada = true;
+    let mut x = exterior!(&r, s, w);
+    let id = a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap();
+    a.edificios.iter_mut().find(|e| e.id == id).unwrap().completa_en = Some(MS_POR_MINUTO);
+    let mut b = a.clone();
+    let mut ev = a.cumplir_fines(MS_POR_MINUTO, &mut x);
+    assert!(!ev.is_empty());
+    ev.extend(a.avanzar_minuto(MS_POR_MINUTO, &mut x));
+    ev.extend(a.caducar_politicas(MS_POR_MINUTO));
+    assert_eq!(ev, b.avanzar_hasta(MS_POR_MINUTO, &mut x));
+    assert_eq!(a, b);
+}
+
+#[test]
+fn ase_12_el_compromiso_directo_presupone_un_trazo_ya_validado() {
+    let r = Reglas::cargar();
+    let mut a = rico(&r);
+    assert!(a.comprobar_comprometer(&r, 0).is_err());
+    let antes = a.almacen.clone();
+    a.comprometer_recinto(0, 0, vec![], vec![], 0, &mut vec![]);
+    assert_eq!(a.recintos.len(), 1);
+    assert_eq!(a.almacen, antes);
+}
+
+#[test]
+fn ase_13_una_plaza_destruida_no_completa_la_obra_ni_produce() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    let mut x = exterior!(&r, s, w);
+    let id = a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap();
+    let fin = a.edificio(id).unwrap().completa_en.unwrap();
+    a.destruido = true;
+    let antes = a.clone();
+    assert!(a.cumplir_fines(fin, &mut x).is_empty());
+    assert!(a.avanzar_minuto(fin, &mut x).is_empty());
+    assert_eq!(a, antes);
+}
+
+#[test]
+fn ase_04_sin_recursos_no_se_reserva_suelo_ni_se_genera_un_ancla() {
+    struct SinConsulta;
+    impl Sitios for SinConsulta {
+        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+            panic!("se propuso una obra sin fondos")
+        }
+        fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
+            panic!("se reservó una obra sin fondos")
+        }
+    }
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SinConsulta, SinMundo);
+    a.almacen.poner(Recurso::Madera, 0);
+    let antes = a.clone();
+    let mut x = exterior!(&r, s, w);
+    let mut ev = vec![];
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Barracon, &mut ev), Err(ErrorObra::RecursosInsuficientes));
+    assert!(ev.is_empty());
+    assert_eq!(a, antes);
+}
+
+#[test]
+fn ase_09_perder_el_sitio_tras_proponer_conserva_solo_el_ancla_gratuita() {
+    struct SinReserva;
+    impl Sitios for SinReserva {
+        fn proponer(&mut self, _: Tipo, _: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+            anclas.push(Gratuito { id: *ids, tipo: Tipo::PlazaDeArmas, nivel_interno: 1 });
+            *ids += 1;
+            Some(None)
+        }
+        fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
+            None
+        }
+    }
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SinReserva, SinMundo);
+    let antes = a.clone();
+    let id = a.siguiente_edificio;
+    let mut x = exterior!(&r, s, w);
+    let mut ev = vec![];
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Barracon, &mut ev), Err(ErrorObra::SinSitio));
+    assert_eq!(ev, [Evento::EdificioGratuito { id, tipo: Tipo::PlazaDeArmas, nivel: 1 }]);
+    assert_eq!(a.siguiente_edificio, id + 1);
+    assert_eq!(a.almacen, antes.almacen);
+    assert_eq!(a.edificios.len(), antes.edificios.len() + 1);
+    assert_eq!(a.edificio(id).unwrap().tipo, Tipo::PlazaDeArmas);
+    assert!(a.edificio(id + 1).is_none());
+}
