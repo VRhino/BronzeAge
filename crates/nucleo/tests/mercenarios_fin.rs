@@ -842,3 +842,24 @@ fn pol_02_anexion_rechazada_si_el_proponente_perdio_el_mandato() {
 fn pol_02_05_anexion_valida_si_el_antiguo_rey_es_embajador() {
     anexion_tras_relevo(con_mundo!(), true);
 }
+
+#[test]
+fn mer_09_la_espera_caducada_no_bloquea_y_se_poda_en_el_siguiente_despido() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (a, b, rey) = (e.bot("bot-1"), e.bot("bot-2"), e.rey);
+    for bot in [a, b] {
+        assert!(e.contratar(rey, bot, Trabajo::Temporal, Some(7)).aceptada());
+    }
+    assert!(e.despedir(rey, a).aceptada());
+    let clave = |bot| (bot, Contratante::Faccion(1));
+    let hasta = e.n.estado().contratos.esperas[&clave(a)];
+    mc::espera_a_que_se_ofrezca(&mut e.n, a);
+    e.n.avanzar_hasta(hasta);
+    assert!(e.n.estado().contratos.esperas.contains_key(&clave(a)));
+    assert!(e.contratar(rey, a, Trabajo::Temporal, Some(1)).aceptada());
+    assert!(e.despedir(rey, b).aceptada());
+    let esperas = &e.n.estado().contratos.esperas;
+    assert!(!esperas.contains_key(&clave(a)));
+    assert!(esperas[&clave(b)] > e.n.ahora());
+}
