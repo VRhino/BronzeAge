@@ -332,3 +332,13 @@ fn primera_salida(a: &[Tramo], b: &[Tramo], radio: Mil, desde: Instante) -> Opti
     }
     None
 }
+
+#[test]
+fn base_07_la_rejilla_y_el_plan_coinciden_en_un_salto_interior() {
+    let v = |x, en| base::Vertice { p: Punto::new(x, 0), en };
+    let plan = Plan::nuevo(1, vec![v(0, 0), v(5, 5), v(15, 5), v(20, 10)]);
+    let tramos = tramos_de(&plan);
+    for t in [4, 6, 5] {
+        assert_eq!(Some(posicion(&tramos, t)), plan.posicion_en(t), "instante {t}");
+    }
+}
