@@ -64,7 +64,7 @@ fn mer_01_firma_y_orden_coinciden_si_ambos_cargos_son_aptos() {
         );
         pares.push((firma, orden));
     }
-    assert!(pares.iter().all(|(a, b)| a == b), "{pares:?}");
+    assert!(pares == [(g, g), (g, g)], "{pares:?}");
 }
 
 #[test]
