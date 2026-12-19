@@ -684,3 +684,57 @@ async fn por_la_sesion_se_carga_una_caravana_adjunta_y_al_entrar_en_su_plaza_vue
     let kk = n.caravana(k).unwrap();
     assert_eq!((kk.estado, kk.contenido.is_empty()), (EstadoCaravana::Disponible, true));
 }
+
+fn caravana_con_resto(m: &M) -> ConCaravana {
+    let mut caso = con_caravana(m);
+    let ConCaravana { ref mut e, a, ana, ej, k, .. } = caso;
+    e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
+    e.dar(a, Cobre, 30_000);
+    e.ok("ana", Comando::CargarCaravana { ejercito: ej, caravana: k, asentamiento: a, recurso: Cobre, cantidad: 30_000 });
+    e.dar(a, Cobre, 1_000_000_000);
+    e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
+    assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::Disponible);
+    assert_eq!(e.contenido(k, Cobre), 30_000);
+    caso
+}
+
+fn balance_de_caravanas(e: &Esc, r: Recurso) -> i64 {
+    let s = e.n.estado();
+    s.asentamientos.values().map(|a| a.economia.almacen.cantidad(r)).sum::<i64>()
+        + s.comercio.flota.iter().map(|k| k.contenido.get(&r).copied().unwrap_or(0)).sum::<i64>()
+}
+
+#[test]
+fn com_02_preparar_mas_cobre_no_borra_el_que_volvio_del_ejercito() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, c, k, .. } = caravana_con_resto(m);
+    let antes = balance_de_caravanas(&e, Cobre);
+    let respuesta = e.ord("ana", Comando::PrepararCaravana { caravana: k, destino: c, carga: vec![(Cobre, 10_000)], salir_en: None, escolta: None });
+    assert_eq!(balance_de_caravanas(&e, Cobre), antes, "{respuesta:?}, a bordo {}", e.contenido(k, Cobre));
+}
+
+#[test]
+fn com_01_el_reparto_de_trigo_respeta_el_cobre_que_volvio_del_ejercito() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, a, c, k, .. } = caravana_con_resto(m);
+    e.dar(a, Trigo, 50_000);
+    e.ok("ana", Comando::ReservarCaravana { caravana: k, reservada: false });
+    let tr = e.ok("ana", Comando::ProponerTrueque { a, b: c, lineas_a: vec![(Trigo, 10_000)], lineas_b: vec![(Piedra, 10_000)] }).creadas[0];
+    let antes = [Cobre, Trigo].map(|r| balance_de_caravanas(&e, r));
+    e.ok("ana", Comando::AceptarTrueque { acuerdo: tr });
+    assert_eq!([Cobre, Trigo].map(|r| balance_de_caravanas(&e, r)), antes, "a bordo {:?}", e.n.caravana(k).unwrap().contenido);
+}
+
+#[test]
+fn com_02_el_cobre_ocupa_sitio_al_preparar_trigo() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, a, c, k, .. } = caravana_con_resto(m);
+    let capacidad = e.n.capacidad_de_caravana(e.n.caravana(k).unwrap());
+    e.dar(a, Trigo, capacidad);
+    assert!(e.almacen(a, Trigo) >= capacidad);
+    let antes = [Cobre, Trigo].map(|r| balance_de_caravanas(&e, r));
+    let respuesta = e.ord("ana", Comando::PrepararCaravana { caravana: k, destino: c, carga: vec![(Trigo, capacidad)], salir_en: None, escolta: None });
+    let carga = e.n.caravana(k).unwrap().carga_total();
+    assert_eq!([Cobre, Trigo].map(|r| balance_de_caravanas(&e, r)), antes);
+    assert!(carga <= capacidad, "{respuesta:?}: {carga} de {capacidad}");
+}

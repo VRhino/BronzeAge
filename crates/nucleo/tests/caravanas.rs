@@ -1905,3 +1905,31 @@ fn la_caravana_propia_dice_cuanto_cabe_en_ella_y_crece_con_cada_carro() {
     e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 1, animal: Animal::Buey });
     assert_eq!(capacidad(&e), Some(2 * uno));
 }
+
+#[test]
+fn com_04_05_trueque_con_el_destino_lleno_se_liquida_por_lo_transportado() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let (a, b) = (e.a, e.b);
+    e.dar(a, Cobre, 100_000);
+    e.dar(b, Estano, 100_000);
+    let ca = e.caravana("ana", a, 1, false);
+    let cb = e.caravana("beto", b, 1, false);
+    let tr = e.trueque(&[(Cobre, 60_000)], &[(Estano, 30_000)]);
+    let fin = fin_del_plan(&e, ca);
+    assert!(fin_del_plan(&e, cb) < fin);
+    e.avanzar_hasta(fin - 1);
+    e.dar(b, Cobre, 1_000_000_000);
+    let lleno = cantidad(&e.n, b, Cobre);
+    assert_eq!(e.n.economia(b).unwrap().almacen.espacio(Cobre), 0);
+    let oro = cantidad(&e.n, b, Oro);
+    e.avanzar_hasta(fin);
+    let h = hechos(&e.n, "comercio.caravana_llega").into_iter().find(|h| dato(h, "caravana") == ca as i64).unwrap();
+    let comision = dato(&h, "comision");
+    eprintln!("cobre perdido {}, comisión {}, variación de oro {}", dato(&h, "perdido"), comision, cantidad(&e.n, b, Oro) - oro);
+    assert_eq!(cantidad(&e.n, b, Cobre), lleno);
+    assert_eq!(dato(&h, "perdido"), 60_000);
+    assert!(comision > 0);
+    assert!((cantidad(&e.n, b, Oro) - oro - comision).abs() <= 1_000);
+    assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Cumplido);
+}
