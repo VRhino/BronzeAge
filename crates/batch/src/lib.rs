@@ -282,3 +282,11 @@ pub fn resumen_en_texto(i: &Informe) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+#[cfg(test)]
+extern crate self as batch;
+#[cfg(test)]
+#[path = "../tests/comun/mod.rs"]
+mod comun;
+#[cfg(test)]
+mod pruebas_auditoria;

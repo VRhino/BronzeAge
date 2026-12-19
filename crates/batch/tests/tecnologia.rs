@@ -1,26 +1,9 @@
-//! El batch de «tecnología y Aedas» sobre el artefacto real; se omite si no está generado. Un escenario corto (nueve plazas, cuatro días) con los umbrales de los logros divididos por mil
+//! El batch de «tecnología y Aedas» sobre el artefacto real. Un escenario corto (nueve plazas, cuatro días) con los umbrales de los logros divididos por mil
 //! (para que en pocos días haya logros, apariciones, adopciones, compras y épicas), los invariantes del sistema 6 y los del político y el militar, la reproducción del azar, la foto ida y
 //! vuelta y la crónica guardada.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, semaforo, tecnologia, Cargado, EscenarioTecnologia, Informe, Semaforo};
-use std::sync::OnceLock;
-
-fn mundo() -> Option<&'static Cargado> {
-    static M: OnceLock<Option<Cargado>> = OnceLock::new();
-    M.get_or_init(|| cargar(&artefacto_en(&carpeta_por_defecto()).ok()?).ok()).as_ref()
-}
-
-macro_rules! con_mundo {
-    () => {
-        match mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
+use batch::{fundir_decisiones, semaforo, tecnologia, EscenarioTecnologia, Informe, Semaforo};
+mod comun;
 
 fn corto() -> EscenarioTecnologia {
     EscenarioTecnologia { plazas: 9, dias: 4, semilla: 42, verificar_determinismo: true, escala_logros: 1000 }
@@ -41,7 +24,7 @@ fn sin_tiempos(mut i: Informe) -> String {
 
 #[test]
 fn el_escenario_corto_cumple_los_invariantes_de_la_tecnologia_reproduce_el_azar_y_guarda_la_cronica() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = tecnologia(c, &corto());
     let ids: std::collections::BTreeSet<_> = i.metricas.iter().map(|m| &m.id).collect();
     assert_eq!(ids.len(), i.metricas.len(), "ids repetidos");
@@ -68,7 +51,7 @@ fn el_escenario_corto_cumple_los_invariantes_de_la_tecnologia_reproduce_el_azar_
 
 #[test]
 fn la_misma_semilla_da_el_mismo_informe_tecnologico_y_otra_otro() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let e = EscenarioTecnologia { verificar_determinismo: false, ..corto() };
     let (a, b) = (tecnologia(c, &e), tecnologia(c, &e));
     assert_eq!(sin_tiempos(a.clone()), sin_tiempos(b));

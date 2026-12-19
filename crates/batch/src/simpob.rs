@@ -668,3 +668,21 @@ fn reglas_politica() -> &'static politica::Reglas {
     static R: std::sync::OnceLock<politica::Reglas> = std::sync::OnceLock::new();
     R.get_or_init(politica::Reglas::cargar)
 }
+
+#[test]
+fn bch_03_el_hambre_anterior_no_es_deficit_de_trigo_del_minuto_actual() {
+    let c = crate::comun::mundo();
+    let mapa = Mapa::de(&c.mundo);
+    let re = ReglasEconomia::default();
+    let mut corrida = simular(&c.mundo, &mapa, 1, 0, 42, true);
+    let v = &mut corrida.villas[0];
+    v.a.poblacion.historial = vec![(0, 1000); 15];
+    let antes = v.a.poblacion.nutricion;
+    corrida.recursos.ahora = MS_POR_MINUTO;
+    paso(v, 0, 1, &re, &mapa, &mut corrida.recursos, &mut corrida.reclamos, &mut corrida.violaciones, true);
+    let &(comido, necesario) = v.a.poblacion.historial.last().unwrap();
+    assert!(necesario > 0 && comido >= necesario, "{comido} de {necesario}");
+    assert!(v.a.almacen.cantidad(Recurso::Trigo) > 0);
+    assert!(v.a.poblacion.nutricion < antes);
+    assert_eq!(v.reg.min_deficit_trigo, 0, "consumo cubierto: {comido} de {necesario}");
+}

@@ -1,24 +1,7 @@
-//! El batch de «población, construcción y mantenimiento» sobre el artefacto real; se omite si no está generado.
+//! El batch de «población, construcción y mantenimiento» sobre el artefacto real.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, poblacion, poblacion_y_ciudad, semaforo, Cargado, EscenarioPoblacion, Informe, Semaforo};
-use std::sync::OnceLock;
-
-fn mundo() -> Option<&'static Cargado> {
-    static M: OnceLock<Option<Cargado>> = OnceLock::new();
-    M.get_or_init(|| cargar(&artefacto_en(&carpeta_por_defecto()).ok()?).ok()).as_ref()
-}
-
-macro_rules! con_mundo {
-    () => {
-        match mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
+use batch::{fundir_decisiones, poblacion, poblacion_y_ciudad, semaforo, EscenarioPoblacion, Informe, Semaforo};
+mod comun;
 
 fn pequeno() -> EscenarioPoblacion {
     EscenarioPoblacion { plazas: 20, dias: 4, semilla: 42, verificar_determinismo: true, murallas: true }
@@ -39,7 +22,7 @@ fn sin_tiempos(mut i: Informe) -> String {
 
 #[test]
 fn el_escenario_pequeno_produce_todas_las_metricas() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = poblacion(c, &pequeno());
     assert!(i.metricas.len() >= 40);
     for m in &i.metricas {
@@ -72,7 +55,7 @@ fn el_escenario_pequeno_produce_todas_las_metricas() {
 
 #[test]
 fn los_invariantes_y_el_determinismo_se_cumplen() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = poblacion(c, &pequeno());
     for id in ["invariantes", "invariantes_ciudad", "determinismo"] {
         let m = i.metricas.iter().find(|m| m.id == id).unwrap();
@@ -83,7 +66,7 @@ fn los_invariantes_y_el_determinismo_se_cumplen() {
 
 #[test]
 fn la_ciudad_de_ejemplo_sale_como_svg() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let (_, svgs) = poblacion_y_ciudad(c, &EscenarioPoblacion { verificar_determinismo: false, dias: 2, ..pequeno() });
     let svg = &svgs.iter().find(|(n, _)| *n == "ciudad_ejemplo.svg").expect("queda alguna plaza en pie").1;
     assert!(svg.starts_with("<svg") && svg.trim_end().ends_with("</svg>") && svg.contains("<title>centroUrbano #0</title>"));
@@ -91,7 +74,7 @@ fn la_ciudad_de_ejemplo_sale_como_svg() {
 
 #[test]
 fn el_mismo_escenario_da_el_mismo_informe() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     // Sin la repetición interna del determinismo (cada corrida ya son tres simulaciones en debug): aquí se comparan las dos corridas.
     let e = EscenarioPoblacion { verificar_determinismo: false, ..pequeno() };
     let (a, b) = (poblacion(c, &e), poblacion(c, &e));
@@ -100,7 +83,7 @@ fn el_mismo_escenario_da_el_mismo_informe() {
 
 #[test]
 fn otra_semilla_coloca_las_plazas_en_otro_sitio_y_las_decisiones_se_funden() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let e = EscenarioPoblacion { verificar_determinismo: false, dias: 2, ..pequeno() };
     let mut i = poblacion(c, &e);
     let otra = poblacion(c, &EscenarioPoblacion { semilla: 7, ..e });

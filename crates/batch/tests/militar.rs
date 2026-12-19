@@ -1,25 +1,8 @@
-//! El batch de «militar y combate» sobre el artefacto real; se omite si no está generado. Un escenario corto (seis plazas, un día) con los invariantes del
+//! El batch de «militar y combate» sobre el artefacto real. Un escenario corto (seis plazas, un día) con los invariantes del
 //! combate comprobados orden a orden, la reproducción del azar y la foto ida y vuelta.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, militar, semaforo, Cargado, EscenarioMilitar, Informe, Semaforo};
-use std::sync::OnceLock;
-
-fn mundo() -> Option<&'static Cargado> {
-    static M: OnceLock<Option<Cargado>> = OnceLock::new();
-    M.get_or_init(|| cargar(&artefacto_en(&carpeta_por_defecto()).ok()?).ok()).as_ref()
-}
-
-macro_rules! con_mundo {
-    () => {
-        match mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
+use batch::{fundir_decisiones, militar, semaforo, EscenarioMilitar, Informe, Semaforo};
+mod comun;
 
 fn corto() -> EscenarioMilitar {
     EscenarioMilitar { plazas: 6, dias: 1, semilla: 42, verificar_determinismo: true }
@@ -40,7 +23,7 @@ fn sin_tiempos(mut i: Informe) -> String {
 
 #[test]
 fn el_escenario_corto_cumple_los_invariantes_reproduce_el_azar_y_sobrevive_a_la_foto() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = militar(c, &corto());
     let ids: std::collections::BTreeSet<_> = i.metricas.iter().map(|m| &m.id).collect();
     assert_eq!(ids.len(), i.metricas.len(), "ids repetidos");
@@ -63,7 +46,7 @@ fn el_escenario_corto_cumple_los_invariantes_reproduce_el_azar_y_sobrevive_a_la_
 
 #[test]
 fn la_misma_semilla_da_el_mismo_informe_y_otra_otro() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let e = EscenarioMilitar { verificar_determinismo: false, ..corto() };
     let (a, b) = (militar(c, &e), militar(c, &e));
     assert_eq!(sin_tiempos(a.clone()), sin_tiempos(b));

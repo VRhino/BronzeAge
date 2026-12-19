@@ -145,3 +145,23 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod pruebas_opciones {
+    use super::*;
+
+    #[test]
+    fn bch_15_no_trunca_cantidades_ni_dias() {
+        let mut truncadas = Vec::new();
+        for (sistema, clave) in [(Sistema::Territorio, "--facciones"), (Sistema::Comercio, "--plazas"), (Sistema::Territorio, "--dias")] {
+            let leer = |v: u64| opciones(sistema, &[clave.into(), v.to_string()]);
+            let max = u64::from(u32::MAX);
+            let limite = leer(max).unwrap();
+            assert_eq!(if clave == "--dias" { limite.dias } else { limite.cantidad }, u32::MAX);
+            if leer(max + 1).is_ok() {
+                truncadas.push(clave);
+            }
+        }
+        assert!(truncadas.is_empty(), "aceptaron 4294967296: {truncadas:?}");
+    }
+}

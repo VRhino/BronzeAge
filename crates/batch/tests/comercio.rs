@@ -1,24 +1,7 @@
-//! El batch de «economía y comercio» sobre el artefacto real; se omite si no está generado.
+//! El batch de «economía y comercio» sobre el artefacto real.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, comercio, fundir_decisiones, semaforo, Cargado, EscenarioComercio, Informe, Semaforo};
-use std::sync::OnceLock;
-
-fn mundo() -> Option<&'static Cargado> {
-    static M: OnceLock<Option<Cargado>> = OnceLock::new();
-    M.get_or_init(|| cargar(&artefacto_en(&carpeta_por_defecto()).ok()?).ok()).as_ref()
-}
-
-macro_rules! con_mundo {
-    () => {
-        match mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
+use batch::{comercio, fundir_decisiones, semaforo, EscenarioComercio, Informe, Semaforo};
+mod comun;
 
 fn pequeno() -> EscenarioComercio {
     EscenarioComercio { plazas: 16, dias: 3, semilla: 42, verificar_determinismo: true, medir_coste: true }
@@ -39,7 +22,7 @@ fn sin_tiempos(mut i: Informe) -> String {
 
 #[test]
 fn el_escenario_pequeno_produce_el_informe_completo() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = comercio(c, &pequeno());
     let ids: std::collections::BTreeSet<_> = i.metricas.iter().map(|m| &m.id).collect();
     assert_eq!(ids.len(), i.metricas.len(), "ids repetidos");
@@ -61,7 +44,7 @@ fn el_escenario_pequeno_produce_el_informe_completo() {
 
 #[test]
 fn los_invariantes_y_el_determinismo_se_cumplen() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = comercio(c, &pequeno());
     for id in ["inv_almacen", "inv_carga", "inv_trueque", "inv_sin_plan", "inv_cola", "inv_plaza_ociosa", "inv_minuto", "inv_fines", "inv_fracciones", "inv_registro", "inv_conservacion", "determinismo", "determinismo_normal"] {
         let m = i.metricas.iter().find(|m| m.id == id).unwrap();
@@ -72,7 +55,7 @@ fn los_invariantes_y_el_determinismo_se_cumplen() {
 
 #[test]
 fn el_mismo_escenario_da_el_mismo_informe_y_otra_semilla_otro() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let e = EscenarioComercio { verificar_determinismo: false, medir_coste: false, ..pequeno() };
     let (a, b) = (comercio(c, &e), comercio(c, &e));
     assert_eq!(sin_tiempos(a.clone()), sin_tiempos(b));
@@ -81,7 +64,7 @@ fn el_mismo_escenario_da_el_mismo_informe_y_otra_semilla_otro() {
 
 #[test]
 fn con_comercio_hay_trueques_caravanas_y_pueblos_y_cuadran_las_cuentas() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = comercio(c, &EscenarioComercio { plazas: 40, dias: 12, semilla: 42, verificar_determinismo: false, medir_coste: false });
     assert!(medida(&i, "trueques_cumplidos") > 0.0, "ningún trueque en 12 días");
     assert_eq!(medida(&i, "caravanas_lanzadas"), medida(&i, "caravanas_entregadas"), "toda caravana lanzada entrega");
@@ -94,7 +77,7 @@ fn con_comercio_hay_trueques_caravanas_y_pueblos_y_cuadran_las_cuentas() {
 
 #[test]
 fn las_decisiones_del_informe_se_funden() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let mut i = comercio(c, &EscenarioComercio { verificar_determinismo: false, medir_coste: false, ..pequeno() });
     fundir_decisiones(&mut i, include_str!("../decisiones/comercio.json")).unwrap();
     assert!(!i.resumen.is_empty() && i.decisiones.len() >= 3 && i.decisiones.iter().all(|d| d.opciones.iter().filter(|o| o.recomendada).count() == 1));

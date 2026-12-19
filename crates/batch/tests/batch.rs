@@ -1,24 +1,7 @@
-//! El batch de «mundo y territorio» sobre el artefacto real; se omite si no está generado.
+//! El batch de «mundo y territorio» sobre el artefacto real.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, semaforo, territorio, Cargado, Escenario, Informe, Semaforo};
-use std::sync::OnceLock;
-
-fn mundo() -> Option<&'static Cargado> {
-    static M: OnceLock<Option<Cargado>> = OnceLock::new();
-    M.get_or_init(|| cargar(&artefacto_en(&carpeta_por_defecto()).ok()?).ok()).as_ref()
-}
-
-macro_rules! con_mundo {
-    () => {
-        match mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
+use batch::{fundir_decisiones, semaforo, territorio, Escenario, Informe, Semaforo};
+mod comun;
 
 fn pequeno() -> Escenario {
     Escenario { facciones: 20, dias: 2, semilla: 42, verificar_determinismo: true, estres_fronteras: false }
@@ -35,7 +18,7 @@ fn sin_tiempos(mut i: Informe) -> String {
 
 #[test]
 fn el_escenario_pequeno_produce_todas_las_metricas() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = territorio(c, &pequeno());
     assert!(i.metricas.len() >= 32);
     for m in &i.metricas {
@@ -59,7 +42,7 @@ fn el_escenario_pequeno_produce_todas_las_metricas() {
 
 #[test]
 fn los_invariantes_se_cumplen() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let i = territorio(c, &pequeno());
     for id in ["separacion_min", "plazas_en_zona_ajena", "plazas_cerca_campamento", "determinismo"] {
         let m = i.metricas.iter().find(|m| m.id == id).unwrap();
@@ -70,7 +53,7 @@ fn los_invariantes_se_cumplen() {
 
 #[test]
 fn el_mismo_escenario_da_el_mismo_informe() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let e = Escenario { verificar_determinismo: false, ..pequeno() };
     let (a, b) = (territorio(c, &e), territorio(c, &e));
     assert_eq!(sin_tiempos(a), sin_tiempos(b));
@@ -78,7 +61,7 @@ fn el_mismo_escenario_da_el_mismo_informe() {
 
 #[test]
 fn las_decisiones_se_funden_en_el_informe() {
-    let c = con_mundo!();
+    let c = comun::mundo();
     let mut i = territorio(c, &Escenario { verificar_determinismo: false, ..pequeno() });
     let json = r#"{"resumen":"Leído a mano","anomalias":[{"titulo":"A","causa":"diseno"}],"decisiones":[{"id":"d1","pregunta":"¿Qué?","opciones":[{"texto":"Esto","recomendada":true}]}]}"#;
     fundir_decisiones(&mut i, json).unwrap();

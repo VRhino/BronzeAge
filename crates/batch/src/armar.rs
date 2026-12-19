@@ -374,3 +374,10 @@ fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
         })
         .collect()
 }
+
+#[test]
+fn bch_12_el_redondeo_no_vuelve_verde_un_exceso() {
+    let color = |v| informe::semaforo(&metrica("control", "Control", "s", (None, Some(1.0)), Some(v), "", ""));
+    assert_eq!(color(1.0), Semaforo::Verde);
+    assert_eq!(color(1.0004), Semaforo::Ambar);
+}
