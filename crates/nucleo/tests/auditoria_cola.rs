@@ -89,3 +89,23 @@ fn col_06_un_plazo_antiguo_sobrevive_a_la_foto() {
     assert_eq!(copia.ahora, 151);
     assert_eq!(copia.cola.proximo_instante(), Some(150));
 }
+
+#[test]
+fn per_col_04_una_foto_integra_no_legitima_una_prioridad_invalida() {
+    for invalida in [false, true] {
+        let (mut bytes, inicio) = foto_con_dos_citas();
+        if invalida {
+            bytes[inicio + 8] = 0;
+        }
+        let d = tempfile::tempdir().unwrap();
+        let abrir = || persistencia::Almacen::abrir(d.path(), Default::default()).unwrap();
+        let mut a = abrir();
+        a.registro().anadir(100, 2, &[]).unwrap();
+        a.fotos().guardar(&persistencia::Foto::nueva(1, 100, bytes)).unwrap();
+        drop(a);
+        let copia = abrir();
+        let r = copia.recuperar().unwrap();
+        assert!(r.avisos.is_empty());
+        assert_eq!(recuperar(&r.foto.unwrap().datos).is_err(), invalida);
+    }
+}
