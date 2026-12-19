@@ -844,3 +844,146 @@ fn recuperar_tiene_convocatoria_de_30_s_y_solo_quien_la_inicio_la_cancela() {
     assert_eq!(b.cancelar(1_500, 3), Ok(vec![40]));
     assert_eq!(b.estado, EstadoBatalla::Cancelada);
 }
+
+#[test]
+fn bat_01_las_bajas_no_superan_a_los_desplegados() {
+    let b = en_curso(CAMPAL);
+    let mut res = resultado(&b);
+    let mut aceptados = Vec::new();
+    for (desplegados, muertos) in [(0, 0), (0, 25), (4, 5), (5, 5), (25, 25)] {
+        let s = res.por_escuadra.iter_mut().find(|s| s.escuadra == 10).unwrap();
+        (s.desplegados, s.muertos, s.supervivientes_al_cierre) = (desplegados, muertos, 25 - muertos);
+        if b.validar_resultado("srv", &res).is_ok() {
+            aceptados.push((desplegados, muertos));
+        }
+    }
+    assert_eq!(aceptados, [(0, 0), (5, 5), (25, 25)]);
+}
+
+#[test]
+fn bat_02_el_tesoro_no_puede_pertenecer_a_dos_bandos_en_ningun_orden() {
+    for lado in [Lado::Atacante, Lado::Defensor] {
+        let mut b = en_curso(ASEDIO);
+        let mut res = resultado(&b);
+        res.ganador = Lado::Defensor;
+        res.objetivos = vec![("bandera".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(lado))];
+        assert!(b.validar_resultado("srv", &res).is_ok());
+        res.objetivos.push(("tesoro".into(), Some(lado.otro())));
+        let antes = b.clone();
+        assert!(b.aplicar_resultado(80_000, "srv", res).is_err());
+        assert_eq!(b, antes);
+    }
+}
+
+#[test]
+fn bat_03_sin_despliegue_no_hay_experiencia_con_o_sin_dueno() {
+    let b = en_curso(CAMPAL);
+    let mut res = resultado(&b);
+    for s in &mut res.por_escuadra {
+        s.supervivientes_al_cierre += s.muertos;
+        (s.muertos, s.desplegados) = (0, 0);
+    }
+    b.validar_resultado("srv", &res).unwrap();
+    let efectos = b.efectos_del_resultado(&res);
+    assert_eq!(efectos.escuadras.len(), 3);
+    assert!(efectos.escuadras.iter().all(|s| s.victoria.is_none()), "{:?}", efectos.escuadras);
+}
+
+#[test]
+fn bat_05_sobrevivir_y_ser_derrotado_son_independientes() {
+    let b = en_curso(CAMPAL);
+    for vivo in [true, false] {
+        for derrotado in [true, false] {
+            let mut res = resultado(&b);
+            for h in &mut res.por_heroe {
+                h.sobrevivio_al_cierre = vivo;
+                h.derrotado = Some(derrotado);
+            }
+            b.validar_resultado("srv", &res).unwrap();
+            assert_eq!(b.efectos_del_resultado(&res).heridos, if derrotado { vec![1, 2] } else { vec![] });
+        }
+    }
+}
+
+#[test]
+fn bat_06_12_la_suma_imposible_se_rechaza_sin_aplicar_efectos() {
+    let mut b = en_curso(CAMPAL);
+    let antes = b.clone();
+    let mut res = resultado(&b);
+    res.por_escuadra[0].supervivientes_al_cierre = i64::MAX;
+    assert!(b.aplicar_resultado(80_000, "srv", res).is_err());
+    assert_eq!(b, antes);
+}
+
+#[test]
+fn bat_07_la_asignacion_y_la_renovacion_tratan_igual_dos_tokens_del_mismo_heroe() {
+    let mut a = asignacion("a1", "srv", 0, &[1, 1]);
+    a.tokens[1].token = "nuevo".into();
+    let mut inicial = batalla(CAMPAL);
+    let mut activa = en_curso(CAMPAL);
+    let alta = inicial.registrar_asignacion(r(), 2_000, a.clone()).is_ok();
+    let renovacion = activa.registrar_tokens(2_000, "a1", "srv", a.tokens).is_ok();
+    assert_eq!(alta, renovacion);
+    if alta {
+        assert_eq!(inicial.asignacion.unwrap().tokens, activa.asignacion.unwrap().tokens);
+    }
+}
+
+#[test]
+fn bat_08_repetir_intento_y_servidor_preserva_la_asignacion_original() {
+    let mut b = batalla(CAMPAL);
+    let mut a = asignacion("a1", "srv", 0, &[1]);
+    b.registrar_asignacion(r(), 2_000, a.clone()).unwrap();
+    let antes = b.clone();
+    a.instancia.puerto += 1;
+    a.revision += 1;
+    a.tokens.clear();
+    assert_eq!(b.registrar_asignacion(r(), 3_000, a), Ok(Efecto::SinCambios));
+    assert_eq!(antes, b);
+}
+
+#[test]
+fn bat_09_el_ganador_de_relleno_no_altera_los_efectos_del_empate() {
+    let b = en_caravana();
+    let efectos = |ganador| {
+        let mut res = resultado_caravana(&b);
+        (res.razon, res.empate, res.ganador) = (Razon::TiempoAgotado, true, ganador);
+        b.validar_resultado("srv", &res).unwrap();
+        let e = b.efectos_del_resultado(&res);
+        assert!(e.empate);
+        (e.heridos, e.heroes, e.escuadras, e.carros, e.soltar)
+    };
+    assert_eq!(efectos(Lado::Atacante), efectos(Lado::Defensor));
+}
+
+#[test]
+fn bat_10_reordenar_filas_no_es_una_repeticion_identica() {
+    let mut b = en_curso(CAMPAL);
+    let mut res = resultado(&b);
+    b.aplicar_resultado(80_000, "srv", res.clone()).unwrap();
+    let antes = b.clone();
+    res.por_escuadra.reverse();
+    assert_eq!(b.aplicar_resultado(81_000, "srv", res), Err(ErrorBatalla::OtroResultado));
+    assert_eq!(antes, b);
+}
+
+#[test]
+fn bat_12_un_carro_omitido_no_llega_al_calculo_de_efectos() {
+    let mut b = en_caravana();
+    let antes = b.clone();
+    let mut res = resultado_caravana(&b);
+    res.objetivos.pop();
+    assert!(matches!(b.aplicar_resultado(80_000, "srv", res), Err(ErrorBatalla::Resultado(ErrorResultado::CarroSinNombrar(_)))));
+    assert_eq!(antes, b);
+}
+
+#[test]
+fn bat_13_el_resto_va_al_primer_carro_con_hueco() {
+    use crate::botin::{repartir_botin, CarroDeColumna};
+    use asentamiento::Recurso::Trigo;
+    let carro = CarroDeColumna { carga: Default::default(), capacidad: 2 * base::UNIDAD };
+    let mut carros = [carro.clone(), carro];
+    let perdido = repartir_botin(&mut carros, &[(Trigo, 3 * base::UNIDAD)].into());
+    assert!(perdido.is_empty());
+    assert_eq!(carros.map(|c| c.carga[&Trigo]), [2 * base::UNIDAD, base::UNIDAD]);
+}
