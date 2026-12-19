@@ -801,9 +801,7 @@ fn pol_02_un_embajador_relevado_no_puede_despedir_aunque_firmase_el_contrato() {
     libre(&e.n, bot, 1);
 }
 
-#[test]
-fn pol_02_05_anexion_pendiente_tras_cambiar_el_rey_y_efecto_sobre_el_contrato() {
-    let m = con_mundo!();
+fn anexion_tras_relevo(m: &M, conserva_embajada: bool) {
     let mut e = E::nuevo(m);
     let (rey, rey3, bot) = (e.rey, e.rey_de_la_3(m), e.bot("bot-1"));
     let sucesor = mc::firmante(&mut e.n, "sucesor", 3, 0, mc::ORO, Controlador::Humano);
@@ -814,7 +812,14 @@ fn pol_02_05_anexion_pendiente_tras_cambiar_el_rey_y_efecto_sobre_el_contrato() 
     assert_eq!(f.rey, Some(sucesor));
     assert_ne!(f.embajador, Some(rey3));
     assert!(mc::contrato(&e.n, bot).is_some());
-    // Caracteriza la regla vigente de Diplomacia_Facciones.
+    if !conserva_embajada {
+        let respuesta = mc::dar(&mut e.n, "rey", Comando::ResponderAnexion { heroe: rey, propuesta, aceptar: true });
+        assert!(matches!(respuesta.resultado, nucleo::Resultado::Rechazada { .. }), "{respuesta:?}");
+        assert!(mc::contrato(&e.n, bot).is_some());
+        assert_eq!(e.n.estado().asentamientos[&e.plaza].faccion, 1);
+        return;
+    }
+    mc::ok(&mut e.n, "sucesor", Comando::AsignarEmbajador { heroe: sucesor, faccion: 3, designado: rey3 });
     mc::ok(&mut e.n, "rey", Comando::ResponderAnexion { heroe: rey, propuesta, aceptar: true });
     assert!(e.n.faccion(1).is_none());
     assert_eq!(e.n.estado().asentamientos[&e.plaza].faccion, 3);
@@ -826,4 +831,14 @@ fn pol_02_05_anexion_pendiente_tras_cambiar_el_rey_y_efecto_sobre_el_contrato() 
     assert_eq!(vuelta.politica, s.politica);
     assert_eq!(vuelta.contratos, s.contratos);
     assert_eq!(vuelta.politica.facciones.faccion_de(bot), None);
+}
+
+#[test]
+fn pol_02_anexion_rechazada_si_el_proponente_perdio_el_mandato() {
+    anexion_tras_relevo(con_mundo!(), false);
+}
+
+#[test]
+fn pol_02_05_anexion_valida_si_el_antiguo_rey_es_embajador() {
+    anexion_tras_relevo(con_mundo!(), true);
 }
