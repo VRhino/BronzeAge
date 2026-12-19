@@ -668,3 +668,66 @@ fn encolar_y_quitar_un_edificio_en_la_plaza_viva_coloca_y_libera_su_pieza() {
     assert!(matches!(c.resultado, nucleo::Resultado::Rechazada { codigo, .. } if codigo == nucleo::rechazos::OBRA_SOLO_POR_PUEBLO), "{c:?}");
     assert_eq!(n.ciudad(id).unwrap().piezas().len(), piezas0);
 }
+
+fn plaza_de_auditoria(m: &M) -> (Nucleo, u64) {
+    let mut n = Nucleo::nuevo(arranque(m, 7));
+    let p = sitio_verde(&n, &m.0, 0, 1);
+    let id = fundar_en(&mut n, 0, "a", 1, p);
+    assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
+    (n, id)
+}
+
+#[test]
+fn ase_04_09_10_quitar_barracon_devuelve_el_pago_y_conserva_solo_el_ancla() {
+    let m = con_mundo!();
+    let (mut n, id) = plaza_de_auditoria(m);
+    for recurso in [asentamiento::Recurso::Madera, asentamiento::Recurso::Piedra] {
+        assert!(n.aplicar_en(0, admin(&format!("dar-{recurso:?}"), Comando::DarRecursos { asentamiento: id, recurso, cantidad: 300_000 })).aceptada());
+    }
+    for k in 0..2 {
+        assert!(n.aplicar_en(0, ana(&format!("v{k}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda })).aceptada());
+    }
+    let antes = n.economia(id).unwrap().almacen.clone();
+    let mut pagado = antes.clone();
+    assert!(pagado.pagar(&n.estado().reglas.economia.datos.catalogo.tipo(Tipo::Barracon).costo));
+    assert_ne!(pagado, antes);
+    let r = n.aplicar_en(0, ana("b", Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Barracon }));
+    assert!(r.aceptada(), "{r:?}");
+    let obra = r.creadas[0] as u32;
+    let ancla = n.economia(id).unwrap().edificios.iter().find(|e| e.tipo == Tipo::PlazaDeArmas).unwrap().id;
+    assert_eq!(n.economia(id).unwrap().almacen, pagado);
+    assert_eq!(n.economia(id).unwrap().edificio(obra).unwrap().estado, EstadoEdificio::EnCola);
+    for en_cola in [true, false] {
+        if !en_cola {
+            assert!(n.aplicar_en(0, ana("quitar", Comando::QuitarDeCola { asentamiento: id, edificio: obra })).aceptada());
+            assert_eq!(n.economia(id).unwrap().almacen, antes);
+        }
+        let s = n.estado();
+        let copia = Estado::deserializar(&s.serializar(), &s.reglas, m.0.hash()).unwrap();
+        for estado in [s, &copia] {
+            let plaza = &estado.asentamientos[&id];
+            ciudad_y_economia_cuadran(&estado.reglas.economia, &plaza.economia, plaza.urbe.ciudad());
+            assert_eq!(plaza.economia.almacen, n.economia(id).unwrap().almacen);
+            assert_eq!(plaza.urbe.ciudad().pieza(obra).is_some(), en_cola);
+            assert!(plaza.urbe.ciudad().pieza(ancla).is_some());
+        }
+    }
+}
+
+#[test]
+fn ase_11_la_foto_del_nucleo_no_debe_restaurar_mas_madera_que_capacidad() {
+    let m = con_mundo!();
+    let (n, id) = plaza_de_auditoria(m);
+    let s = n.estado();
+    let mut copia = Estado::deserializar(&s.serializar(), &s.reglas, m.0.hash()).unwrap();
+    let a = &mut copia.asentamientos.get_mut(&id).unwrap().economia.almacen;
+    let (cantidad, capacidad, resto) = a.partes();
+    let mut exceso = *cantidad;
+    let madera = asentamiento::Recurso::Madera;
+    exceso[madera.indice()] = capacidad[madera.indice()] + 1_000;
+    *a = asentamiento::Almacen::desde_partes(exceso, *capacidad, *resto);
+    if let Ok(vuelta) = Estado::deserializar(&copia.serializar(), &s.reglas, m.0.hash()) {
+        let saldo = &vuelta.asentamientos[&id].economia.almacen;
+        assert!(saldo.disponible(madera) <= saldo.capacidad(madera));
+    }
+}
