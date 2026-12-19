@@ -921,3 +921,28 @@ fn el_tesoro_pide_plaza_2_es_unico_y_guarda_oro_con_una_parte_que_no_se_roba() {
     a.aplicar_capacidad(&r, Tipo::Tesoro, 3, -1);
     assert_eq!(a.almacen.capacidad(Recurso::Oro), base);
 }
+
+#[test]
+fn tra_01_perder_el_sitio_antes_de_pagar_no_da_de_alta_ni_cobra() {
+    struct SinReserva(bool);
+    impl Sitios for SinReserva {
+        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+            Some(None)
+        }
+        fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
+            self.0 = true;
+            None
+        }
+    }
+
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SinReserva(false), SinMundo);
+    let saldo = |a: &Asentamiento| asentamiento::recurso::TODOS.iter().map(|&rec| a.almacen.cantidad(rec)).collect::<Vec<_>>();
+    let antes = (saldo(&a), a.siguiente_edificio, a.edificios.len());
+    let mut eventos = Vec::new();
+    let mut x = exterior!(&r, s, w);
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut eventos), Err(ErrorObra::SinSitio));
+    assert!(s.0);
+    assert!(eventos.is_empty());
+    assert_eq!((saldo(&a), a.siguiente_edificio, a.edificios.len()), antes);
+}
