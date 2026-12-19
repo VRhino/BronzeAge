@@ -176,3 +176,66 @@ fn las_lineas_del_mapa_salen_como_polilineas_y_se_omiten_si_no_son_validas() {
     assert_eq!(h.matches("<polyline class=\"via\"").count(), 1, "solo la línea de dos o más puntos finitos");
     assert!(h.contains("points=\"1.0,2.0 30.5,40.0 50.0,60.0\""));
 }
+
+#[test]
+fn inf_01_el_json_conserva_los_datos_del_escenario_disponibles() {
+    let i = ejemplo();
+    let copia: Informe = serde_json::from_slice(&serde_json::to_vec(&i).unwrap()).unwrap();
+    assert_eq!(copia.mundo_hash, i.mundo_hash);
+    assert_eq!(copia.semilla, 42);
+    assert_eq!(copia.dias_simulados, 30.0);
+    assert!(!i.parametros.is_empty());
+    assert_eq!(serde_json::to_value(copia.parametros).unwrap(), serde_json::to_value(i.parametros).unwrap());
+}
+
+#[test]
+fn inf_02_un_invariante_estricto_y_un_limite_de_balance() {
+    assert_eq!(sem(None, Some(1.0), Some(1.0), Some(0.0)), Semaforo::Verde);
+    assert_eq!(sem(None, Some(1.0), Some(1.0004), Some(0.0)), Semaforo::Rojo);
+    assert_eq!(sem(None, Some(1.0), Some(1.0004), None), Semaforo::Ambar);
+}
+
+#[test]
+fn inf_03_el_resumen_distingue_una_medicion_ausente() {
+    let resumen = |valor| {
+        let i = Informe { metricas: vec![metrica(None, None, valor, None)], ..Informe::default() };
+        let html = renderizar(&i);
+        let seccion = html.split_once("<h2>Resumen</h2>").unwrap().1;
+        seccion.split_once("</section>").unwrap().0.to_owned()
+    };
+    assert_eq!(sem(None, None, None, None), Semaforo::SinDato);
+    assert_eq!(sem(None, None, Some(0.0), None), Semaforo::Informativa);
+    assert_ne!(resumen(None), resumen(Some(0.0)));
+}
+
+#[test]
+fn inf_04_el_ejemplo_historico_muestra_su_propia_separacion() {
+    let i = ejemplo();
+    let m = i.metricas.iter().find(|m| m.id == "separacion_min").unwrap();
+    assert_eq!(m.esperado_min, Some(30.0));
+    assert!(renderizar(&i).contains("30 u"));
+}
+
+#[test]
+fn inf_05_bmp_guarda_las_filas_de_abajo_arriba_en_bgr_con_relleno() {
+    let uri = bmp_uri(1, 2, &[1, 2, 3, 4, 5, 6]).unwrap();
+    // BMP de 62 bytes. Los últimos ocho son 6,5,4,0 y 3,2,1,0.
+    assert_eq!(uri, "data:image/bmp;base64,Qk0+AAAAAAAAADYAAAAoAAAAAQAAAAIAAAABABgAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAABgUEAAMCAQA=");
+}
+
+#[test]
+fn inf_05_rechaza_dimensiones_imposibles_sin_desbordar() {
+    assert!(bmp_uri(2, 1, &[]).is_none());
+    assert!(bmp_uri(usize::MAX, 2, &[]).is_none());
+}
+
+#[test]
+fn inf_06_las_barras_con_categoria_repetida_usan_el_primer_valor() {
+    let barras = |a, b| {
+        // Los extremos mantienen fija la escala al invertir los dos valores.
+        let serie = Serie { nombre: "A".into(), puntos: vec![(0.0, 0.0), (1.0, a), (1.0, b), (2.0, 10.0)] };
+        renderizar(&grafico(TipoGrafico::Barras, vec![serie]))
+    };
+    assert_eq!(barras(2.0, 8.0), barras(2.0, 2.0));
+    assert_ne!(barras(2.0, 8.0), barras(8.0, 2.0));
+}
