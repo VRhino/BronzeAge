@@ -151,6 +151,14 @@ mod pruebas_opciones {
     use super::*;
 
     #[test]
+    fn bch_02_el_batch_no_importa_decisiones_historicas() {
+        let leer = |args: &[String]| opciones(Sistema::Militar, args);
+        assert!(leer(&["--semilla".into(), "42".into()]).is_ok());
+        assert!(leer(&["--decisiones".into(), "territorio.json".into()]).is_err(),
+            "el batch todavía acepta --decisiones");
+    }
+
+    #[test]
     fn bch_15_no_trunca_cantidades_ni_dias() {
         let mut truncadas = Vec::new();
         for (sistema, clave) in [(Sistema::Territorio, "--facciones"), (Sistema::Comercio, "--plazas"), (Sistema::Territorio, "--dias")] {

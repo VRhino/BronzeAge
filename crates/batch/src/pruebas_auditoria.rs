@@ -63,15 +63,6 @@ fn bch_14_la_etiqueta_de_foto_coincide_con_el_formato_serializado() {
 }
 
 #[test]
-fn bch_02_las_decisiones_de_territorio_no_sustituyen_el_resumen_militar() {
-    let mut i = restaurada().0.clone();
-    let antes = i.resumen.clone();
-    let territorio = include_str!("../decisiones/territorio.json");
-    let resultado = crate::fundir_decisiones(&mut i, territorio);
-    assert!(i.resumen == antes, "cambió el resumen militar con decisiones de territorio: {resultado:?}");
-}
-
-#[test]
 fn bch_16_un_error_al_escribir_html_conserva_el_json_anterior() {
     use std::fs;
     let i = &restaurada().0;
