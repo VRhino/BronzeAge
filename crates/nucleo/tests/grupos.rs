@@ -41,10 +41,14 @@ impl E {
     }
     /// Con `unity`, atacar a un humano abre una batalla de Unity en vez de resolverse con números.
     fn con_unity(m: &M, unity: bool) -> Self {
+        Self::con_muestreo(m, unity, Ajustes::default().muestreo_ms)
+    }
+    fn con_muestreo(m: &M, unity: bool, muestreo_ms: i64) -> Self {
         let mut reglas = Reglas { batallas_en_unity: unity, ..Reglas::default() };
         let b = &mut std::sync::Arc::make_mut(&mut reglas.economia.combate).bandidos;
         (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
-        let mut n = Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes::default(), semilla: 9, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
+        let mut n = Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes { muestreo_ms, ..Ajustes::default() }, semilla: 9, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
+        if muestreo_ms > 0 { n.agregar_generador(Box::new(nucleo::espacial::GeneradorVision::nuevo())); }
         n.seguir_pertenencias();
         E { n, k: 0 }
     }
@@ -466,7 +470,11 @@ fn estar_en_un_grupo_suma_un_10_por_ciento_fijo_de_experiencia_al_cerrar_una_bat
 /// Ana (F1) y Beto (F2) en un grupo, cada uno en su columna: la de Beto, lejos de la de Ana, junto a una plaza de F3 y una columna de F3; una plaza de F2 lejos de todo. Devuelve el núcleo, los
 /// héroes, esa plaza de F3, su columna y la plaza de F2.
 fn con_columnas_lejos(m: &M) -> (E, u64, u64, u64, u64, u64) {
-    let mut e = E::nuevo(m);
+    con_columnas_lejos_y_muestreo(m, Ajustes::default().muestreo_ms)
+}
+
+fn con_columnas_lejos_y_muestreo(m: &M, muestreo_ms: i64) -> (E, u64, u64, u64, u64, u64) {
+    let mut e = E::con_muestreo(m, false, muestreo_ms);
     let (a, b) = (e.heroe("Ana"), e.heroe("Beto"));
     let t = e.n.ahora();
     for (h, f) in [(a, 1), (b, 2)] {
@@ -542,4 +550,17 @@ fn retirar_una_invitacion_o_una_solicitud_la_quita_de_lo_que_ve_quien_la_tenia()
     assert!(e.proyeccion(b, g2).unwrap().solicitudes.is_empty());
     assert!(tocados(&e, Clase::Grupo).contains(&g2), "el grupo de Beto se toca");
     let _ = g;
+}
+
+#[test]
+#[ignore = "requiere el mundo acordado"]
+fn vis_01_el_grupo_no_registra_contacto_para_la_faccion() {
+    let m = comun::real::mundo().expect("mundo acordado");
+    let (mut e, a, _, _, id, _) = con_columnas_lejos_y_muestreo(m, 250);
+    e.avanzar(500);
+    let clave = (pb::TipoEntidad::Ejercito as i32, id);
+    assert!(lo_que_ve(&e.n, a, Perspectiva::Grupo { faccion: Some(1), heroe: a }).contains(&clave));
+    assert!(!lo_que_ve(&e.n, a, Perspectiva::Faccion(1)).contains(&clave));
+    assert!(e.n.estado().contactos_vision.contains(&(2, 3)));
+    assert!(!e.n.estado().contactos_vision.contains(&(1, 3)));
 }
