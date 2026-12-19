@@ -1443,3 +1443,45 @@ fn rut_10_marchar_no_permite_salir_por_la_ultima_celda() {
 
 #[path = "columnas/territorio.rs"]
 mod auditoria_territorio;
+
+#[test]
+fn mil_03_repostar_sin_transferir_una_unidad_no_da_exito_ni_notifica() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let plaza = e.a;
+    e.dar(plaza, Trigo, 1_000_000);
+    // Agotar solo la parte disponible con órdenes en el mismo instante.
+    for i in 0..=e.almacen(Trigo) / base::UNIDAD + 1 {
+        let cuenta = format!("repostaje{i}");
+        let id = e.n.crear_ejercito(e.n.ahora(), &cuenta, 1, e.plaza(), 500, 5_000).unwrap();
+        let heroe = e.ejercito(id).columna.lider;
+        let antes = (e.almacen(Trigo), e.viveres(id), hechos(&e.n, "ejercito.reabastecido").len());
+        let respuesta = e.ord(&cuenta, Comando::Repostar { heroe, asentamiento: plaza });
+        let tomado = antes.0 - e.almacen(Trigo);
+        assert_eq!(tomado, e.viveres(id) - antes.1);
+        if tomado == 0 {
+            assert!(i > 0);
+            assert_eq!((respuesta.aceptada(), hechos(&e.n, "ejercito.reabastecido").len()), (false, antes.2), "{respuesta:?}, trigo restante {}", antes.0);
+            assert_eq!(codigo(&respuesta), rechazos::REPOSTAR_SIN_EXISTENCIAS);
+            return;
+        }
+        assert!(respuesta.aceptada() && tomado > 0 && tomado % base::UNIDAD == 0);
+    }
+    panic!("no se agotó el excedente");
+}
+
+#[test]
+fn mil_01_separarse_tras_un_minuto_de_consumo_conserva_los_viveres() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let ((_, id, _), (b, _, suyas)) = ejercito_y_viajero(&mut e, Politica::Aceptar);
+    e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: id });
+    e.avanzar(MIN);
+    let antes = e.viveres(id);
+    let hueco = e.ejercito(id).columna.viveres.maximo.unwrap() - antes;
+    assert!((1..base::UNIDAD).contains(&hueco), "hueco {hueco}");
+    let nueva = e.ok("beto", Comando::SepararseDelEjercito { heroe: b }).creadas[0];
+    assert_eq!(e.ejercito(nueva).columna.escuadras, suyas);
+    assert_eq!(e.viveres(id) + e.viveres(nueva), antes);
+}
