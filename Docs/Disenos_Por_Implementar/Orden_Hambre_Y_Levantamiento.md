@@ -75,6 +75,10 @@ Hoy la prosperidad (80) solo llega desde el nivel 2 con la guarnición completa.
 | Capital | +10 | la plaza es la capital de su Facción (`Nucleo::capital_de`; una tomada no lo es) |
 
 
+### 4.2 Cambio de residencia: 2 horas (decidido el 2026-12-17)
+
+El plazo entre dos cambios de residencia (`cambiarResidencia`, `dejarResidencia` y `residirEnCampamento`; Diplomacia_Facciones §4.1) pasa de **3 días** (`CIUDADANIA.cooldownCambioResidenciaDias`) a **2 horas**. El parámetro pasa a contarse en minutos (`cooldownCambioResidenciaMinutos`: 120). Lo demás no cambia: el primero es libre, la reubicación forzosa (conquista, ruina) no cuenta y la mudanza al fundar abre un plazo nuevo.
+
 ## 5. Resultado esperado (cálculo con el motor, reglas 1 y 2 y convocatoria a −100)
 
 Plaza de nivel 1, 400 habitantes, toda la comida en pausa. Horas de mundo (a ×10, en tiempo real):
@@ -93,6 +97,7 @@ Las horas hasta −100 están medidas con el motor; la convocatoria a −100 y e
 ## 6. Lo que toca al implementar
 
 - `ORDEN_PUBLICO` (parámetros de arriba), `ReglasOrden`, `levantamiento.rs` (convocar sin plazo ni campamentos, sin cancelaciones por orden o campamentos, mirar `conquistada_hasta` en vez de `protegida_hasta`), pruebas de `orden_publico.rs`, `orden_tomada.rs` y `orden.rs`.
+- `CIUDADANIA.cooldownCambioResidenciaDias` → `cooldownCambioResidenciaMinutos` (rechazo y su detalle de «disponible en» incluidos) y los textos del cliente que digan «días».
 - La orden «Sofocar el levantamiento» va al `proto/` (sube `contrato`) con sus rechazos.
 - Huella de reglas nueva: **partida nueva**.
 - Los factores de §4: un registro por plaza de saqueos y caravanas perdidas con su hora, y el resto leído del estado (cargos, oro, guarnición, diplomacia, distancia a la capital).
