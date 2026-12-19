@@ -273,3 +273,18 @@ fn mun_12_radio_negativo_devuelve_error() {
     )
     .is_err());
 }
+
+#[test]
+fn mun_01_densidad_positiva_sin_exigir_el_circulo() {
+    // Mismo bosque y posición exterior al círculo. Solo cambia la densidad local.
+    let cargar = |valor| {
+        cargar_con(|a| {
+            a.parcelas[0].centro = punto(700_000, 320_000);
+            let mut densidad = vec![128; COLS * FILAS];
+            densidad[80 * COLS + 175] = valor;
+            a.densidad_bosque = Some(raster(EncodingRaster::EncodingU8, &densidad));
+        })
+    };
+    cargar(1).unwrap();
+    assert!(cargar(0).is_err());
+}
