@@ -165,7 +165,9 @@ fn base_07_la_posicion_coincide_con_el_tramo_al_partir() {
     assert_eq!(plan.posicion_en(4), Some(Punto::default()));
     assert_eq!(plan.posicion_en(6), Some(Punto::new(11, 0)));
     let (a, b) = plan.tramo_en(5).unwrap();
-    assert_eq!(plan.posicion_en(5), Some(interpolar(a, b, 5)));
+    let ultimo = Punto::new(10, 0);
+    assert_eq!(interpolar(a, b, 5), ultimo);
+    assert_eq!(plan.posicion_en(5), Some(ultimo));
 }
 
 #[test]
@@ -237,7 +239,11 @@ fn base_12_el_limite_cero_no_consume_azar_silenciosamente() {
     assert_eq!(rng.por_debajo(1), 0);
     let antes = rng.estado();
     let resultado = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rng.por_debajo(0)));
-    assert_eq!(rng.estado(), antes, "límite vacío, resultado {resultado:?}");
+    assert_eq!(
+        (resultado.is_err(), rng.estado()),
+        (true, antes),
+        "límite vacío, resultado {resultado:?}"
+    );
 }
 
 #[test]
