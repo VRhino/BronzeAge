@@ -1440,3 +1440,6 @@ fn rut_10_marchar_no_permite_salir_por_la_ultima_celda() {
         assert_eq!(r.aceptada(), fin < x, "{r:?}");
     }
 }
+
+#[path = "columnas/territorio.rs"]
+mod auditoria_territorio;
