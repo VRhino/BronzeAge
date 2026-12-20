@@ -207,10 +207,11 @@ pub async fn arrancar(
     for a in n.avisos_de_recuperacion() {
         eprintln!("persistencia: AVISO al recuperar {}: {a:?}", dir_mundo.display());
     }
-    if n.solo_consulta() {
+    let solo_consulta = n.solo_consulta();
+    if solo_consulta {
         eprintln!("persistencia: historial incompleto en {}. Solo consulta, sin avance, órdenes ni guardado", dir_mundo.display());
     }
-    let id_partida = id_de_partida(datos, n.recuperado(), &n.id_de_partida(), n.solo_consulta())?;
+    let id_partida = id_de_partida(datos, n.recuperado(), &n.id_de_partida(), solo_consulta)?;
     n.fijar_id_de_partida(id_partida.clone());
     let origenes = acceso.origenes.clone();
     let ips_admin = acceso.ips_admin.clone();
@@ -240,7 +241,7 @@ pub async fn arrancar(
         centralita: Some(centralita),
         ..Config::default()
     };
-    let admin = admin::Admin { acceso: acceso.clone(), nucleo: tx.clone(), carpeta: datos.to_owned(), mundo_hash: informe.mundo_hash.clone(), semilla, id_partida, ips_admin, red };
+    let admin = admin::Admin { acceso: acceso.clone(), nucleo: tx.clone(), carpeta: datos.to_owned(), mundo_hash: informe.mundo_hash.clone(), semilla, id_partida, solo_consulta, ips_admin, red };
     let http = Arc::new(RutasHttp { acceso: acceso.clone(), admin, mundo, relieve, datos: datos_de_juego });
     let listener = tokio::net::TcpListener::bind(direccion).await?;
     let srv = servir_con_http(listener, tx.clone(), acceso.clone(), http, reloj, config).await;

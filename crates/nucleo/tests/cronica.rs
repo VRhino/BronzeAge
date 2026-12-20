@@ -89,7 +89,7 @@ fn se_guarda_entera_y_tras_apagar_y_recuperar_se_lee_igual_sin_cambiar_version_n
 
 /// La versión de la última foto conservada.
 fn version_de_la_foto(dir: &Path) -> u64 {
-    let foto = Almacen::abrir(dir, Config::default()).unwrap().recuperar().unwrap().foto.expect("hay foto");
+    let foto = Almacen::abrir_y_recuperar(dir, Config::default()).unwrap().1.foto.expect("hay foto");
     Estado::deserializar(&foto.datos, &reglas(), "hash-de-prueba").unwrap().version
 }
 

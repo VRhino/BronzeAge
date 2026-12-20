@@ -4,7 +4,6 @@
 //! `cuerpo = secuencia: u64 | instante: i64 | tipo: u16 | datos`. El CRC cubre el cuerpo entero.
 
 use crate::{foto, Aviso, Foto};
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use base::Instante;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -219,7 +218,7 @@ pub struct Registro {
     dir: PathBuf,
     max_segmento: u64,
     sincronia: Sincronia,
-    pub(crate) solo_consulta: Arc<AtomicBool>,
+    pub(crate) solo_consulta: bool,
     archivo: Option<File>,
     /// Primera secuencia del segmento activo (su nombre).
     inicio_activo: u64,
@@ -296,7 +295,7 @@ impl Registro {
             dir: dir.to_path_buf(),
             max_segmento: max_segmento.max(1),
             sincronia,
-            solo_consulta: Arc::new(AtomicBool::new(esc.hueco)),
+            solo_consulta: esc.hueco,
             archivo: None,
             inicio_activo: 0,
             tam: 0,
@@ -359,7 +358,7 @@ impl Registro {
     }
 
     fn empujar(&mut self, instante: Instante, tipo: u16, datos: &[u8]) -> io::Result<Ubicacion> {
-        crate::exigir_escritura(self.solo_consulta.load(Ordering::Acquire))?;
+        crate::exigir_escritura(self.solo_consulta)?;
         if datos.len() > MAX_DATOS {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "entrada demasiado grande"));
         }
@@ -384,7 +383,7 @@ impl Registro {
         if self.buf.is_empty() {
             return Ok(());
         }
-        crate::exigir_escritura(self.solo_consulta.load(Ordering::Acquire))?;
+        crate::exigir_escritura(self.solo_consulta)?;
         let f = self.archivo.as_mut().expect("hay segmento activo si hay bytes pendientes");
         f.write_all(&self.buf)?;
         self.tam += self.buf.len() as u64;

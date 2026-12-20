@@ -56,8 +56,7 @@ fn per_01_una_foto_rota_con_registro_completo_admite_continuar() {
     let d = tempdir().unwrap();
     preparar(d.path(), true, true);
     fs::write(foto(d.path(), 120), b"corte").unwrap();
-    let mut a = abrir(d.path());
-    let r = a.recuperar().unwrap();
+    let (mut a, r) = Almacen::abrir_y_recuperar(d.path(), config()).unwrap();
     assert_eq!(r.foto.unwrap().secuencia, 100);
     assert_eq!(
         r.entradas_posteriores
@@ -75,15 +74,12 @@ fn per_01_no_escribir_tras_un_hueco_desde_la_ultima_foto_valida() {
     fs::write(foto(d.path(), 120), b"corte").unwrap();
     let antes = fs::read(log(d.path(), 121)).unwrap();
     {
-        let mut a = abrir(d.path());
-        {
-            let r = a.recuperar().unwrap();
-            assert_eq!(r.foto.unwrap().secuencia, 100);
-            assert!(r.avisos.contains(&Aviso::Hueco {
-                esperada: 101,
-                hallada: 121
-            }));
-        }
+        let (mut a, r) = Almacen::abrir_y_recuperar(d.path(), config()).unwrap();
+        assert_eq!(r.foto.unwrap().secuencia, 100);
+        assert!(r.avisos.contains(&Aviso::Hueco {
+            esperada: 101,
+            hallada: 121
+        }));
         assert!(a.solo_consulta());
         assert!(a.compactar().is_err());
         let alta = a.registro().anadir(122, 2, &[]);
@@ -99,8 +95,7 @@ fn per_02_el_nombre_de_una_foto_corrupta_no_reserva_secuencias() {
     assert_eq!(abrir(d.path()).registro().siguiente_secuencia(), 121);
     fs::write(foto(d.path(), 120), b"corte").unwrap();
     {
-        let mut a = abrir(d.path());
-        let r = a.recuperar().unwrap();
+        let (mut a, r) = Almacen::abrir_y_recuperar(d.path(), config()).unwrap();
         assert_eq!(r.foto.unwrap().secuencia, 100);
         assert_eq!(r.entradas_posteriores.count(), 0);
         assert!(r.avisos.contains(&Aviso::FaltaHistorial { desde: 101, hasta: 120 }));

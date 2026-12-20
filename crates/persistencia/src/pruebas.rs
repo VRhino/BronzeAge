@@ -23,8 +23,9 @@ fn escribir(a: &mut Almacen, n: u64) {
 }
 
 fn leer_todo(a: &Almacen) -> (Option<Foto>, Vec<Entrada>, Vec<Aviso>) {
-    let r = a.recuperar().unwrap();
-    (r.foto, r.entradas_posteriores.collect(), r.avisos)
+    let mut entradas = Vec::new();
+    let (foto, esc) = registro::leer_mundo(&a.dir, &mut |e| entradas.push(e)).unwrap();
+    (foto, entradas, esc.avisos)
 }
 
 fn ultimo_segmento(dir: &Path) -> PathBuf {
@@ -282,13 +283,14 @@ fn hueco_se_reporta_si_la_foto_valida_no_llega_al_registro() {
     // si la foto 20 se estropea, desde la 2 faltan las secuencias 5..=20
     let ruta = foto::listar(d.path()).unwrap().pop().unwrap().1;
     fs::write(ruta, b"basura").unwrap();
-    let escritor = a.fotos();
     let (f, es, avisos) = leer_todo(&a);
     assert_eq!(f.unwrap().secuencia, 2);
     assert_eq!(es.iter().map(|e| e.secuencia).collect::<Vec<_>>(), vec![3, 4]);
     assert!(avisos.contains(&Aviso::Hueco { esperada: 5, hallada: 21 }));
+    drop(a);
+    let (mut a, _) = Almacen::abrir_y_recuperar(d.path(), cfg()).unwrap();
     assert!(a.registro().anadir(0, 0, b"").is_err());
-    assert!(escritor.guardar(&Foto::nueva(5, 0, vec![])).is_err());
+    assert!(a.fotos().guardar(&Foto::nueva(5, 0, vec![])).is_err());
 }
 
 #[test]
@@ -318,8 +320,7 @@ fn medir_rendimiento() {
         let e = t.elapsed();
         println!("escritura {nombre:<28} lote {lote:>4}: {:>10.0} registros/s", n as f64 / e.as_secs_f64());
         let t = Instant::now();
-        let r = a.recuperar().unwrap();
-        let total = r.entradas_posteriores.count() as u64;
+        let total = leer_todo(&a).1.len() as u64;
         println!("lectura   {nombre:<28} {:>10.0} registros/s ({total} leídos)", total as f64 / t.elapsed().as_secs_f64());
     };
     medir("sin fsync", Sincronia::Nunca, 1_000_000, 1);
@@ -336,6 +337,6 @@ fn medir_rendimiento() {
     a.fotos().guardar(&Foto::nueva(1, 0, estado)).unwrap();
     println!("foto de 50 MB: guardar {:?}", t.elapsed());
     let t = Instant::now();
-    let r = a.recuperar().unwrap();
-    println!("foto de 50 MB: cargar y validar {:?} ({} bytes)", t.elapsed(), r.foto.unwrap().datos.len());
+    let foto = leer_todo(&a).0.unwrap();
+    println!("foto de 50 MB: cargar y validar {:?} ({} bytes)", t.elapsed(), foto.datos.len());
 }

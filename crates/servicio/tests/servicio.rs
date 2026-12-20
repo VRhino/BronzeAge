@@ -440,7 +440,8 @@ async fn consultar_y_ordenar(hueco: bool) {
     let codigo = i.codigo_admin.unwrap();
     assert_eq!(post(dir, "/v1/registro", json!({"nick":"jefa","clave":"clave larga","codigo":codigo})).await.0, 201);
     let token = post(dir, "/v1/sesiones", json!({"nick":"jefa","clave":"clave larga"})).await.1["token"].as_str().unwrap().to_owned();
-    assert_eq!(pedir(dir, "GET", "/v1/admin/partida", Some(&token), None).await.0, 200);
+    let (estado, partida) = pedir(dir, "GET", "/v1/admin/partida", Some(&token), None).await;
+    assert_eq!((estado, &partida["solo_consulta"]), (200, &json!(hueco)));
     let mut cliente = ClienteDeEjemplo::entrar(dir, hola(&token, TipoCliente::ClienteAdminWeb), Almacen::default()).await;
     let r = cliente.ordenar(O::ControlarReloj(pb::OrdenControlarReloj {
         accion: "fijar_factor".into(), factor_milesimas: Some(60_000), ..Default::default()

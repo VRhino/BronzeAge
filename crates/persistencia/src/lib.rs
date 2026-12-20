@@ -5,7 +5,7 @@
 //! - **Foto** ([`Foto`]): estado serializado hasta una secuencia, zstd + sha256, escritura atómica.
 //! - **Diario** ([`Diario`]): un registro aparte de salidas deterministas (la crónica) con índice por clave para leerlo por páginas; se trunca a la foto al
 //!   arrancar y lo vuelve a escribir quien repite el registro.
-//! - **Arranque** ([`Almacen::recuperar`]): última foto válida + entradas posteriores, en orden. El reloj de mundo se
+//! - **Arranque** ([`Almacen::abrir_y_recuperar`]): última foto válida + entradas posteriores, en orden. El reloj de mundo se
 //!   congela con el servidor apagado, así que no hay nada «vencido» que procesar al volver: repetir las entradas con
 //!   sus instantes basta.
 //!
@@ -22,7 +22,6 @@ pub use registro::{crc32, Entrada, Registro, Sincronia, Ubicacion, MAX_DATOS};
 
 use std::fs;
 use std::io;
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::path::{Path, PathBuf};
 
 /// Algo anormal encontrado al abrir o recuperar. No impide recuperar: dice qué se descartó.
@@ -59,7 +58,7 @@ impl Default for Config {
     }
 }
 
-/// Resultado de [`Almacen::recuperar`]: carga `foto` (si la hay) y reproduce `entradas_posteriores` en orden.
+/// Resultado de [`Almacen::abrir_y_recuperar`]: carga `foto` (si la hay) y reproduce `entradas_posteriores` en orden.
 #[derive(Debug)]
 pub struct Recuperacion {
     pub foto: Option<Foto>,
@@ -71,7 +70,7 @@ pub struct Recuperacion {
 /// Escritor de fotos desprendible del [`Almacen`], para serializar y escribir desde otro hilo sin parar el núcleo.
 #[derive(Clone, Debug)]
 pub struct Fotos {
-    solo_consulta: Arc<AtomicBool>,
+    solo_consulta: bool,
     dir: PathBuf,
     conservar: usize,
 }
@@ -80,7 +79,7 @@ impl Fotos {
     /// Escribe la foto de forma atómica y poda las más antiguas. El llamante garantiza que `foto.secuencia` ya está
     /// en el registro (para que la foto no apunte a entradas inexistentes).
     pub fn guardar(&self, foto: &Foto) -> io::Result<()> {
-        exigir_escritura(self.solo_consulta.load(Ordering::Acquire))?;
+        exigir_escritura(self.solo_consulta)?;
         foto::escribir(&self.dir, foto)?;
         foto::podar(&self.dir, self.conservar)
     }
@@ -117,7 +116,7 @@ impl Almacen {
     }
 
     fn con_registro(dir: &Path, config: Config, registro: Registro) -> io::Result<Almacen> {
-        if !registro.solo_consulta.load(Ordering::Acquire) {
+        if !registro.solo_consulta {
             for e in fs::read_dir(dir)? {
                 let ruta = e?.path();
                 if ruta.extension().is_some_and(|x| x == "tmp") {
@@ -129,7 +128,7 @@ impl Almacen {
     }
 
     pub fn solo_consulta(&self) -> bool {
-        self.registro.solo_consulta.load(Ordering::Acquire)
+        self.registro.solo_consulta
     }
 
     pub fn registro(&mut self) -> &mut Registro {
@@ -137,20 +136,7 @@ impl Almacen {
     }
 
     pub fn fotos(&self) -> Fotos {
-        Fotos { dir: self.dir.clone(), conservar: self.conservar, solo_consulta: self.registro.solo_consulta.clone() }
-    }
-
-    /// Carga la foto más reciente válida (si la última está dañada, la anterior) y las entradas posteriores. Solo
-    /// lee: llamarla dos veces da lo mismo.
-    pub fn recuperar(&self) -> io::Result<Recuperacion> {
-        let mut entradas = Vec::new();
-        let lectura = registro::leer_mundo(&self.dir, &mut |e| entradas.push(e));
-        // Los escritores ya entregados quedan bloqueados hasta reabrir el almacén tras la revisión.
-        if !matches!(&lectura, Ok((_, esc)) if !esc.hueco) {
-            self.registro.solo_consulta.store(true, Ordering::Release);
-        }
-        let (foto, esc) = lectura?;
-        Ok(Recuperacion { foto, entradas_posteriores: entradas.into_iter(), avisos: esc.avisos })
+        Fotos { dir: self.dir.clone(), conservar: self.conservar, solo_consulta: self.registro.solo_consulta }
     }
 
     /// Borra los segmentos enteramente anteriores a la foto válida más antigua de las conservadas (así cualquier

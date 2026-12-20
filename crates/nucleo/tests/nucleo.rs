@@ -319,7 +319,7 @@ fn apagar_deja_una_foto_y_nada_que_repetir() {
         n.apagar().unwrap();
     }
     let cfg = Config { max_segmento: 64 << 10, sincronia: Sincronia::Nunca, fotos_conservadas: 3 };
-    let rec = persistencia::Almacen::abrir(dir.path(), cfg).unwrap().recuperar().unwrap();
+    let rec = persistencia::Almacen::abrir_y_recuperar(dir.path(), cfg).unwrap().1;
     assert!(rec.foto.is_some(), "hay foto aunque no se llegó a `foto_cada`");
     assert_eq!(rec.entradas_posteriores.count(), 0, "nada que repetir al arrancar");
 }
