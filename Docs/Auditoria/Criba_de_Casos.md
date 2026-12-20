@@ -2,9 +2,9 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**20 de diciembre de 2026 · sobre la revisión 29 del plan vivo (rama auditoria/pruebas, 22637ee6).**
+**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R31, LAN-R2, SVC-R1 y NUC-R1.**
 
-Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. Cubre los 23 crates con pasada hecha. Servicio (SVC) y núcleo (NUC) no tienen pasada todavía y van al final, sin clasificar.
+Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
 ## Cómo se ha marcado
 
@@ -13,7 +13,8 @@ Este documento no cambia ningún veredicto del plan. Separa los casos por lo que
 | **Partida** | Puede pasar jugando o al operar el servidor con datos y órdenes normales: una orden de jugador, un corte de red, un disco que falla, un reinicio. | Arreglarlo. Su prueba roja se queda. |
 | **Extremo** | Solo falla con valores que el juego no produce, con llamadas directas a una función interna que el núcleo ya filtra, o con un estado, catálogo o mundo alterado a mano. | Decidir caso a caso. Por defecto no se arregla y se borra su prueba roja; si se arregla, que sea la validación más barata (rechazar al cargar), no aritmética defensiva repartida. |
 | **Regla** | El motor hace hoy lo que se diseñó. Lo que cambia es la regla, por decisión de Víctor. | Es un cambio de juego: versión del crate, Mechanics y canon, y aviso a cliente, Conquest y bots si lo ven. |
-| **Sin fallo** | Caracterización en verde, coste sin medir, estructura o redacción. | Nada en la fase 5. Lo de redacción va a la fase 6. |
+| **Sin fallo** | Comportamiento conforme o cuestión editorial. | Redacción en fase 6. |
+| **En observación** | Riesgo sin reproducción suficiente o coste sin medir. | Conservar la evidencia y definir qué falta comprobar. Revisar las filas antiguas que mezclan inspección y pruebas verdes antes de descartarlas. |
 
 Criterio para «Extremo». Un caso lo es si se cumple al menos una de estas tres cosas, y la justificación de cada fila dice cuál:
 
@@ -29,10 +30,10 @@ Lo que de verdad hay que arreglar, por orden de daño:
 
 | Orden | Casos | Por qué primero |
 |---|---|---|
-| 1 | PER-01, PER-02, PER-03, NUC-02, ACC-01 | Se pierde o se corrompe la partida o las cuentas al arrancar tras un fallo. |
+| 1 | PER-01, PER-02, PER-03, NUC-01 a 04, ACC-01, SVC-01 a 03 | Riesgo para la identidad, el guardado y la recuperación de partida y cuentas. |
 | 2 | COM-01, COM-02, COM-07 | Desaparece mercancía con órdenes normales. Reproducido en el mundo acordado. |
 | 3 | BAT-01, BAT-02, LAN-01 a LAN-06 | Un resultado de batalla incoherente o repetido cambia tropas y oro. |
-| 4 | SRV-01, SRV-02, SRV-03, SRV-04, SRV-09 | El jugador se queda sin respuesta o con un héroe fantasma. |
+| 4 | SRV-01, SRV-02, SRV-03, SRV-04, SRV-09, NUC-05 a 08, NUC-35 | Órdenes, tiempos inconsistentes, bloqueo de reparto y sesiones fantasma. |
 | 5 | MUN-02 con RUT-10, RUT-01, RUT-04, RUT-05, MIL-03, POL-01 | Efectos visibles en el mapa o en órdenes concretas. |
 
 
@@ -304,8 +305,10 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 | LAN-01 a LAN-06 | Partida | Mensajes pendientes hasta reconectar, refuerzo perdido sin puerto, secuencia entregada dos veces, cola vaciada sin entregar, trama cortada y acuses repetidos: todo ocurre con cortes de red normales. |
 | LAN-08 | Partida | Si faltan las reglas, el relé resuelve con poder cero y da la victoria al defensor. Es un fallo de configuración, pero silencioso y con efecto en la partida. |
 | LAN-12 | Partida | Repetir un ticket en espera lo retrasa y admite una revisión anterior. Menor. |
-| LAN-09 | Regla, sin decidir | La resolución numérica del relé (bajas 5/25) frente a la del motor: falta comparar y decidir si se conserva. |
-| LAN-07, 10, 11 | Sin fallo | Inspección sin reproducir. |
+| LAN-09 | Regla aprobada | Mantener 5 % y 25 % en resolución numérica. Con humanos en modo táctico, no pasar a números por caída. |
+| LAN-07, 10, 11 | En observación | Inspección sin reproducir. |
+
+**LAN-R2 · Aprobado**. [Decisión completa](Decisiones.md). Distribuir entre servidores operativos. Esperar ante saturación. Ante caída, reiniciar desde el ticket original en otro servidor y aplicar una vez el resultado válido. Si todos caen, detener tiempo y órdenes, guardar, avisar, desconectar y cerrar. Verificar restauración sin avance durante la caída.
 
 ## Decisiones aprobadas que son cambio de regla
 
@@ -324,7 +327,7 @@ Estas no son arreglos. Cuando se implementen cambian lo que hace el juego y arra
 | POL-02 | Una anexión cae si el proponente pierde el cargo | — |
 | ACC-07, SRV-02, SRV-04 | Cerrar sesión corta la conexión abierta | Cliente, Conquest, bots (reconexión) |
 
-Sin contestar todavía: LOCAL-02 (carga residual), LOCAL-03 (excedente al bajar capacidad), salto de exploración en visión, experiencia comercial, OBJ-06 con facción sin plazas y LAN-09.
+Sin contestar todavía: LOCAL-02 (carga residual), LOCAL-03 (excedente al bajar capacidad), salto de exploración en visión, experiencia comercial, OBJ-06 con facción sin plazas.
 
 ## Reglas de la casa para las fases 5 a 7
 
@@ -345,6 +348,77 @@ El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `
 | **Formato de foto y partida nueva** | Si un arreglo cambia lo que se guarda (PER, COL, NUC-02), sube el formato BAN y se avisa de que pide partida nueva. |
 | **Otros clientes** | Un cambio de contrato o de regla visible se avisa para el cliente TS, Conquest y BotsBrain; no se dan por adaptados. |
 
-## Sin pasada todavía
+## Servicio · SVC-R1
 
-Servicio (SVC-01 a 10) y núcleo (NUC-01 a 49) solo tienen la línea del inventario histórico, sin prueba. No se clasifican aquí. Como orientación para cuando toque: por su descripción, NUC-03 a NUC-10, SVC-01 y SVC-02 apuntan a «Partida» (respaldo, apagado, repartidor saturado), y NUC-11 a 14, 37 a 41 y 47 a «Sin fallo» (estructura y redacción).
+[Pruebas y alcance](Plan_de_Pruebas.md) · [Resultados](Resultados/fase3-servicio/resultados.csv). Las pruebas de caracterización verdes describen el defecto. Para corregirlo, añadir primero la expectativa deseada y comprobar que falla en la versión anterior.
+
+| Caso | Marca | Evidencia y criterio |
+|---|---|---|
+| SVC-01 | Partida | Restaurar en carpeta vacía cambia la identidad. Conservar partida.id y verificar modo y artefactos. |
+| SVC-02 | Partida | El proceso real sale con éxito tras fallar la compactación. No prueba pérdida de foto. Cruzar con NUC-03/04. |
+| SVC-03 | Partida | Alta entre dos cortes con núcleo simulado y acceso real. Coordinar el respaldo. |
+| SVC-04 | Partida | El error de lectura se confunde con ausencia. Pendiente política de arranque si el relieve era obligatorio. |
+| SVC-05 | Partida | Cambiar distancia_nodo no cambia ni datos exportados ni versión. |
+| SVC-06 | Partida | Una carpeta con dos mundos selecciona por nombre. Validar selección al arrancar. |
+| SVC-07 | En observación | Espera mientras se retiene la respuesta. Falta medir el plazo externo y el efecto bajo carga. |
+| SVC-08 | Sin fallo | Límites fijos. Controles de ritmo verdes. |
+| SVC-09 | Partida | Un respaldo dañado desaparece del listado. |
+| SVC-10 | Extremo | Requiere editar documentos de parámetros. Validar duplicados y sintaxis al preparar datos. |
+
+## Núcleo · NUC-R1
+
+[Plan y mediciones](Plan_de_Pruebas.md) · [Resultados](Resultados/fase3-nucleo/resultados.csv). 49 casos únicos. NUC-02 ya figuraba bajo tecnología y se cuenta una vez.
+
+9 de partida, 1 extremo, 17 sin fallo y 22 en observación. En estos últimos se indica qué falta verificar. Las propuestas técnicas no son decisiones aprobadas. Las referencias a Mechanics corresponden a la rama de trabajo.
+
+| Caso | Marca | Evidencia y criterio |
+|---|---|---|
+| NUC-01 | Partida | Semilla distinta rechazada con registro solo, aceptada al cargar foto. Validar también la semilla al recuperar. |
+| NUC-02 | Partida | TEC-08 reproduce cambio de reglas antes de la primera foto. Con foto se rechaza y con reglas iguales se conserva el estado. Comprobar reglas antes de reproducir. |
+| NUC-03 | Partida | Al impedir crear foto-1 temporal, respaldar devuelve éxito sin foto nueva. Al retirar el obstáculo la misma foto se escribe. Exigir confirmación antes de publicar (SVC-01). |
+| NUC-04 | Partida | El mismo fallo queda en stderr y apagar devuelve éxito. Propagarlo hasta el proceso (SVC-02). No se ha simulado la muerte del hilo. |
+| NUC-05 | Partida | AvanzarHasta(10000) por administración deja cambios en 0, 0, 2000, 0 ms. El reloj sí llega a 10000. Corregir el instante de cierre y comprobar plazos por separado. |
+| NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Propuesta de rechazo en traducción pendiente de validar con clientes. |
+| NUC-07 | Partida | Canal real de Principal con 1024 encargos y receptor detenido en prueba. El envío siguiente sigue pendiente a 250 ms. Falta medir frecuencia real. No descartar pasos, resincronizar la réplica afectada. |
+| NUC-08 | Partida | Cerrar el receptor de prueba provoca pánico en Principal::encargar. Proteger al emisor. No se demostró qué incidente tumbaría el hilo en producción. |
+| NUC-09 | En observación | Canal sin límite para foto y crónica. Medir pendientes y memoria con disco lento antes de limitarlo. |
+| NUC-10 | Sin fallo | Comercio_Caravanas.md, cesta importada, indica expresamente que la compra por encargo cuenta al comprar. Cambiar a descarga sería regla nueva, distinta del trueque COM-04/05. |
+| NUC-11 | Sin fallo | Tamaño de Comando. Observación estructural sin efecto probado. |
+| NUC-12 | En observación | Clasificación repartida. Falta identificar una orden concreta con clasificaciones contradictorias. |
+| NUC-13 | En observación | Codificación manual. Verificar ida y vuelta por variante al cambiar el protocolo. No se identificó una divergencia concreta. |
+| NUC-14 | En observación | Lista de bloqueo de mudanza. Contrastar cada orden nueva con restricciones de fundación. |
+| NUC-15 | En observación | El rechazo borra marcas sin deshacer cambios arbitrarios. Los controles existentes pasan. Falta una orden válida que mute antes de rechazar. |
+| NUC-16 | Sin fallo | Bits altos de carros codifican clase y bando deliberadamente. Vigilar el formato al modificar la foto. |
+| NUC-17 | En observación | Versiones por entidad. Medir retención tras crear y retirar entidades. No se afirma fuga. |
+| NUC-18 | Extremo | Lote mixto con salto administrativo y marcha da respuestas iguales y estados distintos respecto a la serie. Se hallaron llamadas en pruebas y en examples/demo.rs, sin uso en el servidor. Las marchas normales en lote pasan. Delimitar la API si se usa en producción. |
+| NUC-19 | En observación | Comensales por plaza y minuto. Medir con miles de héroes antes de indexar. |
+| NUC-20 | En observación | Descontento por plaza recorre campamentos. Medir coste por minuto de simulación. |
+| NUC-21 | En observación | Contratos por plaza proyectada. Medir proyecciones con alta ocupación. |
+| NUC-22 | En observación | Muestreo de sitios por sesión. Medir con vistas simultáneas y mundo acordado. |
+| NUC-23 | En observación | Grupo por héroe mediante búsqueda lineal. Medir con muchos grupos. |
+| NUC-24 | En observación | Conducta permite varios reintentos. Medir citas pendientes al repetir avisos y confirmar si se duplica alguna acción. |
+| NUC-25 | En observación | Réplica completa por repartidor. Medir memoria incremental por hilo. No confundir con el bloqueo NUC-07. |
+| NUC-26 | En observación | Al terminar un préstamo de arma, el inventario temporal de sobrantes se descarta. Falta demostrar con equipo propio incompatible logrado jugando. La prueba de armadura prestada cubre otra situación. |
+| NUC-27 | En observación | Precio de reposición en la vista. Comparar tras cambiar residencia o edificios con la cotización al ejecutar. |
+| NUC-28 | En observación | Inspección mezcla ficha mercenaria actual con datos históricos. Cambiar contrato dentro de los diez minutos y comparar. |
+| NUC-29 | Sin fallo | Mercenarios_Por_Contrato.md documenta recalcular al entrar o salir escoltas. Rehacer al cambiar tropa sería otra regla. |
+| NUC-30 | Sin fallo | La misma sección documenta que un plan aún sin iniciar no se reescala. |
+| NUC-31 | En observación | No hay distancia específica a pueblos y nodos para estos bandidos. Verificar un bloqueo real antes de proponer otra restricción. |
+| NUC-32 | En observación | El empate omite contadores de Eras IV y V. Separar hitos por participar de los que exigen victoria y probarlos. |
+| NUC-33 | En observación | Incorporación automática espera otro aviso. Comprobar si al recuperar liderazgo se genera la señal que necesita. |
+| NUC-34 | En observación | Retención de cuentas de flujo vencidas. Separar memoria retenida del cómputo económico antes de añadir limpieza. |
+| NUC-35 | Partida | Repetir la misma alta por WebSocket devuelve duplicada y misma versión, pero desaparece ej-1. Confirmar con clientes cómo recuperar la referencia si se perdió la respuesta original. |
+| NUC-36 | Sin fallo | orders.proto define rechazo si el mundo ya pasó la versión esperada. La prueba confirma que una versión futura es válida. |
+| NUC-37 | Sin fallo | Historial de formatos retirados. Fase 6. |
+| NUC-38 | Sin fallo | Referencias a fases de desarrollo. Fase 6. |
+| NUC-39 | Sin fallo | Fechas editoriales. Fase 6. |
+| NUC-40 | Sin fallo | Número de argumentos y excepciones de Clippy. Sin fallo de juego demostrado. |
+| NUC-41 | Sin fallo | Plazos constantes y parámetros conviven. Centralizar solo si se necesita configurabilidad. |
+| NUC-42 | En observación | Plazas y pueblos comparten nombres. Medir disponibilidad frente al máximo alcanzable en el mundo acordado. |
+| NUC-43 | Sin fallo | Sorteo determinista de clases. Equilibrar por campamento cambiaría la distribución. |
+| NUC-44 | En observación | Sectores sin lugar válido no reintentan. Medir cuántos quedan vacíos y si afecta a la partida. |
+| NUC-45 | Sin fallo | Grupos_Y_Chat.md excluye el nombre automático Héroe N. La búsqueda por nombre elegido coincide. |
+| NUC-46 | Sin fallo | Región omitida deliberadamente en el grupo. Añadirla sería una ampliación de la vista. |
+| NUC-47 | Sin fallo | Justificaciones históricas. Conservar decisiones antes de limpiar en fase 6. |
+| NUC-48 | Sin fallo | El comentario de respaldo está asociado a carpeta(). Moverlo en fase 6, independiente de NUC-03. |
+| NUC-49 | Sin fallo | Debug sirve para comparar durante la auditoría. No emplearlo como identidad persistente de reglas. |

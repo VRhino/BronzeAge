@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**20 de diciembre de 2026 · Revisión 30 · Responsable de decisiones de diseño: Víctor**
+**20 de diciembre de 2026 · Revisión 31 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 3 en auditoria/pruebas. LAN-R2 y SVC-R1 registradas. Ver [decisiones](Decisiones.md) y [original](Plan_de_Pruebas_Original.md). Pendientes LOCAL-02, experiencia comercial y exploración en saltos de Visión. Siguiente bloque núcleo, NUC-01 a NUC-49.
+- **Punto de reanudación.** Primera pasada de los 25 bloques registrada hasta NUC-R1. Ver [criba](Criba_de_Casos.md), [decisiones](Decisiones.md) y [original](Plan_de_Pruebas_Original.md). Antes de la fase 4 revisar pruebas de caracterización, cobertura pendiente y decisiones abiertas. No se ha congelado la batería global.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Inspección y documentación. Conservar producción y las pruebas originales hasta medirlas. Después, preparar primero los cambios de pruebas. Toda modificación de producción queda detrás de la revisión de la batería ampliada y su línea base.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -64,7 +64,7 @@ Orden propuesto para la fase 3. Empezar por los controles del lanzador QA-01 a Q
 | 22 | servidor | SRV-01 a SRV-12 | Reconexión y saturación con núcleo | Primera pasada | SRV-R2 |
 | 23 | lanzador | LAN-01 a LAN-12 | Reenvío y aplicación única con combate | Primera pasada | LAN-R2 |
 | 24 | servicio | SVC-01 a SVC-10 | Restauración completa y fallos de cierre con persistencia | Primera pasada | SVC-R1 |
-| 25 | nucleo | NUC-01 a NUC-49 | Cerrar cruces pendientes y verificar determinismo global | Pendiente | — |
+| 25 | nucleo | NUC-01 a NUC-49 | Cerrar cruces pendientes y verificar determinismo global | Primera pasada | NUC-R1 |
 
 ### Una pasada por crate
 
@@ -697,7 +697,30 @@ Las cuatro ejecuciones de servicio devolvieron 101. Los mismos tres fallos previ
 | SVC-09 | Al añadir un manifiesto truncado junto a otro válido, el listado responde 200 y solo muestra el válido. | Mostrar respaldo dañado sin ofrecerlo para restauración. |
 | SVC-10 | Bloques duplicados conservan el último valor. JSON malformado provoca pánico capturado en prueba. | Rechazar duplicados y formatos inválidos con documento y bloque identificados. |
 
-Siguiente bloque núcleo, NUC-01 a NUC-49.
+### Fase 3 · NUC-R1 · Núcleo
+
+Pruebas en b4c7052f. [Criba de los 49 casos](Criba_de_Casos.md#núcleo--nuc-r1) · [Resultados](Resultados/fase3-nucleo/resultados.csv) · [Comandos y estados](Resultados/fase3-nucleo/pasos.jsonl). Los códigos 101 corresponden a pruebas fallidas. Las corridas se solapan y no se suman.
+
+| Corrida | Pasan | Fallan | Omitidas | Salida |
+|---|---:|---:|---:|---:|
+| original | 297 | 13 | 4 | 101 |
+| ampliada | 344 | 20 | 4 | 101 |
+| equipo | 41 | 0 | 0 | 0 |
+| foco | 3 | 8 | 0 | 101 |
+| foco_release | 3 | 8 | 0 | 101 |
+| reparto | 1 | 2 | 0 | 101 |
+| reparto_release | 1 | 2 | 0 | 101 |
+
+De los 20 fallos de la ampliada, 13 ya estaban en la original y siete son nuevos (01, 03, 04, 05, 06, 18 y 35). Reparto añade 07 y 08 por separado. De las diez pruebas añadidas, nueve fallan y pasa el control 36. NUC-02 ya tenía prueba en TEC-08.
+
+Original mide 15 binarios de integración antes de añadir pruebas. Ampliada repite esos 15 y añade seis. Equipo cubre otros tres. Foco y reparto repiten selecciones concretas en suite y release. No equivalen a ejecutar todo el crate. Las pruebas nuevas de aceptación expresan la conducta propuesta, pendiente de decisión cuando afecta al contrato.
+
+- NUC-01 a 04. Semilla distinta aceptada con foto, reglas distintas aceptadas sin foto y errores de escritura de foto que no llegan a respaldar ni apagar. El control de escritura pasa tras retirar el obstáculo. No se demuestra pérdida total del registro. Prioridad conjunta con PER y SVC.
+- NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
+- NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
+- Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+**Antes de la fase 4.** Validar expectativas de ID vacío y respuesta duplicada. Distinguir las pruebas de LAN y SVC que reproducen defectos en verde. Revisar LOCAL-02, LOCAL-03, exploración, experiencia comercial y OBJ-06. La congelación requiere la suite completa con el mundo acordado.
 
 ### Registro vivo de casos y decisiones
 
