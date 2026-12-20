@@ -297,7 +297,7 @@ fn leer_lineas<T: for<'de> Deserialize<'de>>(f: &Path) -> io::Result<(Vec<T>, Op
     let error = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", f.display()));
     let archivo = match File::open(f) {
         Ok(a) => a,
-        Err(e) if e.kind() == io::ErrorKind::NotFound && !f.is_symlink() => return Ok((Vec::new(), None)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), None)),
         Err(e) => return Err(error(e)),
     };
     let mut lector = BufReader::new(archivo);

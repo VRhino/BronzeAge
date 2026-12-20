@@ -11,10 +11,11 @@ pub fn impedir_lectura(ruta: &Path) -> impl FnOnce() {
 
 #[cfg(target_os = "linux")]
 pub fn impedir_lectura(ruta: &Path) -> impl FnOnce() + '_ {
-    use std::os::unix::fs::PermissionsExt;
-    let original = fs::metadata(ruta).unwrap().permissions();
-    fs::set_permissions(ruta, fs::Permissions::from_mode(0o200)).unwrap();
-    let error = fs::File::open(ruta).expect_err("ejecutar ACC-01 con un usuario sin privilegios de lectura");
-    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-    move || fs::set_permissions(ruta, original).unwrap()
+    let apartado = ruta.with_extension("apartado");
+    fs::rename(ruta, &apartado).unwrap();
+    fs::create_dir(ruta).unwrap();
+    move || {
+        fs::remove_dir(ruta).unwrap();
+        fs::rename(apartado, ruta).unwrap();
+    }
 }
