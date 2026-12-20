@@ -471,3 +471,133 @@ async fn acc_01_el_servicio_no_arranca_ni_reemplaza_sesiones_si_no_puede_leerlas
     bienvenida(s.direccion, &token).await;
     s.parar().await;
 }
+
+// SVC-R1. Caracterización del comportamiento actual antes de corregirlo.
+#[tokio::test(flavor = "multi_thread")]
+async fn svc_01_09_restaurar_recupera_cuentas_pero_cambia_la_identidad() {
+    let datos = tempfile::tempdir().unwrap();
+    let (s, i) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
+    let dir = s.direccion;
+    let cred = json!({"nick":"jefa", "clave":"clave larga", "codigo":i.codigo_admin.unwrap()});
+    assert_eq!(post(dir, "/v1/registro", cred).await.0, 201);
+    let (_, sesion) = post(dir, "/v1/sesiones", json!({"nick":"jefa","clave":"clave larga"})).await;
+    let token = Some(sesion["token"].as_str().unwrap());
+    let ruta = "/v1/admin/respaldos";
+    let (estado, r) = pedir(dir, "POST", ruta, token, None).await;
+    assert_eq!(estado, 201);
+    let base = datos.path().join("respaldos");
+    let copia = base.join(r["id"].as_str().unwrap());
+    assert!(!copia.join("partida.id").exists());
+    assert!(r.get("batallas_en_unity").is_none());
+    let roto = base.join("roto");
+    std::fs::create_dir(&roto).unwrap();
+    std::fs::write(roto.join("respaldo.json"), "{").unwrap();
+    let (estado, lista) = pedir(dir, "GET", ruta, token, None).await;
+    assert_eq!(estado, 200);
+    assert_eq!(lista["respaldos"], json!([r]));
+    let original = s.parar().await.id_de_partida();
+
+    let destino = tempfile::tempdir().unwrap();
+    copiar(&copia, destino.path());
+    let (otro, informe) = servicio::arrancar(arranque_sintetico(), None, None, destino.path(), libre(), acceso()).await.unwrap();
+    assert!(informe.recuperado);
+    assert_eq!(informe.cuentas, 1);
+    assert_eq!(pedir(otro.direccion, "GET", "/v1/admin/partida", token, None).await.0, 200);
+    let restaurada = otro.parar().await.id_de_partida();
+    assert_ne!(original, restaurada);
+    assert_eq!(restaurada, "hash-de-prueba:42");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn svc_02_parar_devuelve_el_nucleo_aunque_falle_compactar() {
+    let datos = tempfile::tempdir().unwrap();
+    let (s, _) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
+    // Un directorio con nombre de segmento impide su borrado como archivo.
+    let obstaculo = datos.path().join("mundo/registro-00000000000000000000.log");
+    std::fs::create_dir(&obstaculo).unwrap();
+    let mut n = s.parar().await;
+    assert!(n.apagar().is_err());
+    std::fs::remove_dir(obstaculo).unwrap();
+    n.apagar().unwrap();
+}
+
+#[test]
+fn svc_04_el_relieve_ilegible_parece_ausente() {
+    let Some(f) = mundo_real() else { return };
+    let a = servicio::arranque_de(&f, 42).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let ruta = dir.path().join("mundo.bin");
+    let relieve = dir.path().join(format!("relieve-{}.bin", a.arranque.mundo.as_ref().unwrap().hash()));
+    assert!(servicio::relieve_junto_a(&ruta, &a.arranque).unwrap().is_none());
+    std::fs::create_dir(&relieve).unwrap();
+    assert!(std::fs::read(&relieve).is_err());
+    assert!(servicio::relieve_junto_a(&ruta, &a.arranque).unwrap().is_none());
+    std::fs::remove_dir(&relieve).unwrap();
+    std::fs::write(relieve, b"invalido").unwrap();
+    assert!(servicio::relieve_junto_a(&ruta, &a.arranque).is_err());
+}
+
+#[test]
+fn svc_05_cambiar_distancia_nodo_no_cambia_los_datos_exportados() {
+    let mut reglas = Reglas::default();
+    let antes = servicio::datos::datos_de_juego(&reglas);
+    reglas.territorio.distancia_nodo += 1;
+    let despues = servicio::datos::datos_de_juego(&reglas);
+    let v: Value = serde_json::from_slice(&despues.json).unwrap();
+    assert!(v["reglas"]["territorio"].as_object().unwrap().get("distancia_nodo").is_none());
+    assert_eq!(antes.version, despues.version);
+    assert!(antes.json == despues.json);
+}
+
+#[test]
+fn svc_06_carpeta_ambigua_elige_el_primero_alfabeticamente() {
+    let d = tempfile::tempdir().unwrap();
+    let a = d.path().join("mundo-a.bin");
+    let b = d.path().join("mundo-b.bin");
+    assert_eq!(servicio::buscar_mundo(d.path()).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    std::fs::write(&b, []).unwrap();
+    std::fs::write(&a, []).unwrap();
+    assert_eq!(servicio::buscar_mundo(d.path()).unwrap(), a);
+    assert_eq!(servicio::buscar_mundo(&b).unwrap(), b);
+}
+
+#[test]
+fn svc_10_el_ultimo_bloque_sobrescribe_y_el_malformado_provoca_panico() {
+    let bloque = |v| format!("<!-- parametros:x -->\n```json\n{v}\n```\n<!-- /parametros -->");
+    let doc = bloque("1") + &bloque("2");
+    assert_eq!(servicio::datos::bloques("prueba", &doc)["x"], 2);
+    assert!(std::panic::catch_unwind(|| servicio::datos::bloques("prueba", &bloque("{"))).is_err());
+}
+
+#[test]
+fn svc_02_el_binario_sale_con_exito_aunque_registre_error_de_apagado() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    let Some(f) = mundo_real() else { return };
+    let datos = tempfile::tempdir().unwrap();
+    let mut hijo = Command::new(env!("CARGO_BIN_EXE_bronzeage-servidor"))
+        .env("BRONZEAGE_DATOS", datos.path())
+        .env("BRONZEAGE_MUNDO", f)
+        .env("BRONZEAGE_DIRECCION", "127.0.0.1:0")
+        .env("BRONZEAGE_BATALLAS_EN_UNITY", "0")
+        .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
+        .spawn().unwrap();
+    let inicio = Instant::now();
+    let mut enviado = false;
+    while hijo.try_wait().unwrap().is_none() {
+        if inicio.elapsed() > Duration::from_secs(60) {
+            let _ = hijo.kill();
+            let _ = hijo.wait();
+            panic!("el proceso no termino a tiempo");
+        }
+        if !enviado && datos.path().join("partida.id").exists() {
+            std::fs::create_dir(datos.path().join("mundo/registro-00000000000000000000.log")).unwrap();
+            std::io::Write::write_all(&mut hijo.stdin.take().unwrap(), b"parar\n").unwrap();
+            enviado = true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let salida = hijo.wait_with_output().unwrap();
+    assert!(enviado && salida.status.success());
+    assert!(String::from_utf8_lossy(&salida.stderr).contains("error al apagar"));
+}

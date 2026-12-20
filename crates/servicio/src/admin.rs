@@ -243,3 +243,52 @@ impl Admin {
         }
     }
 }
+
+#[cfg(test)]
+mod pruebas_svc {
+    use super::*;
+
+    fn preparar(dir: &Path) -> (Admin, mpsc::Receiver<ComandoSesion>) {
+        let (nucleo, rx) = mpsc::channel(1);
+        let config = acceso::Config { coste: acceso::Coste::PRUEBAS, ..Default::default() };
+        let admin = Admin {
+            acceso: Acceso::abrir(&dir.join("acceso"), config).unwrap(),
+            nucleo, carpeta: dir.to_owned(), mundo_hash: "m".into(), semilla: 42, id_partida: "p".into(),
+            ips_admin: Vec::new(), red: Default::default(),
+        };
+        (admin, rx)
+    }
+
+    #[tokio::test]
+    async fn svc_03_el_acceso_incluye_un_alta_posterior_al_corte_del_mundo() {
+        let d = tempfile::tempdir().unwrap();
+        let (admin, mut rx) = preparar(d.path());
+        let nucleo = async {
+            let Some(ComandoSesion::Admin(PeticionAdmin::Respaldo { destino, respuesta })) = rx.recv().await else { panic!() };
+            std::fs::create_dir_all(&destino).unwrap();
+            assert_eq!(admin.acceso.cuentas(), 0);
+            std::fs::write(destino.join("corte"), "0").unwrap();
+            admin.acceso.registrar("tarde", "clave larga", None).await.unwrap();
+            respuesta.send(Ok(EstadoNucleo { version: 1, instante: 0 })).unwrap();
+        };
+        let (r, ()) = tokio::join!(admin.respaldar(), nucleo);
+        let copia = d.path().join(RESPALDOS).join(r.unwrap()["id"].as_str().unwrap());
+        assert_eq!(std::fs::read_to_string(copia.join("mundo/corte")).unwrap(), "0");
+        assert_eq!(Acceso::abrir(&copia.join("acceso"), Default::default()).unwrap().cuentas(), 1);
+    }
+
+    #[tokio::test]
+    async fn svc_07_estado_espera_mientras_el_nucleo_retiene_la_respuesta() {
+        let d = tempfile::tempdir().unwrap();
+        let (admin, mut rx) = preparar(d.path());
+        let consulta = admin.estado_nucleo();
+        tokio::pin!(consulta);
+        let Some(ComandoSesion::Admin(PeticionAdmin::Estado { respuesta })) = (tokio::select! {
+            _ = &mut consulta => panic!(),
+            peticion = rx.recv() => peticion,
+        }) else { panic!() };
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(50), &mut consulta).await.is_err());
+        drop(respuesta);
+        assert!(consulta.await.is_none());
+    }
+}
