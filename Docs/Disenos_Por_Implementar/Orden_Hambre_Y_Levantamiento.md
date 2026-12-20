@@ -124,11 +124,15 @@ La regla de hoy está bien (`zonas.rs`: se pregunta a los fundadores que residen
 
 Por concretar: qué se hace con ellos sin preguntar (propuesta: lo mismo que hoy al vencer el plazo sin respuesta).
 
-### A.3 Descargar de la caravana del ejército (propuesto, por decidir)
+### A.3 La caravana del ejército en los dos sentidos, como el carro (decidido el 2026-12-20)
 
-Hoy solo existe `SoltarCaravana`, que la vacía entera y solo en su plaza de origen; el carro sí tiene `DejarEnPlaza`. Propuesta: una orden nueva, «descargar de la caravana», que deja una cantidad de un recurso en el almacén de una plaza, con la columna dentro o a su puerta, como el carro. Toca el `proto/`. Con ella el cliente enseña la caravana en la ventana Almacén y en «Salir al mundo» con flechas en los dos sentidos.
+El autor quiere poder **meter y sacar** cosas de la caravana del ejército recurso a recurso, como con el carro, con la misma interfaz de flechas de la ventana Almacén y de «Salir al mundo» (una pestaña «Plaza ↔ caravana» junto a «Plaza ↔ carro»). Nada de un botón que la vacíe entera.
 
-Por decidir: si se puede descargar en cualquier plaza de la Facción o solo en la de origen de la caravana.
+Hoy el motor ya tiene la ida: `CargarCaravana` (del almacén de una plaza a la caravana adjunta, por recurso y cantidad, hasta lo que cabe; con la columna a la puerta; la plaza ha de ser de su Facción o abrirle su almacén, `abre_su_almacen_a`; cualquier participante). Falta la vuelta: solo existe `SoltarCaravana`, que la suelta entera y solo dentro de la plaza.
+
+El cambio: una orden nueva, espejo de `CargarCaravana`: de la caravana adjunta al almacén de la plaza, por recurso y cantidad, hasta lo que hay en la caravana y lo que cabe en el almacén. Toca el `proto/` (sube `contrato`). El cliente pinta la caravana con las mismas filas y flechas que el carro, con la columna dentro o a la puerta.
+
+Por confirmar: que la vuelta tenga **las mismas condiciones que la ida** (propuesta: sí; con la columna dentro o a la puerta, en una plaza de su Facción o de una aliada que le abra el almacén, cualquier participante).
 
 ### A.4 Campamento: devolver del carro al almacén personal recurso a recurso (propuesto, por decidir)
 
