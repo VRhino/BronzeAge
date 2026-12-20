@@ -574,3 +574,7 @@ El motor ya lo tiene todo (`Mechanics/Grupos_Y_Chat.md`, contrato 0.76.0, foto `
 ## 94. Hambre, ritmo del orden y levantamiento (2026-12-17)
 
 Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md`](Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md). Pide partida nueva.
+
+## 95. Redundancia de servidores de batalla (2026-12-20)
+
+[Diseño LAN-R2](Disenos_Por_Implementar/Redundancia_De_Batallas.md) aprobado para después de la estabilización. Reasignar batallas al perder un servidor y cerrar la partida de forma controlada si se pierde toda la capacidad.

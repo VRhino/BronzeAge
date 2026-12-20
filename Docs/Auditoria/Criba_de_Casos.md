@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R34, LAN-R2, SVC-R1 y NUC-R2.**
+**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R36, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -332,7 +332,7 @@ Estas no son arreglos. Cuando se implementen cambian lo que hace el juego y arra
 
 ## Reglas de la casa para las fases 5 a 7
 
-El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `CLAUDE.md` de la raíz; aquí va lo que afecta a esta auditoría.
+El plan vivo enlaza las reglas de [CLAUDE.md](../../CLAUDE.md). Los acuerdos R36 precisan cómo se conservan las pruebas de auditoría.
 
 | Regla | Cómo se aplica aquí |
 |---|---|
@@ -344,12 +344,14 @@ El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `
 | **Mechanics y canon contra el código** | Todo caso marcado «Regla», y todo arreglo que cambie lo que hace el juego, lleva su ronda final de `Docs/Mechanics` y `Docs/Game` en el mismo PR. Si se contradicen, gana Mechanics y se corrige el canon. En PR grandes, además, la revisión exhaustiva de documentación. |
 | **Decisiones en documentación, no en código** | Antes de borrar en la fase 6 un comentario que guarda una decisión, la decisión pasa a Mechanics o a `Decisiones.md`. Los `shortcut:` son la única justificación que se queda en el código. |
 | **Atajos marcados** | Un arreglo con un límite conocido lleva `shortcut: <el límite>, <cuándo mejorarlo>`. |
-| **Código muerto: tolerancia cero** | Lo que un arreglo deja huérfano se borra en el mismo cambio, tras comprobar que nadie lo usa. Incluye las pruebas rojas de los extremos que se decida no arreglar. |
+| **Código muerto: tolerancia cero** | Lo que un arreglo deja huérfano se borra en el mismo cambio, tras comprobar que nadie lo usa. Las pruebas de extremos aplazados se conservan en auditoría y se excluyen del PR. |
 | **Suite completa con `node scripts/suite.mjs`** | Nunca `cargo test --workspace`. Con el mundo acordado. Para un crate o una prueba, `cargo test -p` como hace el plan. La congelación de la fase 4 y el cierre de la fase 7 se miden con la suite. |
 | **Formato de foto y partida nueva** | Si un arreglo cambia lo que se guarda (PER, COL, NUC-02), sube el formato BAN y se avisa de que pide partida nueva. |
 | **Otros clientes** | Un cambio de contrato o de regla visible se avisa para el cliente TS, Conquest y BotsBrain; no se dan por adaptados. |
 
 ## Propuestas de la revisión del 20 de diciembre antes de la fase 5
+
+**Resolución R36.** [Acuerdos de entrega y alcance](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Desechar entra en comercio. LAN-R2 se aplaza. Las pruebas de extremos se preservan en auditoría. Se conserva debajo la propuesta original como antecedente.
 
 Salen de revisar la rama en `47bda32e` (R35), con el motor aún sin tocar. Víctor decidió el modo de entrega; el resto son propuestas para que las confirme.
 

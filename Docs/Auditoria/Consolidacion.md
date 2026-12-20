@@ -10,7 +10,7 @@ En el mundo acordado, un trueque reemplazó 30 de cobre por 10 de trigo. En otro
 
 **Aprobado.** El reparto automático omite carros con carga residual. En manual se informa del contenido y se ofrece descargar en casa antes de preparar el nuevo envío. Si de 30 solo caben 12, los 18 restantes siguen a bordo y la caravana queda fuera de nuevos encargos hasta vaciarla. Sin tocar una carga intencional de otra misión. Se sacrifica disponibilidad de flota para preservar propiedad y cantidades.
 
-### Desechar recursos · aprobado
+### Desechar recursos · aprobado para el bloque de comercio de fase 5 (R36)
 
 Hoy existe desechar_sobrante en paradas de encargos. Falta una orden general para liberar capacidad en cualquier ubicación, tanto en las caravanas como en el carro del héroe. Interfaz prevista: elegir recurso, cantidad o todo ese recurso, ver la cantidad que se destruirá y confirmar. Sin compensación ni aviso global. La operación no destruye el vehículo ni debe descontar dos veces al reintentar.
 

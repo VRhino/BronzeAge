@@ -1,12 +1,12 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**20 de diciembre de 2026 · Revisión 35 · Responsable de decisiones de diseño: Víctor**
+**20 de diciembre de 2026 · Revisión 36 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 5 en curso. QA-02, 03, 04 y 06 corregidos y verificados frente a la [referencia ampliada](Resultados/fase4/). Próximo bloque recomendado PER-01 a 03. [Acuerdos R34](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
+- **Punto de reanudación.** Fase 5 en curso. QA-02, 03, 04 y 06 corregidos y verificados frente a la [referencia ampliada](Resultados/fase4/). Próximo bloque recomendado PER-01 a 03. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
-- **Alcance autorizado.** Comenzar la fase 5 por el ejecutor de pruebas. Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
+- **Alcance autorizado.** Entregar QA en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
 - **Continuidad.** Actualizar este mismo archivo al terminar cada bloque. Registrar revisión, entorno, comandos, resultados, decisiones textuales, cambios, evidencias y siguiente paso. No sobrescribir mediciones antiguas. Si el chat y el registro discrepan, verificar el código y la última decisión explícita. El inventario original figura íntegro al final como instantánea de fase 0.
 - **Alcance del recuento.** 447 registros históricos, 407 descritos y 40 sin ficha. De 288 decisiones solo se recuperaron 67 temas individualizados. No crear expectativas para esas lagunas. Los identificadores QA corresponden a esta fase y se mantienen separados del recuento histórico.
@@ -719,6 +719,14 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+### R36 · Fase 5 · Primer PR y acuerdos de entrega
+
+20 de diciembre de 2026. [PR #115](https://github.com/VRhino/BronzeAge/pull/115) desde `fase5/qa-ejecutor` en `0778f6a9` hacia `main` en `86725915`. Solo ejecutor y pruebas de Node. Revisión local realizada, revisión independiente en la nube pendiente al abrirlo. Los 16 controles contra el ejecutor original dan 9 aprobados y 7 fallidos. Los mismos controles pasan todos con el cambio. La comparación de R35 usaba los 8 controles iniciales antes de añadir otros 8.
+
+En la rama del PR, `node scripts/suite.mjs` con semilla 42 terminó con código 0 en los 156 binarios. Las 3.056 pruebas coinciden por crate, binario, nombre y estado con la [referencia original](Resultados/base-c3332d6a/pruebas.csv). Pasaron 3.038 y quedaron 18 ignoradas. Entre `c3332d6a` y `86725915` solo cambió documentación. Las 370 pruebas adicionales de fase 4 permanecen en auditoría.
+
+[Acuerdos de fase 5](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Tras QA, preparar PER-01 a 03 desde main actualizado. Conservar las evidencias en auditoría. Desechar se implementará en esta fase con comercio. El [diseño LAN-R2](../Disenos_Por_Implementar/Redundancia_De_Batallas.md) queda para después.
 
 ### R35 · Fase 5 · Ejecutor de pruebas
 
