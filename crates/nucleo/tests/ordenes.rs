@@ -110,3 +110,35 @@ async fn la_administracion_monta_un_mundo_por_el_contrato_y_los_jugadores_lo_jue
     // Entre las dos columnas hubo un combate con números: alguien quedó herido o la tropa sufrió bajas.
     assert!(!n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo.starts_with("combate.")).collect::<Vec<_>>().is_empty());
 }
+
+fn alta_auditoria(cuenta: &str) -> orden::Cuerpo {
+    admin("crear_ejercito", vec![("cuenta", texto(cuenta)), ("faccion_id", texto("f-1")),
+        ("posicion", punto(c(10, 10))), ("velocidad", numero(4_000)), ("viveres", numero(350_000))])
+}
+
+#[tokio::test]
+async fn nuc_06_no_aceptar_una_clave_vacia_que_colisiona_con_otra_orden() {
+    let w = arrancar_con(nucleo(30, 30)).await;
+    let (mut cliente, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (_, a) = dar(&mut cliente, "", alta_auditoria("ana")).await;
+    let (_, b) = dar(&mut cliente, "", alta_auditoria("beto")).await;
+    let (_, control) = dar(&mut cliente, "otra", alta_auditoria("beto")).await;
+    drop(cliente);
+    w.parar().await;
+    assert_eq!(control.resultado, pb::Resultado::OrdenAceptada as i32);
+    assert_eq!((a.resultado, b.resultado), (pb::Resultado::OrdenRechazada as i32, pb::Resultado::OrdenRechazada as i32));
+}
+
+#[tokio::test]
+async fn nuc_35_reintentar_un_alta_conserva_la_referencia_creada() {
+    let w = arrancar_con(nucleo(30, 30)).await;
+    let (mut cliente, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (_, a) = dar(&mut cliente, "alta", alta_auditoria("ana")).await;
+    let (_, b) = dar(&mut cliente, "alta", alta_auditoria("ana")).await;
+    drop(cliente);
+    w.parar().await;
+    assert_eq!(creadas(&a).len(), 1);
+    assert_eq!(b.resultado, pb::Resultado::OrdenDuplicada as i32);
+    assert_eq!(b.version_tras, a.version_tras);
+    assert_eq!(creadas(&b), creadas(&a));
+}

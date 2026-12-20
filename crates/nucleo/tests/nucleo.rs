@@ -656,3 +656,91 @@ fn tec_08_reordenar_dos_tecnologias_no_debe_cambiar_una_adopcion_en_silencio() {
         assert!(vuelta.tecnologia.tiene(nuevo, 1, nuevo.buscar(&id).unwrap()), "{id} pasó a {}", nuevo.def(a).id);
     }
 }
+
+// Auditoría NUC-R1. Controles de recuperación y de orden temporal.
+#[test]
+fn nuc_01_cambiar_semilla_se_rechaza_con_y_sin_foto() {
+    for foto in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let mut n = persistencia_en(dir.path(), 0);
+            alta(&mut n, "ana", c(1, 1), 4_000, 35_000);
+            if foto {
+                n.apagar().unwrap();
+            }
+        }
+        assert_eq!(fotos_en(dir.path()) > 0, foto);
+        let mut a = arranque(reticula(30, 30));
+        a.semilla += 1;
+        assert!(Nucleo::con_persistencia(a, dir.path(), Config::default()).is_err(), "aceptó otra semilla con foto={foto}");
+    }
+}
+
+fn fallo_de_foto(respaldo: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let copia = tempfile::tempdir().unwrap();
+    let mut n = persistencia_en(dir.path(), 0);
+    // Solo existe Inicio, secuencia 1. Un directorio impide crear el archivo temporal.
+    let tmp = dir.path().join("foto-00000000000000000001.tmp");
+    std::fs::create_dir(&tmp).unwrap();
+    let resultado = if respaldo { n.respaldar(copia.path()) } else { n.apagar() };
+    let destino = if respaldo { copia.path() } else { dir.path() };
+    let foto = destino.join("foto-00000000000000000001.zst");
+    assert!(!foto.exists());
+    std::fs::remove_dir(tmp).unwrap();
+    if respaldo {
+        n.respaldar(copia.path()).unwrap();
+    } else {
+        n.apagar().unwrap();
+    }
+    assert!(foto.is_file(), "sin el obstáculo la misma foto debe escribirse");
+    assert!(resultado.is_err(), "se comunicó éxito sin escribir la foto");
+}
+
+#[test]
+fn nuc_03_respaldo_debe_informar_del_fallo_de_foto() {
+    fallo_de_foto(true);
+}
+
+#[test]
+fn nuc_04_apagado_debe_informar_del_fallo_de_foto() {
+    fallo_de_foto(false);
+}
+
+#[test]
+fn nuc_05_el_cierre_del_salto_no_debe_retroceder_en_el_historial() {
+    let mut n = nucleo(12, 12);
+    let id = alta(&mut n, "ana", c(1, 1), 4_000, 350_000);
+    assert!(n.aplicar_en(0, marchar("ana", "m", id, c(2, 1))).aceptada());
+    let salto = Peticion::nueva("admin", "s", Comando::Reloj(AccionReloj::AvanzarHasta(10_000))).de_admin();
+    assert!(n.aplicar_en(0, salto).aceptada());
+    let tiempos: Vec<_> = n.cambios_desde(0).unwrap().map(|v| v.en).collect();
+    assert_eq!(n.ahora(), 10_000);
+    assert!(tiempos.windows(2).all(|p| p[0] <= p[1]), "{tiempos:?}");
+}
+
+#[test]
+fn nuc_18_lote_con_salto_de_reloj_debe_coincidir_con_aplicacion_secuencial() {
+    let preparar = || {
+        let mut n = nucleo(12, 12);
+        let id = alta(&mut n, "ana", c(1, 1), 4_000, 350_000);
+        assert!(n.aplicar_en(0, marchar("ana", "m", id, c(9, 1))).aceptada());
+        let salto = Peticion::nueva("admin", "s", Comando::Reloj(AccionReloj::AvanzarHasta(8_000))).de_admin();
+        (n, vec![salto, marchar("ana", "m2", id, c(5, 9))])
+    };
+    let (mut a, lote) = preparar();
+    let (mut b, serie) = preparar();
+    let r = a.marchas_en_lote(0, lote);
+    assert!(r.iter().all(|x| x.aceptada()));
+    assert_eq!(r, serie.into_iter().map(|p| b.aplicar_en(0, p)).collect::<Vec<_>>());
+    assert_eq!(a.hash_estado(), b.hash_estado());
+}
+
+#[test]
+fn nuc_36_version_esperada_es_cota_superior_segun_contrato() {
+    let mut n = nucleo(12, 12);
+    let id = alta(&mut n, "ana", c(1, 1), 4_000, 350_000);
+    let mut p = marchar("ana", "futura", id, c(3, 3));
+    p.version_esperada = Some(n.version() + 1);
+    assert!(n.aplicar_en(0, p).aceptada());
+}

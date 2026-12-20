@@ -1139,4 +1139,48 @@ mod pruebas {
             }
         }
     }
+
+    fn principal_de_prueba() -> (Principal, Receiver<Encargo>) {
+        let rutas = Arc::new(rutas::Rutas::desde_grafo(&pb::GrafoNavegacion::default()));
+        let nucleo = Nucleo::nuevo(crate::Arranque {
+            reglas: Default::default(), ajustes: Default::default(), semilla: 1, inicio: 0,
+            rutas, mundo_hash: "h".into(), mundo: None,
+        });
+        let (tx, rx) = sync_channel(FILA_DE_ENCARGOS);
+        let principal = Principal {
+            nucleo, reloj: RelojCompartido::nuevo(0),
+            repartidores: vec![(tx, std::thread::spawn(|| {}))],
+            con_vistas: Arc::new(AtomicUsize::new(0)),
+            sesiones: HashMap::new(), por_cliente: HashMap::new(), presentes: BTreeMap::new(),
+            carga: Medidor::nuevo(None, None, 1), tandas: 0,
+        };
+        (principal, rx)
+    }
+
+    #[test]
+    fn nuc_07_un_repartidor_lleno_no_debe_detener_al_principal() {
+        use std::time::Duration;
+        let (p, rx) = principal_de_prueba();
+        for _ in 0..FILA_DE_ENCARGOS {
+            p.encargar(0, Encargo::AvisoDeReloj);
+        }
+        let (tx, fin) = std::sync::mpsc::channel();
+        let h = std::thread::spawn(move || {
+            tx.send(()).unwrap();
+            p.encargar(0, Encargo::AvisoDeReloj);
+            tx.send(()).unwrap();
+        });
+        fin.recv().unwrap();
+        let libre = fin.recv_timeout(Duration::from_millis(250)).is_ok();
+        rx.recv().unwrap();
+        h.join().unwrap();
+        assert!(libre, "el envío seguía pendiente al liberar una plaza");
+    }
+
+    #[test]
+    fn nuc_08_perder_el_repartidor_no_debe_derrumbar_al_principal() {
+        let (p, rx) = principal_de_prueba();
+        drop(rx);
+        p.encargar(0, Encargo::AvisoDeReloj);
+    }
 }
