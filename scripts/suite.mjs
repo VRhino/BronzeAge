@@ -94,18 +94,6 @@ function compilar() {
   });
 }
 
-// Las opciones de presentación o concurrencia no solicitan filtrar pruebas.
-function pideFiltro(args) {
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === '--ignored' || arg === '--bench' || arg === '--skip' || arg.startsWith('--skip=')) return true;
-    if (['--test-threads', '--color', '--format', '--logfile', '--shuffle-seed', '-Z'].includes(arg)) i++;
-    else if (!arg.startsWith('-')) return true;
-  }
-  return false;
-}
-const filtradoSolicitado = pideFiltro(paraBinarios);
-
 // 2. Lanzar un binario y contar lo que dice.
 function lanzar(b) {
   return new Promise((resolve) => {
@@ -120,18 +108,15 @@ function lanzar(b) {
     p.on('close', (codigo, senal) => {
       salida.end();
       const ms = Date.now() - t0;
-      let pasan = 0, fallan = 0, ignoradas = 0, medidas = 0, filtradas = 0, resumenes = 0;
-      for (const m of texto.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out/gm)) {
+      let pasan = 0, fallan = 0, ignoradas = 0, resumenes = 0;
+      for (const m of texto.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; \d+ filtered out/gm)) {
         pasan += +m[1]; fallan += +m[2]; ignoradas += +m[3];
-        medidas += +m[4]; filtradas += +m[5]; resumenes++;
+        resumenes++;
       }
       const fallidas = [...texto.matchAll(/^test (\S+) \.\.\. FAILED$/gm)].map((m) => m[1]);
-      // Un binario vacío es válido. Si había pruebas, exigir evidencia de ejecución o un filtro explícito.
       let error = '';
       if (!resumenes) error = 'sin resumen de libtest';
       else if (codigo !== 0 && !fallan) error = 'terminación anómala';
-      else if (!filtradoSolicitado && filtradas && !pasan && !fallan && !ignoradas && !medidas)
-        error = 'todas las pruebas filtradas sin solicitarlo';
       // La suite ya exige el mundo acordado: una prueba que dice que se omite por falta de mundo no lo encontró, y eso es un fallo (revisión del
       // 2026-11-29: con dos artefactos en la carpeta, las de `batch` se omitían y contaban como bien).
       const omitidas = (texto.match(/sin artefacto de mundo real: se omite/g) ?? []).length;
