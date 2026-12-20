@@ -25,3 +25,14 @@ Criterios acordados para las correcciones posteriores. La fase 3 documenta el co
 | SRV-01, 03 | Acotar esperas y cerrar sesiones lentas imposibles de sincronizar para evitar pérdidas silenciosas de respuestas. |
 
 Continúan abiertos LOCAL-02 (reasignación de caravanas), experiencia comercial y saltos de exploración. El plan vivo conserva los detalles de cada ronda.
+
+## LAN-R2 · Continuidad de las batallas
+
+Aprobado para lanzador, servicio, núcleo y persistencia. Implementación pendiente.
+
+- Persistir el modo de resolución por partida y conservarlo al restaurar. En modo numérico y en combates sin humanos se mantienen las bajas por escuadra del 5 % para el ganador y 25 % para el perdedor, con el redondeo actual. No imponer esos porcentajes a un combate táctico.
+- En modo servidor de batallas, exigir al menos un servidor operativo al arrancar. Distribuir la carga entre servidores activos configurables. Si queda uno, continuar y avisar al administrador. Con servidores sanos ocupados, encolar por turno.
+- Si falla un servidor, reasignar sus batallas humanas a otro. Opción A aprobada por su menor complejidad. Reiniciar desde el ticket original con los participantes, tropas y condiciones iniciales. Se pierde el avance táctico del intento fallido. Descartar efectos parciales y resultados tardíos del intento sustituido. Aplicar una sola vez el resultado válido.
+- Si todos caen, detener tiempo y órdenes, guardar el estado consistente y los tickets pendientes, notificar, desconectar a los jugadores y cerrar el servidor de partida. Sin conversión automática a números ni espera indefinida con clientes conectados. Recuperar con capacidad disponible y sin contabilizar el tiempo de caída.
+
+Pruebas de aceptación pendientes: caída de un nodo con batalla activa, saturación sin caída, llegada tardía del resultado viejo, pérdida total, fallo de guardado y restauración en carpeta vacía con identidad, modo y tickets intactos. Se mantienen los criterios PER de recuperación.
