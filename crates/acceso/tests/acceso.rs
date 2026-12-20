@@ -369,3 +369,78 @@ async fn las_claves_malas_seguidas_frenan_el_login_un_minuto() {
     assert!(a.entrar_desde(ip, "ana", "una clave larga", t + acceso::FRENO_MS).await.is_ok(), "pasado el minuto entra");
     assert!(matches!(a.entrar_desde(ip, "ana", "mala mala mala", t + acceso::FRENO_MS).await, Err(ErrorLogin::Credenciales)), "acertar borra la racha");
 }
+
+#[cfg(any(windows, target_os = "linux"))]
+mod comun;
+
+#[cfg(any(windows, target_os = "linux"))]
+#[tokio::test]
+async fn acc_01_un_archivo_ilegible_no_se_confunde_con_un_primer_arranque() {
+    use std::fs;
+    for archivo in ["sesiones.jsonl", "cuentas.jsonl"] {
+        let dir = tempfile::tempdir().unwrap();
+        let a = Acceso::abrir(dir.path(), config()).unwrap();
+        a.registrar("ana", "una clave larga", Some("humanos")).await.unwrap();
+        let token = a.entrar("ana", "una clave larga").await.unwrap().token;
+        drop(a);
+        let cuentas = dir.path().join("cuentas.jsonl");
+        let sesiones = dir.path().join("sesiones.jsonl");
+        let antes = (fs::read(&cuentas).unwrap(), fs::read(&sesiones).unwrap());
+        let ruta = dir.path().join(archivo);
+        let liberar = comun::impedir_lectura(&ruta);
+        let fallo = Acceso::abrir(dir.path(), config()).err();
+        liberar();
+        assert!(fs::read(cuentas).unwrap() == antes.0);
+        assert!(fs::read(sesiones).unwrap() == antes.1);
+        assert!(fallo.expect("lectura denegada").to_string().contains(archivo));
+        let recuperado = Acceso::abrir(dir.path(), config()).unwrap();
+        assert!(recuperado.sesion(&token, ahora_ms()).is_some());
+    }
+}
+
+#[test]
+fn acc_01_una_linea_completa_invalida_detiene_la_compactacion() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().join("sesiones.jsonl");
+    let datos = b"{invalido}\n";
+    std::fs::write(&f, datos).unwrap();
+    assert!(matches!(Acceso::abrir(dir.path(), config()), Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
+    assert_eq!(std::fs::read(f).unwrap(), datos);
+}
+
+#[test]
+fn acc_01_validar_ambos_antes_de_recortar_una_cola() {
+    for (uno, otro) in [("cuentas", "sesiones"), ("sesiones", "cuentas")] {
+        let dir = tempfile::tempdir().unwrap();
+        let cola = dir.path().join(format!("{uno}.jsonl"));
+        let invalido = dir.path().join(format!("{otro}.jsonl"));
+        std::fs::write(&cola, b"{corte").unwrap();
+        std::fs::write(&invalido, b"{invalido}\n").unwrap();
+        assert!(Acceso::abrir(dir.path(), config()).is_err());
+        assert_eq!(std::fs::read(cola).unwrap(), b"{corte");
+        assert_eq!(std::fs::read(invalido).unwrap(), b"{invalido}\n");
+    }
+}
+
+#[tokio::test]
+async fn acc_01_sesiones_sin_cuentas_no_son_un_alta_nueva() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = Acceso::abrir(dir.path(), config()).unwrap();
+    a.registrar("ana", "una clave larga", Some("humanos")).await.unwrap();
+    let token = a.entrar("ana", "una clave larga").await.unwrap().token;
+    drop(a);
+    let cuentas = dir.path().join("cuentas.jsonl");
+    let sesiones = dir.path().join("sesiones.jsonl");
+    let original = std::fs::read(&cuentas).unwrap();
+    let antes = std::fs::read(&sesiones).unwrap();
+    std::fs::remove_file(&cuentas).unwrap();
+    let fallo = Acceso::abrir(dir.path(), config()).err().expect("faltan cuentas");
+    assert!(fallo.to_string().contains("cuentas.jsonl"));
+    assert!(!cuentas.exists());
+    assert!(std::fs::read(sesiones).unwrap() == antes);
+    std::fs::write(&cuentas, b"").unwrap();
+    assert!(Acceso::abrir(dir.path(), config()).is_err());
+    assert!(std::fs::read(dir.path().join("sesiones.jsonl")).unwrap() == antes);
+    std::fs::write(&cuentas, original).unwrap();
+    assert!(Acceso::abrir(dir.path(), config()).unwrap().sesion(&token, ahora_ms()).is_some());
+}
