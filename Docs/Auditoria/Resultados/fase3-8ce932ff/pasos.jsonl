@@ -1,0 +1,4 @@
+{"id":"qa-final","exe":"node","args":["--test","scripts/suite.test.mjs"],"cwd":"~\\Desarrollo\\BronzeAge","t":1797697929022,"ms":2479,"status":1}
+{"id":"final","exe":"cargo","args":["test","--locked","--profile","suite","-p","batch","--no-fail-fast","--","--show-output"],"cwd":"~\\Desarrollo\\BronzeAge","t":1797697931502,"ms":28810,"status":101}
+{"id":"cli","exe":"target/suite/batch.exe","args":["territorio","--facciones","20","--dias","2","--decisiones","~\\Documents\\Codex\\2026-12-19\\ana\\outputs\\fase3-8ce932ff/aviso.json","--salida","~\\Documents\\Codex\\2026-12-19\\ana\\outputs\\fase3-8ce932ff/cli"],"cwd":"~\\Desarrollo\\BronzeAge","t":1797697960313,"ms":25149,"status":0}
+{"id":"confirmacion","exe":"cargo","args":["test","--locked","--profile","suite","-p","batch","--no-fail-fast","--","--show-output"],"cwd":"~\\Desarrollo\\BronzeAge","t":1797697997631,"ms":337567,"status":101}

@@ -1,0 +1,6 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","asentamiento","--no-fail-fast"],"t":1797710515878,"ms":9734,"status":0}
+{"id":"urbanismo","args":["test","--locked","--profile","suite","-p","nucleo","--test","urbanismo"],"t":1797710525679,"ms":2581,"status":0}
+{"id":"ase1","args":["test","--locked","--profile","suite","-p","asentamiento","--test","auditoria","--test","ordenes","--no-fail-fast","--","ase_"],"t":1797710607497,"ms":2750,"status":101}
+{"id":"nuc1","args":["test","--locked","--profile","suite","-p","nucleo","--test","urbanismo","ase_","--","--show-output"],"t":1797710673317,"ms":4749,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","asentamiento","--no-fail-fast"],"t":1797710702093,"ms":3701,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","asentamiento","--test","auditoria","--test","ordenes","-p","nucleo","--test","urbanismo","--no-fail-fast","--","ase_","--show-output"],"t":1797710705866,"ms":28911,"status":101}

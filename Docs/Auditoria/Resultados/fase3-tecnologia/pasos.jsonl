@@ -1,0 +1,15 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","tecnologia","--no-fail-fast"],"t":1797718754473,"ms":3463,"status":0}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","nucleo","--test","tecnologias"],"t":1797718758006,"ms":9757,"status":0}
+{"id":"com","args":["test","--locked","--profile","suite","-p","nucleo","--test","caravanas","--test","comercio","--no-fail-fast","--","com_04","--show-output"],"t":1797718813602,"ms":8840,"status":101}
+{"id":"com_release","args":["test","--locked","--release","-p","nucleo","--test","caravanas","--test","comercio","--no-fail-fast","--","com_04","--show-output"],"t":1797718822511,"ms":23753,"status":101}
+{"id":"comercio","args":["test","--locked","--profile","suite","-p","nucleo","--test","caravanas","--test","comercio","--no-fail-fast","--","com_04","--show-output"],"t":1797718870986,"ms":9195,"status":101}
+{"id":"comercio_release","args":["test","--locked","--release","-p","nucleo","--test","caravanas","--test","comercio","--no-fail-fast","--","com_04","--show-output"],"t":1797718880249,"ms":25304,"status":101}
+{"id":"base","args":["test","--offline","--lib","las_cifras_son_las_del_documento"],"t":1797718904343,"ms":15292,"status":0}
+{"id":"sangria","args":["test","--offline","--lib","las_cifras_son_las_del_documento"],"t":1797718919720,"ms":2472,"status":101}
+{"id":"decimal","args":["run","--offline"],"t":1797718922282,"ms":3540,"status":101}
+{"id":"nuc1","args":["test","--locked","--profile","suite","-p","nucleo","--test","nucleo","tec_08"],"t":1797718938925,"ms":3986,"status":101}
+{"id":"nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","nucleo","tec_08"],"t":1797718958225,"ms":3878,"status":101}
+{"id":"nucleo_release","args":["test","--locked","--release","-p","nucleo","--test","nucleo","tec_08"],"t":1797718962185,"ms":12349,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","tecnologia","--no-fail-fast"],"t":1797719006060,"ms":1297,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","tecnologia","--test","auditoria"],"t":1797719007422,"ms":1096,"status":101}
+{"id":"nucleo_completo","args":["test","--locked","--profile","suite","-p","nucleo","--test","nucleo"],"t":1797719026621,"ms":530,"status":101}

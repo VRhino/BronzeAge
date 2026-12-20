@@ -1,0 +1,9 @@
+{"id":"ter02","args":["test","--locked","--profile","suite","-p","territorio","--test","auditoria","--","ter_02","--show-output"],"t":1797709026697,"ms":986,"status":101}
+{"id":"original","args":["test","--locked","--profile","suite","-p","trazado","--no-fail-fast","--","--show-output"],"t":1797709027747,"ms":35414,"status":0}
+{"id":"tra1","args":["test","--locked","--profile","suite","-p","trazado","--test","auditoria"],"t":1797709169554,"ms":3488,"status":101}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","asentamiento","--test","ordenes","-p","nucleo","--test","urbanismo","--no-fail-fast"],"t":1797709197226,"ms":7717,"status":0}
+{"id":"territorio","args":["test","--locked","--profile","suite","-p","territorio","--test","auditoria"],"t":1797709205020,"ms":149,"status":101}
+{"id":"tra2","args":["test","--locked","--profile","suite","-p","trazado","--test","auditoria","-p","asentamiento","--test","ordenes","--no-fail-fast","--","tra_"],"t":1797709239918,"ms":5123,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","trazado","--test","auditoria","-p","asentamiento","--test","ordenes","--no-fail-fast"],"t":1797709255805,"ms":3636,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","trazado","--test","auditoria"],"t":1797709259511,"ms":3193,"status":101}
+{"id":"territorio_release","args":["test","--locked","--release","-p","territorio","--test","auditoria"],"t":1797709277969,"ms":1187,"status":101}

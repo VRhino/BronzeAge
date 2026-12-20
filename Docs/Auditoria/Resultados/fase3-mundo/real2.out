@@ -1,0 +1,17 @@
+
+running 1 test
+test mun_01_02_03_17_mundo_generado ... ok
+
+successes:
+
+---- mun_01_02_03_17_mundo_generado stdout ----
+hash=c52c4bc469dd0896ec076083b9238b18dc3d615b63e708d23d443f6163f15618 parcelas=13568 fuera_radio=5693 sin_densidad=0 bandidos_sin_referencia_valida=0 altura_en_limite=Some(39277)
+campamentos_ausentes=0 vetas_ausentes=0 nodos_externos=0
+relieve=6779c005b833aaf02e01673d79e520e810e380289d13e17850374fc92eb6333c
+
+
+successes:
+    mun_01_02_03_17_mundo_generado
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+

@@ -1,0 +1,9 @@
+{"id":"nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","auditoria_cola","--","--show-output"],"t":1797701932133,"ms":69840,"status":101}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","nucleo","--test","nucleo","--","--show-output"],"t":1797702002060,"ms":4418,"status":0}
+{"id":"suite","args":["test","--locked","--profile","suite","-p","cola","--no-fail-fast","--","--show-output"],"t":1797702004294,"ms":2910,"status":101}
+{"id":"dev","args":["test","--locked","--profile","dev","-p","cola","--no-fail-fast","--","--show-output"],"t":1797702007277,"ms":1507,"status":101}
+{"id":"release","args":["test","--locked","--profile","release","-p","cola","--no-fail-fast","--","--show-output"],"t":1797702008855,"ms":1946,"status":101}
+{"id":"foto","args":["test","--locked","--profile","suite","-p","nucleo","--test","auditoria_cola","--","--show-output"],"t":1797702055718,"ms":2031,"status":101}
+{"id":"medir1","args":["run","--locked","--release","-p","cola","--example","medir_cola"],"t":1797702057828,"ms":744,"status":0}
+{"id":"medir2","args":["run","--locked","--release","-p","cola","--example","medir_cola"],"t":1797702058652,"ms":768,"status":0}
+{"id":"medir3","args":["run","--locked","--release","-p","cola","--example","medir_cola"],"t":1797702059495,"ms":779,"status":0}

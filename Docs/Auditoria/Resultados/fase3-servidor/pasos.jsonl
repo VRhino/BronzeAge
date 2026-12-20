@@ -1,0 +1,12 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","servidor","--no-fail-fast"],"t":1797759678531,"ms":17898,"status":101}
+{"id":"original_release","args":["test","--locked","--release","-p","servidor","--no-fail-fast"],"t":1797759696515,"ms":61162,"status":101}
+{"id":"base_nuc","args":["test","--locked","--profile","suite","-p","nucleo","--test","sesiones","--test","ambitos","--test","cronica","--no-fail-fast"],"t":1797759728496,"ms":100912,"status":101}
+{"id":"nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","sesiones","--test","ambitos","--test","cronica","--no-fail-fast"],"t":1797759795409,"ms":34001,"status":101}
+{"id":"base_acc","args":["test","--locked","--profile","suite","-p","acceso","--test","acceso","acc_07"],"t":1797759829503,"ms":8181,"status":0}
+{"id":"final","args":["test","--locked","--profile","suite","-p","servidor","--no-fail-fast"],"t":1797759846011,"ms":7904,"status":101}
+{"id":"acc","args":["test","--locked","--profile","suite","-p","acceso","--test","acceso","acc_07"],"t":1797759854021,"ms":12221,"status":0}
+{"id":"srv","args":["test","--locked","--profile","suite","-p","servidor","--no-fail-fast"],"t":1797759899374,"ms":15832,"status":101}
+{"id":"nucleo_release","args":["test","--locked","--release","-p","nucleo","--test","sesiones","--test","ambitos","--test","cronica","--no-fail-fast"],"t":1797759829508,"ms":170516,"status":101}
+{"id":"final_release","args":["test","--locked","--release","-p","servidor","--no-fail-fast"],"t":1797759866364,"ms":166727,"status":101}
+{"id":"srv_release","args":["test","--locked","--release","-p","servidor","--no-fail-fast"],"t":1797759915306,"ms":117791,"status":101}
+{"id":"acc_release","args":["test","--locked","--release","-p","acceso","--test","acceso","acc_07"],"t":1797760033178,"ms":22954,"status":0}

@@ -1,0 +1,6 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","rutas","--","--show-output"],"t":1797706086483,"ms":4060,"status":0}
+{"id":"medidas","args":["test","--locked","--release","-p","rutas","--","--ignored","--show-output"],"t":1797706090609,"ms":53075,"status":0}
+{"id":"suite","args":["test","--locked","--profile","suite","-p","rutas","--","--include-ignored","--skip","mundo_real_mide","--show-output"],"t":1797706202462,"ms":6056,"status":101}
+{"id":"columnas","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--","--include-ignored","--show-output"],"t":1797706264059,"ms":8766,"status":101}
+{"id":"suite2","args":["test","--locked","--profile","suite","-p","rutas","--","--include-ignored","--skip","mundo_real_mide","--show-output"],"t":1797706290492,"ms":5977,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","rutas","--","--include-ignored","--skip","mundo_real_mide","--show-output"],"t":1797706305128,"ms":6357,"status":101}

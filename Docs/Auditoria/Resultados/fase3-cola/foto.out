@@ -1,0 +1,40 @@
+
+running 5 tests
+test col_06_un_plazo_antiguo_sobrevive_a_la_foto ... ok
+test col_04_rechaza_prioridad_invalida_en_la_foto ... FAILED
+test col_04_rechaza_secuencias_repetidas_en_la_foto ... FAILED
+test col_05_una_cita_anulada_adelanta_la_consulta_pero_no_se_ejecuta ... ok
+test col_04_rechaza_secuencia_futura_sin_panico ... FAILED
+
+successes:
+
+successes:
+    col_05_una_cita_anulada_adelanta_la_consulta_pero_no_se_ejecuta
+    col_06_un_plazo_antiguo_sobrevive_a_la_foto
+
+failures:
+
+---- col_04_rechaza_prioridad_invalida_en_la_foto stdout ----
+
+thread 'col_04_rechaza_prioridad_invalida_en_la_foto' (17704) panicked at crates\nucleo\tests\auditoria_cola.rs:61:5:
+se aceptó la prioridad 0
+
+---- col_04_rechaza_secuencias_repetidas_en_la_foto stdout ----
+
+thread 'col_04_rechaza_secuencias_repetidas_en_la_foto' (2160) panicked at crates\nucleo\tests\auditoria_cola.rs:68:5:
+se aceptaron dos eventos con secuencia 1
+
+---- col_04_rechaza_secuencia_futura_sin_panico stdout ----
+
+thread 'col_04_rechaza_secuencia_futura_sin_panico' (10068) panicked at crates\cola\src\lib.rs:124:9:
+assertion failed: eventos.iter().all(|e| e.secuencia < siguiente_secuencia)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    col_04_rechaza_prioridad_invalida_en_la_foto
+    col_04_rechaza_secuencia_futura_sin_panico
+    col_04_rechaza_secuencias_repetidas_en_la_foto
+
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+

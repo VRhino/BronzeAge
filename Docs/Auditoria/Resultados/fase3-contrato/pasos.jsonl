@@ -1,0 +1,13 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","contrato","--no-fail-fast"],"t":1797725028614,"ms":51617,"status":0}
+{"id":"bat","args":["test","--locked","--profile","suite","-p","combate","--lib","--","bat_03","bat_04","bat_05"],"t":1797725052209,"ms":32569,"status":101}
+{"id":"servidor","args":["test","--locked","--profile","suite","-p","servidor","--test","sesion","--no-fail-fast"],"t":1797725080310,"ms":13140,"status":0}
+{"id":"bat_release","args":["test","--locked","--release","-p","combate","--lib","--","bat_03","bat_04","bat_05"],"t":1797725084841,"ms":10918,"status":101}
+{"id":"ambitos","args":["test","--locked","--profile","suite","-p","nucleo","--test","ambitos"],"t":1797725086412,"ms":17910,"status":0}
+{"id":"ambitos_release","args":["test","--locked","--release","-p","nucleo","--test","ambitos"],"t":1797725104391,"ms":25830,"status":0}
+{"id":"prueba","args":["test","--locked","--profile","suite","-p","contrato","--test","auditoria"],"t":1797725138368,"ms":919,"status":101}
+{"id":"servidor_release","args":["test","--locked","--release","-p","servidor","--test","sesion","--no-fail-fast"],"t":1797725130296,"ms":21957,"status":0}
+{"id":"contraste","args":["test","--locked","--profile","suite","-p","contrato","--test","auditoria"],"t":1797725160404,"ms":4202,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","contrato","--no-fail-fast","--","--show-output"],"t":1797725191740,"ms":8502,"status":101}
+{"id":"contrato","args":["test","--locked","--profile","suite","-p","contrato","--no-fail-fast","--","--show-output","--test-threads=1"],"t":1797725216769,"ms":19869,"status":101}
+{"id":"final_release","args":["test","--locked","--release","-p","contrato","--no-fail-fast","--","--show-output"],"t":1797725200330,"ms":73141,"status":101}
+{"id":"contrato_release","args":["test","--locked","--release","-p","contrato","--no-fail-fast","--","--show-output","--test-threads=1"],"t":1797725236738,"ms":36773,"status":101}

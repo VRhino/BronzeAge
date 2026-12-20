@@ -1,0 +1,9 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","encuentros","--","--show-output"],"t":1797706949268,"ms":3694,"status":101}
+{"id":"bosque","args":["test","--locked","--profile","suite","-p","mundo","--test","carga","--","mun_01","--show-output"],"t":1797706985469,"ms":2227,"status":101}
+{"id":"nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","encuentros","--","--show-output"],"t":1797707019811,"ms":4392,"status":0}
+{"id":"amplio","args":["run","--locked","--release","-p","encuentros","--example","medir_encuentros"],"t":1797707024272,"ms":2525,"status":0}
+{"id":"denso","args":["run","--locked","--release","-p","encuentros","--example","medir_encuentros","--","600000"],"t":1797707026862,"ms":2602,"status":0}
+{"id":"suite","args":["test","--locked","--profile","suite","-p","encuentros","--no-fail-fast","--","--show-output"],"t":1797707098407,"ms":4611,"status":101}
+{"id":"suite2","args":["test","--locked","--profile","suite","-p","encuentros","--no-fail-fast","--","--show-output"],"t":1797707144037,"ms":11391,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","encuentros","--no-fail-fast","--","--show-output"],"t":1797707166672,"ms":49499,"status":101}
+{"id":"escala","args":["test","--locked","--release","-p","nucleo","--test","encuentros","--","--ignored","--show-output"],"t":1797707051698,"ms":169614,"status":0}

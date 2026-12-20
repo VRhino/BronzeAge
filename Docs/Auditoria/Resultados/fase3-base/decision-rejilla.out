@@ -1,0 +1,24 @@
+
+running 1 test
+test rejilla::base_07_la_rejilla_y_el_plan_coinciden_en_un_salto_interior ... FAILED
+
+successes:
+
+successes:
+
+failures:
+
+---- rejilla::base_07_la_rejilla_y_el_plan_coinciden_en_un_salto_interior stdout ----
+
+thread 'rejilla::base_07_la_rejilla_y_el_plan_coinciden_en_un_salto_interior' (16352) panicked at crates\encuentros\src\rejilla.rs:343:9:
+assertion `left == right` failed: instante 5
+  left: Some(Punto { x: 5, y: 0 })
+ right: Some(Punto { x: 15, y: 0 })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    rejilla::base_07_la_rejilla_y_el_plan_coinciden_en_un_salto_interior
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.00s
+

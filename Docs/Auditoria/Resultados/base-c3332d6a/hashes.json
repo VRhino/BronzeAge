@@ -1,0 +1,12 @@
+﻿[
+    {
+        "Algorithm":  "SHA256",
+        "Hash":  "9637EB8CCA77378F808A567E65B91B3C81693AAE067679BE4F1BAC181DD451F2",
+        "Path":  "~\\Desarrollo\\BronzeAge\\Cargo.lock"
+    },
+    {
+        "Algorithm":  "SHA256",
+        "Hash":  "8A58F2AA94F1A588A256705F9C1C41B43DC754F968EC4FCAE0DEB77ABD9204E1",
+        "Path":  "~\\Desarrollo\\BronzeAge\\generador\\salida\\mundo\\mundo-c52c4bc469dd0896ec076083b9238b18dc3d615b63e708d23d443f6163f15618.bin"
+    }
+]

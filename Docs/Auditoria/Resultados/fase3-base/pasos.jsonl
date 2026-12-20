@@ -1,0 +1,16 @@
+{"id":"suite","args":["test","--locked","--profile","suite","-p","base","--no-fail-fast","--","--show-output"],"t":1797700327591,"ms":1688,"status":101}
+{"id":"dev","args":["test","--locked","--profile","dev","-p","base","--no-fail-fast","--","--show-output"],"t":1797700329394,"ms":1701,"status":101}
+{"id":"release","args":["test","--locked","--profile","release","-p","base","--no-fail-fast","--","--show-output"],"t":1797700331206,"ms":6607,"status":101}
+{"id":"base-suite","args":["test","--locked","--profile","suite","-p","base","--no-fail-fast","--","--show-output"],"t":1797700395693,"ms":1624,"status":101}
+{"id":"base-dev","args":["test","--locked","--profile","dev","-p","base","--no-fail-fast","--","--show-output"],"t":1797700397412,"ms":1518,"status":101}
+{"id":"base-release","args":["test","--locked","--profile","release","-p","base","--no-fail-fast","--","--show-output"],"t":1797700399027,"ms":6628,"status":101}
+{"id":"final-suite","args":["test","--locked","--profile","suite","-p","base","--no-fail-fast","--","--show-output"],"t":1797700472414,"ms":8529,"status":101}
+{"id":"final-dev","args":["test","--locked","--profile","dev","-p","base","--no-fail-fast","--","--show-output"],"t":1797700481055,"ms":1572,"status":101}
+{"id":"final-release","args":["test","--locked","--profile","release","-p","base","--no-fail-fast","--","--show-output"],"t":1797700482745,"ms":6637,"status":101}
+{"id":"consumidores","args":["test","--locked","--profile","suite","-p","militar","-p","comercio","-p","rutas","-p","encuentros","-p","mundo","--lib","--no-fail-fast","--","--show-output"],"t":1797700405751,"ms":85133,"status":101}
+{"id":"reloj","args":["test","--locked","--profile","suite","-p","nucleo","--test","nucleo","reloj","--","--show-output"],"t":1797700490982,"ms":120096,"status":0}
+{"id":"rejilla","args":["test","--locked","--profile","suite","-p","encuentros","--lib","--","--show-output"],"t":1797700554149,"ms":62111,"status":101}
+{"id":"movimiento","args":["test","--locked","--profile","suite","-p","nucleo","--test","encuentros","las_persecuciones_son_deterministas_da_igual_como_se_trocee_el_reloj_y_el_hash_refleja_el_estado","--","--exact","--show-output"],"t":1797700611253,"ms":85491,"status":0}
+{"id":"decision-suite","args":["test","--locked","--profile","suite","-p","base","--test","auditoria","--","base_07","base_12","--show-output"],"t":1797701679529,"ms":1056,"status":101}
+{"id":"decision-release","args":["test","--locked","--profile","release","-p","base","--test","auditoria","--","base_07","base_12","--show-output"],"t":1797701680651,"ms":1042,"status":101}
+{"id":"decision-rejilla","args":["test","--locked","--profile","suite","-p","encuentros","--lib","--","base_07","--show-output"],"t":1797701681755,"ms":1760,"status":101}

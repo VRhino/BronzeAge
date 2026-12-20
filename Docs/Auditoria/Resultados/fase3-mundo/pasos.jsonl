@@ -1,0 +1,7 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","mundo","--","--show-output"],"t":1797702803766,"ms":2136,"status":0}
+{"id":"real","args":["test","--locked","--profile","suite","-p","mundo","--test","generado","--","--ignored","--show-output"],"t":1797702854678,"ms":1638,"status":0}
+{"id":"suite","args":["test","--locked","--profile","suite","-p","mundo","--no-fail-fast","--","--show-output"],"t":1797702922134,"ms":2474,"status":101}
+{"id":"real2","args":["test","--locked","--profile","suite","-p","mundo","--test","generado","--","--ignored","--show-output"],"t":1797702949426,"ms":1615,"status":0}
+{"id":"suite2","args":["test","--locked","--profile","suite","-p","mundo","--no-fail-fast","--","--show-output"],"t":1797702958073,"ms":2536,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","mundo","--no-fail-fast","--","--show-output"],"t":1797702967219,"ms":35932,"status":101}
+{"id":"prod","args":["test","--locked","--release","-p","mundo","--test","generado","--","--ignored","--show-output"],"t":1797703014385,"ms":668,"status":0}

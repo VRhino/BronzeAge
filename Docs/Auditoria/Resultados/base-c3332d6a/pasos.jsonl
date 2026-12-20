@@ -1,0 +1,11 @@
+{"id":"head","cmd":"git rev-parse HEAD","t":1797694643577,"status":0,"ms":61}
+{"id":"inicio","cmd":"git status --short","t":1797694643639,"status":0,"ms":265}
+{"id":"rust","cmd":"rustc -Vv","t":1797694643905,"status":0,"ms":81}
+{"id":"cargo","cmd":"cargo -V","t":1797694643987,"status":0,"ms":63}
+{"id":"node","cmd":"node -v","t":1797694644051,"status":0,"ms":33}
+{"id":"lista","cmd":"cargo test --locked --workspace --profile suite --lib --bins --tests -- --list","t":1797694644085,"status":0,"ms":786098}
+{"id":"ignoradas","cmd":"cargo test --locked --workspace --profile suite --lib --bins --tests -- --ignored --list","t":1797695430185,"status":0,"ms":4653}
+{"id":"suite","cmd":"node scripts/suite.mjs","t":1797695434839,"status":0,"ms":464414}
+{"id":"doc","cmd":"cargo test --locked --workspace --profile suite --doc --no-fail-fast","t":1797695899424,"status":0,"ms":7841}
+{"id":"batch","cmd":"cargo test --locked --profile suite -p batch --tests --no-fail-fast -- --show-output","t":1797695907266,"status":0,"ms":660743}
+{"id":"fin","cmd":"git status --short","t":1797696568010,"status":0,"ms":66}

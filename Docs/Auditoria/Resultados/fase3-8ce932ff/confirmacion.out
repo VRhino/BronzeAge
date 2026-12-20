@@ -1,0 +1,226 @@
+
+running 17 tests
+test auditoria::pruebas::sumar_suma_campo_a_campo ... ok
+test armar::bch_12_el_redondeo_no_vuelve_verde_un_exceso ... FAILED
+test fondo::pruebas::bresenham_incluye_extremos_y_es_conexa ... ok
+test economia::pruebas::un_nodo_agotado_vuelve_a_su_cantidad_tras_su_cooldown ... ok
+test economia::pruebas::la_rejilla_devuelve_solo_lo_que_cae_en_el_disco ... ok
+test geo::pruebas::con_varios_artefactos_toma_el_acordado ... ok
+test economia::pruebas::lo_que_la_ciudad_niega_se_cuenta_por_tipo ... ok
+test simpob::pruebas::los_invariantes_de_la_ciudad_detectan_lo_que_se_tuerce ... ok
+test economia::pruebas::la_lenera_toma_todas_las_parcelas_de_su_zona_y_las_minas_van_por_pueblo ... ok
+test simpob::pruebas::el_jugador_compromete_la_empalizada_en_el_nivel_2_y_la_ciudad_la_proyecta ... ok
+test simpob::bch_03_el_hambre_anterior_no_es_deficit_de_trigo_del_minuto_actual ... FAILED
+test pruebas_auditoria::bch_06_la_huella_distingue_historiales_de_consumo ... FAILED
+test pruebas_auditoria::bch_14_la_etiqueta_de_foto_coincide_con_el_formato_serializado ... FAILED
+test pruebas_auditoria::bch_07_el_tiempo_de_pared_no_se_anuncia_como_cpu ... FAILED
+test pruebas_auditoria::bch_05_la_foto_conserva_el_total_de_eventos_del_informe ... FAILED
+test pruebas_auditoria::bch_02_las_decisiones_de_territorio_no_sustituyen_el_resumen_militar ... FAILED
+test pruebas_auditoria::bch_16_un_error_al_escribir_html_conserva_el_json_anterior ... FAILED
+
+successes:
+
+successes:
+    auditoria::pruebas::sumar_suma_campo_a_campo
+    economia::pruebas::la_lenera_toma_todas_las_parcelas_de_su_zona_y_las_minas_van_por_pueblo
+    economia::pruebas::la_rejilla_devuelve_solo_lo_que_cae_en_el_disco
+    economia::pruebas::lo_que_la_ciudad_niega_se_cuenta_por_tipo
+    economia::pruebas::un_nodo_agotado_vuelve_a_su_cantidad_tras_su_cooldown
+    fondo::pruebas::bresenham_incluye_extremos_y_es_conexa
+    geo::pruebas::con_varios_artefactos_toma_el_acordado
+    simpob::pruebas::el_jugador_compromete_la_empalizada_en_el_nivel_2_y_la_ciudad_la_proyecta
+    simpob::pruebas::los_invariantes_de_la_ciudad_detectan_lo_que_se_tuerce
+
+failures:
+
+---- armar::bch_12_el_redondeo_no_vuelve_verde_un_exceso stdout ----
+
+thread 'armar::bch_12_el_redondeo_no_vuelve_verde_un_exceso' (11424) panicked at crates\batch\src\armar.rs:382:5:
+assertion `left == right` failed
+  left: Verde
+ right: Ambar
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- simpob::bch_03_el_hambre_anterior_no_es_deficit_de_trigo_del_minuto_actual stdout ----
+
+thread 'simpob::bch_03_el_hambre_anterior_no_es_deficit_de_trigo_del_minuto_actual' (7136) panicked at crates\batch\src\simpob.rs:687:5:
+assertion `left == right` failed: consumo cubierto: 600 de 600
+  left: 1
+ right: 0
+
+---- pruebas_auditoria::bch_06_la_huella_distingue_historiales_de_consumo stdout ----
+
+thread 'pruebas_auditoria::bch_06_la_huella_distingue_historiales_de_consumo' (16272) panicked at crates\batch\src\pruebas_auditoria.rs:48:5:
+assertion `left != right` failed: huella inicial 13037696045121168615
+  left: 13037696045121168615
+ right: 13037696045121168615
+
+---- pruebas_auditoria::bch_14_la_etiqueta_de_foto_coincide_con_el_formato_serializado stdout ----
+
+thread 'pruebas_auditoria::bch_14_la_etiqueta_de_foto_coincide_con_el_formato_serializado' (720) panicked at crates\batch\src\pruebas_auditoria.rs:62:5:
+Foto ida y vuelta (BAN42) a mitad del escenario reducido frente a BAN90
+
+---- pruebas_auditoria::bch_07_el_tiempo_de_pared_no_se_anuncia_como_cpu stdout ----
+
+thread 'pruebas_auditoria::bch_07_el_tiempo_de_pared_no_se_anuncia_como_cpu' (20464) panicked at crates\batch\src\pruebas_auditoria.rs:54:5:
+Coste de CPU por día de mundo: Some("Pared de la corrida entre los días simulados.")
+
+---- pruebas_auditoria::bch_05_la_foto_conserva_el_total_de_eventos_del_informe stdout ----
+
+thread 'pruebas_auditoria::bch_05_la_foto_conserva_el_total_de_eventos_del_informe' (8380) panicked at crates\batch\src\pruebas_auditoria.rs:32:5:
+assertion `left == right` failed
+  left: 7013.0
+ right: 13788.0
+
+---- pruebas_auditoria::bch_02_las_decisiones_de_territorio_no_sustituyen_el_resumen_militar stdout ----
+
+thread 'pruebas_auditoria::bch_02_las_decisiones_de_territorio_no_sustituyen_el_resumen_militar' (12672) panicked at crates\batch\src\pruebas_auditoria.rs:71:5:
+cambió el resumen militar con decisiones de territorio: Ok(())
+
+---- pruebas_auditoria::bch_16_un_error_al_escribir_html_conserva_el_json_anterior stdout ----
+
+thread 'pruebas_auditoria::bch_16_un_error_al_escribir_html_conserva_el_json_anterior' (19804) panicked at crates\batch\src\pruebas_auditoria.rs:87:5:
+se reemplazó el JSON pese al fallo del HTML
+
+
+failures:
+    armar::bch_12_el_redondeo_no_vuelve_verde_un_exceso
+    pruebas_auditoria::bch_02_las_decisiones_de_territorio_no_sustituyen_el_resumen_militar
+    pruebas_auditoria::bch_05_la_foto_conserva_el_total_de_eventos_del_informe
+    pruebas_auditoria::bch_06_la_huella_distingue_historiales_de_consumo
+    pruebas_auditoria::bch_07_el_tiempo_de_pared_no_se_anuncia_como_cpu
+    pruebas_auditoria::bch_14_la_etiqueta_de_foto_coincide_con_el_formato_serializado
+    pruebas_auditoria::bch_16_un_error_al_escribir_html_conserva_el_json_anterior
+    simpob::bch_03_el_hambre_anterior_no_es_deficit_de_trigo_del_minuto_actual
+
+test result: FAILED. 9 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.66s
+
+
+running 1 test
+test pruebas_opciones::bch_15_no_trunca_cantidades_ni_dias ... FAILED
+
+successes:
+
+successes:
+
+failures:
+
+---- pruebas_opciones::bch_15_no_trunca_cantidades_ni_dias stdout ----
+
+thread 'pruebas_opciones::bch_15_no_trunca_cantidades_ni_dias' (14300) panicked at crates\batch\src\main.rs:165:9:
+aceptaron 4294967296: ["--facciones", "--plazas", "--dias"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pruebas_opciones::bch_15_no_trunca_cantidades_ni_dias
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 4 tests
+test las_decisiones_se_funden_en_el_informe ... ok
+test el_mismo_escenario_da_el_mismo_informe ... ok
+test los_invariantes_se_cumplen ... ok
+test el_escenario_pequeno_produce_todas_las_metricas ... ok
+
+successes:
+
+successes:
+    el_escenario_pequeno_produce_todas_las_metricas
+    el_mismo_escenario_da_el_mismo_informe
+    las_decisiones_se_funden_en_el_informe
+    los_invariantes_se_cumplen
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 26.88s
+
+
+running 5 tests
+test las_decisiones_del_informe_se_funden ... ok
+test con_comercio_hay_trueques_caravanas_y_pueblos_y_cuadran_las_cuentas has been running for over 60 seconds
+test el_escenario_pequeno_produce_el_informe_completo has been running for over 60 seconds
+test el_mismo_escenario_da_el_mismo_informe_y_otra_semilla_otro has been running for over 60 seconds
+test los_invariantes_y_el_determinismo_se_cumplen has been running for over 60 seconds
+test el_mismo_escenario_da_el_mismo_informe_y_otra_semilla_otro ... ok
+test el_escenario_pequeno_produce_el_informe_completo ... ok
+test los_invariantes_y_el_determinismo_se_cumplen ... ok
+test con_comercio_hay_trueques_caravanas_y_pueblos_y_cuadran_las_cuentas ... ok
+
+successes:
+
+successes:
+    con_comercio_hay_trueques_caravanas_y_pueblos_y_cuadran_las_cuentas
+    el_escenario_pequeno_produce_el_informe_completo
+    el_mismo_escenario_da_el_mismo_informe_y_otra_semilla_otro
+    las_decisiones_del_informe_se_funden
+    los_invariantes_y_el_determinismo_se_cumplen
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 188.61s
+
+
+running 2 tests
+test la_misma_semilla_da_el_mismo_informe_y_otra_otro ... ok
+test el_escenario_corto_cumple_los_invariantes_reproduce_el_azar_y_sobrevive_a_la_foto ... ok
+
+successes:
+
+successes:
+    el_escenario_corto_cumple_los_invariantes_reproduce_el_azar_y_sobrevive_a_la_foto
+    la_misma_semilla_da_el_mismo_informe_y_otra_otro
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.71s
+
+
+running 5 tests
+test la_ciudad_de_ejemplo_sale_como_svg ... ok
+test otra_semilla_coloca_las_plazas_en_otro_sitio_y_las_decisiones_se_funden ... ok
+test el_mismo_escenario_da_el_mismo_informe ... ok
+test los_invariantes_y_el_determinismo_se_cumplen ... ok
+test el_escenario_pequeno_produce_todas_las_metricas ... ok
+
+successes:
+
+successes:
+    el_escenario_pequeno_produce_todas_las_metricas
+    el_mismo_escenario_da_el_mismo_informe
+    la_ciudad_de_ejemplo_sale_como_svg
+    los_invariantes_y_el_determinismo_se_cumplen
+    otra_semilla_coloca_las_plazas_en_otro_sitio_y_las_decisiones_se_funden
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.28s
+
+
+running 2 tests
+test la_misma_semilla_da_el_mismo_informe_politico_y_otra_otro ... ok
+test el_escenario_corto_cumple_los_invariantes_de_la_politica_reproduce_el_azar_y_sobrevive_a_la_foto ... ok
+
+successes:
+
+successes:
+    el_escenario_corto_cumple_los_invariantes_de_la_politica_reproduce_el_azar_y_sobrevive_a_la_foto
+    la_misma_semilla_da_el_mismo_informe_politico_y_otra_otro
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.61s
+
+
+running 2 tests
+test el_escenario_corto_cumple_los_invariantes_de_la_tecnologia_reproduce_el_azar_y_guarda_la_cronica ... ok
+test la_misma_semilla_da_el_mismo_informe_tecnologico_y_otra_otro ... ok
+
+successes:
+
+successes:
+    el_escenario_corto_cumple_los_invariantes_de_la_tecnologia_reproduce_el_azar_y_guarda_la_cronica
+    la_misma_semilla_da_el_mismo_informe_tecnologico_y_otra_otro
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 50.42s
+
+
+running 0 tests
+
+successes:
+
+successes:
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

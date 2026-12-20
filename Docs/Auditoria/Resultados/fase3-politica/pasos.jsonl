@@ -1,0 +1,16 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","politica","--no-fail-fast"],"t":1797719407564,"ms":6082,"status":0}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","nucleo","--test","politica","--test","cargos","--test","mercenarios_mando","--test","mercenarios_juramento","--no-fail-fast"],"t":1797719413717,"ms":20739,"status":0}
+{"id":"uniones","args":["test","--locked","--profile","suite","-p","nucleo","--test","anexion_fusion","--test","mercenarios_fin","--no-fail-fast"],"t":1797719462188,"ms":8545,"status":0}
+{"id":"nuc1","args":["test","--locked","--profile","suite","-p","nucleo","--test","mercenarios_fin","pol_","--","--show-output"],"t":1797719501163,"ms":4607,"status":101}
+{"id":"nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","mercenarios_fin","--","--show-output"],"t":1797719528870,"ms":6272,"status":101}
+{"id":"nucleo_release","args":["test","--locked","--release","-p","nucleo","--test","mercenarios_fin","pol_","--","--show-output"],"t":1797719535212,"ms":14395,"status":101}
+{"id":"pol1","args":["test","--locked","--profile","suite","-p","politica","--test","auditoria"],"t":1797719578277,"ms":1638,"status":101}
+{"id":"anex","args":["test","--locked","--profile","suite","-p","nucleo","--test","anexion_fusion","pol_"],"t":1797719613427,"ms":4302,"status":101}
+{"id":"anex_release","args":["test","--locked","--release","-p","nucleo","--test","anexion_fusion","pol_"],"t":1797719617803,"ms":14958,"status":101}
+{"id":"escala","args":["test","--locked","--release","-p","nucleo","--test","anexion_fusion","coste_de_una_fusion_grande","--","--ignored","--show-output"],"t":1797719632837,"ms":940,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","politica","--no-fail-fast"],"t":1797719638533,"ms":332,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","politica","--test","auditoria"],"t":1797719638929,"ms":2204,"status":101}
+{"id":"escala14","args":["test","--locked","--release","-p","nucleo","--test","anexion_fusion","coste_de_una_fusion_grande","--","--ignored","--show-output"],"t":1797719659978,"ms":408,"status":0}
+{"id":"escala15","args":["test","--locked","--release","-p","nucleo","--test","anexion_fusion","coste_de_una_fusion_grande","--","--ignored","--show-output"],"t":1797719660465,"ms":376,"status":101}
+{"id":"politica","args":["test","--locked","--profile","suite","-p","politica","--no-fail-fast"],"t":1797719682566,"ms":1783,"status":101}
+{"id":"politica_release","args":["test","--locked","--release","-p","politica","--test","auditoria"],"t":1797719684418,"ms":2100,"status":101}

@@ -1,0 +1,16 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","militar","--no-fail-fast"],"t":1797720487468,"ms":419,"status":101}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--test","consumo","--no-fail-fast"],"t":1797720487954,"ms":7925,"status":0}
+{"id":"pol","args":["test","--locked","--profile","suite","-p","nucleo","--test","mercenarios_fin","pol_02_","--","--show-output"],"t":1797720504411,"ms":4513,"status":101}
+{"id":"pol_release","args":["test","--locked","--release","-p","nucleo","--test","mercenarios_fin","pol_02_","--","--show-output"],"t":1797720508990,"ms":14121,"status":101}
+{"id":"sondeo","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","mil_03","--","--show-output"],"t":1797720587810,"ms":5826,"status":101}
+{"id":"prueba","args":["test","--locked","--profile","suite","-p","militar","--test","auditoria"],"t":1797720632449,"ms":267,"status":101}
+{"id":"mil_suite","args":["test","--locked","--profile","suite","-p","militar","--no-fail-fast"],"t":1797720641042,"ms":1373,"status":101}
+{"id":"nuc_suite","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--test","consumo","--test","mercenarios_guardas","--no-fail-fast"],"t":1797720642480,"ms":9513,"status":101}
+{"id":"mil_release","args":["test","--locked","-","-","r","e","l","e","a","s","e","-p","militar","--no-fail-fast"],"t":1797720652062,"ms":55,"status":1}
+{"id":"nuc_release","args":["test","--locked","-","-","r","e","l","e","a","s","e","-p","nucleo","--test","columnas","--test","consumo","--test","mercenarios_guardas","--no-fail-fast"],"t":1797720652189,"ms":51,"status":1}
+{"id":"final_suite","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--test","consumo","--test","mercenarios_guardas","--no-fail-fast"],"t":1797720673618,"ms":12323,"status":101}
+{"id":"militar_release","args":["test","--locked","--release","-p","militar","--no-fail-fast"],"t":1797720686021,"ms":7517,"status":101}
+{"id":"minuto","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","mil_01"],"t":1797720698152,"ms":19055,"status":101}
+{"id":"final_release","args":["test","--locked","--release","-p","nucleo","--test","columnas","--test","consumo","--test","mercenarios_guardas","--no-fail-fast"],"t":1797720693613,"ms":44499,"status":101}
+{"id":"nucleo_suite","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--test","consumo","--test","mercenarios_guardas","--no-fail-fast"],"t":1797720728060,"ms":10321,"status":101}
+{"id":"nucleo_release","args":["test","--locked","--release","-p","nucleo","--test","columnas","--test","consumo","--test","mercenarios_guardas","--no-fail-fast"],"t":1797720738455,"ms":21425,"status":101}

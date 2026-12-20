@@ -1,0 +1,15 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","territorio","--","--show-output"],"t":1797708170069,"ms":213,"status":0}
+{"id":"nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","territorio","--test","columnas","--","--show-output"],"t":1797708170360,"ms":18279,"status":0}
+{"id":"frontera","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--","territorio::ter_","--ignored","--show-output"],"t":1797708256273,"ms":1137,"status":101}
+{"id":"frontera2","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--","auditoria_territorio::ter_","--ignored","--show-output"],"t":1797708266425,"ms":5833,"status":101}
+{"id":"frontera3","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--","auditoria_territorio::ter_","--ignored","--show-output"],"t":1797708281631,"ms":5992,"status":101}
+{"id":"frontera4","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--","auditoria_territorio::ter_","--ignored","--show-output"],"t":1797708295072,"ms":5896,"status":101}
+{"id":"frontera5","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--","auditoria_territorio::ter_","--ignored","--show-output"],"t":1797708317260,"ms":6102,"status":101}
+{"id":"suite","args":["test","--locked","--profile","suite","-p","territorio","--no-fail-fast","--","--show-output"],"t":1797708373981,"ms":1102,"status":101}
+{"id":"suite2","args":["test","--locked","--profile","suite","-p","territorio","--no-fail-fast","--","--show-output"],"t":1797708399756,"ms":1071,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","territorio","--no-fail-fast","--","--show-output"],"t":1797708409375,"ms":1479,"status":101}
+{"id":"release_nucleo","args":["test","--locked","--release","-p","nucleo","--test","columnas","--","auditoria_territorio","--ignored","--show-output"],"t":1797708410921,"ms":14834,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","territorio","--no-fail-fast","--","--show-output"],"t":1797708453664,"ms":1076,"status":101}
+{"id":"final_release","args":["test","--locked","--release","-p","territorio","--no-fail-fast","--","--show-output"],"t":1797708454802,"ms":1140,"status":101}
+{"id":"final_nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","columnas","--test","territorio","--no-fail-fast","--","--include-ignored","--skip","rut_10","--show-output"],"t":1797708456005,"ms":21415,"status":101}
+{"id":"final_nucleo_release","args":["test","--locked","--release","-p","nucleo","--test","columnas","--","auditoria_territorio","--ignored","--show-output"],"t":1797708477495,"ms":15122,"status":101}

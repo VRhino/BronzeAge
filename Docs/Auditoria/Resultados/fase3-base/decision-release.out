@@ -1,0 +1,33 @@
+
+running 2 tests
+test base_12_el_limite_cero_no_consume_azar_silenciosamente ... FAILED
+test base_07_la_posicion_coincide_con_el_tramo_al_partir ... FAILED
+
+successes:
+
+successes:
+
+failures:
+
+---- base_12_el_limite_cero_no_consume_azar_silenciosamente stdout ----
+
+thread 'base_12_el_limite_cero_no_consume_azar_silenciosamente' (9608) panicked at crates\base\tests\auditoria.rs:242:5:
+assertion `left == right` failed: límite vacío, resultado Ok(0)
+  left: (false, 4354685564936845396)
+ right: (true, 11400714819323198527)
+
+---- base_07_la_posicion_coincide_con_el_tramo_al_partir stdout ----
+
+thread 'base_07_la_posicion_coincide_con_el_tramo_al_partir' (10132) panicked at crates\base\tests\auditoria.rs:170:5:
+assertion `left == right` failed
+  left: Some(Punto { x: 0, y: 0 })
+ right: Some(Punto { x: 10, y: 0 })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    base_07_la_posicion_coincide_con_el_tramo_al_partir
+    base_12_el_limite_cero_no_consume_azar_silenciosamente
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.00s
+

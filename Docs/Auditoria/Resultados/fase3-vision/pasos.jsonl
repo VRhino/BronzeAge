@@ -1,0 +1,12 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","vision","--","--show-output"],"t":1797707468181,"ms":2966,"status":0}
+{"id":"vista","args":["test","--locked","--profile","suite","-p","nucleo","--test","vista","--","--show-output"],"t":1797707471218,"ms":11915,"status":0}
+{"id":"niebla","args":["test","--locked","--profile","suite","-p","nucleo","--test","niebla","--","--show-output"],"t":1797707501200,"ms":5397,"status":0}
+{"id":"medir","args":["run","--locked","--release","-p","vision","--example","rendimiento_vision","--","~\\Desarrollo\\BronzeAge\\generador\\salida\\mundo\\mundo-c52c4bc469dd0896ec076083b9238b18dc3d615b63e708d23d443f6163f15618.bin"],"t":1797707506693,"ms":3477,"status":0}
+{"id":"medicion","args":["test","--locked","--release","-p","nucleo","--test","vista","--","--ignored","--show-output"],"t":1797707510239,"ms":26843,"status":0}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","nucleo","--test","grupos","--test","taberna","--test","espacial","--no-fail-fast","--","--show-output"],"t":1797707633118,"ms":8934,"status":0}
+{"id":"contacto","args":["test","--locked","--profile","suite","-p","nucleo","--test","grupos","--test","taberna","--no-fail-fast","--","vis_01","--ignored","--show-output"],"t":1797707681151,"ms":5864,"status":101}
+{"id":"suite","args":["test","--locked","--profile","suite","-p","vision","--no-fail-fast","--","--show-output"],"t":1797707725796,"ms":1302,"status":101}
+{"id":"final_nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","grupos","--test","taberna","--test","espacial","--no-fail-fast","--","--include-ignored","--show-output"],"t":1797707773195,"ms":6787,"status":101}
+{"id":"release_nucleo","args":["test","--locked","--release","-p","nucleo","--test","grupos","--test","taberna","--no-fail-fast","--","vis_01","--ignored","--show-output"],"t":1797707793066,"ms":20168,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","vision","--no-fail-fast","--","--show-output"],"t":1797707829491,"ms":1350,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","vision","--no-fail-fast","--","--show-output"],"t":1797707830921,"ms":2838,"status":101}

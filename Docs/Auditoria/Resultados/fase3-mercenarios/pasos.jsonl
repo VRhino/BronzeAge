@@ -1,0 +1,10 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","mercenarios","--no-fail-fast"],"t":1797721748124,"ms":2881,"status":0}
+{"id":"mil","args":["test","--locked","--profile","suite","-p","militar","--test","auditoria","mil_01"],"t":1797721764632,"ms":1953,"status":101}
+{"id":"mil_release","args":["test","--locked","--release","-p","militar","--test","auditoria","mil_01"],"t":1797721766669,"ms":1377,"status":101}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","nucleo","--test","mercenarios_*","--no-fail-fast"],"t":1797721751073,"ms":69104,"status":101}
+{"id":"prueba","args":["test","--locked","--profile","suite","-p","mercenarios","--test","auditoria"],"t":1797721861380,"ms":3945,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","mercenarios","--no-fail-fast"],"t":1797721896556,"ms":2360,"status":101}
+{"id":"poda","args":["test","--locked","--profile","suite","-p","nucleo","--test","mercenarios_fin","mer_09","--","--show-output"],"t":1797721899523,"ms":18609,"status":0}
+{"id":"final_release","args":["test","--locked","--release","-p","mercenarios","--no-fail-fast"],"t":1797721918806,"ms":44009,"status":101}
+{"id":"poda_release","args":["test","--locked","--release","-p","nucleo","--test","mercenarios_fin","mer_09","--","--show-output"],"t":1797721963064,"ms":22065,"status":0}
+{"id":"controles_release","args":["test","--locked","--release","-p","nucleo","--test","mercenarios_*","--no-fail-fast"],"t":1797721811598,"ms":200117,"status":101}

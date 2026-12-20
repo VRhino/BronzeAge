@@ -1,0 +1,5 @@
+{"id":"batch","args":["test","--locked","--profile","suite","-p","batch","--lib","--bin","batch","--no-fail-fast","--","--show-output"],"t":1797699949634,"ms":25082,"status":101}
+{"id":"informe","args":["test","--locked","--profile","suite","-p","informe","--no-fail-fast","--","--show-output"],"t":1797700017108,"ms":29788,"status":101}
+{"id":"inf_03_el_resumen_distingue_una_medicion_ausente","args":["test","--locked","--profile","suite","-p","informe","--lib","pruebas::inf_03_el_resumen_distingue_una_medicion_ausente","--","--exact","--show-output"],"t":1797700062864,"ms":237,"status":101}
+{"id":"inf_05_rechaza_dimensiones_imposibles_sin_desbordar","args":["test","--locked","--profile","suite","-p","informe","--lib","pruebas::inf_05_rechaza_dimensiones_imposibles_sin_desbordar","--","--exact","--show-output"],"t":1797700063215,"ms":217,"status":101}
+{"id":"cruce","args":["test","--locked","--profile","suite","-p","batch","--lib","armar::bch_12_el_redondeo_no_vuelve_verde_un_exceso","--","--exact","--show-output"],"t":1797700063533,"ms":486,"status":101}

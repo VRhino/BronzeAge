@@ -1,0 +1,7 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","objetos"],"t":1797709856165,"ms":3338,"status":0}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","nucleo","--test","combate","--test","batallas","--test","recompensas","--no-fail-fast"],"t":1797709859569,"ms":31366,"status":0}
+{"id":"combate1","args":["test","--locked","--profile","suite","-p","nucleo","--test","combate","obj_06"],"t":1797709951514,"ms":7945,"status":101}
+{"id":"obj1","args":["test","--locked","--profile","suite","-p","objetos","--test","auditoria"],"t":1797710008185,"ms":1140,"status":101}
+{"id":"combate_release","args":["test","--locked","--release","-p","nucleo","--test","combate","obj_06"],"t":1797710023518,"ms":17347,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","objetos","--no-fail-fast"],"t":1797710054172,"ms":1398,"status":101}
+{"id":"release","args":["test","--locked","--release","-p","objetos","--test","auditoria"],"t":1797710055636,"ms":1825,"status":101}

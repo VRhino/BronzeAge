@@ -1,0 +1,10 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","acceso","--no-fail-fast"],"t":1797725544012,"ms":7162,"status":0}
+{"id":"original_release","args":["test","--locked","--release","-p","acceso","--no-fail-fast"],"t":1797725551245,"ms":23737,"status":0}
+{"id":"servicio","args":["test","--locked","--profile","suite","-p","servicio","--test","servicio","--no-fail-fast"],"t":1797725573249,"ms":78118,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","acceso","--no-fail-fast"],"t":1797759299349,"ms":12753,"status":101}
+{"id":"final_release","args":["test","--locked","--release","-p","acceso","--no-fail-fast"],"t":1797759312200,"ms":24694,"status":101}
+{"id":"svc","args":["test","--locked","--profile","suite","-p","servicio","--test","servicio","--no-fail-fast"],"t":1797759344645,"ms":12632,"status":101}
+{"id":"http_base","args":["test","--locked","--profile","suite","-p","servidor","--lib","http::"],"t":1797759360535,"ms":13149,"status":0}
+{"id":"http","args":["test","--locked","--profile","suite","-p","servidor","--lib","http::"],"t":1797759390511,"ms":23087,"status":101}
+{"id":"svc_release","args":["test","--locked","--release","-p","servicio","--test","servicio","--no-fail-fast"],"t":1797759357359,"ms":149317,"status":101}
+{"id":"http_release","args":["test","--locked","--release","-p","servidor","--lib","http::"],"t":1797759413690,"ms":110325,"status":101}

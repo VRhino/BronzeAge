@@ -1,0 +1,106 @@
+
+running 25 tests
+test imagen::pruebas::base64_conocido ... ok
+test imagen::pruebas::bmp_tiene_cabecera_y_relleno_de_fila ... ok
+test pruebas::inf_05_bmp_guarda_las_filas_de_abajo_arriba_en_bgr_con_relleno ... ok
+test pruebas::inf_02_un_invariante_estricto_y_un_limite_de_balance ... ok
+test pruebas::inf_03_el_resumen_distingue_una_medicion_ausente ... FAILED
+test pruebas::inf_05_rechaza_dimensiones_imposibles_sin_desbordar ... FAILED
+test pruebas::inf_01_el_json_conserva_los_datos_del_escenario_disponibles ... ok
+test pruebas::informe_minimo_renderiza ... ok
+test pruebas::inf_06_las_barras_con_categoria_repetida_usan_el_primer_valor ... ok
+test pruebas::el_mapa_usa_punto_decimal ... ok
+test pruebas::las_lineas_del_mapa_salen_como_polilineas_y_se_omiten_si_no_son_validas ... ok
+test pruebas::numeros_en_espanol ... ok
+test pruebas::inf_04_el_ejemplo_historico_muestra_su_propia_separacion ... ok
+test pruebas::mapa_con_tamano_invalido_se_omite ... ok
+test pruebas::metricas_rojas_primero ... ok
+test pruebas::el_fondo_del_mapa_solo_se_pinta_si_es_un_bmp_valido ... ok
+test pruebas::render_completo_tiene_todas_las_secciones ... ok
+test pruebas::semaforo_fronteras_exactas_son_verdes ... ok
+test pruebas::render_escapa_el_html_del_json ... ok
+test pruebas::graficos_degenerados_no_dan_nan ... ok
+test pruebas::semaforo_limite_cero_usa_margen_de_medio ... ok
+test pruebas::semaforo_limite_nulo_es_sin_limite ... ok
+test pruebas::semaforo_margen_explicito ... ok
+test pruebas::semaforo_margen_por_defecto_es_el_20_por_ciento_del_limite ... ok
+test pruebas::semaforo_sin_esperado_o_sin_medido ... ok
+
+successes:
+
+successes:
+    imagen::pruebas::base64_conocido
+    imagen::pruebas::bmp_tiene_cabecera_y_relleno_de_fila
+    pruebas::el_fondo_del_mapa_solo_se_pinta_si_es_un_bmp_valido
+    pruebas::el_mapa_usa_punto_decimal
+    pruebas::graficos_degenerados_no_dan_nan
+    pruebas::inf_01_el_json_conserva_los_datos_del_escenario_disponibles
+    pruebas::inf_02_un_invariante_estricto_y_un_limite_de_balance
+    pruebas::inf_04_el_ejemplo_historico_muestra_su_propia_separacion
+    pruebas::inf_05_bmp_guarda_las_filas_de_abajo_arriba_en_bgr_con_relleno
+    pruebas::inf_06_las_barras_con_categoria_repetida_usan_el_primer_valor
+    pruebas::informe_minimo_renderiza
+    pruebas::las_lineas_del_mapa_salen_como_polilineas_y_se_omiten_si_no_son_validas
+    pruebas::mapa_con_tamano_invalido_se_omite
+    pruebas::metricas_rojas_primero
+    pruebas::numeros_en_espanol
+    pruebas::render_completo_tiene_todas_las_secciones
+    pruebas::render_escapa_el_html_del_json
+    pruebas::semaforo_fronteras_exactas_son_verdes
+    pruebas::semaforo_limite_cero_usa_margen_de_medio
+    pruebas::semaforo_limite_nulo_es_sin_limite
+    pruebas::semaforo_margen_explicito
+    pruebas::semaforo_margen_por_defecto_es_el_20_por_ciento_del_limite
+    pruebas::semaforo_sin_esperado_o_sin_medido
+
+failures:
+
+---- pruebas::inf_03_el_resumen_distingue_una_medicion_ausente stdout ----
+
+thread 'pruebas::inf_03_el_resumen_distingue_una_medicion_ausente' (20152) panicked at crates\informe\src\pruebas.rs:208:5:
+assertion `left != right` failed
+  left: "<div class=\"chips\"><span class=\"chip verde\">✔ 0 cumplen</span><span class=\"chip ambar\">▲ 0 cerca del límite</span><span class=\"chip rojo\">✖ 0 fallan</span><span class=\"chip gris\">● 1 informativas o sin dato</span></div>"
+ right: "<div class=\"chips\"><span class=\"chip verde\">✔ 0 cumplen</span><span class=\"chip ambar\">▲ 0 cerca del límite</span><span class=\"chip rojo\">✖ 0 fallan</span><span class=\"chip gris\">● 1 informativas o sin dato</span></div>"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- pruebas::inf_05_rechaza_dimensiones_imposibles_sin_desbordar stdout ----
+
+thread 'pruebas::inf_05_rechaza_dimensiones_imposibles_sin_desbordar' (15124) panicked at crates\informe\src\imagen.rs:22:52:
+attempt to multiply with overflow
+
+
+failures:
+    pruebas::inf_03_el_resumen_distingue_una_medicion_ausente
+    pruebas::inf_05_rechaza_dimensiones_imposibles_sin_desbordar
+
+test result: FAILED. 23 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+successes:
+
+successes:
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test inf_07_la_cli_convierte_el_ejemplo_y_protege_la_salida_si_el_json_falla ... ok
+
+successes:
+
+successes:
+    inf_07_la_cli_convierte_el_ejemplo_y_protege_la_salida_si_el_json_falla
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+
+running 0 tests
+
+successes:
+
+successes:
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

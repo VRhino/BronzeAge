@@ -1,0 +1,141 @@
+
+running 6 tests
+test campamento::tests::la_mascara_lleva_solo_lo_que_cambio_y_aplicada_deja_el_de_ahora ... ok
+test campos::pruebas::los_campos_de_una_plaza_suman_su_cuerpo_y_llevan_su_nombre ... ok
+test niebla::pruebas::la_niebla_parcial_lleva_solo_los_tramos_que_cambiaron_y_aplicada_da_la_nueva ... ok
+test parcial::pruebas::solo_viaja_lo_que_cambio_y_aplicado_deja_la_de_ahora ... ok
+test parcial::pruebas::un_campo_que_vuelve_a_su_valor_por_defecto_viaja_en_la_mascara_y_se_borra ... ok
+test tests::mensaje_de_sesion_ida_y_vuelta ... ok
+
+successes:
+
+successes:
+    campamento::tests::la_mascara_lleva_solo_lo_que_cambio_y_aplicada_deja_el_de_ahora
+    campos::pruebas::los_campos_de_una_plaza_suman_su_cuerpo_y_llevan_su_nombre
+    niebla::pruebas::la_niebla_parcial_lleva_solo_los_tramos_que_cambiaron_y_aplicada_da_la_nueva
+    parcial::pruebas::solo_viaja_lo_que_cambio_y_aplicado_deja_la_de_ahora
+    parcial::pruebas::un_campo_que_vuelve_a_su_valor_por_defecto_viaja_en_la_mascara_y_se_borra
+    tests::mensaje_de_sesion_ida_y_vuelta
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 1 test
+test guarda_el_nodo_de_recurso_y_la_memoria_de_la_faccion ... ok
+
+successes:
+
+successes:
+    guarda_el_nodo_de_recurso_y_la_memoria_de_la_faccion
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 12 tests
+test con_01_02_13_cambiar_solo_el_nombre_con_listas_de_tamano_creciente ... ok
+test con_01_04_05_13_las_dos_mascaras_reconstruyen_el_mismo_campamento ... ok
+test con_03_repetir_un_campo_en_la_delta_no_borra_el_valor_recibido ... FAILED
+test con_06_18_el_desglose_suma_el_cuerpo_con_repetidos_y_longitudes_multibyte ... ok
+test con_07_una_huella_de_otro_heroe_exige_envio_entero ... FAILED
+test con_08_sin_base_no_se_aplica_un_parcial ... FAILED
+test con_08_un_tramo_invalido_no_deja_la_niebla_a_medias ... FAILED
+test con_09_18_comparar_bytes_reales_de_niebla_y_reconstruir ... ok
+test con_09_la_niebla_parcial_no_debe_pesar_mas_que_la_entera ... FAILED
+test con_10_12_14_la_vista_omite_solo_version_en_la_comparacion_de_heroes ... ok
+test con_11_un_campo_desconocido_no_impide_aplicar_los_conocidos ... ok
+test con_16_17_cada_dorado_tiene_fuente_y_binario ... ok
+
+successes:
+
+---- con_01_02_13_cambiar_solo_el_nombre_con_listas_de_tamano_creciente stdout ----
+listas=1 entidad=13 datos=8 envio_us=1415 aplicar_us=2354 repeticiones=200
+listas=64 entidad=383 datos=8 envio_us=3097 aplicar_us=6540 repeticiones=200
+listas=512 entidad=3483 datos=8 envio_us=4639 aplicar_us=24601 repeticiones=200
+
+
+successes:
+    con_01_02_13_cambiar_solo_el_nombre_con_listas_de_tamano_creciente
+    con_01_04_05_13_las_dos_mascaras_reconstruyen_el_mismo_campamento
+    con_06_18_el_desglose_suma_el_cuerpo_con_repetidos_y_longitudes_multibyte
+    con_09_18_comparar_bytes_reales_de_niebla_y_reconstruir
+    con_10_12_14_la_vista_omite_solo_version_en_la_comparacion_de_heroes
+    con_11_un_campo_desconocido_no_impide_aplicar_los_conocidos
+    con_16_17_cada_dorado_tiene_fuente_y_binario
+
+failures:
+
+---- con_03_repetir_un_campo_en_la_delta_no_borra_el_valor_recibido stdout ----
+
+thread 'con_03_repetir_un_campo_en_la_delta_no_borra_el_valor_recibido' (22488) panicked at crates\contrato\tests\auditoria.rs:64:5:
+assertion `left == right` failed
+  left: (0, 2)
+ right: (2, 2)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- con_07_una_huella_de_otro_heroe_exige_envio_entero stdout ----
+
+thread 'con_07_una_huella_de_otro_heroe_exige_envio_entero' (9880) panicked at crates\contrato\tests\auditoria.rs:106:5:
+assertion `left == right` failed
+  left: Nada
+ right: Entera
+
+---- con_08_sin_base_no_se_aplica_un_parcial stdout ----
+
+thread 'con_08_sin_base_no_se_aplica_un_parcial' (21868) panicked at crates\contrato\src\niebla.rs:50:30:
+una niebla parcial llega sobre la que el cliente ya tiene
+
+---- con_08_un_tramo_invalido_no_deja_la_niebla_a_medias stdout ----
+
+thread 'con_08_un_tramo_invalido_no_deja_la_niebla_a_medias' (12432) panicked at crates\contrato\src\niebla.rs:53:20:
+range end index 9 out of range for slice of length 8
+
+thread 'con_08_un_tramo_invalido_no_deja_la_niebla_a_medias' (12432) panicked at crates\contrato\tests\auditoria.rs:165:5:
+assertion `left == right` failed
+  left: (false, false)
+ right: (true, true)
+
+---- con_09_la_niebla_parcial_no_debe_pesar_mas_que_la_entera stdout ----
+
+thread 'con_09_la_niebla_parcial_no_debe_pesar_mas_que_la_entera' (22092) panicked at crates\contrato\tests\auditoria.rs:249:5:
+envío 318 bytes, entera 312 bytes
+
+
+failures:
+    con_03_repetir_un_campo_en_la_delta_no_borra_el_valor_recibido
+    con_07_una_huella_de_otro_heroe_exige_envio_entero
+    con_08_sin_base_no_se_aplica_un_parcial
+    con_08_un_tramo_invalido_no_deja_la_niebla_a_medias
+    con_09_la_niebla_parcial_no_debe_pesar_mas_que_la_entera
+
+test result: FAILED. 7 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+running 6 tests
+test dorados ... ok
+test la_cronica_por_paginas ... ok
+test los_dorados_de_4h_dicen_lo_que_deben ... ok
+test los_dorados_de_5h_dicen_lo_que_deben ... ok
+test los_dorados_de_6f_dicen_lo_que_deben ... ok
+test los_dorados_de_6g_dicen_lo_que_deben ... ok
+
+successes:
+
+successes:
+    dorados
+    la_cronica_por_paginas
+    los_dorados_de_4h_dicen_lo_que_deben
+    los_dorados_de_5h_dicen_lo_que_deben
+    los_dorados_de_6f_dicen_lo_que_deben
+    los_dorados_de_6g_dicen_lo_que_deben
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+running 0 tests
+
+successes:
+
+successes:
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

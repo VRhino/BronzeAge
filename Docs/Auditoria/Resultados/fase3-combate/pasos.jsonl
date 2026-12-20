@@ -1,0 +1,12 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","combate","--no-fail-fast"],"t":1797723406418,"ms":5951,"status":0}
+{"id":"controles","args":["test","--locked","--profile","suite","-p","nucleo","--test","batallas","--test","batalla_unity","--test","combate","--test","sequito_batalla","--no-fail-fast"],"t":1797723412438,"ms":30222,"status":101}
+{"id":"mer1","args":["test","--locked","--profile","suite","-p","mercenarios","--test","auditoria","mer_01"],"t":1797723459150,"ms":1157,"status":101}
+{"id":"mer7","args":["test","--locked","--profile","suite","-p","nucleo","--lib","mer_07"],"t":1797723460383,"ms":67723,"status":101}
+{"id":"mer1_release","args":["test","--locked","--release","-p","mercenarios","--test","auditoria","mer_01"],"t":1797723528170,"ms":1348,"status":101}
+{"id":"sondeo","args":["test","--locked","--profile","suite","-p","nucleo","--test","batallas","bat_","--","--show-output"],"t":1797723516301,"ms":136553,"status":101}
+{"id":"final","args":["test","--locked","--profile","suite","-p","combate","--no-fail-fast"],"t":1797723582423,"ms":76692,"status":101}
+{"id":"mer7_release","args":["test","--locked","--release","-p","nucleo","--lib","mer_07"],"t":1797723529596,"ms":153889,"status":101}
+{"id":"final_release","args":["test","--locked","--release","-p","combate","--no-fail-fast"],"t":1797723659215,"ms":37909,"status":101}
+{"id":"nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","batallas","--test","batalla_unity","--test","combate","--test","sequito_batalla","--no-fail-fast"],"t":1797723602862,"ms":101878,"status":101}
+{"id":"lanzador","args":["test","--locked","--profile","suite","-p","lanzador","--no-fail-fast"],"t":1797723664210,"ms":135520,"status":0}
+{"id":"nucleo_release","args":["test","--locked","--release","-p","nucleo","--test","batallas","--test","batalla_unity","--test","combate","--test","sequito_batalla","--no-fail-fast"],"t":1797723704825,"ms":211223,"status":101}
