@@ -570,3 +570,98 @@ async fn un_cliente_http_que_no_lee_pierde_la_conexion_por_el_tiempo_de_escritur
     assert!(leido < grande.len(), "no se pudo entregar el cuerpo entero: {leido} bytes");
     assert_eq!(Arc::strong_count(&grande), 1 + 1, "el servidor soltó su referencia al cuerpo (solo quedan la prueba y el Http)");
 }
+
+async fn sesion_con_cola(config: Config) -> (Servidor, ClientePrueba, tokio::sync::mpsc::Receiver<servidor::ComandoSesion>, tokio::sync::mpsc::Sender<servidor::Difusion>) {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let srv = servir(listener, tx, AutenticadorDePrueba, RelojCompartido::nuevo(0), config).await;
+    let mut c = ClientePrueba::conectar(srv.direccion).await;
+    c.enviar(mc::Cuerpo::Hola(hola("ok:ana", TipoCliente::ClienteUnity))).await;
+    let Some(servidor::ComandoSesion::Conecta { respuesta, difusion, .. }) = rx.recv().await else { panic!() };
+    respuesta.send(Ok(Default::default())).unwrap();
+    assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Bienvenida(_))));
+    (srv, c, rx, difusion)
+}
+
+#[tokio::test]
+async fn srv_01_si_el_emisor_pierde_la_cronica_el_hueco_sigue_ocupado() {
+    let cfg = Config { max_ordenes_pendientes: 1, capacidad_difusion: 1, ..Config::default() };
+    let (srv, mut c, mut rx, tx) = sesion_con_cola(cfg).await;
+    c.enviar(mc::Cuerpo::PedirCronica(contrato::v1::PedirCronica { peticion_id: "c".into(), ..Default::default() })).await;
+    assert!(matches!(rx.recv().await, Some(servidor::ComandoSesion::Cronica { .. })));
+    // Simular el intento de entrega de la página mientras el canal está lleno.
+    let reserva = tx.reserve().await.unwrap();
+    assert!(matches!(tx.try_send(servidor::Difusion::Cronica(Default::default())), Err(tokio::sync::mpsc::error::TrySendError::Full(_))));
+    drop(reserva);
+    for id in ["primera", "segunda"] {
+        c.ping(1).await;
+        assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Pong(_))));
+        c.orden(id).await;
+        assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Error(e)) if !e.fatal && e.codigo == "demasiadas_ordenes"));
+    }
+    // Control causal: solo entregar la página pendiente libera el cupo.
+    tx.send(servidor::Difusion::Cronica(contrato::v1::Cronica { peticion_id: "c".into(), ..Default::default() })).await.unwrap();
+    assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Cronica(_))));
+    c.orden("tercera").await;
+    let recibida = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap();
+    assert!(matches!(recibida, Some(servidor::ComandoSesion::Orden { orden, .. }) if orden.peticion_id == "tercera"));
+    drop(rx);
+    srv.detener().await;
+
+}
+
+#[tokio::test]
+async fn srv_03_la_cola_llena_del_nucleo_no_debe_bloquear_el_ping() {
+    let (srv, mut c, rx, _tx) = sesion_con_cola(Config::default()).await;
+    c.orden("primera").await;
+    c.orden("segunda").await;
+    c.ping(77).await;
+    let respuesta = tokio::time::timeout(Duration::from_secs(1), c.recibir()).await;
+    assert_eq!(rx.len(), 1);
+    drop(rx);
+    srv.detener().await;
+    assert!(respuesta.is_ok(), "sin respuesta al ping ni cierre durante un segundo");
+}
+
+#[tokio::test]
+async fn srv_08_un_texto_libre_no_es_una_referencia_al_heroe() {
+    let cfg = Config::default();
+    cfg.nombres.poner(42, "Dora");
+    let (srv, mut c, rx, tx) = sesion_con_cola(cfg).await;
+    let aviso = contrato::v1::Aviso { mensaje: "Texto de ejemplo heroe-42.".into(), ..Default::default() };
+    tx.send(servidor::Difusion::Aviso(aviso)).await.unwrap();
+    let m = c.esperar().await;
+    assert!(matches!(m.cuerpo, Some(ms::Cuerpo::Aviso(_))));
+    drop(rx);
+    srv.detener().await;
+    assert!(m.nombres_heroes.is_empty(), "{:?}", m.nombres_heroes);
+}
+
+#[tokio::test]
+async fn srv_04_el_relevo_no_adelanta_la_desconexion_aunque_la_bienvenida_tarde() {
+    use servidor::ComandoSesion;
+    let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cfg = Config { timeout_hola: Duration::from_secs(12), ..Config::default() };
+    let srv = servir(listener, tx, AutenticadorDePrueba, RelojCompartido::nuevo(0), cfg).await;
+    let mut primera = ClientePrueba::conectar(srv.direccion).await;
+    let saludo = || mc::Cuerpo::Hola(hola("ok:ana", TipoCliente::ClienteUnity));
+    primera.enviar(saludo()).await;
+    let Some(ComandoSesion::Conecta { sesion: id, respuesta, difusion, .. }) = rx.recv().await else { panic!() };
+    let mut segunda = ClientePrueba::conectar(srv.direccion).await;
+    segunda.enviar(saludo()).await;
+    // El núcleo aún tiene pendiente la primera bienvenida al vencer los cinco segundos del relevo.
+    let siguiente = tokio::time::timeout(Duration::from_secs(6), rx.recv()).await;
+    let adelantada = matches!(siguiente, Ok(Some(ComandoSesion::Conecta { .. })));
+    if let Ok(Some(ComandoSesion::Desconecta { sesion, .. })) = siguiente {
+        assert_eq!(sesion, id);
+    }
+    drop(respuesta);
+    drop(difusion);
+    drop(rx);
+    drop(primera);
+    drop(segunda);
+    drop(siguiente);
+    srv.detener().await;
+    assert!(!adelantada, "el núcleo recibió la segunda conexión antes de la baja de la primera");
+}
