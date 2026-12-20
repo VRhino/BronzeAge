@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**19 de diciembre de 2026 · Revisión 29 · Responsable de decisiones de diseño: Víctor**
+**20 de diciembre de 2026 · Revisión 30 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 3 en auditoria/pruebas. SRV-R2 y LAN-R1 registradas. Ver [decisiones](Decisiones.md) y [original](Plan_de_Pruebas_Original.md). Pendientes LOCAL-02, experiencia comercial y exploración en saltos de Visión. Siguiente bloque servicio, SVC-01 a SVC-10.
+- **Punto de reanudación.** Fase 3 en auditoria/pruebas. LAN-R2 y SVC-R1 registradas. Ver [decisiones](Decisiones.md) y [original](Plan_de_Pruebas_Original.md). Pendientes LOCAL-02, experiencia comercial y exploración en saltos de Visión. Siguiente bloque núcleo, NUC-01 a NUC-49.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Inspección y documentación. Conservar producción y las pruebas originales hasta medirlas. Después, preparar primero los cambios de pruebas. Toda modificación de producción queda detrás de la revisión de la batería ampliada y su línea base.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -62,8 +62,8 @@ Orden propuesto para la fase 3. Empezar por los controles del lanzador QA-01 a Q
 | 20 | contrato | CON-01 a CON-18 | Versiones y acuses con servidor | Primera pasada | CON-R2 · recomendaciones aprobadas |
 | 21 | acceso | ACC-01 a ACC-10 | Errores de lectura y compactación con servicio | Primera pasada | ACC-R2 · recomendaciones aprobadas |
 | 22 | servidor | SRV-01 a SRV-12 | Reconexión y saturación con núcleo | Primera pasada | SRV-R2 |
-| 23 | lanzador | LAN-01 a LAN-12 | Reenvío y aplicación única con combate | Primera pasada | LAN-R1 |
-| 24 | servicio | SVC-01 a SVC-10 | Restauración completa y fallos de cierre con persistencia | Pendiente | — |
+| 23 | lanzador | LAN-01 a LAN-12 | Reenvío y aplicación única con combate | Primera pasada | LAN-R2 |
+| 24 | servicio | SVC-01 a SVC-10 | Restauración completa y fallos de cierre con persistencia | Primera pasada | SVC-R1 |
 | 25 | nucleo | NUC-01 a NUC-49 | Cerrar cruces pendientes y verificar determinismo global | Pendiente | — |
 
 ### Una pasada por crate
@@ -669,7 +669,35 @@ Las ocho pruebas nuevas reproducen el comportamiento actual. Al corregir cada ca
 | LAN-11 | Inspección de main.rs. split_whitespace divide también espacios dentro de comillas en LANZADOR_ARGUMENTOS. | Admitir argumentos estructurados preservando la configuración actual. |
 | LAN-12 | Al repetir b con revisión inferior detrás de c, c toma el puerto y b retrocede de revisión. remove(0) desplaza el vector. Sin medir coste. | Mantener posición y última revisión. Priorizar corrección de orden sobre rendimiento. |
 
-Siguiente bloque servicio, SVC-01 a SVC-10.
+### Fase 3 · LAN-R2 · Continuidad aprobada
+
+[Acuerdo completo](Decisiones.md) en e80ba62f. Resolución numérica al 5 % y 25 %. En modo táctico con humanos, servidores redundantes y reinicio desde el ticket original al perder un nodo (opción A). Si están ocupados se espera turno. Si todos caen se detiene el mundo, se guarda, se avisa, se desconecta y se cierra la partida. No resolver automáticamente con números. Pendiente implementar y probar el ciclo completo.
+
+### Fase 3 · SVC-R1 · Servicio
+
+Pruebas en 5a223f60. [Resultados por prueba](Resultados/fase3-servicio/resultados.csv) · [Comandos y estados](Resultados/fase3-servicio/pasos.jsonl). Ejecución en Windows con artefacto real disponible para SVC-02 y SVC-04. Las dos pruebas que lo requieren salen sin ejecutar sus comprobaciones si falta. Los datos de partida usados son temporales.
+
+| Perfil | Antes | Ampliada | Fallos |
+|---|---|---|---|
+| suite | 6 de 9 pasan | 15 de 18 pasan | 2 PER-01 y 1 ACC-01 |
+| release | 6 de 9 pasan | 15 de 18 pasan | 2 PER-01 y 1 ACC-01 |
+
+Las cuatro ejecuciones de servicio devolvieron 101. Los mismos tres fallos previos siguen abiertos. Con historial incompleto, tanto núcleo como servicio aceptan órdenes. Si sesiones.jsonl está bloqueado para lectura, el arranque incumple el criterio de preservación. Las nueve pruebas nuevas describen defectos actuales. Al corregirlos, invertir expectativas. Sin cambios de producción.
+
+| Caso | Resultado observado | Recomendación pendiente |
+|---|---|---|
+| SVC-01 | Respaldo administrativo restaurado en carpeta vacía con arranque sintético idéntico. Recupera cuenta y sesión administrativa, pero falta partida.id y la identidad cambia a hash-de-prueba:42. El manifiesto omite el modo. El núcleo ya lo serializa y comprueba al leer la foto (estado.rs). | Incluir identidad y configuración necesaria sin secretos, referenciar artefactos por hash y verificar el modo y los tickets antes de aceptar clientes. |
+| SVC-02 | Un directorio con nombre de segmento impide compactar. Servicio::parar devuelve el núcleo y el ejecutable real registra error al apagar pero sale con código 0. La prueba no acredita pérdida de la última foto. | Propagar el error al operador con salida fallida. Distinguir fallo de guardado de fallo de limpieza y validar el estado antes de reabrir. |
+| SVC-03 | Núcleo simulado y acceso real. Una cuenta creada después del corte simulado del mundo aparece en el respaldo. | Coordinar un único corte para mundo, acceso e identidad. Publicar solo tras validar todas las partes. |
+| SVC-04 | Con mundo real, una carpeta en la ruta del relieve se trata como ausencia. Un archivo leído con bytes inválidos sí devuelve error. | Distinguir ausencia opcional y error de lectura. Avisar de degradación. |
+| SVC-05 | Cambiar distancia_nodo en una unidad interna conserva JSON y versión idénticos. | Exportar la regla efectiva e incluirla en la versión. |
+| SVC-06 | Entre dos mundos se escoge el primero alfabético. La ruta explícita respeta la selección. | Ante ambigüedad exigir archivo concreto o hash de la partida. |
+| SVC-07 | La consulta sigue pendiente a los 50 ms y termina al cerrar el canal. La inspección confirma que el método no fija plazo propio. | Acotar envío y respuesta. Ante respaldo en curso informar de su estado para evitar duplicados. |
+| SVC-08 | Inspección en lib.rs. Chat de 200 caracteres, 0,5 mensajes/s con ráfaga 5 y región 0,2/s con ráfaga 1. Órdenes 2/s con ráfaga 20. Pasaron dos controles de ritmo del servidor en suite, sin verificar esos valores de arranque de extremo a extremo. | Conservar valores actuales y centralizar su definición. |
+| SVC-09 | Al añadir un manifiesto truncado junto a otro válido, el listado responde 200 y solo muestra el válido. | Mostrar respaldo dañado sin ofrecerlo para restauración. |
+| SVC-10 | Bloques duplicados conservan el último valor. JSON malformado provoca pánico capturado en prueba. | Rechazar duplicados y formatos inválidos con documento y bloque identificados. |
+
+Siguiente bloque núcleo, NUC-01 a NUC-49.
 
 ### Registro vivo de casos y decisiones
 

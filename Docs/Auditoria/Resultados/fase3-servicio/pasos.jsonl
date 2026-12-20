@@ -1,0 +1,5 @@
+{"id":"original","args":["test","--locked","--profile","suite","-p","servicio","--no-fail-fast"],"t":1797761915169,"ms":85490,"status":101}
+{"id":"ritmo","args":["test","--locked","--profile","suite","-p","servidor","--test","chat","--test","sesion","ritmo_"],"t":1797762122263,"ms":1422,"status":0}
+{"id":"original_release","args":["test","--locked","--release","-p","servicio","--no-fail-fast"],"t":1797762000741,"ms":148783,"status":101}
+{"id":"ampliada","args":["test","--locked","--profile","suite","-p","servicio","--no-fail-fast"],"t":1797762160923,"ms":13038,"status":101}
+{"id":"ampliada_release","args":["test","--locked","--release","-p","servicio","--no-fail-fast"],"t":1797762183867,"ms":42882,"status":101}
