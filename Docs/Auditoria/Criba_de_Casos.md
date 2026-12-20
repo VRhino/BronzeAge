@@ -326,6 +326,25 @@ Estas no son arreglos. Cuando se implementen cambian lo que hace el juego y arra
 
 Sin contestar todavía: LOCAL-02 (carga residual), LOCAL-03 (excedente al bajar capacidad), salto de exploración en visión, experiencia comercial, OBJ-06 con facción sin plazas y LAN-09.
 
+## Reglas de la casa para las fases 5 a 7
+
+El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `CLAUDE.md` de la raíz; aquí va lo que afecta a esta auditoría.
+
+| Regla | Cómo se aplica aquí |
+|---|---|
+| **Ponytail en nivel full, siempre** | Todo cambio de código sigue `.claude/skills/ponytail/SKILL.md`: el cambio más pequeño que resuelve el caso. Es el motivo de la marca «Extremo»: no se añade código defensivo para lo que no puede pasar. |
+| **`/ponytail-review` antes de cada PR** | Cada tanda de correcciones de la fase 5 la pasa antes de abrir su PR. |
+| **Cambios quirúrgicos** | Cada línea cambiada sale del caso que se arregla. No se retoca código, comentarios ni formato de al lado. La limpieza de comentarios es la fase 6, en commits aparte. |
+| **Criterio de éxito comprobable** | Ya lo cumple el plan: la prueba roja del caso es el criterio, y pasa a verde sin tocar su expectativa. |
+| **Versión por crate, en el mismo commit** | Arreglo sin cambio de comportamiento sube el tercer número; cambio de regla, de contrato o de comportamiento sube el segundo. Un cambio de `proto/` sube `contrato`. Solo pruebas o comentarios no suben nada (por eso la fase 3 no ha subido ninguna). Una vez por tanda. |
+| **Mechanics y canon contra el código** | Todo caso marcado «Regla», y todo arreglo que cambie lo que hace el juego, lleva su ronda final de `Docs/Mechanics` y `Docs/Game` en el mismo PR. Si se contradicen, gana Mechanics y se corrige el canon. En PR grandes, además, la revisión exhaustiva de documentación. |
+| **Decisiones en documentación, no en código** | Antes de borrar en la fase 6 un comentario que guarda una decisión, la decisión pasa a Mechanics o a `Decisiones.md`. Los `shortcut:` son la única justificación que se queda en el código. |
+| **Atajos marcados** | Un arreglo con un límite conocido lleva `shortcut: <el límite>, <cuándo mejorarlo>`. |
+| **Código muerto: tolerancia cero** | Lo que un arreglo deja huérfano se borra en el mismo cambio, tras comprobar que nadie lo usa. Incluye las pruebas rojas de los extremos que se decida no arreglar. |
+| **Suite completa con `node scripts/suite.mjs`** | Nunca `cargo test --workspace`. Con el mundo acordado. Para un crate o una prueba, `cargo test -p` como hace el plan. La congelación de la fase 4 y el cierre de la fase 7 se miden con la suite. |
+| **Formato de foto y partida nueva** | Si un arreglo cambia lo que se guarda (PER, COL, NUC-02), sube el formato BAN y se avisa de que pide partida nueva. |
+| **Otros clientes** | Un cambio de contrato o de regla visible se avisa para el cliente TS, Conquest y BotsBrain; no se dan por adaptados. |
+
 ## Sin pasada todavía
 
 Servicio (SVC-01 a 10) y núcleo (NUC-01 a 49) solo tienen la línea del inventario histórico, sin prueba. No se clasifican aquí. Como orientación para cuando toque: por su descripción, NUC-03 a NUC-10, SVC-01 y SVC-02 apuntan a «Partida» (respaldo, apagado, repartidor saturado), y NUC-11 a 14, 37 a 41 y 47 a «Sin fallo» (estructura y redacción).
