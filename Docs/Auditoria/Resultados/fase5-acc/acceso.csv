@@ -1,0 +1,6 @@
+﻿crate;binario;prueba;6e463d18;72a5bf1a
+acceso;acceso;acc_01_sesiones_sin_cuentas_no_son_un_alta_nueva;FAILED;ok
+acceso;acceso;acc_01_un_archivo_ilegible_no_se_confunde_con_un_primer_arranque;FAILED;ok
+acceso;acceso;acc_01_una_linea_completa_invalida_detiene_la_compactacion;ok;ok
+acceso;acceso;acc_01_validar_ambos_antes_de_recortar_una_cola;FAILED;ok
+servicio;servicio;acc_01_el_servicio_no_arranca_ni_reemplaza_sesiones_si_no_puede_leerlas;FAILED;ok

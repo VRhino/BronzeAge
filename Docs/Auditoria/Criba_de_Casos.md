@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R37, LAN-R2, SVC-R1 y NUC-R2.**
+**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R38, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -83,8 +83,8 @@ Son herramientas de medición, no el juego. «Partida» aquí significa «pasa a
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| PER-01, PER-02 | Partida | Una foto dañada y un hueco en el registro pasan con un disco que falla o un corte. R37 · [PR #116](https://github.com/VRhino/BronzeAge/pull/116) permite solo consulta si falta historia y queda un estado recuperable. |
-| PER-03 | Partida | R37 · [PR #116](https://github.com/VRhino/BronzeAge/pull/116) bloquea sin recortar ni renombrar segmentos. |
+| PER-01, PER-02 | Partida | Una foto dañada y un hueco en el registro pasan con un disco que falla o un corte. R38 · Fusionado en [PR #116](https://github.com/VRhino/BronzeAge/pull/116) permite solo consulta si falta historia y queda un estado recuperable. |
+| PER-03 | Partida | R38 · Fusionado en [PR #116](https://github.com/VRhino/BronzeAge/pull/116) bloquea sin recortar ni renombrar segmentos. |
 | PER-04, PER-05 | Partida | Error de lectura tratado como corrupción y lote reintentado que duplica (A,A,B): pasan con fallos de disco reales. |
 | PER-11, PER-12 | Partida | Una foto rota desplaza a una válida de la retención; al abrir se borra un `.tmp` ajeno. |
 | PER-13 | Partida | Falta sincronizar el directorio; el daño solo se vería en un apagón. Sin demostrar. |
@@ -278,7 +278,7 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| ACC-01 | Partida | Si no se puede leer el fichero de sesiones o de cuentas (permisos, antivirus, disco), el servidor arranca como instalación nueva y lo pisa. |
+| ACC-01 | Partida | R38 · [PR #117](https://github.com/VRhino/BronzeAge/pull/117) bloquea ante errores de lectura antes de recortar o compactar. Verificado en Windows. Linux pendiente. |
 | ACC-04 | Partida | El contador de fallos se reinicia o no según el tamaño del mapa (4096). |
 | ACC-06 | Partida | Un registro dañado cuenta como contraseña mala del usuario. |
 | ACC-07 | Partida | Un token cerrado sigue mandando órdenes por el canal ya abierto. Decisión aprobada: cerrar sus conexiones. |

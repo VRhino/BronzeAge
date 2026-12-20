@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**20 de diciembre de 2026 · Revisión 37 · Responsable de decisiones de diseño: Víctor**
+**20 de diciembre de 2026 · Revisión 38 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 en [PR #116](https://github.com/VRhino/BronzeAge/pull/116), pendiente de revisión independiente. Próximo bloque previsto ACC-01. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
+- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 en [PR #117](https://github.com/VRhino/BronzeAge/pull/117), pendiente de Linux y revisión. Siguiente bloque previsto NUC-01 a 04 y SVC-01 a 04. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Entregar cada bloque en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -28,7 +28,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 2 | Línea base original con entorno, nombres, estados y registros archivados | Completada en c3332d6a |
 | 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
-| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA fusionado y PER-01 a 03 en revisión R37 |
+| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA y PER-01 a 03 fusionados, ACC-01 en revisión R38 |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
 
@@ -719,6 +719,16 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+### R38 · Cierre de PER-01 a 03 y arranque de acceso
+
+[PR #116](https://github.com/VRhino/BronzeAge/pull/116) integrado en `6e463d18`. La [corrección final](https://github.com/VRhino/BronzeAge/commit/ee23c437) sustituyó la recuperación sobre un almacén abierto por `Almacen::abrir_y_recuperar`. El modo queda fijado al abrir. Ya no se necesita comunicar un bloqueo posterior a escritores entregados. Para volver a evaluar el disco se cierra y se vuelve a abrir. Los consumidores del repo están adaptados. El administrador puede consultar `solo_consulta` en `GET /v1/admin/partida`. La [guía de recuperación](https://github.com/VRhino/BronzeAge/blob/6e463d18/Docs/Arquitectura/13_Mundo_Reactivo_Rust.md) explica la intervención manual. El motor mantiene el bloqueo ante una entrada dañada o incompleta.
+
+**ACC-01.** [PR #117](https://github.com/VRhino/BronzeAge/pull/117) desde `fase5/acceso` en `72a5bf1a`. Acceso 0.5.0. Validar las líneas completas de ambos archivos antes de recortar cuentas o compactar sesiones. Se permite una carpeta nueva. Si hay sesiones y ninguna cuenta recuperable se bloquea el arranque. Un error de lectura señala el archivo. Con los permisos restaurados, el token previo sigue funcionando. La modificación se limita a los archivos de acceso. El servicio abre el mundo antes de abrir acceso.
+
+- Windows 11. En la base de este PR, 4 de 5 controles fallaron. Pasaba la detección de una línea completa inválida. Fallaban las lecturas denegadas tanto en acceso como en servicio, la protección de una cola incompleta si el otro archivo era inválido y la ausencia de cuentas con sesiones previas. En la entrega pasan los cinco. [Evidencia nominal](Resultados/fase5-acc/acceso.csv).
+- `node scripts/suite.mjs` en Windows 11 con el mundo acordado de semilla 42. Los 157 binarios suman 3.055 aprobadas, 0 fallidas y 18 ignoradas. Frente a la ejecución previa de persistencia, las 3.068 pruebas existentes conservaron nombre y estado y se añadieron los cinco controles de ACC-01. En la ejecución de `cargo test --locked --profile suite -p acceso -p servicio -p persistencia --no-fail-fast` pasaron 51 y se ignoraron dos mediciones, incluidas las comprobaciones del PR #116 entre las aprobadas.
+- Linux pendiente de comprobación en la revisión independiente. Las dos pruebas de permisos requieren un usuario sin privilegios que reciba `PermissionDenied` al abrir un archivo temporal con modo 0200. Comando para repetirlas junto a los controles multiplataforma, `cargo test --locked --profile suite -p acceso --test acceso -p servicio --test servicio --no-fail-fast -- acc_01`. El equipo local carece de WSL, Docker y destino Rust Linux. No se ha modificado el entorno del usuario.
 
 ### R37 · Fase 5 · Fusión de QA y recuperación PER-01 a PER-03
 
