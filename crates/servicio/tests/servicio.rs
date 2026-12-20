@@ -492,3 +492,31 @@ async fn per_03_el_servicio_no_abre_acceso_si_el_registro_esta_danado() {
     assert!(!datos.path().join("acceso").exists());
     assert!(antes == archivos_mundo(&mundo));
 }
+
+#[cfg(any(windows, target_os = "linux"))]
+#[path = "../../acceso/tests/comun/mod.rs"]
+mod permisos;
+
+#[cfg(any(windows, target_os = "linux"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn acc_01_el_servicio_no_arranca_ni_reemplaza_sesiones_si_no_puede_leerlas() {
+    let datos = tempfile::tempdir().unwrap();
+    let iniciar = || servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso());
+    let (s, _) = iniciar().await.unwrap();
+    let token = token_de_bot(s.direccion, "bot-1", true).await;
+    drop(s.parar().await);
+    let acceso = datos.path().join("acceso");
+    for archivo in ["sesiones.jsonl", "cuentas.jsonl"] {
+        let antes = archivos_mundo(&acceso);
+        let ruta = acceso.join(archivo);
+        let liberar = permisos::impedir_lectura(&ruta);
+        let arranque = iniciar().await;
+        liberar();
+        let Err(error) = arranque else { panic!("servicio iniciado sin leer {archivo}") };
+        assert!(error.to_string().contains(archivo));
+        assert!(antes == archivos_mundo(&acceso));
+        let (s, _) = iniciar().await.unwrap();
+        bienvenida(s.direccion, &token).await;
+        s.parar().await;
+    }
+}

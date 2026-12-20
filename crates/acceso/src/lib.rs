@@ -292,27 +292,34 @@ fn iguales(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |dif, (x, y)| dif | (x ^ y)) == 0
 }
 
-fn leer_lineas<T: for<'de> Deserialize<'de>>(f: &Path) -> io::Result<Vec<T>> {
-    let Ok(abierto) = File::open(f) else { return Ok(Vec::new()) };
-    let mut fuera = Vec::new();
-    for linea in BufReader::new(abierto).lines() {
-        let linea = linea?;
-        if linea.trim().is_empty() {
-            continue;
+/// Valida las líneas completas y devuelve el inicio de la cola incompleta sin tocar el archivo.
+fn leer_lineas<T: for<'de> Deserialize<'de>>(f: &Path) -> io::Result<(Vec<T>, Option<u64>)> {
+    let error = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", f.display()));
+    let archivo = match File::open(f) {
+        Ok(a) => a,
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !f.is_symlink() => return Ok((Vec::new(), None)),
+        Err(e) => return Err(error(e)),
+    };
+    let mut lector = BufReader::new(archivo);
+    let mut filas = Vec::new();
+    let mut linea = Vec::new();
+    let mut inicio = 0;
+    loop {
+        linea.clear();
+        let n = lector.read_until(b'\n', &mut linea).map_err(error)?;
+        if n == 0 {
+            return Ok((filas, None));
         }
-        fuera.push(serde_json::from_str(&linea).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", f.display())))?);
+        if linea.last() != Some(&b'\n') {
+            return Ok((filas, Some(inicio)));
+        }
+        let invalido = || io::Error::new(io::ErrorKind::InvalidData, format!("{}: registro inválido en el byte {inicio}", f.display()));
+        let texto = std::str::from_utf8(&linea).map_err(|_| invalido())?;
+        if !texto.trim().is_empty() {
+            filas.push(serde_json::from_str(texto).map_err(|_| invalido())?);
+        }
+        inicio += n as u64;
     }
-    Ok(fuera)
-}
-
-/// Quita una última línea sin terminar (el proceso murió escribiéndola), para que la siguiente no se pegue a ella.
-fn recortar_cola(f: &Path) -> io::Result<()> {
-    let Ok(bytes) = fs::read(f) else { return Ok(()) };
-    if bytes.last().is_some_and(|&b| b != b'\n') {
-        let largo = bytes.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
-        OpenOptions::new().write(true).open(f)?.set_len(largo as u64)?;
-    }
-    Ok(())
 }
 
 fn anadir<T: Serialize>(f: &mut File, v: &T) -> io::Result<()> {
@@ -335,15 +342,22 @@ impl Acceso {
     pub fn abrir(dir: &Path, config: Config) -> io::Result<Self> {
         fs::create_dir_all(dir)?;
         let (fc, fs_) = (dir.join("cuentas.jsonl"), dir.join("sesiones.jsonl"));
-        recortar_cola(&fc)?;
-        recortar_cola(&fs_)?;
+        let (cuentas, corte) = leer_lineas::<Cuenta>(&fc)?;
+        let (sesiones, cola_sesion) = leer_lineas::<SesionGuardada>(&fs_)?;
+        if cuentas.is_empty() && (!sesiones.is_empty() || cola_sesion.is_some()) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{}: hay sesiones pero no hay cuentas", fc.display())));
+        }
+        // Solo tras validar ambos archivos. Las sesiones ya se reescriben enteras al compactar.
+        if let Some(largo) = corte {
+            OpenOptions::new().write(true).open(&fc)?.set_len(largo)?;
+        }
         let mut e = Estado { codigo_registro: config.codigo_registro.clone(), ..Estado::default() };
-        for c in leer_lineas::<Cuenta>(&fc)? {
+        for c in cuentas {
             e.insertar(c);
         }
         e.preparar_codigo_admin();
         let ahora = ahora_ms();
-        for s in leer_lineas::<SesionGuardada>(&fs_)? {
+        for s in sesiones {
             // La última línea de un token manda: una caducada (o la de un cierre de sesión, con `expira_ms: 0`) quita la anterior.
             if s.expira_ms > ahora && e.cuentas.contains_key(&s.cuenta) {
                 e.sesiones.insert(s.token_sha256.clone(), s);
