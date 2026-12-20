@@ -349,6 +349,38 @@ El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `
 | **Formato de foto y partida nueva** | Si un arreglo cambia lo que se guarda (PER, COL, NUC-02), sube el formato BAN y se avisa de que pide partida nueva. |
 | **Otros clientes** | Un cambio de contrato o de regla visible se avisa para el cliente TS, Conquest y BotsBrain; no se dan por adaptados. |
 
+## Propuestas de la revisión del 20 de diciembre antes de la fase 5
+
+Salen de revisar la rama en `47bda32e` (R35), con el motor aún sin tocar. Víctor decidió el modo de entrega; el resto son propuestas para que las confirme.
+
+**Entrega, decidido por Víctor.** Un PR por crate hacia main. Si arreglar un crate obliga a tocar otro, el PR lo incluye y lo dice en su descripción. Cada PR lo revisa la sesión de la nube con `/ponytail-review` y las [reglas de la casa](#reglas-de-la-casa-para-las-fases-5-a-7) antes de completarse.
+
+Qué debe traer cada PR para pasar esa revisión:
+
+| Punto | Qué se comprueba |
+|---|---|
+| Alcance | Solo los casos del crate marcados «Partida» o «Regla» aprobada. Ningún extremo arreglado sin decisión. Ninguna línea ajena al caso. |
+| Pruebas | Las rojas del bloque pasan a verde sin cambiar su expectativa. Las verdes que fijaban el defecto se invierten, y se comprueba que la invertida falla sin el arreglo. Las pruebas rojas de extremos que no se arreglan se borran en este PR. |
+| Estado de la suite | `node scripts/suite.mjs` con el mundo acordado. Frente a la lista congelada de la fase 4 solo cambian de estado las pruebas del bloque. La descripción del PR da el recuento antes y después. |
+| Versión | El crate tocado sube en el mismo commit: tercer número para un arreglo, segundo para cambio de regla o de comportamiento. `contrato` si cambia `proto/`. |
+| Documentación | Mechanics y canon al día en el mismo PR para todo lo que cambie lo que hace el juego. |
+| Main | La rama del PR lleva main fusionado. Main ya va tres commits de documentación por delante. |
+| Evidencias | Los registros de `Resultados/` no entran en main; se quedan en la rama de auditoría. |
+
+**1. Tres acuerdos son funciones nuevas, no arreglos.** Propuesta: sacarlos de la fase 5 y pasarlos a `Docs/Disenos_Por_Implementar` con su entrada, como todo lo nuevo.
+
+| Acuerdo | Por qué es función nueva |
+|---|---|
+| LAN-R2 | Varios servidores de batalla, reparto de carga, reinicio de la batalla en otro servidor y parada del mundo si caen todos. Hoy hay un solo servidor de batallas. Los arreglos LAN-01 a LAN-06 sí son de la fase 5. |
+| Orden Desechar | Orden nueva, con contrato nuevo y trabajo en cliente, Conquest y bots. COM-01, 02 y 07 se pueden arreglar sin ella: basta excluir del reparto la caravana cargada y dejar el sobrante a bordo. |
+| Relieve obligatorio (SVC-04, punto 7) | Guardar con qué relieve nació la partida y exigirlo es dato nuevo en la partida. El arreglo de la fase 5 es no confundir «no se pudo leer» con «no hay». |
+
+**2. ACC-01 solo está probado en Windows.** Sus dos pruebas llevan `#[cfg(windows)]` y el servidor corre en Linux, donde hoy no comprueban nada. Propuesta: añadir la misma prueba para Linux (fichero sin permiso de lectura) antes de arreglarlo, y que el arreglo pase en los dos.
+
+**3. Una sola subida del formato de foto.** La identidad de partida (NUC-01, NUC-02), y si se aprueban el modo de batalla y el relieve, cambian lo que se guarda. Propuesta: juntarlos en un único PR con una sola subida de formato, para pedir partida nueva una vez.
+
+**4. Las reglas de la casa, en el plan vivo.** El «Alcance autorizado» de `Plan_de_Pruebas.md` no las nombra y es lo que se lee al retomar. Propuesta: enlazar desde ahí el apartado de reglas de esta criba.
+
 ## Servicio · SVC-R1
 
 [Pruebas y alcance](Plan_de_Pruebas.md) · [Resultados](Resultados/fase3-servicio/resultados.csv). Las pruebas de caracterización verdes describen el defecto. Para corregirlo, añadir primero la expectativa deseada y comprobar que falla en la versión anterior.
