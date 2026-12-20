@@ -115,7 +115,7 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
     c.enviar(mc::Cuerpo::Hola(hola("ok:bot-1", TipoCliente::ClienteBot))).await;
     let Some(ms::Cuerpo::Error(e)) = c.esperar().await.cuerpo else { panic!("se esperaba el error") };
     assert_eq!(e.codigo, "token_invalido");
-    let n = s.parar().await;
+    let n = s.parar().await.unwrap();
     let version = n.version();
     // La partida nueva tiene su propio id (el `gameId` del contrato de batalla, paridad P4), guardado en la carpeta de datos.
     let id = std::fs::read_to_string(datos.path().join(servicio::FICHERO_ID_PARTIDA)).unwrap();
@@ -125,13 +125,13 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
     let (s, i) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
     assert!(i.recuperado && i.version == version && i.cuentas == 1, "{i:?}");
     bienvenida(s.direccion, &token).await;
-    assert_eq!(s.parar().await.id_de_partida(), id, "el mismo id tras el reinicio");
+    assert_eq!(s.parar().await.unwrap().id_de_partida(), id, "el mismo id tras el reinicio");
 
-    // Una partida que ya existía sin `partida.id` conserva el de antes (hash del mundo y semilla): el `battleId` de sus batallas no cambia.
+    // El historial conserva el id aunque falte el fichero externo.
     std::fs::remove_file(datos.path().join(servicio::FICHERO_ID_PARTIDA)).unwrap();
     let (s, _) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
-    assert_eq!(s.parar().await.id_de_partida(), "hash-de-prueba:42");
-    assert_eq!(std::fs::read_to_string(datos.path().join(servicio::FICHERO_ID_PARTIDA)).unwrap(), "hash-de-prueba:42");
+    assert_eq!(s.parar().await.unwrap().id_de_partida(), id);
+    assert_eq!(std::fs::read_to_string(datos.path().join(servicio::FICHERO_ID_PARTIDA)).unwrap(), id);
 }
 
 fn mundo_real() -> Option<std::path::PathBuf> {
@@ -162,9 +162,9 @@ async fn con_el_mundo_real_el_bot_crea_su_heroe_y_lo_conserva() {
     // Y el paquete de relieve, por la ruta que anuncia la `Bienvenida`, con su hash: se baja una vez por mundo, como el artefacto.
     match &relieve {
         Some(r) => {
-            assert_eq!((info.url_relieve.clone(), info.hash_relieve.clone()), (format!("/v1/mundo/{}/relieve", info.hash), r.hash.clone()));
+            assert_eq!((info.url_relieve.clone(), info.hash_relieve.clone()), (format!("/v1/mundo/{}/relieve", info.hash), r.hash().to_owned()));
             let (estado, cuerpo) = get(s.direccion, &info.url_relieve).await;
-            assert!(estado == 200 && cuerpo == *r.bytes, "el relieve servido es el del disco");
+            assert!(estado == 200 && cuerpo == r.bytes(), "el relieve servido es el del disco");
         }
         None => assert!(info.url_relieve.is_empty() && info.hash_relieve.is_empty(), "sin paquete no se anuncia"),
     }
@@ -173,14 +173,19 @@ async fn con_el_mundo_real_el_bot_crea_su_heroe_y_lo_conserva() {
     let r = bot.aceptada(O::CrearHeroe(pb::OrdenCrearHeroe { display_name: "Bot 1".into(), campamento_id: camp, class_definition_id: "dagas".into(), ..Default::default() })).await;
     let heroe = r.creadas.iter().find(|c| c.entidad == TipoEntidad::Heroe as i32).expect("nació un héroe").id.clone();
     bot.sesion.cerrar().await;
-    s.parar().await;
+    s.parar().await.unwrap();
 
     let a = servicio::arranque_de(&f, 42).unwrap();
-    let (s, i) = servicio::arrancar(a.arranque, Some(a.bytes), None, datos.path(), libre(), acceso()).await.unwrap();
+    if relieve.is_some() {
+        assert!(servicio::arrancar(a.arranque, Some(a.bytes), None, datos.path(), libre(), acceso()).await.is_err());
+    }
+    let a = servicio::arranque_de(&f, 42).unwrap();
+    let relieve = servicio::relieve_junto_a(&f, &a.arranque).unwrap();
+    let (s, i) = servicio::arrancar(a.arranque, Some(a.bytes), relieve, datos.path(), libre(), acceso()).await.unwrap();
     assert!(i.recuperado);
     let token = token_de_bot(s.direccion, "bot-1", false).await;
     assert_eq!(bienvenida(s.direccion, &token).await.heroe_id.as_deref(), Some(heroe.as_str()));
-    s.parar().await;
+    s.parar().await.unwrap();
 }
 
 /// El archivo de datos de juego lleva todos los documentos de Mechanics con bloques de parámetros (menos el README).
@@ -328,7 +333,7 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
 
     // Algo después del respaldo, y se restaura: la cuenta nueva desaparece y la partida vuelve a la versión del respaldo.
     assert_eq!(post(dir, "/v1/registro", json!({ "nick": "tardio", "clave": "clave larga" })).await.0, 201);
-    s.parar().await;
+    s.parar().await.unwrap();
     for sub in ["mundo", "acceso"] {
         std::fs::remove_dir_all(datos.path().join(sub)).unwrap();
         copiar(&copia.join(sub), &datos.path().join(sub));
@@ -336,7 +341,7 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     let (s, i) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
     assert!(i.recuperado && i.cuentas == 4 && i.codigo_admin.is_none(), "{i:?}");
     assert!(i.version >= r["version"].as_u64().unwrap(), "{i:?} {r}");
-    s.parar().await;
+    s.parar().await.unwrap();
 }
 
 fn copiar(de: &Path, a: &Path) {
@@ -447,7 +452,7 @@ async fn consultar_y_ordenar(hueco: bool) {
         accion: "fijar_factor".into(), factor_milesimas: Some(60_000), ..Default::default()
     })).await;
     cliente.sesion.cerrar().await;
-    let n = s.parar().await;
+    let n = s.parar().await.unwrap();
     let aceptada = r.resultado == pb::Resultado::OrdenAceptada as i32;
     let cambios = antes != archivos_mundo(&mundo);
     if hueco {
@@ -504,7 +509,7 @@ async fn acc_01_el_servicio_no_arranca_ni_reemplaza_sesiones_si_no_puede_leerlas
     let iniciar = || servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso());
     let (s, _) = iniciar().await.unwrap();
     let token = token_de_bot(s.direccion, "bot-1", true).await;
-    drop(s.parar().await);
+    drop(s.parar().await.unwrap());
     let acceso = datos.path().join("acceso");
     for archivo in ["sesiones.jsonl", "cuentas.jsonl"] {
         let antes = archivos_mundo(&acceso);
@@ -517,6 +522,102 @@ async fn acc_01_el_servicio_no_arranca_ni_reemplaza_sesiones_si_no_puede_leerlas
         assert!(antes == archivos_mundo(&acceso));
         let (s, _) = iniciar().await.unwrap();
         bienvenida(s.direccion, &token).await;
-        s.parar().await;
+        s.parar().await.unwrap();
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn svc_01_09_restaurar_recupera_cuentas_y_conserva_la_identidad() {
+    let datos = tempfile::tempdir().unwrap();
+    let (s, i) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
+    let dir = s.direccion;
+    let cred = json!({"nick":"jefa", "clave":"clave larga", "codigo":i.codigo_admin.unwrap()});
+    assert_eq!(post(dir, "/v1/registro", cred).await.0, 201);
+    let (_, sesion) = post(dir, "/v1/sesiones", json!({"nick":"jefa","clave":"clave larga"})).await;
+    let token = Some(sesion["token"].as_str().unwrap());
+    let ruta = "/v1/admin/respaldos";
+    let (estado, r) = pedir(dir, "POST", ruta, token, None).await;
+    assert_eq!(estado, 201);
+    let base = datos.path().join("respaldos");
+    let copia = base.join(r["id"].as_str().unwrap());
+    assert!(copia.join("partida.id").exists());
+    assert_eq!(r["batallas_en_unity"], false);
+    let roto = base.join("roto");
+    std::fs::create_dir(&roto).unwrap();
+    std::fs::write(roto.join("respaldo.json"), "{").unwrap();
+    let (estado, lista) = pedir(dir, "GET", ruta, token, None).await;
+    assert_eq!(estado, 200);
+    assert_eq!(lista["respaldos"], json!([r]));
+    let original = s.parar().await.unwrap().id_de_partida();
+    assert_eq!(r["id_partida"], original);
+    assert_eq!(r["hash_relieve"], serde_json::Value::Null);
+    assert_eq!(std::fs::read_to_string(copia.join("partida.id")).unwrap(), original);
+
+    let destino = tempfile::tempdir().unwrap();
+    copiar(&copia, destino.path());
+    let (otro, informe) = servicio::arrancar(arranque_sintetico(), None, None, destino.path(), libre(), acceso()).await.unwrap();
+    assert!(informe.recuperado);
+    assert_eq!(informe.cuentas, 1);
+    assert_eq!(pedir(otro.direccion, "GET", "/v1/admin/partida", token, None).await.0, 200);
+    let restaurada = otro.parar().await.unwrap().id_de_partida();
+    assert_eq!(original, restaurada);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn svc_02_parar_falla_si_no_puede_compactar() {
+    let datos = tempfile::tempdir().unwrap();
+    let (s, _) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
+    // Un directorio con nombre de segmento impide su borrado como archivo.
+    let obstaculo = datos.path().join("mundo/registro-00000000000000000000.log");
+    std::fs::create_dir(&obstaculo).unwrap();
+    assert!(s.parar().await.is_err());
+}
+
+#[test]
+fn svc_04_el_relieve_ilegible_impide_arrancar() {
+    let Some(f) = mundo_real() else { return };
+    let a = servicio::arranque_de(&f, 42).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let ruta = dir.path().join("mundo.bin");
+    let relieve = dir.path().join(format!("relieve-{}.bin", a.arranque.mundo.as_ref().unwrap().hash()));
+    assert!(servicio::relieve_junto_a(&ruta, &a.arranque).unwrap().is_none());
+    std::fs::create_dir(&relieve).unwrap();
+    assert!(std::fs::read(&relieve).is_err());
+    assert!(servicio::relieve_junto_a(&ruta, &a.arranque).is_err());
+    std::fs::remove_dir(&relieve).unwrap();
+    std::fs::write(relieve, b"invalido").unwrap();
+    assert!(servicio::relieve_junto_a(&ruta, &a.arranque).is_err());
+}
+
+#[test]
+fn svc_02_el_binario_falla_si_registra_error_de_apagado() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    let Some(f) = mundo_real() else { return };
+    let datos = tempfile::tempdir().unwrap();
+    let mut hijo = Command::new(env!("CARGO_BIN_EXE_bronzeage-servidor"))
+        .env("BRONZEAGE_DATOS", datos.path())
+        .env("BRONZEAGE_MUNDO", f)
+        .env("BRONZEAGE_DIRECCION", "127.0.0.1:0")
+        .env("BRONZEAGE_BATALLAS_EN_UNITY", "0")
+        .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
+        .spawn().unwrap();
+    let inicio = Instant::now();
+    let mut enviado = false;
+    while hijo.try_wait().unwrap().is_none() {
+        if inicio.elapsed() > Duration::from_secs(180) {
+            let _ = hijo.kill();
+            let _ = hijo.wait();
+            panic!("el proceso no termino a tiempo");
+        }
+        if !enviado && datos.path().join("partida.id").exists() {
+            std::fs::create_dir(datos.path().join("mundo/registro-00000000000000000000.log")).unwrap();
+            std::io::Write::write_all(&mut hijo.stdin.take().unwrap(), b"parar\n").unwrap();
+            enviado = true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let salida = hijo.wait_with_output().unwrap();
+    assert!(enviado && !salida.status.success());
+    assert!(String::from_utf8_lossy(&salida.stderr).contains("error al apagar"));
 }

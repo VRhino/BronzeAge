@@ -88,7 +88,7 @@ struct Motor {
     acceso: Acceso,
     srv: servidor::Servidor,
     tx: mpsc::Sender<servidor::ComandoSesion>,
-    actor: tokio::task::JoinHandle<Nucleo>,
+    actor: tokio::task::JoinHandle<std::io::Result<Nucleo>>,
 }
 
 async fn motor(n: Nucleo) -> Motor {
@@ -108,7 +108,7 @@ impl Motor {
     async fn parar(self) -> Nucleo {
         self.srv.detener().await;
         drop(self.tx);
-        self.actor.await.unwrap()
+        self.actor.await.unwrap().unwrap()
     }
 }
 

@@ -22,7 +22,7 @@ use std::{
 };
 
 use acceso::Acceso;
-use mundo::{validar_relieve, ErrorRelieve, Mundo, OpcionesValidacion};
+use mundo::{validar_relieve, Mundo, OpcionesValidacion};
 use nucleo::{sesiones, Ajustes, Arranque, Nucleo, Reglas};
 use rutas::Rutas;
 use servidor::{servir_con_http, ComandoSesion, Config, Http, PeticionHttp, RelojCompartido, RespuestaHttp, Servidor};
@@ -77,19 +77,33 @@ pub fn arranque_de(ruta: &Path, semilla: u64) -> io::Result<Artefacto> {
 /// El paquete de relieve validado: su hash y los bytes, para servirlos tal cual.
 #[derive(Clone)]
 pub struct Relieve {
-    pub hash: String,
-    pub bytes: Arc<Vec<u8>>,
+    hash: String,
+    bytes: Arc<Vec<u8>>,
+    mundo_hash: String,
+}
+
+impl Relieve {
+    pub fn hash(&self) -> &str {
+        &self.hash
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
 }
 
 /// El paquete de relieve que está junto al artefacto `ruta` (`relieve-<hash>.bin`, en la misma carpeta), validado contra el mundo del arranque.
-/// `Ok(None)` si no está: el servidor arranca igual y los clientes 3D se quedan sin la altura fina. Validado, queda también en el mundo del arranque
-/// (`Mundo::poner_relieve`): de él sale el recorte del lugar de las batallas de Unity (entrada 78); sin él, los tickets van sin recorte.
-pub fn relieve_junto_a(ruta: &Path, arranque: &Arranque) -> Result<Option<Relieve>, ErrorRelieve> {
+/// Solo la ausencia permite crear una partida sin relieve. Al arrancar se instala en el mundo para los recortes de batalla.
+pub fn relieve_junto_a(ruta: &Path, arranque: &Arranque) -> io::Result<Option<Relieve>> {
     let Some(m) = arranque.mundo.as_ref() else { return Ok(None) };
-    let Ok(bytes) = std::fs::read(ruta.with_file_name(format!("relieve-{}.bin", m.hash()))) else { return Ok(None) };
-    let hash = validar_relieve(&bytes, m.hash(), m.tamano())?;
-    m.poner_relieve(mundo::RelieveFino::desde(&bytes).map_err(|e| ErrorRelieve::Decodificacion(e.to_string()))?);
-    Ok(Some(Relieve { hash, bytes: Arc::new(bytes) }))
+    let ruta = ruta.with_file_name(format!("relieve-{}.bin", m.hash()));
+    let bytes = match std::fs::read(&ruta) {
+        Ok(b) => b,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", ruta.display()))),
+    };
+    let hash = validar_relieve(&bytes, m.hash(), m.tamano()).map_err(io::Error::other)?;
+    Ok(Some(Relieve { hash, bytes: Arc::new(bytes), mundo_hash: m.hash().to_owned() }))
 }
 
 /// El HTTP del puerto: el artefacto de mundo y su paquete de relieve por hash y, lo demás, el servicio de acceso.
@@ -142,7 +156,7 @@ pub struct Servicio {
     pub acceso: Acceso,
     srv: Servidor,
     tx: mpsc::Sender<ComandoSesion>,
-    actor: JoinHandle<Nucleo>,
+    actor: JoinHandle<std::io::Result<Nucleo>>,
 }
 
 /// Lo que dice el arranque, para el registro del proceso.
@@ -160,30 +174,6 @@ pub struct Informe {
 /// El fichero de la carpeta de datos con el id de la partida (el `gameId` del contrato de batalla).
 pub const FICHERO_ID_PARTIDA: &str = "partida.id";
 
-/// El id de la partida de la carpeta `datos` (paridad P4: el `gameId` real del TypeScript): el de `partida.id` o, si falta, uno nuevo que se guarda allí. Una partida que ya existía
-/// sin ese fichero conserva el de antes (el hash del mundo y la semilla, `anterior`), para que el `battleId` de sus batallas no cambie.
-fn id_de_partida(datos: &Path, recuperada: bool, anterior: &str, solo_consulta: bool) -> io::Result<String> {
-    let fichero = datos.join(FICHERO_ID_PARTIDA);
-    if let Ok(id) = std::fs::read_to_string(&fichero) {
-        let id = id.trim();
-        if !id.is_empty() {
-            return Ok(id.to_owned());
-        }
-    }
-    if solo_consulta {
-        return Ok(anterior.to_owned());
-    }
-    let id = if recuperada {
-        anterior.to_owned()
-    } else {
-        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        format!("p-{ms:x}-{:x}", std::process::id())
-    };
-    std::fs::create_dir_all(datos)?;
-    std::fs::write(&fichero, &id)?;
-    Ok(id)
-}
-
 /// Abre los datos de `datos` (o los crea), lanza el núcleo y escucha en `direccion` (puerto 0: uno libre). Con `artefacto`, el puerto lo sirve por su hash, y con `relieve`
 /// (solo junto al artefacto), también su paquete de relieve.
 pub async fn arrancar(
@@ -197,12 +187,31 @@ pub async fn arrancar(
     let datos_de_juego = datos::datos_de_juego(&arranque.reglas);
     let semilla = arranque.semilla;
     let dir_mundo = datos.join("mundo");
+    let batallas_en_unity = arranque.reglas.batallas_en_unity;
+    let hash_relieve = relieve.as_ref().map(|r| r.hash.clone());
+    if let Some(m) = &arranque.mundo {
+        if m.hash() != arranque.mundo_hash || m.relieve().is_some() {
+            return Err(io::Error::other("se requiere el mundo del arranque sin relieve precargado"));
+        }
+    }
+    if let Some(r) = &relieve {
+        let m = arranque.mundo.as_ref().filter(|m| m.hash() == r.mundo_hash && artefacto.is_some())
+            .ok_or_else(|| io::Error::other("falta el artefacto de mundo del relieve"))?;
+        m.poner_relieve(mundo::RelieveFino::desde(&r.bytes).map_err(io::Error::other)?);
+    }
+    let fichero = datos.join(FICHERO_ID_PARTIDA);
+    let id = match std::fs::read_to_string(&fichero) {
+        Ok(s) if s.trim().is_empty() => return Err(io::Error::other("partida.id vacío")),
+        Ok(s) => Some(s.trim().to_owned()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", fichero.display()))),
+    };
     // Un `fsync` cada 50 ms como mucho en vez de uno por orden (revisión del 2026-11-29): el hilo del núcleo no espera al disco en cada orden.
     // Si muere el proceso no se pierde nada (lo escrito ya está en el sistema); en un corte de luz, lo de los últimos 50 ms (o, con el mundo
     // quieto, hasta el siguiente `Avance`, a lo sumo `latido_ms`).
     let persistencia = persistencia::Config { sincronia: persistencia::Sincronia::Intervalo(std::time::Duration::from_millis(50)), ..Default::default() };
     let vision: Vec<Box<dyn nucleo::GeneradorDeEventos>> = vec![Box::new(nucleo::espacial::GeneradorVision::nuevo())];
-    let mut n = tokio::task::block_in_place(|| Nucleo::con_persistencia_y(arranque, &dir_mundo, persistencia, vision))?;
+    let mut n = tokio::task::block_in_place(|| Nucleo::abrir_partida(arranque, &dir_mundo, persistencia, vision, id.as_deref(), hash_relieve.as_deref().unwrap_or_default()))?;
     // Lo que la recuperación tuvo que apartar (revisión del 2026-11-29): antes solo lo veían las pruebas y una pérdida pasaba en silencio.
     for a in n.avisos_de_recuperacion() {
         eprintln!("persistencia: AVISO al recuperar {}: {a:?}", dir_mundo.display());
@@ -211,8 +220,10 @@ pub async fn arrancar(
     if solo_consulta {
         eprintln!("persistencia: historial incompleto en {}. Solo consulta, sin avance, órdenes ni guardado", dir_mundo.display());
     }
-    let id_partida = id_de_partida(datos, n.recuperado(), &n.id_de_partida(), solo_consulta)?;
-    n.fijar_id_de_partida(id_partida.clone());
+    let id_partida = n.id_de_partida();
+    if id.is_none() && !solo_consulta {
+        std::fs::write(fichero, &id_partida)?;
+    }
     let origenes = acceso.origenes.clone();
     let ips_admin = acceso.ips_admin.clone();
     let acceso = Acceso::abrir(&datos.join("acceso"), acceso)?;
@@ -226,7 +237,6 @@ pub async fn arrancar(
     let centralita = servidor::Centralita::arrancar(servidor::LimitesChat { largo_maximo: 200, por_s: 0.5, rafaga: 5.0, region_por_s: 0.2, region_rafaga: 1.0 });
     let actor = sesiones::lanzar_con_red(n, reloj.clone(), rx, Some(red.clone()), Some(centralita.clone()));
     let mundo = artefacto.map(|b| (informe.mundo_hash.clone(), b));
-    let relieve = relieve.filter(|_| mundo.is_some());
     let config = Config {
         url_artefacto: mundo.is_some().then(|| RUTA_MUNDO.to_owned()),
         relieve: relieve.as_ref().map(|r| (r.hash.clone(), format!("{RUTA_MUNDO}{}{SUFIJO_RELIEVE}", informe.mundo_hash))),
@@ -241,7 +251,7 @@ pub async fn arrancar(
         centralita: Some(centralita),
         ..Config::default()
     };
-    let admin = admin::Admin { acceso: acceso.clone(), nucleo: tx.clone(), carpeta: datos.to_owned(), mundo_hash: informe.mundo_hash.clone(), semilla, id_partida, solo_consulta, ips_admin, red };
+    let admin = admin::Admin { acceso: acceso.clone(), nucleo: tx.clone(), carpeta: datos.to_owned(), mundo_hash: informe.mundo_hash.clone(), semilla, id_partida, batallas_en_unity, hash_relieve, solo_consulta, ips_admin, red };
     let http = Arc::new(RutasHttp { acceso: acceso.clone(), admin, mundo, relieve, datos: datos_de_juego });
     let listener = tokio::net::TcpListener::bind(direccion).await?;
     let srv = servir_con_http(listener, tx.clone(), acceso.clone(), http, reloj, config).await;
@@ -250,9 +260,9 @@ pub async fn arrancar(
 
 impl Servicio {
     /// Deja de aceptar, cierra las sesiones y apaga el núcleo (su última foto y el registro quedan en disco). Devuelve el núcleo apagado.
-    pub async fn parar(self) -> Nucleo {
+    pub async fn parar(self) -> io::Result<Nucleo> {
         self.srv.detener().await;
         drop(self.tx);
-        self.actor.await.expect("el actor del núcleo terminó bien")
+        self.actor.await.map_err(io::Error::other)?
     }
 }

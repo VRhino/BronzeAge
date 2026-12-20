@@ -333,12 +333,7 @@ impl Nucleo {
     /// El `gameId` del contrato de batalla: el que fijó quien sirve la partida (paridad P4: el servicio lo guarda en `<datos>/partida.id`) o, sin él, el hash del mundo y la semilla
     /// (que no distinguen dos partidas con el mismo mundo y la misma semilla).
     pub fn id_de_partida(&self) -> String {
-        self.id_partida.clone().unwrap_or_else(|| format!("{}:{}", self.mundo_hash, self.semilla))
-    }
-
-    /// Fija el `gameId` de la partida (antes de servirla: cambia el `battleId` de las batallas).
-    pub fn fijar_id_de_partida(&mut self, id: impl Into<String>) {
-        self.id_partida = Some(id.into());
+        self.estado.id_partida.clone()
     }
 
     /// Inversa de [`Nucleo::uuid_de_batalla`]: el id de la partida de un `battleId`, si es de esta partida.

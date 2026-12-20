@@ -203,7 +203,7 @@ struct Sesion {
 /// El actor con sus sesiones: la administración que mueve el reloj (la sesión 1) y las demás.
 struct Banco {
     tx: mpsc::Sender<ComandoSesion>,
-    actor: tokio::task::JoinHandle<Nucleo>,
+    actor: tokio::task::JoinHandle<std::io::Result<Nucleo>>,
     sesiones: Vec<Sesion>,
     resultados: mpsc::UnboundedReceiver<pb::ResultadoOrden>,
     peticiones: u64,
@@ -377,7 +377,7 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     barrera(&mut b).await;
     let solo_admin = b.recoger();
     drop(b.tx);
-    let n1 = b.actor.await.unwrap();
+    let n1 = b.actor.await.unwrap().unwrap();
 
     // 3. El actor con 500 sesiones, el mismo guion: la misma versión y el mismo hash.
     let mut b = arrancar(base.n).await;
@@ -387,7 +387,7 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     barrera(&mut b).await;
     let en_marcha = b.recoger();
     drop(b.tx);
-    let n500 = b.actor.await.unwrap();
+    let n500 = b.actor.await.unwrap().unwrap();
     assert_eq!((n500.version(), n500.hash_estado()), (n1.version(), n1.hash_estado()), "la versión y el hash no dependen de las sesiones");
     let versiones = n500.version();
 
@@ -427,7 +427,7 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     let ordenes_en_marcha = i_en_marcha.elapsed().as_secs_f64();
     b.recoger();
     drop(b.tx);
-    b.actor.await.unwrap();
+    b.actor.await.unwrap().unwrap();
 
     println!("pared, {MINUTOS} min de mundo en pasos de {PASO_MS} ms: núcleo solo {solo:.2} s; actor con 1 administración {un_admin:.2} s; actor con 500 sesiones {quinientas:.2} s");
     println!("versiones al acabar el guion: {versiones} (iguales con 1 sesión y con 500, y el hash)");
@@ -508,7 +508,7 @@ async fn entrar_y_salir_de_campamentos_con_muchas_sesiones() {
         }
         println!("{jugadores} jugadores en {campamentos} campamentos: salir {:.2} ms por orden, entrar {:.2} ms por orden", ms_por_orden[0], ms_por_orden[1]);
         drop(b.tx);
-        b.actor.await.unwrap();
+        b.actor.await.unwrap().unwrap();
     }
 }
 
@@ -547,6 +547,6 @@ async fn muestreo_con_muchos_sin_faccion_en_el_mapa() {
         }
         println!("{jugadores} jugadores sin Facción en el mapa: {:.2} ms por muestreo", i0.elapsed().as_secs_f64() * 1e3 / MUESTREOS as f64);
         drop(b.tx);
-        b.actor.await.unwrap();
+        b.actor.await.unwrap().unwrap();
     }
 }

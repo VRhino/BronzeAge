@@ -1038,7 +1038,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
     let (n, id) = a_mitad();
     let reglas = reglas_unity();
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN90");
+    assert_eq!(&bytes[..5], b"BAN91");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "hash-de-prueba").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.batallas, n.estado().batallas);
@@ -2500,7 +2500,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
 
         // La foto a mitad de la batalla lleva las dos caravanas y vuelve idéntica; la del formato anterior (una sola caravana) se rechaza con su motivo.
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN90");
+        assert_eq!(&bytes[..5], b"BAN91");
         let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes.clone(), e.n.estado().batallas.clone()));
 
@@ -2896,8 +2896,7 @@ fn con_persistencia_la_batalla_retirada_se_anexa_al_historico_de_la_partida() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = comun::arranque(comun::reticula(40, 5));
     a.reglas.batallas_en_unity = true;
-    let mut n = Nucleo::con_persistencia(a, dir.path(), Default::default()).unwrap();
-    n.fijar_id_de_partida("partida-de-prueba");
+    let n = Nucleo::abrir_partida(a, dir.path(), Default::default(), vec![], Some("partida-de-prueba"), "").unwrap();
     let mut x = choque_en(n);
     assert!(atacar(&mut x.n, 10 * MIN, "ana", "a1", x.ana.1, ObjetivoAtaque::Ejercito(x.beto.0), false).aceptada());
     let id = *x.n.batallas().map(|b| &b.id).next().unwrap();

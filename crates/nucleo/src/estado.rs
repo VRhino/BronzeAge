@@ -377,7 +377,8 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// BAN90: BAN89 con los grupos (Grupos_Y_Chat, 2026-12-16) y los amigos, solicitudes de amistad y bloqueados de cada héroe. BAN89 y anteriores ya no se leen.
 /// BAN89: BAN88 con el equilibrio del arranque (2026-12-16): 47 recursos (los cinco raros), el Tesoro en el catálogo, la cesta de la población, la última fiesta y el descanso del Tesoro de la plaza, el flujo neto y la cesta importada del comercio, y sin la tropa prestada. BAN88 y anteriores ya no se leen.
 /// BAN88: BAN87 con el informe de una columna ajena completo (2026-12-14): el nivel y la herida de cada héroe, y el nivel de cada escuadra. BAN87 y anteriores ya no se leen.
-const MAGIA: &[u8; 5] = b"BAN90";
+/// BAN91: cabecera común a Inicio y foto con semilla, identidad de partida y relieve.
+const MAGIA: &[u8; 5] = b"BAN91";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -1264,6 +1265,10 @@ pub struct Estado {
     pub reglas: Reglas,
     /// Hash del artefacto de mundo con el que se calcularon las rutas: reproducir sobre otro mundo no tiene sentido.
     pub mundo_hash: String,
+    /// Semilla original de la partida, independiente del estado actual del generador.
+    pub semilla: u64,
+    pub(crate) id_partida: String,
+    pub(crate) hash_relieve: String,
     pub version: u64,
     pub ahora: Instante,
     pub factor_milesimas: u32,
@@ -1344,6 +1349,9 @@ impl Estado {
         let misiones = crate::misiones::EstadoMisiones { catalogo: reglas.economia.misiones.clone(), ..Default::default() };
         Self {
             reglas,
+            id_partida: format!("{mundo_hash}:{semilla}"),
+            semilla,
+            hash_relieve: String::new(),
             mundo_hash,
             version: 0,
             ahora,
@@ -1458,10 +1466,7 @@ impl Estado {
         }
     }
 
-    /// Estado canónico en bytes: orden fijo (ejércitos por id, cola por `(instante, prioridad, secuencia)`), solo eventos
-    /// vigentes (los invalidados que aún no salieron de la cola no son estado: depende de cuándo se descartaron).
-    pub fn serializar(&self) -> Vec<u8> {
-        let mut w = Escritor::default();
+    pub(crate) fn cabecera(&self, w: &mut Escritor) {
         w.0.extend_from_slice(MAGIA);
         w.texto(&self.mundo_hash);
         let r = &self.reglas;
@@ -1477,6 +1482,16 @@ impl Estado {
         w.i64(t.exclusion_campamento);
         w.i64(t.distancia_nodo);
         w.texto(r.economia.huella());
+        w.u64(self.semilla);
+        w.texto(&self.id_partida);
+        w.texto(&self.hash_relieve);
+    }
+
+    /// Estado canónico en bytes: orden fijo (ejércitos por id, cola por `(instante, prioridad, secuencia)`), solo eventos
+    /// vigentes (los invalidados que aún no salieron de la cola no son estado: depende de cuándo se descartaron).
+    pub fn serializar(&self) -> Vec<u8> {
+        let mut w = Escritor::default();
+        self.cabecera(&mut w);
         w.u64(self.version);
         w.i64(self.ahora);
         w.u32(self.factor_milesimas);
@@ -1684,16 +1699,14 @@ impl Estado {
         Sha256::digest(self.serializar()).into()
     }
 
-    /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
-    pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
-        let mut r = Lector::nuevo(bytes);
-        // La cabecera es de 5 bytes (`BAN90`). Solo se lee el formato vigente: una foto de un formato anterior no se migra (la partida es nueva).
+    fn leer_cabecera(r: &mut Lector<'_>, reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
+        // La cabecera es de 5 bytes (`BAN91`). Solo se lee el formato vigente: una partida de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN90): ya no se admite" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN91): ya no se admite, se requiere partida nueva" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
-            return Err(ErrorFormato("la foto es de otro mundo (hash del artefacto distinto)"));
+            return Err(ErrorFormato("la partida es de otro mundo (hash del artefacto distinto)"));
         }
         let guardadas = Reglas {
             viveres_bajos_pct: r.u32()?,
@@ -1711,7 +1724,7 @@ impl Estado {
             economia: {
                 let huella = r.texto()?;
                 if huella != reglas.economia.huella() {
-                    return Err(ErrorFormato("las reglas de economía de la foto no son las del documento incrustado (huella distinta)"));
+                    return Err(ErrorFormato("las reglas de economía de la partida no son las del documento incrustado (huella distinta)"));
                 }
                 reglas.economia.clone()
             },
@@ -1724,9 +1737,31 @@ impl Estado {
             }));
         }
         if &guardadas != reglas {
-            return Err(ErrorFormato("las reglas de la foto no coinciden con las pedidas"));
+            return Err(ErrorFormato("las reglas de la partida no coinciden con las pedidas"));
         }
-        let mut s = Estado::nuevo(guardadas, mundo_hash.to_owned(), 0, 0);
+        let mut s = Estado::nuevo(guardadas, mundo_hash.to_owned(), r.u64()?, inicio);
+        s.id_partida = r.texto()?;
+        s.hash_relieve = r.texto()?;
+        Ok(s)
+    }
+
+    pub(crate) fn desde_inicio(bytes: &[u8], reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
+        if !bytes.starts_with(MAGIA) {
+            return Err(ErrorFormato("registro sin cabecera BAN91: se requiere partida nueva"));
+        }
+        let mut r = Lector::nuevo(bytes);
+        let s = Self::leer_cabecera(&mut r, reglas, mundo_hash, inicio)?;
+        if r.i64()? != inicio {
+            return Err(ErrorFormato("instante inicial distinto"));
+        }
+        r.fin()?;
+        Ok(s)
+    }
+
+    /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
+    pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
+        let mut r = Lector::nuevo(bytes);
+        let mut s = Self::leer_cabecera(&mut r, reglas, mundo_hash, 0)?;
         s.version = r.u64()?;
         s.ahora = r.i64()?;
         s.factor_milesimas = r.u32()?;

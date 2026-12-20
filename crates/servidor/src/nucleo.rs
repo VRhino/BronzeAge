@@ -113,8 +113,8 @@ pub enum FinDeSesion {
 pub enum PeticionAdmin {
     /// La versión y el instante de ahora.
     Estado { respuesta: oneshot::Sender<EstadoNucleo> },
-    /// Una foto ahora y la copia de la carpeta del núcleo en `destino`, con el núcleo esperando mientras copia (la copia es coherente: foto, registro y crónica).
-    Respaldo { destino: PathBuf, respuesta: oneshot::Sender<io::Result<EstadoNucleo>> },
+    /// Una foto ahora y la copia de la carpeta del núcleo en `destino`, con el núcleo detenido hasta que el servicio termine de copiar las cuentas o suelte el canal (la copia es coherente: foto, registro y crónica).
+    Respaldo { destino: PathBuf, continuar: oneshot::Receiver<()>, respuesta: oneshot::Sender<io::Result<EstadoNucleo>> },
     /// El catálogo vigente de las misiones recurrentes (mecánica 55), en el JSON que acepta `fijar_catalogo_misiones`.
     CatalogoMisiones { respuesta: oneshot::Sender<String> },
     /// El catálogo vigente de las misiones únicas, en el JSON que acepta `fijar_misiones_unicas`.

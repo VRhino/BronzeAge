@@ -98,20 +98,17 @@ async fn correr() -> Result<(), String> {
     println!("mundo: {}", fichero.display());
     let mut a = servicio::arranque_de(&fichero, semilla).map_err(|e| format!("artefacto de mundo: {e}"))?;
     a.arranque.reglas.batallas_en_unity = en_unity;
-    // El paquete de relieve de los clientes 3D: si falta o no vale, el servidor arranca igual y no lo anuncia.
+    // El paquete de relieve de los clientes 3D: solo es opcional si la partida nació sin él.
     let relieve = match servicio::relieve_junto_a(&fichero, &a.arranque) {
         Ok(Some(r)) => {
-            println!("relieve: {} ({} bytes)", r.hash, r.bytes.len());
+            println!("relieve: {} ({} bytes)", r.hash(), r.bytes().len());
             Some(r)
         }
         Ok(None) => {
             println!("sin paquete de relieve junto al artefacto: los clientes 3D no tendrán la altura fina (se genera con el mundo)");
             None
         }
-        Err(e) => {
-            eprintln!("el paquete de relieve no vale y no se sirve: {e}");
-            None
-        }
+        Err(e) => return Err(format!("error en el paquete de relieve: {e}")),
     };
     let (s, i) = servicio::arrancar(a.arranque, Some(a.bytes), relieve, &datos, direccion, config.clone()).await.map_err(|e| format!("datos en {}: {e}", datos.display()))?;
     println!(
@@ -137,7 +134,7 @@ async fn correr() -> Result<(), String> {
         _ = parar_por_la_entrada(&s.acceso) => {}
     }
     println!("parando...");
-    let n = s.parar().await;
+    let n = s.parar().await.map_err(|e| format!("error al apagar: {e}"))?;
     println!("parado en la versión {}, instante {} ms", n.version(), n.ahora());
     Ok(())
 }

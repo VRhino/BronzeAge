@@ -81,7 +81,7 @@ pub fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut Estado)) -> (Nucleo
     let dir = tempfile::tempdir().expect("directorio temporal");
     let config = Config { sincronia: Sincronia::Nunca, ..Config::default() };
     Almacen::abrir(dir.path(), config).expect("almacén nuevo").fotos().guardar(&Foto::nueva(0, n.ahora(), estado.serializar())).expect("foto escrita");
-    (Nucleo::con_persistencia(arranque(m, reglas), dir.path(), config).expect("el núcleo se recupera de la foto"), dir)
+    (Nucleo::con_persistencia(Arranque { semilla: n.estado().semilla, ..arranque(m, reglas) }, dir.path(), config).expect("el núcleo se recupera de la foto"), dir)
 }
 
 /// Da la orden `c` como `actor` (la cuenta del héroe, o `"admin"` para la administración) en el instante de ahora, con un id de petición que no se repite en todo el binario de pruebas.
