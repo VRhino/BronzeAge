@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**20 de diciembre de 2026 · Revisión 38 · Responsable de decisiones de diseño: Víctor**
+**20 de diciembre de 2026 · Revisión 39 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 en [PR #117](https://github.com/VRhino/BronzeAge/pull/117), pendiente de Linux y revisión. Siguiente bloque previsto NUC-01 a 04 y SVC-01 a 04. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
+- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 fusionado en #117. NUC-01 a 04 y SVC-01 a 04 en [PR #118](https://github.com/VRhino/BronzeAge/pull/118), pendiente de revisión independiente. El siguiente bloque previsto es comercio (COM-01, 02, 07 y Desechar). [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Entregar cada bloque en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -28,7 +28,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 2 | Línea base original con entorno, nombres, estados y registros archivados | Completada en c3332d6a |
 | 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
-| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA y PER-01 a 03 fusionados, ACC-01 en revisión R38 |
+| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER y ACC-01 fusionados. Núcleo y servicio en revisión R39 |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
 
@@ -719,6 +719,20 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+### R39 · Cierre de ACC-01 y entrega conjunta de núcleo y servicio
+
+20 de diciembre de 2026. [PR #117](https://github.com/VRhino/BronzeAge/pull/117) integrado en `149a7fa2`. La [corrección final](https://github.com/VRhino/BronzeAge/commit/d6873970) hace que en Linux un directorio sustituya al archivo durante la prueba. Permite probar lecturas fallidas incluso como root. No acredita `PermissionDenied` al abrir un fichero. No se verificó Linux en esta máquina. Un enlace roto se trata como ausente si la apertura devuelve `NotFound`.
+
+**NUC-01 a 04 y SVC-01 a 04.** [PR #118](https://github.com/VRhino/BronzeAge/pull/118) desde `fase5/nucleo-servicio` en `91e7fffc`. Núcleo 0.121.0, servidor 0.13.0 y servicio 0.17.0. El lanzador solo adapta sus pruebas. **BAN91 requiere partida nueva.** No migrar automáticamente los datos antiguos. Conservarlos aparte y confirmar la configuración de origen con el operador.
+
+- Antes, la semilla se verificaba al reproducir Inicio y las reglas al cargar foto. Ahora se comprueban mundo, formato, semilla, identificador, reglas, modo de batalla y relieve en ambas rutas. Si falta `partida.id`, se recupera del historial y se repone solo fuera de consulta. Si contradice al historial, se rechaza. Solo se puede arrancar sin paquete si la partida nació sin él. Hay que proporcionar los artefactos originales al restaurar.
+- Se confirma la foto solicitada. Si falla el cierre se devuelve error hasta el proceso. El mundo permanece detenido durante la copia de acceso y se libera incluso si falla. La publicación del manifiesto se hace al final. Las carpetas incompletas no se listan. El control de coincidencia temporal usa núcleo simulado y acceso real. La restauración desde HTTP y la salida del proceso se prueban con el servicio real.
+- [Comparación dirigida](Resultados/fase5-nuc/identidad.csv). Antes del cambio, 8 fallos y 2 controles correctos en pruebas comparables. El control adicional de compactación reproducía el éxito falso del método antiguo y ahora exige error. No se cuenta como fallo previo con el nuevo contrato. Otros dos controles añadidos después de la corrección cubren identidad y relieve, y la liberación al fallar la copia. Comando de reproducción sobre la base con las pruebas trasplantadas, `cargo test --profile suite -p nucleo --test nucleo -p servicio --test servicio --lib --no-fail-fast -- nuc_0 tec_08_nuc svc_0`, con `CARGO_INCREMENTAL=0`.
+- En la primera pasada global, 83 pruebas usaban el preparador de mercenarios con semilla fija y una cambiaba el identificador después de abrir la partida. Se adaptaron los preparadores para usar la semilla guardada y fijar el identificador en la apertura. Se mantuvieron las expectativas de juego.
+- Windows 11, mundo acordado de semilla 42 con relieve, `node scripts/suite.mjs`, 157 binarios. 3.068 aprobadas, 0 fallidas, 18 ignoradas. Frente a los registros de R38 se mantienen los 3.073 nombres y estados y se añaden 13 aprobadas. Frente a las 3.056 originales de fase 4 se mantienen 3.054 nombres y estados. Las dos sustituciones se hicieron en PER-03. Las pruebas de auditoría aplazadas siguen separadas.
+
+Siguiente paso tras revisión e integración, COM-01, COM-02, COM-07 y Desechar según R36.
 
 ### R38 · Cierre de PER-01 a 03 y arranque de acceso
 

@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R38, LAN-R2, SVC-R1 y NUC-R2.**
+**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R39, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -210,7 +210,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| NUC-02 | Partida | Pasa al operar: se cambia una regla y se reinicia antes de la primera foto, y el registro se reproduce con reglas distintas sin aviso. |
+| NUC-02 | Partida | Pasa al operar: se cambia una regla y se reinicia antes de la primera foto, y el registro se reproduce con reglas distintas sin aviso. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
 | TEC-01 | Partida | Cambiar la sangría de una línea del documento de tecnologías aborta la carga. Falla con ruido al arrancar, no en silencio; menor. |
 | TEC-08 | Extremo, con aviso | Dato alterado: posiciones permutadas en memoria. Ojo: reordenar el catálogo de verdad con una partida viva sí cambiaría qué tecnología es cuál; lo protege hoy la huella de documentos. |
 | TEC-02, TEC-03 | Extremo | Puerta interior: índices 64 o 255 pasados a mano; el cargador ya limita a 64. |
@@ -278,7 +278,7 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| ACC-01 | Partida | R38 · [PR #117](https://github.com/VRhino/BronzeAge/pull/117) bloquea ante errores de lectura antes de recortar o compactar. Verificado en Windows. Linux pendiente. |
+| ACC-01 | Partida | R39 · Fusionado en [PR #117](https://github.com/VRhino/BronzeAge/pull/117) bloquea ante errores de lectura antes de recortar o compactar. Windows verificado. El caso Linux fuerza error de lectura con un directorio. La denegación efectiva de permisos queda sin acreditar. |
 | ACC-04 | Partida | El contador de fallos se reinicia o no según el tamaño del mapa (4096). |
 | ACC-06 | Partida | Un registro dañado cuenta como contraseña mala del usuario. |
 | ACC-07 | Partida | Un token cerrado sigue mandando órdenes por el canal ya abierto. Decisión aprobada: cerrar sus conexiones. |
@@ -389,10 +389,10 @@ Qué debe traer cada PR para pasar esa revisión:
 
 | Caso | Marca | Evidencia y criterio |
 |---|---|---|
-| SVC-01 | Partida | Restaurar en carpeta vacía cambia la identidad. Conservar partida.id y verificar modo y artefactos. |
-| SVC-02 | Partida | El proceso real sale con éxito tras fallar la compactación. No prueba pérdida de foto. Cruzar con NUC-03/04. |
-| SVC-03 | Partida | Alta entre dos cortes con núcleo simulado y acceso real. Coordinar el respaldo. |
-| SVC-04 | Partida | El error de lectura se confunde con ausencia. Bloquear si el relieve esperado falta o no coincide. Ver R34. |
+| SVC-01 | Partida | Restaurar en carpeta vacía cambia la identidad. Conservar partida.id y verificar modo y artefactos. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| SVC-02 | Partida | El proceso real sale con éxito tras fallar la compactación. No prueba pérdida de foto. Cruzar con NUC-03/04. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| SVC-03 | Partida | Alta entre dos cortes con núcleo simulado y acceso real. Coordinar el respaldo. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| SVC-04 | Partida | El error de lectura se confunde con ausencia. Bloquear si el relieve esperado falta o no coincide. Ver R34. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
 | SVC-05 | Partida | Cambiar distancia_nodo no cambia ni datos exportados ni versión. |
 | SVC-06 | Partida | Una carpeta con dos mundos selecciona por nombre. Validar selección al arrancar. |
 | SVC-07 | En observación | Espera mientras se retiene la respuesta. Falta medir el plazo externo y el efecto bajo carga. |
@@ -408,10 +408,10 @@ Qué debe traer cada PR para pasar esa revisión:
 
 | Caso | Marca | Evidencia y criterio |
 |---|---|---|
-| NUC-01 | Partida | Semilla distinta rechazada con registro solo, aceptada al cargar foto. Validar también la semilla al recuperar. |
-| NUC-02 | Partida | TEC-08 reproduce cambio de reglas antes de la primera foto. Con foto se rechaza y con reglas iguales se conserva el estado. Comprobar reglas antes de reproducir. |
-| NUC-03 | Partida | Al impedir crear foto-1 temporal, respaldar devuelve éxito sin foto nueva. Al retirar el obstáculo la misma foto se escribe. Exigir confirmación antes de publicar (SVC-01). |
-| NUC-04 | Partida | El mismo fallo queda en stderr y apagar devuelve éxito. Propagarlo hasta el proceso (SVC-02). No se ha simulado la muerte del hilo. |
+| NUC-01 | Partida | Semilla distinta rechazada con registro solo, aceptada al cargar foto. Validar también la semilla al recuperar. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| NUC-02 | Partida | TEC-08 reproduce cambio de reglas antes de la primera foto. Con foto se rechaza y con reglas iguales se conserva el estado. Comprobar reglas antes de reproducir. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| NUC-03 | Partida | Al impedir crear foto-1 temporal, respaldar devuelve éxito sin foto nueva. Al retirar el obstáculo la misma foto se escribe. Exigir confirmación antes de publicar (SVC-01). R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| NUC-04 | Partida | El mismo fallo queda en stderr y apagar devuelve éxito. Propagarlo hasta el proceso (SVC-02). No se ha simulado la muerte del hilo. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
 | NUC-05 | Partida | AvanzarHasta(10000) por administración deja cambios en 0, 0, 2000, 0 ms. El reloj sí llega a 10000. Corregir el instante de cierre y comprobar plazos por separado. |
 | NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Rechazo aprobado. Verificar compatibilidad de clientes. |
 | NUC-07 | Partida | Canal real de Principal con 1024 encargos y receptor detenido en prueba. El envío siguiente sigue pendiente a 250 ms. Falta medir frecuencia real. No descartar pasos, resincronizar la réplica afectada. |
