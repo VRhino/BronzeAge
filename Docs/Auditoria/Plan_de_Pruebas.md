@@ -1,12 +1,12 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**20 de diciembre de 2026 · Revisión 36 · Responsable de decisiones de diseño: Víctor**
+**20 de diciembre de 2026 · Revisión 37 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 5 en curso. QA-02, 03, 04 y 06 corregidos y verificados frente a la [referencia ampliada](Resultados/fase4/). Próximo bloque recomendado PER-01 a 03. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
+- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 en [PR #116](https://github.com/VRhino/BronzeAge/pull/116), pendiente de revisión independiente. Próximo bloque previsto ACC-01. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
-- **Alcance autorizado.** Entregar QA en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
+- **Alcance autorizado.** Entregar cada bloque en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
 - **Continuidad.** Actualizar este mismo archivo al terminar cada bloque. Registrar revisión, entorno, comandos, resultados, decisiones textuales, cambios, evidencias y siguiente paso. No sobrescribir mediciones antiguas. Si el chat y el registro discrepan, verificar el código y la última decisión explícita. El inventario original figura íntegro al final como instantánea de fase 0.
 - **Alcance del recuento.** 447 registros históricos, 407 descritos y 40 sin ficha. De 288 decisiones solo se recuperaron 67 temas individualizados. No crear expectativas para esas lagunas. Los identificadores QA corresponden a esta fase y se mantienen separados del recuento histórico.
@@ -28,7 +28,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 2 | Línea base original con entorno, nombres, estados y registros archivados | Completada en c3332d6a |
 | 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
-| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA completado en R35 |
+| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA fusionado y PER-01 a 03 en revisión R37 |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
 
@@ -719,6 +719,17 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+### R37 · Fase 5 · Fusión de QA y recuperación PER-01 a PER-03
+
+20 de diciembre de 2026. El [PR #115](https://github.com/VRhino/BronzeAge/pull/115) se fusionó en `b7a5359e`. Se aceptó la simplificación opcional de la revisión de Linux. QA-04 delega el filtrado en libtest. Se retiraron el detector de un caso solo reproducible en simulación y cinco controles. Pasan los 11 restantes y los 156 binarios mantienen las 3.038 aprobadas y 18 ignoradas de la referencia. La rama de auditoría conserva el histórico de R35.
+
+**Persistencia.** [PR #116](https://github.com/VRhino/BronzeAge/pull/116) desde `fase5/persistencia` en `50f751a3`. Versiones persistencia 0.2.0, núcleo 0.120.0 y servicio 0.16.0. No se modifica BAN ni se pide partida nueva. Alcance limitado a PER-01, PER-02 y PER-03.
+
+- Antes del cambio, 6 de las 9 pruebas trasladadas desde auditoría fallaron. Al faltar 101 a 120 el servicio aceptó una orden en t=99 y cambió archivos. Sin entradas posteriores, la foto rota 120 permitía escribir en 121 desde el estado 100. Con corrupción se redujeron 99 bytes a 33 y con una entrada incompleta 98 a 66.
+- Cinco pruebas de persistencia y una de núcleo exigían recortar el registro. Las seis fallaron sobre el motor original al invertir la expectativa según la decisión aprobada. La prueba de idempotencia conserva el control tras restauración manual. Se comprobó también que detectar el hueco con el almacén abierto bloquea las copias del escritor de fotos ya entregadas.
+- Historial completo permite continuar. Con hueco se sirve el último estado contiguo sin abrir el diario ni el escritor. El tiempo no avanza, las órdenes se rechazan y el cierre no modifica el mundo. Las cuentas y sesiones funcionan aparte. Durante la consulta no se sirven páginas de la crónica histórica. Si no hay estado recuperable se evita crear una partida falsa. Una entrada dañada o incompleta bloquea hasta revisión manual.
+- [Comparación nominal](Resultados/fase5-per/recuperacion.csv). Controles con `cargo test --profile suite -p persistencia --locked` y `cargo test --profile suite -p persistencia --test recuperacion -p servicio --test servicio --no-fail-fast -- per_` en la comprobación inicial. `node scripts/suite.mjs` en Windows 11 con el mundo acordado de semilla 42. De 3.038 aprobadas, 0 fallidas y 18 ignoradas en main a 3.050 aprobadas, 0 fallidas y 18 ignoradas en 157 binarios. Se cotejaron las 3.056 originales por nombre y estado teniendo en cuenta los dos cambios de nombre por la nueva política de bloqueo. Se añadieron 12 pruebas, seis de persistencia y seis de servicio y núcleo.
 
 ### R36 · Fase 5 · Primer PR y acuerdos de entrega
 

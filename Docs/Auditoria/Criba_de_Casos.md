@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R36, LAN-R2, SVC-R1 y NUC-R2.**
+**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R37, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -83,8 +83,8 @@ Son herramientas de medición, no el juego. «Partida» aquí significa «pasa a
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| PER-01, PER-02 | Partida | Una foto dañada y un hueco en el registro pasan con un disco que falla o un corte. Hoy acepta órdenes y guarda encima. Decisión aprobada: solo consulta. |
-| PER-03 | Partida | Abrir recorta el registro dañado y borra la evidencia. Decisión aprobada: bloquear. |
+| PER-01, PER-02 | Partida | Una foto dañada y un hueco en el registro pasan con un disco que falla o un corte. R37 · [PR #116](https://github.com/VRhino/BronzeAge/pull/116) permite solo consulta si falta historia y queda un estado recuperable. |
+| PER-03 | Partida | R37 · [PR #116](https://github.com/VRhino/BronzeAge/pull/116) bloquea sin recortar ni renombrar segmentos. |
 | PER-04, PER-05 | Partida | Error de lectura tratado como corrupción y lote reintentado que duplica (A,A,B): pasan con fallos de disco reales. |
 | PER-11, PER-12 | Partida | Una foto rota desplaza a una válida de la retención; al abrir se borra un `.tmp` ajeno. |
 | PER-13 | Partida | Falta sincronizar el directorio; el daño solo se vería en un apagón. Sin demostrar. |
