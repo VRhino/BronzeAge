@@ -289,6 +289,11 @@ mod pruebas {
     use std::{net::IpAddr, time::Duration};
     use tokio::io::AsyncReadExt;
 
+    #[test]
+    fn acc_08_la_respuesta_de_freno_no_se_describe_como_error_interno() {
+        assert_eq!(super::razon(429), "Too Many Requests");
+    }
+
     #[tokio::test]
     async fn escribir_por_trozos_corta_al_cliente_que_no_lee_y_deja_pasar_al_que_avanza() {
         let datos = vec![7u8; 1 << 20];
