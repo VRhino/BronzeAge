@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R31, LAN-R2, SVC-R1 y NUC-R1.**
+**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R32, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -200,9 +200,9 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 |---|---|---|
 | COM-01 | Partida | Crítico de verdad: con órdenes normales en el mundo acordado, aceptar un trueque borra 30 de cobre que la caravana aún llevaba. |
 | COM-02 | Partida | Preparar un envío con carga a bordo la sustituye o sale con 530 sobre 500 de capacidad. |
-| COM-07 | Partida | Cancelar en tránsito pierde el resto que traía el carro. |
+| COM-07 | Partida | Al cancelar en preparación se pierde lo que no cabe de vuelta. En tránsito se rechaza la cancelación. Ver punto 2 de la consolidación. |
 | LOCAL-02 | Regla, sin decidir | Qué se hace con una caravana que vuelve con sobrante. Sin esa respuesta no se puede cerrar COM-01/02. |
-| COM-04, COM-05 | Regla | Hoy el trueque se liquida por lo transportado (lo cubren pruebas originales). Decisión aprobada: reputación por lo que llega, comisión y progreso solo por lo almacenado. |
+| COM-04, COM-05 | Regla | Hoy el trueque se liquida por lo transportado (lo cubren pruebas originales). Decisión aprobada: reputación por lo que llega, comisión y Camino Real solo por lo almacenado. Experiencia pendiente. |
 | COM-06 | Sin fallo | La transición intermedia no se demostró alcanzable en juego. |
 | COM-03, 08 a 17 | Sin fallo | Verdes, reglas actuales caracterizadas o inspección. |
 
@@ -320,14 +320,14 @@ Estas no son arreglos. Cuando se implementen cambian lo que hace el juego y arra
 | TER-01, 02, 03 | Forma de la frontera, repostaje y fundación en la línea | Cliente y Conquest (dibujo del territorio), bots |
 | VIS-01 | Cuándo salta el primer contacto con otra Facción | Cliente (avisos) |
 | ENC-12 | Una columna de un solo punto puede ser encontrada | — |
-| COM-04, 05 | Comisión, progreso y Camino Real con el almacén lleno | Cliente (textos del trueque) |
+| COM-04, 05 | Comisión, flujo neto y Camino Real con el almacén lleno | Cliente (textos del trueque) |
 | MIL-01 | Víveres al separar columnas | — |
 | MER-01, 07 | Quién manda al contratado; precio a niveles altos | Cliente (ficha del contrato) |
 | BAT-03, 04 | Experiencia de reservas y heridas de ausentes | Cliente e informes de batalla |
 | POL-02 | Una anexión cae si el proponente pierde el cargo | — |
 | ACC-07, SRV-02, SRV-04 | Cerrar sesión corta la conexión abierta | Cliente, Conquest, bots (reconexión) |
 
-Sin contestar todavía: LOCAL-02 (carga residual), LOCAL-03 (excedente al bajar capacidad), salto de exploración en visión, experiencia comercial, OBJ-06 con facción sin plazas.
+[Siete decisiones pendientes y ejemplos](Consolidacion.md). Los acuerdos de NUC-R2 figuran en [Decisiones](Decisiones.md).
 
 ## Reglas de la casa para las fases 5 a 7
 
@@ -369,7 +369,7 @@ El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `
 
 [Plan y mediciones](Plan_de_Pruebas.md) · [Resultados](Resultados/fase3-nucleo/resultados.csv). 49 casos únicos. NUC-02 ya figuraba bajo tecnología y se cuenta una vez.
 
-9 de partida, 1 extremo, 17 sin fallo y 22 en observación. En estos últimos se indica qué falta verificar. Las propuestas técnicas no son decisiones aprobadas. Las referencias a Mechanics corresponden a la rama de trabajo.
+9 de partida, 1 extremo, 17 sin fallo y 22 en observación. En estos últimos se indica qué falta verificar. NUC-R2 recoge los acuerdos aprobados. Los casos en observación siguen sin decisión. Las referencias a Mechanics corresponden a la rama de trabajo.
 
 | Caso | Marca | Evidencia y criterio |
 |---|---|---|
@@ -378,7 +378,7 @@ El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `
 | NUC-03 | Partida | Al impedir crear foto-1 temporal, respaldar devuelve éxito sin foto nueva. Al retirar el obstáculo la misma foto se escribe. Exigir confirmación antes de publicar (SVC-01). |
 | NUC-04 | Partida | El mismo fallo queda en stderr y apagar devuelve éxito. Propagarlo hasta el proceso (SVC-02). No se ha simulado la muerte del hilo. |
 | NUC-05 | Partida | AvanzarHasta(10000) por administración deja cambios en 0, 0, 2000, 0 ms. El reloj sí llega a 10000. Corregir el instante de cierre y comprobar plazos por separado. |
-| NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Propuesta de rechazo en traducción pendiente de validar con clientes. |
+| NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Rechazo aprobado. Verificar compatibilidad de clientes. |
 | NUC-07 | Partida | Canal real de Principal con 1024 encargos y receptor detenido en prueba. El envío siguiente sigue pendiente a 250 ms. Falta medir frecuencia real. No descartar pasos, resincronizar la réplica afectada. |
 | NUC-08 | Partida | Cerrar el receptor de prueba provoca pánico en Principal::encargar. Proteger al emisor. No se demostró qué incidente tumbaría el hilo en producción. |
 | NUC-09 | En observación | Canal sin límite para foto y crónica. Medir pendientes y memoria con disco lento antes de limitarlo. |
@@ -390,7 +390,7 @@ El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `
 | NUC-15 | En observación | El rechazo borra marcas sin deshacer cambios arbitrarios. Los controles existentes pasan. Falta una orden válida que mute antes de rechazar. |
 | NUC-16 | Sin fallo | Bits altos de carros codifican clase y bando deliberadamente. Vigilar el formato al modificar la foto. |
 | NUC-17 | En observación | Versiones por entidad. Medir retención tras crear y retirar entidades. No se afirma fuga. |
-| NUC-18 | Extremo | Lote mixto con salto administrativo y marcha da respuestas iguales y estados distintos respecto a la serie. Se hallaron llamadas en pruebas y en examples/demo.rs, sin uso en el servidor. Las marchas normales en lote pasan. Delimitar la API si se usa en producción. |
+| NUC-18 | Extremo | Lote mixto con salto administrativo y marcha da respuestas iguales y estados distintos respecto a la serie. Se hallaron llamadas en pruebas y en examples/demo.rs, sin uso en el servidor. Las marchas normales en lote pasan. Aprobado excluir de correcciones mientras siga fuera del servidor. |
 | NUC-19 | En observación | Comensales por plaza y minuto. Medir con miles de héroes antes de indexar. |
 | NUC-20 | En observación | Descontento por plaza recorre campamentos. Medir coste por minuto de simulación. |
 | NUC-21 | En observación | Contratos por plaza proyectada. Medir proyecciones con alta ocupación. |
@@ -407,7 +407,7 @@ El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `
 | NUC-32 | En observación | El empate omite contadores de Eras IV y V. Separar hitos por participar de los que exigen victoria y probarlos. |
 | NUC-33 | En observación | Incorporación automática espera otro aviso. Comprobar si al recuperar liderazgo se genera la señal que necesita. |
 | NUC-34 | En observación | Retención de cuentas de flujo vencidas. Separar memoria retenida del cómputo económico antes de añadir limpieza. |
-| NUC-35 | Partida | Repetir la misma alta por WebSocket devuelve duplicada y misma versión, pero desaparece ej-1. Confirmar con clientes cómo recuperar la referencia si se perdió la respuesta original. |
+| NUC-35 | Partida | Repetir la misma alta por WebSocket devuelve duplicada y misma versión, pero desaparece ej-1. Aprobado devolver las referencias originales sin repetir el alta. |
 | NUC-36 | Sin fallo | orders.proto define rechazo si el mundo ya pasó la versión esperada. La prueba confirma que una versión futura es válida. |
 | NUC-37 | Sin fallo | Historial de formatos retirados. Fase 6. |
 | NUC-38 | Sin fallo | Referencias a fases de desarrollo. Fase 6. |

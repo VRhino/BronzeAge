@@ -14,7 +14,7 @@ Criterios acordados para las correcciones posteriores. La fase 3 documenta el co
 | ENC-12 | Un punto aislado representa espera hasta otro plan para poder detectar encuentros. |
 | VIS-01 | Primer contacto por toda visión de facción, incluidas plazas, aliados y Miradas activas. Excluir visión personal de grupo. |
 | TER-01 a 03 | Recortar solo la intersección. Empate neutral transitable sin privilegios, repostaje automático ni fundación. El orden de creación no decide la frontera. |
-| COM-04, 05 | Reputación por carga llegada tras peajes. Se pierde el excedente y se almacena lo que cabe. Comisiones sobre el neto del Camino Real. |
+| COM-04, 05 | Cumplimiento y reputación por carga llegada tras peajes. Se pierde el excedente. Solo lo almacenado alimenta el flujo neto, la comisión y Camino Real. Experiencia aún pendiente. |
 | POL-02 | Revalidar rey o embajador al aceptar para impedir que se use autoridad caducada. |
 | MIL-01 | Reparto entero para quienes salen y traslado del exceso de capacidad. |
 | MER-01, 07 | Priorizar general elegible sobre gobernador y mantener niveles reales por encima de 255. |
@@ -24,7 +24,7 @@ Criterios acordados para las correcciones posteriores. La fase 3 documenta el co
 | SRV-02, 04 y ACC-07 | Validar antes de sustituir sesión. Aplicar desconexión normal de 2 min 30 s al quedar sin sesiones. Cerrar todas las conexiones del token revocado y conservar las demás. |
 | SRV-01, 03 | Acotar esperas y cerrar sesiones lentas imposibles de sincronizar para evitar pérdidas silenciosas de respuestas. |
 
-Continúan abiertos LOCAL-02 (reasignación de caravanas), experiencia comercial y saltos de exploración. El plan vivo conserva los detalles de cada ronda.
+Ver el [registro de consolidación](Consolidacion.md) para los temas aún sin aprobar.
 
 ## LAN-R2 · Continuidad de las batallas
 
@@ -36,3 +36,19 @@ Aprobado para lanzador, servicio, núcleo y persistencia. Implementación pendie
 - Si todos caen, detener tiempo y órdenes, guardar el estado consistente y los tickets pendientes, notificar, desconectar a los jugadores y cerrar el servidor de partida. Sin conversión automática a números ni espera indefinida con clientes conectados. Recuperar con capacidad disponible y sin contabilizar el tiempo de caída.
 
 Pruebas de aceptación pendientes: caída de un nodo con batalla activa, saturación sin caída, llegada tardía del resultado viejo, pérdida total, fallo de guardado y restauración en carpeta vacía con identidad, modo y tickets intactos. Se mantienen los criterios PER de recuperación.
+
+## NUC-R2 · Decisiones aprobadas para Núcleo
+
+Criterios para las correcciones. [Resultados previos](Resultados/fase3-nucleo/resultados.csv). Implementación pendiente.
+
+| Casos | Acuerdo y comprobación |
+|---|---|
+| NUC-01, 02 | Identidad inmutable desde el inicio. Validar identificador de partida, mundo, semilla, formato, huella de reglas y modo de batalla antes de reproducir órdenes, con y sin foto. Bloquear incompatibilidades y explicar la discrepancia. |
+| NUC-03, 04 | Confirmar la escritura efectiva antes de comunicar éxito en respaldo o apagado. Ante fallo, preservar los datos anteriores y propagar el error al operador. Verificar junto a SVC-01 y SVC-02. |
+| NUC-05 | Cerrar el salto de reloj con el instante alcanzado. Comprobar historial sin retrocesos y plazos tras el salto. |
+| NUC-06, 35 | Rechazar el identificador de petición vacío antes de ejecutar. Si se reintenta una creación ya aplicada, devolver las referencias originales sin repetir sus efectos. Comprobar reconexión y compatibilidad de clientes. Sustituye la propuesta histórica D-230. |
+| NUC-07, 08 | Aislar el repartidor saturado o caído, reconstruir su réplica y resincronizar sus sesiones. El núcleo continúa sin bloquearse ni descartar cambios silenciosamente. |
+| NUC-18 | Conservar la evidencia del lote mixto de salto y marcha. Excluir de correcciones mientras el servidor no use esa combinación. |
+| NUC-36 | Conservar la semántica del contrato. Rechazar si la versión actual superó la esperada. |
+
+Las [decisiones pendientes](Consolidacion.md) están separadas de estos acuerdos. Las observaciones técnicas siguen en la [criba](Criba_de_Casos.md).
