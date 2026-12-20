@@ -102,3 +102,58 @@ Las horas hasta −100 están medidas con el motor; la convocatoria a −100 y e
 - Huella de reglas nueva: **partida nueva**.
 - Los factores de §4: un registro por plaza de saqueos y caravanas perdidas con su hora, y el resto leído del estado (cargos, oro, guarnición, diplomacia, distancia a la capital).
 - Fuera del motor: los textos del cliente de jugador (el aviso ya no se cancela; el «sin incidentes»), Conquest y BotsBrain (sus reglas del orden).
+
+## Anexo. Cambios del motor identificados con el cliente de jugador (2026-12-20)
+
+No son de este diseño. El autor pidió el 2026-12-20 apuntarlos aquí para tener juntos los cambios del motor que esperan, y abordarlos cuando se pueda tocar el motor. Salen de su revisión del cliente de jugador del 19 y 20 de diciembre (cliente 0.271.10, motor `main` `8ce932f`). **Ninguno está implementado**; cada uno dice si está decidido o qué falta por decidir.
+
+### A.1 Renombre del mercenario por batallas ganadas (decidido el 2026-12-19)
+
+Hoy (`contratos/renombre.rs`, Mercenarios_Por_Contrato §8.2) solo gana renombre por lo que hace con la orden que tiene (`atacar`, `guardar`, escolta), el temporal lo guarda en su contrato hasta acabar y lo pierde con el despido; batallar «Contigo» no da nada. Lo decidido:
+
+- Gana renombre **solo cuando su bando gana**, y en **todas** las batallas en las que está su tropa (bandidos, columnas, mercenarios, plazas), tenga la orden que tenga, también yendo «Contigo».
+- Se apunta **en el momento** y **no se pierde con el despido**: es batalla cumplida.
+- Escoltar, defender o acompañar a un ejército solo cuentan **si hubo batalla**; sin batalla no hay puntos de estos.
+- Cumplir el contrato sigue dando su **extra** de siempre.
+
+Por concretar al diseñar: cuánto da cada tipo de batalla.
+
+### A.2 Fundar: la pregunta de la mudanza no espera a los mercenarios (decidido el 2026-12-20)
+
+La regla de hoy está bien (`zonas.rs`: se pregunta a los fundadores que residen en una plaza y se espera hasta `PLAZO_DE_MUDANZA`, 60 s; quien reside en un campamento o no tiene residencia se muda sin preguntar). El problema: **también cuenta a los mercenarios** de la columna, que no contestan, así que los jugadores esperan los 60 s enteros con la columna expuesta. El cambio: los mercenarios no entran en las preguntas ni hacen esperar.
+
+Por concretar: qué se hace con ellos sin preguntar (propuesta: lo mismo que hoy al vencer el plazo sin respuesta).
+
+### A.3 Descargar de la caravana del ejército (propuesto, por decidir)
+
+Hoy solo existe `SoltarCaravana`, que la vacía entera y solo en su plaza de origen; el carro sí tiene `DejarEnPlaza`. Propuesta: una orden nueva, «descargar de la caravana», que deja una cantidad de un recurso en el almacén de una plaza, con la columna dentro o a su puerta, como el carro. Toca el `proto/`. Con ella el cliente enseña la caravana en la ventana Almacén y en «Salir al mundo» con flechas en los dos sentidos.
+
+Por decidir: si se puede descargar en cualquier plaza de la Facción o solo en la de origen de la caravana.
+
+### A.4 Campamento: devolver del carro al almacén personal recurso a recurso (propuesto, por decidir)
+
+Hoy `VaciarCarro` lo vacía entero. Propuesta: que acepte un recurso y una cantidad. El cliente ya tiene las flechas por recurso, apagadas en el campamento (`src/ui/cargaDeSalida.ts`, `vaciable`).
+
+Por decidir: ampliar `VaciarCarro` o una orden nueva.
+
+### A.5 Ver la tropa de todos los que van en el ejército o en la convocatoria (decidido el 2026-12-20)
+
+En un ejército o una convocatoria se ha de ver la tropa de **todos** sus integrantes, también la de los mercenarios de otros jugadores. Hoy al cliente no le llega la del mercenario ajeno que no tiene a la vista y sale «sin tropa». La moral, la experiencia y la formación de las escuadras del mercenario **no hacen falta**.
+
+### A.6 Lo que el cliente calcula o suple a falta del dato del motor (aceptado el 2026-12-20)
+
+Marcados en el cliente con `shortcut:`; cada uno se quita cuando el motor mande el dato.
+
+| Qué | Hoy en el cliente | Lo que pide al motor |
+|---|---|---|
+| Planta de cada aldea en la batalla (`src/batalla/campo/aldea.ts`) | todas las aldeas de trigo de nivel 1 salen con la misma planta de plantilla | la planta de cada pueblo, con su semilla, en el ticket |
+| Convocar con carga (`src/ui/convocatoria.ts`) | sin el balance no sabe lo que cabe; salir con las caravanas comerciales no es una sola operación (si una se rechaza, el ejército ya salió) | la capacidad de carga en la proyección; aceptar las comerciales y su carga en `partirConvocatoria` |
+| Comida (`src/ui/raciones.ts`, `crecimientoPoblacion.ts`, `tipsPlaza.ts`) | la cobertura de cada bien cuenta entera, «dura» sale de lo comido el último minuto y los talleres «de comida» van puestos a mano | la cobertura de cada bien, la autonomía por alimento y por recurso, y qué talleres no notan la nutrición |
+| Mercado (`src/ui/panelMercado.ts`) | que una ruta está «en edición» vive en el navegador | distinguir crear de editar una ruta |
+| Resistencias (`src/ui/incidentes.ts`) | con dos a la vez solo conoce el borde de la última | el borde de cada resistencia |
+| Cuenta atrás de la batalla (`src/main.ts`) | empieza cuando cada cliente recibe la asignación | un instante común del motor en la asignación |
+
+### A.7 Mirado y fuera del motor
+
+- **Seguir a alguien en el mapa** se queda en el cliente (decidido el 2026-12-20).
+- **El alcance de asalto de los bandidos** ya llega en los datos (`radio_ataque_caravana`); es el cliente el que aún lo lleva a mano (`src/mundo3d/estado.ts`).
