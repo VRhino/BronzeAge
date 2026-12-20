@@ -479,3 +479,21 @@ fn acc_09_la_duracion_configurada_es_positiva_y_coincide_con_el_documento() {
     assert!(duracion > 0);
     assert_eq!(config().duracion_sesion_ms, duracion);
 }
+
+#[tokio::test]
+async fn acc_07_tras_cerrar_el_token_el_socket_abierto_aun_envia_ordenes_al_nucleo_falso() {
+    let a = Acceso::en_memoria(config());
+    let (srv, n) = arrancar(a.clone()).await;
+    let s = registrar_y_entrar(srv.direccion, "ana", "humanos").await;
+    let token = s["token"].as_str().unwrap();
+    let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola(token, TipoCliente::ClienteUnity)).await;
+    c.esperar().await;
+    assert!(a.cerrar_sesion(token).unwrap());
+    assert!(a.sesion(token, ahora_ms()).is_none());
+    c.orden("tras-cierre").await;
+    assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Delta(_))));
+    assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Resultado(r)) if r.peticion_id == "tras-cierre"));
+    assert_eq!(n.ordenes_recibidas(), 1);
+    c.cerrar().await;
+    srv.detener().await;
+}
