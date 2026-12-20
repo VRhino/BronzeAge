@@ -445,3 +445,29 @@ async fn per_01_servicio_solo_consulta_si_falta_historial() {
 async fn per_01_servicio_normal_si_el_historial_esta_completo() {
     consultar_y_ordenar(false).await;
 }
+
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn acc_01_el_servicio_no_arranca_ni_reemplaza_sesiones_si_no_puede_leerlas() {
+    use std::{fs, os::windows::fs::OpenOptionsExt};
+    let datos = tempfile::tempdir().unwrap();
+    let iniciar = || servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso());
+    let (s, _) = iniciar().await.unwrap();
+    let token = token_de_bot(s.direccion, "bot-1", true).await;
+    drop(s.parar().await);
+    let ruta = datos.path().join("acceso").join("sesiones.jsonl");
+    let antes = fs::read(&ruta).unwrap();
+    assert!(!antes.is_empty());
+    let bloqueo = fs::OpenOptions::new().write(true).share_mode(0x2 | 0x4).open(&ruta).unwrap();
+    assert_eq!(fs::File::open(&ruta).unwrap_err().raw_os_error(), Some(32));
+    let arranque = iniciar().await;
+    let rechazado = arranque.is_err();
+    if let Ok((s, _)) = arranque {
+        drop(s.parar().await);
+    }
+    drop(bloqueo);
+    assert_eq!((rechazado, fs::read(&ruta).unwrap() == antes), (true, true));
+    let (s, _) = iniciar().await.unwrap();
+    bienvenida(s.direccion, &token).await;
+    s.parar().await;
+}
