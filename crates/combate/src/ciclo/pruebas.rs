@@ -987,3 +987,36 @@ fn bat_13_el_resto_va_al_primer_carro_con_hueco() {
     assert!(perdido.is_empty());
     assert_eq!(carros.map(|c| c.carga[&Trigo]), [2 * base::UNIDAD, base::UNIDAD]);
 }
+
+#[test]
+fn bat_03_un_soldado_desplegado_basta_para_ganar_experiencia() {
+    let b = en_curso(CAMPAL);
+    let mut res = resultado(&b);
+    for s in &mut res.por_escuadra {
+        s.supervivientes_al_cierre += s.muertos;
+        (s.muertos, s.desplegados) = (0, 1);
+    }
+    b.validar_resultado("srv", &res).unwrap();
+    let efectos = b.efectos_del_resultado(&res);
+    assert_eq!(efectos.escuadras.len(), 3);
+    for s in efectos.escuadras {
+        assert_eq!(s.victoria, Some(s.escuadra == 10));
+    }
+}
+
+#[test]
+fn bat_04_sin_participacion_no_hay_herida_ni_por_bando_ni_por_derrota_explicita() {
+    let b = en_curso(CAMPAL);
+    let mut casos = Vec::new();
+    for derrotado in [Some(false), None, Some(true)] {
+        let mut res = resultado(&b);
+        let h = res.por_heroe.iter_mut().find(|h| h.heroe == 2).unwrap();
+        (h.participo, h.derrotado) = (false, derrotado);
+        let s = res.por_escuadra.iter_mut().find(|s| s.escuadra == 20).unwrap();
+        (s.desplegados, s.muertos, s.supervivientes_al_cierre) = (0, 0, 25);
+        if b.validar_resultado("srv", &res).is_ok() && b.efectos_del_resultado(&res).heridos.contains(&2) {
+            casos.push(derrotado);
+        }
+    }
+    assert!(casos.is_empty(), "herido sin participar con derrotado = {casos:?}");
+}
