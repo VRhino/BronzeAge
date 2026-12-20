@@ -5,7 +5,7 @@
 //!
 //! | Ruta | Qué |
 //! |---|---|
-//! | `GET /v1/admin/partida` | la partida que sirve el proceso: carpeta, id (`partida.id`, el `gameId` del contrato de batalla), hash del mundo, semilla, versión e instante del núcleo, cuentas, bots y servidores de batalla, código de registro |
+//! | `GET /v1/admin/partida` | la partida que sirve el proceso: carpeta, id (`partida.id`, el `gameId` del contrato de batalla), hash del mundo, semilla, versión e instante del núcleo, cuentas, bots y servidores de batalla, código de registro, `solo_consulta` |
 //! | `GET /v1/admin/registro/codigo` | `{ codigo }`: el código de invitación vigente (`null`: registro abierto) |
 //! | `PUT /v1/admin/registro/codigo` | `{ codigo }` (texto, o `null` para abrir el registro): lo cambia en caliente, hasta el próximo reinicio (luego vuelve `CODIGO_REGISTRO`) |
 //! | `POST /v1/admin/respaldos` | respaldo ahora: foto y copia de `mundo/` y `acceso/` en `<datos>/respaldos/<id>/`; `201` con el respaldo |
@@ -47,6 +47,7 @@ pub(crate) struct Admin {
     pub semilla: u64,
     /// El `gameId` de la partida (`partida.id`).
     pub id_partida: String,
+    pub solo_consulta: bool,
     /// Las IPs desde las que se administra además de esta máquina (`BRONZEAGE_IPS_ADMIN`).
     pub ips_admin: Vec<IpAddr>,
     /// Los contadores de red de las sesiones (el modo tráfico se lee y se cambia aquí, sin pasar por el núcleo).
@@ -159,7 +160,7 @@ impl Admin {
                     json!({
                         "carpeta": carpeta.display().to_string(), "id": self.id_partida, "mundo_hash": self.mundo_hash, "semilla": self.semilla,
                         "version": e.version, "instante": e.instante, "cuentas": self.acceso.cuentas(), "bots": self.acceso.bots(), "servidores": self.acceso.servidores(),
-                        "codigo_registro": self.acceso.codigo_registro(), "respaldos": self.respaldos().len(),
+                        "codigo_registro": self.acceso.codigo_registro(), "respaldos": self.respaldos().len(), "solo_consulta": self.solo_consulta,
                     })
                     .to_string(),
                 )

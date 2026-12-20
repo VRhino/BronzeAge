@@ -9,7 +9,7 @@
 //!   ni salta ninguna.
 
 use crate::registro::{decodificar, listar_segmentos, nombre_segmento, Fallo, Ubicacion};
-use crate::{Aviso, Registro, Sincronia};
+use crate::{Aviso, Registro};
 use base::Instante;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
@@ -50,11 +50,11 @@ pub struct Diario {
 }
 
 impl Diario {
-    /// Abre (o crea) el diario de `dir`, repara su cola dañada como el registro (avisa) y **trunca las entradas con clave mayor que `hasta`** (la versión de la foto que se carga). Lo que
+    /// Abre (o crea) el diario de `dir`, repara su cola dañada (avisa) y **trunca las entradas con clave mayor que `hasta`** (la versión de la foto que se carga). Lo que
     /// queda se indexa leyéndolo una vez. Si no existía y `hasta > 0` (se esperaba historia), lo avisa.
     pub fn abrir(dir: &Path, max_segmento: u64, hasta: u64) -> io::Result<(Diario, Vec<Aviso>)> {
         let perdido = (hasta > 0 && !dir.exists()).then(|| Aviso::DiarioPerdido { directorio: dir.display().to_string() });
-        let (registro, mut avisos) = Registro::abrir(dir, max_segmento, Sincronia::Nunca)?;
+        let (registro, mut avisos) = Registro::abrir_diario(dir, max_segmento)?;
         avisos.extend(perdido);
         drop(registro); // suelta el segmento activo antes de truncar (en Windows no se borra un fichero abierto)
         let mut marcas = Vec::new();
@@ -84,7 +84,7 @@ impl Diario {
                 fs::remove_file(&s.ruta)?;
             }
         }
-        let (registro, _) = Registro::abrir(dir, max_segmento, Sincronia::Nunca)?;
+        let (registro, _) = Registro::abrir_diario(dir, max_segmento)?;
         debug_assert_eq!(registro.siguiente_secuencia(), total + 1);
         Ok((Diario { dir: dir.to_path_buf(), registro, marcas, total }, avisos))
     }

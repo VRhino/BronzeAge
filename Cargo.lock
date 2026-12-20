@@ -587,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.119.0"
+version = "0.120.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -645,7 +645,7 @@ dependencies = [
 
 [[package]]
 name = "persistencia"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base",
  "sha2",
@@ -978,7 +978,7 @@ dependencies = [
 
 [[package]]
 name = "servicio"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "acceso",
  "asentamiento",

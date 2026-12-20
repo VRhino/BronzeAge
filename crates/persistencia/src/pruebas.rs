@@ -23,8 +23,9 @@ fn escribir(a: &mut Almacen, n: u64) {
 }
 
 fn leer_todo(a: &Almacen) -> (Option<Foto>, Vec<Entrada>, Vec<Aviso>) {
-    let r = a.recuperar().unwrap();
-    (r.foto, r.entradas_posteriores.collect(), r.avisos)
+    let mut entradas = Vec::new();
+    let (foto, esc) = registro::leer_mundo(&a.dir, &mut |e| entradas.push(e)).unwrap();
+    (foto, entradas, esc.avisos)
 }
 
 fn ultimo_segmento(dir: &Path) -> PathBuf {
@@ -60,6 +61,15 @@ fn lote_y_datos_vacios() {
     ]);
 }
 
+fn exigir_revision(dir: &Path) {
+    let contenido = || {
+        listar_segmentos(dir).unwrap().into_iter().map(|s| (s.inicio, fs::read(s.ruta).unwrap())).collect::<Vec<_>>()
+    };
+    let antes = contenido();
+    assert!(matches!(Almacen::abrir(dir, cfg()), Err(e) if e.kind() == io::ErrorKind::InvalidData));
+    assert_eq!(contenido(), antes);
+}
+
 #[test]
 fn corte_a_mitad_de_registro() {
     let d = tempdir().unwrap();
@@ -70,17 +80,7 @@ fn corte_a_mitad_de_registro() {
     let f = OpenOptions::new().write(true).open(&ruta).unwrap();
     f.set_len(10 * REG - 5).unwrap(); // el décimo queda a medias
     drop(f);
-
-    let mut a = Almacen::abrir(d.path(), cfg()).unwrap();
-    let (_, es, avisos) = leer_todo(&a);
-    assert_eq!(es.len(), 9);
-    assert!(matches!(avisos[..], [Aviso::RegistroTruncado { desplazamiento, descartados, .. }] if desplazamiento == 9 * REG && descartados == REG - 5));
-    // tras reparar se puede seguir escribiendo sin huecos
-    assert_eq!(a.registro().anadir(0, 0, b"nuevo").unwrap(), 10);
-    let (_, es, _) = leer_todo(&a);
-    assert_eq!(es.len(), 10);
-    assert_eq!(es[9].datos, b"nuevo");
-    assert_eq!(fs::metadata(ultimo_segmento(d.path())).unwrap().len(), 9 * REG + 8 + 18 + 5);
+    exigir_revision(d.path());
 }
 
 #[test]
@@ -90,14 +90,11 @@ fn corte_en_la_cabecera() {
     escribir(&mut a, 3);
     drop(a);
     OpenOptions::new().write(true).open(ultimo_segmento(d.path())).unwrap().set_len(2 * REG + 3).unwrap();
-    let a = Almacen::abrir(d.path(), cfg()).unwrap();
-    let (_, es, avisos) = leer_todo(&a);
-    assert_eq!(es.len(), 2);
-    assert!(matches!(avisos[..], [Aviso::RegistroTruncado { descartados: 3, .. }]));
+    exigir_revision(d.path());
 }
 
 #[test]
-fn byte_corrupto_en_el_centro_corta_ahi_y_no_lee_basura() {
+fn byte_corrupto_en_el_centro_bloquea_sin_recortar() {
     let d = tempdir().unwrap();
     let mut a = Almacen::abrir(d.path(), cfg()).unwrap();
     escribir(&mut a, 10);
@@ -106,13 +103,7 @@ fn byte_corrupto_en_el_centro_corta_ahi_y_no_lee_basura() {
     let mut b = fs::read(&ruta).unwrap();
     b[(4 * REG + 8 + 18 + 3) as usize] ^= 0xFF; // un byte de los datos del registro 5
     fs::write(&ruta, &b).unwrap();
-
-    let mut a = Almacen::abrir(d.path(), cfg()).unwrap();
-    let (_, es, avisos) = leer_todo(&a);
-    assert_eq!(es.iter().map(|e| e.secuencia).collect::<Vec<_>>(), vec![1, 2, 3, 4]);
-    assert!(matches!(avisos[..], [Aviso::RegistroCorrupto { desplazamiento, .. }] if desplazamiento == 4 * REG));
-    assert_eq!(a.registro().anadir(0, 0, b"z").unwrap(), 5);
-    assert_eq!(leer_todo(&a).1.len(), 5);
+    exigir_revision(d.path());
 }
 
 #[test]
@@ -125,10 +116,7 @@ fn longitud_corrupta_no_provoca_lecturas_enormes() {
     let mut b = fs::read(&ruta).unwrap();
     b[REG as usize..REG as usize + 4].copy_from_slice(&u32::MAX.to_le_bytes());
     fs::write(&ruta, &b).unwrap();
-    let a = Almacen::abrir(d.path(), cfg()).unwrap();
-    let (_, es, avisos) = leer_todo(&a);
-    assert_eq!(es.len(), 1);
-    assert!(matches!(avisos[..], [Aviso::RegistroCorrupto { .. }]));
+    exigir_revision(d.path());
 }
 
 #[test]
@@ -147,16 +135,11 @@ fn rotacion_de_segmentos_y_dano_en_uno_intermedio() {
     assert_eq!(es.iter().map(|e| e.secuencia).collect::<Vec<_>>(), (1..=23).collect::<Vec<_>>());
     drop(a);
 
-    // daño en el segmento 2: lo posterior se aparta y se sigue desde la secuencia 9
+    // daño en el segmento 2: también se conservan los segmentos posteriores
     let mut b = fs::read(&segs[1].ruta).unwrap();
     b[(2 * REG + 20) as usize] ^= 1; // registro con secuencia 8
     fs::write(&segs[1].ruta, &b).unwrap();
-    let mut a = Almacen::abrir(d.path(), Config { max_segmento: 5 * REG, ..cfg() }).unwrap();
-    let (_, es, avisos) = leer_todo(&a);
-    assert_eq!(es.len(), 7);
-    assert_eq!(avisos.iter().filter(|a| matches!(a, Aviso::SegmentoDescartado { .. })).count(), 3);
-    assert_eq!(a.registro().anadir(0, 0, b"").unwrap(), 8);
-    assert_eq!(leer_todo(&a).1.len(), 8);
+    exigir_revision(d.path());
 }
 
 #[test]
@@ -243,17 +226,20 @@ fn recuperar_es_idempotente_y_no_modifica_disco() {
     a.fotos().guardar(&Foto::nueva(10, 7, b"x".to_vec())).unwrap();
     drop(a);
     let ruta = ultimo_segmento(d.path());
-    let tam = fs::metadata(&ruta).unwrap().len();
-    OpenOptions::new().write(true).open(&ruta).unwrap().set_len(tam - 3).unwrap(); // cola dañada
+    let original = fs::read(&ruta).unwrap();
+    fs::write(&ruta, &original[..original.len() - 3]).unwrap();
+    exigir_revision(d.path());
+    exigir_revision(d.path());
+    fs::write(&ruta, original).unwrap(); // restauración manual antes de recuperar
 
     let a = Almacen::abrir(d.path(), cfg()).unwrap();
     let tam_tras_abrir = fs::metadata(&ruta).unwrap().len();
     let (f1, e1, a1) = leer_todo(&a);
     let (f2, e2, a2) = leer_todo(&a);
     assert_eq!((&f1, &e1, &a1), (&f2, &e2, &a2));
-    assert_eq!(a1.len(), 1);
+    assert!(a1.is_empty());
     assert_eq!(fs::metadata(&ruta).unwrap().len(), tam_tras_abrir);
-    // y reabrir otra vez da el mismo mundo (los avisos de la reparación ya no se repiten porque ya está reparado)
+    // y reabrir otra vez da el mismo mundo
     drop(a);
     let a = Almacen::abrir(d.path(), cfg()).unwrap();
     let (f3, e3, a3) = leer_todo(&a);
@@ -301,6 +287,10 @@ fn hueco_se_reporta_si_la_foto_valida_no_llega_al_registro() {
     assert_eq!(f.unwrap().secuencia, 2);
     assert_eq!(es.iter().map(|e| e.secuencia).collect::<Vec<_>>(), vec![3, 4]);
     assert!(avisos.contains(&Aviso::Hueco { esperada: 5, hallada: 21 }));
+    drop(a);
+    let (mut a, _) = Almacen::abrir_y_recuperar(d.path(), cfg()).unwrap();
+    assert!(a.registro().anadir(0, 0, b"").is_err());
+    assert!(a.fotos().guardar(&Foto::nueva(5, 0, vec![])).is_err());
 }
 
 #[test]
@@ -330,8 +320,7 @@ fn medir_rendimiento() {
         let e = t.elapsed();
         println!("escritura {nombre:<28} lote {lote:>4}: {:>10.0} registros/s", n as f64 / e.as_secs_f64());
         let t = Instant::now();
-        let r = a.recuperar().unwrap();
-        let total = r.entradas_posteriores.count() as u64;
+        let total = leer_todo(&a).1.len() as u64;
         println!("lectura   {nombre:<28} {:>10.0} registros/s ({total} leídos)", total as f64 / t.elapsed().as_secs_f64());
     };
     medir("sin fsync", Sincronia::Nunca, 1_000_000, 1);
@@ -348,6 +337,6 @@ fn medir_rendimiento() {
     a.fotos().guardar(&Foto::nueva(1, 0, estado)).unwrap();
     println!("foto de 50 MB: guardar {:?}", t.elapsed());
     let t = Instant::now();
-    let r = a.recuperar().unwrap();
-    println!("foto de 50 MB: cargar y validar {:?} ({} bytes)", t.elapsed(), r.foto.unwrap().datos.len());
+    let foto = leer_todo(&a).0.unwrap();
+    println!("foto de 50 MB: cargar y validar {:?} ({} bytes)", t.elapsed(), foto.datos.len());
 }

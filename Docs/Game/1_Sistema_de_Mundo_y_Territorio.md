@@ -293,6 +293,8 @@ No es una política de las que expiran (Doc 4.4): una puerta que se abre sola a 
 
 **Desconectarse quita el control, no el sitio** (2026-10-04, D64-D71). El héroe desconectado no da órdenes ni participa en nada; **a un jugador que no está no se le puede cazar**. Una caída de red o de luz no se castiga: se hace **inútil para huir**. Cerrar sesión a propósito, en cambio, te saca del mundo en el acto (más abajo).
 
+**Partida en solo consulta.** Si se pierde parte del historial al recuperar una partida, se puede consultar el último estado que el servidor haya podido reconstruir. El tiempo del mundo se detiene y nadie puede dar órdenes hasta que se restaure el historial.
+
 **Desconectado es tener el cliente cerrado.** Abrirlo te trae al mundo; **cerrar sesión** te saca en el acto, y cerrarlo sin más —o perder la conexión— es una **caída**. Con el juego abierto en dos sitios, cerrar uno no te desconecta. Apagar el servidor no desconecta a nadie: no es que los jugadores se hayan ido.
 
 **Dentro de una plaza o de un campamento de mercenarios no se mueve nada.** El héroe sigue donde está y sus escuadras también; solo deja de dar órdenes y **no defiende en persona**. La defensa no cambia por eso: la guarnición defiende siempre con la IA, las escuadras libres no defienden, y un héroe conectado, dentro y sano defiende con su loadout: de oficio con números y, en una batalla de Unity, uniéndose él (Doc 5.15, 2026-10-22). Al volver, sigue ahí.

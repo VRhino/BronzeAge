@@ -294,6 +294,7 @@ pub struct Nucleo {
     metricas: Metricas,
     avisos: Vec<persistencia::Aviso>,
     recuperado: bool,
+    solo_consulta: bool,
     /// Memos del viaje de las caravanas (rutas y atracción de la red): funciones puras del estado, no entran en el hash ni en las fotos.
     cache: viaje::CacheViaje,
     /// La planta de cada campamento ya trazada (`planta_de_campamento`): función pura de las reglas, la semilla y su índice, y trazarla cuesta del orden de 1 ms. Se pedía una vez por
@@ -373,6 +374,7 @@ impl Nucleo {
             metricas: Metricas::default(),
             avisos: Vec::new(),
             recuperado: self.recuperado,
+            solo_consulta: self.solo_consulta,
             cache: viaje::CacheViaje::default(),
             plantas: Default::default(),
             espacio: espacio::Espacio::nuevo(),
@@ -438,7 +440,7 @@ impl Nucleo {
         n
     }
 
-    /// Abre (o crea) el almacén en `dir`, recupera el mundo (última foto + registro) y sigue escribiendo en él.
+    /// Abre (o crea) el almacén en `dir`, recupera el mundo (última foto + registro) y solo permite escribir si el historial está completo.
     /// Si el directorio está vacío arranca un mundo nuevo. Falla si el registro no se puede reproducir.
     pub fn con_persistencia(a: Arranque, dir: &Path, config: persistencia::Config) -> io::Result<Nucleo> {
         Self::con_persistencia_y(a, dir, config, Vec::new())
@@ -447,8 +449,7 @@ impl Nucleo {
     /// [`Nucleo::con_persistencia`] con sus generadores registrados **antes** de repetir el registro: lo que emiten al muestrear (la visión) se rehace igual que
     /// en el proceso vivo, con la misma versión y la misma crónica.
     pub fn con_persistencia_y(a: Arranque, dir: &Path, config: persistencia::Config, generadores: Vec<Box<dyn GeneradorDeEventos>>) -> io::Result<Nucleo> {
-        let almacen = Almacen::abrir(dir, config)?;
-        let rec = almacen.recuperar()?;
+        let (almacen, rec) = Almacen::abrir_y_recuperar(dir, config)?;
         let foto_instante = rec.foto.as_ref().map(|f| f.instante);
         let estado = match &rec.foto {
             Some(f) => Estado::deserializar(&f.datos, &a.reglas, &a.mundo_hash).map_err(invalido)?,
@@ -456,18 +457,17 @@ impl Nucleo {
         };
         let recuperado = rec.foto.is_some();
         // La crónica guardada llega hasta la versión de la foto; lo posterior lo vuelve a escribir la repetición del registro (Sistema 6 §5.3).
-        let (diario, avisos_cronica) = Diario::abrir(&dir.join(cronica::DIRECTORIO), config.max_segmento, estado.version)?;
+        let version_foto = estado.version;
         let mut n = Self::construir(a, estado);
         for g in generadores {
             n.agregar_generador(g);
         }
-        n.cronica = Some(Vec::new());
+        n.cronica = (!almacen.solo_consulta()).then(Vec::new);
         if !recuperado {
             n.sembrar_el_mundo();
         }
         n.rebasar_auditoria();
         n.avisos = rec.avisos;
-        n.avisos.extend(avisos_cronica);
         // El registro que se repite lleva las pertenencias, como lo llevaba el proceso vivo (son una función pura del estado): un cliente que conserva una versión desde la foto reanuda por
         // deltas tras el reinicio (4H T6). El mundo persistente es el del servidor, que siempre tiene sesiones.
         n.seguir_pertenencias();
@@ -493,6 +493,16 @@ impl Nucleo {
             ultimo = e.instante;
         }
         n.recuperado = recuperado || repetidas > 0;
+        // No abrir la crónica ni el escritor: ambos modificarían la carpeta al recuperar o apagar.
+        if almacen.solo_consulta() {
+            if !n.recuperado {
+                return Err(invalido("historial incompleto sin estado recuperable"));
+            }
+            n.solo_consulta = true;
+            return Ok(n);
+        }
+        let (diario, avisos_cronica) = Diario::abrir(&dir.join(cronica::DIRECTORIO), config.max_segmento, version_foto)?;
+        n.avisos.extend(avisos_cronica);
         let nuevo = !n.recuperado;
         let (fotos, rx) = mpsc::channel();
         let escritor = almacen.fotos();
@@ -545,6 +555,7 @@ impl Nucleo {
             metricas: Metricas::default(),
             avisos: Vec::new(),
             recuperado: false,
+            solo_consulta: false,
             cache: viaje::CacheViaje::default(),
             plantas: Default::default(),
             espacio: espacio::Espacio::nuevo(),
@@ -623,6 +634,10 @@ impl Nucleo {
     pub fn recuperado(&self) -> bool {
         self.recuperado
     }
+    /// El historial incompleto solo permite consultar el último estado reconstruible.
+    pub fn solo_consulta(&self) -> bool {
+        self.solo_consulta
+    }
     pub fn rutas(&self) -> &Rutas {
         &self.rutas
     }
@@ -665,7 +680,7 @@ impl Nucleo {
         reloj.con(|r, pared| {
             *r = base::RelojMundo::nuevo(pared, ahora);
             r.fijar_factor(pared, factor);
-            if pausado {
+            if pausado || self.solo_consulta {
                 r.pausar(pared);
             }
         });
@@ -676,6 +691,9 @@ impl Nucleo {
 
     /// Modo acelerado: procesa la cola hasta `t` (inclusive) sin esperar a ningún reloj.
     pub fn avanzar_hasta(&mut self, t: Instante) {
+        if self.solo_consulta {
+            return;
+        }
         self.procesar_hasta(t);
         self.anotar_avance(t);
         let t = self.estado.ahora;
@@ -990,6 +1008,9 @@ impl Nucleo {
 
     /// Aplica una petición con el instante dado (modo acelerado, repetición del registro y pruebas).
     pub fn aplicar_en(&mut self, t: Instante, p: Peticion) -> Respuesta {
+        if self.solo_consulta {
+            return self.rechazo_solo_consulta();
+        }
         let r = self.aplicar_interno(t, p, None);
         self.volcar_log();
         r
@@ -1012,9 +1033,16 @@ impl Nucleo {
         }
     }
 
+    fn rechazo_solo_consulta(&self) -> Respuesta {
+        Respuesta::rechazo(rechazos::NO_AUTORIZADO, "historial incompleto: partida en solo consulta", self.estado.version)
+    }
+
     /// Varias peticiones en el mismo instante. Las rutas de las `MarcharA` se calculan en paralelo; el resultado es
     /// idéntico a aplicarlas una a una, en orden. Un ejército repetido en el lote se calcula en línea.
     pub fn marchas_en_lote(&mut self, t: Instante, peticiones: Vec<Peticion>) -> Vec<Respuesta> {
+        if self.solo_consulta {
+            return peticiones.iter().map(|_| self.rechazo_solo_consulta()).collect();
+        }
         let t = t.max(self.estado.ahora);
         self.procesar_hasta(t);
         let mut vistos = std::collections::HashSet::new();
