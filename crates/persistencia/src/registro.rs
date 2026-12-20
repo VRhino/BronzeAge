@@ -3,8 +3,8 @@
 //! Formato de cada registro (little endian): `longitud: u32 | crc32: u32 | cuerpo`, con
 //! `cuerpo = secuencia: u64 | instante: i64 | tipo: u16 | datos`. El CRC cubre el cuerpo entero.
 
-use crate::foto;
-use crate::Aviso;
+use crate::{foto, Aviso, Foto};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use base::Instante;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -158,16 +158,13 @@ pub(crate) struct Escaneo {
     pub segmentos: Vec<Segmento>,
 }
 
-/// Lee en orden las entradas con `secuencia > despues`, exigiendo contigüidad. Se detiene en el primer daño o hueco
-/// y lo reporta; jamás entrega bytes que no pasen el CRC. Los segmentos enteramente anteriores no se abren.
+/// Lee en orden las entradas con `secuencia > despues`, exigiendo contigüidad. Tras un hueco solo valida la integridad.
+/// También comprueba los segmentos cubiertos por una foto.
 pub(crate) fn escanear(dir: &Path, despues: u64, sink: &mut dyn FnMut(Entrada)) -> io::Result<Escaneo> {
     let segmentos = listar_segmentos(dir)?;
     let mut esc = Escaneo { avisos: vec![], ultima: despues, corte: None, hueco: false, fin_ultimo_segmento: None, segmentos: vec![] };
     let mut esperada = despues + 1;
     'segs: for (i, seg) in segmentos.iter().enumerate() {
-        if segmentos.get(i + 1).is_some_and(|s| s.inicio <= esperada) {
-            continue; // todo lo suyo es anterior a lo que busco
-        }
         let bytes = fs::read(&seg.ruta)?;
         let nombre = seg.ruta.file_name().unwrap().to_string_lossy().into_owned();
         let mut fin_seg = seg.inicio.saturating_sub(1);
@@ -175,16 +172,19 @@ pub(crate) fn escanear(dir: &Path, despues: u64, sink: &mut dyn FnMut(Entrada)) 
         while off < bytes.len() {
             match decodificar(&bytes, off) {
                 Ok((e, sig)) => {
-                    if e.secuencia < esperada {
-                        // anterior a la foto: se salta, pero cuenta como contenido del segmento
+                    if e.secuencia <= despues || esc.hueco {
                         fin_seg = e.secuencia;
                         off = sig;
                         continue;
                     }
-                    if e.secuencia != esperada {
+                    if e.secuencia < esperada {
+                        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("secuencia repetida en {nombre} (byte {off})")));
+                    }
+                    if e.secuencia > esperada {
                         esc.avisos.push(Aviso::Hueco { esperada, hallada: e.secuencia });
                         esc.hueco = true;
-                        break 'segs;
+                        off = sig;
+                        continue;
                     }
                     esperada += 1;
                     esc.ultima = e.secuencia;
@@ -219,6 +219,7 @@ pub struct Registro {
     dir: PathBuf,
     max_segmento: u64,
     sincronia: Sincronia,
+    pub(crate) solo_consulta: Arc<AtomicBool>,
     archivo: Option<File>,
     /// Primera secuencia del segmento activo (su nombre).
     inicio_activo: u64,
@@ -230,29 +231,62 @@ pub struct Registro {
     ultimo_sync: Instant,
 }
 
+pub(crate) fn leer_mundo(dir: &Path, sink: &mut dyn FnMut(Entrada)) -> io::Result<(Option<Foto>, Escaneo)> {
+    let fotos = foto::listar(dir)?;
+    let anunciada = fotos.last().map_or(0, |f| f.0);
+    let mut avisos = Vec::new();
+    let foto = fotos.into_iter().rev().find_map(|(_, ruta)| match foto::leer(&ruta) {
+        Ok(f) => Some(f),
+        Err(motivo) => {
+            avisos.push(Aviso::FotoCorrupta { archivo: ruta.file_name().unwrap().to_string_lossy().into_owned(), motivo });
+            None
+        }
+    });
+    let mut esc = escanear(dir, foto.as_ref().map_or(0, |f| f.secuencia), sink)?;
+    if let Some((i, off)) = esc.corte {
+        let ruta = &esc.segmentos[i].ruta;
+        return Err(io::Error::new(io::ErrorKind::InvalidData,
+            format!("registro dañado en {} (byte {off}). Revisar manualmente antes de continuar", ruta.display())));
+    }
+    // El nombre de una foto dañada es indicio de historia perdida, nunca una base para escribir.
+    if !esc.hueco && esc.ultima < anunciada {
+        esc.hueco = true;
+        esc.avisos.push(Aviso::FaltaHistorial { desde: esc.ultima + 1, hasta: anunciada });
+    }
+    avisos.append(&mut esc.avisos);
+    esc.avisos = avisos;
+    Ok((foto, esc))
+}
+
 impl Registro {
-    /// Abre el directorio (creándolo), repara la cola dañada y deja el escritor listo. Reparar significa truncar el
-    /// segmento en el primer registro dañado y apartar (`.descartado`) los segmentos posteriores, que ya no se
-    /// pueden reproducir. Devuelve los avisos de esa reparación.
+    /// La foto que fija la siguiente secuencia debe ser la misma que se puede recuperar.
     pub fn abrir(dir: &Path, max_segmento: u64, sincronia: Sincronia) -> io::Result<(Registro, Vec<Aviso>)> {
         fs::create_dir_all(dir)?;
-        // Nunca se reutiliza una secuencia que ya cubre una foto, aunque se haya perdido la cola del registro.
-        let desde_foto = foto::listar(dir)?.last().map_or(0, |f| f.0);
-        let mut esc = escanear(dir, desde_foto, &mut |_| {})?;
+        let (_, esc) = leer_mundo(dir, &mut |_| {})?;
+        Self::desde_escaneo(dir, max_segmento, sincronia, esc)
+    }
+
+    // Solo la crónica derivada puede reparar su cola y regenerarla desde el registro de órdenes.
+    pub(crate) fn abrir_diario(dir: &Path, max_segmento: u64) -> io::Result<(Registro, Vec<Aviso>)> {
+        fs::create_dir_all(dir)?;
+        let mut esc = escanear(dir, 0, &mut |_| {})?;
         if esc.hueco {
             return Err(io::Error::new(io::ErrorKind::InvalidData, format!("hueco en el registro: {:?}", esc.avisos)));
         }
-        let mut avisos = std::mem::take(&mut esc.avisos);
         if let Some((i, off)) = esc.corte {
             OpenOptions::new().write(true).open(&esc.segmentos[i].ruta)?.set_len(off)?;
             for s in &esc.segmentos[i + 1..] {
                 let mut nuevo = s.ruta.clone().into_os_string();
                 nuevo.push(".descartado");
                 fs::rename(&s.ruta, &nuevo)?;
-                avisos.push(Aviso::SegmentoDescartado { archivo: s.ruta.file_name().unwrap().to_string_lossy().into_owned() });
+                esc.avisos.push(Aviso::SegmentoDescartado { archivo: s.ruta.file_name().unwrap().to_string_lossy().into_owned() });
             }
             esc.segmentos.truncate(i + 1);
         }
+        Self::desde_escaneo(dir, max_segmento, Sincronia::Nunca, esc)
+    }
+
+    pub(crate) fn desde_escaneo(dir: &Path, max_segmento: u64, sincronia: Sincronia, esc: Escaneo) -> io::Result<(Registro, Vec<Aviso>)> {
         let siguiente = esc.ultima + 1;
         let activo = match (esc.segmentos.last(), esc.fin_ultimo_segmento) {
             (Some(s), Some(fin)) if fin + 1 == siguiente => Some((s.inicio, s.ruta.clone())),
@@ -262,6 +296,7 @@ impl Registro {
             dir: dir.to_path_buf(),
             max_segmento: max_segmento.max(1),
             sincronia,
+            solo_consulta: Arc::new(AtomicBool::new(esc.hueco)),
             archivo: None,
             inicio_activo: 0,
             tam: 0,
@@ -270,12 +305,12 @@ impl Registro {
             sin_sincronizar: false,
             ultimo_sync: Instant::now(),
         };
-        if let Some((inicio, ruta)) = activo {
+        if let Some((inicio, ruta)) = activo.filter(|_| !esc.hueco) {
             r.archivo = Some(OpenOptions::new().append(true).open(&ruta)?);
             r.tam = fs::metadata(&ruta)?.len();
             r.inicio_activo = inicio;
         }
-        Ok((r, avisos))
+        Ok((r, esc.avisos))
     }
 
     /// Secuencia que recibirá la próxima entrada.
@@ -324,6 +359,7 @@ impl Registro {
     }
 
     fn empujar(&mut self, instante: Instante, tipo: u16, datos: &[u8]) -> io::Result<Ubicacion> {
+        crate::exigir_escritura(self.solo_consulta.load(Ordering::Acquire))?;
         if datos.len() > MAX_DATOS {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "entrada demasiado grande"));
         }
@@ -348,6 +384,7 @@ impl Registro {
         if self.buf.is_empty() {
             return Ok(());
         }
+        crate::exigir_escritura(self.solo_consulta.load(Ordering::Acquire))?;
         let f = self.archivo.as_mut().expect("hay segmento activo si hay bytes pendientes");
         f.write_all(&self.buf)?;
         self.tam += self.buf.len() as u64;

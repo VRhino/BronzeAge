@@ -162,13 +162,16 @@ pub const FICHERO_ID_PARTIDA: &str = "partida.id";
 
 /// El id de la partida de la carpeta `datos` (paridad P4: el `gameId` real del TypeScript): el de `partida.id` o, si falta, uno nuevo que se guarda allí. Una partida que ya existía
 /// sin ese fichero conserva el de antes (el hash del mundo y la semilla, `anterior`), para que el `battleId` de sus batallas no cambie.
-fn id_de_partida(datos: &Path, recuperada: bool, anterior: &str) -> io::Result<String> {
+fn id_de_partida(datos: &Path, recuperada: bool, anterior: &str, solo_consulta: bool) -> io::Result<String> {
     let fichero = datos.join(FICHERO_ID_PARTIDA);
     if let Ok(id) = std::fs::read_to_string(&fichero) {
         let id = id.trim();
         if !id.is_empty() {
             return Ok(id.to_owned());
         }
+    }
+    if solo_consulta {
+        return Ok(anterior.to_owned());
     }
     let id = if recuperada {
         anterior.to_owned()
@@ -204,7 +207,10 @@ pub async fn arrancar(
     for a in n.avisos_de_recuperacion() {
         eprintln!("persistencia: AVISO al recuperar {}: {a:?}", dir_mundo.display());
     }
-    let id_partida = id_de_partida(datos, n.recuperado(), &n.id_de_partida())?;
+    if n.solo_consulta() {
+        eprintln!("persistencia: historial incompleto en {}. Solo consulta, sin avance, órdenes ni guardado", dir_mundo.display());
+    }
+    let id_partida = id_de_partida(datos, n.recuperado(), &n.id_de_partida(), n.solo_consulta())?;
     n.fijar_id_de_partida(id_partida.clone());
     let origenes = acceso.origenes.clone();
     let ips_admin = acceso.ips_admin.clone();

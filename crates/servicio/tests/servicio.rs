@@ -349,3 +349,145 @@ fn copiar(de: &Path, a: &Path) {
         }
     }
 }
+
+fn partida_per_01(dir: &Path, hueco: bool) -> (Arranque, persistencia::Config, [u8; 32]) {
+    let preparar = || {
+        let mut a = arranque_sintetico();
+        a.ajustes.latido_ms = 0;
+        a.ajustes.foto_cada = 0;
+        a
+    };
+    let config = persistencia::Config { max_segmento: 1, sincronia: persistencia::Sincronia::Nunca, fotos_conservadas: 3 };
+    let mut n = nucleo::Nucleo::con_persistencia(preparar(), dir, config).unwrap();
+    for sec in 2..=121 {
+        n.avanzar_hasta(sec - 1);
+        if sec == 100 || sec == 120 {
+            n.foto_ahora();
+            n.esperar_fotos();
+            assert!(dir.join(format!("foto-{sec:020}.zst")).is_file());
+        }
+    }
+    let hash = n.hash_estado();
+    drop(n);
+    assert!(dir.join(format!("registro-{:020}.log", 121)).is_file());
+    if hueco {
+        for sec in 101..=120 {
+            std::fs::remove_file(dir.join(format!("registro-{sec:020}.log"))).unwrap();
+        }
+    }
+    std::fs::write(dir.join(format!("foto-{:020}.zst", 120)), b"foto incompleta").unwrap();
+    (preparar(), config, hash)
+}
+
+fn orden_per_01() -> nucleo::Peticion {
+    nucleo::Peticion::nueva("admin", "control-per-01", nucleo::Comando::Reloj(nucleo::AccionReloj::FijarFactor(60_000))).de_admin()
+}
+
+#[test]
+fn per_01_con_registro_completo_se_recupera_el_mismo_estado() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, cfg, hash) = partida_per_01(dir.path(), false);
+    let mut n = nucleo::Nucleo::con_persistencia(a, dir.path(), cfg).unwrap();
+    assert!(n.recuperado());
+    assert_eq!(n.ahora(), 120);
+    assert_eq!(n.hash_estado(), hash);
+    assert!(n.aplicar_en(120, orden_per_01()).aceptada());
+    assert!(n.avisos_de_recuperacion().iter().any(|a| matches!(a, persistencia::Aviso::FotoCorrupta { .. })));
+}
+
+#[test]
+fn per_01_el_nucleo_no_admite_ordenes_con_un_hueco() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, cfg, _) = partida_per_01(dir.path(), true);
+    let antes = archivos_mundo(dir.path());
+    {
+        let mut n = nucleo::Nucleo::con_persistencia(a, dir.path(), cfg).unwrap();
+        assert!(n.solo_consulta());
+        let hash = n.hash_estado();
+        let ahora = n.ahora();
+        let orden = n.aplicar_en(ahora, orden_per_01());
+        assert!(!orden.aceptada(), "orden aceptada en t={ahora} con avisos {:?}", n.avisos_de_recuperacion());
+        n.avanzar_hasta(ahora + 100);
+        let lote = n.marchas_en_lote(ahora + 200, vec![orden_per_01(), orden_per_01()]);
+        assert_eq!(lote.len(), 2);
+        assert!(lote.iter().all(|r| !r.aceptada()));
+        n.foto_ahora();
+        n.apagar().unwrap();
+        assert_eq!(n.ahora(), ahora);
+        assert_eq!(n.hash_estado(), hash);
+    }
+    assert!(antes == archivos_mundo(dir.path()));
+}
+
+fn archivos_mundo(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
+        .map(|p| (p.clone(), std::fs::read(p).unwrap())).collect()
+}
+
+async fn consultar_y_ordenar(hueco: bool) {
+    let datos = tempfile::tempdir().unwrap();
+    let mundo = datos.path().join("mundo");
+    let (a, _, _) = partida_per_01(&mundo, hueco);
+    let cronica = mundo.join("cronica");
+    std::fs::create_dir_all(&cronica).unwrap();
+    let cola = cronica.join("registro-00000000000000000001.log");
+    if hueco {
+        std::fs::write(&cola, b"preservar").unwrap();
+    }
+    let antes = archivos_mundo(&mundo);
+    let (s, i) = servicio::arrancar(a, None, None, datos.path(), libre(), acceso()).await.unwrap();
+    let dir = s.direccion;
+    let codigo = i.codigo_admin.unwrap();
+    assert_eq!(post(dir, "/v1/registro", json!({"nick":"jefa","clave":"clave larga","codigo":codigo})).await.0, 201);
+    let token = post(dir, "/v1/sesiones", json!({"nick":"jefa","clave":"clave larga"})).await.1["token"].as_str().unwrap().to_owned();
+    assert_eq!(pedir(dir, "GET", "/v1/admin/partida", Some(&token), None).await.0, 200);
+    let mut cliente = ClienteDeEjemplo::entrar(dir, hola(&token, TipoCliente::ClienteAdminWeb), Almacen::default()).await;
+    let r = cliente.ordenar(O::ControlarReloj(pb::OrdenControlarReloj {
+        accion: "fijar_factor".into(), factor_milesimas: Some(60_000), ..Default::default()
+    })).await;
+    cliente.sesion.cerrar().await;
+    let n = s.parar().await;
+    let aceptada = r.resultado == pb::Resultado::OrdenAceptada as i32;
+    let cambios = antes != archivos_mundo(&mundo);
+    if hueco {
+        assert_eq!(std::fs::read(cola).unwrap(), b"preservar");
+        assert!(!datos.path().join(servicio::FICHERO_ID_PARTIDA).exists());
+    }
+    assert_eq!(i.ahora, if hueco { 99 } else { 120 });
+    assert!(aceptada != hueco && (!hueco || !cambios),
+        "t={}, aceptada={aceptada}, cambios={cambios}, avisos={:?}", i.ahora, n.avisos_de_recuperacion());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn per_01_servicio_solo_consulta_si_falta_historial() {
+    consultar_y_ordenar(true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn per_01_servicio_normal_si_el_historial_esta_completo() {
+    consultar_y_ordenar(false).await;
+}
+
+#[test]
+fn per_02_sin_estado_recuperable_no_se_inventa_una_partida() {
+    let dir = tempfile::tempdir().unwrap();
+    let foto = dir.path().join("foto-00000000000000000120.zst");
+    std::fs::write(&foto, b"corte").unwrap();
+    let antes = archivos_mundo(dir.path());
+    let apertura = nucleo::Nucleo::con_persistencia(arranque_sintetico(), dir.path(), Default::default());
+    assert!(matches!(apertura, Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
+    assert!(antes == archivos_mundo(dir.path()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn per_03_el_servicio_no_abre_acceso_si_el_registro_esta_danado() {
+    let datos = tempfile::tempdir().unwrap();
+    let mundo = datos.path().join("mundo");
+    std::fs::create_dir(&mundo).unwrap();
+    std::fs::write(mundo.join("registro-00000000000000000001.log"), b"corte").unwrap();
+    let antes = archivos_mundo(&mundo);
+    let apertura = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await;
+    assert!(matches!(apertura, Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
+    assert!(!datos.path().join("acceso").exists());
+    assert!(antes == archivos_mundo(&mundo));
+}

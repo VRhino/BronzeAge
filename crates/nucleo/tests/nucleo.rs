@@ -567,7 +567,7 @@ fn recuperar_con_otro_mundo_se_niega_y_el_reloj_vuelve_como_estaba() {
 }
 
 #[test]
-fn una_cola_del_registro_cortada_se_recupera_y_avisa() {
+fn una_cola_del_registro_cortada_exige_revision() {
     let dir = tempfile::tempdir().unwrap();
     let esc = Escenario { w: 30, h: 30, n: 20, semilla: 5 };
     let hash = {
@@ -580,8 +580,13 @@ fn una_cola_del_registro_cortada_se_recupera_y_avisa() {
     // Un corte a medio escribir: bytes sueltos al final del último segmento.
     let seg = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "log")).max().unwrap();
     use std::io::Write;
-    std::fs::OpenOptions::new().append(true).open(seg).unwrap().write_all(&[9, 0, 0, 0, 1, 2]).unwrap();
+    std::fs::OpenOptions::new().append(true).open(&seg).unwrap().write_all(&[9, 0, 0, 0, 1, 2]).unwrap();
+    let bytes = std::fs::read(&seg).unwrap();
+    let apertura = Nucleo::con_persistencia(arranque(reticula(30, 30)), dir.path(), Config::default());
+    assert!(matches!(apertura, Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
+    assert_eq!(std::fs::read(&seg).unwrap(), bytes);
+    // Simular una reparación manual de los seis bytes añadidos en esta prueba.
+    std::fs::write(&seg, &bytes[..bytes.len() - 6]).unwrap();
     let n = persistencia_en(dir.path(), 0);
-    assert!(!n.avisos_de_recuperacion().is_empty());
     assert_eq!(n.hash_estado(), hash, "lo escrito entero se recupera igual");
 }
