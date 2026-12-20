@@ -1,0 +1,45 @@
+✔ QA-01 falta mundo (130.4775ms)
+✖ QA-02 cero binarios (400.3247ms)
+✖ QA-03 binario sin resumen (680.8071ms)
+✖ QA-04 todo filtrado sin filtro solicitado (983.8344ms)
+✔ QA-05 aprobado (874.2016ms)
+✖ QA-06 omisión contada una sola vez (433.4539ms)
+✔ QA-07 caída sin resumen (444.4762ms)
+✔ QA-08 fallo declarado (469.8859ms)
+qa 1
+
+ ✓ src/__tests__/parcelas.test.ts > parcelas de bosque > una masa por bosque; lo ralo no cuenta 6ms
+ ✓ src/__tests__/parcelas.test.ts > parcelas de bosque > parcelas separadas al menos 2·rp y dentro de su masa 605ms
+ ✓ src/__tests__/parcelas.test.ts > parcelas de bosque > el bosque grande admite muchas y el pequeño al menos una 1ms
+ ✓ src/__tests__/parcelas.test.ts > parcelas de bosque > un bosque continental se parte en comarcas de tamaño acotado 57ms
+ ✓ src/__tests__/parcelas.test.ts > parcelas de bosque > cada parcela está listada en su masa y es determinista 25ms
+ ✓ src/__tests__/parcelas.test.ts > MUN-01 asigna cada parcela a las celdas de su propia masa irregular 2ms
+      Tests  6 passed (6)
+parcelas 0
+
+doc 0
+   Doc-tests acceso
+   Doc-tests asentamiento
+   Doc-tests base
+   Doc-tests batch
+   Doc-tests cola
+   Doc-tests combate
+   Doc-tests comercio
+   Doc-tests contrato
+   Doc-tests encuentros
+   Doc-tests informe
+   Doc-tests lanzador
+   Doc-tests mercenarios
+   Doc-tests militar
+   Doc-tests mundo
+   Doc-tests nucleo
+   Doc-tests objetos
+   Doc-tests persistencia
+   Doc-tests politica
+   Doc-tests rutas
+   Doc-tests servicio
+   Doc-tests servidor
+   Doc-tests tecnologia
+   Doc-tests territorio
+   Doc-tests trazado
+   Doc-tests vision

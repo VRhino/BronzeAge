@@ -1,0 +1,199 @@
+﻿crate;binario;prueba;ejecucion;ubicacion;antecedente_fase3
+acceso;acceso;acc_01_un_archivo_ilegible_no_se_confunde_con_un_primer_arranque;suite;crates/acceso/tests/acceso.rs:400:5;fase3-acceso/resultados.csv
+acceso;acceso;acc_06_un_registro_danado_no_es_una_clave_incorrecta;suite;crates/acceso/tests/acceso.rs:454:18;fase3-acceso/resultados.csv
+acceso;lib-acceso;auditoria::acc_04_un_fallo_tras_el_minuto_inicia_una_racha_nueva_sin_depender_del_tamano;suite;crates/acceso/src/lib.rs:735:9;fase3-acceso/resultados.csv
+asentamiento;auditoria;ase_01_dos_lineas_no_pueden_gastar_dos_veces_la_misma_madera;suite;crates/asentamiento/tests/auditoria.rs:14:5;fase3-asentamiento/resultados.csv
+asentamiento;auditoria;ase_02_la_reserva_se_comprueba_con_el_importe_que_se_cobrara;suite;crates/asentamiento/tests/auditoria.rs:29:5;fase3-asentamiento/resultados.csv
+asentamiento;auditoria;ase_11_el_saldo_restaurado_no_supera_la_capacidad;suite;crates/asentamiento/tests/auditoria.rs:74:5;fase3-asentamiento/resultados.csv
+asentamiento;auditoria;ase_11_una_foto_sin_existencias_no_debe_exponer_deuda_de_consumo;suite;crates/asentamiento/tests/auditoria.rs:68:5;fase3-asentamiento/resultados.csv
+asentamiento;ordenes;ase_03_quitar_una_vivienda_en_cola_devuelve_el_importe_cobrado_con_espacio;suite;crates/asentamiento/tests/ordenes.rs:963:5;fase3-asentamiento/resultados.csv
+base;auditoria;base_01_antes_del_ultimo_cuadrado;suite;crates/base/tests/auditoria.rs:69:13;fase3-base/base.csv
+base;auditoria;base_01_despues_del_ultimo_cuadrado;suite;crates/base/tests/auditoria.rs:69:13;fase3-base/base.csv
+base;auditoria;base_01_raiz_del_maximo;suite;crates/base/tests/auditoria.rs:69:13;fase3-base/base.csv
+base;auditoria;base_01_ultimo_cuadrado;suite;crates/base/tests/auditoria.rs:69:13;fase3-base/base.csv
+base;auditoria;base_02_la_distancia_no_cambia_de_signo_al_superar_i64;suite;crates/base/tests/auditoria.rs:88:5;fase3-base/base.csv
+base;auditoria;base_03_interpolar_extremos_con_resultado_representable;suite;crates/base/src/lib.rs:130:21;fase3-base/base.csv
+base;auditoria;base_03_intervalo_largo_entre_instantes;suite;crates/base/src/lib.rs:153:18;fase3-base/base.csv
+base;auditoria;base_04_reanclar_a_mitad_de_minuto_conserva_el_consumo;suite;crates/base/tests/auditoria.rs:121:5;fase3-base/base.csv
+base;auditoria;base_05_la_pared_no_anticipa_el_vencimiento;suite;crates/base/tests/auditoria.rs:131:5;fase3-base/base.csv
+base;auditoria;base_05_pausar_y_reanudar_conserva_el_resto_del_reloj;suite;crates/base/tests/auditoria.rs:146:5;fase3-base/base.csv
+base;auditoria;base_07_la_posicion_coincide_con_el_tramo_al_partir;suite;crates/base/tests/auditoria.rs:170:5;fase3-base/base.csv
+base;auditoria;base_08_el_techo_del_minimo_cabe_en_i64;suite;crates/base/src/lib.rs:25:13;fase3-base/base.csv
+base;auditoria;base_09_reanudar_un_reloj_activo_no_retrocede;suite;crates/base/tests/auditoria.rs:188:5;fase3-base/base.csv
+base;auditoria;base_10_no_desborda_al_sumar_el_ancla;suite;crates/base/src/lib.rs:181:17;fase3-base/base.csv
+base;auditoria;base_10_no_devuelve_una_pared_negativa_por_estrechamiento;suite;crates/base/tests/auditoria.rs:218:5;fase3-base/base.csv
+base;auditoria;base_10_no_inventa_un_vencimiento_fuera_del_rango;suite;crates/base/tests/auditoria.rs:199:5;fase3-base/base.csv
+base;auditoria;base_12_el_limite_cero_no_consume_azar_silenciosamente;suite;crates/base/tests/auditoria.rs:242:5;fase3-base/base.csv
+batch;bin-batch;pruebas_opciones::bch_02_el_batch_no_importa_decisiones_historicas;suite;crates/batch/src/main.rs:157:9;Plan_de_Pruebas.md BCH-02
+batch;bin-batch;pruebas_opciones::bch_15_no_trunca_cantidades_ni_dias;suite;crates/batch/src/main.rs:173:9;fase3-8ce932ff/resultados.csv
+batch;lib-batch;armar::bch_12_el_redondeo_no_vuelve_verde_un_exceso;suite;crates/batch/src/armar.rs:382:5;fase3-8ce932ff/resultados.csv
+batch;lib-batch;pruebas_auditoria::bch_05_la_foto_conserva_el_total_de_eventos_del_informe;suite;crates/batch/src/pruebas_auditoria.rs:32:5;fase3-8ce932ff/resultados.csv
+batch;lib-batch;pruebas_auditoria::bch_06_la_huella_distingue_historiales_de_consumo;suite;crates/batch/src/pruebas_auditoria.rs:48:5;fase3-8ce932ff/resultados.csv
+batch;lib-batch;pruebas_auditoria::bch_07_el_tiempo_de_pared_no_se_anuncia_como_cpu;suite;crates/batch/src/pruebas_auditoria.rs:54:5;fase3-8ce932ff/resultados.csv
+batch;lib-batch;pruebas_auditoria::bch_14_la_etiqueta_de_foto_coincide_con_el_formato_serializado;suite;crates/batch/src/pruebas_auditoria.rs:62:5;fase3-8ce932ff/resultados.csv
+batch;lib-batch;pruebas_auditoria::bch_16_un_error_al_escribir_html_conserva_el_json_anterior;suite;crates/batch/src/pruebas_auditoria.rs:78:5;fase3-8ce932ff/resultados.csv
+batch;lib-batch;simpob::bch_03_el_hambre_anterior_no_es_deficit_de_trigo_del_minuto_actual;suite;crates/batch/src/simpob.rs:687:5;fase3-8ce932ff/resultados.csv
+cola;auditoria;col_04_no_aceptar_generaciones_contradictorias_segun_el_orden;suite;crates/cola/tests/auditoria.rs:103:5;fase3-cola/resultados.csv
+combate;lib-combate;ciclo::pruebas::bat_01_las_bajas_no_superan_a_los_desplegados;suite;crates/combate/src/ciclo/pruebas.rs:860:5;fase3-combate/resultados.csv
+combate;lib-combate;ciclo::pruebas::bat_02_el_tesoro_no_puede_pertenecer_a_dos_bandos_en_ningun_orden;suite;crates/combate/src/ciclo/pruebas.rs:873:9;fase3-combate/resultados.csv
+combate;lib-combate;ciclo::pruebas::bat_03_sin_despliegue_no_hay_experiencia_con_o_sin_dueno;suite;crates/combate/src/ciclo/pruebas.rs:889:5;fase3-combate/resultados.csv | fase3-contrato/resultados.csv
+combate;lib-combate;ciclo::pruebas::bat_04_sin_participacion_no_hay_herida_ni_por_bando_ni_por_derrota_explicita;suite;crates/combate/src/ciclo/pruebas.rs:1021:5;fase3-contrato/resultados.csv
+combate;lib-combate;ciclo::pruebas::bat_06_12_la_suma_imposible_se_rechaza_sin_aplicar_efectos;suite;crates/combate/src/resultado.rs:174:16;fase3-combate/resultados.csv
+combate;lib-combate;ciclo::pruebas::bat_07_la_asignacion_y_la_renovacion_tratan_igual_dos_tokens_del_mismo_heroe;suite;crates/combate/src/ciclo/pruebas.rs:928:9;fase3-combate/resultados.csv
+comercio;flujo;com_01_02_tres_de_cobre_con_trigo_y_cancelacion;suite;crates/comercio/tests/flujo.rs:656:5;fase3-comercio/resultados.csv
+contrato;auditoria;con_03_repetir_un_campo_en_la_delta_no_borra_el_valor_recibido;suite;crates/contrato/tests/auditoria.rs:64:5;fase3-contrato/resultados.csv
+contrato;auditoria;con_07_una_huella_de_otro_heroe_exige_envio_entero;suite;crates/contrato/tests/auditoria.rs:106:5;fase3-contrato/resultados.csv
+contrato;auditoria;con_08_sin_base_no_se_aplica_un_parcial;suite;crates/contrato/src/niebla.rs:50:30;fase3-contrato/resultados.csv
+contrato;auditoria;con_08_un_tramo_invalido_no_deja_la_niebla_a_medias;suite;crates/contrato/src/niebla.rs:53:20;fase3-contrato/resultados.csv
+contrato;auditoria;con_09_la_niebla_parcial_no_debe_pesar_mas_que_la_entera;suite;crates/contrato/tests/auditoria.rs:249:5;fase3-contrato/resultados.csv
+encuentros;auditoria;enc_01_dos_tramos_largos_empiezan_en_el_limite;suite;crates/encuentros/tests/auditoria.rs:21:9;fase3-encuentros/resultados.csv
+encuentros;auditoria;enc_02_intercepcion_temprana_en_tramo_largo;suite;crates/encuentros/src/lib.rs:255:44;fase3-encuentros/resultados.csv
+encuentros;auditoria;enc_03_salto_de_una_milesima_en_el_umbral_de_dos_unidades;suite;crates/encuentros/tests/auditoria.rs:199:9;fase3-encuentros/resultados.csv
+encuentros;auditoria;enc_03_salto_final_solo_en_destino;suite;crates/encuentros/tests/auditoria.rs:48:5;fase3-encuentros/resultados.csv
+encuentros;auditoria;enc_03_salto_interior_sin_contacto_en_el_vertice_descartado;suite;crates/encuentros/tests/auditoria.rs:62:5;fase3-encuentros/resultados.csv
+encuentros;auditoria;enc_12_al_reemplazar_un_punto_solo_cuenta_la_posicion_nueva;suite;crates/encuentros/tests/auditoria.rs:218:5;fase3-encuentros/resultados.csv
+encuentros;auditoria;enc_12_el_punto_aparece_en_su_instante;suite;crates/encuentros/tests/auditoria.rs:189:5;fase3-encuentros/resultados.csv
+encuentros;auditoria;enc_12_un_vertice_espera_hasta_el_relevo;suite;crates/encuentros/tests/auditoria.rs:175:13;fase3-encuentros/resultados.csv
+encuentros;lib-encuentros;rejilla::base_07_la_rejilla_y_el_plan_coinciden_en_un_salto_interior;suite;crates/encuentros/src/rejilla.rs:343:9;fase3-encuentros/resultados.csv
+informe;lib-informe;pruebas::inf_03_el_resumen_distingue_una_medicion_ausente;suite;crates/informe/src/pruebas.rs:208:5;Plan_de_Pruebas.md INF-03
+informe;lib-informe;pruebas::inf_05_rechaza_dimensiones_imposibles_sin_desbordar;suite;crates/informe/src/imagen.rs:22:52;Plan_de_Pruebas.md INF-05
+mercenarios;auditoria;mer_01_firma_y_orden_coinciden_si_ambos_cargos_son_aptos;suite;crates/mercenarios/tests/auditoria.rs:67:5;fase3-combate/resultados.csv | fase3-mercenarios/resultados.csv
+mercenarios;auditoria;mer_03_tarifa_con_resultado_representable_no_desborda_en_pasos_intermedios;suite;crates/mercenarios/src/contrato.rs:71:9;fase3-mercenarios/resultados.csv
+mercenarios;auditoria;mer_04_indices_invalidos_no_deben_provocar_panico;suite;crates/mercenarios/src/contrato.rs:68:34;fase3-mercenarios/resultados.csv
+mercenarios;auditoria;mer_05_rechazar_conversion_gratuita;suite;crates/mercenarios/tests/auditoria.rs:131:5;fase3-mercenarios/resultados.csv
+mercenarios;auditoria;mer_06_los_tres_reintentos_deben_avanzar_el_reloj;suite;crates/mercenarios/tests/auditoria.rs:146:5;fase3-mercenarios/resultados.csv
+mercenarios;auditoria;mer_08_un_dia_anterior_no_reabre_el_tope_diario;suite;crates/mercenarios/tests/auditoria.rs:161:5;fase3-mercenarios/resultados.csv
+militar;auditoria;mil_01_separar_con_menos_de_una_unidad_libre_conserva_los_viveres;suite;crates/militar/tests/auditoria.rs:38:9;fase3-mercenarios/resultados.csv | fase3-militar/resultados.csv
+militar;auditoria;mil_06_reponer_a_distancia_exige_una_cantidad_positiva;suite;crates/militar/tests/auditoria.rs:95:5;fase3-militar/resultados.csv
+militar;lib-militar;racion::pruebas::base_04_reanotar_el_mismo_consumo_no_retrasa_el_hambre;suite;crates/militar/src/racion.rs:284:9;fase3-militar/resultados.csv
+mundo;carga;auditoria::mun_01_densidad_positiva_sin_exigir_el_circulo;suite;crates/mundo/tests/carga/auditoria.rs:289:5;fase3-encuentros/resultados.csv
+mundo;carga;auditoria::mun_01_parcela_fuera_del_mapa;suite;crates/mundo/tests/carga/auditoria.rs:6:5;fase3-encuentros/resultados.csv | fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_02_la_ultima_celda_no_alarga_el_mapa;suite;crates/mundo/tests/carga/auditoria.rs:21:9;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_02_un_alijo_no_cabe_en_el_sobrante_de_celda;suite;crates/mundo/tests/carga/auditoria.rs:37:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_03_bandidos_con_bosque_inexistente;suite;crates/mundo/tests/carga/auditoria.rs:42:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_03_bandidos_con_campamento_inexistente;suite;crates/mundo/tests/carga/auditoria.rs:246:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_03_bandidos_con_veta_inexistente;suite;crates/mundo/tests/carga/auditoria.rs:254:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_04_no_construir_relieve_sin_lado;suite;crates/mundo/tests/carga/auditoria.rs:68:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_07_nodo_aislado_fuera_del_mapa;suite;crates/mundo/tests/carga/auditoria.rs:105:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_12_radio_cero_devuelve_error;suite;crates/mundo/src/validar.rs:300:29;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_12_radio_negativo_devuelve_error;suite;crates/mundo/tests/carga/auditoria.rs:267:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_13_ancho_extremo_devuelve_error;suite;crates/mundo/src/validar.rs:36:32;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_13_lado_extremo_no_convierte_la_tesela_en_vacia;suite;crates/mundo/src/relieve.rs:49:13;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_14_22_dos_nombres_para_la_misma_region;suite;crates/mundo/tests/carga/auditoria.rs:169:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_14_region_no_representable_en_un_byte;suite;crates/mundo/tests/carga/auditoria.rs:178:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_15_anillo_desconocido_fuera_de_metales;suite;crates/mundo/tests/carga/auditoria.rs:199:5;fase3-mundo/resultados.csv
+mundo;carga;auditoria::mun_15_terreno_desconocido;suite;crates/mundo/tests/carga/auditoria.rs:194:5;fase3-mundo/resultados.csv
+nucleo;a_mano;com_01_el_reparto_de_trigo_respeta_el_cobre_que_volvio_del_ejercito;suite;crates/nucleo/tests/a_mano.rs:725:5;fase3-comercio/resultados.csv
+nucleo;a_mano;com_02_el_cobre_ocupa_sitio_al_preparar_trigo;suite;crates/nucleo/tests/a_mano.rs:739:5;fase3-comercio/resultados.csv
+nucleo;a_mano;com_02_preparar_mas_cobre_no_borra_el_que_volvio_del_ejercito;suite;crates/nucleo/tests/a_mano.rs:713:5;fase3-comercio/resultados.csv
+nucleo;ambitos;srv_02_si_el_relevo_falla_no_queda_un_heroe_sin_socket_como_conectado;suite;crates/nucleo/tests/ambitos.rs:775:5;fase3-servidor/resultados.csv
+nucleo;anexion_fusion;pol_07_una_foto_no_debe_restaurar_ciudadanias_contradictorias;suite;crates/nucleo/tests/anexion_fusion.rs:593:17;fase3-politica/resultados.csv
+nucleo;auditoria_cola;col_04_rechaza_prioridad_invalida_en_la_foto;suite;crates/nucleo/tests/auditoria_cola.rs:61:5;fase3-cola/resultados.csv | fase3-nucleo/resultados.csv
+nucleo;auditoria_cola;col_04_rechaza_secuencia_futura_sin_panico;suite;crates/cola/src/lib.rs:124:9;fase3-cola/resultados.csv | fase3-nucleo/resultados.csv
+nucleo;auditoria_cola;col_04_rechaza_secuencias_repetidas_en_la_foto;suite;crates/nucleo/tests/auditoria_cola.rs:68:5;fase3-cola/resultados.csv | fase3-nucleo/resultados.csv
+nucleo;auditoria_cola;per_col_04_una_foto_integra_no_legitima_una_prioridad_invalida;suite;crates/nucleo/tests/auditoria_cola.rs:109:9;fase3-nucleo/resultados.csv | fase3-persistencia/resultados.csv
+nucleo;batallas;bat_01_sin_despliegue_no_se_pueden_perder_todos_los_soldados;suite;crates/nucleo/tests/batallas.rs:3513:5;fase3-combate/resultados.csv | fase3-nucleo/resultados.csv
+nucleo;batallas;bat_02_dos_duenos_del_tesoro_no_permiten_saquear;suite;crates/nucleo/tests/batallas.rs:3536:5;fase3-combate/resultados.csv | fase3-nucleo/resultados.csv
+nucleo;batallas;bat_03_solo_la_escuadra_desplegada_gana_experiencia;suite;crates/nucleo/tests/batallas.rs:3546:5;fase3-combate/resultados.csv | fase3-nucleo/resultados.csv
+nucleo;batallas;bat_04_el_heroe_que_no_participo_no_sale_herido_por_perder_su_bando;suite;crates/nucleo/tests/batallas.rs:3556:5;fase3-combate/resultados.csv | fase3-nucleo/resultados.csv
+nucleo;caravanas;com_04_05_trueque_con_el_destino_lleno_se_liquida_por_lo_transportado;suite;crates/nucleo/tests/caravanas.rs:1934:5;fase3-nucleo/resultados.csv | fase3-tecnologia/resultados.csv
+nucleo;columnas;auditoria_territorio::ter_01_03_mismo_suelo_al_invertir_las_altas;separada;crates/nucleo/tests/columnas/territorio.rs:82:5;fase3-territorio/resultados.csv
+nucleo;columnas;auditoria_territorio::ter_03_marcha_y_repostaje_sobre_la_linea;separada;crates/nucleo/tests/columnas/territorio.rs:142:5;fase3-territorio/resultados.csv
+nucleo;columnas;mil_01_separarse_tras_un_minuto_de_consumo_conserva_los_viveres;suite;crates/nucleo/tests/columnas.rs:1486:5;fase3-militar/resultados.csv
+nucleo;columnas;mil_03_repostar_sin_transferir_una_unidad_no_da_exito_ni_notifica;suite;crates/nucleo/tests/columnas.rs:1465:13;fase3-militar/resultados.csv
+nucleo;columnas;rut_10_marchar_no_permite_salir_por_la_ultima_celda;separada;crates/nucleo/tests/columnas.rs:1437:13;fase3-rutas/resultados.csv
+nucleo;combate;obj_06_una_referencia_invalida_no_es_perdida_por_espacio;suite;crates/nucleo/tests/combate.rs:2532:5;fase3-combate/resultados.csv | fase3-objetos/resultados.csv
+nucleo;comercio;com_04_camino_real_y_flujo_solo_cuentan_el_cobre_ingresado;suite;crates/nucleo/tests/comercio.rs:1857:5;fase3-nucleo/resultados.csv | fase3-tecnologia/resultados.csv
+nucleo;lib-nucleo;nucleo::contratos::tropa::pruebas::mer_07_la_tarifa_permanente_sigue_el_nivel_real_despues_de_255;suite;crates/nucleo/src/nucleo/contratos/tropa.rs:214:9;fase3-combate/resultados.csv
+nucleo;lib-nucleo;sesiones::pruebas::nuc_07_un_repartidor_lleno_no_debe_detener_al_principal;suite;crates/nucleo/src/sesiones.rs:1177:9;fase3-nucleo/resultados.csv
+nucleo;lib-nucleo;sesiones::pruebas::nuc_08_perder_el_repartidor_no_debe_derrumbar_al_principal;suite;crates/nucleo/src/sesiones.rs:316:49;fase3-nucleo/resultados.csv
+nucleo;mercenarios_fin;pol_01_despedir_a_un_mercenario_conserva_la_embajada_del_rey;suite;crates/nucleo/tests/mercenarios_fin.rs:783:5;fase3-mercenarios/resultados.csv | fase3-politica/resultados.csv
+nucleo;mercenarios_fin;pol_02_anexion_rechazada_si_el_proponente_perdio_el_mandato;suite;crates/nucleo/tests/mercenarios_fin.rs:817:9;fase3-mercenarios/resultados.csv | fase3-militar/resultados.csv
+nucleo;nucleo;nuc_01_cambiar_semilla_se_rechaza_con_y_sin_foto;suite;crates/nucleo/tests/nucleo.rs:675:9;fase3-nucleo/resultados.csv
+nucleo;nucleo;nuc_03_respaldo_debe_informar_del_fallo_de_foto;suite;crates/nucleo/tests/nucleo.rs:697:5;fase3-nucleo/resultados.csv
+nucleo;nucleo;nuc_04_apagado_debe_informar_del_fallo_de_foto;suite;crates/nucleo/tests/nucleo.rs:697:5;fase3-nucleo/resultados.csv
+nucleo;nucleo;nuc_05_el_cierre_del_salto_no_debe_retroceder_en_el_historial;suite;crates/nucleo/tests/nucleo.rs:719:5;fase3-nucleo/resultados.csv
+nucleo;nucleo;nuc_18_lote_con_salto_de_reloj_debe_coincidir_con_aplicacion_secuencial;suite;crates/nucleo/tests/nucleo.rs:736:5;fase3-nucleo/resultados.csv
+nucleo;nucleo;tec_08_nuc_02_reglas_distintas_antes_de_la_primera_foto;suite;crates/nucleo/tests/nucleo.rs:611:13;fase3-nucleo/resultados.csv | fase3-tecnologia/resultados.csv
+nucleo;nucleo;tec_08_reordenar_dos_tecnologias_no_debe_cambiar_una_adopcion_en_silencio;suite;crates/nucleo/tests/nucleo.rs:656:9;fase3-nucleo/resultados.csv | fase3-tecnologia/resultados.csv
+nucleo;ordenes;nuc_06_no_aceptar_una_clave_vacia_que_colisiona_con_otra_orden;suite;crates/nucleo/tests/ordenes.rs:129:5;fase3-nucleo/resultados.csv
+nucleo;ordenes;nuc_35_reintentar_un_alta_conserva_la_referencia_creada;suite;crates/nucleo/tests/ordenes.rs:143:5;fase3-nucleo/resultados.csv
+nucleo;sesiones;srv_01_la_cronica_con_cola_llena_debe_llegar_o_cerrar_la_sesion;suite;crates/nucleo/tests/sesiones.rs:351:5;fase3-nucleo/resultados.csv | fase3-servidor/resultados.csv
+nucleo;taberna;vis_01_la_columna_aliada_comparte_el_contacto;separada;crates/nucleo/tests/taberna.rs:297:5;fase3-vision/resultados.csv
+nucleo;taberna;vis_01_la_mirada_avisa_solo_mientras_esta_activa;separada;crates/nucleo/tests/taberna.rs:297:5;fase3-vision/resultados.csv
+nucleo;taberna;vis_01_la_plaza_avisa_sin_columna_propia;separada;crates/nucleo/tests/taberna.rs:297:5;fase3-vision/resultados.csv
+nucleo;urbanismo;ase_11_la_foto_del_nucleo_no_debe_restaurar_mas_madera_que_capacidad;suite;crates/nucleo/tests/urbanismo.rs:731:9;fase3-asentamiento/resultados.csv
+objetos;auditoria;obj_01_precio_alto_no_produce_un_cobro_incorrecto;suite;crates/objetos/src/tienda.rs:55:17;fase3-objetos/resultados.csv
+objetos;auditoria;obj_01_saldo_sin_margen_no_consume_la_pieza;suite;crates/objetos/src/tienda.rs:57:5;fase3-objetos/resultados.csv
+objetos;auditoria;obj_03_dos_identidades_no_se_fusionan_aunque_la_ficha_sea_apilable;suite;crates/objetos/tests/auditoria.rs:93:5;fase3-objetos/resultados.csv
+objetos;auditoria;obj_04_restaurar_no_deberia_poner_una_montura_en_el_casco;suite;crates/objetos/tests/auditoria.rs:133:5;fase3-objetos/resultados.csv
+objetos;auditoria;obj_05_un_cofre_invalido_no_se_gasta_ni_entrega_material_como_montura;suite;crates/objetos/tests/auditoria.rs:146:5;fase3-objetos/resultados.csv
+objetos;auditoria;obj_09_una_diferencia_menor_de_una_milesima_ordena_el_peor_hueco;suite;crates/objetos/tests/auditoria.rs:213:5;fase3-objetos/resultados.csv
+persistencia;auditoria;per_01_no_escribir_tras_un_hueco_desde_la_ultima_foto_valida;suite;crates/persistencia/tests/auditoria.rs:88:9;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_02_el_nombre_de_una_foto_corrupta_no_reserva_secuencias;suite;crates/persistencia/tests/auditoria.rs:107:9;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_03_dano_intermedio;suite;crates/persistencia/tests/auditoria.rs:139:5;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_03_ultima_entrada_incompleta;suite;crates/persistencia/tests/auditoria.rs:139:5;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_04_un_error_de_lectura_no_equivale_a_foto_corrupta;suite;crates/persistencia/tests/auditoria.rs:157:9;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_05_un_lote_fallido_no_se_confirma_a_medias_al_reintentar;suite;crates/persistencia/tests/auditoria.rs:191:9;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_11_una_foto_rota_no_desplaza_un_respaldo_valido;suite;crates/persistencia/tests/auditoria.rs:271:5;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_12_no_borra_temporales_ajenos;suite;crates/persistencia/tests/auditoria.rs:283:5;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_14_rechazar_clave_decreciente_sin_cambiar_el_diario;suite;crates/persistencia/tests/auditoria.rs:305:5;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_15_dos_entradas_distintas_con_la_misma_secuencia;suite;crates/persistencia/tests/auditoria.rs:321:13;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_16_dos_escritores_no_pueden_confirmar_la_misma_secuencia;suite;crates/persistencia/tests/auditoria.rs:337:13;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_17_el_diario_no_acepta_otro_tipo_de_entrada;suite;crates/persistencia/tests/auditoria.rs:356:5;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_17_una_entrada_sin_clave_da_error_en_vez_de_panico;suite;crates/persistencia/src/diario.rs:235:29;fase3-persistencia/resultados.csv
+persistencia;auditoria;per_21_limite_maximo_no_desborda_la_pagina;suite;crates/persistencia/src/diario.rs:143:26;fase3-persistencia/resultados.csv
+politica;auditoria;pol_01_la_salida_de_un_tercero_no_revoca_la_embajada_del_rey;suite;crates/politica/tests/auditoria.rs:23:5;fase3-politica/resultados.csv
+politica;auditoria;pol_03_crear_otra_faccion_con_el_mismo_id_no_reemplaza_a_la_anterior;suite;crates/politica/tests/auditoria.rs:62:5;fase3-politica/resultados.csv
+politica;auditoria;pol_04_un_id_reutilizado_no_cambia_una_alianza_ajena;suite;crates/politica/tests/auditoria.rs:84:5;fase3-politica/resultados.csv
+politica;auditoria;pol_06_no_fusionar_con_un_rey_ajeno_si_se_omite_la_validacion_previa;suite;crates/politica/tests/auditoria.rs:150:5;fase3-politica/resultados.csv
+politica;auditoria;pol_07_reconstruir_no_debe_dar_dos_ciudadanias_al_mismo_heroe;suite;crates/politica/tests/auditoria.rs:168:13;fase3-politica/resultados.csv
+politica;auditoria;pol_09_agotar_los_ocho_sigilos_de_un_catalogo_minimo_no_debe_abortar;suite;crates/politica/src/sigilo.rs:118:9;fase3-politica/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_01_un_tramo_no_puede_cortar_la_esquina_de_una_celda_cerrada;suite;crates/rutas/src/pruebas/auditoria.rs:14:5;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_02_coste_directo_con_terreno;suite;crates/rutas/src/pruebas/auditoria.rs:29:5;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_03_coste_al_enganchar;suite;crates/rutas/src/pruebas/auditoria.rs:44:5;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_04_quinto_enganche_conectado;suite;crates/rutas/src/pruebas/auditoria.rs:65:9;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_05_primer_cruce_sin_vertice_dentro;suite;crates/rutas/src/pruebas/auditoria.rs:82:5;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_06_el_orden_de_dos_plazas_no_abre_la_primera;suite;crates/rutas/src/pruebas/auditoria.rs:97:9;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_07_una_arista_gratuita_no_teletransporta;suite;crates/rutas/src/pruebas/auditoria.rs:107:9;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_09_16_heuristica_no_supera_el_coste_con_descuento;suite;crates/rutas/src/pruebas/auditoria.rs:138:5;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_10_11_30_borde_real;separada;crates/rutas/src/pruebas/auditoria.rs:245:5;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_17_20_instantes_iguales_respetan_la_posicion_final;suite;crates/rutas/src/pruebas/auditoria.rs:173:5;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_19_el_plan_no_termina_antes_de_salir;suite;crates/rutas/src/lib.rs:221:40;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_21_el_recorte_conserva_los_nodos_ya_recorridos;suite;crates/rutas/src/pruebas/auditoria.rs:191:5;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_23_escritorio_pequeno_no_provoca_panico;suite;crates/rutas/src/lib.rs:632:50;fase3-rutas/resultados.csv
+rutas;lib-rutas;pruebas::auditoria::rut_24_con_alternativa_larga_se_rodea_la_plaza;suite;crates/rutas/src/pruebas/auditoria.rs:225:5;fase3-rutas/resultados.csv
+servicio;servicio;acc_01_el_servicio_no_arranca_ni_reemplaza_sesiones_si_no_puede_leerlas;suite;crates/servicio/tests/servicio.rs:469:5;fase3-acceso/resultados.csv | fase3-servicio/resultados.csv
+servicio;servicio;per_01_el_nucleo_no_admite_ordenes_con_un_hueco;suite;crates/servicio/tests/servicio.rs:406:9;fase3-acceso/resultados.csv | fase3-persistencia/resultados.csv | fase3-servicio/resultados.csv
+servicio;servicio;per_01_servicio_solo_consulta_si_falta_historial;suite;crates/servicio/tests/servicio.rs:435:5;fase3-acceso/resultados.csv | fase3-persistencia/resultados.csv | fase3-servicio/resultados.csv
+servidor;chat;srv_09_la_presencia_perdida_se_recupera_al_actualizar_la_ficha;suite;crates/servidor/tests/chat.rs:570:5;fase3-servidor/resultados.csv
+servidor;lib-servidor;http::pruebas::acc_08_la_respuesta_de_freno_no_se_describe_como_error_interno;suite;crates/servidor/src/http.rs:294:9;fase3-acceso/resultados.csv | fase3-servidor/resultados.csv
+servidor;sesion;srv_03_la_cola_llena_del_nucleo_no_debe_bloquear_el_ping;suite;crates/servidor/tests/sesion.rs:623:5;fase3-servidor/resultados.csv
+servidor;sesion;srv_04_el_relevo_no_adelanta_la_desconexion_aunque_la_bienvenida_tarde;suite;crates/servidor/tests/sesion.rs:666:5;fase3-servidor/resultados.csv
+servidor;sesion;srv_08_un_texto_libre_no_es_una_referencia_al_heroe;suite;crates/servidor/tests/sesion.rs:637:5;fase3-servidor/resultados.csv
+tecnologia;auditoria;tec_03_quitar_un_id_invalido_no_desactiva_el_ultimo_bit;suite;crates/tecnologia/src/lib.rs:55:20;fase3-tecnologia/resultados.csv
+tecnologia;auditoria;tec_03_un_id_fuera_de_rango_no_activa_la_primera_tecnologia;suite;crates/tecnologia/src/lib.rs:51:19;fase3-tecnologia/resultados.csv
+tecnologia;auditoria;tec_05_una_configuracion_con_divisor_cero_no_debe_abortar;suite;crates/tecnologia/src/itinerantes.rs:34:42;fase3-tecnologia/resultados.csv
+tecnologia;auditoria;tec_06_dos_mediciones_del_record_no_se_acumulan;suite;crates/tecnologia/src/estado.rs:150:9;fase3-tecnologia/resultados.csv
+tecnologia;auditoria;tec_07_el_contador_no_retrocede_al_llegar_al_maximo;suite;crates/tecnologia/src/estado.rs:154:9;fase3-tecnologia/resultados.csv
+tecnologia;auditoria;tec_07_un_umbral_por_plaza_no_baja_al_aumentar_las_plazas;suite;crates/tecnologia/src/datos.rs:130:13;fase3-tecnologia/resultados.csv
+territorio;auditoria;ter_01_frontera_neutral_sin_privilegios;suite;crates/territorio/tests/auditoria.rs:227:9;fase3-territorio/resultados.csv | fase3-trazado/resultados.csv
+territorio;auditoria;ter_02_solo_se_recorta_donde_llegan_ambas_plazas;suite;crates/territorio/tests/auditoria.rs:60:5;fase3-trazado/resultados.csv
+territorio;auditoria;ter_04_suma_de_radios_antes_de_convertir;suite;crates/territorio/src/zona.rs:19:13;fase3-territorio/resultados.csv | fase3-trazado/resultados.csv
+territorio;auditoria;ter_05_06_lazos_con_separacion_de_una_milesima;suite;crates/territorio/tests/auditoria.rs:89:5;fase3-territorio/resultados.csv | fase3-trazado/resultados.csv
+territorio;auditoria;ter_07_15_repetir_un_vertice_no_altera_la_union;suite;crates/territorio/tests/auditoria.rs:89:5;fase3-territorio/resultados.csv | fase3-trazado/resultados.csv
+territorio;auditoria;ter_09_la_parcela_mas_cercana_antes_del_indice;suite;crates/territorio/tests/auditoria.rs:154:5;fase3-territorio/resultados.csv | fase3-trazado/resultados.csv
+trazado;auditoria;tra_02_reubicar_sobre_el_centro_conserva_la_ciudad;suite;crates/trazado/tests/auditoria.rs:20:5;fase3-trazado/resultados.csv
+trazado;auditoria;tra_03_no_restaurar_una_pieza_sin_superficie;suite;crates/trazado/tests/auditoria.rs:40:5;fase3-trazado/resultados.csv
+trazado;auditoria;tra_09_una_vivienda_de_una_celda_no_puede_ocupar_dos;suite;crates/trazado/tests/auditoria.rs:59:5;fase3-trazado/resultados.csv
+trazado;auditoria;tra_11_fundar_con_centro_mayor_que_la_ventana_no_debe_abortar;suite;crates/trazado/src/fundacion.rs:50:64;fase3-trazado/resultados.csv
+trazado;auditoria;tra_12_rechazar_intervalo_de_filas_invertido_al_cargar;suite;crates/trazado/tests/auditoria.rs:137:5;fase3-trazado/resultados.csv
+trazado;auditoria;tra_17_un_corredor_de_una_celda_requiere_presupuesto;suite;crates/trazado/tests/auditoria.rs:168:5;fase3-trazado/resultados.csv
+trazado;auditoria;tra_18_23_coordenada_extrema_se_rechaza_sin_desbordar;suite;crates/trazado/src/geom.rs:60:9;fase3-trazado/resultados.csv
+vision;auditoria;vis_01_salto_inicial_manda_el_ultimo_vertice;suite;crates/vision/tests/auditoria.rs:48:5;fase3-vision/resultados.csv
+vision;auditoria;vis_02_salto_instantaneo_no_observa_el_espacio_intermedio;suite;crates/vision/tests/auditoria.rs:79:5;fase3-vision/resultados.csv
+vision;auditoria;vis_02_ultimo_milisegundo_sin_redondear_la_raiz_antes_de_tiempo;suite;crates/vision/tests/auditoria.rs:56:5;fase3-vision/resultados.csv
+vision;auditoria;vis_03_el_horizonte_no_alarga_el_tramo_visible;suite;crates/vision/tests/auditoria.rs:96:9;fase3-vision/resultados.csv
+vision;auditoria;vis_03_marcha_de_media_unidad_por_segundo_en_el_borde;suite;crates/vision/tests/auditoria.rs:136:5;fase3-vision/resultados.csv
+vision;auditoria;vis_03_no_inventa_movimiento_antes_de_un_salto;suite;crates/vision/tests/auditoria.rs:114:5;fase3-vision/resultados.csv
+vision;auditoria;vis_03_recorte_conserva_el_ultimo_instante_dentro;suite;crates/vision/tests/auditoria.rs:87:5;fase3-vision/resultados.csv

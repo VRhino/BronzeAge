@@ -14,7 +14,7 @@ Criterios acordados para las correcciones posteriores. La fase 3 documenta el co
 | ENC-12 | Un punto aislado representa espera hasta otro plan para poder detectar encuentros. |
 | VIS-01 | Primer contacto por toda visión de facción, incluidas plazas, aliados y Miradas activas. Excluir visión personal de grupo. |
 | TER-01 a 03 | Recortar solo la intersección. Empate neutral transitable sin privilegios, repostaje automático ni fundación. El orden de creación no decide la frontera. |
-| COM-04, 05 | Cumplimiento y reputación por carga llegada tras peajes. Se pierde el excedente. Solo lo almacenado alimenta el flujo neto, la comisión y Camino Real. Experiencia aún pendiente. |
+| COM-04, 05 | Cumplimiento y reputación por carga llegada tras peajes. Se pierde el excedente. Solo lo almacenado alimenta el flujo neto, la comisión y Camino Real. Experiencia fija por cumplimiento entre facciones, una vez por acuerdo. |
 | POL-02 | Revalidar rey o embajador al aceptar para impedir que se use autoridad caducada. |
 | MIL-01 | Reparto entero para quienes salen y traslado del exceso de capacidad. |
 | MER-01, 07 | Priorizar general elegible sobre gobernador y mantener niveles reales por encima de 255. |
@@ -51,9 +51,24 @@ Criterios para las correcciones. [Resultados previos](Resultados/fase3-nucleo/re
 | NUC-18 | Conservar la evidencia del lote mixto de salto y marcha. Excluir de correcciones mientras el servidor no use esa combinación. |
 | NUC-36 | Conservar la semántica del contrato. Rechazar si la versión actual superó la esperada. |
 
-Las [propuestas pendientes](Consolidacion.md) están separadas de estos acuerdos. Las observaciones técnicas siguen en la [criba](Criba_de_Casos.md).
+Ver el [estado consolidado](Consolidacion.md). Las observaciones técnicas siguen en la [criba](Criba_de_Casos.md).
 
 ## R33 · Capacidad y orden Desechar
 
 - LOCAL-03, ASE-05 y ASE-06 aprobados. Conservar las fracciones que caben y perder exclusivamente el exceso sobre el tope físico, sin generar avisos de pérdida. No reaparece al ampliar capacidad.
-- Nueva necesidad de juego. Desechar recursos de una caravana o del carro del héroe desde cualquier punto para poder liberar espacio sin almacén. Es una orden voluntaria. La titularidad de la carga común, restricciones durante combate y detalles de interfaz quedan como propuesta en la [consolidación](Consolidacion.md). Implementación pendiente.
+- Nueva necesidad de juego. Desechar recursos de una caravana o del carro del héroe desde cualquier punto para poder liberar espacio sin almacén. Es una orden voluntaria. Ver alcance en R34. Implementación pendiente.
+
+## R34 · Acuerdos para la fase 4
+
+Se conserva la numeración de la [consolidación](Consolidacion.md). Las reglas aprobadas orientan las correcciones y pruebas de aceptación. Esta ronda no modifica el motor.
+
+| Punto | Decisión | Efecto que comprobar |
+|---|---|---|
+| 1 · LOCAL-02, COM-01/02 | Excluir del reparto automático las caravanas con carga residual. En manual exigir vaciarlas antes de preparar otro envío. Permitir descargar lo que quepa en casa o desechar voluntariamente. | No sustituir el contenido, sobrecargar ni reservar stock si se rechaza el envío. |
+| 1 y 2 · Desechar | Orden voluntaria para seleccionar recurso y cantidad o todo ese recurso, confirmar y destruir sin compensación ni aviso global. Desde cualquier ubicación de la caravana o carro del héroe. Respetar autoridad logística, líder para carga común y bloqueo en batalla activa. | Sin almacén próximo, en marcha o en origen, conservar vehículo y otros recursos. Reintentar no descuenta dos veces. Comprobar posible retorno instantáneo con escolta y avisar a los clientes del contrato nuevo. |
+| 2 · COM-07 | Al cancelar durante la preparación, devolver solo lo que quepa y retener el resto a bordo. En tránsito se sigue rechazando. | De 10 con hueco para 3 quedan 7 en el carro. No se repite el reintegro. Distinguir de una entrega final. |
+| 3 · LOCAL-03 | Mantener el tope físico y perder solo el excedente sin avisos. | No reaparece al ampliar capacidad. |
+| 4 · VIS-02/03 | Mantener la clasificación de R33 para el salto artificial. | La vuelta real conserva la exploración previa. No excluir los casos de tangencia y horizonte. |
+| 5 · COM-04/05 | Experiencia fija para ambas facciones distintas una vez al cumplir el trueque, aunque el almacén se haya llenado. | Ninguna por comercio interno ni repetida por entregas parciales o reintentos. Comisión, flujo neto y Camino Real siguen ligados a lo almacenado. |
+| 6 · D-233 | Aplazar hasta después de los cambios del motor. | Sin cambio de captura durante la estabilización. Ver condiciones de revisión en la consolidación. |
+| 7 · SVC-04, D-249 | Guardar si la partida se creó con relieve y su identidad. Exigir presencia, lectura y validación del relieve esperado. Permitir partidas nacidas sin relieve. | Ausente, corrupto, diferente o ilegible bloquea si se esperaba. Permitir reintentar tras corregirlo. Si una partida antigua carece de datos, el operador confirma la configuración antes de fijarla. |

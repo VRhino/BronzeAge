@@ -1,0 +1,30 @@
+﻿crate;binario;prueba;origen;separada;motivo
+mundo;generado;mun_01_02_03_17_mundo_generado;nueva;aprobada;mundo acordado o relieve
+nucleo;admin;coste_de_proyectar_admin_con_300_columnas_y_30_facciones;original;no ejecutada;medición fuera de la batería funcional
+nucleo;anexion_fusion;coste_de_una_fusion_grande;original;no ejecutada;medición fuera de la batería funcional
+nucleo;asentamientos;rendimiento_de_mil_plazas_tres_dias;original;no ejecutada;medición fuera de la batería funcional
+nucleo;asentamientos;rendimiento_de_mil_plazas_tres_dias_con_sesiones;original;no ejecutada;medición fuera de la batería funcional
+nucleo;caravanas;rendimiento_de_200_caravanas;original;no ejecutada;medición fuera de la batería funcional
+nucleo;carga;carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_por_minuto;original;no ejecutada;medición fuera de la batería funcional
+nucleo;carga;entrar_y_salir_de_campamentos_con_muchas_sesiones;original;no ejecutada;medición fuera de la batería funcional
+nucleo;carga;muestreo_con_muchos_sin_faccion_en_el_mapa;original;no ejecutada;medición fuera de la batería funcional
+nucleo;columnas;auditoria_territorio::ter_01_03_mismo_suelo_al_invertir_las_altas;nueva;fallida;mundo acordado o relieve
+nucleo;columnas;auditoria_territorio::ter_03_marcha_y_repostaje_sobre_la_linea;nueva;fallida;mundo acordado o relieve
+nucleo;columnas;rut_10_marchar_no_permite_salir_por_la_ultima_celda;nueva;fallida;mundo acordado o relieve
+nucleo;coste_niebla;coste_de_avanzar_dos_horas_con_300_columnas_que_marchan;original;no ejecutada;medición fuera de la batería funcional
+nucleo;cronica;historial_largo_de_100000_entradas;original;no ejecutada;medición fuera de la batería funcional
+nucleo;encuentros;rendimiento_de_5000_columnas;original;no ejecutada;medición fuera de la batería funcional
+nucleo;grupos;vis_01_el_grupo_no_registra_contacto_para_la_faccion;nueva;aprobada;mundo acordado o relieve
+nucleo;interior;coste_de_proyectar_la_plaza_y_su_mascara;original;no ejecutada;medición fuera de la batería funcional
+nucleo;murallas;rendimiento_de_set_recintos_y_del_trazo;original;no ejecutada;medición fuera de la batería funcional
+nucleo;propios;coste_de_llevar_las_pertenencias;original;no ejecutada;medición fuera de la batería funcional
+nucleo;taberna;vis_01_columna_propia_anuncia_una_sola_vez;nueva;aprobada;mundo acordado o relieve
+nucleo;taberna;vis_01_la_columna_aliada_comparte_el_contacto;nueva;fallida;mundo acordado o relieve
+nucleo;taberna;vis_01_la_mirada_avisa_solo_mientras_esta_activa;nueva;fallida;mundo acordado o relieve
+nucleo;taberna;vis_01_la_mirada_caducada_no_registra_contactos_nuevos;nueva;aprobada;mundo acordado o relieve
+nucleo;taberna;vis_01_la_plaza_avisa_sin_columna_propia;nueva;fallida;mundo acordado o relieve
+nucleo;vista;coste_de_la_vista_con_300_columnas_y_30_facciones;original;no ejecutada;medición fuera de la batería funcional
+persistencia;lib-persistencia;diario::pruebas::historial_largo;original;no ejecutada;medición fuera de la batería funcional
+persistencia;lib-persistencia;pruebas::medir_rendimiento;original;no ejecutada;medición fuera de la batería funcional
+rutas;lib-rutas;pruebas::auditoria::rut_10_11_30_borde_real;nueva;fallida;mundo acordado o relieve
+rutas;lib-rutas;pruebas::mundo_real_mide_rutas_entre_campamentos;original;no ejecutada;medición fuera de la batería funcional

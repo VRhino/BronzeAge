@@ -1,0 +1,30 @@
+{
+  "revision": "2d5de49fb9a7ffe7c2eb178ddee00f23e9140bcc",
+  "produccion": "8ce932ffdf1358de7136749696474875d1f49c47",
+  "base": "c3332d6a6af49c1a337fe5474fea0b51e6471499",
+  "sistema": "Windows 11 Pro",
+  "cpu": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+  "ram": 17013702656,
+  "hilos": 12,
+  "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5",
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "node": "v24.20.0",
+  "mundo": "c52c4bc469dd0896ec076083b9238b18dc3d615b63e708d23d443f6163f15618",
+  "semilla": 42,
+  "perfil": "suite",
+  "variables": {
+    "RUST_TEST_THREADS": null,
+    "BRONZEAGE_AUDITAR_CAMBIOS": null,
+    "RAYON_NUM_THREADS": null
+  },
+  "Cargo.lock": "9637eb8cca77378f808a567e65b91b3c81693aae067679be4f1bac181dd451f2",
+  "generador/salida/mundo/mundo-c52c4bc469dd0896ec076083b9238b18dc3d615b63e708d23d443f6163f15618.bin": "8a58f2aa94f1a588a256705f9c1c41b43dc754f968ec4fcae0deb77abd9204e1",
+  "scripts/suite.mjs": "f116036a978454ef57ab66e4dbca886b7261bf5391ae81c9b23242e45604b716",
+  "relieve.bin": "e9fe31f7598569b9f25acb157a3e29c5ba3124cac8da31cf26b581932472c27d",
+  "suite": {
+    "salida": 1,
+    "inicio": "2026-12-20T16:50:49.4325079+01:00",
+    "fin": "2026-12-20T17:02:24.5373246+01:00"
+  },
+  "paralelismo": 12
+}

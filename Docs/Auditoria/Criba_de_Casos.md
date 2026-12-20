@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R32, LAN-R2, SVC-R1 y NUC-R2.**
+**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R34, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -176,7 +176,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| OBJ-06 | Regla, sin decidir | Un lote que no cabe en ningún inventario se pierde entero: es la regla actual. D-233 aborda carros capturados sin plaza por separado. Ver consolidación, punto 6. |
+| OBJ-06 | Regla vigente | Un lote que no cabe en ningún inventario se pierde entero: es la regla actual. D-233 se aplaza hasta después de los cambios del motor. Ver consolidación, punto 6. |
 | OBJ-01 | Extremo | Valor fuera del juego: precio o saldo `i64::MAX`. |
 | OBJ-03, 05, 08 | Extremo | Dato alterado: ficha de equipo marcada apilable, cofre que apunta a un crisol, dos monturas del mismo tier. El catálogo real no tiene nada de eso. Se cierran validando el catálogo al cargar. |
 | OBJ-04 | Extremo | Puerta interior: montura en el casco por llamada directa. |
@@ -200,9 +200,9 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 |---|---|---|
 | COM-01 | Partida | Crítico de verdad: con órdenes normales en el mundo acordado, aceptar un trueque borra 30 de cobre que la caravana aún llevaba. |
 | COM-02 | Partida | Preparar un envío con carga a bordo la sustituye o sale con 530 sobre 500 de capacidad. |
-| COM-07 | Partida | Al cancelar en preparación se pierde lo que no cabe de vuelta. En tránsito se rechaza la cancelación. Ver punto 2 de la consolidación. |
-| LOCAL-02 | Regla, sin decidir | Qué se hace con una caravana que vuelve con sobrante. Sin esa respuesta no se puede cerrar COM-01/02. |
-| COM-04, COM-05 | Regla | Hoy el trueque se liquida por lo transportado (lo cubren pruebas originales). Decisión aprobada: reputación por lo que llega, comisión y Camino Real solo por lo almacenado. Experiencia pendiente. |
+| COM-07 | Partida | Al cancelar en preparación se pierde lo que no cabe de vuelta. En tránsito se rechaza la cancelación. Aprobado conservar el excedente a bordo, punto 2. |
+| LOCAL-02 | Regla aprobada | Excluir caravanas cargadas hasta descargar o desechar. Al cancelar, el sobrante sigue a bordo. |
+| COM-04, COM-05 | Regla | Hoy el trueque se liquida por lo transportado (lo cubren pruebas originales). Decisión aprobada: reputación por lo que llega, comisión y Camino Real solo por lo almacenado. Experiencia fija una vez por cumplimiento entre facciones distintas. |
 | COM-06 | Sin fallo | La transición intermedia no se demostró alcanzable en juego. |
 | COM-03, 08 a 17 | Sin fallo | Verdes, reglas actuales caracterizadas o inspección. |
 
@@ -316,6 +316,7 @@ Estas no son arreglos. Cuando se implementen cambian lo que hace el juego y arra
 
 | Casos | Qué cambia para el jugador | A quién más toca |
 |---|---|---|
+| LOCAL-02, COM-01, 02, 07 | Reasignación, cancelación y orden Desechar | Cliente, Conquest y bots, validar contrato |
 | RUT-02, 03, 24 | Tiempos y trazado de las marchas | Cliente (previsión de ruta), bots |
 | TER-01, 02, 03 | Forma de la frontera, repostaje y fundación en la línea | Cliente y Conquest (dibujo del territorio), bots |
 | VIS-01 | Cuándo salta el primer contacto con otra Facción | Cliente (avisos) |
@@ -357,7 +358,7 @@ El plan vivo no las recoge y obligan en cuanto se toque producción. Están en `
 | SVC-01 | Partida | Restaurar en carpeta vacía cambia la identidad. Conservar partida.id y verificar modo y artefactos. |
 | SVC-02 | Partida | El proceso real sale con éxito tras fallar la compactación. No prueba pérdida de foto. Cruzar con NUC-03/04. |
 | SVC-03 | Partida | Alta entre dos cortes con núcleo simulado y acceso real. Coordinar el respaldo. |
-| SVC-04 | Partida | El error de lectura se confunde con ausencia. Pendiente política de arranque si el relieve era obligatorio. |
+| SVC-04 | Partida | El error de lectura se confunde con ausencia. Bloquear si el relieve esperado falta o no coincide. Ver R34. |
 | SVC-05 | Partida | Cambiar distancia_nodo no cambia ni datos exportados ni versión. |
 | SVC-06 | Partida | Una carpeta con dos mundos selecciona por nombre. Validar selección al arrancar. |
 | SVC-07 | En observación | Espera mientras se retiene la respuesta. Falta medir el plazo externo y el efecto bajo carga. |

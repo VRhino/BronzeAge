@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**20 de diciembre de 2026 · Revisión 33 · Responsable de decisiones de diseño: Víctor**
+**20 de diciembre de 2026 · Revisión 34 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Primera pasada de los 25 bloques registrada. NUC-R2 aprobado. [Estado de las decisiones](Consolidacion.md). Ver [criba](Criba_de_Casos.md), [decisiones](Decisiones.md) y [original](Plan_de_Pruebas_Original.md). Antes de la fase 4 revisar pruebas de caracterización, cobertura pendiente y decisiones abiertas. No se ha congelado la batería global.
+- **Punto de reanudación.** Fase 4 cerrada. Revisar la [referencia ampliada](Resultados/fase4/) antes de la fase 5. [Acuerdos R34](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Inspección y documentación. Conservar producción y las pruebas originales hasta medirlas. Después, preparar primero los cambios de pruebas. Toda modificación de producción queda detrás de la revisión de la batería ampliada y su línea base.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -26,8 +26,8 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 0 | Inventario maestro y lagunas identificadas | Consolidado con pendientes |
 | 1 | Censo estático y diagnóstico aislado del lanzador | Completada en remoto |
 | 2 | Línea base original con entorno, nombres, estados y registros archivados | Completada en c3332d6a |
-| 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Pendiente |
-| 4 | Batería ampliada congelada y comparación con el original | Pendiente |
+| 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
+| 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
 | 5 | Correcciones funcionales aisladas y verificadas | Pendiente |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
@@ -53,7 +53,7 @@ Orden propuesto para la fase 3. Empezar por los controles del lanzador QA-01 a Q
 | 11 | trazado | TRA-01 a TRA-32 | Anclas, rechazo y reconstrucción con asentamiento | Primera pasada | TRA-R1 |
 | 12 | objetos | OBJ-01 a OBJ-10 | Piezas únicas y botín con combate | Primera pasada | OBJ-R1 |
 | 13 | asentamiento | ASE-01 a ASE-18 | Reserva, pago y devolución con trazado | Primera pasada | ASE-R1 |
-| 14 | comercio | COM-01 a COM-17 | Carga residual automática y manual con núcleo | Primera pasada | COM-R2 · pendiente LOCAL-02 |
+| 14 | comercio | COM-01 a COM-17 | Carga residual automática y manual con núcleo | Primera pasada | COM-R2 · LOCAL-02 aprobado R34 |
 | 15 | tecnologia | TEC-01 a TEC-10 | Identidad de reglas antes de la primera foto con núcleo | Primera pasada | TEC-R1 · NUC-02 reproducido |
 | 16 | politica | POL-01 a POL-12 | Cambios de autoridad con mercenarios | Primera pasada | POL-R2 · POL-02 aprobada |
 | 17 | militar | MIL-01 a MIL-14 | Separación, restos y repostaje con base | Primera pasada | MIL-R2 · reparto aprobado |
@@ -720,6 +720,10 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
 
+### R34 · Congelación de la fase 4
+
+[Informe y resultados nominales](Resultados/fase4/). Las 3.038 originales aprobadas y las 18 ignoradas mantienen su estado. Las 370 añadidas aportan 168 aprobadas, 191 fallidas y 11 ignoradas. De estas últimas, 4 pasan y 7 fallan con el mundo acordado. Revisar QA-02/03/04/06 al iniciar las correcciones. Producción sin cambios.
+
 ### R33 · Contraste de visión y captura
 
 Ver [consolidación](Consolidacion.md) puntos 1, 3, 4 y 6. En el mundo acordado c52c4bc4 pasaron diez controles de núcleo en suite (5 de regreso y restricciones, 3 de combate numérico y 2 de batallas por objetivos). Nueva prueba vis_02_volver_a_base_no_explora_la_recta_del_regreso en entrar.rs, semilla 7, con el escenario de pruebas de entrada que reduce bandidos. Pasó en suite y release con --nocapture. El caso real y la trayectoria sintética comprueban situaciones distintas. No se cambió producción.
@@ -758,7 +762,7 @@ Añadir una fila por caso o grupo que comparta exactamente la misma comprobació
 | Clave local | Pregunta para Víctor | Qué se puede comprobar mientras tanto | Respuesta, fecha y comentario asociado |
 |---|---|---|---|
 | LOCAL-01 | Si falta un tramo del registro, ¿se bloquea el arranque o se permite abrir en modo de diagnóstico sin escritura? | Continuidad, detección del hueco y conservación de archivos | Aprobada solo consulta ante hueco y bloqueo ante daño del registro (PER-01 a 03) |
-| LOCAL-02 | Con carga residual, ¿se bloquea la nueva orden, se mezcla la carga o se devuelve el sobrante? | Contabilidad por recurso y propietario | Pendiente |
+| LOCAL-02 | Con carga residual, ¿se bloquea la nueva orden, se mezcla la carga o se devuelve el sobrante? | Contabilidad por recurso y propietario | Aprobado R34. Excluir hasta descargar o desechar |
 | LOCAL-03 | Si se reduce la capacidad, ¿qué ocurre con el excedente fraccionario? | Medir el resto antes y después y distinguirlo de los redondeos | Aprobado recortar al tope sin avisos |
 
 Estas claves son locales. No sustituyen las decisiones históricas. Al recibir una respuesta, anotar el motivo, IDs afectados y destino del comentario antes de fijar la expectativa.
@@ -776,7 +780,7 @@ Decisiones de Víctor y motivos · dudas abiertas · comentarios protegidos
 Veredicto del crate · trabajo pendiente · siguiente acción o comando exacto
 ```
 
-**Último parte · 19 de diciembre de 2026 · Transferencia al entorno local.** Referencia remota c3332d6. Sin cambios en producción ni tests. Ocho ensayos aislados del lanzador y censo estático disponibles. Ninguna ejecución Rust acreditada. Siguiente acción en la raíz local del repositorio: ejecutar `git rev-parse HEAD` y `git status --short`, comprobar el entorno y seguir la fase 2. Actualizar este parte al completar la primera corrida.
+**Parte histórico · 19 de diciembre de 2026 · Transferencia al entorno local.** Referencia remota c3332d6. Sin cambios en producción ni tests. Ocho ensayos aislados del lanzador y censo estático disponibles. Ninguna ejecución Rust acreditada. Siguiente acción en la raíz local del repositorio: ejecutar `git rev-parse HEAD` y `git status --short`, comprobar el entorno y seguir la fase 2. Actualizar este parte al completar la primera corrida.
 
 ## Evidencia del lanzador
 
