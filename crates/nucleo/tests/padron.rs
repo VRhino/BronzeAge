@@ -50,7 +50,7 @@ fn fuera(n: &mut Nucleo, cuenta: &str, heroe: u64, campamento: u32) {
 struct Banco {
     srv: Servidor,
     tx: mpsc::Sender<servidor::ComandoSesion>,
-    actor: JoinHandle<Nucleo>,
+    actor: JoinHandle<std::io::Result<Nucleo>>,
     admin: J,
 }
 
@@ -86,7 +86,7 @@ impl Banco {
         drop(self.admin);
         self.srv.detener().await;
         drop(self.tx);
-        self.actor.await.unwrap();
+        self.actor.await.unwrap().unwrap();
     }
 }
 

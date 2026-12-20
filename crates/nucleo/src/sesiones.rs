@@ -192,13 +192,13 @@ fn cuantos_repartidores() -> usize {
 
 /// Arranca el actor del núcleo. Termina (devolviendo el [`Nucleo`], ya apagado) cuando se cierran todos los emisores de `rx`.
 /// Conecta el reloj al núcleo: a partir de aquí el mundo avanza al ritmo del reloj.
-pub fn lanzar(nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>) -> JoinHandle<Nucleo> {
+pub fn lanzar(nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>) -> JoinHandle<std::io::Result<Nucleo>> {
     lanzar_con_red(nucleo, reloj, rx, None, None)
 }
 
 /// Como [`lanzar`], con los contadores de red de las sesiones (`servidor::Config::red`) para la medida de carga y la centralita del chat (`servidor::Config::centralita`), a la que cada repartidor
 /// pasa la ficha de sus sesiones de jugador.
-pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>, red: Option<std::sync::Arc<servidor::MetricasRed>>, centralita: Option<servidor::Centralita>) -> JoinHandle<Nucleo> {
+pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>, red: Option<std::sync::Arc<servidor::MetricasRed>>, centralita: Option<servidor::Centralita>) -> JoinHandle<std::io::Result<Nucleo>> {
     nucleo.conectar_reloj(reloj.clone());
     nucleo.seguir_pertenencias();
     nucleo.publicar_pasos(true);
@@ -250,7 +250,7 @@ fn depositar(tx: &mpsc::Sender<Difusion>, d: Difusion) -> bool {
 }
 
 impl Principal {
-    async fn correr(mut self, mut rx: mpsc::Receiver<ComandoSesion>, mut avisos: mpsc::UnboundedReceiver<AvisoDeRepartidor>) -> Nucleo {
+    async fn correr(mut self, mut rx: mpsc::Receiver<ComandoSesion>, mut avisos: mpsc::UnboundedReceiver<AvisoDeRepartidor>) -> std::io::Result<Nucleo> {
         loop {
             let espera = Duration::from_millis(self.espera_ms() as u64);
             tokio::select! {
@@ -258,7 +258,7 @@ impl Principal {
                     Some(c) => {
                         self.carga.fila(rx.len() + 1);
                         let inicio = self.carga.inicio();
-                        self.manejar(c, inicio);
+                        self.manejar(c, inicio).await;
                         self.carga.ocupado(inicio);
                     }
                     None => break,
@@ -284,10 +284,8 @@ impl Principal {
             hilo.join().expect("un repartidor terminó mal");
         }
         self.nucleo.publicar_pasos(false);
-        if let Err(e) = self.nucleo.apagar() {
-            eprintln!("nucleo: error al apagar: {e}");
-        }
-        self.nucleo
+        self.nucleo.apagar()?;
+        Ok(self.nucleo)
     }
 
     /// Milisegundos de pared hasta el próximo evento de la cola o, con alguna vista abierta, hasta el próximo muestreo de las vistas (tope 500; al menos 1 si ya vencía).
@@ -364,7 +362,7 @@ impl Principal {
         (clave % self.repartidores.len() as u64) as usize
     }
 
-    fn manejar(&mut self, c: ComandoSesion, recibida: Option<Pared>) {
+    async fn manejar(&mut self, c: ComandoSesion, recibida: Option<Pared>) {
         match c {
             ComandoSesion::Conecta { sesion, identidad, hola, difusion, respuesta } => self.conecta(sesion, identidad, hola, difusion, respuesta),
             ComandoSesion::Orden { sesion, orden } => self.orden(sesion, orden, recibida),
@@ -399,9 +397,11 @@ impl Principal {
             ComandoSesion::Admin(PeticionAdmin::Estado { respuesta }) => {
                 let _ = respuesta.send(EstadoNucleo { version: self.nucleo.version(), instante: self.nucleo.ahora() });
             }
-            ComandoSesion::Admin(PeticionAdmin::Respaldo { destino, respuesta }) => {
+            ComandoSesion::Admin(PeticionAdmin::Respaldo { destino, respuesta, continuar }) => {
                 let r = self.nucleo.respaldar(&destino).map(|()| EstadoNucleo { version: self.nucleo.version(), instante: self.nucleo.ahora() });
-                let _ = respuesta.send(r);
+                if respuesta.send(r).is_ok() {
+                    let _ = continuar.await;
+                }
             }
             ComandoSesion::Admin(PeticionAdmin::CatalogoMisiones { respuesta }) => {
                 let _ = respuesta.send(self.nucleo.recurrentes().catalogo.a_json().to_string());

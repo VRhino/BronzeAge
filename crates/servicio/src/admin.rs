@@ -19,8 +19,8 @@
 //! | `GET /v1/admin/administradores` | `{ administradores: [nick, ...] }`, ordenados |
 //! | `PUT /v1/admin/administradores` | `{ nick, admin }`: da (`true`) o quita (`false`) la marca de administrador a la cuenta; `200 { nick, admin }`. `404 no_encontrado` si no existe, `400 es_bot` si es de bot, `400 es_servidor` si es de servidor de batalla, `409 ultimo_administrador` si se quita al único |
 //!
-//! Un respaldo es `{ id, creado_ms, version, instante, mundo_hash, semilla, bytes }` (también en su `respaldo.json`). Restaurarlo es copiar sus `mundo/` y `acceso/` sobre los de la carpeta
-//! de datos con el servidor parado: lo hace el panel de arranque (`scripts/panel.mjs`), que es quien para y arranca el proceso.
+//! El manifiesto de un respaldo incluye id de copia y partida, fecha, versión, instante, mundo, semilla, modo de batalla, relieve y bytes.
+//! En una carpeta vacía, con el servidor parado, restaurar mundo/, acceso/ y partida.id. Proporcionar los mismos artefactos y reglas.
 
 use std::{
     io,
@@ -47,6 +47,8 @@ pub(crate) struct Admin {
     pub semilla: u64,
     /// El `gameId` de la partida (`partida.id`).
     pub id_partida: String,
+    pub batallas_en_unity: bool,
+    pub hash_relieve: Option<String>,
     pub solo_consulta: bool,
     /// Las IPs desde las que se administra además de esta máquina (`BRONZEAGE_IPS_ADMIN`).
     pub ips_admin: Vec<IpAddr>,
@@ -119,22 +121,31 @@ impl Admin {
         let creado_ms = ahora_ms();
         let base = self.carpeta.join(RESPALDOS);
         let (mut id, mut n) = (format!("r-{creado_ms}"), 1);
-        while base.join(&id).exists() {
+        std::fs::create_dir_all(&base)?;
+        while let Err(e) = std::fs::create_dir(base.join(&id)) {
+            if e.kind() != io::ErrorKind::AlreadyExists {
+                return Err(e);
+            }
             n += 1;
             id = format!("r-{creado_ms}-{n}");
         }
         let destino = base.join(&id);
         let (tx, rx) = oneshot::channel();
-        let pedir = PeticionAdmin::Respaldo { destino: destino.join("mundo"), respuesta: tx };
+        let (fin, continuar) = oneshot::channel();
+        let pedir = PeticionAdmin::Respaldo { continuar, destino: destino.join("mundo"), respuesta: tx };
         self.nucleo.send(ComandoSesion::Admin(pedir)).await.map_err(|_| io::Error::other("el núcleo no responde"))?;
         let e = rx.await.map_err(|_| io::Error::other("el núcleo no responde"))??;
         let (acceso, dir) = (self.acceso.clone(), destino.clone());
         tokio::task::spawn_blocking(move || acceso.respaldar(&dir.join("acceso"))).await.map_err(io::Error::other)??;
+        drop(fin);
+        std::fs::write(destino.join(crate::FICHERO_ID_PARTIDA), &self.id_partida)?;
         let r = json!({
+            "id_partida": self.id_partida, "batallas_en_unity": self.batallas_en_unity, "hash_relieve": self.hash_relieve,
             "id": id, "creado_ms": creado_ms, "version": e.version, "instante": e.instante,
             "mundo_hash": self.mundo_hash, "semilla": self.semilla, "bytes": tamano(&destino),
         });
-        std::fs::write(destino.join("respaldo.json"), r.to_string())?;
+        std::fs::write(destino.join("respaldo.tmp"), r.to_string())?;
+        std::fs::rename(destino.join("respaldo.tmp"), destino.join("respaldo.json"))?;
         Ok(r)
     }
 
@@ -242,5 +253,56 @@ impl Admin {
             (_, "partida" | "registro/codigo" | "respaldos" | "misiones/catalogo" | "misiones/unicas" | "carga" | "trafico" | "administradores") => error(405, "metodo_no_permitido", "método no permitido"),
             _ => error(404, "no_encontrado", "ruta desconocida"),
         }
+    }
+}
+
+
+#[cfg(test)]
+mod pruebas_svc {
+    use super::*;
+
+    fn preparar(dir: &Path) -> (Admin, mpsc::Receiver<ComandoSesion>) {
+        let (nucleo, rx) = mpsc::channel(1);
+        let config = acceso::Config { coste: acceso::Coste::PRUEBAS, ..Default::default() };
+        let admin = Admin {
+            acceso: Acceso::abrir(&dir.join("acceso"), config).unwrap(),
+            nucleo, carpeta: dir.to_owned(), mundo_hash: "m".into(), semilla: 42, id_partida: "p".into(),
+            batallas_en_unity: false, hash_relieve: None, solo_consulta: false, ips_admin: Vec::new(), red: Default::default(),
+        };
+        (admin, rx)
+    }
+
+    #[tokio::test]
+    async fn svc_03_el_acceso_excluye_un_alta_posterior_al_corte_del_mundo() {
+        let d = tempfile::tempdir().unwrap();
+        let (admin, mut rx) = preparar(d.path());
+        let nucleo = async {
+            let Some(ComandoSesion::Admin(PeticionAdmin::Respaldo { destino, respuesta, continuar })) = rx.recv().await else { panic!() };
+            std::fs::create_dir_all(&destino).unwrap();
+            assert_eq!(admin.acceso.cuentas(), 0);
+            std::fs::write(destino.join("corte"), "0").unwrap();
+            respuesta.send(Ok(EstadoNucleo { version: 1, instante: 0 })).unwrap();
+            let _ = continuar.await;
+            admin.acceso.registrar("tarde", "clave larga", None).await.unwrap();
+        };
+        let (r, ()) = tokio::join!(admin.respaldar(), nucleo);
+        let copia = d.path().join(RESPALDOS).join(r.unwrap()["id"].as_str().unwrap());
+        assert_eq!(std::fs::read_to_string(copia.join("mundo/corte")).unwrap(), "0");
+        assert_eq!(Acceso::abrir(&copia.join("acceso"), Default::default()).unwrap().cuentas(), 0);
+    }
+
+    #[tokio::test]
+    async fn svc_03_si_falla_acceso_se_libera_el_mundo_sin_publicar() {
+        let d = tempfile::tempdir().unwrap();
+        let (admin, mut rx) = preparar(d.path());
+        let nucleo = async {
+            let Some(ComandoSesion::Admin(PeticionAdmin::Respaldo { destino, respuesta, continuar })) = rx.recv().await else { panic!() };
+            std::fs::write(destino.with_file_name("acceso"), b"obstaculo").unwrap();
+            respuesta.send(Ok(EstadoNucleo { version: 1, instante: 0 })).unwrap();
+            let _ = continuar.await;
+        };
+        let (r, ()) = tokio::join!(admin.respaldar(), nucleo);
+        assert!(r.is_err());
+        assert!(admin.respaldos().is_empty());
     }
 }

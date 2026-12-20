@@ -590,3 +590,119 @@ fn una_cola_del_registro_cortada_exige_revision() {
     let n = persistencia_en(dir.path(), 0);
     assert_eq!(n.hash_estado(), hash, "lo escrito entero se recupera igual");
 }
+
+fn partida_de_auditoria(foto: bool, distintas: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let hash = {
+        let mut n = persistencia_en(dir.path(), 0);
+        let id = alta(&mut n, "ana", c(1, 1), 4_000, 35_000);
+        assert!(n.aplicar_en(0, marchar("ana", "tec", id, c(9, 1))).aceptada());
+        if foto {
+            n.foto_ahora();
+            n.esperar_fotos();
+        }
+        n.hash_estado()
+    };
+    assert_eq!(fotos_en(dir.path()) > 0, foto);
+    let mut ar = arranque(reticula(30, 30));
+    ar.ajustes = Ajustes { foto_cada: 0, latido_ms: 0, ..Ajustes::default() };
+    if distintas {
+        ar.reglas.batallas_en_unity = !ar.reglas.batallas_en_unity;
+    }
+    let cfg = Config { max_segmento: 64 << 10, sincronia: Sincronia::Nunca, fotos_conservadas: 3 };
+    match Nucleo::con_persistencia(ar, dir.path(), cfg) {
+        Ok(n) => {
+            assert!(n.recuperado());
+            assert!(!distintas, "reprodujo con otras reglas, coincide el estado: {}", n.hash_estado() == hash);
+            assert_eq!(n.hash_estado(), hash);
+        }
+        Err(e) => assert!(distintas && e.to_string().contains("BRONZEAGE_BATALLAS_EN_UNITY"), "{e}"),
+    }
+}
+
+#[test]
+fn tec_08_nuc_02_mismas_reglas_con_y_sin_foto() {
+    partida_de_auditoria(false, false);
+    partida_de_auditoria(true, false);
+}
+
+#[test]
+fn tec_08_nuc_02_reglas_distintas_con_foto() {
+    partida_de_auditoria(true, true);
+}
+
+#[test]
+fn tec_08_nuc_02_reglas_distintas_antes_de_la_primera_foto() {
+    partida_de_auditoria(false, true);
+}
+
+#[test]
+fn nuc_01_cambiar_semilla_se_rechaza_con_y_sin_foto() {
+    for foto in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let mut n = persistencia_en(dir.path(), 0);
+            alta(&mut n, "ana", c(1, 1), 4_000, 35_000);
+            if foto {
+                n.apagar().unwrap();
+            }
+        }
+        assert_eq!(fotos_en(dir.path()) > 0, foto);
+        let mut a = arranque(reticula(30, 30));
+        a.semilla += 1;
+        assert!(Nucleo::con_persistencia(a, dir.path(), Config::default()).is_err(), "aceptó otra semilla con foto={foto}");
+    }
+}
+
+fn fallo_de_foto(respaldo: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let copia = tempfile::tempdir().unwrap();
+    let mut n = persistencia_en(dir.path(), 0);
+    // Solo existe Inicio, secuencia 1. Un directorio impide crear el archivo temporal.
+    let tmp = dir.path().join("foto-00000000000000000001.tmp");
+    std::fs::create_dir(&tmp).unwrap();
+    let resultado = if respaldo { n.respaldar(copia.path()) } else { n.apagar() };
+    let destino = if respaldo { copia.path() } else { dir.path() };
+    let foto = destino.join("foto-00000000000000000001.zst");
+    assert!(!foto.exists());
+    std::fs::remove_dir(tmp).unwrap();
+    if respaldo {
+        n.respaldar(copia.path()).unwrap();
+    } else {
+        n.apagar().unwrap();
+    }
+    assert!(foto.is_file(), "sin el obstáculo la misma foto debe escribirse");
+    assert!(resultado.is_err(), "se comunicó éxito sin escribir la foto");
+}
+
+#[test]
+fn nuc_03_respaldo_debe_informar_del_fallo_de_foto() {
+    fallo_de_foto(true);
+}
+
+#[test]
+fn nuc_04_apagado_debe_informar_del_fallo_de_foto() {
+    fallo_de_foto(false);
+}
+
+#[test]
+fn nuc_01_identidad_y_relieve_antes_de_repetir() {
+    for foto in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let abrir = |id: Option<&str>, relieve: &str| {
+            Nucleo::abrir_partida(arranque(reticula(30, 30)), dir.path(), Config::default(), vec![], id, relieve)
+        };
+        {
+            let mut n = abrir(Some("original"), "montes").unwrap();
+            alta(&mut n, "ana", c(1, 1), 4_000, 35_000);
+            if foto {
+                n.apagar().unwrap();
+            }
+        }
+        assert!(abrir(Some("otra"), "montes").is_err_and(|e| e.to_string().contains("partida.id")));
+        for r in ["", "otro"] {
+            assert!(abrir(None, r).is_err_and(|e| e.to_string().contains("relieve")));
+        }
+        assert_eq!(abrir(None, "montes").unwrap().id_de_partida(), "original");
+    }
+}

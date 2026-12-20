@@ -179,7 +179,7 @@ pub struct Metricas {
 }
 
 enum MsgFoto {
-    Foto { secuencia: u64, instante: Instante, datos: Vec<u8> },
+    Foto { secuencia: u64, instante: Instante, datos: Vec<u8>, confirmar: Option<mpsc::Sender<io::Result<()>>> },
     Esperar(mpsc::Sender<()>),
     /// Entradas de la crónica por escribir: (versión, instante, `EventoDominio` codificado).
     Cronica(Vec<cronica::Apunte>),
@@ -230,11 +230,16 @@ fn hilo_de_persistencia(fotos: Fotos, mut diario: Option<Diario>, rx: mpsc::Rece
                 MsgFoto::Cronica(lote) => {
                     con(&mut diario, |d| lote.iter().try_for_each(|(v, t, b)| d.anadir(*v, *t, b)));
                 }
-                MsgFoto::Foto { secuencia, instante, datos } => {
-                    if con(&mut diario, Diario::sincronizar) {
-                        if let Err(e) = fotos.guardar(&Foto::nueva(secuencia, instante, datos)) {
-                            eprintln!("nucleo: no se pudo escribir la foto {secuencia}: {e}");
-                        }
+                MsgFoto::Foto { secuencia, instante, datos, confirmar } => {
+                    let resultado = if con(&mut diario, Diario::sincronizar) {
+                        fotos.guardar(&Foto::nueva(secuencia, instante, datos)).map(|_| ())
+                    } else {
+                        Err(io::Error::other("no se pudo sincronizar la crónica"))
+                    };
+                    if let Some(tx) = confirmar {
+                        let _ = tx.send(resultado);
+                    } else if let Err(e) = resultado {
+                        eprintln!("nucleo: no se pudo escribir la foto {secuencia}: {e}");
                     }
                 }
                 MsgFoto::Esperar(r) => {
@@ -310,8 +315,6 @@ pub struct Nucleo {
     /// Las batallas que salieron del estado al cumplir su retención y aún no recogió quien las persiste (`tomar_batallas_retiradas`): no entra en el hash ni
     /// en las fotos.
     retiradas: Vec<Batalla>,
-    /// El id de la partida que fija quien la sirve (`fijar_id_de_partida`; el servicio lo guarda en la carpeta de datos). Sin él, el hash del mundo y la semilla. No entra en el hash ni en las fotos.
-    id_partida: Option<String>,
     /// Los traslados de Facción de la transición en curso (`origen`, `destino`), cuya memoria de la niebla se funde al cerrar la versión, después de grabar lo que vieron sus ojos
     /// (`traslado::fundir_memorias`). Vacío entre transiciones: no se persiste.
     uniones_de_memoria: Vec<(u32, u32)>,
@@ -381,7 +384,6 @@ impl Nucleo {
             contadores_en: self.contadores_en,
             siguiendo: self.siguiendo.clone(),
             retiradas: Vec::new(),
-            id_partida: self.id_partida.clone(),
             uniones_de_memoria: self.uniones_de_memoria.clone(),
             aparicion_pendiente: self.aparicion_pendiente.clone(),
             hechos_epicos: self.hechos_epicos.clone(),
@@ -449,13 +451,41 @@ impl Nucleo {
     /// [`Nucleo::con_persistencia`] con sus generadores registrados **antes** de repetir el registro: lo que emiten al muestrear (la visión) se rehace igual que
     /// en el proceso vivo, con la misma versión y la misma crónica.
     pub fn con_persistencia_y(a: Arranque, dir: &Path, config: persistencia::Config, generadores: Vec<Box<dyn GeneradorDeEventos>>) -> io::Result<Nucleo> {
-        let (almacen, rec) = Almacen::abrir_y_recuperar(dir, config)?;
+        let id = format!("{}:{}", a.mundo_hash, a.semilla);
+        Self::abrir_partida(a, dir, config, generadores, Some(&id), "")
+    }
+
+    /// Valida la identidad antes de repetir órdenes. Sin fichero de id se recupera el del historial o se genera uno para una partida nueva.
+    pub fn abrir_partida(a: Arranque, dir: &Path, config: persistencia::Config, generadores: Vec<Box<dyn GeneradorDeEventos>>, id: Option<&str>, hash_relieve: &str) -> io::Result<Nucleo> {
+        let (almacen, mut rec) = Almacen::abrir_y_recuperar(dir, config)?;
         let foto_instante = rec.foto.as_ref().map(|f| f.instante);
-        let estado = match &rec.foto {
-            Some(f) => Estado::deserializar(&f.datos, &a.reglas, &a.mundo_hash).map_err(invalido)?,
-            None => Estado::nuevo(a.reglas.clone(), a.mundo_hash.clone(), a.semilla, a.inicio),
+        let repetidas = rec.entradas_posteriores.len() as u64;
+        let recuperado = rec.foto.is_some() || repetidas > 0;
+        let estado = if let Some(f) = &rec.foto {
+            Estado::deserializar(&f.datos, &a.reglas, &a.mundo_hash).map_err(invalido)?
+        } else if let Some(e) = rec.entradas_posteriores.next() {
+            if e.tipo != ENTRADA_INICIO {
+                return Err(invalido("falta la identidad inicial del registro"));
+            }
+            Estado::desde_inicio(&e.datos, &a.reglas, &a.mundo_hash, e.instante).map_err(invalido)?
+        } else {
+            let mut s = Estado::nuevo(a.reglas.clone(), a.mundo_hash.clone(), a.semilla, a.inicio);
+            s.id_partida = id.map(str::to_owned).unwrap_or_else(|| {
+                let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+                format!("p-{ms:x}-{:x}", std::process::id())
+            });
+            s.hash_relieve = hash_relieve.to_owned();
+            s
         };
-        let recuperado = rec.foto.is_some();
+        if estado.semilla != a.semilla {
+            return Err(invalido("la semilla de la partida es distinta"));
+        }
+        if estado.id_partida.is_empty() || id.is_some_and(|i| i != estado.id_partida) {
+            return Err(invalido("partida.id no coincide con la identidad guardada"));
+        }
+        if estado.hash_relieve != hash_relieve {
+            return Err(invalido(format!("relieve distinto: esperado {:?}, recibido {:?}", estado.hash_relieve, hash_relieve)));
+        }
         // La crónica guardada llega hasta la versión de la foto; lo posterior lo vuelve a escribir la repetición del registro (Sistema 6 §5.3).
         let version_foto = estado.version;
         let mut n = Self::construir(a, estado);
@@ -463,7 +493,7 @@ impl Nucleo {
             n.agregar_generador(g);
         }
         n.cronica = (!almacen.solo_consulta()).then(Vec::new);
-        if !recuperado {
+        if rec.foto.is_none() {
             n.sembrar_el_mundo();
         }
         n.rebasar_auditoria();
@@ -471,7 +501,7 @@ impl Nucleo {
         // El registro que se repite lleva las pertenencias, como lo llevaba el proceso vivo (son una función pura del estado): un cliente que conserva una versión desde la foto reanuda por
         // deltas tras el reinicio (4H T6). El mundo persistente es el del servidor, que siempre tiene sesiones.
         n.seguir_pertenencias();
-        let (mut repetidas, mut ultimo) = (0u64, foto_instante.unwrap_or(n.estado.ahora));
+        let mut ultimo = foto_instante.unwrap_or(n.estado.ahora);
         for e in rec.entradas_posteriores {
             match e.tipo {
                 ENTRADA_PETICION => {
@@ -482,17 +512,11 @@ impl Nucleo {
                     }
                 }
                 ENTRADA_AVANCE => n.procesar_hasta(e.instante),
-                ENTRADA_INICIO => {
-                    if e.datos != n.datos_de_inicio(e.instante) {
-                        return Err(invalido("el registro es de otro mundo, otra semilla u otro instante inicial"));
-                    }
-                }
                 t => return Err(invalido(format!("tipo de entrada desconocido: {t}"))),
             }
-            repetidas += 1;
             ultimo = e.instante;
         }
-        n.recuperado = recuperado || repetidas > 0;
+        n.recuperado = recuperado;
         // No abrir la crónica ni el escritor: ambos modificarían la carpeta al recuperar o apagar.
         if almacen.solo_consulta() {
             if !n.recuperado {
@@ -515,11 +539,10 @@ impl Nucleo {
         Ok(n)
     }
 
-    /// Contenido de la entrada de inicio: hash del mundo y semilla (la semilla vive en el azar del estado inicial).
+    /// La misma identidad que en cada foto, más el instante inicial.
     fn datos_de_inicio(&self, inicio: Instante) -> Vec<u8> {
         let mut w = crate::codec::Escritor::default();
-        w.texto(&self.mundo_hash);
-        w.u64(self.semilla);
+        self.estado.cabecera(&mut w);
         w.i64(inicio);
         w.0
     }
@@ -562,7 +585,6 @@ impl Nucleo {
             contadores_en: 0,
             siguiendo: Vec::new(),
             retiradas: Vec::new(),
-            id_partida: None,
             uniones_de_memoria: Vec::new(),
             aparicion_pendiente: Default::default(),
             hechos_epicos: Vec::new(),
@@ -618,7 +640,7 @@ impl Nucleo {
     pub fn eventos_descartados(&self) -> u64 {
         self.estado.cola.descartados()
     }
-    /// sha256 del estado canónico: igual semilla + mismas entradas en los mismos instantes ⇒ mismo hash.
+    /// sha256 del estado canónico: misma identidad y reglas + mismas entradas en los mismos instantes ⇒ mismo hash.
     pub fn hash_estado(&self) -> [u8; 32] {
         self.estado.hash()
     }
@@ -1699,8 +1721,23 @@ impl Nucleo {
 
     /// Serializa el estado en el núcleo y deja que otro hilo lo comprima y lo escriba. Sin persistencia no hace nada.
     pub fn foto_ahora(&mut self) {
+        if let Err(e) = self.pedir_foto(None) {
+            eprintln!("nucleo: {e}");
+        }
+    }
+
+    fn foto_confirmada(&mut self) -> io::Result<()> {
+        if self.persist.is_none() {
+            return Ok(());
+        }
+        let (tx, rx) = mpsc::channel();
+        self.pedir_foto(Some(tx))?;
+        rx.recv().map_err(io::Error::other)?
+    }
+
+    fn pedir_foto(&mut self, confirmar: Option<mpsc::Sender<io::Result<()>>>) -> io::Result<()> {
         self.volcar_log();
-        let Some(p) = &mut self.persist else { return };
+        let Some(p) = &mut self.persist else { return Ok(()) };
         // Antes de pedir la foto nueva se borran los segmentos que ya cubren las fotos escritas (revisión del 2026-11-29): antes solo se
         // compactaba al apagar limpio y en semanas de partida el registro crecía sin tope. Solo mira fotos ya en disco y válidas.
         if let Err(e) = p.almacen.compactar() {
@@ -1709,7 +1746,7 @@ impl Nucleo {
         let secuencia = p.almacen.registro().siguiente_secuencia() - 1;
         let datos = self.estado.serializar();
         p.desde_foto = 0;
-        let _ = p.fotos.send(MsgFoto::Foto { secuencia, instante: self.estado.ahora, datos });
+        p.fotos.send(MsgFoto::Foto { secuencia, instante: self.estado.ahora, datos, confirmar }).map_err(|_| io::Error::other("el hilo de fotos terminó"))
     }
 
     /// Espera a que el hilo de fotos termine las que tiene pendientes.
@@ -1722,16 +1759,14 @@ impl Nucleo {
         }
     }
 
-    /// Respaldo en caliente (fase 7, rutas de administración): una foto ahora, espera a que el hilo de la persistencia la escriba (y la crónica), sincroniza el registro y copia la
-    /// carpeta entera en `destino`. Mientras copia el núcleo no atiende nada más, así que la copia se abre como la carpeta: la foto y el registro que la sigue. Sin persistencia, error.
     /// La carpeta donde persiste el núcleo (`None` sin persistencia).
     pub fn carpeta(&self) -> Option<&Path> {
         self.persist.as_ref().map(|p| p.dir.as_path())
     }
 
+    /// Confirma la foto y la crónica, sincroniza el registro y copia la carpeta con el mundo detenido.
     pub fn respaldar(&mut self, destino: &Path) -> io::Result<()> {
-        self.foto_ahora();
-        self.esperar_fotos();
+        self.foto_confirmada()?;
         let Some(p) = &mut self.persist else { return Err(io::Error::other("el núcleo no tiene persistencia")) };
         p.almacen.registro().sincronizar()?;
         // Con la foto de ahora ya en disco, lo anterior a ella no hace falta: se copia menos y el mundo se para menos tiempo.
@@ -1747,8 +1782,7 @@ impl Nucleo {
         }
         // Una foto al apagar (revisión del 2026-11-29): sin ella, el binario siguiente repetía hasta `foto_cada` entradas con sus reglas, y una
         // orden que ahora se rechaza dejaba el servidor sin arrancar.
-        self.foto_ahora();
-        self.esperar_fotos();
+        self.foto_confirmada()?;
         if let Some(p) = &mut self.persist {
             p.almacen.registro().sincronizar()?;
             p.almacen.compactar()?;

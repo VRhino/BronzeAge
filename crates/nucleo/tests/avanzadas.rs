@@ -1728,7 +1728,7 @@ fn el_estado_de_las_avanzadas_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     g.repone_en = Some(6_000);
     base.combate.avanzadas.insert(9, g);
     let bytes = base.serializar();
-    assert_eq!(&bytes[..5], b"BAN90");
+    assert_eq!(&bytes[..5], b"BAN91");
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.combate, base.combate);
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
@@ -2304,7 +2304,7 @@ fn una_foto_con_un_heroe_dentro_de_una_avanzada_se_recupera_y_sigue_igual_que_el
         let mut e = montar_con(n, m, 2);
         let (av, col, h) = guion(&mut e);
         let bytes = e.n.estado().serializar();
-        assert_eq!(&bytes[..5], b"BAN90");
+        assert_eq!(&bytes[..5], b"BAN91");
         let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
         assert_eq!(vuelta.militar.heroes[&h].heroe.presencia.ubicacion, Ubicacion::Avanzada(av));
         assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.estado().hash()));
@@ -2468,7 +2468,7 @@ fn ocupar(m: &M, e: &mut Esc, av: u64, ocupada: bool, ajustes: Ajustes) -> tempf
     let dir = tempfile::tempdir().expect("directorio temporal");
     let config = Config { sincronia: Sincronia::Nunca, ..Config::default() };
     Almacen::abrir(dir.path(), config).expect("almacén nuevo").fotos().guardar(&Foto::nueva(0, e.n.ahora(), estado.serializar())).expect("foto escrita");
-    e.n = Nucleo::con_persistencia(Arranque { reglas, ajustes, ..arranque(m, 7) }, dir.path(), config).expect("el núcleo se recupera de la foto");
+    e.n = Nucleo::con_persistencia(Arranque { reglas, ajustes, ..arranque(m, e.n.estado().semilla) }, dir.path(), config).expect("el núcleo se recupera de la foto");
     dir
 }
 

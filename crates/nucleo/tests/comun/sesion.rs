@@ -14,7 +14,7 @@ use tokio::task::JoinHandle;
 pub struct Servicio {
     pub srv: Servidor,
     pub tx: mpsc::Sender<ComandoSesion>,
-    actor: JoinHandle<Nucleo>,
+    actor: JoinHandle<std::io::Result<Nucleo>>,
 }
 
 pub async fn arrancar_con(mut n: Nucleo) -> Servicio {
@@ -32,7 +32,7 @@ impl Servicio {
     pub async fn parar(self) -> Nucleo {
         self.srv.detener().await;
         drop(self.tx);
-        self.actor.await.unwrap()
+        self.actor.await.unwrap().unwrap()
     }
 
     /// Conecta con el `Hola` dado y recoge lo que el servidor manda tras la `Bienvenida`: un mensaje (`Foto` o `Delta`) por cada ámbito que no reanuda sin novedad.
