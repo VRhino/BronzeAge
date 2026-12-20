@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**19 de diciembre de 2026 · Revisión 28 · Responsable de decisiones de diseño: Víctor**
+**19 de diciembre de 2026 · Revisión 29 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 3 en auditoria/pruebas, 28bfa3f1. ACC-R2 y SRV-R1 registradas. Revisar cierre de conexiones por ACC-07. Pendientes LOCAL-02, experiencia comercial y exploración en saltos de Visión. Siguiente bloque lanzador, LAN-01 a LAN-12.
+- **Punto de reanudación.** Fase 3 en auditoria/pruebas. SRV-R2 y LAN-R1 registradas. Ver [decisiones](Decisiones.md) y [original](Plan_de_Pruebas_Original.md). Pendientes LOCAL-02, experiencia comercial y exploración en saltos de Visión. Siguiente bloque servicio, SVC-01 a SVC-10.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Inspección y documentación. Conservar producción y las pruebas originales hasta medirlas. Después, preparar primero los cambios de pruebas. Toda modificación de producción queda detrás de la revisión de la batería ampliada y su línea base.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -61,8 +61,8 @@ Orden propuesto para la fase 3. Empezar por los controles del lanzador QA-01 a Q
 | 19 | combate | BAT-01 a BAT-18 | Desplegados, bajas y objetivos con lanzador | Primera pasada | BAT-R2 · BAT-03 y BAT-04 aprobadas |
 | 20 | contrato | CON-01 a CON-18 | Versiones y acuses con servidor | Primera pasada | CON-R2 · recomendaciones aprobadas |
 | 21 | acceso | ACC-01 a ACC-10 | Errores de lectura y compactación con servicio | Primera pasada | ACC-R2 · recomendaciones aprobadas |
-| 22 | servidor | SRV-01 a SRV-12 | Reconexión y saturación con núcleo | Primera pasada | SRV-R1 |
-| 23 | lanzador | LAN-01 a LAN-12 | Reenvío y aplicación única con combate | Pendiente | — |
+| 22 | servidor | SRV-01 a SRV-12 | Reconexión y saturación con núcleo | Primera pasada | SRV-R2 |
+| 23 | lanzador | LAN-01 a LAN-12 | Reenvío y aplicación única con combate | Primera pasada | LAN-R1 |
 | 24 | servicio | SVC-01 a SVC-10 | Restauración completa y fallos de cierre con persistencia | Pendiente | — |
 | 25 | nucleo | NUC-01 a NUC-49 | Cerrar cruces pendientes y verificar determinismo global | Pendiente | — |
 
@@ -644,7 +644,32 @@ Pruebas dbfa891d y 28bfa3f1. Sin cambios de producción. En cada perfil el servi
 
 [Resultados](Resultados/fase3-servidor/resultados.csv) y [órdenes y códigos](Resultados/fase3-servidor/pasos.jsonl). Comparar srv y srv_release, nucleo y nucleo_release, acc y acc_release. La compilación base_nuc coincidió con la ampliación y ya incluyó los dos casos de núcleo. No se usa como referencia previa. Final y final_release son ensayos intermedios.
 
-Siguiente bloque lanzador, LAN-01 a LAN-12.
+### Fase 3 · SRV-R2 · Decisiones
+
+Aprobado validar la nueva sesión antes de sustituir la anterior, cerrar las conexiones asociadas al token revocado y mantener la desconexión ordinaria al salir la última sesión. Acotar esperas y desconectar al cliente que no pueda sincronizarse. Ver [decisiones](Decisiones.md). Pendiente implementación.
+
+### Fase 3 · LAN-R1 · Lanzador
+
+Pruebas en 4e198f94. En suite y release pasaron las 13 originales y después las 21 ampliadas por perfil. En suite también pasaron 8 de núcleo (batalla_unity) y 1 de combate (repetir el mismo resultado no altera el estado y uno distinto se rechaza). [Detalle](Resultados/fase3-lanzador/resultados.csv) · [Comandos y estados](Resultados/fase3-lanzador/pasos.jsonl).
+
+Las ocho pruebas nuevas reproducen el comportamiento actual. Al corregir cada caso hay que invertir la expectativa y comprobar que falle en la versión anterior. Sin cambios de producción.
+
+| Caso | Evidencia y alcance | Recomendación pendiente |
+|---|---|---|
+| LAN-01 | Canal de una plaza. El segundo envío queda pendiente. Al reconectar reaparecen ambos. | Reintentar al recuperar capacidad sin exigir reconexión. |
+| LAN-02 | El mismo refuerzo se pierde mientras espera puerto y se conserva tras obtenerlo. | Guardarlo con el ticket en espera. |
+| LAN-03 | Aceptada la batalla, dos envíos de la secuencia 1 generan dos entradas al proceso. | Deduplicar por batalla y secuencia, comprobando la revisión. |
+| LAN-04 | Receptor local cerrado vacía la cola. En el relé, inspección de rele.rs confirma que drain consume incluso tras fallo. Falta inyectar corte WebSocket. | Quitar solo envíos confirmados y mantener el orden. |
+| LAN-05 | Cancelar leer tras consumir el prefijo impide recuperar el ticket en un canal dúplex. | Mantener la lectura entre eventos. |
+| LAN-06 | Repetir el mismo rechazo consume la segunda revisión y elimina la batalla. Se inyectó el duplicado localmente. | Identificar el intento en cada acuse. |
+| LAN-07 | Inspección de rele.rs. Se marca resultado antes de validar Base64 y Protobuf. | Validar y entregar antes de marcar. |
+| LAN-08 | Con poder 10 ganan 100 atacantes frente a 20 defensores. Sin reglas gana el defensor por empate a cero. | Conservar el ticket y avisar si faltan reglas. Evitar adjudicar una victoria artificial. |
+| LAN-09 | Para los 100 atacantes las bajas pasan de 5 a 25 al cambiar ganador. No se demostró equivalencia con el motor. | Comparar escenarios con el motor antes de decidir si conservar esta resolución. |
+| LAN-10 | Inspección de lib.rs. Al parar se aborta sesión y se pide terminar sin esperar todas las tareas. | Espera limitada y aviso de procesos pendientes. |
+| LAN-11 | Inspección de main.rs. split_whitespace divide también espacios dentro de comillas en LANZADOR_ARGUMENTOS. | Admitir argumentos estructurados preservando la configuración actual. |
+| LAN-12 | Al repetir b con revisión inferior detrás de c, c toma el puerto y b retrocede de revisión. remove(0) desplaza el vector. Sin medir coste. | Mantener posición y última revisión. Priorizar corrección de orden sobre rendimiento. |
+
+Siguiente bloque servicio, SVC-01 a SVC-10.
 
 ### Registro vivo de casos y decisiones
 

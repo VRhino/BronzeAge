@@ -1,1 +1,6 @@
 {"id":"original","args":["test","--locked","--profile","suite","-p","lanzador","--no-fail-fast"],"t":1797760280796,"ms":83980,"status":0}
+{"id":"original_release","args":["test","--locked","--release","-p","lanzador","--no-fail-fast"],"t":1797760364856,"ms":149972,"status":0}
+{"id":"final","args":["test","--locked","--profile","suite","-p","lanzador","--no-fail-fast"],"t":1797760534996,"ms":16043,"status":0}
+{"id":"combate","args":["test","--locked","--profile","suite","-p","combate","--lib","repetir_el_mismo_resultado"],"t":1797760561187,"ms":992,"status":0}
+{"id":"nucleo","args":["test","--locked","--profile","suite","-p","nucleo","--test","batalla_unity"],"t":1797760562525,"ms":27763,"status":0}
+{"id":"final_release","args":["test","--locked","--release","-p","lanzador","--no-fail-fast"],"t":1797760551124,"ms":48240,"status":0}
