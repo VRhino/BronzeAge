@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**20 de diciembre de 2026 · Revisión 32 · Responsable de decisiones de diseño: Víctor**
+**20 de diciembre de 2026 · Revisión 33 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Primera pasada de los 25 bloques registrada. NUC-R2 aprobado. [Siete decisiones pendientes](Consolidacion.md). Ver [criba](Criba_de_Casos.md), [decisiones](Decisiones.md) y [original](Plan_de_Pruebas_Original.md). Antes de la fase 4 revisar pruebas de caracterización, cobertura pendiente y decisiones abiertas. No se ha congelado la batería global.
+- **Punto de reanudación.** Primera pasada de los 25 bloques registrada. NUC-R2 aprobado. [Estado de las decisiones](Consolidacion.md). Ver [criba](Criba_de_Casos.md), [decisiones](Decisiones.md) y [original](Plan_de_Pruebas_Original.md). Antes de la fase 4 revisar pruebas de caracterización, cobertura pendiente y decisiones abiertas. No se ha congelado la batería global.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Inspección y documentación. Conservar producción y las pruebas originales hasta medirlas. Después, preparar primero los cambios de pruebas. Toda modificación de producción queda detrás de la revisión de la batería ampliada y su línea base.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -720,9 +720,13 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
 
+### R33 · Contraste de visión y captura
+
+Ver [consolidación](Consolidacion.md) puntos 1, 3, 4 y 6. En el mundo acordado c52c4bc4 pasaron diez controles de núcleo en suite (5 de regreso y restricciones, 3 de combate numérico y 2 de batallas por objetivos). Nueva prueba vis_02_volver_a_base_no_explora_la_recta_del_regreso en entrar.rs, semilla 7, con el escenario de pruebas de entrada que reduce bandidos. Pasó en suite y release con --nocapture. El caso real y la trayectoria sintética comprueban situaciones distintas. No se cambió producción.
+
 ### NUC-R2 · Consolidación previa a la fase 4
 
-Aprobados los [criterios de Núcleo](Decisiones.md) para identidad, guardado, reloj, reparto, órdenes y tratamiento del lote mixto. La evidencia NUC-R1 corresponde al comportamiento anterior a las correcciones. [Consolidación](Consolidacion.md) separa las siete propuestas abiertas, verificaciones y referencias D-222 a D-288. Falta congelar la batería global.
+Aprobados los [criterios de Núcleo](Decisiones.md) para identidad, guardado, reloj, reparto, órdenes y tratamiento del lote mixto. La evidencia NUC-R1 corresponde al comportamiento anterior a las correcciones. [Consolidación](Consolidacion.md) recoge el estado de las propuestas, verificaciones y referencias D-222 a D-288. Falta congelar la batería global.
 
 ### Registro vivo de casos y decisiones
 
@@ -755,7 +759,7 @@ Añadir una fila por caso o grupo que comparta exactamente la misma comprobació
 |---|---|---|---|
 | LOCAL-01 | Si falta un tramo del registro, ¿se bloquea el arranque o se permite abrir en modo de diagnóstico sin escritura? | Continuidad, detección del hueco y conservación de archivos | Aprobada solo consulta ante hueco y bloqueo ante daño del registro (PER-01 a 03) |
 | LOCAL-02 | Con carga residual, ¿se bloquea la nueva orden, se mezcla la carga o se devuelve el sobrante? | Contabilidad por recurso y propietario | Pendiente |
-| LOCAL-03 | Si se reduce la capacidad, ¿qué ocurre con el excedente fraccionario? | Medir el resto antes y después y distinguirlo de los redondeos | Pendiente |
+| LOCAL-03 | Si se reduce la capacidad, ¿qué ocurre con el excedente fraccionario? | Medir el resto antes y después y distinguirlo de los redondeos | Aprobado recortar al tope sin avisos |
 
 Estas claves son locales. No sustituyen las decisiones históricas. Al recibir una respuesta, anotar el motivo, IDs afectados y destino del comentario antes de fijar la expectativa.
 

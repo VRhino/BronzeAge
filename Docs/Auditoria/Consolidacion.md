@@ -1,14 +1,20 @@
 # Consolidación antes de la fase 4
 
-[Acuerdos](Decisiones.md) · [Criba](Criba_de_Casos.md) · [Plan R32](Plan_de_Pruebas.md)
+[Acuerdos](Decisiones.md) · [Criba](Criba_de_Casos.md) · [Plan R33](Plan_de_Pruebas.md)
 
-Las siete propuestas están pendientes. La numeración sirve para responder de forma independiente. Ninguna modifica por sí sola el comportamiento del juego.
+El punto 3 está aprobado. El 4 queda como extremo de prueba. El 6 es una propuesta de evolución. Los puntos 1, 2, 5 y 7 siguen abiertos. La numeración sirve para responder de forma independiente. Ninguna modifica por sí sola el comportamiento del juego.
 
 ## 1. Reasignación de caravanas · LOCAL-02, COM-01 y COM-02
 
 En el mundo acordado, un trueque reemplazó 30 de cobre por 10 de trigo. En otro envío se aceptaron 530 unidades para una capacidad de 500. La descarga parcial en casa ya existe en [caravana.rs](../../crates/comercio/src/caravana.rs).
 
 **Recomendación.** El reparto automático omite carros con carga residual. En manual se informa del contenido y se ofrece descargar en casa antes de preparar el nuevo envío. Si de 30 solo caben 12, los 18 restantes siguen a bordo y la caravana queda fuera de nuevos encargos hasta vaciarla. Sin tocar una carga intencional de otra misión. Se sacrifica disponibilidad de flota para preservar propiedad y cantidades.
+
+### Desechar recursos · cambio solicitado
+
+Hoy existe desechar_sobrante en paradas de encargos. Falta una orden general para liberar capacidad en cualquier ubicación, tanto en las caravanas como en el carro del héroe. Propuesta de interfaz: elegir recurso, cantidad o todo ese recurso, ver la cantidad que se destruirá y confirmar. Sin compensación ni aviso global. La operación no destruye el vehículo ni debe descontar dos veces al reintentar.
+
+Validar en el servidor quién controla la carga. El carro personal puede estar en el héroe o en la columna. Para carga común propongo seguir los permisos logísticos actuales. Probar en casa, en campo, en marcha y aparcada, con y sin espacio en almacén. No alterar resultados de una batalla ya iniciada ni dar por entregados bienes desechados. La regla de [flota](../../crates/nucleo/src/nucleo/flota.rs#L321) permite que una caravana aparcada vacía vuelva al instante. Probar si al vaciarla se podría trasladar también una escolta. No se ha demostrado tal traslado. No cambiar las reglas de movimiento como efecto lateral de esta orden.
 
 ## 2. Cancelación en origen · COM-07
 
@@ -20,13 +26,15 @@ En el mundo acordado, un trueque reemplazó 30 de cobre por 10 de trigo. En otro
 
 La plaza tiene 9,75 y su capacidad baja de 10 a 7. El recorte actual pierde 2,75. Al recibir una unidad con 9,5 de 10 almacenadas se pierde 0,5.
 
-**Recomendación.** Mantener el límite físico actual. Conservar toda fracción que quepa, eliminar únicamente lo que supere el máximo y mostrar la pérdida. Al recuperar capacidad no reaparece el excedente. Evita un segundo inventario invisible. No afecta al saldo pendiente de descarga de un carro.
+**Aprobado.** Conservar toda fracción que quepa y eliminar únicamente lo que supere el máximo, sin generar avisos de pérdida. Al recuperar capacidad no reaparece el excedente. Evita un segundo inventario invisible. No afecta al saldo pendiente de descarga de un carro.
 
 ## 4. Saltos de exploración · VIS-02 y VIS-03
 
 El salto sintético de 40 u sin tiempo transcurrido marca 9 de 9 celdas, incluido el centro. No se demostró que esa distancia se dé jugando. En un desplazamiento instantáneo no se ha recorrido una ruta observable.
 
-**Recomendación.** Conservar la exploración previa y aplicar los radios de visión en los extremos válidos. No revelar la franja intermedia ni provocar contactos por interpolación. En el instante común manda la posición final, según BASE-07. Una marcha real sigue explorando el recorrido, aunque el servidor procese varios instantes juntos.
+**Resultado de R33.** Los [40 u](../../crates/vision/tests/auditoria.rs#L71) proceden de dos vértices artificiales en t=250 ms. En la [orden real](../../crates/nucleo/src/nucleo/salidas.rs#L705), VolverABase hace entrar al héroe en su residencia y retira la columna personal ordinaria. No añade una marcha entre los dos puntos. La [prueba del rodeo](../../crates/nucleo/tests/entrar.rs) verifica que una recta de más de 40 u descubriría terreno y que al volver en el mismo instante la máscara de facción queda idéntica. Mantener el salto sintético como extremo salvo que se encuentre una orden que produzca ese plan. Los recortes de marchas reales siguen separados.
+
+Casos comprobados por lectura: reconectar restaura el punto de salida (columnas.rs), perder plaza reasigna residencia y deja al residente en el lugar de la ruina (heroes.rs), el mercenario libre busca camino a su campamento (contratos/aparicion.rs). La caravana vacía aparcada dispone de un retorno instantáneo específico. No se encontró otra orden voluntaria de largo alcance del héroe en los caminos revisados.
 
 ## 5. Experiencia de facción por trueque · COM-04 y COM-05
 
@@ -38,7 +46,9 @@ El salto sintético de 40 u sin tiempo transcurrido marca 9 de 9 celdas, incluid
 
 [enganchar_robadas](../../crates/nucleo/src/nucleo/batallas.rs) necesita una plaza propia como origen. Si la facción vencedora carece de ella, desaparecen los carros y su carga. Es una ruta distinta de los objetos personales que no caben en un inventario. Falta reproducir el recorrido completo en partida.
 
-**Recomendación.** Mantener por ahora la pérdida de carros y carga cuando no existe origen válido. Explicitar la condición antes del combate cuando se conozca y detallar la pérdida en el informe. Evita crear una plaza ficticia o enviar bienes a distancia. La facción sin plazas pierde una posible vía de recuperación. Revisar cuando un campamento pueda ser origen comercial.
+**Propuesta revisada.** Registrar ahora como deuda de diseño y abordar tras los cambios del motor. El [combate numérico directo](../../crates/nucleo/src/nucleo/combates.rs#L549) entrega carga hasta donde cabe y no crea una caravana capturada. La [resolución por objetivos](../../crates/nucleo/src/nucleo/batallas.rs#L1922) puede transferir carros y carga. Incluye la [simulación numérica del relé](../../crates/lanzador/src/rele.rs#L167) cuando se usa ese circuito. No equiparar toda resolución numérica con la directa.
+
+La residencia es del héroe y una facción puede usar distintos campamentos. El [origen comercial](../../crates/comercio/src/caravana.rs#L160) exige una plaza. El [fondo de refundación](../../crates/nucleo/src/nucleo/fundacion.rs#L93) sí distingue campamento y facción. Para una primera versión propongo mantener los carros capturados adjuntos al ejército donde se ganaron y permitir depositarlos al llegar físicamente a un campamento habilitado. Separar custodia de botín y flota comercial. Decidir qué pasa si no queda ejército, quién retira los carros, cómo se conservan al reiniciar y cómo se incorporan a la flota al refundar. No se ha aprobado una regla nueva ni probado el escenario sin plazas de extremo a extremo.
 
 ## 7. Arranque con relieve · SVC-04, D-249
 

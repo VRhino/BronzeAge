@@ -144,7 +144,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 |---|---|---|
 | VIS-01 | Regla | Hoy el primer contacto solo lo da la columna propia. Decisión aprobada: toda la visión de facción (plazas, aliados, Miradas), sin la personal de grupo. Cambia cuándo sale el aviso. |
 | VIS-02, VIS-03 (tangencia y horizonte) | Partida | `ultima_vez` da 0 en vez de 101 ms cerca de la tangencia; el recorte manda 30 000 ms donde van 29 999 o 20 000. Pasa con marchas normales; efecto de milisegundos. Prioridad baja. |
-| VIS-02/03 (salto de 40 u que explora el medio) | Regla | Expectativa provisional: falta la decisión de Víctor sobre si un salto explora lo que cruza. |
+| VIS-02/03 (salto artificial de 40 u) | Extremo | El regreso real por VolverABase no barre terreno intermedio en la prueba del rodeo. Conservar la prueba sintética por separado. |
 | VIS-04 a 26 | Sin ficha | — |
 
 ### territorio
@@ -176,7 +176,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| OBJ-06 | Regla, sin decidir | Un lote que no cabe en ningún inventario se pierde entero: es la regla actual. Queda pendiente el caso de la facción sin plazas. |
+| OBJ-06 | Regla, sin decidir | Un lote que no cabe en ningún inventario se pierde entero: es la regla actual. D-233 aborda carros capturados sin plaza por separado. Ver consolidación, punto 6. |
 | OBJ-01 | Extremo | Valor fuera del juego: precio o saldo `i64::MAX`. |
 | OBJ-03, 05, 08 | Extremo | Dato alterado: ficha de equipo marcada apilable, cofre que apunta a un crisol, dos monturas del mismo tier. El catálogo real no tiene nada de eso. Se cierran validando el catálogo al cargar. |
 | OBJ-04 | Extremo | Puerta interior: montura en el casco por llamada directa. |
@@ -188,7 +188,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 | Caso | Marca | Justificación |
 |---|---|---|
 | ASE-04 | Partida | No se comprueba el resultado de pagar tras validar. No se reprodujo un alta gratis, pero la ruta es la normal de construir. Arreglo barato. |
-| ASE-05, ASE-06 | Regla, sin decidir | Pérdidas documentadas al bajar la capacidad o al llenar el almacén. Es la pregunta LOCAL-03, sin contestar. |
+| ASE-05, ASE-06 | Sin fallo | LOCAL-03 aprobado. Se conserva lo que cabe, el exceso se pierde sin avisos. |
 | ASE-01, 14, 02, 03 | Extremo | Dato alterado: costes con líneas repetidas o fraccionarias (6+6, 1,5, 10,5). El plan confirma que el catálogo cargado no tiene ninguna. Se cierra con una comprobación al cargar el catálogo. |
 | ASE-11 | Extremo | Dato alterado: una unidad por encima del tope inyectada en una copia de la plaza. |
 | ASE-12 | Extremo | Puerta interior: el núcleo comprueba nivel y trazo antes. |
@@ -327,7 +327,7 @@ Estas no son arreglos. Cuando se implementen cambian lo que hace el juego y arra
 | POL-02 | Una anexión cae si el proponente pierde el cargo | — |
 | ACC-07, SRV-02, SRV-04 | Cerrar sesión corta la conexión abierta | Cliente, Conquest, bots (reconexión) |
 
-[Siete decisiones pendientes y ejemplos](Consolidacion.md). Los acuerdos de NUC-R2 figuran en [Decisiones](Decisiones.md).
+[Estado de las decisiones y ejemplos](Consolidacion.md). Los acuerdos de NUC-R2 figuran en [Decisiones](Decisiones.md).
 
 ## Reglas de la casa para las fases 5 a 7
 

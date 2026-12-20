@@ -51,4 +51,9 @@ Criterios para las correcciones. [Resultados previos](Resultados/fase3-nucleo/re
 | NUC-18 | Conservar la evidencia del lote mixto de salto y marcha. Excluir de correcciones mientras el servidor no use esa combinación. |
 | NUC-36 | Conservar la semántica del contrato. Rechazar si la versión actual superó la esperada. |
 
-Las [decisiones pendientes](Consolidacion.md) están separadas de estos acuerdos. Las observaciones técnicas siguen en la [criba](Criba_de_Casos.md).
+Las [propuestas pendientes](Consolidacion.md) están separadas de estos acuerdos. Las observaciones técnicas siguen en la [criba](Criba_de_Casos.md).
+
+## R33 · Capacidad y orden Desechar
+
+- LOCAL-03, ASE-05 y ASE-06 aprobados. Conservar las fracciones que caben y perder exclusivamente el exceso sobre el tope físico, sin generar avisos de pérdida. No reaparece al ampliar capacidad.
+- Nueva necesidad de juego. Desechar recursos de una caravana o del carro del héroe desde cualquier punto para poder liberar espacio sin almacén. Es una orden voluntaria. La titularidad de la carga común, restricciones durante combate y detalles de interfaz quedan como propuesta en la [consolidación](Consolidacion.md). Implementación pendiente.
