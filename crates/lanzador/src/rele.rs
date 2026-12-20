@@ -429,4 +429,23 @@ mod pruebas {
         assert_eq!(r.objetivos, [pb::ObjetivoResultado { objetivo_id: "car-1:0".into(), capturado_por: Some(pb::LadoId::Atacante as i32) }]);
         assert_eq!(r.por_heroe.iter().map(|h| h.derrotado).collect::<Vec<_>>(), [Some(false), Some(true)]);
     }
+
+    #[test]
+    fn lan_08_09_sin_reglas_gana_el_defensor_y_se_invierten_las_bajas() {
+        let lado = |id: &str, n| pb::BattleSide {
+            participantes: vec![pb::BattleParticipantSnapshot {
+                heroe_id: id.into(), escuadras: vec![escuadra(id, n)], ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let t = pb::BattleTicket {
+            battle_id: "b".into(), atacante: Some(lado("a", 100)), defensor: Some(lado("d", 20)), ..Default::default()
+        };
+        let resolver = |datos| con_numeros(&t, &Default::default(), &[], &datos, 5000);
+        let normal = resolver(json!({"tropas":[{"id":"lanceros","poderBase":10}]}));
+        let vacio = resolver(json!({}));
+        assert_eq!(normal.ganador, pb::LadoId::Atacante as i32);
+        assert_eq!(vacio.ganador, pb::LadoId::Defensor as i32);
+        assert_eq!((normal.por_escuadra[0].muertos, vacio.por_escuadra[0].muertos), (5, 25));
+    }
 }

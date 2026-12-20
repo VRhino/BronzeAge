@@ -683,4 +683,107 @@ mod pruebas {
         l.acuse(acuse("a", "resultado", Resultado::OrdenAceptada));
         assert!(l.huerfanos.is_empty(), "con su acuse deja de repetirse");
     }
+
+    // LAN-R1 documenta el comportamiento observado. Invertir las expectativas al corregirlo.
+    #[test]
+    fn lan_01_el_segundo_envio_saturado_reaparece_al_reconectar() {
+        let (mut l, _, _rx) = lanzador(vec![7777, 7778]);
+        let (tx, mut motor) = mpsc::channel(1);
+        l.motor = Some(tx);
+        l.ticket(ticket("a", 0));
+        l.ticket(ticket("b", 0));
+        let id = |m: MensajeDeServidorDeBatalla| batalla_de(m.cuerpo.as_ref().unwrap()).to_owned();
+        assert_eq!(id(motor.try_recv().unwrap()), "a");
+        assert!(motor.try_recv().is_err());
+        assert_eq!(l.batallas["b"].sin_acuse.len(), 1);
+        let (tx, mut nuevo) = mpsc::channel(2);
+        l.evento(Evento::MotorConectado(tx));
+        assert_eq!(id(nuevo.try_recv().unwrap()), "a");
+        assert_eq!(id(nuevo.try_recv().unwrap()), "b");
+    }
+
+    fn refuerzo() -> para::Cuerpo {
+        para::Cuerpo::Incorporacion(pb::IncorporacionBatalla {
+            battle_id: "b".into(),
+            secuencia: 1,
+            participante: Some(pb::BattleParticipantSnapshot { heroe_id: "h".into(), es_bot: true, ..Default::default() }),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn lan_02_el_refuerzo_sin_puerto_se_pierde() {
+        let (mut l, _m, _rx) = lanzador(vec![7777]);
+        l.ticket(ticket("a", 0));
+        l.ticket(ticket("b", 0));
+        l.del_motor(refuerzo());
+        l.del_proceso("a".into(), DelProceso::Terminado("fin".into()));
+        assert!(l.batallas["b"].incorporaciones.is_empty());
+        l.del_motor(refuerzo());
+        assert_eq!(l.batallas["b"].incorporaciones.len(), 1);
+    }
+
+    #[test]
+    fn lan_03_la_misma_secuencia_llega_dos_veces_al_proceso() {
+        let (mut l, _m, _rx) = lanzador(vec![7777]);
+        l.ticket(ticket("b", 0));
+        l.batallas.get_mut("b").unwrap().aceptada = true;
+        l.del_motor(refuerzo());
+        l.del_motor(refuerzo());
+        assert_eq!(l.batallas["b"].cola.len(), 2);
+    }
+
+    #[test]
+    fn lan_04_un_receptor_cerrado_tambien_vacia_la_cola_local() {
+        let (mut l, _m, _rx) = lanzador(vec![7777]);
+        l.ticket(ticket("b", 0));
+        l.batallas.get_mut("b").unwrap().aceptada = true;
+        l.del_motor(refuerzo());
+        assert_eq!(l.batallas["b"].cola.len(), 1);
+        let (tx, rx) = mpsc::unbounded_channel();
+        drop(rx);
+        l.del_proceso("b".into(), DelProceso::Conectado(tx));
+        assert!(l.batallas["b"].cola.is_empty());
+    }
+
+    #[tokio::test]
+    async fn lan_05_cancelar_tras_el_prefijo_pierde_el_encuadre() {
+        use tokio::io::AsyncWriteExt;
+        use prost::Message;
+        let (mut tx, mut rx) = tokio::io::duplex(128);
+        let bytes = ticket("b", 1).encode_length_delimited_to_vec();
+        tx.write_all(&bytes[..1]).await.unwrap();
+        tokio::select! {
+            biased;
+            _ = marco::leer::<pb::BattleTicket, _>(&mut rx) => panic!("faltaba el cuerpo"),
+            _ = std::future::ready(()) => {}
+        }
+        tx.write_all(&bytes[1..]).await.unwrap();
+        drop(tx);
+        assert!(marco::leer::<pb::BattleTicket, _>(&mut rx).await.is_err());
+    }
+
+    #[test]
+    fn lan_06_dos_acuses_identicos_consumen_dos_revisiones() {
+        let (mut l, _m, _rx) = lanzador(vec![7777]);
+        l.ticket(ticket("a", 0));
+        l.ticket(ticket("a", 1));
+        let rechazo = acuse("a", "asignacion", Resultado::OrdenRechazada);
+        l.acuse(rechazo.clone());
+        assert_eq!(l.batallas["a"].sin_acuse.len(), 1);
+        l.acuse(rechazo);
+        assert!(!l.batallas.contains_key("a"));
+    }
+
+    #[test]
+    fn lan_12_repetir_un_ticket_en_espera_lo_retrasa_y_admite_revision_antigua() {
+        let (mut l, _m, _rx) = lanzador(vec![7777]);
+        l.ticket(ticket("a", 0));
+        l.ticket(ticket("b", 2));
+        l.ticket(ticket("c", 1));
+        l.ticket(ticket("b", 1));
+        l.del_proceso("a".into(), DelProceso::Terminado("fin".into()));
+        assert!(l.batallas.contains_key("c"));
+        assert_eq!(l.esperando, vec![ticket("b", 1)]);
+    }
 }
