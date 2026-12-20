@@ -710,3 +710,28 @@ impl Http for Acceso {
         Box::pin(self.atender_http(p))
     }
 }
+
+#[cfg(test)]
+mod auditoria {
+    use super::*;
+
+    #[tokio::test]
+    async fn acc_04_un_fallo_tras_el_minuto_inicia_una_racha_nueva_sin_depender_del_tamano() {
+        let ahora = 2 * FRENO_MS;
+        let mut rachas = Vec::new();
+        for cantidad in [1, 4095, 4096] {
+            let a = Acceso::en_memoria(Config::default());
+            let k = (None, "ana".to_owned());
+            {
+                let mut mapa = a.interior.fallos.lock().unwrap();
+                mapa.insert(k.clone(), (FALLOS_ANTES_DEL_FRENO, ahora - FRENO_MS));
+                for i in 1..cantidad {
+                    mapa.insert((None, format!("prueba-{i}")), (1, ahora));
+                }
+            }
+            assert!(matches!(a.entrar_desde(None, "ana", "prueba", ahora).await, Err(ErrorLogin::Credenciales)));
+            rachas.push(a.interior.fallos.lock().unwrap()[&k].0);
+        }
+        assert_eq!(rachas, [1, 1, 1]);
+    }
+}

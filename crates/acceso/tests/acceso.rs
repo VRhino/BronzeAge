@@ -369,3 +369,113 @@ async fn las_claves_malas_seguidas_frenan_el_login_un_minuto() {
     assert!(a.entrar_desde(ip, "ana", "una clave larga", t + acceso::FRENO_MS).await.is_ok(), "pasado el minuto entra");
     assert!(matches!(a.entrar_desde(ip, "ana", "mala mala mala", t + acceso::FRENO_MS).await, Err(ErrorLogin::Credenciales)), "acertar borra la racha");
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn acc_01_un_archivo_ilegible_no_se_confunde_con_un_primer_arranque() {
+    use std::{fs, os::windows::fs::OpenOptionsExt};
+    let mut fallos = vec![];
+    for archivo in ["sesiones.jsonl", "cuentas.jsonl"] {
+        let dir = tempfile::tempdir().unwrap();
+        let a = Acceso::abrir(dir.path(), config()).unwrap();
+        a.registrar("ana", "una clave larga", Some("humanos")).await.unwrap();
+        let s = a.entrar("ana", "una clave larga").await.unwrap();
+        drop(a);
+        let sesiones = dir.path().join("sesiones.jsonl");
+        let antes = fs::read(&sesiones).unwrap();
+        assert!(!antes.is_empty());
+        // Permitir escritura y reemplazo, pero simular que Windows deniega la lectura.
+        let ruta = dir.path().join(archivo);
+        let bloqueo = fs::OpenOptions::new().write(true).share_mode(0x2 | 0x4).open(&ruta).unwrap();
+        assert_eq!(fs::File::open(&ruta).unwrap_err().raw_os_error(), Some(32));
+        let rechazo = Acceso::abrir(dir.path(), config()).is_err();
+        drop(bloqueo);
+        let intacto = fs::read(&sesiones).unwrap() == antes;
+        let recuperado = Acceso::abrir(dir.path(), config()).unwrap();
+        let vigente = recuperado.sesion(&s.token, ahora_ms()).is_some();
+        if !(rechazo && intacto && vigente) {
+            fallos.push((archivo, rechazo, intacto, vigente));
+        }
+    }
+    assert!(fallos.is_empty(), "(archivo, rechazo, intacto, vigente) = {fallos:?}");
+}
+
+#[tokio::test]
+async fn acc_01_una_linea_completa_invalida_detiene_la_compactacion() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().join("sesiones.jsonl");
+    let datos = b"{invalido}\n";
+    std::fs::write(&f, datos).unwrap();
+    assert!(matches!(Acceso::abrir(dir.path(), config()), Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
+    assert_eq!(std::fs::read(f).unwrap(), datos);
+}
+
+#[tokio::test]
+async fn acc_02_03_el_respaldo_conserva_solo_las_sesiones_vigentes_al_reabrir() {
+    let dir = tempfile::tempdir().unwrap();
+    let copia = tempfile::tempdir().unwrap();
+    let a = Acceso::abrir(dir.path(), config()).unwrap();
+    a.registrar("ana", "una clave larga", Some("humanos")).await.unwrap();
+    let vieja = a.entrar_en("ana", "una clave larga", ahora_ms() - a.config().duracion_sesion_ms).await.unwrap();
+    let cerrada = a.entrar("ana", "una clave larga").await.unwrap();
+    let actual = a.entrar("ana", "una clave larga").await.unwrap();
+    assert!(a.cerrar_sesion(&cerrada.token).unwrap());
+    assert!(a.sesion(&vieja.token, vieja.expira_ms).is_none());
+    a.respaldar(copia.path()).unwrap();
+    let lineas = || std::fs::read_to_string(copia.path().join("sesiones.jsonl")).unwrap().lines().count();
+    assert_eq!(lineas(), 4);
+    let b = Acceso::abrir(copia.path(), config()).unwrap();
+    assert_eq!(lineas(), 1);
+    assert!(b.sesion(&actual.token, ahora_ms()).is_some());
+    assert!(b.sesion(&cerrada.token, ahora_ms()).is_none());
+    assert!(b.sesion(&vieja.token, ahora_ms()).is_none());
+}
+
+#[tokio::test]
+async fn acc_05_el_cambio_de_invitacion_es_temporal() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = Acceso::abrir(dir.path(), config()).unwrap();
+    a.cambiar_codigo_registro(Some(" nuevo ".into()));
+    assert_eq!(a.codigo_registro().as_deref(), Some("nuevo"));
+    a.registrar("ana", "una clave larga", Some("nuevo")).await.unwrap();
+    drop(a);
+    let b = Acceso::abrir(dir.path(), config()).unwrap();
+    assert_eq!(b.codigo_registro(), config().codigo_registro);
+    assert_eq!(b.cuentas(), 1);
+}
+
+#[tokio::test]
+async fn acc_06_un_registro_danado_no_es_una_clave_incorrecta() {
+    let dir = tempfile::tempdir().unwrap();
+    let fila = json!({"id":"u-1","nick":"ana","clave":"registro incompleto","bot":false,"creada_ms":1});
+    std::fs::write(dir.path().join("cuentas.jsonl"), format!("{fila}\n")).unwrap();
+    match Acceso::abrir(dir.path(), config()) {
+        Err(e) => assert_eq!(e.kind(), std::io::ErrorKind::InvalidData),
+        Ok(a) => assert!(matches!(a.entrar("ana", "una clave larga").await, Err(e) if e != ErrorLogin::Credenciales)),
+    }
+}
+
+#[tokio::test]
+async fn acc_07_cerrar_el_token_impide_reconectar_pero_el_canal_abierto_sigue_activo() {
+    let a = Acceso::en_memoria(config());
+    let (srv, _n) = arrancar(a.clone()).await;
+    let s = registrar_y_entrar(srv.direccion, "ana", "humanos").await;
+    let token = s["token"].as_str().unwrap();
+    let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola(token, TipoCliente::ClienteUnity)).await;
+    c.esperar().await;
+    assert!(a.cerrar_sesion(token).unwrap());
+    assert!(abrir(srv.direccion, token, TipoCliente::ClienteUnity).await.is_err());
+    c.ping(77).await;
+    assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Pong(p)) if p.cliente_envio_ms == 77));
+    c.cerrar().await;
+    srv.detener().await;
+}
+
+#[test]
+fn acc_09_la_duracion_configurada_es_positiva_y_coincide_con_el_documento() {
+    let doc = include_str!("../../../Docs/Mechanics/Proyecciones_Y_Autorizacion.md");
+    assert_eq!(doc.matches("<!-- parametros:ACCESO -->").count(), 1);
+    let duracion = acceso::duracion_sesion_ms();
+    assert!(duracion > 0);
+    assert_eq!(config().duracion_sesion_ms, duracion);
+}
