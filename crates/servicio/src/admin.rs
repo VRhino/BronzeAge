@@ -130,19 +130,27 @@ impl Admin {
             id = format!("r-{creado_ms}-{n}");
         }
         let destino = base.join(&id);
+        let r = self.copiar(&destino, &id, creado_ms).await;
+        if r.is_err() {
+            let _ = std::fs::remove_dir_all(&destino);
+        }
+        r
+    }
+
+    async fn copiar(&self, destino: &Path, id: &str, creado_ms: i64) -> io::Result<Value> {
         let (tx, rx) = oneshot::channel();
         let (fin, continuar) = oneshot::channel();
         let pedir = PeticionAdmin::Respaldo { continuar, destino: destino.join("mundo"), respuesta: tx };
         self.nucleo.send(ComandoSesion::Admin(pedir)).await.map_err(|_| io::Error::other("el núcleo no responde"))?;
         let e = rx.await.map_err(|_| io::Error::other("el núcleo no responde"))??;
-        let (acceso, dir) = (self.acceso.clone(), destino.clone());
+        let (acceso, dir) = (self.acceso.clone(), destino.to_owned());
         tokio::task::spawn_blocking(move || acceso.respaldar(&dir.join("acceso"))).await.map_err(io::Error::other)??;
         drop(fin);
         std::fs::write(destino.join(crate::FICHERO_ID_PARTIDA), &self.id_partida)?;
         let r = json!({
             "id_partida": self.id_partida, "batallas_en_unity": self.batallas_en_unity, "hash_relieve": self.hash_relieve,
             "id": id, "creado_ms": creado_ms, "version": e.version, "instante": e.instante,
-            "mundo_hash": self.mundo_hash, "semilla": self.semilla, "bytes": tamano(&destino),
+            "mundo_hash": self.mundo_hash, "semilla": self.semilla, "bytes": tamano(destino),
         });
         std::fs::write(destino.join("respaldo.tmp"), r.to_string())?;
         std::fs::rename(destino.join("respaldo.tmp"), destino.join("respaldo.json"))?;
@@ -303,6 +311,6 @@ mod pruebas_svc {
         };
         let (r, ()) = tokio::join!(admin.respaldar(), nucleo);
         assert!(r.is_err());
-        assert!(admin.respaldos().is_empty());
+        assert_eq!(std::fs::read_dir(d.path().join(RESPALDOS)).unwrap().count(), 0);
     }
 }

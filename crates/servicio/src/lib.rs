@@ -99,7 +99,7 @@ pub fn relieve_junto_a(ruta: &Path, arranque: &Arranque) -> io::Result<Option<Re
     let ruta = ruta.with_file_name(format!("relieve-{}.bin", m.hash()));
     let bytes = match std::fs::read(&ruta) {
         Ok(b) => b,
-        Err(e) if e.kind() == io::ErrorKind::NotFound && !ruta.is_symlink() => return Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", ruta.display()))),
     };
     let hash = validar_relieve(&bytes, m.hash(), m.tamano()).map_err(io::Error::other)?;
@@ -203,7 +203,7 @@ pub async fn arrancar(
     let id = match std::fs::read_to_string(&fichero) {
         Ok(s) if s.trim().is_empty() => return Err(io::Error::other("partida.id vacío")),
         Ok(s) => Some(s.trim().to_owned()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound && !fichero.is_symlink() => None,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", fichero.display()))),
     };
     // Un `fsync` cada 50 ms como mucho en vez de uno por orden (revisión del 2026-11-29): el hilo del núcleo no espera al disco en cada orden.

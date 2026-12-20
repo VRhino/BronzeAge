@@ -1782,9 +1782,10 @@ impl Nucleo {
         }
         // Una foto al apagar (revisión del 2026-11-29): sin ella, el binario siguiente repetía hasta `foto_cada` entradas con sus reglas, y una
         // orden que ahora se rechaza dejaba el servidor sin arrancar.
-        self.foto_confirmada()?;
+        let foto = self.foto_confirmada();
         if let Some(p) = &mut self.persist {
             p.almacen.registro().sincronizar()?;
+            foto?;
             p.almacen.compactar()?;
         }
         Ok(())
