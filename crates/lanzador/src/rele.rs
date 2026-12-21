@@ -258,7 +258,11 @@ pub async fn correr() {
                             }
                         }
                         fallos += 1;
-                        if fallos > REINTENTOS { break; }
+                        if fallos > REINTENTOS {
+                            log(&format!("{REINTENTOS} reintentos sin poder enviar al servidor de batallas"));
+                            break;
+                        }
+                        log(&format!("servidor de batallas sin respuesta al enviar: reintento {fallos} de {REINTENTOS}"));
                         reintento = Some(tokio::time::Instant::now() + ENTRE_REINTENTOS);
                     }
                     Err(e) if !conectado => {
@@ -447,28 +451,28 @@ mod pruebas {
         assert_eq!(r.objetivos, [pb::ObjetivoResultado { objetivo_id: "car-1:0".into(), capturado_por: Some(pb::LadoId::Atacante as i32) }]);
         assert_eq!(r.por_heroe.iter().map(|h| h.derrotado).collect::<Vec<_>>(), [Some(false), Some(true)]);
     }
-}
 
-#[tokio::test]
-async fn lan_04_corte_tras_el_primer_envio_conserva_el_resto_en_orden() {
-    let mut cola = VecDeque::from([json!(1), json!(2), json!(3)]);
-    let ws = futures_util::sink::unfold(0, |n, _: Message| async move { if n == 0 { Ok(1) } else { Err(()) } });
-    tokio::pin!(ws);
-    assert!(vaciar(&mut ws, &mut cola).await.is_err());
-    assert_eq!(cola, [json!(2), json!(3)]);
-    use tokio_tungstenite::{tungstenite::protocol::Role, WebSocketStream};
-    let (cliente, servidor) = tokio::io::duplex(128);
-    let mut cerrado = WebSocketStream::from_raw_socket(cliente, Role::Client, None).await;
-    drop(servidor);
-    assert!(vaciar(&mut cerrado, &mut cola).await.is_err());
-    assert_eq!(cola, [json!(2), json!(3)]);
-    let (cliente, servidor) = tokio::io::duplex(128);
-    let mut nuevo = WebSocketStream::from_raw_socket(cliente, Role::Client, None).await;
-    let mut receptor = WebSocketStream::from_raw_socket(servidor, Role::Server, None).await;
-    vaciar(&mut nuevo, &mut cola).await.unwrap();
-    drop(nuevo);
-    for texto in ["2", "3"] {
-        assert_eq!(receptor.next().await.unwrap().unwrap(), Message::text(texto));
+    #[tokio::test]
+    async fn lan_04_corte_tras_el_primer_envio_conserva_el_resto_en_orden() {
+        let mut cola = VecDeque::from([json!(1), json!(2), json!(3)]);
+        let ws = futures_util::sink::unfold(0, |n, _: Message| async move { if n == 0 { Ok(1) } else { Err(()) } });
+        tokio::pin!(ws);
+        assert!(vaciar(&mut ws, &mut cola).await.is_err());
+        assert_eq!(cola, [json!(2), json!(3)]);
+        use tokio_tungstenite::{tungstenite::protocol::Role, WebSocketStream};
+        let (cliente, servidor) = tokio::io::duplex(128);
+        let mut cerrado = WebSocketStream::from_raw_socket(cliente, Role::Client, None).await;
+        drop(servidor);
+        assert!(vaciar(&mut cerrado, &mut cola).await.is_err());
+        assert_eq!(cola, [json!(2), json!(3)]);
+        let (cliente, servidor) = tokio::io::duplex(128);
+        let mut nuevo = WebSocketStream::from_raw_socket(cliente, Role::Client, None).await;
+        let mut receptor = WebSocketStream::from_raw_socket(servidor, Role::Server, None).await;
+        vaciar(&mut nuevo, &mut cola).await.unwrap();
+        drop(nuevo);
+        for texto in ["2", "3"] {
+            assert_eq!(receptor.next().await.unwrap().unwrap(), Message::text(texto));
+        }
+        assert!(cola.is_empty());
     }
-    assert!(cola.is_empty());
 }
