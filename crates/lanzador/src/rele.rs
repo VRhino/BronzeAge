@@ -10,11 +10,11 @@
 //! 5. Si pierde el servidor de batallas a mitad, reintenta 5 veces cada 3 s; si el servidor ya no la tiene (cierra con 4004) o fallan todos, saca a cada héroe sin castigo
 //!    (libres en el acto, con sus escuadras enteras) y sale sin resultado: el motor la da por fallida al vencer su plazo. Si no hay servidor de batallas desde el principio, con números.
 
-use std::time::Duration;
+use std::{collections::VecDeque, time::Duration};
 
 use contrato::v1::{self as pb, mensaje_de_servidor_de_batalla as de_srv, mensaje_para_proceso_de_batalla as al_proceso, MensajeDeServidorDeBatalla, MensajeParaProcesoDeBatalla};
 use data_encoding::BASE64;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{Sink, SinkExt, StreamExt};
 use prost::Message as _;
 use serde_json::{json, Value};
 use tokio::{io::BufReader, net::TcpStream};
@@ -205,6 +205,14 @@ async fn conectar(batallas: &str, secreto: &str, id: &str) -> Result<Ws, String>
     Ok(ws)
 }
 
+async fn vaciar<S: Sink<Message> + Unpin>(ws: &mut S, cola: &mut VecDeque<Value>) -> Result<(), S::Error> {
+    while let Some(m) = cola.front() {
+        ws.send(Message::text(m.to_string())).await?;
+        cola.pop_front();
+    }
+    Ok(())
+}
+
 /// Juega la batalla de los argumentos del proceso y vuelve al acabar.
 pub async fn correr() {
     let (Some(lanzador), Some(id)) = (arg("--lanzador"), arg("--batalla")) else {
@@ -216,8 +224,9 @@ pub async fn correr() {
     let log = |s: &str| println!("relé {id}: {s}");
     let tcp = TcpStream::connect(&lanzador).await.expect("conectar con el lanzador");
     let (lectura, mut escritura) = tcp.into_split();
-    let mut lectura = BufReader::new(lectura);
-    let mandar = |c| MensajeDeServidorDeBatalla { cuerpo: Some(c) };
+    let mensajes = marco::mensajes::<MensajeParaProcesoDeBatalla, _>(BufReader::new(lectura));
+    tokio::pin!(mensajes);
+    let mandar = |c| MensajeDeServidorDeBatalla { envio_id: 0, cuerpo: Some(c) };
     let b64 = |m: &dyn Fn() -> Vec<u8>| BASE64.encode(&m());
 
     let mut ticket: Option<pb::BattleTicket> = None;
@@ -225,7 +234,7 @@ pub async fn correr() {
     let mut incorporaciones: Vec<pb::IncorporacionBatalla> = Vec::new();
     let mut ws: Option<Ws> = None;
     // Lo que llega para el servidor de batallas mientras no está conectado.
-    let mut cola: Vec<Value> = Vec::new();
+    let mut cola = VecDeque::new();
     let (mut conectado, mut con_resultado, mut fallos) = (false, false, 0u32);
     let mut reintento: Option<tokio::time::Instant> = None;
 
@@ -238,17 +247,23 @@ pub async fn correr() {
                 match conectar(&batallas, &secreto, &t.battle_id).await {
                     Ok(mut w) => {
                         let hola = json!({ "ticket": b64(&|| t.encode_to_vec()), "asignacion": b64(&|| a.encode_to_vec()), "datos": datos, "retomar": conectado });
-                        let mut ok = w.send(Message::text(hola.to_string())).await.is_ok();
-                        for m in cola.drain(..) {
-                            ok &= w.send(Message::text(m.to_string())).await.is_ok();
+                        let retomando = conectado;
+                        if w.send(Message::text(hola.to_string())).await.is_ok() {
+                            conectado = true;
+                            if vaciar(&mut w, &mut cola).await.is_ok() {
+                                log(&format!("{}en el servidor de batallas ({} humanos)", if retomando { "de vuelta " } else { "" }, a.tokens_participante.len()));
+                                fallos = 0;
+                                ws = Some(w);
+                                continue;
+                            }
                         }
-                        log(&format!("{}en el servidor de batallas ({} humanos)", if conectado { "de vuelta " } else { "" }, a.tokens_participante.len()));
-                        (conectado, fallos) = (true, 0);
-                        ws = ok.then_some(w);
-                        if ws.is_none() {
-                            reintento = Some(tokio::time::Instant::now());
+                        fallos += 1;
+                        if fallos > REINTENTOS {
+                            log(&format!("{REINTENTOS} reintentos sin poder enviar al servidor de batallas"));
+                            break;
                         }
-                        continue;
+                        log(&format!("servidor de batallas sin respuesta al enviar: reintento {fallos} de {REINTENTOS}"));
+                        reintento = Some(tokio::time::Instant::now() + ENTRE_REINTENTOS);
                     }
                     Err(e) if !conectado => {
                         // Sin servidor de batallas desde el principio, con números: que la columna no se quede bloqueada hasta que el lanzador mate el proceso.
@@ -273,10 +288,18 @@ pub async fn correr() {
         }
         let espera = reintento.unwrap_or_else(|| tokio::time::Instant::now() + Duration::from_secs(3600));
         tokio::select! {
-            m = marco::leer::<MensajeParaProcesoDeBatalla, _>(&mut lectura) => {
-                let Ok(Some(m)) = m else { return };
+            m = mensajes.next() => {
+                let Some(Ok(m)) = m else { return };
                 let al_servidor = match m.cuerpo {
                     Some(al_proceso::Cuerpo::Ticket(t)) => {
+                        incorporaciones.clear();
+                        empezada = None;
+                        cola.clear();
+                        ws = None;
+                        reintento = None;
+                        conectado = false;
+                        con_resultado = false;
+                        fallos = 0;
                         ticket = Some(t);
                         None
                     }
@@ -322,13 +345,12 @@ pub async fn correr() {
                     _ => None,
                 };
                 if let Some(v) = al_servidor {
-                    match ws.as_mut() {
-                        Some(w) => {
-                            if w.send(Message::text(v.to_string())).await.is_err() {
-                                cola.push(v);
-                            }
+                    cola.push_back(v);
+                    if let Some(w) = ws.as_mut() {
+                        if vaciar(w, &mut cola).await.is_err() {
+                            ws = None;
+                            reintento = Some(tokio::time::Instant::now() + ENTRE_REINTENTOS);
                         }
-                        None => cola.push(v),
                     }
                 }
             }
@@ -428,5 +450,29 @@ mod pruebas {
         assert_eq!(bajas, [(95, 5), (15, 5)]);
         assert_eq!(r.objetivos, [pb::ObjetivoResultado { objetivo_id: "car-1:0".into(), capturado_por: Some(pb::LadoId::Atacante as i32) }]);
         assert_eq!(r.por_heroe.iter().map(|h| h.derrotado).collect::<Vec<_>>(), [Some(false), Some(true)]);
+    }
+
+    #[tokio::test]
+    async fn lan_04_corte_tras_el_primer_envio_conserva_el_resto_en_orden() {
+        let mut cola = VecDeque::from([json!(1), json!(2), json!(3)]);
+        let ws = futures_util::sink::unfold(0, |n, _: Message| async move { if n == 0 { Ok(1) } else { Err(()) } });
+        tokio::pin!(ws);
+        assert!(vaciar(&mut ws, &mut cola).await.is_err());
+        assert_eq!(cola, [json!(2), json!(3)]);
+        use tokio_tungstenite::{tungstenite::protocol::Role, WebSocketStream};
+        let (cliente, servidor) = tokio::io::duplex(128);
+        let mut cerrado = WebSocketStream::from_raw_socket(cliente, Role::Client, None).await;
+        drop(servidor);
+        assert!(vaciar(&mut cerrado, &mut cola).await.is_err());
+        assert_eq!(cola, [json!(2), json!(3)]);
+        let (cliente, servidor) = tokio::io::duplex(128);
+        let mut nuevo = WebSocketStream::from_raw_socket(cliente, Role::Client, None).await;
+        let mut receptor = WebSocketStream::from_raw_socket(servidor, Role::Server, None).await;
+        vaciar(&mut nuevo, &mut cola).await.unwrap();
+        drop(nuevo);
+        for texto in ["2", "3"] {
+            assert_eq!(receptor.next().await.unwrap().unwrap(), Message::text(texto));
+        }
+        assert!(cola.is_empty());
     }
 }

@@ -302,13 +302,15 @@ impl Svc {
     }
 
     async fn enviar(&mut self, cuerpo: de_srv::Cuerpo) {
-        self.c.enviar(mc::Cuerpo::Batalla(pb::MensajeDeServidorDeBatalla { cuerpo: Some(cuerpo) })).await;
+        self.c.enviar(mc::Cuerpo::Batalla(pb::MensajeDeServidorDeBatalla { envio_id: 47, cuerpo: Some(cuerpo) })).await;
     }
 
     /// Envía un mensaje y devuelve su acuse.
     async fn mandar(&mut self, cuerpo: de_srv::Cuerpo) -> pb::AcuseBatalla {
         self.enviar(cuerpo).await;
-        self.acuse().await
+        let a = self.acuse().await;
+        assert_eq!(a.envio_id, 47);
+        a
     }
 
     /// No llega ningún mensaje de batalla en un rato (los avisos del reloj no cuentan).

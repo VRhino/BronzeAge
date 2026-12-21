@@ -501,6 +501,7 @@ impl Principal {
     fn batalla(&mut self, sesion: SesionId, mensaje: pb::MensajeDeServidorDeBatalla) {
         let Some(f) = self.ficha(sesion) else { return };
         let (servidor, repartidor) = (f.cliente.clone(), f.repartidor);
+        let envio_id = mensaje.envio_id;
         let (nombre, battle_id) = identificar(&mensaje);
         let respuesta = match self.traducir_batalla(mensaje) {
             Ok((peticion_id, comando)) => {
@@ -512,7 +513,7 @@ impl Principal {
             Err(r) => r,
         };
         let (resultado, rechazo) = resultado_y_rechazo(&respuesta);
-        let acuse = pb::AcuseBatalla { mensaje: nombre.into(), battle_id, resultado: resultado as i32, rechazo };
+        let acuse = pb::AcuseBatalla { envio_id, mensaje: nombre.into(), battle_id, resultado: resultado as i32, rechazo };
         let difusion = Difusion::Batalla(pb::MensajeParaServidorDeBatalla { cuerpo: Some(pb::mensaje_para_servidor_de_batalla::Cuerpo::Acuse(acuse)) });
         self.encargar(repartidor, Encargo::Resultado { sesion, difusion, recibida: None, tipo: None });
     }

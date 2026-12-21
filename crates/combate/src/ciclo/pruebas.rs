@@ -844,3 +844,33 @@ fn recuperar_tiene_convocatoria_de_30_s_y_solo_quien_la_inicio_la_cancela() {
     assert_eq!(b.cancelar(1_500, 3), Ok(vec![40]));
     assert_eq!(b.estado, EstadoBatalla::Cancelada);
 }
+
+#[test]
+fn bat_01_las_bajas_no_superan_a_los_desplegados() {
+    let b = en_curso(CAMPAL);
+    let mut res = resultado(&b);
+    let mut aceptados = Vec::new();
+    for (desplegados, muertos) in [(0, 0), (0, 25), (4, 5), (5, 5), (25, 25)] {
+        let s = res.por_escuadra.iter_mut().find(|s| s.escuadra == 10).unwrap();
+        (s.desplegados, s.muertos, s.supervivientes_al_cierre) = (desplegados, muertos, 25 - muertos);
+        if b.validar_resultado("srv", &res).is_ok() {
+            aceptados.push((desplegados, muertos));
+        }
+    }
+    assert_eq!(aceptados, [(0, 0), (5, 5), (25, 25)]);
+}
+
+#[test]
+fn bat_02_el_tesoro_no_puede_pertenecer_a_dos_bandos_en_ningun_orden() {
+    for lado in [Lado::Atacante, Lado::Defensor] {
+        let mut b = en_curso(ASEDIO);
+        let mut res = resultado(&b);
+        res.ganador = Lado::Defensor;
+        res.objetivos = vec![("bandera".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(lado))];
+        assert!(b.validar_resultado("srv", &res).is_ok());
+        res.objetivos.push(("tesoro".into(), Some(lado.otro())));
+        let antes = b.clone();
+        assert!(b.aplicar_resultado(80_000, "srv", res).is_err());
+        assert_eq!(b, antes);
+    }
+}

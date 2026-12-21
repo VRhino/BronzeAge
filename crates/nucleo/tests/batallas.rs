@@ -3495,3 +3495,42 @@ fn en_ejercito_contra_ejercito_con_fundacion_los_carros_ganados_van_a_una_carava
     assert_eq!((e.carga(ana.0, Madera), e.carga(beto.0, Madera)), (41_000, 41_000), "la carga de los ejércitos no cambia: solo cambian de manos los carros");
     assert!(e.n.heroe_herido(beto.1) && !e.n.heroe_herido(ana.1));
 }
+
+#[test]
+fn bat_01_sin_despliegue_no_se_pueden_perder_todos_los_soldados() {
+    let mut x = choque();
+    assert!(atacar(&mut x.n, 10 * MIN, "ana", "a1", x.ana.1, ObjetivoAtaque::Ejercito(x.beto.0), false).aceptada());
+    let id = x.n.batallas().next().unwrap().id;
+    en_curso(&mut x.n, id, 11 * MIN, &[x.ana.1]);
+    let mut res = resultado(&x.n, id, Lado::Atacante, 0);
+    let s = res.por_escuadra.iter_mut().find(|s| s.escuadra == x.debil).unwrap();
+    assert!(s.desplegados > 0);
+    (s.muertos, s.desplegados, s.supervivientes_al_cierre) = (s.desplegados, 0, 0);
+    x.n.avanzar_hasta(20 * MIN);
+    let antes = x.n.hash_estado();
+    let resp = aplicar(&mut x.n, 20 * MIN, "res", id, res);
+    assert!(!resp.aceptada(), "{resp:?}");
+    assert_eq!(x.n.hash_estado(), antes);
+}
+
+#[test]
+fn bat_02_dos_duenos_del_tesoro_no_permiten_saquear() {
+    let m = con_mundo!();
+    let mut s = saqueo(m);
+    let (b, ana, gus, beto) = (s.e.b, s.ana.1, s.gus.1, s.beto);
+    let t = s.e.n.ahora();
+    assert!(s.e.atacar("ana", ana, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    let id = s.e.n.batallas().map(|x| x.id).max().unwrap();
+    for (nombre, heroe, dt) in [("beto", beto, 1_000), ("gus", gus, 2_000)] {
+        assert!(s.e.n.aplicar_en(t + dt, Peticion::nueva(nombre, "unir", Comando::UnirseABatalla { heroe, batalla: id, lado: None, escuadras: vec![] })).aceptada());
+    }
+    s.e.n.avanzar_hasta(t + 40_000);
+    en_curso(&mut s.e.n, id, t + 40_000, &[ana, gus, beto]);
+    let mut res = resultado(&s.e.n, id, Lado::Defensor, 4);
+    res.objetivos = vec![("bandera".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(Lado::Atacante))];
+    let ahora = t + 5 * MIN;
+    s.e.n.avanzar_hasta(ahora);
+    let antes = s.oro();
+    let resp = aplicar(&mut s.e.n, ahora, "tesoro", id, res);
+    assert_eq!((resp.aceptada(), s.oro(), s.sin_saqueo_hasta()), (false, antes, None));
+}
