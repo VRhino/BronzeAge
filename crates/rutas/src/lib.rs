@@ -113,6 +113,9 @@ impl Atraccion {
             UNO
         }
     }
+    fn descontar(&self, coste: i64, p: u32) -> i64 {
+        (coste * self.factor(p) + UNO - 1) / UNO
+    }
     /// El menor factor que puede aparecer (para que la heurística siga siendo admisible).
     fn factor_minimo(&self) -> i64 {
         self.pesos.values().map(|&p| self.factor(p)).min().unwrap_or(UNO).min(UNO)
@@ -724,7 +727,7 @@ impl Rutas {
                 let mut coste = self.coste[k] as i64;
                 if let Some(a) = atraccion {
                     if let Some(&peso) = a.pesos.get(&clave_arista(self.pos[u as usize], self.pos[v as usize])) {
-                        coste = coste * a.factor(peso) / UNO;
+                        coste = a.descontar(coste, peso);
                     }
                 }
                 let mut paso = coste + if self.vado[k] { opciones.penalizacion_vado } else { 0 };

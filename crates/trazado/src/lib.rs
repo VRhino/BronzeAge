@@ -15,7 +15,7 @@
 //!    [`contiene_a`], [`edificios_extramuros`] y [`marcar_torres`] (módulo `muralla`; Murallas.md).
 //!
 //! # Versión de geometría
-//! [`LAYOUT_VERSION`] = 3 (T usaba 2). `pseudoAleatorio` con `sin` (T §3) se sustituyó por un hash entero (FNV-1a de 64 bits
+//! Desde [`LAYOUT_VERSION`] 3 (T usaba 2), `pseudoAleatorio` con `sin` (T §3) se sustituyó por un hash entero (FNV-1a de 64 bits
 //! con mezcla SplitMix64) sobre (semilla, sal, enteros), y las ranuras de ancla usan una tabla entera de senos: no se reproduce
 //! el trazado de TypeScript. El perfil activo solo afecta a colocaciones nuevas; nada se recoloca nunca.
 //!

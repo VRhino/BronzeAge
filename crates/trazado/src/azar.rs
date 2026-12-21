@@ -62,7 +62,7 @@ mod pruebas {
         assert_ne!(hash(1, "a", &[1, 2]), hash(1, "b", &[1, 2]));
         assert_ne!(hash(1, "a", &[1, 2]), hash(1, "a", &[2, 1]));
         // valor fijo: si cambia, cambia todo trazado ya guardado (subir LAYOUT_VERSION)
-        assert_eq!(hash(0, "x", &[]), hash(0, "x", &[]));
+        assert_eq!(hash(0, "x", &[]), 0x3382_62d8_f096_398f);
     }
 
     #[test]
