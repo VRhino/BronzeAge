@@ -277,7 +277,7 @@ Solo el servidor **de la asignación activa** (`intentoAsignacionId` y `servidor
 
 ### 8.3 Tokens
 
-Solo del servidor de la asignación activa, solo de humanos de la batalla. Un token nuevo del mismo héroe **sustituye** al anterior. **Sin evento**: tener ya su token no es noticia para nadie más.
+Solo del servidor de la asignación activa, solo de humanos de la batalla. Un token nuevo del mismo héroe **sustituye** al anterior. Una asignación con dos tokens del mismo héroe se rechaza con `TokenInvalido` y no se aplica (desde el 2026-12-21). **Sin evento**: tener ya su token no es noticia para nadie más.
 
 ### 8.4 Salida (CQ-011)
 

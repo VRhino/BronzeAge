@@ -646,7 +646,7 @@ impl Batalla {
     }
 
     /// `convocando → asignada`. La **misma** asignación (mismo intento y mismo servidor) repetida no cambia nada. Si no, tiene que estar `convocando`
-    /// (si no, `YaAsignada`: gana la primera), fuera de convocatoria, con la revisión vigente y con tokens solo de **humanos** de esta batalla.
+    /// (si no, `YaAsignada`: gana la primera), fuera de convocatoria, con la revisión vigente y con tokens solo de **humanos** de esta batalla y sin héroes repetidos.
     pub fn registrar_asignacion(&mut self, r: &Reglas, ahora: Instante, a: Asignacion) -> Result<Efecto<()>, ErrorBatalla> {
         if !self.activa(ahora) {
             return Err(ErrorBatalla::NoActiva);
@@ -663,7 +663,7 @@ impl Batalla {
         if a.revision != self.ticket.revision {
             return Err(ErrorBatalla::RevisionVieja);
         }
-        if let Some(t) = a.tokens.iter().find(|t| !self.token_valido(t)) {
+        if let Some((_, t)) = a.tokens.iter().enumerate().find(|&(i, t)| !self.token_valido(t) || a.tokens[..i].iter().any(|x| x.heroe == t.heroe)) {
             return Err(ErrorBatalla::TokenInvalido(t.heroe));
         }
         self.asignacion = Some(a);
