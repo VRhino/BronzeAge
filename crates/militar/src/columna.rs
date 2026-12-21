@@ -360,7 +360,7 @@ impl Columna {
         let era_lider = self.lider == heroe;
         let nueva = self.desgajar(r, heroe, suyas, id, ahora, soldados_de)?;
         if era_lider {
-            self.lider = self.participantes.iter().min_by_key(|p| (p.unido_en, p.heroe)).map(|p| p.heroe).expect("queda alguien");
+            self.lider = self.sucesor(heroe, &|_| true).expect("queda alguien");
         }
         Ok(nueva)
     }
