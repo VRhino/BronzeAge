@@ -2466,7 +2466,6 @@ fn ocupar(m: &M, e: &mut Esc, av: u64, ocupada: bool, ajustes: Ajustes) -> tempf
     refoto(m, e, ajustes, |estado| estado.asentamientos.values_mut().flat_map(|a| a.economia.avanzadas.iter_mut()).filter(|v| v.id == av).for_each(|v| v.incidente = incidente))
 }
 
-/// Reinicia el núcleo de `e` desde una foto de su estado retocado, como un reinicio del servidor.
 fn refoto(m: &M, e: &mut Esc, ajustes: Ajustes, retocar: impl FnOnce(&mut nucleo::Estado)) -> tempfile::TempDir {
     use persistencia::{Almacen, Config, Foto, Sincronia};
     let reglas = e.n.estado().reglas.clone();
@@ -2479,7 +2478,6 @@ fn refoto(m: &M, e: &mut Esc, ajustes: Ajustes, retocar: impl FnOnce(&mut nucleo
     dir
 }
 
-/// La plaza ve solo su centro (15 u), para que los ojos de la avanzada se midan solos.
 fn plaza_ciega(m: &M, e: &mut Esc) -> tempfile::TempDir {
     let plaza = e.plaza;
     refoto(m, e, Ajustes { muestreo_ms: 250, ..Ajustes::default() }, |estado| estado.asentamientos.get_mut(&plaza).expect("la plaza").radio = 15_000)

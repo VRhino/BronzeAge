@@ -279,7 +279,6 @@ fn en_una_plaza_hace_falta_su_taberna_estar_dentro_y_paga_su_almacen() {
     assert!(e.n.estado().memoria.miradas.iter().any(|x| x.origen == OrigenIntel::Plaza(propia)));
 }
 
-// Comparamos la vista que recibe la facción con los contactos persistentes del muestreo.
 #[test]
 fn vis_01_la_plaza_avisa_sin_columna_propia() {
     let m = mundo().expect("mundo acordado");
@@ -330,7 +329,6 @@ fn vis_01_la_columna_aliada_comparte_el_contacto() {
 #[test]
 fn vis_01_la_mirada_caducada_no_registra_contactos_nuevos() {
     let m = mundo().expect("mundo acordado");
-    // Una muestra por minuto para cruzar las dos horas de vigencia.
     let mut e = escenario_con_muestreo(m, MIN);
     let sitio = e.n.estado().asentamientos[&e.ajena].posicion;
     assert!(e.mirada(sitio).aceptada());
