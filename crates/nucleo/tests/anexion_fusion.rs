@@ -578,3 +578,12 @@ fn pol_02_solo_la_autoridad_vigente_puede_retirar_la_anexion() {
     assert!(e.n.propuesta(propuesta).is_none());
     assert!(e.n.faccion(2).is_some());
 }
+
+#[test]
+fn pol_02_la_administracion_tampoco_propone_una_anexion_sin_cargo() {
+    let mut e = facciones(2);
+    let (_, sin_cargo) = e.columna("sin_cargo", 1, c(11, 2));
+    assert_eq!(e.no("admin", Comando::ProponerAnexion { heroe: sin_cargo, absorbente: 1, absorbida: 2 }), rechazos::NO_AUTORIZADO);
+    let rey = e.rey(1);
+    e.ok("admin", Comando::ProponerAnexion { heroe: rey, absorbente: 1, absorbida: 2 });
+}

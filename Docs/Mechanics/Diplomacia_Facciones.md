@@ -703,7 +703,7 @@ Un **pacto entre dos Facciones**, aparte de la alianza, el vasallaje y la guerra
 ## 6. Anexión y fusión
 
 ### 6.1 Anexión (A absorbe a B)
-- **Proponer** (`proponerAnexion`): Rey o Embajador de A. `exigirAnexionPosible`: distintas; existen; **B tiene Rey**; B **no es vasalla de una tercera** (si su señor es A, vale: el vasallaje termina con la anexión). Una
+- **Proponer** (`proponerAnexion`): Rey o Embajador de A, **también cuando la orden llega por la administración** (desde el 2026-12-21: la administración no se salta este cargo; un héroe sin él, `no_autorizado`). `exigirAnexionPosible`: distintas; existen; **B tiene Rey**; B **no es vasalla de una tercera** (si su señor es A, vale: el vasallaje termina con la anexión). Una
   sola pendiente del par en cualquier sentido. `expiraEn = ahora + ANEXION.caducidadDias`; `propuestaPor` = el actor.
 - **Responder** (solo el Rey de B): rechazar la quita; aceptar vuelve a mirar `exigirAnexionPosible`, que quien la propuso **siga siendo Rey o Embajador de A** (desde el 2026-12-21; si no, `diplomacia.proponente_ya_no_es_rey` y la propuesta sigue pendiente hasta que caduque o se retire) y que **ninguna de las dos tenga batalla abierta** (que ataque o defienda una, o que algún héroe suyo combata en una, como bando o incorporado: 5F-3), y ejecuta `anexionar` → `trasladarFaccion(B → A)` (§6.3).
 - **A conserva** nombre, Rey, Embajador, sigilo, reputación, experiencia y tecnología; de B se pierden sus cargos de Facción, sigilo, reputación, experiencia y tecnología. Evento público `diplomacia.anexion`.

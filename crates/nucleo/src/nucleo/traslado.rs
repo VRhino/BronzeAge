@@ -64,7 +64,8 @@ impl Nucleo {
         let r = self.estado.reglas.economia.politica.clone();
         match &p.comando {
             Comando::ProponerAnexion { heroe, absorbente, absorbida } => {
-                self.exigir_autoridad(p, *heroe, *absorbente)?;
+                self.autorizar_heroe(p, *heroe, false)?;
+                self.exigir_rey_o_embajador(*heroe, *absorbente)?;
                 let id = self.estado.siguiente_id;
                 self.estado.politica.proponer_anexion(&r, id, *absorbente, *absorbida, *heroe, t).map_err(|e| rechazo(de_union(e)))?;
                 self.gastar_ids_hasta(Some(id));
