@@ -1070,7 +1070,7 @@ impl Caravana {
             perdido = std::mem::take(&mut self.contenido);
         } else if cap_total > 0 {
             for (&rec, n) in self.contenido.iter_mut() {
-                let l = entero((*n as i128 * cap_perdida as i128 / cap_total as i128) as Mil);
+                let l = porcion(*n, cap_perdida, cap_total);
                 if l > 0 {
                     perdido.insert(rec, l);
                     *n -= l;
@@ -1090,7 +1090,7 @@ impl Caravana {
             .iter()
             .map(|c| {
                 let cap = capacidad_de(c);
-                self.contenido.iter().filter(|_| cap_total > 0).map(|(&rec, &n)| (rec, entero((n as i128 * cap as i128 / cap_total as i128) as Mil))).filter(|&(_, l)| l > 0).collect()
+                self.contenido.iter().filter(|_| cap_total > 0).map(|(&rec, &n)| (rec, porcion(n, cap, cap_total))).filter(|&(_, l)| l > 0).collect()
             })
             .collect()
     }
@@ -1100,7 +1100,7 @@ impl Caravana {
     pub fn perder_fraccion_de_carga(&mut self, fraccion: i64) -> Carga {
         let mut perdido = Carga::new();
         for (&rec, n) in self.contenido.iter_mut() {
-            let l = entero((*n as i128 * fraccion.clamp(0, UNO) as i128 / UNO as i128) as Mil);
+            let l = porcion(*n, fraccion.clamp(0, UNO), UNO);
             if l > 0 {
                 perdido.insert(rec, l);
                 *n -= l;
@@ -1146,13 +1146,17 @@ pub fn candidatas_de_reparto(caravanas: &[Caravana], r: &ReglasFlota, origen: As
     caravanas.iter().filter_map(|c| c.candidata_de_reparto(r, origen, factor_capacidad)).collect()
 }
 
+fn porcion(n: Mil, num: i64, den: i64) -> Mil {
+    entero((n as i128 * num as i128 / den as i128) as Mil)
+}
+
 /// El peaje en especie: `tasa` de cada recurso que lleva, en unidades enteras hacia abajo, y se quita de la carga. Como mínimo una unidad a toda caravana con carga
 /// (EE-4, 2026-10-24): si la tasa no llega a una unidad en ningún recurso, se cobra una del que más lleva (a igualdad, el primero del catálogo). Pero el peaje nunca deja
 /// la carga en cero (decisión del autor, 2026-10-24): una caravana de una sola unidad pasa sin pagar. Con `tasa` 0 no cobra nada.
 fn cobrar_en_especie(contenido: &mut Carga, tasa: i64) -> Carga {
     let mut cobrado = Carga::new();
     for (&rec, n) in contenido.iter_mut() {
-        let c = entero((*n as i128 * tasa as i128 / UNO as i128) as Mil);
+        let c = porcion(*n, tasa, UNO);
         if c > 0 {
             cobrado.insert(rec, c);
             *n -= c;
@@ -2128,5 +2132,26 @@ mod pruebas {
         assert_eq!((c.estado, c.destino, c.origen_acuerdo), (EnTransito, Some(20), Some((9, Lado::B))));
         let plan = plan_uniforme(&ruta(), 0, 1, 1).unwrap();
         assert_eq!(c.salir_por_reparto(20, Carga::new(), 9, Lado::B, ruta(), vec![], plan), Err(ErrorCaravana::NoDisponible));
+    }
+
+    #[test]
+    #[ignore = "mide: el clon de una caravana y de un almacén"]
+    fn mide_clonar_caravana_y_almacen() {
+        let mut c = con(&[(TipoCarro::Basico, Some(Animal::Buey)); 18]);
+        c.contenido = asentamiento::recurso::TODOS.iter().map(|&rec| (rec, 1_000)).collect();
+        c.ruta = (0..2_000).map(|i| Punto::new(i * 1_000, 0)).collect();
+        c.costes = vec![1; 1_999];
+        let a = almacen(&[(Recurso::Madera, 1_000)]);
+        let n = 100_000u32;
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            std::hint::black_box(std::hint::black_box(&c).clone());
+        }
+        println!("clonar caravana de 18 carros, todos los recursos y 2000 puntos: {:?}", t.elapsed() / n);
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            std::hint::black_box(std::hint::black_box(&a).clone());
+        }
+        println!("clonar almacén: {:?} ({} bytes)", t.elapsed() / n, std::mem::size_of::<Almacen>());
     }
 }

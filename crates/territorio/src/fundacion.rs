@@ -75,7 +75,7 @@ pub fn validar(p: Punto, terreno: Terreno, plazas: &[Disco], campamentos: impl I
         Terreno::JuntoAlRio => return Err(Motivo::JuntoAlRio),
         Terreno::Firme => {}
     }
-    if plazas.iter().any(|a| p.dist2(a.centro) <= (a.radio as i128).pow(2)) {
+    if plazas.iter().any(|a| a.contiene(p)) {
         return Err(Motivo::DentroDeZona);
     }
     if plazas.iter().any(|a| p.dist2(a.centro) < (d.separacion_plazas as i128).pow(2)) {

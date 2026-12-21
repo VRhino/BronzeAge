@@ -1,4 +1,4 @@
-use persistencia::{Almacen, Aviso, Config, Foto, Sincronia};
+use persistencia::{Almacen, Aviso, Config, Diario, Foto, Sincronia};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -234,4 +234,30 @@ fn per_13_una_foto_publicada_se_puede_reabrir_tras_cierre_normal() {
     let (_, r) = Almacen::abrir_y_recuperar(d.path(), config()).unwrap();
     assert_eq!(r.foto.unwrap().secuencia, 1);
     assert!(r.avisos.is_empty());
+}
+
+fn cronica(dir: &Path) {
+    let (mut d, _) = Diario::abrir(dir, 1, 0).unwrap();
+    for i in 1..=5 {
+        d.anadir(i, i as i64, b"suceso").unwrap();
+    }
+    d.confirmar().unwrap();
+}
+
+#[test]
+fn per_dt02_la_cronica_derivada_recorta_un_dano_intermedio_y_no_admite_huecos() {
+    let d = tempdir().unwrap();
+    cronica(d.path());
+    let mut bytes = fs::read(log(d.path(), 3)).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(log(d.path(), 3), bytes).unwrap();
+    let (diario, avisos) = Diario::abrir(d.path(), 1, 5).unwrap();
+    assert_eq!(diario.total(), 2);
+    assert!(matches!(avisos[..], [Aviso::RegistroCorrupto { .. }, Aviso::SegmentoDescartado { .. }, Aviso::SegmentoDescartado { .. }]), "{avisos:?}");
+
+    let d = tempdir().unwrap();
+    cronica(d.path());
+    fs::remove_file(log(d.path(), 3)).unwrap();
+    assert!(matches!(Diario::abrir(d.path(), 1, 5), Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
+    assert!([1, 2, 4, 5].iter().all(|&n| log(d.path(), n).exists()));
 }

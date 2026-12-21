@@ -4,6 +4,8 @@ use asentamiento::Recurso;
 use base::Mil;
 use std::collections::BTreeMap;
 
+pub use asentamiento::recurso::sumar;
+
 pub type AsentamientoId = u32;
 pub type FaccionId = u32;
 pub type CaravanaId = u64;
@@ -28,13 +30,6 @@ impl Lado {
             Lado::A => Lado::B,
             Lado::B => Lado::A,
         }
-    }
-}
-
-/// Suma `n` (> 0) a la carga.
-pub fn sumar(carga: &mut Carga, r: Recurso, n: Mil) {
-    if n > 0 {
-        *carga.entry(r).or_insert(0) += n;
     }
 }
 

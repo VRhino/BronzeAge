@@ -56,7 +56,11 @@ pub fn texto_de_parametros_de(doc: &str) -> String {
 
 /// Un bloque de Economia_Construccion. Los datos están compilados dentro: si falta o no es json es un error de programación.
 pub fn bloque(nombre: &str) -> Value {
-    bloque_de(ECONOMIA, nombre).unwrap_or_else(|e| panic!("{e}"))
+    exigir_bloque(ECONOMIA, nombre)
+}
+
+pub fn exigir_bloque(doc: &str, nombre: &str) -> Value {
+    bloque_de(doc, nombre).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Decimal a ppm (redondeado).
@@ -69,7 +73,7 @@ pub fn mil(x: f64) -> Mil {
     (x * 1000.0).round() as Mil
 }
 
-pub(crate) fn num(v: &Value, ruta: &str) -> f64 {
+pub fn num(v: &Value, ruta: &str) -> f64 {
     ruta.split('.').try_fold(v, |v, k| v.get(k)).and_then(Value::as_f64).unwrap_or_else(|| panic!("falta el número «{ruta}»"))
 }
 

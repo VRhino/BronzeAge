@@ -428,3 +428,19 @@ pub struct EstadoContratos {
     /// Por mercenario: la pieza que quien manda está eligiendo tras completar un contrato. Sin entrada, nada.
     pub elecciones: BTreeMap<u64, Eleccion>,
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    #[ignore = "mide: la poda diferida de las esperas de recontrato"]
+    fn mide_podar_las_esperas() {
+        let mut estado = EstadoContratos { esperas: (0..20_000).map(|m| ((m, Contratante::Faccion(1)), 1_000)).collect(), ..Default::default() };
+        let t = std::time::Instant::now();
+        for ahora in 0..100 {
+            estado.esperas.retain(|_, hasta| *hasta > std::hint::black_box(ahora));
+        }
+        println!("podar 20000 esperas sin vencidas: {:?}; {} bytes por entrada", t.elapsed() / 100, std::mem::size_of::<((u64, Contratante), Instante)>());
+    }
+}

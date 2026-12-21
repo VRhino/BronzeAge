@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acceso"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "argon2",
  "contrato",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.45.0"
+version = "0.45.1"
 dependencies = [
  "base",
  "serde_json",
@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "base"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "base64ct"
@@ -64,7 +64,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "batch"
-version = "0.19.0"
+version = "0.19.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "comercio"
-version = "0.23.0"
+version = "0.23.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "lanzador"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "acceso",
  "base",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -624,7 +624,7 @@ checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
 
 [[package]]
 name = "mundo"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "contrato",
  "prost",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.126.0"
+version = "0.126.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "persistencia"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base",
  "sha2",
@@ -726,7 +726,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "politica"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -974,12 +974,14 @@ dependencies = [
 
 [[package]]
 name = "rutas"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base",
  "contrato",
  "mundo",
+ "prost",
  "rayon",
+ "zstd 0.13.4",
 ]
 
 [[package]]
@@ -1027,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "servicio"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "acceso",
  "asentamiento",
@@ -1045,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "servidor"
-version = "0.15.1"
+version = "0.15.2"
 dependencies = [
  "base",
  "contrato",
@@ -1140,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "tecnologia"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "asentamiento",
  "base",
@@ -1163,7 +1165,7 @@ dependencies = [
 
 [[package]]
 name = "territorio"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base",
  "i_overlay",

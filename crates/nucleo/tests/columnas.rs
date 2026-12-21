@@ -1064,6 +1064,108 @@ fn una_columna_a_la_puerta_de_una_plaza_tomada_no_reposta_sola() {
     assert!(tope - e.viveres(quieta) > 4_000, "tomada, no reposta: {} de {tope}", e.viveres(quieta));
 }
 
+#[test]
+fn repostar_en_la_zona_no_mueve_nada_con_menos_de_una_unidad_de_sobra_y_sirve_por_id() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let pl = e.a;
+    e.avanzar(24 * HORA);
+    e.dar(pl, Trigo, 5_000_000);
+    let [primera, segunda] = ["ana", "beto"].map(|cuenta| {
+        let (h, milicia) = e.con_milicia(cuenta);
+        e.ok(cuenta, Comando::SalirAlMundo { asentamiento: pl, heroe: h, escuadras: vec![milicia], carga: vec![] }).creadas[0]
+    });
+    assert!(primera < segunda);
+    let come = -e.ejercito(primera).columna.viveres.por_minuto;
+    let factor = mr().logistica.factor_repostaje_en_zona;
+    let oferta = ((asentamiento::datos::por(come, factor) + 999) / 1_000).max(1) * 1_000;
+    let ahora = e.n.ahora();
+    let un_minuto = |trigo: i64, hambrientas: &[u64]| {
+        let (mut n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+            s.asentamientos.get_mut(&pl).unwrap().economia.almacen.poner(Trigo, trigo);
+            for &id in &[primera, segunda] {
+                let v = &mut s.ejercitos.get_mut(&id).unwrap().columna.viveres;
+                (v.valor_en_t0, v.t0) = (if hambrientas.contains(&id) { 5_000 } else { v.maximo.unwrap() }, ahora);
+            }
+        });
+        n.avanzar_hasta(ahora + 60_000);
+        let viveres = [primera, segunda].map(|id| n.ejercito(id).unwrap().columna.viveres.valor_en(n.ahora()));
+        (viveres, n.economia(pl).unwrap().almacen.cantidad(Trigo))
+    };
+    for hambrientas in [&[segunda][..], &[primera, segunda][..]] {
+        let (sin_trigo, _) = un_minuto(0, hambrientas);
+        let tomado = |trigo| {
+            let (v, _) = un_minuto(trigo, hambrientas);
+            [v[0] - sin_trigo[0], v[1] - sin_trigo[1]]
+        };
+        let (mut no, mut si) = (0, 4_000_000);
+        assert_ne!(tomado(si), [0, 0]);
+        while si - no > 1 {
+            let medio = (no + si) / 2;
+            if tomado(medio) == [0, 0] {
+                no = medio;
+            } else {
+                si = medio;
+            }
+        }
+        let justo = if hambrientas[0] == primera { [1_000, 0] } else { [0, 1_000] };
+        assert_eq!(tomado(si), justo, "una unidad justa va a la de menor id");
+        assert_eq!(si % 1_000, 0);
+        assert_eq!(un_minuto(si - 1_000, hambrientas).0, sin_trigo, "menos de una unidad de sobra no mueve víveres");
+        assert_eq!(un_minuto(si, hambrientas).1, un_minuto(si - 1_000, hambrientas).1, "sale del almacén solo la unidad entera");
+        let primero = oferta.min(2_000);
+        let dos = if hambrientas.len() == 1 { [0, primero] } else { [primero, (2_000 - primero).min(oferta)] };
+        assert_eq!(tomado(si + 1_000), dos);
+    }
+}
+
+#[test]
+#[ignore = "mide: recorridos por plaza y copia del estado con 2.000 héroes; en release"]
+fn coste_de_recorridos_y_de_la_replica_con_2000_heroes() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    for k in 0..2_000u32 {
+        e.heroe(&format!("c{k}"), k % m.0.campamentos().len() as u32);
+    }
+    let us = |f: &dyn Fn()| {
+        let i0 = std::time::Instant::now();
+        (0..1_000).for_each(|_| f());
+        i0.elapsed().as_secs_f64() * 1e3
+    };
+    let plaza = e.a;
+    let comensales = us(&|| {
+        std::hint::black_box(e.n.soldados_de_guarnicion(plaza));
+    });
+    let mut s = e.n.estado().clone();
+    for i in 0..1_000u64 {
+        let campamento = nucleo::CampamentoBandidos { id: i, posicion: Punto::new(0, 0), nivel: 1, origen: nucleo::OrigenBandidos::Descontento(i % 200), bosque: None, ultimo_saqueo: None };
+        s.combate.bandidos.insert(i, campamento);
+        s.grupos.grupos.insert(i, nucleo::grupos::Grupo { id: i, jefe: 2 * i, miembros: vec![2 * i, 2 * i + 1] });
+    }
+    for i in 0..2_000u64 {
+        use mercenarios::{Ambito, Contratante, Contrato, Objetivo, Trabajo};
+        let contrato = Contrato { mercenario: i, contratante: Contratante::Faccion(1), ambito: Ambito::Plaza(i % 200), trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, firmado_por: 1, puesto_firma: None, firmado_en: 0, vence: None, campamento_base: 0, orden: None, fin_aplazado: None, renombre: 0, cedido_a: None, devolucion_aplazada: false, retenido_hasta: None, juramentado: false };
+        s.contratos.contratos.insert(i, contrato);
+    }
+    let bandidos = us(&|| {
+        std::hint::black_box(s.combate.bandidos.values().filter(|b| b.origen == nucleo::OrigenBandidos::Descontento(std::hint::black_box(7))).count());
+    });
+    let contratos = us(&|| {
+        std::hint::black_box(s.contratos.contratos.values().filter(|c| c.ambito == mercenarios::Ambito::Plaza(std::hint::black_box(7))).count());
+    });
+    let grupo = us(&|| {
+        std::hint::black_box(s.grupos.de_heroe(std::hint::black_box(u64::MAX)));
+    });
+    println!("por llamada: comensales {comensales:.2} µs; descontentos (1.000 campamentos) {bandidos:.2} µs; contratos de una plaza (2.000) {contratos:.2} µs; grupo de un héroe (1.000 grupos) {grupo:.2} µs");
+    let rss = || std::fs::read_to_string("/proc/self/statm").ok().and_then(|x| x.split(' ').nth(1)?.parse::<u64>().ok()).unwrap_or(0) * 4;
+    let antes = rss();
+    let i0 = std::time::Instant::now();
+    let copias: Vec<_> = (0..16).map(|_| e.n.estado().clone()).collect();
+    let ms = i0.elapsed().as_secs_f64() * 1e3 / 16.0;
+    println!("copia del estado: {} KiB de RSS y {ms:.2} ms cada una; foto {} KiB; versión {}", (rss().saturating_sub(antes)) / 16, e.n.estado().serializar().len() / 1024, e.n.version());
+    drop(copias);
+}
+
 // ───────────────────────────── 10. Convocatorias ─────────────────────────────
 
 fn convocar(e: &mut Escenario, cuenta: &str, h: u64, ids: &[u64], politica: Politica) -> u64 {

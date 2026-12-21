@@ -593,4 +593,18 @@ mod pruebas {
         assert_eq!(heridos_en(&hs, 1_000), vec![1, 2]);
         assert_eq!(heridos_en(&hs, 10 * MS_POR_MINUTO), Vec::<u64>::new());
     }
+
+    #[test]
+    #[ignore = "mide: el coste de la experiencia acumulada"]
+    fn mide_experiencia_para_nivel() {
+        let r = r();
+        let n = 10_000u32;
+        for nivel in [10, 50, 200] {
+            let t = std::time::Instant::now();
+            for _ in 0..n {
+                std::hint::black_box(experiencia_para_nivel(&r, std::hint::black_box(nivel)));
+            }
+            println!("experiencia_para_nivel({nivel}): {:?}", t.elapsed() / n);
+        }
+    }
 }

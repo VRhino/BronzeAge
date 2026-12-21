@@ -44,6 +44,13 @@ use prost::Message;
 use std::collections::HashMap;
 use sha2::{Digest, Sha256};
 
+pub fn hash_acordado(generador: &std::path::Path) -> Option<String> {
+    let texto = std::fs::read_to_string(generador.join("mundo-acordado.json")).ok()?;
+    let tras = &texto[texto.find("\"hash\"")? + 6..];
+    let inicio = tras.find('"')? + 1;
+    Some(tras[inicio..inicio + tras[inicio..].find('"')?].to_owned())
+}
+
 /// Milésimas por unidad estratégica.
 pub const MILESIMAS: i64 = 1000;
 /// Lado de celda de todos los rasters, en milésimas.

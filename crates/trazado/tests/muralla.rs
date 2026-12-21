@@ -12,8 +12,8 @@ const P: ParametrosMuralla = ParametrosMuralla { franja_de_ronda: 1, paso_torres
 /// 20 ciudades: semilla, perfil y tamaño distintos (de 35 a 140 piezas), menos las que no se pueden amurallar. Desde Cal2-1 (puertas de 2 celdas como mucho) una
 /// se queda fuera: la 17 (130 piezas), cuyas piezas solo salen por un paso de 4 celdas pegado al muro, que al estrecharse las dejaría sin salida.
 fn ciudades() -> Vec<Sim> {
-    let v: Vec<Sim> = (0..20u64).map(|k| ciudad_de(100 + k, Perfil::TODOS[k as usize % 4], 35 + 5 * k as usize)).filter(|s| trazar_recinto(&s.c, &P, 1).is_ok()).collect();
-    assert_eq!(v.len(), 19, "las 20 ciudades menos la 17 se pueden amurallar");
+    let mut v: Vec<Sim> = (0..20u64).map(|k| ciudad_de(100 + k, Perfil::TODOS[k as usize % 4], 35 + 5 * k as usize)).collect();
+    assert_eq!(trazar_recinto(&v.remove(17).c, &P, 1).err(), Some(ErrorMuralla::NoSePuedeCerrar), "la 17 no se puede amurallar");
     v
 }
 
@@ -347,6 +347,7 @@ fn tiene_dos_y_dos_rectas(t: &Trazo, abertura: &[usize]) -> bool {
 #[test]
 fn casi_toda_puerta_tiene_dos_celdas_rectas_de_muro_a_cada_lado_en_200_ciudades() {
     let con_trazo: Vec<(Sim, Trazo)> = (0..200u64).map(|k| ciudad_de(1000 + k, Perfil::TODOS[k as usize % 4], 35 + 5 * (k as usize % 22))).filter_map(|s| trazar_recinto(&s.c, &P, 2).ok().map(|t| (s, t))).collect();
+    assert!(con_trazo.len() >= 190, "solo {} de 200 ciudades se pueden amurallar", con_trazo.len());
     let (mut puertas, mut quebradas) = (0, Vec::new());
     for (k, (s, t)) in con_trazo.iter().enumerate() {
         let muro = celdas_de(t);

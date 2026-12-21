@@ -4,7 +4,7 @@
 
 use crate::sigilo::Catalogo;
 use crate::tipos::{Grupo, Grupos};
-use asentamiento::datos::{bloque_de, mil, ppm, texto_de_parametros_de};
+use asentamiento::datos::{bloque_de, mil, num, ppm, texto_de_parametros_de};
 use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
 
@@ -20,10 +20,6 @@ pub fn texto_de_parametros() -> String {
 
 fn bloque(nombre: &str) -> Value {
     bloque_de(DIPLOMACIA, nombre).unwrap_or_else(|e| panic!("{e}"))
-}
-
-fn num(v: &Value, ruta: &str) -> f64 {
-    ruta.split('.').try_fold(v, |v, k| v.get(k)).and_then(Value::as_f64).unwrap_or_else(|| panic!("falta el número «{ruta}»"))
 }
 
 fn dias(v: &Value, ruta: &str) -> Instante {

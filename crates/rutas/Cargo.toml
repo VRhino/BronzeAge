@@ -1,6 +1,6 @@
 [package]
 name = "rutas"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 description = "Rutas: A* sobre el grafo de navegación del artefacto de mundo → Plan con instantes por vértice (fase 5)"
 
@@ -9,3 +9,7 @@ base = { path = "../base" }
 mundo = { path = "../mundo" }
 contrato = { path = "../contrato" }
 rayon = "1"
+
+[dev-dependencies]
+prost = "0.13"
+zstd = "0.13"

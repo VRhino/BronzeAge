@@ -4,6 +4,8 @@ use asentamiento::Recurso;
 use base::Mil;
 use std::collections::BTreeMap;
 
+pub use asentamiento::recurso::sumar;
+
 pub type HeroeId = u64;
 pub type EscuadraId = u64;
 pub type ColumnaId = u64;
@@ -20,13 +22,6 @@ pub type Carga = BTreeMap<Recurso, Mil>;
 /// Total de unidades de una carga.
 pub fn total(carga: &Carga) -> Mil {
     carga.values().sum()
-}
-
-/// Suma `n` (> 0) a la carga.
-pub fn sumar(carga: &mut Carga, r: Recurso, n: Mil) {
-    if n > 0 {
-        *carga.entry(r).or_insert(0) += n;
-    }
 }
 
 /// Saca de la carga lo que pasa de `capacidad` (del último recurso al primero, en el orden de la carga) y lo devuelve: lo que ya no cabe cuando el carro pierde capacidad.

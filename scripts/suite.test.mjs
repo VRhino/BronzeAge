@@ -21,7 +21,9 @@ cp.spawn = (cmd, args, opts) => {
     manifest_path: join(process.cwd(), 'Cargo.toml'), target: { name: 'control', kind: ['test'] } };
   const texto = cargo ? (caso.vacio ? '' : JSON.stringify(artefacto)) : caso.salida;
   const codigo = cargo ? 0 : caso.codigo;
-  return spawn(process.execPath, ['-e', 'console.log(' + JSON.stringify(texto) + ');process.exitCode=' + codigo], opts);
+  // Como libtest: lo que escribe una prueba que pasa solo sale con --show-output.
+  const visto = cargo || args.includes('--show-output') ? texto : texto.replace(/.*se omite.*\\n/g, '');
+  return spawn(process.execPath, ['-e', 'console.log(' + JSON.stringify(visto) + ');process.exitCode=' + codigo], opts);
 };
 syncBuiltinESMExports();
 `;
@@ -35,6 +37,7 @@ const casos = [
   ['QA-03 binario sin resumen', { salida: 'sin resumen' }, 1, /sin resumen de libtest/],
   ['QA-05 aprobado', { salida: bien }, 0, /FIN: 1 bien, 0 mal/],
   ['QA-06 omisión contada una sola vez', { salida: omision + bien }, 1, /FIN: 0 bien, 1 mal/],
+  ['QA-06 omisión con la carpeta en el aviso', { salida: 'sin artefacto en "x": se omite\n' + bien }, 1, /FIN: 0 bien, 1 mal/],
   ['QA-07 caída sin resumen', { salida: '', codigo: 1 }, 1, /FIN: 0 bien, 1 mal/],
   ['QA-08 fallo declarado', { salida: 'test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out', codigo: 1 }, 1, /FIN: 0 bien, 1 mal/],
   ['QA-03 resumen incompleto', { salida: 'test result: ok. 1 passed; 0 failed; 0 ignored' }, 1, /sin resumen de libtest/],

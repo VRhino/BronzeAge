@@ -97,6 +97,12 @@ impl Recurso {
 /// Lo que cuesta algo: recurso y cantidad en milésimas.
 pub type Costo = Vec<(Recurso, base::Mil)>;
 
+pub fn sumar(carga: &mut std::collections::BTreeMap<Recurso, base::Mil>, r: Recurso, n: base::Mil) {
+    if n > 0 {
+        *carga.entry(r).or_insert(0) += n;
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

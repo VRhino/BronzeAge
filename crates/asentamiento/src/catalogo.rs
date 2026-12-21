@@ -282,7 +282,7 @@ fn nivel_interno(v: &Value) -> NivelInterno {
 }
 
 /// Un parámetro que el motor guarda como entero: un decimal en el documento no se trunca en silencio (hallazgo 56).
-pub(crate) fn entero(x: f64, que: &str) -> i64 {
+pub fn entero(x: f64, que: &str) -> i64 {
     assert!(x.fract() == 0.0, "«{que}» ha de ser entero: {x}");
     x as i64
 }

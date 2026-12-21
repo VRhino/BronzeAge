@@ -58,11 +58,7 @@ pub fn artefacto_en(dir: &Path) -> Result<PathBuf, String> {
         1 => Ok(hallados.remove(0)),
         0 => Err(format!("no hay ningún mundo-*.bin en {}", dir.display())),
         n => {
-            let acordado = std::fs::read_to_string(dir.join("../../mundo-acordado.json")).ok().and_then(|t| {
-                let tras = &t[t.find("\"hash\"")? + 6..];
-                let inicio = tras.find('"')? + 1;
-                Some(format!("mundo-{}.bin", &tras[inicio..inicio + tras[inicio..].find('"')?]))
-            });
+            let acordado = mundo::hash_acordado(&dir.join("../..")).map(|h| format!("mundo-{h}.bin"));
             hallados.into_iter().find(|p| acordado.as_deref().is_some_and(|a| p.file_name().is_some_and(|f| f == a))).ok_or_else(|| format!("hay {n} artefactos en {}: indica uno con --mundo", dir.display()))
         }
     }

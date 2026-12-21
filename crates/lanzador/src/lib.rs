@@ -223,7 +223,7 @@ struct Lanzador {
     batallas: BTreeMap<String, Batalla>,
     /// Los tickets que llegaron sin puerto libre, en orden: se reclaman al quedar uno libre (revisión del 2026-11-29: antes se tiraban y el núcleo no los
     /// volvía a mandar, así que la batalla vencía sin jugarse).
-    esperando: Vec<(pb::BattleTicket, Vec<pb::IncorporacionBatalla>)>,
+    esperando: VecDeque<(pb::BattleTicket, Vec<pb::IncorporacionBatalla>)>,
     ultimo_envio: u64,
     pendientes: VecDeque<MensajeDeServidorDeBatalla>,
     /// Lo que el proceso de una batalla ya terminada mandó al núcleo sin acuse (su resultado, con el motor caído): se repite al volver a entrar, como lo
@@ -325,7 +325,7 @@ impl Lanzador {
                         }
                         return;
                     }
-                    self.esperando.push((t, Vec::new()));
+                    self.esperando.push_back((t, Vec::new()));
                     self.informar(Informe::SinPuerto { batalla: id });
                     return;
                 };
@@ -378,7 +378,7 @@ impl Lanzador {
     /// Un puerto quedó libre: el primer ticket que esperaba lo reclama.
     fn siguiente_esperando(&mut self) {
         if !self.esperando.is_empty() && self.puerto_libre().is_some() {
-            let (t, refuerzos) = self.esperando.remove(0);
+            let (t, refuerzos) = self.esperando.pop_front().unwrap();
             self.ticket(t);
             for i in refuerzos { self.del_motor(para::Cuerpo::Incorporacion(i)); }
         }
@@ -619,7 +619,7 @@ async fn proceso(config: Config, id: String, puerto: u16, tope: Duration, evento
 pub async fn correr(config: Config, informes: Option<mpsc::UnboundedSender<Informe>>, parar: impl Future<Output = ()>) {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let sesion = tokio::spawn(motor::mantener(config.motor.clone(), config.nick.clone(), config.clave.clone(), config.codigo.clone(), config.espera_reconexion, tx.clone()));
-    let mut l = Lanzador { config, eventos: tx, informes, motor: None, batallas: BTreeMap::new(), esperando: Vec::new(), ultimo_envio: 0, pendientes: VecDeque::new(), huerfanos: Vec::new() };
+    let mut l = Lanzador { config, eventos: tx, informes, motor: None, batallas: BTreeMap::new(), esperando: VecDeque::new(), ultimo_envio: 0, pendientes: VecDeque::new(), huerfanos: Vec::new() };
     tokio::pin!(parar);
     loop {
         tokio::select! {
@@ -670,7 +670,7 @@ mod pruebas {
         let (motor, rx_motor) = mpsc::channel(64);
         let (informes, rx_informes) = mpsc::unbounded_channel();
         let (eventos, _) = mpsc::unbounded_channel();
-        let l = Lanzador { config, eventos, informes: Some(informes), motor: Some(motor), batallas: BTreeMap::new(), esperando: Vec::new(), ultimo_envio: 0, pendientes: VecDeque::new(), huerfanos: Vec::new() };
+        let l = Lanzador { config, eventos, informes: Some(informes), motor: Some(motor), batallas: BTreeMap::new(), esperando: VecDeque::new(), ultimo_envio: 0, pendientes: VecDeque::new(), huerfanos: Vec::new() };
         (l, rx_motor, rx_informes)
     }
 
@@ -859,7 +859,7 @@ mod pruebas {
             l.del_proceso("a".into(), DelProceso::Terminado("fin".into()));
             assert_eq!(l.batallas["b"].ticket.ticket_revision, repetida.max(2), "repetida {repetida}");
             assert!(!l.batallas.contains_key("c"));
-            assert_eq!(l.esperando, vec![(ticket("c", 1), vec![])]);
+            assert_eq!(l.esperando, [(ticket("c", 1), vec![])]);
         }
     }
 

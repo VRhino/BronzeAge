@@ -235,7 +235,7 @@ fn plan_redondea_el_acumulado_y_es_monotono() {
 /// Con el artefacto real (`generador/salida/mundo/mundo-*.bin`): construir, validar enganches y medir 1.000 rutas entre
 /// campamentos. `cargo test -p rutas --release -- --ignored --nocapture`.
 #[test]
-#[ignore]
+#[ignore = "mide: 1.000 rutas entre campamentos sobre el mundo acordado"]
 fn mundo_real_mide_rutas_entre_campamentos() {
     use std::time::Instant as T;
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
@@ -489,7 +489,6 @@ fn mundo_real_las_rutas_cruzan_los_rios_por_el_punto_del_vado() {
     };
     let m = Mundo::cargar(&std::fs::read(f.path()).unwrap(), &mundo::OpcionesValidacion::default()).expect("artefacto válido");
     let r = Rutas::desde_mundo(&m);
-    let t = r.transitable.as_ref().unwrap();
     let pt = |p: &PuntoPb| Punto::new(p.x, p.y);
     let vados: Vec<Punto> = m.rios().iter().flat_map(|x| &x.vados).map(pt).collect();
     // Los tramos de todos los cauces dibujados, con su caja, para ver por dónde corta cada tramo de ruta.
@@ -614,3 +613,5 @@ fn la_plaza_se_cruza_solo_como_ultimo_recurso_y_no_estorba_si_tiene_dentro_un_ex
 }
 
 mod auditoria;
+mod mide;
+mod borde;
