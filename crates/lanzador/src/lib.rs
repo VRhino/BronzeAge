@@ -848,4 +848,19 @@ mod pruebas {
         l.acuse(rechazo);
         assert_eq!(l.batallas["a"].sin_acuse.len(), 1);
     }
+    #[test]
+    fn repetir_un_ticket_en_espera_conserva_su_turno_y_la_revision_mas_reciente() {
+        for repetida in [1, 2, 3] {
+            let (mut l, _m, _rx) = lanzador(vec![7777]);
+            l.ticket(ticket("a", 0));
+            l.ticket(ticket("b", 2));
+            l.ticket(ticket("c", 1));
+            l.ticket(ticket("b", repetida));
+            l.del_proceso("a".into(), DelProceso::Terminado("fin".into()));
+            assert_eq!(l.batallas["b"].ticket.ticket_revision, repetida.max(2), "repetida {repetida}");
+            assert!(!l.batallas.contains_key("c"));
+            assert_eq!(l.esperando, vec![(ticket("c", 1), vec![])]);
+        }
+    }
+
 }
