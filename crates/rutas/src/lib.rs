@@ -640,7 +640,6 @@ impl Rutas {
         self.buscar(e, origen, destino, opciones, estorban).or_else(|| if estorban { self.buscar(e, origen, destino, opciones, false) } else { None })
     }
 
-    /// Una búsqueda de `ruta_con`; con `cerrado`, los tramos que se meten en un estorbo no se pueden usar.
     fn buscar(&self, e: &mut Escritorio, origen: Punto, destino: Punto, opciones: &Opciones, cerrado: bool) -> Option<Camino> {
         if let Some(t) = &self.transitable {
             if !t.en(origen) || !t.en(destino) {
