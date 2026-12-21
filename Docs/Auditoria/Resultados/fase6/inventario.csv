@@ -66,7 +66,7 @@ PER-20;B;Números mágicos distribuidos por el formato binario;1662;D06;Contrast
 PER-21;B;Complejidad del método de paginación;1663;D06;Contrastar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;;
 PER-22;B;Operaciones innecesariamente costosas sobre vectores;1664;M01;Medir;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;;
 MUN-01;A;Parcelas cuya pertenencia geográfica al bosque no se valida;1672;;Sin asignar a F6;;;;
-MUN-02;A;Coordenadas fuera del mundo consideradas válidas;1673;D02;Primero fase 5;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;;
+MUN-02;A;Coordenadas fuera del mundo consideradas válidas;1673;D02;En curso;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#123;
 MUN-03;A;Validación incompleta de relaciones entre entidades;1674;;Sin asignar a F6;;;;
 MUN-04;A;Relieve fino construible sin validar;1675;;Sin asignar a F6;;;;
 MUN-05;A;Clasificación heurística del mar;1676;;Sin asignar a F6;;;;
@@ -90,16 +90,16 @@ MUN-22;B;Búsqueda lineal nombres región;1693;M02;Medir;Medir búsquedas y tama
 MUN-23;B;Comparación cuadrática campamentos;1694;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 MUN-24;B;Generación ineficiente SHA256 hexadecimal;1695;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 MUN-25;B;Comentarios problemas codificación;1696;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
-RUT-01;A;Obstáculos saltados;1704;;Sin asignar a F6;;;;
+RUT-01;A;Obstáculos saltados;1704;;En curso;;;#123;
 RUT-02;A;Rutas directas ignoran coste;1705;;Sin asignar a F6;;;;
 RUT-03;A;Enganches como terreno llano;1706;;Sin asignar a F6;;;;
-RUT-04;A;Falsos negativos por límite;1707;;Sin asignar a F6;;;;
-RUT-05;A;Recorte omite segmentos con ambos extremos fuera;1708;;Sin asignar a F6;;;;
+RUT-04;A;Falsos negativos por límite;1707;;En curso;;;#123;
+RUT-05;A;Recorte omite segmentos con ambos extremos fuera;1708;;En curso;;;#123;
 RUT-06;A;Un obstáculo por nodo presupone separación de 60 unidades;1709;;Sin asignar a F6;;;;
 RUT-07;A;Costes/parámetros incompatibles;1710;;Sin asignar a F6;;;;
 RUT-08;A;Velocidades inválidas silenciosas;1711;;Sin asignar a F6;;;;
 RUT-09;M;Revisar admisibilidad junto a RUT-16;1712;;Sin asignar a F6;;;;
-RUT-10;M;Transitabilidad duplicada;1713;D02;Primero fase 5;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;;
+RUT-10;M;Transitabilidad duplicada;1713;D02;En curso;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#123;
 RUT-11;M;Búsqueda lineal de vados;1714;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 RUT-12;M;Suavizado artificial;1715;;Sin asignar a F6;;;;
 RUT-13;M;Suavizado cuadrático;1716;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
@@ -274,7 +274,7 @@ TEC-07;M;Umbrales de logros y contadores sin protección aritmética;1940;;Sin a
 TEC-08;M;Estado tecnológico persistido mediante posiciones de catálogo;1941;D06;Contrastar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;;
 TEC-09;B;Validación de reglas mediante `panic!`;1942;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
 TEC-10;B;Referencias históricas y constantes duplicadas;1943;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
-POL-01;A;La salida de un ciudadano puede eliminar el cargo de embajador de otro;1951;;Sin asignar a F6;;;;
+POL-01;A;La salida de un ciudadano puede eliminar el cargo de embajador de otro;1951;;En curso;;;#123;
 POL-02;A;Una propuesta de anexión puede sobrevivir a la pérdida de autoridad del proponente;1952;;Sin asignar a F6;;;;
 POL-03;M;Creación de facciones con IDs existentes sin comprobación local;1953;;Sin asignar a F6;;;;
 POL-04;M;Inserción de relaciones dependiente de índices externos coherentes;1954;;Sin asignar a F6;;;;
@@ -288,7 +288,7 @@ POL-11;B;Orden de ciudadanía con significado funcional implícito;1961;;Sin asi
 POL-12;B;Comentarios históricos;1962;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 MIL-01;A;Separar puede truncar víveres en la columna de origen;1970;;Sin asignar a F6;;;;
 MIL-02;A;Reanclaje temporal pierde fracciones;1971;;Sin asignar a F6;;;;
-MIL-03;A;Repostaje manual puede dar progreso sin transferencia;1972;;Sin asignar a F6;;;;
+MIL-03;A;Repostaje manual puede dar progreso sin transferencia;1972;;En curso;;;#123;
 MIL-04;M;Reducción de capacidad trunca existencias;1973;;Sin asignar a F6;;;;
 MIL-05;M;Carga dependiente del orden de recursos;1974;;Sin asignar a F6;;;;
 MIL-06;M;Reposición admite cantidades no positivas;1975;;Sin asignar a F6;;;;
