@@ -75,7 +75,6 @@ pub fn validar(p: Punto, terreno: Terreno, plazas: &[Disco], campamentos: impl I
         Terreno::JuntoAlRio => return Err(Motivo::JuntoAlRio),
         Terreno::Firme => {}
     }
-    // Cualquier disco que contenga el punto lo veda, también la línea de frontera, que no es de nadie.
     if plazas.iter().any(|a| p.dist2(a.centro) <= (a.radio as i128).pow(2)) {
         return Err(Motivo::DentroDeZona);
     }
