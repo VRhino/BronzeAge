@@ -277,7 +277,7 @@ impl Nucleo {
                 self.invalidar_comercio(entidad_caravana(*caravana));
                 self.tr.tocar(Clase::Caravana, *caravana);
                 self.tr.tocar(Clase::Asentamiento, origen);
-                self.emitir_comercio(t, EventoComercio::CaravanaCancelada { caravana: *caravana }, vec![origen], &[("devuelto", devuelto), ("perdido", 0), ("a_bordo", a_bordo)]);
+                self.emitir_comercio(t, EventoComercio::CaravanaCancelada { caravana: *caravana }, vec![origen], &[("devuelto", devuelto), ("a_bordo", a_bordo)]);
                 self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
@@ -678,7 +678,7 @@ impl Nucleo {
         self.tr.tocar(Clase::Caravana, id);
         self.invalidar_comercio(entidad_caravana(id));
         self.tr.tocar(Clase::Asentamiento, origen);
-        self.emitir_comercio(t, EventoComercio::CaravanaVuelve { caravana: id }, vec![origen], &[("devuelto", devuelto), ("perdido", 0), ("a_bordo", a_bordo)]);
+        self.emitir_comercio(t, EventoComercio::CaravanaVuelve { caravana: id }, vec![origen], &[("devuelto", devuelto), ("a_bordo", a_bordo)]);
         self.reparto_de_plaza(origen, t);
     }
 

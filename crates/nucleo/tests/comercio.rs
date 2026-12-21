@@ -1034,7 +1034,7 @@ fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_l
     assert_eq!(cantidad(&e.n, a, Madera), madera_antes + 100_000, "solo cabían 100");
     assert_eq!(mundo_de(&e.n, Madera), mundo_antes, "lo que no cupo queda a bordo");
     let cc = hechos(&e.n, "comercio.caravana_cancelada");
-    assert_eq!((cc.len(), dato(&cc[0], "devuelto"), dato(&cc[0], "perdido"), dato(&cc[0], "a_bordo")), (1, 100_000, 0, 100_000));
+    assert_eq!((cc.len(), dato(&cc[0], "devuelto"), dato(&cc[0], "a_bordo")), (1, 100_000, 100_000));
     assert_eq!(e.rechazada("ana", Comando::CancelarCaravana { caravana: c }), rechazos::CARAVANA_NO_PREPARANDO);
     assert_eq!(e.rechazada("ana", preparar(vec![(Madera, 1_000)], None)), rechazos::CARAVANA_CON_CARGA);
     let ana = e.n.estado().militar.heroes_de_cuenta("ana")[0];
@@ -1279,7 +1279,7 @@ fn una_plaza_que_cae_en_ruinas_cierra_sus_trueques_sin_penalizar_pierde_su_flota
     assert_eq!((vuelta.estado, vuelta.contenido.is_empty(), vuelta.destino, vuelta.carros.len()), (EstadoCaravana::Disponible, true, None, 2));
     assert_eq!(cantidad(&e.n, b, Cobre), b_cobre_antes + 50_000, "la carga volvió al almacén de B");
     let vuelve = hechos(&e.n, "comercio.caravana_vuelve");
-    assert_eq!((vuelve.len(), dato(&vuelve[0], "caravana"), dato(&vuelve[0], "devuelto"), dato(&vuelve[0], "perdido")), (1, cb as i64, 50_000, 0));
+    assert_eq!((vuelve.len(), dato(&vuelve[0], "caravana"), dato(&vuelve[0], "devuelto"), dato(&vuelve[0], "a_bordo")), (1, cb as i64, 50_000, 0));
     // Las órdenes de la plaza (en pie y cerradas) desaparecen; las de B siguen.
     let libro = e.n.libro_ordenes();
     assert!(libro.buscar(propia).is_none() && libro.buscar(cerrada).is_none());
