@@ -133,8 +133,9 @@ impl Almacen {
     fn con_registro(dir: &Path, config: Config, registro: Registro, cerrojo: File) -> io::Result<Almacen> {
         if !registro.solo_consulta {
             for e in fs::read_dir(dir)? {
-                let ruta = e?.path();
-                if ruta.extension().is_some_and(|x| x == "tmp") {
+                let e = e?;
+                let ruta = e.path();
+                if foto::temporal_propio(&ruta) && e.file_type()?.is_file() {
                     fs::remove_file(ruta)?;
                 }
             }
@@ -163,9 +164,14 @@ impl Almacen {
     /// foto conservada sigue pudiendo recuperar). Nunca toca el último segmento. Devuelve cuántos borró.
     pub fn compactar(&self) -> io::Result<usize> {
         exigir_escritura(self.solo_consulta())?;
-        let Some(base) = foto::listar(&self.dir)?.into_iter().find_map(|(_, r)| foto::leer(&r).ok()).map(|f| f.secuencia) else {
-            return Ok(0);
-        };
+        let mut base = None;
+        for (secuencia, ruta) in foto::listar(&self.dir)? {
+            if foto::leer(&ruta)?.is_ok() {
+                base = Some(secuencia);
+                break;
+            }
+        }
+        let Some(base) = base else { return Ok(0) };
         let segs = registro::listar_segmentos(&self.dir)?;
         let mut borrados = 0;
         for w in segs.windows(2) {

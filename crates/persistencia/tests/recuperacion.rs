@@ -157,3 +157,81 @@ fn per_03_dano_incluso_antes_de_la_foto_o_despues_del_hueco() {
         assert_eq!(fs::read(tmp).unwrap(), b"pendiente");
     }
 }
+
+#[test]
+fn per_04_un_error_de_lectura_no_equivale_a_foto_corrupta() {
+    let d = tempdir().unwrap();
+    let mut a = abrir(d.path());
+    a.registro().anadir(1, 2, &[]).unwrap();
+    guardar(&a, 1);
+    drop(a);
+    fs::create_dir(foto(d.path(), 2)).unwrap();
+    assert!(Almacen::abrir_y_recuperar(d.path(), config()).is_err());
+    assert!(Almacen::abrir(d.path(), config()).is_err());
+}
+
+#[test]
+fn per_05_un_lote_fallido_exige_reabrir_antes_de_continuar() {
+    let d = tempdir().unwrap();
+    let cfg = Config { max_segmento: 1, ..config() };
+    let mut a = Almacen::abrir(d.path(), cfg).unwrap();
+    let obstaculo = log(d.path(), 2);
+    fs::create_dir(&obstaculo).unwrap();
+    let lote = [(1, 1, &b"A"[..]), (2, 1, &b"B"[..])];
+    assert!(a.registro().anadir_lote(lote).is_err());
+    fs::remove_dir(&obstaculo).unwrap();
+    assert!(a.registro().anadir_lote(lote).is_err());
+    assert!(a.registro().confirmar().is_err());
+    assert!(a.registro().sincronizar().is_err());
+    assert!(a.registro().anadir_ubicado(2, 1, b"B").is_err());
+    drop(a);
+    let (mut a, r) = Almacen::abrir_y_recuperar(d.path(), cfg).unwrap();
+    assert_eq!(r.entradas_posteriores.map(|e| e.datos).collect::<Vec<_>>(), [b"A"]);
+    assert_eq!(a.registro().anadir(2, 1, b"B").unwrap(), 2);
+    drop(a);
+    let (_, r) = Almacen::abrir_y_recuperar(d.path(), cfg).unwrap();
+    assert_eq!(r.entradas_posteriores.map(|e| e.datos).collect::<Vec<_>>(), [b"A", b"B"]);
+}
+
+#[test]
+fn per_11_una_foto_rota_no_desplaza_un_respaldo_valido() {
+    let d = tempdir().unwrap();
+    let cfg = Config { fotos_conservadas: 2, ..config() };
+    let mut a = Almacen::abrir(d.path(), cfg).unwrap();
+    for i in 1..=4 {
+        a.registro().anadir(i, 2, &[]).unwrap();
+        guardar(&a, i as u64);
+        if i == 2 { fs::write(foto(d.path(), 2), b"corte").unwrap(); }
+        if i == 3 { assert!(foto(d.path(), 1).exists()); }
+    }
+    assert!(!foto(d.path(), 1).exists());
+    assert_eq!(fs::read(foto(d.path(), 2)).unwrap(), b"corte");
+    assert!(foto(d.path(), 3).exists());
+    assert!(foto(d.path(), 4).exists());
+}
+
+#[test]
+fn per_12_no_borra_temporales_ajenos() {
+    let d = tempdir().unwrap();
+    let nombres = ["notas.tmp", "foto-1.tmp", "foto-0000000000000000000x.tmp"];
+    for nombre in nombres {
+        fs::write(d.path().join(nombre), b"ajeno").unwrap();
+    }
+    drop(abrir(d.path()));
+    for nombre in nombres {
+        assert_eq!(fs::read(d.path().join(nombre)).unwrap(), b"ajeno");
+    }
+}
+
+#[test]
+fn per_13_una_foto_publicada_se_puede_reabrir_tras_cierre_normal() {
+    let d = tempdir().unwrap();
+    let mut a = Almacen::abrir(d.path(), Config::default()).unwrap();
+    a.registro().anadir(1, 2, &[]).unwrap();
+    guardar(&a, 1);
+    guardar(&a, 1);
+    drop(a);
+    let (_, r) = Almacen::abrir_y_recuperar(d.path(), config()).unwrap();
+    assert_eq!(r.foto.unwrap().secuencia, 1);
+    assert!(r.avisos.is_empty());
+}
