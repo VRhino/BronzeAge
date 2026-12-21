@@ -11,11 +11,18 @@ fn mensajes() -> &'static HashMap<String, prost_types::DescriptorProto> {
     static MENSAJES: OnceLock<HashMap<String, prost_types::DescriptorProto>> = OnceLock::new();
     MENSAJES.get_or_init(|| {
         let set = prost_types::FileDescriptorSet::decode(&include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.bin"))[..]).expect("el descriptor del contrato");
+        fn registrar(mensajes: &mut HashMap<String, prost_types::DescriptorProto>, prefijo: &str, m: prost_types::DescriptorProto) {
+            let nombre = format!("{prefijo}.{}", m.name());
+            for anidado in m.nested_type.clone() {
+                registrar(mensajes, &nombre, anidado);
+            }
+            mensajes.insert(nombre, m);
+        }
         let mut mensajes = HashMap::new();
         for f in set.file {
-            let paquete = f.package().to_owned();
+            let paquete = format!(".{}", f.package());
             for m in f.message_type {
-                mensajes.insert(format!(".{paquete}.{}", m.name()), m);
+                registrar(&mut mensajes, &paquete, m);
             }
         }
         mensajes
@@ -112,7 +119,7 @@ pub fn referencias_de_heroe(bytes: &[u8], mut visitar: impl FnMut(&str)) {
             | "lider_id" | "titular_id" | "residentes_ids" | "propuesto_por_heroe_id" | "objetivo_id" | "destino_id"
             | "solicitante_id" | "destino_heroe_id" | "autor_heroe_id" | "iniciada_por" | "propuesta_por"
             | "casas_compradas" | "amigos" | "solicitudes_amistad_recibidas" | "solicitudes_amistad_enviadas"
-            | "bloqueados" | "conectados" | "desconectados")
+            | "bloqueados" | "conectados" | "desconectados" | "key" | "string_value")
     }
 
     recorrer(bytes, ".bronzeage.v1.MensajeDeServidor", &mut visitar);
@@ -148,5 +155,20 @@ mod pruebas {
         assert_eq!(c.iter().map(|(_, b)| b).sum::<u64>(), a.encoded_len() as u64);
         assert_eq!(c.iter().map(|(n, _)| *n).collect::<Vec<_>>(), ["id", "nivel", "edificios"]);
         assert_eq!(c[1], ("nivel", 2));
+    }
+
+    #[test]
+    fn srv_08_las_claves_de_mapa_y_el_payload_de_un_hecho_nombran_heroes() {
+        use crate::v1::{mensaje_de_servidor::Cuerpo as Mensaje, Delta, EventoDominio, Foto, MensajeDeServidor};
+        use prost_types::{value::Kind, Struct, Value};
+        let mut a = Asentamiento::default();
+        a.participacion.insert("heroe-5".into(), 10);
+        let payload = Struct { fields: [("sucesorId".to_owned(), Value { kind: Some(Kind::StringValue("heroe-6".into())) })].into() };
+        let hecho = EventoDominio { payload: Some(payload), ..Default::default() };
+        let mut vistos = Vec::new();
+        for cuerpo in [Mensaje::Foto(Foto { entidades: vec![Entidad { cuerpo: Some(Cuerpo::Asentamiento(a.clone())) }], ..Default::default() }), Mensaje::Delta(Delta { eventos: vec![hecho.clone()], ..Default::default() })] {
+            referencias_de_heroe(&MensajeDeServidor { cuerpo: Some(cuerpo), ..Default::default() }.encode_to_vec(), |id| vistos.push(id.to_owned()));
+        }
+        assert!(vistos.contains(&"heroe-5".to_owned()) && vistos.contains(&"heroe-6".to_owned()), "{vistos:?}");
     }
 }
