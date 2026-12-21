@@ -99,7 +99,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| MUN-02 | Partida | El ancho real (2667 u) no es múltiplo de la celda y queda una franja al este que se trata como válida. Es la causa de RUT-10. |
+| MUN-02 | Partida | El ancho real (2667 u) no es múltiplo de la celda y queda una franja al este que se trata como válida. Es la causa de RUT-10. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
 | MUN-01 | Regla | Decisión aprobada: validación exacta en el generador y básica en el servidor. |
 | MUN-03, 07, 14, 15 | Extremo | Dato alterado: referencias inexistentes, nodo aislado, nombres o ID repetidos, valor 255. El plan confirma que el mundo acordado no tiene ninguno. |
 | MUN-04, 12, 13 | Extremo | Dato alterado y valor fuera del juego: lado cero, radio cero o negativo, ancho `i64::MAX`. |
@@ -110,10 +110,10 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| RUT-10 (con MUN-02, RUT-11, 30) | Partida | Demostrado en el mundo acordado: una columna marcha hasta x = 2667,5 con ancho 2667. |
-| RUT-01 | Partida | Una recta con extremos válidos cruza una esquina cerrada entre muestras. Caso sintético, pero con geometría que el mapa real tiene. |
-| RUT-04 | Partida | Cuatro candidatos aislados tapan al quinto que sí conecta: «sin camino» falso. Depende solo de la forma de la red. |
-| RUT-05 | Partida | Un tramo que entra y sale de un círculo no se corta en el primer cruce. |
+| RUT-10 (con MUN-02, RUT-11, 30) | Partida | Demostrado en el mundo acordado: una columna marcha hasta x = 2667,5 con ancho 2667. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
+| RUT-01 | Partida | Una recta con extremos válidos cruza una esquina cerrada entre muestras. Caso sintético, pero con geometría que el mapa real tiene. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
+| RUT-04 | Partida | Cuatro candidatos aislados tapan al quinto que sí conecta: «sin camino» falso. Depende solo de la forma de la red. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
+| RUT-05 | Partida | Un tramo que entra y sale de un círculo no se corta en el primer cruce. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
 | RUT-21 | Partida | Al cortar la ruta se pierde el ID del nodo. Efecto menor. |
 | RUT-16 (con RUT-09) | Partida | La heurística sobrestima con descuento del 50 %: puede elegir una ruta peor. No se demostró en partida; prioridad baja. |
 | RUT-02, RUT-03 | Regla | Hoy el directo y el enganche cuestan como llano, y el código lo documenta. Decisión aprobada: coste real del terreno. Cambia tiempos de marcha. |
@@ -222,7 +222,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| POL-01 | Partida | Si el rey es su propio embajador, la salida de otro ciudadano o el despido de un mercenario le quita la embajada. Órdenes normales. |
+| POL-01 | Partida | Si el rey es su propio embajador, la salida de otro ciudadano o el despido de un mercenario le quita la embajada. Órdenes normales. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
 | POL-02 | Regla | Decisión aprobada: quien propuso debe seguir siendo rey o embajador al aceptar. Reproducido en el mundo real. |
 | POL-03, 04, 06, 07 | Extremo | Puerta interior o dato alterado: ID de facción o de relación repetido, unión inválida o ciudadanía doble inyectados directamente. El plan anota que no se reproducen por órdenes. |
 | POL-09 | Extremo | Dato alterado: catálogo de ocho sigilos. Conviene mirar una vez cuántos sigilos tiene el real frente al máximo de facciones. |
@@ -232,7 +232,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| MIL-03 | Partida | Un repostaje que mueve cero se acepta y da aviso y progreso. Órdenes normales. |
+| MIL-03 | Partida | Un repostaje que mueve cero se acepta y da aviso y progreso. Órdenes normales. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
 | MIL-02 | Partida | Es BASE-04. |
 | MIL-01 | Regla | Hoy separar recorta la fracción y una prueba original lo admite. Decisión aprobada: parte entera para quien sale más lo que no cabe en origen. |
 | MIL-04, 06, 09 | Extremo | Puerta interior: `con_capacidad`, reposición de 0 o −1 y lista de escuadras falsa; el núcleo filtra o deriva los datos. |
@@ -290,11 +290,11 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| SRV-01 | Partida | Una respuesta de crónica que no cabe se descarta en silencio y deja el cupo de órdenes ocupado. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
-| SRV-02 | Partida | Una segunda conexión con mundo incompatible tira la buena y deja al héroe en el mundo sin salida programada. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
-| SRV-03, SRV-04 | Partida | Con la cola del núcleo llena no se contesta el ping; la sustitución de sesión depende de un plazo fijo de 5 s. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| SRV-01 | Partida | Una respuesta de crónica que no cabe se descarta en silencio y deja el cupo de órdenes ocupado. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
+| SRV-02 | Partida | Una segunda conexión con mundo incompatible tira la buena y deja al héroe en el mundo sin salida programada. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
+| SRV-03, SRV-04 | Partida | Con la cola del núcleo llena no se contesta el ping; la sustitución de sesión depende de un plazo fijo de 5 s. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
 | SRV-08 | Partida | Un texto libre que contiene «heroe-42» hace que se añada un nombre al mensaje. |
-| SRV-09 | Partida | Se pierde el aviso de «amigo conectado» si la entrega falla. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| SRV-09 | Partida | Se pierde el aviso de «amigo conectado» si la entrega falla. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
 | SRV-05, SRV-07 | Sin fallo | Cola sin límite y contadores retenidos: riesgo real a largo plazo, sin agotamiento demostrado. |
 | SRV-06, 10 a 12 | Sin fallo | Inspección o redacción. |
 
@@ -413,10 +413,10 @@ Qué debe traer cada PR para pasar esa revisión:
 | NUC-02 | Partida | TEC-08 reproduce cambio de reglas antes de la primera foto. Con foto se rechaza y con reglas iguales se conserva el estado. Comprobar reglas antes de reproducir. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | NUC-03 | Partida | Al impedir crear foto-1 temporal, respaldar devuelve éxito sin foto nueva. Al retirar el obstáculo la misma foto se escribe. Exigir confirmación antes de publicar (SVC-01). R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | NUC-04 | Partida | El mismo fallo queda en stderr y apagar devuelve éxito. Propagarlo hasta el proceso (SVC-02). No se ha simulado la muerte del hilo. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
-| NUC-05 | Partida | AvanzarHasta(10000) por administración deja cambios en 0, 0, 2000, 0 ms. El reloj sí llega a 10000. Corregir el instante de cierre y comprobar plazos por separado. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
-| NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Rechazo aprobado. Verificar compatibilidad de clientes. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
-| NUC-07 | Partida | Canal real de Principal con 1024 encargos y receptor detenido en prueba. El envío siguiente sigue pendiente a 250 ms. Falta medir frecuencia real. No descartar pasos, resincronizar la réplica afectada. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
-| NUC-08 | Partida | Cerrar el receptor de prueba provoca pánico en Principal::encargar. Proteger al emisor. No se demostró qué incidente tumbaría el hilo en producción. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| NUC-05 | Partida | AvanzarHasta(10000) por administración deja cambios en 0, 0, 2000, 0 ms. El reloj sí llega a 10000. Corregir el instante de cierre y comprobar plazos por separado. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
+| NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Rechazo aprobado. Verificar compatibilidad de clientes. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
+| NUC-07 | Partida | Canal real de Principal con 1024 encargos y receptor detenido en prueba. El envío siguiente sigue pendiente a 250 ms. Falta medir frecuencia real. No descartar pasos, resincronizar la réplica afectada. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
+| NUC-08 | Partida | Cerrar el receptor de prueba provoca pánico en Principal::encargar. Proteger al emisor. No se demostró qué incidente tumbaría el hilo en producción. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
 | NUC-09 | En observación | Canal sin límite para foto y crónica. Medir pendientes y memoria con disco lento antes de limitarlo. |
 | NUC-10 | Sin fallo | Comercio_Caravanas.md, cesta importada, indica expresamente que la compra por encargo cuenta al comprar. Cambiar a descarga sería regla nueva, distinta del trueque COM-04/05. |
 | NUC-11 | Sin fallo | Tamaño de Comando. Observación estructural sin efecto probado. |
@@ -443,7 +443,7 @@ Qué debe traer cada PR para pasar esa revisión:
 | NUC-32 | En observación | El empate omite contadores de Eras IV y V. Separar hitos por participar de los que exigen victoria y probarlos. |
 | NUC-33 | En observación | Incorporación automática espera otro aviso. Comprobar si al recuperar liderazgo se genera la señal que necesita. |
 | NUC-34 | En observación | Retención de cuentas de flujo vencidas. Separar memoria retenida del cómputo económico antes de añadir limpieza. |
-| NUC-35 | Partida | Repetir la misma alta por WebSocket devuelve duplicada y misma versión, pero desaparece ej-1. Aprobado devolver las referencias originales sin repetir el alta. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| NUC-35 | Partida | Repetir la misma alta por WebSocket devuelve duplicada y misma versión, pero desaparece ej-1. Aprobado devolver las referencias originales sin repetir el alta. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
 | NUC-36 | Sin fallo | orders.proto define rechazo si el mundo ya pasó la versión esperada. La prueba confirma que una versión futura es válida. |
 | NUC-37 | Sin fallo | Historial de formatos retirados. Fase 6. |
 | NUC-38 | Sin fallo | Referencias a fases de desarrollo. Fase 6. |

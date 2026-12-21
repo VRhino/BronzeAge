@@ -29,7 +29,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 2 | Línea base original con entorno, nombres, estados y registros archivados | Completada en c3332d6a |
 | 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
-| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio fusionado. Batallas y lanzador fusionados. Servidor y núcleo en revisión R42 |
+| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio fusionado. Batallas y lanzador fusionados. Servidor y núcleo fusionados. Bloque 5 (mundo, rutas, militar, política) fusionado. Quedan casos de prioridad baja y cambios de regla aprobados |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Inventario R43 preparado. Ejecución pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
 
