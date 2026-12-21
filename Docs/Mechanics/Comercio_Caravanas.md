@@ -1338,7 +1338,7 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
 - **Una comercial sin ningún carro con animal se destruye** (decisión del autor del 2026-11-29): perder carros en una batalla que le deja solo carros sin animal es como perderlos todos; la caravana desaparece con su carga (`destruida`, §10). Hasta entonces sobrevivía con capacidad y velocidad 0, y su viaje siguiente duraba meses. En un aguante se queda el primer carro **con animal** (Combate §7.1).
 
 - **El recargo por reputación solo cuenta entre Facciones y paga lo que haya**: con el almacén de origen sin oro, el castigo se queda en lo que tenga (nunca negativo). El mostrador no lo lleva.
-- **Lo que no cabe en el almacén del destino se pierde, y el trueque lo da por entregado.** `agregarRecurso` topa por capacidad; `aplicarEntregaATrueque` abona lo que la caravana llevaba, no lo que entró.
+- **Lo que no cabe en el almacén del destino se pierde, y el trueque lo da por entregado.** `agregarRecurso` topa por capacidad; `aplicarEntregaATrueque` abona lo que la caravana llevaba, no lo que entró (la comisión, el flujo neto y el Camino Real cuentan solo lo que cabe, §4.4).
   La comisión en oro se topa igual por la capacidad de oro.
 - **Una caravana que llega después de vencer el acuerdo** sigue abonando líneas (no mira el `estado`): si con ello se saldan los dos lados, el acuerdo `expirado` pasa a `cumplido` y reparte la
   recompensa, aunque ya se hubiera penalizado el vencimiento (decisión del 2026-10-11: se deja así). El orden del tick (mover antes de caducar) permite que la que llega justo el tick del vencimiento cierre bien.
