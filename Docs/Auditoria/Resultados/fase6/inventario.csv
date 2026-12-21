@@ -46,16 +46,16 @@ COL-12;B;Descripción desactualizada;1635;E01;Revisar texto;Contrastar con códi
 PER-01;C;Recuperación incompleta que permite continuar la partida;1643;;Sin asignar a F6;;;;
 PER-02;C;Secuencia calculada utilizando una fotografía sin validar;1644;;Sin asignar a F6;;;;
 PER-03;A;Reparación destructiva durante la apertura;1645;;Sin asignar a F6;;;;
-PER-04;A;Tratamiento incorrecto de errores de lectura de fotografías;1646;;En curso;Propagar errores de lectura en recuperación, poda y compactación;Foto inaccesible en apertura;#127;Pendiente de fusión
-PER-05;A;Escrituras parciales y errores durante un lote;1647;;En curso;Exigir reapertura del escritor fallido;Fallo al rotar y recuperación de A y B sin duplicados;#127;Pendiente de fusión
+PER-04;A;Tratamiento incorrecto de errores de lectura de fotografías;1646;;Resuelta;Propagar errores de lectura en recuperación, poda y compactación;Foto inaccesible en apertura;#127;main 04124da2; pruebas del caso en verde (suite nube con #126 3.126/0/18)
+PER-05;A;Escrituras parciales y errores durante un lote;1647;;Resuelta;Exigir reapertura del escritor fallido;Fallo al rotar y recuperación de A y B sin duplicados;#127;main 04124da2; pruebas del caso en verde (suite nube con #126 3.126/0/18)
 PER-06;A;Recuperación completa del registro posterior en memoria;1648;M01;Medir;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;;
 PER-07;A;Descompresión de fotografías sin límite explícito;1649;;Sin asignar a F6;;;;
 PER-08;A;Crecimiento y reconstrucción del diario histórico;1650;;Sin asignar a F6;;;;
 PER-09;M;Triple recorrido del diario durante el arranque;1651;M01;Medir;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;;
 PER-10;M;Compactación mediante descompresión completa de fotografías;1652;M01;Medir;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;;
-PER-11;M;Conservación de fotografías basada en cantidad y nombre;1653;;En curso;Contar solo respaldos válidos;Retener dos válidos además de la foto rota;#127;Pendiente de fusión
-PER-12;M;Eliminación indiscriminada de archivos temporales;1654;;En curso;Limpiar solo temporales canónicos regulares;Conservar los bytes de tres temporales ajenos;#127;Pendiente de fusión
-PER-13;M;Sincronización incompleta de metadatos del directorio;1655;;En curso;Sincronizar el directorio en Unix y publicar con MoveFileExW y WRITE_THROUGH en Windows;Reemplazo y reapertura normal en Windows. Sin corte de energía ni prueba Unix;#127;Pendiente de fusión
+PER-11;M;Conservación de fotografías basada en cantidad y nombre;1653;;Resuelta;Contar solo respaldos válidos;Retener dos válidos además de la foto rota;#127;main 04124da2; pruebas del caso en verde (suite nube con #126 3.126/0/18)
+PER-12;M;Eliminación indiscriminada de archivos temporales;1654;;Resuelta;Limpiar solo temporales canónicos regulares;Conservar los bytes de tres temporales ajenos;#127;main 04124da2; pruebas del caso en verde (suite nube con #126 3.126/0/18)
+PER-13;M;Sincronización incompleta de metadatos del directorio;1655;;Resuelta;Sincronizar el directorio en Unix y publicar con MoveFileExW y WRITE_THROUGH en Windows;Reemplazo y reapertura normal en Windows. Sin corte de energía ni prueba Unix;#127;main 04124da2; pruebas del caso en verde (suite nube con #126 3.126/0/18)
 PER-14;M;Invariantes del diario protegidas parcialmente;1656;D06;Contrastar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;;
 PER-15;M;Duplicación silenciosa de secuencias;1657;;Sin asignar a F6;;;;
 PER-16;M;Ausencia de garantía interna de escritor único;1658;;Resuelta;Cerrojo de fichero en mundo/, soltado al apagar;Segundo abrir da WouldBlock; tras soltar se recupera;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18);

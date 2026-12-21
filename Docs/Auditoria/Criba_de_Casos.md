@@ -85,9 +85,9 @@ Son herramientas de medición, no el juego. «Partida» aquí significa «pasa a
 |---|---|---|
 | PER-01, PER-02 | Partida | Una foto dañada y un hueco en el registro pasan con un disco que falla o un corte. R38 · Fusionado en [PR #116](https://github.com/VRhino/BronzeAge/pull/116) permite solo consulta si falta historia y queda un estado recuperable. |
 | PER-03 | Partida | R38 · Fusionado en [PR #116](https://github.com/VRhino/BronzeAge/pull/116) bloquea sin recortar ni renombrar segmentos. |
-| PER-04, PER-05 | Partida | Error de lectura tratado como corrupción y lote reintentado que duplica (A,A,B): pasan con fallos de disco reales. En revisión en [#127](https://github.com/VRhino/BronzeAge/pull/127). |
-| PER-11, PER-12 | Partida | Una foto rota desplaza a una válida de la retención; al abrir se borra un `.tmp` ajeno. En revisión en [#127](https://github.com/VRhino/BronzeAge/pull/127). |
-| PER-13 | Partida | Falta sincronizar el directorio; el daño solo se vería en un apagón. Sin demostrar. En revisión en [#127](https://github.com/VRhino/BronzeAge/pull/127). |
+| PER-04, PER-05 | Partida | Error de lectura tratado como corrupción y lote reintentado que duplica (A,A,B): pasan con fallos de disco reales. Fusionado en [#127](https://github.com/VRhino/BronzeAge/pull/127). |
+| PER-11, PER-12 | Partida | Una foto rota desplaza a una válida de la retención; al abrir se borra un `.tmp` ajeno. Fusionado en [#127](https://github.com/VRhino/BronzeAge/pull/127). |
+| PER-13 | Partida | Falta sincronizar el directorio; el daño solo se vería en un apagón. Sin demostrar. Fusionado en [#127](https://github.com/VRhino/BronzeAge/pull/127). |
 | PER-16 | Partida | Dos escritores sobre la misma carpeta: solo por error de operación (dos servidores a la vez), pero el daño es total. Un cerrojo de fichero lo cierra. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
 | PER-14, 15, 17 | Extremo | Puerta interior: claves desordenadas, secuencia repetida, clave corta o tipo 9 metidos directamente en el diario. El núcleo no las escribe así. |
 | PER-21/22 (límite `u64` máximo) | Extremo | Valor fuera del juego. |
