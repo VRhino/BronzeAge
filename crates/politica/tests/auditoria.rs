@@ -38,3 +38,16 @@ fn pol_01_si_sale_el_embajador_queda_vacante_sin_tocar_al_rey() {
         (Some(10), None)
     );
 }
+
+#[test]
+fn pol_02_una_anexion_cae_si_quien_la_propuso_ya_no_es_rey_ni_embajador() {
+    let (mut p, r) = escenario();
+    p.facciones.otorgar(1, 11).unwrap();
+    p.proponer_anexion(&r, 7, 1, 2, 10, 0).unwrap();
+    p.facciones.asignar_rey(1, 11).unwrap();
+    let antes = p.clone();
+    assert!(p.responder_anexion(&r, 7, true, false, 1).is_err());
+    assert_eq!(p, antes);
+    p.facciones.asignar_embajador(1, 10).unwrap();
+    assert!(p.responder_anexion(&r, 7, true, false, 1).unwrap().is_some());
+}

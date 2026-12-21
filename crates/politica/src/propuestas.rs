@@ -97,7 +97,7 @@ pub enum ErrorPropuesta {
     ReyNoValido,
     NombreVacio,
     NombreDuplicado,
-    /// Fusión: el Rey de A ya no es quien la propuso.
+    /// Fusión: el Rey de A ya no es quien la propuso. Anexión: quien la propuso ya no es Rey ni Embajador del absorbente.
     ProponenteYaNoEsRey,
 }
 
@@ -335,13 +335,18 @@ impl Politica {
         self.propuestas.anadir(Propuesta { id, clase: Clase::Anexion { absorbente, absorbida }, propuesta_por: por, creada_en: ahora, expira_en: ahora + r.caducidad_anexion }, ahora)
     }
 
-    /// `responderAnexion`: vigente; rechazar la quita; aceptar revalida, sin batallas abiertas, y la quita. No se vuelve a mirar que quien propuso conserve la
-    /// autoridad. El traslado (`traslado::anexionar`) va después.
+    /// `responderAnexion`: vigente; rechazar la quita; aceptar revalida, que quien propuso siga siendo Rey o Embajador del absorbente y que no haya batallas abiertas, y la quita.
+    /// El traslado (`traslado::anexionar`) va después.
     pub fn responder_anexion(&mut self, r: &Reglas, id: PropuestaId, aceptar: bool, batalla_abierta: bool, ahora: Instante) -> Result<Option<Union>, ErrorPropuesta> {
-        let Clase::Anexion { absorbente, absorbida } = self.propuestas.vigente(id, ahora)?.clase else { return Err(ErrorPropuesta::NoExiste) };
+        let p = self.propuestas.vigente(id, ahora)?;
+        let Clase::Anexion { absorbente, absorbida } = p.clase else { return Err(ErrorPropuesta::NoExiste) };
+        let por = p.propuesta_por;
         if aceptar {
             exigir_anexion_posible(&self.facciones, &self.relaciones, absorbente, absorbida)?;
             exigir_que_caben(&self.facciones, r, absorbente, absorbida, self.facciones.get(absorbente).map_or(0, |f| f.experiencia))?;
+            if !self.facciones.get(absorbente).is_some_and(|f| f.rey == Some(por) || f.embajador == Some(por)) {
+                return Err(ErrorPropuesta::ProponenteYaNoEsRey);
+            }
             if batalla_abierta {
                 return Err(ErrorPropuesta::BatallaAbierta);
             }

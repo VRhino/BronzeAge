@@ -43,7 +43,7 @@ fn de_union(e: ErrorPropuesta) -> (&'static str, &'static str) {
         ErrorPropuesta::ReyNoValido => (DIPLOMACIA_REY_NO_VALIDO, "el Rey de la Facción nueva ha de ser el Rey de una de las dos"),
         ErrorPropuesta::NombreVacio => (FACCION_NOMBRE_VACIO, "la Facción nueva necesita un nombre"),
         ErrorPropuesta::NombreDuplicado => (FACCION_NOMBRE_DUPLICADO, "otra Facción ya se llama así"),
-        ErrorPropuesta::ProponenteYaNoEsRey => (DIPLOMACIA_PROPONENTE_YA_NO_ES_REY, "la Facción que la propuso ya no tiene el Rey que la propuso"),
+        ErrorPropuesta::ProponenteYaNoEsRey => (DIPLOMACIA_PROPONENTE_YA_NO_ES_REY, "quien la propuso ya no tiene la autoridad que tenía en la Facción que la propuso"),
     }
 }
 
