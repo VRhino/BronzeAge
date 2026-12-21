@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**21 de diciembre de 2026 · Revisión 41 · Responsable de decisiones de diseño: Víctor**
+**21 de diciembre de 2026 · Revisión 42 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 fusionado en #117. NUC-01 a 04 y SVC-01 a 04 fusionados en #118. Comercio y Desechar fusionados en #119. BAT-01, BAT-02 y LAN-01 a 06 en [PR #120](https://github.com/VRhino/BronzeAge/pull/120), pendiente de revisión independiente. Después, SRV-01 a 04, SRV-09, NUC-05 a 08 y NUC-35. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
+- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 fusionado en #117. NUC-01 a 04 y SVC-01 a 04 fusionados en #118. Comercio y Desechar fusionados en #119. Batallas y lanzador fusionados en #120. SRV-01 a 04, SRV-09, NUC-05 a 08 y NUC-35 en [PR #121](https://github.com/VRhino/BronzeAge/pull/121), pendiente de revisión independiente. Después, MUN-02 con RUT-10, RUT-01, RUT-04, RUT-05, MIL-03 y POL-01. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Entregar cada bloque en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -28,7 +28,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 2 | Línea base original con entorno, nombres, estados y registros archivados | Completada en c3332d6a |
 | 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
-| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio fusionado. Batallas y lanzador en revisión R41 |
+| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio fusionado. Batallas y lanzador fusionados. Servidor y núcleo en revisión R42 |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
 
@@ -719,6 +719,23 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+### R42 · Cierre de batallas y entrega de servidor y núcleo
+
+21 de diciembre de 2026. La [PR #120](https://github.com/VRhino/BronzeAge/pull/120) se integró en `abf881c9`. La [revisión final](https://github.com/VRhino/BronzeAge/commit/eb519e8e) documentó los campos de los envíos y las incorporaciones, añadió registros de fallo y reintento del relé y trasladó la prueba WebSocket a su módulo.
+
+**SRV-01 a 04, SRV-09, NUC-05 a 08 y NUC-35.** [PR #121](https://github.com/VRhino/BronzeAge/pull/121) desde `fase5/servidor-nucleo` en `fe98b60d`. Servidor 0.14.0 y núcleo 0.124.0. **BAN92 requiere partida nueva**. Las partidas anteriores se conservan aparte, sin migración automática.
+
+- SRV-01 y 03. La crónica espera capacidad sin detener al núcleo. Si falta respuesta al vencer el plazo de escritura (10 s por defecto), se cierra la sesión. Los envíos al núcleo tienen 250 ms para entrar en cola. La baja mantiene su orden.
+- SRV-02 y 04. Un mundo incompatible se rechaza antes de expulsar al titular. La baja anterior precede al nuevo saludo. La presencia pasa al sucesor de Unity. Si este falla, se aplica la desconexión normal.
+- SRV-09. La ficha compara la presencia actual con la última entregada al canal. Si se llena, se reintenta cada 250 ms sin esperar un cambio de ficha y se recalcula la diferencia vigente.
+- NUC-05. Las órdenes que adelantan el reloj se registran en el origen y cierran versión y rearman plazos al alcanzar el destino.
+- NUC-06 y 35. El contrato rechaza identificadores vacíos y el reintento de un alta conserva versión, tipo e identificadores originales dentro de la ventana por cuenta. Verificado tras reconexión y al reabrir una foto. Los 16 ejemplos de órdenes en contratos/golden usan identificadores de 1 a 64 bytes. No se ejecutaron clientes de repositorios externos.
+- NUC-07 y 08. Ante saturación se condensan los pasos en una réplica actual y se envían fotos antes de los controles aplazados. Si cae el receptor o se agota la reserva, se sustituye el repartidor y sus sesiones deben reconectar. Ensayo controlado con la fila llena y el receptor cerrado, sin medición de frecuencia en producción.
+- [Pruebas dirigidas](Resultados/fase5-srv/servidor.csv). Sobre la base fallaron diez pruebas trasplantadas y pasó el control del cupo. Comando con `CARGO_INCREMENTAL=0`, `cargo test --profile suite -p nucleo -p servidor --lib --test ambitos --test ordenes --test nucleo --test sesiones --test sesion --test chat --no-fail-fast -- nuc_05 nuc_06 nuc_07 nuc_08 nuc_35 srv_0`. Se añadieron controles de persistencia, crónica sin respuesta y presencia sin nueva ficha.
+- Suite completa con `node scripts/suite.mjs`, mundo acordado y 157 binarios. 3102 aprobadas, 0 fallidas y 18 ignoradas. Las 3106 pruebas de la ejecución anterior conservan su estado al reconocer el traslado de la prueba LAN-04 del relé en la revisión de #120. Se incorporan 14 pruebas.
+
+Siguiente bloque tras integrar, MUN-02 con RUT-10, RUT-01, RUT-04, RUT-05, MIL-03 y POL-01.
 
 ### R41 · Cierre de comercio y entrega de batallas y lanzador
 

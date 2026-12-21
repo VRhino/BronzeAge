@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**21 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R41, LAN-R2, SVC-R1 y NUC-R2.**
+**21 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R42, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -256,8 +256,8 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| BAT-01 | Partida | Se aceptan 25 bajas con cero desplegados. R41 · [PR #120](https://github.com/VRhino/BronzeAge/pull/120) en revisión. |
-| BAT-02 | Partida | Con dos dueños del Tesoro se mueve oro (50 610 → 59 701) aunque gane el defensor. R41 · [PR #120](https://github.com/VRhino/BronzeAge/pull/120) en revisión. |
+| BAT-01 | Partida | Se aceptan 25 bajas con cero desplegados. R42 · Fusionado en [PR #120](https://github.com/VRhino/BronzeAge/pull/120). |
+| BAT-02 | Partida | Con dos dueños del Tesoro se mueve oro (50 610 → 59 701) aunque gane el defensor. R42 · Fusionado en [PR #120](https://github.com/VRhino/BronzeAge/pull/120). |
 | BAT-07 | Partida | Dos tokens para un héroe en la asignación inicial. Menor. |
 | BAT-03, BAT-04 | Regla | Decisiones aprobadas: experiencia solo con al menos un soldado desplegado; sin heridas para quien no participó. |
 | BAT-06 | Extremo | Valor fuera del juego: `i64::MAX` supervivientes; el relé usa `u32`. |
@@ -290,11 +290,11 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| SRV-01 | Partida | Una respuesta de crónica que no cabe se descarta en silencio y deja el cupo de órdenes ocupado. |
-| SRV-02 | Partida | Una segunda conexión con mundo incompatible tira la buena y deja al héroe en el mundo sin salida programada. |
-| SRV-03, SRV-04 | Partida | Con la cola del núcleo llena no se contesta el ping; la sustitución de sesión depende de un plazo fijo de 5 s. |
+| SRV-01 | Partida | Una respuesta de crónica que no cabe se descarta en silencio y deja el cupo de órdenes ocupado. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| SRV-02 | Partida | Una segunda conexión con mundo incompatible tira la buena y deja al héroe en el mundo sin salida programada. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| SRV-03, SRV-04 | Partida | Con la cola del núcleo llena no se contesta el ping; la sustitución de sesión depende de un plazo fijo de 5 s. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
 | SRV-08 | Partida | Un texto libre que contiene «heroe-42» hace que se añada un nombre al mensaje. |
-| SRV-09 | Partida | Se pierde el aviso de «amigo conectado» si la entrega falla. |
+| SRV-09 | Partida | Se pierde el aviso de «amigo conectado» si la entrega falla. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
 | SRV-05, SRV-07 | Sin fallo | Cola sin límite y contadores retenidos: riesgo real a largo plazo, sin agotamiento demostrado. |
 | SRV-06, 10 a 12 | Sin fallo | Inspección o redacción. |
 
@@ -302,7 +302,7 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| LAN-01 a LAN-06 | Partida | Mensajes pendientes hasta reconectar, refuerzo perdido sin puerto, secuencia entregada dos veces, cola vaciada sin entregar, trama cortada y acuses repetidos: todo ocurre con cortes de red normales. R41 · [PR #120](https://github.com/VRhino/BronzeAge/pull/120) en revisión. |
+| LAN-01 a LAN-06 | Partida | Mensajes pendientes hasta reconectar, refuerzo perdido sin puerto, secuencia entregada dos veces, cola vaciada sin entregar, trama cortada y acuses repetidos: todo ocurre con cortes de red normales. R42 · Fusionado en [PR #120](https://github.com/VRhino/BronzeAge/pull/120). |
 | LAN-08 | Partida | Si faltan las reglas, el relé resuelve con poder cero y da la victoria al defensor. Es un fallo de configuración, pero silencioso y con efecto en la partida. |
 | LAN-12 | Partida | Repetir un ticket en espera lo retrasa y admite una revisión anterior. Menor. |
 | LAN-09 | Regla aprobada | Mantener 5 % y 25 % en resolución numérica. Con humanos en modo táctico, no pasar a números por caída. |
@@ -412,10 +412,10 @@ Qué debe traer cada PR para pasar esa revisión:
 | NUC-02 | Partida | TEC-08 reproduce cambio de reglas antes de la primera foto. Con foto se rechaza y con reglas iguales se conserva el estado. Comprobar reglas antes de reproducir. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | NUC-03 | Partida | Al impedir crear foto-1 temporal, respaldar devuelve éxito sin foto nueva. Al retirar el obstáculo la misma foto se escribe. Exigir confirmación antes de publicar (SVC-01). R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | NUC-04 | Partida | El mismo fallo queda en stderr y apagar devuelve éxito. Propagarlo hasta el proceso (SVC-02). No se ha simulado la muerte del hilo. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
-| NUC-05 | Partida | AvanzarHasta(10000) por administración deja cambios en 0, 0, 2000, 0 ms. El reloj sí llega a 10000. Corregir el instante de cierre y comprobar plazos por separado. |
-| NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Rechazo aprobado. Verificar compatibilidad de clientes. |
-| NUC-07 | Partida | Canal real de Principal con 1024 encargos y receptor detenido en prueba. El envío siguiente sigue pendiente a 250 ms. Falta medir frecuencia real. No descartar pasos, resincronizar la réplica afectada. |
-| NUC-08 | Partida | Cerrar el receptor de prueba provoca pánico en Principal::encargar. Proteger al emisor. No se demostró qué incidente tumbaría el hilo en producción. |
+| NUC-05 | Partida | AvanzarHasta(10000) por administración deja cambios en 0, 0, 2000, 0 ms. El reloj sí llega a 10000. Corregir el instante de cierre y comprobar plazos por separado. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Rechazo aprobado. Verificar compatibilidad de clientes. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| NUC-07 | Partida | Canal real de Principal con 1024 encargos y receptor detenido en prueba. El envío siguiente sigue pendiente a 250 ms. Falta medir frecuencia real. No descartar pasos, resincronizar la réplica afectada. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
+| NUC-08 | Partida | Cerrar el receptor de prueba provoca pánico en Principal::encargar. Proteger al emisor. No se demostró qué incidente tumbaría el hilo en producción. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
 | NUC-09 | En observación | Canal sin límite para foto y crónica. Medir pendientes y memoria con disco lento antes de limitarlo. |
 | NUC-10 | Sin fallo | Comercio_Caravanas.md, cesta importada, indica expresamente que la compra por encargo cuenta al comprar. Cambiar a descarga sería regla nueva, distinta del trueque COM-04/05. |
 | NUC-11 | Sin fallo | Tamaño de Comando. Observación estructural sin efecto probado. |
@@ -442,7 +442,7 @@ Qué debe traer cada PR para pasar esa revisión:
 | NUC-32 | En observación | El empate omite contadores de Eras IV y V. Separar hitos por participar de los que exigen victoria y probarlos. |
 | NUC-33 | En observación | Incorporación automática espera otro aviso. Comprobar si al recuperar liderazgo se genera la señal que necesita. |
 | NUC-34 | En observación | Retención de cuentas de flujo vencidas. Separar memoria retenida del cómputo económico antes de añadir limpieza. |
-| NUC-35 | Partida | Repetir la misma alta por WebSocket devuelve duplicada y misma versión, pero desaparece ej-1. Aprobado devolver las referencias originales sin repetir el alta. |
+| NUC-35 | Partida | Repetir la misma alta por WebSocket devuelve duplicada y misma versión, pero desaparece ej-1. Aprobado devolver las referencias originales sin repetir el alta. R42 · [PR #121](https://github.com/VRhino/BronzeAge/pull/121) en revisión. |
 | NUC-36 | Sin fallo | orders.proto define rechazo si el mundo ya pasó la versión esperada. La prueba confirma que una versión futura es válida. |
 | NUC-37 | Sin fallo | Historial de formatos retirados. Fase 6. |
 | NUC-38 | Sin fallo | Referencias a fases de desarrollo. Fase 6. |
