@@ -2,6 +2,7 @@
 
 use crate::datos::Datos;
 use crate::tipos::{Ambito, Contrato, Objetivo, Orden, Puesto, Situacion, TipoOrden};
+use std::cmp::Reverse;
 
 /// Por qué no vale una orden. Cada variante tiene su rechazo `mercenario.*` en el núcleo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +60,7 @@ fn puede_dar(puesto: Puesto, tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion
     }
 }
 
-/// El puesto de más rango de `puestos` que alcanza a este mercenario y puede dar esta orden (§6.5). Antes mira que el objetivo valga para la orden (§6.1).
+/// El puesto de más rango de `puestos` que alcanza a este mercenario y puede dar esta orden (§6.5); con el mismo rango, el General antes que el Gobernador y, si no, el primero de la lista. Antes mira que el objetivo valga para la orden (§6.1).
 /// `ordenante`: quien da la orden y tiene esos `puestos`.
 pub fn puesto_para_ordenar(c: &Contrato, puestos: &[Puesto], tipo: TipoOrden, objetivo: &Objetivo, s: &Situacion, ordenante: u64) -> Result<Puesto, ErrorOrden> {
     // Ningún cargo alcanza a un integrante de un Séquito, ni siquiera al cedido (Mercenarios_Por_Contrato §3.4): solo le ordena su comandante.
@@ -67,7 +68,7 @@ pub fn puesto_para_ordenar(c: &Contrato, puestos: &[Puesto], tipo: TipoOrden, ob
     if !objetivo_valido(faccion, tipo, objetivo, s) {
         return Err(ErrorOrden::ObjetivoInvalido);
     }
-    puestos.iter().copied().filter(|&p| alcanza(p, c) && puede_dar(p, tipo, objetivo, s, ordenante)).max_by_key(|p| p.rango()).ok_or(ErrorOrden::SinAlcance)
+    puestos.iter().copied().filter(|&p| alcanza(p, c) && puede_dar(p, tipo, objetivo, s, ordenante)).min_by_key(|p| Reverse(p.prioridad())).ok_or(ErrorOrden::SinAlcance)
 }
 
 /// ¿Admite el trabajo del contrato esta orden? (§6.4, tabla TRABAJOS_MERCENARIOS).

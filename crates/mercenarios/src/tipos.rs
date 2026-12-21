@@ -135,6 +135,11 @@ impl Puesto {
             Puesto::MaestroCaravanas(_) => 1,
         }
     }
+
+    /// El orden para elegir entre puestos: el rango y, a igual rango, el General antes que el Gobernador.
+    pub fn prioridad(self) -> (u8, bool) {
+        (self.rango(), matches!(self, Puesto::General(_)))
+    }
 }
 
 /// Una orden de mando con su ciclo (§6.3): quién la dio, con qué puesto, cuándo y hasta cuándo.

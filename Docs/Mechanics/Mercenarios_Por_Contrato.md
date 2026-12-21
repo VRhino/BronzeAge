@@ -81,7 +81,7 @@ Mientras está ofrecido sale en el tablón (§10) y no tiene Facción. Sale del 
 
 ### 3.2 Quién firma qué
 
-El firmante no elige con qué cargo firma: el motor toma el de más rango de los suyos que pueda firmar ese trabajo (Rey > Embajador > General y Gobernador > Maestro de Caravanas). Un cargo local cuenta solo
+El firmante no elige con qué cargo firma: el motor toma el de más rango de los suyos que pueda firmar ese trabajo (Rey > Embajador > General > Gobernador > Maestro de Caravanas; a igual rango de los dos primeros locales, el General, desde el 2026-12-21). Un cargo local cuenta solo
 si el héroe reside en su plaza y es su titular. **Al contratar no se elige objetivo** (2026-12-12): el contrato es de la Facción (temporal y permanente) o del héroe que lo contrata (servicio personal).
 
 | Trabajo | Rey, Embajador | Gobernador | General | Maestro de Caravanas |
@@ -238,7 +238,7 @@ plaza y el Rey y el Embajador; despiden y prorrogan solo esos (§6.5). Si la pla
 
 ### 5.1 La tarifa y el pago
 
-Valor del mercenario = `oroPorNivelHeroe` × su nivel + lo que costaría hoy reclutar en su campamento cada escuadra suya **con la escuadra completa** (precio de
+Valor del mercenario = `oroPorNivelHeroe` × su nivel real (también por encima del 255, desde el 2026-12-21) + lo que costaría hoy reclutar en su campamento cada escuadra suya **con la escuadra completa** (precio de
 `Campamentos_Mercenarios.md` §5.2, sin recargo de reputación ni descuento) + el **precio de catálogo** de su equipo propio (lo que lleva puesto y es suyo, y lo suyo que apartó un préstamo; no lo
 prestado). **Tarifa** = ⌈valor × `tarifaPct` del plazo (o `permanentePct`) × `tarifaPct` del rango × `factorOroPct`⌉, en oro
 entero. La calcula el motor (`Nucleo::tarifa_de`); nadie fija precio. El tablón la muestra para cada plazo y para el permanente con el valor de ese momento.
@@ -335,7 +335,7 @@ Un contrato de plaza lo ordenan **los cargos de esa plaza, el Rey y el Embajador
 | Maestro de Caravanas de P | contratos de P | `guardar` de caravanas de P |
 
 Fuera de su alcance, `mercenario.sin_alcance`. Una orden la sustituye quien tiene **igual o más rango** que el cargo con el que se dio (`mercenario.orden_de_mas_rango`); General y
-Gobernador tienen el mismo rango, así que manda la última. Quien no tiene orden (el de plaza, disponible) no tiene rango que respetar: lo manda cualquier cargo que lo alcance. La inicial del Séquito no lleva rango: la sustituye el comandante. La orden de quien deja el
+Gobernador tienen el mismo rango para sustituir una orden vigente, así que manda la última. Para elegir con qué cargo se firma o se ordena (2026-12-21), con igual rango va primero el General y, si no, el primero de la lista, sea cual sea el orden de entrada. Quien no tiene orden (el de plaza, disponible) no tiene rango que respetar: lo manda cualquier cargo que lo alcance. La inicial del Séquito no lleva rango: la sustituye el comandante. La orden de quien deja el
 cargo sigue vigente con el cargo con el que se dio hasta que acaba. Despedir y prorrogar, como se dijo en §6.2: el Rey, el Embajador y los cargos de la plaza del contrato.
 
 En el servicio personal (§3.4) ordena **solo el comandante**, sin cargo y sin rango (la orden la sustituye él siempre); ningún cargo de la Facción alcanza al mercenario de otro (`mercenario.sin_alcance`). Para `unirse` a su columna, el mercenario puede entrar en el ejército o la convocatoria donde va su comandante.
