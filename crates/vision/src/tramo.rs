@@ -22,7 +22,6 @@ fn suelo(a: i128, b: i128) -> i128 {
 }
 
 /// Milisegundos `[lo, hi]` dentro del tramo `a → b` (`b.en > a.en`) y de `[desde, hasta]` (relativos a `a`) en que la posición cae en el disco de centro `c` y radio `r`, límite incluido.
-/// Exacto: compara cada milisegundo sin redondear la posición (`|e·dt + d·s|² ≤ (r·dt)²`), así que el borde no se corre.
 fn en_disco(a: Vertice, b: Vertice, c: Punto, r: Mil, desde: i128, hasta: i128) -> Option<(i128, i128)> {
     let dt = (b.en - a.en) as i128;
     let (dx, dy) = ((b.p.x - a.p.x) as i128, (b.p.y - a.p.y) as i128);

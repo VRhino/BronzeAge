@@ -1244,7 +1244,6 @@ fn vis_02_volver_a_base_no_explora_la_recta_del_regreso() {
     let (h, _, col) = lejos_de_casa(&mut e);
     let casa = e.plaza();
     let p = e.ejercito(col).posicion_en(e.n.ahora());
-    // Segundo tramo perpendicular a la ida. Una vuelta en línea recta cruzaría terreno nuevo.
     let destino = Punto::new(p.x + casa.y - p.y, p.y - casa.x + p.x);
     e.ok("ana", Comando::MarcharA { ejercito: col, destino });
     let fin = e.ejercito(col).plan.fin().unwrap();
