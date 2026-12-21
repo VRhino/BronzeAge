@@ -175,7 +175,7 @@ impl Camino {
 
     /// Plan de marcha: `salida` es el instante en el primer punto; `velocidad` en milésimas de unidad por segundo.
     pub fn a_plan(&self, salida: Instante, velocidad: Mil, generacion: u32) -> Plan {
-        a_plan(self, salida, velocidad, generacion)
+        a_plan_por_minuto(&self.puntos, &self.costes, self.espaciado, salida, velocidad.max(1).saturating_mul(60), generacion)
     }
 
     /// El camino hasta donde entra por primera vez en el disco de `centro` y `radio` (el contorno de un lugar del mapa: Tamaños y distancias del
@@ -187,11 +187,11 @@ impl Camino {
         if dentro(origen) {
             return Camino { puntos: vec![origen], costes: vec![], nodos: vec![], espaciado: self.espaciado };
         }
-        let en_tramo = |a: Punto, b: Punto, f: i64| Punto::new(a.x + ((b.x - a.x) as i128 * f as i128 / 1_000_000) as i64, a.y + ((b.y - a.y) as i128 * f as i128 / 1_000_000) as i64);
+        let en_tramo = |a: Punto, b: Punto, f: i64| Punto::new(a.x + ((b.x - a.x) as i128 * f as i128 / UNO as i128) as i64, a.y + ((b.y - a.y) as i128 * f as i128 / UNO as i128) as i64);
         let mas_cerca = |a: Punto, b: Punto| {
             let largo2 = b.dist2(a).max(1);
-            let f = ((centro.x - a.x) as i128 * (b.x - a.x) as i128 + (centro.y - a.y) as i128 * (b.y - a.y) as i128) * 1_000_000 / largo2;
-            Some(f.clamp(0, 1_000_000) as i64).filter(|&f| dentro(en_tramo(a, b, f)))
+            let f = ((centro.x - a.x) as i128 * (b.x - a.x) as i128 + (centro.y - a.y) as i128 * (b.y - a.y) as i128) * UNO as i128 / largo2;
+            Some(f.clamp(0, UNO as i128) as i64).filter(|&f| dentro(en_tramo(a, b, f)))
         };
         let Some((k, cerca)) = (0..self.puntos.len().saturating_sub(1)).find_map(|k| Some((k, mas_cerca(self.puntos[k], self.puntos[k + 1])?))) else { return self };
         let (a, b) = (self.puntos[k], self.puntos[k + 1]);
@@ -203,7 +203,7 @@ impl Camino {
             if dentro(en(m)) { entra = m } else { fuera = m }
         }
         let corte = en(entra);
-        let coste = (self.costes.get(k).copied().unwrap_or(0) as i128 * entra as i128 / 1_000_000) as i64;
+        let coste = (self.costes.get(k).copied().unwrap_or(0) as i128 * entra as i128 / UNO as i128) as i64;
         self.puntos.truncate(k + 1);
         self.costes.truncate(k);
         if corte != a {
@@ -213,23 +213,6 @@ impl Camino {
         self.nodos.truncate(k);
         self
     }
-}
-
-/// Convierte un camino en plan. El instante de cada vértice es `salida + redondeo(coste_acumulado × espaciado / velocidad)`
-/// (ms; mitad hacia arriba): el redondeo es sobre el acumulado, así que no se acumula error y los instantes son monótonos.
-/// `velocidad <= 0` se trata como 1 (nunca divide por cero).
-pub fn a_plan(camino: &Camino, salida: Instante, velocidad: Mil, generacion: u32) -> Plan {
-    let v = velocidad.max(1) as i128;
-    let mut acum: i128 = 0;
-    let mut vertices = Vec::with_capacity(camino.puntos.len());
-    for (i, &p) in camino.puntos.iter().enumerate() {
-        if i > 0 {
-            acum += camino.costes[i - 1] as i128;
-        }
-        let ms = (acum * camino.espaciado as i128 + v / 2) / v;
-        vertices.push(Vertice { p, en: salida + ms as Instante });
-    }
-    Plan::nuevo(generacion, vertices)
 }
 
 /// Plan sobre una polilínea con el coste de cada tramo dado (`costes[i]` es el de `puntos[i] → puntos[i+1]`, en milésimas de
@@ -577,20 +560,12 @@ impl Rutas {
     fn enganches(&self, p: Punto, bloqueado: &dyn Fn(u32) -> bool) -> Vec<(u32, i64)> {
         let mut radio = 2 * self.espaciado;
         for _ in 0..5 {
-            let (cx0, cx1) = (((p.x - radio - self.min.x).div_euclid(self.lado)).max(0), ((p.x + radio - self.min.x).div_euclid(self.lado)).min(self.cols - 1));
-            let (cy0, cy1) = (((p.y - radio - self.min.y).div_euclid(self.lado)).max(0), ((p.y + radio - self.min.y).div_euclid(self.lado)).min(self.filas - 1));
             let mut cerca: Vec<(i128, u32)> = Vec::new();
-            for cy in cy0..=cy1 {
-                for cx in cx0..=cx1 {
-                    let c = (cy * self.cols + cx) as usize;
-                    for &i in &self.celda_nodos[self.celda_inicio[c] as usize..self.celda_inicio[c + 1] as usize] {
-                        let d2 = p.dist2(self.pos[i as usize]);
-                        if d2 <= (radio as i128).pow(2) && !bloqueado(i) {
-                            cerca.push((d2, i));
-                        }
-                    }
+            self.para_nodos_a(p, radio, |i| {
+                if !bloqueado(i) {
+                    cerca.push((p.dist2(self.pos[i as usize]), i));
                 }
-            }
+            });
             cerca.sort_unstable();
             let libres: Vec<(u32, i64)> = cerca
                 .into_iter()
@@ -715,13 +690,12 @@ impl Rutas {
         // Sin conjunto cerrado (la heurística en punto fijo puede perder consistencia por un redondeo): se descartan las
         // entradas con g peor que el conocido.
         let mut final_desde: Option<u32> = None;
-        while let Some(Reverse((f, _, u, meta))) = e.cola.pop() {
+        while let Some(Reverse((f, hu, u, meta))) = e.cola.pop() {
             if meta {
                 final_desde = Some(u);
                 break;
             }
             let gu = e.g[u as usize];
-            let hu = self.h(self.pos[u as usize], destino, fh);
             if f > gu + hu {
                 continue; // entrada vieja
             }
