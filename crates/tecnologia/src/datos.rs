@@ -62,6 +62,12 @@ fn parte(id: &str, l: &Value) -> Parte {
     }
 }
 
+/// Dónde empieza la entrada `k`: una clave entre comillas que abre línea, con la sangría que tenga.
+fn posicion_de(texto: &str, k: &str) -> Option<usize> {
+    let clave = format!("\"{k}\":");
+    texto.match_indices(&clave).map(|(i, _)| i).find(|&i| texto[..i].rsplit('\n').next().is_some_and(|l| l.trim().is_empty()))
+}
+
 /// Las entradas de un bloque-objeto en el orden en que aparecen en el documento.
 fn en_orden_del_documento(nombre: &str) -> Vec<(String, Value)> {
     let desde = TECNOLOGIA_AEDAS.find(&format!("<!-- parametros:{nombre} -->")).expect("bloque");
@@ -70,7 +76,7 @@ fn en_orden_del_documento(nombre: &str) -> Vec<(String, Value)> {
         .as_object()
         .unwrap_or_else(|| panic!("{nombre} es un objeto"))
         .iter()
-        .map(|(k, x)| (texto.find(&format!("\n  \"{k}\":")).unwrap_or_else(|| panic!("{nombre}: no encuentro «{k}»")), k.clone(), x.clone()))
+        .map(|(k, x)| (posicion_de(texto, k).unwrap_or_else(|| panic!("{nombre}: no encuentro «{k}»")), k.clone(), x.clone()))
         .collect();
     v.sort_by_key(|e| e.0);
     v.into_iter().map(|(_, k, x)| (k, x)).collect()
@@ -475,6 +481,15 @@ mod pruebas {
     //! El catálogo contra los invariantes de TA §12 y los casos de catálogo de `typescript-final:src/engine/__tests__/tecnologia.test.ts` y
     //! `aedasResidentes.test.ts` («catálogo de épicas»).
     use super::*;
+
+    #[test]
+    fn la_sangria_de_una_entrada_no_cambia_su_posicion() {
+        let doc = "<!-- parametros:T -->\n{\n  \"a\": {},\n    \"b\": {\n\t\"c\": 1 }\n}";
+        let (a, b) = (posicion_de(doc, "a").unwrap(), posicion_de(doc, "b").unwrap());
+        assert!(a < b);
+        assert_eq!(posicion_de(doc, "d"), None);
+        assert_eq!(posicion_de("\"x\": 1 \"y\": 2", "y"), None);
+    }
 
     #[test]
     fn las_cifras_son_las_del_documento() {
