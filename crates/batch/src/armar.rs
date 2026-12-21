@@ -16,17 +16,23 @@ pub(crate) fn r3(v: f64) -> f64 {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn metrica(id: &str, nombre: &str, unidad: &str, rango: (Option<f64>, Option<f64>), medido: Option<f64>, origen: &str, nota: &str) -> Metrica {
-    Metrica {
+    let mut m = Metrica {
         id: id.into(),
         nombre: nombre.into(),
         unidad: unidad.into(),
         esperado_min: rango.0,
         esperado_max: rango.1,
-        medido: medido.filter(|v| v.is_finite()).map(r3),
+        medido: medido.filter(|v| v.is_finite()),
         origen: origen.into(),
         nota: Some(nota.into()),
         margen_ambar: None,
+    };
+    let exacto = informe::semaforo(&m);
+    m.medido = m.medido.map(r3);
+    if informe::semaforo(&m) != exacto {
+        m.medido = medido;
     }
+    m
 }
 
 pub(crate) const INFO: (Option<f64>, Option<f64>) = (None, None);
@@ -373,4 +379,11 @@ fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
             causa: Some(Causa::Codigo),
         })
         .collect()
+}
+
+#[test]
+fn bch_12_el_redondeo_no_vuelve_verde_un_exceso() {
+    let color = |v| informe::semaforo(&metrica("control", "Control", "s", (None, Some(1.0)), Some(v), "", ""));
+    assert_eq!(color(1.0), Semaforo::Verde);
+    assert_eq!(color(1.0004), Semaforo::Ambar);
 }

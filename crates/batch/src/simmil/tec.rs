@@ -930,6 +930,7 @@ impl Sim<'_> {
         self.militares.foto += (antes != despues) as u64;
         self.foto = Some((antes, despues));
         self.visto = n.version();
+        self.eventos_previos += self.n.metricas().eventos;
         self.n = n;
     }
 }

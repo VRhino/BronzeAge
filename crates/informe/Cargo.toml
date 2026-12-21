@@ -1,6 +1,6 @@
 [package]
 name = "informe"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Informe de batch de un sistema (fase 6): métricas con semáforo, gráficos y decisiones, de JSON a una página HTML autónoma"
 

@@ -144,9 +144,11 @@ fn resumen(i: &Informe) -> String {
             cuenta(s)
         );
     }
-    let otras = cuenta(Semaforo::Informativa) + cuenta(Semaforo::SinDato);
-    if otras > 0 {
-        let _ = write!(o, "<span class=\"chip gris\">● {otras} informativas o sin dato</span>");
+    for (s, nombre) in [(Semaforo::Informativa, "informativas"), (Semaforo::SinDato, "sin dato")] {
+        let n = cuenta(s);
+        if n > 0 {
+            let _ = write!(o, "<span class=\"chip gris\">● {n} {nombre}</span>");
+        }
     }
     o.push_str("</div>");
     if !i.resumen.is_empty() {
