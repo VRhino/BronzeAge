@@ -16,7 +16,6 @@ pub const BANDERA_AEDAS: u32 = u32::MAX - 1;
 /// (`Estado::contactos_vision`, en la foto): tras un reinicio la primera muestra lo ve todo como recién entrado, y solo emite lo que no estaba.
 #[derive(Clone)]
 pub struct GeneradorVision {
-    vision: Vision,
     previa: Muestra,
     /// Diagnóstico: muestreos hechos y entradas/salidas de vista acumuladas.
     pub muestreos: u64,
@@ -27,7 +26,6 @@ pub struct GeneradorVision {
 impl GeneradorVision {
     pub fn nuevo() -> Self {
         Self {
-            vision: Vision::new(),
             previa: Muestra::default(),
             muestreos: 0,
             entradas: 0,
@@ -68,6 +66,8 @@ impl GeneradorDeEventos for GeneradorVision {
         for a in estado.asentamientos.values() {
             ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| Observador::fijo(a.faccion, v.posicion, estado.reglas.economia.militar.vision.avanzada)));
         }
+        ojos.extend(estado.asentamientos.values().map(|a| Observador::fijo(a.faccion, a.posicion, a.radio)));
+        ojos.extend(estado.memoria.miradas.iter().filter(|m| m.activa(t)).map(|m| Observador::fijo(m.faccion, m.centro, m.radio)));
         // Las caravanas en el mapa se ven como móviles de la Facción de su plaza de origen; una «grande» en tránsito llama la atención a 60.
         let reglas = &estado.reglas.economia.comercio.flota;
         for c in estado.comercio.flota.iter().filter(|c| matches!(c.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando)) {
@@ -83,7 +83,8 @@ impl GeneradorDeEventos for GeneradorVision {
             let donde = a.plan.as_ref().map_or(Donde::Fijo(a.posicion), Donde::Plan);
             moviles.push(Movil::new(crate::estado::entidad_aeda(a.id), BANDERA_AEDAS, donde));
         }
-        let muestra = self.vision.muestrear(t, &ojos, &moviles);
+        let alianzas = estado.politica.relaciones.activas().filter(|r| r.tipo != politica::relaciones::TipoRelacion::Guerra).map(|r| (r.a, r.b));
+        let muestra = Vision::con_alianzas(alianzas).muestrear(t, &ojos, &moviles);
         let cambios = vision::diff(&self.previa, &muestra);
         self.muestreos += 1;
         let mut nuevos = Vec::new();

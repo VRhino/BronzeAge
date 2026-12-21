@@ -1425,7 +1425,6 @@ fn una_avanzada_operativa_ve_a_24_en_los_limites_y_una_destruida_ya_no_ve() {
     let m = con_mundo!();
     let ajustes = Ajustes { muestreo_ms: 250, ..Ajustes::default() };
     let mut e = montar_con(Nucleo::nuevo(Arranque { ajustes, ..arranque(m, 7) }), m, 2);
-    e.n.agregar_generador(Box::new(GeneradorVision::nuevo()));
     let (plaza, pos) = (e.plaza, e.sitio());
     let (av, col, heroe) = e.atalaya();
     // La columna que la levantó vuelve a la plaza y entra: a partir de aquí los únicos ojos de la Facción 1 son la avanzada y dos columnas en el centro de la plaza
@@ -1434,13 +1433,16 @@ fn una_avanzada_operativa_ve_a_24_en_los_limites_y_una_destruida_ya_no_ve() {
     e.ok("ana", Comando::MarcharA { ejercito: col, destino: centro });
     e.avanzar(2 * MIN);
     e.ok("admin", Comando::Guarnecer { asentamiento: plaza, heroe });
-    let ve = |e: &Esc, otra: u32| hechos(&e.n, "vision.contacto").iter().any(|h| dato(h, "faccionQueVe") == 1 && dato(h, "faccionVista") == otra as i64);
+    let _ciega = plaza_ciega(m, &mut e);
+    e.n.agregar_generador(Box::new(GeneradorVision::nuevo()));
+    let desde = e.n.version();
+    let ve = |e: &Esc, otra: u32| e.n.cambios_desde(desde).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "vision.contacto" && x.dato("faccionQueVe") == Some(1) && x.dato("faccionVista") == Some(otra as i64));
     // Fuera de las 24 u (25) no se ve; en el límite exacto (24) sí, porque ver es «distancia ≤ radio»; y dentro, también.
     e.columna("c3", 3, Punto::new(pos.x + 25_000, pos.y));
     e.columna("c4", 4, Punto::new(pos.x + 24_000, pos.y));
     e.columna("c2", 2, Punto::new(pos.x + 22_000, pos.y));
     e.avanzar(MIN);
-    assert!((ve(&e, 2), ve(&e, 3), ve(&e, 4)) == (true, false, true), "{:?}", hechos(&e.n, "vision.contacto"));
+    assert!((ve(&e, 2), ve(&e, 3), ve(&e, 4)) == (true, false, true), "{:?}", e.n.cambios_desde(desde).unwrap().flat_map(|c| c.eventos.iter()).filter(|x| x.codigo == "vision.contacto").count());
     // Destruida (a mano), ya no ve: una Facción nueva a 22 u de ella (y a algo más de 30 del centro de la plaza) pasa inadvertida.
     e.ok("ana", Comando::DestruirAvanzada { heroe, avanzada: av });
     e.columna("c5", 5, Punto::new(pos.x + 22_000, pos.y + 1_000));
@@ -2460,16 +2462,25 @@ fn la_guarnicion_cedida_de_una_avanzada_en_una_batalla_de_unity_avisa_a_su_dueno
 /// Pone o quita la ocupación de la avanzada `av` de `e`, pasando por la foto (como `comun::mercenarios::retocado`, pero con los `ajustes` que pida la prueba): nadie crea
 /// incidentes todavía. El directorio temporal ha de vivir lo que viva el núcleo.
 fn ocupar(m: &M, e: &mut Esc, av: u64, ocupada: bool, ajustes: Ajustes) -> tempfile::TempDir {
-    use persistencia::{Almacen, Config, Foto, Sincronia};
     let incidente = ocupada.then_some(asentamiento::orden::Incidente::Ocupacion { desde: e.n.ahora(), gravedad: 2, nivel_plaza: 2 });
+    refoto(m, e, ajustes, |estado| estado.asentamientos.values_mut().flat_map(|a| a.economia.avanzadas.iter_mut()).filter(|v| v.id == av).for_each(|v| v.incidente = incidente))
+}
+
+fn refoto(m: &M, e: &mut Esc, ajustes: Ajustes, retocar: impl FnOnce(&mut nucleo::Estado)) -> tempfile::TempDir {
+    use persistencia::{Almacen, Config, Foto, Sincronia};
     let reglas = e.n.estado().reglas.clone();
     let mut estado = nucleo::Estado::deserializar(&e.n.estado().serializar(), &reglas, e.n.mundo_hash()).expect("la foto del estado se lee");
-    estado.asentamientos.values_mut().flat_map(|a| a.economia.avanzadas.iter_mut()).filter(|v| v.id == av).for_each(|v| v.incidente = incidente);
+    retocar(&mut estado);
     let dir = tempfile::tempdir().expect("directorio temporal");
     let config = Config { sincronia: Sincronia::Nunca, ..Config::default() };
     Almacen::abrir(dir.path(), config).expect("almacén nuevo").fotos().guardar(&Foto::nueva(0, e.n.ahora(), estado.serializar())).expect("foto escrita");
     e.n = Nucleo::con_persistencia(Arranque { reglas, ajustes, ..arranque(m, e.n.estado().semilla) }, dir.path(), config).expect("el núcleo se recupera de la foto");
     dir
+}
+
+fn plaza_ciega(m: &M, e: &mut Esc) -> tempfile::TempDir {
+    let plaza = e.plaza;
+    refoto(m, e, Ajustes { muestreo_ms: 250, ..Ajustes::default() }, |estado| estado.asentamientos.get_mut(&plaza).expect("la plaza").radio = 15_000)
 }
 
 #[test]
@@ -2512,6 +2523,7 @@ fn una_atalaya_ocupada_no_ve() {
     e.ok("ana", Comando::MarcharA { ejercito: col, destino: centro });
     e.avanzar(2 * MIN);
     e.ok("admin", Comando::Guarnecer { asentamiento: plaza, heroe });
+    let _ciega = plaza_ciega(m, &mut e);
     let _dir = ocupar(m, &mut e, av, true, Ajustes { muestreo_ms: 250, ..Ajustes::default() });
     e.n.agregar_generador(Box::new(GeneradorVision::nuevo()));
     let desde = e.n.version();

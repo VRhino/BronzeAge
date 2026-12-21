@@ -6,7 +6,7 @@
 //! de celdas. Van a un índice solo espacial (`fijos`) y se cruzan con el índice espacial de todos los demás (`espacial`): así caben en la misma
 //! rejilla las columnas acampadas y lo que nunca se mueve (las plazas, apuntadas con [`crate::plan_quieto`]).
 
-use crate::{intervalo_de_acercamiento, Tramo};
+use crate::{intervalo_de_acercamiento, Tramo, HORIZONTE_MS};
 use base::{Instante, Mil, Plan, Punto};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -251,8 +251,11 @@ fn sacar<K: std::hash::Hash + Eq>(mapa: &mut Mapa<K, Vec<u64>>, claves: &[K], en
     }
 }
 
-/// Tramos del plan sin los saltos (rige el último vértice de cada instante); un plan de un solo vértice no tiene tramos (para estar quieto, un tramo quieto hasta el horizonte).
+/// Tramos del plan sin los saltos (rige el último vértice de cada instante); un plan de un solo vértice es quieto hasta otro plan (hasta el horizonte).
 fn tramos_de(plan: &Plan) -> Vec<Tramo> {
+    if let [v] = plan.vertices.as_slice() {
+        return vec![Tramo::quieto(v.p, v.en, v.en + HORIZONTE_MS)];
+    }
     let mut tramos: Vec<Tramo> = Tramo::del_plan(plan).filter(|t| !t.degenerado()).collect();
     if let [.., a, b] = plan.vertices.as_slice() {
         if a.en == b.en && a.p != b.p {

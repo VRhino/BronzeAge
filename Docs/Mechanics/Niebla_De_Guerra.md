@@ -96,6 +96,8 @@ Una celda cuenta como vista cuando lo está **su centro** (la niebla se retira u
 
 > **En el servidor desde el 2026-11-29** (revisión del motor, hallazgo 7, decisión del autor). Hasta entonces `GeneradorVision` solo corría en las pruebas y en la demo: el servidor no muestreaba nunca y ninguna Facción recibía `vision.contacto`. Ahora el servicio muestrea cada **250 ms de mundo** (`Ajustes::muestreo_ms`) con la visión registrada **antes** de repetir el registro al arrancar (`Nucleo::con_persistencia_y`), así que la repetición muestrea en los mismos instantes que el proceso vivo y deja la misma versión. Los pares `(Facción que ve, Facción vista)` que ya tuvieron su primer contacto están en el estado (`Estado::contactos_vision`, foto `BAN71`): un reinicio, tras una caída o tras una parada limpia, no repite ningún contacto. `vision.contacto` no entra en la crónica pública. Prueba: `crates/nucleo/tests/espacial.rs` (`un_reinicio_no_repite_los_primeros_contactos_y_deja_la_misma_version`).
 
+> **Implementado en Rust (2026-12-21, fase 5 tanda 2, VIS-01).** El primer contacto lo da **toda la visión de la Facción**, no solo sus columnas: `GeneradorVision` suma como ojos las plazas (con su radio de zona), las avanzadas operativas y las Miradas activas de cada Facción, y comparte los ojos de los aliados (alianza o vasallaje, en cualquier dirección). Una Mirada caducada no registra contactos nuevos. La visión personal de grupo (`Grupos_Y_Chat` §4) no cuenta: no registra contactos para la Facción. Sigue habiendo un solo aviso por par dirigido de Facciones (`faccionQueVe`, `faccionVista`). Pruebas: `crates/nucleo/tests/taberna.rs` y `grupos.rs` (`vis_01_*`).
+
 ## 3. Los ojos
 
 | Ojo | Alcance | Notas |

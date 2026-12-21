@@ -958,7 +958,7 @@ fn p3_una_columna_dentro_de_un_lugar_ni_ve_ni_se_ve_en_el_muestreo() {
     let (_, _zed) = enemigo(&mut e, Punto::new(pos.x + 1_000, pos.y));
     e.avanzar(60_000);
     assert!(!contacto(&e, 2, 1), "la columna de dentro no se ve");
-    assert!(!contacto(&e, 1, 2), "ni ve");
+    assert!(contacto(&e, 1, 2), "la plaza sí ve (VIS-01), aunque la columna de dentro no cuente");
     // Otra columna de la Facción a la puerta, en el mapa: se ven.
     let beto = residente(&mut e, "beto", 1, a);
     movilizar(&mut e, "beto", beto, a);
