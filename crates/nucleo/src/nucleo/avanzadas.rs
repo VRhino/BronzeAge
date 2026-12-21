@@ -450,7 +450,7 @@ impl Nucleo {
                 if cap - llevaba < base::UNIDAD {
                     return Err(rechazo(rechazos::COLUMNA_VIVERES_LLENOS, "los víveres ya están llenos".into()));
                 }
-                if av.almacen.cantidad(Recurso::Trigo) == 0 {
+                if av.almacen.cantidad(Recurso::Trigo) < base::UNIDAD {
                     return Err(rechazo(rechazos::REPOSTAR_SIN_EXISTENCIAS, "el almacén de la avanzada no tiene trigo".into()));
                 }
                 let de_sobra = av.almacen.cantidad(Recurso::Trigo);

@@ -477,3 +477,5 @@ fn alijo_con_un_recurso_desconocido_o_vacio() {
         assert!(cargar_con(|a| a.alijos[0].recurso = r.into()).is_ok(), "{r}");
     }
 }
+
+#[path = "carga/auditoria.rs"] mod auditoria;

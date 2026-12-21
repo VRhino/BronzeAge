@@ -768,3 +768,17 @@ fn quien_esta_dentro_de_una_plaza_que_ya_no_le_admite_al_acabar_su_contrato_sale
     assert_ne!(h.heroe.presencia.ubicacion, Ubicacion::Asentamiento(plaza as u32));
     mc::espera_a_que_se_ofrezca(&mut e.n, bot);
 }
+
+#[test]
+fn pol_01_despedir_a_un_mercenario_conserva_la_embajada_del_rey() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (bot, rey) = (e.bot("bot-1"), e.rey);
+    assert!(e.contratar(rey, bot, Trabajo::Temporal, Some(1)).aceptada());
+    mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: rey });
+    assert_eq!(e.n.faccion(1).unwrap().embajador, Some(rey));
+    assert!(e.despedir(rey, bot).aceptada());
+    libre(&e.n, bot, 1);
+    let f = e.n.faccion(1).unwrap();
+    assert_eq!((f.rey, f.embajador), (Some(rey), Some(rey)));
+}

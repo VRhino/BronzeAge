@@ -612,3 +612,5 @@ fn la_plaza_se_cruza_solo_como_ultimo_recurso_y_no_estorba_si_tiene_dentro_un_ex
     let sale = a.ruta(borde, c(1, 6), &con_plaza(c(6, 6), 12_000, 50, false)).unwrap();
     assert!(!mete(&sale, c(6, 6), 12_000), "{:?}", sale.puntos);
 }
+
+mod auditoria;

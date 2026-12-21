@@ -1416,3 +1416,53 @@ fn en_una_formacion_no_se_deja_la_faccion() {
     assert!(!e.ejercito(ca).columna.es_formacion(), "se deshizo");
     e.ok("beto", Comando::DejarFaccion { heroe: b });
 }
+
+#[test]
+fn rut_10_marchar_no_permite_salir_por_la_ultima_celda() {
+    let m = con_mundo!();
+    let (x, alto) = m.0.tamano();
+    let y = (2000..alto).step_by(4000).find(|&y| m.0.transitable_en(x - 1500, y)).unwrap();
+    for fin in [x - 500, x + 500] {
+        let mut e = escenario(m, 7);
+        let origen = Punto::new(x - 1500, y);
+        let destino = Punto::new(fin, y);
+        let col = e.n.crear_ejercito(e.n.ahora(), "ana", 1, origen, 5_000, 100_000).unwrap();
+        let r = e.ord("ana", Comando::MarcharA { ejercito: col, destino });
+        if r.aceptada() {
+            let llegada = e.ejercito(col).plan.fin().unwrap();
+            e.n.avanzar_hasta(llegada);
+            let final_real = e.ejercito(col).posicion;
+            println!("ancho={x} destino={destino:?} llegada={final_real:?}");
+            assert!(final_real.x < x);
+            assert_eq!(final_real, destino);
+        }
+        assert_eq!(r.aceptada(), fin < x, "{r:?}");
+    }
+}
+
+#[test]
+fn mil_03_repostar_sin_transferir_una_unidad_no_da_exito_ni_notifica() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let plaza = e.a;
+    e.dar(plaza, Trigo, 1_000_000);
+    // Agotar solo la parte disponible con órdenes en el mismo instante.
+    for i in 0..=e.almacen(Trigo) / base::UNIDAD + 1 {
+        let cuenta = format!("repostaje{i}");
+        let id = e.n.crear_ejercito(e.n.ahora(), &cuenta, 1, e.plaza(), 500, 5_000).unwrap();
+        let heroe = e.ejercito(id).columna.lider;
+        let antes = (e.almacen(Trigo), e.viveres(id), hechos(&e.n, "ejercito.reabastecido").len());
+        let respuesta = e.ord(&cuenta, Comando::Repostar { heroe, asentamiento: plaza });
+        let tomado = antes.0 - e.almacen(Trigo);
+        assert_eq!(tomado, e.viveres(id) - antes.1);
+        if tomado == 0 {
+            assert!(i > 0);
+            assert_eq!((respuesta.aceptada(), hechos(&e.n, "ejercito.reabastecido").len()), (false, antes.2), "{respuesta:?}, trigo restante {}", antes.0);
+            assert_eq!(codigo(&respuesta), rechazos::REPOSTAR_SIN_EXISTENCIAS);
+            return;
+        }
+        assert!(respuesta.aceptada() && tomado > 0 && tomado % base::UNIDAD == 0);
+    }
+    panic!("no se agotó el excedente");
+}

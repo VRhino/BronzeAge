@@ -70,6 +70,8 @@ impl Default for OpcionesValidacion {
 #[derive(Debug)]
 pub struct Mundo {
     artefacto: ArtefactoDeMundo,
+    ancho: i64,
+    alto: i64,
     columnas: usize,
     filas: usize,
     altura: Vec<u16>,
@@ -112,12 +114,12 @@ impl Mundo {
 
     // ── Consultas por punto (milésimas). Fuera del mundo: `false` / `None`. ──
 
+    fn dentro(&self, x: i64, y: i64) -> bool {
+        (0..self.ancho).contains(&x) && (0..self.alto).contains(&y)
+    }
+
     fn celda(&self, x: i64, y: i64) -> Option<usize> {
-        if x < 0 || y < 0 {
-            return None;
-        }
-        let (c, f) = ((x / TAMANO_CELDA as i64) as usize, (y / TAMANO_CELDA as i64) as usize);
-        (c < self.columnas && f < self.filas).then_some(f * self.columnas + c)
+        self.dentro(x, y).then(|| (y / TAMANO_CELDA as i64) as usize * self.columnas + (x / TAMANO_CELDA as i64) as usize)
     }
 
     /// Autoridad única de transitabilidad del terreno: la celda. El cauce de los ríos no es transitable, tampoco en los vados
@@ -128,11 +130,11 @@ impl Mundo {
 
     /// ¿Está `(x, y)` a [`RADIO_VADO`] o menos del punto de un vado?
     pub fn en_vado(&self, x: i64, y: i64) -> bool {
-        let t = TAMANO_CELDA as i64;
-        if x < -t || y < -t {
+        if !self.dentro(x, y) {
             return false;
         }
-        let (c, f) = (x.div_euclid(t), y.div_euclid(t));
+        let t = TAMANO_CELDA as i64;
+        let (c, f) = (x / t, y / t);
         (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (c + dx, f + dy))).any(|(c, f)| {
             c >= 0
                 && f >= 0

@@ -358,7 +358,7 @@ impl Facciones {
         if let Some(nuevo) = sucesion {
             f.rey = nuevo;
         }
-        let embajador_vaciado = f.embajador.is_some() && (f.embajador == Some(h) || f.embajador == f.rey);
+        let embajador_vaciado = f.embajador.is_some() && (f.embajador == Some(h) || sucesion.is_some() && f.embajador == f.rey);
         if embajador_vaciado {
             f.embajador = None;
         }
