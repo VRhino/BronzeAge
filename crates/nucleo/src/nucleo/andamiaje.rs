@@ -2,6 +2,7 @@
 //! plaza y colocar un Aeda (un itinerante parado en una plaza o un residente). No son fuentes de juego: como `DarRecursos` o `DarEscuadra`, son andamiaje de escenarios.
 
 use super::*;
+use super::a_mano::exigir_positiva;
 use crate::estado::entidad_aeda;
 use tecnologia::itinerantes::AedaItinerante;
 
@@ -9,7 +10,7 @@ impl Nucleo {
     /// `DarMonedas`, `DarFondoMonedas` y `ColocarAeda`. `Ok(ids)` = cambió algo y creó esos ids (el número del Aeda colocado); los rechazos salen como `Err` sin haber tocado nada.
     pub(super) fn ejecutar_pruebas(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
-        let positiva = |cantidad: i64| if cantidad > 0 { Ok(()) } else { Err(Respuesta::rechazo(rechazos::CANTIDAD_NO_POSITIVA, "la cantidad tiene que ser positiva", v)) };
+        let positiva = |cantidad: i64| exigir_positiva(cantidad, "la cantidad tiene que ser positiva", v);
         match p.comando {
             Comando::DarMonedas { heroe, cantidad } => {
                 positiva(cantidad)?;

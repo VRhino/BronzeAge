@@ -112,16 +112,6 @@ pub enum ErrorFaccion {
     Marcado,
 }
 
-/// Lo que cambió al salir un héroe de su Facción.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Salida {
-    pub faccion: FaccionId,
-    /// El Rey después de la salida, si el que se fue era el Rey (`None` si no quedó nadie).
-    pub sucesion: Option<Option<HeroeId>>,
-    /// La embajada quedó vacante (se fue el Embajador, o el heredero del trono lo era).
-    pub embajador_vaciado: bool,
-}
-
 /// Las Facciones de la partida, el índice de ciudadanía y cuándo dejó cada héroe su última Facción (`salidasFaccionPorHeroe`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facciones {
@@ -348,27 +338,27 @@ impl Facciones {
 
     /// `quitarCiudadania` (§3.3) con la **sucesión**: si se va el Rey, el trono pasa al primero sin marca de los que quedan (orden de ingreso); el Embajador se vacía si
     /// era el que se iba o si es el nuevo Rey. No estampa el cooldown (la administración y el traslado lo usan así); la orden de jugador es [`Facciones::dejar`].
-    pub fn quitar(&mut self, h: HeroeId) -> Option<Salida> {
+    pub fn quitar(&mut self, h: HeroeId) -> Option<FaccionId> {
         let id = self.de_heroe.remove(&h)?;
         let f = self.por_id.get_mut(&id).expect("índice coherente");
         f.ciudadanos.retain(|&x| x != h);
         f.marcas.remove(&h);
         // Entrada 48: el trono pasa al primero **sin marca**; si solo quedan marcados, la Facción se queda sin Rey.
-        let sucesion = (f.rey == Some(h)).then(|| f.sin_marca().next());
-        if let Some(nuevo) = sucesion {
+        let era_rey = f.rey == Some(h);
+        if era_rey {
+            let nuevo = f.sin_marca().next();
             f.rey = nuevo;
         }
-        let embajador_vaciado = f.embajador.is_some() && (f.embajador == Some(h) || sucesion.is_some() && f.embajador == f.rey);
-        if embajador_vaciado {
+        if f.embajador == Some(h) || era_rey && f.embajador == f.rey {
             f.embajador = None;
         }
-        Some(Salida { faccion: id, sucesion, embajador_vaciado })
+        Some(id)
     }
 
     /// `dejarFaccion` (§3.3): solo la propia. Q7 (y 5A-4, 2026-10-24): se rechaza **siempre** que vaya en un ejército, aunque sea de un solo héroe, y en una
     /// convocatoria con otros héroes (`en_ejercito`: lo sabe el núcleo). Un marcado no la deja: sale cuando acaba su contrato (entrada 48). Estampa `salidasFaccionPorHeroe` (el cooldown de ingreso). Dejar la residencia, los
     /// cargos locales y la guarnición, y pasar al campamento más cercano (decisión 10), es del núcleo.
-    pub fn dejar(&mut self, h: HeroeId, ahora: Instante, en_ejercito: bool) -> Result<Salida, ErrorFaccion> {
+    pub fn dejar(&mut self, h: HeroeId, ahora: Instante, en_ejercito: bool) -> Result<FaccionId, ErrorFaccion> {
         if !self.de_heroe.contains_key(&h) {
             return Err(ErrorFaccion::NoPertenece);
         }
@@ -378,9 +368,9 @@ impl Facciones {
         if en_ejercito {
             return Err(ErrorFaccion::EnEjercito);
         }
-        let salida = self.quitar(h).expect("es ciudadano");
+        let faccion = self.quitar(h).expect("es ciudadano");
         self.salidas.insert(h, ahora);
-        Ok(salida)
+        Ok(faccion)
     }
 
     /// `asignarRey` (§3.4): el designado ha de ser ciudadano y sin marca. Con Rey, es un traspaso: el antiguo sigue de ciudadano y el Embajador no se toca. Quién puede
@@ -531,11 +521,10 @@ pub(crate) mod pruebas {
         con_faccion(&mut fs, 1, "Micenas", 10, &[]);
         fs.otorgar_marcado(1, 20, Marca::Temporal).unwrap();
         fs.otorgar(1, 11).unwrap();
-        let s = fs.dejar(10, 0, false).unwrap();
-        assert_eq!(s.sucesion, Some(Some(11)), "el marcado entró antes, pero no hereda");
-        let s = fs.dejar(11, 0, false).unwrap();
-        assert_eq!(s.sucesion, Some(None), "solo queda el marcado: sin Rey");
-        assert_eq!(fs.get(1).unwrap().rey, None);
+        fs.dejar(10, 0, false).unwrap();
+        assert_eq!(fs.get(1).unwrap().rey, Some(11), "el marcado entró antes, pero no hereda");
+        fs.dejar(11, 0, false).unwrap();
+        assert_eq!(fs.get(1).unwrap().rey, None, "solo queda el marcado: sin Rey");
     }
 
     #[test]
@@ -692,14 +681,14 @@ pub(crate) mod pruebas {
         con_faccion(&mut fs, 1, "Micenas", 10, &[11, 12]);
         fs.asignar_embajador(1, 11).unwrap();
         // Se va el Rey: hereda el primero de los que quedan (11), que era el Embajador: la embajada queda vacante.
-        let s = fs.dejar(10, 0, false).unwrap();
-        assert_eq!(s, Salida { faccion: 1, sucesion: Some(Some(11)), embajador_vaciado: true });
+        assert_eq!(fs.dejar(10, 0, false), Ok(1));
         let f = fs.get(1).unwrap();
         assert_eq!((f.rey, f.embajador, f.ciudadanos.clone()), (Some(11), None, vec![11, 12]));
         // Se va un ciudadano cualquiera: nada de trono.
-        assert_eq!(fs.dejar(12, 0, false).unwrap().sucesion, None);
+        fs.dejar(12, 0, false).unwrap();
+        assert_eq!(fs.get(1).unwrap().rey, Some(11));
         // Se va el último: sin Rey.
-        assert_eq!(fs.dejar(11, 0, false).unwrap().sucesion, Some(None));
+        fs.dejar(11, 0, false).unwrap();
         assert_eq!(fs.get(1).unwrap().rey, None);
         assert_eq!(fs.dejar(11, 0, false), Err(ErrorFaccion::NoPertenece));
     }
@@ -709,8 +698,8 @@ pub(crate) mod pruebas {
         let mut fs = Facciones::default();
         con_faccion(&mut fs, 1, "Micenas", 10, &[11, 12]);
         fs.asignar_embajador(1, 12).unwrap();
-        assert!(fs.dejar(12, 0, false).unwrap().embajador_vaciado);
-        assert_eq!(fs.get(1).unwrap().rey, Some(10));
+        fs.dejar(12, 0, false).unwrap();
+        assert_eq!((fs.get(1).unwrap().rey, fs.get(1).unwrap().embajador), (Some(10), None));
     }
 
     #[test]

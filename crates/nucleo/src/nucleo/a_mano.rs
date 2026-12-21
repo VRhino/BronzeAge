@@ -34,6 +34,13 @@ pub(super) fn quitar(carga: &mut Mercancia, r: Recurso, n: Mil) {
     }
 }
 
+pub(super) fn exigir_positiva(n: Mil, texto: &str, version: u64) -> Result<(), Respuesta> {
+    if n > 0 {
+        return Ok(());
+    }
+    Err(Respuesta::rechazo(rechazos::CANTIDAD_NO_POSITIVA, texto, version))
+}
+
 impl Nucleo {
     pub(super) fn ejecutar_a_mano(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
@@ -83,8 +90,8 @@ impl Nucleo {
         };
         let lleva = de(carga, recurso);
         let n = cantidad.unwrap_or(lleva);
-        if cantidad.is_some() && n <= 0 {
-            return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "la cantidad debe ser positiva"));
+        if cantidad.is_some() {
+            exigir_positiva(n, "la cantidad debe ser positiva", v)?;
         }
         if lleva <= 0 || n > lleva {
             return Err(rechazo(rechazos::CARRO_NO_LLEVA, "no hay suficiente cantidad de ese recurso a bordo"));
@@ -132,9 +139,7 @@ impl Nucleo {
             (Some(c), self.capacidad_de_carga(c).unwrap_or(0))
         };
         let pedido = entero(cantidad);
-        if pedido <= 0 {
-            return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que mover al menos una unidad".into()));
-        }
+        exigir_positiva(pedido, "hay que mover al menos una unidad", v)?;
         let carga = columna.map_or(&hn.carro, |c| &self.estado.ejercitos[&c].columna.carga);
         let movido = if guarda {
             let lleva = de(carga, recurso);
@@ -240,9 +245,7 @@ impl Nucleo {
         }
         let (columna, capacidad) = self.carro_dentro(heroe, Residencia::Asentamiento(plaza as u32))?;
         let pedido = entero(cantidad);
-        if pedido <= 0 {
-            return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que mover al menos una unidad".into()));
-        }
+        exigir_positiva(pedido, "hay que mover al menos una unidad", v)?;
         let carga = columna.map_or(&self.heroe(heroe).expect("existe").carro, |c| &self.estado.ejercitos[&c].columna.carga);
         let (lleva, libre_carro) = (de(carga, recurso), (capacidad - total(carga)).max(0));
         let movido = if saca {
@@ -344,9 +347,7 @@ impl Nucleo {
             return Err(rechazo(rechazos::CARAVANA_NO_ESTA_ADJUNTA, "la caravana no va con esta columna".into()));
         }
         let pedido = entero(cantidad);
-        if pedido <= 0 {
-            return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que cargar al menos una unidad".into()));
-        }
+        exigir_positiva(pedido, "hay que cargar al menos una unidad", v)?;
         let (aqui, faccion) = (e.posicion_en(t), e.columna.faccion);
         let a = self.plaza_o_rechazo(plaza)?;
         self.rechazar_si_tomada(p, plaza)?;

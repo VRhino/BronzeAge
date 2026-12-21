@@ -326,11 +326,11 @@ impl Nucleo {
                 if self.estado.politica.facciones.faccion_de(*heroe).is_some() && !en_ejercito {
                     self.sin_batalla_en_su_plaza(*heroe)?;
                 }
-                let salida = self.estado.politica.facciones.dejar(*heroe, t, en_ejercito).map_err(de_faccion)?;
-                self.tras_cambiar_de_faccion(t, *heroe, Some(salida.faccion));
+                let dejada = self.estado.politica.facciones.dejar(*heroe, t, en_ejercito).map_err(de_faccion)?;
+                self.tras_cambiar_de_faccion(t, *heroe, Some(dejada));
                 // Sin ciudadanía no se reside en una plaza: al campamento de mercenarios más cercano a la que deja (§3.3, decisión 10 y 5B-4; en uno de mercenarios, sigue allí). No cuenta
                 // para el cooldown de residencia. Si estaba dentro, sigue de visita si la puerta le admite (5B-1).
-                let mut datos = vec![("faccion", i64::from(salida.faccion)), ("heroe", *heroe as i64)];
+                let mut datos = vec![("faccion", i64::from(dejada)), ("heroe", *heroe as i64)];
                 if let Some(Residencia::Asentamiento(a)) = self.heroe(*heroe).expect("existe").heroe.residencia {
                     let campamento = self.puerta_de(Lugar::Asentamiento(a)).and_then(|p| self.campamento_mas_cercano(p));
                     self.mudar_de_residencia(*heroe, campamento.map(Residencia::Campamento));
@@ -340,7 +340,7 @@ impl Nucleo {
                 // Quien está dentro de un lugar cuya puerta ya no le admite sin la Facción sale expulsado al mapa, solo y con su carro (5B-1).
                 datos.extend(self.echar_si_ya_no_entra(t, *heroe, super::dentro::MOTIVO_PUERTA_CERRADA).map(|c| ("ejercito", c as i64)));
                 self.emitir_propio(t, "faccion.abandonada", vec![], datos);
-                self.disolver_si_vacia(t, salida.faccion);
+                self.disolver_si_vacia(t, dejada);
                 Ok(vec![])
             }
             Comando::AsignarRey { heroe, faccion, designado } => {
