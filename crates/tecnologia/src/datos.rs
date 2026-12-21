@@ -47,8 +47,8 @@ fn recurso(n: &str) -> Recurso {
 fn parte(id: &str, l: &Value) -> Parte {
     let contador = Contador::desde_nombre(&texto(l, "contador")).unwrap_or_else(|| panic!("{id}: contador desconocido"));
     match (l.get("umbral"), l.get("porPlaza")) {
-        (Some(_), None) => Parte { contador, umbral: num(l, "umbral") as u64, por_plaza: false },
-        (None, Some(_)) => Parte { contador, umbral: num(l, "porPlaza") as u64, por_plaza: true },
+        (Some(_), None) => Parte { contador, umbral: entero(num(l, "umbral"), "umbral") as u64, por_plaza: false },
+        (None, Some(_)) => Parte { contador, umbral: entero(num(l, "porPlaza"), "porPlaza") as u64, por_plaza: true },
         _ => panic!("{id}: el logro lleva «umbral» o «porPlaza», uno de los dos"),
     }
 }
@@ -296,7 +296,7 @@ impl Reglas {
     pub fn cargar() -> Self {
         let eras: Vec<(String, Value)> = {
             let mut v = en_orden_del_documento("ERAS");
-            v.sort_by_key(|(_, e)| num(e, "orden") as u32);
+            v.sort_by_key(|(_, e)| entero(num(e, "orden"), "orden") as u32);
             v
         };
         let tarifas = bloque("TARIFA_ADOPCION");
@@ -305,7 +305,7 @@ impl Reglas {
             .map(|(id, e)| Era {
                 tarifa: tarifas[&id].as_object().unwrap_or_else(|| panic!("falta la tarifa de «{id}»")).iter().map(|(r, n)| (recurso(r), mil(n.as_f64().expect("número")))).collect(),
                 nombre: texto(&e, "nombre"),
-                orden: num(&e, "orden") as u32,
+                orden: entero(num(&e, "orden"), "orden") as u32,
                 plazo: (num(&e, "plazoSemanas") * SEMANA as f64).round() as Instante,
                 minimo: (num(&e, "minimoSemanas") * SEMANA as f64).round() as Instante,
                 id,
@@ -332,7 +332,7 @@ impl Reglas {
                         .iter()
                         .map(|c| Capitulo {
                             hecho: HechoEpico::desde_nombre(&texto(c, "hecho")).unwrap_or_else(|| panic!("{id}: hecho desconocido")),
-                            cantidad: num(c, "cantidad") as u32,
+                            cantidad: entero(num(c, "cantidad"), "cantidad") as u32,
                             edificio: c.get("edificio").and_then(Value::as_str).map(edificio),
                         })
                         .collect(),
@@ -355,11 +355,11 @@ impl Reglas {
             eras,
             aedas: ReglasAedas {
                 retraso_conocimiento: minutos(&a, "retrasoConocimientoMinutos"),
-                facciones_por_aeda: num(&a, "itinerantes.faccionesPorAeda") as u32,
-                minimo_itinerantes: num(&a, "itinerantes.minimo") as u32,
+                facciones_por_aeda: entero(num(&a, "itinerantes.faccionesPorAeda"), "itinerantes.faccionesPorAeda") as u32,
+                minimo_itinerantes: entero(num(&a, "itinerantes.minimo"), "itinerantes.minimo") as u32,
                 estancia: minutos(&a, "itinerantes.estanciaMinutos"),
                 velocidad: mil(num(&a, "itinerantes.velocidad")),
-                memoria_visitas: num(&a, "itinerantes.memoriaVisitas") as usize,
+                memoria_visitas: entero(num(&a, "itinerantes.memoriaVisitas"), "itinerantes.memoriaVisitas") as usize,
                 cupo_por_nivel: (0..=nivel_maximo).map(|n| cupo.get(n.to_string()).and_then(Value::as_u64).unwrap_or(0) as u32).collect(),
                 llegada: minutos(&a, "residentes.llegadaMinutos"),
                 umbral_reputacion_baja: (num(&a, "residentes.umbralReputacionBaja") * PUNTO_REPUTACION as f64).round() as i64,
@@ -368,9 +368,9 @@ impl Reglas {
                 bono_nobleza: ppm(num(&a, "residentes.bonoNobleza")),
                 enfriamiento_epica: minutos(&a, "epica.enfriamientoMinutos"),
                 carga_minima_caravana: mil(num(&a, "epica.cargaMinimaCaravana")),
-                claves_recordadas: num(&a, "epica.clavesRecordadas") as usize,
+                claves_recordadas: entero(num(&a, "epica.clavesRecordadas"), "epica.clavesRecordadas") as usize,
                 factor_oro_venta: entero(num(&a, "venta.factorOro"), "venta.factorOro"),
-                orden_era_maximo_venta: num(&a, "venta.ordenEraMaximo") as u32,
+                orden_era_maximo_venta: entero(num(&a, "venta.ordenEraMaximo"), "venta.ordenEraMaximo") as u32,
             },
             campamento: ReglasCampamento {
                 porcentaje_facciones: ppm(num(&me, "tecnologia.porcentajeFacciones")),
