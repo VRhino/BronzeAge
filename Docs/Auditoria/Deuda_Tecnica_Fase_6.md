@@ -72,6 +72,7 @@ LAN-R2 y D-233 mantienen su calendario de diseño. Tampoco se incorporan a limpi
 | DT-21 | **Copia** tras SVC-06 ([#124](https://github.com/VRhino/BronzeAge/pull/124)). La búsqueda del mundo acordado por su hash está escrita seis veces: `batch/src/geo.rs:47`, `nucleo/tests/comun/real.rs`, `nucleo/src/nucleo/tomada.rs:132`, las pruebas de rebeldes y de levantamiento y `servicio/tests/servicio.rs` (`mundo_real`). | Un único lector del acordado para pruebas y batch. Mismas pruebas sobre el mundo real antes y después. |
 | DT-22 | **Resuelta** en [#126](https://github.com/VRhino/BronzeAge/pull/126) (main 2a1e853d, nucleo 0.125.2). En #124 y #125 la bienvenida y la primera publicación podían duplicar el ticket. | Inicializar el seguimiento con la réplica antes de atender conexiones. La prueba con reloj pausado falla sobre 1428dbe3 y cubre la reconexión. |
 | DT-23 | **Coste de retención** en [#127](https://github.com/VRhino/BronzeAge/pull/127). Cuando se supera el cupo, la poda valida y descomprime las fotos. Las dañadas se conservan para revisión manual. | Medir el tiempo de guardado y el espacio usado con fotos grandes y dañadas antes de optimizar. Mantener el número de respaldos válidos. |
+| DT-24 | **SRV-08 y D07** en [#128](https://github.com/VRhino/BronzeAge/pull/128). La selección de referencias depende del nombre de campo y recorre el descriptor para cada mensaje. | Al ampliar el contrato, cubrir cada referencia nueva con una prueba de entrega. Medir el coste en tráfico de fotos y deltas antes de añadir índices. |
 
 ## Comentarios y atajos
 

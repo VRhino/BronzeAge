@@ -1,0 +1,5 @@
+caso;pr;prueba;main_04124da2;rama_windows
+CON-08;#128;niebla::pruebas::con_08_rechaza_el_parcial_sin_base_o_con_un_tramo_fuera_de_la_segunda_mascara;fallo;ok
+CON-08;#128;almacen::con_08_rechazar_la_niebla_conserva_el_ambito_y_sus_hechos;control adicional;ok
+CON-09;#128;niebla::pruebas::con_09_el_parcial_debe_ahorrar_bytes_codificados;fallo;ok
+SRV-08;#128;srv_08_un_texto_libre_no_es_una_referencia_al_heroe;fallo;ok

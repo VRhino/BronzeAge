@@ -20,8 +20,8 @@ CON-04;M;Sincronización depende de hashes;1602;;Sin asignar a F6;;;;
 CON-05;M;Dos sistemas de máscaras;1603;D05;Contrastar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;;
 CON-06;M;Parser Protobuf manual;1604;D05;Contrastar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;;
 CON-07;M;Huellas sin identidad;1605;;Sin asignar a F6;;;;
-CON-08;M;Niebla sin validación;1606;;Sin asignar a F6;;;;
-CON-09;M;Compresión aproximada;1607;;Sin asignar a F6;;;;
+CON-08;M;Niebla sin validación;1606;;En curso;Validar base, dimensiones y tramos de ambas máscaras antes de aplicar la delta;Rechazo sin alterar el ámbito y parada del lote;#128;Pendiente de fusión
+CON-09;M;Compresión aproximada;1607;;En curso;Comparar encoded_len de parcial y completa;Reconstrucción exacta y coste no superior al de la completa;#128;Pendiente de fusión
 CON-10;M;Normalización oculta errores;1608;;Sin asignar a F6;;;;
 CON-11;M;Campos desconocidos ignorados;1609;;Sin asignar a F6;;;;
 CON-12;M;Datos hardcodeados;1610;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
@@ -337,7 +337,7 @@ SRV-04;M;El reemplazo de sesiones depende de un timeout fijo;2038;;Sin asignar a
 SRV-05;M;Cola de entrada del chat sin límite;2039;M03;Medir;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;;
 SRV-06;M;Exploración global de sesiones para operaciones sociales;2040;M03;Medir;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;;
 SRV-07;M;Retención indefinida de estructuras de chat por héroe;2041;M03;Medir;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;;
-SRV-08;M;Identificación de héroes inspeccionando bytes de Protobuf;2042;D07;Contrastar;Revisar límites de módulos, utilidades de prueba, errores y transporte;Contrato HTTP y WebSocket estable, cierre y reintento sin fugas;;
+SRV-08;M;Identificación de héroes inspeccionando bytes de Protobuf;2042;D07;En curso;Recorrer referencias estructuradas del descriptor en vez de buscar texto en los bytes;Aviso sin nombre adjunto y primera referencia real por sesión;#128;Pendiente de fusión
 SRV-09;M;Pérdida silenciosa de actualizaciones de presencia social;2043;;Sin asignar a F6;;;;
 SRV-10;B;Estadísticas contabilizadas antes de confirmar la escritura;2044;M03;Medir;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;;
 SRV-11;B;Código de pruebas expuesto desde la biblioteca principal;2045;D07;Contrastar;Revisar límites de módulos, utilidades de prueba, errores y transporte;Contrato HTTP y WebSocket estable, cierre y reintento sin fugas;;
