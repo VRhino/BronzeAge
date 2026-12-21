@@ -1,0 +1,89 @@
+# Fase 6 · Inventario de deuda técnica
+
+**R43 · 21 de diciembre de 2026.** [Acuerdo](Decisiones.md#r43--deuda-técnica-y-próximas-entregas) · [Plan](Plan_de_Pruebas.md) · [Criba](Criba_de_Casos.md) · [Registro por caso](Resultados/fase6/inventario.csv) · [Plantilla de PR](Revision_de_PR.md)
+
+La fase 5 sigue abierta. Esta es la primera clasificación para fase 6. El corte integrado es [abf881c9](https://github.com/VRhino/BronzeAge/tree/abf881c9), tras la #120. Para incluir la #121 se inspeccionó también [fe98b60d](https://github.com/VRhino/BronzeAge/tree/fe98b60d), todavía en revisión. Las ubicaciones de código de este documento corresponden a ese segundo corte.
+
+## Qué atender primero
+
+1. **Evitar dos implementaciones de la misma regla.** Empezar por las claves de caminos y los lectores de parámetros. En cada caso identificar el dueño de la regla y los consumidores antes de decidir dónde compartirla.
+2. **Revisar el código sin uso y simplificar responsabilidades.** Exigir evidencia de llamadas, exportaciones y consumidores externos antes de eliminar. Las mediciones de carga y copias preceden a cualquier optimización.
+3. **Separar la limpieza de comentarios.** Conservar en el canon las decisiones vigentes y en pruebas los comportamientos delicados. Revisar las excepciones con Víctor.
+4. **Demostrar equivalencia.** Comparar cada tanda con su base inmediata y con el registro de fase 4, teniendo en cuenta las diferencias funcionales aprobadas en fase 5. La validación integral se cierra en fase 7.
+
+## Cobertura y seguimiento
+
+El CSV conserva los 447 identificadores del registro histórico, su gravedad original y su línea en el plan R43. Hay **161 candidatos** en doce grupos. 75 requieren contraste con el código vigente, 59 necesitan medición, 25 revisión editorial y dos dependen del arreglo funcional MUN-02 y RUT-10. Los 246 restantes siguen su criba sin tarea estructural asignada. Otros 40 carecen de ficha (ENC-15 a 22, VIS-04 a 26 y TRA-24 a 32). Recuperar la evidencia antes de atribuirles un problema. La prioridad funcional de la criba prevalece.
+
+Los candidatos de las PR y las coincidencias que siguen son vistas complementarias. Pueden coincidir con una misma fila del CSV. No sumar los recuentos. Las coincidencias de texto no demuestran por sí solas un antipatrón. No hay un censo exhaustivo de código muerto.
+
+| Grupo | Área | Casos | Comprobación para cerrar |
+|---|---|---:|---|
+| D01 | Planes y geometría | 8 | Mismos puntos, tiempos simultáneos, tangencias y fronteras |
+| D02 | Transitabilidad y consultas | 9 | Paridad entre mundo, ruta y orden. Incluir vados y última celda |
+| D03 | Lectura de parámetros | 11 | Mismos datos válidos, huellas y diagnósticos de bloques inválidos |
+| D04 | Economía y estados | 11 | Conservación de recursos, permisos, orden y empates idénticos |
+| D05 | Contratos y órdenes | 17 | Vectores del contrato, rechazos, determinismo y compatibilidad por modo |
+| D06 | Persistencia y recuperación | 6 | Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos |
+| D07 | Sesiones y responsabilidades | 7 | Contrato HTTP y WebSocket estable, cierre y reintento sin fugas |
+| D08 | Código prescindible y pruebas | 8 | Evidencia de consumidores o retirada aislada con cobertura equivalente |
+| M01 | Copias y memoria | 19 | Comparación antes y después, mismo hash, aislamiento y resultados |
+| M02 | Consultas y recorridos | 30 | Mismos candidatos, orden, desempate y coste medido con la misma semilla |
+| M03 | Colas y carga | 10 | Carga reproducible, recuperación sin perder respuestas ni alterar FIFO |
+| E01 | Comentarios y contratos | 25 | Destino documentado, ejemplos comprobados y excepciones acordadas |
+
+Actualizar el CSV por identificador estable. Cada tarea pasa de su estado inicial a «En curso» y luego a «Resuelta», «Conservar» o «Aplazada». Rellenar `pr_seguimiento` y `evidencia_cierre` con enlace, prueba o medición y motivo. Una tarea aplazada mantiene una condición para retomarla. No regenerar el CSV sobre decisiones ya tomadas. Para un hallazgo nuevo sin caso histórico usar el siguiente DT disponible en las tablas de este documento. Mantener su fuente, control, estado y enlace de cierre. Quien prepara la PR actualiza el registro y quien revisa comprueba su evidencia.
+
+## Qué dejaron las PR de fase 5
+
+La columna central recoge trabajo ya realizado. La última recoge el seguimiento propuesto al revisar el código, incluso cuando la revisión de GitHub no dejó comentarios. Ninguna fila reabre automáticamente un fallo funcional.
+
+| ID y origen | Ya resuelto o reutilizado | Pendiente y criterio de cierre |
+|---|---|---|
+| DT-01 · [#115](https://github.com/VRhino/BronzeAge/pull/115) | QA-04 delega el filtrado en libtest. Se eliminaron la rama inalcanzable y cinco simulaciones en 49260c57. | **Verificar** QA-06 y RUT-30. [suite.mjs](https://github.com/VRhino/BronzeAge/blob/fe98b60d/scripts/suite.mjs#L123) detecta omisiones visibles. Localizar retornos silenciosos por artefacto ausente y probar ausencia y presencia antes de retirar la detección. |
+| DT-02 · [#116](https://github.com/VRhino/BronzeAge/pull/116) | Recuperación y apertura coordinadas. Se retiró Almacen::recuperar en ee23c437. | **Medir** PER-06, 09, 10, 19, 21 y 22 en registro y diario. Contar pasadas, bytes y pico al abrir y paginar. Mantener la diferencia entre registro autoritativo y crónica derivada. Probar daño, hueco y solo consulta. |
+| DT-03 · [#117](https://github.com/VRhino/BronzeAge/pull/117) | La validación de archivos precede al recorte. Existe un lector genérico [leer_lineas](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/acceso/src/lib.rs#L296). | **Medir** ACC-02 y 03, duración del bloqueo durante E/S y retención tras caducidad. **Contrastar** ACC-09 y 10 con DT-09. Conservar archivo ilegible y enlace roto como controles. |
+| DT-04 · [#118](https://github.com/VRhino/BronzeAge/pull/118) | Inicio y foto comparten cabecera. La revisión corrigió sincronización al apagar y limpieza de copias fallidas. | **Contrastar** NUC-13, 37, 48 y SVC-10. Revisar pares de lectura y escritura, versiones y reglas de respaldo con BAN92. Verificar identidad, relieve, apagado y fallo de copia. Trasladar historial antes de limpiar. |
+| DT-05 · [#119](https://github.com/VRhino/BronzeAge/pull/119) | Comercio y núcleo usan puede_volver_al_instante. La revisión eliminó perdido, siempre cero. | **Contrastar** COM-12, 14 y 15 entre caravana.rs y flota.rs. Revisar límites de responsabilidad entre carga y autorización. **Medir** COM-16. Proteger balances con carga parcial, cancelación, regreso y Desechar. |
+| DT-06 · [#120](https://github.com/VRhino/BronzeAge/pull/120) | Relé y proceso de prueba comparten marco::mensajes. Se correlacionan acuses y se conserva la cola fallida. | **Medir** LAN-12, desplazamiento de Vec al sacar el primero en [lib.rs](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/lanzador/src/lib.rs#L381). Conservar orden al repetir ticket o cambiar revisión. Contrastar LAN-09 sin unificar las reglas de bajas. Falta validación con Unity externo. |
+| DT-07 · [#121](https://github.com/VRhino/BronzeAge/pull/121) | En revisión. Reparto recuperable, traspaso de presencia, reintento de avisos y referencias persistidas. | **Medir** NUC-25, SRV-05 a 07. Pico por réplica, cola de chat, barrido de sesiones y contadores tras bajas. Comparar carga y reconexión con receptor parado o perdido. Revisar simetría de Recordada en BAN92. Contrastar clientes externos. Actualizar tras la revisión independiente. |
+
+LAN-R2 y D-233 mantienen su calendario de diseño. Tampoco se incorporan a limpieza las nuevas reglas funcionales, los casos extremos descartados o las migraciones de partidas.
+
+## Reutilización entre crates y dentro de ellos
+
+[Coincidencias y ubicaciones](Resultados/fase6/coincidencias.csv). Hay 14 grupos de cuerpos iguales en distintos crates. Revisar también equivalencias con nombres distintos. No crear un crate común por defecto ni introducir ciclos o dependencias de dominio para ahorrar unas líneas.
+
+| ID | Hallazgo y estado | Decisión que comprobar |
+|---|---|---|
+| DT-08 | **Duplicación confirmada** en [comercio](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/comercio/src/red_caminos.rs#L13) y [rutas](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/rutas/src/lib.rs#L57). entero y clave_arista aplican el mismo redondeo y ordenan extremos. | Ambos dependen de base. Evaluar una sola función pura, conservando las API y sin cambiar precisión. Probar inversión, negativos, medias unidades y pesos de caminos. Vincular con RUT-29. |
+| DT-09 | **Duplicación confirmada** de num en asentamiento, comercio, militar, política y tecnología. Coinciden también entero en catálogo y tecnología, y los adaptadores bloque de comercio y militar. | Revisar [bloque_de](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/asentamiento/src/datos.rs#L26) antes de escribir otro lector. Comparar acceso y objetos. Mantener semántica de errores, datos ausentes, enteros, duplicados y huella. No arrastrar asentamiento a acceso solo para leer JSON. |
+| DT-10 | **Duplicación confirmada** de ahora_ms en seis lugares de acceso, servidor y lanzador. Dos variantes por las rutas de importación. | Reutilizar primero dentro de cada crate. Evaluar una función común para tiempo de pared con la misma unidad y tratamiento previo a UNIX_EPOCH. Mantener separado el reloj simulado. |
+| DT-11 | **Contrastar** densidad_parcela, puestos_de_mercado, hueco_al_mejorar y reclasificar_torres en batch y núcleo. | Distinguir adaptadores de rasgo que delegan en la misma urbe de reglas realmente repetidas. Comparar escenarios y semillas. Mantener independientes los controles que comprueban al motor. |
+| DT-12 | **Contrastar** sumar en comercio y militar, y BASE-14 en [base](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/base/src/lib.rs#L94). | Comprobar tipos de carga y cantidades no positivas. Para posicion_en y tramo_en probar tiempos iguales y extremos antes de compartir la búsqueda. |
+| DT-13 | **Contrastar** error HTTP en acceso y servicio, var en lanzador y servicio, default en política y tecnología. | Igual texto puede servir a tipos y contratos diferentes. Comparar códigos y cuerpo, espacios de configuración y reglas de inicio. Conservar implementaciones locales si extraerlas complica dependencias. |
+| DT-14 | **Verificar uso** de INF-07, utilidades de prueba SRV-11, mínimos CON-17 y ramas antiguas. | Buscar en todos los targets, características, scripts, documentación, consumidores públicos y repos externos disponibles. Registrar rutas de uso y evidencia negativa. No eliminar por ausencia de llamadas locales. |
+
+## Comentarios y atajos
+
+| Corte | Archivos Rust | Líneas | Líneas de comentario | De ellas, Rustdoc |
+|---|---:|---:|---:|---:|
+| [Antes de #115](Resultados/fase6/comentarios-86725915.csv) | 485 | 206840 | 23073 | 16169 |
+| [Integrado hasta #120](Resultados/fase6/comentarios-abf881c9.csv) | 487 | 208349 | 23077 | 16166 |
+| [Incluida #121 en revisión](Resultados/fase6/comentarios-fe98b60d.csv) | 487 | 208849 | 23089 | 16168 |
+
+Aumento neto de 16 líneas en el corte de trabajo. Núcleo suma 14440. El objetivo global del 99 % del plan sigue sujeto a las excepciones revisadas con Víctor. El recuento histórico de 23329 líneas y su referencia de 233 restantes se mantienen como históricos. Congelar de nuevo al terminar fase 5 con un único método. No interpretar la cuota como permiso para borrar contratos, ejemplos o justificaciones.
+
+[Atajos con ubicación](Resultados/fase6/atajos.csv). Se encontraron 55 comentarios Rust y uno del ejecutor. La coincidencia adicional en frontera_mercenarios.rs es una prueba que busca la cadena. Revisar motivo y condición de retirada de cada atajo. Si sigue vigente, conservar la justificación corta. Antes de retirar una decisión sensible de persistencia, orden, concurrencia, compatibilidad o redondeo, enlazar el canon o la prueba y acordar la excepción si procede.
+
+### Cómo repetir las mediciones
+
+Desde la raíz de la rama de auditoría, sustituir el commit por el que se desea inspeccionar. El [script](Resultados/fase6/medir.mjs) lee objetos Git y emite CSV sin modificar archivos.
+
+```sh
+node Docs/Auditoria/Resultados/fase6/medir.mjs fe98b60d
+node Docs/Auditoria/Resultados/fase6/medir.mjs fe98b60d --atajos
+node Docs/Auditoria/Resultados/fase6/medir.mjs fe98b60d --coincidencias
+```
+
+Se cuentan archivos .rs versionados bajo crates y líneas cuyo primer texto es //, sin comentarios al final de código ni bloques. Rustdoc y cercas de ejemplos son subconjuntos. src incluye pruebas internas. Separarlas por módulo antes de editar. El detector textual compara nombre y cuerpo de al menos 45 y hasta 5000 caracteres con firma en una línea y cierre a la misma sangría. No resuelve tipos, macros o alias. Los resultados son pistas para revisión manual. Los CSV de recuento son fotos por commit, no sustituyen al registro de decisiones.

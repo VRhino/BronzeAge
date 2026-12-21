@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**21 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R42, LAN-R2, SVC-R1 y NUC-R2.**
+**21 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R43, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -338,6 +338,7 @@ El plan vivo enlaza las reglas de [CLAUDE.md](../../CLAUDE.md). Los acuerdos R36
 |---|---|
 | **Ponytail en nivel full, siempre** | Todo cambio de código sigue `.claude/skills/ponytail/SKILL.md`: el cambio más pequeño que resuelve el caso. Es el motivo de la marca «Extremo»: no se añade código defensivo para lo que no puede pasar. |
 | **`/ponytail-review` antes de cada PR** | Cada tanda de correcciones de la fase 5 la pasa antes de abrir su PR. |
+| **Reutilización y deuda · R43** | Antes de implementar buscar en otros crates. Resolver lo vinculado al caso y registrar el resto en el [inventario](Deuda_Tecnica_Fase_6.md). Incluir la [lista de revisión](Revision_de_PR.md) en cada nueva PR y reconciliarla al integrar. |
 | **Cambios quirúrgicos** | Cada línea cambiada sale del caso que se arregla. No se retoca código, comentarios ni formato de al lado. La limpieza de comentarios es la fase 6, en commits aparte. |
 | **Criterio de éxito comprobable** | Ya lo cumple el plan: la prueba roja del caso es el criterio, y pasa a verde sin tocar su expectativa. |
 | **Versión por crate, en el mismo commit** | Arreglo sin cambio de comportamiento sube el tercer número; cambio de regla, de contrato o de comportamiento sube el segundo. Un cambio de `proto/` sube `contrato`. Solo pruebas o comentarios no suben nada (por eso la fase 3 no ha subido ninguna). Una vez por tanda. |

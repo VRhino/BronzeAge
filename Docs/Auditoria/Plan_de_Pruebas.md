@@ -1,10 +1,11 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**21 de diciembre de 2026 · Revisión 42 · Responsable de decisiones de diseño: Víctor**
+**21 de diciembre de 2026 · Revisión 43 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
 - **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 fusionado en #117. NUC-01 a 04 y SVC-01 a 04 fusionados en #118. Comercio y Desechar fusionados en #119. Batallas y lanzador fusionados en #120. SRV-01 a 04, SRV-09, NUC-05 a 08 y NUC-35 en [PR #121](https://github.com/VRhino/BronzeAge/pull/121), pendiente de revisión independiente. Después, MUN-02 con RUT-10, RUT-01, RUT-04, RUT-05, MIL-03 y POL-01. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
+- **Desde R43.** Usar la [revisión de PR](Revision_de_PR.md) y el [inventario de deuda](Deuda_Tecnica_Fase_6.md) antes de empezar cada bloque. La primera aplicación está preparada para mundo, rutas, militar y política.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Entregar cada bloque en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -29,7 +30,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
 | 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio fusionado. Batallas y lanzador fusionados. Servidor y núcleo en revisión R42 |
-| 6 | Refactorización y limpieza de comentarios en cambios separados | Pendiente |
+| 6 | Refactorización y limpieza de comentarios en cambios separados | Inventario R43 preparado. Ejecución pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
 
 Esta tabla sustituye la numeración anterior. Las fases del anexo C son agrupaciones históricas por tema. La fase 3 actual recorre todos esos temas. La fase 6 mantiene el objetivo global del 99 % sujeto a las excepciones revisadas con Víctor.
@@ -719,6 +720,10 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+### R43 · Inventario para fase 6 y criterios activos en fase 5
+
+Revisadas las PR #115 a #120 integradas y #121 en revisión. El [inventario](Deuda_Tecnica_Fase_6.md) conserva 447 casos, 161 candidatos y 40 sin ficha dentro de ese total. Incluye cortes de comentarios, atajos, coincidencias entre crates y controles de cierre. El acuerdo está en [Decisiones](Decisiones.md) y se aplica desde la próxima PR. Sin cambios del motor ni de los resultados de la suite.
 
 ### R42 · Cierre de batallas y entrega de servidor y núcleo
 
