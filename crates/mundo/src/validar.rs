@@ -70,7 +70,10 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
     }
 
     let mut vados: HashMap<usize, Vec<(i64, i64)>> = HashMap::new();
-    for v in a.rios.iter().flat_map(|r| &r.vados) {
+    for (rio, v) in a.rios.iter().flat_map(|r| r.vados.iter().map(move |v| (r, v))) {
+        if !(0..t.0).contains(&v.x) || !(0..t.1).contains(&v.y) {
+            return Err(ErrorMundo::NoTransitable { coleccion: "vados", id: rio.id.clone(), posicion: (v.x, v.y) });
+        }
         let (c, f) = (v.x.div_euclid(TAMANO_CELDA as i64), v.y.div_euclid(TAMANO_CELDA as i64));
         if c >= 0 && f >= 0 && (c as usize) < columnas && (f as usize) < filas {
             vados.entry(f as usize * columnas + c as usize).or_default().push((v.x, v.y));

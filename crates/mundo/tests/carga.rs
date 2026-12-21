@@ -479,3 +479,13 @@ fn alijo_con_un_recurso_desconocido_o_vacio() {
 }
 
 #[path = "carga/auditoria.rs"] mod auditoria;
+
+#[test]
+fn un_vado_fuera_de_la_rejilla_se_rechaza() {
+    let rio = |p: Punto| Rio { id: "rio-v".into(), puntos: vec![Punto { x: 500_000, y: 700_000 }, Punto { x: 520_000, y: 700_000 }], vados: vec![p], ..Default::default() };
+    for (x, y) in [(ANCHO, 700_000), (500_000, ALTO), (-1, 700_000)] {
+        let e = error_de(|a| a.rios.push(rio(Punto { x, y })));
+        assert_eq!(e, ErrorMundo::NoTransitable { coleccion: "vados", id: "rio-v".into(), posicion: (x, y) });
+    }
+    assert!(cargar_con(|a| a.rios.push(rio(Punto { x: ANCHO - 1, y: ALTO - 1 }))).is_ok());
+}
