@@ -34,7 +34,6 @@ struct Opciones {
     nobleza: bool,
     /// Solo tecnología: los umbrales de los logros divididos por esto (1 = los del TypeScript).
     escala_logros: u64,
-    /// 1 = las anomalías del informe hacen fallar la ejecución.
     estricto: bool,
     /// Solo territorio: 1 = modo de estrés de fronteras (nivel 3 al fundar).
     estres_fronteras: bool,
