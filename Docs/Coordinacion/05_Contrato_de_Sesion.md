@@ -49,7 +49,7 @@ los bots (Rust, sin privilegios: el mismo contrato que un jugador) y los servido
   `<!-- parametros:NOMBRE -->` de `Docs/Mechanics` por documento, las reglas de la partida que no salen de un bloque y la huella de las reglas
   ([`08_Consumo_del_Contrato.md`](08_Consumo_del_Contrato.md)).
 
-El servidor comprueba el mundo conocido antes de expulsar una sesión activa. El relevo espera la baja anterior hasta el plazo de saludo. Si falla, se cierra el intento. Los envíos al núcleo de altas, vistas, órdenes, crónicas y mensajes de batalla esperan hasta 250 ms de capacidad. Si se agota el plazo, la sesión recibe un error fatal y debe reconectar. La baja conserva su posición en la cola.
+El servidor comprueba el mundo conocido antes de expulsar una sesión activa. El relevo espera la baja anterior hasta el plazo de saludo. Si falla, se cierra el intento. Los envíos al núcleo de altas, vistas, órdenes, crónicas y mensajes de batalla esperan sitio en la cola del núcleo hasta el plazo de saludo (`timeout_hola`, 5 s por defecto). Si se agota el plazo, la sesión recibe un error fatal y debe reconectar. La baja conserva su posición en la cola.
 
 Una crónica que no cabe en el canal de difusión espera espacio sin bloquear al núcleo ni al hilo de fotos. Si sigue pendiente al vencer el plazo de escritura (10 s por defecto), se cierra la sesión. La presencia de amigos se calcula desde la última entrega al canal y se vuelve a comprobar al actualizar la ficha. Si falta espacio se reintenta cada 250 ms con la presencia actual, aunque la ficha no cambie.
 

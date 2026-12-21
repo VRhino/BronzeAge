@@ -611,7 +611,7 @@ async fn srv_01_si_el_emisor_pierde_la_cronica_el_hueco_sigue_ocupado() {
 
 #[tokio::test]
 async fn srv_03_la_cola_llena_del_nucleo_no_debe_bloquear_el_ping() {
-    let (srv, mut c, rx, _tx) = sesion_con_cola(Config::default()).await;
+    let (srv, mut c, rx, _tx) = sesion_con_cola(Config { timeout_hola: Duration::from_millis(250), ..Config::default() }).await;
     c.orden("primera").await;
     c.orden("segunda").await;
     c.ping(77).await;

@@ -93,8 +93,6 @@ pub async fn servir_con_http<A: Autenticador>(
     Servidor { direccion, parar, tarea }
 }
 
-const ESPERA_NUCLEO: Duration = Duration::from_millis(250);
-
 struct Ctx<A> {
     nucleo: mpsc::Sender<ComandoSesion>,
     autenticador: A,
@@ -409,7 +407,7 @@ async fn handshake<A: Autenticador>(
         c.alta(id, rol, difusion_tx.downgrade());
     }
     let cmd = ComandoSesion::Conecta { sesion: id, identidad, hola, difusion: difusion_tx, respuesta };
-    if ctx.nucleo.send_timeout(cmd, ESPERA_NUCLEO).await.is_err() {
+    if ctx.nucleo.send_timeout(cmd, ctx.config.timeout_hola).await.is_err() {
         em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
         return None;
     }
@@ -489,7 +487,7 @@ async fn bucle<A: Autenticador>(
             _ = sleep_until(vista_libre), if vista_pendiente.is_some() => {
                 let Some(vista) = vista_pendiente.take() else { continue };
                 vista_libre = Instant::now() + ctx.config.intervalo_vista;
-                if ctx.nucleo.send_timeout(ComandoSesion::Vista { sesion: id, vista }, ESPERA_NUCLEO).await.is_err() {
+                if ctx.nucleo.send_timeout(ComandoSesion::Vista { sesion: id, vista }, ctx.config.timeout_hola).await.is_err() {
                     em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
                     return;
                 }
@@ -636,7 +634,7 @@ async fn bucle<A: Autenticador>(
                         return;
                     }
                 };
-                if ctx.nucleo.send_timeout(cmd, ESPERA_NUCLEO).await.is_err() {
+                if ctx.nucleo.send_timeout(cmd, ctx.config.timeout_hola).await.is_err() {
                     em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
                     return;
                 }

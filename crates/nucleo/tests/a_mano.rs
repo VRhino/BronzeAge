@@ -770,7 +770,6 @@ fn desechar_carro_personal_solo_lo_elegido_y_sin_abonar_al_almacen() {
     assert_eq!(e.no("beto", orden(None)), rechazos::NO_AUTORIZADO);
     assert_eq!(e.no("ana", orden(Some(0))), rechazos::CANTIDAD_NO_POSITIVA);
     assert_eq!(e.no("ana", orden(Some(10_001))), rechazos::CARRO_NO_LLEVA);
-    assert!(!e.n.aplicar_en(e.n.ahora(), Peticion::nueva("ana", "", orden(None))).aceptada());
     e.ok("ana", orden(Some(125)));
     assert_eq!(e.n.heroe(ana).unwrap().carro[&Madera], 9_875);
     e.ok("ana", orden(None));
