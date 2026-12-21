@@ -58,7 +58,7 @@ PER-12;M;Eliminación indiscriminada de archivos temporales;1654;;Sin asignar a 
 PER-13;M;Sincronización incompleta de metadatos del directorio;1655;;Sin asignar a F6;;;;
 PER-14;M;Invariantes del diario protegidas parcialmente;1656;D06;Contrastar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;;
 PER-15;M;Duplicación silenciosa de secuencias;1657;;Sin asignar a F6;;;;
-PER-16;M;Ausencia de garantía interna de escritor único;1658;;En curso;Cerrojo de fichero en mundo/, soltado al apagar;Segundo abrir da WouldBlock; tras soltar se recupera;#124;
+PER-16;M;Ausencia de garantía interna de escritor único;1658;;Resuelta;Cerrojo de fichero en mundo/, soltado al apagar;Segundo abrir da WouldBlock; tras soltar se recupera;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18);
 PER-17;M;Validación insuficiente de entradas del diario;1659;;Sin asignar a F6;;;;
 PER-18;B;Implementación manual de CRC32;1660;D06;Contrastar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;;
 PER-19;B;Copias innecesarias durante la lectura;1661;M01;Medir;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;;
@@ -405,11 +405,11 @@ SVC-01;A;Respaldo sin partida.id ni configuración completa para restaurar en ot
 SVC-02;A;Error de apagado registrado sin llegar al código de salida;2128;;Sin asignar a F6;;;;
 SVC-03;M;Mundo y acceso se copian en dos instantes;2129;;Sin asignar a F6;;;;
 SVC-04;M;Error al leer relieve tratado como ausencia;2130;;Sin asignar a F6;;;;
-SVC-05;M;Falta distancia_nodo en reglas.territorio exportadas;2131;D03;En curso;Exportar distancia_nodo en reglas.territorio;La versión de datos cambia con distancia_nodo;#124;
-SVC-06;M;Selección alfabética si se entrega una carpeta con varios mundos;2132;;En curso;Carpeta con varios mundos exige el fichero;Uno se elige; dos dan InvalidInput; fichero explícito vale;#124;
+SVC-05;M;Falta distancia_nodo en reglas.territorio exportadas;2131;D03;Resuelta;Exportar distancia_nodo en reglas.territorio;La versión de datos cambia con distancia_nodo;#124;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18)
+SVC-06;M;Selección alfabética si se entrega una carpeta con varios mundos;2132;;Resuelta;Carpeta con varios mundos exige el fichero;Uno se elige; dos dan InvalidInput;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18);#124;
 SVC-07;M;Espera administrativa sin plazo propio;2133;M03;Medir;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;;
 SVC-08;B;Límites de chat y órdenes fijados al arrancar;2134;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
-SVC-09;B;Listado omite respaldos ilegibles;2135;;En curso;Listar el respaldo dañado como { id, danado: true };Respaldo con respaldo.json roto aparece al final;#124;
+SVC-09;B;Listado omite respaldos ilegibles;2135;;Resuelta;Listar el respaldo dañado como { id, danado: true };Respaldo con respaldo.json roto aparece al final;#124;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18)
 SVC-10;B;Parser de bloques usa panic y admite sobrescritura de nombres;2136;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
 LAN-01;A;Try_send fallido deja mensajes pendientes hasta reconexión;2144;;Sin asignar a F6;;;;
 LAN-02;A;Ticket sin puerto pierde incorporaciones al faltar en batallas;2145;;Sin asignar a F6;;;;
@@ -418,7 +418,7 @@ LAN-04;A;Drain consume mensajes que no llegaron al reconectar;2147;;Sin asignar 
 LAN-05;A;Lectura de tramas parciales cancelable por select;2148;;Sin asignar a F6;;;;
 LAN-06;M;Acuses correlacionados por batalla y tipo, dependientes del orden;2149;;Sin asignar a F6;;;;
 LAN-07;M;Resultado marcado antes de decodificar;2150;;Sin asignar a F6;;;;
-LAN-08;M;Reglas ausentes convertidas en poder cero;2151;;En curso;Sin cifras de combate no hay resultado: salida sin castigo;Datos completos dan resultado; cada cifra ausente da None;#124;
+LAN-08;M;Reglas ausentes convertidas en poder cero;2151;;Resuelta;Sin cifras de combate no hay resultado: salida sin castigo;Datos completos dan resultado; cada cifra ausente da None;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18);
 LAN-09;M;Resolución numérica paralela con bajas fijas;2152;D05;Contrastar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;;
 LAN-10;M;Cierre sin esperar todas las tareas de proceso;2153;D07;Contrastar;Revisar límites de módulos, utilidades de prueba, errores y transporte;Contrato HTTP y WebSocket estable, cierre y reintento sin fugas;;
 LAN-11;B;Argumentos con espacios divididos sin respetar comillas;2154;D07;Contrastar;Revisar límites de módulos, utilidades de prueba, errores y transporte;Contrato HTTP y WebSocket estable, cierre y reintento sin fugas;;

@@ -88,7 +88,7 @@ Son herramientas de medición, no el juego. «Partida» aquí significa «pasa a
 | PER-04, PER-05 | Partida | Error de lectura tratado como corrupción y lote reintentado que duplica (A,A,B): pasan con fallos de disco reales. |
 | PER-11, PER-12 | Partida | Una foto rota desplaza a una válida de la retención; al abrir se borra un `.tmp` ajeno. |
 | PER-13 | Partida | Falta sincronizar el directorio; el daño solo se vería en un apagón. Sin demostrar. |
-| PER-16 | Partida | Dos escritores sobre la misma carpeta: solo por error de operación (dos servidores a la vez), pero el daño es total. Un cerrojo de fichero lo cierra. |
+| PER-16 | Partida | Dos escritores sobre la misma carpeta: solo por error de operación (dos servidores a la vez), pero el daño es total. Un cerrojo de fichero lo cierra. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
 | PER-14, 15, 17 | Extremo | Puerta interior: claves desordenadas, secuencia repetida, clave corta o tipo 9 metidos directamente en el diario. El núcleo no las escribe así. |
 | PER-21/22 (límite `u64` máximo) | Extremo | Valor fuera del juego. |
 | PER-06 a 10, 18 a 20, resto de 21/22 | Sin fallo | Coste por inspección o verdes. |
@@ -187,7 +187,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| ASE-04 | Partida | No se comprueba el resultado de pagar tras validar. No se reprodujo un alta gratis, pero la ruta es la normal de construir. Arreglo barato. |
+| ASE-04 | Partida | No se comprueba el resultado de pagar tras validar. No se reprodujo un alta gratis, pero la ruta es la normal de construir. Arreglo barato. R43 · Se conserva sin código ([PR #124](https://github.com/VRhino/BronzeAge/pull/124)): los cuatro cobros van tras comprobar el mismo coste y pagar es todo o nada. |
 | ASE-05, ASE-06 | Sin fallo | LOCAL-03 aprobado. Se conserva lo que cabe, el exceso se pierde sin avisos. |
 | ASE-01, 14, 02, 03 | Extremo | Dato alterado: costes con líneas repetidas o fraccionarias (6+6, 1,5, 10,5). El plan confirma que el catálogo cargado no tiene ninguna. Se cierra con una comprobación al cargar el catálogo. |
 | ASE-11 | Extremo | Dato alterado: una unidad por encima del tope inyectada en una copia de la plaza. |
@@ -303,7 +303,7 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 | Caso | Marca | Justificación |
 |---|---|---|
 | LAN-01 a LAN-06 | Partida | Mensajes pendientes hasta reconectar, refuerzo perdido sin puerto, secuencia entregada dos veces, cola vaciada sin entregar, trama cortada y acuses repetidos: todo ocurre con cortes de red normales. R42 · Fusionado en [PR #120](https://github.com/VRhino/BronzeAge/pull/120). |
-| LAN-08 | Partida | Si faltan las reglas, el relé resuelve con poder cero y da la victoria al defensor. Es un fallo de configuración, pero silencioso y con efecto en la partida. |
+| LAN-08 | Partida | Si faltan las reglas, el relé resuelve con poder cero y da la victoria al defensor. Es un fallo de configuración, pero silencioso y con efecto en la partida. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
 | LAN-12 | Partida | Repetir un ticket en espera lo retrasa y admite una revisión anterior. Menor. |
 | LAN-09 | Regla aprobada | Mantener 5 % y 25 % en resolución numérica. Con humanos en modo táctico, no pasar a números por caída. |
 | LAN-07, 10, 11 | En observación | Inspección sin reproducir. |
@@ -394,11 +394,11 @@ Qué debe traer cada PR para pasar esa revisión:
 | SVC-02 | Partida | El proceso real sale con éxito tras fallar la compactación. No prueba pérdida de foto. Cruzar con NUC-03/04. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | SVC-03 | Partida | Alta entre dos cortes con núcleo simulado y acceso real. Coordinar el respaldo. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | SVC-04 | Partida | El error de lectura se confunde con ausencia. Bloquear si el relieve esperado falta o no coincide. Ver R34. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
-| SVC-05 | Partida | Cambiar distancia_nodo no cambia ni datos exportados ni versión. |
-| SVC-06 | Partida | Una carpeta con dos mundos selecciona por nombre. Validar selección al arrancar. |
+| SVC-05 | Partida | Cambiar distancia_nodo no cambia ni datos exportados ni versión. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
+| SVC-06 | Partida | Una carpeta con dos mundos selecciona por nombre. Validar selección al arrancar. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
 | SVC-07 | En observación | Espera mientras se retiene la respuesta. Falta medir el plazo externo y el efecto bajo carga. |
 | SVC-08 | Sin fallo | Límites fijos. Controles de ritmo verdes. |
-| SVC-09 | Partida | Un respaldo dañado desaparece del listado. |
+| SVC-09 | Partida | Un respaldo dañado desaparece del listado. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
 | SVC-10 | Extremo | Requiere editar documentos de parámetros. Validar duplicados y sintaxis al preparar datos. |
 
 ## Núcleo · NUC-R1
