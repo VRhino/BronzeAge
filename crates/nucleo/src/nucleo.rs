@@ -1091,9 +1091,9 @@ impl Nucleo {
     }
 
     fn aplicar_interno(&mut self, t: Instante, p: Peticion, precalculado: Option<Option<Camino>>) -> Respuesta {
-        if let Some(v) = self.estado.visto(&p.actor, &p.peticion_id) {
+        if let Some(r) = self.estado.duplicada(&p.actor, &p.peticion_id) {
             self.metricas.ordenes_duplicadas += 1;
-            return Respuesta::duplicada(v);
+            return r;
         }
         let t = t.max(self.estado.ahora);
         self.procesar_hasta(t);
@@ -1118,12 +1118,13 @@ impl Nucleo {
         }
         match &r.resultado {
             Resultado::Aceptada => {
-                self.armar_titulos(t);
-                self.armar_era(t);
-                self.armar_precios(t);
-                self.armar_tablon(t);
+                let ahora = self.estado.ahora;
+                self.armar_titulos(ahora);
+                self.armar_era(ahora);
+                self.armar_precios(ahora);
+                self.armar_tablon(ahora);
                 self.metricas.ordenes_aceptadas += 1;
-                self.estado.recordar(&p.actor, &p.peticion_id, r.version_tras);
+                self.estado.recordar(&p.actor, &p.peticion_id, r.version_tras, r.tipo_creadas, r.creadas.clone());
                 self.registrar(t, ENTRADA_PETICION, p.codificar());
                 if let Some(pasos) = &mut self.pasos {
                     pasos.push(Paso::Peticion(t, p));
@@ -1649,7 +1650,7 @@ impl Nucleo {
             tipo.tocadas(&creadas).into_iter().for_each(|(clase, id)| self.tr.tocar(clase, id));
         }
         p.comando.nombradas().into_iter().for_each(|(clase, id)| self.tr.tocar(clase, id));
-        self.cerrar_version(t, true);
+        self.cerrar_version(self.estado.ahora, true);
         Respuesta::aceptada_con(self.estado.version, creadas, tipo)
     }
 

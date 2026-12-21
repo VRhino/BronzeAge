@@ -706,3 +706,36 @@ fn nuc_01_identidad_y_relieve_antes_de_repetir() {
         assert_eq!(abrir(None, "montes").unwrap().id_de_partida(), "original");
     }
 }
+
+#[test]
+fn nuc_05_el_cierre_del_salto_no_debe_retroceder_en_el_historial() {
+    let mut n = nucleo(12, 12);
+    let id = alta(&mut n, "ana", c(1, 1), 4_000, 350_000);
+    assert!(n.aplicar_en(0, marchar("ana", "m", id, c(2, 1))).aceptada());
+    let salto = Peticion::nueva("admin", "s", Comando::Reloj(AccionReloj::AvanzarHasta(10_000))).de_admin();
+    assert!(n.aplicar_en(0, salto).aceptada());
+    let tiempos: Vec<_> = n.cambios_desde(0).unwrap().map(|v| v.en).collect();
+    assert_eq!(n.ahora(), 10_000);
+    assert_eq!(tiempos.last(), Some(&10_000));
+    assert!(n.proximo_instante().is_none_or(|t| t > n.ahora()));
+    assert!(tiempos.windows(2).all(|p| p[0] <= p[1]), "{tiempos:?}");
+}
+
+#[test]
+fn nuc_35_la_foto_conserva_las_referencias_del_alta_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let alta = || Peticion::nueva("admin", "alta", Comando::CrearEjercito {
+        cuenta: "ana".into(), faccion: 1, posicion: c(1, 1), velocidad: 4_000, viveres: 350_000,
+    }).de_admin();
+    let mut n = persistencia_en(dir.path(), 10_000);
+    let original = n.aplicar_en(0, alta());
+    assert_eq!(original.creadas.len(), 1);
+    n.apagar().unwrap();
+    drop(n);
+    let mut n = persistencia_en(dir.path(), 10_000);
+    let hash = n.hash_estado();
+    let repetida = n.aplicar_en(0, alta());
+    assert_eq!(repetida.resultado, Resultado::Duplicada);
+    assert_eq!((repetida.version_tras, repetida.tipo_creadas, repetida.creadas), (original.version_tras, original.tipo_creadas, original.creadas));
+    assert_eq!(n.hash_estado(), hash);
+}

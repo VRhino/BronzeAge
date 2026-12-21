@@ -84,6 +84,7 @@ pub async fn servir_con_http<A: Autenticador>(
         http,
         reloj,
         config,
+        mundo: Default::default(),
         registro: Mutex::new(HashMap::new()),
         siguiente_id: AtomicU64::new(1),
         parada,
@@ -92,6 +93,8 @@ pub async fn servir_con_http<A: Autenticador>(
     Servidor { direccion, parar, tarea }
 }
 
+const ESPERA_NUCLEO: Duration = Duration::from_millis(250);
+
 struct Ctx<A> {
     nucleo: mpsc::Sender<ComandoSesion>,
     autenticador: A,
@@ -99,6 +102,7 @@ struct Ctx<A> {
     reloj: RelojCompartido,
     config: Config,
     /// Sesión viva por `cliente_id`.
+    mundo: std::sync::OnceLock<String>,
     registro: Mutex<HashMap<String, Viva>>,
     siguiente_id: AtomicU64,
     parada: watch::Receiver<bool>,
@@ -106,6 +110,7 @@ struct Ctx<A> {
 
 struct Viva {
     id: SesionId,
+    rol: TipoCliente,
     expulsar: Arc<Notify>,
     fin: watch::Receiver<bool>,
 }
@@ -305,25 +310,21 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         ctx.config.red.trafico.desconecta(c);
     }
     if limpieza.conectada {
-        if let Some(c) = &ctx.config.centralita {
-            c.baja(id);
-        }
-        // Solo un cierre es la caída (Proyecciones §7.1): la sesión nueva que sustituye a esta ya se anotó en el registro, y apagar el servidor no desconecta a nadie.
-        let reemplazada = limpieza.cliente_id.as_ref().is_some_and(|c| ctx.registro.lock().unwrap_or_else(|e| e.into_inner()).get(c).is_some_and(|v| v.id != id));
+        if let Some(c) = &ctx.config.centralita { c.baja(id); }
+    }
+    if let Some(c) = limpieza.cliente_id {
+        // Reservar antes de consultar el registro para no ceder la presencia a un relevo ya cerrado.
+        let permiso = ctx.nucleo.reserve().await;
+        let mut reg = ctx.registro.lock().unwrap_or_else(|e| e.into_inner());
         let fin = if *ctx.parada.borrow() {
             FinDeSesion::Apagado
-        } else if reemplazada {
-            FinDeSesion::Reemplazada
+        } else if let Some(v) = reg.get(&c).filter(|v| v.id != id && v.rol == TipoCliente::ClienteUnity) {
+            FinDeSesion::Reemplazada(v.id)
         } else {
             FinDeSesion::Cierre
         };
-        let _ = ctx.nucleo.send(ComandoSesion::Desconecta { sesion: id, fin }).await;
-    }
-    if let Some(c) = limpieza.cliente_id {
-        let mut reg = ctx.registro.lock().unwrap_or_else(|e| e.into_inner());
-        if reg.get(&c).is_some_and(|v| v.id == id) {
-            reg.remove(&c);
-        }
+        if let Ok(p) = permiso { p.send(ComandoSesion::Desconecta { sesion: id, fin }); }
+        if reg.get(&c).is_some_and(|v| v.id == id) { reg.remove(&c); }
     }
     fin_tx.send_replace(true);
 }
@@ -380,15 +381,23 @@ async fn handshake<A: Autenticador>(
     }
 
     // Una sola sesión por cliente: la nueva sustituye a la vieja y espera a que esta termine (el núcleo verá Desconecta antes que Conecta).
+    // El mundo es fijo durante la vida del servidor. Validar antes de expulsar al titular.
+    if hola.mundo_hash_conocido.as_ref().zip(ctx.mundo.get()).is_some_and(|(h, actual)| h != actual) {
+        em.error(error("mundo_distinto", "el hash del mundo cambió", true)).await;
+        return None;
+    }
     let viejo = {
         let mut reg = ctx.registro.lock().unwrap_or_else(|e| e.into_inner());
-        reg.insert(identidad.cliente_id.clone(), Viva { id, expulsar: expulsar.clone(), fin })
+        reg.insert(identidad.cliente_id.clone(), Viva { id, rol, expulsar: expulsar.clone(), fin })
     };
     limpieza.cliente_id = Some(identidad.cliente_id.clone());
     if let Some(v) = viejo {
         v.expulsar.notify_one();
         let mut fin = v.fin;
-        let _ = timeout(Duration::from_secs(5), fin.wait_for(|f| *f)).await;
+        if !matches!(timeout(ctx.config.timeout_hola, fin.wait_for(|f| *f)).await, Ok(Ok(_))) {
+            em.error(error(codigos::INTERNO, "no se confirmó la baja anterior", true)).await;
+            return None;
+        }
     }
 
     let zstd = hola.compresiones.iter().any(|c| c == "zstd");
@@ -400,11 +409,15 @@ async fn handshake<A: Autenticador>(
         c.alta(id, rol, difusion_tx.downgrade());
     }
     let cmd = ComandoSesion::Conecta { sesion: id, identidad, hola, difusion: difusion_tx, respuesta };
-    if ctx.nucleo.send(cmd).await.is_err() {
+    if ctx.nucleo.send_timeout(cmd, ESPERA_NUCLEO).await.is_err() {
         em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
         return None;
     }
-    let mut bienvenida: Bienvenida = match timeout(ctx.config.timeout_hola, esperar).await {
+    let recibida = tokio::select! {
+        _ = expulsar.notified() => return None,
+        r = timeout(ctx.config.timeout_hola, esperar) => r,
+    };
+    let mut bienvenida: Bienvenida = match recibida {
         Ok(Ok(Ok(b))) => b,
         Ok(Ok(Err(e))) => {
             em.error(ErrorSesion { fatal: true, ..e }).await;
@@ -415,6 +428,9 @@ async fn handshake<A: Autenticador>(
             return None;
         }
     };
+    if let Some(m) = &bienvenida.mundo {
+        let _ = ctx.mundo.set(m.hash.clone());
+    }
     bienvenida.maximo_ordenes_pendientes = ctx.config.max_ordenes_pendientes;
     if let (Some(m), Some(base)) = (bienvenida.mundo.as_mut(), ctx.config.url_artefacto.as_deref()) {
         if m.url_artefacto.is_empty() && !m.hash.is_empty() {
@@ -450,6 +466,7 @@ async fn bucle<A: Autenticador>(
 ) {
     let mut parada = ctx.parada.clone();
     let mut pendientes: u32 = 0;
+    let mut cronicas: Vec<(String, Instant)> = Vec::new();
     let mut cubo = Cubo::nuevo(&ctx.config, abierta.rol);
     // El chat tiene su propio ritmo en la centralita, por héroe; este, por sesión y antes de la cola, solo impide llenar la cola de la centralita: lo que pase de él se tira sin contestar.
     let mut cubo_chat = Cubo::con(CHAT_RAFAGA_SESION, CHAT_POR_S_SESION);
@@ -459,6 +476,10 @@ async fn bucle<A: Autenticador>(
     let mut latido = tokio::time::interval_at(Instant::now() + ctx.config.latido_ws, ctx.config.latido_ws);
     loop {
         tokio::select! {
+            _ = async { sleep_until(cronicas[0].1).await }, if !cronicas.is_empty() => {
+                em.error(error(codigos::INTERNO, "la crónica no llegó a tiempo", true)).await;
+                return;
+            }
             _ = latido.tick() => {
                 // Sin noticias del cliente en `timeout_inactividad`: conexión muerta. Se cierra como una caída (`Cierre`), y el núcleo lo trata así.
                 if rx.ultimo.elapsed() >= ctx.config.timeout_inactividad || !em.ping().await {
@@ -468,7 +489,7 @@ async fn bucle<A: Autenticador>(
             _ = sleep_until(vista_libre), if vista_pendiente.is_some() => {
                 let Some(vista) = vista_pendiente.take() else { continue };
                 vista_libre = Instant::now() + ctx.config.intervalo_vista;
-                if ctx.nucleo.send(ComandoSesion::Vista { sesion: id, vista }).await.is_err() {
+                if ctx.nucleo.send_timeout(ComandoSesion::Vista { sesion: id, vista }, ESPERA_NUCLEO).await.is_err() {
                     em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
                     return;
                 }
@@ -500,7 +521,10 @@ async fn bucle<A: Autenticador>(
                         Difusion::Aviso(x) => (ms::Cuerpo::Aviso(x), false),
                         Difusion::Batalla(x) => (ms::Cuerpo::Batalla(x), false),
                         Difusion::Cronica(x) => {
-                            pendientes = pendientes.saturating_sub(1);
+                            if let Some(i) = cronicas.iter().position(|(id, _)| id == &x.peticion_id) {
+                                cronicas.remove(i);
+                                pendientes = pendientes.saturating_sub(1);
+                            }
                             (ms::Cuerpo::Cronica(x), false)
                         }
                         Difusion::Dicho(x) => (ms::Cuerpo::Dicho(x), false),
@@ -565,6 +589,7 @@ async fn bucle<A: Autenticador>(
                         if !admitida {
                             continue;
                         }
+                        cronicas.push((pedir.peticion_id.clone(), Instant::now() + ctx.config.timeout_escritura));
                         ComandoSesion::Cronica { sesion: id, pedir }
                     }
                     // Sin rectángulo solo vale la pausa (con el mapa cerrado).
@@ -611,7 +636,7 @@ async fn bucle<A: Autenticador>(
                         return;
                     }
                 };
-                if ctx.nucleo.send(cmd).await.is_err() {
+                if ctx.nucleo.send_timeout(cmd, ESPERA_NUCLEO).await.is_err() {
                     em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
                     return;
                 }

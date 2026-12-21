@@ -246,7 +246,7 @@ fn lo_que_crea_una_orden_sale_con_su_clase_y_su_id_del_contrato() {
     let r = n.aplicar_en(0, admin("d", Comando::DarEscuadra { heroe, tropa: Tropa::MiliciaLanceros, cantidad: 10 }));
     let esc = r.creadas[0];
     assert_eq!(resultado_orden("p2", &r, &sin_batallas).creadas, vec![pb::ReferenciaCreada { entidad: pb::TipoEntidad::Escuadron as i32, id: format!("esc-{esc}") }]);
-    // Una orden que no crea nada no lleva clase ni referencias, y una duplicada tampoco repite lo creado.
+    // Una orden que no crea nada no lleva clase ni referencias, tampoco al repetirla.
     let r = n.aplicar_en(0, Peticion::nueva("ana", "m", Comando::MarcharA { ejercito, destino: c(5, 5) }));
     assert!(r.tipo_creadas.is_none() && resultado_orden("p3", &r, &sin_batallas).creadas.is_empty());
     let duplicada = n.aplicar_en(0, Peticion::nueva("ana", "m", Comando::MarcharA { ejercito, destino: c(5, 5) }));

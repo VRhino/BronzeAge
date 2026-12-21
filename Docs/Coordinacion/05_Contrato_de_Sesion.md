@@ -49,6 +49,10 @@ los bots (Rust, sin privilegios: el mismo contrato que un jugador) y los servido
   `<!-- parametros:NOMBRE -->` de `Docs/Mechanics` por documento, las reglas de la partida que no salen de un bloque y la huella de las reglas
   ([`08_Consumo_del_Contrato.md`](08_Consumo_del_Contrato.md)).
 
+El servidor comprueba el mundo conocido antes de expulsar una sesión activa. El relevo espera la baja anterior hasta el plazo de saludo. Si falla, se cierra el intento. Los envíos al núcleo de altas, vistas, órdenes, crónicas y mensajes de batalla esperan hasta 250 ms de capacidad. Si se agota el plazo, la sesión recibe un error fatal y debe reconectar. La baja conserva su posición en la cola.
+
+Una crónica que no cabe en el canal de difusión espera espacio sin bloquear al núcleo ni al hilo de fotos. Si sigue pendiente al vencer el plazo de escritura (10 s por defecto), se cierra la sesión. La presencia de amigos se calcula desde la última entrega al canal y se vuelve a comprobar al actualizar la ficha. Si falta espacio se reintenta cada 250 ms con la presencia actual, aunque la ficha no cambie.
+
 ## 3. Ámbitos y qué recibe cada cliente
 
 El servidor suscribe el cliente a los ámbitos que le corresponden; **el cliente nunca los elige** (salvo el interés del mapa). Cada ámbito se nombra `TIPO:id` con los ids de §2 (esa misma cadena es la clave de `Hola.versiones_conocidas`):
@@ -227,7 +231,7 @@ creadas[] = ReferenciaCreada { entidad: TipoEntidad, id }   (una clase de entida
   (aliados y vasallos; vacía hasta que exista el sistema político). El cliente confirma repitiendo la orden con `declara_guerra: true`.
 - **Orden de administración**: `OrdenDeAdministracion{codigo, parametros}` es una sola orden genérica para el andamiaje provisional del núcleo (crear ejércitos, dar recursos,
   fijar relaciones...); solo la acepta una sesión `CLIENTE_ADMIN_WEB` y desaparece cuando los sistemas político y de tecnología sustituyan lo que da (decisión del autor, 2026-10-22).
-- **Duplicadas**: `ORDEN_DUPLICADA` devuelve solo la versión (no repite `creadas`): un cliente que reintenta ya recibió el estado nuevo por el delta.
+- **Duplicadas**. Cada orden necesita una `peticion_id` de 1 a 64 bytes. Una clave vacía se rechaza con `orden.forma_invalida`. Durante la ventana de idempotencia por cuenta, `ORDEN_DUPLICADA` devuelve la versión y las referencias `creadas` originales sin repetir los efectos, incluso al reconectar o recuperar una foto.
 - **Límite de pendientes**: `Bienvenida.maximo_ordenes_pendientes`; pasarse es `ErrorSesion{demasiadas_ordenes}`.
 - **Ritmo** (2026-12-14): cada sesión, salvo la de administración, tiene 2 órdenes por segundo sostenidas con ráfagas de hasta 20 (un `PedirCronica` cuenta igual); pasarse es también `ErrorSesion{demasiadas_ordenes}`, no fatal, con el `peticion_id` en el mensaje, y la orden no se ejecuta. Un jugador no lo nota; un cliente que repite órdenes sin parar multiplicaba el tráfico de toda su Facción.
 - **El chat no son órdenes** (2026-12-16, contrato 0.76.0, foto `BAN90`; [`Grupos_Y_Chat.md`](../Mechanics/Grupos_Y_Chat.md) §6). Lo reparte la **centralita** del servidor, aparte del núcleo, y **no pasa por la cola de órdenes**: no lleva `peticion_id` ni `ResultadoOrden`, **no cuenta como pendiente** (`maximo_ordenes_pendientes`), **no gasta el cubo de órdenes** (el ritmo de arriba) y no toca versiones, deltas ni reanudación. Nada se guarda: ni en disco, ni en trazas, ni en la foto.

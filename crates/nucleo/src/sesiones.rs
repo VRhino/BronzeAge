@@ -53,10 +53,9 @@ use contrato::v1 as pb;
 use pb::orden::Cuerpo;
 use sha2::{Digest, Sha256};
 use servidor::{ComandoSesion, Difusion, EstadoNucleo, FinDeSesion, PeticionAdmin, RelojCompartido, SesionId};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Arc;
 use std::time::{Duration, Instant as Pared};
 use carga::Medidor;
@@ -71,7 +70,7 @@ pub const MUESTREO_VISTA_MS: i64 = 250;
 /// Cada cuántas tandas de pasos va con ellas la huella del estado del núcleo, para que cada repartidor la compare con la de su réplica (calcularla cuesta leer el estado entero).
 const HUELLA_CADA: u64 = 512;
 
-/// Cuántos encargos pueden esperar en la fila de un repartidor: con ella llena el hilo principal espera, y su propia fila frena a los clientes como siempre.
+/// Límite por repartidor. En saturación se condensan los pasos en una réplica actual.
 const FILA_DE_ENCARGOS: usize = 1024;
 
 /// Lo que se mandó a los servidores de batalla de una batalla: la revisión de su ticket y la última incorporación (su secuencia).
@@ -123,12 +122,22 @@ struct Ficha {
     tx: mpsc::WeakSender<Difusion>,
 }
 
+struct Fila {
+    tx: mpsc::Sender<Encargo>,
+    hilo: std::thread::JoinHandle<()>,
+    recuperar: bool,
+    pendientes: VecDeque<Encargo>,
+}
+
 /// El hilo principal: el núcleo y quien lo cambia.
 struct Principal {
     nucleo: Nucleo,
     reloj: RelojCompartido,
     /// De cada repartidor, por dónde se le encarga y su hilo.
-    repartidores: Vec<(SyncSender<Encargo>, std::thread::JoinHandle<()>)>,
+    repartidores: Vec<Fila>,
+    cuantos: usize,
+    tx_avisos: mpsc::UnboundedSender<AvisoDeRepartidor>,
+    centralita: Option<servidor::Centralita>,
     /// Cuántos repartidores tienen alguna `VISTA` abierta.
     con_vistas: Arc<AtomicUsize>,
     sesiones: HashMap<SesionId, Ficha>,
@@ -209,36 +218,9 @@ pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Rece
     let (tx_avisos, avisos) = mpsc::unbounded_channel();
     let con_vistas = Arc::new(AtomicUsize::new(0));
     // Cada repartidor en su propio hilo, con su réplica; lo que reparte, lo reparte además en paralelo con `rayon` (`Mesa::reconciliar_vistas`).
-    let repartidores = (0..cuantos)
-        .map(|indice| {
-            let (tx, encargos) = sync_channel(FILA_DE_ENCARGOS);
-            let n = nucleo.replica();
-            let desfase = desfase(indice, cuantos);
-            let (entregada, proxima_vista, minutos) = (n.version(), siguiente_muestreo(n.ahora(), desfase), n.minutos_dados());
-            let r = Repartidor {
-                indice,
-                desfase,
-                nucleo: n,
-                reloj: reloj.clone(),
-                mesa: Mesa::default(),
-                publicadas: BTreeMap::new(),
-                entregada,
-                proxima_vista,
-                minutos,
-                carga: carga.parte(indice),
-                avisos: tx_avisos.clone(),
-                con_vistas: con_vistas.clone(),
-                centralita: centralita.clone(),
-                tiene_vistas: false,
-                separado: false,
-                aplazados: Vec::new(),
-            };
-            let hilo = std::thread::Builder::new().name(format!("repartidor-{indice}")).spawn(move || r.correr(encargos)).expect("el hilo del repartidor");
-            (tx, hilo)
-        })
-        .collect();
-    let principal = Principal { nucleo, reloj, repartidores, con_vistas, sesiones: HashMap::new(), por_cliente: HashMap::new(), presentes: BTreeMap::new(), carga, tandas: 0 };
+    let mut principal = Principal { nucleo, reloj, repartidores: Vec::new(), cuantos, tx_avisos, centralita, con_vistas, sesiones: HashMap::new(), por_cliente: HashMap::new(), presentes: BTreeMap::new(), carga, tandas: 0 };
     // El hilo principal también es propio (2026-11-05, escalado): no ocupa uno de los hilos de tokio que atienden los sockets, ni ellos le quitan tiempo a él. Es el único que escribe en el núcleo.
+    principal.repartidores = (0..cuantos).map(|i| principal.nueva_fila(i)).collect();
     tokio::task::spawn_blocking(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("el runtime del actor");
         rt.block_on(principal.correr(rx, avisos))
@@ -272,6 +254,7 @@ impl Principal {
             }
             let inicio = self.carga.inicio();
             self.avanzar();
+            for i in 0..self.repartidores.len() { self.recuperar_fila(i); }
             self.carga.ocupado(inicio);
             if let Some(l) = self.carga.cerrar_si_toca() {
                 println!("{l}");
@@ -279,9 +262,9 @@ impl Principal {
         }
         self.avanzar();
         // Cada repartidor termina al cerrarse su fila, con todo lo encargado ya repartido.
-        for (tx, hilo) in std::mem::take(&mut self.repartidores) {
-            drop(tx);
-            hilo.join().expect("un repartidor terminó mal");
+        for fila in std::mem::take(&mut self.repartidores) {
+            drop(fila.tx);
+            if fila.hilo.join().is_err() { eprintln!("sesiones: repartidor caído al apagar"); }
         }
         self.nucleo.publicar_pasos(false);
         self.nucleo.apagar()?;
@@ -310,8 +293,88 @@ impl Principal {
         self.publicar(None);
     }
 
-    fn encargar(&self, repartidor: usize, e: Encargo) {
-        self.repartidores[repartidor].0.send(e).expect("el repartidor sigue en marcha");
+    fn nueva_fila(&self, indice: usize) -> Fila {
+        let (tx, encargos) = mpsc::channel(FILA_DE_ENCARGOS);
+        let n = self.nucleo.replica();
+        let desfase = desfase(indice, self.cuantos);
+        let (entregada, proxima_vista, minutos) = (n.version(), siguiente_muestreo(n.ahora(), desfase), n.minutos_dados());
+        let r = Repartidor {
+            indice,
+            desfase,
+            nucleo: n,
+            reloj: self.reloj.clone(),
+            mesa: Mesa::default(),
+            publicadas: BTreeMap::new(),
+            entregada,
+            proxima_vista,
+            minutos,
+            carga: self.carga.parte(indice),
+            avisos: self.tx_avisos.clone(),
+            con_vistas: self.con_vistas.clone(),
+            centralita: self.centralita.clone(),
+            tiene_vistas: false,
+            separado: false,
+            aplazados: Vec::new(),
+        };
+        let hilo = std::thread::Builder::new().name(format!("repartidor-{indice}")).spawn(move || r.correr(encargos)).expect("el hilo del repartidor");
+        Fila { tx, hilo, recuperar: false, pendientes: VecDeque::new() }
+    }
+
+    fn reiniciar(&mut self, i: usize) {
+        // Al soltar la mesa anterior, sus sockets se cierran y reanudan con la réplica nueva.
+        eprintln!("sesiones: se reinicia el repartidor {i} en la versión {}", self.nucleo.version());
+        self.repartidores[i] = self.nueva_fila(i);
+        self.carga.rehecha();
+    }
+
+    fn recuperar_fila(&mut self, i: usize) {
+        let fila = &mut self.repartidores[i];
+        if fila.tx.is_closed() {
+            self.reiniciar(i);
+            return;
+        }
+        if !fila.recuperar || fila.tx.capacity() <= fila.pendientes.len() {
+            return;
+        }
+        // Un solo productor. Hay sitio para la foto y para todos los encargos aplazados.
+        let replica = Encargo::Replica(Box::new(self.nucleo.replica()));
+        let enviados = fila.tx.try_send(replica).is_ok() && fila.pendientes.drain(..).all(|e| fila.tx.try_send(e).is_ok());
+        fila.recuperar = false;
+        if enviados {
+            self.carga.rehecha();
+        } else {
+            self.reiniciar(i);
+        }
+    }
+
+    fn encargar(&mut self, i: usize, e: Encargo) {
+        let fila = &mut self.repartidores[i];
+        let e = if fila.recuperar {
+            e
+        } else {
+            match fila.tx.try_send(e) {
+                Ok(()) => return,
+                Err(mpsc::error::TrySendError::Closed(e)) => {
+                    self.reiniciar(i);
+                    // La réplica ya incluye los pasos. Las sesiones del hilo perdido se cierran.
+                    if matches!(e, Encargo::Conecta { .. }) {
+                        let _ = self.repartidores[i].tx.try_send(e);
+                    }
+                    return;
+                }
+                Err(mpsc::error::TrySendError::Full(e)) => {
+                    fila.recuperar = true;
+                    e
+                }
+            }
+        };
+        if !matches!(e, Encargo::Pasos { .. } | Encargo::Replica(_)) {
+            if fila.pendientes.len() >= FILA_DE_ENCARGOS - 1 {
+                self.reiniciar(i);
+            } else {
+                fila.pendientes.push_back(e);
+            }
+        }
     }
 
     /// Manda a los repartidores lo que el núcleo aplicó desde la última vez, para que lo repitan y repartan lo que cambió. `causante` es la sesión cuya orden se acaba de aplicar: su
@@ -375,8 +438,12 @@ impl Principal {
             ComandoSesion::Cronica { sesion, pedir } => {
                 // La página la lee el hilo de la persistencia, no este (Sistema 6 §5.3); la respuesta va directa al canal de la sesión.
                 let Some(tx) = self.sesiones.get(&sesion).and_then(|f| f.tx.upgrade()) else { return };
+                let runtime = tokio::runtime::Handle::current();
                 self.nucleo.pedir_cronica(pedir, Box::new(move |c| {
-                    let _ = tx.try_send(Difusion::Cronica(c));
+                    // También se llama desde el hilo de fotos. El cupo de la sesión limita las esperas.
+                    if let Err(mpsc::error::TrySendError::Full(d)) = tx.try_send(Difusion::Cronica(c)) {
+                        runtime.spawn(async move { let _ = tx.send(d).await; });
+                    }
                 }));
             }
             ComandoSesion::Desconecta { sesion, fin } => {
@@ -386,10 +453,12 @@ impl Principal {
                     }
                     self.encargar(f.repartidor, Encargo::Desconecta(sesion));
                 }
-                // Cerrar el último socket de la cuenta es la caída; la sesión que otra del mismo cliente sustituye no lo es (su `Conecta` llega justo después), ni
-                // apagar el servidor.
+                // El relevo hereda la presencia incluso mientras espera su bienvenida.
+                // Si falla, su propia baja programa la salida normal.
                 if let Some(cuenta) = self.presentes.remove(&sesion) {
-                    if fin == FinDeSesion::Cierre && !self.presentes.values().any(|c| *c == cuenta) {
+                    if let FinDeSesion::Reemplazada(nueva) = fin {
+                        self.presentes.insert(nueva, cuenta);
+                    } else if fin == FinDeSesion::Cierre && !self.presentes.values().any(|c| *c == cuenta) {
                         self.presencia(&cuenta, false);
                     }
                 }
@@ -612,9 +681,15 @@ impl Principal {
     }
 }
 
+impl Drop for Repartidor {
+    fn drop(&mut self) {
+        if self.tiene_vistas { self.con_vistas.fetch_sub(1, Ordering::Relaxed); }
+    }
+}
+
 impl Repartidor {
-    fn correr(mut self, encargos: Receiver<Encargo>) {
-        for e in encargos {
+    fn correr(mut self, mut encargos: mpsc::Receiver<Encargo>) {
+        while let Some(e) = encargos.blocking_recv() {
             let inicio = self.carga.inicio();
             self.atender(e);
             self.carga.descartadas(self.mesa.tomar_descartadas());
@@ -679,6 +754,9 @@ impl Repartidor {
                 }
                 (self.entregada, self.minutos) = (self.nucleo.version(), self.nucleo.minutos_dados());
                 self.mesa.entregar(envios);
+                self.fichas_de_chat(None);
+                self.publicadas.clear();
+                self.publicar_batallas();
                 for e in std::mem::take(&mut self.aplazados) {
                     self.atender(e);
                 }
@@ -1139,5 +1217,56 @@ mod pruebas {
                 assert_eq!(siguiente_muestreo(t, d), t + MUESTREO_VISTA_MS, "el siguiente, un intervalo después");
             }
         }
+    }
+
+    fn principal_de_prueba() -> (Principal, mpsc::Receiver<Encargo>) {
+        let rutas = Arc::new(rutas::Rutas::desde_grafo(&pb::GrafoNavegacion::default()));
+        let nucleo = Nucleo::nuevo(crate::Arranque {
+            reglas: Default::default(), ajustes: Default::default(), semilla: 1, inicio: 0,
+            rutas, mundo_hash: "h".into(), mundo: None,
+        });
+        let (tx, rx) = mpsc::channel(FILA_DE_ENCARGOS);
+        let principal = Principal {
+            nucleo, reloj: RelojCompartido::nuevo(0),
+            cuantos: 1, tx_avisos: mpsc::unbounded_channel().0, centralita: None,
+            repartidores: vec![Fila { tx, hilo: std::thread::spawn(|| {}), recuperar: false, pendientes: VecDeque::new() }],
+            con_vistas: Arc::new(AtomicUsize::new(0)),
+            sesiones: HashMap::new(), por_cliente: HashMap::new(), presentes: BTreeMap::new(),
+            carga: Medidor::nuevo(None, None, 1), tandas: 0,
+        };
+        (principal, rx)
+    }
+
+    #[test]
+    fn nuc_07_un_repartidor_lleno_no_debe_detener_al_principal() {
+        use std::time::Duration;
+        let (mut p, rx) = principal_de_prueba();
+        for _ in 0..FILA_DE_ENCARGOS {
+            p.encargar(0, Encargo::AvisoDeReloj);
+        }
+        let mut rx = rx;
+        let (tx, fin) = std::sync::mpsc::channel();
+        let h = std::thread::spawn(move || {
+            tx.send(()).unwrap();
+            p.encargar(0, Encargo::AvisoDeReloj);
+            tx.send(()).unwrap();
+            p
+        });
+        fin.recv().unwrap();
+        let libre = fin.recv_timeout(Duration::from_millis(250)).is_ok();
+        while rx.try_recv().is_ok() {}
+        let mut p = h.join().unwrap();
+        p.recuperar_fila(0);
+        assert!(matches!(rx.try_recv(), Ok(Encargo::Replica(_))));
+        assert!(matches!(rx.try_recv(), Ok(Encargo::AvisoDeReloj)));
+        assert!(libre, "el envío seguía pendiente al liberar una plaza");
+    }
+
+    #[test]
+    fn nuc_08_perder_el_repartidor_no_debe_derrumbar_al_principal() {
+        let (mut p, rx) = principal_de_prueba();
+        drop(rx);
+        p.encargar(0, Encargo::AvisoDeReloj);
+        assert!(!p.repartidores[0].tx.is_closed());
     }
 }

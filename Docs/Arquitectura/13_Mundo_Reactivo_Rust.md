@@ -172,6 +172,10 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
 - **Crates orientativos:** `tokio`, `axum` o `tokio-tungstenite`, `rayon`, `crossbeam-channel`, `slotmap`, `bytes`,
   `prost` (Protobuf, el formato del contrato 05, común con C# y TypeScript) + `zstd`, `tracing`, `mimalloc`.
 
+**Saturación del reparto.** Cada repartidor admite 1024 encargos. Si se llena, el principal sigue simulando. Condensa los pasos posteriores en una réplica del estado alcanzado y aplaza en orden hasta 1023 encargos de control. Cuando hay sitio, el repartidor recibe primero la réplica, vuelve a enviar fotos y después atiende los controles. Si se agota también esa reserva o se pierde el receptor, el principal reconstruye solo ese repartidor. Las sesiones afectadas deben reconectar y reanudar.
+
+**Saltos del reloj.** La orden de avance se registra en el instante de partida para poder repetirla. Su versión se cierra y los plazos se rearman en el instante alcanzado, después de procesar los eventos intermedios.
+
 ## 5. Protocolo con los clientes: planes y ritmos en vez de posiciones
 
 - **Lo propio:** el plan completo una vez (vértices con su instante). El cliente evalúa `posición(t)` en cada
@@ -194,7 +198,7 @@ Actualizar primero el motor y después el lanzador. Un motor antiguo no devuelve
 - **Event sourcing:** log de solo añadir (órdenes + resultados de workers) y una **foto periódica** del estado, hecha
   sin parar el núcleo (estructuras persistentes o clon rápido serializado por otro hilo).
 - **Parada limpia:** foto al apagar (2026-11-29, decisión del autor: un despliegue no repite órdenes viejas con reglas nuevas; a cambio, tras ella los clientes reciben foto, contrato 05 §7.4), y los segmentos del log que ya cubren las fotos se borran con cada foto. Con `Sincronia::Intervalo(50 ms)` en el servicio: un `fsync` cada 50 ms como mucho, no uno por orden.
-- **BAN91 requiere partida nueva.** La entrada inicial y cada foto llevan la misma cabecera de partida. Antes de repetir órdenes se comprueban el mundo, la semilla, el identificador, las reglas (incluidos economía y modo de batalla) y el hash del relieve o su ausencia. Sin `partida.id` se recupera el identificador guardado. Un valor distinto o ilegible impide arrancar. En solo consulta no se repone el archivo.
+- **BAN92 requiere partida nueva.** Las fotos guardan la versión y las referencias creadas de cada petición aceptada dentro de la ventana de idempotencia. BAN91 carece de esas referencias y se rechaza sin migración. La entrada inicial y cada foto llevan la misma cabecera de partida. Antes de repetir órdenes se comprueban el mundo, la semilla, el identificador, las reglas (incluidos economía y modo de batalla) y el hash del relieve o su ausencia. Sin `partida.id` se recupera el identificador guardado. Un valor distinto o ilegible impide arrancar. En solo consulta no se repone el archivo.
 - **Relieve.** Una partida nueva admite que falte el paquete. Si está presente debe poder leerse y ser válido para el mundo. Al reiniciar se exige la configuración de origen, incluso cuando nació sin relieve. Ante un error se corrigen los artefactos y se reintenta. Conservar los datos antiguos aparte y confirmar su configuración con el operador antes de crear una partida. No hay migración automática de BAN90.
 - **Guardado y cierre.** El respaldo y la parada esperan la confirmación de su foto tras sincronizar la crónica. Si fallan la foto, la sincronización del registro o la compactación final, se devuelve el error y el proceso termina con código de fallo al apagar.
 - **Arranque.** La última foto válida fija desde dónde reproducir las entradas contiguas. Si la foto más reciente está dañada pero el registro llega hasta ella, la recuperación es automática. El nombre de la foto dañada permite detectar que falta historia, nunca reservar secuencias. El reloj permanece congelado durante la parada.

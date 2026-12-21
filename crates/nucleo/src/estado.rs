@@ -378,7 +378,8 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// BAN89: BAN88 con el equilibrio del arranque (2026-12-16): 47 recursos (los cinco raros), el Tesoro en el catálogo, la cesta de la población, la última fiesta y el descanso del Tesoro de la plaza, el flujo neto y la cesta importada del comercio, y sin la tropa prestada. BAN88 y anteriores ya no se leen.
 /// BAN88: BAN87 con el informe de una columna ajena completo (2026-12-14): el nivel y la herida de cada héroe, y el nivel de cada escuadra. BAN87 y anteriores ya no se leen.
 /// BAN91: cabecera común a Inicio y foto con semilla, identidad de partida y relieve.
-const MAGIA: &[u8; 5] = b"BAN91";
+/// BAN92: las peticiones recordadas incluyen las referencias creadas.
+const MAGIA: &[u8; 5] = b"BAN92";
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -1337,7 +1338,7 @@ pub struct Estado {
     pub generaciones: Generaciones,
     pub cola: Cola<Carga>,
     /// De cada actor, sus últimas `peticion_id` aceptadas en orden de llegada, con la versión que produjeron (a lo sumo `Reglas::limite_idempotencia`).
-    vistos: BTreeMap<String, VecDeque<(String, u64)>>,
+    vistos: BTreeMap<String, VecDeque<Recordada>>,
 }
 
 impl Estado {
@@ -1452,15 +1453,20 @@ impl Estado {
 
     /// Versión que produjo una petición ya aceptada.
     pub fn visto(&self, actor: &str, peticion_id: &str) -> Option<u64> {
-        self.vistos.get(actor)?.iter().find(|(p, _)| p == peticion_id).map(|&(_, v)| v)
+        self.vistos.get(actor)?.iter().find(|p| p.id == peticion_id).map(|p| p.version)
     }
 
-    pub(crate) fn recordar(&mut self, actor: &str, peticion_id: &str, version: u64) {
+    pub(crate) fn duplicada(&self, actor: &str, id: &str) -> Option<crate::comando::Respuesta> {
+        let p = self.vistos.get(actor)?.iter().find(|p| p.id == id)?;
+        let mut r = crate::comando::Respuesta::duplicada(p.version);
+        r.tipo_creadas = p.tipo;
+        r.creadas.clone_from(&p.creadas);
+        Some(r)
+    }
+
+    pub(crate) fn recordar(&mut self, actor: &str, id: &str, version: u64, tipo: Option<crate::comando::TipoCreado>, creadas: Vec<u64>) {
         let suyas = self.vistos.entry(actor.to_owned()).or_default();
-        match suyas.iter_mut().find(|(p, _)| p == peticion_id) {
-            Some(x) => x.1 = version,
-            None => suyas.push_back((peticion_id.to_owned(), version)),
-        }
+        suyas.push_back(Recordada { id: id.into(), version, tipo, creadas });
         while suyas.len() > self.reglas.limite_idempotencia {
             suyas.pop_front();
         }
@@ -1687,10 +1693,7 @@ impl Estado {
         for (actor, suyas) in &self.vistos {
             w.texto(actor);
             w.u64(suyas.len() as u64);
-            for (peticion, version) in suyas {
-                w.texto(peticion);
-                w.u64(*version);
-            }
+            for p in suyas { p.escribir(&mut w); }
         }
         w.0
     }
@@ -1700,10 +1703,10 @@ impl Estado {
     }
 
     fn leer_cabecera(r: &mut Lector<'_>, reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
-        // La cabecera es de 5 bytes (`BAN91`). Solo se lee el formato vigente: una partida de un formato anterior no se migra (la partida es nueva).
+        // La cabecera es de 5 bytes (`BAN92`). Solo se lee el formato vigente: una partida de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN91): ya no se admite, se requiere partida nueva" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN92): ya no se admite, se requiere partida nueva" } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la partida es de otro mundo (hash del artefacto distinto)"));
@@ -1747,7 +1750,7 @@ impl Estado {
 
     pub(crate) fn desde_inicio(bytes: &[u8], reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
         if !bytes.starts_with(MAGIA) {
-            return Err(ErrorFormato("registro sin cabecera BAN91: se requiere partida nueva"));
+            return Err(ErrorFormato("registro sin cabecera BAN92: se requiere partida nueva"));
         }
         let mut r = Lector::nuevo(bytes);
         let s = Self::leer_cabecera(&mut r, reglas, mundo_hash, inicio)?;
@@ -1915,11 +1918,88 @@ impl Estado {
         for _ in 0..r.cuenta()? {
             let actor = r.texto()?;
             for _ in 0..r.cuenta()? {
-                let (peticion, version) = (r.texto()?, r.u64()?);
-                s.recordar(&actor, &peticion, version);
+                let p = Recordada::leer(&mut r)?;
+                s.recordar(&actor, &p.id, p.version, p.tipo, p.creadas);
             }
         }
         r.fin()?;
         Ok(s)
+    }
+}
+
+#[derive(Clone)]
+struct Recordada {
+    id: String,
+    version: u64,
+    tipo: Option<crate::comando::TipoCreado>,
+    creadas: Vec<u64>,
+}
+
+impl Recordada {
+    fn escribir(&self, w: &mut Escritor) {
+        use crate::comando::TipoCreado::*;
+        w.texto(&self.id);
+        w.u64(self.version);
+        match self.tipo {
+            None => w.u8(0),
+            Some(Ejercito) => w.u8(1),
+            Some(Asentamiento) => w.u8(2),
+            Some(Heroe) => w.u8(3),
+            Some(Escuadra) => w.u8(4),
+            Some(Caravana) => w.u8(5),
+            Some(Convocatoria) => w.u8(6),
+            Some(CampamentoBandidos) => w.u8(7),
+            Some(Acuerdo) => w.u8(8),
+            Some(OrdenMercado) => w.u8(9),
+            Some(Pueblo) => w.u8(10),
+            Some(Avanzada) => w.u8(11),
+            Some(Loadout) => w.u8(12),
+            Some(Parcela) => w.u8(13),
+            Some(Edificio { plaza }) => { w.u8(14); w.u64(plaza); }
+            Some(Recinto { plaza }) => { w.u8(15); w.u64(plaza); }
+            Some(Incorporacion { batalla }) => { w.u8(16); w.u64(batalla); }
+            Some(Mirada) => w.u8(17),
+            Some(Faccion) => w.u8(18),
+            Some(Propuesta) => w.u8(19),
+            Some(Aeda) => w.u8(20),
+        }
+        if self.tipo.is_some() {
+            w.u64(self.creadas.len() as u64);
+            for &id in &self.creadas { w.u64(id); }
+        }
+    }
+
+    fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
+        use crate::comando::TipoCreado::*;
+        let (id, version) = (r.texto()?, r.u64()?);
+        let tipo = match r.u8()? {
+            0 => None,
+            1 => Some(Ejercito),
+            2 => Some(Asentamiento),
+            3 => Some(Heroe),
+            4 => Some(Escuadra),
+            5 => Some(Caravana),
+            6 => Some(Convocatoria),
+            7 => Some(CampamentoBandidos),
+            8 => Some(Acuerdo),
+            9 => Some(OrdenMercado),
+            10 => Some(Pueblo),
+            11 => Some(Avanzada),
+            12 => Some(Loadout),
+            13 => Some(Parcela),
+            14 => Some(Edificio { plaza: r.u64()? }),
+            15 => Some(Recinto { plaza: r.u64()? }),
+            16 => Some(Incorporacion { batalla: r.u64()? }),
+            17 => Some(Mirada),
+            18 => Some(Faccion),
+            19 => Some(Propuesta),
+            20 => Some(Aeda),
+            _ => return Err(ErrorFormato("tipo de creación desconocido")),
+        };
+        let mut creadas = Vec::new();
+        if tipo.is_some() {
+            for _ in 0..r.cuenta()? { creadas.push(r.u64()?); }
+        }
+        Ok(Self { id, version, tipo, creadas })
     }
 }

@@ -103,7 +103,7 @@ pub enum FinDeSesion {
     /// El cliente cerró, se cortó la red o hubo un error: para un jugador, la caída.
     Cierre,
     /// Otra sesión del mismo cliente tomó el relevo (su `Conecta` llega justo después).
-    Reemplazada,
+    Reemplazada(SesionId),
     /// El servidor se detiene (un despliegue): no saca a nadie del mundo.
     Apagado,
 }

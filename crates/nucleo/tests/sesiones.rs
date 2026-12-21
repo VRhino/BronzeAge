@@ -324,3 +324,29 @@ fn nucleo_con_batallas() -> Nucleo {
     a.reglas.batallas_en_unity = true;
     Nucleo::nuevo(a)
 }
+
+#[tokio::test]
+async fn srv_01_la_cronica_con_cola_llena_debe_llegar_o_cerrar_la_sesion() {
+    let w = arrancar().await;
+    let (tx, mut rx) = mpsc::channel(2);
+    let (respuesta, bienvenida) = oneshot::channel();
+    let identidad = servidor::Identidad { cliente_id: "ana".into(), roles: vec![TipoCliente::ClienteUnity], rol: servidor::RolTecnico::Jugador };
+    w.tx.send(ComandoSesion::Conecta { sesion: 777, identidad, hola: hola("ok:ana", TipoCliente::ClienteUnity), difusion: tx, respuesta }).await.unwrap();
+    bienvenida.await.unwrap().unwrap();
+    // Las dos fotos iniciales ocupan ambos huecos antes de pedir la página.
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while rx.len() < 2 { tokio::task::yield_now().await; }
+    }).await.unwrap();
+    let pedir = pb::PedirCronica { peticion_id: "pagina".into(), ..Default::default() };
+    w.tx.send(ComandoSesion::Cronica { sesion: 777, pedir }).await.unwrap();
+    // Sin persistencia, la respuesta se intenta antes de la siguiente orden del actor.
+    let (respuesta, barrera) = oneshot::channel();
+    w.tx.send(ComandoSesion::Admin(servidor::PeticionAdmin::Estado { respuesta })).await.unwrap();
+    barrera.await.unwrap();
+    for _ in 0..2 {
+        assert!(matches!(rx.recv().await, Some(Difusion::Foto(_))));
+    }
+    let salida = tokio::time::timeout(std::time::Duration::from_secs(1), rx.recv()).await;
+    w.parar().await;
+    assert!(matches!(salida, Ok(None) | Ok(Some(Difusion::Cronica(_))) | Ok(Some(Difusion::Cerrar(_)))), "canal abierto sin respuesta: {salida:?}");
+}
