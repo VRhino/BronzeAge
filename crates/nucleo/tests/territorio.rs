@@ -278,16 +278,16 @@ fn las_zonas_de_dos_facciones_se_tocan_justo_cuando_la_suma_de_radios_llega_a_la
     assert!(antes < d && n.radio_zona(a).unwrap() + n.radio_zona(b).unwrap() >= d, "el edificio que las junta es el primero que alcanza la distancia");
     let ev = eventos(&n, "zona.frontera");
     assert_eq!(ev, vec![(t, vec![a.min(b), a.max(b)])]);
-    // Ahora la frontera recorta: ningún punto de la zona de a pasa del plano de reparto; el polígono lo respeta.
+    // Ahora la frontera recorta: a pierde lo que cae a la vez en el disco de b y al otro lado del plano de reparto; el polígono lo respeta.
     let (ra, rb) = (n.radio_zona(a).unwrap(), n.radio_zona(b).unwrap());
     let k = d * ra / (ra + rb); // distancia de a a la frontera
     let sobre = |k: i64| Punto::new(pa.x + (pb.x - pa.x) * k / d, pa.y + (pb.y - pa.y) * k / d);
     assert!(n.en_zona(a, sobre(k - 100)));
     assert!(!n.en_zona(a, sobre(k + 300)));
-    let poligono = n.poligono_zona(a);
+    let poligono: Vec<Punto> = n.lazos_zona(a).into_iter().flatten().collect();
     assert!(poligono.len() >= 3);
     let (ux, uy) = ((pb.x - pa.x) as f64 / d as f64, (pb.y - pa.y) as f64 / d as f64);
-    assert!(poligono.iter().all(|q| ((q.x - pa.x) as f64 * ux + (q.y - pa.y) as f64 * uy) <= k as f64 + 2.0));
+    assert!(poligono.iter().all(|q| ((q.x - pa.x) as f64 * ux + (q.y - pa.y) as f64 * uy) <= k as f64 + 2.0 || (q.dist2(pb) as f64).sqrt() >= rb as f64 - 2.0));
     // La frontera se mueve al crecer un radio, y el aviso no se repite.
     edificios(&mut n, t + MIN, a, 1);
     assert!(n.radio_zona(a).unwrap() > ra);
@@ -390,10 +390,10 @@ fn la_plaza_se_proyecta_al_contrato() {
     let p = sitio(&n, &m.0, 0, 60_000, 0, 1, false);
     let id = fundar_en(&mut n, 5 * MIN, "a", 1, p);
     let a = &n.estado().asentamientos[&id];
-    let e = nucleo::proyeccion::ficha_de_asentamiento(a, &n.poligono_zona(id), None);
+    let e = nucleo::proyeccion::ficha_de_asentamiento(a, &n.lazos_zona(id), None);
     assert_eq!((e.id.as_str(), e.faccion_id.as_str(), e.nivel), (format!("as-{id}").as_str(), "f-1", 1));
     assert_eq!(e.radio_potencial, 24_000);
-    assert_eq!(e.zona.len(), 48, "sin vecinas, el polígono es el disco entero");
+    assert_eq!((e.zona.len(), e.zona[0].puntos.len()), (1, 48), "sin vecinas, la zona es el disco entero");
     assert!(e.protegida_hasta_ms.is_some() && e.protegida_hasta_ms == a.protegida_hasta, "la ficha de fuera dice hasta cuándo está protegida (2026-11-11)");
 }
 

@@ -609,7 +609,7 @@ impl Ejercito {
 }
 
 /// Una plaza. La zona de influencia es un disco cuyo radio crece con cada edificio completado, hasta el techo de su nivel; el polígono
-/// recortado por las fronteras se deriva (`Nucleo::poligono_zona`) y no se guarda. Lleva su economía (población, almacén, edificios,
+/// recortado por las fronteras se deriva (`Nucleo::lazos_zona`) y no se guarda. Lleva su economía (población, almacén, edificios,
 /// políticas, ascenso: el crate `asentamiento`), que avanza sola un minuto de mundo por evento.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asentamiento {

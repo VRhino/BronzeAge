@@ -579,7 +579,7 @@ message Asentamiento {
   optional uint32 racha_mantenimiento_sano = 9;
   int64 fundado_en_ms = 10;
   sint64 radio_potencial = 11;           // zona de influencia, en milésimas de unidad de mapa
-  repeated Punto zona = 12;              // polígono real recortado por fronteras (derivado, solo lectura)
+  reserved 12;                           // antes `zona` como un solo polígono: desde el 2026-12-21 va en `zona` (98), con sus huecos (TER-02)
   Poblacion poblacion = 13;
   // Por id de recurso. Cambia en el paso de minuto: cada `Existencia.cantidad` viene `en_escalones = true`, con su tendencia «+N/min»
   // en `por_minuto` (el cliente muestra el valor del servidor y esa tendencia, no interpola).
@@ -747,6 +747,7 @@ message Asentamiento {
   FiestaEnCurso fiesta = 96;
   // Hasta cuándo no se puede celebrar otra fiesta: lo que queda de la en curso más su descanso; ausente si ya se puede. Interior y plaza propia.
   optional int64 fiesta_descanso_hasta_ms = 97;
+  repeated ContornoZona zona = 98;       // zona real recortada por fronteras: bordes exteriores antihorarios y huecos horarios (derivado, solo lectura)
 }
 
 // La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.

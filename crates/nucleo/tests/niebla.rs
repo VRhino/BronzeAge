@@ -537,9 +537,8 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
 
     let v = vista(&e.n, Perspectiva::Faccion(1), Some(heroe_de(&e.n, puerta)), todo());
     let Some(Cuerpo::ZonaFaccion(z)) = de_vista(&v, TipoEntidad::ZonaFaccion, "f-1") else { panic!("la zona de F1") };
-    let (za, zb) = (e.n.poligono_zona(a), e.n.poligono_zona(b));
-    let pb_ = |v: Vec<Punto>| v.into_iter().map(|p| pb::Punto { x: p.x, y: p.y }).collect::<Vec<_>>();
-    let (area_a, area_b) = (area(&pb_(za)).abs(), area(&pb_(zb)).abs());
+    let area_de = |id: u64| e.n.lazos_zona(id).into_iter().map(|l| area(&l.into_iter().map(|p| pb::Punto { x: p.x, y: p.y }).collect::<Vec<_>>())).sum::<i128>();
+    let (area_a, area_b) = (area_de(a), area_de(b));
     assert_eq!(z.contornos.len(), 1, "un solo lazo");
     let union = area(&z.contornos[0].puntos);
     assert!(union > area_a.max(area_b) && union < area_a + area_b, "la unión ({union}) es más que cada zona ({area_a}, {area_b}) y menos que su suma");

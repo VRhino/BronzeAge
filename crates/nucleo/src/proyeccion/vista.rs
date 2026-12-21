@@ -902,7 +902,7 @@ fn propias_adjunta(e: &crate::estado::Estado, c: &Caravana, propias: &BTreeSet<u
 /// del autor, 2026-11-07: desde fuera solo se sabe si hay Mercado y muralla); nunca su almacén, su población, sus obras, su cola, sus pueblos y avanzadas, sus políticas ni su trazado.
 pub fn plaza_avistada(n: &Nucleo, id: u64) -> pb::Asentamiento {
     let a = &n.estado().asentamientos[&id];
-    let mut p = ficha_de_asentamiento(a, &n.poligono_zona(id), propios::batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
+    let mut p = ficha_de_asentamiento(a, &n.lazos_zona(id), propios::batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
     p.pueblos_ids.clear();
     p.avanzadas_ids.clear();
     p.levantamiento = propios::levantamiento(n, id, false);
@@ -1106,7 +1106,7 @@ pub(crate) fn ficha_conocida(s: Sitio, id: String, f: &Ficha) -> pb::FichaConoci
 
 /// La zona de la Facción `f`, fundida: el contorno de la unión de las zonas recortadas de sus plazas, con los huecos que rodea sin reclamar (sin contornos si no tiene plazas).
 pub(crate) fn zona_faccion(n: &Nucleo, f: u32) -> pb::ZonaFaccion {
-    let zonas: Vec<Vec<Punto>> = n.plazas_de(f).map(|a| n.poligono_zona(a.id)).collect();
+    let zonas: Vec<Vec<Punto>> = n.plazas_de(f).flat_map(|a| n.lazos_zona(a.id)).collect();
     pb::ZonaFaccion { faccion_id: ids::faccion(f), contornos: territorio::contornos(&zonas).into_iter().map(|l| pb::ContornoZona { puntos: l.into_iter().map(punto).collect() }).collect() }
 }
 

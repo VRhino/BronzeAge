@@ -1590,7 +1590,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
             T::Asentamiento,
             ids::asentamiento(id),
             e.asentamientos.get(&id).map(|a| {
-                let ficha = pb::Asentamiento { cargos: Some(super::interior::cargos(&a.cargos)), fundadores_ids: a.fundadores.iter().map(|&h| ids::heroe(h)).collect(), levantamiento: levantamiento(n, a.id, false), ..super::ficha_de_asentamiento(a, &n.poligono_zona(a.id), batalla_sobre(n, Ubicacion::Asentamiento(a.id as u32))) };
+                let ficha = pb::Asentamiento { cargos: Some(super::interior::cargos(&a.cargos)), fundadores_ids: a.fundadores.iter().map(|&h| ids::heroe(h)).collect(), levantamiento: levantamiento(n, a.id, false), ..super::ficha_de_asentamiento(a, &n.lazos_zona(a.id), batalla_sobre(n, Ubicacion::Asentamiento(a.id as u32))) };
                 Cuerpo::Asentamiento(if de_su_faccion(n, quien, a.faccion) { plaza_propia(n, a.id, ficha) } else { ficha })
             }),
         ),

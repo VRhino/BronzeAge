@@ -102,11 +102,10 @@ pub fn contactos(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, usize) {
     ((!plazas.is_empty()).then(|| total as f64 / plazas.len() as f64), por_plaza.values().copied().max().unwrap_or(0))
 }
 
-/// Área de un polígono (fórmula del cordón).
-fn area(poligono: &[Punto]) -> f64 {
-    let n = poligono.len();
-    let suma: f64 = (0..n).map(|i| (poligono[i].x as f64) * (poligono[(i + 1) % n].y as f64) - (poligono[(i + 1) % n].x as f64) * (poligono[i].y as f64)).sum();
-    suma.abs() / 2.0
+/// Área de una zona en lazos (fórmula del cordón; los huecos, horarios, restan).
+fn area(lazos: &[Vec<Punto>]) -> f64 {
+    let cordon = |l: &Vec<Punto>| (0..l.len()).map(|i| (l[i].x as f64) * (l[(i + 1) % l.len()].y as f64) - (l[(i + 1) % l.len()].x as f64) * (l[i].y as f64)).sum::<f64>();
+    lazos.iter().map(cordon).sum::<f64>().abs() / 2.0
 }
 
 /// % medio y máximo del área de la zona perdido por los recortes, frente al polígono sin recortar (`ZONA_INFLUENCIA.segmentosPoligono` lados).
@@ -116,7 +115,7 @@ pub fn area_perdida(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, Option<f64>) 
     let perdidas: Vec<f64> = plazas
         .iter()
         .filter(|p| p.radio > 0)
-        .map(|p| (100.0 * (1.0 - area(&n.poligono_zona(p.id)) / completo(p.radio as f64))).max(0.0))
+        .map(|p| (100.0 * (1.0 - area(&n.lazos_zona(p.id)) / completo(p.radio as f64))).max(0.0))
         .collect();
     let media = (!perdidas.is_empty()).then(|| perdidas.iter().sum::<f64>() / perdidas.len() as f64);
     (media, perdidas.iter().copied().reduce(f64::max))

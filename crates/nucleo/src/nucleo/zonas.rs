@@ -239,11 +239,11 @@ impl Nucleo {
         puntos.iter().map(|&p| suelo(p)).collect()
     }
 
-    /// Polígono de la zona real (presentación: `Asentamiento.zona`), con `ZONA_INFLUENCIA.segmentosPoligono` lados.
-    pub fn poligono_zona(&self, id: u64) -> Vec<Punto> {
+    /// Zona real dibujada (presentación: `Asentamiento.zona`), con `ZONA_INFLUENCIA.segmentosPoligono` lados: sus bordes y sus huecos ([`territorio::zona`]).
+    pub fn lazos_zona(&self, id: u64) -> Vec<Vec<Punto>> {
         let Some(a) = self.estado.asentamientos.get(&id) else { return vec![] };
         let vecinos: Vec<Disco> = self.discos().into_iter().filter(|&(o, _)| o != id).map(|(_, d)| d).collect();
-        territorio::poligono(&self.disco_de(a), &vecinos, lados_del_poligono())
+        territorio::zona(&self.disco_de(a), &vecinos, lados_del_poligono())
     }
 
     /// La ciudad de una plaza (solo lectura): sus piezas con el rectángulo de cada edificio, las calles y los caminos. Para pintar, véase

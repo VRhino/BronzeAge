@@ -155,7 +155,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     let a = e.asentamientos.get(&id)?;
     let (eco, datos) = (&a.economia, &e.reglas.economia.datos);
     let ciudad = n.vista_ciudad(id)?;
-    let mut p = ficha_de_asentamiento(a, &n.poligono_zona(id), batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
+    let mut p = ficha_de_asentamiento(a, &n.lazos_zona(id), batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
     p.version = n.version_de(Clase::Asentamiento, id);
     p.version_interior = n.version_interior(id)?;
 
