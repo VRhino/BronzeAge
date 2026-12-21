@@ -926,7 +926,7 @@ dependencies = [
 
 [[package]]
 name = "rutas"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "base",
  "contrato",
@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "territorio"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "base",
 ]

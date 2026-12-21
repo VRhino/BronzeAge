@@ -50,3 +50,16 @@ fn rut_05_primer_cruce_sin_vertice_dentro() {
     assert_eq!(corte.puntos, vec![c(0, 0), Punto::new(10000, 4000)]);
     assert_eq!(corte.coste_total(), 750);
 }
+
+#[test]
+fn rut_09_16_heuristica_no_supera_el_coste_con_descuento() {
+    let mut g = reticula(8, 1, |_, _| true, |_, _| false);
+    for e in &mut g.aristas {
+        e.coste_milesimas = 999;
+    }
+    let r = Rutas::desde_grafo(&g);
+    let red = atraccion_por(&(0..8).map(|x| (x, 0)).collect::<Vec<_>>(), 5);
+    let coste = 7 * red.descontar(999, 5);
+    let estimacion = r.h(c(0, 0), c(7, 0), red.factor_minimo());
+    assert!(estimacion <= coste, "estimación={estimacion}, recorrido={coste}");
+}
