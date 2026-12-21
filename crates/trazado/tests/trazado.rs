@@ -320,3 +320,15 @@ fn quitar_una_pieza_deja_la_ciudad_como_si_no_se_hubiera_colocado() {
     assert!(!s.c.quitar(id), "ya no existe");
     verificar(&s.c, s.radio());
 }
+
+#[test]
+fn un_id_repetido_se_rechaza_con_su_motivo_y_no_altera_la_ciudad() {
+    let mut s = Sim::nueva(10, Perfil::Nucleos, 1);
+    let pedido = s.pedido(T_VIVIENDA, 1);
+    let sitio = s.c.siguiente_sitio(&pedido).unwrap();
+    let antes = s.c.clone();
+    assert_eq!(s.c.colocar(&pedido, sitio), Err(ErrorTrazado::IdRepetido(1)));
+    assert!(s.c.colocar_siguiente(&pedido).is_none());
+    assert_eq!(s.c.piezas(), antes.piezas());
+    assert_eq!(s.c.calles(), antes.calles());
+}
