@@ -13,7 +13,6 @@ fn plan(v: &[(i64, i64, i64)]) -> Plan {
     )
 }
 
-// Referencia independiente. Se compara cada milisegundo sin dividir ni redondear la posición.
 fn dentro(v: &Plan, t: i64, r: i64) -> bool {
     let (a, b) = (v.vertices[0], v.vertices[1]);
     let dt = i128::from(b.en - a.en);
@@ -129,7 +128,6 @@ fn vis_03_dos_ojos_separados_no_revelan_el_segundo_tramo() {
 
 #[test]
 fn vis_03_marcha_de_media_unidad_por_segundo_en_el_borde() {
-    // 30,001 unidades en 60 s. La última milésima se reparte entre los dos medios minutos.
     let a = plan(&[(0, 0, 0), (30001, 0, 60000)]);
     let esperado = (0..=30000).rev().find(|&t| dentro(&a, t, 15000));
     let v = tramo_visible(&a, 0, 30000, &[(p(0, 0), 15000)]);
@@ -138,7 +136,6 @@ fn vis_03_marcha_de_media_unidad_por_segundo_en_el_borde() {
 
 #[test]
 fn vis_02_la_mascara_y_el_recuerdo_coinciden_al_saltar() {
-    // Centros de celda. El punto central está a 20 u de ambos extremos, fuera de los dos radios.
     let a = plan(&[
         (2500, 2500, 0),
         (2500, 2500, 250),
