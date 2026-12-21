@@ -44,7 +44,7 @@
 //! # Lo que comprueba
 //! Cada `Atacar` aceptado pasa por [`auditmil`] (bajas, experiencia, heridos, conservación, carros, botín, héroe solo, cascadas de la conquista); cada media hora,
 //! los invariantes militares de [`ViolacionesMilitares`] (experiencia, hambre, heridos, batallas, reposiciones, ruinas) y cada 6 horas los del comercio y la
-//! economía (`auditoria`). Con `foto`, a mitad de la corrida el núcleo se reconstruye desde su foto `BAN42` y se sigue con el reconstruido.
+//! economía (`auditoria`). Con `foto`, a mitad de la corrida el núcleo se reconstruye desde su foto y se sigue con el reconstruido.
 
 use crate::auditmil::{self, Antes, ViolacionesCombate};
 use crate::auditoria::{auditar_cola, auditar_contenedores, Violaciones};
@@ -236,7 +236,7 @@ pub struct ViolacionesMilitares {
     pub reposicion: u64,
     /// Una plaza en ruinas de la que queda flota, residentes o quien esté dentro.
     pub ruina: u64,
-    /// El hash tras la foto (`BAN42`) ida y vuelta no es el de antes.
+    /// El hash tras la foto ida y vuelta no es el de antes.
     pub foto: u64,
 }
 
@@ -344,6 +344,8 @@ pub struct Corrida {
     pub inesperadas: BTreeMap<(&'static str, &'static str), u64>,
     /// Hash del núcleo antes y después de la foto ida y vuelta, si se hizo.
     pub foto: Option<([u8; 32], [u8; 32])>,
+    /// Eventos procesados por el núcleo de la corrida y por el que la foto sustituyó.
+    pub eventos: u64,
     pub pared: Duration,
     /// El batch político (5I): sus medidas e invariantes; `None` en el militar.
     pub pol: Option<pol::Pol>,
@@ -379,6 +381,7 @@ struct Sim<'a> {
     experiencia_heroe: BTreeMap<u64, i64>,
     foto: Option<([u8; 32], [u8; 32])>,
     dir_foto: Option<PathBuf>,
+    eventos_previos: u64,
     /// Batalla → el asedio con números que espera el fin de su convocatoria.
     asedios: BTreeMap<u64, AsedioAbierto>,
     /// El batch político (5I): las Facciones y sus relaciones las llevan bots de diplomacia con las órdenes del contrato.
@@ -466,6 +469,7 @@ fn simular_con(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, fot
         experiencia_heroe: BTreeMap::new(),
         foto: None,
         dir_foto,
+        eventos_previos: 0,
         asedios: BTreeMap::new(),
         pol: politica.map(pol::Pol::nuevo),
         tec: tecnologia.map(tec::Tec::nuevo),
@@ -477,6 +481,7 @@ fn simular_con(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, fot
         let _ = s.n.apagar();
         let _ = std::fs::remove_dir_all(dir);
     }
+    let eventos = s.eventos_previos + s.n.metricas().eventos;
     Corrida {
         plazas: s.de_plaza.keys().copied().collect(),
         nucleo: s.n,
@@ -491,6 +496,7 @@ fn simular_con(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, fot
         militares: s.militares,
         inesperadas: s.inesperadas,
         foto: s.foto,
+        eventos,
         pared: t0.elapsed(),
         pol: s.pol,
         tec: s.tec,
@@ -757,7 +763,7 @@ impl Sim<'_> {
         }
     }
 
-    /// La foto `BAN42` ida y vuelta: se serializa el núcleo, se escribe como foto en un directorio de persistencia, se reconstruye desde él y se sigue con el
+    /// La foto ida y vuelta: se serializa el núcleo, se escribe como foto en un directorio de persistencia, se reconstruye desde él y se sigue con el
     /// reconstruido (que escribe su registro en ese directorio hasta el final). El hash ha de ser el mismo.
     fn ida_y_vuelta(&mut self) {
         self.leer();
@@ -786,6 +792,7 @@ impl Sim<'_> {
         self.militares.foto += (antes != despues) as u64;
         self.foto = Some((antes, despues));
         self.visto = n.version();
+        self.eventos_previos += self.n.metricas().eventos;
         self.n = n;
         self.dir_foto = Some(dir);
     }

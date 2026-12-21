@@ -259,12 +259,28 @@ pub fn fundir_decisiones(i: &mut Informe, json: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Escribe `informe.json` e `informe.html` en `dir` (se crea si no existe).
-pub fn escribir(i: &Informe, dir: &Path) -> Result<(), String> {
+/// Escribe `informe.json`, `informe.html` y los `extra` (nombre, contenido) en `dir` (se crea si no existe). Primero se escribe todo con nombre
+/// provisional y solo entonces se pone en su sitio; si algo falla antes, la entrega anterior queda como estaba.
+pub fn escribir(i: &Informe, dir: &Path, extra: Vec<(String, String)>) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("no se puede crear {}: {e}", dir.display()))?;
     let json = serde_json::to_string_pretty(i).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("informe.json"), json).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("informe.html"), informe::renderizar(i)).map_err(|e| e.to_string())
+    let mut archivos = vec![("informe.json".to_string(), json), ("informe.html".to_string(), informe::renderizar(i))];
+    archivos.extend(extra);
+    if let Some((nombre, _)) = archivos.iter().find(|(n, _)| dir.join(n).is_dir()) {
+        return Err(format!("{} es un directorio", dir.join(nombre).display()));
+    }
+    let provisional = |nombre: &str| dir.join(format!(".{nombre}.tmp"));
+    for (nombre, contenido) in &archivos {
+        if let Err(e) = std::fs::write(provisional(nombre), contenido) {
+            archivos.iter().for_each(|(n, _)| drop(std::fs::remove_file(provisional(n))));
+            return Err(format!("no se puede escribir {nombre}: {e}"));
+        }
+    }
+    // shortcut: un fallo al renombrar (disco lleno o retirado a mitad) aún puede dejar una entrega mezclada, cuando haya más consumidores del directorio
+    for (nombre, _) in &archivos {
+        std::fs::rename(provisional(nombre), dir.join(nombre)).map_err(|e| format!("no se puede publicar {nombre}: {e}"))?;
+    }
+    Ok(())
 }
 
 /// Resumen de una línea por métrica, con su semáforo.
@@ -282,3 +298,6 @@ pub fn resumen_en_texto(i: &Informe) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+#[cfg(test)]
+mod pruebas_auditoria;

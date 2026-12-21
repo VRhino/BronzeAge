@@ -176,3 +176,23 @@ fn las_lineas_del_mapa_salen_como_polilineas_y_se_omiten_si_no_son_validas() {
     assert_eq!(h.matches("<polyline class=\"via\"").count(), 1, "solo la línea de dos o más puntos finitos");
     assert!(h.contains("points=\"1.0,2.0 30.5,40.0 50.0,60.0\""));
 }
+
+#[test]
+fn inf_02_un_invariante_estricto_y_un_limite_de_balance() {
+    assert_eq!(sem(None, Some(1.0), Some(1.0), Some(0.0)), Semaforo::Verde);
+    assert_eq!(sem(None, Some(1.0), Some(1.0004), Some(0.0)), Semaforo::Rojo);
+    assert_eq!(sem(None, Some(1.0), Some(1.0004), None), Semaforo::Ambar);
+}
+
+#[test]
+fn inf_03_el_resumen_distingue_una_medicion_ausente() {
+    let resumen = |valor| {
+        let i = Informe { metricas: vec![metrica(None, None, valor, None)], ..Informe::default() };
+        let html = renderizar(&i);
+        let seccion = html.split_once("<h2>Resumen</h2>").unwrap().1;
+        seccion.split_once("</section>").unwrap().0.to_owned()
+    };
+    assert_eq!(sem(None, None, None, None), Semaforo::SinDato);
+    assert_eq!(sem(None, None, Some(0.0), None), Semaforo::Informativa);
+    assert_ne!(resumen(None), resumen(Some(0.0)));
+}

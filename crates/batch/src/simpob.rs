@@ -292,7 +292,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         cupo_para_recuperar: true,
         importado_24h: &|_| 0,
     };
-    let (nivel_antes, nutricion_antes) = (a.nivel, a.poblacion.nutricion);
+    let nivel_antes = a.nivel;
     let mut ev = a.avanzar_hasta(t, &mut x);
     reg.pasos += 1;
 
@@ -421,7 +421,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
     *radio = (*radio + hechos * mapa.reglas.crecimiento_por_edificio).min(mapa.reglas.techo(a.nivel));
 
     // Medidas y invariantes.
-    reg.min_deficit_trigo += (a.poblacion.nutricion < nutricion_antes) as u64;
+    reg.min_deficit_trigo += a.poblacion.historial.last().is_some_and(|&(comido, necesario)| comido < necesario) as u64;
     reg.nutricion_min = reg.nutricion_min.min(a.poblacion.nutricion);
     reg.medidor_min = reg.medidor_min.min(a.medidor.valor);
     reg.degradacion_max = reg.degradacion_max.max(a.nivel.saturating_sub(a.medidor.nivel_actual));
@@ -593,7 +593,7 @@ pub fn hash_estado(c: &Corrida) -> u64 {
     for v in &c.villas {
         let (a, p) = (&v.a, &v.a.poblacion);
         (v.pos.x, v.pos.y, v.radio, a.nivel, a.medidor.valor, a.medidor.nivel_actual, p.pesants, p.artesanos, p.nobleza, p.nutricion, a.destruido, a.ascenso.map(|s| s.completa_en)).hash(&mut h);
-        (p.restos, p.recuperando).hash(&mut h);
+        (p.restos, p.recuperando, &p.historial).hash(&mut h);
         a.recintos.iter().for_each(|r| (r.id, r.nivel, r.avance, r.siguiente_celda_en, r.completado_en, r.celdas.len()).hash(&mut h));
         a.almacen.partes().hash(&mut h);
         a.edificios.iter().for_each(|e| (e.id, e.tipo, e.estado as u8, e.nivel_interno, e.completa_en, e.fuente.map(|f| format!("{f:?}"))).hash(&mut h));
@@ -667,4 +667,41 @@ mod pruebas {
 fn reglas_politica() -> &'static politica::Reglas {
     static R: std::sync::OnceLock<politica::Reglas> = std::sync::OnceLock::new();
     R.get_or_init(politica::Reglas::cargar)
+}
+
+#[test]
+fn bch_03_el_hambre_anterior_no_es_deficit_de_trigo_del_minuto_actual() {
+    let c = crate::pruebas_auditoria::mundo();
+    let mapa = Mapa::de(&c.mundo);
+    let re = ReglasEconomia::default();
+    let mut corrida = simular(&c.mundo, &mapa, 1, 0, 42, true);
+    let v = &mut corrida.villas[0];
+    v.a.poblacion.historial = vec![(0, 1000); 15];
+    let antes = v.a.poblacion.nutricion;
+    corrida.recursos.ahora = MS_POR_MINUTO;
+    paso(v, 0, 1, &re, &mapa, &mut corrida.recursos, &mut corrida.reclamos, &mut corrida.violaciones, true);
+    let &(comido, necesario) = v.a.poblacion.historial.last().unwrap();
+    assert!(necesario > 0 && comido >= necesario, "{comido} de {necesario}");
+    assert!(v.a.almacen.cantidad(Recurso::Trigo) > 0);
+    assert!(v.a.poblacion.nutricion < antes);
+    assert_eq!(v.reg.min_deficit_trigo, 0, "consumo cubierto: {comido} de {necesario}");
+}
+
+#[test]
+fn bch_03_sin_trigo_el_minuto_cuenta_como_deficit() {
+    let c = crate::pruebas_auditoria::mundo();
+    let mapa = Mapa::de(&c.mundo);
+    let re = ReglasEconomia::default();
+    let mut corrida = simular(&c.mundo, &mapa, 1, 0, 42, true);
+    let v = &mut corrida.villas[0];
+    v.a.poblacion.pesants *= 1000;
+    for r in TODOS {
+        let n = v.a.almacen.cantidad(r);
+        v.a.almacen.quitar(r, n);
+    }
+    corrida.recursos.ahora = MS_POR_MINUTO;
+    paso(v, 0, 1, &re, &mapa, &mut corrida.recursos, &mut corrida.reclamos, &mut corrida.violaciones, true);
+    let &(comido, necesario) = v.a.poblacion.historial.last().unwrap();
+    assert!(comido < necesario, "{comido} de {necesario}");
+    assert_eq!(v.reg.min_deficit_trigo, 1);
 }

@@ -114,10 +114,7 @@ fn ejecutar(sistema: Sistema, args: &[String]) -> Result<(), String> {
         let json = std::fs::read_to_string(&d).map_err(|e| format!("no se puede leer {}: {e}", d.display()))?;
         fundir_decisiones(&mut informe, &json)?;
     }
-    escribir(&informe, &o.salida)?;
-    for (nombre, svg) in ciudad_svg {
-        std::fs::write(o.salida.join(nombre), svg).map_err(|e| e.to_string())?;
-    }
+    escribir(&informe, &o.salida, ciudad_svg.into_iter().map(|(nombre, svg)| (nombre.to_string(), svg)).collect())?;
     println!("{}\n", resumen_en_texto(&informe));
     for a in &informe.anomalias {
         println!("ANOMALIA: {}", a.titulo);

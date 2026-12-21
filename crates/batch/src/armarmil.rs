@@ -23,7 +23,7 @@ pub struct Entrada<'a> {
     pub geo: &'a Geo,
     pub e: &'a EscenarioMilitar,
     pub corrida: &'a Corrida,
-    /// (misma semilla ⇒ mismo hash, foto `BAN42` a mitad ⇒ mismo hash que sin ella) en el escenario reducido.
+    /// (misma semilla ⇒ mismo hash, foto a mitad ⇒ mismo hash que sin ella) en el escenario reducido.
     pub determinismo: Option<(bool, bool)>,
     pub pared_total: Duration,
 }
@@ -303,7 +303,7 @@ fn invariantes(x: &Entrada) -> Vec<Metrica> {
         uno("inv_ruina", "Plazas en ruinas que dejan algo atrás", mv.ruina, "Comercio_Caravanas §10 y Combate §9", "Sin flota, sin residentes y sin nadie dentro."),
         uno("inv_reposicion", "Guarniciones de serie repuestas a deshora", mv.reposicion, "Combate §7.3 y §7.4", "El pueblo se completa a un minero cada 12 min desde la primera baja (con todas las bajas del episodio); la avanzada, a un soldado cada 6 h / soldados de su guarnición completa, también desde la primera baja."),
         uno("inv_batalla", "Batallas o cosas apartadas fuera de la convocatoria de un asedio o de un saqueo", mv.batalla, "Batalla_Unity_Ciclo §2 y §4", "Sin servidores de batalla todo se resuelve con números; solo un asedio o el saqueo de una caravana abren una batalla, que dura su convocatoria de 30 s (M8): ninguna otra, ninguna activa pasada la convocatoria y nada apartado fuera de ellas."),
-        uno("inv_foto", "Foto ida y vuelta a mitad de la corrida con otro hash", mv.foto, "Reloj_Y_Eventos (foto `BAN42`)", "A mitad de la corrida se serializa el núcleo, se reconstruye por la persistencia y se sigue con el reconstruido."),
+        uno("inv_foto", "Foto ida y vuelta a mitad de la corrida con otro hash", mv.foto, &format!("Reloj_Y_Eventos (foto `{}`)", nucleo::FORMATO), "A mitad de la corrida se serializa el núcleo, se reconstruye por la persistencia y se sigue con el reconstruido."),
         uno("inv_almacen", "Almacenes fuera de [0, capacidad]", v.almacen, "Economia_Construccion §15", "Cada 6 horas de mundo."),
         uno("inv_carga", "Carros y caravanas por encima de su capacidad", v.carga, "Comercio_Caravanas §5", "Cada 6 horas de mundo."),
         uno("inv_fracciones", "Cantidades almacenadas que no son unidades enteras", v.fraccion, "Economia_Construccion §4 (economía entera, C3b)", "Almacenes, carros, caravanas, almacenes personales, existencias, trueques y órdenes: cada 6 horas de mundo."),
@@ -316,12 +316,12 @@ fn invariantes(x: &Entrada) -> Vec<Metrica> {
 
 fn rendimiento(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
-    let eventos = c.nucleo.metricas().eventos as f64;
+    let eventos = c.eventos as f64;
     let ordenes: u64 = c.ordenes.values().map(|o| o.aceptadas + o.sin_cambios + o.rechazos.values().sum::<u64>()).sum();
     vec![
         metrica("pared_total", "Tiempo de pared total del escenario", "s", max(1200.0), Some(x.pared_total.as_secs_f64()), "Fase 6 (rendimiento)", "La corrida y las tres reducidas del determinismo."),
         metrica("pared_corrida", "Tiempo de pared de la corrida", "s", INFO, Some(c.pared.as_secs_f64()), "Fase 6 (rendimiento)", "Colocación de plazas y héroes y simulación, con las comprobaciones de cada orden."),
-        metrica("cpu_por_dia", "Coste de CPU por día de mundo", "s", INFO, Some(c.pared.as_secs_f64() / x.e.dias.max(1) as f64), "Fase 6 (rendimiento)", "Pared de la corrida entre los días simulados."),
+        metrica("cpu_por_dia", "Tiempo de pared por día de mundo", "s", INFO, Some(c.pared.as_secs_f64() / x.e.dias.max(1) as f64), "Fase 6 (rendimiento)", "Pared de la corrida entre los días simulados."),
         metrica("eventos", "Eventos procesados por el núcleo", "eventos", INFO, Some(eventos), "Reloj_Y_Eventos", "De todas las clases."),
         metrica("ordenes", "Órdenes dadas por los bots", "órdenes", INFO, Some(ordenes as f64), "Proyecciones_Y_Autorizacion §5", "Aceptadas, sin cambios y rechazadas."),
     ]
@@ -330,7 +330,7 @@ fn rendimiento(x: &Entrada) -> Vec<Metrica> {
 fn determinismo(x: &Entrada) -> Vec<Metrica> {
     vec![
         metrica("determinismo", "Reproducción del azar (mismo escenario reducido, dos veces)", "1 = igual", (Some(1.0), Some(1.0)), x.determinismo.map(|d| d.0 as u8 as f64), "Arquitectura/13 §4 (núcleo determinista)", "El escenario reducido con la misma semilla dos veces: mismo `hash_estado()` final."),
-        metrica("determinismo_foto", "Foto ida y vuelta (BAN42) a mitad del escenario reducido", "1 = igual", (Some(1.0), Some(1.0)), x.determinismo.map(|d| d.1 as u8 as f64), "Reloj_Y_Eventos (foto)", "El escenario reducido reconstruido desde su foto a mitad de camino acaba con el mismo hash que sin interrumpir."),
+        metrica("determinismo_foto", &format!("Foto ida y vuelta ({}) a mitad del escenario reducido", nucleo::FORMATO), "1 = igual", (Some(1.0), Some(1.0)), x.determinismo.map(|d| d.1 as u8 as f64), "Reloj_Y_Eventos (foto)", "El escenario reducido reconstruido desde su foto a mitad de camino acaba con el mismo hash que sin interrumpir."),
     ]
 }
 
