@@ -76,6 +76,18 @@ LAN-R2 y D-233 mantienen su calendario de diseño. Tampoco se incorporan a limpi
 | DT-25 | **BASE-04 y MIL-02** en [#130](https://github.com/VRhino/BronzeAge/pull/130). Reanclar con el mismo ritmo ya no pierde nada, pero un cambio real de ritmo aún trunca la fracción de milésima. | Guardar el resto en `Ritmo` (y en la foto) si una medida muestra una deriva que se note en partida. |
 | DT-26 | **ENC-03, VIS-02 y VIS-03** en [#130](https://github.com/VRhino/BronzeAge/pull/130). La rejilla, `ultima_vez` y `tramo_visible` ya saltan los saltos del plan; `interceptar`, `primera_salida` y `Tramo::del_plan` siguen con su trato anterior. | Llevar el mismo trato a esas tres al tocarlas, con una prueba de salto en cada una. |
 | DT-27 | **BCH-16** en [#132](https://github.com/VRhino/BronzeAge/pull/132). `shortcut:` en `batch::escribir`: si falla un renombrado a mitad, la entrega puede quedar mezclada. | Publicar por carpeta (escribir en una carpeta nueva y renombrar la carpeta) cuando otro proceso lea el directorio mientras escribe el batch. |
+| DT-28 | **Fallo hallado en la ola 1** ([#142](https://github.com/VRhino/BronzeAge/pull/142), línea b). `Acceso::entrar_desde` mira los fallos antes de Argon2 y los apunta después: 50 logins simultáneos con clave mala desde la misma IP se prueban todos con tope 5. | Cambia comportamiento: decide el autor. Contar el intento antes de verificar la clave y probar la ráfaga. |
+| DT-29 | **Fallo hallado en la ola 1** (línea a). La auto-construcción (`asentamiento/src/necesidades.rs`) levanta Armería, Fundición o Curtiduría con `receta: None`, mientras `anadir_manual` pone `receta_de_partida`. Incumple Economia_Construccion §5.3. | Cambia comportamiento: decide el autor. Prueba con una segunda Armería automática en una plaza que trabaja arma de cobre. |
+| DT-30 | **Fallo hallado en la ola 1** (línea e). El validador acepta un vado con el punto fuera de la rejilla (contrato 06 §2 dice que se rechaza): en `(41, 11,999)` de un mundo 42×12, `Mundo::pisable_en` da `false` y `rutas::Transitable::en` da `true`. Ningún mundo generado lo produce. | Rechazarlo en `validar.rs`. Ligado a DT-20. |
+
+## Ola 1 · [#142](https://github.com/VRhino/BronzeAge/pull/142)
+
+Ocho líneas por crates sobre main 11bd6213, sin cambio de comportamiento. Suite en Windows 3.217 bien, 0 mal, 44 ignoradas. Estado de cada caso en el [registro](Resultados/fase6/inventario.csv) con `pr_seguimiento` #142.
+
+- **En curso hasta fusionar:** DT-01, DT-06, DT-08, DT-09, DT-10 (uno por crate), DT-12, DT-13 (error HTTP), DT-16, DT-17, DT-19 y DT-21.
+- **Conservar con medición o búsqueda:** DT-02, DT-03, DT-05, DT-07, DT-11, DT-13 (`var`), DT-14, DT-23, DT-24 y DT-27. DT-18 se probó: no hay fallo.
+- **Pendiente del autor:** DT-20 (opciones en `/mnt/project-files/motor/fase6/DT-20-opciones.md`, recomendada B) y la lista de excepciones de comentarios de la ola 2 (E01).
+- **Sin tocar, cambian comportamiento:** DT-25, DT-26, DT-28 a DT-30 y NUC-28.
 
 ## Comentarios y atajos
 
