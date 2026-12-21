@@ -128,8 +128,8 @@ impl Nucleo {
     }
 
     /// Las opciones de la ruta de una columna (marchar, perseguir): suavizada y rodeando las plazas (Tamaños y distancias del mapa, bloque E,
-    /// 2026-11-23). Cada plaza es un disco de su radio de hoy; un tramo que se mete en uno cuesta `MOVIMIENTO.factorPasoPorPlaza` veces lo suyo, así
-    /// que la ruta solo la cruza si no hay otro camino. Pueblos, aldeas, avanzadas y campamentos no estorban.
+    /// 2026-11-23). Cada plaza es un disco de su radio de hoy; la ruta no entra en ninguna si hay otro camino y, si no lo hay, la cruza con el
+    /// tramo a `MOVIMIENTO.factorPasoPorPlaza` veces su coste. Pueblos, aldeas, avanzadas y campamentos no estorban.
     pub(crate) fn opciones_de_columna(&self) -> rutas::Opciones {
         let factor = self.estado.reglas.economia.militar.movimiento.factor_paso_por_plaza;
         let discos = self.estado.asentamientos.values().map(|a| (a.posicion, self.radio_de_plaza(a))).filter(|&(_, r)| r > 0).collect();

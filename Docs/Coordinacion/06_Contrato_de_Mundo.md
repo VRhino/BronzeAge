@@ -29,7 +29,7 @@ Está en **unidades estratégicas** (2.667 × 2.000, en milésimas). El factor 1
 | `densidad_bosque` | raster u8 | campo continuo; coste de movimiento por bosque |
 | `anillos` | raster u8 (`Anillo`) | foco (hasta 150), frontera (150-250) y tierra lejana (>250), por distancia al campamento más cercano |
 | `transitable` | raster en bits | lo que se puede pisar; **autoridad única** de transitabilidad |
-| `coste` | raster u16 | coste de movimiento en el centro de la celda, en milésimas (1000 = llano, 0 = no transitable); opcional: sin ella el servidor no suaviza las rutas |
+| `coste` | raster u16 | coste de movimiento en el centro de la celda, en milésimas (1000 = llano, 0 = no transitable); opcional: sin ella el servidor no suaviza las rutas, y los enganches y la recta directa cuestan como llano |
 | `rios` | vectorial | cauces, vados |
 | `bosques` | vectorial (`ZonaBosque`) | masas explotables con id y área (pocos grandes, muchos medianos y pequeños) |
 | `parcelas` | vectorial (`ParcelaBosque`) | **cupos de explotación** de cada masa: puntos fijos separados `2·rp`, con su densidad. Una Leñera (que se construye en la ciudad) ocupa una parcela dentro de la zona de su asentamiento |
