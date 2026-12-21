@@ -2133,4 +2133,25 @@ mod pruebas {
         let plan = plan_uniforme(&ruta(), 0, 1, 1).unwrap();
         assert_eq!(c.salir_por_reparto(20, Carga::new(), 9, Lado::B, ruta(), vec![], plan), Err(ErrorCaravana::NoDisponible));
     }
+
+    #[test]
+    #[ignore = "mide: el clon de una caravana y de un almacén"]
+    fn mide_clonar_caravana_y_almacen() {
+        let mut c = con(&[(TipoCarro::Basico, Some(Animal::Buey)); 18]);
+        c.contenido = asentamiento::recurso::TODOS.iter().map(|&rec| (rec, 1_000)).collect();
+        c.ruta = (0..2_000).map(|i| Punto::new(i * 1_000, 0)).collect();
+        c.costes = vec![1; 1_999];
+        let a = almacen(&[(Recurso::Madera, 1_000)]);
+        let n = 100_000u32;
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            std::hint::black_box(std::hint::black_box(&c).clone());
+        }
+        println!("clonar caravana de 18 carros, todos los recursos y 2000 puntos: {:?}", t.elapsed() / n);
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            std::hint::black_box(std::hint::black_box(&a).clone());
+        }
+        println!("clonar almacén: {:?} ({} bytes)", t.elapsed() / n, std::mem::size_of::<Almacen>());
+    }
 }

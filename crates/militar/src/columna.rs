@@ -954,4 +954,18 @@ mod pruebas {
         assert!(c.sin_nadie());
         assert_eq!(c.capacidad_de_carga(&r, 0), 0);
     }
+
+    #[test]
+    #[ignore = "mide: el clon de una columna grande"]
+    fn mide_clonar_una_columna() {
+        let mut c = ejercito(1, &[1], 35_000, Politica::Aceptar);
+        c.participantes = (1..=100).map(|h| Participante { heroe: h, unido_en: 0 }).collect();
+        c.escuadras = (1..=800).collect();
+        let n = 100_000u32;
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            std::hint::black_box(std::hint::black_box(&c).clone());
+        }
+        println!("clonar columna de 100 participantes y 800 escuadras: {:?}", t.elapsed() / n);
+    }
 }

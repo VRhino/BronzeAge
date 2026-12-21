@@ -237,4 +237,20 @@ mod pruebas {
         assert_eq!(dar("espada_de_madera", 1), Err(ErrorInventario::Desconocido));
         assert_eq!((mochila.casillas[&0].cantidad, almacen.casillas[&0].pieza.objeto.as_str()), (3, "plano_2"));
     }
+
+    #[test]
+    #[ignore = "mide: el clon de la mochila al pasar un objeto"]
+    fn mide_pasar_entre_inventarios_llenos() {
+        let cat = Catalogo::default();
+        let (mut mochila, mut almacen) = (Inventario::vacio(cat.casillas_mochila), Inventario::vacio(cat.casillas_almacen));
+        mochila.meter(&cat, Pieza::del_catalogo("dagas_inicio"), cat.casillas_mochila).unwrap();
+        almacen.meter(&cat, Pieza::del_catalogo("dagas_inicio"), cat.casillas_almacen - 1).unwrap();
+        let n = 10_000u32;
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            mochila.pasar(&mut almacen, &cat, 0, 1).unwrap();
+            almacen.pasar(&mut mochila, &cat, cat.casillas_almacen - 1, 1).unwrap();
+        }
+        println!("pasar con {} + {} casillas: {:?} por paso", cat.casillas_mochila, cat.casillas_almacen - 1, t.elapsed() / (2 * n));
+    }
 }
