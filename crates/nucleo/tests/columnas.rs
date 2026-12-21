@@ -1064,6 +1064,61 @@ fn una_columna_a_la_puerta_de_una_plaza_tomada_no_reposta_sola() {
     assert!(tope - e.viveres(quieta) > 4_000, "tomada, no reposta: {} de {tope}", e.viveres(quieta));
 }
 
+#[test]
+fn repostar_en_la_zona_no_mueve_nada_con_menos_de_una_unidad_de_sobra_y_sirve_por_id() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let pl = e.a;
+    e.avanzar(24 * HORA);
+    e.dar(pl, Trigo, 5_000_000);
+    let [primera, segunda] = ["ana", "beto"].map(|cuenta| {
+        let (h, milicia) = e.con_milicia(cuenta);
+        e.ok(cuenta, Comando::SalirAlMundo { asentamiento: pl, heroe: h, escuadras: vec![milicia], carga: vec![] }).creadas[0]
+    });
+    assert!(primera < segunda);
+    let come = -e.ejercito(primera).columna.viveres.por_minuto;
+    let factor = mr().logistica.factor_repostaje_en_zona;
+    let oferta = ((asentamiento::datos::por(come, factor) + 999) / 1_000).max(1) * 1_000;
+    let ahora = e.n.ahora();
+    let un_minuto = |trigo: i64, hambrientas: &[u64]| {
+        let (mut n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+            s.asentamientos.get_mut(&pl).unwrap().economia.almacen.poner(Trigo, trigo);
+            for &id in &[primera, segunda] {
+                let v = &mut s.ejercitos.get_mut(&id).unwrap().columna.viveres;
+                (v.valor_en_t0, v.t0) = (if hambrientas.contains(&id) { 5_000 } else { v.maximo.unwrap() }, ahora);
+            }
+        });
+        n.avanzar_hasta(ahora + 60_000);
+        let viveres = [primera, segunda].map(|id| n.ejercito(id).unwrap().columna.viveres.valor_en(n.ahora()));
+        (viveres, n.economia(pl).unwrap().almacen.cantidad(Trigo))
+    };
+    for hambrientas in [&[segunda][..], &[primera, segunda][..]] {
+        let (sin_trigo, _) = un_minuto(0, hambrientas);
+        let tomado = |trigo| {
+            let (v, _) = un_minuto(trigo, hambrientas);
+            [v[0] - sin_trigo[0], v[1] - sin_trigo[1]]
+        };
+        let (mut no, mut si) = (0, 4_000_000);
+        assert_ne!(tomado(si), [0, 0]);
+        while si - no > 1 {
+            let medio = (no + si) / 2;
+            if tomado(medio) == [0, 0] {
+                no = medio;
+            } else {
+                si = medio;
+            }
+        }
+        let justo = if hambrientas[0] == primera { [1_000, 0] } else { [0, 1_000] };
+        assert_eq!(tomado(si), justo, "una unidad justa va a la de menor id");
+        assert_eq!(si % 1_000, 0);
+        assert_eq!(un_minuto(si - 1_000, hambrientas).0, sin_trigo, "menos de una unidad de sobra no mueve víveres");
+        assert_eq!(un_minuto(si, hambrientas).1, un_minuto(si - 1_000, hambrientas).1, "sale del almacén solo la unidad entera");
+        let primero = oferta.min(2_000);
+        let dos = if hambrientas.len() == 1 { [0, primero] } else { [primero, (2_000 - primero).min(oferta)] };
+        assert_eq!(tomado(si + 1_000), dos);
+    }
+}
+
 // ───────────────────────────── 10. Convocatorias ─────────────────────────────
 
 fn convocar(e: &mut Escenario, cuenta: &str, h: u64, ids: &[u64], politica: Politica) -> u64 {
