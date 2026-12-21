@@ -1,4 +1,3 @@
-//! Posiciones de las tecnologías ya guardadas en las fotos.
 use tecnologia::Reglas;
 
 #[test]

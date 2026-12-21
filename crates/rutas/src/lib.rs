@@ -113,7 +113,6 @@ impl Atraccion {
             UNO
         }
     }
-    /// El coste `coste` con el descuento de una arista de peso `p`, redondeado hacia arriba para que la heurística no lo supere.
     fn descontar(&self, coste: i64, p: u32) -> i64 {
         (coste * self.factor(p) + UNO - 1) / UNO
     }

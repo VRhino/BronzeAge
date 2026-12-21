@@ -62,7 +62,6 @@ fn parte(id: &str, l: &Value) -> Parte {
     }
 }
 
-/// Dónde empieza la entrada `k`: una clave entre comillas que abre línea, con la sangría que tenga.
 fn posicion_de(texto: &str, k: &str) -> Option<usize> {
     let clave = format!("\"{k}\":");
     texto.match_indices(&clave).map(|(i, _)| i).find(|&i| texto[..i].rsplit('\n').next().is_some_and(|l| l.trim().is_empty()))
