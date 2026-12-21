@@ -1557,6 +1557,19 @@ message OrdenDepositarEnAvanzada {
   sint64 cantidad = 4;
 }
 
+// Destruye el recurso elegido sin transferirlo a un almacén. Exige confirmación.
+message OrdenDesechar {
+  string heroe_id = 1;
+  oneof vehiculo {
+    string caravana_id = 2;
+    bool carro_heroe = 3; // true, incluye la carga común si es el líder
+  }
+  string recurso = 4;
+  int64 cantidad = 5; // milésimas positivas, cero solo con todo
+  bool todo = 6; // solo ese recurso
+  bool confirmar = 7; // destrucción sin compensación
+}
+
 // El residente vacía en su almacén personal el carro que trajo a su residencia, hasta donde quepa.
 message OrdenVaciarCarro {
   string heroe_id = 1;
@@ -1849,6 +1862,7 @@ message Orden {
     OrdenResponderAmistad responder_amistad = 266;
     OrdenQuitarAmistad quitar_amistad = 267;
     OrdenBloquear bloquear = 268;
+    OrdenDesechar desechar = 270;
     OrdenDesbloquear desbloquear = 269;
   }
   reserved 146;

@@ -465,6 +465,8 @@ pub enum Comando {
     // ── Entrar con todo (2026-10-22). El código 117 era `FijarAcceso`, la puerta por relación, alias de `FijarPuerta` desde 5E: retirado en 5H (5E-12); el registro ya no lo lee. ──
     /// El héroe vacía el carro que trajo a su residencia en su almacén personal, hasta donde quepa; lo que no cabe se queda en el carro.
     VaciarCarro { heroe: u64 },
+    /// Descarta un recurso tras la confirmación del cliente. Sin cantidad descarta todo ese recurso.
+    Desechar { heroe: u64, caravana: Option<u64>, recurso: Recurso, cantidad: Option<Mil> },
     /// Vuelve al instante dentro de su residencia (plaza o campamento de mercenarios) con su columna personal, sin ir a la puerta (Movimiento_Ejercitos, volver a la base).
     VolverABase { heroe: u64 },
     // ── Amigos y bloqueados (Grupos_Y_Chat §5; códigos extendidos 73 a 77; órdenes 265 a 269 del contrato). `heroe` es el de la cuenta que da la orden. ──
@@ -947,6 +949,7 @@ impl Comando {
             | Comando::SalirDeAsentamiento { .. }
             | Comando::Guarnecer { .. }
             | Comando::EntrarEnCampamento { .. }
+            | Comando::Desechar { caravana: None, .. }
             | Comando::VaciarCarro { .. }
             | Comando::VolverABase { .. }
             | Comando::EntrarEnPueblo { .. }
@@ -1095,7 +1098,7 @@ impl Comando {
             | Comando::CelebrarFiesta { .. } => Cargo(GOBERNADOR_O_TESORERO),
             Comando::CerrarReclutamientoACiudadanos { .. } => Cargo(GOBERNADOR_O_GENERAL),
             Comando::EncargarCaravana { .. } | Comando::CambiarEncargo { .. } | Comando::CancelarEncargo { .. } | Comando::DetenerEncargo { .. } | Comando::TomarOrdenADistancia { .. } => Cargo(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
-            Comando::LlamarCaravanaACasa { .. } => CargoDondeSea(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
+            Comando::Desechar { caravana: Some(_), .. } | Comando::LlamarCaravanaACasa { .. } => CargoDondeSea(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
             Comando::CrearCaravana { .. }
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
@@ -1283,6 +1286,10 @@ impl Comando {
                 i.ejercitos.push(*ejercito);
                 i.caravanas.push(*caravana);
                 i.asentamientos.push(*asentamiento);
+            }
+            Comando::Desechar { heroe, caravana, .. } => {
+                i.heroes.push(*heroe);
+                i.caravanas.extend(*caravana);
             }
             Comando::ReclamarCaravana { heroe, caravana, .. } | Comando::LlamarCaravanaACasa { heroe, caravana } | Comando::ResponderLlamadaDeCaravana { heroe, caravana, .. } => {
                 i.heroes.push(*heroe);
@@ -2659,6 +2666,14 @@ impl Peticion {
                 w.u64(*heroe);
                 w.texto(nombre);
             }
+            Comando::Desechar { heroe, caravana, recurso, cantidad } => {
+                w.u8(EXTENDIDO);
+                w.u8(78);
+                w.u64(*heroe);
+                w.opt_u64(*caravana);
+                w.u8(recurso_a_u8(*recurso));
+                w.opt_i64(*cantidad);
+            }
             Comando::Desbloquear { heroe, otro } => {
                 w.u8(EXTENDIDO);
                 w.u8(77);
@@ -3645,6 +3660,7 @@ impl Peticion {
                 74 => Comando::ResponderAmistad { heroe: r.u64()?, de: r.u64()?, si: r.bool()? },
                 75 => Comando::QuitarAmistad { heroe: r.u64()?, otro: r.u64()? },
                 76 => Comando::Bloquear { heroe: r.u64()?, nombre: r.texto()? },
+                78 => Comando::Desechar { heroe: r.u64()?, caravana: r.opt_u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.opt_i64()? },
                 77 => Comando::Desbloquear { heroe: r.u64()?, otro: r.u64()? },
                 65 => Comando::CelebrarFiesta { asentamiento: r.u64()?, fiesta: *Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))? },
                 66 => Comando::InvitarAGrupo { heroe: r.u64()?, nombre: r.texto()? },
@@ -5125,6 +5141,8 @@ mod pruebas {
             Comando::Inspeccionar { heroe: 2, objetivo: Objetivo::Asentamiento(5) },
             Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Vasallaje) },
             Comando::FijarRelacion { a: 3, b: 2, relacion: None },
+            Comando::Desechar { heroe: 2, caravana: Some(5), recurso: Recurso::Madera, cantidad: None },
+            Comando::Desechar { heroe: 2, caravana: None, recurso: Recurso::Oro, cantidad: Some(123) },
             Comando::VaciarCarro { heroe: 2 },
             Comando::VolverABase { heroe: 2 },
             Comando::PedirAmistad { heroe: 2, nombre: "Arkanthos".into() },

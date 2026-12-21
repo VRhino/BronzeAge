@@ -202,6 +202,8 @@ indica si está parado.
 
 ## 6. Órdenes y respuesta causal
 
+**Desechar (0.78.0, campo 270 de `Orden.cuerpo`).** La cuenta indica `heroe_id`, elige en `vehiculo` una `caravana_id` o `carro_heroe=true`, y especifica `recurso`. Para eliminar una cantidad exacta envía `cantidad` positiva en milésimas y `todo=false`. Para eliminar todo ese recurso envía `todo=true` y `cantidad=0`. Debe confirmar con `confirmar=true` y usar una `peticion_id` no vacía, idéntica en cada reintento. El servidor rechaza formas ambiguas, existencias insuficientes, falta de permiso o batalla activa. El resultado actualiza la carga sin emitir aviso global. [Reglas de comercio](../Mechanics/Comercio_Caravanas.md).
+
 ```
 cliente → Orden { peticion_id, version_esperada?, cuerpo }
 servidor → [Delta* con los cambios que produjo]  →  ResultadoOrden { peticion_id, resultado, version_tras, rechazo?, creadas[], datos? }

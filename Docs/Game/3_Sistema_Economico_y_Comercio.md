@@ -201,9 +201,9 @@ Además del reparto automático (3.13.5), un residente del origen **lanza una ca
   `CARAVANA_PREPARACION.maxProgramacionDias` = 3 días, placeholder). La caravana pasa a `'preparando'` y **espera en el
   origen hasta esa hora**, o hasta acabar la preparación si esta tarda más: nunca sale antes de estar lista. **Carros, animal,
   carga y escolta se reservan al programar, no al salir**, así que a la hora de salida no puede faltar nada; no hay
-  estado nuevo ni rechazo por falta de recursos en ese momento. `cancelarCaravana` la revierte entera mientras espera.
-- **`cancelarCaravana`** mientras siga `'preparando'` la devuelve a `'disponible'` y **reingresa la carga
-  entera** al almacén, topada por su capacidad (lo que no cabe se pierde; Comercio_Caravanas §5.6) — igual que quitar una obra `'en_cola'` (Doc 4.2).
+  estado nuevo ni rechazo por falta de recursos en ese momento.
+- **Cancelar durante la preparación** devuelve al almacén de origen solo lo que cabe de cada recurso. El resto sigue a bordo. La caravana queda disponible, pero para preparar otro envío o entrar en el reparto automático del trueque debe estar vacía. En tránsito ya no se puede cancelar.
+- **Desechar** destruye una cantidad elegida o todo un recurso del carro del héroe o de la caravana, previa confirmación. Funciona incluso en marcha, sin almacén cercano. No da compensación, no genera avisos y conserva el vehículo y el resto de la carga. En batalla queda bloqueado. Decide el dueño del carro, el Líder para carga común o el Gobernador, Tesorero o Maestro de Caravanas de la plaza de origen para la caravana. Descargar sigue siendo la alternativa para conservar los bienes.
 - Al vencer la preparación, pasa a `'en_transito'` sobre la ruta ya calculada (si al preparar no había ruta
   por tierra, el comando se rechaza — el agua es infranqueable, Doc 1.0b).
 - Una caravana `'preparando'` **no es interceptable**: está en su ciudad, no en el camino.
@@ -285,8 +285,7 @@ caravana y ya no le cabe sin ellos se queda en ella al aparcarla; si la caravana
   recursos del almacén al carro y descargar del carro al almacén.
 - **Una caravana en casa también se descarga a mano** (2026-11-04): la que está en su origen, libre o esperando con su ruta o su envío, la descarga en el almacén de su plaza quien reside en ella y está dentro, todo o una parte, y solo entra lo que cabe. Cargarla a mano sigue siendo solo de la aparcada.
 - **Solo sale de dos formas:** enganchada a un ejército de la Facción que esté dentro de esa plaza (cualquiera, no solo el que la trajo; Doc 5.13.2), o
-  **enviada a su origen** — si va vacía aparece allí al instante, si lleva carga recorre el mapa de vuelta y
-  la vuelca en el almacén del origen al llegar (una caravana con carga nunca se teletransporta).
+  **enviada a su origen** — solo si va vacía y sin escolta aparece allí al instante. Con carga o escolta recorre el mapa de vuelta y deposita lo que lleve al llegar.
 
 **Si cae la plaza anfitriona, las caravanas aparcadas en ella se destruyen** (decidido el 2026-10-13): carros, animales y carga se pierden, sin captura.
 

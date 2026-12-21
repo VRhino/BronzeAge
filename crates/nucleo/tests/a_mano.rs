@@ -194,6 +194,7 @@ fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_
     e.ok("beto", Comando::UnirseEnCampo { heroe: beto, ejercito: col });
     assert_eq!(e.n.heroe(beto).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(col));
     assert_eq!(e.no("beto", Comando::GuardarEnAlmacenPersonal { heroe: beto, recurso: Madera, cantidad: 1_000 }), rechazos::COLUMNA_SOLO_EL_LIDER);
+    assert_eq!(e.no("beto", Comando::Desechar { heroe: beto, caravana: None, recurso: Madera, cantidad: None }), rechazos::COLUMNA_SOLO_EL_LIDER);
     // Tampoco paga con ese carro en el campamento: ni compra ni recluta con el oro del Líder (revisión del 2026-11-29, hallazgo 21).
     assert_eq!(e.no("beto", Comando::ComprarEnCampamento { heroe: beto, campamento: 0, recurso: Cobre, cantidad: 1_000, pagar_con: Some(PagarCon::Carro) }), rechazos::COLUMNA_SOLO_EL_LIDER);
     assert_eq!(e.no("beto", Comando::ReclutarEnCampamento { heroe: beto, tropa: Tropa::MiliciaLanceros, pagar_con: PagarCon::Carro }), rechazos::COLUMNA_SOLO_EL_LIDER);
@@ -647,11 +648,18 @@ async fn por_la_sesion_el_almacen_personal_se_guarda_y_se_saca_y_el_heroe_lo_ve_
     let piedra = orden::Cuerpo::GuardarEnAlmacenPersonal(pb::OrdenGuardarEnAlmacenPersonal { recurso: "piedra".into(), cantidad: 1_000 });
     let (_, r) = dar(&mut c, "g2", piedra).await;
     assert_eq!(rechazo(&r), "carro.no_lleva");
+    let descarte = orden::Cuerpo::Desechar(pb::OrdenDesechar {
+        heroe_id: format!("heroe-{ana}"), vehiculo: Some(pb::orden_desechar::Vehiculo::CarroHeroe(true)),
+        recurso: "madera".into(), cantidad: 5_000, todo: false, confirmar: true,
+    });
+    let (_, r) = dar(&mut c, "d1", descarte).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
     let reclamar = orden::Cuerpo::ReclamarCaravana(pb::OrdenReclamarCaravana { heroe_id: format!("heroe-{ana}"), caravana_id: "car-9".into(), politica_de_union: None });
     let (_, r) = dar(&mut c, "r1", reclamar).await;
     assert_eq!(rechazo(&r), "caravana.desconocida", "ya no es `orden.no_disponible`");
     let n = w.parar().await;
     assert_eq!(n.heroe(ana).unwrap().almacen_personal.get(&Madera), Some(&40_000));
+    assert_eq!(n.columna_del_heroe(ana).unwrap().columna.carga[&Madera], 55_000);
 }
 
 #[tokio::test]
@@ -683,4 +691,117 @@ async fn por_la_sesion_se_carga_una_caravana_adjunta_y_al_entrar_en_su_plaza_vue
     let n = w.parar().await;
     let kk = n.caravana(k).unwrap();
     assert_eq!((kk.estado, kk.contenido.is_empty()), (EstadoCaravana::Disponible, true));
+}
+
+fn caravana_con_resto(m: &M) -> ConCaravana {
+    let mut caso = con_caravana(m);
+    let ConCaravana { ref mut e, a, ana, ej, k, .. } = caso;
+    e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
+    e.dar(a, Cobre, 30_000);
+    e.ok("ana", Comando::CargarCaravana { ejercito: ej, caravana: k, asentamiento: a, recurso: Cobre, cantidad: 30_000 });
+    e.dar(a, Cobre, 1_000_000_000);
+    e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
+    assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::Disponible);
+    assert_eq!(e.contenido(k, Cobre), 30_000);
+    caso
+}
+
+fn balance_de_caravanas(e: &Esc, r: Recurso) -> i64 {
+    let s = e.n.estado();
+    s.asentamientos.values().map(|a| a.economia.almacen.cantidad(r)).sum::<i64>()
+        + s.comercio.flota.iter().map(|k| k.contenido.get(&r).copied().unwrap_or(0)).sum::<i64>()
+}
+
+#[test]
+fn com_02_preparar_mas_cobre_no_borra_el_que_volvio_del_ejercito() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, c, k, .. } = caravana_con_resto(m);
+    let antes = balance_de_caravanas(&e, Cobre);
+    let respuesta = e.ord("ana", Comando::PrepararCaravana { caravana: k, destino: c, carga: vec![(Cobre, 10_000)], salir_en: None, escolta: None });
+    assert!(!respuesta.aceptada());
+    assert_eq!(balance_de_caravanas(&e, Cobre), antes, "{respuesta:?}, a bordo {}", e.contenido(k, Cobre));
+}
+
+#[test]
+fn com_01_el_reparto_de_trigo_respeta_el_cobre_que_volvio_del_ejercito() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, a, c, k, ana, .. } = caravana_con_resto(m);
+    e.dar(a, Trigo, 50_000);
+    e.ok("ana", Comando::ReservarCaravana { caravana: k, reservada: false });
+    let tr = e.ok("ana", Comando::ProponerTrueque { a, b: c, lineas_a: vec![(Trigo, 10_000)], lineas_b: vec![(Piedra, 10_000)] }).creadas[0];
+    let antes = [Cobre, Trigo].map(|r| balance_de_caravanas(&e, r));
+    e.ok("ana", Comando::AceptarTrueque { acuerdo: tr });
+    assert_eq!([Cobre, Trigo].map(|r| balance_de_caravanas(&e, r)), antes, "a bordo {:?}", e.n.caravana(k).unwrap().contenido);
+    assert_eq!(e.contenido(k, Cobre), 30_000);
+    e.ok("admin", Comando::AsignarCargoLocal { heroe: ana, asentamiento: a, cargo: asentamiento::Cargo::Tesorero, designado: ana });
+    let desechar = |cantidad| Comando::Desechar { heroe: ana, caravana: Some(k), recurso: Cobre, cantidad };
+    e.ok("ana", desechar(Some(10_000)));
+    assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::Disponible);
+    e.ok("ana", desechar(None));
+    assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::EnTransito);
+    assert_eq!((e.contenido(k, Cobre), e.contenido(k, Trigo)), (0, 10_000));
+}
+
+#[test]
+fn com_02_el_cobre_ocupa_sitio_al_preparar_trigo() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, a, c, k, .. } = caravana_con_resto(m);
+    let capacidad = e.n.capacidad_de_caravana(e.n.caravana(k).unwrap());
+    e.dar(a, Trigo, capacidad);
+    assert!(e.almacen(a, Trigo) >= capacidad);
+    let antes = [Cobre, Trigo].map(|r| balance_de_caravanas(&e, r));
+    let respuesta = e.ord("ana", Comando::PrepararCaravana { caravana: k, destino: c, carga: vec![(Trigo, capacidad)], salir_en: None, escolta: None });
+    let carga = e.n.caravana(k).unwrap().carga_total();
+    assert_eq!([Cobre, Trigo].map(|r| balance_de_caravanas(&e, r)), antes);
+    assert!(!respuesta.aceptada());
+    assert!(carga <= capacidad, "{respuesta:?}: {carga} de {capacidad}");
+}
+
+#[test]
+fn desechar_carro_personal_solo_lo_elegido_y_sin_abonar_al_almacen() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let ana = e.heroe("ana", 0);
+    for recurso in [Madera, Piedra] {
+        e.ok("admin", Comando::DarAlmacenPersonal { heroe: ana, recurso, cantidad: 20_000 });
+        e.ok("ana", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso, cantidad: 10_000 });
+    }
+    let orden = |cantidad| Comando::Desechar { heroe: ana, caravana: None, recurso: Madera, cantidad };
+    assert_eq!(e.no("beto", orden(None)), rechazos::NO_AUTORIZADO);
+    assert_eq!(e.no("ana", orden(Some(0))), rechazos::CANTIDAD_NO_POSITIVA);
+    assert_eq!(e.no("ana", orden(Some(10_001))), rechazos::CARRO_NO_LLEVA);
+    assert!(!e.n.aplicar_en(e.n.ahora(), Peticion::nueva("ana", "", orden(None))).aceptada());
+    e.ok("ana", orden(Some(125)));
+    assert_eq!(e.n.heroe(ana).unwrap().carro[&Madera], 9_875);
+    e.ok("ana", orden(None));
+    let carro = &e.n.heroe(ana).unwrap().carro;
+    assert!(!carro.contains_key(&Madera));
+    assert_eq!(carro[&Piedra], 10_000);
+    assert_eq!(e.personal(ana, Madera), 10_000);
+}
+
+#[test]
+fn desechar_en_marcha_exige_cargo_y_respeta_la_batalla_y_el_plan() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, a, c, ana, ej, k } = con_caravana(m);
+    e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
+    e.dar(a, Piedra, 50_000);
+    e.ok("ana", Comando::CargarCaravana { ejercito: ej, caravana: k, asentamiento: a, recurso: Piedra, cantidad: 20_000 });
+    let orden = || Comando::Desechar { heroe: ana, caravana: Some(k), recurso: Piedra, cantidad: None };
+    let aplicar = |e: &mut Esc, id| e.n.aplicar_en(e.n.ahora(), Peticion::nueva("ana", id, orden()));
+    assert!(!aplicar(&mut e, "sin-cargo").aceptada());
+    e.ok("admin", Comando::AsignarCargoLocal { heroe: ana, asentamiento: a, cargo: asentamiento::Cargo::Tesorero, designado: ana });
+    let destino = e.n.estado().asentamientos[&c].posicion;
+    e.ok("ana", Comando::MarcharA { ejercito: ej, destino });
+    assert!(e.n.columna_entra_en_batalla(e.n.ahora(), ej));
+    assert!(!aplicar(&mut e, "batalla").aceptada());
+    assert_eq!(e.contenido(k, Piedra), 20_000);
+    assert!(e.n.columna_sale_de_batalla(e.n.ahora(), ej));
+    let plan = e.n.ejercito(ej).unwrap().plan.clone();
+    let antes = e.n.capacidad_de_carga(ej).unwrap();
+    let r = aplicar(&mut e, "en-marcha");
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(e.n.capacidad_de_carga(ej), Some(antes + 20_000));
+    assert_eq!(e.n.ejercito(ej).unwrap().plan, plan);
+    assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::Adjunta);
 }

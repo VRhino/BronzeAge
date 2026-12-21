@@ -273,10 +273,11 @@ impl Nucleo {
             Comando::PrepararCaravana { caravana, destino, carga, salir_en, escolta } => self.preparar_caravana(t, p, *caravana, *destino, carga, *salir_en, escolta.as_ref()),
             Comando::CancelarCaravana { caravana } => {
                 let (i, origen) = self.caravana_de_orden(p, *caravana)?;
-                let (devuelto, perdido) = self.cancelar_preparacion(t, i, origen).map_err(de_caravana)?;
+                let (devuelto, a_bordo) = self.cancelar_preparacion(t, i, origen).map_err(de_caravana)?;
                 self.invalidar_comercio(entidad_caravana(*caravana));
+                self.tr.tocar(Clase::Caravana, *caravana);
                 self.tr.tocar(Clase::Asentamiento, origen);
-                self.emitir_comercio(t, EventoComercio::CaravanaCancelada { caravana: *caravana }, vec![origen], &[("devuelto", devuelto), ("perdido", perdido)]);
+                self.emitir_comercio(t, EventoComercio::CaravanaCancelada { caravana: *caravana }, vec![origen], &[("devuelto", devuelto), ("a_bordo", a_bordo)]);
                 self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
@@ -290,6 +291,7 @@ impl Nucleo {
                     self.tr.tocar(Clase::Caravana, *caravana);
                     self.tr.tocar(Clase::Asentamiento, origen);
                     self.emitir_comercio(t, EventoComercio::CargaCaravanaAparcada { caravana: *caravana }, vec![origen], &[("cantidad", n), ("cargar", 0)]);
+                    self.repartir_si_vacia(*caravana, t);
                     return Ok(None);
                 }
                 if c.estado != EstadoCaravana::Aparcada {
@@ -318,7 +320,15 @@ impl Nucleo {
         }
     }
 
-    /// Manda al origen la caravana `caravana` (en la posición `i` de la flota, con `origen` ya comprobado) que está aparcada. Vacía, queda `disponible` en su origen al instante; con carga, vuelve
+    /// Sin candidatas libres el reparto no tiene pulso pendiente. Al vaciar la última línea vuelve a mirar los trueques.
+    pub(super) fn repartir_si_vacia(&mut self, id: u64, t: Instante) {
+        let k = self.caravana(id).expect("existe");
+        if k.estado == EstadoCaravana::Disponible && !k.reservada_manual && k.contenido.is_empty() {
+            self.reparto_de_plaza(k.origen as u64, t);
+        }
+    }
+
+    /// Manda al origen la caravana `caravana` (en la posición `i` de la flota, con `origen` ya comprobado) que está aparcada. Vacía y sin escolta, queda `disponible` en su origen al instante; con carga o escolta, vuelve
     /// viajando desde la plaza que la hospeda, sin atracción de la red ni peajes, y vuelca lo que lleva al llegar. Sin camino por tierra, `caravana.sin_ruta`.
     pub(super) fn enviar_aparcada_al_origen(&mut self, t: Instante, caravana: u64, i: usize, origen: u64) -> Result<(), Respuesta> {
         let v = self.estado.version;
@@ -331,8 +341,8 @@ impl Nucleo {
             return Err(de_caravana(ErrorCaravana::NoAparcada));
         }
         let posicion = self.estado.asentamientos[&origen].posicion;
-        if c.contenido.is_empty() {
-            // Vacía: queda `disponible` en su origen al instante, sin viaje.
+        if c.puede_volver_al_instante() {
+            // Vacía y sin escolta: queda `disponible` en su origen al instante, sin viaje.
             self.estado.comercio.flota[i].enviar_al_origen(posicion, None).map_err(de_caravana)?;
             self.emitir_comercio(t, EventoComercio::CaravanaEnviadaAlOrigen { caravana }, vec![origen], &[]);
             self.reparto_de_plaza(origen, t);
@@ -420,18 +430,17 @@ impl Nucleo {
     }
 
     /// Cancela la preparación de la caravana `i`: su carga vuelve al almacén del origen, topada por su capacidad. Devuelve lo que entró y lo que
-    /// no cupo (que se pierde).
+    /// no cupo y queda a bordo.
     fn cancelar_preparacion(&mut self, t: Instante, i: usize, origen: u64) -> Result<(Mil, Mil), ErrorCaravana> {
         let Estado { comercio, asentamientos, .. } = &mut self.estado;
         let almacen = &mut asentamientos.get_mut(&origen).expect("existe").economia.almacen;
-        let llevaba = comercio.flota[i].contenido.clone();
-        let antes: Mercancia = llevaba.keys().map(|&r| (r, almacen.cantidad(r))).collect();
+        let llevaba = comercio.flota[i].carga_total();
         let escolta = comercio.flota[i].cancelar(almacen)?;
-        let devuelto: Mil = llevaba.keys().map(|&r| almacen.cantidad(r) - antes[&r]).sum();
+        let a_bordo = comercio.flota[i].carga_total();
         self.devolver_escolta(&escolta);
         // Sus mercenarios salen de la caravana, dentro de la plaza, como la escolta de tropas vuelve al campamento.
         self.sacar_mercenarios(t, self.estado.comercio.flota[i].id, Sale::EnLaPlaza);
-        Ok((devuelto, total(&llevaba) - devuelto))
+        Ok((llevaba - a_bordo, a_bordo))
     }
 
     /// `entregarDeCaravana` (§4.5): una caravana adjunta a la columna entrega, a la puerta del que recibe, lo que le falta al trueque a la
@@ -665,11 +674,11 @@ impl Nucleo {
             self.perder_caravana(t, id, Some(CausaPerdida::SinPlaza));
             return;
         }
-        let Ok((devuelto, perdido)) = self.cancelar_preparacion(t, i, origen) else { return };
+        let Ok((devuelto, a_bordo)) = self.cancelar_preparacion(t, i, origen) else { return };
         self.tr.tocar(Clase::Caravana, id);
         self.invalidar_comercio(entidad_caravana(id));
         self.tr.tocar(Clase::Asentamiento, origen);
-        self.emitir_comercio(t, EventoComercio::CaravanaVuelve { caravana: id }, vec![origen], &[("devuelto", devuelto), ("perdido", perdido)]);
+        self.emitir_comercio(t, EventoComercio::CaravanaVuelve { caravana: id }, vec![origen], &[("devuelto", devuelto), ("a_bordo", a_bordo)]);
         self.reparto_de_plaza(origen, t);
     }
 

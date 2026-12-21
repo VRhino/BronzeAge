@@ -1292,7 +1292,8 @@ impl Nucleo {
                     return r;
                 }
             }
-            Comando::GuardarEnAlmacenPersonal { .. }
+            Comando::Desechar { .. }
+            | Comando::GuardarEnAlmacenPersonal { .. }
             | Comando::SacarDelAlmacenPersonal { .. }
             | Comando::CargarCaravana { .. }
             | Comando::ReclamarCaravana { .. }

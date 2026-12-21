@@ -276,6 +276,7 @@ impl Nucleo {
             | Comando::ComprarInformePlaza { .. }
             | Comando::ComprarInformeRegion { .. }
             | Comando::ComprarRumor { .. }
+            | Comando::Desechar { .. }
             | Comando::GuardarEnAlmacenPersonal { .. }
             | Comando::SacarDelAlmacenPersonal { .. }
             | Comando::ReclamarCaravana { .. }
