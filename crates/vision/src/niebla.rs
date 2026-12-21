@@ -141,7 +141,7 @@ impl Mascara {
         match recorrido {
             [] => false,
             [v] => self.marcar_vision(v.p, radio),
-            _ => recorrido.windows(2).fold(false, |n, w| self.marcar_tramo(w[0].p, w[1].p, radio) | n),
+            _ => recorrido.windows(2).filter(|w| !es_salto(w[0], w[1])).fold(false, |n, w| self.marcar_tramo(w[0].p, w[1].p, radio) | n),
         }
     }
 
@@ -162,6 +162,10 @@ impl Mascara {
 /// visión prestada no explora).
 pub fn niebla_proyectada(celdas: &Mascara, visibles: &Mascara) -> NieblaProyectada {
     NieblaProyectada { tamano_celda: celdas.tamano as u32, columnas: celdas.columnas as u32, filas: celdas.filas as u32, celdas: celdas.bits.clone(), visibles: visibles.bits.clone(), ..Default::default() }
+}
+
+fn es_salto(a: Vertice, b: Vertice) -> bool {
+    a.en == b.en && a.p != b.p
 }
 
 /// Distancia al cuadrado de `p` al segmento `a → b`, exacta (en `i128`; los segmentos de [`recorrido`] no pasan de [`TROZO`] y `p` está cerca).
@@ -223,6 +227,9 @@ pub fn ultima_vez(recorrido: &[Vertice], p: Punto, radio: Mil) -> Option<Instant
     }
     for w in recorrido.windows(2).rev() {
         let (a, b) = (w[0], w[1]);
+        if es_salto(a, b) {
+            continue;
+        }
         if cerca(b.p) {
             return Some(b.en);
         }
@@ -240,12 +247,13 @@ pub fn ultima_vez(recorrido: &[Vertice], p: Punto, radio: Mil) -> Option<Instant
         if disc < 0 {
             continue;
         }
-        // s₊ · dd. Con `b` fuera, s₊ ≥ 1 quiere decir que el disco queda entero más allá del tramo.
-        let num = -fd + isqrt(disc);
-        if num < 0 || num >= dd {
+        // s₊ · dd · dt, con la raíz escalada por dt antes de truncarla. Con `b` fuera, s₊ ≥ 1 quiere decir que el disco queda entero más allá del tramo.
+        let dt = (b.en - a.en) as i128;
+        let num = -fd * dt + isqrt(disc * dt * dt);
+        if num < 0 || num >= dd * dt {
             continue;
         }
-        return Some(a.en + (num * (b.en - a.en) as i128 / dd) as i64);
+        return Some(a.en + (num / dd) as i64);
     }
     None
 }

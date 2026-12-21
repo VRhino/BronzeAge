@@ -93,7 +93,7 @@ impl Plan {
     /// Posición en `t`: antes del primer vértice, la del primero; después del último, la del último.
     pub fn posicion_en(&self, t: Instante) -> Option<Punto> {
         let (primero, ultimo) = (self.vertices.first()?, self.vertices.last()?);
-        if t <= primero.en {
+        if t < primero.en {
             return Some(primero.p);
         }
         if t >= ultimo.en {

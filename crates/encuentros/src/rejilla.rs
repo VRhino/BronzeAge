@@ -251,14 +251,20 @@ fn sacar<K: std::hash::Hash + Eq>(mapa: &mut Mapa<K, Vec<u64>>, claves: &[K], en
     }
 }
 
-/// Tramos del plan; un plan de un solo vértice no tiene tramos (para estar quieto, un tramo quieto hasta el horizonte).
+/// Tramos del plan sin los saltos (rige el último vértice de cada instante); un plan de un solo vértice no tiene tramos (para estar quieto, un tramo quieto hasta el horizonte).
 fn tramos_de(plan: &Plan) -> Vec<Tramo> {
-    Tramo::del_plan(plan).collect()
+    let mut tramos: Vec<Tramo> = Tramo::del_plan(plan).filter(|t| !t.degenerado()).collect();
+    if let [.., a, b] = plan.vertices.as_slice() {
+        if a.en == b.en && a.p != b.p {
+            tramos.push(Tramo::quieto(b.p, b.en, b.en));
+        }
+    }
+    tramos
 }
 
 /// Posición en `t` según una lista de tramos contiguos (anclada a los extremos).
 fn posicion(tramos: &[Tramo], t: Instante) -> Punto {
-    let i = tramos.partition_point(|x| x.b.en < t).min(tramos.len() - 1);
+    let i = tramos.partition_point(|x| x.a.en <= t).saturating_sub(1);
     tramos[i].posicion(t)
 }
 
@@ -268,6 +274,11 @@ fn cajas_separadas(a: &Tramo, b: &Tramo, radio: Mil) -> bool {
     let caja = |t: &Tramo| (t.a.p.x.min(t.b.p.x), t.a.p.x.max(t.b.p.x), t.a.p.y.min(t.b.p.y), t.a.p.y.max(t.b.p.y));
     let ((ax0, ax1, ay0, ay1), (bx0, bx1, by0, by1)) = (caja(a), caja(b));
     ax0 - bx1 > radio || bx0 - ax1 > radio || ay0 - by1 > radio || by0 - ay1 > radio
+}
+
+fn fin_de(tramos: &[Tramo], i: usize) -> Instante {
+    let t = &tramos[i];
+    t.b.en - tramos.get(i + 1).map_or(0, |s| (s.a.p != t.b.p) as Instante)
 }
 
 /// Ventana de tiempo que comparten dos tramos, si la hay.
@@ -295,13 +306,14 @@ fn primer_cruce(a: &[Tramo], b: &[Tramo], radio: Mil, entradas: Entradas) -> Opt
     let mut dentro = false;
     while i < a.len() && j < b.len() {
         match ventana(&a[i], &b[j]).zip((!cajas_separadas(&a[i], &b[j], radio)).then(|| intervalo_de_acercamiento(a[i], b[j], radio)).flatten()) {
-            Some(((w0, w1), (primero, ultimo))) => {
+            Some(((w0, w1), (primero, ultimo))) if primero <= w1.min(fin_de(a, i)).min(fin_de(b, j)) => {
                 let ya_juntas = dentro || (entradas == Entradas::Nuevas && existia && w0 == inicio);
                 if !(ya_juntas && primero == w0) {
                     return Some(primero);
                 }
                 dentro = ultimo == w1;
             }
+            Some(_) => dentro = false,
             None => dentro = false,
         }
         avanzar(a, b, &mut i, &mut j);
