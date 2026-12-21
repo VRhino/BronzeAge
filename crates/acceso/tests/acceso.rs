@@ -489,3 +489,77 @@ async fn acc_07_cerrar_un_token_corta_sus_conexiones_y_no_las_de_otro() {
     assert_eq!(n.ordenes_recibidas(), 0);
     srv.detener().await;
 }
+
+fn ms(mut t: Vec<Duration>) -> String {
+    t.sort();
+    let p = |q: usize| t[(t.len() - 1) * q / 100].as_secs_f64() * 1000.0;
+    format!("p50 {:.3} ms, p99 {:.3} ms, máx {:.3} ms (n={})", p(50), p(99), p(100), t.len())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "mide: ACC-02, el bloqueo del estado mientras escribe y copia en disco"]
+async fn mide_acc_02_el_bloqueo_durante_la_e_s() {
+    use std::{sync::atomic::{AtomicBool, Ordering}, time::Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let a = Acceso::abrir(dir.path(), Config { coste: Coste::PRUEBAS, ..Config::default() }).unwrap();
+    let (mut altas, mut logins, mut cierres, mut tokens) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for i in 0..2000 {
+        let t = Instant::now();
+        a.registrar(&format!("heroe-{i}"), "una clave larga", None).await.unwrap();
+        altas.push(t.elapsed());
+    }
+    let parar = Arc::new(AtomicBool::new(false));
+    let (b, fin) = (a.clone(), parar.clone());
+    let lector = std::thread::spawn(move || {
+        let mut t = Vec::new();
+        while !fin.load(Ordering::Relaxed) {
+            let inicio = Instant::now();
+            let _ = b.sesion("nada", 0);
+            t.push(inicio.elapsed());
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        t
+    });
+    for i in 0..2000 {
+        let t = Instant::now();
+        tokens.push(a.entrar(&format!("heroe-{i}"), "una clave larga").await.unwrap().token);
+        logins.push(t.elapsed());
+    }
+    parar.store(true, Ordering::Relaxed);
+    let lecturas = lector.join().unwrap();
+    for token in tokens.iter().take(500) {
+        let t = Instant::now();
+        a.cerrar_sesion(token).unwrap();
+        cierres.push(t.elapsed());
+    }
+    let destino = tempfile::tempdir().unwrap();
+    let copias = (0..20).map(|_| {
+        let t = Instant::now();
+        a.respaldar(destino.path()).unwrap();
+        t.elapsed()
+    }).collect();
+    println!("alta: {}\nlogin: {}\nsesion() con logins a la vez: {}\ncierre: {}\nrespaldar: {}", ms(altas), ms(logins), ms(lecturas), ms(cierres), ms(copias));
+}
+
+#[test]
+#[ignore = "mide: ACC-03, lo que ocupan las sesiones caducadas hasta reiniciar"]
+fn mide_acc_03_retencion_de_sesiones() {
+    use std::{io::Write, time::Instant};
+    const N: usize = 120_000;
+    let rss = || std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmRSS:"))?.split_whitespace().nth(1)?.parse::<i64>().ok()).unwrap_or(0);
+    for (caso, expira_ms) in [("vigentes", i64::MAX), ("caducadas", 1)] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("cuentas.jsonl"), format!("{}\n", json!({"id":"u-1","nick":"ana","clave":"x","bot":false,"creada_ms":1}))).unwrap();
+        let sesiones = dir.path().join("sesiones.jsonl");
+        let mut f = std::io::BufWriter::new(std::fs::File::create(&sesiones).unwrap());
+        for i in 0..N {
+            writeln!(f, "{}", json!({"token_sha256": format!("{i:064x}"), "cuenta": "u-1", "expira_ms": expira_ms})).unwrap();
+        }
+        drop(f);
+        let bytes = std::fs::metadata(&sesiones).unwrap().len();
+        let (antes, t) = (rss(), Instant::now());
+        let a = Acceso::abrir(dir.path(), config()).unwrap();
+        println!("{N} {caso}: fichero {bytes} B, abrir {:?}, RSS +{} KiB", t.elapsed(), rss() - antes);
+        drop(a);
+    }
+}
