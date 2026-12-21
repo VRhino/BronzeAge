@@ -29,7 +29,7 @@ los bots (Rust, sin privilegios: el mismo contrato que un jugador) y los servido
 - **WebSocket con tramas binarias**: una trama = un mensaje Protobuf (`MensajeDeCliente` hacia el servidor, `MensajeDeServidor`
   de vuelta). Compresión **zstd** negociada en `Hola.compresiones`.
 - **Autenticación**: el cliente obtiene un `token` del servicio de acceso (fuera del alcance del contrato) y lo manda en
-  `Hola`. Un token inválido o caducado cierra la sesión con `ErrorSesion{token_invalido, fatal}`. Desde la fase 7 (7B, 2026-10-26) el servicio de acceso
+  `Hola`. Un token inválido o caducado cierra la sesión con `ErrorSesion{token_invalido, fatal}`, y también cerrar sesión con ese token (`DELETE /v1/sesiones/actual`) con la conexión ya abierta. Desde la fase 7 (7B, 2026-10-26) el servicio de acceso
   está en el mismo puerto que el WebSocket, por HTTP (`POST /v1/registro`, `POST /v1/sesiones`): ver [`08_Consumo_del_Contrato.md`](08_Consumo_del_Contrato.md) y
   `Docs/Mechanics/Proyecciones_Y_Autorizacion.md` §2.1.
 - **El primer mensaje del cliente es `Hola`**; el servidor responde `Bienvenida` (sesión, héroe, Facción, `InfoMundo`, reloj

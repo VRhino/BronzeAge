@@ -265,6 +265,7 @@ struct Limpieza {
 struct Abierta {
     difusion: mpsc::Receiver<Difusion>,
     rol: TipoCliente,
+    revocada: Option<watch::Receiver<bool>>,
 }
 
 async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
@@ -366,6 +367,7 @@ async fn handshake<A: Autenticador>(
             return None;
         }
     };
+    let revocada = ctx.autenticador.revocacion(&hola.token);
     let rol = hola.cliente();
     let cuenta = identidad.cliente_id.clone();
     if rol == TipoCliente::NoEspecificado || !identidad.roles.contains(&rol) {
@@ -451,7 +453,7 @@ async fn handshake<A: Autenticador>(
         return None;
     }
     em.comprimir = zstd; // la Bienvenida va siempre sin comprimir
-    Some(Abierta { difusion: difusion_rx, rol })
+    Some(Abierta { difusion: difusion_rx, rol, revocada })
 }
 
 async fn bucle<A: Autenticador>(
@@ -499,6 +501,13 @@ async fn bucle<A: Autenticador>(
             _ = expulsar.notified() => {
                 aviso(em, "sesion.reemplazada", "otra sesión del mismo cliente ha tomado el relevo").await;
                 return;
+            }
+            cerrada = async { abierta.revocada.as_mut().unwrap().wait_for(|r| *r).await.is_ok() }, if abierta.revocada.is_some() => {
+                if cerrada {
+                    em.error(error(codigos::TOKEN_INVALIDO, "la sesión se cerró", true)).await;
+                    return;
+                }
+                abierta.revocada = None;
             }
             d = abierta.difusion.recv() => {
                 // Reenvío en el orden de llegada (causalidad), agrupando lo que ya esté listo en un solo vaciado.

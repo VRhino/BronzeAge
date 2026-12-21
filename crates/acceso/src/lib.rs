@@ -42,7 +42,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use servidor::{Autenticador, ErrorAcceso, Http, Identidad, PeticionHttp, RespuestaHttp, RolTecnico};
 use sha2::{Digest, Sha256};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
 
 const PROYECCIONES: &str = include_str!("../../../Docs/Mechanics/Proyecciones_Y_Autorizacion.md");
 
@@ -144,6 +144,8 @@ pub enum ErrorLogin {
     /// Nick que no existe o clave que no coincide (401): no se dice cuál.
     Credenciales,
     Disco,
+    /// La clave guardada de la cuenta no se pudo comprobar (registro dañado o fallo del cálculo): no cuenta como clave mala (500).
+    Interno,
     /// Todos los turnos de Argon2 siguen ocupados pasada `Config::argon_espera` (503).
     Ocupado,
     /// Demasiadas claves malas seguidas para ese nick desde esa IP (429): espera [`FRENO_MS`] sin probar la clave.
@@ -246,6 +248,8 @@ struct Interior {
     /// Las rachas de claves malas por IP y nick: `(fallos, instante del último)`. Con el servidor tras un proxy todas las IP son la suya y cuenta solo el nick.
     // shortcut: frena por nick, no una avalancha repartida entre muchos nicks; si hace falta, un tope por IP cuando se sepa la IP real del cliente.
     fallos: Mutex<HashMap<(Option<IpAddr>, String), (u32, i64)>>,
+    /// Por hash de token, el aviso de cierre que escuchan sus conexiones WebSocket.
+    revocaciones: Mutex<HashMap<String, watch::Sender<bool>>>,
 }
 
 /// El servicio. Barato de clonar: lo comparten el [`Autenticador`] y el [`Http`] del servidor.
@@ -335,7 +339,7 @@ impl Acceso {
         let mut estado = Estado { codigo_registro: config.codigo_registro.clone(), ..Estado::default() };
         estado.preparar_codigo_admin();
         let argon = Arc::new(Semaphore::new(config.argon_a_la_vez.max(1)));
-        Self { interior: Arc::new(Interior { config, dir: None, estado: Mutex::new(estado), argon, fallos: Mutex::default() }) }
+        Self { interior: Arc::new(Interior { config, dir: None, estado: Mutex::new(estado), argon, fallos: Mutex::default(), revocaciones: Mutex::default() }) }
     }
 
     /// Abre (o crea) el servicio en `dir`: lee las cuentas y las sesiones aún vigentes y reescribe `sesiones.jsonl` sin las caducadas.
@@ -379,7 +383,7 @@ impl Acceso {
         let abrir = |f: &Path| OpenOptions::new().create(true).append(true).open(f);
         e.ficheros = Some(Ficheros { cuentas: abrir(&fc)?, sesiones: abrir(&fs_)? });
         let argon = Arc::new(Semaphore::new(config.argon_a_la_vez.max(1)));
-        Ok(Self { interior: Arc::new(Interior { config, dir: Some(dir.to_owned()), estado: Mutex::new(e), argon, fallos: Mutex::default() }) })
+        Ok(Self { interior: Arc::new(Interior { config, dir: Some(dir.to_owned()), estado: Mutex::new(e), argon, fallos: Mutex::default(), revocaciones: Mutex::default() }) })
     }
 
     fn estado(&self) -> std::sync::MutexGuard<'_, Estado> {
@@ -568,7 +572,8 @@ impl Acceso {
                     fallos.retain(|_, &mut (_, ultimo)| ahora - ultimo < FRENO_MS);
                 }
                 let f = fallos.entry(clave_freno).or_insert((0, ahora));
-                *f = (f.0 + 1, ahora);
+                let racha = if ahora - f.1 < FRENO_MS { f.0 } else { 0 };
+                *f = (racha + 1, ahora);
             }
             Ok(_) => drop(fallos.remove(&clave_freno)),
             Err(_) => {}
@@ -585,14 +590,18 @@ impl Acceso {
         let Some(cuenta) = cuenta else { return Err(ErrorLogin::Credenciales) };
         let turno = self.turno_argon().await.ok_or(ErrorLogin::Ocupado)?;
         let (argon, clave, hash) = (self.argon(), clave.to_owned(), cuenta.clave.clone());
-        let bien = tokio::task::spawn_blocking(move || {
+        let comprobada = tokio::task::spawn_blocking(move || {
             let _turno = turno;
-            PasswordHash::new(&hash).is_ok_and(|h| argon.verify_password(clave.as_bytes(), &h).is_ok())
+            match argon.verify_password(clave.as_bytes(), &PasswordHash::new(&hash)?) {
+                Err(argon2::password_hash::Error::Password) => Ok(false),
+                r => r.map(|()| true),
+            }
         })
-        .await
-        .unwrap_or(false);
-        if !bien {
-            return Err(ErrorLogin::Credenciales);
+        .await;
+        match comprobada {
+            Ok(Ok(true)) => {}
+            Ok(Ok(false)) => return Err(ErrorLogin::Credenciales),
+            _ => return Err(ErrorLogin::Interno),
         }
         let mut bytes = [0u8; 32];
         OsRng.fill_bytes(&mut bytes);
@@ -608,7 +617,7 @@ impl Acceso {
     }
 
     /// Cierra la sesión de `token`: `true` si estaba vigente y queda anulado, `false` si no había sesión. Se guarda la línea del token con `expira_ms: 0`, que al abrir quita la anterior.
-    /// Las sesiones WebSocket ya abiertas con ese token siguen hasta que se cierren: solo se anula para abrir otras.
+    /// Las conexiones WebSocket abiertas con ese token se cortan.
     pub fn cerrar_sesion(&self, token: &str) -> Result<bool, ErrorLogin> {
         let hash = sha256(token);
         let mut e = self.estado();
@@ -617,6 +626,10 @@ impl Acceso {
             anadir(&mut f.sesiones, &SesionGuardada { token_sha256: hash.clone(), cuenta, expira_ms: 0 }).map_err(|_| ErrorLogin::Disco)?;
         }
         e.sesiones.remove(&hash);
+        drop(e);
+        if let Some(tx) = self.interior.revocaciones.lock().unwrap_or_else(|e| e.into_inner()).remove(&hash) {
+            tx.send_replace(true);
+        }
         Ok(true)
     }
 
@@ -646,6 +659,19 @@ impl Acceso {
 impl Autenticador for Acceso {
     async fn autenticar(&self, token: &str) -> Result<Identidad, ErrorAcceso> {
         self.identidad(token, ahora_ms())
+    }
+
+    fn revocacion(&self, token: &str) -> Option<watch::Receiver<bool>> {
+        let hash = sha256(token);
+        let rx = {
+            let mut r = self.interior.revocaciones.lock().unwrap_or_else(|e| e.into_inner());
+            r.retain(|_, tx| tx.receiver_count() > 0);
+            r.entry(hash.clone()).or_insert_with(|| watch::channel(false).0).subscribe()
+        };
+        if !self.estado().sesiones.contains_key(&hash) {
+            return Some(watch::channel(true).1);
+        }
+        Some(rx)
     }
 }
 
@@ -700,6 +726,7 @@ impl Acceso {
                     ),
                     Err(ErrorLogin::Credenciales) => error(401, "credenciales_invalidas", "nick o clave incorrectos"),
                     Err(ErrorLogin::Disco) => error(500, "interno", "no se pudo guardar la sesión"),
+                    Err(ErrorLogin::Interno) => error(500, "interno", "no se pudo comprobar la cuenta"),
                     Err(ErrorLogin::Ocupado) => ocupado(),
                     Err(ErrorLogin::Frenado) => error(429, "demasiados_intentos", "demasiadas claves incorrectas seguidas; espera un minuto"),
                 }

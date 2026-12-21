@@ -444,3 +444,48 @@ async fn acc_01_sesiones_sin_cuentas_no_son_un_alta_nueva() {
     std::fs::write(&cuentas, original).unwrap();
     assert!(Acceso::abrir(dir.path(), config()).unwrap().sesion(&token, ahora_ms()).is_some());
 }
+
+#[tokio::test]
+async fn acc_04_una_racha_vencida_empieza_de_nuevo() {
+    let a = Acceso::en_memoria(config());
+    a.registrar("ana", "una clave larga", Some("humanos")).await.unwrap();
+    let t = 1_000_000;
+    for _ in 0..acceso::FALLOS_ANTES_DEL_FRENO {
+        assert!(matches!(a.entrar_desde(None, "ana", "mala mala mala", t).await, Err(ErrorLogin::Credenciales)));
+    }
+    let t = t + acceso::FRENO_MS;
+    for _ in 0..acceso::FALLOS_ANTES_DEL_FRENO {
+        assert!(matches!(a.entrar_desde(None, "ana", "mala mala mala", t).await, Err(ErrorLogin::Credenciales)));
+    }
+    assert!(matches!(a.entrar_desde(None, "ana", "mala mala mala", t).await, Err(ErrorLogin::Frenado)));
+}
+
+#[tokio::test]
+async fn acc_06_un_registro_danado_no_cuenta_como_clave_mala() {
+    let dir = tempfile::tempdir().unwrap();
+    let fila = json!({"id":"u-1","nick":"ana","clave":"registro incompleto","bot":false,"creada_ms":1});
+    std::fs::write(dir.path().join("cuentas.jsonl"), format!("{fila}\n")).unwrap();
+    let a = Acceso::abrir(dir.path(), config()).unwrap();
+    for _ in 0..=acceso::FALLOS_ANTES_DEL_FRENO {
+        assert_eq!(a.entrar_desde(None, "ana", "una clave larga", 0).await.unwrap_err(), ErrorLogin::Interno);
+    }
+}
+
+#[tokio::test]
+async fn acc_07_cerrar_un_token_corta_sus_conexiones_y_no_las_de_otro() {
+    let a = Acceso::en_memoria(config());
+    let (srv, n) = arrancar(a.clone()).await;
+    let token = registrar_y_entrar(srv.direccion, "ana", "humanos").await["token"].as_str().unwrap().to_owned();
+    let (_, otra) = post(srv.direccion, "/v1/sesiones", json!({ "nick": "ana", "clave": "una clave larga" })).await;
+    let (mut c, _) = ClientePrueba::entrar(srv.direccion, hola(&token, TipoCliente::ClienteUnity)).await;
+    c.esperar().await;
+    assert!(a.cerrar_sesion(otra["token"].as_str().unwrap()).unwrap());
+    c.ping(77).await;
+    assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Pong(p)) if p.cliente_envio_ms == 77));
+    assert!(a.cerrar_sesion(&token).unwrap());
+    assert!(matches!(c.esperar().await.cuerpo, Some(ms::Cuerpo::Error(e)) if e.codigo == "token_invalido" && e.fatal));
+    c.orden("tras-cierre").await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(n.ordenes_recibidas(), 0);
+    srv.detener().await;
+}

@@ -13,7 +13,7 @@ use contrato::v1::{
     AmigosConectados, Aviso, Bienvenida, ChatRechazado, Cronica, Delta, Dicho, ErrorSesion, FichaDeHeroe, Foto, Hola, MensajeDeServidorDeBatalla, MensajeParaServidorDeBatalla, Orden,
     CambiarVista, PedirCronica, Reloj, ResultadoOrden, Revocado, TipoCliente,
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 /// Identificador de sesión que asigna el servidor (único mientras el proceso vive). El núcleo lo usa para direccionar.
 pub type SesionId = u64;
@@ -67,6 +67,11 @@ pub enum ErrorAcceso {
 /// Servicio de acceso (fase 3). Asíncrona porque normalmente consulta otro servicio.
 pub trait Autenticador: Send + Sync + 'static {
     fn autenticar(&self, token: &str) -> impl Future<Output = Result<Identidad, ErrorAcceso>> + Send;
+
+    /// Pasa a `true` cuando se cierra la sesión de `token`: el servidor corta las conexiones abiertas con él.
+    fn revocacion(&self, _token: &str) -> Option<watch::Receiver<bool>> {
+        None
+    }
 }
 
 /// Del servidor al núcleo.
