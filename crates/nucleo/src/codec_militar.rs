@@ -700,3 +700,25 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoMilitar, ErrorFormato> {
     }
     Ok(m)
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn un_informe_de_ban92_se_lee_sin_lo_del_mercenario() {
+        let informe = |mercenario| Contenido::Columna { faccion: Some(2), heroes: vec![HeroeVisto { heroe: 7, nivel: 3, herido_hasta: None, mercenario }], escuadras: vec![] };
+        let mut w = Escritor::default();
+        contenido_escribir(&mut w, &informe(None));
+        let sin_escuadras = 8;
+        w.0.remove(w.0.len() - sin_escuadras - 1);
+        let mut r = Lector::nuevo(&w.0);
+        r.ban92 = true;
+        assert_eq!(contenido_leer(&mut r).unwrap(), informe(None));
+
+        let mut w = Escritor::default();
+        let visto = informe(Some(MercenarioVisto { contratado: Some("sequito".into()), ficha: Some((2, 40, vec![1, 0, 3])) }));
+        contenido_escribir(&mut w, &visto);
+        assert_eq!(contenido_leer(&mut Lector::nuevo(&w.0)).unwrap(), visto);
+    }
+}

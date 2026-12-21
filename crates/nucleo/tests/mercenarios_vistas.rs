@@ -618,7 +618,7 @@ fn el_informe_de_inspeccion_enseña_el_contrato_y_la_ficha_de_cuando_se_inspecci
     let m = con_mundo!();
     let mut n = mc::nucleo(m);
     let mut viejo = n.estado().serializar();
-    viejo[..5].copy_from_slice(format!("BAN{}", 92).as_bytes());
+    viejo[..5].copy_from_slice(nucleo::FORMATO_ANTERIOR.as_bytes());
     assert!(nucleo::Estado::deserializar(&viejo, &n.estado().reglas, n.mundo_hash()).is_ok(), "una foto anterior sin informes se sigue leyendo");
     let cmd = mc::firmante(&mut n, "a", 1, 0, mc::ORO, Controlador::Humano);
     let unidades = |t| militar::Reglas::cargar().tropas.tropa(t).unidades;
