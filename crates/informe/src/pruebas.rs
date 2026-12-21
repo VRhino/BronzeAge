@@ -196,3 +196,15 @@ fn inf_03_el_resumen_distingue_una_medicion_ausente() {
     assert_eq!(sem(None, None, Some(0.0), None), Semaforo::Informativa);
     assert_ne!(resumen(None), resumen(Some(0.0)));
 }
+
+#[test]
+#[ignore = "mide: pintar un gráfico de barras según sus categorías (INF-06)"]
+fn medir_barras_por_categorias() {
+    for cats in [30, 720, 5_000] {
+        let serie = |n: &str| Serie { nombre: n.into(), puntos: (0..cats).map(|x| (f64::from(x), 1.0)).collect() };
+        let i = grafico(TipoGrafico::Barras, vec![serie("a"), serie("b"), serie("c")]);
+        let t = std::time::Instant::now();
+        let html = renderizar(std::hint::black_box(&i));
+        eprintln!("{cats} categorías × 3 series: {:?}, {} B", t.elapsed(), html.len());
+    }
+}
