@@ -344,7 +344,6 @@ pub struct Corrida {
     pub inesperadas: BTreeMap<(&'static str, &'static str), u64>,
     /// Hash del núcleo antes y después de la foto ida y vuelta, si se hizo.
     pub foto: Option<([u8; 32], [u8; 32])>,
-    /// Eventos procesados por el núcleo de la corrida y por el que la foto sustituyó.
     pub eventos: u64,
     pub pared: Duration,
     /// El batch político (5I): sus medidas e invariantes; `None` en el militar.

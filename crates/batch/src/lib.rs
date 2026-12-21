@@ -259,8 +259,7 @@ pub fn fundir_decisiones(i: &mut Informe, json: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Escribe `informe.json`, `informe.html` y los `extra` (nombre, contenido) en `dir` (se crea si no existe). Primero se escribe todo con nombre
-/// provisional y solo entonces se pone en su sitio; si algo falla antes, la entrega anterior queda como estaba.
+/// Escribe `informe.json`, `informe.html` y los `extra` (nombre, contenido) en `dir` (se crea si no existe).
 pub fn escribir(i: &Informe, dir: &Path, extra: Vec<(String, String)>) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("no se puede crear {}: {e}", dir.display()))?;
     let json = serde_json::to_string_pretty(i).map_err(|e| e.to_string())?;
