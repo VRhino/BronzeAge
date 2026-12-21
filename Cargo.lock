@@ -64,7 +64,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "batch"
-version = "0.19.0"
+version = "0.19.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -624,7 +624,7 @@ checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
 
 [[package]]
 name = "mundo"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "contrato",
  "prost",

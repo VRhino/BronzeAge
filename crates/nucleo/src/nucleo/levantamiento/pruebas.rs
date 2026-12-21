@@ -24,10 +24,7 @@ fn mundo() -> Option<&'static M> {
     static M: OnceLock<Option<M>> = OnceLock::new();
     M.get_or_init(|| {
         let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
-        let texto = std::fs::read_to_string(raiz.join("mundo-acordado.json")).expect("generador/mundo-acordado.json");
-        let tras = &texto[texto.find("\"hash\"").expect("el acordado lleva «hash»") + 6..];
-        let inicio = tras.find('"').expect("hash entre comillas") + 1;
-        let hash = &tras[inicio..inicio + tras[inicio..].find('"').expect("hash entre comillas")];
+        let hash = mundo::hash_acordado(&raiz).expect("generador/mundo-acordado.json");
         let bin = std::fs::read(raiz.join(format!("salida/mundo/mundo-{hash}.bin"))).ok()?;
         let m = Mundo::cargar(&bin, &OpcionesValidacion::default()).expect("artefacto válido");
         let r = Arc::new(Rutas::desde_mundo(&m));

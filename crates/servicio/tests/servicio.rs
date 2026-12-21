@@ -136,8 +136,7 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
 
 fn mundo_real() -> Option<std::path::PathBuf> {
     let generador = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
-    let acordado: Value = serde_json::from_str(&std::fs::read_to_string(generador.join("mundo-acordado.json")).ok()?).ok()?;
-    let f = generador.join(format!("salida/mundo/mundo-{}.bin", acordado["hash"].as_str()?));
+    let f = generador.join(format!("salida/mundo/mundo-{}.bin", mundo::hash_acordado(&generador)?));
     f.is_file().then_some(f)
 }
 
