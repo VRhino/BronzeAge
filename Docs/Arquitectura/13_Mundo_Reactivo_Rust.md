@@ -185,6 +185,10 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
 - **Se conserva del contrato 03:** fotos + deltas por canal, agrupación por clave de visión, serialización única por
   grupo, `resync`/`revocado`. Lo que cambia es lo que viaja dentro: planes y ritmos en vez de progreso por tick.
 
+**Sesión del lanzador.** Cada mensaje de batalla lleva un `envio_id` que el lanzador conserva al reenviar. El núcleo lo devuelve en `AcuseBatalla`, incluso si rechaza la petición. El lanzador exige que coincidan batalla, tipo e identificador pendientes. Así, un rechazo repetido o tardío no libera el puerto de otra revisión. La idempotencia de la orden sigue dependiendo de la petición del núcleo.
+
+Actualizar primero el motor y después el lanzador. Un motor antiguo no devuelve el identificador ni indica `ticket_revision` en los refuerzos. Las colas viven en memoria y se pierden al reiniciar el lanzador. Véase [el ciclo de batalla, §8.8](../Mechanics/Batalla_Unity_Ciclo.md#88-el-lanzador).
+
 ## 6. Persistencia y recuperación
 
 - **Event sourcing:** log de solo añadir (órdenes + resultados de workers) y una **foto periódica** del estado, hecha

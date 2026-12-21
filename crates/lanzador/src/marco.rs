@@ -9,6 +9,11 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 /// El mayor mensaje que se admite: un ticket de asedio con su plaza cabe de sobra.
 pub const MAXIMO: usize = 16 << 20;
 
+/// Mantener el flujo entre iteraciones de select! conserva el prefijo y el cuerpo parcial.
+pub fn mensajes<M: Message + Default, R: AsyncRead + Unpin>(r: R) -> impl futures_util::Stream<Item = io::Result<M>> {
+    futures_util::stream::try_unfold(r, |mut r| async move { Ok(leer(&mut r).await?.map(|m| (m, r))) })
+}
+
 /// El siguiente mensaje, o `None` si el otro lado cerró limpio (antes de empezar uno).
 pub async fn leer<M: Message + Default, R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Option<M>> {
     let (mut largo, mut desplazamiento) = (0u64, 0u32);

@@ -206,7 +206,7 @@ async fn lo_que_el_contrato_no_puede_traducir_se_rechaza_con_un_codigo_estable()
 // ───────────────────────────── El servidor de batalla ─────────────────────────────
 
 fn de_batalla(cuerpo: pb::mensaje_de_servidor_de_batalla::Cuerpo) -> mc::Cuerpo {
-    mc::Cuerpo::Batalla(pb::MensajeDeServidorDeBatalla { cuerpo: Some(cuerpo) })
+    mc::Cuerpo::Batalla(pb::MensajeDeServidorDeBatalla { envio_id: 0, cuerpo: Some(cuerpo) })
 }
 
 /// El siguiente mensaje para el servidor de batalla.

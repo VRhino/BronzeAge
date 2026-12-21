@@ -284,7 +284,7 @@ pub fn resumen(n: &Nucleo, b: &Batalla) -> pb::ResumenBatalla {
 
 /// Quien se unió después del ticket.
 pub fn incorporacion(n: &Nucleo, b: &Batalla, i: &Incorporacion) -> pb::IncorporacionBatalla {
-    pb::IncorporacionBatalla { schema_version: SCHEMA_VERSION, battle_id: n.uuid_de_batalla(b.id), secuencia: i.secuencia, lado: lado(i.lado) as i32, participante: Some(participante(n, &i.participante)) }
+    pb::IncorporacionBatalla { ticket_revision: b.ticket.revision, schema_version: SCHEMA_VERSION, battle_id: n.uuid_de_batalla(b.id), secuencia: i.secuencia, lado: lado(i.lado) as i32, participante: Some(participante(n, &i.participante)) }
 }
 
 /// La asignación que ganó, **sin los tokens** (`tokens_participante` vacío): lo que ve la administración (`ADMIN`). Los tokens son de cada combatiente (`Batalla.asignacion_propia`).

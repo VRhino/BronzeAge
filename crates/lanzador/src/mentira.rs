@@ -69,18 +69,22 @@ pub async fn correr() {
     let sin_resultado = std::env::args().any(|a| a == "--sin-resultado");
     let tcp = TcpStream::connect(&lanzador).await.expect("conectar con el lanzador");
     let (lectura, mut escritura) = tcp.into_split();
-    let mut lectura = BufReader::new(lectura);
-    let mandar = |c| MensajeDeServidorDeBatalla { cuerpo: Some(c) };
+    use futures_util::StreamExt;
+    let mensajes = marco::mensajes::<MensajeParaProcesoDeBatalla, _>(BufReader::new(lectura));
+    tokio::pin!(mensajes);
+    let mandar = |c| MensajeDeServidorDeBatalla { envio_id: 0, cuerpo: Some(c) };
     let (mut ticket, mut incorporaciones): (Option<pb::BattleTicket>, Vec<pb::IncorporacionBatalla>) = (None, Vec::new());
     let mut empezada: Option<(pb::BattleServerAssignment, i64)> = None;
     let mut fin = tokio::time::Instant::now() + Duration::from_secs(3600);
     loop {
         tokio::select! {
-            m = marco::leer::<MensajeParaProcesoDeBatalla, _>(&mut lectura) => {
-                let Ok(Some(m)) = m else { return };
+            m = mensajes.next() => {
+                let Some(Ok(m)) = m else { return };
                 match m.cuerpo {
                     Some(al_proceso::Cuerpo::Ticket(t)) => {
                         assert_eq!(t.battle_id, batalla, "el ticket es de mi batalla");
+                        incorporaciones.clear();
+                        empezada = None;
                         ticket = Some(t);
                     }
                     // Con cada asignación (la primera, o la de una revisión nueva) empieza: el inicio, y el resultado pasada la espera.

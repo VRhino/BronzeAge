@@ -157,7 +157,7 @@ impl Batalla {
             return Err(AsignacionNoVigente);
         }
         // 2. Sin ids repetidos.
-        if repetidos(res.por_escuadra.iter().map(|e| e.escuadra)) || repetidos(res.por_heroe.iter().map(|h| h.heroe)) {
+        if res.objetivos.iter().filter(|(o, _)| o == Resultado::OBJETIVO_TESORO).count() > 1 || repetidos(res.por_escuadra.iter().map(|e| e.escuadra)) || repetidos(res.por_heroe.iter().map(|h| h.heroe)) {
             return Err(IdRepetido);
         }
         // 3. Completitud: las escuadras de la batalla (también las nunca desplegadas) y los héroes que siguen combatiendo.
@@ -171,7 +171,7 @@ impl Batalla {
         // 4. Por escuadra: cierra sobre lo autorizado y no despliega más.
         for e in &res.por_escuadra {
             let autorizados = escuadras.iter().find(|x| x.id == e.escuadra).map_or(0, |x| x.efectivos);
-            if e.supervivientes_al_cierre + e.muertos != autorizados || e.desplegados > autorizados {
+            if e.muertos > e.desplegados || e.supervivientes_al_cierre.checked_add(e.muertos) != Some(autorizados) || e.desplegados > autorizados {
                 return Err(EscuadraNoCierra(e.escuadra));
             }
         }

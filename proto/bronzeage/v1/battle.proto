@@ -360,6 +360,7 @@ message BattleTicket {
 }
 
 message IncorporacionBatalla {
+  uint32 ticket_revision = 6;
   uint32 schema_version = 1;
   string battle_id = 2;
   uint32 secuencia = 3;

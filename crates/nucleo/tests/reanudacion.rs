@@ -333,7 +333,7 @@ impl Svc {
             1 => de_srv::Cuerpo::Inicio(pb::InicioBatalla { schema_version: 1, battle_id: b.clone(), ticket_revision: t.ticket_revision, intento_asignacion_id: intento }),
             _ => resultado_de(&t, &intento, if rng.por_debajo(2) == 0 { pb::LadoId::Atacante } else { pb::LadoId::Defensor }),
         };
-        self.c.enviar(mc::Cuerpo::Batalla(pb::MensajeDeServidorDeBatalla { cuerpo: Some(cuerpo) })).await;
+        self.c.enviar(mc::Cuerpo::Batalla(pb::MensajeDeServidorDeBatalla { envio_id: 0, cuerpo: Some(cuerpo) })).await;
         loop {
             match self.c.esperar().await.cuerpo {
                 Some(ms::Cuerpo::Batalla(pb::MensajeParaServidorDeBatalla { cuerpo: Some(para::Cuerpo::Acuse(a)) })) => {

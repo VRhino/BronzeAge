@@ -72,6 +72,7 @@ message CambiarVista {
 
 // Sesión de servidor de batalla (cliente = CLIENTE_SERVIDOR_BATALLA): mensajes de ida. Cada uno recibe su `AcuseBatalla`.
 message MensajeDeServidorDeBatalla {
+  uint64 envio_id = 6; // Lo asigna el lanzador y lo conserva al reenviar.
   oneof cuerpo {
     BattleServerAssignment asignacion = 1;
     InicioBatalla inicio = 2;
@@ -364,6 +365,7 @@ message MensajeParaProcesoDeBatalla {
 
 // La respuesta del servidor a un mensaje del servidor de batalla (antes un `Aviso` cuando era un rechazo; ahora también se sabe lo aceptado).
 message AcuseBatalla {
+  uint64 envio_id = 5; // Eco del envío, incluso si se rechaza.
   string mensaje = 1;                    // cuál: asignacion | inicio | tokens | salida | resultado
   string battle_id = 2;
   Resultado resultado = 3;               // ORDEN_ACEPTADA | ORDEN_RECHAZADA | ORDEN_SIN_CAMBIOS (repetir uno ya aplicado) | ORDEN_DUPLICADA
