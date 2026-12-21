@@ -451,7 +451,7 @@ impl Nucleo {
                     return Err(rechazo(rechazos::COLUMNA_VIVERES_LLENOS, "los víveres ya están llenos".into()));
                 }
                 if av.almacen.cantidad(Recurso::Trigo) < base::UNIDAD {
-                    return Err(rechazo(rechazos::REPOSTAR_SIN_EXISTENCIAS, "el almacén de la avanzada no tiene trigo".into()));
+                    return Err(rechazo(rechazos::REPOSTAR_SIN_EXISTENCIAS, "el almacén de la avanzada no tiene ni una unidad de trigo".into()));
                 }
                 let de_sobra = av.almacen.cantidad(Recurso::Trigo);
                 let tomado = racion::llenar_en_unidades(&mut self.estado.ejercitos.get_mut(&cid).expect("existe").columna.viveres, t, de_sobra);

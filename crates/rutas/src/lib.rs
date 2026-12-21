@@ -322,12 +322,13 @@ struct Transitable {
 impl Transitable {
     fn de(m: &Mundo) -> Self {
         let (c, f) = m.rejilla();
+        let (ancho, alto) = m.tamano();
         let mut bits = vec![0u64; (c * f).div_ceil(64)];
         let t = TAMANO_CELDA as i64;
         let mut coste = if m.tiene_coste() { vec![0u16; c * f] } else { Vec::new() };
         for fila in 0..f {
             for col in 0..c {
-                let (x, y, i) = (col as i64 * t + t / 2, fila as i64 * t + t / 2, fila * c + col);
+                let (x, y, i) = ((col as i64 * t + t / 2).min(ancho - 1), (fila as i64 * t + t / 2).min(alto - 1), fila * c + col);
                 if m.transitable_en(x, y) {
                     bits[i >> 6] |= 1 << (i & 63);
                 }
@@ -337,7 +338,6 @@ impl Transitable {
             }
         }
         let vados = m.rios().iter().flat_map(|r| &r.vados).map(|v| Punto::new(v.x, v.y)).collect();
-        let (ancho, alto) = m.tamano();
         Self { cols: c as i64, ancho, alto, bits, vados, coste }
     }
 
@@ -394,7 +394,6 @@ impl Transitable {
         let Some(i) = self.celda(p) else { return false };
         self.bits[i >> 6] >> (i & 63) & 1 == 1 || self.vados.iter().any(|&v| v.dist2(p) <= (mundo::RADIO_VADO as i128).pow(2))
     }
-    /// Segmento transitable: cada celda que atraviesa se pisa entera, o el trozo que cae en ella está a [`mundo::RADIO_VADO`] de un mismo vado.
     fn libre(&self, a: Punto, b: Punto) -> bool {
         let (dx, dy) = ((b.x - a.x) as i128, (b.y - a.y) as i128);
         let en_t = |(num, den): (i128, i128)| Punto::new(a.x + (dx * num / den) as i64, a.y + (dy * num / den) as i64);
@@ -442,7 +441,6 @@ impl Transitable {
     }
 }
 
-/// Dónde cruza `desde → hasta` las líneas de la rejilla, como fracción `(num, den)` del recorrido, en orden y sin los extremos.
 fn cruces(desde: i64, hasta: i64) -> impl Iterator<Item = (i128, i128)> {
     let t = TAMANO_CELDA as i64;
     let (lo, hi) = (desde.min(hasta).div_euclid(t) + 1, (desde.max(hasta) - 1).div_euclid(t));

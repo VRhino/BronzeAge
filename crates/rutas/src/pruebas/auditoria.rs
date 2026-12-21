@@ -8,7 +8,6 @@ fn rut_01_un_tramo_no_puede_cortar_la_esquina_de_una_celda_cerrada() {
     };
     let r = Rutas::con_terreno(&g, 3, 3, |x, y| if (x, y) == (0, 0) { 0 } else { 1000 });
     let (a, b) = (Punto::new(3000, 4850), Punto::new(6000, 1850));
-    // La recta x+y=7850 pasa por (3925,3925) durante el cruce.
     let t = r.transitable.as_ref().unwrap();
     assert!(t.en(a) && t.en(b) && !t.en(Punto::new(3925, 3925)));
     assert!(r.ruta(a, b, &suave()).is_none());
@@ -28,7 +27,6 @@ fn rut_04_quinto_enganche_conectado() {
             }),
         });
     }
-    // El primer nodo conectado queda a dos espaciados. Añadir aislados no corta esa conexión.
     control.nodos.retain(|n| n.id >= 2);
     for grafo in [&control, &g] {
         let r = Rutas::con_terreno(grafo, 24, 2, |_, _| 1000);
