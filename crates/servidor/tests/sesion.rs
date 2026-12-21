@@ -659,3 +659,17 @@ async fn srv_01_sin_respuesta_de_cronica_se_cierra_la_sesion() {
     drop(rx);
     srv.detener().await;
 }
+
+#[tokio::test]
+async fn srv_08_un_texto_libre_no_es_una_referencia_al_heroe() {
+    let cfg = Config::default();
+    cfg.nombres.poner(42, "Dora");
+    let (srv, mut c, rx, tx) = sesion_con_cola(cfg).await;
+    let aviso = contrato::v1::Aviso { mensaje: "Texto de ejemplo heroe-42.".into(), ..Default::default() };
+    tx.send(servidor::Difusion::Aviso(aviso)).await.unwrap();
+    let m = c.esperar().await;
+    assert!(matches!(m.cuerpo, Some(ms::Cuerpo::Aviso(_))));
+    drop(rx);
+    srv.detener().await;
+    assert!(m.nombres_heroes.is_empty(), "{:?}", m.nombres_heroes);
+}

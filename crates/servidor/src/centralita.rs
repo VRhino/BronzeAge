@@ -166,7 +166,7 @@ struct Estado {
     cubos: HashMap<u64, (Cubo, Cubo)>,
 }
 
-fn id_de_heroe(id: &str) -> Option<u64> {
+pub(crate) fn id_de_heroe(id: &str) -> Option<u64> {
     id.strip_prefix("heroe-")?.parse().ok()
 }
 

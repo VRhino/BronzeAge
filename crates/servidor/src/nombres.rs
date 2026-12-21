@@ -1,10 +1,6 @@
 //! Los nombres de los héroes que viajan con cada mensaje (`MensajeDeServidor.nombres_heroes`, 2026-10-27, pedido por el cliente de jugador).
 //!
-//! El contrato nombra a los héroes por id (`heroe-N`) en muchos sitios (la Facción, la convocatoria, las columnas, los cargos, los hechos...). En
-//! vez de añadir un nombre junto a cada id, la sesión mira los bytes que va a enviar, busca los `heroe-N` que aparecen y añade al final del
-//! mensaje el nombre de los que lo tienen. Lo hace la tarea de cada sesión, fuera del hilo del núcleo; el núcleo solo apunta cada nombre nuevo en
-//! el directorio compartido, una vez por héroe (los nombres no cambian ni se borran). Cada conexión manda el nombre de un héroe una sola vez, la primera que
-//! lo nombra (2026-12-07, recorte de tráfico): los clientes guardan los nombres durante toda la sesión; al reconectar, la conexión nueva los vuelve a mandar.
+//! Cada sesión envía el nombre una vez, al encontrar la primera referencia estructurada al héroe.
 
 use contrato::v1::MensajeDeServidor;
 use prost::Message;
@@ -21,7 +17,7 @@ impl NombresHeroes {
         self.0.write().unwrap_or_else(|e| e.into_inner()).insert(id, nombre.to_owned());
     }
 
-    /// Los nombres de los héroes con nombre cuyo id (`heroe-N`) aparece en `bytes` y no está en `dados`, por id del contrato; los que devuelve quedan en `dados`.
+    /// Marca en `dados` los nombres que la conexión recibe por primera vez.
     pub fn de(&self, bytes: &[u8], dados: &mut HashSet<u64>) -> BTreeMap<String, String> {
         let mut ids = ids_de_heroe(bytes);
         ids.retain(|id| !dados.contains(id));
@@ -44,27 +40,11 @@ impl NombresHeroes {
     }
 }
 
-/// Los `N` de cada `heroe-N` que aparece en `bytes` (sin repetir).
 fn ids_de_heroe(bytes: &[u8]) -> std::collections::BTreeSet<u64> {
-    const PREFIJO: &[u8] = b"heroe-";
     let mut ids = std::collections::BTreeSet::new();
-    let mut i = 0;
-    while let Some(p) = bytes[i..].windows(PREFIJO.len()).position(|w| w == PREFIJO) {
-        let inicio = i + p + PREFIJO.len();
-        let mut fin = inicio + bytes[inicio..].iter().take_while(|b| b.is_ascii_digit()).count();
-        // Si es una cadena de Protobuf (la precede su largo), acaba donde dice el largo: el byte que sigue puede ser la marca de otro campo, y la de un `bool` es un dígito (`0x30`, «0»).
-        if let Some(largo) = (i + p).checked_sub(1).map(|l| usize::from(bytes[l])).filter(|&l| l > PREFIJO.len() && l < 0x80) {
-            if fin > inicio + largo - PREFIJO.len() && bytes[inicio..inicio + largo - PREFIJO.len()].iter().all(u8::is_ascii_digit) {
-                fin = inicio + largo - PREFIJO.len();
-            }
-        }
-        if fin > inicio {
-            if let Some(id) = std::str::from_utf8(&bytes[inicio..fin]).ok().and_then(|s| s.parse().ok()) {
-                ids.insert(id);
-            }
-        }
-        i = fin.max(inicio);
-    }
+    contrato::campos::referencias_de_heroe(bytes, |id| {
+        if let Some(n) = crate::centralita::id_de_heroe(id) { ids.insert(n); }
+    });
     ids
 }
 
@@ -77,20 +57,22 @@ mod pruebas {
         let d = NombresHeroes::default();
         d.poner(7, "Arkanthos");
         d.poner(12, "Vrhino");
-        assert_eq!(ids_de_heroe(b"\x07heroe-7\x08heroe-12\x07heroe-7heroe-x heroe-"), [7, 12].into());
-        // Un id al final de un mensaje anidado, seguido de la marca `0x30` de un campo `bool` (un dígito ASCII), es el 7 y no el 70.
-        assert_eq!(ids_de_heroe(b"\x07heroe-7\x30\x01"), [7].into());
-        let m = MensajeDeServidor { secuencia: 3, ..Default::default() };
+        use contrato::v1::{mensaje_de_servidor::Cuerpo, AmigosConectados, Aviso};
+        let m = MensajeDeServidor {
+            cuerpo: Some(Cuerpo::Aviso(Aviso { codigo: "heroe-12".into(), mensaje: "heroe-9".into(), ..Default::default() })),
+            ..Default::default()
+        };
         let mut bytes = m.encode_to_vec();
-        // Sin héroes nombrados no se añade nada.
         let antes = bytes.clone();
         let mut dados = HashSet::new();
         d.anadir(&mut bytes, &mut dados);
         assert_eq!(bytes, antes);
-        // Con un id dentro (aquí, en un aviso cualquiera), su nombre; el héroe sin nombre (el 9) no va.
         let m = MensajeDeServidor {
             secuencia: 4,
-            cuerpo: Some(contrato::v1::mensaje_de_servidor::Cuerpo::Aviso(contrato::v1::Aviso { codigo: "heroe-12 y heroe-9".into(), ..Default::default() })),
+            cuerpo: Some(Cuerpo::AmigosConectados(AmigosConectados {
+                conectados: vec!["heroe-12".into(), "heroe-7x".into(), "heroe-12".into()],
+                desconectados: vec!["heroe-9".into()],
+            })),
             ..Default::default()
         };
         let mut bytes = m.encode_to_vec();

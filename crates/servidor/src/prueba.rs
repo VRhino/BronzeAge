@@ -375,7 +375,7 @@ impl ClienteDeEjemplo {
             ms::Cuerpo::Aviso(a) => self.avisos.push(a),
             ms::Cuerpo::Batalla(b) => self.batalla.push(b),
             ms::Cuerpo::Error(e) => panic!("error de sesión: {e:?}"),
-            m => self.almacen.aplicar(&m),
+            m => assert!(self.almacen.aplicar(&m), "niebla inválida en el cliente de prueba"),
         }
         None
     }
@@ -417,7 +417,7 @@ impl ClienteDeEjemplo {
             let es_la_vista = matches!(&m, ms::Cuerpo::Foto(f) if f.ambito.as_ref().is_some_and(|a| a.tipo == AmbitoTipo::AmbitoVista as i32));
             match m {
                 ms::Cuerpo::Aviso(a) => panic!("la vista no se abre: {a:?}"),
-                m => self.almacen.aplicar(&m),
+                m => assert!(self.almacen.aplicar(&m), "niebla inválida en el cliente de prueba"),
             }
             if es_la_vista {
                 return;
