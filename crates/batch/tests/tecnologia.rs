@@ -2,7 +2,7 @@
 //! (para que en pocos días haya logros, apariciones, adopciones, compras y épicas), los invariantes del sistema 6 y los del político y el militar, la reproducción del azar, la foto ida y
 //! vuelta y la crónica guardada.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, semaforo, tecnologia, Cargado, EscenarioTecnologia, Informe, Semaforo};
+use batch::{artefacto_en, cargar, carpeta_por_defecto, semaforo, tecnologia, Cargado, EscenarioTecnologia, Informe, Semaforo};
 use std::sync::OnceLock;
 
 fn mundo() -> Option<&'static Cargado> {
@@ -61,9 +61,6 @@ fn el_escenario_corto_cumple_los_invariantes_de_la_tecnologia_reproduce_el_azar_
     let cronica = i.parametros.iter().find(|p| p.nombre == "Crónica").expect("la crónica en los parámetros");
     assert!(!cronica.valor.contains(": 0 entradas emitidas"), "hay crónica: {}", cronica.valor);
     assert!(informe::renderizar(&i).contains("Tecnología y Aedas"));
-    let mut con_decisiones = i.clone();
-    fundir_decisiones(&mut con_decisiones, include_str!("../decisiones/tecnologia.json")).expect("decisiones/tecnologia.json es válido");
-    assert!(!con_decisiones.decisiones.is_empty());
 }
 
 #[test]

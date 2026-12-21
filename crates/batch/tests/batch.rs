@@ -1,6 +1,6 @@
 //! El batch de «mundo y territorio» sobre el artefacto real; se omite si no está generado.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, semaforo, territorio, Cargado, Escenario, Informe, Semaforo};
+use batch::{artefacto_en, cargar, carpeta_por_defecto, semaforo, territorio, Cargado, Escenario, Informe, Semaforo};
 use std::sync::OnceLock;
 
 fn mundo() -> Option<&'static Cargado> {
@@ -74,14 +74,4 @@ fn el_mismo_escenario_da_el_mismo_informe() {
     let e = Escenario { verificar_determinismo: false, ..pequeno() };
     let (a, b) = (territorio(c, &e), territorio(c, &e));
     assert_eq!(sin_tiempos(a), sin_tiempos(b));
-}
-
-#[test]
-fn las_decisiones_se_funden_en_el_informe() {
-    let c = con_mundo!();
-    let mut i = territorio(c, &Escenario { verificar_determinismo: false, ..pequeno() });
-    let json = r#"{"resumen":"Leído a mano","anomalias":[{"titulo":"A","causa":"diseno"}],"decisiones":[{"id":"d1","pregunta":"¿Qué?","opciones":[{"texto":"Esto","recomendada":true}]}]}"#;
-    fundir_decisiones(&mut i, json).unwrap();
-    assert_eq!((i.resumen.as_str(), i.anomalias.len(), i.decisiones.len()), ("Leído a mano", 1, 1));
-    assert!(fundir_decisiones(&mut i, "no es json").is_err());
 }

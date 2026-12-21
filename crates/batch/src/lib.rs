@@ -13,7 +13,6 @@
 //! - [`tecnologia`] corre el de «tecnología y Aedas» (la población del político con bots de tecnología que construyen hacia los hitos, adoptan, compran a los Aedas, encargan épicas, abren
 //!   alijos y reclutan en los campamentos, con los invariantes del sistema 6 comprobados orden a orden y la crónica guardada).
 //! - [`escribir`] deja `informe.json` e `informe.html` en una carpeta.
-//! - [`fundir_decisiones`] añade a mano el resumen, las anomalías y las decisiones tras leer los resultados.
 
 mod armar;
 mod armarcom;
@@ -239,24 +238,6 @@ fn es_determinista(c: &Cargado, geo: &geo::Geo, semilla: u64, estres: bool) -> b
     let a = sim::simular(c, geo, 25, 2, semilla, estres);
     let b = sim::simular(c, geo, 25, 2, semilla, estres);
     a.nucleo.hash_estado() == b.nucleo.hash_estado()
-}
-
-/// Funde el JSON de decisiones (campos opcionales `resumen`, `anomalias`, `decisiones`) en el informe: el resumen y las
-/// decisiones sustituyen a los actuales; las anomalías se añaden a las automáticas.
-pub fn fundir_decisiones(i: &mut Informe, json: &str) -> Result<(), String> {
-    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("JSON de decisiones no válido: {e}"))?;
-    let campo = |nombre: &str| v.get(nombre).filter(|x| !x.is_null()).cloned();
-    if let Some(r) = campo("resumen") {
-        i.resumen = serde_json::from_value(r).map_err(|e| format!("«resumen»: {e}"))?;
-    }
-    if let Some(a) = campo("anomalias") {
-        let mut nuevas: Vec<informe::Anomalia> = serde_json::from_value(a).map_err(|e| format!("«anomalias»: {e}"))?;
-        i.anomalias.append(&mut nuevas);
-    }
-    if let Some(d) = campo("decisiones") {
-        i.decisiones = serde_json::from_value(d).map_err(|e| format!("«decisiones»: {e}"))?;
-    }
-    Ok(())
 }
 
 /// Escribe `informe.json`, `informe.html` y los `extra` (nombre, contenido) en `dir` (se crea si no existe).

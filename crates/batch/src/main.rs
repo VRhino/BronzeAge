@@ -1,11 +1,12 @@
-//! `batch territorio [--mundo <.bin>] [--facciones 400] [--dias 30] [--semilla 42] [--salida batch/salida/territorio] [--decisiones <.json>] [--estres-fronteras 1]`
-//! `batch comercio   [--mundo <.bin>] [--plazas 160]    [--dias 30] [--semilla 42] [--salida batch/salida/comercio]   [--decisiones <.json>]`
-//! `batch poblacion  [--mundo <.bin>] [--plazas 300]    [--dias 30] [--semilla 42] [--salida batch/salida/poblacion]  [--decisiones <.json>] [--murallas 1]`
-//! `batch militar    [--mundo <.bin>] [--plazas 60]     [--dias 30] [--semilla 42] [--salida batch/salida/militar]    [--decisiones <.json>]
-//! `batch politica   [--mundo <.bin>] [--plazas 60]     [--dias 30] [--semilla 42] [--salida batch/salida/politica]   [--decisiones <.json>] [--nobleza 1]`
-//! `batch tecnologia [--mundo <.bin>] [--plazas 60]     [--dias 42] [--semilla 42] [--salida batch/salida/tecnologia] [--decisiones <.json>] [--escala-logros 1]`
+//! `batch territorio [--mundo <.bin>] [--facciones 400] [--dias 30] [--semilla 42] [--salida batch/salida/territorio] [--estres-fronteras 1]`
+//! `batch comercio   [--mundo <.bin>] [--plazas 160]    [--dias 30] [--semilla 42] [--salida batch/salida/comercio]`
+//! `batch poblacion  [--mundo <.bin>] [--plazas 300]    [--dias 30] [--semilla 42] [--salida batch/salida/poblacion] [--murallas 1]`
+//! `batch militar    [--mundo <.bin>] [--plazas 60]     [--dias 30] [--semilla 42] [--salida batch/salida/militar]`
+//! `batch politica   [--mundo <.bin>] [--plazas 60]     [--dias 30] [--semilla 42] [--salida batch/salida/politica] [--nobleza 1]`
+//! `batch tecnologia [--mundo <.bin>] [--plazas 60]     [--dias 42] [--semilla 42] [--salida batch/salida/tecnologia] [--escala-logros 1]`
+//! Todos admiten `--estricto 1`: con anomalías en el informe (que se escribe igual) la ejecución falla; sin él devuelve 0.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, comercio, escribir, fundir_decisiones, militar, poblacion_y_ciudad, politica, resumen_en_texto, tecnologia, territorio, Escenario, EscenarioComercio, EscenarioMilitar, EscenarioPoblacion, EscenarioPolitica, EscenarioTecnologia, Informe};
+use batch::{artefacto_en, cargar, carpeta_por_defecto, comercio, escribir, militar, poblacion_y_ciudad, politica, resumen_en_texto, tecnologia, territorio, Escenario, EscenarioComercio, EscenarioMilitar, EscenarioPoblacion, EscenarioPolitica, EscenarioTecnologia, Informe};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -27,13 +28,14 @@ struct Opciones {
     dias: u32,
     semilla: u64,
     salida: PathBuf,
-    decisiones: Option<PathBuf>,
     /// Solo población: 0 = el jugador no compromete murallas.
     murallas: bool,
     /// Solo política: 0 = experimento sin nobleza (riesgo R1).
     nobleza: bool,
     /// Solo tecnología: los umbrales de los logros divididos por esto (1 = los del TypeScript).
     escala_logros: u64,
+    /// 1 = las anomalías del informe hacen fallar la ejecución.
+    estricto: bool,
     /// Solo territorio: 1 = modo de estrés de fronteras (nivel 3 al fundar).
     estres_fronteras: bool,
 }
@@ -49,7 +51,7 @@ fn opciones(sistema: Sistema, args: &[String]) -> Result<Opciones, String> {
     };
     let nombre_cantidad = if sistema == Sistema::Territorio { "--facciones" } else { "--plazas" };
     let dias = if sistema == Sistema::Tecnologia { EscenarioTecnologia::default().dias } else { 30 };
-    let mut o = Opciones { mundo: None, cantidad, dias, semilla: 42, salida: PathBuf::from(salida), decisiones: None, murallas: true, nobleza: true, escala_logros: 1, estres_fronteras: false };
+    let mut o = Opciones { mundo: None, cantidad, dias, semilla: 42, salida: PathBuf::from(salida), murallas: true, nobleza: true, escala_logros: 1, estricto: false, estres_fronteras: false };
     let mut it = args.iter();
     while let Some(clave) = it.next() {
         let valor = it.next().ok_or(format!("falta el valor de {clave}"))?;
@@ -60,10 +62,10 @@ fn opciones(sistema: Sistema, args: &[String]) -> Result<Opciones, String> {
             "--dias" => o.dias = numero(valor)? as u32,
             "--semilla" => o.semilla = numero(valor)?,
             "--salida" => o.salida = valor.into(),
-            "--decisiones" => o.decisiones = Some(valor.into()),
             "--murallas" if sistema == Sistema::Poblacion => o.murallas = numero(valor)? != 0,
             "--nobleza" if sistema == Sistema::Politica => o.nobleza = numero(valor)? != 0,
             "--escala-logros" if sistema == Sistema::Tecnologia => o.escala_logros = numero(valor)?.max(1),
+            "--estricto" => o.estricto = numero(valor)? != 0,
             "--estres-fronteras" if sistema == Sistema::Territorio => o.estres_fronteras = numero(valor)? != 0,
             otro => return Err(format!("opción desconocida: {otro}")),
         }
@@ -109,18 +111,21 @@ fn ejecutar(sistema: Sistema, args: &[String]) -> Result<(), String> {
             tecnologia(&mundo, &EscenarioTecnologia { plazas: o.cantidad, dias: o.dias, semilla: o.semilla, escala_logros: o.escala_logros, ..EscenarioTecnologia::default() })
         }
     };
-    let mut informe = informe;
-    if let Some(d) = o.decisiones {
-        let json = std::fs::read_to_string(&d).map_err(|e| format!("no se puede leer {}: {e}", d.display()))?;
-        fundir_decisiones(&mut informe, &json)?;
-    }
     escribir(&informe, &o.salida, ciudad_svg.into_iter().map(|(nombre, svg)| (nombre.to_string(), svg)).collect())?;
     println!("{}\n", resumen_en_texto(&informe));
     for a in &informe.anomalias {
         println!("ANOMALIA: {}", a.titulo);
     }
     println!("Informe en {} ({:.1} s en total)", o.salida.display(), t0.elapsed().as_secs_f64());
-    Ok(())
+    veredicto(&informe, o.estricto)
+}
+
+fn veredicto(informe: &Informe, estricto: bool) -> Result<(), String> {
+    match informe.anomalias.len() {
+        0 => Ok(()),
+        n if estricto => Err(format!("{n} anomalías en el informe (modo estricto)")),
+        _ => Ok(()),
+    }
 }
 
 fn main() -> ExitCode {
@@ -132,7 +137,7 @@ fn main() -> ExitCode {
         Some((cmd, resto)) if cmd == "militar" => ejecutar(Sistema::Militar, resto),
         Some((cmd, resto)) if cmd == "politica" => ejecutar(Sistema::Politica, resto),
         Some((cmd, resto)) if cmd == "tecnologia" => ejecutar(Sistema::Tecnologia, resto),
-        _ => Err("uso: batch territorio|poblacion|comercio|militar|politica|tecnologia [--mundo <.bin>] [--facciones|--plazas N] [--dias 30] [--semilla 42] [--salida <dir>] [--decisiones <.json>]".into()),
+        _ => Err("uso: batch territorio|poblacion|comercio|militar|politica|tecnologia [--mundo <.bin>] [--facciones|--plazas N] [--dias 30] [--semilla 42] [--salida <dir>] [--estricto 1]".into()),
     };
     match resultado {
         Ok(()) => ExitCode::SUCCESS,
@@ -140,5 +145,27 @@ fn main() -> ExitCode {
             eprintln!("error: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas_opciones {
+    use super::*;
+
+    #[test]
+    fn bch_02_el_batch_no_importa_decisiones_historicas() {
+        let leer = |args: &[String]| opciones(Sistema::Militar, args);
+        assert!(leer(&["--semilla".into(), "42".into()]).is_ok());
+        assert!(leer(&["--decisiones".into(), "territorio.json".into()]).is_err(), "el batch todavía acepta --decisiones");
+    }
+
+    #[test]
+    fn bch_11_las_anomalias_solo_fallan_en_modo_estricto() {
+        let con_anomalia = Informe { anomalias: vec![informe::Anomalia { titulo: "A".into(), detalle: String::new(), causa: None }], ..Informe::default() };
+        assert!(opciones(Sistema::Militar, &[]).is_ok_and(|o| !o.estricto));
+        assert!(opciones(Sistema::Militar, &["--estricto".into(), "1".into()]).is_ok_and(|o| o.estricto));
+        assert!(veredicto(&con_anomalia, false).is_ok());
+        assert!(veredicto(&con_anomalia, true).is_err());
+        assert!(veredicto(&Informe::default(), true).is_ok());
     }
 }

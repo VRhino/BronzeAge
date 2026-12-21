@@ -1,6 +1,6 @@
 //! El batch de «población, construcción y mantenimiento» sobre el artefacto real; se omite si no está generado.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, poblacion, poblacion_y_ciudad, semaforo, Cargado, EscenarioPoblacion, Informe, Semaforo};
+use batch::{artefacto_en, cargar, carpeta_por_defecto, poblacion, poblacion_y_ciudad, semaforo, Cargado, EscenarioPoblacion, Informe, Semaforo};
 use std::sync::OnceLock;
 
 fn mundo() -> Option<&'static Cargado> {
@@ -99,12 +99,10 @@ fn el_mismo_escenario_da_el_mismo_informe() {
 }
 
 #[test]
-fn otra_semilla_coloca_las_plazas_en_otro_sitio_y_las_decisiones_se_funden() {
+fn otra_semilla_coloca_las_plazas_en_otro_sitio() {
     let c = con_mundo!();
     let e = EscenarioPoblacion { verificar_determinismo: false, dias: 2, ..pequeno() };
-    let mut i = poblacion(c, &e);
+    let i = poblacion(c, &e);
     let otra = poblacion(c, &EscenarioPoblacion { semilla: 7, ..e });
     assert_ne!(sin_tiempos(i.clone()), sin_tiempos(otra), "la semilla no cambia nada");
-    fundir_decisiones(&mut i, r#"{"resumen":"Leído a mano","decisiones":[{"id":"d1","pregunta":"¿Qué?","opciones":[{"texto":"Esto","recomendada":true}]}]}"#).unwrap();
-    assert_eq!((i.resumen.as_str(), i.decisiones.len()), ("Leído a mano", 1));
 }

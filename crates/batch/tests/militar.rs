@@ -1,7 +1,7 @@
 //! El batch de «militar y combate» sobre el artefacto real; se omite si no está generado. Un escenario corto (seis plazas, un día) con los invariantes del
 //! combate comprobados orden a orden, la reproducción del azar y la foto ida y vuelta.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, militar, semaforo, Cargado, EscenarioMilitar, Informe, Semaforo};
+use batch::{artefacto_en, cargar, carpeta_por_defecto, militar, semaforo, Cargado, EscenarioMilitar, Informe, Semaforo};
 use std::sync::OnceLock;
 
 fn mundo() -> Option<&'static Cargado> {
@@ -55,10 +55,6 @@ fn el_escenario_corto_cumple_los_invariantes_reproduce_el_azar_y_sobrevive_a_la_
     assert!(i.parametros.iter().any(|p| p.nombre.starts_with("Foto ida y vuelta") && p.valor.starts_with("hash antes")), "la corrida hace la foto a mitad");
     assert_eq!(i.series.len(), 5);
     assert!(informe::renderizar(&i).contains("Militar y combate"));
-    // El JSON de decisiones del repositorio se funde sin errores.
-    let mut con_decisiones = i.clone();
-    fundir_decisiones(&mut con_decisiones, include_str!("../decisiones/militar.json")).expect("decisiones/militar.json es válido");
-    assert!(!con_decisiones.decisiones.is_empty());
 }
 
 #[test]
