@@ -114,10 +114,15 @@ impl Esc {
 }
 
 fn escenario(m: &M) -> Esc {
+    escenario_con_muestreo(m, Ajustes::default().muestreo_ms)
+}
+
+fn escenario_con_muestreo(m: &M, muestreo_ms: i64) -> Esc {
     let mut reglas = Reglas::default();
     let b = &mut Arc::make_mut(&mut reglas.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
-    let n = Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
+    let mut n = Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes { muestreo_ms, ..Ajustes::default() }, semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
+    if muestreo_ms > 0 { n.agregar_generador(Box::new(nucleo::espacial::GeneradorVision::nuevo())); }
     let mut x = Esc { n, eva: 0, ajena: 0, propia: 0, peticiones: 0 };
     let (sa, sb) = (sitio_rico(&x.n, &m.0, 3, 1), sitio_rico(&x.n, &m.0, 0, 2));
     x.propia = x.plaza("fundador_a", 1, sa);
@@ -272,4 +277,77 @@ fn en_una_plaza_hace_falta_su_taberna_estar_dentro_y_paga_su_almacen() {
     assert!(antes - oro(&e) >= 40_000 && e.oro_de_eva() == personal, "paga la plaza, no el héroe");
     assert_eq!(codigo(&e.ord("eva", Comando::ComprarMirada { heroe: eva, origen: OrigenIntel::Plaza(propia), centro: hacia_dentro(centro, 300 * U) })), rechazos::INTEL_CUPO_LLENO, "nivel 1: una a la vez");
     assert!(e.n.estado().memoria.miradas.iter().any(|x| x.origen == OrigenIntel::Plaza(propia)));
+}
+
+// Comparamos la vista que recibe la facción con los contactos persistentes del muestreo.
+#[test]
+fn vis_01_la_plaza_avisa_sin_columna_propia() {
+    let m = mundo().expect("mundo acordado");
+    let mut e = escenario_con_muestreo(m, 250);
+    let centro = e.n.estado().asentamientos[&e.propia].posicion;
+    let id = e.n.crear_ejercito(0, "visitante", 3, centro, 500, 100_000).unwrap();
+    comprobar_contacto(&mut e, id);
+}
+
+fn comprobar_contacto(e: &mut Esc, id: u64) {
+    e.n.avanzar_hasta(750);
+    assert!(vista_f1(&e.n).0.contains_key(&(TipoEntidad::Ejercito, ids::ejercito(id))), "F1 no ve la columna");
+    let contactos = &e.n.estado().contactos_vision;
+    assert!(contactos.contains(&(1, 3)), "F1 ve a F3 sin registrar el contacto: {contactos:?}");
+    let veces = e.n.cambios_desde(0).unwrap().flat_map(|cv| cv.eventos.iter())
+        .filter(|ev| ev.codigo == "vision.contacto" && ev.dato("faccionQueVe") == Some(1) && ev.dato("faccionVista") == Some(3)).count();
+    assert_eq!(veces, 1);
+}
+
+#[test]
+fn vis_01_la_mirada_avisa_solo_mientras_esta_activa() {
+    let m = mundo().expect("mundo acordado");
+    let mut e = escenario_con_muestreo(m, 250);
+    let sitio = e.n.estado().asentamientos[&e.ajena].posicion;
+    let id = e.n.crear_ejercito(0, "visitante", 3, sitio, 500, 100_000).unwrap();
+    e.n.avanzar_hasta(250);
+    assert!(!vista_f1(&e.n).0.contains_key(&(TipoEntidad::Ejercito, ids::ejercito(id))));
+    assert!(!e.n.estado().contactos_vision.contains(&(1, 3)));
+    assert!(e.mirada(sitio).aceptada());
+    comprobar_contacto(&mut e, id);
+}
+
+#[test]
+fn vis_01_la_columna_aliada_comparte_el_contacto() {
+    let m = mundo().expect("mundo acordado");
+    let mut e = escenario_con_muestreo(m, 250);
+    let sitio = e.n.estado().asentamientos[&e.ajena].posicion;
+    let lejos = comun::real::en_tierra(&m.0, sitio, 200_000, 0);
+    e.n.crear_ejercito(0, "observador", 2, lejos, 500, 100_000).unwrap();
+    let id = e.n.crear_ejercito(0, "visitante", 3, comun::real::en_tierra(&m.0, lejos, 8_000, 0), 500, 100_000).unwrap();
+    e.n.avanzar_hasta(250);
+    assert!(e.n.estado().contactos_vision.contains(&(2, 3)));
+    assert!(!e.n.estado().contactos_vision.contains(&(1, 3)));
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(nucleo::Relacion::Alianza) });
+    comprobar_contacto(&mut e, id);
+}
+
+#[test]
+fn vis_01_la_mirada_caducada_no_registra_contactos_nuevos() {
+    let m = mundo().expect("mundo acordado");
+    // Una muestra por minuto para cruzar las dos horas de vigencia.
+    let mut e = escenario_con_muestreo(m, MIN);
+    let sitio = e.n.estado().asentamientos[&e.ajena].posicion;
+    assert!(e.mirada(sitio).aceptada());
+    assert!(Mirada::de(&e.n, Perspectiva::Faccion(1)).ve(sitio));
+    e.n.avanzar_hasta(120 * MIN);
+    assert!(!Mirada::de(&e.n, Perspectiva::Faccion(1)).ve(sitio));
+    e.n.crear_ejercito(e.n.ahora(), "visitante", 3, sitio, 500, 100_000).unwrap();
+    e.n.avanzar_hasta(121 * MIN);
+    assert!(!e.n.estado().contactos_vision.contains(&(1, 3)));
+}
+
+#[test]
+fn vis_01_columna_propia_anuncia_una_sola_vez() {
+    let m = mundo().expect("mundo acordado");
+    let mut e = escenario_con_muestreo(m, 250);
+    let sitio = e.n.estado().asentamientos[&e.ajena].posicion;
+    e.n.crear_ejercito(0, "observador", 1, sitio, 500, 100_000).unwrap();
+    let id = e.n.crear_ejercito(0, "visitante", 3, comun::real::en_tierra(&m.0, sitio, 8_000, 0), 500, 100_000).unwrap();
+    comprobar_contacto(&mut e, id);
 }
