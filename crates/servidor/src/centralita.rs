@@ -8,13 +8,13 @@
 // shortcut: cada mensaje y cada cambio de ficha recorren todas las sesiones, y la cola de entrada no tiene tope; indexar por canal y acotar la cola si pasan de ~10.000 sesiones.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use contrato::v1::{AmigosConectados, CanalChat, ChatRechazado, Dicho, FichaDeHeroe, Hablar, TipoCliente};
 use tokio::sync::mpsc;
 
 use crate::nucleo::{Difusion, SesionId};
 use crate::sesion::Cubo;
+use crate::trafico::ahora_ms;
 
 pub mod codigos {
     pub const DEMASIADO_RAPIDO: &str = "chat.demasiado_rapido";
@@ -199,10 +199,6 @@ fn mismo_canal(canal: CanalChat, a: &FichaDeChat, b: &FichaDeChat) -> bool {
 /// Uno de los dos bloqueó al otro: no se entrega nada en ningún sentido.
 fn bloqueados(a: &FichaDeChat, b: &FichaDeChat) -> bool {
     a.bloqueados.contains(&b.heroe) || b.bloqueados.contains(&a.heroe)
-}
-
-fn ahora_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 fn heroe_id(n: u64) -> String {

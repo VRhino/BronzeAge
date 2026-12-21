@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use tokio::{io::BufReader, net::TcpStream};
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, protocol::frame::coding::CloseCode, Message};
 
-use crate::{marco, SCHEMA_VERSION};
+use crate::{ahora_ms, marco, SCHEMA_VERSION};
 
 const REINTENTOS: u32 = 5;
 const ENTRE_REINTENTOS: Duration = Duration::from_secs(3);
@@ -30,10 +30,6 @@ const PERDIDA: u16 = 4004;
 fn arg(nombre: &str) -> Option<String> {
     let a: Vec<String> = std::env::args().collect();
     a.iter().position(|x| x == nombre).and_then(|i| a.get(i + 1)).cloned()
-}
-
-fn ahora_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 /// Lo que el servidor de batallas necesita de los datos de juego del motor (`datosDe` de `batalla.ts`).

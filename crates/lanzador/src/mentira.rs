@@ -10,16 +10,12 @@ use std::{collections::BTreeSet, time::Duration};
 use contrato::v1::{
     self as pb, mensaje_de_servidor_de_batalla as de_srv, mensaje_para_proceso_de_batalla as al_proceso, MensajeDeServidorDeBatalla, MensajeParaProcesoDeBatalla,
 };
-use crate::{marco, SCHEMA_VERSION};
+use crate::{ahora_ms, marco, SCHEMA_VERSION};
 use tokio::{io::BufReader, net::TcpStream};
 
 fn arg(nombre: &str) -> Option<String> {
     let a: Vec<String> = std::env::args().collect();
     a.iter().position(|x| x == nombre).and_then(|i| a.get(i + 1)).cloned()
-}
-
-fn ahora_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 fn resultado(t: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionBatalla], a: &pb::BattleServerAssignment, inicio: i64) -> pb::BattleResult {
