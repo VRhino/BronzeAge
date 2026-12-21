@@ -340,3 +340,15 @@ fn medir_rendimiento() {
     let foto = leer_todo(&a).0.unwrap();
     println!("foto de 50 MB: cargar y validar {:?} ({} bytes)", t.elapsed(), foto.datos.len());
 }
+
+#[test]
+fn per_16_un_segundo_escritor_no_abre_la_misma_carpeta() {
+    let d = tempdir().unwrap();
+    let mut a = Almacen::abrir(d.path(), cfg()).unwrap();
+    assert_eq!(Almacen::abrir(d.path(), cfg()).err().unwrap().kind(), io::ErrorKind::WouldBlock);
+    assert_eq!(Almacen::abrir_y_recuperar(d.path(), cfg()).err().unwrap().kind(), io::ErrorKind::WouldBlock);
+    escribir(&mut a, 1);
+    a.soltar();
+    let (_, r) = Almacen::abrir_y_recuperar(d.path(), cfg()).unwrap();
+    assert_eq!(r.entradas_posteriores.count(), 1);
+}

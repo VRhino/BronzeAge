@@ -88,6 +88,9 @@ async fn correr() -> Result<(), String> {
         ..acceso::Config::default()
     };
     let fichero = servicio::buscar_mundo(&mundo).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::InvalidInput {
+            return format!("{e}. Pon en BRONZEAGE_MUNDO la ruta del mundo-*.bin de la partida");
+        }
         let ruta = std::path::absolute(&mundo).unwrap_or(mundo.clone());
         format!(
             "no encuentro el artefacto de mundo en {} ({e}). Genéralo con «generar-mundo» en el panel o con `node scripts/generar-mundo.mjs` (unos 2 min), o pon \

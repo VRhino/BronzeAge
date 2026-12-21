@@ -88,6 +88,7 @@ pub fn datos_de_juego(r: &Reglas) -> DatosDeJuego {
                 "crecimiento_por_edificio": t.crecimiento_por_edificio,
                 "separacion_plazas": t.separacion_plazas,
                 "exclusion_campamento": t.exclusion_campamento,
+                "distancia_nodo": t.distancia_nodo,
             },
             "viveres_bajos_pct": r.viveres_bajos_pct,
             "limite_idempotencia": r.limite_idempotencia,

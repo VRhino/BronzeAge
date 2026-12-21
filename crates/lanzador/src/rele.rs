@@ -132,28 +132,31 @@ fn azar(semilla: &str) -> impl FnMut() -> f64 {
 }
 
 /// Una batalla sin ningún humano, con números (`resolverConNumeros`): el poder de cada bando, una tirada `poder × (1 ± varianza)` cada uno (el empate, para el defensor) y un 5 % de
-/// bajas al ganador y un 25 % al perdedor, por escuadra. Dura 1 s. En una caravana cuenta como un exterminio: todos los carros, para el que gana.
-pub fn con_numeros(t: &pb::BattleTicket, a: &pb::BattleServerAssignment, inc: &[pb::IncorporacionBatalla], datos: &Value, ahora: i64) -> pb::BattleResult {
+/// bajas al ganador y un 25 % al perdedor, por escuadra. Dura 1 s. En una caravana cuenta como un exterminio: todos los carros, para el que gana. `None` si a los datos de juego les
+/// falta alguna cifra que la batalla necesita.
+pub fn con_numeros(t: &pb::BattleTicket, a: &pb::BattleServerAssignment, inc: &[pb::IncorporacionBatalla], datos: &Value, ahora: i64) -> Option<pb::BattleResult> {
     let (escuadras, participantes) = (escuadras(t, inc), participantes(t, inc));
-    let numero = |v: &Value| v.as_f64().unwrap_or(0.0);
-    let poder_base = |tropa: &str| datos["tropas"].as_array().and_then(|ts| ts.iter().find(|q| q["id"] == tropa)).map_or(0.0, |q| numero(&q["poderBase"]));
-    let poder = |l: Lado| {
-        let tropas: f64 = escuadras
-            .iter()
-            .filter(|(x, _)| *x == l)
-            .map(|(_, e)| poder_base(&e.tropa_id) * f64::from(e.efectivos_autorizados) * (1.0 + numero(&datos["porNivel"]) * f64::from(e.nivel)))
-            .sum();
-        let heroes = numero(&datos["poderPorHeroe"]) * participantes.iter().filter(|(x, _)| *x == l).count() as f64;
-        let bandidos = bandidos(t).filter(|(x, _)| *x == l).map_or(0.0, |(_, nivel)| numero(&datos["bandidos"][nivel.to_string()]["poder"]));
-        tropas + heroes + bandidos
+    let poder_base = |tropa: &str| datos["tropas"].as_array()?.iter().find(|q| q["id"] == tropa)?["poderBase"].as_f64();
+    let poder = |l: Lado| -> Option<f64> {
+        let mut tropas = 0.0;
+        for (_, e) in escuadras.iter().filter(|(x, _)| *x == l) {
+            tropas += poder_base(&e.tropa_id)? * f64::from(e.efectivos_autorizados) * (1.0 + datos["porNivel"].as_f64()? * f64::from(e.nivel));
+        }
+        let heroes = datos["poderPorHeroe"].as_f64()? * participantes.iter().filter(|(x, _)| *x == l).count() as f64;
+        let bandidos = match bandidos(t).filter(|(x, _)| *x == l) {
+            Some((_, nivel)) => datos["bandidos"][nivel.to_string()]["poder"].as_f64()?,
+            None => 0.0,
+        };
+        Some(tropas + heroes + bandidos)
     };
+    let varianza = datos["varianza"].as_f64()?;
     let mut azar = azar(&t.battle_id);
-    let mut tirada = |l| poder(l) * (1.0 + (azar() * 2.0 - 1.0) * numero(&datos["varianza"]));
-    let (pa, pd) = (tirada(Lado::Atacante), tirada(Lado::Defensor));
+    let mut tirada = |l| Some(poder(l)? * (1.0 + (azar() * 2.0 - 1.0) * varianza));
+    let (pa, pd) = (tirada(Lado::Atacante)?, tirada(Lado::Defensor)?);
     let ganador = if pa > pd { Lado::Atacante } else { Lado::Defensor };
     let carros = carros(t);
     let razon = if ganador == Lado::Atacante || !carros.is_empty() { pb::RazonVictoria::Aniquilacion } else { pb::RazonVictoria::TiempoAgotado };
-    pb::BattleResult {
+    Some(pb::BattleResult {
         schema_version: SCHEMA_VERSION,
         battle_id: t.battle_id.clone(),
         result_id: format!("res-{}-{}", t.battle_id, a.intento_asignacion_id),
@@ -176,8 +179,10 @@ pub fn con_numeros(t: &pb::BattleTicket, a: &pb::BattleServerAssignment, inc: &[
         // como el `rele.ts` al que sustituye: la resuelve el montaje de batallas del navegador
         version_servidor: format!("bronzeage-client-batallas (relé del lanzador {})", env!("CARGO_PKG_VERSION")),
         carros_perdidos: vec![],
-    }
+    })
 }
+
+const SIN_CIFRAS: &str = "a /v1/datos le faltan cifras de combate: sin resultado con números";
 
 /// Cada héroe sale como desconectado, sin derrota y con sus escuadras enteras: el motor los suelta en el acto y la batalla queda «fallida» al vencer su plazo.
 fn sin_castigo(t: &pb::BattleTicket, a: &pb::BattleServerAssignment, inc: &[pb::IncorporacionBatalla]) -> Vec<pb::SalidaBatalla> {
@@ -268,7 +273,10 @@ pub async fn correr() {
                     Err(e) if !conectado => {
                         // Sin servidor de batallas desde el principio, con números: que la columna no se quede bloqueada hasta que el lanzador mate el proceso.
                         log(&format!("servidor de batallas: {e}; con números"));
-                        let r = con_numeros(t, a, &incorporaciones, datos, ahora_ms());
+                        let Some(r) = con_numeros(t, a, &incorporaciones, datos, ahora_ms()) else {
+                            log(SIN_CIFRAS);
+                            break;
+                        };
                         con_resultado = true;
                         if marco::escribir(&mut escritura, &mandar(de_srv::Cuerpo::Resultado(r))).await.is_err() {
                             return;
@@ -317,7 +325,11 @@ pub async fn correr() {
                             }
                         };
                         if a.tokens_participante.is_empty() {
-                            let r = con_numeros(t, &a, &incorporaciones, &datos, ahora_ms());
+                            let Some(r) = con_numeros(t, &a, &incorporaciones, &datos, ahora_ms()) else {
+                                log(SIN_CIFRAS);
+                                empezada = Some((a, datos));
+                                break;
+                            };
                             log(&format!("sin humanos: con números, gana el {}", if r.ganador == pb::LadoId::Atacante as i32 { "atacante" } else { "defensor" }));
                             con_resultado = true;
                             if marco::escribir(&mut escritura, &mandar(de_srv::Cuerpo::Resultado(r))).await.is_err() {
@@ -444,7 +456,7 @@ mod pruebas {
         };
         let a = pb::BattleServerAssignment { intento_asignacion_id: "i-1".into(), ..Default::default() };
         let datos = json!({ "tropas": [{ "id": "lanceros", "poderBase": 10 }], "varianza": 0.2, "poderPorHeroe": 50, "porNivel": 0.1, "bandidos": {} });
-        let r = con_numeros(&t, &a, &[], &datos, 5_000);
+        let r = con_numeros(&t, &a, &[], &datos, 5_000).unwrap();
         assert_eq!((r.ganador, r.razon, r.inicio_ms, r.fin_ms), (pb::LadoId::Atacante as i32, pb::RazonVictoria::Aniquilacion as i32, 4_000, 5_000));
         let bajas: Vec<(u32, u32)> = r.por_escuadra.iter().map(|e| (e.supervivientes_al_cierre, e.muertos)).collect();
         assert_eq!(bajas, [(95, 5), (15, 5)]);
@@ -474,5 +486,26 @@ mod pruebas {
             assert_eq!(receptor.next().await.unwrap().unwrap(), Message::text(texto));
         }
         assert!(cola.is_empty());
+    }
+
+    #[test]
+    fn lan_08_sin_cifras_de_combate_no_hay_resultado() {
+        let lado = |id: &str, n| pb::BattleSide {
+            participantes: vec![pb::BattleParticipantSnapshot { heroe_id: id.into(), escuadras: vec![escuadra(id, n)], ..Default::default() }],
+            ..Default::default()
+        };
+        let t = pb::BattleTicket { battle_id: "b".into(), atacante: Some(lado("a", 100)), defensor: Some(lado("d", 20)), ..Default::default() };
+        let datos = json!({ "tropas": [{ "id": "lanceros", "poderBase": 10 }], "varianza": 0.2, "poderPorHeroe": 50, "porNivel": 0.1, "bandidos": {} });
+        let resolver = |datos: &Value| con_numeros(&t, &Default::default(), &[], datos, 5000);
+        assert_eq!(resolver(&datos).unwrap().ganador, pb::LadoId::Atacante as i32);
+        assert!(resolver(&json!({})).is_none());
+        for falta in ["varianza", "poderPorHeroe", "porNivel"] {
+            let mut sin = datos.clone();
+            sin.as_object_mut().unwrap().remove(falta);
+            assert!(resolver(&sin).is_none(), "sin {falta}");
+        }
+        let mut otra = datos.clone();
+        otra["tropas"][0]["id"] = json!("honderos");
+        assert!(resolver(&otra).is_none());
     }
 }
