@@ -21,6 +21,8 @@ Cómo avanza el mundo en la reconstrucción: sin tick global (la economía de ca
 
 > **Implementado en Rust (2026-10-20, fase 4C), los encuentros en el reloj.** Dos cargas nuevas de la cola, ambas de prioridad 8 y ligadas a la generación de su entidad: `Carga::Encuentro { otra, otra_generacion }` (la entidad es la columna o la caravana cuyo plan acaba de cambiar; el evento muere si cambia el plan de cualquiera de las dos) y `SucesoMilitar::PresaFueraDeVista { presa, presa_generacion }` (la entidad es quien persigue). Los dos son eventos **exactos plan contra plan**, no muestreos, y se programan solo cuando una cosa cambia de plan o entra en el mapa: una columna quieta y sin perseguir a nadie no programa nada. El hambre y el resto no cambian. Un evento invalidado sigue en la cola hasta que pasa su instante (fila de paridad de 4B-2).
 
+> **Implementado en Rust (2026-12-21, fase 5 tanda 2, ENC-12).** Un plan de un solo vértice cuenta como «quieto hasta otro plan»: en la rejilla de encuentros esa entidad está parada en ese punto desde el instante del vértice (no antes) hasta que reciba otro plan, y puede ser encontrada o encontrar a otras igual que una columna acampada. Con varios vértices simultáneos sigue rigiendo el último de cada instante.
+
 > **Implementado en Rust (2026-10-20, fase 4D), el combate en el reloj.** Una carga nueva de la cola (`Carga::Combate(SucesoCombate)`, etiqueta propia por entidad sobre `1<<56`: 9 el campamento de bandidos, 10 la conquista de una plaza, 11 el anillo de un campamento de mercenarios, 12 la guarnición de un pueblo) y **la prioridad 7 (`PRIO_BANDIDOS`) por fin en uso**:
 >
 > | Evento | Prioridad | Entidad | Cuándo | Qué hace |
