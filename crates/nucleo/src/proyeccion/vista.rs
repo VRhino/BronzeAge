@@ -902,7 +902,7 @@ fn propias_adjunta(e: &crate::estado::Estado, c: &Caravana, propias: &BTreeSet<u
 /// del autor, 2026-11-07: desde fuera solo se sabe si hay Mercado y muralla); nunca su almacén, su población, sus obras, su cola, sus pueblos y avanzadas, sus políticas ni su trazado.
 pub fn plaza_avistada(n: &Nucleo, id: u64) -> pb::Asentamiento {
     let a = &n.estado().asentamientos[&id];
-    let mut p = ficha_de_asentamiento(a, &n.poligono_zona(id), propios::batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
+    let mut p = ficha_de_asentamiento(a, &n.lazos_zona(id), propios::batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
     p.pueblos_ids.clear();
     p.avanzadas_ids.clear();
     p.levantamiento = propios::levantamiento(n, id, false);
