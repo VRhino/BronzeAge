@@ -874,3 +874,13 @@ fn bat_02_el_tesoro_no_puede_pertenecer_a_dos_bandos_en_ningun_orden() {
         assert_eq!(b, antes);
     }
 }
+
+#[test]
+fn bat_07_dos_tokens_del_mismo_heroe_en_la_asignacion_se_rechazan() {
+    let mut a = asignacion("a1", "srv", 0, &[1, 1]);
+    a.tokens[1].token = "nuevo".into();
+    let mut inicial = batalla(CAMPAL);
+    let antes = inicial.clone();
+    assert_eq!(inicial.registrar_asignacion(r(), 2_000, a), Err(ErrorBatalla::TokenInvalido(1)));
+    assert_eq!(inicial, antes);
+}
